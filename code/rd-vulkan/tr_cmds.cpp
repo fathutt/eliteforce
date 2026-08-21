@@ -735,9 +735,12 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	//
 	// gamma stuff
 	//
-	if ( r_gamma->modified || r_greyscale->modified || r_dither->modified ) {
+	if ( r_gamma->modified || r_greyscale->modified || r_dither->modified
+		|| r_toneMap->modified || r_toneMapExposure->modified ) {
 		r_gamma->modified = qfalse;
 		r_greyscale->modified = qfalse;
+		r_toneMap->modified = qfalse;
+		r_toneMapExposure->modified = qfalse;
 		r_dither->modified = qfalse;
 
 		R_SetColorMappings();

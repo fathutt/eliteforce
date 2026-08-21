@@ -624,6 +624,37 @@ fi
 # has no pool in it. Written down there first, all three shots came back
 # identical - three pictures of a room with no water in it - and nothing failed.
 # The picmip lane has the same note for the same reason.
+# The tone curve, measured on the one thing in this fixture that goes over one.
+#
+# The beam is additive and it lands on a floor with white bands, so where it
+# crosses one the buffer holds about one and a half - and every frame this bench
+# has ever taken showed that as plain white, because nothing above one survives
+# the trip to a screenshot. That is what a curve is for, and it is why this lane
+# wears the light volume fixture rather than a new one.
+if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "set r_toneMap 0"
+        echo "wait 10"
+        echo "screenshot_tga jkx_tone_off"
+        echo "wait 10"
+        echo "set r_toneMap 1"
+        echo "wait 10"
+        echo "screenshot_tga jkx_tone_hable"
+        echo "wait 10"
+        echo "set r_toneMap 2"
+        echo "wait 10"
+        echo "screenshot_tga jkx_tone_aces"
+        echo "wait 10"
+        # Put it back, so every shared check in this file that follows sees the
+        # picture it was written against.
+        echo "set r_toneMap 0"
+        echo "wait 10"
+    } > "$RUN/base/jkx_tone.cfg"
+    INMAP_STEP+=( +exec jkx_tone.cfg +wait 100 )
+
+fi
+
 if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
     {
         # Two frames, one cvar apart, and nothing else moves: the beam has no
@@ -1810,7 +1841,7 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/pool_floor --water jkx/water >/dev/null
 
-elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
+elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
     # The same overlay quad as the pool, wearing a light beam instead of water.
     #
     # A hand-built beam is what retail maps carry under every lamp, and it is
@@ -3147,6 +3178,49 @@ if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
 
         if ! python3 "$HERE/tga_is_a_picture.py" "$stopped" 2; then
             report "the frame after the rain stopped is not a picture"
+        fi
+    fi
+fi
+
+# The tone curve turns clipping back into colour.
+#
+# The first check is the one that matters and it is a check on the FIXTURE:
+# unless something in the frame is over one, a curve has nothing to do and every
+# number below would pass for the wrong reason.
+if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+    toff="$RUN/home/base/screenshots/jkx_tone_off.tga"
+    thable="$RUN/home/base/screenshots/jkx_tone_hable.tga"
+    taces="$RUN/home/base/screenshots/jkx_tone_aces.tga"
+
+    missing=""
+    for f in "$toff" "$thable" "$taces"; do
+        [ -f "$f" ] || missing="$missing $(basename "$f")"
+    done
+
+    if [ -n "$missing" ]; then
+        report "the beam was not photographed under all three curves -$missing"
+    else
+        # Clipped: with no curve the beam over the white bands is pure white and
+        # nothing else, which is the thing being fixed.
+        if ! python3 "$HERE/tga_has_colour.py" "$toff" "255,255,255:8000"; then
+            report "with r_toneMap 0 nothing in this frame is clipping to white, so \
+there is nothing here for a curve to do and the checks below prove nothing"
+        fi
+
+        # Both curves move it, and they move a lot of it: the curve applies to
+        # the whole scene, not only to what was clipping.
+        for shot in "$thable" "$taces"; do
+            if ! python3 "$HERE/tga_diff_where.py" "$toff" "$shot" 0.0,0.0,1.0,1.0 20000 2000000; then
+                report "$(basename "$shot") does not differ from the uncurved frame"
+            fi
+        done
+
+        # And they are two different curves. Hable's has a white point of 11.2
+        # and the ACES fit has none, so they cannot agree across a whole frame;
+        # if they do, one of the two is not being applied.
+        if ! python3 "$HERE/tga_diff_where.py" "$thable" "$taces" 0.0,0.0,1.0,1.0 5000 2000000; then
+            report "the Hable and ACES frames are the same picture, so one of the two \
+curves is not being applied"
         fi
     fi
 fi

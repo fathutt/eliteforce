@@ -1531,8 +1531,10 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         int depth_r;
         int depth_g;
         int depth_b;
+        int tone_map;
+        float exposure;
     } frag_spec_data;
-    VkSpecializationMapEntry frag_spec_entries[11];
+    VkSpecializationMapEntry frag_spec_entries[13];
     VkSpecializationInfo frag_spec_info;
 
     switch ( program_index ) {
@@ -1571,6 +1573,29 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "dglow blend pipeline";
             blend = qtrue;
+            break;
+        case 7: // tone map: the scene, with the curve, out to its own image
+            pipeline = &vk.tonemap_pipeline;
+            fs_module = vk.shaders.tonemap_fs;
+            renderpass = vk.render_pass.tonemap;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "tone map pipeline";
+            blend = qfalse;
+            break;
+        case 8: // tone map: the result, back into the frame
+            //
+            // The same module with the curve switched off, so this is a copy.
+            // Multisampled to match the framebuffer it writes into - the main
+            // one, through the pass that loads everything and stores depth,
+            // which is also what the bloom blend uses and for the same reason.
+            pipeline = &vk.tonemap_blend_pipeline;
+            fs_module = vk.shaders.tonemap_fs;
+            renderpass = vk.render_pass.post_depth;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "tone map blend pipeline";
+            blend = qfalse;
             break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
@@ -1645,6 +1670,13 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     frag_spec_data.bloom_modulate = r_bloom_modulate->integer;
     frag_spec_data.dither = r_dither->integer;
 
+    // The curve rides on the pipeline that carries the scene OUT to its own
+    // image. The one that brings it back is the same shader module with the
+    // curve off, which makes it a copy - and makes "was a curve applied" one
+    // question with one answer rather than two that can disagree.
+    frag_spec_data.tone_map = ( program_index == 7 ) ? r_toneMap->integer : 0;
+    frag_spec_data.exposure = r_toneMapExposure->value;
+
     if ( program_index == 4 ) 
     {
         // adjust for legacy bias: r_DynamicGlowIntensity default ~1.13, subtract 1.0 to align with old bloom intensity defaults
@@ -1665,6 +1697,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     INIT_SPEC_ENTRY_FRAG( 8,    depth_r )
     INIT_SPEC_ENTRY_FRAG( 9,    depth_g )
     INIT_SPEC_ENTRY_FRAG( 10,   depth_b )
+    INIT_SPEC_ENTRY_FRAG( 11,   tone_map )
+    INIT_SPEC_ENTRY_FRAG( 12,   exposure )
 
     frag_spec_info.mapEntryCount = ARRAY_LEN( frag_spec_entries );
     frag_spec_info.pMapEntries = frag_spec_entries;
@@ -2481,6 +2515,11 @@ void vk_update_post_process_pipelines( void )
     // update gamma shader
     vk_create_post_process_pipeline(0, 0, 0);
 
+    if ( vk.tonemapActive ) {
+        vk_create_post_process_pipeline( 7, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 8, glConfig.vidWidth, glConfig.vidHeight );
+    }
+
     if ( vk.capture.image ) {
         // update capture pipeline
         vk_create_post_process_pipeline( 3, gls.captureWidth, gls.captureHeight );
@@ -2528,6 +2567,16 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.depth_resolve_pipeline ) {
         vkDestroyPipeline( vk.device, vk.depth_resolve_pipeline, NULL );
         vk.depth_resolve_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.tonemap_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.tonemap_pipeline, NULL );
+        vk.tonemap_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.tonemap_blend_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.tonemap_blend_pipeline, NULL );
+        vk.tonemap_blend_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.bloom_extract_pipeline != VK_NULL_HANDLE ) {

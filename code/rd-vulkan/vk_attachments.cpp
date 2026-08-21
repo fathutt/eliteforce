@@ -416,6 +416,16 @@ void vk_create_attachments( void )
         create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
            usage | VK_IMAGE_USAGE_TRANSFER_SRC_BIT, &vk.color_image, &vk.color_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
+        // Where the scene waits while the curve is put on it. Full resolution
+        // and the same format, because it is the scene: anything smaller would
+        // be a resample as well as a curve, and then the lane measuring one
+        // would be measuring both.
+        if ( vk.tonemapActive ) {
+            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+        }
+
         // screenmap-msaa
         if ( vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT ) {
             create_color_attachment( vk.screenMapWidth, vk.screenMapHeight, (VkSampleCountFlagBits)vk.screenMapSamples, vk.color_format,
@@ -663,6 +673,13 @@ void vk_destroy_attachments( void )
         vkDestroyImageView(vk.device, vk.scene_color_image_view, NULL);
         vk.scene_color_image = VK_NULL_HANDLE;
         vk.scene_color_image_view = VK_NULL_HANDLE;
+    }
+
+    if (vk.tonemap.image) {
+        vkDestroyImage(vk.device, vk.tonemap.image, NULL);
+        vkDestroyImageView(vk.device, vk.tonemap.image_view, NULL);
+        vk.tonemap.image = VK_NULL_HANDLE;
+        vk.tonemap.image_view = VK_NULL_HANDLE;
     }
 
     if (vk.shadowMap.depth_image) {

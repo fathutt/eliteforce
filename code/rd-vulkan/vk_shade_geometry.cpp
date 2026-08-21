@@ -717,6 +717,15 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 		}
 
+		// tone map. The blit sampler, because this is a full-screen quad landing
+		// on the pixels it came from: one texel in, one texel out.
+		if ( vk.tonemapActive )
+		{
+			info.imageView = vk.tonemap.image_view;
+			desc.dstSet = vk.tonemap.descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		}
+
 		// screenmap
 		sd.gl_mag_filter = sd.gl_min_filter = GL_LINEAR;
 		sd.max_lod_1_0 = qfalse;
@@ -915,6 +924,10 @@ void vk_init_descriptors( void ) {
 		// shadow map
 		if ( vk.shadowMapActive )
 			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.shadowMap.descriptor ) );
+
+		// tone map
+		if ( vk.tonemapActive )
+			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
 
 		// bloom images
 		if ( vk.bloomActive ) {

@@ -818,6 +818,19 @@ typedef struct {
 		uint32_t		size;
 	} shadowMap;
 
+	// Where the scene is parked while it is tone mapped.
+	//
+	// The curve cannot be applied in place: a render pass may not read the
+	// image it is writing. So the scene goes out to here with the curve on it
+	// and comes back as a plain copy, which is the same two-step vk_bloom
+	// already uses and the reason this needs no barriers of its own - the two
+	// render passes' initial and final layouts do all of it.
+	struct {
+		VkImage			image;
+		VkImageView		image_view;
+		VkDescriptorSet	descriptor;
+	} tonemap;
+
 	// screenmap
 	struct {
 		VkImage			depth_image;
@@ -862,6 +875,7 @@ typedef struct {
 		// transparent surface can ask how far away what is behind it is.
 		VkRenderPass depth_resolve;
 		VkRenderPass shadow;
+		VkRenderPass tonemap;
 
 		// Same attachments as main and the same load ops as the refraction
 		// extract - colour and depth both loaded, depth stored. What resumes
@@ -910,6 +924,7 @@ typedef struct {
 
 		VkFramebuffer depth_resolve;
 		VkFramebuffer shadow;
+		VkFramebuffer tonemap;
 
 		struct {
 			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
@@ -1008,6 +1023,12 @@ typedef struct {
 
 	VkPipeline gamma_pipeline;
 	VkPipeline depth_resolve_pipeline;
+	// Two pipelines, one shader module. The first carries the curve and writes
+	// the scene out to vk.tonemap.image; the second is the same module with the
+	// curve switched off, copying it back into the frame.
+	VkPipeline tonemap_pipeline;
+	VkPipeline tonemap_blend_pipeline;
+
 	VkPipeline bloom_extract_pipeline;
 	VkPipeline bloom_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
 	VkPipeline bloom_blend_pipeline;
@@ -1093,6 +1114,7 @@ typedef struct {
 		VkShaderModule dot_vs;
 
 		VkShaderModule gamma_fs;
+		VkShaderModule tonemap_fs;
 		VkShaderModule gamma_vs;
 
 		VkShaderModule color_vs;
@@ -1174,6 +1196,11 @@ typedef struct {
 	// cannot sample a depth image, which is a fact about the machine and not a
 	// preference. See get_shadow_format.
 	qboolean shadowMapActive;
+
+	// Whether the tone map's target exists. Latched from r_toneMap at start-up:
+	// the curve itself can be switched at any moment, but the image it needs
+	// is an attachment and those are made once.
+	qboolean tonemapActive;
 
 	qboolean	offscreenRender;
 	qboolean	windowAdjusted;
@@ -1454,9 +1481,11 @@ void		vk_record_buffer_memory_barrier( VkCommandBuffer cb, VkBuffer buffer,
 void		vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearValues );
 
 // bloom
+void		vk_begin_tonemap_render_pass( void );
 void		vk_begin_bloom_extract_render_pass( void );
 void		vk_begin_bloom_blur_render_pass( uint32_t index );
 qboolean	vk_bloom( void );
+qboolean	vk_tonemap( void );
 
 // refraction
 void		vk_refraction_extract( void );

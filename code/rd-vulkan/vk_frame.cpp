@@ -431,6 +431,55 @@ void vk_create_render_passes()
         VK_SET_OBJECT_NAME( vk.render_pass.shadow, "render pass - shadow map", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
     }
 
+    // The tone map's own target. Its own block, and this is the second time that
+    // detail has cost a run: the first attempt described it beside the bloom
+    // extraction, which reads so naturally that it took a null render pass at
+    // vkCmdBeginRenderPass to notice the whole passage sits inside
+    // "if ( bloomActive || dglowActive )" - and bloom is off by default.
+    //
+    // One colour attachment, covered entirely by the draw, so nothing is
+    // loaded; left in the layout the pass after it samples from. Full
+    // resolution and vk.color_format, because the scene is on its way to a
+    // curve rather than to a blur: eight bits here would throw away the range
+    // the curve exists to compress, one pass before the compression.
+    if ( vk.tonemapActive )
+    {
+        VkAttachmentDescription tone_attachment;
+        VkAttachmentReference   tone_ref;
+        VkSubpassDescription    tone_subpass;
+        VkRenderPassCreateInfo  tone_desc;
+
+        tone_attachment.flags = 0;
+        tone_attachment.format = vk.color_format;
+        tone_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        tone_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        tone_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        tone_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        tone_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        tone_attachment.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        tone_attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+        tone_ref.attachment = 0;
+        tone_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+        Com_Memset( &tone_subpass, 0, sizeof( tone_subpass ) );
+        tone_subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        tone_subpass.colorAttachmentCount = 1;
+        tone_subpass.pColorAttachments = &tone_ref;
+
+        Com_Memset( &tone_desc, 0, sizeof( tone_desc ) );
+        tone_desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+        tone_desc.attachmentCount = 1;
+        tone_desc.pAttachments = &tone_attachment;
+        tone_desc.subpassCount = 1;
+        tone_desc.pSubpasses = &tone_subpass;
+        tone_desc.dependencyCount = 2;
+        tone_desc.pDependencies = deps;
+
+        VK_CHECK( vkCreateRenderPass( device, &tone_desc, NULL, &vk.render_pass.tonemap ) );
+        VK_SET_OBJECT_NAME( vk.render_pass.tonemap, "render pass - tone map", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+    }
+
     if ( vk.bloomActive || vk.dglowActive )
     {
         // color buffer
@@ -944,6 +993,18 @@ void vk_create_framebuffers()
         }
     }
 
+    if ( vk.tonemapActive )
+    {
+        desc.renderPass = vk.render_pass.tonemap;
+        desc.width = glConfig.vidWidth;
+        desc.height = glConfig.vidHeight;
+        desc.attachmentCount = 1;
+        attachments[0] = vk.tonemap.image_view;
+
+        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.tonemap ) );
+        VK_SET_OBJECT_NAME( vk.framebuffers.tonemap, "framebuffer - tone map", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
+    }
+
     if ( vk.bloomActive )
     {
         uint32_t width = gls.captureWidth;
@@ -1045,6 +1106,11 @@ void vk_destroy_render_passes( void )
         vk.render_pass.post_depth = VK_NULL_HANDLE;
     }
 
+    if ( vk.render_pass.tonemap != VK_NULL_HANDLE ) {
+        vkDestroyRenderPass( vk.device, vk.render_pass.tonemap, NULL );
+        vk.render_pass.tonemap = VK_NULL_HANDLE;
+    }
+
     if ( vk.render_pass.shadow != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.shadow, NULL );
         vk.render_pass.shadow = VK_NULL_HANDLE;
@@ -1118,6 +1184,11 @@ void vk_destroy_framebuffers( void )
     if ( vk.framebuffers.refraction.extract != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer( vk.device, vk.framebuffers.refraction.extract, NULL );
         vk.framebuffers.refraction.extract = VK_NULL_HANDLE;
+    }
+
+    if ( vk.framebuffers.tonemap != VK_NULL_HANDLE ) {
+        vkDestroyFramebuffer( vk.device, vk.framebuffers.tonemap, NULL );
+        vk.framebuffers.tonemap = VK_NULL_HANDLE;
     }
 
     if ( vk.framebuffers.shadow != VK_NULL_HANDLE ) {
@@ -1321,6 +1392,15 @@ void vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVal
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     vk_begin_render_pass( renderpass, frameBuffer, clearValues, vk.renderWidth, vk.renderHeight);
+}
+
+void vk_begin_tonemap_render_pass( void )
+{
+    vk.renderWidth = glConfig.vidWidth;
+    vk.renderHeight = glConfig.vidHeight;
+    vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+    vk_begin_render_pass( vk.render_pass.tonemap, vk.framebuffers.tonemap, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
 void vk_begin_bloom_extract_render_pass( void )
@@ -1997,6 +2077,8 @@ void vk_end_frame( void )
 
         if ( vk.bloomActive )
             vk_bloom();
+
+        vk_tonemap();
 
         if ( backEnd.screenshotMask && vk.capture.image )
         {

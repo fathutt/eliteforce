@@ -111,3 +111,100 @@ qboolean vk_bloom( void )
 
 	return qtrue;
 }
+
+/*
+=================
+vk_tonemap
+
+The curve, applied between the world and the interface.
+
+Two passes and one shader module. The first carries the scene out to
+vk.tonemap.image with the curve on it; the second brings it back with the curve
+off, which makes it a copy. That shape is not a preference: a render pass may
+not read the image it is writing, and this is the same two-step vk_bloom above
+already uses - which is also why neither of them needs a barrier written by
+hand. The render passes' initial and final layouts are the barriers.
+
+WHERE it runs is the whole point, and there are two reasons for it rather than
+one. The interface is drawn into the same buffer as the world, so a curve at the
+final blit would dull the head-up display along with the sky. And screenshots
+are read out of the colour buffer BEFORE the final blit - so a curve applied
+there is invisible to every lane in this project, which is a fine way to ship
+something that does not work and never find out.
+
+It follows the bloom, which is right: bloom is a property of the light in the
+scene and the curve is what turns light into a picture. Doing it the other way
+round would blur the picture instead of the light.
+=================
+*/
+qboolean vk_tonemap( void )
+{
+	uint32_t i;
+
+	// The target exists because r_toneMap was set at launch; whether the curve
+	// runs right now is r_toneMap right now. At zero the two passes below would
+	// be a copy of the frame onto itself, and paying for that so the cvar can
+	// be flipped without a restart is the wrong trade - the picture with the
+	// curve off has to be the picture with no tone mapping at all, or the lane
+	// that compares them is measuring a copy.
+	if ( !vk.tonemapActive || r_toneMap->integer == 0 )
+		return qfalse;
+
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
+		return qfalse;
+
+	if ( backEnd.doneTonemap || !backEnd.doneSurfaces )
+		return qfalse;
+
+	vk_end_render_pass();
+
+	// out, with the curve
+	vk_begin_tonemap_render_pass();
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+	vk_end_render_pass();
+
+	// and back
+	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
+	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+
+	// Everything the two passes above clobbered, put back. Same list and same
+	// reason as vk_bloom - the drawing that follows is the interface, and it
+	// expects to find the state it left.
+	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
+	{
+		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
+
+		vk_update_mvp( NULL );
+
+		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+
+		for ( i = 0; i < VK_DESC_COUNT; i++ ) {
+			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
+				if ( i == VK_DESC_UNIFORM ) {
+					uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
+
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+
+					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
+				}
+				else {
+					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
+				}
+			}
+		}
+	}
+
+	backEnd.doneTonemap = qtrue;
+
+	return qtrue;
+}

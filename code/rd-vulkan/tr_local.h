@@ -1826,6 +1826,7 @@ typedef struct backEndState_s {
 	qboolean doneSurfaces;						// done any 3d surfaces already
 	qboolean screenMapDone;
 	qboolean doneBloom;
+	qboolean doneTonemap;
 
 	qboolean hasGlowSurfaces;					// renderdoc shows empty dglow pass, or passes with 2 or 3 surfaces. maybe use a min surf count instead?
 	qboolean isGlowPass;
@@ -2302,6 +2303,8 @@ extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
 extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
+extern cvar_t	*r_toneMap;				// the curve between scene and interface; see tonemap.frag
+extern cvar_t	*r_toneMapExposure;
 extern cvar_t	*r_dlightScale;			// 0.1 - 1.0
 extern cvar_t	*r_dlightIntensity;		// 0.1 - 1.0
 #endif

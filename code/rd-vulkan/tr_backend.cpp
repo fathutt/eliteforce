@@ -1212,6 +1212,8 @@ const void *RB_StretchPic ( const void *data ) {
 		vk_bloom();
 	}
 
+	vk_tonemap();
+
 	RB_AddQuadStamp2( cmd->x, cmd->y, cmd->w, cmd->h, cmd->s1, cmd->t1,
 		cmd->s2, cmd->t2, backEnd.color2D );
 
@@ -1709,6 +1711,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.projection2D = qfalse;
 	backEnd.doneSurfaces = qfalse;
 	backEnd.doneBloom = qfalse;
+	backEnd.doneTonemap = qfalse;
 	//backEnd.drawConsole = qfalse;
 
 	return (const void *)(cmd + 1);

@@ -1,0 +1,71 @@
+#version 450
+
+layout(set = 0, binding = 0) uniform sampler2D texture0;
+
+layout(location = 0) in vec2 frag_tex_coord;
+
+layout(location = 0) out vec4 out_color;
+
+// 0 - copy the pixel through unchanged, 1 - Hable (Uncharted 2), 2 - ACES fitted
+// Eleven and twelve, not zero and one. Every pipeline built by
+// vk_create_post_process_pipeline shares one block of specialization data, so a
+// constant id here means the same slot it means in gamma.frag and bloom.frag -
+// and zero over there is a float called gamma.
+layout(constant_id = 11) const int toneMap = 0;
+layout(constant_id = 12) const float exposure = 1.0;
+
+// Turning light into a picture.
+//
+// Everything before this point in the frame is a QUANTITY OF LIGHT and has no
+// upper bound: two lamps are twice one lamp, and a blaster bolt in front of a
+// wall is the wall plus the bolt. A display has an upper bound, and until now
+// the two were reconciled by throwing the difference away - which is why a
+// bright thing in this engine is white, a brighter thing is the same white, and
+// the colour of the bolt disappears exactly where it is brightest.
+//
+// A tone curve is that reconciliation done on purpose: it compresses the high
+// end so that "brighter" keeps meaning something after it stops fitting.
+//
+// It runs HERE and not in gamma.frag, and both halves of that matter. The
+// interface is drawn into the same buffer as the world, so a curve at the final
+// blit would dull the head-up display along with the sky. And nothing in this
+// project can see the final blit at all: screenshots are read out of the colour
+// buffer before it, so a curve applied there is invisible to every lane there
+// is - which is a fine way to ship something that does not work.
+//
+// Hable's curve is the one from Uncharted 2 and it is what somaz uses. ACES
+// here is Narkowicz's fit of the film curve rather than the real transform:
+// three multiplies against a chain of matrices, and at this end of a renderer
+// nobody can tell them apart. Both are written from the published formulae.
+
+vec3 hablePartial( vec3 x ) {
+	const float A = 0.15, B = 0.50, C = 0.10, D = 0.20, E = 0.02, F = 0.30;
+	return ( ( x * ( A * x + C * B ) + D * E ) / ( x * ( A * x + B ) + D * F ) ) - E / F;
+}
+
+vec3 toneMapHable( vec3 x ) {
+	// The white point is the input that comes out as one. 11.2 is Hable's, and
+	// it is why this curve does not simply darken everything: the range is
+	// scaled so that the brightest thing worth showing lands on white rather
+	// than wherever the curve happened to put it.
+	const float W = 11.2;
+	return hablePartial( x ) / hablePartial( vec3( W ) );
+}
+
+vec3 toneMapACES( vec3 x ) {
+	const float a = 2.51, b = 0.03, c = 2.43, d = 0.59, e = 0.14;
+	return clamp( ( x * ( a * x + b ) ) / ( x * ( c * x + d ) + e ), 0.0, 1.0 );
+}
+
+void main() {
+	vec3 base = texture( texture0, frag_tex_coord ).rgb;
+
+	if ( toneMap == 1 ) {
+		base = toneMapHable( base * exposure );
+	}
+	else if ( toneMap == 2 ) {
+		base = toneMapACES( base * exposure );
+	}
+
+	out_color = vec4( base, 1.0 );
+}

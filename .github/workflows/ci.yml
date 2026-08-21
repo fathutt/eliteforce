@@ -452,6 +452,15 @@ jobs:
           JKX_SMOKE_DISPLAY: ':93'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The tone curve. The first thing this lane checks is the FIXTURE - that
+      # something in the frame is over one - because a curve applied to a scene
+      # with nothing above white would pass every other check by doing nothing.
+      - name: The tone curve between the scene and the interface
+        env:
+          JKX_SMOKE_TONEMAP: '1'
+          JKX_SMOKE_DISPLAY: ':92'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The other game: the same binary with com_game set, against
       # games/jo/game. Half the project had nothing looking at it until this
       # step existed, and the first run of it found a new[] paired with delete

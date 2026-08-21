@@ -745,6 +745,19 @@ void vk_initialize( void )
 	// copyable at all, and that is fixed when the attachment is created.
 	vk.softParticlesActive = r_softParticles->integer ? qtrue : qfalse;
 
+	// The tone map's target, made whether or not a curve is switched on.
+	//
+	// It costs one full-screen image - seven megabytes at 1280x720 - and it buys
+	// a curve that can be changed from the console at any moment instead of one
+	// that needs a restart. That matters more than the memory here: a lane
+	// cannot compare two curves and no curve in one run if the target's
+	// existence depends on how the run was launched, and the first version of
+	// this lane failed twice for exactly that reason.
+	//
+	// The same reasoning is written beside the shadow map's attachment and
+	// beside the dynamic glow descriptors, which is three times now.
+	vk.tonemapActive = qtrue;
+
 	// The shadow map exists unless the device cannot sample a depth image at
 	// all. There is no cvar to switch it off, and there should not be one yet:
 	// nothing draws into it, so what a cvar would be switching off is a

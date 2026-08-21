@@ -267,6 +267,8 @@ cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
 cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_shadowMapSize;
+cvar_t	*r_toneMap;
+cvar_t	*r_toneMapExposure;
 cvar_t	*r_roundImagesDown;
 cvar_t	*r_nomip;
 #ifdef USE_VK_PBR
@@ -984,6 +986,18 @@ void R_Register( void )
 	// why this is a cvar rather than a build option: the one person who can
 	// reproduce the fault it exists to test installs an artifact and does not
 	// build.
+	// The curve can be changed at any moment - it rides on a pipeline, and
+	// pipelines are rebuilt when it is - but the image it needs is an
+	// attachment, so whether the machinery exists at all is settled at startup.
+	// That is why the target is made whenever r_toneMap is non-zero at launch
+	// and the curve is free to move afterwards.
+	r_toneMap							= Cvar_Get( "r_toneMap",							"0",						CVAR_ARCHIVE_ND,
+											"tone curve between the scene and the interface: 0 none, 1 Hable (Uncharted 2), 2 ACES fitted" );
+	Cvar_CheckRange( r_toneMap, 0, 2, qtrue );
+	r_toneMapExposure					= Cvar_Get( "r_toneMapExposure",					"1",						CVAR_ARCHIVE_ND,
+											"multiplier on light before the tone curve" );
+	Cvar_CheckRange( r_toneMapExposure, 0.05f, 16, qfalse );
+
 	// The shadow map is an attachment, so its size is fixed when attachments are
 	// made. Latched for the same reason r_uploadQueue is: what it decides is
 	// created once and lives as long as the device.
