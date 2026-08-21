@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "client.h"
+#include "cl_rml.h"
 #include "client_ui.h"
 
 /*
@@ -1265,6 +1266,15 @@ Called by the system for both key up and key down events
 ===================
 */
 void CL_KeyEvent (int key, qboolean down, unsigned time) {
+	// The inspector takes mouse one and two while it has the mouse, and nothing
+	// else. Everything a keyboard does still belongs to the game: a debug panel
+	// that swallowed the escape key would be a debug panel nobody could put
+	// away.
+	if ( CL_RmlWantsMouse() && ( key == A_MOUSE1 || key == A_MOUSE2 ) ) {
+		CL_RmlMouseButton( key == A_MOUSE1 ? 0 : 1, down );
+		return;
+	}
+
 	if( down )
 		CL_KeyDownEvent( key, time );
 	else

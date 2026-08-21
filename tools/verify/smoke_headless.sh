@@ -2307,6 +2307,7 @@ fi
 # JKX_SMOKE_VIDRESTART=menu, and it is a separate word rather than a second lane
 # because it is the same question asked in one fewer place.
 MENU_RESTART_STEP=()
+INSPECTOR_STEP=()
 if [ "${JKX_SMOKE_VIDRESTART:-0}" = "menu" ]; then
     MENU_RESTART_STEP=( +vid_restart +wait 240 +screenshot_tga jkx_menurestart +wait 20 )
 fi
@@ -2321,6 +2322,39 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
 fi
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     SET_STEP+=( +set cl_rmlTest 1 +set cl_inspector 1 )
+
+    # A CLICK ON A SETTING, and then the setting read back.
+    #
+    # What this covers is everything from the context's hit test down: which
+    # element was under the point, which listener fired, which cvar moved. What
+    # it does NOT cover is the platform half - SDL handing deltas to
+    # CL_MouseEvent - because nothing here has a mouse, and a lane that pretended
+    # to cross that seam would be worse than one that names it.
+    #
+    # The click is aimed BY ELEMENT rather than by coordinate. Written as a
+    # point it passed while hitting the wrong row - measured: x 500 y 54 landed
+    # on auto exposure, four settings further down than intended - and a lane
+    # that changes the wrong setting still sees a setting change. Asking the
+    # document where the row is costs one command and cannot drift when a
+    # setting is added above it.
+    {
+        echo "wait 20"
+        echo "set r_shadowMap 1"
+        # Two, only for the length of the click. At two the panel takes the
+        # mouse AND draws its own pointer, and the pointer starts in the middle
+        # of the screen - which is where the crosshair check looks. Measured:
+        # the crosshair came back off centre at 0.539, 0.441, and the message
+        # was about a coordinate computed in one space and drawn in another,
+        # which is a good message for a real defect and a wrong one here.
+        echo "set cl_inspector 2"
+        echo "wait 10"
+        echo "inspector_click opt_r_shadowMap"
+        echo "wait 5"
+        echo "set cl_inspector 1"
+        echo "wait 10"
+    } > "$RUN/base/jkx_inspector.cfg"
+
+    INSPECTOR_STEP=( +exec jkx_inspector.cfg +wait 60 )
 fi
 for pair in ${JKX_SMOKE_SET:-}; do
     SET_STEP+=( +set "${pair%%=*}" "${pair#*=}" )
@@ -2574,6 +2608,7 @@ set +e
       "${SET_STEP[@]}" \
       +wait 60 +screenshot_tga jkx_smoke +wait 20 \
       "${MENU_RESTART_STEP[@]}" \
+      "${INSPECTOR_STEP[@]}" \
       "${CONSOLE_STEP[@]}" \
       +wait 20 +map "${JKX_SMOKE_MAP:-jkx_smoke}" +wait 12 +screenshot_tga jkx_wiping \
       +wait $SETTLE +screenshot_tga jkx_wiped \
@@ -3044,6 +3079,19 @@ not load from base/rml or the file interface did not find it"
             report "the inspector panel is in the frame but not in the top right corner"
         fi
     fi
+fi
+
+# The click landed on a setting and the setting moved.
+#
+# One line, printed by the one place that changes a setting, so this covers the
+# hit test, the listener, the row-to-cvar mapping and the cycle. It does NOT
+# cover SDL handing deltas to CL_MouseEvent, because nothing here has a mouse -
+# the click goes in through a console command that calls the same
+# ProcessMouseButtonDown the real one does. The seam is named rather than
+# papered over.
+if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+    require 'inspector_click:'
+    require 'inspector: r_shadowMap 1 -> 0'
 fi
 
 # The interface library is present and linked.

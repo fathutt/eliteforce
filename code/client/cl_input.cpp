@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "cl_rml.h"
 #include "client_ui.h"
 
 #ifndef _WIN32
@@ -440,6 +441,14 @@ CL_MouseEvent
 =================
 */
 void CL_MouseEvent( int dx, int dy, int time ) {
+	// The inspector first, and only when it has asked for the mouse. Ahead of
+	// the menu because the panel is meant to be usable in the middle of a map,
+	// where the menu is not up and the pointer would otherwise turn the view.
+	if ( CL_RmlWantsMouse() ) {
+		CL_RmlMouseMove( dx, dy );
+		return;
+	}
+
 	if ( Key_GetCatcher( ) & KEYCATCH_UI ) {
 		_UI_MouseEvent( dx, dy );
 	}

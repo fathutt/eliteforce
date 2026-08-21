@@ -53,15 +53,43 @@
 		{
 			color: #ffffff;
 		}
+
+		/* A row that can be clicked says so by lighting up under the pointer.
+		   Without a hover rule a panel of toggles looks exactly like a panel of
+		   readouts, and the first thing anybody does with it is click a readout
+		   and conclude the interface is broken. */
+		div.opt
+		{
+			margin-bottom: 1px;
+			padding: 1px 2px 1px 2px;
+		}
+
+		div.opt:hover
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		div#footnote
+		{
+			margin-top: 4px;
+			font-size: 10px;
+			color: #6b7684;
+		}
 	</style>
 </head>
 <body>
 	<div id="panel">
 		<div id="title">JKX inspector</div>
-		<div class="row"><span class="name">view </span><span class="value" id="view">off</span></div>
-		<div class="row"><span class="name">fps  </span><span class="value" id="fps">0</span></div>
-		<div class="row"><span class="name">tone </span><span class="value" id="tone">0</span></div>
-		<div class="row"><span class="name">shadow </span><span class="value" id="shadow">0</span></div>
+		<div class="row"><span class="name">fps </span><span class="value" id="fps">0</span></div>
+
+		<!-- Filled by the client from one table in cl_rml.cpp. The list of
+		     settings is code because it is a list of cvars and their allowed
+		     values; the shape and the colours of a row are style, and style is
+		     what an asset is for. -->
+		<div id="options"></div>
+
+		<div id="footnote">* needs vid_restart</div>
 	</div>
 </body>
 </rml>

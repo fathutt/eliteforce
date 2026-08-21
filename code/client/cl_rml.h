@@ -41,3 +41,13 @@ qboolean CL_RmlActive( void );
 // the menu and before the console: the console is the thing that is read when
 // everything else has failed and it goes on top of everything, including this.
 void CL_RmlFrame( void );
+
+// Whether the inspector has the mouse this frame. When it does, the pointer
+// moves a cursor over the panel instead of turning the view, and mouse one goes
+// to the document instead of firing. cl_inspector 2 is what turns that on -
+// a debug panel that takes the mouse the moment it is visible would make the
+// game unplayable while it is up, and a debug panel is for looking at something
+// that is happening.
+qboolean CL_RmlWantsMouse( void );
+void CL_RmlMouseMove( int dx, int dy );
+void CL_RmlMouseButton( int button, qboolean down );
