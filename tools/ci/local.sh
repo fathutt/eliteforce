@@ -84,6 +84,15 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BUILD_ROOT="${JKX_LOCAL_BUILD_ROOT:-/tmp/jkx-local}"
 JOBS="${JOBS:-$(nproc)}"
 
+# One place for what CMake fetches, shared by every build tree here.
+#
+# Without it each of the five trees clones RmlUi and Vulkan-Headers for itself,
+# and any one of those clones can fail on its own. It did: a 502 from the proxy
+# took out the sanitizer configure, and with it smokesan, which runs against the
+# binary that configure would have built. Two stages lost to one transient
+# network error in a run that was otherwise green.
+export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
+
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
     STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )

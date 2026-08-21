@@ -615,7 +615,15 @@ qboolean CL_RmlWantsMouse( void ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 void CL_RmlMouseButton( int, qboolean ) {}
 void CL_RmlRendererLost( void ) {}
-void CL_RmlInit( void ) {}
+
+// Says so, rather than saying nothing.
+//
+// The bench looks for a line beginning "RmlUi: " to know the interface library
+// is there. Without this line a build with BuildRmlUi off is a build where that
+// check fails for a reason nobody would guess from the message, and the check
+// would have to know about the build option - which is a check that tests the
+// build system instead of the engine.
+void CL_RmlInit( void ) { Com_Printf( "RmlUi: not built in\n" ); }
 void CL_RmlShutdown( void ) {}
 qboolean CL_RmlActive( void ) { return qfalse; }
 

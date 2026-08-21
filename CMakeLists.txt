@@ -695,6 +695,25 @@ option(BuildRmlUi "Build with RmlUi, the interface library" ON)
 if(BuildRmlUi)
     include(FetchContent)
 
+    # ONE DOWNLOAD FOR EVERY BUILD TREE.
+    #
+    # FetchContent's base directory defaults to ${CMAKE_BINARY_DIR}/_deps, which
+    # means a clone per build tree - and a full CI run here has five of them, so
+    # it clones five times and any one of them can fail on its own. It did: a
+    # 502 from the proxy took out the sanitizer build, and with it the lane that
+    # runs against the sanitizer binary. Two stages lost to one transient
+    # network error, in a stage that had nothing to do with the network.
+    #
+    # JKX_DEPS_DIR points every tree at one place. Not defaulted to anything
+    # inside the source tree: a build must not write there, and a shared
+    # directory nobody asked for is a surprise the first time two builds run at
+    # once. tools/ci/local.sh sets it.
+    if(DEFINED ENV{JKX_DEPS_DIR})
+        set(FETCHCONTENT_BASE_DIR "$ENV{JKX_DEPS_DIR}" CACHE PATH
+            "Where fetched dependencies are unpacked, shared between build trees" FORCE)
+        message(STATUS "Fetched dependencies: $ENV{JKX_DEPS_DIR}")
+    endif()
+
     set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
     set(RMLUI_LUA_BINDINGS OFF CACHE BOOL "" FORCE)
     set(RMLUI_FONT_ENGINE "none" CACHE STRING "" FORCE)

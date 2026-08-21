@@ -23,6 +23,12 @@ env:
   # answer changes at midnight. A fixed date makes those files cacheable and the
   # build reproducible; it is only the string the console prints.
   SOURCE_DATE_EPOCH: "1767225600"
+  # One directory for what CMake fetches - RmlUi and, where the SDK is absent,
+  # Vulkan-Headers - shared by every build tree in a job. Without it each tree
+  # clones for itself, and any one of those clones can fail on its own; a 502
+  # from a proxy once took out a sanitizer configure and, with it, the lane that
+  # runs against the binary that configure would have produced.
+  JKX_DEPS_DIR: "${{ github.workspace }}/.deps"
 
 jobs:
   # ---------------------------------------------------------------------------
