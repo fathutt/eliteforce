@@ -1563,7 +1563,31 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
     create_info.pNext = NULL;
     create_info.flags = 0;
-    create_info.stageCount = ARRAY_LEN(shader_stages);
+
+    // NO FRAGMENT SHADER when the pass only wants depth and nothing can
+    // discard.
+    //
+    // A depth-only pipeline already has its colour writes masked off, so the
+    // fragment shader's whole output went nowhere - but it was still RUN:
+    // every texture fetch, every colour computation, per fragment, and in the
+    // shadow pass six times over because there are six faces. Dropping the
+    // stage is the difference between computing a value and throwing it away
+    // and not computing it.
+    //
+    // The validation layer had already said so, intermittently:
+    // Undefined-Value-ShaderOutputNotConsumed, because the shadow subpass has
+    // no colour attachment for location zero to land in.
+    //
+    // The alpha test is the one thing a fragment shader does here that MATTERS
+    // to depth: a discarded fragment writes none. So the stage stays whenever
+    // there is one - which is also why this is safe for the main pass's depth
+    // pre-pass, where an alpha-tested surface must still be able to punch a
+    // hole in its own depth.
+    //
+    // alpha_to_coverage rides on the same condition: it is only ever set when
+    // there is an alpha test.
+    create_info.stageCount = ( def->depth_only && frag_spec_data.alpha_test_func == 0 )
+        ? 1 : ARRAY_LEN(shader_stages);
     create_info.pStages = shader_stages;
     create_info.pVertexInputState = &vertex_input_state;
     create_info.pInputAssemblyState = &input_assembly_state;
