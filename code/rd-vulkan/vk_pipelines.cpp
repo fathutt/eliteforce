@@ -243,19 +243,20 @@ void vk_create_pipeline_layout( void )
     desc.flags = 0;
     desc.setLayoutCount = 1;
     desc.pSetLayouts = set_layouts;
-    // One float, for the tone curve's exposure.
+    // Two floats: one for the tone curve's exposure, and the shadow map debug
+    // view's near and far planes sharing the same bytes.
     //
-    // A push constant and not a specialization constant, which is what it was
-    // first: exposure changes every frame once it is worked out automatically,
-    // and a specialization constant is baked into the pipeline. Sharing the
-    // range with the other post-processing pipelines costs them nothing - a
-    // layout may declare a range no shader reads.
+    // A push constant and not a specialization constant, which is what the
+    // exposure was first: it changes every frame once it is worked out
+    // automatically, and a specialization constant is baked into the pipeline.
+    // Sharing the range with the other post-processing pipelines costs them
+    // nothing - a layout may declare a range no shader reads.
     {
         static VkPushConstantRange post_range;
 
         post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         post_range.offset = 0;
-        post_range.size = sizeof( float );
+        post_range.size = sizeof( float ) * 2;
 
         desc.pushConstantRangeCount = 1;
         desc.pPushConstantRanges = &post_range;
@@ -1343,7 +1344,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     multisample_state.flags = 0;
     multisample_state.rasterizationSamples = (renderPassIndex == RENDER_PASS_SCREENMAP) ? (VkSampleCountFlagBits)vk.screenMapSamples : (VkSampleCountFlagBits)vkSamples;
     
-    if ( renderPassIndex == RENDER_PASS_CUBEMAP )
+    if ( renderPassIndex == RENDER_PASS_CUBEMAP || renderPassIndex == RENDER_PASS_SHADOW )
         multisample_state.rasterizationSamples = (VkSampleCountFlagBits)VK_SAMPLE_COUNT_1_BIT;
     
     multisample_state.sampleShadingEnable = VK_FALSE;
@@ -1463,6 +1464,15 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     blend_state.logicOp = VK_LOGIC_OP_COPY;
     blend_state.attachmentCount = 1;
     blend_state.pAttachments = &attachment_blend_state;
+
+    // The shadow pass has no colour attachment, and a blend state that names
+    // one for a subpass that has none is not a mismatch the driver forgives:
+    // VUID-VkGraphicsPipelineCreateInfo-renderPass-06055 wants the two counts
+    // equal.
+    if ( renderPassIndex == RENDER_PASS_SHADOW ) {
+        blend_state.attachmentCount = 0;
+        blend_state.pAttachments = NULL;
+    }
     blend_state.blendConstants[0] = 0.0f;
     blend_state.blendConstants[1] = 0.0f;
     blend_state.blendConstants[2] = 0.0f;
@@ -1499,6 +1509,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         create_info.renderPass = vk.render_pass.refraction.extract;
     else if ( renderPassIndex == RENDER_PASS_CUBEMAP )
         create_info.renderPass = vk.render_pass.cubemap;
+    else if ( renderPassIndex == RENDER_PASS_SHADOW )
+        create_info.renderPass = vk.render_pass.shadow;
     else
         create_info.renderPass = vk.render_pass.main;
 
@@ -1609,6 +1621,19 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "tone map blend pipeline";
+            blend = qfalse;
+            break;
+        case 9: // the shadow map, drawn into the corner of the frame
+            //
+            // Multisampled to match the framebuffer it writes into, exactly as
+            // the tone map's second pass is, and for the same reason: it goes
+            // through the pass that loads the frame and stores depth.
+            pipeline = &vk.shadowmap_debug_pipeline;
+            fs_module = vk.shaders.shadowmap_fs;
+            renderpass = vk.render_pass.post_depth;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "shadow map debug pipeline";
             blend = qfalse;
             break;
         case 6: // depth resolve
@@ -2532,6 +2557,21 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 8, glConfig.vidWidth, glConfig.vidHeight );
     }
 
+    // Whether or not r_shadowMapDebug is set, for the same reason the depth
+    // resolve is built whether or not soft particles are on: a pipeline that
+    // only exists when a cvar was set at launch is a pipeline that is null the
+    // first time the cvar is set at runtime.
+    if ( vk.shadowMapActive ) {
+        // The corner, baked in. Post-processing pipelines carry a STATIC
+        // viewport - there is no dynamic state on any of them - so a
+        // vkCmdSetViewport before the draw does nothing at all, which is what
+        // the first version of this did and why the map came out stretched
+        // across the whole frame.
+        const uint32_t side = vk_shadow_debug_side();
+
+        vk_create_post_process_pipeline( 9, side, side );
+    }
+
     if ( vk.capture.image ) {
         // update capture pipeline
         vk_create_post_process_pipeline( 3, gls.captureWidth, gls.captureHeight );
@@ -2584,6 +2624,11 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.tonemap_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.tonemap_pipeline, NULL );
         vk.tonemap_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.shadowmap_debug_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.shadowmap_debug_pipeline, NULL );
+        vk.shadowmap_debug_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.tonemap_blend_pipeline != VK_NULL_HANDLE ) {

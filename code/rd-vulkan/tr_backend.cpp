@@ -1213,6 +1213,7 @@ const void *RB_StretchPic ( const void *data ) {
 	}
 
 	vk_tonemap();
+	vk_shadowmap_debug();
 
 	RB_AddQuadStamp2( cmd->x, cmd->y, cmd->w, cmd->h, cmd->s1, cmd->t1,
 		cmd->s2, cmd->t2, backEnd.color2D );
@@ -1458,6 +1459,202 @@ const void *RB_RotatePic2 ( const void *data )
 }
 
 #ifdef USE_PMLIGHT
+/*
+=================
+RB_ShadowMapPass
+
+Fill the shadow map from one light, out of the surfaces that light touches.
+
+It is the depth pre-pass with the camera moved. Every reason that one gives for
+running the ordinary surface loop rather than a position-only shader applies here
+twice over: a shadow map that disagrees with the main pass about where a vertex
+is does not produce a missing surface, it produces a shadow in the wrong place,
+which looks like a bug in the sampling and is not. So the matrices are swapped,
+backEnd.depthPrepass is set, and the same code runs.
+
+What it draws is dl->head - the surfaces the front end found for this light. That
+is not the same as the set of things that can cast into it: the list is built
+from what is in the camera's frustum, so a wall between the light and the floor,
+but behind the camera, casts nothing. Naming it rather than papering over it,
+because the fix is a caster list in the front end and that is its own piece of
+work; what is here is right for everything the camera can see.
+
+The render pass switch is the shape vk_tonemap already uses - end the scene's
+pass, run another, come back through post_depth which loads everything. Two
+switches per light with a dynamic light in view; the ladder's last step removes
+three older shadow techniques that cost more than this.
+=================
+*/
+static void RB_ShadowMapPass( dlight_t *dl )
+{
+	void			*allocMark;
+	float			savedProjection[16];
+	orientationr_t	savedWorld;
+	orientationr_t	savedOri;
+	trRefEntity_t	*savedEntity;
+	float			originalTime;
+	float			lightView[16];
+	float			lightProjection[16];
+
+	if ( !vk.shadowMapActive || !r_shadowMap->integer )
+		return;
+
+	// A view drawn into something other than the screen has its own pass and its
+	// own framebuffer, and ending it here to start a third would leave it ended.
+	// The screen map and the cubemap faces are small and secondary; neither is
+	// worth a shadow.
+	if ( vk.renderPassIndex != RENDER_PASS_MAIN )
+		return;
+
+	if ( dl->head == NULL )
+		return;
+
+	originalTime = backEnd.refdef.floatTime;
+
+	R_SetupShadowMatrices( dl->origin, backEnd.viewParms.ori.origin, dl->radius,
+		lightView, lightProjection );
+
+	Com_Memcpy( savedProjection, backEnd.viewParms.projectionMatrix, 64 );
+	savedWorld = backEnd.viewParms.world;
+	savedOri = backEnd.ori;
+	savedEntity = backEnd.currentEntity;
+
+	// The light becomes the camera for the length of this sweep. Everything
+	// downstream reads these two and nothing reads the light directly, which is
+	// what makes entity transforms, skinning and deforms come out right without
+	// any of them being told what is going on.
+	Com_Memcpy( backEnd.viewParms.projectionMatrix, lightProjection, 64 );
+	Com_Memcpy( backEnd.viewParms.world.modelViewMatrix, lightView, 64 );
+	backEnd.ori = backEnd.viewParms.world;
+	Com_Memcpy( vk_world.modelview_transform, lightView, 64 );
+
+	// Light clip space, for the pass that will sample this map. Projection
+	// times view, in the order myGlMultMatrix wants: it computes b * a.
+	myGlMultMatrix( lightView, lightProjection, backEnd.shadowMatrix );
+
+	backEnd.shadowFar = ( dl->radius > 8.0f ) ? dl->radius : 8.0f;
+
+	// One item per batch and never more batches than surfaces, because the
+	// pre-pass stops after the first stage of each. Counted rather than guessed:
+	// RB_AddDrawItem silently drops everything past the capacity, which would
+	// show up as a shadow map missing whichever surfaces happened to be last.
+	{
+		static qboolean	reported = qfalse;
+		const litSurf_t *litSurf;
+		int count = 0;
+
+		for ( litSurf = dl->head; litSurf; litSurf = litSurf->next )
+			count++;
+
+		// Once per process. A picture of the shadow map cannot tell "the fill
+		// ran and this light touches nothing" from "the fill never ran", and
+		// those are different defects; this is the line that separates them.
+		if ( !reported ) {
+			reported = qtrue;
+			Com_Printf( "Vulkan: shadow map fill, %i lit surface(s) from the first light\n", count );
+		}
+
+		allocMark = backEndData->perFrameMemory->Mark();
+		backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, count + 1 );
+	}
+
+	backEnd.depthPrepass = qtrue;
+	backEnd.shadowPass = qtrue;
+	backEnd.currentEntity = &tr.worldEntity;
+
+	// Off for the length of the sweep. With it on the stage iterator hands the
+	// surface to vk_lighting_pass, which draws the light - and the shadow map
+	// wants the geometry, not the lighting of it.
+	tess.dlightPass = qfalse;
+
+	{
+		const litSurf_t	*litSurf;
+		shader_t		*shader;
+		shader_t		*oldShader = NULL;
+		int				entityNum, fogNum;
+		int				oldEntityNum = -1;
+		uint32_t		oldSort = MAX_UINT;
+
+		for ( litSurf = dl->head; litSurf; litSurf = litSurf->next )
+		{
+			if ( litSurf->sort == oldSort ) {
+				rb_surfaceTable[*litSurf->surface]( litSurf->surface );
+				continue;
+			}
+
+			R_DecomposeLitSort( litSurf->sort, &entityNum, &shader );
+			fogNum = litSurf->fogIndex;
+
+			if ( ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
+			{
+				if ( oldShader != NULL )
+					RB_EndSurface();
+
+				RB_BeginSurface( shader, fogNum, 0 );
+				oldShader = shader;
+			}
+
+			oldSort = litSurf->sort;
+
+			if ( entityNum != oldEntityNum )
+			{
+				RB_PrepareForEntity( entityNum, originalTime );
+
+				Com_Memcpy( vk_world.modelview_transform, backEnd.ori.modelViewMatrix, 64 );
+				vk_update_mvp( NULL );
+
+				oldEntityNum = entityNum;
+			}
+
+			rb_surfaceTable[*litSurf->surface]( litSurf->surface );
+		}
+
+		if ( oldShader != NULL )
+			RB_EndSurface();
+	}
+
+	tess.dlightPass = qtrue;
+
+	// The items carry the matrices they were built with, so the drawing can
+	// happen after the camera has been put back - but the PIPELINES are chosen
+	// here, from vk.renderPassIndex, which is why the submit is inside the pass
+	// and not outside it.
+	vk_end_render_pass();
+	vk_begin_shadow_render_pass();
+
+	RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
+
+	vk_end_render_pass();
+	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vk.renderPassIndex = RENDER_PASS_MAIN;
+
+	backEnd.depthPrepass = qfalse;
+	backEnd.shadowPass = qfalse;
+
+	backEndData->perFrameMemory->ResetTo( allocMark );
+	backEndData->currentPass = NULL;
+
+	Com_Memcpy( backEnd.viewParms.projectionMatrix, savedProjection, 64 );
+	backEnd.viewParms.world = savedWorld;
+	backEnd.ori = savedOri;
+	backEnd.currentEntity = savedEntity;
+	backEnd.refdef.floatTime = originalTime;
+
+	Com_Memcpy( vk_world.modelview_transform, backEnd.viewParms.world.modelViewMatrix, 64 );
+
+	// Everything the pass switch clobbered, put back, and for the same reason
+	// vk_tonemap does it: what follows is the rest of the scene, and it expects
+	// the state it left. The descriptor cache is cleared rather than replayed
+	// because vk_update_descriptor only marks what CHANGES - so a set that was
+	// current before the break is not re-bound after it, and the first draw goes
+	// out against nothing.
+	vk.cmd->last_pipeline = VK_NULL_HANDLE;
+	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
+
+	vk_update_mvp( NULL );
+}
+
 static void RB_LightingPass( void )
 {
 	dlight_t* dl;
@@ -1476,6 +1673,13 @@ static void RB_LightingPass( void )
 		if (dl->head)
 		{
 			tess.light = dl;
+
+			// Depth from the light, before the light is drawn: one map, filled
+			// and consumed inside this light's turn and overwritten by the
+			// next. That is the piece of luck in this renderer - a per-pixel
+			// path that draws one light per pass needs no atlas and no array.
+			RB_ShadowMapPass( dl );
+
 			RB_RenderLitSurfList(dl);
 		}
 	}

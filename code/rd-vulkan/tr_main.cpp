@@ -433,6 +433,105 @@ R_RotateForViewer
 Sets up the modelview matrix for a given viewParm
 =================
 */
+/*
+=================
+R_SetupShadowMatrices
+
+Where a light looks from, and how far it can see.
+
+A point light has no direction and this shadow map has one square face, so
+something has to choose which sixth of the sphere gets recorded. It looks at
+`target` - the back end passes the camera, because the part of the scene that
+can be seen to be in shadow is the part the camera is looking at. That is an
+approximation with a name and a limit: geometry outside this ninety-degree cone
+casts nothing, and the cure for it is the cube map that comes later, not a wider
+angle here.
+
+The basis is built the way R_RotateForViewer builds the camera's, including the
+multiply by s_flipMatrix, because the vertex shader applies one matrix to
+everything and it has to be in the same handedness the projection expects. Doing
+it by hand here and getting the sign of one axis wrong produces a shadow map that
+looks plausible and is mirrored.
+
+The far plane is the light's radius: past it the light contributes nothing, so
+depth out there is depth spent on geometry that cannot be lit. Squeezing the
+range this way is most of what a shadow map's precision is.
+=================
+*/
+void R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radius,
+	float *viewMatrix, float *projectionMatrix )
+{
+	vec3_t	forward, left, up, worldUp;
+	float	viewerMatrix[16];
+	float	zNear, zFar, depth;
+
+	VectorSubtract( target, origin, forward );
+
+	// A light sitting exactly where the camera is has no direction to offer.
+	// Any fixed one will do; the alternative is a normalize by zero and a map
+	// full of NaN, which does not announce itself.
+	if ( VectorNormalize( forward ) < 0.001f ) {
+		VectorSet( forward, 1.0f, 0.0f, 0.0f );
+	}
+
+	// Straight up is the natural second axis and the one case where it does not
+	// work is looking along it - so the fall-back is any other axis, and which
+	// one does not matter because a square map with a square field of view has
+	// no preferred roll.
+	if ( fabs( forward[2] ) > 0.999f ) {
+		VectorSet( worldUp, 1.0f, 0.0f, 0.0f );
+	} else {
+		VectorSet( worldUp, 0.0f, 0.0f, 1.0f );
+	}
+
+	CrossProduct( worldUp, forward, left );
+	VectorNormalize( left );
+	CrossProduct( forward, left, up );
+
+	viewerMatrix[0] = forward[0];
+	viewerMatrix[4] = forward[1];
+	viewerMatrix[8] = forward[2];
+	viewerMatrix[12] = -origin[0] * viewerMatrix[0] + -origin[1] * viewerMatrix[4] + -origin[2] * viewerMatrix[8];
+
+	viewerMatrix[1] = left[0];
+	viewerMatrix[5] = left[1];
+	viewerMatrix[9] = left[2];
+	viewerMatrix[13] = -origin[0] * viewerMatrix[1] + -origin[1] * viewerMatrix[5] + -origin[2] * viewerMatrix[9];
+
+	viewerMatrix[2] = up[0];
+	viewerMatrix[6] = up[1];
+	viewerMatrix[10] = up[2];
+	viewerMatrix[14] = -origin[0] * viewerMatrix[2] + -origin[1] * viewerMatrix[6] + -origin[2] * viewerMatrix[10];
+
+	viewerMatrix[3] = 0.0f;
+	viewerMatrix[7] = 0.0f;
+	viewerMatrix[11] = 0.0f;
+	viewerMatrix[15] = 1.0f;
+
+	myGlMultMatrix( viewerMatrix, s_flipMatrix, viewMatrix );
+
+	// Ninety degrees on both axes, so the half-angle is forty-five and its
+	// tangent is one: the two scale terms are 1 and the aspect is 1 because the
+	// map is square. Written out rather than folded away, because the next step
+	// in this ladder widens or narrows it.
+	zNear = 4.0f;
+	zFar = ( radius > zNear * 2.0f ) ? radius : zNear * 2.0f;
+	depth = zFar - zNear;
+
+	Com_Memset( projectionMatrix, 0, sizeof( float ) * 16 );
+
+	projectionMatrix[0] = 1.0f;		// 1 / tan( fovX / 2 ), fovX = 90
+	projectionMatrix[5] = 1.0f;		// 1 / tan( fovY / 2 ), fovY = 90
+	projectionMatrix[11] = -1.0f;
+#ifdef USE_REVERSED_DEPTH
+	projectionMatrix[10] = zNear / depth;
+	projectionMatrix[14] = zFar * zNear / depth;
+#else
+	projectionMatrix[10] = -zFar / depth;
+	projectionMatrix[14] = -zFar * zNear / depth;
+#endif
+}
+
 static void R_RotateForViewer( orientationr_t *ori, viewParms_t *viewParms )
 {
 	float	viewerMatrix[16];

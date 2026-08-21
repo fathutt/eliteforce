@@ -675,6 +675,49 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
 
 fi
 
+# The shadow map, filled and photographed.
+#
+# Two frames a cvar apart, and the cvar is whether the map is FILLED - not
+# whether it exists, which is fixed at launch and could not be compared inside
+# one run. r_shadowMapDebug draws the map into the corner of the frame, because a
+# depth attachment is invisible to every screenshot this project takes; with the
+# fill off that corner is the clear value and the shader paints it pure blue.
+if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        # The head-up display off for all three shots. Its ammo and health
+        # counters tick between frames, and the check below asks that NOTHING
+        # outside the corner changed - a question a live HUD answers wrongly
+        # every time.
+        echo "set cg_draw2d 0"
+        echo "wait 10"
+        echo "screenshot_tga jkx_shadowmap_plain"
+        echo "wait 10"
+        echo "set r_shadowMapDebug 1"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadowmap_near"
+        echo "wait 10"
+        # The same map, from a light that reaches four times as far. Nothing in
+        # the room moves; what changes is the far plane, so the same floor sits
+        # at a quarter of the range and the corner comes back brighter.
+        #
+        # Two frames one cvar apart, and the cvar is the LIGHT rather than the
+        # debug view: it is the difference between "something was drawn in the
+        # corner" and "what was drawn is this light's depth of this geometry",
+        # and only the second of those is a shadow map.
+        echo "set r_headlightRadius 4096"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadowmap_far"
+        echo "wait 10"
+        echo "set r_headlightRadius 1024"
+        echo "set r_shadowMapDebug 0"
+        echo "set cg_draw2d 1"
+        echo "wait 10"
+    } > "$RUN/base/jkx_shadowmap.cfg"
+
+    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 90 )
+fi
+
 if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
     {
         # Two frames, one cvar apart, and nothing else moves: the beam has no
@@ -1861,7 +1904,8 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/pool_floor --water jkx/water >/dev/null
 
-elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ] \
+    || [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # The same overlay quad as the pool, wearing a light beam instead of water.
     #
     # A hand-built beam is what retail maps carry under every lamp, and it is
@@ -1873,6 +1917,17 @@ elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1
     # The floor is the banded one, and that is not decoration: the beam is
     # ADDITIVE, so over the fixture's usual white floor it is white whether it
     # was drawn or not. The dark bands are where it can be seen.
+    #
+    # The shadow map lane wears it for a different reason, and the reason is a
+    # finding: THE DEFAULT ROOM CANNOT BE LIT. Its floor is jkx/smoke, whose
+    # only stage is "map $whiteimage", and FindLightingStage skips a stage whose
+    # image is the white image - deliberately, because a white image carries no
+    # detail to light. So the default room has lightingStage -1 on every surface,
+    # no surface ever enters a dynamic light's list, and the per-pixel light path
+    # has never executed a single draw on this bench. This fixture's floor is a
+    # real texture, which is the whole of what it takes to fix that; the beam
+    # hanging above it is a bonus, because a shadow map wants something between
+    # the light and the floor.
     python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
@@ -2088,6 +2143,17 @@ fi
 # few lines above and anything added before that is thrown away.
 if [ "${JKX_SMOKE_SHADOW:-0}" = "1" ]; then
     SET_STEP+=( +set cg_shadows 1 )
+fi
+
+# A dynamic light, which this fixture otherwise has none of.
+#
+# Retail maps get theirs from the game - a saber, a bolt, an explosion - and a
+# headless run has no such thing, so the per-pixel light path and everything
+# built on it ran in exactly zero automated runs before this. r_headlight puts
+# one at the camera. Set here rather than in the config the map execs, because
+# the light has to exist from the first frame the map draws.
+if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+    SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024 )
 fi
 
 # A different menu set, which is what makes the menu-model lane opt-in. The
@@ -3264,6 +3330,69 @@ sitting on its clamp rather than following the scene"
         if ! python3 "$HERE/tga_diff_where.py" "$thable" "$taces" 0.0,0.0,1.0,1.0 5000 2000000; then
             report "the Hable and ACES frames are the same picture, so one of the two \
 curves is not being applied"
+        fi
+    fi
+fi
+
+# The shadow map has depth in it, and the depth is this light's.
+#
+# The corner box is a fraction of the frame rather than a pixel count, because
+# the debug view is a fifth of the SHORTER side and this file does not fix the
+# window shape. 0.02..0.10 across and 0.02..0.15 down is inside that square on
+# both 4:3 and 16:9, with a margin at the edges so nothing here depends on where
+# exactly the box ends.
+#
+# What is deliberately NOT used as the reference is r_shadowMap 0. With the fill
+# off nothing writes the map, so it holds whatever the last fill left - the debug
+# view then shows a stale picture, which is correct behaviour for a debug view
+# and useless as an A side.
+if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+    smplain="$RUN/home/base/screenshots/jkx_shadowmap_plain.tga"
+    smnear="$RUN/home/base/screenshots/jkx_shadowmap_near.tga"
+    smfar="$RUN/home/base/screenshots/jkx_shadowmap_far.tga"
+    # The BOTTOM half of the corner box, because that is where the map has
+    # anything in it: the light looks slightly down, so the floor lands across
+    # the lower part of its view and the rest is the clear value. A box over the
+    # whole square would average the geometry against a constant and cut the
+    # signal to a fifth of what it is.
+    smbox="0.01,0.10,0.10,0.19"
+
+    # First, that there was a light at all. A run with no dynamic light in it
+    # fills nothing, and every check below would be reading an empty map. This
+    # is also the check on the FIXTURE: the default room's floor is
+    # "map $whiteimage", which FindLightingStage skips, so a room built the
+    # usual way cannot be lit and this lane would measure nothing.
+    if ! grep -q 'Vulkan: shadow map fill,' "$RUN/run.log"; then
+        report "the shadow map fill never ran, so there was no dynamic light in this \
+run and nothing below was measured"
+    fi
+
+    if [ ! -f "$smplain" ] || [ ! -f "$smnear" ] || [ ! -f "$smfar" ]; then
+        report "the shadow map was not photographed three times, so nothing here was checked"
+    else
+        # The corner is drawn, and it is drawn only when asked for.
+        if ! python3 "$HERE/tga_diff_where.py" "$smplain" "$smnear" 0.0,0.0,0.12,0.18 500 200000; then
+            report "r_shadowMapDebug 1 did not change the corner of the frame, so the \
+debug view drew nothing and the map cannot be read at all"
+        fi
+
+        # And it is drawn ONLY in the corner: the rest of the frame is the same
+        # picture. Without this the check above passes for a view that covered
+        # the whole screen, which is exactly what the first version of it did -
+        # post-processing pipelines carry a static viewport and vkCmdSetViewport
+        # before the draw does nothing.
+        if python3 "$HERE/tga_diff_where.py" "$smplain" "$smnear" 0.3,0.3,1.0,1.0 500 2000000; then
+            report "the debug view changed the middle of the frame as well as the corner, \
+so it is not confined to its box"
+        fi
+
+        # What is in the box is depth from this light. Four times the radius is
+        # four times the far plane, the floor does not move, so the same surface
+        # lands nearer the front of the range and the box comes back brighter.
+        # A corner painted a constant satisfies neither direction.
+        if ! python3 "$HERE/tga_mean_delta.py" "$smnear" "$smfar" "$smbox" l --max -8; then
+            report "widening the light did not brighten the shadow map, so what the debug \
+view is showing does not depend on the light it was rendered from"
         fi
     fi
 fi

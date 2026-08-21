@@ -480,6 +480,12 @@ typedef enum {
 	RENDER_PASS_DGLOW,
 	RENDER_PASS_CUBEMAP,
 	RENDER_PASS_REFRACTION,
+
+	// Depth from a light's point of view. The odd one out in this list: it has
+	// no colour attachment at all, so a pipeline built for it must offer the
+	// blend state zero attachments rather than one, and it is never
+	// multisampled. Both are handled in vk_create_pipeline.
+	RENDER_PASS_SHADOW,
 	RENDER_PASS_COUNT
 } renderPass_t;
 
@@ -1065,6 +1071,11 @@ typedef struct {
 	VkPipeline tonemap_pipeline;
 	VkPipeline tonemap_blend_pipeline;
 
+	// The shadow map drawn into the corner of the frame. Built like the tone
+	// map's second pass - the main framebuffer through the pass that loads
+	// everything - because that is where a screenshot can see it.
+	VkPipeline shadowmap_debug_pipeline;
+
 	VkPipeline bloom_extract_pipeline;
 	VkPipeline bloom_blur_pipeline[VK_NUM_BLUR_PASSES * 2]; // horizontal & vertical pairs
 	VkPipeline bloom_blend_pipeline;
@@ -1151,6 +1162,7 @@ typedef struct {
 
 		VkShaderModule gamma_fs;
 		VkShaderModule tonemap_fs;
+		VkShaderModule shadowmap_fs;
 		VkShaderModule gamma_vs;
 
 		VkShaderModule color_vs;
@@ -1518,10 +1530,13 @@ void		vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVa
 
 // bloom
 void		vk_begin_tonemap_render_pass( void );
+void		vk_begin_shadow_render_pass( void );
 void		vk_begin_bloom_extract_render_pass( void );
 void		vk_begin_bloom_blur_render_pass( uint32_t index );
 qboolean	vk_bloom( void );
 qboolean	vk_tonemap( void );
+void		vk_shadowmap_debug( void );
+uint32_t	vk_shadow_debug_side( void );
 void		vk_tonemap_exposure( void );
 
 // refraction

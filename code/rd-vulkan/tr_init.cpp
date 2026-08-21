@@ -267,6 +267,10 @@ cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
 cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_shadowMapSize;
+cvar_t	*r_shadowMap;
+cvar_t	*r_shadowMapDebug;
+cvar_t	*r_headlight;
+cvar_t	*r_headlightRadius;
 cvar_t	*r_toneMap;
 cvar_t	*r_toneMapExposure;
 cvar_t	*r_autoExposure;
@@ -1033,6 +1037,37 @@ void R_Register( void )
 	r_shadowMapSize						= Cvar_Get( "r_shadowMapSize",						"1024",						CVAR_ARCHIVE_ND|CVAR_LATCH,
 											"resolution of the shadow map, one side in pixels" );
 	Cvar_CheckRange( r_shadowMapSize, 256, 4096, qtrue );
+
+	// Whether the map is FILLED, which is not whether it exists. The image and
+	// its render pass are made unconditionally - an attachment whose existence
+	// depends on a cvar is an attachment no lane can measure, because a lane
+	// comparing "on" against "off" needs both inside one run. This is the lever
+	// that lane pulls.
+	r_shadowMap							= Cvar_Get( "r_shadowMap",							"1",						CVAR_ARCHIVE_ND,
+											"render depth from each dynamic light into the shadow map" );
+	Cvar_CheckRange( r_shadowMap, 0, 1, qtrue );
+
+	// The map drawn into the corner of the frame, as grey. Not a leftover: a
+	// depth attachment is invisible to every screenshot this project takes, so
+	// without this the four steps that follow would each be built on a claim
+	// that nothing can check.
+	r_shadowMapDebug					= Cvar_Get( "r_shadowMapDebug",						"0",						CVAR_CHEAT,
+											"draw the shadow map in the corner of the screen" );
+	Cvar_CheckRange( r_shadowMapDebug, 0, 1, qtrue );
+
+	// A dynamic light that follows the camera.
+	//
+	// Retail maps get their dynamic lights from the game - a saber, a blaster
+	// bolt, an explosion - and the headless bench has none of those, so the
+	// per-pixel light path and everything built on it ran in exactly zero
+	// automated runs. This is the light that makes them measurable, and it is
+	// useful by hand for the same reason: it puts a light wherever you can look.
+	r_headlight							= Cvar_Get( "r_headlight",							"0",						CVAR_CHEAT,
+											"add a dynamic light at the camera" );
+	Cvar_CheckRange( r_headlight, 0, 1, qtrue );
+	r_headlightRadius					= Cvar_Get( "r_headlightRadius",					"512",						CVAR_CHEAT,
+											"radius of the camera light in world units" );
+	Cvar_CheckRange( r_headlightRadius, 16, 8192, qfalse );
 
 	// Decided per draw rather than at shader load, deliberately: that is what
 	// lets one run draw the same room both ways and subtract the two frames.

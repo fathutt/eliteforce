@@ -1403,6 +1403,59 @@ void vk_begin_tonemap_render_pass( void )
     vk_begin_render_pass( vk.render_pass.tonemap, vk.framebuffers.tonemap, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
+/*
+=================
+vk_begin_shadow_render_pass
+
+The light's own pass. Its own function rather than a call to vk_begin_render_pass
+because of the clear: that one writes the depth clear into clear_values[1] and
+asks for two or three of them, which is the layout of the MAIN framebuffer -
+colour, depth, and a multisampled colour if there is one. This framebuffer has
+exactly one attachment and it is the depth, so the clear it wants is one value at
+index zero. Handing it the other shape clears the wrong attachment, which here
+means clearing nothing and leaving the previous light's depth in place.
+=================
+*/
+void vk_begin_shadow_render_pass( void )
+{
+    VkRenderPassBeginInfo   begin_info;
+    VkClearValue            clear_value;
+
+    vk.renderPassIndex = RENDER_PASS_SHADOW;
+
+    // Every draw in this pass covers the whole map; see get_viewport_rect.
+    vk.renderWidth = vk.shadowMap.size;
+    vk.renderHeight = vk.shadowMap.size;
+    vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+    Com_Memset( &clear_value, 0, sizeof( clear_value ) );
+#ifdef USE_REVERSED_DEPTH
+    clear_value.depthStencil.depth = 0.0f;
+#else
+    clear_value.depthStencil.depth = 1.0f;
+#endif
+
+    begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
+    begin_info.pNext = NULL;
+    begin_info.renderPass = vk.render_pass.shadow;
+    begin_info.framebuffer = vk.framebuffers.shadow;
+    begin_info.renderArea.offset.x = 0;
+    begin_info.renderArea.offset.y = 0;
+    begin_info.renderArea.extent.width = vk.shadowMap.size;
+    begin_info.renderArea.extent.height = vk.shadowMap.size;
+    begin_info.clearValueCount = 1;
+    begin_info.pClearValues = &clear_value;
+
+    vkCmdBeginRenderPass( vk.cmd->command_buffer, &begin_info, VK_SUBPASS_CONTENTS_INLINE );
+
+    // The pass that follows this one is the scene's, at the scene's size, and
+    // the dynamic state this pass sets is the map's. Nothing else invalidates
+    // it, so without these two the first draw back in the main pass keeps the
+    // 1024x1024 viewport it found.
+    vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+    Com_Memset( &vk.cmd->scissor_rect, 0, sizeof( vk.cmd->scissor_rect ) );
+}
+
 void vk_begin_bloom_extract_render_pass( void )
 {
     VkFramebuffer frameBuffer = vk.framebuffers.bloom.extract;
@@ -2086,6 +2139,7 @@ void vk_end_frame( void )
             vk_bloom();
 
         vk_tonemap();
+        vk_shadowmap_debug();
 
         if ( backEnd.screenshotMask && vk.capture.image )
         {

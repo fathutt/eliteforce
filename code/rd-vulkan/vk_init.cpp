@@ -139,6 +139,20 @@ void vk_set_render_scale( void )
 
 void get_viewport_rect( VkRect2D *r )
 {
+	// The shadow map is not the screen and does not know where the camera's
+	// viewport is: it is one square image and every draw in that pass covers all
+	// of it. Answered here rather than by the caller because there are two
+	// callers - vk_update_depth_range and RB_DrawItems - and a rule that lives
+	// in one of them is a rule the other one breaks.
+	if ( vk.renderPassIndex == RENDER_PASS_SHADOW )
+	{
+		r->offset.x = 0;
+		r->offset.y = 0;
+		r->extent.width = vk.shadowMap.size;
+		r->extent.height = vk.shadowMap.size;
+		return;
+	}
+
 	if (backEnd.projection2D)
 	{
 		r->offset.x = 0;
@@ -253,6 +267,15 @@ void vk_set_2d_scissor( float x, float y, float w, float h ) {
 }
 
 void get_scissor_rect( VkRect2D *r ) {
+
+	// Same reason, and before every other question: a portal view or a 2D
+	// scissor left over from the interface would clip the light's depth to a
+	// rectangle of the screen, which the shadow map has no notion of.
+	if ( vk.renderPassIndex == RENDER_PASS_SHADOW )
+	{
+		get_viewport_rect( r );
+		return;
+	}
 
 	// Only 2D drawing is clipped: the client sets this between pictures, and a
 	// 3D view arriving in the middle of a 2D block has its own scissor.

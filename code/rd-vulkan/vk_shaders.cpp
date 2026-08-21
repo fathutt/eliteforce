@@ -216,6 +216,7 @@ void vk_create_shader_modules( void )
 
     vk.shaders.gamma_fs = SHADER_MODULE(gamma_frag_spv);
     vk.shaders.tonemap_fs = SHADER_MODULE(tonemap_frag_spv);
+    vk.shaders.shadowmap_fs = SHADER_MODULE(shadowmap_frag_spv);
     vk.shaders.gamma_vs = SHADER_MODULE(gamma_vert_spv);
     VK_SET_OBJECT_NAME(vk.shaders.gamma_fs, "gamma post-processing fragment module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
     VK_SET_OBJECT_NAME(vk.shaders.gamma_vs, "gamma post-processing vertex module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
@@ -339,6 +340,7 @@ void vk_destroy_shader_modules( void )
     vkDestroyShaderModule(vk.device, vk.shaders.gamma_vs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.gamma_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.tonemap_fs, NULL);
+    vkDestroyShaderModule(vk.device, vk.shaders.shadowmap_fs, NULL);
 
 #ifdef VK_PBR_BRDFLUT
     vkDestroyShaderModule(vk.device, vk.shaders.brdflut_fs, NULL);

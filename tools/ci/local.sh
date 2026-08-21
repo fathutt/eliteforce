@@ -30,6 +30,8 @@
 #   smokelightvolume the hand-built light beam retail maps carry under every
 #               lamp: recognised by what the material does, drawn, and dropped
 #               by r_fakeLightVolumes without dropping anything else
+#   smokeshadowmap the shadow map filled from a dynamic light, read back through
+#               the corner debug view
 #   smoketonemap the tone curve between the scene and the interface, measured on
 #               the one thing in the fixture that goes over one
 #   smokewide   the same at 32:9, where the interface's arithmetic is checked
@@ -84,7 +86,7 @@ JOBS="${JOBS:-$(nproc)}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -641,6 +643,16 @@ stage_smokelightvolume() {
 stage_smoketonemap() {
     JKX_SMOKE_TONEMAP=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_TONEMAP_DISPLAY:-:92}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# The shadow map: filled from a light, and photographed through the debug view
+# that exists because a depth attachment is invisible to a screenshot. The lane
+# also owns the only dynamic light this bench has - r_headlight - without which
+# the per-pixel light path runs in no automated test at all.
+stage_smokeshadowmap() {
+    JKX_SMOKE_SHADOWMAP=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHADOWMAP_DISPLAY:-:91}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

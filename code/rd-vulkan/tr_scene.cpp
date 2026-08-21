@@ -523,6 +523,22 @@ void RE_BeginScene( const refdef_t *fd ) {
 	tr.refdef.num_entities = r_numentities - r_firstSceneEntity;
 	tr.refdef.entities = &backEndData->entities[r_firstSceneEntity];
 
+	// The camera light, added last so it is an ordinary member of the list the
+	// back end walks - not a special case anywhere downstream.
+	//
+	// Placed slightly in FRONT of the eye rather than at it. At the eye the
+	// light is inside the near plane of its own shadow map and every surface it
+	// lights is at grazing incidence to it, which is the one arrangement that
+	// makes a shadow map look correct while proving nothing.
+	if ( r_headlight->integer && !( fd->rdflags & RDF_NOWORLDMODEL ) )
+	{
+		vec3_t org;
+
+		VectorMA( fd->vieworg, 16.0f, fd->viewaxis[0], org );
+
+		RE_AddLightToScene( org, r_headlightRadius->value, 1.0f, 1.0f, 1.0f );
+	}
+
 	tr.refdef.num_dlights = r_numdlights - r_firstSceneDlight;
 	tr.refdef.dlights = &backEndData->dlights[r_firstSceneDlight];
 

@@ -19,6 +19,13 @@ one that worked.
 The box is fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
 luminance. Prints both means and their difference, always, because the number is
 usually more use than the verdict. Targa stores blue, green, red.
+
+0,0 TOP left, and that is a promise the first version of this did not keep. A
+targa carries its origin in a bit of the image descriptor, and this engine writes
+bottom-up, so a box read straight out of the file lands mirrored - ask for the
+top of the frame and measure the bottom of it. It went unnoticed for as long as
+every caller passed 0,0,1,1, where the two are the same box; the first caller to
+ask about a corner got a confident number about the opposite corner.
 """
 
 import struct
@@ -34,16 +41,18 @@ def load(path):
     kind = data[2]
     width, height = struct.unpack_from("<HH", data, 12)
     bits = data[16]
+    top_down = bool(data[17] & 0x20)
 
     if kind != 2 or bits not in (24, 32):
         raise ValueError("%s: only uncompressed 24- or 32-bit targa" % path)
 
     stride = bits // 8
     off = 18 + idlen
-    return width, height, stride, data[off:off + width * height * stride]
+    return (width, height, stride, data[off:off + width * height * stride],
+            top_down)
 
 
-def box_mean(width, height, stride, pixels, box, channel):
+def box_mean(width, height, stride, pixels, box, channel, top_down):
     x0, y0, x1, y1 = box
     cx0, cx1 = int(x0 * width), int(x1 * width)
     cy0, cy1 = int(y0 * height), int(y1 * height)
@@ -52,7 +61,7 @@ def box_mean(width, height, stride, pixels, box, channel):
 
     total, count = 0.0, 0
     for row in range(cy0, min(cy1, height)):
-        base = row * width * stride
+        base = ( row if top_down else height - 1 - row ) * width * stride
         for col in range(cx0, min(cx1, width)):
             i = base + col * stride
             b, g, r = pixels[i], pixels[i + 1], pixels[i + 2]
@@ -103,15 +112,15 @@ def main():
         if arg == "--max" and i + 1 < len(sys.argv):
             want_max = float(sys.argv[i + 1])
 
-    aw, ah, astride, apix = load(a_path)
-    bw, bh, bstride, bpix = load(b_path)
+    aw, ah, astride, apix, atop = load(a_path)
+    bw, bh, bstride, bpix, btop = load(b_path)
     if (aw, ah) != (bw, bh):
         print("%s is %dx%d and %s is %dx%d" % (a_path, aw, ah, b_path, bw, bh),
               file=sys.stderr)
         return 2
 
-    a_mean = box_mean(aw, ah, astride, apix, box, channel)
-    b_mean = box_mean(bw, bh, bstride, bpix, box, channel)
+    a_mean = box_mean(aw, ah, astride, apix, box, channel, atop)
+    b_mean = box_mean(bw, bh, bstride, bpix, box, channel, btop)
     darker = a_mean - b_mean
 
     print("%s %.2f -> %s %.2f, darker by %.2f (%s)"

@@ -461,6 +461,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':92'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The shadow map. Two frames a cvar apart, and the cvar is whether the map
+      # is FILLED rather than whether it exists - an attachment whose existence
+      # depends on a cvar cannot be compared inside one run, which is the third
+      # time this renderer has arrived at that rule. This lane also carries the
+      # bench's only dynamic light.
+      - name: The shadow map, filled from a dynamic light
+        env:
+          JKX_SMOKE_SHADOWMAP: '1'
+          JKX_SMOKE_DISPLAY: ':91'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The other game: the same binary with com_game set, against
       # games/jo/game. Half the project had nothing looking at it until this
       # step existed, and the first run of it found a new[] paired with delete

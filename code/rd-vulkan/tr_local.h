@@ -1853,6 +1853,22 @@ typedef struct backEndState_s {
 	// at that moment because the list is sorted and the rest of it can be
 	// looked at.
 	qboolean needSceneColor;
+
+	// Set while the shadow map is being filled. The same sweep as the depth
+	// pre-pass, from somewhere else; both flags are on together, and the one
+	// that decides which pipelines are used is depthPrepass.
+	qboolean shadowPass;
+
+	// Light clip space: what the last shadow map fill was rendered with, ready
+	// for the pass that samples it to turn a world position into a texel. Kept
+	// here rather than in dlight_t because exactly one map exists, so exactly
+	// one of these can be current - and a copy per light would be a copy that
+	// can disagree with the image.
+	float shadowMatrix[16];
+
+	// The far plane the last fill used - the light's radius. Read by the debug
+	// view, which has to undo the projection to show anything but a white sheet.
+	float shadowFar;
 } backEndState_t;
 
 typedef struct drawSurfsCommand_s drawSurfsCommand_t;
@@ -2303,6 +2319,10 @@ extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
 extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
+extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
+extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame
+extern cvar_t	*r_headlight;			// a dynamic light at the camera
+extern cvar_t	*r_headlightRadius;
 extern cvar_t	*r_toneMap;				// the curve between scene and interface; see tonemap.frag
 extern cvar_t	*r_toneMapExposure;
 extern cvar_t	*r_autoExposure;
@@ -2380,6 +2400,8 @@ int			R_CullLocalPointAndRadius( const vec3_t origin, float radius );
 int			R_CullDlight( const dlight_t* dl );
 
 void		R_RotateForEntity( const trRefEntity_t *ent, const viewParms_t *viewParms, orientationr_t *ori );
+void		R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radius,
+				float *viewMatrix, float *projectionMatrix );
 
 void		RE_StretchRaw ( int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty );
 void		RE_UploadCinematic( int cols, int rows, const byte *data, int client, qboolean dirty );

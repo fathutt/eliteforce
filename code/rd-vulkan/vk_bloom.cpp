@@ -333,6 +333,113 @@ static void vk_tonemap_measure( void )
 
 /*
 =================
+vk_shadowmap_debug
+
+The shadow map, drawn small in the corner of the frame.
+
+Not a leftover and not a convenience. A depth attachment is invisible to every
+screenshot this project takes - the bench reads vk.color_image, and the map is
+neither in it nor in any format a blit could put there - so without this the four
+steps that follow would each rest on a claim nothing could check. It is the same
+lesson the tone curve taught the hard way, arrived at before the hard way this
+time.
+
+It goes through the same two-step shape everything else here does, for the same
+Vulkan reason: the frame is written by a render pass, so drawing over it means
+ending that pass and starting another that loads what was there. The corner is a
+viewport, not a scissor, because a viewport SCALES - the map is 1024 across and
+the box is a fifth of the screen.
+=================
+*/
+/*
+=================
+vk_shadow_debug_side
+
+One side of the corner box, in pixels: a fifth of the shorter edge of the window,
+so the box is square whatever shape the window is and small enough that every
+other check written against this frame still sees the picture it was written
+against outside it.
+
+A function rather than a number because it is needed in two places that must
+agree - the pipeline, which bakes the viewport, and the lane, which reads the
+box - and a constant copied into both is a constant that comes apart.
+=================
+*/
+uint32_t vk_shadow_debug_side( void )
+{
+	uint32_t side = ( glConfig.vidWidth < glConfig.vidHeight
+		? glConfig.vidWidth : glConfig.vidHeight ) / 5;
+
+	return ( side < 16 ) ? 16 : side;
+}
+
+void vk_shadowmap_debug( void )
+{
+	uint32_t	i;
+	float		planes[2];
+
+	if ( !vk.shadowMapActive || !r_shadowMapDebug->integer )
+		return;
+
+	if ( vk.shadowmap_debug_pipeline == VK_NULL_HANDLE )
+		return;
+
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP )
+		return;
+
+	if ( !backEnd.doneSurfaces )
+		return;
+
+	vk_end_render_pass();
+	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+
+	// The same pair R_SetupShadowMatrices used. The near plane is fixed there;
+	// the far plane is the light's radius, and this is the last light of the
+	// frame - which is the one whose depth is still in the map.
+	planes[0] = 4.0f;
+	planes[1] = backEnd.shadowFar;
+
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.shadowmap_debug_pipeline );
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.shadowMap.descriptor, 0, NULL );
+	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( planes ), planes );
+	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+
+	// Everything clobbered, put back. Same list and same reason as vk_bloom and
+	// vk_tonemap. The viewport is NOT on the list: this pipeline carries its own
+	// and never touched the dynamic state the rest of the renderer uses.
+	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
+	{
+		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
+
+		vk_update_mvp( NULL );
+
+		for ( i = 0; i < VK_DESC_COUNT; i++ ) {
+			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
+				if ( i == VK_DESC_UNIFORM ) {
+					uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
+
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+
+					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
+				}
+				else {
+					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
+				}
+			}
+		}
+	}
+}
+
+/*
+=================
 vk_tonemap
 
 The curve, applied between the world and the interface.
