@@ -290,13 +290,54 @@ static void vk_create_instance( void )
     free(extension_properties);
 }
 
-static VkFormat get_hdr_format( VkFormat base_format )
+// What the scene is drawn into before it reaches the window.
+//
+// The three settings of r_hdr are three different claims, and only one of them
+// is about range:
+//
+//   -1  four bits a channel. A deliberate downgrade, for looking at banding.
+//    0  the swapchain's own format, eight bits a channel.
+//    1  sixteen bits a channel, UNSIGNED NORMALISED. More precision inside
+//       zero to one, and not one step outside it: a value of two still lands
+//       on one, in the buffer, at the moment it is written.
+//    2  sixteen bits a channel, FLOATING POINT. This is the one that has room
+//       above one, and it is the whole precondition for tone mapping: a curve
+//       that maps brightness onto a display has nothing to do if everything
+//       brighter than the display was thrown away before it was called.
+//
+// Two is not the default yet. It changes what the buffer can hold and nothing
+// yet reads the part that is new - the final blit still clamps - so the picture
+// is the same either way, which is exactly the state in which to land a format
+// change and check it. The default moves when there is a tone mapper.
+static VkFormat get_hdr_format( VkPhysicalDevice physical_device, VkFormat base_format )
 {
     switch (r_hdr->integer) {
         case -1: 
             return VK_FORMAT_B4G4R4A4_UNORM_PACK16;
         case 1: 
             return VK_FORMAT_R16G16B16A16_UNORM;
+        case 2:
+        {
+            // Asked for rather than assumed. The format is in Vulkan's list of
+            // those an implementation must support as a colour attachment, but
+            // this attachment is also SAMPLED and BLENDED into, and a device
+            // that cannot do those has to say so here rather than at the first
+            // draw.
+            VkFormatProperties  props;
+            const VkFormatFeatureFlags want =
+                VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT |
+                VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BLEND_BIT |
+                VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+
+            vkGetPhysicalDeviceFormatProperties( physical_device, VK_FORMAT_R16G16B16A16_SFLOAT, &props );
+            if ( ( props.optimalTilingFeatures & want ) == want ) {
+                return VK_FORMAT_R16G16B16A16_SFLOAT;
+            }
+
+            CL_RefPrintf( PRINT_WARNING, "r_hdr 2 asked for a floating-point colour "
+                "buffer and this device cannot blend into one; using 16-bit normalised\n" );
+            return VK_FORMAT_R16G16B16A16_UNORM;
+        }
         default: 
             return base_format;
     }
@@ -474,7 +515,7 @@ qboolean vk_select_surface_format( VkPhysicalDevice physical_device, VkSurfaceKH
 
  void vk_setup_surface_formats( VkPhysicalDevice physical_device )
 {
-    vk.color_format		= get_hdr_format(vk.base_format.format);
+    vk.color_format		= get_hdr_format(physical_device, vk.base_format.format);
     vk.depth_format		= get_depth_format(physical_device);
     vk.shadow_format	= get_shadow_format(physical_device);
     vk.bloom_format		= vk.base_format.format;

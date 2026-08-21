@@ -115,6 +115,19 @@ def main():
         print("  with a known area means it is the wrong shape.")
         return 1
 
+    # Nothing differed, and the caller asked for nothing - which is a question
+    # about sameness rather than a check of a shape, and the answer is yes.
+    #
+    # It used to divide by count here and die of it. That is the wrong end to
+    # fail at: this tool is reached for exactly when somebody wants to know
+    # whether two frames are the same, and a traceback is not an answer. It cost
+    # nothing to find because the traceback names the line, and it would have
+    # cost a great deal inside a lane, where a crashing check and a passing one
+    # are told apart only by an exit code nobody printed.
+    if count == 0:
+        print(f"{with_it}: identical to {without} beyond a step of {threshold}")
+        return 0
+
     cx = sx / count / aw
     cy = sy / count / ah
 

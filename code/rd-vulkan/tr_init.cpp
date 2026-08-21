@@ -1307,7 +1307,9 @@ void R_Register( void )
 	Cvar_CheckRange(r_ext_supersample, 0, 1, qtrue);
 	r_ext_alpha_to_coverage				= Cvar_Get("r_ext_alpha_to_coverage",			"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
 	Cvar_CheckRange(r_ext_alpha_to_coverage, 0, 1, qtrue);
-	r_hdr								= Cvar_Get("r_hdr",								"1",						CVAR_ARCHIVE | CVAR_LATCH, "");
+	r_hdr								= Cvar_Get("r_hdr",								"2",						CVAR_ARCHIVE | CVAR_LATCH,
+											"colour buffer: -1 four bits, 0 the window's own, 1 sixteen-bit normalised, 2 sixteen-bit float" );
+	Cvar_CheckRange( r_hdr, -1, 2, qtrue );
 	r_mapGreyScale						= Cvar_Get("r_mapGreyScale",						"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
 	Cvar_CheckRange(r_mapGreyScale, -1, 1, qfalse);
 	// Sixteen, clamped to the device's own limit where it is lower. Two was the
