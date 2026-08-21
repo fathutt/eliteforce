@@ -722,6 +722,24 @@ jobs:
           JKX_SMOKE_DISPLAY: ':84'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The old menu system and the same menu converted, photographed and
+      # compared. This is the ruler for the whole interface migration: the
+      # converter is measured against the file it converted rather than against
+      # a document somebody wrote by hand, so a screen that has been moved over
+      # has to draw the picture the old one drew.
+      #
+      # The two frames are not identical and are not asked to be: the old system
+      # draws its own 48x48 mouse cursor, which is 72x72 at this scale and 5184
+      # pixels, and the check is that the difference IS that cursor - the right
+      # count, in the right place. The fill is then named by its exact shade in
+      # both frames, because the frame comparison counts a pixel as changed at
+      # forty and a colour can be wrong by less.
+      - name: A menu converted to a document
+        env:
+          JKX_SMOKE_RMLMENU: '1'
+          JKX_SMOKE_DISPLAY: ':85'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
       # three translucent squares in front of it, one per blendFunc; all four
       # are grey, so the histogram of grey levels is the four composites and the

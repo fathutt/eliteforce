@@ -15,7 +15,10 @@ fixture. What identifies it is that it is the only thing that changed between a
 frame drawn with it and a frame drawn without.
 
     tga_diff_where.py <without.tga> <with.tga> x0,y0,x1,y1 [min pixels] [max]
-                      [--threshold N]
+                      [--threshold N] [--same]
+
+--same asks the other question: that the two frames are the SAME picture, which
+is what a conversion that is supposed to change nothing has to answer.
 
 --threshold is how far apart a channel has to be before a pixel counts as
 changed, and the default of forty is right for anything that REPLACES what was
@@ -73,6 +76,14 @@ def main():
         threshold = int(args[at + 1])
         del args[at:at + 2]
 
+    # "the same picture", which is not the same request as "at most N pixels
+    # differ". A limit of zero cannot say it: zero already means "no maximum"
+    # to every caller that passes it, and quietly changing that would move the
+    # meaning of every existing lane's arguments.
+    same = "--same" in args
+    if same:
+        args.remove("--same")
+
     without, with_it, box = args[0], args[1], args[2]
     want = int(args[3]) if len(args) > 3 else 100
     limit = int(args[4]) if len(args) > 4 else 0
@@ -103,6 +114,16 @@ def main():
                 count += 1
                 sx += col
                 sy += row
+
+    if same:
+        if count == 0:
+            print(f"{with_it}: identical to {without} beyond a step of {threshold}")
+            return 0
+        cx = sx / count / aw
+        cy = sy / count / ah
+        print(f"{with_it}: {count} pixel(s) differ from {without}, centre {cx:.3f},{cy:.3f}"
+              f", and they were supposed to be the same picture")
+        return 1
 
     if count < want:
         print(f"{with_it}: {count} pixel(s) differ from {without}, wanted at least {want}")

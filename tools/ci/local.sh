@@ -95,7 +95,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -254,6 +254,7 @@ stage_tests() {
     python3 "$ROOT/tools/verify/make_test_gla.py" --check &&
     python3 "$ROOT/tools/verify/make_test_seam.py" --check &&
     python3 "$ROOT/tools/verify/glm_strip_shaders.py" --check &&
+    python3 "$ROOT/tools/ui/menu2rml.py" --selftest &&
     stage_tests_cxx
 }
 
@@ -1402,6 +1403,23 @@ stage_smokedebugviews() {
 stage_smokerml() {
     JKX_SMOKE_RML=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_RML_DISPLAY:-:84}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# The old menu and its conversion, photographed and compared.
+#
+# The converter is the ruler for the whole migration, so it is measured against
+# the thing it converts rather than against a file somebody wrote down: the
+# fixture's own .menu becomes a document, and the two frames have to be the same
+# picture apart from the old system's mouse cursor.
+# The display number is shared with another lane on purpose, as several are.
+# Stages run one at a time here and one per step in CI, so a number is only ever
+# wanted by one of them; and two at once is not a silent fault either, because
+# Xvfb refuses to start twice on one number and the run says which. Renumbering
+# thirty lanes to make the list look tidy would buy nothing.
+stage_smokermlmenu() {
+    JKX_SMOKE_RMLMENU=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_RMLMENU_DISPLAY:-:85}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

@@ -461,8 +461,15 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		SCR_FillFrameMargins();
 	}
 
-	// the menu draws next
-	_UI_Refresh( cls.realtime );
+	// the menu draws next, unless a document is standing in for it
+	//
+	// cl_rmlMenu names one, and while it is up the old menu system does not
+	// draw. Both at once is not a transitional state, it is two screens on top
+	// of each other - and the whole way this migration is checked is by taking
+	// the same picture twice, once each way.
+	if ( !cl_rmlMenu || !cl_rmlMenu->string[0] ) {
+		_UI_Refresh( cls.realtime );
+	}
 
 	// then whatever RmlUi has, and then the console on top of both. The console
 	// is what is read when everything else has failed; nothing goes over it.

@@ -2320,6 +2320,46 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     SET_STEP+=( +set r_bloom 1 +set r_DynamicGlow 1 +set r_ext_supersample 1
                 +set r_cubeMapping 1 +set r_softParticles 1 )
 fi
+# THE SAME SCREEN, CONVERTED.
+#
+# tools/ui/menu2rml.py turns the fixture's own mainMenu into an RML document and
+# a stylesheet, and the lane then photographs the screen twice: once drawn by
+# the old menu system and once by the document, with the old one not drawing at
+# all. The claim is that the two pictures are the same, and it is the only claim
+# that means anything about a converter - a screen converted by hand is a screen
+# somebody has to LOOK at.
+#
+# Both halves are needed. Drawing the document ON TOP of the old menu would
+# compare identically for a document that drew nothing, which is the shape of
+# check that cannot fail.
+if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/rml"
+    python3 "$HERE/../ui/menu2rml.py" "$RUN/base/ui/jkx_smoke.menu" \
+        --strict \
+        --out-rml "$RUN/base/rml/mainMenu.rml" \
+        --out-rcss "$RUN/base/rml/mainMenu.rcss" || {
+            echo "the converter would not convert the fixture's own menu" >&2
+            exit 1
+        }
+
+    {
+        echo "wait 20"
+        echo "screenshot_tga jkx_menu_old"
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/mainMenu.rml"
+        echo "wait 30"
+        echo "screenshot_tga jkx_menu_new"
+        echo "wait 20"
+        # And back, because everything after this in the run is checked against
+        # the old interface. Left set, the in-map checks compare two frames that
+        # are both missing the menu and agree perfectly about nothing.
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_rmlmenu.cfg"
+
+    INSPECTOR_STEP=( +exec jkx_rmlmenu.cfg +wait 120 )
+fi
+
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     SET_STEP+=( +set cl_rmlTest 1 +set cl_inspector 1 )
 
@@ -3104,6 +3144,68 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     # And again after the renderer was rebuilt, which is the same click on a
     # document that had to be built a second time.
     require 'inspector: r_shadowMap 0 -> 1'
+fi
+
+# The converted screen against the screen it was converted from.
+#
+# Same run, same window, same everything except which interface drew it. A
+# converter that got a colour wrong by one, or a rectangle wrong by a pixel,
+# moves this number off zero; a converter that produced nothing moves it a long
+# way off zero, which is the point of drawing the two frames separately rather
+# than one on top of the other.
+if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
+    require 'RmlUi: showing rml/mainMenu.rml'
+
+    MENU_OLD="$RUN/home/base/screenshots/jkx_menu_old.tga"
+    MENU_NEW="$RUN/home/base/screenshots/jkx_menu_new.tga"
+
+    if [ ! -f "$MENU_OLD" ] || [ ! -f "$MENU_NEW" ]; then
+        report "the menu was not photographed both ways"
+    # ONE difference, and it is not the converter's.
+    #
+    # The old menu system draws its own mouse cursor - UI_DrawHandlePic at 48x48
+    # - and the document does not. At the bench's scale of 1.5 that is 72x72,
+    # which is 5184 pixels, and 5184 is exactly what the comparison reports.
+    # Everything else on the screen is the same picture: the fill, the item's
+    # rectangle, its colour and its image.
+    #
+    # So the check is that the difference IS the cursor: the right size, in the
+    # right place. Asserting sameness outright would need the old cursor turned
+    # off, and a switch that exists only so a test can pass is worth less than a
+    # number that says which 5184 pixels those are.
+    elif ! python3 "$HERE/tga_diff_where.py" "$MENU_OLD" "$MENU_NEW" \
+            0.13,0.03,0.18,0.08 5000 5400; then
+        report "the converted document draws a different picture from the menu it came \
+from, and the difference is not just the old menu's mouse cursor"
+    fi
+
+    # THE SHADE, EXACTLY, in both frames.
+    #
+    # The comparison above counts a pixel as changed when a channel moves by
+    # forty. That is the right number for "was this drawn at all" and it means
+    # the picture can be a shade out and still pass: measured, a converter made
+    # to round where the engine truncates was 5184 pixels away from the original
+    # - the same 5184, the cursor - while every pixel of the fill was one step
+    # wrong in a channel. So this asks for the fill BY NAME, which is a
+    # tolerance of nothing at all.
+    #
+    # It does not catch that rounding case, and is not meant to: 0.6 truncates
+    # and rounds to the same 153, and the arithmetic is checked where arithmetic
+    # belongs, in the converter's own selftest, which the tests stage runs. What
+    # this catches is the fill being drawn some other colour entirely by less
+    # than forty - a channel dropped, a default substituted, a value parsed as
+    # something else.
+    #
+    # Named in the old frame as well as the new one on purpose. The engine's
+    # output is the reference, so if the engine ever changes it, the OLD frame
+    # is what fails, and that says the converter has to follow rather than that
+    # the converter is broken.
+    for SHOT in "$MENU_OLD" "$MENU_NEW"; do
+        [ -f "$SHOT" ] || continue
+        python3 "$HERE/tga_colour_where.py" "$SHOT" 51,51,153@0.4,0.4,0.6,0.6 \
+            || report "the menu's background is not the shade the engine makes \
+of backcolor 0.2 0.2 0.6"
+    done
 fi
 
 # The interface library is present and linked.

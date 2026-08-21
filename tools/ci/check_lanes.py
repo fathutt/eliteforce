@@ -67,6 +67,7 @@ PAIRS = {
     "smokealltargets":      "Every optional attachment at once",
     "smokedebugviews":      "Every lighting debug view",
     "smokerml":             "A document drawn through RmlUi",
+    "smokermlmenu":         "A menu converted to a document",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",

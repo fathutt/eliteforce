@@ -58,3 +58,8 @@ void CL_RmlMouseButton( int button, qboolean down );
 // new one. A document that survives a vid_restart is a document drawing with
 // whatever shader ended up at that index.
 void CL_RmlRendererLost( void );
+
+// The document standing in for the old menu, by path, or empty. Read by the
+// screen: while it is set the old menu system does not draw, because two
+// screens on top of each other is not a transitional state.
+extern cvar_t *cl_rmlMenu;

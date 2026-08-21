@@ -95,6 +95,14 @@ static cvar_t					*cl_rmlTest = NULL;
 // The inspector panel, which is a tool rather than a test: off by default,
 // turned on by whoever is looking at something.
 static cvar_t					*cl_inspector = NULL;
+
+// A document to draw instead of the old menu, by name.
+//
+// This is the migration switch, not a test hook: for as long as both interfaces
+// exist, "draw this screen the new way" has to be one thing somebody can say.
+// It takes a path rather than a boolean because the screens arrive one at a
+// time and each of them is a file.
+cvar_t							*cl_rmlMenu = NULL;
 static qboolean					rml_test_shown = qfalse;
 
 // Declared here and defined further down, beside the code that owns them.
@@ -102,6 +110,8 @@ static qboolean					rml_test_shown = qfalse;
 // rest of the lifetime.
 static Rml::Context				*rml_context;
 static Rml::ElementDocument		*rml_inspector;
+static Rml::ElementDocument		*rml_menu;
+static char						rml_menu_name[MAX_QPATH];
 
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
@@ -120,6 +130,9 @@ void CL_RmlInit( void )
 		"draw a built-in RmlUi document over the frame; for the bench" );
 	cl_inspector = Cvar_Get( "cl_inspector", "0", CVAR_TEMP,
 		"renderer inspector panel: 0 off, 1 shown, 2 shown and taking the mouse" );
+
+	cl_rmlMenu = Cvar_Get( "cl_rmlMenu", "", CVAR_TEMP,
+		"an RML document to draw instead of the old menu, by path" );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 
@@ -489,6 +502,8 @@ void CL_RmlRendererLost( void )
 
 	rml_context = NULL;
 	rml_inspector = NULL;
+	rml_menu = NULL;
+	rml_menu_name[0] = '\0';
 	rml_test_shown = qfalse;
 }
 
@@ -556,12 +571,49 @@ static void CL_RmlDrawCursor( void )
 	re.DrawStretchPic( rml_cursorX, rml_cursorY, 8, 12, 0, 0, 1, 1, cls.whiteShader );
 }
 
+// The document named by cl_rmlMenu, loaded when the name changes and hidden when
+// it empties. One at a time: this is a screen standing in for the old one, and
+// two screens standing in for one screen is not a thing to make possible by
+// accident.
+static void CL_RmlMenu( void )
+{
+	const char *want = cl_rmlMenu->string;
+
+	if ( !strcmp( want, rml_menu_name ) ) {
+		return;
+	}
+
+	Q_strncpyz( rml_menu_name, want, sizeof( rml_menu_name ) );
+
+	if ( rml_menu ) {
+		rml_menu->Close();
+		rml_menu = NULL;
+	}
+
+	if ( !want[0] ) {
+		return;
+	}
+
+	rml_menu = rml_context->LoadDocument( want );
+
+	if ( !rml_menu ) {
+		Com_Printf( S_COLOR_RED "RmlUi: %s did not load\n", want );
+		Cvar_Set( "cl_rmlMenu", "" );
+		rml_menu_name[0] = '\0';
+		return;
+	}
+
+	rml_menu->Show();
+	Com_Printf( "RmlUi: showing %s\n", want );
+}
+
 void CL_RmlFrame( void )
 {
 	const qboolean wantTest = ( cl_rmlTest && cl_rmlTest->integer ) ? qtrue : qfalse;
 	const qboolean wantInspector = ( cl_inspector && cl_inspector->integer ) ? qtrue : qfalse;
+	const qboolean wantMenu = ( cl_rmlMenu && ( cl_rmlMenu->string[0] || rml_menu ) ) ? qtrue : qfalse;
 
-	if ( !rml_active || ( !wantTest && !wantInspector ) ) {
+	if ( !rml_active || ( !wantTest && !wantInspector && !wantMenu ) ) {
 		return;
 	}
 
@@ -595,6 +647,10 @@ void CL_RmlFrame( void )
 
 	if ( wantInspector ) {
 		CL_RmlInspector();
+	}
+
+	if ( wantMenu ) {
+		CL_RmlMenu();
 	}
 
 	// The virtual screen, not the window: everything this renderer's 2D path
