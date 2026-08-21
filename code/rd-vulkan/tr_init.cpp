@@ -265,6 +265,7 @@ cvar_t	*r_dlightIntensity;
 #endif
 cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
+cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_roundImagesDown;
 cvar_t	*r_nomip;
 #ifdef USE_VK_PBR
@@ -982,6 +983,11 @@ void R_Register( void )
 	// why this is a cvar rather than a build option: the one person who can
 	// reproduce the fault it exists to test installs an artifact and does not
 	// build.
+	// Decided per draw rather than at shader load, deliberately: that is what
+	// lets one run draw the same room both ways and subtract the two frames.
+	// r_liquids is the precedent and the reason is the same.
+	r_fakeLightVolumes					= Cvar_Get( "r_fakeLightVolumes",					"1",						CVAR_ARCHIVE_ND,
+											"draw the hand-built light beams retail maps carry as geometry" );
 	r_uploadQueue						= Cvar_Get( "r_uploadQueue",						"1",						CVAR_ARCHIVE_ND|CVAR_LATCH,
 											"upload textures through a second command buffer instead of blocking the frame" );
 	// The rest of the Quake 3 family spells this "r_ext_compressed_textures".

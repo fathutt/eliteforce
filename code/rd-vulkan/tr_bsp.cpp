@@ -3686,6 +3686,8 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	}
 }
 
+void R_ReportFakeLightVolumes( void );
+
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.
 //
 void RE_LoadWorldMap( const char *name )
@@ -3701,5 +3703,44 @@ void RE_LoadWorldMap( const char *name )
 
 	R_SetUsingCachedMap( qfalse );
 
+	R_ReportFakeLightVolumes();
+
 	vk_set_clearcolor();
+}
+
+
+/*
+=================
+R_ReportFakeLightVolumes
+
+How many of this map's materials are hand-built stand-ins for light in air, and
+which ones. Printed once per map rather than counted per frame, because the
+question it answers is asked once: does the classifier find anything HERE.
+
+It is said out loud even when the answer is none, and that is the point. A map
+with no beams and a classifier that has stopped working produce the same
+picture, the same silence and the same empty log - and the report that matters
+most is the one from a machine nobody can ask a question.
+
+Materials rather than surfaces: a beam is usually one material stretched over
+several brushes, so the count of surfaces says how much geometry the mapper drew
+and the count of materials says what the classifier recognised.
+=================
+*/
+void R_ReportFakeLightVolumes( void )
+{
+	int		i;
+	int		count = 0;
+
+	for ( i = 0; i < tr.numShaders; i++ ) {
+		if ( tr.shaders[i]->fakeLightVolume ) {
+			count++;
+			if ( count <= 16 ) {
+				CL_RefPrintf( PRINT_DEVELOPER, "  light volume: %s\n", tr.shaders[i]->name );
+			}
+		}
+	}
+
+	CL_RefPrintf( PRINT_ALL, "fake light volumes: %i material(s), drawn: %s\n",
+		count, r_fakeLightVolumes->integer ? "yes" : "no" );
 }

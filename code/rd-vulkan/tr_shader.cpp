@@ -2885,6 +2885,21 @@ static qboolean ParseShader( const char **text )
 				shader.clampTime = Q_atof(token);
 			}
 		}
+		// jkxLightVolume <0|1>
+		//
+		// The material saying for itself whether it is a hand-built stand-in
+		// for light in air - see R_IsFakeLightVolume, which is what decides
+		// when nobody says. Retail cannot be re-authored and is why that
+		// classifier exists; this is for everything that can.
+		else if (!Q_stricmp(token, "jkxLightVolume")) {
+			token = COM_ParseExt(text, qfalse);
+			if (!token[0]) {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: missing parameter for 'jkxLightVolume' in shader '%s'\n", shader.name);
+				continue;
+			}
+			shader.lightVolumeOverride = ( atoi(token) != 0 ) ? 1 : -1;
+			continue;
+		}
 		// skip stuff that only the q3map needs
 		else if (!Q_stricmpn(token, "q3map", 5)) {
 			SkipRestOfLine(text);
@@ -4461,6 +4476,117 @@ static void ComputeStageIteratorFunc( void )
 
 /*
 =========================
+R_IsFakeLightVolume
+
+A hand-built stand-in for light travelling through air - the beam under a lamp,
+the shaft through a window, the cone from a ceiling panel. Retail maps carry
+these as ordinary brush geometry, and volumetric fog is what replaces them: on a
+map that has both, the new light lands on top of the old fake one and the room
+is lit twice.
+
+Recognised by what the material DOES, because a list of names would cover retail
+and nothing else, and every map anybody has built since carries somebody else's
+names. Six things have to be true at once, and each one says something:
+
+  additive          it only ever ADDS light. It cannot darken and it cannot
+                    occlude - which is what light in air does and what a wall
+                    does not.
+  no lightmap       it is not lit BY the world. It is not a surface with light
+                    falling on it; it is the light.
+  clamped image     the gradient runs exactly once, bright at the source and
+                    gone at the far end. A repeating gradient would draw a
+                    second lamp in mid-air, so a beam is always clamped - and a
+                    glowing strip along a wall, which tiles and scrolls, is not.
+                    This is the line between the two, and it is why the neon
+                    strips in textures/common are left alone.
+  nonsolid          nothing collides with it.
+  nomarks+noimpact  nothing can mark it or explode against it. Together with
+                    nonsolid: it is not an object, it is an appearance.
+  not a sprite      no autosprite deform. A flare turns to face the camera; a
+                    shaft is a piece of the room.
+
+Liquids are excluded explicitly. Water written as an additive nonsolid surface
+satisfies everything above - five materials in retail do, all in a developer
+test directory - and that material has already said what it is in words. A
+classifier that argues with an answer the material gave is wrong.
+
+MEASURED, not guessed. Over the shipped .shader files of both games:
+
+    Jedi Academy    3391 materials ->  13, every one a light beam
+    Jedi Outcast    1187 materials ->   0
+
+The thirteen are textures/common/{gradient,gradient2,gradient_twosided,
+nightbeam,nightbeam_byss,blue_gradient,red_gradient,tan_gradient,
+neonblue_gradient,dust_gradient,dark_dust,dark_orange,dark_yellow_dust}. No
+false positives: the neon strips tile, dust_animated is airborne dust rather
+than a beam, and the five test liquids are excluded by their own surfaceparm.
+
+Zero in Outcast is a finding and not a hole in the test: Outcast's shipped
+material set has no beam family at all.
+
+A material can also say so itself with "jkxLightVolume 1", or refuse with 0, and
+that answer wins over this one. Retail cannot be re-authored; everything else
+can, and a mod that builds a beam some other way needs a way to say so.
+=========================
+*/
+static qboolean R_IsFakeLightVolume( void )
+{
+	int			i;
+	qboolean	additiveClamped = qfalse;
+
+	if ( shader.lightVolumeOverride != 0 ) {
+		return (qboolean)( shader.lightVolumeOverride > 0 );
+	}
+
+	if ( shader.liquidType != LIQUID_NONE ) {
+		return qfalse;
+	}
+
+	if ( ( shader.surfaceFlags & ( SURF_NOMARKS | SURF_NOIMPACT ) ) != ( SURF_NOMARKS | SURF_NOIMPACT ) ) {
+		return qfalse;
+	}
+
+	if ( shader.contentFlags & CONTENTS_SOLID ) {
+		return qfalse;
+	}
+
+	for ( i = 0; i < shader.numDeforms; i++ ) {
+		if ( shader.deforms[i]->deformation == DEFORM_AUTOSPRITE ||
+			 shader.deforms[i]->deformation == DEFORM_AUTOSPRITE2 ) {
+			return qfalse;
+		}
+	}
+
+	for ( i = 0; i < MAX_SHADER_STAGES; i++ ) {
+		const shaderStage_t	*st = &stages[i];
+		const image_t		*image;
+
+		if ( !st->active ) {
+			continue;
+		}
+
+		// A lightmap stage anywhere means the world is lighting this surface,
+		// so it is a surface and not a light.
+		if ( st->bundle[0].isLightmap || st->bundle[1].isLightmap ) {
+			return qfalse;
+		}
+
+		if ( ( st->stateBits & GLS_BLEND_BITS ) != ( GLS_SRCBLEND_ONE | GLS_DSTBLEND_ONE ) ) {
+			continue;
+		}
+
+		image = st->bundle[0].image[0];
+		if ( image && ( image->flags & IMGFLAG_CLAMPTOEDGE ) ) {
+			additiveClamped = qtrue;
+		}
+	}
+
+	return additiveClamped;
+}
+
+
+/*
+=========================
 FinishShader
 
 Returns a freshly allocated shader with all the needed info
@@ -4504,6 +4630,8 @@ shader_t *FinishShader( void )
 		shader.liquidType = LIQUID_WATER;
 	else
 		shader.liquidType = LIQUID_NONE;
+
+	shader.fakeLightVolume = R_IsFakeLightVolume();
 
 	//
 	// set polygon offset

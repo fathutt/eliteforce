@@ -27,6 +27,9 @@
 #   smokenoqueue the same run with r_uploadQueue 0, which is the other texture
 #               upload path. It used to be a build option and so was compiled
 #               and never run; now the bench takes the branch
+#   smokelightvolume the hand-built light beam retail maps carry under every
+#               lamp: recognised by what the material does, drawn, and dropped
+#               by r_fakeLightVolumes without dropping anything else
 #   smokewide   the same at 32:9, where the interface's arithmetic is checked
 #               against the picture: at 4:3 the fitted frame is the whole window
 #               and a wrong mapping looks exactly like a right one
@@ -79,7 +82,7 @@ JOBS="${JOBS:-$(nproc)}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -617,6 +620,15 @@ stage_badbsp() {
 stage_smokenoqueue() {
     JKX_SMOKE_NO_UPLOAD_QUEUE=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_NOQUEUE_DISPLAY:-:94}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# The hand-built light beams retail maps carry as geometry, recognised and
+# dropped. See R_IsFakeLightVolume: the classifier reads what the material does,
+# and this is where that reading is checked against a picture.
+stage_smokelightvolume() {
+    JKX_SMOKE_LIGHTVOLUME=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_LIGHTVOLUME_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

@@ -624,6 +624,28 @@ fi
 # has no pool in it. Written down there first, all three shots came back
 # identical - three pictures of a room with no water in it - and nothing failed.
 # The picmip lane has the same note for the same reason.
+if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
+    {
+        # Two frames, one cvar apart, and nothing else moves: the beam has no
+        # animation, no deform and no scrolling stage, so the whole difference
+        # between these two pictures is whether it was drawn.
+        echo "wait 20"
+        echo "set r_fakeLightVolumes 1"
+        echo "wait 10"
+        echo "screenshot_tga jkx_beam_on"
+        echo "wait 10"
+        echo "set r_fakeLightVolumes 0"
+        echo "wait 10"
+        echo "screenshot_tga jkx_beam_off"
+        echo "wait 10"
+    } > "$RUN/base/jkx_beam.cfg"
+
+    # The +wait after the exec is the engine's, not the config's: the console
+    # commands queue and the run has to stay alive long enough for them to
+    # drain. Sixty frames covers the sixty this config asks for.
+    INMAP_STEP+=( +exec jkx_beam.cfg +wait 70 )
+fi
+
 if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     {
         echo "wait 5"
@@ -1787,6 +1809,23 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/pool_floor --water jkx/water >/dev/null
+
+elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
+    # The same overlay quad as the pool, wearing a light beam instead of water.
+    #
+    # A hand-built beam is what retail maps carry under every lamp, and it is
+    # what volumetric fog replaces - on a map with both, the room is lit twice.
+    # The renderer recognises one by what the material does rather than by its
+    # name; this lane is the check that the recognition works and that dropping
+    # it drops exactly it.
+    #
+    # The floor is the banded one, and that is not decoration: the beam is
+    # ADDITIVE, so over the fixture's usual white floor it is white whether it
+    # was drawn or not. The dark bands are where it can be seen.
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+        --shader jkx/beam_floor --lightvolume jkx/beam >/dev/null
 
 elif [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
     # The same room with one piece of furniture in it. See the note above
@@ -3101,6 +3140,50 @@ if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
 
         if ! python3 "$HERE/tga_is_a_picture.py" "$stopped" 2; then
             report "the frame after the rain stopped is not a picture"
+        fi
+    fi
+fi
+
+# The light volume: recognised, drawn, and dropped when told.
+#
+# Three claims, and they are three because two of them can be true while the
+# third is not. The log line says the classifier found the material - that is
+# the half a picture cannot show, because a map with no beams and a classifier
+# that has stopped working produce the same frame. The colour says it was
+# actually drawn and drawn additively. The difference between the two frames
+# says the cvar dropped it and dropped nothing else.
+if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
+    on="$RUN/home/base/screenshots/jkx_beam_on.tga"
+    off="$RUN/home/base/screenshots/jkx_beam_off.tga"
+
+    if [ ! -f "$on" ] || [ ! -f "$off" ]; then
+        report "the beam was not photographed twice, so nothing here was checked"
+    else
+        # One material, and the count is exact. Two would mean the classifier
+        # caught the floor as well, which is the failure this fixture is shaped
+        # to expose: the floor is an ordinary opaque surface one line away.
+        if ! grep -q "fake light volumes: 1 material(s), drawn: yes" "$RUN/run.log"; then
+            report "the renderer did not report exactly one fake light volume"
+        fi
+
+        # Arithmetic. rgbGen const ( 0.55 0.55 0.15 ) is (140, 140, 38), added
+        # to a dark band of the floor, which is 16: (156, 156, 54). Over the
+        # white bands it saturates and proves nothing, which is why the count
+        # asked for here is a quarter of the beam rather than all of it.
+        if ! python3 "$HERE/tga_has_colour.py" "$on" "156,156,54:4000"; then
+            report "the beam is not (156,156,54) over the dark bands with r_fakeLightVolumes 1"
+        fi
+
+        # And with it off the dark bands are dark again, over the same area.
+        if ! python3 "$HERE/tga_has_colour.py" "$off" "16,16,16:4000"; then
+            report "the dark bands did not come back to (16,16,16) with r_fakeLightVolumes 0"
+        fi
+
+        # The difference is the beam and only the beam: the quad is 320 units
+        # across at 96 above the floor, and nothing else in the frame changed
+        # between the two shots.
+        if ! python3 "$HERE/tga_diff_where.py" "$off" "$on" 0.2,0.3,0.8,0.9 15000 400000; then
+            report "the two beam frames do not differ where the beam is"
         fi
     fi
 fi

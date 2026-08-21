@@ -441,6 +441,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':94'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The hand-built light beams retail maps carry as geometry. The lane
+      # asserts three things that can fail separately: the log line saying the
+      # classifier found the material at all, the colour saying it was drawn
+      # additively over the floor, and the difference between two frames saying
+      # r_fakeLightVolumes dropped it and nothing else.
+      - name: A hand-built light beam, recognised and dropped
+        env:
+          JKX_SMOKE_LIGHTVOLUME: '1'
+          JKX_SMOKE_DISPLAY: ':93'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The other game: the same binary with com_game set, against
       # games/jo/game. Half the project had nothing looking at it until this
       # step existed, and the first run of it found a new[] paired with delete

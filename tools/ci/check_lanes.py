@@ -35,6 +35,7 @@ PAIRS = {
     "release":              "Configure",
     "debug":                "Configure",
     "smokenoqueue":         "The same frames, without the upload queue",
+    "smokelightvolume":     "A hand-built light beam, recognised and dropped",
     "windows":              "Configure",
     "sanitizers":           "Build with sanitizers",
     "tests":                "shader pak reader",

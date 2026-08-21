@@ -851,6 +851,23 @@ typedef struct shader_s {
 	// is known; whether the new path is actually taken is decided per draw from
 	// r_liquids, so the two paths can be compared inside one run.
 	liquidType_t	liquidType;
+
+	// A hand-built stand-in for light travelling through air: the beam under a
+	// lamp, the shaft through a window. It is ordinary brush geometry with an
+	// additive gradient stretched over it, and it is what volumetric fog is
+	// meant to replace - so on a map that has both, the new light lands on top
+	// of the old fake one and the room is lit twice.
+	//
+	// Recognised by what the material DOES, not by its name. See the note at
+	// R_IsFakeLightVolume in tr_shader.cpp, which also records the measurement:
+	// thirteen materials in retail Academy, none in Outcast, no false positives.
+	qboolean	fakeLightVolume;
+
+	// What the material said about that, if it said anything: 1 yes, -1 no,
+	// 0 nothing - decide from the shape. Parse-time only; nothing outside
+	// FinishShader reads it.
+	int			lightVolumeOverride;
+
 	qboolean	hasGlow;							// True if this shader has a stage with glow in it (just an optimization).
 
 	int			hasScreenMap;
@@ -2283,6 +2300,7 @@ extern cvar_t	*r_dlightMethod;		// 0 - CPU, 1 - GPU
 #ifdef USE_PMLIGHT
 extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
+extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
 extern cvar_t	*r_dlightScale;			// 0.1 - 1.0
 extern cvar_t	*r_dlightIntensity;		// 0.1 - 1.0
 #endif

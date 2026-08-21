@@ -73,7 +73,7 @@ def qpath(name):
     return b + b"\0" * (MAX_QPATH - len(b))
 
 
-def shaders(visible, sky=None, water=None):
+def shaders(visible, sky=None, water=None, water_contents=CONTENTS_WATER):
     """One the brush sides carry, one the floor carries, one the sky wall.
 
     CMod_LoadBrushes and CMod_LoadBrushSides both range-check shaderNum against
@@ -95,7 +95,12 @@ def shaders(visible, sky=None, water=None):
     if sky:
         out += qpath(sky) + struct.pack("<ii", SURF_NODAMAGE, CONTENTS_SOLID)
     if water:
-        out += qpath(water) + struct.pack("<ii", SURF_NODAMAGE, CONTENTS_WATER)
+        # The overlay quad's contents. CONTENTS_WATER for a pool; zero for a
+        # light beam, which is nonsolid geometry and not a volume anything
+        # swims in - and which must not be promoted to a liquid by the BSP
+        # shader lump, because that promotion is exactly what makes retail
+        # water work (see the note above and ShaderForShaderNum).
+        out += qpath(water) + struct.pack("<ii", SURF_NODAMAGE, water_contents)
     return out
 
 
@@ -926,7 +931,8 @@ def entities(props=(), npcs=(), cloud=False):
 
 
 def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
-          props=(), npcs=(), cloud=False, water_shader=None, grid_split=False):
+          props=(), npcs=(), cloud=False, water_shader=None, grid_split=False,
+          water_contents=CONTENTS_WATER):
     """lightmap is None, "internal" or "hdr".
 
     "internal" puts a page in LUMP_LIGHTMAPS, which is how every retail map is
@@ -948,7 +954,8 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
     water_shader_num = 3 if sky else 2
     lumps = {
         LUMP_ENTITIES: entities(props, npcs, cloud),
-        LUMP_SHADERS: shaders(visible_shader, sky_shader, water_shader),
+        LUMP_SHADERS: shaders(visible_shader, sky_shader, water_shader,
+                              water_contents),
         LUMP_PLANES: planes(),
         LUMP_NODES: nodes(),
         LUMP_LEAFS: leafs(count),
@@ -1750,6 +1757,7 @@ def main(argv):
     cloud = False
     grid_split = False
     water = None
+    water_contents = CONTENTS_WATER
     damage = None
     path = None
     i = 0
@@ -1777,6 +1785,16 @@ def main(argv):
             i += 1
         elif args[i] == "--water" and i + 1 < len(args):
             water = args[i + 1]
+            water_contents = CONTENTS_WATER
+            i += 2
+        elif args[i] == "--lightvolume" and i + 1 < len(args):
+            # The same overlay quad as --water, with a different material and
+            # no contents at all. A hand-built light beam is nonsolid geometry
+            # that only adds light; giving it CONTENTS_WATER would hand it to
+            # the liquid path instead, which is the one thing the renderer's
+            # classifier refuses to argue with.
+            water = args[i + 1]
+            water_contents = 0
             i += 2
         elif args[i] == "--corrupt" and i + 1 < len(args):
             damage = args[i + 1]
@@ -1802,7 +1820,8 @@ def main(argv):
 
     if path is None:
         print("usage: %s <out.bsp> [--shader NAME] [--sky NAME] [--fog NAME] "
-              "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] [--water NAME] "
+              "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
+              "[--water NAME] [--lightvolume NAME] "
               "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z]] ...] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"
@@ -1812,7 +1831,8 @@ def main(argv):
 
     props = parse_props(prop_specs)
     npcs = parse_npcs(npc_specs)
-    data = build(visible, sky, fog, lightmap, props, npcs, cloud, water, grid_split)
+    data = build(visible, sky, fog, lightmap, props, npcs, cloud, water,
+                 grid_split, water_contents)
     if damage:
         data = corrupt(data, damage)
     with open(path, "wb") as f:

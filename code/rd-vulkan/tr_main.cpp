@@ -1382,6 +1382,17 @@ void R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader,
 	}
 #endif
 
+	// The hand-built light beams retail maps carry as geometry, dropped here
+	// rather than at load, so that one run can draw the same room with and
+	// without them and the two frames can be subtracted. r_liquids is the
+	// precedent; the reason is the same.
+	//
+	// They are dropped rather than made invisible: an additive surface that
+	// contributes nothing still costs a draw and a sort key.
+	if ( shader->fakeLightVolume && !r_fakeLightVolumes->integer ) {
+		return;
+	}
+
 	// instead of checking for overflow, we just mask the index
 	// so it wraps around
 	index = tr.refdef.numDrawSurfs & DRAWSURF_MASK;

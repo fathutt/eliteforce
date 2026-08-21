@@ -296,6 +296,32 @@ def build_pool(directory):
     return [path]
 
 
+def build_beam(directory):
+    """A hand-built light beam, and a floor with dark bands to see it against.
+
+    The beam's own texture is white: the colour comes from rgbGen in the
+    material, so the picture says what the material said and nothing else.
+
+    The floor is the striped one, and it is striped for a reason that is not
+    the water lane's. The beam is ADDITIVE - one of the six things the
+    renderer's classifier reads - and additive light on the fixture's usual
+    white floor is white whether it was drawn or dropped, which is a check that
+    cannot fail. The dark bands are where it can be measured, and the white
+    ones are what keeps this lane passing the check every lane shares: that
+    most of the frame below the horizon is floor.
+
+    A floor that was dark all over satisfies the first requirement and fails
+    the second. That is written above write_striped_tga, it cost a run there,
+    and it cost another one here.
+    """
+    os.makedirs(directory, exist_ok=True)
+    beam = os.path.join(directory, "jkx_beam.tga")
+    floor = os.path.join(directory, "jkx_beam_floor.tga")
+    write_tga(beam, (255, 255, 255))
+    write_striped_tga(floor, (255, 255, 255))
+    return [beam, floor]
+
+
 def build_rain(directory):
     """The one texture the retail rain preset asks for, gfx/world/rain.jpg.
 
@@ -408,6 +434,16 @@ def main(argv):
             return 2
         written = build_rain(args[0])
         print("%d rain texture(s) in %s" % (len(written), args[0]))
+        return 0
+
+    if "--beam" in args:
+        args = [a for a in args if a != "--beam"]
+        if len(args) != 1:
+            print("usage: %s --beam <directory>" % argv[0], file=sys.stderr)
+            return 2
+        written = build_beam(args[0])
+        for path in written:
+            print(path)
         return 0
 
     if "--pool" in args:

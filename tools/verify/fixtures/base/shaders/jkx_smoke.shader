@@ -642,3 +642,46 @@ jkx/pool_floor
 		rgbGen identity
 	}
 }
+
+// A hand-built light beam, of the kind retail maps carry as geometry.
+//
+// Six things have to be true at once for the renderer to recognise one, and
+// every one of them is here on purpose - see R_IsFakeLightVolume in
+// tr_shader.cpp, which is where the six are explained and where the count over
+// the retail material set is recorded. Take any one away and this stops being a
+// light volume, which is what makes it worth writing out rather than reducing
+// to a keyword.
+//
+// It is additive, so it can only add light; it has no lightmap stage, so the
+// world is not lighting it; its image is CLAMPED, so its gradient runs once
+// from the source rather than tiling - which is the line between a beam and a
+// glowing strip on a wall; and nothing can collide with it, mark it or explode
+// against it.
+//
+// The colour is arithmetic and dull on purpose. rgbGen const multiplies by 255
+// and throws the fraction away, so 0.55 is 140 - and 140 added to the dark band
+// of the floor below, which is 16, is 156. Over the white bands it saturates
+// and says nothing, which is why the floor has bands at all.
+jkx/beam
+{
+	surfaceparm nonsolid
+	surfaceparm nomarks
+	surfaceparm noimpact
+	surfaceparm trans
+	q3map_nolightmap
+	{
+		clampmap textures/jkx/jkx_beam
+		blendFunc GL_ONE GL_ONE
+		rgbGen const ( 0.55 0.55 0.15 )
+	}
+}
+
+// The floor under it: banded, because additive light on white is white either
+// way and there has to be somewhere dark for the beam to be measured against.
+jkx/beam_floor
+{
+	{
+		map textures/jkx/jkx_beam_floor
+		rgbGen identity
+	}
+}
