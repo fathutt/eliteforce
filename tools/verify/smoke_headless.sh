@@ -2956,6 +2956,14 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     require 'attachment(s), the pool holds 35'
 fi
 
+# The interface library is present and linked.
+#
+# One line, and it is worth a check because the alternative is finding out from
+# a screen that does not draw. RmlUi is fetched at configure time rather than
+# vendored, so "is it there" is a question about somebody's network as well as
+# about the code.
+require 'RmlUi: '
+
 require 'debugview: roughness'
 SHOTS+=( "jkx_debugview 2" )
 

@@ -673,6 +673,44 @@ endif()
 include(Fonts)
 jkx_add_fonts(fonts)
 
+# RmlUi, the interface library the menus are moving to.
+#
+# Fetched rather than vendored, and that is a deliberate exception to the rule
+# in third_party/README.md. RmlUi is twenty-seven megabytes of checkout against
+# a repository whose whole history is delivered as a git bundle over a bridge
+# and size-checked on the other side; Vulkan-Headers set the precedent for a
+# pinned FetchContent tag in this tree and this follows it.
+#
+# MIT, which is compatible with GPLv2-without-"or later" - see the licence note
+# in third_party/README.md for why Apache-2.0 would not have been.
+#
+# RMLUI_FONT_ENGINE "none" is the important line. The default engine is
+# FreeType, and it is the library's only mandatory dependency; with our own
+# MSDF atlas behind Rml::FontEngineInterface there is nothing left to link.
+option(BuildRmlUi "Build with RmlUi, the interface library" ON)
+if(BuildRmlUi)
+    include(FetchContent)
+
+    set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
+    set(RMLUI_LUA_BINDINGS OFF CACHE BOOL "" FORCE)
+    set(RMLUI_FONT_ENGINE "none" CACHE STRING "" FORCE)
+    set(RMLUI_TRACY_PROFILING OFF CACHE BOOL "" FORCE)
+
+    # Static, and put back afterwards. BUILD_SHARED_LIBS is a global that every
+    # add_library() without an explicit type reads, so leaving it changed would
+    # quietly change what the rest of this file builds.
+    set(JKX_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS OFF)
+
+    FetchContent_Declare(RmlUi
+        GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
+        GIT_TAG 6.1
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(RmlUi)
+
+    set(BUILD_SHARED_LIBS ${JKX_SAVED_BUILD_SHARED_LIBS})
+endif()
+
 # Always use bundled minizip (sets MINIZIP_{LIBRARIES,INCLUDE_DIR})
 add_subdirectory(third_party/minizip)
 

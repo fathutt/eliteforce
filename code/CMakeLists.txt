@@ -131,6 +131,8 @@ if(BuildEngine)
 		"${CodeDir}/client/cl_input.cpp"
 		"${CodeDir}/client/cl_keys.cpp"
 		"${CodeDir}/client/cl_main.cpp"
+		"${CodeDir}/client/cl_rml.cpp"
+		"${CodeDir}/client/cl_rml.h"
 		"${CodeDir}/client/cl_parse.cpp"
 		"${CodeDir}/client/cl_scrn.cpp"
 		"${CodeDir}/client/cl_ui.cpp"
@@ -456,6 +458,15 @@ if(BuildEngine)
 		# The renderer is part of the engine, not a module beside it. GetRefAPI
 		# is then an ordinary function call and the client says so at compile
 		# time rather than looking for a file at runtime.
+		# RmlUi, and the define that says so. cl_rml.cpp compiles either way -
+		# to a pair of empty functions without it - so that turning the option
+		# off leaves a build that still links rather than one that fails at the
+		# first caller.
+		if(BuildRmlUi)
+			target_link_libraries(${Engine} RmlUi::Core)
+			target_compile_definitions(${Engine} PRIVATE JKX_RMLUI)
+		endif()
+
 		if(BuildRdVulkan)
 			target_link_libraries(${Engine} ${RDVulkanRenderer})
 			target_sources(${Engine} PRIVATE ${EngineGhoul2Sources})

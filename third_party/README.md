@@ -35,6 +35,23 @@ vendoring, not after.
 | `volk/` | header 359 | MIT | Vulkan entry point loading |
 | `zlib/` | 1.2.8 | zlib | deflate, and under minizip |
 
+## What is fetched instead of vendored
+
+Two dependencies are not here, and both are pulled at configure time with a
+pinned tag rather than checked in.
+
+| What | Version | Licence | Why not vendored |
+|---|---|---|---|
+| Vulkan-Headers | v1.4.309 | Apache-2.0 **with** the LLVM exception, headers only | a directory of headers, and installing an SDK to obtain one is not a trade worth making |
+| RmlUi | 6.1 | MIT | twenty-seven megabytes of checkout, against a repository whose whole history is delivered as a git bundle and size-checked on the other side |
+
+The rule that everything is vendored is still the rule; these are the exceptions
+and they are written down here so the next one has to argue with this table.
+
+RmlUi is built with `RMLUI_FONT_ENGINE none`, which is the line that matters:
+FreeType is the library's only mandatory dependency and that setting removes it,
+because the font engine behind `Rml::FontEngineInterface` is our own MSDF atlas.
+
 ## Updating one
 
 Replace the files, update the version in the table above, and say in the commit

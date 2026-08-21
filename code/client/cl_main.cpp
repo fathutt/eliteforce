@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "client_ui.h"
+#include "cl_rml.h"
 #include <limits.h>
 #include "../ghoul2/G2.h"
 #include "qcommon/stringed_ingame.h"
@@ -1220,6 +1221,11 @@ void CL_Init( void ) {
 
 	CL_InitRef();
 
+	// After the renderer, because everything this will eventually draw with
+	// belongs to the renderer, and before the screen, because the screen is
+	// the first thing that will ask for a document.
+	CL_RmlInit();
+
 	CL_StartHunkUsers();
 
 	SCR_Init ();
@@ -1254,6 +1260,7 @@ void CL_Shutdown( void ) {
 	recursive = qtrue;
 
 	CL_ShutdownUI();
+	CL_RmlShutdown();
 	CL_Disconnect();
 
 	S_Shutdown();
