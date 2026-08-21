@@ -969,542 +969,723 @@ static void R_AdoptLegacyCvar( const char *oldName, cvar_t *current )
 /*
 ===============
 R_Register
+
+Two hundred and twenty-five settings, written down rather than executed.
+
+This was 653 lines of one statement per setting, and the shape of every one of
+them was the same: a Cvar_Get, sometimes a Cvar_CheckRange under it, sometimes
+a modified flag cleared afterwards. Written as code, that shape is invisible -
+what the reader sees is six hundred lines of assignments, and a row that is
+subtly wrong (a range attached to the cvar above it, a flag word carried down
+from a neighbour by copy-paste) reads exactly like a row that is right.
+
+tools/ci/check_cvars.py was already having to parse this file to answer
+questions about names and defaults across two games, which is the tell: the
+data was tabular before this change, it just was not written that way.
+
+The comments stay where they were, next to the setting they explain.
 ===============
 */
+
+// One setting. The range is optional: a row that leaves rangeMin and rangeMax
+// both at zero gets no Cvar_CheckRange at all, which is not the same thing as a
+// range that permits everything - the second would clamp, and clamping a value
+// nobody meant to bound is how a setting silently stops reaching its old value.
+typedef struct {
+	cvar_t		**dst;			// where the handle goes; NULL for a name registered for its own sake
+	const char	*name;
+	const char	*value;
+	int			flags;
+	const char	*description;
+
+	float		rangeMin;
+	float		rangeMax;
+	qboolean	rangeIntegral;
+} cvarDef_t;
+
 void R_Register( void )
 {
-	//FIXME: lol badness
-	se_language = Cvar_Get("se_language", "english", CVAR_ARCHIVE | CVAR_NORESTART, "");
-	//
-	// latched and archived variables
-	//
-	r_allowExtensions					= Cvar_Get( "r_allowExtensions",					"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_neatsky							= Cvar_Get( "r_neatsky",							"0",						CVAR_ARCHIVE_ND|CVAR_LATCH,
-											"no mipmapping and no picmip on the sky, which is where the seam between skybox faces comes from" );
+	// Registered here rather than declared in a header because the engine owns
+	// it and the renderer only reads it; see the note where it is used.
+	extern cvar_t *com_buildScript;
 
-	// A lever, not a feature. When a defect shows up on a machine we do not
-	// have, "turn this off and try again" halves the search space in one line -
-	// and vk_init.cpp had this nailed to qtrue, so there was nothing to turn
-	// off. Upstream keeps it as a cvar.
-	//
-	// r_fbo, which Quake3e also exposes, is deliberately NOT here: the only
-	// branch that would render straight to the swapchain lives inside an
-	// "#if 0" in vk_frame.cpp, so the knob would accept a value and not do what
-	// its name says. A dead knob is worse than an absent one.
-	r_vbo								= Cvar_Get( "r_vbo",								"1",						CVAR_ARCHIVE_ND|CVAR_LATCH,
-											"keep world, Ghoul2 and mdv geometry in vertex buffers" );
-	// Latched, because the staging command buffer and both semaphores are made
-	// with the device. See the note beside vk.useUploadQueue in vk_local.h for
-	// why this is a cvar rather than a build option: the one person who can
-	// reproduce the fault it exists to test installs an artifact and does not
-	// build.
-	// The curve can be changed at any moment - it rides on a pipeline, and
-	// pipelines are rebuilt when it is - but the image it needs is an
-	// attachment, so whether the machinery exists at all is settled at startup.
-	// That is why the target is made whenever r_toneMap is non-zero at launch
-	// and the curve is free to move afterwards.
-	r_toneMap							= Cvar_Get( "r_toneMap",							"0",						CVAR_ARCHIVE_ND,
-											"tone curve between the scene and the interface: 0 none, 1 Hable (Uncharted 2), 2 ACES fitted" );
-	Cvar_CheckRange( r_toneMap, 0, 2, qtrue );
-	r_toneMapExposure					= Cvar_Get( "r_toneMapExposure",					"1",						CVAR_ARCHIVE_ND,
-											"multiplier on light before the tone curve" );
-	Cvar_CheckRange( r_toneMapExposure, 0.05f, 16, qfalse );
+	static const cvarDef_t cvars[] = {
+		//FIXME: lol badness
+		{ &se_language, "se_language", "english", CVAR_ARCHIVE | CVAR_NORESTART, "" },
+		//
+		// latched and archived variables
+		//
+		{ &r_allowExtensions, "r_allowExtensions", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_neatsky, "r_neatsky", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"no mipmapping and no picmip on the sky, which is where the seam between skybox faces comes from" },
 
-	// Automatic exposure: the multiplier above, worked out from how bright the
-	// frame actually was rather than typed in. Off by default while the curve
-	// itself is, because a multiplier applied to no curve is a brightness
-	// slider with a confusing name.
-	r_autoExposure						= Cvar_Get( "r_autoExposure",						"0",						CVAR_ARCHIVE_ND,
-											"set the tone curve's exposure from the brightness of the frame" );
-	Cvar_CheckRange( r_autoExposure, 0, 1, qtrue );
-	// Middle grey. 0.18 is where photography puts it and where every key-value
-	// mapping since has started.
-	r_autoExposureKey					= Cvar_Get( "r_autoExposureKey",					"0.18",						CVAR_ARCHIVE_ND,
-											"the average brightness the exposure aims for" );
-	Cvar_CheckRange( r_autoExposureKey, 0.01f, 1, qfalse );
-	// Per second, not per frame: a bench at thirty and a machine at two hundred
-	// have to adapt at the same speed or the number measures the frame rate.
-	r_autoExposureSpeed					= Cvar_Get( "r_autoExposureSpeed",					"2",						CVAR_ARCHIVE_ND,
-											"how fast the exposure follows the scene, per second" );
-	Cvar_CheckRange( r_autoExposureSpeed, 0.05f, 100, qfalse );
-	// What stops a black room being amplified into noise and a white one from
-	// disappearing.
-	r_autoExposureMin					= Cvar_Get( "r_autoExposureMin",					"0.25",						CVAR_ARCHIVE_ND, "" );
-	Cvar_CheckRange( r_autoExposureMin, 0.01f, 16, qfalse );
-	r_autoExposureMax					= Cvar_Get( "r_autoExposureMax",					"4",						CVAR_ARCHIVE_ND, "" );
-	Cvar_CheckRange( r_autoExposureMax, 0.01f, 64, qfalse );
+		// A lever, not a feature. When a defect shows up on a machine we do not
+		// have, "turn this off and try again" halves the search space in one line -
+		// and vk_init.cpp had this nailed to qtrue, so there was nothing to turn
+		// off. Upstream keeps it as a cvar.
+		//
+		// r_fbo, which Quake3e also exposes, is deliberately NOT here: the only
+		// branch that would render straight to the swapchain lives inside an
+		// "#if 0" in vk_frame.cpp, so the knob would accept a value and not do what
+		// its name says. A dead knob is worse than an absent one.
+		{ &r_vbo, "r_vbo", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"keep world, Ghoul2 and mdv geometry in vertex buffers" },
+		// Latched, because the staging command buffer and both semaphores are made
+		// with the device. See the note beside vk.useUploadQueue in vk_local.h for
+		// why this is a cvar rather than a build option: the one person who can
+		// reproduce the fault it exists to test installs an artifact and does not
+		// build.
+		// The curve can be changed at any moment - it rides on a pipeline, and
+		// pipelines are rebuilt when it is - but the image it needs is an
+		// attachment, so whether the machinery exists at all is settled at startup.
+		// That is why the target is made whenever r_toneMap is non-zero at launch
+		// and the curve is free to move afterwards.
+		{ &r_toneMap, "r_toneMap", "0", CVAR_ARCHIVE_ND,
+			"tone curve between the scene and the interface: 0 none, 1 Hable (Uncharted 2), 2 ACES fitted",
+			0, 2, qtrue },
+		{ &r_toneMapExposure, "r_toneMapExposure", "1", CVAR_ARCHIVE_ND,
+			"multiplier on light before the tone curve",
+			0.05f, 16, qfalse },
 
-	// The shadow map is an attachment, so its size is fixed when attachments are
-	// made. Latched for the same reason r_uploadQueue is: what it decides is
-	// created once and lives as long as the device.
-	r_shadowMapSize						= Cvar_Get( "r_shadowMapSize",						"1024",						CVAR_ARCHIVE_ND|CVAR_LATCH,
-											"resolution of the shadow map, one side in pixels" );
-	Cvar_CheckRange( r_shadowMapSize, 256, 4096, qtrue );
+		// Automatic exposure: the multiplier above, worked out from how bright the
+		// frame actually was rather than typed in. Off by default while the curve
+		// itself is, because a multiplier applied to no curve is a brightness
+		// slider with a confusing name.
+		{ &r_autoExposure, "r_autoExposure", "0", CVAR_ARCHIVE_ND,
+			"set the tone curve's exposure from the brightness of the frame",
+			0, 1, qtrue },
+		// Middle grey. 0.18 is where photography puts it and where every key-value
+		// mapping since has started.
+		{ &r_autoExposureKey, "r_autoExposureKey", "0.18", CVAR_ARCHIVE_ND,
+			"the average brightness the exposure aims for",
+			0.01f, 1, qfalse },
+		// Per second, not per frame: a bench at thirty and a machine at two hundred
+		// have to adapt at the same speed or the number measures the frame rate.
+		{ &r_autoExposureSpeed, "r_autoExposureSpeed", "2", CVAR_ARCHIVE_ND,
+			"how fast the exposure follows the scene, per second",
+			0.05f, 100, qfalse },
+		// What stops a black room being amplified into noise and a white one from
+		// disappearing.
+		{ &r_autoExposureMin, "r_autoExposureMin", "0.25", CVAR_ARCHIVE_ND, "", 0.01f, 16, qfalse },
+		{ &r_autoExposureMax, "r_autoExposureMax", "4", CVAR_ARCHIVE_ND, "", 0.01f, 64, qfalse },
 
-	// Whether the map is FILLED, which is not whether it exists. The image and
-	// its render pass are made unconditionally - an attachment whose existence
-	// depends on a cvar is an attachment no lane can measure, because a lane
-	// comparing "on" against "off" needs both inside one run. This is the lever
-	// that lane pulls.
-	r_shadowMap							= Cvar_Get( "r_shadowMap",							"1",						CVAR_ARCHIVE_ND,
-											"render depth from each dynamic light into the shadow map" );
-	Cvar_CheckRange( r_shadowMap, 0, 1, qtrue );
+		// The shadow map is an attachment, so its size is fixed when attachments are
+		// made. Latched for the same reason r_uploadQueue is: what it decides is
+		// created once and lives as long as the device.
+		{ &r_shadowMapSize, "r_shadowMapSize", "1024", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"resolution of the shadow map, one side in pixels",
+			256, 4096, qtrue },
 
-	// In WORLD UNITS, not in clip depth. The comparison is done after undoing
-	// the projection precisely so that this number means the same thing at the
-	// far end of a room as it does under the lamp; see shadowFactor in
-	// light_frag.tmpl. Two units is about an inch and a half in this game's
-	// scale, which is under the thickness of anything in it.
-	r_shadowMapBias						= Cvar_Get( "r_shadowMapBias",						"2",						CVAR_ARCHIVE_ND,
-											"how far in front of a surface the shadow test starts, in world units" );
-	// The ceiling is 64 and it is deliberately low: this is a distance in world
-	// units and anything a person would call thick in this game is under it, so a
-	// value past that is a typo rather than a setting. Noted because it makes the
-	// obvious mutation - set the bias enormous, expect no shadows - come back
-	// green: the clamp catches it first.
-	Cvar_CheckRange( r_shadowMapBias, 0, 64, qfalse );
+		// Whether the map is FILLED, which is not whether it exists. The image and
+		// its render pass are made unconditionally - an attachment whose existence
+		// depends on a cvar is an attachment no lane can measure, because a lane
+		// comparing "on" against "off" needs both inside one run. This is the lever
+		// that lane pulls.
+		{ &r_shadowMap, "r_shadowMap", "1", CVAR_ARCHIVE_ND,
+			"render depth from each dynamic light into the shadow map",
+			0, 1, qtrue },
 
-	// The filter radius, in TEXELS of the shadow map rather than in pixels of
-	// the screen or in world units. That is the unit the aliasing is in: what
-	// makes a shadow edge look like a staircase is the map's resolution, so the
-	// number that softens it has to be measured against the map.
-	//
-	// Zero is a single tap, and it is kept reachable on purpose - the lane needs
-	// both halves inside one run, and a hard edge is also the honest reference
-	// for measuring what the filter did.
-	r_shadowMapPCF						= Cvar_Get( "r_shadowMapPCF",						"1",						CVAR_ARCHIVE_ND,
-											"shadow edge filter radius, in shadow map texels; 0 for a hard edge" );
-	Cvar_CheckRange( r_shadowMapPCF, 0, 8, qfalse );
+		// In WORLD UNITS, not in clip depth. The comparison is done after undoing
+		// the projection precisely so that this number means the same thing at the
+		// far end of a room as it does under the lamp; see shadowFactor in
+		// light_frag.tmpl. Two units is about an inch and a half in this game's
+		// scale, which is under the thickness of anything in it.
+		{ &r_shadowMapBias, "r_shadowMapBias", "2", CVAR_ARCHIVE_ND,
+			"how far in front of a surface the shadow test starts, in world units",
+			0, 64, qfalse },
+		// The ceiling is 64 and it is deliberately low: this is a distance in world
+		// units and anything a person would call thick in this game is under it, so a
+		// value past that is a typo rather than a setting. Noted because it makes the
+		// obvious mutation - set the bias enormous, expect no shadows - come back
+		// green: the clamp catches it first.
 
-	// How far along its own normal a point moves before it asks the map about
-	// itself, in world units, scaled by how edge-on the light is.
-	//
-	// This is the cure for self-shadowing that does NOT detach shadows from
-	// their casters; see the note in light_vert.tmpl for why a bigger depth bias
-	// is the wrong lever for the same job.
-	r_shadowMapNormalOffset				= Cvar_Get( "r_shadowMapNormalOffset",				"4",						CVAR_ARCHIVE_ND,
-											"how far along the normal a shadow lookup moves, in world units" );
-	Cvar_CheckRange( r_shadowMapNormalOffset, 0, 64, qfalse );
+		// The filter radius, in TEXELS of the shadow map rather than in pixels of
+		// the screen or in world units. That is the unit the aliasing is in: what
+		// makes a shadow edge look like a staircase is the map's resolution, so the
+		// number that softens it has to be measured against the map.
+		//
+		// Zero is a single tap, and it is kept reachable on purpose - the lane needs
+		// both halves inside one run, and a hard edge is also the honest reference
+		// for measuring what the filter did.
+		{ &r_shadowMapPCF, "r_shadowMapPCF", "1", CVAR_ARCHIVE_ND,
+			"shadow edge filter radius, in shadow map texels; 0 for a hard edge",
+			0, 8, qfalse },
 
-	// The map drawn into the corner of the frame, as grey. Not a leftover: a
-	// depth attachment is invisible to every screenshot this project takes, so
-	// without this the four steps that follow would each be built on a claim
-	// that nothing can check.
-	r_shadowMapDebug					= Cvar_Get( "r_shadowMapDebug",						"0",						CVAR_CHEAT,
-											"draw the shadow map in the corner of the screen" );
-	Cvar_CheckRange( r_shadowMapDebug, 0, 1, qtrue );
+		// How far along its own normal a point moves before it asks the map about
+		// itself, in world units, scaled by how edge-on the light is.
+		//
+		// This is the cure for self-shadowing that does NOT detach shadows from
+		// their casters; see the note in light_vert.tmpl for why a bigger depth bias
+		// is the wrong lever for the same job.
+		{ &r_shadowMapNormalOffset, "r_shadowMapNormalOffset", "4", CVAR_ARCHIVE_ND,
+			"how far along the normal a shadow lookup moves, in world units",
+			0, 64, qfalse },
 
-	// A dynamic light that follows the camera.
-	//
-	// Retail maps get their dynamic lights from the game - a saber, a blaster
-	// bolt, an explosion - and the headless bench has none of those, so the
-	// per-pixel light path and everything built on it ran in exactly zero
-	// automated runs. This is the light that makes them measurable, and it is
-	// useful by hand for the same reason: it puts a light wherever you can look.
-	r_headlight							= Cvar_Get( "r_headlight",							"0",						CVAR_CHEAT,
-											"add a dynamic light at the camera" );
-	Cvar_CheckRange( r_headlight, 0, 1, qtrue );
-	r_headlightRadius					= Cvar_Get( "r_headlightRadius",					"512",						CVAR_CHEAT,
-											"radius of the camera light in world units" );
-	Cvar_CheckRange( r_headlightRadius, 16, 8192, qfalse );
+		// The map drawn into the corner of the frame, as grey. Not a leftover: a
+		// depth attachment is invisible to every screenshot this project takes, so
+		// without this the four steps that follow would each be built on a claim
+		// that nothing can check.
+		{ &r_shadowMapDebug, "r_shadowMapDebug", "0", CVAR_CHEAT,
+			"draw the shadow map in the corner of the screen",
+			0, 1, qtrue },
 
-	// Where the light sits relative to the eye, in the camera's own axes:
-	// forward, left, up. A string because it is three numbers that only mean
-	// anything together, and three cvars would let two of them be set and the
-	// third forgotten.
-	//
-	// A light AT the eye is the one arrangement in which shadows are invisible
-	// by construction: what a light cannot see is exactly what the camera
-	// cannot see, so every lit pixel is unshadowed and a broken shadow term
-	// looks identical to a working one. The default is a step forward, which is
-	// enough to keep the near plane out of the wall behind you; a lane that
-	// wants to photograph a shadow moves it.
-	r_headlightOffset					= Cvar_Get( "r_headlightOffset",					"16 0 0",					CVAR_CHEAT,
-											"where the camera light sits: forward, left, up" );
+		// A dynamic light that follows the camera.
+		//
+		// Retail maps get their dynamic lights from the game - a saber, a blaster
+		// bolt, an explosion - and the headless bench has none of those, so the
+		// per-pixel light path and everything built on it ran in exactly zero
+		// automated runs. This is the light that makes them measurable, and it is
+		// useful by hand for the same reason: it puts a light wherever you can look.
+		{ &r_headlight, "r_headlight", "0", CVAR_CHEAT, "add a dynamic light at the camera", 0, 1, qtrue },
+		{ &r_headlightRadius, "r_headlightRadius", "512", CVAR_CHEAT,
+			"radius of the camera light in world units",
+			16, 8192, qfalse },
 
-	// Decided per draw rather than at shader load, deliberately: that is what
-	// lets one run draw the same room both ways and subtract the two frames.
-	// r_liquids is the precedent and the reason is the same.
-	r_fakeLightVolumes					= Cvar_Get( "r_fakeLightVolumes",					"1",						CVAR_ARCHIVE_ND,
-											"draw the hand-built light beams retail maps carry as geometry" );
-	r_uploadQueue						= Cvar_Get( "r_uploadQueue",						"1",						CVAR_ARCHIVE_ND|CVAR_LATCH,
-											"upload textures through a second command buffer instead of blocking the frame" );
-	// The rest of the Quake 3 family spells this "r_ext_compressed_textures".
-	// Ours was one letter short, so a config written for any other engine of the
-	// family did nothing here and said nothing about it - and check_cvars.py
-	// cannot catch it, because it looks for two SPELLINGS of one name and these
-	// are two different names. Old spelling still read once at startup, the same
-	// way g_saberMoreRealistic was handled in section 6.
-	r_ext_compressed_textures			= Cvar_Get( "r_ext_compressed_textures",			"0",						CVAR_ARCHIVE_ND, "" );
-	R_AdoptLegacyCvar( "r_ext_compress_textures", r_ext_compressed_textures );
-	r_ext_compressed_lightmaps			= Cvar_Get( "r_ext_compress_lightmaps",			"0",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_ext_preferred_tc_method			= Cvar_Get( "r_ext_preferred_tc_method",			"0",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_ext_gamma_control					= Cvar_Get( "r_ext_gamma_control",				"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_ext_multitexture					= Cvar_Get( "r_ext_multitexture",				"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_ext_compiled_vertex_array			= Cvar_Get( "r_ext_compiled_vertex_array",		"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_ext_texture_env_add				= Cvar_Get( "r_ext_texture_env_add",				"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_ext_texture_filter_anisotropic	= Cvar_Get( "r_ext_texture_filter_anisotropic",	"16",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_gammaShaders						= Cvar_Get( "r_gammaShaders",					"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "Set gamma using pixel shaders inside the game window only." );
-	r_environmentMapping				= Cvar_Get( "r_environmentMapping",				"1",						CVAR_ARCHIVE_ND, "" );
-	// NOT latched. vk_set_dynamic_glow re-reads it and RE_BeginFrame rebuilds
-	// the attachments, the render passes and the pipelines against the answer -
-	// the TARGETS rung, the same one multisampling uses. The device survives,
-	// the textures survive, and the level is not reloaded.
-	r_DynamicGlow						= Cvar_Get( "r_DynamicGlow",						"0",						CVAR_ARCHIVE_ND, "Enable dynamic glow effect" );
+		// Where the light sits relative to the eye, in the camera's own axes:
+		// forward, left, up. A string because it is three numbers that only mean
+		// anything together, and three cvars would let two of them be set and the
+		// third forgotten.
+		//
+		// A light AT the eye is the one arrangement in which shadows are invisible
+		// by construction: what a light cannot see is exactly what the camera
+		// cannot see, so every lit pixel is unshadowed and a broken shadow term
+		// looks identical to a working one. The default is a step forward, which is
+		// enough to keep the near plane out of the wall behind you; a lane that
+		// wants to photograph a shadow moves it.
+		{ &r_headlightOffset, "r_headlightOffset", "16 0 0", CVAR_CHEAT,
+			"where the camera light sits: forward, left, up" },
+
+		// Decided per draw rather than at shader load, deliberately: that is what
+		// lets one run draw the same room both ways and subtract the two frames.
+		// r_liquids is the precedent and the reason is the same.
+		{ &r_fakeLightVolumes, "r_fakeLightVolumes", "1", CVAR_ARCHIVE_ND,
+			"draw the hand-built light beams retail maps carry as geometry" },
+		{ &r_uploadQueue, "r_uploadQueue", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"upload textures through a second command buffer instead of blocking the frame" },
+		// The rest of the Quake 3 family spells this "r_ext_compressed_textures".
+		// Ours was one letter short, so a config written for any other engine of the
+		// family did nothing here and said nothing about it - and check_cvars.py
+		// cannot catch it, because it looks for two SPELLINGS of one name and these
+		// are two different names. Old spelling still read once at startup, the same
+		// way g_saberMoreRealistic was handled in section 6.
+		{ &r_ext_compressed_textures, "r_ext_compressed_textures", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_compressed_lightmaps, "r_ext_compress_lightmaps", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_preferred_tc_method, "r_ext_preferred_tc_method", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_gamma_control, "r_ext_gamma_control", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_texture_filter_anisotropic, "r_ext_texture_filter_anisotropic", "16", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"" },
+		{ &r_gammaShaders, "r_gammaShaders", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"Set gamma using pixel shaders inside the game window only." },
+		{ &r_environmentMapping, "r_environmentMapping", "1", CVAR_ARCHIVE_ND, "" },
+		// NOT latched. vk_set_dynamic_glow re-reads it and RE_BeginFrame rebuilds
+		// the attachments, the render passes and the pipelines against the answer -
+		// the TARGETS rung, the same one multisampling uses. The device survives,
+		// the textures survive, and the level is not reloaded.
+		{ &r_DynamicGlow, "r_DynamicGlow", "0", CVAR_ARCHIVE_ND, "Enable dynamic glow effect" },
+		{ &r_DynamicGlowAllStages, "r_DynamicGlowAllStages", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"In Vanilla certain glow stages are skipped, render those anyway" },
+		{ &r_DynamicGlowPasses, "r_DynamicGlowPasses", "5", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowDelta, "r_DynamicGlowDelta", "0.8f", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowIntensity, "r_DynamicGlowIntensity", "1.13f", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowSoft, "r_DynamicGlowSoft", "1", CVAR_ARCHIVE_ND, "" },
+		// NOTHING READS THESE TWO. The glow attachments are sized from
+		// gls.captureWidth and gls.captureHeight in vk_create_attachments, and
+		// grep finds no other reference to either name in the renderer.
+		//
+		// They stay registered, because a config or a mod may set them and an
+		// unknown cvar in a config is a different kind of confusing. What goes is
+		// CVAR_LATCH: that flag tells the player "restart the video and this will
+		// apply", and here it is a promise about a value nobody will read. Better
+		// to do nothing quietly than to charge a restart for doing nothing.
+		{ &r_DynamicGlowWidth, "r_DynamicGlowWidth", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowHeight, "r_DynamicGlowHeight", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowScale, "r_DynamicGlowScale", "0.25", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		// The TEXTURES rung. None of these is latched any more: RE_BeginFrame
+		// notices them and calls R_ReloadImages, which reads every file-backed
+		// texture from disk again and uploads it with the settings in force now.
+		// They are all UPLOAD-time settings - picmip shifts the dimensions,
+		// texturebits and compression choose the internal format, intensity is
+		// baked into the pixels - which is why they needed a restart at all.
+		{ &r_picmip, "r_picmip", "0", CVAR_ARCHIVE, "", 0, 16, qtrue },
+		{ &r_smartpicmip, "r_smartpicmip", "1", CVAR_ARCHIVE_ND, "Applies r_picmip setting to map textures only." },
+		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_LATCH, "" },
+		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		// Two, which is what the maps were lit for.
+		//
+		// This scales the lightmap as it is read - R_ColorShiftLightingBytes
+		// shifts by ( r_mapOverBrightBits - tr.overbrightBits ) - and the shader
+		// then multiplies by ( 1 << tr.overbrightBits ). The two exponents cancel:
+		// what reaches the screen is 2^r_mapOverBrightBits, whatever
+		// r_overBrightBits is set to. Retail ran 1 and 2, which is four; this tree
+		// ran 0 and 0, which is one, and that is why the maps were dark.
+		//
+		// Being an exponent on the LIGHTMAP is also why it does not touch
+		// characters: a model is not lightmapped, it is lit from the light grid.
+		// Tried on hardware in Outcast before being set here, and the report was
+		// the map much better lit with no NPC looking wrong - which is exactly
+		// what the arithmetic predicts and is worth more than the arithmetic.
+		{ &r_mapOverBrightBits, "r_mapOverBrightBits", "2", CVAR_ARCHIVE_ND|CVAR_LATCH,
+			"how much brighter the map is drawn than its lightmap says" },
+		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_vertexLight, "r_vertexLight", "0", CVAR_ARCHIVE|CVAR_LATCH, "" },
+		{ &r_uiFullScreen, "r_uifullscreen", "0", CVAR_NONE, "" },
+		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND|CVAR_LATCH, "", 0, 80, qfalse },
+
+		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_intensity, "r_intensity", "1", CVAR_NONE, "" },
+		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "" },
+		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "" },
+		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_autolodscalevalue, "r_autolodscalevalue", "0", CVAR_ROM, "" },
+
+		{ &r_flares, "r_flares", "1", CVAR_ARCHIVE_ND, "" },
+		//r_flareSize							= Cvar_Get( "r_flareSize",						"40",						CVAR_ARCHIVE_ND, "" );
+		//r_flareFade							= Cvar_Get( "r_flareFade",						"10",						CVAR_ARCHIVE_ND, "" );
+		//r_flareCoeff						= Cvar_Get( "r_flareCoeff",						"150",						CVAR_ARCHIVE_ND, "" );
+		//Cvar_CheckRange(r_flareCoeff, 0.1f, 250, qfalse);
+
+		{ &r_znear, "r_znear", "4", CVAR_ARCHIVE_ND, "", 0.001f, 10, qfalse },
+		{ &r_zproj, "r_zproj", "64", CVAR_ARCHIVE_ND, "" },
+		{ &r_ignoreGLErrors, "r_ignoreGLErrors", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_fastsky, "r_fastsky", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_inGameVideo, "r_inGameVideo", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_drawSun, "r_drawSun", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_dynamiclight, "r_dynamiclight", "1", CVAR_ARCHIVE, "" },
+		// rjr - removed for hacking
+		{ &r_dlightBacks, "r_dlightBacks", "1", CVAR_ARCHIVE_ND, "dlight non-facing surfaces for continuity" },
+		{ &r_finish, "r_finish", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_textureMode, "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE, "" },
+		{ &r_swapIntervalRenderer, "r_swapInterval", "0", CVAR_ARCHIVE_ND,
+			"vertical sync: 0 off, 1 on, 2 adaptive, 3 mailbox" },
+		// Registering a cvar marks it modified, and the first frame would otherwise
+		// rebuild a swapchain that was built moments ago with this very value.
+		// Measured: "rebuilding the swapchain only" in every log, once, at startup.
+
+		{ &r_modeRenderer, "r_mode", "-2", CVAR_ARCHIVE, "" },
+		{ &r_customwidthRenderer, "r_customwidth", "1600", CVAR_ARCHIVE, "" },
+		{ &r_customheightRenderer, "r_customheight", "1024", CVAR_ARCHIVE, "" },
+		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "" },
+		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_facePlaneCull, "r_facePlaneCull", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_cullRoofFaces, "r_cullRoofFaces", "0", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
+		{ &r_roofCullCeilDist, "r_roofCullCeilDist", "256", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
+		{ &r_roofCullFloorDist, "r_roofCeilFloorDist", "128", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
+		{ &r_primitives, "r_primitives", "0", CVAR_ARCHIVE_ND, "", MIN_PRIMITIVES, MAX_PRIMITIVES, qtrue },
+		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "" },
+		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "" },
+		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "" },	//automap renderside toggle for debugging -rww
+		{ &r_autoMapBackAlpha, "r_autoMapBackAlpha", "0", CVAR_NONE, "" },	//alpha of automap bg -rww
+		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "" },
+		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "" },
+		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "" },
+		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
+			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
+		{ &r_skyCubemap, "r_skyCubemap", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"gather the six sky faces into one cubemap; 0 keeps the six-quad box" },
+		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "" },
+		{ &r_dlightStyle, "r_dlightStyle", "1", CVAR_TEMP, "" },
+		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "" },
+		{ &r_windSpeed, "r_windSpeed", "0", CVAR_NONE, "" },
+		{ &r_windAngle, "r_windAngle", "0", CVAR_NONE, "" },
+		{ &r_windGust, "r_windGust", "0", CVAR_NONE, "" },
+		{ &r_windDampFactor, "r_windDampFactor", "0.1", CVAR_NONE, "" },
+		{ &r_windPointForce, "r_windPointForce", "0", CVAR_NONE, "" },
+		{ &r_windPointX, "r_windPointX", "0", CVAR_NONE, "" },
+		{ &r_windPointY, "r_windPointY", "0", CVAR_NONE, "" },
+		{ &r_nocurves, "r_nocurves", "0", CVAR_CHEAT, "" },
+		{ &r_drawworld, "r_drawworld", "1", CVAR_CHEAT, "" },
+		{ &r_drawfog, "r_drawfog", "2", CVAR_ARCHIVE_ND,
+			"Fog mode\n"
+		" 0 - disabled\n"
+		" 1 - legacy fog\n"
+		" 2 - fog collapse\n" },
+		// Fog coloured by the map's own lighting instead of by one constant.
+		//
+		// Live rather than latched, and that is what makes it measurable: both
+		// pipelines are built, the choice is made per draw, so two frames of one
+		// scene can differ by this cvar alone. It changes the fog's COLOUR and never
+		// its amount - see CalcVolumetricFog.
+		{ &r_volumetricFog, "r_volumetricFog", "1", CVAR_ARCHIVE_ND,
+			"Colour fog by the map's light grid instead of one flat colour" },
+		{ &r_volumetricFogSamples, "r_volumetricFogSamples", "32", CVAR_ARCHIVE_ND,
+			"Steps taken along the ray through a fog volume",
+			4, 128, qtrue },
+		{ &r_volumetricFogScale, "r_volumetricFogScale", "1.4", CVAR_ARCHIVE_ND,
+			"Brightness of the light the fog picks up; 1 means a fully lit cell reproduces the old colour",
+			0.1f, 8, qfalse },
+		{ &r_lightmap, "r_lightmap", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_distanceCull, "r_distanceCull", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_portalOnly, "r_portalOnly", "0", CVAR_CHEAT, "" },
+		{ &r_skipBackEnd, "r_skipBackEnd", "0", CVAR_CHEAT, "" },
+		{ &r_measureOverdraw, "r_measureOverdraw", "0", CVAR_NONE, "" },
+		{ &r_lodscale, "r_lodscale", "5", CVAR_ARCHIVE_ND, "" },
+		{ &r_norefresh, "r_norefresh", "0", CVAR_CHEAT, "" },
+		{ &r_drawentities, "r_drawentities", "1", CVAR_CHEAT, "" },
+		{ &r_ignore, "r_ignore", "1", CVAR_CHEAT, "" },
+		{ &r_nocull, "r_nocull", "0", CVAR_CHEAT, "" },
+		{ &r_novis, "r_novis", "0", CVAR_CHEAT, "" },
+		{ &r_showcluster, "r_showcluster", "0", CVAR_CHEAT, "" },
+		{ &r_speeds, "r_speeds", "0", CVAR_CHEAT, "" },
+		{ &r_verbose, "r_verbose", "0", CVAR_CHEAT, "" },
+		{ &r_logFile, "r_logFile", "0", CVAR_CHEAT, "" },
+		{ &r_debugSurface, "r_debugSurface", "0", CVAR_CHEAT, "" },
+		{ &r_nobind, "r_nobind", "0", CVAR_CHEAT, "" },
+		{ &r_showtris, "r_showtris", "0", CVAR_NONE, "" },
+		{ &r_showsky, "r_showsky", "0", CVAR_CHEAT, "" },
+		// Which screen wipe to use, or -1 for the random pick the game makes. It
+		// exists because a wipe chosen at random is a wipe nobody can take a picture
+		// of twice, and the picture is the only way to see whether the boundary is
+		// soft. See Dissolve_e in tr_dissolve.cpp for the order.
+		//
+		// Neither this nor the freeze below is cheat protected. They were, and the
+		// bench could not set them: a cheat-protected cvar is forced back to its
+		// default whenever cheats are off, silently, so the wipe ran normally and
+		// the check photographed whatever it found. Neither of them can do anything
+		// a player would call cheating - one picks which wipe, the other holds it
+		// still.
+		{ &r_dissolveType, "r_dissolveType", "-1", CVAR_ARCHIVE_ND, "" },
+		// Hold the wipe at a percentage instead of running it, so that a picture of
+		// it is a picture of a known thing. -1 runs it normally.
+		{ &r_dissolveFreeze, "r_dissolveFreeze", "-1", 0, "" },
+		{ &r_depthPrepass, "r_depthPrepass", "0", CVAR_ARCHIVE_ND,
+			"fill the depth buffer with opaque geometry before shading it" },
+		// Latched: it decides whether the depth attachment is copyable and how big
+		// the copy is, and both are settled when the attachments are created.
+		{ &r_softParticles, "r_softParticles", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"fade transparent surfaces out where they meet solid geometry" },
+		{ &r_softParticleScale, "r_softParticleScale", "32", CVAR_ARCHIVE_ND,
+			"how many units ahead of solid geometry a transparent surface starts fading",
+			0, 512, qfalse },
+		// The other half of the same effect. A sprite the camera walks into is cut
+		// off by the near clip plane, and the cut is a straight rectangle across the
+		// screen - the same defect as the far one, at the other end.
+		{ &r_softParticleNear, "r_softParticleNear", "24", CVAR_ARCHIVE_ND,
+			"how many units in front of the camera a transparent surface has faded out completely",
+			0, 512, qfalse },
+
+		// Liquid surfaces. Not latched: which path a liquid face takes is decided
+		// per draw, so both can be photographed inside one run - which is the only
+		// way a lane can say the new one changed anything.
+		//
+		// One switch for water, slime and lava rather than one each, because they
+		// are one rendering path with different material parameters. The parameters
+		// below are the temporary shape of that: they belong in the .shader file so
+		// that a mapper can author a swamp without an engine change, and they are
+		// cvars today only because there is one liquid to tune and no keyword yet.
+		{ &r_liquids, "r_liquids", "1", CVAR_ARCHIVE_ND, "shade water, slime and lava surfaces as liquids" },
+		{ &r_liquidWaveScale, "r_liquidWaveScale", "96", CVAR_ARCHIVE_ND,
+			"how many world units across one wave is",
+			1, 4096, qfalse },
+		{ &r_liquidWaveSpeed, "r_liquidWaveSpeed", "1", CVAR_ARCHIVE_ND,
+			"how fast the waves travel",
+			0, 16, qfalse },
+		{ &r_liquidNormalScale, "r_liquidNormalScale", "1", CVAR_ARCHIVE_ND,
+			"how steep the procedural surface normal is",
+			0, 8, qfalse },
+		{ &r_liquidFresnel, "r_liquidFresnel", "1", CVAR_ARCHIVE_ND,
+			"how much of the surface turns to reflection at a grazing angle",
+			0, 1, qfalse },
+		{ &r_liquidClarity, "r_liquidClarity", "192", CVAR_ARCHIVE_ND,
+			"how far light gets through a liquid body, in world units",
+			1, 8192, qfalse },
+		{ &r_liquidFoam, "r_liquidFoam", "24", CVAR_ARCHIVE_ND,
+			"how wide the band of foam at the shore is, in world units",
+			0, 512, qfalse },
+		{ &r_liquidRefract, "r_liquidRefract", "24", CVAR_ARCHIVE_ND,
+			"how far a liquid surface bends what is seen through it",
+			0, 256, qfalse },
+		// Modest on purpose. The web appears wherever the light nominally reaches,
+		// and there are no shadows yet - so under a rock as happily as beside it.
+		{ &r_liquidCaustic, "r_liquidCaustic", "0.5", CVAR_ARCHIVE_ND,
+			"how much of the caustic web is applied under a liquid surface",
+			0, 1, qfalse },
+		// The seams on a character, and the reason they are there. A vertex is
+		// duplicated wherever the texture mapping is cut and again wherever the body
+		// is cut into surfaces, and the exporter gave each copy its own normal, so
+		// the lighting steps across the join. Measured on the retail kyle: 859 of
+		// his 1725 distinct positions in LOD 0 carry more than one vertex.
+		//
+		// Latched, because it is applied once when a model is read.
+		{ &r_weldModelNormals, "r_weldModelNormals", "1", CVAR_ARCHIVE|CVAR_LATCH,
+			"share one normal between coincident vertexes of a character model" },
+		// How far apart two normals may be and still be averaged.
+		//
+		// The angles in a real model run the whole way to a hundred and eighty
+		// degrees, and the wide ones look like deliberate edges - fingers, a belt,
+		// the rim of a nostril, the caps that close a limb off. Sixty was chosen to
+		// leave all of those alone and it left too much: measured on the retail
+		// kyle, the join between his torso and his shoulder has thirteen coincident
+		// vertices whose normals are up to a hundred and ten degrees apart, which is
+		// not a fold in a jumper - it is what the exporter wrote. Those are the ones
+		// a person sees.
+		//
+		// A hundred and twenty was tried on hardware before it was set here, and the
+		// report was that the shoulder improved with nothing visibly worse. It is
+		// still short of a hundred and eighty, where a normal would be averaged with
+		// its own opposite.
+		{ &r_weldModelNormalsAngle, "r_weldModelNormalsAngle", "120", CVAR_ARCHIVE|CVAR_LATCH,
+			"the widest angle between two coincident normals that is still a smooth join" },
+		{ &r_shownormals, "r_shownormals", "0", CVAR_CHEAT, "" },
+		{ &r_clear, "r_clear", "0", CVAR_CHEAT, "" },
+		{ &r_offsetFactor, "r_offsetFactor", "-1", CVAR_CHEAT, "" },
+		{ &r_offsetUnits, "r_offsetUnits", "-2", CVAR_CHEAT, "" },
+		{ &r_lockpvs, "r_lockpvs", "0", CVAR_CHEAT, "" },
+		{ &r_debugStyle, "r_debugStyle", "-1", CVAR_CHEAT,
+			"light one lightmap style white and every other one black, to see what it covers" },
+		{ &r_printShaders, "r_printShaders", "0", CVAR_NONE,
+			"print the name of every explicitly defined material as it is found" },
+		{ &r_noportals, "r_noportals", "0", CVAR_NONE, "" },
+		// 0 or 1. Two and three named the stencil volume and the flattened
+		// projection, and both are gone; see tr_shadows.cpp, which is now a note
+		// about what used to be in it. Clamped rather than left open, because a cvar
+		// whose old values are still accepted and now do nothing is a cvar people
+		// will keep setting.
+		{ &r_shadows, "cg_shadows", "1", CVAR_NONE,
+			"blob shadow under characters where there is no light to cast one",
+			0, 1, qtrue },
+		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_aspectCorrectFonts, "r_aspectCorrectFonts", "0", CVAR_ARCHIVE, "" },
+		{ &cl_ratioFix, "cl_ratioFix", "1", CVAR_ARCHIVE, "" },
+		{ &r_patchStitching, "r_patchStitching", "1", CVAR_ARCHIVE,
+			"Enable stitching of neighbouring patch surfaces" },
+		{ &r_maxpolys, "r_maxpolys", XSTRING( DEFAULT_MAX_POLYS ), CVAR_NONE, "" },
+		{ &r_maxpolyverts, "r_maxpolyverts", XSTRING( DEFAULT_MAX_POLYVERTS ), CVAR_NONE, "" },
+
+		// Vulkan
+		{ &r_defaultImage, "r_defaultImage", "", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_device, "r_device", "-1", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"Select physical device to render:\n" \
+		" 0+ - use explicit device index\n" \
+		" -1 - first discrete GPU\n" \
+		" -2 - first integrated GPU",
+			-2, 8, qtrue },
+
+		//r_stencilbits						= Cvar_Get("r_stencilbits",						"8",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
+		// Four samples, not none.
+		//
+		// The log on a machine with a 3070 said "MSAA max: 15x, using 1x", and
+		// that is not a choice anybody made - it is the retail default from an
+		// era when multisampling cost something. This game is twenty-three years
+		// old and the geometry it draws has hard silhouette edges everywhere: a
+		// shoulder against a dark cockpit, a railing against a skybox. Tried on
+		// hardware before changing it, and the report was better with nothing
+		// visibly worse.
+		//
+		// Still latched and still archived, so a machine that cannot afford it
+		// says so once and keeps the answer.
+		// Not latched. Changing it rebuilds the attachments, the render passes and
+		// the pipelines - which is what vk_restart_swapchain already does - rather
+		// than the device, the textures, the interface and the level. See the
+		// ladder in RE_BeginFrame.
+		{ &r_ext_multisample, "r_ext_multisample", "4", CVAR_ARCHIVE_ND,
+			"how many samples per pixel at the edges of geometry",
+			0, 64, qtrue },
+		{ &r_ext_supersample, "r_ext_supersample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "", 0, 1, qtrue },
+		{ &r_ext_alpha_to_coverage, "r_ext_alpha_to_coverage", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "", 0, 1, qtrue },
+		{ &r_hdr, "r_hdr", "2", CVAR_ARCHIVE | CVAR_LATCH,
+			"colour buffer: -1 four bits, 0 the window's own, 1 sixteen-bit normalised, 2 sixteen-bit float",
+			-1, 2, qtrue },
+		{ &r_mapGreyScale, "r_mapGreyScale", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "", -1, 1, qfalse },
+		// Sixteen, clamped to the device's own limit where it is lower. Two was the
+		// default and two is what every player was getting: anisotropic filtering
+		// is the difference between ground that keeps its texture towards the
+		// horizon and ground that turns to mush, and on any card of this century
+		// the cost of sixteen over two is not measurable next to what the engine is
+		// already doing. The clamp lives in vk_image.cpp and always did.
+		{ &r_ext_max_anisotropy, "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND | CVAR_LATCH, "", 1, 16, qtrue },
+		{ &r_greyscale, "r_greyscale", "0", CVAR_ARCHIVE_ND, "", -1, 1, qfalse },
+		{ &r_dither, "r_dither", "0", CVAR_ARCHIVE_ND,
+			"Set dithering mode:\n 0 - disabled\n 1 - ordered",
+			0, 1, qtrue },
+		{ &r_presentBits, "r_presentBits", "24", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"Select color bits used for presentation surfaces",
+			16, 30, qtrue },
+		{ &r_bloom, "r_bloom", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "Enable bloom effect", 0, 1, qtrue },
+		{ &r_bloom_threshold, "r_bloom_threshold", "0.05", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"Color level to extract to bloom texture, default is 0.05",
+			0.01f, 1, qfalse },
+		{ &r_bloom_threshold_mode, "r_bloom_threshold_mode", "0", CVAR_ARCHIVE_ND,
+			"Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold" },
+		{ &r_bloom_intensity, "r_bloom_intensity", "0.15", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"Final bloom blend factor, default is 0.15",
+			0.01f, 2, qfalse },
+		{ &r_bloom_modulate, "r_bloom_modulate", "0", CVAR_ARCHIVE_ND,
+			"Modulate extracted color:\n 0: off (color = color, i.e. no changes)\n 1: by itself (color = color * color)\n 2: by intensity (color = color * luma(color))" },
+#ifdef HDR_DELUXE_LIGHTMAP
+		{ &r_deluxeMapping, "r_deluxeMapping", "1", CVAR_ARCHIVE,
+			"Reading deluxemaps when compiled with q3map2:\n 0: off (approximated from lightgrid)\n 1: on (compiled deluxemaps)" },
+		{ &r_deluxeSpecular, "r_deluxeSpecular", "1", CVAR_ARCHIVE, "Scale the specular response from deluxemaps" },
+#endif
+#ifdef VK_DLIGHT_GPU
+		{ &r_dlightMethod, "r_dlightMethod", "1", CVAR_ARCHIVE,
+			"Dynamic light method:\n 0: CPU-based (fallback)\n 1: GPU-based (requires r_normalMapping and r_specularMapping enabled) " },
+#endif
+#ifdef USE_PMLIGHT
+		// One below two, not zero. Quake3e's zero selects the vq3 vertex-dlight path,
+		// which is compiled behind USE_LEGACY_DLIGHTS and was never transplanted here -
+		// there is no dlightBits anywhere in this renderer. So zero named a mode that
+		// does not exist, and it behaved as one, silently: world surfaces went through
+		// the per-pixel path either way, only models fell back to vertex lighting.
+		// Clamping to one keeps that exact behaviour and stops advertising the third.
+		{ &r_dlightMode, "r_dlightMode", "2", CVAR_ARCHIVE,
+			"Dynamic lights:\n 1: per-pixel on world surfaces, vertex on models\n 2: per-pixel everywhere",
+			1, 2, qtrue },
+		{ &r_dlightScale, "r_dlightScale", "0.8", CVAR_ARCHIVE_ND, "", 0.1f, 1, qfalse },
+		{ &r_dlightIntensity, "r_dlightIntensity", "1.0", CVAR_ARCHIVE_ND, "", 0.1f, 1, qfalse },
+#endif
+
+		{ &r_dlightSaturation, "r_dlightSaturation", "1", CVAR_ARCHIVE_ND, "", 0, 1, qfalse },
+
+		{ &r_roundImagesDown, "r_roundImagesDown", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_nomip, "r_nomip", "0", CVAR_ARCHIVE, "Apply picmip only on worldspawn textures", 0, 1, qtrue },
+
+		// Registering a cvar marks it modified, and the TEXTURES rung in
+		// RE_BeginFrame watches exactly these. Without this the first frame of every
+		// launch reloads every texture in the game to apply the settings it was
+		// just started with - which on the first run of the picmip lane happened
+		// before the map even loaded, and reloaded the nine images that existed at
+		// that point for nothing.
+		{ &r_refraction, "r_refraction", "1", CVAR_ARCHIVE | CVAR_LATCH,
+			"Screen-space refraction for distorting surfaces",
+			0, 1, qtrue },
+		{ &r_refractionScale, "r_refractionScale", "1", CVAR_ARCHIVE,
+			"How far a refracting surface bends what is behind it",
+			0, 4, qfalse },
+		{ &r_refractionChromatic, "r_refractionChromatic", "0.04", CVAR_ARCHIVE,
+			"How far apart the colour channels refract; 0 turns the split off",
+			0, 0.5, qfalse },
+#ifdef USE_VK_PBR
+		{ &r_normalMapping, "r_normalMapping", "1", CVAR_ARCHIVE | CVAR_LATCH, "Disable/enable normal mapping" },
+		{ &r_specularMapping, "r_specularMapping", "1", CVAR_ARCHIVE | CVAR_LATCH,
+			"Disable/enable specular mapping" },
+		{ &r_baseNormalX, "r_baseNormalX", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "" },
+		{ &r_baseNormalY, "r_baseNormalY", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "" },
+		{ &r_baseParallax, "r_baseParallax", "0.05", CVAR_ARCHIVE | CVAR_LATCH, "" },
+		{ &r_baseSpecular, "r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH, "" },
+#ifdef VK_CUBEMAP
+		{ &r_cubeMapping, "r_cubeMapping", "0", CVAR_ARCHIVE | CVAR_LATCH, "" },
+#endif
+#ifdef VK_COMPUTE_NORMALMAP
+		{ &r_genNormalMaps, "r_genNormalMaps", "0", CVAR_ARCHIVE | CVAR_LATCH,
+			"Approximate normal maps from baked diffuse (albedo) textures" },
+#endif
+#endif
+
+
+		{ &r_renderWidth, "r_renderWidth", "800", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_renderHeight, "r_renderHeight", "600", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_renderScale, "r_renderScale", "0", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"Scaling mode to be used with custom render resolution:\n"
+		" 0 - disabled\n"
+		" 1 - nearest filtering, stretch to full size\n"
+		" 2 - nearest filtering, preserve aspect ratio (black bars on sides)\n"
+		" 3 - linear filtering, stretch to full size\n"
+		" 4 - linear filtering, preserve aspect ratio (black bars on sides)\n",
+			0, 4, qtrue },
+		{ &r_ignorehwgamma, "r_ignorehwgamma", "0", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"Overrides hardware gamma capabilities",
+			0, 1, qtrue },
+
+
+	/*
+	Ghoul2 Insert Start
+	*/
+#ifdef _DEBUG
+		{ &r_noPrecacheGLA, "r_noPrecacheGLA", "0", CVAR_CHEAT, "" },
+#endif
+		{ &r_noServerGhoul2, "r_noserverghoul2", "0", CVAR_CHEAT, "" },
+		{ &r_Ghoul2AnimSmooth, "r_ghoul2animsmooth", "0.3", CVAR_NONE, "" },
+		// Ghoul2's own knobs, back from the single-player renderer this one
+		// replaced. They arrived here commented out, along with the code they
+		// guarded, because this renderer came by way of a multiplayer fork that had
+		// dropped them - and one of them was not a debug switch at all.
+		//
+		// The name is spelt with the u it is missing everywhere else in this file;
+		// the old one is registered too, so a config that has it keeps working.
+		// How much bigger the head-up display is drawn than it was authored. Not
+		// applied to menus: a menu is fitted to the window already, so there is
+		// nothing for a magnifier to fix. Distance field text stays sharp at any
+		// value of this, which is what makes it worth having at all - magnifying a
+		// bitmap font was how it used to look.
+		{ &r_uiScale, "r_uiScale", "1", CVAR_ARCHIVE, "Size of the head-up display, 0.5 to 2", 0.5f, 2.0f, qfalse },
+
+		{ &r_Ghoul2UnSqashAfterSmooth, "r_ghoul2unsquashaftersmooth", "1", CVAR_NONE,
+			"Remove non-uniform scale from bones after animation smoothing" },
+		{ NULL, "r_ghoul2unsqashaftersmooth", "1", CVAR_NONE, "Old spelling of r_ghoul2unsquashaftersmooth" },
+
+		{ &r_Ghoul2UnSqash, "r_ghoul2unsquash", "1", CVAR_NONE,
+			"Remove non-uniform scale from bone matrices. Off is what this renderer did before it was asked" },
+		{ &r_Ghoul2NoLerp, "r_ghoul2nolerp", "0", CVAR_NONE, "Never interpolate between animation frames" },
+		{ &r_Ghoul2NoBlend, "r_ghoul2noblend", "0", CVAR_NONE, "Never blend between animations" },
+		// The last of the five Ghoul2 knobs, and the one that lets section 3 ask
+		// "is the jitter in the animation or in the clock feeding it" without a code
+		// change. Default 2 is exactly what this renderer did before the cvar
+		// existed, so nothing moves until somebody turns it.
+		{ &r_Ghoul2TimeBase, "r_ghoul2timebase", "2", CVAR_NONE,
+			"which clock drives Ghoul2 animation: 0 the time the caller passed in, "
+											"1 the client clock only, 2 the client clock falling back to the server one" },
+		{ &r_Ghoul2BlendMultiplier, "r_ghoul2blendmultiplier", "1", CVAR_NONE,
+			"Scale every animation blend time. 0 disables blending" },
+		{ &broadsword, "broadsword", "0", CVAR_ARCHIVE_ND, "" },
+		{ &broadsword_kickbones, "broadsword_kickbones", "1", CVAR_NONE, "" },
+		{ &broadsword_kickorigin, "broadsword_kickorigin", "1", CVAR_NONE, "" },
+		{ &broadsword_dontstopanim, "broadsword_dontstopanim", "0", CVAR_NONE, "" },
+		{ &broadsword_waitforshot, "broadsword_waitforshot", "0", CVAR_NONE, "" },
+		{ &broadsword_playflop, "broadsword_playflop", "1", CVAR_NONE, "" },
+		{ &broadsword_smallbbox, "broadsword_smallbbox", "0", CVAR_NONE, "" },
+		{ &broadsword_extra1, "broadsword_extra1", "0", CVAR_NONE, "" },
+		{ &broadsword_extra2, "broadsword_extra2", "0", CVAR_NONE, "" },
+		{ &broadsword_effcorr, "broadsword_effcorr", "1", CVAR_NONE, "" },
+		{ &broadsword_ragtobase, "broadsword_ragtobase", "2", CVAR_NONE, "" },
+		{ &broadsword_dircap, "broadsword_dircap", "64", CVAR_NONE, "" },
+	/*
+	Ghoul2 Insert End
+	*/
+		{ &r_modelpoolmegs, "r_modelpoolmegs", "20", CVAR_ARCHIVE, "" },
+
+		{ &r_aviMotionJpegQuality, "r_aviMotionJpegQuality", "100", CVAR_ARCHIVE_ND, "", 10, 100, qtrue },
+		{ &r_screenshotJpegQuality, "r_screenshotJpegQuality", "100", CVAR_ARCHIVE_ND, "", 10, 100, qtrue },
+
+
+		// Defined in tr_subs.cpp, read by rd-common's font loader. It had a
+		// definition and no registration, so the first font registered dereferenced
+		// a null pointer - which is what a cvar_t* that only exists to satisfy the
+		// linker does.
+		{ &com_buildScript, "com_buildScript", "0", CVAR_NONE,
+			"1 touches every asset on load, 2 also registers foreign fonts" },
+	};
+
+	size_t i;
+
+	for ( i = 0; i < ARRAY_LEN( cvars ); i++ ) {
+		const cvarDef_t *c = &cvars[i];
+		cvar_t *v = Cvar_Get( c->name, c->value, c->flags, c->description );
+
+		if ( c->dst != NULL )
+			*c->dst = v;
+
+		if ( c->rangeMin != c->rangeMax )
+			Cvar_CheckRange( v, c->rangeMin, c->rangeMax, c->rangeIntegral );
+	}
+
+	// Registering a cvar counts as changing it, and these are the ones something
+	// watches for a change: the video mode group drives vid_restart, the texture
+	// group drives a texture reload. Left set, every one of them would fire once
+	// on the first frame of every run.
 	r_DynamicGlow->modified = qfalse;
-	r_DynamicGlowAllStages				= Cvar_Get( "r_DynamicGlowAllStages",			"0",						CVAR_ARCHIVE_ND|CVAR_LATCH, "In Vanilla certain glow stages are skipped, render those anyway" );
-	r_DynamicGlowPasses					= Cvar_Get( "r_DynamicGlowPasses",				"5",						CVAR_ARCHIVE_ND, "" );
-	r_DynamicGlowDelta					= Cvar_Get( "r_DynamicGlowDelta",				"0.8f",						CVAR_ARCHIVE_ND, "" );
-	r_DynamicGlowIntensity				= Cvar_Get( "r_DynamicGlowIntensity",			"1.13f",					CVAR_ARCHIVE_ND, "" );
-	r_DynamicGlowSoft					= Cvar_Get( "r_DynamicGlowSoft",					"1",						CVAR_ARCHIVE_ND, "" );
-	// NOTHING READS THESE TWO. The glow attachments are sized from
-	// gls.captureWidth and gls.captureHeight in vk_create_attachments, and
-	// grep finds no other reference to either name in the renderer.
-	//
-	// They stay registered, because a config or a mod may set them and an
-	// unknown cvar in a config is a different kind of confusing. What goes is
-	// CVAR_LATCH: that flag tells the player "restart the video and this will
-	// apply", and here it is a promise about a value nobody will read. Better
-	// to do nothing quietly than to charge a restart for doing nothing.
-	r_DynamicGlowWidth					= Cvar_Get( "r_DynamicGlowWidth",				"0",						CVAR_ARCHIVE_ND, "" );
-	r_DynamicGlowHeight					= Cvar_Get( "r_DynamicGlowHeight",				"0",						CVAR_ARCHIVE_ND, "" );
-	r_DynamicGlowScale					= Cvar_Get( "r_DynamicGlowScale",				"0.25",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	// The TEXTURES rung. None of these is latched any more: RE_BeginFrame
-	// notices them and calls R_ReloadImages, which reads every file-backed
-	// texture from disk again and uploads it with the settings in force now.
-	// They are all UPLOAD-time settings - picmip shifts the dimensions,
-	// texturebits and compression choose the internal format, intensity is
-	// baked into the pixels - which is why they needed a restart at all.
-	r_picmip							= Cvar_Get( "r_picmip",							"0",						CVAR_ARCHIVE, "" );
-	Cvar_CheckRange( r_picmip, 0, 16, qtrue );
-	r_smartpicmip						= Cvar_Get( "r_smartpicmip",						"1",						CVAR_ARCHIVE_ND, "Applies r_picmip setting to map textures only." );
-	r_colorMipLevels					= Cvar_Get( "r_colorMipLevels",					"0",						CVAR_LATCH, "" );
-	r_detailTextures					= Cvar_Get( "r_detailtextures",					"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_texturebits						= Cvar_Get( "r_texturebits",						"0",						CVAR_ARCHIVE_ND, "" );
-	r_texturebitslm						= Cvar_Get( "r_texturebitslm",					"0",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_overBrightBits					= Cvar_Get( "r_overBrightBits",					"0",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	// Two, which is what the maps were lit for.
-	//
-	// This scales the lightmap as it is read - R_ColorShiftLightingBytes
-	// shifts by ( r_mapOverBrightBits - tr.overbrightBits ) - and the shader
-	// then multiplies by ( 1 << tr.overbrightBits ). The two exponents cancel:
-	// what reaches the screen is 2^r_mapOverBrightBits, whatever
-	// r_overBrightBits is set to. Retail ran 1 and 2, which is four; this tree
-	// ran 0 and 0, which is one, and that is why the maps were dark.
-	//
-	// Being an exponent on the LIGHTMAP is also why it does not touch
-	// characters: a model is not lightmapped, it is lit from the light grid.
-	// Tried on hardware in Outcast before being set here, and the report was
-	// the map much better lit with no NPC looking wrong - which is exactly
-	// what the arithmetic predicts and is worth more than the arithmetic.
-	r_mapOverBrightBits					= Cvar_Get( "r_mapOverBrightBits",				"2",						CVAR_ARCHIVE_ND|CVAR_LATCH, "how much brighter the map is drawn than its lightmap says" );
-	r_simpleMipMaps						= Cvar_Get( "r_simpleMipMaps",					"1",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	r_vertexLight						= Cvar_Get( "r_vertexLight",						"0",						CVAR_ARCHIVE|CVAR_LATCH, "" );
-	r_uiFullScreen						= Cvar_Get( "r_uifullscreen",					"0",						CVAR_NONE, "" );
-	r_subdivisions						= Cvar_Get( "r_subdivisions",					"4",						CVAR_ARCHIVE_ND|CVAR_LATCH, "" );
-	Cvar_CheckRange( r_subdivisions, 0, 80, qfalse );
-
-	r_fullbright						= Cvar_Get( "r_fullbright",						"0",						CVAR_ARCHIVE_ND, "" );
-	r_intensity							= Cvar_Get( "r_intensity",						"1",						CVAR_NONE, "" );
-	r_singleShader						= Cvar_Get( "r_singleShader",					"0",						CVAR_CHEAT|CVAR_LATCH, "" );
-	r_lodCurveError						= Cvar_Get( "r_lodCurveError",					"250",						CVAR_ARCHIVE_ND, "" );
-	r_lodbias							= Cvar_Get( "r_lodbias",							"0",						CVAR_ARCHIVE_ND, "" );
-	r_autolodscalevalue					= Cvar_Get( "r_autolodscalevalue",				"0",						CVAR_ROM, "" );
-
-	r_flares							= Cvar_Get( "r_flares",							"1",						CVAR_ARCHIVE_ND, "" );
-	//r_flareSize							= Cvar_Get( "r_flareSize",						"40",						CVAR_ARCHIVE_ND, "" );
-	//r_flareFade							= Cvar_Get( "r_flareFade",						"10",						CVAR_ARCHIVE_ND, "" );
-	//r_flareCoeff						= Cvar_Get( "r_flareCoeff",						"150",						CVAR_ARCHIVE_ND, "" );
-	//Cvar_CheckRange(r_flareCoeff, 0.1f, 250, qfalse);
-
-	r_znear								= Cvar_Get( "r_znear",							"4",						CVAR_ARCHIVE_ND, "" );
-	Cvar_CheckRange( r_znear, 0.001f, 10, qfalse );
-	r_zproj								= Cvar_Get("r_zproj",							"64",						CVAR_ARCHIVE_ND, "" );
-	r_ignoreGLErrors					= Cvar_Get( "r_ignoreGLErrors",					"1",						CVAR_ARCHIVE_ND, "" );
-	r_fastsky							= Cvar_Get( "r_fastsky",							"0",						CVAR_ARCHIVE_ND, "" );
-	r_inGameVideo						= Cvar_Get( "r_inGameVideo",						"1",						CVAR_ARCHIVE_ND, "" );
-	r_drawSun							= Cvar_Get( "r_drawSun",							"0",						CVAR_ARCHIVE_ND, "" );
-	r_dynamiclight						= Cvar_Get( "r_dynamiclight",					"1",						CVAR_ARCHIVE, "" );
-	// rjr - removed for hacking
-	r_dlightBacks						= Cvar_Get( "r_dlightBacks",						"1",						CVAR_ARCHIVE_ND, "dlight non-facing surfaces for continuity" );
-	r_finish							= Cvar_Get( "r_finish",							"0",						CVAR_ARCHIVE_ND, "" );
-	r_textureMode						= Cvar_Get( "r_textureMode",						"GL_LINEAR_MIPMAP_LINEAR",	CVAR_ARCHIVE, "" );
-	r_swapIntervalRenderer				= Cvar_Get( "r_swapInterval",					"0",						CVAR_ARCHIVE_ND, "vertical sync: 0 off, 1 on, 2 adaptive, 3 mailbox" );
-	// Registering a cvar marks it modified, and the first frame would otherwise
-	// rebuild a swapchain that was built moments ago with this very value.
-	// Measured: "rebuilding the swapchain only" in every log, once, at startup.
 	r_swapIntervalRenderer->modified = qfalse;
-
-	r_modeRenderer						= Cvar_Get( "r_mode",							"-2",						CVAR_ARCHIVE, "" );
-	r_customwidthRenderer				= Cvar_Get( "r_customwidth",					"1600",						CVAR_ARCHIVE, "" );
-	r_customheightRenderer				= Cvar_Get( "r_customheight",					"1024",						CVAR_ARCHIVE, "" );
 	r_modeRenderer->modified = qfalse;
 	r_customwidthRenderer->modified = qfalse;
 	r_customheightRenderer->modified = qfalse;
-	r_markcount							= Cvar_Get( "r_markcount",						"100",						CVAR_ARCHIVE_ND, "" );
-	r_gamma								= Cvar_Get( "r_gamma",							"1",						CVAR_ARCHIVE_ND, "" );
-	r_facePlaneCull						= Cvar_Get( "r_facePlaneCull",					"1",						CVAR_ARCHIVE_ND, "" );
-	r_cullRoofFaces						= Cvar_Get( "r_cullRoofFaces",					"0",						CVAR_CHEAT, "" ); //attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-	r_roofCullCeilDist					= Cvar_Get( "r_roofCullCeilDist",				"256",						CVAR_CHEAT, "" ); //attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-	r_roofCullFloorDist					= Cvar_Get( "r_roofCeilFloorDist",				"128",						CVAR_CHEAT, "" ); //attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-	r_primitives						= Cvar_Get( "r_primitives",						"0",						CVAR_ARCHIVE_ND, "" );
-	Cvar_CheckRange( r_primitives, MIN_PRIMITIVES, MAX_PRIMITIVES, qtrue );
-	r_ambientScale						= Cvar_Get( "r_ambientScale",					"0.6",						CVAR_NONE, "" );
-	r_directedScale						= Cvar_Get( "r_directedScale",					"1",						CVAR_NONE, "" );
-	r_autoMap							= Cvar_Get( "r_autoMap",							"0",						CVAR_ARCHIVE_ND, "" ); //automap renderside toggle for debugging -rww
-	r_autoMapBackAlpha					= Cvar_Get( "r_autoMapBackAlpha",				"0",						CVAR_NONE, "" ); //alpha of automap bg -rww
-	r_autoMapDisable					= Cvar_Get( "r_autoMapDisable",					"1",						CVAR_NONE, "" );
-	r_showImages						= Cvar_Get( "r_showImages",						"0",						CVAR_CHEAT, "" );
-	r_debugLight						= Cvar_Get( "r_debuglight",						"0",						CVAR_TEMP, "" );
-	r_debugView							= Cvar_Get( "r_debugView",						"0",						CVAR_TEMP, "show one term of the lighting instead of the frame; \"debugview\" lists them" );
-	r_skyCubemap						= Cvar_Get( "r_skyCubemap",					"1",						CVAR_ARCHIVE_ND | CVAR_LATCH, "gather the six sky faces into one cubemap; 0 keeps the six-quad box" );
-	r_debugSort							= Cvar_Get( "r_debugSort",						"0",						CVAR_CHEAT, "" );
-	r_dlightStyle						= Cvar_Get( "r_dlightStyle",						"1",						CVAR_TEMP, "" );
-	r_surfaceSprites					= Cvar_Get( "r_surfaceSprites",					"1",						CVAR_ARCHIVE_ND | CVAR_LATCH, "" );
-	r_surfaceWeather					= Cvar_Get( "r_surfaceWeather",					"0",						CVAR_TEMP, "" );
-	r_windSpeed							= Cvar_Get( "r_windSpeed",						"0",						CVAR_NONE, "" );
-	r_windAngle							= Cvar_Get( "r_windAngle",						"0",						CVAR_NONE, "" );
-	r_windGust							= Cvar_Get( "r_windGust",						"0",						CVAR_NONE, "" );
-	r_windDampFactor					= Cvar_Get( "r_windDampFactor",					"0.1",						CVAR_NONE, "" );
-	r_windPointForce					= Cvar_Get( "r_windPointForce",					"0",						CVAR_NONE, "" );
-	r_windPointX						= Cvar_Get( "r_windPointX",						"0",						CVAR_NONE, "" );
-	r_windPointY						= Cvar_Get( "r_windPointY",						"0",						CVAR_NONE, "" );
-	r_nocurves							= Cvar_Get( "r_nocurves",						"0",						CVAR_CHEAT, "" );
-	r_drawworld							= Cvar_Get( "r_drawworld",						"1",						CVAR_CHEAT, "" );
-	r_drawfog							= Cvar_Get("r_drawfog",							"2",						CVAR_ARCHIVE_ND, "Fog mode\n"
-		" 0 - disabled\n"
-		" 1 - legacy fog\n"
-		" 2 - fog collapse\n");
-	// Fog coloured by the map's own lighting instead of by one constant.
-	//
-	// Live rather than latched, and that is what makes it measurable: both
-	// pipelines are built, the choice is made per draw, so two frames of one
-	// scene can differ by this cvar alone. It changes the fog's COLOUR and never
-	// its amount - see CalcVolumetricFog.
-	r_volumetricFog						= Cvar_Get( "r_volumetricFog",					"1",						CVAR_ARCHIVE_ND, "Colour fog by the map's light grid instead of one flat colour" );
-	r_volumetricFogSamples				= Cvar_Get( "r_volumetricFogSamples",			"32",						CVAR_ARCHIVE_ND, "Steps taken along the ray through a fog volume" );
-	Cvar_CheckRange( r_volumetricFogSamples, 4, 128, qtrue );
-	r_volumetricFogScale				= Cvar_Get( "r_volumetricFogScale",				"1.4",						CVAR_ARCHIVE_ND, "Brightness of the light the fog picks up; 1 means a fully lit cell reproduces the old colour" );
-	Cvar_CheckRange( r_volumetricFogScale, 0.1f, 8, qfalse );
-	r_lightmap							= Cvar_Get( "r_lightmap",						"0",						CVAR_ARCHIVE_ND, "" );
-	r_distanceCull						= Cvar_Get( "r_distanceCull",					"0",						CVAR_ARCHIVE_ND, "" );
-	r_portalOnly						= Cvar_Get( "r_portalOnly",						"0",						CVAR_CHEAT, "" );
-	r_skipBackEnd						= Cvar_Get( "r_skipBackEnd",						"0",						CVAR_CHEAT, "" );
-	r_measureOverdraw					= Cvar_Get( "r_measureOverdraw",					"0",						CVAR_NONE, "" );
-	r_lodscale							= Cvar_Get( "r_lodscale",						"5",						CVAR_ARCHIVE_ND, "" );
-	r_norefresh							= Cvar_Get( "r_norefresh",						"0",						CVAR_CHEAT, "" );
-	r_drawentities						= Cvar_Get( "r_drawentities",					"1",						CVAR_CHEAT, "" );
-	r_ignore							= Cvar_Get( "r_ignore",							"1",						CVAR_CHEAT, "" );
-	r_nocull							= Cvar_Get( "r_nocull",							"0",						CVAR_CHEAT, "" );
-	r_novis								= Cvar_Get( "r_novis",							"0",						CVAR_CHEAT, "" );
-	r_showcluster						= Cvar_Get( "r_showcluster",						"0",						CVAR_CHEAT, "" );
-	r_speeds							= Cvar_Get( "r_speeds",							"0",						CVAR_CHEAT, "" );
-	r_verbose							= Cvar_Get( "r_verbose",							"0",						CVAR_CHEAT, "" );
-	r_logFile							= Cvar_Get( "r_logFile",							"0",						CVAR_CHEAT, "" );
-	r_debugSurface						= Cvar_Get( "r_debugSurface",					"0",						CVAR_CHEAT, "" );
-	r_nobind							= Cvar_Get( "r_nobind",							"0",						CVAR_CHEAT, "" );
-	r_showtris							= Cvar_Get( "r_showtris",						"0",						CVAR_NONE, "" );
-	r_showsky							= Cvar_Get( "r_showsky",							"0",						CVAR_CHEAT, "" );
-	// Which screen wipe to use, or -1 for the random pick the game makes. It
-	// exists because a wipe chosen at random is a wipe nobody can take a picture
-	// of twice, and the picture is the only way to see whether the boundary is
-	// soft. See Dissolve_e in tr_dissolve.cpp for the order.
-	//
-	// Neither this nor the freeze below is cheat protected. They were, and the
-	// bench could not set them: a cheat-protected cvar is forced back to its
-	// default whenever cheats are off, silently, so the wipe ran normally and
-	// the check photographed whatever it found. Neither of them can do anything
-	// a player would call cheating - one picks which wipe, the other holds it
-	// still.
-	r_dissolveType						= Cvar_Get( "r_dissolveType",						"-1",						CVAR_ARCHIVE_ND, "" );
-	// Hold the wipe at a percentage instead of running it, so that a picture of
-	// it is a picture of a known thing. -1 runs it normally.
-	r_dissolveFreeze					= Cvar_Get( "r_dissolveFreeze",						"-1",						0, "" );
-	r_depthPrepass						= Cvar_Get( "r_depthPrepass",					"0",						CVAR_ARCHIVE_ND, "fill the depth buffer with opaque geometry before shading it" );
-	// Latched: it decides whether the depth attachment is copyable and how big
-	// the copy is, and both are settled when the attachments are created.
-	r_softParticles						= Cvar_Get( "r_softParticles",					"1",						CVAR_ARCHIVE_ND | CVAR_LATCH, "fade transparent surfaces out where they meet solid geometry" );
-	r_softParticleScale					= Cvar_Get( "r_softParticleScale",				"32",						CVAR_ARCHIVE_ND, "how many units ahead of solid geometry a transparent surface starts fading" );
-	Cvar_CheckRange( r_softParticleScale, 0, 512, qfalse );
-	// The other half of the same effect. A sprite the camera walks into is cut
-	// off by the near clip plane, and the cut is a straight rectangle across the
-	// screen - the same defect as the far one, at the other end.
-	r_softParticleNear					= Cvar_Get( "r_softParticleNear",				"24",						CVAR_ARCHIVE_ND, "how many units in front of the camera a transparent surface has faded out completely" );
-	Cvar_CheckRange( r_softParticleNear, 0, 512, qfalse );
-
-	// Liquid surfaces. Not latched: which path a liquid face takes is decided
-	// per draw, so both can be photographed inside one run - which is the only
-	// way a lane can say the new one changed anything.
-	//
-	// One switch for water, slime and lava rather than one each, because they
-	// are one rendering path with different material parameters. The parameters
-	// below are the temporary shape of that: they belong in the .shader file so
-	// that a mapper can author a swamp without an engine change, and they are
-	// cvars today only because there is one liquid to tune and no keyword yet.
-	r_liquids							= Cvar_Get( "r_liquids",						"1",						CVAR_ARCHIVE_ND, "shade water, slime and lava surfaces as liquids" );
-	r_liquidWaveScale					= Cvar_Get( "r_liquidWaveScale",				"96",						CVAR_ARCHIVE_ND, "how many world units across one wave is" );
-	r_liquidWaveSpeed					= Cvar_Get( "r_liquidWaveSpeed",				"1",						CVAR_ARCHIVE_ND, "how fast the waves travel" );
-	r_liquidNormalScale					= Cvar_Get( "r_liquidNormalScale",				"1",						CVAR_ARCHIVE_ND, "how steep the procedural surface normal is" );
-	r_liquidFresnel						= Cvar_Get( "r_liquidFresnel",					"1",						CVAR_ARCHIVE_ND, "how much of the surface turns to reflection at a grazing angle" );
-	Cvar_CheckRange( r_liquidWaveScale, 1, 4096, qfalse );
-	Cvar_CheckRange( r_liquidWaveSpeed, 0, 16, qfalse );
-	Cvar_CheckRange( r_liquidNormalScale, 0, 8, qfalse );
-	r_liquidClarity						= Cvar_Get( "r_liquidClarity",				"192",						CVAR_ARCHIVE_ND, "how far light gets through a liquid body, in world units" );
-	r_liquidFoam						= Cvar_Get( "r_liquidFoam",					"24",						CVAR_ARCHIVE_ND, "how wide the band of foam at the shore is, in world units" );
-	Cvar_CheckRange( r_liquidFresnel, 0, 1, qfalse );
-	Cvar_CheckRange( r_liquidClarity, 1, 8192, qfalse );
-	r_liquidRefract						= Cvar_Get( "r_liquidRefract",				"24",						CVAR_ARCHIVE_ND, "how far a liquid surface bends what is seen through it" );
-	Cvar_CheckRange( r_liquidFoam, 0, 512, qfalse );
-	// Modest on purpose. The web appears wherever the light nominally reaches,
-	// and there are no shadows yet - so under a rock as happily as beside it.
-	r_liquidCaustic						= Cvar_Get( "r_liquidCaustic",				"0.5",						CVAR_ARCHIVE_ND, "how much of the caustic web is applied under a liquid surface" );
-	Cvar_CheckRange( r_liquidRefract, 0, 256, qfalse );
-	Cvar_CheckRange( r_liquidCaustic, 0, 1, qfalse );
-	// The seams on a character, and the reason they are there. A vertex is
-	// duplicated wherever the texture mapping is cut and again wherever the body
-	// is cut into surfaces, and the exporter gave each copy its own normal, so
-	// the lighting steps across the join. Measured on the retail kyle: 859 of
-	// his 1725 distinct positions in LOD 0 carry more than one vertex.
-	//
-	// Latched, because it is applied once when a model is read.
-	r_weldModelNormals					= Cvar_Get( "r_weldModelNormals",				"1",						CVAR_ARCHIVE|CVAR_LATCH, "share one normal between coincident vertexes of a character model" );
-	// How far apart two normals may be and still be averaged.
-	//
-	// The angles in a real model run the whole way to a hundred and eighty
-	// degrees, and the wide ones look like deliberate edges - fingers, a belt,
-	// the rim of a nostril, the caps that close a limb off. Sixty was chosen to
-	// leave all of those alone and it left too much: measured on the retail
-	// kyle, the join between his torso and his shoulder has thirteen coincident
-	// vertices whose normals are up to a hundred and ten degrees apart, which is
-	// not a fold in a jumper - it is what the exporter wrote. Those are the ones
-	// a person sees.
-	//
-	// A hundred and twenty was tried on hardware before it was set here, and the
-	// report was that the shoulder improved with nothing visibly worse. It is
-	// still short of a hundred and eighty, where a normal would be averaged with
-	// its own opposite.
-	r_weldModelNormalsAngle				= Cvar_Get( "r_weldModelNormalsAngle",			"120",						CVAR_ARCHIVE|CVAR_LATCH, "the widest angle between two coincident normals that is still a smooth join" );
-	r_shownormals						= Cvar_Get( "r_shownormals",						"0",						CVAR_CHEAT, "" );
-	r_clear								= Cvar_Get( "r_clear",							"0",						CVAR_CHEAT, "" );
-	r_offsetFactor						= Cvar_Get( "r_offsetFactor",					"-1",						CVAR_CHEAT, "" );
-	R_AdoptLegacyCvar( "r_offsetfactor", r_offsetFactor );
-	r_offsetUnits						= Cvar_Get( "r_offsetUnits",						"-2",						CVAR_CHEAT, "" );
-	R_AdoptLegacyCvar( "r_offsetunits", r_offsetUnits );
-	r_lockpvs							= Cvar_Get( "r_lockpvs",							"0",						CVAR_CHEAT, "" );
-	r_debugStyle						= Cvar_Get( "r_debugStyle",						"-1",						CVAR_CHEAT,
-											"light one lightmap style white and every other one black, to see what it covers" );
-	r_printShaders						= Cvar_Get( "r_printShaders",					"0",						CVAR_NONE,
-											"print the name of every explicitly defined material as it is found" );
-	r_noportals							= Cvar_Get( "r_noportals",						"0",						CVAR_NONE, "" );
-	// 0 or 1. Two and three named the stencil volume and the flattened
-	// projection, and both are gone; see tr_shadows.cpp, which is now a note
-	// about what used to be in it. Clamped rather than left open, because a cvar
-	// whose old values are still accepted and now do nothing is a cvar people
-	// will keep setting.
-	r_shadows							= Cvar_Get( "cg_shadows",						"1",						CVAR_NONE,
-											"blob shadow under characters where there is no light to cast one" );
-	Cvar_CheckRange( r_shadows, 0, 1, qtrue );
-	r_marksOnTriangleMeshes				= Cvar_Get( "r_marksOnTriangleMeshes",			"0",						CVAR_ARCHIVE_ND, "" );
-	r_aspectCorrectFonts				= Cvar_Get( "r_aspectCorrectFonts",				"0",						CVAR_ARCHIVE, "" );
-	cl_ratioFix							= Cvar_Get( "cl_ratioFix",						"1",						CVAR_ARCHIVE, "" );
-	r_patchStitching					= Cvar_Get( "r_patchStitching",					"1",						CVAR_ARCHIVE, "Enable stitching of neighbouring patch surfaces" );
-	r_maxpolys							= Cvar_Get( "r_maxpolys",						XSTRING( DEFAULT_MAX_POLYS ),		CVAR_NONE, "" );
-	r_maxpolyverts						= Cvar_Get( "r_maxpolyverts",					XSTRING( DEFAULT_MAX_POLYVERTS ),	CVAR_NONE, "" );
-
-	// Vulkan
-	r_defaultImage						= Cvar_Get("r_defaultImage",						"",							CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	r_device							= Cvar_Get("r_device",							"-1",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Select physical device to render:\n" \
-		" 0+ - use explicit device index\n" \
-		" -1 - first discrete GPU\n" \
-		" -2 - first integrated GPU");
-	Cvar_CheckRange(r_device, -2, 8, qtrue);
-	r_device->modified					= qfalse;
-
-	//r_stencilbits						= Cvar_Get("r_stencilbits",						"8",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	// Four samples, not none.
-	//
-	// The log on a machine with a 3070 said "MSAA max: 15x, using 1x", and
-	// that is not a choice anybody made - it is the retail default from an
-	// era when multisampling cost something. This game is twenty-three years
-	// old and the geometry it draws has hard silhouette edges everywhere: a
-	// shoulder against a dark cockpit, a railing against a skybox. Tried on
-	// hardware before changing it, and the report was better with nothing
-	// visibly worse.
-	//
-	// Still latched and still archived, so a machine that cannot afford it
-	// says so once and keeps the answer.
-	// Not latched. Changing it rebuilds the attachments, the render passes and
-	// the pipelines - which is what vk_restart_swapchain already does - rather
-	// than the device, the textures, the interface and the level. See the
-	// ladder in RE_BeginFrame.
-	r_ext_multisample					= Cvar_Get("r_ext_multisample",					"4",						CVAR_ARCHIVE_ND, "how many samples per pixel at the edges of geometry");
+	r_device->modified = qfalse;
 	r_ext_multisample->modified = qfalse;
-	Cvar_CheckRange(r_ext_multisample, 0, 64, qtrue);
-	r_ext_supersample					= Cvar_Get("r_ext_supersample",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	Cvar_CheckRange(r_ext_supersample, 0, 1, qtrue);
-	r_ext_alpha_to_coverage				= Cvar_Get("r_ext_alpha_to_coverage",			"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	Cvar_CheckRange(r_ext_alpha_to_coverage, 0, 1, qtrue);
-	r_hdr								= Cvar_Get("r_hdr",								"2",						CVAR_ARCHIVE | CVAR_LATCH,
-											"colour buffer: -1 four bits, 0 the window's own, 1 sixteen-bit normalised, 2 sixteen-bit float" );
-	Cvar_CheckRange( r_hdr, -1, 2, qtrue );
-	r_mapGreyScale						= Cvar_Get("r_mapGreyScale",						"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	Cvar_CheckRange(r_mapGreyScale, -1, 1, qfalse);
-	// Sixteen, clamped to the device's own limit where it is lower. Two was the
-	// default and two is what every player was getting: anisotropic filtering
-	// is the difference between ground that keeps its texture towards the
-	// horizon and ground that turns to mush, and on any card of this century
-	// the cost of sixteen over two is not measurable next to what the engine is
-	// already doing. The clamp lives in vk_image.cpp and always did.
-	r_ext_max_anisotropy				= Cvar_Get("r_ext_max_anisotropy",				"16",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	Cvar_CheckRange(r_ext_max_anisotropy, 1, 16, qtrue);
-	r_greyscale							= Cvar_Get("r_greyscale",						"0",						CVAR_ARCHIVE_ND, "");
-	Cvar_CheckRange(r_greyscale, -1, 1, qfalse);
-	r_dither							= Cvar_Get("r_dither",							"0",						CVAR_ARCHIVE_ND, "Set dithering mode:\n 0 - disabled\n 1 - ordered");
-	Cvar_CheckRange(r_dither, 0, 1, qtrue);
-	r_presentBits						= Cvar_Get("r_presentBits",						"24",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Select color bits used for presentation surfaces");
-	Cvar_CheckRange(r_presentBits, 16, 30, qtrue);
-	r_bloom								= Cvar_Get("r_bloom",							"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Enable bloom effect");
-	Cvar_CheckRange(r_bloom, 0, 1, qtrue);
-	r_bloom_threshold					= Cvar_Get("r_bloom_threshold",					"0.05",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Color level to extract to bloom texture, default is 0.05");
-	Cvar_CheckRange(r_bloom_threshold, 0.01f, 1, qfalse);
-	r_bloom_threshold_mode				= Cvar_Get("r_bloom_threshold_mode",				"0",						CVAR_ARCHIVE_ND, "Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold");
-	r_bloom_intensity					= Cvar_Get("r_bloom_intensity",					"0.15",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Final bloom blend factor, default is 0.15");
-	Cvar_CheckRange(r_bloom_intensity, 0.01f, 2, qfalse);
-	r_bloom_modulate					= Cvar_Get("r_bloom_modulate",					"0",						CVAR_ARCHIVE_ND, "Modulate extracted color:\n 0: off (color = color, i.e. no changes)\n 1: by itself (color = color * color)\n 2: by intensity (color = color * luma(color))");
-#ifdef HDR_DELUXE_LIGHTMAP
-	r_deluxeMapping						= Cvar_Get("r_deluxeMapping",					"1",						CVAR_ARCHIVE, "Reading deluxemaps when compiled with q3map2:\n 0: off (approximated from lightgrid)\n 1: on (compiled deluxemaps)");
-	r_deluxeSpecular					= Cvar_Get("r_deluxeSpecular",					"1",						CVAR_ARCHIVE, "Scale the specular response from deluxemaps");
-#endif
-#ifdef VK_DLIGHT_GPU
-	r_dlightMethod						= Cvar_Get("r_dlightMethod",						"1",						CVAR_ARCHIVE, "Dynamic light method:\n 0: CPU-based (fallback)\n 1: GPU-based (requires r_normalMapping and r_specularMapping enabled) ");
-#endif
-#ifdef USE_PMLIGHT
-	// One below two, not zero. Quake3e's zero selects the vq3 vertex-dlight path,
-	// which is compiled behind USE_LEGACY_DLIGHTS and was never transplanted here -
-	// there is no dlightBits anywhere in this renderer. So zero named a mode that
-	// does not exist, and it behaved as one, silently: world surfaces went through
-	// the per-pixel path either way, only models fell back to vertex lighting.
-	// Clamping to one keeps that exact behaviour and stops advertising the third.
-	r_dlightMode						= Cvar_Get("r_dlightMode",						"2",						CVAR_ARCHIVE, "Dynamic lights:\n 1: per-pixel on world surfaces, vertex on models\n 2: per-pixel everywhere");
-	Cvar_CheckRange(r_dlightMode, 1, 2, qtrue);
-	r_dlightScale						= Cvar_Get("r_dlightScale",						"0.8",						CVAR_ARCHIVE_ND, "");
-	Cvar_CheckRange(r_dlightScale, 0.1f, 1, qfalse);
-	r_dlightIntensity					= Cvar_Get("r_dlightIntensity",					"1.0",						CVAR_ARCHIVE_ND, "");
-	Cvar_CheckRange(r_dlightIntensity, 0.1f, 1, qfalse);
-#endif
-
-	r_dlightSaturation					= Cvar_Get("r_dlightSaturation",					"1",						CVAR_ARCHIVE_ND, "");
-	Cvar_CheckRange(r_dlightSaturation, 0, 1, qfalse);
-
-	r_roundImagesDown					= Cvar_Get("r_roundImagesDown",					"1",						CVAR_ARCHIVE_ND, "");
-	r_nomip								= Cvar_Get("r_nomip",							"0",						CVAR_ARCHIVE, "Apply picmip only on worldspawn textures");
-
-	// Registering a cvar marks it modified, and the TEXTURES rung in
-	// RE_BeginFrame watches exactly these. Without this the first frame of every
-	// launch reloads every texture in the game to apply the settings it was
-	// just started with - which on the first run of the picmip lane happened
-	// before the map even loaded, and reloaded the nine images that existed at
-	// that point for nothing.
 	r_picmip->modified = qfalse;
 	r_texturebits->modified = qfalse;
 	r_ext_compressed_textures->modified = qfalse;
@@ -1512,118 +1693,17 @@ void R_Register( void )
 	r_smartpicmip->modified = qfalse;
 	r_roundImagesDown->modified = qfalse;
 	r_nomip->modified = qfalse;
-	Cvar_CheckRange(r_nomip, 0, 1, qtrue);
-	r_refraction						= Cvar_Get("r_refraction",						"1",						CVAR_ARCHIVE | CVAR_LATCH, "Screen-space refraction for distorting surfaces" );
-	Cvar_CheckRange(r_refraction, 0, 1, qtrue);
-	r_refractionScale					= Cvar_Get("r_refractionScale",					"1",						CVAR_ARCHIVE, "How far a refracting surface bends what is behind it" );
-	Cvar_CheckRange(r_refractionScale, 0, 4, qfalse);
-	r_refractionChromatic				= Cvar_Get("r_refractionChromatic",				"0.04",						CVAR_ARCHIVE, "How far apart the colour channels refract; 0 turns the split off" );
-	Cvar_CheckRange(r_refractionChromatic, 0, 0.5, qfalse);
-#ifdef USE_VK_PBR
-	r_normalMapping						= Cvar_Get("r_normalMapping",					"1",						CVAR_ARCHIVE | CVAR_LATCH, "Disable/enable normal mapping" );
-	r_specularMapping					= Cvar_Get("r_specularMapping",					"1",						CVAR_ARCHIVE | CVAR_LATCH, "Disable/enable specular mapping" );	
-	r_baseNormalX						= Cvar_Get("r_baseNormalX",						"1.0",						CVAR_ARCHIVE | CVAR_LATCH, "" );
-	r_baseNormalY						= Cvar_Get("r_baseNormalY",						"1.0",						CVAR_ARCHIVE | CVAR_LATCH, "" );
-	r_baseParallax						= Cvar_Get("r_baseParallax",						"0.05",						CVAR_ARCHIVE | CVAR_LATCH, "" );	
-	r_baseSpecular						= Cvar_Get("r_baseSpecular",						"0.04",						CVAR_ARCHIVE | CVAR_LATCH, "" );
-#ifdef VK_CUBEMAP
-	r_cubeMapping						= Cvar_Get("r_cubeMapping",						"0",						CVAR_ARCHIVE | CVAR_LATCH, "" );
-#endif
-#ifdef VK_COMPUTE_NORMALMAP
-	r_genNormalMaps						= Cvar_Get("r_genNormalMaps",					"0",						CVAR_ARCHIVE | CVAR_LATCH, "Approximate normal maps from baked diffuse (albedo) textures" );
-#endif
-#endif
 
+	// Old spellings, carried over when nobody has set the new one. Has to come
+	// after the table, because it reads the value the registration above put in.
+	R_AdoptLegacyCvar( "r_ext_compress_textures", r_ext_compressed_textures );
+	R_AdoptLegacyCvar( "r_offsetfactor", r_offsetFactor );
+	R_AdoptLegacyCvar( "r_offsetunits", r_offsetUnits );
 
-	r_renderWidth						= Cvar_Get("r_renderWidth",						"800",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	r_renderHeight						= Cvar_Get("r_renderHeight",						"600",						CVAR_ARCHIVE_ND | CVAR_LATCH, "");
-	r_renderScale						= Cvar_Get("r_renderScale",						"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Scaling mode to be used with custom render resolution:\n"
-		" 0 - disabled\n"
-		" 1 - nearest filtering, stretch to full size\n"
-		" 2 - nearest filtering, preserve aspect ratio (black bars on sides)\n"
-		" 3 - linear filtering, stretch to full size\n"
-		" 4 - linear filtering, preserve aspect ratio (black bars on sides)\n");
-	Cvar_CheckRange(r_renderScale, 0, 4, qtrue);
-	r_ignorehwgamma						= Cvar_Get("r_ignorehwgamma",					"0",						CVAR_ARCHIVE_ND | CVAR_LATCH, "Overrides hardware gamma capabilities");
-	Cvar_CheckRange(r_ignorehwgamma, 0, 1, qtrue);
+	if ( R_LowPhysicalMemory() )
+		Cvar_Set( "r_modelpoolmegs", "0" );
 
-
-/*
-Ghoul2 Insert Start
-*/
-#ifdef _DEBUG
-	r_noPrecacheGLA						= Cvar_Get( "r_noPrecacheGLA",					"0",						CVAR_CHEAT, "" );
-#endif
-	r_noServerGhoul2					= Cvar_Get( "r_noserverghoul2",					"0",						CVAR_CHEAT, "" );
-	r_Ghoul2AnimSmooth					= Cvar_Get( "r_ghoul2animsmooth",				"0.3",						CVAR_NONE, "" );
-	// Ghoul2's own knobs, back from the single-player renderer this one
-	// replaced. They arrived here commented out, along with the code they
-	// guarded, because this renderer came by way of a multiplayer fork that had
-	// dropped them - and one of them was not a debug switch at all.
-	//
-	// The name is spelt with the u it is missing everywhere else in this file;
-	// the old one is registered too, so a config that has it keeps working.
-	// How much bigger the head-up display is drawn than it was authored. Not
-	// applied to menus: a menu is fitted to the window already, so there is
-	// nothing for a magnifier to fix. Distance field text stays sharp at any
-	// value of this, which is what makes it worth having at all - magnifying a
-	// bitmap font was how it used to look.
-	r_uiScale							= Cvar_Get( "r_uiScale",						"1",						CVAR_ARCHIVE,
-											"Size of the head-up display, 0.5 to 2" );
-	Cvar_CheckRange( r_uiScale, 0.5f, 2.0f, qfalse );
-
-	r_Ghoul2UnSqashAfterSmooth			= Cvar_Get( "r_ghoul2unsquashaftersmooth",		"1",						CVAR_NONE,
-											"Remove non-uniform scale from bones after animation smoothing" );
-	Cvar_Get( "r_ghoul2unsqashaftersmooth", "1", CVAR_NONE, "Old spelling of r_ghoul2unsquashaftersmooth" );
-
-	r_Ghoul2UnSqash						= Cvar_Get( "r_ghoul2unsquash",					"1",						CVAR_NONE,
-											"Remove non-uniform scale from bone matrices. Off is what this renderer did before it was asked" );
-	r_Ghoul2NoLerp						= Cvar_Get( "r_ghoul2nolerp",					"0",						CVAR_NONE,
-											"Never interpolate between animation frames" );
-	r_Ghoul2NoBlend						= Cvar_Get( "r_ghoul2noblend",					"0",						CVAR_NONE,
-											"Never blend between animations" );
-	// The last of the five Ghoul2 knobs, and the one that lets section 3 ask
-	// "is the jitter in the animation or in the clock feeding it" without a code
-	// change. Default 2 is exactly what this renderer did before the cvar
-	// existed, so nothing moves until somebody turns it.
-	r_Ghoul2TimeBase					= Cvar_Get( "r_ghoul2timebase",					"2",						CVAR_NONE,
-											"which clock drives Ghoul2 animation: 0 the time the caller passed in, "
-											"1 the client clock only, 2 the client clock falling back to the server one" );
-	r_Ghoul2BlendMultiplier				= Cvar_Get( "r_ghoul2blendmultiplier",			"1",						CVAR_NONE,
-											"Scale every animation blend time. 0 disables blending" );
-	broadsword							= Cvar_Get( "broadsword",						"0",						CVAR_ARCHIVE_ND, "" );
-	broadsword_kickbones				= Cvar_Get( "broadsword_kickbones",				"1",						CVAR_NONE, "" );
-	broadsword_kickorigin				= Cvar_Get( "broadsword_kickorigin",				"1",						CVAR_NONE, "" );
-	broadsword_dontstopanim				= Cvar_Get( "broadsword_dontstopanim",			"0",						CVAR_NONE, "" );
-	broadsword_waitforshot				= Cvar_Get( "broadsword_waitforshot",			"0",						CVAR_NONE, "" );
-	broadsword_playflop					= Cvar_Get( "broadsword_playflop",				"1",						CVAR_NONE, "" );
-	broadsword_smallbbox				= Cvar_Get( "broadsword_smallbbox",				"0",						CVAR_NONE, "" );
-	broadsword_extra1					= Cvar_Get( "broadsword_extra1",					"0",						CVAR_NONE, "" );
-	broadsword_extra2					= Cvar_Get( "broadsword_extra2",					"0",						CVAR_NONE, "" );
-	broadsword_effcorr					= Cvar_Get( "broadsword_effcorr",				"1",						CVAR_NONE, "" );
-	broadsword_ragtobase				= Cvar_Get( "broadsword_ragtobase",				"2",						CVAR_NONE, "" );
-	broadsword_dircap					= Cvar_Get( "broadsword_dircap",					"64",						CVAR_NONE, "" );
-/*
-Ghoul2 Insert End
-*/
-	r_modelpoolmegs = Cvar_Get("r_modelpoolmegs", "20", CVAR_ARCHIVE, "" );
-	if (R_LowPhysicalMemory() )
-		Cvar_Set("r_modelpoolmegs", "0");
-
-	r_aviMotionJpegQuality				= Cvar_Get( "r_aviMotionJpegQuality",			"100",						CVAR_ARCHIVE_ND, "" );
-	r_screenshotJpegQuality				= Cvar_Get( "r_screenshotJpegQuality",			"100",						CVAR_ARCHIVE_ND, "" );
-
-	Cvar_CheckRange( r_aviMotionJpegQuality, 10, 100, qtrue );
-	Cvar_CheckRange( r_screenshotJpegQuality, 10, 100, qtrue );
-
-	// Defined in tr_subs.cpp, read by rd-common's font loader. It had a
-	// definition and no registration, so the first font registered dereferenced
-	// a null pointer - which is what a cvar_t* that only exists to satisfy the
-	// linker does.
-	extern cvar_t *com_buildScript;
-	com_buildScript = Cvar_Get( "com_buildScript", "0", CVAR_NONE, "1 touches every asset on load, 2 also registers foreign fonts" );
-
-	for ( size_t i = 0; i < numCommands; i++ )
+	for ( i = 0; i < numCommands; i++ )
 		R_AddCommand( commands[i].cmd, commands[i].func, "" );
 }
 
