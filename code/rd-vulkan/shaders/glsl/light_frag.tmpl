@@ -19,6 +19,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 
 	mat4 shadowMatrix;			// vertex
 	vec4 shadowParams;			// x on/off, y bias in world units, z near, w far
+	vec4 shadowParams2;			// x normal offset (vertex), y radius, z 1/size
 };
 
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
@@ -92,10 +93,36 @@ float shadowFactor() {
 	if ( uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || p.z > 1.0 )
 		return 1.0;
 
-	float here = shadowLinear( p.z, shadowParams.z, shadowParams.w );
-	float there = shadowLinear( texture( shadowMap, uv ).r, shadowParams.z, shadowParams.w );
+	float here = shadowLinear( p.z, shadowParams.z, shadowParams.w ) - shadowParams.y;
 
-	return ( here - shadowParams.y > there ) ? 0.0 : 1.0;
+	// One tap, and the edge is a staircase of shadow-map texels blown up to
+	// whatever size it covers on screen.
+	if ( shadowParams2.y <= 0.0 ) {
+		float there = shadowLinear( texture( shadowMap, uv ).r, shadowParams.z, shadowParams.w );
+		return ( here > there ) ? 0.0 : 1.0;
+	}
+
+	// Nine, and the answer is how many of them agree.
+	//
+	// Averaging the COMPARISONS and not the depths, which is the whole of
+	// percentage-closer filtering and the reason it is not just a blur. Blurring
+	// the depths first would average a wall at two metres with the floor at ten
+	// and ask about a surface at six that is not there; comparing first and
+	// averaging after asks nine separate yes-or-no questions, which is a
+	// meaningful fraction.
+	float step_ = shadowParams2.y * shadowParams2.z;
+	float sum = 0.0;
+
+	for ( int y = -1; y <= 1; y++ ) {
+		for ( int x = -1; x <= 1; x++ ) {
+			vec2 at = uv + vec2( float(x), float(y) ) * step_;
+			float there = shadowLinear( texture( shadowMap, at ).r, shadowParams.z, shadowParams.w );
+
+			sum += ( here > there ) ? 0.0 : 1.0;
+		}
+	}
+
+	return sum * ( 1.0 / 9.0 );
 }
 
 void main() {

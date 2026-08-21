@@ -704,6 +704,35 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 10"
         echo "set r_shadowMap 1"
         echo "wait 15"
+        # The same shadow with the edge filter off. Nothing else moves, so the
+        # whole difference between this and the frame above is nine taps against
+        # one - and the frame above is the DEFAULT, which is the point: the lane
+        # measures what ships, against the reference.
+        echo "set r_shadowMapPCF 0"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadow_hard"
+        echo "wait 10"
+        echo "set r_shadowMapPCF 4"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadow_soft"
+        echo "wait 10"
+        echo "set r_shadowMapPCF 1"
+        echo "wait 15"
+        # Self-shadowing, made visible on purpose: no depth bias and no normal
+        # offset. If the fixture cannot produce acne then the offset below has
+        # nothing to prove and the check that follows is measuring air.
+        echo "set r_shadowMapBias 0"
+        echo "set r_shadowMapNormalOffset 0"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadow_acne"
+        echo "wait 10"
+        echo "set r_shadowMapNormalOffset 8"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadow_offset"
+        echo "wait 10"
+        echo "set r_shadowMapBias 2"
+        echo "set r_shadowMapNormalOffset 4"
+        echo "wait 15"
         echo "set r_shadowMapDebug 1"
         echo "wait 15"
         echo "screenshot_tga jkx_shadowmap_near"
@@ -726,7 +755,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 10"
     } > "$RUN/base/jkx_shadowmap.cfg"
 
-    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 130 )
+    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 220 )
 fi
 
 if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
@@ -3506,6 +3535,72 @@ above is a property of the fixture rather than of the shadow"
         if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$litbox" l --min -3 --max 3; then
             report "switching r_shadowMap on changed the LIT floor as well, so the shadow \
 term is dimming the scene rather than shadowing it"
+        fi
+    fi
+
+    # The edge: a ladder of three, because a filter has a DIRECTION and a
+    # difference on its own does not.
+    #
+    # What is counted is the pixels that are neither shadow nor floor. A shadow
+    # with a hard edge and one with a filtered edge have the same two colours in
+    # the same two places and nearly the same mean; the whole difference is the
+    # handful of values in between, which no count-of-a-colour can see. Hence
+    # tga_box_spread.py, and hence the band 45..150: the shadow is 30 and the
+    # floor beside it is 190 or more, so nothing that is genuinely one or the
+    # other lands inside.
+    #
+    # The middle rung is the DEFAULT, which is the point - the lane measures
+    # what ships, with a hard edge as the reference below it and a wide filter
+    # above it. Measured 0.0154, 0.0262, 0.0574.
+    smhard="$RUN/home/base/screenshots/jkx_shadow_hard.tga"
+    smsoft="$RUN/home/base/screenshots/jkx_shadow_soft.tga"
+    edgebox="0.35,0.70,0.85,0.95"
+
+    if [ ! -f "$smhard" ] || [ ! -f "$smsoft" ]; then
+        report "the shadow edge was not photographed at three filter widths"
+    else
+        # Not zero: the frame is multisampled and the edge is not axis-aligned,
+        # so there is always a thin line of blend along it. What matters is that
+        # it stays thin.
+        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 --max 0.020; then
+            report "with r_shadowMapPCF 0 the shadow edge is already soft, so the filter \
+below has nothing to add and the ladder proves nothing"
+        fi
+
+        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 --min 0.022 --max 0.045; then
+            report "the default filter width did not soften the shadow edge, or softened \
+the whole frame"
+        fi
+
+        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --min 0.045; then
+            report "a wider filter did not widen the soft band, so the radius is not \
+reaching the shader"
+        fi
+    fi
+
+    # Self-shadowing, and the cure for it.
+    #
+    # With no bias and no normal offset the lit floor should be COVERED in acne:
+    # every texel of the map is a step, and a surface compared against its own
+    # depth loses half the argument. That frame is the fixture check - without it
+    # the next line is measuring air.
+    smacne="$RUN/home/base/screenshots/jkx_shadow_acne.tga"
+    smoffset="$RUN/home/base/screenshots/jkx_shadow_offset.tga"
+
+    if [ ! -f "$smacne" ] || [ ! -f "$smoffset" ]; then
+        report "the self-shadowing pair was not photographed"
+    else
+        # Measured 0.3402 of the control box gone dark.
+        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$litbox" l 0 100 --min 0.05; then
+            report "with the bias and the normal offset both at zero the lit floor is \
+still clean, so this fixture cannot produce self-shadowing and the check below \
+would pass whatever the offset did"
+        fi
+
+        # And measured 0.0000 with the offset alone - the bias is still zero in
+        # that frame, so what cleaned it up is the offset and nothing else.
+        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$litbox" l 0 100 --max 0.005; then
+            report "the normal offset did not clear the self-shadowing"
         fi
     fi
 fi

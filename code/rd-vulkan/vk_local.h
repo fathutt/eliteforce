@@ -584,6 +584,11 @@ typedef struct vkUniform_s {
 	// and far planes the map was rendered with, so the fragment can undo the
 	// projection and compare in units a person can reason about.
 	vec4_t shadowParams;
+
+	// x: how far along the normal the lookup moves, in world units, before it
+	// is projected. y: the filter radius in TEXELS, zero for a single tap.
+	// z: one over the map's size, so the shader can turn y into a step.
+	vec4_t shadowParams2;
 } vkUniform_t;
 
 typedef struct {

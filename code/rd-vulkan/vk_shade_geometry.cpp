@@ -1889,6 +1889,12 @@ static void vk_set_shadow_params( vkUniform_t *uniform ) {
 	uniform->shadowParams[1] = r_shadowMapBias->value;
 	uniform->shadowParams[2] = SHADOW_MAP_ZNEAR;
 	uniform->shadowParams[3] = backEnd.shadowFar;
+
+	uniform->shadowParams2[0] = r_shadowMapNormalOffset->value;
+	uniform->shadowParams2[1] = r_shadowMapPCF->value;
+	uniform->shadowParams2[2] = ( vk.shadowMap.size > 0 )
+		? 1.0f / (float)vk.shadowMap.size : 0.0f;
+	uniform->shadowParams2[3] = 0.0f;
 }
 
 static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {

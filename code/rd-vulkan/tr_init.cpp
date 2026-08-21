@@ -270,6 +270,8 @@ cvar_t	*r_shadowMapSize;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
 cvar_t	*r_shadowMapBias;
+cvar_t	*r_shadowMapPCF;
+cvar_t	*r_shadowMapNormalOffset;
 cvar_t	*r_headlight;
 cvar_t	*r_headlightRadius;
 cvar_t	*r_headlightOffset;
@@ -1062,6 +1064,28 @@ void R_Register( void )
 	// obvious mutation - set the bias enormous, expect no shadows - come back
 	// green: the clamp catches it first.
 	Cvar_CheckRange( r_shadowMapBias, 0, 64, qfalse );
+
+	// The filter radius, in TEXELS of the shadow map rather than in pixels of
+	// the screen or in world units. That is the unit the aliasing is in: what
+	// makes a shadow edge look like a staircase is the map's resolution, so the
+	// number that softens it has to be measured against the map.
+	//
+	// Zero is a single tap, and it is kept reachable on purpose - the lane needs
+	// both halves inside one run, and a hard edge is also the honest reference
+	// for measuring what the filter did.
+	r_shadowMapPCF						= Cvar_Get( "r_shadowMapPCF",						"1",						CVAR_ARCHIVE_ND,
+											"shadow edge filter radius, in shadow map texels; 0 for a hard edge" );
+	Cvar_CheckRange( r_shadowMapPCF, 0, 8, qfalse );
+
+	// How far along its own normal a point moves before it asks the map about
+	// itself, in world units, scaled by how edge-on the light is.
+	//
+	// This is the cure for self-shadowing that does NOT detach shadows from
+	// their casters; see the note in light_vert.tmpl for why a bigger depth bias
+	// is the wrong lever for the same job.
+	r_shadowMapNormalOffset				= Cvar_Get( "r_shadowMapNormalOffset",				"4",						CVAR_ARCHIVE_ND,
+											"how far along the normal a shadow lookup moves, in world units" );
+	Cvar_CheckRange( r_shadowMapNormalOffset, 0, 64, qfalse );
 
 	// The map drawn into the corner of the frame, as grey. Not a leftover: a
 	// depth attachment is invisible to every screenshot this project takes, so

@@ -26,6 +26,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 
 	mat4 shadowMatrix;			// vertex: projection * light view * model
 	vec4 shadowParams;			// x on/off, y bias, z near, w far
+	vec4 shadowParams2;			// x normal offset, y filter radius, z 1/size
 };
 
 layout(location = 0) in vec3 in_position;
@@ -60,7 +61,22 @@ void main() {
 	// Object space in, light clip space out. Done here rather than per fragment
 	// because it is one matrix multiply either way and there are fewer vertices;
 	// the perspective divide stays in the fragment shader, where it has to be.
-	shadowCoord = shadowMatrix * vec4(in_position, 1.0);
+	//
+	// And the point that is projected is not quite this vertex: it is pushed
+	// along the normal first, by more the more edge-on the light is. That is the
+	// normal offset, and it beats a bigger depth bias at the same job. A depth
+	// bias moves the whole comparison towards the light, so the value that stops
+	// a floor from shadowing itself also lifts every real shadow off its caster -
+	// the contact point detaches and the object appears to hover. Moving ALONG
+	// THE SURFACE instead leaves the depth alone and asks about a point that is
+	// already clear of it, which costs nothing where the light is head-on and
+	// exactly as much as it needs where the light is grazing.
+	vec3 shadowNormal = normalize(N);
+	vec3 shadowLight = normalize(L.xyz);
+	float shadowSlope = 1.0 - clamp(dot(shadowNormal, shadowLight), 0.0, 1.0);
+
+	shadowCoord = shadowMatrix
+		* vec4(in_position + shadowNormal * (shadowParams2.x * shadowSlope), 1.0);
 
 #ifdef USE_FOG
 	float s = dot(in_position, fogDistanceVector.xyz) + fogDistanceVector.w;

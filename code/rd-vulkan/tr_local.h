@@ -2328,6 +2328,8 @@ extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
 extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame
 extern cvar_t	*r_shadowMapBias;		// world units, not clip depth
+extern cvar_t	*r_shadowMapPCF;		// filter radius in shadow map texels
+extern cvar_t	*r_shadowMapNormalOffset;
 extern cvar_t	*r_headlight;			// a dynamic light at the camera
 extern cvar_t	*r_headlightRadius;
 extern cvar_t	*r_headlightOffset;
