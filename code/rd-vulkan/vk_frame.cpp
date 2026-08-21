@@ -1795,6 +1795,9 @@ void vk_begin_frame( void )
 #endif
 	vk.cmd = &vk.tess[ vk.cmd_index ];
 
+	// The exposure, read from the slot this frame is about to overwrite. Its
+	// fence is waited on immediately below, and reading afterwards is what makes
+	// this finished work rather than a race. See vk_tonemap_exposure.
 	if ( vk.cmd->waitForFence ) {
 		vk.cmd->waitForFence = qfalse;
 		res = vkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e10 );
@@ -1816,6 +1819,10 @@ void vk_begin_frame( void )
 	// which used to be destroyed on the spot while a submission still read it.
 	// This is the point at which that is legal.
 	vk_release_retired_images( vk.cmd );
+
+	// Same point, same reason: the pixel this slot carries was written by that
+	// submission, and the fence above is what says it finished.
+	vk_tonemap_exposure();
 
 	if ( !WIN_VK_IsMinimized() && !vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == NULL ) {
 		qboolean retry = qfalse;

@@ -12,7 +12,13 @@ layout(location = 0) out vec4 out_color;
 // constant id here means the same slot it means in gamma.frag and bloom.frag -
 // and zero over there is a float called gamma.
 layout(constant_id = 11) const int toneMap = 0;
-layout(constant_id = 12) const float exposure = 1.0;
+
+// A push constant and not a specialization constant, because once the exposure
+// is worked out from the frame it changes every frame, and a specialization
+// constant is baked into the pipeline it was compiled for.
+layout(push_constant) uniform Push {
+	float exposure;
+} push;
 
 // Turning light into a picture.
 //
@@ -61,10 +67,10 @@ void main() {
 	vec3 base = texture( texture0, frag_tex_coord ).rgb;
 
 	if ( toneMap == 1 ) {
-		base = toneMapHable( base * exposure );
+		base = toneMapHable( base * push.exposure );
 	}
 	else if ( toneMap == 2 ) {
-		base = toneMapACES( base * exposure );
+		base = toneMapACES( base * push.exposure );
 	}
 
 	out_color = vec4( base, 1.0 );

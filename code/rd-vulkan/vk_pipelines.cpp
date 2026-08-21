@@ -243,8 +243,23 @@ void vk_create_pipeline_layout( void )
     desc.flags = 0;
     desc.setLayoutCount = 1;
     desc.pSetLayouts = set_layouts;
-    desc.pushConstantRangeCount = 0;
-    desc.pPushConstantRanges = NULL;
+    // One float, for the tone curve's exposure.
+    //
+    // A push constant and not a specialization constant, which is what it was
+    // first: exposure changes every frame once it is worked out automatically,
+    // and a specialization constant is baked into the pipeline. Sharing the
+    // range with the other post-processing pipelines costs them nothing - a
+    // layout may declare a range no shader reads.
+    {
+        static VkPushConstantRange post_range;
+
+        post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
+        post_range.offset = 0;
+        post_range.size = sizeof( float );
+
+        desc.pushConstantRangeCount = 1;
+        desc.pPushConstantRanges = &post_range;
+    }
     VK_CHECK(vkCreatePipelineLayout(vk.device, &desc, NULL, &vk.pipeline_layout_post_process));
 
     desc.setLayoutCount = VK_NUM_BLUR_PASSES;
@@ -1532,9 +1547,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         int depth_g;
         int depth_b;
         int tone_map;
-        float exposure;
     } frag_spec_data;
-    VkSpecializationMapEntry frag_spec_entries[13];
+    VkSpecializationMapEntry frag_spec_entries[12];
     VkSpecializationInfo frag_spec_info;
 
     switch ( program_index ) {
@@ -1675,7 +1689,6 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // curve off, which makes it a copy - and makes "was a curve applied" one
     // question with one answer rather than two that can disagree.
     frag_spec_data.tone_map = ( program_index == 7 ) ? r_toneMap->integer : 0;
-    frag_spec_data.exposure = r_toneMapExposure->value;
 
     if ( program_index == 4 ) 
     {
@@ -1698,7 +1711,6 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     INIT_SPEC_ENTRY_FRAG( 9,    depth_g )
     INIT_SPEC_ENTRY_FRAG( 10,   depth_b )
     INIT_SPEC_ENTRY_FRAG( 11,   tone_map )
-    INIT_SPEC_ENTRY_FRAG( 12,   exposure )
 
     frag_spec_info.mapEntryCount = ARRAY_LEN( frag_spec_entries );
     frag_spec_info.pMapEntries = frag_spec_entries;

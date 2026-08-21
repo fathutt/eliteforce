@@ -112,6 +112,225 @@ qboolean vk_bloom( void )
 	return qtrue;
 }
 
+
+// Half a float, as a float.
+//
+// The colour buffer is RGBA16F, so the one pixel that comes back is four half
+// floats. Sixteen bits: a sign, five of exponent, ten of mantissa, and the two
+// special exponents at each end mean what they always mean.
+static float vk_half_to_float( uint16_t h )
+{
+	const uint32_t	sign = (uint32_t)( h & 0x8000 ) << 16;
+	const uint32_t	exp = ( h >> 10 ) & 0x1f;
+	const uint32_t	mant = h & 0x3ff;
+	union { uint32_t u; float f; } out;
+
+	if ( exp == 0 ) {
+		// Zero, or a subnormal. Subnormals here are smaller than anything
+		// exposure cares about, so they are read as the zero they nearly are.
+		out.u = sign;
+	}
+	else if ( exp == 31 ) {
+		// Infinity or not-a-number. Either would poison the average, and a
+		// frame that produced one has a bigger problem than its exposure.
+		out.u = sign | 0x7f800000;
+	}
+	else {
+		out.u = sign | ( ( exp + 112 ) << 23 ) | ( mant << 13 );
+	}
+
+	return out.f;
+}
+
+
+/*
+=================
+vk_tonemap_exposure
+
+What the curve is multiplied by, worked out from the pixel that came back.
+
+Read at the top of a frame from the slot that frame is about to overwrite, so
+what is read was written by a submission whose fence has already been waited on.
+That is the difference between reading finished work and reading a race, and it
+is why the value is a frame or two old.
+
+The exposure itself is the classic key-value mapping: middle grey divided by the
+average. A scene averaging 0.18 is left alone, a darker one is lifted and a
+brighter one pushed down. The clamps are what stop a black room from being
+amplified into noise and a white one from disappearing.
+
+The adaptation is on the CPU because the number is already here. It is a simple
+exponential approach in real time rather than in frames - a bench running at
+thirty frames a second and a machine running at two hundred have to adapt at the
+same speed, or the lane measures the frame rate.
+=================
+*/
+void vk_tonemap_exposure( void )
+{
+	const byte	*slot;
+	float		lum, target, rate;
+	int			msec;
+
+	if ( !vk.tonemapActive || vk.tonemap.readback_ptr == NULL || !r_autoExposure->integer ) {
+		vk.tonemap.exposure = r_toneMapExposure->value;
+		vk.tonemap.exposure_known = qfalse;
+		return;
+	}
+
+	slot = vk.tonemap.readback_ptr + (size_t)vk.cmd_index * TONEMAP_READBACK_SLOT;
+
+	{
+		uint16_t h[3];
+
+		Com_Memcpy( h, slot, sizeof( h ) );
+
+		// Rec. 709 luminance, the same weights gamma.frag uses for greyscale.
+		lum = 0.2126f * vk_half_to_float( h[0] )
+			+ 0.7152f * vk_half_to_float( h[1] )
+			+ 0.0722f * vk_half_to_float( h[2] );
+	}
+
+	if ( !( lum > 0.0f ) ) {
+		// Zero on the first frames, before anything has been written, and NaN
+		// if something upstream produced one. Neither is a brightness.
+		lum = r_autoExposureKey->value;
+	}
+
+	target = r_autoExposureKey->value / lum;
+	target = MAX( r_autoExposureMin->value, MIN( r_autoExposureMax->value, target ) );
+
+	if ( !vk.tonemap.exposure_known ) {
+		vk.tonemap.exposure = target;
+		vk.tonemap.exposure_known = qtrue;
+		return;
+	}
+
+	// In milliseconds of real time, so the speed is a property of the eye and
+	// not of the frame rate.
+	msec = Sys_Milliseconds2() - vk.tonemap.exposure_msec;
+	if ( msec < 0 || msec > 1000 ) {
+		msec = 1000;
+	}
+	vk.tonemap.exposure_msec += msec;
+
+	rate = 1.0f - expf( -(float)msec * 0.001f * r_autoExposureSpeed->value );
+	vk.tonemap.exposure += ( target - vk.tonemap.exposure ) * rate;
+}
+
+
+/*
+=================
+vk_tonemap_measure
+
+The scene shrunk to one pixel, and that pixel sent to the CPU.
+
+Nine blits, each a filtered halving, which is the cheapest average there is: the
+hardware is doing a box filter per level and the last level is the mean of the
+whole frame. The layout dance per level is the same one R_ExtractRefraction does
+and for the same reason - level i-1 has to become a transfer source while level
+i is still a transfer destination.
+
+The pixel goes into one slot of a host-visible buffer, one slot per frame in
+flight, and is read at the top of the frame that reuses that slot - after its
+fence has been waited on. That is what makes this a read of FINISHED work rather
+than a race, and it is why the value the curve uses is a few frames old. For
+exposure that is not a defect: eyes take a moment too.
+
+A linear average and not a log average, which is the classic Reinhard recipe and
+is better. It is not here yet because it needs a pass and a shader of its own to
+take the logarithm before the halvings start, and the difference only shows on a
+scene with a small very bright thing in it - which this engine does not have
+until emissive materials do. Written down rather than done.
+=================
+*/
+static void vk_tonemap_measure( void )
+{
+	uint32_t	level;
+	int32_t		w = TONEMAP_LUM_SIZE;
+	int32_t		h = TONEMAP_LUM_SIZE;
+	VkImageBlit	blit;
+	VkBufferImageCopy	copy;
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 0 );
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 0 );
+
+	blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	blit.srcSubresource.mipLevel = 0;
+	blit.srcSubresource.baseArrayLayer = 0;
+	blit.srcSubresource.layerCount = 1;
+	blit.srcOffsets[0] = { 0, 0, 0 };
+	blit.srcOffsets[1] = { (int32_t)glConfig.vidWidth, (int32_t)glConfig.vidHeight, 1 };
+	blit.dstSubresource = blit.srcSubresource;
+	blit.dstOffsets[0] = { 0, 0, 0 };
+	blit.dstOffsets[1] = { w, h, 1 };
+
+	vkCmdBlitImage( vk.cmd->command_buffer,
+		vk.color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		1, &blit, VK_FILTER_LINEAR );
+
+	for ( level = 1; level < vk.tonemap.lum_mips; level++ )
+	{
+		const int32_t	nw = MAX( w >> 1, 1 );
+		const int32_t	nh = MAX( h >> 1, 1 );
+		VkImageBlit		mip;
+
+		vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, level - 1,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+
+		mip.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+		mip.srcSubresource.mipLevel = level - 1;
+		mip.srcSubresource.baseArrayLayer = 0;
+		mip.srcSubresource.layerCount = 1;
+		mip.srcOffsets[0] = { 0, 0, 0 };
+		mip.srcOffsets[1] = { w, h, 1 };
+		mip.dstSubresource = mip.srcSubresource;
+		mip.dstSubresource.mipLevel = level;
+		mip.dstOffsets[0] = { 0, 0, 0 };
+		mip.dstOffsets[1] = { nw, nh, 1 };
+
+		vkCmdBlitImage( vk.cmd->command_buffer,
+			vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+			vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			1, &mip, VK_FILTER_LINEAR );
+
+		vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, level - 1,
+			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+
+		w = nw;
+		h = nh;
+	}
+
+	// The last level, out to the CPU.
+	vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+
+	Com_Memset( &copy, 0, sizeof( copy ) );
+	copy.bufferOffset = (VkDeviceSize)vk.cmd_index * TONEMAP_READBACK_SLOT;
+	copy.imageSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	copy.imageSubresource.mipLevel = vk.tonemap.lum_mips - 1;
+	copy.imageSubresource.baseArrayLayer = 0;
+	copy.imageSubresource.layerCount = 1;
+	copy.imageExtent.width = 1;
+	copy.imageExtent.height = 1;
+	copy.imageExtent.depth = 1;
+
+	vkCmdCopyImageToBuffer( vk.cmd->command_buffer, vk.tonemap.lum_image,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.tonemap.readback, 1, &copy );
+
+	vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+
+	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
+		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+}
+
 /*
 =================
 vk_tonemap
@@ -158,10 +377,16 @@ qboolean vk_tonemap( void )
 
 	vk_end_render_pass();
 
+	if ( r_autoExposure->integer ) {
+		vk_tonemap_measure();
+	}
+
 	// out, with the curve
 	vk_begin_tonemap_render_pass();
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &vk.tonemap.exposure );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 	vk_end_render_pass();
 

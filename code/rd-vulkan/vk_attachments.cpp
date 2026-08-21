@@ -426,6 +426,17 @@ void vk_create_attachments( void )
                 &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
 
+        // The scene, on its way to one pixel. Transfer both ways because every
+        // level after the first is blitted from the level above it.
+        if ( vk.tonemapActive ) {
+            vk.tonemap.lum_mips = TONEMAP_LUM_MIPS;
+
+            create_color_attachment( TONEMAP_LUM_SIZE, TONEMAP_LUM_SIZE, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.tonemap.lum_image, &vk.tonemap.lum_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                qfalse, 0, vk.tonemap.lum_mips );
+        }
+
         // screenmap-msaa
         if ( vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT ) {
             create_color_attachment( vk.screenMapWidth, vk.screenMapHeight, (VkSampleCountFlagBits)vk.screenMapSamples, vk.color_format,
@@ -673,6 +684,13 @@ void vk_destroy_attachments( void )
         vkDestroyImageView(vk.device, vk.scene_color_image_view, NULL);
         vk.scene_color_image = VK_NULL_HANDLE;
         vk.scene_color_image_view = VK_NULL_HANDLE;
+    }
+
+    if (vk.tonemap.lum_image) {
+        vkDestroyImage(vk.device, vk.tonemap.lum_image, NULL);
+        vkDestroyImageView(vk.device, vk.tonemap.lum_image_view, NULL);
+        vk.tonemap.lum_image = VK_NULL_HANDLE;
+        vk.tonemap.lum_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.tonemap.image) {

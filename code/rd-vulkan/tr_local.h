@@ -2305,6 +2305,11 @@ extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail map
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
 extern cvar_t	*r_toneMap;				// the curve between scene and interface; see tonemap.frag
 extern cvar_t	*r_toneMapExposure;
+extern cvar_t	*r_autoExposure;
+extern cvar_t	*r_autoExposureKey;
+extern cvar_t	*r_autoExposureSpeed;
+extern cvar_t	*r_autoExposureMin;
+extern cvar_t	*r_autoExposureMax;
 extern cvar_t	*r_dlightScale;			// 0.1 - 1.0
 extern cvar_t	*r_dlightIntensity;		// 0.1 - 1.0
 #endif

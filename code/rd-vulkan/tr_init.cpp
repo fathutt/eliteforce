@@ -269,6 +269,11 @@ cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_shadowMapSize;
 cvar_t	*r_toneMap;
 cvar_t	*r_toneMapExposure;
+cvar_t	*r_autoExposure;
+cvar_t	*r_autoExposureKey;
+cvar_t	*r_autoExposureSpeed;
+cvar_t	*r_autoExposureMin;
+cvar_t	*r_autoExposureMax;
 cvar_t	*r_roundImagesDown;
 cvar_t	*r_nomip;
 #ifdef USE_VK_PBR
@@ -997,6 +1002,30 @@ void R_Register( void )
 	r_toneMapExposure					= Cvar_Get( "r_toneMapExposure",					"1",						CVAR_ARCHIVE_ND,
 											"multiplier on light before the tone curve" );
 	Cvar_CheckRange( r_toneMapExposure, 0.05f, 16, qfalse );
+
+	// Automatic exposure: the multiplier above, worked out from how bright the
+	// frame actually was rather than typed in. Off by default while the curve
+	// itself is, because a multiplier applied to no curve is a brightness
+	// slider with a confusing name.
+	r_autoExposure						= Cvar_Get( "r_autoExposure",						"0",						CVAR_ARCHIVE_ND,
+											"set the tone curve's exposure from the brightness of the frame" );
+	Cvar_CheckRange( r_autoExposure, 0, 1, qtrue );
+	// Middle grey. 0.18 is where photography puts it and where every key-value
+	// mapping since has started.
+	r_autoExposureKey					= Cvar_Get( "r_autoExposureKey",					"0.18",						CVAR_ARCHIVE_ND,
+											"the average brightness the exposure aims for" );
+	Cvar_CheckRange( r_autoExposureKey, 0.01f, 1, qfalse );
+	// Per second, not per frame: a bench at thirty and a machine at two hundred
+	// have to adapt at the same speed or the number measures the frame rate.
+	r_autoExposureSpeed					= Cvar_Get( "r_autoExposureSpeed",					"2",						CVAR_ARCHIVE_ND,
+											"how fast the exposure follows the scene, per second" );
+	Cvar_CheckRange( r_autoExposureSpeed, 0.05f, 100, qfalse );
+	// What stops a black room being amplified into noise and a white one from
+	// disappearing.
+	r_autoExposureMin					= Cvar_Get( "r_autoExposureMin",					"0.25",						CVAR_ARCHIVE_ND, "" );
+	Cvar_CheckRange( r_autoExposureMin, 0.01f, 16, qfalse );
+	r_autoExposureMax					= Cvar_Get( "r_autoExposureMax",					"4",						CVAR_ARCHIVE_ND, "" );
+	Cvar_CheckRange( r_autoExposureMax, 0.01f, 64, qfalse );
 
 	// The shadow map is an attachment, so its size is fixed when attachments are
 	// made. Latched for the same reason r_uploadQueue is: what it decides is

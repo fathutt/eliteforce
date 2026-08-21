@@ -646,6 +646,26 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         echo "wait 10"
         echo "screenshot_tga jkx_tone_aces"
         echo "wait 10"
+        # Back to Hable, and let the exposure find the scene for itself. The
+        # wait is in frames and the adaptation is in real seconds, so this is
+        # only a duration because the whole bench runs at a fixed com_maxfps.
+        echo "set r_toneMap 1"
+        echo "set r_autoExposure 1"
+        echo "wait 90"
+        echo "screenshot_tga jkx_tone_auto"
+        echo "wait 10"
+        # And the other direction. The fixture is a bright white room, so at
+        # middle grey the exposure is pinned to its lower clamp - and a check
+        # that only ever sees a value sitting on its clamp is satisfied by a
+        # constant. Asking for a much higher average makes the exposure climb
+        # instead, which a constant cannot do.
+        echo "set r_autoExposureKey 0.9"
+        echo "wait 90"
+        echo "screenshot_tga jkx_tone_autohigh"
+        echo "wait 10"
+        echo "set r_autoExposureKey 0.18"
+        echo "set r_autoExposure 0"
+        echo "wait 10"
         # Put it back, so every shared check in this file that follows sees the
         # picture it was written against.
         echo "set r_toneMap 0"
@@ -3191,6 +3211,8 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
     toff="$RUN/home/base/screenshots/jkx_tone_off.tga"
     thable="$RUN/home/base/screenshots/jkx_tone_hable.tga"
     taces="$RUN/home/base/screenshots/jkx_tone_aces.tga"
+    tauto="$RUN/home/base/screenshots/jkx_tone_auto.tga"
+    tautohigh="$RUN/home/base/screenshots/jkx_tone_autohigh.tga"
 
     missing=""
     for f in "$toff" "$thable" "$taces"; do
@@ -3214,6 +3236,27 @@ there is nothing here for a curve to do and the checks below prove nothing"
                 report "$(basename "$shot") does not differ from the uncurved frame"
             fi
         done
+
+        # The exposure follows the scene, and it follows it in both directions.
+        #
+        # This room is white, so at middle grey the exposure is pulled down hard
+        # and the frame comes out much darker than at a fixed one. That alone
+        # would also be true of an exposure that always returned its lower
+        # clamp, so the second shot asks for an average of 0.9 - which this
+        # scene nearly reaches - and the frame has to come back brighter than
+        # the first. A constant satisfies one of those and cannot satisfy both.
+        if [ -f "$tauto" ] && [ -f "$tautohigh" ]; then
+            if ! python3 "$HERE/tga_mean_delta.py" "$thable" "$tauto" 0.0,0.0,1.0,1.0 l --min 10; then
+                report "automatic exposure did not darken this white room against a fixed exposure of one"
+            fi
+
+            if ! python3 "$HERE/tga_mean_delta.py" "$tauto" "$tautohigh" 0.0,0.0,1.0,1.0 l --max -10; then
+                report "asking for a brighter average did not raise the exposure, so it is \
+sitting on its clamp rather than following the scene"
+            fi
+        else
+            report "the automatic exposure frames are missing"
+        fi
 
         # And they are two different curves. Hable's has a white point of 11.2
         # and the ACES fit has none, so they cannot agree across a whole frame;

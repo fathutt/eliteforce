@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Is one frame brighter than another, and by how much?
+
+tga_diff_where.py answers "did anything change and where", which is the right
+question for something drawn or not drawn. It is the wrong question for
+exposure: turning the exposure down changes every pixel in the frame, so the
+count says "yes, everything" whichever way it went, and the centre of mass says
+"the middle". Neither can tell being made brighter from being made darker.
+
+So this measures the MEAN of a box in each of two frames and asserts the
+difference between them, with a sign. --min is how much darker the second frame
+has to be than the first; a negative --min asks for brighter. Both bounds are
+available because a bound in one direction is satisfied by any large enough
+change, and an exposure that slammed into its clamp satisfies that as easily as
+one that worked.
+
+    tga_mean_delta.py <a.tga> <b.tga> x0,y0,x1,y1 CHANNEL [--min N] [--max N]
+
+The box is fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
+luminance. Prints both means and their difference, always, because the number is
+usually more use than the verdict. Targa stores blue, green, red.
+"""
+
+import struct
+import sys
+
+
+def load(path):
+    data = open(path, "rb").read()
+    if len(data) < 18:
+        raise ValueError("%s: too short to be a targa" % path)
+
+    idlen = data[0]
+    kind = data[2]
+    width, height = struct.unpack_from("<HH", data, 12)
+    bits = data[16]
+
+    if kind != 2 or bits not in (24, 32):
+        raise ValueError("%s: only uncompressed 24- or 32-bit targa" % path)
+
+    stride = bits // 8
+    off = 18 + idlen
+    return width, height, stride, data[off:off + width * height * stride]
+
+
+def box_mean(width, height, stride, pixels, box, channel):
+    x0, y0, x1, y1 = box
+    cx0, cx1 = int(x0 * width), int(x1 * width)
+    cy0, cy1 = int(y0 * height), int(y1 * height)
+    cx1 = max(cx1, cx0 + 1)
+    cy1 = max(cy1, cy0 + 1)
+
+    total, count = 0.0, 0
+    for row in range(cy0, min(cy1, height)):
+        base = row * width * stride
+        for col in range(cx0, min(cx1, width)):
+            i = base + col * stride
+            b, g, r = pixels[i], pixels[i + 1], pixels[i + 2]
+            if channel == "r":
+                total += r
+            elif channel == "g":
+                total += g
+            elif channel == "b":
+                total += b
+            else:
+                total += 0.2126 * r + 0.7152 * g + 0.0722 * b
+            count += 1
+
+    return total / count if count else 0.0
+
+
+def main():
+    # The value after a flag is not a positional argument, and forgetting that
+    # is how the first version of this refused every command line it was given
+    # with no message at all.
+    args, skip = [], False
+    for arg in sys.argv[1:]:
+        if skip:
+            skip = False
+            continue
+        if arg in ("--min", "--max"):
+            skip = True
+            continue
+        if arg.startswith("--"):
+            continue
+        args.append(arg)
+
+    if len(args) != 4:
+        print("usage: tga_mean_delta.py <a.tga> <b.tga> x0,y0,x1,y1 CHANNEL "
+              "[--min N] [--max N]", file=sys.stderr)
+        return 2
+
+    a_path, b_path, box_s, channel = args
+    box = tuple(float(v) for v in box_s.split(","))
+    if len(box) != 4:
+        print("the box is x0,y0,x1,y1 as fractions", file=sys.stderr)
+        return 2
+
+    want_min = want_max = None
+    for i, arg in enumerate(sys.argv):
+        if arg == "--min" and i + 1 < len(sys.argv):
+            want_min = float(sys.argv[i + 1])
+        if arg == "--max" and i + 1 < len(sys.argv):
+            want_max = float(sys.argv[i + 1])
+
+    aw, ah, astride, apix = load(a_path)
+    bw, bh, bstride, bpix = load(b_path)
+    if (aw, ah) != (bw, bh):
+        print("%s is %dx%d and %s is %dx%d" % (a_path, aw, ah, b_path, bw, bh),
+              file=sys.stderr)
+        return 2
+
+    a_mean = box_mean(aw, ah, astride, apix, box, channel)
+    b_mean = box_mean(bw, bh, bstride, bpix, box, channel)
+    darker = a_mean - b_mean
+
+    print("%s %.2f -> %s %.2f, darker by %.2f (%s)"
+          % (a_path.rsplit("/", 1)[-1], a_mean,
+             b_path.rsplit("/", 1)[-1], b_mean, darker, channel))
+
+    if want_min is not None and darker < want_min:
+        print("  wanted darker by at least %.2f" % want_min)
+        return 1
+    if want_max is not None and darker > want_max:
+        print("  wanted darker by at most %.2f" % want_max)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

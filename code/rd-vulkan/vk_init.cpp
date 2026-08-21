@@ -941,6 +941,35 @@ void vk_initialize( void )
 		vk_alloc_staging_buffer( vk.defaults.staging_size );
 	}
 
+	// One pixel per frame in flight, on its way back from the GPU. It is
+	// persistently mapped and never unmapped: the whole point is to read it at
+	// the top of a frame without asking anybody for anything.
+	if ( vk.tonemapActive ) {
+		VkBufferCreateInfo	desc;
+		void				*data;
+
+		Com_Memset( &desc, 0, sizeof( desc ) );
+		desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+		desc.size = (VkDeviceSize)NUM_COMMAND_BUFFERS * TONEMAP_READBACK_SLOT;
+		desc.usage = VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+		desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+
+		if ( vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_READ, &vk.tonemap.readback,
+				&vk.tonemap.readback_allocation, &data, "tone map readback" ) ) {
+			vk.tonemap.readback_ptr = (byte *)data;
+			Com_Memset( vk.tonemap.readback_ptr, 0, (size_t)desc.size );
+		}
+		else {
+			// Not fatal: without it there is no automatic exposure, and the
+			// curve still works from r_toneMapExposure.
+			CL_RefPrintf( PRINT_WARNING, "Vulkan: no host-readable memory for automatic exposure\n" );
+			vk.tonemap.readback = VK_NULL_HANDLE;
+		}
+	}
+
+	vk.tonemap.exposure = 1.0f;
+	vk.tonemap.exposure_known = qfalse;
+
 	vk.active = qtrue;
 }
 
@@ -1021,6 +1050,11 @@ void vk_shutdown( void )
 #endif
 
 	vk_clean_staging_buffer();
+
+	if ( vk.tonemap.readback != VK_NULL_HANDLE ) {
+		vk_destroy_buffer_memory( &vk.tonemap.readback, &vk.tonemap.readback_allocation );
+		vk.tonemap.readback_ptr = NULL;
+	}
 
 	vk_release_geometry_buffers();
 	vk_release_indirect_buffers();

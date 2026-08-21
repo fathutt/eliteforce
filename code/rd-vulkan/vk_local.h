@@ -155,6 +155,19 @@ typedef unsigned int uvec4_t[4];
 // screen is blurred enough for any roughness; the levels past that average
 // whole regions of the screen into one colour.
 #define	REFRACTION_EXTRACT_MIPS			5
+
+// The side of the square the scene is shrunk into to find out how bright it is,
+// and how many halvings that takes to reach one pixel. 256 rather than the
+// window's own size because the first blit is a filtered downscale either way,
+// and nine levels of chain cost less than eleven for an answer that is one
+// number.
+#define	TONEMAP_LUM_SIZE				256
+#define	TONEMAP_LUM_MIPS				9
+
+// One pixel of the colour format, padded to something a buffer copy is happy
+// to be offset by. Sixteen covers RGBA16F with room to spare and keeps every
+// slot aligned.
+#define	TONEMAP_READBACK_SLOT			16
 #define NUM_COMMAND_BUFFERS				2
 #define VK_NUM_BLUR_PASSES				4
 
@@ -829,6 +842,29 @@ typedef struct {
 		VkImage			image;
 		VkImageView		image_view;
 		VkDescriptorSet	descriptor;
+
+		// How bright the scene was, worked out by shrinking it to one pixel.
+		//
+		// A square with a full mip chain, because a blit halves and filters and
+		// nine halvings of 256 is one pixel that is the average of all of them.
+		// Square and not the shape of the window: an average has no aspect.
+		VkImage			lum_image;
+		VkImageView		lum_image_view;
+		uint32_t		lum_mips;
+
+		// That one pixel, on its way to the CPU. One slot per frame in flight,
+		// read only after that frame's fence has been waited on - which is what
+		// makes this a read of finished work rather than a race.
+		VkBuffer		readback;
+		VmaAllocation	readback_allocation;
+		byte			*readback_ptr;
+
+		// What the curve is multiplied by, and what it was last frame. The
+		// adaptation is here rather than in a shader because the value already
+		// has to come to the CPU to be read at all.
+		float			exposure;
+		qboolean		exposure_known;
+		int				exposure_msec;
 	} tonemap;
 
 	// screenmap
@@ -1486,6 +1522,7 @@ void		vk_begin_bloom_extract_render_pass( void );
 void		vk_begin_bloom_blur_render_pass( uint32_t index );
 qboolean	vk_bloom( void );
 qboolean	vk_tonemap( void );
+void		vk_tonemap_exposure( void );
 
 // refraction
 void		vk_refraction_extract( void );
