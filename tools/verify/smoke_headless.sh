@@ -723,12 +723,15 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # nothing to prove and the check that follows is measuring air.
         echo "set r_shadowMapBias 0"
         echo "set r_shadowMapNormalOffset 0"
+        echo "set r_headlightOffset \"240 0 40\""
         echo "wait 15"
         echo "screenshot_tga jkx_shadow_acne"
         echo "wait 10"
         echo "set r_shadowMapNormalOffset 8"
         echo "wait 15"
         echo "screenshot_tga jkx_shadow_offset"
+        echo "wait 5"
+        echo "set r_headlightOffset \"0 0 250\""
         echo "wait 10"
         echo "set r_shadowMapBias 2"
         echo "set r_shadowMapNormalOffset 4"
@@ -749,6 +752,16 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 15"
         echo "screenshot_tga jkx_shadowmap_far"
         echo "wait 10"
+        # And the whole reason the map became a cube: a light DOWN AT FLOOR
+        # LEVEL. From up at 250 everything this room contains is below, inside
+        # one ninety-degree face; from twenty units off the floor the same floor
+        # runs out past eighty degrees in every direction and lands on four
+        # faces at once. One face reported all of that unshadowed.
+        echo "set r_headlightOffset \"0 0 -20\""
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadowmap_low"
+        echo "wait 10"
+        echo "set r_headlightOffset \"0 0 250\""
         echo "set r_headlightRadius 1024"
         echo "set r_shadowMapDebug 0"
         echo "set cg_draw2d 1"
@@ -2694,12 +2707,16 @@ fi
 
 require 'selected physical device'
 require 'VK_RENDERER:'
-# The shadow map exists, and at the size it was asked for.
+# The shadow atlas exists, at the tile size it was asked for and with six tiles
+# in it - one cube.
 #
-# Nothing draws into it yet, which is exactly why this line is checked: an
-# attachment, a render pass and a framebuffer that nothing uses are invisible in
-# every frame this bench takes, and the way they are noticed missing is here.
-require 'Vulkan: shadow map 1024x1024'
+# The line is checked in every lane and not only in the one that photographs a
+# shadow, because an attachment, a render pass and a framebuffer that nothing
+# uses are invisible in every frame this bench takes, and this is where they are
+# noticed missing. The GRID is named as well as the tile: dropping to a single
+# face would leave the tile size right and the atlas wrong, and no picture in any
+# other lane would say so.
+require 'Vulkan: shadow map 3072x2048 (6 tiles of 1024)'
 
 # Which upload path this run took, and the lane that turns it off says so here.
 # Without this the no-queue lane would pass with the queue still on - a check
@@ -3432,19 +3449,25 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     smplain="$RUN/home/base/screenshots/jkx_shadowmap_plain.tga"
     smnear="$RUN/home/base/screenshots/jkx_shadowmap_near.tga"
     smfar="$RUN/home/base/screenshots/jkx_shadowmap_far.tga"
-    # The BOTTOM half of the corner box, because that is where the map has
-    # anything in it: the light looks slightly down, so the floor lands across
-    # the lower part of its view and the rest is the clear value. A box over the
-    # whole square would average the geometry against a constant and cut the
-    # signal to a fifth of what it is.
-    smbox="0.01,0.10,0.10,0.19"
+    # ONE TILE of the atlas, and specifically the last one.
+    #
+    # The corner shows six faces now, three across and two down, and this light
+    # hangs straight above a floor - so everything it can see is below it and
+    # lands on face five, the one looking down. The other five are the clear
+    # value. A box over the whole atlas would average one sixth of a picture
+    # against five sixths of a constant and cut the signal to nothing.
+    #
+    # That five of six faces are empty here is not a defect: it is what a cube
+    # costs when the caster list only holds what the camera can see. Face five
+    # is the whole of this fixture.
+    smbox="0.14,0.13,0.19,0.19"
 
     # First, that there was a light at all. A run with no dynamic light in it
     # fills nothing, and every check below would be reading an empty map. This
     # is also the check on the FIXTURE: the default room's floor is
     # "map $whiteimage", which FindLightingStage skips, so a room built the
     # usual way cannot be lit and this lane would measure nothing.
-    if ! grep -q 'Vulkan: shadow map fill,' "$RUN/run.log"; then
+    if ! grep -q 'Vulkan: shadow map fill,.* 6 face(s)' "$RUN/run.log"; then
         report "the shadow map fill never ran, so there was no dynamic light in this \
 run and nothing below was measured"
     fi
@@ -3453,7 +3476,7 @@ run and nothing below was measured"
         report "the shadow map was not photographed three times, so nothing here was checked"
     else
         # The corner is drawn, and it is drawn only when asked for.
-        if ! python3 "$HERE/tga_diff_where.py" "$smplain" "$smnear" 0.0,0.0,0.12,0.18 500 200000; then
+        if ! python3 "$HERE/tga_diff_where.py" "$smplain" "$smnear" 0.0,0.0,0.18,0.21 500 300000; then
             report "r_shadowMapDebug 1 did not change the corner of the frame, so the \
 debug view drew nothing and the map cannot be read at all"
         fi
@@ -3475,6 +3498,62 @@ so it is not confined to its box"
         if ! python3 "$HERE/tga_mean_delta.py" "$smnear" "$smfar" "$smbox" l --max -8; then
             report "widening the light did not brighten the shadow map, so what the debug \
 view is showing does not depend on the light it was rendered from"
+        fi
+    fi
+
+    # SIX FACES, and the proof that they are six.
+    #
+    # The debug corner is the atlas laid out three tiles across and two down, so
+    # a box on each tile says whether that face was drawn into. Tile four - the
+    # one looking straight up - is the reference in both frames, because nothing
+    # in this room is above the light in either arrangement and an empty tile is
+    # the clear value exactly.
+    #
+    # Two frames, and the pair is the whole argument. With the light up at 250
+    # everything the room contains is below it, inside one ninety-degree face:
+    # five tiles read 29.1 and the sixth reads 118.4. With the light twenty units
+    # off the floor the same floor runs out past eighty degrees in every
+    # direction: FIVE tiles fill. A single face could not produce the second
+    # picture, and the first is what says the second is not an accident.
+    #
+    # The boxes are fractions of a frame that is 1280x720; this lane does not run
+    # at any other size. Written out one per tile rather than computed, because a
+    # loop over six of them would need the grid in two places.
+    smlow="$RUN/home/base/screenshots/jkx_shadowmap_low.tga"
+    tile0="0.0040,0.0060,0.0523,0.0940"
+    tile1="0.0602,0.0060,0.1085,0.0940"
+    tile3="0.0040,0.1060,0.0523,0.1940"
+    tile4="0.0602,0.1060,0.1085,0.1940"
+    tile5="0.1165,0.1060,0.1648,0.1940"
+
+    if [ ! -f "$smlow" ]; then
+        report "the atlas was not photographed with the light down at floor level"
+    else
+        # Measured 78.8, 78.9 and 69.1 apart from the empty tile.
+        for t in "$tile0" "$tile1" "$tile3"; do
+            if ! python3 "$HERE/tga_box_spread.py" "$smlow" "$t" l 40 260 --min 0.30; then
+                report "with the light at floor level the atlas tile at $t is empty, so \
+the cube is not being filled on more than one face"
+            fi
+        done
+
+        # And the control: with the light overhead those same tiles are the
+        # clear value, to the tenth. Measured 0.0 apart in every one of them.
+        if ! python3 "$HERE/tga_box_delta.py" "$smnear" "$tile0" "$tile4" l --max 3; then
+            report "with the light overhead a side face of the atlas already has \
+something in it, so the check above passes for a fixture that fills every tile \
+whatever the light does"
+        fi
+        if ! python3 "$HERE/tga_box_delta.py" "$smnear" "$tile3" "$tile4" l --max 3; then
+            report "with the light overhead a side face of the atlas already has \
+something in it"
+        fi
+
+        # And the face that IS used in both, so that "five tiles are empty" is
+        # not being satisfied by an atlas that is empty altogether.
+        if ! python3 "$HERE/tga_box_delta.py" "$smnear" "$tile5" "$tile4" l --min 40; then
+            report "the face looking down has nothing in it, so the atlas is empty and \
+every tile check above is comparing two blanks"
         fi
     fi
 
@@ -3590,8 +3669,22 @@ reaching the shader"
     if [ ! -f "$smacne" ] || [ ! -f "$smoffset" ]; then
         report "the self-shadowing pair was not photographed"
     else
-        # Measured 0.3402 of the control box gone dark.
-        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$litbox" l 0 100 --min 0.05; then
+        # Its own box, and its own light. The pair above is lit from straight
+        # overhead, which is the ONE arrangement in which self-shadowing cannot
+        # happen: the floor is exactly perpendicular to the face axis, every
+        # point inside a texel has the same depth, and there is nothing for the
+        # quantisation to get wrong. So these two shots tilt the light down to a
+        # grazing angle first, and put it back afterwards.
+        #
+        # That had to be found out: the overhead pair DID produce acne while the
+        # map was a single face pointed at the camera, and stopped when six
+        # axis-aligned faces replaced it. Same fixture, same numbers, different
+        # answer - which is the sort of thing that reads as a lane going stale
+        # rather than as the feature getting better.
+        acnebox="0.05,0.72,0.33,0.94"
+
+        # Measured 0.9526 of the box gone dark.
+        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$acnebox" l 0 100 --min 0.30; then
             report "with the bias and the normal offset both at zero the lit floor is \
 still clean, so this fixture cannot produce self-shadowing and the check below \
 would pass whatever the offset did"
@@ -3599,7 +3692,7 @@ would pass whatever the offset did"
 
         # And measured 0.0000 with the offset alone - the bias is still zero in
         # that frame, so what cleaned it up is the offset and nothing else.
-        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$litbox" l 0 100 --max 0.005; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$acnebox" l 0 100 --max 0.02; then
             report "the normal offset did not clear the self-shadowing"
         fi
     fi

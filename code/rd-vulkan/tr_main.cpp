@@ -435,58 +435,85 @@ Sets up the modelview matrix for a given viewParm
 */
 /*
 =================
+R_ShadowFaceBasis
+
+Which way each of the six faces looks, and which way is right and up in it.
+
+Written out as a table rather than derived, and shared with the fragment shader
+by construction: shadowFaceUV in light_frag.tmpl branches on the same six cases
+with the same axes. A cube map's conventions are a famous place to be off by a
+sign, and the failure is not an error anywhere - it is a shadow that is present,
+plausible, and reflected.
+
+Quake's world is x forward, y left, z up, but none of that matters here: these
+are six axis-aligned directions and their two perpendiculars, chosen so that no
+face's up vector is parallel to its forward, and nothing else constrains them.
+
+The order is +X, -X, +Y, -Y, +Z, -Z, and it is the order the tiles are in.
+=================
+*/
+void R_ShadowFaceBasis( int face, vec3_t forward, vec3_t left, vec3_t up )
+{
+	static const vec3_t s_forward[SHADOW_FACE_COUNT] = {
+		{  1.0f,  0.0f,  0.0f }, { -1.0f,  0.0f,  0.0f },
+		{  0.0f,  1.0f,  0.0f }, {  0.0f, -1.0f,  0.0f },
+		{  0.0f,  0.0f,  1.0f }, {  0.0f,  0.0f, -1.0f },
+	};
+
+	// The RIGHT-hand direction of each face, which is what the shader calls
+	// "right" when it works out the horizontal texture coordinate. The view
+	// matrix wants LEFT, so it is negated below; keeping the table in the
+	// shader's terms is what makes the two readable side by side.
+	static const vec3_t s_right[SHADOW_FACE_COUNT] = {
+		{  0.0f,  1.0f,  0.0f }, {  0.0f, -1.0f,  0.0f },
+		{ -1.0f,  0.0f,  0.0f }, {  1.0f,  0.0f,  0.0f },
+		{  0.0f,  1.0f,  0.0f }, {  0.0f,  1.0f,  0.0f },
+	};
+
+	static const vec3_t s_up[SHADOW_FACE_COUNT] = {
+		{  0.0f,  0.0f,  1.0f }, {  0.0f,  0.0f,  1.0f },
+		{  0.0f,  0.0f,  1.0f }, {  0.0f,  0.0f,  1.0f },
+		{ -1.0f,  0.0f,  0.0f }, {  1.0f,  0.0f,  0.0f },
+	};
+
+	if ( face < 0 || face >= SHADOW_FACE_COUNT ) {
+		face = 0;
+	}
+
+	VectorCopy( s_forward[face], forward );
+	VectorNegate( s_right[face], left );
+	VectorCopy( s_up[face], up );
+}
+
+/*
+=================
 R_SetupShadowMatrices
 
-Where a light looks from, and how far it can see.
+One face of the light's cube: where it looks from, and how far it can see.
 
-A point light has no direction and this shadow map has one square face, so
-something has to choose which sixth of the sphere gets recorded. It looks at
-`target` - the back end passes the camera, because the part of the scene that
-can be seen to be in shadow is the part the camera is looking at. That is an
-approximation with a name and a limit: geometry outside this ninety-degree cone
-casts nothing, and the cure for it is the cube map that comes later, not a wider
-angle here.
+It was a single face pointed at the camera until the approximation ran out. A
+point light has no direction and one square face covers a sixth of the sphere,
+so everything outside those ninety degrees came back unshadowed - which for a
+lamp near a floor is most of the floor. Six faces have no preferred direction
+and nothing to get wrong about which sixth was chosen.
 
 The basis is built the way R_RotateForViewer builds the camera's, including the
 multiply by s_flipMatrix, because the vertex shader applies one matrix to
-everything and it has to be in the same handedness the projection expects. Doing
-it by hand here and getting the sign of one axis wrong produces a shadow map that
-looks plausible and is mirrored.
+everything and it has to be in the same handedness the projection expects.
 
 The far plane is the light's radius: past it the light contributes nothing, so
 depth out there is depth spent on geometry that cannot be lit. Squeezing the
 range this way is most of what a shadow map's precision is.
 =================
 */
-void R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radius,
+void R_SetupShadowMatrices( const vec3_t origin, int face, float radius,
 	float *viewMatrix, float *projectionMatrix )
 {
-	vec3_t	forward, left, up, worldUp;
+	vec3_t	forward, left, up;
 	float	viewerMatrix[16];
 	float	zNear, zFar, depth;
 
-	VectorSubtract( target, origin, forward );
-
-	// A light sitting exactly where the camera is has no direction to offer.
-	// Any fixed one will do; the alternative is a normalize by zero and a map
-	// full of NaN, which does not announce itself.
-	if ( VectorNormalize( forward ) < 0.001f ) {
-		VectorSet( forward, 1.0f, 0.0f, 0.0f );
-	}
-
-	// Straight up is the natural second axis and the one case where it does not
-	// work is looking along it - so the fall-back is any other axis, and which
-	// one does not matter because a square map with a square field of view has
-	// no preferred roll.
-	if ( fabs( forward[2] ) > 0.999f ) {
-		VectorSet( worldUp, 1.0f, 0.0f, 0.0f );
-	} else {
-		VectorSet( worldUp, 0.0f, 0.0f, 1.0f );
-	}
-
-	CrossProduct( worldUp, forward, left );
-	VectorNormalize( left );
-	CrossProduct( forward, left, up );
+	R_ShadowFaceBasis( face, forward, left, up );
 
 	viewerMatrix[0] = forward[0];
 	viewerMatrix[4] = forward[1];
@@ -512,8 +539,8 @@ void R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radi
 
 	// Ninety degrees on both axes, so the half-angle is forty-five and its
 	// tangent is one: the two scale terms are 1 and the aspect is 1 because the
-	// map is square. Written out rather than folded away, because the next step
-	// in this ladder widens or narrows it.
+	// tile is square. Exactly ninety and not a degree more, because six of them
+	// have to meet edge to edge and any other angle leaves a seam or an overlap.
 	zNear = SHADOW_MAP_ZNEAR;
 	zFar = ( radius > zNear * 2.0f ) ? radius : zNear * 2.0f;
 	depth = zFar - zNear;

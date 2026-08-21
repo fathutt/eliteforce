@@ -1463,14 +1463,26 @@ const void *RB_RotatePic2 ( const void *data )
 =================
 RB_ShadowMapPass
 
-Fill the shadow map from one light, out of the surfaces that light touches.
+Fill the light's cube, six faces into six tiles of one image, out of the
+surfaces that light touches.
 
-It is the depth pre-pass with the camera moved. Every reason that one gives for
-running the ordinary surface loop rather than a position-only shader applies here
-twice over: a shadow map that disagrees with the main pass about where a vertex
-is does not produce a missing surface, it produces a shadow in the wrong place,
-which looks like a bug in the sampling and is not. So the matrices are swapped,
-backEnd.depthPrepass is set, and the same code runs.
+It is the depth pre-pass with the camera moved, six times. Every reason that one
+gives for running the ordinary surface loop rather than a position-only shader
+applies here twice over: a shadow map that disagrees with the main pass about
+where a vertex is does not produce a missing surface, it produces a shadow in the
+wrong place, which looks like a bug in the sampling and is not. So the matrices
+are swapped, backEnd.depthPrepass is set, and the same code runs.
+
+SIX faces and not one, which is the whole of SHD-05. A point light has no
+direction; the single face used to point at the camera, and everything outside
+its ninety degrees came back unshadowed - for a lamp near a floor, most of the
+floor. The cost is honest and it is six times the tessellation of this light's
+surfaces: the geometry is walked once per face. Trimming that to the faces a
+surface can actually land in is worth doing and is not done here.
+
+All six live in ONE render pass. The pass is begun once, which clears the whole
+atlas, and each face changes the viewport to its own tile - vk.shadowMap.currentTile,
+read by get_viewport_rect. Six passes would clear six times over each other.
 
 What it draws is dl->head - the surfaces the front end found for this light. That
 is not the same as the set of things that can cast into it: the list is built
@@ -1495,8 +1507,10 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	float			originalTime;
 	float			lightView[16];
 	float			lightProjection[16];
+	int				face;
+	int				litCount;
 
-	// Cleared first, and every early return below leaves it cleared: the map
+	// Cleared first, and every early return below leaves it cleared: the atlas
 	// still holds the PREVIOUS light's depth, and a pass that samples it
 	// believing it is its own draws a shadow of the wrong shape in the wrong
 	// place. No shadow is a worse picture; the wrong shadow is a bug report.
@@ -1517,41 +1531,12 @@ static void RB_ShadowMapPass( dlight_t *dl )
 
 	originalTime = backEnd.refdef.floatTime;
 
-	R_SetupShadowMatrices( dl->origin, backEnd.viewParms.ori.origin, dl->radius,
-		lightView, lightProjection );
-
 	Com_Memcpy( savedProjection, backEnd.viewParms.projectionMatrix, 64 );
 	savedWorld = backEnd.viewParms.world;
 	savedOri = backEnd.ori;
 	savedEntity = backEnd.currentEntity;
 
-	// The light becomes the camera for the length of this sweep. Everything
-	// downstream reads these two and nothing reads the light directly, which is
-	// what makes entity transforms, skinning and deforms come out right without
-	// any of them being told what is going on.
-	Com_Memcpy( backEnd.viewParms.projectionMatrix, lightProjection, 64 );
-	Com_Memcpy( backEnd.viewParms.world.modelViewMatrix, lightView, 64 );
-	backEnd.ori = backEnd.viewParms.world;
-	Com_Memcpy( vk_world.modelview_transform, lightView, 64 );
-
-	// Light clip space, for the pass that will sample this map. Projection
-	// times view, in the order myGlMultMatrix wants: it computes b * a.
-	//
-	// With the SAME Y flip get_mvp_transform applies, and that is not a detail.
-	// Vulkan's framebuffer y runs down and this renderer's projection matrices
-	// are written the other way, so every draw in the engine negates row five on
-	// its way to the vertex shader - including the draws that filled this map.
-	// A sampling matrix built from the unflipped projection reads the map upside
-	// down: a shadow that is present, plausible, and mirrored about the middle.
-	{
-		float flipped[16];
-
-		Com_Memcpy( flipped, lightProjection, 64 );
-		flipped[5] = -flipped[5];
-
-		myGlMultMatrix( lightView, flipped, backEnd.shadowMatrix );
-	}
-
+	VectorCopy( dl->origin, backEnd.shadowLightOrigin );
 	backEnd.shadowFar = ( dl->radius > SHADOW_MAP_ZNEAR * 2.0f )
 		? dl->radius : SHADOW_MAP_ZNEAR * 2.0f;
 
@@ -1562,32 +1547,33 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	{
 		static qboolean	reported = qfalse;
 		const litSurf_t *litSurf;
-		int count = 0;
 
+		litCount = 0;
 		for ( litSurf = dl->head; litSurf; litSurf = litSurf->next )
-			count++;
+			litCount++;
 
 		// Once per process. A picture of the shadow map cannot tell "the fill
 		// ran and this light touches nothing" from "the fill never ran", and
 		// those are different defects; this is the line that separates them.
 		if ( !reported ) {
 			reported = qtrue;
-			Com_Printf( "Vulkan: shadow map fill, %i lit surface(s) from the first light\n", count );
+			Com_Printf( "Vulkan: shadow map fill, %i lit surface(s) from the first light,"
+				" %i face(s)\n", litCount, SHADOW_FACE_COUNT );
 		}
-
-		allocMark = backEndData->perFrameMemory->Mark();
-		backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, count + 1 );
 	}
 
 	backEnd.depthPrepass = qtrue;
 	backEnd.shadowPass = qtrue;
-	backEnd.currentEntity = &tr.worldEntity;
 
 	// Off for the length of the sweep. With it on the stage iterator hands the
 	// surface to vk_lighting_pass, which draws the light - and the shadow map
 	// wants the geometry, not the lighting of it.
 	tess.dlightPass = qfalse;
 
+	vk_end_render_pass();
+	vk_begin_shadow_render_pass();
+
+	for ( face = 0; face < SHADOW_FACE_COUNT; face++ )
 	{
 		const litSurf_t	*litSurf;
 		shader_t		*shader;
@@ -1595,6 +1581,22 @@ static void RB_ShadowMapPass( dlight_t *dl )
 		int				entityNum, fogNum;
 		int				oldEntityNum = -1;
 		uint32_t		oldSort = MAX_UINT;
+
+		R_SetupShadowMatrices( dl->origin, face, dl->radius, lightView, lightProjection );
+
+		// The light becomes the camera for the length of this sweep. Everything
+		// downstream reads these two and nothing reads the light directly, which
+		// is what makes entity transforms, skinning and deforms come out right
+		// without any of them being told what is going on.
+		Com_Memcpy( backEnd.viewParms.projectionMatrix, lightProjection, 64 );
+		Com_Memcpy( backEnd.viewParms.world.modelViewMatrix, lightView, 64 );
+		backEnd.ori = backEnd.viewParms.world;
+		Com_Memcpy( vk_world.modelview_transform, lightView, 64 );
+
+		backEnd.currentEntity = &tr.worldEntity;
+
+		allocMark = backEndData->perFrameMemory->Mark();
+		backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount + 1 );
 
 		for ( litSurf = dl->head; litSurf; litSurf = litSurf->next )
 		{
@@ -1632,18 +1634,20 @@ static void RB_ShadowMapPass( dlight_t *dl )
 
 		if ( oldShader != NULL )
 			RB_EndSurface();
+
+		// The items carry the matrices they were built with, so the drawing can
+		// happen whenever - but the VIEWPORT is dynamic state read at submit
+		// time, and this is what tells get_viewport_rect which tile.
+		vk.shadowMap.currentTile = (uint32_t)face;
+		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+
+		RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
+
+		backEndData->perFrameMemory->ResetTo( allocMark );
+		backEndData->currentPass = NULL;
 	}
 
 	tess.dlightPass = qtrue;
-
-	// The items carry the matrices they were built with, so the drawing can
-	// happen after the camera has been put back - but the PIPELINES are chosen
-	// here, from vk.renderPassIndex, which is why the submit is inside the pass
-	// and not outside it.
-	vk_end_render_pass();
-	vk_begin_shadow_render_pass();
-
-	RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
 
 	vk_end_render_pass();
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
@@ -1652,11 +1656,8 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	backEnd.depthPrepass = qfalse;
 	backEnd.shadowPass = qfalse;
 
-	// The map now holds this light and the matrix describes it.
+	// The atlas now holds this light, and the origin beside it describes it.
 	backEnd.shadowValid = qtrue;
-
-	backEndData->perFrameMemory->ResetTo( allocMark );
-	backEndData->currentPass = NULL;
 
 	Com_Memcpy( backEnd.viewParms.projectionMatrix, savedProjection, 64 );
 	backEnd.viewParms.world = savedWorld;

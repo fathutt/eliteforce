@@ -24,9 +24,9 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	vec4 fogEyeT;				// vertex
 	vec4 fogColor;				// fragment
 
-	mat4 shadowMatrix;			// vertex: projection * light view * model
+	mat4 shadowRotation;		// vertex: object space to world, rotation only
 	vec4 shadowParams;			// x on/off, y bias, z near, w far
-	vec4 shadowParams2;			// x normal offset, y filter radius, z 1/size
+	vec4 shadowParams2;			// x normal offset, y radius, zw 1/atlas size
 };
 
 layout(location = 0) in vec3 in_position;
@@ -44,7 +44,13 @@ layout(location = 4) out vec2 fog_tex_coord;
 
 // Location five whether or not fog took four, so that the two shaders agree
 // without either of them having to know which variant it is.
-layout(location = 5) out vec4 shadowCoord;
+//
+// A DIRECTION in world space, not a coordinate in the light's clip space. The
+// atlas is a cube unwrapped into tiles and its six faces are axis-aligned, so a
+// direction is all it takes to pick the face, the texel and the distance; a clip
+// coordinate would have to be one of six, chosen before the fragment shader knew
+// which.
+layout(location = 5) out vec3 shadowDir;
 
 out gl_PerVertex {
 	vec4 gl_Position;
@@ -58,25 +64,30 @@ void main() {
 	L = lightPos - vec4(in_position, 1.0);
 	V = eyePos - vec4(in_position, 1.0);
 
-	// Object space in, light clip space out. Done here rather than per fragment
-	// because it is one matrix multiply either way and there are fewer vertices;
-	// the perspective divide stays in the fragment shader, where it has to be.
+	// From the light to here, in world space.
 	//
-	// And the point that is projected is not quite this vertex: it is pushed
-	// along the normal first, by more the more edge-on the light is. That is the
-	// normal offset, and it beats a bigger depth bias at the same job. A depth
-	// bias moves the whole comparison towards the light, so the value that stops
-	// a floor from shadowing itself also lifts every real shadow off its caster -
+	// L is already the object-space vector from this vertex TO the light, so its
+	// negation is the direction the light looks along - and rotating that by the
+	// entity's placement gives world space. Only the rotation, because this is a
+	// difference of two points and a difference has no origin to move; and
+	// because a rotation preserves length, the distance the fragment shader
+	// reads out of it is a distance in world units.
+	//
+	// The point it is measured from is not quite this vertex: it is pushed along
+	// the normal first, by more the more edge-on the light is. That is the normal
+	// offset, and it beats a bigger depth bias at the same job. A depth bias
+	// moves the whole comparison towards the light, so the value that stops a
+	// floor from shadowing itself also lifts every real shadow off its caster -
 	// the contact point detaches and the object appears to hover. Moving ALONG
 	// THE SURFACE instead leaves the depth alone and asks about a point that is
 	// already clear of it, which costs nothing where the light is head-on and
 	// exactly as much as it needs where the light is grazing.
 	vec3 shadowNormal = normalize(N);
-	vec3 shadowLight = normalize(L.xyz);
-	float shadowSlope = 1.0 - clamp(dot(shadowNormal, shadowLight), 0.0, 1.0);
+	vec3 shadowToLight = normalize(L.xyz);
+	float shadowSlope = 1.0 - clamp(dot(shadowNormal, shadowToLight), 0.0, 1.0);
 
-	shadowCoord = shadowMatrix
-		* vec4(in_position + shadowNormal * (shadowParams2.x * shadowSlope), 1.0);
+	shadowDir = mat3(shadowRotation)
+		* ( shadowNormal * (shadowParams2.x * shadowSlope) - L.xyz );
 
 #ifdef USE_FOG
 	float s = dot(in_position, fogDistanceVector.xyz) + fogDistanceVector.w;

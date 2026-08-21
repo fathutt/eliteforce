@@ -1859,18 +1859,20 @@ typedef struct backEndState_s {
 	// that decides which pipelines are used is depthPrepass.
 	qboolean shadowPass;
 
-	// Light clip space: what the last shadow map fill was rendered with, ready
-	// for the pass that samples it to turn a world position into a texel. Kept
-	// here rather than in dlight_t because exactly one map exists, so exactly
-	// one of these can be current - and a copy per light would be a copy that
-	// can disagree with the image.
-	float shadowMatrix[16];
+	// Where the light that filled the atlas is, in world space. That is all the
+	// sampling needs now: the six faces are axis-aligned, so a direction and a
+	// major axis pick the tile and the texel without a matrix.
+	//
+	// Kept here rather than in dlight_t because exactly one atlas exists, so
+	// exactly one of these can be current - and a copy per light would be a copy
+	// that can disagree with the image.
+	vec3_t shadowLightOrigin;
 
 	// The far plane the last fill used - the light's radius. Read by the debug
 	// view and by the sampling, both of which have to undo the projection.
 	float shadowFar;
 
-	// Whether backEnd.shadowMatrix and shadowFar describe the map as it stands
+	// Whether shadowLightOrigin and shadowFar describe the atlas as it stands
 	// right now. One map holds one light's depth; a pass that samples it for a
 	// different light gets a shadow of the wrong shape in the wrong place, which
 	// is worse than no shadow at all.
@@ -2410,7 +2412,8 @@ int			R_CullLocalPointAndRadius( const vec3_t origin, float radius );
 int			R_CullDlight( const dlight_t* dl );
 
 void		R_RotateForEntity( const trRefEntity_t *ent, const viewParms_t *viewParms, orientationr_t *ori );
-void		R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radius,
+void		R_ShadowFaceBasis( int face, vec3_t forward, vec3_t left, vec3_t up );
+void		R_SetupShadowMatrices( const vec3_t origin, int face, float radius,
 				float *viewMatrix, float *projectionMatrix );
 
 // The light's near plane. One number in one place, because the fill uses it to

@@ -355,10 +355,10 @@ the box is a fifth of the screen.
 =================
 vk_shadow_debug_side
 
-One side of the corner box, in pixels: a fifth of the shorter edge of the window,
-so the box is square whatever shape the window is and small enough that every
-other check written against this frame still sees the picture it was written
-against outside it.
+The HEIGHT of the corner box, in pixels: a fifth of the shorter edge of the
+window, so the box is the same size whatever shape the window is and small
+enough that every other check written against this frame still sees the picture
+it was written against outside it.
 
 A function rather than a number because it is needed in two places that must
 agree - the pipeline, which bakes the viewport, and the lane, which reads the
@@ -371,6 +371,15 @@ uint32_t vk_shadow_debug_side( void )
 		? glConfig.vidWidth : glConfig.vidHeight ) / 5;
 
 	return ( side < 16 ) ? 16 : side;
+}
+
+// And the width, which is not the same number any more: the atlas is three
+// tiles across and two down, so a square box would show it squashed. Derived
+// from the grid rather than from the image, so that it stays right if the grid
+// grows a row for a second light.
+uint32_t vk_shadow_debug_width( void )
+{
+	return vk_shadow_debug_side() * SHADOW_TILE_COLS / SHADOW_TILE_ROWS;
 }
 
 void vk_shadowmap_debug( void )

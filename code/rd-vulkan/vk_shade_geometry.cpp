@@ -1877,13 +1877,18 @@ same reason the map is refilled per light and not per frame.
 =================
 */
 static void vk_set_shadow_params( vkUniform_t *uniform ) {
-	Com_Memset( uniform->shadowMatrix, 0, sizeof( uniform->shadowMatrix ) );
+	Com_Memset( uniform->shadowRotation, 0, sizeof( uniform->shadowRotation ) );
 	Com_Memset( uniform->shadowParams, 0, sizeof( uniform->shadowParams ) );
+	Com_Memset( uniform->shadowParams2, 0, sizeof( uniform->shadowParams2 ) );
 
 	if ( !vk.shadowMapActive || !r_shadowMap->integer || !backEnd.shadowValid )
 		return;
 
-	myGlMultMatrix( backEnd.ori.modelMatrix, backEnd.shadowMatrix, uniform->shadowMatrix );
+	// The entity's own placement, straight through: the shader reads the
+	// rotation out of it and leaves the translation alone, because what it turns
+	// is a DIFFERENCE of two points in object space and a difference has no
+	// origin to move.
+	Com_Memcpy( uniform->shadowRotation, backEnd.ori.modelMatrix, sizeof( uniform->shadowRotation ) );
 
 	uniform->shadowParams[0] = 1.0f;
 	uniform->shadowParams[1] = r_shadowMapBias->value;
@@ -1892,9 +1897,10 @@ static void vk_set_shadow_params( vkUniform_t *uniform ) {
 
 	uniform->shadowParams2[0] = r_shadowMapNormalOffset->value;
 	uniform->shadowParams2[1] = r_shadowMapPCF->value;
-	uniform->shadowParams2[2] = ( vk.shadowMap.size > 0 )
-		? 1.0f / (float)vk.shadowMap.size : 0.0f;
-	uniform->shadowParams2[3] = 0.0f;
+	uniform->shadowParams2[2] = ( vk.shadowMap.width > 0 )
+		? 1.0f / (float)vk.shadowMap.width : 0.0f;
+	uniform->shadowParams2[3] = ( vk.shadowMap.height > 0 )
+		? 1.0f / (float)vk.shadowMap.height : 0.0f;
 }
 
 static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {

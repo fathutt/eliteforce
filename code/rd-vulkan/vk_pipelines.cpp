@@ -2583,9 +2583,7 @@ void vk_update_post_process_pipelines( void )
         // vkCmdSetViewport before the draw does nothing at all, which is what
         // the first version of this did and why the map came out stretched
         // across the whole frame.
-        const uint32_t side = vk_shadow_debug_side();
-
-        vk_create_post_process_pipeline( 9, side, side );
+        vk_create_post_process_pipeline( 9, vk_shadow_debug_width(), vk_shadow_debug_side() );
     }
 
     if ( vk.capture.image ) {

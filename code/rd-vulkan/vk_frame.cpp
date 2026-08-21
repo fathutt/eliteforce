@@ -888,8 +888,8 @@ void vk_create_framebuffers()
     if ( vk.shadowMapActive ) {
         desc.renderPass = vk.render_pass.shadow;
         desc.attachmentCount = 1;
-        desc.width = vk.shadowMap.size;
-        desc.height = vk.shadowMap.size;
+        desc.width = vk.shadowMap.width;
+        desc.height = vk.shadowMap.height;
         attachments[0] = vk.shadowMap.depth_image_view;
 
         VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.shadow ) );
@@ -1423,9 +1423,11 @@ void vk_begin_shadow_render_pass( void )
 
     vk.renderPassIndex = RENDER_PASS_SHADOW;
 
-    // Every draw in this pass covers the whole map; see get_viewport_rect.
-    vk.renderWidth = vk.shadowMap.size;
-    vk.renderHeight = vk.shadowMap.size;
+    // Every draw in a face's sweep covers one tile; see get_viewport_rect. The
+    // render area is the whole atlas, because beginning the pass is what clears
+    // it and all six faces are cleared together, once.
+    vk.renderWidth = vk.shadowMap.width;
+    vk.renderHeight = vk.shadowMap.height;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     Com_Memset( &clear_value, 0, sizeof( clear_value ) );
@@ -1441,8 +1443,8 @@ void vk_begin_shadow_render_pass( void )
     begin_info.framebuffer = vk.framebuffers.shadow;
     begin_info.renderArea.offset.x = 0;
     begin_info.renderArea.offset.y = 0;
-    begin_info.renderArea.extent.width = vk.shadowMap.size;
-    begin_info.renderArea.extent.height = vk.shadowMap.size;
+    begin_info.renderArea.extent.width = vk.shadowMap.width;
+    begin_info.renderArea.extent.height = vk.shadowMap.height;
     begin_info.clearValueCount = 1;
     begin_info.pClearValues = &clear_value;
 

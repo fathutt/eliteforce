@@ -17,9 +17,9 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	vec4 fogEyeT;				// vertex
 	vec4 fogColor;				// fragment
 
-	mat4 shadowMatrix;			// vertex
+	mat4 shadowRotation;		// vertex
 	vec4 shadowParams;			// x on/off, y bias in world units, z near, w far
-	vec4 shadowParams2;			// x normal offset (vertex), y radius, z 1/size
+	vec4 shadowParams2;			// x normal offset (vertex), y radius, zw 1/atlas
 };
 
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
@@ -41,7 +41,7 @@ layout(location = 3) in vec4 V;  // object-space view vector
 #ifdef USE_FOG
 layout(location = 4) in vec2 fog_tex_coord;
 #endif
-layout(location = 5) in vec4 shadowCoord;
+layout(location = 5) in vec3 shadowDir;
 
 layout(location = 0) out vec4 out_color;
 
@@ -63,11 +63,56 @@ layout (constant_id = 6) const int abs_light = 0;
 // one at the far one - so this is the Vulkan form and not the OpenGL one with
 // the 2d-1 remap in it. The two agree at both ends and disagree everywhere
 // between, which is the sort of wrong that looks like a bias problem.
+//
+// What comes out is the distance ALONG THE FACE'S AXIS, not the distance to the
+// light, because that is what a ninety-degree perspective projection measures.
+// The comparison below uses the same quantity on both sides, so the two agree
+// without anyone taking a square root.
 float shadowLinear( float d, float zNear, float zFar ) {
 	return ( zNear * zFar ) / ( zFar - d * ( zFar - zNear ) );
 }
 
-// How much of this light reaches here: one, or nothing.
+// A direction from the light into one of six tiles, and where in that tile.
+//
+// The face's right and up axes are the same table R_ShadowFaceBasis holds, in
+// the same order, and the two are meant to be read side by side. A cube map's
+// conventions are a famous place to be off by a sign and the failure is not an
+// error anywhere: the shadow is present, plausible, and reflected.
+//
+// Returns the face index; writes the coordinate inside the face into uv, in
+// 0..1, and the distance along the face's axis into axisDist.
+int shadowFaceUV( vec3 d, out vec2 uv, out float axisDist ) {
+	vec3 a = abs(d);
+	int face;
+	vec2 ru;	// right and up components, still to be divided
+
+	if ( a.x >= a.y && a.x >= a.z ) {
+		axisDist = a.x;
+		if ( d.x > 0.0 ) { face = 0; ru = vec2(  d.y, d.z ); }
+		else             { face = 1; ru = vec2( -d.y, d.z ); }
+	} else if ( a.y >= a.z ) {
+		axisDist = a.y;
+		if ( d.y > 0.0 ) { face = 2; ru = vec2( -d.x, d.z ); }
+		else             { face = 3; ru = vec2(  d.x, d.z ); }
+	} else {
+		axisDist = a.z;
+		if ( d.z > 0.0 ) { face = 4; ru = vec2( d.y, -d.x ); }
+		else             { face = 5; ru = vec2( d.y,  d.x ); }
+	}
+
+	ru /= max( axisDist, 0.0001 );
+
+	// The vertical half is SUBTRACTED, and that is the Y flip every draw in this
+	// renderer carries: Vulkan's framebuffer y runs down, the projection
+	// matrices here are written the other way, and get_mvp_transform negates row
+	// five on the way to the vertex shader - including for the draws that filled
+	// this atlas. Adding here instead reads every face upside down.
+	uv = vec2( ru.x * 0.5 + 0.5, 0.5 - ru.y * 0.5 );
+
+	return face;
+}
+
+// How much of this light reaches here: one, or a fraction of it.
 //
 // The comparison is in WORLD UNITS on purpose. A bias in clip depth is a bias
 // whose meaning changes with distance - the same number is millimetres near the
@@ -78,27 +123,34 @@ float shadowFactor() {
 	if ( shadowParams.x <= 0.0 )
 		return 1.0;
 
-	// Behind the light. Nothing here is lit by it anyway - the attenuation term
-	// has already discarded most of it - but the divide below would fold the
-	// point back through the origin and read a texel from the far side.
-	if ( shadowCoord.w <= 0.0 )
+	vec2 uv;
+	float axisDist;
+	int face = shadowFaceUV( shadowDir, uv, axisDist );
+
+	// Inside the near plane, or past the far one. Nothing was recorded in either
+	// place, and the attenuation term has already thrown away most of the second.
+	if ( axisDist <= shadowParams.z || axisDist >= shadowParams.w )
 		return 1.0;
 
-	vec3 p = shadowCoord.xyz / shadowCoord.w;
-	vec2 uv = p.xy * 0.5 + 0.5;
+	vec2 invAtlas = shadowParams2.zw;
+	vec2 tile = vec2( float( face % SHADOW_TILE_COLS ), float( face / SHADOW_TILE_COLS ) );
+	vec2 scale = vec2( 1.0 / float(SHADOW_TILE_COLS), 1.0 / float(SHADOW_TILE_ROWS) );
 
-	// Outside the map is not in shadow, it is OUTSIDE. The sampler's border is
-	// white for the same reason; this is the belt to that pair of braces, and it
-	// also covers the far plane, past which nothing was recorded.
-	if ( uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || p.z > 1.0 )
-		return 1.0;
+	// One texel of a tile, measured in that tile's own 0..1 coordinates. The
+	// filter steps in ATLAS coordinates below, so this is only used to keep the
+	// taps inside their own face: a tap that runs off the edge of a tile lands
+	// in the NEIGHBOURING FACE, which is a completely different part of the
+	// world, and shows up as a bright or dark line along every cube seam.
+	float inset = ( shadowParams2.y + 1.0 ) * invAtlas.x * float(SHADOW_TILE_COLS);
+	uv = clamp( uv, vec2(inset), vec2(1.0 - inset) );
 
-	float here = shadowLinear( p.z, shadowParams.z, shadowParams.w ) - shadowParams.y;
+	vec2 at = ( tile + uv ) * scale;
+	float here = axisDist - shadowParams.y;
 
-	// One tap, and the edge is a staircase of shadow-map texels blown up to
-	// whatever size it covers on screen.
+	// One tap, and the edge is a staircase of atlas texels blown up to whatever
+	// size it covers on screen.
 	if ( shadowParams2.y <= 0.0 ) {
-		float there = shadowLinear( texture( shadowMap, uv ).r, shadowParams.z, shadowParams.w );
+		float there = shadowLinear( texture( shadowMap, at ).r, shadowParams.z, shadowParams.w );
 		return ( here > there ) ? 0.0 : 1.0;
 	}
 
@@ -110,13 +162,13 @@ float shadowFactor() {
 	// and ask about a surface at six that is not there; comparing first and
 	// averaging after asks nine separate yes-or-no questions, which is a
 	// meaningful fraction.
-	float step_ = shadowParams2.y * shadowParams2.z;
+	vec2 step_ = shadowParams2.y * invAtlas;
 	float sum = 0.0;
 
 	for ( int y = -1; y <= 1; y++ ) {
 		for ( int x = -1; x <= 1; x++ ) {
-			vec2 at = uv + vec2( float(x), float(y) ) * step_;
-			float there = shadowLinear( texture( shadowMap, at ).r, shadowParams.z, shadowParams.w );
+			vec2 tap = at + vec2( float(x), float(y) ) * step_;
+			float there = shadowLinear( texture( shadowMap, tap ).r, shadowParams.z, shadowParams.w );
 
 			sum += ( here > there ) ? 0.0 : 1.0;
 		}

@@ -304,28 +304,28 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
     vk_add_attachment_desc( *image, image_view, desc.usage, &memory_requirements, vk.depth_format, image_aspect_flags, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_VIEW_TYPE_2D, 1 );
 }
 
-// The shadow map: one square depth image, written from a light's point of view
-// and read as a texture.
+// The shadow atlas: one depth image holding six square tiles, written from a
+// light's point of view and read as a texture.
 //
 // Not the same call as create_depth_attachment, and the differences are the
 // point. Its format has no stencil in it, so one view serves both as the
 // attachment and as the texture. It is never transient - the whole purpose is
 // that it survives the pass that wrote it. And it is SAMPLED, which the scene's
 // depth buffer is only when soft particles want a copy of it.
-static void create_shadow_attachment( uint32_t size )
+static void create_shadow_attachment( uint32_t width, uint32_t height )
 {
     VkImageCreateInfo       desc;
     VkMemoryRequirements    memory_requirements;
 
-    vk_debug( "Create shadow map: %d x %d. \n", size, size );
+    vk_debug( "Create shadow map: %d x %d. \n", width, height );
 
     desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
     desc.pNext = NULL;
     desc.flags = 0;
     desc.imageType = VK_IMAGE_TYPE_2D;
     desc.format = vk.shadow_format;
-    desc.extent.width = size;
-    desc.extent.height = size;
+    desc.extent.width = width;
+    desc.extent.height = height;
     desc.extent.depth = 1;
     desc.mipLevels = 1;
     desc.arrayLayers = 1;
@@ -457,7 +457,7 @@ void vk_create_attachments( void )
         // for an attachment that existed only when a cvar said so - see the
         // note beside the dynamic glow descriptors.
         if ( vk.shadowMapActive ) {
-            create_shadow_attachment( vk.shadowMap.size );
+            create_shadow_attachment( vk.shadowMap.width, vk.shadowMap.height );
         }
 
         // refraction

@@ -139,17 +139,18 @@ void vk_set_render_scale( void )
 
 void get_viewport_rect( VkRect2D *r )
 {
-	// The shadow map is not the screen and does not know where the camera's
-	// viewport is: it is one square image and every draw in that pass covers all
-	// of it. Answered here rather than by the caller because there are two
-	// callers - vk_update_depth_range and RB_DrawItems - and a rule that lives
-	// in one of them is a rule the other one breaks.
+	// The shadow atlas is not the screen and does not know where the camera's
+	// viewport is: it is a grid of square tiles, and every draw in a face's sweep
+	// covers all of ONE tile and none of its neighbours. Answered here rather
+	// than by the caller because there are two callers - vk_update_depth_range
+	// and RB_DrawItems - and a rule that lives in one of them is a rule the other
+	// one breaks.
 	if ( vk.renderPassIndex == RENDER_PASS_SHADOW )
 	{
-		r->offset.x = 0;
-		r->offset.y = 0;
-		r->extent.width = vk.shadowMap.size;
-		r->extent.height = vk.shadowMap.size;
+		r->offset.x = ( vk.shadowMap.currentTile % vk.shadowMap.cols ) * vk.shadowMap.tile;
+		r->offset.y = ( vk.shadowMap.currentTile / vk.shadowMap.cols ) * vk.shadowMap.tile;
+		r->extent.width = vk.shadowMap.tile;
+		r->extent.height = vk.shadowMap.tile;
 		return;
 	}
 
@@ -787,10 +788,16 @@ void vk_initialize( void )
 	// megabyte - and the moment there IS something to switch off, the honest
 	// knob is "how many lights cast shadows" and not "does the target exist".
 	vk.shadowMapActive = (qboolean)( vk.shadow_format != VK_FORMAT_UNDEFINED );
-	vk.shadowMap.size = r_shadowMapSize->integer;
+	vk.shadowMap.tile = r_shadowMapSize->integer;
+	vk.shadowMap.cols = SHADOW_TILE_COLS;
+	vk.shadowMap.rows = SHADOW_TILE_ROWS;
+	vk.shadowMap.width = vk.shadowMap.tile * vk.shadowMap.cols;
+	vk.shadowMap.height = vk.shadowMap.tile * vk.shadowMap.rows;
+	vk.shadowMap.currentTile = 0;
 
 	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %s\n",
-		vk.shadowMapActive ? va( "%ix%i, %s", vk.shadowMap.size, vk.shadowMap.size,
+		vk.shadowMapActive ? va( "%ix%i (%i tiles of %i), %s", vk.shadowMap.width, vk.shadowMap.height,
+			vk.shadowMap.cols * vk.shadowMap.rows, vk.shadowMap.tile,
 			vk.shadow_format == VK_FORMAT_D32_SFLOAT ? "D32" : "D16" )
 			: "unavailable, no sampleable depth format" );
 

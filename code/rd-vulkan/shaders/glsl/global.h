@@ -56,6 +56,15 @@
 #define VK_DESC_COUNT					5
 #endif
 
+// The shadow atlas grid. Six faces of a cube, unwrapped three across and two
+// down. Shared with the C++ side, which is the point of this header: the
+// fragment shader turns a direction into a tile index and the renderer turns a
+// tile index into a viewport, and if those two disagreed by one the shadow would
+// be a picture of the wrong face.
+#define SHADOW_TILE_COLS				3
+#define SHADOW_TILE_ROWS				2
+#define SHADOW_FACE_COUNT				6
+
 #define VK_DESC_TEXTURE_BASE			VK_DESC_TEXTURE0
 #define VK_DESC_FOG_ONLY				VK_DESC_TEXTURE1
 #define VK_DESC_FOG_DLIGHT				VK_DESC_TEXTURE1

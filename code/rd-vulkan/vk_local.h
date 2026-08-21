@@ -571,14 +571,21 @@ typedef struct vkUniform_s {
 		} refraction;
 	};
 
-	// Light clip space for the CURRENT entity: projection * light view * model.
+	// Object space to WORLD, for the current entity - only the rotation is read.
+	//
+	// The sampling works in world space because the atlas's six faces are
+	// axis-aligned in it, and the light path works in object space because
+	// R_TransformDlights already brought the light to meet the vertices. This
+	// is the one matrix that joins them, and because it is a rotation the length
+	// of the vector it turns is preserved, which is what lets the comparison
+	// stay in world units.
 	//
 	// After the union and not before it, and that is the whole reason it is
 	// here rather than next to lightPos where it reads better. Eight shaders
 	// declare this block and only two of them know about these fields; a member
 	// added in the middle moves the fog vectors for the other six, which is not
 	// an error anywhere - it is fog sampled from the wrong offsets.
-	float shadowMatrix[16];
+	float shadowRotation[16];
 
 	// x: sample the shadow map at all. y: bias in WORLD units. z, w: the near
 	// and far planes the map was rendered with, so the fragment can undo the
@@ -587,7 +594,9 @@ typedef struct vkUniform_s {
 
 	// x: how far along the normal the lookup moves, in world units, before it
 	// is projected. y: the filter radius in TEXELS, zero for a single tap.
-	// z: one over the map's size, so the shader can turn y into a step.
+	// z, w: one over the ATLAS width and height, so the shader can turn a tile
+	// and a face coordinate into one texture coordinate and a radius in texels
+	// into a step in it.
 	vec4_t shadowParams2;
 } vkUniform_t;
 
@@ -838,22 +847,43 @@ typedef struct {
 	VkDescriptorSet brdflut_image_descriptor;
 #endif
 
-	// The shadow map: one depth image, rendered from a light and read as a
-	// texture. One is enough because the per-pixel light path draws ONE light
-	// per pass - each dlight_t has its own list of lit surfaces and
-	// light_frag.tmpl knows exactly one lightPos - so the map is filled and
-	// sampled inside that light's pass and reused by the next. No atlas, no
-	// array, no index in the shader; that is the piece of luck in this
-	// renderer's architecture and it is why this is five small steps.
+	// The shadow map: one depth image holding a cube unwrapped into TILES,
+	// rendered from a light and read as a texture.
+	//
+	// It was one square face until the light turned out to need to see in every
+	// direction. A point light has no direction; the single face pointed at the
+	// camera and everything outside its ninety degrees was reported unshadowed,
+	// which on a lamp near a floor is most of the floor.
+	//
+	// Six faces in a three-by-two grid, and the grid is the reason this is
+	// called an atlas rather than a cube: a real cube image would be six faces
+	// of ONE light and nothing else, while tiles in a plain 2D image can hold
+	// several lights side by side. Nothing does that yet - the map is still
+	// filled and consumed inside one light's turn - but Clustered Forward+ is
+	// still in the plan, and it is what removes "one light per pass", which is
+	// the only reason one map was ever enough.
 	struct {
 		VkImage			depth_image;
 		VkImageView		depth_image_view;
 		VkDescriptorSet	descriptor;
 
-		// Square, side from r_shadowMapSize. Kept here rather than read from
-		// the cvar at use, because the image was made at this size and a cvar
-		// that changed underneath would describe an image that is not there.
-		uint32_t		size;
+		// One tile, square, side from r_shadowMapSize. Kept here rather than
+		// read from the cvar at use, because the image was made at this size and
+		// a cvar that changed underneath would describe an image that is not
+		// there.
+		uint32_t		tile;
+
+		// How many tiles across and down, and the resulting image. cols is
+		// three and rows is two per light.
+		uint32_t		cols;
+		uint32_t		rows;
+		uint32_t		width;
+		uint32_t		height;
+
+		// Which tile the pass being recorded right now is drawing into.
+		// get_viewport_rect reads it; there are two callers and a rule that
+		// lives in one of them is a rule the other breaks.
+		uint32_t		currentTile;
 	} shadowMap;
 
 	// Where the scene is parked while it is tone mapped.
@@ -1556,6 +1586,7 @@ qboolean	vk_bloom( void );
 qboolean	vk_tonemap( void );
 void		vk_shadowmap_debug( void );
 uint32_t	vk_shadow_debug_side( void );
+uint32_t	vk_shadow_debug_width( void );
 void		vk_tonemap_exposure( void );
 
 // refraction
