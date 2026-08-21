@@ -375,6 +375,11 @@ Restart the video subsystem
 void CL_Vid_Restart_f( void ) {
 	S_StopAllSounds();		// don't let them loop during the restart
 	S_BeginRegistration();	// all sound handles are now invalid
+	// Before the renderer goes, not after: what this drops is handles INTO the
+	// renderer, and reading them once it has gone is the same defect a frame
+	// earlier.
+	CL_RmlRendererLost();
+
 	CL_ShutdownRef(qtrue);
 	CL_ShutdownUI();
 	CL_ShutdownCGame();

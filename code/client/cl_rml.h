@@ -51,3 +51,10 @@ void CL_RmlFrame( void );
 qboolean CL_RmlWantsMouse( void );
 void CL_RmlMouseMove( int dx, int dy );
 void CL_RmlMouseButton( int button, qboolean down );
+
+// The renderer has gone away and is coming back. Every texture handle RmlUi
+// holds is a shader index into a table that is about to be rebuilt, and every
+// compiled mesh names one - so the context goes, and the next frame builds a
+// new one. A document that survives a vid_restart is a document drawing with
+// whatever shader ended up at that index.
+void CL_RmlRendererLost( void );

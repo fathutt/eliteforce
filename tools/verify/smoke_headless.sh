@@ -2352,6 +2352,15 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
         echo "wait 5"
         echo "set cl_inspector 1"
         echo "wait 10"
+        # And through a renderer restart, because every texture handle the
+        # panel holds is a shader index into a table that vid_restart rebuilds.
+        # A document that survived one would draw with whatever shader ended up
+        # at that index - which is a picture, and a wrong one, and nothing else
+        # in this lane would notice.
+        echo "vid_restart"
+        echo "wait 240"
+        echo "inspector_click opt_r_shadowMap"
+        echo "wait 10"
     } > "$RUN/base/jkx_inspector.cfg"
 
     INSPECTOR_STEP=( +exec jkx_inspector.cfg +wait 60 )
@@ -3092,6 +3101,9 @@ fi
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'inspector_click:'
     require 'inspector: r_shadowMap 1 -> 0'
+    # And again after the renderer was rebuilt, which is the same click on a
+    # document that had to be built a second time.
+    require 'inspector: r_shadowMap 0 -> 1'
 fi
 
 # The interface library is present and linked.

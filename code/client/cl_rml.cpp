@@ -467,6 +467,33 @@ static void CL_RmlClick_f( void )
 
 /*
 =================
+CL_RmlRendererLost
+
+Drop the context, because every handle in it belongs to a renderer that is being
+torn down.
+
+Not a shutdown: RmlUi itself stays up, with its interfaces and its loaded font
+faces. What goes is the context and everything hanging off it - the documents,
+their compiled meshes and the texture handles inside them - because a texture
+handle here is a shader index, the shader table is about to be rebuilt, and an
+index that still points at something is worse than one that points at nothing.
+=================
+*/
+void CL_RmlRendererLost( void )
+{
+	if ( !rml_active || !rml_context ) {
+		return;
+	}
+
+	Rml::RemoveContext( rml_context->GetName() );
+
+	rml_context = NULL;
+	rml_inspector = NULL;
+	rml_test_shown = qfalse;
+}
+
+/*
+=================
 CL_RmlWantsMouse
 =================
 */
@@ -587,6 +614,7 @@ void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 void CL_RmlMouseButton( int, qboolean ) {}
+void CL_RmlRendererLost( void ) {}
 void CL_RmlInit( void ) {}
 void CL_RmlShutdown( void ) {}
 qboolean CL_RmlActive( void ) { return qfalse; }
