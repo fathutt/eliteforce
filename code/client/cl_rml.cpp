@@ -92,10 +92,16 @@ static qboolean					rml_active = qfalse;
 // been ported first, and so that the answer is a picture rather than a claim.
 static cvar_t					*cl_rmlTest = NULL;
 
+// The inspector panel, which is a tool rather than a test: off by default,
+// turned on by whoever is looking at something.
+static cvar_t					*cl_inspector = NULL;
+static qboolean					rml_test_shown = qfalse;
+
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
 Rml::RenderInterface *CL_RmlRenderInterface( void );
 Rml::FontEngineInterface *CL_RmlFontEngine( void );
+Rml::FileInterface *CL_RmlFileInterface( void );
 
 void CL_RmlInit( void )
 {
@@ -104,8 +110,11 @@ void CL_RmlInit( void )
 
 	cl_rmlTest = Cvar_Get( "cl_rmlTest", "0", CVAR_TEMP,
 		"draw a built-in RmlUi document over the frame; for the bench" );
+	cl_inspector = Cvar_Get( "cl_inspector", "0", CVAR_TEMP,
+		"show the renderer inspector panel" );
 
 	Rml::SetSystemInterface( &rml_system );
+	Rml::SetFileInterface( CL_RmlFileInterface() );
 	Rml::SetRenderInterface( CL_RmlRenderInterface() );
 	Rml::SetFontEngineInterface( CL_RmlFontEngine() );
 
@@ -172,9 +181,58 @@ static const char *rml_test_document =
 	"<div id=\"a\"></div><div id=\"b\">JKX</div>"
 	"</body></rml>";
 
+// The inspector panel: the first thing this interface exists to draw.
+//
+// A read-only panel, and deliberately so for now. Clicking would need mouse
+// input routed into a context, which is its own piece of work and its own way
+// to be wrong; a panel that shows what the renderer is doing is useful on its
+// own and is what makes the next piece measurable.
+static Rml::ElementDocument *rml_inspector = NULL;
+
+static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char *text )
+{
+	Rml::Element *element = doc->GetElementById( id );
+
+	if ( element ) {
+		element->SetInnerRML( text );
+	}
+}
+
+static void CL_RmlInspector( void )
+{
+	if ( !rml_context ) {
+		return;
+	}
+
+	if ( !rml_inspector ) {
+		rml_inspector = rml_context->LoadDocument( "rml/inspector.rml" );
+
+		if ( !rml_inspector ) {
+			Com_Printf( S_COLOR_RED "RmlUi: rml/inspector.rml did not load\n" );
+			Cvar_Set( "cl_inspector", "0" );
+			return;
+		}
+
+		rml_inspector->Show();
+		Com_Printf( "RmlUi: inspector shown\n" );
+	}
+
+	// Rebuilt every frame rather than bound. RmlUi has a data binding system
+	// and four numbers do not need it; what they do need is to be right, and a
+	// binding that silently stops updating looks exactly like a value that
+	// stopped changing.
+	CL_RmlSetText( rml_inspector, "view", Cvar_VariableString( "r_debugView" ) );
+	CL_RmlSetText( rml_inspector, "fps", va( "%i", (int)( 1000.0f / (float)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
+	CL_RmlSetText( rml_inspector, "tone", Cvar_VariableString( "r_toneMap" ) );
+	CL_RmlSetText( rml_inspector, "shadow", Cvar_VariableString( "r_shadowMap" ) );
+}
+
 void CL_RmlFrame( void )
 {
-	if ( !rml_active || !cl_rmlTest || !cl_rmlTest->integer ) {
+	const qboolean wantTest = ( cl_rmlTest && cl_rmlTest->integer ) ? qtrue : qfalse;
+	const qboolean wantInspector = ( cl_inspector && cl_inspector->integer ) ? qtrue : qfalse;
+
+	if ( !rml_active || ( !wantTest && !wantInspector ) ) {
 		return;
 	}
 
@@ -190,7 +248,9 @@ void CL_RmlFrame( void )
 		// The font the fixture and the game both have. Loaded by family name;
 		// our font engine takes the bare name and finds the files itself.
 		Rml::LoadFontFace( "ergoec" );
+	}
 
+	if ( wantTest && !rml_test_shown ) {
 		Rml::ElementDocument *doc = rml_context->LoadDocumentFromMemory( rml_test_document );
 
 		if ( !doc ) {
@@ -200,7 +260,12 @@ void CL_RmlFrame( void )
 		}
 
 		doc->Show();
+		rml_test_shown = qtrue;
 		Com_Printf( "RmlUi: test document shown\n" );
+	}
+
+	if ( wantInspector ) {
+		CL_RmlInspector();
 	}
 
 	// The virtual screen, not the window: everything this renderer's 2D path

@@ -673,6 +673,10 @@ endif()
 include(Fonts)
 jkx_add_fonts(fonts)
 
+# The interface documents, beside the fonts and for the same reasons.
+include(Rml)
+jkx_add_rml(rml)
+
 # RmlUi, the interface library the menus are moving to.
 #
 # Fetched rather than vendored, and that is a deliberate exception to the rule

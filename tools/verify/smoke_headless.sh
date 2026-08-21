@@ -263,6 +263,17 @@ else
         --out "$RUN/base/shaders.pak" >/dev/null
 fi
 
+# The interface documents, out of the BUILD's base rather than out of the
+# fixture.
+#
+# The fixture carries what is made for tests; these are shipped assets, and a
+# second copy under fixtures/base would drift from the first the day either is
+# edited. Copying them means the lane loads the same file the game does, through
+# the same file interface, out of the same search path.
+if [ -d "$BUILD/base/rml" ]; then
+    cp -r "$BUILD/base/rml" "$RUN/base/rml"
+fi
+
 # The validation layer, if this machine has one. Enabled through the loader
 # rather than by the engine, so that a plain release build is what gets tested.
 #
@@ -2309,7 +2320,7 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
                 +set r_cubeMapping 1 +set r_softParticles 1 )
 fi
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
-    SET_STEP+=( +set cl_rmlTest 1 )
+    SET_STEP+=( +set cl_rmlTest 1 +set cl_inspector 1 )
 fi
 for pair in ${JKX_SMOKE_SET:-}; do
     SET_STEP+=( +set "${pair%%=*}" "${pair#*=}" )
@@ -3003,6 +3014,34 @@ no glyphs or the render interface dropped their mesh"
         fi
         if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "51,204,255@0.17,0.24,0.41,0.34"; then
             report "the document's text is in the frame but not inside the box it belongs to"
+        fi
+    fi
+fi
+
+# And the inspector panel, which is a document out of base/rml rather than a
+# string in the source - so this is also the file interface, the search path and
+# the asset copy, none of which the built-in test page touches.
+#
+# The title's colour is what is checked rather than the panel's background: the
+# background is translucent, so its value on screen depends on what is behind
+# it, and the title is not. Position is arithmetic again - the panel is 204 wide
+# with right: 8px in a 640 space, so its left edge is at 428 and its right at
+# 632, which is 802 to 1108 in the window. The title sits just inside that.
+#
+# The rule that puts it there is "body { width: 100%; height: 100% }". Without
+# it the panel drew from x 0 to x 145, off the left edge of the frame, because
+# right: 8px resolved against a containing block of no width - which reads as
+# the 2D mapping being wrong rather than as a missing line of CSS.
+if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+    require 'RmlUi: inspector shown'
+
+    if [ -f "$RMLSHOT" ]; then
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "102,204,255:150"; then
+            report "the inspector panel's title is not in the frame, so the document did \
+not load from base/rml or the file interface did not find it"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "102,204,255@0.60,0.02,0.90,0.09"; then
+            report "the inspector panel is in the frame but not in the top right corner"
         fi
     fi
 fi

@@ -1,0 +1,67 @@
+<rml>
+<head>
+	<title>JKX inspector</title>
+	<style>
+		/* The body has to be given the size of the context explicitly.
+		   Without it "right: 8px" on the panel below resolves against a
+		   containing block of no width and puts the panel at minus two hundred
+		   - which draws it off the left edge of the frame, and reads as the 2D
+		   mapping being wrong rather than as a missing rule. Measured: the
+		   panel's background ran from x 0 to x 145 instead of from 802. */
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 12px;
+			color: #d8d8d8;
+		}
+
+		/* Top right, and narrow. The panel is read while something else is
+		   being looked at, so it has to stay out of the middle of the frame. */
+		div#panel
+		{
+			position: absolute;
+			right: 8px;
+			top: 8px;
+			width: 190px;
+			padding: 6px;
+			background-color: #101418e0;
+			border-width: 1px;
+			border-color: #3c4650;
+		}
+
+		div#title
+		{
+			font-size: 14px;
+			color: #66ccff;
+			margin-bottom: 4px;
+		}
+
+		div.row
+		{
+			margin-bottom: 1px;
+		}
+
+		span.name
+		{
+			color: #8d99a6;
+		}
+
+		span.value
+		{
+			color: #ffffff;
+		}
+	</style>
+</head>
+<body>
+	<div id="panel">
+		<div id="title">JKX inspector</div>
+		<div class="row"><span class="name">view </span><span class="value" id="view">off</span></div>
+		<div class="row"><span class="name">fps  </span><span class="value" id="fps">0</span></div>
+		<div class="row"><span class="name">tone </span><span class="value" id="tone">0</span></div>
+		<div class="row"><span class="name">shadow </span><span class="value" id="shadow">0</span></div>
+	</div>
+</body>
+</rml>
