@@ -4612,18 +4612,21 @@ FinishShader
 
 Returns a freshly allocated shader with all the needed info
 from the current global working shader
+
+What used to be here was seven hundred lines in one body: the lightmap stage,
+stage folding, sort order, the pipelines, the fog collapse and two classifiers,
+one after another with nothing between them but a blank line. The order they run
+in is the thing worth being able to read - the multitexture collapse changes how
+many stages there are, and everything after it counts stages - and in a body
+that long the order is the one thing that does not show. It is the list of calls
+at the bottom of this file now, and each step is named for what it does.
 =========================
 */
-shader_t *FinishShader( void )
+
+// Sky, liquid and decals: what the material says this surface IS, before
+// anything is worked out about how to draw it.
+static void SetShaderSurfaceClass( void )
 {
-	qboolean		hasLightmapStage;
-	int				stage, i, n, m, lmStage, numStyles;
-	qboolean		fogCollapse;
-	shaderStage_t	*lastStage[NUM_TEXTURE_BUNDLES];
-
-	hasLightmapStage = qfalse;
-	fogCollapse = qtrue;
-
 	//
 	// set sky stuff appropriate
 	//
@@ -4660,6 +4663,16 @@ shader_t *FinishShader( void )
 	if (shader.polygonOffset && shader.sort == SS_BAD) {
 		shader.sort = SS_DECAL;
 	}
+}
+
+// The lightmap stage, and the extra stages the light styles need.
+//
+// A style is a second lightmap for the same surface, blended on top, and a map
+// can carry up to MAXLIGHTMAPS of them. Each one becomes a copy of the lightmap
+// stage with its own image and its own texture coordinate generator.
+static void ExpandLightmapStyles( void )
+{
+	int i, lmStage, numStyles;
 
 	//
 	// set lightmap stage
@@ -4734,6 +4747,16 @@ shader_t *FinishShader( void )
 		for( i = 0; i <= numStyles; i++ )
 			stages[lmStage+i].lightmapStyle[0] = shader.styles[i];
 	}
+}
+
+// Walk the stages, fill in what the material did not say, and drop the ones
+// that cannot draw. Returns how many are left, and sets hasLightmapStage on the
+// way past because this loop is the only place it can be known.
+static int SetupStages( qboolean *hasLightmapStage )
+{
+	int stage;
+
+	*hasLightmapStage = qfalse;
 
 	//
 	// set appropriate stage information
@@ -4793,7 +4816,7 @@ shader_t *FinishShader( void )
 #endif
 
 			}
-			hasLightmapStage = qtrue;
+			*hasLightmapStage = qtrue;
 		}
 		else {
 			if (pStage->bundle[0].tcGen == TCGEN_BAD) {
@@ -4868,6 +4891,14 @@ shader_t *FinishShader( void )
 		shader.sort = SS_OPAQUE;
 	}
 
+	return stage;
+}
+
+// Colours that are already known to match need no second comparison later.
+static void FixRedundantAlphaGen( void )
+{
+	int i;
+
 	// fix alphaGen flags to avoid redundant comparisons in R_ComputeColors()
 	for (i = 0; i < MAX_SHADER_STAGES; i++) {
 		shaderStage_t* pStage = &stages[i];
@@ -4880,17 +4911,11 @@ shader_t *FinishShader( void )
 		else if (pStage->bundle[0].rgbGen == CGEN_VERTEX && pStage->bundle[0].alphaGen == AGEN_VERTEX)
 			pStage->bundle[0].alphaGen = AGEN_SKIP;
 	}
+}
 
-	//
-	// if we are in r_vertexLight mode, never use a lightmap texture
-	//
-	if (stage > 1 && (r_vertexLight->integer && !r_uiFullScreen->integer)) {
-		//VertexLightingCollapse();
-		//stage = 1;
-		//rww - since this does bad things, I am commenting it out for now. If you want to attempt a fix, feel free.
-		hasLightmapStage = qfalse;
-	}
-
+// Two stages that between them say what one stage could. Returns the new count.
+static int CollapseIdentityStages( int stage )
+{
 	// identity texture + "filter" whiteimage rgbGen == texture + rgbGen
 	if ( stage > 1 ) {
 		if ( stages[0].bundle[0].rgbGen == CGEN_IDENTITY && stages[0].bundle[0].alphaGen == AGEN_SKIP && stages[1].bundle[0].alphaGen == AGEN_SKIP ) {
@@ -4917,13 +4942,12 @@ shader_t *FinishShader( void )
 		}
 	}
 
-	for (i = 0; i < stage; i++) {
-		stages[i].numTexBundles = 1;
-	}
+	return stage;
+}
 
-#ifdef USE_PMLIGHT
-	FindLightingStage( stage );
-#endif
+static int CollapseMultitextureStages( int stage )
+{
+	int i;
 
 	//
 	// look for multitexture potential
@@ -4933,15 +4957,11 @@ shader_t *FinishShader( void )
 		stage -= CollapseMultitexture(stages[i + 0].stateBits, &stages[i + 0], &stages[i + 1], stage - i, ( i == 0 ? qtrue: qfalse ) );
 	}
 	//}
+	return stage;
+}
 
-
-	if (shader.lightmapIndex[0] >= 0 && !hasLightmapStage)
-	{
-		CL_RefPrintf( PRINT_WARNING, "WARNING: shader '%s' has lightmap but no lightmap stage!\n", shader.name);
-		memcpy(shader.lightmapIndex, lightmapsNone, sizeof(shader.lightmapIndex));
-		memcpy(shader.styles, stylesDefault, sizeof(shader.styles));
-	}
-
+static void SetSortAndFogPass( int stage )
+{
 	//
 	// compute number of passes
 	//
@@ -4952,304 +4972,329 @@ shader_t *FinishShader( void )
 		shader.sort = SS_FOG;
 	}
 
-	if (shader.sort <= /*SS_OPAQUE*/ SS_SEE_THROUGH) {
+	if (shader.sort <= 
+
+/*SS_OPAQUE*/ SS_SEE_THROUGH) {
 		shader.fogPass = FP_EQUAL;
 	}
 	else if (shader.contentFlags & CONTENTS_FOG) {
 		shader.fogPass = FP_LE;
 	}
+}
 
-	shader.tessFlags = TESS_XYZ;
-	stages[0].tessFlags = TESS_RGBA0 | TESS_ST0;
+// Which of the generated shaders draws this stage: how many textures it samples
+// and how it combines them.
+static void SelectStageShaderType( shaderStage_t *pStage, Vk_Pipeline_Def *def )
+{
+	if (pStage->mtEnv3) {
+		switch (pStage->mtEnv3) {
+		case GL_MODULATE:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_MULTI_TEXTURE_MUL3;
+			break;
+		case GL_ADD:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_MULTI_TEXTURE_ADD3_IDENTITY;
+			break;
+		case GL_ADD_NONIDENTITY:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_MULTI_TEXTURE_ADD3;
+			break;
 
-	/*
-	for (iStage = 1; iStage < shader.numUnfoggedPasses; iStage++)
-	{
-		// Make sure stage is non detail and active
-		if (stages[iStage].isDetail || !stages[iStage].active)
-		{
+		case GL_BLEND_MODULATE:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_MUL;
+			break;
+		case GL_BLEND_ADD:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_ADD;
+			break;
+		case GL_BLEND_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_ALPHA;
+			break;
+		case GL_BLEND_ONE_MINUS_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_ONE_MINUS_ALPHA;
+			break;
+		case GL_BLEND_MIX_ONE_MINUS_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_MIX_ONE_MINUS_ALPHA;
+			break;
+		case GL_BLEND_MIX_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_MIX_ALPHA;
+			break;
+		case GL_BLEND_DST_COLOR_SRC_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
+			def->shader_type = TYPE_BLEND3_DST_COLOR_SRC_ALPHA;
+			break;
+
+		default:
 			break;
 		}
-		// MT lightmaps are always in bundle 1
-		if (stages[iStage].bundle[0].isLightmap)
-		{
+	}
+	else {
+		switch (pStage->mtEnv) {
+		case GL_MODULATE:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_MULTI_TEXTURE_MUL2;
+			break;
+		case GL_ADD:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_MULTI_TEXTURE_ADD2_IDENTITY;
+			break;
+		case GL_ADD_NONIDENTITY:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_MULTI_TEXTURE_ADD2;
+			break;
+
+		case GL_BLEND_MODULATE:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_MUL;
+			break;
+		case GL_BLEND_ADD:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_ADD;
+			break;
+		case GL_BLEND_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_ALPHA;
+			break;
+		case GL_BLEND_ONE_MINUS_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_ONE_MINUS_ALPHA;
+			break;
+		case GL_BLEND_MIX_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_MIX_ALPHA;
+			break;
+		case GL_BLEND_MIX_ONE_MINUS_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_MIX_ONE_MINUS_ALPHA;
+			break;
+		case GL_BLEND_DST_COLOR_SRC_ALPHA:
+			pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
+			def->shader_type = TYPE_BLEND2_DST_COLOR_SRC_ALPHA;
+			break;
+
+		default:
+			pStage->tessFlags = TESS_RGBA0 | TESS_ST0;
+			def->shader_type = TYPE_SINGLE_TEXTURE;
+			break;
+		}
+	}
+}
+
+// A stage whose texture coordinates come from the view direction, with nothing
+// else in it that would disagree, is drawn by the *_ENV variant of whatever was
+// selected above - which is always the next shader type along.
+static void ApplyEnvironmentMapping( shaderStage_t *pStage, Vk_Pipeline_Def *def )
+{
+	int env_mask, n;
+
+	for (env_mask = 0, n = 0; n < pStage->numTexBundles; n++) {
+		if (pStage->bundle[n].numTexMods) {
 			continue;
 		}
-	}*/
-
-	{
-		// create pipelines for each shader stage
-		Vk_Pipeline_Def def;
-		Vk_Shader_Type	stype;
-
-		Com_Memset(&def, 0, sizeof( def ) );
-		def.face_culling = shader.cullType;
-		def.polygon_offset = shader.polygonOffset;
-
-
-
-		if ((stages[0].stateBits & GLS_DEPTHMASK_TRUE) == 0) {
-			def.allow_discard = 1;
-		}
-
-		for (i = 0; i < stage; i++)
-		{
-			int env_mask;
-			shaderStage_t *pStage = &stages[i];
-			def.state_bits = pStage->stateBits;
-			def.vk_light_flags = 0;
-			def.vk_pbr_flags = 0;
-
-			if (pStage->mtEnv3) {
-				switch (pStage->mtEnv3) {
-				case GL_MODULATE:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_MULTI_TEXTURE_MUL3;
-					break;
-				case GL_ADD:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_MULTI_TEXTURE_ADD3_IDENTITY;
-					break;
-				case GL_ADD_NONIDENTITY:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_MULTI_TEXTURE_ADD3;
-					break;
-
-				case GL_BLEND_MODULATE:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_MUL;
-					break;
-				case GL_BLEND_ADD:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_ADD;
-					break;
-				case GL_BLEND_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_ALPHA;
-					break;
-				case GL_BLEND_ONE_MINUS_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_ONE_MINUS_ALPHA;
-					break;
-				case GL_BLEND_MIX_ONE_MINUS_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_MIX_ONE_MINUS_ALPHA;
-					break;
-				case GL_BLEND_MIX_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_MIX_ALPHA;
-					break;
-				case GL_BLEND_DST_COLOR_SRC_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_RGBA2 | TESS_ST0 | TESS_ST1 | TESS_ST2;
-					def.shader_type = TYPE_BLEND3_DST_COLOR_SRC_ALPHA;
-					break;
-
-				default:
-					break;
-				}
-			}
-			else {
-				switch (pStage->mtEnv) {
-				case GL_MODULATE:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_MULTI_TEXTURE_MUL2;
-					break;
-				case GL_ADD:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_MULTI_TEXTURE_ADD2_IDENTITY;
-					break;
-				case GL_ADD_NONIDENTITY:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_MULTI_TEXTURE_ADD2;
-					break;
-
-				case GL_BLEND_MODULATE:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_MUL;
-					break;
-				case GL_BLEND_ADD:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_ADD;
-					break;
-				case GL_BLEND_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_ALPHA;
-					break;
-				case GL_BLEND_ONE_MINUS_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_ONE_MINUS_ALPHA;
-					break;
-				case GL_BLEND_MIX_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_MIX_ALPHA;
-					break;
-				case GL_BLEND_MIX_ONE_MINUS_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_MIX_ONE_MINUS_ALPHA;
-					break;
-				case GL_BLEND_DST_COLOR_SRC_ALPHA:
-					pStage->tessFlags = TESS_RGBA0 | TESS_RGBA1 | TESS_ST0 | TESS_ST1;
-					def.shader_type = TYPE_BLEND2_DST_COLOR_SRC_ALPHA;
-					break;
-
-				default:
-					pStage->tessFlags = TESS_RGBA0 | TESS_ST0;
-					def.shader_type = TYPE_SINGLE_TEXTURE;
-					break;
-				}
-			}
-
-			for (env_mask = 0, n = 0; n < pStage->numTexBundles; n++) {
-				if (pStage->bundle[n].numTexMods) {
-					continue;
-				}
-				if (pStage->bundle[n].tcGen == TCGEN_ENVIRONMENT_MAPPED && (!pStage->bundle[n].isLightmap)) {
-					env_mask |= (1 << n);
-				}
-			}
-
-			if (env_mask == 1 && !pStage->depthFragment) {
-				if (def.shader_type >= TYPE_GENERIC_BEGIN && def.shader_type <= TYPE_GENERIC_END) {
-					//def.shader_type++; // switch to *_ENV version
-					def.shader_type = (Vk_Shader_Type)((int)def.shader_type + 1);
-
-					shader.tessFlags |= TESS_NNN | TESS_VPOS;
-					pStage->tessFlags &= ~TESS_ST0;
-					pStage->tessFlags |= TESS_ENV;
-					pStage->bundle[0].tcGen = TCGEN_BAD;
-				}
-			}
-
-
-			if (pStage->ss && pStage->ss->type) {
-				def.face_culling = CT_TWO_SIDED;
-			}
-
-			//if ( !Q_stricmp(shader.name, "textures/bespin/control02") ){
-			//if ( !Q_stricmp(pStage->bundle[0].image[0]->imgName, "textures/bespin/control02_glw") ){
-			//	Com_Printf( "here stage %d : %d\n", i, def.shader_type );
-			//}
-
-			if ( def.shader_type >= TYPE_GENERIC_BEGIN  )
-			{
-				if ( pStage->numTexBundles > 1 && pStage->bundle[1].isLightmap && !pStage->bundle[0].isLightmap )
-					def.vk_light_flags |= LIGHTDEF_USE_LIGHTMAP;
-
-				else if ( pStage->bundle[0].rgbGen == CGEN_LIGHTING_DIFFUSE ||
-						  pStage->bundle[0].rgbGen == CGEN_LIGHTING_DIFFUSE_ENTITY )
-				{
-					def.vk_light_flags |= LIGHTDEF_USE_LIGHT_VECTOR;
-				}
-
-				else if ( pStage->bundle[0].rgbGen == CGEN_VERTEX || 
-						  pStage->bundle[0].rgbGen == CGEN_EXACT_VERTEX )
-					def.vk_light_flags |= LIGHTDEF_USE_LIGHT_VERTEX;
-
-#ifdef USE_VK_PBR
-				image_t *albedo;
-
-				if ( !pStage->bundle[0].isLightmap && (albedo = pStage->bundle[0].image[0]) != NULL &&
-					def.vk_light_flags && !vk.useFastLight ) 
-				{
-					uint32_t j;
-					char imageName[MAX_QPATH];
-					imgFlags_t flags = IMGFLAG_NOLIGHTSCALE;
-
-					if ( !shader.noMipMaps )	flags |= IMGFLAG_MIPMAP;
-					if ( !shader.noPicMip )		flags |= IMGFLAG_PICMIP;
-					if ( shader.noTC )			flags |= IMGFLAG_NO_COMPRESSION;
-
-					if ( !pStage->physicalMap ) 
-					{
-						for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
-						{
-							COM_StripExtension( albedo->imgName, imageName, MAX_QPATH );
-							Q_strcat( imageName, MAX_QPATH, textureMapTypes[j].suffix );
-							pStage->physicalMapType = textureMapTypes[j].type;
-
-							if ( vk_create_phyisical_texture( pStage, imageName, flags ) ) {
-								break;
-							}
-						}
-					}
-
-					flags |= IMGFLAG_NO_COMPRESSION;
-
-					if ( !pStage->normalMap ) 
-					{
-						for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
-						{
-							COM_StripExtension( albedo->imgName, imageName, MAX_QPATH );
-							Q_strcat( imageName, MAX_QPATH, textureMapTypes[j].suffix );
-							pStage->normalMapType = textureMapTypes[j].type;
-
-							if ( vk_create_normal_texture( pStage, imageName, flags ) ) {
-								break;
-							}
-						}
-					}
-
-					#ifdef VK_COMPUTE_NORMALMAP
-						if ( !pStage->normalMap && r_genNormalMaps->integer )
-							vk_add_compute_normalmap( pStage, albedo, flags );
-					#endif
-
-					if ( pStage->normalMap && !pStage->physicalMap ) 
-					{
-						pStage->specularScale[0] = 0.0f;
-						pStage->specularScale[2] =
-						pStage->specularScale[3] = 1.0f;
-						pStage->specularScale[1] = 0.5f;
-						pStage->physicalMap = tr.whiteImage;
-						pStage->physicalMapType = PHYS_RMO;
-						pStage->vk_pbr_flags |= PBR_HAS_PHYSICALMAP;
-					}
-				}
-
-				def.vk_pbr_flags = pStage->vk_pbr_flags;
-#endif
-
-				if ( def.vk_light_flags && !vk.useFastLight ) 
-				{
-					pStage->tessFlags |= TESS_TANGENT | TESS_NNN;
-
-					if ( !(def.vk_light_flags & LIGHTDEF_USE_LIGHT_VECTOR) )
-						pStage->tessFlags |= TESS_LIGHTDIR;
-
-#ifdef HDR_DELUXE_LIGHTMAP
-					if ( def.vk_light_flags & LIGHTDEF_USE_LIGHTMAP && pStage->bundle[1].deluxeMap )
-						def.vk_pbr_flags |= PBR_HAS_DELUXEMAP;
-#endif
-				}
-			}
-
-			stype = def.shader_type;
-			def.mirror = qfalse;
-			pStage->vk_pipeline[0] = vk_find_pipeline_ext(0, &def, qtrue);
-			if (pStage->depthFragment) {
-				def.shader_type = TYPE_SINGLE_TEXTURE_DF;
-				pStage->vk_pipeline_df = vk_find_pipeline_ext(0, &def, qtrue);
-				def.shader_type = stype;
-			}
-
-			def.mirror = qtrue;
-			def.vk_pbr_flags = 0;
-			pStage->vk_mirror_pipeline[0] = vk_find_pipeline_ext(0, &def, qfalse);
-			if (pStage->depthFragment) {
-				def.shader_type = TYPE_SINGLE_TEXTURE_DF;
-				pStage->vk_mirror_pipeline_df = vk_find_pipeline_ext(0, &def, qfalse);
-				def.shader_type = stype;
-			}
-
-			// this will be a copy of the vk_pipeline[0] but with faceculling disabled
-			pStage->vk_2d_pipeline = 0;
+		if (pStage->bundle[n].tcGen == TCGEN_ENVIRONMENT_MAPPED && (!pStage->bundle[n].isLightmap)) {
+			env_mask |= (1 << n);
 		}
 	}
 
+	if (env_mask == 1 && !pStage->depthFragment) {
+		if (def->shader_type >= TYPE_GENERIC_BEGIN && def->shader_type <= TYPE_GENERIC_END) {
+			//def->shader_type++; // switch to *_ENV version
+			def->shader_type = (Vk_Shader_Type)((int)def->shader_type + 1);
+
+			shader.tessFlags |= TESS_NNN | TESS_VPOS;
+			pStage->tessFlags &= ~TESS_ST0;
+			pStage->tessFlags |= TESS_ENV;
+			pStage->bundle[0].tcGen = TCGEN_BAD;
+		}
+	}
+}
+
+#ifdef USE_VK_PBR
+// Look beside the albedo for the maps that make it physical.
+//
+// By suffix, one after another, because the material almost never names them:
+// the convention is that textures/x/y_n.tga sits next to textures/x/y.tga. The
+// first suffix that resolves to an image wins, and the type recorded with it is
+// what the shader is told to expect in the channels.
+static void FindStagePhysicalMaps( shaderStage_t *pStage )
+{
+	image_t *albedo = pStage->bundle[0].image[0];
+	uint32_t j;
+	char imageName[MAX_QPATH];
+	imgFlags_t flags = IMGFLAG_NOLIGHTSCALE;
+
+
+	if ( !shader.noMipMaps )	flags |= IMGFLAG_MIPMAP;
+	if ( !shader.noPicMip )		flags |= IMGFLAG_PICMIP;
+	if ( shader.noTC )			flags |= IMGFLAG_NO_COMPRESSION;
+
+	if ( !pStage->physicalMap ) 
+	{
+		for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
+		{
+			COM_StripExtension( albedo->imgName, imageName, MAX_QPATH );
+			Q_strcat( imageName, MAX_QPATH, textureMapTypes[j].suffix );
+			pStage->physicalMapType = textureMapTypes[j].type;
+
+			if ( vk_create_phyisical_texture( pStage, imageName, flags ) ) {
+				break;
+			}
+		}
+	}
+
+	flags |= IMGFLAG_NO_COMPRESSION;
+
+	if ( !pStage->normalMap ) 
+	{
+		for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
+		{
+			COM_StripExtension( albedo->imgName, imageName, MAX_QPATH );
+			Q_strcat( imageName, MAX_QPATH, textureMapTypes[j].suffix );
+			pStage->normalMapType = textureMapTypes[j].type;
+
+			if ( vk_create_normal_texture( pStage, imageName, flags ) ) {
+				break;
+			}
+		}
+	}
+
+	#ifdef VK_COMPUTE_NORMALMAP
+		if ( !pStage->normalMap && r_genNormalMaps->integer )
+			vk_add_compute_normalmap( pStage, albedo, flags );
+	#endif
+
+	if ( pStage->normalMap && !pStage->physicalMap ) 
+	{
+		pStage->specularScale[0] = 0.0f;
+		pStage->specularScale[2] =
+		pStage->specularScale[3] = 1.0f;
+		pStage->specularScale[1] = 0.5f;
+		pStage->physicalMap = tr.whiteImage;
+		pStage->physicalMapType = PHYS_RMO;
+		pStage->vk_pbr_flags |= PBR_HAS_PHYSICALMAP;
+	}
+}
+#endif
+
+// What lights this stage, and what the vertex shader therefore has to produce.
+static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
+{
+	if ( pStage->numTexBundles > 1 && pStage->bundle[1].isLightmap && !pStage->bundle[0].isLightmap )
+		def->vk_light_flags |= LIGHTDEF_USE_LIGHTMAP;
+
+	else if ( pStage->bundle[0].rgbGen == CGEN_LIGHTING_DIFFUSE ||
+			  pStage->bundle[0].rgbGen == CGEN_LIGHTING_DIFFUSE_ENTITY )
+	{
+		def->vk_light_flags |= LIGHTDEF_USE_LIGHT_VECTOR;
+	}
+
+	else if ( pStage->bundle[0].rgbGen == CGEN_VERTEX || 
+			  pStage->bundle[0].rgbGen == CGEN_EXACT_VERTEX )
+		def->vk_light_flags |= LIGHTDEF_USE_LIGHT_VERTEX;
+#ifdef USE_VK_PBR
+	if ( !pStage->bundle[0].isLightmap && pStage->bundle[0].image[0] != NULL &&
+		def->vk_light_flags && !vk.useFastLight )
+	{
+		FindStagePhysicalMaps( pStage );
+	}
+
+	def->vk_pbr_flags = pStage->vk_pbr_flags;
+#endif
+
+	if ( def->vk_light_flags && !vk.useFastLight ) 
+	{
+		pStage->tessFlags |= TESS_TANGENT | TESS_NNN;
+
+		if ( !(def->vk_light_flags & LIGHTDEF_USE_LIGHT_VECTOR) )
+			pStage->tessFlags |= TESS_LIGHTDIR;
+
+#ifdef HDR_DELUXE_LIGHTMAP
+		if ( def->vk_light_flags & LIGHTDEF_USE_LIGHTMAP && pStage->bundle[1].deluxeMap )
+			def->vk_pbr_flags |= PBR_HAS_DELUXEMAP;
+#endif
+	}
+}
+
+// One pipeline per stage, plus one for each of the two things a stage can be
+// asked to be later: seen in a mirror, and drawn as a depth fragment.
+static void BuildStagePipelines( int stage )
+{
+	// create pipelines for each shader stage
+	Vk_Pipeline_Def def;
+	int i;
+
+	Com_Memset(&def, 0, sizeof( def ) );
+	def.face_culling = shader.cullType;
+	def.polygon_offset = shader.polygonOffset;
+
+	if ((stages[0].stateBits & GLS_DEPTHMASK_TRUE) == 0) {
+		def.allow_discard = 1;
+	}
+
+	for ( i = 0; i < stage; i++ )
+	{
+		shaderStage_t *pStage = &stages[i];
+		Vk_Shader_Type stype;
+
+		def.state_bits = pStage->stateBits;
+		def.vk_light_flags = 0;
+		def.vk_pbr_flags = 0;
+
+		SelectStageShaderType( pStage, &def );
+		ApplyEnvironmentMapping( pStage, &def );
+
+		if ( pStage->ss && pStage->ss->type ) {
+			def.face_culling = CT_TWO_SIDED;
+		}
+
+		if ( def.shader_type >= TYPE_GENERIC_BEGIN )
+			SelectStageLighting( pStage, &def );
+
+		stype = def.shader_type;
+		def.mirror = qfalse;
+		pStage->vk_pipeline[0] = vk_find_pipeline_ext(0, &def, qtrue);
+		if (pStage->depthFragment) {
+			def.shader_type = TYPE_SINGLE_TEXTURE_DF;
+			pStage->vk_pipeline_df = vk_find_pipeline_ext(0, &def, qtrue);
+			def.shader_type = stype;
+		}
+
+		def.mirror = qtrue;
+		def.vk_pbr_flags = 0;
+		pStage->vk_mirror_pipeline[0] = vk_find_pipeline_ext(0, &def, qfalse);
+		if (pStage->depthFragment) {
+			def.shader_type = TYPE_SINGLE_TEXTURE_DF;
+			pStage->vk_mirror_pipeline_df = vk_find_pipeline_ext(0, &def, qfalse);
+			def.shader_type = stype;
+		}
+
+		// this will be a copy of the vk_pipeline[0] but with faceculling disabled
+		pStage->vk_2d_pipeline = 0;
+	}
+}
+
 #ifdef USE_FOG_COLLAPSE
+// A second pipeline for the one-stage world materials with the fog folded into
+// it, so a fogged surface is one draw rather than two.
+//
+// The condition used to carry a local called fogCollapse, set to true at the
+// top of FinishShader and never set to anything else. Upstream does have a
+// check that clears it - unacceptable blend modes across the stages - but it is
+// guarded by "if ( stage == 1 ) { we can always fog-collapse single-stage
+// shaders }", and stage == 1 is already required here. So the local could only
+// ever be true at this line, and a condition that cannot be false reads as one
+// that can.
+static void BuildFogCollapsePipelines( int stage )
+{
 	// single-stage, combined fog pipelines for world surfaces
 	//if (vk.maxBoundDescriptorSets >= 6 && stage == 1 && tr.mapLoading && !(shader.contentFlags & CONTENTS_FOG)) {
-	if (vk.maxBoundDescriptorSets >= 6 && stage == 1 && tr.mapLoading && !(shader.contentFlags & CONTENTS_FOG) && fogCollapse) {
+	if (vk.maxBoundDescriptorSets >= 6 && stage == 1 && tr.mapLoading && !(shader.contentFlags & CONTENTS_FOG)) {
 		Vk_Pipeline_Def def;
 		Vk_Pipeline_Def def_mirror;
 		
@@ -5266,11 +5311,18 @@ shader_t *FinishShader( void )
 		shader.fogCollapse = qtrue;
 		//stages[0].adjustColorsForFog = ACFF_NONE;
 	}
-#endif // USE_FOG_COLLAPSE
-
-#ifdef USE_PMLIGHT
-	FindLightingBundle();
+}
 #endif
+
+// Per-stage work that the stage after can be told to skip.
+//
+// If the next stage generates the same texture coordinates, or the same colours
+// from the same inputs, the arrays are already in the vertex buffer and it can
+// use them where they lie.
+static void TrimRedundantStageWork( void )
+{
+	shaderStage_t *lastStage[NUM_TEXTURE_BUNDLES];
+	int i, n;
 
 	// try to avoid redundant per-stage computations
 	Com_Memset(lastStage, 0, sizeof(lastStage));
@@ -5302,6 +5354,11 @@ shader_t *FinishShader( void )
 			}
 		}
 	}
+}
+
+static void FixZeroStretchAmplitude( void )
+{
+	int i, n, m;
 
 	// make sure that amplitude for TMOD_STRETCH is not zero
 	for (i = 0; i < shader.numUnfoggedPasses; i++) {
@@ -5323,6 +5380,65 @@ shader_t *FinishShader( void )
 			}
 		}
 	}
+}
+
+shader_t *FinishShader( void )
+{
+	qboolean	hasLightmapStage;
+	int			stage, i;
+
+	SetShaderSurfaceClass();
+	ExpandLightmapStyles();
+
+	stage = SetupStages( &hasLightmapStage );
+
+	FixRedundantAlphaGen();
+
+	//
+	// if we are in r_vertexLight mode, never use a lightmap texture
+	//
+	if (stage > 1 && (r_vertexLight->integer && !r_uiFullScreen->integer)) {
+		//VertexLightingCollapse();
+		//stage = 1;
+		//rww - since this does bad things, I am commenting it out for now. If you want to attempt a fix, feel free.
+		hasLightmapStage = qfalse;
+	}
+
+	stage = CollapseIdentityStages( stage );
+
+	for (i = 0; i < stage; i++) {
+		stages[i].numTexBundles = 1;
+	}
+
+#ifdef USE_PMLIGHT
+	FindLightingStage( stage );
+#endif
+	stage = CollapseMultitextureStages( stage );
+
+	if (shader.lightmapIndex[0] >= 0 && !hasLightmapStage)
+	{
+		CL_RefPrintf( PRINT_WARNING, "WARNING: shader '%s' has lightmap but no lightmap stage!\n", shader.name);
+		memcpy(shader.lightmapIndex, lightmapsNone, sizeof(shader.lightmapIndex));
+		memcpy(shader.styles, stylesDefault, sizeof(shader.styles));
+	}
+
+	SetSortAndFogPass( stage );
+
+	shader.tessFlags = TESS_XYZ;
+	stages[0].tessFlags = TESS_RGBA0 | TESS_ST0;
+
+	BuildStagePipelines( stage );
+
+#ifdef USE_FOG_COLLAPSE
+	BuildFogCollapsePipelines( stage );
+#endif
+
+#ifdef USE_PMLIGHT
+	FindLightingBundle();
+#endif
+
+	TrimRedundantStageWork();
+	FixZeroStretchAmplitude();
 
 	ComputeDepthPrepass();
 
