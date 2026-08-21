@@ -680,6 +680,19 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # Every optional attachment at once, which is the only thing that ever asks
+      # the attachment pool for its ceiling. Bloom and dynamic glow are nine
+      # images each and nothing had ever switched both on, so the pool overran
+      # before the first frame the first time somebody did. Picture checks step
+      # aside here - bloom over a supersampled capture blows the frame out - and
+      # the question is whether the engine reaches a frame at all.
+      - name: Every optional attachment at once
+        env:
+          JKX_SMOKE_ALLTARGETS: '1'
+          JKX_SMOKE_DISPLAY: ':82'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
       # three translucent squares in front of it, one per blendFunc; all four
       # are grey, so the histogram of grey levels is the four composites and the

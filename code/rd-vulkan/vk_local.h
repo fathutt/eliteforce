@@ -192,8 +192,33 @@ typedef unsigned int uvec4_t[4];
 #ifndef _DEBUG
 #define USE_DEDICATED_ALLOCATION
 #endif
-// depth + msaa + msaa-resolve + screenmap.msaa + screenmap.resolve + screenmap.depth + (bloom_extract + blur pairs + dglow_extract + blur pairs) + dglow-msaa
-#define MAX_ATTACHMENTS_IN_POOL			( 9 + ( ( 1 + VK_NUM_BLUR_PASSES * 2 ) * 2 ) + 1 ) + 1 // (6+3=9: cubemap.msaa + cubemap.resolve + cubemap.depth) + refraction_extract
+// Every attachment this renderer can ask for in one configuration, counted by
+// name rather than guessed at.
+//
+// What was here was ( 9 + ( ( 1 + VK_NUM_BLUR_PASSES * 2 ) * 2 ) + 1 ) + 1 with
+// the last term OUTSIDE the parentheses, so the macro did not even mean the
+// same number in the two places it is used: vk.image_memory got 29 entries and
+// the descriptor array, written as MAX_ATTACHMENTS_IN_POOL + 1, got 30. Turning
+// bloom and dynamic glow on together overran both, in that order, before the
+// first frame - a combination nobody had ever selected, so nobody had ever seen
+// it. An unparenthesised macro is not a constant, it is a fragment of text.
+//
+// The count below is a sum of named terms so that adding an attachment means
+// adding a line here, next to the thing it is for.
+#define MAX_ATTACHMENTS_IN_POOL			( \
+	( 1 + VK_NUM_BLUR_PASSES * 2 ) +	/* bloom: the extract, then a blur pair per pass */ \
+	( 1 + VK_NUM_BLUR_PASSES * 2 ) +	/* dynamic glow: the same chain again */ \
+	1 +									/* the multisampled image dynamic glow extracts from */ \
+	2 +									/* cubemap colour and depth */ \
+	1 +									/* brdf lookup table */ \
+	2 +									/* tone map target and its luminance chain */ \
+	3 +									/* screen map: colour, its multisampled copy, depth */ \
+	1 +									/* shadow map atlas */ \
+	1 +									/* refraction extract */ \
+	1 +									/* the scene, resolved */ \
+	1 +									/* the scene, multisampled */ \
+	1 +									/* the supersampled capture */ \
+	3 )									/* depth, plus the scene depth and colour copies */
 
 #define GLOBAL_SHADER_C
 #include "shaders/glsl/global.h"

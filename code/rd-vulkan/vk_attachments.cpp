@@ -39,7 +39,11 @@ typedef struct vk_attach_desc_s {
     uint32_t                mip_levels;
 } vk_attach_desc_t;
 
-static vk_attach_desc_t attachments[MAX_ATTACHMENTS_IN_POOL + 1]; // +1 for SSAA
+// One entry per attachment, and the same length as vk.image_memory, which holds
+// one allocation per entry. Two arrays that must agree were sized by two
+// different expressions until 21 August; see the note beside
+// MAX_ATTACHMENTS_IN_POOL.
+static vk_attach_desc_t attachments[MAX_ATTACHMENTS_IN_POOL];
 static uint32_t num_attachments = 0;
 
 static void vk_clear_attachment_pool( void )
@@ -68,7 +72,8 @@ static void vk_alloc_attachment_memory( void )
     // incompatible entry constrained the rest.
     for (i = 0; i < num_attachments; i++) {
         if (vk.image_memory_count >= ARRAY_LEN(vk.image_memory)) {
-            Com_Error(ERR_DROP, "attachment allocation overflow (%i)", (int)ARRAY_LEN(vk.image_memory));
+            Com_Error(ERR_DROP, "Vulkan: no allocation slot for attachment %i, vk.image_memory holds %i",
+                i, (int)ARRAY_LEN(vk.image_memory));
             return;
         }
 
@@ -169,7 +174,10 @@ static void vk_add_attachment_desc( VkImage desc, VkImageView *image_view, VkIma
     uint32_t mip_levels )
 {
     if (num_attachments >= ARRAY_LEN(attachments)) {
-        Com_Error(ERR_FATAL, "Attachments array overflow: max attachments: %d while %d given", (int)ARRAY_LEN(vk.image_memory), num_attachments);
+        // Name the ceiling as well as the count. "Overflow" alone does not say
+        // whether the pool is a line too small or the caller is in a loop.
+        Com_Error(ERR_FATAL, "Vulkan: attachment %i does not fit, the pool holds %i - see MAX_ATTACHMENTS_IN_POOL",
+            num_attachments, (int)ARRAY_LEN(attachments));
     }
     else {
         attachments[num_attachments].descriptor = desc;
@@ -538,6 +546,12 @@ void vk_create_attachments( void )
             &vk.scene_color_image, &vk.scene_color_image_view,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
     }
+
+    // Say how many, not just that it worked. A ceiling nobody can see is a
+    // ceiling nobody notices approaching, and this one was reached by a
+    // combination of two cvars that had never been switched on together.
+    CL_RefPrintf( PRINT_ALL, "Vulkan: %i attachment(s), the pool holds %i\n",
+        (int)num_attachments, (int)ARRAY_LEN( attachments ) );
 
     vk_alloc_attachment_memory();
 

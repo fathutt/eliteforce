@@ -86,7 +86,7 @@ JOBS="${JOBS:-$(nproc)}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -1359,6 +1359,18 @@ stage_smokewater() {
 stage_smokeweather() {
     JKX_SMOKE_WEATHER=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_WEATHER_DISPLAY:-:92}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# Every optional attachment at once, which is the only thing that asks the
+# attachment pool for its ceiling. Bloom and dynamic glow are nine images each
+# and were never switched on together by anything, so the pool overran before
+# the first frame the first time somebody tried. Picture checks step aside here;
+# the question is whether the engine reaches a frame at all.
+stage_smokealltargets() {
+    JKX_SMOKE_ALLTARGETS=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_ALLTARGETS_DISPLAY:-:82}" \
+    JKX_SMOKE_TIMEOUT=900 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

@@ -202,6 +202,25 @@ if [ "${JKX_SMOKE_NO_SHADERS:-0}" = "1" ]; then
     export JKX_SMOKE_PLAIN
 fi
 
+# Every optional attachment at once.
+#
+# The pool that holds them is a fixed-size array, and its bound used to be an
+# unparenthesised macro that meant twenty-nine in one place and thirty in
+# another. Bloom and dynamic glow are each fine alone - nine images apiece - and
+# together they overran it before the first frame, with ERR_FATAL. Nobody had
+# ever switched both on, so nothing had ever asked the pool for more than about
+# twenty, and the ceiling was reached by a combination rather than by a feature.
+#
+# So this lane turns on everything that costs an attachment and asks one
+# question: does the engine reach a frame. The picture is blown out by the
+# combination - bloom over a supersampled capture - which is why the colour
+# checks step aside the way they do for JKX_SMOKE_PLAIN. What is under test is
+# arithmetic in a header, not a shade.
+if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
+    JKX_SMOKE_PLAIN=1
+    export JKX_SMOKE_PLAIN
+fi
+
 # The sound subsystem has never been started by this bench: every run so far has
 # passed s_initsound 0, so a whole client subsystem - mixer, codecs, ambient sets,
 # dynamic music - was outside everything it checks. SDL's dummy audio driver gives
@@ -2178,6 +2197,10 @@ SET_STEP=()
 if [ "${JKX_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     SET_STEP+=( +set r_uploadQueue 0 )
 fi
+if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
+    SET_STEP+=( +set r_bloom 1 +set r_DynamicGlow 1 +set r_ext_supersample 1
+                +set r_cubeMapping 1 +set r_softParticles 1 )
+fi
 for pair in ${JKX_SMOKE_SET:-}; do
     SET_STEP+=( +set "${pair%%=*}" "${pair#*=}" )
 done
@@ -2762,6 +2785,13 @@ require 'Server: jkx_room'
 if [ "${JKX_SMOKE_WEATHER:-1}" = "1" ]; then
     require 'windat 0 0 0: speed 800.0 dir 0.00 1.00 0.00'
     require 'windat 5000 5000 5000: speed 0.0'
+fi
+
+# The ceiling itself, named in the log rather than only in the header. A report
+# that says "it worked" without saying how close it came is a ceiling nobody
+# notices approaching - and this one was reached from below, by two cvars.
+if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
+    require 'attachment(s), the pool holds 35'
 fi
 
 require 'debugview: roughness'

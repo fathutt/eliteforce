@@ -64,6 +64,7 @@ PAIRS = {
     "smokedglow":           "Dynamic glow changed without a restart",
     "smokepicmip":          "Texture settings changed without a restart",
     "smokecubemap":         "Cubemaps generated and convolved",
+    "smokealltargets":      "Every optional attachment at once",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",
