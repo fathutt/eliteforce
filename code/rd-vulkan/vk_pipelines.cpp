@@ -737,6 +737,270 @@ static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShad
     desc->pSpecializationInfo = NULL;
 }
 
+/*
+=================
+fill_rasterization_state
+
+How triangles become fragments: polygon mode, culling, winding, line width and
+the depth bias.
+
+Carved out of vk_create_pipeline, which had grown to seven hundred and
+seventy-five lines with seventeen Vulkan state structures filled in one body and
+forty-three reads of `def` scattered through it. Nothing here changed in the
+carving; what changed is that the render pass's special cases now have one place
+each to live. Adding the shadow pass took three edits four hundred lines apart -
+here, in the multisample state and in the blend state - and nothing in the file
+said there were three.
+=================
+*/
+static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
+    VkPipelineRasterizationStateCreateInfo *rasterization_state_out )
+{
+    VkPipelineRasterizationStateCreateInfo &rasterization_state = *rasterization_state_out;
+
+    // Rasterization.
+    // The rasterizer takes the geometry that is shaped by the vertices
+    // from the vertex shader and turns it into fragments to be colored
+    // by the fragment shader. It also performs depth testing, face culling
+    // and the scissor test.
+    rasterization_state.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterization_state.pNext = NULL;
+    rasterization_state.flags = 0;
+    rasterization_state.depthClampEnable = VK_FALSE;
+    rasterization_state.rasterizerDiscardEnable = VK_FALSE;
+	if ( def->shader_type == TYPE_DOT )
+	    rasterization_state.polygonMode = VK_POLYGON_MODE_POINT;
+	else
+	    rasterization_state.polygonMode = ( def->state_bits & GLS_POLYMODE_LINE ) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
+
+    // The shadow map is drawn two-sided, whatever the material says.
+    //
+    // A surface only casts when the light can see its FRONT, otherwise. That is
+    // defensible for a closed solid and wrong for everything else id Tech maps
+    // are made of: a ceiling faces down, a hanging panel faces the room, a
+    // decorated one-sided brush face has a back that is not modelled at all -
+    // and every one of them would hang in the picture casting nothing, which is
+    // the most confusing possible way for a shadow to be missing.
+    //
+    // The cost is the acne that front faces at grazing incidence invite. That is
+    // paid where it belongs, in the bias and the normal offset, not by silently
+    // dropping casters.
+    if ( renderPassIndex == RENDER_PASS_SHADOW )
+    {
+        rasterization_state.cullMode = VK_CULL_MODE_NONE;
+    }
+    else switch ( def->face_culling )
+    {
+        case CT_TWO_SIDED:
+            rasterization_state.cullMode = VK_CULL_MODE_NONE;
+            break;
+        case CT_FRONT_SIDED:
+            rasterization_state.cullMode = (def->mirror ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
+            break;
+        case CT_BACK_SIDED:
+            rasterization_state.cullMode = (def->mirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT);
+            break;
+        default:
+            Com_Error(ERR_DROP, "create_pipeline: invalid face culling mode %i\n", def->face_culling);
+            break;
+    }
+
+    // how fragments are generated for geometry.
+    rasterization_state.frontFace = VK_FRONT_FACE_CLOCKWISE; // Q3 defaults to clockwise vertex order
+    if ( def->line_width )
+        rasterization_state.lineWidth = (float)def->line_width;
+    else
+        rasterization_state.lineWidth = 1.0f;
+
+    if ( def->polygon_offset ) {
+        rasterization_state.depthBiasEnable = VK_TRUE;
+        rasterization_state.depthBiasClamp = 0.0f; // dynamic depth bias state
+#ifdef USE_REVERSED_DEPTH
+        rasterization_state.depthBiasConstantFactor = -r_offsetUnits->value;
+        rasterization_state.depthBiasSlopeFactor = -r_offsetFactor->value;
+#else
+        rasterization_state.depthBiasConstantFactor = r_offsetUnits->value;
+        rasterization_state.depthBiasSlopeFactor = r_offsetFactor->value;
+#endif
+    }
+    else {
+        rasterization_state.depthBiasEnable = VK_FALSE;
+        rasterization_state.depthBiasClamp = 0.0f; // dynamic depth bias state
+        rasterization_state.depthBiasConstantFactor = 0.0f; // dynamic depth bias state
+        rasterization_state.depthBiasSlopeFactor = 0.0f; // dynamic depth bias state
+    }
+    
+}
+
+/*
+=================
+fill_multisample_state
+
+How many samples, and whether alpha becomes coverage.
+
+The two passes that render into something other than the screen are the ones
+with an answer of their own: the screen map has its own sample count, and the
+cubemap faces and the shadow atlas are never multisampled at all.
+=================
+*/
+static void fill_multisample_state( renderPass_t renderPassIndex, VkBool32 alphaToCoverage,
+    VkPipelineMultisampleStateCreateInfo *multisample_state_out )
+{
+    VkPipelineMultisampleStateCreateInfo &multisample_state = *multisample_state_out;
+
+    // multisample state
+    multisample_state.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisample_state.pNext = NULL;
+    multisample_state.flags = 0;
+    multisample_state.rasterizationSamples = (renderPassIndex == RENDER_PASS_SCREENMAP) ? (VkSampleCountFlagBits)vk.screenMapSamples : (VkSampleCountFlagBits)vkSamples;
+    
+    if ( renderPassIndex == RENDER_PASS_CUBEMAP || renderPassIndex == RENDER_PASS_SHADOW )
+        multisample_state.rasterizationSamples = (VkSampleCountFlagBits)VK_SAMPLE_COUNT_1_BIT;
+    
+    multisample_state.sampleShadingEnable = VK_FALSE;
+    multisample_state.minSampleShading = 1.0f;
+    multisample_state.pSampleMask = NULL;
+    multisample_state.alphaToCoverageEnable = alphaToCoverage;
+    multisample_state.alphaToOneEnable = VK_FALSE;
+
+}
+
+/*
+=================
+fill_depth_stencil_state
+
+The depth test, the depth write, and the stencil test that no longer exists.
+=================
+*/
+static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
+    VkPipelineDepthStencilStateCreateInfo *depth_stencil_state_out )
+{
+    VkPipelineDepthStencilStateCreateInfo &depth_stencil_state = *depth_stencil_state_out;
+
+    // If you are using a depth and/or stencil buffer, then you also need to configure
+    // the depth and stencil tests.
+    Com_Memset( &depth_stencil_state, 0, sizeof(depth_stencil_state) );
+    depth_stencil_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    depth_stencil_state.pNext = NULL;
+    depth_stencil_state.flags = 0;
+    depth_stencil_state.depthTestEnable = (def->state_bits & GLS_DEPTHTEST_DISABLE) ? VK_FALSE : VK_TRUE;
+    depth_stencil_state.depthWriteEnable = (def->state_bits & GLS_DEPTHMASK_TRUE) ? VK_TRUE : VK_FALSE;
+
+#ifdef USE_REVERSED_DEPTH
+    depth_stencil_state.depthCompareOp = (def->state_bits & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
+#else
+    depth_stencil_state.depthCompareOp = (def->state_bits & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
+#endif
+
+    // The pre-pass writes depth and nothing else, and it has to write it
+    // whatever the stage's own state bits say: a stage that does not write
+    // depth in the main pass - because something before it already did - would
+    // otherwise contribute nothing here and the pre-pass would have holes in it.
+    //
+    // The compare stays ordinary. EQUAL is the state a stage uses when it is the
+    // second pass over geometry the first pass already placed, and in the
+    // pre-pass there is no first pass to be equal to.
+    if ( def->depth_only ) {
+        depth_stencil_state.depthTestEnable = VK_TRUE;
+        depth_stencil_state.depthWriteEnable = VK_TRUE;
+#ifdef USE_REVERSED_DEPTH
+        depth_stencil_state.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
+#else
+        depth_stencil_state.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+#endif
+    }
+    depth_stencil_state.depthBoundsTestEnable = VK_FALSE;
+
+    // Never. The stencil buffer had exactly one reader in this renderer - the
+    // shadow volumes - and it has none now. The field stays zeroed by the memset
+    // above; naming it here is what says that is deliberate.
+    depth_stencil_state.stencilTestEnable = VK_FALSE;
+    depth_stencil_state.minDepthBounds = 0.0f;
+    depth_stencil_state.maxDepthBounds = 1.0f;
+
+}
+
+/*
+=================
+fill_blend_state
+
+What the fragment does to what is already in the colour attachment - and, in the
+shadow pass, the fact that there is no colour attachment to do it to.
+
+discard_mode is an output because it is decided here and read by the fragment
+shader's specialization data: the choice depends on the blend factors, which are
+worked out in this function and nowhere else. Passing it back is what keeps that
+true; the alternative is recomputing the factors at the caller, which is two
+copies of one rule.
+=================
+*/
+static void fill_blend_state( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex,
+    VkBool32 depthWriteEnable, VkPipelineColorBlendAttachmentState *attachment_blend_state_out,
+    VkPipelineColorBlendStateCreateInfo *blend_state_out, int32_t *discard_mode )
+{
+    VkPipelineColorBlendAttachmentState &attachment_blend_state = *attachment_blend_state_out;
+    VkPipelineColorBlendStateCreateInfo &blend_state = *blend_state_out;
+
+    // attachment color blending state
+    Com_Memset(&attachment_blend_state, 0, sizeof(attachment_blend_state));
+    attachment_blend_state.blendEnable = (def->state_bits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) ? VK_TRUE : VK_FALSE;
+
+    if ( def->depth_only ) {
+        attachment_blend_state.blendEnable = VK_FALSE;
+    }
+
+    if ( def->depth_only || def->shader_type == TYPE_DOT ) {
+        attachment_blend_state.colorWriteMask = 0;
+    }
+    else {
+        attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    }
+
+    if ( attachment_blend_state.blendEnable )
+    {
+        // set color blend factor.
+        vk_set_pipeline_color_blend_attachment_factor(def, &attachment_blend_state);
+
+        attachment_blend_state.srcAlphaBlendFactor = attachment_blend_state.srcColorBlendFactor;
+        attachment_blend_state.dstAlphaBlendFactor = attachment_blend_state.dstColorBlendFactor;
+        attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
+        attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
+
+        if ( def->allow_discard && vkSamples != VK_SAMPLE_COUNT_1_BIT && depthWriteEnable == VK_FALSE ) {
+            // try to reduce pixel fillrate for transparent surfaces, this yields 1..10% fps increase when multisampling in enabled
+            if ( attachment_blend_state.srcColorBlendFactor == VK_BLEND_FACTOR_SRC_ALPHA && attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) {
+                *discard_mode = 1;
+            }
+            else if ( attachment_blend_state.srcColorBlendFactor == VK_BLEND_FACTOR_ONE && attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE ) {
+                *discard_mode = 2;
+            }
+        }
+    }
+
+    // contains the global color blending settings
+    blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    blend_state.pNext = NULL;
+    blend_state.flags = 0;
+    blend_state.logicOpEnable = VK_FALSE;
+    blend_state.logicOp = VK_LOGIC_OP_COPY;
+    blend_state.attachmentCount = 1;
+    blend_state.pAttachments = &attachment_blend_state;
+
+    // The shadow pass has no colour attachment, and a blend state that names
+    // one for a subpass that has none is not a mismatch the driver forgives:
+    // VUID-VkGraphicsPipelineCreateInfo-renderPass-06055 wants the two counts
+    // equal.
+    if ( renderPassIndex == RENDER_PASS_SHADOW ) {
+        blend_state.attachmentCount = 0;
+        blend_state.pAttachments = NULL;
+    }
+    blend_state.blendConstants[0] = 0.0f;
+    blend_state.blendConstants[1] = 0.0f;
+    blend_state.blendConstants[2] = 0.0f;
+    blend_state.blendConstants[3] = 0.0f;
+
+}
+
 VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPassIndex, uint32_t def_index )
 {
     VkPipeline  pipeline;
@@ -1282,191 +1546,11 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     viewport_state.scissorCount = 1;
     viewport_state.pScissors = NULL; // dynamic scissor state
 
-    // Rasterization.
-    // The rasterizer takes the geometry that is shaped by the vertices
-    // from the vertex shader and turns it into fragments to be colored
-    // by the fragment shader. It also performs depth testing, face culling
-    // and the scissor test.
-    rasterization_state.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterization_state.pNext = NULL;
-    rasterization_state.flags = 0;
-    rasterization_state.depthClampEnable = VK_FALSE;
-    rasterization_state.rasterizerDiscardEnable = VK_FALSE;
-	if ( def->shader_type == TYPE_DOT )
-	    rasterization_state.polygonMode = VK_POLYGON_MODE_POINT;
-	else
-	    rasterization_state.polygonMode = ( def->state_bits & GLS_POLYMODE_LINE ) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
-
-    // The shadow map is drawn two-sided, whatever the material says.
-    //
-    // A surface only casts when the light can see its FRONT, otherwise. That is
-    // defensible for a closed solid and wrong for everything else id Tech maps
-    // are made of: a ceiling faces down, a hanging panel faces the room, a
-    // decorated one-sided brush face has a back that is not modelled at all -
-    // and every one of them would hang in the picture casting nothing, which is
-    // the most confusing possible way for a shadow to be missing.
-    //
-    // The cost is the acne that front faces at grazing incidence invite. That is
-    // paid where it belongs, in the bias and the normal offset, not by silently
-    // dropping casters.
-    if ( renderPassIndex == RENDER_PASS_SHADOW )
-    {
-        rasterization_state.cullMode = VK_CULL_MODE_NONE;
-    }
-    else switch ( def->face_culling )
-    {
-        case CT_TWO_SIDED:
-            rasterization_state.cullMode = VK_CULL_MODE_NONE;
-            break;
-        case CT_FRONT_SIDED:
-            rasterization_state.cullMode = (def->mirror ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
-            break;
-        case CT_BACK_SIDED:
-            rasterization_state.cullMode = (def->mirror ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_FRONT_BIT);
-            break;
-        default:
-            Com_Error(ERR_DROP, "create_pipeline: invalid face culling mode %i\n", def->face_culling);
-            break;
-    }
-
-    // how fragments are generated for geometry.
-    rasterization_state.frontFace = VK_FRONT_FACE_CLOCKWISE; // Q3 defaults to clockwise vertex order
-    if ( def->line_width )
-        rasterization_state.lineWidth = (float)def->line_width;
-    else
-        rasterization_state.lineWidth = 1.0f;
-
-    if ( def->polygon_offset ) {
-        rasterization_state.depthBiasEnable = VK_TRUE;
-        rasterization_state.depthBiasClamp = 0.0f; // dynamic depth bias state
-#ifdef USE_REVERSED_DEPTH
-        rasterization_state.depthBiasConstantFactor = -r_offsetUnits->value;
-        rasterization_state.depthBiasSlopeFactor = -r_offsetFactor->value;
-#else
-        rasterization_state.depthBiasConstantFactor = r_offsetUnits->value;
-        rasterization_state.depthBiasSlopeFactor = r_offsetFactor->value;
-#endif
-    }
-    else {
-        rasterization_state.depthBiasEnable = VK_FALSE;
-        rasterization_state.depthBiasClamp = 0.0f; // dynamic depth bias state
-        rasterization_state.depthBiasConstantFactor = 0.0f; // dynamic depth bias state
-        rasterization_state.depthBiasSlopeFactor = 0.0f; // dynamic depth bias state
-    }
-    
-    // multisample state
-    multisample_state.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisample_state.pNext = NULL;
-    multisample_state.flags = 0;
-    multisample_state.rasterizationSamples = (renderPassIndex == RENDER_PASS_SCREENMAP) ? (VkSampleCountFlagBits)vk.screenMapSamples : (VkSampleCountFlagBits)vkSamples;
-    
-    if ( renderPassIndex == RENDER_PASS_CUBEMAP || renderPassIndex == RENDER_PASS_SHADOW )
-        multisample_state.rasterizationSamples = (VkSampleCountFlagBits)VK_SAMPLE_COUNT_1_BIT;
-    
-    multisample_state.sampleShadingEnable = VK_FALSE;
-    multisample_state.minSampleShading = 1.0f;
-    multisample_state.pSampleMask = NULL;
-    multisample_state.alphaToCoverageEnable = alphaToCoverage;
-    multisample_state.alphaToOneEnable = VK_FALSE;
-
-    // If you are using a depth and/or stencil buffer, then you also need to configure
-    // the depth and stencil tests.
-    Com_Memset( &depth_stencil_state, 0, sizeof(depth_stencil_state) );
-    depth_stencil_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depth_stencil_state.pNext = NULL;
-    depth_stencil_state.flags = 0;
-    depth_stencil_state.depthTestEnable = (def->state_bits & GLS_DEPTHTEST_DISABLE) ? VK_FALSE : VK_TRUE;
-    depth_stencil_state.depthWriteEnable = (def->state_bits & GLS_DEPTHMASK_TRUE) ? VK_TRUE : VK_FALSE;
-
-#ifdef USE_REVERSED_DEPTH
-    depth_stencil_state.depthCompareOp = (def->state_bits & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
-#else
-    depth_stencil_state.depthCompareOp = (def->state_bits & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
-#endif
-
-    // The pre-pass writes depth and nothing else, and it has to write it
-    // whatever the stage's own state bits say: a stage that does not write
-    // depth in the main pass - because something before it already did - would
-    // otherwise contribute nothing here and the pre-pass would have holes in it.
-    //
-    // The compare stays ordinary. EQUAL is the state a stage uses when it is the
-    // second pass over geometry the first pass already placed, and in the
-    // pre-pass there is no first pass to be equal to.
-    if ( def->depth_only ) {
-        depth_stencil_state.depthTestEnable = VK_TRUE;
-        depth_stencil_state.depthWriteEnable = VK_TRUE;
-#ifdef USE_REVERSED_DEPTH
-        depth_stencil_state.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
-#else
-        depth_stencil_state.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-#endif
-    }
-    depth_stencil_state.depthBoundsTestEnable = VK_FALSE;
-
-    // Never. The stencil buffer had exactly one reader in this renderer - the
-    // shadow volumes - and it has none now. The field stays zeroed by the memset
-    // above; naming it here is what says that is deliberate.
-    depth_stencil_state.stencilTestEnable = VK_FALSE;
-    depth_stencil_state.minDepthBounds = 0.0f;
-    depth_stencil_state.maxDepthBounds = 1.0f;
-
-    // attachment color blending state
-    Com_Memset(&attachment_blend_state, 0, sizeof(attachment_blend_state));
-    attachment_blend_state.blendEnable = (def->state_bits & (GLS_SRCBLEND_BITS | GLS_DSTBLEND_BITS)) ? VK_TRUE : VK_FALSE;
-
-    if ( def->depth_only ) {
-        attachment_blend_state.blendEnable = VK_FALSE;
-    }
-
-    if ( def->depth_only || def->shader_type == TYPE_DOT ) {
-        attachment_blend_state.colorWriteMask = 0;
-    }
-    else {
-        attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    }
-
-    if ( attachment_blend_state.blendEnable )
-    {
-        // set color blend factor.
-        vk_set_pipeline_color_blend_attachment_factor(def, &attachment_blend_state);
-
-        attachment_blend_state.srcAlphaBlendFactor = attachment_blend_state.srcColorBlendFactor;
-        attachment_blend_state.dstAlphaBlendFactor = attachment_blend_state.dstColorBlendFactor;
-        attachment_blend_state.colorBlendOp = VK_BLEND_OP_ADD;
-        attachment_blend_state.alphaBlendOp = VK_BLEND_OP_ADD;
-
-        if ( def->allow_discard && vkSamples != VK_SAMPLE_COUNT_1_BIT && depth_stencil_state.depthWriteEnable == VK_FALSE ) {
-            // try to reduce pixel fillrate for transparent surfaces, this yields 1..10% fps increase when multisampling in enabled
-            if ( attachment_blend_state.srcColorBlendFactor == VK_BLEND_FACTOR_SRC_ALPHA && attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA ) {
-                frag_spec_data.discard_mode = 1;
-            }
-            else if ( attachment_blend_state.srcColorBlendFactor == VK_BLEND_FACTOR_ONE && attachment_blend_state.dstColorBlendFactor == VK_BLEND_FACTOR_ONE ) {
-                frag_spec_data.discard_mode = 2;
-            }
-        }
-    }
-
-    // contains the global color blending settings
-    blend_state.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    blend_state.pNext = NULL;
-    blend_state.flags = 0;
-    blend_state.logicOpEnable = VK_FALSE;
-    blend_state.logicOp = VK_LOGIC_OP_COPY;
-    blend_state.attachmentCount = 1;
-    blend_state.pAttachments = &attachment_blend_state;
-
-    // The shadow pass has no colour attachment, and a blend state that names
-    // one for a subpass that has none is not a mismatch the driver forgives:
-    // VUID-VkGraphicsPipelineCreateInfo-renderPass-06055 wants the two counts
-    // equal.
-    if ( renderPassIndex == RENDER_PASS_SHADOW ) {
-        blend_state.attachmentCount = 0;
-        blend_state.pAttachments = NULL;
-    }
-    blend_state.blendConstants[0] = 0.0f;
-    blend_state.blendConstants[1] = 0.0f;
-    blend_state.blendConstants[2] = 0.0f;
-    blend_state.blendConstants[3] = 0.0f;
+    fill_rasterization_state( def, renderPassIndex, &rasterization_state );
+    fill_multisample_state( renderPassIndex, alphaToCoverage, &multisample_state );
+    fill_depth_stencil_state( def, &depth_stencil_state );
+    fill_blend_state( def, renderPassIndex, depth_stencil_state.depthWriteEnable,
+        &attachment_blend_state, &blend_state, &frag_spec_data.discard_mode );
 
     // dynamic state
     dynamic_state.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
