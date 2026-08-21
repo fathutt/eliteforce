@@ -30,7 +30,14 @@ What it looks for, and why each one - the long form is in tr_shader.cpp:
 Measured over the shipped sets on 21 August 2026:
 
     Jedi Academy    3391 materials ->  13
-    Jedi Outcast    1187 materials ->   0
+    Jedi Outcast    1191 materials ->   0
+
+The zero is about VOLUMES and not about the game. Outcast has plenty of light
+shafts; it paints them into the wall texture as a lightmapped surface with an
+additive glow layer (textures/nar_hideout/lightshaft, textures/bespin/
+u_shaftwall), and it has effects/env/light_cone.efx, a cylinder primitive that
+comes from the FX scheduler. Neither is additive unlit geometry and neither is
+this tool's to find. See the note in tr_shader.cpp.
 
 Usage:
     tools/audit/light_volumes.py <directory of .shader files> [--verbose]
@@ -111,8 +118,9 @@ def main(argv: list[str]) -> int:
           % (total, len(files), len(hits)))
 
     if verbose and not hits:
-        print("none - which is the answer for Jedi Outcast, whose shipped "
-              "material set has no beam family at all")
+        print("none - which is the answer for Jedi Outcast, and which means no "
+              "additive unlit VOLUMES rather than no light shafts: its are "
+              "painted into the wall texture or come from the effect system")
 
     return 0
 

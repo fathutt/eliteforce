@@ -4513,7 +4513,7 @@ classifier that argues with an answer the material gave is wrong.
 MEASURED, not guessed. Over the shipped .shader files of both games:
 
     Jedi Academy    3391 materials ->  13, every one a light beam
-    Jedi Outcast    1187 materials ->   0
+    Jedi Outcast    1191 materials ->   0
 
 The thirteen are textures/common/{gradient,gradient2,gradient_twosided,
 nightbeam,nightbeam_byss,blue_gradient,red_gradient,tan_gradient,
@@ -4521,8 +4521,29 @@ neonblue_gradient,dust_gradient,dark_dust,dark_orange,dark_yellow_dust}. No
 false positives: the neon strips tile, dust_animated is airborne dust rather
 than a beam, and the five test liquids are excluded by their own surfaceparm.
 
-Zero in Outcast is a finding and not a hole in the test: Outcast's shipped
-material set has no beam family at all.
+WHAT THE ZERO IN OUTCAST MEANS, because it was read wrongly once and the person
+who plays the game knew better. Outcast is full of light shafts. It just does
+not build any of them out of additive unlit geometry:
+
+  painted into the wall   textures/nar_hideout/lightshaft, lightshaft2 and
+                          textures/bespin/u_shaftwall are LIGHTMAPPED surfaces
+                          with an additive glow layer on top - the shaft is
+                          part of the wall's picture. Those four are what the
+                          shipped maps actually carry.
+  an effect               effects/env/light_cone.efx is a Cylinder primitive,
+                          800 units long, tapering 90 to 4, drawn with
+                          gfx/effects/light_cone and seeded with dust. It comes
+                          from the FX scheduler, never through here.
+
+So the zero is right about volumes and says nothing about the game, and neither
+of those two can be dropped here even if it could be found: a painted wall is
+the wall, and an effect is the effect system's to decide. Replacing Outcast's
+shafts with volumetric light is a different job, and it is in the register.
+
+Trying to catch light_cone by its material was tried and abandoned: with no
+surfaceparms of its own it is shaped exactly like a muzzle flash, and the
+loosest rule that reaches it takes 154 of Outcast's 216 additive materials with
+it - every saber blade, every spark, the head-up display.
 
 A material can also say so itself with "jkxLightVolume 1", or refuse with 0, and
 that answer wins over this one. Retail cannot be re-authored; everything else
