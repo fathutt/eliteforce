@@ -202,6 +202,19 @@ if [ "${JKX_SMOKE_NO_SHADERS:-0}" = "1" ]; then
     export JKX_SMOKE_PLAIN
 fi
 
+# The lighting debug views ride on the physical-map fixture.
+#
+# Not a convenience: the views live inside the PBR branch of gen_frag, and the
+# ordinary fixture room does not reach it. Photographed on the plain room, all
+# twenty-two came back BYTE-IDENTICAL - which is what "the subsystem has nothing
+# to do" looks like, and is indistinguishable from "the mode never arrived"
+# unless something compares the frames to each other. The seven physical squares
+# are lit, normal-mapped and reach the branch.
+if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
+    JKX_SMOKE_PHYS=1
+    export JKX_SMOKE_PHYS
+fi
+
 # Every optional attachment at once.
 #
 # The pool that holds them is a fixed-size array, and its bound used to be an
@@ -1142,6 +1155,76 @@ fi
 # like a working one unless something looks at the pixels.
 INMAP_STEP+=( +debugview roughness +wait 10 +screenshot_tga jkx_debugview
               +wait 10 +debugview off +wait 5 )
+
+# All twenty-two of them, in their own lane.
+#
+# The line above photographs ONE view, and twenty-one shader branches went
+# uncovered behind it. They are branches: r_debugView selects a term inside the
+# lighting shader, so each one is code that either runs or has never run.
+#
+# THROUGH A CFG, not through the command line, and this cost a run to relearn.
+# Twenty-two views is eighty-eight tokens; the engine's command line buffer is
+# finite, and when it filled the queue shifted by one token - screenshot_tga
+# lost its name and wrote shot2026-08-21_18-20-28.tga, and the name became
+# "Unknown command". The failure is a whole lane's worth of steps quietly not
+# happening, which is the same shape as the +set trap already written down here.
+#
+# The names are written out here rather than derived, which duplicates the table
+# in tr_init.cpp - so the run also asks the engine how many views it has, and
+# the check below holds that number against this list. A twenty-third view added
+# there would otherwise go uncovered with nothing saying so.
+JKX_DEBUG_VIEWS="diffuse specular roughness ao normals normalmap lightdir viewdir tangents lightcolor ambient reflectance attenuation halfangle fd fs ne nl lh nh vh ibl"
+if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
+    {
+        # Back to where the in-map shot was taken from, because this runs last
+        # and the sky steps have left the camera looking at the sky by then. The
+        # first attempt put the views in the middle of the sequence instead, and
+        # that pushed four hundred frames between the seam model's two
+        # photographs - borrowing a fixture means not disturbing what the
+        # borrowed checks measure, at either end.
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 20"
+        # And a light of this lane's own, at a fixed place.
+        #
+        # Sixteen of the twenty-two views are terms of a LIGHT - its direction,
+        # its colour, its attenuation, every dot product with it - so with
+        # nothing lighting the squares there is nothing for them to differ
+        # about. This does not make the frames tell the modes apart (see the
+        # note beside the checks below, and DBG-01); it is here because a lane
+        # whose scene is whatever the rest of the run left behind is a lane
+        # measuring the schedule, and determinism is worth having on its own.
+        echo "set r_headlight 1"
+        echo "set r_headlightRadius 1024"
+        echo "set r_headlightOffset \"0 0 250\""
+        # And then let it settle. Without this the first four frames differ from
+        # the rest and from each other for reasons that have nothing to do with
+        # the mode - the camera has just been moved and the light has just been
+        # created - and a comparison between frames measures the settling.
+        # Proved by mutation: with the mode nailed to zero the grouping did not
+        # change at all until this wait was long enough.
+        echo "wait 150"
+        echo "debugview"
+        echo "wait 5"
+        for view in $JKX_DEBUG_VIEWS; do
+            echo "debugview $view"
+            echo "wait 8"
+            echo "screenshot_tga jkx_dv_$view"
+            echo "wait 6"
+        done
+        # Back to the view the physical-map checks below expect, not to off:
+        # this lane borrows their fixture and their assertions run after it.
+        echo "debugview ${JKX_SMOKE_PHYS_VIEW_NAME:-roughness}"
+        echo "wait 5"
+    } > "$RUN/base/jkx_debugviews.cfg"
+
+    # Appended LAST, after every other in-map step. Put in the middle it pushed
+    # three hundred and sixty frames between the seam model's two photographs
+    # and the second one came back with nothing of the colour it looks for -
+    # this lane borrows the physical-map fixture, and borrowing means not
+    # disturbing what the borrowed checks measure.
+    DEBUGVIEWS_CFG=1
+fi
+
 
 # Vertex animation, which is the one kind of animation this bench has never
 # drawn - every model in the fixture had a single frame until make_test_md3.py.
@@ -2118,6 +2201,12 @@ if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_move.cfg +wait 260 )
 fi
 
+# Last of all the in-map steps, so that nothing this lane borrows is measured
+# after four hundred frames of it.
+if [ "${DEBUGVIEWS_CFG:-0}" = "1" ]; then
+    INMAP_STEP+=( +exec jkx_debugviews.cfg +wait 400 )
+fi
+
 # Retail data, for a run that is a diagnosis rather than a check.
 #
 # Everything this bench draws is generated, and the second entry in the blind
@@ -2388,7 +2477,8 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
     SET_STEP+=( +set r_debugView "${JKX_SMOKE_PHYS_VIEW:-3}" )
 fi
 
-if [ "${JKX_SMOKE_PBR:-0}" = "1" ] || [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
+if [ "${JKX_SMOKE_PBR:-0}" = "1" ] || [ "${JKX_SMOKE_PHYS:-0}" = "1" ] \
+   || [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
     SET_STEP+=( +set r_normalMapping 1 +set r_specularMapping 1 )
 else
     SET_STEP+=( +set r_normalMapping 0 +set r_specularMapping 0 )
@@ -2785,6 +2875,60 @@ require 'Server: jkx_room'
 if [ "${JKX_SMOKE_WEATHER:-1}" = "1" ]; then
     require 'windat 0 0 0: speed 800.0 dir 0.00 1.00 0.00'
     require 'windat 5000 5000 5000: speed 0.0'
+fi
+
+# All twenty-two lighting debug views, photographed.
+#
+# One of them was photographed before this and the other twenty-one had never
+# run here at all: r_debugView selects a term inside the lighting shader, so
+# each is a branch that either executes or does not. The lane asserts the honest
+# part - that every one of them draws a picture rather than a flat colour, and
+# that the engine has as many views as this script names.
+#
+# What it does NOT assert, and why, because the attempt is worth writing down:
+# the frames were going to be compared to each other, on the grounds that a mode
+# which never reaches the shader draws exactly what its neighbour draws. Three
+# things came out of trying it.
+#
+#   On the plain fixture room all twenty-two frames were BYTE-IDENTICAL. The
+#   views live inside the PBR branch of gen_frag and that room never reaches it,
+#   which is why this lane rides on the physical-map fixture instead.
+#
+#   On that fixture the grouping moved with WHERE IN THE RUN the views were
+#   taken: thirteen groups in the middle of the sequence, seven at the end,
+#   five with a headlight of the lane's own added.
+#
+#   And the mutation settled it: with renderMode nailed to zero in
+#   vk_shade_geometry.cpp - so that every frame must be the same picture - the
+#   grouping barely moved. The frames differ because the scene is still
+#   settling, not because the mode changed. A comparison between them is
+#   measuring the schedule.
+#
+# So the grouping is printed and not gated. Making it mean something needs a
+# still scene, which is DBG-01. The mutation above was caught anyway, by the
+# roughness levels the physical-map checks already measure.
+if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
+    require 'debugview: 22 view(s) besides off'
+
+    DV_SHOTS=()
+    for view in $JKX_DEBUG_VIEWS; do
+        DV_SHOT="$RUN/home/base/screenshots/jkx_dv_$view.tga"
+        if [ -f "$DV_SHOT" ]; then
+            DV_SHOTS+=( "$DV_SHOT" )
+            if ! python3 "$HERE/tga_is_a_picture.py" "$DV_SHOT" 2 >/dev/null; then
+                report "debug view $view drew a flat colour"
+            fi
+        else
+            report "no screenshot for debug view $view"
+        fi
+    done
+
+    if [ "${#DV_SHOTS[@]}" -ne 22 ]; then
+        report "wanted 22 debug view screenshots, got ${#DV_SHOTS[@]}"
+    else
+        echo "  how the debug views group today, for DBG-01:"
+        python3 "$HERE/tga_distinct.py" "${DV_SHOTS[@]}" || true
+    fi
 fi
 
 # The ceiling itself, named in the log rather than only in the header. A report

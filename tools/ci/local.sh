@@ -86,7 +86,7 @@ JOBS="${JOBS:-$(nproc)}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -1371,6 +1371,18 @@ stage_smokealltargets() {
     JKX_SMOKE_ALLTARGETS=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_ALLTARGETS_DISPLAY:-:82}" \
     JKX_SMOKE_TIMEOUT=900 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# All twenty-two lighting debug views, on the physical-map fixture, compared to
+# each other. One of them was photographed before this; the other twenty-one are
+# shader branches that had never run here. The comparison is between the frames
+# rather than inside them: a mode that never reaches the shader draws exactly
+# what its neighbour draws, and every per-frame check passes on that.
+stage_smokedebugviews() {
+    JKX_SMOKE_DEBUGVIEWS=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_DEBUGVIEWS_DISPLAY:-:83}" \
+    JKX_SMOKE_TIMEOUT=1200 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

@@ -65,6 +65,7 @@ PAIRS = {
     "smokepicmip":          "Texture settings changed without a restart",
     "smokecubemap":         "Cubemaps generated and convolved",
     "smokealltargets":      "Every optional attachment at once",
+    "smokedebugviews":      "Every lighting debug view",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",

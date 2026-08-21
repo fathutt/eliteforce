@@ -846,6 +846,13 @@ static void R_DebugView_f( void ) {
 		for ( i = 0; i < ARRAY_LEN( debugViewNames ); i++ )
 			CL_RefPrintf( PRINT_ALL, "  %2u  %s\n", (unsigned)i, debugViewNames[i] );
 
+		// How many, as a number the bench can hold against its own list. The
+		// lane that photographs every view names them one by one, in a shell
+		// script, and a twenty-third view added here would otherwise be
+		// uncovered without anything saying so.
+		CL_RefPrintf( PRINT_ALL, "debugview: %u view(s) besides off\n",
+			(unsigned)( ARRAY_LEN( debugViewNames ) - 1 ) );
+
 		return;
 	}
 

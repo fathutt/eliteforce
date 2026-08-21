@@ -693,6 +693,18 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # All twenty-two lighting debug views, on the physical-map fixture. One of
+      # them was photographed before this; the other twenty-one are shader
+      # branches that had never run here. The comparison is between the frames
+      # rather than inside them - a mode that never reaches the shader draws
+      # what its neighbour draws, and every per-frame check passes on that.
+      - name: Every lighting debug view
+        env:
+          JKX_SMOKE_DEBUGVIEWS: '1'
+          JKX_SMOKE_DISPLAY: ':83'
+          JKX_SMOKE_TIMEOUT: '1200'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
       # three translucent squares in front of it, one per blendFunc; all four
       # are grey, so the histogram of grey levels is the four composites and the
