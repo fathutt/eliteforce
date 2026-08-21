@@ -102,6 +102,27 @@ typedef struct {
 		float s1, float t1, float s2, float t2, float a1, qhandle_t hShader );	// 0 = white
 	void	(*DrawRotatePic2) ( float x, float y, float w, float h,
 		float s1, float t1, float s2, float t2, float a1, qhandle_t hShader );	// 0 = white
+	// An arbitrary two-dimensional mesh, in the virtual screen's coordinates.
+	//
+	// DrawStretchPic covers a quad with one colour; this covers whatever the
+	// caller triangulated, with a colour per vertex. It exists for RmlUi, whose
+	// render interface hands over exactly this and nothing simpler, and the
+	// translation is separate from the vertices because that is how RmlUi
+	// reuses one compiled mesh at several places.
+	//
+	// The arrays are COPIED into the command buffer, so the caller may free
+	// them the moment this returns. That is not free and it is the right trade:
+	// a pointer into caller memory outlives the frame it was queued in exactly
+	// once, and the crash is a frame later somewhere else.
+	void	(*Draw2DGeometry)( const r2dVertex_t *verts, int numVerts,
+				const unsigned short *indexes, int numIndexes,
+				qhandle_t hShader, float offsetX, float offsetY );
+
+	// A texture out of raw RGBA, kept until the renderer goes away. Returns a
+	// shader handle, because that is what everything else in this interface
+	// takes.
+	qhandle_t (*CreateRawImage)( const char *name, const byte *rgba, int width, int height );
+
 	void	(*LAGoggles)(void);
 	void	(*Scissor) ( float x, float y, float w, float h);	// 0 = white
 
@@ -162,6 +183,21 @@ typedef struct {
 	int		(*Font_StrLenPixels)(const char *s, const int index, const float scale);
 	void	(*Font_DrawString)(int x, int y, const char *s, const float *rgba, const int iFontHandle, int iMaxPixelWidth, const float scale);
 	int		(*Font_StrLenChars) (const char *s);
+
+	// The two a caller needs when it is building geometry rather than asking
+	// for a picture. Font_Metrics fills in the shape of the font; GlyphQuads
+	// lays a single-line UTF-8 string out and hands back one quad per visible
+	// glyph plus the atlas to sample. Returns how many quads the string needs,
+	// which may be more than maxOut - so a caller can size a buffer by asking
+	// with out set to NULL.
+	//
+	// No colour codes and no newlines: this is for callers that do their own
+	// line breaking and their own colour, which is every caller that wants a
+	// mesh. Font_DrawString still handles both for the game's own text.
+	void	(*Font_Metrics)( int index, float scale, fontMetrics_t *metrics );
+	int		(*Font_GlyphQuads)( int index, float scale, const char *utf8,
+				fontGlyphQuad_t *out, int maxOut, qhandle_t *atlas );
+
 	qboolean (*Language_IsAsian) (void);
 	qboolean (*Language_UsesSpaces) (void);
 	unsigned int (*AnyLanguage_ReadCharFromString)( char *psText, int * piAdvanceCount, qboolean *pbIsTrailingPunctuation /* = NULL */);

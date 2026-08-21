@@ -75,6 +75,7 @@ set(RDVulkanFiles
 	"${CodeDir}/rd-vulkan/tr_light.cpp"
 	"${CodeDir}/rd-vulkan/tr_local.h"
 	"${CodeDir}/rd-vulkan/tr_main.cpp"
+	"${CodeDir}/rd-vulkan/tr_mesh2d.cpp"
 	"${CodeDir}/rd-vulkan/tr_marks.cpp"
 	"${CodeDir}/rd-vulkan/tr_mesh.cpp"
 	"${CodeDir}/rd-vulkan/tr_model.cpp"

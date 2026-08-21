@@ -2308,6 +2308,9 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     SET_STEP+=( +set r_bloom 1 +set r_DynamicGlow 1 +set r_ext_supersample 1
                 +set r_cubeMapping 1 +set r_softParticles 1 )
 fi
+if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+    SET_STEP+=( +set cl_rmlTest 1 )
+fi
 for pair in ${JKX_SMOKE_SET:-}; do
     SET_STEP+=( +set "${pair%%=*}" "${pair#*=}" )
 done
@@ -2954,6 +2957,54 @@ fi
 # notices approaching - and this one was reached from below, by two cvars.
 if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     require 'attachment(s), the pool holds 35'
+fi
+
+# A DOCUMENT REACHED THE FRAME.
+#
+# The library being linked says nothing about whether anything can be drawn with
+# it, and the two interfaces underneath - the render interface and the font
+# engine - are the parts that can be silently wrong. So the lane turns on a
+# built-in document of two boxes and a line of text and looks for all three in
+# the picture.
+#
+# The numbers are arithmetic, not observations. The document lays out in the
+# 640x480 virtual screen; the bench window is 1280x720, so the fitted frame is
+# 960x720 at x 160 and the scale is 720/480 = 1.5. A box declared 120x60 is
+# therefore 180x90 = 16200 pixels, and its centre is at
+# ( 160 + 100*1.5 ) / 1280 = 0.242 across and 70*1.5 / 720 = 0.146 down. Both
+# came back exactly.
+#
+# The green box is 200x40 = 300x60 = 18000 by the same arithmetic and measures
+# 17340, and the missing 660 are the text drawn on top of it - which is why the
+# text's own colour is checked separately and checked to be INSIDE that box. A
+# render interface that dropped the text would leave the green box perfect.
+if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+    require 'RmlUi: test document shown'
+
+    RMLSHOT="$RUN/home/base/screenshots/jkx_smoke.tga"
+    if [ ! -f "$RMLSHOT" ]; then
+        report "no frame to look for the RmlUi document in"
+    else
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "255,0,255:16200"; then
+            report "the document's first box is not in the frame at its arithmetic size, \
+so the render interface drew nothing or drew it at the wrong scale"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "255,0,255@0.20,0.10,0.29,0.19"; then
+            report "the document's first box is in the frame but not where its position says"
+        fi
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "0,255,102:17000"; then
+            report "the document's second box is not in the frame"
+        fi
+        # The text, and inside the box it sits on. A font engine that laid the
+        # string out at the wrong scale still puts pixels somewhere.
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "51,204,255:200"; then
+            report "the document's text is not in the frame, so the font engine produced \
+no glyphs or the render interface dropped their mesh"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "51,204,255@0.17,0.24,0.41,0.34"; then
+            report "the document's text is in the frame but not inside the box it belongs to"
+        fi
+    fi
 fi
 
 # The interface library is present and linked.

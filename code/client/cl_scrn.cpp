@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "cl_rml.h"
 #include "client_ui.h"
 
 extern console_t con;
@@ -462,6 +463,10 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 	// the menu draws next
 	_UI_Refresh( cls.realtime );
+
+	// then whatever RmlUi has, and then the console on top of both. The console
+	// is what is read when everything else has failed; nothing goes over it.
+	CL_RmlFrame();
 
 	// console draws next
 	Con_DrawConsole ();

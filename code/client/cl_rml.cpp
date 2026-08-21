@@ -87,31 +87,40 @@ public:
 static JkxRmlSystemInterface	rml_system;
 static qboolean					rml_active = qfalse;
 
+// The lever the bench pulls. Nothing in the game turns this on: it exists so
+// that a lane can ask "did a document reach the frame" without a menu having
+// been ported first, and so that the answer is a picture rather than a claim.
+static cvar_t					*cl_rmlTest = NULL;
+
+// Written by the two files beside this one. Declared here rather than in a
+// header because nothing outside this trio has any business holding either.
+Rml::RenderInterface *CL_RmlRenderInterface( void );
+Rml::FontEngineInterface *CL_RmlFontEngine( void );
+
 void CL_RmlInit( void )
 {
 	if ( rml_active )
 		return;
 
-	Rml::SetSystemInterface( &rml_system );
+	cl_rmlTest = Cvar_Get( "cl_rmlTest", "0", CVAR_TEMP,
+		"draw a built-in RmlUi document over the frame; for the bench" );
 
-	// AND THAT IS AS FAR AS THIS GOES TODAY, on purpose.
-	//
-	// Rml::Initialise() refuses without a font engine interface - it prints "No
-	// font engine interface set!" and returns false - because the library is
-	// built with RMLUI_FONT_ENGINE none, which is the whole reason FreeType is
-	// not linked. So the font engine is not an optional second step: it is the
-	// gate.
-	//
-	// It is also not a small one. GenerateString hands back textured meshes
-	// through a RenderManager, so the font engine and the render interface are
-	// one piece of work rather than two, and neither can be stubbed usefully -
-	// a font engine that reports zero widths lays every document out wrong in a
-	// way that reads as a layout defect.
-	//
-	// Calling Initialise() here anyway would put two red lines in the log of
-	// every run for however long that takes. The version line below says the
-	// library is present and linked, which is what this commit is for.
-	Com_Printf( "RmlUi: %s linked, waiting on a font engine interface\n",
+	Rml::SetSystemInterface( &rml_system );
+	Rml::SetRenderInterface( CL_RmlRenderInterface() );
+	Rml::SetFontEngineInterface( CL_RmlFontEngine() );
+
+	if ( !Rml::Initialise() )
+	{
+		Com_Printf( S_COLOR_RED "RmlUi: Initialise() failed\n" );
+		return;
+	}
+
+	rml_active = qtrue;
+
+	// The version, from the library rather than from a constant here. A number
+	// written down in two places is a number that disagrees with itself the
+	// first time one of them moves.
+	Com_Printf( "RmlUi: %s initialised, drawing through the engine's own fonts\n",
 		Rml::GetVersion().c_str() );
 }
 
@@ -135,8 +144,76 @@ qboolean CL_RmlActive( void )
 	return rml_active;
 }
 
+/*
+=================
+CL_RmlFrame
+
+One context, drawn at the virtual screen's size.
+
+The document is built from a string rather than read from a file, and it is
+here rather than in base/ because what it proves is the PATH: that a context
+updates, that the font engine lays a line of text out, that the render
+interface's meshes reach the frame. An asset would prove the same thing plus
+the file system, and would also be the thing somebody deleted.
+=================
+*/
+static Rml::Context *rml_context = NULL;
+
+// Two boxes and a line of text. The colours are chosen to be findable rather
+// than pretty: nothing else on the bench frame is either of them.
+static const char *rml_test_document =
+	"<rml><head><style>"
+	"body { font-family: ergoec; font-size: 24px; color: #33ccff; }"
+	"div#a { position: absolute; left: 40px; top: 40px; width: 120px; height: 60px;"
+	" background-color: #ff00ff; }"
+	"div#b { position: absolute; left: 40px; top: 120px; width: 200px; height: 40px;"
+	" background-color: #00ff66; }"
+	"</style></head><body>"
+	"<div id=\"a\"></div><div id=\"b\">JKX</div>"
+	"</body></rml>";
+
+void CL_RmlFrame( void )
+{
+	if ( !rml_active || !cl_rmlTest || !cl_rmlTest->integer ) {
+		return;
+	}
+
+	if ( !rml_context ) {
+		rml_context = Rml::CreateContext( "jkx", Rml::Vector2i( SCREEN_WIDTH, SCREEN_HEIGHT ) );
+
+		if ( !rml_context ) {
+			Com_Printf( S_COLOR_RED "RmlUi: CreateContext failed\n" );
+			Cvar_Set( "cl_rmlTest", "0" );
+			return;
+		}
+
+		// The font the fixture and the game both have. Loaded by family name;
+		// our font engine takes the bare name and finds the files itself.
+		Rml::LoadFontFace( "ergoec" );
+
+		Rml::ElementDocument *doc = rml_context->LoadDocumentFromMemory( rml_test_document );
+
+		if ( !doc ) {
+			Com_Printf( S_COLOR_RED "RmlUi: the test document did not parse\n" );
+			Cvar_Set( "cl_rmlTest", "0" );
+			return;
+		}
+
+		doc->Show();
+		Com_Printf( "RmlUi: test document shown\n" );
+	}
+
+	// The virtual screen, not the window: everything this renderer's 2D path
+	// takes is in 640x480 and the fitted rectangle is applied further down.
+	re.Set2DSpace( 0, 0.0f );
+
+	rml_context->Update();
+	rml_context->Render();
+}
+
 #else // JKX_RMLUI
 
+void CL_RmlFrame( void ) {}
 void CL_RmlInit( void ) {}
 void CL_RmlShutdown( void ) {}
 qboolean CL_RmlActive( void ) { return qfalse; }

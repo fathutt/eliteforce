@@ -529,6 +529,105 @@ int RE_Font_StrLenPixels( const char *psText, const int iFontHandle, const float
 
 /*
 =================
+RE_Font_Metrics
+
+The shape of the font, for a caller laying text out itself.
+
+Ascender and descender come back POSITIVE and measured from the baseline, which
+is not how the file stores the descender - a font file records it as a negative
+number because it is below the baseline, and handing that convention through an
+interface is how a line ends up one descender too high exactly once per caller.
+=================
+*/
+void RE_Font_Metrics( const int iFontHandle, const float fScale, fontMetrics_t *metrics )
+{
+	const sdfFont_t *font = SDF_GetFont( iFontHandle );
+
+	if ( !metrics ) {
+		return;
+	}
+
+	Com_Memset( metrics, 0, sizeof( *metrics ) );
+
+	if ( !font ) {
+		return;
+	}
+
+	metrics->ascender = fabsf( (float)font->ascender ) * fScale;
+	metrics->descender = fabsf( (float)font->descender ) * fScale;
+	metrics->lineHeight = (float)font->pointSize * fScale;
+	metrics->pointSize = (float)font->pointSize * fScale;
+}
+
+/*
+=================
+RE_Font_GlyphQuads
+
+The same walk RE_Font_DrawString makes, handed back instead of drawn.
+
+One line, no colour codes, no newlines. Every caller that wants a mesh does its
+own line breaking - that is what a layout engine IS - and interpreting a caret
+here would silently eat a character out of a string that came from a document
+rather than from this game's own text.
+
+The count comes back whether or not there was room, so a caller can size its
+buffer by asking with out set to NULL. Glyphs with no ink - the space - take no
+quad and are not counted: they move the pen and that is all.
+=================
+*/
+int RE_Font_GlyphQuads( const int iFontHandle, const float fScale, const char *psText,
+	fontGlyphQuad_t *out, int maxOut, qhandle_t *atlas )
+{
+	const sdfFont_t *font = SDF_GetFont( iFontHandle );
+
+	if ( atlas ) {
+		*atlas = font ? font->shader : 0;
+	}
+
+	if ( !font || !psText ) {
+		return 0;
+	}
+
+	const float invW = 1.0f / (float)font->atlasWidth;
+	const float invH = 1.0f / (float)font->atlasHeight;
+
+	char *s = (char *)psText;
+	float pen = 0.0f;
+	int count = 0;
+
+	while ( *s ) {
+		const unsigned int cp = AnyLanguage_ReadCharFromString( &s );
+		const jkxFontGlyph_t *glyph = SDF_FindGlyph( font, cp );
+
+		if ( !glyph ) {
+			continue;
+		}
+
+		if ( glyph->w && glyph->h ) {
+			if ( out && count < maxOut ) {
+				fontGlyphQuad_t *q = &out[count];
+
+				q->x0 = pen + glyph->xoff * fScale;
+				q->y0 = -glyph->baseline * fScale;
+				q->x1 = q->x0 + glyph->gw * fScale;
+				q->y1 = q->y0 + glyph->gh * fScale;
+
+				q->s0 = glyph->x * invW;
+				q->t0 = glyph->y * invH;
+				q->s1 = ( glyph->x + glyph->w ) * invW;
+				q->t1 = ( glyph->y + glyph->h ) * invH;
+			}
+			count++;
+		}
+
+		pen += glyph->advance * fScale;
+	}
+
+	return count;
+}
+
+/*
+=================
 RE_Font_StrLenChars
 
 Characters a reader would count: colour codes and control characters are not

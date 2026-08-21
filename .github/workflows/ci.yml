@@ -705,6 +705,17 @@ jobs:
           JKX_SMOKE_TIMEOUT: '1200'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A document drawn through RmlUi: two boxes and a line of text, at sizes
+      # and positions that are arithmetic rather than observations. The library
+      # linking says nothing about whether anything can be drawn with it; the
+      # render interface and the font engine underneath are the parts that can
+      # be silently wrong.
+      - name: A document drawn through RmlUi
+        env:
+          JKX_SMOKE_RML: '1'
+          JKX_SMOKE_DISPLAY: ':84'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
       # three translucent squares in front of it, one per blendFunc; all four
       # are grey, so the histogram of grey levels is the four composites and the

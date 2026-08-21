@@ -2048,6 +2048,9 @@ void RB_ExecuteRenderCommands( const void *data ) {
 		case RC_STRETCH_PIC:
 			data = RB_StretchPic( data );
 			break;
+		case RC_MESH_2D:
+			data = RB_Mesh2D( data );
+			break;
 		case RC_SCISSOR:
 			data = RB_Scissor( data );
 			break;

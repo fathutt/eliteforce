@@ -202,6 +202,44 @@ typedef struct {
 } refdef_t;
 
 
+// One vertex of a two-dimensional mesh, in the layout an interface library hands
+// them over in: a position, a texture coordinate and a colour, per vertex.
+//
+// The renderer's own 2D path draws quads with one colour apiece, which is
+// enough for a picture and not enough for a document - a gradient, a rounded
+// corner and antialiased text all put a different colour on each corner.
+typedef struct {
+	float		x, y;
+	float		s, t;
+	byte		colour[4];
+} r2dVertex_t;
+
+// One glyph of a laid-out string: where it goes and where it comes from.
+//
+// This is what Font_DrawString computes and then draws immediately. A caller
+// that wants a MESH instead of a picture - RmlUi's font engine is the one that
+// does - needs the same numbers handed back rather than consumed, and needs
+// them in one call rather than one per character, because the string is laid
+// out left to right and the pen position is the whole of the state.
+//
+// Positions are relative to the pen, in the same units the caller passes to
+// Font_DrawString: x grows right and y grows DOWN, with the baseline at y zero.
+// Texture coordinates are already normalised against the atlas.
+typedef struct {
+	float		x0, y0, x1, y1;
+	float		s0, t0, s1, t1;
+} fontGlyphQuad_t;
+
+// What a font is, as a caller laying text out needs to know it. Ascender and
+// descender are from the baseline, both positive, and lineHeight is what to add
+// to move down one line - which is not their sum, because a font has leading.
+typedef struct {
+	float		ascender;
+	float		descender;
+	float		lineHeight;
+	float		pointSize;
+} fontMetrics_t;
+
 typedef enum {
 	STEREO_CENTER,
 	STEREO_LEFT,

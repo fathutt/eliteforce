@@ -19,6 +19,16 @@ Foundation.
 // of the engine logs, and takes its time from the engine's clock rather than
 // from the platform's.
 
+// The name a font atlas travels under.
+//
+// The font engine has a shader handle and needs to give RmlUi a texture; the
+// render interface has a name and needs to give back a shader handle. Rather
+// than a second way of making a texture handle, the atlas goes out as a name
+// with this prefix and comes back through LoadTexture like everything else, so
+// there is one place where a texture handle is made and one place where the
+// mapping can be wrong.
+#define JKX_RML_FONT_PREFIX "jkxfont:"
+
 void CL_RmlInit( void );
 void CL_RmlShutdown( void );
 
@@ -26,3 +36,8 @@ void CL_RmlShutdown( void );
 // with BuildRmlUi off compiles this file to a pair of empty functions and the
 // answer is then always no.
 qboolean CL_RmlActive( void );
+
+// Draw whatever RmlUi has, this frame. Called from the screen's 2D pass, after
+// the menu and before the console: the console is the thing that is read when
+// everything else has failed and it goes on top of everything, including this.
+void CL_RmlFrame( void );

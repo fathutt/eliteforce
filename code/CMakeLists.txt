@@ -132,6 +132,8 @@ if(BuildEngine)
 		"${CodeDir}/client/cl_keys.cpp"
 		"${CodeDir}/client/cl_main.cpp"
 		"${CodeDir}/client/cl_rml.cpp"
+		"${CodeDir}/client/cl_rml_font.cpp"
+		"${CodeDir}/client/cl_rml_render.cpp"
 		"${CodeDir}/client/cl_rml.h"
 		"${CodeDir}/client/cl_parse.cpp"
 		"${CodeDir}/client/cl_scrn.cpp"

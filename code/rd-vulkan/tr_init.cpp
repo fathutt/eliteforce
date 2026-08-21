@@ -2397,6 +2397,10 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.Font_StrLenPixels                      = RE_Font_StrLenPixels;
 	re.Font_DrawString                        = RE_Font_DrawString;
 	re.Font_StrLenChars                       = RE_Font_StrLenChars;
+	re.Draw2DGeometry                         = RE_Draw2DGeometry;
+	re.CreateRawImage                         = RE_CreateRawImage;
+	re.Font_Metrics                           = RE_Font_Metrics;
+	re.Font_GlyphQuads                        = RE_Font_GlyphQuads;
 	re.Language_IsAsian                       = Language_IsAsian;
 	re.Language_UsesSpaces                    = Language_UsesSpaces;
 	re.AnyLanguage_ReadCharFromString         = AnyLanguage_ReadCharFromString;

@@ -2415,6 +2415,13 @@ void		R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader, in
 void		R_DecomposeLitSort( unsigned sort, int* entityNum, shader_t** shader );
 void		R_AddLitSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
 void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
+
+// Two-dimensional meshes, in tr_mesh2d.cpp.
+qhandle_t	RE_CreateRawImage( const char *name, const byte *rgba, int width, int height );
+void		RE_Draw2DGeometry( const r2dVertex_t *verts, int numVerts,
+				const unsigned short *indexes, int numIndexes,
+				qhandle_t hShader, float offsetX, float offsetY );
+const void	*RB_Mesh2D( const void *data );
 #endif
 
 shader_t		*GeneratePermanentShader( void );
@@ -2933,6 +2940,20 @@ typedef struct stretchPicCommand_s {
 	float		s2, t2;
 } stretchPicCommand_t;
 
+// A two-dimensional mesh, with its vertices and indices in the command buffer
+// immediately after it rather than behind a pointer. Variable-length commands
+// are what R_GetCommandBuffer's byte count is for, and a pointer into caller
+// memory would be read a frame later, on the other thread, after the caller had
+// freed it.
+typedef struct mesh2DCommand_s {
+	int			commandId;
+	shader_t	*shader;
+	float		offsetX, offsetY;
+	int			numVerts;
+	int			numIndexes;
+	// r2dVertex_t[numVerts] then unsigned short[numIndexes] follow, padded.
+} mesh2DCommand_t;
+
 typedef struct rotatePicCommand_s {
 	int			commandId;
 	shader_t	*shader;
@@ -3013,6 +3034,7 @@ typedef enum {
 	RC_END_OF_LIST = 0,
 	RC_SET_COLOR,
 	RC_STRETCH_PIC,
+	RC_MESH_2D,
 	RC_SCISSOR,
 	RC_2D_SPACE,
 	RC_DISSOLVE,
