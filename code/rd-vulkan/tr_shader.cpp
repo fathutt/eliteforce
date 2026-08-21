@@ -5651,13 +5651,21 @@ static void CreateInternalShaders( void )
 	stages[0].stateBits = GLS_DEFAULT;
 	tr.defaultShader = FinishShader();
 
-	// shadow shader is just a marker
-	InitShader("<stencil shadow>", lightmapsNone, stylesDefault);
+	// A marker, and nothing but: the surface-sprite draw surf carries it so that
+	// R_AddDrawSurf has a shader to sort by, and RB_SurfaceSpritesVBO does the
+	// drawing itself.
+	//
+	// It used to be called "<stencil shadow>" and belonged to the technique of
+	// that name, which intercepted it in RB_EndSurface before it could be drawn
+	// as geometry. The sprites borrowed the marker; when the technique went, so
+	// did the intercept, and a borrowed marker with nothing watching for it is a
+	// surface that suddenly draws the default image. Hence its own name.
+	InitShader("<marker>", lightmapsNone, stylesDefault);
 	stages[0].bundle[0].image[0] = tr.defaultImage;
 	stages[0].active = qtrue;
 	stages[0].stateBits = GLS_DEFAULT;
 	shader.sort = SS_BANNER;
-	tr.shadowShader = FinishShader();
+	tr.markerShader = FinishShader();
 
 	// distortion shader is just a marker
 	InitShader("internal_distortion", lightmapsNone, stylesDefault);

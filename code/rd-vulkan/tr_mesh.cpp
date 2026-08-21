@@ -445,24 +445,10 @@ void R_AddMD3Surfaces( trRefEntity_t *ent, int entityNum ) {
 		}
 
 
-		// we will add shadows even if the main object isn't visible in the view
-
-		// stencil shadows can't do personal models unless I polyhedron clip
-		if ( !personalModel
-			&& r_shadows->integer == 2
-			&& fogNum == 0
-			&& !(ent->e.renderfx & ( RF_NOSHADOW | RF_DEPTHHACK ) )
-			&& shader->sort == SS_OPAQUE ) {
-			R_AddDrawSurf( (surfaceType_t *)surface, entityNum, tr.shadowShader, 0, 0 );
-		}
-
-		// projection shadows work fine with personal models
-		if ( r_shadows->integer == 3
-			&& fogNum == 0
-			&& (ent->e.renderfx & RF_SHADOW_PLANE )
-			&& shader->sort == SS_OPAQUE ) {
-			R_AddDrawSurf( (surfaceType_t *)surface, entityNum, tr.projectionShadowShader, 0, 0 );
-		}
+		// The two stencil techniques used to add a second and a third copy of
+		// this surface here, under tr.shadowShader and tr.projectionShadowShader.
+		// Both are gone; see the note over RB_ShadowFinish's old home in
+		// tr_shadows.cpp, which is gone with them.
 
 		// don't add third_person objects if not viewing through a portal
 		if ( !personalModel ) {

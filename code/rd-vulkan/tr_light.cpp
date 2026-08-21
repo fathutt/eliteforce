@@ -265,7 +265,6 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	// which is the only case the sum clamp at the bottom applies to.
 	qboolean		fixedLight = qfalse;
 #ifdef USE_PMLIGHT
-	vec3_t			shadowLightDir;
 #endif
 
 	// lighting calculations
@@ -357,28 +356,15 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	d = VectorLength(ent->directedLight);
 	VectorScale(ent->lightDir, d, lightDir);
 
+	// The per-pixel path draws each dynamic light in its own pass, so their
+	// contribution does not belong in this per-entity sum - which is why the
+	// loop below is skipped entirely when it is on.
+	//
+	// A second sum used to be built here, over the same lights, for the stencil
+	// shadow to aim itself by (trRefEntity_t::shadowLightDir). That technique is
+	// gone and nothing reads the field, so the loop that filled it is gone too.
 #ifdef USE_PMLIGHT
-	if (r_dlightMode->integer == 2) {
-		// only direct lights
-		// but we need to deal with shadow light direction
-		VectorCopy(lightDir, shadowLightDir);
-		if (r_shadows->integer == 2) {
-			for (i = 0; i < refdef->num_dlights; i++) {
-				dl = &refdef->dlights[i];
-				if (dl->linear) // no support for linear lights atm
-					continue;
-				VectorSubtract(dl->origin, lightOrigin, dir);
-				d = VectorNormalize(dir);
-				power = DLIGHT_AT_RADIUS * (dl->radius * dl->radius);
-				if (d < DLIGHT_MINIMUM_RADIUS) {
-					d = DLIGHT_MINIMUM_RADIUS;
-				}
-				d = power / (d * d);
-				VectorMA(shadowLightDir, d, dir, shadowLightDir);
-			}
-		} // if ( r_shadows->integer == 2 )
-	}  // if ( r_dlightMode->integer == 2 )
-	else
+	if (r_dlightMode->integer != 2)
 #endif
 	{
 		for (i = 0; i < refdef->num_dlights; i++) {
@@ -470,14 +456,6 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 	ent->modelLightDir[1] = DotProduct( lightDir, ent->e.axis[1] );
 	ent->modelLightDir[2] = DotProduct( lightDir, ent->e.axis[2] );
 
-#ifdef USE_PMLIGHT
-	if (r_shadows->integer == 2 && r_dlightMode->integer == 2) {
-		VectorNormalize(shadowLightDir);
-		ent->shadowLightDir[0] = DotProduct(shadowLightDir, ent->e.axis[0]);
-		ent->shadowLightDir[1] = DotProduct(shadowLightDir, ent->e.axis[1]);
-		ent->shadowLightDir[2] = DotProduct(shadowLightDir, ent->e.axis[2]);
-	}
-#endif
 }
 
 /*

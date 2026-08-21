@@ -430,13 +430,6 @@ typedef enum {
 
 } Vk_Shader_Type;
 
-// used with cg_shadows == 2
-typedef enum {
-	SHADOW_DISABLED,
-	SHADOW_EDGES,
-	SHADOW_FS_QUAD,
-} Vk_Shadow_Phase;
-
 typedef enum {
 	TRIANGLE_LIST = 0,
 	TRIANGLE_STRIP,
@@ -505,7 +498,6 @@ typedef struct {
 	qboolean				depth_only;
 
 	Vk_Shader_Type			shader_type;	
-	Vk_Shadow_Phase			shadow_phase;
 	Vk_Primitive_Topology	primitives;
 	uint32_t				surface_sprite_flags;
 
@@ -1144,8 +1136,6 @@ typedef struct {
 
 		// dim 0: 0 - front side, 1 - back size
 		// dim 1: 0 - normal view, 1 - mirror view
-		uint32_t shadow_volume_pipelines[2][2];
-		uint32_t shadow_finish_pipeline;
 
 		// dim 0 is based on fogPass_t: 0 - corresponds to FP_EQUAL, 1 - corresponds to FP_LE.
 		// dim 1 is directly a cullType_t enum value.

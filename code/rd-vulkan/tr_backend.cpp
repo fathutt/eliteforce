@@ -1766,7 +1766,6 @@ const void	*RB_DrawSurfs( const void *data ) {
 #endif
 
 	RB_DrawSun( 0.1f, tr.sunShader );
-	RB_ShadowFinish();
 	RB_RenderFlares();
 
 #ifdef USE_PMLIGHT

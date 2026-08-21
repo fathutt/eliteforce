@@ -133,7 +133,6 @@ cvar_t	*r_distanceCull;
 cvar_t	*r_vertexLight;
 cvar_t	*r_uiFullScreen;
 cvar_t	*r_shadows;
-cvar_t	*r_shadowRange;
 
 
 cvar_t	*r_flares;
@@ -1397,8 +1396,14 @@ void R_Register( void )
 	r_printShaders						= Cvar_Get( "r_printShaders",					"0",						CVAR_NONE,
 											"print the name of every explicitly defined material as it is found" );
 	r_noportals							= Cvar_Get( "r_noportals",						"0",						CVAR_NONE, "" );
-	r_shadows							= Cvar_Get( "cg_shadows",						"1",						CVAR_NONE, "" );
-	r_shadowRange						= Cvar_Get( "r_shadowRange",						"1000",						CVAR_NONE, "" );
+	// 0 or 1. Two and three named the stencil volume and the flattened
+	// projection, and both are gone; see tr_shadows.cpp, which is now a note
+	// about what used to be in it. Clamped rather than left open, because a cvar
+	// whose old values are still accepted and now do nothing is a cvar people
+	// will keep setting.
+	r_shadows							= Cvar_Get( "cg_shadows",						"1",						CVAR_NONE,
+											"blob shadow under characters where there is no light to cast one" );
+	Cvar_CheckRange( r_shadows, 0, 1, qtrue );
 	r_marksOnTriangleMeshes				= Cvar_Get( "r_marksOnTriangleMeshes",			"0",						CVAR_ARCHIVE_ND, "" );
 	r_aspectCorrectFonts				= Cvar_Get( "r_aspectCorrectFonts",				"0",						CVAR_ARCHIVE, "" );
 	cl_ratioFix							= Cvar_Get( "cl_ratioFix",						"1",						CVAR_ARCHIVE, "" );

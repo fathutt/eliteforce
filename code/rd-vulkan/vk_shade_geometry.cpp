@@ -1447,7 +1447,7 @@ void ComputeColors( const int b, color4ub_t *dest, const shaderStage_t *pStage, 
 	}
 #endif
 
-	if (tess.shader != tr.projectionShadowShader && tess.shader != tr.shadowShader &&
+	if (tess.shader != tr.projectionShadowShader && tess.shader != tr.markerShader &&
 		(backEnd.currentEntity->e.renderfx & (RF_DISINTEGRATE1 | RF_DISINTEGRATE2)))
 	{
 		RB_CalcDisintegrateColors( (unsigned char*) dest );

@@ -2914,9 +2914,10 @@ static qboolean _PlayerShadow( const vec3_t origin, const float orientation, flo
 
 	*shadowPlane = trace.endpos[2] + 1;
 
-	if ( cg_shadows.integer != 1 ) {	// no mark for stencil or projection shadows
-		return qtrue;
-	}
+	// cg_shadows is 0 or 1 now: the two stencil techniques are gone from the
+	// renderer, and this condition used to be the place that decided a blob mark
+	// was wanted INSTEAD of one of them. Reaching here with zero is impossible -
+	// CG_PlayerShadow returned already - so the mark is always wanted.
 
 	// fade the shadow out with height
 	alpha = 1.0 - trace.fraction;
@@ -4883,10 +4884,8 @@ void CG_Player( centity_t *cent ) {
 		// add the shadow
 		shadow = CG_PlayerShadow( cent, &shadowPlane );
 
-		if ( (cg_shadows.integer == 2) || (cg_shadows.integer == 3 && shadow) )
-		{
-			ent.renderfx |= RF_SHADOW_PLANE;
-		}
+		// RF_SHADOW_PLANE was set here for the stencil techniques. Nothing in
+		// the renderer reads it now.
 		ent.renderfx |= RF_LIGHTING_ORIGIN;			// use the same origin for all
 		if ( cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT )
 		{
@@ -5032,10 +5031,8 @@ Ghoul2 Insert Start
 			ent.renderfx = RF_THIRD_PERSON;			// only draw in mirrors
 		}
 
-		if ( (cg_shadows.integer == 2) || (cg_shadows.integer == 3 && shadow) )
-		{
-			ent.renderfx |= RF_SHADOW_PLANE;
-		}
+		// RF_SHADOW_PLANE was set here for the stencil techniques. Nothing in
+		// the renderer reads it now.
 		ent.shadowPlane = shadowPlane;
 		ent.renderfx |= RF_LIGHTING_ORIGIN;			// use the same origin for all
 		if ( cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT )
@@ -5664,10 +5661,6 @@ Ghoul2 Insert End
 		}
 	}
 
-	if ( (cg_shadows.integer == 2) || (cg_shadows.integer == 3 && shadow) )
-	{
-		renderfx |= RF_SHADOW_PLANE;
-	}
 	renderfx |= RF_LIGHTING_ORIGIN;			// use the same origin for all
 	if ( cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT )
 	{

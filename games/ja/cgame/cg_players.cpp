@@ -3516,9 +3516,10 @@ static qboolean _PlayerShadow( const vec3_t origin, const float orientation, flo
 
 	*shadowPlane = trace.endpos[2] + 1;
 
-	// no mark for stencil or projection shadows
-	if ( cg_shadows.integer == 1
-		|| (in_camera && cg_shadows.integer == 2) )//don't want stencil shadows during a cinematic
+	// cg_shadows is 0 or 1 now: the two stencil techniques are gone from the
+	// renderer, and this condition used to be the place that decided a blob mark
+	// was wanted INSTEAD of one of them.
+	if ( cg_shadows.integer == 1 )
 	{
 		// fade the shadow out with height
 		alpha = 1.0 - trace.fraction;
@@ -4721,7 +4722,9 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		}
 		else
 		{
-			if (cg_renderToTextureFX.integer && cg_shadows.integer != 2 && cgs.glconfig.stencilBits >= 4)
+			// The stencil condition that used to be here is gone with the
+			// technique; what is left is what this branch actually needs.
+			if (cg_renderToTextureFX.integer && cgs.glconfig.stencilBits >= 4)
 			{
 				cgi_R_SetRefractProp(1.0f, 0.0f, qfalse, qfalse); //don't need to do this every frame.. but..
 				ent->customShader = 2; //crazy "refractive" shader
@@ -7165,15 +7168,8 @@ Ghoul2 Insert Start
 		{//ghost!
 			ent.renderfx = RF_THIRD_PERSON;			// only draw in mirrors
 		}
-		else if (cg_shadows.integer == 2 && (ent.renderfx & RF_THIRD_PERSON))
-		{ //show stencil shadow in first person now because we can -rww
-			ent.renderfx |= RF_SHADOW_ONLY;
-		}
-
-		if ( (cg_shadows.integer == 2 && !in_camera) || (cg_shadows.integer == 3 && shadow) )
-		{
-			ent.renderfx |= RF_SHADOW_PLANE;
-		}
+		// RF_SHADOW_ONLY and RF_SHADOW_PLANE were set here for the stencil
+		// techniques. Nothing in the renderer reads either of them now.
 		ent.shadowPlane = shadowPlane;
 		ent.renderfx |= RF_LIGHTING_ORIGIN;			// use the same origin for all
 		if ( cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT )
@@ -8257,10 +8253,6 @@ Ghoul2 Insert End
 		}
 	}
 
-	if ( (cg_shadows.integer == 2) || (cg_shadows.integer == 3 && shadow) )
-	{
-		renderfx |= RF_SHADOW_PLANE;
-	}
 	renderfx |= RF_LIGHTING_ORIGIN;			// use the same origin for all
 	if ( cent->gent->NPC && cent->gent->NPC->scriptFlags & SCF_MORELIGHT )
 	{

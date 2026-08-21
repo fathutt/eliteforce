@@ -1402,39 +1402,13 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 #endif
     }
     depth_stencil_state.depthBoundsTestEnable = VK_FALSE;
-    depth_stencil_state.stencilTestEnable = (def->shadow_phase != SHADOW_DISABLED) ? VK_TRUE : VK_FALSE;
+
+    // Never. The stencil buffer had exactly one reader in this renderer - the
+    // shadow volumes - and it has none now. The field stays zeroed by the memset
+    // above; naming it here is what says that is deliberate.
+    depth_stencil_state.stencilTestEnable = VK_FALSE;
     depth_stencil_state.minDepthBounds = 0.0f;
     depth_stencil_state.maxDepthBounds = 1.0f;
-
-    if ( def->shadow_phase == SHADOW_EDGES )
-    {
-        depth_stencil_state.front.failOp = VK_STENCIL_OP_KEEP;
-        depth_stencil_state.front.passOp = (def->face_culling == CT_FRONT_SIDED) ? VK_STENCIL_OP_INCREMENT_AND_CLAMP : VK_STENCIL_OP_DECREMENT_AND_CLAMP;
-        depth_stencil_state.front.depthFailOp = VK_STENCIL_OP_KEEP;
-        depth_stencil_state.front.compareOp = VK_COMPARE_OP_ALWAYS;
-        depth_stencil_state.front.compareMask = 255;
-        depth_stencil_state.front.writeMask = 255;
-        depth_stencil_state.front.reference = 0;
-
-        depth_stencil_state.back = depth_stencil_state.front;
-    }
-    else if ( def->shadow_phase == SHADOW_FS_QUAD )
-    {
-        depth_stencil_state.front.failOp = VK_STENCIL_OP_KEEP;
-        depth_stencil_state.front.passOp = VK_STENCIL_OP_KEEP;
-        depth_stencil_state.front.depthFailOp = VK_STENCIL_OP_KEEP;
-        depth_stencil_state.front.compareOp = VK_COMPARE_OP_NOT_EQUAL;
-        depth_stencil_state.front.compareMask = 255;
-        depth_stencil_state.front.writeMask = 255;
-        depth_stencil_state.front.reference = 0;
-
-        depth_stencil_state.back = depth_stencil_state.front;
-    }
-    else
-    {
-        Com_Memset(&depth_stencil_state.front, 0, sizeof(depth_stencil_state.front));
-        Com_Memset(&depth_stencil_state.back, 0, sizeof(depth_stencil_state.back));
-    }
 
     // attachment color blending state
     Com_Memset(&attachment_blend_state, 0, sizeof(attachment_blend_state));
@@ -1444,7 +1418,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         attachment_blend_state.blendEnable = VK_FALSE;
     }
 
-    if ( def->depth_only || def->shadow_phase == SHADOW_EDGES || def->shader_type == TYPE_DOT ) {
+    if ( def->depth_only || def->shader_type == TYPE_DOT ) {
         attachment_blend_state.colorWriteMask = 0;
     }
     else {
@@ -2240,41 +2214,10 @@ void vk_alloc_persistent_pipelines( void )
     }
 
     vk_debug("Create Q3 stencil shadows pipeline \n");
-    {
-        {
-            cullType_t cull_types[2] = { CT_FRONT_SIDED, CT_BACK_SIDED };
-            qboolean mirror_flags[2] = { qfalse, qtrue };
-            int i, j;
-
-            Com_Memset(&def, 0, sizeof(def));
-            def.polygon_offset = qfalse;
-            def.state_bits = 0;
-            def.shader_type = TYPE_SINGLE_TEXTURE;
-            def.shadow_phase = SHADOW_EDGES;
-
-            for (i = 0; i < 2; i++)
-            {
-                def.face_culling = cull_types[i];
-                for (j = 0; j < 2; j++){
-                    def.mirror = mirror_flags[j];
-                    vk.std_pipeline.shadow_volume_pipelines[i][j] = vk_find_pipeline_ext(0, &def, r_shadows->integer ? qtrue : qfalse);
-                }
-            }
-        }
-
-        {
-            Com_Memset(&def, 0, sizeof(def));
-            def.face_culling = CT_FRONT_SIDED;
-            def.polygon_offset = qfalse;
-            def.state_bits = GLS_DEPTHMASK_TRUE | GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO;
-            def.shader_type = TYPE_SINGLE_TEXTURE;
-            def.mirror = qfalse;
-            def.shadow_phase = SHADOW_FS_QUAD;
-            def.primitives = TRIANGLE_STRIP;
-            vk.std_pipeline.shadow_finish_pipeline = vk_find_pipeline_ext(0, &def, r_shadows->integer ? qtrue : qfalse);
-        }
-    }
-
+    // Five pipelines used to be built here: four shadow-volume ones, front and
+    // back sided times mirrored and not, and one full-screen quad that darkened
+    // whatever the stencil buffer had marked. All of them are gone with the
+    // technique; see tr_shadows.cpp for what it was and why.
 
     vk_debug("Create fog and dlights pipeline \n");
     {

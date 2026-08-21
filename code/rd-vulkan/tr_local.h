@@ -243,7 +243,6 @@ typedef struct trRefEntity_s {
 	vec3_t		directedLight;
 
 #ifdef USE_PMLIGHT
-	vec3_t		shadowLightDir;	// normalized direction towards light
 #endif
 	qboolean	intShaderTime;
 } trRefEntity_t;
@@ -1961,7 +1960,7 @@ typedef struct trGlobals_s {
 	shader_t				*defaultShader;
 	shader_t				*whiteShader;
 	shader_t				*cinematicShader;
-	shader_t				*shadowShader;
+	shader_t				*markerShader;	// carried by draw surfs that draw themselves
 	shader_t				*distortionShader;
 	shader_t				*projectionShadowShader;
 
@@ -2260,7 +2259,7 @@ extern	cvar_t	*r_weldModelNormalsAngle;	// how wide a join still counts as smoot
 extern	cvar_t	*r_shownormals;			// draws wireframe normals
 extern	cvar_t	*r_clear;				// force screen clear every frame
 
-extern	cvar_t	*r_shadows;				// controls shadows: 0 = none, 1 = blur, 2 = stencil, 3 = black planar projection
+extern	cvar_t	*r_shadows;				// 0 none, 1 blob mark. 2 and 3 were the stencil techniques
 extern	cvar_t	*r_flares;				// light flares
 //extern	cvar_t	*r_flareSize;			// light flare size
 //extern cvar_t	*r_flareFade;
@@ -2661,8 +2660,10 @@ SHADOWS
 
 ============================================================
 */
-void RB_ShadowTessEnd( void );
-void RB_ShadowFinish( void );
+// Both stencil shadow entry points are gone, and so is tr_shadows.cpp.
+// RB_ProjectionShadowDeform stays: `deformVertexes projectionShadow` is a
+// material keyword any map can carry, and a keyword the parser accepts and the
+// back end ignores is worse than one that does something.
 void RB_ProjectionShadowDeform( void );
 
 /*
