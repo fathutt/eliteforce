@@ -327,6 +327,38 @@ static VkFormat get_depth_format( VkPhysicalDevice physical_device ) {
     return VK_FORMAT_UNDEFINED; // never get here
 }
 
+// The shadow map's format, which is not the scene's.
+//
+// A shadow map is depth and only depth: nothing stencils against it and nothing
+// blends into it, so it does not take the scene's depth-stencil format. Two
+// reasons that matters, and the second is the one that bites.
+//
+// It is smaller - D32 or D16 against D24S8 - and it is SAMPLED. A view used as
+// a depth-stencil attachment carries both aspects when the format has both, and
+// a view used for sampling may carry only one, so a combined format means two
+// views of one image and a rule to remember about which is which. A format with
+// no stencil in it has one view and no rule.
+static VkFormat get_shadow_format( VkPhysicalDevice physical_device ) {
+    VkFormatProperties  props;
+    VkFormat            formats[2] = { VK_FORMAT_D32_SFLOAT, VK_FORMAT_D16_UNORM };
+    const VkFormatFeatureFlags want =
+        VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT |
+        VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+    uint32_t i;
+
+    for ( i = 0; i < ARRAY_LEN( formats ); i++ ) {
+        vkGetPhysicalDeviceFormatProperties( physical_device, formats[i], &props );
+        if ( ( props.optimalTilingFeatures & want ) == want ) {
+            return formats[i];
+        }
+    }
+
+    // D16_UNORM is required of every implementation as a depth attachment, so
+    // arriving here means it cannot be sampled - which is a device that cannot
+    // have shadow maps at all rather than one that needs a third format tried.
+    return VK_FORMAT_UNDEFINED;
+}
+
 static qboolean vk_blit_enabled( VkPhysicalDevice physical_device, const VkFormat srcFormat, const VkFormat dstFormat )
 {
     VkFormatProperties formatProps;
@@ -444,6 +476,7 @@ qboolean vk_select_surface_format( VkPhysicalDevice physical_device, VkSurfaceKH
 {
     vk.color_format		= get_hdr_format(vk.base_format.format);
     vk.depth_format		= get_depth_format(physical_device);
+    vk.shadow_format	= get_shadow_format(physical_device);
     vk.bloom_format		= vk.base_format.format;
     vk.capture_format	= VK_FORMAT_R8G8B8A8_UNORM;
     vk.blitEnabled		= vk_blit_enabled(physical_device, vk.color_format, vk.capture_format);

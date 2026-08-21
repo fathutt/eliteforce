@@ -266,6 +266,7 @@ cvar_t	*r_dlightIntensity;
 cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
 cvar_t	*r_fakeLightVolumes;
+cvar_t	*r_shadowMapSize;
 cvar_t	*r_roundImagesDown;
 cvar_t	*r_nomip;
 #ifdef USE_VK_PBR
@@ -983,6 +984,13 @@ void R_Register( void )
 	// why this is a cvar rather than a build option: the one person who can
 	// reproduce the fault it exists to test installs an artifact and does not
 	// build.
+	// The shadow map is an attachment, so its size is fixed when attachments are
+	// made. Latched for the same reason r_uploadQueue is: what it decides is
+	// created once and lives as long as the device.
+	r_shadowMapSize						= Cvar_Get( "r_shadowMapSize",						"1024",						CVAR_ARCHIVE_ND|CVAR_LATCH,
+											"resolution of the shadow map, one side in pixels" );
+	Cvar_CheckRange( r_shadowMapSize, 256, 4096, qtrue );
+
 	// Decided per draw rather than at shader load, deliberately: that is what
 	// lets one run draw the same room both ways and subtract the two frames.
 	// r_liquids is the precedent and the reason is the same.

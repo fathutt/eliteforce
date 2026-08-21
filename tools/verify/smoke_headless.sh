@@ -2516,6 +2516,13 @@ fi
 
 require 'selected physical device'
 require 'VK_RENDERER:'
+# The shadow map exists, and at the size it was asked for.
+#
+# Nothing draws into it yet, which is exactly why this line is checked: an
+# attachment, a render pass and a framebuffer that nothing uses are invisible in
+# every frame this bench takes, and the way they are noticed missing is here.
+require 'Vulkan: shadow map 1024x1024'
+
 # Which upload path this run took, and the lane that turns it off says so here.
 # Without this the no-queue lane would pass with the queue still on - a check
 # that cannot fail, which this bench has already paid for once.

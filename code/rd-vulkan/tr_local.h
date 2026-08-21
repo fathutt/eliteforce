@@ -2301,6 +2301,7 @@ extern cvar_t	*r_dlightMethod;		// 0 - CPU, 1 - GPU
 extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
 extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
+extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
 extern cvar_t	*r_dlightScale;			// 0.1 - 1.0
 extern cvar_t	*r_dlightIntensity;		// 0.1 - 1.0
 #endif

@@ -686,6 +686,37 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 		}
 
+		// shadow map
+		//
+		// Its own sampler, and every field of it is a decision rather than a
+		// copy. CLAMP_TO_BORDER with a white border, because a fragment outside
+		// the light's view is not in shadow - it is outside, and the depth it
+		// would compare against has to be the far plane rather than whatever
+		// the edge texel happens to hold. LINEAR because a depth compare
+		// sampler filters the RESULT of the comparison rather than the depth,
+		// which is the cheapest softening there is; nothing compares against it
+		// yet, and this is where that will be switched on.
+		if ( vk.shadowMapActive )
+		{
+			Vk_Sampler_Def shd;
+
+			Com_Memset( &shd, 0, sizeof( shd ) );
+			shd.gl_mag_filter = shd.gl_min_filter = GL_LINEAR;
+			shd.address_mode = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
+			shd.max_lod_1_0 = qtrue;
+			shd.noAnisotropy = qtrue;
+			shd.whiteBorder = qtrue;
+
+			info.sampler = vk_find_sampler( &shd );
+			info.imageView = vk.shadowMap.depth_image_view;
+			info.imageLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+			desc.dstSet = vk.shadowMap.descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+			info.sampler = vk_find_sampler( &sd );
+		}
+
 		// screenmap
 		sd.gl_mag_filter = sd.gl_min_filter = GL_LINEAR;
 		sd.max_lod_1_0 = qfalse;
@@ -880,6 +911,10 @@ void vk_init_descriptors( void ) {
 		// refraction
 		if ( vk.refractionActive )
 			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.refraction_extract_descriptor ) );
+
+		// shadow map
+		if ( vk.shadowMapActive )
+			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.shadowMap.descriptor ) );
 
 		// bloom images
 		if ( vk.bloomActive ) {

@@ -745,6 +745,19 @@ void vk_initialize( void )
 	// copyable at all, and that is fixed when the attachment is created.
 	vk.softParticlesActive = r_softParticles->integer ? qtrue : qfalse;
 
+	// The shadow map exists unless the device cannot sample a depth image at
+	// all. There is no cvar to switch it off, and there should not be one yet:
+	// nothing draws into it, so what a cvar would be switching off is a
+	// megabyte - and the moment there IS something to switch off, the honest
+	// knob is "how many lights cast shadows" and not "does the target exist".
+	vk.shadowMapActive = (qboolean)( vk.shadow_format != VK_FORMAT_UNDEFINED );
+	vk.shadowMap.size = r_shadowMapSize->integer;
+
+	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %s\n",
+		vk.shadowMapActive ? va( "%ix%i, %s", vk.shadowMap.size, vk.shadowMap.size,
+			vk.shadow_format == VK_FORMAT_D32_SFLOAT ? "D32" : "D16" )
+			: "unavailable, no sampleable depth format" );
+
 	// Latched, and one cvar for all three: they are the same lever, and a
 	// bisect that has to remember which of three names to try is a worse lever.
 	vk.vboWorldActive = r_vbo->integer ? qtrue : qfalse;

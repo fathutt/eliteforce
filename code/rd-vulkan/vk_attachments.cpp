@@ -304,6 +304,52 @@ static void create_depth_attachment( uint32_t width, uint32_t height, VkSampleCo
     vk_add_attachment_desc( *image, image_view, desc.usage, &memory_requirements, vk.depth_format, image_aspect_flags, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_VIEW_TYPE_2D, 1 );
 }
 
+// The shadow map: one square depth image, written from a light's point of view
+// and read as a texture.
+//
+// Not the same call as create_depth_attachment, and the differences are the
+// point. Its format has no stencil in it, so one view serves both as the
+// attachment and as the texture. It is never transient - the whole purpose is
+// that it survives the pass that wrote it. And it is SAMPLED, which the scene's
+// depth buffer is only when soft particles want a copy of it.
+static void create_shadow_attachment( uint32_t size )
+{
+    VkImageCreateInfo       desc;
+    VkMemoryRequirements    memory_requirements;
+
+    vk_debug( "Create shadow map: %d x %d. \n", size, size );
+
+    desc.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+    desc.pNext = NULL;
+    desc.flags = 0;
+    desc.imageType = VK_IMAGE_TYPE_2D;
+    desc.format = vk.shadow_format;
+    desc.extent.width = size;
+    desc.extent.height = size;
+    desc.extent.depth = 1;
+    desc.mipLevels = 1;
+    desc.arrayLayers = 1;
+    desc.samples = VK_SAMPLE_COUNT_1_BIT;
+    desc.tiling = VK_IMAGE_TILING_OPTIMAL;
+    desc.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    desc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    desc.queueFamilyIndexCount = 0;
+    desc.pQueueFamilyIndices = NULL;
+    desc.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+    VK_CHECK( vkCreateImage( vk.device, &desc, NULL, &vk.shadowMap.depth_image ) );
+
+    vk_get_image_memory_requirements( vk.shadowMap.depth_image, &memory_requirements );
+
+    // Left in DEPTH_STENCIL_READ_ONLY_OPTIMAL rather than the attachment
+    // layout: this image spends most of its life being read, the pass that
+    // writes it says so in its own attachment description, and a layout that
+    // matches the pass's final one is one transition that never has to happen.
+    vk_add_attachment_desc( vk.shadowMap.depth_image, &vk.shadowMap.depth_image_view, desc.usage,
+        &memory_requirements, vk.shadow_format, VK_IMAGE_ASPECT_DEPTH_BIT,
+        VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_VIEW_TYPE_2D, 1 );
+}
+
 void vk_create_attachments( void )
 {
     uint32_t i;
@@ -384,6 +430,15 @@ void vk_create_attachments( void )
         create_depth_attachment( vk.screenMapWidth, vk.screenMapHeight, (VkSampleCountFlagBits)vk.screenMapSamples,
             &vk.screenMap.depth_image, &vk.screenMap.depth_image_view, qtrue );
         
+        // The shadow map. Made whether or not anything is casting a shadow yet:
+        // a megabyte at the default size against a descriptor that would
+        // otherwise point at nothing, and this renderer has already paid once
+        // for an attachment that existed only when a cvar said so - see the
+        // note beside the dynamic glow descriptors.
+        if ( vk.shadowMapActive ) {
+            create_shadow_attachment( vk.shadowMap.size );
+        }
+
         // refraction
         if ( vk.refractionActive )
 		{
@@ -608,6 +663,13 @@ void vk_destroy_attachments( void )
         vkDestroyImageView(vk.device, vk.scene_color_image_view, NULL);
         vk.scene_color_image = VK_NULL_HANDLE;
         vk.scene_color_image_view = VK_NULL_HANDLE;
+    }
+
+    if (vk.shadowMap.depth_image) {
+        vkDestroyImage(vk.device, vk.shadowMap.depth_image, NULL);
+        vkDestroyImageView(vk.device, vk.shadowMap.depth_image_view, NULL);
+        vk.shadowMap.depth_image = VK_NULL_HANDLE;
+        vk.shadowMap.depth_image_view = VK_NULL_HANDLE;
     }
 
     if (vk.scene_depth_image) {

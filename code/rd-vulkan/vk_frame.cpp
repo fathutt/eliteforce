@@ -361,6 +361,76 @@ void vk_create_render_passes()
         VK_SET_OBJECT_NAME( vk.render_pass.depth_resolve, "render pass - depth resolve", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
     }
 
+    // The shadow map pass: one depth attachment and no colour at all.
+    //
+    // That is the whole of it, and it is worth saying why nothing else is
+    // needed. The pass draws the same geometry the depth pre-pass draws, from
+    // the light instead of the camera, and what it wants out is the distance to
+    // the nearest thing along each of the light's rays. A colour attachment
+    // would be a second thing to clear, store and never read.
+    //
+    // It clears on entry and stores on exit, and it leaves the image in
+    // DEPTH_STENCIL_READ_ONLY_OPTIMAL - which is where the attachment was
+    // created, so between one light's pass and the next there is no transition
+    // to make.
+    if ( vk.shadowMapActive )
+    {
+        VkAttachmentDescription shadow_attachment;
+        VkAttachmentReference   shadow_ref;
+        VkSubpassDescription    shadow_subpass;
+        VkRenderPassCreateInfo  shadow_desc;
+        VkSubpassDependency     shadow_deps[2];
+
+        shadow_attachment.flags = 0;
+        shadow_attachment.format = vk.shadow_format;
+        shadow_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+        shadow_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        shadow_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        shadow_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+        shadow_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        shadow_attachment.initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+        shadow_attachment.finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+
+        shadow_ref.attachment = 0;
+        shadow_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+        Com_Memset( &shadow_subpass, 0, sizeof( shadow_subpass ) );
+        shadow_subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+        shadow_subpass.pDepthStencilAttachment = &shadow_ref;
+
+        // Both directions, because this image is read by the pass before and
+        // the pass after: whoever sampled it last has to be finished before the
+        // depth writes start, and the depth writes have to be finished before
+        // anybody samples it again.
+        shadow_deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+        shadow_deps[0].dstSubpass = 0;
+        shadow_deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        shadow_deps[0].dstStageMask = VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+        shadow_deps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        shadow_deps[0].dstAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        shadow_deps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+        shadow_deps[1].srcSubpass = 0;
+        shadow_deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+        shadow_deps[1].srcStageMask = VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+        shadow_deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+        shadow_deps[1].srcAccessMask = VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        shadow_deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+        shadow_deps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+        Com_Memset( &shadow_desc, 0, sizeof( shadow_desc ) );
+        shadow_desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+        shadow_desc.attachmentCount = 1;
+        shadow_desc.pAttachments = &shadow_attachment;
+        shadow_desc.subpassCount = 1;
+        shadow_desc.pSubpasses = &shadow_subpass;
+        shadow_desc.dependencyCount = 2;
+        shadow_desc.pDependencies = shadow_deps;
+
+        VK_CHECK( vkCreateRenderPass( device, &shadow_desc, NULL, &vk.render_pass.shadow ) );
+        VK_SET_OBJECT_NAME( vk.render_pass.shadow, "render pass - shadow map", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+    }
+
     if ( vk.bloomActive || vk.dglowActive )
     {
         // color buffer
@@ -765,6 +835,18 @@ void vk_create_framebuffers()
         VK_SET_OBJECT_NAME(vk.framebuffers.depth_resolve, "framebuffer - depth resolve", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
     }
 
+    // shadow map
+    if ( vk.shadowMapActive ) {
+        desc.renderPass = vk.render_pass.shadow;
+        desc.attachmentCount = 1;
+        desc.width = vk.shadowMap.size;
+        desc.height = vk.shadowMap.size;
+        attachments[0] = vk.shadowMap.depth_image_view;
+
+        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.shadow ) );
+        VK_SET_OBJECT_NAME( vk.framebuffers.shadow, "framebuffer - shadow map", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
+    }
+
     // screenmap
     desc.renderPass = vk.render_pass.screenmap;
     desc.attachmentCount = 2;
@@ -963,6 +1045,11 @@ void vk_destroy_render_passes( void )
         vk.render_pass.post_depth = VK_NULL_HANDLE;
     }
 
+    if ( vk.render_pass.shadow != VK_NULL_HANDLE ) {
+        vkDestroyRenderPass( vk.device, vk.render_pass.shadow, NULL );
+        vk.render_pass.shadow = VK_NULL_HANDLE;
+    }
+
     if ( vk.render_pass.depth_resolve != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.depth_resolve, NULL );
         vk.render_pass.depth_resolve = VK_NULL_HANDLE;
@@ -1031,6 +1118,11 @@ void vk_destroy_framebuffers( void )
     if ( vk.framebuffers.refraction.extract != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer( vk.device, vk.framebuffers.refraction.extract, NULL );
         vk.framebuffers.refraction.extract = VK_NULL_HANDLE;
+    }
+
+    if ( vk.framebuffers.shadow != VK_NULL_HANDLE ) {
+        vkDestroyFramebuffer( vk.device, vk.framebuffers.shadow, NULL );
+        vk.framebuffers.shadow = VK_NULL_HANDLE;
     }
 
     if ( vk.framebuffers.depth_resolve != VK_NULL_HANDLE ) {

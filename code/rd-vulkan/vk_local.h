@@ -561,6 +561,16 @@ typedef struct {
 
 	qboolean max_lod_1_0; // fixed 1.0 lod
 	qboolean noAnisotropy;
+
+	// What is outside the image, when the address mode says to ask.
+	//
+	// Every sampler in this renderer wanted transparent black until the shadow
+	// map, which wants the opposite and for a reason: a fragment outside the
+	// light's view is not in shadow, it is OUTSIDE, and the depth it compares
+	// against has to read as "nothing was in the way" - which for a depth image
+	// is one, not zero. Black there puts the whole world outside a spotlight
+	// into darkness, which looks exactly like a working shadow.
+	qboolean whiteBorder;
 } Vk_Sampler_Def;
 
 struct Image_Upload_Data  {
@@ -790,6 +800,24 @@ typedef struct {
 	VkDescriptorSet brdflut_image_descriptor;
 #endif
 
+	// The shadow map: one depth image, rendered from a light and read as a
+	// texture. One is enough because the per-pixel light path draws ONE light
+	// per pass - each dlight_t has its own list of lit surfaces and
+	// light_frag.tmpl knows exactly one lightPos - so the map is filled and
+	// sampled inside that light's pass and reused by the next. No atlas, no
+	// array, no index in the shader; that is the piece of luck in this
+	// renderer's architecture and it is why this is five small steps.
+	struct {
+		VkImage			depth_image;
+		VkImageView		depth_image_view;
+		VkDescriptorSet	descriptor;
+
+		// Square, side from r_shadowMapSize. Kept here rather than read from
+		// the cvar at use, because the image was made at this size and a cvar
+		// that changed underneath would describe an image that is not there.
+		uint32_t		size;
+	} shadowMap;
+
 	// screenmap
 	struct {
 		VkImage			depth_image;
@@ -833,6 +861,7 @@ typedef struct {
 		// Turns the depth attachment into a sampled single-sample image, so a
 		// transparent surface can ask how far away what is behind it is.
 		VkRenderPass depth_resolve;
+		VkRenderPass shadow;
 
 		// Same attachments as main and the same load ops as the refraction
 		// extract - colour and depth both loaded, depth stored. What resumes
@@ -880,6 +909,7 @@ typedef struct {
 		} refraction;
 
 		VkFramebuffer depth_resolve;
+		VkFramebuffer shadow;
 
 		struct {
 			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
@@ -1118,6 +1148,11 @@ typedef struct {
 	float maxLod;
 
 	VkFormat depth_format;
+
+	// Depth only, no stencil, and sampled. VK_FORMAT_UNDEFINED on a device that
+	// cannot sample a depth image at all, which is what switches shadow maps
+	// off rather than a cvar. See get_shadow_format.
+	VkFormat shadow_format;
 	VkFormat color_format;
 	VkFormat bloom_format;
 	VkFormat capture_format;
@@ -1134,6 +1169,11 @@ typedef struct {
 #endif
 	qboolean refractionActive;
 	qboolean softParticlesActive;
+
+	// Whether a shadow map exists at all. Not a cvar: it is off when the device
+	// cannot sample a depth image, which is a fact about the machine and not a
+	// preference. See get_shadow_format.
+	qboolean shadowMapActive;
 
 	qboolean	offscreenRender;
 	qboolean	windowAdjusted;

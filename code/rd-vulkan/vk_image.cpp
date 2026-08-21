@@ -483,7 +483,8 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 	desc.compareOp = VK_COMPARE_OP_ALWAYS;
 	desc.minLod = 0.0f;
 	desc.maxLod = (maxLod == vk.maxLod) ? VK_LOD_CLAMP_NONE : maxLod;
-	desc.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+	desc.borderColor = def->whiteBorder
+		? VK_BORDER_COLOR_FLOAT_OPAQUE_WHITE : VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
 	desc.unnormalizedCoordinates = VK_FALSE;
 	VK_CHECK(vkCreateSampler(vk.device, &desc, NULL, &sampler));
 	VK_SET_OBJECT_NAME(sampler, va("image sampler %i", vk.samplers.count), VK_DEBUG_REPORT_OBJECT_TYPE_SAMPLER_EXT);
