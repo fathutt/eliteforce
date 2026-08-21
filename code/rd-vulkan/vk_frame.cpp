@@ -123,51 +123,203 @@ void vk_destroy_sync_primitives( void )
 	vk.image_uploaded = VK_NULL_HANDLE;
 }
 
-void vk_create_render_passes()
+
+// One row of the scene-pass table.
+//
+// Six render passes share the main framebuffer's attachments - colour, depth
+// and, when multisampling is on, the multisampled colour - and differ in
+// nothing but their load and store ops. Written out longhand they were six
+// copy-paste blocks mutating one attachments[] array in sequence, so what any
+// one pass ended up with depended on which block ran before it. That is how
+// the shadow pass came to be created inside "if ( bloomActive || dglowActive )"
+// and left a null handle in vkCmdBeginRenderPass on every default install: in a
+// wall of assignments to shared state, being in the wrong block does not look
+// like anything.
+//
+// The colour attachment is always STORE-d - every one of these passes exists to
+// leave a picture behind - so that op is not a column.
+typedef struct {
+    VkRenderPass        *dst;
+    const char          *name;
+    qboolean             enabled;
+    VkAttachmentLoadOp   colorLoad;
+    VkAttachmentLoadOp   depthLoad;
+    VkAttachmentStoreOp  depthStore;
+    VkAttachmentLoadOp   stencilLoad;
+    VkAttachmentStoreOp  stencilStore;
+    VkAttachmentLoadOp   msaaLoad;
+    VkAttachmentStoreOp  msaaStore;
+} vkScenePass_t;
+
+// One row of the colour-pass table: a single colour attachment, no depth, one
+// full-screen draw that covers it. Everything post-processing does.
+//
+// Always one sample, always STORE-d, never any stencil. What differs is the
+// format, whether the previous contents are worth loading, and the layouts the
+// image is handed over in.
+typedef struct {
+    VkRenderPass        *dst;
+    const char          *name;
+    qboolean             enabled;
+    VkFormat             format;
+    VkAttachmentLoadOp   loadOp;
+    VkImageLayout        initialLayout;
+    VkImageLayout        finalLayout;
+    const VkSubpassDependency *deps;
+    uint32_t             depCount;
+} vkColorPass_t;
+
+static void vk_create_scene_pass( const vkScenePass_t *p, const VkSubpassDependency *deps )
+{
+    VkAttachmentDescription attachments[3];
+    VkAttachmentReference   color_ref, depth_ref, resolve_ref;
+    VkSubpassDescription    subpass;
+    VkRenderPassCreateInfo  desc;
+
+    // resolve/colour buffer
+    attachments[0].flags = 0;
+    attachments[0].format = vk.color_format;
+    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
+    attachments[0].loadOp = p->colorLoad;
+    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+
+    // depth buffer
+    attachments[1].flags = 0;
+    attachments[1].format = vk.depth_format;
+    attachments[1].samples = (VkSampleCountFlagBits)vkSamples;
+    attachments[1].loadOp = p->depthLoad;
+    attachments[1].storeOp = p->depthStore;
+    attachments[1].stencilLoadOp = p->stencilLoad;
+    attachments[1].stencilStoreOp = p->stencilStore;
+    attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    // multisampled colour, which the pass renders into and resolves down
+    attachments[2].flags = 0;
+    attachments[2].format = vk.color_format;
+    attachments[2].samples = (VkSampleCountFlagBits)vkSamples;
+    attachments[2].loadOp = p->msaaLoad;
+    attachments[2].storeOp = p->msaaStore;
+    attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachments[2].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    attachments[2].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    color_ref.attachment = vk.msaaActive ? 2 : 0;
+    color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    resolve_ref.attachment = 0;
+    resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    depth_ref.attachment = 1;
+    depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+
+    Com_Memset( &subpass, 0, sizeof( subpass ) );
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &color_ref;
+    subpass.pDepthStencilAttachment = &depth_ref;
+    if ( vk.msaaActive )
+        subpass.pResolveAttachments = &resolve_ref;
+
+    Com_Memset( &desc, 0, sizeof( desc ) );
+    desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    desc.pAttachments = attachments;
+    desc.attachmentCount = vk.msaaActive ? 3 : 2;
+    desc.pSubpasses = &subpass;
+    desc.subpassCount = 1;
+    desc.pDependencies = deps;
+    desc.dependencyCount = 2;
+
+    VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, p->dst ) );
+    VK_SET_OBJECT_NAME( *p->dst, va( "render pass - %s", p->name ), VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+}
+
+static void vk_create_color_pass( const vkColorPass_t *p )
+{
+    VkAttachmentDescription attachment;
+    VkAttachmentReference   ref;
+    VkSubpassDescription    subpass;
+    VkRenderPassCreateInfo  desc;
+
+    attachment.flags = 0;
+    attachment.format = p->format;
+    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
+    attachment.loadOp = p->loadOp;
+    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    attachment.initialLayout = p->initialLayout;
+    attachment.finalLayout = p->finalLayout;
+
+    ref.attachment = 0;
+    ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+    Com_Memset( &subpass, 0, sizeof( subpass ) );
+    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+    subpass.colorAttachmentCount = 1;
+    subpass.pColorAttachments = &ref;
+
+    Com_Memset( &desc, 0, sizeof( desc ) );
+    desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
+    desc.pAttachments = &attachment;
+    desc.attachmentCount = 1;
+    desc.pSubpasses = &subpass;
+    desc.subpassCount = 1;
+    desc.pDependencies = p->deps;
+    desc.dependencyCount = p->depCount;
+
+    VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, p->dst ) );
+    VK_SET_OBJECT_NAME( *p->dst, va( "render pass - %s", p->name ), VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+}
+
+void vk_create_render_passes( void )
 {
     uint32_t i;
-    VkAttachmentReference depth_attachment_ref;
-    VkAttachmentReference color_attachment_ref;
-    VkAttachmentReference color_resolve_ref;
-    VkSubpassDependency deps[3];
-    VkAttachmentDescription attachments[3];
-    VkRenderPassCreateInfo desc;
-    VkSubpassDescription subpass;
-    VkFormat depth_format;
-    VkDevice device;
 
-    depth_format = vk.depth_format;
-    device = vk.device;
+    // What every pass here waits on and what waits on it: the previous frame's
+    // sampling of this image has to be finished before it is written again, and
+    // the writing has to be finished before anything samples it. By region,
+    // because a tiler only needs the tile it is on.
+    VkSubpassDependency sceneDeps[2];
+    // The one the gamma pass wants instead. Its target is a swapchain image, so
+    // there is nothing to wait for on the way in beyond the acquire.
+    VkSubpassDependency presentDep;
 
-    {
-        // resolve/color buffer
-        attachments[0].flags = 0;
-        attachments[0].format = vk.color_format;
-        attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-#ifdef USE_BUFFER_CLEAR
-        if (vk.msaaActive)
-            attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;	// Assuming this will be completely overwritten
-        else
-            attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-#else
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;	// Assuming this will be completely overwritten
-#endif
-        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;   // needed for next render pass
-        attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    }
+    Com_Memset( sceneDeps, 0, sizeof( sceneDeps ) );
+    Com_Memset( &presentDep, 0, sizeof( presentDep ) );
 
-    // Depth buffer
-    attachments[1].flags = 0;
-    attachments[1].format = depth_format;
-    attachments[1].samples = (VkSampleCountFlagBits)vkSamples;
-    attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    //attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    attachments[1].stencilLoadOp = glConfig.stencilBits ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    // Soft particles belong in this list, and finding out why cost a run.
+    sceneDeps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+    sceneDeps[0].dstSubpass = 0;
+    sceneDeps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    sceneDeps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    sceneDeps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    sceneDeps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    sceneDeps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+    sceneDeps[1].srcSubpass = 0;
+    sceneDeps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+    sceneDeps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    sceneDeps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    sceneDeps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    sceneDeps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    sceneDeps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+    presentDep.srcSubpass = VK_SUBPASS_EXTERNAL;
+    presentDep.dstSubpass = 0;
+    presentDep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    presentDep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    presentDep.srcAccessMask = 0;
+    presentDep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    presentDep.dependencyFlags = 0;
+
+    // Whether the depth buffer outlives the main pass.
     //
+    // Soft particles belong in this list, and finding out why cost a run.
     // Ending a render pass whose depth is DONT_CARE throws the depth away. The
     // resolve that follows then reads an empty buffer, every distance comes
     // back as the far plane, every fade evaluates to one, and the picture is
@@ -175,190 +327,140 @@ void vk_create_render_passes()
     // kind of wrong to notice, because nothing fails and nothing complains.
     // What gave it away was the debug view: the resolved depth read 1.0
     // everywhere, including where an opaque backdrop stood.
-    if ( vk.bloomActive || vk.dglowActive || vk.refractionActive || vk.softParticlesActive ) {
-        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE; // keep it for post-bloom/dynamic-glow pass
-        //attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachments[1].stencilStoreOp = glConfig.stencilBits ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    }
-    else {
-        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    }
-    attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    const qboolean keepDepth = ( vk.bloomActive || vk.dglowActive
+        || vk.refractionActive || vk.softParticlesActive ) ? qtrue : qfalse;
 
-    color_attachment_ref.attachment = 0;
-    color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+    const VkAttachmentStoreOp depthStore = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    const VkAttachmentLoadOp  stencilClear = glConfig.stencilBits ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    const VkAttachmentStoreOp stencilStore = ( keepDepth && glConfig.stencilBits ) ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
 
-    depth_attachment_ref.attachment = 1;
-    depth_attachment_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-    Com_Memset(&subpass, 0, sizeof(subpass));
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &color_attachment_ref;
-    subpass.pDepthStencilAttachment = &depth_attachment_ref;
-
-
-    Com_Memset(&desc, 0, sizeof(desc));
-    desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    desc.pNext = NULL;
-    desc.flags = 0;
-    desc.pAttachments = attachments;
-    desc.pSubpasses = &subpass;
-
-    desc.subpassCount = 1;
-    desc.attachmentCount = 2;
-
-
-    if ( vk.msaaActive )
-    {
-        attachments[2].flags = 0;
-        attachments[2].format = vk.color_format;
-        attachments[2].samples = (VkSampleCountFlagBits)vkSamples;
 #ifdef USE_BUFFER_CLEAR
-        attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    // With multisampling the resolve target is completely overwritten by the
+    // resolve itself, so it is the multisampled image that gets cleared.
+    const VkAttachmentLoadOp colorClear = vk.msaaActive ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+    const VkAttachmentLoadOp msaaClear = VK_ATTACHMENT_LOAD_OP_CLEAR;
 #else
-        attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    const VkAttachmentLoadOp colorClear = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    const VkAttachmentLoadOp msaaClear = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 #endif
 
+    const vkScenePass_t scenePasses[] = {
+        // dst, name, enabled,
+        //   colour load, depth load/store, stencil load/store, msaa load/store
+        {   &vk.render_pass.main, "main", qtrue,
+            colorClear,
+            VK_ATTACHMENT_LOAD_OP_CLEAR, depthStore,
+            stencilClear, stencilStore,
+            msaaClear, depthStore },
 
-        if ( vk.bloomActive || vk.dglowActive || vk.refractionActive || vk.softParticlesActive ) {
-            attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE; // keep it for post-bloom/dynamic-glow pass
-        }
-        else {
-            attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE; // Intermediate storage (not written)
-        }
-        attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[2].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        attachments[2].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        desc.attachmentCount = 3;
-
-        color_attachment_ref.attachment = 2; // msaa image attachment
-        color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        color_resolve_ref.attachment = 0; // resolve image attachment
-        color_resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        subpass.pResolveAttachments = &color_resolve_ref;
-    }
-
-    // subpass dependencies
-    Com_Memset(&deps, 0, sizeof(deps));
-
-    /*
-	deps[2].srcSubpass = VK_SUBPASS_EXTERNAL;
-	deps[2].dstSubpass = 0;
-	deps[2].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;	// What pipeline stage is waiting on the dependency
-	deps[2].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;	// What pipeline stage is waiting on the dependency
-	deps[2].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT;			// What access scopes are influence the dependency
-	deps[2].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;			// What access scopes are waiting on the dependency
-	deps[2].dependencyFlags = 0;
-    */
-    deps[2].srcSubpass = VK_SUBPASS_EXTERNAL;
-    deps[2].dstSubpass = 0;
-    deps[2].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;	// What pipeline stage is waiting on the dependency
-    deps[2].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;	// What pipeline stage is waiting on the dependency
-    deps[2].srcAccessMask = 0;											    // What access scopes are influence the dependency
-    deps[2].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; // What access scopes are waiting on the dependency
-    deps[2].dependencyFlags = 0;
-
-    desc.dependencyCount = 2;
-    desc.pDependencies = &deps[0];
-
-    deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    deps[0].dstSubpass = 0;
-    deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;           //VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT; // What pipeline stage must have completed for the dependency
-    deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;	// What pipeline stage is waiting on the dependency
-    deps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;						// What access scopes are influence the dependency
-    deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT; // What access scopes are waiting on the dependency
-    deps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;                  // Only need the current fragment (or tile) synchronized, not the whole framebuffer
-
-    deps[1].srcSubpass = 0;
-    deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;	// Fragment data has been written
-    deps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;			// Don't start shading until data is available
-    deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;            // Waiting for color data to be written
-    deps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;						// Don't read things from the shader before ready
-    deps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;					// Only need the current fragment (or tile) synchronized, not the whole framebuffer
-
-    VK_CHECK(vkCreateRenderPass(device, &desc, NULL, &vk.render_pass.main));
-    VK_SET_OBJECT_NAME(vk.render_pass.main, "render pass - main", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT);
-    
-    // refraction
-    {
-        // color buffer
-        //attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-
-        // depth buffer
-        attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-
-        if ( vk.msaaActive ) {
-            attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-            attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        }
-
-        VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.refraction.extract ) );
-        VK_SET_OBJECT_NAME( vk.render_pass.refraction.extract, "render pass - refraction extract", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );        
+        {   &vk.render_pass.refraction.extract, "refraction extract", qtrue,
+            VK_ATTACHMENT_LOAD_OP_LOAD,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE },
 
         // Soft particles resume the frame here after the depth copy. The
-        // description is the one just used - everything loaded, depth stored -
-        // so this pass is compatible with the main one and reuses both its
-        // framebuffer and its pipelines.
-        VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.post_depth ) );
-        VK_SET_OBJECT_NAME( vk.render_pass.post_depth, "render pass - post depth extract", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+        // description is the refraction extract's - everything loaded, depth
+        // stored - so this pass is compatible with the main one and reuses both
+        // its framebuffer and its pipelines.
+        {   &vk.render_pass.post_depth, "post depth extract", qtrue,
+            VK_ATTACHMENT_LOAD_OP_LOAD,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE },
+
+        {   &vk.render_pass.bloom.blend, "bloom post blend", vk.bloomActive,
+            VK_ATTACHMENT_LOAD_OP_LOAD,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_DONT_CARE },
+
+        {   &vk.render_pass.dglow.extract, "dglow extract", vk.dglowActive,
+            VK_ATTACHMENT_LOAD_OP_CLEAR,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+            VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE },
+
+        {   &vk.render_pass.dglow.blend, "dglow post blend", vk.dglowActive,
+            VK_ATTACHMENT_LOAD_OP_LOAD,
+            VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
+            VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_STORE,
+            VK_ATTACHMENT_LOAD_OP_LOAD, VK_ATTACHMENT_STORE_OP_STORE },
+    };
+
+    for ( i = 0; i < ARRAY_LEN( scenePasses ); i++ ) {
+        if ( scenePasses[i].enabled )
+            vk_create_scene_pass( &scenePasses[i], sceneDeps );
     }
 
-    // Depth resolve: one colour attachment, contents thrown away on entry
-    // because the full-screen draw covers every pixel of it.
-    //
-    // Created unconditionally, like the two above and unlike the bloom and glow
-    // passes below. The target is one pixel across when soft particles are off,
-    // so this costs a handle; making it conditional would mean a framebuffer
-    // referring to a null render pass on every machine with the cvar at zero,
-    // which is exactly the way this was first written and exactly what the
-    // validation layer said about it.
-    {
-        VkAttachmentDescription resolve_attachment;
-        VkAttachmentReference   resolve_ref;
-        VkSubpassDescription    resolve_subpass;
-        VkRenderPassCreateInfo  resolve_desc;
+    const vkColorPass_t colorPasses[] = {
+        // The depth resolve turns the depth attachment into a sampled
+        // single-sample image. Created unconditionally: the target is one pixel
+        // across when soft particles are off, so this costs a handle, and making
+        // it conditional would mean a framebuffer referring to a null render
+        // pass on every machine with the cvar at zero - which is exactly the way
+        // this was first written and exactly what the validation layer said
+        // about it.
+        {   &vk.render_pass.depth_resolve, "depth resolve", qtrue,
+            VK_FORMAT_R32_SFLOAT, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            sceneDeps, 2 },
 
-        resolve_attachment.flags = 0;
-        resolve_attachment.format = VK_FORMAT_R32_SFLOAT;
-        resolve_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        resolve_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        resolve_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        resolve_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        resolve_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        resolve_attachment.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        resolve_attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        // The tone map's own target, at full resolution and in vk.color_format,
+        // because the scene is on its way to a curve rather than to a blur:
+        // eight bits here would throw away the range the curve exists to
+        // compress, one pass before the compression.
+        {   &vk.render_pass.tonemap, "tone map", vk.tonemapActive,
+            vk.color_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            sceneDeps, 2 },
 
-        resolve_ref.attachment = 0;
-        resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        {   &vk.render_pass.bloom.extract, "bloom_extract", vk.bloomActive,
+            vk.bloom_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            sceneDeps, 2 },
 
-        Com_Memset( &resolve_subpass, 0, sizeof( resolve_subpass ) );
-        resolve_subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        resolve_subpass.colorAttachmentCount = 1;
-        resolve_subpass.pColorAttachments = &resolve_ref;
+        // Straight to a transfer, this one: it is read back rather than sampled.
+        {   &vk.render_pass.capture, "capture", vk.capture.image ? qtrue : qfalse,
+            vk.capture_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+            sceneDeps, 2 },
 
-        Com_Memset( &resolve_desc, 0, sizeof( resolve_desc ) );
-        resolve_desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        resolve_desc.attachmentCount = 1;
-        resolve_desc.pAttachments = &resolve_attachment;
-        resolve_desc.subpassCount = 1;
-        resolve_desc.pSubpasses = &resolve_subpass;
-        resolve_desc.dependencyCount = 2;
-        resolve_desc.pDependencies = deps;
+        // The last pass of the frame, and the only one that writes a swapchain
+        // image - hence the layouts, and hence the single dependency.
+        {   &vk.render_pass.gamma, "gamma", qtrue,
+            vk.present_format.format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, vk.initSwapchainLayout,
+            &presentDep, 1 },
+    };
 
-        VK_CHECK( vkCreateRenderPass( device, &resolve_desc, NULL, &vk.render_pass.depth_resolve ) );
-        VK_SET_OBJECT_NAME( vk.render_pass.depth_resolve, "render pass - depth resolve", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+    for ( i = 0; i < ARRAY_LEN( colorPasses ); i++ ) {
+        if ( colorPasses[i].enabled )
+            vk_create_color_pass( &colorPasses[i] );
+    }
+
+    // The blur chains: the same description over and over, one handle per step,
+    // differing only in which image they will be pointed at.
+    if ( vk.bloomActive ) {
+        for ( i = 0; i < ARRAY_LEN( vk.render_pass.bloom.blur ); i++ ) {
+            const vkColorPass_t blur = {
+                &vk.render_pass.bloom.blur[i], va( "bloom blur %i", i ), qtrue,
+                vk.bloom_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                sceneDeps, 2 };
+            vk_create_color_pass( &blur );
+        }
+    }
+
+    if ( vk.dglowActive ) {
+        for ( i = 0; i < ARRAY_LEN( vk.render_pass.dglow.blur ); i++ ) {
+            const vkColorPass_t blur = {
+                &vk.render_pass.dglow.blur[i], va( "dglow blur %i", i ), qtrue,
+                vk.color_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                sceneDeps, 2 };
+            vk_create_color_pass( &blur );
+        }
     }
 
     // The shadow map pass: one depth attachment and no colour at all.
@@ -401,7 +503,8 @@ void vk_create_render_passes()
         // Both directions, because this image is read by the pass before and
         // the pass after: whoever sampled it last has to be finished before the
         // depth writes start, and the depth writes have to be finished before
-        // anybody samples it again.
+        // anybody samples it again. Same shape as sceneDeps, in depth stages
+        // rather than colour ones.
         shadow_deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
         shadow_deps[0].dstSubpass = 0;
         shadow_deps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
@@ -427,281 +530,49 @@ void vk_create_render_passes()
         shadow_desc.dependencyCount = 2;
         shadow_desc.pDependencies = shadow_deps;
 
-        VK_CHECK( vkCreateRenderPass( device, &shadow_desc, NULL, &vk.render_pass.shadow ) );
+        VK_CHECK( vkCreateRenderPass( vk.device, &shadow_desc, NULL, &vk.render_pass.shadow ) );
         VK_SET_OBJECT_NAME( vk.render_pass.shadow, "render pass - shadow map", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
     }
 
-    // The tone map's own target. Its own block, and this is the second time that
-    // detail has cost a run: the first attempt described it beside the bloom
-    // extraction, which reads so naturally that it took a null render pass at
-    // vkCmdBeginRenderPass to notice the whole passage sits inside
-    // "if ( bloomActive || dglowActive )" - and bloom is off by default.
+    // The screen map: the scene again, smaller, into its own images.
     //
-    // One colour attachment, covered entirely by the draw, so nothing is
-    // loaded; left in the layout the pass after it samples from. Full
-    // resolution and vk.color_format, because the scene is on its way to a
-    // curve rather than to a blur: eight bits here would throw away the range
-    // the curve exists to compress, one pass before the compression.
-    if ( vk.tonemapActive )
+    // Not a row of the table above because its multisampling is its own setting
+    // - r_ext_multisample is the main pass's, this one has vk.screenMapSamples -
+    // and because its depth is never wanted afterwards.
     {
-        VkAttachmentDescription tone_attachment;
-        VkAttachmentReference   tone_ref;
-        VkSubpassDescription    tone_subpass;
-        VkRenderPassCreateInfo  tone_desc;
-
-        tone_attachment.flags = 0;
-        tone_attachment.format = vk.color_format;
-        tone_attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-        tone_attachment.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        tone_attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        tone_attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        tone_attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        tone_attachment.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        tone_attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-        tone_ref.attachment = 0;
-        tone_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        Com_Memset( &tone_subpass, 0, sizeof( tone_subpass ) );
-        tone_subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        tone_subpass.colorAttachmentCount = 1;
-        tone_subpass.pColorAttachments = &tone_ref;
-
-        Com_Memset( &tone_desc, 0, sizeof( tone_desc ) );
-        tone_desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        tone_desc.attachmentCount = 1;
-        tone_desc.pAttachments = &tone_attachment;
-        tone_desc.subpassCount = 1;
-        tone_desc.pSubpasses = &tone_subpass;
-        tone_desc.dependencyCount = 2;
-        tone_desc.pDependencies = deps;
-
-        VK_CHECK( vkCreateRenderPass( device, &tone_desc, NULL, &vk.render_pass.tonemap ) );
-        VK_SET_OBJECT_NAME( vk.render_pass.tonemap, "render pass - tone map", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-    }
-
-    if ( vk.bloomActive || vk.dglowActive )
-    {
-        // color buffer
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; // load from previous pass
-
-        // depth buffer
-        attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-
-        if( vk.bloomActive )
-        {
-            if (vk.msaaActive) {
-                attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-            }
-
-            VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.bloom.blend ) );
-            VK_SET_OBJECT_NAME( vk.render_pass.bloom.blend, "render pass - bloom post blend", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-        }
-
-        if( vk.dglowActive )
-        {
-            // color buffer
-            attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-
-            if ( vk.msaaActive ) {
-                attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-                attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-            }
-
-            VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.dglow.extract ) );
-            VK_SET_OBJECT_NAME( vk.render_pass.dglow.extract, "render pass - dglow extract", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );        
-        
-            // color buffer
-            attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD; // load from previous pass
-
-            // depth buffer
-            attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-            attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-            attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_STORE;
-
-            if ( vk.msaaActive ) {
-                attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-                attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-            }
-
-            VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.dglow.blend ) );
-            VK_SET_OBJECT_NAME( vk.render_pass.dglow.blend, "render pass - dglow post blend", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-        }
-
-        // bloom extraction, using resolved/main fbo as a source
-        desc.attachmentCount = 1;
-
-        color_attachment_ref.attachment = 0;
-        color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        Com_Memset( &subpass, 0, sizeof(subpass) );
-        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &color_attachment_ref;
+        VkAttachmentDescription attachments[3];
+        VkAttachmentReference   color_ref, depth_ref, resolve_ref;
+        VkSubpassDescription    subpass;
+        VkRenderPassCreateInfo  desc;
+        const qboolean          msaa = ( (VkSampleCountFlagBits)vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
 
         attachments[0].flags = 0;
-        attachments[0].format = vk.bloom_format;
+        attachments[0].format = vk.color_format;
         attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;	// Assuming this will be completely overwritten
-        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;		// needed for next render pass
+#ifdef USE_BUFFER_CLEAR
+        attachments[0].loadOp = msaa ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+#else
+        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+#endif
+        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
         attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
         attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 
-        if( vk.bloomActive )
-        {
-            VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.bloom.extract ) );
-            VK_SET_OBJECT_NAME( vk.render_pass.bloom.extract, "render pass - bloom_extract", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+        attachments[1].flags = 0;
+        attachments[1].format = vk.depth_format;
+        attachments[1].samples = (VkSampleCountFlagBits)vk.screenMapSamples;
+        attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+        attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+        attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-            for ( i = 0; i < ARRAY_LEN( vk.render_pass.bloom.blur ); i++ )
-            {
-                VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.bloom.blur[i] ) );
-                VK_SET_OBJECT_NAME( vk.render_pass.bloom.blur[i], va( "render pass - bloom blur %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-            }
-        }
-
-        if( vk.dglowActive )
-        {
-            attachments[0].format = vk.color_format;
-
-            for ( i = 0; i < ARRAY_LEN( vk.render_pass.dglow.blur ); i++ )
-            {
-                VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.dglow.blur[i] ) );
-                VK_SET_OBJECT_NAME( vk.render_pass.dglow.blur[i], va( "render pass - dglow blur %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-            }
-        }
-    }
-
-    // capture render pass
-    if (vk.capture.image)
-    {
-        Com_Memset(&subpass, 0, sizeof(subpass));
-
-        attachments[0].flags = 0;
-        attachments[0].format = vk.capture_format;
-        attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // this will be completely overwritten
-        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;   // needed for next render pass
-        attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        attachments[0].finalLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-
-        color_attachment_ref.attachment = 0;
-        color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &color_attachment_ref;
-
-        desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        desc.pNext = NULL;
-        desc.flags = 0;
-        desc.pAttachments = attachments;
-        desc.attachmentCount = 1;
-        desc.pSubpasses = &subpass;
-        desc.subpassCount = 1;
-
-        VK_CHECK(vkCreateRenderPass(device, &desc, NULL, &vk.render_pass.capture));
-        VK_SET_OBJECT_NAME(vk.render_pass.capture, "render pass - capture", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT);
-    }
-
-    color_attachment_ref.attachment = 0;
-    color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-    desc.attachmentCount = 1;
-
-    Com_Memset(&subpass, 0, sizeof(subpass));
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &color_attachment_ref;
-
-    // gamma post-processing
-    attachments[0].flags = 0;
-    attachments[0].format = vk.present_format.format;
-    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE; // needed for presentation
-    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[0].initialLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-    attachments[0].finalLayout = vk.initSwapchainLayout;
-
-    desc.dependencyCount = 1;
-    desc.pDependencies = &deps[2];
-
-    VK_CHECK(vkCreateRenderPass(device, &desc, NULL, &vk.render_pass.gamma));
-    VK_SET_OBJECT_NAME(vk.render_pass.gamma, "render pass - gamma", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT);
-    
-
-    // screenmap
-    desc.dependencyCount = 2;
-    desc.pDependencies = &deps[0];
-
-    // screenmap resolve/color buffer
-    attachments[0].flags = 0;
-    attachments[0].format = vk.color_format;
-    attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-#ifdef USE_BUFFER_CLEAR
-    if (vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT)
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    else
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-#else
-    attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE; // Assuming this will be completely overwritten
-#endif
-    attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;   // needed for next render pass
-    attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-    // screenmap depth buffer
-    attachments[1].flags = 0;
-    attachments[1].format = vk.depth_format;
-    attachments[1].samples = (VkSampleCountFlagBits)vk.screenMapSamples;
-    attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR; // Need empty depth buffer before use
-    attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-    color_attachment_ref.attachment = 0;
-    color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-    depth_attachment_ref.attachment = 1;
-    depth_attachment_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-    Com_Memset(&subpass, 0, sizeof(subpass));
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &color_attachment_ref;
-    subpass.pDepthStencilAttachment = &depth_attachment_ref;
-
-    Com_Memset(&desc, 0, sizeof(desc));
-    desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    desc.pNext = NULL;
-    desc.flags = 0;
-    desc.pAttachments = attachments;
-    desc.pSubpasses = &subpass;
-    desc.subpassCount = 1;
-    desc.attachmentCount = 2;
-    desc.dependencyCount = 2;
-    desc.pDependencies = deps;
-
-    if ((VkSampleCountFlagBits)vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT) 
-    {
         attachments[2].flags = 0;
         attachments[2].format = vk.color_format;
         attachments[2].samples = (VkSampleCountFlagBits)vk.screenMapSamples;
-        attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
 #ifdef USE_BUFFER_CLEAR
         attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
 #else
@@ -713,91 +584,94 @@ void vk_create_render_passes()
         attachments[2].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
         attachments[2].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
-        desc.attachmentCount = 3;
+        color_ref.attachment = msaa ? 2 : 0;
+        color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
-        color_attachment_ref.attachment = 2; // screenmap msaa image attachment
-        color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        resolve_ref.attachment = 0;
+        resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
-        color_resolve_ref.attachment = 0; // screenmap resolve image attachment
-        color_resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        depth_ref.attachment = 1;
+        depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
 
-        subpass.pResolveAttachments = &color_resolve_ref;
-    }
-
-    VK_CHECK(vkCreateRenderPass(device, &desc, NULL, &vk.render_pass.screenmap));
-    VK_SET_OBJECT_NAME(vk.render_pass.screenmap, "render pass - screenmap", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT);
-
-#ifdef VK_PBR_BRDFLUT
-    if( vk.cubemapActive )
-    {
-        #ifdef VK_CUBEMAP 
-            desc.attachmentCount = 2;
-			attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-			attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
-
-			color_attachment_ref.attachment = 0;
-			color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-			depth_attachment_ref.attachment = 1;
-			depth_attachment_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-			Com_Memset( &subpass, 0, sizeof( subpass ) );
-			subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-			subpass.colorAttachmentCount = 1;
-			subpass.pColorAttachments = &color_attachment_ref;
-			subpass.pDepthStencilAttachment = &depth_attachment_ref;
-
-            VK_CHECK( vkCreateRenderPass( device, &desc, NULL, &vk.render_pass.cubemap ) );
-            VK_SET_OBJECT_NAME( vk.render_pass.cubemap, "render pass - cubemap", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );           
-        #endif
-
-        deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        deps[0].dstSubpass = 0;
-        deps[0].srcStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[0].srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-        deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        deps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-        deps[1].srcSubpass = 0;
-        deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-        deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        deps[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        deps[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-        deps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-        attachments[0].format = VK_FORMAT_R16G16_SFLOAT;
-        attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[0].initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-        attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-        color_attachment_ref.attachment = 0;
-        color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        Com_Memset(&subpass, 0, sizeof(subpass));
+        Com_Memset( &subpass, 0, sizeof( subpass ) );
         subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
         subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &color_attachment_ref;
-        subpass.pDepthStencilAttachment = VK_NULL_HANDLE;
+        subpass.pColorAttachments = &color_ref;
+        subpass.pDepthStencilAttachment = &depth_ref;
+        if ( msaa )
+            subpass.pResolveAttachments = &resolve_ref;
 
-        Com_Memset(&desc, 0, sizeof(desc));
+        Com_Memset( &desc, 0, sizeof( desc ) );
         desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        desc.pNext = NULL;
-        desc.flags = 0;
         desc.pAttachments = attachments;
+        desc.attachmentCount = msaa ? 3 : 2;
         desc.pSubpasses = &subpass;
         desc.subpassCount = 1;
-        desc.attachmentCount = 1;
+        desc.pDependencies = sceneDeps;
         desc.dependencyCount = 2;
-        desc.pDependencies = deps;
 
-        VK_CHECK(vkCreateRenderPass(device, &desc, NULL, &vk.render_pass.brdflut));
-        VK_SET_OBJECT_NAME(vk.render_pass.brdflut, "render pass - brdf lut", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT);
+        VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass.screenmap ) );
+        VK_SET_OBJECT_NAME( vk.render_pass.screenmap, "render pass - screenmap", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+
+#ifdef VK_PBR_BRDFLUT
+#ifdef VK_CUBEMAP
+        // The cubemap faces are drawn with the screen map's description, minus
+        // the multisampling: same colour format and load op, a single-sample
+        // depth buffer, no resolve.
+        if ( vk.cubemapActive )
+        {
+            attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
+
+            color_ref.attachment = 0;
+
+            Com_Memset( &subpass, 0, sizeof( subpass ) );
+            subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
+            subpass.colorAttachmentCount = 1;
+            subpass.pColorAttachments = &color_ref;
+            subpass.pDepthStencilAttachment = &depth_ref;
+
+            desc.attachmentCount = 2;
+
+            VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass.cubemap ) );
+            VK_SET_OBJECT_NAME( vk.render_pass.cubemap, "render pass - cubemap", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
+        }
+#endif
+#endif
+    }
+
+#ifdef VK_PBR_BRDFLUT
+    // The BRDF lookup table: computed once into a two-channel image and then
+    // sampled for the rest of the run, so it waits on memory reads rather than
+    // on another pass's colour writes.
+    if ( vk.cubemapActive )
+    {
+        VkSubpassDependency brdfDeps[2];
+
+        Com_Memset( brdfDeps, 0, sizeof( brdfDeps ) );
+
+        brdfDeps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
+        brdfDeps[0].dstSubpass = 0;
+        brdfDeps[0].srcStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        brdfDeps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        brdfDeps[0].srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+        brdfDeps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        brdfDeps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+        brdfDeps[1].srcSubpass = 0;
+        brdfDeps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
+        brdfDeps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        brdfDeps[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
+        brdfDeps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        brdfDeps[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+        brdfDeps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
+
+        const vkColorPass_t brdflut = {
+            &vk.render_pass.brdflut, "brdf lut", qtrue,
+            VK_FORMAT_R16G16_SFLOAT, VK_ATTACHMENT_LOAD_OP_CLEAR,
+            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            brdfDeps, 2 };
+
+        vk_create_color_pass( &brdflut );
     }
 #endif
 }
