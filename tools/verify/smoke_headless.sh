@@ -796,11 +796,29 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "set r_headlightOffset \"0 0 250\""
         echo "set r_headlightRadius 1024"
         echo "set r_shadowMapDebug 0"
+        echo "wait 10"
+        # THE CASTER OFF SCREEN.
+        #
+        # The camera drops to four units above the floor and looks the same way.
+        # The canopy hangs at z 16 and starts forty-eight units ahead, which
+        # from down here is fifty-eight degrees up - well outside the frustum -
+        # while the floor it shadows is still in the middle of the frame. So the
+        # only thing that decides whether the shadow is still there is whether
+        # the caster list is built from the light or from the camera.
+        #
+        # This is SHD-09 in one screenshot, and until it was fixed the shadow
+        # disappeared here.
+        echo "setviewpos 0 0 -60 90"
+        echo "wait 30"
+        echo "screenshot_tga jkx_shadow_offscreen"
+        echo "wait 10"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 20"
         echo "set cg_draw2d 1"
         echo "wait 10"
     } > "$RUN/base/jkx_shadowmap.cfg"
 
-    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 220 )
+    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 300 )
 fi
 
 if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
@@ -3631,9 +3649,10 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # value. A box over the whole atlas would average one sixth of a picture
     # against five sixths of a constant and cut the signal to nothing.
     #
-    # That five of six faces are empty here is not a defect: it is what a cube
-    # costs when the caster list only holds what the camera can see. Face five
-    # is the whole of this fixture.
+    # That five of six faces are empty here is not a defect: this light hangs
+    # above a room whose contents are all below it, and one ninety-degree face
+    # holds all of them. The frame further down, with the light at floor level,
+    # is the one that fills five.
     smbox="0.14,0.13,0.19,0.19"
 
     # First, that there was a light at all. A run with no dynamic light in it
@@ -3672,6 +3691,31 @@ so it is not confined to its box"
         if ! python3 "$HERE/tga_mean_delta.py" "$smnear" "$smfar" "$smbox" l --max -8; then
             report "widening the light did not brighten the shadow map, so what the debug \
 view is showing does not depend on the light it was rendered from"
+        fi
+    fi
+
+    # THE CASTER OFF SCREEN, which is SHD-09 in one number.
+    #
+    # Same room, same light, same shadow - and the camera dropped to four units
+    # above the floor, from where the canopy is fifty-eight degrees up and out
+    # of the frustum while the floor it shadows is still in the middle of the
+    # frame. What is left at exactly (30,30,30) is the part of the floor the
+    # canopy shadows: the base pass and nothing else.
+    #
+    # Mutation tested by putting the pass back on dl->head: the colour is not in
+    # the picture AT ALL, zero pixels against thirteen thousand. Which is also
+    # the proof that the canopy really is off screen - the canopy wears the same
+    # rgbGen const 0.12 and would have shown up in both frames otherwise.
+    smoff="$RUN/home/base/screenshots/jkx_shadow_offscreen.tga"
+    if [ ! -f "$smoff" ]; then
+        report "the frame with the caster off screen was not taken"
+    else
+        if ! python3 "$HERE/tga_has_colour.py" "$smoff" "30,30,30:5000"; then
+            report "with the caster out of the frustum the shadow is gone, so the caster \
+list is still built from the camera rather than from the light"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" "$smoff" "30,30,30@0.2,0.4,0.9,1.0"; then
+            report "the shadow in the off-screen-caster frame is not on the floor"
         fi
     fi
 

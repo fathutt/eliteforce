@@ -1484,12 +1484,13 @@ All six live in ONE render pass. The pass is begun once, which clears the whole
 atlas, and each face changes the viewport to its own tile - vk.shadowMap.currentTile,
 read by get_viewport_rect. Six passes would clear six times over each other.
 
-What it draws is dl->head - the surfaces the front end found for this light. That
-is not the same as the set of things that can cast into it: the list is built
-from what is in the camera's frustum, so a wall between the light and the floor,
-but behind the camera, casts nothing. Naming it rather than papering over it,
-because the fix is a caster list in the front end and that is its own piece of
-work; what is here is right for everything the camera can see.
+What it draws is dl->shadowHead, which is a different list from the one the
+lighting pass walks and is built by different rules: a caster does not have to
+be in the camera's frustum, and does not have to have a lighting stage. It used
+to draw dl->head, and then a wall between the light and the floor cast nothing
+as soon as the wall itself left the edge of the frame - a shadow that comes and
+goes with the camera reads as a sampling defect and is not one. See
+R_AddLitSurface for where the two lists part.
 
 The render pass switch is the shape vk_tonemap already uses - end the scene's
 pass, run another, come back through post_depth which loads everything. Two
@@ -1526,7 +1527,7 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	if ( vk.renderPassIndex != RENDER_PASS_MAIN )
 		return;
 
-	if ( dl->head == NULL )
+	if ( dl->shadowHead == NULL )
 		return;
 
 	originalTime = backEnd.refdef.floatTime;
@@ -1549,7 +1550,7 @@ static void RB_ShadowMapPass( dlight_t *dl )
 		const litSurf_t *litSurf;
 
 		litCount = 0;
-		for ( litSurf = dl->head; litSurf; litSurf = litSurf->next )
+		for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
 			litCount++;
 
 		// Once per process. A picture of the shadow map cannot tell "the fill
@@ -1557,7 +1558,7 @@ static void RB_ShadowMapPass( dlight_t *dl )
 		// those are different defects; this is the line that separates them.
 		if ( !reported ) {
 			reported = qtrue;
-			Com_Printf( "Vulkan: shadow map fill, %i lit surface(s) from the first light,"
+			Com_Printf( "Vulkan: shadow map fill, %i caster(s) from the first light,"
 				" %i face(s)\n", litCount, SHADOW_FACE_COUNT );
 		}
 	}
@@ -1598,7 +1599,7 @@ static void RB_ShadowMapPass( dlight_t *dl )
 		allocMark = backEndData->perFrameMemory->Mark();
 		backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount + 1 );
 
-		for ( litSurf = dl->head; litSurf; litSurf = litSurf->next )
+		for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
 		{
 			if ( litSurf->sort == oldSort ) {
 				rb_surfaceTable[*litSurf->surface]( litSurf->surface );

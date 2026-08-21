@@ -495,6 +495,35 @@ static void R_AddLitSurface( msurface_t *surf, const dlight_t *light, int entity
 	//if ( surf->viewCount != tr.viewCount )
 	//	return;
 
+	// Once per light, whichever list this ends up on. The marker and the light
+	// cull moved above the two tests below when the caster list arrived: a
+	// surface that fails them is still finished with for this light, and the
+	// light cull is the one test both lists want.
+	if (surf->lightCount == tr.lightCount)
+		return;
+
+	surf->lightCount = tr.lightCount;
+
+	if (R_LightCullSurface(surf->data, light)) {
+		tr.pc.c_lit_culls++;
+		return;
+	}
+
+	// A CASTER, and neither of the tests below applies to one.
+	//
+	// Not the camera's frustum: what blocks the light is decided by where the
+	// light is, and a wall between the lamp and the floor casts a shadow the
+	// camera can see whether or not the wall itself is on screen. That was
+	// SHD-09, and until it was fixed a shadow vanished when its caster left the
+	// edge of the frame - which reads as a sampling defect and is not one.
+	//
+	// And not lightingStage: that asks whether a surface can be LIT, which a
+	// blank wall cannot, and a blank wall blocks light exactly as well as a
+	// painted one.
+	if (tr.buildShadowLists) {
+		R_AddShadowSurf(surf->data, entityNum, surf->shader, surf->fogIndex);
+	}
+
 	// surfaces that were faceculled will still have the current viewCount in vcBSP
 	// because that's set to indicate that it's BEEN vis tested at all, to avoid
 	// repeated vis tests, not whether it actually PASSED the vis test or not
@@ -504,16 +533,6 @@ static void R_AddLitSurface( msurface_t *surf, const dlight_t *light, int entity
 	}
 
 	if (surf->shader->lightingStage < 0) {
-		return;
-	}
-
-	if (surf->lightCount == tr.lightCount)
-		return;
-
-	surf->lightCount = tr.lightCount;
-
-	if (R_LightCullSurface(surf->data, light)) {
-		tr.pc.c_lit_culls++;
 		return;
 	}
 
@@ -1546,11 +1565,20 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 		return;
 #endif
 
+	// Only the main view fills the shadow map - the screen map and the cubemap
+	// faces are small and secondary, and RB_ShadowMapPass turns itself off for
+	// them - so building caster lists for those views would be work nobody
+	// reads. The condition is the same one the pass tests, said in the one
+	// place the front end can see it.
+	tr.buildShadowLists = ( vk.shadowMapActive && r_shadowMap->integer
+		&& tr.viewParms.portalView == PV_NONE ) ? qtrue : qfalse;
+
 	R_TransformDlights(tr.viewParms.num_dlights, tr.viewParms.dlights, &tr.viewParms.world);
 	for (i = 0; i < tr.viewParms.num_dlights; i++)
 	{
 		dl = &tr.viewParms.dlights[i];
 		dl->head = dl->tail = NULL;
+		dl->shadowHead = dl->shadowTail = NULL;
 		if (R_CullDlight(dl) == CULL_OUT) {
 			tr.pc.c_light_cull_out++;
 			continue;

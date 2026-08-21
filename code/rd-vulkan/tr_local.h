@@ -213,6 +213,14 @@ typedef struct dlight_s {
 #ifdef USE_PMLIGHT
 	struct litSurf_s* head;
 	struct litSurf_s* tail;
+
+	// What can CAST into this light, which is not the same set as what the
+	// light lights. A caster does not have to be in the camera's frustum and
+	// does not have to have a lighting stage - a blank wall blocks light - so
+	// this is its own list rather than a filter over the one above. Both are
+	// allocated out of the same pool.
+	struct litSurf_s* shadowHead;
+	struct litSurf_s* shadowTail;
 #endif
 
 	vec3_t			transformed;		// origin in local coordinate system
@@ -1686,6 +1694,10 @@ typedef struct frontEndCounters_s {
 	int		c_light_cull_in;
 	int		c_lit_leafs;
 	int		c_lit_surfs;
+	// Counted separately from the lit ones, and printed separately, because
+	// "the shadow map has nothing in it" and "the light lights nothing" are
+	// different sentences with the same picture.
+	int		c_shadow_surfs;
 	int		c_lit_culls;
 	int		c_lit_masks;
 #endif
@@ -2067,6 +2079,12 @@ typedef struct trGlobals_s {
 
 	qboolean				mapLoading;
 
+	// Whether the front end builds a caster list per light this frame. Decided
+	// once, where the cvar and the device capability are both to hand, rather
+	// than tested per surface: the list is walked in the inner loop of every
+	// lit node in the world.
+	qboolean				buildShadowLists;
+
 	float					rangedFog;
 	float					distanceCull;
 
@@ -2396,6 +2414,7 @@ void		R_AddDrawSurf( surfaceType_t *surface, int entityNum, shader_t *shader, in
 #ifdef USE_PMLIGHT
 void		R_DecomposeLitSort( unsigned sort, int* entityNum, shader_t** shader );
 void		R_AddLitSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
+void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, int fogIndex );
 #endif
 
 shader_t		*GeneratePermanentShader( void );

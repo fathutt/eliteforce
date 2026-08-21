@@ -1435,18 +1435,12 @@ static void R_SortLitsurfs( dlight_t *dl )
 R_AddLitSurf
 =================
 */
-void R_AddLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
+static litSurf_t *R_TakeLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
 {
-#ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight ) 
-		return;
-#endif
-	struct litSurf_s *litsurf;
+	litSurf_t *litsurf;
 
 	if (tr.refdef.numLitSurfs >= ARRAY_LEN(backEndData->litSurfs))
-		return;
-
-	tr.pc.c_lit_surfs++;
+		return NULL;
 
 	litsurf = &tr.refdef.litSurfs[tr.refdef.numLitSurfs++];
 
@@ -1455,6 +1449,23 @@ void R_AddLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int 
 	litsurf->sort = R_CreateSortKey( entityNum, shader->sortedIndex, 0, 0 );
 	litsurf->surface = surface;
 	litsurf->fogIndex = fogIndex;
+	litsurf->next = NULL;
+
+	return litsurf;
+}
+
+void R_AddLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
+{
+#ifdef VK_DLIGHT_GPU
+	if ( vk.useGPUDLight ) 
+		return;
+#endif
+	litSurf_t *litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
+
+	if ( litsurf == NULL )
+		return;
+
+	tr.pc.c_lit_surfs++;
 
 	if (!tr.light->head)
 		tr.light->head = litsurf;
@@ -1462,7 +1473,41 @@ void R_AddLitSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int 
 		tr.light->tail->next = litsurf;
 
 	tr.light->tail = litsurf;
-	tr.light->tail->next = NULL;
+}
+
+/*
+=================
+R_AddShadowSurf
+
+The same entry, on the other list: what can cast into this light rather than
+what it lights.
+
+Two lists out of one pool, and the pool is the reason they are not one list with
+a flag. A surface can be a caster and not lit - a blank wall between the lamp
+and the floor is exactly that - and it can be lit and not a caster on any frame
+where the shadow map is off, so the sets overlap without either containing the
+other, and the backend walks each of them once, in order, with no test per link.
+=================
+*/
+void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
+{
+#ifdef VK_DLIGHT_GPU
+	if ( vk.useGPUDLight ) 
+		return;
+#endif
+	litSurf_t *litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
+
+	if ( litsurf == NULL )
+		return;
+
+	tr.pc.c_shadow_surfs++;
+
+	if (!tr.light->shadowHead)
+		tr.light->shadowHead = litsurf;
+	if (tr.light->shadowTail)
+		tr.light->shadowTail->next = litsurf;
+
+	tr.light->shadowTail = litsurf;
 }
 
 /*
