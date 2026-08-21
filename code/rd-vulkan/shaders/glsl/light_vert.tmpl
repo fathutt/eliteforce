@@ -14,13 +14,18 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	vec4 lightPos;				// vertex: light origin
 	vec4 lightColor;			// fragment: rgb + 1/(r*r)
 	vec4 lightVector;			// fragment: linear dynamic light
-#ifdef USE_FOG
-	// fog parameters:
+
+	// Declared whether or not this variant uses fog, because what follows them
+	// has to land at the offset the C struct puts it at. Under the #ifdef the
+	// shadow matrix moved sixty-four bytes up in the no-fog variants and read
+	// the fog vectors as a matrix.
 	vec4 fogDistanceVector;		// vertex
 	vec4 fogDepthVector;		// vertex
 	vec4 fogEyeT;				// vertex
 	vec4 fogColor;				// fragment
-#endif
+
+	mat4 shadowMatrix;			// vertex: projection * light view * model
+	vec4 shadowParams;			// x on/off, y bias, z near, w far
 };
 
 layout(location = 0) in vec3 in_position;
@@ -36,6 +41,10 @@ layout(location = 3) out vec4 V; // object-space view vector
 layout(location = 4) out vec2 fog_tex_coord;
 #endif
 
+// Location five whether or not fog took four, so that the two shaders agree
+// without either of them having to know which variant it is.
+layout(location = 5) out vec4 shadowCoord;
+
 out gl_PerVertex {
 	vec4 gl_Position;
 };
@@ -47,6 +56,11 @@ void main() {
 	N = in_normal;
 	L = lightPos - vec4(in_position, 1.0);
 	V = eyePos - vec4(in_position, 1.0);
+
+	// Object space in, light clip space out. Done here rather than per fragment
+	// because it is one matrix multiply either way and there are fewer vertices;
+	// the perspective divide stays in the fragment shader, where it has to be.
+	shadowCoord = shadowMatrix * vec4(in_position, 1.0);
 
 #ifdef USE_FOG
 	float s = dot(in_position, fogDistanceVector.xyz) + fogDistanceVector.w;

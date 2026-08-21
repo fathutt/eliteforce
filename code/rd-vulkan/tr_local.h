@@ -1867,8 +1867,14 @@ typedef struct backEndState_s {
 	float shadowMatrix[16];
 
 	// The far plane the last fill used - the light's radius. Read by the debug
-	// view, which has to undo the projection to show anything but a white sheet.
+	// view and by the sampling, both of which have to undo the projection.
 	float shadowFar;
+
+	// Whether backEnd.shadowMatrix and shadowFar describe the map as it stands
+	// right now. One map holds one light's depth; a pass that samples it for a
+	// different light gets a shadow of the wrong shape in the wrong place, which
+	// is worse than no shadow at all.
+	qboolean shadowValid;
 } backEndState_t;
 
 typedef struct drawSurfsCommand_s drawSurfsCommand_t;
@@ -2321,8 +2327,10 @@ extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail map
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
 extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame
+extern cvar_t	*r_shadowMapBias;		// world units, not clip depth
 extern cvar_t	*r_headlight;			// a dynamic light at the camera
 extern cvar_t	*r_headlightRadius;
+extern cvar_t	*r_headlightOffset;
 extern cvar_t	*r_toneMap;				// the curve between scene and interface; see tonemap.frag
 extern cvar_t	*r_toneMapExposure;
 extern cvar_t	*r_autoExposure;
@@ -2402,6 +2410,11 @@ int			R_CullDlight( const dlight_t* dl );
 void		R_RotateForEntity( const trRefEntity_t *ent, const viewParms_t *viewParms, orientationr_t *ori );
 void		R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radius,
 				float *viewMatrix, float *projectionMatrix );
+
+// The light's near plane. One number in one place, because the fill uses it to
+// build the projection and the sampling uses it to undo one; two copies of it
+// would be a shadow offset by an amount nobody could account for.
+#define SHADOW_MAP_ZNEAR	4.0f
 
 void		RE_StretchRaw ( int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty );
 void		RE_UploadCinematic( int cols, int rows, const byte *data, int client, qboolean dirty );

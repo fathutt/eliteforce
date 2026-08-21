@@ -1496,6 +1496,12 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	float			lightView[16];
 	float			lightProjection[16];
 
+	// Cleared first, and every early return below leaves it cleared: the map
+	// still holds the PREVIOUS light's depth, and a pass that samples it
+	// believing it is its own draws a shadow of the wrong shape in the wrong
+	// place. No shadow is a worse picture; the wrong shadow is a bug report.
+	backEnd.shadowValid = qfalse;
+
 	if ( !vk.shadowMapActive || !r_shadowMap->integer )
 		return;
 
@@ -1530,9 +1536,24 @@ static void RB_ShadowMapPass( dlight_t *dl )
 
 	// Light clip space, for the pass that will sample this map. Projection
 	// times view, in the order myGlMultMatrix wants: it computes b * a.
-	myGlMultMatrix( lightView, lightProjection, backEnd.shadowMatrix );
+	//
+	// With the SAME Y flip get_mvp_transform applies, and that is not a detail.
+	// Vulkan's framebuffer y runs down and this renderer's projection matrices
+	// are written the other way, so every draw in the engine negates row five on
+	// its way to the vertex shader - including the draws that filled this map.
+	// A sampling matrix built from the unflipped projection reads the map upside
+	// down: a shadow that is present, plausible, and mirrored about the middle.
+	{
+		float flipped[16];
 
-	backEnd.shadowFar = ( dl->radius > 8.0f ) ? dl->radius : 8.0f;
+		Com_Memcpy( flipped, lightProjection, 64 );
+		flipped[5] = -flipped[5];
+
+		myGlMultMatrix( lightView, flipped, backEnd.shadowMatrix );
+	}
+
+	backEnd.shadowFar = ( dl->radius > SHADOW_MAP_ZNEAR * 2.0f )
+		? dl->radius : SHADOW_MAP_ZNEAR * 2.0f;
 
 	// One item per batch and never more batches than surfaces, because the
 	// pre-pass stops after the first stage of each. Counted rather than guessed:
@@ -1630,6 +1651,9 @@ static void RB_ShadowMapPass( dlight_t *dl )
 
 	backEnd.depthPrepass = qfalse;
 	backEnd.shadowPass = qfalse;
+
+	// The map now holds this light and the matrix describes it.
+	backEnd.shadowValid = qtrue;
 
 	backEndData->perFrameMemory->ResetTo( allocMark );
 	backEndData->currentPass = NULL;

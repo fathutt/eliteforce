@@ -9,19 +9,29 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	vec4 lightPos;				// vertex: light origin
 	vec4 lightColor;			// fragment: rgb + 1/(r*r)
 	vec4 lightVector;			// fragment: linear dynamic light
-#ifdef USE_FOG
-	// fog parameters:
+
+	// Declared whether or not this variant uses fog; see light_vert.tmpl for
+	// what happens when they are behind the #ifdef.
 	vec4 fogDistanceVector;		// vertex
 	vec4 fogDepthVector;		// vertex
 	vec4 fogEyeT;				// vertex
 	vec4 fogColor;				// fragment
-#endif
+
+	mat4 shadowMatrix;			// vertex
+	vec4 shadowParams;			// x on/off, y bias in world units, z near, w far
 };
 
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
 #ifdef USE_FOG
 layout(set = VK_DESC_FOG_ONLY, binding = 0) uniform sampler2D fogtexture;
 #endif
+
+// The shadow map. Declared unconditionally, so this set is statically used by
+// every variant and the light pass must bind it every time - which it does,
+// with the white image when there is no map. A set a pipeline names and nobody
+// binds is VUID-vkCmdDrawIndexed-None-08600, and on lavapipe it is a segfault
+// in a rasteriser worker with a stack that says nothing.
+layout(set = VK_DESC_TEXTURE2, binding = 0) uniform sampler2D shadowMap;
 
 layout(location = 0) centroid in vec2 frag_tex_coord;
 layout(location = 1) in vec3 N;  // normalized object-space normal vector
@@ -30,6 +40,7 @@ layout(location = 3) in vec4 V;  // object-space view vector
 #ifdef USE_FOG
 layout(location = 4) in vec2 fog_tex_coord;
 #endif
+layout(location = 5) in vec4 shadowCoord;
 
 layout(location = 0) out vec4 out_color;
 
@@ -43,6 +54,49 @@ layout (constant_id = 6) const int abs_light = 0;
 
 #define USE_ATEST
 #include "common/utils.glsl"
+
+// A perspective depth buffer back into world units.
+//
+// Vulkan's clip space puts z in 0..1 and this renderer's projection matrix is
+// already written for it - R_SetupProjectionZ gives zero at the near plane and
+// one at the far one - so this is the Vulkan form and not the OpenGL one with
+// the 2d-1 remap in it. The two agree at both ends and disagree everywhere
+// between, which is the sort of wrong that looks like a bias problem.
+float shadowLinear( float d, float zNear, float zFar ) {
+	return ( zNear * zFar ) / ( zFar - d * ( zFar - zNear ) );
+}
+
+// How much of this light reaches here: one, or nothing.
+//
+// The comparison is in WORLD UNITS on purpose. A bias in clip depth is a bias
+// whose meaning changes with distance - the same number is millimetres near the
+// light and metres at the far plane - so the value that stops acne on the floor
+// under a lamp lets a wall across the room self-shadow. Undoing the projection
+// costs two divides and makes r_shadowMapBias a distance somebody can picture.
+float shadowFactor() {
+	if ( shadowParams.x <= 0.0 )
+		return 1.0;
+
+	// Behind the light. Nothing here is lit by it anyway - the attenuation term
+	// has already discarded most of it - but the divide below would fold the
+	// point back through the origin and read a texel from the far side.
+	if ( shadowCoord.w <= 0.0 )
+		return 1.0;
+
+	vec3 p = shadowCoord.xyz / shadowCoord.w;
+	vec2 uv = p.xy * 0.5 + 0.5;
+
+	// Outside the map is not in shadow, it is OUTSIDE. The sampler's border is
+	// white for the same reason; this is the belt to that pair of braces, and it
+	// also covers the far plane, past which nothing was recorded.
+	if ( uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || p.z > 1.0 )
+		return 1.0;
+
+	float here = shadowLinear( p.z, shadowParams.z, shadowParams.w );
+	float there = shadowLinear( texture( shadowMap, uv ).r, shadowParams.z, shadowParams.w );
+
+	return ( here - shadowParams.y > there ) ? 0.0 : 1.0;
+}
 
 void main() {
 #ifdef USE_FOG
@@ -116,5 +170,5 @@ void main() {
 	//float spec = pow(specFactor, 8.0) * 0.25;
 	vec4 spec = vec4(pow(specFactor, 10.0)*0.25) * base * 0.8;
 
-	out_color = (base * vec4(diffuse) + spec) * vec4(intens, 1.0);
+	out_color = (base * vec4(diffuse) + spec) * vec4(intens, 1.0) * shadowFactor();
 }

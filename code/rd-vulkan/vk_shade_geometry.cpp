@@ -1857,6 +1857,40 @@ const fogProgramParms_t *RB_CalcFogProgramParms( void )
 }
 
 #ifdef USE_PMLIGHT
+/*
+=================
+vk_set_shadow_params
+
+The matrix a fragment needs to ask the shadow map about itself, and the three
+numbers that go with it.
+
+Object space in, because that is the space the whole light path works in: the
+vertex shader has in_position untransformed and R_TransformDlights has already
+brought the light to meet it. So the matrix is the light's projection and view
+with the CURRENT entity's model matrix folded in - and myGlMultMatrix computes
+b * a, which is why the arguments read backwards.
+
+Switched off unless this light is the one the map was just filled from. There is
+one map; it holds the last fill; sampling it for a light that did not write it is
+a shadow of the wrong shape in the wrong place, which is worse than none. The
+same reason the map is refilled per light and not per frame.
+=================
+*/
+static void vk_set_shadow_params( vkUniform_t *uniform ) {
+	Com_Memset( uniform->shadowMatrix, 0, sizeof( uniform->shadowMatrix ) );
+	Com_Memset( uniform->shadowParams, 0, sizeof( uniform->shadowParams ) );
+
+	if ( !vk.shadowMapActive || !r_shadowMap->integer || !backEnd.shadowValid )
+		return;
+
+	myGlMultMatrix( backEnd.ori.modelMatrix, backEnd.shadowMatrix, uniform->shadowMatrix );
+
+	uniform->shadowParams[0] = 1.0f;
+	uniform->shadowParams[1] = r_shadowMapBias->value;
+	uniform->shadowParams[2] = SHADOW_MAP_ZNEAR;
+	uniform->shadowParams[3] = backEnd.shadowFar;
+}
+
 static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {
 	float radius;
 
@@ -2611,6 +2645,7 @@ void vk_lighting_pass( void )
 	if (tess.dlightUpdateParams) {
 		vk_set_fog_params(&uniform, &fog_stage);
 		vk_set_light_params(&uniform, tess.light);
+		vk_set_shadow_params(&uniform);
 
 		uniform_offset = vk_push_uniform(&uniform);
 
@@ -2633,6 +2668,15 @@ void vk_lighting_pass( void )
 
 	if (fog_stage)
 		vk_update_descriptor( VK_DESC_FOG_DLIGHT, tr.fogImage->descriptor_set );
+
+	// Every time, not only when the map is being sampled. light_frag declares
+	// the sampler unconditionally, so every variant STATICALLY USES this set and
+	// a draw that leaves it unbound is undefined behaviour the validation layer
+	// names and lavapipe crashes on. The white image stands in when there is no
+	// map; nothing reads it, because shadowParams says so.
+	vk_update_descriptor( VK_DESC_TEXTURE2,
+		( vk.shadowMapActive && vk.shadowMap.descriptor != VK_NULL_HANDLE )
+			? vk.shadowMap.descriptor : tr.whiteImage->descriptor_set );
 
 	if (tess.light->linear)
 		pipeline = vk.std_pipeline.dlight1_pipelines_x[cull][tess.shader->polygonOffset][fog_stage][abs_light];

@@ -570,6 +570,20 @@ typedef struct vkUniform_s {
 			vktcGen_t tcGen;
 		} refraction;
 	};
+
+	// Light clip space for the CURRENT entity: projection * light view * model.
+	//
+	// After the union and not before it, and that is the whole reason it is
+	// here rather than next to lightPos where it reads better. Eight shaders
+	// declare this block and only two of them know about these fields; a member
+	// added in the middle moves the fog vectors for the other six, which is not
+	// an error anywhere - it is fog sampled from the wrong offsets.
+	float shadowMatrix[16];
+
+	// x: sample the shadow map at all. y: bias in WORLD units. z, w: the near
+	// and far planes the map was rendered with, so the fragment can undo the
+	// projection and compare in units a person can reason about.
+	vec4_t shadowParams;
 } vkUniform_t;
 
 typedef struct {

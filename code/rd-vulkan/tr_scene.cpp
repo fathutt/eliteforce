@@ -532,9 +532,21 @@ void RE_BeginScene( const refdef_t *fd ) {
 	// makes a shadow map look correct while proving nothing.
 	if ( r_headlight->integer && !( fd->rdflags & RDF_NOWORLDMODEL ) )
 	{
-		vec3_t org;
+		vec3_t	org;
+		float	fwd = 16.0f, left = 0.0f, up = 0.0f;
 
-		VectorMA( fd->vieworg, 16.0f, fd->viewaxis[0], org );
+		// Three numbers or none. A partly parsed offset would put the light
+		// somewhere nobody asked for and look like a bug in the shadow.
+		if ( r_headlightOffset->string[0] == '\0'
+			|| sscanf( r_headlightOffset->string, "%f %f %f", &fwd, &left, &up ) != 3 )
+		{
+			fwd = 16.0f;
+			left = up = 0.0f;
+		}
+
+		VectorMA( fd->vieworg, fwd, fd->viewaxis[0], org );
+		VectorMA( org, left, fd->viewaxis[1], org );
+		VectorMA( org, up, fd->viewaxis[2], org );
 
 		RE_AddLightToScene( org, r_headlightRadius->value, 1.0f, 1.0f, 1.0f );
 	}

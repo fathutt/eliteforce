@@ -685,3 +685,49 @@ jkx/beam_floor
 		rgbGen identity
 	}
 }
+
+// A floor with nothing on it, for the shadow lane.
+//
+// Flat white and a FILE, which is the whole trick: FindLightingStage skips a
+// stage whose image is $whiteimage, so the obvious way to write a plain white
+// floor produces a surface no dynamic light will ever touch. textures/jkx/jkx_beam
+// is a flat white targa, so it is the same colour and a different answer.
+//
+// Plain rather than banded, unlike jkx/beam_floor, because a shadow is measured
+// as the mean of a box and a box on a striped floor averages the stripes. The
+// beam lane needs the stripes to see an additive beam; this one needs them gone.
+//
+// And DARK, which is the part that took a picture to work out. The per-pixel
+// light path ADDS to what the base pass already drew, so on a floor that is
+// already white a shadow subtracts nothing and the frame with working shadows is
+// the frame without them, to the byte. rgbGen dims the base pass without
+// touching the image, and the image is what matters: the light stage samples the
+// texture directly and never looks at rgbGen, so the light stays at full
+// strength while the floor under it is nearly black.
+jkx/lit_floor
+{
+	{
+		map textures/jkx/jkx_beam
+		rgbGen const ( 0.12 0.12 0.12 )
+	}
+}
+
+// The canopy: something between a light and the floor.
+//
+// A real image and not $whiteimage, and that is the whole reason it looks like
+// this. FindLightingStage skips a stage whose image is the white image - by
+// design, because a white image carries no detail to light - so a material
+// written the obvious way gets lightingStage -1, never enters a dynamic light's
+// surface list, and is therefore never drawn into the shadow map. It would hang
+// there in the picture and cast nothing, which is the most confusing possible
+// way for this to fail.
+//
+// Opaque and one stage: a caster is measured by the depth it writes, and every
+// extra stage is another way for that depth to end up somewhere else.
+jkx/canopy
+{
+	{
+		map textures/jkx/jkx_beam
+		rgbGen const ( 0.12 0.12 0.12 )
+	}
+}

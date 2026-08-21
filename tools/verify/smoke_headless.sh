@@ -693,6 +693,17 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 10"
         echo "screenshot_tga jkx_shadowmap_plain"
         echo "wait 10"
+        # The same frame with the sampling switched off, and nothing else
+        # moved. r_shadowMap 0 is a clean reference NOW, which it was not when
+        # this lane was first written: the fill is skipped, backEnd.shadowValid
+        # goes false, and the light pass stops sampling - so the map being stale
+        # no longer matters to anything.
+        echo "set r_shadowMap 0"
+        echo "wait 15"
+        echo "screenshot_tga jkx_shadow_off"
+        echo "wait 10"
+        echo "set r_shadowMap 1"
+        echo "wait 15"
         echo "set r_shadowMapDebug 1"
         echo "wait 15"
         echo "screenshot_tga jkx_shadowmap_near"
@@ -715,7 +726,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 10"
     } > "$RUN/base/jkx_shadowmap.cfg"
 
-    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 90 )
+    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 130 )
 fi
 
 if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
@@ -1904,8 +1915,20 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/pool_floor --water jkx/water >/dev/null
 
-elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ] \
-    || [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+    # A floor that can be lit at all - the default room's is "map $whiteimage",
+    # which FindLightingStage skips - plus a canopy hung high and facing down,
+    # because a shadow needs something between the light and the floor.
+    #
+    # The beam itself is deliberately NOT here. It is additive and nonsolid and
+    # would be one more thing in the shadow map with no business there; what
+    # this lane wants is one caster whose shadow has a shape it can name.
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+        --shader jkx/lit_floor --canopy jkx/canopy >/dev/null
+
+elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
     # The same overlay quad as the pool, wearing a light beam instead of water.
     #
     # A hand-built beam is what retail maps carry under every lamp, and it is
@@ -1918,16 +1941,14 @@ elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1
     # ADDITIVE, so over the fixture's usual white floor it is white whether it
     # was drawn or not. The dark bands are where it can be seen.
     #
-    # The shadow map lane wears it for a different reason, and the reason is a
-    # finding: THE DEFAULT ROOM CANNOT BE LIT. Its floor is jkx/smoke, whose
-    # only stage is "map $whiteimage", and FindLightingStage skips a stage whose
-    # image is the white image - deliberately, because a white image carries no
-    # detail to light. So the default room has lightingStage -1 on every surface,
-    # no surface ever enters a dynamic light's list, and the per-pixel light path
-    # has never executed a single draw on this bench. This fixture's floor is a
-    # real texture, which is the whole of what it takes to fix that; the beam
-    # hanging above it is a bonus, because a shadow map wants something between
-    # the light and the floor.
+    # The shadow lane above has its own copy of this floor, and the finding that
+    # put it there is worth keeping: THE DEFAULT ROOM CANNOT BE LIT. Its floor is
+    # jkx/smoke, whose only stage is "map $whiteimage", and FindLightingStage
+    # skips a stage whose image is the white image - deliberately, because a
+    # white image carries no detail to light. So the default room has
+    # lightingStage -1 on every surface, no surface ever enters a dynamic light's
+    # list, and the per-pixel light path had executed zero draws in every
+    # automated run this project had ever made.
     python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
@@ -2153,7 +2174,18 @@ fi
 # one at the camera. Set here rather than in the config the map execs, because
 # the light has to exist from the first frame the map draws.
 if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
-    SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024 )
+    # Straight up, and inside the room. A light at the eye casts no visible
+    # shadow at all: what a light cannot see is exactly what the camera cannot
+    # see, so every lit pixel comes back unshadowed and a shadow term that does
+    # nothing looks the same as one that works. The offset is forward, left, up
+    # in the camera's own axes.
+    #
+    # Overhead rather than oblique, and that took a picture to settle. An oblique
+    # light throws the canopy's shadow a long way down the room, where it is a
+    # thin band near the horizon; from overhead it lands under the canopy, which
+    # the eye is BELOW and therefore sees past.
+    SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
+                +set r_headlightOffset "0 0 250" )
 fi
 
 # A different menu set, which is what makes the menu-model lane opt-in. The
@@ -2720,7 +2752,28 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/base/screenshots/jkx_in
     # are asking about a fixture that is not the one running - and the first
     # attempt at the HDR lane forgot the second name here and duly failed on a
     # white floor that was never supposed to be white.
-    if [ "${JKX_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
+    if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+        # A third fixture with a floor that is not white, and it says the same
+        # thing in its own terms. This one's floor is rgbGen const 0.12 - 30 on
+        # screen - with a dynamic light on top of it, so what is left at exactly
+        # (30,30,30) is the part the canopy shadows: the base pass and nothing
+        # else. A culled floor has none of it, and neither has an unlit one.
+        #
+        # Kept rather than skipped, because "this lane is different" is how a
+        # check that every other lane depends on quietly stops covering one of
+        # them.
+        if ! python3 "$HERE/tga_has_colour.py" \
+            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "30,30,30:15000"; then
+            report "the shadowed floor is not in jkx_inmap.tga at the colour its base \
+pass alone would give, so either the floor is not drawn or nothing is shadowing it"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" \
+            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "30,30,30@0.2,0.6,0.8,1.0"; then
+            report "the shadow in jkx_inmap.tga is not on the floor in front of the camera"
+        fi
+    elif [ "${JKX_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
         if ! python3 "$HERE/tga_colour_where.py" \
             "$RUN/home/base/screenshots/jkx_inmap.tga" \
             "255,255,255@0.3,0.75,0.7,1.0"; then
@@ -3393,6 +3446,66 @@ so it is not confined to its box"
         if ! python3 "$HERE/tga_mean_delta.py" "$smnear" "$smfar" "$smbox" l --max -8; then
             report "widening the light did not brighten the shadow map, so what the debug \
 view is showing does not depend on the light it was rendered from"
+        fi
+    fi
+
+    # And the shadow itself, on the floor, in the picture.
+    #
+    # Four numbers, and they fail separately. Two of them are inside ONE frame -
+    # the patch under the canopy against a patch of floor beside it - because a
+    # difference between two boxes in one frame cannot be satisfied by anything
+    # that changed the whole picture. The other two are the same two boxes
+    # between the frames with sampling off and on, and the CONTROL one is the
+    # strongest check here: switching shadows on has to leave the lit floor
+    # exactly where it was.
+    smoff="$RUN/home/base/screenshots/jkx_shadow_off.tga"
+    smon="$RUN/home/base/screenshots/jkx_shadowmap_plain.tga"
+
+    # Under the canopy, and beside it at the same depth down the room. Both are
+    # on the floor and both are inside the light's reach; what differs is whether
+    # the canopy is between them and the light.
+    # Both are on the floor at the same depth down the room; what differs is
+    # whether the canopy is between them and the light. The shadow box sits
+    # RIGHT of centre because the canopy does, and that is the point: with the
+    # canopy centred, deleting the Y flip out of the sampling matrix mirrored the
+    # shadow onto itself and every check here stayed green. Off centre, the
+    # mirror lands on the control box instead and two of the four fail.
+    shadowbox="0.55,0.74,0.70,0.84"
+    litbox="0.10,0.74,0.25,0.84"
+
+    if [ ! -f "$smoff" ] || [ ! -f "$smon" ]; then
+        report "the floor was not photographed with the sampling off and on"
+    else
+        # The shadow, in one frame. Measured 146 apart; the floor's own base pass
+        # is rgbGen const 0.12, which is 30.6, and the shadowed box came back at
+        # 30.58 - the light contributes nothing there, which is what a hard
+        # shadow test means before PCF softens it.
+        if ! python3 "$HERE/tga_box_delta.py" "$smon" "$shadowbox" "$litbox" l --min 100; then
+            report "the floor under the canopy is not darker than the floor beside it, so \
+nothing is being shadowed"
+        fi
+
+        # The control on that: with sampling off the two boxes are the same
+        # floor under the same light and differ only by its falloff. Measured
+        # 18.7. Without this the check above passes for a fixture that simply has
+        # a dark patch in it.
+        if ! python3 "$HERE/tga_box_delta.py" "$smoff" "$shadowbox" "$litbox" l --max 40; then
+            report "with r_shadowMap 0 the two boxes already disagree, so the difference \
+above is a property of the fixture rather than of the shadow"
+        fi
+
+        # And the same thing from the other side: the box under the canopy goes
+        # dark when sampling is switched on. Measured 164.7 darker.
+        if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$shadowbox" l --min 100; then
+            report "switching r_shadowMap on did not darken the floor under the canopy"
+        fi
+
+        # The one that would catch a shadow term that dims everything. Measured
+        # 0.00 - not "small", zero, because the light reaching that floor is
+        # unchanged and the comparison it now does comes out on the lit side.
+        if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$litbox" l --min -3 --max 3; then
+            report "switching r_shadowMap on changed the LIT floor as well, so the shadow \
+term is dimming the scene rather than shadowing it"
         fi
     fi
 fi

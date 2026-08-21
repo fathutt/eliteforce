@@ -514,7 +514,7 @@ void R_SetupShadowMatrices( const vec3_t origin, const vec3_t target, float radi
 	// tangent is one: the two scale terms are 1 and the aspect is 1 because the
 	// map is square. Written out rather than folded away, because the next step
 	// in this ladder widens or narrows it.
-	zNear = 4.0f;
+	zNear = SHADOW_MAP_ZNEAR;
 	zFar = ( radius > zNear * 2.0f ) ? radius : zNear * 2.0f;
 	depth = zFar - zNear;
 

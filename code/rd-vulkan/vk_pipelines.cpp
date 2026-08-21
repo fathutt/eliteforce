@@ -1297,7 +1297,23 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 	else
 	    rasterization_state.polygonMode = ( def->state_bits & GLS_POLYMODE_LINE ) ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
 
-    switch ( def->face_culling )
+    // The shadow map is drawn two-sided, whatever the material says.
+    //
+    // A surface only casts when the light can see its FRONT, otherwise. That is
+    // defensible for a closed solid and wrong for everything else id Tech maps
+    // are made of: a ceiling faces down, a hanging panel faces the room, a
+    // decorated one-sided brush face has a back that is not modelled at all -
+    // and every one of them would hang in the picture casting nothing, which is
+    // the most confusing possible way for a shadow to be missing.
+    //
+    // The cost is the acne that front faces at grazing incidence invite. That is
+    // paid where it belongs, in the bias and the normal offset, not by silently
+    // dropping casters.
+    if ( renderPassIndex == RENDER_PASS_SHADOW )
+    {
+        rasterization_state.cullMode = VK_CULL_MODE_NONE;
+    }
+    else switch ( def->face_culling )
     {
         case CT_TWO_SIDED:
             rasterization_state.cullMode = VK_CULL_MODE_NONE;

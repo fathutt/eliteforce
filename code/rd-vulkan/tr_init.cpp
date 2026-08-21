@@ -269,8 +269,10 @@ cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_shadowMapSize;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
+cvar_t	*r_shadowMapBias;
 cvar_t	*r_headlight;
 cvar_t	*r_headlightRadius;
+cvar_t	*r_headlightOffset;
 cvar_t	*r_toneMap;
 cvar_t	*r_toneMapExposure;
 cvar_t	*r_autoExposure;
@@ -1047,6 +1049,20 @@ void R_Register( void )
 											"render depth from each dynamic light into the shadow map" );
 	Cvar_CheckRange( r_shadowMap, 0, 1, qtrue );
 
+	// In WORLD UNITS, not in clip depth. The comparison is done after undoing
+	// the projection precisely so that this number means the same thing at the
+	// far end of a room as it does under the lamp; see shadowFactor in
+	// light_frag.tmpl. Two units is about an inch and a half in this game's
+	// scale, which is under the thickness of anything in it.
+	r_shadowMapBias						= Cvar_Get( "r_shadowMapBias",						"2",						CVAR_ARCHIVE_ND,
+											"how far in front of a surface the shadow test starts, in world units" );
+	// The ceiling is 64 and it is deliberately low: this is a distance in world
+	// units and anything a person would call thick in this game is under it, so a
+	// value past that is a typo rather than a setting. Noted because it makes the
+	// obvious mutation - set the bias enormous, expect no shadows - come back
+	// green: the clamp catches it first.
+	Cvar_CheckRange( r_shadowMapBias, 0, 64, qfalse );
+
 	// The map drawn into the corner of the frame, as grey. Not a leftover: a
 	// depth attachment is invisible to every screenshot this project takes, so
 	// without this the four steps that follow would each be built on a claim
@@ -1068,6 +1084,20 @@ void R_Register( void )
 	r_headlightRadius					= Cvar_Get( "r_headlightRadius",					"512",						CVAR_CHEAT,
 											"radius of the camera light in world units" );
 	Cvar_CheckRange( r_headlightRadius, 16, 8192, qfalse );
+
+	// Where the light sits relative to the eye, in the camera's own axes:
+	// forward, left, up. A string because it is three numbers that only mean
+	// anything together, and three cvars would let two of them be set and the
+	// third forgotten.
+	//
+	// A light AT the eye is the one arrangement in which shadows are invisible
+	// by construction: what a light cannot see is exactly what the camera
+	// cannot see, so every lit pixel is unshadowed and a broken shadow term
+	// looks identical to a working one. The default is a step forward, which is
+	// enough to keep the near plane out of the wall behind you; a lane that
+	// wants to photograph a shadow moves it.
+	r_headlightOffset					= Cvar_Get( "r_headlightOffset",					"16 0 0",					CVAR_CHEAT,
+											"where the camera light sits: forward, left, up" );
 
 	// Decided per draw rather than at shader load, deliberately: that is what
 	// lets one run draw the same room both ways and subtract the two frames.

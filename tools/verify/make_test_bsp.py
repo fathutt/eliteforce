@@ -22,6 +22,7 @@ both were read while writing this, and where a field has a value that is not
 obviously right, the comment says which of the two demanded it.
 
     make_test_bsp.py <out.bsp> [--shader NAME] [--sky NAME] [--lightmap]
+                      [--canopy NAME]
                       [--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z]] ...]
     make_test_bsp.py --check
 
@@ -168,6 +169,41 @@ WATER_Z_NEAR = FLOOR_Z + 2.0
 WATER_Z_FAR = FLOOR_Z + 64.0
 WATER_HALF = 120.0
 WATER_Y = 200.0
+
+# The canopy: the same overlay slot, a different shape, and it exists for one
+# reason - a shadow needs something between the light and the floor.
+#
+# It hangs high and FACES DOWN. Both of those are the point. The pool sits two
+# to sixty-four units off the floor, which is right for water and useless as a
+# caster: a lid lying on its receiver hides the receiver from the camera as
+# well, and the shadow lands underneath the thing that cast it where nobody can
+# photograph it. Up at 96 the shadow has room to be displaced sideways by a
+# light that is not directly overhead, and the floor around it stays lit - which
+# is what makes the measurement a difference between two boxes in ONE frame
+# rather than a difference between two frames.
+#
+# Normal pointing down, and the corners wound to match. The eye is below it, and
+# a quad whose normal points away from the eye is a back face and draws nothing;
+# that mistake is already written up over drawindexes, and it cost this fixture
+# its floor for the whole life of the project.
+#
+# OFF CENTRE IN X, and that is a mutation talking. The first version ran from
+# -40 to +40 with the light straight overhead at x = 0 - symmetric about exactly
+# the axis the shadow map's vertical texture coordinate runs along. So deleting
+# the Y flip out of the sampling matrix, which is the single likeliest mistake in
+# this whole feature, mapped the shadow onto itself and the lane stayed green.
+# A fixture symmetric about the thing being tested cannot test it.
+CANOPY_Z = 16.0
+CANOPY_X0 = -8.0
+CANOPY_X1 = 72.0
+CANOPY_Y0 = 48.0
+CANOPY_Y1 = 176.0
+
+# Which shape the single overlay quad takes. One slot, two arrangements: the
+# plumbing for an overlay surface - the shader entry, the leaf, the model, the
+# index range - is the same either way, and threading a second overlay through
+# six functions to have two of them at once would buy nothing any lane wants.
+overlay_shape = "pool"
 
 
 def water_normal():
@@ -498,7 +534,28 @@ def drawverts(sky=False, water=False):
                 out += struct.pack("<3f", *normal)      # facing the room
                 out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
 
-    if water:
+    if water and overlay_shape == "canopy":
+        # The corners in the mirror image of the floor's order, so that the same
+        # index order in drawindexes gives the opposite geometric normal.
+        #
+        # Worked out from the cross product rather than from the picture, and it
+        # had to be: the first version listed them "anticlockwise seen from
+        # below", which reads right and is wrong. What decides is the winding of
+        # triangle (0, 2, 1), and for that order these four give -z where the
+        # floor's four give +z. Listed the other way the canopy came out facing
+        # UP - invisible from the eye underneath it, still present in the shadow
+        # map because the shadow pass is two-sided, so it cast a shadow while
+        # being nowhere in the picture.
+        for x, y, s_, t in ((CANOPY_X0, CANOPY_Y0, 0.0, 0.0),
+                            (CANOPY_X1, CANOPY_Y0, 1.0, 0.0),
+                            (CANOPY_X1, CANOPY_Y1, 1.0, 1.0),
+                            (CANOPY_X0, CANOPY_Y1, 0.0, 1.0)):
+            out += struct.pack("<3f", x, y, CANOPY_Z)
+            out += struct.pack("<2f", s_, t)
+            out += struct.pack("<8f", *([s_, t] * MAXLIGHTMAPS))
+            out += struct.pack("<3f", 0.0, 0.0, -1.0)
+            out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
+    elif water:
         # Wound the same way as the floor - see drawindexes for why that is not
         # the order it reads right on paper - and with texture coordinates that
         # run over the whole quad, so a scrolling normal map has somewhere to
@@ -1735,6 +1792,11 @@ def check():
 
 
 def main(argv):
+    # Named here rather than at the assignment below, because a global declared
+    # halfway down a function reads as an afterthought and Python only tolerates
+    # it while nothing has read the name yet.
+    global overlay_shape
+
     args = argv[1:]
     if "--check" in args:
         return check()
@@ -1787,6 +1849,16 @@ def main(argv):
             water = args[i + 1]
             water_contents = CONTENTS_WATER
             i += 2
+        elif args[i] == "--canopy" and i + 1 < len(args):
+            # The overlay quad again, hung high and facing down, so that
+            # something in this room is between a light and the floor. Contents
+            # zero: it is a rendered surface, not a volume anything walks into,
+            # and CONTENTS_SOLID here would put an invisible wall across the
+            # room for every trace the player makes.
+            water = args[i + 1]
+            water_contents = 0
+            overlay_shape = "canopy"
+            i += 2
         elif args[i] == "--lightvolume" and i + 1 < len(args):
             # The same overlay quad as --water, with a different material and
             # no contents at all. A hand-built light beam is nonsolid geometry
@@ -1821,7 +1893,7 @@ def main(argv):
     if path is None:
         print("usage: %s <out.bsp> [--shader NAME] [--sky NAME] [--fog NAME] "
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
-              "[--water NAME] [--lightvolume NAME] "
+              "[--water NAME] [--lightvolume NAME] [--canopy NAME] "
               "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z]] ...] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"
