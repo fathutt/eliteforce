@@ -2488,13 +2488,31 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # frame comparison is needed to tell those apart.
     {
         echo "wait 20"
-        echo "set cl_rmlMenu rml/load.rml"
+
+        # ESCAPE, with nothing up, in a map. That is the routing in cl_keys.cpp
+        # rather than anything in the interface: with cl_rmlEscape set it has to
+        # open the new in-game screen, and with it clear it would have opened
+        # the old one.
+        echo "set cl_rmlEscape 1"
+        echo "wait 10"
+        echo "inspector_key escape"
+        echo "wait 40"
+        echo "inspector_rect goto_load"
+        echo "screenshot_tga jkx_ingame_menu"
+        echo "wait 20"
+        echo "inspector_click goto_load"
         echo "wait 40"
         echo "inspector_rect load_jkx_save"
         echo "inspector_rect load_current"
         echo "screenshot_tga jkx_load_list"
         echo "wait 20"
+        # Back to the in-game screen, then out of it, and the game is running
+        # again underneath - which is what the frame after this has to show.
         echo "inspector_key escape"
+        echo "wait 30"
+        echo "inspector_key escape"
+        echo "wait 30"
+        echo "set cl_rmlEscape 0"
         echo "wait 20"
     } > "$RUN/base/jkx_rmlload.cfg"
 
@@ -3460,9 +3478,9 @@ inline, and the base style sheet is what says otherwise"
 change, or something outside it did"
     fi
 
-    require 'inspector_key: down taken'
-    require 'inspector_key: enter taken'
-    require 'inspector_key: escape taken'
+    require 'inspector_key: down'
+    require 'inspector_key: enter'
+    require 'inspector_key: escape'
     require 'RmlUi: showing rml/main.rml, 3 row(s)'
 
     SET_MAIN="$RUN/home/base/screenshots/jkx_set_main.tga"
@@ -3547,6 +3565,12 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # which is the mistake a directory listing is most likely to make.
     require 'inspector_rect: load_jkx_save at'
     require 'inspector_rect: no element "load_current"'
+
+    # Escape in a map opened the new screen rather than the old one, and the
+    # load screen was reached from it by clicking a row. Both are statements
+    # about routing: the first about cl_keys.cpp, the second about a screen
+    # nobody has to name on the command line.
+    require 'RmlUi: showing rml/ingame.rml, 4 row(s)'
 
     SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"
 

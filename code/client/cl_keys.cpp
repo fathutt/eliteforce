@@ -1198,6 +1198,16 @@ void CL_KeyDownEvent( int key, unsigned time )
 		}
 
 		if ( !( Key_GetCatcher( ) & KEYCATCH_UI ) ) {
+			// The new interface first, if it has been switched on. It answers
+			// or it does not; there is no state here to keep in step, because
+			// which screen is up is a cvar and this only sets it.
+			if ( CL_RmlOpenMenu( cls.state == CA_ACTIVE ? qtrue : qfalse ) ) {
+				if ( cls.state != CA_ACTIVE ) {
+					CL_Disconnect_f();
+				}
+				return;
+			}
+
 			if ( cls.state == CA_ACTIVE )
 				UI_SetActiveMenu( "ingame", NULL );
 			else {

@@ -57,6 +57,11 @@ void CL_RmlMouseMove( int dx, int dy );
 // source - so this is only ever true while cl_rmlMenu names a document.
 qboolean CL_RmlWantsKeys( void );
 qboolean CL_RmlKeyEvent( int key, qboolean down );
+
+// Escape pressed with no screen up. Returns true when the new interface took
+// it, which is when cl_rmlEscape says so; the caller then leaves the old
+// interface alone.
+qboolean CL_RmlOpenMenu( qboolean inGame );
 void CL_RmlMouseButton( int button, qboolean down );
 
 // The renderer has gone away and is coming back. Every texture handle RmlUi

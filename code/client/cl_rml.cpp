@@ -113,6 +113,13 @@ static cvar_t					*cl_inspector = NULL;
 // It takes a path rather than a boolean because the screens arrive one at a
 // time and each of them is a file.
 cvar_t							*cl_rmlMenu = NULL;
+
+// Whether escape opens the new screens instead of the old ones.
+//
+// The other half of cl_rmlMenu, and a cvar for the same reason: for as long as
+// both interfaces exist, "which one does the escape key reach" has to be one
+// thing somebody can say. It goes away with the old menu, not before.
+static cvar_t					*cl_rmlEscape = NULL;
 static qboolean					rml_test_shown = qfalse;
 
 // Declared here and defined further down, beside the code that owns them.
@@ -170,6 +177,8 @@ void CL_RmlInit( void )
 
 	cl_rmlMenu = Cvar_Get( "cl_rmlMenu", "", CVAR_TEMP,
 		"an RML document to draw instead of the old menu, by path" );
+	cl_rmlEscape = Cvar_Get( "cl_rmlEscape", "0", CVAR_TEMP,
+		"escape opens the RmlUi screens instead of the old interface" );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
@@ -412,6 +421,18 @@ static void CL_RmlActivate( const char *id )
 		const int step = ( id[3] == 'p' ) ? 22 : 1;
 
 		Cvar_Set( "r_debugView", va( "%i", ( view + step ) % 23 ) );
+		return;
+	}
+
+	if ( !strcmp( id, "disconnect" ) ) {
+		// Out of the map and back to the first screen. The menu goes first for
+		// the same reason it does on a load: what is behind it is about to be
+		// torn down.
+		rml_menu_depth = 0;
+		rml_menu_navigating = qtrue;
+		Cvar_Set( "cl_rmlMenu", "" );
+
+		Cbuf_AddText( "disconnect\n" );
 		return;
 	}
 
@@ -780,18 +801,49 @@ static void CL_RmlKey_f( void )
 			continue;
 		}
 
+		// Through the client's own key entry point rather than straight into
+		// the handler below it. That is the difference between covering "what
+		// this file does with escape" and covering "what escape does", and the
+		// second is the question: escape with no screen up has to reach the
+		// routing in cl_keys.cpp and open one.
+		//
 		// Down and up both, because a screen that only ever sees half a press
 		// is a screen the bench has not actually exercised.
-		const qboolean took = CL_RmlKeyEvent( keys[i].key, qtrue );
+		CL_KeyEvent( keys[i].key, qtrue, Sys_Milliseconds() );
+		CL_KeyEvent( keys[i].key, qfalse, Sys_Milliseconds() );
 
-		CL_RmlKeyEvent( keys[i].key, qfalse );
-
-		Com_Printf( "inspector_key: %s %s\n", keys[i].name,
-			took ? "taken" : "not taken" );
+		Com_Printf( "inspector_key: %s\n", keys[i].name );
 		return;
 	}
 
 	Com_Printf( "inspector_key: no key called \"%s\"\n", Cmd_Argv( 1 ) );
+}
+
+/*
+=================
+CL_RmlOpenMenu
+
+Escape, from a screen that is not up yet.
+
+Returns false when the new interface is not the one that should answer - not
+built in, not switched on, or already showing something, in which case
+CL_RmlKeyEvent has the key and this is not reached at all.
+=================
+*/
+qboolean CL_RmlOpenMenu( qboolean inGame )
+{
+	if ( !rml_active || !cl_rmlEscape || !cl_rmlEscape->integer ) {
+		return qfalse;
+	}
+
+	// Straight to the cvar rather than through CL_RmlGoto: this is the first
+	// screen, so there is nothing behind it, and a history entry naming the
+	// empty string would make the first escape take two presses.
+	rml_menu_depth = 0;
+	rml_menu_navigating = qtrue;
+	Cvar_Set( "cl_rmlMenu", inGame ? "rml/ingame.rml" : "rml/main.rml" );
+
+	return qtrue;
 }
 
 /*
@@ -1158,6 +1210,7 @@ void CL_RmlFrame( void )
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
+qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 void CL_RmlMouseButton( int, qboolean ) {}
