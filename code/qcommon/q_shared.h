@@ -2723,6 +2723,14 @@ const char *GetStringForID( const stringID_table_t *table, int id );
 #define SG_SCR_HEIGHT			512	//256
 #define iSG_COMMENT_SIZE		64
 
+// How much SG_GetSaveGameComment writes into its map-name argument, and it
+// writes exactly this much rather than up to it. It lived as a private define
+// inside sv_savegame.cpp, which meant no caller could see the size it was
+// required to supply: a caller that passed MAX_QPATH got 960 bytes of its own
+// stack overwritten, and what that looked like was a directory listing that
+// held one file name and three empty strings.
+#define iSG_MAPCMD_SIZE			MAX_TOKEN_CHARS
+
 #define sCVARNAME_PLAYERSAVE	"playersave"	// used for level-transition, accessed by game and server modules
 
 

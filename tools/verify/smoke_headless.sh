@@ -2389,7 +2389,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "screenshot_tga jkx_set_main"
         echo "wait 20"
         echo "inspector_rect goto_settings"
-        echo "inspector_rect back"
+        echo "inspector_rect frame"
         echo "inspector_click goto_settings"
         echo "wait 40"
         echo "inspector_rect groups"
@@ -2455,8 +2455,11 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # activates it, which is the same path a click takes - so this says the
         # rows come from the DOCUMENT and that clicking and Enter mean the same
         # thing. It replaces a second escape, which proved neither.
-        echo "inspector_key down"
-        echo "inspector_key down"
+        # UP, not two downs. Up from nowhere wraps to the LAST row, which is
+        # the way out of every screen here - so this step survives a row being
+        # added to the menu, and one was added between writing it and running
+        # it, which is how the point got made.
+        echo "inspector_key up"
         echo "inspector_key enter"
         echo "wait 30"
         echo "screenshot_tga jkx_set_d"
@@ -2471,6 +2474,33 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     } > "$RUN/base/jkx_rmlsettings.cfg"
 
     INSPECTOR_STEP=( +exec jkx_rmlsettings.cfg +wait 160 )
+
+    # THE LOAD SCREEN, in the map, because that is where a saved game exists.
+    #
+    # This is the first list on any of these screens whose contents the engine
+    # does not know until it looks: a row per file in the saves directory. So
+    # the lane makes one - the same way the save lane does, "give health" first
+    # because SV_SaveGame_f refuses to save a dead player - and then asks the
+    # screen whether the row is there.
+    #
+    # Asked with inspector_rect rather than photographed: a row that exists
+    # prints its rectangle, a row that does not prints "no element", and no
+    # frame comparison is needed to tell those apart.
+    {
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/load.rml"
+        echo "wait 40"
+        echo "inspector_rect load_jkx_save"
+        echo "inspector_rect load_current"
+        echo "screenshot_tga jkx_load_list"
+        echo "wait 20"
+        echo "inspector_key escape"
+        echo "wait 20"
+    } > "$RUN/base/jkx_rmlload.cfg"
+
+    INMAP_STEP+=( +give health +wait 20
+                  +save jkx_save +wait 60
+                  +exec jkx_rmlload.cfg +wait 120 )
 fi
 
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
@@ -3417,13 +3447,15 @@ inline, and the base style sheet is what says otherwise"
     # hand it would be right once and wrong the next time somebody moves a row -
     # and these screens are going to be redesigned.
     #
-    # What is inside it: the hover highlight, which appears because clicking
-    # moves the pointer onto the row; the value changing from off to on; and
-    # the pointer itself, drawn by us at the point clicked.
+    # What is inside it is the VALUE, changing from off to on - about a hundred
+    # and forty pixels of two short words. The row is already highlighted in
+    # both frames, because the click that opened this screen left the pointer
+    # where the row now is, and that is a better measurement than the one this
+    # check started with: no hover fill to swamp the thing being measured.
     if [ ! -f "$SET_A" ] || [ ! -f "$SET_B" ]; then
         report "the settings screen was not photographed both ways"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_A" "$SET_B" \
-            "$( doc_box $( doc_rect opt_r_shadowMap ) )" 15000 0 --only-inside; then
+            "$( doc_box $( doc_rect opt_r_shadowMap ) )" 60 0 --only-inside; then
         report "clicking one setting did not change one row: either the row did not \
 change, or something outside it did"
     fi
@@ -3431,7 +3463,7 @@ change, or something outside it did"
     require 'inspector_key: down taken'
     require 'inspector_key: enter taken'
     require 'inspector_key: escape taken'
-    require 'RmlUi: showing rml/main.rml, 2 row(s)'
+    require 'RmlUi: showing rml/main.rml, 3 row(s)'
 
     SET_MAIN="$RUN/home/base/screenshots/jkx_set_main.tga"
     SET_BACK="$RUN/home/base/screenshots/jkx_set_back.tga"
@@ -3443,15 +3475,17 @@ change, or something outside it did"
     # everything away in one step would also satisfy "not the settings screen",
     # and that is the commonest way one is wrong.
     #
-    # The two frames are not identical, and the difference is arithmetic rather
-    # than noise. The pointer does not move when a screen closes, so it is still
-    # where the click on the shadows row left it, and on the menu the row under
-    # that point is the second one - the one whose box is asked for here. So:
-    # one row, highlighted, and nothing else.
+    # The two frames are not identical, and the difference is bounded rather
+    # than zero. The pointer does not move when a screen closes, so whichever
+    # menu row is under it is now highlighted - one row's worth of pixels, and
+    # the box is the menu's own frame because WHICH row that is depends on where
+    # the last click happened to land. A screen that closed everything instead
+    # of going back differs by seven hundred thousand, so the ceiling is what
+    # carries the claim here, not the box.
     if [ ! -f "$SET_MAIN" ] || [ ! -f "$SET_BACK" ]; then
         report "the menu was not photographed on the way in and on the way out"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_MAIN" "$SET_BACK" \
-            "$( doc_box $( doc_rect back ) )" 15000 0 --only-inside; then
+            "$( doc_box $( doc_rect frame ) )" 1 25000 --only-inside; then
         report "escape from the settings screen did not land back on the menu it was \
 opened from, or it landed there with more than the pointer's own row changed"
     fi
@@ -3503,6 +3537,16 @@ opened from, or it landed there with more than the pointer's own row changed"
         report "scrolling the settings list painted outside the list - the clipping \
 rectangle is not reaching the renderer, or it is the wrong rectangle"
     fi
+
+    # The saved game reached the screen, and the engine's working file did not.
+    #
+    # Not a row COUNT: how many autosaves a run leaves behind is not this
+    # screen's business and would tie the check to the fixture's map sequence.
+    # What is this screen's business is that the save somebody made is offered
+    # and that "current" - the file the engine writes for itself - is not,
+    # which is the mistake a directory listing is most likely to make.
+    require 'inspector_rect: load_jkx_save at'
+    require 'inspector_rect: no element "load_current"'
 
     SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"
 

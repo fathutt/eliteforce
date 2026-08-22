@@ -54,7 +54,8 @@ char sLastSaveFileLoaded[MAX_QPATH]={0};
 // command is copied into and a chunk written to the file; taking the larger one
 // cannot truncate the smaller game's command, and the chunk length is written
 // beside the data rather than assumed.
-#define iSG_MAPCMD_SIZE (MAX_TOKEN_CHARS)
+// iSG_MAPCMD_SIZE is in q_shared.h beside iSG_COMMENT_SIZE, because it is part
+// of this function's contract with its callers rather than a private constant.
 
 static char *SG_GetSaveGameMapName(const char *psPathlessBaseName);
 

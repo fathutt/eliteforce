@@ -39,6 +39,15 @@ Foundation.
 #include "cl_rml.h"
 #include "cl_options.h"
 
+// The saved-game side of the server, which the client has always been allowed
+// to ask: the old interface asked the same function through its own import
+// table. Declared here rather than in a header because this is the only file
+// outside that table that wants it.
+// sComment must hold iSG_COMMENT_SIZE and sMapName iSG_MAPCMD_SIZE. Both are
+// written in full, not up to a terminator.
+extern int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment,
+	char *sMapName );
+
 #ifdef JKX_RMLUI
 
 // The system interface: time and messages, and nothing else.
@@ -406,6 +415,18 @@ static void CL_RmlActivate( const char *id )
 		return;
 	}
 
+	if ( !strncmp( id, "load_", 5 ) ) {
+		// The screen goes away first. Loading tears the world down and builds
+		// it again, and a menu still standing over that is a menu drawing with
+		// handles from the world that just went.
+		rml_menu_depth = 0;
+		rml_menu_navigating = qtrue;
+		Cvar_Set( "cl_rmlMenu", "" );
+
+		Cbuf_AddText( va( "load %s\n", id + 5 ) );
+		return;
+	}
+
 	if ( !strncmp( id, "opt_", 4 ) ) {
 		for ( int i = 0; i < UI_OptionCount(); i++ ) {
 			const uiOption_t *opt = UI_OptionAt( i );
@@ -490,6 +511,74 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, qboolean named )
 			? UI_OptionValueLabel( opt )
 			: Cvar_VariableString( opt->cvar ) );
 	}
+}
+
+/*
+=================
+CL_RmlBuildSaves
+
+The list of saved games, from the directory rather than from a table.
+
+The first list on any of these screens whose contents the engine does not know
+until it looks. What makes it different from the settings list is not the
+markup - it is a row per file, with the same class and the same id shape as
+every other row, so the keyboard, the pointer and the bench all treat it as
+rows without knowing what a save is.
+
+"current" is skipped: it is the engine's working file, not a game anybody saved.
+A file whose comment will not read is skipped too, and that is the reason this
+asks for the comment at all rather than listing names - a truncated or
+half-written save is a file that exists and cannot be loaded, and a menu that
+offers it is a menu that fails when it is used.
+=================
+*/
+static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "saves" );
+
+	if ( !host ) {
+		return;
+	}
+
+	char	list[8192];
+	char	comment[iSG_COMMENT_SIZE];
+	char	mapName[iSG_MAPCMD_SIZE];
+
+	const int count = FS_GetFileList( "saves", ".sav", list, sizeof( list ) );
+
+	const char *name = list;
+
+	Rml::String	html;
+	int			shown = 0;
+
+	for ( int i = 0; i < count; i++ ) {
+		const int len = (int)strlen( name );
+
+		if ( len > 4 ) {
+			char base[MAX_QPATH];
+
+			Q_strncpyz( base, name, sizeof( base ) );
+			base[len - 4] = '\0';	// the extension
+
+			if ( Q_stricmp( base, "current" ) != 0 &&
+					SG_GetSaveGameComment( base, comment, mapName ) != 0 ) {
+				html += Rml::String( "<div class=\"opt\" id=\"load_" ) + base + "\">"
+					"<span class=\"name\">" + comment + "</span>"
+					"<span class=\"value\">" + mapName + "</span></div>";
+				shown++;
+			}
+		}
+
+		name += len + 1;
+	}
+
+	if ( !shown ) {
+		// Said outright, because an empty list and a list that failed to build
+		// look exactly alike on screen.
+		html = "<div id=\"nosaves\">no saved games</div>";
+	}
+
+	host->SetInnerRML( html );
 }
 
 static void CL_RmlInspector( void )
@@ -982,6 +1071,8 @@ static void CL_RmlMenu( void )
 	//
 	// Named values here, unlike the inspector. The person reading this one is
 	// changing a setting, not diagnosing one.
+	CL_RmlBuildSaves( rml_menu );
+
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue );
 		rml_menu_options = qtrue;
