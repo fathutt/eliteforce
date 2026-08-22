@@ -328,6 +328,17 @@ void vk_dispatch_compute_normalmaps( void )
 
 		vk_end_command_buffer(command_buffer, __func__);
 
+		// What was generated, said once per batch.
+		//
+		// Everything about this path is invisible from outside it: the images
+		// are made under names nobody asked for, the shading changes by an
+		// amount that depends on the albedo, and r_genNormalMaps is latched so
+		// a run either had it from the start or never. Without a line here
+		// "the setting did nothing" and "the setting did something and it does
+		// not show on this material" are the same observation.
+		CL_RefPrintf( PRINT_ALL, "normal maps: generated %d from albedo\n",
+			tr.compute_normalmaps_batch_num );
+
 		tr.compute_normalmaps_batch_num = 0;
     }
 }

@@ -1575,6 +1575,60 @@ if [ "${JKX_SMOKE_PBRCHAR:-0}" = "1" ]; then
     JKX_SMOKE_PBR=1
 fi
 
+# A NORMAL MAP THE RENDERER MAKES ITSELF, out of the albedo.
+#
+# r_genNormalMaps is a compute shader that approximates a normal map from a
+# baked diffuse texture for any stage that has none. It is latched, it is off
+# by default, and no material in this fixture had ever been in a position to
+# use it - which puts it in the same category as the weather code, the menu
+# model, the goggles and the two-dimensional scissor, every one of which turned
+# out to be broken the first time it ran here.
+#
+# It also happens to be the cheapest answer to a question worth answering: how
+# much does surface relief buy on retail art, with no new assets at all.
+#
+# The character wears jkx/genn - an albedo and nothing else - and the albedo is
+# a hard-edged checkerboard, because what the generator reads is the brightness
+# SLOPE and a flat colour would produce a flat normal and an unchanged frame.
+if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/players/jkxgenn" "$RUN/base/textures/jkx"
+    python3 "$HERE/make_test_material.py" --bumpy "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/glm_strip_shaders.py" \
+        "$RUN/base/models/players/jkx/model.glm" \
+        "$RUN/base/models/players/jkxgenn/model.glm" >/dev/null
+    printf '// An albedo and no normal map, so that one gets generated.\nbody,jkx/genn\n' \
+        > "$RUN/base/models/players/jkxgenn/model_default.skin"
+
+    JKX_SMOKE_CHAR=jkxgenn
+    JKX_SMOKE_PBR=1
+
+    # Two frames of the same man, either side of a renderer restart, because
+    # r_genNormalMaps is CVAR_LATCH: what it changes is decided when the
+    # textures are loaded, so a run either had it from the start or never.
+    #
+    # A light with a DIRECTION, from the camera's own axes, because a normal
+    # map changes nothing under ambient light - it changes where the light
+    # lands, and with no light there is nowhere for it to land differently.
+    {
+        echo "cg_thirdPersonRange 55"
+        echo "cg_thirdPersonVertOffset -12"
+        echo "cg_thirdPersonAngle 180"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 60"
+        echo "screenshot_tga jkx_genn_off"
+        echo "wait 20"
+        echo "set r_genNormalMaps 1"
+        echo "vid_restart"
+        echo "wait 300"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 60"
+        echo "screenshot_tga jkx_genn_on"
+        echo "wait 20"
+        echo "cg_thirdPersonAngle 0"
+    } > "$RUN/base/jkx_genn.cfg"
+fi
+
 # A Ghoul2 model standing in a menu, which is a subsystem this bench has never
 # drawn through.
 #
@@ -2710,6 +2764,10 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
+if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
+    INMAP_STEP+=( +exec jkx_genn.cfg +wait 520 )
+fi
+
 # LAST of the in-map steps, deliberately.
 #
 # It moves the player, turns the camera round and restarts the renderer, and
@@ -3000,6 +3058,18 @@ fi
 # like a script that never ran.
 if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 )
+fi
+
+# A light with a direction, for the generated-normal-map lane.
+#
+# A normal map does not change a surface's colour, it changes where the light
+# lands on it - so under this fixture's ambient the whole feature is computed,
+# uploaded, sampled and invisible. r_headlight is the same light the shadow map
+# lane uses, offset off the camera axis so the man is lit from the side rather
+# than from the eye: a light AT the eye leaves no shading gradient to change.
+if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
+    SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
+                +set r_headlightOffset "0 120 60" )
 fi
 
 # Which lighting path this run measures, said out loud instead of inherited from
@@ -3979,6 +4049,42 @@ other than the element's box"
             report "the menu model drew too few pixels to be the model - it is \
 facing away from the view, or it is being clipped to almost nothing"
         fi
+    fi
+fi
+
+# A NORMAL MAP THE RENDERER MADE ITSELF, and it reached the screen.
+#
+# Two claims, and the second is the one that matters. The renderer says how
+# many normal maps it generated - a line added with this lane, because
+# everything else about the path is invisible from outside it: the images are
+# made under names nobody asked for, and the cvar is latched so a run either
+# had it from the start or never. And the same man, lit from the side, is
+# shaded DIFFERENTLY on the far side of the restart that turned it on.
+#
+# Without the frame the log line would only say the compute shader ran. Without
+# the log line a changed frame could be anything a renderer restart does.
+#
+# Worth writing down because it is the exception: every other path this bench
+# reached for the first time - the weather, the menu model, the goggles, the
+# scissor - turned out to be broken. This one worked on the first run.
+if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
+    require 'normal maps: generated 1 from albedo'
+
+    GENN_OFF="$RUN/home/base/screenshots/jkx_genn_off.tga"
+    GENN_ON="$RUN/home/base/screenshots/jkx_genn_on.tga"
+
+    # The centre of what changed, not every pixel of it: a renderer restart
+    # also redraws the head-up display, and a handful of its pixels land
+    # wherever it lives. What is being claimed is that the SHADING OF THE MAN
+    # moved, which is where the centre of two and a half thousand changed
+    # pixels ends up when it does.
+    if [ ! -f "$GENN_OFF" ] || [ ! -f "$GENN_ON" ]; then
+        report "the character was not photographed with and without generated \
+normal maps"
+    elif ! python3 "$HERE/tga_diff_where.py" "$GENN_OFF" "$GENN_ON" \
+            0.40,0.10,0.62,0.40 2000; then
+        report "generating normal maps from the albedo changed nothing on the \
+character - the maps are made and never sampled, or the light has no direction"
     fi
 fi
 

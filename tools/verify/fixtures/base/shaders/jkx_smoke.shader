@@ -186,6 +186,26 @@ textures/jkx/anim
 //
 // rgbGen lightingDiffuse rather than a constant, because a material that takes
 // no light does not go down the physically-based path at all.
+// The material a normal map is GENERATED for, which is the point: it names an
+// albedo and nothing else.
+//
+// r_genNormalMaps computes a normal map from the albedo's brightness slope for
+// any stage that has no normal map of its own, and no material in this fixture
+// was in that position - jkx/pbr_body below names one, and everything else is
+// rgbGen const, which the physical path does not touch at all. So the whole
+// compute path had never run here.
+//
+// lightingDiffuse because a normal map only shows in a frame when something is
+// lit by a direction: under a constant colour the generated map is computed,
+// uploaded, sampled and invisible.
+jkx/genn
+{
+	{
+		map textures/jkx/jkx_bumpy
+		rgbGen lightingDiffuse
+	}
+}
+
 jkx/pbr_body
 {
 	{

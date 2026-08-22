@@ -52,6 +52,21 @@ FLAT_NORMAL = (128, 128, 255)
 # why none of the three is equal to another.
 FLAT_RMO = (128, 0, 255)
 
+# The albedo a generated normal map is generated FROM.
+#
+# 128 by 128 rather than 64: the generator refuses anything smaller than 64 on
+# both sides, and a texture that sits exactly on a limit is a check that passes
+# for the wrong reason the day the limit moves by one.
+#
+# Its pattern is the whole point. A normal map computed from an albedo is
+# computed from the albedo's BRIGHTNESS SLOPE, so a flat colour produces a flat
+# normal and a frame that cannot tell the feature from a missing one - which is
+# the trap this fixture has fallen into twice before, with the flat normal map
+# above and with the menu model's constant colour. So: a grid of hard-edged
+# squares, which has a slope at every edge and none inside them.
+BUMPY_SIZE = 128
+BUMPY_CELL = 16
+
 
 def write_tga(path, colour):
     """Uncompressed 24-bit Targa, bottom-up, one flat colour."""
@@ -70,6 +85,29 @@ def write_tga(path, colour):
     with open(path, "wb") as f:
         f.write(header)
         f.write(body)
+
+
+def write_bumpy_tga(path):
+    """A checkerboard of hard-edged cells, 24-bit, bottom-up.
+
+    Greys rather than colours: what is being fed to the normal generator is
+    luminance, and a pattern in one channel only would make the result depend
+    on how the generator weights them - a thing this fixture has no opinion
+    about and should not accidentally assert.
+    """
+    body = bytearray()
+    for y in range(BUMPY_SIZE):
+        for x in range(BUMPY_SIZE):
+            cell = ((x // BUMPY_CELL) + (y // BUMPY_CELL)) & 1
+            v = 200 if cell else 60
+            body += bytes((v, v, v))
+
+    header = bytes((0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    header += struct.pack("<HH", BUMPY_SIZE, BUMPY_SIZE) + bytes((24, 0))
+
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(bytes(body))
 
 
 def write_half_tga(path, colour):
@@ -362,6 +400,14 @@ def build(directory):
     return normal, rmo
 
 
+def build_bumpy(directory):
+    """The albedo for the generated-normal-map lane. See BUMPY_SIZE."""
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, "jkx_bumpy.tga")
+    write_bumpy_tga(path)
+    return [path]
+
+
 def check():
     """The header the loader will read, and the byte order inside it.
 
@@ -425,6 +471,16 @@ def main(argv):
         written = build_phys(args[0])
         print("%d physical texture(s) in %s, %dx%d, 32-bit"
               % (len(written), args[0], SIZE, SIZE))
+        return 0
+
+    if "--bumpy" in args:
+        args = [a for a in args if a != "--bumpy"]
+        if len(args) != 1:
+            print("usage: %s --bumpy <directory>" % argv[0], file=sys.stderr)
+            return 2
+        written = build_bumpy(args[0])
+        print("%d albedo(s) in %s, %dx%d, %d-unit cells"
+              % (len(written), args[0], BUMPY_SIZE, BUMPY_SIZE, BUMPY_CELL))
         return 0
 
     if "--rain" in args:
