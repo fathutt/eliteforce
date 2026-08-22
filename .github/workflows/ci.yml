@@ -754,6 +754,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':86'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The light amplification goggles - fullbright plus an amber fog in the
+      # slot past the end of the map's own fogs. The path had never run here at
+      # all: it needs a zoom mode and a battery charge, and the fixture player
+      # had neither, so the first run of it found that the two flags it sets
+      # were being thrown away by the scene that read them.
+      - name: The light amplification goggles
+        env:
+          JKX_SMOKE_GOGGLES: '1'
+          JKX_SMOKE_DISPLAY: ':87'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
       # three translucent squares in front of it, one per blendFunc; all four
       # are grey, so the histogram of grey levels is the four composites and the

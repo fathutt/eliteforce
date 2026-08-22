@@ -485,7 +485,25 @@ void RE_BeginScene( const refdef_t *fd ) {
 	{
 		tr.refdef.frametime = 0;
 	}
+	// AND THE GOGGLES, which are not the caller's to know about.
+	//
+	// RE_LAGoggles is called by the game just before it renders the scene, and
+	// it works by OR-ing two bits into tr.refdef.rdflags. This line is an
+	// assignment, so for as long as it has existed it has thrown both of them
+	// away again a few microseconds later: the light amplification goggles set
+	// fullbright and a fog to clear the frame to, and neither ever reached the
+	// backend. What survived is the separate doLAGoggles flag, which is why the
+	// fog NUMBER was right and nothing else was - the half that had an
+	// independent variable worked and the half carried in these bits did not.
+	//
+	// Derived from that surviving flag rather than merged with the old value:
+	// the bits mean "this scene", the flag means "this scene", and one source
+	// cannot disagree with itself. RE_ClearScene clears the flag once a frame.
 	tr.refdef.rdflags = fd->rdflags;
+
+	if ( tr.refdef.doLAGoggles ) {
+		tr.refdef.rdflags |= ( RDF_doLAGoggles | RDF_doFullbright );
+	}
 
 	// copy the areamask data over and note if it has changed, which
 	// will force a reset of the visible leafs even if the view hasn't moved

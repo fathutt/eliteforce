@@ -291,13 +291,19 @@ void RE_StretchPic ( float x, float y, float w, float h,
 RE_LAGoggles
 
 Single-player's light amplification goggles, for this frame only: everything is
-lit flat and everything is fogged green.
+lit flat and everything is fogged AMBER. The comment here said green for as long
+as it existed; the numbers below are 0.75 red, 0.42 green, 0.07 blue, and the
+numbers are the source of truth.
 
-The green is a fog rather than a tint over the finished picture, which is what
+The colour is a fog rather than a tint over the finished picture, which is what
 makes it read as being inside the effect rather than in front of it - distance
 still fades, and the fog slot it uses is the spare one past the end of the map's
 own fogs. depthForOpaque is deliberately enormous: the fog is there to colour
 the view, not to hide it.
+
+That last point has a consequence worth knowing before measuring this: at ten
+thousand units to opacity, a small room accumulates almost none of it. The fog
+is invisible at fixture distances and needs a long sightline to show at all.
 
 The tcScale wobble is the amplifier being imperfect. It is a function of time,
 so it is recomputed on every frame the goggles are asked for.

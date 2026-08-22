@@ -69,6 +69,7 @@ PAIRS = {
     "smokerml":             "A document drawn through RmlUi",
     "smokermlmenu":         "A menu converted to a document",
     "smokermlsettings":     "The settings screen, shown and clicked",
+    "smokegoggles":         "The light amplification goggles",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",

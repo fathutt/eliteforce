@@ -1866,6 +1866,22 @@ const void	*RB_DrawBuffer( const void *data ) {
 	if ( !( tr.refdef.rdflags & RDF_NOWORLDMODEL ) && tr.world ) {
 		if ( tr.refdef.rdflags & RDF_doLAGoggles ) {
 			clearFog = &tr.world->fogs[tr.world->numfogs];
+
+			// Said HERE and not where the goggles are switched on, once per
+			// level. The difference matters: a line printed by the function
+			// that sets the flag proves the game asked, and nothing more.
+			// Measured - with the flag deliberately not set, that line still
+			// appeared and the frame still changed, because the overlay the
+			// game draws on top is most of what a picture of this is. A line
+			// printed where the flag is READ cannot survive that.
+			static const world_t *saidFor = NULL;
+
+			if ( saidFor != tr.world ) {
+				saidFor = tr.world;
+				CL_RefPrintf( PRINT_ALL, "LA goggles: clearing to fog %i, amber %.2f %.2f %.2f\n",
+					tr.world->numfogs, clearFog->parms.color[0],
+					clearFog->parms.color[1], clearFog->parms.color[2] );
+			}
 		}
 		// Not during the menus: wait for a real scene, or the map's fog colour
 		// shows up behind the main menu.

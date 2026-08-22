@@ -382,6 +382,39 @@ SETTLE=200
 INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
              +screenshot_tga jkx_inmap )
 
+# The light amplification goggles, which had never executed.
+#
+# Three overlays hang over the game - binoculars, the disruptor's scope and
+# these - and not one of them was reachable from this bench: they need a zoom
+# mode and a battery charge, and the fixture player has neither. So the path was
+# guaranteed never to have run, which is the same shape as the weather code and
+# the per-pixel light before it.
+#
+# Only the goggles are covered here, and that is deliberate. The other two are
+# retail sprites at fixed 640x480 coordinates, and retail art is going away in
+# the redesign - pinning its pixels now would be work with a known expiry date.
+# The goggles are a RENDERER path: fullbright, plus a fog in the slot past the
+# end of the map's own fogs, plus the frame cleared to that fog's colour. That
+# survives any redesign.
+if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "give health"
+        echo "give batteries"
+        echo "wait 20"
+        echo "screenshot_tga jkx_goggles_off"
+        echo "wait 20"
+        echo "la_zoom"
+        echo "wait 40"
+        echo "screenshot_tga jkx_goggles_on"
+        echo "wait 20"
+        echo "la_zoom"
+        echo "wait 20"
+    } > "$RUN/base/jkx_goggles.cfg"
+
+    INMAP_STEP+=( +exec jkx_goggles.cfg +wait 140 )
+fi
+
 # Vertical sync changed while the game is running - the first rung of the ladder
 # that replaces vid_restart. See the note in RE_BeginFrame.
 #
@@ -3629,6 +3662,61 @@ too small to hold a level"
             0.0,0.0,1.0,1.0 --same; then
         report "escape did not put the settings screen away and leave the interface \
 as it was"
+    fi
+fi
+
+if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
+    OFF="$RUN/home/base/screenshots/jkx_goggles_off.tga"
+    ON="$RUN/home/base/screenshots/jkx_goggles_on.tga"
+
+    # THE RENDERER HALF RAN, and the line comes from where the flag is READ.
+    #
+    # A frame cannot answer this: the game draws its own overlay on top of the
+    # goggles - a retail sprite this fixture does not have, so it arrives as a
+    # flat dark rectangle over most of the screen - and that overlay is what a
+    # picture of this mostly is.
+    #
+    # The first version of this check printed from the function that switches
+    # the goggles ON, and it could not fail: with the renderer flags deliberately
+    # removed, the line still appeared and the frame still changed by 170 in the
+    # mean. Reporting from the consumer is the whole difference.
+    require 'LA goggles: clearing to fog'
+
+    if [ ! -f "$OFF" ] || [ ! -f "$ON" ]; then
+        report "the goggles were not photographed both ways"
+    else
+        # AND THE FRAME IS AMBER, in the corner the overlay does not cover.
+        #
+        # The fog is 0.75 red, 0.42 green, 0.07 blue, so wearing the goggles has
+        # to push red UP and blue DOWN. Two bounds with opposite signs, because
+        # one bound in one direction is satisfied by anything large enough - and
+        # here that matters more than usual: the game paints its own overlay on
+        # top, and in this fixture that overlay is a missing retail sprite that
+        # arrives as a flat dark rectangle. Measured over the middle of the
+        # screen, every channel moves by the same 171 and says nothing at all.
+        #
+        # The box is the right-hand strip the overlay leaves alone. Measured:
+        # red 191 -> 207, blue 191 -> 77.
+        #
+        # The green channel is left out on purpose. It carries a random wobble
+        # of a hundredth per frame - the amplifier being imperfect - and a bound
+        # on a number that moves every frame is a bound that fails on somebody
+        # else's machine.
+        # --max for the brightening half and --min for the darkening one: the
+        # tool tests "darker by at least min" and "darker by at most max", so
+        # brighter by eight is a MAXIMUM of minus eight. Written out because
+        # --min -8 reads as though it asked for exactly this and does not.
+        if ! python3 "$HERE/tga_mean_delta.py" "$OFF" "$ON" \
+                0.85,0.30,0.95,0.40 r --max -8; then
+            report "the goggles did not put red into the scene, so the amber fog \
+never reached the frame"
+        fi
+
+        if ! python3 "$HERE/tga_mean_delta.py" "$OFF" "$ON" \
+                0.85,0.30,0.95,0.40 b --min 60; then
+            report "the goggles did not take blue out of the scene, which is what \
+tells their fog apart from the view merely changing"
+        fi
     fi
 fi
 
