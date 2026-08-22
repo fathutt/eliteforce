@@ -225,6 +225,8 @@ typedef struct {
 
 	// special effects models / etc.
 	qhandle_t	personalShieldShader;
+	// Ours, and it is not a variant of the one above: see assets/materials.
+	qhandle_t	shieldRefractShader;
 	qhandle_t	cloakedShader;
 
 	// Interface media

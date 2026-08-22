@@ -416,8 +416,21 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			oldEntityNum = entityNum;
 		}
 
-		qboolean isDistortionShader = (qboolean)
-			((shader->useDistortion == qtrue) || (backEnd.currentEntity && backEnd.currentEntity->e.renderfx & RF_DISTORTION));
+		// A refracting surface is one the refraction pass will draw - and there
+		// is no refraction pass when refraction is off.
+		//
+		// Without the guard the two halves of this disagree: the surface is
+		// still classified as refracting, so it is skipped here, and then the
+		// pass that was supposed to draw it never runs. It is not drawn wrongly,
+		// it is not drawn AT ALL, and nothing says so. Everything the client
+		// marks with RF_DISTORTION vanishes at r_refraction 0 - the force push
+		// and pull dome in both games, and now the personal shield.
+		//
+		// With refraction off they are ordinary surfaces and draw with whatever
+		// material they carry, which is what the flag meant before there was a
+		// screen-space pass to send it to.
+		qboolean isDistortionShader = (qboolean)( vk.refractionActive &&
+			((shader->useDistortion == qtrue) || (backEnd.currentEntity && backEnd.currentEntity->e.renderfx & RF_DISTORTION)) );
 
 		if ( backEnd.refractionFill != isDistortionShader ) {
 			if ( vk.refractionActive && vk.renderPassIndex != RENDER_PASS_REFRACTION && !backEnd.hasRefractionSurfaces )

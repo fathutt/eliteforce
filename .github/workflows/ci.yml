@@ -754,6 +754,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':86'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The personal shield, which is what a hit on armour looks like, and the
+      # hurtme cheat that made it reachable. Nothing on this bench had ever hit
+      # the player, so every effect that exists only in the moments after
+      # damage was unreachable. The lane spans the effect with twelve frames
+      # rather than aiming at it, and asserts that it drew, faded and ended.
+      - name: The personal shield on a hit the armour absorbed
+        env:
+          JKX_SMOKE_SHIELD: '1'
+          JKX_SMOKE_DISPLAY: ':88'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The light amplification goggles - fullbright plus an amber fog in the
       # slot past the end of the map's own fogs. The path had never run here at
       # all: it needs a zoom mode and a battery charge, and the fixture player

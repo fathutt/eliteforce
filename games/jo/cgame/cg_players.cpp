@@ -3604,28 +3604,55 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 
 	// Personal Shields
 	//------------------------
-	if ( powerups & ( 1 << PW_BATTLESUIT ))
+	//
+	// Armour that absorbed a hit gives the man PW_BATTLESUIT for
+	// ARMOR_EFFECT_TIME - see G_Damage - and this draws it by putting his own
+	// model on screen a second time as a shell. The saber is only the commonest
+	// way to trigger it; anything the armour eats does.
+	//
+	// THE RAMP USED TO RUN BACKWARDS. left counts down from ARMOR_EFFECT_TIME
+	// to zero, and the old line was t = 1 - left / ( ARMOR_EFFECT_TIME * 2 ),
+	// which starts at a half, climbs while the half second passes, and is
+	// switched off at its brightest. It never faded out; it stopped. That is
+	// most of what read as flicker.
+	if ( powerups & ( 1 << PW_BATTLESUIT ) )
 	{
-		float diff = gent->client->ps.powerups[PW_BATTLESUIT] - cg.time;
-		float t;
+		const int left = gent->client->ps.powerups[PW_BATTLESUIT] - cg.time;
 
-		if ( diff > 0 )
+		if ( left > 0 && left <= ARMOR_EFFECT_TIME )
 		{
-			t = 1.0f - ( diff / (ARMOR_EFFECT_TIME * 2.0f));
-			// Only display when we have damage
-			if ( t < 0.0f || t > 1.0f )
+			// One at the moment of the hit, zero when it runs out.
+			const float t = (float)left / (float)ARMOR_EFFECT_TIME;
+
+			if ( cg_shieldRefraction.integer )
 			{
+				// The room behind the man, bent around his own silhouette.
+				// No image is involved: the renderer's refraction path hands
+				// the stage the frame it captured instead of the material's
+				// texture, so the material only carries the blend and this
+				// colour. See assets/materials/jkx_effects.shader.
+				//
+				// RF_ALPHA_FADE alongside RF_DISTORTION because that is the
+				// pair the other refracting effect in this file already uses -
+				// it sorts the surface after the scene it is refracting.
+				ent->renderfx &= ~RF_RGB_TINT;
+				ent->renderfx |= ( RF_DISTORTION | RF_ALPHA_FADE );
+				ent->shaderRGBA[0] = 190;
+				ent->shaderRGBA[1] = 220;
+				ent->shaderRGBA[2] = 255;
+				ent->shaderRGBA[3] = (byte)( 255.0f * t );
+				ent->customShader = cgs.media.shieldRefractShader;
 			}
 			else
 			{
-				ent->shaderRGBA[0] = ent->shaderRGBA[1] = ent->shaderRGBA[2] = 255.0f * t;
+				ent->shaderRGBA[0] = ent->shaderRGBA[1] = ent->shaderRGBA[2] = (byte)( 255.0f * t );
 				ent->shaderRGBA[3] = 255;
 				ent->renderfx &= ~RF_ALPHA_FADE;
 				ent->renderfx |= RF_RGB_TINT;
 				ent->customShader = cgs.media.personalShieldShader;
-
-				cgi_R_AddRefEntityToScene( ent );
 			}
+
+			cgi_R_AddRefEntityToScene( ent );
 		}
 	}
 

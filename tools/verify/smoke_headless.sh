@@ -188,6 +188,18 @@ if [ -n "${JKX_SMOKE_MAP:-}" ]; then
     export JKX_SMOKE_PLAIN
 fi
 
+# Our own materials, out of the BUILD's base rather than out of the fixture -
+# the same argument as the interface documents below: a lane should read the
+# file the game reads. They go BESIDE the fixture's own .shader files, because
+# the engine reads every one of them under shaders/.
+#
+# Before the no-materials switch below, not after it. Copied afterwards this
+# would quietly put a material back into the one lane whose whole subject is an
+# installation that has none.
+if [ -d "$BUILD/base/shaders" ]; then
+    cp "$BUILD/base/shaders"/*.shader "$RUN/base/shaders/" 2>/dev/null || true
+fi
+
 # JKX_SMOKE_NO_SHADERS removes the material definitions, which used to be a
 # fatal error three words long. An installation whose game data is in the wrong
 # place hits exactly this, so the interesting question is whether the engine
@@ -414,6 +426,7 @@ if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
 
     INMAP_STEP+=( +exec jkx_goggles.cfg +wait 140 )
 fi
+
 
 # Vertical sync changed while the game is running - the first rung of the ladder
 # that replaces vid_restart. See the note in RE_BeginFrame.
@@ -2601,6 +2614,119 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                   +exec jkx_rmlload.cfg +wait 120 )
 fi
 
+# LAST of the in-map steps, deliberately.
+#
+# It moves the player, turns the camera round and restarts the renderer, and
+# the checks that come after an in-map step compare frames against each other -
+# so anywhere earlier this lane would be answering questions asked by other
+# lanes. Put in the middle it broke the crosshair check, which had nothing to
+# do with it and said so in a frame.
+# The personal shield, which is what a hit on armour looks like.
+#
+# Reached with hurtme, a cheat added for this: the effect only exists in the
+# half second after damage is absorbed, and nothing on this bench had ever hit
+# the player. Third person, because the effect is drawn on the player's own
+# model and the fixture's camera is inside his head.
+if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "cg_thirdPerson 1"
+        echo "cg_thirdPersonRange 120"
+        echo "give health"
+        echo "give armor"
+        # Facing the sky, because a refraction of a flat wall is a flat wall.
+        # The room's walls and floor are one colour, and bending a picture of
+        # one colour produces the same colour - measured: against the wall the
+        # shell changed 196 pixels of the frame, all of them the head-up
+        # display's own counter. The fixture sky carries marks and stripes on
+        # every face, and the camera sits behind the player, so what is behind
+        # HIM is what he is facing.
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 60"
+        # SLOWED FIFTY TIMES, and the factor is measured rather than chosen.
+        #
+        # The effect lasts ARMOR_EFFECT_TIME - half a second of GAME time - and
+        # this bench runs at about ten frames a second, so at normal speed the
+        # whole thing is five frames wide and a screenshot either catches it or
+        # does not. Two runs at timescale 0.1 disagreed about which of four
+        # evenly spaced shots landed inside it, which is not a lane, it is a
+        # coin. At 0.05 a frame is five milliseconds of game time and the
+        # window is a hundred frames wide, which is wider than the spacing of
+        # the shots below. Nothing the effect is made of changes: it is the
+        # same half second, counted in the same clock.
+        echo "timescale 0.05"
+        echo "wait 20"
+        # The frame the others are compared against, taken AFTER the clock is
+        # slowed and just before the hit. Taken before it, the player's idle
+        # animation has seconds of real time to move between the two, and six
+        # thousand pixels of a man breathing swamp a few hundred pixels of the
+        # thing being measured.
+        echo "screenshot_tga jkx_shield_off"
+        echo "wait 10"
+        echo "hurtme 20"
+        # EIGHT FRAMES, evenly spaced, rather than three placed where the
+        # effect was expected to be.
+        #
+        # Where it is cannot be worked out from here: the client sees the state
+        # that triggers it several hundred milliseconds of GAME time after the
+        # server sets it, and timescale multiplies that lag along with
+        # everything else. Three rounds of guessing wait counts produced three
+        # runs that all photographed the wrong moment and all reported that
+        # nothing had been drawn. So the lane spans the effect instead of aiming
+        # at it, and tga_fade_sequence.py asserts the shape of what it finds.
+        for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            echo "wait 30"
+            echo "screenshot_tga jkx_shield_$shot"
+        done
+        echo "timescale 1"
+        echo "wait 20"
+        # And the same hit with the retail film instead, so the switch is
+        # covered in both positions rather than only the new one.
+        echo "cg_shieldRefraction 0"
+        echo "timescale 0.05"
+        echo "wait 20"
+        echo "hurtme 20"
+        for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            echo "wait 30"
+            echo "screenshot_tga jkx_shield_old_$shot"
+        done
+        echo "timescale 1"
+        echo "cg_shieldRefraction 1"
+        echo "wait 20"
+
+        # AND WITH REFRACTION TURNED OFF IN THE RENDERER.
+        #
+        # r_refraction is latched, so this costs a renderer restart, and it is
+        # worth it: a surface marked RF_DISTORTION is one the refraction pass
+        # will draw, and with refraction off there IS no refraction pass. The
+        # backend classified such surfaces as refracting anyway, skipped them
+        # in the main pass, and nothing drew them - so everything marked with
+        # that flag, in both games, silently disappeared at r_refraction 0.
+        # Eight frames and only the first clause: what matters here is that the
+        # shell exists at all.
+        echo "set r_refraction 0"
+        echo "vid_restart"
+        echo "wait 240"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 60"
+        echo "timescale 0.05"
+        echo "wait 20"
+        echo "screenshot_tga jkx_shield_flat_off"
+        echo "wait 10"
+        echo "hurtme 20"
+        for shot in 0 1 2 3 4 5 6 7 8 9 10 11; do
+            echo "wait 30"
+            echo "screenshot_tga jkx_shield_flat_$shot"
+        done
+        echo "timescale 1"
+        echo "set r_refraction 1"
+        echo "cg_thirdPerson 0"
+        echo "wait 20"
+    } > "$RUN/base/jkx_shield.cfg"
+
+    INMAP_STEP+=( +exec jkx_shield.cfg +wait 2600 )
+fi
+
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     SET_STEP+=( +set cl_rmlTest 1 +set cl_inspector 1 )
 
@@ -3742,6 +3868,90 @@ other than the element's box"
 facing away from the view, or it is being clipped to almost nothing"
         fi
     fi
+fi
+
+# The personal shield: it drew, it faded, it ended.
+#
+# THE BOX is the man and the sky behind him, and the sky is why this works at
+# all. The effect is a refraction - the room bent around his own silhouette -
+# and a refraction of a flat colour is that colour: against the fixture's white
+# wall the whole thing moved 196 pixels of the frame, every one of them the
+# head-up display's own counter. Facing the sky, which carries marks and
+# stripes on every face, it is seven thousand.
+#
+# WHAT IS ASSERTED is the shape over sixteen frames rather than any one of them,
+# and each clause is a defect that was really there:
+#
+#   it drew            - the first version of this lane photographed the gap
+#                        between the hit and the snapshot that carries it to
+#                        the client, three times, and reported nothing drawn;
+#   it faded           - the retail ramp ran BACKWARDS. t = 1 - left/(2*500)
+#                        starts at a half, climbs while the half second passes
+#                        and is switched off at its brightest. That is what
+#                        made it read as a flicker rather than a fade;
+#   it ended           - an effect that never turns off is the other half of
+#                        the same claim.
+#
+# Measured as a mean rather than a pixel count, because what fades is how far
+# each pixel moved and not how many moved at all: the count sat flat between
+# 7620 and 7132 for the whole half second while the mean ran 0.81 down to 0.16.
+SHIELD_BOX=0.25,0.35,0.75,1.0
+
+if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
+    SHOT_DIR="$RUN/home/base/screenshots"
+    SHIELD_OFF="$SHOT_DIR/jkx_shield_off.tga"
+
+    SHIELD_SHOTS=()
+    for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        SHIELD_SHOTS+=( "$SHOT_DIR/jkx_shield_$shot.tga" )
+    done
+
+    if [ ! -f "$SHIELD_OFF" ]; then
+        report "the player was not photographed before he was hit"
+    elif ! python3 "$HERE/tga_fade_sequence.py" "$SHIELD_OFF" "$SHIELD_BOX" \
+            "${SHIELD_SHOTS[@]}"; then
+        report "the personal shield did not appear, fade and end on a hit that \
+the armour absorbed"
+    fi
+
+    # And the switch in its other position. Only that it DREW: the retail
+    # material is not in this fixture and cannot be - it is the game's data -
+    # so what the engine substitutes is the default one, which darkens the
+    # model where the real one adds light. Its shape here would be the
+    # substitute's shape, and asserting that would be asserting a fiction.
+    OLD_SHOTS=()
+    for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+        OLD_SHOTS+=( "$SHOT_DIR/jkx_shield_old_$shot.tga" )
+    done
+
+    if ! python3 "$HERE/tga_fade_sequence.py" "$SHIELD_OFF" "$SHIELD_BOX" \
+            "${OLD_SHOTS[@]}" --drew-only; then
+        report "cg_shieldRefraction 0 drew no personal shield at all - the old \
+path is gone rather than switched off"
+    fi
+
+    # And with the refraction pass switched off in the renderer. Same effect,
+    # same flag, no pass to defer it to - and until the backend was taught the
+    # difference, that meant not drawn at all.
+    FLAT_SHOTS=()
+    for shot in 0 1 2 3 4 5 6 7 8 9 10 11; do
+        FLAT_SHOTS+=( "$SHOT_DIR/jkx_shield_flat_$shot.tga" )
+    done
+
+    # A lower floor, because without the pass the shell is a translucent film
+    # over the man rather than a lens: measured, 0.18 at its strongest against
+    # 0.78 for the refraction, and 0.00 exactly before the hit. The shape is
+    # still asserted in full - it is our own material either way, so its fade
+    # is ours to claim.
+    if ! python3 "$HERE/tga_fade_sequence.py" \
+            "$SHOT_DIR/jkx_shield_flat_off.tga" "$SHIELD_BOX" \
+            "${FLAT_SHOTS[@]}" --floor 0.05; then
+        report "at r_refraction 0 the shield drew nothing: a surface marked \
+RF_DISTORTION is still being held back for a refraction pass that does not run"
+    fi
+
+    # The cheat that makes any of this reachable did what it says.
+    require 'hurtme: 20 damage'
 fi
 
 if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then

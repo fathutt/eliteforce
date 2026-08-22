@@ -636,6 +636,7 @@ extern	vmCvar_t		fx_debug;
 extern	vmCvar_t		cg_missionInfoCentered;
 extern	vmCvar_t		cg_missionInfoFlashTime;
 extern	vmCvar_t		cg_hudFiles;
+extern	vmCvar_t		cg_shieldRefraction;
 
 /*
 Ghoul2 Insert Start

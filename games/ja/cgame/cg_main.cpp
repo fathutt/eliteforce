@@ -322,6 +322,9 @@ vmCvar_t	cg_eyeSmoothTime;
 vmCvar_t	cg_lipSyncSmooth;
 vmCvar_t	cg_lipSyncAttack;
 vmCvar_t	cg_lipSyncRelease;
+// Which personal shield to draw. See the note above the effect in
+// CG_PlayerPowerups and assets/materials/jkx_effects.shader.
+vmCvar_t	cg_shieldRefraction;
 
 vmCvar_t	cg_pano;
 vmCvar_t	cg_panoNumShots;
@@ -491,6 +494,9 @@ static cvarTable_t cvarTable[] = {
 	// closing because a jaw is.
 	{ &cg_lipSyncAttack, "cg_lipSyncAttack", "35", CVAR_ARCHIVE },
 	{ &cg_lipSyncRelease, "cg_lipSyncRelease", "90", CVAR_ARCHIVE },
+	// 1 draws the personal shield as a refraction of what is behind the
+	// character; 0 is the retail film. See CG_PlayerPowerups.
+	{ &cg_shieldRefraction, "cg_shieldRefraction", "1", CVAR_ARCHIVE },
 	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
 	{ &cg_hudFiles, "cg_hudFiles", "ui/jahud.txt", CVAR_ARCHIVE},
 
@@ -1475,6 +1481,7 @@ static void CG_RegisterGraphics( void ) {
 
 	//on players
 	cgs.media.personalShieldShader		= cgi_R_RegisterShader( "gfx/misc/personalshield" );
+	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/jkx/shield" );
 	cgs.media.cloakedShader				= cgi_R_RegisterShader( "gfx/effects/cloakedShader" );
 											cgi_R_RegisterShader( "gfx/misc/ion_shield" );
 

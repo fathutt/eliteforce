@@ -95,7 +95,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -256,6 +256,7 @@ stage_tests() {
     python3 "$ROOT/tools/verify/glm_strip_shaders.py" --check &&
     python3 "$ROOT/tools/ui/menu2rml.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_colour_where.py" --selftest &&
+    python3 "$ROOT/tools/verify/tga_fade_sequence.py" --selftest &&
     stage_tests_cxx
 }
 
@@ -1433,6 +1434,20 @@ stage_smokermlsettings() {
 # battery charge, and the fixture player had neither. Only the goggles are
 # covered, because only they are a RENDERER path; the other two are retail
 # sprites the redesign removes.
+# The personal shield, and the cheat that made it reachable.
+#
+# Half of what a character looks like exists only in the moments after he is
+# hit, and nothing on this bench had ever hit the player - so the shield, the
+# pain animations and the head-up display reacting to damage were all
+# unreachable. hurtme is a console cheat that damages the player the ordinary
+# way, through G_Damage, so the armour absorbs it exactly as it does from a
+# saber.
+stage_smokeshield() {
+    JKX_SMOKE_SHIELD=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHIELD_DISPLAY:-:88}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokegoggles() {
     JKX_SMOKE_GOGGLES=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_GOGGLES_DISPLAY:-:87}" \

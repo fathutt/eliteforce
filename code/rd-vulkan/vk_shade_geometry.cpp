@@ -3207,10 +3207,23 @@ void RB_StageIteratorGeneric( void )
 		tess_flags |= pStage->tessFlags;
 
 		// refraction
+		//
+		// Only when there IS a refraction pass. The pipeline this leads to
+		// samples vk.refraction_extract_image, and with r_refraction off that
+		// image and its descriptor were never created - so a surface that
+		// reached here anyway was drawn with a descriptor set that does not
+		// exist. Measured the first time the personal shield ran at
+		// r_refraction 0: 792 VUID-vkCmdDrawIndexed-None-08600 and as many
+		// VUID-vkCmdBindDescriptorSets-pDescriptorSets-06563 in one run.
+		//
+		// Off, the surface is an ordinary one and draws with the material it
+		// carries, which is what the flag meant before there was a
+		// screen-space pass to send it to.
 #ifdef RF_DISTORTION
-		if ( tess.shader->useDistortion == qtrue || backEnd.currentEntity->e.renderfx & RF_DISTORTION )
+		if ( vk.refractionActive &&
+			( tess.shader->useDistortion == qtrue || backEnd.currentEntity->e.renderfx & RF_DISTORTION ) )
 #else
-		if ( tess.shader->useDistortion == qtrue )
+		if ( vk.refractionActive && tess.shader->useDistortion == qtrue )
 #endif
 		{
 			is_refraction = qtrue;

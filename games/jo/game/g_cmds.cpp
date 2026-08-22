@@ -582,6 +582,41 @@ void Cmd_LevelShot_f( gentity_t *ent ) {
 
 /*
 =================
+Cmd_HurtMe_f
+
+Damage the player on purpose, from the console, behind the cheat check.
+
+Not a convenience. Half of what the player looks like exists only for the
+moments after he is hit - the personal shield, the pain animations, the head-up
+display reacting - and none of it could be reached without something on the
+other side of the room willing to hit him. A bench with no enemy in it could
+not photograph any of it, so the effects went out untested for twenty years and
+ours would have too.
+
+Damage taken the ordinary way, through G_Damage with no flags, so armour
+absorbs it exactly as it does from a saber. A shortcut that set health directly
+would skip CheckArmor, which is the half being measured.
+=================
+*/
+void Cmd_HurtMe_f( gentity_t *ent )
+{
+	int	damage;
+
+	if ( !CheatsOk( ent ) ) {
+		return;
+	}
+
+	damage = atoi( gi.argv( 1 ) );
+
+	if ( damage <= 0 ) {
+		damage = 10;
+	}
+
+	G_Damage( ent, ent, ent, NULL, NULL, damage, 0, MOD_UNKNOWN );
+}
+
+/*
+=================
 Cmd_Kill_f
 =================
 */
@@ -1027,6 +1062,8 @@ void ClientCommand( int clientNum ) {
 
 	if (Q_stricmp (cmd, "give") == 0)
 		Cmd_Give_f (ent);
+	else if (Q_stricmp (cmd, "hurtme") == 0)
+		Cmd_HurtMe_f (ent);
 	else if (Q_stricmp (cmd, "god") == 0)
 		Cmd_God_f (ent);
 	else if (Q_stricmp (cmd, "undying") == 0)

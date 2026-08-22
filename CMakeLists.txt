@@ -677,6 +677,11 @@ jkx_add_fonts(fonts)
 include(Rml)
 jkx_add_rml(rml)
 
+# Our own materials, into base/shaders. See cmake/Materials.cmake for why the
+# directory is not called shaders on our side.
+include(Materials)
+jkx_add_materials(materials)
+
 # RmlUi, the interface library the menus are moving to.
 #
 # Fetched rather than vendored, and that is a deliberate exception to the rule
