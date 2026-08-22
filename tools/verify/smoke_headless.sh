@@ -2378,7 +2378,17 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # bring back.
         echo "screenshot_tga jkx_set_before"
         echo "wait 20"
-        echo "set cl_rmlMenu rml/settings.rml"
+
+        # In through the front door. The settings screen is reached the way a
+        # person reaches it - a main menu, and a row on it - rather than by
+        # naming the document, because "can this screen be got to" is a
+        # separate question from "does this screen work" and only one of them
+        # was being asked.
+        echo "set cl_rmlMenu rml/main.rml"
+        echo "wait 40"
+        echo "screenshot_tga jkx_set_main"
+        echo "wait 20"
+        echo "inspector_click goto_settings"
         echo "wait 40"
         echo "screenshot_tga jkx_set_a"
         echo "wait 20"
@@ -2404,9 +2414,15 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "screenshot_tga jkx_set_c"
         echo "wait 20"
 
-        # And out. Escape is the only way off this screen that is not the
-        # console, so a lane that never presses it is a lane that never checked
-        # a person can leave.
+        # And out, one screen at a time. The first escape has to land back on
+        # the menu this screen was opened from - not close everything - and the
+        # second has to close. A back button that goes all the way out in one
+        # step is the commonest way a menu stack is wrong, and it looks fine
+        # until a menu is three deep.
+        echo "inspector_key escape"
+        echo "wait 30"
+        echo "screenshot_tga jkx_set_back"
+        echo "wait 20"
         echo "inspector_key escape"
         echo "wait 30"
         echo "screenshot_tga jkx_set_d"
@@ -3337,6 +3353,31 @@ change, or something outside it did"
     require 'inspector_key: down taken'
     require 'inspector_key: enter taken'
     require 'inspector_key: escape taken'
+    require 'RmlUi: showing rml/main.rml'
+
+    SET_MAIN="$RUN/home/base/screenshots/jkx_set_main.tga"
+    SET_BACK="$RUN/home/base/screenshots/jkx_set_back.tga"
+
+    # BACK IS BACK, not out.
+    #
+    # The frame after the first escape has to be the MENU AGAIN, not merely
+    # something other than the settings screen - a menu stack that threw
+    # everything away in one step would also satisfy "not the settings screen",
+    # and that is the commonest way one is wrong.
+    #
+    # The two frames are not identical, and the difference is arithmetic rather
+    # than noise. The pointer does not move when a screen closes, so it is still
+    # where the click on the shadows row left it - 324,104 - and on the menu the
+    # row that spans y 91 to 109 is the one under it. At this bench's scale of
+    # 1.5 that is 136 to 164 of 720, and it is 480 units wide from x 80, which
+    # is 280 to 1000 of 1280. So: one row, highlighted, and nothing else.
+    if [ ! -f "$SET_MAIN" ] || [ ! -f "$SET_BACK" ]; then
+        report "the menu was not photographed on the way in and on the way out"
+    elif ! python3 "$HERE/tga_diff_where.py" "$SET_MAIN" "$SET_BACK" \
+            0.21,0.185,0.79,0.235 15000 0 --only-inside; then
+        report "escape from the settings screen did not land back on the menu it was \
+opened from, or it landed there with more than the pointer's own row changed"
+    fi
 
     # The keyboard moved to a different setting and changed that one. Named
     # rather than counted: "some setting changed" would pass a screen where

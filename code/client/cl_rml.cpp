@@ -122,6 +122,17 @@ static qboolean					rml_menu_options;
 // decides what rows there are anyway.
 static int						rml_menu_row = -1;
 
+// Where escape goes back to.
+//
+// cl_rmlMenu stays the one answer to "which screen is up" - this is only the
+// history behind it, and it is written ONLY by the two functions that navigate.
+// A screen named from the console clears it, because a person who typed a
+// document name did not arrive from anywhere and "back" would be a lie.
+#define MAX_MENU_DEPTH 8
+static char						rml_menu_back[MAX_MENU_DEPTH][MAX_QPATH];
+static int						rml_menu_depth;
+static qboolean					rml_menu_navigating;
+
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
 Rml::RenderInterface *CL_RmlRenderInterface( void );
@@ -237,6 +248,53 @@ static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char
 	}
 }
 
+// Forward, remembering where from.
+//
+// A stack rather than one previous screen: menus nest - settings has controls
+// under it, and load has a confirmation - and one slot would send escape from
+// three levels down to the top in one step, silently.
+static void CL_RmlGoto( const char *document )
+{
+	if ( rml_menu_depth < MAX_MENU_DEPTH ) {
+		Q_strncpyz( rml_menu_back[rml_menu_depth], cl_rmlMenu->string,
+			sizeof( rml_menu_back[0] ) );
+		rml_menu_depth++;
+	} else {
+		// Full. The screen still opens - refusing to navigate because a
+		// history is full would be a worse answer than forgetting the oldest
+		// step - but it says so, because a back button that stops going all
+		// the way back is otherwise a mystery.
+		Com_Printf( "RmlUi: menu history is %i deep, dropping the oldest step\n",
+			MAX_MENU_DEPTH );
+
+		memmove( rml_menu_back[0], rml_menu_back[1],
+			sizeof( rml_menu_back[0] ) * ( MAX_MENU_DEPTH - 1 ) );
+		Q_strncpyz( rml_menu_back[MAX_MENU_DEPTH - 1], cl_rmlMenu->string,
+			sizeof( rml_menu_back[0] ) );
+	}
+
+	rml_menu_navigating = qtrue;
+	Cvar_Set( "cl_rmlMenu", document );
+}
+
+// Back one, or out.
+//
+// Out is the empty string, which is the same thing the console would set: the
+// interface has exactly one way to say "no screen", and a second one would be a
+// second thing to keep in step.
+static void CL_RmlBack( void )
+{
+	const char *to = "";
+
+	if ( rml_menu_depth > 0 ) {
+		rml_menu_depth--;
+		to = rml_menu_back[rml_menu_depth];
+	}
+
+	rml_menu_navigating = qtrue;
+	Cvar_Set( "cl_rmlMenu", to );
+}
+
 // One click, on whatever was under the pointer.
 //
 // The listener is on the DOCUMENT rather than one per row: clicks bubble, the
@@ -254,6 +312,19 @@ public:
 			const Rml::String id = element->GetId();
 
 			if ( !id.empty() ) {
+				if ( id == "back" ) {
+					CL_RmlBack();
+					return;
+				}
+				if ( !strncmp( id.c_str(), "goto_", 5 ) ) {
+					// The id names the document, so a screen reaches another
+					// screen without anything here knowing the two exist.
+					// Adding a screen is then adding a file and a row in
+					// another file, which is the whole point of the documents
+					// being assets.
+					CL_RmlGoto( va( "rml/%s.rml", id.c_str() + 5 ) );
+					return;
+				}
 				if ( id == "dv_prev" ) {
 					const int view = Cvar_VariableIntegerValue( "r_debugView" );
 					Cvar_Set( "r_debugView", va( "%i", ( view + 22 ) % 23 ) );
@@ -327,7 +398,6 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 	}
 
 	host->SetInnerRML( html );
-	doc->AddEventListener( "click", &rml_listener );
 }
 
 // The values, every frame.
@@ -369,6 +439,7 @@ static void CL_RmlInspector( void )
 		}
 
 		CL_RmlBuildOptions( rml_inspector, "options", qfalse );
+		rml_inspector->AddEventListener( "click", &rml_listener );
 		rml_inspector->Show();
 		Com_Printf( "RmlUi: inspector shown, %i setting(s)\n", UI_OptionCount() );
 	}
@@ -535,6 +606,7 @@ void CL_RmlRendererLost( void )
 	rml_menu_name[0] = '\0';
 	rml_menu_options = qfalse;
 	rml_menu_row = -1;
+	rml_menu_depth = 0;
 	rml_test_shown = qfalse;
 }
 
@@ -676,11 +748,11 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 	switch ( key )
 	{
 	case A_ESCAPE:
-		// Out, and it is the cvar that goes rather than the document: the cvar
-		// is what the rest of the engine reads to know whether the old menu
-		// should draw, and closing the document behind its back would leave
-		// two answers to that question.
-		Cvar_Set( "cl_rmlMenu", "" );
+		// Back one screen, and out from the first. It is the cvar that moves
+		// rather than the document: the cvar is what the rest of the engine
+		// reads to know whether the old menu should draw, and closing the
+		// document behind its back would leave two answers to that question.
+		CL_RmlBack();
 		return qtrue;
 
 	case A_CURSOR_UP:
@@ -747,6 +819,14 @@ static void CL_RmlMenu( void )
 		return;
 	}
 
+	// Named from somewhere that is not the two functions above - the console,
+	// a config, a lane - so there is nowhere to go back to.
+	if ( !rml_menu_navigating ) {
+		rml_menu_depth = 0;
+	}
+
+	rml_menu_navigating = qfalse;
+
 	Q_strncpyz( rml_menu_name, want, sizeof( rml_menu_name ) );
 
 	if ( rml_menu ) {
@@ -768,6 +848,15 @@ static void CL_RmlMenu( void )
 		rml_menu_name[0] = '\0';
 		return;
 	}
+
+	// EVERY screen listens, whether or not it has settings on it.
+	//
+	// This used to be done by the function that builds the settings rows, which
+	// meant a screen without settings had no listener and its rows did nothing
+	// at all - measured on the first main menu: the click landed on the right
+	// element, at the right place, and nothing happened. Clicking is a property
+	// of being a screen, not of having a list on it.
+	rml_menu->AddEventListener( "click", &rml_listener );
 
 	// A screen that declares a host for the settings list gets one. This is
 	// how the settings screen is filled and it is a property of the DOCUMENT

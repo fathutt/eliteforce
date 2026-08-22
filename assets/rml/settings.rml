@@ -113,6 +113,11 @@
 		     colours of a row are style, and style is what an asset is for. -->
 		<div id="groups"></div>
 
+		<!-- Back, by the id the client watches for. Escape does the same
+		     thing; a screen with no way out that a pointer can reach is a
+		     screen somebody gets stuck on. -->
+		<div class="opt" id="back">Back</div>
+
 		<div id="footnote">* needs vid_restart</div>
 	</div>
 </body>
