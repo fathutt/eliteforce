@@ -2421,6 +2421,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 40"
         echo "screenshot_tga jkx_set_main"
         echo "wait 20"
+
         echo "inspector_rect goto_settings"
         echo "inspector_rect frame"
         echo "inspector_click goto_settings"
@@ -2497,6 +2498,27 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 30"
         echo "screenshot_tga jkx_set_d"
         echo "wait 20"
+        # A SCENE INSIDE A DOCUMENT.
+        #
+        # <model> is the one thing RmlUi cannot draw: the box is laid out by
+        # the document like any other, and what fills it is a refdef the client
+        # submits itself, between the interface's own draws. Last in the
+        # sequence on purpose - it is the only step here that leaves the
+        # renderer in 3D space for a frame, and nothing above it should have to
+        # know that.
+        #
+        # The rectangle is asked for as well as photographed, because the check
+        # is that the model is inside the ELEMENT, and an element that had no
+        # box at all would otherwise be indistinguishable from one drawn in the
+        # right place.
+        echo "set cl_rmlMenu rml/model.rml"
+        echo "wait 40"
+        echo "inspector_rect hilt"
+        echo "screenshot_tga jkx_set_model"
+        echo "wait 20"
+        echo "inspector_key escape"
+        echo "wait 20"
+
         # Back to the old interface, because everything after this in the run
         # is checked against it, and back to the default shadow setting for the
         # same reason.
@@ -3662,6 +3684,63 @@ too small to hold a level"
             0.0,0.0,1.0,1.0 --same; then
         report "escape did not put the settings screen away and leave the interface \
 as it was"
+    fi
+
+    # The element exists and has a rectangle. Without this, a document that
+    # failed to instance <model> at all would reach the colour check below with
+    # an empty box, and doc_box of nothing is a box the whole frame is outside
+    # of - a failure that names pixels instead of the missing element.
+    require 'inspector_rect: hilt at'
+
+    SET_MODEL="$RUN/home/base/screenshots/jkx_set_model.tga"
+
+    # A SCENE INSIDE THE DOCUMENT'S OWN BOX.
+    #
+    # <model> is the one element the interface library does not draw. It takes
+    # part in layout like any other box, and then the client reads that box back
+    # and submits a refdef into it - so the two halves that can disagree are
+    # WHERE the document put the element and WHERE the scene was rendered, and
+    # this check is exactly that comparison: the fixture's model is cyan, and
+    # nothing else in the interface is, so the centroid of the cyan is where the
+    # scene landed. The box comes from the document, not from a measurement, so
+    # moving the element in the RML moves the check with it.
+    #
+    # EVERY cyan pixel, not the average of them, and the box is the element
+    # SHRUNK by thirty units a side rather than the element itself. Both halves
+    # are measured rather than chosen: the fixture's model covers 76 by 63
+    # pixels of a box that is 360 by 300, so it can slide a long way inside its
+    # own element without leaving it. Moving the viewport two hundred pixels to
+    # the right - a scene rendered where the element is not - left the centroid
+    # inside the full box AND left every pixel inside it, and the check stayed
+    # green through both. Shrunk, the same mutation runs 47 pixels past the
+    # right edge and says so.
+    #
+    # What this cost, and what it is really guarding: every measurement of the
+    # first attempt was CORRECT - right shader, right viewport, right
+    # projection, real indexed draws - and the frame was empty, because the
+    # fixture's models are flat quads authored facing their own -X and the
+    # element's angle left them facing away. A model that is drawn, culled and
+    # invisible looks exactly like a model that was never submitted. So the
+    # count is part of the assertion, not decoration: a picture of nothing is
+    # what a backfacing model produces, and it is also what a broken viewport
+    # produces, and the log cannot tell them apart.
+    if [ ! -f "$SET_MODEL" ]; then
+        report "the model document was not photographed"
+    else
+        if ! python3 "$HERE/tga_colour_where.py" "$SET_MODEL" \
+                "0,255,255@$( doc_box $( doc_rect hilt ) -30 )" --inside; then
+            report "the menu model did not draw inside the element the document \
+laid out for it - either nothing was rendered, or the scene went somewhere \
+other than the element's box"
+        fi
+
+        # And it is a model rather than a stray blend. Six hundred is a third
+        # of what the two visible faces measure at this window size and far
+        # more than any edge or highlight could account for.
+        if ! python3 "$HERE/tga_has_colour.py" "$SET_MODEL" "0,255,255:600"; then
+            report "the menu model drew too few pixels to be the model - it is \
+facing away from the view, or it is being clipped to almost nothing"
+        fi
     fi
 fi
 

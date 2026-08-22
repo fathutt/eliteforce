@@ -18,11 +18,20 @@ must land inside the given box. A colour that is absent fails either way, which
 is deliberate - "not drawn at all" and "drawn in the wrong place" are the same
 kind of wrong here.
 
+    tga_colour_where.py <shot.tga> R,G,B@x0,y0,x1,y1 --inside
+
+--inside asks for EVERY pixel instead of the average of them, and names the
+furthest one that is not. A centroid cannot say "and nothing landed outside":
+a shape half of which has slid out of its box still averages to somewhere near
+the middle of it. The box has to be a box the drawing is supposed to be
+contained by - an element's own rectangle - rather than a region of interest.
+
 Targa stores blue, green, red; that is handled, and it matters more than usual
 because the fixture's sky colours are chosen so a channel swap turns one face's
 colour into another's.
 """
 
+import os
 import struct
 import sys
 
@@ -52,18 +61,94 @@ def parse_spec(spec):
     return (r, g, b), box
 
 
+def write_tga(path, width, height, pixels):
+    """A 24-bit bottom-up Targa, for the selftest. pixels is (x, y) -> (r,g,b),
+    y measured downwards, which is how the reader reports."""
+    body = bytearray()
+    for row in range(height):
+        y = height - 1 - row
+        for x in range(width):
+            r, g, b = pixels.get((x, y), (0, 0, 0))
+            body += bytes((b, g, r))
+    header = bytes((0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    header += struct.pack("<HH", width, height) + bytes((24, 0))
+    with open(path, "wb") as f:
+        f.write(header + bytes(body))
+
+
+def selftest():
+    """What a frame cannot prove about this tool.
+
+    The middle case is the one that matters and it is the one that was missing:
+    a shape whose CENTROID is inside the box while part of it is not. That is
+    not a corner case in this bench - it is what a scene rendered into the
+    wrong viewport looks like when the drawing is small and the box is large,
+    and the box check stayed green through exactly that mutation until --inside
+    existed. So it is asserted here, in arithmetic, rather than left to the one
+    lane that happens to use it.
+    """
+    import tempfile
+
+    failures = []
+
+    def check(condition, what):
+        print(("ok   " if condition else "FAIL ") + what)
+        if not condition:
+            failures.append(what)
+
+    cyan = (0, 255, 255)
+    with tempfile.TemporaryDirectory() as tmp:
+        # 100x100. A 10x10 square of cyan whose left edge is at x=20.
+        inner = os.path.join(tmp, "inner.tga")
+        write_tga(inner, 100, 100,
+                  {(x, y): cyan for x in range(20, 30) for y in range(20, 30)})
+
+        # The same square moved so that it straddles the left edge of the box
+        # below while its centre stays inside it.
+        edge = os.path.join(tmp, "edge.tga")
+        write_tga(edge, 100, 100,
+                  {(x, y): cyan for x in range(6, 16) for y in range(20, 30)})
+
+        empty = os.path.join(tmp, "empty.tga")
+        write_tga(empty, 100, 100, {})
+
+        # 0.1,0.1-0.4,0.4 is pixels 9.9..39.6 on a 100 wide image.
+        box = "0,255,255@0.1,0.1,0.4,0.4"
+
+        check(main(["x", inner, box]) == 0, "colour inside its box passes")
+        check(main(["x", inner, box, "--inside"]) == 0,
+              "colour wholly inside its box passes with --inside")
+        check(main(["x", empty, box]) != 0, "a colour that is absent fails")
+        check(main(["x", edge, box]) == 0,
+              "a shape hanging out of the box still centres inside it")
+        check(main(["x", edge, box, "--inside"]) != 0,
+              "a shape hanging out of the box fails with --inside")
+
+    if failures:
+        print("%d selftest failure(s)" % len(failures), file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv):
+    if len(argv) == 2 and argv[1] == "--selftest":
+        return selftest()
+
     if len(argv) < 3:
         print("usage: %s <shot.tga> R,G,B[@x0,y0,x1,y1] ..." % argv[0],
               file=sys.stderr)
         return 2
 
     path = argv[1]
-    wanted = [parse_spec(a) for a in argv[2:]]
+    args = list(argv[2:])
+    inside = "--inside" in args
+    args = [a for a in args if a != "--inside"]
+    wanted = [parse_spec(a) for a in args]
 
     width, height, data, offset, stride, top_down = read_tga(path)
 
-    stats = {c: [0, 0.0, 0.0] for c, _ in wanted}
+    # count, sum x, sum y, and the extremes, which are what --inside reads.
+    stats = {c: [0, 0.0, 0.0, width, height, -1, -1] for c, _ in wanted}
     for row in range(height):
         # Targa is bottom-up unless the descriptor says otherwise; the fraction
         # reported is in screen terms, so flip when it is not.
@@ -77,10 +162,14 @@ def main(argv):
                 s[0] += 1
                 s[1] += x
                 s[2] += y
+                s[3] = min(s[3], x)
+                s[4] = min(s[4], y)
+                s[5] = max(s[5], x)
+                s[6] = max(s[6], y)
 
     failures = []
     for colour, box in wanted:
-        count, sx, sy = stats[colour]
+        count, sx, sy, x0px, y0px, x1px, y1px = stats[colour]
         if count == 0:
             print("%s: rgb%s absent" % (path, colour))
             if box:
@@ -90,7 +179,8 @@ def main(argv):
 
         cx = (sx / count) / max(width - 1, 1)
         cy = (sy / count) / max(height - 1, 1)
-        print("%s: rgb%s x%d, centre %.3f,%.3f" % (path, colour, count, cx, cy))
+        print("%s: rgb%s x%d, centre %.3f,%.3f, spans %d,%d-%d,%d"
+              % (path, colour, count, cx, cy, x0px, y0px, x1px, y1px))
 
         if box:
             x0, y0, x1, y1 = box
@@ -98,6 +188,26 @@ def main(argv):
                 failures.append(
                     "%s: rgb%s centres at %.3f,%.3f, wanted inside %.2f,%.2f-%.2f,%.2f"
                     % (path, colour, cx, cy, x0, y0, x1, y1))
+            elif inside:
+                # The corners, in pixels, of the box that was asked for.
+                bx0 = x0 * max(width - 1, 1)
+                bx1 = x1 * max(width - 1, 1)
+                by0 = y0 * max(height - 1, 1)
+                by1 = y1 * max(height - 1, 1)
+                out = []
+                if x0px < bx0:
+                    out.append("%d past its left edge" % int(bx0 - x0px))
+                if x1px > bx1:
+                    out.append("%d past its right edge" % int(x1px - bx1))
+                if y0px < by0:
+                    out.append("%d past its top edge" % int(by0 - y0px))
+                if y1px > by1:
+                    out.append("%d past its bottom edge" % int(y1px - by1))
+                if out:
+                    failures.append(
+                        "%s: rgb%s reaches %s, and all of it was supposed to be "
+                        "inside %.2f,%.2f-%.2f,%.2f"
+                        % (path, colour, ", ".join(out), x0, y0, x1, y1))
 
     for f in failures:
         print(f, file=sys.stderr)

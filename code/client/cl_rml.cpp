@@ -516,7 +516,13 @@ public:
 		ent.origin[1] = 0.5f * ( mins[1] + maxs[1] );
 		ent.origin[2] = -0.5f * ( mins[2] + maxs[2] );
 
-		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", "0" ).c_str() );
+		// The angle is the document's, and it is not decoration: a model whose
+		// faces point away from the camera is drawn, culled and invisible, and
+		// there is nothing in the frame to say which of those happened. That
+		// cost most of a session - every measurement said the draw was
+		// submitted with the right shader, the right viewport and the right
+		// projection, because it was.
+		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", "180" ).c_str() );
 		vec3_t angles = { 0.0f, yaw, 0.0f };
 
 		AnglesToAxis( angles, ent.axis );

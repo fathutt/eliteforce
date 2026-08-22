@@ -57,10 +57,15 @@
 
 		<!-- The one thing RmlUi cannot draw. The element is laid out like any
 		     other box; what happens inside it is a scene. -->
-		<model id="hilt" model="models/jkx/anim.md3" yaw="30"
-		       style="display: block; width: 300px; height: 200px;"/>
 
 		<div class="opt" id="back">Back</div>
+		<!-- Facing the camera. The default is a half turn because a model is
+		     authored looking down its own -X and the view here looks down +X;
+		     a model left facing away is drawn, culled and invisible. -->
+		<model id="hilt" model="models/jkx/anim.md3"
+		       style="position: absolute; left: 100px; top: 60px; width: 240px; height: 200px;"/>
+
+
 	</div>
 </body>
 </rml>
