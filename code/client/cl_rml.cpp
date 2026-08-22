@@ -424,6 +424,13 @@ static void CL_RmlActivate( const char *id )
 		return;
 	}
 
+	// INSERT rather than append, for all three of the commands below.
+	//
+	// Appending puts a menu action behind whatever is already queued, and what
+	// is queued is not the menu's business - on the bench it is a config file
+	// full of waits, so a save clicked in the middle of one ran after the run
+	// had ended and wrote nothing. A person clicking Save means now, not after
+	// the rest of somebody else's buffer.
 	if ( !strcmp( id, "disconnect" ) ) {
 		// Out of the map and back to the first screen. The menu goes first for
 		// the same reason it does on a load: what is behind it is about to be
@@ -432,7 +439,43 @@ static void CL_RmlActivate( const char *id )
 		rml_menu_navigating = qtrue;
 		Cvar_Set( "cl_rmlMenu", "" );
 
-		Cbuf_AddText( "disconnect\n" );
+		Cbuf_ExecuteText( EXEC_INSERT, "disconnect\n" );
+		return;
+	}
+
+	if ( !strncmp( id, "save_", 5 ) ) {
+		char name[MAX_QPATH];
+
+		if ( !strcmp( id + 5, "new" ) ) {
+			// The first free numbered slot. Numbered rather than named because
+			// naming needs somewhere to type, and a screen that cannot save at
+			// all until text entry exists is worse than one that saves into a
+			// slot with a date on it - the engine writes the date itself when
+			// the description is empty.
+			int slot;
+
+			for ( slot = 1; slot < 100; slot++ ) {
+				Com_sprintf( name, sizeof( name ), "jkx%02i", slot );
+
+				if ( !FS_FileExists( va( "saves/%s.sav", name ) ) ) {
+					break;
+				}
+			}
+
+			if ( slot >= 100 ) {
+				Com_Printf( "RmlUi: ninety-nine save slots are in use\n" );
+				return;
+			}
+		} else {
+			Q_strncpyz( name, id + 5, sizeof( name ) );
+		}
+
+		rml_menu_depth = 0;
+		rml_menu_navigating = qtrue;
+		Cvar_Set( "cl_rmlMenu", "" );
+
+		Com_Printf( "RmlUi: saving to %s\n", name );
+		Cbuf_ExecuteText( EXEC_INSERT, va( "save %s\n", name ) );
 		return;
 	}
 
@@ -444,7 +487,7 @@ static void CL_RmlActivate( const char *id )
 		rml_menu_navigating = qtrue;
 		Cvar_Set( "cl_rmlMenu", "" );
 
-		Cbuf_AddText( va( "load %s\n", id + 5 ) );
+		Cbuf_ExecuteText( EXEC_INSERT, va( "load %s\n", id + 5 ) );
 		return;
 	}
 
@@ -561,6 +604,12 @@ static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 		return;
 	}
 
+	// What a row on THIS screen means, from the document. The same list of
+	// files is a list of games to load on one screen and a list of slots to
+	// write over on another, and the difference is one word in the markup
+	// rather than a second copy of this function.
+	const Rml::String action = host->GetAttribute<Rml::String>( "action", "load" );
+
 	char	list[8192];
 	char	comment[iSG_COMMENT_SIZE];
 	char	mapName[iSG_MAPCMD_SIZE];
@@ -583,7 +632,7 @@ static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 
 			if ( Q_stricmp( base, "current" ) != 0 &&
 					SG_GetSaveGameComment( base, comment, mapName ) != 0 ) {
-				html += Rml::String( "<div class=\"opt\" id=\"load_" ) + base + "\">"
+				html += Rml::String( "<div class=\"opt\" id=\"" ) + action + "_" + base + "\">"
 					"<span class=\"name\">" + comment + "</span>"
 					"<span class=\"value\">" + mapName + "</span></div>";
 				shown++;

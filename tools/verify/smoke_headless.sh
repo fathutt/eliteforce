@@ -2500,6 +2500,31 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect goto_load"
         echo "screenshot_tga jkx_ingame_menu"
         echo "wait 20"
+        # SAVE FIRST, from the screen, into a slot the screen picked. TWICE.
+        #
+        # The list of files means something different here - a row writes over
+        # that slot instead of reading it - and the difference is one attribute
+        # in the document. "New save" is the row that has to work without
+        # anywhere to type: it takes the first FREE numbered slot.
+        #
+        # Twice, because once says nothing about the word "free": a row that
+        # always saved to slot one would pass a single click and lose the
+        # player's game on the second. Measured - that mutation passed until
+        # this second click was added.
+        echo "inspector_click goto_save"
+        echo "wait 40"
+        echo "inspector_rect save_jkx_save"
+        echo "inspector_click save_new"
+        echo "wait 80"
+        echo "inspector_key escape"
+        echo "wait 20"
+        echo "inspector_click goto_save"
+        echo "wait 40"
+        echo "inspector_click save_new"
+        echo "wait 80"
+
+        echo "inspector_key escape"
+        echo "wait 30"
         echo "inspector_click goto_load"
         echo "wait 40"
         echo "inspector_rect load_jkx_save"
@@ -3570,7 +3595,28 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # load screen was reached from it by clicking a row. Both are statements
     # about routing: the first about cl_keys.cpp, the second about a screen
     # nobody has to name on the command line.
-    require 'RmlUi: showing rml/ingame.rml, 4 row(s)'
+    require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
+
+    # The save screen wrote a file, into a slot it chose itself.
+    #
+    # jkx01 and jkx02 are the first two free numbered slots on a fixture that
+    # has never had one, so the names are arithmetic rather than guesses - and
+    # each file has to be big enough to hold a level, the same floor the save
+    # lane uses, because an empty file would let the load screen list it and
+    # fail on use.
+    require 'inspector_rect: save_jkx_save at'
+
+    for SLOT in jkx01 jkx02; do
+        NEWSAVE="$RUN/home/base/saves/$SLOT.sav"
+
+        if [ ! -s "$NEWSAVE" ]; then
+            report "the save screen did not write $NEWSAVE - the second New save \
+went somewhere else, or over the first"
+        elif [ "$( stat -c %s "$NEWSAVE" )" -lt 4096 ]; then
+            report "the save screen wrote $( stat -c %s "$NEWSAVE" ) bytes to $SLOT, \
+too small to hold a level"
+        fi
+    done
 
     SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"
 

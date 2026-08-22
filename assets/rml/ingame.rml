@@ -56,6 +56,7 @@
 		<div id="title">Paused</div>
 
 		<div class="opt" id="back">Resume</div>
+		<div class="opt" id="goto_save">Save game</div>
 		<div class="opt" id="goto_load">Load game</div>
 		<div class="opt" id="goto_settings">Settings</div>
 		<div class="opt" id="disconnect">Quit to menu</div>
