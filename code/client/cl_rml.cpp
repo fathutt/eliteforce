@@ -163,6 +163,10 @@ Rml::FileInterface *CL_RmlFileInterface( void );
 
 static void CL_RmlClick_f( void );
 static void CL_RmlKey_f( void );
+
+// The custom elements, registered after Rml::Initialise. Declared here and
+// defined beside the elements themselves, further down.
+static void CL_RmlRegisterElements( void );
 static void CL_RmlRect_f( void );
 
 void CL_RmlInit( void )
@@ -194,6 +198,8 @@ void CL_RmlInit( void )
 		Com_Printf( S_COLOR_RED "RmlUi: Initialise() failed\n" );
 		return;
 	}
+
+	CL_RmlRegisterElements();
 
 	rml_active = qtrue;
 
@@ -392,6 +398,154 @@ public:
 };
 
 static JkxOptionListener rml_listener;
+
+/*
+=================
+A model inside a document.
+
+RmlUi draws rectangles and text; a lightsaber hilt turning in a menu is neither,
+and it is the one thing in this whole migration that the library cannot be asked
+to do. So it is an element of our own: RmlUi lays it out like any other box and
+calls OnRender when it is that box's turn, and what happens then is a scene.
+
+OnRender runs after the element's own background and border and BEFORE its
+children, which is the right order here - a name or a number written over the
+model belongs on top of it.
+
+The viewport is in WINDOW pixels, not in the 640x480 the document is laid out
+in, and the fitted frame's offset has to be added. Getting that wrong does not
+look like a bug in this element: on a wide screen the model simply appears
+somewhere else, and the natural suspicion is the layout.
+=================
+*/
+class JkxModelElement : public Rml::Element
+{
+public:
+	JkxModelElement( const Rml::String &tag ) : Rml::Element( tag ) {}
+
+	void OnRender() override
+	{
+		const Rml::String name = GetAttribute<Rml::String>( "model", "" );
+
+		if ( name.empty() ) {
+			return;
+		}
+
+		if ( model != name ) {
+			model = name;
+			handle = re.RegisterModel( name.c_str() );
+		}
+
+		if ( !handle ) {
+			return;
+		}
+
+		const Rml::Vector2f pos = GetAbsoluteOffset( Rml::BoxArea::Border );
+		const Rml::Vector2f size = GetBox().GetSize( Rml::BoxArea::Border );
+
+		if ( size.x < 1.0f || size.y < 1.0f ) {
+			return;
+		}
+
+		// The fitted frame: the 4:3 rectangle the interface is drawn into,
+		// centred in a window that is usually wider. The same arithmetic the
+		// old interface does, and it is here rather than asked of the renderer
+		// because the engine-to-renderer interface is a ratchet that may shrink
+		// and never grow.
+		const float vidW = (float)cls.glconfig.vidWidth;
+		const float vidH = (float)cls.glconfig.vidHeight;
+		const float frameAspect = (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT;
+		const float windowAspect = ( vidH > 0.0f ) ? vidW / vidH : frameAspect;
+
+		float frameW, frameH;
+
+		if ( windowAspect > frameAspect ) {
+			frameH = vidH;
+			frameW = vidH * frameAspect;
+		} else {
+			frameW = vidW;
+			frameH = vidW / frameAspect;
+		}
+
+		const float sx = frameW / (float)SCREEN_WIDTH;
+		const float sy = frameH / (float)SCREEN_HEIGHT;
+		const float vx = ( vidW - frameW ) * 0.5f;
+		const float vy = ( vidH - frameH ) * 0.5f;
+
+		refdef_t refdef;
+
+		memset( &refdef, 0, sizeof( refdef ) );
+		refdef.rdflags = RDF_NOWORLDMODEL;
+		AxisClear( refdef.viewaxis );
+
+		refdef.x = (int)( vx + pos.x * sx );
+		refdef.y = (int)( vy + pos.y * sy );
+		refdef.width = (int)( size.x * sx );
+		refdef.height = (int)( size.y * sy );
+		refdef.fov_x = 45;
+		refdef.fov_y = 45;
+		refdef.time = cls.realtime;
+
+		vec3_t mins, maxs;
+
+		re.ModelBounds( handle, mins, maxs );
+
+		refEntity_t ent;
+
+		memset( &ent, 0, sizeof( ent ) );
+		ent.hModel = handle;
+
+		// The same two flags the old interface used, and no light in the scene.
+		// A view with RDF_NOWORLDMODEL has no light grid to sample, so the
+		// renderer falls back to fixed constants for the entity - and an
+		// entity lit from a point of its own instead is lit by nothing at all.
+		// Measured: the first version of this drew a model that was there,
+		// registered, and black on a nearly black background.
+		ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
+
+		// Far enough back that the model nearly fills the box, which is the
+		// same arithmetic the old interface used: half the longest dimension
+		// divided by the tangent of half the field of view.
+		float len = 0.5f * ( maxs[2] - mins[2] );
+
+		if ( maxs[0] - mins[0] > maxs[2] - mins[2] ) {
+			len = 0.5f * ( maxs[0] - mins[0] );
+		}
+
+		ent.origin[0] = len / 0.268f;
+		ent.origin[1] = 0.5f * ( mins[1] + maxs[1] );
+		ent.origin[2] = -0.5f * ( mins[2] + maxs[2] );
+
+		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", "0" ).c_str() );
+		vec3_t angles = { 0.0f, yaw, 0.0f };
+
+		AnglesToAxis( angles, ent.axis );
+		VectorCopy( ent.origin, ent.oldorigin );
+		VectorCopy( refdef.vieworg, ent.lightingOrigin );
+
+		re.ClearScene();
+		re.AddRefEntityToScene( &ent );
+		re.RenderScene( &refdef );
+
+		// The interface's own 2D space, because the scene just replaced it and
+		// everything drawn after this element is a rectangle again.
+		re.Set2DSpace( 0, 0.0f );
+	}
+
+private:
+	Rml::String	model;
+	qhandle_t	handle = 0;
+};
+
+// The instancer outlives Rml::Shutdown deliberately: RmlUi keeps the pointer it
+// was given, and an instancer owned by something that dies on a map load is the
+// shape that already cost this project three crashes.
+static Rml::ElementInstancerGeneric<JkxModelElement> rml_model_instancer;
+
+static void CL_RmlRegisterElements( void )
+{
+	Rml::Factory::RegisterElementInstancer( "model", &rml_model_instancer );
+}
 
 // One row, activated.
 //
@@ -1248,6 +1402,7 @@ void CL_RmlFrame( void )
 	re.Set2DSpace( 0, 0.0f );
 
 	rml_context->Update();
+
 	rml_context->Render();
 
 	// After the document, so it is on top of it.
