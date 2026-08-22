@@ -1275,6 +1275,15 @@ void CL_KeyEvent (int key, qboolean down, unsigned time) {
 		return;
 	}
 
+	// A screen standing in for the menu takes escape, the arrows and Enter, and
+	// only those - it says so itself by returning false for anything else, so
+	// the console key still opens the console over the top of it and a bind
+	// still works. The screen has to take escape or there is no way out of it
+	// except the console, which is not a menu.
+	if ( CL_RmlKeyEvent( key, down ) ) {
+		return;
+	}
+
 	if( down )
 		CL_KeyDownEvent( key, time );
 	else

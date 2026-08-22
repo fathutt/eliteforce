@@ -115,6 +115,13 @@ static Rml::ElementDocument		*rml_menu;
 static char						rml_menu_name[MAX_QPATH];
 static qboolean					rml_menu_options;
 
+// Which row the keyboard is on, as an index into the option table. Kept here
+// rather than read back from the document because RmlUi's focus is a property
+// of an element and the element list is rebuilt whenever a screen is loaded -
+// an index into the table survives that, and the table is the thing that
+// decides what rows there are anyway.
+static int						rml_menu_row = -1;
+
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
 Rml::RenderInterface *CL_RmlRenderInterface( void );
@@ -122,6 +129,7 @@ Rml::FontEngineInterface *CL_RmlFontEngine( void );
 Rml::FileInterface *CL_RmlFileInterface( void );
 
 static void CL_RmlClick_f( void );
+static void CL_RmlKey_f( void );
 
 void CL_RmlInit( void )
 {
@@ -137,6 +145,7 @@ void CL_RmlInit( void )
 		"an RML document to draw instead of the old menu, by path" );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
+	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
 
 	Rml::SetSystemInterface( &rml_system );
 	Rml::SetFileInterface( CL_RmlFileInterface() );
@@ -164,6 +173,7 @@ void CL_RmlShutdown( void )
 		return;
 
 	Cmd_RemoveCommand( "inspector_click" );
+	Cmd_RemoveCommand( "inspector_key" );
 
 	rml_active = qfalse;
 	rml_context = NULL;
@@ -452,6 +462,53 @@ static void CL_RmlClick_f( void )
 
 /*
 =================
+CL_RmlKey_f
+
+A key press, from the console, for the bench.
+
+The same seam as inspector_click and drawn in the same place: everything from
+the key handler down is covered - which row moves, what Enter does to it, what
+escape closes - and the platform half is not, because nothing here has a
+keyboard. A lane that drove the real key path would have to reach through SDL
+and the window manager under Xvfb, and a lane that pretended to cross that seam
+would be worse than one that names it.
+=================
+*/
+static void CL_RmlKey_f( void )
+{
+	static const struct { const char *name; int key; } keys[] = {
+		{ "escape",	A_ESCAPE },
+		{ "up",		A_CURSOR_UP },
+		{ "down",	A_CURSOR_DOWN },
+		{ "enter",	A_ENTER },
+	};
+
+	if ( Cmd_Argc() != 2 ) {
+		Com_Printf( "usage: inspector_key escape | up | down | enter\n" );
+		return;
+	}
+
+	for ( size_t i = 0; i < ARRAY_LEN( keys ); i++ ) {
+		if ( Q_stricmp( Cmd_Argv( 1 ), keys[i].name ) != 0 ) {
+			continue;
+		}
+
+		// Down and up both, because a screen that only ever sees half a press
+		// is a screen the bench has not actually exercised.
+		const qboolean took = CL_RmlKeyEvent( keys[i].key, qtrue );
+
+		CL_RmlKeyEvent( keys[i].key, qfalse );
+
+		Com_Printf( "inspector_key: %s %s\n", keys[i].name,
+			took ? "taken" : "not taken" );
+		return;
+	}
+
+	Com_Printf( "inspector_key: no key called \"%s\"\n", Cmd_Argv( 1 ) );
+}
+
+/*
+=================
 CL_RmlRendererLost
 
 Drop the context, because every handle in it belongs to a renderer that is being
@@ -477,6 +534,7 @@ void CL_RmlRendererLost( void )
 	rml_menu = NULL;
 	rml_menu_name[0] = '\0';
 	rml_menu_options = qfalse;
+	rml_menu_row = -1;
 	rml_test_shown = qfalse;
 }
 
@@ -527,6 +585,127 @@ void CL_RmlMouseMove( int dx, int dy )
 	rml_context->ProcessMouseMove( (int)rml_cursorX, (int)rml_cursorY, 0 );
 }
 
+/*
+=================
+CL_RmlWantsKeys
+
+Whether a screen standing in for the menu should get the keyboard.
+
+Deliberately NOT true for the inspector. That panel is read while something else
+is being looked at, and one that swallowed the escape key would be a debug panel
+nobody could put away - the same argument that keeps it off the mouse until
+cl_inspector 2 asks.
+=================
+*/
+qboolean CL_RmlWantsKeys( void )
+{
+	return ( rml_active && rml_context && rml_menu ) ? qtrue : qfalse;
+}
+
+// The row the keyboard is on, given focus and a class the style sheet can see.
+//
+// RmlUi's own focus is used rather than a selection of our own: it already
+// knows how to draw :focus, it will scroll a focused element into view when
+// there is scrolling to do, and a second idea of "which row is current" would
+// be a second thing that can disagree with the screen.
+static void CL_RmlFocusRow( int row )
+{
+	if ( !rml_menu ) {
+		return;
+	}
+
+	const uiOption_t *opt = UI_OptionAt( row );
+
+	if ( !opt || !opt->values ) {
+		return;
+	}
+
+	Rml::Element *element = rml_menu->GetElementById( Rml::String( "opt_" ) + opt->cvar );
+
+	if ( !element ) {
+		return;
+	}
+
+	element->Focus();
+	rml_menu_row = row;
+}
+
+// The next row a keyboard can land on, in the given direction, wrapping.
+//
+// Rows without a list of values are stepped over: the debug view is a pair of
+// arrows rather than a cycle, and there is nothing for Enter to do to it. It is
+// still reachable with the mouse, which is the honest state of it - a control
+// the keyboard cannot use is better than a keyboard that lands somewhere and
+// then does nothing.
+static int CL_RmlNextRow( int from, int step )
+{
+	const int count = UI_OptionCount();
+
+	for ( int i = 1; i <= count; i++ ) {
+		const int row = ( ( from + step * i ) % count + count ) % count;
+
+		if ( UI_OptionAt( row )->values ) {
+			return row;
+		}
+	}
+
+	return from;
+}
+
+/*
+=================
+CL_RmlKeyEvent
+
+Escape, the arrows and Enter. Everything else falls through to whoever else
+wants it.
+
+The keys are handled here rather than passed to RmlUi as key events on purpose,
+for now: what a screen of settings does with an arrow is move between ROWS, and
+RmlUi's own tab navigation moves between focusable ELEMENTS in document order -
+which on this screen would also stop on the two arrows of the debug view. The
+day a screen has text fields in it, that stops being the right trade and the
+keys go through the context instead.
+=================
+*/
+qboolean CL_RmlKeyEvent( int key, qboolean down )
+{
+	if ( !CL_RmlWantsKeys() || !down ) {
+		return qfalse;
+	}
+
+	switch ( key )
+	{
+	case A_ESCAPE:
+		// Out, and it is the cvar that goes rather than the document: the cvar
+		// is what the rest of the engine reads to know whether the old menu
+		// should draw, and closing the document behind its back would leave
+		// two answers to that question.
+		Cvar_Set( "cl_rmlMenu", "" );
+		return qtrue;
+
+	case A_CURSOR_UP:
+		CL_RmlFocusRow( CL_RmlNextRow( rml_menu_row < 0 ? 0 : rml_menu_row, -1 ) );
+		return qtrue;
+
+	case A_CURSOR_DOWN:
+		CL_RmlFocusRow( CL_RmlNextRow( rml_menu_row < 0 ? -1 : rml_menu_row, 1 ) );
+		return qtrue;
+
+	case A_ENTER:
+	case A_KP_ENTER:
+		{
+			const uiOption_t *opt = UI_OptionAt( rml_menu_row );
+
+			if ( opt && opt->values ) {
+				UI_OptionCycle( opt );
+			}
+		}
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
 void CL_RmlMouseButton( int button, qboolean down )
 {
 	if ( !CL_RmlWantsMouse() ) {
@@ -574,6 +753,7 @@ static void CL_RmlMenu( void )
 		rml_menu->Close();
 		rml_menu = NULL;
 		rml_menu_options = qfalse;
+		rml_menu_row = -1;
 	}
 
 	if ( !want[0] ) {
@@ -673,6 +853,8 @@ void CL_RmlFrame( void )
 
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
+qboolean CL_RmlWantsKeys( void ) { return qfalse; }
+qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 void CL_RmlMouseButton( int, qboolean ) {}
 void CL_RmlRendererLost( void ) {}

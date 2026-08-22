@@ -50,6 +50,13 @@ void CL_RmlFrame( void );
 // that is happening.
 qboolean CL_RmlWantsMouse( void );
 void CL_RmlMouseMove( int dx, int dy );
+
+// Whether a screen standing in for the menu should get the keyboard, and the
+// handler. Returns true when the key was used, so the caller knows whether to
+// pass it on. The inspector never takes the keyboard - see the note in the
+// source - so this is only ever true while cl_rmlMenu names a document.
+qboolean CL_RmlWantsKeys( void );
+qboolean CL_RmlKeyEvent( int key, qboolean down );
 void CL_RmlMouseButton( int button, qboolean down );
 
 // The renderer has gone away and is coming back. Every texture handle RmlUi

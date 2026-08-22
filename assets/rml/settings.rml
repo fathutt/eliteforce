@@ -57,6 +57,26 @@
 			color: #ffffff;
 		}
 
+		/* The row the keyboard is on. A different colour from hover rather
+		   than the same one, because the two are not the same fact: the
+		   pointer is where a hand is now, and this is where Enter would go.
+		   A screen where they look alike is a screen that lies whenever the
+		   pointer happens to rest somewhere. */
+		div.opt:focus
+		{
+			background-color: #1d3a52;
+			color: #ffffff;
+		}
+
+		/* Focusable at all. RmlUi will not give focus to an element that has
+		   not asked for it, and an element that cannot take focus silently
+		   does nothing when Focus() is called on it - which reads exactly like
+		   the key handler not being reached. */
+		div.opt
+		{
+			tab-index: auto;
+		}
+
 		span.name
 		{
 			color: #8d99a6;

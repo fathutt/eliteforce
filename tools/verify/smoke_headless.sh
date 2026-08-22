@@ -2373,6 +2373,11 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # assertion names a direction - 0 -> 1 - and a direction is only a
         # statement if the starting point is one.
         echo "set r_shadowMap 0"
+        echo "set r_shadowMapPCF 0"
+        # The interface before the screen exists, which is what escape has to
+        # bring back.
+        echo "screenshot_tga jkx_set_before"
+        echo "wait 20"
         echo "set cl_rmlMenu rml/settings.rml"
         echo "wait 40"
         echo "screenshot_tga jkx_set_a"
@@ -2381,10 +2386,36 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 40"
         echo "screenshot_tga jkx_set_b"
         echo "wait 20"
+
+        # THE KEYBOARD, which is the half a mouse-only lane leaves untouched.
+        #
+        # Down twice from a screen nobody has touched with the keyboard lands
+        # on the SECOND row: the first press starts the selection at the top,
+        # the second steps once. So the setting Enter moves is a different one
+        # from the setting the mouse clicked, which is what says the row moved -
+        # a screen where Enter re-fired whatever the pointer had left focused
+        # would pass a check that only asked whether some setting changed.
+        echo "inspector_key down"
+        echo "wait 10"
+        echo "inspector_key down"
+        echo "wait 10"
+        echo "inspector_key enter"
+        echo "wait 30"
+        echo "screenshot_tga jkx_set_c"
+        echo "wait 20"
+
+        # And out. Escape is the only way off this screen that is not the
+        # console, so a lane that never presses it is a lane that never checked
+        # a person can leave.
+        echo "inspector_key escape"
+        echo "wait 30"
+        echo "screenshot_tga jkx_set_d"
+        echo "wait 20"
         # Back to the old interface, because everything after this in the run
         # is checked against it, and back to the default shadow setting for the
         # same reason.
         echo "reset r_shadowMap"
+        echo "reset r_shadowMapPCF"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_rmlsettings.cfg"
@@ -3275,6 +3306,7 @@ shrink-wrapped around its own text rather than a row - the document is laying ou
 inline, and the base style sheet is what says otherwise"
     fi
 
+    MENU_BEFORE="$RUN/home/base/screenshots/jkx_set_before.tga"
     SET_A="$RUN/home/base/screenshots/jkx_set_a.tga"
     SET_B="$RUN/home/base/screenshots/jkx_set_b.tga"
 
@@ -3300,6 +3332,48 @@ inline, and the base style sheet is what says otherwise"
             0.21,0.19,0.79,0.24 15000 0 --only-inside; then
         report "clicking one setting did not change one row: either the row did not \
 change, or something outside it did"
+    fi
+
+    require 'inspector_key: down taken'
+    require 'inspector_key: enter taken'
+    require 'inspector_key: escape taken'
+
+    # The keyboard moved to a different setting and changed that one. Named
+    # rather than counted: "some setting changed" would pass a screen where
+    # Enter re-fired the row the mouse had left focused, which is the mistake
+    # this is here to catch.
+    require 'inspector: r_shadowMapPCF 0 -> 1'
+
+    SET_C="$RUN/home/base/screenshots/jkx_set_c.tga"
+
+    # And it moved DOWN ONE ROW, in the picture as well as in the log.
+    #
+    # The row the keyboard is on is drawn differently from the row the pointer
+    # is on, deliberately - they are not the same fact - so this frame differs
+    # from the one before it by exactly the second row: its focus highlight and
+    # its new value. The pointer has not moved, so the first row's hover cancels
+    # out and does not appear here at all.
+    #
+    # The box is the row below the one measured above: same width, y 113 for 18
+    # in a 640x480 document, which is 170 to 197 of 720.
+    if [ ! -f "$SET_C" ]; then
+        report "the screen was not photographed after the keyboard used it"
+    elif ! python3 "$HERE/tga_diff_where.py" "$SET_B" "$SET_C" \
+            0.21,0.23,0.79,0.28 15000 0 --only-inside; then
+        report "the keyboard did not move to the next row and change that row alone"
+    fi
+
+    SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"
+
+    # Escape put the screen away. The frame after it has to be the frame from
+    # before the screen was ever shown - not merely "different from the settings
+    # screen", which a screen that half tore itself down would also satisfy.
+    if [ ! -f "$SET_D" ]; then
+        report "the screen was not photographed after escape"
+    elif ! python3 "$HERE/tga_diff_where.py" "$MENU_BEFORE" "$SET_D" \
+            0.0,0.0,1.0,1.0 --same; then
+        report "escape did not put the settings screen away and leave the interface \
+as it was"
     fi
 fi
 
