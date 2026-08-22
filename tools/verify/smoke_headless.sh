@@ -132,6 +132,63 @@ python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data"
 # So: a generated map with two NPC_spawner entities in it, and
 # ext_data/npcs/jkx.npc to say what they wear. Two, because the defect is an
 # OFFSET and one number cannot tell a constant shift from a drift.
+# A COMPILED SCRIPT, which is what every retail level is made of and what this
+# bench has never executed one line of.
+#
+# ICARUS is the interpreter behind the doors that open on cue, the characters
+# who speak, the sequences that make a level a level rather than a room. The
+# fixture had no script and there is no way to reach the interpreter without
+# one, so the whole subsystem sat in exactly the position the weather code, the
+# menu model and the goggles were in before each of them turned out to be
+# broken: guaranteed never to have run.
+#
+# The blocker was that scripts are COMPILED - the game reads .ibi and the
+# compiler that makes one is a separate tool nobody has. make_test_ibi.py
+# writes the .ibi directly; see its docstring for the format and for why the
+# command ids are read out of the engine's own header instead of written down.
+#
+# print() is the statement to build the first one out of, because it is
+# observable twice: ICARUS logs it at WL_DEBUG and hands the text to
+# CenterPrint, so a script that ran leaves a line in the log AND text on the
+# screen. A log line alone would only say that the interpreter reached the
+# statement.
+if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/scripts"
+
+    # The bang is the engine's own escape and it is load-bearing here.
+    #
+    # CenterPrint sends the text to the client ONLY when it starts with '@' or
+    # '!' - a string-table key, or a literal that has not been precached.
+    # Anything else falls through to a developer log line and never reaches the
+    # screen. That is 2003 behaviour in both games, under a comment from
+    # November 2001 calling itself a temporary placeholder until objectives are
+    # in. Without the bang this lane could only ever prove that the interpreter
+    # reached the statement, which is the weaker half of the question.
+    # WAIT FIRST, and that is not padding.
+    #
+    # A statement at the top of a spawn script runs about a second into the
+    # level, which is while the client is still LOADING the map: measured, the
+    # text was handed to a client that had nothing on screen yet, and by the
+    # time there was a screen the three seconds a centre print lasts had
+    # started without anybody watching. The wait moves the statement to a
+    # moment the lane can photograph.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_script.ibi" \
+        --wait 2000 --print "!JKX SCRIPT RAN" >/dev/null
+
+    # A second script, and the reason for it: wait() on a task group that was
+    # never declared is the one path in the interpreter that fails and says
+    # NOTHING - TaskManager.cpp returns TASK_FAILED under a //TODO: Emit
+    # warning. A scripted sequence that quietly stops is the worst kind of
+    # defect a level can have, so the lane makes one on purpose.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_lost.ibi" \
+        --bad-group jkx_no_such_group >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_script.bsp" \
+        --script jkx_script >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_lost.bsp" \
+        --script jkx_lost >/dev/null
+fi
+
 if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_skin.bsp" \
         --npc jkx --npc jkx2 >/dev/null
@@ -393,6 +450,17 @@ SETTLE=200
 
 INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
              +screenshot_tga jkx_inmap )
+
+# The script lane loads its own map, and photographs the moment the script
+# speaks.
+#
+# print() hands its text to CenterPrint, which holds it for three seconds of
+# game time and then FADES it - so what the script leaves on the screen has
+# exactly the shape tga_fade_sequence.py was written for two hours earlier: it
+# appears, it fades, it ends. Ten frames a second apart span that comfortably
+# wherever inside them it happens to fall, which is the lesson from the shield:
+# aiming a screenshot at a moment computed from a log timestamp is a coin toss
+# with extra steps.
 
 # The light amplification goggles, which had never executed.
 #
@@ -2614,6 +2682,34 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                   +exec jkx_rmlload.cfg +wait 120 )
 fi
 
+if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+    # Through a config rather than as command-line steps, and the engine said
+    # why: the command line holds ninety-six +commands and the last twelve of
+    # this lane's were dropped - including +quit, so the run then died on its
+    # timeout with every check downstream of it unanswered. Twenty of the
+    # ninety-six for one lane's screenshots is not a budget worth spending.
+    {
+        for shot in 0 1 2 3 4 5 6 7 8 9; do
+            echo "wait 30"
+            echo "screenshot_tga jkx_script_$shot"
+        done
+    } > "$RUN/base/jkx_script.cfg"
+
+    # LAST, like the shield lane and for the same reason: this loads a second
+    # map and leaves text on the screen, and every check downstream of an
+    # in-map step compares frames against each other. Put first, it moved the
+    # crosshair check - which has nothing to do with scripts and said so.
+    # And the SECOND room again afterwards, because the run's last word is
+    # +imagelist and that list is a statement about that room: the texture the
+    # picmip lane measures - textures/jkx/wide, 4096 by 64 - is its floor.
+    # Left on the script map the check fails, and it fails talking about a map
+    # that never had that texture in it. Which room it is matters: the first
+    # one does not have it either, and putting that back failed identically.
+    INMAP_STEP+=( +wait 20 +map jkx_script +exec jkx_script.cfg +wait 340
+                  +wait 20 +map jkx_lost +wait 120
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
 # LAST of the in-map steps, deliberately.
 #
 # It moves the player, turns the camera round and restarts the renderer, and
@@ -2888,6 +2984,22 @@ if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
                 +set cg_thirdPerson 0
                 +set cg_bobup 0 +set cg_bobpitch 0 +set cg_bobroll 0
                 +set cg_runpitch 0 +set cg_runroll 0 )
+fi
+
+# Every statement the interpreter runs, printed.
+#
+# WL_DEBUG is level four and the default is one - errors only - so without this
+# the script lane could see its failures and none of its successes, which is
+# half the question.
+#
+# NOT through JKX_SMOKE_MAP, which is the other way to put a lane on its own
+# map and would have been one line. That switch forces JKX_SMOKE_PLAIN, and
+# PLAIN sets cg_draw2D 0 - so the lane whose whole observable is text the
+# script put ON THE SCREEN would have run with the screen's text switched off.
+# It did, once, and the frame came back with nothing in it, which reads exactly
+# like a script that never ran.
+if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+    SET_STEP+=( +set g_ICARUSDebug 4 )
 fi
 
 # Which lighting path this run measures, said out loud instead of inherited from
@@ -3868,6 +3980,54 @@ other than the element's box"
 facing away from the view, or it is being clipped to almost nothing"
         fi
     fi
+fi
+
+# A COMPILED SCRIPT RAN, AND A BROKEN ONE SAID SO.
+#
+# Three statements, and each is a different question.
+#
+# The first is that the interpreter executed a statement at all: the log line
+# ICARUS prints for every statement it runs. Before this lane, not one line of
+# ICARUS had ever executed on this bench - the fixture had no script and the
+# only way in was a retail map.
+#
+# The second is that the statement REACHED THE PLAYER. print() hands its text
+# to CenterPrint, which holds it for three seconds and fades it, so the ten
+# frames a second apart have the shape tga_fade_sequence.py asserts: it
+# appears, it holds, it ends. A log line alone would say the interpreter got
+# there and nothing about whether anybody saw it - which matters, because the
+# text only reaches the screen at all when it starts with the engine's own '!'
+# escape.
+#
+# The third is the one this whole slice of the audit was for: a script that
+# waits on a task group nobody declared used to fail SILENTLY. The second map
+# runs exactly such a script, and the message it now produces names the entity
+# and the group.
+if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+    require 'print("!JKX SCRIPT RAN")'
+
+    SHOT_DIR="$RUN/home/base/screenshots"
+
+    SCRIPT_SHOTS=()
+    for shot in 0 1 2 3 4 5 6 7 8 9; do
+        SCRIPT_SHOTS+=( "$SHOT_DIR/jkx_script_$shot.tga" )
+    done
+
+    # The base is the LAST frame rather than a separate one before the script
+    # speaks: by then the text has gone and the room is otherwise identical, so
+    # what is left between them is the text and nothing else.
+    #
+    # The floor is low because a line of text is a small part of a frame - it
+    # measures 0.16 against 0.00 with nothing on screen - and --drew-only
+    # because the fade is in the letters' alpha, which a mean over a box
+    # containing mostly room barely moves.
+    if ! python3 "$HERE/tga_fade_sequence.py" \
+            "$SHOT_DIR/jkx_script_9.tga" 0.2,0.1,0.8,0.5 \
+            "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
+        report "the script said something and it never reached the screen"
+    fi
+
+    require 'waited on task group "jkx_no_such_group", which was never declared'
 fi
 
 # The personal shield: it drew, it faded, it ended.

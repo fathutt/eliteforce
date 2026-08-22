@@ -491,7 +491,6 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream )
 	m_curSequence->AddChild( sequence );
 
 	//Add a unique conditional identifier to the block for reference later
-	//TODO: Emit warning
 	if ( m_elseOwner == NULL )
 	{
 		m_ie->I_DPrintf( WL_ERROR, "Invalid 'else' found!\n" );
@@ -887,7 +886,6 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 
 		case ID_ELSE:
 
-			//TODO: Emit warning
 			if ( m_elseValid == 0 )
 			{
 				m_ie->I_DPrintf( WL_ERROR, "Invalid 'else' found!\n" );
@@ -1008,7 +1006,6 @@ void CSequencer::CheckRun( CBlock **command )
 
 		m_curSequence = GetSequence( id );
 
-		//TODO: Emit warning
 		assert( m_curSequence );
 		if ( m_curSequence == NULL )
 		{
@@ -1201,7 +1198,6 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			t1 = TK_VECTOR;
 
-			//TODO: Emit warning
 			if ( m_ie->I_GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
 				m_ie->I_DPrintf( WL_ERROR, "Unable to find tag \"%s\"!\n", name );
@@ -1373,7 +1369,6 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			t2 = TK_VECTOR;
 
-			//TODO: Emit warning
 			if ( m_ie->I_GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
 				m_ie->I_DPrintf( WL_ERROR, "Unable to find tag \"%s\"!\n", name );
@@ -1430,7 +1425,6 @@ void CSequencer::CheckIf( CBlock **command )
 
 			successSeq = GetSequence( successID );
 
-			//TODO: Emit warning
 			assert( successSeq );
 			if ( successSeq == NULL )
 			{
@@ -1465,7 +1459,6 @@ void CSequencer::CheckIf( CBlock **command )
 			failureID = (int) (*(float *) block->GetMemberData( block->GetNumMembers() - 1 ));
 			failureSeq = GetSequence( failureID );
 
-			//TODO: Emit warning
 			assert( failureSeq );
 			if ( failureSeq == NULL )
 			{
@@ -1593,7 +1586,6 @@ void CSequencer::CheckLoop( CBlock **command )
 
 		CSequence *loop = GetSequence( loopID );
 
-		//TODO: Emit warning
 		assert( loop );
 		if ( loop == NULL )
 		{
@@ -1916,22 +1908,25 @@ void CSequencer::CheckDo( CBlock **command )
 		CTaskGroup	*group = m_taskManager->GetTaskGroup( groupName );
 		CSequence	*sequence = GetTaskSequence( group );
 
-		//TODO: Emit warning
 		assert( group );
 		if ( group == NULL )
 		{
-			//TODO: Give name/number of entity trying to execute, too
-			m_ie->I_DPrintf( WL_ERROR, "ICARUS Unable to find task group \"%s\"!\n", groupName );
+			m_ie->I_DPrintf( WL_ERROR,
+				"ICARUS entity %d cannot find task group \"%s\"\n",
+				m_ownerID, groupName );
 			*command = NULL;
 			return;
 		}
 
-		//TODO: Emit warning
 		assert( sequence );
 		if ( sequence == NULL )
 		{
-			//TODO: Give name/number of entity trying to execute, too
-			m_ie->I_DPrintf( WL_ERROR, "ICARUS Unable to find task 'group' sequence!\n", groupName );
+			// The name was passed and never printed: the format string had no
+			// conversion in it, so the one thing the reader needed went
+			// nowhere. Which entity, too, for the same reason as above.
+			m_ie->I_DPrintf( WL_ERROR,
+				"ICARUS entity %d found task group \"%s\" but not its sequence\n",
+				m_ownerID, groupName );
 			*command = NULL;
 			return;
 		}
@@ -2237,7 +2232,6 @@ int CSequencer::RemoveSequence( CSequence *sequence )
 	{
 		temp = sequence->GetChild( i );
 
-		//TODO: Emit warning
 		assert( temp );
 		if ( temp == NULL )
 		{

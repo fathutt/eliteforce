@@ -882,7 +882,7 @@ def parse_npcs(specs):
     return out
 
 
-def entities(props=(), npcs=(), cloud=False):
+def entities(props=(), npcs=(), cloud=False, script=None):
     """Worldspawn, one player start, and any props the MAP owns.
 
     Standing, not forty units above it. The player's box reaches 24 below his
@@ -919,10 +919,23 @@ def entities(props=(), npcs=(), cloud=False):
     where he ends up standing, and the determinism of every other check in this
     fixture depends on him ending up in the same place.
     """
+    # The worldspawn's spawnscript, which is how a map runs a script at all.
+    #
+    # It goes on the world rather than on an entity of its own because
+    # SP_worldspawn accepts exactly one key from the map - see the loop in
+    # g_spawn.cpp that reads spawnVars and lets nothing through but
+    # spawnscript - and because a script about the LEVEL belongs to the level.
+    # The engine adds the directory and the extension itself: "jkx_script"
+    # here means scripts/jkx_script.ibi.
+    world_script = b''
+    if script:
+        world_script = b'"spawnscript" "%s"\n' % script.encode("latin-1")
+
     out = (
         b'{\n'
         b'"classname" "worldspawn"\n'
         b'"message" "JKX headless fixture"\n'
+        + world_script +
         b'}\n'
         b'{\n'
         b'"classname" "info_player_start"\n'
@@ -989,7 +1002,7 @@ def entities(props=(), npcs=(), cloud=False):
 
 def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
           props=(), npcs=(), cloud=False, water_shader=None, grid_split=False,
-          water_contents=CONTENTS_WATER):
+          water_contents=CONTENTS_WATER, script=None):
     """lightmap is None, "internal" or "hdr".
 
     "internal" puts a page in LUMP_LIGHTMAPS, which is how every retail map is
@@ -1010,7 +1023,7 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
     # shader entry is not an error, it is a water face that draws as the floor.
     water_shader_num = 3 if sky else 2
     lumps = {
-        LUMP_ENTITIES: entities(props, npcs, cloud),
+        LUMP_ENTITIES: entities(props, npcs, cloud, script),
         LUMP_SHADERS: shaders(visible_shader, sky_shader, water_shader,
                               water_contents),
         LUMP_PLANES: planes(),
@@ -1818,6 +1831,7 @@ def main(argv):
     npc_specs = []
     cloud = False
     grid_split = False
+    script = None
     water = None
     water_contents = CONTENTS_WATER
     damage = None
@@ -1879,6 +1893,10 @@ def main(argv):
             # Repeatable. MODEL[:Y[:Z]] - see parse_props.
             prop_specs.append(args[i + 1])
             i += 2
+        elif args[i] == "--script" and i + 1 < len(args):
+            # The name only. See entities() for what the engine does with it.
+            script = args[i + 1]
+            i += 2
         elif args[i] == "--npc" and i + 1 < len(args):
             # Repeatable. NAME[:Y[:Z]] - see parse_npcs.
             npc_specs.append(args[i + 1])
@@ -1895,6 +1913,7 @@ def main(argv):
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] "
               "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z]] ...] "
+              "[--script NAME] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"
               % (argv[0], argv[0]),
@@ -1904,7 +1923,7 @@ def main(argv):
     props = parse_props(prop_specs)
     npcs = parse_npcs(npc_specs)
     data = build(visible, sky, fog, lightmap, props, npcs, cloud, water,
-                 grid_split, water_contents)
+                 grid_split, water_contents, script)
     if damage:
         data = corrupt(data, damage)
     with open(path, "wb") as f:

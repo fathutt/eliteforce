@@ -754,6 +754,18 @@ jobs:
           JKX_SMOKE_DISPLAY: ':86'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A compiled ICARUS script. Every retail level is built out of these and
+      # the bench had never executed one line: the fixture had no script, and
+      # scripts are compiled by a tool nobody has. make_test_ibi.py writes the
+      # .ibi directly. Asserts that a statement ran, that it reached the
+      # screen, and that a wait on a task group nobody declared now says so.
+      - name: A compiled script, run and photographed
+        env:
+          JKX_SMOKE_SCRIPT: '1'
+          JKX_SMOKE_DISPLAY: ':89'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The personal shield, which is what a hit on armour looks like, and the
       # hurtme cheat that made it reachable. Nothing on this bench had ever hit
       # the player, so every effect that exists only in the moments after

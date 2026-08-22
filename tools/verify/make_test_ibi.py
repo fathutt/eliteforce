@@ -1,0 +1,214 @@
+#!/usr/bin/env python3
+"""A compiled ICARUS script, for a bench that has never run one.
+
+ICARUS is the script interpreter every retail level is built out of: doors that
+open on cue, characters that speak, the whole of what makes a level a level
+rather than a room. This bench has never executed a line of it. The fixture map
+has no script, and the only way to reach the interpreter was to load a retail
+map - which is exactly the position the weather code, the menu model and the
+light amplification goggles were in before each of them turned out to be
+broken.
+
+The blocker was that scripts are compiled: the game reads .ibi, and the
+compiler that makes one is a separate tool nobody has. So this writes the .ibi
+directly. The format is four fields and a loop:
+
+    header      "IBI\\0"                    4 bytes
+                version                    float, 1.57
+    block       id                         int
+                member count               int
+                flags                      unsigned char
+      member    id                         int
+                size                       int
+                data                       size bytes
+
+THE IDS ARE READ OUT OF THE ENGINE, not written down here. They are two
+unnumbered C enums - a token block and an id block, the second starting where
+the first ends - so writing "print is 29" would be right until somebody adds a
+token, and then every script this makes would silently mean something else. The
+parse below is small and exact, and it fails loudly if the enums move.
+
+    make_test_ibi.py <out.ibi> [--print TEXT] [--wait MS] [--bad-group NAME]
+    make_test_ibi.py --check
+
+--bad-group writes wait("NAME") against a task group that was never declared.
+That is not a mistake in the fixture: it is the one path in the interpreter
+that fails and says nothing, and a lane needs to be able to produce it.
+"""
+
+import os
+import re
+import struct
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+HEADER = os.path.join(ROOT, "games", "ja", "icarus", "IcarusImplementation.h")
+
+IBI_VERSION = 1.57
+
+
+def read_ids(path=HEADER):
+    """The two enums, in the order the compiler numbered them.
+
+    The first ends at NUM_USER_TOKENS and the second starts there, which is the
+    whole reason this cannot be a table of literals: the ids of every command
+    depend on how many tokens come before them.
+    """
+    text = open(path, encoding="latin-1").read()
+
+    ids = {}
+    value = 0
+    started = False
+
+    for line in text.split("\n"):
+        line = line.split("//")[0].strip().rstrip(",")
+        if not line:
+            continue
+
+        if line.startswith("TK_EOF"):
+            started = True
+            ids["TK_EOF"] = -1
+            value = 0
+            continue
+
+        if not started:
+            continue
+
+        m = re.match(r"^([A-Z][A-Z0-9_]*)\s*=\s*([A-Za-z_][A-Za-z0-9_]*)$", line)
+        if m:
+            name, other = m.groups()
+            if other not in ids:
+                raise ValueError("%s is defined as %s, which has not been seen"
+                                 % (name, other))
+            ids[name] = ids[other]
+            value = ids[other] + 1
+            continue
+
+        m = re.match(r"^([A-Z][A-Z0-9_]*)$", line)
+        if m:
+            ids[m.group(1)] = value
+            value += 1
+            continue
+
+        if line.startswith("}"):
+            if "ID_EOF" in ids:
+                break
+
+    for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_EOF"):
+        if needed not in ids:
+            raise ValueError("%s is not in %s - the enums have moved"
+                             % (needed, path))
+
+    return ids
+
+
+def member(member_id, data):
+    return struct.pack("<ii", member_id, len(data)) + data
+
+
+def block(block_id, members, flags=0):
+    out = struct.pack("<iiB", block_id, len(members), flags)
+    return out + b"".join(members)
+
+
+def build(ids, statements):
+    """statements is a list of (kind, value) IN THE ORDER THEY WERE ASKED FOR.
+
+    The order is the whole point, and the first version of this got it wrong by
+    grouping prints and waits separately. A script is a sequence: "wait two
+    seconds, then say something" and "say something, then wait two seconds" are
+    different programs, and only one of them can be photographed - the other
+    speaks while the client is still loading the map and nobody is looking.
+    """
+    out = b"IBI\0" + struct.pack("<f", IBI_VERSION)
+
+    for kind, value in statements:
+        if kind == "print":
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_PRINT"], [member(ids["TK_STRING"], data)])
+        elif kind == "wait":
+            out += block(ids["ID_WAIT"],
+                         [member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(value)))])
+        elif kind == "bad-group":
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_WAIT"], [member(ids["TK_STRING"], data)])
+        else:
+            raise ValueError("unknown statement %s" % kind)
+
+    return out
+
+
+def check():
+    """The ids parse, and they parse to what the engine says they are.
+
+    Written as an equality against the numbers this file was developed with
+    rather than as "it did not throw": a parse that silently returned an empty
+    table would also not throw, and every script it made would then be blocks
+    of id zero.
+    """
+    ids = read_ids()
+
+    expected = {"TK_STRING": 4, "TK_FLOAT": 6, "TK_IDENTIFIER": 7,
+                "NUM_USER_TOKENS": 19, "ID_AFFECT": 19, "ID_PRINT": 29,
+                "ID_WAIT": 23, "ID_EOF": 50}
+
+    bad = []
+    for name, want in sorted(expected.items()):
+        got = ids.get(name)
+        print("%-18s %s" % (name, got))
+        if got != want:
+            bad.append("%s is %s, expected %s" % (name, got, want))
+
+    if bad:
+        for b in bad:
+            print(b, file=sys.stderr)
+        print("The ids the engine gives its commands have moved. That is not "
+              "necessarily wrong - but every .ibi this tool has written means "
+              "something else now, so the numbers above have to be checked "
+              "against IcarusImplementation.h before this line is updated.",
+              file=sys.stderr)
+        return 1
+
+    return 0
+
+
+def main(argv):
+    if len(argv) == 2 and argv[1] == "--check":
+        return check()
+
+    if len(argv) < 2:
+        print(__doc__.strip().split("\n\n")[-1], file=sys.stderr)
+        return 2
+
+    out_path = argv[1]
+    statements = []
+
+    i = 2
+    while i < len(argv):
+        if argv[i] in ("--print", "--wait", "--bad-group"):
+            statements.append((argv[i][2:], argv[i + 1]))
+            i += 2
+        else:
+            print("unknown argument %s" % argv[i], file=sys.stderr)
+            return 2
+
+    if not statements:
+        statements = [("print", "JKX SCRIPT RAN")]
+
+    data = build(read_ids(), statements)
+
+    directory = os.path.dirname(out_path)
+    if directory:
+        os.makedirs(directory, exist_ok=True)
+    with open(out_path, "wb") as f:
+        f.write(data)
+
+    print("%s: %d byte(s), %d statement(s)"
+          % (out_path, len(data), len(statements)))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

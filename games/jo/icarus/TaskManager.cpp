@@ -55,7 +55,10 @@ CTask *CTask::Create( int GUID, CBlock *block )
 {
 	CTask *task = new CTask;
 
-	//TODO: Emit warning
+	// No warning, and not an oversight: operator new throws on failure rather
+	// than returning null, so this branch cannot be reached. Left as a guard
+	// because it costs nothing; the TODO that used to ask for a message here
+	// was asking for a message about something that does not happen.
 	assert( task );
 	if ( task == NULL )
 		return NULL;
@@ -191,7 +194,11 @@ Init
 
 int	CTaskManager::Init( CSequencer *owner )
 {
-	//TODO: Emit warning
+	// A null owner is a programming error in the caller, not a fault in
+	// anybody's script, and there is no level designer for a message here to
+	// help. That is why the TODO that stood here for twenty years was never
+	// done, and it is worth saying so once instead of leaving it to be
+	// rediscovered.
 	if ( owner == NULL )
 		return TASK_FAILED;
 
@@ -277,7 +284,6 @@ CTaskGroup *CTaskManager::AddTaskGroup( const char *name )
 	//Allocate a new one
 	group = new CTaskGroup;;
 
-	//TODO: Emit warning
 	assert( group );
 	if ( group == NULL )
 	{
@@ -399,7 +405,6 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 		type = (int) (*(float *) block->GetMemberData( memberNum++ ));
 		name = (char *) block->GetMemberData( memberNum++ );
 
-		//TODO: Emit warning
 		if ( type != TK_FLOAT )
 		{
 			(m_owner->GetInterface())->I_DPrintf( WL_ERROR, "Get() call tried to return a non-FLOAT parameter!\n" );
@@ -472,7 +477,6 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vector_t 
 		type = (int) (*(float *) block->GetMemberData( memberNum++ ));
 		name = (char *) block->GetMemberData( memberNum++ );
 
-		//TODO: Emit warning
 		if ( type != TK_VECTOR )
 		{
 			(m_owner->GetInterface())->I_DPrintf( WL_ERROR, "Get() call tried to return a non-VECTOR parameter!\n" );
@@ -701,7 +705,6 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 		return true;
 	}
 
-	//TODO: Emit warning
 	assert( 0 );
 	(m_owner->GetInterface())->I_DPrintf( WL_WARNING, "Unexpected value; expected type STRING\n" );
 
@@ -865,7 +868,6 @@ int	CTaskManager::SetCommand( CBlock *command, int type )
 		m_curGroup->Add( task );
 	}
 
-	//TODO: Emit warning
 	assert( task );
 	if ( task == NULL )
 	{
@@ -1103,7 +1105,30 @@ int CTaskManager::Wait( CTask *task, bool &completed  )
 
 		if ( group == NULL )
 		{
-			//TODO: Emit warning
+			// The one path in this interpreter that failed and said nothing.
+			//
+			// wait() on a task group is how a script waits for work somebody
+			// else declared, and naming a group that does not exist stops the
+			// sequence dead. Until now it did that silently - the TODO here
+			// asking for a warning was written in 2003 and never done - so a
+			// level where a scripted scene simply never happens gave a log
+			// with nothing wrong in it. The entity number is in the message
+			// because a map has hundreds of scripted entities and "some group
+			// is missing" is not something anybody can act on.
+			//
+			// ONCE, not once a frame. A wait is polled until it completes and
+			// this one never will, so the obvious version of this message
+			// arrived fifty-eight times in a ten-second lane and would fill a
+			// real level's log with one line repeated. The timestamp test is
+			// the same one the debug line above uses for the same reason: it
+			// is true on the frame the statement started and on no other.
+			if ( task->GetTimeStamp() == (m_owner->GetInterface())->I_GetTime() )
+			{
+				(m_owner->GetInterface())->I_DPrintf( WL_ERROR,
+					"ICARUS entity %d waited on task group \"%s\", which was never declared\n",
+					m_ownerID, sVal );
+			}
+
 			completed = false;
 			return TASK_FAILED;
 		}
@@ -1256,7 +1281,6 @@ int CTaskManager::Rotate( CTask *task )
 
 		if ( (m_owner->GetInterface())->I_GetTag( m_ownerID, tagName, (int) tagLookup, vector ) == false )
 		{
-			//TODO: Emit warning
 			(m_owner->GetInterface())->I_DPrintf( WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
 			assert(0);
 			return TASK_FAILED;

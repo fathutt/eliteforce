@@ -62,7 +62,10 @@ CSequence *CSequence::Create( void )
 {
 	CSequence *seq = new CSequence;
 
-	//TODO: Emit warning
+	// No warning, and not an oversight: operator new throws on failure rather
+	// than returning null, so this branch cannot be reached. Left as a guard
+	// because it costs nothing; the TODO that used to ask for a message here
+	// was asking for a message about something that does not happen.
 	assert(seq);
 	if ( seq == NULL )
 		return NULL;

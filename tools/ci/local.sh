@@ -95,7 +95,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -257,6 +257,7 @@ stage_tests() {
     python3 "$ROOT/tools/ui/menu2rml.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_colour_where.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_fade_sequence.py" --selftest &&
+    python3 "$ROOT/tools/verify/make_test_ibi.py" --check &&
     stage_tests_cxx
 }
 
@@ -1434,6 +1435,21 @@ stage_smokermlsettings() {
 # battery charge, and the fixture player had neither. Only the goggles are
 # covered, because only they are a RENDERER path; the other two are retail
 # sprites the redesign removes.
+# A compiled ICARUS script, which is what every retail level is made of and
+# what this bench had never executed one line of.
+#
+# The blocker was that scripts are compiled and the compiler is a tool nobody
+# has; make_test_ibi.py writes the .ibi directly. The lane asserts three
+# things: the interpreter ran a statement, the statement reached the screen,
+# and a script that waits on a task group nobody declared says so - which it
+# did not do for twenty years, under a TODO asking for exactly that.
+stage_smokescript() {
+    JKX_SMOKE_SCRIPT=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SCRIPT_DISPLAY:-:89}" \
+    JKX_SMOKE_TIMEOUT=900 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 # The personal shield, and the cheat that made it reachable.
 #
 # Half of what a character looks like exists only in the moments after he is

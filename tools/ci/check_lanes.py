@@ -70,6 +70,7 @@ PAIRS = {
     "smokermlmenu":         "A menu converted to a document",
     "smokermlsettings":     "The settings screen, shown and clicked",
     "smokeshield":          "The personal shield on a hit the armour absorbed",
+    "smokescript":          "A compiled script, run and photographed",
     "smokegoggles":         "The light amplification goggles",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",

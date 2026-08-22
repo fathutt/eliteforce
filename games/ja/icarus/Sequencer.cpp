@@ -554,7 +554,6 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream , CIcarus* icarus)
 	m_curSequence->AddChild( sequence );
 
 	//Add a unique conditional identifier to the block for reference later
-	//TODO: Emit warning
 	if ( m_elseOwner == NULL )
 	{
 		game->DebugPrint(IGameInterface::WL_ERROR, "Invalid 'else' found!\n" );
@@ -963,7 +962,6 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream , CIcarus* icarus
 
 		case CIcarus::ID_ELSE:
 
-			//TODO: Emit warning
 			if ( m_elseValid == 0 )
 			{
 				game->DebugPrint(IGameInterface::WL_ERROR, "Invalid 'else' found!\n" );
@@ -1086,7 +1084,6 @@ void CSequencer::CheckRun( CBlock **command , CIcarus* icarus)
 
 		m_curSequence = GetSequence( id );
 
-		//TODO: Emit warning
 		assert( m_curSequence );
 		if ( m_curSequence == NULL )
 		{
@@ -1281,7 +1278,6 @@ int CSequencer::EvaluateConditional( CBlock *block , CIcarus* icarus)
 
 			t1 = CIcarus::TK_VECTOR;
 
-			//TODO: Emit warning
 			if ( game->GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
 				game->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", name );
@@ -1453,7 +1449,6 @@ int CSequencer::EvaluateConditional( CBlock *block , CIcarus* icarus)
 
 			t2 = CIcarus::TK_VECTOR;
 
-			//TODO: Emit warning
 			if ( game->GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
 				game->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", name );
@@ -1511,7 +1506,6 @@ void CSequencer::CheckIf( CBlock **command , CIcarus* icarus)
 
 			successSeq = GetSequence( successID );
 
-			//TODO: Emit warning
 			assert( successSeq );
 			if ( successSeq == NULL )
 			{
@@ -1547,7 +1541,6 @@ void CSequencer::CheckIf( CBlock **command , CIcarus* icarus)
 			failureID = (int) (*(float *) block->GetMemberData( block->GetNumMembers() - 1 ));
 			failureSeq = GetSequence( failureID );
 
-			//TODO: Emit warning
 			assert( failureSeq );
 			if ( failureSeq == NULL )
 			{
@@ -1679,7 +1672,6 @@ void CSequencer::CheckLoop( CBlock **command , CIcarus* icarus)
 
 		CSequence *loop = GetSequence( loopID );
 
-		//TODO: Emit warning
 		assert( loop );
 		if ( loop == NULL )
 		{
@@ -2021,22 +2013,25 @@ void CSequencer::CheckDo( CBlock **command , CIcarus* icarus)
 		CTaskGroup	*group = m_taskManager->GetTaskGroup( groupName, icarus );
 		CSequence	*sequence = GetTaskSequence( group );
 
-		//TODO: Emit warning
 		assert( group );
 		if ( group == NULL )
 		{
-			//TODO: Give name/number of entity trying to execute, too
-			game->DebugPrint(IGameInterface::WL_ERROR, "ICARUS Unable to find task group \"%s\"!\n", groupName );
+			game->DebugPrint(IGameInterface::WL_ERROR,
+				"ICARUS entity %d cannot find task group \"%s\"\n",
+				m_ownerID, groupName );
 			*command = NULL;
 			return;
 		}
 
-		//TODO: Emit warning
 		assert( sequence );
 		if ( sequence == NULL )
 		{
-			//TODO: Give name/number of entity trying to execute, too
-			game->DebugPrint(IGameInterface::WL_ERROR, "ICARUS Unable to find task 'group' sequence!\n", groupName );
+			// The name was passed and never printed: the format string had no
+			// conversion in it, so the one thing the reader needed went
+			// nowhere. Which entity, too, for the same reason as above.
+			game->DebugPrint(IGameInterface::WL_ERROR,
+				"ICARUS entity %d found task group \"%s\" but not its sequence\n",
+				m_ownerID, groupName );
 			*command = NULL;
 			return;
 		}
@@ -2349,7 +2344,6 @@ int CSequencer::RemoveSequence( CSequence *sequence, CIcarus* icarus )
 	{
 		temp = sequence->GetChildByIndex( i );
 
-		//TODO: Emit warning
 		assert( temp );
 		if ( temp == NULL )
 		{
