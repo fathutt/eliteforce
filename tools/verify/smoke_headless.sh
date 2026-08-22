@@ -3654,6 +3654,21 @@ fi
 require 'hud layout: '
 forbid 'disagrees for'
 
+# ONCE, not once per lookup.
+#
+# The head-up display asks forty-one times a frame, and the first version of
+# this reader decided whether to load by asking whether it had any menus - so a
+# file with none in it, or a missing one, was re-read on every single lookup.
+# Measured before the fix: five identical load lines in five consecutive frames.
+# A count of exactly one also catches the opposite mistake, which is not loading
+# at all.
+HUD_LOADS=$( grep -c 'hud layout: [0-9]* menu' "$RUN/run.log" || true )
+
+if [ "$HUD_LOADS" -ne 1 ]; then
+    report "the head-up display's layout was read $HUD_LOADS time(s) in one run, \
+and it is read once"
+fi
+
 require 'RmlUi: '
 
 require 'debugview: roughness'

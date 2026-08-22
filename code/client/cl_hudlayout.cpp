@@ -58,6 +58,13 @@ static int		hl_menuCount;
 static hlItem_t	hl_items[MAX_HL_ITEMS];
 static int		hl_itemCount;
 
+// Whether a load has been TRIED, which is not the same as whether it found
+// anything. Without this a file with no menus in it - or a missing one - is
+// re-read on every lookup, and the head-up display asks forty-one times a
+// frame. Measured: five identical "0 menu(s)" lines in five consecutive
+// frames, which is a file system call per element per frame.
+static qboolean	hl_tried;
+
 /*
 =================
 HL_SkipBlock
@@ -285,6 +292,8 @@ void HL_Load( const char *listFile )
 {
 	HL_Shutdown();
 
+	hl_tried = qtrue;
+
 	char	*buffer;
 	const int len = PC_StartParseSession( listFile, &buffer );
 
@@ -347,6 +356,7 @@ void HL_Shutdown( void )
 {
 	hl_menuCount = 0;
 	hl_itemCount = 0;
+	hl_tried = qfalse;
 }
 
 int HL_MenuCount( void )
@@ -368,7 +378,7 @@ thrown away - they are indices into a table the renderer rebuilds.
 */
 void HL_Ensure( void )
 {
-	if ( hl_menuCount > 0 ) {
+	if ( hl_tried ) {
 		return;
 	}
 
