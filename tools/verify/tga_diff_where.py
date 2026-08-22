@@ -15,10 +15,18 @@ fixture. What identifies it is that it is the only thing that changed between a
 frame drawn with it and a frame drawn without.
 
     tga_diff_where.py <without.tga> <with.tga> x0,y0,x1,y1 [min pixels] [max]
-                      [--threshold N] [--same]
+                      [--threshold N] [--same] [--only-inside]
 
 --same asks the other question: that the two frames are the SAME picture, which
 is what a conversion that is supposed to change nothing has to answer.
+
+--only-inside is the strict form of the box. Normally the box holds the CENTRE
+of what changed, which is the right question for "was this drawn in the right
+place" and a weak one for "did anything else move": half the frame can change
+and still average out to the middle of the box. With this, every changed pixel
+has to be inside it, and the report names the worst stray. That is the question
+a screen full of rows asks - a click has to change ONE row - and a centroid
+cannot answer it.
 
 --threshold is how far apart a channel has to be before a pixel counts as
 changed, and the default of forty is right for anything that REPLACES what was
@@ -84,6 +92,10 @@ def main():
     if same:
         args.remove("--same")
 
+    only_inside = "--only-inside" in args
+    if only_inside:
+        args.remove("--only-inside")
+
     without, with_it, box = args[0], args[1], args[2]
     want = int(args[3]) if len(args) > 3 else 100
     limit = int(args[4]) if len(args) > 4 else 0
@@ -99,6 +111,11 @@ def main():
     count = 0
     sx = 0.0
     sy = 0.0
+    outside = 0
+    worst = None
+
+    px0, py0 = x0 * aw, y0 * ah
+    px1, py1 = x1 * aw, y1 * ah
 
     for row in range(ah):
         arow = row if atop else ah - 1 - row
@@ -114,6 +131,17 @@ def main():
                 count += 1
                 sx += col
                 sy += row
+
+                if only_inside and not ( px0 <= col <= px1 and py0 <= row <= py1 ):
+                    outside += 1
+                    # The worst stray is the one furthest from the box, and it
+                    # is what gets named: a report that says "1400 pixels
+                    # outside" sends somebody looking at the whole frame, and
+                    # one that says "at 12,600" sends them to the thing that
+                    # moved.
+                    away = max( px0 - col, col - px1, py0 - row, row - py1 )
+                    if worst is None or away > worst[0]:
+                        worst = ( away, col, row )
 
     if same:
         if count == 0:
@@ -151,6 +179,13 @@ def main():
 
     cx = sx / count / aw
     cy = sy / count / ah
+
+    if only_inside and outside:
+        print(f"{with_it}: {count} pixel(s) differ, {outside} of them outside"
+              f" {x0},{y0}-{x1},{y1}, the furthest at {worst[1]},{worst[2]}")
+        print("  Something changed that was not supposed to. On a screen of rows this is")
+        print("  a redraw touching more than the row that was clicked.")
+        return 1
 
     inside = x0 <= cx <= x1 and y0 <= cy <= y1
     print(f"{with_it}: {count} pixel(s) differ, centre {cx:.3f},{cy:.3f}"

@@ -1,0 +1,33 @@
+/* The element defaults, because RmlUi has none.
+ *
+ * A browser knows a div is a block. RmlUi does not: it ships no default style
+ * sheet at all, and an element nobody has styled is INLINE. Documents written
+ * as if HTML rules applied therefore lay out as a paragraph of boxes, and the
+ * awkward part is that this looks nearly right - one short box per line reads
+ * as a row, and the mistake only shows when a row is asked how wide it is.
+ *
+ * Measured, on two documents that had been on screen for a week: the
+ * inspector's "shadows" row reported 63x16 inside a panel 190 wide, and its
+ * width CHANGED when the value it displayed changed. Its hover highlight was
+ * the width of the text rather than of the row, which is why clicking near the
+ * right hand edge of a row did nothing - a defect that had been photographed
+ * repeatedly and never seen, because a screenshot of a panel that looks like
+ * rows is a screenshot of rows.
+ *
+ * So the defaults are written down once, here, and every document links this
+ * first. The alternative - display: block on every rule in every document - is
+ * the same knowledge kept in as many places as there are screens.
+ */
+
+body, div, p, h1, h2, h3
+{
+	display: block;
+}
+
+/* Inline by default already, and named anyway: these are the two that carry
+ * text inside a row, and a future reader should not have to know which way
+ * RmlUi leans to know why they sit side by side. */
+span, em, strong
+{
+	display: inline;
+}

@@ -740,6 +740,20 @@ jobs:
           JKX_SMOKE_DISPLAY: ':85'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The settings screen, shown and clicked. Two things a screenshot cannot
+      # say on its own: that clicking one setting changed one row and nothing
+      # else on the screen - which is a statement about every changed pixel,
+      # not about where they average out - and that a row fills the frame it is
+      # in. The second is there because RmlUi has no default style sheet, so an
+      # element nobody styled is inline, and a column of divs written as if HTML
+      # rules applied lays out as a paragraph of shrink-wrapped boxes that looks
+      # very nearly like a column of rows.
+      - name: The settings screen, shown and clicked
+        env:
+          JKX_SMOKE_RMLSETTINGS: '1'
+          JKX_SMOKE_DISPLAY: ':86'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
       # three translucent squares in front of it, one per blendFunc; all four
       # are grey, so the histogram of grey levels is the four composites and the

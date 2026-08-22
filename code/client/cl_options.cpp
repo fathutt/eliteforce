@@ -1,0 +1,198 @@
+/*
+===========================================================================
+Copyright (C) 2026 JKX contributors
+
+This file is part of JKX.
+
+JKX is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+#include "client.h"
+#include "cl_options.h"
+
+// The list. Order is the order a screen shows them in, and the groups are
+// contiguous rather than sorted at display time - a table that reads top to
+// bottom the way the screen does is a table whose mistakes are visible in it.
+static const uiOption_t ui_options[] = {
+	{ "r_shadowMap",		"shadows",			"0 1",			"off on",
+		"Lighting",		qfalse },
+	{ "r_shadowMapPCF",		"shadow filter",	"0 1 2 4",		"hard 1 2 4",
+		"Lighting",		qfalse },
+	{ "r_toneMap",			"tone curve",		"0 1 2",		"off filmic aces",
+		"Lighting",		qfalse },
+	{ "r_autoExposure",		"auto exposure",	"0 1",			"off on",
+		"Lighting",		qfalse },
+	{ "r_softParticles",	"soft particles",	"0 1",			"off on",
+		"Effects",		qfalse },
+	{ "r_bloom",			"bloom",			"0 1",			"off on",
+		"Effects",		qfalse },
+	{ "r_DynamicGlow",		"dynamic glow",		"0 1",			"off on",
+		"Effects",		qfalse },
+	{ "r_ext_multisample",	"msaa",				"0 2 4 8",		"off 2x 4x 8x",
+		"Display",		qfalse },
+	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on half third",
+		"Display",		qfalse },
+	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	NULL,
+		"Display",		qtrue },
+	// Last, because it is the one control that is a range rather than a cycle
+	// and it draws differently. Also the one the bench clicks past.
+	{ "r_debugView",		"debug view",		NULL,			NULL,
+		"Diagnostics",	qfalse },
+	{ "r_normalMapping",	"normal maps",		"0 1",			"off on",
+		"Textures",		qtrue },
+	{ "r_specularMapping",	"specular maps",	"0 1",			"off on",
+		"Textures",		qtrue },
+	{ "r_cubeMapping",		"cubemaps",			"0 1",			"off on",
+		"Textures",		qtrue },
+};
+
+int UI_OptionCount( void )
+{
+	return (int)ARRAY_LEN( ui_options );
+}
+
+const uiOption_t *UI_OptionAt( int index )
+{
+	if ( index < 0 || index >= UI_OptionCount() ) {
+		return NULL;
+	}
+
+	return &ui_options[index];
+}
+
+// The nth word of a space separated list, into a caller's buffer. NULL when
+// there is no nth word, which is how both loops below know where the list ends.
+static const char *UI_ListWord( const char *list, int index, char *out, int size )
+{
+	int word = 0;
+
+	while ( *list ) {
+		while ( *list == ' ' ) {
+			list++;
+		}
+
+		if ( !*list ) {
+			break;
+		}
+
+		const char	*start = list;
+		int			length;
+
+		while ( *list && *list != ' ' ) {
+			list++;
+		}
+
+		if ( word == index ) {
+			length = (int)( list - start );
+
+			if ( length >= size ) {
+				length = size - 1;
+			}
+
+			memcpy( out, start, length );
+			out[length] = '\0';
+			return out;
+		}
+
+		word++;
+	}
+
+	return NULL;
+}
+
+/*
+=================
+UI_OptionValueLabel
+
+What the setting's current value is called.
+
+Falls back to the value itself, and does so in three separate cases: a setting
+with no names for its values, a value that is not in the list, and a list of
+names shorter than the list of values. The last two are mistakes in the table
+above, and showing the number is the right way to report them - a row reading
+"vsync 3" is a row somebody fixes, and a row reading "vsync off" when the
+setting is 3 is a row that lies quietly.
+=================
+*/
+const char *UI_OptionValueLabel( const uiOption_t *opt )
+{
+	const char *current = Cvar_VariableString( opt->cvar );
+
+	if ( !opt->values || !opt->valueLabels ) {
+		return current;
+	}
+
+	// Static, and therefore good until the next call - the same contract va()
+	// has, in the same engine, for the same reason. Two of these in one
+	// expression would return the same string twice; there is one caller per
+	// row and it uses the answer before it asks again.
+	static char	value[64];
+	static char	label[64];
+
+	for ( int i = 0; UI_ListWord( opt->values, i, value, sizeof( value ) ); i++ ) {
+		if ( strcmp( value, current ) != 0 ) {
+			continue;
+		}
+
+		if ( UI_ListWord( opt->valueLabels, i, label, sizeof( label ) ) ) {
+			return label;
+		}
+
+		break;
+	}
+
+	return current;
+}
+
+/*
+=================
+UI_OptionCycle
+
+The next value in the list, wrapping.
+
+The line in the console is not decoration. A latched setting looks broken when
+it is clicked - the number moves and the picture does not - so the answer says
+which ones need a restart, and it says it at the moment somebody is wondering
+rather than in a footnote they have already stopped reading. It is also what the
+bench reads, which is a second reason to have exactly one place that changes a
+setting.
+=================
+*/
+void UI_OptionCycle( const uiOption_t *opt )
+{
+	if ( !opt->values ) {
+		return;
+	}
+
+	const char	*current = Cvar_VariableString( opt->cvar );
+	char		value[64];
+	char		next[64];
+
+	// The first value, kept, because a cycle that has run off the end starts
+	// again - and so does one whose current value is not in the list at all,
+	// which happens the moment somebody types one in the console. A control
+	// that does nothing once is a control nobody trusts afterwards.
+	if ( !UI_ListWord( opt->values, 0, next, sizeof( next ) ) ) {
+		return;
+	}
+
+	for ( int i = 0; UI_ListWord( opt->values, i, value, sizeof( value ) ); i++ ) {
+		if ( strcmp( value, current ) != 0 ) {
+			continue;
+		}
+
+		if ( UI_ListWord( opt->values, i + 1, value, sizeof( value ) ) ) {
+			Q_strncpyz( next, value, sizeof( next ) );
+		}
+
+		break;
+	}
+
+	Cvar_Set( opt->cvar, next );
+
+	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, next,
+		opt->latched ? " (needs vid_restart)" : "" );
+}

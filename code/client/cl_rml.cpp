@@ -37,6 +37,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_rml.h"
+#include "cl_options.h"
 
 #ifdef JKX_RMLUI
 
@@ -112,6 +113,7 @@ static Rml::Context				*rml_context;
 static Rml::ElementDocument		*rml_inspector;
 static Rml::ElementDocument		*rml_menu;
 static char						rml_menu_name[MAX_QPATH];
+static qboolean					rml_menu_options;
 
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
@@ -207,41 +209,14 @@ static const char *rml_test_document =
 	"<div id=\"a\"></div><div id=\"b\">JKX</div>"
 	"</body></rml>";
 
-// The inspector panel: the first thing this interface exists to draw, and now
-// the first thing it can be clicked on.
+// The inspector panel, and now the settings screen, are the same list of
+// settings drawn two ways. The list is in cl_options.cpp; what is here is the
+// drawing, the clicking and the reading back.
 //
-// The settings are a table here rather than markup in the document, and the
-// split is deliberate: WHICH cvars a build offers and what values each of them
-// takes is code - it changes when the renderer changes - while how a row looks
-// is style, and style is what an asset is for. The document carries an empty
-// div and this fills it.
-struct JkxInspectorOption {
-	const char	*cvar;
-	const char	*label;
-	const char	*values;	// space separated, cycled in order
-	qboolean	latched;	// needs vid_restart before it means anything
-};
-
-static const JkxInspectorOption rml_options[] = {
-	{ "r_shadowMap",		"shadows",		"0 1",			qfalse },
-	{ "r_shadowMapPCF",		"shadow filter","0 1 2 4",		qfalse },
-	{ "r_toneMap",			"tone curve",	"0 1 2",		qfalse },
-	{ "r_autoExposure",		"auto exposure","0 1",			qfalse },
-	{ "r_softParticles",	"soft particles","0 1",			qfalse },
-	{ "r_bloom",			"bloom",		"0 1",			qfalse },
-	{ "r_DynamicGlow",		"dynamic glow",	"0 1",			qfalse },
-	{ "r_ext_multisample",	"msaa",			"0 2 4 8",		qfalse },
-	{ "r_swapInterval",		"vsync",		"0 1 2 3",		qfalse },
-	{ "r_subdivisions",		"patch detail",	"1 2 4 8 16",	qtrue },
-	// Last, because it is the one control that is a range rather than a cycle
-	// and it draws differently. Also the one the bench clicks past.
-	{ "r_debugView",		"debug view",	NULL,			qfalse },
-	{ "r_normalMapping",	"normal maps",	"0 1",			qtrue },
-	{ "r_specularMapping",	"specular maps","0 1",			qtrue },
-	{ "r_cubeMapping",		"cubemaps",		"0 1",			qtrue },
-};
-
-
+// The panel keeps RAW VALUES and the screen shows NAMES, which is not an
+// inconsistency: "shadow filter 4" is what somebody debugging a shadow map
+// wants to see, and "shadows on" is what somebody changing a setting wants.
+// One table, two presentations, and the difference is one call.
 
 static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char *text )
 {
@@ -252,67 +227,13 @@ static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char
 	}
 }
 
-// Change one, and say so.
-//
-// The line in the console is not decoration. A latched setting looks broken
-// when it is clicked - the number moves and the picture does not - so the panel
-// says which ones need a restart, and it says it at the moment somebody is
-// wondering rather than in a footnote they have already stopped reading. It is
-// also what the bench reads, which is a second reason to have exactly one place
-// that changes a setting.
-static void CL_RmlSetting( const JkxInspectorOption *opt, const char *from, const char *to )
-{
-	Cvar_Set( opt->cvar, to );
-
-	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, from, to,
-		opt->latched ? " (needs vid_restart)" : "" );
-}
-
-// The next value in a setting's list, wrapping. An empty or missing list means
-// the setting is not a cycle and something else drives it.
-static void CL_RmlCycle( const JkxInspectorOption *opt )
-{
-	if ( !opt->values ) {
-		return;
-	}
-
-	const char	*current = Cvar_VariableString( opt->cvar );
-	char		list[128];
-	char		*token;
-	char		*save = NULL;
-	qboolean	takeNext = qfalse;
-	const char	*first = NULL;
-
-	Q_strncpyz( list, opt->values, sizeof( list ) );
-
-	for ( token = strtok_r( list, " ", &save ); token; token = strtok_r( NULL, " ", &save ) ) {
-		if ( !first ) {
-			first = token;
-		}
-		if ( takeNext ) {
-			CL_RmlSetting( opt, current, token );
-			return;
-		}
-		if ( !strcmp( token, current ) ) {
-			takeNext = qtrue;
-		}
-	}
-
-	// Off the end, or the value was not in the list at all - which happens the
-	// moment somebody types one in the console. Either way the next press
-	// starts the cycle again rather than doing nothing, because a control that
-	// does nothing once is a control nobody trusts afterwards.
-	if ( first ) {
-		CL_RmlSetting( opt, current, first );
-	}
-}
-
 // One click, on whatever was under the pointer.
 //
 // The listener is on the DOCUMENT rather than one per row: clicks bubble, the
 // element that was hit carries its own id, and a listener per row would be
-// twelve objects whose lifetime has to match twelve elements.
-class JkxInspectorListener : public Rml::EventListener
+// fourteen objects whose lifetime has to match fourteen elements. One instance
+// serves every document for the same reason - it holds nothing.
+class JkxOptionListener : public Rml::EventListener
 {
 public:
 	void ProcessEvent( Rml::Event &event ) override
@@ -333,9 +254,11 @@ public:
 					Cvar_Set( "r_debugView", va( "%i", ( view + 1 ) % 23 ) );
 					return;
 				}
-				for ( size_t i = 0; i < ARRAY_LEN( rml_options ); i++ ) {
-					if ( id == Rml::String( "opt_" ) + rml_options[i].cvar ) {
-						CL_RmlCycle( &rml_options[i] );
+				for ( int i = 0; i < UI_OptionCount(); i++ ) {
+					const uiOption_t *opt = UI_OptionAt( i );
+
+					if ( id == Rml::String( "opt_" ) + opt->cvar ) {
+						UI_OptionCycle( opt );
 						return;
 					}
 				}
@@ -348,37 +271,76 @@ public:
 	}
 };
 
-static JkxInspectorListener rml_listener;
+static JkxOptionListener rml_listener;
 
-static void CL_RmlBuildOptions( void )
+// The rows, from the table, into whichever element the document set aside.
+//
+// Two shapes, and the difference is one argument. The panel is a dozen lines
+// read at a glance and headings would make it longer without making it
+// clearer; the screen is read one setting at a time and the headings are what
+// stop it being a wall. Neither is the table's business, which is why the table
+// carries the group name and says nothing about whether it is shown.
+static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
+	qboolean withGroups )
 {
-	Rml::Element *host = rml_inspector->GetElementById( "options" );
+	Rml::Element *host = doc->GetElementById( hostId );
 
 	if ( !host ) {
 		return;
 	}
 
-	Rml::String html;
+	Rml::String	html;
+	const char	*group = NULL;
 
-	for ( size_t i = 0; i < ARRAY_LEN( rml_options ); i++ ) {
-		const JkxInspectorOption &opt = rml_options[i];
+	for ( int i = 0; i < UI_OptionCount(); i++ ) {
+		const uiOption_t *opt = UI_OptionAt( i );
 
-		if ( !opt.values ) {
+		if ( withGroups && opt->group &&
+				( !group || strcmp( group, opt->group ) != 0 ) ) {
+			group = opt->group;
+			html += Rml::String( "<div class=\"group\">" ) + group + "</div>";
+		}
+
+		if ( !opt->values ) {
 			// The debug view is a range of twenty-three, not a toggle, so it
 			// gets a pair of steppers instead of a cycle.
-			html += Rml::String( "<div class=\"opt\"><span class=\"name\">" ) + opt.label +
+			html += Rml::String( "<div class=\"opt\"><span class=\"name\">" ) + opt->label +
 				" </span><span id=\"dv_prev\">&lt;</span>"
-				"<span class=\"value\" id=\"val_" + opt.cvar + "\"> 0 </span>"
+				"<span class=\"value\" id=\"val_" + opt->cvar + "\"> 0 </span>"
 				"<span id=\"dv_next\">&gt;</span></div>";
 			continue;
 		}
 
-		html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt.cvar + "\">"
-			"<span class=\"name\">" + opt.label + ( opt.latched ? "* " : " " ) + "</span>"
-			"<span class=\"value\" id=\"val_" + opt.cvar + "\">?</span></div>";
+		html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt->cvar + "\">"
+			"<span class=\"name\">" + opt->label + ( opt->latched ? "* " : " " ) + "</span>"
+			"<span class=\"value\" id=\"val_" + opt->cvar + "\">?</span></div>";
 	}
 
 	host->SetInnerRML( html );
+	doc->AddEventListener( "click", &rml_listener );
+}
+
+// The values, every frame.
+//
+// Rebuilt rather than bound. RmlUi has a data binding system and a dozen
+// numbers do not need it; what they do need is to be right, and a binding that
+// silently stops updating looks exactly like a value that stopped changing.
+static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, qboolean named )
+{
+	for ( int i = 0; i < UI_OptionCount(); i++ ) {
+		const uiOption_t	*opt = UI_OptionAt( i );
+		const char			*id = va( "val_%s", opt->cvar );
+
+		if ( !opt->values ) {
+			CL_RmlSetText( doc, id,
+				va( " %s ", Cvar_VariableString( opt->cvar ) ) );
+			continue;
+		}
+
+		CL_RmlSetText( doc, id, named
+			? UI_OptionValueLabel( opt )
+			: Cvar_VariableString( opt->cvar ) );
+	}
 }
 
 static void CL_RmlInspector( void )
@@ -396,29 +358,17 @@ static void CL_RmlInspector( void )
 			return;
 		}
 
-		CL_RmlBuildOptions();
-		rml_inspector->AddEventListener( "click", &rml_listener );
+		CL_RmlBuildOptions( rml_inspector, "options", qfalse );
 		rml_inspector->Show();
-		Com_Printf( "RmlUi: inspector shown, %i setting(s)\n", (int)ARRAY_LEN( rml_options ) );
+		Com_Printf( "RmlUi: inspector shown, %i setting(s)\n", UI_OptionCount() );
 	}
 
-	// Rebuilt every frame rather than bound. RmlUi has a data binding system
-	// and a dozen numbers do not need it; what they do need is to be right, and
-	// a binding that silently stops updating looks exactly like a value that
-	// stopped changing.
 	CL_RmlSetText( rml_inspector, "fps",
 		va( "%i", (int)( 1000.0f / (float)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
 
-	for ( size_t i = 0; i < ARRAY_LEN( rml_options ); i++ ) {
-		const char *id = va( "val_%s", rml_options[i].cvar );
-
-		if ( !rml_options[i].values ) {
-			CL_RmlSetText( rml_inspector, id,
-				va( " %s ", Cvar_VariableString( rml_options[i].cvar ) ) );
-			continue;
-		}
-		CL_RmlSetText( rml_inspector, id, Cvar_VariableString( rml_options[i].cvar ) );
-	}
+	// Raw values: this is the panel somebody reads while debugging, and
+	// "shadow filter 4" says more there than "shadow filter 4x" would.
+	CL_RmlUpdateOptions( rml_inspector, qfalse );
 }
 
 /*
@@ -436,8 +386,14 @@ mouse. Naming the seam is worth more than a lane that pretends to cross it.
 */
 static void CL_RmlClick_f( void )
 {
-	if ( !rml_context || !rml_inspector ) {
-		Com_Printf( "the inspector is not up\n" );
+	// Whichever document is up. The inspector first, because it is on top of
+	// the screen when both are, and a click at a point would reach it first
+	// too - a lookup order that disagreed with the drawing order would be a
+	// command that clicks something other than what the pointer would.
+	Rml::ElementDocument *doc = rml_inspector ? rml_inspector : rml_menu;
+
+	if ( !rml_context || !doc ) {
+		Com_Printf( "no document is up\n" );
 		return;
 	}
 
@@ -449,7 +405,14 @@ static void CL_RmlClick_f( void )
 		// added above it, and a lane that clicks a coordinate would then click
 		// its neighbour and pass - the wrong setting changing is still a
 		// setting changing.
-		Rml::Element *element = rml_inspector->GetElementById( Cmd_Argv( 1 ) );
+		Rml::Element *element = doc->GetElementById( Cmd_Argv( 1 ) );
+
+		// The other document, if the first one does not have it. Both can be
+		// up at once and the ids do not collide, so "which document" is not a
+		// question the caller should have to answer.
+		if ( !element && doc == rml_inspector && rml_menu ) {
+			element = rml_menu->GetElementById( Cmd_Argv( 1 ) );
+		}
 
 		if ( !element ) {
 			Com_Printf( "inspector_click: no element \"%s\"\n", Cmd_Argv( 1 ) );
@@ -461,6 +424,15 @@ static void CL_RmlClick_f( void )
 
 		x = (int)( pos.x + size.x * 0.5f );
 		y = (int)( pos.y + size.y * 0.5f );
+
+		// Where the document thinks the element is, in the 640x480 the
+		// document is laid out in. Printed because a row in the wrong place is
+		// the commonest way a screen is wrong, and reading it off a screenshot
+		// means converting through the fitted rectangle by hand - which is how
+		// an afternoon went once, on arithmetic that turned out to be the
+		// wrong arithmetic rather than the wrong layout.
+		Com_Printf( "inspector_click: %s at %i,%i %ix%i\n", Cmd_Argv( 1 ),
+			(int)pos.x, (int)pos.y, (int)size.x, (int)size.y );
 	}
 	else if ( Cmd_Argc() == 3 ) {
 		x = atoi( Cmd_Argv( 1 ) );
@@ -504,6 +476,7 @@ void CL_RmlRendererLost( void )
 	rml_inspector = NULL;
 	rml_menu = NULL;
 	rml_menu_name[0] = '\0';
+	rml_menu_options = qfalse;
 	rml_test_shown = qfalse;
 }
 
@@ -514,8 +487,20 @@ CL_RmlWantsMouse
 */
 qboolean CL_RmlWantsMouse( void )
 {
-	return ( rml_active && rml_context && rml_inspector
-		&& cl_inspector && cl_inspector->integer >= 2 ) ? qtrue : qfalse;
+	if ( !rml_active || !rml_context ) {
+		return qfalse;
+	}
+
+	// A screen standing in for the menu takes the mouse whenever it is up. The
+	// inspector does not: it is a panel read while something else is being
+	// looked at, and one that grabbed the pointer the moment it appeared would
+	// make the game unplayable while it was up. cl_inspector 2 is the opt-in.
+	if ( rml_menu && rml_menu_options ) {
+		return qtrue;
+	}
+
+	return ( rml_inspector && cl_inspector && cl_inspector->integer >= 2 )
+		? qtrue : qfalse;
 }
 
 // The cursor, in the same 640x480 the document is laid out in.
@@ -588,6 +573,7 @@ static void CL_RmlMenu( void )
 	if ( rml_menu ) {
 		rml_menu->Close();
 		rml_menu = NULL;
+		rml_menu_options = qfalse;
 	}
 
 	if ( !want[0] ) {
@@ -603,8 +589,23 @@ static void CL_RmlMenu( void )
 		return;
 	}
 
+	// A screen that declares a host for the settings list gets one. This is
+	// how the settings screen is filled and it is a property of the DOCUMENT
+	// rather than of a flag here: a screen that wants the list says so by
+	// having somewhere to put it, and a screen that does not is untouched.
+	//
+	// Named values here, unlike the inspector. The person reading this one is
+	// changing a setting, not diagnosing one.
+	if ( rml_menu->GetElementById( "groups" ) ) {
+		CL_RmlBuildOptions( rml_menu, "groups", qtrue );
+		rml_menu_options = qtrue;
+	} else {
+		rml_menu_options = qfalse;
+	}
+
 	rml_menu->Show();
-	Com_Printf( "RmlUi: showing %s\n", want );
+	Com_Printf( "RmlUi: showing %s%s\n", want,
+		rml_menu_options ? va( ", %i setting(s)", UI_OptionCount() ) : "" );
 }
 
 void CL_RmlFrame( void )
@@ -651,6 +652,10 @@ void CL_RmlFrame( void )
 
 	if ( wantMenu ) {
 		CL_RmlMenu();
+
+		if ( rml_menu && rml_menu_options ) {
+			CL_RmlUpdateOptions( rml_menu, qtrue );
+		}
 	}
 
 	// The virtual screen, not the window: everything this renderer's 2D path

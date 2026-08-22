@@ -1,5 +1,6 @@
 <rml>
 <head>
+	<link type="text/rcss" href="jkx.rcss"/>
 	<title>JKX inspector</title>
 	<style>
 		/* The body has to be given the size of the context explicitly.

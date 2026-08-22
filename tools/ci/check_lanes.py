@@ -68,6 +68,7 @@ PAIRS = {
     "smokedebugviews":      "Every lighting debug view",
     "smokerml":             "A document drawn through RmlUi",
     "smokermlmenu":         "A menu converted to a document",
+    "smokermlsettings":     "The settings screen, shown and clicked",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",

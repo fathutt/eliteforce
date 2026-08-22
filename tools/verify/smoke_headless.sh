@@ -2360,6 +2360,38 @@ if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     INSPECTOR_STEP=( +exec jkx_rmlmenu.cfg +wait 120 )
 fi
 
+# The settings screen, shown and clicked.
+#
+# One document, one screenshot before a click and one after, and the point of
+# the pair is what must NOT have changed: a settings screen redraws its values
+# every frame, and a click has to move one row and leave the other thirteen
+# alone. A screen that rebuilt itself wrongly would still show the new value.
+if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        # From a known value rather than from whatever the fixture left. The
+        # assertion names a direction - 0 -> 1 - and a direction is only a
+        # statement if the starting point is one.
+        echo "set r_shadowMap 0"
+        echo "set cl_rmlMenu rml/settings.rml"
+        echo "wait 40"
+        echo "screenshot_tga jkx_set_a"
+        echo "wait 20"
+        echo "inspector_click opt_r_shadowMap"
+        echo "wait 40"
+        echo "screenshot_tga jkx_set_b"
+        echo "wait 20"
+        # Back to the old interface, because everything after this in the run
+        # is checked against it, and back to the default shadow setting for the
+        # same reason.
+        echo "reset r_shadowMap"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_rmlsettings.cfg"
+
+    INSPECTOR_STEP=( +exec jkx_rmlsettings.cfg +wait 160 )
+fi
+
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     SET_STEP+=( +set cl_rmlTest 1 +set cl_inspector 1 )
 
@@ -3206,6 +3238,69 @@ from, and the difference is not just the old menu's mouse cursor"
             || report "the menu's background is not the shade the engine makes \
 of backcolor 0.2 0.2 0.6"
     done
+fi
+
+if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+    require 'RmlUi: showing rml/settings.rml, 14 setting(s)'
+    require 'inspector: r_shadowMap 0 -> 1'
+
+    # A document that could not read its style sheet still shows, and shows
+    # something that is nearly right. That is exactly how the row layout below
+    # was wrong for a week: rml/jkx.rcss was missing from the build directory,
+    # RmlUi said so in two lines nobody was reading, and the screen laid itself
+    # out with every element inline. So the lines are read.
+    forbid 'RmlUi: Failed to load style sheet'
+    forbid 'RmlUi: Unable to open file'
+
+    # THE ROW IS A ROW.
+    #
+    # RmlUi has no default style sheet, so an element nobody styled is INLINE,
+    # and a column of divs written as if HTML rules applied lays out as a
+    # paragraph of shrink-wrapped boxes. It looks almost right - one short box
+    # per line reads as a row - and what gives it away is the width. Measured
+    # before the base sheet existed: this row reported 175x18 inside a frame 480
+    # wide, and its width changed when the value it displayed changed.
+    #
+    # A screenshot cannot see this and a person looking at the screen did not.
+    # The number can: the row is asked how wide it is, and it has to fill the
+    # frame it is in.
+    ROW=$( grep -o 'inspector_click: opt_r_shadowMap at [0-9-]*,[0-9-]* [0-9]*x[0-9]*' \
+        "$RUN/run.log" | head -1 | sed 's/.* \([0-9]*\)x[0-9]*$/\1/' )
+
+    if [ -z "$ROW" ]; then
+        report "the settings screen never said where its rows are"
+    elif [ "$ROW" -lt 400 ]; then
+        report "a settings row is $ROW units wide inside a frame of 480, which is a row \
+shrink-wrapped around its own text rather than a row - the document is laying out \
+inline, and the base style sheet is what says otherwise"
+    fi
+
+    SET_A="$RUN/home/base/screenshots/jkx_set_a.tga"
+    SET_B="$RUN/home/base/screenshots/jkx_set_b.tga"
+
+    # ONE ROW CHANGED, AND ONLY ONE.
+    #
+    # The screen rewrites all fourteen values every frame, so "the new value is
+    # shown" is not the interesting half - a screen that rebuilt itself wrongly
+    # would show it too. What has to hold is that nothing else moved, and a
+    # centroid cannot say that: half a frame can change and still average out
+    # to the middle of a box. --only-inside asks for every changed pixel.
+    #
+    # The box is the row, arithmetic rather than observation: the frame is at
+    # 80 and 480 wide in a 640x480 document, drawn into 960x720 at x=160, so
+    # the row runs from 280 to 1000 across a 1280 frame - 0.219 to 0.781 - and
+    # the clicked row sits at y 95 for 18, which is 141 to 168 of 720.
+    #
+    # What is inside it: the hover highlight, which appears because clicking
+    # moves the pointer onto the row; the value changing from off to on; and
+    # the pointer itself, drawn by us at the point clicked.
+    if [ ! -f "$SET_A" ] || [ ! -f "$SET_B" ]; then
+        report "the settings screen was not photographed both ways"
+    elif ! python3 "$HERE/tga_diff_where.py" "$SET_A" "$SET_B" \
+            0.21,0.19,0.79,0.24 15000 0 --only-inside; then
+        report "clicking one setting did not change one row: either the row did not \
+change, or something outside it did"
+    fi
 fi
 
 # The interface library is present and linked.

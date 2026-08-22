@@ -95,7 +95,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -1412,6 +1412,19 @@ stage_smokerml() {
 # the thing it converts rather than against a file somebody wrote down: the
 # fixture's own .menu becomes a document, and the two frames have to be the same
 # picture apart from the old system's mouse cursor.
+# The settings screen: shown, clicked, and asked how wide its rows are.
+#
+# Two questions no screenshot answers on its own. A click has to change ONE row
+# and leave the other thirteen alone, which is a statement about every pixel
+# rather than about the average of the ones that moved; and a row has to fill
+# the frame it is in, which is what says the document laid out as blocks rather
+# than as a paragraph of inline boxes.
+stage_smokermlsettings() {
+    JKX_SMOKE_RMLSETTINGS=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_RMLSETTINGS_DISPLAY:-:86}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 # The display number is shared with another lane on purpose, as several are.
 # Stages run one at a time here and one per step in CI, so a number is only ever
 # wanted by one of them; and two at once is not a silent fault either, because
