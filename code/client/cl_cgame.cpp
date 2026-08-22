@@ -499,11 +499,21 @@ qboolean CL_HudMenuInfo( const char *menuName, int *x, int *y, int *w, int *h )
 	const qboolean got = HL_GetMenuInfo( menuName, x, y, w, h );
 
 	if ( CL_HudMode() >= 2 ) {
+		// Outcast's caller asks for the position and NOT THE SIZE, and says so
+		// by passing null for the last two. Both readers already knew that and
+		// neither writes them; this comparison did not, and read them to find
+		// out what the new reader had written. The segmentation fault was in
+		// the check rather than in the thing being checked.
+		const qboolean wantsSize = Com_IsOutcast() ? qfalse : qtrue;
+
 		int	ox = 0, oy = 0, ow = 0, oh = 0;
-		int	nx = *x, ny = *y, nw = *w, nh = *h;
+		int	nx = *x, ny = *y;
+		int	nw = wantsSize ? *w : 0;
+		int	nh = wantsSize ? *h : 0;
 		const qboolean old = UI_GetMenuInfo( menuName, &ox, &oy, &ow, &oh );
 
-		if ( old != got || ( got && ( ox != nx || oy != ny || ow != nw || oh != nh ) ) ) {
+		if ( old != got || ( got && ( ox != nx || oy != ny ) )
+				|| ( got && wantsSize && ( ow != nw || oh != nh ) ) ) {
 			CL_HudMismatch( "menu rectangle", menuName, NULL );
 		}
 	}
