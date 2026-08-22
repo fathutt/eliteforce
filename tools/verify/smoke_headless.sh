@@ -3638,6 +3638,22 @@ fi
 # a screen that does not draw. RmlUi is fetched at configure time rather than
 # vendored, so "is it there" is a question about somebody's network as well as
 # about the code.
+# The head-up display's layout, read twice and compared.
+#
+# The game does not draw its head-up display through the interface - it asks for
+# a rectangle, a colour and a shader by name and paints them itself, forty-one
+# times in cg_draw.cpp alone. That lookup is being moved off the eleven thousand
+# lines of ui_shared.cpp onto a reader that does nothing else, and cl_hudLayout
+# 2 - the default while the move is in progress - answers from the new reader
+# and compares the old one's answer against it.
+#
+# So the check is that nothing disagreed. It has already earned itself once: the
+# item rectangles in a menu file are written RELATIVE to the menu, and the old
+# reader added the origin somewhere nobody would look for it, so the first
+# version of the new one put every element twenty units up and to the left.
+require 'hud layout: '
+forbid 'disagrees for'
+
 require 'RmlUi: '
 
 require 'debugview: roughness'

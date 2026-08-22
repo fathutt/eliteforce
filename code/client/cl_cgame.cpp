@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #include "vmachine.h"
 #include "qcommon/stringed_ingame.h"
+#include "cl_hudlayout.h"
 #include "sys/sys_loadlib.h"
 
 vm_t	cgvm;
@@ -435,6 +436,140 @@ The cgame module is making a system call
 ====================
 */
 void CM_SnapPVS(vec3_t origin,byte *buffer);
+/*
+=================
+The head-up display's three lookups, during the move.
+
+The game asks for a rectangle, a colour, a shader and a line of text by menu
+name and item name - forty-one times in cg_draw.cpp alone - and until now the
+only thing that could answer was the menu system. cl_hudlayout.cpp answers the
+same questions from the same files without being a menu system.
+
+cl_hudLayout picks who answers: 0 the old reader, 1 the new one, 2 both, with
+the new one's answer used and the old one's compared against it. Two exists
+because this is a move and a move has to be provable: a mismatch prints once,
+names the menu and the item, and says which field disagreed.
+=================
+*/
+static cvar_t *cl_hudLayout = NULL;
+
+void CL_HudLayoutInit( void )
+{
+	cl_hudLayout = Cvar_Get( "cl_hudLayout", "2", CVAR_TEMP,
+		"where the head-up display's layout comes from: 0 the old menu system, "
+		"1 the new reader, 2 the new reader checked against the old one" );
+}
+
+// The renderer is going away, and the layout holds shader handles.
+void CL_HudLayoutLost( void )
+{
+	HL_Shutdown();
+}
+
+static int CL_HudMode( void )
+{
+	return cl_hudLayout ? cl_hudLayout->integer : 0;
+}
+
+static void CL_HudMismatch( const char *what, const char *menuName,
+	const char *itemName )
+{
+	// Once per run. A head-up display asks these forty-one times a frame, and a
+	// disagreement that printed every time would be a log nobody can read and a
+	// frame rate nobody can measure.
+	static qboolean said = qfalse;
+
+	if ( said ) {
+		return;
+	}
+
+	said = qtrue;
+	Com_Printf( S_COLOR_RED "hud layout: %s disagrees for %s / %s\n",
+		what, menuName, itemName ? itemName : "-" );
+}
+
+qboolean CL_HudMenuInfo( const char *menuName, int *x, int *y, int *w, int *h )
+{
+	if ( CL_HudMode() == 0 ) {
+		return UI_GetMenuInfo( menuName, x, y, w, h );
+	}
+
+	HL_Ensure();
+
+	const qboolean got = HL_GetMenuInfo( menuName, x, y, w, h );
+
+	if ( CL_HudMode() >= 2 ) {
+		int	ox = 0, oy = 0, ow = 0, oh = 0;
+		int	nx = *x, ny = *y, nw = *w, nh = *h;
+		const qboolean old = UI_GetMenuInfo( menuName, &ox, &oy, &ow, &oh );
+
+		if ( old != got || ( got && ( ox != nx || oy != ny || ow != nw || oh != nh ) ) ) {
+			CL_HudMismatch( "menu rectangle", menuName, NULL );
+		}
+	}
+
+	return got;
+}
+
+qboolean CL_HudItemInfo( const char *menuName, const char *itemName,
+	int *x, int *y, int *w, int *h, vec4_t *color, qhandle_t *background )
+{
+	if ( CL_HudMode() == 0 ) {
+		return UI_GetItemInfo( menuName, itemName, x, y, w, h, color, background );
+	}
+
+	HL_Ensure();
+
+	const qboolean got = HL_GetItemInfo( menuName, itemName, x, y, w, h,
+		color, background );
+
+	if ( CL_HudMode() >= 2 && color && background ) {
+		int			ox = 0, oy = 0, ow = 0, oh = 0;
+		vec4_t		ocolor = { 0, 0, 0, 0 };
+		qhandle_t	oshader = 0;
+		const qboolean old = UI_GetItemInfo( menuName, itemName, &ox, &oy, &ow, &oh,
+			&ocolor, &oshader );
+
+		if ( old != got ) {
+			CL_HudMismatch( "whether the item exists", menuName, itemName );
+		} else if ( got ) {
+			if ( ox != *x || oy != *y || ow != *w || oh != *h ) {
+				CL_HudMismatch( "item rectangle", menuName, itemName );
+			} else if ( ocolor[0] != (*color)[0] || ocolor[1] != (*color)[1]
+					|| ocolor[2] != (*color)[2] || ocolor[3] != (*color)[3] ) {
+				CL_HudMismatch( "item colour", menuName, itemName );
+			} else if ( oshader != *background ) {
+				CL_HudMismatch( "item shader", menuName, itemName );
+			}
+		}
+	}
+
+	return got;
+}
+
+qboolean CL_HudItemText( const char *menuName, const char *itemName,
+	char *dest, int destSize )
+{
+	if ( CL_HudMode() == 0 ) {
+		return UI_GetItemText( menuName, itemName, dest, destSize );
+	}
+
+	HL_Ensure();
+
+	const qboolean got = HL_GetItemText( menuName, itemName, dest, destSize );
+
+	if ( CL_HudMode() >= 2 ) {
+		char			old[256];
+		const qboolean	had = UI_GetItemText( menuName, itemName, old, sizeof( old ) );
+
+		if ( had != got || ( got && strcmp( old, dest ) != 0 ) ) {
+			CL_HudMismatch( "item text", menuName, itemName );
+		}
+	}
+
+	return got;
+}
+
 intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	// Both games number their system calls the same way now, so nothing is
 	// translated on the way in. See the note in cg_public.h.
@@ -832,15 +967,15 @@ Ghoul2 Insert End
 	// wide is that item". The bodies moved into ui_shared.cpp, beside the
 	// structures they read. See the note at the top of that block.
 	case CG_UI_GETMENUINFO:
-		return UI_GetMenuInfo( (const char *)VMA(1),
+		return CL_HudMenuInfo( (const char *)VMA(1),
 			(int *)VMA(2), (int *)VMA(3), (int *)VMA(4), (int *)VMA(5) );
 
 	case CG_UI_GETITEMTEXT:
-		return UI_GetItemText( (const char *)VMA(1), (const char *)VMA(2),
+		return CL_HudItemText( (const char *)VMA(1), (const char *)VMA(2),
 			(char *)VMA(3), 256 );
 
 	case CG_UI_GETITEMINFO:
-		return UI_GetItemInfo( (const char *)VMA(1), (const char *)VMA(2),
+		return CL_HudItemInfo( (const char *)VMA(1), (const char *)VMA(2),
 			(int *)VMA(3), (int *)VMA(4), (int *)VMA(5), (int *)VMA(6),
 			(vec4_t *)VMA(7), (qhandle_t *)VMA(8) );
 

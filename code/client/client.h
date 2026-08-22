@@ -464,6 +464,16 @@ void CL_FirstSnapshot( void );
 void CL_InitUI( void );
 void CL_ShutdownUI( void );
 void CL_GenericMenu_f(void);
+
+// The head-up display's layout lookups, during the move off the menu system.
+// See the note beside them in cl_cgame.cpp.
+void CL_HudLayoutInit( void );
+void CL_HudLayoutLost( void );
+qboolean CL_HudMenuInfo( const char *menuName, int *x, int *y, int *w, int *h );
+qboolean CL_HudItemInfo( const char *menuName, const char *itemName,
+	int *x, int *y, int *w, int *h, vec4_t *color, qhandle_t *background );
+qboolean CL_HudItemText( const char *menuName, const char *itemName,
+	char *dest, int destSize );
 void CL_DataPad_f(void);
 void CL_EndScreenDissolve_f(void);
 int Key_GetCatcher( void );
