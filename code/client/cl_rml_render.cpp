@@ -160,8 +160,12 @@ public:
 
 	void EnableScissorRegion( bool enable ) override
 	{
+		// A NEGATIVE x is how this renderer is told "no clipping". Four zeroes
+		// is a rectangle of no width at the origin, which is a different
+		// instruction entirely - everything after it would be clipped away -
+		// and it was what this said until a list was asked to scroll.
 		if ( !enable ) {
-			re.Scissor( 0.0f, 0.0f, 0.0f, 0.0f );
+			re.Scissor( -1.0f, 0.0f, 0.0f, 0.0f );
 		}
 		scissorEnabled = enable;
 	}

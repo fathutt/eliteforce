@@ -38,6 +38,52 @@
 			margin-bottom: 8px;
 		}
 
+		/* The list is taller than the space for it, on purpose. Retail screens
+		   have lists longer than a screen and this one is the first thing here
+		   that clips - which is also the first exercise the render interface's
+		   scissor has ever had. */
+		div#groups
+		{
+			/* The width is not optional. An element that scrolls shrink-wraps
+			   to its content in RCSS, and without this the list came out
+			   EIGHT units wide with every row wrapped onto two lines - which
+			   is not a layout anybody would describe as scrolling. */
+			width: 100%;
+			height: 200px;
+			overflow-y: auto;
+		}
+
+		/* The scrollbar has to be given a size, and this is not decoration.
+		   RmlUi builds the scrollbar out of real elements and has no default
+		   style for them, so an unstyled one takes what it likes: measured,
+		   the rows inside the list came out EIGHT units wide with their text
+		   wrapped onto two lines. A scrollbar with no width written down is
+		   not an invisible scrollbar. */
+		scrollbarvertical
+		{
+			width: 8px;
+		}
+
+		scrollbarvertical slidertrack
+		{
+			background-color: #101418;
+		}
+
+		scrollbarvertical sliderbar
+		{
+			width: 8px;
+			min-height: 20px;
+			background-color: #3c4650;
+		}
+
+		/* No arrows. They would need art and they are not how anybody scrolls
+		   a list of fourteen things. */
+		scrollbarvertical sliderarrowdec,
+		scrollbarvertical sliderarrowinc
+		{
+			height: 0px;
+		}
+
 		div.group
 		{
 			margin-top: 6px;

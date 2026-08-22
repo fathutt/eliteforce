@@ -784,16 +784,29 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 			drawItem.bind_base, drawItem.bind_count, 
 			drawItem.shade_buffers, drawItem.shade_offset + drawItem.bind_base );
 
+		// THE SCISSOR IS ITS OWN STATE, and it used to be checked inside the
+		// depth-range check - which meant a clipping rectangle set between two
+		// draws at the same depth range never reached vkCmdSetScissor at all.
+		//
+		// Nothing noticed for as long as the only caller was the game's HUD,
+		// which sets its rectangle immediately after entering 2D, and entering
+		// 2D forces the depth range to be re-sent. The first caller that
+		// clipped INSIDE a 2D block was a list on an interface screen that had
+		// to scroll, and it clipped nothing whatever: measured, shrinking the
+		// rectangle by forty units on every side changed not one pixel.
+		//
+		// A cache is keyed on the thing it caches. This one was keyed on its
+		// neighbour.
+		get_scissor_rect(&scissor_rect);
+
+		if (memcmp(&vk.cmd->scissor_rect, &scissor_rect, sizeof(scissor_rect)) != 0) {
+			vkCmdSetScissor(vk.cmd->command_buffer, 0, 1, &scissor_rect);
+			vk.cmd->scissor_rect = scissor_rect;
+		}
+
 		if ( vk.cmd->depth_range != drawItem.depthRange ) 
 		{
 			vk.cmd->depth_range = drawItem.depthRange;
-
-			get_scissor_rect(&scissor_rect);
-
-			if (memcmp(&vk.cmd->scissor_rect, &scissor_rect, sizeof(scissor_rect)) != 0) {
-				vkCmdSetScissor(vk.cmd->command_buffer, 0, 1, &scissor_rect);
-				vk.cmd->scissor_rect = scissor_rect;
-			}
 
 			get_viewport(&viewport, drawItem.depthRange);
 			vkCmdSetViewport(vk.cmd->command_buffer, 0, 1, &viewport);

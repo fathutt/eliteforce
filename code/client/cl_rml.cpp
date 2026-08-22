@@ -141,6 +141,7 @@ Rml::FileInterface *CL_RmlFileInterface( void );
 
 static void CL_RmlClick_f( void );
 static void CL_RmlKey_f( void );
+static void CL_RmlRect_f( void );
 
 void CL_RmlInit( void )
 {
@@ -157,6 +158,7 @@ void CL_RmlInit( void )
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
+	Cmd_AddCommand( "inspector_rect", CL_RmlRect_f );
 
 	Rml::SetSystemInterface( &rml_system );
 	Rml::SetFileInterface( CL_RmlFileInterface() );
@@ -185,6 +187,7 @@ void CL_RmlShutdown( void )
 
 	Cmd_RemoveCommand( "inspector_click" );
 	Cmd_RemoveCommand( "inspector_key" );
+	Cmd_RemoveCommand( "inspector_rect" );
 
 	rml_active = qfalse;
 	rml_context = NULL;
@@ -500,7 +503,13 @@ static void CL_RmlClick_f( void )
 			return;
 		}
 
-		const Rml::Vector2f pos = element->GetAbsoluteOffset();
+		// Border box for BOTH, or the two halves describe different
+		// rectangles. GetAbsoluteOffset defaults to the CONTENT box while the
+		// size below is the border box, so a row with four units of horizontal
+		// padding reported a rectangle four units to the right of the one it
+		// paints - invisible until a check made from those numbers is asked to
+		// hold for every pixel, and then it is 112 pixels along the left edge.
+		const Rml::Vector2f pos = element->GetAbsoluteOffset( Rml::BoxArea::Border );
 		const Rml::Vector2f size = element->GetBox().GetSize( Rml::BoxArea::Border );
 
 		x = (int)( pos.x + size.x * 0.5f );
@@ -529,6 +538,58 @@ static void CL_RmlClick_f( void )
 	rml_context->ProcessMouseButtonUp( 0, 0 );
 
 	Com_Printf( "inspector_click: %i %i\n", x, y );
+}
+
+/*
+=================
+CL_RmlRect_f
+
+Where an element is, without touching it.
+
+inspector_click prints this too, but clicking to find out where something is
+changes the thing you were measuring - the centre of a list is a row, and the
+listener walks up from whatever was hit. This is the read-only half, and it
+exists so a lane can write "the box is where the document says it is" instead of
+a fraction somebody worked out once. A screen that gets redesigned then moves its
+own checks with it.
+=================
+*/
+static void CL_RmlRect_f( void )
+{
+	Rml::ElementDocument *doc = rml_menu ? rml_menu : rml_inspector;
+
+	if ( !rml_context || !doc ) {
+		Com_Printf( "no document is up\n" );
+		return;
+	}
+
+	if ( Cmd_Argc() != 2 ) {
+		Com_Printf( "usage: inspector_rect <element id>\n" );
+		return;
+	}
+
+	Rml::Element *element = doc->GetElementById( Cmd_Argv( 1 ) );
+
+	if ( !element && doc == rml_menu && rml_inspector ) {
+		element = rml_inspector->GetElementById( Cmd_Argv( 1 ) );
+	}
+
+	if ( !element ) {
+		Com_Printf( "inspector_rect: no element \"%s\"\n", Cmd_Argv( 1 ) );
+		return;
+	}
+
+	// Border box for BOTH, or the two halves describe different rectangles.
+	// GetAbsoluteOffset defaults to the CONTENT box while the size below is
+	// the border box, so a row with four units of horizontal padding reported
+	// a rectangle four units to the right of the one it paints - which is
+	// invisible until a check made from those numbers is asked to hold for
+	// every pixel, and then it is 112 pixels along the left edge.
+	const Rml::Vector2f pos = element->GetAbsoluteOffset( Rml::BoxArea::Border );
+	const Rml::Vector2f size = element->GetBox().GetSize( Rml::BoxArea::Border );
+
+	Com_Printf( "inspector_rect: %s at %i,%i %ix%i\n", Cmd_Argv( 1 ),
+		(int)pos.x, (int)pos.y, (int)size.x, (int)size.y );
 }
 
 /*
@@ -699,6 +760,12 @@ static void CL_RmlFocusRow( int row )
 	}
 
 	element->Focus();
+
+	// And bring it into view, because the list is taller than the box it is in.
+	// Focus alone moves an invisible thing: the row would be current, the arrow
+	// keys would keep working, and the screen would not move at all.
+	element->ScrollIntoView( false );
+
 	rml_menu_row = row;
 }
 

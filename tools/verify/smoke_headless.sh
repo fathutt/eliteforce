@@ -2388,8 +2388,13 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 40"
         echo "screenshot_tga jkx_set_main"
         echo "wait 20"
+        echo "inspector_rect goto_settings"
+        echo "inspector_rect back"
         echo "inspector_click goto_settings"
         echo "wait 40"
+        echo "inspector_rect groups"
+        echo "inspector_rect opt_r_shadowMap"
+        echo "inspector_rect opt_r_shadowMapPCF"
         echo "screenshot_tga jkx_set_a"
         echo "wait 20"
         echo "inspector_click opt_r_shadowMap"
@@ -2412,6 +2417,25 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key enter"
         echo "wait 30"
         echo "screenshot_tga jkx_set_c"
+        echo "wait 20"
+
+        # DOWN PAST THE BOTTOM OF THE BOX.
+        #
+        # The list is taller than the space it is in, so walking down it has to
+        # scroll - and scrolling is the first thing this interface has ever
+        # drawn that CLIPS.
+        #
+        # Eight presses from row one, which lands on patch detail. Counted
+        # rather than rounded up, because the walk WRAPS: twelve presses was
+        # tried first and came back to the top row, which moves the highlight
+        # and scrolls the list back to where it started - a frame that looks
+        # almost like the one before it, for a reason that has nothing to do
+        # with clipping.
+        for _ in 1 2 3 4 5 6 7 8; do
+            echo "inspector_key down"
+        done
+        echo "wait 40"
+        echo "screenshot_tga jkx_set_scroll"
         echo "wait 20"
 
         # And out, one screen at a time. The first escape has to land back on
@@ -2832,6 +2856,47 @@ vsync_checks() {
 on Vulkan the present mode is fixed when the swapchain is built, so a change \
 that does not rebuild it changes nothing for the player"
     fi
+}
+
+# A rectangle the document reported, as fractions of the frame.
+#
+# doc_box <x> <y> <w> <h> [slack]
+#
+# The numbers come from inspector_rect, so a check written with this follows the
+# screen when the screen is redesigned - which these screens will be. Writing
+# 0.21,0.19,0.79,0.24 by hand works exactly once, and the next person to move a
+# row gets a failure that names pixels instead of the row that moved.
+#
+# The mapping is the bench's own geometry and is arithmetic, not measurement:
+# the document is 640x480, the window is 1280x720, so the fitted frame is 1.5
+# times the document and sits at x = (1280 - 960) / 2.
+doc_box() {
+    python3 - "$1" "$2" "$3" "$4" "${5:-2}" <<'PYEOF'
+import sys
+
+x, y, w, h, slack = (float(v) for v in sys.argv[1:6])
+
+WINDOW_W, WINDOW_H = 1280.0, 720.0
+DOC_W, DOC_H = 640.0, 480.0
+
+scale = WINDOW_H / DOC_H
+left = ( WINDOW_W - DOC_W * scale ) / 2.0
+
+x0 = ( left + ( x - slack ) * scale ) / WINDOW_W
+x1 = ( left + ( x + w + slack ) * scale ) / WINDOW_W
+y0 = ( y - slack ) * scale / WINDOW_H
+y1 = ( y + h + slack ) * scale / WINDOW_H
+
+print( "%.4f,%.4f,%.4f,%.4f" % ( max( 0.0, x0 ), max( 0.0, y0 ),
+    min( 1.0, x1 ), min( 1.0, y1 ) ) )
+PYEOF
+}
+
+# The rectangle an element reported, as "x y w h", from the run log.
+doc_rect() {
+    grep -o "inspector_rect: $1 at [0-9-]*,[0-9-]* [0-9]*x[0-9]*" "$RUN/run.log" \
+        | tail -1 \
+        | sed 's/.* at \([0-9-]*\),\([0-9-]*\) \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/'
 }
 
 forbid() {
@@ -3334,10 +3399,10 @@ inline, and the base style sheet is what says otherwise"
     # centroid cannot say that: half a frame can change and still average out
     # to the middle of a box. --only-inside asks for every changed pixel.
     #
-    # The box is the row, arithmetic rather than observation: the frame is at
-    # 80 and 480 wide in a 640x480 document, drawn into 960x720 at x=160, so
-    # the row runs from 280 to 1000 across a 1280 frame - 0.219 to 0.781 - and
-    # the clicked row sits at y 95 for 18, which is 141 to 168 of 720.
+    # The box is the row, and the row says where it is: inspector_rect asked
+    # the document, doc_box turned that into fractions of the frame. Written by
+    # hand it would be right once and wrong the next time somebody moves a row -
+    # and these screens are going to be redesigned.
     #
     # What is inside it: the hover highlight, which appears because clicking
     # moves the pointer onto the row; the value changing from off to on; and
@@ -3345,7 +3410,7 @@ inline, and the base style sheet is what says otherwise"
     if [ ! -f "$SET_A" ] || [ ! -f "$SET_B" ]; then
         report "the settings screen was not photographed both ways"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_A" "$SET_B" \
-            0.21,0.19,0.79,0.24 15000 0 --only-inside; then
+            "$( doc_box $( doc_rect opt_r_shadowMap ) )" 15000 0 --only-inside; then
         report "clicking one setting did not change one row: either the row did not \
 change, or something outside it did"
     fi
@@ -3367,14 +3432,13 @@ change, or something outside it did"
     #
     # The two frames are not identical, and the difference is arithmetic rather
     # than noise. The pointer does not move when a screen closes, so it is still
-    # where the click on the shadows row left it - 324,104 - and on the menu the
-    # row that spans y 91 to 109 is the one under it. At this bench's scale of
-    # 1.5 that is 136 to 164 of 720, and it is 480 units wide from x 80, which
-    # is 280 to 1000 of 1280. So: one row, highlighted, and nothing else.
+    # where the click on the shadows row left it, and on the menu the row under
+    # that point is the second one - the one whose box is asked for here. So:
+    # one row, highlighted, and nothing else.
     if [ ! -f "$SET_MAIN" ] || [ ! -f "$SET_BACK" ]; then
         report "the menu was not photographed on the way in and on the way out"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_MAIN" "$SET_BACK" \
-            0.21,0.185,0.79,0.235 15000 0 --only-inside; then
+            "$( doc_box $( doc_rect back ) )" 15000 0 --only-inside; then
         report "escape from the settings screen did not land back on the menu it was \
 opened from, or it landed there with more than the pointer's own row changed"
     fi
@@ -3395,13 +3459,36 @@ opened from, or it landed there with more than the pointer's own row changed"
     # its new value. The pointer has not moved, so the first row's hover cancels
     # out and does not appear here at all.
     #
-    # The box is the row below the one measured above: same width, y 113 for 18
-    # in a 640x480 document, which is 170 to 197 of 720.
+    # The box is the next row down, from the document rather than from a
+    # measurement of the last frame that happened to contain it.
     if [ ! -f "$SET_C" ]; then
         report "the screen was not photographed after the keyboard used it"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_B" "$SET_C" \
-            0.21,0.23,0.79,0.28 15000 0 --only-inside; then
+            "$( doc_box $( doc_rect opt_r_shadowMapPCF ) )" 15000 0 --only-inside; then
         report "the keyboard did not move to the next row and change that row alone"
+    fi
+
+    SET_SCROLL="$RUN/home/base/screenshots/jkx_set_scroll.tga"
+
+    # THE LIST CLIPS TO ITS BOX.
+    #
+    # Walking down past the bottom of the list scrolls it, and scrolling is the
+    # first thing this interface has ever drawn that has to be CUT OFF. So
+    # everything that changed has to be inside the list's own rectangle - which
+    # the document is asked for rather than told.
+    #
+    # This is the check that found the scissor never worked. The rectangle
+    # reached the renderer intact and was then only ever handed to Vulkan when
+    # the DEPTH RANGE changed, so a clip set between two 2D draws was dropped:
+    # measured, shrinking it by forty units on every side changed not one pixel
+    # of the frame. Before the fix the rows above and below the box painted
+    # nine and thirteen units past its edges.
+    if [ ! -f "$SET_SCROLL" ]; then
+        report "the list was not photographed after it scrolled"
+    elif ! python3 "$HERE/tga_diff_where.py" "$SET_C" "$SET_SCROLL" \
+            "$( doc_box $( doc_rect groups ) 1 )" 20000 0 --only-inside; then
+        report "scrolling the settings list painted outside the list - the clipping \
+rectangle is not reaching the renderer, or it is the wrong rectangle"
     fi
 
     SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"

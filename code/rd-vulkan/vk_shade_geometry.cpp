@@ -1368,9 +1368,36 @@ static void vk_update_depth_range( Vk_Depth_Range depth_range )
 
 	// configure pipeline's dynamic state
 	VkViewport viewport;
-	VkRect2D scissor_rect;
 
 	vk.cmd->depth_range = depth_range;
+
+	get_viewport( &viewport, depth_range);
+	vkCmdSetViewport( vk.cmd->command_buffer, 0, 1, &viewport );
+}
+
+/*
+=================
+vk_update_scissor
+
+The scissor is its own piece of state, cached on its own value.
+
+It used to live inside vk_update_depth_range, behind that function's early
+return - so a scissor set while the depth range stayed the same never reached
+vkCmdSetScissor at all. Nothing noticed for as long as the only caller was the
+game's HUD, which sets a rectangle immediately after entering 2D, and entering
+2D is exactly what forces the depth range to be re-sent.
+
+The first caller that clipped inside a 2D block was a list on an interface
+screen that had to scroll, and it clipped nothing whatever. Measured before the
+fix: shrinking the rectangle by forty units on every side changed not one pixel
+of the frame.
+
+A cache is keyed on the thing it caches. This one was keyed on its neighbour.
+=================
+*/
+static void vk_update_scissor( void )
+{
+	VkRect2D scissor_rect;
 
 	get_scissor_rect( &scissor_rect );
 
@@ -1378,9 +1405,6 @@ static void vk_update_depth_range( Vk_Depth_Range depth_range )
 		vkCmdSetScissor( vk.cmd->command_buffer, 0, 1, &scissor_rect );
 		vk.cmd->scissor_rect = scissor_rect;
 	}
-
-	get_viewport( &viewport, depth_range);
-	vkCmdSetViewport( vk.cmd->command_buffer, 0, 1, &viewport );
 }
 
 void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
@@ -1393,6 +1417,7 @@ void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
 
 	// configure pipeline's dynamic state
 	vk_update_depth_range( depth_range );
+	vk_update_scissor();
 
 	if ( tess.shader->polygonOffset ) {
 		vkCmdSetDepthBias( vk.cmd->command_buffer, r_offsetUnits->value, 0.0f, r_offsetFactor->value );
@@ -1422,6 +1447,7 @@ void vk_draw_dot( uint32_t storage_offset )
 
 	// configure pipeline's dynamic state
 	vk_update_depth_range( DEPTH_RANGE_NORMAL );
+	vk_update_scissor();
 
 	vkCmdDraw( vk.cmd->command_buffer, tess.numVertexes, 1, 0, 0 );
 }
