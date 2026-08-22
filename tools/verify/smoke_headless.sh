@@ -2447,7 +2447,17 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 30"
         echo "screenshot_tga jkx_set_back"
         echo "wait 20"
-        echo "inspector_key escape"
+
+        # And out by KEYBOARD, on a screen that has no settings list at all.
+        #
+        # The menu is two hand-written rows in a file; nothing in the client
+        # knows they exist. Two presses walk to the second of them and Enter
+        # activates it, which is the same path a click takes - so this says the
+        # rows come from the DOCUMENT and that clicking and Enter mean the same
+        # thing. It replaces a second escape, which proved neither.
+        echo "inspector_key down"
+        echo "inspector_key down"
+        echo "inspector_key enter"
         echo "wait 30"
         echo "screenshot_tga jkx_set_d"
         echo "wait 20"
@@ -3353,7 +3363,10 @@ of backcolor 0.2 0.2 0.6"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    require 'RmlUi: showing rml/settings.rml, 14 setting(s)'
+    # Fifteen rows: fourteen settings, the debug view among them, plus Back.
+    # The count is the cheap half of "the screen was assembled": a document
+    # whose list never got filled still shows, and still draws its title.
+    require 'RmlUi: showing rml/settings.rml, 15 row(s), 14 setting(s)'
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows
@@ -3418,7 +3431,7 @@ change, or something outside it did"
     require 'inspector_key: down taken'
     require 'inspector_key: enter taken'
     require 'inspector_key: escape taken'
-    require 'RmlUi: showing rml/main.rml'
+    require 'RmlUi: showing rml/main.rml, 2 row(s)'
 
     SET_MAIN="$RUN/home/base/screenshots/jkx_set_main.tga"
     SET_BACK="$RUN/home/base/screenshots/jkx_set_back.tga"
@@ -3493,11 +3506,11 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
 
     SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"
 
-    # Escape put the screen away. The frame after it has to be the frame from
-    # before the screen was ever shown - not merely "different from the settings
-    # screen", which a screen that half tore itself down would also satisfy.
+    # The menu was left by keyboard. The frame after it has to be the frame from
+    # before any screen was ever shown - not merely "different from the menu",
+    # which a screen that half tore itself down would also satisfy.
     if [ ! -f "$SET_D" ]; then
-        report "the screen was not photographed after escape"
+        report "the screen was not photographed after it was left"
     elif ! python3 "$HERE/tga_diff_where.py" "$MENU_BEFORE" "$SET_D" \
             0.0,0.0,1.0,1.0 --same; then
         report "escape did not put the settings screen away and leave the interface \

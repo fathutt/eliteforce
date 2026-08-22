@@ -115,11 +115,17 @@ static Rml::ElementDocument		*rml_menu;
 static char						rml_menu_name[MAX_QPATH];
 static qboolean					rml_menu_options;
 
-// Which row the keyboard is on, as an index into the option table. Kept here
-// rather than read back from the document because RmlUi's focus is a property
-// of an element and the element list is rebuilt whenever a screen is loaded -
-// an index into the table survives that, and the table is the thing that
-// decides what rows there are anyway.
+// The rows of the screen that is up, in document order, and which one the
+// keyboard is on.
+//
+// Taken from the DOCUMENT rather than from the settings table, because there is
+// more than one kind of screen now: a menu of two buttons and a list of saved
+// games have no table behind them at all, and a keyboard that only understood
+// the settings list would leave those two screens mouse-only for no reason a
+// person could see. Anything with the class "opt" and an id is a row.
+#define MAX_MENU_ROWS 64
+static char						rml_rows[MAX_MENU_ROWS][MAX_QPATH];
+static int						rml_rowCount;
 static int						rml_menu_row = -1;
 
 // Where escape goes back to.
@@ -251,6 +257,47 @@ static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char
 	}
 }
 
+// What a row does, whether it was clicked or Enter was pressed on it.
+//
+// One function for both, because "what this row means" is a property of the row
+// and not of how it was reached. Two copies of this list is how a screen ends up
+// doing one thing to the mouse and another to the keyboard.
+static void CL_RmlActivate( const char *id );
+
+// The rows of the document that is up, in the order they are drawn.
+//
+// Walked depth first, by hand, because RmlUi's GetElementsByClassName does not
+// answer in document order: measured on the settings screen, it returned "back"
+// FIRST - it is a direct child of the frame, while the settings rows are nested
+// one level deeper inside the scrolling list. A keyboard using that order walks
+// the screen in an order nobody can see, and the only symptom is that the arrow
+// keys feel wrong.
+static void CL_RmlCollectRow( Rml::Element *element )
+{
+	if ( !element || rml_rowCount >= MAX_MENU_ROWS ) {
+		return;
+	}
+
+	const Rml::String id = element->GetId();
+
+	if ( !id.empty() && element->IsClassSet( "opt" ) ) {
+		Q_strncpyz( rml_rows[rml_rowCount], id.c_str(), sizeof( rml_rows[0] ) );
+		rml_rowCount++;
+	}
+
+	for ( int i = 0; i < element->GetNumChildren(); i++ ) {
+		CL_RmlCollectRow( element->GetChild( i ) );
+	}
+}
+
+static void CL_RmlCollectRows( Rml::ElementDocument *doc )
+{
+	rml_rowCount = 0;
+	rml_menu_row = -1;
+
+	CL_RmlCollectRow( doc );
+}
+
 // Forward, remembering where from.
 //
 // A stack rather than one previous screen: menus nest - settings has controls
@@ -315,37 +362,8 @@ public:
 			const Rml::String id = element->GetId();
 
 			if ( !id.empty() ) {
-				if ( id == "back" ) {
-					CL_RmlBack();
-					return;
-				}
-				if ( !strncmp( id.c_str(), "goto_", 5 ) ) {
-					// The id names the document, so a screen reaches another
-					// screen without anything here knowing the two exist.
-					// Adding a screen is then adding a file and a row in
-					// another file, which is the whole point of the documents
-					// being assets.
-					CL_RmlGoto( va( "rml/%s.rml", id.c_str() + 5 ) );
-					return;
-				}
-				if ( id == "dv_prev" ) {
-					const int view = Cvar_VariableIntegerValue( "r_debugView" );
-					Cvar_Set( "r_debugView", va( "%i", ( view + 22 ) % 23 ) );
-					return;
-				}
-				if ( id == "dv_next" ) {
-					const int view = Cvar_VariableIntegerValue( "r_debugView" );
-					Cvar_Set( "r_debugView", va( "%i", ( view + 1 ) % 23 ) );
-					return;
-				}
-				for ( int i = 0; i < UI_OptionCount(); i++ ) {
-					const uiOption_t *opt = UI_OptionAt( i );
-
-					if ( id == Rml::String( "opt_" ) + opt->cvar ) {
-						UI_OptionCycle( opt );
-						return;
-					}
-				}
+				CL_RmlActivate( id.c_str() );
+				return;
 			}
 
 			// The click may have landed on the value span rather than on the
@@ -356,6 +374,49 @@ public:
 };
 
 static JkxOptionListener rml_listener;
+
+// One row, activated.
+//
+// The ids are a small vocabulary and every screen speaks it: "back" leaves,
+// "goto_<name>" opens rml/<name>.rml, "opt_<cvar>" cycles a setting, and the
+// two debug-view arrows step a range. A screen that wants none of these still
+// gets keyboard navigation, because navigation is about rows and not about what
+// the rows do.
+static void CL_RmlActivate( const char *id )
+{
+	if ( !strcmp( id, "back" ) ) {
+		CL_RmlBack();
+		return;
+	}
+
+	if ( !strncmp( id, "goto_", 5 ) ) {
+		// The id names the document, so a screen reaches another screen without
+		// anything here knowing the two exist. Adding a screen is then adding a
+		// file and a row in another file, which is the whole point of the
+		// documents being assets.
+		CL_RmlGoto( va( "rml/%s.rml", id + 5 ) );
+		return;
+	}
+
+	if ( !strcmp( id, "dv_prev" ) || !strcmp( id, "dv_next" ) ) {
+		const int view = Cvar_VariableIntegerValue( "r_debugView" );
+		const int step = ( id[3] == 'p' ) ? 22 : 1;
+
+		Cvar_Set( "r_debugView", va( "%i", ( view + step ) % 23 ) );
+		return;
+	}
+
+	if ( !strncmp( id, "opt_", 4 ) ) {
+		for ( int i = 0; i < UI_OptionCount(); i++ ) {
+			const uiOption_t *opt = UI_OptionAt( i );
+
+			if ( !strcmp( id + 4, opt->cvar ) ) {
+				UI_OptionCycle( opt );
+				return;
+			}
+		}
+	}
+}
 
 // The rows, from the table, into whichever element the document set aside.
 //
@@ -388,7 +449,12 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 		if ( !opt->values ) {
 			// The debug view is a range of twenty-three, not a toggle, so it
 			// gets a pair of steppers instead of a cycle.
-			html += Rml::String( "<div class=\"opt\"><span class=\"name\">" ) + opt->label +
+			// Given an id like the others, so the keyboard can land on it.
+			// Enter does nothing here - there is no cycle to advance - and a
+			// row the keyboard skips silently is worse than a row it reaches
+			// and leaves alone: the first reads as a broken keyboard.
+			html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt->cvar +
+				"\"><span class=\"name\">" + opt->label +
 				" </span><span id=\"dv_prev\">&lt;</span>"
 				"<span class=\"value\" id=\"val_" + opt->cvar + "\"> 0 </span>"
 				"<span id=\"dv_next\">&gt;</span></div>";
@@ -743,17 +809,11 @@ qboolean CL_RmlWantsKeys( void )
 // be a second thing that can disagree with the screen.
 static void CL_RmlFocusRow( int row )
 {
-	if ( !rml_menu ) {
+	if ( !rml_menu || row < 0 || row >= rml_rowCount ) {
 		return;
 	}
 
-	const uiOption_t *opt = UI_OptionAt( row );
-
-	if ( !opt || !opt->values ) {
-		return;
-	}
-
-	Rml::Element *element = rml_menu->GetElementById( Rml::String( "opt_" ) + opt->cvar );
+	Rml::Element *element = rml_menu->GetElementById( rml_rows[row] );
 
 	if ( !element ) {
 		return;
@@ -761,34 +821,28 @@ static void CL_RmlFocusRow( int row )
 
 	element->Focus();
 
-	// And bring it into view, because the list is taller than the box it is in.
-	// Focus alone moves an invisible thing: the row would be current, the arrow
-	// keys would keep working, and the screen would not move at all.
+	// And bring it into view, because a list can be taller than the box it is
+	// in. Focus alone moves an invisible thing: the row would be current, the
+	// arrow keys would keep working, and the screen would not move at all.
 	element->ScrollIntoView( false );
 
 	rml_menu_row = row;
 }
 
-// The next row a keyboard can land on, in the given direction, wrapping.
+// The next row, wrapping.
 //
-// Rows without a list of values are stepped over: the debug view is a pair of
-// arrows rather than a cycle, and there is nothing for Enter to do to it. It is
-// still reachable with the mouse, which is the honest state of it - a control
-// the keyboard cannot use is better than a keyboard that lands somewhere and
-// then does nothing.
+// Every row a document offers is reachable, and what a row DOES is not this
+// function's business - the settings list used to be walked with its own table
+// and had to skip the debug view, which is a pair of arrows rather than a
+// cycle. Now that row is a row like any other: the keyboard lands on it and
+// Enter does nothing to it, which is honest and costs nothing.
 static int CL_RmlNextRow( int from, int step )
 {
-	const int count = UI_OptionCount();
-
-	for ( int i = 1; i <= count; i++ ) {
-		const int row = ( ( from + step * i ) % count + count ) % count;
-
-		if ( UI_OptionAt( row )->values ) {
-			return row;
-		}
+	if ( rml_rowCount <= 0 ) {
+		return -1;
 	}
 
-	return from;
+	return ( ( from + step ) % rml_rowCount + rml_rowCount ) % rml_rowCount;
 }
 
 /*
@@ -832,12 +886,8 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 
 	case A_ENTER:
 	case A_KP_ENTER:
-		{
-			const uiOption_t *opt = UI_OptionAt( rml_menu_row );
-
-			if ( opt && opt->values ) {
-				UI_OptionCycle( opt );
-			}
+		if ( rml_menu_row >= 0 && rml_menu_row < rml_rowCount ) {
+			CL_RmlActivate( rml_rows[rml_menu_row] );
 		}
 		return qtrue;
 	}
@@ -939,8 +989,15 @@ static void CL_RmlMenu( void )
 		rml_menu_options = qfalse;
 	}
 
+	CL_RmlCollectRows( rml_menu );
+
 	rml_menu->Show();
-	Com_Printf( "RmlUi: showing %s%s\n", want,
+
+	// The row count is in the line because it is the one number that says the
+	// screen was assembled rather than merely loaded: a document whose list
+	// never got filled shows, draws its frame and its title, and reports one
+	// row where it should report fourteen.
+	Com_Printf( "RmlUi: showing %s, %i row(s)%s\n", want, rml_rowCount,
 		rml_menu_options ? va( ", %i setting(s)", UI_OptionCount() ) : "" );
 }
 
