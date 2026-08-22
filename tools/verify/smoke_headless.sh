@@ -3821,19 +3821,29 @@ fi
 require 'hud layout: '
 forbid 'disagrees for'
 
-# ONCE, not once per lookup.
+# ONCE PER RENDERER, not once per lookup.
 #
 # The head-up display asks forty-one times a frame, and the first version of
 # this reader decided whether to load by asking whether it had any menus - so a
 # file with none in it, or a missing one, was re-read on every single lookup.
 # Measured before the fix: five identical load lines in five consecutive frames.
-# A count of exactly one also catches the opposite mistake, which is not loading
-# at all.
+# The lower bound catches the opposite mistake, which is not loading at all.
+#
+# The ceiling is the number of times the RENDERER came up, and that is not a
+# loosening to make a lane pass: the layout holds shader handles, which are
+# indices into a table vid_restart rebuilds, so it is thrown away with the
+# renderer on purpose and read again when the game next asks. Written as
+# "exactly one" this check went red on the vid_restart lane the first time a
+# full run covered both, which is the right way round - the lane was correct
+# and the check was describing a run with no restart in it. Not every renderer
+# start is followed by a lookup either, so the bound is a ceiling rather than an
+# equality: a lane that ends in the menu asks nobody.
 HUD_LOADS=$( grep -c 'hud layout: [0-9]* menu' "$RUN/run.log" || true )
+RENDERER_UPS=$( grep -c -- '----- R_Init -----' "$RUN/run.log" || true )
 
-if [ "$HUD_LOADS" -ne 1 ]; then
-    report "the head-up display's layout was read $HUD_LOADS time(s) in one run, \
-and it is read once"
+if [ "$HUD_LOADS" -lt 1 ] || [ "$HUD_LOADS" -gt "$RENDERER_UPS" ]; then
+    report "the head-up display's layout was read $HUD_LOADS time(s) in a run \
+that started the renderer $RENDERER_UPS time(s), and it is read once per renderer"
 fi
 
 require 'RmlUi: '
