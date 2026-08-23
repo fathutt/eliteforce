@@ -2918,8 +2918,17 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         # And now longer than the threshold. 800 ms at thirty frames a second
         # is twenty-four frames; sixty is comfortably past it and still short
         # enough that a slow machine does not turn the lane into a timeout.
+        # The frame the indicator is compared against: in the cutscene, letterbox
+        # settled, nothing held.
+        echo "screenshot_tga jkx_cut_idle"
+        echo "wait 10"
         echo "+moveup"
-        echo "wait 60"
+        # Part way through the hold, so the bar exists and is NOT full. Twelve
+        # frames at thirty a second is about four hundred milliseconds of an
+        # eight hundred millisecond threshold.
+        echo "wait 12"
+        echo "screenshot_tga jkx_cut_holding"
+        echo "wait 48"
         echo "-moveup"
         echo "wait 40"
         echo "cam_disable"
@@ -4480,6 +4489,24 @@ fi
 # is a tap that skipped, which is the behaviour being removed.
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     require "cinematic skip: the jump key was held for"
+
+    # AND THE BAR IS ON SCREEN WHILE THE KEY IS DOWN.
+    #
+    # Not a nicety: a hold with no feedback is worse than the tap it replaces,
+    # because the player presses a key, sees nothing happen, and has no way of
+    # knowing that holding it would do anything at all. So the indicator is
+    # part of the mechanic and is checked like one.
+    #
+    # The box is the bottom middle of the frame, where the bar is drawn inside
+    # the letterbox. --only-inside makes the claim the strong one: not "the
+    # frame changed and some of it was here" but "everything that changed is
+    # here", which fails if holding the key moved the camera or the scene.
+    SHOT_DIR="$RUN/home/base/screenshots"
+    if ! python3 "$HERE/tga_diff_where.py" \
+            "$SHOT_DIR/jkx_cut_idle.tga" "$SHOT_DIR/jkx_cut_holding.tga" \
+            0.36,0.90,0.64,1.0 200 --only-inside; then
+        report "nothing appeared at the bottom of the frame while the key was held, so the player has no way to know the hold is counting"
+    fi
 
     TAP_LINE=$( grep -n "JKX CUTSCENE TAP DONE" "$RUN/run.log" | head -1 | cut -d: -f1 )
     SKIP_LINE=$( grep -n "cinematic skip: the jump key was held" "$RUN/run.log" \

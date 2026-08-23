@@ -2110,6 +2110,33 @@ void SCR_DrawCinematic (void)
 			CIN_AddTextCrawl();
 		}
 	}
+
+	// HOW FAR THROUGH THE HOLD, over the film.
+	//
+	// Without it the mechanic is worse than the tap it replaces: the player
+	// presses a key, nothing happens, and the only way to find out that
+	// something is happening is to keep holding a key that appears to do
+	// nothing. A bar that fills is the whole reason a game can ask for a hold.
+	//
+	// Drawn here rather than beside the camera cutscene's copy in cg_camera.cpp
+	// because these two are on opposite sides of the engine and always were:
+	// this one has no gamecode under it at all - a video between levels is
+	// played with no level loaded.
+	{
+		const float hold = CL_CinematicHoldFraction();
+
+		if ( hold > 0.0f ) {
+			const float	barW = SCREEN_WIDTH * 0.18f;
+			const float	barH = 6.0f;
+			const float	barX = ( SCREEN_WIDTH - barW ) * 0.5f;
+			const float	barY = SCREEN_HEIGHT - ( barH * 4.0f );
+			const vec4_t back  = { 0.0f, 0.0f, 0.0f, 0.55f };
+			const vec4_t front = { 1.0f, 1.0f, 1.0f, 0.85f };
+
+			SCR_FillRect( barX - 1.0f, barY - 1.0f, barW + 2.0f, barH + 2.0f, back );
+			SCR_FillRect( barX, barY, barW * ( hold > 1.0f ? 1.0f : hold ), barH, front );
+		}
+	}
 }
 
 // Which key is being held to end the film, and since when.

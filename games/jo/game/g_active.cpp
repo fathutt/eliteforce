@@ -1285,6 +1285,39 @@ static qboolean ClientCinematicThink( gclient_t *client ) {
 	return qtrue;
 }
 
+/*
+====================
+G_CinematicHoldFraction
+
+How far through the hold the player is, 0 to 1, for whoever draws it.
+
+Zero when nothing is held, which is also what an indicator wants: a bar that
+is not filling should not be on screen at all. The gamecode owns this number
+because the gamecode is what sees the button - the client half of the same
+mechanic, for videos, keeps its own in cl_cin.cpp for the same reason.
+====================
+*/
+float G_CinematicHoldFraction( void )
+{
+	int	need;
+
+	if ( !cinematicHoldStart || !cinematicHoldArmed )
+	{
+		return 0.0f;
+	}
+	need = cl_cinematicSkipHold->integer;
+	if ( need <= 0 )
+	{
+		return 1.0f;
+	}
+	if ( level.time - cinematicHoldStart >= need )
+	{
+		return 1.0f;
+	}
+	return (float)( level.time - cinematicHoldStart ) / (float)need;
+}
+
+
 
 /*
 ================

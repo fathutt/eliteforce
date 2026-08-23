@@ -1322,6 +1322,8 @@ CGCam_DrawWideScreen
 -------------------------
 */
 
+extern float G_CinematicHoldFraction( void );
+
 void CGCam_DrawWideScreen( void )
 {
 	vec4_t	modulate;
@@ -1381,6 +1383,35 @@ void CGCam_DrawWideScreen( void )
 	if ( client_camera.fade_color[3] != 0.0f )
 	{
 		CG_FillRect( 0, 0, width, height, client_camera.fade_color );
+	}
+
+	// HOW FAR THROUGH THE HOLD, drawn where the letterbox is and nowhere else.
+	//
+	// Without it the mechanic is worse than the tap it replaces: the player
+	// presses a key, nothing happens, and the only way to find out that
+	// something is happening is to keep holding a key that appears to do
+	// nothing. A bar that fills is the whole reason modern games can ask for a
+	// hold at all.
+	//
+	// It is a bar and not a word because a word needs a string table entry in
+	// every language the game ships in, and this has to be right before it can
+	// be translated. Bottom centre, inside the letterbox where the picture is
+	// not, so it covers nothing the scene is using.
+	{
+		const float hold = G_CinematicHoldFraction();
+
+		if ( hold > 0.0f )
+		{
+			const float barW = width * 0.18f;
+			const float barH = 6.0f;
+			const float barX = ( width - barW ) * 0.5f;
+			const float barY = height - ( barH * 3.0f );
+			vec4_t		back  = { 0.0f, 0.0f, 0.0f, 0.55f };
+			vec4_t		front = { 1.0f, 1.0f, 1.0f, 0.85f };
+
+			CG_FillRect( barX - 1.0f, barY - 1.0f, barW + 2.0f, barH + 2.0f, back );
+			CG_FillRect( barX, barY, barW * hold, barH, front );
+		}
 	}
 
 	// Back to the space CG_Draw2D set, not to the frame: the head-up display is
