@@ -1709,6 +1709,99 @@ if [ "${JKX_SMOKE_CHARSHOT:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_char.cfg +wait 200 )
 fi
 
+# TURNING ON THE SPOT, which is the thing a character in this game does that
+# looks worst.
+#
+# The player pivots around his own axis like a turret instead of stepping. The
+# cause is one line - cg_players.cpp sets cent->pe.legs.yawAngle to the body's
+# yaw every frame, so the legs never lag and there is never a difference for a
+# turn animation to resolve - and the animations for it exist in the retail
+# skeleton, behind cg_turnAnims, off by default, under two FIXMEs from the
+# authors saying exactly this.
+#
+# Before any of that is touched the bench has to be able to see a turn.
+# +right is the engine's own turn key and cl_yawspeed the rate, so this turns
+# the player through a known angle with no mouse anywhere.
+#
+# HERE, next to the character lane, and not at the end of the file with the
+# other late steps: this runs while the FIRST room is loaded. The first attempt
+# was appended at the end, by which time the run has moved to the second room,
+# and setviewpos put the player somewhere its camera could not see him - a
+# frame with no man in it, which reads exactly like a model that failed to
+# draw.
+if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
+    # A CHARACTER THE FIXTURE ACTUALLY DRAWS, built the way the lanes that
+    # succeed at it build one.
+    #
+    # This cost most of a session on its own. The fixture's default player -
+    # g_char_model jkx, skin model_default - does not appear in the frame at
+    # all, and every lane in this file that photographs a character quietly
+    # works around that by making its own: a copy of the committed model with
+    # its shader names stripped and a one-line skin file beside it. That is
+    # what the skin-fallback, physical-material and generated-normal lanes each
+    # do, and it is why they see a man while a lane written from first
+    # principles sees an empty room.
+    #
+    # The note in the shadow lane blamed the camera for the same symptom -
+    # "the camera here is first person" - and that was wrong: measured, moving
+    # cg_thirdPersonRange from 55 to 200 moves the view by twenty-two thousand
+    # pixels, so the camera is behind him exactly as asked. There is simply
+    # nobody there.
+    mkdir -p "$RUN/base/models/players/jkxturn"
+    python3 "$HERE/glm_strip_shaders.py" \
+        "$RUN/base/models/players/jkx/model.glm" \
+        "$RUN/base/models/players/jkxturn/model.glm" >/dev/null
+    printf '// The only place this model has any textures at all.\nbody,jkx/skin_body\n' \
+        > "$RUN/base/models/players/jkxturn/model_default.skin"
+    JKX_SMOKE_CHAR=jkxturn
+
+    {
+        # A blank sky, and only for these frames. The camera follows the
+        # player's yaw, so when he turns the ROOM sweeps past while the man
+        # stays where he is on the screen: measured, the frame changed by
+        # 564572 pixels and 26519 of them were him. r_fastsky leaves the sky as
+        # the clear colour and cuts that to him and the floor's edge.
+        #
+        # Set here rather than for the run, because three checks in this file
+        # are about the sky and one is about the screen wipe, and a run with no
+        # sky fails all four while talking about something else.
+        echo "set r_fastsky 1"
+        echo "cg_thirdPerson 1"
+        echo "cg_thirdPersonRange 55"
+        echo "cg_thirdPersonVertOffset -12"
+        echo "cg_thirdPersonPitchOffset 0"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 60"
+        echo "cl_yawspeed 90"
+
+        # The same turn twice, once with the turn animations off and once with
+        # them on, so the pair is the measurement and neither half has to be
+        # right on its own.
+        for mode in 0 1; do
+            echo "cg_turnAnims $mode"
+            echo "setviewpos 0 0 -15 90"
+            echo "wait 60"
+            echo "screenshot_tga jkx_turn_${mode}_0"
+            echo "wait 10"
+            echo "+right"
+            for shot in 1 2 3 4 5; do
+                echo "wait 20"
+                echo "screenshot_tga jkx_turn_${mode}_$shot"
+            done
+            echo "-right"
+            echo "wait 30"
+        done
+
+        echo "cg_turnAnims 0"
+        echo "cg_thirdPersonVertOffset 16"
+        echo "cg_thirdPersonRange 50"
+        echo "set r_fastsky 0"
+        echo "wait 20"
+    } > "$RUN/base/jkx_turn.cfg"
+
+    INMAP_STEP+=( +exec jkx_turn.cfg +wait 400 )
+fi
+
 if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # And then stop. The second map below is there to move the media level
     # counter, which the run without the round trip already checks; doing both
@@ -4052,6 +4145,59 @@ facing away from the view, or it is being clipped to almost nothing"
     fi
 fi
 
+# TURNING ON THE SPOT, and the switch that was supposed to make it look like
+# stepping.
+#
+# The same turn twice - cg_turnAnims off, then on - so the measurement is the
+# PAIR. Neither half means anything alone: the model is animated, the camera
+# follows the yaw, and any single frame differs from any other for reasons that
+# have nothing to do with the feature.
+#
+# Two claims, in opposite directions:
+#
+#   before the turn starts the two runs agree, because a switch that changes a
+#   standing character has changed something other than turning;
+#
+#   during the turn they do not, on the model, in at least three of the five
+#   frames. Measured: 369 pixels before, then 10327, 11637, 2692, 10368, 12981.
+#   The small one is real and is why the claim is "three of five" rather than
+#   "all" - the hips animation loops, and one shot catches it back near the
+#   pose it started from.
+#
+# WHAT THIS DOES NOT SAY is that turning looks right. It does not: the legs
+# still do not lag, so the animation plays only while the yaw is moving and
+# stops the instant it stops, which is the first of the two FIXMEs the authors
+# left here. This lane is the instrument for fixing that - it can now tell the
+# feature working from the feature doing nothing, which before today it could
+# not, because the fixture skeleton had ONE FRAME and no skeletal animation in
+# it could move a pixel.
+if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
+    TURN_DIR="$RUN/home/base/screenshots"
+
+    if ! python3 "$HERE/tga_diff_where.py" \
+            "$TURN_DIR/jkx_turn_0_0.tga" "$TURN_DIR/jkx_turn_1_0.tga" \
+            0.0,0.0,1.0,1.0 0 1000; then
+        report "cg_turnAnims changed a character who is not turning - whatever it \
+is doing, it is not what its name says"
+    fi
+
+    TURN_MOVED=0
+    for shot in 1 2 3 4 5; do
+        if python3 "$HERE/tga_diff_where.py" \
+                "$TURN_DIR/jkx_turn_0_$shot.tga" "$TURN_DIR/jkx_turn_1_$shot.tga" \
+                0.42,0.0,0.72,0.30 5000 >/dev/null 2>&1; then
+            TURN_MOVED=$(( TURN_MOVED + 1 ))
+        fi
+    done
+
+    echo "  cg_turnAnims changed $TURN_MOVED of 5 frames of a turn"
+
+    if [ "$TURN_MOVED" -lt 3 ]; then
+        report "cg_turnAnims 1 turned the same way as cg_turnAnims 0 in \
+$TURN_MOVED of 5 frames - the turn animation is not reaching the hips bone"
+    fi
+fi
+
 # A NORMAL MAP THE RENDERER MADE ITSELF, and it reached the screen.
 #
 # Two claims, and the second is the one that matters. The renderer says how
@@ -4073,16 +4219,23 @@ if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     GENN_OFF="$RUN/home/base/screenshots/jkx_genn_off.tga"
     GENN_ON="$RUN/home/base/screenshots/jkx_genn_on.tga"
 
-    # The centre of what changed, not every pixel of it: a renderer restart
-    # also redraws the head-up display, and a handful of its pixels land
-    # wherever it lives. What is being claimed is that the SHADING OF THE MAN
-    # moved, which is where the centre of two and a half thousand changed
-    # pixels ends up when it does.
+    # The box is the CHARACTER, and it is drawn tightly on purpose.
+    #
+    # The first version of this was 0.40,0.10-0.62,0.40, chosen from the centre
+    # of what changed - and that box is half the man and half the wall behind
+    # him, so "the character's shading moved" was a claim the check could not
+    # actually make. Measured against the tight box: of 4208 changed pixels,
+    # 4162 are on him and 46 are the head-up display's edge. Against the whole
+    # frame BELOW him: 4162 outside. So the claim is safe now and was not
+    # before.
+    #
+    # The centre rather than every pixel, because those 46 exist: a renderer
+    # restart redraws the interface too.
     if [ ! -f "$GENN_OFF" ] || [ ! -f "$GENN_ON" ]; then
         report "the character was not photographed with and without generated \
 normal maps"
     elif ! python3 "$HERE/tga_diff_where.py" "$GENN_OFF" "$GENN_ON" \
-            0.40,0.10,0.62,0.40 2000; then
+            0.38,0.04,0.64,0.23 2000; then
         report "generating normal maps from the albedo changed nothing on the \
 character - the maps are made and never sampled, or the light has no direction"
     fi

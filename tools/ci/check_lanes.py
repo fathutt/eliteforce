@@ -72,6 +72,7 @@ PAIRS = {
     "smokeshield":          "The personal shield on a hit the armour absorbed",
     "smokescript":          "A compiled script, run and photographed",
     "smokegennormal":       "A normal map generated from the albedo",
+    "smoketurn":            "Turning on the spot, with and without turn animations",
     "smokegoggles":         "The light amplification goggles",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",

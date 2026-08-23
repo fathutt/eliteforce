@@ -10,10 +10,21 @@ bolted weapons and sabers. It is also what blocks the Jedi Outcast lane on the
 bench, because JK2 hard-codes "kyle" as the player model and its cgame turns a
 missing animation set into an error rather than a warning.
 
-So this writes a real one. MDXA version 6, one frame, a chain of named bones.
+So this writes a real one. MDXA version 6, a chain of named bones, and - since
+this became the thing blocking everything about animation - either one frame or
+two.
 
     make_test_gla.py <out.gla> [--name PATH] [--bones a,b,c]
+                     [--turn BONE[:DEGREES]]
     make_test_gla.py --check
+
+--turn adds a SECOND frame in which one named bone is rotated about Z, and that
+is not a detail: with one frame every animation in the fixture's animation.cfg
+points at the same pose, so no skeletal animation could move a pixel here and
+none ever had. A lane that switched an animation feature on and off measured
+identical frames both ways and read that as "the feature does nothing", which
+was true and unprovable at the same time. Two frames make the difference
+between those.
 
 The default bone list is not invented. It is the set of names the game asks for
 by name across code/ and games/jo/, arranged into the hierarchy the real
@@ -34,6 +45,7 @@ FORMAT NOTES, since none of this is documented outside the struct definitions:
     MC_UnCompressQuat in matcomp.cpp, which is the only specification there is.
 """
 
+import math
 import struct
 import sys
 
@@ -83,15 +95,23 @@ def identity_matrix():
                        0.0, 0.0, 1.0, 0.0)
 
 
-def compressed_bone(offset):
-    """One pool entry: no rotation, and the offset as the translation."""
+def compressed_bone(offset, degrees=0.0):
+    """One pool entry: the offset as the translation, and a turn about Z.
+
+    The quaternion is stored w, x, y, z in the order MC_UnCompressQuat reads
+    it, which is not the order most maths libraries write one in. Zero degrees
+    gives the identity and is what every frame used before there was a second
+    one.
+    """
     def quat(v):
         return int(round((v + QUAT_BIAS) * QUAT_SCALE))
 
     def xlat(v):
         return int(round((v + XLAT_BIAS) * XLAT_SCALE))
 
-    words = [quat(1.0), quat(0.0), quat(0.0), quat(0.0),
+    half = math.radians(degrees) * 0.5
+
+    words = [quat(math.cos(half)), quat(0.0), quat(0.0), quat(math.sin(half)),
              xlat(offset[0]), xlat(offset[1]), xlat(offset[2])]
     for w in words:
         if not 0 <= w <= 0xFFFF:
@@ -118,10 +138,20 @@ def index3(value):
     return bytes([value & 0xFF, (value >> 8) & 0xFF, (value >> 16) & 0xFF])
 
 
-def build(gla_name="models/players/_humanoid/_humanoid", skeleton=None):
+def build(gla_name="models/players/_humanoid/_humanoid", skeleton=None,
+          turn_bone=None, turn_degrees=40.0):
     skeleton = skeleton or DEFAULT_SKELETON
     num_bones = len(skeleton)
     num_frames = 1
+
+    turn_index = -1
+    if turn_bone is not None:
+        names = [name for name, _, _ in skeleton]
+        if turn_bone not in names:
+            raise ValueError("no bone called %s in this skeleton; it has %s"
+                             % (turn_bone, ", ".join(names)))
+        turn_index = names.index(turn_bone)
+        num_frames = 2
 
     children = [[] for _ in skeleton]
     for i, (_, parent, _) in enumerate(skeleton):
@@ -147,15 +177,27 @@ def build(gla_name="models/players/_humanoid/_humanoid", skeleton=None):
     ofs_skel = header_size
     ofs_frames = ofs_skel + len(skel_block)
 
-    # One index per bone per frame, and each bone gets its own pool entry so the
-    # bones sit somewhere rather than all at the origin.
-    frames = b"".join(index3(bone) for _ in range(num_frames)
-                      for bone in range(num_bones))
+    # One index per bone per frame, and each bone gets its own pool entry so
+    # the bones sit somewhere rather than all at the origin. With a second
+    # frame there is one extra entry, at the end of the pool: the turning bone
+    # rotated. Every other bone in that frame points at the same entry it uses
+    # in the first, which is what a pool is for.
+    indices = []
+    for frame in range(num_frames):
+        for bone in range(num_bones):
+            if frame == 1 and bone == turn_index:
+                indices.append(num_bones)
+            else:
+                indices.append(bone)
+
+    frames = b"".join(index3(i) for i in indices)
     pad = (-len(frames)) % 4
     frames += b"\0" * pad
 
     ofs_comp_bone_pool = ofs_frames + len(frames)
     pool = b"".join(compressed_bone(offset) for _, _, offset in skeleton)
+    if turn_index >= 0:
+        pool += compressed_bone(skeleton[turn_index][2], turn_degrees)
 
     ofs_end = ofs_comp_bone_pool + len(pool)
 
@@ -241,6 +283,57 @@ def check():
                 failures.append("bone %s decodes to %s, not %s" % (name, xlat, offset))
                 break
 
+    # THE TWO-FRAME FORM, checked as its own file rather than as a variation.
+    #
+    # What can go wrong here is arithmetic and it is silent: a second frame
+    # whose indices are off by one gives every bone the wrong pose, and a pool
+    # that grew without the header knowing gives a file the loader accepts and
+    # a skeleton that stands somewhere else. Both produce a model that draws.
+    turned = build(turn_bone="pelvis", turn_degrees=40.0)
+    t_frames, t_ofs_frames, t_bones, t_pool, _, t_end = \
+        struct.unpack_from("<6i", turned, base)
+
+    if t_frames != 2:
+        failures.append("--turn produced %d frame(s), not 2" % t_frames)
+    if t_end != len(turned):
+        failures.append("ofsEnd is %d on the turned file, which is %d bytes"
+                        % (t_end, len(turned)))
+
+    if (t_end - t_pool) // 14 != t_bones + 1:
+        failures.append("the turned file has %d pool entries for %d bones; the "
+                        "second frame needs exactly one more"
+                        % ((t_end - t_pool) // 14, t_bones))
+
+    # Frame zero must be untouched: everything else in the fixture's animation
+    # set points at it, so a second frame that moved the first would move every
+    # animation in the file.
+    pelvis = [n for n, _, _ in DEFAULT_SKELETON].index("pelvis")
+    for bone in range(t_bones):
+        at = t_ofs_frames + bone * 3
+        idx = turned[at] | (turned[at + 1] << 8) | (turned[at + 2] << 16)
+        if idx != bone:
+            failures.append("frame 0 bone %d points at pool entry %d" % (bone, idx))
+
+    for bone in range(t_bones):
+        at = t_ofs_frames + (t_bones + bone) * 3
+        idx = turned[at] | (turned[at + 1] << 8) | (turned[at + 2] << 16)
+        want = t_bones if bone == pelvis else bone
+        if idx != want:
+            failures.append("frame 1 bone %d points at pool entry %d, expected %d"
+                            % (bone, idx, want))
+
+    # And the rotation decodes to the angle that was asked for. Forty degrees
+    # about Z is a quaternion whose w is cos(20) and whose z is sin(20); the
+    # order stored is w, x, y, z, which is not the order most libraries use.
+    at = t_pool + t_bones * 14
+    words = struct.unpack_from("<7H", turned, at)
+    w, x, y, z = (v / QUAT_SCALE - QUAT_BIAS for v in words[:4])
+    if abs(w - math.cos(math.radians(20.0))) > 1e-3 or abs(z - math.sin(math.radians(20.0))) > 1e-3:
+        failures.append("the turned pelvis decodes to w=%.4f z=%.4f, not a "
+                        "forty-degree turn about Z" % (w, z))
+    if max(abs(x), abs(y)) > 1e-3:
+        failures.append("the turned pelvis has a rotation about X or Y in it")
+
     for f in failures:
         print("error: %s" % f, file=sys.stderr)
     if failures:
@@ -248,6 +341,8 @@ def check():
 
     print("test skeleton: %d bytes, %d bone(s), %d frame(s), root '%s'"
           % (len(data), num_bones, num_frames, DEFAULT_SKELETON[0][0]))
+    print("turned skeleton: %d bytes, %d frame(s), pelvis at 40 degrees"
+          % (len(turned), t_frames))
     return 0
 
 
@@ -259,6 +354,8 @@ def main(argv):
     name = "models/players/_humanoid/_humanoid"
     bones = None
     path = None
+    turn_bone = None
+    turn_degrees = 40.0
     i = 0
     while i < len(args):
         if args[i] == "--name" and i + 1 < len(args):
@@ -278,6 +375,14 @@ def main(argv):
             bones = [(n, index.get(DEFAULT_SKELETON[p][0], -1) if p >= 0 else -1, o)
                      for n, p, o in keep]
             i += 2
+        elif args[i] == "--turn" and i + 1 < len(args):
+            spec = args[i + 1]
+            if ":" in spec:
+                turn_bone, degrees = spec.split(":", 1)
+                turn_degrees = float(degrees)
+            else:
+                turn_bone = spec
+            i += 2
         elif path is None:
             path = args[i]
             i += 1
@@ -286,15 +391,16 @@ def main(argv):
             return 2
 
     if path is None:
-        print("usage: %s <out.gla> [--name PATH] [--bones a,b,c]" % argv[0],
-              file=sys.stderr)
+        print("usage: %s <out.gla> [--name PATH] [--bones a,b,c] "
+              "[--turn BONE[:DEGREES]]" % argv[0], file=sys.stderr)
         return 2
 
-    data = build(name, bones)
+    data = build(name, bones, turn_bone, turn_degrees)
     with open(path, "wb") as f:
         f.write(data)
-    print("%s: %d bytes, %d bones, animation name %s"
-          % (path, len(data), len(bones or DEFAULT_SKELETON), name))
+    print("%s: %d bytes, %d bones, %d frame(s), animation name %s"
+          % (path, len(data), len(bones or DEFAULT_SKELETON),
+             2 if turn_bone else 1, name))
     return 0
 
 

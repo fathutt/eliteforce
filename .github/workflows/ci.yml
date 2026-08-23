@@ -754,6 +754,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':86'
         run: bash tools/verify/smoke_headless.sh build
 
+      # Turning on the spot, with the turn animations off and then on. Could
+      # not be measured until the fixture skeleton got a second frame: with one
+      # frame no skeletal animation in this fixture could move a pixel, and the
+      # feature switched on looked exactly like the feature doing nothing.
+      - name: Turning on the spot, with and without turn animations
+        env:
+          JKX_SMOKE_TURN: '1'
+          JKX_SMOKE_DISPLAY: ':91'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map the renderer generates from the albedo. Latched, off by
       # default, and no material here had ever been in a position to use it -
       # so the compute path had never run. Measured on a character lit from the

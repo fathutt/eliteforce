@@ -95,7 +95,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -1435,6 +1435,21 @@ stage_smokermlsettings() {
 # battery charge, and the fixture player had neither. Only the goggles are
 # covered, because only they are a RENDERER path; the other two are retail
 # sprites the redesign removes.
+# Turning on the spot, with the turn animations off and then on.
+#
+# The switch exists, the animations exist in the retail skeleton, and the
+# authors left two FIXMEs saying why it is off by default. None of that could
+# be measured here until today, because the fixture skeleton had ONE FRAME and
+# no skeletal animation in it could move a pixel: the lane that turned the
+# feature on and off saw identical frames and could not tell "does nothing"
+# from "cannot be shown".
+stage_smoketurn() {
+    JKX_SMOKE_TURN=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_TURN_DISPLAY:-:91}" \
+    JKX_SMOKE_TIMEOUT=900 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 # A normal map the renderer generates from the albedo, with no new art at all.
 #
 # r_genNormalMaps is latched, off by default, and no material in this fixture
