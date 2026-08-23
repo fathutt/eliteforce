@@ -814,6 +814,18 @@ jobs:
           JKX_SMOKE_DISPLAY: ':95'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A cloud layer on the sky, drawn and moving. skyParms has always taken a
+      # cloud height and a sky shader with stages has always drawn them on a
+      # dome at it - and no fixture here ever asked, so R_BuildCloudData ran
+      # every frame of every run and built nothing. Three claims: the layer is
+      # in the frame, it moved in two seconds, and the box behind it is still
+      # visible through it.
+      - name: A sky with clouds on it, drawn and moving
+        env:
+          JKX_SMOKE_SKYCLOUDS: '1'
+          JKX_SMOKE_DISPLAY: ':96'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map the renderer generates from the albedo. Latched, off by
       # default, and no material here had ever been in a position to use it -
       # so the compute path had never run. Measured on a character lit from the

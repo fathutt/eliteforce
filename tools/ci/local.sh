@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
@@ -1550,6 +1550,18 @@ stage_smokelimbs() {
 # what reaches the server is a usercmd with the button held. Both halves are
 # asserted, and the short press is the one that fails on the behaviour this
 # replaces.
+# A sky that moves. The engine has always been able to draw a cloud layer on a
+# dome above the box - skyParms takes a cloud height and a sky shader with
+# stages draws them there - and nothing in this fixture ever asked, so the path
+# ran every frame of every run and built nothing. It is also the whole of the
+# complaint about Jedi Outcast's sky: twenty-three sky shaders and not a stage
+# among them.
+stage_smokeskyclouds() {
+    JKX_SMOKE_SKYCLOUDS=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SKYCLOUDS_DISPLAY:-:96}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokecutscene() {
     JKX_SMOKE_CUTSCENE=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_CUTSCENE_DISPLAY:-:94}" \

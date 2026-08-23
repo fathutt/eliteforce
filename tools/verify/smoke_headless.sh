@@ -189,6 +189,24 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
         --script jkx_lost >/dev/null
 fi
 
+# A SKY THAT MOVES, on a path the engine has always had and this bench had never
+# run.
+#
+# skyParms takes a cloud height, and a sky shader with stages draws them on a
+# dome at that height: R_BuildCloudData builds the geometry and the ordinary
+# stage iterator draws it, so tcMod animates it. Nothing here ever asked - the
+# fixture sky is a box, and a box has no stages - so R_BuildCloudData ran every
+# frame of every run and returned without building anything.
+#
+# Its own map rather than the shared one, because the sky in jkx_room2 is what
+# three other checks read to say which face is on screen and which way up, and
+# half covering all six with a moving layer would answer those differently for
+# no reason connected to what they ask.
+if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_clouds.bsp" \
+        --shader textures/jkx/wide --sky textures/jkx/skyclouds >/dev/null
+fi
+
 # Who the story is going to want back in one piece.
 #
 # Cut Tavion's head off with g_saberRealisticCombat on and the cutscene that
@@ -2153,6 +2171,11 @@ python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/seam1.md3" --frames 1 >/
 # The sky room's floor carries a texture wider than the renderer used to keep.
 # See the shader, and the require below.
 python3 "$HERE/make_test_sky.py" --wide "$RUN/base/textures/jkx/wide.tga" >/dev/null
+
+# The cloud layer, written for every run because it is one small file and a lane
+# that has to remember to generate its own textures is a lane that one day does
+# not.
+python3 "$HERE/make_test_sky.py" --clouds "$RUN/base/textures/jkx/clouds.tga" >/dev/null
 # Both rooms are generated. jkx_room.bsp used to be a committed copy of this
 # generator's output, and the two drifted the moment the generator learned to
 # write a light grid: the run kept loading a map without one and the check for it
@@ -2903,6 +2926,29 @@ fi
 # skipped the scene outright, so the short-press check fails on the behaviour
 # this replaces. The long-hold check alone would pass on a version that had
 # simply kept the old tap.
+if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
+    # TWO FRAMES A KNOWN TIME APART, facing the sky wall. The fixture's sky is a
+    # wall across the end of the room, so nothing has to look up - which is just
+    # as well, since setviewpos takes a yaw and no pitch.
+    #
+    # Sixty frames between them at thirty a second is two seconds of game time,
+    # and at 0.06 of the texture a second the bands move a little over an eighth
+    # of their own width. Enough to measure, not so much that a band lands where
+    # its neighbour was and the two frames come out identical.
+    {
+        echo "wait 60"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 90"
+        echo "screenshot_tga jkx_clouds_a"
+        echo "wait 60"
+        echo "screenshot_tga jkx_clouds_b"
+        echo "wait 20"
+    } > "$RUN/base/jkx_clouds.cfg"
+
+    INMAP_STEP+=( +wait 20 +map jkx_clouds +exec jkx_clouds.cfg +wait 260
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     {
         echo "wait 40"
@@ -4477,6 +4523,50 @@ fi
 # Outcast reads ext_data/NPCs.cfg and spells it "tavion", and neither sees the
 # other's copy. So a class that stopped parsing in one game fails here rather
 # than quietly turning that game's half of the lane into nothing.
+# THE SKY MOVED, and it drew at all.
+#
+# Two claims, and each fails on its own kind of nothing:
+#
+#   the layer is THERE - counted by its own colour, which is on none of the six
+#   faces of the box behind it, so this says the LAYER drew rather than that the
+#   sky did. With a sky shader that has no stages, which is what this fixture
+#   had until now and what all twenty-three of Jedi Outcast's have, the count is
+#   zero;
+#
+#   and it MOVED between two frames two seconds of game time apart. A layer
+#   drawn once and left alone answers the first claim perfectly.
+#
+# The change is measured over the sky wall and nowhere else - the room's floor
+# and walls are in frame too and they are not supposed to move.
+if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
+    SHOT_DIR="$RUN/home/base/screenshots"
+
+    if [ ! -f "$SHOT_DIR/jkx_clouds_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_clouds_b.tga" ]; then
+        report "the sky was not photographed twice, so nothing here was checked"
+    else
+        if ! python3 "$HERE/tga_has_colour.py" \
+                "$SHOT_DIR/jkx_clouds_a.tga" "255,128,0:2000"; then
+            report "the cloud layer is not in the frame at all - a sky shader with stages drew none of them"
+        fi
+
+        if ! python3 "$HERE/tga_diff_where.py" \
+                "$SHOT_DIR/jkx_clouds_a.tga" "$SHOT_DIR/jkx_clouds_b.tga" \
+                0.0,0.0,1.0,1.0 2000; then
+            report "the cloud layer did not move in two seconds, so tcMod is not reaching it"
+        fi
+
+        # AND IT IS A LAYER, not a repaint. The face behind it is still in the
+        # frame - measured at 173564 pixels of the box's green beside 262629 of
+        # the layer's orange - which is what "half transparent" has to mean and
+        # what an opaque cloud texture would quietly take away. Every other sky
+        # check in this bench reads the marks on those faces.
+        if ! python3 "$HERE/tga_has_colour.py" \
+                "$SHOT_DIR/jkx_clouds_a.tga" "0,153,0:20000"; then
+            report "the sky box is not visible behind the cloud layer, so the layer is covering it rather than sitting on it"
+        fi
+    fi
+fi
+
 # The cutscene ended because a key was HELD.
 #
 # The engine says so itself - "cinematic skip: the use button was held for N

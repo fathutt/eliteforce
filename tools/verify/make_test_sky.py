@@ -22,6 +22,7 @@ colour comes near.
 
     make_test_sky.py <dir> <basename>     writes <basename>_{rt,bk,lf,ft,up,dn}.tga
     make_test_sky.py --mask <path.tga>    writes one greyscale ramp
+    make_test_sky.py --clouds <path.tga>  writes a tiling cloud layer with alpha
 
 The mask is not a sky face. It is the screen-wipe mask the renderer looks for at
 textures/common/dissolve, and it lives here because it is the same Targa writer
@@ -156,12 +157,86 @@ def wide_pixels():
     return [[(255, 255, 255)] * WIDE_W for _ in range(WIDE_H)]
 
 
+
+# The cloud layer, and it is the first thing in this fixture with an alpha
+# channel that means anything.
+#
+# skyParms takes a cloud height, and a sky shader with STAGES draws them on a
+# dome above the box - R_BuildCloudData, then the ordinary stage iterator, which
+# means any tcMod animates them. That whole path had never executed on this
+# bench, because the fixture sky is a box with no stages at all. Jedi Outcast
+# ships twenty-three sky shaders and not one of them has a stage, which is
+# exactly the complaint: its sky does not move.
+#
+# WHAT THIS HAS TO SURVIVE, and each answers a way the lane could pass on
+# nothing:
+#
+#   it tiles. The layer scrolls, so a pattern that does not meet itself at the
+#   edge shows a seam crossing the sky, and a seam is a moving feature - the
+#   movement check would pass on a defect. The period divides the size, by
+#   construction rather than by eye;
+#
+#   it has hard edges. What the lane measures is how many pixels changed
+#   between two frames a known time apart, and a soft cloud moving one texel
+#   changes every pixel a little and none of them enough;
+#
+#   it is half transparent. A layer that covers the box completely is
+#   indistinguishable from a box painted with clouds, and the marks on the
+#   fixture's faces - which is how every other sky check knows which face it is
+#   looking at - would disappear underneath it;
+#
+#   and its colour is its own. Orange is on none of the six faces, so counting
+#   that one colour says the LAYER drew rather than that the sky did.
+CLOUD_SIZE = 64
+CLOUD_RGB = (255, 128, 0)
+CLOUD_BANDS = 4         # divides CLOUD_SIZE, so the diagonal meets itself
+
+
+def cloud_pixels():
+    """Diagonal bands, opaque where they fall and clear between them."""
+    period = CLOUD_SIZE // CLOUD_BANDS
+    rows = []
+    for y in range(CLOUD_SIZE):
+        row = []
+        for x in range(CLOUD_SIZE):
+            # (x + y) rather than x, so the bands run diagonally and a scroll in
+            # either axis moves them. A vertical band and a vertical scroll
+            # produce a picture that does not change at all.
+            lit = ((x + y) % period) < (period // 2)
+            row.append(CLOUD_RGB + (255,) if lit else (0, 0, 0, 0))
+        rows.append(row)
+    return rows
+
+
+def write_tga32(path, rows):
+    """Uncompressed 32-bit Targa, bottom-up, blue-green-red-alpha."""
+    header = struct.pack("<3B2HB4H2B",
+                         0, 0, 2,
+                         0, 0, 0,
+                         0, 0, CLOUD_SIZE, CLOUD_SIZE,
+                         32, 8)      # 8 bits of it are alpha
+    body = bytearray()
+    for y in range(CLOUD_SIZE - 1, -1, -1):
+        for r, g, b, a in rows[y]:
+            body += bytes((b, g, r, a))
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(bytes(body))
+
 def main(argv):
     if len(argv) >= 3 and argv[1] == "--wide":
         path = argv[2]
         os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
         write_tga_size(path, wide_pixels(), WIDE_W, WIDE_H)
         print("%s: %dx%d, past the old 2048 ceiling" % (path, WIDE_W, WIDE_H))
+        return 0
+
+    if len(argv) >= 3 and argv[1] == "--clouds":
+        path = argv[2]
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        write_tga32(path, cloud_pixels())
+        print("%s: %dx%d cloud layer, rgb%s, %d bands"
+              % (path, CLOUD_SIZE, CLOUD_SIZE, CLOUD_RGB, CLOUD_BANDS))
         return 0
 
     if len(argv) >= 3 and argv[1] == "--mask":
@@ -173,7 +248,7 @@ def main(argv):
 
     if len(argv) < 3:
         print("usage: %s <dir> <basename> | --mask <path.tga> "
-              "| --wide <path.tga>" % argv[0],
+              "| --wide <path.tga> | --clouds <path.tga>" % argv[0],
               file=sys.stderr)
         return 2
 

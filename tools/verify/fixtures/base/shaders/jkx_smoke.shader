@@ -53,6 +53,38 @@ textures/jkx/sky
 	skyParms textures/jkx/sky 512 -
 }
 
+// The same box with a CLOUD LAYER on it, and the layer is the point.
+//
+// skyParms takes a cloud height between the two box names, and a sky shader with
+// stages draws those stages on a dome at that height - R_BuildCloudData builds
+// the geometry and the ordinary stage iterator draws it, so tcMod animates it
+// like anything else. The engine has always been able to do this. Nothing in
+// this fixture ever asked, so the whole path had never run: the sky above was a
+// box and a box has no stages.
+//
+// It matters beyond the bench. Jedi Outcast ships twenty-three sky shaders and
+// not one of them has a stage - which is the whole of "the sky in Outcast is
+// dead". Jedi Academy has three.
+//
+// A SEPARATE MATERIAL rather than stages added to the one above: every other sky
+// check in this bench is about which face is on screen and which way up, and a
+// half-covering layer over all of them would answer those questions differently
+// for no reason connected to what they ask.
+textures/jkx/skyclouds
+{
+	surfaceparm sky
+	surfaceparm nolightmap
+	surfaceparm noimpact
+	skyParms textures/jkx/sky 512 -
+	{
+		map textures/jkx/clouds
+		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+		// Both axes, and neither of them zero: a diagonal band scrolled along
+		// its own direction produces a picture that does not change.
+		tcMod scroll 0.06 0.025
+	}
+}
+
 // The floor of the sky room, and the only reason it is a file rather than
 // $whiteimage is its size: 4096 texels wide, which is past the 2048 the
 // renderer used to clamp every texture to. Under the old ceiling the loader
