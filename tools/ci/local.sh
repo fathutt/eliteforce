@@ -7,6 +7,20 @@
 # ragdoll debug callbacks - dead code in every build anyone had run - stayed
 # broken across three pushes.
 #
+# TWO RUNS, NOT ONE.
+#
+#   local.sh          the lanes: the whole tree in Release, the unit tests, the
+#                     policy gates and every headless engine run
+#   local.sh full     all of that plus the heavy builds - Debug, the MinGW
+#                     cross-build, the sanitizer build and its run
+#
+# Split after measuring: those four cost 1446 s of an 8070 s run, and not one of
+# them is a lane. What they catch is build-level, and it does not change between
+# two edits to a lane or to gamecode. The rule for when to run "full" is the same
+# as for bundles: before anything is called verified, and when a large theme is
+# closed. Named stages still work - "local.sh smokelimbs smokejo" runs those two
+# and nothing else, which is the right thing after a small change.
+#
 # What it covers:
 #   policy      the ascii, layering, interface, source-list, string, cvar and
 #               per-game-branch gates, the MSVC dialect traps, and actionlint
@@ -93,9 +107,27 @@ JOBS="${JOBS:-$(nproc)}"
 # network error in a run that was otherwise green.
 export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
+# The heavy builds, kept apart from the lanes on purpose.
+#
+# Four stages cost 1446 s of a 8070 s run and not one of them is a lane: a
+# cross-compile for Windows, a sanitizer build and its run, and a debug build.
+# What they catch is build-level - a warning that is an error somewhere else, an
+# overflow the sanitizer sees - and none of it changes between two edits to a
+# lane or to gamecode. Running them on every check of a screenshot is
+# twenty-one minutes spent on a question nobody asked.
+#
+# So: "local.sh" runs the lanes, "local.sh full" runs everything, and the rule
+# is the same one as for bundles - full before anything is called verified, and
+# before a large theme is closed.
+BUILD_STAGES=( windows sanitizers debug smokesan )
+
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( "${LANE_STAGES[@]}" )
+elif [ "${#STAGES[@]}" -eq 1 ] && [ "${STAGES[0]}" = "full" ]; then
+    STAGES=( "${LANE_STAGES[@]}" "${BUILD_STAGES[@]}" )
 fi
 
 failed=()

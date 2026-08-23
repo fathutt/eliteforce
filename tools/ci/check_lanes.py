@@ -95,11 +95,22 @@ PAIRS = {
 
 
 def local_stages():
+    """Both halves of the default run: the lanes and the heavy builds.
+
+    They are two lists because they are run at two different moments - the
+    lanes on every change, the builds before anything is called verified - but
+    the rule that every one of them has a step in CI is the same for both, and
+    a stage that fell out of the lane list into nothing would otherwise stop
+    being checked here without anybody noticing.
+    """
     text = open(LOCAL, encoding="utf-8").read()
-    match = re.search(r"^    STAGES=\(([^\n]*)\)", text, re.M)
-    if not match:
-        raise SystemExit("local.sh: could not find the default STAGES list")
-    return match.group(1).split()
+    stages = []
+    for name in ("LANE_STAGES", "BUILD_STAGES"):
+        match = re.search(r"^%s=\(([^\n]*)\)" % name, text, re.M)
+        if not match:
+            raise SystemExit("local.sh: could not find %s" % name)
+        stages += match.group(1).split()
+    return stages
 
 
 def workflow_steps():

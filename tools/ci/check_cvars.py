@@ -95,6 +95,14 @@ DIFFERENT_ON_PURPOSE = {
         "different value vocabulary per game: m/f in Academy, male/female in "
         "Outcast, and they index different things",
 
+    # It lists NPC files, and the two games do not have the same cast. Alora
+    # and Chewbacca are Academy's and appear in no Outcast level; Rosh and
+    # Galak are named in both. A single list would name people one of the two
+    # games has never heard of, which is not a stricter setting, it is a
+    # misleading one.
+    "g_dismemberStoryTypes":
+        "names NPC files, and the two games have different casts",
+
     # Each game's own head-up display file, by name.
     "cg_hudFiles":
         "names the game's own hud definition, which is a different file",
