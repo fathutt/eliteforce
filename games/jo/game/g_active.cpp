@@ -1216,13 +1216,20 @@ ClientCinematicThink
 
 Whether the player has asked, this frame, for the cutscene to end.
 
-HELD, NOT PRESSED. Raven's version fired on the rising edge of the use
-button - one tap and the scene runs off at a hundred times speed - which is
-what every accidental brush against the key did too. A cutscene is the one
-place in the game where the player is not touching the controls on purpose,
-so the odds of a stray press are at their highest exactly where the cost of
-one is highest. Modern games ask for the key to be held for the best part of
-a second, and that is what this does.
+HELD, NOT PRESSED, AND SPACE RATHER THAN USE. Raven's version fired on the
+rising edge of the use button - one tap and the scene runs off at a hundred
+times speed - which is what every accidental brush against the key did too. A
+cutscene is the one place in the game where the player is not touching the
+controls on purpose, so the odds of a stray press are at their highest
+exactly where the cost of one is highest.
+
+It reads upmove rather than a key, and that is not a compromise, it is where
+the line between the two halves of the engine falls: the game is handed a
+usercmd, which carries movement and buttons, and never a keyboard. Upmove is
+the jump key, space by default and rebindable to whatever the player prefers
+- so "hold space" is what a player does and "hold jump" is what the code can
+see. The video half, which lives in the client, reads the space key by name,
+because there it can.
 
 Rearmed only by a release, and that is not tidiness. Once skipping starts the
 timescale is a hundred, so level time runs a hundred times faster, and a
@@ -1244,7 +1251,7 @@ static qboolean ClientCinematicThink( gclient_t *client ) {
 	client->oldbuttons = client->buttons;
 	client->buttons = client->usercmd.buttons;
 
-	if ( !( client->buttons & BUTTON_USE ) )
+	if ( client->usercmd.upmove <= 0 )
 	{//let go: forget how long it was held, and allow the next hold to count
 		cinematicHoldStart = 0;
 		cinematicHoldArmed = qtrue;
@@ -1270,7 +1277,7 @@ static qboolean ClientCinematicThink( gclient_t *client ) {
 	// Said out loud, because "the cutscene did not end" has two causes that
 	// look identical from outside: the key was not held long enough, and the
 	// hold was not noticed at all.
-	gi.Printf( "cinematic skip: the use button was held for %i ms\n",
+	gi.Printf( "cinematic skip: the jump key was held for %i ms\n",
 		level.time - cinematicHoldStart );
 
 	cinematicHoldStart = 0;

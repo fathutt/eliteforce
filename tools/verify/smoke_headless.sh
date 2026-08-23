@@ -2893,10 +2893,10 @@ fi
 # THE CUTSCENE IS REAL, not simulated. cam_enable is a cgame console command
 # that puts the client in camera mode - the same in_camera the game reads to
 # decide that the player is watching rather than playing - so the code under
-# test is the shipped path and not a stand-in for it. +use and -use are the
-# ordinary bind commands, so what reaches the server is a usercmd with
-# BUTTON_USE held for as long as the config holds it, which is exactly what a
-# finger does.
+# test is the shipped path and not a stand-in for it. +moveup and -moveup are
+# the ordinary bind commands behind the space bar, so what reaches the server is
+# a usercmd with upmove held for as long as the config holds it, which is
+# exactly what a finger on space does.
 #
 # BOTH HALVES, and the short one is the half that matters. A tap that does
 # nothing is the whole point of the change: with the old code the first press
@@ -2909,18 +2909,18 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "cam_enable"
         echo "wait 40"
         # A quarter of the threshold, held and let go. Nothing may happen.
-        echo "+use"
+        echo "+moveup"
         echo "wait 6"
-        echo "-use"
+        echo "-moveup"
         echo "wait 40"
         echo "echo JKX CUTSCENE TAP DONE"
         echo "wait 20"
         # And now longer than the threshold. 800 ms at thirty frames a second
         # is twenty-four frames; sixty is comfortably past it and still short
         # enough that a slow machine does not turn the lane into a timeout.
-        echo "+use"
+        echo "+moveup"
         echo "wait 60"
-        echo "-use"
+        echo "-moveup"
         echo "wait 40"
         echo "cam_disable"
         echo "wait 20"
@@ -4479,10 +4479,10 @@ fi
 # prints a marker of its own when it is over, so a skip line BEFORE that marker
 # is a tap that skipped, which is the behaviour being removed.
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
-    require "cinematic skip: the use button was held for"
+    require "cinematic skip: the jump key was held for"
 
     TAP_LINE=$( grep -n "JKX CUTSCENE TAP DONE" "$RUN/run.log" | head -1 | cut -d: -f1 )
-    SKIP_LINE=$( grep -n "cinematic skip: the use button was held" "$RUN/run.log" \
+    SKIP_LINE=$( grep -n "cinematic skip: the jump key was held" "$RUN/run.log" \
                  | head -1 | cut -d: -f1 )
     if [ -z "$TAP_LINE" ]; then
         report "the short press never happened, so nothing here was checked"
@@ -4694,6 +4694,56 @@ fi
 # version of the new one put every element twenty units up and to the left.
 require 'hud layout: '
 forbid 'disagrees for'
+
+# WHERE EVERY MAP LOAD SPENT ITS TIME, and it costs this run nothing: the loads
+# are already happening, and the report is a line the engine prints when one
+# ends.
+#
+# The number checked is one report per map load. That catches the two ways this
+# instrument can rot without anybody noticing - a transition that stops
+# reporting, and a report that fires twice for one load - and it is the pair of
+# claims that matter, because the instrument exists to compare ONE load against
+# another. A phase table that is silently missing the transitions is worse than
+# no table at all: the loads it does describe look like the whole story.
+#
+# The phase names are required by name rather than counted, so a phase that
+# stops being timed is named in the failure instead of showing up as a number
+# that got smaller.
+# Counted against the gamecode starting rather than against "Server: <name>",
+# and the difference is a map in this very fixture: jkx_smoke.bsp is truncated
+# on purpose, so the server announces it, the collision reader refuses it and
+# the level never happens. It prints a Server: line and no report, correctly,
+# and a check written against Server: lines would call that a missing report
+# for ever.
+LOAD_REPORTS=$( grep -c -- '----- where the load went -----' "$RUN/run.log" || true )
+MAP_LOADS=$( grep -c -- '------- Game Initialization -------' "$RUN/run.log" || true )
+
+if [ "$MAP_LOADS" -lt 1 ]; then
+    report "no map was loaded at all, so the load timings could not be checked"
+elif [ "$LOAD_REPORTS" != "$MAP_LOADS" ]; then
+    report "the engine loaded $MAP_LOADS map(s) and said where the time went \
+$LOAD_REPORTS time(s); it is one report per load"
+fi
+
+for phase in \
+    'clearing the last level' \
+    'reading the collision tree' \
+    'starting the gamecode and spawning entities' \
+    'settling the first frames' \
+    'baseline and connecting the client' \
+    'starting cgame' \
+    'uploading images and paging memory in'
+do
+    require "load phase .*  $phase"
+done
+
+# And the total is a number rather than a zero. A table of phases that all
+# measure nothing is what a broken clock produces, and every individual phase
+# is legitimately zero on a fixture this small - so the claim has to be made
+# about the whole load, which is not.
+if ! grep -qE 'load total +[1-9][0-9]* ms' "$RUN/run.log"; then
+    report "every map load measured zero milliseconds, which is not a load"
+fi
 
 # ONCE PER RENDERER, not once per lookup.
 #

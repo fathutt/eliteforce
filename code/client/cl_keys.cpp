@@ -1181,20 +1181,25 @@ void CL_KeyDownEvent( int key, unsigned time )
 		return;
 	}
 
-	// A key held ends a video, a key tapped does not.
+	// SPACE, HELD, ends a video. Nothing else does.
 	//
-	// This used to stop the film on the way down of ANY key, and it is the one
-	// moment in the game when the player is not deliberately touching the
-	// controls - so a hand resting on the keyboard, a controller in a lap, a
-	// cat, all cost the same thing: the scene the player came for. Held, the
-	// accident stops being possible and the deliberate act still costs less
-	// than a second. SCR_RunCinematic does the counting; here we only note
-	// which key it was and when it went down.
+	// Two changes from what was here, and each was a way to lose the scene the
+	// player came for. It stopped the film on the way down of ANY key - a hand
+	// resting on the keyboard, a cat, a mouse button brushed while reaching for
+	// a drink - and it stopped it on a press rather than a hold, so one touch
+	// was all it took. This is the one moment in the game when nobody is
+	// deliberately holding the controls, which is exactly when a stray press is
+	// most likely and costs the most.
 	//
-	// The set of keys is unchanged - still any of them - because binding this
-	// to the space bar by name would take it away from every gamepad and every
-	// keyboard layout that does not have one where this one does.
-	if ( ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic()) && !Key_GetCatcher() )
+	// One key by name: space exists on every keyboard this ships to, and the
+	// prompt a player is used to reading says space. SCR_RunCinematic does the
+	// counting; here we only note that it went down and when.
+	//
+	// Everything else that is not space falls through to its ordinary binding,
+	// which is what it did before a cinematic ever existed.
+	if ( key == A_SPACE
+		&& ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic())
+		&& !Key_GetCatcher() )
 	{
 		if ( kg.keys[keynames[key].upper].repeats == 1 )
 		{//the frame it went down, not every repeat the driver sends after
@@ -1267,7 +1272,10 @@ void CL_KeyUpEvent( int key, unsigned time )
 	}
 
 	// Let go before the film ended: the count starts again from nothing.
-	CL_CinematicHoldEnded( key );
+	if ( key == A_SPACE )
+	{
+		CL_CinematicHoldEnded( key );
+	}
 
 	// don't process key-up events for the console key
 	if ( key == A_CONSOLE || ( key == A_ESCAPE && kg.keys[A_SHIFT].down ) )
