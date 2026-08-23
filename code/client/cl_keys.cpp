@@ -1181,12 +1181,26 @@ void CL_KeyDownEvent( int key, unsigned time )
 		return;
 	}
 
-	// keys can still be used for bound actions
+	// A key held ends a video, a key tapped does not.
+	//
+	// This used to stop the film on the way down of ANY key, and it is the one
+	// moment in the game when the player is not deliberately touching the
+	// controls - so a hand resting on the keyboard, a controller in a lap, a
+	// cat, all cost the same thing: the scene the player came for. Held, the
+	// accident stops being possible and the deliberate act still costs less
+	// than a second. SCR_RunCinematic does the counting; here we only note
+	// which key it was and when it went down.
+	//
+	// The set of keys is unchanged - still any of them - because binding this
+	// to the space bar by name would take it away from every gamepad and every
+	// keyboard layout that does not have one where this one does.
 	if ( ( cls.state == CA_CINEMATIC || CL_IsRunningInGameCinematic()) && !Key_GetCatcher() )
 	{
-		SCR_StopCinematic(qtrue);
+		if ( kg.keys[keynames[key].upper].repeats == 1 )
+		{//the frame it went down, not every repeat the driver sends after
+			CL_CinematicHoldBegan( key );
+		}
 		return;
-//		key = A_ESCAPE;
 	}
 
 	// escape is always handled special
@@ -1251,6 +1265,9 @@ void CL_KeyUpEvent( int key, unsigned time )
 		kg.anykeydown = qfalse;
 		kg.keyDownCount = 0;
 	}
+
+	// Let go before the film ended: the count starts again from nothing.
+	CL_CinematicHoldEnded( key );
 
 	// don't process key-up events for the console key
 	if ( key == A_CONSOLE || ( key == A_ESCAPE && kg.keys[A_SHIFT].down ) )

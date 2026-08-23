@@ -2112,9 +2112,69 @@ void SCR_DrawCinematic (void)
 	}
 }
 
+// Which key is being held to end the film, and since when.
+//
+// One key at a time: the second one pressed replaces the first, which is what
+// somebody rolling their hand across the keyboard means, and it is also the
+// only reading that does not need a table. Real time rather than level time -
+// there is no level.
+static int	cinHoldKey  = -1;
+static int	cinHoldSince = 0;
+
+void CL_CinematicHoldBegan( int key )
+{
+	cinHoldKey = key;
+	cinHoldSince = cls.realtime;
+}
+
+void CL_CinematicHoldEnded( int key )
+{
+	if ( key == cinHoldKey )
+	{
+		cinHoldKey = -1;
+		cinHoldSince = 0;
+	}
+}
+
+void CL_CinematicHoldForget( void )
+{
+	cinHoldKey = -1;
+	cinHoldSince = 0;
+}
+
+// How far through the hold the player is, 0 to 1, for whoever draws it.
+// Zero when nothing is held, which is also what an indicator wants.
+float CL_CinematicHoldFraction( void )
+{
+	int need;
+
+	if ( cinHoldKey < 0 )
+	{
+		return 0.0f;
+	}
+	need = cl_cinematicSkipHold->integer;
+	if ( need <= 0 )
+	{
+		return 1.0f;
+	}
+	return (float)( cls.realtime - cinHoldSince ) / (float)need;
+}
+
 void SCR_RunCinematic (void)
 {
 	CL_CheckPendingCinematic();
+
+	// Held long enough? Then the film ends. Counted here rather than in the key
+	// handler because a key going down is one event and a key being held is a
+	// duration, and only something that runs every frame can measure one.
+	if ( cinHoldKey >= 0 && CL_CinematicHoldFraction() >= 1.0f )
+	{
+		Com_Printf( "cinematic skip: a key was held for %i ms\n",
+			cls.realtime - cinHoldSince );
+		CL_CinematicHoldForget();
+		SCR_StopCinematic( qtrue );
+		return;
+	}
 
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES) {
 		e_status Status = CIN_RunCinematic(CL_handle);

@@ -55,6 +55,7 @@ cvar_t	*cl_avidemo;
 cvar_t	*cl_pano;
 cvar_t	*cl_panoNumShots;
 cvar_t	*cl_skippingcin;
+cvar_t	*cl_cinematicSkipHold;
 cvar_t	*cl_endcredits;
 
 cvar_t	*cl_freelook;
@@ -1161,6 +1162,11 @@ void CL_Init( void ) {
 	cl_pano = Cvar_Get ("pano", "0", 0);
 	cl_panoNumShots= Cvar_Get ("panoNumShots", "10", CVAR_ARCHIVE_ND);
 	cl_skippingcin = Cvar_Get ("skippingCinematic", "0", CVAR_ROM);
+	// How long a key has to be held to end a cutscene. One name for one number:
+	// the gamecode registers the same cvar for the camera cutscenes it drives,
+	// because whether the scene is a film or a camera is not something the
+	// player knows or should have to.
+	cl_cinematicSkipHold = Cvar_Get ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE);
 	cl_endcredits = Cvar_Get ("cg_endcredits", "0", 0);
 
 	cl_yawspeed = Cvar_Get ("cl_yawspeed", "140", CVAR_ARCHIVE_ND);

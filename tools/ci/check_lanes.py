@@ -75,6 +75,8 @@ PAIRS = {
     "smoketurn":            "Turning on the spot, with and without turn animations",
     "smokelimbs":           "Who the story wants back in one piece",
     "smokejolimbs":         "Who the story wants back in one piece, in Outcast",
+    "smokecutscene":        "A cutscene ended by holding a key, not tapping one",
+    "smokejocutscene":      "A cutscene ended by holding a key, in Outcast",
     "smokegoggles":         "The light amplification goggles",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",

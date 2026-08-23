@@ -2888,6 +2888,47 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                   +exec jkx_rmlload.cfg +wait 120 )
 fi
 
+# Ending a cutscene by holding a key rather than by tapping one.
+#
+# THE CUTSCENE IS REAL, not simulated. cam_enable is a cgame console command
+# that puts the client in camera mode - the same in_camera the game reads to
+# decide that the player is watching rather than playing - so the code under
+# test is the shipped path and not a stand-in for it. +use and -use are the
+# ordinary bind commands, so what reaches the server is a usercmd with
+# BUTTON_USE held for as long as the config holds it, which is exactly what a
+# finger does.
+#
+# BOTH HALVES, and the short one is the half that matters. A tap that does
+# nothing is the whole point of the change: with the old code the first press
+# skipped the scene outright, so the short-press check fails on the behaviour
+# this replaces. The long-hold check alone would pass on a version that had
+# simply kept the old tap.
+if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
+    {
+        echo "wait 40"
+        echo "cam_enable"
+        echo "wait 40"
+        # A quarter of the threshold, held and let go. Nothing may happen.
+        echo "+use"
+        echo "wait 6"
+        echo "-use"
+        echo "wait 40"
+        echo "echo JKX CUTSCENE TAP DONE"
+        echo "wait 20"
+        # And now longer than the threshold. 800 ms at thirty frames a second
+        # is twenty-four frames; sixty is comfortably past it and still short
+        # enough that a slow machine does not turn the lane into a timeout.
+        echo "+use"
+        echo "wait 60"
+        echo "-use"
+        echo "wait 40"
+        echo "cam_disable"
+        echo "wait 20"
+    } > "$RUN/base/jkx_cutscene.cfg"
+
+    INMAP_STEP+=( +wait 20 +exec jkx_cutscene.cfg +wait 240 )
+fi
+
 if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
     # Three readings of the same five characters, differing only by what is in
     # force between them. The first is the ordinary game. The second is the
@@ -4427,6 +4468,29 @@ fi
 # Outcast reads ext_data/NPCs.cfg and spells it "tavion", and neither sees the
 # other's copy. So a class that stopped parsing in one game fails here rather
 # than quietly turning that game's half of the lane into nothing.
+# The cutscene ended because a key was HELD.
+#
+# The engine says so itself - "cinematic skip: the use button was held for N
+# ms" - because a cutscene that did not end has two causes that look identical
+# from outside: the key was not held long enough, and the hold was not noticed
+# at all. The line carries the number, so the two are told apart by reading it.
+#
+# The order of the two checks is the assertion: the tap happens first and
+# prints a marker of its own when it is over, so a skip line BEFORE that marker
+# is a tap that skipped, which is the behaviour being removed.
+if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
+    require "cinematic skip: the use button was held for"
+
+    TAP_LINE=$( grep -n "JKX CUTSCENE TAP DONE" "$RUN/run.log" | head -1 | cut -d: -f1 )
+    SKIP_LINE=$( grep -n "cinematic skip: the use button was held" "$RUN/run.log" \
+                 | head -1 | cut -d: -f1 )
+    if [ -z "$TAP_LINE" ]; then
+        report "the short press never happened, so nothing here was checked"
+    elif [ -n "$SKIP_LINE" ] && [ "$SKIP_LINE" -lt "$TAP_LINE" ]; then
+        report "a press shorter than cl_cinematicSkipHold ended the cutscene, which is the behaviour this replaces"
+    fi
+fi
+
 if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
     for tag in plain realistic; do
         require "dismemberable $tag: jkx cut"

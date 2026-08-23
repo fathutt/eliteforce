@@ -796,6 +796,24 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A cutscene ends when a key is held for the best part of a second, not
+      # when one is tapped. The cutscene is real - cam_enable is the shipped
+      # console command for the same camera mode a scripted scene uses - and
+      # the button arrives as a usercmd, held, through the ordinary bind. The
+      # short press is the half that fails on the behaviour this replaces.
+      - name: A cutscene ended by holding a key, not tapping one
+        env:
+          JKX_SMOKE_CUTSCENE: '1'
+          JKX_SMOKE_DISPLAY: ':94'
+        run: bash tools/verify/smoke_headless.sh build
+
+      - name: A cutscene ended by holding a key, in Outcast
+        env:
+          JKX_SMOKE_GAME: 'jo'
+          JKX_SMOKE_CUTSCENE: '1'
+          JKX_SMOKE_DISPLAY: ':95'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map the renderer generates from the albedo. Latched, off by
       # default, and no material here had ever been in a position to use it -
       # so the compute path had never run. Measured on a character lit from the

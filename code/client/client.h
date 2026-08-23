@@ -295,6 +295,7 @@ extern	refexport_t		re;		// interface to refresh .dll
 // cvars
 //
 extern	cvar_t	*cl_nodelta;
+extern	cvar_t	*cl_cinematicSkipHold;
 extern	cvar_t	*cl_debugMove;
 extern	cvar_t	*cl_noprint;
 extern	cvar_t	*cl_timegraph;
@@ -436,6 +437,14 @@ void SCR_FillFrameMargins( void );
 void SCR_DrawCinematic (void);
 void SCR_RunCinematic (void);
 void SCR_StopCinematic( qboolean bAllowRefusal = qfalse );
+
+// A cutscene ends when a key is HELD, not when one is tapped. The key handler
+// says which key went down and which came up; SCR_RunCinematic does the
+// counting, because a duration cannot be measured by an event.
+void CL_CinematicHoldBegan( int key );
+void CL_CinematicHoldEnded( int key );
+void CL_CinematicHoldForget( void );
+float CL_CinematicHoldFraction( void );
 
 int CIN_PlayCinematic( const char *arg0, int xpos, int ypos, int width, int height, int bits, const char *psAudioFile /* = NULL */);
 e_status CIN_StopCinematic(int handle);

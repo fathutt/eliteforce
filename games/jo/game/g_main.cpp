@@ -162,6 +162,7 @@ cvar_t	*g_subtitles;
 cvar_t	*g_ICARUSDebug;
 cvar_t	*com_buildScript;
 cvar_t	*g_skippingcin;
+cvar_t	*cl_cinematicSkipHold;
 cvar_t	*g_AIsurrender;
 cvar_t	*g_numEntities;
 cvar_t	*g_iscensored;
@@ -563,6 +564,11 @@ void G_InitCvars( void ) {
 	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM );
 	gi.cvar( "gamedate", SOURCE_DATE , CVAR_ROM );
 	g_skippingcin = gi.cvar ("skippingCinematic", "0", CVAR_ROM);
+	// Registered by the client too, under this one name, because it is one
+	// number: how long a key has to be held to end a cutscene. Whether the
+	// cutscene is a video the client is playing or a camera the game is
+	// driving is an implementation detail the player does not have.
+	cl_cinematicSkipHold = gi.cvar ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE);
 
 	// latched vars
 

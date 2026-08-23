@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
@@ -1544,6 +1544,25 @@ stage_smokelimbs() {
 # games read their NPC definitions out of different files with different class
 # spellings, and Outcast is the game whose own scripts say SET_DISMEMBERABLE
 # about Tavion and Desann in the first place.
+# Ending a cutscene by holding a key instead of tapping one. The cutscene is
+# real: cam_enable is the shipped console command that puts the client in the
+# same camera mode a scripted scene uses, and +use is the ordinary bind, so
+# what reaches the server is a usercmd with the button held. Both halves are
+# asserted, and the short press is the one that fails on the behaviour this
+# replaces.
+stage_smokecutscene() {
+    JKX_SMOKE_CUTSCENE=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CUTSCENE_DISPLAY:-:94}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokejocutscene() {
+    JKX_SMOKE_GAME=jo \
+    JKX_SMOKE_CUTSCENE=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_JOCUTSCENE_DISPLAY:-:95}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokejolimbs() {
     JKX_SMOKE_GAME=jo \
     JKX_SMOKE_LIMBS=1 \

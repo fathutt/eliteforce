@@ -1731,19 +1731,70 @@ void ClientTimerActions( gentity_t *ent, int msec ) {
 
 /*
 ====================
-ClientIntermissionThink
+ClientCinematicThink
+
+Whether the player has asked, this frame, for the cutscene to end.
+
+HELD, NOT PRESSED. Raven's version fired on the rising edge of the use
+button - one tap and the scene runs off at a hundred times speed - which is
+what every accidental brush against the key did too. A cutscene is the one
+place in the game where the player is not touching the controls on purpose,
+so the odds of a stray press are at their highest exactly where the cost of
+one is highest. Modern games ask for the key to be held for the best part of
+a second, and that is what this does.
+
+Rearmed only by a release, and that is not tidiness. Once skipping starts the
+timescale is a hundred, so level time runs a hundred times faster, and a
+button still held would clear the threshold again eight milliseconds later
+and toggle the skip straight back off. The state is a file static rather than
+a field on the client because holding a key is not something a saved game can
+be in the middle of.
 ====================
 */
+extern cvar_t	*cl_cinematicSkipHold;
+
+static int		cinematicHoldStart = 0;
+static qboolean	cinematicHoldArmed = qtrue;
+
 static qboolean ClientCinematicThink( gclient_t *client ) {
 	client->ps.eFlags &= ~EF_FIRING;
 
 	// swap button actions
 	client->oldbuttons = client->buttons;
 	client->buttons = client->usercmd.buttons;
-	if ( client->buttons & ( BUTTON_USE ) & ( client->oldbuttons ^ client->buttons ) ) {
-		return( qtrue );
+
+	if ( !( client->buttons & BUTTON_USE ) )
+	{//let go: forget how long it was held, and allow the next hold to count
+		cinematicHoldStart = 0;
+		cinematicHoldArmed = qtrue;
+		return qfalse;
 	}
-	return( qfalse );
+
+	if ( !cinematicHoldArmed )
+	{//still holding the one that already asked
+		return qfalse;
+	}
+
+	if ( !cinematicHoldStart )
+	{//the frame the hold began
+		cinematicHoldStart = level.time;
+		return qfalse;
+	}
+
+	if ( level.time - cinematicHoldStart < cl_cinematicSkipHold->integer )
+	{//not long enough yet
+		return qfalse;
+	}
+
+	// Said out loud, because "the cutscene did not end" has two causes that
+	// look identical from outside: the key was not held long enough, and the
+	// hold was not noticed at all.
+	gi.Printf( "cinematic skip: the use button was held for %i ms\n",
+		level.time - cinematicHoldStart );
+
+	cinematicHoldStart = 0;
+	cinematicHoldArmed = qfalse;
+	return qtrue;
 }
 
 
