@@ -1361,6 +1361,12 @@ void Com_Init( char *commandLine ) {
 		}
 		CL_StartHunkUsers();
 		com_fullyInitialized = qtrue;
+
+		// Last, and where a person looks. Everything above this line can fail
+		// in ways that a missing file explains, so the list of missing files
+		// belongs under them rather than scrolled off above.
+		Com_ReportShippedData();
+
 		Com_Printf ("--- Common Initialization Complete ---\n");
 
 //HACKERY FOR THE DEUTSCH
@@ -1651,6 +1657,110 @@ void Com_LoadPhaseReport( void )
 
 	com_loadStartMsec = 0;
 	com_numLoadPhases = 0;
+}
+
+/*
+=================
+Com_ReportShippedData
+
+What the build ships under base/, and how much of it arrived.
+
+THE DEFECT THIS EXISTS FOR was not in any program. The build produces five
+separate things under base/ - shaders.pak, fonts/, rml/, shaders/ and
+textures/ - and the instructions for assembling a playable folder listed two of
+them. So three never reached the install: the interface documents, our
+materials and our pictures. Nothing complained, because an engine cannot miss
+what it was never told to expect. A sky we had shipped for kejim was simply not
+there, the fonts were not there, and from inside the game every one of those
+looked like a rendering bug rather than a missing file.
+
+The build now writes down what it produced (tools/package/manifest.py) and this
+reads that list back and opens every file on it. The manifest is part of the
+payload like everything else in it, which makes the check self-detecting: if
+the manifest itself did not arrive then none of our data did, and that is what
+this says.
+
+It reports rather than refuses, and deliberately. Every one of these is
+survivable - the engine runs with no interface documents, draws with no
+materials of ours and starts with no pictures of ours - and an engine that
+refuses to start over a missing decoration is worse than one that says what is
+missing. shaders.pak is the exception and it already fails hard on its own, in
+the renderer, where the failure means something.
+
+Retail archives are not listed and not checked here. They are not ours, and
+without them the engine already fails early and clearly.
+=================
+*/
+void Com_ReportShippedData( void )
+{
+	union {
+		char	*c;
+		void	*v;
+	}			manifest;
+	long		size;
+	const char	*line;
+	char		name[MAX_QPATH];
+	int			found = 0, missing = 0;
+	int			i;
+
+	size = FS_ReadFile( "jkx_manifest.txt", &manifest.v );
+	if ( manifest.c == NULL || size <= 0 ) {
+		Com_Printf( S_COLOR_YELLOW "base/jkx_manifest.txt is missing, so none of the "
+			"data this build produces reached this install.\n" );
+		Com_Printf( S_COLOR_YELLOW "  Copy the whole of build/base beside the "
+			"executable, not parts of it - see tools/package/assemble.py.\n" );
+		return;
+	}
+
+	// The first pass counts and the second names, so that an install with
+	// everything in place costs one line rather than twenty.
+	line = manifest.c;
+	while ( *line ) {
+		fileHandle_t	handle = 0;
+
+		for ( i = 0; *line && *line != '\n' && *line != '\r'; line++ ) {
+			if ( i < (int)sizeof( name ) - 1 ) {
+				name[i++] = *line;
+			}
+		}
+		name[i] = '\0';
+
+		while ( *line == '\n' || *line == '\r' ) {
+			line++;
+		}
+
+		if ( !name[0] ) {
+			continue;
+		}
+
+		if ( FS_FOpenFileRead( name, &handle, qfalse ) > 0 ) {
+			FS_FCloseFile( handle );
+			found++;
+			continue;
+		}
+
+		if ( handle ) {
+			FS_FCloseFile( handle );
+		}
+
+		if ( !missing ) {
+			Com_Printf( S_COLOR_YELLOW "----- data this build produced and this "
+				"install does not have -----\n" );
+		}
+		missing++;
+		Com_Printf( S_COLOR_YELLOW "  missing  %s\n", name );
+	}
+
+	FS_FreeFile( manifest.v );
+
+	if ( missing ) {
+		Com_Printf( S_COLOR_YELLOW "%i of %i file(s) we ship are not here. Copy the "
+			"whole of build/base beside the executable\n", missing, found + missing );
+		Com_Printf( S_COLOR_YELLOW "  - see tools/package/assemble.py, which does "
+			"exactly that in one command.\n" );
+	} else {
+		Com_Printf( "all %i file(s) this build ships under base are in place\n", found );
+	}
 }
 
 void Com_Frame( void ) {

@@ -630,6 +630,10 @@ void		Com_LoadPhaseBegin( void );
 void		Com_LoadPhase( const char *name );
 void		Com_LoadPhaseReport( void );
 
+// What the build ships under base/, and how much of it actually arrived.
+// See the block in common.cpp.
+void		Com_ReportShippedData( void );
+
 extern	cvar_t	*com_speeds;
 extern	cvar_t	*com_timescale;
 extern	cvar_t	*com_sv_running;

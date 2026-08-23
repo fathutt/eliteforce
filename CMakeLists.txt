@@ -687,6 +687,12 @@ jkx_add_materials(materials)
 include(Textures)
 jkx_add_textures(textures)
 
+# And a list of everything the four blocks above just produced, so that an
+# install missing three of them says so instead of quietly drawing nothing.
+# See cmake/Manifest.cmake.
+include(Manifest)
+jkx_add_manifest(manifest)
+
 # RmlUi, the interface library the menus are moving to.
 #
 # Fetched rather than vendored, and that is a deliberate exception to the rule

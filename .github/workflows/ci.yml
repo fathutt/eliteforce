@@ -226,28 +226,42 @@ jobs:
         run: sccache --show-stats
         shell: bash
 
-      # The .pdb is in here because it has to sit beside the binary at run
-      # time - dbghelp looks there and nowhere else - so it ships in the same
-      # artifact rather than a separate one nobody would think to download.
+      # THE ARTIFACT IS AN ASSEMBLED FOLDER, not a pattern list over the build
+      # directory, and the difference is what this whole block is about.
       #
-      # Note that "path" is a block scalar: every line in it is a pattern, and
-      # a line starting with "#" is a pattern too, not a comment. Which is why
-      # this paragraph is up here.
+      # A pattern list was what was here, and it was wrong in two ways at once.
+      # It named base/shaders.pak and base/fonts and not the other three things
+      # the build produces, so an install made from it silently had no interface
+      # documents, no materials of ours and no pictures of ours. And
+      # "build/**/*.so" preserves the path it matched, so the game modules
+      # arrived nested three directories deep instead of beside the engine,
+      # where the engine looks for them.
+      #
+      # assemble.py answers both, and it answers them the same way for CI and
+      # for a person on his own machine, which is the point: the artifact is
+      # produced by the command the instructions tell somebody to run.
+      #
+      # The .pdb comes with it because it has to sit beside the binary at run
+      # time - dbghelp looks there and nowhere else.
+      - name: Assemble a folder somebody can run the game from
+        if: matrix.config == 'Release'
+        shell: bash
+        run: |
+          if [ -d "build/${{ matrix.config }}" ]; then
+            BUILDDIR="build/${{ matrix.config }}"
+          else
+            BUILDDIR=build
+          fi
+          python3 tools/package/manifest.py --check "$BUILDDIR/base"
+          python3 tools/package/assemble.py --build "$BUILDDIR" --out dist --quiet
+          python3 tools/package/manifest.py --check dist/base
+
       - uses: actions/upload-artifact@v7
         if: matrix.config == 'Release'
         with:
           name: jkx-${{ runner.os }}
-          path: |
-            build/*.x86_64
-            build/*.exe
-            build/${{ matrix.config }}/*.exe
-            build/${{ matrix.config }}/*.dll
-            build/${{ matrix.config }}/*.pdb
-            build/**/*.so
-            build/**/*.dll
-            build/base/**
-            build/${{ matrix.config }}/base/**
-          if-no-files-found: warn
+          path: dist/**
+          if-no-files-found: error
 
   # ---------------------------------------------------------------------------
   # Logic that has no business needing a GPU to test: the shader pak reader and
@@ -418,7 +432,22 @@ jobs:
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBuildRdVulkan=ON
           cmake --build build --target jkx.x86_64 jagamex86_64 \
-            jogamex86_64 rdsp-vulkan_x86_64 --parallel
+            jogamex86_64 rdsp-vulkan_x86_64 manifest --parallel
+
+      # What this build produced under base/, and one command that turns the
+      # build directory into a folder somebody can run the game from.
+      #
+      # Named explicitly in the build above, and that is the point rather than
+      # housekeeping: this job builds a list of targets rather than everything,
+      # so a data target left off the list is a data target CI never produces -
+      # which is one step away from the failure this whole block exists for.
+      - name: A folder somebody can run the game from
+        run: |
+          python3 tools/package/manifest.py --check build/base
+          python3 tools/package/assemble.py --build build --out dist --quiet
+          python3 tools/package/manifest.py --check dist/base
+          test -f dist/jkx.x86_64
+          ls dist/*game*.so
 
       # No GPU and no retail assets, and neither is needed to answer what this
       # asks: does the engine still draw frames on this renderer, and does the
@@ -849,6 +878,28 @@ jobs:
         env:
           JKX_SMOKE_SHIPSKY: '1'
           JKX_SMOKE_DISPLAY: ':68'
+        run: bash tools/verify/smoke_headless.sh build
+
+      # An install that has some of what the build produced and not the rest.
+      #
+      # This is the failure it was written for, reproduced rather than
+      # described: the run gets the BUILD's manifest, which lists twenty files,
+      # while the run itself has nine of them. The engine has to name the ones
+      # that are absent - naming them is the whole value, since the person this
+      # happened to had no idea anything was missing at all.
+      - name: An install missing three of the five things we ship
+        env:
+          JKX_SMOKE_MANIFEST: '1'
+          JKX_SMOKE_DISPLAY: ':67'
+        run: bash tools/verify/smoke_headless.sh build
+
+      # And the same install seen from further back: no manifest either, so
+      # nothing of ours arrived. The engine must say that, and must not then
+      # list files it has no list of.
+      - name: An install missing all of them
+        env:
+          JKX_SMOKE_MANIFEST: none
+          JKX_SMOKE_DISPLAY: ':66'
         run: bash tools/verify/smoke_headless.sh build
 
       # Which definition of a material wins when two files declare one name.

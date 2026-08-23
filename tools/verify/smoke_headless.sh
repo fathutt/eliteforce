@@ -414,7 +414,22 @@ fi
 # Before the no-materials switch below, not after it. Copied afterwards this
 # would quietly put a material back into the one lane whose whole subject is an
 # installation that has none.
-if [ -d "$BUILD/base/shaders" ]; then
+# THE THREE GROUPS AN INSTALL LOSES. See the manifest block further down.
+#
+# JKX_SMOKE_MANIFEST=1 is a lane about an install that received some of what the
+# build produced and not the rest, so it has to not receive them - and the place
+# to not receive them is here, where they are handed over, rather than by
+# deleting them again afterwards. Deleting afterwards was tried and is wrong for
+# a reason worth writing down: the bench GENERATES its own test art into
+# base/textures/jkx, the same directory ours arrives in, so removing that
+# directory takes the fixture's skies and materials with it and twenty checks
+# fail for a reason that has nothing to do with this lane.
+SHIP_BUILD_DATA=1
+if [ "${JKX_SMOKE_MANIFEST:-0}" = "1" ]; then
+    SHIP_BUILD_DATA=0
+fi
+
+if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/shaders" ]; then
     cp "$BUILD/base/shaders"/*.shader "$RUN/base/shaders/" 2>/dev/null || true
 fi
 
@@ -422,7 +437,7 @@ fi
 # reason. A material that reaches the lane without its texture is a material
 # that silently draws the default one, which looks like a material that was
 # never found.
-if [ -d "$BUILD/base/textures" ]; then
+if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/textures" ]; then
     cp -r "$BUILD/base/textures/." "$RUN/base/textures/" 2>/dev/null || true
 fi
 
@@ -528,7 +543,7 @@ fi
 # second copy under fixtures/base would drift from the first the day either is
 # edited. Copying them means the lane loads the same file the game does, through
 # the same file interface, out of the same search path.
-if [ -d "$BUILD/base/rml" ]; then
+if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/rml" ]; then
     cp -r "$BUILD/base/rml" "$RUN/base/rml"
 fi
 
@@ -3650,6 +3665,40 @@ if [ -n "${JKX_SMOKE_WRAP:-}" ]; then
     read -r -a WRAP <<< "$JKX_SMOKE_WRAP"
 fi
 
+# WHAT THIS BUILD SHIPS, AND WHETHER IT ARRIVED.
+#
+# Last of all, because it is a picture of the run directory and everything above
+# writes into it. Taken any earlier it describes a directory that does not exist
+# yet.
+#
+# In a normal lane the manifest is generated FROM the run, so it is accurate and
+# the engine's report is one quiet line. That is not decoration either: it means
+# every lane exercises the manifest tool and the code that reads it, and a
+# report that started naming files that are plainly there would fail sixty lanes
+# at once rather than none.
+#
+# JKX_SMOKE_MANIFEST=1 replaces it with the BUILD's manifest, which describes
+# twenty files while this run has nine of them. That is the exact shape of the
+# install that went wrong: a person copied shaders.pak and the fonts, the
+# interface documents and our materials and our pictures stayed behind, and
+# nothing anywhere said so.
+#
+# JKX_SMOKE_MANIFEST=none removes it altogether, which is the same install seen
+# from further back - no manifest, so nothing of ours arrived at all.
+case "${JKX_SMOKE_MANIFEST:-0}" in
+    1)
+        [ -f "$BUILD/base/jkx_manifest.txt" ] || {
+            echo "no manifest in the build: $BUILD/base/jkx_manifest.txt" >&2; exit 2; }
+        cp "$BUILD/base/jkx_manifest.txt" "$RUN/base/jkx_manifest.txt"
+        ;;
+    none)
+        rm -f "$RUN/base/jkx_manifest.txt"
+        ;;
+    *)
+        python3 "$HERE/../package/manifest.py" "$RUN/base"
+        ;;
+esac
+
 set +e
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" \
@@ -4849,6 +4898,53 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
                 "$SHOT_DIR/jkx_clouds_a.tga" "0,153,0:20000"; then
             report "the sky box is not visible behind the cloud layer, so the layer is covering it rather than sitting on it"
         fi
+    fi
+fi
+
+# WHAT THIS BUILD SHIPS, AND WHETHER IT ARRIVED - the report, not the manifest.
+#
+# The check is that the engine NAMES the missing files. "Something is missing"
+# is not worth printing: the whole failure this replaces was a person who had no
+# idea anything was missing, and a message that does not say what would have
+# left him exactly where he was.
+#
+# So both entries are demanded by name. rml/main.rml and the cloud texture are
+# two different things that arrive by two different routes - a document and a
+# picture - and an install can perfectly well have one and not the other.
+if [ "${JKX_SMOKE_MANIFEST:-0}" = "1" ]; then
+    require "missing  rml/main.rml"
+    require "missing  shaders/jkx_skies.shader"
+    require "missing  textures/jkx/clouds_kejim.png"
+    require "file(s) we ship are not here"
+
+    # And the counting is right. Eleven missing out of twenty is a number the
+    # report worked out; a report that says "0 of 0" while naming files is a
+    # report that would pass every check above it.
+    if grep -q " 0 of " "$RUN/run.log"; then
+        report "the report named missing files and then counted none of them"
+    fi
+
+    # The other side of it: the files that DID arrive are not reported missing.
+    # Without this the check passes on a report that simply lists the manifest.
+    if grep -q "missing  shaders.pak" "$RUN/run.log"; then
+        report "shaders.pak is in this run and the report says it is missing"
+    fi
+    # ocr_a and not "fonts/", deliberately. The fixture carries one font and the
+    # build ships four, so six font files ARE legitimately missing from this run
+    # and a check demanding silence about fonts would be demanding a wrong
+    # answer. The one that is here is the one that must not be named.
+    if grep -q "missing  fonts/ocr_a" "$RUN/run.log"; then
+        report "ocr_a is in this run and the report says it is missing"
+    fi
+fi
+
+if [ "${JKX_SMOKE_MANIFEST:-0}" = "none" ]; then
+    require "jkx_manifest.txt is missing"
+
+    # It must not then go on to list files, because it has no list. A report
+    # that invents entries from a built-in table is a report that goes stale.
+    if grep -q "missing  " "$RUN/run.log"; then
+        report "there is no manifest and the report named files out of one anyway"
     fi
 fi
 

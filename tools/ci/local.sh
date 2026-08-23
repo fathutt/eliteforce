@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
@@ -292,7 +292,38 @@ stage_tests() {
     python3 "$ROOT/tools/verify/make_test_ibi.py" --check &&
     python3 "$ROOT/tools/shadergen/shadergen.py" selftest &&
     python3 "$ROOT/tools/skygen/make_clouds.py" --check &&
+    stage_package &&
     stage_tests_cxx
+}
+
+# The one command that turns a build directory into a folder somebody can run
+# the game from, run for real against the release build.
+#
+# Assembling by hand is what went wrong: five things under base/, instructions
+# naming two of them, and three that never reached the install for months. A
+# tool that fixes that and is never executed anywhere would be the same problem
+# one level up, so it is executed here - and its output is then checked against
+# the manifest, which is the same check the engine makes at startup.
+stage_package() {
+    local out="$BUILD_ROOT/dist"
+
+    rm -rf "$out" || return 1
+    python3 "$ROOT/tools/package/manifest.py" --check "$BUILD_ROOT/release/base" || return 1
+    python3 "$ROOT/tools/package/assemble.py" \
+        --build "$BUILD_ROOT/release" --out "$out" --quiet || return 1
+
+    # And what came out is a complete install by the manifest's own reckoning.
+    # Checking the source directory alone would pass on a tool that copied
+    # nothing at all.
+    python3 "$ROOT/tools/package/manifest.py" --check "$out/base" || return 1
+
+    # The engine and one game module. The manifest says nothing about these -
+    # it describes base/ - so without this the check is silent about exactly
+    # the half a person cannot run the game without.
+    [ -f "$out/jkx.$(uname -m)" ] || {
+        echo "assemble: no engine in $out" >&2; return 1; }
+    ls "$out"/*game*.so >/dev/null 2>&1 || {
+        echo "assemble: no game module in $out" >&2; return 1; }
 }
 
 # The C++ checks that need no renderer. Compiled here rather than through CMake
@@ -1597,6 +1628,18 @@ stage_smokeoverride() {
 stage_smokeoverrideloose() {
     JKX_SMOKE_OVERRIDE=loose \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDELOOSE_DISPLAY:-:79}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokemanifest() {
+    JKX_SMOKE_MANIFEST=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MANIFEST_DISPLAY:-:67}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokenomanifest() {
+    JKX_SMOKE_MANIFEST=none \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_NOMANIFEST_DISPLAY:-:66}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
