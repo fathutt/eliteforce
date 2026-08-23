@@ -4207,28 +4207,44 @@ $TURN_MOVED of 5 frames - the turn animation is not reaching the hips bone"
     # The two are worth separating because they fail separately: the hips
     # animation reaching the bone moves the silhouette by about thirty pixels,
     # and the feet staying put while the camera swings past moves it by nearly
-    # three hundred. Measured at the last frame of the turn, as a fraction of
-    # the frame: 0.509 both ways with the animation alone, 0.509 against 0.621
-    # with the trail.
-    TURN_LAST=5
-    MODE0_X=$( python3 "$HERE/tga_colour_where.py" \
-        "$TURN_DIR/jkx_turn_0_$TURN_LAST.tga" 0,255,0 2>/dev/null \
-        | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
-    MODE1_X=$( python3 "$HERE/tga_colour_where.py" \
-        "$TURN_DIR/jkx_turn_1_$TURN_LAST.tga" 0,255,0 2>/dev/null \
-        | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
+    # three hundred.
+    #
+    # EVERY FRAME OF THE TURN, and the largest of them, rather than the last
+    # one. Written against the last frame this was green here and red in CI on
+    # the same commit, for a reason that is a property of the fixture and not
+    # of the change: its character is a flat quad, so at some angle it is
+    # exactly edge-on and has NO pixels at all. Which frame that lands on
+    # depends on how fast the machine was going. Asking for the biggest
+    # displacement across the turn cannot fall into that hole - the model is
+    # missing from one frame, not from all of them.
+    TURN_BEST=0
+    TURN_PAIRS=0
+    for shot in 1 2 3 4 5; do
+        MODE0_X=$( python3 "$HERE/tga_colour_where.py" \
+            "$TURN_DIR/jkx_turn_0_$shot.tga" 0,255,0 2>/dev/null \
+            | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
+        MODE1_X=$( python3 "$HERE/tga_colour_where.py" \
+            "$TURN_DIR/jkx_turn_1_$shot.tga" 0,255,0 2>/dev/null \
+            | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
 
-    if [ -z "$MODE0_X" ] || [ -z "$MODE1_X" ]; then
-        report "the character is not in one of the two turns at all, so where \
-his feet ended up cannot be compared"
-    else
-        echo "  the character ends the turn at $MODE0_X without the trail and \
-$MODE1_X with it"
-        if ! awk -v a="$MODE0_X" -v b="$MODE1_X" \
-                'BEGIN { d = a - b; if ( d < 0 ) d = -d; exit !( d > 0.05 ) }'; then
-            report "the feet ended the turn in the same place either way - they \
+        [ -z "$MODE0_X" ] && continue
+        [ -z "$MODE1_X" ] && continue
+
+        TURN_PAIRS=$(( TURN_PAIRS + 1 ))
+        TURN_BEST=$( awk -v a="$MODE0_X" -v b="$MODE1_X" -v best="$TURN_BEST" \
+            'BEGIN { d = a - b; if ( d < 0 ) d = -d;
+                     printf "%.3f", ( d > best ? d : best ) }' )
+    done
+
+    echo "  the feet end up as much as $TURN_BEST of the frame apart, over \
+$TURN_PAIRS frame(s) where the character is visible in both turns"
+
+    if [ "$TURN_PAIRS" -lt 2 ]; then
+        report "the character is visible in both turns in only $TURN_PAIRS \
+frame(s), which is not enough to say where his feet ended up"
+    elif ! awk -v d="$TURN_BEST" 'BEGIN { exit !( d > 0.05 ) }'; then
+        report "the feet ended the turn in the same place either way - they \
 are still taking the body's yaw every frame, which is the thing this changes"
-        fi
     fi
 fi
 
