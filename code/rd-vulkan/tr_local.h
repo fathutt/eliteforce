@@ -1459,6 +1459,29 @@ typedef struct world_s {
 
 	char		*entityString;
 	char		*entityParsePoint;
+
+	// THE CONTROL POINTS OF EVERY PATCH, kept so that the map can be
+	// tessellated again without being loaded again.
+	//
+	// A patch is stored in the file as a small mesh of control points and
+	// turned into a grid of vertices at load time by R_SubdividePatchToGrid.
+	// Everything after that reads the grid; the control points were on the
+	// stack in ParseMesh and gone by the next surface. So r_subdivisions, which
+	// decides how fine that grid is, could only ever be answered by loading the
+	// map again - a black screen and a loading bar for a slider.
+	//
+	// Keeping them is cheap, and it was measured rather than assumed before
+	// being chosen: over every retail map of both games the worst single one
+	// has 19848 control points, which at sizeof(srfVert_t) is about 2.2 MB.
+	// Re-reading the BSP instead would have saved that and cost a twenty
+	// megabyte file read plus repeating the lightmap packing arithmetic.
+	int			numPatches;
+	struct patchControl_s {
+		int			surface;		// index into surfaces
+		int			width;
+		int			height;
+		srfVert_t	*points;		// width * height of them
+	}			*patches;
 } world_t;
 
 //======================================================================
@@ -3351,6 +3374,10 @@ void		vk_add_compute_normalmap( shaderStage_t *stage, image_t *albedo, imgFlags_
 #ifdef USE_VBO
 // VBO functions
 extern void R_BuildWorldVBO( msurface_t *surf, int surfCount );
+
+// Every curved surface built again at whatever r_subdivisions says now, without
+// loading the map. See the block in tr_bsp.cpp.
+void		R_ReTessellateWorld( void );
 extern void R_BuildSurfaceSpritesVBO( const world_t &worldData, int index ) ;
 extern void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm );
 extern void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel );

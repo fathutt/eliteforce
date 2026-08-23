@@ -3162,24 +3162,24 @@ if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set r_subdivisions 16"
-        echo "vid_restart"
-        echo "wait 240"
         echo "map jkx_patch"
         echo "wait 90"
         echo "setviewpos 0 -160 -15 90"
         echo "wait 40"
         echo "screenshot_tga jkx_patch_coarse"
         echo "wait 20"
+        # NO vid_restart AND NO SECOND map. That is the claim: the setting is
+        # applied to the world that is already up. Reloading the map here would
+        # make the lane pass on the old behaviour, which is the one thing it
+        # must not do.
         echo "set r_subdivisions 1"
-        echo "vid_restart"
-        echo "wait 240"
-        echo "map jkx_patch"
-        echo "wait 90"
+        echo "wait 60"
         echo "setviewpos 0 -160 -15 90"
         echo "wait 40"
         echo "screenshot_tga jkx_patch_fine"
         echo "wait 20"
         echo "set r_subdivisions 4"
+        echo "wait 40"
         echo "map jkx_room2"
         echo "wait 60"
     } > "$RUN/base/jkx_patch.cfg"
@@ -5150,15 +5150,19 @@ fi
 # so less error means more subdivision. Which way round matters: a lane
 # demanding only "different" would pass on a setting wired backwards.
 if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
-    PATCH_LINES=$(sed -n 's/.*world patches: \([0-9]*\) surface(s), \([0-9]*\) vertex(es).*/\1 \2/p' \
-        "$RUN/run.log")
+    # The map's own count when it loaded, and then the retessellation's. Two
+    # different lines because they are two different events, and the second is
+    # the one that must exist: it is printed only by R_ReTessellateWorld, so a
+    # build that went back to needing a map reload has no second line at all.
+    PATCH_COARSE=$(sed -n 's/.*world patches: [1-9][0-9]* surface(s), \([0-9]*\) vertex(es).*/\1/p' \
+        "$RUN/run.log" | head -1)
+    PATCH_FINE=$(sed -n 's/.*retessellated [0-9]* surface(s), [0-9]* vertex(es) -> \([0-9]*\).*/\1/p' \
+        "$RUN/run.log" | tail -1)
 
-    PATCH_SURFACES=$(echo "$PATCH_LINES" | awk 'NR==1 {print $1}')
-    PATCH_COARSE=$(echo "$PATCH_LINES" | awk '$1 > 0 {print $2; exit}')
-    PATCH_FINE=$(echo "$PATCH_LINES" | awk '$1 > 0 {n++} n==2 {print $2; exit}')
-
-    if [ -z "$PATCH_COARSE" ] || [ -z "$PATCH_FINE" ]; then
-        report "the map with a curved surface in it was not loaded twice - only this came back: $(echo $PATCH_LINES)"
+    if [ -z "$PATCH_COARSE" ]; then
+        report "no map with a curved surface in it was loaded, so nothing here was measured"
+    elif [ -z "$PATCH_FINE" ]; then
+        report "r_subdivisions changed and the world was not tessellated again - the setting still needs the map reloading"
     else
         echo "  patch vertices: $PATCH_COARSE at r_subdivisions 16, $PATCH_FINE at 1"
 

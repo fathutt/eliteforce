@@ -1298,6 +1298,23 @@ static void ParseMesh ( const dsurface_t *ds, const drawVert_t *verts, int numVe
 		}
 	}
 
+	// KEPT, before they are turned into a grid and lost.
+	//
+	// R_SubdividePatchToGrid reads these nine or forty-five points and produces
+	// the geometry everything downstream uses; the points themselves were on
+	// the stack and about to go. Keeping them is what lets r_subdivisions be
+	// answered without loading the map again - see R_ReTessellateWorld and the
+	// note beside world_t::patches.
+	if ( worldData.patches ) {
+		world_t::patchControl_s *saved = &worldData.patches[worldData.numPatches++];
+
+		saved->surface = (int)( surf - worldData.surfaces );
+		saved->width = width;
+		saved->height = height;
+		saved->points = (srfVert_t *)R_Hunk_Alloc( numPoints * sizeof( srfVert_t ), h_low );
+		Com_Memcpy( saved->points, points, numPoints * sizeof( srfVert_t ) );
+	}
+
 	// pre-tesseleate
 	grid = R_SubdividePatchToGrid( width, height, points );
 	surf->data = (surfaceType_t *)grid;
@@ -2205,6 +2222,14 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 
 	worldData.surfaces = out;
 	worldData.numsurfaces = count;
+
+	// Room for one entry per surface, which is more than there will be patches
+	// - counting them first would mean walking the lump twice to save a few
+	// kilobytes of an allocation that is already being made. What is expensive
+	// is the points themselves, and those are allocated one patch at a time.
+	worldData.patches = (world_t::patchControl_s *)R_Hunk_Alloc(
+		count * sizeof( *worldData.patches ), h_low );
+	worldData.numPatches = 0;
 
 	for ( i = 0 ; i < count ; i++, in++, out++ ) {
 		const int	surfaceType = LittleLong( in->surfaceType );
@@ -3688,6 +3713,124 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 
 void R_ReportFakeLightVolumes( void );
 void R_ReportSuffixedMaps( void );
+/*
+=================
+R_ReTessellateWorld
+
+Every curved surface built again, at whatever r_subdivisions says now, without
+loading the map.
+
+WHY THIS IS A DIFFERENT KIND OF SETTING from the ones already applied live. The
+ladder in RE_BeginFrame names five costs - nothing, the swapchain, the render
+targets, the textures, the whole device - and r_subdivisions is on none of them.
+It does not change the shape of the render target and it does not change a
+texture. It changes how many triangles a curve is made of, and that work happens
+once, while the BSP is being read.
+
+So the answer is a rung of its own: rebuild the geometry. The device survives,
+every texture survives, the interface and the game are not torn down and the
+level is not reloaded - which is the whole difference between a slider and a
+black screen with a loading bar.
+
+The order below is the order R_LoadSurfaces uses, and it is not decoration.
+Subdividing gives each patch its own grid; stitching makes neighbouring patches
+agree along their shared edges; the level of detail fix makes their error tables
+agree so that they subdivide together at a distance. Skipping either of the last
+two produces cracks between patches - a hairline of the sky showing through a
+hillside, at the seam of two surfaces, which is the kind of fault that gets
+blamed on the map.
+
+WHAT THIS COSTS AND DOES NOT RECLAIM: the grids built at load time were moved to
+the hunk, and the hunk is a stack - one map's worth cannot be handed back
+without discarding everything above it. So the first live change leaves those
+behind, once, for as long as the map is up. Every change after that frees the
+zone allocation the change before it made. Bounded, and paid once.
+=================
+*/
+void R_ReTessellateWorld( void )
+{
+	world_t	*world = tr.world;
+	int		i;
+	int		before = 0, after = 0;
+
+	if ( !world || !world->numPatches || !world->patches ) {
+		return;
+	}
+
+	// Nothing is drawing while the geometry it draws from is replaced. The
+	// world vertex buffer is destroyed and made again below, and a frame still
+	// in flight is reading it.
+	vk_wait_idle();
+
+	for ( i = 0; i < world->numPatches; i++ ) {
+		const world_t::patchControl_s	*saved = &world->patches[i];
+		msurface_t						*surf = &world->surfaces[saved->surface];
+		srfGridMesh_t					*old = (srfGridMesh_t *)surf->data;
+		srfGridMesh_t					*grid;
+		vec3_t							lodOrigin;
+		float							lodRadius;
+		srfVert_t						points[MAX_PATCH_SIZE * MAX_PATCH_SIZE];
+
+		if ( !old || old->surfaceType != SF_GRID ) {
+			continue;
+		}
+
+		before += old->width * old->height;
+
+		// The level of detail origin and radius belong to the SURFACE, not to
+		// the grid that happens to represent it now: they come from the bounds
+		// in the file and R_SubdividePatchToGrid does not know them. Losing
+		// them would leave every patch choosing its detail from the origin of
+		// the world.
+		VectorCopy( old->lodOrigin, lodOrigin );
+		lodRadius = old->lodRadius;
+
+		// A copy, because R_SubdividePatchToGrid rewrites what it is given.
+		// Handing it the saved points directly would tessellate correctly once
+		// and then have nothing to tessellate from.
+		Com_Memcpy( points, saved->points,
+			saved->width * saved->height * sizeof( srfVert_t ) );
+
+		grid = R_SubdividePatchToGrid( saved->width, saved->height, points );
+
+		if ( !grid ) {
+			continue;
+		}
+
+		VectorCopy( lodOrigin, grid->lodOrigin );
+		grid->lodRadius = lodRadius;
+
+		surf->data = (surfaceType_t *)grid;
+	}
+
+	if ( r_patchStitching->integer ) {
+		R_StitchAllPatches( *world );
+	}
+
+	R_FixSharedVertexLodError( *world );
+
+	// NOT moved to the hunk this time, unlike at load. R_MovePatchSurfacesToHunk
+	// copies each grid into hunk memory and frees the zone one, which is right
+	// for a map that has just been read and wrong for a map that is up: the
+	// hunk cannot be handed back, so every change would leak a map's worth of
+	// geometry rather than one.
+
+	for ( i = 0; i < world->numPatches; i++ ) {
+		const srfGridMesh_t *grid =
+			(const srfGridMesh_t *)world->surfaces[world->patches[i].surface].data;
+
+		if ( grid && grid->surfaceType == SF_GRID ) {
+			after += grid->width * grid->height;
+		}
+	}
+
+	R_BuildWorldVBO( world->surfaces, world->numsurfaces );
+
+	Com_Printf( "world patches: retessellated %i surface(s), %i vertex(es) -> %i "
+		"at r_subdivisions %g\n", world->numPatches, before, after,
+		r_subdivisions->value );
+}
+
 void R_ReportPatches( void );
 
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.

@@ -243,7 +243,7 @@ jobs:
       #
       # The .pdb comes with it because it has to sit beside the binary at run
       # time - dbghelp looks there and nowhere else.
-      - name: Assemble a folder somebody can run the game from
+      - name: Packaging still works
         if: matrix.config == 'Release'
         shell: bash
         run: |
@@ -256,12 +256,20 @@ jobs:
           python3 tools/package/assemble.py --build "$BUILDDIR" --out dist --quiet
           python3 tools/package/manifest.py --check dist/base
 
-      - uses: actions/upload-artifact@v7
-        if: matrix.config == 'Release'
-        with:
-          name: jkx-${{ runner.os }}
-          path: dist/**
-          if-no-files-found: error
+      # NO ARTIFACT HERE, deliberately, and this is the second half of a
+      # decision rather than a deletion.
+      #
+      # Two workflows were both producing something a person could download and
+      # they did not agree: this one assembled a complete folder, engine.yml
+      # installed a tree with two of the five data directories in it, and the
+      # one people actually took was engine.yml's. Somebody looking at a
+      # releases page had to know which of two artifacts was the real one, and
+      # the answer was the worse one.
+      #
+      # So there is one artifact and it comes from engine.yml, which is the
+      # workflow whose job is to produce a build. This one CHECKS - the assemble
+      # above still runs, and still fails if packaging breaks - and hands
+      # nothing out.
 
   # ---------------------------------------------------------------------------
   # Logic that has no business needing a GPU to test: the shader pak reader and

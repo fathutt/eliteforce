@@ -207,10 +207,33 @@ jobs:
         run: sccache --show-stats
         shell: bash
 
-      - name: Install into a package tree
+      # ASSEMBLED BY THE SAME COMMAND A PERSON WOULD RUN, not by install rules
+      # written years ago and never looked at again.
+      #
+      # The install rules put the executables and shaders.pak into a tree and
+      # knew nothing about the other four things this build produces under
+      # base/ - the fonts, the interface documents, our materials and our
+      # pictures. So the artifact somebody downloads had two of the five, which
+      # is the failure the manifest was written to catch, in the one place
+      # nobody had looked: the workflow that makes the thing people actually
+      # install.
+      #
+      # tools/package/assemble.py is what the instructions tell a person to run,
+      # so the artifact and a local package are now made the same way and fail
+      # the same way.
+      - name: Assemble a folder somebody can run the game from
         shell: bash
-        working-directory: build
-        run: cmake --install . --config ${{ matrix.config }}
+        run: |
+          cmake --build build --config ${{ matrix.config }} --target manifest
+
+          if [ -d "build/${{ matrix.config }}" ]; then
+            BUILDDIR="build/${{ matrix.config }}"
+          else
+            BUILDDIR=build
+          fi
+
+          python3 jkx/tools/package/assemble.py \
+            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/JKX" --quiet
 
       - uses: actions/download-artifact@v7
         with:
@@ -237,9 +260,6 @@ jobs:
           # depending on which the user runs with.
           mkdir -p "$tree/base"
           cp pak/shaders.pak "$tree/base/shaders.pak"
-          while IFS= read -r gamedir; do
-              cp pak/shaders.pak "$gamedir/shaders.pak"
-          done < <(find "$tree" -mindepth 2 -maxdepth 2 \( -name 'jagame*' -o -name 'jogame*' \) -printf '%h\n' | sort -u)
 
           # The renderer already ships under a name of our own - rdsp-vulkan_
           # rather than upstream's rd-vulkan_ - so a package unpacked over an
@@ -269,6 +289,17 @@ jobs:
               echo "package: ${{ matrix.name }}"
               echo "trace: ${{ inputs.trace && 'on' || 'off' }}"
           } > "$tree/jkx-build.txt"
+
+          # THE MANIFEST IS TAKEN OF WHAT SHIPPED, not of what the build
+          # directory held. shaders.pak arrives here from another job - the
+          # runner has no shader compiler - so a manifest written before this
+          # step would not list the one file the renderer cannot start without.
+          #
+          # And then checked, so that a package missing part of itself fails
+          # HERE rather than in front of the person who downloaded it. That is
+          # the whole point of the check existing.
+          python3 jkx/tools/package/manifest.py "$tree/base"
+          python3 jkx/tools/package/manifest.py --check "$tree/base"
 
           echo "packaged:"
           find "$tree" -maxdepth 2 -type f | sort

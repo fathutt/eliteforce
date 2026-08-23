@@ -1242,7 +1242,7 @@ void R_Register( void )
 		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "1 builds mip levels with a 2x2 box filter, 0 with a wider one" },
 		{ &r_vertexLight, "r_vertexLight", "0", CVAR_ARCHIVE|CVAR_LATCH, "1 lights the world from vertex colours instead of lightmaps, and drops dlights" },
 		{ &r_uiFullScreen, "r_uifullscreen", "0", CVAR_NONE, "1 keeps a material's lightmap stages even with r_vertexLight on" },
-		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND|CVAR_LATCH, "how flat a curved surface may be before it is subdivided, in world units", 0, 80, qfalse },
+		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND, "how flat a curved surface may be before it is subdivided, in world units", 0, 80, qfalse },
 
 		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "lightmaps white and the light grid full, so everything is evenly lit" },
 		{ &r_intensity, "r_intensity", "1", CVAR_NONE, "multiplier baked into every texel at upload, never below 1" },

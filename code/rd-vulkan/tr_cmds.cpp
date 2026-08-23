@@ -681,6 +681,31 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		vk_restart_swapchain( __func__ );
 	}
 
+	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
+	//
+	// The four above change the shape of the render target or the contents of a
+	// texture. r_subdivisions changes neither: it decides how many triangles a
+	// curved surface is made of, and that work happens once, while the BSP is
+	// being read. So the swapchain, the render passes, the pipelines and every
+	// texture are all still correct, and what has to happen is that the world's
+	// GEOMETRY is built again.
+	//
+	// R_ReTessellateWorld does that from control points kept at load for this
+	// purpose. The device survives, the textures survive, the interface and the
+	// game are not torn down and the level is not reloaded - which is the whole
+	// difference between a slider and a black screen with a loading bar.
+	//
+	// Nothing happens with no map loaded, and that is not a guard against a
+	// crash: r_subdivisions genuinely means nothing then, and the next map to
+	// load will read the cvar itself.
+	if ( r_subdivisions->modified ) {
+		r_subdivisions->modified = qfalse;
+
+		if ( tr.world ) {
+			R_ReTessellateWorld();
+		}
+	}
+
 	// The TEXTURES rung, and it is a different KIND of rung from the three
 	// above rather than a bigger one.
 	//
