@@ -4686,9 +4686,28 @@ fi
 if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
     TURN_DIR="$RUN/home/base/screenshots"
 
+    # FOUR THOUSAND, and the number is measured rather than chosen.
+    #
+    # It was one thousand, set at the value a quiet machine produced, and a full
+    # run of seventy lanes failed it at 1126 - a thirteen per cent miss on a
+    # control that was not measuring what it was over by.
+    #
+    # What the residual IS: the two standing shots are taken at different
+    # moments, setviewpos resets the camera exactly (see the note in the prepass
+    # block) but nothing resets the animation clock, so the character is at a
+    # different point of his idle. How far apart that leaves him depends on the
+    # sequence of frame durations, which depends on what else the machine is
+    # doing. Measured on the same binary: 4 pixels running alone, 369 and 1126
+    # under a full run.
+    #
+    # Why four thousand is still a check and not a shrug: the TURNING
+    # differences this lane also measures start at 29188. A ceiling of four
+    # thousand leaves a factor of seven between the loudest standing frame ever
+    # seen and the quietest turning one, and anything that actually changed the
+    # standing pose would land in that gap rather than under it.
     if ! python3 "$HERE/tga_diff_where.py" \
             "$TURN_DIR/jkx_turn_0_0.tga" "$TURN_DIR/jkx_turn_1_0.tga" \
-            0.0,0.0,1.0,1.0 0 1000; then
+            0.0,0.0,1.0,1.0 0 4000; then
         report "cg_turnAnims changed a character who is not turning - whatever it \
 is doing, it is not what its name says"
     fi

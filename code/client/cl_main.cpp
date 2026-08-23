@@ -1167,18 +1167,26 @@ void CL_Init( void ) {
 	// because whether the scene is a film or a camera is not something the
 	// player knows or should have to.
 	cl_cinematicSkipHold = Cvar_Get ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE);
-	cl_endcredits = Cvar_Get ("cg_endcredits", "0", 0);
+	cl_endcredits = Cvar_Get ("cg_endcredits", "0", 0,
+		"1 rolls the end credits over the screen and disconnects when they finish" );
 
-	cl_yawspeed = Cvar_Get ("cl_yawspeed", "140", CVAR_ARCHIVE_ND);
-	cl_pitchspeed = Cvar_Get ("cl_pitchspeed", "140", CVAR_ARCHIVE_ND);
-	cl_anglespeedkey = Cvar_Get ("cl_anglespeedkey", "1.5", CVAR_ARCHIVE_ND);
+	cl_yawspeed = Cvar_Get ("cl_yawspeed", "140", CVAR_ARCHIVE_ND,
+		"keyboard turn speed in degrees per second held down" );
+	cl_pitchspeed = Cvar_Get ("cl_pitchspeed", "140", CVAR_ARCHIVE_ND,
+		"keyboard look up and down speed in degrees per second held down" );
+	cl_anglespeedkey = Cvar_Get ("cl_anglespeedkey", "1.5", CVAR_ARCHIVE_ND,
+		"multiplier on keyboard turn and look speed while +speed is held" );
 
 	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND );
 
-	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE_ND);
-	cl_sensitivity = Cvar_Get ("sensitivity", "5", CVAR_ARCHIVE);
-	cl_mouseAccel = Cvar_Get ("cl_mouseAccel", "0", CVAR_ARCHIVE_ND);
-	cl_freelook = Cvar_Get( "cl_freelook", "1", CVAR_ARCHIVE_ND );
+	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE_ND,
+		"1 makes the move keys run and +speed walk, 0 is the other way round" );
+	cl_sensitivity = Cvar_Get ("sensitivity", "5", CVAR_ARCHIVE,
+		"mouse sensitivity, applied to both axes" );
+	cl_mouseAccel = Cvar_Get ("cl_mouseAccel", "0", CVAR_ARCHIVE_ND,
+		"extra sensitivity added per unit of mouse speed, 0 is no acceleration" );
+	cl_freelook = Cvar_Get( "cl_freelook", "1", CVAR_ARCHIVE_ND ,
+		"0 makes mouse Y move forward and back and recentres the view, 1 is mouselook" );
 
 	cl_showMouseRate = Cvar_Get ("cl_showmouserate", "0", 0);
 
@@ -1188,13 +1196,19 @@ void CL_Init( void ) {
 
 	// init autoswitch so the ui will have it correctly even
 	// if the cgame hasn't been started
-	Cvar_Get ("cg_autoswitch", "1", CVAR_ARCHIVE);
+	Cvar_Get ("cg_autoswitch", "1", CVAR_ARCHIVE,
+		"switching on pickup: 0 never, 1 to the best non-explosive, 2 to the best of any kind" );
 
-	m_pitch = Cvar_Get ("m_pitch", "0.022", CVAR_ARCHIVE_ND);
-	m_yaw = Cvar_Get ("m_yaw", "0.022", CVAR_ARCHIVE_ND);
-	m_forward = Cvar_Get ("m_forward", "0.25", CVAR_ARCHIVE_ND);
-	m_side = Cvar_Get ("m_side", "0.25", CVAR_ARCHIVE_ND);
-	m_filter = Cvar_Get ("m_filter", "0", CVAR_ARCHIVE_ND);
+	m_pitch = Cvar_Get ("m_pitch", "0.022", CVAR_ARCHIVE_ND,
+		"degrees of pitch per mouse count, negative inverts vertical look" );
+	m_yaw = Cvar_Get ("m_yaw", "0.022", CVAR_ARCHIVE_ND,
+		"degrees of yaw per mouse count" );
+	m_forward = Cvar_Get ("m_forward", "0.25", CVAR_ARCHIVE_ND,
+		"scale from mouse Y to forward and back movement when mouselook is off" );
+	m_side = Cvar_Get ("m_side", "0.25", CVAR_ARCHIVE_ND,
+		"scale from mouse X to strafe movement while +strafe is held" );
+	m_filter = Cvar_Get ("m_filter", "0", CVAR_ARCHIVE_ND,
+		"1 averages this frame's mouse movement with the last one to smooth it" );
 
 	// ~ and `, as keys and characters
 	cl_consoleKeys = Cvar_Get( "cl_consoleKeys", "~ ` 0x7e 0x60 0xb2", CVAR_ARCHIVE);
@@ -1207,11 +1221,14 @@ void CL_Init( void ) {
 	if ( Com_IsOutcast() ) {
 		// this is required for savegame compatibility - not ever actually used
 		Cvar_Get ("snaps", "20", CVAR_USERINFO );
-		Cvar_Get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE );
-		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME );
+		Cvar_Get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE ,
+		"f gives the female player voice and the female sound paths" );
+		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME ,
+		"health the player starts and tops out at, 1 to 100" );
 	} else {
 		Cvar_Get ("sex", "f", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );
-		Cvar_Get ("snd", "jaden_fmle", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART );//UI_SetSexandSoundForModel changes to match sounds.cfg for model
+		Cvar_Get ("snd", "jaden_fmle", CVAR_USERINFO | CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART ,
+		"which folder under sound/chars the player's own grunts and pain come from" );//UI_SetSexandSoundForModel changes to match sounds.cfg for model
 		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME | CVAR_NORESTART);
 	}
 

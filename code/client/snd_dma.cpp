@@ -361,24 +361,38 @@ void S_Init( void ) {
 		tMusic_Info[i].chMP3_Bgrnd.stream = &tMusic_Info[i].streamState_Bgrnd;
 	}
 
-	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND );
+	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND ,
+		"0 plays the plain streamed explore track instead of the dynamic music set" );
 	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       0 );
-	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE | CVAR_LATCH );
-	s_khz               = Cvar_Get( "s_khz",               "44",      CVAR_ARCHIVE | CVAR_LATCH );
+	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE | CVAR_LATCH ,
+		"0 skips all sound init: no mixer, no sound commands, no ambient sets" );
+	s_khz               = Cvar_Get( "s_khz",               "44",      CVAR_ARCHIVE | CVAR_LATCH ,
+		"requested output rate in kHz: 11, 22 or 44, any other value falls back to 44" );
 	s_language          = Cvar_Get( "s_language",          "english", CVAR_ARCHIVE | CVAR_NORESTART );
-	s_lip_threshold_1   = Cvar_Get( "s_threshold1",        "0.3",     0 );
-	s_lip_threshold_2   = Cvar_Get( "s_threshold2",        "4",       0 );
-	s_lip_threshold_3   = Cvar_Get( "s_threshold3",        "6",       0 );
-	s_lip_threshold_4   = Cvar_Get( "s_threshold4",        "8",       0 );
-	s_lipSyncRate       = Cvar_Get( "s_lipSyncRate",       "50",      CVAR_ARCHIVE_ND );
-	s_mixahead          = Cvar_Get( "s_mixahead",          "0.2",     CVAR_ARCHIVE );
-	s_mixPreStep        = Cvar_Get( "s_mixPreStep",        "0.05",    CVAR_ARCHIVE );
-	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE );
-	s_separation        = Cvar_Get( "s_separation",        "0.5",     CVAR_ARCHIVE );
+	s_lip_threshold_1   = Cvar_Get( "s_threshold1",        "0.3",     0 ,
+		"lip sync silence cut, times the sound peak: below it the mouth counts as shut" );
+	s_lip_threshold_2   = Cvar_Get( "s_threshold2",        "4",       0 ,
+		"lip sync cut between mouth levels 1 and 2, times the sound peak volume" );
+	s_lip_threshold_3   = Cvar_Get( "s_threshold3",        "6",       0 ,
+		"lip sync cut between mouth levels 2 and 3, times the sound peak volume" );
+	s_lip_threshold_4   = Cvar_Get( "s_threshold4",        "8",       0 ,
+		"lip sync cut between mouth levels 3 and 4, times the sound peak volume" );
+	s_lipSyncRate       = Cvar_Get( "s_lipSyncRate",       "50",      CVAR_ARCHIVE_ND ,
+		"interval in ms between mouth-amplitude samples for lip sync" );
+	s_mixahead          = Cvar_Get( "s_mixahead",          "0.2",     CVAR_ARCHIVE ,
+		"seconds of audio mixed ahead of the play position on each update" );
+	s_mixPreStep        = Cvar_Get( "s_mixPreStep",        "0.05",    CVAR_ARCHIVE ,
+		"seconds of mix lead taken after a buffer wrap when the DMA chunk is under 256" );
+	s_musicVolume       = Cvar_Get( "s_musicvolume",       "0.25",    CVAR_ARCHIVE ,
+		"background music stream volume, 0 to 1, also the target for fades" );
+	s_separation        = Cvar_Get( "s_separation",        "0.5",     CVAR_ARCHIVE ,
+		"stereo pan width: 0 hard left and right, 0.5 default spread, 1 no separation" );
 	s_show              = Cvar_Get( "s_show",              "0",       CVAR_CHEAT );
 	s_testsound         = Cvar_Get( "s_testsound",         "0",       CVAR_CHEAT );
-	s_volume            = Cvar_Get( "s_volume",            "0.5",     CVAR_ARCHIVE );
-	s_volumeVoice       = Cvar_Get( "s_volumeVoice",       "1.0",     CVAR_ARCHIVE );
+	s_volume            = Cvar_Get( "s_volume",            "0.5",     CVAR_ARCHIVE ,
+		"master volume for sound effects and cinematic audio, 0 to 1" );
+	s_volumeVoice       = Cvar_Get( "s_volumeVoice",       "1.0",     CVAR_ARCHIVE ,
+		"volume for the voice channels (dialogue), 0 to 1, separate from s_volume" );
 
 	S_CodecInitCvars();
 
@@ -3521,7 +3535,8 @@ byte *SND_malloc(int iSize, sfx_t *sfx)
 //
 void SND_setup()
 {
-	s_soundpoolmegs = Cvar_Get("s_soundpoolmegs", "25", CVAR_ARCHIVE);
+	s_soundpoolmegs = Cvar_Get("s_soundpoolmegs", "25", CVAR_ARCHIVE,
+		"sound cache budget in MB trimmed at level end; negative caps it on every alloc" );
 	if (Sys_LowPhysicalMemory() )
 	{
 		Cvar_Set("s_soundpoolmegs", "0");

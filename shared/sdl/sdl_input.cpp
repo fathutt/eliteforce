@@ -580,13 +580,16 @@ static void IN_InitJoystick( void )
 		return;
 	}
 
-	in_joystickNo = Cvar_Get( "in_joystickNo", "0", CVAR_ARCHIVE_ND );
+	in_joystickNo = Cvar_Get( "in_joystickNo", "0", CVAR_ARCHIVE_ND ,
+		"which SDL joystick to open, reset to 0 if out of range" );
 	if( in_joystickNo->integer < 0 || in_joystickNo->integer >= total )
 		Cvar_Set( "in_joystickNo", "0" );
 
-	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "0", CVAR_ARCHIVE_ND );
+	in_joystickUseAnalog = Cvar_Get( "in_joystickUseAnalog", "0", CVAR_ARCHIVE_ND ,
+		"1 sends axes as analog values, 0 turns axis deflection into button presses" );
 
-	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE_ND );
+	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE_ND ,
+		"joystick dead zone as a fraction of full axis deflection" );
 
 	stick = SDL_JoystickOpen( in_joystickNo->integer );
 
@@ -620,13 +623,17 @@ void IN_Init( void *windowData )
 	Com_DPrintf( "\n------- Input Initialization -------\n" );
 
 	// joystick variables
-	in_keyboardDebug = Cvar_Get( "in_keyboardDebug", "0", CVAR_ARCHIVE_ND );
+	in_keyboardDebug = Cvar_Get( "in_keyboardDebug", "0", CVAR_ARCHIVE_ND ,
+		"1 prints scancode, keysym and character for every key event" );
 
-	in_joystick = Cvar_Get( "in_joystick", "0", CVAR_ARCHIVE_ND|CVAR_LATCH );
+	in_joystick = Cvar_Get( "in_joystick", "0", CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"1 opens a joystick and reads it, 0 does not" );
 
 	// mouse variables
-	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE );
-	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE_ND );
+	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE ,
+		"0 no mouse, 1 raw relative input, 2 warp-based input" );
+	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE_ND ,
+		"1 stops grabbing the mouse in a window, and forbids fullscreen" );
 
 	SDL_StartTextInput( );
 

@@ -405,7 +405,8 @@ void SV_Init (void) {
 	sv_mapname = Cvar_Get ("mapname", "nomap", CVAR_SERVERINFO | CVAR_ROM);
 
 	// systeminfo
-	Cvar_Get ("helpUsObi", "0", CVAR_SYSTEMINFO );
+	Cvar_Get ("helpUsObi", "0", CVAR_SYSTEMINFO ,
+		"1 lets cheat cvars and cheat commands work at all" );
 	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
 
 	// server vars

@@ -837,38 +837,51 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	Cmd_AddCommand("minimize", GLimp_Minimize);
 
 	r_sdlDriver			= Cvar_Get( "r_sdlDriver",			"",			CVAR_ROM );
-	r_allowSoftwareGL	= Cvar_Get( "r_allowSoftwareGL",	"0",		CVAR_ARCHIVE_ND|CVAR_LATCH );
+	r_allowSoftwareGL	= Cvar_Get( "r_allowSoftwareGL",	"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"an OpenGL hint; the Vulkan window never takes that branch" );
 
 	// Window cvars
-	r_fullscreen		= Cvar_Get( "r_fullscreen",			"0",		CVAR_ARCHIVE|CVAR_LATCH );
-	r_noborder			= Cvar_Get( "r_noborder",			"0",		CVAR_ARCHIVE|CVAR_LATCH );
-	r_centerWindow		= Cvar_Get( "r_centerWindow",		"0",		CVAR_ARCHIVE|CVAR_LATCH );
+	r_fullscreen		= Cvar_Get( "r_fullscreen",			"0",		CVAR_ARCHIVE|CVAR_LATCH ,
+		"0 windowed, non-zero fullscreen" );
+	r_noborder			= Cvar_Get( "r_noborder",			"0",		CVAR_ARCHIVE|CVAR_LATCH ,
+		"1 makes a windowed window borderless" );
+	r_centerWindow		= Cvar_Get( "r_centerWindow",		"0",		CVAR_ARCHIVE|CVAR_LATCH ,
+		"centre the window on the desktop instead of using vid_xpos and vid_ypos" );
 	r_customwidth		= Cvar_Get( "r_customwidth",		"1600",		CVAR_ARCHIVE );
 	r_customheight		= Cvar_Get( "r_customheight",		"1024",		CVAR_ARCHIVE );
-	r_swapInterval		= Cvar_Get( "r_swapInterval",		"0",		CVAR_ARCHIVE_ND );
-	r_stereo			= Cvar_Get( "r_stereo",				"0",		CVAR_ARCHIVE_ND|CVAR_LATCH );
+	r_swapInterval		= Cvar_Get( "r_swapInterval",		"0",		CVAR_ARCHIVE_ND ,
+		"how frames are presented: 0 immediate, 1 vsync, 2 relaxed vsync, 3 mailbox" );
+	r_stereo			= Cvar_Get( "r_stereo",				"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"asks SDL for a stereo pixel format; the OpenGL window path only" );
 	// Not latched any more, these three. A latched cvar keeps its old value until
 	// the renderer is torn down and rebuilt, which is precisely the thing the
 	// ladder in RE_BeginFrame exists to stop being necessary: the window can be
 	// resized where it stands and the swapchain rebuilt against it. See
 	// WIN_Resize below and the r_mode block in RE_BeginFrame.
 	r_mode				= Cvar_Get( "r_mode",				"-2",		CVAR_ARCHIVE );
-	r_displayRefresh	= Cvar_Get( "r_displayRefresh",		"0",		CVAR_LATCH );
+	r_displayRefresh	= Cvar_Get( "r_displayRefresh",		"0",		CVAR_LATCH ,
+		"refresh rate in Hz; the OpenGL path only, Vulkan prints it and moves on" );
 	Cvar_CheckRange( r_displayRefresh, 0, 240, qtrue );
 
 	// Window render surface cvars
-	r_stencilbits		= Cvar_Get( "r_stencilbits",		"8",		CVAR_ARCHIVE_ND|CVAR_LATCH );
-	r_depthbits			= Cvar_Get( "r_depthbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH );
-	r_colorbits			= Cvar_Get( "r_colorbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH );
-	r_ignorehwgamma		= Cvar_Get( "r_ignorehwgamma",		"0",		CVAR_ARCHIVE_ND|CVAR_LATCH );
+	r_stencilbits		= Cvar_Get( "r_stencilbits",		"8",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"stencil bits asked for; non-zero makes the depth attachment carry stencil" );
+	r_depthbits			= Cvar_Get( "r_depthbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"depth buffer bits: 16 asks for D16, anything else gives D24" );
+	r_colorbits			= Cvar_Get( "r_colorbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"reported colour depth in bits, 0 means 24" );
+	r_ignorehwgamma		= Cvar_Get( "r_ignorehwgamma",		"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+		"1 never sets a hardware gamma ramp" );
 	// NOT latched, and this is the registration that decides it. A cvar's flags
 	// are the union of every Cvar_Get for that name, so the renderer un-latching
 	// it in tr_init.cpp counts for nothing while this line still latches it: the
 	// value the player sets goes to latchedString and r_ext_multisample->integer
 	// keeps the old number until a vid_restart. The MSAA lane saw exactly that -
 	// "using 4x" after setting 0 - and the renderer was innocent.
-	r_ext_multisample	= Cvar_Get( "r_ext_multisample",	"0",		CVAR_ARCHIVE_ND );
-	Cvar_Get( "r_availableModes", "", CVAR_ROM );
+	r_ext_multisample	= Cvar_Get( "r_ext_multisample",	"0",		CVAR_ARCHIVE_ND ,
+		"multisample count: 0 off, else rounded to 2, 4 or 8 and clamped to the device" );
+	Cvar_Get( "r_availableModes", "", CVAR_ROM ,
+		"written by the engine with the fullscreen modes it found; read by nothing here" );
 
 	// Create the window and set up the context
 	if(!GLimp_StartDriverAndSetMode( glConfig, windowDesc, r_mode->integer,

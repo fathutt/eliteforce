@@ -48,7 +48,13 @@ TABLE_ENTRY = re.compile(
 REGISTER = re.compile(
     r'(?:Cvar_Get|gi\.cvar|cgi_Cvar_Get|trap_Cvar_Get|ui\.Cvar_Create|Cvar_Create)'
     r'\s*\(\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*([A-Za-z_0-9| \t]+)\s*'
-    r'(?:,\s*((?:"(?:[^"\\]|\\.)*"\s*)+))?\s*\)')
+    # The fourth argument is the description, and it is optional in two
+    # different ways: an older call has none at all, and a call that has
+    # nothing useful to say passes NULL. Both have to match, or the setting
+    # falls out of the inventory altogether - which is what happened the first
+    # time this ran after the game side gained the parameter: thirty-six
+    # settings vanished from a document whose whole job is to list them.
+    r'(?:,\s*(?:NULL|nullptr|((?:"(?:[^"\\]|\\.)*"\s*)+)))?\s*\)', re.S)
 
 # What a setting DOES, in the words already beside it.
 #
@@ -491,17 +497,35 @@ def selftest():
 
     # And a real registration is found by the pattern. Without this the tool
     # answers "nothing is registered anywhere" and prints a tidy empty table.
-    sample = 'cl_run = Cvar_Get( "cl_run", "1", CVAR_ARCHIVE );'
-    if not REGISTER.search(sample):
-        print("selftest: an ordinary Cvar_Get was not recognised")
-        bad += 1
+    # All three shapes a registration takes, because a regex that stops
+    # matching one of them does not fail - it quietly drops those settings out
+    # of the inventory. That happened: the game side gained a fourth argument
+    # and thirty-six settings left the document without a word.
+    shapes = [
+        ('cl_run = Cvar_Get( "cl_run", "1", CVAR_ARCHIVE );', ""),
+        ('gi.cvar( "g_speed", "250", CVAR_ARCHIVE, NULL );', ""),
+        ('gi.cvar( "g_gravity", "800", CVAR_ARCHIVE, "world gravity" );',
+         "world gravity"),
+    ]
+
+    for source, wanted in shapes:
+        match = REGISTER.search(source)
+        if not match:
+            print("selftest: this registration was not recognised: %s" % source)
+            bad += 1
+            continue
+        got = joined(match.group(4))
+        if got != wanted:
+            print("selftest: %s gave the description %r, wanted %r"
+                  % (source, got, wanted))
+            bad += 1
 
     if bad:
         print()
         print("%d selftest failure(s)." % bad)
         return 1
 
-    print("selftest: %d case(s), all sorted as intended" % (len(SELFTEST) + 3))
+    print("selftest: %d case(s), all sorted as intended" % (len(SELFTEST) + 2 + len(shapes)))
     return 0
 
 

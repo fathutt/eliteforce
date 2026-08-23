@@ -158,10 +158,14 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 		return qtrue;
 
 	if (!s_sdlBits) {
-		s_sdlBits = Cvar_Get("s_sdlBits", "16", CVAR_ARCHIVE_ND);
-		s_sdlChannels = Cvar_Get("s_sdlChannels", "2", CVAR_ARCHIVE_ND);
-		s_sdlDevSamps = Cvar_Get("s_sdlDevSamps", "0", CVAR_ARCHIVE_ND);
-		s_sdlMixSamps = Cvar_Get("s_sdlMixSamps", "0", CVAR_ARCHIVE_ND);
+		s_sdlBits = Cvar_Get("s_sdlBits", "16", CVAR_ARCHIVE_ND,
+		"sample format asked of SDL: 16 signed 16-bit, 8 unsigned 8-bit, anything else 16" );
+		s_sdlChannels = Cvar_Get("s_sdlChannels", "2", CVAR_ARCHIVE_ND,
+		"channel count asked of SDL, 2 stereo; a mono device disables stereo panning" );
+		s_sdlDevSamps = Cvar_Get("s_sdlDevSamps", "0", CVAR_ARCHIVE_ND,
+		"SDL device buffer in samples, 0 picks 256 to 2048 from the output rate" );
+		s_sdlMixSamps = Cvar_Get("s_sdlMixSamps", "0", CVAR_ARCHIVE_ND,
+		"engine mix buffer in samples, 0 means device samples x channels x 10" );
 	}
 
 	Com_Printf( "SDL_Init( SDL_INIT_AUDIO )... " );

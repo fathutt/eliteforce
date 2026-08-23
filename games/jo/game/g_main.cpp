@@ -557,64 +557,72 @@ G_InitCvars
 */
 void G_InitCvars( void ) {
 	// don't override the cheat state set by the system
-	g_cheats = gi.cvar ("helpUsObi", "", 0);
-	g_developer = gi.cvar ("developer", "", 0);
+	g_cheats = gi.cvar ("helpUsObi", "", 0,
+		"1 lets cheat cvars and cheat commands work at all" );
+	g_developer = gi.cvar ("developer", "", 0, NULL );
 
 	// noset vars
-	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM );
-	gi.cvar( "gamedate", SOURCE_DATE , CVAR_ROM );
-	g_skippingcin = gi.cvar ("skippingCinematic", "0", CVAR_ROM);
+	gi.cvar( "gamename", JK_VERSION , CVAR_SERVERINFO | CVAR_ROM, NULL );
+	gi.cvar( "gamedate", SOURCE_DATE , CVAR_ROM, NULL );
+	g_skippingcin = gi.cvar ("skippingCinematic", "0", CVAR_ROM, NULL );
 	// Registered by the client too, under this one name, because it is one
 	// number: how long a key has to be held to end a cutscene. Whether the
 	// cutscene is a video the client is playing or a camera the game is
 	// driving is an implementation detail the player does not have.
-	cl_cinematicSkipHold = gi.cvar ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE);
+	cl_cinematicSkipHold = gi.cvar ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE, NULL );
 
 	// latched vars
 
 	// change anytime vars
-	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT );
-	g_gravity = gi.cvar( "g_gravity", "800", CVAR_SAVEGAME|CVAR_ROM );
-	g_sex = gi.cvar ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
-	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART);
-	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT );
-	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head, 4 = mega dismemberment
-	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE );//0 = ignore probabilities, 1 = use probabilities
-	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
-	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh galak", CVAR_ARCHIVE );//NPC files of the named cast whose class they share with the extras
-	g_synchSplitAnims = gi.cvar ( "g_synchSplitAnims", "1", 0 );
+	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT , NULL );
+	g_gravity = gi.cvar( "g_gravity", "800", CVAR_SAVEGAME|CVAR_ROM ,
+		"world gravity in units per second squared" );
+	g_sex = gi.cvar ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART ,
+		"f gives the female player voice and the female sound paths" );
+	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
+		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
+	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , NULL );
+	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head, 4 = mega dismemberment
+	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE ,
+		"scales each NPC's chance of losing a limb; 0 uses accumulated damage instead" );//0 = ignore probabilities, 1 = use probabilities
+	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , NULL );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
+	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh galak", CVAR_ARCHIVE , NULL );//NPC files of the named cast whose class they share with the extras
+	g_synchSplitAnims = gi.cvar ( "g_synchSplitAnims", "1", 0 ,
+		"1 keeps torso and legs on the same frame when both play the same animation" );
 
-	g_inactivity = gi.cvar ("g_inactivity", "0", 0);
-	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT );
-	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT );
+	g_inactivity = gi.cvar ("g_inactivity", "0", 0,
+		"seconds without input before a client is dropped; 0 never drops one" );
+	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , NULL );
+	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , NULL );
 	// Level 1 is WL_ERROR, and Q3_DebugPrint drops everything above the level this
 	// holds - so at 0 the script system said nothing at all, including "the
 	// script for this entity could not be loaded". The entity then simply never
 	// does anything, which is indistinguishable from a level designed that way.
 	// Errors are not debugging output; the quieter levels still are.
-	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT );
-	g_timescale = gi.cvar( "timescale", "1", 0 );
+	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , NULL );
+	g_timescale = gi.cvar( "timescale", "1", 0 , NULL );
 
 	// Off, as it is in Jedi Academy. 2 shows the talking-head text and the
 	// cinematic text, which is a subtitle track running over dialogue nobody
 	// asked to have subtitled - and the option is in the menu for anyone who
 	// wants it. Same cvar, same meaning, and the two games disagreed about it;
 	// tools/ci/check_cvars.py now refuses that shape.
-	g_subtitles = gi.cvar( "g_subtitles", "0", CVAR_ARCHIVE );
-	com_buildScript = gi.cvar ("com_buildScript", "0", 0);	// capital S, as the engine and the renderer register it
+	g_subtitles = gi.cvar( "g_subtitles", "0", CVAR_ARCHIVE ,
+		"spoken subtitles: 0 off, 1 all dialogue, 2 cinematics only" );
+	com_buildScript = gi.cvar ("com_buildScript", "0", 0, NULL );	// capital S, as the engine and the renderer register it
 
-	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_ARCHIVE|CVAR_CHEAT );//must press +block button to do any blocking
-	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE );//makes collision more precise, increases damage
-	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT );//how fast you run while attacking with a saber
-	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT );//how fast saber animations run
-	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_ARCHIVE|CVAR_CHEAT );//auto-aims at enemies when not moving or when just running forward
+	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//must press +block button to do any blocking
+	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , NULL );//makes collision more precise, increases damage
+	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//how fast you run while attacking with a saber
+	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//how fast saber animations run
+	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//auto-aims at enemies when not moving or when just running forward
 
-	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT );
-	g_numEntities = gi.cvar( "g_numEntities", "0", CVAR_CHEAT );
+	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , NULL );
+	g_numEntities = gi.cvar( "g_numEntities", "0", CVAR_CHEAT , NULL );
 
-	gi.cvar( "newTotalSecrets", "0", CVAR_ROM );
+	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , NULL );
 	gi.cvar_set("newTotalSecrets", "0");//used to carry over the count from SP_target_secret to ClientBegin
-	g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART );
+	g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART , NULL );
 }
 
 /*
@@ -789,7 +797,7 @@ Ghoul2 Insert End
 //===================================================================
 
 static void G_Cvar_Create( const char *var_name, const char *var_value, int flags ) {
-	gi.cvar( var_name, var_value, flags );
+	gi.cvar( var_name, var_value, flags, NULL );
 }
 
 /*

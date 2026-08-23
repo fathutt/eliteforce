@@ -1073,8 +1073,8 @@ void R_Register( void )
 			0.05f, 100, qfalse },
 		// What stops a black room being amplified into noise and a white one from
 		// disappearing.
-		{ &r_autoExposureMin, "r_autoExposureMin", "0.25", CVAR_ARCHIVE_ND, "", 0.01f, 16, qfalse },
-		{ &r_autoExposureMax, "r_autoExposureMax", "4", CVAR_ARCHIVE_ND, "", 0.01f, 64, qfalse },
+		{ &r_autoExposureMin, "r_autoExposureMin", "0.25", CVAR_ARCHIVE_ND, "lower clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 16, qfalse },
+		{ &r_autoExposureMax, "r_autoExposureMax", "4", CVAR_ARCHIVE_ND, "upper clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 64, qfalse },
 
 		// The shadow map is an attachment, so its size is fixed when attachments are
 		// made. Latched for the same reason r_uploadQueue is: what it decides is
@@ -1175,15 +1175,15 @@ void R_Register( void )
 		// cannot catch it, because it looks for two SPELLINGS of one name and these
 		// are two different names. Old spelling still read once at startup, the same
 		// way g_saberMoreRealistic was handled in section 6.
-		{ &r_ext_compressed_textures, "r_ext_compressed_textures", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_compressed_textures, "r_ext_compressed_textures", "0", CVAR_ARCHIVE_ND, "1 uploads textures as BC3 where the device supports it" },
 		{ &r_ext_compressed_lightmaps, "r_ext_compress_lightmaps", "0", CVAR_ARCHIVE_ND, "" },
 		{ &r_ext_preferred_tc_method, "r_ext_preferred_tc_method", "0", CVAR_ARCHIVE_ND, "" },
 		{ &r_ext_gamma_control, "r_ext_gamma_control", "1", CVAR_ARCHIVE_ND, "" },
 		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND, "" },
 		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND, "" },
-		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 stops materials collapsing an added stage into one pass" },
 		{ &r_ext_texture_filter_anisotropic, "r_ext_texture_filter_anisotropic", "16", CVAR_ARCHIVE_ND|CVAR_LATCH,
-			"" },
+			"0 turns anisotropic filtering off, non-zero turns it on" },
 		{ &r_gammaShaders, "r_gammaShaders", "1", CVAR_ARCHIVE_ND,
 			"Set gamma using pixel shaders inside the game window only." },
 		{ &r_environmentMapping, "r_environmentMapping", "1", CVAR_ARCHIVE_ND, "" },
@@ -1196,7 +1196,7 @@ void R_Register( void )
 			"In Vanilla certain glow stages are skipped, render those anyway" },
 		{ &r_DynamicGlowPasses, "r_DynamicGlowPasses", "5", CVAR_ARCHIVE_ND, "" },
 		{ &r_DynamicGlowDelta, "r_DynamicGlowDelta", "0.8f", CVAR_ARCHIVE_ND, "" },
-		{ &r_DynamicGlowIntensity, "r_DynamicGlowIntensity", "1.13f", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowIntensity, "r_DynamicGlowIntensity", "1.13f", CVAR_ARCHIVE_ND, "glow blend strength: value minus 1, clamped 0.01 to 4, becomes bloom intensity" },
 		{ &r_DynamicGlowSoft, "r_DynamicGlowSoft", "1", CVAR_ARCHIVE_ND, "" },
 		// NOTHING READS THESE TWO. The glow attachments are sized from
 		// gls.captureWidth and gls.captureHeight in vk_create_attachments, and
@@ -1216,13 +1216,13 @@ void R_Register( void )
 		// They are all UPLOAD-time settings - picmip shifts the dimensions,
 		// texturebits and compression choose the internal format, intensity is
 		// baked into the pixels - which is why they needed a restart at all.
-		{ &r_picmip, "r_picmip", "0", CVAR_ARCHIVE, "", 0, 16, qtrue },
+		{ &r_picmip, "r_picmip", "0", CVAR_ARCHIVE, "mip levels dropped at load; each one halves both sides of every texture", 0, 16, qtrue },
 		{ &r_smartpicmip, "r_smartpicmip", "1", CVAR_ARCHIVE_ND, "Applies r_picmip setting to map textures only." },
-		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_LATCH, "" },
-		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
-		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_LATCH, "tints each generated mip level to show which one a surface is using" },
+		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
+		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
 		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "overbright shift in bits, 0 to 2" },
 		// Two, which is what the maps were lit for.
 		//
 		// This scales the lightmap as it is read - R_ColorShiftLightingBytes
@@ -1239,65 +1239,65 @@ void R_Register( void )
 		// what the arithmetic predicts and is worth more than the arithmetic.
 		{ &r_mapOverBrightBits, "r_mapOverBrightBits", "2", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"how much brighter the map is drawn than its lightmap says" },
-		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
-		{ &r_vertexLight, "r_vertexLight", "0", CVAR_ARCHIVE|CVAR_LATCH, "" },
-		{ &r_uiFullScreen, "r_uifullscreen", "0", CVAR_NONE, "" },
-		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND|CVAR_LATCH, "", 0, 80, qfalse },
+		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "1 builds mip levels with a 2x2 box filter, 0 with a wider one" },
+		{ &r_vertexLight, "r_vertexLight", "0", CVAR_ARCHIVE|CVAR_LATCH, "1 lights the world from vertex colours instead of lightmaps, and drops dlights" },
+		{ &r_uiFullScreen, "r_uifullscreen", "0", CVAR_NONE, "1 keeps a material's lightmap stages even with r_vertexLight on" },
+		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND|CVAR_LATCH, "how flat a curved surface may be before it is subdivided, in world units", 0, 80, qfalse },
 
-		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_intensity, "r_intensity", "1", CVAR_NONE, "" },
+		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "lightmaps white and the light grid full, so everything is evenly lit" },
+		{ &r_intensity, "r_intensity", "1", CVAR_NONE, "multiplier baked into every texel at upload, never below 1" },
 		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "" },
-		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "" },
-		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_autolodscalevalue, "r_autolodscalevalue", "0", CVAR_ROM, "" },
+		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "how much error a curved surface may have before it is subdivided further" },
+		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "added to the model detail level chosen; higher means coarser models" },
+		{ &r_autolodscalevalue, "r_autolodscalevalue", "0", CVAR_ROM, "bias added to r_lodscale when picking model LOD; read-only, nothing sets it" },
 
-		{ &r_flares, "r_flares", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_flares, "r_flares", "1", CVAR_ARCHIVE_ND, "0 turns light flares off" },
 		//r_flareSize							= Cvar_Get( "r_flareSize",						"40",						CVAR_ARCHIVE_ND, "" );
 		//r_flareFade							= Cvar_Get( "r_flareFade",						"10",						CVAR_ARCHIVE_ND, "" );
 		//r_flareCoeff						= Cvar_Get( "r_flareCoeff",						"150",						CVAR_ARCHIVE_ND, "" );
 		//Cvar_CheckRange(r_flareCoeff, 0.1f, 250, qfalse);
 
-		{ &r_znear, "r_znear", "4", CVAR_ARCHIVE_ND, "", 0.001f, 10, qfalse },
-		{ &r_zproj, "r_zproj", "64", CVAR_ARCHIVE_ND, "" },
+		{ &r_znear, "r_znear", "4", CVAR_ARCHIVE_ND, "near clip plane in world units", 0.001f, 10, qfalse },
+		{ &r_zproj, "r_zproj", "64", CVAR_ARCHIVE_ND, "distance from the eye to the projection plane in world units" },
 		{ &r_ignoreGLErrors, "r_ignoreGLErrors", "1", CVAR_ARCHIVE_ND, "" },
-		{ &r_fastsky, "r_fastsky", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_fastsky, "r_fastsky", "0", CVAR_ARCHIVE_ND, "0 draws the sky; 1 and up skip it and clear to a colour, and 1 also kills portals" },
 		{ &r_inGameVideo, "r_inGameVideo", "1", CVAR_ARCHIVE_ND, "" },
-		{ &r_drawSun, "r_drawSun", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_dynamiclight, "r_dynamiclight", "1", CVAR_ARCHIVE, "" },
+		{ &r_drawSun, "r_drawSun", "0", CVAR_ARCHIVE_ND, "0 skips the sun in the sky pass, non-zero draws it" },
+		{ &r_dynamiclight, "r_dynamiclight", "1", CVAR_ARCHIVE, "0 removes every dynamic light from the scene before it is drawn" },
 		// rjr - removed for hacking
 		{ &r_dlightBacks, "r_dlightBacks", "1", CVAR_ARCHIVE_ND, "dlight non-facing surfaces for continuity" },
-		{ &r_finish, "r_finish", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_textureMode, "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE, "" },
+		{ &r_finish, "r_finish", "0", CVAR_ARCHIVE_ND, "1 waits for the graphics queue to go idle at the start of every view" },
+		{ &r_textureMode, "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE, "texture filter, by its OpenGL name, from GL_NEAREST to GL_LINEAR_MIPMAP_LINEAR" },
 		{ &r_swapIntervalRenderer, "r_swapInterval", "0", CVAR_ARCHIVE_ND,
 			"vertical sync: 0 off, 1 on, 2 adaptive, 3 mailbox" },
 		// Registering a cvar marks it modified, and the first frame would otherwise
 		// rebuild a swapchain that was built moments ago with this very value.
 		// Measured: "rebuilding the swapchain only" in every log, once, at startup.
 
-		{ &r_modeRenderer, "r_mode", "-2", CVAR_ARCHIVE, "" },
-		{ &r_customwidthRenderer, "r_customwidth", "1600", CVAR_ARCHIVE, "" },
-		{ &r_customheightRenderer, "r_customheight", "1024", CVAR_ARCHIVE, "" },
-		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "" },
-		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "" },
-		{ &r_facePlaneCull, "r_facePlaneCull", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_modeRenderer, "r_mode", "-2", CVAR_ARCHIVE, "window size: -2 the desktop, -1 r_customwidth by r_customheight, 0 and up a mode" },
+		{ &r_customwidthRenderer, "r_customwidth", "1600", CVAR_ARCHIVE, "window width in pixels, used when r_mode is -1" },
+		{ &r_customheightRenderer, "r_customheight", "1024", CVAR_ARCHIVE, "window height in pixels, used when r_mode is -1" },
+		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "how many decals of one kind are kept, up to 500; 0 or less turns marks off" },
+		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "display gamma, 0.5 to 3" },
+		{ &r_facePlaneCull, "r_facePlaneCull", "1", CVAR_ARCHIVE_ND, "0 stops world faces being culled by their own plane" },
 		{ &r_cullRoofFaces, "r_cullRoofFaces", "0", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
 		{ &r_roofCullCeilDist, "r_roofCullCeilDist", "256", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
 		{ &r_roofCullFloorDist, "r_roofCeilFloorDist", "128", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
 		{ &r_primitives, "r_primitives", "0", CVAR_ARCHIVE_ND, "", MIN_PRIMITIVES, MAX_PRIMITIVES, qtrue },
-		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "" },
-		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "" },
+		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "scales entity ambient light from the light grid; -1 forces fullbright instead" },
+		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "scales the directed light on entities; 1 leaves the grid's own value" },
 		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "" },	//automap renderside toggle for debugging -rww
 		{ &r_autoMapBackAlpha, "r_autoMapBackAlpha", "0", CVAR_NONE, "" },	//alpha of automap bg -rww
 		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "" },
 		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "" },
-		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "" },
+		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
 		{ &r_skyCubemap, "r_skyCubemap", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"gather the six sky faces into one cubemap; 0 keeps the six-quad box" },
 		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "" },
 		{ &r_dlightStyle, "r_dlightStyle", "1", CVAR_TEMP, "" },
-		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND | CVAR_LATCH, "grass and foliage: 0 off, 1 on, 2 also merges the draw commands" },
 		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "" },
 		{ &r_windSpeed, "r_windSpeed", "0", CVAR_NONE, "" },
 		{ &r_windAngle, "r_windAngle", "0", CVAR_NONE, "" },
@@ -1327,12 +1327,12 @@ void R_Register( void )
 		{ &r_volumetricFogScale, "r_volumetricFogScale", "1.4", CVAR_ARCHIVE_ND,
 			"Brightness of the light the fog picks up; 1 means a fully lit cell reproduces the old colour",
 			0.1f, 8, qfalse },
-		{ &r_lightmap, "r_lightmap", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_distanceCull, "r_distanceCull", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_lightmap, "r_lightmap", "0", CVAR_ARCHIVE_ND, "1 shows lightmaps alone, 2 also colour-codes them by brightness" },
+		{ &r_distanceCull, "r_distanceCull", "0", CVAR_ARCHIVE_ND, "overrides the map's own far limit in world units; 0 keeps the map's" },
 		{ &r_portalOnly, "r_portalOnly", "0", CVAR_CHEAT, "" },
 		{ &r_skipBackEnd, "r_skipBackEnd", "0", CVAR_CHEAT, "" },
 		{ &r_measureOverdraw, "r_measureOverdraw", "0", CVAR_NONE, "" },
-		{ &r_lodscale, "r_lodscale", "5", CVAR_ARCHIVE_ND, "" },
+		{ &r_lodscale, "r_lodscale", "5", CVAR_ARCHIVE_ND, "scales the size a model looks before its detail level drops, 0 to 20" },
 		{ &r_norefresh, "r_norefresh", "0", CVAR_CHEAT, "" },
 		{ &r_drawentities, "r_drawentities", "1", CVAR_CHEAT, "" },
 		{ &r_ignore, "r_ignore", "1", CVAR_CHEAT, "" },
@@ -1357,10 +1357,10 @@ void R_Register( void )
 		// the check photographed whatever it found. Neither of them can do anything
 		// a player would call cheating - one picks which wipe, the other holds it
 		// still.
-		{ &r_dissolveType, "r_dissolveType", "-1", CVAR_ARCHIVE_ND, "" },
+		{ &r_dissolveType, "r_dissolveType", "-1", CVAR_ARCHIVE_ND, "-1 picks at random, else the wipe: 0-3 linear, 4 circular out, 6 circular in" },
 		// Hold the wipe at a percentage instead of running it, so that a picture of
 		// it is a picture of a known thing. -1 runs it normally.
-		{ &r_dissolveFreeze, "r_dissolveFreeze", "-1", 0, "" },
+		{ &r_dissolveFreeze, "r_dissolveFreeze", "-1", 0, "holds the screen wipe at a fixed percent 0 to 100; -1 lets it run" },
 		{ &r_depthPrepass, "r_depthPrepass", "0", CVAR_ARCHIVE_ND,
 			"fill the depth buffer with opaque geometry before shading it" },
 		// Latched: it decides whether the depth attachment is copyable and how big
@@ -1457,7 +1457,7 @@ void R_Register( void )
 		{ &r_shadows, "cg_shadows", "1", CVAR_NONE,
 			"blob shadow under characters where there is no light to cast one",
 			0, 1, qtrue },
-		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "0", CVAR_ARCHIVE_ND, "1 also puts decals on triangle mesh surfaces" },
 		{ &r_aspectCorrectFonts, "r_aspectCorrectFonts", "0", CVAR_ARCHIVE, "" },
 		{ &cl_ratioFix, "cl_ratioFix", "1", CVAR_ARCHIVE, "" },
 		{ &r_patchStitching, "r_patchStitching", "1", CVAR_ARCHIVE,
@@ -1466,7 +1466,7 @@ void R_Register( void )
 		{ &r_maxpolyverts, "r_maxpolyverts", XSTRING( DEFAULT_MAX_POLYVERTS ), CVAR_NONE, "" },
 
 		// Vulkan
-		{ &r_defaultImage, "r_defaultImage", "", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_defaultImage, "r_defaultImage", "", CVAR_ARCHIVE_ND | CVAR_LATCH, "what a missing texture looks like: #rgb, #rrggbb, or the name of a file" },
 		{ &r_device, "r_device", "-1", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"Select physical device to render:\n" \
 		" 0+ - use explicit device index\n" \
@@ -1494,20 +1494,20 @@ void R_Register( void )
 		{ &r_ext_multisample, "r_ext_multisample", "4", CVAR_ARCHIVE_ND,
 			"how many samples per pixel at the edges of geometry",
 			0, 64, qtrue },
-		{ &r_ext_supersample, "r_ext_supersample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "", 0, 1, qtrue },
-		{ &r_ext_alpha_to_coverage, "r_ext_alpha_to_coverage", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "", 0, 1, qtrue },
+		{ &r_ext_supersample, "r_ext_supersample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "1 renders at twice the width and height and downsamples on the blit", 0, 1, qtrue },
+		{ &r_ext_alpha_to_coverage, "r_ext_alpha_to_coverage", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "alpha to coverage on alpha-tested surfaces, when multisampling is on", 0, 1, qtrue },
 		{ &r_hdr, "r_hdr", "2", CVAR_ARCHIVE | CVAR_LATCH,
 			"colour buffer: -1 four bits, 0 the window's own, 1 sixteen-bit normalised, 2 sixteen-bit float",
 			-1, 2, qtrue },
-		{ &r_mapGreyScale, "r_mapGreyScale", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "", -1, 1, qfalse },
+		{ &r_mapGreyScale, "r_mapGreyScale", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "desaturates the map's own textures at load, 0 to 1", -1, 1, qfalse },
 		// Sixteen, clamped to the device's own limit where it is lower. Two was the
 		// default and two is what every player was getting: anisotropic filtering
 		// is the difference between ground that keeps its texture towards the
 		// horizon and ground that turns to mush, and on any card of this century
 		// the cost of sixteen over two is not measurable next to what the engine is
 		// already doing. The clamp lives in vk_image.cpp and always did.
-		{ &r_ext_max_anisotropy, "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND | CVAR_LATCH, "", 1, 16, qtrue },
-		{ &r_greyscale, "r_greyscale", "0", CVAR_ARCHIVE_ND, "", -1, 1, qfalse },
+		{ &r_ext_max_anisotropy, "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND | CVAR_LATCH, "anisotropic samples per texel, 1 to 16, clamped to what the device allows", 1, 16, qtrue },
+		{ &r_greyscale, "r_greyscale", "0", CVAR_ARCHIVE_ND, "desaturation of the finished frame, -1 to 1", -1, 1, qfalse },
 		{ &r_dither, "r_dither", "0", CVAR_ARCHIVE_ND,
 			"Set dithering mode:\n 0 - disabled\n 1 - ordered",
 			0, 1, qtrue },
@@ -1544,13 +1544,13 @@ void R_Register( void )
 		{ &r_dlightMode, "r_dlightMode", "2", CVAR_ARCHIVE,
 			"Dynamic lights:\n 1: per-pixel on world surfaces, vertex on models\n 2: per-pixel everywhere",
 			1, 2, qtrue },
-		{ &r_dlightScale, "r_dlightScale", "0.8", CVAR_ARCHIVE_ND, "", 0.1f, 1, qfalse },
-		{ &r_dlightIntensity, "r_dlightIntensity", "1.0", CVAR_ARCHIVE_ND, "", 0.1f, 1, qfalse },
+		{ &r_dlightScale, "r_dlightScale", "0.8", CVAR_ARCHIVE_ND, "scales dynamic light radius, 0.1 to 1 of what was asked for", 0.1f, 1, qfalse },
+		{ &r_dlightIntensity, "r_dlightIntensity", "1.0", CVAR_ARCHIVE_ND, "scales dynamic light colour, 0.1 to 1", 0.1f, 1, qfalse },
 #endif
 
-		{ &r_dlightSaturation, "r_dlightSaturation", "1", CVAR_ARCHIVE_ND, "", 0, 1, qfalse },
+		{ &r_dlightSaturation, "r_dlightSaturation", "1", CVAR_ARCHIVE_ND, "lerps dynamic light colour toward grey, 0 grey to 1 unchanged", 0, 1, qfalse },
 
-		{ &r_roundImagesDown, "r_roundImagesDown", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_roundImagesDown, "r_roundImagesDown", "1", CVAR_ARCHIVE_ND, "1 rounds a texture down to the lower power of two, 0 rounds it up" },
 		{ &r_nomip, "r_nomip", "0", CVAR_ARCHIVE, "Apply picmip only on worldspawn textures", 0, 1, qtrue },
 
 		// Registering a cvar marks it modified, and the TEXTURES rung in
@@ -1572,12 +1572,12 @@ void R_Register( void )
 		{ &r_normalMapping, "r_normalMapping", "1", CVAR_ARCHIVE | CVAR_LATCH, "Disable/enable normal mapping" },
 		{ &r_specularMapping, "r_specularMapping", "1", CVAR_ARCHIVE | CVAR_LATCH,
 			"Disable/enable specular mapping" },
-		{ &r_baseNormalX, "r_baseNormalX", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "" },
-		{ &r_baseNormalY, "r_baseNormalY", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "" },
-		{ &r_baseParallax, "r_baseParallax", "0.05", CVAR_ARCHIVE | CVAR_LATCH, "" },
-		{ &r_baseSpecular, "r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH, "" },
+		{ &r_baseNormalX, "r_baseNormalX", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "default X scale of tangent-space normals for stages with no normalScale" },
+		{ &r_baseNormalY, "r_baseNormalY", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "default Y scale of tangent-space normals for stages with no normalScale" },
+		{ &r_baseParallax, "r_baseParallax", "0.05", CVAR_ARCHIVE | CVAR_LATCH, "default parallax height scale for stages that have a normal map" },
+		{ &r_baseSpecular, "r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH, "default specular reflectance for PBR stages, 0.04 being the dielectric value" },
 #ifdef VK_CUBEMAP
-		{ &r_cubeMapping, "r_cubeMapping", "0", CVAR_ARCHIVE | CVAR_LATCH, "" },
+		{ &r_cubeMapping, "r_cubeMapping", "0", CVAR_ARCHIVE | CVAR_LATCH, "image-based lighting from cubemaps, loaded from the map's entities" },
 #endif
 #ifdef VK_COMPUTE_NORMALMAP
 		{ &r_genNormalMaps, "r_genNormalMaps", "0", CVAR_ARCHIVE | CVAR_LATCH,
@@ -1586,8 +1586,8 @@ void R_Register( void )
 #endif
 
 
-		{ &r_renderWidth, "r_renderWidth", "800", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
-		{ &r_renderHeight, "r_renderHeight", "600", CVAR_ARCHIVE_ND | CVAR_LATCH, "" },
+		{ &r_renderWidth, "r_renderWidth", "800", CVAR_ARCHIVE_ND | CVAR_LATCH, "render target width in pixels; only used when r_renderScale is on" },
+		{ &r_renderHeight, "r_renderHeight", "600", CVAR_ARCHIVE_ND | CVAR_LATCH, "render target height in pixels; only used when r_renderScale is on" },
 		{ &r_renderScale, "r_renderScale", "0", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"Scaling mode to be used with custom render resolution:\n"
 		" 0 - disabled\n"
@@ -1608,7 +1608,7 @@ void R_Register( void )
 		{ &r_noPrecacheGLA, "r_noPrecacheGLA", "0", CVAR_CHEAT, "" },
 #endif
 		{ &r_noServerGhoul2, "r_noserverghoul2", "0", CVAR_CHEAT, "" },
-		{ &r_Ghoul2AnimSmooth, "r_ghoul2animsmooth", "0.3", CVAR_NONE, "" },
+		{ &r_Ghoul2AnimSmooth, "r_ghoul2animsmooth", "0.3", CVAR_NONE, "how much character bone motion is smoothed; only above 0 and below 1 does anything" },
 		// Ghoul2's own knobs, back from the single-player renderer this one
 		// replaced. They arrived here commented out, along with the code they
 		// guarded, because this renderer came by way of a multiplayer fork that had
@@ -1644,7 +1644,7 @@ void R_Register( void )
 		{ &broadsword_kickbones, "broadsword_kickbones", "1", CVAR_NONE, "" },
 		{ &broadsword_kickorigin, "broadsword_kickorigin", "1", CVAR_NONE, "" },
 		{ &broadsword_dontstopanim, "broadsword_dontstopanim", "0", CVAR_NONE, "" },
-		{ &broadsword_waitforshot, "broadsword_waitforshot", "0", CVAR_NONE, "" },
+		{ &broadsword_waitforshot, "broadsword_waitforshot", "0", CVAR_NONE, "holds a corpse's ragdoll until it is shot; 2 only when the death animation hit nothing" },
 		{ &broadsword_playflop, "broadsword_playflop", "1", CVAR_NONE, "" },
 		{ &broadsword_smallbbox, "broadsword_smallbbox", "0", CVAR_NONE, "" },
 		{ &broadsword_extra1, "broadsword_extra1", "0", CVAR_NONE, "" },

@@ -2130,13 +2130,13 @@ void NPC_InitAI ( void )
 	// in either game. A cheat cvar that does nothing is worse than one that is
 	// missing: it appears in the console's completion and answers to being set.
 
-	debugNPCAI = gi.cvar ( "d_npcai", "0", CVAR_CHEAT );
-	debugNPCFreeze = gi.cvar ( "d_npcfreeze", "0", CVAR_CHEAT);
-	d_JediAI = gi.cvar ( "d_JediAI", "0", CVAR_CHEAT );
-	d_noGroupAI = gi.cvar ( "d_noGroupAI", "0", CVAR_CHEAT );
-	d_asynchronousGroupAI = gi.cvar ( "d_asynchronousGroupAI", "1", CVAR_CHEAT );
-	d_altRoutes = gi.cvar ( "d_altRoutes", "1", CVAR_CHEAT );
-	d_patched = gi.cvar ( "d_patched", "1", CVAR_CHEAT );
+	debugNPCAI = gi.cvar ( "d_npcai", "0", CVAR_CHEAT , NULL );
+	debugNPCFreeze = gi.cvar ( "d_npcfreeze", "0", CVAR_CHEAT, NULL );
+	d_JediAI = gi.cvar ( "d_JediAI", "0", CVAR_CHEAT , NULL );
+	d_noGroupAI = gi.cvar ( "d_noGroupAI", "0", CVAR_CHEAT , NULL );
+	d_asynchronousGroupAI = gi.cvar ( "d_asynchronousGroupAI", "1", CVAR_CHEAT , NULL );
+	d_altRoutes = gi.cvar ( "d_altRoutes", "1", CVAR_CHEAT , NULL );
+	d_patched = gi.cvar ( "d_patched", "1", CVAR_CHEAT , NULL );
 
 	//0 = never (BORING)
 	//1 = kyle only
@@ -2145,9 +2145,9 @@ void NPC_InitAI ( void )
 	//4 = kyle and last enemy in a group
 	//5 = kyle and any enemy
 	//6 = also when kyle takes pain or enemy jedi dodges player saber swing or does an acrobatic evasion
-	d_slowmodeath = gi.cvar ( "d_slowmodeath", "3", CVAR_ARCHIVE );//save this setting
+	d_slowmodeath = gi.cvar ( "d_slowmodeath", "3", CVAR_ARCHIVE , NULL );//save this setting
 
-	d_saberCombat = gi.cvar ( "d_saberCombat", "0", CVAR_CHEAT );
+	d_saberCombat = gi.cvar ( "d_saberCombat", "0", CVAR_CHEAT , NULL );
 }
 
 /*
@@ -2179,7 +2179,8 @@ void NPC_InitAnimTable( void )
 void NPC_InitGame( void )
 {
 //	globals.NPCs = (gNPC_t *) gi.TagMalloc(game.maxclients * sizeof(game.bots[0]), TAG_GAME);
-	debugNPCName = gi.cvar ( "d_npc", "", 0  );
+	debugNPCName = gi.cvar ( "d_npc", "", 0  ,
+		"limits NPC debug printing to the NPC with this targetname; empty prints for all" );
 	NPC_LoadParms();
 	NPC_InitAI();
 	NPC_InitAnimTable();

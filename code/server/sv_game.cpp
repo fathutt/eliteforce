@@ -898,8 +898,33 @@ static bool SV_WE_SetTempGlobalFogColor( vec3_t color )
 	return re.SetTempGlobalFogColor( color );
 }
 
-static cvar_t *SV_CvarGetForGame( const char *var_name, const char *value, int flags ) {
-	return Cvar_Get( var_name, value, flags );
+/*
+=================
+SV_CvarGetForGame
+
+The gamecode's way of registering a setting.
+
+A shim rather than Cvar_Get directly, because Cvar_Get has a default argument
+and a function pointer cannot have one.
+
+WHY THE DESCRIPTION IS IN THE CONTRACT AT ALL, since the note this replaces said
+the opposite. It used to read: the gamecode has no use for descriptions, they
+exist so a settings screen can be generated from the RENDERER's cvars, so the
+import table keeps the narrower signature rather than being dragged through a
+change it does not benefit from.
+
+That was wrong, and wrong in a way worth keeping. The game registers a hundred
+and eight settings: the difficulty, the gravity, what a saber does to a body,
+how much of one comes off. Every one of them was undocumented - and not by
+oversight. The call had nowhere to put a description, so nobody could have
+written one even having decided to. A judgement about what somebody does not
+need, once it is written into a signature, stops being a judgement and becomes a
+fact about what nobody can do.
+=================
+*/
+static cvar_t *SV_CvarGetForGame( const char *var_name, const char *value,
+	int flags, const char *var_desc ) {
+	return Cvar_Get( var_name, value, flags, var_desc );
 }
 
 /*
@@ -951,12 +976,6 @@ void SV_InitGameProgs (void) {
 
 	import.GetServerinfo = SV_GetServerinfo;
 
-	// Through a shim, not directly: Cvar_Get gained an optional description
-	// parameter, which changes its type, and the gamecode's import table asks
-	// for the three-parameter shape. The gamecode has no use for descriptions -
-	// they exist so a settings screen can be generated from the renderer's
-	// cvars - so it keeps the narrower signature rather than being dragged
-	// through a change it does not benefit from.
 	import.cvar = SV_CvarGetForGame;
 	import.cvar_set = Cvar_Set;
 	import.Cvar_VariableIntegerValue = Cvar_VariableIntegerValue;
