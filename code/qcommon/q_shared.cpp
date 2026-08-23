@@ -1175,16 +1175,18 @@ const char *Com_ConsoleTitle( void )
 
 const char *Com_HomepathName( void )
 {
-	// Spelled the way each platform spells such things: a dotted directory in
-	// the user's data path on Unix, a capitalised one beside the documents on
-	// Windows and macOS.
-#ifdef _WIN32
-	return q_isOutcast ? "JKX_JO" : "JKX_JA";
-#elif defined(MACOS_X)
-	return q_isOutcast ? "JKX_JO" : "JKX_JA";
-#else
-	return q_isOutcast ? "jkx_jo" : "jkx_ja";
-#endif
+	// The name of the game, spelled for a person, because this is now a
+	// directory a person opens.
+	//
+	// It used to be JKX_JA and JKX_JO, and that spelling belonged to where it
+	// used to live: buried in the documents folder among two dozen other games'
+	// directories, where a short token is what everything else does. Beside the
+	// engine, in a directory called games, next to one other, a token is just
+	// harder to read. See Sys_DefaultHomePath.
+	//
+	// The same string on every platform. The old code spelled it three ways for
+	// three platforms and the three were identical on two of them.
+	return q_isOutcast ? "jedi outcast" : "jedi academy";
 }
 
 const char *Com_ConfigName( void )

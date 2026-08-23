@@ -149,6 +149,10 @@ char    *Sys_DefaultAppPath(void);
 #endif
 
 char	*Sys_DefaultHomePath(void);
+
+// Where the platform would have put it - the documents folder, ~/.local/share.
+// Only the fallback now; see Sys_DefaultHomePath.
+char	*Sys_UserHomePath(void);
 const char *Sys_Dirname( const char *path );
 const char *Sys_Basename( const char *path );
 

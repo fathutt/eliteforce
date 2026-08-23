@@ -172,7 +172,7 @@ const char *Sys_GetCurrentUser( void )
 /*
 * Builds the path for the user's game directory
 */
-char *Sys_DefaultHomePath( void )
+char *Sys_UserHomePath( void )
 {
 #if defined(BUILD_PORTABLE)
 	Com_Printf( "Portable install requested, skipping homepath support\n" );

@@ -87,6 +87,91 @@ char *Sys_DefaultInstallPath(void)
 
 /*
 =================
+Sys_DefaultHomePath
+
+Where saves, the config and the log go: BESIDE THE ENGINE, not in the documents.
+
+    <the folder the engine is in>/games/jedi academy/
+    <the folder the engine is in>/games/jedi outcast/
+
+This used to be Documents\My Games\JKX_JA on Windows and ~/.local/share/jkx_ja
+elsewhere, which is what every game of this lineage does and is wrong for this
+one. Two reasons, and the second is the one that decided it.
+
+A person who wants to look at a save, copy a config to another machine or send a
+log has to be told where it is, every time, and the answer is a path four
+directories deep under a name that is not the name of the game. It is also the
+one part of an installation that is not in the installation: the folder can be
+moved, zipped, put on another disk or deleted, and this bit stays behind on the
+old machine, quietly, until somebody wonders where their saves went.
+
+The layout is the player's rather than the engine's. "jedi academy" spelled out,
+because it is a directory somebody opens; two games side by side under one
+"games" folder, because the launcher already treats them as two installations of
+one program.
+
+WHEN IT CANNOT WRITE THERE it says so and falls back to the platform's own
+place. An engine under Program Files, or on a read-only mount, or in somebody
+else's home directory has no business failing to start over where to put a
+config - and a fallback that happened silently would be the old defect wearing a
+hat: the saves would be somewhere else again, and again nothing would say where.
+=================
+*/
+char *Sys_DefaultHomePath( void )
+{
+	static char	path[MAX_OSPATH];
+	static int	decided;
+
+	if ( decided ) {
+		return path[0] ? path : NULL;
+	}
+
+	decided = 1;
+
+	Com_sprintf( path, sizeof( path ), "%s%cgames%c%s",
+		Sys_BinaryPath(), PATH_SEP, PATH_SEP,
+		( com_homepath && com_homepath->string[0] )
+			? com_homepath->string : Com_HomepathName() );
+
+	// Made, and then written to. Sys_Mkdir succeeding says the directory is
+	// there, which is not the same as it being ours to write in: a directory
+	// that already exists succeeds whoever owns it. The probe is one file
+	// created and removed, and it is the only thing that answers the question
+	// actually being asked.
+	Sys_Mkdir( va( "%s%cgames", Sys_BinaryPath(), PATH_SEP ) );
+	Sys_Mkdir( path );
+
+	{
+		const char	*probe = va( "%s%c.writable", path, PATH_SEP );
+		FILE		*f = fopen( probe, "wb" );
+
+		if ( f ) {
+			fclose( f );
+			remove( probe );
+			return path;
+		}
+	}
+
+	Com_Printf( S_COLOR_YELLOW "cannot write to %s, so saves and the log go to "
+		"the system location instead\n", path );
+
+	{
+		char *fallback = Sys_UserHomePath();
+
+		if ( !fallback || !fallback[0] ) {
+			path[0] = '\0';
+			return NULL;
+		}
+
+		Q_strncpyz( path, fallback, sizeof( path ) );
+		Com_Printf( S_COLOR_YELLOW "  which is %s\n", path );
+	}
+
+	return path;
+}
+
+/*
+=================
 Sys_DefaultAppPath
 =================
 */

@@ -484,16 +484,16 @@ bool Sys_PathCmp( const char *path1, const char *path2 )
 
 /*
 ==================
-Sys_DefaultHomePath
+Sys_UserHomePath
 ==================
 */
 #if defined(BUILD_PORTABLE)
-char *Sys_DefaultHomePath(void)
+char *Sys_UserHomePath(void)
 {
 	return NULL;
 }
 #elif defined(MACOS_X)
-char *Sys_DefaultHomePath(void)
+char *Sys_UserHomePath(void)
 {
 	char *p;
 
@@ -514,7 +514,7 @@ char *Sys_DefaultHomePath(void)
 	return homePath;
 }
 #else
-char *Sys_DefaultHomePath(void)
+char *Sys_UserHomePath(void)
 {
 	char *p;
 
