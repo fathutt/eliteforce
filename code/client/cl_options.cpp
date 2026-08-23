@@ -41,6 +41,15 @@ static const uiOption_t ui_options[] = {
 	// and it draws differently. Also the one the bench clicks past.
 	{ "r_debugView",		"debug view",		NULL,			NULL,
 		"Diagnostics",	qfalse },
+	// The migration switch, on the panel on purpose.
+	//
+	// Both interfaces exist for as long as the screens are being moved one at a
+	// time, and the only way to tell whether the new one is better is to look at
+	// them one after the other. That was `set cl_rmlEscape 1` in a console -
+	// which meant knowing the name, which meant nobody but me ever compared
+	// them. It goes away with the old menu, and so does this row.
+	{ "cl_rmlEscape",		"new menu",			"0 1",			"off on",
+		"Interface",	qfalse },
 	{ "r_normalMapping",	"normal maps",		"0 1",			"off on",
 		"Textures",		qtrue },
 	{ "r_specularMapping",	"specular maps",	"0 1",			"off on",
@@ -52,6 +61,102 @@ static const uiOption_t ui_options[] = {
 int UI_OptionCount( void )
 {
 	return (int)ARRAY_LEN( ui_options );
+}
+
+/*
+=================
+The groups, as a list.
+
+Derived from the table rather than kept beside it, because a second list is a
+second thing to forget: a setting added under a new heading would show up in the
+rows and not in the tabs, and a tab strip missing a tab is a screen that quietly
+hides settings.
+
+Order is first-appearance order in the table, which is the order the table is
+written in, which is the order a screen shows. Repeats are skipped rather than
+sorted away, so a group whose rows are split across the table still gets one tab
+- and its rows still land under it, because the filter is by name.
+=================
+*/
+int UI_GroupCount( void )
+{
+	int count = 0;
+
+	for ( int i = 0; i < UI_OptionCount(); i++ ) {
+		const uiOption_t	*opt = UI_OptionAt( i );
+		qboolean			seen = qfalse;
+
+		if ( !opt->group ) {
+			continue;
+		}
+
+		for ( int j = 0; j < i; j++ ) {
+			const uiOption_t *earlier = UI_OptionAt( j );
+
+			if ( earlier->group && !Q_stricmp( earlier->group, opt->group ) ) {
+				seen = qtrue;
+				break;
+			}
+		}
+
+		if ( !seen ) {
+			count++;
+		}
+	}
+
+	return count;
+}
+
+const char *UI_GroupAt( int index )
+{
+	int count = 0;
+
+	for ( int i = 0; i < UI_OptionCount(); i++ ) {
+		const uiOption_t	*opt = UI_OptionAt( i );
+		qboolean			seen = qfalse;
+
+		if ( !opt->group ) {
+			continue;
+		}
+
+		for ( int j = 0; j < i; j++ ) {
+			const uiOption_t *earlier = UI_OptionAt( j );
+
+			if ( earlier->group && !Q_stricmp( earlier->group, opt->group ) ) {
+				seen = qtrue;
+				break;
+			}
+		}
+
+		if ( seen ) {
+			continue;
+		}
+
+		if ( count == index ) {
+			return opt->group;
+		}
+
+		count++;
+	}
+
+	return NULL;
+}
+
+int UI_GroupOf( const uiOption_t *opt )
+{
+	if ( !opt || !opt->group ) {
+		return -1;
+	}
+
+	for ( int i = 0; i < UI_GroupCount(); i++ ) {
+		const char *group = UI_GroupAt( i );
+
+		if ( group && !Q_stricmp( group, opt->group ) ) {
+			return i;
+		}
+	}
+
+	return -1;
 }
 
 const uiOption_t *UI_OptionAt( int index )

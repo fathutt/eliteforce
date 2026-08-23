@@ -395,6 +395,13 @@ void Con_DrawNotify (void);
 void Con_ClearNotify (void);
 void Con_RunConsole (void);
 void Con_DrawConsole (void);
+
+// What the console IS, for somebody else to draw. See the block in
+// cl_console.cpp.
+float		Con_DisplayFrac( void );
+float		Con_OpenFraction( void );
+qboolean	Con_IsBackscrolled( void );
+qboolean	Con_RowFromBottom( int fromBottom, char *out, int outSize );
 void Con_PageUp( void );
 void Con_PageDown( void );
 void Con_Top( void );

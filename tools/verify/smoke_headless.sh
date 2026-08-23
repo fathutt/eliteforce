@@ -3505,7 +3505,57 @@ fi
 # than on the frame counter - thirty-four pixels that differ between any two runs
 # and have nothing to do with anything being rendered. A plain run is for
 # comparing scenes, so it does not open the console at all.
-CONSOLE_STEP=( +toggleconsole +wait 30 +screenshot_tga jkx_console +wait 20 +toggleconsole )
+# THE CONSOLE IS A DOCUMENT NOW, and the picture alone cannot say so.
+#
+# A screenshot of a panel with text on it looks the same whichever code drew the
+# text, so the frame check below - two hundred colours - passed for a week
+# before any of this and would pass again if the document silently failed to
+# load and the old console drew instead. What the picture cannot see, the
+# document can be asked.
+#
+# inspector_rect names an element and prints where it is. Three things are worth
+# asking:
+#
+#   the drawer is ON the screen. It slides in from the right, and the first
+#   version slid halfway: it stopped at con_height rather than at all the way
+#   open, so its right-hand half sat outside the frame. What that looked like
+#   was a MISSING TAB - three tabs, a gap the width of a fourth, then the rest -
+#   which reads as a bug in the list that builds them, and the list was right.
+#   A tab whose box runs past x 640 is that defect and nothing else.
+#
+#   a tab click changes which settings are shown. Clicked and then asked, twice:
+#   a row from the tab that was chosen has to exist and a row from the tab that
+#   was not has to be gone. One without the other passes on a panel that shows
+#   everything and on a panel that shows nothing.
+# A CONFIG FILE AND ONE +exec, and that is not tidiness.
+#
+# The command line holds MAX_CONSOLE_LINES +commands and drops the rest, and
+# what it drops is the END of the line - which is where +quit is. Writing these
+# eleven steps as +commands pushed the busiest lane over the limit, the engine
+# never got its +quit, and the lane failed six hundred seconds later with exit
+# 124. The one line that said why was "the last N were dropped and will not
+# run", among several hundred others. A config file is one +command whatever is
+# in it.
+{
+    echo "toggleconsole"
+    echo "wait 30"
+    echo "screenshot_tga jkx_console"
+    echo "wait 5"
+    echo "inspector_rect tab_0"
+    echo "inspector_rect tab_1"
+    echo "inspector_rect tab_2"
+    echo "inspector_rect tab_3"
+    echo "inspector_rect tab_4"
+    echo "inspector_rect input"
+    echo "inspector_click tab_2"
+    echo "wait 10"
+    echo "inspector_rect opt_r_swapInterval"
+    echo "inspector_rect opt_r_shadowMap"
+    echo "wait 20"
+    echo "toggleconsole"
+} > "$RUN/base/jkx_console.cfg"
+
+CONSOLE_STEP=( +exec jkx_console.cfg +wait 90 )
 if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
     CONSOLE_STEP=()
 fi
@@ -4067,6 +4117,46 @@ if [ "${JKX_SMOKE_SOUND:-0}" = "1" ]; then
 fi
 require 'Wrote screenshots/jkx_smoke.tga'
 [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] || require 'Wrote screenshots/jkx_console.tga'
+
+# The console as a document. See the note beside CONSOLE_STEP.
+#
+# Only where the documents were shipped into the run. The manifest lane
+# deliberately withholds base/rml - it is a lane about an install that received
+# some of what the build produced and not the rest - and there the console falls
+# back to drawing itself the old way, which is the designed behaviour and the
+# reason the old console is still in the tree. Demanding a document there would
+# be demanding that the fallback not work.
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
+    # It IS a document. Without this every check below is vacuously true on a
+    # run where rml/console.rml did not load, because the commands would answer
+    # "no document is up" and nothing would demand otherwise.
+    require 'inspector_rect: input at'
+
+    # Every tab inside the frame. The document is laid out in 640x480, so a box
+    # whose right edge is past 640 is off the screen - which is exactly what a
+    # drawer that stopped halfway produced, and what no screenshot could show
+    # because the missing tab looked like a missing entry in a list.
+    while read -r x w; do
+        [ -n "$x" ] || continue
+        if [ $(( x + w )) -gt 640 ]; then
+            report "a tab of the settings drawer sits at $x and is $w wide, which ends past the 640 the document is laid out in - the drawer has not come all the way in"
+        fi
+    done <<EOF
+$(sed -n 's/.*inspector_rect: tab_[0-9]* at \([0-9]*\),[0-9]* \([0-9]*\)x[0-9]*.*/\1 \2/p' "$RUN/run.log")
+EOF
+
+    # All five tabs answered. A drawer that lost one to a layout mistake would
+    # otherwise pass the loop above by having nothing to check.
+    tabs=$(grep -c 'inspector_rect: tab_[0-9]* at' "$RUN/run.log" || true)
+    if [ "$tabs" -lt 5 ]; then
+        report "only $tabs of the settings drawer's tabs answered, wanted at least 5"
+    fi
+
+    # And the click chose one. Both halves, in one place, because either alone
+    # passes on a panel showing everything or nothing.
+    require 'inspector_rect: opt_r_swapInterval at'
+    require 'inspector_rect: no element "opt_r_shadowMap"'
+fi
 require 'Wrote screenshots/jkx_wiped.tga'
 
 # The second map is a real one, and this is the half of the run that goes
@@ -4306,10 +4396,14 @@ of backcolor 0.2 0.2 0.6"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Fifteen rows: fourteen settings, the debug view among them, plus Back.
+    # Sixteen rows: fifteen settings, the debug view among them, plus Back.
     # The count is the cheap half of "the screen was assembled": a document
     # whose list never got filled still shows, and still draws its title.
-    require 'RmlUi: showing rml/settings.rml, 15 row(s), 14 setting(s)'
+    #
+    # The number moves when a setting is added to cl_options.cpp, and it is
+    # meant to: this lane failing on a new setting is the lane noticing that
+    # the screen is built from the table rather than from a copy of it.
+    require 'RmlUi: showing rml/settings.rml, 16 row(s), 15 setting(s)'
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows

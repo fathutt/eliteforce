@@ -56,3 +56,13 @@ const char			*UI_OptionValueLabel( const uiOption_t *opt );
 
 // The next value in the list, wrapping, applied and announced.
 void				UI_OptionCycle( const uiOption_t *opt );
+
+// The groups, in the order the table names them, without repeats.
+//
+// A panel of a dozen rows was read at a glance and did not need them. A panel
+// that is going to carry every setting this engine has does: the groups are
+// already in the table, one per row, and a tab strip is that column read the
+// other way up.
+int					UI_GroupCount( void );
+const char			*UI_GroupAt( int index );
+int					UI_GroupOf( const uiOption_t *opt );

@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #include "qcommon/stringed_ingame.h"
 #include "qcommon/game_version.h"
+#include "cl_rml.h"
 
 int g_console_field_width = 78;
 
@@ -192,6 +193,108 @@ static void Con_RowToString( const conChar_t *text, int count, char *out, int ou
 }
 
 vec4_t	console_color = {0.509f, 0.609f, 0.847f, 1.0f};
+
+/*
+===============================================================================
+
+WHAT THE CONSOLE IS, FOR SOMEBODY ELSE TO DRAW
+
+The scrollback, the input line and the history in this file are the console.
+Where the letters land on the screen is not: that used to be here too, and it is
+a font, a background and a slide, which is a document's job.
+
+So these four hand the state out and nothing else. The buffer stays owned here -
+condump walks it, the resize reflows it, CL_ConsolePrint writes into it - and a
+panel that wants to show it asks rather than reaches. See CL_RmlConsole.
+
+Rows are counted FROM THE BOTTOM because that is how a console is read and how
+it scrolls: row zero is the newest line on screen, and paging up moves what row
+zero means rather than moving the caller.
+
+===============================================================================
+*/
+
+float Con_DisplayFrac( void )
+{
+	return con.displayFrac;
+}
+
+/*
+================
+Con_OpenFraction
+
+How far open the console is, as a fraction of all the way open.
+
+NOT the same number as Con_DisplayFrac, and the difference cost an afternoon.
+displayFrac is a fraction of the SCREEN - it slides to con_height, which is a
+half by default - so anything that wants "shut" to be 0 and "open" to be 1 gets
+0.5 at rest and is quietly half done.
+
+What that looked like: the settings drawer slid in from the right and stopped
+halfway, so its right-hand half sat outside the screen. The tab whose box landed
+there simply was not there - three tabs, then a gap the width of a fourth, then
+the rest - and the natural reading is a missing entry in the list that builds
+them. The list was right. The drawer was off the edge.
+
+Divided rather than clamped, so a con_height of 1 - a full screen console - is
+still 1 here and does not divide by anything surprising.
+================
+*/
+float Con_OpenFraction( void )
+{
+	const float height = con_height ? con_height->value : 0.5f;
+
+	if ( height <= 0.0f ) {
+		return 0.0f;
+	}
+
+	return Com_Clamp( 0.0f, 1.0f, con.displayFrac / height );
+}
+
+qboolean Con_IsBackscrolled( void )
+{
+	return ( con.display != con.current ) ? qtrue : qfalse;
+}
+
+/*
+================
+Con_RowFromBottom
+
+One row of scrollback as a string with the engine's own ^n colour codes in it,
+counted from the newest line on screen. False when there is no such row - the
+buffer has not filled that far back, or the caller asked past the wrap point.
+================
+*/
+qboolean Con_RowFromBottom( int fromBottom, char *out, int outSize )
+{
+	if ( !con.initialized || fromBottom < 0 || outSize < 2 ) {
+		return qfalse;
+	}
+
+	int row = con.display - fromBottom;
+
+	// The line being typed into is not a finished row. Con_DrawSolidConsole
+	// makes the same adjustment and for the same reason: with nothing printed
+	// on the current line yet, the newest row on screen is the one before it.
+	if ( con.x == 0 ) {
+		row--;
+	}
+
+	if ( row < 0 || con.current - row >= con.totallines ) {
+		return qfalse;
+	}
+
+	const conChar_t	*text = con.text + ( row % con.totallines ) * con.rowwidth;
+	int				count = con.rowwidth;
+
+	if ( !con_timestamps->integer ) {
+		text += CON_TIMESTAMP_LEN;
+		count -= CON_TIMESTAMP_LEN;
+	}
+
+	Con_RowToString( text, count, out, outSize );
+	return qtrue;
+}
 
 /*
 ================
@@ -1035,6 +1138,21 @@ Con_DrawConsole
 void Con_DrawConsole( void ) {
 	// check for console width changes from a vid mode change
 	Con_CheckResize ();
+
+	// THE PANEL DREW IT, if there is one. CL_RmlFrame runs first (see
+	// cl_scrn.cpp) and draws the console as a document when rml/console.rml
+	// loaded; drawing it again here would put the old console on top of the new
+	// one, which reads as the new one not working.
+	//
+	// The notify lines are still ours either way. They are not the console -
+	// they are the last few messages fading over the game with the console
+	// shut - and a panel that is not on screen cannot draw them.
+	if ( CL_RmlConsoleShown() ) {
+		if ( !con.displayFrac && cls.state == CA_ACTIVE ) {
+			Con_DrawNotify();
+		}
+		return;
+	}
 
 	// if disconnected, render console full screen
 	if ( cls.state == CA_DISCONNECTED ) {

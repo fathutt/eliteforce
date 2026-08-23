@@ -49,6 +49,11 @@ void CL_RmlFrame( void );
 // game unplayable while it is up, and a debug panel is for looking at something
 // that is happening.
 qboolean CL_RmlWantsMouse( void );
+
+// Whether the console is on screen as a document rather than drawn the old way.
+// False when RmlUi is off, when the document is missing, and when the console is
+// shut - see the block beside rml_console in cl_rml.cpp.
+qboolean CL_RmlConsoleShown( void );
 void CL_RmlMouseMove( int dx, int dy );
 
 // Whether a screen standing in for the menu should get the keyboard, and the

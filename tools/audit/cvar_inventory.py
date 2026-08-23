@@ -35,12 +35,43 @@ import cvar_reach
 
 TABLE = os.path.join(ROOT, "code", "rd-vulkan", "tr_init.cpp")
 
+# The renderer's registration table, with its description column. cvar_reach's
+# ENTRY stops at the flags because reachability does not care what a setting is
+# for; this does.
+TABLE_ENTRY = re.compile(
+    r'\{\s*&(\w+)\s*,\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*([^,]+),\s*'
+    r'((?:"(?:[^"\\]|\\.)*"\s*)+)', re.S)
+
 # Every form a registration takes in this tree. Four of them, because the engine,
 # the two game modules and the old interface each reach the cvar system by a
 # different name for the same thing.
 REGISTER = re.compile(
     r'(?:Cvar_Get|gi\.cvar|cgi_Cvar_Get|trap_Cvar_Get|ui\.Cvar_Create|Cvar_Create)'
-    r'\s*\(\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*([A-Za-z_0-9| \t]+)\s*[,)]')
+    r'\s*\(\s*"([^"]+)"\s*,\s*"([^"]*)"\s*,\s*([A-Za-z_0-9| \t]+)\s*'
+    r'(?:,\s*((?:"(?:[^"\\]|\\.)*"\s*)+))?\s*\)')
+
+# What a setting DOES, in the words already beside it.
+#
+# Cvar_Get takes a description and the renderer's table has a column for one.
+# Eighty-one of two hundred and twenty-two renderer settings use it and the rest
+# do not, so this reports what is there and counts what is not - which is the
+# only honest thing it can do. Inventing a description from a name would produce
+# four hundred plausible sentences, some of them wrong, and a wrong description
+# is worse than none: none sends a person to the code.
+STRING = re.compile(r'"((?:[^"\\]|\\.)*)"')
+
+
+def joined(literal):
+    """Adjacent C string literals, as one string."""
+    if not literal:
+        return ""
+    text = "".join(STRING.findall(literal)).replace('\\"', '"')
+
+    # A description is one cell of a table here, and several of them carry
+    # embedded newlines and tabs from a time when they were printed to a
+    # console. Flattened rather than dropped: the words are still the words.
+    text = text.replace("\\n", " ").replace("\\t", " ")
+    return " ".join(text.split())
 
 # Which group a setting belongs to, by prefix. The prefixes are not decoration:
 # this engine's naming has been consistent since Quake, and where it is not, the
@@ -152,15 +183,17 @@ def collect():
         for match in REGISTER.finditer(raw):
             found.setdefault(match.group(1),
                              (match.group(2), " ".join(match.group(3).split()),
-                              os.path.relpath(path, ROOT)))
+                              os.path.relpath(path, ROOT),
+                              joined(match.group(4))))
 
     # And the renderer's own table, which is a table rather than four hundred
     # calls and so matches none of the patterns above.
-    table = cvar_reach.ENTRY.findall(
-        open(TABLE, encoding="utf-8", errors="replace").read())
-    for _var, name, default, flags in table:
-        found.setdefault(name, (default, " ".join(flags.split()),
-                                os.path.relpath(TABLE, ROOT)))
+    table_text = open(TABLE, encoding="utf-8", errors="replace").read()
+    for match in TABLE_ENTRY.finditer(table_text):
+        found.setdefault(match.group(2),
+                         (match.group(3), " ".join(match.group(4).split()),
+                          os.path.relpath(TABLE, ROOT),
+                          joined(match.group(5))))
 
     return found
 
@@ -327,11 +360,16 @@ def main():
 
     groups = {}
     mirrors = 0
-    for name, (default, flags, where) in sorted(found.items(), key=lambda x: x[0].lower()):
+    described = 0
+    for name, entry in sorted(found.items(), key=lambda x: x[0].lower()):
+        default, flags, where = entry[0], entry[1], entry[2]
+        desc = entry[3] if len(entry) > 3 else ""
         if MIRROR.match(name):
             mirrors += 1
             continue
-        groups.setdefault(classify(name), []).append((name, default, flags, where))
+        if desc:
+            described += 1
+        groups.setdefault(classify(name), []).append((name, default, flags, desc))
 
     total = sum(len(v) for v in groups.values())
     if markdown:
@@ -342,6 +380,13 @@ def main():
         print()
         print("**%d settings**, of which %d are the old interface's shadow copies."
               % (total, mirrors))
+        print()
+        print("**%d of them say what they do** - Cvar_Get takes a description and"
+              % described)
+        print("the renderer's table has a column for one. The rest are blank in the")
+        print("code, and are blank here: a description invented from a name would be")
+        print("four hundred plausible sentences, some of them wrong, and a wrong one")
+        print("is worse than none - none at least sends you to the code.")
         print()
         print("`NOTHING READS IT` means there is nothing behind the name: the")
         print("engine registers it and never looks at it again.")
@@ -381,8 +426,8 @@ def main():
             if markdown:
                 print("### %s (%d)" % (label, len(bucket)))
                 print()
-                print("| setting | default | applies | |")
-                print("|---|---|---|---|")
+                print("| setting | default | applies | what it does | |")
+                print("|---|---|---|---|---|")
             else:
                 print("  %s (%d)" % (label, len(bucket)))
             emit(bucket, unread, markdown)
@@ -393,7 +438,7 @@ def main():
 
 
 def emit(rows, unread, markdown):
-        for name, default, flags, _where in rows:
+        for name, default, flags, desc in rows:
             note = []
             if "CVAR_CHEAT" in flags:
                 note.append("cheat")
@@ -405,12 +450,15 @@ def emit(rows, unread, markdown):
                 note.append("saved")
 
             if markdown:
-                print("| `%s` | `%s` | %s | %s" % (
+                print("| `%s` | `%s` | %s | %s | %s |" % (
                     name, default or '""',
                     "restart" if "CVAR_LATCH" in flags else "at once",
-                    " ".join(note) + " |"))
+                    desc.replace("|", "\\|") if desc else "",
+                    " ".join(note)))
             else:
                 print("    %-30s %-10s %s" % (name, default or '""', ", ".join(note)))
+                if desc:
+                    print("        %s" % desc)
 
 
 SELFTEST = [

@@ -127,6 +127,58 @@ static qboolean					rml_test_shown = qfalse;
 // rest of the lifetime.
 static Rml::Context				*rml_context;
 static Rml::ElementDocument		*rml_inspector;
+
+// The console, drawn as a document.
+//
+// THE POINT OF THIS is that there were two panels and two ways to open them. The
+// console had its own text renderer, its own scrollback drawing and its own
+// slide, written in 1996 and carried through every fork since; the settings
+// panel was a document behind a cvar somebody had to know the name of. Reading a
+// message and changing a setting were two different things to switch on, and one
+// of them was `set cl_inspector 1`.
+//
+// They are one panel now and one key. The console's BEHAVIOUR did not move -
+// the scrollback, the history, the completion and the notify lines are all still
+// in cl_console.cpp, which is where they belong - only its drawing did.
+//
+// rml_console_tried is not a cache of the failure for tidiness. Without it a
+// missing rml/console.rml is retried every frame, at a file open and a parse
+// each, on the one install where the interface documents did not arrive - which
+// is exactly the install that can least afford it and the one whose owner is
+// already looking at a console to find out why.
+static Rml::ElementDocument		*rml_console;
+static qboolean					rml_console_tried;
+
+// How many rows of scrollback the panel shows.
+//
+// A number and not "as many as fit", because the panel's height is a percentage
+// in a style sheet and the client cannot ask it how many rows that is without
+// laying the document out first - which is the thing that has not happened yet
+// when this runs. Overshooting is free: rows past the bottom are clipped by
+// overflow: hidden, and the buffer stops handing them out at the wrap point
+// anyway.
+#define CON_RML_ROWS 40
+
+// How wide the drawer is, in the 640x480 the document is laid out in. Here and
+// in console.rml both, because the client slides it and the style sheet sizes
+// it, and a value that lived in only one of the two would have the panel arrive
+// somewhere other than where it stops.
+#define CON_RML_PANEL_WIDTH 192
+
+// Which tab of the drawer is showing. A panel of a dozen rows was read at a
+// glance; a panel meant to carry every setting this engine has is a wall unless
+// it is divided, and the table already carries the division - one group name per
+// row. So the tab strip is that column read the other way up, and adding a
+// setting under a new heading adds a tab without anything here knowing.
+static int						rml_console_tab;
+
+// Set when the tab changed and cleared when the panel has been rebuilt.
+//
+// Rebuilding inside the click would be rebuilding the element tree from inside
+// an event dispatched over that same tree, which is the shape that turns a
+// click into a crash. The rebuild happens on the next frame instead, where
+// nothing is walking anything.
+static qboolean					rml_console_tabDirty;
 static Rml::ElementDocument		*rml_menu;
 static char						rml_menu_name[MAX_QPATH];
 static qboolean					rml_menu_options;
@@ -222,6 +274,8 @@ void CL_RmlShutdown( void )
 	rml_active = qfalse;
 	rml_context = NULL;
 	rml_inspector = NULL;
+	rml_console = NULL;
+	rml_console_tried = qfalse;
 	Rml::Shutdown();
 
 	// The interface outlives Shutdown deliberately: it is a file static, and
@@ -651,6 +705,16 @@ static void CL_RmlActivate( const char *id )
 		return;
 	}
 
+	if ( !strncmp( id, "tab_", 4 ) ) {
+		const int tab = atoi( id + 4 );
+
+		if ( tab >= 0 && tab < UI_GroupCount() ) {
+			rml_console_tab = tab;
+			rml_console_tabDirty = qtrue;
+		}
+		return;
+	}
+
 	if ( !strncmp( id, "opt_", 4 ) ) {
 		for ( int i = 0; i < UI_OptionCount(); i++ ) {
 			const uiOption_t *opt = UI_OptionAt( i );
@@ -671,7 +735,7 @@ static void CL_RmlActivate( const char *id )
 // stop it being a wall. Neither is the table's business, which is why the table
 // carries the group name and says nothing about whether it is shown.
 static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
-	qboolean withGroups )
+	qboolean withGroups, int onlyGroup )
 {
 	Rml::Element *host = doc->GetElementById( hostId );
 
@@ -684,6 +748,13 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 
 	for ( int i = 0; i < UI_OptionCount(); i++ ) {
 		const uiOption_t *opt = UI_OptionAt( i );
+
+		// One tab's worth, when a tab has been asked for. -1 is every row,
+		// which is what the settings screen wants and what the panel wanted
+		// before it had tabs.
+		if ( onlyGroup >= 0 && UI_GroupOf( opt ) != onlyGroup ) {
+			continue;
+		}
 
 		if ( withGroups && opt->group &&
 				( !group || strcmp( group, opt->group ) != 0 ) ) {
@@ -811,6 +882,295 @@ static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 	host->SetInnerRML( html );
 }
 
+/*
+=================
+CL_RmlEscape
+
+Text out of the engine into a document, with the four characters that would
+otherwise be markup turned back into text.
+
+A console prints whatever anybody passed to Com_Printf, and some of that is
+angle brackets - a filename in a warning, a chunk of shader text, an XML
+fragment from RmlUi's own parser complaining about a document. Put into the
+document unescaped, those either vanish or take the rest of the line with them,
+and the line that vanishes is a line somebody opened the console to read.
+=================
+*/
+static void CL_RmlEscape( const char *in, Rml::String &out )
+{
+	for ( ; *in; in++ )
+	{
+		switch ( *in )
+		{
+		case '<':	out += "&lt;";		break;
+		case '>':	out += "&gt;";		break;
+		case '&':	out += "&amp;";		break;
+		case '"':	out += "&quot;";	break;
+		default:	out += *in;			break;
+		}
+	}
+}
+
+/*
+=================
+CL_RmlColoured
+
+One console row - "^1red ^7white" - as spans a style sheet can colour.
+
+The colours themselves are NOT here. They are eight rules in console.rml, so
+that somebody who cannot read the console on a bright monitor edits a stylesheet
+rather than rebuilding the engine.
+=================
+*/
+static void CL_RmlColoured( const char *line, Rml::String &out )
+{
+	int		colour = 7;
+	qboolean open = qfalse;
+	char	run[MAX_STRING_CHARS];
+	int		len = 0;
+
+	for ( ;; )
+	{
+		const qboolean end = ( *line == '\0' ) ? qtrue : qfalse;
+		const qboolean code = ( !end && line[0] == Q_COLOR_ESCAPE && line[1] )
+			? qtrue : qfalse;
+
+		if ( end || code )
+		{
+			if ( len > 0 )
+			{
+				run[len] = '\0';
+
+				if ( !open )
+				{
+					out += Rml::String( "<span class=\"c" )
+						+ Rml::String( 1, (char)( '0' + ( colour & 7 ) ) )
+						+ "\">";
+					open = qtrue;
+				}
+
+				CL_RmlEscape( run, out );
+				len = 0;
+			}
+
+			if ( open )
+			{
+				out += "</span>";
+				open = qfalse;
+			}
+
+			if ( end )
+			{
+				break;
+			}
+
+			colour = ColorIndex( line[1] );
+			line += 2;
+			continue;
+		}
+
+		if ( len < (int)sizeof( run ) - 1 )
+		{
+			run[len++] = *line;
+		}
+		line++;
+	}
+
+	// An empty row still has to be a row. Without this an empty line collapses
+	// and the scrollback closes up behind it, so a message that was printed
+	// with a blank line either side of it - which is how the engine separates
+	// its reports - reads as part of whatever came before.
+	if ( out.empty() )
+	{
+		out += "&nbsp;";
+	}
+}
+
+/*
+=================
+CL_RmlConsole
+
+The console, drawn as a document. See the note beside rml_console.
+
+Rebuilt every frame while it is open, and that is affordable for the reason the
+whole thing is affordable: it is thirty rows of text on a panel a person is
+looking at instead of playing. What it buys is that there is no second copy of
+the scrollback to keep in step with the first, and the first is the one condump
+writes and the resize reflows.
+=================
+*/
+/*
+=================
+CL_RmlBuildTabs
+
+The tab strip, from the same table the rows come from.
+
+Which tab is current is marked with a class rather than with a style written
+here, for the reason every other decision in these documents went the same way:
+what a current tab LOOKS like is a stylesheet edit, and a colour set from C++ is
+a colour nobody can change without a compiler.
+=================
+*/
+static void CL_RmlBuildTabs( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "tabs" );
+
+	if ( !host ) {
+		return;
+	}
+
+	Rml::String html;
+
+	for ( int i = 0; i < UI_GroupCount(); i++ ) {
+		const char *group = UI_GroupAt( i );
+
+		if ( !group ) {
+			continue;
+		}
+
+		html += Rml::String( "<div class=\"tab" ) +
+			( i == rml_console_tab ? " current" : "" ) +
+			"\" id=\"tab_" + va( "%i", i ) + "\">" + group + "</div>";
+	}
+
+	host->SetInnerRML( html );
+}
+
+static void CL_RmlConsole( void )
+{
+	if ( !rml_context )
+	{
+		return;
+	}
+
+	if ( !rml_console )
+	{
+		if ( rml_console_tried )
+		{
+			return;
+		}
+
+		rml_console_tried = qtrue;
+		rml_console = rml_context->LoadDocument( "rml/console.rml" );
+
+		if ( !rml_console )
+		{
+			// Not an error and not silence either. The old console is drawing
+			// this very message, which is the whole reason it is still here.
+			Com_Printf( S_COLOR_YELLOW "RmlUi: rml/console.rml did not load, so the "
+				"console is drawn the old way\n" );
+			return;
+		}
+
+		CL_RmlBuildTabs( rml_console );
+		CL_RmlBuildOptions( rml_console, "options", qfalse, rml_console_tab );
+		rml_console->AddEventListener( "click", &rml_listener );
+		rml_console->Show();
+	}
+
+	// THE SLIDE, and both halves of it ride on one number.
+	//
+	// con_height and the animation belong to the console, so nothing here keeps
+	// a second idea of how far open it is - it asks. The console drops from the
+	// top and the panel comes in from the right, together, because they are one
+	// thing opened with one key and two animations that agreed most of the time
+	// would be worse than either.
+	// TWO NUMBERS, and they are not the same one. The height of the console is
+	// a fraction of the SCREEN - it slides to con_height, a half by default -
+	// while the drawer wants shut to be 0 and open to be 1. Using the first for
+	// both left the drawer stopped halfway with its right-hand half outside the
+	// screen; see the note on Con_OpenFraction.
+	const float height = Con_DisplayFrac();
+	const float open = Con_OpenFraction();
+
+	Rml::Element *box = rml_console->GetElementById( "console" );
+
+	if ( box )
+	{
+		box->SetProperty( "height", va( "%.2f%%", height * 100.0f ) );
+
+		// And its right edge follows the drawer, so a line of text never runs
+		// underneath the panel while the panel is still on its way in.
+		box->SetProperty( "right",
+			va( "%.2fpx", (float)CON_RML_PANEL_WIDTH * open ) );
+	}
+
+	Rml::Element *panel = rml_console->GetElementById( "panel" );
+
+	if ( panel )
+	{
+		panel->SetProperty( "right",
+			va( "%.2fpx", -(float)CON_RML_PANEL_WIDTH * ( 1.0f - open ) ) );
+	}
+
+	Rml::Element *scrollback = rml_console->GetElementById( "scrollback" );
+
+	if ( scrollback )
+	{
+		Rml::String	html;
+		char		line[MAX_STRING_CHARS];
+
+		// Newest last, so the text reads downwards and the input line is
+		// directly under the last thing printed. The buffer is walked from the
+		// bottom because that is how it scrolls; the order is reversed here.
+		Rml::String rows[CON_RML_ROWS];
+		int count = 0;
+
+		for ( int i = 0; i < CON_RML_ROWS; i++ )
+		{
+			if ( !Con_RowFromBottom( i, line, sizeof( line ) ) )
+			{
+				break;
+			}
+
+			CL_RmlColoured( line, rows[count++] );
+		}
+
+		if ( Con_IsBackscrolled() )
+		{
+			html += "<p><span class=\"c3\">^^^ scrolled back ^^^</span></p>";
+		}
+
+		while ( count > 0 )
+		{
+			html += "<p>";
+			html += rows[--count];
+			html += "</p>";
+		}
+
+		scrollback->SetInnerRML( html );
+	}
+
+	Rml::Element *input = rml_console->GetElementById( "input" );
+
+	if ( input )
+	{
+		Rml::String html = "<span id=\"prompt\">] </span>";
+
+		CL_RmlEscape( g_consoleField.buffer, html );
+
+		// The cursor is a character rather than a caret, because the field this
+		// draws is the engine's own and it has no notion of a caret - it has a
+		// byte offset. Drawing it at the end is what the old console did while
+		// the offset was elsewhere, and that was wrong in the same way; here it
+		// is at least honest about being a block on the end.
+		html += "<span id=\"cursor\">_</span>";
+
+		input->SetInnerRML( html );
+	}
+
+	if ( rml_console_tabDirty ) {
+		rml_console_tabDirty = qfalse;
+		CL_RmlBuildTabs( rml_console );
+		CL_RmlBuildOptions( rml_console, "options", qfalse, rml_console_tab );
+	}
+
+	CL_RmlSetText( rml_console, "fps",
+		va( "%i", (int)( 1000.0f / (float)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
+
+	CL_RmlUpdateOptions( rml_console, qfalse );
+}
+
 static void CL_RmlInspector( void )
 {
 	if ( !rml_context ) {
@@ -826,7 +1186,7 @@ static void CL_RmlInspector( void )
 			return;
 		}
 
-		CL_RmlBuildOptions( rml_inspector, "options", qfalse );
+		CL_RmlBuildOptions( rml_inspector, "options", qfalse, -1 );
 		rml_inspector->AddEventListener( "click", &rml_listener );
 		rml_inspector->Show();
 		Com_Printf( "RmlUi: inspector shown, %i setting(s)\n", UI_OptionCount() );
@@ -859,7 +1219,12 @@ static void CL_RmlClick_f( void )
 	// the screen when both are, and a click at a point would reach it first
 	// too - a lookup order that disagreed with the drawing order would be a
 	// command that clicks something other than what the pointer would.
-	Rml::ElementDocument *doc = rml_inspector ? rml_inspector : rml_menu;
+	// Whichever document is up, in the order they are drawn. The console is
+	// last on screen and therefore first here: a lookup order that disagreed
+	// with the drawing order would be a command that clicks something other
+	// than what the pointer would.
+	Rml::ElementDocument *doc = rml_console ? rml_console
+		: ( rml_inspector ? rml_inspector : rml_menu );
 
 	if ( !rml_context || !doc ) {
 		Com_Printf( "no document is up\n" );
@@ -941,7 +1306,8 @@ own checks with it.
 */
 static void CL_RmlRect_f( void )
 {
-	Rml::ElementDocument *doc = rml_menu ? rml_menu : rml_inspector;
+	Rml::ElementDocument *doc = rml_console ? rml_console
+		: ( rml_menu ? rml_menu : rml_inspector );
 
 	if ( !rml_context || !doc ) {
 		Com_Printf( "no document is up\n" );
@@ -1079,6 +1445,8 @@ void CL_RmlRendererLost( void )
 
 	rml_context = NULL;
 	rml_inspector = NULL;
+	rml_console = NULL;
+	rml_console_tried = qfalse;
 	rml_menu = NULL;
 	rml_menu_name[0] = '\0';
 	rml_menu_options = qfalse;
@@ -1092,6 +1460,11 @@ void CL_RmlRendererLost( void )
 CL_RmlWantsMouse
 =================
 */
+qboolean CL_RmlConsoleShown( void )
+{
+	return ( rml_console != NULL ) ? qtrue : qfalse;
+}
+
 qboolean CL_RmlWantsMouse( void )
 {
 	if ( !rml_active || !rml_context ) {
@@ -1103,6 +1476,16 @@ qboolean CL_RmlWantsMouse( void )
 	// looked at, and one that grabbed the pointer the moment it appeared would
 	// make the game unplayable while it was up. cl_inspector 2 is the opt-in.
 	if ( rml_menu && rml_menu_options ) {
+		return qtrue;
+	}
+
+	// An open console takes the mouse, and that is not a new decision so much as
+	// the old one made honest. The settings live on the console panel now, they
+	// are clicked, and a panel with clickable rows and no pointer is a panel
+	// whose rows look like readouts. The console already takes the keyboard;
+	// taking the pointer with it is what a person expects and what stops
+	// cl_inspector 2 from having to exist.
+	if ( rml_console ) {
 		return qtrue;
 	}
 
@@ -1335,7 +1718,7 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildSaves( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
-		CL_RmlBuildOptions( rml_menu, "groups", qtrue );
+		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );
 		rml_menu_options = qtrue;
 	} else {
 		rml_menu_options = qfalse;
@@ -1359,7 +1742,13 @@ void CL_RmlFrame( void )
 	const qboolean wantInspector = ( cl_inspector && cl_inspector->integer ) ? qtrue : qfalse;
 	const qboolean wantMenu = ( cl_rmlMenu && ( cl_rmlMenu->string[0] || rml_menu ) ) ? qtrue : qfalse;
 
-	if ( !rml_active || ( !wantTest && !wantInspector && !wantMenu ) ) {
+	// The console, which is not behind a cvar and should not be: it is opened
+	// with the key it has always been opened with, and whether it is drawn as a
+	// document depends on one thing only - whether the document is there. An
+	// install missing base/rml gets the old console and a line saying so.
+	const qboolean wantConsole = ( Con_DisplayFrac() > 0.0f ) ? qtrue : qfalse;
+
+	if ( !rml_active || ( !wantTest && !wantInspector && !wantMenu && !wantConsole ) ) {
 		return;
 	}
 
@@ -1403,6 +1792,22 @@ void CL_RmlFrame( void )
 		}
 	}
 
+	// LAST, so it is on top of everything else RmlUi has. A document loaded
+	// later sits above one loaded earlier, and the console is what is read when
+	// the rest has failed - the same rule that puts Con_DrawConsole after
+	// _UI_Refresh in cl_scrn.cpp.
+	//
+	// Closed rather than hidden when the console is put away, and the flag
+	// reset with it, so an install that gains base/rml between one opening and
+	// the next gets the panel without a restart.
+	if ( wantConsole ) {
+		CL_RmlConsole();
+	} else if ( rml_console ) {
+		rml_console->Close();
+		rml_console = NULL;
+		rml_console_tried = qfalse;
+	}
+
 	// The virtual screen, not the window: everything this renderer's 2D path
 	// takes is in 640x480 and the fitted rectangle is applied further down.
 	re.Set2DSpace( 0, 0.0f );
@@ -1419,6 +1824,7 @@ void CL_RmlFrame( void )
 
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
+qboolean CL_RmlConsoleShown( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }

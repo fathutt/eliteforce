@@ -1,0 +1,216 @@
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX console</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 12px;
+			color: #d8d8d8;
+		}
+
+		/* Across the top and half the height, which is where a console has
+		   been on this engine since 1996 and where a hand reaches for it
+		   without being told. The height is set from the client rather than
+		   here, because it slides. */
+		/* THE CONSOLE, across the top and left of the drawer.
+		   Its height and its right edge are both set from the client every
+		   frame: the height is the slide the console has always had, and the
+		   right edge is wherever the panel currently is, so the text never runs
+		   underneath it while the panel is on its way in. */
+		div#console
+		{
+			position: absolute;
+			left: 0;
+			top: 0;
+			right: 192px;
+			height: 50%;
+			background-color: #0b0f14f0;
+			border-bottom-width: 1px;
+			border-color: #3c4650;
+
+			/* The panel slides, so its height is whatever the console's
+			   animation says this frame, and everything inside it has to be cut
+			   off at that edge rather than hanging below it. Without this the
+			   settings ran three rows past the bottom border and the footnote
+			   floated over the game. */
+			overflow: hidden;
+		}
+
+		div#scrollback
+		{
+			position: absolute;
+			left: 8px;
+			right: 8px;
+			top: 6px;
+			bottom: 22px;
+			overflow: hidden;
+		}
+
+		div#scrollback p
+		{
+			margin: 0;
+
+			/* pre-wrap and not pre. The buffer wraps its lines to the width of
+			   the SCREEN, and this box is two hundred pixels narrower than that
+			   because the settings sit beside it - so a long line was cut off
+			   mid-word with nothing to say it had been. Wrapping loses nothing
+			   and costs a second row. */
+			white-space: pre-wrap;
+		}
+
+		/* The input line, along the bottom edge of the panel and never
+		   scrolling with the text above it. A console whose prompt moves is a
+		   console you have to look for. */
+		div#input
+		{
+			position: absolute;
+			left: 8px;
+			right: 8px;
+			bottom: 4px;
+			height: 16px;
+			color: #ffffff;
+		}
+
+		span#prompt
+		{
+			color: #66ccff;
+		}
+
+		span#cursor
+		{
+			color: #66ccff;
+		}
+
+		/* THE PANEL, a drawer down the right hand edge - the arrangement a
+		   browser's developer tools use, and for the same reason: it is read
+		   while something else is being looked at, so it takes a strip of the
+		   window rather than a box floating over the middle of it.
+		   Full height, unlike the console, because a column of settings wants
+		   height and the console wants width.
+
+		   Its "right" is set from the client every frame, from -width when shut
+		   to 0 when open, so it slides in on the console's own animation rather
+		   than on a second one that would have to be kept in step. */
+		div#panel
+		{
+			position: absolute;
+			right: 0;
+			top: 0;
+			bottom: 0;
+			width: 192px;
+			padding: 6px;
+			background-color: #0b0f14f0;
+			border-left-width: 1px;
+			border-color: #3c4650;
+			overflow: hidden;
+		}
+
+		div#title
+		{
+			font-size: 14px;
+			color: #66ccff;
+			margin-bottom: 4px;
+		}
+
+		/* The tab strip. Built from the same table the rows come from, so a
+		   setting under a new heading brings its own tab with it. */
+		div#tabs
+		{
+			margin-bottom: 5px;
+		}
+
+		div.tab
+		{
+			display: inline-block;
+			padding: 1px 5px 1px 5px;
+			margin-right: 2px;
+			color: #6b7684;
+			border-bottom-width: 2px;
+			border-color: #1a2028;
+		}
+
+		div.tab:hover
+		{
+			color: #d8d8d8;
+		}
+
+		div.tab.current
+		{
+			color: #ffffff;
+			border-color: #66ccff;
+		}
+
+		div.row
+		{
+			margin-bottom: 1px;
+		}
+
+		span.name
+		{
+			color: #8d99a6;
+		}
+
+		span.value
+		{
+			color: #ffffff;
+		}
+
+		div.opt
+		{
+			margin-bottom: 1px;
+			padding: 1px 2px 1px 2px;
+		}
+
+		div.opt:hover
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		div#footnote
+		{
+			margin-top: 4px;
+			font-size: 10px;
+			color: #6b7684;
+		}
+
+		/* The eight colours the engine's own ^N codes mean. They are here and
+		   not in the client because they are colours, and a console somebody
+		   wants to read on a bright monitor is a stylesheet edit rather than a
+		   rebuild. */
+		span.c0 { color: #000000; }
+		span.c1 { color: #ff3f3f; }
+		span.c2 { color: #3fff3f; }
+		span.c3 { color: #ffff3f; }
+		span.c4 { color: #3f3fff; }
+		span.c5 { color: #3fffff; }
+		span.c6 { color: #ff3fff; }
+		span.c7 { color: #d8d8d8; }
+	</style>
+</head>
+<body>
+	<div id="console">
+		<div id="scrollback"></div>
+		<div id="input"></div>
+	</div>
+
+	<div id="panel">
+		<div id="title">JKX</div>
+		<div class="row"><span class="name">fps </span><span class="value" id="fps">0</span></div>
+
+		<!-- One tab per heading in cl_options.cpp, built by the client. -->
+		<div id="tabs"></div>
+
+		<!-- One table in cl_options.cpp fills this. Which settings a build
+		     offers is code; how a row looks is style. -->
+		<div id="options"></div>
+
+		<div id="footnote">* needs vid_restart</div>
+	</div>
+</body>
+</rml>
