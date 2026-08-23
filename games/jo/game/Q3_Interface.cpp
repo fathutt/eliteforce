@@ -5330,7 +5330,10 @@ static void Q3_SetDismemberable( int entID, qboolean dismemberable)
 		return;
 	}
 
-	ent->client->dismembered = (qboolean)(!dismemberable);
+	//not client->dismembered: that one means "has already lost a limb", it is
+	//cleared by anything that resets the body, and realistic combat ignores it
+	//on purpose. What the script is saying is a standing instruction.
+	ent->client->noDismember = (char)(!dismemberable);
 }
 
 
@@ -8446,7 +8449,7 @@ static int Q3_GetFloat( int entID, int type, const char *name, float *value )
 			Q3_DebugPrint( WL_WARNING, "Q3_GetFloat: SET_DISMEMBERABLE, %s not a client\n", ent->targetname );
 			return false;
 		}
-		*value = !(ent->client->dismembered);
+		*value = !(ent->client->noDismember);
 		break;
 	case SET_NO_FORCE:
 		if ( ent->NPC == NULL )

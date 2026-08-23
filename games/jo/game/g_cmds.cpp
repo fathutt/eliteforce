@@ -615,6 +615,54 @@ void Cmd_HurtMe_f( gentity_t *ent )
 	G_Damage( ent, ent, ent, NULL, NULL, damage, 0, MOD_UNKNOWN );
 }
 
+extern qboolean G_KeepsHisLimbs( gentity_t *self );
+
+/*
+=================
+Cmd_Dismemberable_f
+
+List every character in the level and say whether a sabre could take a limb
+off him, from the console, behind the cheat check.
+
+The rule that spares the story's cast is invisible while it is working: the
+head stays on, which is also what happens when the blow simply missed, when
+g_dismemberment is off, when the model has no caps, and when the sabre was
+not the thing that killed him. Five reasons for one picture is not something
+a bench can tell apart by looking at the body, so the engine is asked
+directly instead.
+=================
+*/
+void Cmd_Dismemberable_f( gentity_t *ent )
+{
+	int			i;
+	gentity_t	*other;
+
+	if ( !CheatsOk( ent ) ) {
+		return;
+	}
+
+	// One line per character, with the verdict in a fixed place, because a lane
+	// reads this and a lane cannot read prose. The tag is whatever the caller
+	// passed: three runs of this command in one level differ only by the
+	// settings in force between them, and without a tag their output is three
+	// identical-looking blocks.
+	for ( i = 0; i < ENTITYNUM_WORLD; i++ )
+	{
+		other = &g_entities[i];
+		if ( !other->inuse || !other->client )
+		{
+			continue;
+		}
+		gi.Printf( "dismemberable %s: %s %s (entity %i, class %i, script name %s)\n",
+			gi.argc() > 1 ? gi.argv( 1 ) : "-",
+			other->NPC_type && other->NPC_type[0] ? other->NPC_type : "-",
+			G_KeepsHisLimbs( other ) ? "keeps" : "cut",
+			i,
+			(int)other->client->NPC_class,
+			other->script_targetname && other->script_targetname[0] ? other->script_targetname : "-" );
+	}
+}
+
 /*
 =================
 Cmd_Kill_f
@@ -1064,6 +1112,8 @@ void ClientCommand( int clientNum ) {
 		Cmd_Give_f (ent);
 	else if (Q_stricmp (cmd, "hurtme") == 0)
 		Cmd_HurtMe_f (ent);
+	else if (Q_stricmp (cmd, "dismemberable") == 0)
+		Cmd_Dismemberable_f (ent);
 	else if (Q_stricmp (cmd, "god") == 0)
 		Cmd_God_f (ent);
 	else if (Q_stricmp (cmd, "undying") == 0)

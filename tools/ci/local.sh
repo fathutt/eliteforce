@@ -95,7 +95,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
-    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
+    STAGES=( policy release debug windows sanitizers tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move smokesan prepass fog noassets badbsp )
 fi
 
 failed=()
@@ -1490,6 +1490,20 @@ stage_smokescript() {
 stage_smokeshield() {
     JKX_SMOKE_SHIELD=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHIELD_DISPLAY:-:88}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# Who the story is going to want back in one piece.
+#
+# g_saberRealisticCombat sets dismember outright and used to skip every check
+# that could have spared anybody - including the one word Jedi Outcast's own
+# bespin_platform says about Tavion through common/nodismember.ibi. The lane
+# reads the rule out of the engine for five characters under three settings,
+# because the fixture's character is a green quad with no limbs to take off and
+# a body that keeps them looks the same as one that never could.
+stage_smokelimbs() {
+    JKX_SMOKE_LIMBS=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_LIMBS_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

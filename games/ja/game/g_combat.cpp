@@ -50,6 +50,8 @@ extern cvar_t		*d_slowmodeath;
 extern gentity_t *player;
 extern cvar_t	*debug_subdivision;
 extern cvar_t	*g_dismemberProbabilities;
+extern cvar_t	*g_dismemberStoryNPCs;
+extern cvar_t	*g_dismemberStoryTypes;
 
 gentity_t *g_lastClientDamaged;
 
@@ -2327,8 +2329,104 @@ qboolean G_GetRootSurfNameWithVariant( gentity_t *ent, const char *rootSurfName,
 }
 
 extern qboolean G_StandardHumanoid( gentity_t *self );
+
+/*
+The story does not care whether the fight was realistic.
+
+A cutscene shows the same body the fight left behind. Take Tavion's head
+off with g_saberRealisticCombat on and the scene that follows has her
+talking with her head where it always was, which is a worse picture than
+a sabre that failed to take it.
+
+Raven knew. scripts/common/nodismember.ibi in Jedi Outcast is one line,
+SET_DISMEMBERABLE false, and bespin_platform hangs it on Tavion's
+spawnscript; yavin_final says the same inside setupdesann for Desann.
+That word is thrown away today: g_saberRealisticCombat > 1 sets dismember
+outright in G_GetHitLocation and never reaches the check that would have
+read it. So the flag is kept in its own byte now, and honoured whatever
+the combat setting says.
+
+Jedi Academy's scripts never say it - not one of its 993 compiled scripts
+mentions SET_DISMEMBERABLE - so its named cast is recognised here instead,
+by the class their NPC file gives them. Some of them share a class with
+the extras (Rosh is CLASS_REBEL before he turns, Chewbacca too), and those
+are listed by NPC file in g_dismemberStoryTypes.
+
+Nothing here touches a forced dismemberment: SET_DISMEMBER_LIMB is how
+taspir2 takes Rosh's arm off on purpose, and a Rancor's mouth is not
+having an opinion about the plot either.
+*/
+qboolean G_KeepsHisLimbs( gentity_t *self )
+{
+	const char	*list, *end;
+	int			len;
+
+	if ( !self || !self->client )
+	{
+		return qfalse;
+	}
+
+	if ( self->client->noDismember )
+	{//a script said so outright, and a script outranks a preference
+		return qtrue;
+	}
+
+	if ( g_dismemberStoryNPCs->integer )
+	{//asked for the realistic picture and willing to live with the sequel
+		return qfalse;
+	}
+
+	switch ( self->client->NPC_class )
+	{
+	case CLASS_DESANN:
+	case CLASS_TAVION:
+	case CLASS_ALORA:
+	case CLASS_KYLE:
+	case CLASS_JAN:
+	case CLASS_LANDO:
+	case CLASS_LUKE:
+	case CLASS_MONMOTHA:
+	case CLASS_MORGANKATARN:
+	case CLASS_REELO:
+	case CLASS_GALAKMECH:
+	case CLASS_BOBAFETT:
+		return qtrue;
+	default:
+		break;
+	}
+
+	//the rest of the named cast wear a class they share with the extras, so
+	//they are named by the NPC file they were spawned from. A leading match is
+	//enough: tavion_new and rosh_penin are the same people as tavion and rosh.
+	if ( !self->NPC_type || !self->NPC_type[0] )
+	{
+		return qfalse;
+	}
+	for ( list = g_dismemberStoryTypes->string; *list; list = end )
+	{
+		while ( *list == ' ' || *list == '\t' )
+		{
+			list++;
+		}
+		for ( end = list; *end && *end != ' ' && *end != '\t'; end++ )
+		{
+		}
+		len = end - list;
+		if ( len > 0 && !Q_stricmpn( self->NPC_type, list, len ) )
+		{
+			return qtrue;
+		}
+	}
+	return qfalse;
+}
+
 qboolean G_DoDismemberment( gentity_t *self, vec3_t point, int mod, int damage, int hitLoc, qboolean force = qfalse )
 {
+	if ( !force && G_KeepsHisLimbs( self ) )
+	{//the story will want this one whole again
+		return qfalse;
+	}
+
 //extern cvar_t	*g_iscensored;
 	// dismemberment -- FIXME: should have a check for how long npc has been dead so people can't
 	// continue to dismember a dead body long after it's been dead

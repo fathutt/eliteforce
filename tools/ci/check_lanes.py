@@ -73,6 +73,7 @@ PAIRS = {
     "smokescript":          "A compiled script, run and photographed",
     "smokegennormal":       "A normal map generated from the albedo",
     "smoketurn":            "Turning on the spot, with and without turn animations",
+    "smokelimbs":           "Who the story wants back in one piece",
     "smokegoggles":         "The light amplification goggles",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",

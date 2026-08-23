@@ -205,6 +205,8 @@ cvar_t	*g_debugMelee;
 cvar_t	*g_saberRestrictForce;
 cvar_t	*g_saberPickuppableDroppedSabers;
 cvar_t	*g_dismemberProbabilities;
+cvar_t	*g_dismemberStoryNPCs;
+cvar_t	*g_dismemberStoryTypes;
 
 cvar_t	*g_speederControlScheme;
 
@@ -712,6 +714,8 @@ void G_InitCvars( void ) {
 	}
 	debug_subdivision = gi.cvar( "debug_subdivision", "0", CVAR_ARCHIVE );//debug for dismemberment
 	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE );//0 = ignore probabilities, 1 = use probabilities
+	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
+	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh chewie alora galak", CVAR_ARCHIVE );//NPC files of the named cast whose class they share with the extras
 	g_saberDamageCapping = gi.cvar( "g_saberDamageCapping", "1", CVAR_CHEAT );//caps damage of sabers vs players and NPC who use sabers
 	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_CHEAT );//how fast you run while attacking with a saber
 	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_CHEAT );//how fast saber animations run

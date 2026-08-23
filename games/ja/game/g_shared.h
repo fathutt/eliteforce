@@ -759,6 +759,11 @@ public:
 	char		dismemberProbArms;  // probability of the arms being dismembered (located in NPC.cfg, 0 = never, 100 = always)
 	char		dismemberProbHands; // probability of the hands being dismembered (located in NPC.cfg, 0 = never, 100 = always)
 	char		dismemberProbWaist; // probability of the waist being dismembered (located in NPC.cfg, 0 = never, 100 = always)
+	// A script, or the story, has said this one keeps his limbs. Separate from
+	// dismembered, which means "has already lost one" and which realistic combat
+	// deliberately ignores. Sits in the two bytes the struct was padding with,
+	// so the save format is the same size it always was.
+	char		noDismember;
 
 	int			standheight;
 	int			crouchheight;
@@ -834,7 +839,8 @@ public:
 		saved_game.write<int8_t>(dismemberProbArms);
 		saved_game.write<int8_t>(dismemberProbHands);
 		saved_game.write<int8_t>(dismemberProbWaist);
-		saved_game.skip(2);
+		saved_game.write<int8_t>(noDismember);
+		saved_game.skip(1);
 		saved_game.write<int32_t>(standheight);
 		saved_game.write<int32_t>(crouchheight);
 		saved_game.write<int32_t>(poisonDamage);
@@ -900,7 +906,8 @@ public:
 		saved_game.read<int8_t>(dismemberProbArms);
 		saved_game.read<int8_t>(dismemberProbHands);
 		saved_game.read<int8_t>(dismemberProbWaist);
-		saved_game.skip(2);
+		saved_game.read<int8_t>(noDismember);
+		saved_game.skip(1);
 		saved_game.read<int32_t>(standheight);
 		saved_game.read<int32_t>(crouchheight);
 		saved_game.read<int32_t>(poisonDamage);

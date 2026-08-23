@@ -189,6 +189,47 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
         --script jkx_lost >/dev/null
 fi
 
+# Who the story is going to want back in one piece.
+#
+# Cut Tavion's head off with g_saberRealisticCombat on and the cutscene that
+# follows has her talking with her head where it always was. Raven saw it
+# coming: scripts/common/nodismember.ibi in Jedi Outcast is one statement,
+# set( "SET_DISMEMBERABLE", "false" ), and bespin_platform hangs it on Tavion's
+# spawnscript. Realistic combat threw that word away, and Jedi Academy never
+# said it at all - not one of its 993 compiled scripts mentions the command, so
+# its own named cast was unprotected from the start.
+#
+# FOUR CHARACTERS, one per reason a man might keep his limbs, plus the control
+# that must not:
+#
+#   jkx          nobody - the control, and the half of this that fails if the
+#                rule is written as "spare everyone";
+#   jkxstory     a boss by class, spelled the way Jedi Academy spells one;
+#   jkxstoryjo   the same boss spelled the way Jedi Outcast spells one, so
+#                exactly one of the two is a boss in whichever game is running;
+#   roshtest     a boss by NPC file, which is how Rosh has to be found - his
+#                class is the one every extra beside him is wearing;
+#   jkxscripted  nobody at all until his own spawn script says otherwise.
+#
+# NOT A PICTURE. The fixture's character is a green quad with no Ghoul2 caps and
+# no limbs to take off, so what a lane can photograph here is a body that looks
+# the same for five different reasons. The engine is asked instead, through a
+# cheat that reports the rule.
+if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/scripts"
+
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_nolimbs.ibi" \
+        --set SET_DISMEMBERABLE=false >/dev/null
+
+    # The script is hung on the CHARACTER, not on the world. Every set() in an
+    # ICARUS script addresses the entity that owns it, so this said on
+    # worldspawn is said about the world - which has no client and prints an
+    # error rather than doing anything.
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_limbs.bsp" \
+        --npc jkx --npc jkxstory --npc jkxstoryjo --npc roshtest \
+        --npc jkxscripted:::jkx_nolimbs >/dev/null
+fi
+
 if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_skin.bsp" \
         --npc jkx --npc jkx2 >/dev/null
@@ -2829,6 +2870,43 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
                   +exec jkx_rmlload.cfg +wait 120 )
 fi
 
+if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
+    # Three readings of the same five characters, differing only by what is in
+    # force between them. The first is the ordinary game. The second is the
+    # setting that caused the complaint - realistic combat, which used to skip
+    # every check that could have spared anybody. The third is the player who
+    # wants the realistic picture and will live with the sequel, where only the
+    # word of a script still counts.
+    # A WAIT AFTER EVERY LINE, and it is not padding.
+    #
+    # dismemberable is a command the game module owns, so the console does not
+    # recognise it and forwards it to the server, where it is executed on some
+    # later frame. set is a command the console DOES recognise and executes on
+    # the spot. Written back to back, all three readings were forwarded, the
+    # whole config ran to its end - including the two lines that put the
+    # settings back - and only then did the server get round to the readings.
+    # All three printed the same answers, in the same second, under the
+    # settings the config had just finished undoing.
+    {
+        echo "wait 200"
+        echo "dismemberable plain"
+        echo "wait 60"
+        echo "set g_saberRealisticCombat 2"
+        echo "wait 60"
+        echo "dismemberable realistic"
+        echo "wait 60"
+        echo "set g_dismemberStoryNPCs 1"
+        echo "wait 60"
+        echo "dismemberable everyone"
+        echo "wait 60"
+        echo "set g_dismemberStoryNPCs 0"
+        echo "set g_saberRealisticCombat 0"
+    } > "$RUN/base/jkx_limbs.cfg"
+
+    INMAP_STEP+=( +wait 20 +map jkx_limbs +exec jkx_limbs.cfg +wait 560
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
 if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # Through a config rather than as command-line steps, and the engine said
     # why: the command line holds ninety-six +commands and the last twelve of
@@ -4312,6 +4390,52 @@ fi
 # waits on a task group nobody declared used to fail SILENTLY. The second map
 # runs exactly such a script, and the message it now produces names the entity
 # and the group.
+# Who keeps his limbs, and under which settings.
+#
+# The three readings differ only by what was in force between them, so the
+# claims are about the differences:
+#
+#   plain      the rule works at all - the control is cut, the boss is not;
+#   realistic  IT STILL WORKS WITH g_saberRealisticCombat 2. That is the whole
+#              complaint. The setting used to set dismember outright in
+#              G_GetHitLocation and never reach any check, so the one word
+#              bespin_platform says about Tavion was thrown away;
+#   everyone   and the rule can be turned off, leaving only what a script said,
+#              because a bench that cannot see a feature switched off cannot
+#              tell a working switch from a hardcoded answer.
+#
+# EXACTLY ONE of jkxstory and jkxstoryjo, rather than naming the one this game
+# uses: the two spell the same class the two different ways the two games read
+# this file, so "one of them" is true in both, and it fails loudly in the two
+# ways that matter - neither, meaning the class never parsed and the lane was
+# measuring nothing, and both, meaning the rule is not reading the class at all.
+if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
+    for tag in plain realistic; do
+        require "dismemberable $tag: jkx cut"
+        require "dismemberable $tag: roshtest keeps"
+        require "dismemberable $tag: jkxscripted keeps"
+
+        # || true, because the answer this is most interested in is zero and
+        # grep -c says zero by exiting 1 - which under set -e ended the whole
+        # check run at the first character who was not spared. Found by
+        # mutation: with the class rule broken the lane reported one line and
+        # stopped instead of the two things that were wrong.
+        BOSSES=$( grep -c "dismemberable $tag: jkxstory\(jo\)\? keeps" \
+                  "$RUN/run.log" || true )
+        if [ "$BOSSES" != "1" ]; then
+            report "the story's boss is spelled two ways so that one of them is a boss in $GAME_ID, and $BOSSES of the two kept their limbs"
+        fi
+    done
+
+    require "dismemberable everyone: jkx cut"
+    require "dismemberable everyone: roshtest cut"
+    require "dismemberable everyone: jkxstory cut"
+    require "dismemberable everyone: jkxstoryjo cut"
+    # The script's word outlives the switch: it is not a preference, it is what
+    # the level said about that character.
+    require "dismemberable everyone: jkxscripted keeps"
+fi
+
 if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     require 'print("!JKX SCRIPT RAN")'
 

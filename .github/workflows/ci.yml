@@ -765,6 +765,19 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # Who a sabre is allowed to take a limb off, read out of the engine for
+      # five characters under three settings. Not a picture: the fixture's
+      # character is a green quad with no Ghoul2 caps, so a body that kept its
+      # limbs and a body that never had any look the same. The claim that
+      # matters is the middle one - the rule still holds with
+      # g_saberRealisticCombat 2, which used to skip every check there was.
+      - name: Who the story wants back in one piece
+        env:
+          JKX_SMOKE_LIMBS: '1'
+          JKX_SMOKE_DISPLAY: ':92'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map the renderer generates from the albedo. Latched, off by
       # default, and no material here had ever been in a position to use it -
       # so the compute path had never run. Measured on a character lit from the

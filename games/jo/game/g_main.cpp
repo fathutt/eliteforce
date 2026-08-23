@@ -150,6 +150,8 @@ cvar_t	*g_timescale;
 cvar_t	*g_knockback;
 cvar_t	*g_dismemberment;
 cvar_t	*g_dismemberProbabilities;
+cvar_t	*g_dismemberStoryNPCs;
+cvar_t	*g_dismemberStoryTypes;
 cvar_t	*g_synchSplitAnims;
 
 cvar_t	*g_inactivity;
@@ -572,6 +574,8 @@ void G_InitCvars( void ) {
 	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT );
 	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head, 4 = mega dismemberment
 	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE );//0 = ignore probabilities, 1 = use probabilities
+	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
+	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh galak", CVAR_ARCHIVE );//NPC files of the named cast whose class they share with the extras
 	g_synchSplitAnims = gi.cvar ( "g_synchSplitAnims", "1", 0 );
 
 	g_inactivity = gi.cvar ("g_inactivity", "0", 0);

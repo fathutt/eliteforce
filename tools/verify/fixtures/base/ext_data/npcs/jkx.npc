@@ -62,3 +62,98 @@ JKX2
 	runSpeed	0
 	health		100
 }
+
+// The story's cast, for the rule that spares them.
+//
+// TWO OF THEM FOR ONE CHARACTER, and the reason is that the two games spell a
+// class differently in this file. Jedi Academy looks the word up in ClassTable,
+// whose entries are the enum identifiers - "CLASS_TAVION" - and returns -1 when
+// it does not know one. Jedi Outcast looks it up in ClassNames, which holds
+// bare lowercase words - "tavion" - and returns CLASS_NONE. So in each game
+// exactly one of the two below is a boss and the other is a nobody, which is
+// itself the assertion the lane makes: one of them keeps his limbs, the other
+// does not, and neither game is allowed to spare both or neither.
+JKXSTORY
+{
+	playerModel	jkx
+	reactions	1
+	aim			1
+	move		1
+	aggression	1
+	evasion		1
+	intelligence	1
+	rank		civilian
+	playerTeam	TEAM_PLAYER
+	enemyTeam	TEAM_ENEMY
+	class		CLASS_TAVION
+	yawspeed	60
+	walkSpeed	0
+	runSpeed	0
+	health		100
+}
+
+JKXSTORYJO
+{
+	playerModel	jkx
+	reactions	1
+	aim			1
+	move		1
+	aggression	1
+	evasion		1
+	intelligence	1
+	rank		civilian
+	playerTeam	TEAM_PLAYER
+	enemyTeam	TEAM_ENEMY
+	class		tavion
+	yawspeed	60
+	walkSpeed	0
+	runSpeed	0
+	health		100
+}
+
+// Named by the NPC file he was spawned from rather than by his class, which is
+// how Rosh has to be recognised: he is CLASS_REBEL before he turns and
+// CLASS_JEDI after, and so is every extra standing next to him. The leading
+// word of his file name is what g_dismemberStoryTypes lists, so "roshtest"
+// matches "rosh" here the same way "rosh_penin" does in a retail level.
+ROSHTEST
+{
+	playerModel	jkx
+	reactions	1
+	aim			1
+	move		1
+	aggression	1
+	evasion		1
+	intelligence	1
+	rank		civilian
+	playerTeam	TEAM_PLAYER
+	enemyTeam	TEAM_ENEMY
+	class		CLASS_PRISONER
+	yawspeed	60
+	walkSpeed	0
+	runSpeed	0
+	health		100
+}
+
+// Nobody, until a script says otherwise. His class is the same as the control's
+// and his name matches nothing in the list; the only thing that will ever spare
+// him is the one line of ICARUS hung on his spawnscript, which is what Raven
+// did to Tavion in bespin_platform and what realistic combat used to discard.
+JKXSCRIPTED
+{
+	playerModel	jkx
+	reactions	1
+	aim			1
+	move		1
+	aggression	1
+	evasion		1
+	intelligence	1
+	rank		civilian
+	playerTeam	TEAM_PLAYER
+	enemyTeam	TEAM_ENEMY
+	class		CLASS_PRISONER
+	yawspeed	60
+	walkSpeed	0
+	runSpeed	0
+	health		100
+}

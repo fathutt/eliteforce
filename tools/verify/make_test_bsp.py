@@ -23,7 +23,7 @@ obviously right, the comment says which of the two demanded it.
 
     make_test_bsp.py <out.bsp> [--shader NAME] [--sky NAME] [--lightmap]
                       [--canopy NAME]
-                      [--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z]] ...]
+                      [--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...]
     make_test_bsp.py --check
 
 --sky adds a second drawn surface: a wall across the far end of the room
@@ -859,7 +859,7 @@ def parse_props(specs):
 
 
 def parse_npcs(specs):
-    """NAME[:Y[:Z]] into (name, y, z), for the NPC_spawner entities.
+    """NAME[:Y[:Z[:SCRIPT]]] into (name, y, z, script), for the NPC_spawner entities.
 
     A map's own NPC, spawned while the level spawns, is a different thing from
     the player - and the difference is the whole reason this exists. The player
@@ -878,7 +878,12 @@ def parse_npcs(specs):
         # wearing. PROP_Y is where the props stand and is known to be in frame.
         y = int(parts[1]) if len(parts) > 1 and parts[1] else int(PROP_Y + i * 80)
         z = int(parts[2]) if len(parts) > 2 and parts[2] else int(FLOOR_Z + 24)
-        out.append((name, y, z))
+        # A spawnscript of his own, not the world's. Where an ICARUS script runs
+        # decides who it is talking about: every set() in it addresses the
+        # entity that owns the script, so "this character keeps his limbs" said
+        # on worldspawn is said about the world.
+        script = parts[3] if len(parts) > 3 and parts[3] else None
+        out.append((name, y, z, script))
     return out
 
 
@@ -960,13 +965,14 @@ def entities(props=(), npcs=(), cloud=False, script=None):
     # for the same reason the props are not solid - nothing here may move the
     # player, because every other check in this fixture is written against where
     # he ends up standing.
-    for name, y, z in npcs:
+    for name, y, z, script in npcs:
         out += (
             b'{\n'
             b'"classname" "NPC_spawner"\n'
             + b'"NPC_type" "%s"\n' % name.encode("ascii") +
             b'"origin" "0 %d %d"\n' % (int(y), int(z)) +
             b'"angle" "270"\n'
+            + (b'"spawnscript" "%s"\n' % script.encode("ascii") if script else b'') +
             b'"spawnflags" "64"\n'
             b'}\n'
         )
@@ -1912,7 +1918,7 @@ def main(argv):
         print("usage: %s <out.bsp> [--shader NAME] [--sky NAME] [--fog NAME] "
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] "
-              "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z]] ...] "
+              "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
               "[--script NAME] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"

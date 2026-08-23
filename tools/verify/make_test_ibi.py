@@ -29,11 +29,17 @@ token, and then every script this makes would silently mean something else. The
 parse below is small and exact, and it fails loudly if the enums move.
 
     make_test_ibi.py <out.ibi> [--print TEXT] [--wait MS] [--bad-group NAME]
+                               [--set NAME=VALUE]
     make_test_ibi.py --check
 
 --bad-group writes wait("NAME") against a task group that was never declared.
 That is not a mistake in the fixture: it is the one path in the interpreter
 that fails and says nothing, and a lane needs to be able to produce it.
+
+--set writes set( "NAME", "VALUE" ), which is how a level says everything it
+says about a character. Raven's own scripts/common/nodismember.ibi is exactly
+one of these - set( "SET_DISMEMBERABLE", "false" ) - hung on Tavion's
+spawnscript in bespin_platform, and until now nothing here could write one.
 """
 
 import os
@@ -95,7 +101,8 @@ def read_ids(path=HEADER):
             if "ID_EOF" in ids:
                 break
 
-    for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_EOF"):
+    for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
+                   "ID_EOF"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
                              % (needed, path))
@@ -131,6 +138,13 @@ def build(ids, statements):
             out += block(ids["ID_WAIT"],
                          [member(ids["TK_FLOAT"],
                                  struct.pack("<f", float(value)))])
+        elif kind == "set":
+            name, _, val = value.partition("=")
+            out += block(ids["ID_SET"],
+                         [member(ids["TK_STRING"],
+                                 name.encode("latin-1") + b"\0"),
+                          member(ids["TK_STRING"],
+                                 val.encode("latin-1") + b"\0")])
         elif kind == "bad-group":
             data = value.encode("latin-1") + b"\0"
             out += block(ids["ID_WAIT"], [member(ids["TK_STRING"], data)])
@@ -152,7 +166,7 @@ def check():
 
     expected = {"TK_STRING": 4, "TK_FLOAT": 6, "TK_IDENTIFIER": 7,
                 "NUM_USER_TOKENS": 19, "ID_AFFECT": 19, "ID_PRINT": 29,
-                "ID_WAIT": 23, "ID_EOF": 50}
+                "ID_WAIT": 23, "ID_SET": 26, "ID_EOF": 50}
 
     bad = []
     for name, want in sorted(expected.items()):
@@ -187,7 +201,7 @@ def main(argv):
 
     i = 2
     while i < len(argv):
-        if argv[i] in ("--print", "--wait", "--bad-group"):
+        if argv[i] in ("--print", "--wait", "--bad-group", "--set"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
         else:
