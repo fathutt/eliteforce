@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
@@ -1573,6 +1573,29 @@ stage_smokesuffixnone() {
     JKX_SMOKE_SUFFIXMAP=1 \
     JKX_SMOKE_SUFFIX_NONE=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_SUFFIXNONE_DISPLAY:-:98}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# Which definition of a material wins when two files declare the same name.
+#
+# Everything we will ever put on a retail level rests on this: we ship a
+# material under a name the game already uses, and either ours is the one in
+# force or the level looks exactly as it did and nothing says so.
+#
+# Measured, in four runs of which these two are the guards: a loose file beats
+# one inside a pk3 whatever either is called, and between two loose files the
+# EARLIER name wins. The other two runs are the controls - JKX_SMOKE_OVERRIDE
+# takes early, late, loose and swapped - and their results are written in the
+# comment beside the fixture.
+stage_smokeoverride() {
+    JKX_SMOKE_OVERRIDE=late \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDE_DISPLAY:-:99}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokeoverrideloose() {
+    JKX_SMOKE_OVERRIDE=loose \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDELOOSE_DISPLAY:-:79}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

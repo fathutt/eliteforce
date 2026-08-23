@@ -78,6 +78,8 @@ PAIRS = {
     "smokecutscene":        "A cutscene ended by holding a key, not tapping one",
     "smokejocutscene":      "A cutscene ended by holding a key, in Outcast",
     "smokeskyclouds":       "A sky with clouds on it, drawn and moving",
+    "smokeoverride":        "A material shipped loose beats one inside a pk3",
+    "smokeoverrideloose":   "Between two loose materials, which name wins",
     "smokesuffixmap":       "A normal map found by the name of its albedo",
     "smokesuffixnone":      "The same fixture with no such file to find",
     "smokegoggles":         "The light amplification goggles",

@@ -189,6 +189,92 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
         --script jkx_lost >/dev/null
 fi
 
+# WHICH DEFINITION OF A MATERIAL WINS WHEN TWO FILES DECLARE THE SAME NAME.
+#
+# The whole idea of putting our own detail on a retail level rests on this and
+# nothing else: we ship a material under a name the game already uses, and
+# either ours is the one in force or the level looks exactly as it did and
+# nothing says so. That is the worst shape a defect can have - a change that
+# does nothing, silently, on somebody else's machine.
+#
+# The code does not answer it. ScanAndLoadShaderFiles concatenates the files in
+# REVERSE order of the list it got, and FindShaderInShaderText returns the FIRST
+# match in the result, so the winner is whichever file came LAST out of
+# FS_ListFiles. What decides that order - an archive against a loose file, or
+# the names in alphabetical order - is a property of the filesystem layer, and
+# guessing at it is how our materials would end up named wrong.
+#
+# So both are asked at once. Two definitions of one material, one inside a pk3
+# and one loose beside it, in two runs whose only difference is which of the two
+# names sorts first:
+#
+#   JKX_SMOKE_OVERRIDE=late    the loose file sorts after the packed one
+#   JKX_SMOKE_OVERRIDE=early   the loose file sorts before it
+#   JKX_SMOKE_OVERRIDE=loose   BOTH loose: first mm, second zz
+#   JKX_SMOKE_OVERRIDE=swapped BOTH loose, the names the other way round
+#
+# Same colours in all four. The first two ask whether an archive loses to a
+# loose file whatever either is called; the last two ask what decides between
+# two loose files, which is the case that governs what OUR files should be named
+# - a player with a mod in base/ is the situation our override has to survive.
+#
+# MEASURED, and both halves were worth measuring because the code does not say:
+#
+#   late     the loose file won
+#   early    the loose file won again, so the archive loses whatever it is called
+#   loose    the EARLIER name won
+#   swapped  the names exchanged, and the winner followed the name - so it is
+#            the alphabet and not which file happened to be written first
+#
+# The rule, then: a loose file beats a pk3; between two loose files the earlier
+# name wins. Our materials are named jkx_*, which beats every retail pk3 and
+# loses to a mod a player deliberately named to sort before it. That last part
+# is a choice and not an accident: a player who installs a sky mod should get
+# the sky he installed.
+if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
+    mkdir -p "$RUN/pk3src/shaders" "$RUN/base/shaders"
+
+    # The first definition: red. In the archive, or loose, depending on the case.
+    cat > "$RUN/pk3src/shaders/mm_inpak.shader" <<'EOS'
+textures/jkx/override
+{
+	{
+		map $whiteimage
+		rgbGen const ( 1 0 0 )
+	}
+}
+EOS
+    if [ "$JKX_SMOKE_OVERRIDE" = "loose" ]; then
+        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/mm_first.shader"
+    elif [ "$JKX_SMOKE_OVERRIDE" = "swapped" ]; then
+        # The control for the case above: the same two files, the names
+        # exchanged. Without it "the earlier name wins" is indistinguishable
+        # from "whichever one I happened to write first wins".
+        mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/zz_first.shader"
+    else
+        python3 "$HERE/make_pk3.py" "$RUN/pk3src" "$RUN/pk3src/jkx_override.pk3" >/dev/null
+        mv "$RUN/pk3src/jkx_override.pk3" "$RUN/base/jkx_override.pk3"
+    fi
+
+    # The second definition: blue. Its name is the variable being tested.
+    case "$JKX_SMOKE_OVERRIDE" in
+        early|swapped) OVERRIDE_LOOSE=aa_override ;;
+        *)             OVERRIDE_LOOSE=zz_override ;;
+    esac
+    cat > "$RUN/base/shaders/$OVERRIDE_LOOSE.shader" <<'EOS'
+textures/jkx/override
+{
+	{
+		map $whiteimage
+		rgbGen const ( 0 0 1 )
+	}
+}
+EOS
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_override.bsp" \
+        --shader textures/jkx/override >/dev/null
+fi
+
 # A SKY THAT MOVES, on a path the engine has always had and this bench had never
 # run.
 #
@@ -2959,6 +3045,17 @@ fi
 # skipped the scene outright, so the short-press check fails on the behaviour
 # this replaces. The long-hold check alone would pass on a version that had
 # simply kept the old tap.
+if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
+    {
+        echo "wait 60"
+        echo "screenshot_tga jkx_override"
+        echo "wait 20"
+    } > "$RUN/base/jkx_override.cfg"
+
+    INMAP_STEP+=( +wait 20 +map jkx_override +exec jkx_override.cfg +wait 200
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
 if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
     # TWO FRAMES A KNOWN TIME APART, facing the sky wall. The fixture's sky is a
     # wall across the end of the room, so nothing has to look up - which is just
@@ -4577,6 +4674,56 @@ if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
         if [ -z "$FOUND" ] || [ "$FOUND" -lt 1 ]; then
             report "the renderer found no normal map beside any albedo, and one is sitting next to jkx_sfx.tga"
         fi
+    fi
+fi
+
+# WHICH DEFINITION WON, said in the frame rather than reasoned about.
+#
+# The room is painted with the contested material, so the answer is a colour
+# count: red is the copy inside the archive, blue is the loose file beside it.
+# Exactly one of them may be on screen - a run that shows both is a run where
+# the two definitions ended up on different surfaces, which would make every
+# other number here meaningless.
+if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
+    OSHOT="$RUN/home/base/screenshots/jkx_override.tga"
+    if [ ! -f "$OSHOT" ]; then
+        report "the contested material was never photographed"
+    else
+        RED=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "255,0,0:1" >/dev/null 2>&1 \
+               && echo yes || echo no )
+        BLUE=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "0,0,255:1" >/dev/null 2>&1 \
+                && echo yes || echo no )
+        echo "  material override ($JKX_SMOKE_OVERRIDE): first definition on screen: $RED, second on screen: $BLUE"
+        if [ "$RED" = "$BLUE" ]; then
+            report "both definitions of one material are on screen at once, or neither is - the experiment measured nothing"
+        fi
+
+        # THE RULE, asserted rather than only printed. Measured: a loose file
+        # beats one inside an archive whatever either is called, and between two
+        # loose files the one whose name sorts LATER wins. Both halves matter to
+        # us - the first says our override reaches a retail install at all, the
+        # second says what to call it so a player's mod does not quietly take it
+        # back.
+        case "$JKX_SMOKE_OVERRIDE" in
+            early|late)
+                if [ "$BLUE" != "yes" ]; then
+                    report "a definition inside a pk3 beat a loose one ($JKX_SMOKE_OVERRIDE), so an override shipped as a loose file would not reach a retail install"
+                fi
+                ;;
+            loose)
+                # Measured: the EARLIER name wins. Written as an expectation so
+                # that a change in the filesystem layer says so here instead of
+                # in somebody's game a year later.
+                if [ "$RED" != "yes" ]; then
+                    report "between two loose files the later name won; it was the earlier one when this rule was measured, and our materials are named on that"
+                fi
+                ;;
+            swapped)
+                if [ "$BLUE" != "yes" ]; then
+                    report "with the two loose names exchanged the winner did not follow the name, so what decides between two loose files is not the alphabet"
+                fi
+                ;;
+        esac
     fi
 fi
 
