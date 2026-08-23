@@ -826,6 +826,26 @@ jobs:
           JKX_SMOKE_DISPLAY: ':96'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A normal map named after the albedo rather than by the material. The
+      # renderer strips the extension off a stage's own image, appends _n and
+      # seven other suffixes in turn and takes the first that loads - which is
+      # the only way to give a retail surface detail without owning its shader,
+      # and it had never run here because every material in this fixture names
+      # its normal map outright. Two steps, because a report that says "found
+      # one" whatever is on disk would pass the first on its own.
+      - name: A normal map found by the name of its albedo
+        env:
+          JKX_SMOKE_SUFFIXMAP: '1'
+          JKX_SMOKE_DISPLAY: ':97'
+        run: bash tools/verify/smoke_headless.sh build
+
+      - name: The same fixture with no such file to find
+        env:
+          JKX_SMOKE_SUFFIXMAP: '1'
+          JKX_SMOKE_SUFFIX_NONE: '1'
+          JKX_SMOKE_DISPLAY: ':98'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map the renderer generates from the albedo. Latched, off by
       # default, and no material here had ever been in a position to use it -
       # so the compute path had never run. Measured on a character lit from the

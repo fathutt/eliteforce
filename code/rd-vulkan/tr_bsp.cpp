@@ -3687,6 +3687,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 }
 
 void R_ReportFakeLightVolumes( void );
+void R_ReportSuffixedMaps( void );
 
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.
 //
@@ -3704,6 +3705,12 @@ void RE_LoadWorldMap( const char *name )
 	R_SetUsingCachedMap( qfalse );
 
 	R_ReportFakeLightVolumes();
+
+	// Said here rather than at the end of shader parsing, because materials keep
+	// arriving after the world is loaded - a character's skin is parsed when the
+	// character is spawned - and one line after the world would report a number
+	// that is still going up.
+	R_ReportSuffixedMaps();
 
 	vk_set_clearcolor();
 }

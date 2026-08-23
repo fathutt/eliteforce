@@ -1667,6 +1667,39 @@ fi
 # The character wears jkx/genn - an albedo and nothing else - and the albedo is
 # a hard-edged checkerboard, because what the generator reads is the brightness
 # SLOPE and a flat colour would produce a flat normal and an unchanged frame.
+# A NORMAL MAP THE RENDERER HAS TO GO LOOKING FOR.
+#
+# FindStagePhysicalMaps strips the extension off a stage's own image name,
+# appends _n, _rmo and six other suffixes in turn, and takes the first that
+# loads. That is the only way to give a surface a normal map without owning its
+# shader - which is the whole of what putting detail on a retail map means, and
+# the reason this exists at all - and it had never run on this bench, because
+# every material here names its normal map outright and the search is skipped
+# when one is already set.
+#
+# JKX_SMOKE_SUFFIX_NONE leaves the _n file out. That is the mutation, and it is
+# the only one that separates "the search found it" from "the search ran".
+if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/players/jkxsfx" "$RUN/base/textures/jkx"
+
+    SUFFIX_ARGS=( --suffix )
+    if [ "${JKX_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
+        SUFFIX_ARGS+=( --no-normal )
+    fi
+    python3 "$HERE/make_test_material.py" "${SUFFIX_ARGS[@]}" \
+        "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/glm_strip_shaders.py" \
+        "$RUN/base/models/players/jkx/model.glm" \
+        "$RUN/base/models/players/jkxsfx/model.glm" >/dev/null
+    printf '// An albedo and no normal map named, so the search runs.\nbody,jkx/suffix\n' \
+        > "$RUN/base/models/players/jkxsfx/model_default.skin"
+
+    JKX_SMOKE_CHAR=jkxsfx
+    JKX_SMOKE_PBR=1
+    export JKX_SMOKE_CHAR JKX_SMOKE_PBR
+fi
+
 if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     mkdir -p "$RUN/base/models/players/jkxgenn" "$RUN/base/textures/jkx"
     python3 "$HERE/make_test_material.py" --bumpy "$RUN/base/textures/jkx" >/dev/null
@@ -4523,6 +4556,30 @@ fi
 # Outcast reads ext_data/NPCs.cfg and spells it "tavion", and neither sees the
 # other's copy. So a class that stopped parsing in one game fails here rather
 # than quietly turning that game's half of the lane into nothing.
+# THE RENDERER WENT LOOKING BESIDE THE ALBEDO, AND FOUND SOMETHING.
+#
+# A file named half a letter wrong, in the wrong directory, or with the wrong
+# extension all produce the same picture as no file at all - which is why the
+# renderer now says how many it found, per level, and why this reads that number
+# rather than a frame.
+#
+# WHAT THIS DOES NOT CLAIM, said here because the difference matters: that the
+# map changed the shading. It says the file was found and bound. The picture
+# claim needs two characters side by side, one with a map beside its albedo and
+# one without, and it is the next step in MAT-2 rather than a thing this lane
+# quietly implies.
+if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
+    if [ "${JKX_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
+        require 'material maps found beside an albedo: 0 normal'
+    else
+        FOUND=$( grep -o 'material maps found beside an albedo: [0-9]* normal' \
+                 "$RUN/run.log" | grep -o '[0-9]*' | sort -rn | head -1 )
+        if [ -z "$FOUND" ] || [ "$FOUND" -lt 1 ]; then
+            report "the renderer found no normal map beside any albedo, and one is sitting next to jkx_sfx.tga"
+        fi
+    fi
+fi
+
 # THE SKY MOVED, and it drew at all.
 #
 # Two claims, and each fails on its own kind of nothing:

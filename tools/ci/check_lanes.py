@@ -78,6 +78,8 @@ PAIRS = {
     "smokecutscene":        "A cutscene ended by holding a key, not tapping one",
     "smokejocutscene":      "A cutscene ended by holding a key, in Outcast",
     "smokeskyclouds":       "A sky with clouds on it, drawn and moving",
+    "smokesuffixmap":       "A normal map found by the name of its albedo",
+    "smokesuffixnone":      "The same fixture with no such file to find",
     "smokegoggles":         "The light amplification goggles",
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",

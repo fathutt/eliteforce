@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
@@ -1556,6 +1556,26 @@ stage_smokelimbs() {
 # ran every frame of every run and built nothing. It is also the whole of the
 # complaint about Jedi Outcast's sky: twenty-three sky shaders and not a stage
 # among them.
+# A normal map the renderer has to go looking for: named after the albedo rather
+# than by the material. That search is the only way to give a retail surface
+# detail without owning its shader, and it had never run here, because every
+# material in this fixture names its normal map outright.
+stage_smokesuffixmap() {
+    JKX_SMOKE_SUFFIXMAP=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SUFFIXMAP_DISPLAY:-:97}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# The same fixture with the file left out. Without this the check above passes
+# on a counter that is wrong in the one direction nobody would notice: a report
+# that says "found one" whatever is on disk.
+stage_smokesuffixnone() {
+    JKX_SMOKE_SUFFIXMAP=1 \
+    JKX_SMOKE_SUFFIX_NONE=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SUFFIXNONE_DISPLAY:-:98}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokeskyclouds() {
     JKX_SMOKE_SKYCLOUDS=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_SKYCLOUDS_DISPLAY:-:96}" \

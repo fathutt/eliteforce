@@ -238,6 +238,25 @@ jkx/genn
 	}
 }
 
+// AN ALBEDO AND NOTHING ELSE, so the renderer goes looking beside it.
+//
+// This material names no normal map, and a file called jkx_sfx_n.tga sits next
+// to jkx_sfx.tga. FindStagePhysicalMaps strips the extension off the albedo's
+// name, appends each suffix it knows in turn, and takes the first that loads -
+// which is the only way to give a surface a normal map without owning its
+// shader, and therefore the only way to put detail on a retail map without
+// touching the map or its materials.
+//
+// It had never run here. Every other material in this fixture names its normal
+// map outright, and the search is skipped when one is already set.
+jkx/suffix
+{
+	{
+		map textures/jkx/jkx_sfx
+		rgbGen lightingDiffuse
+	}
+}
+
 jkx/pbr_body
 {
 	{

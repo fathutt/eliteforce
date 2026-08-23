@@ -408,6 +408,81 @@ def build_bumpy(directory):
     return [path]
 
 
+
+# The pair for the suffix lane: an albedo, and a normal map named after it.
+#
+# The renderer looks for <albedo>_n beside every stage's own image and takes it
+# if it is there. That is the only way to give a retail surface a normal map
+# without owning its shader, which is the whole of what putting detail on a
+# retail map means - and the path had never run here, because every material in
+# this fixture names its normal map outright and the search is skipped when one
+# is already set.
+#
+# The normal map is NOT flat, unlike jkx_flat_n. Flat is right for the lane that
+# asks whether the draw happens at all; here the question will eventually be
+# whether the shading changed, and a map that says "straight out" everywhere
+# changes nothing by design.
+SUFFIX_ALBEDO_SIZE = 128
+
+
+def suffix_normal_pixels():
+    """A normal map of facets, packed the way a normal map packs one.
+
+    Four quadrants tilted in four directions, so whichever way the light comes
+    from, some of them face it and some do not. A gradient would be prettier and
+    would leave the mean of the picture where it started.
+    """
+    tilt = 0.6
+    out = []
+    for y in range(SUFFIX_ALBEDO_SIZE):
+        row = []
+        for x in range(SUFFIX_ALBEDO_SIZE):
+            half = SUFFIX_ALBEDO_SIZE // 2
+            nx = tilt if x < half else -tilt
+            ny = tilt if y < half else -tilt
+            nz = 1.0
+            length = ( nx * nx + ny * ny + nz * nz ) ** 0.5
+            row.append(tuple(
+                int(round((c / length) * 0.5 + 0.5) * 255) if False else
+                int(round((((c / length) * 0.5) + 0.5) * 255))
+                for c in (nx, ny, nz)))
+        out.append(row)
+    return out
+
+
+def write_rows_tga(path, rows):
+    size = len(rows)
+    header = struct.pack("<3B2HB4H2B",
+                         0, 0, 2,
+                         0, 0, 0,
+                         0, 0, size, size,
+                         24, 0)
+    body = bytearray()
+    for y in range(size - 1, -1, -1):
+        for r, g, b in rows[y]:
+            body += bytes((b, g, r))
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(bytes(body))
+
+
+def build_suffix(directory, with_normal=True):
+    """jkx_sfx.tga, and jkx_sfx_n.tga beside it unless told otherwise.
+
+    The switch exists so the lane can be mutated by leaving the second file out,
+    which is the only mutation that separates "the search found it" from "the
+    search ran".
+    """
+    os.makedirs(directory, exist_ok=True)
+    albedo = os.path.join(directory, "jkx_sfx.tga")
+    write_bumpy_tga(albedo)
+    written = [albedo]
+    if with_normal:
+        normal = os.path.join(directory, "jkx_sfx_n.tga")
+        write_rows_tga(normal, suffix_normal_pixels())
+        written.append(normal)
+    return written
+
 def check():
     """The header the loader will read, and the byte order inside it.
 
@@ -471,6 +546,19 @@ def main(argv):
         written = build_phys(args[0])
         print("%d physical texture(s) in %s, %dx%d, 32-bit"
               % (len(written), args[0], SIZE, SIZE))
+        return 0
+
+    if "--suffix" in args:
+        with_normal = "--no-normal" not in args
+        args = [a for a in args if a not in ("--suffix", "--no-normal")]
+        if len(args) != 1:
+            print("usage: %s --suffix [--no-normal] <directory>" % argv[0],
+                  file=sys.stderr)
+            return 2
+        written = build_suffix(args[0], with_normal)
+        print("%d file(s) in %s: %s"
+              % (len(written), args[0],
+                 ", ".join(os.path.basename(w) for w in written)))
         return 0
 
     if "--bumpy" in args:

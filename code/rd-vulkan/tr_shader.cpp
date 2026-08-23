@@ -5122,6 +5122,30 @@ static void ApplyEnvironmentMapping( shaderStage_t *pStage, Vk_Pipeline_Def *def
 // the convention is that textures/x/y_n.tga sits next to textures/x/y.tga. The
 // first suffix that resolves to an image wins, and the type recorded with it is
 // what the shader is told to expect in the channels.
+// How many maps this level found lying beside an albedo, and of which kind.
+//
+// The renderer looks for <albedo>_n, <albedo>_rmo and six other suffixes next to
+// every stage's own image, and takes the first one that exists. That is the only
+// way to give a material a normal map without owning its shader - which is
+// exactly what putting detail on a retail map has to do - and there was no way
+// to find out whether it had happened. A file named half a letter wrong, in the
+// wrong directory, or with the wrong extension, all produce the same picture as
+// no file at all.
+//
+// Counted rather than named, one line per level, because a real map has
+// thousands of stages in it and the question is "did any of them find one" long
+// before it is "which".
+static int	suffixNormalMaps = 0;
+static int	suffixPhysicalMaps = 0;
+
+void R_ReportSuffixedMaps( void )
+{
+	CL_RefPrintf( PRINT_ALL, "material maps found beside an albedo: %d normal, "
+		"%d physical\n", suffixNormalMaps, suffixPhysicalMaps );
+	suffixNormalMaps = 0;
+	suffixPhysicalMaps = 0;
+}
+
 static void FindStagePhysicalMaps( shaderStage_t *pStage )
 {
 	image_t *albedo = pStage->bundle[0].image[0];
@@ -5143,6 +5167,7 @@ static void FindStagePhysicalMaps( shaderStage_t *pStage )
 			pStage->physicalMapType = textureMapTypes[j].type;
 
 			if ( vk_create_phyisical_texture( pStage, imageName, flags ) ) {
+				suffixPhysicalMaps++;
 				break;
 			}
 		}
@@ -5159,6 +5184,7 @@ static void FindStagePhysicalMaps( shaderStage_t *pStage )
 			pStage->normalMapType = textureMapTypes[j].type;
 
 			if ( vk_create_normal_texture( pStage, imageName, flags ) ) {
+				suffixNormalMaps++;
 				break;
 			}
 		}
