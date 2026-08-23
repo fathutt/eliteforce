@@ -2727,6 +2727,64 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 		}
 		else
 		{
+			// THE FEET TRAIL THE BODY, and this is the whole of what was
+			// missing.
+			//
+			// Until now the legs took the body's yaw every frame - one line,
+			// further down - and that is why a character in this game turns
+			// like a turret. Where he faces and where his feet point were
+			// never different, so there was nothing for a turn animation to
+			// resolve and nothing that could look like a step. The FIXME
+			// below has said so since 2003.
+			//
+			// Within a dead zone the feet stay put and only the upper body
+			// follows the view. That half was already written: the call to
+			// CG_G2ClientSpineAngles a few lines down bends the spine by
+			// AngleDelta( where he looks, where his legs point ), which is
+			// zero for as long as those are the same number. Which is why this
+			// has to happen HERE, before that call, and not where the legs
+			// were being assigned - measured, done afterwards the man turns
+			// away from the camera as a single rigid piece.
+			//
+			// Past the dead zone the feet catch up at a fixed rate, and while
+			// they are catching up pe.legs.yawing is true - which is what the
+			// turn animation now reads.
+			//
+			// The shape is CG_ATSTLegsYaw's, which has done exactly this for
+			// one class of character for twenty years. The two numbers are the
+			// two things a person can feel: how far you can look before your
+			// feet move, and how fast they follow.
+			if ( cg_turnAnims.integer
+				&& !VectorLengthSquared( cent->gent->client->ps.velocity )
+				&& cent->gent->health > 0 )
+			{
+				const float trail = AngleSubtract( angles[YAW], cent->pe.legs.yawAngle );
+
+				if ( cent->pe.legs.yawing )
+				{//already catching up: keep going until the feet are square again
+					const float step = cg_legsTurnSpeed.value * cg.frametime * 0.001f;
+
+					if ( fabs( trail ) <= step )
+					{
+						cent->pe.legs.yawing = qfalse;
+					}
+					else
+					{
+						cent->pe.legs.yawAngle = AngleNormalize360(
+							cent->pe.legs.yawAngle + ( trail > 0 ? step : -step ) );
+					}
+				}
+				else if ( fabs( trail ) > cg_legsTurnSlack.value )
+				{//looked far enough round that the feet have to move
+					cent->pe.legs.yawing = qtrue;
+				}
+
+				if ( cent->pe.legs.yawing || fabs( trail ) <= cg_legsTurnSlack.value )
+				{
+					angles[YAW] = cent->pe.legs.yawAngle;
+				}
+			}
+
 			if ( cg_turnAnims.integer && !in_camera && cent->gent->hipsBone >= 0 )
 			{
 				//override the hips bone with a turn anim when turning
@@ -2734,8 +2792,18 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 				int startFrame, endFrame;
 				const qboolean animatingHips = gi.G2API_GetAnimRangeIndex( &cent->gent->ghoul2[cent->gent->playerModel], cent->gent->hipsBone, &startFrame, &endFrame );
 
-				//FIXME: make legs lag behind when turning in place, only play turn anim when legs have to catch up
-				if ( angles[YAW] == cent->pe.legs.yawAngle )
+				// While the feet are CATCHING UP, and not merely while the
+				// yaw is moving. That was the first of the two FIXMEs here -
+				// "make legs lag behind when turning in place, only play turn
+				// anim when legs have to catch up" - and it is now what the
+				// flag means: see where pe.legs.yawing is set further down.
+				//
+				// It also answers the second one. The old test fired the
+				// animation whenever this frame's yaw differed from the last
+				// one's, which is true for a frame or two every time a run
+				// stops, and playing a turn-in-place animation at the end of a
+				// run is what the author called looking really bad.
+				if ( !cent->pe.legs.yawing )
 				{
 					gi.G2API_StopBoneAnimIndex( &cent->gent->ghoul2[cent->gent->playerModel], cent->gent->hipsBone );
 				}
@@ -2819,14 +2887,25 @@ static void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 		else
 		{
 
-			//set the legs.yawing field so we play the turning anim when turning in place
-			if ( angles[YAW] == cent->pe.legs.yawAngle )
+			// The feet may already have been decided further up, and if they
+			// were then pe.legs.yawing belongs to that code and this must not
+			// touch it. Written the other way round first, and the bug is
+			// worth keeping: this set yawing to false every frame, because up
+			// there angles[YAW] had just been made equal to the legs' own yaw.
+			// The catch-up state never survived a frame, the feet never caught
+			// up, and the man wound himself round until he faced anywhere at
+			// all.
+			if ( !cg_turnAnims.integer )
 			{
-				cent->pe.legs.yawing = qfalse;
-			}
-			else
-			{
-				cent->pe.legs.yawing = qtrue;
+				//set the legs.yawing field so we play the turning anim when turning in place
+				if ( angles[YAW] == cent->pe.legs.yawAngle )
+				{
+					cent->pe.legs.yawing = qfalse;
+				}
+				else
+				{
+					cent->pe.legs.yawing = qtrue;
+				}
 			}
 			cent->pe.legs.yawAngle = angles[YAW];
 			if ( cent->gent->client )

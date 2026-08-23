@@ -654,6 +654,8 @@ extern	vmCvar_t		cg_lipSyncSmooth;
 extern	vmCvar_t		cg_lipSyncAttack;
 extern	vmCvar_t		cg_lipSyncRelease;
 extern	vmCvar_t		cg_shieldRefraction;
+extern	vmCvar_t		cg_legsTurnSlack;
+extern	vmCvar_t		cg_legsTurnSpeed;
 extern	vmCvar_t		cg_skippingcin;
 
 extern	vmCvar_t		cg_pano;

@@ -325,6 +325,10 @@ vmCvar_t	cg_lipSyncRelease;
 // Which personal shield to draw. See the note above the effect in
 // CG_PlayerPowerups and assets/materials/jkx_effects.shader.
 vmCvar_t	cg_shieldRefraction;
+// How far the view can turn before the feet follow, and how fast they then
+// follow. See the note beside pe.legs.yawAngle in CG_PlayerAngles.
+vmCvar_t	cg_legsTurnSlack;
+vmCvar_t	cg_legsTurnSpeed;
 
 vmCvar_t	cg_pano;
 vmCvar_t	cg_panoNumShots;
@@ -497,6 +501,12 @@ static cvarTable_t cvarTable[] = {
 	// 1 draws the personal shield as a refraction of what is behind the
 	// character; 0 is the retail film. See CG_PlayerPowerups.
 	{ &cg_shieldRefraction, "cg_shieldRefraction", "1", CVAR_ARCHIVE },
+	// Degrees, and degrees a second. Forty-five is about where a person
+	// stops twisting and steps; three hundred and sixty crosses that in an
+	// eighth of a second, which is the length of a step rather than of a
+	// stumble.
+	{ &cg_legsTurnSlack, "cg_legsTurnSlack", "45", CVAR_ARCHIVE },
+	{ &cg_legsTurnSpeed, "cg_legsTurnSpeed", "360", CVAR_ARCHIVE },
 	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
 	{ &cg_hudFiles, "cg_hudFiles", "ui/jahud.txt", CVAR_ARCHIVE},
 

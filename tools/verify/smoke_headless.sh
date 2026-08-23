@@ -4158,19 +4158,23 @@ fi
 #   before the turn starts the two runs agree, because a switch that changes a
 #   standing character has changed something other than turning;
 #
-#   during the turn they do not, on the model, in at least three of the five
-#   frames. Measured: 369 pixels before, then 10327, 11637, 2692, 10368, 12981.
-#   The small one is real and is why the claim is "three of five" rather than
-#   "all" - the hips animation loops, and one shot catches it back near the
-#   pose it started from.
+#   during the turn they do not, in at least three of the five frames.
+#   Measured with the hips animation alone: 369 pixels before the turn, then
+#   10327, 11637, 2692, 10368, 12981. The small one is real and is why the
+#   claim is "three of five" rather than "all" - the animation loops, and one
+#   shot catches it back near the pose it started from. With the feet trailing
+#   as well the same numbers are 29188 to 79846.
 #
-# WHAT THIS DOES NOT SAY is that turning looks right. It does not: the legs
-# still do not lag, so the animation plays only while the yaw is moving and
-# stops the instant it stops, which is the first of the two FIXMEs the authors
-# left here. This lane is the instrument for fixing that - it can now tell the
-# feature working from the feature doing nothing, which before today it could
-# not, because the fixture skeleton had ONE FRAME and no skeletal animation in
-# it could move a pixel.
+# The whole frame rather than a box on the man, and that is not laziness: once
+# his feet stop following the view he leaves the place a box would have been
+# drawn around, which is the entire point of the change. A centroid inside a
+# box would fail for the reason the lane exists.
+#
+# WHAT THIS DOES NOT SAY is that turning looks right. It cannot: the fixture's
+# character is a flat quad rigid to one bone, so the half of the change that
+# keeps the TORSO facing the view - the spine bending by the difference - has
+# nothing to bend and nothing to show. What the lane sees is the other half,
+# that the feet stopped following, and that is exactly what it claims.
 if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
     TURN_DIR="$RUN/home/base/screenshots"
 
@@ -4185,7 +4189,7 @@ is doing, it is not what its name says"
     for shot in 1 2 3 4 5; do
         if python3 "$HERE/tga_diff_where.py" \
                 "$TURN_DIR/jkx_turn_0_$shot.tga" "$TURN_DIR/jkx_turn_1_$shot.tga" \
-                0.42,0.0,0.72,0.30 5000 >/dev/null 2>&1; then
+                0.0,0.0,1.0,1.0 5000 >/dev/null 2>&1; then
             TURN_MOVED=$(( TURN_MOVED + 1 ))
         fi
     done
@@ -4195,6 +4199,36 @@ is doing, it is not what its name says"
     if [ "$TURN_MOVED" -lt 3 ]; then
         report "cg_turnAnims 1 turned the same way as cg_turnAnims 0 in \
 $TURN_MOVED of 5 frames - the turn animation is not reaching the hips bone"
+    fi
+
+    # AND THE FEET STOPPED FOLLOWING THE VIEW, which is the change itself and
+    # not just the animation on top of it.
+    #
+    # The two are worth separating because they fail separately: the hips
+    # animation reaching the bone moves the silhouette by about thirty pixels,
+    # and the feet staying put while the camera swings past moves it by nearly
+    # three hundred. Measured at the last frame of the turn, as a fraction of
+    # the frame: 0.509 both ways with the animation alone, 0.509 against 0.621
+    # with the trail.
+    TURN_LAST=5
+    MODE0_X=$( python3 "$HERE/tga_colour_where.py" \
+        "$TURN_DIR/jkx_turn_0_$TURN_LAST.tga" 0,255,0 2>/dev/null \
+        | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
+    MODE1_X=$( python3 "$HERE/tga_colour_where.py" \
+        "$TURN_DIR/jkx_turn_1_$TURN_LAST.tga" 0,255,0 2>/dev/null \
+        | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
+
+    if [ -z "$MODE0_X" ] || [ -z "$MODE1_X" ]; then
+        report "the character is not in one of the two turns at all, so where \
+his feet ended up cannot be compared"
+    else
+        echo "  the character ends the turn at $MODE0_X without the trail and \
+$MODE1_X with it"
+        if ! awk -v a="$MODE0_X" -v b="$MODE1_X" \
+                'BEGIN { d = a - b; if ( d < 0 ) d = -d; exit !( d > 0.05 ) }'; then
+            report "the feet ended the turn in the same place either way - they \
+are still taking the body's yaw every frame, which is the thing this changes"
+        fi
     fi
 fi
 
