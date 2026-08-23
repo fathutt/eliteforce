@@ -128,17 +128,17 @@ char *Sys_DefaultHomePath( void )
 
 	decided = 1;
 
-	Com_sprintf( path, sizeof( path ), "%s%cgames%c%s",
-		Sys_BinaryPath(), PATH_SEP, PATH_SEP,
-		( com_homepath && com_homepath->string[0] )
-			? com_homepath->string : Com_HomepathName() );
+	// This is the "games" directory and NOT the game's own directory inside it.
+	// The game's name is the file system's game directory here - see FS_Startup
+	// - which is what puts saves at games/jedi academy/saves rather than at
+	// games/jedi academy/base/saves.
+	Com_sprintf( path, sizeof( path ), "%s%cgames", Sys_BinaryPath(), PATH_SEP );
 
 	// Made, and then written to. Sys_Mkdir succeeding says the directory is
 	// there, which is not the same as it being ours to write in: a directory
 	// that already exists succeeds whoever owns it. The probe is one file
 	// created and removed, and it is the only thing that answers the question
 	// actually being asked.
-	Sys_Mkdir( va( "%s%cgames", Sys_BinaryPath(), PATH_SEP ) );
 	Sys_Mkdir( path );
 
 	{
@@ -302,16 +302,27 @@ static void Sys_ErrorDialog( const char *error )
 
 	time( &rawtime );
 	strftime( timeStr, sizeof( timeStr ), "%Y-%m-%d_%H-%M-%S", localtime( &rawtime ) ); // or gmtime
-	// Under the home path, in "logs", which is where every log this project
-	// writes now goes - the console log, the renderer's crash report and this
-	// one. They used to be spread across the home path and the game directory,
-	// so which folder held the answer depended on which layer noticed the fault.
+	// Beside the game's own logs, which is where every log this project writes
+	// goes - the console log, the renderer's crash report and this one. They
+	// used to be spread across the home path and the game directory, so which
+	// folder held the answer depended on which layer noticed the fault.
+	//
+	// The game's name is spelled here rather than taken from the file system,
+	// and it has to be: this runs when the engine is dying, which includes
+	// dying before the file system exists. Com_HomepathName reads one boolean
+	// that is set from the command line before anything else, so the worst it
+	// can be wrong about is a crash so early that the game was not chosen yet -
+	// and then the default is the right guess anyway.
 	Com_sprintf( crashLogPath, sizeof( crashLogPath ),
-					"%s%clogs%ccrashlog-%s.txt",
-					Sys_DefaultHomePath(), PATH_SEP, PATH_SEP, timeStr );
+					"%s%c%s%clogs%ccrashlog-%s.txt",
+					Sys_DefaultHomePath(), PATH_SEP, Com_HomepathName(),
+					PATH_SEP, PATH_SEP, timeStr );
 
 	Sys_Mkdir( Sys_DefaultHomePath() );
-	Sys_Mkdir( va( "%s%clogs", Sys_DefaultHomePath(), PATH_SEP ) );
+	Sys_Mkdir( va( "%s%c%s", Sys_DefaultHomePath(), PATH_SEP,
+					Com_HomepathName() ) );
+	Sys_Mkdir( va( "%s%c%s%clogs", Sys_DefaultHomePath(), PATH_SEP,
+					Com_HomepathName(), PATH_SEP ) );
 
 	FILE *fp = fopen( crashLogPath, "w" );
 	if ( fp )

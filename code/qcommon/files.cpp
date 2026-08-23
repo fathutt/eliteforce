@@ -2969,9 +2969,29 @@ void FS_Startup( const char *gameName ) {
 	// NOTE: same filtering below for mods and basegame
 	// TODO Sys_PathCmp see previous comment for why
 	// !Sys_PathCmp(fs_homepath->string, fs_basepath->string)
+	// THE HOME PATH'S DIRECTORY IS THE GAME'S NAME, not "base".
+	//
+	// Everywhere else the game directory is base, because that is where the
+	// retail data is and we do not get to choose. Under the home path there is
+	// no retail data - only what this engine wrote - and "base" there was a
+	// level of nesting that existed for no reason a person could see:
+	//
+	//   games/jedi academy/base/saves/     what it was
+	//   games/jedi academy/saves/          what it is
+	//
+	// It also sets fs_gamedir, which is what every write goes through, so the
+	// config and the saves follow without any of them being told.
+	//
+	// Mods are what this costs. A mod's own directory is chosen the same way
+	// and would now sit beside the game's rather than beside base; that is a
+	// decision taken knowingly and deferred - see the note in Backlog. It is
+	// not silent breakage, it is breakage we have already agreed to.
 	if (fs_homepath->string[0] && Q_stricmp(fs_homepath->string, fs_basepath->string)) {
+		const char *homeDir = ( com_homepath && com_homepath->string[0] )
+			? com_homepath->string : Com_HomepathName();
+
 		FS_CreatePath ( fs_homepath->string );
-		FS_AddGameDirectory ( fs_homepath->string, gameName );
+		FS_AddGameDirectory ( fs_homepath->string, homeDir );
 	}
 
 	// check for additional base game so mods can be based upon other mods

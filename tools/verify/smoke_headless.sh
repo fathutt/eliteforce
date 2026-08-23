@@ -74,6 +74,18 @@ RENDERER="$BUILD/code/rd-vulkan/rdsp-vulkan_$ARCH.so"
 [ -f "$RENDERER" ] || RENDERER=""
 
 RUN="$(mktemp -d)"
+
+# WHERE THE ENGINE WRITES, which is no longer <homepath>/base.
+#
+# The home path's game directory is the game's own name now, not "base": under
+# the home path there is no retail data, only what the engine wrote, and a
+# "base" level there was nesting nobody could see a reason for. So screenshots,
+# saves and the config live at <homepath>/jedi academy - and the name has a
+# space in it, which is why every use of this variable below is quoted.
+case "${JKX_SMOKE_GAME:-ja}" in
+    jo) HOME_DATA_NAME="jedi outcast" ;;
+    *)  HOME_DATA_NAME="jedi academy" ;;
+esac
 DISPLAY_NUM="${JKX_SMOKE_DISPLAY:-:99}"
 XVFB_PID=""
 # JKX_SMOKE_KEEP_RUN leaves the whole run directory behind - engine, fixtures,
@@ -84,9 +96,9 @@ cleanup() {
     # JKX_SMOKE_SHOT_DIR keeps the screenshots and nothing else, which is what a
     # comparison between two runs wants: the run directory is a hundred megabytes
     # of engine and fixtures, and the frames are the only part worth keeping.
-    if [ -n "${JKX_SMOKE_SHOT_DIR:-}" ] && [ -d "$RUN/home/base/screenshots" ]; then
+    if [ -n "${JKX_SMOKE_SHOT_DIR:-}" ] && [ -d "$RUN/home/$HOME_DATA_NAME/screenshots" ]; then
         mkdir -p "$JKX_SMOKE_SHOT_DIR"
-        cp "$RUN"/home/base/screenshots/*.tga "$JKX_SMOKE_SHOT_DIR/" 2>/dev/null || true
+        cp "$RUN/home/$HOME_DATA_NAME/screenshots"/*.tga "$JKX_SMOKE_SHOT_DIR/" 2>/dev/null || true
     fi
     if [ -n "${JKX_SMOKE_KEEP_RUN:-}" ]; then
         echo "  run directory kept: $RUN"
@@ -3893,7 +3905,7 @@ resize_checks() {
     local w h
 
     read -r w h <<< "$( python3 "$HERE/tga_size.py" \
-        "$RUN/home/base/screenshots/jkx_resized.tga" 2>/dev/null )"
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_resized.tga" 2>/dev/null )"
 
     if [ "$w" != "800" ] || [ "$h" != "600" ]; then
         report "the window did not resize: the frame is ${w}x${h} and should be \
@@ -3902,7 +3914,7 @@ either WIN_Resize refused the mode or the swapchain was not rebuilt against it"
     fi
 
     read -r w h <<< "$( python3 "$HERE/tga_size.py" \
-        "$RUN/home/base/screenshots/jkx_resized_back.tga" 2>/dev/null )"
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_resized_back.tga" 2>/dev/null )"
 
     if [ "$w" != "1280" ] || [ "$h" != "720" ]; then
         report "the window did not resize back: the frame is ${w}x${h} and should \
@@ -4276,7 +4288,7 @@ if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
 
     DV_SHOTS=()
     for view in $JKX_DEBUG_VIEWS; do
-        DV_SHOT="$RUN/home/base/screenshots/jkx_dv_$view.tga"
+        DV_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_dv_$view.tga"
         if [ -f "$DV_SHOT" ]; then
             DV_SHOTS+=( "$DV_SHOT" )
             if ! python3 "$HERE/tga_is_a_picture.py" "$DV_SHOT" 2 >/dev/null; then
@@ -4324,7 +4336,7 @@ fi
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: test document shown'
 
-    RMLSHOT="$RUN/home/base/screenshots/jkx_smoke.tga"
+    RMLSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga"
     if [ ! -f "$RMLSHOT" ]; then
         report "no frame to look for the RmlUi document in"
     else
@@ -4404,8 +4416,8 @@ fi
 if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     require 'RmlUi: showing rml/mainMenu.rml'
 
-    MENU_OLD="$RUN/home/base/screenshots/jkx_menu_old.tga"
-    MENU_NEW="$RUN/home/base/screenshots/jkx_menu_new.tga"
+    MENU_OLD="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menu_old.tga"
+    MENU_NEW="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menu_new.tga"
 
     if [ ! -f "$MENU_OLD" ] || [ ! -f "$MENU_NEW" ]; then
         report "the menu was not photographed both ways"
@@ -4498,9 +4510,9 @@ shrink-wrapped around its own text rather than a row - the document is laying ou
 inline, and the base style sheet is what says otherwise"
     fi
 
-    MENU_BEFORE="$RUN/home/base/screenshots/jkx_set_before.tga"
-    SET_A="$RUN/home/base/screenshots/jkx_set_a.tga"
-    SET_B="$RUN/home/base/screenshots/jkx_set_b.tga"
+    MENU_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_before.tga"
+    SET_A="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_a.tga"
+    SET_B="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_b.tga"
 
     # ONE ROW CHANGED, AND ONLY ONE.
     #
@@ -4533,8 +4545,8 @@ change, or something outside it did"
     require 'inspector_key: escape'
     require 'RmlUi: showing rml/main.rml, 3 row(s)'
 
-    SET_MAIN="$RUN/home/base/screenshots/jkx_set_main.tga"
-    SET_BACK="$RUN/home/base/screenshots/jkx_set_back.tga"
+    SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_main.tga"
+    SET_BACK="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_back.tga"
 
     # BACK IS BACK, not out.
     #
@@ -4564,7 +4576,7 @@ opened from, or it landed there with more than the pointer's own row changed"
     # this is here to catch.
     require 'inspector: r_shadowMapPCF 0 -> 1'
 
-    SET_C="$RUN/home/base/screenshots/jkx_set_c.tga"
+    SET_C="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_c.tga"
 
     # And it moved DOWN ONE ROW, in the picture as well as in the log.
     #
@@ -4583,7 +4595,7 @@ opened from, or it landed there with more than the pointer's own row changed"
         report "the keyboard did not move to the next row and change that row alone"
     fi
 
-    SET_SCROLL="$RUN/home/base/screenshots/jkx_set_scroll.tga"
+    SET_SCROLL="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_scroll.tga"
 
     # THE LIST CLIPS TO ITS BOX.
     #
@@ -4632,7 +4644,7 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     require 'inspector_rect: save_jkx_save at'
 
     for SLOT in jkx01 jkx02; do
-        NEWSAVE="$RUN/home/base/saves/$SLOT.sav"
+        NEWSAVE="$RUN/home/$HOME_DATA_NAME/saves/$SLOT.sav"
 
         if [ ! -s "$NEWSAVE" ]; then
             report "the save screen did not write $NEWSAVE - the second New save \
@@ -4643,7 +4655,7 @@ too small to hold a level"
         fi
     done
 
-    SET_D="$RUN/home/base/screenshots/jkx_set_d.tga"
+    SET_D="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_d.tga"
 
     # The menu was left by keyboard. The frame after it has to be the frame from
     # before any screen was ever shown - not merely "different from the menu",
@@ -4662,7 +4674,7 @@ as it was"
     # of - a failure that names pixels instead of the missing element.
     require 'inspector_rect: hilt at'
 
-    SET_MODEL="$RUN/home/base/screenshots/jkx_set_model.tga"
+    SET_MODEL="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_model.tga"
 
     # A SCENE INSIDE THE DOCUMENT'S OWN BOX.
     #
@@ -4745,7 +4757,7 @@ fi
 # nothing to bend and nothing to show. What the lane sees is the other half,
 # that the feet stopped following, and that is exactly what it claims.
 if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
-    TURN_DIR="$RUN/home/base/screenshots"
+    TURN_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     # FOUR THOUSAND, and the number is measured rather than chosen.
     #
@@ -4854,8 +4866,8 @@ fi
 if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     require 'normal maps: generated 1 from albedo'
 
-    GENN_OFF="$RUN/home/base/screenshots/jkx_genn_off.tga"
-    GENN_ON="$RUN/home/base/screenshots/jkx_genn_on.tga"
+    GENN_OFF="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_genn_off.tga"
+    GENN_ON="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_genn_on.tga"
 
     # The box is the CHARACTER, and it is drawn tightly on purpose.
     #
@@ -4955,7 +4967,7 @@ fi
 if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
     require 'textures/jkx/clouds_kejim'
 
-    SHOT_DIR="$RUN/home/base/screenshots"
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
     if [ ! -f "$SHOT_DIR/jkx_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_shipsky_b.tga" ]; then
         report "the shipped sky was not photographed twice, so nothing here was checked"
     # --threshold 1, and the default threshold is why this check was wrong the
@@ -4989,7 +5001,7 @@ fi
 # the two definitions ended up on different surfaces, which would make every
 # other number here meaningless.
 if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
-    OSHOT="$RUN/home/base/screenshots/jkx_override.tga"
+    OSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_override.tga"
     if [ ! -f "$OSHOT" ]; then
         report "the contested material was never photographed"
     else
@@ -5047,7 +5059,7 @@ fi
 # The change is measured over the sky wall and nowhere else - the room's floor
 # and walls are in frame too and they are not supposed to move.
 if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/base/screenshots"
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     if [ ! -f "$SHOT_DIR/jkx_clouds_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_clouds_b.tga" ]; then
         report "the sky was not photographed twice, so nothing here was checked"
@@ -5162,9 +5174,9 @@ if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
     # And it reached the screen. A count that rises while nothing is drawn is a
     # count of geometry nobody sees.
     for SHOT in jkx_patch_coarse jkx_patch_fine; do
-        if [ -f "$RUN/home/base/screenshots/$SHOT.tga" ]; then
+        if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/$SHOT.tga" ]; then
             python3 "$HERE/tga_is_a_picture.py" \
-                "$RUN/home/base/screenshots/$SHOT.tga" 2 \
+                "$RUN/home/$HOME_DATA_NAME/screenshots/$SHOT.tga" 2 \
                 || report "$SHOT is one flat colour, so the curved surface is not in the frame"
         else
             report "$SHOT was not taken"
@@ -5196,7 +5208,7 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     # the letterbox. --only-inside makes the claim the strong one: not "the
     # frame changed and some of it was here" but "everything that changed is
     # here", which fails if holding the key moved the camera or the scene.
-    SHOT_DIR="$RUN/home/base/screenshots"
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
     if ! python3 "$HERE/tga_diff_where.py" \
             "$SHOT_DIR/jkx_cut_idle.tga" "$SHOT_DIR/jkx_cut_holding.tga" \
             0.36,0.90,0.64,1.0 200 --only-inside; then
@@ -5232,7 +5244,7 @@ fi
 if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     require 'print("!JKX SCRIPT RAN")'
 
-    SHOT_DIR="$RUN/home/base/screenshots"
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     SCRIPT_SHOTS=()
     for shot in 0 1 2 3 4 5 6 7 8 9; do
@@ -5284,7 +5296,7 @@ fi
 SHIELD_BOX=0.25,0.35,0.75,1.0
 
 if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/base/screenshots"
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
     SHIELD_OFF="$SHOT_DIR/jkx_shield_off.tga"
 
     SHIELD_SHOTS=()
@@ -5341,8 +5353,8 @@ RF_DISTORTION is still being held back for a refraction pass that does not run"
 fi
 
 if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
-    OFF="$RUN/home/base/screenshots/jkx_goggles_off.tga"
-    ON="$RUN/home/base/screenshots/jkx_goggles_on.tga"
+    OFF="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_goggles_off.tga"
+    ON="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_goggles_on.tga"
 
     # THE RENDERER HALF RAN, and the line comes from where the flag is READ.
     #
@@ -5529,7 +5541,7 @@ SHOTS+=( "jkx_debugview 2" )
 # A drawn floor is a quarter of a million pixels. A hundred thousand is well
 # under that and far above anything else white in the frame, so the check can no
 # longer be answered by something standing in the right place.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/base/screenshots/jkx_inmap.tga" ]; then
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" ]; then
     # Both lightmap lanes are excluded, not just the one. The floor in either of
     # them is lit by a page rather than painted white, so the white checks below
     # are asking about a fixture that is not the one running - and the first
@@ -5546,24 +5558,24 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/base/screenshots/jkx_in
         # check that every other lane depends on quietly stops covering one of
         # them.
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
             "30,30,30:15000"; then
             report "the shadowed floor is not in jkx_inmap.tga at the colour its base \
 pass alone would give, so either the floor is not drawn or nothing is shadowing it"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
             "30,30,30@0.2,0.6,0.8,1.0"; then
             report "the shadow in jkx_inmap.tga is not on the floor in front of the camera"
         fi
     elif [ "${JKX_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
             "255,255,255@0.3,0.75,0.7,1.0"; then
             report "the map's floor is not where it should be in jkx_inmap.tga"
         fi
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
             "255,255,255:100000"; then
             report "too little of jkx_inmap.tga is floor; a culled floor leaves \
 just enough white in the right place to pass the position check"
@@ -5584,13 +5596,13 @@ just enough white in the right place to pass the position check"
         # and the difference between those two is the difference between 128 and
         # 255, which no tolerance worth having would swallow.
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
             "128,128,128:100000"; then
             report "the lightmapped floor is not at the brightness its page and \
 r_mapOverBrightBits say it should be"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/base/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
             "128,128,128@0.3,0.75,0.7,1.0"; then
             report "the lightmapped floor is not where the floor should be"
         fi
@@ -5610,7 +5622,7 @@ fi
 # Predicted 81 before the lane was first run, and 81 is what came back.
 if [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/base/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
         "$HDR_FLOOR_LEVEL:100000"; then
         report "the floor lit by the external HDR lightmap is not at $HDR_FLOOR_LEVEL; \
 the file is a flat 1.0 and the only scale on that path is the 1/pi the loader \
@@ -5619,7 +5631,7 @@ upload changed what the file said"
     fi
 
     if ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/base/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
         "$HDR_FLOOR_LEVEL@0.3,0.75,0.7,1.0"; then
         report "the floor lit by the external HDR lightmap is not where the floor \
 should be"
@@ -5646,7 +5658,7 @@ fi
 # far more than any stray blend could produce.
 if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/base/screenshots/jkx_smoke.tga" "0,0,255:2000"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga" "0,0,255:2000"; then
         report "the menu's model is not wearing its own materials; a model with \
 no custom skin is being given the default shader instead"
     fi
@@ -5687,10 +5699,10 @@ fi
 # the shape of the distribution answers the next one.
 if [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
     python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/base/screenshots/jkx_smoke.tga" || true
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga" || true
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/base/screenshots/jkx_smoke.tga" "235,235,235:2000"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga" "235,235,235:2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
 value means"
@@ -5749,9 +5761,9 @@ fi
 # nearly invariant on a straight-split texture; its texture is split on the
 # diagonal for that reason and it still moves least.
 if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
-    first="$RUN/home/base/screenshots/jkx_inmap.tga"
-    later="$RUN/home/base/screenshots/jkx_tc_later.tga"
-    later2="$RUN/home/base/screenshots/jkx_tc_later2.tga"
+    first="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga"
+    later="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later.tga"
+    later2="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later2.tga"
 
     if [ ! -f "$first" ] || [ ! -f "$later" ] || [ ! -f "$later2" ]; then
         report "the texture-coordinate squares were not photographed three \
@@ -5777,9 +5789,9 @@ fi
 # Counting it says nothing. Where its centre is says everything, which is what
 # --move measures.
 if [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
-    first="$RUN/home/base/screenshots/jkx_inmap.tga"
-    later="$RUN/home/base/screenshots/jkx_tc_later.tga"
-    later2="$RUN/home/base/screenshots/jkx_tc_later2.tga"
+    first="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga"
+    later="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later.tga"
+    later2="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later2.tga"
 
     if [ ! -f "$first" ] || [ ! -f "$later" ] || [ ! -f "$later2" ]; then
         report "the deform squares were not photographed three times, so \
@@ -5859,14 +5871,14 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # albedo, measured on the term itself, and it is what the sum has to be when
     # NL is zero and the specular term is honestly zero rather than poisoned.
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/base/screenshots/jkx_inmap.tga" --any |
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" --any |
         grep -q 'rgb(185, 63, 63) x[0-9]\{4,\}'; then
         report "the shaded physical surfaces are not ambient times albedo; \
 black here means the NaN in the specular term is back - see the note above"
     fi
 elif [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/base/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
         --expect 22:1200 --expect 62:1200 --expect 102:1200 \
         --expect 141:1200 --expect 181:1200 --expect 220:1200; then
         report "a physical map packing does not unpack to the value it carries; \
@@ -5931,7 +5943,7 @@ fi
 # a sorting defect looks like from here.
 if [ "${JKX_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/base/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
         --expect 102:40000 --expect 165:3000 \
         --expect 140:3000 --expect 51:3000; then
         report "a blended surface is not the colour the blend arithmetic says \
@@ -5957,8 +5969,8 @@ fi
 # not to be connected to anything. If the off shot does not show three squares
 # at one level, the fixture is wrong and the on shot means nothing.
 if [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
-    off="$RUN/home/base/screenshots/jkx_soft_off.tga"
-    on="$RUN/home/base/screenshots/jkx_soft_on.tga"
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_soft_off.tga"
+    on="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_soft_on.tga"
 
     if [ ! -f "$off" ] || [ ! -f "$on" ]; then
         report "the soft-particle scene was never photographed, so nothing here was checked"
@@ -6003,7 +6015,7 @@ turned into the wrong distance"
         # in the order the distances are in, and none of them 140. The near fade
         # not running leaves all three at 140, and reading the wrong quantity
         # does not land on three separated numbers by accident.
-        near="$RUN/home/base/screenshots/jkx_soft_near.tga"
+        near="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_soft_near.tga"
 
         if [ ! -f "$near" ]; then
             report "the near-camera fade was never photographed, so half of \
@@ -6055,9 +6067,9 @@ fi
 # only that the frame changed between two moments of an animated scene; with it,
 # the frame has to come BACK to something close to the dry one.
 if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
-    dry="$RUN/home/base/screenshots/jkx_weather_dry.tga"
-    rain="$RUN/home/base/screenshots/jkx_weather_rain.tga"
-    stopped="$RUN/home/base/screenshots/jkx_weather_stopped.tga"
+    dry="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_weather_dry.tga"
+    rain="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_weather_rain.tga"
+    stopped="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_weather_stopped.tga"
 
     missing=""
     for f in "$dry" "$rain" "$stopped"; do
@@ -6110,11 +6122,11 @@ fi
 # unless something in the frame is over one, a curve has nothing to do and every
 # number below would pass for the wrong reason.
 if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
-    toff="$RUN/home/base/screenshots/jkx_tone_off.tga"
-    thable="$RUN/home/base/screenshots/jkx_tone_hable.tga"
-    taces="$RUN/home/base/screenshots/jkx_tone_aces.tga"
-    tauto="$RUN/home/base/screenshots/jkx_tone_auto.tga"
-    tautohigh="$RUN/home/base/screenshots/jkx_tone_autohigh.tga"
+    toff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_off.tga"
+    thable="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_hable.tga"
+    taces="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_aces.tga"
+    tauto="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_auto.tga"
+    tautohigh="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_autohigh.tga"
 
     missing=""
     for f in "$toff" "$thable" "$taces"; do
@@ -6183,9 +6195,9 @@ fi
 # view then shows a stale picture, which is correct behaviour for a debug view
 # and useless as an A side.
 if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
-    smplain="$RUN/home/base/screenshots/jkx_shadowmap_plain.tga"
-    smnear="$RUN/home/base/screenshots/jkx_shadowmap_near.tga"
-    smfar="$RUN/home/base/screenshots/jkx_shadowmap_far.tga"
+    smplain="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_plain.tga"
+    smnear="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_near.tga"
+    smfar="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_far.tga"
     # ONE TILE of the atlas, and specifically the last one.
     #
     # The corner shows six faces now, three across and two down, and this light
@@ -6251,7 +6263,7 @@ view is showing does not depend on the light it was rendered from"
     # the picture AT ALL, zero pixels against thirteen thousand. Which is also
     # the proof that the canopy really is off screen - the canopy wears the same
     # rgbGen const 0.12 and would have shown up in both frames otherwise.
-    smoff="$RUN/home/base/screenshots/jkx_shadow_offscreen.tga"
+    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_offscreen.tga"
     if [ ! -f "$smoff" ]; then
         report "the frame with the caster off screen was not taken"
     else
@@ -6282,7 +6294,7 @@ list is still built from the camera rather than from the light"
     # The boxes are fractions of a frame that is 1280x720; this lane does not run
     # at any other size. Written out one per tile rather than computed, because a
     # loop over six of them would need the grid in two places.
-    smlow="$RUN/home/base/screenshots/jkx_shadowmap_low.tga"
+    smlow="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_low.tga"
     tile0="0.0040,0.0060,0.0523,0.0940"
     tile1="0.0602,0.0060,0.1085,0.0940"
     tile3="0.0040,0.1060,0.0523,0.1940"
@@ -6329,8 +6341,8 @@ every tile check above is comparing two blanks"
     # between the frames with sampling off and on, and the CONTROL one is the
     # strongest check here: switching shadows on has to leave the lit floor
     # exactly where it was.
-    smoff="$RUN/home/base/screenshots/jkx_shadow_off.tga"
-    smon="$RUN/home/base/screenshots/jkx_shadowmap_plain.tga"
+    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_off.tga"
+    smon="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_plain.tga"
 
     # Under the canopy, and beside it at the same depth down the room. Both are
     # on the floor and both are inside the light's reach; what differs is whether
@@ -6394,8 +6406,8 @@ term is dimming the scene rather than shadowing it"
     # The middle rung is the DEFAULT, which is the point - the lane measures
     # what ships, with a hard edge as the reference below it and a wide filter
     # above it. Measured 0.0154, 0.0262, 0.0574.
-    smhard="$RUN/home/base/screenshots/jkx_shadow_hard.tga"
-    smsoft="$RUN/home/base/screenshots/jkx_shadow_soft.tga"
+    smhard="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_hard.tga"
+    smsoft="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_soft.tga"
     edgebox="0.35,0.70,0.85,0.95"
 
     if [ ! -f "$smhard" ] || [ ! -f "$smsoft" ]; then
@@ -6426,8 +6438,8 @@ reaching the shader"
     # every texel of the map is a step, and a surface compared against its own
     # depth loses half the argument. That frame is the fixture check - without it
     # the next line is measuring air.
-    smacne="$RUN/home/base/screenshots/jkx_shadow_acne.tga"
-    smoffset="$RUN/home/base/screenshots/jkx_shadow_offset.tga"
+    smacne="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_acne.tga"
+    smoffset="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_offset.tga"
 
     if [ ! -f "$smacne" ] || [ ! -f "$smoffset" ]; then
         report "the self-shadowing pair was not photographed"
@@ -6470,8 +6482,8 @@ fi
 # actually drawn and drawn additively. The difference between the two frames
 # says the cvar dropped it and dropped nothing else.
 if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
-    on="$RUN/home/base/screenshots/jkx_beam_on.tga"
-    off="$RUN/home/base/screenshots/jkx_beam_off.tga"
+    on="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_beam_on.tga"
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_beam_off.tga"
 
     if [ ! -f "$on" ] || [ ! -f "$off" ]; then
         report "the beam was not photographed twice, so nothing here was checked"
@@ -6510,12 +6522,12 @@ fi
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
 if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
-    off="$RUN/home/base/screenshots/jkx_liquid_off.tga"
-    flat="$RUN/home/base/screenshots/jkx_liquid_flat.tga"
-    wave="$RUN/home/base/screenshots/jkx_liquid_wave.tga"
-    foam="$RUN/home/base/screenshots/jkx_liquid_foam.tga"
-    straight="$RUN/home/base/screenshots/jkx_liquid_straight.tga"
-    dark="$RUN/home/base/screenshots/jkx_liquid_dark.tga"
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_off.tga"
+    flat="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_flat.tga"
+    wave="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_wave.tga"
+    foam="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_foam.tga"
+    straight="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_straight.tga"
+    dark="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_dark.tga"
 
     missing=""
     for f in "$off" "$flat" "$wave" "$foam" "$straight" "$dark"; do
@@ -6608,8 +6620,8 @@ fi
 # anywhere else: a prop drawn at the wrong LOD, or drawn and then re-registered
 # under a different handle, changes the count without ever being absent.
 if [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
-    early="$RUN/home/base/screenshots/jkx_prop_early.tga"
-    late="$RUN/home/base/screenshots/jkx_inmap.tga"
+    early="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_prop_early.tga"
+    late="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga"
 
     if [ ! -f "$early" ] || [ ! -f "$late" ]; then
         report "the map's prop was never photographed, so nothing here was checked"
@@ -6650,10 +6662,10 @@ fi
 # a man stands in it depends on the third-person camera, and this check is about
 # what he is wearing.
 if [ "${JKX_SMOKE_SKINFALL:-0}" = "1" ]; then
-    if [ ! -f "$RUN/home/base/screenshots/jkx_char_front.tga" ]; then
+    if [ ! -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_front.tga" ]; then
         report "the character was never photographed, so nothing here was checked"
     elif ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/base/screenshots/jkx_char_front.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_front.tga" \
         "0,255,0@0.25,0.0,0.75,1.0"; then
         report "a skin that would not register left the model with no textures - the fallback to model_default.skin is missing"
     fi
@@ -6708,9 +6720,9 @@ if [ "${JKX_SMOKE_PBR:-0}" = "1" ] || [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
 fi
 
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
-   && [ -f "$RUN/home/base/screenshots/jkx_seam.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
-        "$RUN/home/base/screenshots/jkx_seam.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam.tga" \
         --dominant r --min 40 --max-step "$SEAM_MAX_STEP"; then
         report "the model's shading has a hard step across a seam its normals should have closed"
     fi
@@ -6732,9 +6744,9 @@ fi
 # thirty, which is far above the two or three units a flat surface produces and
 # far below what a working one gives.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
-   && [ -f "$RUN/home/base/screenshots/jkx_seam1.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
-        "$RUN/home/base/screenshots/jkx_seam1.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" \
         --dominant r --min 40 --min-range 30; then
         report "a model drawn through the vertex buffer is not lit by its normals"
     fi
@@ -6749,9 +6761,9 @@ fi
 # the file rather than by repeating the condition that produced it, so that a
 # change to the run order cannot leave this checking a stale frame from the run
 # before it: the run directory is new every time.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/base/screenshots/jkx_wipe.tga" ]; then
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga" ]; then
     if ! python3 "$HERE/tga_soft_edge.py" 40 \
-        "$RUN/home/base/screenshots/jkx_wipe.tga"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga"; then
         report "the screen wipe's edge is a step, not a ramp"
     fi
 fi
@@ -6763,11 +6775,11 @@ fi
 # a stray pixel of dithering cannot pass, little enough that the exact placement
 # does not matter.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
-   && [ -f "$RUN/home/base/screenshots/jkx_md3_a.tga" ] \
-   && [ -f "$RUN/home/base/screenshots/jkx_md3_b.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/base/screenshots/jkx_md3_a.tga" \
-        "$RUN/home/base/screenshots/jkx_md3_b.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "vertex animation does not move the model between its two frames"
     fi
@@ -6784,11 +6796,11 @@ fi
 # derived, and it excludes both a square of that size and nothing at all: the
 # square version of this crosshair scored 5605.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
-   && [ -f "$RUN/home/base/screenshots/jkx_cross.tga" ] \
-   && [ -f "$RUN/home/base/screenshots/jkx_nocross.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/base/screenshots/jkx_nocross.tga" \
-        "$RUN/home/base/screenshots/jkx_cross.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
         "0.47,0.47,0.53,0.53" 2800 4600; then
         report "the crosshair is not a centred disc"
     fi
@@ -6813,13 +6825,13 @@ fi
 # and green is 0.098 * 0.38 + 0.62 = 0.66. Asserting the white rather than the
 # blend keeps the check independent of where exactly the camera stands, which is
 # the one thing about this bench that has repeatedly turned out not to be fixed.
-if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/base/screenshots/jkx_fog.tga" ]; then
+if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/base/screenshots/jkx_nofog.tga" 255,255,255:2000 >/dev/null; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nofog.tga" 255,255,255:2000 >/dev/null; then
         report "the floor is not unfogged white in jkx_nofog.tga - nothing to compare against"
     fi
     if python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/base/screenshots/jkx_fog.tga" 255,255,255:2000 >/dev/null 2>&1; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" 255,255,255:2000 >/dev/null 2>&1; then
         report "the floor is still unfogged white in jkx_fog.tga - the fog pass did nothing"
     fi
 
@@ -6845,7 +6857,7 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/base/screenshots/jkx_fog.t
     # goes above one and stops carrying information, green is small, blue has
     # the range. Measured on this fixture: 7 apart with the effect off, 45 with
     # it on.
-    vol="$RUN/home/base/screenshots/jkx_fogvol.tga"
+    vol="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fogvol.tga"
     left="0.02,0.60,0.16,0.98"
     right="0.84,0.60,0.98,0.98"
 
@@ -6853,7 +6865,7 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/base/screenshots/jkx_fog.t
         report "the fog was not photographed with the light volume on"
     else
         if ! python3 "$HERE/tga_diff_where.py" \
-                "$RUN/home/base/screenshots/jkx_fog.tga" "$vol" \
+                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$vol" \
                 "0.0,0.0,1.0,1.0" 20000 600000; then
             report "volumetric fog changed nothing at all"
         fi
@@ -6866,7 +6878,7 @@ or the sampler bound to something that is not the volume"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" \
-                "$RUN/home/base/screenshots/jkx_fog.tga" "$left" "$right" b --max 15; then
+                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$left" "$right" b --max 15; then
             report "the two sides of the frame already disagree with the light \
 volume switched OFF, so the check above is measuring the fixture rather than \
 the effect"
@@ -6887,15 +6899,15 @@ fi
 # imagelist is asked for at the end of the run for this one line. Only the lanes
 # that reach the sky room have loaded the texture at all - the savegame lane
 # spends its second map on a save and load round trip instead.
-if [ -f "$RUN/home/base/screenshots/jkx_sky.tga" ] &&
+if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ] &&
    ! grep -qE "4096 +64 +RGBA.*textures/jkx/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
     grep -E "textures/jkx/wide" "$RUN/run.log" | tail -2
 fi
 
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/base/screenshots/jkx_sky.tga" ]; then
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ]; then
     if ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/base/screenshots/jkx_sky.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" \
         "0,153,0@0.3,0.2,0.7,0.8" "0,0,0@0.0,0.3,1.0,0.7"; then
         report "the sky is not the face it should be, or not the way up it should be"
     fi
@@ -6919,7 +6931,7 @@ fi
 # a half turn swaps them. tests/sky_projection_test.cpp checks the corners
 # against the specification by hand and does catch it.
 sky_view() {
-    local shot="$RUN/home/base/screenshots/$1.tga"; shift
+    local shot="$RUN/home/$HOME_DATA_NAME/screenshots/$1.tga"; shift
     local what="$1"; shift
     if [ ! -f "$shot" ]; then
         report "no $what screenshot: the camera was not turned"
@@ -6930,7 +6942,7 @@ sky_view() {
     fi
 }
 
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/base/screenshots/jkx_sky.tga" ]; then
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ]; then
     sky_view jkx_sky_rt "+X (rt)" "204,0,0@0.3,0.2,0.7,0.8"   "0,0,0@0.0,0.3,1.0,0.7"
     sky_view jkx_sky_lf "-X (lf)" "0,51,255@0.3,0.2,0.7,0.8"  "0,0,0@0.0,0.3,1.0,0.7"
     sky_view jkx_sky_ft "-Y (ft)" "255,204,0@0.3,0.2,0.7,0.8" "0,0,0@0.0,0.3,1.0,0.7"
@@ -6942,7 +6954,7 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # The save has to have been written, and written with something in it. An
     # empty or missing file would still let the load print nothing and carry on,
     # which is exactly what happened while the serialiser was multiplayer's.
-    SAVE="$RUN/home/base/saves/jkx_save.sav"
+    SAVE="$RUN/home/$HOME_DATA_NAME/saves/jkx_save.sav"
     if [ ! -s "$SAVE" ]; then
         report "no savegame was written to $SAVE"
     elif [ "$(stat -c %s "$SAVE")" -lt 4096 ]; then
@@ -7057,7 +7069,7 @@ for pair in "${SHOTS[@]}"; do
     set -- $pair
     name="$1"
     want="$2"
-    SHOT="$RUN/home/base/screenshots/$name.tga"
+    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
     if [ -f "$SHOT" ]; then
         # A frame that drew nothing presents and writes a file just the same.
         # What separates it from a working one is what is in the picture.
@@ -7088,7 +7100,7 @@ done
 # two is all this claims to check.
 if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
     for name in jkx_smoke jkx_wiped jkx_inmap; do
-        SHOT="$RUN/home/base/screenshots/$name.tga"
+        SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
         [ -f "$SHOT" ] || continue
         if ! python3 "$HERE/tga_is_a_picture.py" "$SHOT" 2 >/dev/null; then
             report "$name.tga is one flat colour - the scene never drew"
@@ -7112,7 +7124,7 @@ fi
 # backlog section 1.2, and this check will notice when that is fixed.
 for name in "${HUD_SHOTS[@]}"; do
     [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] && break
-    SHOT="$RUN/home/base/screenshots/$name.tga"
+    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
     if [ -f "$SHOT" ]; then
         if ! python3 "$HERE/tga_has_colour.py" "$SHOT" 51,102,204:500 204,51,51:20; then
             report "$name.tga is missing the head-up display"
@@ -7133,7 +7145,7 @@ done
 # to paint its background - see the note in fixtures/base/shaders/jkx_smoke.shader.
 for name in jkx_smoke jkx_wiped; do
     [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] && break
-    SHOT="$RUN/home/base/screenshots/$name.tga"
+    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
     if [ -f "$SHOT" ]; then
         if ! python3 "$HERE/tga_frame_geometry.py" "$SHOT"; then
             report "the frame geometry is wrong in $name.tga"
