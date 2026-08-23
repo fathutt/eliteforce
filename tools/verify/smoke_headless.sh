@@ -5156,8 +5156,15 @@ if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
     # build that went back to needing a map reload has no second line at all.
     PATCH_COARSE=$(sed -n 's/.*world patches: [1-9][0-9]* surface(s), \([0-9]*\) vertex(es).*/\1/p' \
         "$RUN/run.log" | head -1)
-    PATCH_FINE=$(sed -n 's/.*retessellated [0-9]* surface(s), [0-9]* vertex(es) -> \([0-9]*\).*/\1/p' \
-        "$RUN/run.log" | tail -1)
+    # THE RETESSELLATION AT r_subdivisions 1, named by the value in the line
+    # rather than by its position among the lines.
+    #
+    # The config sets the setting back to 4 when it is done, which is another
+    # retessellation and another line, so "the last one" is the restore. Taken
+    # that way the lane read 18 vertices - which is what 4 produces - and would
+    # have gone on doing so however the setting behaved at 1.
+    PATCH_FINE=$(sed -n 's/.*retessellated [0-9]* surface(s), [0-9]* vertex(es) -> \([0-9]*\) at r_subdivisions 1$/\1/p' \
+        "$RUN/run.log" | head -1)
 
     if [ -z "$PATCH_COARSE" ]; then
         report "no map with a curved surface in it was loaded, so nothing here was measured"
