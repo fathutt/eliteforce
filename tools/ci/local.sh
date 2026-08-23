@@ -292,6 +292,8 @@ stage_tests() {
     python3 "$ROOT/tools/verify/make_test_ibi.py" --check &&
     python3 "$ROOT/tools/shadergen/shadergen.py" selftest &&
     python3 "$ROOT/tools/skygen/make_clouds.py" --check &&
+    python3 "$ROOT/tools/audit/cvar_reach.py" --selftest &&
+    python3 "$ROOT/tools/audit/cvar_inventory.py" --selftest &&
     stage_package &&
     stage_tests_cxx
 }

@@ -336,6 +336,17 @@ jobs:
       # the tool is producing something a sky can use.
       - name: the generated cloud layer
         run: python3 tools/skygen/make_clouds.py --check
+      # The two settings audits check themselves before they check anything
+      # else, and the reason is what the first of them did on its first run: it
+      # reported all two hundred and twenty renderer settings as used, which
+      # looked reassuring and was wrong in twenty-nine places. It was counting
+      # mentions inside comments and the setting's own name on its registration
+      # line. A tool that answers "everything is fine" passes every check you
+      # can make of its output; the only check worth having is of its method.
+      - name: settings that nothing reads
+        run: python3 tools/audit/cvar_reach.py --selftest
+      - name: settings sorted into the groups a person recognises
+        run: python3 tools/audit/cvar_inventory.py --selftest
       - name: launcher command line
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \

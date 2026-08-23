@@ -1176,15 +1176,15 @@ void R_Register( void )
 		// are two different names. Old spelling still read once at startup, the same
 		// way g_saberMoreRealistic was handled in section 6.
 		{ &r_ext_compressed_textures, "r_ext_compressed_textures", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_ext_compressed_lightmaps, "r_ext_compress_lightmaps", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
-		{ &r_ext_preferred_tc_method, "r_ext_preferred_tc_method", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
-		{ &r_ext_gamma_control, "r_ext_gamma_control", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
-		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
-		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_ext_compressed_lightmaps, "r_ext_compress_lightmaps", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_preferred_tc_method, "r_ext_preferred_tc_method", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_gamma_control, "r_ext_gamma_control", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND, "" },
 		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
 		{ &r_ext_texture_filter_anisotropic, "r_ext_texture_filter_anisotropic", "16", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"" },
-		{ &r_gammaShaders, "r_gammaShaders", "1", CVAR_ARCHIVE_ND|CVAR_LATCH,
+		{ &r_gammaShaders, "r_gammaShaders", "1", CVAR_ARCHIVE_ND,
 			"Set gamma using pixel shaders inside the game window only." },
 		{ &r_environmentMapping, "r_environmentMapping", "1", CVAR_ARCHIVE_ND, "" },
 		// NOT latched. vk_set_dynamic_glow re-reads it and RE_BeginFrame rebuilds
@@ -1209,7 +1209,7 @@ void R_Register( void )
 		// to do nothing quietly than to charge a restart for doing nothing.
 		{ &r_DynamicGlowWidth, "r_DynamicGlowWidth", "0", CVAR_ARCHIVE_ND, "" },
 		{ &r_DynamicGlowHeight, "r_DynamicGlowHeight", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_DynamicGlowScale, "r_DynamicGlowScale", "0.25", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_DynamicGlowScale, "r_DynamicGlowScale", "0.25", CVAR_ARCHIVE_ND, "" },
 		// The TEXTURES rung. None of these is latched any more: RE_BeginFrame
 		// notices them and calls R_ReloadImages, which reads every file-backed
 		// texture from disk again and uploads it with the settings in force now.
@@ -1221,7 +1221,7 @@ void R_Register( void )
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_LATCH, "" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND, "" },
 		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
 		// Two, which is what the maps were lit for.
 		//
