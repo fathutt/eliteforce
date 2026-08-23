@@ -1728,15 +1728,52 @@ void vk_begin_frame( void )
 	// fence is waited on immediately below, and reading afterwards is what makes
 	// this finished work rather than a race. See vk_tonemap_exposure.
 	if ( vk.cmd->waitForFence ) {
+		// VK_TIMEOUT IS NOT AN ERROR. It means the work is not finished yet, and
+		// the only thing to do about that is wait again.
+		//
+		// This treated the first timeout as fatal, which is a real difference on
+		// a slow device: ten seconds is a long frame on any graphics card and a
+		// perfectly ordinary one on a software rasteriser with every render
+		// target enabled at once - supersampling multiplies the pixel count, and
+		// bloom, glow, cubemaps and soft particles each add a pass over it. This
+		// bench killed itself that way twice, in the lane that exists to turn all
+		// of them on together, and only under the load of a full run.
+		//
+		// Waiting longer costs nothing when the frame is quick, and something
+		// that really is stuck is caught elsewhere and better: a driver that has
+		// lost the device says so with VK_ERROR_DEVICE_LOST, which is handled
+		// below, and a process that has stopped answering is what a test
+		// harness's own timeout is for.
+		//
+		// It says so the first time, once per renderer, because a frame that
+		// takes over ten seconds is worth knowing about even when it finishes.
+		int	waited = 0;
+
 		vk.cmd->waitForFence = qfalse;
-		res = vkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e10 );
+		do {
+			res = vkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e10 );
+			if ( res != VK_TIMEOUT ) {
+				break;
+			}
+			waited++;
+			if ( waited == 1 ) {
+				static qboolean saidOnce = qfalse;
+				if ( !saidOnce ) {
+					saidOnce = qtrue;
+					CL_RefPrintf( PRINT_WARNING, "Vulkan: a frame has taken more "
+						"than ten seconds; still waiting\n" );
+				}
+			}
+		} while ( waited < 6 );
+
 		if ( res != VK_SUCCESS ) {
 			if ( res == VK_ERROR_DEVICE_LOST ) {
 				// silently discard previous command buffer
 				CL_RefPrintf( PRINT_WARNING, "Vulkan: %s returned %s", "vkWaitForFences", vk_result_string( res ) );
 			}
 			else {
-				Com_Error( ERR_FATAL, "Vulkan: %s returned %s", "vkWaitForFences", vk_result_string( res ) );
+				Com_Error( ERR_FATAL, "Vulkan: %s returned %s after %i second(s)",
+					"vkWaitForFences", vk_result_string( res ), waited * 10 );
 			}
 		}
 		VK_CHECK( vkResetFences( vk.device, 1, &vk.cmd->rendering_finished_fence ) );

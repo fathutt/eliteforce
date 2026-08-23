@@ -4752,6 +4752,12 @@ elif [ "$LOAD_REPORTS" != "$MAP_LOADS" ]; then
 $LOAD_REPORTS time(s); it is one report per load"
 fi
 
+# Only when there IS a report. A run that died during its first load has no
+# report and no phases, and saying so seven times over is seven lines of noise
+# on top of the one line that matters - which is the reason the run died. Found
+# by having it happen: a lane timed out inside the renderer and this printed
+# nine failures about load timings underneath it.
+if [ "$LOAD_REPORTS" -gt 0 ]; then
 for phase in \
     'clearing the last level' \
     'reading the collision tree' \
@@ -4770,6 +4776,7 @@ done
 # about the whole load, which is not.
 if ! grep -qE 'load total +[1-9][0-9]* ms' "$RUN/run.log"; then
     report "every map load measured zero milliseconds, which is not a load"
+fi
 fi
 
 # ONCE PER RENDERER, not once per lookup.

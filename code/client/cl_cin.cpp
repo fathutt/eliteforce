@@ -1541,13 +1541,32 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 		Con_Close();
 		if (cls.uiStarted)
 		{
-			UI_Cursor_Show(qfalse);
 			Menus_CloseAll();
 		}
 	}
 	else
 	{
 		cinTable[currentHandle].playonwalls = cl_inGameVideo->integer;
+	}
+
+	// THE POINTER IS NOT PART OF THE FILM.
+	//
+	// This used to be inside the branch above, so it happened only for a video
+	// that replaces the game - one between levels - and those close every menu
+	// anyway. A video played INSIDE a level does neither, and if the menu system
+	// still holds the key catcher its cursor is drawn over the film: _UI_Refresh
+	// returns immediately without KEYCATCH_UI and draws the cursor with it.
+	// Reported from a real game, and the code agrees.
+	//
+	// The test is not alterGameState but "is this a cinematic at all", because
+	// the third kind of video - one playing as a texture on a wall - comes
+	// through the same function with both flags clear, and the pointer has every
+	// right to be on screen while that plays.
+	//
+	// SCR_StopCinematic puts it back.
+	if (cls.uiStarted && (cinTable[currentHandle].alterGameState || CL_IsRunningInGameCinematic()))
+	{
+		UI_Cursor_Show(qfalse);
 	}
 
 	initRoQ();
@@ -2229,6 +2248,16 @@ void SCR_StopCinematic( qboolean bAllowRefusal /* = qfalse */ )
 	if ( CL_IsRunningInGameCinematic())
 	{
 		Com_DPrintf("In-game Cinematic Stopped\n");
+	}
+
+	// The pointer comes back. Unconditionally, and not only when this stop is
+	// the one that matches the hide: the alternative is a menu with no cursor
+	// in it, which is worse than a cursor over a film and harder to connect to
+	// its cause. Shown is what the menu system starts in and what it sets for
+	// itself whenever it opens a screen.
+	if ( cls.uiStarted )
+	{
+		UI_Cursor_Show( qtrue );
 	}
 
 	if (CL_handle >= 0 && CL_handle < MAX_VIDEO_HANDLES &&
