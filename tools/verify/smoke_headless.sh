@@ -204,9 +204,7 @@ fi
 #
 #   jkx          nobody - the control, and the half of this that fails if the
 #                rule is written as "spare everyone";
-#   jkxstory     a boss by class, spelled the way Jedi Academy spells one;
-#   jkxstoryjo   the same boss spelled the way Jedi Outcast spells one, so
-#                exactly one of the two is a boss in whichever game is running;
+#   jkxstory     a boss by class;
 #   roshtest     a boss by NPC file, which is how Rosh has to be found - his
 #                class is the one every extra beside him is wearing;
 #   jkxscripted  nobody at all until his own spawn script says otherwise.
@@ -226,7 +224,7 @@ if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
     # worldspawn is said about the world - which has no client and prints an
     # error rather than doing anything.
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_limbs.bsp" \
-        --npc jkx --npc jkxstory --npc jkxstoryjo --npc roshtest \
+        --npc jkx --npc jkxstory --npc roshtest \
         --npc jkxscripted:::jkx_nolimbs >/dev/null
 fi
 
@@ -4404,33 +4402,22 @@ fi
 #              because a bench that cannot see a feature switched off cannot
 #              tell a working switch from a hardcoded answer.
 #
-# EXACTLY ONE of jkxstory and jkxstoryjo, rather than naming the one this game
-# uses: the two spell the same class the two different ways the two games read
-# this file, so "one of them" is true in both, and it fails loudly in the two
-# ways that matter - neither, meaning the class never parsed and the lane was
-# measuring nothing, and both, meaning the rule is not reading the class at all.
+# The two games are asked the same questions out of two different files: Jedi
+# Academy walks ext_data/npcs/*.npc and spells a class "CLASS_TAVION", Jedi
+# Outcast reads ext_data/NPCs.cfg and spells it "tavion", and neither sees the
+# other's copy. So a class that stopped parsing in one game fails here rather
+# than quietly turning that game's half of the lane into nothing.
 if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
     for tag in plain realistic; do
         require "dismemberable $tag: jkx cut"
+        require "dismemberable $tag: jkxstory keeps"
         require "dismemberable $tag: roshtest keeps"
         require "dismemberable $tag: jkxscripted keeps"
-
-        # || true, because the answer this is most interested in is zero and
-        # grep -c says zero by exiting 1 - which under set -e ended the whole
-        # check run at the first character who was not spared. Found by
-        # mutation: with the class rule broken the lane reported one line and
-        # stopped instead of the two things that were wrong.
-        BOSSES=$( grep -c "dismemberable $tag: jkxstory\(jo\)\? keeps" \
-                  "$RUN/run.log" || true )
-        if [ "$BOSSES" != "1" ]; then
-            report "the story's boss is spelled two ways so that one of them is a boss in $GAME_ID, and $BOSSES of the two kept their limbs"
-        fi
     done
 
     require "dismemberable everyone: jkx cut"
     require "dismemberable everyone: roshtest cut"
     require "dismemberable everyone: jkxstory cut"
-    require "dismemberable everyone: jkxstoryjo cut"
     # The script's word outlives the switch: it is not a preference, it is what
     # the level said about that character.
     require "dismemberable everyone: jkxscripted keeps"

@@ -65,14 +65,14 @@ JKX2
 
 // The story's cast, for the rule that spares them.
 //
-// TWO OF THEM FOR ONE CHARACTER, and the reason is that the two games spell a
-// class differently in this file. Jedi Academy looks the word up in ClassTable,
-// whose entries are the enum identifiers - "CLASS_TAVION" - and returns -1 when
-// it does not know one. Jedi Outcast looks it up in ClassNames, which holds
-// bare lowercase words - "tavion" - and returns CLASS_NONE. So in each game
-// exactly one of the two below is a boss and the other is a nobody, which is
-// itself the assertion the lane makes: one of them keeps his limbs, the other
-// does not, and neither game is allowed to spare both or neither.
+// THE OTHER GAME READS A DIFFERENT FILE. Jedi Academy walks ext_data/npcs/*.npc
+// and looks a class up in ClassTable, whose entries are the enum identifiers -
+// "CLASS_TAVION"; Jedi Outcast reads ext_data/NPCs.cfg (and returns without
+// reading anything else if that file is absent) and looks a class up in
+// ClassNames, which holds bare lowercase words - "tavion". So the same four
+// characters are written twice, once per spelling, and neither game sees the
+// other's copy. Keep them in step: a character added here and forgotten there
+// exists in one game and is silently missing from the lane in the other.
 JKXSTORY
 {
 	playerModel	jkx
@@ -86,25 +86,6 @@ JKXSTORY
 	playerTeam	TEAM_PLAYER
 	enemyTeam	TEAM_ENEMY
 	class		CLASS_TAVION
-	yawspeed	60
-	walkSpeed	0
-	runSpeed	0
-	health		100
-}
-
-JKXSTORYJO
-{
-	playerModel	jkx
-	reactions	1
-	aim			1
-	move		1
-	aggression	1
-	evasion		1
-	intelligence	1
-	rank		civilian
-	playerTeam	TEAM_PLAYER
-	enemyTeam	TEAM_ENEMY
-	class		tavion
 	yawspeed	60
 	walkSpeed	0
 	runSpeed	0

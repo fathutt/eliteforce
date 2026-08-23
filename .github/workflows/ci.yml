@@ -778,6 +778,18 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # And the same in Outcast, which is not a formality: the two games read
+      # their NPC definitions out of different files with different class
+      # spellings, and Outcast is the game whose own scripts say
+      # SET_DISMEMBERABLE about Tavion and Desann in the first place.
+      - name: Who the story wants back in one piece, in Outcast
+        env:
+          JKX_SMOKE_GAME: 'jo'
+          JKX_SMOKE_LIMBS: '1'
+          JKX_SMOKE_DISPLAY: ':93'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map the renderer generates from the albedo. Latched, off by
       # default, and no material here had ever been in a position to use it -
       # so the compute path had never run. Measured on a character lit from the

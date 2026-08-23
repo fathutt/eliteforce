@@ -2195,6 +2195,13 @@ qboolean G_KeepsHisLimbs( gentity_t *self )
 		return qfalse;
 	}
 
+	if ( !self->NPC )
+	{//the player. He is Kyle in Outcast and Kyle is on the list below, which
+	 //would have quietly made the player himself immune in one game and not in
+	 //the other. Whatever happens to him, no cutscene has to explain it.
+		return qfalse;
+	}
+
 	switch ( self->client->NPC_class )
 	{
 	case CLASS_DESANN:
