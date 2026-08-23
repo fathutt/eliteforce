@@ -270,8 +270,8 @@ source_group("icarus" FILES ${JOGameIcarusFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameIcarusFiles})
 
 set(JOGameRuflFiles
-	"${CodeDir}/Rufl/hstring.cpp"
-	"${CodeDir}/Rufl/hstring.h"
+	"${CodeDir}/rufl/hstring.cpp"
+	"${CodeDir}/rufl/hstring.h"
 	)
 source_group("rufl" FILES ${JOGameRuflFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameRuflFiles})

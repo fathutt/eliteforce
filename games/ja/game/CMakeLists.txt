@@ -305,51 +305,51 @@ source_group("icarus" FILES ${JAGameIcarusFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameIcarusFiles})
 
 set(JAGameRatlFiles
-	"${CodeDir}/Ratl/ratl.cpp"
-	"${CodeDir}/Ratl/array_vs.h"
-	"${CodeDir}/Ratl/bits_vs.h"
-	"${CodeDir}/Ratl/grid_vs.h"
-	"${CodeDir}/Ratl/handle_pool_vs.h"
-	"${CodeDir}/Ratl/hash_pool_vs.h"
-	"${CodeDir}/Ratl/heap_vs.h"
-	"${CodeDir}/Ratl/list_vs.h"
-	"${CodeDir}/Ratl/map_vs.h"
-	"${CodeDir}/Ratl/pool_vs.h"
-	"${CodeDir}/Ratl/queue_vs.h"
-	"${CodeDir}/Ratl/ratl_common.h"
-	"${CodeDir}/Ratl/scheduler_vs.h"
-	"${CodeDir}/Ratl/stack_vs.h"
-	"${CodeDir}/Ratl/string_vs.h"
-	"${CodeDir}/Ratl/vector_vs.h"
+	"${CodeDir}/ratl/ratl.cpp"
+	"${CodeDir}/ratl/array_vs.h"
+	"${CodeDir}/ratl/bits_vs.h"
+	"${CodeDir}/ratl/grid_vs.h"
+	"${CodeDir}/ratl/handle_pool_vs.h"
+	"${CodeDir}/ratl/hash_pool_vs.h"
+	"${CodeDir}/ratl/heap_vs.h"
+	"${CodeDir}/ratl/list_vs.h"
+	"${CodeDir}/ratl/map_vs.h"
+	"${CodeDir}/ratl/pool_vs.h"
+	"${CodeDir}/ratl/queue_vs.h"
+	"${CodeDir}/ratl/ratl_common.h"
+	"${CodeDir}/ratl/scheduler_vs.h"
+	"${CodeDir}/ratl/stack_vs.h"
+	"${CodeDir}/ratl/string_vs.h"
+	"${CodeDir}/ratl/vector_vs.h"
 	)
 source_group("ratl" FILES ${JAGameRatlFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameRatlFiles})
 
 set(JAGameRavlFiles
-	"${CodeDir}/Ravl/CBounds.cpp"
-	"${CodeDir}/Ravl/CVec.cpp"
-	"${CodeDir}/Ravl/CBounds.h"
-	"${CodeDir}/Ravl/CMatrix.h"
-	"${CodeDir}/Ravl/CVec.h"
+	"${CodeDir}/ravl/CBounds.cpp"
+	"${CodeDir}/ravl/CVec.cpp"
+	"${CodeDir}/ravl/CBounds.h"
+	"${CodeDir}/ravl/CMatrix.h"
+	"${CodeDir}/ravl/CVec.h"
 	)
 source_group("ravl" FILES ${JAGameRavlFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameRavlFiles})
 
 set(JAGameRuflFiles
-	"${CodeDir}/Rufl/hfile.cpp"
-	"${CodeDir}/Rufl/hstring.cpp"
-	"${CodeDir}/Rufl/hfile.h"
-	"${CodeDir}/Rufl/hstring.h"
+	"${CodeDir}/rufl/hfile.cpp"
+	"${CodeDir}/rufl/hstring.cpp"
+	"${CodeDir}/rufl/hfile.h"
+	"${CodeDir}/rufl/hstring.h"
 	)
 source_group("rufl" FILES ${JAGameRuflFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameRuflFiles})
 
 set(JAGameRaglFiles
-	"${CodeDir}/Ragl/graph_region.h"
-	"${CodeDir}/Ragl/graph_triangulate.h"
-	"${CodeDir}/Ragl/graph_vs.h"
-	"${CodeDir}/Ragl/kdtree_vs.h"
-	"${CodeDir}/Ragl/ragl_common.h"
+	"${CodeDir}/ragl/graph_region.h"
+	"${CodeDir}/ragl/graph_triangulate.h"
+	"${CodeDir}/ragl/graph_vs.h"
+	"${CodeDir}/ragl/kdtree_vs.h"
+	"${CodeDir}/ragl/ragl_common.h"
 	)
 source_group("ragl" FILES ${JAGameRaglFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameRaglFiles})

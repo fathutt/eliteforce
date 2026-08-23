@@ -44,7 +44,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../qcommon/q_shared.h"
 #include "hstring.h"
 #include <string.h>
-#include "../Ratl/hash_pool_vs.h"
+#include "../ratl/hash_pool_vs.h"
 
 
 

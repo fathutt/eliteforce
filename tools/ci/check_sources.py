@@ -18,7 +18,7 @@ noticed them for years.
 code/qcommon was added last and found the third instance immediately:
 hstring.cpp and hstring.h, 14 KB of a string-interning class that nothing
 compiles and nothing includes. The one every caller actually uses is
-code/Rufl/hstring.h, which is what all four source lists name.
+code/rufl/hstring.h, which is what all four source lists name.
 
 A fourth instance had a different shape and this gate said "OK" straight past
 it: a whole top-level directory, ui/, holding one 397-line menudef.h that was

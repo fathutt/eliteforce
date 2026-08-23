@@ -24,9 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_navigator.h"
 
 #if !defined(RAVL_VEC_INC)
-#include "Ravl/CVec.h"
+#include "ravl/CVec.h"
 #endif
-#include "Ratl/vector_vs.h"
+#include "ratl/vector_vs.h"
 
 #define MAX_PACKS			10
 

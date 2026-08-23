@@ -44,7 +44,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #if !defined(RUFL_HFILE_INC)
-	#include "../Rufl/hfile.h"
+	#include "../rufl/hfile.h"
 #endif
 
 

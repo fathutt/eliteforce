@@ -235,7 +235,7 @@ endif()
 # Custom CMake Modules needed
 #
 #=============================================================================
-list(INSERT CMAKE_MODULE_PATH 0 "${CMAKE_SOURCE_DIR}/cmake/Modules")
+list(INSERT CMAKE_MODULE_PATH 0 "${CMAKE_SOURCE_DIR}/cmake/modules")
 list(INSERT CMAKE_MODULE_PATH 0 "${CMAKE_SOURCE_DIR}/cmake")
 
 if(CMAKE_EXPORT_COMPILE_COMMANDS)
@@ -764,7 +764,7 @@ endif()
 
 
 if(BuildSymbolServer)
-	add_subdirectory("tools/WinSymbol")
+	add_subdirectory("tools/winsymbol")
 endif()
 
 if(BuildTests)

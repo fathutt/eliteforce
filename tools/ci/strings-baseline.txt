@@ -2,7 +2,7 @@
 # tools/ci/check_strings.py. A count may fall and may not rise.
 # Regenerate with: tools/ci/check_strings.py --update
 
-   1 code/Ratl/string_vs.h
+   1 code/ratl/string_vs.h
    8 code/client/snd_mem.cpp
    3 code/qcommon/stringed_ingame.cpp
    1 code/ui/ui_main.cpp

@@ -41,10 +41,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 #include "hfile.h"
 #if !defined(RATL_HANDLE_POOL_VS_INC)
-	#include "../Ratl/handle_pool_vs.h"
+	#include "../ratl/handle_pool_vs.h"
 #endif
 #if !defined(RATL_VECTOR_VS_INC)
-	#include "../Ratl/vector_vs.h"
+	#include "../ratl/vector_vs.h"
 #endif
 #if !defined(RUFL_HSTRING_INC)
 	#include "hstring.h"

@@ -39,19 +39,19 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_navigator.h"
 #if !defined(RAVL_VEC_INC)
-	#include "Ravl/CVec.h"
+	#include "ravl/CVec.h"
 #endif
 #if !defined(RATL_ARRAY_VS_INC)
-	#include "Ratl/array_vs.h"
+	#include "ratl/array_vs.h"
 #endif
 #if !defined(RATL_VECTOR_VS_INC)
-	#include "Ratl/vector_vs.h"
+	#include "ratl/vector_vs.h"
 #endif
 #if !defined(RATL_HANDLE_POOL_VS_INC)
-	#include "Ratl/handle_pool_vs.h"
+	#include "ratl/handle_pool_vs.h"
 #endif
 #if !defined(RUFL_HSTRING_INC)
-	#include "Rufl/hstring.h"
+	#include "rufl/hstring.h"
 #endif
 
 
