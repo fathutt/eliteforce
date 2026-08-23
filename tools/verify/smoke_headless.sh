@@ -189,6 +189,24 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
         --script jkx_lost >/dev/null
 fi
 
+# THE SKY WE SHIP FOR KEJIM, on the fixture, under the name the game uses.
+#
+# Every other check of a material we ship is a check of the fixture's own copy
+# of it. This one loads the file that goes into base/shaders next to the game
+# and asks the two questions that decide whether the work reached the player:
+# was OUR definition the one in force under a name the retail data also
+# declares, and did the layer it adds actually draw and move.
+#
+# The map's sky is named textures/skies/kejim, which is a retail name and which
+# our jkx_skies.shader replaces. The box it names - textures/skies/desert2 - is
+# retail art and is NOT here, so the box does not draw and the fixture stays
+# clean of the game's data. The cloud layer is ours and does draw, which is the
+# half being measured.
+if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_shipsky.bsp" \
+        --shader textures/jkx/wide --sky textures/skies/kejim >/dev/null
+fi
+
 # WHICH DEFINITION OF A MATERIAL WINS WHEN TWO FILES DECLARE THE SAME NAME.
 #
 # The whole idea of putting our own detail on a retail level rests on this and
@@ -398,6 +416,14 @@ fi
 # installation that has none.
 if [ -d "$BUILD/base/shaders" ]; then
     cp "$BUILD/base/shaders"/*.shader "$RUN/base/shaders/" 2>/dev/null || true
+fi
+
+# And the pictures those materials name, from the same place and for the same
+# reason. A material that reaches the lane without its texture is a material
+# that silently draws the default one, which looks like a material that was
+# never found.
+if [ -d "$BUILD/base/textures" ]; then
+    cp -r "$BUILD/base/textures/." "$RUN/base/textures/" 2>/dev/null || true
 fi
 
 # JKX_SMOKE_NO_SHADERS removes the material definitions, which used to be a
@@ -3045,6 +3071,23 @@ fi
 # skipped the scene outright, so the short-press check fails on the behaviour
 # this replaces. The long-hold check alone would pass on a version that had
 # simply kept the old tap.
+if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
+    {
+        echo "wait 60"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 90"
+        echo "screenshot_tga jkx_shipsky_a"
+        echo "wait 60"
+        echo "screenshot_tga jkx_shipsky_b"
+        echo "wait 20"
+        echo "imagelist"
+        echo "wait 20"
+    } > "$RUN/base/jkx_shipsky.cfg"
+
+    INMAP_STEP+=( +wait 20 +map jkx_shipsky +exec jkx_shipsky.cfg +wait 260
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
 if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
     {
         echo "wait 60"
@@ -4674,6 +4717,44 @@ if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
         if [ -z "$FOUND" ] || [ "$FOUND" -lt 1 ]; then
             report "the renderer found no normal map beside any albedo, and one is sitting next to jkx_sfx.tga"
         fi
+    fi
+fi
+
+# THE SKY WE SHIP, under the name the game uses, drawn and moving.
+#
+# Two claims and they are independent. The first says OUR definition was the one
+# in force: the cloud picture is loaded, and nothing but our material names it,
+# so it could only have got there through a material found under the retail
+# name textures/skies/kejim. The second says the layer is doing its job.
+#
+# The retail box the material names is not here, so the box does not draw and
+# everything in the frame that is not the room is the layer.
+if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
+    require 'textures/jkx/clouds_kejim'
+
+    SHOT_DIR="$RUN/home/base/screenshots"
+    if [ ! -f "$SHOT_DIR/jkx_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_shipsky_b.tga" ]; then
+        report "the shipped sky was not photographed twice, so nothing here was checked"
+    # --threshold 1, and the default threshold is why this check was wrong the
+    # first time it ran.
+    #
+    # It reported that nothing had moved, and the two files had different
+    # checksums: the layer had moved and every pixel it touched had changed by
+    # one or two levels, which is under the eight a pixel normally has to differ
+    # by before it counts. That default is right for the checks it was written
+    # for - a crosshair appearing, a model drawn - and wrong for this one, where
+    # the whole point is a pale layer drifting slowly over a sky. Ten times the
+    # speed still reported zero, which is what said the threshold was the
+    # problem rather than the material.
+    #
+    # The box is the upper part of the frame, where the sky is and the room is
+    # not, and it is where the CENTRE of what changed has to be rather than all
+    # of it: at a threshold of one, a scattering of pixels anywhere in the frame
+    # differs by a level for reasons that have nothing to do with the sky.
+    elif ! python3 "$HERE/tga_diff_where.py" \
+            "$SHOT_DIR/jkx_shipsky_a.tga" "$SHOT_DIR/jkx_shipsky_b.tga" \
+            0.0,0.0,1.0,0.6 4000 --threshold 1; then
+        report "the sky we ship for kejim did not move in two seconds - either our material lost to the retail one or its layer is not being drawn"
     fi
 fi
 

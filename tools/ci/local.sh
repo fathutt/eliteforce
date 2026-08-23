@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
@@ -291,6 +291,7 @@ stage_tests() {
     python3 "$ROOT/tools/verify/tga_fade_sequence.py" --selftest &&
     python3 "$ROOT/tools/verify/make_test_ibi.py" --check &&
     python3 "$ROOT/tools/shadergen/shadergen.py" selftest &&
+    python3 "$ROOT/tools/skygen/make_clouds.py" --check &&
     stage_tests_cxx
 }
 
@@ -1596,6 +1597,12 @@ stage_smokeoverride() {
 stage_smokeoverrideloose() {
     JKX_SMOKE_OVERRIDE=loose \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDELOOSE_DISPLAY:-:79}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokeshipsky() {
+    JKX_SMOKE_SHIPSKY=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHIPSKY_DISPLAY:-:68}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

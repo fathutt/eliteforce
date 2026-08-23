@@ -682,6 +682,11 @@ jkx_add_rml(rml)
 include(Materials)
 jkx_add_materials(materials)
 
+# Our own pictures, into base/textures. A material we ship may name one of
+# these; it may not contain one of theirs. See cmake/Textures.cmake.
+include(Textures)
+jkx_add_textures(textures)
+
 # RmlUi, the interface library the menus are moving to.
 #
 # Fetched rather than vendored, and that is a deliberate exception to the rule

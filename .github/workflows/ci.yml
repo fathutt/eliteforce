@@ -314,6 +314,14 @@ jobs:
       # every check would still pass, of the wrong renderer.
       - name: the shader build cache
         run: python3 tools/shadergen/shadergen.py selftest
+      # The cloud layer is generated and checked in, like the font atlases. This
+      # asserts four things about the picture as well as comparing the bytes:
+      # that it tiles, that it has no hard edges, that it is mostly transparent,
+      # and that it has not drifted from the tool that wrote it. The byte
+      # comparison alone would say the file matches the tool; it would not say
+      # the tool is producing something a sky can use.
+      - name: the generated cloud layer
+        run: python3 tools/skygen/make_clouds.py --check
       - name: launcher command line
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
@@ -824,6 +832,23 @@ jobs:
         env:
           JKX_SMOKE_SKYCLOUDS: '1'
           JKX_SMOKE_DISPLAY: ':96'
+        run: bash tools/verify/smoke_headless.sh build
+
+      # The sky we actually ship for kejim, on a level that names the retail
+      # material. Not the fixture's own sky: this loads OUR jkx_skies.shader out
+      # of base/shaders, lets it collide with the retail definition of
+      # textures/skies/kejim, and then measures whether the cloud layer we drew
+      # is the one on screen and whether it moves.
+      #
+      # Two things fail here and only here. The material could lose the
+      # collision - the override lane proves which file wins in general, this
+      # one proves ours wins for this name. And the cloud texture could fail to
+      # reach the build at all, which is exactly what happens on an install that
+      # never received base/textures.
+      - name: The kejim sky we ship, drawn and moving
+        env:
+          JKX_SMOKE_SHIPSKY: '1'
+          JKX_SMOKE_DISPLAY: ':68'
         run: bash tools/verify/smoke_headless.sh build
 
       # Which definition of a material wins when two files declare one name.
