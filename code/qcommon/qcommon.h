@@ -625,6 +625,11 @@ void		Com_StartupVariable( const char *match );
 
 
 extern	cvar_t	*com_developer;
+// Where a map load spent its time, in phases. See the block in common.cpp.
+void		Com_LoadPhaseBegin( void );
+void		Com_LoadPhase( const char *name );
+void		Com_LoadPhaseReport( void );
+
 extern	cvar_t	*com_speeds;
 extern	cvar_t	*com_timescale;
 extern	cvar_t	*com_sv_running;

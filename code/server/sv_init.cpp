@@ -199,6 +199,9 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	int			i;
 	int			checksum;
 
+	Com_LoadPhaseBegin();
+	Com_LoadPhase( "clearing the last level" );
+
 	re.RegisterMedia_LevelLoadBegin( server, eForceReload, bAllowScreenDissolve );
 
 
@@ -288,6 +291,7 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	sv.time = 1000;
 	re.G2API_SetTime(sv.time,G2T_SV_TIME);
 
+	Com_LoadPhase( "reading the collision tree" );
 	CM_LoadMap( va("maps/%s.bsp", server), qfalse, &checksum, qfalse );
 
 	// set serverinfo visible name
@@ -307,9 +311,15 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 	// to load during actual gameplay
 	sv.state = SS_LOADING;
 
+	// Where most of a load goes, and the name says why: spawning the entities
+	// is what asks the renderer for every image, model and material the level
+	// uses, so this phase is the asset registration as much as it is the
+	// gamecode.
+	Com_LoadPhase( "starting the gamecode and spawning entities" );
 	// load and spawn all other entities
 	SV_InitGameProgs();
 
+	Com_LoadPhase( "settling the first frames" );
 	// run a few frames to allow everything to settle
 	for ( i = 0 ;i < 4 ; i++ ) {
 		ge->RunFrame( sv.time );
@@ -322,6 +332,7 @@ void SV_SpawnServer( const char *server, ForceReload_e eForceReload, qboolean bA
 		ge->ConnectNavs(sv_mapname->string, sv_mapChecksum->integer);
 	}
 
+	Com_LoadPhase( "baseline and connecting the client" );
 	// create a baseline for more efficient communications
 	SV_CreateBaseline ();
 

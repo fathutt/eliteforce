@@ -1074,6 +1074,7 @@ void CL_InitCGame( void ) {
 
 	cls.state = CA_LOADING;
 
+	Com_LoadPhase( "starting cgame" );
 	// init for this gamestate
 	VM_Call( CG_INIT, clc.serverCommandSequence );
 
@@ -1088,6 +1089,7 @@ void CL_InitCGame( void ) {
 	//t2 = Sys_Milliseconds();
 
 	//Com_Printf( "CL_InitCGame: %5.2f seconds\n", (t2-t1)/1000.0 );
+	Com_LoadPhase( "uploading images and paging memory in" );
 	// have the renderer touch all its images, so they are present
 	// on the card even if the driver does deferred loading
 	re.EndRegistration();
@@ -1100,6 +1102,10 @@ void CL_InitCGame( void ) {
 
 	// clear anything that got printed
 	Con_ClearNotify ();
+
+	// The end of the load, and the last place that is true: after this the
+	// client is primed and the next thing that happens is a frame.
+	Com_LoadPhaseReport();
 }
 
 

@@ -1548,6 +1548,111 @@ void G2Time_ResetTimers(void);
 void G2Time_ReportTimers(void);
 #endif
 
+/*
+==============================================================================
+
+WHERE A MAP LOAD SPENT ITS TIME
+
+Loading a level is the longest thing the engine does with the player watching,
+and until now the only number anybody had for it was the whole of it. That is
+enough to know a load is slow and not enough to do anything about it: reading
+the collision tree, registering every image and model, starting the gamecode
+and settling the first frames are four different problems with four different
+fixes, and a single figure hides which one is the expensive one.
+
+It is also the number the whole question of loading screens turns on - whether
+two halves of a level can be joined, whether the next map can be read while the
+player is still walking around this one. Choosing between those without knowing
+where the seconds go is guessing.
+
+Deliberately coarse: half a dozen phases, named after what they are rather than
+after the function that happens to bracket them. A profiler gives more and is
+not here when a player says "it takes ages on my machine".
+
+==============================================================================
+*/
+
+#define	MAX_LOAD_PHASES	16
+
+typedef struct {
+	const char	*name;
+	int			startMsec;
+} loadPhase_t;
+
+static loadPhase_t	com_loadPhases[MAX_LOAD_PHASES];
+static int			com_numLoadPhases = 0;
+static int			com_loadStartMsec = 0;
+
+/*
+=================
+Com_LoadPhaseBegin
+
+Start a fresh table. Called once, where the load begins.
+=================
+*/
+void Com_LoadPhaseBegin( void )
+{
+	com_numLoadPhases = 0;
+	com_loadStartMsec = Sys_Milliseconds();
+}
+
+/*
+=================
+Com_LoadPhase
+
+The phase that was running has just ended and this one begins.
+
+The name is not copied. Every caller passes a literal, and a phase table that
+owned its strings would need to be freed on a path that already has enough
+ways to go wrong.
+=================
+*/
+void Com_LoadPhase( const char *name )
+{
+	if ( !com_loadStartMsec || com_numLoadPhases >= MAX_LOAD_PHASES ) {
+		return;
+	}
+	com_loadPhases[com_numLoadPhases].name = name;
+	com_loadPhases[com_numLoadPhases].startMsec = Sys_Milliseconds();
+	com_numLoadPhases++;
+}
+
+/*
+=================
+Com_LoadPhaseReport
+
+The table, and the total, and the difference between them.
+
+The unaccounted line is the point of printing the total separately: phases that
+do not add up to the whole are phases with a gap in them, and a gap is exactly
+the thing this is for finding. Without it a table of six plausible numbers looks
+complete whether or not it is.
+=================
+*/
+void Com_LoadPhaseReport( void )
+{
+	int	i, now, end;
+
+	if ( !com_loadStartMsec || !com_numLoadPhases ) {
+		return;
+	}
+
+	now = Sys_Milliseconds();
+	Com_Printf( "----- where the load went -----\n" );
+	for ( i = 0; i < com_numLoadPhases; i++ ) {
+		end = ( i + 1 < com_numLoadPhases )
+			? com_loadPhases[i + 1].startMsec : now;
+		Com_Printf( "load phase %5i ms  %s\n",
+			end - com_loadPhases[i].startMsec, com_loadPhases[i].name );
+	}
+	Com_Printf( "load total %5i ms, %i ms before the first phase\n",
+		now - com_loadStartMsec,
+		com_loadPhases[0].startMsec - com_loadStartMsec );
+
+	com_loadStartMsec = 0;
+	com_numLoadPhases = 0;
+}
+
 void Com_Frame( void ) {
 	try
 	{
