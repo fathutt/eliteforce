@@ -891,6 +891,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':68'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A curved surface, which this bench had never drawn one of. Every fixture
+      # surface was planar, so the whole of tr_curve.cpp, the patch stitching,
+      # the level-of-detail fixing and the SF_GRID draw path had never executed
+      # - and that is why nobody noticed r_subdivisions doing nothing. There was
+      # nothing here for it to do anything to.
+      - name: A curved surface, tessellated two ways
+        env:
+          JKX_SMOKE_PATCH: '1'
+          JKX_SMOKE_DISPLAY: ':65'
+        run: bash tools/verify/smoke_headless.sh build
+
       # An install that has some of what the build produced and not the rest.
       #
       # This is the failure it was written for, reproduced rather than

@@ -311,6 +311,19 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         --shader textures/jkx/wide --sky textures/jkx/skyclouds >/dev/null
 fi
 
+# A CURVED SURFACE, which this bench had never had one of.
+#
+# Every surface every fixture map carried was planar, so tr_curve.cpp, the patch
+# stitching, the level-of-detail error fixing and the whole SF_GRID draw path
+# had never executed. In an engine whose hills, arches, pipes and ramps are all
+# patches, that is a large part of the renderer no picture here had been taken
+# of - and it is why nobody noticed that r_subdivisions does nothing: there was
+# nothing on the bench for it to do anything to.
+if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_patch.bsp" \
+        --shader textures/jkx/wide --patch >/dev/null
+fi
+
 # Who the story is going to want back in one piece.
 #
 # Cut Tavion's head off with g_saberRealisticCombat on and the cutscene that
@@ -3114,6 +3127,54 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
+# THE CURVED SURFACE, TESSELLATED TWO WAYS.
+#
+# The map is loaded twice, at r_subdivisions 16 and then at 1, because
+# r_subdivisions is read while the BSP is parsed and nowhere else - so the only
+# way to see it do anything today is to load the map again with the setting
+# changed. That is exactly the complaint this lane exists to make measurable.
+#
+# What is measured is a NUMBER, not a picture. The engine now prints how many
+# vertices the map's patches turned into, and that is the quantity the setting
+# controls; a silhouette that moves by a few pixels between two tessellations is
+# indistinguishable from a camera that moved. The picture is taken as well, and
+# checked for a shape being on screen at all, because a count that goes up while
+# nothing is drawn would be a count of geometry nobody sees.
+if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
+    # ONE CONFIG FILE, and the same trap as the console lane: the command line
+    # holds MAX_CONSOLE_LINES +commands and drops the END of it, which is where
+    # +quit lives. Written as fifteen +commands this ran for six hundred seconds
+    # and died at exit 124, and the line explaining it - "the last N were
+    # dropped and will not run" - was one among several hundred. Twice in one
+    # day; hence the note here as well as there.
+    {
+        echo "wait 20"
+        echo "set r_subdivisions 16"
+        echo "vid_restart"
+        echo "wait 240"
+        echo "map jkx_patch"
+        echo "wait 90"
+        echo "setviewpos 0 -160 -15 90"
+        echo "wait 40"
+        echo "screenshot_tga jkx_patch_coarse"
+        echo "wait 20"
+        echo "set r_subdivisions 1"
+        echo "vid_restart"
+        echo "wait 240"
+        echo "map jkx_patch"
+        echo "wait 90"
+        echo "setviewpos 0 -160 -15 90"
+        echo "wait 40"
+        echo "screenshot_tga jkx_patch_fine"
+        echo "wait 20"
+        echo "set r_subdivisions 4"
+        echo "map jkx_room2"
+        echo "wait 60"
+    } > "$RUN/base/jkx_patch.cfg"
+
+    INMAP_STEP+=( +exec jkx_patch.cfg +wait 900 )
+fi
+
 if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
     # TWO FRAMES A KNOWN TIME APART, facing the sky wall. The fixture's sky is a
     # wall across the end of the room, so nothing has to look up - which is just
@@ -5059,6 +5120,56 @@ if [ "${JKX_SMOKE_MANIFEST:-0}" = "none" ]; then
     if grep -q "missing  " "$RUN/run.log"; then
         report "there is no manifest and the report named files out of one anyway"
     fi
+fi
+
+# THE CURVED SURFACE, and whether r_subdivisions reaches it.
+#
+# Two claims, and the second is the one this lane was written to make.
+#
+# First: the bench draws a curved surface at all. Until today every fixture
+# surface was planar, so tr_curve.cpp and the SF_GRID path had never executed -
+# and a lane about patch tessellation running on a map with no patches would
+# pass on an absence. The engine says how many patch surfaces the map has, so a
+# map that has none says zero and this fails.
+#
+# Second: the setting changes the geometry. The same map loaded at
+# r_subdivisions 16 and at 1 has to come out with a different number of
+# vertices, and more of them at 1 - the setting is the error a curve is allowed,
+# so less error means more subdivision. Which way round matters: a lane
+# demanding only "different" would pass on a setting wired backwards.
+if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
+    PATCH_LINES=$(sed -n 's/.*world patches: \([0-9]*\) surface(s), \([0-9]*\) vertex(es).*/\1 \2/p' \
+        "$RUN/run.log")
+
+    PATCH_SURFACES=$(echo "$PATCH_LINES" | awk 'NR==1 {print $1}')
+    PATCH_COARSE=$(echo "$PATCH_LINES" | awk '$1 > 0 {print $2; exit}')
+    PATCH_FINE=$(echo "$PATCH_LINES" | awk '$1 > 0 {n++} n==2 {print $2; exit}')
+
+    if [ -z "$PATCH_COARSE" ] || [ -z "$PATCH_FINE" ]; then
+        report "the map with a curved surface in it was not loaded twice - only this came back: $(echo $PATCH_LINES)"
+    else
+        echo "  patch vertices: $PATCH_COARSE at r_subdivisions 16, $PATCH_FINE at 1"
+
+        if [ "$PATCH_COARSE" -lt 4 ]; then
+            report "the map's patch turned into $PATCH_COARSE vertices, so nothing curved was built at all"
+        fi
+
+        if [ "$PATCH_FINE" -le "$PATCH_COARSE" ]; then
+            report "r_subdivisions 1 gave $PATCH_FINE vertices and 16 gave $PATCH_COARSE - a smaller allowed error has to give MORE geometry, so the setting is not reaching the tessellation"
+        fi
+    fi
+
+    # And it reached the screen. A count that rises while nothing is drawn is a
+    # count of geometry nobody sees.
+    for SHOT in jkx_patch_coarse jkx_patch_fine; do
+        if [ -f "$RUN/home/base/screenshots/$SHOT.tga" ]; then
+            python3 "$HERE/tga_is_a_picture.py" \
+                "$RUN/home/base/screenshots/$SHOT.tga" 2 \
+                || report "$SHOT is one flat colour, so the curved surface is not in the frame"
+        else
+            report "$SHOT was not taken"
+        fi
+    done
 fi
 
 # The cutscene ended because a key was HELD.

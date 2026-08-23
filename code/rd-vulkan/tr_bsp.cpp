@@ -3688,6 +3688,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 
 void R_ReportFakeLightVolumes( void );
 void R_ReportSuffixedMaps( void );
+void R_ReportPatches( void );
 
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.
 //
@@ -3712,7 +3713,57 @@ void RE_LoadWorldMap( const char *name )
 	// that is still going up.
 	R_ReportSuffixedMaps();
 
+	R_ReportPatches();
+
 	vk_set_clearcolor();
+}
+
+/*
+=================
+R_ReportPatches
+
+How much geometry the curved surfaces of this map turned into.
+
+THIS IS THE NUMBER r_subdivisions CONTROLS, and until it was printed there was
+no way to see the setting do anything. A patch is stored as a control mesh -
+three by three, five by nine - and R_SubdividePatchToGrid turns it into a grid
+of vertices at load time, finely or coarsely depending on how much error the
+setting allows. Everything downstream is that grid.
+
+A picture cannot answer this and a picture was all there was. A finer
+tessellation changes a silhouette by a few pixels, which is indistinguishable
+from the camera having moved; and on a map with no curved surfaces at all - which
+is what this bench had until today - it changes nothing whatever, which is
+indistinguishable from the setting being ignored. The count is the thing itself.
+
+Printed even when it is zero, and that is the useful half: a map with no patches
+says so, so a lane measuring patch tessellation on a map that has none fails
+loudly rather than passing on an absence.
+=================
+*/
+void R_ReportPatches( void )
+{
+	int	surfaces = 0;
+	int	vertexes = 0;
+	int	i;
+
+	if ( !tr.world ) {
+		return;
+	}
+
+	for ( i = 0; i < tr.world->numsurfaces; i++ ) {
+		const srfGridMesh_t *grid = (const srfGridMesh_t *)tr.world->surfaces[i].data;
+
+		if ( !grid || grid->surfaceType != SF_GRID ) {
+			continue;
+		}
+
+		surfaces++;
+		vertexes += grid->width * grid->height;
+	}
+
+	Com_Printf( "world patches: %i surface(s), %i vertex(es) at r_subdivisions %g\n",
+		surfaces, vertexes, r_subdivisions->value );
 }
 
 

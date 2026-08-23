@@ -80,6 +80,7 @@ PAIRS = {
     "smokeskyclouds":       "A sky with clouds on it, drawn and moving",
     "smokeshipsky":         "The kejim sky we ship, drawn and moving",
     "smokemanifest":        "An install missing three of the five things we ship",
+    "smokepatch":           "A curved surface, tessellated two ways",
     "smokenomanifest":      "An install missing all of them",
     "smokeoverride":        "A material shipped loose beats one inside a pk3",
     "smokeoverrideloose":   "Between two loose materials, which name wins",

@@ -54,6 +54,7 @@ MAXLIGHTMAPS = 4
  LUMP_LIGHTMAPS, LUMP_LIGHTGRID, LUMP_VISIBILITY, LUMP_LIGHTARRAY) = range(18)
 
 MST_PLANAR = 1
+MST_PATCH = 2
 LIGHTMAP_BY_VERTEX = -3     # tr_local.h: pre-lit, no lightmap page needed
 LS_NORMAL = 0
 LS_NONE = 0xFF
@@ -61,6 +62,33 @@ LS_NONE = 0xFF
 # The room. Small enough that the light grid over it is a handful of points.
 HALF = 256.0
 FLOOR_Z = -64.0
+
+# A CURVED SURFACE, because this bench had never drawn one.
+#
+# Every surface the fixture has ever carried was MST_PLANAR. That left the whole
+# of tr_curve.cpp unexecuted - R_SubdividePatchToGrid, the stitching, the level
+# of detail error fixing - along with the SF_GRID draw path and the grid branch
+# of the world vertex buffer. In a game whose hills, arches, pipes and ramps are
+# all patches rather than brushes, that is a large piece of the renderer that no
+# picture here had ever been taken of.
+#
+# It is also why "r_subdivisions does nothing" went unnoticed: there was nothing
+# on the bench for it to do anything TO.
+#
+# A three by three quadratic bezier: nine control points, corners and edge
+# midpoints and the centre. It is bowed in x only - the three rows are the same
+# curve at three heights - so the tessellation to count is columns, and the
+# other direction collapsing to two rows is a property of the shape rather than
+# an accident.
+#
+# It stands across the far end of the room, facing the spawn, and it is bowed
+# TOWARDS the camera so the curve is the silhouette rather than something seen
+# edge on.
+PATCH_X = 128.0             # half width
+PATCH_Y_EDGE = 200.0        # the two edges, further away
+PATCH_Y_MID = 120.0         # the middle, nearer - this is the curvature
+PATCH_Z0 = -64.0
+PATCH_Z1 = 64.0
 
 CONTENTS_SOLID = 1
 CONTENTS_WATER = 32
@@ -504,7 +532,25 @@ def hdr_lightmap(size=HDR_LIGHTMAP_SIZE, value=HDR_LIGHTMAP_VALUE):
     return header + rgbe(value) * (size * size)
 
 
-def drawverts(sky=False, water=False):
+def patch_control_points():
+    """The nine control points, row by row, bottom to top.
+
+    Order matters and is the BSP's own: width first, then height, so the reader
+    can walk them as points[row * width + column]. Getting it transposed does
+    not fail - it produces a surface curved in the other direction, which looks
+    like a modelling mistake rather than a reading one.
+    """
+    rows = []
+    for z in (PATCH_Z0, 0.0, PATCH_Z1):
+        rows.append([
+            (-PATCH_X, PATCH_Y_EDGE, z),
+            (0.0, PATCH_Y_MID, z),
+            (PATCH_X, PATCH_Y_EDGE, z),
+        ])
+    return rows
+
+
+def drawverts(sky=False, water=False, patch=False):
     """Four corners of the floor.
 
     RBSP has four lightmap coordinate pairs and four colours per vertex rather
@@ -571,6 +617,23 @@ def drawverts(sky=False, water=False):
             out += struct.pack("<3f", nx, ny, nz)
             out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
 
+    if patch:
+        rows = patch_control_points()
+        for row, points in enumerate(rows):
+            t = row / float(len(rows) - 1)
+            for column, (x, y, z) in enumerate(points):
+                sc = column / float(len(points) - 1)
+                out += struct.pack("<3f", x, y, z)
+                out += struct.pack("<2f", sc, t)
+                out += struct.pack("<8f", *([sc, t] * MAXLIGHTMAPS))
+                # Facing the room, and flat rather than following the curve.
+                # The renderer interpolates its own normals across the grid it
+                # builds; what is here is the control mesh's, and a curved one
+                # would be asserting something about the tessellation from
+                # inside the file that generates it.
+                out += struct.pack("<3f", 0.0, -1.0, 0.0)
+                out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
+
     return out
 
 
@@ -613,7 +676,8 @@ def drawindexes(sky=False, water=False):
     return out
 
 
-def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num=2):
+def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num=2,
+             patch=False):
     """One planar quad, lit per vertex or from a lightmap page.
 
     lightmapNum is LIGHTMAP_BY_VERTEX in every slot by default: with no lightmap
@@ -684,6 +748,43 @@ def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num
         out += struct.pack("<3f", 0.0, 1.0, 0.0)
         out += struct.pack("<3f", *water_normal())
         out += struct.pack("<2i", 0, 0)
+
+    if patch:
+        first_vert = 4 + (len(SKY_WALLS) * 4 if sky else 0) + (4 if water else 0)
+
+        # MST_PATCH, and three fields mean something different from every other
+        # surface in this file.
+        #
+        # numIndexes is ZERO and firstIndex is meaningless: a patch carries
+        # control points, not triangles, and the triangles are made at load time
+        # by R_SubdividePatchToGrid. A patch written with indices would be a
+        # patch whose indices nothing reads.
+        #
+        # patchWidth and patchHeight are the size of the control mesh, three by
+        # three here, and they are read INSTEAD of numVerts to decide how many
+        # vertices to take - ParseMesh multiplies them. The two agreeing is this
+        # file's business; the loader checks that they do, which is a check this
+        # fixture is one of the few things in the world to exercise.
+        #
+        # And lightmapVecs is not a plane. For a patch the loader reads the
+        # first two vectors as the bounds of the group of curves that must
+        # subdivide together, and works the level of detail origin and radius
+        # out of them. Left at a plane's values it is not an error - it is a
+        # patch whose detail is chosen from the wrong place.
+        out += struct.pack("<3i", 1, -1, MST_PATCH)
+        out += struct.pack("<2i", first_vert, 9)
+        out += struct.pack("<2i", 0, 0)                 # no indices at all
+        out += bytes([LS_NORMAL] + [LS_NONE] * 3)
+        out += bytes([LS_NORMAL] + [LS_NONE] * 3)
+        out += struct.pack("<4i", *([LIGHTMAP_BY_VERTEX] * MAXLIGHTMAPS))
+        out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
+        out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
+        out += struct.pack("<2i", 0, 0)
+        out += struct.pack("<3f", -PATCH_X, PATCH_Y_MID, PATCH_Z0)   # bounds[0]
+        out += struct.pack("<3f", PATCH_X, PATCH_Y_EDGE, PATCH_Z1)   # bounds[1]
+        out += struct.pack("<3f", 0.0, 0.0, 0.0)
+        out += struct.pack("<3f", 0.0, -1.0, 0.0)
+        out += struct.pack("<2i", 3, 3)                 # patchWidth, patchHeight
 
     return out
 
@@ -1008,7 +1109,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
 
 def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
           props=(), npcs=(), cloud=False, water_shader=None, grid_split=False,
-          water_contents=CONTENTS_WATER, script=None):
+          water_contents=CONTENTS_WATER, script=None, patch=False):
     """lightmap is None, "internal" or "hdr".
 
     "internal" puts a page in LUMP_LIGHTMAPS, which is how every retail map is
@@ -1022,6 +1123,8 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
     water = bool(water_shader)
     count = 1 + len(SKY_WALLS) if sky else 1
     if water:
+        count += 1
+    if patch:
         count += 1
     # The shader lump is written in this order, so the water entry lands after
     # the sky one when both are present. Working the index out here rather than
@@ -1040,11 +1143,11 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
         LUMP_MODELS: models(count),
         LUMP_BRUSHES: brushes(),
         LUMP_BRUSHSIDES: brushsides(),
-        LUMP_DRAWVERTS: drawverts(sky, water),
+        LUMP_DRAWVERTS: drawverts(sky, water, patch),
         LUMP_DRAWINDEXES: drawindexes(sky, water),
         LUMP_FOGS: fogs(fog_shader),
         LUMP_SURFACES: surfaces(sky, bool(fog_shader), lightmap is not None,
-                                water, water_shader_num),
+                                water, water_shader_num, patch),
         LUMP_LIGHTMAPS: lightmaps(lightmap == "internal"),
         LUMP_LIGHTGRID: lightgrid(grid_split),
         LUMP_VISIBILITY: visibility(),
@@ -1840,6 +1943,7 @@ def main(argv):
     script = None
     water = None
     water_contents = CONTENTS_WATER
+    patch = False
     damage = None
     path = None
     i = 0
@@ -1861,6 +1965,10 @@ def main(argv):
             i += 1
         elif args[i] == "--cloud":
             cloud = True
+            i += 1
+        elif args[i] == "--patch":
+            # A curved surface. See the note beside PATCH_X.
+            patch = True
             i += 1
         elif args[i] == "--gridsplit":
             grid_split = True
@@ -1919,7 +2027,7 @@ def main(argv):
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] "
               "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
-              "[--script NAME] "
+              "[--script NAME] [--patch] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"
               % (argv[0], argv[0]),
@@ -1929,7 +2037,7 @@ def main(argv):
     props = parse_props(prop_specs)
     npcs = parse_npcs(npc_specs)
     data = build(visible, sky, fog, lightmap, props, npcs, cloud, water,
-                 grid_split, water_contents, script)
+                 grid_split, water_contents, script, patch)
     if damage:
         data = corrupt(data, damage)
     with open(path, "wb") as f:

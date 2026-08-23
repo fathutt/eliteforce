@@ -36,21 +36,30 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // survives for years because nobody looks at it and it is never wrong enough to
 // notice.
 //
-// Four numbers because that is what Windows resources want (FILEVERSION takes
-// exactly four). Only the first two are used: major.minor, moved by hand when a
-// tag is put on. The other two stay zero rather than pretending to be a build
-// counter nobody increments.
+// WHAT THE NUMBERS MEAN, and none of the three is a free choice:
 //
-// WHAT A BUILD ACTUALLY CALLS ITSELF is not this. JK_VERSION is
+//   major   0 until milestone M3 - both campaigns played through, both games.
+//           1.0 will therefore mean something rather than being a mood.
+//   minor   WHICH PHASE OF THE ROADMAP is open. It moves when a phase closes,
+//           not when a lot of work happens. Phase 2 is bring-up in single
+//           player plus the monolith, and it closes when both campaigns run on
+//           Vulkan.
+//   patch   one per build handed over for live testing. That is the only event
+//           it counts, so the number answers "how many times has this been in
+//           front of a person", which is the useful question about a build.
+//
+// The fourth is Windows' doing: FILEVERSION takes exactly four numbers. It stays
+// zero rather than pretending to be a build counter nobody increments.
+//
+// WHAT A BUILD ACTUALLY CALLS ITSELF is still not this. JK_VERSION is
 // "JKX: <git describe --tags --always --dirty>", worked out at configure time,
-// and that is the string in the log and the one worth asking somebody for. This
-// exists so that a Windows executable's properties page does not claim to be
-// somebody else's software.
-//
-// 0.x while the campaign does not yet run end to end on both games. When it
-// does, that is 1.0 and it will mean something.
+// and that is the string in the log and the one worth asking somebody for -
+// it names the commit, which these four numbers cannot. This exists so that a
+// Windows executable's properties page does not claim to be somebody else's
+// software, which it did: it said 1.0.1.1, the version Jedi Academy shipped at
+// in 2003.
 #define VERSION_MAJOR_RELEASE		0
-#define VERSION_MINOR_RELEASE		1
+#define VERSION_MINOR_RELEASE		2
 #define VERSION_EXTERNAL_BUILD		0
 #define VERSION_INTERNAL_BUILD		0
 
