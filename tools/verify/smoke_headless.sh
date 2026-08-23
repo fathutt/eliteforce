@@ -366,8 +366,28 @@ if [ -n "$PAK" ]; then
     [ -f "$PAK" ] || { echo "no such shader pak: $PAK" >&2; exit 2; }
     cp "$PAK" "$RUN/base/shaders.pak"
 else
-    python3 "$HERE/../shadergen/shadergen.py" build --out "$RUN/spv" >/dev/null
-    python3 "$HERE/../shadergen/shadergen.py" pack --spv-dir "$RUN/spv" \
+    # THE COMPILED SHADERS ARE CACHED OUTSIDE THE RUN DIRECTORY, and that is
+    # worth forty-five seconds of every lane.
+    #
+    # This compiles 614 variants. Measured on the bench machine: 45 s, every
+    # time, and the run directory is thrown away afterwards - so a full check
+    # run of fifty lanes spent thirty-eight minutes compiling the same shaders
+    # from the same unchanged sources fifty times. That was two thirds of what
+    # the lanes cost that were not the engine itself.
+    #
+    # shadergen build now skips the work when a hash of every GLSL file, the
+    # manifest, the script and the compiler's version matches the stamp it left
+    # last time, which turns the repeat from 45 s into 0.1 s. The cache lives
+    # beside the BUILD rather than in the run directory, because the run
+    # directory is deleted and the build is not; JKX_SMOKE_SPV moves it.
+    #
+    # It is a cache of a pure function of the sources, and the stamp is written
+    # only after every variant has succeeded - but if it is ever suspected of
+    # handing back something stale, delete the directory or add --force.
+    SPV_DIR="${JKX_SMOKE_SPV:-$(dirname "$ENGINE")/shadergen-spv}"
+    mkdir -p "$SPV_DIR"
+    python3 "$HERE/../shadergen/shadergen.py" build --out "$SPV_DIR" >/dev/null
+    python3 "$HERE/../shadergen/shadergen.py" pack --spv-dir "$SPV_DIR" \
         --out "$RUN/base/shaders.pak" >/dev/null
 fi
 

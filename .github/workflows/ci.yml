@@ -308,6 +308,12 @@ jobs:
         run: python3 tools/verify/make_test_seam.py --check
       - name: the model shader stripper
         run: python3 tools/verify/glm_strip_shaders.py --check
+      # The shader build's cache decides whether a bench run compiles 614
+      # variants or reuses the last ones. Wrongly reusing them is the failure
+      # that would not announce itself: every picture would still be taken and
+      # every check would still pass, of the wrong renderer.
+      - name: the shader build cache
+        run: python3 tools/shadergen/shadergen.py selftest
       - name: launcher command line
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \

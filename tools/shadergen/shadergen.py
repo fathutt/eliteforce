@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import hashlib
 import json
 import re
 import shutil
@@ -260,6 +261,37 @@ def compile_one(
     return variant, proc.returncode, (proc.stderr or proc.stdout)
 
 
+def build_digest(manifest_path: Path, glsl_dir: Path, compiler: str, args) -> str:
+    """One hash over everything that can change the output of a build.
+
+    Every source file, the manifest, this script, the compiler's own version
+    string and the flags that reach glslc. Coarse on purpose: a per-variant
+    dependency graph is what the CMake build already has through glslc -MD, and
+    a second, subtler copy of it here would be a second thing to get wrong. What
+    this is for is the other kind of caller - a bench that builds the same 1230
+    variants from an unchanged tree fifty times in one run.
+
+    Hashing beats timestamps here because a checkout, a branch switch or a
+    restored sandbox all rewrite mtimes without changing a byte of GLSL, and
+    every one of those happens in this project regularly.
+    """
+    h = hashlib.sha256()
+    h.update(b"shadergen-cache-1\n")
+    for path in sorted(glsl_dir.rglob("*")) + [manifest_path, Path(__file__)]:
+        if not path.is_file():
+            continue
+        h.update(str(path.relative_to(path.anchor)).encode("utf-8", "replace"))
+        h.update(path.read_bytes())
+    try:
+        version = subprocess.run([compiler, "--version"], capture_output=True,
+                                 text=True).stdout
+    except OSError:
+        version = ""
+    h.update(version.encode("utf-8", "replace"))
+    h.update(("%s|%s" % (args.no_optimise, args.manifest)).encode("utf-8"))
+    return h.hexdigest()
+
+
 def cmd_build(args: argparse.Namespace) -> int:
     manifest_path = Path(args.manifest)
     manifest, variants = load_manifest(manifest_path)
@@ -271,6 +303,21 @@ def cmd_build(args: argparse.Namespace) -> int:
     if compiler is None:
         print("glslc not found; install the Vulkan SDK or shaderc", file=sys.stderr)
         return 2
+
+    # Already compiled from exactly these inputs? Then say so and stop.
+    #
+    # The stamp is written only after every variant has succeeded, so a build
+    # that failed half way through leaves no stamp and the next one starts over.
+    # --force ignores it, which is what to reach for if this is ever suspected
+    # of handing back something stale.
+    stamp = out_dir / ".shadergen-stamp"
+    digest = build_digest(manifest_path, glsl_dir, compiler, args)
+    if not getattr(args, "force", False) and stamp.is_file():
+        want = len(variants)
+        have = len(list(out_dir.glob("*.spv")))
+        if stamp.read_text().strip() == digest and have >= want:
+            print("%d variant(s) already compiled from these sources" % want)
+            return 0
 
     target_env = manifest.get("glsl_version", "vulkan1.3")
     failures: list[tuple[Variant, str]] = []
@@ -297,7 +344,75 @@ def cmd_build(args: argparse.Namespace) -> int:
         print(f"FAILED: {len(failures)} variant(s)")
         for variant, message in failures[:10]:
             print(f"  {variant.name}: {message.splitlines()[0] if message else 'unknown error'}")
+        # No stamp: a partial output must not be mistaken for a complete one.
+        stamp.unlink(missing_ok=True)
         return 1
+    stamp.write_text(digest + "\n")
+    return 0
+
+
+def cmd_selftest(args: argparse.Namespace) -> int:
+    """The build cache hits when it should and misses when it must.
+
+    A cache that wrongly hits hands a bench yesterday's shaders and every
+    picture it takes is a picture of the wrong renderer - which is the one
+    failure that would not announce itself, because everything still passes.
+    So both directions are asserted, and the miss is provoked by changing a
+    source rather than by deleting the stamp: deleting the stamp tests the
+    stamp, not the hash.
+
+    Compiles nothing. It exercises the digest, which is the part that decides.
+    """
+    manifest_path = Path(args.manifest)
+    manifest, variants = load_manifest(manifest_path)
+    glsl_dir = manifest_path.parent / "glsl"
+    compiler = args.compiler or shutil.which("glslc") or "glslc"
+
+    class Flags:
+        no_optimise = False
+        manifest = str(manifest_path)
+
+    first = build_digest(manifest_path, glsl_dir, compiler, Flags)
+    again = build_digest(manifest_path, glsl_dir, compiler, Flags)
+    if first != again:
+        print("the digest of an unchanged tree changed between two readings",
+              file=sys.stderr)
+        return 1
+
+    sources = sorted(p for p in glsl_dir.rglob("*") if p.is_file())
+    if not sources:
+        print("no GLSL sources under %s" % glsl_dir, file=sys.stderr)
+        return 1
+    victim = sources[0]
+    original = victim.read_bytes()
+    try:
+        victim.write_bytes(original + b"\n// selftest\n")
+        changed = build_digest(manifest_path, glsl_dir, compiler, Flags)
+    finally:
+        victim.write_bytes(original)
+    if changed == first:
+        print("a changed %s did not change the digest - the cache would have "
+              "served stale SPIR-V" % victim.name, file=sys.stderr)
+        return 1
+
+    restored = build_digest(manifest_path, glsl_dir, compiler, Flags)
+    if restored != first:
+        print("the digest did not come back after the source was restored",
+              file=sys.stderr)
+        return 1
+
+    class OtherFlags(Flags):
+        no_optimise = True
+
+    if build_digest(manifest_path, glsl_dir, compiler, OtherFlags) == first:
+        print("--no-optimise did not change the digest, so a build with "
+              "different flags would be served from the same cache",
+              file=sys.stderr)
+        return 1
+
+    print("shadergen cache: %d source(s), %d variant(s); the digest holds "
+          "still, moves on a source change, moves on a flag change"
+          % (len(sources), len(variants)))
     return 0
 
 
@@ -436,8 +551,14 @@ def main(argv: list[str]) -> int:
     p.add_argument("--compiler", default=None)
     p.add_argument("-j", "--jobs", type=int, default=0)
     p.add_argument("--no-optimise", action="store_true")
+    p.add_argument("--force", action="store_true",
+                   help="compile even when the output is already up to date")
     p.add_argument("-v", "--verbose", action="store_true")
     p.set_defaults(func=cmd_build)
+
+    p = sub.add_parser("selftest", help="check the build cache decides correctly")
+    p.add_argument("--compiler", default=None)
+    p.set_defaults(func=cmd_selftest)
 
     p = sub.add_parser("verify", help="check manifest against renderer usage")
     p.add_argument("--source", default="code/rd-vulkan/vk_shaders.cpp")
