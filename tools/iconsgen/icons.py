@@ -246,15 +246,47 @@ def polygon_edges(polygons):
     return (np.array(ax), np.array(ay), np.array(bx), np.array(by))
 
 
-def rasterise(polygons, width, height, box, samples):
-    """Coverage in 0..1, by supersampling msdf.py's own inside test.
+def inside(px, py, ax, ay, bx, by):
+    """Is each point inside the outline, by the non-zero winding rule.
 
-    Its test rather than a second one, so that an icon moved from the colour
-    folder to the shape folder keeps the same holes. The rule is even-odd: a
-    hole is a subpath inside another, whichever way round either was wound. That
-    is not SVG's default - SVG fills non-zero unless told otherwise - and the
-    two agree on every icon a drawing program produces, because a program that
-    can export either winds its holes the other way.
+    NON-ZERO, WHICH IS NOT WHAT THE FONT ATLAS USES, and the difference is worth
+    the second implementation. msdf.py fills even-odd, which is safe for a glyph
+    because a glyph's contours do not overlap. An icon's do, constantly: an X is
+    two bars crossing, a plus is two, a no-entry sign is a bar over a ring. Under
+    even-odd every one of those comes out with its middle punched away, silently
+    and only where the shapes cross.
+
+    Non-zero is also what SVG means by default, so a drawing that looks right in
+    the program it was drawn in looks right here. A hole is still a hole: it is a
+    subpath wound the other way, which is what every drawing program writes.
+
+    Shape is (points, segments) internally, so this is the memory bound of the
+    whole tool - deliberately, because the alternative is a scanline fill with a
+    sorted active-edge list and this is nine lines.
+    """
+    y0 = ay[None, :]
+    y1 = by[None, :]
+    x0 = ax[None, :]
+    x1 = bx[None, :]
+
+    at_y = py[:, None]
+    at_x = px[:, None]
+
+    # A ray to +x. An edge counts once, at the end that is not on the ray, so a
+    # vertex shared by two edges is not counted twice.
+    up = (y0 <= at_y) & (y1 > at_y)
+    down = (y1 <= at_y) & (y0 > at_y)
+    active = up | down
+
+    denom = np.where(np.abs(y1 - y0) < 1e-12, 1e-12, y1 - y0)
+    crossing = active & (x0 + (at_y - y0) * (x1 - x0) / denom > at_x)
+
+    return (np.count_nonzero(up & crossing, axis=1)
+            - np.count_nonzero(down & crossing, axis=1)) != 0
+
+
+def rasterise(polygons, width, height, box, samples):
+    """Coverage in 0..1, by supersampling the winding rule above.
 
     Supersampled rather than analytic. An analytic scanline fill is more
     accurate and needs the polygons sorted, clipped and merged; this is a few
@@ -281,9 +313,8 @@ def rasterise(polygons, width, height, box, samples):
             xs = (np.arange(width) + (sx + 0.5) * step) / width * vw + vx
 
             gx, gy = np.meshgrid(xs, ys)
-            inside = msdf.winding_inside(gx.reshape(-1), gy.reshape(-1),
-                                         ax, ay, bx, by)
-            cover += inside.reshape(height, width).astype(np.float32)
+            lit = inside(gx.reshape(-1), gy.reshape(-1), ax, ay, bx, by)
+            cover += lit.reshape(height, width).astype(np.float32)
 
     return cover / float(samples * samples)
 
@@ -355,14 +386,46 @@ def icon_rgba(box, shapes, size, samples):
     return out
 
 
+def contour_area(edges):
+    """Twice the signed area a contour encloses. Sign is what is wanted."""
+    total = 0.0
+
+    for points, _colour in edges:
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            total += x0 * y1 - x1 * y0
+
+    return total
+
+
 def icon_msdf(box, shapes, size, px_range):
-    """The shape atlas's three distance fields for one icon.
+    """The shape sheet's three distance fields for one icon.
 
     The fills are read for whether a path is drawn at all and then thrown away.
     A shape icon has no colours: it has an outline, and the style sheet says
     what colour that outline is today. An icon in this folder with two fills in
     it is drawn as one silhouette, which is the honest answer rather than a
     guess about which colour was meant.
+
+    CONTOURS ARE COMBINED ONE AT A TIME, and this is the part that is not
+    obvious. A distance field built from every edge at once is wrong wherever
+    two contours OVERLAP: at the middle of an X the nearest edge belongs to a
+    bar the point is deep inside, and the field reports the small distance to
+    that edge with the sign of "inside" - which is right - but the three
+    channels were coloured on two different contours and their median comes out
+    of the wrong one. The visible result is a dark cross through the middle of
+    the X, and only there.
+
+    So each contour gets its own field and they are combined as solids: solids
+    unioned, which is the smaller signed distance, and holes cut out of the
+    result, which is the larger of it and the hole turned inside out. That is
+    ordinary constructive geometry and it is exact - the field of a union is the
+    union of the fields.
+
+    Which contours are holes is decided by winding, against the LARGEST contour.
+    SVG's non-zero rule does not privilege a direction: a drawing can be wound
+    entirely one way or entirely the other and mean the same picture, and only
+    the relative direction of an inner contour says it is a hole. The largest
+    contour is the outermost one in every icon anybody draws.
     """
     width, height, scale = icon_grid(box, size)
     vx, vy, _vw, _vh = box
@@ -381,8 +444,6 @@ def icon_msdf(box, shapes, size, px_range):
     for edges in contours:
         msdf.colour_contour(edges)
 
-    ax, ay, bx, by, mask = msdf.segments_of(contours)
-
     # Texel centres, in the drawing's coordinates. PAD texels of margin is a
     # shift of PAD/scale in those coordinates.
     xs = (np.arange(width) + 0.5 - PAD) / scale + vx
@@ -391,20 +452,49 @@ def icon_msdf(box, shapes, size, px_range):
     px = gx.reshape(-1)
     py = gy.reshape(-1)
 
-    dist = msdf.distances_to_segments(px, py, ax, ay, bx, by)
-    inside = msdf.winding_inside(px, py, ax, ay, bx, by)
+    areas = [contour_area(edges) for edges in contours]
+    outward = 1.0 if max(areas, key=abs) > 0.0 else -1.0
 
-    sign = np.where(inside, -1.0, 1.0)
+    solid = None
+    holes = []
+
+    for edges, area in zip(contours, areas):
+        ax, ay, bx, by, mask = msdf.segments_of([edges])
+
+        if not len(ax):
+            continue
+
+        distance = msdf.distances_to_segments(px, py, ax, ay, bx, by)
+        sign = np.where(inside(px, py, ax, ay, bx, by), -1.0, 1.0)
+
+        own = np.empty((len(px), 3), dtype=np.float64)
+
+        for channel in range(3):
+            bit = 1 << channel
+            selected = (mask & bit) != 0
+            nearest = (np.min(distance[:, selected], axis=1) if np.any(selected)
+                       else np.min(distance, axis=1))
+            own[:, channel] = sign * nearest
+
+        if area * outward >= 0.0:
+            solid = own if solid is None else np.minimum(solid, own)
+        else:
+            holes.append(own)
+
+    if solid is None:
+        return field
+
+    for hole in holes:
+        solid = np.maximum(solid, -hole)
+
     rng = px_range / scale
 
     for channel in range(3):
-        bit = 1 << channel
-        sel = (mask & bit) != 0
-        d = np.min(dist[:, sel], axis=1) if np.any(sel) else np.min(dist, axis=1)
-        norm = np.clip(0.5 - (sign * d) / rng, 0.0, 1.0)
+        norm = np.clip(0.5 - solid[:, channel] / rng, 0.0, 1.0)
         field[:, :, channel] = norm.reshape(height, width)
 
     return field
+
 
 
 # --- the atlases -----------------------------------------------------------
@@ -439,6 +529,41 @@ def sprite_name(relative):
     stem = os.path.splitext(relative)[0]
 
     return "icon-" + stem.replace(os.sep, "-").replace("/", "-").replace("_", "-")
+
+
+def choose_width(icons, limit):
+    """The power-of-two width that wastes least, up to the limit.
+
+    Not the limit itself. A handful of icons packed into the widest sheet
+    allowed makes one long row and a mostly empty texture, and the waste is
+    real memory - so the width is a result of the packing rather than an input
+    to it, and only the ceiling is a setting.
+    """
+    best = None
+
+    width = 64
+    while width <= limit:
+        try:
+            height = pack(icons, width)
+        except IconError:
+            width *= 2
+            continue
+
+        # Least area, and on a tie the squarest: several widths often waste
+        # exactly the same number of texels, and a long thin sheet is the worse
+        # of them - it mips down to a line.
+        score = (width * height, abs(width - height))
+
+        if best is None or score < best[0]:
+            best = (score, width, height)
+
+        width *= 2
+
+    if best is None:
+        raise IconError("no icon sheet up to %d texels wide fits these icons" % limit)
+
+
+    return best[1], best[2]
 
 
 def pack(icons, atlas_width):
@@ -512,14 +637,15 @@ def build_sheet(folder, kind, size, samples, atlas_width):
             "h": picture.shape[0],
         })
 
-    height = pack(icons, atlas_width)
+    width, height = choose_width(icons, atlas_width)
+    pack(icons, width)
     channels = 3 if kind == "msdf" else 4
 
     # Cleared to nought, and for the distance field that is a decision rather
     # than a default: one half is the value that means "exactly on the outline",
     # so an empty field painted with it draws a hairline everywhere two sprites
     # meet.
-    atlas = np.zeros((height, atlas_width, channels), dtype=np.float32)
+    atlas = np.zeros((height, width, channels), dtype=np.float32)
 
     for icon in icons:
         atlas[icon["y"]:icon["y"] + icon["h"],
@@ -623,8 +749,22 @@ def build(out_dir, rcss_path, size, samples, atlas_width, quiet=False):
 SQUARE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
           '<path fill="%s" d="M20 20 H80 V80 H20 Z"/></svg>')
 
+# The inner square is wound the other way round, which is what makes it a hole
+# under the non-zero rule - and what every drawing program writes.
 DONUT = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
-         '<path fill="#ffffff" d="M0 0 H100 V100 H0 Z M25 25 H75 V75 H25 Z"/></svg>')
+         '<path fill="#ffffff" d="M0 0 H100 V100 H0 Z M25 25 V75 H75 V25 Z"/></svg>')
+
+# Two bars crossing, wound the same way. Under even-odd the middle would be a
+# hole; under non-zero it is ink, which is what an X looks like.
+#
+# Diagonal, and that is not decoration: an axis-aligned plus does not reproduce
+# the distance-field artefact this fixture exists to catch. At a right-angled
+# crossing the nearest edges are all axis-aligned and the median survives; at a
+# diagonal one it does not. This is assets/icons/shape/close.svg, which is where
+# the artefact was first seen.
+CROSS = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+         '<path fill="#ffffff" d="M12.34 23.66 L76.34 87.66 L87.66 76.34 L23.66 12.34 Z'
+         ' M76.34 12.34 L12.34 76.34 L23.66 87.66 L87.66 23.66 Z"/></svg>')
 
 
 def _icon(text):
@@ -684,6 +824,16 @@ def selftest():
     assert rgba[rgba.shape[0] // 2, rgba.shape[1] // 2, 3] < 0.01, "the donut has no hole"
     assert rgba[PAD + 2, PAD + 2, 3] > 0.99, "the donut has no donut"
 
+    # And two shapes wound the same way overlap into ink rather than into a
+    # hole. This is the check that says the rule is non-zero and not even-odd,
+    # and it is the difference between a plus sign and a plus sign with its
+    # middle missing.
+    box, shapes = read_icon(_icon(CROSS))
+    crossed = icon_rgba(box, shapes, size, samples=4)
+
+    assert crossed[crossed.shape[0] // 2, crossed.shape[1] // 2, 3] > 0.99, \
+        "two bars crossing punched a hole in each other"
+
     assert PAD >= 2, "the margin is too thin to be worth having"
     assert rgba[0, 0, 3] < 0.01 and rgba[PAD - 2, PAD - 2, 3] < 0.01, \
         "a drawing that fills its viewBox reaches the corner of the sprite"
@@ -734,6 +884,31 @@ def selftest():
             spread = max(spread, float(max(texel) - min(texel)))
 
     assert spread > 0.01, "the three channels agree at a corner"
+
+    # The field fills by the same rule the picture does. Without this the shape
+    # sheet would draw an X with its middle cut out while the colour sheet drew
+    # it whole, and the two would disagree about the same file.
+    # A window rather than one texel, because the artefact this catches is a
+    # LINE: where two contours overlap, a field built from all their edges at
+    # once takes its median from the wrong contour, and what shows up is a dark
+    # hairline through the middle of the X. One sample in the centre walks
+    # straight past it.
+    crossed = icon_msdf(*read_icon(_icon(CROSS)), size, PX_RANGE)
+    half = crossed.shape[0] // 2
+    window = crossed[half - 3:half + 4, half - 3:half + 4]
+    medians = np.median(window, axis=2)
+
+    assert medians.min() > 0.9, \
+        "the field thins where two bars cross: %.3f at the worst texel" % medians.min()
+
+    # And a hole is cut out of the field rather than added to it. Without this
+    # the sheet would draw a solid disc where the picture has a ring, and the
+    # colour sheet would draw the ring - the two disagreeing about one file.
+    ring = icon_msdf(*read_icon(_icon(DONUT)), size, PX_RANGE)
+    half = ring.shape[0] // 2
+
+    assert np.median(ring[half, half]) < 0.1, "the field filled the donut's hole in"
+    assert np.median(ring[PAD + 2, PAD + 2]) > 0.9, "the field lost the donut"
 
     # --- the range is the shader's number, not ours -------------------------
     #

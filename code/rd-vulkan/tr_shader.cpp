@@ -2941,6 +2941,27 @@ static qboolean ParseShader( const char **text )
 			shader.liquidOverridden = qtrue;
 			continue;
 		}
+		// jkxDistanceField
+		//
+		// The material saying its image is not a picture but a signed distance
+		// field, and must be drawn with the shader that resolves one.
+		//
+		// This is how an icon sheet gets what a font atlas gets. The font's
+		// atlas is not registered from a material at all - the font loader
+		// makes it and flips the pipeline itself, because there is no file for
+		// a designer to write - but an icon sheet IS a named image a document
+		// asks for, and the answer to "how is this image drawn" belongs beside
+		// the image, in data, where somebody adding a second sheet can see what
+		// the first one said.
+		//
+		// The stage's own blend and colour are left alone. The field shader
+		// hands back the requested colour in rgb and the resolved coverage in
+		// alpha, so what to do with that alpha is the material's business and
+		// not this keyword's.
+		else if (!Q_stricmp(token, "jkxDistanceField")) {
+			shader.distanceField = qtrue;
+			continue;
+		}
 		// skip stuff that only the q3map needs
 		else if (!Q_stricmpn(token, "q3map", 5)) {
 			SkipRestOfLine(text);
@@ -5532,6 +5553,48 @@ static void FixZeroStretchAmplitude( void )
 	}
 }
 
+/*
+=================
+UseDistanceFieldPipeline
+
+jkxDistanceField: draw the first stage with the shader that resolves a signed
+distance field rather than the one that samples a picture.
+
+Here rather than inside BuildStagePipelines because it is not a property of the
+stage. The stage's blend, its colour source and its texture are all perfectly
+ordinary; what is unusual is what the texels MEAN, and only the material knows
+that.
+
+Only the first stage, because a field is one image and a second stage over it
+would be sampling the same texels as a picture - which is exactly the smear this
+keyword exists to avoid. A material that wants a second layer should draw it
+from a second material.
+=================
+*/
+static void UseDistanceFieldPipeline( int stage )
+{
+	Vk_Pipeline_Def def;
+
+	if ( !shader.distanceField || stage < 1 ) {
+		return;
+	}
+
+	vk_get_pipeline_def( stages[0].vk_pipeline[0], &def );
+
+	def.shader_type = TYPE_SINGLE_TEXTURE_MSDF;
+	def.face_culling = CT_TWO_SIDED;
+	def.vk_light_flags = 0;
+#ifdef USE_VK_PBR
+	def.vk_pbr_flags = 0;
+#endif
+
+	stages[0].vk_pipeline[0] = vk_find_pipeline_ext( 0, &def, qtrue );
+
+	// The two-dimensional pipeline is derived from that one, lazily, and a
+	// nought is what makes it derive again.
+	stages[0].vk_2d_pipeline = 0;
+}
+
 shader_t *FinishShader( void )
 {
 	qboolean	hasLightmapStage;
@@ -5582,6 +5645,8 @@ shader_t *FinishShader( void )
 	stages[0].tessFlags = TESS_RGBA0 | TESS_ST0;
 
 	BuildStagePipelines( stage );
+
+	UseDistanceFieldPipeline( stage );
 
 #ifdef USE_FOG_COLLAPSE
 	BuildFogCollapsePipelines( stage );

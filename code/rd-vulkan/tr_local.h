@@ -886,6 +886,10 @@ typedef struct shader_s {
 	liquidType_t	liquidOverride;
 	qboolean		liquidOverridden;
 
+	// jkxDistanceField: this material's image is a field, not a picture, and
+	// the first stage is drawn with the shader that resolves one.
+	qboolean		distanceField;
+
 	// A hand-built stand-in for light travelling through air: the beam under a
 	// lamp, the shaft through a window. It is ordinary brush geometry with an
 	// additive gradient stretched over it, and it is what volumetric fog is
