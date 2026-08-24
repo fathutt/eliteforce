@@ -785,6 +785,22 @@ typedef enum {
 	LIQUID_WATER,
 	LIQUID_SLIME,
 	LIQUID_LAVA,
+
+	// Water that FALLS, which is not the same surface with a different normal.
+	//
+	// Everything the still-water path computes is about a body of liquid seen
+	// from above: waves in the horizontal plane, absorption with depth, a
+	// caustic cast on the bottom, a sky reflection at grazing angles. A
+	// waterfall has none of those. It has a direction of travel down the face
+	// it clings to, ripples stretched along that direction, and nothing at all
+	// underneath it.
+	//
+	// Retail does not mark them and cannot be re-authored: textures/yavin/
+	// waterfall carries surfaceparm slick and four stages scrolling downward at
+	// four speeds, and no water contents anywhere. So this kind is reached by
+	// the material saying so - jkxLiquid fall - and the materials retail ships
+	// are named in a shader file of ours that adds nothing but the word.
+	LIQUID_FALL,
 } liquidType_t;
 
 typedef struct shader_s {
@@ -862,6 +878,13 @@ typedef struct shader_s {
 	// Which of this material's stages the liquid path takes over, and the rest
 	// are not drawn at all. See FindLiquidStage.
 	int				liquidStage;
+
+	// What the material said about itself with jkxLiquid, and whether it said
+	// anything. Two fields rather than a sentinel because LIQUID_NONE is a
+	// legitimate answer: "this is not a liquid, whatever its contents say" is
+	// how a map turns the path off for one surface.
+	liquidType_t	liquidOverride;
+	qboolean		liquidOverridden;
 
 	// A hand-built stand-in for light travelling through air: the beam under a
 	// lamp, the shaft through a window. It is ordinary brush geometry with an

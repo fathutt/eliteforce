@@ -2900,6 +2900,47 @@ static qboolean ParseShader( const char **text )
 			shader.lightVolumeOverride = ( atoi(token) != 0 ) ? 1 : -1;
 			continue;
 		}
+		// jkxLiquid <none|water|slime|lava|fall>
+		//
+		// The material saying which liquid it is, and that answer wins over
+		// every classifier - the surfaceparm contents here and the BSP's
+		// contents at load.
+		//
+		// It exists because of waterfalls. Retail marks a pool with surfaceparm
+		// water and marks a fall with nothing: textures/yavin/waterfall is four
+		// stages of one texture scrolling downward, surfaceparm slick, and no
+		// water contents at all. There is no rule in the data that separates it
+		// from a wet floor - q3map_material Water is on both, and on
+		// textures/common/caustic00 and textures/common/dark_yellow_dust as
+		// well, which are neither - so guessing would be wrong on two materials
+		// in every fourteen and silently.
+		//
+		// A word costs nothing and is right every time. Retail gets it from a
+		// shader file of ours that names retail's materials and adds this line;
+		// everything authored since can simply write it.
+		else if (!Q_stricmp(token, "jkxLiquid")) {
+			token = COM_ParseExt(text, qfalse);
+			if (!token[0]) {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: missing parameter for 'jkxLiquid' in shader '%s'\n", shader.name);
+				continue;
+			}
+			if (!Q_stricmp(token, "none"))
+				shader.liquidOverride = LIQUID_NONE;
+			else if (!Q_stricmp(token, "water"))
+				shader.liquidOverride = LIQUID_WATER;
+			else if (!Q_stricmp(token, "slime"))
+				shader.liquidOverride = LIQUID_SLIME;
+			else if (!Q_stricmp(token, "lava"))
+				shader.liquidOverride = LIQUID_LAVA;
+			else if (!Q_stricmp(token, "fall"))
+				shader.liquidOverride = LIQUID_FALL;
+			else {
+				CL_RefPrintf( PRINT_WARNING, "WARNING: unknown liquid '%s' in shader '%s'\n", token, shader.name);
+				continue;
+			}
+			shader.liquidOverridden = qtrue;
+			continue;
+		}
 		// skip stuff that only the q3map needs
 		else if (!Q_stricmpn(token, "q3map", 5)) {
 			SkipRestOfLine(text);
@@ -4727,7 +4768,9 @@ static void SetShaderSurfaceClass( void )
 	//
 	// Lava first, because a material is entitled to say more than one of these
 	// and the hottest answer is the one that decides what it looks like.
-	if ( shader.contentFlags & CONTENTS_LAVA )
+	if ( shader.liquidOverridden )
+		shader.liquidType = shader.liquidOverride;
+	else if ( shader.contentFlags & CONTENTS_LAVA )
 		shader.liquidType = LIQUID_LAVA;
 	else if ( shader.contentFlags & CONTENTS_SLIME )
 		shader.liquidType = LIQUID_SLIME;

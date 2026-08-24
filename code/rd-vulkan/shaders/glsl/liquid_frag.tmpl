@@ -97,6 +97,17 @@ vec3 WaveSum( vec2 p, float wavelength, float speed, float time )
 	return sum;
 }
 
+// How far the ripples on a fall are drawn out along the direction of travel, and
+// how fast the whole field slides down it at r_liquidWaveSpeed 1.
+//
+// The stretch is a coordinate scale: below one, features are longer along the
+// flow than across it. The rate is in map units per second, which is the unit
+// everything else here is in, and it is deliberately not tied to the wave speed
+// still water uses - a pond ripples, a fall travels, and one number cannot be
+// both.
+#define FALL_STRETCH	0.35
+#define FALL_RATE		140.0
+
 void main()
 {
 	float time      = u_global.liquid.x;
@@ -107,17 +118,71 @@ void main()
 	vec3  N = normalize( var_Normal );
 	vec3  V = normalize( var_ViewDir );
 
-	vec2 p = var_WorldPos.xy;
-	vec2 slope = WaveSum( p, wavelength, speed, time ).xy;
+	// WATER THAT FALLS is the same shader and a different surface.
+	//
+	// Everything below the wave field assumes a body of liquid seen from above:
+	// a thickness to be absorbed through, a bottom to cast a caustic on, a shore
+	// where the thickness runs out. A waterfall has none of those. What it has
+	// is a direction of travel down the face it clings to and ripples stretched
+	// along it, and one branch is the whole difference. A branch is uniform
+	// across a draw and costs nothing; a second pipeline would cost a second set
+	// of permutations and a second place to diverge.
+	bool isFall = ( u_global.liquidCaustic.z > 0.5 );
 
-	// The slope is a gradient in the plane; the normal of a height field is
-	// ( -dh/dx, -dh/dy, 1 ). Built against the surface's own normal so that this
-	// is not silently a floor-only path - a water face is horizontal in every
-	// map anyone has made, and code that assumes so stops working the first time
-	// somebody tilts one.
-	vec3 up      = N;
-	vec3 tangent = normalize( abs( up.z ) < 0.99 ? cross( vec3( 0.0, 0.0, 1.0 ), up ) : vec3( 1.0, 0.0, 0.0 ) );
-	vec3 bitangent = cross( up, tangent );
+	vec3 up = N;
+	vec3 tangent;
+	vec3 bitangent;
+	vec2 p;
+
+	if ( isFall ) {
+		// Down the slope, not down the world. The direction water runs on a
+		// surface is gravity with the part that pushes into the surface taken
+		// out - which on a vertical face is straight down, on an overhang leans
+		// out, and in a chute follows the chute. Written this way it is one
+		// expression instead of three cases, and the fixture is deliberately
+		// TILTED so that a version which just used world -Z would still look
+		// right and measure wrong.
+		vec3  down = vec3( 0.0, 0.0, -1.0 );
+		vec3  flow = down - up * dot( down, up );
+		float len  = length( flow );
+
+		// A horizontal face has no down-slope at all. Nothing should reach here
+		// - a fall is marked by hand - but a fixture or a map can put a flat
+		// surface under this flag, and a zero-length direction would be a NaN
+		// across the whole surface rather than a wrong picture.
+		flow = ( len > 0.001 ) ? flow / len
+			: normalize( cross( up, vec3( 1.0, 0.0, 0.0 ) ) );
+
+		bitangent = flow;
+		tangent   = cross( up, flow );
+
+		// Surface coordinates rather than world XY, because on a vertical face
+		// world XY barely changes down the fall and the wave field would be one
+		// stripe repeated.
+		//
+		// Stretched along the flow, which is what makes it read as falling
+		// rather than as a pond stood on its end: real falling water is drawn
+		// out into streaks by its own speed. And translated by time instead of
+		// letting each wave travel in its own direction - all of it moves one
+		// way, together, which is the other half of the same observation.
+		p = vec2( dot( var_WorldPos, tangent ),
+			dot( var_WorldPos, flow ) * FALL_STRETCH - time * speed * FALL_RATE );
+	} else {
+		// The slope is a gradient in the plane; the normal of a height field is
+		// ( -dh/dx, -dh/dy, 1 ). Built against the surface's own normal so that
+		// this is not silently a floor-only path - a water face is horizontal in
+		// every map anyone has made, and code that assumes so stops working the
+		// first time somebody tilts one.
+		tangent   = normalize( abs( up.z ) < 0.99 ? cross( vec3( 0.0, 0.0, 1.0 ), up ) : vec3( 1.0, 0.0, 0.0 ) );
+		bitangent = cross( up, tangent );
+
+		p = var_WorldPos.xy;
+	}
+
+	// A fall carries no travel of its own: every layer moves together, along the
+	// flow, and that motion is already in p.
+	vec2 slope = isFall ? WaveSum( p, wavelength, 0.0, 0.0 ).xy
+		: WaveSum( p, wavelength, speed, time ).xy;
 
 	vec3 Nw = normalize( up - ( tangent * slope.x + bitangent * slope.y ) * strength );
 
@@ -203,9 +268,15 @@ void main()
 	// distances actually measure. It is also the right quantity: a shallow pool
 	// seen at a grazing angle IS more opaque, because the light has further to
 	// go through it.
+	//
+	// A fall has none. There is no body of liquid between this surface and what
+	// is behind it - what is behind it is the rock the water runs down - so the
+	// distance to it is not a thickness, and reading it as one turns a waterfall
+	// against a wall into water that is infinitely shallow everywhere and drowns
+	// it in shore froth.
 	float thickness = 0.0;
 
-	if ( haveScene ) {
+	if ( haveScene && !isFall ) {
 		float bottomZ = c / ( texelFetch( scene_depth_texture, ivec2( gl_FragCoord.xy ), 0 ).r + b );
 
 		thickness = max( bottomZ - surfaceZ, 0.0 );
@@ -268,7 +339,13 @@ void main()
 	// the depth test, which is the same defect soft particles fixed for smoke.
 	float foam = 0.0;
 
-	if ( u_global.liquidBody.w > 0.0 && u_global.viewDepth.z > 0.5 ) {
+	// Not on a fall, and this is a gap rather than a decision: a waterfall DOES
+	// have froth, at the lip where it leaves the rock and at the foot where it
+	// lands, and neither of those is "where the body is thin". Both want the
+	// geometry to say where the surface begins and ends, which nothing here
+	// knows yet. Left off rather than approximated, because thickness under a
+	// fall is the distance to the wall behind it and would foam the whole face.
+	if ( u_global.liquidBody.w > 0.0 && u_global.viewDepth.z > 0.5 && !isFall ) {
 		foam = 1.0 - clamp( thickness / u_global.liquidBody.w, 0.0, 1.0 );
 
 		// Squared, so the band hugs the edge instead of washing half the pool

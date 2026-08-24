@@ -3544,7 +3544,16 @@ void RB_StageIteratorGeneric( void )
 			// rather than nominal, which is the same change that would let a
 			// mapper author them.
 			uniform_global.liquidCaustic[1] = 0.5f;
+
+			// Which liquid this is, for the one branch in the fragment shader.
+			//
+			// In a spare slot of a block that is already here rather than as a
+			// new member, and that is not laziness: a member added to the MIDDLE
+			// of a shared uniform block is not an error anywhere - every shader
+			// that reads the block still compiles, and every one of them reads
+			// the wrong offset from then on.
 			uniform_global.liquidCaustic[2] =
+				( tess.shader->liquidType == LIQUID_FALL ) ? 1.0f : 0.0f;
 			uniform_global.liquidCaustic[3] = 0.0f;
 
 			uniform_global.liquidRefract[0] = r_liquidRefract->value;

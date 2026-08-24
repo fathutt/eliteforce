@@ -972,7 +972,14 @@ static shader_t *ShaderForShaderNum( int shaderNum, const int *lightmapNum, cons
 	// as liquid - within one map, and only for a material the compiler already
 	// called water. Cheap to undo with r_liquids 0 if a map is ever found where
 	// it matters.
-	if ( r_liquids->integer && shader->liquidType == LIQUID_NONE ) {
+	//
+	// Never against a material that said so itself. jkxLiquid is how a map turns
+	// this path ON for a surface retail marked with nothing - a waterfall - and
+	// equally how it turns it OFF for one whose contents say water and which
+	// should not be shaded as any; a promotion here would overrule the second of
+	// those and leave the word looking broken.
+	if ( r_liquids->integer && !shader->liquidOverridden
+		&& shader->liquidType == LIQUID_NONE ) {
 		if ( dsh->contentFlags & CONTENTS_LAVA )
 			shader->liquidType = LIQUID_LAVA;
 		else if ( dsh->contentFlags & CONTENTS_SLIME )
@@ -3949,7 +3956,7 @@ agreeing with itself.
 */
 void R_ReportLiquids( void )
 {
-	int	counts[4] = { 0, 0, 0, 0 };
+	int	counts[5] = { 0, 0, 0, 0, 0 };
 	int	multiStage = 0;
 	int	notFirst = 0;
 	int	total = 0;
@@ -3968,7 +3975,7 @@ void R_ReportLiquids( void )
 
 		total++;
 
-		if ( shader->liquidType >= 0 && shader->liquidType < 4 ) {
+		if ( shader->liquidType >= 0 && shader->liquidType < 5 ) {
 			counts[shader->liquidType]++;
 		}
 
@@ -3994,10 +4001,10 @@ void R_ReportLiquids( void )
 		return;
 	}
 
-	Com_Printf( "liquid surfaces: %i water, %i slime, %i lava; %i multi-stage, "
-		"%i taking a stage other than the first\n",
+	Com_Printf( "liquid surfaces: %i water, %i slime, %i lava, %i falling; "
+		"%i multi-stage, %i taking a stage other than the first\n",
 		counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
-		multiStage, notFirst );
+		counts[LIQUID_FALL], multiStage, notFirst );
 }
 
 /*
