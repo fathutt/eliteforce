@@ -735,6 +735,40 @@ if(BuildRmlUi)
     set(RMLUI_FONT_ENGINE "none" CACHE STRING "" FORCE)
     set(RMLUI_TRACY_PROFILING OFF CACHE BOOL "" FORCE)
 
+    # SVG IS AN AUTHORING FORMAT HERE, NOT A RUNTIME ONE, and that was decided
+    # after wiring the runtime one up and looking at the numbers.
+    #
+    # RmlUi ships an SVG plugin. It builds - lunasvg and its plutovg are both
+    # MIT, both compile from a shallow clone with no system packages, and RmlUi
+    # is satisfied by the target rather than by find_package, so fetching
+    # lunasvg before it is fifteen lines. That was tried and it works.
+    #
+    # It is still the wrong tool for this interface. The plugin rasterises each
+    # document into its OWN texture at the element's CURRENT size, so one weapon
+    # icon in the head-up display, in an item list and on the datapad is three
+    # textures; the redesign has icons for weapons, items and force powers, so
+    # that is hundreds.
+    #
+    # The right shape is the one already written for fonts: an MSDF atlas. An
+    # icon is a glyph. tools/fontgen/msdf.py already builds those, the shader
+    # already exists, MSDF already scales like vector, it is ONE texture, the
+    # colour comes from the style rather than from the file - which is what makes
+    # an active, inactive and unavailable force power one icon rather than three -
+    # and nothing is rasterised at runtime at all. RmlUi's @spritesheet at-rule
+    # is the other half: named sprites inside one image, with a resolution the
+    # library scales from.
+    #
+    # So SVG is what an icon is drawn in and never what the game loads.
+    #
+    # OFF explicitly, not merely absent. The option is a cache entry, and a tree
+    # that was ever configured with it on keeps it on - removing the line that
+    # set it leaves RmlUi looking for a lunasvg that nothing fetches any more,
+    # and the error names a library the source no longer mentions. Measured on
+    # this tree, one configure after taking the fetch out. Same hazard the note
+    # about RMLUI_BACKEND in the migration document describes.
+    set(RMLUI_SVG_PLUGIN OFF CACHE BOOL "" FORCE)
+
+
     # Static, and put back afterwards. BUILD_SHARED_LIBS is a global that every
     # add_library() without an explicit type reads, so leaving it changed would
     # quietly change what the rest of this file builds.
