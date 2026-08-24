@@ -1,0 +1,65 @@
+<!-- Jedi Academy's main menu. See the note in rml/outcast/main.rml. -->
+<rml>
+<head>
+	<link type="text/rcss" href="../jkx.rcss"/>
+	<title>JKX menu</title>
+	<style>
+		/* The size of the context, explicitly - see the note in jkx.rcss about
+		   what happens without it. */
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14px;
+			color: #d8d8d8;
+			background-color: #060a10d0;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 80px;
+			top: 40px;
+			width: 480px;
+			height: 400px;
+		}
+
+		div#title
+		{
+			font-size: 20px;
+			color: #66ccff;
+			margin-bottom: 8px;
+		}
+
+		div.opt
+		{
+			padding: 1px 4px 1px 4px;
+			tab-index: auto;
+		}
+
+		div.opt:hover
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		div.opt:focus
+		{
+			background-color: #1d3a52;
+			color: #ffffff;
+		}
+	</style>
+</head>
+<body>
+	<div id="frame">
+		<div id="title">Jedi Academy</div>
+
+		<div class="opt" id="map_yavin1">New game</div>
+		<div class="opt" id="goto_load">Load game</div>
+		<div class="opt" id="goto_settings">Settings</div>
+		<div class="opt" id="quit">Quit</div>
+	</div>
+</body>
+</rml>

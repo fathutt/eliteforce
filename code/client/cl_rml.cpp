@@ -392,6 +392,61 @@ static void CL_RmlCollectRows( Rml::ElementDocument *doc )
 // A stack rather than one previous screen: menus nest - settings has controls
 // under it, and load has a confirmation - and one slot would send escape from
 // three levels down to the top in one step, silently.
+/*
+=================
+CL_RmlDocumentFor
+
+The document for THIS game, falling back to the one both games share.
+
+    rml/outcast/main.rml     if the file is there and this is Outcast
+    rml/main.rml             otherwise
+
+One binary runs two games whose menus do not look alike, and there are only two
+ways to arrange that: branch inside every document, or let the file name carry
+the answer. The file name is better for the reason the whole RmlUi move is
+better - what a screen looks like stops being code - and it is better for a
+second reason that matters more here: a screen the two games SHARE stays one
+file. Most of them will.
+
+Falls back rather than requiring both. A per-game copy exists where the two
+games disagree and nowhere else, so adding one is adding a file and removing one
+is removing a file.
+
+The prefix is a game name and not "jk2"/"jka", because com_game already spells it
+"outcast" and "academy" and a second spelling of the same fact is a second thing
+to get wrong.
+=================
+*/
+static const char *CL_RmlDocumentFor( const char *document )
+{
+	static char	path[MAX_QPATH];
+
+	if ( strncmp( document, "rml/", 4 ) != 0 ) {
+		return document;
+	}
+
+	Com_sprintf( path, sizeof( path ), "rml/%s/%s",
+		Com_IsOutcast() ? "outcast" : "academy", document + 4 );
+
+	// FS_ReadFile and not FS_FileExists, and the name is why this took a run.
+	//
+	// FS_FileExists asks one directory - the write path - and answers no for a
+	// file that is plainly there in base/. Every document this engine ships is
+	// there and not in the home path, so the per-game menus existed, were
+	// copied, were listed by ls, and were invisible to the only question the
+	// client asked about them.
+	//
+	// A name that reads as a general question and answers a narrow one is worth
+	// a note rather than a wrapper: the narrow question is the right one for
+	// savegames, which is what it was written for.
+	if ( FS_ReadFile( path, NULL ) > 0 ) {
+		return path;
+	}
+
+	return document;
+}
+
+
 static void CL_RmlGoto( const char *document )
 {
 	if ( rml_menu_depth < MAX_MENU_DEPTH ) {
@@ -621,8 +676,9 @@ static void CL_RmlRegisterElements( void )
 // One row, activated.
 //
 // The ids are a small vocabulary and every screen speaks it: "back" leaves,
-// "goto_<name>" opens rml/<name>.rml, "opt_<cvar>" cycles a setting, and the
-// two debug-view arrows step a range. A screen that wants none of these still
+// "goto_<name>" opens rml/<name>.rml, "map_<name>" starts a map, "quit" leaves
+// the game, "opt_<cvar>" cycles a setting, and the two debug-view arrows step a
+// range. A screen that wants none of these still
 // gets keyboard navigation, because navigation is about rows and not about what
 // the rows do.
 static void CL_RmlActivate( const char *id )
@@ -656,6 +712,33 @@ static void CL_RmlActivate( const char *id )
 	// full of waits, so a save clicked in the middle of one ran after the run
 	// had ended and wrote nothing. A person clicking Save means now, not after
 	// the rest of somebody else's buffer.
+	if ( !strcmp( id, "quit" ) ) {
+		Cbuf_ExecuteText( EXEC_INSERT, "quit\n" );
+		return;
+	}
+
+	// A MAP NAMED BY THE DOCUMENT, which is how a campaign starts.
+	//
+	// The old menu's "startgame" script held the answer in the engine -
+	//
+	//     Com_IsOutcast() ? "map kejim_post\n" : "map yavin1\n"
+	//
+	// - which is a fact about the two games' campaigns compiled into the client.
+	// It belongs in the screen that offers to start one, and now that a screen
+	// can be per-game there is somewhere for it to live.
+	//
+	// A map name and not an arbitrary command. These documents are ours, so the
+	// difference is not about trust; it is that "map_kejim_post" says what the
+	// row does when you read the file, and a general "run this" would not.
+	if ( !strncmp( id, "map_", 4 ) ) {
+		rml_menu_depth = 0;
+		rml_menu_navigating = qtrue;
+		Cvar_Set( "cl_rmlMenu", "" );
+
+		Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", id + 4 ) );
+		return;
+	}
+
 	if ( !strcmp( id, "disconnect" ) ) {
 		// Out of the map and back to the first screen. The menu goes first for
 		// the same reason it does on a load: what is behind it is about to be
@@ -1791,7 +1874,7 @@ static void CL_RmlMenu( void )
 		return;
 	}
 
-	rml_menu = rml_context->LoadDocument( want );
+	rml_menu = rml_context->LoadDocument( CL_RmlDocumentFor( want ) );
 
 	if ( !rml_menu ) {
 		Com_Printf( S_COLOR_RED "RmlUi: %s did not load\n", want );

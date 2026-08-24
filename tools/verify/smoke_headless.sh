@@ -590,6 +590,28 @@ if [ -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json ] &&
     export VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'
 fi
 
+# AN ORPHAN FROM A KILLED RUN IS NOT A COLLISION.
+#
+# Two lanes wanting one display at the same moment is a real conflict and the
+# check below is right to stop. A server left behind by a run somebody
+# interrupted is not: nothing is attached to it, and the next run of that lane
+# dies in two seconds with a message about somebody else. Three times in one
+# day, and each time the fix was one pkill that nobody could have guessed from
+# the message.
+#
+# So a server on this display with no lane behind it is cleared. "No lane behind
+# it" is decided by the process group: this script starts Xvfb in its own, so an
+# Xvfb whose group leader is gone belonged to a run that is gone.
+for pid in $( pgrep -f "Xvfb $DISPLAY_NUM " 2>/dev/null || true ); do
+    pgid=$( ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ' )
+
+    if [ -n "$pgid" ] && ! kill -0 "-$pgid" 2>/dev/null; then
+        echo "clearing an Xvfb left on $DISPLAY_NUM by a run that is gone" >&2
+        kill "$pid" 2>/dev/null || true
+        sleep 1
+    fi
+done
+
 Xvfb "$DISPLAY_NUM" -screen 0 ${JKX_SMOKE_SCREEN:-1280x720}x24 >/dev/null 2>&1 &
 XVFB_PID=$!
 sleep 2
@@ -3010,6 +3032,18 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # was being asked.
         echo "set cl_rmlMenu rml/main.rml"
         echo "wait 40"
+
+        # WHICH main.rml. One binary runs two games whose menus differ, and the
+        # document is chosen by the file that exists: rml/<game>/main.rml if
+        # there is one, rml/main.rml otherwise.
+        #
+        # Asked of the DOCUMENT rather than of the log, because "the right file
+        # was opened" and "the right screen is on the screen" are two claims and
+        # only the second one matters. The two games' menus differ in their
+        # title and in the map their first row starts, so both are read back.
+        echo "inspector_text title"
+        echo "inspector_text map_yavin1"
+        echo "inspector_text map_kejim_post"
         echo "screenshot_tga jkx_set_main"
         echo "wait 20"
 
@@ -3041,6 +3075,24 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
             echo "inspector_rect opt_r_shadowMapPCF"
             echo "inspector_rect opt_r_bloom"
         fi
+        # THE POINTER PARKED SOMEWHERE THAT IS NOT A ROW, before the pair.
+        #
+        # The click that opened this screen left the pointer where the previous
+        # screen's row was, and on this screen that lands on some row and hovers
+        # it. Then the click below moves the hover as well as the value, two
+        # rows change, and a check that says "one row changed" fails for a
+        # reason that has nothing to do with the screen being wrong.
+        #
+        # It surfaced when the main menu gained a row: goto_settings moved down
+        # by eighteen units, the pointer landed on the row below the one it used
+        # to, and a lane that had been green for a week reported that clicking a
+        # setting changed 17356 pixels outside its row. The lane was right both
+        # times; what it was measuring included the mouse.
+        #
+        # The title is not a row and activating it does nothing, which is what
+        # makes it the right place to leave the pointer.
+        echo "inspector_click title"
+        echo "wait 10"
         echo "screenshot_tga jkx_set_a"
         echo "wait 20"
         echo "inspector_click opt_r_shadowMap"
@@ -3094,19 +3146,37 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "screenshot_tga jkx_set_back"
         echo "wait 20"
 
-        # And out by KEYBOARD, on a screen that has no settings list at all.
+        # ENTER MEANS WHAT A CLICK MEANS, on a screen with no settings list.
         #
-        # The menu is two hand-written rows in a file; nothing in the client
-        # knows they exist. Two presses walk to the second of them and Enter
-        # activates it, which is the same path a click takes - so this says the
-        # rows come from the DOCUMENT and that clicking and Enter mean the same
-        # thing. It replaces a second escape, which proved neither.
-        # UP, not two downs. Up from nowhere wraps to the LAST row, which is
-        # the way out of every screen here - so this step survives a row being
-        # added to the menu, and one was added between writing it and running
-        # it, which is how the point got made.
-        echo "inspector_key up"
+        # The menu is rows in a file; nothing in the client knows they exist.
+        # Two presses walk to the second row and Enter activates it, which is
+        # the same path a click takes - so this says the rows come from the
+        # DOCUMENT and that the keyboard and the pointer agree.
+        #
+        # NAMED ROWS, not "the last one". This used to press up, which wraps to
+        # the bottom row, on the reasoning that the way out is always last. That
+        # was true of a test screen with a Close row on it and stopped being true
+        # the moment the main menu became a real one: the bottom row is Quit now,
+        # and the lane pressed it and the engine did exactly as it was told,
+        # thirteen seconds into a seventy-second run.
+        #
+        # Down twice lands on Load game whatever is above it, and where it lands
+        # is checked rather than assumed - the line the engine prints names the
+        # document that opened.
+        echo "inspector_key down"
+        echo "wait 10"
+        echo "inspector_key down"
+        echo "wait 10"
         echo "inspector_key enter"
+        echo "wait 30"
+
+        # And back out the way it came in. Two escapes, because Enter went one
+        # screen deeper: the first has to land on the menu and the second has to
+        # leave it, and the frame after them is compared against the frame from
+        # before any screen was ever shown.
+        echo "inspector_key escape"
+        echo "wait 30"
+        echo "inspector_key escape"
         echo "wait 30"
         echo "screenshot_tga jkx_set_d"
         echo "wait 20"
@@ -4810,7 +4880,12 @@ change, or something outside it did"
     require 'inspector_key: down'
     require 'inspector_key: enter'
     require 'inspector_key: escape'
-    require 'RmlUi: showing rml/main.rml, 3 row(s)'
+    # FOUR ROWS, and the number moving is the point of having it: this menu is
+    # built from a file, so a row appearing or vanishing is a change to an asset
+    # that nothing else in this run would notice. It was three while the main
+    # screen was a stand-in with a Close row on it; it is New game, Load game,
+    # Settings and Quit now.
+    require 'RmlUi: showing rml/main.rml, 4 row(s)'
 
     SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_main.tga"
     SET_BACK="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_back.tga"
@@ -4927,6 +5002,11 @@ too small to hold a level"
     # The menu was left by keyboard. The frame after it has to be the frame from
     # before any screen was ever shown - not merely "different from the menu",
     # which a screen that half tore itself down would also satisfy.
+    # Enter opened the row the keyboard was on, and the row named a document.
+    # Without this the two escapes below could be leaving a menu that Enter had
+    # never left at all.
+    require 'RmlUi: showing rml/load.rml'
+
     if [ ! -f "$SET_D" ]; then
         report "the screen was not photographed after it was left"
     elif ! python3 "$HERE/tga_diff_where.py" "$MENU_BEFORE" "$SET_D" \
@@ -6833,6 +6913,24 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
+if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+    # THE MENU IS THIS GAME'S. See the note beside inspector_text in the config.
+    #
+    # Both directions, in one lane, by running it twice with com_game set
+    # differently - which is what smokejo does for everything else. Here the
+    # expectations swap places, so the check is written once and reads the game
+    # out of the same variable the run was started with.
+    if [ "$COM_GAME" = "outcast" ]; then
+        require 'inspector_text: title says "Jedi Outcast"'
+        require 'inspector_text: map_kejim_post says "New game"'
+        require 'inspector_text: no element "map_yavin1"'
+    else
+        require 'inspector_text: title says "Jedi Academy"'
+        require 'inspector_text: map_yavin1 says "New game"'
+        require 'inspector_text: no element "map_kejim_post"'
+    fi
+fi
+
 if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
     # THE LABEL CAME FROM THE FILE. Nothing else can produce these words - the
     # binary says "vsync" - so this line is the whole of "the new interface is

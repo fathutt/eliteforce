@@ -17,7 +17,15 @@ function(jkx_add_rml TARGET_NAME)
     set(RML_SRC "${CMAKE_SOURCE_DIR}/assets/rml")
     set(RML_DST "${JKX_GAME_DATA_DIR}/rml")
 
-    file(GLOB RML_FILES "${RML_SRC}/*.rml" "${RML_SRC}/*.rcss")
+    # RECURSIVE, and the relative path is kept.
+    #
+    # A document can be per-game - rml/outcast/main.rml is Outcast's main menu
+    # and rml/main.rml is what both games use where they agree - so the tree
+    # under assets/rml has a shape now, and flattening it here would collapse
+    # two menus onto one name.
+    file(GLOB_RECURSE RML_FILES
+        RELATIVE "${RML_SRC}"
+        "${RML_SRC}/*.rml" "${RML_SRC}/*.rcss")
 
     if(NOT RML_FILES)
         message(STATUS "RmlUi: no documents in assets/rml")
@@ -25,8 +33,8 @@ function(jkx_add_rml TARGET_NAME)
     endif()
 
     set(COPIED "")
-    foreach(SRC ${RML_FILES})
-        get_filename_component(NAME "${SRC}" NAME)
+    foreach(NAME ${RML_FILES})
+        set(SRC "${RML_SRC}/${NAME}")
         set(DST "${RML_DST}/${NAME}")
         add_custom_command(
             OUTPUT "${DST}"
