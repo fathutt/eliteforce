@@ -2684,7 +2684,8 @@ elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/jkx" >/dev/null
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/pool_floor --fall jkx/waterfall >/dev/null
+        --shader jkx/pool_floor \
+        --fall "${JKX_SMOKE_FALL_SHADER:-jkx/waterfall}" >/dev/null
 
 elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
@@ -6677,7 +6678,19 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     # that is the whole reason it needed a word - so if the word stopped being
     # read, this line is the only thing between the lane and a silent pass on a
     # frame that looks like water because the material under it is blue.
-    require 'liquid surfaces: 0 water, 0 slime, 0 lava, 1 falling'
+    # Two shapes of the same claim, because there are two ways a fall is known.
+    #
+    # With jkxLiquid the material says it, and the surface has no water contents
+    # at all - which is retail's textures/yavin/waterfall. Without it the
+    # material is an ordinary water surface and the RENDERER says it, from the
+    # normal - which is retail's textures/common/Water_Yavin2, the one on yavin1.
+    # The second is why this line has a shape at all: the lane that only ran the
+    # first stayed green with the geometric half deleted.
+    if [ -n "${JKX_SMOKE_FALL_SHADER:-}" ]; then
+        require 'liquid surfaces: 1 water, 0 slime, 0 lava, 0 falling'
+    else
+        require 'liquid surfaces: 0 water, 0 slime, 0 lava, 1 falling'
+    fi
 
     missing=""
     for f in "$foff" "$fsa" "$fsb" "$fra" "$frb" "$ffo"; do
@@ -6714,7 +6727,16 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         # is the clock and not the flow - which is exactly the mistake the still
         # water lane made once and passed with the effect switched off in both
         # frames.
-        if ! python3 "$HERE/tga_distinct.py" --want 1 "$fsa" "$fsb"; then
+        # Bounded rather than identical, for the reason written beside the foam
+        # check: two frames of this scene differ by one level over thousands of
+        # pixels whatever is drawn, because the auto-exposure adapts in real
+        # milliseconds. An equality here passed in isolation and failed under a
+        # full run, which is the worst kind of check - it does not report a
+        # defect, it reports how busy the machine was.
+        #
+        # Still a control. The thing it has to exclude is a surface animating on
+        # the clock, and that moves thousands of pixels by tens of levels.
+        if ! python3 "$HERE/tga_diff_where.py" "$fsa" "$fsb" "0.0,0.0,1.0,1.0" 0 200 --threshold 12; then
             report "with r_liquidWaveSpeed 0 two frames of the fall differ, so something in this picture moves on its own and the flow measurement below cannot mean what it says"
         fi
 
@@ -6730,7 +6752,18 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         # own threshold and paints the face white; the fall branch has no
         # thickness at all and does not change. So the frame with foam turned up
         # has to be the same picture as the frame without it.
-        if ! python3 "$HERE/tga_distinct.py" --want 1 "$fsa" "$ffo"; then
+        # A COUNT WITH A CEILING, not an equality, and the reason is measured:
+        # two frames of this scene taken at different moments differ by one level
+        # over about nine thousand pixels whatever is drawn on them. That is the
+        # auto-exposure settling - it adapts in real milliseconds and the frames
+        # either side of the running pair are not equally bright - and demanding
+        # an identical picture across it fails on a build with nothing wrong.
+        #
+        # The mutation this has to catch is not subtle: the still branch paints
+        # the whole face white, which is tens of thousands of pixels moving by
+        # more than a hundred levels. A ceiling of a thousand pixels at a
+        # threshold of twelve sits between the two by three orders of magnitude.
+        if ! python3 "$HERE/tga_diff_where.py" "$fsa" "$ffo" "0.0,0.0,1.0,1.0" 0 1000 --threshold 12; then
             report "turning r_liquidFoam up to 4096 changed the falling surface, so it is being drawn by the still-water branch: shore froth is a property of a body of liquid with a bottom, and a fall has neither"
         fi
 

@@ -127,7 +127,31 @@ void main()
 	// along it, and one branch is the whole difference. A branch is uniform
 	// across a draw and costs nothing; a second pipeline would cost a second set
 	// of permutations and a second place to diverge.
-	bool isFall = ( u_global.liquidCaustic.z > 0.5 );
+	// WHICH SURFACES FALL IS GEOMETRY, not a material property, and finding that
+	// out is what the user's own waterfall taught.
+	//
+	// The fall on yavin1 is textures/common/Water_Yavin2, and it carries
+	// surfaceparm water like any pool. So it was already a liquid, already had
+	// its decorative stages dropped, and was still wrong - because it is a
+	// VERTICAL sheet being shaded by a path that assumes a body of water seen
+	// from above. The recognition problem was never "is this a liquid"; it was
+	// "which way is this one facing".
+	//
+	// Asked here rather than at load, and per fragment rather than per surface,
+	// because a material is used on more than one brush: the same Water_Yavin2
+	// is the fall AND the pool it lands in, and a flag on the shared material
+	// would have to pick one of them. The normal is already interpolated and in
+	// hand; the branch it selects is uniform over any flat surface, so it costs
+	// what a constant costs.
+	//
+	// Half, which is sixty degrees off horizontal. Not a tuned number: it is far
+	// enough from level that no pool reaches it - the fixture's tilted pool sits
+	// at 0.95 - and far enough from vertical that a steep chute still counts.
+	//
+	// The material can still say so outright, and that is not redundant: retail
+	// marks textures/yavin/waterfall with no water contents at all, so it takes
+	// jkxLiquid to be a liquid in the first place.
+	bool isFall = ( u_global.liquidCaustic.z > 0.5 ) || ( abs( N.z ) < 0.5 );
 
 	vec3 up = N;
 	vec3 tangent;

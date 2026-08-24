@@ -782,6 +782,40 @@ jkx/waterfall
 	}
 }
 
+// THE SAME FALL, marked the way retail actually marks the one on yavin1.
+//
+// textures/common/Water_Yavin2 is the sheet the user was looking at, and it
+// carries surfaceparm water like any pool - three stages, cull twosided, and
+// water contents. So it was already a liquid and was still wrong, because a
+// vertical sheet was being shaded by a path that assumes a body of water seen
+// from above. Nobody has to say "this one falls": the surface is steep and the
+// renderer can see that.
+//
+// This material exists because the lane next door could not. Its fixture wears
+// jkxLiquid fall, so killing the geometric half of the test left the lane green
+// - measured, by mutation - and the half that fixes retail was covered by
+// nothing. Same geometry, no keyword, water contents instead.
+jkx/water_steep
+{
+	surfaceparm water
+	surfaceparm nonsolid
+	surfaceparm trans
+	cull twosided
+	{
+		map $whiteimage
+		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+		rgbGen const ( 0.10 0.30 0.50 )
+		alphaGen const 0.8
+		tcMod scroll 0 -1
+	}
+	{
+		map $whiteimage
+		blendFunc GL_ONE GL_ONE
+		rgbGen const ( 0.05 0.05 0.05 )
+		tcMod scroll 0 -0.25
+	}
+}
+
 // The bottom of the pool, and it exists because a flat floor cannot show
 // refraction.
 //
