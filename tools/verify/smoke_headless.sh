@@ -3626,6 +3626,22 @@ fi
     echo "inspector_rect opt_r_shadowMap"
     echo "wait 20"
     echo "toggleconsole"
+    # AND THE CONSOLE GOING AWAY, asked for the same way it was asked for while
+    # it was up.
+    #
+    # This shipped, in 0.2.1, and it was not a rendering defect: the teardown
+    # that drops the document sat BELOW CL_RmlFrame's early return, and that
+    # return fires in exactly the state a shut console leaves behind - so
+    # rml_console stayed non-NULL forever, CL_RmlWantsMouse kept answering yes,
+    # and CL_MouseEvent swallowed every motion event in the game. The mouse was
+    # dead from the first time anyone pressed the tilde key until they quit.
+    #
+    # No frame could have caught it. The console was shut, so the pictures on
+    # either side of the bug are identical. What differs is whether the document
+    # is still there when nobody asked for it, and the document can be asked.
+    echo "wait 40"
+    echo "inspector_rect input"
+    echo "wait 10"
 } > "$RUN/base/jkx_console.cfg"
 
 CONSOLE_STEP=( +exec jkx_console.cfg +wait 90 )
@@ -4229,6 +4245,18 @@ EOF
     # passes on a panel showing everything or nothing.
     require 'inspector_rect: opt_r_swapInterval at'
     require 'inspector_rect: no element "opt_r_shadowMap"'
+
+    # ONCE, not twice. See the note beside the second ask in jkx_console.cfg.
+    #
+    # The input line is asked for while the console is open and again after it
+    # has been shut. The first ask has to answer - that is the require above -
+    # and the second must not, whether the reply is "no document is up" or, on
+    # the lane that keeps the inspector up, "no element". Counting is what
+    # spans both: a console that failed to tear itself down answers twice.
+    inputs=$(grep -c 'inspector_rect: input at' "$RUN/run.log" || true)
+    if [ "$inputs" -ne 1 ]; then
+        report "the console's input line answered $inputs times, wanted 1 - it is asked for once while the console is open and once after it is shut, and the second answer means the document outlived the console (which is what killed the mouse in 0.2.1)"
+    fi
 fi
 require 'Wrote screenshots/jkx_wiped.tga'
 

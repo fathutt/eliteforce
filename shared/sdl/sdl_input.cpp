@@ -1017,9 +1017,23 @@ void IN_Frame (void) {
 	// If not DISCONNECTED (main menu) or ACTIVE (in game), we're loading
 	loading = (qboolean)( cls.state != CA_DISCONNECTED && cls.state != CA_ACTIVE );
 
-	if( !cls.glconfig.isFullscreen && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE ) )
+	// THE CONSOLE LETS THE MOUSE GO, unless the console has something to click.
+	//
+	// Dropping the mouse when the console comes down is right for a console that
+	// is a wall of text: the pointer is free for the desktop while you read.
+	// It is wrong for this one. The console is a document now with a drawer of
+	// settings down its right hand edge, every row of which is clicked - and a
+	// panel whose rows do not respond to the pointer looks broken rather than
+	// looking ungrabbed.
+	//
+	// Found the only way it could be: the panel was built, the rows highlighted
+	// on hover in the bench's synthetic clicks, and on a real machine the
+	// pointer did not move at all. Nothing was wrong downstream; the motion
+	// never arrived, because SDL was not being asked for it.
+	if( !cls.glconfig.isFullscreen && ( Key_GetCatcher( ) & KEYCATCH_CONSOLE )
+		&& !CL_ConsoleWantsMouse() )
 	{
-		// Console is down in windowed mode
+		// Console is down in windowed mode, and it is the old one
 		IN_DeactivateMouse( );
 	}
 	else if( !cls.glconfig.isFullscreen && loading && !cls.cursorActive )

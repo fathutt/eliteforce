@@ -396,6 +396,16 @@ void Con_ClearNotify (void);
 void Con_RunConsole (void);
 void Con_DrawConsole (void);
 
+// Whether the console being down still wants the mouse held.
+//
+// Asked by the platform layer, which grabs and releases it, and answered here
+// because the reason is the client's: a console that is a wall of text should
+// let the pointer go, and one with a drawer of settings down its edge must not.
+// Phrased as a question about the CONSOLE rather than about RmlUi so that the
+// platform is not made to know which interface library drew it.
+qboolean	CL_ConsoleWantsMouse( void );
+
+
 // What the console IS, for somebody else to draw. See the block in
 // cl_console.cpp.
 float		Con_DisplayFrac( void );

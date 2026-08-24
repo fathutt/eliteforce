@@ -159,11 +159,19 @@ static qboolean					rml_console_tried;
 // anyway.
 #define CON_RML_ROWS 40
 
-// How wide the drawer is, in the 640x480 the document is laid out in. Here and
-// in console.rml both, because the client slides it and the style sheet sizes
-// it, and a value that lived in only one of the two would have the panel arrive
-// somewhere other than where it stops.
-#define CON_RML_PANEL_WIDTH 192
+// The console's two sizes, IN REAL PIXELS rather than in the units the document
+// is laid out in.
+//
+// The document is 640x480 and drawn into the fitted frame, so a size written in
+// the style sheet is a size in FRAME units, and the same number is a different
+// number of pixels on every monitor. Twelve of them read as twelve on the bench
+// at 1280x720 and as forty-eight on a 2560-wide screen, which is what a person
+// saw and reasonably called four times too big.
+//
+// So both are worked out per frame from the resolution, and the style sheet
+// says its own sizes in ems so that they follow.
+#define CON_RML_TEXT_PIXELS 16
+#define CON_RML_PANEL_PIXELS 300
 
 // Which tab of the drawer is showing. A panel of a dozen rows was read at a
 // glance; a panel meant to carry every setting this engine has is a wall unless
@@ -1083,6 +1091,33 @@ static void CL_RmlConsole( void )
 	const float height = Con_DisplayFrac();
 	const float open = Con_OpenFraction();
 
+	// SIXTEEN REAL PIXELS, whatever the monitor is.
+	//
+	// The document is laid out in 640x480 and drawn into the fitted frame, so a
+	// size written in the style sheet is a size in FRAME units and the same
+	// number is a different number of pixels on every screen. Twelve of them
+	// read as twelve on the bench, which draws at 1280x720, and as forty-eight
+	// on a 2560-wide monitor - which is what a person saw and reasonably called
+	// four times too big.
+	//
+	// So the number is worked out here rather than written there. The frame is
+	// four units wide for every three of height, and 640 of them across it, so
+	// one frame unit is (height * 4 / 3) / 640 real pixels.
+	//
+	// It is set on the body and inherited, so a rule that wants to be bigger or
+	// smaller says so in ems in the style sheet and stays right on every screen.
+	const float frameWidth = (float)cls.glconfig.vidHeight * ( 4.0f / 3.0f );
+	const float unitsPerPixel = ( frameWidth > 0.0f ) ? ( 640.0f / frameWidth ) : 1.0f;
+
+	rml_console->SetProperty( "font-size",
+		va( "%.2fpx", (float)CON_RML_TEXT_PIXELS * unitsPerPixel ) );
+
+	// And the drawer, for the same reason and by the same arithmetic. Left as a
+	// number of frame units it would be a fixed FRACTION of the screen - thirty
+	// per cent of it - and thirty per cent of a wide monitor holding
+	// sixteen-pixel text is mostly empty drawer.
+	const float panelWidth = (float)CON_RML_PANEL_PIXELS * unitsPerPixel;
+
 	Rml::Element *box = rml_console->GetElementById( "console" );
 
 	if ( box )
@@ -1091,16 +1126,15 @@ static void CL_RmlConsole( void )
 
 		// And its right edge follows the drawer, so a line of text never runs
 		// underneath the panel while the panel is still on its way in.
-		box->SetProperty( "right",
-			va( "%.2fpx", (float)CON_RML_PANEL_WIDTH * open ) );
+		box->SetProperty( "right", va( "%.2fpx", panelWidth * open ) );
 	}
 
 	Rml::Element *panel = rml_console->GetElementById( "panel" );
 
 	if ( panel )
 	{
-		panel->SetProperty( "right",
-			va( "%.2fpx", -(float)CON_RML_PANEL_WIDTH * ( 1.0f - open ) ) );
+		panel->SetProperty( "width", va( "%.2fpx", panelWidth ) );
+		panel->SetProperty( "right", va( "%.2fpx", -panelWidth * ( 1.0f - open ) ) );
 	}
 
 	Rml::Element *scrollback = rml_console->GetElementById( "scrollback" );
@@ -1460,6 +1494,11 @@ void CL_RmlRendererLost( void )
 CL_RmlWantsMouse
 =================
 */
+qboolean CL_ConsoleWantsMouse( void )
+{
+	return CL_RmlWantsMouse();
+}
+
 qboolean CL_RmlConsoleShown( void )
 {
 	return ( rml_console != NULL ) ? qtrue : qfalse;
@@ -1748,6 +1787,26 @@ void CL_RmlFrame( void )
 	// install missing base/rml gets the old console and a line saying so.
 	const qboolean wantConsole = ( Con_DisplayFrac() > 0.0f ) ? qtrue : qfalse;
 
+	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
+	// placement is the whole of a defect that made the game unplayable.
+	//
+	// The teardown used to be at the bottom, beside the code that shows it. But
+	// the state it has to run in - the console shut and nothing else wanting
+	// RmlUi - is exactly the state the return below fires on, so it never ran.
+	// rml_console stayed non-NULL for the rest of the session, CL_RmlWantsMouse
+	// went on answering yes, and CL_MouseEvent went on handing every mouse
+	// movement to a document that was not on screen. Open the console once and
+	// the view never turned again.
+	//
+	// The lesson is not about consoles. Cleanup put next to the thing it cleans
+	// up reads well and runs in the wrong place: it belongs where the condition
+	// it depends on is still true.
+	if ( !wantConsole && rml_console ) {
+		rml_console->Close();
+		rml_console = NULL;
+		rml_console_tried = qfalse;
+	}
+
 	if ( !rml_active || ( !wantTest && !wantInspector && !wantMenu && !wantConsole ) ) {
 		return;
 	}
@@ -1802,10 +1861,6 @@ void CL_RmlFrame( void )
 	// the next gets the panel without a restart.
 	if ( wantConsole ) {
 		CL_RmlConsole();
-	} else if ( rml_console ) {
-		rml_console->Close();
-		rml_console = NULL;
-		rml_console_tried = qfalse;
 	}
 
 	// The virtual screen, not the window: everything this renderer's 2D path
@@ -1825,6 +1880,7 @@ void CL_RmlFrame( void )
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlConsoleShown( void ) { return qfalse; }
+qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }

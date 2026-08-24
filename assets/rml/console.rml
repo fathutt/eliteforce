@@ -9,7 +9,12 @@
 			height: 100%;
 
 			font-family: ergoec;
-			font-size: 12px;
+
+			/* The size is set from the client, in real pixels, because the
+			   same number here is a different number of pixels on every
+			   monitor - see the note beside SetProperty("font-size") in
+			   cl_rml.cpp. Everything below says its size in ems so that it
+			   follows. */
 			color: #d8d8d8;
 		}
 
@@ -27,7 +32,8 @@
 			position: absolute;
 			left: 0;
 			top: 0;
-			right: 192px;
+			/* The right edge follows the drawer, set from the client. */
+			right: 0;
 			height: 50%;
 			background-color: #0b0f14f0;
 			border-bottom-width: 1px;
@@ -102,8 +108,9 @@
 			right: 0;
 			top: 0;
 			bottom: 0;
-			width: 192px;
-			padding: 6px;
+			/* Width is set from the client, in real pixels - see the note
+			   beside CON_RML_PANEL_PIXELS. */
+			padding: 0.4em;
 			background-color: #0b0f14f0;
 			border-left-width: 1px;
 			border-color: #3c4650;
@@ -112,7 +119,7 @@
 
 		div#title
 		{
-			font-size: 14px;
+			font-size: 1.15em;
 			color: #66ccff;
 			margin-bottom: 4px;
 		}
@@ -175,7 +182,7 @@
 		div#footnote
 		{
 			margin-top: 4px;
-			font-size: 10px;
+			font-size: 0.85em;
 			color: #6b7684;
 		}
 
