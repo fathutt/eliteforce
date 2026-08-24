@@ -50,6 +50,25 @@ typedef struct {
 int					UI_OptionCount( void );
 const uiOption_t	*UI_OptionAt( int index );
 
+// THE SAME THREE THINGS, TRANSLATED.
+//
+// The literals in the table are English and stay there, because they are the
+// fallback: a screen whose string files are missing has to read in English
+// rather than go blank. "Not translated" and "broken" looking the same is the
+// defect this whole area keeps producing.
+//
+// The key is DERIVED from the cvar name rather than written next to the label,
+// and that is the point of doing it this way. A key column is a second thing to
+// keep in step with the first, and check_cvars already guarantees the cvar name
+// is unique and means one thing - so the name a translator writes against is
+// the name the setting has:
+//
+//     JKX_OPT_R_SHADOWMAP        the label
+//     JKX_OPT_R_SHADOWMAP_1      the name of its second value
+//     JKX_GROUP_LIGHTING         the heading and the tab
+const char			*UI_OptionLabel( const uiOption_t *opt );
+const char			*UI_GroupLabel( const char *group );
+
 // The name of a setting's current value, or the value itself when the setting
 // has no names for its values.
 const char			*UI_OptionValueLabel( const uiOption_t *opt );

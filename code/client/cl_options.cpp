@@ -12,6 +12,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_options.h"
+#include "../qcommon/stringed_ingame.h"
 
 // The list. Order is the order a screen shows them in, and the groups are
 // contiguous rather than sorted at display time - a table that reads top to
@@ -222,6 +223,49 @@ above, and showing the number is the right way to report them - a row reading
 setting is 3 is a row that lies quietly.
 =================
 */
+/*
+=================
+UI_Text
+
+A string from the table if there is one, and the English written here if not.
+
+SE_HasString rather than a test on the returned text, because a miss and an
+empty entry are the same answer from SE_GetString - which would turn a key
+somebody has translated to nothing into a silent fallback to English, and a
+translator would have no way to tell that from the key never being read.
+=================
+*/
+static const char *UI_Text( const char *key, const char *fallback )
+{
+	if ( !key || !key[0] ) {
+		return fallback;
+	}
+
+	return SE_HasString( key ) ? SE_GetString( key ) : fallback;
+}
+
+
+const char *UI_OptionLabel( const uiOption_t *opt )
+{
+	if ( !opt ) {
+		return "";
+	}
+
+	return UI_Text( va( "JKX_OPT_%s", Q_strupr( va( "%s", opt->cvar ) ) ),
+		opt->label );
+}
+
+
+const char *UI_GroupLabel( const char *group )
+{
+	if ( !group || !group[0] ) {
+		return group;
+	}
+
+	return UI_Text( va( "JKX_GROUP_%s", Q_strupr( va( "%s", group ) ) ), group );
+}
+
+
 const char *UI_OptionValueLabel( const uiOption_t *opt )
 {
 	const char *current = Cvar_VariableString( opt->cvar );
@@ -243,7 +287,12 @@ const char *UI_OptionValueLabel( const uiOption_t *opt )
 		}
 
 		if ( UI_ListWord( opt->valueLabels, i, label, sizeof( label ) ) ) {
-			return label;
+			// By INDEX rather than by the English word, because the English
+			// word is what is being replaced: keying on it would mean a
+			// translation stops working the moment somebody rewords the table,
+			// and the two files would agree about nothing.
+			return UI_Text( va( "JKX_OPT_%s_%i",
+				Q_strupr( va( "%s", opt->cvar ) ), i ), label );
 		}
 
 		break;

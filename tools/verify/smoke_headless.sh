@@ -3016,6 +3016,27 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect groups"
         echo "inspector_rect opt_r_shadowMap"
         echo "inspector_rect opt_r_shadowMapPCF"
+
+        # WHAT THE ROWS SAY, and whether it fits. Only where the lane has put a
+        # string file there to be read; without one the screen shows the English
+        # in the binary and every check below would be asking whether a literal
+        # equals itself.
+        if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
+            # A value the string file has a name for. The override is keyed by
+            # INDEX, so the setting has to be ON that index for the lookup to be
+            # the one being tested.
+            echo "set r_swapInterval 1"
+            echo "wait 10"
+            echo "inspector_text opt_r_swapInterval"
+            echo "inspector_text val_r_swapInterval"
+
+            # Sixteen characters, seventeen characters, and a row nobody
+            # touched. Three heights in ONE frame, so the comparison does not
+            # depend on anything outside it.
+            echo "inspector_rect opt_r_shadowMap"
+            echo "inspector_rect opt_r_shadowMapPCF"
+            echo "inspector_rect opt_r_bloom"
+        fi
         echo "screenshot_tga jkx_set_a"
         echo "wait 20"
         echo "inspector_click opt_r_shadowMap"
@@ -3822,6 +3843,68 @@ fi
 #
 # So the engine says where each one came from, and the four keys are chosen so
 # that every answer it can give is demanded by one of them.
+# THE NEW INTERFACE, READING ITS LABELS OUT OF A FILE.
+#
+# Written by the lane rather than kept in the fixture, because it is a stress
+# and not a default: one of these labels is deliberately far longer than the row
+# it goes in, and leaving that in every run would move boxes other lanes measure.
+#
+# Both halves of localising a screen are here, and the second is the one nobody
+# remembers until a translator complains:
+#
+#   the label comes from the file at all - which cannot be seen in an English
+#   build, because the file and the binary say the same thing until one of them
+#   is changed;
+#
+#   the label FITS. German runs about half again the length of English and
+#   Russian further, and these rows were laid out against words somebody typed
+#   in English.
+if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/strings/english"
+
+    # The package name is the FILE name, so these become JKX_OPT_<CVAR>, which
+    # is what UI_OptionLabel derives from the setting's own name.
+    {
+        echo 'VERSION "1"'
+        echo 'CONFIG "jkx test fixture"'
+        echo ''
+        echo 'REFERENCE	R_SWAPINTERVAL'
+        echo 'LANG_ENGLISH	"vsync from the string file"'
+        echo 'ENDMARKER'
+        echo ''
+        echo 'REFERENCE	R_SWAPINTERVAL_1'
+        echo 'LANG_ENGLISH	"on from the string file"'
+        echo 'ENDMARKER'
+        echo ''
+        # SIXTEEN CHARACTERS AND SEVENTEEN, which is where the row gives up.
+        #
+        # Found by bisection rather than assumed: 15 and 16 stay on one line,
+        # 17, 18 and 19 wrap onto two. Counted rather than measured in pixels
+        # because a translator counts characters.
+        #
+        # The longest label the English table has is "soft particles", which is
+        # fourteen. So the whole margin this screen has for every language it is
+        # ever translated into is TWO CHARACTERS, and German is not going to fit
+        # in that: "auto exposure" is "automatische Belichtung", twenty-three.
+        echo 'REFERENCE	R_SHADOWMAP'
+        echo 'LANG_ENGLISH	"1234567890123456"'
+        echo 'ENDMARKER'
+        echo ''
+        echo 'REFERENCE	R_SHADOWMAPPCF'
+        echo 'LANG_ENGLISH	"12345678901234567"'
+        echo 'ENDMARKER'
+    } > "$RUN/base/strings/english/jkx_opt.str"
+
+    {
+        echo 'VERSION "1"'
+        echo 'CONFIG "jkx test fixture"'
+        echo ''
+        echo 'REFERENCE	DISPLAY'
+        echo 'LANG_ENGLISH	"display from the string file"'
+        echo 'ENDMARKER'
+    } > "$RUN/base/strings/english/jkx_group.str"
+fi
+
 if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
     {
         echo "wait 20"
@@ -6721,6 +6804,54 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
+if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
+    # THE LABEL CAME FROM THE FILE. Nothing else can produce these words - the
+    # binary says "vsync" - so this line is the whole of "the new interface is
+    # localised at all", which it was not until today.
+    require 'inspector_text: opt_r_swapInterval says'
+    require 'vsync from the string file'
+
+    # And a VALUE name, which is a separate lookup keyed by index rather than by
+    # the English word. Keying on the word would mean a translation stops
+    # working the moment somebody rewords the table.
+    require 'on from the string file'
+
+    # AND WHETHER IT FITS, which is the half nobody remembers until a translator
+    # complains.
+    #
+    # Not a width. The rows wrap, so a label too long for one does not overflow
+    # its box - it grows a second line, gets taller, and pushes every row below
+    # it down the screen. The measurement is therefore a HEIGHT, and it is taken
+    # against a row in the same frame that nobody has touched, so that nothing
+    # about fonts or scaling has to be assumed.
+    #
+    # Sixteen characters fit. Seventeen do not. Bisected, not guessed.
+    short=$(sed -n 's/.*inspector_rect: opt_r_shadowMap at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
+    long=$(sed -n 's/.*inspector_rect: opt_r_shadowMapPCF at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
+    plain=$(sed -n 's/.*inspector_rect: opt_r_bloom at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
+
+    if [ -z "$short" ] || [ -z "$long" ] || [ -z "$plain" ]; then
+        report "the settings screen did not answer for all three rows, so nothing was measured about how long a label may be"
+    else
+        if [ "$short" != "$plain" ]; then
+            report "a sixteen-character label made its row $short units tall where an untouched row is $plain - the margin this screen has for translation has shrunk, and the number in this lane is now wrong"
+        fi
+
+        if [ "$long" -le "$plain" ]; then
+            report "a seventeen-character label still fits on one line ($long against $plain). That is good news and this check is now wrong: the rows have grown or learned to elide, and this lane should be measuring whichever it was"
+        fi
+
+        # THE FINDING, printed on every green run because it is the useful part.
+        #
+        # The longest label the English table carries is "soft particles",
+        # fourteen characters. The row takes sixteen. That is two characters of
+        # margin for every language this is ever translated into, and German
+        # spends them before it starts: "auto exposure" is "automatische
+        # Belichtung", twenty-three.
+        echo "  a settings row holds 16 characters on one line and wraps at 17 ($plain units tall against $long); the longest English label is 14"
+    fi
+fi
+
 if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
     # Retail text, read from a .sp file and not replaced by anything.
     #

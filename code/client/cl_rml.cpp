@@ -228,6 +228,7 @@ static void CL_RmlKey_f( void );
 // defined beside the elements themselves, further down.
 static void CL_RmlRegisterElements( void );
 static void CL_RmlRect_f( void );
+static void CL_RmlText_f( void );
 
 void CL_RmlInit( void )
 {
@@ -247,6 +248,7 @@ void CL_RmlInit( void )
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
 	Cmd_AddCommand( "inspector_rect", CL_RmlRect_f );
+	Cmd_AddCommand( "inspector_text", CL_RmlText_f );
 
 	Rml::SetSystemInterface( &rml_system );
 	Rml::SetFileInterface( CL_RmlFileInterface() );
@@ -278,6 +280,7 @@ void CL_RmlShutdown( void )
 	Cmd_RemoveCommand( "inspector_click" );
 	Cmd_RemoveCommand( "inspector_key" );
 	Cmd_RemoveCommand( "inspector_rect" );
+	Cmd_RemoveCommand( "inspector_text" );
 
 	rml_active = qfalse;
 	rml_context = NULL;
@@ -767,7 +770,8 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 		if ( withGroups && opt->group &&
 				( !group || strcmp( group, opt->group ) != 0 ) ) {
 			group = opt->group;
-			html += Rml::String( "<div class=\"group\">" ) + group + "</div>";
+			html += Rml::String( "<div class=\"group\">" ) +
+				UI_GroupLabel( group ) + "</div>";
 		}
 
 		if ( !opt->values ) {
@@ -778,7 +782,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 			// row the keyboard skips silently is worse than a row it reaches
 			// and leaves alone: the first reads as a broken keyboard.
 			html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt->cvar +
-				"\"><span class=\"name\">" + opt->label +
+				"\"><span class=\"name\">" + UI_OptionLabel( opt ) +
 				" </span><span id=\"dv_prev\">&lt;</span>"
 				"<span class=\"value\" id=\"val_" + opt->cvar + "\"> 0 </span>"
 				"<span id=\"dv_next\">&gt;</span></div>";
@@ -786,7 +790,8 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 		}
 
 		html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt->cvar + "\">"
-			"<span class=\"name\">" + opt->label + ( opt->latched ? "* " : " " ) + "</span>"
+			"<span class=\"name\">" + UI_OptionLabel( opt ) +
+				( opt->latched ? "* " : " " ) + "</span>"
 			"<span class=\"value\" id=\"val_" + opt->cvar + "\">?</span></div>";
 	}
 
@@ -1038,7 +1043,8 @@ static void CL_RmlBuildTabs( Rml::ElementDocument *doc )
 
 		html += Rml::String( "<div class=\"tab" ) +
 			( i == rml_console_tab ? " current" : "" ) +
-			"\" id=\"tab_" + va( "%i", i ) + "\">" + group + "</div>";
+			"\" id=\"tab_" + va( "%i", i ) + "\">" + UI_GroupLabel( group ) +
+			"</div>";
 	}
 
 	host->SetInnerRML( html );
@@ -1375,6 +1381,62 @@ static void CL_RmlRect_f( void )
 
 	Com_Printf( "inspector_rect: %s at %i,%i %ix%i\n", Cmd_Argv( 1 ),
 		(int)pos.x, (int)pos.y, (int)size.x, (int)size.y );
+}
+
+/*
+=================
+CL_RmlText_f
+
+    inspector_text <element id>
+
+What an element says, and whether it fits.
+
+TWO QUESTIONS THAT ARE ONE MEASUREMENT. A screen that reads its labels from the
+string table and a screen that has them compiled in look identical while the
+language is English, so the text has to be read back to say which is which. And
+the moment the labels come from a file, they can be longer than the box they
+were laid out for - German runs about half again the length of English and
+Russian further - so the same call reports the width the box gives and the width
+the content wants.
+
+Content wider than the client area is text that has nowhere to go: depending on
+the overflow property it is clipped, it spills, or it pushes its neighbours. All
+three are wrong, and none of them can be seen in a screenshot of an English
+build.
+=================
+*/
+static void CL_RmlText_f( void )
+{
+	Rml::ElementDocument *doc = rml_console ? rml_console
+		: ( rml_menu ? rml_menu : rml_inspector );
+
+	if ( !rml_context || !doc ) {
+		Com_Printf( "no document is up\n" );
+		return;
+	}
+
+	if ( Cmd_Argc() != 2 ) {
+		Com_Printf( "usage: inspector_text <element id>\n" );
+		return;
+	}
+
+	Rml::Element *element = doc->GetElementById( Cmd_Argv( 1 ) );
+
+	if ( !element && doc == rml_menu && rml_inspector ) {
+		element = rml_inspector->GetElementById( Cmd_Argv( 1 ) );
+	}
+
+	if ( !element ) {
+		Com_Printf( "inspector_text: no element \"%s\"\n", Cmd_Argv( 1 ) );
+		return;
+	}
+
+	const Rml::String	rml = element->GetInnerRML();
+	const int			client = (int)element->GetClientWidth();
+	const int			content = (int)element->GetScrollWidth();
+
+	Com_Printf( "inspector_text: %s says \"%s\" in %i, wants %i\n",
+		Cmd_Argv( 1 ), rml.c_str(), client, content );
 }
 
 /*
