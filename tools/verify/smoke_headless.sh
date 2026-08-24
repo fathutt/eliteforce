@@ -4205,6 +4205,13 @@ set +e
       +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}" \
       +set com_game "$COM_GAME" \
       +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${JKX_SMOKE_MAXFPS:-30}" \
+      +set cl_hudLayout 2 \
+      `# TWO, and the shipped default is one. The engine draws the head-up` \
+      `# display from the new reader either way; two also asks the old menu` \
+      `# system the same question and complains once if the answers differ.` \
+      `# So every lane in every sweep is the equivalence check, and it stays` \
+      `# that way until code/ui is deleted - which is the only event that can` \
+      `# end the question.` \
       "${SET_STEP[@]}" \
       +wait 60 +screenshot_tga jkx_smoke +wait 20 \
       "${MENU_RESTART_STEP[@]}" \

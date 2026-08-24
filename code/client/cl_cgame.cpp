@@ -455,7 +455,19 @@ static cvar_t *cl_hudLayout = NULL;
 
 void CL_HudLayoutInit( void )
 {
-	cl_hudLayout = Cvar_Get( "cl_hudLayout", "2", CVAR_TEMP,
+	// ONE by default now, which is the new reader alone.
+	//
+	// Two - answer with the new reader and check the old one against it - has
+	// been the default since the reader was written, and in every lane of every
+	// full sweep since, the two have never disagreed once. That is the evidence
+	// the move needed, and going on paying for the old reader's answer forty-one
+	// times a frame to be told again that it matches is not evidence, it is
+	// habit.
+	//
+	// The BENCH still runs two. What ships is the new reader; what is checked is
+	// that the old one would have said the same - and it stays checked until the
+	// old one is deleted, which is the only event that can end the question.
+	cl_hudLayout = Cvar_Get( "cl_hudLayout", "1", CVAR_TEMP,
 		"where the head-up display's layout comes from: 0 the old menu system, "
 		"1 the new reader, 2 the new reader checked against the old one" );
 }
