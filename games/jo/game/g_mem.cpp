@@ -49,7 +49,8 @@ void *G_Alloc( int size ) {
 
 void G_InitMemory( void ) {
 	allocPoint = 0;
-	g_debugalloc = gi.cvar ("g_debugalloc", "0", 0, NULL );
+	g_debugalloc = gi.cvar ("g_debugalloc", "0", 0, 
+		"print every allocation the gamecode makes" );
 }
 
 void Svcmd_GameMem_f( void ) {

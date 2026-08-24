@@ -1223,7 +1223,8 @@ void Com_Init( char *commandLine ) {
 		// done early so bind command exists
 		CL_InitKeyCommands();
 
-		com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT);
+		com_homepath = Cvar_Get("com_homepath", "", CVAR_INIT,
+		"the folder name under the engine that saves, config and logs go in; empty means the game's own name" );
 
 		// The one place that decides which game this is. There is no define
 		// left to ask: the same binary runs both, and the answer arrives on the
@@ -1275,7 +1276,8 @@ void Com_Init( char *commandLine ) {
 		Cmd_AddCommand ("quit", Com_Quit_f);
 		Cmd_AddCommand ("writeconfig", Com_WriteConfig_f );
 
-		com_developer = Cvar_Get ("developer", "0", CVAR_TEMP );
+		com_developer = Cvar_Get ("developer", "0", CVAR_TEMP,
+		"print what the engine is doing as it does it, and let developer-only commands run" );
 		// On, and flushed after every line, which is what the 2 means.
 		//
 		// The default was off, so the only record of a run was whatever the
@@ -1288,37 +1290,53 @@ void Com_Init( char *commandLine ) {
 		// several hundred lines before the crash. The cost is one fflush per
 		// printed line, against a game that is doing rather more than that per
 		// frame. Turn it off with +set logfile 0.
-		com_logfile = Cvar_Get ("logfile", "2", CVAR_TEMP );
-		com_speedslog = Cvar_Get ("speedslog", "0", CVAR_TEMP );
+		com_logfile = Cvar_Get ("logfile", "2", CVAR_TEMP,
+		"0 off, 1 write the console to qconsole.log, 2 the same and flush after every line" );
+		com_speedslog = Cvar_Get ("speedslog", "0", CVAR_TEMP,
+		"write the com_speeds numbers to a file as well as to the console" );
 
 		// Registered here so it turns up in the cvar list; Sys_ErrorDialog reads
 		// it as a string, because it has to work before this line runs. Set it
 		// to 0 for anything unattended: a modal error box with nobody there is
 		// a hang.
-		Cvar_Get ("com_errorDialog", "1", CVAR_ARCHIVE );
+		Cvar_Get ("com_errorDialog", "1", CVAR_ARCHIVE,
+		"put a dialog box on screen when the engine stops with an error" );
 
 		com_timescale = Cvar_Get ("timescale", "1", CVAR_CHEAT );
-		com_fixedtime = Cvar_Get ("fixedtime", "0", CVAR_CHEAT);
-		com_showtrace = Cvar_Get ("com_showtrace", "0", CVAR_CHEAT);
-		com_speeds = Cvar_Get ("com_speeds", "0", 0);
+		com_fixedtime = Cvar_Get ("fixedtime", "0", CVAR_CHEAT,
+		"run every frame as though exactly this many milliseconds had passed, which makes a run repeatable" );
+		com_showtrace = Cvar_Get ("com_showtrace", "0", CVAR_CHEAT,
+		"print how many collision traces each frame ran" );
+		com_speeds = Cvar_Get ("com_speeds", "0", 0,
+		"print how long each part of the frame took" );
 
 #ifdef G2_PERFORMANCE_ANALYSIS
-		com_G2Report = Cvar_Get("com_G2Report", "0", 0);
+		com_G2Report = Cvar_Get("com_G2Report", "0", 0,
+		"print what the Ghoul2 model system is holding" );
 #endif
 
 		cl_paused	   = Cvar_Get ("cl_paused", "0", CVAR_ROM);
-		sv_paused	   = Cvar_Get ("sv_paused", "0", CVAR_ROM);
-		com_sv_running = Cvar_Get ("sv_running", "0", CVAR_ROM);
-		com_cl_running = Cvar_Get ("cl_running", "0", CVAR_ROM);
-		com_skippingcin = Cvar_Get ("skippingCinematic", "0", CVAR_ROM);
-		com_buildScript = Cvar_Get( "com_buildScript", "0", 0 );
+		sv_paused	   = Cvar_Get ("sv_paused", "0", CVAR_ROM,
+		"written by the engine: 1 while the server is paused" );
+		com_sv_running = Cvar_Get ("sv_running", "0", CVAR_ROM,
+		"written by the engine: 1 while a server is up in this process" );
+		com_cl_running = Cvar_Get ("cl_running", "0", CVAR_ROM,
+		"written by the engine: 1 while a client is up in this process" );
+		com_skippingcin = Cvar_Get ("skippingCinematic", "0", CVAR_ROM,
+		"written by the engine: 1 while a cutscene is being skipped" );
+		com_buildScript = Cvar_Get( "com_buildScript", "0", 0,
+		"1 touches every asset a map needs so a build script can find them; 2 also loads every language" );
 
-		com_affinity = Cvar_Get( "com_affinity", "0", CVAR_ARCHIVE_ND );
-		com_busyWait = Cvar_Get( "com_busyWait", "0", CVAR_ARCHIVE_ND );
+		com_affinity = Cvar_Get( "com_affinity", "0", CVAR_ARCHIVE_ND,
+		"which processor cores the engine asks to run on, as a bit mask; 0 leaves the choice to the system" );
+		com_busyWait = Cvar_Get( "com_busyWait", "0", CVAR_ARCHIVE_ND,
+		"spin instead of sleeping between frames, which costs a core and shaves a millisecond off latency" );
 
-		com_bootlogo = Cvar_Get( "com_bootlogo", "1", CVAR_ARCHIVE_ND );
+		com_bootlogo = Cvar_Get( "com_bootlogo", "1", CVAR_ARCHIVE_ND,
+		"play the logo movies at startup" );
 
-		com_timestamps = Cvar_Get( "com_timestamps", "1", CVAR_ARCHIVE_ND );
+		com_timestamps = Cvar_Get( "com_timestamps", "1", CVAR_ARCHIVE_ND,
+		"put the time in front of every line written to the console log" );
 
 		if ( com_developer && com_developer->integer ) {
 			Cmd_AddCommand ("error", Com_Error_f);

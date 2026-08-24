@@ -574,32 +574,39 @@ void G_InitCvars( void ) {
 	// latched vars
 
 	// change anytime vars
-	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT , NULL );
+	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT , 
+		"how fast the player runs, in units a second" );
 	g_gravity = gi.cvar( "g_gravity", "800", CVAR_SAVEGAME|CVAR_ROM ,
 		"world gravity in units per second squared" );
 	g_sex = gi.cvar ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART ,
 		"f gives the female player voice and the female sound paths" );
 	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
 		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
-	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , NULL );
+	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , 
+		"how hard damage throws whatever it hits" );
 	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head, 4 = mega dismemberment
 	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE ,
 		"scales each NPC's chance of losing a limb; 0 uses accumulated damage instead" );//0 = ignore probabilities, 1 = use probabilities
-	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , NULL );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
-	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh galak", CVAR_ARCHIVE , NULL );//NPC files of the named cast whose class they share with the extras
+	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , 
+		"0 keeps the story's named cast whole, 1 lets anyone be taken apart" );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
+	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh galak", CVAR_ARCHIVE , 
+		"which kinds of dismemberment the story's named cast may suffer, as a bit mask" );//NPC files of the named cast whose class they share with the extras
 	g_synchSplitAnims = gi.cvar ( "g_synchSplitAnims", "1", 0 ,
 		"1 keeps torso and legs on the same frame when both play the same animation" );
 
 	g_inactivity = gi.cvar ("g_inactivity", "0", 0,
 		"seconds without input before a client is dropped; 0 never drops one" );
-	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , NULL );
-	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , NULL );
+	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , 
+		"print what the movement code is deciding" );
+	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , 
+		"print what every hit did and to whom" );
 	// Level 1 is WL_ERROR, and Q3_DebugPrint drops everything above the level this
 	// holds - so at 0 the script system said nothing at all, including "the
 	// script for this entity could not be loaded". The entity then simply never
 	// does anything, which is indistinguishable from a level designed that way.
 	// Errors are not debugging output; the quieter levels still are.
-	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , NULL );
+	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , 
+		"how much the script interpreter prints: 0 errors only, up to 4 every statement" );
 	g_timescale = gi.cvar( "timescale", "1", 0 , NULL );
 
 	// Off, as it is in Jedi Academy. 2 shows the talking-head text and the
@@ -609,20 +616,30 @@ void G_InitCvars( void ) {
 	// tools/ci/check_cvars.py now refuses that shape.
 	g_subtitles = gi.cvar( "g_subtitles", "0", CVAR_ARCHIVE ,
 		"spoken subtitles: 0 off, 1 all dialogue, 2 cinematics only" );
-	com_buildScript = gi.cvar ("com_buildScript", "0", 0, NULL );	// capital S, as the engine and the renderer register it
+	com_buildScript = gi.cvar ("com_buildScript", "0", 0, 
+		"1 touches every asset a map needs so a build script can find them; 2 also loads every language" );	// capital S, as the engine and the renderer register it
 
-	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//must press +block button to do any blocking
-	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , NULL );//makes collision more precise, increases damage
-	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//how fast you run while attacking with a saber
-	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//how fast saber animations run
-	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_ARCHIVE|CVAR_CHEAT , NULL );//auto-aims at enemies when not moving or when just running forward
+	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+		"block incoming saber attacks for the player automatically" );//must press +block button to do any blocking
+	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , 
+		"a saber cuts what it touches instead of playing out scripted exchanges" );//makes collision more precise, increases damage
+	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+		"how fast you move while swinging a saber, as a multiplier" );//how fast you run while attacking with a saber
+	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+		"how fast saber animations play, as a multiplier" );//how fast saber animations run
+	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
+		"aim the saber at an enemy for you while standing still or running straight at them" );//auto-aims at enemies when not moving or when just running forward
 
-	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , NULL );
-	g_numEntities = gi.cvar( "g_numEntities", "0", CVAR_CHEAT , NULL );
+	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , 
+		"let NPCs give up and surrender instead of fighting to the end" );
+	g_numEntities = gi.cvar( "g_numEntities", "0", CVAR_CHEAT , 
+		"written by the gamecode with how many entities are alive; read it, do not set it" );
 
-	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , NULL );
+	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , 
+		"written by the gamecode with how many secrets the loaded map has" );
 	gi.cvar_set("newTotalSecrets", "0");//used to carry over the count from SP_target_secret to ClientBegin
-	g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART , NULL );
+	g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART , 
+		"set once at startup from the installation; the German release is censored and some effects are held back" );
 }
 
 /*

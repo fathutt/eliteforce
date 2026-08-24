@@ -241,17 +241,23 @@ void Sys_Init( void ) {
 	Cvar_Get( "arch", OS_STRING " " ARCH_STRING, CVAR_ROM );
 	Cvar_Get( "username", Sys_GetCurrentUser(), CVAR_ROM );
 
-	com_unfocused = Cvar_Get( "com_unfocused", "0", CVAR_ROM );
-	com_minimized = Cvar_Get( "com_minimized", "0", CVAR_ROM );
+	com_unfocused = Cvar_Get( "com_unfocused", "0", CVAR_ROM,
+		"written by the engine: 1 while the window does not have focus" );
+	com_minimized = Cvar_Get( "com_minimized", "0", CVAR_ROM,
+		"written by the engine: 1 while the window is minimised" );
 #ifdef JKX_ENGINE
-	com_maxfps = Cvar_Get ("com_maxfps", "125", CVAR_ARCHIVE );
+	com_maxfps = Cvar_Get ("com_maxfps", "125", CVAR_ARCHIVE,
+		"frame rate cap; 0 uncaps it" );
 #else
 	com_maxfps = Cvar_Get( "com_maxfps", "125", CVAR_ARCHIVE, "Maximum frames per second" );
 #endif
-	com_maxfpsUnfocused = Cvar_Get( "com_maxfpsUnfocused", "0", CVAR_ARCHIVE_ND );
-	com_maxfpsMinimized = Cvar_Get( "com_maxfpsMinimized", "50", CVAR_ARCHIVE_ND );
+	com_maxfpsUnfocused = Cvar_Get( "com_maxfpsUnfocused", "0", CVAR_ARCHIVE_ND,
+		"frame rate cap while another window has focus; 0 uses com_maxfps" );
+	com_maxfpsMinimized = Cvar_Get( "com_maxfpsMinimized", "50", CVAR_ARCHIVE_ND,
+		"frame rate cap while the window is minimised" );
 
-	com_unpackLibraries = Cvar_Get( "com_unpackLibraries", "0", CVAR_INIT|CVAR_PROTECTED );
+	com_unpackLibraries = Cvar_Get( "com_unpackLibraries", "0", CVAR_INIT|CVAR_PROTECTED,
+		"write the game modules out of the archive to disk before loading them" );
 }
 
 static void NORETURN Sys_Exit( int ex ) {

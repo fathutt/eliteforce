@@ -638,7 +638,8 @@ void G_InitCvars( void ) {
 	// latched vars
 
 	// change anytime vars
-	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT , NULL );
+	g_speed = gi.cvar( "g_speed", "250", CVAR_CHEAT , 
+		"how fast the player runs, in units a second" );
 	g_gravity = gi.cvar( "g_gravity", "800", CVAR_SAVEGAME|CVAR_ROM ,
 		"world gravity in units per second squared" );
 	g_stepSlideFix = gi.cvar( "g_stepSlideFix", "1", CVAR_ARCHIVE ,
@@ -647,7 +648,8 @@ void G_InitCvars( void ) {
 		"f gives the female player voice and the female sound paths" );
 	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
 		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
-	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , NULL );
+	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , 
+		"how hard damage throws whatever it hits" );
 	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
 	// for now I'm making default 10 seconds
 	g_corpseRemovalTime = gi.cvar ( "g_corpseRemovalTime", "10", CVAR_ARCHIVE ,
@@ -660,7 +662,8 @@ void G_InitCvars( void ) {
 #endif
 	g_noFootSlide = gi.cvar ( "g_noFootSlide", "1", 0 ,
 		"1 scales the walk and run animations to the speed the feet are moving at" );
-	g_noFootSlideRunScale = gi.cvar ( "g_noFootSlideRunScale", "150.0", 0 , NULL );
+	g_noFootSlideRunScale = gi.cvar ( "g_noFootSlideRunScale", "150.0", 0 , 
+		"how much a run is scaled to keep feet from sliding" );
 	g_noFootSlideWalkScale = gi.cvar ( "g_noFootSlideWalkScale", "50.0", 0 ,
 		"the speed in units per second a plain walk animation is authored for" );
 	// How far the walk cycle may be sped up to keep the feet on the ground.
@@ -671,7 +674,8 @@ void G_InitCvars( void ) {
 	// Print the ground speed, the speed the animation was tuned for, and by how
 	// much the cycle had to be clamped. The reference speeds are guesses - see
 	// the FIXME in bg_panimate.cpp - and this is how they stop being guesses.
-	g_noFootSlideDebug = gi.cvar ( "g_noFootSlideDebug", "0", 0 , NULL );
+	g_noFootSlideDebug = gi.cvar ( "g_noFootSlideDebug", "0", 0 , 
+		"print what the foot-sliding correction is doing" );
 	// One line per server frame for the player: how long the step was, where he
 	// is and how fast. Movement is integrated once per rendered frame with that
 	// frame's duration as the step, so the only honest way to say whether a
@@ -698,31 +702,38 @@ void G_InitCvars( void ) {
 	g_nav2 = gi.cvar ( "g_nav2", "", 0 ,
 		"with g_nav1, names the other end of the navigation edge to trace" );
 
-	g_bobaDebug = gi.cvar ( "g_bobaDebug", "", 0 , NULL );
+	g_bobaDebug = gi.cvar ( "g_bobaDebug", "", 0 , 
+		"print what Boba Fett's behaviour is deciding" );
 
 	g_delayedShutdown = gi.cvar ( "g_delayedShutdown", "0", 0 ,
 		"1 turns the errors collected while a map loads into one fatal error" );
 
 	g_inactivity = gi.cvar ("g_inactivity", "0", 0,
 		"seconds without input before a client is dropped; 0 never drops one" );
-	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , NULL );
-	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , NULL );
+	g_debugMove = gi.cvar ("g_debugMove", "0", CVAR_CHEAT , 
+		"print what the movement code is deciding" );
+	g_debugDamage = gi.cvar ("g_debugDamage", "0", CVAR_CHEAT , 
+		"print what every hit did and to whom" );
 	// Level 1 is WL_ERROR, and DebugPrint drops everything above the level this
 	// holds - so at 0 the script system said nothing at all, including "the
 	// script for this entity could not be loaded". The entity then simply never
 	// does anything, which is indistinguishable from a level designed that way.
 	// Errors are not debugging output; the quieter levels still are.
-	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , NULL );
+	g_ICARUSDebug = gi.cvar( "g_ICARUSDebug", "1", CVAR_CHEAT , 
+		"how much the script interpreter prints: 0 errors only, up to 4 every statement" );
 	g_timescale = gi.cvar( "timescale", "1", 0 , NULL );
 	g_npcdebug = gi.cvar( "g_npcdebug", "0", 0 ,
 		"1 makes the use key print the targetname and class of whatever is aimed at" );
-	g_navSafetyChecks = gi.cvar( "g_navSafetyChecks", "0", 0 , NULL );
+	g_navSafetyChecks = gi.cvar( "g_navSafetyChecks", "0", 0 , 
+		"check a navigation edge is still safe before walking it" );
 	// NOTE : I also create this is UI_Init()
 	g_subtitles = gi.cvar( "g_subtitles", "0", CVAR_ARCHIVE ,
 		"spoken subtitles: 0 off, 1 all dialogue, 2 cinematics only" );
-	com_buildScript = gi.cvar ("com_buildScript", "0", 0, NULL );	// capital S, as the engine and the renderer register it
+	com_buildScript = gi.cvar ("com_buildScript", "0", 0, 
+		"1 touches every asset a map needs so a build script can find them; 2 also loads every language" );	// capital S, as the engine and the renderer register it
 
-	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_CHEAT , NULL );//must press +block button to do any blocking
+	g_saberAutoBlocking = gi.cvar( "g_saberAutoBlocking", "1", CVAR_CHEAT , 
+		"block incoming saber attacks for the player automatically" );//must press +block button to do any blocking
 	// The same setting was called g_saberMoreRealistic here and
 	// g_saberRealisticCombat in Jedi Outcast, for one variable and one meaning,
 	// which made a config written for either game do nothing in the other. The
@@ -730,7 +741,8 @@ void G_InitCvars( void ) {
 	//
 	// The old name is still read once, so that nobody's config stops working
 	// silently - which would be the same defect wearing different clothes.
-	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , NULL );//makes collision more precise, increases damage
+	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , 
+		"a saber cuts what it touches instead of playing out scripted exchanges" );//makes collision more precise, increases damage
 	{
 		const int iLegacy = gi.Cvar_VariableIntegerValue( "g_saberMoreRealistic" );
 		if ( iLegacy && !g_saberRealisticCombat->integer )
@@ -738,29 +750,42 @@ void G_InitCvars( void ) {
 			gi.cvar_set( "g_saberRealisticCombat", va( "%d", iLegacy ) );
 		}
 	}
-	debug_subdivision = gi.cvar( "debug_subdivision", "0", CVAR_ARCHIVE , NULL );//debug for dismemberment
+	debug_subdivision = gi.cvar( "debug_subdivision", "0", CVAR_ARCHIVE , 
+		"print what the curve subdivision is doing" );//debug for dismemberment
 	g_dismemberProbabilities = gi.cvar ( "g_dismemberProbabilities", "1", CVAR_ARCHIVE ,
 		"scales each NPC's chance of losing a limb; 0 uses accumulated damage instead" );//0 = ignore probabilities, 1 = use probabilities
-	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , NULL );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
-	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh chewie alora galak", CVAR_ARCHIVE , NULL );//NPC files of the named cast whose class they share with the extras
-	g_saberDamageCapping = gi.cvar( "g_saberDamageCapping", "1", CVAR_CHEAT , NULL );//caps damage of sabers vs players and NPC who use sabers
-	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_CHEAT , NULL );//how fast you run while attacking with a saber
-	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_CHEAT , NULL );//how fast saber animations run
-	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_CHEAT , NULL );//auto-aims at enemies when not moving or when just running forward
+	g_dismemberStoryNPCs = gi.cvar ( "g_dismemberStoryNPCs", "0", CVAR_ARCHIVE , 
+		"0 keeps the story's named cast whole, 1 lets anyone be taken apart" );//0 = the story's named cast keeps its limbs, 1 = anyone can be taken apart
+	g_dismemberStoryTypes = gi.cvar ( "g_dismemberStoryTypes", "rosh chewie alora galak", CVAR_ARCHIVE , 
+		"which kinds of dismemberment the story's named cast may suffer, as a bit mask" );//NPC files of the named cast whose class they share with the extras
+	g_saberDamageCapping = gi.cvar( "g_saberDamageCapping", "1", CVAR_CHEAT , 
+		"cap what a saber does to players and to NPCs who carry one" );//caps damage of sabers vs players and NPC who use sabers
+	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_CHEAT , 
+		"how fast you move while swinging a saber, as a multiplier" );//how fast you run while attacking with a saber
+	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_CHEAT , 
+		"how fast saber animations play, as a multiplier" );//how fast saber animations run
+	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_CHEAT , 
+		"aim the saber at an enemy for you while standing still or running straight at them" );//auto-aims at enemies when not moving or when just running forward
 	g_saberNewControlScheme = gi.cvar( "g_saberNewControlScheme", "0", CVAR_ARCHIVE ,
 		"1 moves kata and special attacks onto the force focus button" );//use +forcefocus to pull off all the special moves
-	g_debugSaberLock = gi.cvar( "g_debugSaberLock", "0", CVAR_CHEAT , NULL );//just for debugging/development, makes saberlocks happen all the time
+	g_debugSaberLock = gi.cvar( "g_debugSaberLock", "0", CVAR_CHEAT , 
+		"force saber locks to happen every time, which is the only way to look at one on demand" );//just for debugging/development, makes saberlocks happen all the time
 	g_saberLockRandomNess = gi.cvar( "g_saberLockRandomNess", "2", CVAR_ARCHIVE ,
 		"how rare a saber lock is: one clash in this many plus one" );//just for debugging/development, controls frequency of saberlocks
-	g_debugMelee = gi.cvar( "g_debugMelee", "0", CVAR_CHEAT , NULL );//just for debugging/development, test kicks and grabs
+	g_debugMelee = gi.cvar( "g_debugMelee", "0", CVAR_CHEAT , 
+		"print what the melee code is deciding" );//just for debugging/development, test kicks and grabs
 	g_saberRestrictForce = gi.cvar( "g_saberRestrictForce", "0", CVAR_ARCHIVE ,
 		"1 blocks push, pull, grip, lightning and drain while a two-handed saber is lit" );//restricts certain force powers when using a 2-handed saber or 2 sabers
-	g_saberPickuppableDroppedSabers = gi.cvar( "g_saberPickuppableDroppedSabers", "0", CVAR_CHEAT , NULL );//lets you pick up sabers that are dropped
+	g_saberPickuppableDroppedSabers = gi.cvar( "g_saberPickuppableDroppedSabers", "0", CVAR_CHEAT , 
+		"let dropped sabers be picked up" );//lets you pick up sabers that are dropped
 
-	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , NULL );
-	g_numEntities = gi.cvar( "g_numEntities", "0", 0 , NULL );
+	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , 
+		"let NPCs give up and surrender instead of fighting to the end" );
+	g_numEntities = gi.cvar( "g_numEntities", "0", 0 , 
+		"written by the gamecode with how many entities are alive; read it, do not set it" );
 
-	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , NULL );
+	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , 
+		"written by the gamecode with how many secrets the loaded map has" );
 	gi.cvar_set("newTotalSecrets", "0");//used to carry over the count from SP_target_secret to ClientBegin
 	//g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART , NULL );
 
@@ -792,20 +817,23 @@ void G_InitCvars( void ) {
 	g_saberDarkSideSaberColor = gi.cvar( "g_saberDarkSideSaberColor", "0", CVAR_ARCHIVE ,
 		"1 turns every blade red once the light side objective has been failed" );	//when you turn evil, it turns your saber red!
 
-	g_broadsword = gi.cvar( "broadsword", "1", 0, NULL );
+	g_broadsword = gi.cvar( "broadsword", "1", 0, 
+		"the ragdoll system, off by default" );
 
 	g_allowBunnyhopping = gi.cvar( "g_allowBunnyhopping", "0", 0 ,
 		"0 halves horizontal speed on landing, so jumps cannot be chained" );
 
 	gi.cvar( "tier_storyinfo", "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART, NULL );
-	gi.cvar( "tiers_complete", "", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART, NULL );
+	gi.cvar( "tiers_complete", "", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART, 
+		"which tiers of the mission select the player has finished; the gamecode writes it" );
 
 	gi.cvar( "ui_prisonerobj_currtotal", "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART,
 		"prisoners rescued so far, printed into the t2_rancor objective text" );
 	gi.cvar( "ui_prisonerobj_maxtotal", "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART,
 		"how many prisoners there are, printed into the t2_rancor objective text" );
 
-	gi.cvar( "g_clearstats", "1", CVAR_ROM|CVAR_NORESTART, NULL );
+	gi.cvar( "g_clearstats", "1", CVAR_ROM|CVAR_NORESTART, 
+		"clear the run's statistics at the start of the next map" );
 
 }
 /*

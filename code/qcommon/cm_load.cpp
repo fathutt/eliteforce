@@ -856,9 +856,12 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 	}
 
 #ifndef BSPC
-	cm_noAreas = Cvar_Get ("cm_noAreas", "0", CVAR_CHEAT);
-	cm_noCurves = Cvar_Get ("cm_noCurves", "0", CVAR_CHEAT);
-	cm_playerCurveClip = Cvar_Get ("cm_playerCurveClip", "1", CVAR_ARCHIVE_ND|CVAR_CHEAT );
+	cm_noAreas = Cvar_Get ("cm_noAreas", "0", CVAR_CHEAT,
+		"ignore area portals when working out what is visible to the server" );
+	cm_noCurves = Cvar_Get ("cm_noCurves", "0", CVAR_CHEAT,
+		"leave curved surfaces out of the collision model entirely" );
+	cm_playerCurveClip = Cvar_Get ("cm_playerCurveClip", "1", CVAR_ARCHIVE_ND|CVAR_CHEAT,
+		"let the player collide with curved surfaces as curves rather than as their control hull" );
 #endif
 	Com_DPrintf( "CM_LoadMap( %s, %i )\n", name, clientload );
 

@@ -94,8 +94,10 @@ void Netchan_Init( int port ) {
 	}
 
 	port &= 0xffff;
-	showpackets = Cvar_Get ("showpackets", "0", CVAR_TEMP );
-	showdrop = Cvar_Get ("showdrop", "0", CVAR_TEMP );
+	showpackets = Cvar_Get ("showpackets", "0", CVAR_TEMP,
+		"print every packet sent and received" );
+	showdrop = Cvar_Get ("showdrop", "0", CVAR_TEMP,
+		"print a line whenever a packet is dropped" );
 	qport = Cvar_Get ("net_qport", va("%i", port), CVAR_INIT );
 }
 

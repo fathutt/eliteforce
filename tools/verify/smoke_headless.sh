@@ -1954,6 +1954,9 @@ if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     # map changes nothing under ambient light - it changes where the light
     # lands, and with no light there is nowhere for it to land differently.
     {
+        # No interface. See the note beside the check: it is the only thing in
+        # the frame that changes for a reason this lane is not about.
+        echo "cg_draw2D 0"
         echo "cg_thirdPersonRange 55"
         echo "cg_thirdPersonVertOffset -12"
         echo "cg_thirdPersonAngle 180"
@@ -1969,6 +1972,7 @@ if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
         echo "screenshot_tga jkx_genn_on"
         echo "wait 20"
         echo "cg_thirdPersonAngle 0"
+        echo "cg_draw2D 1"
     } > "$RUN/base/jkx_genn.cfg"
 fi
 
@@ -5147,8 +5151,21 @@ if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     if [ ! -f "$GENN_OFF" ] || [ ! -f "$GENN_ON" ]; then
         report "the character was not photographed with and without generated \
 normal maps"
+    # EVERY changed pixel on the character, not the average of them.
+    #
+    # This was a centroid inside a tight box, and it failed once in a sweep of
+    # seventy and passed alone on the same binary: the centre came back at 0.240
+    # against a ceiling of 0.23, one per cent out. A box drawn round where the
+    # difference happened to fall on one quiet run is not a box, it is that run
+    # written down - the same mistake smoketurn's tolerance made.
+    #
+    # So the head-up display is off for this lane and the claim is the strong
+    # one: nothing outside the character may change. The interface was the only
+    # reason a centroid was used at all - 46 of 4208 changed pixels were its edge,
+    # and a renderer restart redraws it - and switching it off costs this lane
+    # nothing, because what it measures is a man's shading.
     elif ! python3 "$HERE/tga_diff_where.py" "$GENN_OFF" "$GENN_ON" \
-            0.38,0.04,0.64,0.23 2000; then
+            0.34,0.00,0.68,0.30 2000 --only-inside; then
         report "generating normal maps from the albedo changed nothing on the \
 character - the maps are made and never sampled, or the light has no direction"
     fi

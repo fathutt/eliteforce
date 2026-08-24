@@ -363,7 +363,8 @@ void S_Init( void ) {
 
 	s_allowDynamicMusic = Cvar_Get( "s_allowDynamicMusic", "1",       CVAR_ARCHIVE_ND ,
 		"0 plays the plain streamed explore track instead of the dynamic music set" );
-	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       0 );
+	s_debugdynamic      = Cvar_Get( "s_debugdynamic",      "0",       0 ,
+		"print what the dynamic music is doing as it changes state" );
 	s_initsound         = Cvar_Get( "s_initsound",         "1",       CVAR_ARCHIVE | CVAR_LATCH ,
 		"0 skips all sound init: no mixer, no sound commands, no ambient sets" );
 	s_khz               = Cvar_Get( "s_khz",               "44",      CVAR_ARCHIVE | CVAR_LATCH ,
@@ -387,8 +388,10 @@ void S_Init( void ) {
 		"background music stream volume, 0 to 1, also the target for fades" );
 	s_separation        = Cvar_Get( "s_separation",        "0.5",     CVAR_ARCHIVE ,
 		"stereo pan width: 0 hard left and right, 0.5 default spread, 1 no separation" );
-	s_show              = Cvar_Get( "s_show",              "0",       CVAR_CHEAT );
-	s_testsound         = Cvar_Get( "s_testsound",         "0",       CVAR_CHEAT );
+	s_show              = Cvar_Get( "s_show",              "0",       CVAR_CHEAT,
+		"print every sound as it starts playing" );
+	s_testsound         = Cvar_Get( "s_testsound",         "0",       CVAR_CHEAT ,
+		"replace every sound with a test tone, so what is playing can be heard rather than guessed" );
 	s_volume            = Cvar_Get( "s_volume",            "0.5",     CVAR_ARCHIVE ,
 		"master volume for sound effects and cinematic audio, 0 to 1" );
 	s_volumeVoice       = Cvar_Get( "s_volumeVoice",       "1.0",     CVAR_ARCHIVE ,

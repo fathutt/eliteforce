@@ -2130,13 +2130,20 @@ void NPC_InitAI ( void )
 	// in either game. A cheat cvar that does nothing is worse than one that is
 	// missing: it appears in the console's completion and answers to being set.
 
-	debugNPCAI = gi.cvar ( "d_npcai", "0", CVAR_CHEAT , NULL );
-	debugNPCFreeze = gi.cvar ( "d_npcfreeze", "0", CVAR_CHEAT, NULL );
-	d_JediAI = gi.cvar ( "d_JediAI", "0", CVAR_CHEAT , NULL );
-	d_noGroupAI = gi.cvar ( "d_noGroupAI", "0", CVAR_CHEAT , NULL );
-	d_asynchronousGroupAI = gi.cvar ( "d_asynchronousGroupAI", "1", CVAR_CHEAT , NULL );
-	d_altRoutes = gi.cvar ( "d_altRoutes", "1", CVAR_CHEAT , NULL );
-	d_patched = gi.cvar ( "d_patched", "1", CVAR_CHEAT , NULL );
+	debugNPCAI = gi.cvar ( "d_npcai", "0", CVAR_CHEAT , 
+		"print what the NPC AI is deciding" );
+	debugNPCFreeze = gi.cvar ( "d_npcfreeze", "0", CVAR_CHEAT, 
+		"stop every NPC where it stands" );
+	d_JediAI = gi.cvar ( "d_JediAI", "0", CVAR_CHEAT , 
+		"print what the Jedi AI is deciding" );
+	d_noGroupAI = gi.cvar ( "d_noGroupAI", "0", CVAR_CHEAT , 
+		"switch off the group AI, so NPCs stop coordinating with each other" );
+	d_asynchronousGroupAI = gi.cvar ( "d_asynchronousGroupAI", "1", CVAR_CHEAT , 
+		"let each group think on its own frame instead of all of them at once" );
+	d_altRoutes = gi.cvar ( "d_altRoutes", "1", CVAR_CHEAT , 
+		"let navigation take alternative routes when the direct one is blocked" );
+	d_patched = gi.cvar ( "d_patched", "1", CVAR_CHEAT , 
+		"use the patched navigation data where a map has it" );
 
 	//0 = never (BORING)
 	//1 = kyle only
@@ -2145,9 +2152,11 @@ void NPC_InitAI ( void )
 	//4 = kyle and last enemy in a group
 	//5 = kyle and any enemy
 	//6 = also when kyle takes pain or enemy jedi dodges player saber swing or does an acrobatic evasion
-	d_slowmodeath = gi.cvar ( "d_slowmodeath", "3", CVAR_ARCHIVE , NULL );//save this setting
+	d_slowmodeath = gi.cvar ( "d_slowmodeath", "3", CVAR_ARCHIVE , 
+		"how long death animations are slowed down for, in seconds" );//save this setting
 
-	d_saberCombat = gi.cvar ( "d_saberCombat", "0", CVAR_CHEAT , NULL );
+	d_saberCombat = gi.cvar ( "d_saberCombat", "0", CVAR_CHEAT , 
+		"print what the saber combat code is deciding, blow by blow" );
 }
 
 /*

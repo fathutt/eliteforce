@@ -1141,25 +1141,36 @@ void CL_Init( void ) {
 	//
 	// register our variables
 	//
-	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 );
+	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 ,
+		"swallow console output instead of printing it" );
 
-	cl_timeout = Cvar_Get ("cl_timeout", "125", 0);
+	cl_timeout = Cvar_Get ("cl_timeout", "125", 0,
+		"how many seconds without a packet before the client gives up on the server" );
 
-	cl_timeNudge = Cvar_Get ("cl_timeNudge", "0", CVAR_TEMP );
-	cl_shownet = Cvar_Get ("cl_shownet", "0", CVAR_TEMP );
-	cl_showTimeDelta = Cvar_Get ("cl_showTimeDelta", "0", CVAR_TEMP );
-	cl_newClock = Cvar_Get ("cl_newClock", "1", 0);
-	cl_activeAction = Cvar_Get( "activeAction", "", CVAR_TEMP );
+	cl_timeNudge = Cvar_Get ("cl_timeNudge", "0", CVAR_TEMP,
+		"shift the client's clock by this many milliseconds against the server's" );
+	cl_shownet = Cvar_Get ("cl_shownet", "0", CVAR_TEMP,
+		"print what arrives over the network, at increasing detail with the number" );
+	cl_showTimeDelta = Cvar_Get ("cl_showTimeDelta", "0", CVAR_TEMP ,
+		"print how far the client's clock is drifting from the server's" );
+	cl_newClock = Cvar_Get ("cl_newClock", "1", 0,
+		"use the newer clock for interpolating between snapshots" );
+	cl_activeAction = Cvar_Get( "activeAction", "", CVAR_TEMP,
+		"a command line the server asked the client to run once it is connected; cleared as soon as it runs" );
 
-	cl_avidemo = Cvar_Get ("cl_avidemo", "0", 0);
-	cl_pano = Cvar_Get ("pano", "0", 0);
-	cl_panoNumShots= Cvar_Get ("panoNumShots", "10", CVAR_ARCHIVE_ND);
+	cl_avidemo = Cvar_Get ("cl_avidemo", "0", 0,
+		"non-zero writes every frame to disk at that many frames a second" );
+	cl_pano = Cvar_Get ("pano", "0", 0,
+		"set it non-zero to take a ring of panoramic screenshots; the engine then writes the shot number back into it as it goes" );
+	cl_panoNumShots= Cvar_Get ("panoNumShots", "10", CVAR_ARCHIVE_ND,
+		"how many shots a panoramic sequence takes around the circle" );
 	cl_skippingcin = Cvar_Get ("skippingCinematic", "0", CVAR_ROM);
 	// How long a key has to be held to end a cutscene. One name for one number:
 	// the gamecode registers the same cvar for the camera cutscenes it drives,
 	// because whether the scene is a film or a camera is not something the
 	// player knows or should have to.
-	cl_cinematicSkipHold = Cvar_Get ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE);
+	cl_cinematicSkipHold = Cvar_Get ("cl_cinematicSkipHold", "800", CVAR_ARCHIVE,
+		"how long, in milliseconds, the use key must be held to skip a cutscene; a tap does nothing" );
 	cl_endcredits = Cvar_Get ("cg_endcredits", "0", 0,
 		"1 rolls the end credits over the screen and disconnects when they finish" );
 
@@ -1170,7 +1181,8 @@ void CL_Init( void ) {
 	cl_anglespeedkey = Cvar_Get ("cl_anglespeedkey", "1.5", CVAR_ARCHIVE_ND,
 		"multiplier on keyboard turn and look speed while +speed is held" );
 
-	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND );
+	cl_packetdup = Cvar_Get ("cl_packetdup", "1", CVAR_ARCHIVE_ND,
+		"send each movement packet this many extra times, to survive packet loss" );
 
 	cl_run = Cvar_Get ("cl_run", "1", CVAR_ARCHIVE_ND,
 		"1 makes the move keys run and +speed walk, 0 is the other way round" );
@@ -1181,11 +1193,15 @@ void CL_Init( void ) {
 	cl_freelook = Cvar_Get( "cl_freelook", "1", CVAR_ARCHIVE_ND ,
 		"0 makes mouse Y move forward and back and recentres the view, 1 is mouselook" );
 
-	cl_showMouseRate = Cvar_Get ("cl_showmouserate", "0", 0);
+	cl_showMouseRate = Cvar_Get ("cl_showmouserate", "0", 0,
+		"print how many mouse events arrived each frame" );
 
-	cl_allowAltEnter = Cvar_Get ("cl_allowAltEnter", "1", CVAR_ARCHIVE_ND);
-	cl_inGameVideo = Cvar_Get ("cl_inGameVideo", "1", CVAR_ARCHIVE_ND);
-	cl_framerate	= Cvar_Get ("cl_framerate", "0", CVAR_TEMP);
+	cl_allowAltEnter = Cvar_Get ("cl_allowAltEnter", "1", CVAR_ARCHIVE_ND,
+		"let alt and enter together switch between window and fullscreen" );
+	cl_inGameVideo = Cvar_Get ("cl_inGameVideo", "1", CVAR_ARCHIVE_ND,
+		"play the videos maps put on screens in the world" );
+	cl_framerate	= Cvar_Get ("cl_framerate", "0", CVAR_TEMP,
+		"print the frame rate to the console every second" );
 
 	// init autoswitch so the ui will have it correctly even
 	// if the cgame hasn't been started
@@ -1204,16 +1220,20 @@ void CL_Init( void ) {
 		"1 averages this frame's mouse movement with the last one to smooth it" );
 
 	// ~ and `, as keys and characters
-	cl_consoleKeys = Cvar_Get( "cl_consoleKeys", "~ ` 0x7e 0x60 0xb2", CVAR_ARCHIVE);
-	cl_consoleUseScanCode = Cvar_Get( "cl_consoleUseScanCode", "1", CVAR_ARCHIVE );
-	cl_consoleShiftRequirement = Cvar_Get( "cl_consoleShiftRequirement", "0", CVAR_ARCHIVE );
+	cl_consoleKeys = Cvar_Get( "cl_consoleKeys", "~ ` 0x7e 0x60 0xb2", CVAR_ARCHIVE,
+		"which keys open the console, by character or by hex code" );
+	cl_consoleUseScanCode = Cvar_Get( "cl_consoleUseScanCode", "1", CVAR_ARCHIVE,
+		"match the console key by its physical position rather than by what it types, which is what makes it work on a non-US layout" );
+	cl_consoleShiftRequirement = Cvar_Get( "cl_consoleShiftRequirement", "0", CVAR_ARCHIVE ,
+		"1 requires shift with the console key, for keyboard layouts where that key is needed for typing" );
 
 	// userinfo
 	Cvar_Get ("name", Com_IsOutcast() ? "Kyle" : "Jaden", CVAR_USERINFO | CVAR_ARCHIVE_ND );
 
 	if ( Com_IsOutcast() ) {
 		// this is required for savegame compatibility - not ever actually used
-		Cvar_Get ("snaps", "20", CVAR_USERINFO );
+		Cvar_Get ("snaps", "20", CVAR_USERINFO,
+		"how many snapshots a second the client asks the server for" );
 		Cvar_Get ("sex", "male", CVAR_USERINFO | CVAR_ARCHIVE ,
 		"f gives the female player voice and the female sound paths" );
 		Cvar_Get ("handicap", "100", CVAR_USERINFO | CVAR_SAVEGAME ,

@@ -836,7 +836,8 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	Cmd_AddCommand("modelist", R_ModeList_f);
 	Cmd_AddCommand("minimize", GLimp_Minimize);
 
-	r_sdlDriver			= Cvar_Get( "r_sdlDriver",			"",			CVAR_ROM );
+	r_sdlDriver			= Cvar_Get( "r_sdlDriver",			"",			CVAR_ROM,
+		"written by the engine with the SDL video driver in use" );
 	r_allowSoftwareGL	= Cvar_Get( "r_allowSoftwareGL",	"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"an OpenGL hint; the Vulkan window never takes that branch" );
 
@@ -847,8 +848,10 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		"1 makes a windowed window borderless" );
 	r_centerWindow		= Cvar_Get( "r_centerWindow",		"0",		CVAR_ARCHIVE|CVAR_LATCH ,
 		"centre the window on the desktop instead of using vid_xpos and vid_ypos" );
-	r_customwidth		= Cvar_Get( "r_customwidth",		"1600",		CVAR_ARCHIVE );
-	r_customheight		= Cvar_Get( "r_customheight",		"1024",		CVAR_ARCHIVE );
+	r_customwidth		= Cvar_Get( "r_customwidth",		"1600",		CVAR_ARCHIVE ,
+		"window width in pixels, used when r_mode is -1" );
+	r_customheight		= Cvar_Get( "r_customheight",		"1024",		CVAR_ARCHIVE ,
+		"window height in pixels, used when r_mode is -1" );
 	r_swapInterval		= Cvar_Get( "r_swapInterval",		"0",		CVAR_ARCHIVE_ND ,
 		"how frames are presented: 0 immediate, 1 vsync, 2 relaxed vsync, 3 mailbox" );
 	r_stereo			= Cvar_Get( "r_stereo",				"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
@@ -858,7 +861,8 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	// ladder in RE_BeginFrame exists to stop being necessary: the window can be
 	// resized where it stands and the swapchain rebuilt against it. See
 	// WIN_Resize below and the r_mode block in RE_BeginFrame.
-	r_mode				= Cvar_Get( "r_mode",				"-2",		CVAR_ARCHIVE );
+	r_mode				= Cvar_Get( "r_mode",				"-2",		CVAR_ARCHIVE ,
+		"window size: -2 the desktop, -1 r_customwidth by r_customheight, 0 and up a mode from the list" );
 	r_displayRefresh	= Cvar_Get( "r_displayRefresh",		"0",		CVAR_LATCH ,
 		"refresh rate in Hz; the OpenGL path only, Vulkan prints it and moves on" );
 	Cvar_CheckRange( r_displayRefresh, 0, 240, qtrue );

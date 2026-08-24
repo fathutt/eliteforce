@@ -402,26 +402,38 @@ void SV_Init (void) {
 
 	// serverinfo vars
 	Cvar_Get ("protocol", va("%i", PROTOCOL_VERSION), CVAR_SERVERINFO | CVAR_ROM);
-	sv_mapname = Cvar_Get ("mapname", "nomap", CVAR_SERVERINFO | CVAR_ROM);
+	sv_mapname = Cvar_Get ("mapname", "nomap", CVAR_SERVERINFO | CVAR_ROM,
+		"written by the engine with the map that is loaded" );
 
 	// systeminfo
 	Cvar_Get ("helpUsObi", "0", CVAR_SYSTEMINFO ,
 		"1 lets cheat cvars and cheat commands work at all" );
-	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM );
+	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM,
+		"written by the engine: an id that changes every time the map does" );
 
 	// server vars
 	sv_fps = Cvar_Get ("sv_fps", "20", CVAR_TEMP );
-	sv_timeout = Cvar_Get ("sv_timeout", "120", CVAR_TEMP );
-	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP );
-	Cvar_Get ("nextmap", "", CVAR_TEMP );
-	sv_spawntarget = Cvar_Get ("spawntarget", "", 0 );
+	sv_timeout = Cvar_Get ("sv_timeout", "120", CVAR_TEMP,
+		"how many seconds without a packet before the server drops a client" );
+	sv_zombietime = Cvar_Get ("sv_zombietime", "2", CVAR_TEMP,
+		"how many seconds a dropped client's slot is held before it is reused" );
+	Cvar_Get ("nextmap", "", CVAR_TEMP,
+		"what to run when this map ends" );
+	sv_spawntarget = Cvar_Get ("spawntarget", "", 0,
+		"which spawn point the player starts at when the map loads; empty means the map's own choice" );
 
-	sv_reconnectlimit = Cvar_Get ("sv_reconnectlimit", "3", 0);
-	sv_showloss = Cvar_Get ("sv_showloss", "0", 0);
-	sv_killserver = Cvar_Get ("sv_killserver", "0", 0);
-	sv_mapChecksum = Cvar_Get ("sv_mapChecksum", "", CVAR_ROM);
-	sv_testsave = Cvar_Get ("sv_testsave", "0", 0);
-	sv_compress_saved_games = Cvar_Get ("sv_compress_saved_games", "1", 0);
+	sv_reconnectlimit = Cvar_Get ("sv_reconnectlimit", "3", 0,
+		"how many times a client may reconnect in a row before the server refuses" );
+	sv_showloss = Cvar_Get ("sv_showloss", "0", 0,
+		"print how much of the traffic is being lost" );
+	sv_killserver = Cvar_Get ("sv_killserver", "0", 0,
+		"set it to 1 and the server shuts itself down at the end of the frame" );
+	sv_mapChecksum = Cvar_Get ("sv_mapChecksum", "", CVAR_ROM,
+		"written by the engine with the checksum of the loaded map" );
+	sv_testsave = Cvar_Get ("sv_testsave", "0", 0,
+		"read every savegame back immediately after writing it and complain if it does not match" );
+	sv_compress_saved_games = Cvar_Get ("sv_compress_saved_games", "1", 0,
+		"compress savegames as they are written" );
 
 	// Only allocated once, no point in moving it around and fragmenting
 	// create a heap for Ghoul2 to use for game side model vertex transforms used in collision detection

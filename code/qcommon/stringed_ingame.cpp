@@ -1331,8 +1331,10 @@ void SE_Init(void)
 	// which is what makes it usable by a person and checkable by a lane.
 	Cmd_AddCommand( "string", SE_String_f );
 
-	se_debug = Cvar_Get("se_debug", "0", 0);
-	sp_leet = Cvar_Get("sp_leet", "0", CVAR_ROM );
+	se_debug = Cvar_Get("se_debug", "0", 0,
+		"print what the string table is doing as it loads and looks up" );
+	sp_leet = Cvar_Get("sp_leet", "0", CVAR_ROM,
+		"written by the engine when the string files are the joke ones; not a setting to change" );
 
 	// if doing a buildscript, load all languages...
 	//

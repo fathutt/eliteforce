@@ -303,11 +303,15 @@ SCR_Init
 ==================
 */
 void SCR_Init( void ) {
-	cl_timegraph = Cvar_Get ("timegraph", "0", CVAR_CHEAT);
+	cl_timegraph = Cvar_Get ("timegraph", "0", CVAR_CHEAT,
+		"draw the frame-time graph along the bottom of the screen" );
 	cl_debuggraph = Cvar_Get ("debuggraph", "0", CVAR_CHEAT);
-	cl_graphheight = Cvar_Get ("graphheight", "32", CVAR_CHEAT);
-	cl_graphscale = Cvar_Get ("graphscale", "1", CVAR_CHEAT);
-	cl_graphshift = Cvar_Get ("graphshift", "0", CVAR_CHEAT);
+	cl_graphheight = Cvar_Get ("graphheight", "32", CVAR_CHEAT,
+		"how tall the frame-time graph is drawn, in pixels" );
+	cl_graphscale = Cvar_Get ("graphscale", "1", CVAR_CHEAT,
+		"how tall the frame-time graph's bars are drawn, as a multiplier" );
+	cl_graphshift = Cvar_Get ("graphshift", "0", CVAR_CHEAT,
+		"how far up the frame-time graph is shifted from the bottom of the screen" );
 
 	scr_initialized = qtrue;
 }

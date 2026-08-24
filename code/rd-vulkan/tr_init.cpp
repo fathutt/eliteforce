@@ -1022,7 +1022,7 @@ void R_Register( void )
 		//
 		// latched and archived variables
 		//
-		{ &r_allowExtensions, "r_allowExtensions", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "" },
+		{ &r_allowExtensions, "r_allowExtensions", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "an OpenGL extension switch; the Vulkan renderer never reads it and only the old menu still copies it about" },
 		{ &r_neatsky, "r_neatsky", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"no mipmapping and no picmip on the sky, which is where the seam between skybox faces comes from" },
 
@@ -1176,17 +1176,17 @@ void R_Register( void )
 		// are two different names. Old spelling still read once at startup, the same
 		// way g_saberMoreRealistic was handled in section 6.
 		{ &r_ext_compressed_textures, "r_ext_compressed_textures", "0", CVAR_ARCHIVE_ND, "1 uploads textures as BC3 where the device supports it" },
-		{ &r_ext_compressed_lightmaps, "r_ext_compress_lightmaps", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_ext_preferred_tc_method, "r_ext_preferred_tc_method", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_ext_gamma_control, "r_ext_gamma_control", "1", CVAR_ARCHIVE_ND, "" },
-		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND, "" },
-		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_ext_compressed_lightmaps, "r_ext_compress_lightmaps", "0", CVAR_ARCHIVE_ND, "an OpenGL extension switch, read by nothing in this build" },
+		{ &r_ext_preferred_tc_method, "r_ext_preferred_tc_method", "0", CVAR_ARCHIVE_ND, "which texture compression format OpenGL was asked for; read by nothing in this build" },
+		{ &r_ext_gamma_control, "r_ext_gamma_control", "1", CVAR_ARCHIVE_ND, "an OpenGL extension switch, read by nothing in this build" },
+		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND, "an OpenGL extension switch; the one place that read it is commented out" },
+		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND, "an OpenGL extension switch, read by nothing in this build" },
 		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 stops materials collapsing an added stage into one pass" },
 		{ &r_ext_texture_filter_anisotropic, "r_ext_texture_filter_anisotropic", "16", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"0 turns anisotropic filtering off, non-zero turns it on" },
 		{ &r_gammaShaders, "r_gammaShaders", "1", CVAR_ARCHIVE_ND,
-			"Set gamma using pixel shaders inside the game window only." },
-		{ &r_environmentMapping, "r_environmentMapping", "1", CVAR_ARCHIVE_ND, "" },
+			"set gamma with a shader inside the window rather than on the display; read by nothing in this build" },
+		{ &r_environmentMapping, "r_environmentMapping", "1", CVAR_ARCHIVE_ND, "an OpenGL-era switch for reflective surfaces, read by nothing in this build" },
 		// NOT latched. vk_set_dynamic_glow re-reads it and RE_BeginFrame rebuilds
 		// the attachments, the render passes and the pipelines against the answer -
 		// the TARGETS rung, the same one multisampling uses. The device survives,
@@ -1194,10 +1194,10 @@ void R_Register( void )
 		{ &r_DynamicGlow, "r_DynamicGlow", "0", CVAR_ARCHIVE_ND, "Enable dynamic glow effect" },
 		{ &r_DynamicGlowAllStages, "r_DynamicGlowAllStages", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"In Vanilla certain glow stages are skipped, render those anyway" },
-		{ &r_DynamicGlowPasses, "r_DynamicGlowPasses", "5", CVAR_ARCHIVE_ND, "" },
-		{ &r_DynamicGlowDelta, "r_DynamicGlowDelta", "0.8f", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowPasses, "r_DynamicGlowPasses", "5", CVAR_ARCHIVE_ND, "how many blur passes the old dynamic glow took; read by nothing in this build" },
+		{ &r_DynamicGlowDelta, "r_DynamicGlowDelta", "0.8f", CVAR_ARCHIVE_ND, "how far apart the old dynamic glow's blur taps sat; read by nothing in this build" },
 		{ &r_DynamicGlowIntensity, "r_DynamicGlowIntensity", "1.13f", CVAR_ARCHIVE_ND, "glow blend strength: value minus 1, clamped 0.01 to 4, becomes bloom intensity" },
-		{ &r_DynamicGlowSoft, "r_DynamicGlowSoft", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowSoft, "r_DynamicGlowSoft", "1", CVAR_ARCHIVE_ND, "whether the old dynamic glow blurred softly; read by nothing in this build" },
 		// NOTHING READS THESE TWO. The glow attachments are sized from
 		// gls.captureWidth and gls.captureHeight in vk_create_attachments, and
 		// grep finds no other reference to either name in the renderer.
@@ -1207,9 +1207,9 @@ void R_Register( void )
 		// CVAR_LATCH: that flag tells the player "restart the video and this will
 		// apply", and here it is a promise about a value nobody will read. Better
 		// to do nothing quietly than to charge a restart for doing nothing.
-		{ &r_DynamicGlowWidth, "r_DynamicGlowWidth", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_DynamicGlowHeight, "r_DynamicGlowHeight", "0", CVAR_ARCHIVE_ND, "" },
-		{ &r_DynamicGlowScale, "r_DynamicGlowScale", "0.25", CVAR_ARCHIVE_ND, "" },
+		{ &r_DynamicGlowWidth, "r_DynamicGlowWidth", "0", CVAR_ARCHIVE_ND, "the width of the old dynamic glow's buffer; read by nothing in this build" },
+		{ &r_DynamicGlowHeight, "r_DynamicGlowHeight", "0", CVAR_ARCHIVE_ND, "the height of the old dynamic glow's buffer; read by nothing in this build" },
+		{ &r_DynamicGlowScale, "r_DynamicGlowScale", "0.25", CVAR_ARCHIVE_ND, "how much of the old dynamic glow was added back; read by nothing in this build" },
 		// The TEXTURES rung. None of these is latched any more: RE_BeginFrame
 		// notices them and calls R_ReloadImages, which reads every file-backed
 		// texture from disk again and uploads it with the settings in force now.
@@ -1221,7 +1221,7 @@ void R_Register( void )
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_LATCH, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
-		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND, "" },
+		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND, "how many bits a lightmap texture wanted on OpenGL; read by nothing in this build" },
 		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "overbright shift in bits, 0 to 2" },
 		// Two, which is what the maps were lit for.
 		//
@@ -1246,7 +1246,7 @@ void R_Register( void )
 
 		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "lightmaps white and the light grid full, so everything is evenly lit" },
 		{ &r_intensity, "r_intensity", "1", CVAR_NONE, "multiplier baked into every texel at upload, never below 1" },
-		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "" },
+		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "draw the whole world with one material, so a frame shows geometry rather than art; needs a map reload" },
 		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "how much error a curved surface may have before it is subdivided further" },
 		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "added to the model detail level chosen; higher means coarser models" },
 		{ &r_autolodscalevalue, "r_autolodscalevalue", "0", CVAR_ROM, "bias added to r_lodscale when picking model LOD; read-only, nothing sets it" },
@@ -1259,13 +1259,13 @@ void R_Register( void )
 
 		{ &r_znear, "r_znear", "4", CVAR_ARCHIVE_ND, "near clip plane in world units", 0.001f, 10, qfalse },
 		{ &r_zproj, "r_zproj", "64", CVAR_ARCHIVE_ND, "distance from the eye to the projection plane in world units" },
-		{ &r_ignoreGLErrors, "r_ignoreGLErrors", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_ignoreGLErrors, "r_ignoreGLErrors", "1", CVAR_ARCHIVE_ND, "carry on after an OpenGL error instead of stopping; read by nothing in this build" },
 		{ &r_fastsky, "r_fastsky", "0", CVAR_ARCHIVE_ND, "0 draws the sky; 1 and up skip it and clear to a colour, and 1 also kills portals" },
-		{ &r_inGameVideo, "r_inGameVideo", "1", CVAR_ARCHIVE_ND, "" },
+		{ &r_inGameVideo, "r_inGameVideo", "1", CVAR_ARCHIVE_ND, "play the videos that maps put on screens in the world; read here only by the old menu" },
 		{ &r_drawSun, "r_drawSun", "0", CVAR_ARCHIVE_ND, "0 skips the sun in the sky pass, non-zero draws it" },
 		{ &r_dynamiclight, "r_dynamiclight", "1", CVAR_ARCHIVE, "0 removes every dynamic light from the scene before it is drawn" },
 		// rjr - removed for hacking
-		{ &r_dlightBacks, "r_dlightBacks", "1", CVAR_ARCHIVE_ND, "dlight non-facing surfaces for continuity" },
+		{ &r_dlightBacks, "r_dlightBacks", "1", CVAR_ARCHIVE_ND, "lit surfaces facing away from a dynamic light as well, for continuity; read by nothing in this build" },
 		{ &r_finish, "r_finish", "0", CVAR_ARCHIVE_ND, "1 waits for the graphics queue to go idle at the start of every view" },
 		{ &r_textureMode, "r_textureMode", "GL_LINEAR_MIPMAP_LINEAR", CVAR_ARCHIVE, "texture filter, by its OpenGL name, from GL_NEAREST to GL_LINEAR_MIPMAP_LINEAR" },
 		{ &r_swapIntervalRenderer, "r_swapInterval", "0", CVAR_ARCHIVE_ND,
@@ -1280,34 +1280,34 @@ void R_Register( void )
 		{ &r_markcount, "r_markcount", "100", CVAR_ARCHIVE_ND, "how many decals of one kind are kept, up to 500; 0 or less turns marks off" },
 		{ &r_gamma, "r_gamma", "1", CVAR_ARCHIVE_ND, "display gamma, 0.5 to 3" },
 		{ &r_facePlaneCull, "r_facePlaneCull", "1", CVAR_ARCHIVE_ND, "0 stops world faces being culled by their own plane" },
-		{ &r_cullRoofFaces, "r_cullRoofFaces", "0", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-		{ &r_roofCullCeilDist, "r_roofCullCeilDist", "256", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-		{ &r_roofCullFloorDist, "r_roofCeilFloorDist", "128", CVAR_CHEAT, "" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
-		{ &r_primitives, "r_primitives", "0", CVAR_ARCHIVE_ND, "", MIN_PRIMITIVES, MAX_PRIMITIVES, qtrue },
+		{ &r_cullRoofFaces, "r_cullRoofFaces", "0", CVAR_CHEAT, "cull upward-facing surfaces, which is what an automap shot wants and nothing else does" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
+		{ &r_roofCullCeilDist, "r_roofCullCeilDist", "256", CVAR_CHEAT, "how close to the ceiling a surface has to be for r_cullRoofFaces to drop it" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
+		{ &r_roofCullFloorDist, "r_roofCeilFloorDist", "128", CVAR_CHEAT, "the floor tolerance of the same roof cull; declared beside r_roofCullCeilDist and read by nothing" },	//attempted smart method of culling out upwards facing surfaces on roofs for automap shots -rww
+		{ &r_primitives, "r_primitives", "0", CVAR_ARCHIVE_ND, "which OpenGL primitive call the backend used; read by nothing in this build", MIN_PRIMITIVES, MAX_PRIMITIVES, qtrue },
 		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "scales entity ambient light from the light grid; -1 forces fullbright instead" },
 		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "scales the directed light on entities; 1 leaves the grid's own value" },
-		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "" },	//automap renderside toggle for debugging -rww
-		{ &r_autoMapBackAlpha, "r_autoMapBackAlpha", "0", CVAR_NONE, "" },	//alpha of automap bg -rww
-		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "" },
-		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "" },
+		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "draw the automap, which is multiplayer's and here for debugging" },	//automap renderside toggle for debugging -rww
+		{ &r_autoMapBackAlpha, "r_autoMapBackAlpha", "0", CVAR_NONE, "the automap's background alpha; the automap is multiplayer's and read by nothing here" },	//alpha of automap bg -rww
+		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "switch the automap off whatever else asks for it" },
+		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "fill the screen with every texture currently loaded" },
 		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
 		{ &r_skyCubemap, "r_skyCubemap", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"gather the six sky faces into one cubemap; 0 keeps the six-quad box" },
-		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "" },
-		{ &r_dlightStyle, "r_dlightStyle", "1", CVAR_TEMP, "" },
+		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "draw only surfaces at or below this sort key, which is how a sorting question gets an answer" },
+		{ &r_dlightStyle, "r_dlightStyle", "1", CVAR_TEMP, "read by nothing in this build" },
 		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND | CVAR_LATCH, "grass and foliage: 0 off, 1 on, 2 also merges the draw commands" },
-		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "" },
-		{ &r_windSpeed, "r_windSpeed", "0", CVAR_NONE, "" },
-		{ &r_windAngle, "r_windAngle", "0", CVAR_NONE, "" },
-		{ &r_windGust, "r_windGust", "0", CVAR_NONE, "" },
-		{ &r_windDampFactor, "r_windDampFactor", "0.1", CVAR_NONE, "" },
-		{ &r_windPointForce, "r_windPointForce", "0", CVAR_NONE, "" },
-		{ &r_windPointX, "r_windPointX", "0", CVAR_NONE, "" },
-		{ &r_windPointY, "r_windPointY", "0", CVAR_NONE, "" },
-		{ &r_nocurves, "r_nocurves", "0", CVAR_CHEAT, "" },
-		{ &r_drawworld, "r_drawworld", "1", CVAR_CHEAT, "" },
+		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "how dense the weather layer on surface sprites is; zero switches it off" },
+		{ &r_windSpeed, "r_windSpeed", "0", CVAR_NONE, "how hard the wind pushes surface sprites" },
+		{ &r_windAngle, "r_windAngle", "0", CVAR_NONE, "which way the wind blows surface sprites, in degrees" },
+		{ &r_windGust, "r_windGust", "0", CVAR_NONE, "how much the wind's strength varies over time" },
+		{ &r_windDampFactor, "r_windDampFactor", "0.1", CVAR_NONE, "how quickly the wind's push on surface sprites dies away" },
+		{ &r_windPointForce, "r_windPointForce", "0", CVAR_NONE, "how hard the local gust at r_windPoint blows" },
+		{ &r_windPointX, "r_windPointX", "0", CVAR_NONE, "the x coordinate of a point the wind blows away from, for a local gust" },
+		{ &r_windPointY, "r_windPointY", "0", CVAR_NONE, "the y coordinate of the point the local gust blows away from" },
+		{ &r_nocurves, "r_nocurves", "0", CVAR_CHEAT, "leave curved surfaces out of the world entirely, which is how you find out what a patch was hiding" },
+		{ &r_drawworld, "r_drawworld", "1", CVAR_CHEAT, "draw the world surfaces, or leave everything but the entities out" },
 		{ &r_drawfog, "r_drawfog", "2", CVAR_ARCHIVE_ND,
 			"Fog mode\n"
 		" 0 - disabled\n"
@@ -1329,23 +1329,23 @@ void R_Register( void )
 			0.1f, 8, qfalse },
 		{ &r_lightmap, "r_lightmap", "0", CVAR_ARCHIVE_ND, "1 shows lightmaps alone, 2 also colour-codes them by brightness" },
 		{ &r_distanceCull, "r_distanceCull", "0", CVAR_ARCHIVE_ND, "overrides the map's own far limit in world units; 0 keeps the map's" },
-		{ &r_portalOnly, "r_portalOnly", "0", CVAR_CHEAT, "" },
-		{ &r_skipBackEnd, "r_skipBackEnd", "0", CVAR_CHEAT, "" },
-		{ &r_measureOverdraw, "r_measureOverdraw", "0", CVAR_NONE, "" },
+		{ &r_portalOnly, "r_portalOnly", "0", CVAR_CHEAT, "draw only what is seen through a portal, and nothing of the room you are standing in" },
+		{ &r_skipBackEnd, "r_skipBackEnd", "0", CVAR_CHEAT, "build the frame and never submit it, which separates what the front end costs from what the back end does" },
+		{ &r_measureOverdraw, "r_measureOverdraw", "0", CVAR_NONE, "drew the frame into the stencil buffer to count how often each pixel was written; read by nothing in this build" },
 		{ &r_lodscale, "r_lodscale", "5", CVAR_ARCHIVE_ND, "scales the size a model looks before its detail level drops, 0 to 20" },
-		{ &r_norefresh, "r_norefresh", "0", CVAR_CHEAT, "" },
-		{ &r_drawentities, "r_drawentities", "1", CVAR_CHEAT, "" },
-		{ &r_ignore, "r_ignore", "1", CVAR_CHEAT, "" },
-		{ &r_nocull, "r_nocull", "0", CVAR_CHEAT, "" },
-		{ &r_novis, "r_novis", "0", CVAR_CHEAT, "" },
-		{ &r_showcluster, "r_showcluster", "0", CVAR_CHEAT, "" },
-		{ &r_speeds, "r_speeds", "0", CVAR_CHEAT, "" },
-		{ &r_verbose, "r_verbose", "0", CVAR_CHEAT, "" },
-		{ &r_logFile, "r_logFile", "0", CVAR_CHEAT, "" },
-		{ &r_debugSurface, "r_debugSurface", "0", CVAR_CHEAT, "" },
-		{ &r_nobind, "r_nobind", "0", CVAR_CHEAT, "" },
-		{ &r_showtris, "r_showtris", "0", CVAR_NONE, "" },
-		{ &r_showsky, "r_showsky", "0", CVAR_CHEAT, "" },
+		{ &r_norefresh, "r_norefresh", "0", CVAR_CHEAT, "run the frame without drawing it, which separates what the renderer costs from what everything else does" },
+		{ &r_drawentities, "r_drawentities", "1", CVAR_CHEAT, "draw entities - models, effects, the player - or leave the world bare" },
+		{ &r_ignore, "r_ignore", "1", CVAR_CHEAT, "read by nothing in this build" },
+		{ &r_nocull, "r_nocull", "0", CVAR_CHEAT, "skip frustum culling and draw everything, which is the control for every question about culling" },
+		{ &r_novis, "r_novis", "0", CVAR_CHEAT, "ignore the map's visibility data and let culling do the work alone" },
+		{ &r_showcluster, "r_showcluster", "0", CVAR_CHEAT, "print which PVS cluster the camera is in as it changes" },
+		{ &r_speeds, "r_speeds", "0", CVAR_CHEAT, "print per-frame counts - surfaces, vertices, culling - instead of drawing quietly" },
+		{ &r_verbose, "r_verbose", "0", CVAR_CHEAT, "print what the renderer is doing as it loads and draws" },
+		{ &r_logFile, "r_logFile", "0", CVAR_CHEAT, "wrote every OpenGL call to a file; read by nothing in this build" },
+		{ &r_debugSurface, "r_debugSurface", "0", CVAR_CHEAT, "draw the collision hull of the surface under the crosshair" },
+		{ &r_nobind, "r_nobind", "0", CVAR_CHEAT, "stopped binding textures, so every surface drew with whatever was bound last; read by nothing in this build" },
+		{ &r_showtris, "r_showtris", "0", CVAR_NONE, "draw the wireframe over the scene" },
+		{ &r_showsky, "r_showsky", "0", CVAR_CHEAT, "draw the sky in front of everything instead of behind it, which is how you see where it actually is" },
 		// Which screen wipe to use, or -1 for the random pick the game makes. It
 		// exists because a wipe chosen at random is a wipe nobody can take a picture
 		// of twice, and the picture is the only way to see whether the boundary is
@@ -1439,26 +1439,26 @@ void R_Register( void )
 		// its own opposite.
 		{ &r_weldModelNormalsAngle, "r_weldModelNormalsAngle", "120", CVAR_ARCHIVE|CVAR_LATCH,
 			"the widest angle between two coincident normals that is still a smooth join" },
-		{ &r_shownormals, "r_shownormals", "0", CVAR_CHEAT, "" },
-		{ &r_clear, "r_clear", "0", CVAR_CHEAT, "" },
-		{ &r_offsetFactor, "r_offsetFactor", "-1", CVAR_CHEAT, "" },
-		{ &r_offsetUnits, "r_offsetUnits", "-2", CVAR_CHEAT, "" },
-		{ &r_lockpvs, "r_lockpvs", "0", CVAR_CHEAT, "" },
+		{ &r_shownormals, "r_shownormals", "0", CVAR_CHEAT, "draw a short line out of every vertex along its normal" },
+		{ &r_clear, "r_clear", "0", CVAR_CHEAT, "clear the colour buffer to a visible colour each frame, so anything the world failed to cover shows up" },
+		{ &r_offsetFactor, "r_offsetFactor", "-1", CVAR_CHEAT, "the slope factor of the polygon offset decals are pushed forward by" },
+		{ &r_offsetUnits, "r_offsetUnits", "-2", CVAR_CHEAT, "the constant part of the polygon offset decals are pushed forward by" },
+		{ &r_lockpvs, "r_lockpvs", "0", CVAR_CHEAT, "stop updating which leaves are visible, so you can walk out of the set and see what the culling kept" },
 		{ &r_debugStyle, "r_debugStyle", "-1", CVAR_CHEAT,
 			"light one lightmap style white and every other one black, to see what it covers" },
 		{ &r_printShaders, "r_printShaders", "0", CVAR_NONE,
 			"print the name of every explicitly defined material as it is found" },
-		{ &r_noportals, "r_noportals", "0", CVAR_NONE, "" },
+		{ &r_noportals, "r_noportals", "0", CVAR_NONE, "stop drawing through portals and mirrors, leaving them flat" },
 		// 0 or 1. Two and three named the stencil volume and the flattened
 		// projection, and both are gone; see tr_shadows.cpp, which is now a note
 		// about what used to be in it. Clamped rather than left open, because a cvar
 		// whose old values are still accepted and now do nothing is a cvar people
 		// will keep setting.
 		{ &r_shadows, "cg_shadows", "1", CVAR_NONE,
-			"blob shadow under characters where there is no light to cast one",
+			"the blob shadow under characters; read by nothing in this build - the shadow map is what casts now",
 			0, 1, qtrue },
 		{ &r_marksOnTriangleMeshes, "r_marksOnTriangleMeshes", "0", CVAR_ARCHIVE_ND, "1 also puts decals on triangle mesh surfaces" },
-		{ &r_aspectCorrectFonts, "r_aspectCorrectFonts", "0", CVAR_ARCHIVE, "" },
+		{ &r_aspectCorrectFonts, "r_aspectCorrectFonts", "0", CVAR_ARCHIVE, "read by nothing in this build" },
 		{ &cl_ratioFix, "cl_ratioFix", "1", CVAR_ARCHIVE, "" },
 		{ &r_patchStitching, "r_patchStitching", "1", CVAR_ARCHIVE,
 			"Enable stitching of neighbouring patch surfaces" },
@@ -1605,9 +1605,9 @@ void R_Register( void )
 	Ghoul2 Insert Start
 	*/
 #ifdef _DEBUG
-		{ &r_noPrecacheGLA, "r_noPrecacheGLA", "0", CVAR_CHEAT, "" },
+		{ &r_noPrecacheGLA, "r_noPrecacheGLA", "0", CVAR_CHEAT, "read by nothing in this build" },
 #endif
-		{ &r_noServerGhoul2, "r_noserverghoul2", "0", CVAR_CHEAT, "" },
+		{ &r_noServerGhoul2, "r_noserverghoul2", "0", CVAR_CHEAT, "keep the server from building its own Ghoul2 model instances" },
 		{ &r_Ghoul2AnimSmooth, "r_ghoul2animsmooth", "0.3", CVAR_NONE, "how much character bone motion is smoothed; only above 0 and below 1 does anything" },
 		// Ghoul2's own knobs, back from the single-player renderer this one
 		// replaced. They arrived here commented out, along with the code they
@@ -1640,25 +1640,25 @@ void R_Register( void )
 											"1 the client clock only, 2 the client clock falling back to the server one" },
 		{ &r_Ghoul2BlendMultiplier, "r_ghoul2blendmultiplier", "1", CVAR_NONE,
 			"Scale every animation blend time. 0 disables blending" },
-		{ &broadsword, "broadsword", "0", CVAR_ARCHIVE_ND, "" },
-		{ &broadsword_kickbones, "broadsword_kickbones", "1", CVAR_NONE, "" },
-		{ &broadsword_kickorigin, "broadsword_kickorigin", "1", CVAR_NONE, "" },
-		{ &broadsword_dontstopanim, "broadsword_dontstopanim", "0", CVAR_NONE, "" },
+		{ &broadsword, "broadsword", "0", CVAR_ARCHIVE_ND, "the ragdoll system, off by default; everything else named broadsword only means something while this is on" },
+		{ &broadsword_kickbones, "broadsword_kickbones", "1", CVAR_NONE, "let a shot push individual bones about when a ragdoll is hit" },
+		{ &broadsword_kickorigin, "broadsword_kickorigin", "1", CVAR_NONE, "let a shot move a ragdoll's origin and not only its bones" },
+		{ &broadsword_dontstopanim, "broadsword_dontstopanim", "0", CVAR_NONE, "keep the animation running while a ragdoll settles instead of freezing it" },
 		{ &broadsword_waitforshot, "broadsword_waitforshot", "0", CVAR_NONE, "holds a corpse's ragdoll until it is shot; 2 only when the death animation hit nothing" },
-		{ &broadsword_playflop, "broadsword_playflop", "1", CVAR_NONE, "" },
-		{ &broadsword_smallbbox, "broadsword_smallbbox", "0", CVAR_NONE, "" },
-		{ &broadsword_extra1, "broadsword_extra1", "0", CVAR_NONE, "" },
-		{ &broadsword_extra2, "broadsword_extra2", "0", CVAR_NONE, "" },
-		{ &broadsword_effcorr, "broadsword_effcorr", "1", CVAR_NONE, "" },
-		{ &broadsword_ragtobase, "broadsword_ragtobase", "2", CVAR_NONE, "" },
-		{ &broadsword_dircap, "broadsword_dircap", "64", CVAR_NONE, "" },
+		{ &broadsword_playflop, "broadsword_playflop", "1", CVAR_NONE, "declared and read by nothing; the flop animation it named is gone" },
+		{ &broadsword_smallbbox, "broadsword_smallbbox", "0", CVAR_NONE, "declared and read by nothing" },
+		{ &broadsword_extra1, "broadsword_extra1", "0", CVAR_NONE, "declared and read by nothing; a spare knob left behind by whoever was tuning ragdolls" },
+		{ &broadsword_extra2, "broadsword_extra2", "0", CVAR_NONE, "declared and read by nothing; a spare knob left behind by whoever was tuning ragdolls" },
+		{ &broadsword_effcorr, "broadsword_effcorr", "1", CVAR_NONE, "correct a ragdoll's effector positions after each settle" },
+		{ &broadsword_ragtobase, "broadsword_ragtobase", "2", CVAR_NONE, "pull a ragdoll back toward its animation's pose as it settles" },
+		{ &broadsword_dircap, "broadsword_dircap", "64", CVAR_NONE, "how far a ragdoll bone may be turned in one step" },
 	/*
 	Ghoul2 Insert End
 	*/
-		{ &r_modelpoolmegs, "r_modelpoolmegs", "20", CVAR_ARCHIVE, "" },
+		{ &r_modelpoolmegs, "r_modelpoolmegs", "20", CVAR_ARCHIVE, "megabytes reserved for the model pool; zero at startup on a machine with little memory" },
 
-		{ &r_aviMotionJpegQuality, "r_aviMotionJpegQuality", "100", CVAR_ARCHIVE_ND, "", 10, 100, qtrue },
-		{ &r_screenshotJpegQuality, "r_screenshotJpegQuality", "100", CVAR_ARCHIVE_ND, "", 10, 100, qtrue },
+		{ &r_aviMotionJpegQuality, "r_aviMotionJpegQuality", "100", CVAR_ARCHIVE_ND, "JPEG quality for motion-JPEG video capture, 10 to 100; read by nothing in this build", 10, 100, qtrue },
+		{ &r_screenshotJpegQuality, "r_screenshotJpegQuality", "100", CVAR_ARCHIVE_ND, "JPEG quality for screenshots, 10 to 100", 10, 100, qtrue },
 
 
 		// Defined in tr_subs.cpp, read by rd-common's font loader. It had a

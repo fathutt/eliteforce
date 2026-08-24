@@ -704,16 +704,23 @@ Con_Init
 void Con_Init (void) {
 	int		i;
 
-	con_notifytime = Cvar_Get ("con_notifytime", "3", 0);
-	con_conspeed = Cvar_Get ("scr_conspeed", "3", 0);
+	con_notifytime = Cvar_Get ("con_notifytime", "3", 0,
+		"how many seconds a console line stays on screen after the console is shut; zero shows none" );
+	con_conspeed = Cvar_Get ("scr_conspeed", "3", 0,
+		"how fast the console slides open and shut" );
 	Cvar_CheckRange (con_conspeed, 1.0f, 100.0f, qfalse);
 
-	con_opacity = Cvar_Get ("con_opacity", "0.8", CVAR_ARCHIVE_ND);
-	con_autoclear = Cvar_Get ("con_autoclear", "1", CVAR_ARCHIVE_ND);
-	con_height = Cvar_Get ("con_height", "0.5", CVAR_ARCHIVE_ND);
+	con_opacity = Cvar_Get ("con_opacity", "0.8", CVAR_ARCHIVE_ND,
+		"how opaque the console's background is" );
+	con_autoclear = Cvar_Get ("con_autoclear", "1", CVAR_ARCHIVE_ND,
+		"clear what you had typed when the console is closed" );
+	con_height = Cvar_Get ("con_height", "0.5", CVAR_ARCHIVE_ND,
+		"how much of the screen the console covers when it is open, as a fraction" );
 
-	con_scale = Cvar_Get ("con_scale", "1", CVAR_ARCHIVE_ND);
-	con_timestamps = Cvar_Get ("con_timestamps", "0", CVAR_ARCHIVE_ND);
+	con_scale = Cvar_Get ("con_scale", "1", CVAR_ARCHIVE_ND,
+		"how large the console's text is, as a multiplier" );
+	con_timestamps = Cvar_Get ("con_timestamps", "0", CVAR_ARCHIVE_ND,
+		"put the time in front of every console line" );
 
 	Field_Clear( &g_consoleField );
 	g_consoleField.widthInChars = g_console_field_width;

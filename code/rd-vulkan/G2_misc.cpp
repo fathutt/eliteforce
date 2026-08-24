@@ -555,7 +555,8 @@ void G2_TransformModel(CGhoul2Info_v &ghoul2, const int frameNum, vec3_t scale, 
 #ifdef _G2_GORE
 	if ( cg_g2MarksAllModels == NULL )
 	{
-		cg_g2MarksAllModels = Cvar_Get( "cg_g2MarksAllModels", "0", 0, "" );
+		cg_g2MarksAllModels = Cvar_Get( "cg_g2MarksAllModels", "0", 0,
+			"let shot marks land on every Ghoul2 model rather than only on characters" );
 	}
 
 	if (cg_g2MarksAllModels == NULL
@@ -1461,7 +1462,8 @@ void G2_TraceModels(CGhoul2Info_v &ghoul2, vec3_t rayStart, vec3_t rayEnd, Colli
 #ifdef _G2_GORE
 	if ( cg_g2MarksAllModels == NULL )
 	{
-		cg_g2MarksAllModels = Cvar_Get( "cg_g2MarksAllModels", "0", 0, "" );
+		cg_g2MarksAllModels = Cvar_Get( "cg_g2MarksAllModels", "0", 0,
+			"let shot marks land on every Ghoul2 model rather than only on characters" );
 	}
 
 	if (cg_g2MarksAllModels == NULL
