@@ -365,7 +365,10 @@ cvar_t *Cvar_Get( const char *var_name, const char *value, int flags, const char
 // that allows variables to be unarchived without needing bitflags
 // if value is "", the value will not override a previously set value.
 
-void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags );
+// var_desc defaults so that the twenty callers in code/ui, which is being
+// deleted, do not have to be touched to say nothing.
+void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags,
+				const char *var_desc = NULL );
 // basically a slightly modified Cvar_Get for the interpreted modules
 
 void	Cvar_Update( vmCvar_t *vmCvar );

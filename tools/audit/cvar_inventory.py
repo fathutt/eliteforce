@@ -179,6 +179,30 @@ def classify(name):
     return "unsorted"
 
 
+def keep(found, name, entry):
+    """First registration wins, unless a later one actually says something.
+
+    A SETTING IS OFTEN REGISTERED TWICE. The old interface creates a batch of
+    cg_ settings with ui.Cvar_Create so that its own screens have something to
+    read, and the cgame registers the same names itself with the values it will
+    use - so cg_bobup is declared in two files and only one of them is where the
+    setting lives.
+
+    First-found was the rule and it gave the wrong answer: the description
+    written beside the real registration was invisible because a shadow copy in
+    code/ui had been read first, and this document reported the setting as
+    undescribed while its description sat in the tree.
+
+    So a description wins over the absence of one. It is not a general ordering -
+    the two copies agree about default and flags, which check_cvars enforces -
+    and it stops mattering when code/ui goes.
+    """
+    old = found.get(name)
+
+    if old is None or (not old[3] and entry[3]):
+        found[name] = entry
+
+
 def collect():
     """name -> (default, flags, where)."""
     found = {}
@@ -187,19 +211,17 @@ def collect():
         raw = cvar_reach.strip_comments(
             open(path, encoding="utf-8", errors="replace").read())
         for match in REGISTER.finditer(raw):
-            found.setdefault(match.group(1),
-                             (match.group(2), " ".join(match.group(3).split()),
-                              os.path.relpath(path, ROOT),
-                              joined(match.group(4))))
+            entry = (match.group(2), " ".join(match.group(3).split()),
+                     os.path.relpath(path, ROOT), joined(match.group(4)))
+            keep(found, match.group(1), entry)
 
     # And the renderer's own table, which is a table rather than four hundred
     # calls and so matches none of the patterns above.
     table_text = open(TABLE, encoding="utf-8", errors="replace").read()
     for match in TABLE_ENTRY.finditer(table_text):
-        found.setdefault(match.group(2),
-                         (match.group(3), " ".join(match.group(4).split()),
-                          os.path.relpath(TABLE, ROOT),
-                          joined(match.group(5))))
+        keep(found, match.group(2),
+             (match.group(3), " ".join(match.group(4).split()),
+              os.path.relpath(TABLE, ROOT), joined(match.group(5))))
 
     return found
 

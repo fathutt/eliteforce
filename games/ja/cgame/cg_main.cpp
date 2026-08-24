@@ -366,6 +366,11 @@ typedef struct {
 	const char	*cvarName;
 	const char	*defaultString;
 	int			cvarFlags;
+
+	// What it does, in one line, for the settings screen and for cvarlist.
+	// Empty is allowed and means nobody has written one yet, which is a
+	// different thing from a setting that does nothing.
+	const char	*cvarDesc;
 } cvarTable_t;
 
 static cvarTable_t cvarTable[] = {
@@ -396,7 +401,8 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_drawCrosshair, "cg_drawCrosshair", "1", CVAR_ARCHIVE },
 	{ &cg_dynamicCrosshair, "cg_dynamicCrosshair", "1", CVAR_ARCHIVE },
 	// NOTE : I also create this in UI_Init()
-	{ &cg_crosshairIdentifyTarget, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE },
+	{ &cg_crosshairIdentifyTarget, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE,
+		"name what the crosshair is on, under the crosshair" },
 	{ &cg_crosshairForceHint, "cg_crosshairForceHint", "1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART },
 	{ &cg_endcredits, "cg_endcredits", "0", 0},
 	{ &cg_updatedDataPadForcePower1, "cg_updatedDataPadForcePower1", "0", 0},
@@ -418,12 +424,16 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_crosshairY, "cg_crosshairY", "0", CVAR_ARCHIVE },
 	{ &cg_simpleItems, "cg_simpleItems", "0", CVAR_ARCHIVE },
 	// NOTE : I also create this in UI_Init()
-	{ &cg_addMarks, "cg_marks", "1", CVAR_ARCHIVE },
+	{ &cg_addMarks, "cg_marks", "1", CVAR_ARCHIVE,
+		"leave impact marks on surfaces" },
 	// NOTE : I also create these weapon sway cvars in UI_Init()
 	{ &cg_runpitch, "cg_runpitch", "0.002", CVAR_ARCHIVE},
-	{ &cg_runroll, "cg_runroll", "0.005", CVAR_ARCHIVE },
-	{ &cg_bobup , "cg_bobup", "0.005", CVAR_ARCHIVE },
-	{ &cg_bobpitch, "cg_bobpitch", "0.002", CVAR_ARCHIVE },
+	{ &cg_runroll, "cg_runroll", "0.005", CVAR_ARCHIVE,
+		"how far the view rolls when running to one side" },
+	{ &cg_bobup , "cg_bobup", "0.005", CVAR_ARCHIVE,
+		"how far the view lifts with each step while walking; zero holds it still" },
+	{ &cg_bobpitch, "cg_bobpitch", "0.002", CVAR_ARCHIVE,
+		"how far the view tips forward and back with each step" },
 	{ &cg_bobroll, "cg_bobroll", "0.002", CVAR_ARCHIVE },
 
 	{ &cg_debugAnim, "cg_debuganim", "0", CVAR_CHEAT },
@@ -459,7 +469,8 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_thirdPersonAlpha, "cg_thirdPersonAlpha", "1.0", CVAR_ARCHIVE },
 	{ &cg_thirdPersonAutoAlpha,	"cg_thirdPersonAutoAlpha",	"0", 0 },
 	// NOTE: also declare this in UI_Init
-	{ &cg_gunAutoFirst, "cg_gunAutoFirst", "1", CVAR_ARCHIVE },
+	{ &cg_gunAutoFirst, "cg_gunAutoFirst", "1", CVAR_ARCHIVE,
+		"switch to first person automatically when a weapon is drawn" },
 
 	{ &cg_pano, "pano", "0", 0 },
 	{ &cg_panoNumShots, "panoNumShots", "10", 0 },
@@ -542,7 +553,8 @@ void CG_RegisterCvars( void ) {
 	cvarTable_t	*cv;
 
 	for ( i=0, cv=cvarTable; i<cvarTableSize; i++, cv++ ) {
-		cgi_Cvar_Register( cv->vmCvar, cv->cvarName, cv->defaultString, cv->cvarFlags );
+		cgi_Cvar_Register( cv->vmCvar, cv->cvarName, cv->defaultString, cv->cvarFlags,
+			cv->cvarDesc );
 	}
 }
 

@@ -954,7 +954,8 @@ NORETURN void	cgi_Error( const char *fmt );
 int		cgi_Milliseconds( void );
 
 // console variable interaction
-void	cgi_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags );
+void	cgi_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags,
+					const char *varDesc = NULL );
 void	cgi_Cvar_Update( vmCvar_t *vmCvar );
 void	cgi_Cvar_Set( const char *var_name, const char *value );
 

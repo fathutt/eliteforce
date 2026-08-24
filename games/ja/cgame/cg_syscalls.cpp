@@ -56,8 +56,9 @@ int		cgi_Milliseconds( void ) {
 	return Q_syscall( CG_MILLISECONDS );
 }
 
-void	cgi_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags ) {
-	Q_syscall( CG_CVAR_REGISTER, vmCvar, varName, defaultValue, flags );
+void	cgi_Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags,
+					const char *varDesc ) {
+	Q_syscall( CG_CVAR_REGISTER, vmCvar, varName, defaultValue, flags, varDesc );
 }
 
 void	cgi_Cvar_Update( vmCvar_t *vmCvar ) {

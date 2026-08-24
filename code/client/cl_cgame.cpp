@@ -593,7 +593,17 @@ intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	case CG_MILLISECONDS:
 		return Sys_Milliseconds();
 	case CG_CVAR_REGISTER:
-		Cvar_Register( (vmCvar_t *) VMA(1), (const char *) VMA(2), (const char *) VMA(3), args[4] );
+		// A FIFTH ARGUMENT, and it is a description.
+		//
+		// Every cg_ setting is one a player can see and change, and until now
+		// there was nowhere to write down what any of them does: the trap took
+		// four arguments and the table behind it had four columns. That is the
+		// same shape of gap gi.cvar had, closed the same way - a judgement
+		// written into a signature becomes a fact, and "the interface's settings
+		// do not need descriptions" was never decided, only implied by there
+		// being no room.
+		Cvar_Register( (vmCvar_t *) VMA(1), (const char *) VMA(2), (const char *) VMA(3), args[4],
+			(const char *) VMA(5) );
 		return 0;
 	case CG_CVAR_UPDATE:
 		Cvar_Update( (vmCvar_t *) VMA(1) );

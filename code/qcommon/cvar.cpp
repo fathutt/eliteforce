@@ -1278,7 +1278,8 @@ Cvar_Register
 basically a slightly modified Cvar_Get for the interpreted modules
 =====================
 */
-void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags ) {
+void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultValue, int flags,
+				const char *var_desc ) {
 	cvar_t	*cv;
 
 	// There is code in Cvar_Get to prevent CVAR_ROM cvars being changed by the
@@ -1291,7 +1292,7 @@ void	Cvar_Register( vmCvar_t *vmCvar, const char *varName, const char *defaultVa
 		flags &= ~CVAR_ROM;
 	}
 
-	cv = Cvar_Get( varName, defaultValue, flags | CVAR_VM_CREATED );
+	cv = Cvar_Get( varName, defaultValue, flags | CVAR_VM_CREATED, var_desc );
 	if ( !vmCvar ) {
 		return;
 	}

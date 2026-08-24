@@ -15,7 +15,7 @@ fixture. What identifies it is that it is the only thing that changed between a
 frame drawn with it and a frame drawn without.
 
     tga_diff_where.py <without.tga> <with.tga> x0,y0,x1,y1 [min pixels] [max]
-                      [--threshold N] [--same] [--only-inside]
+                      [--threshold N] [--same] [--only-inside] [--crop BOX] [--outside N]
 
 --same asks the other question: that the two frames are the SAME picture, which
 is what a conversion that is supposed to change nothing has to answer.
@@ -96,6 +96,46 @@ def main():
     if only_inside:
         args.remove("--only-inside")
 
+    # WHAT IS NOT PART OF THE PICTURE AT ALL.
+    #
+    # The frame is letterboxed - 960 pixels of content inside 1280 - and the
+    # margins are black by construction. Pixels out there differ between two
+    # runs of the same binary by the edge of the blit: measured on the generated
+    # normals lane, 9 of them on one run and 90 on the next, all within six
+    # pixels of the left edge.
+    #
+    # A budget for those was tried first and is the wrong shape: it makes the
+    # number the check tolerates depend on how noisy the margin happened to be,
+    # which is the run written into the check again. --crop says the honest
+    # thing instead - this region is the picture, and the rest is not being
+    # looked at.
+    #
+    # Distinct from the box that follows it. The crop decides which pixels are
+    # examined; the box is the CLAIM about where the differences among them are.
+    # AND A PIXEL OR TWO OF SLACK INSIDE IT, which is a different thing from the
+    # crop and needs its own reason.
+    #
+    # The crop is about a region that is not the picture. This is about the
+    # picture itself: the frame is multisampled, and an edge that lands between
+    # two samples resolves a level differently from one run to the next.
+    # Measured on the generated normals lane once the margins were cropped away:
+    # one stray pixel, at 1114,448, which is inside the content and nowhere near
+    # the man.
+    #
+    # Small on purpose. The mutation this check exists to catch - a second thing
+    # in the frame changing - moves thousands.
+    allow_outside = 0
+    if "--outside" in args:
+        i = args.index("--outside")
+        allow_outside = int(args[i + 1])
+        del args[i:i + 2]
+
+    crop = None
+    if "--crop" in args:
+        i = args.index("--crop")
+        crop = tuple(float(v) for v in args[i + 1].split(","))
+        del args[i:i + 2]
+
     without, with_it, box = args[0], args[1], args[2]
     want = int(args[3]) if len(args) > 3 else 100
     limit = int(args[4]) if len(args) > 4 else 0
@@ -117,12 +157,24 @@ def main():
     px0, py0 = x0 * aw, y0 * ah
     px1, py1 = x1 * aw, y1 * ah
 
+    if crop:
+        cx0, cy0 = crop[0] * aw, crop[1] * ah
+        cx1, cy1 = crop[2] * aw, crop[3] * ah
+    else:
+        cx0, cy0, cx1, cy1 = 0, 0, aw, ah
+
     for row in range(ah):
         arow = row if atop else ah - 1 - row
         brow = row if btop else bh - 1 - row
         abase = arow * aw * astride
         bbase = brow * bw * bstride
+        if not ( cy0 <= row <= cy1 ):
+            continue
+
         for col in range(aw):
+            if not ( cx0 <= col <= cx1 ):
+                continue
+
             ai = abase + col * astride
             bi = bbase + col * bstride
             if (abs(apix[ai] - bpix[bi]) > threshold
@@ -180,7 +232,7 @@ def main():
     cx = sx / count / aw
     cy = sy / count / ah
 
-    if only_inside and outside:
+    if only_inside and outside > allow_outside:
         print(f"{with_it}: {count} pixel(s) differ, {outside} of them outside"
               f" {x0},{y0}-{x1},{y1}, the furthest at {worst[1]},{worst[2]}")
         print("  Something changed that was not supposed to. On a screen of rows this is")

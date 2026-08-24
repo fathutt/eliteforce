@@ -5164,8 +5164,20 @@ normal maps"
     # reason a centroid was used at all - 46 of 4208 changed pixels were its edge,
     # and a renderer restart redraws it - and switching it off costs this lane
     # nothing, because what it measures is a man's shading.
+    #
+    # The margins are not looked at. The frame is 1280 wide with 960 of picture
+    # in the middle of it, and what differs out in the black is the edge of the
+    # blit: 9 stray pixels on one run and 90 on the next, all within six of the
+    # left edge. --crop is the honest way to say that; a budget for them would
+    # have made the number depend on how noisy the margin happened to be.
+    #
+    # Twenty-five pixels of slack INSIDE the crop is a separate allowance with a
+    # separate reason: the frame is multisampled and an edge between two samples
+    # resolves a level differently from one run to the next. Measured once the
+    # margins were gone: one stray, at 1114,448. The mutation this exists to
+    # catch moves thousands.
     elif ! python3 "$HERE/tga_diff_where.py" "$GENN_OFF" "$GENN_ON" \
-            0.34,0.00,0.68,0.30 2000 --only-inside; then
+            0.34,0.00,0.68,0.30 2000 --only-inside --crop 0.125,0,0.875,1 --outside 25; then
         report "generating normal maps from the albedo changed nothing on the \
 character - the maps are made and never sampled, or the light has no direction"
     fi
