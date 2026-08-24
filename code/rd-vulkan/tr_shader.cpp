@@ -5905,6 +5905,59 @@ shader_t *R_GetShaderByHandle( qhandle_t hShader )
 
 /*
 ====================
+R_GetShaderImageSize
+
+The size, in texels, of the first image a shader draws with.
+
+This exists for the interface. A sprite sheet is written in texel coordinates -
+"the save icon is the 32 by 32 square at 64,0" - and turning that into texture
+coordinates needs the size of the sheet, which the client cannot know: it asks
+for images by name and gets a handle back. Everything else in this engine draws
+a whole image onto a rectangle it was given and never needs to ask.
+
+Reported from image_t::width rather than uploadWidth on purpose. The upload size
+is rounded and picmipped and is a property of the card; the sprite sheet was
+written against the file.
+
+qfalse for a shader with no image at all - the white shader, a sky, anything
+generated - rather than a zero size, so the caller can tell "not that kind of
+shader" from "an empty one".
+====================
+*/
+qboolean R_GetShaderImageSize( qhandle_t hShader, int *width, int *height )
+{
+	const shader_t	*shader;
+	const image_t	*image;
+
+	if ( hShader <= 0 || hShader >= tr.numShaders ) {
+		return qfalse;
+	}
+
+	shader = tr.shaders[hShader];
+
+	if ( !shader->stages[0] || !shader->stages[0]->active ) {
+		return qfalse;
+	}
+
+	image = shader->stages[0]->bundle[0].image[0];
+
+	if ( !image ) {
+		return qfalse;
+	}
+
+	if ( width ) {
+		*width = image->width;
+	}
+
+	if ( height ) {
+		*height = image->height;
+	}
+
+	return qtrue;
+}
+
+/*
+====================
 CreateInternalShaders
 ====================
 */

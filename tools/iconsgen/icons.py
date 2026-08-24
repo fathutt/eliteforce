@@ -1,0 +1,855 @@
+#!/usr/bin/env python3
+"""Icons: SVG in the tree, atlases in the game.
+
+WHAT THIS IS FOR. The interface is being redrawn with no retail art in it at
+all, which makes it the first subsystem that can be looked at without an
+installed game - and it means every icon has to come from a file we own. There
+will be a lot of them: weapons, items, force powers, and whatever the head-up
+display grows.
+
+SVG IS THE AUTHORING FORMAT AND NEVER REACHES THE GAME. It is baked here, the
+way glyphs are, because a renderer at runtime costs a dependency, rasterises
+while the game is running, and makes one texture per icon per size - three for
+the same weapon shown in the head-up display, in a list and on the datapad. An
+atlas costs none of that.
+
+TWO ATLASES, AND THE SPLIT IS BY QUESTION RATHER THAN BY CONVENIENCE.
+
+    assets/icons/shape/     a silhouette; colour says the state
+    assets/icons/colour/    recognised BY colour, not by shape
+
+A shape icon goes into an MSDF atlas: one texture, crisp at any size because a
+distance field resolves rather than samples, and the colour comes from the style
+- so an active, an inactive and an unavailable force power are one icon and
+three rules, not three files.
+
+A colour icon goes into an ordinary RGBA atlas, because a distance field carries
+form and not a palette. That atlas has a resolution and will soften if it is
+scaled far past it, which is the honest cost of keeping the colours: it is right
+for a weapon at a fixed size in a corner and wrong for a tick beside MSDF text.
+
+Which atlas an icon belongs to is decided by WHICH FOLDER IT IS IN. Not by
+anything inside the file: a folder is visible in the tree, visible in a diff, and
+needs no parse to read.
+
+WHAT SVG IS ACCEPTED: <path d="..."> and nothing else, with the commands
+M L H V C S Q T A Z. Gradients, filters, text and strokes are refused BY NAME
+rather than approximated, because the failure that matters here is not a crash -
+it is an icon that reached the atlas looking almost like the one that was drawn.
+Same bargain tools/ui/menu2rml.py makes with .menu files.
+"""
+
+import argparse
+import math
+import os
+import re
+import sys
+import xml.etree.ElementTree as ET
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(HERE))
+
+sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(ROOT, "tools", "fontgen"))
+
+import svgpath                                          # noqa: E402
+import msdf                                             # noqa: E402
+
+SVG_NS = "{http://www.w3.org/2000/svg}"
+
+# Everything an icon may be made of. Anything else is named and refused - see
+# the note at the top about why approximating is worse than stopping.
+ALLOWED = ("svg", "path", "g", "title", "desc", "defs", "metadata")
+
+
+class IconError(ValueError):
+    pass
+
+
+def view_box(root):
+    """The drawing's own coordinate box.
+
+    Required rather than defaulted. Without one an icon's size depends on
+    whatever width and height the drawing program happened to write, and two
+    icons authored on different days would land in the atlas at different
+    scales - which reads as one of them being drawn wrong.
+    """
+    box = root.get("viewBox")
+
+    if not box:
+        raise IconError("no viewBox; an icon has to say what box it is drawn in")
+
+    parts = [float(v) for v in re.split(r"[ ,]+", box.strip())]
+
+    if len(parts) != 4 or parts[2] <= 0 or parts[3] <= 0:
+        raise IconError("viewBox %r is not four numbers with a positive size" % box)
+
+    return parts
+
+
+def read_icon(path):
+    """One SVG file as (viewBox, [(subpaths, fill)])."""
+    try:
+        root = ET.parse(path).getroot()
+    except ET.ParseError as err:
+        raise IconError("not XML: %s" % err)
+
+    if not root.tag.endswith("svg"):
+        raise IconError("root element is %s, not <svg>" % root.tag)
+
+    box = view_box(root)
+    shapes = []
+
+    for element in root.iter():
+        tag = element.tag.replace(SVG_NS, "")
+
+        if tag not in ALLOWED:
+            raise IconError(
+                "<%s> is not something this reads. Icons are paths: convert "
+                "shapes, strokes and text to paths in the drawing program, "
+                "which is a lossless operation and leaves one thing to bake "
+                "rather than a rendering model to reimplement." % tag)
+
+        if tag != "path":
+            continue
+
+        d = element.get("d")
+
+        if not d:
+            raise IconError("a <path> with no d attribute")
+
+        fill = (element.get("fill") or "#ffffff").strip()
+
+        if fill.lower() in ("none",):
+            continue
+
+        if fill.startswith("url("):
+            raise IconError(
+                "fill %r is a gradient or a pattern. An icon is flat colour "
+                "here; a gradient belongs in the style sheet, where it can "
+                "change with a theme." % fill)
+
+        shapes.append((svgpath.parse(d), fill))
+
+    if not shapes:
+        raise IconError("no filled paths")
+
+    return box, shapes
+
+
+def rgb_of(fill):
+    """#rgb, #rrggbb or a handful of names, as three floats."""
+    named = {"white": "#ffffff", "black": "#000000", "red": "#ff0000",
+             "green": "#008000", "blue": "#0000ff", "yellow": "#ffff00"}
+
+    fill = named.get(fill.lower(), fill)
+
+    if not fill.startswith("#"):
+        raise IconError("fill %r is not a hex colour" % fill)
+
+    digits = fill[1:]
+
+    if len(digits) == 3:
+        digits = "".join(c * 2 for c in digits)
+
+    if len(digits) != 6:
+        raise IconError("fill %r is not #rgb or #rrggbb" % fill)
+
+    return tuple(int(digits[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
+
+
+def flatten(subpaths, tolerance):
+    """Subpaths as closed polygons, in the icon's own coordinates.
+
+    The polygon is the list of segment endpoints, walked cyclically. That works
+    because svgpath.parse ends every subpath where it began, so the point the
+    first segment starts from is the point the last one ends at - and a segment
+    carries its end and not its start.
+    """
+    out = []
+
+    for _closed, segments in subpaths:
+        if not segments:
+            continue
+
+        points = []
+        px, py = segments[-1][-2], segments[-1][-1]
+
+        for seg in segments:
+            if seg[0] == "L":
+                points.append((seg[1], seg[2]))
+                px, py = seg[1], seg[2]
+            else:
+                _, c1x, c1y, c2x, c2y, ex, ey = seg
+                flat = msdf.flatten_cubic((px, py), (c1x, c1y), (c2x, c2y),
+                                          (ex, ey), tolerance)
+                points.extend(flat[1:] if flat else [(ex, ey)])
+                px, py = ex, ey
+
+        if len(points) >= 3:
+            out.append(points)
+
+    return out
+
+
+
+def contours_of(subpaths, tolerance):
+    """The same subpaths in the shape msdf.py works in: contours of edges.
+
+    An edge is a polyline plus a channel mask, and a curve stays ONE edge no
+    matter how many straight pieces it was cut into. That is not tidiness: the
+    corner detector compares the direction an edge leaves with the direction the
+    next one arrives at, and a curve chopped into forty edges has thirty-nine
+    joins that all look very slightly like corners.
+    """
+    contours = []
+
+    for _closed, segments in subpaths:
+        if not segments:
+            continue
+
+        edges = []
+        px, py = segments[-1][-2], segments[-1][-1]
+
+        for seg in segments:
+            if seg[0] == "L":
+                if (seg[1], seg[2]) != (px, py):
+                    edges.append(([(px, py), (seg[1], seg[2])], msdf.WHITE))
+                px, py = seg[1], seg[2]
+            else:
+                _, c1x, c1y, c2x, c2y, ex, ey = seg
+                flat = msdf.flatten_cubic((px, py), (c1x, c1y), (c2x, c2y),
+                                          (ex, ey), tolerance)
+                if len(flat) >= 1:
+                    edges.append(([(px, py)] + flat, msdf.WHITE))
+                px, py = ex, ey
+
+        if edges:
+            contours.append(edges)
+
+    return contours
+
+
+def polygon_edges(polygons):
+    """Every polygon side as four arrays of endpoints."""
+    ax, ay, bx, by = [], [], [], []
+
+    for points in polygons:
+        for i in range(len(points)):
+            x0, y0 = points[i]
+            x1, y1 = points[(i + 1) % len(points)]
+            ax.append(x0); ay.append(y0)
+            bx.append(x1); by.append(y1)
+
+    return (np.array(ax), np.array(ay), np.array(bx), np.array(by))
+
+
+def rasterise(polygons, width, height, box, samples):
+    """Coverage in 0..1, by supersampling msdf.py's own inside test.
+
+    Its test rather than a second one, so that an icon moved from the colour
+    folder to the shape folder keeps the same holes. The rule is even-odd: a
+    hole is a subpath inside another, whichever way round either was wound. That
+    is not SVG's default - SVG fills non-zero unless told otherwise - and the
+    two agree on every icon a drawing program produces, because a program that
+    can export either winds its holes the other way.
+
+    Supersampled rather than analytic. An analytic scanline fill is more
+    accurate and needs the polygons sorted, clipped and merged; this is a few
+    lines. For the colour atlas the coverage IS the picture, so the sample count
+    is the quality knob and it is named rather than assumed.
+    """
+    vx, vy, vw, vh = box
+    cover = np.zeros((height, width), dtype=np.float32)
+
+    if not polygons:
+        return cover
+
+    ax, ay, bx, by = polygon_edges(polygons)
+
+    if not len(ax):
+        return cover
+
+    step = 1.0 / samples
+
+    for sy in range(samples):
+        ys = (np.arange(height) + (sy + 0.5) * step) / height * vh + vy
+
+        for sx in range(samples):
+            xs = (np.arange(width) + (sx + 0.5) * step) / width * vw + vx
+
+            gx, gy = np.meshgrid(xs, ys)
+            inside = msdf.winding_inside(gx.reshape(-1), gy.reshape(-1),
+                                         ax, ay, bx, by)
+            cover += inside.reshape(height, width).astype(np.float32)
+
+    return cover / float(samples * samples)
+
+
+# --- one icon, two ways of being drawn -------------------------------------
+#
+# Both start from the same place: the drawing's viewBox is fitted into a square
+# of --size texels, the LONGER side filling it, so a wide icon and a tall one
+# come out the same visual weight rather than the same width. Then a margin of
+# PAD texels all round.
+#
+# The margin is not decoration. A distance field has to keep saying "outside"
+# for a few texels past the outline or the antialiasing runs into the edge of
+# the sprite and the shape gets a flat side. The colour atlas does not need it
+# and gets it anyway, so that the two atlases place an icon identically and a
+# file can move between the folders without the layout moving with it.
+
+PAD = 4
+
+
+def icon_grid(box, size):
+    """(width, height, scale) for one icon, margin included."""
+    _vx, _vy, vw, vh = box
+    scale = float(size) / max(vw, vh)
+
+    width = int(round(vw * scale)) + 2 * PAD
+    height = int(round(vh * scale)) + 2 * PAD
+
+    return width, height, scale
+
+
+def icon_rgba(box, shapes, size, samples):
+    """The colour atlas's picture of one icon: height x width x 4, 0..1.
+
+    Painted in document order, source over. Straight alpha rather than
+    premultiplied, because that is what the engine's 2D path blends and what an
+    image viewer shows when somebody opens the atlas to see what went wrong.
+    """
+    width, height, scale = icon_grid(box, size)
+    vx, vy, vw, vh = box
+
+    # The margin, expressed as a wider viewBox: the drawing does not move, the
+    # window around it grows.
+    margin_x = PAD / scale
+    margin_y = PAD / scale
+    outer = (vx - margin_x, vy - margin_y, vw + 2 * margin_x, vh + 2 * margin_y)
+
+    tolerance = 1.0 / max(scale * samples, 1e-6)
+
+    acc_rgb = np.zeros((height, width, 3), dtype=np.float32)
+    acc_a = np.zeros((height, width), dtype=np.float32)
+
+    for subpaths, fill in shapes:
+        cover = rasterise(flatten(subpaths, tolerance), width, height, outer, samples)
+        red, green, blue = rgb_of(fill)
+
+        # Over, premultiplied while compositing because that is the form the
+        # operator is written in; undone at the end.
+        keep = 1.0 - cover
+        acc_rgb *= keep[:, :, None]
+        acc_rgb += cover[:, :, None] * np.array([red, green, blue], dtype=np.float32)
+        acc_a = cover + acc_a * keep
+
+    out = np.zeros((height, width, 4), dtype=np.float32)
+    lit = acc_a > 1e-6
+    out[:, :, :3][lit] = acc_rgb[lit] / acc_a[lit][:, None]
+    out[:, :, 3] = acc_a
+
+    return out
+
+
+def icon_msdf(box, shapes, size, px_range):
+    """The shape atlas's three distance fields for one icon.
+
+    The fills are read for whether a path is drawn at all and then thrown away.
+    A shape icon has no colours: it has an outline, and the style sheet says
+    what colour that outline is today. An icon in this folder with two fills in
+    it is drawn as one silhouette, which is the honest answer rather than a
+    guess about which colour was meant.
+    """
+    width, height, scale = icon_grid(box, size)
+    vx, vy, _vw, _vh = box
+
+    tolerance = 1.0 / max(scale, 1e-6)
+
+    contours = []
+    for subpaths, _fill in shapes:
+        contours.extend(contours_of(subpaths, tolerance))
+
+    field = np.full((height, width, 3), 0.5, dtype=np.float32)
+
+    if not contours:
+        return field
+
+    for edges in contours:
+        msdf.colour_contour(edges)
+
+    ax, ay, bx, by, mask = msdf.segments_of(contours)
+
+    # Texel centres, in the drawing's coordinates. PAD texels of margin is a
+    # shift of PAD/scale in those coordinates.
+    xs = (np.arange(width) + 0.5 - PAD) / scale + vx
+    ys = (np.arange(height) + 0.5 - PAD) / scale + vy
+    gx, gy = np.meshgrid(xs, ys)
+    px = gx.reshape(-1)
+    py = gy.reshape(-1)
+
+    dist = msdf.distances_to_segments(px, py, ax, ay, bx, by)
+    inside = msdf.winding_inside(px, py, ax, ay, bx, by)
+
+    sign = np.where(inside, -1.0, 1.0)
+    rng = px_range / scale
+
+    for channel in range(3):
+        bit = 1 << channel
+        sel = (mask & bit) != 0
+        d = np.min(dist[:, sel], axis=1) if np.any(sel) else np.min(dist, axis=1)
+        norm = np.clip(0.5 - (sign * d) / rng, 0.0, 1.0)
+        field[:, :, channel] = norm.reshape(height, width)
+
+    return field
+
+
+# --- the atlases -----------------------------------------------------------
+
+# Both sheets are laid out on shelves, tallest first, a texel apart. The gap is
+# for the sampler: a quad drawn across a sprite's full width reads half a texel
+# outside it at each edge, and with no gap that half texel is the neighbour.
+GUTTER = 1
+
+# What the shader antialiases across, in texels, and it is not a preference:
+# msdf.frag has the same number as a constant, because a specialization constant
+# there would mean touching the pipeline's specialization accounting for a value
+# every atlas we ship agrees on. See MSDF_PIXEL_RANGE in tr_font_sdf.cpp.
+PX_RANGE = 4.0
+
+SHEETS = (
+    # folder    sheet name           what a sprite in it is
+    ("shape",  "jkx-icons-shape",  "msdf"),
+    ("colour", "jkx-icons-colour", "rgba"),
+)
+
+
+def sprite_name(relative):
+    """assets/icons/shape/hud/health.svg -> icon-hud-health.
+
+    The folder that chose the atlas is not in the name. Which sheet an icon
+    lives in is this tool's business; a document asks for an icon by what it is
+    a picture of, and moving one between the folders must not rewrite the
+    documents that use it. That is also why the names have to be unique across
+    both sheets, which is checked rather than hoped for.
+    """
+    stem = os.path.splitext(relative)[0]
+
+    return "icon-" + stem.replace(os.sep, "-").replace("/", "-").replace("_", "-")
+
+
+def pack(icons, atlas_width):
+    """Place every icon on a shelf. Returns the atlas height."""
+    order = sorted(range(len(icons)), key=lambda i: -icons[i]["h"])
+
+    x = y = shelf = 0
+
+    for i in order:
+        icon = icons[i]
+
+        if icon["w"] + 2 * GUTTER > atlas_width:
+            raise IconError("%s is %d texels wide, wider than the %d texel atlas"
+                            % (icon["name"], icon["w"], atlas_width))
+
+        if x + icon["w"] + GUTTER > atlas_width:
+            x = 0
+            y += shelf + GUTTER
+            shelf = 0
+
+        icon["x"] = x
+        icon["y"] = y
+        x += icon["w"] + GUTTER
+        shelf = max(shelf, icon["h"])
+
+    height = y + shelf
+
+    # A power of two. Not required by Vulkan, but it keeps the atlas the same
+    # shape on every driver and makes a mip chain exact.
+    pot = 1
+    while pot < height:
+        pot *= 2
+
+    return pot
+
+
+def build_sheet(folder, kind, size, samples, atlas_width):
+    """Every SVG under one folder, packed. Returns (image, [placements])."""
+    if not os.path.isdir(folder):
+        return None, []
+
+    found = []
+    for base, _dirs, files in os.walk(folder):
+        for name in sorted(files):
+            if name.lower().endswith(".svg"):
+                full = os.path.join(base, name)
+                found.append((os.path.relpath(full, folder), full))
+
+    found.sort()
+
+    if not found:
+        return None, []
+
+    icons = []
+    for relative, full in found:
+        try:
+            box, shapes = read_icon(full)
+        except IconError as err:
+            raise IconError("%s: %s" % (os.path.relpath(full, ROOT), err))
+
+        if kind == "msdf":
+            picture = icon_msdf(box, shapes, size, PX_RANGE)
+        else:
+            picture = icon_rgba(box, shapes, size, samples)
+
+        icons.append({
+            "name": sprite_name(relative),
+            "file": os.path.relpath(full, ROOT),
+            "picture": picture,
+            "w": picture.shape[1],
+            "h": picture.shape[0],
+        })
+
+    height = pack(icons, atlas_width)
+    channels = 3 if kind == "msdf" else 4
+
+    # Cleared to nought, and for the distance field that is a decision rather
+    # than a default: one half is the value that means "exactly on the outline",
+    # so an empty field painted with it draws a hairline everywhere two sprites
+    # meet.
+    atlas = np.zeros((height, atlas_width, channels), dtype=np.float32)
+
+    for icon in icons:
+        atlas[icon["y"]:icon["y"] + icon["h"],
+              icon["x"]:icon["x"] + icon["w"], :] = icon["picture"]
+
+    return atlas, icons
+
+
+def write_png(path, atlas):
+    from PIL import Image
+
+    mode = "RGB" if atlas.shape[2] == 3 else "RGBA"
+    data = (np.clip(atlas, 0.0, 1.0) * 255.0 + 0.5).astype(np.uint8)
+
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    Image.fromarray(data, mode).save(path)
+
+
+def write_rcss(path, sheets):
+    """The sprite sheets, as RmlUi reads them.
+
+    Generated rather than written by hand because the numbers in it are the
+    packer's: a sprite's rectangle is where the packer happened to put it, and
+    adding one icon moves several others. Nothing else belongs in this file -
+    what an icon looks like in a particular place is a rule in a hand-written
+    style sheet, and this one only says where the pictures are.
+    """
+    out = []
+    out.append("/* Generated by tools/iconsgen/icons.py. Do not edit: add or")
+    out.append(" * change an SVG under assets/icons and run the tool again. */")
+
+    for name, kind, image, icons in sheets:
+        out.append("")
+        out.append("@spritesheet %s" % name)
+        out.append("{")
+        # Relative to this style sheet, which lives in rml/ beside the
+        # documents; the atlases live in icons/ beside it.
+        out.append("\tsrc: ../%s;" % image)
+        out.append("\tresolution: 1x;")
+        out.append("")
+
+        for icon in icons:
+            out.append("\t%s: %dpx %dpx %dpx %dpx;"
+                       % (icon["name"], icon["x"], icon["y"], icon["w"], icon["h"]))
+
+        out.append("}")
+
+    out.append("")
+
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+
+    with open(path, "w") as handle:
+        handle.write("\n".join(out))
+
+
+def build(out_dir, rcss_path, size, samples, atlas_width, quiet=False):
+    sheets = []
+    seen = {}
+
+    for folder, sheet, kind in SHEETS:
+        atlas, icons = build_sheet(os.path.join(ROOT, "assets", "icons", folder),
+                                   kind, size, samples, atlas_width)
+
+        if atlas is None:
+            continue
+
+        for icon in icons:
+            if icon["name"] in seen:
+                raise IconError(
+                    "%s and %s are both %s. A sprite name is what documents ask "
+                    "for and it cannot mean two pictures."
+                    % (seen[icon["name"]], icon["file"], icon["name"]))
+            seen[icon["name"]] = icon["file"]
+
+        image = "icons/%s.png" % folder
+        write_png(os.path.join(out_dir, "%s.png" % folder), atlas)
+        sheets.append((sheet, kind, image, icons))
+
+        if not quiet:
+            print("%-6s %2d icon(s), atlas %dx%d"
+                  % (folder, len(icons), atlas.shape[1], atlas.shape[0]))
+
+    if not sheets:
+        raise IconError("no SVG under assets/icons")
+
+    write_rcss(rcss_path, sheets)
+
+    if not quiet:
+        print("wrote %s" % os.path.relpath(rcss_path, ROOT))
+
+    return sheets
+
+
+# --- selftest --------------------------------------------------------------
+#
+# Every check here is one somebody could get wrong quietly. An icon that comes
+# out slightly the wrong shape does not crash, does not warn, and looks fine at
+# the size it was drawn at - so what is checked is not "does it run" but "is
+# this pixel the colour that was asked for, and is that one not".
+
+SQUARE = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+          '<path fill="%s" d="M20 20 H80 V80 H20 Z"/></svg>')
+
+DONUT = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">'
+         '<path fill="#ffffff" d="M0 0 H100 V100 H0 Z M25 25 H75 V75 H25 Z"/></svg>')
+
+
+def _icon(text):
+    import tempfile
+
+    handle = tempfile.NamedTemporaryFile("w", suffix=".svg", delete=False)
+    handle.write(text)
+    handle.close()
+
+    return handle.name
+
+
+def _refuses(text, wanted):
+    try:
+        read_icon(_icon(text))
+    except IconError as err:
+        if wanted in str(err):
+            return True
+        raise AssertionError("refused for the wrong reason: %s" % err)
+
+    raise AssertionError("accepted something it should not have: %s" % wanted)
+
+
+def selftest():
+    size = 64
+
+    # --- the colour atlas draws what the fill says --------------------------
+    box, shapes = read_icon(_icon(SQUARE % "#ff8000"))
+    rgba = icon_rgba(box, shapes, size, samples=4)
+
+    height, width = rgba.shape[0], rgba.shape[1]
+    assert (width, height) == (size + 2 * PAD, size + 2 * PAD), (width, height)
+
+    middle = rgba[height // 2, width // 2]
+    assert middle[3] > 0.99, "the middle of a filled square is not opaque: %r" % middle
+    assert abs(middle[0] - 1.0) < 0.01 and abs(middle[1] - 0.5) < 0.02 \
+        and middle[2] < 0.01, "the fill colour did not survive: %r" % middle
+
+    # The margin is empty. If it were not, the sprite rectangle would be
+    # reporting a size the picture does not fill.
+    assert rgba[0, 0, 3] == 0.0 and rgba[-1, -1, 3] == 0.0, "the margin has ink in it"
+
+    # A quarter of the way in is outside the square - the path is inset 20 in a
+    # box of 100 - so this is the check that the viewBox is being honoured
+    # rather than the path being stretched to fill the sprite.
+    quarter = rgba[height // 2, PAD + size // 10, 3]
+    assert quarter < 0.01, "the drawing was stretched to the sprite: %r" % quarter
+
+    # --- a hole is a hole, and the margin is really there -------------------
+    #
+    # The donut's outer square fills its whole viewBox, so this is also the one
+    # drawing that can tell a margin from an accident: with no margin the corner
+    # of the sprite would be ink.
+    box, shapes = read_icon(_icon(DONUT))
+    rgba = icon_rgba(box, shapes, size, samples=4)
+
+    assert rgba[rgba.shape[0] // 2, rgba.shape[1] // 2, 3] < 0.01, "the donut has no hole"
+    assert rgba[PAD + 2, PAD + 2, 3] > 0.99, "the donut has no donut"
+
+    assert PAD >= 2, "the margin is too thin to be worth having"
+    assert rgba[0, 0, 3] < 0.01 and rgba[PAD - 2, PAD - 2, 3] < 0.01, \
+        "a drawing that fills its viewBox reaches the corner of the sprite"
+
+    # --- the shape atlas puts the outline at one half -----------------------
+    box, shapes = read_icon(_icon(SQUARE % "#ffffff"))
+    field = icon_msdf(box, shapes, size, PX_RANGE)
+
+    def median_at(row, column):
+        red, green, blue = field[row, column]
+        return max(min(red, green), min(max(red, green), blue))
+
+    height, width = field.shape[0], field.shape[1]
+
+    assert median_at(height // 2, width // 2) > 0.9, "the inside of the field is not inside"
+    assert median_at(0, 0) < 0.1, "the corner of the field is not outside"
+
+    # The edge of the square is at 20 of a 100 wide box, so in texels it is at
+    # 0.2 * size + PAD, and a texel's CENTRE is half a texel along from its
+    # index. The field has to cross one half between the texel either side of
+    # that, which is the whole contract with the shader - and it is checked as a
+    # crossing rather than as a value at one index, because a value at an index
+    # is only near a half by however much that index was rounded.
+    crossing = 0.2 * size + PAD - 0.5
+    left = int(math.floor(crossing))
+    row = height // 2
+
+    assert median_at(row, left) < 0.5 < median_at(row, left + 1), \
+        "the outline is not between texels %d and %d: %r, %r" \
+        % (left, left + 1, median_at(row, left), median_at(row, left + 1))
+
+    # And it crosses at the rate the shader antialiases at. One texel of
+    # distance is one PX_RANGEth of the field's whole range, by definition of
+    # what the range means - so this is the check that ties the number in this
+    # file to msdf_range in msdf.frag. Get it wrong and nothing fails: the text
+    # and the icons simply come out soft, or hard, and stay that way.
+    step = float(median_at(row, left + 1) - median_at(row, left))
+    assert abs(step - 1.0 / PX_RANGE) < 0.1 / PX_RANGE, \
+        "one texel moves the field by %.4f, not by the %.4f a range of %g means" \
+        % (step, 1.0 / PX_RANGE, PX_RANGE)
+
+    # A corner is the reason there are three channels at all: one of them has to
+    # disagree there, or the corner comes out round.
+    spread = 0.0
+    for row in range(left, left + 2):
+        for column in range(left, left + 2):
+            texel = field[row, column]
+            spread = max(spread, float(max(texel) - min(texel)))
+
+    assert spread > 0.01, "the three channels agree at a corner"
+
+    # --- the range is the shader's number, not ours -------------------------
+    #
+    # PX_RANGE is only meaningful if the shader antialiases across the same
+    # number of texels the field was built over, and nothing at runtime can
+    # notice a disagreement: the icons would come out soft or hard and stay
+    # that way. So the two are read out of the source and compared here, which
+    # is the only place all three are in the same room.
+    for source, pattern in (
+            (os.path.join("code", "rd-vulkan", "shaders", "glsl", "msdf.frag"),
+             r"const\s+float\s+msdf_range\s*=\s*([0-9.]+)"),
+            (os.path.join("code", "rd-vulkan", "tr_font_sdf.cpp"),
+             r"MSDF_PIXEL_RANGE\s*=\s*([0-9.]+)f")):
+        with open(os.path.join(ROOT, source)) as handle:
+            found = re.search(pattern, handle.read())
+
+        assert found, "%s no longer says what range it uses" % source
+        assert abs(float(found.group(1)) - PX_RANGE) < 1e-6, \
+            "%s antialiases over %s texels, the atlases are built over %g" \
+            % (source, found.group(1), PX_RANGE)
+
+    # --- what it refuses ----------------------------------------------------
+    _refuses('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+             '<rect width="10" height="10"/></svg>', "<rect>")
+    _refuses('<svg xmlns="http://www.w3.org/2000/svg">'
+             '<path d="M0 0 H1 V1 Z"/></svg>', "viewBox")
+    _refuses('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+             '<path fill="url(#g)" d="M0 0 H1 V1 Z"/></svg>', "gradient")
+    _refuses('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">'
+             '<path fill="none" d="M0 0 H1 V1 Z"/></svg>', "no filled paths")
+
+    # --- the packer leaves a gap -------------------------------------------
+    boxes = [{"name": "icon-%d" % i, "w": 20 + (i % 5) * 7, "h": 10 + (i % 3) * 11}
+             for i in range(40)]
+    atlas_height = pack(boxes, 128)
+
+    assert atlas_height & (atlas_height - 1) == 0, "the atlas is not a power of two high"
+
+    for i, a in enumerate(boxes):
+        assert a["x"] + a["w"] <= 128, "%s runs off the atlas" % a["name"]
+        assert a["y"] + a["h"] <= atlas_height, "%s runs off the bottom" % a["name"]
+
+        for b in boxes[i + 1:]:
+            apart = (a["x"] + a["w"] + GUTTER <= b["x"] or
+                     b["x"] + b["w"] + GUTTER <= a["x"] or
+                     a["y"] + a["h"] + GUTTER <= b["y"] or
+                     b["y"] + b["h"] + GUTTER <= a["y"])
+            assert apart, "%s and %s are not a texel apart" % (a["name"], b["name"])
+
+    # --- a name means one picture ------------------------------------------
+    assert sprite_name(os.path.join("hud", "force_speed.svg")) == "icon-hud-force-speed"
+
+    print("icons: selftest passed")
+    return 0
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("--size", type=int, default=64,
+                   help="texels the longer side of an icon is drawn at: the "
+                        "quality knob for the colour atlas, and for the shape "
+                        "atlas the resolution the outline is measured on")
+    p.add_argument("--samples", type=int, default=4,
+                   help="supersampling for the colour atlas, per axis")
+    p.add_argument("--atlas", type=int, default=512, help="atlas width in texels")
+    p.add_argument("--out-dir", default=os.path.join(ROOT, "assets", "icons"))
+    p.add_argument("--out-rcss", default=os.path.join(ROOT, "assets", "rml", "icons.rcss"))
+    p.add_argument("--check", action="store_true",
+                   help="rebuild into a temporary directory and compare rather "
+                        "than writing: this is what CI runs, so the checked-in "
+                        "atlases cannot drift from the tool that made them")
+    p.add_argument("--selftest", action="store_true")
+    args = p.parse_args(argv[1:])
+
+    if args.selftest:
+        return selftest()
+
+    if args.check:
+        import filecmp
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            build(tmp, os.path.join(tmp, "icons.rcss"),
+                  args.size, args.samples, args.atlas, quiet=True)
+
+            stale = []
+            for folder, _sheet, _kind in SHEETS:
+                fresh = os.path.join(tmp, "%s.png" % folder)
+                if not os.path.isfile(fresh):
+                    continue
+                have = os.path.join(args.out_dir, "%s.png" % folder)
+                if not os.path.isfile(have) or not filecmp.cmp(have, fresh, shallow=False):
+                    stale.append("assets/icons/%s.png" % folder)
+
+            if not os.path.isfile(args.out_rcss) or \
+                    not filecmp.cmp(args.out_rcss, os.path.join(tmp, "icons.rcss"),
+                                    shallow=False):
+                stale.append(os.path.relpath(args.out_rcss, ROOT))
+
+            if stale:
+                print("out of date, regenerate with tools/iconsgen/icons.py:")
+                for name in stale:
+                    print("  " + name)
+                return 1
+
+            print("the icon atlases match the generator")
+            return 0
+
+    try:
+        build(args.out_dir, args.out_rcss, args.size, args.samples, args.atlas)
+    except IconError as err:
+        sys.stderr.write("icons: %s\n" % err)
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

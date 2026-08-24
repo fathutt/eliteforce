@@ -117,19 +117,28 @@ public:
 			return atlas ? (Rml::TextureHandle)( atlas + 1 ) : 0;
 		}
 
-		// The renderer answers with a shader, not with a size, and RmlUi wants
-		// the size to lay the image out. Asking for it is a second call and the
-		// interface for it does not exist yet, so an image whose size RmlUi has
-		// to know still needs one - filed as UI-17. Documents that size their
-		// own boxes in CSS do not.
 		const qhandle_t shader = re.RegisterShaderNoMip( source.c_str() );
 
 		if ( !shader ) {
 			return 0;
 		}
 
-		dimensions.x = 0;
-		dimensions.y = 0;
+		// The size matters for one thing and it is not layout: a sprite sheet.
+		// RmlUi turns "the icon is the 32 by 32 square at 64,0" into texture
+		// coordinates by dividing by this, and a zero here does not draw small,
+		// it draws nothing at all.
+		//
+		// A shader with no image - the white one, a sky, anything generated -
+		// reports nothing, and that is the honest answer rather than a guess:
+		// a document that sizes its own boxes in CSS never asks.
+		int width = 0, height = 0;
+
+		if ( !re.GetShaderImageSize( shader, &width, &height ) ) {
+			width = height = 0;
+		}
+
+		dimensions.x = width;
+		dimensions.y = height;
 
 		return (Rml::TextureHandle)( shader + 1 );
 	}

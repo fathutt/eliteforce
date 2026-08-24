@@ -2565,6 +2565,7 @@ const char	*RE_ShaderNameFromIndex(int index);
 
 shader_t	*R_FindShader( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage );
 shader_t	*R_GetShaderByHandle( qhandle_t hShader );
+qboolean	R_GetShaderImageSize( qhandle_t hShader, int *width, int *height );
 shader_t	*R_FindShaderByName( const char *name );
 shader_t	*FinishShader( void );
 

@@ -67,6 +67,11 @@ typedef struct {
 	int		  (*GetAnimationCFG)(const char *psCFGFilename, char *psDest, int iDestSize);
 	qhandle_t (*RegisterShader)( const char *name );
 	qhandle_t (*RegisterShaderNoMip)( const char *name );
+	// The texel size of the image a shader draws with, for a caller that has to
+	// place something inside it - a sprite sheet, where the interface says "the
+	// icon is the square at 64,0" and needs the sheet's size to turn that into
+	// texture coordinates. qfalse if the shader has no image.
+	qboolean  (*GetShaderImageSize)( qhandle_t hShader, int *width, int *height );
 	void	(*LoadWorld)( const char *name );
 	void	(*R_LoadImage)( const char *name, byte **pic, int *width, int *height );
 
