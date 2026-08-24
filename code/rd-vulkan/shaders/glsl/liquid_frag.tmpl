@@ -1,21 +1,44 @@
 #version 450
 #extension GL_GOOGLE_include_directive : enable
 
-// Water: a surface normal that is computed rather than sampled.
+// Water: a surface normal sampled from an ocean spectrum.
 //
-// What the old path draws is one flat colour with the texture coordinates
+// What the old path drew was one flat colour with the texture coordinates
 // wobbled, and no amount of wobbling a flat colour produces a highlight. The
-// thing an eye actually reads water by is the SPECULAR response - a thousand
-// small facets catching the light at slightly different angles - and that is a
-// question about the normal, not about the texture. So there is no texture here
-// at all: the normal comes from two travelling wave fields summed together, and
-// everything else follows from it.
+// thing an eye reads water by is the SPECULAR response - a thousand small facets
+// catching the light at slightly different angles - and that is a question about
+// the normal.
 //
-// Deliberately procedural rather than two scrolling normal maps, which is the
-// usual recipe. A map has a resolution and therefore a distance at which it
-// turns to mush and a distance at which it tiles visibly; a function has
-// neither, and it costs no memory and no asset. The cost is that it is a sum of
-// sines and looks like one if you use too few octaves.
+// THIS FILE USED TO COMPUTE THAT NORMAL FROM FOUR SINES, in closed form, and the
+// note here used to argue for it: no texture, no resolution, no tiling, no
+// memory. Every one of those was true and it did not matter, because a sum of
+// sines has straight, evenly spaced, parallel wavefronts. On a retail river that
+// is a flight of stairs running across the water - measured on a screenshot, the
+// bands two pixels apart at the far end and twenty-four at the near one - and
+// no choice of four amplitudes was going to change it.
+//
+// The field now comes from two normal maps baked by tools/watergen from a
+// Phillips wave spectrum, which is Tessendorf's method and the reference work
+// everything that looks right is standing on. What that buys, in order:
+//
+//   the field is NOISE-LIKE. It is not four waves, it is every wave the grid can
+//   hold with a random phase, so there are no straight fronts and no repetition
+//   the eye can find;
+//
+//   a MIP CHAIN, which the closed form could never have. A wave shorter than a
+//   pixel used to alias into a moire and the fade for that was written by hand;
+//   the sampler averages it away correctly and for nothing;
+//
+//   and the tiles WRAP EXACTLY, because a Fourier transform is periodic. That is
+//   free and it is why the transform is the right tool rather than a chore.
+//
+// The cost is a texture and its memory, and two arguments that used to be
+// settled by the formula now have to be settled by the manifest: how big a patch
+// each band covers and how many waves fit in it. Both are enforced in
+// oceanfft.py rather than left to whoever edits the table.
+//
+// Caustics are gone. Taking the second derivative of the field analytically was
+// the whole reason for the closed form, and they were worth less than the water.
 #define IS_LIQUID_GLSL
 #include "global.h"
 
@@ -32,6 +55,17 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 // The two are multiplied, which is what the ordinary path does with the same
 // two things.
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
+
+// The two bands of the wave field. Not the material's textures - every liquid in
+// the game reads these two, whatever it is made of - so they are bound by the
+// liquid path rather than by the stage's bundles.
+//
+// TWO, and they are two physical scales of one sea rather than one picture at
+// two zooms: each was drawn separately from the spectrum with its own patch size
+// and its own wind, so the swell in the first has nothing to do with the ripple
+// in the second and they beat against each other instead of moving in step.
+layout(set = VK_DESC_TEXTURE1, binding = 0) uniform sampler2D water_swell;
+layout(set = VK_DESC_TEXTURE2, binding = 0) uniform sampler2D water_ripple;
 
 // The depth of everything that was drawn before the transparent surfaces, as a
 // texture. Soft particles built this; the body of a liquid reads exactly the
@@ -53,94 +87,84 @@ layout(location = 5) in vec2 var_TexCoord;
 
 layout(location = 0) out vec4 out_color;
 
-// One travelling wave: a sine along a direction, and its slope.
+// THE PATCH SIZES, IN GAME UNITS, AND THEY BELONG TO THE TILES.
 //
-// The slope is what is wanted, not the height. A displacement this shader
-// cannot apply - the geometry is four vertices and the vertex shader cannot add
-// more - but the NORMAL of the surface it would have made is exactly what the
-// lighting reads, and that is available in closed form. This is why the water
-// looks like it has waves while its silhouette stays flat, and why the silhouette
-// is the one thing this cannot fix.
-// The gradient of one travelling wave, and its curvature.
+// Each band was drawn from the spectrum for a patch of exactly this size, so
+// sampling it at any other scale is sampling a sea that was never simulated -
+// the wavelengths would all be wrong together, which looks like water at the
+// wrong distance. They are here, next to the sampler, and they have to match
+// BANDS in tools/watergen/build_water.py.
+#define SWELL_PATCH		2048.0
+#define RIPPLE_PATCH	256.0
+
+// A third layer out of the second texture, at a scale between the two and
+// turned, which fills the gap the two bands leave without a third binding. The
+// angle is not a fraction of a turn: two layers a simple fraction apart build a
+// lattice, and the eye finds a lattice in water immediately.
+#define MID_SCALE		2.9
+#define MID_COS			0.36
+#define MID_SIN			0.93
+
+// How much each layer tilts the normal. They fall off because the spectrum does:
+// a band of shorter waves carries less slope, and the whole reason the old field
+// looked like corrugated iron is that its four layers all pushed equally.
 //
-// xy is d/dpos of ( amplitude * sin( phase ) ) - the slope of the height field
-// along dir, which is what the normal is built from. z is the second derivative
-// along the same direction, which is what the caustic is built from: a patch of
-// surface that is concave gathers the light passing through it and a convex one
-// spreads it, and for a sum of sines both are available in closed form. Nothing
-// here is sampled or differenced.
-vec3 WaveField( vec2 pos, vec2 dir, float wavelength, float speed, float time,
-	float amplitude, float footprint )
+// The absolute size is set against the fixture, which measures how much the
+// surface changes from one pixel to the next. The tiles are baked at an RMS
+// slope of 0.30 each, so these three weights put the summed field at about a
+// sixth of that - and that is not timidity, it is what a river looks like. The
+// first values tried were 1.00, 0.55 and 0.30, which measured 7.2 against a
+// surface that reads correctly at about 1.2: a sea in a gale, in a stream.
+#define SWELL_TILT		0.45
+#define MID_TILT		0.24
+#define RIPPLE_TILT		0.13
+
+// How fast each layer drifts, in patches per second at r_liquidWaveSpeed 1.
+//
+// The drift is what makes the surface move, and it is small on purpose: a normal
+// map slid quickly reads as sliding wallpaper, while two slid slowly past each
+// other read as a surface changing shape. The three rates are unrelated for the
+// same reason the angles are.
+#define SWELL_DRIFT		0.013
+#define MID_DRIFT		0.031
+#define RIPPLE_DRIFT		0.052
+
+// One band's contribution to the slope, in the field's own coordinates.
+//
+// The texture holds a tangent-space normal; what is wanted here is the slope it
+// stands for, which is its xy over its z. Reading it as a slope rather than as a
+// normal is what lets three of them be added: normals do not add, and averaging
+// them flattens every crest where two layers disagree.
+vec2 BandSlope( sampler2D band, vec2 pos, float across, vec2 drift, float tilt )
 {
-	float k = 6.2831853 / wavelength;
-	float phase = dot( pos, dir ) * k + time * speed * k;
+	vec3 n = texture( band, pos / across + drift ).xyz * 2.0 - 1.0;
 
-	// FADED OUT WHEN IT IS FINER THAN THE PIXELS DRAWING IT, and this is the
-	// half that makes distant water look like water.
-	//
-	// A normal map gets this free: the sampler picks a mip, and a mip is the
-	// average of what will not fit. A field computed in closed form has no mip
-	// chain, so at forty metres the finest layer has a wavelength well under one
-	// pixel and every pixel samples a different part of its cycle. What comes
-	// out is not fine ripple - it is a moire, and it is the same pitch near and
-	// far, which is exactly what the eye reads as "a texture, not a surface".
-	//
-	// footprint is how many world units one pixel covers here. Below two pixels
-	// per wavelength there is nothing left to resolve - that is Nyquist, not a
-	// preference - so the layer is faded out across the octave above it rather
-	// than switched off, because a hard cut travels across the water as a ring
-	// when the camera moves.
-	float resolved = smoothstep( 2.0, 4.0, wavelength / footprint );
-
-	if ( resolved <= 0.0 ) {
-		return vec3( 0.0 );
-	}
-
-	amplitude *= resolved;
-
-	return vec3( dir * ( amplitude * k * cos( phase ) ),
-		-amplitude * k * k * sin( phase ) );
+	return ( n.xy / max( n.z, 0.05 ) ) * tilt;
 }
 
-// The four layers, in one place, because the caustic needs the same field
-// evaluated somewhere else - at the point on the BOTTOM that this piece of
-// surface sends its light to - and two copies of these numbers would be two
-// wave fields that slowly stopped matching.
-//
-// Unrelated angles matter: two directions a simple fraction of a turn apart
-// build a visible lattice, and the eye finds a lattice in water immediately.
-// THE AMPLITUDES ARE NOT A TASTE, THEY ARE A SPECTRUM, and the ones this shader
-// shipped with were flat.
-//
-// What the normal reads is not the amplitude but the SLOPE, and the slope of a
-// sine is amplitude times k, that is amplitude divided by wavelength. The old
-// numbers were 1.00, 0.55, 0.28, 0.13 against wavelengths 1, 0.53, 0.27, 0.13 -
-// so the slopes came out 1.00, 1.04, 1.04, 1.00. All four layers pushed the
-// normal exactly as hard, and the finest one pushed it as hard as the swell.
-// Water does not do that. Corrugated iron does, and that is what it looked like.
-//
-// Amplitude therefore falls as wavelength to the three halves, which leaves the
-// slope falling as the square root of wavelength: 1.00, 0.73, 0.52, 0.36. The
-// numbers below are those, multiplied back up by 1.564 so that the four slopes
-// still add to the 4.08 they added to before - the material's own strength was
-// tuned against that total, and changing the shape of the spectrum is a separate
-// argument from changing how rough the water is.
-//
-//     layer   wavelength   slope     amplitude = slope * wavelength
-//       1        1.00       1.564         1.564
-//       2        0.53       1.139         0.604
-//       3        0.27       0.813         0.219
-//       4        0.13       0.564         0.073
-vec3 WaveSum( vec2 p, float wavelength, float speed, float time, float footprint )
+// The whole field: three layers out of two textures.
+vec2 WaveSlope( vec2 p, float scale, float speed, float time )
 {
-	vec3 sum = vec3( 0.0 );
+	// r_liquidWaveScale stretches every band together. The tiles were built for
+	// a particular patch size, so this is a departure from what was simulated
+	// and it is left as a knob rather than a setting: one is the honest value.
+	vec2 pos = p * ( 96.0 / max( scale, 1.0 ) );
 
-	sum += WaveField( p, normalize( vec2(  1.00,  0.17 ) ), wavelength,        speed,        time, 1.564, footprint );
-	sum += WaveField( p, normalize( vec2( -0.31,  1.00 ) ), wavelength * 0.53, speed * 1.31, time, 0.604, footprint );
-	sum += WaveField( p, normalize( vec2(  0.67, -0.74 ) ), wavelength * 0.27, speed * 1.77, time, 0.219, footprint );
-	sum += WaveField( p, normalize( vec2( -0.88, -0.43 ) ), wavelength * 0.13, speed * 2.19, time, 0.073, footprint );
+	vec2 mid = vec2( pos.x * MID_COS - pos.y * MID_SIN,
+		pos.x * MID_SIN + pos.y * MID_COS ) * MID_SCALE;
 
-	return sum;
+	float t = time * speed;
+
+	vec2 slope = BandSlope( water_swell, pos, SWELL_PATCH,
+		vec2( t * SWELL_DRIFT, t * SWELL_DRIFT * 0.4 ), SWELL_TILT );
+
+	slope += BandSlope( water_ripple, mid, RIPPLE_PATCH * MID_SCALE,
+		vec2( -t * MID_DRIFT * 0.6, t * MID_DRIFT ), MID_TILT );
+
+	slope += BandSlope( water_ripple, pos, RIPPLE_PATCH,
+		vec2( t * RIPPLE_DRIFT, -t * RIPPLE_DRIFT * 0.7 ), RIPPLE_TILT );
+
+	return slope;
 }
 
 // How far the ripples on a fall are drawn out along the direction of travel, and
@@ -251,14 +275,13 @@ void main()
 
 	// A fall carries no travel of its own: every layer moves together, along the
 	// flow, and that motion is already in p.
-	// How much of the wave field one pixel covers, in the field's own units.
-	// Taken from p rather than from the world position, because on a fall p is a
-	// surface coordinate that has already been stretched - and it is p that the
-	// wavelengths are measured against.
-	float footprint = max( max( length( dFdx( p ) ), length( dFdy( p ) ) ), 1e-4 );
-
-	vec2 slope = isFall ? WaveSum( p, wavelength, 0.0, 0.0, footprint ).xy
-		: WaveSum( p, wavelength, speed, time, footprint ).xy;
+	//
+	// There is no screen-footprint fade here any more. There used to be one,
+	// hand-written, because a computed field has no mip chain and its finest
+	// layer aliased into a moire at distance. The bands are textures now and the
+	// sampler does it correctly.
+	vec2 slope = isFall ? WaveSlope( p, wavelength, 0.0, 0.0 )
+		: WaveSlope( p, wavelength, speed, time );
 
 	vec3 Nw = normalize( up - ( tangent * slope.x + bitangent * slope.y ) * strength );
 
@@ -357,50 +380,24 @@ void main()
 
 		thickness = max( bottomZ - surfaceZ, 0.0 );
 	}
-
-	// Caustics.
+	// CAUSTICS ARE GONE, and this note is here so the hole is a decision.
 	//
-	// The bright web on the bottom of a pool is the surface acting as a lens:
-	// where a patch of it is concave it gathers the light passing through, where
-	// it is convex it spreads it, and the effect grows with how far the light
-	// travels afterwards. In the thin-lens approximation that is the curvature
-	// of the height field times the depth, and for a sum of sines the curvature
-	// is in closed form - so this costs one more evaluation of the wave field
-	// and no texture, no pass and no second buffer.
+	// The bright web on the bottom of a pool was drawn here, and it was the
+	// reason the wave field was a sum of sines in the first place: the thin-lens
+	// approximation needs the curvature of the surface, and for a sum of sines
+	// the second derivative is available in closed form. That optimisation, for
+	// an effect nobody was looking at, decided what the water looked like - four
+	// sines have straight parallel wavefronts, and the river came out as a
+	// flight of stairs.
 	//
-	// Evaluated at the point on the BOTTOM that this piece of surface sends its
-	// light to, not at the surface: the surface point is projected along the
-	// light direction by the thickness. Getting that wrong puts the web on the
-	// water rather than under it, which reads as dirt on the surface.
+	// The field is a texture now, so the curvature would have to be differenced
+	// from it, which is what everyone else does and is perfectly good enough for
+	// a caustic. It is simply not worth doing yet: there are no shadows in this
+	// renderer, so a caustic appears under a rock as happily as beside it.
 	//
-	// Two honest limits, both worth stating rather than tuning away. There are
-	// no shadows in this renderer yet, so a caustic will appear under a rock as
-	// happily as beside it - which is why the default contribution is modest and
-	// why raising it is a decision to be taken again once shadows exist. And the
-	// pattern comes from the same wave field as the normal, deliberately: a
-	// caustic from its own texture and a ripple from a normal map drift apart,
-	// and the eye catches that immediately.
-	if ( haveScene && u_global.liquidCaustic.x > 0.0 && thickness > 0.0 ) {
-		vec3  Lc = normalize( u_global.liquidLight.xyz );
-		float lz = max( abs( Lc.z ), 0.2 );
-
-		vec2 bottom = p - Lc.xy / lz * thickness;
-
-		// The surface's footprint, not the bottom's. They differ - the bottom is
-		// further away and seen through a refraction - but the caustic is the
-		// same field as the ripple that casts it, and a layer that has been
-		// faded out of the ripple has to be faded out of the caustic too or the
-		// two stop matching, which is the whole reason they share WaveSum.
-		float curvature = WaveSum( bottom, wavelength, speed, time, footprint ).z;
-
-		// Concave gathers, so the sign is negative; depth is in the same units
-		// the wavelength is, and the scale is what turns "curvature times a
-		// distance" into a multiplier around one.
-		float gather = 1.0 - curvature * thickness * u_global.liquidCaustic.y;
-
-		behind *= mix( 1.0, clamp( gather, 0.0, 4.0 ), u_global.liquidCaustic.x );
-		deep = behind * base.rgb * frag_color.rgb;
-	}
+	// r_liquidCaustic still exists and does nothing. Left rather than removed
+	// because it is archived in people's configs, and a cvar that vanishes turns
+	// a config into an error message.
 
 	// Absorption. Beer's law, one coefficient per channel, which is the whole
 	// reason deep water is blue and a glass of it is not: red is absorbed first

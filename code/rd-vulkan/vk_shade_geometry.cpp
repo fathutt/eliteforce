@@ -3255,6 +3255,15 @@ void RB_StageIteratorGeneric( void )
 
 		if ( liquidPass ) {
 			is_liquid = qtrue;
+
+			// The two bands of the wave field, which the liquid shader reads
+			// instead of computing a sum of sines. Bound here rather than in the
+			// bundle loop below because they are not the material's textures -
+			// every liquid in the game uses these two, whatever it is made of.
+			vk_update_descriptor( VK_DESC_TEXTURE1,
+				tr.waterSwellImage->descriptor_set );
+			vk_update_descriptor( VK_DESC_TEXTURE2,
+				tr.waterRippleImage->descriptor_set );
 		}
 
 		for ( i = 0; i < pStage->numTexBundles; i++ ) {
@@ -3486,7 +3495,13 @@ void RB_StageIteratorGeneric( void )
 
 			// Tight rather than broad. A wide highlight on water reads as
 			// plastic; the sharpness is most of what says "liquid".
-			uniform_global.liquidLight[3] = 128.0f;
+			//
+			// Widened from 128 when the wave field stopped being four smooth
+			// sines. A tight highlight on a smooth surface is a broad sheen on
+			// the crests; the same highlight on a field with real fine detail in
+			// it flicks on and off between neighbouring pixels and the water
+			// turns to glitter.
+			uniform_global.liquidLight[3] = 48.0f;
 
 			// What the surface turns into at a grazing angle. A constant for
 			// now, and it is the honest placeholder: the right answer is the

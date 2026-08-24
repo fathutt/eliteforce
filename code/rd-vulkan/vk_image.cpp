@@ -2688,6 +2688,55 @@ static void R_CreateBuiltinImages( void ) {
 	R_CreateFogImage();
 }
 
+/*
+=================
+R_LoadWaterImages
+
+The two normal maps the liquid shader reads, loaded once at startup.
+
+They are ours, they are in every build, and the liquid path is not optional in
+the way a material is - so they are loaded here beside the built-in images
+rather than found by name when a water surface happens to appear. A map with
+water in it should not be the first thing that discovers they are missing.
+
+WRAPPED AND MIPPED, and both matter. The tiles are periodic by construction -
+they came out of a Fourier transform - so clamping them would put a hard line
+where the sea is supposed to continue. And the mip chain is half the reason for
+using a texture at all: the field this replaces was computed in closed form, had
+no mip chain, and aliased into a moire at any distance where a wave grew shorter
+than a pixel.
+
+NOT PICMIPPED. r_picmip drops the top levels of a texture to save memory, which
+on a colour map costs sharpness and on a normal map costs the SHAPE - the
+surface goes flat, and it goes flat first at exactly the distance where the
+water is most of what is on screen.
+
+A missing file is a warning and a flat normal, not an error. The water goes
+smooth, which is a picture somebody can look at and diagnose; a dropped map is
+not.
+=================
+*/
+void R_LoadWaterImages( void )
+{
+	static const imgFlags_t flags = (imgFlags_t)( IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE
+		| IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE );
+
+	tr.waterSwellImage = R_FindImageFile( "textures/jkx/water_swell", flags, 0 );
+	tr.waterRippleImage = R_FindImageFile( "textures/jkx/water_ripple", flags, 0 );
+
+	if ( !tr.waterSwellImage || !tr.waterRippleImage ) {
+		CL_RefPrintf( PRINT_WARNING, "WARNING: the water normal maps are missing "
+			"from textures/jkx. Liquids will be drawn flat. They are built by "
+			"tools/watergen/build_water.py and shipped in base/textures.\n" );
+
+		if ( !tr.waterSwellImage )
+			tr.waterSwellImage = tr.whiteImage;
+
+		if ( !tr.waterRippleImage )
+			tr.waterRippleImage = tr.whiteImage;
+	}
+}
+
 void R_InitImages( void )
 {
 	vk_debug("Initialize images \n");
@@ -2704,6 +2753,8 @@ void R_InitImages( void )
 
 	// create default texture and white texture
 	R_CreateBuiltinImages();
+
+	R_LoadWaterImages();
 
 	vk_update_post_process_pipelines();
 }

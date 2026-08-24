@@ -2017,6 +2017,12 @@ typedef struct trGlobals_s {
 	image_t					*crosshairImage;	// a filled disc, generated; see R_CreateCrosshairImage
 	image_t					*flareImage;
 	image_t					*whiteImage;		// full of 0xff
+
+	// The water surface, as two bands of one sea. See tools/watergen and the
+	// note over R_LoadWaterImages: these are the field the liquid shader used to
+	// compute from four sines, baked from an ocean spectrum instead.
+	image_t					*waterSwellImage;
+	image_t					*waterRippleImage;
 	image_t					*blackImage;			
 	image_t					*identityLightImage;// full of tr.identityLightByte
 #ifdef VK_CUBEMAP
@@ -2520,6 +2526,7 @@ model_t		*R_AllocModel( void );
 void    	R_Init( void );
 
 image_t		*R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type );
+void		R_LoadWaterImages( void );
 image_t		*R_CreateImage( const char *name, byte *pic, int width, int height, imgFlags_t flags, int format, uint32_t type );
 image_t		*R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth );
 #ifdef USE_VK_PBR
