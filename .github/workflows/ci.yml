@@ -396,6 +396,13 @@ jobs:
       - name: the roughness measure agrees with arithmetic
         run: python3 tools/verify/tga_roughness.py --selftest
 
+      # Packing a downloaded texture set into the two files the renderer looks
+      # for. The check that matters is the naming: every file in a set called
+      # "rough-igneous-rock" carries the word "rough", and the occlusion map
+      # read as a second roughness map.
+      - name: the texture packer names channels correctly
+        run: python3 tools/texgen/packmaps.py --selftest
+
       - name: icon sheets are up to date
         run: python3 tools/iconsgen/icons.py --check
 
