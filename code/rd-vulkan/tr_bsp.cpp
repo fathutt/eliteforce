@@ -3832,6 +3832,7 @@ void R_ReTessellateWorld( void )
 }
 
 void R_ReportPatches( void );
+void R_ReportLiquids( void );
 
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.
 //
@@ -3857,6 +3858,8 @@ void RE_LoadWorldMap( const char *name )
 	R_ReportSuffixedMaps();
 
 	R_ReportPatches();
+
+	R_ReportLiquids();
 
 	vk_set_clearcolor();
 }
@@ -3909,6 +3912,83 @@ void R_ReportPatches( void )
 		surfaces, vertexes, r_subdivisions->value );
 }
 
+
+
+/*
+=================
+R_ReportLiquids
+
+Which surfaces of this map the liquid path will take, and how many of them it is
+going to lose.
+
+Water is finished except for reflection, and on a retail map it looks exactly
+like it did before the work. There are two ways that can be true and they need
+different fixes, so guessing between them is worth nothing:
+
+  the material was never recognised as a liquid. Retail keeps its contents on
+  the BSP shader entry rather than in surfaceparm, which is already read here -
+  but a map that keeps them in neither would land in the ordinary path and no
+  count would be zero-but-one;
+
+  it was recognised and then painted over. The liquid path is taken for stage
+  zero only, on the reasoning that a later stage is drawing something ON the
+  water. Retail water is several stages - a turbulent scroll blended over
+  itself - so the second stage covers the first, and what reaches the screen is
+  the old ripple over a new surface nobody can see.
+
+The second number is what tells them apart, so it is printed beside the first:
+how many of the liquid materials have more than one stage. A map that reports
+liquids with one stage each and still looks unchanged is the first case. A map
+that reports several stages is the second, and the second is the one this
+project currently has.
+
+Zero is printed too. A map with no water saying "no liquid surfaces" is how a
+lane learns it is measuring the wrong map, rather than measuring nothing and
+agreeing with itself.
+=================
+*/
+void R_ReportLiquids( void )
+{
+	int	counts[4] = { 0, 0, 0, 0 };
+	int	multiStage = 0;
+	int	total = 0;
+	int	i;
+
+	if ( !tr.world ) {
+		return;
+	}
+
+	for ( i = 0; i < tr.world->numsurfaces; i++ ) {
+		const shader_t *shader = tr.world->surfaces[i].shader;
+
+		if ( !shader || shader->liquidType == LIQUID_NONE ) {
+			continue;
+		}
+
+		total++;
+
+		if ( shader->liquidType >= 0 && shader->liquidType < 4 ) {
+			counts[shader->liquidType]++;
+		}
+
+		// The surface, not the material, and deliberately: a material used on
+		// twenty brushes is twenty surfaces the same thing happens to, and the
+		// question here is how much of the screen this affects.
+		if ( shader->numUnfoggedPasses > 1 ) {
+			multiStage++;
+		}
+	}
+
+	if ( !total ) {
+		Com_Printf( "no liquid surfaces in this map\n" );
+		return;
+	}
+
+	Com_Printf( "liquid surfaces: %i water, %i slime, %i lava; %i of %i have "
+		"more than one stage and lose the new path to the old one\n",
+		counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
+		multiStage, total );
+}
 
 /*
 =================

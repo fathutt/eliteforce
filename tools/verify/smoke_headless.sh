@@ -6568,6 +6568,25 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     straight="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_straight.tga"
     dark="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_dark.tga"
 
+    # WHAT THE MAP THINKS IT HAS, before any of the pictures below.
+    #
+    # Every check in this lane is a difference between two frames of one pool,
+    # and a difference is silent about whether the surface reached the liquid
+    # path for the reason we think. On retail the same pictures come back
+    # unchanged and there are two ways for that to be true - the material was
+    # never recognised, or it was recognised and a later stage drew over it -
+    # so the engine says which, out loud, and here that sentence is pinned.
+    #
+    # Both halves. The fixture's pool is one water surface with one stage, so a
+    # promotion that stopped working reports zero water, and a stage count that
+    # started lying reports one of one. The second is the number that will name
+    # the retail defect when it arrives.
+    require 'liquid surfaces: 1 water, 0 slime, 0 lava; 0 of 1 have'
+
+    # And the room afterwards, which has no water in it. A report that named
+    # every surface a liquid would pass the line above and fail this one.
+    require 'no liquid surfaces in this map'
+
     missing=""
     for f in "$off" "$flat" "$wave" "$foam" "$straight" "$dark"; do
         [ -f "$f" ] || missing="$missing $(basename "$f")"
