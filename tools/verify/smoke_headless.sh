@@ -1197,6 +1197,46 @@ if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_beam.cfg +wait 70 )
 fi
 
+if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+    {
+        echo "wait 5"
+        echo "set r_liquids 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_fall_off"
+        echo "wait 10"
+        echo "set r_liquids 1"
+
+        # FROZEN FIRST, and the pair taken frozen is the control.
+        #
+        # What this lane wants to say is "the water travels down the face", and
+        # a difference between two frames says that only if the two frames agree
+        # about everything else. They do not by default: the fixture's own
+        # interface moves and the frame counter is not the clock. So the same
+        # measurement is taken twice - once with the field stood still and once
+        # with it running - and the still pair has to come back identical.
+        echo "set r_liquidWaveSpeed 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_fall_still_a"
+        echo "wait 30"
+        echo "screenshot_tga jkx_fall_still_b"
+        echo "wait 10"
+
+        echo "set r_liquidWaveSpeed 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_fall_run_a"
+        echo "wait 30"
+        echo "screenshot_tga jkx_fall_run_b"
+        echo "wait 10"
+
+        # And still again, because everything after this in the run compares
+        # frames of a scene this surface is in.
+        echo "set r_liquidWaveSpeed 0"
+        echo "wait 10"
+    } > "$RUN/base/jkx_fall.cfg"
+
+    INMAP_STEP+=( +exec jkx_fall.cfg +wait 200 )
+fi
+
 if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     {
         echo "wait 5"
@@ -2615,6 +2655,15 @@ elif [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
         --prop models/jkx/soft_far.md3:184:38 \
         --prop models/jkx/soft_mid.md3:232:4 \
         --prop models/jkx/soft_near.md3:248:-43 >/dev/null
+elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+    # The pool stood on its end, leaning back, and low enough that the floor's
+    # bands show through it. See the note over FALL_Y_BOTTOM in make_test_bsp.py
+    # for why each of those three is load-bearing.
+    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+        --shader jkx/pool_floor --fall jkx/waterfall >/dev/null
+
 elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
     # above the floor and 320 units across, so the floor is visible both THROUGH
@@ -3702,6 +3751,20 @@ fi
 if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
                 +set r_headlightOffset "0 120 60" )
+fi
+
+# THE FALL STANDS STILL unless its own configuration says otherwise.
+#
+# Everything else in this run compares two frames of the same scene - the
+# crosshair pair, the model pair - and a surface that animates on the clock puts
+# its own motion into every one of those differences. Measured: the crosshair
+# check came back nine thousand two hundred pixels against a ceiling of four
+# thousand six hundred, and the extra was the water.
+#
+# So the lane's default is frozen, and the fall's own configuration is the only
+# thing that starts it, for exactly the two frames that measure it.
+if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+    SET_STEP+=( +set r_liquidWaveSpeed 0 )
 fi
 
 # Which lighting path this run measures, said out loud instead of inherited from
@@ -6580,6 +6643,73 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
+if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+    foff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_off.tga"
+    fsa="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_still_a.tga"
+    fsb="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_still_b.tga"
+    fra="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_run_a.tga"
+    frb="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_run_b.tga"
+
+    # The map's own account first. A falling surface carries no water contents -
+    # that is the whole reason it needed a word - so if the word stopped being
+    # read, this line is the only thing between the lane and a silent pass on a
+    # frame that looks like water because the material under it is blue.
+    require 'liquid surfaces: 0 water, 0 slime, 0 lava, 1 falling'
+
+    missing=""
+    for f in "$foff" "$fsa" "$fsb" "$fra" "$frb"; do
+        [ -f "$f" ] || missing="$missing $(basename "$f")"
+    done
+
+    if [ -n "$missing" ]; then
+        report "the fall was not photographed five times -$missing - so nothing here was checked"
+    else
+        # The LOWER part of the face, where the floor's bands show through it.
+        #
+        # Not the whole fall, and the reason is worth keeping: above the horizon
+        # the only thing behind this surface is the clear colour, and a flat
+        # background refracts into itself. Mapped the difference between two
+        # running frames and every changed pixel was between 0.67 and 0.82 of the
+        # frame - the band where the stripes are. A box over the top half of the
+        # same surface would measure water against nothing and report that it had
+        # stopped.
+        fall_box="${JKX_SMOKE_FALL_BOX:-0.30,0.64,0.80,0.84}"
+
+        # It is not what the old path drew. Same geometry, same camera; what
+        # changed is a cvar.
+        #
+        # Threshold twelve rather than the default forty. The two paths differ by
+        # a shift in colour over the whole face rather than by an edge moving,
+        # and at the default this comparison is blind to it: measured 70,111,152
+        # against 55,85,116, which is fifteen levels in red.
+        if ! python3 "$HERE/tga_diff_where.py" "$foff" "$fra" "$fall_box" 5000 200000 --threshold 12; then
+            report "with r_liquids 1 the falling surface draws what it drew with the path off, so jkxLiquid fall is reaching neither the classifier nor the shader"
+        fi
+
+        # THE CONTROL. Field stood still, two frames thirty apart, and they have
+        # to be the same picture. If they are not, the difference measured below
+        # is the clock and not the flow - which is exactly the mistake the still
+        # water lane made once and passed with the effect switched off in both
+        # frames.
+        if ! python3 "$HERE/tga_distinct.py" --want 1 "$fsa" "$fsb"; then
+            report "with r_liquidWaveSpeed 0 two frames of the fall differ, so something in this picture moves on its own and the flow measurement below cannot mean what it says"
+        fi
+
+        # And it travels. Same two moments, field running.
+        if ! python3 "$HERE/tga_diff_where.py" "$fra" "$frb" "$fall_box" 3000 200000 --only-inside; then
+            report "with r_liquidWaveSpeed 1 the fall does not change between two frames thirty apart, so the water is standing still on the face"
+        fi
+
+        # WHAT THIS LANE DOES NOT CLAIM, written down so a green run is not read
+        # for more than is in it: that the flow goes DOWN rather than up or
+        # sideways, and that the ripples are stretched along it. Both are visible
+        # to an eye and neither has a number here. Direction wants a correlation
+        # between two frames and the stretch wants an anisotropy measure, and
+        # writing either badly would be worse than leaving the gap named.
+        :
+    fi
+fi
+
 if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     loff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_layers_off.tga"
     lon="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_layers_on.tga"

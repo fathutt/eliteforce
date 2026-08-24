@@ -22,7 +22,7 @@ both were read while writing this, and where a field has a value that is not
 obviously right, the comment says which of the two demanded it.
 
     make_test_bsp.py <out.bsp> [--shader NAME] [--sky NAME] [--lightmap]
-                      [--canopy NAME]
+                      [--canopy NAME] [--fall NAME]
                       [--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...]
     make_test_bsp.py --check
 
@@ -198,6 +198,38 @@ WATER_Z_FAR = FLOOR_Z + 64.0
 WATER_HALF = 120.0
 WATER_Y = 200.0
 
+# The fall: the same overlay slot standing on its end, LEANING, and standing in
+# front of the striped floor. All three words are load-bearing and the third one
+# cost a run to learn.
+#
+#   NEARLY VERTICAL, because the still-water path parameterises its waves by
+#   world XY, and on a vertical face world XY barely changes from top to bottom.
+#   A pond stood on its end draws one stripe repeated down the whole fall, which
+#   is a picture nobody would call water and a lane would have to be blind to
+#   miss;
+#
+#   LEANING BACK, top further from the eye than bottom. The direction water runs
+#   on a surface is gravity with the part pushing into the surface removed, and
+#   on a truly vertical face that is exactly world -Z - so a version that skipped
+#   the projection and used world down would look right on a vertical fixture and
+#   be wrong on every overhang. The lean is what separates them;
+#
+#   IN FRONT OF THE FLOOR, low and close rather than tall and far. The first
+#   version was a wall across the far end of the room, and the room has no
+#   geometry back there - the grey is the clear colour. So there was nothing for
+#   the surface to refract, and refraction is most of what a fall does to a
+#   picture: the specular highlight needs a light, and a map with no sun lights
+#   liquid from straight above, which a near-vertical face gets none of. The
+#   frame came back a flat colour, both frames of the moving pair were identical,
+#   and the lane could not tell "the water is not flowing" from "there is nothing
+#   behind it to see it flow against". Fourth time on water alone that the
+#   fixture has shared the defect it was built to measure.
+FALL_Y_BOTTOM = 110.0
+FALL_LEAN = 26.0
+FALL_Z0 = FLOOR_Z + 4.0
+FALL_Z1 = FLOOR_Z + 62.0
+FALL_HALF = 80.0
+
 # The canopy: the same overlay slot, a different shape, and it exists for one
 # reason - a shadow needs something between the light and the floor.
 #
@@ -232,6 +264,25 @@ CANOPY_Y1 = 176.0
 # index range - is the same either way, and threading a second overlay through
 # six functions to have two of them at once would buy nothing any lane wants.
 overlay_shape = "pool"
+
+
+def fall_normal():
+    """The leaning fall's normal, from its own geometry, pointing at the eye.
+
+    From the cross product and not from the picture. The surface runs along
+    ( 0, dy, dz ) and across ( 1, 0, 0 ); their cross is ( 0, -dz, dy ), which
+    points back at the eye and TIPS UP with the lean.
+
+    Typed in by hand the first time, with the Z sign the other way, and that is
+    not a wrong picture - it is a wrong flow. The direction water runs is
+    gravity with the part pushing into the surface taken out, so a normal
+    leaning the wrong way sends the water down the face and out of it.
+    """
+    dz = FALL_Z1 - FALL_Z0
+    dy = FALL_LEAN
+    length = math.sqrt(dy * dy + dz * dz)
+
+    return (0.0, -dz / length, dy / length)
 
 
 def water_normal():
@@ -601,6 +652,20 @@ def drawverts(sky=False, water=False, patch=False):
             out += struct.pack("<8f", *([s_, t] * MAXLIGHTMAPS))
             out += struct.pack("<3f", 0.0, 0.0, -1.0)
             out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
+    elif water and overlay_shape == "fall":
+        # Wound like the pool, so the same index order gives a face the eye can
+        # see. Texture coordinates run over the whole quad with t up the fall,
+        # which is the axis the material's own scroll would use.
+        nx, ny, nz = fall_normal()
+        for x, y, z, s, t in ((-FALL_HALF, FALL_Y_BOTTOM, FALL_Z0, 0.0, 0.0),
+                              (FALL_HALF, FALL_Y_BOTTOM, FALL_Z0, 1.0, 0.0),
+                              (FALL_HALF, FALL_Y_BOTTOM + FALL_LEAN, FALL_Z1, 1.0, 1.0),
+                              (-FALL_HALF, FALL_Y_BOTTOM + FALL_LEAN, FALL_Z1, 0.0, 1.0)):
+            out += struct.pack("<3f", x, y, z)
+            out += struct.pack("<2f", s, t)
+            out += struct.pack("<8f", *([s, t] * MAXLIGHTMAPS))
+            out += struct.pack("<3f", nx, ny, nz)
+            out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
     elif water:
         # Wound the same way as the floor - see drawindexes for why that is not
         # the order it reads right on paper - and with texture coordinates that
@@ -746,7 +811,8 @@ def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num
         out += struct.pack("<3f", -WATER_HALF, WATER_Y - WATER_HALF, WATER_Z_NEAR)
         out += struct.pack("<3f", 1.0, 0.0, 0.0)
         out += struct.pack("<3f", 0.0, 1.0, 0.0)
-        out += struct.pack("<3f", *water_normal())
+        out += struct.pack("<3f", *(fall_normal() if overlay_shape == "fall"
+                                    else water_normal()))
         out += struct.pack("<2i", 0, 0)
 
     if patch:
@@ -1977,6 +2043,16 @@ def main(argv):
             water = args[i + 1]
             water_contents = CONTENTS_WATER
             i += 2
+        elif args[i] == "--fall" and i + 1 < len(args):
+            # The overlay quad on its end. Contents zero rather than
+            # CONTENTS_WATER, and that is the point of the lane: retail marks a
+            # waterfall with no water contents at all, so a fixture that gave it
+            # some would be testing the pool path with a steep normal and would
+            # pass whether or not falling water exists.
+            water = args[i + 1]
+            water_contents = 0
+            overlay_shape = "fall"
+            i += 2
         elif args[i] == "--canopy" and i + 1 < len(args):
             # The overlay quad again, hung high and facing down, so that
             # something in this room is between a light and the floor. Contents
@@ -2025,7 +2101,7 @@ def main(argv):
     if path is None:
         print("usage: %s <out.bsp> [--shader NAME] [--sky NAME] [--fog NAME] "
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
-              "[--water NAME] [--lightvolume NAME] [--canopy NAME] "
+              "[--water NAME] [--lightvolume NAME] [--canopy NAME] [--fall NAME] "
               "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
               "[--script NAME] [--patch] "
               "[--corrupt KIND]\n"

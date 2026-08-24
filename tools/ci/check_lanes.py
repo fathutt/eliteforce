@@ -91,6 +91,7 @@ PAIRS = {
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",
     "smokewaterstages":     "Water written the way retail writes it",
+    "smokewaterfall":       "Water that falls",
     "smokeweather":         "Rain",
     "smoketcmod":           "Texture coordinates, moved and not moved",
     "smokedeform":          "Geometry deformed, and a control that must not move",

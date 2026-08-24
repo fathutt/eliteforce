@@ -744,6 +744,44 @@ jkx/water_layers
 	}
 }
 
+// Water that FALLS, shaped the way retail shapes one.
+//
+// textures/yavin/waterfall is four stages of one texture scrolling downward at
+// four different speeds, surfaceparm slick, cull twosided - and NO water
+// contents anywhere. That last part is why a waterfall never reached the liquid
+// path at all: every classifier in the renderer keys off contents, and retail
+// gives a fall none. Nothing in the data separates it from a wet floor either -
+// q3map_material Water is on both, and on textures/common/caustic00 and
+// textures/common/dark_yellow_dust, which are neither - so it is said outright.
+//
+// jkxLiquid fall IS the recognition, and this fixture uses it the same way the
+// shipped override file uses it on retail's own material names.
+//
+// The stages are retail's shape rather than retail's content: two of them, one
+// blended and one additive, both scrolling. They are what draws with r_liquids
+// 0, and what the liquid path replaces with r_liquids 1.
+jkx/waterfall
+{
+	surfaceparm slick
+	surfaceparm nonsolid
+	surfaceparm trans
+	jkxLiquid fall
+	cull twosided
+	{
+		map $whiteimage
+		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+		rgbGen const ( 0.10 0.30 0.50 )
+		alphaGen const 0.8
+		tcMod scroll 0 -1
+	}
+	{
+		map $whiteimage
+		blendFunc GL_ONE GL_ONE
+		rgbGen const ( 0.05 0.05 0.05 )
+		tcMod scroll 0 -0.25
+	}
+}
+
 // The bottom of the pool, and it exists because a flat floor cannot show
 // refraction.
 //
