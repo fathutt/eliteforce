@@ -390,6 +390,12 @@ jobs:
       - name: the icon generator agrees with itself
         run: python3 tools/iconsgen/icons.py --selftest
 
+      # How rough a picture is per pixel - the one measure that says a
+      # procedural surface is aliasing rather than rippling. Three pictures
+      # whose answer is known by arithmetic before the tool is run.
+      - name: the roughness measure agrees with arithmetic
+        run: python3 tools/verify/tga_roughness.py --selftest
+
       - name: icon sheets are up to date
         run: python3 tools/iconsgen/icons.py --check
 

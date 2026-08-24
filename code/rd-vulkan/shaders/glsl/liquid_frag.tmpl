@@ -69,10 +69,34 @@ layout(location = 0) out vec4 out_color;
 // surface that is concave gathers the light passing through it and a convex one
 // spreads it, and for a sum of sines both are available in closed form. Nothing
 // here is sampled or differenced.
-vec3 WaveField( vec2 pos, vec2 dir, float wavelength, float speed, float time, float amplitude )
+vec3 WaveField( vec2 pos, vec2 dir, float wavelength, float speed, float time,
+	float amplitude, float footprint )
 {
 	float k = 6.2831853 / wavelength;
 	float phase = dot( pos, dir ) * k + time * speed * k;
+
+	// FADED OUT WHEN IT IS FINER THAN THE PIXELS DRAWING IT, and this is the
+	// half that makes distant water look like water.
+	//
+	// A normal map gets this free: the sampler picks a mip, and a mip is the
+	// average of what will not fit. A field computed in closed form has no mip
+	// chain, so at forty metres the finest layer has a wavelength well under one
+	// pixel and every pixel samples a different part of its cycle. What comes
+	// out is not fine ripple - it is a moire, and it is the same pitch near and
+	// far, which is exactly what the eye reads as "a texture, not a surface".
+	//
+	// footprint is how many world units one pixel covers here. Below two pixels
+	// per wavelength there is nothing left to resolve - that is Nyquist, not a
+	// preference - so the layer is faded out across the octave above it rather
+	// than switched off, because a hard cut travels across the water as a ring
+	// when the camera moves.
+	float resolved = smoothstep( 2.0, 4.0, wavelength / footprint );
+
+	if ( resolved <= 0.0 ) {
+		return vec3( 0.0 );
+	}
+
+	amplitude *= resolved;
 
 	return vec3( dir * ( amplitude * k * cos( phase ) ),
 		-amplitude * k * k * sin( phase ) );
@@ -85,14 +109,36 @@ vec3 WaveField( vec2 pos, vec2 dir, float wavelength, float speed, float time, f
 //
 // Unrelated angles matter: two directions a simple fraction of a turn apart
 // build a visible lattice, and the eye finds a lattice in water immediately.
-vec3 WaveSum( vec2 p, float wavelength, float speed, float time )
+// THE AMPLITUDES ARE NOT A TASTE, THEY ARE A SPECTRUM, and the ones this shader
+// shipped with were flat.
+//
+// What the normal reads is not the amplitude but the SLOPE, and the slope of a
+// sine is amplitude times k, that is amplitude divided by wavelength. The old
+// numbers were 1.00, 0.55, 0.28, 0.13 against wavelengths 1, 0.53, 0.27, 0.13 -
+// so the slopes came out 1.00, 1.04, 1.04, 1.00. All four layers pushed the
+// normal exactly as hard, and the finest one pushed it as hard as the swell.
+// Water does not do that. Corrugated iron does, and that is what it looked like.
+//
+// Amplitude therefore falls as wavelength to the three halves, which leaves the
+// slope falling as the square root of wavelength: 1.00, 0.73, 0.52, 0.36. The
+// numbers below are those, multiplied back up by 1.564 so that the four slopes
+// still add to the 4.08 they added to before - the material's own strength was
+// tuned against that total, and changing the shape of the spectrum is a separate
+// argument from changing how rough the water is.
+//
+//     layer   wavelength   slope     amplitude = slope * wavelength
+//       1        1.00       1.564         1.564
+//       2        0.53       1.139         0.604
+//       3        0.27       0.813         0.219
+//       4        0.13       0.564         0.073
+vec3 WaveSum( vec2 p, float wavelength, float speed, float time, float footprint )
 {
 	vec3 sum = vec3( 0.0 );
 
-	sum += WaveField( p, normalize( vec2(  1.00,  0.17 ) ), wavelength,        speed,        time, 1.00 );
-	sum += WaveField( p, normalize( vec2( -0.31,  1.00 ) ), wavelength * 0.53, speed * 1.31, time, 0.55 );
-	sum += WaveField( p, normalize( vec2(  0.67, -0.74 ) ), wavelength * 0.27, speed * 1.77, time, 0.28 );
-	sum += WaveField( p, normalize( vec2( -0.88, -0.43 ) ), wavelength * 0.13, speed * 2.19, time, 0.13 );
+	sum += WaveField( p, normalize( vec2(  1.00,  0.17 ) ), wavelength,        speed,        time, 1.564, footprint );
+	sum += WaveField( p, normalize( vec2( -0.31,  1.00 ) ), wavelength * 0.53, speed * 1.31, time, 0.604, footprint );
+	sum += WaveField( p, normalize( vec2(  0.67, -0.74 ) ), wavelength * 0.27, speed * 1.77, time, 0.219, footprint );
+	sum += WaveField( p, normalize( vec2( -0.88, -0.43 ) ), wavelength * 0.13, speed * 2.19, time, 0.073, footprint );
 
 	return sum;
 }
@@ -205,8 +251,14 @@ void main()
 
 	// A fall carries no travel of its own: every layer moves together, along the
 	// flow, and that motion is already in p.
-	vec2 slope = isFall ? WaveSum( p, wavelength, 0.0, 0.0 ).xy
-		: WaveSum( p, wavelength, speed, time ).xy;
+	// How much of the wave field one pixel covers, in the field's own units.
+	// Taken from p rather than from the world position, because on a fall p is a
+	// surface coordinate that has already been stretched - and it is p that the
+	// wavelengths are measured against.
+	float footprint = max( max( length( dFdx( p ) ), length( dFdy( p ) ) ), 1e-4 );
+
+	vec2 slope = isFall ? WaveSum( p, wavelength, 0.0, 0.0, footprint ).xy
+		: WaveSum( p, wavelength, speed, time, footprint ).xy;
 
 	vec3 Nw = normalize( up - ( tangent * slope.x + bitangent * slope.y ) * strength );
 
@@ -334,7 +386,12 @@ void main()
 
 		vec2 bottom = p - Lc.xy / lz * thickness;
 
-		float curvature = WaveSum( bottom, wavelength, speed, time ).z;
+		// The surface's footprint, not the bottom's. They differ - the bottom is
+		// further away and seen through a refraction - but the caustic is the
+		// same field as the ripple that casts it, and a layer that has been
+		// faded out of the ripple has to be faded out of the caustic too or the
+		// two stop matching, which is the whole reason they share WaveSum.
+		float curvature = WaveSum( bottom, wavelength, speed, time, footprint ).z;
 
 		// Concave gathers, so the sign is negative; depth is in the same units
 		// the wavelength is, and the scale is what turns "curvature times a

@@ -7389,6 +7389,31 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     straight="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_straight.tga"
     dark="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_dark.tga"
 
+    # HOW ROUGH THE SURFACE IS, PER PIXEL.
+    #
+    # A number no other check in this lane can produce. Every one of them is a
+    # difference between two frames, and a difference says nothing about how much
+    # a surface changes from one pixel to the NEXT - which is the whole of the
+    # complaint that the water looked like corrugated iron.
+    #
+    # The cause was in the amplitudes. What the normal reads is slope, and slope
+    # is amplitude over wavelength; the four layers shipped with slopes of 1.00,
+    # 1.04, 1.04 and 1.00, so the finest ripple pushed the normal exactly as hard
+    # as the swell. Measured on this pool, either side of giving the spectrum a
+    # falloff: 1.726 before, 1.198 after, on the same frame of the same fixture.
+    #
+    # Both ends are asserted, and the floor is not decoration: a surface flattened
+    # to nothing also measures low, and "not corrugated" and "not there" must not
+    # come back as the same answer. jkx_liquid_flat, which is this pool with the
+    # normal turned off, measures 0.307 - so the floor sits well above it.
+    if ! python3 "$HERE/tga_roughness.py" "$wave" 0.35,0.45,0.65,0.70 \
+            --max 1.45 --min 0.80; then
+        report "the water surface is the wrong roughness per pixel. Above the \
+ceiling means the fine layers are pushing the normal as hard as the swell - the \
+spectrum is flat and the surface reads as corrugated iron. Below the floor means \
+there is no wave field left at all."
+    fi
+
     # WHAT THE MAP THINKS IT HAS, before any of the pictures below.
     #
     # Every check in this lane is a difference between two frames of one pool,

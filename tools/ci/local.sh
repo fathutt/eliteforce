@@ -365,6 +365,7 @@ stage_tests() {
     python3 "$ROOT/tools/verify/glm_strip_shaders.py" --check &&
     python3 "$ROOT/tools/ui/menu2rml.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_colour_where.py" --selftest &&
+    python3 "$ROOT/tools/verify/tga_roughness.py" --selftest &&
     python3 "$ROOT/tools/verify/tga_fade_sequence.py" --selftest &&
     python3 "$ROOT/tools/verify/make_test_ibi.py" --check &&
     python3 "$ROOT/tools/shadergen/shadergen.py" selftest &&
