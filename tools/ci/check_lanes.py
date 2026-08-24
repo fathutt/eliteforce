@@ -96,6 +96,7 @@ PAIRS = {
     "smokestrings":         "One string table, two file formats",
     "smokeuiloc":           "The new interface reads its labels from a file",
     "smokejormlsettings":   "The same screens as Jedi Outcast",
+    "smokefrontmenu":       "The front screen, put up by the engine",
     "smokeweather":         "Rain",
     "smoketcmod":           "Texture coordinates, moved and not moved",
     "smokedeform":          "Geometry deformed, and a control that must not move",

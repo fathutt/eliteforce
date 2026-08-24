@@ -67,6 +67,10 @@ qboolean CL_RmlKeyEvent( int key, qboolean down );
 // it, which is when cl_rmlEscape says so; the caller then leaves the old
 // interface alone.
 qboolean CL_RmlOpenMenu( qboolean inGame );
+
+// The engine asking for a screen by name. False means the old interface has to
+// answer; see CL_RmlSetActiveMenu.
+qboolean CL_RmlSetActiveMenu( const char *name );
 void CL_RmlMouseButton( int button, qboolean down );
 
 // The renderer has gone away and is coming back. Every texture handle RmlUi

@@ -1602,6 +1602,59 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 
 /*
 =================
+CL_RmlSetActiveMenu
+
+The engine asking for a screen BY NAME, answered by a document where there is
+one.
+
+This is the seam the old interface is removed through. Everything in the engine
+that wants a screen calls UI_SetActiveMenu with one of three names - "mainMenu",
+"ingame", "datapad" - and each name that has a document here stops reaching
+code/ui at all. A name with no document yet falls through, which is what makes
+this removable one screen at a time instead of in one jump.
+
+    false   not handled: the caller must do what it did before
+    true    handled: a document is up, or one already was
+
+ALREADY UP COUNTS AS HANDLED, and that is not a detail. cl_scrn calls this every
+frame while disconnected - "force menu up" - so answering by setting the cvar
+each time would put the main menu back over whatever the player had navigated
+to, once per frame, and the settings screen would be unreachable from the front
+menu while looking perfectly fine from the console.
+=================
+*/
+qboolean CL_RmlSetActiveMenu( const char *name )
+{
+	const char *document = NULL;
+
+	if ( !rml_active || !cl_rmlEscape || !cl_rmlEscape->integer || !name ) {
+		return qfalse;
+	}
+
+	if ( !Q_stricmp( name, "mainMenu" ) ) {
+		document = "rml/main.rml";
+	} else if ( !Q_stricmp( name, "ingame" ) ) {
+		document = "rml/ingame.rml";
+	}
+
+	if ( !document ) {
+		return qfalse;
+	}
+
+	// Something of ours is on screen already. Leave it where it is.
+	if ( cl_rmlMenu->string[0] ) {
+		return qtrue;
+	}
+
+	rml_menu_depth = 0;
+	rml_menu_navigating = qtrue;
+	Cvar_Set( "cl_rmlMenu", document );
+
+	return qtrue;
+}
+
+/*
+=================
 CL_RmlRendererLost
 
 Drop the context, because every handle in it belongs to a renderer that is being
@@ -2028,6 +2081,7 @@ qboolean CL_RmlConsoleShown( void ) { return qfalse; }
 qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
 qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
+qboolean CL_RmlSetActiveMenu( const char * ) { return qfalse; }
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 void CL_RmlMouseButton( int, qboolean ) {}

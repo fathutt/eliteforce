@@ -2958,6 +2958,31 @@ if [ "${JKX_SMOKE_VIDRESTART:-0}" = "menu" ]; then
     MENU_RESTART_STEP=( +vid_restart +wait 240 +screenshot_tga jkx_menurestart +wait 20 )
 fi
 
+if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
+    {
+        echo "wait 40"
+        echo "inspector_text title"
+        echo "inspector_text map_yavin1"
+        echo "wait 10"
+
+        # And out of the way. Everything after this in the run photographs a
+        # SCENE, and the front menu covers the screen - the sky checks came back
+        # saying every face was the wrong one, which is what a menu drawn over
+        # them looks like to a check that counts colours.
+        #
+        # The switch goes off as well as the document, because the engine puts
+        # this screen up by itself whenever nothing else is on screen. Clearing
+        # the document alone would bring it straight back, which is the whole
+        # point of the lane and exactly wrong for the rest of the run.
+        echo "set cl_rmlEscape 0"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_front.cfg"
+
+    MENU_RESTART_STEP+=( +exec jkx_front.cfg +wait 60 )
+fi
+
+
 SET_STEP=()
 if [ "${JKX_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     SET_STEP+=( +set r_uploadQueue 0 )
@@ -3907,6 +3932,18 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     SET_STEP+=( +set r_liquidWaveSpeed 0 )
 fi
 
+# The new interface switched on and NOTHING ELSE SAID. See the note over
+# jkx_front.cfg: what this lane measures is what the engine puts up by itself.
+#
+# Here rather than beside that config, because SET_STEP is emptied further down
+# and an append above that line is an append to an array that is about to be
+# thrown away - which is exactly what happened, and the symptom was a lane
+# reporting that no document was up while the switch it thought it had set read
+# back as zero.
+if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
+    SET_STEP+=( +set cl_rmlEscape 1 )
+fi
+
 # The string table, asked four questions whose answers are four different states.
 #
 # Outcast's localisation has two halves and they are indistinguishable in a
@@ -3933,6 +3970,16 @@ fi
 #   the label FITS. German runs about half again the length of English and
 #   Russian further, and these rows were laid out against words somebody typed
 #   in English.
+# THE FRONT SCREEN IS THE NEW ONE, without anybody naming a document.
+#
+# Every other lane that shows an RmlUi menu sets cl_rmlMenu itself, which proves
+# the document works and says nothing about whether the engine would ever reach
+# it. The engine asks for screens BY NAME - UI_SetActiveMenu( "mainMenu" ) from
+# three places - and until that name resolved to a document, the new interface
+# was something you could only get to by typing.
+#
+# So this lane sets the switch and touches nothing else: no cl_rmlMenu anywhere.
+# What comes up is whatever the engine decided to put up.
 if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
     mkdir -p "$RUN/base/strings/english"
 
@@ -6913,6 +6960,16 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
+if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
+    # Nobody asked for this document. The engine did, by name, because the
+    # client had nothing on screen and put the front menu up - and that is the
+    # whole claim: the new interface is reachable the way a player reaches it
+    # rather than the way a lane does.
+    require 'RmlUi: showing rml/main.rml, 4 row(s)'
+    require 'inspector_text: title says "Jedi Academy"'
+    require 'inspector_text: map_yavin1 says "New game"'
+fi
+
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # THE MENU IS THIS GAME'S. See the note beside inspector_text in the config.
     #

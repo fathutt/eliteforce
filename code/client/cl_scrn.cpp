@@ -412,7 +412,14 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 			break;
 		case CA_DISCONNECTED:
 			// force menu up
-			UI_SetActiveMenu( "mainMenu", NULL );
+			//
+			// Through the new interface first. Every frame, which is why
+			// CL_RmlSetActiveMenu treats "a document is already up" as handled:
+			// setting it again here would put the front screen back over
+			// whatever the player had navigated to, sixty times a second.
+			if ( !CL_RmlSetActiveMenu( "mainMenu" ) ) {
+				UI_SetActiveMenu( "mainMenu", NULL );
+			}
 			break;
 		case CA_CONNECTING:
 		case CA_CHALLENGING:

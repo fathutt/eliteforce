@@ -781,7 +781,9 @@ void CL_Frame ( int msec,float fractionMsec ) {
 		// if disconnected, bring up the menu
 		if (!CL_CheckPendingCinematic())	// this avoid having the menu flash for one frame before pending cinematics
 		{
-			UI_SetActiveMenu( "mainMenu",NULL );
+			if ( !CL_RmlSetActiveMenu( "mainMenu" ) ) {
+				UI_SetActiveMenu( "mainMenu",NULL );
+			}
 		}
 	}
 

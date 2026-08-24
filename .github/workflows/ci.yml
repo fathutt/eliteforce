@@ -1134,6 +1134,12 @@ jobs:
           JKX_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
+      - name: The front screen, put up by the engine
+        env:
+          JKX_SMOKE_FRONTMENU: '1'
+          JKX_SMOKE_DISPLAY: ':72'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Rain. Two thousand lines of retail weather that nothing had ever run:
       # a count from r_we stats says the system ran, a difference between two
       # frames says it reached the screen, and a third shot after r_we clear
