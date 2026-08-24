@@ -1228,6 +1228,28 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         echo "screenshot_tga jkx_fall_run_b"
         echo "wait 10"
 
+        # FOAM TURNED UP UNTIL IT CANNOT BE MISSED, which is how this lane tells
+        # the two branches apart at all.
+        #
+        # Everything above passes on a fall drawn by the STILL-water branch: it
+        # is still not what the old path drew, it still animates, it still stops
+        # when the clock stops. Measured by mutation - forcing the branch off
+        # left the lane green, which meant four checks and no statement about the
+        # feature they were written for.
+        #
+        # Foam is the difference that cannot be argued with. Still water froths
+        # where the body is thin, and thin is measured against this number; at
+        # four thousand every part of the fixture is thinner than that, so the
+        # still branch paints the whole face white. The fall branch has no
+        # thickness and no foam and does not move at all.
+        echo "set r_liquidWaveSpeed 0"
+        echo "set r_liquidFoam 4096"
+        echo "wait 20"
+        echo "screenshot_tga jkx_fall_foam"
+        echo "wait 10"
+        echo "set r_liquidFoam 24"
+        echo "wait 10"
+
         # And still again, because everything after this in the run compares
         # frames of a scene this surface is in.
         echo "set r_liquidWaveSpeed 0"
@@ -6649,6 +6671,7 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     fsb="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_still_b.tga"
     fra="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_run_a.tga"
     frb="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_run_b.tga"
+    ffo="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_foam.tga"
 
     # The map's own account first. A falling surface carries no water contents -
     # that is the whole reason it needed a word - so if the word stopped being
@@ -6657,7 +6680,7 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     require 'liquid surfaces: 0 water, 0 slime, 0 lava, 1 falling'
 
     missing=""
-    for f in "$foff" "$fsa" "$fsb" "$fra" "$frb"; do
+    for f in "$foff" "$fsa" "$fsb" "$fra" "$frb" "$ffo"; do
         [ -f "$f" ] || missing="$missing $(basename "$f")"
     done
 
@@ -6700,6 +6723,17 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
             report "with r_liquidWaveSpeed 1 the fall does not change between two frames thirty apart, so the water is standing still on the face"
         fi
 
+        # And it is the FALL branch drawing it, not the still one.
+        #
+        # See the note beside jkx_fall_foam. With shore froth turned up to four
+        # thousand the still branch has nothing in the fixture thicker than its
+        # own threshold and paints the face white; the fall branch has no
+        # thickness at all and does not change. So the frame with foam turned up
+        # has to be the same picture as the frame without it.
+        if ! python3 "$HERE/tga_distinct.py" --want 1 "$fsa" "$ffo"; then
+            report "turning r_liquidFoam up to 4096 changed the falling surface, so it is being drawn by the still-water branch: shore froth is a property of a body of liquid with a bottom, and a fall has neither"
+        fi
+
         # WHAT THIS LANE DOES NOT CLAIM, written down so a green run is not read
         # for more than is in it: that the flow goes DOWN rather than up or
         # sideways, and that the ripples are stretched along it. Both are visible
@@ -6721,7 +6755,7 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     # numbers are named: a material that stopped being seen as multi-stage, and
     # a path that went back to taking the first stage, are different defects and
     # this line tells them apart.
-    require 'liquid surfaces: 1 water, 0 slime, 0 lava; 1 multi-stage, 1 taking a stage other than the first'
+    require 'liquid surfaces: 1 water, 0 slime, 0 lava, 0 falling; 1 multi-stage, 1 taking a stage other than the first'
 
     if [ ! -f "$loff" ] || [ ! -f "$lon" ]; then
         report "the layered pool was not photographed twice, so nothing here was checked"
@@ -6780,7 +6814,7 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     # promotion that stopped working reports zero water, and a stage count that
     # started lying reports one of one. The second is the number that will name
     # the retail defect when it arrives.
-    require 'liquid surfaces: 1 water, 0 slime, 0 lava; 0 multi-stage, 0 taking a stage other than the first'
+    require 'liquid surfaces: 1 water, 0 slime, 0 lava, 0 falling; 0 multi-stage, 0 taking a stage other than the first'
 
     # And the room afterwards, which has no water in it. A report that named
     # every surface a liquid would pass the line above and fail this one.
