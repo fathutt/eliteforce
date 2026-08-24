@@ -7417,27 +7417,28 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     # a surface changes from one pixel to the NEXT - which is the whole of the
     # complaint that the water looked like corrugated iron.
     #
-    # THE CEILING IS PROVISIONAL AND THE REASON IS WORTH READING.
+    # THE CEILING IS BACK WHERE IT WAS, AND THIS TIME IT WAS SETTLED ON A RIVER.
     #
     # The number was 1.726 when the field was four sines with equal slopes,
-    # 1.198 after the spectrum was given a falloff, and 4.4 now that the field
-    # comes out of baked ocean tiles. The rise is not a regression in the sense
-    # the ceiling exists to catch - the tiles carry real fine detail where the
-    # sines carried one smooth ripple - but it is not obviously right either.
+    # 1.198 after the spectrum was given a falloff, 4.4 on the first pass of the
+    # baked ocean tiles, and 1.239 now. The middle value was never right - it was
+    # left with a raised ceiling and a note saying so, because this fixture could
+    # not tell a field that is too strong from one that simply carries detail.
     #
-    # THIS FIXTURE CANNOT SETTLE IT. The pool is about 240 units across and the
-    # ripple band's tile covers 256, so the whole pool is one tile of the finest
-    # band and an eighth of a tile of the swell: what shows here is the detail
-    # with none of the shape it is supposed to sit on. Water is tuned against a
-    # river, and there is no river on this bench yet.
+    # What settled it was a retail map. On yavin1 the first tuning turned the
+    # river into a sheet of whipped cream, and the two things responsible were
+    # the tilt of the field and a specular exponent that had been WIDENED to stop
+    # the pool here glittering. Widening it was backwards: a broad lobe means a
+    # large area is bright, and a rough normal puts a great deal of area inside
+    # one. What looked like glitter on this pool was the pool being three metres
+    # across with every pixel near the highlight at once.
     #
-    # So the ceiling is set where it is to keep a regression guard alive, not
-    # because 5.0 is a considered value, and the floor is still doing its own
-    # job: a surface flattened to nothing measures low too, and "not corrugated"
-    # and "not there" must not come back as the same answer. jkx_liquid_flat,
-    # this pool with the normal turned off, measures 0.307.
+    # The floor is still doing its own job: a surface flattened to nothing
+    # measures low too, and "not corrugated" and "not there" must not come back
+    # as the same answer. jkx_liquid_flat, this pool with the normal turned off,
+    # measures 0.307.
     if ! python3 "$HERE/tga_roughness.py" "$wave" 0.35,0.45,0.65,0.70 \
-            --max 5.00 --min 0.80; then
+            --max 1.45 --min 0.80; then
         report "the water surface is the wrong roughness per pixel. Above the \
 ceiling means the fine layers are pushing the normal as hard as the swell - the \
 spectrum is flat and the surface reads as corrugated iron. Below the floor means \

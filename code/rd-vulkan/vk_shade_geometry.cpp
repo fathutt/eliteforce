@@ -3496,12 +3496,17 @@ void RB_StageIteratorGeneric( void )
 			// Tight rather than broad. A wide highlight on water reads as
 			// plastic; the sharpness is most of what says "liquid".
 			//
-			// Widened from 128 when the wave field stopped being four smooth
-			// sines. A tight highlight on a smooth surface is a broad sheen on
-			// the crests; the same highlight on a field with real fine detail in
-			// it flicks on and off between neighbouring pixels and the water
-			// turns to glitter.
-			uniform_global.liquidLight[3] = 48.0f;
+			// NARROW, and the first attempt went the wrong way. It was widened
+			// from 128 to 48 to stop the new field glittering on the bench's
+			// pool - and on a retail river that turned the whole surface white,
+			// because a wide lobe means a LARGE AREA is bright and a rough
+			// normal puts a great deal of area inside it.
+			//
+			// The light here is the sun. A sun's reflection in water is a small
+			// hard glint, not a sheen, so the exponent belongs in the hundreds;
+			// what looked like glitter on the pool was the pool being three
+			// metres across and every pixel of it near the highlight at once.
+			uniform_global.liquidLight[3] = 320.0f;
 
 			// What the surface turns into at a grazing angle. A constant for
 			// now, and it is the honest placeholder: the right answer is the
