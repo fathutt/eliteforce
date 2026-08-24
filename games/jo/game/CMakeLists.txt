@@ -231,7 +231,6 @@ set(JOGameCommonFiles
 	"${CodeDir}/qcommon/tri_coll_test.cpp"
 	"${CodeDir}/qcommon/q_shared.cpp"
 	"${CodeDir}/qcommon/q_shared.h"
-	"${CodeDir}/qcommon/strippublic.h"
 	"${CodeDir}/qcommon/jkx_i_saved_game.h"
 	"${CodeDir}/qcommon/jkx_saved_game_class_archivers.h"
 	"${CodeDir}/qcommon/jkx_saved_game_helper.h"

@@ -24,6 +24,22 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __UI_LOCAL_H__
 #define __UI_LOCAL_H__
 
+// WHO WANTED A STRING PACKAGE KEPT, and it is a number nothing reads any more.
+//
+// Registration was a bitmask - client, server, menu, required - from when a
+// package was loaded on demand and unloaded once the last holder let go. Every
+// package of the chosen language is loaded up front now, so the value is
+// ignored; the names stay because ui_main.cpp says which one it means at two
+// call sites, and "menu" reads better there than a zero.
+//
+// Here rather than in the interface header: the interface is ratcheted, and
+// four lines of ours in it would have been four lines somebody else pays for.
+#define SP_REGISTER_CLIENT		0x01
+#define SP_REGISTER_SERVER		0x02
+#define SP_REGISTER_MENU		0x04
+#define SP_REGISTER_REQUIRED	0x08
+
+
 #include <string.h>
 #include <limits.h>
 

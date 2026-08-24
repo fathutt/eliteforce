@@ -70,6 +70,19 @@ void	SE_NewLanguage		( void );
 //
 // for convenience, two ways of getting at the same data...
 //
+// Jedi Outcast's .sp files, read into the same table. See stringed_sp.cpp.
+void	SE_LoadStripPackages( const char *psLanguage );
+void	SE_SetString		( const char *psPackageAndStringReference, const char *psText );
+
+// A string by the number the old system filed it under. Three call sites, all
+// of them Outcast's mission objectives, which are asked for by index because
+// the index is what the game state holds.
+const char *SE_GetStringByID( int iID );
+
+// The number the retail data names this language by, for the one place that
+// needs a number rather than a name.
+int		SE_LanguageNumber( const char *psLanguage );
+
 const char *SE_GetString		( const char *psPackageReference, const char *psStringReference);
 const char *SE_GetString		( const char *psPackageAndStringReference);
 //

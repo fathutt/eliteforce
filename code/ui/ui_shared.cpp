@@ -6170,10 +6170,9 @@ bool HasStringLanguageChanged ( const itemDef_t *item )
 		return false;
 	}
 
-	int modificationCount;
-	modificationCount = Com_IsOutcast()
-		? sp_language->modificationCount
-		: se_language->modificationCount;
+	// ONE LANGUAGE CVAR for both games now, so no branch. See stringed_sp.cpp
+	// for what happened to the other one.
+	const int modificationCount = se_language->modificationCount;
 
 	return item->asset != modificationCount;
 }
@@ -6235,7 +6234,7 @@ void Item_SetTextExtents(itemDef_t *item, int *width, int *height, const char *t
 		if ( item->text && item->text[0] == '@' )	// string package
 		{	// mark language
 			item->asset = Com_IsOutcast()
-				? sp_language->modificationCount
+				? se_language->modificationCount
 				: se_language->modificationCount;
 		}
 	}
@@ -6401,7 +6400,7 @@ void Item_Text_Paint(itemDef_t *item)
 	if (*textPtr == '@')	// string reference
 	{
 		textPtr = Com_IsOutcast()
-			? JOSP_GetStringTextString( &textPtr[1] )
+			? SE_GetString( &textPtr[1] )
 			: SE_GetString( &textPtr[1] );
 	}
 

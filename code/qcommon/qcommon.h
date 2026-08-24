@@ -28,7 +28,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "q_shared.h"
 #include "stringed_ingame.h"
-#include "strippublic.h"
 #include "cm_public.h"
 #include "sys/sys_public.h"
 

@@ -1975,7 +1975,12 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 			// Academy by its name.
 			if ( Com_IsOutcast() )
 			{
-				hCrawl = re.RegisterShaderNoMip( va("menu/video/tc_%d", sp_language->integer) );
+				// By NUMBER, because that is how the retail data is named:
+				// menu/video/tc_0 through tc_8. The number is no longer a cvar
+				// - there is one language cvar now and it holds a name - so it
+				// is worked out from the name here. See SE_LanguageNumber.
+				hCrawl = re.RegisterShaderNoMip(
+					va( "menu/video/tc_%d", SE_LanguageNumber( se_language->string ) ) );
 				if(!hCrawl)
 				{
 					// failed, so go back to english

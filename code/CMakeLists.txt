@@ -201,7 +201,7 @@ if(BuildEngine)
 		"${CodeDir}/qcommon/stringed_ingame.h"
 		"${CodeDir}/qcommon/stringed_interface.h"
 
-		"${CodeDir}/qcommon/strip.cpp"
+		"${CodeDir}/qcommon/stringed_sp.cpp"
 		"${CodeDir}/qcommon/persistence.cpp"
 		"${CodeDir}/qcommon/tags.h"
 		"${CodeDir}/qcommon/z_memman_pc.cpp"

@@ -1007,13 +1007,46 @@ const char *SE_GetString( const char *psPackageReference, const char *psStringRe
 }
 
 
+/*
+=================
+SE_SetString
+
+One entry into the table, by its full PACKAGE_REFERENCE key.
+
+For the .sp reader, which has a key and a string and none of the parse state
+CStringEdPackage::SetString needs - that one is written for a file being walked
+a line at a time and reaches into the current file's reference and the English
+it saw last. This is the plain version, and it exists so the reader can stay a
+reader instead of pretending to be a parse.
+
+Upper case, because that is what every lookup does to the key it is given.
+=================
+*/
+void SE_SetString( const char *psPackageAndStringReference, const char *psText )
+{
+	char sReference[256];
+
+	if ( !psPackageAndStringReference || !psText ) {
+		return;
+	}
+
+	Q_strncpyz( sReference, psPackageAndStringReference, sizeof( sReference ) );
+	Q_strupr( sReference );
+
+	SE_Entry_t &Entry = TheStringPackage.m_StringEntries[ sReference ];
+
+	Entry.m_strString = psText;
+	Entry.m_strDebug = psText;
+}
+
+
 const char *SE_GetString( const char *psPackageAndStringReference )
 {
-	// Hacky but saves me from fixing 1000000 references --eez
-	extern const char *JOSP_GetStringTextString(const char *Reference);
-	if ( Com_IsOutcast() ) {
-		return JOSP_GetStringTextString((const char *)psPackageAndStringReference);
-	}
+	// THE BRANCH THAT USED TO BE HERE sent Outcast off to a second string
+	// system - "hacky but saves me from fixing 1000000 references", said the
+	// comment, and it was right about the number. There is one system now and
+	// the .sp files are read into this table like anything else, so both games
+	// arrive at the same map by the same key. See stringed_sp.cpp.
 	{
 	char sReference[256];	// will always be enough, I've never seen one more than about 30 chars long
 	assert(strlen(psPackageAndStringReference) < sizeof(sReference) );
@@ -1197,7 +1230,37 @@ void SE_Init(void)
 //	int iNumLanguages = SE_GetNumLanguages();
 #endif
 
-	se_language = Cvar_Get("se_language", "english", CVAR_ARCHIVE | CVAR_NORESTART);
+	se_language = Cvar_Get("se_language", "english", CVAR_ARCHIVE | CVAR_NORESTART,
+		"which language the text is in, by name: english, german, french, ...");
+
+	// SP_LANGUAGE, READ ONCE AND CARRIED OVER.
+	//
+	// Outcast's language was a separate cvar holding an INDEX into an
+	// enumeration compiled into the engine. There is one cvar now and it holds
+	// a name, so somebody who had set the old one would silently go back to
+	// English - which is the same defect as the setting not working, wearing
+	// different clothes. Read here, translated, and then left alone: the old
+	// name is not registered, so it survives in a config and does nothing,
+	// which is the right amount of nothing.
+	//
+	// Same treatment g_saberMoreRealistic got, and for the same reason.
+	{
+		const char	*psOld = Cvar_VariableString( "sp_language" );
+
+		if ( psOld && psOld[0] && !Q_stricmp( se_language->string, "english" ) ) {
+			static const char *psNames[] = {
+				"english", "french", "german", "british", "korean",
+				"taiwanese", "italian", "spanish", "japanese",
+			};
+			const int iOld = atoi( psOld );
+
+			if ( iOld > 0 && iOld < (int)ARRAY_LEN( psNames ) ) {
+				Com_Printf( "sp_language was %i, which is %s; se_language set to "
+					"that. The old name is not read again.\n", iOld, psNames[iOld] );
+				Cvar_Set( "se_language", psNames[iOld] );
+			}
+		}
+	}
 	se_debug = Cvar_Get("se_debug", "0", 0);
 	sp_leet = Cvar_Get("sp_leet", "0", CVAR_ROM );
 
@@ -1239,6 +1302,14 @@ const char *SE_LoadLanguage( const char *psLanguage, SE_BOOL bLoadDebug /* = SE_
 	if (psLanguage && psLanguage[0])
 	{
 		SE_NewLanguage();
+
+		// FIRST, so that a .str file of the same language replaces what came
+		// out of them entry by entry. That order is the whole mechanism by
+		// which Outcast can be translated into a language its own file format
+		// has no slot for: the .sp files supply English, the .str files
+		// overwrite as far as the translator has got, and a line nobody has
+		// reached yet still reads in English rather than going blank.
+		SE_LoadStripPackages( psLanguage );
 
 		std::string strResults;
 		/*int iFilesFound = */SE_BuildFileList(

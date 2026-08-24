@@ -206,15 +206,47 @@ void CL_DrawDatapad(int HUDType)
 void UI_Init( int apiVersion, uiimport_t *uiimport, qboolean inGameLoad );
 
 /*
+=================
+The three string calls the interface makes.
+
+They used to go to a second string system that only Outcast had. The system is
+gone; these are what is left of its shape, kept because the shape crosses the
+engine-to-interface contract and that contract is not what is being changed
+here.
+
+SP_Register does nothing and answers yes. Registering a package meant loading
+its file on demand, and StringEd loads every package of the chosen language up
+front - so by the time anything can ask, the strings are already there. An
+answer of no would have meant "that package does not exist", which nothing could
+have told the truth about anyway: the old one returned false for a file it could
+not find and true for one it had loaded before, and callers ignored both.
+=================
+*/
+static qboolean UI_SP_Register( const char *Package, unsigned char Registration )
+{
+	return qtrue;
+}
+
+// The contract says unsigned short and the string system says int, because the
+// id packs a package number and an entry index and sixteen bits is what the old
+// format had room for. Widened at the call rather than in the contract: the
+// contract is not what is being changed here.
+static const char *UI_SP_GetStringText( unsigned short ID )
+{
+	return SE_GetStringByID( (int)ID );
+}
+
+static const char *UI_SP_GetStringTextString( const char *Reference )
+{
+	return SE_GetString( Reference );
+}
+
+/*
 ====================
 CL_InitUI
 ====================
 */
 void CL_InitUI( void ) {
-	if ( Com_IsOutcast() ) {
-		JOSP_Register("keynames", 0	/*SP_REGISTER_REQUIRED*/);		// reference is KEYNAMES
-	}
-
 	uiimport_t	uii;
 
 	memset( &uii, 0, sizeof( uii ) );
@@ -299,9 +331,9 @@ void CL_InitUI( void ) {
 	uii.Key_ClearStates			= Key_ClearStates;
 	uii.Key_GetCatcher			= Key_GetCatcher;
 	uii.Key_SetCatcher			= Key_SetCatcher;
-	uii.SP_Register				= JOSP_Register;
-	uii.SP_GetStringText		= JOSP_GetStringText;
-	uii.SP_GetStringTextString  = JOSP_GetStringTextString;
+	uii.SP_Register				= UI_SP_Register;
+	uii.SP_GetStringText		= UI_SP_GetStringText;
+	uii.SP_GetStringTextString  = UI_SP_GetStringTextString;
 
 	uii.GetClipboardData		= GetClipboardData;
 

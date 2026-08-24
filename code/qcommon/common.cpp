@@ -1328,13 +1328,12 @@ void Com_Init( char *commandLine ) {
 
 		com_version = Cvar_Get ("version", JK_VERSION " " PLATFORM_STRING " " SOURCE_DATE, CVAR_ROM | CVAR_SERVERINFO );
 
-		// Each game has its own string system and only its own is started.
-		// The other one exists in the binary and is never asked anything.
-		if ( Com_IsOutcast() ) {
-			JOSP_Init();
-		} else {
-			SE_Init();	// Initialize StringEd
-		}
+		// ONE STRING SYSTEM, both games. Each used to have its own and only
+		// its own was started; the other sat in the binary and was never asked
+		// anything. Outcast's .sp files are read into StringEd's table by a
+		// reader now - see stringed_sp.cpp - so there is one table, one key
+		// format and one language cvar.
+		SE_Init();
 
 		Sys_Init();	// this also detects CPU type, so I can now do this CPU check below...
 
@@ -1995,11 +1994,7 @@ void Com_Shutdown (void) {
 		com_journalFile = 0;
 	}
 
-	if ( Com_IsOutcast() ) {
-		JOSP_Shutdown();
-	} else {
-		SE_ShutDown();//close the string packages
-	}
+	SE_ShutDown();		// close the string packages
 
 	extern void Netchan_Shutdown();
 	Netchan_Shutdown();

@@ -1026,9 +1026,7 @@ DLL glue, but highly reusuable DLL glue at that
 
 const char *String_GetStringValue( const char *reference )
 {
-	return Com_IsOutcast()
-		? JOSP_GetStringTextString(reference)
-		: SE_GetString(reference);
+	return SE_GetString( reference );
 }
 
 extern qboolean gbAlreadyDoingLoad;
@@ -1128,11 +1126,6 @@ CL_Init
 */
 void CL_Init( void ) {
 	Com_Printf( "----- Client Initialization -----\n" );
-
-	if ( Com_IsOutcast() ) {
-		JOSP_Register("con_text", SP_REGISTER_REQUIRED);	//reference is CON_TEXT
-		JOSP_Register("keynames", SP_REGISTER_REQUIRED);	// reference is KEYNAMES
-	}
 
 	Con_Init ();
 
