@@ -81,6 +81,22 @@ Foundation.
 // and the name is precisely what they do not have.
 static std::map<int, std::string>	sp_idToKey;
 
+// What each key's text was when the .sp files had had their say, kept so that
+// the engine can answer WHERE a string came from and not only what it says.
+//
+// The two halves of this feature - retail text is readable, and a .str file
+// overrides it - look identical from outside: both end with a string in the
+// table under the right key. A check that only reads the string passes with the
+// .sp reader deleted, because there would be nothing left to override and the
+// .str entry would stand alone looking exactly like a successful override. That
+// is the failure this project has walked into twice today, so the answer is
+// kept rather than inferred.
+//
+// Compared rather than flagged. A flag would have to be cleared by the .str
+// loader, which is a second place to get this right; the value is written once,
+// here, and whether it is still current is a question anyone can ask later.
+static std::map<std::string, std::string>	sp_original;
+
 // Which TEXT_LANGUAGE token holds which language.
 //
 // The old enumeration was an index a cvar held, so the language a person chose
@@ -117,6 +133,27 @@ files; those are read afterwards and replace what this put in the table. So
 translator has not reached still reads in English instead of vanishing.
 =================
 */
+/*
+=================
+SE_SP_UpperKey
+
+The key as the table stores it.
+
+Every lookup upper-cases what it is handed, so anything kept alongside the table
+has to agree or it is a second index with a different idea of the same name.
+=================
+*/
+static std::string SE_SP_UpperKey( const char *psKey )
+{
+	char	sKey[256];
+
+	Q_strncpyz( sKey, psKey, sizeof( sKey ) );
+	Q_strupr( sKey );
+
+	return std::string( sKey );
+}
+
+
 static int SE_SP_LanguageToken( const char *psLanguage )
 {
 	size_t i;
@@ -298,6 +335,7 @@ static int SE_SP_LoadPackage( const char *psFile, int iLanguageToken )
 					const char *key = va( "%s_%s", packageRef, entryRef );
 
 					SE_SetString( key, text );
+					sp_original[ SE_SP_UpperKey( key ) ] = text;
 					added++;
 
 					if ( entryIndex >= 0 && packageId > 0 ) {
@@ -349,6 +387,7 @@ void SE_LoadStripPackages( const char *psLanguage )
 	int		total = 0;
 
 	sp_idToKey.clear();
+	sp_original.clear();
 
 	if ( !psLanguage || !psLanguage[0] ) {
 		return;
@@ -413,4 +452,38 @@ const char *SE_GetStringByID( int iID )
 	}
 
 	return SE_GetString( it->second.c_str() );
+}
+
+/*
+=================
+SE_SP_WhereFrom
+
+Which file a key's text is currently coming from.
+
+Three answers, and they are three different states rather than a scale:
+
+    "sp"        the .sp files supplied it and nothing has replaced it;
+    "str"       the .sp files supplied it and a .str file replaced it;
+    "stringed"  the .sp files never had it - it is StringEd's own entry.
+
+Written because the two halves of Outcast's localisation are indistinguishable
+from outside. Retail text being readable, and a translation overriding it, both
+end with a string in the table under the right key - so a check that reads only
+the string passes with the .sp reader deleted, the .str entry standing alone and
+looking exactly like a successful override.
+
+Returns NULL when the key is not in the table at all, which the caller has to
+tell apart from an entry whose text is empty.
+=================
+*/
+const char *SE_SP_WhereFrom( const char *psKey )
+{
+	const std::string					key = SE_SP_UpperKey( psKey );
+	std::map<std::string, std::string>::const_iterator	it = sp_original.find( key );
+
+	if ( it == sp_original.end() ) {
+		return "stringed";
+	}
+
+	return ( it->second == SE_GetString( key.c_str() ) ) ? "sp" : "str";
 }

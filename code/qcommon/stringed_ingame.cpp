@@ -1076,6 +1076,30 @@ const char *SE_GetString( const char *psPackageAndStringReference )
 }
 
 
+/*
+=================
+SE_HasString
+
+Whether the table has this key at all, which SE_GetString cannot say.
+
+A miss there comes back as an empty string, and so does an entry whose text is
+empty - so "there is no such string" and "this string is blank" are one answer.
+That is a sentinel meaning nothing which does not read as nothing, and the whole
+point of the command next door is to tell states apart.
+=================
+*/
+qboolean SE_HasString( const char *psPackageAndStringReference )
+{
+	char sReference[256];
+
+	Q_strncpyz( sReference, psPackageAndStringReference, sizeof( sReference ) );
+	Q_strupr( sReference );
+
+	return ( TheStringPackage.m_StringEntries.find( sReference )
+		!= TheStringPackage.m_StringEntries.end() ) ? qtrue : qfalse;
+}
+
+
 // convenience-function for the main GetFlags call...
 //
 int	SE_GetFlags ( const char *psPackageReference, const char *psStringReference )
@@ -1222,6 +1246,44 @@ void SE_NewLanguage(void)
 //
 // but here they are for completeness's sake I guess...
 //
+/*
+=================
+SE_String_f
+
+    string <PACKAGE_REFERENCE>
+
+Prints the text and the file it is currently coming from.
+
+The source is the half worth having. Text alone answers "is there a string
+here", and that question is satisfied by a translation standing on its own with
+the retail text never read at all - which is the shape of a broken .sp reader
+and the shape of a working override, indistinguishable.
+=================
+*/
+static void SE_String_f( void )
+{
+	if ( Cmd_Argc() != 2 ) {
+		Com_Printf( "usage: string <PACKAGE_REFERENCE>\n" );
+		return;
+	}
+
+	const char *psKey = Cmd_Argv( 1 );
+
+	// ASKED OF THE TABLE, not inferred from the text. A key that is not there
+	// comes back from SE_GetString as an empty string, and so does an entry
+	// whose text is empty - measured, on the first run of the lane that reads
+	// this: the key that is in no file printed as a perfectly good string of
+	// length nought, which is the shape of a table that loaded nothing at all.
+	if ( !SE_HasString( psKey ) ) {
+		Com_Printf( "string %s: not in the table\n", psKey );
+		return;
+	}
+
+	Com_Printf( "string %s: \"%s\" from %s\n", psKey, SE_GetString( psKey ),
+		SE_SP_WhereFrom( psKey ) );
+}
+
+
 void SE_Init(void)
 {
 	TheStringPackage.Clear( SE_FALSE );
@@ -1261,6 +1323,14 @@ void SE_Init(void)
 			}
 		}
 	}
+	// ONE STRING, AND WHERE IT CAME FROM.
+	//
+	// A localisation that works and a localisation that has quietly fallen back
+	// to a reference name look the same on the screen unless you already know
+	// what the line was supposed to say. This prints both halves of the answer,
+	// which is what makes it usable by a person and checkable by a lane.
+	Cmd_AddCommand( "string", SE_String_f );
+
 	se_debug = Cvar_Get("se_debug", "0", 0);
 	sp_leet = Cvar_Get("sp_leet", "0", CVAR_ROM );
 
@@ -1287,6 +1357,8 @@ void SE_Init(void)
 
 void SE_ShutDown(void)
 {
+	Cmd_RemoveCommand( "string" );
+
 	TheStringPackage.Clear( SE_FALSE );
 }
 

@@ -3790,6 +3790,30 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     SET_STEP+=( +set r_liquidWaveSpeed 0 )
 fi
 
+# The string table, asked four questions whose answers are four different states.
+#
+# Outcast's localisation has two halves and they are indistinguishable in a
+# string: retail text being readable, and a translation overriding it, both end
+# with the right words under the right key. A check that reads only the words
+# passes with the .sp reader deleted - the .str entry stands alone and looks
+# exactly like a successful override.
+#
+# So the engine says where each one came from, and the four keys are chosen so
+# that every answer it can give is demanded by one of them.
+if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "string JKX_TEST_FROM_SP"
+        echo "string JKX_TEST_OVERRIDDEN"
+        echo "string JKX_TEST_ONLY_IN_STR"
+        echo "string JKX_TEST_NOT_ANYWHERE"
+        echo "wait 10"
+    } > "$RUN/base/jkx_strings.cfg"
+
+    SET_STEP+=( +exec jkx_strings.cfg +wait 40 )
+fi
+
+
 # Which lighting path this run measures, said out loud instead of inherited from
 # a device limit.
 #
@@ -6666,6 +6690,33 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
+if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
+    # Retail text, read from a .sp file and not replaced by anything.
+    #
+    # This is the half that a lane written around the override alone cannot see,
+    # and it is the half that matters most: it is the only copy of Outcast's
+    # English anyone owns.
+    require 'string JKX_TEST_FROM_SP: "this line comes from the sp file" from sp'
+
+    # THE ORDER, which is the whole mechanism of translating a game whose own
+    # file format has no slot for the language.
+    #
+    # Both halves in one line: the text is the .str file's, AND the engine knows
+    # a .sp entry was there to be replaced. Loading the two in the other order
+    # gives the .sp text and fails on the words; deleting the .sp reader gives
+    # the same words and fails on the source, which would read as "stringed".
+    require 'string JKX_TEST_OVERRIDDEN: "the str file says this" from str'
+
+    # A .str entry with no .sp behind it. Present so that "from str" above is a
+    # statement about an override rather than about the file extension.
+    require 'string JKX_TEST_ONLY_IN_STR: "this line exists only in the str file" from stringed'
+
+    # And a key that is in neither, because SE_GetString answers a missing entry
+    # with the key itself - which prints as a perfectly good string and would
+    # make every check above satisfiable by a table that is completely empty.
+    require 'string JKX_TEST_NOT_ANYWHERE: not in the table'
+fi
+
 if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     foff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_off.tga"
     fsa="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_still_a.tga"

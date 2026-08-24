@@ -79,6 +79,13 @@ void	SE_SetString		( const char *psPackageAndStringReference, const char *psText
 // the index is what the game state holds.
 const char *SE_GetStringByID( int iID );
 
+// Which file a key's text is coming from: "sp", "str" or "stringed".
+// See SE_SP_WhereFrom.
+const char *SE_SP_WhereFrom( const char *psKey );
+
+// Whether the table has this key at all, which SE_GetString cannot say.
+qboolean SE_HasString( const char *psPackageAndStringReference );
+
 // The number the retail data names this language by, for the one place that
 // needs a number rather than a name.
 int		SE_LanguageNumber( const char *psLanguage );

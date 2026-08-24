@@ -93,6 +93,7 @@ PAIRS = {
     "smokewaterstages":     "Water written the way retail writes it",
     "smokewaterfall":       "Water that falls",
     "smokewatersteep":      "A steep water surface, with nobody saying so",
+    "smokestrings":         "One string table, two file formats",
     "smokeweather":         "Rain",
     "smoketcmod":           "Texture coordinates, moved and not moved",
     "smokedeform":          "Geometry deformed, and a control that must not move",

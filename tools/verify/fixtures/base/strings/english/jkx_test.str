@@ -1,0 +1,11 @@
+VERSION "1"
+CONFIG "jkx test fixture"
+FILENOTES "The half of Outcast's localisation that cannot be seen in a string alone."
+
+REFERENCE	OVERRIDDEN
+LANG_ENGLISH	"the str file says this"
+ENDMARKER
+
+REFERENCE	ONLY_IN_STR
+LANG_ENGLISH	"this line exists only in the str file"
+ENDMARKER
