@@ -382,6 +382,17 @@ jobs:
       - name: font atlases are up to date
         run: python3 tools/fontgen/build_fonts.py --check
 
+      # The icon sheets are generated and checked in for the same reason, and go
+      # stale the same way. The selftest is separate because it checks what the
+      # generator DOES - that a hole is a hole, that two bars crossing do not
+      # punch each other out - and would still be worth running with no icons in
+      # the tree at all.
+      - name: the icon generator agrees with itself
+        run: python3 tools/iconsgen/icons.py --selftest
+
+      - name: icon sheets are up to date
+        run: python3 tools/iconsgen/icons.py --check
+
   # ---------------------------------------------------------------------------
   # The renderer is the part of this repository that changes most and is checked
   # least: it cannot be built here until phase 2, so until now it was compiled
@@ -1137,6 +1148,16 @@ jobs:
       - name: The front screen, put up by the engine
         env:
           JKX_SMOKE_FRONTMENU: '1'
+          JKX_SMOKE_DISPLAY: ':72'
+        run: bash tools/verify/smoke_headless.sh build
+
+      # The icon sheets. The first thing this interface draws that is not text,
+      # a box or a colour, and the first that needs a SIZE from the renderer: a
+      # sprite is placed inside an image rather than stretched over a rectangle,
+      # so RmlUi divides by the image's dimensions and a nought draws nothing.
+      - name: The icon sheets, drawn and located
+        env:
+          JKX_SMOKE_ICONS: '1'
           JKX_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 

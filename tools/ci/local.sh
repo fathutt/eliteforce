@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -355,6 +355,8 @@ stage_tests() {
     python3 "$ROOT/tools/verify/selftest.py" &&
     python3 "$ROOT/tools/fontgen/selftest.py" &&
     python3 "$ROOT/tools/fontgen/build_fonts.py" --check &&
+    python3 "$ROOT/tools/iconsgen/icons.py" --selftest &&
+    python3 "$ROOT/tools/iconsgen/icons.py" --check &&
     python3 "$ROOT/tools/verify/make_test_bsp.py" --check &&
     python3 "$ROOT/tools/verify/make_test_material.py" --check &&
     python3 "$ROOT/tools/verify/make_test_glm.py" --check &&
@@ -1623,6 +1625,18 @@ stage_smokermlsettings() {
 # Every other menu lane names a document. This one names none: it switches the
 # new interface on and waits to see what the client decides to show, which is
 # the only way to find out whether a player would ever reach it.
+# The icon sheets, drawn and located.
+#
+# The first thing this interface draws that is not text, a box or a colour, and
+# the first that needs a size from the renderer: a sprite sheet is placed INSIDE
+# an image rather than stretched over a rectangle, so RmlUi divides by the
+# image's dimensions and a nought there draws nothing at all.
+stage_smokeicons() {
+    JKX_SMOKE_ICONS=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_ICONS_DISPLAY:-:100}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokefrontmenu() {
     JKX_SMOKE_FRONTMENU=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_FRONTMENU_DISPLAY:-:98}" \

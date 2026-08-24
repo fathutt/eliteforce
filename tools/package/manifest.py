@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """What this build put under base/, written down so the engine can check it.
 
-The problem this solves is not a bug in any program. The build produces five
-separate things under base/ - shaders.pak, fonts/, rml/, shaders/, textures/ -
-and a person assembling a playable folder copies the ones he remembers. Two of
-them were in the instructions and three were not, so three never reached the
-install: the new interface documents, our materials and our pictures. Nothing
-complained. The engine cannot miss what it was never told to expect, so a sky
-we shipped simply did not appear and the reason was invisible from inside the
-game.
+The problem this solves is not a bug in any program. The build produces several
+separate things under base/ - shaders.pak, fonts/, icons/, rml/, shaders/ and
+textures/ - and a person assembling a playable folder copies the ones he
+remembers. Two of them were in the instructions and the rest were not, so the
+rest never reached the install: the new interface documents, our materials and
+our pictures. Nothing complained. The engine cannot miss what it was never told
+to expect, so a sky we shipped simply did not appear and the reason was
+invisible from inside the game.
 
 So the build writes down what it produced. jkx_manifest.txt is part of the
 payload like everything else in it, which makes the check self-detecting: if
@@ -29,7 +29,7 @@ MANIFEST = "jkx_manifest.txt"
 # happens to be sitting in the same build directory - a test fixture, a retail
 # archive, a map somebody dropped in - and listing it would turn the engine's
 # report into a complaint about files we never shipped.
-OURS = ("fonts", "rml", "shaders", "textures")
+OURS = ("fonts", "icons", "rml", "shaders", "textures")
 OUR_FILES = ("shaders.pak",)
 
 

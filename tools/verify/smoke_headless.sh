@@ -572,6 +572,15 @@ if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/rml" ]; then
     cp -r "$BUILD/base/rml" "$RUN/base/rml"
 fi
 
+# And the icon sheets the documents name, for the same reason. A style sheet
+# that cannot open its image lays the page out perfectly and draws a plain
+# rectangle into it - the texture handle is nought, the interface falls back to
+# the renderer's white image, and every box comes out a solid tinted square.
+# That is what this lane saw first, and it looks like a working screen.
+if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/icons" ]; then
+    cp -r "$BUILD/base/icons" "$RUN/base/icons"
+fi
+
 # The validation layer, if this machine has one. Enabled through the loader
 # rather than by the engine, so that a plain release build is what gets tested.
 #
@@ -3031,6 +3040,42 @@ if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     INSPECTOR_STEP=( +exec jkx_rmlmenu.cfg +wait 120 )
 fi
 
+# The icon sheets, on screen and asked where they landed.
+#
+# Two sheets and two questions. A colour icon is a picture and has to arrive
+# whole and in the right place inside the sheet - a sprite rectangle a few texels
+# out draws the neighbouring icon, or half of two. A shape icon is a distance
+# field and has to arrive as a SHAPE with the colour the style sheet gave it,
+# which is a different failure: a field sampled as a picture still draws
+# something, and what it draws is a grey smear in the right rectangle.
+#
+# So the frame is asked for pure colours by name and told which box each one has
+# to be inside. The document tints its four shape icons green, magenta, yellow
+# and cyan, none of which appears anywhere else on this screen.
+if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/icons.rml"
+        echo "wait 40"
+
+        # The boxes, from the document rather than from the style sheet. A
+        # position written down in two places is a position that will disagree
+        # with itself the first time somebody moves a row.
+        echo "inspector_rect shape_close"
+        echo "inspector_rect shape_check"
+        echo "inspector_rect colour_health"
+        echo "inspector_rect colour_shield"
+
+        echo "screenshot_tga jkx_icons"
+        echo "wait 20"
+
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_icons.cfg"
+
+    INSPECTOR_STEP=( +exec jkx_icons.cfg +wait 120 )
+fi
+
 # The settings screen, shown and clicked.
 #
 # One document, one screenshot before a click and one after, and the point of
@@ -4857,6 +4902,112 @@ from, and the difference is not just the old menu's mouse cursor"
             || report "the menu's background is not the shade the engine makes \
 of backcolor 0.2 0.2 0.6"
     done
+fi
+
+if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
+    # The sheets were read at all. A style sheet that could not open its image
+    # lays the page out perfectly and draws nothing into it, which is a screen
+    # of empty boxes and no complaint.
+    forbid 'RmlUi: Failed to load style sheet'
+    forbid 'RmlUi: Unable to open file'
+    require 'RmlUi: showing rml/icons.rml'
+
+    # AND THE SHEET ITSELF OPENED. A texture that does not resolve gives RmlUi
+    # a nought handle, the interface draws with the renderer's white image
+    # instead, and the page comes out as solid tinted rectangles the right size
+    # in the right places. The colour checks below would pass on the tinted ones.
+    forbid 'RmlUi: Could not load texture'
+
+    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_icons.tga"
+
+    if [ ! -f "$SHOT" ]; then
+        report "the icons screen took no screenshot"
+    else
+        # EVERY PIXEL, not the average of them - --inside rather than the box
+        # form. A sprite rectangle that is a few texels out draws part of the
+        # neighbouring icon, and the two together still average to somewhere
+        # near the middle of the box they were asked for.
+        #
+        # The box is the element's own, read back from the document, so this is
+        # a containment claim and not a region of interest.
+        for pair in "shape_close:0,255,0" "shape_check:255,0,255"; do
+            name="${pair%%:*}"
+            rgb="${pair##*:}"
+            box="$( doc_box $( doc_rect "$name" ) )"
+
+            if [ -z "$box" ]; then
+                report "the document never reported where $name is"
+                continue
+            fi
+
+            python3 "$HERE/tga_colour_where.py" "$SHOT" "$rgb@$box" --inside \
+                || report "the shape sheet did not put $name in its box in $rgb. \
+A field drawn as a picture is a grey smear rather than an absence, so an icon \
+that is THERE and the wrong colour fails here too, which is the point."
+        done
+
+        # The colour sheet keeps its own palette, so these are the colours the
+        # SVG were drawn in - and a sprite rectangle off by a row would answer
+        # with the other icon's.
+        for pair in "colour_health:216,35,42" "colour_shield:63,143,220"; do
+            name="${pair%%:*}"
+            rgb="${pair##*:}"
+            box="$( doc_box $( doc_rect "$name" ) )"
+
+            if [ -z "$box" ]; then
+                report "the document never reported where $name is"
+                continue
+            fi
+
+            python3 "$HERE/tga_colour_where.py" "$SHOT" "$rgb@$box" --inside \
+                || report "the colour sheet did not put $name in its box in $rgb"
+        done
+
+        # A FIELD, NOT A PICTURE. The checks above cannot tell the two apart:
+        # a distance field sampled as an ordinary image still draws the icon,
+        # smaller and with a hard edge, in the same box in the same colour. The
+        # lane stayed green with jkxDistanceField deleted from the material.
+        #
+        # What a picture cannot do is leave its surround alone. The sheet has no
+        # alpha channel, so drawn as a picture the whole element is opaque and
+        # paints over the blue the document puts behind this one icon; resolved
+        # as a field, the surround is transparent and the blue shows through.
+        close_box="$( doc_box $( doc_rect shape_close ) )"
+
+        if [ -n "$close_box" ]; then
+            python3 "$HERE/tga_colour_where.py" "$SHOT" "0,0,255@$close_box" --inside \
+                || report "the shape sheet painted over its own background: it \
+is being sampled as a picture rather than resolved as a distance field, which \
+draws the right icon in the right place and the wrong way."
+        fi
+
+        # WHAT THE COLOUR CHECKS ABOVE ALSO SAY, and it is worth writing down
+        # because it is not obvious: they are what proves a sprite RECTANGLE
+        # names the right picture. The health and shield icons sit next to each
+        # other in one sheet and are different colours, so a rectangle off by a
+        # row answers with the other one and both checks fail.
+        #
+        # The shape sheet cannot make that claim about itself. Every icon in it
+        # is the same colour once the style sheet has tinted it, and counting
+        # ink does not separate them either - the X and the disc cover 1684 and
+        # 1967 pixels, which is not a difference. A rectangle naming the wrong
+        # shape icon would pass this lane, and the colour sheet is where the
+        # packer's arithmetic is actually being checked.
+
+        # AND THE TWO SHEETS ARE NOT THE SAME SHEET. Both are named in one style
+        # sheet and both go through one LoadTexture; a mix-up there draws the
+        # right rectangle out of the wrong image, and every check above would
+        # still pass for whichever sheet won. Green belongs to the shape sheet
+        # and nothing in the colour sheet is green, so green inside the health
+        # icon's box is the two sheets crossed.
+        box="$( doc_box $( doc_rect colour_health ) )"
+
+        if [ -n "$box" ] && python3 "$HERE/tga_colour_where.py" "$SHOT" "0,255,0@$box" \
+                > /dev/null 2>&1; then
+            report "a shape icon's colour is inside the colour sheet's box: the \
+two sheets are being drawn out of one image"
+        fi
+    fi
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then

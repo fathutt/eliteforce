@@ -677,6 +677,11 @@ jkx_add_fonts(fonts)
 include(Rml)
 jkx_add_rml(rml)
 
+# The generated icon sheets, into base/icons. Checked in rather than built here
+# for the same reason the fonts are. See cmake/Icons.cmake.
+include(Icons)
+jkx_add_icons(icons)
+
 # Our own materials, into base/shaders. See cmake/Materials.cmake for why the
 # directory is not called shaders on our side.
 include(Materials)
@@ -687,8 +692,8 @@ jkx_add_materials(materials)
 include(Textures)
 jkx_add_textures(textures)
 
-# And a list of everything the four blocks above just produced, so that an
-# install missing three of them says so instead of quietly drawing nothing.
+# And a list of everything the blocks above just produced, so that an install
+# missing some of them says so instead of quietly drawing nothing.
 # See cmake/Manifest.cmake.
 include(Manifest)
 jkx_add_manifest(manifest)

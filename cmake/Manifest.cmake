@@ -1,10 +1,10 @@
 #============================================================================
 # base/jkx_manifest.txt - what this build produced, written down
 #
-# The build puts five separate things under base/: shaders.pak, fonts/, rml/,
-# shaders/ and textures/. A person assembling a playable folder copies the ones
-# he remembers, and the ones he remembers are the ones the instructions listed -
-# which for a long time was two of the five. The other three never reached the
+# The build puts six separate things under base/: shaders.pak, fonts/, rml/,
+# shaders/, textures/ and icons/. A person assembling a playable folder copies
+# the ones he remembers, and the ones he remembers are the ones the instructions
+# listed - which for a long time was two of them. The rest never reached the
 # install, nothing said so, and a sky we had shipped simply did not appear.
 #
 # An engine cannot miss what it was never told to expect. So the build writes
@@ -14,7 +14,7 @@
 # makes the check self-detecting: if the manifest itself did not arrive, then
 # none of our data did, and that is exactly what the engine reports.
 #
-# Depending on the four data targets is not decoration. The manifest is a
+# Depending on the data targets is not decoration. The manifest is a
 # snapshot of a directory, so it has to be taken after everything that writes
 # into that directory has finished - otherwise it lists whatever happened to be
 # there when the parallel build got round to it.
@@ -28,7 +28,7 @@ function(jkx_add_manifest TARGET_NAME)
     set(MANIFEST "${JKX_GAME_DATA_DIR}/jkx_manifest.txt")
 
     set(DATA_TARGETS "")
-    foreach(DEP fonts rml materials textures shaders)
+    foreach(DEP fonts rml materials textures icons shaders)
         if(TARGET ${DEP})
             list(APPEND DATA_TARGETS ${DEP})
         endif()
