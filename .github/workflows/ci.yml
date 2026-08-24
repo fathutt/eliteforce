@@ -403,6 +403,16 @@ jobs:
       - name: the texture packer names channels correctly
         run: python3 tools/texgen/packmaps.py --selftest
 
+      # The water tiles come out of an ocean spectrum, and the two things that
+      # go wrong there are silent: a field that is not real because the
+      # conjugate symmetry is wrong, and a tile whose longest wave is as long as
+      # the tile, which repeats visibly however good the spectrum is.
+      - name: the ocean spectrum agrees with itself
+        run: python3 tools/watergen/oceanfft.py --selftest
+
+      - name: water tiles are up to date
+        run: python3 tools/watergen/build_water.py --check
+
       - name: icon sheets are up to date
         run: python3 tools/iconsgen/icons.py --check
 
