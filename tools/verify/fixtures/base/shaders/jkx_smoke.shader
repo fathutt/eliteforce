@@ -696,6 +696,54 @@ jkx/water
 	}
 }
 
+// The same water written the way RETAIL writes it: several stages, of which
+// only one is the water.
+//
+// This material exists because of a defect that survived the whole water item.
+// The liquid path ran on stage zero, on the reasoning that a later stage draws
+// something ON the water. Across every liquid material shipped with both games -
+// 55 in Academy, 21 in Outcast - there is not one of those. Forty-two of
+// Academy's have two stages or more, and the later ones are the water itself,
+// split into passes because in 2002 that was the only way to write it. So the
+// finished water was drawn and then covered up on every retail map, and every
+// picture in this file agreed that it worked, because this fixture had exactly
+// one stage.
+//
+// The shape is textures/common/water2_water's, with the images replaced by flat
+// colours so the arithmetic is nameable:
+//
+//   a modulation over what is behind - retail multiplies by a fake caustic;
+//   the water, identical to jkx/water's only stage;
+//   an additive overlay - retail adds textures/common/stars.
+//
+// The overlay is FULL WHITE additive, and that is the measurement. With the
+// liquid path off, every pixel of the pool saturates to 255 whatever is under
+// it; with it on and the extra stages dropped, the pool is the water again and
+// the box is full of intermediate values. One box, two frames, and the number
+// that separates them is not a tolerance, it is saturation.
+jkx/water_layers
+{
+	surfaceparm water
+	surfaceparm nonsolid
+	surfaceparm trans
+	{
+		map $whiteimage
+		blendFunc GL_DST_COLOR GL_ZERO
+		rgbGen const ( 1.0 0.0 0.0 )
+	}
+	{
+		map $whiteimage
+		blendFunc GL_SRC_ALPHA GL_ONE_MINUS_SRC_ALPHA
+		rgbGen const ( 0.0 0.2 0.6 )
+		alphaGen const 0.5
+	}
+	{
+		map $whiteimage
+		blendFunc GL_ONE GL_ONE
+		rgbGen const ( 1.0 1.0 1.0 )
+	}
+}
+
 // The bottom of the pool, and it exists because a flat floor cannot show
 // refraction.
 //

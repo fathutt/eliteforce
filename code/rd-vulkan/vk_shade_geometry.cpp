@@ -3170,6 +3170,17 @@ void RB_StageIteratorGeneric( void )
 	if ( backEnd.currentEntity != &tr.worldEntity ) 
 		vk_compute_deform();
 
+	// Liquid surfaces. Decided per draw rather than at shader load, so that
+	// r_liquids turns the new path off inside a running frame and the two can be
+	// photographed against each other without a map reload.
+	//
+	// Not in the glow or refraction sweeps or the depth pre-pass: those walk the
+	// same list again for their own reasons and none of them wants the water.
+	const qboolean liquidPass =
+		( tess.shader->liquidType != LIQUID_NONE && r_liquids->integer
+			&& !backEnd.isGlowPass && !backEnd.refractionFill
+			&& !backEnd.depthPrepass ) ? qtrue : qfalse;
+
 	for ( stage = 0; stage < MAX_SHADER_STAGES; stage++ )
 	{
 		int			forceRGBGen = 0;
@@ -3188,6 +3199,19 @@ void RB_StageIteratorGeneric( void )
 		// we check for surfacesprites AFTER drawing everything else
 		if ( pStage->ss && pStage->ss->type )
 			continue;
+
+		// A LIQUID IS ONE PASS, and every other stage of the material is
+		// dropped rather than drawn over it.
+		//
+		// This was the defect that made the finished water invisible on every
+		// retail map: the path ran on stage zero and the material's remaining
+		// stages then drew the old water on top of the new one. Forty-two of
+		// Academy's fifty-five liquid materials have more than one stage, and on
+		// several of them stage zero is not even the water - see FindLiquidStage
+		// for the counts and for textures/common/water2_water written out.
+		if ( liquidPass && stage != tess.shader->liquidStage ) {
+			continue;
+		}
 
 		// vertexLightmap isnt used rn
 		if ( stage && r_lightmap->integer && !( pStage->bundle[0].isLightmap || pStage->bundle[1].isLightmap || pStage->bundle[0].vertexLightmap ) )
@@ -3229,19 +3253,7 @@ void RB_StageIteratorGeneric( void )
 			is_refraction = qtrue;
 		}
 
-		// Liquid surfaces. Decided per draw rather than at shader load, so that
-		// r_liquids turns the new path off inside a running frame and the two
-		// can be photographed against each other without a map reload.
-		//
-		// Only the first stage, and only in the main pass. A liquid material
-		// with several stages is drawing something ON the liquid - scum, a
-		// caustic decal, a scrolling overlay - and those still belong to the old
-		// path; and the glow and refraction sweeps walk the same list again for
-		// their own reasons.
-		if ( tess.shader->liquidType != LIQUID_NONE && r_liquids->integer
-			&& !backEnd.isGlowPass && !backEnd.refractionFill && !backEnd.depthPrepass
-			&& stage == 0 )
-		{
+		if ( liquidPass ) {
 			is_liquid = qtrue;
 		}
 

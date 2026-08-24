@@ -90,6 +90,7 @@ PAIRS = {
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",
+    "smokewaterstages":     "Water written the way retail writes it",
     "smokeweather":         "Rain",
     "smoketcmod":           "Texture coordinates, moved and not moved",
     "smokedeform":          "Geometry deformed, and a control that must not move",

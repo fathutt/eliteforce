@@ -3968,6 +3968,87 @@ static int CollapseMultitexture( unsigned int st0bits, shaderStage_t *st0, shade
 	return 1;
 }
 
+
+/*
+====================
+FindLiquidStage
+
+Which stage of a liquid material the new water path takes over.
+
+IT IS NOT STAGE ZERO, and assuming it was is why retail water looked exactly the
+same after the whole water item was finished. Measured across the shipped
+materials of both games - every material carrying surfaceparm water, slime or
+lava:
+
+    Academy   55 materials, 42 of them with two stages or more
+    Outcast   21 materials, 16 of them with two stages or more
+
+    stages   0   1   2   3   4   5
+    Academy  5   8  12  15  14   1
+
+Retail water is one surface written as several passes, because in 2002 that was
+the only way to write it. textures/common/water2_water is three:
+
+    map textures/yavin/lshadow   blendFunc GL_DST_COLOR GL_ZERO   tcMod turb
+    map textures/common/water3   blendFunc GL_ONE GL_SRC_ALPHA    tcMod turb, scroll
+    map textures/common/stars    blendFunc GL_ONE GL_ONE          tcMod scroll
+
+A fake caustic multiplied over what is behind, then the water, then sparkles. So
+the path that ran on stage zero took over the LEAST meaningful of the three and
+left the other two to draw the old water over the top of the new one.
+
+The rule here: skip stages that only modulate what is already on the screen -
+DST_COLOR times ZERO, or ZERO times SRC_COLOR - and take the first one that
+contributes a colour of its own. That is the stage whose image and vertex colour
+are the water's, and the liquid shader wants both: it samples the base texture
+for tint and alpha.
+
+Everything else the material would have drawn is dropped. The reasoning that put
+the liquid on one stage was "a later stage is drawing something ON the water -
+scum, a decal, a scrolling overlay". Across seventy-six retail materials there is
+not one of those. The later stages are the water.
+
+Waterfalls are not affected and it is worth saying why, because it looks like the
+same case: textures/common/water2_waterfall carries surfaceparm trans and NOT
+surfaceparm water, so it is not a liquid, keeps every stage and keeps its scroll.
+The distinction is in the data and we did not have to invent it.
+====================
+*/
+static void FindLiquidStage( const int stage ) {
+	int	i;
+
+	shader.liquidStage = 0;
+
+	if ( shader.liquidType == LIQUID_NONE ) {
+		return;
+	}
+
+	for ( i = 0; i < stage; i++ ) {
+		const shaderStage_t	*st = &stages[i];
+		const unsigned int	blend = st->stateBits & GLS_BLEND_BITS;
+
+		if ( !st->active ) {
+			break;
+		}
+
+		if ( blend == ( GLS_SRCBLEND_DST_COLOR | GLS_DSTBLEND_ZERO ) ) {
+			continue;
+		}
+
+		if ( blend == ( GLS_SRCBLEND_ZERO | GLS_DSTBLEND_SRC_COLOR ) ) {
+			continue;
+		}
+
+		shader.liquidStage = i;
+		return;
+	}
+
+	// Every stage was a modulation - textures/yavin/coolant_test is one such -
+	// so there is no better answer than the first, and zero is what the path
+	// used to do unconditionally.
+}
+
+
 #ifdef USE_PMLIGHT
 static int tcmodWeight2( const shaderStage_t* st )
 {
@@ -5440,6 +5521,10 @@ shader_t *FinishShader( void )
 	FindLightingStage( stage );
 #endif
 	stage = CollapseMultitextureStages( stage );
+
+	// After the collapse, deliberately: it merges stages and renumbers what is
+	// left, so a stage index chosen before it names a different stage after it.
+	FindLiquidStage( stage );
 
 	if (shader.lightmapIndex[0] >= 0 && !hasLightmapStage)
 	{

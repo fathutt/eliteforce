@@ -3951,6 +3951,7 @@ void R_ReportLiquids( void )
 {
 	int	counts[4] = { 0, 0, 0, 0 };
 	int	multiStage = 0;
+	int	notFirst = 0;
 	int	total = 0;
 	int	i;
 
@@ -3977,6 +3978,15 @@ void R_ReportLiquids( void )
 		if ( shader->numUnfoggedPasses > 1 ) {
 			multiStage++;
 		}
+
+		// And how often the stage the water actually comes from is not the
+		// first one. On textures/common/water2_water the first stage is a fake
+		// caustic multiplied over the scene and the water is the second, so a
+		// path pinned to stage zero took over the wrong pass as well as leaving
+		// the others to draw. This number is that case, counted.
+		if ( shader->liquidStage != 0 ) {
+			notFirst++;
+		}
 	}
 
 	if ( !total ) {
@@ -3984,10 +3994,10 @@ void R_ReportLiquids( void )
 		return;
 	}
 
-	Com_Printf( "liquid surfaces: %i water, %i slime, %i lava; %i of %i have "
-		"more than one stage and lose the new path to the old one\n",
+	Com_Printf( "liquid surfaces: %i water, %i slime, %i lava; %i multi-stage, "
+		"%i taking a stage other than the first\n",
 		counts[LIQUID_WATER], counts[LIQUID_SLIME], counts[LIQUID_LAVA],
-		multiStage, total );
+		multiStage, notFirst );
 }
 
 /*

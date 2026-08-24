@@ -1090,6 +1090,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The same pool wearing a retail-shaped material: three stages, of which
+      # the second is the water. The lane above uses a one-stage material, and
+      # that is why the finished water could be invisible on every retail map
+      # while every picture here agreed it worked.
+      - name: Water written the way retail writes it
+        env:
+          JKX_SMOKE_WATERSTAGES: '1'
+          JKX_SMOKE_WATER_SHADER: 'jkx/water_layers'
+          JKX_SMOKE_DISPLAY: ':72'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Rain. Two thousand lines of retail weather that nothing had ever run:
       # a count from r_we stats says the system ran, a difference between two
       # frames says it reached the screen, and a third shot after r_we clear

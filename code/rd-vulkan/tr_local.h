@@ -859,6 +859,10 @@ typedef struct shader_s {
 	// r_liquids, so the two paths can be compared inside one run.
 	liquidType_t	liquidType;
 
+	// Which of this material's stages the liquid path takes over, and the rest
+	// are not drawn at all. See FindLiquidStage.
+	int				liquidStage;
+
 	// A hand-built stand-in for light travelling through air: the beam under a
 	// lamp, the shaft through a window. It is ordinary brush geometry with an
 	// additive gradient stretched over it, and it is what volumetric fog is

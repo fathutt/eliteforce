@@ -1197,6 +1197,25 @@ if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_beam.cfg +wait 70 )
 fi
 
+if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
+    {
+        echo "wait 5"
+        echo "set r_liquidWaveSpeed 0"
+        echo "set r_liquids 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_layers_off"
+        echo "wait 10"
+        echo "set r_liquids 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_layers_on"
+        echo "wait 10"
+        echo "set r_liquidWaveSpeed 1"
+        echo "wait 10"
+    } > "$RUN/base/jkx_layers.cfg"
+
+    INMAP_STEP+=( +exec jkx_layers.cfg +wait 120 )
+fi
+
 if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     {
         echo "wait 5"
@@ -2596,7 +2615,7 @@ elif [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
         --prop models/jkx/soft_far.md3:184:38 \
         --prop models/jkx/soft_mid.md3:232:4 \
         --prop models/jkx/soft_near.md3:248:-43 >/dev/null
-elif [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
+elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
     # above the floor and 320 units across, so the floor is visible both THROUGH
     # it and AROUND it in the same frame.
@@ -2614,7 +2633,8 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/jkx" >/dev/null
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/pool_floor --water jkx/water >/dev/null
+        --shader jkx/pool_floor \
+        --water "${JKX_SMOKE_WATER_SHADER:-jkx/water}" >/dev/null
 
 elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # A floor that can be lit at all - the default room's is "map $whiteimage",
@@ -6560,6 +6580,55 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
+if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
+    loff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_layers_off.tga"
+    lon="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_layers_on.tga"
+
+    # The map's own account of the material, before any picture.
+    #
+    # Three stages, and the water is the SECOND of them - which is the shape
+    # retail uses and the shape that made the finished water invisible. Both
+    # numbers are named: a material that stopped being seen as multi-stage, and
+    # a path that went back to taking the first stage, are different defects and
+    # this line tells them apart.
+    require 'liquid surfaces: 1 water, 0 slime, 0 lava; 1 multi-stage, 1 taking a stage other than the first'
+
+    if [ ! -f "$loff" ] || [ ! -f "$lon" ]; then
+        report "the layered pool was not photographed twice, so nothing here was checked"
+    else
+        # SATURATION IS THE MEASUREMENT, not a tolerance.
+        #
+        # The material's third stage is full white added on top. With the liquid
+        # path off it runs, and every pixel of the pool comes out at 255 whatever
+        # is underneath - so a box inside the pool has nothing between 20 and 250
+        # in it at all. With the path on and the decorative stages dropped, the
+        # same box is the water: refraction, depth attenuation and foam, all of
+        # it in the middle of the range.
+        #
+        # Two bounds rather than one. "Some pixels in the middle" is satisfied by
+        # a pool that has half dissolved, and "none in the middle" is satisfied by
+        # a frame that is black.
+        # Measured on this fixture: 0.008 of the box in the middle with the
+        # liquid path off, 0.964 with it on. The bounds below are 0.02 and 0.60,
+        # so there are two orders of magnitude of room on the side that matters
+        # and the check is not a tolerance anyone tuned.
+        #
+        # The box is INSIDE the pool with room to spare, and it has to be: the
+        # first version reached the pool's edge, picked up the floor beyond it
+        # and reported 0.089 with the pool fully saturated. That reads exactly
+        # like the fixture failing to saturate.
+        layer_box="${JKX_SMOKE_LAYER_BOX:-0.40,0.60,0.60,0.78}"
+
+        if ! python3 "$HERE/tga_box_spread.py" "$loff" "$layer_box" l 20 250 --max 0.02; then
+            report "with r_liquids 0 the layered pool is not saturated - its third stage adds full white over everything, so a box inside it should be all 255. Either the extra stages are not being drawn at all, in which case this fixture is not testing what it says, or the box is not inside the pool"
+        fi
+
+        if ! python3 "$HERE/tga_box_spread.py" "$lon" "$layer_box" l 20 250 --min 0.60; then
+            report "with r_liquids 1 the layered pool is STILL saturated, which means the material's decorative stages are being drawn over the liquid. That is the defect that made the finished water look identical to the old one on every retail map: forty-two of Academy fifty-five liquid materials have more than one stage"
+        fi
+    fi
+fi
+
 if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_off.tga"
     flat="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_flat.tga"
@@ -6581,7 +6650,7 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     # promotion that stopped working reports zero water, and a stage count that
     # started lying reports one of one. The second is the number that will name
     # the retail defect when it arrives.
-    require 'liquid surfaces: 1 water, 0 slime, 0 lava; 0 of 1 have'
+    require 'liquid surfaces: 1 water, 0 slime, 0 lava; 0 multi-stage, 0 taking a stage other than the first'
 
     # And the room afterwards, which has no water in it. A report that named
     # every surface a liquid would pass the line above and fail this one.
