@@ -123,11 +123,80 @@ BUILD_STAGES=( windows sanitizers debug smokesan )
 
 LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
 
+# A SLICE OF THE LANES, for a machine that has more than one of itself.
+#
+#   bash tools/ci/local.sh --shard 2/6
+#
+# The lanes are independent - each starts its own engine on its own display in
+# its own temporary directory - so nothing stops them running on six machines at
+# once. Nothing except that they were written as sixty-two steps of one job,
+# which is one machine by construction.
+#
+# It buys nothing HERE and that is worth saying plainly: this bench has two
+# cores and a single lane already saturates them, because lavapipe draws with
+# the processor. Splitting a run across two cores that are already busy moves
+# the same work around. Where it buys everything is CI, which has as many
+# machines as you ask for and was using one of them.
+#
+# Round robin rather than contiguous blocks, deliberately. The lanes are not the
+# same length - the cutscene ones wait out real seconds, the corrupt-map one
+# exits in three - and consecutive lanes tend to be related and therefore
+# similar, so contiguous blocks would put all the slow ones on one machine.
+# Dealing them out one at a time mixes lengths without anything having to know
+# what they are.
+#
+# The FIRST shard also runs the build and the checks that are not lanes, because
+# something has to and doing it in all of them is the same work N times.
+SHARD_INDEX=""
+SHARD_COUNT=""
+if [ "${1:-}" = "--shard" ] && [ -n "${2:-}" ]; then
+    SHARD_INDEX="${2%%/*}"
+    SHARD_COUNT="${2##*/}"
+    shift 2
+
+    case "$SHARD_INDEX/$SHARD_COUNT" in
+        [0-9]*/[0-9]*) ;;
+        *) echo "--shard wants N/M, not $SHARD_INDEX/$SHARD_COUNT" >&2; exit 2 ;;
+    esac
+
+    if [ "$SHARD_INDEX" -lt 1 ] || [ "$SHARD_INDEX" -gt "$SHARD_COUNT" ]; then
+        echo "--shard $SHARD_INDEX/$SHARD_COUNT is out of range" >&2
+        exit 2
+    fi
+fi
+
 STAGES=( "$@" )
 if [ "${#STAGES[@]}" -eq 0 ]; then
     STAGES=( "${LANE_STAGES[@]}" )
 elif [ "${#STAGES[@]}" -eq 1 ] && [ "${STAGES[0]}" = "full" ]; then
     STAGES=( "${LANE_STAGES[@]}" "${BUILD_STAGES[@]}" )
+fi
+
+if [ -n "$SHARD_COUNT" ]; then
+    SHARD_STAGES=()
+    n=0
+    for stage in "${STAGES[@]}"; do
+        case "$stage" in
+            policy|release|tests)
+                # Not lanes. The build has to happen on every machine anyway -
+                # each one gets a bare checkout - and policy and tests are
+                # seconds, so they ride along with the first shard and are not
+                # dealt out.
+                if [ "$SHARD_INDEX" -eq 1 ] || [ "$stage" = "release" ]; then
+                    SHARD_STAGES+=( "$stage" )
+                fi
+                continue
+                ;;
+        esac
+
+        n=$(( n + 1 ))
+        if [ $(( ( n - 1 ) % SHARD_COUNT + 1 )) -eq "$SHARD_INDEX" ]; then
+            SHARD_STAGES+=( "$stage" )
+        fi
+    done
+
+    STAGES=( "${SHARD_STAGES[@]}" )
+    printf 'shard %s of %s: %s stage(s)\n' "$SHARD_INDEX" "$SHARD_COUNT" "${#STAGES[@]}"
 fi
 
 failed=()
@@ -177,6 +246,12 @@ CACHE_LAUNCHER=()
 if command -v ccache >/dev/null; then
     CACHE_LAUNCHER=( -DCMAKE_C_COMPILER_LAUNCHER=ccache
                      -DCMAKE_CXX_COMPILER_LAUNCHER=ccache )
+elif command -v sccache >/dev/null; then
+    # What CI has. Named here rather than passed in from the workflow so that
+    # the workflow and a person run the same command: a build configured
+    # differently on the two is a build whose failures do not transfer.
+    CACHE_LAUNCHER=( -DCMAKE_C_COMPILER_LAUNCHER=sccache
+                     -DCMAKE_CXX_COMPILER_LAUNCHER=sccache )
 fi
 
 configure() {
