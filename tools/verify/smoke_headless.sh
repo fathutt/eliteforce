@@ -3211,6 +3211,28 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
         echo "screenshot_tga jkx_shipsky_a"
         echo "wait 60"
         echo "screenshot_tga jkx_shipsky_b"
+        # THREE SHOTS AT TWO DIFFERENT GAPS, because the thing being measured is
+        # PERIODIC and one gap can land on its period.
+        #
+        # The layer is a tcMod scroll: it repeats. Two frames a fixed number of
+        # frames apart are a fixed number of frames apart only when the machine
+        # is keeping up - under a full lane sweep each frame takes longer, the
+        # real interval stretches, and it can stretch onto a whole multiple of
+        # the scroll period, at which point the two pictures coincide and the
+        # lane reports that the sky has stopped.
+        #
+        # Measured: green on its own, failed once in a sweep of seventy, passed
+        # again on a re-run of the same binary. A check that reports how busy the
+        # machine is rather than whether anything is broken - the third one this
+        # week, and the rule is written down in Bench-Blind-Spots.
+        #
+        # The gaps compared are 60 frames and 97, and the third shot exists to
+        # make the second of those. 37 by itself was tried and is very nearly a
+        # whole period: measured, 96 changed pixels against 4565 over 60 frames
+        # and 37649 over 97. That is the aliasing this is about, caught in the
+        # act while fixing it.
+        echo "wait 37"
+        echo "screenshot_tga jkx_shipsky_c"
         echo "wait 20"
         echo "imagelist"
         echo "wait 20"
@@ -5126,8 +5148,9 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
     require 'textures/jkx/clouds_kejim'
 
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
-    if [ ! -f "$SHOT_DIR/jkx_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_shipsky_b.tga" ]; then
-        report "the shipped sky was not photographed twice, so nothing here was checked"
+    if [ ! -f "$SHOT_DIR/jkx_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_shipsky_b.tga" ] \
+            || [ ! -f "$SHOT_DIR/jkx_shipsky_c.tga" ]; then
+        report "the shipped sky was not photographed three times, so nothing here was checked"
     # --threshold 1, and the default threshold is why this check was wrong the
     # first time it ran.
     #
@@ -5144,10 +5167,18 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
     # not, and it is where the CENTRE of what changed has to be rather than all
     # of it: at a threshold of one, a scattering of pixels anywhere in the frame
     # differs by a level for reasons that have nothing to do with the sky.
+    #
+    # Either gap will do. A layer that is not drawn at all fails both; a layer
+    # whose period happens to divide one of the two gaps fails that one and
+    # passes the other, which is the difference between a defect and a
+    # coincidence and is why there are two.
     elif ! python3 "$HERE/tga_diff_where.py" \
             "$SHOT_DIR/jkx_shipsky_a.tga" "$SHOT_DIR/jkx_shipsky_b.tga" \
+            0.0,0.0,1.0,0.6 4000 --threshold 1 >/dev/null 2>&1 \
+        && ! python3 "$HERE/tga_diff_where.py" \
+            "$SHOT_DIR/jkx_shipsky_a.tga" "$SHOT_DIR/jkx_shipsky_c.tga" \
             0.0,0.0,1.0,0.6 4000 --threshold 1; then
-        report "the sky we ship for kejim did not move in two seconds - either our material lost to the retail one or its layer is not being drawn"
+        report "the sky we ship for kejim did not move at either of two different intervals - either our material lost to the retail one or its layer is not being drawn"
     fi
 fi
 
