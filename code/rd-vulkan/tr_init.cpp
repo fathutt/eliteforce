@@ -165,6 +165,7 @@ cvar_t	*r_liquidClarity;
 cvar_t	*r_liquidFoam;
 cvar_t	*r_liquidRefract;
 cvar_t	*r_liquidCaustic;
+cvar_t	*r_liquidSkyReflect;
 cvar_t	*r_weldModelNormals;
 cvar_t	*r_weldModelNormalsAngle;
 cvar_t	*r_shownormals;
@@ -1408,6 +1409,15 @@ void R_Register( void )
 		{ &r_liquidRefract, "r_liquidRefract", "24", CVAR_ARCHIVE_ND,
 			"how far a liquid surface bends what is seen through it",
 			0, 256, qfalse },
+		// How much of the map's own sky a liquid reflects, against the flat
+		// colour that stood in for it. Not one: a reflection in water is dimmer
+		// than what it reflects, because the surface transmits most of what
+		// arrives and returns the rest, and a mirror-bright sky in a river reads
+		// as a sheet of chrome. This is that loss, and it is a cvar because the
+		// right amount of it is the kind of thing that is settled by looking.
+		{ &r_liquidSkyReflect, "r_liquidSkyReflect", "0.7", CVAR_ARCHIVE_ND,
+			"how much of the map's sky a liquid surface reflects",
+			0, 1, qfalse },
 		// Modest on purpose. The web appears wherever the light nominally reaches,
 		// and there are no shadows yet - so under a rock as happily as beside it.
 		{ &r_liquidCaustic, "r_liquidCaustic", "0.5", CVAR_ARCHIVE_ND,

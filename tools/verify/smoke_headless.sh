@@ -1380,6 +1380,39 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_liquid.cfg +wait 230 )
 fi
 
+# What the water reflects, which until now was a number in a uniform.
+#
+# The complaint that started this was a river that came out white. Along one the
+# view is grazing almost everywhere, Fresnel is therefore near one, and
+# mix( body, sky, fresnel ) resolves to sky - so whatever sky is, the surface IS
+# that. It was vec3( 0.55, 0.68, 0.85 ), and a river is not a sheet of pale blue.
+#
+# Two shots of one still pool under a sky whose six faces are six different
+# strong colours, and the difference between them is one cvar.
+if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
+    {
+        echo "wait 5"
+        # Still, for the same reason every other pair in this file is still: two
+        # frames of moving water differ by the water.
+        echo "set r_liquidWaveSpeed 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_liquid_sky"
+        echo "wait 10"
+        # Zero is not "reflect less". It is the tint the sampled sky is
+        # multiplied by, so it makes the reflection black - which is the point:
+        # a shader that had gone on using the constant would not notice this
+        # cvar at all, and the two frames would come back identical.
+        echo "set r_liquidSkyReflect 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_liquid_nosky"
+        echo "wait 10"
+        echo "set r_liquidSkyReflect 0.7"
+        echo "wait 10"
+    } > "$RUN/base/jkx_liquid_sky.cfg"
+
+    INMAP_STEP+=( +exec jkx_liquid_sky.cfg +wait 120 )
+fi
+
 # Rain, which is a subsystem nobody here has ever run.
 #
 # tr_WorldEffects.cpp is 2080 lines of retail weather - particle clouds, wind
@@ -2743,7 +2776,8 @@ elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         --shader jkx/pool_floor \
         --fall "${JKX_SMOKE_FALL_SHADER:-jkx/waterfall}" >/dev/null
 
-elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
+elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ] \
+    || [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
     # above the floor and 320 units across, so the floor is visible both THROUGH
     # it and AROUND it in the same frame.
@@ -2760,9 +2794,21 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" 
     # feature has nothing to compare against but itself.
     python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/jkx" >/dev/null
 
+    # A SKY OVER THE POOL, AND ONLY FOR THE LANE THAT ASKS FOR ONE.
+    #
+    # The other two water lanes keep a room with no sky in it on purpose. A map
+    # with no sky faces is not a corner case - most indoor maps are one - and it
+    # is the path where a liquid falls back to the constant colour, so it has to
+    # stay covered. Adding a sky to their fixture would have moved every
+    # reference number in them and taken that path with it.
+    SKY_ARGS=()
+    if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
+        SKY_ARGS=( --sky textures/jkx/sky )
+    fi
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/pool_floor \
-        --water "${JKX_SMOKE_WATER_SHADER:-jkx/water}" >/dev/null
+        --water "${JKX_SMOKE_WATER_SHADER:-jkx/water}" "${SKY_ARGS[@]}" >/dev/null
 
 elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # A floor that can be lit at all - the default room's is "map $whiteimage",
@@ -7402,6 +7448,83 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     fi
 fi
 
+if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
+    sky="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_sky.tga"
+    nosky="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_nosky.tga"
+
+    # WHAT THE MAP FOUND, before any picture is looked at.
+    #
+    # A river reflecting the wrong sky and a river reflecting no sky at all come
+    # back as two dark pools, and the difference between them is not in the
+    # frame - it is in whether the load found a cube to reflect. The engine says
+    # so, and the fixture's sky is named, so a cube gathered for the previous map
+    # and left in place would fail this rather than pass it quietly.
+    require 'sky cubemap for reflections: textures/jkx/sky'
+
+    missing=""
+    for f in "$sky" "$nosky"; do
+        [ -f "$f" ] || missing="$missing $(basename "$f")"
+    done
+
+    if [ -n "$missing" ]; then
+        report "the pool under a sky was not photographed twice -$missing - so \
+nothing here was checked"
+    else
+        # ONE: the cvar does anything at all.
+        #
+        # r_liquidSkyReflect multiplies the SAMPLED sky and nothing else, so a
+        # shader that had gone on using the constant colour would not notice it
+        # and these two frames would be the same picture. --only-inside because
+        # the room, the walls and the sky itself must not move: the reflection is
+        # in the pool or it is a bug somewhere else.
+        #
+        # Threshold ten rather than the default forty. The reflection is mixed in
+        # by Fresnel, which over most of this pool is small, so it shifts a great
+        # many pixels by twenty and few by fifty - counting at forty would count
+        # its tail. What keeps a low threshold honest is the box: noise is
+        # nowhere in particular, and this is somewhere.
+        if ! python3 "$HERE/tga_diff_where.py" "$sky" "$nosky" \
+                "0.1,0.3,0.9,1.0" 8000 120000 --threshold 10 --only-inside; then
+            report "turning the sky reflection off changed nothing in the pool, \
+or changed something outside it. Nothing at all is what a surface still reading \
+the constant colour gives - the cube is bound and sampled, or it is not"
+        fi
+
+        # TWO: the reflection is DIRECTIONAL.
+        #
+        # This is the check the one above cannot make. A sky sampled in one fixed
+        # direction - a normal that never reached the shader, a reflect() whose
+        # arguments are the wrong way round, a cube that came out one colour -
+        # still changes every pixel of the pool when the tint is turned off, and
+        # still passes. What separates it is that two parts of one pool look
+        # along two different rays and must therefore come back different
+        # colours.
+        #
+        # The fixture sky is six faces of six strong colours for exactly this
+        # reason. Left-far reflects the green face ahead; the right corner
+        # catches the red one, so the RED channel is where the two boxes are
+        # furthest apart: 4.5 against 17.8.
+        #
+        # And the control is the same two boxes with the reflection off, where
+        # they measure 4.3 and 3.6 - because what is under them then is the
+        # pool's own body, and the body has no idea which way anything is
+        # pointing. A ceiling on the control is half of this check; without it
+        # the pool's bottom stripes would satisfy the floor above on their own.
+        if ! python3 "$HERE/tga_box_delta.py" "$sky" \
+                0.36,0.54,0.48,0.62 0.64,0.60,0.72,0.66 r --min 6.0; then
+            report "the reflection is the same colour everywhere on the pool. It \
+is being sampled, but not by a direction that varies - check that the wave \
+normal reaches reflect() and that the cube is not one colour"
+        fi
+
+        if ! python3 "$HERE/tga_box_delta.py" "$nosky" \
+                0.36,0.54,0.48,0.62 0.64,0.60,0.72,0.66 r --max 2.5; then
+            report "the control failed: with the sky reflection off these two \
+patches already differ, so the check above proves nothing about the reflection"
+        fi
+    fi
+fi
+
 if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_off.tga"
     flat="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_flat.tga"
@@ -7463,6 +7586,11 @@ there is no wave field left at all."
     # And the room afterwards, which has no water in it. A report that named
     # every surface a liquid would pass the line above and fail this one.
     require 'no liquid surfaces in this map'
+
+    # And this room has no sky, which is the state the constant colour exists
+    # for. The lane that DOES have one is smokewatersky; this line is its other
+    # half, and it is what would catch a cube left over from a previous map.
+    require 'sky cubemap for reflections: none, liquids keep the constant'
 
     missing=""
     for f in "$off" "$flat" "$wave" "$foam" "$straight" "$dark"; do

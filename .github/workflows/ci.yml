@@ -1124,6 +1124,16 @@ jobs:
           JKX_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
+      # And the same pool with a sky over it, which is what a liquid reflects.
+      # The lane above has no sky in its room and cannot ask the question: with
+      # no sky faces a liquid keeps a constant colour, and the constant is the
+      # thing this replaces.
+      - name: What the water reflects
+        env:
+          JKX_SMOKE_WATERSKY: '1'
+          JKX_SMOKE_DISPLAY: ':74'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The same pool wearing a retail-shaped material: three stages, of which
       # the second is the water. The lane above uses a one-stage material, and
       # that is why the finished water could be invisible on every retail map

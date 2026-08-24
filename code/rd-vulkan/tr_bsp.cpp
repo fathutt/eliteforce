@@ -3841,6 +3841,62 @@ void R_ReTessellateWorld( void )
 void R_ReportPatches( void );
 void R_ReportLiquids( void );
 
+/*
+=================
+R_SetSkyCubeForWorld
+
+Which of this map's skies the water reflects.
+
+Taken from the world's own surfaces rather than from tr.shaders, and that is the
+whole point of the walk: materials are cached across maps in this engine, so a
+sky parsed for the last level is still in tr.shaders when this one loads and a
+scan of that array would happily hand the previous map's sky to this map's
+river. A surface list cannot do that - it was built from this BSP a moment ago.
+
+The first one found wins. A map with two skies is a map with two sky boxes in
+two rooms, and one cubemap cannot be both; picking the first is wrong in the
+second room, and it is wrong there in the same way the single constant colour
+was wrong everywhere, which is the trade this is making on purpose.
+
+Falls back to the empty cube, and says so through skyCubeIsMap, so the shader
+can keep the constant instead of reflecting one black texel.
+=================
+*/
+static void R_SetSkyCubeForWorld( const world_t &world )
+{
+	int i;
+
+	tr.skyCubeImage = tr.emptyCubemap;
+	tr.skyCubeIsMap = qfalse;
+
+	for ( i = 0; i < world.numsurfaces; i++ ) {
+		const shader_t *sh = world.surfaces[i].shader;
+
+		if ( sh == NULL || !sh->isSky || sh->sky == NULL || sh->sky->cube == NULL ) {
+			continue;
+		}
+
+		tr.skyCubeImage = sh->sky->cube;
+		tr.skyCubeIsMap = qtrue;
+		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: %s\n", sh->name );
+		break;
+	}
+
+	// Out loud, and both halves of it, for the reason every other report in this
+	// file is out loud: a river reflecting the wrong thing and a river
+	// reflecting nothing look alike from a screenshot, and only one of them is
+	// this map's fault. The line says which of the two states the map is in
+	// before anybody looks at the water.
+	if ( !tr.skyCubeIsMap ) {
+		CL_RefPrintf( PRINT_ALL, "sky cubemap for reflections: none, "
+			"liquids keep the constant\n" );
+	}
+
+	// Written here and not per frame: the sets are long-lived and the map load
+	// is the only moment at which nothing that reads them is in flight.
+	vk_update_sky_cube_descriptor();
+}
+
 // new wrapper used for convenience to tell z_malloc()-fail recovery code whether it's safe to dump the cached-bsp or not.
 //
 void RE_LoadWorldMap( const char *name )
@@ -3867,6 +3923,8 @@ void RE_LoadWorldMap( const char *name )
 	R_ReportPatches();
 
 	R_ReportLiquids();
+
+	R_SetSkyCubeForWorld( s_worldData );
 
 	vk_set_clearcolor();
 }

@@ -632,7 +632,62 @@ void vk_create_storage_buffer( vk_storage_buffer_t *out, uint32_t size, const ch
 	VK_SET_OBJECT_NAME( out->descriptor, va( "%s buffer descriptor", name ), VK_DEBUG_REPORT_OBJECT_TYPE_DESCRIPTOR_SET_EXT );
 }
 
+/*
+================
+vk_update_sky_cube_descriptor
+
+Point the sky-cube binding of every uniform set at tr.skyCubeImage.
+
+Called from two places for the same reason a descriptor set has to be written
+at all: once when the sets are created, because a binding that is in the layout
+but was never written is undefined the first time a pipeline reads it, and again
+at the end of a map load, because the cube is a property of the map and the sets
+outlive maps.
+
+Safe to write there and nowhere near a frame: a map load has already drained the
+queue several times over uploading this map's images, so no command buffer that
+references these sets is still in flight. Doing the same thing from the middle
+of a frame would be a use-after-write on the GPU, which is why this is a
+function called at a boundary rather than a check made per draw.
+
+The image's own descriptor_info rather than a sampler chosen here: R_CreateImage
+already decided how a clamped cubemap with one mip is sampled, and a second
+opinion about it is how the sky ends up filtered differently from the sky.
+================
+*/
+void vk_update_sky_cube_descriptor( void ) {
+	VkWriteDescriptorSet	desc;
+	const image_t			*cube;
+	uint32_t				i;
+
+	cube = tr.skyCubeImage ? tr.skyCubeImage : tr.emptyCubemap;
+
+	if ( cube == NULL || cube->descriptor_info.imageView == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	desc.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+	desc.pNext = NULL;
+	desc.dstBinding = VK_DESC_UNIFORM_SKY_CUBE_BINDING;
+	desc.dstArrayElement = 0;
+	desc.descriptorCount = 1;
+	desc.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+	desc.pImageInfo = &cube->descriptor_info;
+	desc.pBufferInfo = NULL;
+	desc.pTexelBufferView = NULL;
+
+	for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ ) {
+		if ( vk.tess[i].uniform_descriptor == VK_NULL_HANDLE )
+			continue;
+
+		desc.dstSet = vk.tess[i].uniform_descriptor;
+		vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+	}
+}
+
 void vk_update_attachment_descriptors( void ) {
+
+	vk_update_sky_cube_descriptor();
 
 	if ( vk.color_image_view )
 	{
@@ -3508,13 +3563,24 @@ void RB_StageIteratorGeneric( void )
 			// metres across and every pixel of it near the highlight at once.
 			uniform_global.liquidLight[3] = 320.0f;
 
-			// What the surface turns into at a grazing angle. A constant for
-			// now, and it is the honest placeholder: the right answer is the
-			// reflection probe the cubemap path already builds, and hanging that
-			// on here before the waves have been looked at would be two
-			// unmeasured things at once.
+			// What the surface turns into at a grazing angle when there is
+			// nothing better - a map with no sky faces, or the cubemap switched
+			// off with r_skyCubemap. It is a poor answer and it was for a while
+			// the only one: along a river the angle is grazing almost
+			// everywhere, so Fresnel is near one, mix( body, sky, fresnel )
+			// resolves to this constant, and the water came out a flat sheet of
+			// it. What replaces it is the binding below.
 			VectorSet( uniform_global.liquidSky, 0.55f, 0.68f, 0.85f );
 			uniform_global.liquidSky[3] = r_liquidFresnel->value;
+
+			// The map's own sky, when the load found one. w is the switch and
+			// not a brightness: a map without a sky has the one-texel empty cube
+			// bound, which samples black, and black is not a dimmer sky.
+			VectorSet( uniform_global.liquidSkyTint,
+				r_liquidSkyReflect->value,
+				r_liquidSkyReflect->value,
+				r_liquidSkyReflect->value );
+			uniform_global.liquidSkyTint[3] = tr.skyCubeIsMap ? 1.0f : 0.0f;
 
 			// How fast the body swallows each channel, per unit of distance.
 			// Red first, which is what makes deep water blue; the numbers are

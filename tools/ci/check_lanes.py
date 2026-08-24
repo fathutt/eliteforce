@@ -90,6 +90,7 @@ PAIRS = {
     "smoketransparency":    "Blending, against a backdrop of a known colour",
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",
+    "smokewatersky":        "What the water reflects",
     "smokewaterstages":     "Water written the way retail writes it",
     "smokewaterfall":       "Water that falls",
     "smokewatersteep":      "A steep water surface, with nobody saying so",

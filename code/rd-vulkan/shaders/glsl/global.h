@@ -99,7 +99,28 @@
 // behind it is the frame as it stood before any transparent surface was drawn -
 // which is exactly what the resolve point already separates.
 #define VK_DESC_UNIFORM_SCENE_COLOR_BINDING	8
-#define VK_DESC_UNIFORM_BINDING_COUNT		9
+
+// The sky of the map that is loaded, as a cubemap, for surfaces that reflect it.
+//
+// A reflection off a horizontal surface at a grazing angle mostly leaves the
+// screen, so screen-space reflection cannot be the whole answer for water and
+// the fallback carries most of the picture. The alternative was a constant
+// colour in a uniform, and along a river - where the angle is grazing almost
+// everywhere and Fresnel is therefore near one - that constant IS the surface:
+// mix( body, sky, fresnel ) resolves to sky and the water comes out a flat
+// white sheet. That is what this replaces.
+//
+// Here rather than on VK_DESC_PBR for the reason the two above are here, plus
+// one more: the PBR set is a push descriptor gated on
+// vk.pushDescriptorAvailable && !vk.useFastLight, so anything parked there is
+// missing on exactly the software rasteriser the bench runs on.
+//
+// Always written, and written with tr.emptyCubemap when the map has no sky
+// faces to gather - a descriptor that points at nothing is not a descriptor.
+// liquidSkyTint.w says which of the two it is, because a one-texel black cube
+// and a real night sky sample the same way and only one of them is a mistake.
+#define VK_DESC_UNIFORM_SKY_CUBE_BINDING	9
+#define VK_DESC_UNIFORM_BINDING_COUNT		10
 
 #ifdef GLSL
     #ifdef USE_TX2
@@ -332,6 +353,12 @@ STRUCT (
 		//                y how strongly curvature times depth gathers light.
 		//                z w unused.
 		VEC4				( liquidCaustic )
+		// liquidSkyTint: rgb what the sampled sky is multiplied by before it is
+		//                used - the reflection of a bright sky in water is not
+		//                as bright as the sky - and w whether there is a sky
+		//                cubemap at all: zero means the binding holds the empty
+		//                one and the shader must keep liquidSky's constant.
+		VEC4				( liquidSkyTint )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

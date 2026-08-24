@@ -2679,9 +2679,13 @@ static void R_CreateBuiltinImages( void ) {
 		//	IMGFLAG_PICMIP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_RGB );
 	//}
 
-#ifdef VK_CUBEMAP
 	tr.emptyCubemap = R_CreateImage( "*emptyCubemap", NULL, 1, 1, IMGFLAG_CUBEMAP, vk.color_format, 0 );
-#endif
+
+	// The sky binding on the uniform set has to point at a cube from the moment
+	// the descriptors are first written, which is before any map is loaded.
+	tr.skyCubeImage = tr.emptyCubemap;
+	tr.skyCubeIsMap = qfalse;
+	vk_update_sky_cube_descriptor();
 
 	R_CreateDlightImage();
 	R_CreateCrosshairImage();

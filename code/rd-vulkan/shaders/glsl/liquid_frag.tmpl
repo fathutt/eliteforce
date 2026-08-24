@@ -78,6 +78,14 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_DEPTH_BINDING) uni
 // transparent surface was drawn, which is what is behind this one.
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_COLOR_BINDING) uniform sampler2D scene_color_texture;
 
+// The sky of this map, as a cube, sampled by direction - the same cube and the
+// same convention the sky box itself is drawn with, so what the water reflects
+// and what is overhead are one texture and cannot drift apart.
+//
+// World space, which is why no matrix appears below: DrawSkySideCube hands the
+// cube a camera-relative world direction, and so does the reflection here.
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SKY_CUBE_BINDING) uniform samplerCube sky_cube_texture;
+
 layout(location = 0) in vec4 frag_color;
 layout(location = 1) in vec3 var_WorldPos;
 layout(location = 2) in vec3 var_Normal;
@@ -355,7 +363,23 @@ void main()
 	// the path switched off - the material's own colour stands in, which is what
 	// this drew before refraction existed.
 	vec4 base = texture( texture0, var_TexCoord );
-	vec3 sky  = u_global.liquidSky.rgb;
+
+	// What the surface reflects. The ray from the eye bounced off the wave
+	// normal - the WAVE normal and not the surface plane, which is the whole
+	// reason this is worth doing: a flat mirror of the sky is a mirror, and it
+	// is the normal wobbling under it that makes the reflection read as water.
+	//
+	// Falls back to the constant when the map brought no sky faces. Not to the
+	// cube: the binding still holds the one-texel empty one then, it samples
+	// black, and a river reflecting black is worse than a river reflecting a
+	// guess at the colour of the sky.
+	vec3 sky = u_global.liquidSky.rgb;
+
+	if ( u_global.liquidSkyTint.w > 0.5 ) {
+		vec3 R = reflect( -V, Nw );
+
+		sky = texture( sky_cube_texture, R ).rgb * u_global.liquidSkyTint.rgb;
+	}
 
 	vec3 behind = haveScene ? texture( scene_color_texture, refractUV ).rgb : vec3( 1.0 );
 	vec3 deep = behind * base.rgb * frag_color.rgb;

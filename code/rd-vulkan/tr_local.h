@@ -2025,9 +2025,17 @@ typedef struct trGlobals_s {
 	image_t					*waterRippleImage;
 	image_t					*blackImage;			
 	image_t					*identityLightImage;// full of tr.identityLightByte
-#ifdef VK_CUBEMAP
+	// One black texel per face. Not behind VK_CUBEMAP any more: it started as
+	// the stand-in for the PBR reflection probe, and it is now also what the
+	// sky-cube binding on the uniform set points at on a map with no sky faces -
+	// a path that has nothing to do with whether normal mapping is compiled in,
+	// and a binding that is in every pipeline layout either way.
 	image_t					*emptyCubemap;
-#endif
+	// The sky of the map that is loaded, gathered by R_BuildSkyCubemap, for
+	// water to reflect. Never NULL - it is emptyCubemap when there is no sky -
+	// and skyCubeIsMap is how the shader tells the two apart.
+	image_t					*skyCubeImage;
+	qboolean				skyCubeIsMap;
 
 	shader_t				*defaultShader;
 	shader_t				*whiteShader;
@@ -2332,6 +2340,7 @@ extern	cvar_t	*r_liquidClarity;		// how far light gets through the body, in unit
 extern	cvar_t	*r_liquidFoam;			// width of the foam band at the shore, in units
 extern	cvar_t	*r_liquidRefract;		// how far a liquid surface bends what is behind it
 extern	cvar_t	*r_liquidCaustic;		// how much of the caustic web is applied
+extern	cvar_t	*r_liquidSkyReflect;	// how much of the map's sky a liquid reflects
 extern	cvar_t	*r_weldModelNormals;	// share one normal between coincident model vertexes
 extern	cvar_t	*r_weldModelNormalsAngle;	// how wide a join still counts as smooth
 extern	cvar_t	*r_shownormals;			// draws wireframe normals
