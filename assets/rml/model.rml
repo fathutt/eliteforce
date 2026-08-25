@@ -11,30 +11,30 @@
 			height: 100%;
 
 			font-family: ergoec;
-			font-size: 14px;
+			font-size: 14dp;
 			color: #d8d8d8;
-			background-color: #060a10d0;
+			background-color: #060a10;
 		}
 
 		div#frame
 		{
 			position: absolute;
-			left: 80px;
-			top: 40px;
-			width: 480px;
-			height: 400px;
+			left: 80dp;
+			top: 40dp;
+			width: 480dp;
+			height: 400dp;
 		}
 
 		div#title
 		{
-			font-size: 20px;
+			font-size: 20dp;
 			color: #66ccff;
-			margin-bottom: 8px;
+			margin-bottom: 8dp;
 		}
 
 		div.opt
 		{
-			padding: 1px 4px 1px 4px;
+			padding: 1dp 4dp 1dp 4dp;
 			tab-index: auto;
 		}
 
@@ -52,20 +52,24 @@
 	</style>
 </head>
 <body>
-	<div id="frame">
-		<div id="title">Model</div>
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Model</div>
 
-		<!-- The one thing RmlUi cannot draw. The element is laid out like any
-		     other box; what happens inside it is a scene. -->
+			<!-- The one thing RmlUi cannot draw. The element is laid out like any
+			     other box; what happens inside it is a scene. -->
 
-		<div class="opt" id="back">Back</div>
-		<!-- Facing the camera. The default is a half turn because a model is
-		     authored looking down its own -X and the view here looks down +X;
-		     a model left facing away is drawn, culled and invisible. -->
-		<model id="hilt" model="models/jkx/anim.md3"
-		       style="position: absolute; left: 100px; top: 60px; width: 240px; height: 200px;"/>
+			<div class="opt" id="back">Back</div>
+			<!-- Facing the camera. The default is a half turn because a model is
+			     authored looking down its own -X and the view here looks down +X;
+			     a model left facing away is drawn, culled and invisible. -->
+			<model id="hilt" model="models/jkx/anim.md3"
+			       style="position: absolute; left: 100dp; top: 60dp; width: 240dp; height: 200dp;"/>
 
 
-	</div>
+		</div>
+</div>
+</div>
 </body>
 </rml>

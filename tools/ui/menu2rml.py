@@ -210,10 +210,15 @@ def rect_rules(values: list[str]) -> list[str]:
         return []
     return [
         "position: absolute",
-        "left: %gpx" % x,
-        "top: %gpx" % y,
-        "width: %gpx" % w,
-        "height: %gpx" % h,
+        # dp and not px, and the difference only shows when r_uiScale is not 1.
+        # px is a unit of the CONTEXT, which is the window's shape and shrinks
+        # as the interface is magnified; dp is a unit of the 480-tall design
+        # space every screen in this tree is written in. A .menu file is 640x480
+        # by definition, so its numbers are dp.
+        "left: %gdp" % x,
+        "top: %gdp" % y,
+        "width: %gdp" % w,
+        "height: %gdp" % h,
     ]
 
 
@@ -267,7 +272,17 @@ def convert(menu: Block, unknown: list[str]) -> tuple[str, str]:
     # leave it out. Written after, so an explicit rect wins.
     body_rules = item_rules(menu, unknown)
     if not menu.get("rect"):
-        body_rules = ["width: %dpx" % SCREEN_W, "height: %dpx" % SCREEN_H] + body_rules
+        body_rules = ["width: %ddp" % SCREEN_W, "height: %ddp" % SCREEN_H] + body_rules
+
+    # AND CENTRED, which it did not have to be while the interface was a 4:3
+    # picture and 640 units WAS the whole of it.
+    #
+    # It is not any more: the context is the window's shape - 853 units wide on
+    # a 16:9 screen - and a 640-wide body pinned at zero sits against the left
+    # edge with the rest of the monitor beside it. Measured the day the space
+    # changed: every element of a converted menu was 160 pixels left of the
+    # menu it was converted from, and the lane that compares the two said so.
+    body_rules = body_rules + ["left: 50%", "margin-left: -%ddp" % (SCREEN_W // 2)]
 
     # The body is given the screen's size explicitly. Without it every "right"
     # and "bottom" in the document resolves against a containing block of no
@@ -353,13 +368,14 @@ def selftest() -> int:
     checks = [
         ("the menu keeps its name", "<title>mainMenu</title>" in rml),
         ("the item becomes a div", 'id="smokebox"' in rml),
-        ("the body carries the screen size", "width: 640px" in rcss),
+        ("the body carries the screen size", "width: 640dp" in rcss),
+        ("and is centred in a window that is wider", "margin-left: -320dp" in rcss),
         ("the menu's fill is the colour it says", "background-color: #333399ff" in rcss),
         # 0.1 is the case that tells the two conversions apart: the engine
         # truncates 25.5 to 25 and rounding would give 26. Nobody would see the
         # difference and every pixel comparison would.
         ("a colour truncates the way the engine does", "background-color: #ff4c19ff" in rcss),
-        ("the item keeps its rectangle", "left: 64px" in rcss and "width: 512px" in rcss),
+        ("the item keeps its rectangle", "left: 64dp" in rcss and "width: 512dp" in rcss),
         ("the background becomes a decorator", "decorator: image(jkx/smoke)" in rcss),
         ("nothing was left unrecognised", not unknown),
     ]

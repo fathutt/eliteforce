@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Is the picture in the frame, and are the margins beside it black?
+"""Is the picture in the frame, and is the space beside it filled?
 
 tga_is_a_picture.py answers "did anything draw". It cannot answer "did it draw
 in the right place", and that turned out to be a whole class of defect this
@@ -48,6 +48,34 @@ DEFAULT_RECT = (0.0, 0.0, 640.0, 480.0)
 # renderer's clear colour is 0.75 grey and a missing bar shows that instead;
 # nothing in between is expected, so this only has to separate 0 from 191.
 BLACK = 8
+
+# OR THE DOCUMENT REACHES THE EDGE, which is the other way a margin can be
+# right and did not exist until the interface stopped being a 4:3 picture.
+#
+# A screen laid out in the window's own shape covers the margins itself, with
+# its own background, and demanding black there would be demanding the defect
+# back. So the second rule: the margin may be whatever is immediately INSIDE
+# the frame beside it, because that means the fill is continuous across the
+# boundary rather than stopping at it.
+#
+# What nothing looks like: 0.75 grey, the renderer's clear colour. A margin
+# showing this is a margin nobody wrote into, which is the defect the margin
+# half of this file exists to catch. The slack is for a screenshot path that
+# rounds, not for a range of acceptable greys.
+CLEAR_COLOUR = 191
+CLEAR_SLACK = 3
+
+# How much of the margin has to be that colour before it means the margin is
+# empty. A SHARE and not a single pixel, because the margin is not empty space
+# any more: a screen laid out in the window draws into it, and a mid-grey pixel
+# of anti-aliased text is a legitimate thing to find there. Measured - nine
+# pixels of console text in a margin of two hundred and thirty thousand, which
+# a single-pixel rule called an unfilled margin.
+#
+# A bar that was never drawn is a hundred per cent of one, so anything from a
+# few per cent up separates the two; a fifth is chosen so that a screen covering
+# most of the margin and leaving a strip still fails.
+CLEAR_SHARE = 20
 
 # The fixture's item is one flat tone on purpose, so counting colours inside it
 # proves nothing and this defaults to accepting one. The check that carries the
@@ -148,6 +176,57 @@ def worst_outside(width, height, rows, fx, fy, fw, fh):
     return worst
 
 
+def margin_shows_nothing(width, height, rows, fx, fy, fw, fh):
+    """Is any of the margin the colour of nothing having drawn there?
+
+    This is the whole of what the margin half of this file is for, stated as
+    what it catches rather than as what it expects. It used to expect BLACK,
+    because the only thing that ever filled a margin was SCR_FillFrameMargins
+    and it fills them with black. That stopped being the only thing the day a
+    screen was laid out in the window's own shape instead of in a 4:3 picture
+    inside it: such a screen paints the margins itself, with its own background,
+    and more than one background can be stacked there - the console's panel over
+    the menu's fill measures (8,5,3) to (16,10,6) across the left margin, which
+    is two legitimate fills and not one.
+
+    So neither "black" nor "one flat colour" is the rule any more. The rule is
+    the defect: 0.75 grey is the renderer's clear colour, it is what a margin
+    nothing wrote into looks like, and it is not a colour any interface here
+    paints.
+
+    The other two defects this file was written for - a splash stretched across
+    the window, and content positioned against the window while its frame was
+    positioned against the fit - are caught by the content rect below, which is
+    the half that measures where the boundary IS.
+    """
+    x0 = int(fx) - 2
+    x1 = int(fx + fw) + 2
+    y0 = int(fy) - 2
+    y1 = int(fy + fh) + 2
+
+    empty = 0
+    seen = 0
+    first = None
+
+    for y in range(height):
+        row = rows[y]
+        inside_y = y0 <= y < y1
+        for x in range(width):
+            if inside_y and x0 <= x < x1:
+                continue
+            i = x * 3
+            seen += 1
+            if all( abs( row[i + c] - CLEAR_COLOUR ) <= CLEAR_SLACK for c in range(3) ):
+                empty += 1
+                if first is None:
+                    first = (x, y)
+
+    if not seen or empty * 100 < seen * CLEAR_SHARE:
+        return None
+
+    return first
+
+
 def mean_colour(rows, x0, y0, x1, y1):
     total = [0, 0, 0]
     n = 0
@@ -215,25 +294,39 @@ def main(argv):
     failed = False
     margins_ok = True
 
-    # 1. Everything outside the fitted frame is black, because the client fills
-    #    it. Grey here is the renderer's clear colour showing through, which
-    #    means the bars were not drawn for this state at all.
+    # 1. NOTHING OUTSIDE THE FITTED FRAME IS THE COLOUR OF NOTHING.
+    #
+    #    This asked for BLACK until the interface stopped being a 4:3 picture
+    #    inside the window. Black was right while SCR_FillFrameMargins was the
+    #    only thing that could fill a margin; a screen laid out in the window's
+    #    own shape fills them itself, with its own background, and there can be
+    #    more than one of those stacked - measured, the console's panel over the
+    #    menu's fill runs (8,5,3) to (16,10,6) down the left margin.
+    #
+    #    So the check is stated as the defect instead: 0.75 grey is what a
+    #    margin nobody wrote into looks like, and no interface here paints it.
     if fw < width - 1.5 or fh < height - 1.5:
+        empty = margin_shows_nothing(width, height, rows, fx, fy, fw, fh)
         value, wx, wy = worst_outside(width, height, rows, fx, fy, fw, fh)
-        if value > BLACK:
+
+        if empty is not None:
             margins_ok = False
             where = sys.stderr if margins == "black" else sys.stdout
             if margins != "black":
-                print("  KNOWN, not a pass: the margins are not black -", file=where)
-            print("%s: outside the fitted frame is not black - %d at (%d,%d).\n"
-                  "  The frame is %.0fx%.0f at (%.0f,%.0f) in a %dx%d window; the "
-                  "margins should be filled by SCR_FillFrameMargins.\n"
-                  "  0.75 grey (191) is the renderer's clear colour showing "
-                  "through, which means nothing filled them."
-                  % (path, value, wx, wy, fw, fh, fx, fy, width, height),
+                print("  KNOWN, not a pass: the margins are empty -", file=where)
+            print("%s: the renderer's clear colour is outside the fitted frame, "
+                  "at (%d,%d).\n"
+                  "  The frame is %.0fx%.0f at (%.0f,%.0f) in a %dx%d window, and "
+                  "nothing wrote into the margin beside it - neither "
+                  "SCR_FillFrameMargins nor a screen wide enough to cover it."
+                  % (path, empty[0], empty[1], fw, fh, fx, fy, width, height),
                   file=where)
             if margins == "black":
                 failed = True
+        elif value > BLACK:
+            print("  the margins are not black and do not need to be: something "
+                  "wrote into them, which is a screen laid out in the window "
+                  "rather than in a 4:3 picture inside it")
     else:
         print("  %dx%d is the frame's own shape, no margins to check" % (width, height))
 
@@ -300,7 +393,7 @@ def main(argv):
     print("  %dx%d (%.2f:1), frame %.0fx%.0f at %.0f,%.0f, margins %s, "
           "content in place"
           % (width, height, aspect, fw, fh, fx, fy,
-             "black" if margins_ok else "NOT BLACK (known)"))
+             "filled" if margins_ok else "EMPTY (known)"))
     return 0
 
 

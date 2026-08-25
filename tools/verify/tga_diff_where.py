@@ -16,6 +16,7 @@ frame drawn with it and a frame drawn without.
 
     tga_diff_where.py <without.tga> <with.tga> x0,y0,x1,y1 [min pixels] [max]
                       [--threshold N] [--same] [--only-inside] [--crop BOX] [--outside N]
+                      [--min-run N]
 
 --same asks the other question: that the two frames are the SAME picture, which
 is what a conversion that is supposed to change nothing has to answer.
@@ -130,6 +131,30 @@ def main():
         allow_outside = int(args[i + 1])
         del args[i:i + 2]
 
+    # A SEAM IS ONE PIXEL WIDE. A DIFFERENCE IS NOT.
+    #
+    # Two pictures laid out in spaces whose scales differ by a fraction of a per
+    # cent land their edges on different sides of the same pixel, and every edge
+    # in the frame then differs by one column. That is not a difference anybody
+    # can see and it is not what any check here is asking about.
+    #
+    # Measured, on the lane that compares a converted menu against the menu it
+    # was converted from: 2424 runs of width ONE and 72 runs of width
+    # SEVENTY-TWO. The 72s are the old interface's mouse cursor, which is the
+    # difference the lane is there to identify; the 1s are the boundary between
+    # a 4:3 space of 640 units and a window-shaped space of 853, which cannot be
+    # made to agree because 1280 divided by 853 is not 1.5.
+    #
+    # So this drops differing pixels whose horizontal run is shorter than N. It
+    # is off by default, because for everything else a one-pixel difference is a
+    # difference, and it is not a tolerance on the COUNT - a run of two survives
+    # whole, and a thousand of them are still a thousand.
+    min_run = 1
+    if "--min-run" in args:
+        i = args.index("--min-run")
+        min_run = int(args[i + 1])
+        del args[i:i + 2]
+
     crop = None
     if "--crop" in args:
         i = args.index("--crop")
@@ -171,15 +196,35 @@ def main():
         if not ( cy0 <= row <= cy1 ):
             continue
 
+        differs = []
+
         for col in range(aw):
             if not ( cx0 <= col <= cx1 ):
+                differs.append( False )
                 continue
 
             ai = abase + col * astride
             bi = bbase + col * bstride
-            if (abs(apix[ai] - bpix[bi]) > threshold
+            differs.append( abs(apix[ai] - bpix[bi]) > threshold
                     or abs(apix[ai + 1] - bpix[bi + 1]) > threshold
-                    or abs(apix[ai + 2] - bpix[bi + 2]) > threshold):
+                    or abs(apix[ai + 2] - bpix[bi + 2]) > threshold )
+
+        if min_run > 1:
+            col = 0
+            while col < len( differs ):
+                if not differs[col]:
+                    col += 1
+                    continue
+                run = 0
+                while col + run < len( differs ) and differs[col + run]:
+                    run += 1
+                if run < min_run:
+                    for i in range( col, col + run ):
+                        differs[i] = False
+                col += run
+
+        for col in range(aw):
+            if differs[col]:
                 count += 1
                 sx += col
                 sy += row

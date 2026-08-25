@@ -369,6 +369,37 @@ void RE_Set2DSpace( int space, float offsetX ) {
 	cmd->offsetX = offsetX;
 }
 
+/*
+=============
+RE_Get2DSpace
+
+How big SPACE2D_SCREEN is, in the units a caller drawing into it uses.
+
+The height is not SCREEN_HEIGHT and that is the whole reason this exists.
+r_uiScale magnifies the interface by SHRINKING the space it is laid out in -
+half as many units across the same pixels is twice the size on screen - and the
+division lives in the renderer, in vk_get_2d_viewport, because that is where the
+projection is built. Anyone outside who takes glconfig_t::virtualWidth and calls
+it the width is right at scale one and wrong everywhere else.
+
+Both numbers come back, because a caller that wanted only the width would
+compute the height as SCREEN_HEIGHT and reintroduce the same defect on the other
+axis.
+=============
+*/
+void RE_Get2DSpace( float *width, float *height ) {
+	const float scale = vk_ui_scale();
+
+	if ( width ) {
+		*width = ( ( glConfig.virtualWidth > 0.0f )
+			? glConfig.virtualWidth : (float)SCREEN_WIDTH ) / scale;
+	}
+
+	if ( height ) {
+		*height = (float)SCREEN_HEIGHT / scale;
+	}
+}
+
 void RE_Scissor( float x, float y, float w, float h ) {
 	scissorCommand_t	*cmd;
 

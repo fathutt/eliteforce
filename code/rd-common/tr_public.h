@@ -137,6 +137,16 @@ typedef struct {
 	// glconfig_t::virtualWidth says. See space2D_t in the renderer.
 	void	(*Set2DSpace) ( int space, float offsetX );
 
+	// How big that head-up display space IS, in its own units.
+	//
+	// Asked rather than worked out, because it was being worked out - twice,
+	// from glconfig_t::virtualWidth, in the letterbox bars and in the RmlUi
+	// context - and both copies were missing the same term. r_uiScale is a
+	// renderer cvar: the renderer divides the space by it and the client did
+	// not, so at any scale but one the two disagreed about where the right-hand
+	// edge was. One place computes it now, and it is the place that projects.
+	void	(*Get2DSpace) ( float *width, float *height );
+
 	// Draw images for cinematic rendering, pass as 32 bit rgba
 	void	(*DrawStretchRaw) (int x, int y, int w, int h, int cols, int rows, const byte *data, int client, qboolean dirty);
 	void	(*UploadCinematic) (int cols, int rows, const byte *data, int client, qboolean dirty);

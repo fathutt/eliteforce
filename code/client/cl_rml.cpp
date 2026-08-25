@@ -191,6 +191,11 @@ static int						rml_console_tab;
 // nothing is walking anything.
 static qboolean					rml_console_tabDirty;
 static Rml::ElementDocument		*rml_menu;
+
+// The screen that is fading out, and when it started. See CL_RmlMenu.
+static Rml::ElementDocument		*rml_menu_closing;
+static int						rml_menu_closing_at;
+static char						rml_menu_closing_name[MAX_QPATH];
 static char						rml_menu_name[MAX_QPATH];
 static qboolean					rml_menu_options;
 
@@ -218,6 +223,74 @@ static char						rml_menu_back[MAX_MENU_DEPTH][MAX_QPATH];
 static int						rml_menu_depth;
 static qboolean					rml_menu_navigating;
 
+// THE DESIGN BOX AND THE SPACE, which are two different things, and telling
+// them apart is the whole of why this interface stopped being pillarboxed.
+//
+// The SPACE is where the drawing lands: SPACE2D_SCREEN, the shape of the
+// window, as many units across as the window is wide and as many down as it is
+// tall, both divided by r_uiScale. It is never 640x480 except by coincidence,
+// and on 21:9 it is not close.
+//
+// The DESIGN BOX is what a document is written against, and it is 480 UNITS
+// TALL - the same 480 the rest of this engine's 2D has always been, which is
+// why every number already in every document keeps meaning what it meant. The
+// context's density-independent ratio maps those units onto the space, so a
+// screen written once is the same size in the same place on every monitor, and
+// r_uiScale magnifies it without a document knowing there is such a thing -
+// because r_uiScale changes the space, and the ratio follows.
+//
+// The box's WIDTH is not written down here. It is sixteen ninths of the height,
+// in the style sheet, in vh - see div#stage in jkx.rcss. Putting it here as
+// well would be the same number in two places.
+//
+// What the two together buy is the thing the old arrangement could not do: the
+// BACKDROP is the space and the CONTENT is the box. A document's body reaches
+// the edge of the monitor while its rows stay in a 16:9 rectangle in the
+// middle. The old way fitted the whole interface, backdrop included, into a 4:3
+// picture with black bars beside it - which on a wide screen is a quarter of
+// the monitor spent on nothing, backdrop included.
+#define RML_DESIGN_H	( (float)SCREEN_HEIGHT )
+
+static float					rml_spaceW;
+static float					rml_spaceH;
+
+// The cursor, in the same space the document is laid out in.
+//
+// Kept here rather than taken from the menu system's, because the menu's
+// belongs to the menu: it moves when the menu is up and stops when it is not,
+// and the panel is meant to be usable in the middle of a map with no menu
+// anywhere.
+//
+// Started at zero rather than at a middle worked out here: the space is not
+// known until the renderer is up, and CL_RmlSpace centres it the first time it
+// is asked.
+static float					rml_cursorX;
+static float					rml_cursorY;
+
+// How long a screen takes to arrive and to leave, in milliseconds.
+//
+// ONE number, set from here on the document rather than written in the style
+// sheet, and that is deliberate. The client has to know the duration anyway -
+// it decides when the faded-out document is destroyed - and a duration written
+// in both places is a pair that disagrees the first time one of them moves:
+// short in the client and the screen is cut off mid-fade, long and a frame is
+// spent on a document at zero opacity.
+//
+// A cvar rather than a constant for the same reason r_speeds is: the effect is
+// a few frames long and a check that has to catch it mid-flight cannot be
+// written against a fixed hundred and twenty milliseconds on a machine whose
+// frame time is unknown. The bench turns it up.
+static cvar_t					*cl_rmlFade;
+
+static int CL_RmlFadeMs( void )
+{
+	if ( !cl_rmlFade || cl_rmlFade->integer < 0 ) {
+		return 0;
+	}
+
+	return ( cl_rmlFade->integer > 5000 ) ? 5000 : cl_rmlFade->integer;
+}
+
 // Written by the two files beside this one. Declared here rather than in a
 // header because nothing outside this trio has any business holding either.
 Rml::RenderInterface *CL_RmlRenderInterface( void );
@@ -227,11 +300,85 @@ Rml::FileInterface *CL_RmlFileInterface( void );
 static void CL_RmlClick_f( void );
 static void CL_RmlKey_f( void );
 
+/*
+=================
+CL_RmlSpace
+
+Read the size of the space the interface is drawn in, and follow it.
+
+Called once a frame before anything is laid out, because all three things that
+change it happen without asking us: the window is resized, the renderer is
+restarted, and r_uiScale is turned. The context has to be told, or a document
+keeps the layout it had at the old size and the cursor keeps hitting elements
+that have moved - which is the shape the old code could not have, because it was
+pinned to 640x480 and therefore never wrong and never right either.
+
+The dp ratio is set again with the dimensions rather than once at creation, for
+the same reason: it is derived from the height, and the height moves.
+
+False means there is nothing to draw into yet. That is the state before the
+first frame and after a renderer is torn down, and it is not an error.
+=================
+*/
+static qboolean CL_RmlSpace( void )
+{
+	float w = 0.0f, h = 0.0f;
+
+	if ( !re.Get2DSpace ) {
+		return qfalse;
+	}
+
+	re.Get2DSpace( &w, &h );
+
+	if ( w < 1.0f || h < 1.0f ) {
+		return qfalse;
+	}
+
+	if ( w == rml_spaceW && h == rml_spaceH ) {
+		return qtrue;
+	}
+
+	// The pointer, kept where it was in PROPORTION rather than in units. A
+	// cursor left at unit 800 when the space narrows to 640 is off the screen,
+	// and one clamped to the edge has silently moved somewhere the person did
+	// not put it. Centred the first time, when there is no old space to be a
+	// fraction of.
+	if ( rml_spaceW > 0.0f && rml_spaceH > 0.0f ) {
+		rml_cursorX *= w / rml_spaceW;
+		rml_cursorY *= h / rml_spaceH;
+	} else {
+		rml_cursorX = w * 0.5f;
+		rml_cursorY = h * 0.5f;
+	}
+
+	rml_spaceW = w;
+	rml_spaceH = h;
+
+	if ( rml_context ) {
+		rml_context->SetDimensions( Rml::Vector2i( (int)w, (int)h ) );
+		rml_context->SetDensityIndependentPixelRatio( h / RML_DESIGN_H );
+	}
+
+	// SAID OUT LOUD, every time it changes, and the width is the whole point of
+	// saying it: a context 640 wide would mean the interface is being laid out
+	// in a 4:3 picture again, and the difference between that and this is
+	// invisible in a screenshot of a menu that happens to be narrow.
+	//
+	// It is also what a bench check reads instead of assuming 640 - which is
+	// what it did, and what made a full-width console panel look like a drawer
+	// that had overshot the screen.
+	Com_Printf( "RmlUi: context %ix%i, window %ix%i\n",
+		(int)w, (int)h, cls.glconfig.vidWidth, cls.glconfig.vidHeight );
+
+	return qtrue;
+}
+
 // The custom elements, registered after Rml::Initialise. Declared here and
 // defined beside the elements themselves, further down.
 static void CL_RmlRegisterElements( void );
 static void CL_RmlRect_f( void );
 static void CL_RmlText_f( void );
+static void CL_RmlStyle_f( void );
 
 void CL_RmlInit( void )
 {
@@ -247,11 +394,14 @@ void CL_RmlInit( void )
 		"an RML document to draw instead of the old menu, by path" );
 	cl_rmlEscape = Cvar_Get( "cl_rmlEscape", "0", CVAR_TEMP,
 		"escape opens the RmlUi screens instead of the old interface" );
+	cl_rmlFade = Cvar_Get( "cl_rmlFade", "120", CVAR_ARCHIVE,
+		"milliseconds a menu screen takes to fade in and out; 0 for none" );
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
 	Cmd_AddCommand( "inspector_rect", CL_RmlRect_f );
 	Cmd_AddCommand( "inspector_text", CL_RmlText_f );
+	Cmd_AddCommand( "inspector_style", CL_RmlStyle_f );
 
 	Rml::SetSystemInterface( &rml_system );
 	Rml::SetFileInterface( CL_RmlFileInterface() );
@@ -284,6 +434,7 @@ void CL_RmlShutdown( void )
 	Cmd_RemoveCommand( "inspector_key" );
 	Cmd_RemoveCommand( "inspector_rect" );
 	Cmd_RemoveCommand( "inspector_text" );
+	Cmd_RemoveCommand( "inspector_style" );
 
 	rml_active = qfalse;
 	rml_context = NULL;
@@ -570,30 +721,25 @@ public:
 			return;
 		}
 
-		// The fitted frame: the 4:3 rectangle the interface is drawn into,
-		// centred in a window that is usually wider. The same arithmetic the
-		// old interface does, and it is here rather than asked of the renderer
-		// because the engine-to-renderer interface is a ratchet that may shrink
-		// and never grow.
+		// The element's box, in window pixels.
+		//
+		// This used to work out a 4:3 rectangle centred in the window and place
+		// the model inside it, because that is where the interface was drawn.
+		// The interface is drawn in the window now - SPACE2D_SCREEN - so the
+		// mapping is a scale and no offset, and the two numbers it scales by
+		// come from the renderer rather than from a copy of its arithmetic.
+		//
+		// A refdef is in real pixels whatever space the 2D around it is in,
+		// which is why this conversion exists at all.
 		const float vidW = (float)cls.glconfig.vidWidth;
 		const float vidH = (float)cls.glconfig.vidHeight;
-		const float frameAspect = (float)SCREEN_WIDTH / (float)SCREEN_HEIGHT;
-		const float windowAspect = ( vidH > 0.0f ) ? vidW / vidH : frameAspect;
 
-		float frameW, frameH;
-
-		if ( windowAspect > frameAspect ) {
-			frameH = vidH;
-			frameW = vidH * frameAspect;
-		} else {
-			frameW = vidW;
-			frameH = vidW / frameAspect;
+		if ( rml_spaceW < 1.0f || rml_spaceH < 1.0f ) {
+			return;
 		}
 
-		const float sx = frameW / (float)SCREEN_WIDTH;
-		const float sy = frameH / (float)SCREEN_HEIGHT;
-		const float vx = ( vidW - frameW ) * 0.5f;
-		const float vy = ( vidH - frameH ) * 0.5f;
+		const float sx = vidW / rml_spaceW;
+		const float sy = vidH / rml_spaceH;
 
 		refdef_t refdef;
 
@@ -601,8 +747,8 @@ public:
 		refdef.rdflags = RDF_NOWORLDMODEL;
 		AxisClear( refdef.viewaxis );
 
-		refdef.x = (int)( vx + pos.x * sx );
-		refdef.y = (int)( vy + pos.y * sy );
+		refdef.x = (int)( pos.x * sx );
+		refdef.y = (int)( pos.y * sy );
 		refdef.width = (int)( size.x * sx );
 		refdef.height = (int)( size.y * sy );
 		refdef.fov_x = 45;
@@ -657,8 +803,11 @@ public:
 		re.RenderScene( &refdef );
 
 		// The interface's own 2D space, because the scene just replaced it and
-		// everything drawn after this element is a rectangle again.
-		re.Set2DSpace( 0, 0.0f );
+		// everything drawn after this element is a rectangle again. SCREEN and
+		// not FRAME - it has to be the space the rest of the document is in, and
+		// putting the frame back here is how the rows after a <model> ended up
+		// laid out against a different width than the rows before it.
+		re.Set2DSpace( 1, 0.0f );
 	}
 
 private:
@@ -1185,21 +1334,22 @@ static void CL_RmlConsole( void )
 
 	// SIXTEEN REAL PIXELS, whatever the monitor is.
 	//
-	// The document is laid out in 640x480 and drawn into the fitted frame, so a
-	// size written in the style sheet is a size in FRAME units and the same
-	// number is a different number of pixels on every screen. Twelve of them
-	// read as twelve on the bench, which draws at 1280x720, and as forty-eight
-	// on a 2560-wide monitor - which is what a person saw and reasonably called
-	// four times too big.
+	// A size written in a style sheet is a size in the units the document is
+	// laid out in, and the same number is a different number of pixels on every
+	// screen. Twelve of them read as twelve on the bench, which draws at
+	// 1280x720, and as forty-eight on a 2560-wide monitor - which is what a
+	// person saw and reasonably called four times too big.
 	//
-	// So the number is worked out here rather than written there. The frame is
-	// four units wide for every three of height, and 640 of them across it, so
-	// one frame unit is (height * 4 / 3) / 640 real pixels.
+	// So the number is worked out here rather than written there, and it is
+	// worked out from the SPACE rather than from a 4:3 frame: this used to
+	// derive the ratio from a fitted rectangle four units wide for every three
+	// of height, and there is no such rectangle any more. The space covers the
+	// window, so one unit is vidHeight / spaceH real pixels on both axes.
 	//
 	// It is set on the body and inherited, so a rule that wants to be bigger or
 	// smaller says so in ems in the style sheet and stays right on every screen.
-	const float frameWidth = (float)cls.glconfig.vidHeight * ( 4.0f / 3.0f );
-	const float unitsPerPixel = ( frameWidth > 0.0f ) ? ( 640.0f / frameWidth ) : 1.0f;
+	const float unitsPerPixel = ( cls.glconfig.vidHeight > 0 && rml_spaceH > 0.0f )
+		? ( rml_spaceH / (float)cls.glconfig.vidHeight ) : 1.0f;
 
 	rml_console->SetProperty( "font-size",
 		va( "%.2fpx", (float)CON_RML_TEXT_PIXELS * unitsPerPixel ) );
@@ -1471,6 +1621,62 @@ static void CL_RmlRect_f( void )
 
 /*
 =================
+CL_RmlStyle_f
+
+    inspector_style <element id> <property>
+
+What a property RESOLVES to, this frame, after everything that touches it.
+
+Written for the fade and useful beyond it. An animation is a property being
+moved by RmlUi rather than by anything the client can be asked about, so the
+only honest way to find out whether one is running is to read the value while it
+runs - and the value is not in the document, in the style sheet or in any
+variable here.
+
+It is also the check for a silent zero. A style sheet may declare an animation
+that the library never plays and nothing says so; the frame looks like a frame.
+This turns that into a number.
+=================
+*/
+static void CL_RmlStyle_f( void )
+{
+	Rml::ElementDocument *doc = rml_menu ? rml_menu
+		: ( rml_menu_closing ? rml_menu_closing
+			: ( rml_console ? rml_console : rml_inspector ) );
+
+	if ( !rml_context || !doc ) {
+		Com_Printf( "no document is up\n" );
+		return;
+	}
+
+	if ( Cmd_Argc() != 3 ) {
+		Com_Printf( "usage: inspector_style <element id> <property>\n" );
+		return;
+	}
+
+	// "body" names the document itself, which has no id of its own and is the
+	// element every question about a screen as a whole is about.
+	Rml::Element *element = !strcmp( Cmd_Argv( 1 ), "body" )
+		? (Rml::Element *)doc : doc->GetElementById( Cmd_Argv( 1 ) );
+
+	if ( !element ) {
+		Com_Printf( "inspector_style: no element \"%s\"\n", Cmd_Argv( 1 ) );
+		return;
+	}
+
+	const Rml::Property *prop = element->GetProperty( Cmd_Argv( 2 ) );
+
+	if ( !prop ) {
+		Com_Printf( "inspector_style: %s has no %s\n", Cmd_Argv( 1 ), Cmd_Argv( 2 ) );
+		return;
+	}
+
+	Com_Printf( "inspector_style: %s %s is %s\n", Cmd_Argv( 1 ), Cmd_Argv( 2 ),
+		prop->ToString().c_str() );
+}
+
+/*
+=================
 CL_RmlText_f
 
     inspector_text <element id>
@@ -1683,11 +1889,17 @@ void CL_RmlRendererLost( void )
 	rml_console = NULL;
 	rml_console_tried = qfalse;
 	rml_menu = NULL;
+	rml_menu_closing = NULL;
 	rml_menu_name[0] = '\0';
 	rml_menu_options = qfalse;
 	rml_menu_row = -1;
 	rml_menu_depth = 0;
 	rml_test_shown = qfalse;
+
+	// And the space, so the next context is built from a fresh measurement
+	// rather than from the one the old device reported.
+	rml_spaceW = 0.0f;
+	rml_spaceH = 0.0f;
 }
 
 /*
@@ -1733,15 +1945,6 @@ qboolean CL_RmlWantsMouse( void )
 		? qtrue : qfalse;
 }
 
-// The cursor, in the same 640x480 the document is laid out in.
-//
-// Kept here rather than taken from the menu system's, because the menu's
-// belongs to the menu: it moves when the menu is up and stops when it is not,
-// and the panel is meant to be usable in the middle of a map with no menu
-// anywhere.
-static float rml_cursorX = SCREEN_WIDTH * 0.5f;
-static float rml_cursorY = SCREEN_HEIGHT * 0.5f;
-
 void CL_RmlMouseMove( int dx, int dy )
 {
 	if ( !CL_RmlWantsMouse() ) {
@@ -1751,8 +1954,8 @@ void CL_RmlMouseMove( int dx, int dy )
 	rml_cursorX += (float)dx;
 	rml_cursorY += (float)dy;
 
-	rml_cursorX = Com_Clamp( 0.0f, (float)SCREEN_WIDTH, rml_cursorX );
-	rml_cursorY = Com_Clamp( 0.0f, (float)SCREEN_HEIGHT, rml_cursorY );
+	rml_cursorX = Com_Clamp( 0.0f, (float)rml_spaceW, rml_cursorX );
+	rml_cursorY = Com_Clamp( 0.0f, (float)rml_spaceH, rml_cursorY );
 
 	rml_context->ProcessMouseMove( (int)rml_cursorX, (int)rml_cursorY, 0 );
 }
@@ -1922,9 +2125,7 @@ static const jkxIconSprite_t *CL_RmlIconSprite( const char *name )
 
 static void CL_RmlDrawCursor( void )
 {
-	static qhandle_t	cursorShader = 0;
-	static qboolean		cursorTried = qfalse;
-
+	qhandle_t			cursorShader = 0;
 	const jkxIconSprite_t *sprite;
 
 	if ( !CL_RmlWantsMouse() ) {
@@ -1933,8 +2134,22 @@ static void CL_RmlDrawCursor( void )
 
 	sprite = CL_RmlIconSprite( "cursor" );
 
-	if ( sprite && !cursorTried ) {
-		cursorTried = qtrue;
+	// REGISTERED EVERY FRAME, not once, and the cache this replaces was a real
+	// defect rather than a missed optimisation.
+	//
+	// A shader handle is an index into a table the renderer rebuilds on every
+	// map load. Held across one, it points at whatever now occupies that slot -
+	// and the cursor was drawn with it: a solid dark square, 30 by 30, where an
+	// arrow should be. Measured on the bench, in a lane whose console shot
+	// happens to come after a map load: 32 flat against a panel of 255, where
+	// the same code in another lane gave a perfectly good arrow, because there
+	// the handle had not gone stale yet.
+	//
+	// vid_restart has a hook for exactly this and a map load does not, which is
+	// what made the cache look safe. Registering by name is a hash lookup on a
+	// shader that is already there, once a frame, only while a pointer is on
+	// screen. That is not worth a class of stale-handle bug.
+	if ( sprite ) {
 		cursorShader = re.RegisterShaderNoMip( sprite->material );
 	}
 
@@ -1991,7 +2206,56 @@ static void CL_RmlMenu( void )
 {
 	const char *want = cl_rmlMenu->string;
 
+	// A screen on its way out, and nothing else happens until it has gone.
+	//
+	// Closing a document destroys it, so a fade cannot be part of the close -
+	// there would be nothing left to fade. RmlUi has an entry animation and no
+	// exit one, which is the same asymmetry: it can animate a document that
+	// exists. So the client holds the document, sets its opacity to zero, lets
+	// the transition in jkx.rcss carry it, and closes it here when the time is
+	// up.
+	//
+	// Held in a variable of its own rather than in rml_menu, because every
+	// question the rest of the client asks about rml_menu - does it want the
+	// mouse, does it want keys, which row is focused - has to answer NO about a
+	// screen that is leaving. It is on the way out; it should not still be
+	// taking input.
+	if ( rml_menu_closing ) {
+		if ( cls.realtime - rml_menu_closing_at < CL_RmlFadeMs() ) {
+			return;
+		}
+
+		// SAID, and with the elapsed time in it, because "the screen is still
+		// there" is the whole claim and a screenshot cannot make it: the frame
+		// after an instant close and the frame after a finished fade are the
+		// same frame. The number is what a check reads.
+		Com_Printf( "RmlUi: %s closed after %i ms\n", rml_menu_closing_name,
+			cls.realtime - rml_menu_closing_at );
+
+		rml_menu_closing->Close();
+		rml_menu_closing = NULL;
+	}
+
 	if ( !strcmp( want, rml_menu_name ) ) {
+		return;
+	}
+
+	// The screen that is up goes first, and it takes a moment. Everything below
+	// this - the history, the name, the load - happens on the pass AFTER the
+	// fade has finished, so nothing here may be touched on the way past: in
+	// particular rml_menu_navigating, which was set by whoever asked for the
+	// new screen and would be cleared before it was read.
+	if ( rml_menu ) {
+		rml_menu->SetProperty( "opacity", "0" );
+
+		rml_menu_closing = rml_menu;
+		rml_menu_closing_at = cls.realtime;
+		Q_strncpyz( rml_menu_closing_name, rml_menu_name,
+			sizeof( rml_menu_closing_name ) );
+
+		rml_menu = NULL;
+		rml_menu_options = qfalse;
+		rml_menu_row = -1;
 		return;
 	}
 
@@ -2004,13 +2268,6 @@ static void CL_RmlMenu( void )
 	rml_menu_navigating = qfalse;
 
 	Q_strncpyz( rml_menu_name, want, sizeof( rml_menu_name ) );
-
-	if ( rml_menu ) {
-		rml_menu->Close();
-		rml_menu = NULL;
-		rml_menu_options = qfalse;
-		rml_menu_row = -1;
-	}
 
 	if ( !want[0] ) {
 		return;
@@ -2052,6 +2309,31 @@ static void CL_RmlMenu( void )
 
 	CL_RmlCollectRows( rml_menu );
 
+	// The fade, set on the document rather than declared in the style sheet.
+	//
+	// BEFORE Show, because an animation starts when the property is set and the
+	// document has to be carrying it by the time it is first drawn. The
+	// transition is the same duration and is what the close uses: the client
+	// sets opacity to zero and comes back for the document when this many
+	// milliseconds have passed.
+	//
+	// At zero there is no fade at all, and that is a setting rather than a
+	// special case - somebody who wants the menu to snap says so, and a lane
+	// that measures the screen rather than the arrival turns it off.
+	{
+		const int fade = CL_RmlFadeMs();
+
+		if ( fade > 0 ) {
+			rml_menu->SetProperty( "animation",
+				va( "%.3fs cubic-out jkx-fade-in", (float)fade * 0.001f ) );
+			rml_menu->SetProperty( "transition",
+				va( "opacity %.3fs cubic-in", (float)fade * 0.001f ) );
+		} else {
+			rml_menu->SetProperty( "animation", "none" );
+			rml_menu->SetProperty( "transition", "none" );
+		}
+	}
+
 	rml_menu->Show();
 
 	// The row count is in the line because it is the one number that says the
@@ -2066,7 +2348,13 @@ void CL_RmlFrame( void )
 {
 	const qboolean wantTest = ( cl_rmlTest && cl_rmlTest->integer ) ? qtrue : qfalse;
 	const qboolean wantInspector = ( cl_inspector && cl_inspector->integer ) ? qtrue : qfalse;
-	const qboolean wantMenu = ( cl_rmlMenu && ( cl_rmlMenu->string[0] || rml_menu ) ) ? qtrue : qfalse;
+	// rml_menu_closing is in here for a reason that is easy to lose: on the way
+	// to NO screen at all, cl_rmlMenu is empty and rml_menu is already NULL, so
+	// without it this function would return before CL_RmlMenu ever ran again -
+	// and the document fading out would be left on screen at zero opacity,
+	// forever, never closed.
+	const qboolean wantMenu = ( cl_rmlMenu &&
+		( cl_rmlMenu->string[0] || rml_menu || rml_menu_closing ) ) ? qtrue : qfalse;
 
 	// The console, which is not behind a cvar and should not be: it is opened
 	// with the key it has always been opened with, and whether it is drawn as a
@@ -2098,14 +2386,29 @@ void CL_RmlFrame( void )
 		return;
 	}
 
+	if ( !CL_RmlSpace() ) {
+		return;					// no renderer yet, so no space to lay out in
+	}
+
 	if ( !rml_context ) {
-		rml_context = Rml::CreateContext( "jkx", Rml::Vector2i( SCREEN_WIDTH, SCREEN_HEIGHT ) );
+		rml_context = Rml::CreateContext( "jkx",
+			Rml::Vector2i( (int)rml_spaceW, (int)rml_spaceH ) );
 
 		if ( !rml_context ) {
 			Com_Printf( S_COLOR_RED "RmlUi: CreateContext failed\n" );
 			Cvar_Set( "cl_rmlTest", "0" );
 			return;
 		}
+
+		// dp, not px, and this is the line that makes a document portable.
+		//
+		// Every length in every document is written in dp against a design box
+		// 1280x720 tall; the ratio below turns those into the units of whatever
+		// space the window happens to give us. A screen written once is then the
+		// same size in the same place on a 4:3 monitor and on a 21:9 one, and
+		// r_uiScale magnifies it without a document knowing there is such a
+		// thing - because r_uiScale changes the SPACE, and the ratio follows.
+		rml_context->SetDensityIndependentPixelRatio( rml_spaceH / RML_DESIGN_H );
 
 		// The font the fixture and the game both have. Loaded by family name;
 		// our font engine takes the bare name and finds the files itself.
@@ -2150,9 +2453,15 @@ void CL_RmlFrame( void )
 		CL_RmlConsole();
 	}
 
-	// The virtual screen, not the window: everything this renderer's 2D path
-	// takes is in 640x480 and the fitted rectangle is applied further down.
-	re.Set2DSpace( 0, 0.0f );
+	// THE WINDOW, not a picture inside it.
+	//
+	// SPACE2D_SCREEN reaches the edge of the monitor; SPACE2D_FRAME is a 4:3
+	// rectangle centred in it with black beside. This drew in the second one
+	// until today, which meant a document's body - its backdrop - stopped a
+	// hundred and sixty pixels short of the edge on an ordinary widescreen and
+	// nearly four hundred on 21:9. The content stays in a 16:9 box; see the
+	// note on RML_DESIGN_H and the shell in jkx.rcss.
+	re.Set2DSpace( 1, 0.0f );
 
 	rml_context->Update();
 
@@ -2160,6 +2469,11 @@ void CL_RmlFrame( void )
 
 	// After the document, so it is on top of it.
 	CL_RmlDrawCursor();
+
+	// And back, because everything else the client draws expects the frame.
+	// The space is reset at the top of each frame, but the head-up display is
+	// drawn AFTER this one within the same frame.
+	re.Set2DSpace( 0, 0.0f );
 }
 
 #else // JKX_RMLUI

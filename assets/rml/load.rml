@@ -9,25 +9,25 @@
 			height: 100%;
 
 			font-family: ergoec;
-			font-size: 14px;
+			font-size: 14dp;
 			color: #d8d8d8;
-			background-color: #060a10d0;
+			background-color: #060a10;
 		}
 
 		div#frame
 		{
 			position: absolute;
-			left: 80px;
-			top: 40px;
-			width: 480px;
-			height: 400px;
+			left: 80dp;
+			top: 40dp;
+			width: 480dp;
+			height: 400dp;
 		}
 
 		div#title
 		{
-			font-size: 20px;
+			font-size: 20dp;
 			color: #66ccff;
-			margin-bottom: 8px;
+			margin-bottom: 8dp;
 		}
 
 		/* Same shape as the settings list, and for the same reason: a saved
@@ -36,13 +36,13 @@
 		div#saves
 		{
 			width: 100%;
-			height: 300px;
+			height: 300dp;
 			overflow-y: auto;
 		}
 
 		scrollbarvertical
 		{
-			width: 8px;
+			width: 8dp;
 		}
 
 		scrollbarvertical slidertrack
@@ -52,20 +52,20 @@
 
 		scrollbarvertical sliderbar
 		{
-			width: 8px;
-			min-height: 20px;
+			width: 8dp;
+			min-height: 20dp;
 			background-color: #3c4650;
 		}
 
 		scrollbarvertical sliderarrowdec,
 		scrollbarvertical sliderarrowinc
 		{
-			height: 0px;
+			height: 0dp;
 		}
 
 		div.opt
 		{
-			padding: 1px 4px 1px 4px;
+			padding: 1dp 4dp 1dp 4dp;
 			tab-index: auto;
 		}
 
@@ -84,7 +84,7 @@
 		span.name
 		{
 			display: inline-block;
-			width: 300px;
+			width: 300dp;
 			color: #d8d8d8;
 		}
 
@@ -100,16 +100,20 @@
 	</style>
 </head>
 <body>
-	<div id="frame">
-		<div id="title">Load game</div>
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Load game</div>
 
-		<!-- Filled by the client from the saves directory. One row per file
-		     that has a readable comment; a file that will not read is not
-		     offered, because a menu entry that fails when it is used is worse
-		     than one that is not there. -->
-		<div id="saves"></div>
+			<!-- Filled by the client from the saves directory. One row per file
+			     that has a readable comment; a file that will not read is not
+			     offered, because a menu entry that fails when it is used is worse
+			     than one that is not there. -->
+			<div id="saves"></div>
 
-		<div class="opt" id="back">Back</div>
-	</div>
+			<div class="opt" id="back">Back</div>
+		</div>
+</div>
+</div>
 </body>
 </rml>

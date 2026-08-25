@@ -11,30 +11,30 @@
 			height: 100%;
 
 			font-family: ergoec;
-			font-size: 14px;
+			font-size: 14dp;
 			color: #d8d8d8;
-			background-color: #060a10d0;
+			background-color: #060a10;
 		}
 
 		div#frame
 		{
 			position: absolute;
-			left: 80px;
-			top: 40px;
-			width: 480px;
-			height: 400px;
+			left: 80dp;
+			top: 40dp;
+			width: 480dp;
+			height: 400dp;
 		}
 
 		div#title
 		{
-			font-size: 20px;
+			font-size: 20dp;
 			color: #66ccff;
-			margin-bottom: 8px;
+			margin-bottom: 8dp;
 		}
 
 		div.opt
 		{
-			padding: 1px 4px 1px 4px;
+			padding: 1dp 4dp 1dp 4dp;
 			tab-index: auto;
 		}
 
@@ -52,14 +52,18 @@
 	</style>
 </head>
 <body>
-	<div id="frame">
-		<div id="title">Paused</div>
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Paused</div>
 
-		<div class="opt" id="back">Resume</div>
-		<div class="opt" id="goto_save">Save game</div>
-		<div class="opt" id="goto_load">Load game</div>
-		<div class="opt" id="goto_settings">Settings</div>
-		<div class="opt" id="disconnect">Quit to menu</div>
-	</div>
+			<div class="opt" id="back">Resume</div>
+			<div class="opt" id="goto_save">Save game</div>
+			<div class="opt" id="goto_load">Load game</div>
+			<div class="opt" id="goto_settings">Settings</div>
+			<div class="opt" id="disconnect">Quit to menu</div>
+		</div>
+</div>
+</div>
 </body>
 </rml>

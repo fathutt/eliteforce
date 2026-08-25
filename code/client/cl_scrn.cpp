@@ -351,18 +351,22 @@ void SCR_FillFrameMargins( void ) {
 	const float have = ( cls.glconfig.vidHeight > 0 )
 		? (float)cls.glconfig.vidWidth / (float)cls.glconfig.vidHeight : frame;
 
-	// The fallback used to be SCREEN_WIDTH, and SCREEN_WIDTH is the frame's own
-	// width - so when virtualWidth was not set yet the bar came out
-	// (640 - 640) / 2 = 0 and this function drew nothing while reporting
-	// nothing. That is the state during a map load, which is when the
-	// introduction crawl plays, which is where the grey margins that were
-	// supposed to be fixed kept coming back.
-	//
-	// The virtual width is a definition, not a measurement: it is the frame's
-	// height scaled to the window's shape. Computing it here costs a divide and
-	// removes a way for this to fail quietly.
-	const float virtualWidth = ( cls.glconfig.virtualWidth > 0.0f )
-		? cls.glconfig.virtualWidth : ( (float)SCREEN_HEIGHT * have );
+	// ASKED, not derived. This used to take glconfig_t::virtualWidth and pair it
+	// with SCREEN_HEIGHT, and that pair is the space only at r_uiScale 1: the
+	// renderer divides BOTH axes by the scale, so at 2 the bars were computed in
+	// units twice as big as the ones they were drawn in and reached halfway
+	// across the picture. The fallback here used to be SCREEN_WIDTH, which is
+	// the FRAME's width, and made the bar (640 - 640) / 2 = 0 - this function
+	// drawing nothing while reporting nothing, during a map load, which is when
+	// the introduction crawl plays and where the margins kept coming back.
+	// Neither trap survives asking the renderer what its own space is.
+	float spaceW, spaceH;
+
+	re.Get2DSpace( &spaceW, &spaceH );
+
+	if ( spaceW <= 0.0f || spaceH <= 0.0f ) {
+		return;
+	}
 
 	if ( fabsf( have - frame ) < 0.001f ) {
 		return;					// the frame covers the window
@@ -372,21 +376,21 @@ void SCR_FillFrameMargins( void ) {
 	re.SetColor( colorBlack );
 
 	if ( have > frame ) {
-		// Bars at the sides. The frame is SCREEN_HEIGHT * frame units wide in
-		// this space, centred.
-		const float frameWidth = (float)SCREEN_HEIGHT * frame;
-		const float bar = ( virtualWidth - frameWidth ) * 0.5f;
+		// Bars at the sides. The frame is as wide as the space is tall, times
+		// the frame's own shape, centred.
+		const float frameWidth = spaceH * frame;
+		const float bar = ( spaceW - frameWidth ) * 0.5f;
 
-		re.DrawStretchPic( 0, 0, bar, SCREEN_HEIGHT, 0, 0, 0, 0, cls.whiteShader );
-		re.DrawStretchPic( virtualWidth - bar, 0, bar, SCREEN_HEIGHT,
+		re.DrawStretchPic( 0, 0, bar, spaceH, 0, 0, 0, 0, cls.whiteShader );
+		re.DrawStretchPic( spaceW - bar, 0, bar, spaceH,
 			0, 0, 0, 0, cls.whiteShader );
 	} else {
 		// Bars top and bottom.
-		const float frameHeight = virtualWidth / frame;
-		const float bar = ( (float)SCREEN_HEIGHT - frameHeight ) * 0.5f;
+		const float frameHeight = spaceW / frame;
+		const float bar = ( spaceH - frameHeight ) * 0.5f;
 
-		re.DrawStretchPic( 0, 0, virtualWidth, bar, 0, 0, 0, 0, cls.whiteShader );
-		re.DrawStretchPic( 0, (float)SCREEN_HEIGHT - bar, virtualWidth, bar,
+		re.DrawStretchPic( 0, 0, spaceW, bar, 0, 0, 0, 0, cls.whiteShader );
+		re.DrawStretchPic( 0, spaceH - bar, spaceW, bar,
 			0, 0, 0, 0, cls.whiteShader );
 	}
 

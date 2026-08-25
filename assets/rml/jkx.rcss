@@ -31,3 +31,109 @@ span, em, strong
 {
 	display: inline;
 }
+
+/* THE SHELL: a backdrop that reaches the monitor's edge and content that does
+ * not.
+ *
+ * Two boxes, and the point of the change is that they are two.
+ *
+ * body is the SPACE. It is as wide as the window, whatever shape the window is,
+ * because the context is created at the size of SPACE2D_SCREEN - see the note
+ * on RML_DESIGN_H in cl_rml.cpp. A background on it covers the screen. This is
+ * where a blur goes when there is one.
+ *
+ * #stage is the DESIGN BOX, 16:9, centred, and everything a person reads lives
+ * in it. Sized in vh so it follows the window without a line of code: 177.78vh
+ * is sixteen ninths of the height, which is 16:9 by construction on any monitor
+ * wider than that. The media query is the other case - a 4:3 or 16:10 screen,
+ * where the box runs out of width first and has to be sized from that instead.
+ *
+ * Centred with flex rather than with auto margins, because auto margins centre
+ * one axis and the box needs both.
+ *
+ * WHY 16:9 AND NOT THE WINDOW. A row of text laid across 21:9 is a row nobody
+ * can read: the eye loses the line on the way back. The old interface solved
+ * that by fitting EVERYTHING into 4:3 and painting black beside it, which also
+ * threw away the backdrop. Fixing the content and freeing the backdrop is the
+ * same fix without the black.
+ */
+body
+{
+	width: 100%;
+	height: 100%;
+
+	display: flex;
+	align-items: center;
+	justify-content: center;
+}
+
+div#stage
+{
+	position: relative;
+	width: 177.78vh;
+	height: 100vh;
+	flex: 0 0 auto;
+}
+
+@media (max-aspect-ratio: 16/9)
+{
+	div#stage
+	{
+		width: 100vw;
+		height: 56.25vw;
+	}
+}
+
+/* The old 4:3 page, centred in the stage.
+ *
+ * Every screen written before the stage existed is laid out in 640x480 and its
+ * numbers still mean what they meant, because the design box is 480 units tall
+ * - the same 480 the rest of this engine's 2D uses. So a screen keeps working
+ * unchanged, in the middle, while the backdrop behind it now reaches the edge.
+ *
+ * This is scaffolding, not a design. A screen that is re-laid for 16:9 drops
+ * #page and puts its content straight in #stage; when the last one has, this
+ * rule goes with it.
+ */
+div#page
+{
+	position: absolute;
+	top: 0;
+	left: 50%;
+	margin-left: -320dp;
+	width: 640dp;
+	height: 480dp;
+}
+
+/* THE MENU ARRIVES AND LEAVES, rather than appearing and vanishing.
+ *
+ * A screen that is opaque - and they are opaque now, because a translucent one
+ * over an unblurred scene reads as a bug rather than as depth - cuts to black
+ * in one frame when it opens. A fade costs nothing and is the difference
+ * between a menu and a hard cut.
+ *
+ * Two halves. Coming IN is an animation and runs by itself when the document is
+ * shown. Going OUT cannot be: the document has to still exist while it fades,
+ * and RmlUi has no exit animation - so the client sets opacity to zero, a
+ * transition carries it, and the close happens when it has finished.
+ *
+ * ONLY THE SHAPE IS HERE. The duration is not, and neither is the animation
+ * property: cl_rml.cpp sets both on the document, from cl_rmlFade, because the
+ * client has to know the number anyway - it decides when the faded-out document
+ * is destroyed - and the same duration written in two files is a pair that
+ * disagrees the first time one of them moves.
+ *
+ * Not on the console either way. It has a drawer of its own, timed in the
+ * client against Con_DisplayFrac, and a second fade over the top of it would be
+ * two animations arguing about the same opening.
+ */
+@keyframes jkx-fade-in
+{
+	from { opacity: 0; }
+	to   { opacity: 1; }
+}
+
+body
+{
+	opacity: 1;
+}

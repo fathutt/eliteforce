@@ -8,6 +8,13 @@
 			width: 100%;
 			height: 100%;
 
+			/* NOT THE SHARED FADE. The console has a drawer of its own, timed
+			   in the client against Con_DisplayFrac, and it is the drawer that
+			   says how far open this is. A second fade over the top of it would
+			   be two animations arguing about the same opening. */
+			animation: none;
+			transition: none;
+
 			font-family: ergoec;
 
 			/* The size is set from the client, in real pixels, because the
@@ -36,7 +43,7 @@
 			right: 0;
 			height: 50%;
 			background-color: #0b0f14f0;
-			border-bottom-width: 1px;
+			border-bottom-width: 1dp;
 			border-color: #3c4650;
 
 			/* The panel slides, so its height is whatever the console's
@@ -50,10 +57,10 @@
 		div#scrollback
 		{
 			position: absolute;
-			left: 8px;
-			right: 8px;
-			top: 6px;
-			bottom: 22px;
+			left: 8dp;
+			right: 8dp;
+			top: 6dp;
+			bottom: 22dp;
 			overflow: hidden;
 		}
 
@@ -75,10 +82,10 @@
 		div#input
 		{
 			position: absolute;
-			left: 8px;
-			right: 8px;
-			bottom: 4px;
-			height: 16px;
+			left: 8dp;
+			right: 8dp;
+			bottom: 4dp;
+			height: 16dp;
 			color: #ffffff;
 		}
 
@@ -112,7 +119,7 @@
 			   beside CON_RML_PANEL_PIXELS. */
 			padding: 0.4em;
 			background-color: #0b0f14f0;
-			border-left-width: 1px;
+			border-left-width: 1dp;
 			border-color: #3c4650;
 			overflow: hidden;
 		}
@@ -121,23 +128,23 @@
 		{
 			font-size: 1.15em;
 			color: #66ccff;
-			margin-bottom: 4px;
+			margin-bottom: 4dp;
 		}
 
 		/* The tab strip. Built from the same table the rows come from, so a
 		   setting under a new heading brings its own tab with it. */
 		div#tabs
 		{
-			margin-bottom: 5px;
+			margin-bottom: 5dp;
 		}
 
 		div.tab
 		{
 			display: inline-block;
-			padding: 1px 5px 1px 5px;
-			margin-right: 2px;
+			padding: 1dp 5dp 1dp 5dp;
+			margin-right: 2dp;
 			color: #6b7684;
-			border-bottom-width: 2px;
+			border-bottom-width: 2dp;
 			border-color: #1a2028;
 		}
 
@@ -154,7 +161,7 @@
 
 		div.row
 		{
-			margin-bottom: 1px;
+			margin-bottom: 1dp;
 		}
 
 		span.name
@@ -169,8 +176,8 @@
 
 		div.opt
 		{
-			margin-bottom: 1px;
-			padding: 1px 2px 1px 2px;
+			margin-bottom: 1dp;
+			padding: 1dp 2dp 1dp 2dp;
 		}
 
 		div.opt:hover
@@ -181,7 +188,7 @@
 
 		div#footnote
 		{
-			margin-top: 4px;
+			margin-top: 4dp;
 			font-size: 0.85em;
 			color: #6b7684;
 		}

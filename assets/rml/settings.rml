@@ -13,29 +13,29 @@
 			height: 100%;
 
 			font-family: ergoec;
-			font-size: 14px;
+			font-size: 14dp;
 			color: #d8d8d8;
 
 			/* Not opaque. A settings screen that hides what it is changing is
 			   a settings screen somebody has to close to see the effect of,
 			   and every one of these settings is a picture. */
-			background-color: #060a10d0;
+			background-color: #060a10;
 		}
 
 		div#frame
 		{
 			position: absolute;
-			left: 80px;
-			top: 40px;
-			width: 480px;
-			height: 400px;
+			left: 80dp;
+			top: 40dp;
+			width: 480dp;
+			height: 400dp;
 		}
 
 		div#title
 		{
-			font-size: 20px;
+			font-size: 20dp;
 			color: #66ccff;
-			margin-bottom: 8px;
+			margin-bottom: 8dp;
 		}
 
 		/* The list is taller than the space for it, on purpose. Retail screens
@@ -49,7 +49,7 @@
 			   EIGHT units wide with every row wrapped onto two lines - which
 			   is not a layout anybody would describe as scrolling. */
 			width: 100%;
-			height: 200px;
+			height: 200dp;
 			overflow-y: auto;
 		}
 
@@ -61,7 +61,7 @@
 		   not an invisible scrollbar. */
 		scrollbarvertical
 		{
-			width: 8px;
+			width: 8dp;
 		}
 
 		scrollbarvertical slidertrack
@@ -71,8 +71,8 @@
 
 		scrollbarvertical sliderbar
 		{
-			width: 8px;
-			min-height: 20px;
+			width: 8dp;
+			min-height: 20dp;
 			background-color: #3c4650;
 		}
 
@@ -81,20 +81,20 @@
 		scrollbarvertical sliderarrowdec,
 		scrollbarvertical sliderarrowinc
 		{
-			height: 0px;
+			height: 0dp;
 		}
 
 		div.group
 		{
-			margin-top: 6px;
-			margin-bottom: 2px;
-			font-size: 12px;
+			margin-top: 6dp;
+			margin-bottom: 2dp;
+			font-size: 12dp;
 			color: #6b7684;
 		}
 
 		div.opt
 		{
-			padding: 1px 4px 1px 4px;
+			padding: 1dp 4dp 1dp 4dp;
 		}
 
 		div.opt:hover
@@ -134,7 +134,7 @@
 		span.name
 		{
 			display: inline-block;
-			width: 150px;
+			width: 150dp;
 		}
 
 		span.value
@@ -144,27 +144,31 @@
 
 		div#footnote
 		{
-			margin-top: 10px;
-			font-size: 12px;
+			margin-top: 10dp;
+			font-size: 12dp;
 			color: #6b7684;
 		}
 	</style>
 </head>
 <body>
-	<div id="frame">
-		<div id="title">Settings</div>
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Settings</div>
 
-		<!-- Filled by the client from the table in cl_options.cpp. The list of
-		     settings is code because it is a list of cvars; the shape and the
-		     colours of a row are style, and style is what an asset is for. -->
-		<div id="groups"></div>
+			<!-- Filled by the client from the table in cl_options.cpp. The list of
+			     settings is code because it is a list of cvars; the shape and the
+			     colours of a row are style, and style is what an asset is for. -->
+			<div id="groups"></div>
 
-		<!-- Back, by the id the client watches for. Escape does the same
-		     thing; a screen with no way out that a pointer can reach is a
-		     screen somebody gets stuck on. -->
-		<div class="opt" id="back">Back</div>
+			<!-- Back, by the id the client watches for. Escape does the same
+			     thing; a screen with no way out that a pointer can reach is a
+			     screen somebody gets stuck on. -->
+			<div class="opt" id="back">Back</div>
 
-		<div id="footnote">* needs vid_restart</div>
-	</div>
+			<div id="footnote">* needs vid_restart</div>
+		</div>
+</div>
+</div>
 </body>
 </rml>

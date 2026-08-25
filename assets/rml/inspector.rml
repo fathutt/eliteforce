@@ -4,7 +4,7 @@
 	<title>JKX inspector</title>
 	<style>
 		/* The body has to be given the size of the context explicitly.
-		   Without it "right: 8px" on the panel below resolves against a
+		   Without it "right: 8dp" on the panel below resolves against a
 		   containing block of no width and puts the panel at minus two hundred
 		   - which draws it off the left edge of the frame, and reads as the 2D
 		   mapping being wrong rather than as a missing rule. Measured: the
@@ -15,7 +15,7 @@
 			height: 100%;
 
 			font-family: ergoec;
-			font-size: 12px;
+			font-size: 12dp;
 			color: #d8d8d8;
 		}
 
@@ -24,25 +24,25 @@
 		div#panel
 		{
 			position: absolute;
-			right: 8px;
-			top: 8px;
-			width: 190px;
-			padding: 6px;
+			right: 8dp;
+			top: 8dp;
+			width: 190dp;
+			padding: 6dp;
 			background-color: #101418e0;
-			border-width: 1px;
+			border-width: 1dp;
 			border-color: #3c4650;
 		}
 
 		div#title
 		{
-			font-size: 14px;
+			font-size: 14dp;
 			color: #66ccff;
-			margin-bottom: 4px;
+			margin-bottom: 4dp;
 		}
 
 		div.row
 		{
-			margin-bottom: 1px;
+			margin-bottom: 1dp;
 		}
 
 		span.name
@@ -61,8 +61,8 @@
 		   and conclude the interface is broken. */
 		div.opt
 		{
-			margin-bottom: 1px;
-			padding: 1px 2px 1px 2px;
+			margin-bottom: 1dp;
+			padding: 1dp 2dp 1dp 2dp;
 		}
 
 		div.opt:hover
@@ -73,8 +73,8 @@
 
 		div#footnote
 		{
-			margin-top: 4px;
-			font-size: 10px;
+			margin-top: 4dp;
+			font-size: 10dp;
 			color: #6b7684;
 		}
 	</style>

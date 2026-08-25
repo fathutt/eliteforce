@@ -688,6 +688,10 @@ def write_rcss(path, sheets):
         out.append("")
 
         for icon in icons:
+            # px and not dp, and the difference matters to a reader rather
+            # than to RmlUi: these four numbers are texels of the sheet, not
+            # lengths on the screen. RmlUi reads the number and ignores the
+            # unit here, so dp would parse and would say something false.
             out.append("\t%s: %dpx %dpx %dpx %dpx;"
                        % (icon["name"], icon["x"], icon["y"], icon["w"], icon["h"]))
 

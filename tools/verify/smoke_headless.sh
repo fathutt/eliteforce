@@ -3236,8 +3236,31 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # naming the document, because "can this screen be got to" is a
         # separate question from "does this screen work" and only one of them
         # was being asked.
+        # THE SCREEN ARRIVES, rather than appearing. And it is caught in
+        # flight, which needs the fade slowed down first.
+        #
+        # 1600 milliseconds is not a taste: it is the only way this can be
+        # asserted without knowing how long a frame takes. At the shipped 120 a
+        # sample two frames in lands anywhere between "not started" and "over",
+        # depending on what else the machine is doing - the third check this
+        # week that would have reported machine load rather than a defect.
+        # Slowed down, five frames is a fifth of the way through even if every
+        # frame takes fifty times as long as it should.
+        #
+        # Sampled TWICE for the same reason the mouse owner is: one number
+        # proves nothing. Mid-flight has to be under one and settled has to be
+        # exactly one, and a fade that never runs gives one twice.
+        echo "set cl_rmlFade 1600"
         echo "set cl_rmlMenu rml/main.rml"
-        echo "wait 40"
+        echo "wait 5"
+        echo "inspector_style body opacity"
+        # 180 frames, and the number is bounded from BELOW by real time rather
+        # than by frames: the animation is driven by the clock, so what has to
+        # be waited out is 1600 milliseconds and not any count. Measured at 60 -
+        # about a second - it was still at 0.986 and this check fired, which is
+        # the check doing exactly its job on a fade that had not finished.
+        echo "wait 180"
+        echo "inspector_style body opacity"
 
         # WHICH main.rml. One binary runs two games whose menus differ, and the
         # document is chosen by the file that exists: rml/<game>/main.rml if
@@ -3256,7 +3279,23 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect goto_settings"
         echo "inspector_rect frame"
         echo "inspector_click goto_settings"
-        echo "wait 40"
+
+        # LONG, and it is the fade being waited out rather than a slow machine.
+        #
+        # This click closes main.rml and opens the settings screen, and the fade
+        # is still turned up to 1600 milliseconds at this point on purpose: the
+        # close of main.rml is the ONLY fade-out this lane can measure, because
+        # every later one happens after the setting goes back to nothing. Out
+        # and in is 3200 milliseconds of screen before the settings rows are
+        # there to be asked about.
+        echo "wait 260"
+
+        # And back to no fade for the rest of the lane, which measures screens
+        # rather than arrivals and would otherwise spend three seconds on every
+        # navigation in it.
+        echo "set cl_rmlFade 0"
+        echo "wait 20"
+
         echo "inspector_rect groups"
         echo "inspector_rect opt_r_shadowMap"
         echo "inspector_rect opt_r_shadowMapPCF"
@@ -4533,25 +4572,41 @@ that does not rebuild it changes nothing for the player"
 # 0.21,0.19,0.79,0.24 by hand works exactly once, and the next person to move a
 # row gets a failure that names pixels instead of the row that moved.
 #
-# The mapping is the bench's own geometry and is arithmetic, not measurement:
-# the document is 640x480, the window is 1280x720, so the fitted frame is 1.5
-# times the document and sits at x = (1280 - 960) / 2.
+# THE CONTEXT'S SIZE IS READ FROM THE LOG, not written down here.
+#
+# This used to be arithmetic: the document is 640x480, the window is 1280x720,
+# so the frame is 1.5 times the document and sits at x = (1280 - 960) / 2. Every
+# term of that was true and the whole of it stopped being true the day the
+# interface was laid out in the window's shape instead of a 4:3 picture inside
+# it - and it failed by reporting that a click had changed pixels a hundred and
+# fifty across from the row it clicked, which reads as a redraw bug.
+#
+# The engine prints "RmlUi: context WxH, window WxH" whenever either moves, so
+# the mapping is now a measurement of the run rather than a belief about it, and
+# there is no offset left to get wrong: the context covers the window.
 doc_box() {
-    python3 - "$1" "$2" "$3" "$4" "${5:-2}" <<'PYEOF'
+    python3 - "$1" "$2" "$3" "$4" "${5:-2}" "$(
+        sed -n 's/.*RmlUi: context \([0-9]*\)x\([0-9]*\), window \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p' \
+            "$RUN/run.log" | tail -1 )" <<'PYEOF'
 import sys
 
 x, y, w, h, slack = (float(v) for v in sys.argv[1:6])
 
-WINDOW_W, WINDOW_H = 1280.0, 720.0
-DOC_W, DOC_H = 640.0, 480.0
+geom = sys.argv[6].split() if len(sys.argv) > 6 else []
 
-scale = WINDOW_H / DOC_H
-left = ( WINDOW_W - DOC_W * scale ) / 2.0
+if len(geom) != 4:
+    raise SystemExit("the engine never said how big its RmlUi context is, so no "
+                     "element rectangle can be turned into a place on the frame")
 
-x0 = ( left + ( x - slack ) * scale ) / WINDOW_W
-x1 = ( left + ( x + w + slack ) * scale ) / WINDOW_W
-y0 = ( y - slack ) * scale / WINDOW_H
-y1 = ( y + h + slack ) * scale / WINDOW_H
+DOC_W, DOC_H, WINDOW_W, WINDOW_H = (float(v) for v in geom)
+
+sx = WINDOW_W / DOC_W
+sy = WINDOW_H / DOC_H
+
+x0 = ( x - slack ) * sx / WINDOW_W
+x1 = ( x + w + slack ) * sx / WINDOW_W
+y0 = ( y - slack ) * sy / WINDOW_H
+y1 = ( y + h + slack ) * sy / WINDOW_H
 
 print( "%.4f,%.4f,%.4f,%.4f" % ( max( 0.0, x0 ), max( 0.0, y0 ),
     min( 1.0, x1 ), min( 1.0, y1 ) ) )
@@ -4826,14 +4881,29 @@ same white as the panel - which is what it was before it was an arrow, and what 
 made the console look as though it had stopped taking the mouse"
     fi
 
-    # Every tab inside the frame. The document is laid out in 640x480, so a box
-    # whose right edge is past 640 is off the screen - which is exactly what a
-    # drawer that stopped halfway produced, and what no screenshot could show
-    # because the missing tab looked like a missing entry in a list.
+    # Every tab inside the screen. A box whose right edge is past the context is
+    # off the screen - which is exactly what a drawer that stopped halfway
+    # produced, and what no screenshot could show because the missing tab looked
+    # like a missing entry in a list.
+    #
+    # THE WIDTH IS READ, not written down. It used to be the literal 640 the
+    # documents were laid out in, and that stopped being the interface's width
+    # the day the context became the shape of the window: on the bench it is 853
+    # now, and every tab of a full-width console panel was reported as having
+    # overshot a screen it was comfortably inside.
+    CTXW=$(sed -n 's/.*RmlUi: context \([0-9]*\)x[0-9]*,.*/\1/p' "$RUN/run.log" | tail -1)
+
+    if [ -z "$CTXW" ]; then
+        report "the engine never said how wide its RmlUi context is, so nothing \
+was checked about whether the settings drawer fits on the screen"
+        CTXW=0
+    fi
+
     while read -r x w; do
         [ -n "$x" ] || continue
-        if [ $(( x + w )) -gt 640 ]; then
-            report "a tab of the settings drawer sits at $x and is $w wide, which ends past the 640 the document is laid out in - the drawer has not come all the way in"
+        [ "$CTXW" -gt 0 ] || continue
+        if [ $(( x + w )) -gt "$CTXW" ]; then
+            report "a tab of the settings drawer sits at $x and is $w wide, which ends past the $CTXW the interface is laid out in - the drawer has not come all the way in"
         fi
     done <<EOF
 $(sed -n 's/.*inspector_rect: tab_[0-9]* at \([0-9]*\),[0-9]* \([0-9]*\)x[0-9]*.*/\1 \2/p' "$RUN/run.log")
@@ -4955,12 +5025,22 @@ fi
 # built-in document of two boxes and a line of text and looks for all three in
 # the picture.
 #
-# The numbers are arithmetic, not observations. The document lays out in the
-# 640x480 virtual screen; the bench window is 1280x720, so the fitted frame is
-# 960x720 at x 160 and the scale is 720/480 = 1.5. A box declared 120x60 is
-# therefore 180x90 = 16200 pixels, and its centre is at
-# ( 160 + 100*1.5 ) / 1280 = 0.242 across and 70*1.5 / 720 = 0.146 down. Both
-# came back exactly.
+# The numbers are arithmetic, not observations, and the arithmetic changed the
+# day the interface stopped being a 4:3 picture inside the window.
+#
+# It was: the document lays out in 640x480, the bench window is 1280x720, so the
+# fitted frame is 960x720 at x 160 and the scale is 1.5. It is now: the document
+# lays out in the window's own shape, 853x480 on this bench, and the scale is
+# still 1.5 - but there is no 160 to add any more, because there is no frame to
+# be inside of. Everything is 160 pixels further left, and this lane said so.
+#
+# A box declared 120x60 is therefore 180x90 = 16200 pixels, unchanged, and its
+# centre is at 100*1.5 / 1280 = 0.117 across and 70*1.5 / 720 = 0.146 down.
+#
+# The document is NOT wrapped in the 16:9 stage the menu screens use, and that
+# is deliberate: what this lane measures is a box landing where its own left and
+# top say it should, in the context, with nothing in between. A stage would put
+# a second piece of arithmetic between the declaration and the pixel.
 #
 # The green box is 200x40 = 300x60 = 18000 by the same arithmetic and measures
 # 17340, and the missing 660 are the text drawn on top of it - which is why the
@@ -4977,7 +5057,7 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
             report "the document's first box is not in the frame at its arithmetic size, \
 so the render interface drew nothing or drew it at the wrong scale"
         fi
-        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "255,0,255@0.20,0.10,0.29,0.19"; then
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "255,0,255@0.08,0.10,0.17,0.19"; then
             report "the document's first box is in the frame but not where its position says"
         fi
         if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "0,255,102:17000"; then
@@ -4989,7 +5069,7 @@ so the render interface drew nothing or drew it at the wrong scale"
             report "the document's text is not in the frame, so the font engine produced \
 no glyphs or the render interface dropped their mesh"
         fi
-        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "51,204,255@0.17,0.24,0.41,0.34"; then
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "51,204,255@0.04,0.24,0.29,0.34"; then
             report "the document's text is in the frame but not inside the box it belongs to"
         fi
     fi
@@ -5066,8 +5146,22 @@ if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     # right place. Asserting sameness outright would need the old cursor turned
     # off, and a switch that exists only so a test can pass is worth less than a
     # number that says which 5184 pixels those are.
+    #
+    # AND A ONE-PIXEL SEAM AT EVERY EDGE, which is not the converter's either
+    # and did not exist until the interface stopped being a 4:3 picture.
+    #
+    # The old menu is laid out in 640 units mapped onto 960 pixels - exactly 1.5
+    # each - and the document is laid out in the window's own space, 853 units
+    # onto 1280, which is 1.50059. The two cannot be made to agree: 1280 divided
+    # by 853 is not 1.5, and RmlUi's context is an integer number of units. So
+    # every edge in the frame lands on a different side of one pixel and that
+    # column differs.
+    #
+    # Measured: 2424 runs of width one, and 72 runs of width seventy-two. The
+    # seventy-twos are the cursor. --min-run 2 drops the ones and leaves 5184,
+    # which is the number this check has always wanted.
     elif ! python3 "$HERE/tga_diff_where.py" "$MENU_OLD" "$MENU_NEW" \
-            0.13,0.03,0.18,0.08 5000 5400; then
+            0.13,0.03,0.18,0.08 5000 5400 --min-run 2; then
         report "the converted document draws a different picture from the menu it came \
 from, and the difference is not just the old menu's mouse cursor"
     fi
@@ -5377,6 +5471,65 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # about routing: the first about cl_keys.cpp, the second about a screen
     # nobody has to name on the command line.
     require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
+
+    # AND IT LEFT THE SAME WAY, which is the half no frame can show.
+    #
+    # An instant close and a finished fade produce the SAME picture - the screen
+    # is gone in both - so the only difference is how long the document went on
+    # existing, and the engine says. The floor is most of the duration rather
+    # than all of it because the close happens on the first frame past the
+    # deadline and a frame is not free.
+    #
+    # rml/main.rml is the screen this measures because it is the one the lane
+    # leaves by name, at 1600 milliseconds, before turning the fade off.
+    LEFT=$(sed -n 's/.*RmlUi: rml\/main.rml closed after \([0-9]*\) ms.*/\1/p' \
+        "$RUN/run.log" | head -1)
+
+    if [ -z "$LEFT" ]; then
+        report "no screen was ever reported as closed, so nothing was measured \
+about the menu fading out - a close that destroys the document on the spot \
+prints nothing and looks identical in every frame"
+    elif [ "$LEFT" -lt 1400 ]; then
+        report "the menu was destroyed $LEFT ms after it was asked to go, and \
+the fade it was given is 1600 - it is being closed part way through, which on a \
+screen that is opaque is a cut with extra steps"
+    else
+        echo "  the menu left over $LEFT ms rather than in one frame"
+    fi
+
+    # THE SCREEN FADED IN, measured rather than believed.
+    #
+    # This is a check against a SILENT ZERO, which is the failure mode of every
+    # effect declared in a style sheet: RmlUi parses an animation it cannot run,
+    # says nothing, and the frame looks like a frame. The opacity is read out of
+    # the live document twice - five frames after the screen was asked for, and
+    # again once it has settled - and the two have to differ.
+    #
+    # The settled one has to be exactly 1. A fade that ended early, or an
+    # animation with the wrong fill, leaves a screen permanently dimmer than it
+    # should be, and nothing else here would notice.
+    FADE_MID=$(sed -n 's/.*inspector_style: body opacity is \([0-9.]*\).*/\1/p' \
+        "$RUN/run.log" | head -1)
+    FADE_END=$(sed -n 's/.*inspector_style: body opacity is \([0-9.]*\).*/\1/p' \
+        "$RUN/run.log" | sed -n '2p')
+
+    if [ -z "$FADE_MID" ] || [ -z "$FADE_END" ]; then
+        report "the screen never answered what its opacity was, so nothing was \
+measured about the menu fading in"
+    else
+        if ! python3 -c "import sys; sys.exit(0 if float('$FADE_MID') < 0.98 else 1)"; then
+            report "five frames into a 1600ms fade the screen was already at \
+$FADE_MID - it is not fading in at all, which is what a style sheet declaring an \
+animation the library never runs looks like"
+        fi
+
+        if ! python3 -c "import sys; sys.exit(0 if abs(float('$FADE_END') - 1.0) < 0.01 else 1)"; then
+            report "after the fade the screen sits at $FADE_END rather than 1 - \
+it is permanently dimmer than it was drawn to be"
+        fi
+
+        echo "  the menu faded in: $FADE_MID five frames in, $FADE_END settled"
+    fi
 
     # THE POINTER WAS HANDED BACK, asked at three moments whose answers are all
     # different.

@@ -2394,6 +2394,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	re.LAGoggles                              = RE_LAGoggles;
 	re.Scissor                                = RE_Scissor;
 	re.Set2DSpace                             = RE_Set2DSpace;
+	re.Get2DSpace                             = RE_Get2DSpace;
 
 	// Draw images for cinematic rendering, pass as 32 bit rgba
 	re.DrawStretchRaw                         = RE_StretchRaw;
