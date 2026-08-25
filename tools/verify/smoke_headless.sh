@@ -3829,9 +3829,39 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "wait 40"
         echo "cam_disable"
         echo "wait 20"
+
+        # AND THE NEW SCREEN MAY NOT OPEN OVER A SCENE THE GAME IS DIRECTING.
+        #
+        # The camera is turned back on for this rather than the test being done
+        # above, because escape during a cutscene MEANS SKIP IT: asked in the
+        # middle of the block it would end the scene the hold checks are
+        # measuring. Here there is nothing left to skip.
+        #
+        # Both halves, and the second is the one that makes the first mean
+        # anything: a client where escape never opens the screen in a map passes
+        # "it did not open during the camera" every time.
+        echo "cam_enable"
+        echo "wait 30"
+        echo "set cl_rmlEscape 1"
+        echo "wait 10"
+        echo "inspector_key escape"
+        echo "wait 40"
+        echo "echo JKX CUT MENU PROBE"
+        echo "inspector_rect goto_load"
+        echo "wait 10"
+        echo "cam_disable"
+        echo "wait 40"
+        echo "inspector_key escape"
+        echo "wait 40"
+        echo "inspector_rect goto_load"
+        echo "wait 10"
+        echo "inspector_key escape"
+        echo "wait 40"
+        echo "set cl_rmlEscape 0"
+        echo "wait 20"
     } > "$RUN/base/jkx_cutscene.cfg"
 
-    INMAP_STEP+=( +wait 20 +exec jkx_cutscene.cfg +wait 240 )
+    INMAP_STEP+=( +wait 20 +exec jkx_cutscene.cfg +wait 400 )
 fi
 
 if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
@@ -5853,6 +5883,21 @@ it is permanently dimmer than it was drawn to be"
     require 'mouse: the old interface has it, pointer wanted: yes'
     require 'mouse: the game has it, pointer wanted: no'
 
+    # AND THE GAME STOPPED WHILE THE SCREEN WAS UP, and started again when it
+    # went.
+    #
+    # The old interface has paused for "ingame" and "datapad" since 2002 and the
+    # new one never did: opening the pause menu did not pause, so a person
+    # reading their objectives could be killed while reading them. It got worse
+    # the morning a screen learned to say it covers the window, because then the
+    # world was not drawn either - running, invisible, behind an opaque menu.
+    #
+    # BOTH LINES, because either alone passes on a broken client: one that never
+    # pauses gives the second without the first, and one that never lets go
+    # gives the first without the second.
+    require 'RmlUi: the game is paused'
+    require 'RmlUi: the game is running'
+
     # The save screen wrote a file, into a slot it chose itself.
     #
     # jkx01 and jkx02 are the first two free numbered slots on a fixture that
@@ -6491,6 +6536,36 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         report "the short press never happened, so nothing here was checked"
     elif [ -n "$SKIP_LINE" ] && [ "$SKIP_LINE" -lt "$TAP_LINE" ]; then
         report "a press shorter than cl_cinematicSkipHold ended the cutscene, which is the behaviour this replaces"
+    fi
+
+    if [ "$SHIP_BUILD_DATA" = "1" ]; then
+        # THE PAUSE SCREEN DOES NOT OPEN OVER A CUTSCENE, and does the moment
+        # the cutscene ends.
+        #
+        # The old interface has had this rule since 2002; the new one did not,
+        # and a menu over a scene the game is directing is a menu that stops the
+        # scene it is over. Escape during a cutscene means SKIP, and it still
+        # does - what the guard changes is only which of the two the key reaches.
+        #
+        # Both lines, and the second is what makes the first mean anything: a
+        # client where escape never opens the screen in a map passes "it did not
+        # open during the camera" every single time.
+        # ASKED IMMEDIATELY AFTER A MARKER, and the answer is the next line.
+        #
+        # "no document is up" is what the inspector says when nothing is open,
+        # and on its own it is too ordinary a sentence to require: any lane that
+        # probes an element before opening a screen prints it. Pinned to the
+        # line after the marker it says exactly one thing - at THAT moment,
+        # inside the camera, right after escape, nothing was open.
+        CAM_PROBE=$( grep -A 1 "JKX CUT MENU PROBE" "$RUN/run.log" | tail -1 )
+
+        case "$CAM_PROBE" in
+            *"no document is up"* ) ;;
+            "" ) report "the cutscene probe never ran, so nothing here was checked" ;;
+            * ) report "escape during a cutscene opened the new screen: $CAM_PROBE" ;;
+        esac
+
+        require 'inspector_rect: goto_load at'
     fi
 fi
 

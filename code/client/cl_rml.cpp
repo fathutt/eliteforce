@@ -41,6 +41,11 @@ Foundation.
 #include "api/datapad.h"
 #include "cl_options.h"
 #include "cl_binds.h"
+
+// The camera question, from the save system: is the player watching rather than
+// playing. Declared rather than included - the server header is not the
+// client's to reach for, and this is one function.
+extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
 // Where every icon sits on its sheet, written by tools/iconsgen/icons.py in the
 // same run that writes the style sheet RmlUi reads.
 #include "cl_icons.h"
@@ -892,6 +897,9 @@ static void CL_RmlSetDatapadPage( int page );
 // The controls screen's waiting row, and the two functions that move it. See
 // CL_RmlBuildBinds; they are defined below and used by the activation above.
 static int	rml_bindWait = -1;
+
+// Whether the pause is OURS. See the note in CL_RmlFrame.
+static qboolean	rml_paused;
 static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting );
 static void CL_RmlFocusRow( int row );
 
@@ -2541,6 +2549,18 @@ qboolean CL_RmlOpenMenu( qboolean inGame )
 		return qfalse;
 	}
 
+	// NOT DURING A CUTSCENE, which is the same rule the old interface has and
+	// the new one did not.
+	//
+	// SG_GameAllowedToSaveHere( qtrue ) asks only the camera question - it is
+	// the game module's own answer to "is the player watching rather than
+	// playing" - and a menu over a scene the game is directing is a menu that
+	// stops the scene it is over. Escape during a cutscene means skip it, and
+	// it still does: this returns false and cl_keys does what it did before.
+	if ( cls.state != CA_DISCONNECTED && !SG_GameAllowedToSaveHere( qtrue ) ) {
+		return qfalse;
+	}
+
 	// Straight to the cvar rather than through CL_RmlGoto: this is the first
 	// screen, so there is nothing behind it, and a history entry naming the
 	// empty string would make the first escape take two presses.
@@ -2671,6 +2691,13 @@ void CL_RmlRendererLost( void )
 	rml_menu_row = -1;
 	rml_menu_depth = 0;
 	rml_test_shown = qfalse;
+
+	// The pause is not ours any more either. Left set, a renderer restart with a
+	// screen up would leave the game paused and nothing on screen to unpause it.
+	if ( rml_paused ) {
+		rml_paused = qfalse;
+		Cvar_Set( "cl_paused", "0" );
+	}
 
 	// And the space, so the next context is built from a fresh measurement
 	// rather than from the one the old device reported.
@@ -3324,6 +3351,32 @@ void CL_RmlFrame( void )
 	// the next gets the panel without a restart.
 	if ( wantConsole ) {
 		CL_RmlConsole();
+	}
+
+	// AND THE GAME STOPS WHILE A SCREEN IS UP.
+	//
+	// The old interface has done this since 2002 - UI_SetActiveMenu sets
+	// cl_paused for "ingame" and for "datapad" - and the new one never did. So
+	// opening the pause menu did not pause: enemies kept moving, and a person
+	// reading their objectives could be killed while reading them.
+	//
+	// It got worse rather than better when a screen learned to say it covers
+	// the window, because then the world was not drawn either. Running,
+	// invisible, behind an opaque menu is the worst of the three states.
+	//
+	// ONLY WHAT WE SET, we clear. A cinematic pauses, a load pauses, and a menu
+	// that cleared cl_paused on its way out because it happened to be up would
+	// be unpausing something it never paused.
+	{
+		const qboolean want = ( ( rml_menu || rml_menu_closing ) &&
+			cls.state == CA_ACTIVE ) ? qtrue : qfalse;
+
+		if ( want != rml_paused ) {
+			rml_paused = want;
+			Cvar_Set( "cl_paused", want ? "1" : "0" );
+
+			Com_Printf( "RmlUi: the game is %s\n", want ? "paused" : "running" );
+		}
 	}
 
 	// THE WINDOW, not a picture inside it.
