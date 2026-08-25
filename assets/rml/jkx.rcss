@@ -137,3 +137,91 @@ body
 {
 	opacity: 1;
 }
+
+/* THE FOUR CONTROLS, and the rule that binds them: one row shape, the value in
+ * the same column on every row, and the same keys everywhere - up and down move
+ * between rows, left and right move within one, whatever is in it.
+ *
+ * That rule is worth more than any of the shapes. An interface where a key does
+ * one thing on one row and something else on the next is one people stop
+ * trusting, however good each row looks on its own.
+ */
+
+/* A stepper's arrows. Dead at the end of the list rather than absent: the gap
+ * where an arrow used to be is a layout shift, and a dim arrow says "this is as
+ * far as it goes" where nothing says anything. */
+span.step
+{
+	color: #6b7684;
+	padding: 0dp 4dp 0dp 4dp;
+}
+
+span.step:hover
+{
+	color: #ffffff;
+	background-color: #23303c;
+}
+
+/* A switch. Two boxes and a class - the track is the element the client gives
+ * an id to, and the knob inside it moves when the value does.
+ *
+ * Sized in dp against the row's own height rather than in ems: a switch that
+ * grows with the font grows into the row above it. */
+span.track
+{
+	display: inline-block;
+	width: 26dp;
+	height: 12dp;
+	background-color: #2a3440;
+	border-width: 1dp;
+	border-color: #3c4650;
+}
+
+/* A gap after the switch, so the value's name is not welded to it. */
+span.track
+{
+	margin-right: 6dp;
+}
+
+span.track span.knob
+{
+	display: inline-block;
+	width: 10dp;
+	height: 10dp;
+	margin-left: 1dp;
+	margin-top: 1dp;
+	background-color: #6b7684;
+}
+
+/* On. The knob moves to the far side and the track lights, so the state is
+ * legible from the shape alone and from the colour alone - one of the two is
+ * enough for anybody who cannot use the other. */
+span.track.on
+{
+	background-color: #1d5c8a;
+	border-color: #3f8fc7;
+}
+
+span.track.on span.knob
+{
+	margin-left: 14dp;
+	background-color: #ffffff;
+}
+
+span.track:hover
+{
+	border-color: #66ccff;
+}
+
+/* As far as it goes. Dim rather than gone: an arrow that disappears takes its
+ * width with it and the value beside it jumps. */
+span.step.dead
+{
+	color: #38414c;
+}
+
+span.step.dead:hover
+{
+	color: #38414c;
+	background-color: transparent;
+}

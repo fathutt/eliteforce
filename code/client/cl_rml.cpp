@@ -508,6 +508,7 @@ static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char
 // and not of how it was reached. Two copies of this list is how a screen ends up
 // doing one thing to the mouse and another to the keyboard.
 static void CL_RmlActivate( const char *id );
+static void CL_RmlFocusById( const char *id );
 
 // The rows of the document that is up, in the order they are drawn.
 //
@@ -662,6 +663,18 @@ public:
 			const Rml::String id = element->GetId();
 
 			if ( !id.empty() ) {
+				// ONE FOCUS, shared by the pointer and the keyboard.
+				//
+				// Clicking a row used to leave the keyboard where it was, so
+				// the next arrow press started somewhere the person was not
+				// looking. Two cursors on one screen is the defect; which of
+				// them moved last is not a distinction anybody makes.
+				//
+				// Rows only. An arrow or a switch inside a row is not a row -
+				// it has an id so that a click knows what it hit, not so that
+				// the keyboard can land on it - and focusing one would take the
+				// focus off the row it belongs to.
+				CL_RmlFocusById( id.c_str() );
 				CL_RmlActivate( id.c_str() );
 				return;
 			}
@@ -837,6 +850,62 @@ static void CL_RmlRegisterElements( void )
 // the rows do.
 static void CL_RmlSetDatapadPage( int page );
 
+// The setting a row id names, or NULL. "opt_<cvar>" is the row and the same
+// name with sw_, less_ or more_ in front of it is a part of it.
+static const uiOption_t *CL_RmlOptionFor( const char *cvar )
+{
+	for ( int i = 0; i < UI_OptionCount(); i++ ) {
+		const uiOption_t *opt = UI_OptionAt( i );
+
+		if ( !strcmp( cvar, opt->cvar ) ) {
+			return opt;
+		}
+	}
+
+	return NULL;
+}
+
+/*
+=================
+CL_RmlStepRow
+
+Left or right on the focused row.
+
+A TOGGLE FLIPS EITHER WAY and does not clamp, which is not an exception so much
+as the same rule: clamping exists so that a control can show how far it goes,
+and a switch with two positions has nothing to show. Everything else stops at
+the ends.
+
+The debug view is a range and steps by one in the direction given, which is what
+its two arrows do when they are clicked - so the keyboard and the pointer agree
+about it without either knowing what the other does.
+=================
+*/
+static void CL_RmlStepRow( const char *id, int direction )
+{
+	if ( !strncmp( id, "opt_", 4 ) ) {
+		const uiOption_t *opt = CL_RmlOptionFor( id + 4 );
+
+		if ( !opt ) {
+			return;
+		}
+
+		if ( UI_OptionControl( opt ) == UI_CONTROL_RANGE ) {
+			const int view = Cvar_VariableIntegerValue( "r_debugView" );
+
+			Cvar_Set( "r_debugView", va( "%i", ( view + ( ( direction > 0 ) ? 1 : 22 ) ) % 23 ) );
+			return;
+		}
+
+		if ( UI_OptionControl( opt ) == UI_CONTROL_TOGGLE ) {
+			UI_OptionCycle( opt );
+			return;
+		}
+
+		UI_OptionStep( opt, direction );
+	}
+}
+
 static void CL_RmlActivate( const char *id )
 {
 	if ( !strcmp( id, "back" ) ) {
@@ -979,12 +1048,47 @@ static void CL_RmlActivate( const char *id )
 		return;
 	}
 
-	if ( !strncmp( id, "opt_", 4 ) ) {
-		for ( int i = 0; i < UI_OptionCount(); i++ ) {
-			const uiOption_t *opt = UI_OptionAt( i );
+	// A ROW, AN ARROW, OR A SWITCH, and the three are one lookup.
+	//
+	// "opt_<cvar>" is the row, "less_<cvar>" and "more_<cvar>" are its arrows,
+	// "sw_<cvar>" is a toggle's switch. What each does depends on what kind of
+	// control the setting has, which is derived rather than declared.
+	{
+		const char	*cvar = NULL;
+		int			direction = 0;
 
-			if ( !strcmp( id + 4, opt->cvar ) ) {
-				UI_OptionCycle( opt );
+		if ( !strncmp( id, "opt_", 4 ) ) {
+			cvar = id + 4;
+		} else if ( !strncmp( id, "sw_", 3 ) ) {
+			cvar = id + 3;
+		} else if ( !strncmp( id, "less_", 5 ) ) {
+			cvar = id + 5;
+			direction = -1;
+		} else if ( !strncmp( id, "more_", 5 ) ) {
+			cvar = id + 5;
+			direction = 1;
+		}
+
+		if ( cvar ) {
+			const uiOption_t *opt = CL_RmlOptionFor( cvar );
+
+			if ( opt ) {
+				if ( direction != 0 ) {
+					UI_OptionStep( opt, direction );
+					return;
+				}
+
+				// The row itself, or a switch. A TOGGLE FLIPS - with two values
+				// there is no extent for a wrap to hide, and a switch that
+				// stopped at "off" could never be turned back on by clicking
+				// it. Everything else steps FORWARD AND STOPS, which is the
+				// same rule its right-hand arrow follows: a row at its last
+				// value does nothing, and the dead arrow beside it says why.
+				if ( UI_OptionControl( opt ) == UI_CONTROL_TOGGLE ) {
+					UI_OptionCycle( opt );
+				} else {
+					UI_OptionStep( opt, 1 );
+				}
 				return;
 			}
 		}
@@ -1027,25 +1131,56 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 				UI_GroupLabel( group ) + "</div>";
 		}
 
-		if ( !opt->values ) {
-			// The debug view is a range of twenty-three, not a toggle, so it
-			// gets a pair of steppers instead of a cycle.
+		// WHICH CONTROL, from the values rather than from a column. See the
+		// note in cl_options.h: a setting that gains a third value becomes a
+		// stepper without anybody remembering to say so.
+		const uiControl_t control = UI_OptionControl( opt );
+		const Rml::String name = Rml::String( "<span class=\"name\">" ) +
+			UI_OptionLabel( opt ) + ( opt->latched ? "*" : "" ) + "</span>";
+
+		if ( control == UI_CONTROL_RANGE ) {
+			// The debug view is a range of twenty-three, so it gets a pair of
+			// steppers and no list.
 			// Given an id like the others, so the keyboard can land on it.
-			// Enter does nothing here - there is no cycle to advance - and a
+			// Enter does nothing here - there is no list to advance - and a
 			// row the keyboard skips silently is worse than a row it reaches
 			// and leaves alone: the first reads as a broken keyboard.
-			html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt->cvar +
-				"\"><span class=\"name\">" + UI_OptionLabel( opt ) +
-				" </span><span id=\"dv_prev\">&lt;</span>"
+			html += Rml::String( "<div class=\"opt range\" id=\"opt_" ) + opt->cvar +
+				"\">" + name + "<span class=\"step\" id=\"dv_prev\">&lt;</span>"
 				"<span class=\"value\" id=\"val_" + opt->cvar + "\"> 0 </span>"
-				"<span id=\"dv_next\">&gt;</span></div>";
+				"<span class=\"step\" id=\"dv_next\">&gt;</span></div>";
 			continue;
 		}
 
-		html += Rml::String( "<div class=\"opt\" id=\"opt_" ) + opt->cvar + "\">"
-			"<span class=\"name\">" + UI_OptionLabel( opt ) +
-				( opt->latched ? "* " : " " ) + "</span>"
-			"<span class=\"value\" id=\"val_" + opt->cvar + "\">?</span></div>";
+		if ( control == UI_CONTROL_TOGGLE ) {
+			// A SWITCH, not the word "on". The state is readable without
+			// reading, which is the whole argument for the shape - and the
+			// value's name is still there beside it, because a switch alone
+			// says on and off and some settings mean something else by them.
+			//
+			// The knob is a child of the track and moves by a class, so what
+			// "on" looks like is style rather than markup.
+			html += Rml::String( "<div class=\"opt toggle\" id=\"opt_" ) + opt->cvar +
+				"\">" + name +
+				"<span class=\"track\" id=\"sw_" + opt->cvar + "\">"
+				"<span class=\"knob\"></span></span>"
+				"<span class=\"value\" id=\"val_" + opt->cvar + "\">?</span></div>";
+			continue;
+		}
+
+		// A STEPPER, and both arrows carry the cvar so a click knows which row
+		// and which direction without the listener walking the tree.
+		//
+		// UI_CONTROL_LIST lands here too, deliberately. Nothing in the table
+		// has more than five values, so a list that opens has no user yet and
+		// building one now would be building it against no requirement. The
+		// kind exists so the first setting that needs one arrives to a decision
+		// already made rather than to a fork.
+		html += Rml::String( "<div class=\"opt stepper\" id=\"opt_" ) + opt->cvar + "\">" +
+			name +
+			"<span class=\"step\" id=\"less_" + opt->cvar + "\">&lt;</span>"
+			"<span class=\"value\" id=\"val_" + opt->cvar + "\">?</span>"
+			"<span class=\"step\" id=\"more_" + opt->cvar + "\">&gt;</span></div>";
 	}
 
 	host->SetInnerRML( html );
@@ -1061,8 +1196,9 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, qboolean named )
 	for ( int i = 0; i < UI_OptionCount(); i++ ) {
 		const uiOption_t	*opt = UI_OptionAt( i );
 		const char			*id = va( "val_%s", opt->cvar );
+		const uiControl_t	control = UI_OptionControl( opt );
 
-		if ( !opt->values ) {
+		if ( control == UI_CONTROL_RANGE ) {
 			CL_RmlSetText( doc, id,
 				va( " %s ", Cvar_VariableString( opt->cvar ) ) );
 			continue;
@@ -1071,6 +1207,38 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, qboolean named )
 		CL_RmlSetText( doc, id, named
 			? UI_OptionValueLabel( opt )
 			: Cvar_VariableString( opt->cvar ) );
+
+		// THE SHAPE OF THE CONTROL FOLLOWS THE VALUE, and it is set here rather
+		// than when the row is built because the value moves and the row does
+		// not get rebuilt: a switch drawn once at "off" would stay off-looking
+		// for as long as the screen is up.
+		if ( control == UI_CONTROL_TOGGLE ) {
+			Rml::Element *track = doc->GetElementById( va( "sw_%s", opt->cvar ) );
+
+			if ( track ) {
+				track->SetClass( "on", Cvar_VariableIntegerValue( opt->cvar ) != 0 );
+			}
+			continue;
+		}
+
+		// AND A DEAD ARROW WHERE THE LIST STOPS. This is the visible half of
+		// clamping: without it a stepper at its last value looks like a control
+		// that has stopped responding, which is precisely the complaint a
+		// wrapping control produces from the other direction.
+		{
+			const int index = UI_OptionValueIndex( opt );
+			const int count = UI_OptionValueCount( opt );
+
+			Rml::Element *less = doc->GetElementById( va( "less_%s", opt->cvar ) );
+			Rml::Element *more = doc->GetElementById( va( "more_%s", opt->cvar ) );
+
+			if ( less ) {
+				less->SetClass( "dead", index == 0 );
+			}
+			if ( more ) {
+				more->SetClass( "dead", count > 0 && index == count - 1 );
+			}
+		}
 	}
 }
 
@@ -1961,11 +2129,13 @@ static void CL_RmlKey_f( void )
 		{ "escape",	A_ESCAPE },
 		{ "up",		A_CURSOR_UP },
 		{ "down",	A_CURSOR_DOWN },
+		{ "left",	A_CURSOR_LEFT },
+		{ "right",	A_CURSOR_RIGHT },
 		{ "enter",	A_ENTER },
 	};
 
 	if ( Cmd_Argc() != 2 ) {
-		Com_Printf( "usage: inspector_key escape | up | down | enter\n" );
+		Com_Printf( "usage: inspector_key escape | up | down | left | right | enter\n" );
 		return;
 	}
 
@@ -2217,6 +2387,17 @@ static void CL_RmlFocusRow( int row )
 	rml_menu_row = row;
 }
 
+// The row an id names, focused, or nothing when the id is not a row.
+static void CL_RmlFocusById( const char *id )
+{
+	for ( int i = 0; i < rml_rowCount; i++ ) {
+		if ( !strcmp( rml_rows[i], id ) ) {
+			CL_RmlFocusRow( i );
+			return;
+		}
+	}
+}
+
 // The next row, wrapping.
 //
 // Every row a document offers is reachable, and what a row DOES is not this
@@ -2270,6 +2451,21 @@ qboolean CL_RmlKeyEvent( int key, qboolean down )
 
 	case A_CURSOR_DOWN:
 		CL_RmlFocusRow( CL_RmlNextRow( rml_menu_row < 0 ? -1 : rml_menu_row, 1 ) );
+		return qtrue;
+
+	// LEFT AND RIGHT CHANGE THE VALUE, on every kind of row, and that is the
+	// rule that matters more than any of the shapes.
+	//
+	// An interface where a key does one thing on one row and something else on
+	// the next is an interface people stop trusting, whatever each row looks
+	// like. So: up and down move between rows, left and right move within one,
+	// and a row that has nothing to move says nothing rather than doing
+	// something else.
+	case A_CURSOR_LEFT:
+	case A_CURSOR_RIGHT:
+		if ( rml_menu_row >= 0 && rml_menu_row < rml_rowCount ) {
+			CL_RmlStepRow( rml_rows[rml_menu_row], ( key == A_CURSOR_RIGHT ) ? 1 : -1 );
+		}
 		return qtrue;
 
 	case A_ENTER:

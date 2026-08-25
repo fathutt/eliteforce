@@ -15,7 +15,8 @@ fixture. What identifies it is that it is the only thing that changed between a
 frame drawn with it and a frame drawn without.
 
     tga_diff_where.py <without.tga> <with.tga> x0,y0,x1,y1 [min pixels] [max]
-                      [--threshold N] [--same] [--only-inside] [--crop BOX] [--outside N]
+                      [--threshold N] [--same] [--only-inside] [--also-inside BOX]
+                      [--crop BOX] [--outside N]
                       [--min-run N]
 
 --same asks the other question: that the two frames are the SAME picture, which
@@ -96,6 +97,24 @@ def main():
     only_inside = "--only-inside" in args
     if only_inside:
         args.remove("--only-inside")
+
+    # A SECOND PLACE A DIFFERENCE IS ALLOWED, and it exists for one reason:
+    # moving a highlight changes TWO rows.
+    #
+    # --only-inside asks that everything which changed be in one box, which is
+    # the right question for "a click changed one row" and becomes the wrong one
+    # the moment the pointer and the keyboard share a focus. Then the row that
+    # was focused loses its highlight at the same moment the new one gains it,
+    # and a check with one box reports seventeen thousand stray pixels in a
+    # screen that is behaving perfectly.
+    #
+    # Named rather than folded into a bigger box, because the two rows are not
+    # adjacent and a box that spanned them would also cover everything between.
+    also = None
+    if "--also-inside" in args:
+        i = args.index("--also-inside")
+        also = tuple(float(v) for v in args[i + 1].split(","))
+        del args[i:i + 2]
 
     # WHAT IS NOT PART OF THE PICTURE AT ALL.
     #
@@ -229,7 +248,13 @@ def main():
                 sx += col
                 sy += row
 
-                if only_inside and not ( px0 <= col <= px1 and py0 <= row <= py1 ):
+                inside = ( px0 <= col <= px1 and py0 <= row <= py1 )
+
+                if only_inside and not inside and also:
+                    inside = ( also[0] * aw <= col <= also[2] * aw and
+                        also[1] * ah <= row <= also[3] * ah )
+
+                if only_inside and not inside:
                     outside += 1
                     # The worst stray is the one furthest from the box, and it
                     # is what gets named: a report that says "1400 pixels

@@ -3226,6 +3226,8 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # statement if the starting point is one.
         echo "set r_shadowMap 0"
         echo "set r_shadowMapPCF 0"
+        # The curve as well, because the keyboard walk below now lands on it.
+        echo "set r_toneMap 0"
         # The interface before the screen exists, which is what escape has to
         # bring back.
         echo "screenshot_tga jkx_set_before"
@@ -3299,6 +3301,9 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect groups"
         echo "inspector_rect opt_r_shadowMap"
         echo "inspector_rect opt_r_shadowMapPCF"
+        # And the tone curve, because the keyboard walk lands on it and the
+        # check for that walk asks the document where the row is.
+        echo "inspector_rect opt_r_toneMap"
 
         # WHAT THE ROWS SAY, and whether it fits. Only where the lane has put a
         # string file there to be read; without one the screen shows the English
@@ -3317,7 +3322,8 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
             # touched. Three heights in ONE frame, so the comparison does not
             # depend on anything outside it.
             echo "inspector_rect opt_r_shadowMap"
-            echo "inspector_rect opt_r_shadowMapPCF"
+            echo "inspector_rect opt_r_autoExposure"
+            echo "inspector_rect opt_r_softParticles"
             echo "inspector_rect opt_r_bloom"
         fi
         # THE POINTER PARKED SOMEWHERE THAT IS NOT A ROW, before the pair.
@@ -3394,6 +3400,63 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "screenshot_tga jkx_set_scroll"
         echo "wait 20"
 
+        # AND BACK UP THE LIST, before the controls are looked at.
+        #
+        # The walk above scrolled the box, and a row scrolled out of it still
+        # HAS a rectangle - the layout knows where it is - while nothing is
+        # drawn there. A check that read those coordinates measured two boxes of
+        # empty panel and reported that the stepper's two arrows look alike,
+        # which was true and meant nothing.
+        for _ in 1 2 3 4 5 6 7 8; do
+            echo "inspector_key up"
+        done
+        echo "wait 40"
+
+        # THE STEPPER STOPS AT THE ENDS, which is the whole reason a stepper
+        # replaced a cycle.
+        #
+        # r_shadowMapPCF is "0 1 2 4" and this puts it on the FIRST value, then
+        # presses the arrow that has nowhere to go. A control that wraps answers
+        # with 4 and looks identical in a photograph; the log is what tells them
+        # apart, which is why both the move and the refusal are asserted from it.
+        echo "set r_shadowMapPCF 0"
+        echo "wait 20"
+
+        # The two arrows, so the check below can find them. At the first value
+        # the left one is drawn dead and the right one is not, and that
+        # difference is the VISIBLE half of clamping - without it a stepper that
+        # has stopped looks like a control that has broken.
+        echo "inspector_rect less_r_shadowMapPCF"
+        echo "inspector_rect more_r_shadowMapPCF"
+        echo "screenshot_tga jkx_set_ends"
+        echo "wait 10"
+
+        echo "inspector_click less_r_shadowMapPCF"
+        echo "wait 10"
+        echo "inspector_click more_r_shadowMapPCF"
+        echo "wait 20"
+
+        # AND THE KEYBOARD DOES THE SAME THING TO THE SAME ROW.
+        #
+        # Left and right on the focused row are the rule that matters more than
+        # any of the shapes: a key that means one thing on one row and something
+        # else on the next is what makes an interface untrustworthy.
+        #
+        # The row is reached by CLICKING it, which is also a check in itself -
+        # the pointer and the keyboard share one focus, so a click has to move
+        # the keyboard. It leaves the value at 2, and left then walks it back
+        # down to 1 and to 0 and stops there.
+        echo "inspector_click opt_r_shadowMapPCF"
+        echo "wait 10"
+        echo "inspector_key left"
+        echo "wait 10"
+        echo "inspector_key left"
+        echo "wait 10"
+        echo "inspector_key left"
+        echo "wait 20"
+
+
+
         # And out, one screen at a time. The first escape has to land back on
         # the menu this screen was opened from - not close everything - and the
         # second has to close. A back button that goes all the way out in one
@@ -3456,6 +3519,15 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # is that the model is inside the ELEMENT, and an element that had no
         # box at all would otherwise be indistinguishable from one drawn in the
         # right place.
+        # THE CURVE OFF BEFORE THE MODEL, and this is not tidiness.
+        #
+        # The keyboard walk above turns the tone curve on, and the model screen
+        # is checked by an EXACT colour - the hilt is drawn in a cyan nothing
+        # else in the frame is. A curve applied to the frame moves that colour,
+        # and the check then reports that the model did not draw at all.
+        echo "reset r_toneMap"
+        echo "wait 20"
+
         echo "set cl_rmlMenu rml/model.rml"
         echo "wait 40"
         echo "inspector_rect hilt"
@@ -3469,6 +3541,9 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # same reason.
         echo "reset r_shadowMap"
         echo "reset r_shadowMapPCF"
+        # And the curve, which the stepper checks above walked to nought. Every
+        # picture after this in the run is taken through it.
+        echo "reset r_toneMap"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_rmlsettings.cfg"
@@ -4316,22 +4391,28 @@ if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
         echo 'LANG_ENGLISH	"on from the string file"'
         echo 'ENDMARKER'
         echo ''
-        # SIXTEEN CHARACTERS AND SEVENTEEN, which is where the row gives up.
+        # THREE LENGTHS, ON THREE ROWS OF THE SAME KIND, in one frame.
         #
-        # Found by bisection rather than assumed: 15 and 16 stay on one line,
-        # 17, 18 and 19 wrap onto two. Counted rather than measured in pixels
-        # because a translator counts characters.
+        # This used to name the answer - sixteen fits, seventeen wraps - and a
+        # written-down answer is a thing to maintain: the row grew a switch, the
+        # label lost a trailing space, and the number moved twice in one day
+        # while the lane reported each move as a defect.
         #
-        # The longest label the English table has is "soft particles", which is
-        # fourteen. So the whole margin this screen has for every language it is
-        # ever translated into is TWO CHARACTERS, and German is not going to fit
-        # in that: "auto exposure" is "automatische Belichtung", twenty-three.
+        # So the lane MEASURES the margin instead of asserting it. Three labels
+        # of known length, all on toggles like the untouched row they are
+        # compared against, and what comes out is the longest that still fits.
+        # It fails only when that number gets SMALLER, which is the thing worth
+        # knowing: the screen has less room for a translator than it had.
         echo 'REFERENCE	R_SHADOWMAP'
         echo 'LANG_ENGLISH	"1234567890123456"'
         echo 'ENDMARKER'
         echo ''
-        echo 'REFERENCE	R_SHADOWMAPPCF'
-        echo 'LANG_ENGLISH	"12345678901234567"'
+        echo 'REFERENCE	R_AUTOEXPOSURE'
+        echo 'LANG_ENGLISH	"1234567890123456789"'
+        echo 'ENDMARKER'
+        echo ''
+        echo 'REFERENCE	R_SOFTPARTICLES'
+        echo 'LANG_ENGLISH	"1234567890123456789012"'
         echo 'ENDMARKER'
     } > "$RUN/base/strings/english/jkx_opt.str"
 
@@ -5462,17 +5543,22 @@ change, or something outside it did"
     # everything away in one step would also satisfy "not the settings screen",
     # and that is the commonest way one is wrong.
     #
-    # The two frames are not identical, and the difference is bounded rather
-    # than zero. The pointer does not move when a screen closes, so whichever
-    # menu row is under it is now highlighted - one row's worth of pixels, and
-    # the box is the menu's own frame because WHICH row that is depends on where
-    # the last click happened to land. A screen that closed everything instead
-    # of going back differs by seven hundred thousand, so the ceiling is what
-    # carries the claim here, not the box.
+    # THE CEILING IS THE CLAIM, and the floor is nothing.
+    #
+    # It used to ask for at least one differing pixel, on the reasoning that the
+    # pointer does not move when a screen closes and so whichever menu row is
+    # under it comes back highlighted. That stopped being true the day the
+    # pointer and the keyboard began sharing a focus: the pointer is parked on
+    # the title, which is not a row, and the two frames are now IDENTICAL - the
+    # menu came back exactly as it was left, which is the better outcome and
+    # which the old floor called a failure.
+    #
+    # A screen that closed everything instead of going back differs by seven
+    # hundred thousand. That is what this measures.
     if [ ! -f "$SET_MAIN" ] || [ ! -f "$SET_BACK" ]; then
         report "the menu was not photographed on the way in and on the way out"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_MAIN" "$SET_BACK" \
-            "$( doc_box $( doc_rect frame ) )" 1 25000 --only-inside; then
+            "$( doc_box $( doc_rect frame ) )" 0 25000 --only-inside; then
         report "escape from the settings screen did not land back on the menu it was \
 opened from, or it landed there with more than the pointer's own row changed"
     fi
@@ -5481,7 +5567,12 @@ opened from, or it landed there with more than the pointer's own row changed"
     # rather than counted: "some setting changed" would pass a screen where
     # Enter re-fired the row the mouse had left focused, which is the mistake
     # this is here to catch.
-    require 'inspector: r_shadowMapPCF 0 -> 1'
+    #
+    # THE ROW IS TWO FURTHER DOWN THAN IT USED TO BE, and that is the shared
+    # focus rather than a change of screen: the walk starts from the row the
+    # mouse clicked now, instead of from nothing. Two presses from shadows lands
+    # on the tone curve.
+    require 'inspector: r_toneMap 0 -> 1'
 
     SET_C="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_c.tga"
 
@@ -5489,16 +5580,24 @@ opened from, or it landed there with more than the pointer's own row changed"
     #
     # The row the keyboard is on is drawn differently from the row the pointer
     # is on, deliberately - they are not the same fact - so this frame differs
-    # from the one before it by exactly the second row: its focus highlight and
-    # its new value. The pointer has not moved, so the first row's hover cancels
-    # out and does not appear here at all.
+    # from the one before it by the row the keyboard arrived at: its focus
+    # highlight and its new value.
     #
-    # The box is the next row down, from the document rather than from a
-    # measurement of the last frame that happened to contain it.
+    # AND BY THE ROW IT LEFT, which is the second box and is new. Clicking a row
+    # moves the keyboard to it now - the pointer and the keyboard share one
+    # focus, because two cursors on one screen is the defect and which of them
+    # moved last is not a distinction anybody makes. So the row that was clicked
+    # before this loses its highlight at the same moment. Without the second box
+    # this reported seventeen thousand stray pixels on a screen behaving exactly
+    # as designed.
+    #
+    # Both boxes come from the document rather than from a measurement of the
+    # last frame that happened to contain them.
     if [ ! -f "$SET_C" ]; then
         report "the screen was not photographed after the keyboard used it"
     elif ! python3 "$HERE/tga_diff_where.py" "$SET_B" "$SET_C" \
-            "$( doc_box $( doc_rect opt_r_shadowMapPCF ) )" 15000 0 --only-inside; then
+            "$( doc_box $( doc_rect opt_r_toneMap ) )" 15000 0 --only-inside \
+            --also-inside "$( doc_box $( doc_rect opt_r_shadowMap ) )"; then
         report "the keyboard did not move to the next row and change that row alone"
     fi
 
@@ -5565,6 +5664,87 @@ screen that is opaque is a cut with extra steps"
     else
         echo "  the menu left over $LEFT ms rather than in one frame"
     fi
+
+    # A TOGGLE LOOKS LIKE A SWITCH, and the switch says which way it is set.
+    #
+    # The lit track is a colour nothing else on this screen paints, so its
+    # presence is the state. BOTH FRAMES, because one alone proves nothing: a
+    # switch permanently lit passes "on" and a switch that never lights passes
+    # "off", and only the pair says the shape follows the value.
+    #
+    # jkx_set_a is taken with r_shadowMap at 0 and jkx_set_b after the row was
+    # clicked, which is the same pair the row-change check above uses.
+    # COUNTED, not looked for. Other settings on this screen are on by default
+    # and their switches are lit in both frames - measured, 522 pixels of one -
+    # so "is the colour present" is answered yes before anything is clicked.
+    #
+    # What says the shape follows the value is the DIFFERENCE: exactly one more
+    # switch is lit after the row was clicked. A switch permanently lit gives
+    # zero, one that never lights gives zero, and one that lit every row would
+    # give thousands.
+    SW_A=$(python3 "$HERE/tga_count_colour.py" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_a.tga" 29,92,138)
+    SW_B=$(python3 "$HERE/tga_count_colour.py" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_b.tga" 29,92,138)
+
+    if [ -z "$SW_A" ] || [ -z "$SW_B" ]; then
+        report "the switches could not be counted, so nothing was measured about \
+a toggle showing its state"
+    else
+        SW_D=$(( SW_B - SW_A ))
+
+        if [ "$SW_D" -lt 300 ] || [ "$SW_D" -gt 900 ]; then
+            report "turning one setting on changed the lit area of the switches \
+by $SW_D pixels, and one switch is about 520 - a toggle whose shape does not \
+follow its value is a word with extra steps, and one that lights every row is \
+not a switch either"
+        else
+            echo "  one more switch lit when one setting was turned on ($SW_D pixels)"
+        fi
+    fi
+
+    # AND THE DEAD ARROW IS VISIBLE, which is the half a log cannot carry.
+    #
+    # Both arrows are the same glyph in the same font on the same row. At the
+    # first value the left one is dim and the right one is not, and the gap
+    # between them is the claim.
+    #
+    # --peak, not the mean, and that distinction cost a run. A 16x16 box holding
+    # an arrow is mostly the background behind it, so the two boxes averaged
+    # 14.7 and 12.1 while the arrows in them were 130 and 45. The mean answers a
+    # question about the box; the peak answers the one about the thing in it.
+    ENDS_L=$( doc_rect less_r_shadowMapPCF )
+    ENDS_R=$( doc_rect more_r_shadowMapPCF )
+
+    if [ -z "$ENDS_L" ] || [ -z "$ENDS_R" ]; then
+        report "the stepper's arrows did not report their boxes, so nothing was \
+measured about the one at the end of the list being drawn dead"
+    else
+        if ! python3 "$HERE/tga_box_delta.py" \
+                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_ends.tga" \
+                "$( doc_box $ENDS_R 0 )" "$( doc_box $ENDS_L 0 )" l --peak --min 30.0 --max 200.0; then
+            report "at the first value the stepper's two arrows are drawn the \
+same - the one with nowhere to go is not dead, so a control that has stopped \
+looks like a control that has broken"
+        fi
+    fi
+
+    # THE STEPPER REFUSED TO WRAP.
+    #
+    # Both halves, from the log, because a photograph cannot tell 0 from 4 on a
+    # row whose value is a name. The move has to be there and the wrap has to
+    # not be, and a control that did nothing at all would fail the first.
+    require 'inspector: r_shadowMapPCF 0 -> 1'
+    forbid 'inspector: r_shadowMapPCF 0 -> 4'
+
+    # The keyboard on the same row, going the other way, and stopping for the
+    # same reason: left at the first value has nowhere to go.
+    #
+    # Three presses and only two moves. The third is the one that matters and it
+    # is asserted as a silence, which is the only shape it has: a control that
+    # refuses prints nothing at all.
+    require 'inspector: r_shadowMapPCF 2 -> 1'
+    require 'inspector: r_shadowMapPCF 1 -> 0'
 
     # THE SCREEN FADED IN, measured rather than believed.
     #
@@ -7686,33 +7866,47 @@ if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
     # against a row in the same frame that nobody has touched, so that nothing
     # about fonts or scaling has to be assumed.
     #
-    # Sixteen characters fit. Seventeen do not. Bisected, not guessed.
-    short=$(sed -n 's/.*inspector_rect: opt_r_shadowMap at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
-    long=$(sed -n 's/.*inspector_rect: opt_r_shadowMapPCF at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
+    # MEASURED, NOT ASSERTED. This used to say "sixteen fits, seventeen wraps",
+    # and a written-down answer is a thing to maintain: the row grew a switch,
+    # the label lost a trailing space, and that number moved twice in one day
+    # while the lane reported each move as a defect. Three lengths are laid out
+    # instead and the longest that still fits is what comes out.
+    #
+    # All four rows are TOGGLES, including the untouched one, because a switch
+    # is taller than a line of text - so a stepper compared against a toggle
+    # measures the control rather than the label.
     plain=$(sed -n 's/.*inspector_rect: opt_r_bloom at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
 
-    if [ -z "$short" ] || [ -z "$long" ] || [ -z "$plain" ]; then
-        report "the settings screen did not answer for all three rows, so nothing was measured about how long a label may be"
+    fits=0
+    missing=0
+
+    for pair in "16 opt_r_shadowMap" "19 opt_r_autoExposure" "22 opt_r_softParticles"; do
+        set -- $pair
+        got=$(sed -n "s/.*inspector_rect: $2 at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p" "$RUN/run.log" | tail -1)
+
+        if [ -z "$got" ]; then
+            missing=1
+        elif [ "$got" = "$plain" ] && [ "$1" -gt "$fits" ]; then
+            fits=$1
+        fi
+    done
+
+    if [ -z "$plain" ] || [ "$missing" = "1" ]; then
+        report "the settings screen did not answer for all four rows, so nothing \
+was measured about how long a label may be"
+    elif [ "$fits" -lt 16 ]; then
+        report "a settings row now holds fewer than sixteen characters on one \
+line, where it held sixteen before - the room this screen has for a translated \
+label has SHRUNK, and every language that is not English is what pays for it"
     else
-        if [ "$short" != "$plain" ]; then
-            report "a sixteen-character label made its row $short units tall where an untouched row is $plain - the margin this screen has for translation has shrunk, and the number in this lane is now wrong"
-        fi
-
-        if [ "$long" -le "$plain" ]; then
-            report "a seventeen-character label still fits on one line ($long against $plain). That is good news and this check is now wrong: the rows have grown or learned to elide, and this lane should be measuring whichever it was"
-        fi
-
         # THE FINDING, printed on every green run because it is the useful part.
         #
         # The longest label the English table carries is "soft particles",
-        # fourteen characters. The row takes sixteen. That is two characters of
-        # margin for every language this is ever translated into, and German
-        # spends them before it starts: "auto exposure" is "automatische
-        # Belichtung", twenty-three.
-        echo "  a settings row holds 16 characters on one line and wraps at 17 ($plain units tall against $long); the longest English label is 14"
+        # fourteen characters. German spends the margin before it starts: "auto
+        # exposure" is "automatische Belichtung", twenty-three.
+        echo "  a settings row holds at least $fits characters on one line ($plain units tall); the longest English label is 14"
     fi
 fi
-
 if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
     # Retail text, read from a .sp file and not replaced by anything.
     #

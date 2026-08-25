@@ -50,6 +50,42 @@ typedef struct {
 int					UI_OptionCount( void );
 const uiOption_t	*UI_OptionAt( int index );
 
+// WHAT KIND OF CONTROL A SETTING WANTS, and it is DERIVED rather than declared.
+//
+// A column saying "this one is a toggle" would be a second thing to keep in
+// step with the values beside it, and it would be wrong the first time somebody
+// added a third value to a setting that had two. The values already say it:
+//
+//     no values          a range, and the control is a pair of steppers
+//     exactly 0 and 1    a toggle
+//     up to five         a stepper: an arrow, the value, an arrow
+//     more than five     a list that opens
+//
+// WRAPPING IS THE PART THAT MATTERS. A toggle flips, because with two values
+// there is no extent to hide. Everything else CLAMPS at the ends, and that is
+// the fix for a complaint that reads as a sorting bug: a control that wraps
+// gives no way to tell how many values there are or which way is forward, so
+// "patch detail runs backwards" was never about the order.
+typedef enum {
+	UI_CONTROL_RANGE,
+	UI_CONTROL_TOGGLE,
+	UI_CONTROL_STEPPER,
+	UI_CONTROL_LIST
+} uiControl_t;
+
+uiControl_t			UI_OptionControl( const uiOption_t *opt );
+
+// How many values a setting has, and which one it is on. -1 for a value that is
+// not in the list at all, which happens the moment somebody types one into the
+// console - and which a control has to survive rather than treat as zero.
+int					UI_OptionValueCount( const uiOption_t *opt );
+int					UI_OptionValueIndex( const uiOption_t *opt );
+
+// One step along the list, CLAMPED, in the direction given. Returns whether
+// anything moved, so a control can say it is at the end rather than looking
+// broken.
+qboolean			UI_OptionStep( const uiOption_t *opt, int direction );
+
 // THE SAME THREE THINGS, TRANSLATED.
 //
 // The literals in the table are English and stay there, because they are the

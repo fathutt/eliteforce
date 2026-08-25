@@ -21,6 +21,7 @@ tool then states the control: with the effect off, those two patches have to
 agree.
 
     tga_box_delta.py <frame.tga> x0,y0,x1,y1 x0,y0,x1,y1 CHANNEL [--min N] [--max N]
+                     [--peak]
 
 Boxes are fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
 luminance. Targa stores blue, green, red; handled below.
@@ -52,10 +53,20 @@ def read_tga(path):
     return width, height, stride, pixels, bool(descriptor & 0x20)
 
 
-def box_mean(width, height, stride, pixels, top_down, box, channel):
+def box_mean(width, height, stride, pixels, top_down, box, channel, peak=False):
+    """The mean of a box, or its BRIGHTEST pixel.
+
+    The mean is right for a patch of surface: fog, a panel, a wall. It is wrong
+    for a GLYPH, and that difference cost a check. An arrow drawn dim and an
+    arrow drawn bright sit in the same 16x16 box, and the box is mostly the
+    background behind them - measured, 14.7 against 12.1, where the arrows
+    themselves are 130 and 45. The mean answers a question about the box; the
+    peak answers the one about the thing in it.
+    """
     x0, y0, x1, y1 = (float(v) for v in box.split(","))
     total = 0.0
     count = 0
+    best = 0.0
 
     for row in range(int(y0 * height), int(y1 * height)):
         src = row if top_down else height - 1 - row
@@ -64,15 +75,19 @@ def box_mean(width, height, stride, pixels, top_down, box, channel):
             i = base + col * stride
             if channel < 0:
                 # Rec. 601 luma, on the same byte order as everything else here.
-                total += 0.114 * pixels[i] + 0.587 * pixels[i + 1] + 0.299 * pixels[i + 2]
+                value = 0.114 * pixels[i] + 0.587 * pixels[i + 1] + 0.299 * pixels[i + 2]
             else:
-                total += pixels[i + channel]
+                value = pixels[i + channel]
+
+            total += value
+            if value > best:
+                best = value
             count += 1
 
     if count == 0:
         raise SystemExit(f"the box {box} covers no pixels of a {width}x{height} frame")
 
-    return total / count
+    return best if peak else total / count
 
 
 def main():
@@ -83,6 +98,7 @@ def main():
     path, box_a, box_b, name = args[0], args[1], args[2], args[3]
     lo = None
     hi = None
+    peak = False
 
     i = 4
     while i < len(args):
@@ -92,6 +108,9 @@ def main():
         elif args[i] == "--max" and i + 1 < len(args):
             hi = float(args[i + 1])
             i += 2
+        elif args[i] == "--peak":
+            peak = True
+            i += 1
         else:
             raise SystemExit(f"unexpected argument: {args[i]}")
 
@@ -101,11 +120,12 @@ def main():
     width, height, stride, pixels, top_down = read_tga(path)
     channel = CHANNELS[name]
 
-    mean_a = box_mean(width, height, stride, pixels, top_down, box_a, channel)
-    mean_b = box_mean(width, height, stride, pixels, top_down, box_b, channel)
+    mean_a = box_mean(width, height, stride, pixels, top_down, box_a, channel, peak)
+    mean_b = box_mean(width, height, stride, pixels, top_down, box_b, channel, peak)
     delta = abs(mean_a - mean_b)
 
-    print(f"{path}: {name} is {mean_a:.1f} in {box_a} and {mean_b:.1f} in {box_b},"
+    what = "peaks at" if peak else "is"
+    print(f"{path}: {name} {what} {mean_a:.1f} in {box_a} and {mean_b:.1f} in {box_b},"
           f" apart by {delta:.1f}")
 
     if lo is not None and delta < lo:

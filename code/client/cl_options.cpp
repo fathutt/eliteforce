@@ -324,6 +324,145 @@ bench reads, which is a second reason to have exactly one place that changes a
 setting.
 =================
 */
+/*
+=================
+UI_OptionValueCount
+=================
+*/
+int UI_OptionValueCount( const uiOption_t *opt )
+{
+	char	word[64];
+	int		n = 0;
+
+	if ( !opt->values ) {
+		return 0;
+	}
+
+	while ( UI_ListWord( opt->values, n, word, sizeof( word ) ) ) {
+		n++;
+	}
+
+	return n;
+}
+
+/*
+=================
+UI_OptionValueIndex
+=================
+*/
+int UI_OptionValueIndex( const uiOption_t *opt )
+{
+	const char	*current = Cvar_VariableString( opt->cvar );
+	char		word[64];
+
+	if ( !opt->values ) {
+		return -1;
+	}
+
+	for ( int i = 0; UI_ListWord( opt->values, i, word, sizeof( word ) ); i++ ) {
+		if ( !strcmp( word, current ) ) {
+			return i;
+		}
+	}
+
+	return -1;
+}
+
+/*
+=================
+UI_OptionControl
+
+Which control a setting wants, worked out from the values it has. See the note
+in cl_options.h; nothing declares this, because a declaration would be a second
+thing to keep in step with the list beside it.
+=================
+*/
+uiControl_t UI_OptionControl( const uiOption_t *opt )
+{
+	if ( !opt->values ) {
+		return UI_CONTROL_RANGE;
+	}
+
+	const int count = UI_OptionValueCount( opt );
+
+	// A TOGGLE IS 0 AND 1, and it is checked by VALUE rather than by counting
+	// two. A setting with two values that are "512 1024" is a choice between
+	// two things, and drawing it as a switch would say it has an off position
+	// that it does not have.
+	if ( count == 2 ) {
+		char a[64], b[64];
+
+		if ( UI_ListWord( opt->values, 0, a, sizeof( a ) ) &&
+				UI_ListWord( opt->values, 1, b, sizeof( b ) ) &&
+				!strcmp( a, "0" ) && !strcmp( b, "1" ) ) {
+			return UI_CONTROL_TOGGLE;
+		}
+	}
+
+	// FIVE, and the number is where a row of arrows stops being readable rather
+	// than a limit of anything. Nothing in the table needs a list yet - the
+	// longest is five - so UI_CONTROL_LIST is a shape with no user, named here
+	// because the first setting that needs one should not also have to invent
+	// the rule.
+	return ( count > 5 ) ? UI_CONTROL_LIST : UI_CONTROL_STEPPER;
+}
+
+/*
+=================
+UI_OptionStep
+
+One value along, clamped at both ends.
+
+CLAMPED, not wrapped, and that is the whole point of this function existing
+beside UI_OptionCycle rather than replacing it. A control that wraps cannot say
+how many values there are or which way is forward; a control that stops can,
+and its arrow can be drawn dead when there is nowhere further to go.
+
+A value that is not in the list at all - somebody typed one into the console -
+lands on the first or the last rather than doing nothing, because a control that
+ignores a click once is a control nobody presses twice.
+=================
+*/
+qboolean UI_OptionStep( const uiOption_t *opt, int direction )
+{
+	if ( !opt->values || direction == 0 ) {
+		return qfalse;
+	}
+
+	const int count = UI_OptionValueCount( opt );
+
+	if ( count < 2 ) {
+		return qfalse;
+	}
+
+	int index = UI_OptionValueIndex( opt );
+
+	if ( index < 0 ) {
+		index = ( direction > 0 ) ? -1 : count;
+	}
+
+	int next = index + ( ( direction > 0 ) ? 1 : -1 );
+
+	if ( next < 0 || next >= count ) {
+		return qfalse;
+	}
+
+	char word[64];
+
+	if ( !UI_ListWord( opt->values, next, word, sizeof( word ) ) ) {
+		return qfalse;
+	}
+
+	const char *current = Cvar_VariableString( opt->cvar );
+
+	Cvar_Set( opt->cvar, word );
+
+	Com_Printf( "inspector: %s %s -> %s%s\n", opt->cvar, current, word,
+		opt->latched ? " (needs vid_restart)" : "" );
+
+	return qtrue;
+}
+
 void UI_OptionCycle( const uiOption_t *opt )
 {
 	if ( !opt->values ) {
