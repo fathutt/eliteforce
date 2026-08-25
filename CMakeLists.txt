@@ -782,7 +782,14 @@ if(BuildRmlUi)
 
     FetchContent_Declare(RmlUi
         GIT_REPOSITORY https://github.com/mikke89/RmlUi.git
-        GIT_TAG 6.1
+        # 6.3, and the plan said 6.2 - the two releases past our pin were tried
+        # together because the cost of finding out is one configure and eight
+        # interface lanes, and the cost of a wrong guess is the same. Nothing in
+        # the render or system interface we implement changed under us.
+        #
+        # RMLUI_FONT_ENGINE none stays: that is what keeps FreeType out of the
+        # dependency list, because the font engine here is our own.
+        GIT_TAG 6.3
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(RmlUi)
 

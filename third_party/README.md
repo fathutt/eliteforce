@@ -43,7 +43,7 @@ pinned tag rather than checked in.
 | What | Version | Licence | Why not vendored |
 |---|---|---|---|
 | Vulkan-Headers | v1.4.359 | **Apache-2.0 OR MIT**, headers only | a directory of headers, and installing an SDK to obtain one is not a trade worth making |
-| RmlUi | 6.1 | MIT | twenty-seven megabytes of checkout, against a repository whose whole history is delivered as a git bundle and size-checked on the other side |
+| RmlUi | 6.3 | MIT | twenty-seven megabytes of checkout, against a repository whose whole history is delivered as a git bundle and size-checked on the other side |
 
 **The licence is better than the note used to say.** This was recorded as
 Apache-2.0 with the LLVM exception, which is what made it usable at all next to
