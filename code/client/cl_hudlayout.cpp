@@ -910,7 +910,7 @@ The gradient bar is the one thing deliberately not reproduced: its shader is
 declared in the INTERFACE's assets block, not in any hud file, so a reader of
 hud files has no way to name it. A gradient window is painted as a flat bar of
 the same colour, which is the same bar without the fade across it. Recorded as
-UI-28.
+UI-34.
 =================
 */
 #define HL_STYLE_EMPTY		0
@@ -999,7 +999,7 @@ static void HL_PaintWindow( const float *rect, int style, const vec4_t backColor
 	// everything it is given, so a two unit border is drawn three units thick
 	// on a 720 tall window and six on a 1440 one. It has been that way since
 	// 2002. Copying it is what makes the two painters produce the same file,
-	// which is the only proof this move has; UI-29 in the backlog is fixing it
+	// which is the only proof this move has; UI-35 in the backlog is fixing it
 	// afterwards, when "the same as before" has stopped being the standard.
 	const float scale = HL_BorderScale();
 	const float thick = borderSize * scale;
