@@ -1169,13 +1169,23 @@ static int CL_RmlCharacterSkin( int species, uiPlayerPart_t part )
 
 static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 	const char *prefix, int count, int chosen,
-	const char *( *nameOf )( int index, int part ), int part )
+	const char *( *nameOf )( int index, int part ),
+	const char *( *iconOf )( int index, int part ), int part )
 {
 	Rml::Element *element = doc->GetElementById( host );
 
 	if ( !element ) {
 		return;
 	}
+
+	// A COPY OF THE PREFIX, because va() hands out one of four rotating buffers
+	// and this loop spends three of them on every row. The caller built the
+	// prefix with va() too, so by the second row the string it points at is the
+	// row number of the first. It cost a screen whose second row had no id -
+	// and a first row that worked, which is the worst way for this to fail.
+	char rowPrefix[64];
+
+	Q_strncpyz( rowPrefix, prefix, sizeof( rowPrefix ) );
 
 	// The heading stays and the rows are rebuilt under it, so the document
 	// keeps saying what the column is for even while the client owns its
@@ -1185,8 +1195,44 @@ static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 		"</div>";
 
 	for ( int i = 0; i < count; i++ ) {
+		// THE PICTURE FIRST AND THE NAME AFTER IT. A skin's name is a file
+		// name - head_a1, head_b2 - which tells a person nothing about the face
+		// they are choosing, and the vanilla screen is a grid of pictures for
+		// that reason. The name stays beside it because a picture cannot be
+		// searched for and cannot be read out to somebody.
+		//
+		// Every skin offered HAS an icon: a skin without one is not on the list
+		// at all - see cl_players.cpp - so this is not a fallback, it is the
+		// row's own picture.
+		const char *icon = iconOf ? iconOf( i, part ) : "";
+
 		html += Rml::String( "<div class=\"opt" ) + ( i == chosen ? " on" : "" ) +
-			"\" id=\"" + prefix + va( "%i", i ) + "\">" + nameOf( i, part ) + "</div>";
+			"\" id=\"" + rowPrefix + va( "%i", i ) + "\">";
+
+		// A LEADING SLASH, and it is the whole reason this works.
+		//
+		// Everything a document names is resolved against the DOCUMENT'S OWN
+		// directory, which is the right rule for the style sheet beside it and
+		// the wrong one for a model's icon two directories away: asked for as
+		// "models/players/x/icon.tga" from rml/character.rml, it is looked for
+		// at "rml/models/players/x/icon.tga" and quietly does not load. The
+		// slash is how a document says "from the top", and RmlUi hands it
+		// through untouched.
+		//
+		// The file system then takes the path with the slash still on it and
+		// finds the file anyway - it builds paths by joining strings, and a
+		// doubled separator is nothing to either platform. Measured, because
+		// the obvious next move is to strip it somewhere and that would be code
+		// nothing needs.
+		if ( icon[0] ) {
+			html += Rml::String( "<img src=\"/" ) + icon + "\"/>";
+		}
+
+		// The name has an id of its own, so that something can ask what a row
+		// SAYS. A row is a picture and a word now, and asking the row itself
+		// gets the markup of both.
+		html += Rml::String( "<span class=\"name\" id=\"" ) + rowPrefix +
+			va( "%i", i ) + "_name\">" + nameOf( i, part ) + "</span></div>";
 	}
 
 	element->SetInnerRML( html );
@@ -1206,6 +1252,11 @@ static const char *CL_RmlSkinName( int index, int part )
 	return UI_SpeciesSkin( rml_charSpecies, (uiPlayerPart_t)part, index );
 }
 
+static const char *CL_RmlSkinIcon( int index, int part )
+{
+	return UI_SpeciesSkinIcon( rml_charSpecies, (uiPlayerPart_t)part, index );
+}
+
 static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 {
 	if ( !doc->GetElementById( "species" ) ) {
@@ -1214,15 +1265,19 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 
 	rml_charSpecies = CL_RmlCharacterSpecies();
 
+	// The species column has no picture of its own: what a species looks like
+	// is its skins, and the three columns beside it are those. Naming one of
+	// them here - the first head, say - would be a decision about which part of
+	// a character stands for it, made in the client, for every mod.
 	CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
-		rml_charSpecies, CL_RmlSpeciesName, 0 );
+		rml_charSpecies, CL_RmlSpeciesName, NULL, 0 );
 
 	for ( int part = 0; part < UI_PART_COUNT; part++ ) {
 		CL_RmlFillColumn( doc, rml_charHosts[part],
 			va( "char_skin_%i_", part ),
 			UI_SpeciesSkinCount( rml_charSpecies, (uiPlayerPart_t)part ),
 			CL_RmlCharacterSkin( rml_charSpecies, (uiPlayerPart_t)part ),
-			CL_RmlSkinName, part );
+			CL_RmlSkinName, CL_RmlSkinIcon, part );
 	}
 
 	Rml::Element *preview = doc->GetElementById( "preview" );

@@ -3561,8 +3561,8 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set cl_rmlMenu rml/character.rml"
         echo "wait 40"
         echo "inspector_rect char_model_0"
-        echo "inspector_text char_model_0"
-        echo "inspector_text char_skin_0_1"
+        echo "inspector_text char_model_0_name"
+        echo "inspector_text char_skin_0_1_name"
         echo "screenshot_tga jkx_char_a"
         echo "wait 20"
         echo "inspector_click char_skin_0_1"
@@ -6236,8 +6236,8 @@ facing away from the view, or it is being clipped to almost nothing"
     # THE SCREEN ITSELF: the lists came from the disk, and picking a row
     # changed both the setting and the picture.
     require 'inspector_rect: char_model_0 at'
-    require 'inspector_text: char_model_0 says "jkxchar"'
-    require 'inspector_text: char_skin_0_1 says "head_b1"'
+    require 'inspector_text: char_model_0_name says "jkxchar"'
+    require 'inspector_text: char_skin_0_1_name says "head_b1"'
     require 'character: head is head_b1'
 
     CHAR_A="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_a.tga"
@@ -6254,6 +6254,22 @@ facing away from the view, or it is being clipped to almost nothing"
         if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "0,255,0:1500"; then
             report "the character preview was not wearing the first head's skin \
 before anything was clicked"
+        fi
+
+        # AND EVERY ROW HAS ITS PICTURE. The fixture's icons are one colour and
+        # nothing else in the frame is it, so counting that colour counts icons:
+        # four rows - two heads, a torso, a pair of legs - at twenty by sixteen
+        # document units each, which came to 2784 pixels of frame. Two thousand
+        # is under four icons and over three, so a column that lost its pictures
+        # is named rather than averaged away.
+        #
+        # This is not decoration. A skin's name is a file name - head_a1 - and
+        # the vanilla screen is a grid of faces for that reason; a row that
+        # cannot show its face is a row nobody can choose between.
+        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "192,128,64:2000"; then
+            report "the rows in the character screen's lists have no icons - \
+a path a document names is resolved against the document's own directory, and \
+a model's icon is not there"
         fi
 
         if ! python3 "$HERE/tga_has_colour.py" "$CHAR_B" "255,0,0:1500"; then

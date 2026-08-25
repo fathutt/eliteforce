@@ -58,6 +58,18 @@
 			tab-index: auto;
 		}
 
+		/* The icon's size is stated here rather than taken from the file. The
+		   files are whatever an author shipped - vanilla's are 80 by 64 - and a
+		   list whose row height came from the picture would be a different
+		   list for every mod. */
+		div.opt img
+		{
+			width: 20dp;
+			height: 16dp;
+			vertical-align: middle;
+			margin-right: 4dp;
+		}
+
 		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
 		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
 
