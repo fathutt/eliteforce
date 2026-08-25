@@ -6212,13 +6212,30 @@ normal maps"
     # left edge. --crop is the honest way to say that; a budget for them would
     # have made the number depend on how noisy the margin happened to be.
     #
+    # THE HORIZON IS NOT LOOKED AT EITHER, and that is the second number in the
+    # crop. This lane failed in a full sweep and passed four times alone on the
+    # same binary, which is the signature of something that depends on how long
+    # the frames took. Reproduced deliberately by taking the second picture
+    # seventeen frames later than the first: 950 strays, and 943 of them on ONE
+    # ROW - y=448, the line where the floor meets the sky, right across the
+    # crop. The values move by a uniform 63, which is one more sample of four
+    # covered: the edge shifted by a quarter of a sample. Whatever moves it -
+    # the man's idle animation carries the camera that follows him, and the
+    # camera is pinned only at the instant of setviewpos - it is a sub-pixel of
+    # horizon, and this lane is about a man's shading.
+    #
+    # So the crop stops above it. The man is in the top third; two thirds of the
+    # frame are still held to "nothing else changed", which is what the claim
+    # needs. A budget of a thousand pixels instead would have been a licence for
+    # anything a thousand pixels wide.
+    #
     # Twenty-five pixels of slack INSIDE the crop is a separate allowance with a
     # separate reason: the frame is multisampled and an edge between two samples
     # resolves a level differently from one run to the next. Measured once the
     # margins were gone: one stray, at 1114,448. The mutation this exists to
     # catch moves thousands.
     elif ! python3 "$HERE/tga_diff_where.py" "$GENN_OFF" "$GENN_ON" \
-            0.34,0.00,0.68,0.30 2000 --only-inside --crop 0.125,0,0.875,1 --outside 25; then
+            0.34,0.00,0.68,0.30 2000 --only-inside --crop 0.125,0,0.875,0.60 --outside 25; then
         report "generating normal maps from the albedo changed nothing on the \
 character - the maps are made and never sampled, or the light has no direction"
     fi
