@@ -334,6 +334,184 @@ def build_pool(directory):
     return [path]
 
 
+# A BASELINE JPEG, WRITTEN BY HAND, BECAUSE THIS BENCH HAD NEVER DECODED ONE.
+#
+# build_rain names its file rain.jpg and writes a Targa into it, and that is not
+# a cheat - R_LoadImage tries the named extension first and then every other
+# loader on the extensionless name, so the engine finds it. The consequence went
+# unnoticed until libjpeg came up for replacement: NOTHING IN THIS FIXTURE HAS
+# EVER RUN THE JPEG DECODER. A library about to be swapped had no check over it
+# at all.
+#
+# Hand-written rather than embedded as a blob for the reason everything else here
+# is generated: a blob is a picture nobody can read, and the day its colours need
+# to change somebody has to find an encoder. This one is short because the images
+# it has to make are: every 8x8 block is ONE colour, so every block is its DC
+# coefficient and nothing else, and the whole entropy-coded segment is a DC
+# difference plus an end-of-block per block per component.
+#
+# Two more simplifications, both deliberate and both legal:
+#
+#   * The quantisation table is all ones. Standard tables would round the
+#     coefficients and put the decoded colour a few counts away from the one
+#     asked for; at one there is no quantisation loss, and what comes back
+#     differs from the input only by the rounding in the colour conversion.
+#     That is one count, which is what makes a colour check possible.
+#   * No chroma subsampling - all three components at 1x1. Subsampling averages
+#     colour across two blocks, which is exactly what a banded picture must not
+#     have done to it.
+#
+# The Huffman tables are the standard ones from Annex K of the specification, and
+# the codes are DERIVED from them here rather than written out, because they have
+# to be emitted into the file as BITS and HUFFVAL anyway - one source, so the
+# table in the file and the table used to encode cannot drift.
+
+JPEG_DC_BITS = (0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0)
+JPEG_DC_VALS = tuple(range(12))
+JPEG_AC_BITS = (0, 2, 1, 3, 3, 2, 4, 3, 5, 5, 4, 4, 0, 0, 1, 0x7d)
+JPEG_AC_VALS = (
+    0x01, 0x02, 0x03, 0x00, 0x04, 0x11, 0x05, 0x12, 0x21, 0x31, 0x41, 0x06,
+    0x13, 0x51, 0x61, 0x07, 0x22, 0x71, 0x14, 0x32, 0x81, 0x91, 0xa1, 0x08,
+    0x23, 0x42, 0xb1, 0xc1, 0x15, 0x52, 0xd1, 0xf0, 0x24, 0x33, 0x62, 0x72,
+    0x82, 0x09, 0x0a, 0x16, 0x17, 0x18, 0x19, 0x1a, 0x25, 0x26, 0x27, 0x28,
+    0x29, 0x2a, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3a, 0x43, 0x44, 0x45,
+    0x46, 0x47, 0x48, 0x49, 0x4a, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59,
+    0x5a, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x73, 0x74, 0x75,
+    0x76, 0x77, 0x78, 0x79, 0x7a, 0x83, 0x84, 0x85, 0x86, 0x87, 0x88, 0x89,
+    0x8a, 0x92, 0x93, 0x94, 0x95, 0x96, 0x97, 0x98, 0x99, 0x9a, 0xa2, 0xa3,
+    0xa4, 0xa5, 0xa6, 0xa7, 0xa8, 0xa9, 0xaa, 0xb2, 0xb3, 0xb4, 0xb5, 0xb6,
+    0xb7, 0xb8, 0xb9, 0xba, 0xc2, 0xc3, 0xc4, 0xc5, 0xc6, 0xc7, 0xc8, 0xc9,
+    0xca, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xe1, 0xe2,
+    0xe3, 0xe4, 0xe5, 0xe6, 0xe7, 0xe8, 0xe9, 0xea, 0xf1, 0xf2, 0xf3, 0xf4,
+    0xf5, 0xf6, 0xf7, 0xf8, 0xf9, 0xfa)
+
+
+def jpeg_codes(bits, vals):
+    """BITS and HUFFVAL into {symbol: (code, length)}, canonically."""
+    out = {}
+    code = 0
+    k = 0
+    for length in range(1, 17):
+        for _ in range(bits[length - 1]):
+            out[vals[k]] = (code, length)
+            k += 1
+            code += 1
+        code <<= 1
+    return out
+
+
+class JpegBits(object):
+    """The entropy-coded segment, with byte stuffing.
+
+    A 0xFF byte inside the scan is followed by a 0x00, because 0xFF starts a
+    marker everywhere else in the file and a decoder that met one here would
+    stop reading the picture.
+    """
+
+    def __init__(self):
+        self.buf = bytearray()
+        self.acc = 0
+        self.n = 0
+
+    def put(self, code, length):
+        for i in range(length - 1, -1, -1):
+            self.acc = (self.acc << 1) | ((code >> i) & 1)
+            self.n += 1
+            if self.n == 8:
+                self.buf.append(self.acc)
+                if self.acc == 0xFF:
+                    self.buf.append(0)
+                self.acc = 0
+                self.n = 0
+
+    def flush(self):
+        # Padded with ones, which is what the specification asks for: a run of
+        # zeroes could be read as the start of another code.
+        while self.n:
+            self.put(1, 1)
+
+
+def jpeg_magnitude(value):
+    """A coefficient difference as (amplitude bits, category), per Annex F."""
+    if value == 0:
+        return 0, 0
+    size = abs(value).bit_length()
+    return (value if value > 0 else value + (1 << size) - 1), size
+
+
+def write_block_jpeg(path, size, colour_at):
+    """A baseline JPEG whose every 8x8 block is one colour.
+
+    colour_at(x, y) is asked once per block, at its top left corner, and must
+    return the same colour for every pixel of that block - the encoder writes
+    only the DC coefficient, so anything else in the block would be discarded
+    silently rather than badly.
+    """
+    if size % 8:
+        raise ValueError("a JPEG written a block at a time needs a multiple of 8")
+
+    dc = jpeg_codes(JPEG_DC_BITS, JPEG_DC_VALS)
+    ac = jpeg_codes(JPEG_AC_BITS, JPEG_AC_VALS)
+    eob = ac[0x00]
+
+    out = bytearray()
+    out += b"\xFF\xD8"                                          # SOI
+    out += b"\xFF\xDB" + struct.pack(">H", 67) + b"\x00" + bytes([1] * 64)
+    out += (b"\xFF\xC0" + struct.pack(">H", 8 + 3 * 3) + b"\x08"
+            + struct.pack(">HH", size, size) + b"\x03")
+    for component in (1, 2, 3):
+        out += bytes([component, 0x11, 0])                      # 1x1, table 0
+    for table_class, bits, vals in ((0x00, JPEG_DC_BITS, JPEG_DC_VALS),
+                                    (0x10, JPEG_AC_BITS, JPEG_AC_VALS)):
+        out += (b"\xFF\xC4" + struct.pack(">H", 2 + 1 + 16 + len(vals))
+                + bytes([table_class]) + bytes(bits) + bytes(vals))
+    out += b"\xFF\xDA" + struct.pack(">H", 6 + 2 * 3) + b"\x03"
+    for component in (1, 2, 3):
+        out += bytes([component, 0x00])
+    out += bytes([0, 63, 0])
+
+    bits = JpegBits()
+    previous = [0, 0, 0]
+
+    for by in range(0, size, 8):
+        for bx in range(0, size, 8):
+            r, g, b = colour_at(bx, by)
+
+            # JFIF's conversion, and the numbers are the specification's rather
+            # than a rounded version of them: the decoder inverts these, and a
+            # colour check downstream is only as tight as the pair agree.
+            y = 0.299 * r + 0.587 * g + 0.114 * b
+            cb = -0.168736 * r - 0.331264 * g + 0.5 * b + 128.0
+            cr = 0.5 * r - 0.418688 * g - 0.081312 * b + 128.0
+
+            for i, value in enumerate((y, cb, cr)):
+                # A uniform block level-shifted by 128 has DC = 8 * level and
+                # every other coefficient zero. Quantisation is by one, so this
+                # is the coefficient the decoder will read back.
+                coefficient = int(round((value - 128.0) * 8.0))
+                diff = coefficient - previous[i]
+                previous[i] = coefficient
+
+                amplitude, category = jpeg_magnitude(diff)
+                code, length = dc[category]
+                bits.put(code, length)
+                if category:
+                    bits.put(amplitude, category)
+                bits.put(eob[0], eob[1])
+
+    bits.flush()
+    out += bits.buf
+    out += b"\xFF\xD9"                                          # EOI
+
+    with open(path, "wb") as f:
+        f.write(bytes(out))
+
+    return len(out)
+
+
+WALL_SIZE = 64
+
+
 def build_wall(directory):
     """A wall for a reflection to have something to be OF.
 
@@ -351,8 +529,31 @@ def build_wall(directory):
 
     """
     os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "jkx_wall.tga")
-    write_striped_tga(path, (32, 96, 176))
+    path = os.path.join(directory, "jkx_wall.jpg")
+
+    # AND IT IS A JPEG, WHICH IS THE OTHER HALF OF WHY THIS FILE EXISTS.
+    #
+    # Nothing on this bench had ever decoded one - see the note over
+    # write_block_jpeg - so libjpeg came up for replacement with no check over
+    # it. This wall is the check: it is loaded by the ordinary image path, and
+    # the mirror lane measures its colour in the frame against the floor's,
+    # which is a Targa. A decoder that failed would give the default shader; one
+    # that swapped red and blue would give the same two numbers the other way
+    # round.
+    #
+    # BANDS OF EIGHT, AND THE EIGHT IS THE ENCODER'S.
+    #
+    # write_striped_tga makes bands of four, one dark in every four. Written that
+    # way here the pattern would be sampled once per 8x8 block, at the block's
+    # top left - so what actually reached the wall was alternating eight-pixel
+    # bands, arrived at by aliasing rather than by choosing. The reflection count
+    # in the mirror lane duly went from 7823 to 21982 and nobody would have known
+    # why. Said out loud instead: a block is the unit here, and the pattern is in
+    # blocks.
+    def wall_colour(x, y):
+        return (16, 16, 16) if ((y // 8) % 2 == 0) else (32, 96, 176)
+
+    write_block_jpeg(path, WALL_SIZE, wall_colour)
     return [path]
 
 

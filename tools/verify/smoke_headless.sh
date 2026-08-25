@@ -7538,7 +7538,7 @@ here was checked"
         # the walls and the floor must not move at all, and noise is nowhere in
         # particular while this is somewhere.
         if ! python3 "$HERE/tga_diff_where.py" "$flatsky" "$mirror" \
-                "0.20,0.50,0.85,0.88" 4000 12000 --threshold 10 --only-inside; then
+                "0.20,0.50,0.85,0.88" 12000 32000 --threshold 10 --only-inside; then
             report "the screen-space reflection covers the wrong amount of the \
 pool, or reaches outside it. Nothing at all is the answer this lane gave before \
 the room had walls - a ray leaving a horizontal surface leaves into whatever was \
@@ -7547,22 +7547,55 @@ march that reports a hit at its first step gives: it washes the whole surface \
 rather than the part of it a reflection reaches. See the note below the check"
         fi
 
-        # TWO: it is a REFLECTION and not a wash over the whole pool, and the
-        # check for that is the CEILING on the count above.
+        # AND THE WALL IS A JPEG, which is the only place on this bench where
+        # that decoder runs at all.
         #
-        # A march that reports a hit at its first step - the crossing test
-        # inverted, the depth comparison the wrong way round - is the mutation
-        # this lane had to be rewritten for. It changes every pixel of the pool
-        # rather than the part of it a reflection reaches, and three checks in a
-        # row passed on it before the count did: the centre of mass of what
-        # changed sits in the same place, and the colour it puts there is close
-        # enough to the wall's that a brightness test could not separate them.
+        # build_rain names its file rain.jpg and writes a Targa into it -
+        # R_LoadImage tries the named extension and then every loader on the
+        # extensionless name, so the engine finds it and nobody noticed that the
+        # JPEG path had never been executed. libjpeg came up for replacement with
+        # no check over it whatsoever.
         #
-        # What does separate them is how MUCH of the pool moves. A reflection
-        # survives into the picture only where Fresnel is large, which on this
-        # pool is the far half; the wash covers all of it. Seven thousand eight
-        # hundred against sixteen thousand four hundred, measured on both, and
-        # the ceiling of twelve thousand sits between them with room either side.
+        # Measured against the floor, which is a Targa, because there is no tool
+        # here for "the mean of one box is such-and-such" and no need for one:
+        # what matters is that the wall came out dark and blue rather than
+        # missing or reversed. Red is where they are furthest apart and blue is
+        # where they are closest, and a decoder that swapped the two would report
+        # these two numbers the other way round.
+        if ! python3 "$HERE/tga_box_delta.py" "$flatsky" \
+                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 r --min 225 --max 245; then
+            report "the wall is not the brightness a decoded JPEG of it should \
+be. Missing entirely is the first thing to check - a file the loader could not \
+read gives the default shader, not an error"
+        fi
+
+        if ! python3 "$HERE/tga_box_delta.py" "$flatsky" \
+                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 b --min 105 --max 135; then
+            report "the wall's blue is wrong while its red is right, which is \
+what a decoder with its colour components in the other order gives"
+        fi
+
+        # TWO: it is a REFLECTION and not something else the same size, and the
+        # check for that is the FLOOR under the count above.
+        #
+        # Two mutations die on it. The march never reporting a crossing gives
+        # nought changed pixels. A hit reported at its first step - the crossing
+        # test inverted, the depth comparison the wrong way round - is the
+        # interesting one: it survived three checks written before it. It puts
+        # the change in the same place and at nearly the same colour, because
+        # sixteen units along the ray still projects near the pixel it started
+        # from. What it cannot do is cover the same amount of pool - it samples
+        # what is straight behind the surface, which is the pool's own floor -
+        # and it comes back with 7700 against 21982.
+        #
+        # THE CEILING HAS NO MUTANT BEHIND IT, and that is worth writing down
+        # rather than leaving to be assumed. Two were tried: the grazing fade
+        # removed, and then the screen-edge fade removed. They moved the count by
+        # nought and by 185 out of twenty-two thousand, because neither fade does
+        # much in a room this size - almost no ray here points back at the
+        # camera, and almost none of the reflection reaches the border of the
+        # frame. The ceiling stays as a bound on a future march that floods the
+        # surface. It is not evidence of anything today.
     fi
 fi
 
