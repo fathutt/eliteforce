@@ -1332,6 +1332,14 @@ jobs:
           JKX_SMOKE_DISPLAY: ':89'
         run: bash tools/verify/smoke_headless.sh build-internal
 
+      # And the pictures that go through the other two: the water bands are PNG
+      # and the mirror lane's wall is a JPEG - the only JPEG this bench decodes.
+      - name: The same pictures, on our own copies of the libraries
+        env:
+          JKX_SMOKE_WATERMIRROR: '1'
+          JKX_SMOKE_DISPLAY: ':89'
+        run: bash tools/verify/smoke_headless.sh build-internal
+
       # The fixture broken one field at a time, twenty-two ways, each asked to
       # be refused with a message rather than crashed on. Its baseline may
       # shrink and never grow, so a check that stops holding fails here.

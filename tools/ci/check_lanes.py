@@ -109,6 +109,7 @@ PAIRS = {
     "cmake4":               "Configured by a current CMake",
     "internallibs":         "Our own copies of the libraries, compiled",
     "internalpak":          "The same archive, on our own copies of the libraries",
+    "internalimages":       "The same pictures, on our own copies of the libraries",
     "move":                 "The player moves",
     "smokesan":             "The same frames, under the sanitizers",
     "prepass":              "The depth prepass changes nothing",

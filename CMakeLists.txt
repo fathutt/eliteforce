@@ -615,7 +615,7 @@ set(SharedCommonSafeFiles
 #
 #=============================================================================
 if(UseInternalJPEG)
-  add_subdirectory(third_party/jpeg-9a)
+  add_subdirectory(third_party/libjpeg-turbo)
 else()
   find_package(JPEG REQUIRED)
 endif()
