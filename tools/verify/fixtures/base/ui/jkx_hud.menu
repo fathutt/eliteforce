@@ -39,7 +39,21 @@ menuDef
 		name				hudshader
 		rect				20 45 60 10
 		style				WINDOW_STYLE_SHADER
-		background			textures/jkx/wide
+		// NOT textures/jkx/wide, and the reason is two directories away.
+		//
+		// That texture is white on purpose - it is the floor under the sky
+		// checks - and the FOG lane asserts that fewer than two thousand pixels
+		// of its frame are pure white, because the floor it photographs is
+		// white until the fog covers it. A white shader in the head-up display
+		// is drawn over the fog and counts: 1018 white pixels became 2246 and
+		// the lane reported that the fog pass had done nothing.
+		//
+		// Tinting it does not help either. rgbGen defaults to identity, so a
+		// material that does not ask for the vertex colour ignores forecolor -
+		// which both painters do identically, so the comparison this item is
+		// here for still holds, but the pixels stay white. This one is grey by
+		// its own rgbGen.
+		background			jkx/trans_backdrop
 		forecolor			1 1 1 1
 		visible				1
 		decoration
