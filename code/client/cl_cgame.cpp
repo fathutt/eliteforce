@@ -592,6 +592,75 @@ qboolean CL_HudItemText( const char *menuName, const char *itemName,
 	return got;
 }
 
+/*
+=================
+The head-up display's four paintings.
+
+The three lookups above answer questions; these four DRAW. They are the last
+thing the game asks the old menu system for, and the reason twenty thousand
+lines of it are still linked into a build that has an interface of its own.
+
+Painting is the one part of the move that cannot be checked from inside the
+engine. A lookup can be asked twice and the two answers compared - that is what
+cl_hudLayout 2 does - but two painters given the same frame do not produce two
+answers, they produce one picture. So the comparison is the BENCH's: the same
+map, the same frame, once with cl_hudLayout 0 and once with 1, and the two
+screenshots have to be the same file. See smokehudpaint.
+=================
+*/
+void CL_HudPaintAll( void )
+{
+	if ( CL_HudMode() == 0 ) {
+		Menu_PaintAll();
+		return;
+	}
+
+	HL_PaintAll();
+}
+
+void CL_HudCloseAll( void )
+{
+	if ( CL_HudMode() == 0 ) {
+		Menus_CloseAll();
+		return;
+	}
+
+	HL_CloseAll();
+}
+
+void CL_HudOpenByName( const char *menuName )
+{
+	if ( CL_HudMode() == 0 ) {
+		Menus_OpenByName( menuName );
+		return;
+	}
+
+	HL_OpenMenu( menuName );
+}
+
+intptr_t CL_HudFindMenu( const char *menuName )
+{
+	if ( CL_HudMode() == 0 ) {
+		return (intptr_t)UI_FindMenuByName( menuName );
+	}
+
+	// One more than the index, so that "not found" is zero in both worlds and
+	// the game's own "did I get one" test keeps working unchanged.
+	const int index = HL_MenuIndex( menuName );
+
+	return ( index < 0 ) ? 0 : (intptr_t)( index + 1 );
+}
+
+void CL_HudPaintMenu( intptr_t handle, qboolean force )
+{
+	if ( CL_HudMode() == 0 ) {
+		UI_PaintMenuByHandle( (void *)handle, force );
+		return;
+	}
+
+	HL_PaintIndex( (int)handle - 1 );
+}
+
 intptr_t CL_CgameSystemCalls( intptr_t *args ) {
 	// Both games number their system calls the same way now, so nothing is
 	// translated on the way in. See the note in cg_public.h.
@@ -930,7 +999,7 @@ Ghoul2 Insert End
 		return 0;
 
 	case CG_UI_MENU_OPENBYNAME:
-		Menus_OpenByName((const char *) VMA(1));
+		CL_HudOpenByName( (const char *) VMA(1) );
 		return 0;
 
 	case CG_UI_MENU_RESET:
@@ -974,19 +1043,23 @@ Ghoul2 Insert End
 		return 0;
 
 	case CG_UI_MENUCLOSE_ALL:
-		Menus_CloseAll();
+		CL_HudCloseAll();
 		return 0;
 
 	case CG_UI_MENUPAINT_ALL:
-		Menu_PaintAll();
+		CL_HudPaintAll();
 		return 0;
 
 	case CG_OPENJK_MENU_PAINT:
-		UI_PaintMenuByHandle( VMA(1), (qboolean)(args[2] != 0) );
+		// args[1] RATHER THAN VMA(1), because what the game is handing back is
+		// no longer an address. VMA is the identity here and would give the
+		// same number, which is exactly why it has to go: a cast that says
+		// "pointer" about a thing that is an index is a lie that compiles.
+		CL_HudPaintMenu( args[1], (qboolean)( args[2] != 0 ) );
 		return 0;
 
 	case CG_OPENJK_GETMENU_BYNAME:
-		return (intptr_t)UI_FindMenuByName( (const char *)VMA(1) );
+		return CL_HudFindMenu( (const char *)VMA(1) );
 
 	case CG_UI_STRING_INIT:
 		String_Init();

@@ -40,3 +40,16 @@ qboolean	HL_GetItemInfo( const char *menuName, const char *itemName,
 				int *x, int *y, int *w, int *h, vec4_t *color, qhandle_t *background );
 qboolean	HL_GetItemText( const char *menuName, const char *itemName,
 				char *dest, int destSize );
+
+// AND DRAWS THEM.
+//
+// Menu_Paint, Menu_PaintAll, Menus_OpenByName and Menus_CloseAll are the last
+// four things the head-up display asks the old menu system for, and they are
+// the only reason twenty thousand lines of it are still linked. These answer
+// the same four questions from the same menus the three lookups above already
+// answer from.
+int			HL_MenuIndex( const char *menuName );
+void		HL_PaintIndex( int index );
+void		HL_PaintAll( void );
+void		HL_OpenMenu( const char *menuName );
+void		HL_CloseAll( void );

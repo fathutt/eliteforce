@@ -2,6 +2,18 @@
 // it has nothing else to show, and if it is missing the client asks again every
 // frame forever instead of settling into a frame loop.
 {
+// THE ASSETS BLOCK, and it is here rather than in menus.txt because that is
+// where the interface reads it: menus.txt is a list of files, and each file may
+// open with one of these. It matters to the head-up display two directories
+// away - a hud file's "font 2" is a position in the list built here, and with
+// no list every font number in every hud file means nothing and the text is
+// invisible. It was invisible, in both painters, and the check that compares
+// them passed on it, because two painters that draw nothing draw the same.
+assetGlobalDef
+{
+	mediumFont				"ocr_a"		16
+}
+
 menuDef
 {
 	name					"mainMenu"

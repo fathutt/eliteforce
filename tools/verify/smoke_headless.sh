@@ -3799,6 +3799,45 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
+# THE HEAD-UP DISPLAY, PAINTED TWICE - once by each painter.
+#
+# Every other part of this move is checked by asking the same question twice and
+# comparing two answers, which is what cl_hudLayout 2 does inside the engine. A
+# painter cannot be checked that way: two painters given the same frame do not
+# produce two answers to compare, they produce one picture. So the comparison is
+# out here - the same still scene, the same camera, one frame drawn by the old
+# menu system and one by the new reader, and the two have to be the same file.
+#
+# CROPPED TO THE BOTTOM THIRD rather than compared whole, because the rest of
+# the frame is the world and the world is not the claim. The two hud menus in
+# the fixture live at y=380 in a 480-tall space, which is 0.79 of the way down.
+#
+# A THRESHOLD OF ONE, which is the strictest this tool has: not "close enough to
+# look the same" but the same value in the same pixel. Anything looser would let
+# a painter that rounds a rectangle differently pass, and rounding a rectangle
+# differently is precisely the mistake this is here to catch.
+if [ "${JKX_SMOKE_HUDPAINT:-0}" = "1" ]; then
+    {
+        echo "wait 40"
+        # The old painter first, so that if the fixture's scene turns out not to
+        # be still, the control below fails rather than the claim.
+        echo "set cl_hudLayout 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_hud_old"
+        echo "wait 20"
+        echo "screenshot_tga jkx_hud_old2"
+        echo "wait 20"
+        echo "set cl_hudLayout 1"
+        echo "wait 40"
+        echo "screenshot_tga jkx_hud_new"
+        echo "wait 20"
+        echo "set cl_hudLayout 2"
+        echo "wait 20"
+    } > "$RUN/base/jkx_hudpaint.cfg"
+
+    INMAP_STEP+=( +wait 20 +exec jkx_hudpaint.cfg +wait 200 )
+fi
+
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     {
         echo "wait 40"
@@ -6508,6 +6547,26 @@ fi
 # The order of the two checks is the assertion: the tap happens first and
 # prints a marker of its own when it is over, so a skip line BEFORE that marker
 # is a tap that skipped, which is the behaviour being removed.
+if [ "${JKX_SMOKE_HUDPAINT:-0}" = "1" ]; then
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    HUD_BOX=0,0.78,1,1
+
+    # THE CONTROL FIRST. Two frames of the same scene by the same painter: if
+    # these differ, something in the fixture moves and the comparison below
+    # would be measuring the movement rather than the painters.
+    if ! python3 "$HERE/tga_diff_where.py" \
+            "$SHOT_DIR/jkx_hud_old.tga" "$SHOT_DIR/jkx_hud_old2.tga" \
+            "$HUD_BOX" --same --threshold 1 --crop "$HUD_BOX"; then
+        report "the fixture's scene is not still under the head-up display, so \
+the two painters cannot be compared in it"
+    elif ! python3 "$HERE/tga_diff_where.py" \
+            "$SHOT_DIR/jkx_hud_old.tga" "$SHOT_DIR/jkx_hud_new.tga" \
+            "$HUD_BOX" --same --threshold 1 --crop "$HUD_BOX"; then
+        report "the new reader paints the head-up display differently from the \
+menu system it replaces"
+    fi
+fi
+
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     require "cinematic skip: the jump key was held for"
 

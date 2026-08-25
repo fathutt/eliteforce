@@ -24,6 +24,52 @@ menuDef
 		visible				1
 		decoration
 	}
+
+	// THE OTHER THREE THINGS A MENU FILE CAN ASK FOR, one each.
+	//
+	// The two menus above were written to make the game's LOOKUP path run - it
+	// asks for a rectangle and paints its own picture into it - and a filled box
+	// is all a lookup needs. Painting is a different question, and the reader
+	// that now does it has to reproduce a shader stretched over a rectangle, a
+	// border drawn on the rectangle's own edge, and a line of text put where the
+	// file says rather than in the middle of the box. One item each, because a
+	// painter that got any of the three wrong would still pass on the other two.
+	itemDef
+	{
+		name				hudshader
+		rect				20 45 60 10
+		style				WINDOW_STYLE_SHADER
+		background			textures/jkx/wide
+		forecolor			1 1 1 1
+		visible				1
+		decoration
+	}
+
+	itemDef
+	{
+		name				hudborder
+		rect				90 45 60 20
+		style				WINDOW_STYLE_EMPTY
+		border				1
+		bordersize			2
+		bordercolor			0 0.8 0 1
+		visible				1
+		decoration
+	}
+
+	itemDef
+	{
+		name				hudlabel
+		rect				20 62 120 20
+		text				"HUD"
+		font				1
+		textscale			1
+		textalignx			2
+		textaligny			14
+		forecolor			1 0 1 1
+		visible				1
+		decoration
+	}
 }
 
 menuDef
