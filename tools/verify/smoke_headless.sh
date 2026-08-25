@@ -3536,6 +3536,36 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
+        # THE CONTROLS SCREEN, which is the first one whose rows do not change
+        # anything when they are activated: a row starts WAITING, and the next
+        # key press is the answer.
+        echo "set cl_rmlMenu rml/controls.rml"
+        echo "wait 40"
+        echo "inspector_rect binds"
+        echo "inspector_text bind_0"
+
+        # A KEY BOUND BY PRESSING IT. F5 on purpose: no screen here navigates
+        # with it, so a key the screen already has a meaning for would prove
+        # nothing about the waiting.
+        echo "inspector_click bind_0"
+        echo "wait 10"
+        echo "inspector_key f5"
+        echo "wait 20"
+        echo "inspector_text bind_0"
+
+        # AND TAKEN AWAY AGAIN, which is the half no list of keys can offer.
+        echo "inspector_click bind_0"
+        echo "wait 10"
+        echo "inspector_key backspace"
+        echo "wait 20"
+
+        # ESCAPE CANCELS AND BINDS NOTHING. A controls screen that could eat its
+        # own way out is one somebody edits a config file to escape from.
+        echo "inspector_click bind_0"
+        echo "wait 10"
+        echo "inspector_key escape"
+        echo "wait 20"
+
         # Back to the old interface, because everything after this in the run
         # is checked against it, and back to the default shadow setting for the
         # same reason.
@@ -5452,14 +5482,16 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Eighteen rows: seventeen settings, the debug view among them, plus Back.
-    # The count is the cheap half of "the screen was assembled": a document
-    # whose list never got filled still shows, and still draws its title.
+    # Nineteen rows: seventeen settings, the debug view among them, plus
+    # Controls and Back. The count is the cheap half of "the screen was
+    # assembled": a document whose list never got filled still shows, and still
+    # draws its title.
     #
-    # The number moves when a setting is added to cl_options.cpp, and it is
-    # meant to: this lane failing on a new setting is the lane noticing that
-    # the screen is built from the table rather than from a copy of it.
-    require 'RmlUi: showing rml/settings.rml, 18 row(s), 17 setting(s)'
+    # The number moves when a setting is added to cl_options.cpp or a row to the
+    # document, and it is meant to: this lane failing on a new setting is the
+    # lane noticing that the screen is built from the table rather than from a
+    # copy of it.
+    require 'RmlUi: showing rml/settings.rml, 19 row(s), 17 setting(s)'
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows
@@ -5745,6 +5777,23 @@ looks like a control that has broken"
     # refuses prints nothing at all.
     require 'inspector: r_shadowMapPCF 2 -> 1'
     require 'inspector: r_shadowMapPCF 1 -> 0'
+
+    # THE CONTROLS SCREEN: four states of one row.
+    #
+    # Waiting, bound, cleared, cancelled - and each is a line the client prints
+    # from the one place that changes a binding. A screen that showed "press a
+    # key" and bound nothing gives the first and not the second; one that bound
+    # on the way in gives the second without the first.
+    require 'inspector_rect: binds at'
+    require 'bind: waiting for a key for +forward'
+    require 'bind: F5 -> +forward'
+    require 'bind: +forward -> nothing'
+    require 'bind: cancelled'
+
+    # AND THE ROW SAID SO. The lines above are the client's own bookkeeping;
+    # this is what reached the document.
+    require 'inspector_text: bind_0 says'
+    require 'F5'
 
     # THE SCREEN FADED IN, measured rather than believed.
     #
@@ -7780,7 +7829,13 @@ fi
 # of CA_CONNECTING through CA_CONNECTED is over in a handful of frames, and a
 # screenshot of it is a screenshot of whichever frame the scheduler happened to
 # hand out. What is deterministic is that the document loaded and was shown.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
+#
+# WHERE THERE ARE DOCUMENTS TO SHOW. The manifest lanes are about an install that
+# received only some of what the build ships, and base/rml is one of the things
+# they leave out - so the screen falls through to the old interface, exactly as
+# it is meant to on an install like that. Requiring it there would be requiring
+# an install to be complete in a lane whose whole subject is one that is not.
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     require 'RmlUi: showing rml/connect.rml'
 
     # AND WHETHER THERE WAS A PICTURE BEHIND IT, which is the half that says the

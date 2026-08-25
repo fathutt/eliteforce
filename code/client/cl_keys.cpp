@@ -1315,6 +1315,11 @@ void CL_KeyEvent (int key, qboolean down, unsigned time) {
 	// the console key still opens the console over the top of it and a bind
 	// still works. The screen has to take escape or there is no way out of it
 	// except the console, which is not a menu.
+	//
+	// WITH ONE EXCEPTION, and it is the controls screen: a row waiting to be
+	// bound takes EVERY key, because the key it is waiting for is any of them.
+	// It says so the same way - by returning true - so nothing here has to know
+	// that such a screen exists.
 	if ( CL_RmlKeyEvent( key, down ) ) {
 		return;
 	}

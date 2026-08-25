@@ -1,0 +1,135 @@
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>Controls</title>
+	<style>
+		body
+		{
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 40dp;
+			top: 30dp;
+			width: 560dp;
+			height: 420dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 6dp;
+		}
+
+		/* The list is taller than the screen on either game, so it scrolls. See
+		   the note in settings.rml about giving the scrollbar a size: RmlUi has
+		   no default style for one, and an unstyled scrollbar is not an
+		   invisible scrollbar. */
+		div#binds
+		{
+			height: 330dp;
+			overflow-y: auto;
+		}
+
+		scrollbarvertical
+		{
+			width: 8dp;
+		}
+
+		scrollbarvertical slidertrack
+		{
+			background-color: #101418;
+		}
+
+		scrollbarvertical sliderbar
+		{
+			width: 8dp;
+			min-height: 20dp;
+			background-color: #3c4650;
+		}
+
+		scrollbarvertical sliderarrowdec,
+		scrollbarvertical sliderarrowinc
+		{
+			height: 0dp;
+		}
+
+		div.group
+		{
+			margin-top: 6dp;
+			margin-bottom: 2dp;
+			font-size: 12dp;
+			color: #6b7684;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		div.opt:focus
+		{
+			background-color: #1d3a52;
+			color: #ffffff;
+		}
+
+		span.name
+		{
+			display: inline-block;
+			width: 260dp;
+			color: #8d99a6;
+		}
+
+		span.value
+		{
+			color: #ffffff;
+		}
+
+		/* The row that is waiting for a key. A colour of its own rather than
+		   the focus colour: focus is where Enter would go and this is a screen
+		   that has stopped listening to Enter, which is not the same fact. */
+		span.value.waiting
+		{
+			color: #ffcc33;
+		}
+
+		div#footnote
+		{
+			margin-top: 8dp;
+			font-size: 12dp;
+			color: #6b7684;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Controls</div>
+
+			<!-- Filled by the client from the table in cl_binds.cpp. The list of
+			     bindable commands is code because it is a list of console
+			     commands; the shape of a row is style. -->
+			<div id="binds"></div>
+
+			<div class="opt" id="back">Back</div>
+
+			<div id="footnote">Enter to change a key, backspace to clear it</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

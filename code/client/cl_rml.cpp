@@ -40,6 +40,7 @@ Foundation.
 #include "vmachine.h"
 #include "api/datapad.h"
 #include "cl_options.h"
+#include "cl_binds.h"
 // Where every icon sits on its sheet, written by tools/iconsgen/icons.py in the
 // same run that writes the style sheet RmlUi reads.
 #include "cl_icons.h"
@@ -671,10 +672,29 @@ public:
 	{
 		Rml::Element *element = event.GetTargetElement();
 
+		Rml::String	deepest;
+
+		// UP UNTIL SOMETHING ANSWERS, not up until something has an id.
+		//
+		// The walk used to stop at the first element with an id, on the
+		// reasoning that the row is the thing with the id. It is - and so are
+		// the spans inside it, because they need ids for the client to write
+		// values into them. So a click that landed on the number, or on the
+		// key a controls row shows, hit an id nothing was bound to and stopped
+		// there. It did nothing at all, silently, on the element a person was
+		// most likely to be aiming at.
+		//
+		// Twice in one day, on two different screens, which is what turned it
+		// from a case to add into a rule to change: an id inside a row is a
+		// handle for the client, not a claim on the click.
 		while ( element ) {
 			const Rml::String id = element->GetId();
 
 			if ( !id.empty() ) {
+				if ( deepest.empty() ) {
+					deepest = id;
+				}
+
 				// ONE FOCUS, shared by the pointer and the keyboard.
 				//
 				// Clicking a row used to leave the keyboard where it was, so
@@ -682,27 +702,25 @@ public:
 				// looking. Two cursors on one screen is the defect; which of
 				// them moved last is not a distinction anybody makes.
 				//
-				// Rows only. An arrow or a switch inside a row is not a row -
-				// it has an id so that a click knows what it hit, not so that
-				// the keyboard can land on it - and focusing one would take the
-				// focus off the row it belongs to.
+				// Rows only, and this does nothing for an id that is not one -
+				// focusing a span inside a row would take the focus off the row
+				// it belongs to.
 				CL_RmlFocusById( id.c_str() );
 
-				// SAID WHEN NOTHING HAPPENS, and that silence was worth a
-				// session on its own. A click that lands on a part of a row the
-				// vocabulary does not know - the value, a decoration, a span
-				// somebody gave an id to - does exactly nothing, and looks
-				// identical to a click that missed, to a listener that is not
-				// attached, and to a setting that refused to move.
-				if ( !CL_RmlActivate( id.c_str() ) ) {
-					Com_Printf( "RmlUi: nothing is bound to \"%s\"\n", id.c_str() );
+				if ( CL_RmlActivate( id.c_str() ) ) {
+					return;
 				}
-				return;
 			}
 
-			// The click may have landed on the value span rather than on the
-			// row; the row is the thing with the id.
 			element = element->GetParentNode();
+		}
+
+		// SAID WHEN NOTHING ANSWERS, and that silence was worth a session on
+		// its own: a click nothing is bound to looks identical to a click that
+		// missed, to a listener that is not attached, and to a setting that
+		// refused to move.
+		if ( !deepest.empty() ) {
+			Com_Printf( "RmlUi: nothing is bound to \"%s\"\n", deepest.c_str() );
 		}
 	}
 };
@@ -870,6 +888,12 @@ static void CL_RmlRegisterElements( void )
 // gets keyboard navigation, because navigation is about rows and not about what
 // the rows do.
 static void CL_RmlSetDatapadPage( int page );
+
+// The controls screen's waiting row, and the two functions that move it. See
+// CL_RmlBuildBinds; they are defined below and used by the activation above.
+static int	rml_bindWait = -1;
+static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting );
+static void CL_RmlFocusRow( int row );
 
 // The setting a row id names, or NULL. "opt_<cvar>" is the row and the same
 // name with sw_, less_ or more_ in front of it is a part of it.
@@ -1069,6 +1093,33 @@ static qboolean CL_RmlActivate( const char *id )
 		return qtrue;
 	}
 
+	// A BINDING ROW, which does not change anything when it is activated: it
+	// starts waiting, and the next key press is the answer.
+	if ( !strncmp( id, "bind_", 5 ) ) {
+		const int row = atoi( id + 5 );
+
+		if ( row >= 0 && row < UI_BindCount() ) {
+			// The one that WAS waiting goes back to showing its keys. Two rows
+			// waiting at once is not a state - the second key press would have
+			// two claims on it - and the first would sit there saying "press a
+			// key" until somebody pressed one somewhere else.
+			if ( rml_bindWait >= 0 && rml_bindWait != row && rml_menu ) {
+				CL_RmlBindWaiting( rml_menu, rml_bindWait, qfalse );
+			}
+
+			rml_bindWait = row;
+
+			if ( rml_menu ) {
+				CL_RmlBindWaiting( rml_menu, row, qtrue );
+			}
+
+			Com_Printf( "bind: waiting for a key for %s\n",
+				UI_BindAt( row )->command );
+		}
+
+		return qtrue;
+	}
+
 	// A ROW, AN ARROW, OR A SWITCH, and the three are one lookup.
 	//
 	// "opt_<cvar>" is the row, "less_<cvar>" and "more_<cvar>" are its arrows,
@@ -1082,18 +1133,6 @@ static qboolean CL_RmlActivate( const char *id )
 			cvar = id + 4;
 		} else if ( !strncmp( id, "sw_", 3 ) ) {
 			cvar = id + 3;
-		} else if ( !strncmp( id, "val_", 4 ) ) {
-			// THE VALUE IS PART OF THE CONTROL. Clicking the number did
-			// nothing, which is both wrong for a person - the number is the
-			// thing they are looking at - and a silent hole: the value span has
-			// an id, so the listener stopped there and never walked up to the
-			// row.
-			//
-			// Found by a lane that had been green for weeks. The click is aimed
-			// at the CENTRE of the row, the row grew a switch, and the centre
-			// moved off the label and onto the value. Nothing about the click
-			// or the row was wrong either time.
-			cvar = id + 4;
 		} else if ( !strncmp( id, "less_", 5 ) ) {
 			cvar = id + 5;
 			direction = -1;
@@ -1398,6 +1437,147 @@ void CL_RmlConnectDone( void )
 	rml_connect_tried = qfalse;
 	rml_connect_shot = 0;
 	rml_connect_looked = qfalse;
+}
+
+/*
+=================
+CL_RmlBuildBinds
+
+The controls screen: what a key does, and how to change it.
+
+Rows like every other screen - same class, same id shape - so the keyboard, the
+pointer and the bench treat them as rows without knowing what a binding is.
+What makes this screen different from the settings list is not the markup: it is
+that activating a row does not change anything. It starts WAITING, and the next
+key press is the answer.
+
+WHY WAITING IS A MODE AND NOT A DIALOGUE. Every other way of asking "which key"
+needs a list of keys to choose from, and the list is the keyboard - a hundred
+and fifty entries, most of which nobody has. Pressing the key is the shortest
+path and the only one that works for a key this table has never heard of.
+=================
+*/
+static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "binds" );
+
+	if ( !host ) {
+		return;
+	}
+
+	Rml::String	html;
+	const char	*group = NULL;
+
+	for ( int i = 0; i < UI_BindCount(); i++ ) {
+		const uiBind_t *bind = UI_BindAt( i );
+
+		if ( bind->group && ( !group || strcmp( group, bind->group ) != 0 ) ) {
+			group = bind->group;
+			html += Rml::String( "<div class=\"group\">" ) +
+				UI_GroupLabel( group ) + "</div>";
+		}
+
+		char keys[128];
+
+		UI_BindKeys( bind, keys, sizeof( keys ) );
+
+		// AN EMPTY BINDING IS SAID, not left blank. A row with nothing after it
+		// reads as a row that failed to draw, and this screen is mostly rows
+		// with nothing after them on a fresh install.
+		html += Rml::String( "<div class=\"opt\" id=\"bind_" ) + va( "%i", i ) + "\">"
+			"<span class=\"name\">" + UI_BindLabel( bind ) + "</span>"
+			"<span class=\"value\" id=\"key_" + va( "%i", i ) + "\">" +
+			( keys[0] ? keys : "-" ) + "</span></div>";
+	}
+
+	host->SetInnerRML( html );
+}
+
+/*
+=================
+CL_RmlBindWaiting
+
+The row that is waiting, marked so the screen can say so.
+
+Set here rather than written into the row when it is built, because the row is
+not rebuilt when the waiting starts - and rebuilding it would take the focus off
+the row a person just pressed Enter on.
+=================
+*/
+static void CL_RmlBindWaiting( Rml::ElementDocument *doc, int row, qboolean waiting )
+{
+	if ( !doc || row < 0 ) {
+		return;
+	}
+
+	Rml::Element *value = doc->GetElementById( va( "key_%i", row ) );
+
+	if ( !value ) {
+		return;
+	}
+
+	if ( waiting ) {
+		value->SetInnerRML( "press a key" );
+		value->SetClass( "waiting", true );
+		return;
+	}
+
+	const uiBind_t	*bind = UI_BindAt( row );
+	char			keys[128];
+
+	UI_BindKeys( bind, keys, sizeof( keys ) );
+
+	value->SetInnerRML( keys[0] ? keys : "-" );
+	value->SetClass( "waiting", false );
+}
+
+/*
+=================
+CL_RmlBindKey
+
+A key press while a row is waiting.
+
+Returns whether it was consumed, which is every key: a screen that is waiting
+for a key and lets one through would bind nothing and fire whatever that key
+already does, on the screen the person is looking at.
+
+Escape cancels and binds nothing - it is how somebody leaves, and a controls
+screen that can eat its own way out is one you edit a config file to escape.
+Backspace and delete take the binding away, which is the other thing a person
+wants from this screen and the one no list of keys can offer.
+=================
+*/
+static qboolean CL_RmlBindKey( int key )
+{
+	const int row = rml_bindWait;
+
+	if ( row < 0 ) {
+		return qfalse;
+	}
+
+	rml_bindWait = -1;
+
+	const uiBind_t *bind = UI_BindAt( row );
+
+	if ( bind ) {
+		if ( key == A_BACKSPACE || key == A_DELETE ) {
+			UI_BindClear( bind );
+		} else if ( key != A_ESCAPE ) {
+			UI_BindSet( bind, key );
+		} else {
+			Com_Printf( "bind: cancelled\n" );
+		}
+	}
+
+	// The whole screen, because taking a key from one command changes the row
+	// that used to have it as well as the row that now does.
+	if ( rml_menu ) {
+		CL_RmlBuildBinds( rml_menu );
+		CL_RmlCollectRows( rml_menu );
+		CL_RmlFocusRow( rml_menu_row );
+	}
+
+	return qtrue;
 }
 
 /*
@@ -2302,16 +2482,22 @@ would be worse than one that names it.
 static void CL_RmlKey_f( void )
 {
 	static const struct { const char *name; int key; } keys[] = {
-		{ "escape",	A_ESCAPE },
-		{ "up",		A_CURSOR_UP },
-		{ "down",	A_CURSOR_DOWN },
-		{ "left",	A_CURSOR_LEFT },
-		{ "right",	A_CURSOR_RIGHT },
-		{ "enter",	A_ENTER },
+		{ "escape",		A_ESCAPE },
+		{ "up",			A_CURSOR_UP },
+		{ "down",		A_CURSOR_DOWN },
+		{ "left",		A_CURSOR_LEFT },
+		{ "right",		A_CURSOR_RIGHT },
+		{ "enter",		A_ENTER },
+		// Three that no screen navigates with, and that is why they are here:
+		// the controls screen binds whatever is pressed, so a lane needs a key
+		// that means nothing to the screen it is standing on.
+		{ "space",		A_SPACE },
+		{ "f5",			A_F5 },
+		{ "backspace",	A_BACKSPACE },
 	};
 
 	if ( Cmd_Argc() != 2 ) {
-		Com_Printf( "usage: inspector_key escape | up | down | left | right | enter\n" );
+		Com_Printf( "usage: inspector_key escape | up | down | left | right | enter | space | f5 | backspace\n" );
 		return;
 	}
 
@@ -2396,20 +2582,52 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		return qfalse;
 	}
 
-	if ( !Q_stricmp( name, "mainMenu" ) ) {
-		document = "rml/main.rml";
-	} else if ( !Q_stricmp( name, "ingame" ) ) {
-		document = "rml/ingame.rml";
-	} else if ( !Q_stricmp( name, "datapad" ) ) {
-		document = "rml/datapad.rml";
+	// A TABLE, because the list stopped being three.
+	//
+	// The engine asks for a screen by one of these names from four places, and
+	// the last two arrived through a KEY BINDING rather than through the menu:
+	// "uimenu ingamesavemenu" is what the save key does, and has been since
+	// 2002. A name with no document here falls through to the old interface,
+	// which is what makes the removal one screen at a time.
+	static const struct { const char *name; const char *document; } screens[] = {
+		{ "mainMenu",			"rml/main.rml" },
+		{ "ingame",				"rml/ingame.rml" },
+		{ "datapad",			"rml/datapad.rml" },
+		{ "ingamesavemenu",		"rml/save.rml" },
+		{ "ingameloadmenu",		"rml/load.rml" },
+		{ "controls",			"rml/controls.rml" },
+	};
+
+	for ( size_t i = 0; i < ARRAY_LEN( screens ); i++ ) {
+		if ( !Q_stricmp( name, screens[i].name ) ) {
+			document = screens[i].document;
+			break;
+		}
 	}
 
 	if ( !document ) {
 		return qfalse;
 	}
 
-	// Something of ours is on screen already. Leave it where it is.
-	if ( cl_rmlMenu->string[0] ) {
+	// ALREADY THE ONE ASKED FOR. Nothing to do, and saying so is what stops the
+	// every-frame caller from reloading the document sixty times a second.
+	if ( !strcmp( cl_rmlMenu->string, document ) ) {
+		return qtrue;
+	}
+
+	// A DIFFERENT SCREEN IS UP, and what happens next depends on who asked.
+	//
+	// cl_scrn calls this every frame while the client is disconnected - "force
+	// menu up" - so answering that by setting the cvar would put the front
+	// screen back over whatever the player had navigated to, sixty times a
+	// second: the settings screen would be unreachable from the menu and
+	// perfectly reachable from the console, and nobody could write that report.
+	//
+	// Every other name is an explicit request. "uimenu ingamesavemenu" is a key
+	// somebody pressed, and pressing it while the pause menu is up is exactly
+	// when it is pressed - refusing there would make the save key work only
+	// from inside the game, which is the opposite of what it is for.
+	if ( cl_rmlMenu->string[0] && !Q_stricmp( name, "mainMenu" ) ) {
 		return qtrue;
 	}
 
@@ -2659,7 +2877,23 @@ keys go through the context instead.
 */
 qboolean CL_RmlKeyEvent( int key, qboolean down )
 {
-	if ( !CL_RmlWantsKeys() || !down ) {
+	if ( !CL_RmlWantsKeys() ) {
+		return qfalse;
+	}
+
+	// A ROW THAT IS WAITING TAKES EVERY KEY, and it takes the release as well
+	// as the press. Letting the release through would fire whatever the key was
+	// just bound to, on the screen the person is still standing on: bind space
+	// to jump and jump once, immediately, in the menu.
+	if ( rml_bindWait >= 0 ) {
+		if ( down ) {
+			CL_RmlBindKey( key );
+		}
+
+		return qtrue;
+	}
+
+	if ( !down ) {
 		return qfalse;
 	}
 
@@ -2892,6 +3126,7 @@ static void CL_RmlMenu( void )
 		rml_menu = NULL;
 		rml_menu_options = qfalse;
 		rml_menu_row = -1;
+		rml_bindWait = -1;
 		return;
 	}
 
@@ -2936,6 +3171,7 @@ static void CL_RmlMenu( void )
 	// changing a setting, not diagnosing one.
 	CL_RmlBuildSaves( rml_menu );
 	CL_RmlBuildDatapad( rml_menu );
+	CL_RmlBuildBinds( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );

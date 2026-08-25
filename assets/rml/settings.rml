@@ -164,6 +164,10 @@
 			<!-- Back, by the id the client watches for. Escape does the same
 			     thing; a screen with no way out that a pointer can reach is a
 			     screen somebody gets stuck on. -->
+			<!-- The controls screen, reached the way every other screen is: an id
+			     that names a document. -->
+			<div class="opt" id="goto_controls">Controls</div>
+
 			<div class="opt" id="back">Back</div>
 
 			<div id="footnote">* needs vid_restart</div>

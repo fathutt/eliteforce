@@ -367,6 +367,14 @@ void CL_GenericMenu_f(void)
 	const char *arg = Cmd_Argv( 1 );
 
 	if (cls.uiStarted) {
+		// THE SUB-MENU NAME IS THE SCREEN, and it is what reaches the new
+		// interface. "uimenu ingamesavemenu" is what a save key does - the
+		// binding has said so since 2002 - so the name that matters here is the
+		// argument and not the word "ingame" in front of it.
+		if ( arg && arg[0] && CL_RmlSetActiveMenu( arg ) ) {
+			return;
+		}
+
 		UI_SetActiveMenu("ingame",arg);
 	}
 }

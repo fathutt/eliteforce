@@ -255,6 +255,12 @@ void CL_Disconnect( void ) {
 		return;
 	}
 
+	// Both interfaces, because either may have a screen up and disconnecting
+	// with one still standing is a menu drawn over a world that has gone.
+	if ( cl_rmlMenu ) {
+		Cvar_Set( "cl_rmlMenu", "" );
+	}
+
 	if (cls.uiStarted)
 		UI_SetActiveMenu( NULL,NULL );
 
