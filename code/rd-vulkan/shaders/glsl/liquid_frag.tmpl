@@ -333,6 +333,36 @@ void main()
 	// was drawn.
 	vec2 screenUV = ( var_ScreenPos.xy / var_ScreenPos.w ) * 0.5 + 0.5;
 
+	// How deep the water is under this pixel, in the units the map is modelled
+	// in: the distance to the bottom minus the distance to the surface.
+	//
+	// Along the view ray rather than straight down, which is what the two
+	// distances actually measure. It is also the right quantity: a shallow pool
+	// seen at a grazing angle IS more opaque, because the light has further to
+	// go through it.
+	//
+	// A fall has none. There is no body of liquid between this surface and what
+	// is behind it - what is behind it is the rock the water runs down - so the
+	// distance to it is not a thickness, and reading it as one turns a waterfall
+	// against a wall into water that is infinitely shallow everywhere and drowns
+	// it in shore froth.
+	float thickness = 0.0;
+
+	if ( haveScene && !isFall ) {
+		float bottomZ = c / ( texelFetch( scene_depth_texture, ivec2( gl_FragCoord.xy ), 0 ).r + b );
+
+		thickness = max( bottomZ - surfaceZ, 0.0 );
+	}
+	// Absorption, and it is computed HERE rather than beside the body it belongs
+	// to, because what is seen THROUGH the water has to know how much water it
+	// came through before it is sampled - see the blur below.
+	vec3 absorb = exp( -thickness * u_global.liquidBody.rgb );
+
+	// How murky this pixel is, as one number: nought where the water is clear
+	// and one where nothing gets through.
+	float murk = clamp( 1.0 - dot( absorb, vec3( 0.3333 ) ), 0.0, 1.0 );
+
+
 	// Refraction. The ray bends at the surface, so what is seen through it is
 	// not what is straight behind it: the offset is the part of the surface
 	// normal that lies ACROSS the view, which is zero looking straight down and
@@ -537,29 +567,52 @@ void main()
 		}
 	}
 
-	vec3 behind = haveScene ? texture( scene_color_texture, refractUV ).rgb : vec3( 1.0 );
+	// WHAT IS SEEN THROUGH THE WATER, AND HOW SHARPLY.
+	//
+	// Sharp, this was a film stretched over nothing: the bottom read exactly as
+	// it does through air, so the only thing between the eye and it was a
+	// highlight. Beer's law is not enough on its own - it says how much light
+	// gets through, not that the water is a MEDIUM - and the thing a person
+	// actually sees is that a stone under two feet of water has soft edges.
+	//
+	// This is not scattering. Real in-scattering is light bouncing around inside
+	// the volume and arriving from directions the bottom never sent it; this is
+	// the bottom, blurred by how much water is in front of it. It is the first
+	// approximation and it is honest about being one - a blur radius that grows
+	// with murk, which is the same absorb the body is tinted by, so the two
+	// cannot disagree about how deep the water is.
+	//
+	// Eight taps on a ring plus the centre. Divided by distance for the reason
+	// the bend is: the same physical murk covers less of the screen the further
+	// off it is, and a fixed radius in screen fractions churns a distant pool.
+	vec3 behind = vec3( 1.0 );
+
+	if ( haveScene ) {
+		float blur = u_global.liquidRefract.y * murk;
+
+		if ( blur > 0.0 ) {
+			float dist = max( length( var_ViewDir ), 1.0 );
+			float r    = blur / dist;
+			int   i;
+
+			behind = texture( scene_color_texture, refractUV ).rgb;
+
+			for ( i = 0; i < 8; i++ ) {
+				float a = 6.2831853 * ( float( i ) + 0.5 ) / 8.0;
+				vec2  o = vec2( cos( a ), sin( a ) ) * r;
+
+				behind += texture( scene_color_texture,
+					clamp( refractUV + o, vec2( 0.0 ), vec2( 1.0 ) ) ).rgb;
+			}
+
+			behind *= 1.0 / 9.0;
+		} else {
+			behind = texture( scene_color_texture, refractUV ).rgb;
+		}
+	}
+
 	vec3 deep = behind * base.rgb * frag_color.rgb;
 
-	// How deep the water is under this pixel, in the units the map is modelled
-	// in: the distance to the bottom minus the distance to the surface.
-	//
-	// Along the view ray rather than straight down, which is what the two
-	// distances actually measure. It is also the right quantity: a shallow pool
-	// seen at a grazing angle IS more opaque, because the light has further to
-	// go through it.
-	//
-	// A fall has none. There is no body of liquid between this surface and what
-	// is behind it - what is behind it is the rock the water runs down - so the
-	// distance to it is not a thickness, and reading it as one turns a waterfall
-	// against a wall into water that is infinitely shallow everywhere and drowns
-	// it in shore froth.
-	float thickness = 0.0;
-
-	if ( haveScene && !isFall ) {
-		float bottomZ = c / ( texelFetch( scene_depth_texture, ivec2( gl_FragCoord.xy ), 0 ).r + b );
-
-		thickness = max( bottomZ - surfaceZ, 0.0 );
-	}
 	// CAUSTICS ARE GONE, and this note is here so the hole is a decision.
 	//
 	// The bright web on the bottom of a pool was drawn here, and it was the
@@ -579,10 +632,10 @@ void main()
 	// because it is archived in people's configs, and a cvar that vanishes turns
 	// a config into an error message.
 
-	// Absorption. Beer's law, one coefficient per channel, which is the whole
+	// Absorption is Beer's law, one coefficient per channel, which is the whole
 	// reason deep water is blue and a glass of it is not: red is absorbed first
-	// and the light that survives the trip is what is left.
-	vec3 absorb = exp( -thickness * u_global.liquidBody.rgb );
+	// and the light that survives the trip is what is left. It is computed
+	// further up, because the blur needs it.
 
 	// Transmitted plus inscattered. What survives the trip is `deep` - the
 	// refracted image of what is behind the surface, tinted by the material -
@@ -633,6 +686,28 @@ void main()
 	}
 
 	alpha = alpha + ( 1.0 - alpha ) * fresnel;
+
+	// AND THE EDGE GOES SOFT.
+	//
+	// Where the water meets the bank it is cut off by the depth test, and a hard
+	// line is the one thing everybody sees: a river does not end, it runs out.
+	// This is the soft-particle fade applied to a liquid - the same idea and the
+	// same resolved depth - and it costs nothing here because the number it
+	// needs is the thickness the body was already measured with.
+	//
+	// BEFORE THE FOAM'S FLOOR, and the first version had it after. That reads
+	// better and is wrong: the froth at the shore sits exactly where the water
+	// is thinnest, so a fade applied over it erases it. Measured - the fixture's
+	// pool is two units deep at its near edge, the fade took the whole shore
+	// with it, and the lane came back with nought pixels of foam and nought of
+	// refraction where it wants thousands of each.
+	//
+	// Not on a fall. Thickness under one is the distance to the wall behind it
+	// and means nothing, so fading by it would thin the whole face.
+	if ( haveScene && !isFall && u_global.liquidRefract.z > 0.0 ) {
+		alpha *= smoothstep( 0.0, u_global.liquidRefract.z, thickness );
+	}
+
 	alpha = max( alpha, foam * u_global.liquidFoam.w );
 
 	out_color.a = clamp( alpha, 0.0, 1.0 );

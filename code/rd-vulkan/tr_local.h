@@ -2338,7 +2338,9 @@ extern	cvar_t	*r_liquidNormalScale;	// how steep the procedural normal is
 extern	cvar_t	*r_liquidFresnel;		// how much of the surface turns to reflection at a grazing angle
 extern	cvar_t	*r_liquidClarity;		// how far light gets through the body, in units
 extern	cvar_t	*r_liquidFoam;			// width of the foam band at the shore, in units
-extern	cvar_t	*r_liquidRefract;		// how far a liquid surface bends what is behind it
+extern	cvar_t	*r_liquidRefract;
+extern	cvar_t	*r_liquidBlur;		// how far a liquid blurs what is behind it
+extern	cvar_t	*r_liquidEdge;		// over how many units a liquid fades in at the shore		// how far a liquid surface bends what is behind it
 extern	cvar_t	*r_liquidCaustic;		// how much of the caustic web is applied
 extern	cvar_t	*r_liquidSkyReflect;	// how much of the map's sky a liquid reflects
 extern	cvar_t	*r_liquidSsr;			// how much of the scene a liquid reflects back

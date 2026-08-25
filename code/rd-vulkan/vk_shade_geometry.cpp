@@ -3661,8 +3661,14 @@ void RB_StageIteratorGeneric( void )
 			uniform_global.liquidCaustic[3] = 0.0f;
 
 			uniform_global.liquidRefract[0] = r_liquidRefract->value;
-			uniform_global.liquidRefract[1] =
-			uniform_global.liquidRefract[2] =
+
+			// And how far it is blurred at full murk, which is a different
+			// thing in the same units: the bend is refraction at the surface
+			// and is sharp, this is the medium in between.
+			uniform_global.liquidRefract[1] = r_liquidBlur->value;
+
+			// And how quickly it fades in where it meets the shore.
+			uniform_global.liquidRefract[2] = r_liquidEdge->value;
 			uniform_global.liquidRefract[3] = 0.0f;
 		}
 

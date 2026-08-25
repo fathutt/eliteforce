@@ -164,6 +164,8 @@ cvar_t	*r_liquidFresnel;
 cvar_t	*r_liquidClarity;
 cvar_t	*r_liquidFoam;
 cvar_t	*r_liquidRefract;
+cvar_t	*r_liquidBlur;
+cvar_t	*r_liquidEdge;
 cvar_t	*r_liquidCaustic;
 cvar_t	*r_liquidSkyReflect;
 cvar_t	*r_liquidSsr;
@@ -1427,6 +1429,24 @@ void R_Register( void )
 		{ &r_liquidSkyReflect, "r_liquidSkyReflect", "0.7", CVAR_ARCHIVE_ND,
 			"how much of the map's sky a liquid surface reflects",
 			0, 1, qfalse },
+		// How much the water blurs what is behind it, at full murk.
+		//
+		// Its own knob and not a fraction of the bend: they are different
+		// physics wearing the same units. The bend is refraction at the surface
+		// and is sharp; this is the medium in between, and it is the difference
+		// between water and a sheet of glass with a highlight on it.
+		{ &r_liquidBlur, "r_liquidBlur", "40", CVAR_ARCHIVE_ND,
+			"how far a liquid blurs what is seen through it, at full murk",
+			0, 256, qfalse },
+		// Over how many units of thickness the surface fades in at the shore.
+		//
+		// A river does not end, it runs out, and what ends it here is the depth
+		// test drawing a line. This is the soft-particle fade applied to a
+		// liquid - same idea, same resolved depth, and the number it needs is
+		// the thickness the body is already measured with.
+		{ &r_liquidEdge, "r_liquidEdge", "12", CVAR_ARCHIVE_ND,
+			"over how many world units a liquid fades in where it meets the shore",
+			0, 256, qfalse },
 		// The scene reflected in the surface, over the sky that stands behind it.
 		// One number and not a step count: how far the march reaches is a
 		// property of the technique and is written down in the shader beside the

@@ -7820,12 +7820,34 @@ reaches the fragment shader gives a constant normal and exactly this"
         # Foam lives where the body is THIN, which on this pool is the near edge
         # and therefore the bottom of the frame. A band across the deep end means
         # the thickness is being read with its sign the wrong way round.
-        if ! python3 "$HERE/tga_diff_where.py" "$wave" "$foam" "0.2,0.5,0.8,1.0" 4000 60000; then
+        # THRESHOLD TWENTY, and the number moved because the picture did.
+        #
+        # The default of forty is right for something that REPLACES what was
+        # there, and the froth used to: it was drawn over a pool with a hard
+        # edge, so the pixel under it was water. The surface fades in at the
+        # shore now - r_liquidEdge - so where the foam sits the water is already
+        # part transparent and the fixture's floor is pure white underneath.
+        # White froth over a white floor moves a channel by twenty, not by
+        # forty, and the check came back with nought where it wants thousands.
+        #
+        # It is the same claim measured at a threshold the effect can reach:
+        # 16904 pixels, centred at 0.52,0.84, which is the near edge. On a map
+        # whose bottom is not white this would never have come up.
+        if ! python3 "$HERE/tga_diff_where.py" "$wave" "$foam" "0.2,0.5,0.8,1.0" 4000 60000 \
+                --threshold 20; then
             report "the shore band is missing, too small, or in the wrong half of \
 the frame"
         fi
 
-        if ! python3 "$HERE/tga_diff_where.py" "$straight" "$foam" "$pool_box" 1500 40000; then
+        # Threshold ten, for the same reason as the foam above plus one of its
+        # own: what refraction moves is where a sample is TAKEN FROM, and the
+        # bottom it is taken from is now blurred - r_liquidBlur - so two
+        # neighbouring samples of it are closer together than they used to be.
+        # A bend that used to swap a black stripe for a white one now swaps two
+        # shades of grey, which is a smaller number by construction and not a
+        # weaker effect.
+        if ! python3 "$HERE/tga_diff_where.py" "$straight" "$foam" "$pool_box" 1500 40000 \
+                --threshold 10; then
             report "the bend changed nothing. Refraction reads the colour of the \
 scene as it stood before the transparent surfaces, so an empty copy - the break \
 not taken, or taken with nothing to copy into - gives exactly this; and a bottom \

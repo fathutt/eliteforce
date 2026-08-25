@@ -359,7 +359,10 @@ STRUCT (
 		VEC4				( liquidFoam )
 		// liquidRefract: x how far the sample behind the surface is pushed, in
 		//                screen fractions times distance - zero turns it off.
-		//                y z w unused.
+		//                y how far the sample behind the surface is BLURRED at
+		//                full murk, in the same units - zero turns it off.
+		//                z over how many units of thickness the surface fades
+		//                in at the shore - zero turns it off. w unused.
 		VEC4				( liquidRefract )
 		// liquidCaustic: x how much of the effect is applied (zero is off),
 		//                y how strongly curvature times depth gathers light.
