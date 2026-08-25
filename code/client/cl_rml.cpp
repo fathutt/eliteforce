@@ -38,6 +38,9 @@ Foundation.
 #include "client.h"
 #include "cl_rml.h"
 #include "cl_options.h"
+// Where every icon sits on its sheet, written by tools/iconsgen/icons.py in the
+// same run that writes the style sheet RmlUi reads.
+#include "cl_icons.h"
 
 // The saved-game side of the server, which the client has always been allowed
 // to ask: the old interface asked the same function through its own import
@@ -1882,16 +1885,102 @@ void CL_RmlMouseButton( int button, qboolean down )
 //
 // RmlUi asks the system interface to set a platform cursor, which is a thing
 // this engine does not have - it is full screen with the pointer captured. So
-// the panel draws its own, and it is a plain rectangle rather than an arrow
-// because the arrow would be an asset and the point of it is to be visible.
+// the panel draws its own.
+//
+// AND IT IS AN ARROW NOW, which it was not: it was a white rectangle, eight by
+// twelve, with a note beside it saying an arrow would be an asset. It is an
+// asset, and the pipeline that makes them arrived afterwards - so the note
+// outlived the reason for it, and what a person saw when the console came down
+// was a white block sliding about the screen.
+//
+// Out of the shape sheet, which is a distance field: one sprite of one atlas,
+// crisp at any size, tinted by the material rather than by having been drawn
+// that way. The rectangle comes from cl_icons.h, which the same tool writes in
+// the same run as the style sheet RmlUi reads - the packer decides where a
+// sprite lands, and two hand-kept copies of that number are two copies that
+// drift.
+//
+// The HOTSPOT is the top left corner, because that is where the arrow's point
+// is drawn in the SVG. A pointer whose tip is not where the click lands is the
+// commonest way a cursor is wrong, and it is invisible until somebody tries to
+// hit something small.
+#define RML_CURSOR_W	20.0f
+#define RML_CURSOR_H	20.0f
+
+static const jkxIconSprite_t *CL_RmlIconSprite( const char *name )
+{
+	size_t i;
+
+	for ( i = 0; i < ARRAY_LEN( jkx_icon_sprites ); i++ ) {
+		if ( !strcmp( jkx_icon_sprites[i].name, name ) ) {
+			return &jkx_icon_sprites[i];
+		}
+	}
+
+	return NULL;
+}
+
 static void CL_RmlDrawCursor( void )
 {
+	static qhandle_t	cursorShader = 0;
+	static qboolean		cursorTried = qfalse;
+
+	const jkxIconSprite_t *sprite;
+
 	if ( !CL_RmlWantsMouse() ) {
 		return;
 	}
 
-	re.SetColor( NULL );
-	re.DrawStretchPic( rml_cursorX, rml_cursorY, 8, 12, 0, 0, 1, 1, cls.whiteShader );
+	sprite = CL_RmlIconSprite( "cursor" );
+
+	if ( sprite && !cursorTried ) {
+		cursorTried = qtrue;
+		cursorShader = re.RegisterShaderNoMip( sprite->material );
+	}
+
+	// The white block is still here, and it is the fallback rather than a
+	// leftover: an install with no icons under base/ has no sheet to draw from,
+	// and a pointer that is not drawn at all is worse than a plain one.
+	if ( !sprite || !cursorShader ) {
+		re.SetColor( NULL );
+		re.DrawStretchPic( rml_cursorX, rml_cursorY, 8, 12, 0, 0, 1, 1, cls.whiteShader );
+		return;
+	}
+
+	// TWICE, dark first, and that is not decoration.
+	//
+	// The sheet is drawn rgbGen vertex, so the colour is whatever the caller
+	// sets - and a white arrow on the settings screen is a white arrow on a
+	// white panel. The old rectangle had the same problem and it was invisible
+	// for the same reason; drawing a nicer shape in the same colour would have
+	// fixed the shape and not the complaint.
+	//
+	// The dark one is drawn BIGGER and centred on the same point, not offset.
+	//
+	// Offset was the first try and it shows on two sides only: the white arrow
+	// covers everything but the rim it was shifted away from, so on a white
+	// panel a person sees two disconnected marks rather than a pointer. Grown by
+	// a pixel on every side it is a halo, and the shape reads against whatever
+	// is behind it.
+	//
+	// A distance field could give a real outline for nothing - it already knows
+	// how far every texel is from the edge - and that wants a keyword and a
+	// uniform, which is a bigger change than a pointer is worth today.
+	{
+		const float dark[4]  = { 0.0f, 0.0f, 0.0f, 0.85f };
+		const float light[4] = { 1.0f, 1.0f, 1.0f, 1.0f };
+
+		re.SetColor( dark );
+		re.DrawStretchPic( rml_cursorX - 1.0f, rml_cursorY - 1.0f,
+			RML_CURSOR_W + 2.0f, RML_CURSOR_H + 2.0f,
+			sprite->s1, sprite->t1, sprite->s2, sprite->t2, cursorShader );
+
+		re.SetColor( light );
+		re.DrawStretchPic( rml_cursorX, rml_cursorY, RML_CURSOR_W, RML_CURSOR_H,
+			sprite->s1, sprite->t1, sprite->s2, sprite->t2, cursorShader );
+
+		re.SetColor( NULL );
+	}
 }
 
 // The document named by cl_rmlMenu, loaded when the name changes and hidden when

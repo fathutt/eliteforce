@@ -3500,6 +3500,18 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 30"
         echo "set cl_rmlEscape 0"
         echo "wait 20"
+
+        # AND THE GAME HAS THE POINTER AGAIN.
+        #
+        # This is the only moment in the whole file where it can: everywhere
+        # else a screen is up, and the two places the settings lane asks are in
+        # the front end, where closing the new menu hands the mouse to the OLD
+        # one rather than to anything that turns a view. Here there is a map
+        # running and nothing on top of it, which is what the report is about -
+        # the mouse that stops working after the new menu has been opened and
+        # closed is a mouse whose owner never came back to this.
+        echo "mouseowner"
+        echo "wait 5"
     } > "$RUN/base/jkx_rmlload.cfg"
 
     INMAP_STEP+=( +give health +wait 20
@@ -4783,6 +4795,37 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # "no document is up" and nothing would demand otherwise.
     require 'inspector_rect: input at'
 
+    # AND THE POINTER IS VISIBLE, which for a long time it was not.
+    #
+    # It was a white rectangle drawn over a panel that is white, so the console
+    # took the mouse and nothing appeared to move. It is an arrow out of the
+    # shape sheet now, drawn twice - dark and a pixel larger underneath, white on
+    # top - so what is actually seen on a white panel is the DARK RIM, and that
+    # rim is the whole of what makes a pointer visible here.
+    #
+    # Which is why the box is the size it is. The first version of this check
+    # was 77x50 and started at y 0.50, and it passed with the dark pass mutated
+    # to white: the box caught the console panel's own bottom border, twelve
+    # rows of dark that swamped a rim of a hundred and six pixels. 247 against
+    # 249 - the mutant moved the number by two and the check wanted three.
+    #
+    # 26x27, on the arrow and nothing else. Measured: 242.6 against a mutant's
+    # 255.0 flat, which is the same number a pointer drawn as a white rectangle
+    # gives, and that is the defect this exists for.
+    #
+    # The control is the same box one panel-width to the left, and it has to
+    # come back at 255 flat - the panel is uniform, so a difference anywhere
+    # else in it would mean the box had moved off the arrow rather than that the
+    # arrow was there.
+    if ! python3 "$HERE/tga_box_delta.py" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_console.tga" \
+            0.453125,0.50417,0.4734375,0.54167 \
+            0.5,0.50417,0.5203125,0.54167 l --min 6.0 --max 25.0; then
+        report "the pointer is not on the console panel, or it is drawn in the \
+same white as the panel - which is what it was before it was an arrow, and what \
+made the console look as though it had stopped taking the mouse"
+    fi
+
     # Every tab inside the frame. The document is laid out in 640x480, so a box
     # whose right edge is past 640 is off the screen - which is exactly what a
     # drawer that stopped halfway produced, and what no screenshot could show
@@ -5335,12 +5378,20 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # nobody has to name on the command line.
     require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
 
-    # THE POINTER WAS HANDED BACK.
+    # THE POINTER WAS HANDED BACK, asked at three moments whose answers are all
+    # different.
     #
-    # Both answers, because either alone passes on a broken engine: an owner
-    # that never takes the mouse gives "the game has it" twice, and one that
-    # never gives it back gives "a document has it" twice. The pair is the
-    # claim - a screen took it, and the game got it back when the screen went.
+    # One answer proves nothing: an owner that never takes the mouse says "the
+    # game has it" every time, and one that never gives it back says "a document
+    # has it" every time, and both of those pass any single check. Three
+    # different answers out of three questions is the claim.
+    #
+    # WHERE each is asked matters, and getting that wrong is how this check was
+    # written the first time. The two questions in the settings config are both
+    # in the front end, where closing the new menu does not return the mouse to
+    # the game - it returns it to the OLD interface, which still wants a
+    # pointer. The only place the game can have it is in a map with nothing on
+    # top, which is the last thing the load-screen config does.
     #
     # This is the check for the report that the mouse dies after the new menu is
     # opened and closed. It is not the whole of that report: whether the DEVICE
@@ -5348,6 +5399,7 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # and a headless run has neither. What this pins is the half that lives in
     # the client, which is also the half that was written in two places.
     require 'mouse: a document has it, pointer wanted: yes'
+    require 'mouse: the old interface has it, pointer wanted: yes'
     require 'mouse: the game has it, pointer wanted: no'
 
     # The save screen wrote a file, into a slot it chose itself.
