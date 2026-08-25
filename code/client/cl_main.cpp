@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "cl_players.h"
 #include "client_ui.h"
 #include "cl_rml.h"
 #include <limits.h>
@@ -1274,6 +1275,11 @@ void CL_Init( void ) {
 
 	// Who the pointer belongs to, on demand. See CL_MouseOwner_f.
 	CL_InitMouseOwner();
+
+	// And who the player may look like, on demand. The walk itself happens the
+	// first time something asks, not here: this is before the file system has
+	// finished being told about every pk3 it will end up with.
+	CL_InitPlayers();
 
 	CL_InitRef();
 

@@ -3550,6 +3550,13 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # was, red where green belongs means a skin was applied and it was the
         # wrong one, and nothing at all means the skeleton never reached the
         # scene. One screenshot answers all four.
+        # WHAT THE CHARACTER SCREEN WOULD OFFER, as text. The screen itself is
+        # not written yet; the walk that feeds it is, and a list read from the
+        # disk cannot be checked any other way - a screen showing nothing and a
+        # disk holding nothing make the same picture.
+        echo "characters"
+        echo "wait 10"
+
         echo "set cl_rmlMenu rml/jkx_g2.rml"
         echo "wait 40"
         echo "inspector_rect g2_bare"
@@ -3601,6 +3608,50 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_rmlsettings.cfg"
+
+    # THREE DIRECTORIES THAT LOOK LIKE CHARACTERS, and only one of them is.
+    #
+    # The character screen's list is not written down anywhere - it is whatever
+    # is on the disk that passes three tests: a PlayerChoice.txt, a .skin file
+    # for each of head, torso and legs, and an ICON beside each of those skins.
+    # A reader that dropped any one of the three would still produce a list, and
+    # a list is what a screen shows.
+    #
+    # So the fixture offers one directory that passes and two that fail in
+    # different ways, and the check is as much about what is ABSENT from the
+    # answer as about what is in it.
+    for CHAR_DIR in jkxchar jkxnoicon jkxnochoice; do
+        mkdir -p "$RUN/base/models/players/$CHAR_DIR"
+
+        for CHAR_SKIN in head_a1 head_b1 torso_a1 lower_a1; do
+            printf 'body,jkx/skin_body\n' \\
+                > "$RUN/base/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
+
+            # No icon for the torso in one of them. Everything else about that
+            # directory is a character.
+            if [ "$CHAR_DIR" = "jkxnoicon" ] && [ "$CHAR_SKIN" = "torso_a1" ]; then
+                continue
+            fi
+
+            python3 - "$RUN/base/models/players/$CHAR_DIR/icon_$CHAR_SKIN.tga" <<'ICONEOF'
+import struct
+import sys
+
+# The smallest uncompressed Targa there is. Its contents do not matter to this
+# lane - nothing draws it - only that it exists, because existing is the test.
+with open(sys.argv[1], "wb") as out:
+    out.write(struct.pack("<3B2HB4H2B", 0, 0, 2, 0, 0, 0, 0, 0, 4, 4, 24, 0))
+    out.write(b"\x40\x80\xc0" * 16)
+ICONEOF
+        done
+
+        # And one of them has no PlayerChoice.txt, which is what the old reader
+        # uses to decide that a directory is a character at all.
+        if [ "$CHAR_DIR" != "jkxnochoice" ]; then
+            printf '// a fixture character\n' \\
+                > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt"
+        fi
+    done
 
     # A MODEL THAT STANDS UP, made here rather than committed.
     #
@@ -6140,6 +6191,20 @@ facing away from the view, or it is being clipped to almost nothing"
     # model above is held to, and for the same reason: a scene rendered into the
     # wrong viewport is a picture of the right thing in the wrong place, and a
     # count alone cannot see it.
+    # THE LIST FROM THE DISK, and the two directories that are not on it.
+    #
+    # jkxchar has everything and is offered with two heads and one of each other
+    # part - the counts matter, because a reader that stopped at the first skin
+    # of each kind would produce the same list of species.
+    #
+    # jkxnoicon has a torso skin with no icon beside it and jkxnochoice has no
+    # PlayerChoice.txt; neither may appear, and "forbid" is the only way to say
+    # that. Both were built by the same loop as the one that passes, so what
+    # separates them is exactly the rule being checked.
+    require 'characters: jkxchar, head 2, torso 1, legs 1'
+    forbid 'characters: jkxnoicon'
+    forbid 'characters: jkxnochoice'
+
     require 'inspector_rect: g2_bare at'
     require 'inspector_rect: g2_skin at'
     require 'inspector_rect: g2_alt at'
