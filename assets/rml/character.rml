@@ -1,0 +1,112 @@
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX character</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 40dp;
+			top: 40dp;
+			width: 560dp;
+			height: 400dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 8dp;
+		}
+
+		/* Four lists side by side and the man beside them. The widths are the
+		   only thing holding the columns apart, so they are stated once here
+		   rather than on every row the client builds. */
+		div.column
+		{
+			position: absolute;
+			top: 36dp;
+			width: 110dp;
+			height: 300dp;
+		}
+
+		div#species	{ left: 0dp; }
+		div#heads	{ left: 116dp; }
+		div#torsos	{ left: 232dp; }
+		div#legs	{ left: 348dp; }
+
+		div.heading
+		{
+			color: #7f8c99;
+			margin-bottom: 4dp;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+
+		/* The chosen one, which is not the focused one: focus follows the
+		   keyboard and this follows the cvar. A screen where the two were the
+		   same could not show what you already are while you look at what you
+		   might be. */
+		div.opt.on		{ color: #66ccff; }
+
+		/* NOT div#preview. <model> is our own tag and the selector has to
+		   match it, or the element gets no position, no size and no box - and
+		   an element with no box renders nothing at all, silently. */
+		#preview
+		{
+			position: absolute;
+			left: 464dp;
+			top: 36dp;
+			width: 96dp;
+			height: 300dp;
+		}
+
+		div#back
+		{
+			position: absolute;
+			left: 0dp;
+			top: 348dp;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Character</div>
+
+			<!-- Four empty hosts. The client fills them from what is on the
+			     disk, and a document that names them is a document that wants
+			     them filled - the same rule the settings and controls screens
+			     follow. -->
+			<div class="column" id="species"><div class="heading">Model</div></div>
+			<div class="column" id="heads"><div class="heading">Head</div></div>
+			<div class="column" id="torsos"><div class="heading">Torso</div></div>
+			<div class="column" id="legs"><div class="heading">Legs</div></div>
+
+			<model id="preview"/>
+
+			<div class="opt" id="back">Back</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

@@ -3550,6 +3550,28 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # was, red where green belongs means a skin was applied and it was the
         # wrong one, and nothing at all means the skeleton never reached the
         # scene. One screenshot answers all four.
+        # THE CHARACTER SCREEN, which is four lists read from the disk and a
+        # man wearing what they say.
+        #
+        # The last two lines are the whole point of the screen: clicking the
+        # second head has to change the cvar AND the man. Either alone passes on
+        # a screen that is only half wired - a list that writes a setting
+        # nothing draws from, or a preview that redraws from a setting the list
+        # never wrote.
+        echo "set cl_rmlMenu rml/character.rml"
+        echo "wait 40"
+        echo "inspector_rect char_model_0"
+        echo "inspector_text char_model_0"
+        echo "inspector_text char_skin_0_1"
+        echo "screenshot_tga jkx_char_a"
+        echo "wait 20"
+        echo "inspector_click char_skin_0_1"
+        echo "wait 30"
+        echo "screenshot_tga jkx_char_b"
+        echo "wait 20"
+        echo "inspector_key escape"
+        echo "wait 20"
+
         # WHAT THE CHARACTER SCREEN WOULD OFFER, as text. The screen itself is
         # not written yet; the walk that feeds it is, and a list read from the
         # disk cannot be checked any other way - a screen showing nothing and a
@@ -3624,8 +3646,20 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         mkdir -p "$RUN/base/models/players/$CHAR_DIR"
 
         for CHAR_SKIN in head_a1 head_b1 torso_a1 lower_a1; do
-            printf 'body,jkx/skin_body\n' \\
-                > "$RUN/base/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
+            # THE HEAD IS THE ONLY PART THAT PAINTS ANYTHING, and that is the
+            # fixture working around its own model rather than a rule about
+            # skins. The model has ONE surface, called body; three skin files
+            # that all name it would fight over it and the last read would win,
+            # so which head is chosen could not be seen. Here the two heads name
+            # body and paint it green and red, and the other two parts name
+            # surfaces this model does not have - which is what a torso skin
+            # does to a model whose torso is a separate surface, and is
+            # harmless.
+            case "$CHAR_SKIN" in
+                head_a1) printf 'body,jkx/skin_body\n' ;;
+                head_b1) printf 'body,jkx/skin_body_alt\n' ;;
+                *)       printf '%s,jkx/skin_body\n' "$CHAR_SKIN" ;;
+            esac > "$RUN/base/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
 
             # No icon for the torso in one of them. Everything else about that
             # directory is a character.
@@ -3645,10 +3679,18 @@ with open(sys.argv[1], "wb") as out:
 ICONEOF
         done
 
+        # A MODEL TO WEAR THEM. Upright for the same reason the one beside the
+        # <model> checks is: a document looks at a character from the side, and
+        # the committed fixture model lies flat. Blue in its own surface, so a
+        # preview with no skin at all is a third answer rather than a shrug.
+        python3 "$HERE/make_test_glm.py" \
+            "$RUN/base/models/players/$CHAR_DIR/model.glm" \
+            --upright --shader jkx/glm_baked >/dev/null
+
         # And one of them has no PlayerChoice.txt, which is what the old reader
         # uses to decide that a directory is a character at all.
         if [ "$CHAR_DIR" != "jkxnochoice" ]; then
-            printf '// a fixture character\n' \\
+            printf '// a fixture character\n' \
                 > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt"
         fi
     done
@@ -6191,6 +6233,35 @@ facing away from the view, or it is being clipped to almost nothing"
     # model above is held to, and for the same reason: a scene rendered into the
     # wrong viewport is a picture of the right thing in the wrong place, and a
     # count alone cannot see it.
+    # THE SCREEN ITSELF: the lists came from the disk, and picking a row
+    # changed both the setting and the picture.
+    require 'inspector_rect: char_model_0 at'
+    require 'inspector_text: char_model_0 says "jkxchar"'
+    require 'inspector_text: char_skin_0_1 says "head_b1"'
+    require 'character: head is head_b1'
+
+    CHAR_A="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_a.tga"
+    CHAR_B="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_b.tga"
+
+    if [ ! -f "$CHAR_A" ] || [ ! -f "$CHAR_B" ]; then
+        report "the character screen was not photographed"
+    else
+        # Green before and red after, and each has to be enough of the frame to
+        # be the man rather than an edge. The two colours come from the two head
+        # skins, so this is the one check that ties the row that was clicked to
+        # the picture that came out: a preview drawn from a stale skin stays
+        # green, and one drawn from no skin at all is blue.
+        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "0,255,0:1500"; then
+            report "the character preview was not wearing the first head's skin \
+before anything was clicked"
+        fi
+
+        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_B" "255,0,0:1500"; then
+            report "clicking the second head changed the setting and not the \
+man - the preview is drawn from something other than what the list writes"
+        fi
+    fi
+
     # THE LIST FROM THE DISK, and the two directories that are not on it.
     #
     # jkxchar has everything and is offered with two heads and one of each other

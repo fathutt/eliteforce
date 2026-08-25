@@ -41,6 +41,7 @@ Foundation.
 #include "api/datapad.h"
 #include "cl_options.h"
 #include "cl_binds.h"
+#include "cl_players.h"
 
 // The camera question, from the save system: is the player watching rather than
 // playing. Declared rather than included - the server header is not the
@@ -1100,6 +1101,155 @@ static void CL_RmlStepRow( const char *id, int direction )
 	}
 }
 
+/*
+=================
+The character screen.
+
+Four lists and a man. The lists are what is on the disk - see cl_players.h - and
+the man is the same <model> element every other screen uses, told which file and
+which skin by the same four cvars the lists write.
+
+WHY THE CVARS AND NOT A STRUCTURE. Everything about a character is already a
+cvar and has to stay one: g_char_model and its three skins are
+CVAR_ARCHIVE|CVAR_SAVEGAME, so a saved game carries them and the gamecode reads
+them when it builds the player. A screen holding the answer somewhere else would
+be a second place for it to live, and the two would disagree the first time
+anything else set one.
+
+WRITTEN AS SOON AS A ROW IS PICKED, with no OK button. The old interface had
+one, and behind it a pair of functions that copied ui_char_* to g_char_* and
+back. Two sets of the same four names, kept in step by remembering to call
+them - and one of the two is what the model in the corner was drawn from, so
+the screen could show a character the game would not give you. One set, written
+at the moment a person picks.
+=================
+*/
+static const char *rml_charCvars[UI_PART_COUNT] = {
+	"g_char_skin_head",
+	"g_char_skin_torso",
+	"g_char_skin_legs"
+};
+
+static const char *rml_charHosts[UI_PART_COUNT] = {
+	"heads",
+	"torsos",
+	"legs"
+};
+
+// The species the cvar names, or the first one there is.
+//
+// A fresh install names "jedi_tf" and a person who has never opened this screen
+// has that in their config; an install without that model - a mod, a demo, our
+// own fixture - would show four empty lists and a black corner. Falling back to
+// what IS there means the screen always shows a character, and picking any row
+// writes a name that exists.
+static int CL_RmlCharacterSpecies( void )
+{
+	const int index = UI_SpeciesIndex( Cvar_VariableString( "g_char_model" ) );
+
+	if ( index >= 0 ) {
+		return index;
+	}
+
+	return ( UI_SpeciesCount() > 0 ) ? 0 : -1;
+}
+
+static int CL_RmlCharacterSkin( int species, uiPlayerPart_t part )
+{
+	const char *name = Cvar_VariableString( rml_charCvars[part] );
+
+	for ( int i = 0; i < UI_SpeciesSkinCount( species, part ); i++ ) {
+		if ( !Q_stricmp( UI_SpeciesSkin( species, part, i ), name ) ) {
+			return i;
+		}
+	}
+
+	return ( UI_SpeciesSkinCount( species, part ) > 0 ) ? 0 : -1;
+}
+
+static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
+	const char *prefix, int count, int chosen,
+	const char *( *nameOf )( int index, int part ), int part )
+{
+	Rml::Element *element = doc->GetElementById( host );
+
+	if ( !element ) {
+		return;
+	}
+
+	// The heading stays and the rows are rebuilt under it, so the document
+	// keeps saying what the column is for even while the client owns its
+	// contents.
+	Rml::String html = Rml::String( "<div class=\"heading\">" ) +
+		( element->GetFirstChild() ? element->GetFirstChild()->GetInnerRML() : "" ) +
+		"</div>";
+
+	for ( int i = 0; i < count; i++ ) {
+		html += Rml::String( "<div class=\"opt" ) + ( i == chosen ? " on" : "" ) +
+			"\" id=\"" + prefix + va( "%i", i ) + "\">" + nameOf( i, part ) + "</div>";
+	}
+
+	element->SetInnerRML( html );
+}
+
+static const char *CL_RmlSpeciesName( int index, int part )
+{
+	(void)part;
+
+	return UI_SpeciesName( index );
+}
+
+static int rml_charSpecies = -1;
+
+static const char *CL_RmlSkinName( int index, int part )
+{
+	return UI_SpeciesSkin( rml_charSpecies, (uiPlayerPart_t)part, index );
+}
+
+static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
+{
+	if ( !doc->GetElementById( "species" ) ) {
+		return;
+	}
+
+	rml_charSpecies = CL_RmlCharacterSpecies();
+
+	CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
+		rml_charSpecies, CL_RmlSpeciesName, 0 );
+
+	for ( int part = 0; part < UI_PART_COUNT; part++ ) {
+		CL_RmlFillColumn( doc, rml_charHosts[part],
+			va( "char_skin_%i_", part ),
+			UI_SpeciesSkinCount( rml_charSpecies, (uiPlayerPart_t)part ),
+			CL_RmlCharacterSkin( rml_charSpecies, (uiPlayerPart_t)part ),
+			CL_RmlSkinName, part );
+	}
+
+	Rml::Element *preview = doc->GetElementById( "preview" );
+
+	if ( !preview || rml_charSpecies < 0 ) {
+		return;
+	}
+
+	const char *species = UI_SpeciesName( rml_charSpecies );
+
+	// The three parts in one name, separated by bars. RE_RegisterSkin reads
+	// that form and builds a skin out of three files, which is the only way to
+	// wear a head from one and a torso from another - and it is how the old
+	// interface asked for it too.
+	Rml::String skin = Rml::String( "models/players/" ) + species + "/";
+
+	for ( int part = 0; part < UI_PART_COUNT; part++ ) {
+		skin += Rml::String( "|" ) +
+			UI_SpeciesSkin( rml_charSpecies, (uiPlayerPart_t)part,
+				CL_RmlCharacterSkin( rml_charSpecies, (uiPlayerPart_t)part ) );
+	}
+
+	preview->SetAttribute( "model",
+		Rml::String( "models/players/" ) + species + "/model.glm" );
+	preview->SetAttribute( "skin", skin );
+}
+
 static qboolean CL_RmlActivate( const char *id )
 {
 	if ( !strcmp( id, "back" ) ) {
@@ -1128,6 +1278,57 @@ static qboolean CL_RmlActivate( const char *id )
 				return qtrue;
 			}
 		}
+	}
+
+	// A CHARACTER, in two shapes: which model, and which skin for one part.
+	//
+	// Picking a model does not keep the skins: they are names of files inside
+	// that model's directory, and the next model has its own. Cleared rather
+	// than carried, and the rebuild below picks the first of each - which is
+	// what "the cvar names nothing that exists" already means everywhere else
+	// on this screen.
+	if ( !strncmp( id, "char_model_", 11 ) ) {
+		const char *name = UI_SpeciesName( atoi( id + 11 ) );
+
+		if ( name[0] ) {
+			Cvar_Set( "g_char_model", name );
+			Com_Printf( "character: model is %s\n", name );
+
+			for ( int part = 0; part < UI_PART_COUNT; part++ ) {
+				Cvar_Set( rml_charCvars[part], "" );
+			}
+
+			CL_RmlBuildCharacter( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+
+		return qtrue;
+	}
+
+	if ( !strncmp( id, "char_skin_", 10 ) ) {
+		const int part = atoi( id + 10 );
+		const char *underscore = strchr( id + 10, '_' );
+
+		if ( underscore && part >= 0 && part < UI_PART_COUNT ) {
+			const char *name = UI_SpeciesSkin( rml_charSpecies,
+				(uiPlayerPart_t)part, atoi( underscore + 1 ) );
+
+			if ( name[0] ) {
+				static const char *parts[UI_PART_COUNT] = { "head", "torso", "legs" };
+
+				Cvar_Set( rml_charCvars[part], name );
+
+				// Said out loud, like the key bindings. What a row WROTE and
+				// what the picture beside it shows are two different claims,
+				// and a screen that is only half wired satisfies one of them.
+				Com_Printf( "character: %s is %s\n", parts[part], name );
+
+				CL_RmlBuildCharacter( rml_menu );
+				CL_RmlCollectRows( rml_menu );
+			}
+		}
+
+		return qtrue;
 	}
 
 	if ( !strcmp( id, "dv_prev" ) || !strcmp( id, "dv_next" ) ) {
@@ -1826,6 +2027,7 @@ change halfway down the list.
 static int	rml_datapadPage;
 
 static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
+static void CL_RmlBuildCharacter( Rml::ElementDocument *doc );
 
 /*
 =================
@@ -3340,6 +3542,7 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildSaves( rml_menu );
 	CL_RmlBuildDatapad( rml_menu );
 	CL_RmlBuildBinds( rml_menu );
+	CL_RmlBuildCharacter( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );
