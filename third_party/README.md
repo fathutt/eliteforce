@@ -29,7 +29,7 @@ vendoring, not after.
 | `stb/` | stb_vorbis 1.22 | MIT **or** public domain, at our choice | Ogg Vorbis decoding, same |
 | `gsl-lite/` | 0.41.0 | MIT | `shared/qcommon/safe/`, engine and both games |
 | `libjpeg-turbo/` | 2.1.5 | IJG + BSD-3 + zlib | texture loading |
-| `libpng/` | 1.6.53 | libpng (BSD-like) | texture loading |
+| `libpng/` | 1.6.58 | libpng (BSD-like) | texture loading |
 | `minizip/` | from zlib 1.3, 18 Aug 2023 | zlib | `.pk3` reading |
 | `vma/` | 3.4.0 | MIT | Vulkan memory allocation |
 | `volk/` | header 359 | MIT | Vulkan entry point loading |
