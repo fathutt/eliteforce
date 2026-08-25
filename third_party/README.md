@@ -30,10 +30,10 @@ vendoring, not after.
 | `gsl-lite/` | 0.41.0 | MIT | `shared/qcommon/safe/`, engine and both games |
 | `jpeg-9a/` | 9a, 19 Jan 2014 | IJG (BSD-like) | texture loading |
 | `libpng/` | 1.6.53 | libpng (BSD-like) | texture loading |
-| `minizip/` | 1.1, Feb 2010 | zlib | `.pk3` reading |
+| `minizip/` | from zlib 1.3, 18 Aug 2023 | zlib | `.pk3` reading |
 | `vma/` | 3.4.0 | MIT | Vulkan memory allocation |
 | `volk/` | header 359 | MIT | Vulkan entry point loading |
-| `zlib/` | 1.2.8 | zlib | deflate, and under minizip |
+| `zlib/` | 1.3, 18 Aug 2023 | zlib | deflate, and under minizip |
 
 ## What is fetched instead of vendored
 

@@ -25,7 +25,13 @@
 # files from the root of the tarball to this folder, and then moving the public
 # header files (zlib.h, zconf.h) into the include/ subfolder.
 #
-# The current bundled copy comes from the zlib 1.2.8 release.
+# The current bundled copy comes from the zlib 1.3 release (18 August 2023).
+#
+# It replaced 1.2.8, April 2013 - which predated CVE-2016-9840, -9841, -9842 and
+# -9843, CVE-2018-25032 and CVE-2022-37434. Nothing on this bench had ever
+# compiled it: Linux links the system zlib, and only the Windows build a player
+# launches is made of this. See the internallibs stage in tools/ci/local.sh,
+# which exists so that stops being true.
 
 include_directories(include/)
 

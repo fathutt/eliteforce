@@ -25,8 +25,14 @@
 #
 # The bundled copy is produced by taking the files ioapi.{c,h} and unzip.{c,h}
 # from the contrib/minizip directory of the zlib release tarball.  The only
-# changes applied are modifications of the macros ALLOC and TRYFREE in unzip.c,
-# and a compatibility definition of the macro OF in include/ioapi.h
+# changes applied are the macro ALLOC in unzip.c and a macro TRYFREE beside it.
+#
+# TRYFREE used to be upstream's; 1.3 dropped it and calls free() directly, which
+# would hand buffers taken out of the engine's zone back to libc. All ten calls
+# are replaced, and every one of them frees memory ALLOC gave out.
+#
+# The compatibility definition of OF in include/minizip/ioapi.h is GONE, and did
+# not need carrying: 1.3 removed the K&R declarations that needed it.
 #
 # Since minizip is expected to be reference by user code as
 #
@@ -34,7 +40,15 @@
 #
 # the public header files are split into the include/minizip subdirectory.
 #
-# The current bundled copy comes from the zlib 1.2.8 release.
+# The current bundled copy comes from the zlib 1.3 release (18 August 2023),
+# which brought four fixes to this file alone: an empty zip file can be opened,
+# the disk-number-start field of a zip64 archive is read correctly, a logic error
+# in argument handling is gone, and the central directory is read in blocks
+# rather than a byte at a time.
+#
+# Unlike zlib and libpng, THIS copy is compiled on every platform - the note at
+# the top of the root CMakeLists.txt says why - so it is the piece of this family
+# that has always been ours, and it is the piece that opens somebody else's pk3.
 
 # These settings only apply to this directory.
 include_directories(${ZLIB_INCLUDE_DIR})
