@@ -503,6 +503,7 @@ void CL_CheckForResend( void ) {
 	// requesting a challenge
 	switch ( cls.state ) {
 	case CA_CONNECTING:
+		CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
 		UI_UpdateConnectionString( va("(%i)", clc.connectPacketCount ) );
 
 		NET_OutOfBandPrint(NS_CLIENT, clc.serverAddress, "getchallenge");
@@ -512,6 +513,7 @@ void CL_CheckForResend( void ) {
 	// sending back the challenge
 		port = Cvar_VariableIntegerValue("net_qport");
 
+		CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
 		UI_UpdateConnectionString( va("(%i)", clc.connectPacketCount ) );
 
 		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
@@ -640,6 +642,7 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	// print request from server
 	if ( !strcmp(c, "print") ) {
 		s = MSG_ReadString( msg );
+		CL_SetConnectMessage( s );
 		UI_UpdateConnectionMessageString( s );
 		Com_Printf( "%s", s );
 		return;

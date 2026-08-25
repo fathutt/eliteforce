@@ -7769,6 +7769,33 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     fi
 fi
 
+# THE SCREEN BETWEEN ASKING FOR A LEVEL AND THE LEVEL BEING THERE.
+#
+# In every lane, not behind a switch of its own, because every lane loads a map
+# and therefore passes through it - and because what it costs to check is two
+# lines of log.
+#
+# NOT PHOTOGRAPHED, and that is the honest way round rather than a compromise.
+# In single player the connection is to a server in the same process: the whole
+# of CA_CONNECTING through CA_CONNECTED is over in a handful of frames, and a
+# screenshot of it is a screenshot of whichever frame the scheduler happened to
+# hand out. What is deterministic is that the document loaded and was shown.
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
+    require 'RmlUi: showing rml/connect.rml'
+
+    # AND WHETHER THERE WAS A PICTURE BEHIND IT, which is the half that says the
+    # branch is still there.
+    #
+    # ALWAYS "none" HERE, and that is not a weak check - it is the only answer
+    # this fixture can produce, and it is worth writing down why. The buffer is
+    # filled by a map TRANSITION and by the end-of-level save, both of which ask
+    # Com_IsOutcast() first; the bench loads maps with +map, which is neither.
+    # So a run that started reporting a picture would mean either that the
+    # capture had moved or that something is handing out a buffer nobody filled,
+    # and both are worth a failure.
+    require 'RmlUi: connection screen level shot: none'
+fi
+
 if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
     # THE NAME RESOLVED TO A DOCUMENT. This is the seam: the engine asks for
     # "datapad" and gets a document rather than the old menu system.

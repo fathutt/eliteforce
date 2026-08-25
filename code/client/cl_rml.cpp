@@ -154,6 +154,14 @@ static Rml::ElementDocument		*rml_inspector;
 static Rml::ElementDocument		*rml_console;
 static qboolean					rml_console_tried;
 
+// The connection screen, and the same not-a-cache rule as the console: an
+// install with no base/rml gets the old one and one line saying so, rather
+// than that line sixty times a second.
+static Rml::ElementDocument		*rml_connect;
+static qboolean					rml_connect_tried;
+static qhandle_t				rml_connect_shot;
+static qboolean					rml_connect_looked;
+
 // How many rows of scrollback the panel shows.
 //
 // A number and not "as many as fit", because the panel's height is a percentage
@@ -443,6 +451,10 @@ void CL_RmlShutdown( void )
 	rml_inspector = NULL;
 	rml_console = NULL;
 	rml_console_tried = qfalse;
+	rml_connect = NULL;
+	rml_connect_tried = qfalse;
+	rml_connect_shot = 0;
+	rml_connect_looked = qfalse;
 	Rml::Shutdown();
 
 	// The interface outlives Shutdown deliberately: it is a file static, and
@@ -507,7 +519,7 @@ static void CL_RmlSetText( Rml::ElementDocument *doc, const char *id, const char
 // One function for both, because "what this row means" is a property of the row
 // and not of how it was reached. Two copies of this list is how a screen ends up
 // doing one thing to the mouse and another to the keyboard.
-static void CL_RmlActivate( const char *id );
+static qboolean CL_RmlActivate( const char *id );
 static void CL_RmlFocusById( const char *id );
 
 // The rows of the document that is up, in the order they are drawn.
@@ -675,7 +687,16 @@ public:
 				// the keyboard can land on it - and focusing one would take the
 				// focus off the row it belongs to.
 				CL_RmlFocusById( id.c_str() );
-				CL_RmlActivate( id.c_str() );
+
+				// SAID WHEN NOTHING HAPPENS, and that silence was worth a
+				// session on its own. A click that lands on a part of a row the
+				// vocabulary does not know - the value, a decoration, a span
+				// somebody gave an id to - does exactly nothing, and looks
+				// identical to a click that missed, to a listener that is not
+				// attached, and to a setting that refused to move.
+				if ( !CL_RmlActivate( id.c_str() ) ) {
+					Com_Printf( "RmlUi: nothing is bound to \"%s\"\n", id.c_str() );
+				}
 				return;
 			}
 
@@ -906,11 +927,11 @@ static void CL_RmlStepRow( const char *id, int direction )
 	}
 }
 
-static void CL_RmlActivate( const char *id )
+static qboolean CL_RmlActivate( const char *id )
 {
 	if ( !strcmp( id, "back" ) ) {
 		CL_RmlBack();
-		return;
+		return qtrue;
 	}
 
 	if ( !strncmp( id, "goto_", 5 ) ) {
@@ -919,7 +940,7 @@ static void CL_RmlActivate( const char *id )
 		// file and a row in another file, which is the whole point of the
 		// documents being assets.
 		CL_RmlGoto( va( "rml/%s.rml", id + 5 ) );
-		return;
+		return qtrue;
 	}
 
 	// A DATAPAD TAB. The id names the page, so adding one is a row in the
@@ -931,7 +952,7 @@ static void CL_RmlActivate( const char *id )
 		for ( size_t i = 0; i < ARRAY_LEN( pages ); i++ ) {
 			if ( !strcmp( id + 8, pages[i] ) ) {
 				CL_RmlSetDatapadPage( (int)i );
-				return;
+				return qtrue;
 			}
 		}
 	}
@@ -941,7 +962,7 @@ static void CL_RmlActivate( const char *id )
 		const int step = ( id[3] == 'p' ) ? 22 : 1;
 
 		Cvar_Set( "r_debugView", va( "%i", ( view + step ) % 23 ) );
-		return;
+		return qtrue;
 	}
 
 	// INSERT rather than append, for all three of the commands below.
@@ -953,7 +974,7 @@ static void CL_RmlActivate( const char *id )
 	// the rest of somebody else's buffer.
 	if ( !strcmp( id, "quit" ) ) {
 		Cbuf_ExecuteText( EXEC_INSERT, "quit\n" );
-		return;
+		return qtrue;
 	}
 
 	// A MAP NAMED BY THE DOCUMENT, which is how a campaign starts.
@@ -975,7 +996,7 @@ static void CL_RmlActivate( const char *id )
 		Cvar_Set( "cl_rmlMenu", "" );
 
 		Cbuf_ExecuteText( EXEC_INSERT, va( "map %s\n", id + 4 ) );
-		return;
+		return qtrue;
 	}
 
 	if ( !strcmp( id, "disconnect" ) ) {
@@ -987,7 +1008,7 @@ static void CL_RmlActivate( const char *id )
 		Cvar_Set( "cl_rmlMenu", "" );
 
 		Cbuf_ExecuteText( EXEC_INSERT, "disconnect\n" );
-		return;
+		return qtrue;
 	}
 
 	if ( !strncmp( id, "save_", 5 ) ) {
@@ -1011,7 +1032,7 @@ static void CL_RmlActivate( const char *id )
 
 			if ( slot >= 100 ) {
 				Com_Printf( "RmlUi: ninety-nine save slots are in use\n" );
-				return;
+				return qtrue;
 			}
 		} else {
 			Q_strncpyz( name, id + 5, sizeof( name ) );
@@ -1023,7 +1044,7 @@ static void CL_RmlActivate( const char *id )
 
 		Com_Printf( "RmlUi: saving to %s\n", name );
 		Cbuf_ExecuteText( EXEC_INSERT, va( "save %s\n", name ) );
-		return;
+		return qtrue;
 	}
 
 	if ( !strncmp( id, "load_", 5 ) ) {
@@ -1035,7 +1056,7 @@ static void CL_RmlActivate( const char *id )
 		Cvar_Set( "cl_rmlMenu", "" );
 
 		Cbuf_ExecuteText( EXEC_INSERT, va( "load %s\n", id + 5 ) );
-		return;
+		return qtrue;
 	}
 
 	if ( !strncmp( id, "tab_", 4 ) ) {
@@ -1045,7 +1066,7 @@ static void CL_RmlActivate( const char *id )
 			rml_console_tab = tab;
 			rml_console_tabDirty = qtrue;
 		}
-		return;
+		return qtrue;
 	}
 
 	// A ROW, AN ARROW, OR A SWITCH, and the three are one lookup.
@@ -1061,6 +1082,18 @@ static void CL_RmlActivate( const char *id )
 			cvar = id + 4;
 		} else if ( !strncmp( id, "sw_", 3 ) ) {
 			cvar = id + 3;
+		} else if ( !strncmp( id, "val_", 4 ) ) {
+			// THE VALUE IS PART OF THE CONTROL. Clicking the number did
+			// nothing, which is both wrong for a person - the number is the
+			// thing they are looking at - and a silent hole: the value span has
+			// an id, so the listener stopped there and never walked up to the
+			// row.
+			//
+			// Found by a lane that had been green for weeks. The click is aimed
+			// at the CENTRE of the row, the row grew a switch, and the centre
+			// moved off the label and onto the value. Nothing about the click
+			// or the row was wrong either time.
+			cvar = id + 4;
 		} else if ( !strncmp( id, "less_", 5 ) ) {
 			cvar = id + 5;
 			direction = -1;
@@ -1075,7 +1108,7 @@ static void CL_RmlActivate( const char *id )
 			if ( opt ) {
 				if ( direction != 0 ) {
 					UI_OptionStep( opt, direction );
-					return;
+					return qtrue;
 				}
 
 				// The row itself, or a switch. A TOGGLE FLIPS - with two values
@@ -1089,10 +1122,12 @@ static void CL_RmlActivate( const char *id )
 				} else {
 					UI_OptionStep( opt, 1 );
 				}
-				return;
+				return qtrue;
 			}
 		}
 	}
+
+	return qfalse;
 }
 
 // The rows, from the table, into whichever element the document set aside.
@@ -1240,6 +1275,129 @@ static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, qboolean named )
 			}
 		}
 	}
+}
+
+/*
+=================
+CL_RmlConnect
+
+The screen between pressing New game and the level being there.
+
+WHAT IT SHOWS THAT THE OLD ONE DID NOT: the words. UI_UpdateConnectionString and
+UI_UpdateConnectionMessageString have been called from four places in this client
+for as long as it has existed, and what they wrote was read by nothing -
+UI_DrawConnect painted a background and stopped. So the game has always known
+which retry it is on, and always known what a server said when it refused, and
+neither has ever reached a person.
+
+WHAT IT KEEPS: the last frame of the level being left behind. That is a 512x512
+buffer the save system already keeps - the same one a saved game carries as its
+thumbnail - and it becomes a texture the document names like any other image.
+
+NO PER-GAME BRANCH, and none is needed: the buffer is filled by
+SV_MapTransition_f and by the end-of-level save, and both of those ask
+Com_IsOutcast() before doing it. Academy therefore never has one. So this asks
+whether there IS a picture rather than which game is running, and the day
+Academy starts keeping one the screen shows it without being told.
+
+Returns whether it drew. False means the caller does what it did before, which
+is what makes this removable one screen at a time.
+=================
+*/
+qboolean CL_RmlConnect( void )
+{
+	if ( !rml_active || !CL_RmlSpace() ) {
+		return qfalse;
+	}
+
+	if ( !rml_context ) {
+		return qfalse;
+	}
+
+	if ( !rml_connect ) {
+		if ( rml_connect_tried ) {
+			return qfalse;
+		}
+
+		rml_connect_tried = qtrue;
+		rml_connect = rml_context->LoadDocument(
+			CL_RmlDocumentFor( "rml/connect.rml" ) );
+
+		if ( !rml_connect ) {
+			Com_Printf( S_COLOR_YELLOW "RmlUi: rml/connect.rml did not load, so "
+				"the connection screen is drawn the old way\n" );
+			return qfalse;
+		}
+
+		rml_connect->Show();
+		Com_Printf( "RmlUi: showing rml/connect.rml\n" );
+	}
+
+	// THE LAST FRAME OF THE LEVEL BEING LEFT, where a document asks for one.
+	//
+	// Uploaded once per connection rather than once per frame: the buffer does
+	// not change while this screen is up, and CreateRawImage under a name the
+	// renderer already has is a second image with the same name.
+	Rml::Element *shot = rml_connect->GetElementById( "levelshot" );
+
+	// LOOKED FOR ONCE per connection, whatever the answer.
+	//
+	// Gating on the handle instead meant asking again every frame for as long
+	// as there was no picture - which is the normal case, and which printed the
+	// same line a hundred times into a log somebody has to read.
+	if ( shot && !rml_connect_looked ) {
+		rml_connect_looked = qtrue;
+		qboolean	valid = qfalse;
+		const byte	*pic = SCR_GetScreenshot( &valid );
+
+		if ( valid && pic ) {
+			rml_connect_shot = re.CreateRawImage( "*connectshot", pic,
+				SG_SCR_WIDTH, SG_SCR_HEIGHT );
+		}
+
+		// Said either way. A screen that silently falls back to a plain
+		// background looks exactly like one whose picture is a plain
+		// background, and the two are a bug and a design.
+		Com_Printf( "RmlUi: connection screen level shot: %s\n",
+			( valid && rml_connect_shot ) ? "the frame just left" : "none" );
+
+		if ( rml_connect_shot ) {
+			shot->SetProperty( "decorator", "image(*connectshot)" );
+		}
+	}
+
+	CL_RmlSetText( rml_connect, "connect_progress", CL_ConnectProgress() );
+	CL_RmlSetText( rml_connect, "connect_message", CL_ConnectMessage() );
+
+	re.Set2DSpace( 1, 0.0f );
+	rml_context->Update();
+	rml_context->Render();
+	re.Set2DSpace( 0, 0.0f );
+
+	return qtrue;
+}
+
+/*
+=================
+CL_RmlConnectDone
+
+The screen goes when the connection does, and the picture with it.
+
+Called rather than left to time out, because the buffer behind *connectshot is
+the frame of a level that is being torn down - and the next connection wants the
+next frame, not this one.
+=================
+*/
+void CL_RmlConnectDone( void )
+{
+	if ( rml_connect ) {
+		rml_connect->Close();
+		rml_connect = NULL;
+	}
+
+	rml_connect_tried = qfalse;
+	rml_connect_shot = 0;
+	rml_connect_looked = qfalse;
 }
 
 /*
@@ -1938,10 +2096,28 @@ static void CL_RmlClick_f( void )
 	}
 
 	rml_context->ProcessMouseMove( x, y, 0 );
+
+	// WHAT IS ACTUALLY UNDER THE POINT, named before the click rather than
+	// deduced from what happened after it.
+	//
+	// A click that lands on the wrong document is silent in every other way:
+	// the coordinates are right, the row is where the log says it is, and
+	// nothing moves. Asking the context which element it would hit turns that
+	// into one line - and the answer is a DOCUMENT as well as an element,
+	// because two of them can overlap and which is in front is not something a
+	// caller can see.
+	{
+		Rml::Element *hover = rml_context->GetHoverElement();
+		Rml::ElementDocument *owner = hover ? hover->GetOwnerDocument() : NULL;
+
+		Com_Printf( "inspector_click: %i %i, over <%s id=\"%s\"> in %s\n", x, y,
+			hover ? hover->GetTagName().c_str() : "nothing",
+			hover ? hover->GetId().c_str() : "",
+			owner ? owner->GetTitle().c_str() : "no document" );
+	}
+
 	rml_context->ProcessMouseButtonDown( 0, 0 );
 	rml_context->ProcessMouseButtonUp( 0, 0 );
-
-	Com_Printf( "inspector_click: %i %i\n", x, y );
 }
 
 /*
@@ -2340,6 +2516,58 @@ void CL_RmlMouseMove( int dx, int dy )
 	rml_cursorY = Com_Clamp( 0.0f, (float)rml_spaceH, rml_cursorY );
 
 	rml_context->ProcessMouseMove( (int)rml_cursorX, (int)rml_cursorY, 0 );
+}
+
+/*
+=================
+CL_RmlIsFullscreen
+
+Does the screen that is up cover the whole window?
+
+The one thing this answer is used for is whether the WORLD is drawn behind it,
+and a menu that covers the window makes rendering the level underneath a scene
+nobody sees. The old interface has answered this for twenty years and there was
+no equivalent here, which is why an opaque pause menu still cost a full frame of
+the level behind it.
+
+THE DOCUMENT SAYS, and that is the whole design: fullscreen="1" on the body. It
+is a property of a screen - the main menu covers everything, the console is a
+drawer over the game, the inspector is a panel read while something else is
+being looked at - and a list of screen names kept in the client would be a
+second place to change every time a document is added.
+
+Only the menu is asked. The console and the inspector are never full screen by
+construction; the connection screen has no world behind it to skip.
+=================
+*/
+qboolean CL_RmlIsFullscreen( void )
+{
+	if ( !rml_active || !rml_menu ) {
+		return qfalse;
+	}
+
+	if ( !rml_menu->GetAttribute<int>( "fullscreen", 0 ) ) {
+		return qfalse;
+	}
+
+	// AND ONLY WHEN IT HAS FINISHED ARRIVING.
+	//
+	// A screen fades in, and for those hundred and twenty milliseconds it is
+	// not covering anything - it is a translucent sheet over the game. Skipping
+	// the world under it would make the fade a cut to black with a menu
+	// appearing on it, which is the opposite of what the fade is for.
+	//
+	// The one that is LEAVING does not count either, and needs no test here:
+	// the client moves it out of rml_menu the moment it starts to go, precisely
+	// so that every question asked about rml_menu answers about the screen a
+	// person is using.
+	const Rml::Property *opacity = rml_menu->GetProperty( "opacity" );
+
+	if ( opacity && opacity->Get<float>() < 0.99f ) {
+		return qfalse;
+	}
+
+	return qtrue;
 }
 
 /*
@@ -2889,6 +3117,7 @@ void CL_RmlFrame( void )
 
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
+qboolean CL_RmlIsFullscreen( void ) { return qfalse; }
 qboolean CL_RmlConsoleShown( void ) { return qfalse; }
 qboolean CL_ConsoleWantsMouse( void ) { return qfalse; }
 qboolean CL_RmlWantsKeys( void ) { return qfalse; }
@@ -2898,6 +3127,8 @@ qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
 void CL_RmlMouseButton( int, qboolean ) {}
 void CL_RmlRendererLost( void ) {}
+qboolean CL_RmlConnect( void ) { return qfalse; }
+void CL_RmlConnectDone( void ) {}
 
 // Says so, rather than saying nothing.
 //

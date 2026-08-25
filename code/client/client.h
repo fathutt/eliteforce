@@ -431,6 +431,13 @@ void Con_Close( void );
 // cl_scrn.c
 //
 void	SCR_Init (void);
+
+// What the client is being told while it connects. Written by cl_main and
+// cl_parse, read by the screen that shows it - which until now was nothing.
+void		CL_SetConnectProgress( const char *text );
+void		CL_SetConnectMessage( const char *text );
+const char	*CL_ConnectProgress( void );
+const char	*CL_ConnectMessage( void );
 void	SCR_UpdateScreen (void);
 
 void	SCR_DebugGraph (float value, int color);

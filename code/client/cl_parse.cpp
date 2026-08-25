@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "cl_rml.h"
 #include "client_ui.h"
 
 const char *svc_strings[256] = {
@@ -370,7 +371,14 @@ void CL_ParseGamestate( msg_t *msg ) {
 
 	Con_Close();
 
+	CL_SetConnectProgress( "" );
+	CL_SetConnectMessage( "" );
 	UI_UpdateConnectionString( "" );
+
+	// And the screen goes with them. The gamestate has arrived, so what the
+	// connection screen was showing is over - and the picture behind it is a
+	// frame of a level that is being torn down two lines below this.
+	CL_RmlConnectDone();
 
 	// wipe local client state
 	CL_ClearState();

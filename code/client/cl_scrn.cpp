@@ -398,11 +398,66 @@ void SCR_FillFrameMargins( void ) {
 	re.Set2DSpace( 0, 0.0f );		// SPACE2D_FRAME
 }
 
+/*
+================
+The connection text, kept where something reads it.
+
+UI_UpdateConnectionString and UI_UpdateConnectionMessageString have been called
+from four places in this client for as long as it has existed, and what they
+wrote has been read by nothing: UI_DrawConnect paints a background and nothing
+else. So the game says "(3)" while it retries, and says why when a server
+refuses, and neither has ever reached a screen.
+
+It is kept here now, and the document draws it. Two strings rather than one
+because they are two facts: the first is progress - which attempt this is - and
+the second is what somebody was told.
+================
+*/
+static char	scr_connectProgress[64];
+static char	scr_connectMessage[MAX_STRING_CHARS];
+
+void CL_SetConnectProgress( const char *text )
+{
+	Q_strncpyz( scr_connectProgress, text ? text : "", sizeof( scr_connectProgress ) );
+}
+
+void CL_SetConnectMessage( const char *text )
+{
+	char *newline;
+
+	Q_strncpyz( scr_connectMessage, text ? text : "", sizeof( scr_connectMessage ) );
+
+	// One line. The server's print ends with a newline and the screen has no
+	// use for it.
+	newline = strchr( scr_connectMessage, '\n' );
+
+	if ( newline ) {
+		*newline = '\0';
+	}
+}
+
+const char *CL_ConnectProgress( void )
+{
+	return scr_connectProgress;
+}
+
+const char *CL_ConnectMessage( void )
+{
+	return scr_connectMessage;
+}
+
 void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 	re.BeginFrame( stereoFrame );
 
-	qboolean uiFullscreen = _UI_IsFullscreen();
+	// EITHER INTERFACE MAY COVER THE SCREEN.
+	//
+	// The old one has answered this for as long as it has existed and the new
+	// one had no way to - so an opaque pause menu was drawn over a level that
+	// was still being rendered in full, every frame, for nobody. The document
+	// says now; see CL_RmlIsFullscreen.
+	qboolean uiFullscreen = ( _UI_IsFullscreen() || CL_RmlIsFullscreen() )
+		? qtrue : qfalse;
 
 	// if the menu is going to cover the entire screen, we
 	// don't need to render anything under it
@@ -429,7 +484,13 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		case CA_CHALLENGING:
 		case CA_CONNECTED:
 			// connecting clients will only show the connection dialog
-			UI_DrawConnect( clc.servername, cls.updateInfoString );
+			//
+			// Through the new interface first, like every other screen. What
+			// the document adds is the text: the two strings this client has
+			// been collecting for twenty years reach a person now.
+			if ( !CL_RmlConnect() ) {
+				UI_DrawConnect( clc.servername, cls.updateInfoString );
+			}
 			break;
 		case CA_LOADING:
 		case CA_PRIMED:

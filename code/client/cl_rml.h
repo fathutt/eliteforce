@@ -80,6 +80,15 @@ void CL_RmlMouseButton( int button, qboolean down );
 // whatever shader ended up at that index.
 void CL_RmlRendererLost( void );
 
+// The connection screen. True means a document drew it and the caller has
+// nothing to do; false means the old interface still has this one.
+qboolean CL_RmlConnect( void );
+
+// Whether the screen that is up covers the window, so the world behind it need
+// not be drawn. The DOCUMENT says, with fullscreen="1" on its body.
+qboolean CL_RmlIsFullscreen( void );
+void CL_RmlConnectDone( void );
+
 // The document standing in for the old menu, by path, or empty. Read by the
 // screen: while it is set the old menu system does not draw, because two
 // screens on top of each other is not a transitional state.
