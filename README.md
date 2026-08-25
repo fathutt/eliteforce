@@ -74,18 +74,12 @@ Everything is ON by default; these are for building less than all of it.
 
 ---
 
-## Contributing
+## The gates
 
-The rule people trip over most:
-
-> **Code and comments are Latin-only. Cyrillic belongs in documentation.**
-
-Every other rule this project has is enforced by a script in `tools/ci/`, and each of those
-scripts says in its own header what it refuses and which defect it is there to prevent. That
-is on purpose: a rule written down in a document and also in a checker is a rule that will
-one day disagree with itself.
-
-Before pushing, run what CI runs:
+There is no style guide to read. Every rule this project has is a script in `tools/ci/`, and
+each script says in its own header what it refuses and which defect it is there to prevent.
+That is deliberate: a rule written down in a document and also in a checker is a rule that
+will one day disagree with itself, and the checker is the copy that runs.
 
 ```sh
 tools/ci/local.sh              # everything, fourteen stages, ~35 minutes cold
@@ -113,6 +107,9 @@ and never grow.
 The rest of `local.sh` is builds - Release, Debug, Windows cross, sanitizers - the unit tests, and six
 headless runs of the engine itself. The one thing it cannot cover is MSVC, which only GitHub has.
 
+`check_ascii.py` is the one that catches a stranger first, so it is worth stating outright: code and
+comments are Latin-only, and Cyrillic belongs in documentation. The reasoning is in that script.
+
 ---
 
 ## Documentation
@@ -124,13 +121,14 @@ headless runs of the engine itself. The one thing it cannot cover is MSVC, which
 | [`third_party/README.md`](third_party/README.md) | Every vendored dependency, its version, and what was changed |
 
 The working documents - the backlog, the roadmaps, the phase reports, the coding
-standards and the upstream survey - are not in this repository. They were, and a
-copy of a document is a second source of truth that drifts silently: the
-committed backlog was forty kilobytes behind the live one before anyone noticed,
-and the second copy was the one nobody was editing. They live in one place now
-and this file no longer pretends otherwise.
+standards and the upstream survey - are not in this repository, and they are not
+in English either. They were here once, and a copy of a document is a second
+source of truth that drifts silently: the committed backlog ended up forty
+kilobytes behind the live one, and the copy in the tree was the one nobody was
+editing. They live in one place now and this file no longer pretends otherwise.
 
-Design documents are in Russian; code is not.
+Everything that has to be true for the code to build or the gates to pass is in
+the repository. Everything else is planning, and planning is private.
 
 ---
 
