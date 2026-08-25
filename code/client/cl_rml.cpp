@@ -741,6 +741,17 @@ and it is the one thing in this whole migration that the library cannot be asked
 to do. So it is an element of our own: RmlUi lays it out like any other box and
 calls OnRender when it is that box's turn, and what happens then is a scene.
 
+TWO KINDS OF MODEL, because the screens that are left need the second one. A
+path ending in .glm is a Ghoul2 model - a skeleton, a mesh bound to it, and a
+skin file that says which material each surface wears - and every remaining
+screen (the character, the sabre) is one of those. Anything else is a plain
+model with a handle.
+
+The difference costs more than a branch. A Ghoul2 model HAS NO BOUNDS: the
+renderer cannot answer how big it is, because how big it is depends on the pose
+it is in. The old interface solved that by having the menu file state them and
+falling back to a man-sized box; so does this, and the box is the same one.
+
 OnRender runs after the element's own background and border and BEFORE its
 children, which is the right order here - a name or a number written over the
 model belongs on top of it.
@@ -756,20 +767,61 @@ class JkxModelElement : public Rml::Element
 public:
 	JkxModelElement( const Rml::String &tag ) : Rml::Element( tag ) {}
 
+	// The renderer is still there when this runs. RmlUi's contexts are removed
+	// in CL_RmlRendererLost before CL_ShutdownRef, and Rml::Shutdown happens in
+	// CL_RmlShutdown before it too - so a Ghoul2 instance released here is
+	// released into a renderer that still owns it. That ordering is the whole
+	// reason this destructor is allowed to exist.
+	~JkxModelElement() override
+	{
+		Release();
+	}
+
 	void OnRender() override
 	{
 		const Rml::String name = GetAttribute<Rml::String>( "model", "" );
+		const Rml::String skinName = GetAttribute<Rml::String>( "skin", "" );
 
 		if ( name.empty() ) {
 			return;
 		}
 
-		if ( model != name ) {
+		// REBUILT WHEN EITHER STRING CHANGES, not once. A screen that offers a
+		// choice of model or of skin changes the attribute and expects the next
+		// frame to show it, and a cached instance keyed on nothing would show
+		// the first thing the document ever said.
+		if ( model != name || skin != skinName ) {
+			Release();
+
 			model = name;
-			handle = re.RegisterModel( name.c_str() );
+			skin = skinName;
+
+			if ( IsGhoul2( name ) ) {
+				re.G2API_InitGhoul2Model( ghoul2, name.c_str(), 0, 0, 0, 0, 0 );
+				g2valid = re.G2API_HaveWeGhoul2Models( ghoul2 );
+
+				if ( g2valid && !skin.empty() ) {
+					skinHandle = re.RegisterSkin( skin.c_str() );
+
+					// The skin goes on the INSTANCE as well as on the entity
+					// below, and only the entity's is proven here: removing
+					// this call changes nothing the lane can see, removing the
+					// entity's turns every model back to the material baked
+					// into it. The two do different jobs - this one switches
+					// surfaces on and off, the entity's chooses materials - and
+					// the fixture's model has ONE surface that is always on, so
+					// there is nothing here for a skin to hide. Kept because the
+					// old interface makes both calls and real player skins do
+					// hide surfaces; recorded as a blind spot rather than left
+					// looking checked.
+					re.G2API_SetSkin( &ghoul2[0], 0, skinHandle );
+				}
+			} else {
+				handle = re.RegisterModel( name.c_str() );
+			}
 		}
 
-		if ( !handle ) {
+		if ( !handle && !g2valid ) {
 			return;
 		}
 
@@ -814,14 +866,52 @@ public:
 		refdef.fov_y = 45;
 		refdef.time = cls.realtime;
 
+		// A MAN-SIZED BOX when nobody can be asked.
+		//
+		// The renderer knows how big a plain model is because it is one shape.
+		// A Ghoul2 model is a skeleton and its size is a property of the pose,
+		// so there is nothing to ask - the old interface took the numbers from
+		// the menu file and fell back to a man when the file said nothing, and
+		// this does the same with a "bounds" attribute. The camera distance is
+		// worked out from them, so a model whose box is wrong is not misplaced,
+		// it is the wrong SIZE: a wristwatch drawn as a man is a speck in the
+		// top of its own element, which is exactly what the fixture's flat quad
+		// looked like before this attribute existed.
 		vec3_t mins, maxs;
 
-		re.ModelBounds( handle, mins, maxs );
+		if ( g2valid ) {
+			VectorSet( mins, -16.0f, -16.0f, -24.0f );
+			VectorSet( maxs, 16.0f, 16.0f, 32.0f );
+
+			const Rml::String box = GetAttribute<Rml::String>( "bounds", "" );
+
+			if ( !box.empty() ) {
+				float b[6];
+
+				if ( sscanf( box.c_str(), "%f %f %f %f %f %f",
+						&b[0], &b[1], &b[2], &b[3], &b[4], &b[5] ) == 6 ) {
+					VectorSet( mins, b[0], b[1], b[2] );
+					VectorSet( maxs, b[3], b[4], b[5] );
+				}
+			}
+		} else {
+			re.ModelBounds( handle, mins, maxs );
+		}
 
 		refEntity_t ent;
 
 		memset( &ent, 0, sizeof( ent ) );
-		ent.hModel = handle;
+
+		if ( g2valid ) {
+			ent.ghoul2 = &ghoul2;
+			ent.customSkin = skinHandle;
+
+			// A radius the renderer cannot work out for itself, for the same
+			// reason as the bounds. Zero means culled.
+			ent.radius = 1000.0f;
+		} else {
+			ent.hModel = handle;
+		}
 
 		// The same two flags the old interface used, and no light in the scene.
 		// A view with RDF_NOWORLDMODEL has no light grid to sample, so the
@@ -850,7 +940,22 @@ public:
 		// cost most of a session - every measurement said the draw was
 		// submitted with the right shader, the right viewport and the right
 		// projection, because it was.
-		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", "180" ).c_str() );
+		// A QUARTER TURN BETWEEN THE TWO KINDS, and it is measured rather than
+		// reasoned. A plain model faces the viewer at half a turn: it is
+		// authored looking down its own -X and this view looks down +X. The
+		// same model as a skeleton needs 270, and the fixture says so in
+		// pixels - the identical quad drew 41850 of them at 270 and 774 at 180,
+		// which is the same quad edge-on. Somewhere under G2_ConstructGhoulSkeleton
+		// a Ghoul2 model is turned a quarter of a circle before the entity's own
+		// axis is applied.
+		//
+		// The DEFAULT differs and the attribute does not: a document that says
+		// nothing gets a model facing it, and a document that says a number
+		// still means an ordinary yaw. Hiding the quarter turn inside the
+		// attribute would make every number in every screen mean something
+		// different from what it says.
+		const char *turned = g2valid ? "270" : "180";
+		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", turned ).c_str() );
 		vec3_t angles = { 0.0f, yaw, 0.0f };
 
 		AnglesToAxis( angles, ent.axis );
@@ -858,6 +963,17 @@ public:
 		VectorCopy( refdef.vieworg, ent.lightingOrigin );
 
 		re.ClearScene();
+
+		// A LIGHT FOR THE SKELETON AND NONE FOR THE PLAIN MODEL, which reads
+		// like an inconsistency and is a measurement. RF_LIGHTING_ORIGIN with
+		// no light in a world-less view leaves the renderer's fixed constants,
+		// which is what makes the hilt visible; the same treatment on a
+		// character is what the old interface never did, and it lights one from
+		// the view the way that interface does.
+		if ( g2valid ) {
+			re.AddLightToScene( refdef.vieworg, 500.0f, 1.0f, 1.0f, 1.0f );
+		}
+
 		re.AddRefEntityToScene( &ent );
 		re.RenderScene( &refdef );
 
@@ -870,8 +986,33 @@ public:
 	}
 
 private:
-	Rml::String	model;
-	qhandle_t	handle = 0;
+	static qboolean IsGhoul2( const Rml::String &name )
+	{
+		const size_t len = name.size();
+
+		return ( len > 4 && !Q_stricmp( name.c_str() + len - 4, ".glm" ) )
+			? qtrue : qfalse;
+	}
+
+	void Release( void )
+	{
+		if ( g2valid ) {
+			re.G2API_CleanGhoul2Models( ghoul2 );
+			g2valid = qfalse;
+		}
+
+		handle = 0;
+		skinHandle = 0;
+		model.clear();
+		skin.clear();
+	}
+
+	Rml::String		model;
+	Rml::String		skin;
+	qhandle_t		handle = 0;
+	qhandle_t		skinHandle = 0;
+	qboolean		g2valid = qfalse;
+	CGhoul2Info_v	ghoul2;
 };
 
 // The instancer outlives Rml::Shutdown deliberately: RmlUi keeps the pointer it

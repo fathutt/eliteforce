@@ -3536,6 +3536,30 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
+        # AND THE SAME ELEMENT WITH A SKELETON IN IT, three times over.
+        #
+        # The screens that are left - the character, the sabre - are all Ghoul2:
+        # a skeleton, a mesh bound to it, and a skin file naming a material per
+        # surface. Nothing about that reaches the frame through the layout, so
+        # the document can be right and the picture empty.
+        #
+        # THREE ELEMENTS AND THREE COLOURS, because a yes/no picture cannot tell
+        # the ways this fails apart. The model bakes blue into its own surface,
+        # its default skin paints green and its alternate skin red: blue means
+        # the model drew and no skin was applied, green means the named skin
+        # was, red where green belongs means a skin was applied and it was the
+        # wrong one, and nothing at all means the skeleton never reached the
+        # scene. One screenshot answers all four.
+        echo "set cl_rmlMenu rml/jkx_g2.rml"
+        echo "wait 40"
+        echo "inspector_rect g2_bare"
+        echo "inspector_rect g2_skin"
+        echo "inspector_rect g2_alt"
+        echo "screenshot_tga jkx_g2"
+        echo "wait 20"
+        echo "inspector_key escape"
+        echo "wait 20"
+
         # THE CONTROLS SCREEN, which is the first one whose rows do not change
         # anything when they are activated: a row starts WAITING, and the next
         # key press is the answer.
@@ -3577,6 +3601,75 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_rmlsettings.cfg"
+
+    # A MODEL THAT STANDS UP, made here rather than committed.
+    #
+    # The fixture's committed model.glm is a quad in its own XY plane looking up
+    # its +Z - a pancake on the floor. Every lane that photographs it does so
+    # from a camera a few units above or below, where it comes out as a sliver,
+    # and none of them noticed. A document looks at a model from the SIDE, and
+    # from the side that quad is exactly edge-on: it drew nothing at all, and
+    # the first version of this check read that as a missing skin.
+    #
+    # So this one is upright and faces its own -X, which is where a character's
+    # front is. Generated rather than committed because changing the shared
+    # model would move every colour every other lane expects from it.
+    mkdir -p "$RUN/base/models/players/jkxup"
+    python3 "$HERE/make_test_glm.py" "$RUN/base/models/players/jkxup/model.glm" \
+        --upright --shader jkx/glm_baked >/dev/null
+    printf 'body,jkx/skin_body\n' \
+        > "$RUN/base/models/players/jkxup/model_default.skin"
+    printf 'body,jkx/skin_body_alt\n' \
+        > "$RUN/base/models/players/jkxup/model_alt.skin"
+
+    # The document the block above asks for. It lives here rather than in
+    # assets/rml because it names a model only the fixture has: a shipped
+    # document pointing at a bench model would be a broken screen in a real
+    # install and a check that passed because nobody looked.
+    #
+    # The style is inline for the same reason it is inline in model.rml: <model>
+    # is our own tag, RmlUi has no default display for it, and an element that
+    # is not positioned has no box to render into.
+    cat > "$RUN/base/rml/jkx_g2.rml" <<'RMLEOF'
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX ghoul2</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+	<!-- The bounds are this model's, not a man's: a quad twenty-four units on
+	     a side. Left to the man-sized default the camera stands back far enough
+	     for a person and the quad is a speck in the top of its own box, which
+	     is what it was until the attribute existed. -->
+	<model id="g2_bare" model="models/players/jkxup/model.glm"
+	       bounds="-12 -12 -12 12 12 12"
+	       style="position: absolute; left: 40dp; top: 90dp; width: 160dp; height: 280dp;"/>
+	<model id="g2_skin" model="models/players/jkxup/model.glm"
+	       skin="models/players/jkxup/model_default.skin"
+	       bounds="-12 -12 -12 12 12 12"
+	       style="position: absolute; left: 240dp; top: 90dp; width: 160dp; height: 280dp;"/>
+	<model id="g2_alt" model="models/players/jkxup/model.glm"
+	       skin="models/players/jkxup/model_alt.skin"
+	       bounds="-12 -12 -12 12 12 12"
+	       style="position: absolute; left: 440dp; top: 90dp; width: 160dp; height: 280dp;"/>
+</div>
+</div>
+</body>
+</rml>
+RMLEOF
 
     INSPECTOR_STEP=( +exec jkx_rmlsettings.cfg +wait 160 )
 
@@ -6031,6 +6124,64 @@ other than the element's box"
             report "the menu model drew too few pixels to be the model - it is \
 facing away from the view, or it is being clipped to almost nothing"
         fi
+    fi
+
+    # A SKELETON IN THE SAME ELEMENT, and the skin it was told to wear.
+    #
+    # Three boxes, three colours, one picture. The model bakes blue into its own
+    # surface, its default skin paints green and its alternate skin red, so the
+    # three elements answer four questions between them: nothing means the
+    # skeleton never reached the scene, blue where green belongs means the skin
+    # was ignored, red where green belongs means the wrong one was applied, and
+    # green where blue belongs means an element wore its neighbour's skin.
+    #
+    # Each colour has to be INSIDE its own element's box, and the box comes from
+    # the document rather than from a measurement - the same rule the plain
+    # model above is held to, and for the same reason: a scene rendered into the
+    # wrong viewport is a picture of the right thing in the wrong place, and a
+    # count alone cannot see it.
+    require 'inspector_rect: g2_bare at'
+    require 'inspector_rect: g2_skin at'
+    require 'inspector_rect: g2_alt at'
+
+    G2_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_g2.tga"
+
+    if [ ! -f "$G2_SHOT" ]; then
+        report "the Ghoul2 document was not photographed"
+    else
+        for pair in "g2_bare 0,0,255 baked into the model" \
+                    "g2_skin 0,255,0 the default skin" \
+                    "g2_alt 255,0,0 the alternate skin"; do
+            set -- $pair
+            G2_ID="$1"
+            G2_COLOUR="$2"
+            shift 2
+            G2_WHAT="$*"
+
+            if ! python3 "$HERE/tga_colour_where.py" "$G2_SHOT" \
+                    "$G2_COLOUR@$( doc_box $( doc_rect "$G2_ID" ) -10 )" --inside; then
+                report "$G2_ID did not draw $G2_WHAT inside its own box - either \
+the skeleton never reached the scene, or it wore a different skin, or the scene \
+went somewhere other than the element"
+            fi
+
+            # AND IT FILLS ITS ELEMENT, which is a claim about the camera
+            # rather than about the model.
+            #
+            # The distance the scene is rendered from comes from the bounds the
+            # document states; get them wrong and the model is not misplaced, it
+            # is the wrong size. Measured both ways on this fixture: 41850
+            # pixels with the model's own box and about 7800 with the man-sized
+            # default that applies when the attribute is ignored. Twenty
+            # thousand sits between them, and it is also about a fifth of what
+            # the element covers - so this is "the model fills its box", not a
+            # number copied off one run.
+            if ! python3 "$HERE/tga_has_colour.py" "$G2_SHOT" "$G2_COLOUR:20000"; then
+                report "$G2_ID drew too few pixels of $G2_WHAT to fill its \
+element - the scene is being rendered from a distance worked out for a \
+different sized model"
+            fi
+        done
     fi
 fi
 

@@ -119,6 +119,20 @@ def tag_triangles():
     return struct.pack("<3i", 0, 1, 2)
 
 
+# WHICH WAY THE QUAD FACES.
+#
+# The original one lies in the model's XY plane looking up its own +Z, which is
+# a pancake on the floor: a camera at the same height sees it exactly edge-on
+# and it draws NOTHING. That went unnoticed for as long as the only cameras
+# looking at it were a few units above or below, where it comes out as a sliver.
+#
+# The menu wants the other kind. A model in a document is looked at from the
+# side, so upright means the quad stands in the model's YZ plane facing its own
+# -X - which is where a character's front is, and which is why every menu model
+# is drawn turned half a circle.
+UPRIGHT = False
+
+
 def vertices():
     """Four corners of a quad, all on bone 0.
 
@@ -130,9 +144,16 @@ def vertices():
     out = b""
     packed = (0 << WEIGHT_COUNT_SHIFT)   # weight count 0 means one weight
     packed |= 0x300                      # top two bits of a full 1023 weight
-    for x, y in ((-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF)):
-        out += struct.pack("<3f", 0.0, 0.0, 1.0)        # normal
-        out += struct.pack("<3f", x, y, 0.0)            # position
+    for a, b in ((-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF)):
+        if UPRIGHT:
+            normal = (-1.0, 0.0, 0.0)
+            position = (0.0, a, b)
+        else:
+            normal = (0.0, 0.0, 1.0)
+            position = (a, b, 0.0)
+
+        out += struct.pack("<3f", *normal)
+        out += struct.pack("<3f", *position)
         out += struct.pack("<I", packed)
         out += bytes([0xFF, 0, 0, 0])                   # low bits of the weight
     return out
@@ -154,6 +175,14 @@ def triangles():
     is not drawn, its three corners are the axes of a bolt matrix, and turning
     them round turns everything bolted to it.
     """
+    if UPRIGHT:
+        # The corners walk the same way round the quad, but the quad has been
+        # turned to face the other axis, so what was clockwise from the front is
+        # now anticlockwise. Written the other way round rather than reordering
+        # the corners: the corner order is what the texture coordinates are
+        # paired with.
+        return struct.pack("<6i", 0, 1, 2, 0, 2, 3)
+
     return struct.pack("<6i", 0, 2, 1, 0, 3, 2)
 
 
@@ -379,6 +408,10 @@ def main(argv):
         elif args[i] == "--model-name" and i + 1 < len(args):
             model_name = args[i + 1]
             i += 2
+        elif args[i] == "--upright":
+            global UPRIGHT
+            UPRIGHT = True
+            i += 1
         elif path is None:
             path = args[i]
             i += 1
@@ -387,7 +420,7 @@ def main(argv):
             return 2
 
     if path is None:
-        print("usage: %s <out.glm> [--shader NAME] [--surface NAME]" % argv[0],
+        print("usage: %s <out.glm> [--shader NAME] [--surface NAME] [--upright]" % argv[0],
               file=sys.stderr)
         return 2
 
