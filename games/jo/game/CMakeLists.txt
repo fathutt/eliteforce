@@ -194,6 +194,7 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_camera.h"
 	"${JODir}/cgame/cg_consolecmds.cpp"
 	"${JODir}/cgame/cg_credits.cpp"
+	"${JODir}/cgame/cg_datapad.cpp"
 	"${JODir}/cgame/cg_draw.cpp"
 	"${JODir}/cgame/cg_drawtools.cpp"
 	"${JODir}/cgame/cg_effects.cpp"

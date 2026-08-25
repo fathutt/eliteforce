@@ -4230,6 +4230,75 @@ fi
 #
 # So this lane sets the switch and touches nothing else: no cl_rmlMenu anywhere.
 # What comes up is whatever the engine decided to put up.
+# THE DATAPAD, ASKED FOR BY NAME AND ANSWERED BY A DOCUMENT.
+#
+# The screen the client game used to draw. It is a document now, filled from one
+# call that returns what the player HAS - see code/api/datapad.h - and the whole
+# claim of this lane is that the data crossed: a weapon the fixture handed out
+# has to appear as a row, on a page nobody named in the markup.
+#
+# "give all" first, because an empty datapad and a broken one look identical. It
+# is also the only way the fixture can have anything: there is no campaign here,
+# so the player starts with a blaster and nothing else.
+if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+
+        # "give all" hands out every weapon and fills the Force pool, and it
+        # does NOT touch the inventory - G_Give walks off the end of its chain
+        # before it reaches one. So the items are asked for by name, which is
+        # the same path a player picking one up takes.
+        echo "give all"
+        echo "wait 10"
+        # BY CLASSNAME, which is what FindItem matches on - not the display
+        # name and not the tag. "give bacta" answers "unknown item" and does it
+        # on the server, in a line that reads as noise among several hundred.
+        echo "give item_bacta_canister"
+        echo "wait 10"
+        echo "give item_electrobinoculars"
+        echo "wait 20"
+
+        # BY NAME, through the seam. "datapad" is one of three names the engine
+        # asks for, and this lane is the check that the name now resolves to a
+        # document instead of to the old menu system.
+        echo "set cl_rmlEscape 1"
+        echo "wait 10"
+        echo "datapad"
+        echo "wait 40"
+        echo "inspector_rect datapad"
+        echo "inspector_rect datapad_status"
+        echo "screenshot_tga jkx_datapad"
+        echo "wait 20"
+
+        # A PAGE THE MARKUP DOES NOT NAME. The tabs carry a page each and the
+        # client reads the id, so clicking one is the whole mechanism: no case
+        # in the client per screen, no script in the document.
+        echo "inspector_click datapad_weapons"
+        echo "wait 30"
+        # A ROW SAYS SOMETHING. The counts in the log are the client's own
+        # bookkeeping; this is what reached the document. WP_SABER is bit one,
+        # so weapon_1 is the row every player has.
+        echo "inspector_text weapon_1"
+        echo "screenshot_tga jkx_datapad_weapons"
+        echo "wait 20"
+
+        echo "inspector_click datapad_force"
+        echo "wait 30"
+        echo "inspector_click datapad_inventory"
+        echo "wait 30"
+        echo "screenshot_tga jkx_datapad_inv"
+        echo "wait 20"
+
+        echo "inspector_key escape"
+        echo "wait 30"
+        echo "set cl_rmlEscape 0"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_datapad.cfg"
+
+    INMAP_STEP+=( +exec jkx_datapad.cfg +wait 240 )
+fi
+
 if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
     mkdir -p "$RUN/base/strings/english"
 
@@ -7517,6 +7586,82 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         require 'inspector_text: title says "Jedi Academy"'
         require 'inspector_text: map_yavin1 says "New game"'
         require 'inspector_text: no element "map_kejim_post"'
+    fi
+fi
+
+if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
+    # THE NAME RESOLVED TO A DOCUMENT. This is the seam: the engine asks for
+    # "datapad" and gets a document rather than the old menu system.
+    require 'RmlUi: showing rml/datapad.rml'
+
+    # AND THE DATA CROSSED. The line names the page and four counts, and the
+    # counts are the claim - a screen that loaded, laid out and showed nothing
+    # is a screen with four zeroes, and it looks exactly like a working one in
+    # a photograph of an empty fixture.
+    #
+    # WEAPONS AND ITEMS, not objectives: this fixture has no campaign, so it has
+    # no objectives at all and never will. What "give all" hands out is weapons
+    # and inventory, and those are what can be counted here.
+    DP=$(sed -n 's/.*RmlUi: datapad \([a-z]*\), \([0-9]*\) objective(s), \([0-9]*\) weapon(s), \([0-9]*\) power(s), \([0-9]*\) item(s).*/\3 \5/p' \
+        "$RUN/run.log" | tail -1)
+
+    if [ -z "$DP" ]; then
+        report "the datapad never said what it was holding, so nothing was \
+measured about the client game answering at all"
+    else
+        set -- $DP
+
+        if [ "$1" -lt 4 ]; then
+            report "the datapad lists $1 weapon(s) after give all - the answer \
+crossed and it is empty, which is what a state filled from the wrong player or \
+from a snapshot that is not there looks like"
+        fi
+
+        if [ "$2" -lt 1 ]; then
+            report "the datapad lists no inventory after give all, so either the \
+items did not arrive or the page that shows them is not being built"
+        fi
+
+        echo "  the datapad holds $1 weapon(s) and $2 item(s) after give all"
+    fi
+
+    # THREE PAGES, and each one was asked for by clicking a tab rather than by
+    # naming it. One page proves the document; three prove the routing.
+    for PAGE in objectives weapons inventory; do
+        require "RmlUi: datapad $PAGE,"
+    done
+
+    # The list is a box on the screen, which a count in a log cannot say.
+    require 'inspector_rect: datapad at'
+    require 'inspector_rect: datapad_status at'
+
+    # AND A ROW CARRIES THE NAME THE CLIENT GAME GAVE IT.
+    #
+    # The key, not the words: this fixture has no string table entry for a
+    # weapon description and is never going to have one, so what the row shows
+    # is the key the answer carried - which is the half that crossed the
+    # contract. A build whose table DOES have the entry shows the words and
+    # still satisfies this, because the key is what would be missing.
+    require 'inspector_text: weapon_1 says'
+    require 'SABER_DESC'
+
+    # AND THE THREE PAGES ARE THREE PICTURES. Weapons and inventory hold
+    # different numbers of different icons, so a tab that changed the log line
+    # and not the screen - a builder writing into an element nobody draws -
+    # fails here and nowhere else.
+    if ! python3 "$HERE/tga_diff_where.py" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad_weapons.tga" \
+            0.0,0.0,1.0,1.0 400 0; then
+        report "the weapons page draws the same picture as the objectives page, \
+so the tab changed what the client thinks it is showing and not what is on screen"
+    fi
+
+    if ! python3 "$HERE/tga_diff_where.py" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad_weapons.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad_inv.tga" \
+            0.0,0.0,1.0,1.0 400 0; then
+        report "the inventory page draws the same picture as the weapons page"
     fi
 fi
 

@@ -1209,6 +1209,15 @@ jobs:
           JKX_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The datapad, which is the first screen whose CONTENTS the engine did not
+      # have. Every other document is laid out from something the client already
+      # knows; this one is filled from the client game by a single call.
+      - name: The datapad, filled by the client game
+        env:
+          JKX_SMOKE_DATAPAD: '1'
+          JKX_SMOKE_DISPLAY: ':73'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The icon sheets. The first thing this interface draws that is not text,
       # a box or a colour, and the first that needs a SIZE from the renderer: a
       # sprite is placed inside an image rather than stretched over a rectangle,

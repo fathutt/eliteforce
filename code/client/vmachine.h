@@ -59,7 +59,14 @@ Ghoul2 Insert End
 	CG_DRAW_DATAPAD_OBJECTIVES,
 	CG_DRAW_DATAPAD_WEAPONS,
 	CG_DRAW_DATAPAD_INVENTORY,
-	CG_DRAW_DATAPAD_FORCEPOWERS
+	CG_DRAW_DATAPAD_FORCEPOWERS,
+
+	// The datapad, as data rather than as five pages of drawing.
+	//
+	// arg0 is a datapadState_t to fill in; see code/api/datapad.h for why it is
+	// a pull and why the text comes across the way it does. The five above are
+	// what this replaces, and they go when the old interface does.
+	CG_GET_DATAPAD_STATE
 
 } cgameExport_t;
 

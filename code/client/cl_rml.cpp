@@ -37,6 +37,8 @@ Foundation.
 
 #include "client.h"
 #include "cl_rml.h"
+#include "vmachine.h"
+#include "api/datapad.h"
 #include "cl_options.h"
 // Where every icon sits on its sheet, written by tools/iconsgen/icons.py in the
 // same run that writes the style sheet RmlUi reads.
@@ -833,6 +835,8 @@ static void CL_RmlRegisterElements( void )
 // range. A screen that wants none of these still
 // gets keyboard navigation, because navigation is about rows and not about what
 // the rows do.
+static void CL_RmlSetDatapadPage( int page );
+
 static void CL_RmlActivate( const char *id )
 {
 	if ( !strcmp( id, "back" ) ) {
@@ -847,6 +851,20 @@ static void CL_RmlActivate( const char *id )
 		// documents being assets.
 		CL_RmlGoto( va( "rml/%s.rml", id + 5 ) );
 		return;
+	}
+
+	// A DATAPAD TAB. The id names the page, so adding one is a row in the
+	// document and a name in the builder - not a case in this function per
+	// screen, which is what the old menu system's scripts were.
+	if ( !strncmp( id, "datapad_", 8 ) ) {
+		static const char *pages[] = { "objectives", "weapons", "force", "inventory" };
+
+		for ( size_t i = 0; i < ARRAY_LEN( pages ); i++ ) {
+			if ( !strcmp( id + 8, pages[i] ) ) {
+				CL_RmlSetDatapadPage( (int)i );
+				return;
+			}
+		}
 	}
 
 	if ( !strcmp( id, "dv_prev" ) || !strcmp( id, "dv_next" ) ) {
@@ -1128,6 +1146,198 @@ static void CL_RmlBuildSaves( Rml::ElementDocument *doc )
 	}
 
 	host->SetInnerRML( html );
+}
+
+/*
+=================
+CL_RmlBuildDatapad
+
+The datapad, laid out from what the client game answered rather than drawn by it.
+
+Four pages and a status line, and every one of them is rows - the same class and
+the same id shape as a settings row or a saved game, so the keyboard, the pointer
+and the bench treat them as rows without knowing what an objective is.
+
+WHICH PAGE is a property of the DOCUMENT, not of a flag here: the host element
+says which list it wants, so a screen that shows all four at once and a screen
+that shows one at a time are the same code. cl_datapadPage is only what the tabs
+set when there is one host.
+
+The state is asked for ONCE per build. It is a snapshot of a moment, which is
+what a screen is, and the alternative - asking per row - would let the answer
+change halfway down the list.
+=================
+*/
+static int	rml_datapadPage;
+
+static void CL_RmlBuildDatapad( Rml::ElementDocument *doc );
+
+/*
+=================
+CL_RmlSetDatapadPage
+
+A tab, which rebuilds the list and nothing else.
+
+The document is NOT reloaded. Reloading it is the obvious way to change what a
+screen shows and it throws away the focus, the scroll position and the pointer's
+idea of what it is over - which on a screen whose whole purpose is reading a long
+list of objectives is the wrong four things to lose.
+=================
+*/
+static void CL_RmlSetDatapadPage( int page )
+{
+	if ( page == rml_datapadPage ) {
+		return;
+	}
+
+	rml_datapadPage = page;
+
+	if ( rml_menu ) {
+		Rml::Element *host = rml_menu->GetElementById( "datapad" );
+
+		// The attribute wins over the page if a document set one; clearing it
+		// is how a tab takes control of a host that named its own page.
+		if ( host ) {
+			host->RemoveAttribute( "page" );
+		}
+
+		CL_RmlBuildDatapad( rml_menu );
+		CL_RmlCollectRows( rml_menu );
+	}
+}
+
+static const char *CL_RmlText( const char *key )
+{
+	if ( !key || !key[0] ) {
+		return "";
+	}
+
+	// THE KEY WHEN THERE IS NO TEXT, rather than nothing.
+	//
+	// An install with no string table for this language, or a key the table has
+	// never had, is a real thing to run into - and a row that comes back empty
+	// is indistinguishable from a row that was not built. The key is ugly and
+	// it is readable, and it says exactly which entry is missing.
+	return SE_HasString( key ) ? SE_GetString( key ) : key;
+}
+
+static Rml::String CL_RmlEntryRows( const char *prefix, const datapadEntry_t *entries,
+	int count, qboolean showLevel )
+{
+	Rml::String html;
+
+	for ( int i = 0; i < count; i++ ) {
+		const datapadEntry_t *e = &entries[i];
+
+		html += Rml::String( "<div class=\"opt" ) + ( e->enabled ? "" : " disabled" ) +
+			"\" id=\"" + prefix + "_" + va( "%i", e->index ) + "\">";
+
+		if ( e->icon[0] ) {
+			html += Rml::String( "<div class=\"icon\" style=\"decorator: image(" ) +
+				e->icon + ");\"></div>";
+		}
+
+		html += Rml::String( "<span class=\"name\">" ) + CL_RmlText( e->key ) + "</span>";
+
+		if ( showLevel ) {
+			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->level ) + "</span>";
+		} else if ( e->ammo >= 0 ) {
+			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->ammo ) + "</span>";
+		} else if ( e->level > 1 ) {
+			html += Rml::String( "<span class=\"value\">" ) + va( "%i", e->level ) + "</span>";
+		}
+
+		if ( e->keyLevel[0] ) {
+			html += Rml::String( "<div class=\"desc\">" ) + CL_RmlText( e->keyLevel ) + "</div>";
+		}
+
+		html += "</div>";
+	}
+
+	return html;
+}
+
+static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "datapad" );
+
+	if ( !host ) {
+		return;
+	}
+
+	// One call, and it is the whole of what the client game has to say. See
+	// code/api/datapad.h; the five drawing entry points it replaces are still
+	// there because the old interface still uses them.
+	static datapadState_t state;
+
+	memset( &state, 0, sizeof( state ) );
+	VM_Call( CG_GET_DATAPAD_STATE, (intptr_t)&state );
+
+	if ( state.version != DATAPAD_VERSION ) {
+		// Said rather than drawn empty. A mod built against an older contract
+		// is a real thing to run into, and a blank datapad would look like a
+		// player who owns nothing.
+		host->SetInnerRML( Rml::String( "<div id=\"nodatapad\">this game module "
+			"answers datapad version " ) + va( "%i", state.version ) +
+			", and this engine asks for " + va( "%i", DATAPAD_VERSION ) + "</div>" );
+		return;
+	}
+
+	const Rml::String page = host->GetAttribute<Rml::String>( "page",
+		( rml_datapadPage == 1 ) ? "weapons" :
+		( rml_datapadPage == 2 ) ? "force" :
+		( rml_datapadPage == 3 ) ? "inventory" : "objectives" );
+
+	Rml::String html;
+
+	if ( page == "weapons" ) {
+		html = CL_RmlEntryRows( "weapon", state.weapons, state.weaponCount, qfalse );
+	} else if ( page == "force" ) {
+		html = CL_RmlEntryRows( "force", state.force_powers, state.forceCount, qtrue );
+	} else if ( page == "inventory" ) {
+		html = CL_RmlEntryRows( "item", state.inventory, state.inventoryCount, qfalse );
+	} else {
+		for ( int i = 0; i < state.objectiveCount; i++ ) {
+			const char *mark =
+				( state.objectives[i].status == DATAPAD_OBJ_SUCCEEDED ) ? "done" :
+				( state.objectives[i].status == DATAPAD_OBJ_FAILED ) ? "failed" : "open";
+
+			html += Rml::String( "<div class=\"opt " ) + mark + "\" id=\"objective_" +
+				va( "%i", i ) + "\"><span class=\"name\">" +
+				state.objectives[i].text + "</span></div>";
+		}
+
+		// SAID, not dropped. A screen quietly missing the objective the player
+		// is looking for is worse than one that admits it cannot show it.
+		if ( state.objectivesDropped ) {
+			html += Rml::String( "<div id=\"objectives_dropped\">" ) +
+				va( "%i", state.objectivesDropped ) + " more not shown</div>";
+		}
+	}
+
+	if ( html.empty() ) {
+		html = "<div id=\"nodatapad\">nothing here</div>";
+	}
+
+	host->SetInnerRML( html );
+
+	// The status line, where a document asks for one. Separate from the list
+	// because it is true on every page.
+	Rml::Element *status = doc->GetElementById( "datapad_status" );
+
+	if ( status ) {
+		status->SetInnerRML( Rml::String(
+			"<span class=\"name\">health</span><span class=\"value\">" ) +
+			va( "%i/%i", state.health, state.maxHealth ) + "</span>"
+			"<span class=\"name\">armour</span><span class=\"value\">" +
+			va( "%i", state.armor ) + "</span>"
+			"<span class=\"name\">force</span><span class=\"value\">" +
+			va( "%i/%i", state.force, state.maxForce ) + "</span>" );
+	}
+
+	Com_Printf( "RmlUi: datapad %s, %i objective(s), %i weapon(s), %i power(s), %i item(s)\n",
+		page.c_str(), state.objectiveCount, state.weaponCount,
+		state.forceCount, state.inventoryCount );
 }
 
 /*
@@ -1844,6 +2054,8 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		document = "rml/main.rml";
 	} else if ( !Q_stricmp( name, "ingame" ) ) {
 		document = "rml/ingame.rml";
+	} else if ( !Q_stricmp( name, "datapad" ) ) {
+		document = "rml/datapad.rml";
 	}
 
 	if ( !document ) {
@@ -2299,6 +2511,7 @@ static void CL_RmlMenu( void )
 	// Named values here, unlike the inspector. The person reading this one is
 	// changing a setting, not diagnosing one.
 	CL_RmlBuildSaves( rml_menu );
+	CL_RmlBuildDatapad( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );

@@ -49,7 +49,24 @@ from pathlib import Path
 # unconditional: three #ifdef/#endif pairs left the file and the entries stayed.
 # The interface got SMALLER by having one shape instead of two, which is the
 # argument for the whole single-binary exercise in miniature.
-CEILING = 980
+#
+# Up to 1115, and the 135 lines are code/api/datapad.h. This is the second raise
+# and it is the kind the ceiling is for: a contract added on purpose, in the
+# place contracts go, in exchange for something bigger leaving.
+#
+# What it buys: the datapad screen. It is the one screen whose CONTENTS the
+# engine did not have - objectives live in the game module and nothing else can
+# see them - so it was drawn by the client game through five entry points that
+# each painted a page. Those five are what these 135 lines replace. The engine
+# lays the screen out itself now, from data, like every other screen.
+#
+# What it does NOT buy is a second way in. The header is a struct and four
+# limits; it declares no function, includes only q_shared.h, and neither side
+# can reach anything through it. That is the test a contract has to pass to be
+# here, and it is why the alternative - letting the client include something of
+# the game's to find out what an objective is - would have cost thousands of
+# lines rather than a hundred and thirty-five.
+CEILING = 1115
 
 ENGINE = ("code/qcommon", "code/server", "code/client", "shared", "code/ui")
 # code/api is counted on the game side on purpose. It is the contract - the

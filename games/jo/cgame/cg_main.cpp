@@ -26,6 +26,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "FxScheduler.h"
 
 #include "client/vmachine.h"
+#include "api/datapad.h"
+
+void CG_GetDatapadState( datapadState_t *out );
 
 #include "qcommon/sstring.h"
 #include "qcommon/jkx_saved_game_helper.h"
@@ -85,6 +88,67 @@ const char *inv_names[] =
 };
 
 int	force_icons[NUM_FORCE_POWERS];
+
+// The icon NAMES, at file scope, because two things need them now.
+//
+// They were a local in CG_RegisterMedia, which registered each one and threw
+// the names away - fine while a handle was the only thing anybody wanted. The
+// datapad's answer carries names rather than handles (see code/api/datapad.h),
+// so the table has to outlive the registration that reads it.
+const char		*force_icon_files[NUM_FORCE_POWERS] =
+{
+	"gfx/hud/f_icon_heal",
+	"gfx/hud/f_icon_levitation",
+	"gfx/hud/f_icon_speed",
+	"gfx/hud/f_icon_push",
+	"gfx/hud/f_icon_pull",
+	"gfx/hud/f_icon_telepathy",
+	"gfx/hud/f_icon_grip",
+	"gfx/hud/f_icon_l1",
+	"gfx/hud/f_icon_saber_throw",
+	"gfx/hud/f_icon_saber_defend",
+	"gfx/hud/f_icon_saber_attack",
+};
+
+/*
+=================
+CG_ForcePowerIcon
+
+The shader NAME for a Force power, or NULL where the game has no icon for one.
+=================
+*/
+const char *CG_ForcePowerIcon( int power )
+{
+	if ( power < 0 || power >= NUM_FORCE_POWERS ) {
+		return NULL;
+	}
+
+	return force_icon_files[power];
+}
+
+/*
+=================
+CG_InventoryIcon
+
+The shader name for an inventory slot, found the same way the registration finds
+it: by walking the item list for the holdable whose tag is this slot. There is
+no table keyed by slot - the icons are a property of the ITEM - and inventing
+one here would be a second list to keep in step.
+=================
+*/
+const char *CG_InventoryIcon( int slot )
+{
+	int i;
+
+	for ( i = 0; i < bg_numItems; i++ ) {
+		if ( bg_itemlist[i].giType == IT_HOLDABLE && bg_itemlist[i].giTag == slot ) {
+			return bg_itemlist[i].icon;
+		}
+	}
+
+	return NULL;
+}
+
 
 
 int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y);
@@ -180,6 +244,13 @@ Ghoul2 Insert End
 			CG_DrawDataPadIconBackground(ICON_FORCE);
 			CG_DrawDataPadForceSelect();
 		}
+		return 0;
+
+	// The five above draw the datapad. This one ANSWERS it, and what it answers
+	// with is a struct the engine lays out itself - see code/api/datapad.h.
+	// They coexist while the old interface does and no longer.
+	case CG_GET_DATAPAD_STATE:
+		CG_GetDatapadState( (datapadState_t *)arg0 );
 		return 0;
 	}
 	return -1;
@@ -1924,20 +1995,6 @@ void CG_Init( int serverCommandSequence ) {
 	cgs.media.loadTick		= cgi_R_RegisterShaderNoMip( "gfx/hud/load_tick" );
 	cgs.media.loadTickCap	= cgi_R_RegisterShaderNoMip( "gfx/hud/load_tick_cap" );
 
-	static char		*force_icon_files[NUM_FORCE_POWERS] =
-	{
-		"gfx/hud/f_icon_heal",
-		"gfx/hud/f_icon_levitation",
-		"gfx/hud/f_icon_speed",
-		"gfx/hud/f_icon_push",
-		"gfx/hud/f_icon_pull",
-		"gfx/hud/f_icon_telepathy",
-		"gfx/hud/f_icon_grip",
-		"gfx/hud/f_icon_l1",
-		"gfx/hud/f_icon_saber_throw",
-		"gfx/hud/f_icon_saber_defend",
-		"gfx/hud/f_icon_saber_attack",
-	};
 
 	// Precache inventory icons
 	for ( int i=0;i<NUM_FORCE_POWERS;i++)

@@ -1,0 +1,149 @@
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>Datapad</title>
+	<style>
+		body
+		{
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 40dp;
+			top: 30dp;
+			width: 560dp;
+			height: 420dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 6dp;
+		}
+
+		/* The status line is true on every page, so it sits above the tabs
+		   rather than inside one of them. */
+		div#datapad_status
+		{
+			margin-bottom: 6dp;
+			color: #8fa8bc;
+		}
+
+		div#tabs
+		{
+			margin-bottom: 6dp;
+		}
+
+		div.tab
+		{
+			display: inline-block;
+			padding: 1dp 8dp 1dp 8dp;
+			tab-index: auto;
+		}
+
+		div.tab:hover, div.tab:focus
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		/* The list, clipped, because four pages of a real game do not all fit
+		   and the objectives page is the one that will not. */
+		div#datapad
+		{
+			height: 300dp;
+			overflow-y: auto;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover
+		{
+			background-color: #23303c;
+			color: #ffffff;
+		}
+
+		div.opt:focus
+		{
+			background-color: #1d3a52;
+			color: #ffffff;
+		}
+
+		/* A weapon with no ammunition and a power that cannot be used are still
+		   listed - what the player HAS is the question this screen answers -
+		   and they are dimmed, which is what the old page did with a second
+		   icon. */
+		div.disabled
+		{
+			color: #6c7a86;
+		}
+
+		div.icon
+		{
+			display: inline-block;
+			width: 16dp;
+			height: 16dp;
+			margin-right: 4dp;
+		}
+
+		span.name
+		{
+			width: 300dp;
+		}
+
+		span.value
+		{
+			color: #66ccff;
+			margin-left: 8dp;
+		}
+
+		div.desc
+		{
+			color: #8fa8bc;
+			margin-left: 20dp;
+		}
+
+		/* An objective's state, said in colour as well as in words, because the
+		   old screen said it with a dot nobody could read at a glance. */
+		div.done   { color: #7fd6a0; }
+		div.failed { color: #d67f7f; }
+	</style>
+</head>
+<body>
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Datapad</div>
+
+			<div id="datapad_status"></div>
+
+			<!-- The tabs are ROWS like everything else here: the client reads
+			     the id, so adding a page is a row and a name, not code. -->
+			<div id="tabs">
+				<div class="tab" id="datapad_objectives">Objectives</div>
+				<div class="tab" id="datapad_weapons">Weapons</div>
+				<div class="tab" id="datapad_force">Force</div>
+				<div class="tab" id="datapad_inventory">Inventory</div>
+			</div>
+
+			<!-- One host. Which page it holds is an attribute the client reads
+			     and the tabs set; a screen that wanted all four at once would
+			     have four hosts and no tabs, and this code would not change. -->
+			<div id="datapad"></div>
+
+			<div class="opt" id="back">Close</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "client.h"
+#include "cl_rml.h"
 #include "client_ui.h"
 #include "qcommon/stringed_ingame.h"
 
@@ -379,6 +380,14 @@ void CL_EndScreenDissolve_f(void)
 void CL_DataPad_f(void)
 {
 	if (cls.uiStarted && cls.cgameStarted && (cls.state == CA_ACTIVE) ) {
+		// Through the new interface first, by the same name. The engine asks
+		// for a screen and a document answers where there is one; where there
+		// is not, the old menu system does what it always did. That is the seam
+		// the old interface is removed through, one screen at a time.
+		if ( CL_RmlSetActiveMenu( "datapad" ) ) {
+			return;
+		}
+
 		UI_SetActiveMenu("datapad",NULL);
 	}
 }

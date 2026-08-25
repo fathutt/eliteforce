@@ -202,6 +202,7 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_camera.cpp"
 	"${JADir}/cgame/cg_consolecmds.cpp"
 	"${JADir}/cgame/cg_credits.cpp"
+	"${JADir}/cgame/cg_datapad.cpp"
 	"${JADir}/cgame/cg_draw.cpp"
 	"${JADir}/cgame/cg_drawtools.cpp"
 	"${JADir}/cgame/cg_effects.cpp"
