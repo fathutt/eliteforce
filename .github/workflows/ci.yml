@@ -1295,6 +1295,31 @@ jobs:
           JKX_SMOKE_DISPLAY: ':89'
         run: bash tools/verify/smoke_headless.sh build
 
+      # AND THE SAME ARCHIVE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
+      #
+      # Every step above builds against the system libraries, which is the right
+      # default on Linux and has one consequence nobody had noticed: third_party
+      # zlib, libpng and jpeg-9a are compiled by nothing we run - and they are
+      # what the Windows build a player launches is made of, because win_cross.sh
+      # passes -DUseInternalLibs=ON. So the copies could rot, and did: that zlib
+      # is from 2013 and that libjpeg from 2014.
+      #
+      # A pk3 for the picture, because minizip is the bundled copy on every
+      # platform including this one, and it is the piece of the family that reads
+      # somebody else's archive.
+      - name: Our own copies of the libraries, compiled
+        run: |
+          cmake -S . -B build-internal -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DUseInternalLibs=ON
+          cmake --build build-internal --parallel
+
+      - name: The same archive, on our own copies of the libraries
+        env:
+          JKX_SMOKE_PK3: '1'
+          JKX_SMOKE_SOUND: '1'
+          JKX_SMOKE_DISPLAY: ':89'
+        run: bash tools/verify/smoke_headless.sh build-internal
+
       # The fixture broken one field at a time, twenty-two ways, each asked to
       # be refused with a message rather than crashed on. Its baseline may
       # shrink and never grow, so a check that stops holding fails here.

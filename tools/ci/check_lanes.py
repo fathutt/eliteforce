@@ -106,6 +106,8 @@ PAIRS = {
     "smokephys":            "Physical maps, unpacked six ways",
     "smokephysshaded":      "Physical maps, shaded",
     "smokepak":             "The same frames, out of an archive",
+    "internallibs":         "Our own copies of the libraries, compiled",
+    "internalpak":          "The same archive, on our own copies of the libraries",
     "move":                 "The player moves",
     "smokesan":             "The same frames, under the sanitizers",
     "prepass":              "The depth prepass changes nothing",

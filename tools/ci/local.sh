@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak internallibs internalpak move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -320,6 +320,40 @@ stage_workflows() {
 stage_release() {
     configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release &&
     cmake --build "$BUILD_ROOT/release" --parallel "$JOBS"
+}
+
+# THE SAME TREE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
+#
+# Every other stage here builds against the system libraries, because that is
+# what Linux gives you and it is the right default. The consequence went unnoticed
+# for the life of this project: third_party/zlib, third_party/libpng and
+# third_party/jpeg-9a ARE NEVER COMPILED BY ANY CHECK WE RUN - and they are
+# exactly what the Windows build the user actually launches is made of, because
+# win_cross.sh passes -DUseInternalLibs=ON.
+#
+# So the copies could rot, and did: zlib 1.2.8 is from 2013 and jpeg-9a from
+# 2014. Replacing them is the next piece of work, and this stage exists first
+# because without it that work changes code that nothing on this bench compiles.
+#
+# Build only - no lanes of its own. What it answers is "do our copies still
+# compile and link into a working binary", and the binary it produces is then
+# handed to the ordinary lanes by the stage below.
+stage_internallibs() {
+    configure "$BUILD_ROOT/internal" -DCMAKE_BUILD_TYPE=Release \
+        -DUseInternalLibs=ON &&
+    cmake --build "$BUILD_ROOT/internal" --parallel "$JOBS"
+}
+
+# And the pictures, taken with that binary.
+#
+# One lane rather than the whole set, and the one chosen reads a .pk3 - which is
+# minizip, which is the bundled copy on EVERY platform including this one, and
+# the one piece of this whole family with a security case attached to it.
+stage_internalpak() {
+    JKX_SMOKE_PK3=1 \
+    JKX_SMOKE_SOUND=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_INTERNALPAK_DISPLAY:-:98}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/internal"
 }
 
 # The whole tree, Debug: different code is compiled and it is the configuration
