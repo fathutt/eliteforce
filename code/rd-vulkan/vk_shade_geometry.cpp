@@ -3582,6 +3582,12 @@ void RB_StageIteratorGeneric( void )
 				r_liquidSkyReflect->value );
 			uniform_global.liquidSkyTint[3] = tr.skyCubeIsMap ? 1.0f : 0.0f;
 
+			// And the scene over the top of it, where the march finds any.
+			uniform_global.liquidSsr[0] = r_liquidSsr->value;
+			uniform_global.liquidSsr[1] = 0.0f;
+			uniform_global.liquidSsr[2] = 0.0f;
+			uniform_global.liquidSsr[3] = 0.0f;
+
 			// How fast the body swallows each channel, per unit of distance.
 			// Red first, which is what makes deep water blue; the numbers are
 			// clear water scaled to the units a map is built in rather than to

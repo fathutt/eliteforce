@@ -91,6 +91,7 @@ PAIRS = {
     "smokesoftparticles":   "Soft particles",
     "smokewater":           "Water",
     "smokewatersky":        "What the water reflects",
+    "smokewatermirror":     "What the water reflects out of the scene",
     "smokewaterstages":     "Water written the way retail writes it",
     "smokewaterfall":       "Water that falls",
     "smokewatersteep":      "A steep water surface, with nobody saying so",

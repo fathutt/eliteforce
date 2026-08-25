@@ -1294,6 +1294,16 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_liquidWaveSpeed 0"
+        # And the scene reflection off, for the whole of the sequence below.
+        #
+        # Every pair here is one cvar apart and every one of them is about the
+        # WAVE FIELD or the body under it. A screen-space reflection is about
+        # neither: it replaces the sky term with whatever the march finds, and
+        # what it finds in this room is a wall painted one flat grey - so the
+        # roughness of the surface came back half what it was, correctly, and
+        # measured the wall instead of the water. The reflection has its own pair
+        # at the end of this file.
+        echo "set r_liquidSsr 0"
         echo "set r_liquids 0"
         echo "wait 20"
         echo "screenshot_tga jkx_layers_off"
@@ -1411,6 +1421,28 @@ if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
     } > "$RUN/base/jkx_liquid_sky.cfg"
 
     INMAP_STEP+=( +exec jkx_liquid_sky.cfg +wait 120 )
+fi
+
+# The scene reflected back out of the water, which is the half no sky can give.
+#
+# One pool, one thing standing in it, two shots, one cvar apart.
+if [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+    {
+        echo "wait 5"
+        echo "set r_liquidWaveSpeed 0"
+        echo "set r_liquidSsr 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_liquid_flatsky"
+        echo "wait 10"
+        echo "set r_liquidSsr 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_liquid_mirror"
+        echo "wait 10"
+        echo "set r_liquidSsr 0"
+        echo "wait 10"
+    } > "$RUN/base/jkx_liquid_mirror.cfg"
+
+    INMAP_STEP+=( +exec jkx_liquid_mirror.cfg +wait 120 )
 fi
 
 # Rain, which is a subsystem nobody here has ever run.
@@ -2777,7 +2809,7 @@ elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         --fall "${JKX_SMOKE_FALL_SHADER:-jkx/waterfall}" >/dev/null
 
 elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ] \
-    || [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
+    || [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ] || [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
     # above the floor and 320 units across, so the floor is visible both THROUGH
     # it and AROUND it in the same frame.
@@ -2804,6 +2836,43 @@ elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" 
     SKY_ARGS=()
     if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
         SKY_ARGS=( --sky textures/jkx/sky )
+    fi
+
+    # SOMETHING STANDING IN THE WATER, for the mirror lane and for nothing else.
+    #
+    # This room has no walls. It is a floor, a pool and open space, and every
+    # other water lane is right not to want more than that - but a screen-space
+    # reflection can only find what was DRAWN, and a ray leaving a horizontal
+    # surface leaves into nothing here. Measured before this was added: the march
+    # ran its full length or left the frame on every fragment of the pool, and
+    # turning it on changed exactly nought pixels.
+    #
+    # The patch is the fixture's own curved surface, which stands across the far
+    # end and rises out of the water - the shape a bank or a rock has on a real
+    # map, and the thing a river actually reflects.
+    #
+    # WALLS, and they come out of the sky slot wearing an ordinary material.
+    #
+    # --sky builds four vertical quads around the room; whether they are SKY is
+    # decided by the material's surfaceparm and not by the BSP, so the same
+    # geometry with the striped pool material on it is four solid walls. That is
+    # the whole change - no new surface type, no second overlay quad, and the
+    # room finally has something standing up in it.
+    #
+    # Two other shapes were tried first and both are worth writing down. The
+    # fixture's patch stands across the middle of the frame, where the crosshair
+    # pair - which every lane runs - compares two frames: the crosshair is white
+    # and so is the patch, and the pair came back with four hundred pixels of
+    # difference where it wants three thousand. The canopy shares the overlay
+    # quad with the water, so asking for both gives a room with a canopy and no
+    # pool at all.
+    #
+    # Striped rather than plain, and that is the point of choosing this material:
+    # a reflection of one flat colour is one flat colour whatever the ray does,
+    # and a check on it cannot tell a working march from a broken one.
+    if [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+        python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/jkx" >/dev/null
+        SKY_ARGS+=( --sky jkx/wall )
     fi
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
@@ -7445,6 +7514,55 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
         if ! python3 "$HERE/tga_box_spread.py" "$lon" "$layer_box" l 20 250 --min 0.60; then
             report "with r_liquids 1 the layered pool is STILL saturated, which means the material's decorative stages are being drawn over the liquid. That is the defect that made the finished water look identical to the old one on every retail map: forty-two of Academy fifty-five liquid materials have more than one stage"
         fi
+    fi
+fi
+
+if [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+    flatsky="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_flatsky.tga"
+    mirror="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_mirror.tga"
+
+    # This room's walls are walls, not sky, so the liquid keeps the constant and
+    # the only thing r_liquidSsr can change is what the march finds.
+    require 'sky cubemap for reflections: none, liquids keep the constant'
+
+    if [ ! -f "$flatsky" ] || [ ! -f "$mirror" ]; then
+        report "the pool in a walled room was not photographed twice, so nothing \
+here was checked"
+    else
+        # ONE: the march finds the wall, and finds it in the water.
+        #
+        # Threshold ten rather than the default forty, for the reason the sky
+        # lane gives: the reflection arrives through Fresnel, which over most of
+        # a pool is small, so it moves a great many pixels by twenty and few by
+        # fifty. --only-inside is what keeps a low threshold honest - the room,
+        # the walls and the floor must not move at all, and noise is nowhere in
+        # particular while this is somewhere.
+        if ! python3 "$HERE/tga_diff_where.py" "$flatsky" "$mirror" \
+                "0.20,0.50,0.85,0.88" 4000 12000 --threshold 10 --only-inside; then
+            report "the screen-space reflection covers the wrong amount of the \
+pool, or reaches outside it. Nothing at all is the answer this lane gave before \
+the room had walls - a ray leaving a horizontal surface leaves into whatever was \
+drawn, and in an empty room that is nothing. Twice the ceiling is the answer a \
+march that reports a hit at its first step gives: it washes the whole surface \
+rather than the part of it a reflection reaches. See the note below the check"
+        fi
+
+        # TWO: it is a REFLECTION and not a wash over the whole pool, and the
+        # check for that is the CEILING on the count above.
+        #
+        # A march that reports a hit at its first step - the crossing test
+        # inverted, the depth comparison the wrong way round - is the mutation
+        # this lane had to be rewritten for. It changes every pixel of the pool
+        # rather than the part of it a reflection reaches, and three checks in a
+        # row passed on it before the count did: the centre of mass of what
+        # changed sits in the same place, and the colour it puts there is close
+        # enough to the wall's that a brightness test could not separate them.
+        #
+        # What does separate them is how MUCH of the pool moves. A reflection
+        # survives into the picture only where Fresnel is large, which on this
+        # pool is the far half; the wash covers all of it. Seven thousand eight
+        # hundred against sixteen thousand four hundred, measured on both, and
+        # the ceiling of twelve thousand sits between them with room either side.
     fi
 fi
 

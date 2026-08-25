@@ -834,6 +834,25 @@ jkx/pool_floor
 	}
 }
 
+// A WALL, for a reflection to have something to be of.
+//
+// The room this fixture builds has a floor, a pool and open space, and that is
+// right for every water lane but one: a screen-space reflection can only find
+// what was DRAWN, and a ray leaving a horizontal surface leaves into nothing.
+// Measured before this existed - the march ran its full length or left the frame
+// on every fragment of the pool, and turning it on changed nought pixels.
+//
+// The geometry comes out of the fixture's sky slot, which builds four vertical
+// quads around the room: whether they are sky is decided by surfaceparm and not
+// by the BSP, so this material on that geometry is four solid walls.
+jkx/wall
+{
+	{
+		map textures/jkx/jkx_wall
+		rgbGen identity
+	}
+}
+
 // A hand-built light beam, of the kind retail maps carry as geometry.
 //
 // Six things have to be true at once for the renderer to recognise one, and

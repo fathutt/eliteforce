@@ -166,6 +166,7 @@ cvar_t	*r_liquidFoam;
 cvar_t	*r_liquidRefract;
 cvar_t	*r_liquidCaustic;
 cvar_t	*r_liquidSkyReflect;
+cvar_t	*r_liquidSsr;
 cvar_t	*r_weldModelNormals;
 cvar_t	*r_weldModelNormalsAngle;
 cvar_t	*r_shownormals;
@@ -1417,6 +1418,14 @@ void R_Register( void )
 		// right amount of it is the kind of thing that is settled by looking.
 		{ &r_liquidSkyReflect, "r_liquidSkyReflect", "0.7", CVAR_ARCHIVE_ND,
 			"how much of the map's sky a liquid surface reflects",
+			0, 1, qfalse },
+		// The scene reflected in the surface, over the sky that stands behind it.
+		// One number and not a step count: how far the march reaches is a
+		// property of the technique and is written down in the shader beside the
+		// walk, while how much of what it finds belongs on the water is a
+		// property of the water.
+		{ &r_liquidSsr, "r_liquidSsr", "1", CVAR_ARCHIVE_ND,
+			"how much of the scene a liquid surface reflects back",
 			0, 1, qfalse },
 		// Modest on purpose. The web appears wherever the light nominally reaches,
 		// and there are no shadows yet - so under a rock as happily as beside it.

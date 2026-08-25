@@ -334,6 +334,28 @@ def build_pool(directory):
     return [path]
 
 
+def build_wall(directory):
+    """A wall for a reflection to have something to be OF.
+
+    Its own material rather than the pool floor's, and the colour is the whole
+    reason. The floor is three parts pure white to one part near black, because
+    it has to satisfy the check every lane shares - that most of the frame below
+    the horizon is floor. Put that on four walls and the check finds white
+    everywhere, its centroid moves to the middle of the frame, and the crosshair
+    pair goes blind as well: the crosshair is white and so is what is behind it.
+
+    So: dark bands over a mid blue. Dark enough that the floor stays the bright
+    thing in the picture and the crosshair stays visible, banded because a
+    reflection of one flat colour is one flat colour whatever the ray does - and
+    a check on it could not tell a working march from a broken one.
+
+    """
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, "jkx_wall.tga")
+    write_striped_tga(path, (32, 96, 176))
+    return [path]
+
+
 def build_beam(directory):
     """A hand-built light beam, and a floor with dark bands to see it against.
 
@@ -588,6 +610,15 @@ def main(argv):
         written = build_beam(args[0])
         for path in written:
             print(path)
+        return 0
+
+    if "--wall" in args:
+        args = [a for a in args if a != "--wall"]
+        if len(args) != 1:
+            print("usage: %s --wall <directory>" % argv[0], file=sys.stderr)
+            return 2
+        written = build_wall(args[0])
+        print("%d striped texture(s) in %s" % (len(written), args[0]))
         return 0
 
     if "--pool" in args:

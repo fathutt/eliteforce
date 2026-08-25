@@ -191,6 +191,18 @@ STRUCT(
 // camera
 STRUCT(
     VEC4( viewOrigin )
+    // World space to clip space: the same matrix the world's own surfaces are
+    // drawn with, the y flip included, so a point put through it lands where
+    // that point was drawn and its z is the number the depth buffer holds.
+    //
+    // The whole reason for it being HERE, on a uniform every pipeline binds,
+    // rather than in a push constant beside the per-draw mvp: a fragment shader
+    // that wants to march a ray through the scene has to project the ray, and
+    // the mvp it was drawn with folds in the entity's model matrix. For world
+    // geometry the two are the same and for anything on a moving brush model
+    // they are not - so a shader marching against the SCENE needs the scene's
+    // matrix by name.
+    MAT4( worldViewProjection )
 , vkUniformCamera_t)
 
 // fog
@@ -359,6 +371,10 @@ STRUCT (
 		//                cubemap at all: zero means the binding holds the empty
 		//                one and the shader must keep liquidSky's constant.
 		VEC4				( liquidSkyTint )
+		// liquidSsr: x how much of a screen-space reflection is mixed over the
+		//            sky where the march finds one - zero turns the march off
+		//            and leaves the sky. y z w unused.
+		VEC4				( liquidSsr )
     , vkUniformGlobal_t )
 
     #undef TCMOD_T

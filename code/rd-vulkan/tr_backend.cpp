@@ -458,15 +458,23 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 	Com_Memcpy( uniform.viewOrigin, refdef->vieworg, sizeof( vec3_t) );
 	uniform.viewOrigin[3] = refdef->floatTime;
 
-	/*
-	const float* p = viewParms->projectionMatrix;
-	float proj[16];
-	Com_Memcpy(proj, p, 64);
+	// The world's own view-projection, built exactly the way get_mvp_transform
+	// builds a draw's - the same projection matrix with the same row five
+	// negated, against the WORLD modelview rather than whatever entity is
+	// current. Vulkan's clip space has y downwards where the projection this
+	// engine inherited assumes it upwards, and that negation is the whole of the
+	// difference; getting it wrong puts a reflection on the wrong side of the
+	// screen, which is the kind of thing that looks almost right.
+	{
+		const float *p = viewParms->projectionMatrix;
+		float proj[16];
 
-	proj[5] = -p[5];
-	//myGlMultMatrix(vk_world.modelview_transform, proj, uniform.mvp);
-	myGlMultMatrix(viewParms->world.modelViewMatrix, proj, uniform.mvp);
-	*/
+		Com_Memcpy( proj, p, sizeof( proj ) );
+		proj[5] = -p[5];
+
+		myGlMultMatrix( viewParms->world.modelViewMatrix, proj,
+			uniform.worldViewProjection );
+	}
 
 	vk.cmd->camera_ubo_offset = vk_append_uniform( &uniform, sizeof(uniform), vk.uniform_camera_item_size );
 }

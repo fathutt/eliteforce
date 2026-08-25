@@ -27,7 +27,7 @@ layout(push_constant) uniform Transform {
 };
 
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_CAMERA_BINDING) uniform Camera {
-	vec4 u_ViewOrigin;
+	vkUniformCamera_t u_camera;
 };
 
 layout(location = 0) in vec3 in_position;
@@ -57,7 +57,7 @@ void main() {
 	// quad and using it as if it were still unit length is wrong by more the
 	// bigger the quad is, and a pool is a big quad; the fragment half
 	// normalises what it gets.
-	var_ViewDir = u_ViewOrigin.xyz - in_position;
+	var_ViewDir = u_camera.viewOrigin.xyz - in_position;
 
 	var_ScreenPos = gl_Position;
 

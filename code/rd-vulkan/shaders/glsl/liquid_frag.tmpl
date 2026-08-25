@@ -86,6 +86,13 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SCENE_COLOR_BINDING) uni
 // cube a camera-relative world direction, and so does the reflection here.
 layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SKY_CUBE_BINDING) uniform samplerCube sky_cube_texture;
 
+// The world's view-projection, which is what turns a point on a reflected ray
+// into the place on screen where that point was drawn. Nothing else in this
+// shader needs a matrix; the march below cannot be written without one.
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_CAMERA_BINDING) uniform Camera {
+	vkUniformCamera_t u_camera;
+};
+
 layout(location = 0) in vec4 frag_color;
 layout(location = 1) in vec3 var_WorldPos;
 layout(location = 2) in vec3 var_Normal;
@@ -364,6 +371,48 @@ void main()
 	// this drew before refraction existed.
 	vec4 base = texture( texture0, var_TexCoord );
 
+// HOW THE REFLECTED RAY IS WALKED.
+//
+// In the world and not along the screen, because the ray is a world ray: it
+// starts at this fragment, leaves along reflect(), and each step of it is put
+// through the world's view-projection to find where that point was drawn. The
+// usual screen-space DDA interpolates between two PROJECTED endpoints, and it
+// needs a second endpoint - which a ray that leaves the frame does not have.
+//
+// The step GROWS, because a fixed one is either too fine next to the surface or
+// too short to reach anything: sixteen steps of a few units cover a couple of
+// metres and every ray misses. Sixteen steps from 16 units, growing by a fifth,
+// reach about twelve hundred.
+#define SSR_STEPS		16
+#define SSR_FIRST_STEP	16.0
+#define SSR_GROWTH		1.2
+
+// AND A HIT IS A CROSSING, NOT A PROXIMITY.
+//
+// The first version of this asked whether the ray was within a fixed distance
+// BEHIND the drawn surface, and it found nothing at all: the step it takes when
+// it passes a wall is a hundred units long by then, so it lands far behind and
+// the test never fires. What settles it instead is the sign changing between two
+// consecutive samples - in front, then behind - which cannot be missed by a
+// coarse step, only bracketed by one.
+//
+// The bracket is then halved four times, which is what turns a crossing into a
+// place. Four is enough: each halving quarters the error in screen terms and the
+// bracket starts at one step.
+#define SSR_REFINE		4
+
+// The one thing a crossing still cannot tell on its own: a ray that passed
+// BEHIND a wall a long way back reads as behind it forever. So a crossing only
+// counts if the depth it crossed by is within reach of the step that produced
+// it - scale-aware, because the step is not one size.
+#define SSR_BEHIND		2.0
+
+// Where the fade to the fallback starts, as a fraction of the frame from each
+// edge. A reflection that ends at the border of the screen ends with a hard line
+// along it, and the line moves when the camera does, which is the single most
+// recognisable artefact of this technique.
+#define SSR_EDGE		0.14
+
 	// What the surface reflects. The ray from the eye bounced off the wave
 	// normal - the WAVE normal and not the surface plane, which is the whole
 	// reason this is worth doing: a flat mirror of the sky is a mirror, and it
@@ -375,10 +424,117 @@ void main()
 	// guess at the colour of the sky.
 	vec3 sky = u_global.liquidSky.rgb;
 
-	if ( u_global.liquidSkyTint.w > 0.5 ) {
-		vec3 R = reflect( -V, Nw );
+	vec3 R = reflect( -V, Nw );
 
+	if ( u_global.liquidSkyTint.w > 0.5 ) {
 		sky = texture( sky_cube_texture, R ).rgb * u_global.liquidSkyTint.rgb;
+	}
+
+	// AND THEN THE SCENE ITSELF, WHERE THE SCENE HAS IT.
+	//
+	// The sky above is the fallback and it is not a lesser one: a reflection off
+	// a near-horizontal surface at a grazing angle leaves the screen almost
+	// immediately, so on a river most rays never find anything and the sky is
+	// what most of the surface honestly shows. What this adds is the rest - the
+	// bank, the rock, the character standing in the water - which no cubemap has
+	// and whose absence is what the report of water with no density meant.
+	//
+	// It reads the same copy refraction reads: the frame as it stood before any
+	// transparent surface was drawn. That is a real limitation and a deliberate
+	// one - a liquid cannot reflect another liquid, and two pools facing each
+	// other show each other's absence rather than an infinite corridor.
+	if ( haveScene && u_global.liquidSsr.x > 0.0 ) {
+		vec3  Rn = normalize( R );
+		float travelled = 0.0;
+		float step = SSR_FIRST_STEP;
+		float back = 0.0;
+		vec2  uv = screenUV;
+		bool  crossed = false;
+		int   i;
+
+		for ( i = 0; i < SSR_STEPS; i++ ) {
+			back = travelled;
+			travelled += step;
+			step *= SSR_GROWTH;
+
+			vec4 clip = u_camera.worldViewProjection *
+				vec4( var_WorldPos + Rn * travelled, 1.0 );
+
+			// Behind the eye. Not a miss to be stepped past - everything after
+			// it is further behind - so the walk is over.
+			if ( clip.w <= 0.0 ) {
+				break;
+			}
+
+			vec3 ndc = clip.xyz / clip.w;
+			uv = ndc.xy * 0.5 + 0.5;
+
+			if ( uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 ) {
+				break;
+			}
+
+			// Both distances through the same inversion, which is the only
+			// reason they can be compared: one comes from the ray's own clip z
+			// and the other from the depth buffer, and the matrix that produced
+			// the first is the matrix the second was written with.
+			float rayZ   = c / ( ndc.z + b );
+			float sceneZ = c / ( texture( scene_depth_texture, uv ).r + b );
+			float depth  = rayZ - sceneZ;
+
+			if ( depth > 0.0 && depth < step * SSR_BEHIND ) {
+				crossed = true;
+				break;
+			}
+		}
+
+		if ( crossed ) {
+			int j;
+
+			// Halve the bracket. back is the last sample in front of the scene
+			// and travelled the first one behind it, so the crossing is between
+			// them and stays between them.
+			for ( j = 0; j < SSR_REFINE; j++ ) {
+				float mid = ( back + travelled ) * 0.5;
+				vec4  clip = u_camera.worldViewProjection *
+					vec4( var_WorldPos + Rn * mid, 1.0 );
+
+				if ( clip.w <= 0.0 ) {
+					break;
+				}
+
+				vec3 ndc = clip.xyz / clip.w;
+				vec2 muv = ndc.xy * 0.5 + 0.5;
+
+				float rayZ   = c / ( ndc.z + b );
+				float sceneZ = c / ( texture( scene_depth_texture, muv ).r + b );
+
+				if ( rayZ > sceneZ ) {
+					travelled = mid;
+					uv = muv;
+				} else {
+					back = mid;
+				}
+			}
+
+			// Two fades, and the frame needs both. One for the edge of the
+			// screen, where the data runs out sideways; one for a ray coming
+			// back towards the camera, which is looking for something the camera
+			// is standing in front of and will find the wrong thing confidently.
+			vec2  edge = min( uv, vec2( 1.0 ) - uv );
+			float fade = smoothstep( 0.0, SSR_EDGE, min( edge.x, edge.y ) );
+
+			// Against V and not against -V, and the sign was wrong the first
+			// time in the way that costs the most: V points from the surface
+			// TOWARDS the eye, so a ray coming back at the camera has a
+			// positive dot with it and a ray leaving into the scene a negative
+			// one. Written the other way round this faded out exactly the
+			// grazing rays the whole technique is for, and a pool that should
+			// have been half reflection came back with a thousand pixels of it.
+			fade *= 1.0 - smoothstep( 0.2, 0.7, dot( Rn, V ) );
+			fade *= u_global.liquidSsr.x;
+
+			sky = mix( sky, texture( scene_color_texture, uv ).rgb, fade );
+		}
 	}
 
 	vec3 behind = haveScene ? texture( scene_color_texture, refractUV ).rgb : vec3( 1.0 );

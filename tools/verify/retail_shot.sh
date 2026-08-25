@@ -37,7 +37,7 @@ ENGINE="$BUILD/jkx.x86_64"
 DISPLAY_NUM="${JKX_RETAIL_DISPLAY:-:120}"
 
 [ -f "$ENGINE" ] || { echo "not built: $ENGINE" >&2; exit 2; }
-[ -d "$BASE" ] || { echo "no such base: $BASE" >&2; exit 2; }
+# Checked per entry below, since BASE may name several.
 
 RUN="$( mktemp -d )"
 trap '[ "${JKX_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
@@ -63,8 +63,18 @@ for f in "$BUILD/base"/*; do
     [ -f "$f" ] && cp "$f" "$RUN/base/"
 done
 
-for a in "$BASE"/*/; do
-    cp -rn "$a"/. "$RUN/base/" 2>/dev/null
+# More than one set, colon separated, in the order they should win.
+#
+# The retail data is not always enough on its own: this set has no weapon models
+# at all, and cgame stops with Com_Error on the first one it cannot find - so a
+# directory of stand-ins goes down beside it rather than into it. Nothing is
+# written back to either.
+IFS=':' read -r -a BASE_DIRS <<< "$BASE"
+for base in "${BASE_DIRS[@]}"; do
+    [ -d "$base" ] || { echo "no such base: $base" >&2; exit 2; }
+    for a in "$base"/*/; do
+        cp -rn "$a"/. "$RUN/base/" 2>/dev/null
+    done
 done
 
 # THE FIXTURE'S MINIMAL INTERFACE, and it is not a shortcut.
@@ -79,6 +89,20 @@ done
 # Copied LAST and over the top, so if a retail ui/ is present it loses. What is
 # on screen is meant to be our interface.
 cp -r "$HERE/fixtures/base/ui" "$RUN/base/" 2>/dev/null
+
+# AND UNDER THE NAME THE GAME MODULE FALLS BACK TO.
+#
+# cg_hudFiles is CVAR_ARCHIVE and the retail default.cfg sets it, so a +set on
+# the command line does not survive: the value that reaches cgame is Academy's
+# own ui/jahud.txt, which is not in this data set, and the fallback is the same
+# file again. Both names then miss and the run stops before the map with
+# "default menu file not found: ui/hud.txt" - a message that names a third file
+# nothing ever opens.
+#
+# So the fixture's list goes down under every name the module can ask for.
+for n in jahud.txt jk2hud.txt hud.txt; do
+    cp "$HERE/fixtures/base/ui/jkx_hud.txt" "$RUN/base/ui/$n" 2>/dev/null
+done
 
 cp "$ENGINE" "$RUN/"
 

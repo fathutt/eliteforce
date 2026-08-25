@@ -1134,6 +1134,15 @@ jobs:
           JKX_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
+      # And the same pool in a room with WALLS, which is what a screen-space
+      # reflection needs: it can only find what was drawn, and the other water
+      # lanes stand their pool in open space.
+      - name: What the water reflects out of the scene
+        env:
+          JKX_SMOKE_WATERMIRROR: '1'
+          JKX_SMOKE_DISPLAY: ':72'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The same pool wearing a retail-shaped material: three stages, of which
       # the second is the water. The lane above uses a one-stage material, and
       # that is why the finished water could be invisible on every retail map
