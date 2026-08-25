@@ -26,8 +26,8 @@ Foundation.
 //
 // Deliberately free of device calls. Everything here is bookkeeping over
 // declarations, so it is unit-testable without Vulkan or a GPU, and the tests
-// run in every CI build (docs/CODING-STANDARDS.md section 11). Recording is a
-// separate layer that consumes what compile() produces.
+// run in every CI build. Recording is a separate layer that consumes what
+// compile() produces.
 
 #ifndef RG_GRAPH_H
 #define RG_GRAPH_H

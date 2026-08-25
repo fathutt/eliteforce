@@ -36,7 +36,7 @@ constexpr const char* kCacheFile = "vkpipelines.bin";
 
 // VkPipelineCacheHeaderVersionOne, as laid down by the specification. Read
 // field by field rather than by struct overlay: the file comes off disk and is
-// therefore untrusted (docs/CODING-STANDARDS.md section 5.2).
+// therefore untrusted.
 constexpr uint32_t kHeaderLength = 32;
 constexpr uint32_t kHeaderVersionOne = 1;
 

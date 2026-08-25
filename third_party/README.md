@@ -1,8 +1,8 @@
 # Vendored dependencies
 
 Everything here is someone else's source, kept in the tree at a pinned version.
-Section 12.4 of [`docs/CODING-STANDARDS.md`](../docs/CODING-STANDARDS.md) says
-this file exists; it did not, so the rule was true of nothing. It is now.
+This file says which version, where it came from, and what was changed - because
+a vendored dependency with no provenance is one nobody dares update.
 
 Nothing in this directory is linted, formatted or checked by the gates in
 `tools/ci`: `check_ascii.py`, `check_msvc.py`, `check_sources.py` and

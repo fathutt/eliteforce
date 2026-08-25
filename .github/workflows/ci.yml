@@ -33,7 +33,8 @@ env:
 jobs:
   # ---------------------------------------------------------------------------
   # Cheap gates first: they fail in seconds and catch the mistakes that are
-  # easiest to make. See docs/CODING-STANDARDS.md sections 1, 3 and 6.1.
+  # easiest to make: non-Latin characters in code, formatting, and an include
+  # that points up a layer.
   # ---------------------------------------------------------------------------
   policy:
     name: policy (ascii / layering / format)

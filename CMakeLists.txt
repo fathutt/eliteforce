@@ -47,8 +47,9 @@ endif()
 #
 # JKX build policy
 #
-#   Rules live in docs/CODING-STANDARDS.md. Everything enforceable is enforced
-#   here or in tools/ci/. Do not weaken these without updating that document.
+#   Everything enforceable is enforced here or in tools/ci/, and each gate
+#   there says in its own header what it refuses and why. Do not weaken one
+#   without saying so in the commit that does it.
 #
 #=============================================================================
 

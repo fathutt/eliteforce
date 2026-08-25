@@ -848,9 +848,10 @@ void vk_initialize( void )
 	// Say which lighting path is actually running. This used to be silent: on a
 	// device reporting maxBoundDescriptorSets < 11 the whole PBR path switched
 	// itself off without a word, so the renderer looked like it was doing PBR
-	// while it was not. Silent degradation is exactly what
-	// docs/CODING-STANDARDS.md section 8.2 forbids, and it is also what
-	// tools/verify/verify.py keys on to tell you which path was measured.
+	// while it was not. A feature that turns itself off has to say so - a
+	// renderer that quietly does less looks like a renderer that is slow for no
+	// reason - and this line is also what tools/verify/verify.py keys on to tell
+	// you which path was measured.
 	if ( vk.useFastLight ) {
 		if ( !vk.pushDescriptorAvailable ) {
 			CL_RefPrintf( PRINT_WARNING,

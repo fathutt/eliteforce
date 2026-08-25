@@ -18,8 +18,7 @@ namespace
 {
 
 // Everything read out of the pak is treated as hostile until proven otherwise;
-// a truncated or crafted file must fail the open, not fault later during a draw
-// (see docs/CODING-STANDARDS.md section 5.2).
+// a truncated or crafted file must fail the open, not fault later during a draw.
 struct PakHeader
 {
     uint32_t magic;

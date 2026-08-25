@@ -5,7 +5,7 @@
 // these exist to make that path run rather than to look like anything. Their
 // rectangles are the vanilla ones, which is what makes them useful: the right
 // half is anchored to x=640 in a 640-wide space, and moving it to the screen's
-// real right edge is the last open item of docs/Backlog.md section 1.2.
+// real right edge is UI-02 in the backlog.
 {
 menuDef
 {

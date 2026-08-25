@@ -1268,7 +1268,8 @@ static void ParseMesh ( const dsurface_t *ds, const drawVert_t *verts, int numVe
 	// SECURITY: patchWidth/patchHeight come straight from the .bsp and used to be
 	// trusted. points[] is a MAX_PATCH_SIZE^2 stack buffer, so a crafted map could
 	// write past it and take control of the process. ioquake3 has always checked
-	// this; the JKA branch never did. See docs/CODING-STANDARDS.md section 5.2.
+	// this; the JKA branch never did. Anything read off disk is hostile until a
+	// bound has been checked.
 	if ( width <= 0 || width > MAX_PATCH_SIZE || height <= 0 || height > MAX_PATCH_SIZE ) {
 		Com_Error( ERR_DROP, "ParseMesh: bad patch size %dx%d in %s (max %d)",
 			width, height, worldData.name, MAX_PATCH_SIZE );

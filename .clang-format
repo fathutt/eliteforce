@@ -1,4 +1,4 @@
-# JKX code style. See docs/CODING-STANDARDS.md section 3.
+# JKX code style.
 # Do not argue about formatting in review: change this file or stay silent.
 ---
 Language:        Cpp

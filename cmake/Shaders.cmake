@@ -2,8 +2,7 @@
 # GLSL -> SPIR-V -> shaders.pak
 #
 # Replaces the Windows-only shaders/tools/compile_threaded.cpp and the .bat
-# scripts that drove it. See tools/shadergen/shadergen.py and
-# docs/CODING-STANDARDS.md section 9.3.
+# scripts that drove it. See tools/shadergen/shadergen.py.
 #
 # The variant list is expanded at configure time from shaders/shaders.json, so
 # adding a permutation is a manifest edit rather than a C++ edit. Each variant

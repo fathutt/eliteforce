@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 """No commit message may point at a conversation.
 
-The rule is CODING-STANDARDS.md section 12.2, and the reason is shelf life. A
-commit message is the only explanation that reaches whoever reads git log in
-three years: it is versioned with the code, it survives a change of hosting, and
-it works with no network. A link has none of those properties. It goes stale
-without saying so and leaves a promise of an explanation where the explanation
-should have been written.
+The reason is shelf life. A commit message is the only explanation that reaches
+whoever reads git log in three years: it is versioned with the code, it survives
+a change of hosting, and it works with no network. A link has none of those
+properties. It goes stale without saying so and leaves a promise of an
+explanation where the explanation should have been written.
 
 So if something from the conversation matters, it goes in the message. If there
 is nothing to write, there is nothing to link to either.
@@ -75,7 +74,7 @@ def main(argv: list[str]) -> int:
     if bad:
         print()
         print("A commit message is the explanation that outlives the link.")
-        print("Write what matters into the message; see CODING-STANDARDS.md 12.2.")
+        print("Write what matters into the message instead of pointing at it.")
         print("To fix the most recent one: git commit --amend")
         return 1
 

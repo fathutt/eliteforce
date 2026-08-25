@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Enforce rule 1 of docs/CODING-STANDARDS.md.
+"""Code and comments are Latin-only.
 
-Code and comments are Latin-only. Cyrillic (and any other non-ASCII) is
-allowed in documentation only.
+Cyrillic - and any other non-ASCII - is allowed in documentation only.
 
-Rationale is in the standards document; the short version is that MSVC
-without /utf-8 reads sources in the system code page, debuggers mangle
-non-ASCII symbol names, and grep stops being predictable.
+Three reasons, and none of them is taste. MSVC without /utf-8 reads sources in
+the system code page, so the same file compiles to different bytes on different
+machines. Debuggers mangle non-ASCII symbol names. And grep stops being
+predictable, which matters most in a tree this size.
 
 Usage:
     tools/ci/check_ascii.py [paths...]     # defaults to the whole repo
@@ -109,7 +109,7 @@ def main(argv: list[str]) -> int:
     print(f"\nchecked {len(files)} file(s)")
     if offenders:
         print(f"FAILED: {offenders} file(s), {total_chars} non-ASCII character(s)")
-        print("Rule 1: code and comments are Latin-only. Cyrillic belongs in docs/.")
+        print("Code and comments are Latin-only. Cyrillic belongs in documentation.")
         return 1
     print("OK: no non-ASCII characters in code")
     return 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Enforce section 6.1 of docs/CODING-STANDARDS.md: layer dependencies.
+"""Layer dependencies: which direction an include may point.
 
     game/  ->  render/  ->  engine/  ->  platform/
       \\-------------------> engine/
@@ -199,7 +199,7 @@ def main(argv: list[str]) -> int:
             print("  " + v)
         if len(added) > 40:
             print(f"  ... and {len(added) - 40} more")
-        print("\nSee docs/CODING-STANDARDS.md section 6.1.")
+        print("\nAn include may point down a layer or sideways, never up.")
         return 1
 
     print(f"OK: no new layering violations ({len(baseline)} inherited, being paid down)")

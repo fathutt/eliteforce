@@ -76,11 +76,14 @@ Everything is ON by default; these are for building less than all of it.
 
 ## Contributing
 
-Read [`docs/CODING-STANDARDS.md`](docs/CODING-STANDARDS.md) first. It is short and it is enforced.
-
 The rule people trip over most:
 
-> **Rule 1 — code and comments are Latin-only. Cyrillic belongs in documentation.**
+> **Code and comments are Latin-only. Cyrillic belongs in documentation.**
+
+Every other rule this project has is enforced by a script in `tools/ci/`, and each of those
+scripts says in its own header what it refuses and which defect it is there to prevent. That
+is on purpose: a rule written down in a document and also in a checker is a rule that will
+one day disagree with itself.
 
 Before pushing, run what CI runs:
 
@@ -94,7 +97,7 @@ got through once:
 
 | Check | Refuses |
 |---|---|
-| `check_ascii.py` | non-Latin characters in code (rule 1) |
+| `check_ascii.py` | non-Latin characters in code |
 | `check_layering.py` | a new include that points up a layer - engine into game, render into game |
 | `check_interface.py` | the engine seeing more of the gamecode than it does today |
 | `check_sources.py` | a source on disk that no CMake list builds, and project files for any build system that is not CMake |
@@ -116,17 +119,18 @@ headless runs of the engine itself. The one thing it cannot cover is MSVC, which
 
 | Document | What it is |
 |---|---|
-| [`docs/CODING-STANDARDS.md`](docs/CODING-STANDARDS.md) | How we write code, and which defect each rule prevents |
 | [`code/api/README.md`](code/api/README.md) | What the engine and the games promise each other, and what does not belong there |
 | [`tools/verify/README.md`](tools/verify/README.md) | The headless bench: what it covers and what it has caught |
+| [`third_party/README.md`](third_party/README.md) | Every vendored dependency, its version, and what was changed |
 
-The working documents - the backlog, the roadmaps, the phase reports and the
-upstream survey - are not in this repository. They were, and a copy of a document
-is a second source of truth that drifts silently: the committed backlog was
-forty kilobytes behind the live one before anyone noticed. They live in one place
-now and this file no longer pretends otherwise.
+The working documents - the backlog, the roadmaps, the phase reports, the coding
+standards and the upstream survey - are not in this repository. They were, and a
+copy of a document is a second source of truth that drifts silently: the
+committed backlog was forty kilobytes behind the live one before anyone noticed,
+and the second copy was the one nobody was editing. They live in one place now
+and this file no longer pretends otherwise.
 
-Design documents are in Russian; code is not. See rule 1.
+Design documents are in Russian; code is not.
 
 ---
 

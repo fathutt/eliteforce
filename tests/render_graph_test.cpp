@@ -11,8 +11,7 @@ Foundation.
 */
 
 // Tests for the render graph core: ordering, culling, lifetimes, aliasing and
-// barrier derivation. No device, no GPU, so this runs in every CI build
-// (docs/CODING-STANDARDS.md section 11).
+// barrier derivation. No device, no GPU, so this runs in every CI build.
 //
 // These are the tests that matter most in the whole renderer. A wrong barrier
 // does not crash: it produces corruption on one vendor, at one resolution,
