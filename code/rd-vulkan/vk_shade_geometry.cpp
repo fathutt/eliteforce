@@ -644,11 +644,21 @@ but was never written is undefined the first time a pipeline reads it, and again
 at the end of a map load, because the cube is a property of the map and the sets
 outlive maps.
 
-Safe to write there and nowhere near a frame: a map load has already drained the
-queue several times over uploading this map's images, so no command buffer that
-references these sets is still in flight. Doing the same thing from the middle
-of a frame would be a use-after-write on the GPU, which is why this is a
-function called at a boundary rather than a check made per draw.
+AND IT WAITS FOR THE DEVICE FIRST, WHICH IS NOT BELT AND BRACES.
+
+This said the map load had already drained the queue several times over
+uploading images, so nothing could still reference these sets. That is wrong,
+and the validation layer said so the moment a lane with a cubemap in it ran:
+VUID-vkUpdateDescriptorSets-None-03047, four times, once per command buffer -
+"VkDescriptorSet is in use by VkCommandBuffer". The last frame drawn before the
+load is still pending when the load finishes.
+
+A descriptor set written while a command buffer that reads it is in flight is
+undefined behaviour, not a warning. One vkDeviceWaitIdle per map load costs
+nothing measurable and is the only thing that makes the write legal here.
+
+It is also the answer to why a whole sweep is worth running: the water lanes this
+was written for have no cubemap and never touched the path that complained.
 
 The image's own descriptor_info rather than a sampler chosen here: R_CreateImage
 already decided how a clamped cubemap with one mip is sampled, and a second
@@ -665,6 +675,8 @@ void vk_update_sky_cube_descriptor( void ) {
 	if ( cube == NULL || cube->descriptor_info.imageView == VK_NULL_HANDLE ) {
 		return;
 	}
+
+	vk_wait_idle();
 
 	desc.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
 	desc.pNext = NULL;

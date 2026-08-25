@@ -26,6 +26,14 @@
 # Measured on CMake 4.4.2: the root configures, this does not.
 cmake_minimum_required(VERSION 3.5)
 
+# And a project(), which this never had.
+#
+# A top-level CMakeLists with no project() call makes CMake pretend there is one
+# - it says so, at author-warning level, which is a level nobody was reading
+# because nothing ever configured this directory on its own until the stage that
+# now does. The languages are named so the pretended one cannot guess wrong.
+project(JkxWinSymbol LANGUAGES CXX)
+
 add_executable(GetExeSymbolDir get_exe_dir.cpp)
 target_link_libraries(GetExeSymbolDir Dbghelp)
 

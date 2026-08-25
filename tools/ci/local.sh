@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak internallibs internalpak move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -320,6 +320,38 @@ stage_workflows() {
 stage_release() {
     configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release &&
     cmake --build "$BUILD_ROOT/release" --parallel "$JOBS"
+}
+
+# EVERY CMakeLists IN THE TREE, CONFIGURED BY A CURRENT CMake.
+#
+# CMake 4.0 removed compatibility with everything below 3.5, which turns a
+# cmake_minimum_required naming a single low number into a configure ERROR rather
+# than a warning. tools/winsymbol/CMakeLists.txt said 3.1 and was found that way -
+# by installing CMake 4 beside the system one and trying, not by reading release
+# notes.
+#
+# CI runs on ubuntu-24.04, where CMake is 3.28, and would not have found it. It
+# would not find the next one either, which is what this is for.
+#
+# From pip, into a directory of its own, because the point is a version NEWER
+# than whatever the machine happens to carry - and on a machine that already has
+# one, this quietly agrees rather than skipping.
+#
+# Configure only. Building with it proves nothing this does not, and costs five
+# minutes.
+stage_cmake4() {
+    local venv="$BUILD_ROOT/cmake4-venv"
+    local cm="$venv/bin/cmake"
+
+    if [ ! -x "$cm" ]; then
+        python3 -m venv "$venv" &&
+        "$venv/bin/pip" install --quiet --upgrade cmake || return 1
+    fi
+
+    echo "  $( "$cm" --version | head -1 )"
+
+    "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja >/dev/null &&
+    "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
 }
 
 # THE SAME TREE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.

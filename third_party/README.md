@@ -42,8 +42,21 @@ pinned tag rather than checked in.
 
 | What | Version | Licence | Why not vendored |
 |---|---|---|---|
-| Vulkan-Headers | v1.4.309 | Apache-2.0 **with** the LLVM exception, headers only | a directory of headers, and installing an SDK to obtain one is not a trade worth making |
+| Vulkan-Headers | v1.4.359 | **Apache-2.0 OR MIT**, headers only | a directory of headers, and installing an SDK to obtain one is not a trade worth making |
 | RmlUi | 6.1 | MIT | twenty-seven megabytes of checkout, against a repository whose whole history is delivered as a git bundle and size-checked on the other side |
+
+**The licence is better than the note used to say.** This was recorded as
+Apache-2.0 with the LLVM exception, which is what made it usable at all next to
+our GPLv2-without-"or later". As of the version pinned here every header carries
+`SPDX-License-Identifier: Apache-2.0 OR MIT`, and MIT is compatible outright - so
+the exception is no longer what the argument rests on. Worth re-reading at the
+next bump rather than assuming either way.
+
+**The version is volk's, not the newest.** volk is a table of entry points
+generated from one `vk.xml` and these are the same registry as declarations, so
+the two have a right and a wrong way to disagree - see the `static_assert` over
+the volk include in `code/rd-vulkan/vk_local.h`. Equal is the state that needs no
+reasoning; before this they were fifty apart.
 
 The rule that everything is vendored is still the rule; these are the exceptions
 and they are written down here so the next one has to argue with this table.

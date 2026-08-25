@@ -106,6 +106,7 @@ PAIRS = {
     "smokephys":            "Physical maps, unpacked six ways",
     "smokephysshaded":      "Physical maps, shaded",
     "smokepak":             "The same frames, out of an archive",
+    "cmake4":               "Configured by a current CMake",
     "internallibs":         "Our own copies of the libraries, compiled",
     "internalpak":          "The same archive, on our own copies of the libraries",
     "move":                 "The player moves",

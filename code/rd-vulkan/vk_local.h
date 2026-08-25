@@ -52,6 +52,28 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // PFN_vk* declarations that used to live below are gone. Headers come from the
 // system Vulkan SDK rather than a vendored copy.
 #include "volk.h"
+
+// THE TWO VERSIONS HAVE TO AGREE, AND WHICH WAY THEY DISAGREE MATTERS.
+//
+// volk is a table of entry points generated from a particular vk.xml; the
+// headers are that same registry as declarations. When volk is the NEWER of the
+// two it knows about entry points our headers do not declare, and it guards
+// every one of them with a version macro - so the excess costs nothing and the
+// build is correct. Reverse the order and it is not: headers that declare an
+// entry point volk was not generated for leave the loader with no pointer for
+// it, and the symbol resolves to whatever the linker finds, which on a
+// VK_NO_PROTOTYPES build is nothing at all.
+//
+// So the invariant is one-sided by design, and it is written down here rather
+// than remembered. As of this line the two are 309 and 359 - fifty apart, in the
+// safe direction, and that gap is why it is worth asserting instead of assuming.
+//
+// The same form as PX_RANGE in tools/iconsgen/icons.py and MSDF_PIXEL_RANGE in
+// tr_font_sdf.cpp: a number that two files must share, checked where they meet.
+static_assert( VK_HEADER_VERSION <= VOLK_HEADER_VERSION,
+	"Vulkan-Headers is newer than volk: volk has no entry points for what the "
+	"headers now declare. Raise VOLK_HEADER_VERSION, not this line." );
+
 // Forward-declared so the 20k line VMA header is included by exactly one
 // translation unit (vk_allocator.cpp) rather than by everything.
 VK_DEFINE_HANDLE(VmaAllocator)

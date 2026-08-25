@@ -199,7 +199,14 @@ if(NOT TARGET Vulkan::Headers)
 	include(FetchContent)
 	FetchContent_Declare(VulkanHeaders
 		GIT_REPOSITORY https://github.com/KhronosGroup/Vulkan-Headers.git
-		GIT_TAG v1.4.309
+		# 359, and the number is not "the newest": it is volk's.
+		#
+		# volk is a table of entry points generated from one vk.xml and these are
+		# that same registry as declarations, so the pair has a right and a wrong
+		# way to disagree - see the static_assert over the volk include in
+		# vk_local.h, which is what holds them together. Equal is the state that
+		# needs no reasoning at all, and this was fifty behind.
+		GIT_TAG v1.4.359
 		GIT_SHALLOW TRUE)
 	FetchContent_MakeAvailable(VulkanHeaders)
 endif()

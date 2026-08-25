@@ -1307,6 +1307,18 @@ jobs:
       # A pk3 for the picture, because minizip is the bundled copy on every
       # platform including this one, and it is the piece of the family that reads
       # somebody else's archive.
+      # CMake 4 removed compatibility with everything below 3.5, which turns a
+      # cmake_minimum_required naming a single low number into a configure error.
+      # tools/winsymbol said 3.1 and was found that way. This runner carries
+      # 3.28 and would not have found it, or the next one.
+      - name: Configured by a current CMake
+        run: |
+          python3 -m venv /tmp/cmake4-venv
+          /tmp/cmake4-venv/bin/pip install --quiet --upgrade cmake
+          /tmp/cmake4-venv/bin/cmake --version
+          /tmp/cmake4-venv/bin/cmake -S . -B /tmp/cmake4 -G Ninja
+          /tmp/cmake4-venv/bin/cmake -S tools/winsymbol -B /tmp/cmake4-winsymbol -G Ninja
+
       - name: Our own copies of the libraries, compiled
         run: |
           cmake -S . -B build-internal -G Ninja -DCMAKE_BUILD_TYPE=Release \
