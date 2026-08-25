@@ -5147,14 +5147,14 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Sixteen rows: fifteen settings, the debug view among them, plus Back.
+    # Eighteen rows: seventeen settings, the debug view among them, plus Back.
     # The count is the cheap half of "the screen was assembled": a document
     # whose list never got filled still shows, and still draws its title.
     #
     # The number moves when a setting is added to cl_options.cpp, and it is
     # meant to: this lane failing on a new setting is the lane noticing that
     # the screen is built from the table rather than from a copy of it.
-    require 'RmlUi: showing rml/settings.rml, 16 row(s), 15 setting(s)'
+    require 'RmlUi: showing rml/settings.rml, 18 row(s), 17 setting(s)'
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows

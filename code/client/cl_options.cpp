@@ -32,6 +32,15 @@ static const uiOption_t ui_options[] = {
 		"Effects",		qfalse },
 	{ "r_DynamicGlow",		"dynamic glow",		"0 1",			"off on",
 		"Effects",		qfalse },
+	// The two halves of what a water surface reflects, and they are separate
+	// rows because they fail differently. The sky is the fallback and covers
+	// most of a river; the march covers what the sky cannot - a bank, a rock,
+	// somebody standing in the water - and is the one that can put an artefact
+	// on screen, so it is the one worth being able to turn off on its own.
+	{ "r_liquidSkyReflect",	"water sky",		"0 0.4 0.7 1",	"off dim normal mirror",
+		"Effects",		qfalse },
+	{ "r_liquidSsr",		"water reflections","0 0.5 1",		"off half full",
+		"Effects",		qfalse },
 	{ "r_ext_multisample",	"msaa",				"0 2 4 8",		"off 2x 4x 8x",
 		"Display",		qfalse },
 	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on half third",
