@@ -756,6 +756,19 @@ void CL_KeyEvent (int key, qboolean down, unsigned time);
 void CL_CharEvent( int key );
 // char events are for field typing, not game control
 
+// Who the pointer belongs to this frame. One answer, so the routing of motion
+// and the grabbing of the device cannot disagree - see CL_MouseOwner.
+typedef enum {
+	MOUSE_GAME,		// nobody else wants it, so it turns the view
+	MOUSE_RML,		// a document has asked for it
+	MOUSE_OLDUI		// the old interface has the key catcher
+} mouseOwner_t;
+
+mouseOwner_t CL_MouseOwner( void );
+void CL_UpdateMouseOwner( void );
+void CL_InitMouseOwner( void );
+const char *CL_MouseOwnerName( void );
+
 void CL_MouseEvent( int dx, int dy, int time );
 
 void CL_JoystickEvent( int axis, int value, int time );

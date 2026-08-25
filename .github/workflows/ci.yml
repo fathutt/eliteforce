@@ -1124,6 +1124,21 @@ jobs:
           JKX_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
+      # THE SAME POOL WITH SOFT PARTICLES OFF, and every check above again.
+      #
+      # One startup cvar apart, and it asserts nothing new on purpose: what broke
+      # was not a check but the assumption under all of them. r_softParticles
+      # gated the copy of the scene taken at the transparency break, and a liquid
+      # reads that copy for its body, its refraction and its shore foam. With the
+      # cvar off the pool with liquids on and the pool with liquids off came back
+      # identical.
+      - name: The same water with soft particles off
+        env:
+          JKX_SMOKE_WATER: '1'
+          JKX_SMOKE_SET: 'r_softParticles=0'
+          JKX_SMOKE_DISPLAY: ':74'
+        run: bash tools/verify/smoke_headless.sh build
+
       # And the same pool with a sky over it, which is what a liquid reflects.
       # The lane above has no sky in its room and cannot ask the question: with
       # no sky faces a liquid keeps a constant colour, and the constant is the

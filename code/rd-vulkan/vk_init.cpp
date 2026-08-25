@@ -769,6 +769,18 @@ void vk_initialize( void )
 	// copyable at all, and that is fixed when the attachment is created.
 	vk.softParticlesActive = r_softParticles->integer ? qtrue : qfalse;
 
+	// And whether the copy those particles read is made at all, which is a
+	// different question with a second consumer: liquids refract it and measure
+	// their own thickness against it. Either feature wanting it is enough.
+	//
+	// r_liquids is not itself latched, and this makes it so for one purpose: the
+	// two images are sized when the attachments are created. Turning liquids ON
+	// in a session that started without them gives water with no body, which is
+	// the defect this line exists to stop - so it is worth saying in the cvar's
+	// own description rather than leaving to be discovered.
+	vk.sceneCopyActive = ( r_softParticles->integer || r_liquids->integer )
+		? qtrue : qfalse;
+
 	// The tone map's target, made whether or not a curve is switched on.
 	//
 	// It costs one full-screen image - seven megabytes at 1280x720 - and it buys

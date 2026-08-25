@@ -209,6 +209,14 @@ typedef struct {
 	int			consoleFont;
 
 	// Cursor
+	//
+	// Whether anything on screen expects a POINTER rather than a view that
+	// turns. Written once a frame by CL_UpdateMouseOwner and read by IN_Frame,
+	// which uses it to decide whether to let the device go while a map loads in
+	// a window.
+	//
+	// It was read there and written nowhere at all - zero-initialised, so that
+	// test always said no, whatever was on screen.
 	qboolean	cursorActive;
 	qhandle_t	cursorShader;
 	int			cursorX;

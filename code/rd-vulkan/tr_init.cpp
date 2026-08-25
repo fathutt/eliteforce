@@ -1388,7 +1388,15 @@ void R_Register( void )
 		// below are the temporary shape of that: they belong in the .shader file so
 		// that a mapper can author a swamp without an engine change, and they are
 		// cvars today only because there is one liquid to tune and no keyword yet.
-		{ &r_liquids, "r_liquids", "1", CVAR_ARCHIVE_ND, "shade water, slime and lava surfaces as liquids" },
+		// Effectively latched for one thing, and it is worth saying: whether
+		// the scene is copied at the transparency break is decided when the
+		// attachments are created, and a liquid needs that copy for its body,
+		// its refraction and its shore foam. Turning this on in a session that
+		// started without it gives water with a wave normal and nothing else.
+		{ &r_liquids, "r_liquids", "1", CVAR_ARCHIVE_ND,
+			"shade water, slime and lava surfaces as liquids (the scene copy is "
+			"reserved at start-up, so switching this on mid-session gives a "
+			"surface with no body)" },
 		{ &r_liquidWaveScale, "r_liquidWaveScale", "96", CVAR_ARCHIVE_ND,
 			"how many world units across one wave is",
 			1, 4096, qfalse },

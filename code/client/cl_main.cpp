@@ -1263,6 +1263,9 @@ void CL_Init( void ) {
 	Cmd_AddCommand ("datapad", CL_DataPad_f);
 	Cmd_AddCommand ("endscreendissolve", CL_EndScreenDissolve_f);
 
+	// Who the pointer belongs to, on demand. See CL_MouseOwner_f.
+	CL_InitMouseOwner();
+
 	CL_InitRef();
 
 	// After the renderer, because everything this will eventually draw with

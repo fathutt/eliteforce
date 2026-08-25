@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -1637,6 +1637,25 @@ stage_smokewatersteep() {
 stage_smokewatersky() {
     JKX_SMOKE_WATERSKY=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERSKY_DISPLAY:-:92}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# THE SAME POOL WITH SOFT PARTICLES OFF, and every check in the water lane again.
+#
+# One startup cvar apart from smokewater, and it reuses that lane's whole battery
+# rather than asserting anything new - because what broke was not a check, it was
+# the assumption underneath all of them.
+#
+# r_softParticles gated the copy of the scene taken at the transparency break,
+# and a liquid reads exactly that copy for a different reason: its body, its
+# refraction and its shore foam are all measured against it. With the cvar off,
+# the pool with r_liquids 1 and the pool with r_liquids 0 came back IDENTICAL -
+# nought pixels apart - and the only thing left of the water was the wave normal
+# and a highlight added over the top.
+stage_smokewatersoftoff() {
+    JKX_SMOKE_WATER=1 \
+    JKX_SMOKE_SET="r_softParticles=0" \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERSOFTOFF_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

@@ -521,7 +521,7 @@ void vk_create_attachments( void )
         // TRANSIENT and SAMPLED cannot both be asked for: transient says the
         // contents never leave the tile, and sampling is exactly the contents
         // leaving. Soft particles read it, so they take the flag away.
-        const qboolean copyDepth = vk.softParticlesActive;
+        const qboolean copyDepth = vk.sceneCopyActive;
         const qboolean transient = ( copyDepth || ( vk.fboActive && ( vk.bloomActive || vk.dglowActive ) ) ) ? qfalse : qtrue;
 
         create_depth_attachment( glConfig.vidWidth, glConfig.vidHeight, (VkSampleCountFlagBits)vkSamples,
@@ -560,7 +560,7 @@ void vk_create_attachments( void )
     // the chosen format has one, and a view with two aspects is not a legal
     // sampled image - which is a validation error rather than a wrong picture,
     // so it would have been found, but only after the rest was written.
-    if ( vk.softParticlesActive )
+    if ( vk.sceneCopyActive )
     {
         VkImageViewCreateInfo view_desc;
 

@@ -1325,6 +1325,19 @@ typedef struct {
 #endif
 	qboolean refractionActive;
 	qboolean softParticlesActive;
+	// Whether the scene's depth and colour are COPIED at the break between the
+	// opaque surfaces and the transparent ones.
+	//
+	// Its own flag, and that separation is a bug being paid off. Everything the
+	// copy is made of - the attachment that can be sampled, the two images, the
+	// framebuffer, the resolve itself - was gated on soft particles alone, and a
+	// liquid surface reads exactly the same copy for a different reason. So
+	// r_softParticles 0 did not turn off a fade: it turned off the BODY of every
+	// liquid in the game, its refraction and its shore foam, and left the wave
+	// normal and an additive highlight behind. Measured on the fixture pool with
+	// the cvar off - the frame with r_liquids 1 and the frame with r_liquids 0
+	// came back identical, nought pixels apart.
+	qboolean sceneCopyActive;
 
 	// Whether a shadow map exists at all. Not a cvar: it is off when the device
 	// cannot sample a depth image, which is a fact about the machine and not a

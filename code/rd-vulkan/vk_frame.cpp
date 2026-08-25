@@ -328,7 +328,7 @@ void vk_create_render_passes( void )
     // What gave it away was the debug view: the resolved depth read 1.0
     // everywhere, including where an opaque backdrop stood.
     const qboolean keepDepth = ( vk.bloomActive || vk.dglowActive
-        || vk.refractionActive || vk.softParticlesActive ) ? qtrue : qfalse;
+        || vk.refractionActive || vk.sceneCopyActive ) ? qtrue : qfalse;
 
     const VkAttachmentStoreOp depthStore = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     const VkAttachmentLoadOp  stencilClear = glConfig.stencilBits ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -750,8 +750,8 @@ void vk_create_framebuffers()
     {
         desc.renderPass = vk.render_pass.depth_resolve;
         desc.attachmentCount = 1;
-        desc.width = vk.softParticlesActive ? glConfig.vidWidth : 1;
-        desc.height = vk.softParticlesActive ? glConfig.vidHeight : 1;
+        desc.width = vk.sceneCopyActive ? glConfig.vidWidth : 1;
+        desc.height = vk.sceneCopyActive ? glConfig.vidHeight : 1;
         attachments[0] = vk.scene_depth_image_view;
 
         VK_CHECK(vkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.depth_resolve));

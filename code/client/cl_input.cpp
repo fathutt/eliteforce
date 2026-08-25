@@ -437,24 +437,132 @@ void _UI_MouseEvent( int dx, int dy );
 
 /*
 =================
+CL_MouseOwner
+
+WHO THE POINTER BELONGS TO THIS FRAME, in one place.
+
+It was in two, and two answers to one question is how they come to disagree: the
+routing of mouse MOTION was decided here, and whether the device is grabbed at
+all was decided in IN_Frame out of a different set of tests. A frame in which
+those two disagree is a frame in which the pointer moves something nobody can
+see, or in which nothing moves at all - and neither leaves a mark in a log.
+
+The three owners, in the order they win:
+
+    MOUSE_RML     a document has asked for it - a screen standing in for the
+                  menu, the console panel, or the inspector at cl_inspector 2.
+                  First, because the panel is meant to be usable in the middle
+                  of a map, where the menu is not up and the pointer would
+                  otherwise turn the view.
+    MOUSE_OLDUI   the old interface has the key catcher.
+    MOUSE_GAME    nobody else, so it turns the view.
+=================
+*/
+mouseOwner_t CL_MouseOwner( void )
+{
+	if ( CL_RmlWantsMouse() ) {
+		return MOUSE_RML;
+	}
+
+	if ( Key_GetCatcher() & KEYCATCH_UI ) {
+		return MOUSE_OLDUI;
+	}
+
+	return MOUSE_GAME;
+}
+
+/*
+=================
+CL_UpdateMouseOwner
+
+Said out loud when it changes, and written down where the input layer can read
+it.
+
+TWO THINGS ARE WRONG HERE WITHOUT IT, and both were found by reading rather than
+by a picture.
+
+cls.cursorActive is READ by IN_Frame - it decides whether the device is let go
+while a map loads in a window - and was WRITTEN NOWHERE AT ALL. Zero-initialised,
+so that test always said "no pointer wanted", whatever was on screen.
+
+And the change is reported, because a player whose mouse has stopped working has
+nothing to tell us: the symptom is that nothing happens. One line per transition
+turns "the mouse fell off after I opened the menu" into a sequence with a last
+entry in it.
+=================
+*/
+static mouseOwner_t cl_mouseOwner = MOUSE_GAME;
+
+void CL_UpdateMouseOwner( void )
+{
+	const mouseOwner_t owner = CL_MouseOwner();
+
+	// The input layer's half of the same answer. Not the same question - it asks
+	// "does anything want a pointer", not "which of them" - so it is derived
+	// here rather than duplicated there.
+	cls.cursorActive = ( owner == MOUSE_GAME ) ? qfalse : qtrue;
+
+	if ( owner == cl_mouseOwner ) {
+		return;
+	}
+
+	cl_mouseOwner = owner;
+
+	Com_DPrintf( "mouse: %s\n", CL_MouseOwnerName() );
+}
+
+const char *CL_MouseOwnerName( void )
+{
+	switch ( CL_MouseOwner() ) {
+	case MOUSE_RML:		return "a document has it";
+	case MOUSE_OLDUI:	return "the old interface has it";
+	default:			return "the game has it";
+	}
+}
+
+/*
+=================
+CL_MouseOwner_f
+
+A person whose mouse has stopped working has nothing to tell us: the symptom is
+that nothing happens, and every layer between the device and the view looks the
+same from the outside whether it is the one at fault or not.
+
+So the engine can be asked. One line, on demand, naming the owner and the state
+the input layer was given - which is enough to say WHICH of the three it is
+without a debugger and without a build.
+=================
+*/
+static void CL_MouseOwner_f( void )
+{
+	Com_Printf( "mouse: %s, pointer wanted: %s\n",
+		CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no" );
+}
+
+void CL_InitMouseOwner( void )
+{
+	Cmd_AddCommand( "mouseowner", CL_MouseOwner_f );
+}
+
+/*
+=================
 CL_MouseEvent
 =================
 */
 void CL_MouseEvent( int dx, int dy, int time ) {
-	// The inspector first, and only when it has asked for the mouse. Ahead of
-	// the menu because the panel is meant to be usable in the middle of a map,
-	// where the menu is not up and the pointer would otherwise turn the view.
-	if ( CL_RmlWantsMouse() ) {
+	switch ( CL_MouseOwner() ) {
+	case MOUSE_RML:
 		CL_RmlMouseMove( dx, dy );
 		return;
-	}
 
-	if ( Key_GetCatcher( ) & KEYCATCH_UI ) {
+	case MOUSE_OLDUI:
 		_UI_MouseEvent( dx, dy );
-	}
-	else {
+		return;
+
+	default:
 		cl.mouseDx[cl.mouseIndex] += dx;
 		cl.mouseDy[cl.mouseIndex] += dy;
+		return;
 	}
 }
 

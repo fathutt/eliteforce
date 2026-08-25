@@ -3297,6 +3297,19 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         #
         # The title is not a row and activating it does nothing, which is what
         # makes it the right place to leave the pointer.
+        # WHO HAS THE POINTER, asked at three moments whose answers differ.
+        #
+        # A mouse that has stopped working is a symptom with nothing in it: the
+        # game looks the same whether the motion is going to a document nobody
+        # can see or nowhere at all. So the engine is asked, before a screen is
+        # up and after one has been closed, and the two answers have to differ.
+        #
+        # This is the check for the report that the pointer dies after opening
+        # and closing the new menu - the shape of that defect is an owner that
+        # does not hand it back.
+        echo "mouseowner"
+        echo "wait 5"
+
         echo "inspector_click title"
         echo "wait 10"
         echo "screenshot_tga jkx_set_a"
@@ -3384,6 +3397,11 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 30"
         echo "inspector_key escape"
         echo "wait 30"
+
+        # And back to the game, which is the half that matters.
+        echo "mouseowner"
+        echo "wait 5"
+
         echo "screenshot_tga jkx_set_d"
         echo "wait 20"
         # A SCENE INSIDE A DOCUMENT.
@@ -5316,6 +5334,21 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # about routing: the first about cl_keys.cpp, the second about a screen
     # nobody has to name on the command line.
     require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
+
+    # THE POINTER WAS HANDED BACK.
+    #
+    # Both answers, because either alone passes on a broken engine: an owner
+    # that never takes the mouse gives "the game has it" twice, and one that
+    # never gives it back gives "a document has it" twice. The pair is the
+    # claim - a screen took it, and the game got it back when the screen went.
+    #
+    # This is the check for the report that the mouse dies after the new menu is
+    # opened and closed. It is not the whole of that report: whether the DEVICE
+    # is grabbed is decided in IN_Frame, out of window focus and full screen,
+    # and a headless run has neither. What this pins is the half that lives in
+    # the client, which is also the half that was written in two places.
+    require 'mouse: a document has it, pointer wanted: yes'
+    require 'mouse: the game has it, pointer wanted: no'
 
     # The save screen wrote a file, into a slot it chose itself.
     #

@@ -1826,6 +1826,14 @@ void Com_Frame( void ) {
 			else
 				Sys_Sleep(timeVal - 1);
 		} while( (timeVal = Com_TimeVal(minMsec)) != 0 );
+		// Who owns the pointer, decided once and BEFORE the input layer asks.
+		//
+		// IN_Frame reads cls.cursorActive to decide whether to let the device go
+		// while a map loads in a window, so the answer has to be current when it
+		// runs rather than one frame behind - a menu opened during a load would
+		// otherwise be a menu with no pointer for exactly as long as the load.
+		CL_UpdateMouseOwner();
+
 		IN_Frame();
 
 		lastTime = com_frameTime;

@@ -326,7 +326,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			// Once per view, and only in the main pass: the refraction and glow
 			// sweeps walk the same list again, and resolving depth in the
 			// middle of either would end a render pass they own.
-			if ( vk.softParticlesActive && !backEnd.softParticlesReady
+			if ( vk.sceneCopyActive && !backEnd.softParticlesReady
 				&& vk.renderPassIndex == RENDER_PASS_MAIN
 				&& !backEnd.refractionFill && !backEnd.isGlowPass && !backEnd.depthPrepass
 				&& oldShaderSort < SOFT_PARTICLE_INSERT_POINT
