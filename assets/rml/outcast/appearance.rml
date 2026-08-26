@@ -101,7 +101,12 @@
 
 			     The model and the hilt are named here rather than chosen,
 			     because in Outcast they are not choices. -->
-			<model id="preview"
+			<!-- fixed="1" says the DOCUMENT has chosen who this is, and the
+			     client is not to write the character settings over it. In
+			     Outcast the model and the hilt are not choices: Kyle is who
+			     you are. Without it the screen would show whoever the Academy
+			     settings happen to name. -->
+			<model id="preview" fixed="1"
 			       model="models/players/kyle/model.glm"
 			       saber="single_1"
 			       bounds="-48 -48 -48 48 48 48"/>

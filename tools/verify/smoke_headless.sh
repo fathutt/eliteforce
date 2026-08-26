@@ -3849,13 +3849,15 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     for CHAR_DIR in jkxchar jkxnoicon jkxnochoice; do
         mkdir -p "$RUN/base/models/players/$CHAR_DIR"
 
-        for CHAR_SKIN in head_a1 head_b1 torso_a1 torso_z1 lower_a1; do
+        for CHAR_SKIN in head_a1 head_b1 torso_a1 torso_b1 torso_z1 lower_a1 lower_b1; do
             # A SECOND TORSO WITH NO TROUSERS, and only in the one directory
             # that is meant to pass. Given to the others it would REPAIR them:
             # jkxnoicon fails because its only torso has no icon beside it, and
             # a second torso that does have one would make it a species after
             # all - which is the fixture curing the defect it exists to show.
-            if [ "$CHAR_SKIN" = "torso_z1" ] && [ "$CHAR_DIR" != "jkxchar" ]; then
+            if [ "$CHAR_SKIN" != "head_a1" ] && [ "$CHAR_SKIN" != "head_b1" ] \
+                    && [ "$CHAR_SKIN" != "torso_a1" ] && [ "$CHAR_SKIN" != "lower_a1" ] \
+                    && [ "$CHAR_DIR" != "jkxchar" ]; then
                 continue
             fi
 
@@ -4231,6 +4233,36 @@ RMLEOF
         # Reached by CLICKING THE ROW rather than by naming the document,
         # because the row is half the claim: the pause screen is one file for
         # both games and this row only exists in the game that has the screen.
+        # THE PAUSE SCREEN'S APPEARANCE, in Academy: the half a new game did
+        # not fix.
+        #
+        # Two claims, and the second is the one that needed engine work. The
+        # first is that the screen offers clothes, colour and blade and NOT the
+        # things a new game settled - no model column, no head, no hilt. The
+        # second is that changing clothes changes the PLAYER, not a setting: the
+        # appearance is read at spawn, so without the frame loop watching for it
+        # a person who changes in the pause menu sees nothing until the next
+        # level.
+        if [ "$GAME_ID" = "ja" ]; then
+            echo "inspector_click goto_appearance"
+            echo "wait 40"
+            echo "inspector_rect outfits"
+            echo "inspector_rect tints"
+            echo "inspector_rect blades"
+            echo "inspector_rect no_species_here"
+            echo "inspector_rect char_outfit_0"
+            echo "wait 10"
+
+            # THE OTHER OUTFIT, not the one already on. The front menu picked
+            # the first one earlier in this run, so clicking it again would
+            # write the values that are already there - and a cvar that does
+            # not move is a cvar the frame loop is right not to notice.
+            echo "inspector_click char_outfit_1"
+            echo "wait 40"
+            echo "inspector_key escape"
+            echo "wait 30"
+        fi
+
         if [ "$GAME_ID" = "jo" ]; then
             echo "inspector_click goto_appearance"
             echo "wait 40"
@@ -6487,8 +6519,30 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
 the preview is drawn from something other than the setting the row writes"
         fi
     else
-        require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
-        require 'RmlUi: goto_appearance leads to rml/appearance.rml, which is not there'
+        # SIX rows now: Academy has an appearance screen of its own, so the
+        # pruning rule keeps the row in both games. What differs is what is
+        # BEHIND it, which is checked below rather than by counting rows.
+        require 'RmlUi: showing rml/ingame.rml, 6 row(s)'
+        forbid 'goto_appearance leads to'
+
+        # THE PAUSE SCREEN IS NOT THE FULL ONE. Clothes, colour and blade are
+        # there; the model column is not, and "no element" is the only way to
+        # say that - a screen missing a column and a screen that never had one
+        # look identical from the outside otherwise.
+        require 'inspector_rect: outfits at'
+        require 'inspector_rect: tints at'
+        require 'inspector_rect: blades at'
+        require 'inspector_rect: no element "no_species_here"'
+        require 'inspector_rect: char_outfit_0 at'
+
+        # AND THE PLAYER CHANGED, not just the setting.
+        #
+        # The game module says this when the frame loop notices the appearance
+        # cvars have moved and puts the new skin on the player who is standing
+        # in the map. A screen that wrote the settings and left it at that
+        # passes every line above and fails this one, and that is precisely the
+        # screen a person would report as doing nothing.
+        require 'character: the player changed into'
     fi
 
     # AND IT LEFT THE SAME WAY, which is the half no frame can show.
@@ -6938,12 +6992,13 @@ man - the preview is drawn from something other than what the list writes"
     # other - and there are no lower_z trousers, so it is not offered as
     # something to WEAR. A rule that paired by position rather than by letter
     # would make two outfits here and dress somebody in half a costume.
-    require 'characters: jkxchar, head 2, torso 2, legs 1, sets 1, colours 2'
+    require 'characters: jkxchar, head 2, torso 3, legs 2, sets 2, colours 2'
 
     # AND WHICH TROUSERS WENT WITH WHICH TORSO, because the pairing is a rule
     # this client applies rather than a list in the files - a check on the
     # count alone would pass a rule that put the same trousers under anything.
     require 'characters: jkxchar set 0, torso_a1 + lower_a1'
+    require 'characters: jkxchar set 1, torso_b1 + lower_b1'
 
     # THE COLOURS, with the numbers rather than the pictures. The icon is a
     # shader name the file chose and the three numbers are what actually

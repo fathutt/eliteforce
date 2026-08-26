@@ -218,6 +218,12 @@ cvar_t	*g_char_skin_legs;
 cvar_t	*g_char_color_red;
 cvar_t	*g_char_color_green;
 cvar_t	*g_char_color_blue;
+
+// What the appearance cvars were last time the frame loop looked. See
+// G_RunFrame; the sum is the whole state, because what has to be noticed is
+// "any of these six moved" and not which one.
+static int	g_char_seen;
+extern void G_SetSkin( gentity_t *ent );
 cvar_t	*g_saber;
 cvar_t	*g_saber2;
 cvar_t	*g_saber_color;
@@ -2009,6 +2015,58 @@ void G_RunFrame( int levelTime ) {
 	level.framenum++;
 	level.previousTime = level.time;
 	level.time = levelTime;
+
+	// THE PLAYER FOLLOWS THE APPEARANCE SETTINGS WHILE THE GAME IS RUNNING.
+	//
+	// They are read at spawn, which is the right moment for them and the wrong
+	// one for a person changing their clothes on the pause screen: they would
+	// see nothing happen until the next level, and a screen that appears to do
+	// nothing is a screen somebody uses twice and then reports. That is the
+	// whole reason there is a pause screen for this at all - what a new game
+	// FIXES stays fixed, and what it does not has to be visible at once.
+	//
+	// The modification counts are what make this cost nothing: they are
+	// counters the cvar system bumps on a write, so an ordinary frame adds six
+	// integers and compares one. Watching the strings would be six string
+	// compares a frame for values that change when somebody opens a menu.
+	//
+	// Summed rather than checked one at a time, because the question is "did
+	// any of these move" and the answer is used for one call either way. A sum
+	// can in principle miss a pair of changes that cancel, and cannot here:
+	// these counters only ever go up.
+	{
+		const int now = g_char_model->modificationCount
+			+ g_char_skin_head->modificationCount
+			+ g_char_skin_torso->modificationCount
+			+ g_char_skin_legs->modificationCount
+			+ g_char_color_red->modificationCount
+			+ g_char_color_green->modificationCount
+			+ g_char_color_blue->modificationCount;
+
+		// MARKED AS SEEN ONLY WHEN IT WAS ACTED ON, and the difference is a
+		// whole frame of the map's life. The first frames of a level run
+		// before the player entity has a body, and a change noticed there and
+		// written off would never be applied at all: the counter would already
+		// say "up to date" about clothes nobody had put on.
+		if ( now != g_char_seen ) {
+			if ( g_entities[0].inuse && g_entities[0].client
+					&& g_entities[0].ghoul2.size() ) {
+				g_char_seen = now;
+
+				G_SetSkin( &g_entities[0] );
+
+				// A DIFFERENT SENTENCE FROM THE ONE AT SPAWN, and that is not
+				// style. A run can change these inside a map and load another
+				// map afterwards, so a spawn that picked the new clothes up
+				// prints exactly what following the setting live would print -
+				// and a check written against one sentence passes on either.
+				// The sabre colour learned this the hard way one screen ago.
+				Com_Printf( "character: the player changed into %s %s %s\n",
+					g_char_skin_head->string, g_char_skin_torso->string,
+					g_char_skin_legs->string );
+			}
+		}
+	}
 
 	//ResetTeamCounters();
 	NAV::DecayDangerSenses();

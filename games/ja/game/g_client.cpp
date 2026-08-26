@@ -881,7 +881,12 @@ static int G_SkinNumberFor( const char *skinName, int handle )
 	return index;
 }
 
-static void G_SetSkin( gentity_t *ent )
+// NOT static any more. The appearance can be changed from a screen while the
+// game is running, and the frame loop is what notices - see G_RunFrame. What it
+// notices with is this function, unchanged: the same six cvars, read the same
+// way, so a person who changes their clothes mid-game and a person who starts
+// a level get the same answer from the same code.
+void G_SetSkin( gentity_t *ent )
 {
 	char	skinName[MAX_QPATH];
 	//ok, lets register the skin name, and then pass that name to the config strings so the client can get it too.

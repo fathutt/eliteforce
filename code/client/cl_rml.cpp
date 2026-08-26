@@ -1566,6 +1566,14 @@ readable, sayable and the same in every language.
 // Defined further down beside the rest of the string handling.
 static const char *CL_RmlText( const char *key );
 
+// An element's attribute, or a default. RmlUi's own is a template on the
+// element; this reads better at the call sites below.
+static Rml::String GetAttributeOr( Rml::Element *element, const char *name,
+	const char *fallback )
+{
+	return element->GetAttribute< Rml::String >( name, fallback );
+}
+
 static const char *CL_RmlStyleName( int index, int part )
 {
 	(void)part;
@@ -1673,9 +1681,29 @@ static int CL_RmlCharacterTint( int species )
 	return -1;
 }
 
+/*
+=================
+CL_RmlBuildCharacter
+
+Three documents, one builder.
+
+The full screen from the main menu has all six columns. The pause screen has
+the half a new game did not fix - clothes, colour, blade - and Outcast's has
+only the blade, because that is the whole of what that game lets a person
+change. Each column fills only if the document names a host for it, so what a
+screen offers is a property of the screen.
+
+One builder rather than one per screen, because three would be the same code
+with different lines deleted, and the day one of them learned something the
+others would not.
+=================
+*/
 static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 {
-	if ( !doc->GetElementById( "species" ) ) {
+	// ANY of the hosts. A document with none of them is not one of these
+	// screens and is left alone.
+	if ( !doc->GetElementById( "species" ) && !doc->GetElementById( "outfits" )
+			&& !doc->GetElementById( "blades" ) ) {
 		return;
 	}
 
@@ -1713,7 +1741,26 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 
 	Rml::Element *preview = doc->GetElementById( "preview" );
 
-	if ( !preview || rml_charSpecies < 0 ) {
+	if ( !preview ) {
+		return;
+	}
+
+	// THE COLOUR AND THE BLADE ALWAYS, because every one of these screens has
+	// them and neither depends on a species having been found.
+	preview->SetAttribute( "blade", Cvar_VariableString( "g_saber_color" ) );
+
+	preview->SetAttribute( "tint", va( "%i %i %i",
+		Cvar_VariableIntegerValue( "g_char_color_red" ),
+		Cvar_VariableIntegerValue( "g_char_color_green" ),
+		Cvar_VariableIntegerValue( "g_char_color_blue" ) ) );
+
+	// AND THE MAN HIMSELF, unless the document has already said who he is.
+	//
+	// Outcast's screen names its own model and hilt in the file, because in
+	// that game they are not choices - Kyle is who you are. It says so with
+	// fixed="1", and without that the client would write the Academy settings
+	// over the document's answer on the first frame.
+	if ( GetAttributeOr( preview, "fixed", "" ) == "1" || rml_charSpecies < 0 ) {
 		return;
 	}
 
@@ -1735,67 +1782,9 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 		Rml::String( "models/players/" ) + species + "/model.glm" );
 	preview->SetAttribute( "skin", skin );
 
-	// AND EVERYTHING ELSE ON THE SCREEN, into the same element. One preview is
-	// the whole point: a person in one box and a hilt in another asks somebody
-	// to imagine the combination that the screen could simply show them.
+	// One preview is the whole point: a person in one box and a hilt in another
+	// asks somebody to imagine the combination the screen could simply show.
 	preview->SetAttribute( "saber", Cvar_VariableString( "g_saber" ) );
-	preview->SetAttribute( "blade", Cvar_VariableString( "g_saber_color" ) );
-
-	preview->SetAttribute( "tint", va( "%i %i %i",
-		Cvar_VariableIntegerValue( "g_char_color_red" ),
-		Cvar_VariableIntegerValue( "g_char_color_green" ),
-		Cvar_VariableIntegerValue( "g_char_color_blue" ) ) );
-}
-
-static const char *CL_RmlBladeName( int index, int part )
-{
-	(void)part;
-
-	return CL_SaberColorName( (saber_colors_t)index );
-}
-
-/*
-=================
-CL_RmlBuildAppearance
-
-The screen you get from the pause menu: what can still be changed mid-game.
-
-Outcast's is the whole of it - a blade colour and a look at yourself holding the
-sabre - because there is nothing else in that game to change. There is no choice
-of model, no skins and no hilt: Kyle is who you are. Academy's will have clothes
-on it as well, and the line between the two screens is the line between what a
-new game fixes and what a person may change afterwards.
-
-The preview is ONE element and everything on the screen writes into it: the
-model, the hilt in its hand and the lit blade. Two previews side by side - a
-person in one and a hilt in the other - is what the old interface did, and it
-asks somebody to imagine the combination that the screen could simply show.
-=================
-*/
-static void CL_RmlBuildAppearance( Rml::ElementDocument *doc )
-{
-	Rml::Element *host = doc->GetElementById( "blades" );
-
-	if ( !host ) {
-		return;
-	}
-
-	const saber_colors_t now = CL_SaberColor(
-		Cvar_VariableString( "g_saber_color" ) );
-
-	// SIX, from the enumeration rather than from a list here. The colours a
-	// blade can be is a fact about the renderer's shaders, and a second list
-	// would be a second thing to keep in step.
-	CL_RmlFillColumn( doc, "blades", "blade_", (int)SABER_PURPLE + 1,
-		(int)now, CL_RmlBladeName, NULL, 0 );
-
-	Rml::Element *preview = doc->GetElementById( "preview" );
-
-	if ( !preview ) {
-		return;
-	}
-
-	preview->SetAttribute( "blade", CL_SaberColorName( now ) );
 }
 
 static qboolean CL_RmlActivate( const char *id )
@@ -1825,12 +1814,10 @@ static qboolean CL_RmlActivate( const char *id )
 			// chosen row moves and the blade in the preview turns colour in
 			// the same frame the row is clicked.
 			//
-			// BOTH screens, because two of them have a blade colour on them -
-			// Outcast's appearance screen and Academy's character screen - and
-			// each builder does nothing when its own host element is not in
-			// the document. Asking both is how a row stays one rule rather
-			// than becoming a case per screen.
-			CL_RmlBuildAppearance( rml_menu );
+			// ONE builder for all three screens that have a blade on them -
+			// the full character screen, the pause one and Outcast's - because
+			// each column fills only if the document names a host for it.
+			// Three builders would be the same code with lines deleted.
 			CL_RmlBuildCharacter( rml_menu );
 			CL_RmlCollectRows( rml_menu );
 		}
@@ -4397,7 +4384,6 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildDatapad( rml_menu );
 	CL_RmlBuildBinds( rml_menu );
 	CL_RmlBuildCharacter( rml_menu );
-	CL_RmlBuildAppearance( rml_menu );
 	CL_RmlBuildFailure( rml_menu );
 	CL_RmlBuildError( rml_menu );
 

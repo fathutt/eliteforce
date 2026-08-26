@@ -1,0 +1,139 @@
+<rml>
+<head>
+	<link type="text/rcss" href="../jkx.rcss"/>
+	<title>JKX appearance</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 30dp;
+			top: 30dp;
+			width: 580dp;
+			height: 420dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 8dp;
+		}
+
+		div#note
+		{
+			color: #7f8c99;
+			margin-bottom: 12dp;
+		}
+
+		div.column
+		{
+			position: absolute;
+			top: 60dp;
+			width: 120dp;
+			height: 160dp;
+		}
+
+		div#outfits	{ left: 0dp; }
+		div#tints	{ left: 130dp; }
+
+		div#blades
+		{
+			position: absolute;
+			left: 0dp;
+			top: 240dp;
+			width: 250dp;
+			height: 110dp;
+		}
+
+		div.heading
+		{
+			color: #7f8c99;
+			margin-bottom: 4dp;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt div.swatch
+		{
+			display: inline-block;
+			width: 22dp;
+			height: 12dp;
+			vertical-align: middle;
+			border: 1dp #4a5560;
+		}
+
+		div#tints div.opt,
+		div#blades div.opt
+		{
+			display: inline-block;
+			padding: 2dp;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+
+		div.opt.on				{ color: #66ccff; }
+		div.opt.on div.swatch	{ border: 2dp #66ccff; }
+
+		#preview
+		{
+			drag: drag;
+
+			position: absolute;
+			left: 380dp;
+			top: 20dp;
+			width: 200dp;
+			height: 360dp;
+		}
+
+		div#back
+		{
+			position: absolute;
+			left: 0dp;
+			top: 380dp;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Appearance</div>
+
+			<!-- THE HALF THAT IS NOT FIXED. Sex, race, head and hilt are who
+			     you are and a new game settles them; clothes, colour and the
+			     colour of the blade are how you look today. The full screen
+			     with all six columns is reached from the main menu before a
+			     game starts - this one is the same lists with the fixed half
+			     taken out, and the note says so rather than leaving a person
+			     to wonder where the rest went. -->
+			<div id="note">What a new game fixed is not here.</div>
+
+			<div class="column" id="outfits"><div class="heading">Clothes</div></div>
+			<div class="column" id="tints"><div class="heading">Colour</div></div>
+
+			<div id="blades"><div class="heading">Blade</div></div>
+
+			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
+
+			<div class="opt" id="back">Back</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>
