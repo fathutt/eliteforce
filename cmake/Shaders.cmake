@@ -48,6 +48,21 @@ find_program(GLSLC_EXECUTABLE
 set(JKX_BUILD_SHADERS ON CACHE BOOL
     "Compile GLSL to SPIR-V and pack it. OFF for a tree that is built and never run.")
 
+# WHICH VULKAN THE MODULES ARE FOR, and it used to be nothing at all.
+#
+# This variable was read on the glslc command line and set nowhere, so every
+# invocation carried a bare "--target-env=" and the modules were compiled for
+# whatever the installed shaderc happened to default to. That is a build whose
+# output changes when somebody updates the SDK, and it is how every fragment
+# module came to declare DemoteToHelperInvocation - a Vulkan 1.3 capability -
+# without anyone choosing it.
+#
+# 1.3 is not a guess: vk_instance.cpp asks for VK_API_VERSION_1_3 and rejects
+# any device that reports less, so the modules and the device now name the same
+# version in the same place.
+set(JKX_SHADER_TARGET_ENV "vulkan1.3" CACHE STRING
+    "glslc --target-env for the renderer's modules. Must match the API version vk_instance.cpp requires.")
+
 function(jkx_add_shaders TARGET_NAME)
     set(SHADER_DIR   "${CMAKE_SOURCE_DIR}/code/rd-vulkan/shaders")
     set(MANIFEST     "${SHADER_DIR}/shaders.json")

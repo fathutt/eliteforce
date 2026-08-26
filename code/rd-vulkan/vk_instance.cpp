@@ -808,6 +808,26 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		features13.synchronization2 = VK_TRUE;
 		features13.dynamicRendering = VK_TRUE;
 		features13.maintenance4 = VK_TRUE;
+
+		// AND THE ONE EVERY FRAGMENT SHADER ALREADY USES.
+		//
+		// The optimiser turns a discard into OpDemoteToHelperInvocation, so
+		// every fragment module in shaders.pak declares the DemoteToHelper-
+		// Invocation capability - and a capability whose feature was never
+		// enabled is undefined behaviour, not a warning. The validation layer
+		// says so at the first vkCreateShaderModule, once per module:
+		//
+		//   SPIR-V Capability DemoteToHelperInvocation was declared, but one of
+		//   the following requirements is required
+		//   (VkPhysicalDeviceVulkan13Features::shaderDemoteToHelperInvocation)
+		//
+		// It went unread because it arrives ten times in the first second of
+		// every start-up, ahead of anything anybody was looking for, and
+		// because this hardware runs the shaders anyway. Undefined is undefined:
+		// this project has twice chased a fault that surfaced somewhere else
+		// entirely because a driver had been handed something it was allowed to
+		// do anything with.
+		features13.shaderDemoteToHelperInvocation = VK_TRUE;
 		features13.pNext = (void *)device_desc.pNext;
 		device_desc.pNext = &features13;
 
