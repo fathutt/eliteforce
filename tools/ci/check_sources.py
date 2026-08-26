@@ -238,6 +238,22 @@ def unportable_names(root: Path) -> list:
                 bad.append(path)
                 break
 
+            # AND A NAME THAT STARTS WITH A DASH, which is legal everywhere and
+            # is never what anybody meant.
+            #
+            # Two of these have been committed here. One was called "\\" and
+            # made the tree refuse to check out on Windows; the other is called
+            # "--help" and is a generated map - a tool given its arguments in
+            # the wrong order wrote its output to the flag. Both are invisible
+            # to a build, both survive every test, and both are what a
+            # mis-parsed command line looks like on disk.
+            #
+            # It is also a real hazard on its own: every shell command that
+            # takes a file list will read such a name as an option.
+            if part.startswith("-"):
+                bad.append(path)
+                break
+
     return sorted(set(bad))
 
 
@@ -247,7 +263,7 @@ def main() -> int:
 
     unportable = unportable_names(Path("."))
     for path in unportable:
-        print(f"error: {path} is a name Windows cannot check out")
+        print(f"error: {path} is a name that should not be in a tree")
         failed += 1
 
     if unportable:
@@ -255,7 +271,8 @@ def main() -> int:
         print("Delivery is a bundle somebody unpacks on Windows, and git stops")
         print("at the first path it cannot make - so one such name makes the")
         print("whole tree unusable there, on a build that is green everywhere")
-        print("here.")
+        print("here. A name beginning with a dash is legal and is never meant:")
+        print("it is what a tool given its arguments in the wrong order writes.")
         print()
 
     foreign = foreign_build_files(Path("."))
