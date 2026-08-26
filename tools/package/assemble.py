@@ -129,12 +129,23 @@ def main():
             rel = os.path.relpath(full, build).replace(os.sep, "/")
             copied.append(copy_file(full, out, rel))
 
+    seen = set()
+
+    # A game module can be AT the build root as well as under its own source
+    # directory - the cross-build puts them there - so the rule about where
+    # they belong has to be applied in both places. It was applied in one, and
+    # the Windows package came out with them at the root while the Linux one
+    # had them under base/: two layouts from one tool, which is worse than
+    # either.
     for name in sorted(os.listdir(build)):
         full = os.path.join(build, name)
         if os.path.isfile(full) and wanted_at_root(full, name):
-            copied.append(copy_file(full, out, name))
+            if name.lower().endswith(MODULE_SUFFIXES) and "game" in name.lower():
+                seen.add(name)
+                copied.append(copy_file(full, out, "base/" + name))
+            else:
+                copied.append(copy_file(full, out, name))
 
-    seen = set()
     for subdir in MODULE_DIRS:
         root = os.path.join(build, *subdir.split("/"))
         if not os.path.isdir(root):
