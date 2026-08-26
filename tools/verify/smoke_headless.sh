@@ -3699,19 +3699,54 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # a screen that is only half wired - a list that writes a setting
         # nothing draws from, or a preview that redraws from a setting the list
         # never wrote.
+        # ACADEMY ONLY, and the reason is not that the document would fail to
+        # open in Outcast - it would. It is that Outcast has no character to
+        # choose: no models, no skins, no hilt. Its half of this is the
+        # appearance screen further down, which offers the one thing that game
+        # does let a person change.
+        #
+        # It also has to be gated because it CHANGES THINGS. This screen writes
+        # the blade colour, and the Outcast run sets that colour on the command
+        # line and then checks what the player spawns holding - so running the
+        # screen first made the spawn read the screen's colour instead. The
+        # lane failed on the check for the command line, which is a true report
+        # of a coupling nobody put there on purpose.
+        if [ "$GAME_ID" = "ja" ]; then
         echo "set cl_rmlMenu rml/character.rml"
         echo "wait 40"
         echo "inspector_rect char_model_0"
         echo "inspector_text char_model_0_name"
-        echo "inspector_text char_skin_0_1_name"
+        echo "inspector_text char_head_1_name"
+        echo "inspector_rect char_outfit_0"
+        echo "inspector_rect char_tint_1"
+        echo "inspector_rect char_hilt_0"
+        echo "inspector_rect blade_3"
         echo "screenshot_tga jkx_char_a"
         echo "wait 20"
-        echo "inspector_click char_skin_0_1"
+        echo "inspector_click char_head_1"
         echo "wait 30"
         echo "screenshot_tga jkx_char_b"
         echo "wait 20"
+
+        # AND THE OTHER FOUR COLUMNS, each of which writes something different.
+        #
+        # The outfit is the one worth watching: ONE row writes TWO settings,
+        # which is the whole of the merge - the shipped files offer a torso and
+        # a pair of trousers as separate lists of different lengths, and a
+        # person choosing from both ends up in half a costume.
+        echo "inspector_click char_outfit_0"
+        echo "wait 20"
+        echo "inspector_click char_tint_1"
+        echo "wait 20"
+        echo "inspector_click char_hilt_0"
+        echo "wait 20"
+        echo "inspector_click blade_3"
+        echo "wait 30"
+        echo "screenshot_tga jkx_char_c"
+        echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
+        fi
 
         # WHAT THE CHARACTER SCREEN WOULD OFFER, as text. The screen itself is
         # not written yet; the walk that feeds it is, and a list read from the
@@ -6433,13 +6468,21 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
         # at while they choose is the blade they are choosing. A screen that
         # wrote the setting and applied it on the way out would pass the line
         # above and fail this.
+        #
+        # CROPPED to the preview rather than asked to hold the difference
+        # inside it. The row that was clicked lights up too, and that is a
+        # change as real as the blade - so "everything that changed is in the
+        # preview" is false on a screen that works, and was, and cost a run to
+        # notice. What is wanted is "the preview changed", which is a count
+        # inside a crop.
         APP_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_app_before.tga"
         APP_AFTER="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_app_after.tga"
 
         if [ ! -f "$APP_BEFORE" ] || [ ! -f "$APP_AFTER" ]; then
             report "the appearance screen was not photographed"
         elif ! python3 "$HERE/tga_diff_where.py" "$APP_BEFORE" "$APP_AFTER" \
-                "$( doc_box $( doc_rect preview ) -10 )" 400 --min-run 2; then
+                0,0,1,1 400 --min-run 2 \
+                --crop "$( doc_box $( doc_rect preview ) -10 )"; then
             report "choosing a blade colour changed nothing on the screen - \
 the preview is drawn from something other than the setting the row writes"
         fi
@@ -6805,10 +6848,39 @@ facing away from the view, or it is being clipped to almost nothing"
     # count alone cannot see it.
     # THE SCREEN ITSELF: the lists came from the disk, and picking a row
     # changed both the setting and the picture.
+    # THE CHARACTER SCREEN IS ACADEMY'S. Outcast has no character to choose -
+    # its half is the appearance screen, checked further down - and the block
+    # that drives this one is gated the same way in the config.
+    if [ "$GAME_ID" = "ja" ]; then
+
     require 'inspector_rect: char_model_0 at'
     require 'inspector_text: char_model_0_name says "jkxchar"'
-    require 'inspector_text: char_skin_0_1_name says "head_b1"'
+
+    # NAMED BY NUMBER, not by file name. head_a1 tells a person nothing about
+    # the face they are choosing; the vanilla screen answers that with a grid of
+    # pictures and this one answers it with a number, which is readable, sayable
+    # and the same in every language.
+    require 'inspector_text: char_head_1_name says "Style 2"'
     require 'character: head is head_b1'
+
+    # THE OTHER FOUR COLUMNS EXIST AND EACH ONE WRITES.
+    #
+    # The outfit row is the merge itself: ONE row, TWO settings. A rule that
+    # wrote only the torso would leave the trousers from whatever was set
+    # before, which is the half-costume this screen exists to prevent - so the
+    # line names both.
+    require 'inspector_rect: char_outfit_0 at'
+    require 'inspector_rect: char_tint_1 at'
+    require 'inspector_rect: char_hilt_0 at'
+    require 'inspector_rect: blade_3 at'
+
+    require 'character: outfit is torso_a1 and lower_a1'
+    require 'character: colour is 69 109 255'
+    require 'character: hilt is jkx_hidden'
+    # The CLIENT's line, not the game module's. That one is said when a blade
+    # in somebody's hand is repainted out in the world, and there is no game
+    # running here - this screen is reachable from the front menu.
+    require 'character: blade is green'
 
     CHAR_A="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_a.tga"
     CHAR_B="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_b.tga"
@@ -6826,26 +6898,29 @@ facing away from the view, or it is being clipped to almost nothing"
 before anything was clicked"
         fi
 
-        # AND EVERY ROW HAS ITS PICTURE. The fixture's icons are one colour and
-        # nothing else in the frame is it, so counting that colour counts icons:
-        # four rows - two heads, a torso, a pair of legs - at twenty by sixteen
-        # document units each, which came to 2784 pixels of frame. Two thousand
-        # is under four icons and over three, so a column that lost its pictures
-        # is named rather than averaged away.
+        # AND NO ICONS AT ALL, which is a decision rather than an omission.
         #
-        # This is not decoration. A skin's name is a file name - head_a1 - and
-        # the vanilla screen is a grid of faces for that reason; a row that
-        # cannot show its face is a row nobody can choose between.
-        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "192,128,64:2000"; then
-            report "the rows in the character screen's lists have no icons - \
-a path a document names is resolved against the document's own directory, and \
-a model's icon is not there"
+        # The lists used to draw the icon beside each row, and the fixture's
+        # icons are a colour nothing else in the frame is - so counting that
+        # colour counted icons. They are gone on purpose: a number reads,
+        # speaks and translates, and the pictures were four hundred pixels of
+        # screen saying less than the word beside them. The count is kept and
+        # turned round, because "we stopped drawing them" is a claim like any
+        # other and a screen that quietly went back to drawing them is a screen
+        # nobody meant.
+        if python3 "$HERE/tga_has_colour.py" "$CHAR_A" "192,128,64:1" \
+                >/dev/null 2>&1; then
+            report "the character screen is drawing skin icons again - the \
+lists say Style 1, Style 2 now, and the picture beside each row was taking \
+more room than it was worth"
         fi
 
         if ! python3 "$HERE/tga_has_colour.py" "$CHAR_B" "255,0,0:1500"; then
             report "clicking the second head changed the setting and not the \
 man - the preview is drawn from something other than what the list writes"
         fi
+    fi
+
     fi
 
     # THE LIST FROM THE DISK, and the two directories that are not on it.

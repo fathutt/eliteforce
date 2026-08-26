@@ -1125,6 +1125,37 @@ public:
 		// registered, and black on a nearly black background.
 		ent.renderfx = RF_LIGHTING_ORIGIN | RF_NOSHADOW;
 
+		// THE TINT, and it is not a colour of the whole model.
+		//
+		// It reaches the renderer as the entity's colour and paints only the
+		// stages whose material says "rgbGen lightingDiffuseEntity". In the
+		// shipped player materials those are the robes, vests and trousers for
+		// five of the six playable species, and the face, head and tentacles
+		// for the Twi'lek - so one choice is a colour of clothes for a human
+		// and a colour of skin for a Twi'lek, and nothing in the data says
+		// which. Measured off the shipped players.shader; written down here
+		// because the screen shows it and cannot explain it.
+		//
+		// White when the document says nothing, which is what "no tint" means
+		// in the shipped data too: the first entry of most PlayerChoice.txt
+		// files is plain white.
+		ent.shaderRGBA[0] = ent.shaderRGBA[1] = ent.shaderRGBA[2] = 255;
+		ent.shaderRGBA[3] = 255;
+
+		{
+			const Rml::String tint = GetAttribute<Rml::String>( "tint", "" );
+
+			if ( !tint.empty() ) {
+				int r = 255, g = 255, b = 255;
+
+				if ( sscanf( tint.c_str(), "%i %i %i", &r, &g, &b ) == 3 ) {
+					ent.shaderRGBA[0] = (byte)Com_Clampi( 0, 255, r );
+					ent.shaderRGBA[1] = (byte)Com_Clampi( 0, 255, g );
+					ent.shaderRGBA[2] = (byte)Com_Clampi( 0, 255, b );
+				}
+			}
+		}
+
 		// Far enough back that the model nearly fills the box, which is the
 		// same arithmetic the old interface used: half the longest dimension
 		// divided by the tangent of half the field of view.
@@ -1442,6 +1473,23 @@ static void CL_RmlFillColumn( Rml::ElementDocument *doc, const char *host,
 		html += Rml::String( "<div class=\"opt" ) + ( i == chosen ? " on" : "" ) +
 			"\" id=\"" + rowPrefix + va( "%i", i ) + "\">";
 
+		// A SQUARE OF THE COLOUR ITSELF, where the row IS a colour.
+		//
+		// The shipped data names a picture for each one, and the picture is a
+		// swatch: a square of that colour with the game's border drawn round
+		// it. Drawing the colour instead is the same information without a
+		// file - and without the two ways it can be missing, since a swatch
+		// that failed to load leaves a row that says a word and shows nothing.
+		//
+		// It goes in the STYLE and not in a class, because the set of colours
+		// is whatever the file says and a style sheet cannot have a rule per
+		// value.
+		if ( icon && icon[0] == '#' ) {
+			html += Rml::String( "<div class=\"swatch\" style=\"background-color: " )
+				+ icon + ";\"/>";
+			icon = "";
+		}
+
 		// A LEADING SLASH, and it is the whole reason this works.
 		//
 		// Everything a document names is resolved against the DOCUMENT'S OWN
@@ -1490,6 +1538,141 @@ static const char *CL_RmlSkinIcon( int index, int part )
 	return UI_SpeciesSkinIcon( rml_charSpecies, (uiPlayerPart_t)part, index );
 }
 
+/*
+=================
+The rows of the character screen, and what each column is a list OF.
+
+Five things a person chooses about who they are, and the shipped data does not
+lay them out that way - so this is where the data is turned into the screen.
+
+  species   a directory under models/players. Sex and race together, because
+            that is what a directory is: jedi_hm is a human male. Splitting
+            them would mean a table in here saying which is which, for every
+            model anybody ever adds.
+  head      a head_ skin. Also picks the hands, which is a property of the
+            shipped files rather than a decision here.
+  outfit    a torso_ skin and the lower_ skin of the same letter, offered as
+            ONE choice. See UI_BuildSets: the pairing is a rule this client
+            applies, and torsos with no trousers are not offered.
+  tint      a colour from PlayerChoice.txt, shown as the colour itself.
+  hilt      a .sab, and its blade colour beside it.
+
+NAMED "Style 1", "Style 2", not head_a1. A skin's name is a file name and tells
+a person nothing about the face they are choosing; the vanilla screen answers
+that with a grid of pictures and this one answers it with a number, which is
+readable, sayable and the same in every language.
+=================
+*/
+// Defined further down beside the rest of the string handling.
+static const char *CL_RmlText( const char *key );
+
+static const char *CL_RmlStyleName( int index, int part )
+{
+	(void)part;
+
+	return va( "Style %i", index + 1 );
+}
+
+static const char *CL_RmlOutfitName( int index, int part )
+{
+	(void)part;
+
+	return va( "Style %i", index + 1 );
+}
+
+static const char *CL_RmlTintSwatch( int index, int part )
+{
+	(void)part;
+
+	int rgb[3];
+
+	UI_SpeciesTintColor( rml_charSpecies, index, rgb );
+
+	return va( "#%02x%02x%02x", rgb[0], rgb[1], rgb[2] );
+}
+
+static const char *CL_RmlNoName( int index, int part )
+{
+	(void)index;
+	(void)part;
+
+	return "";
+}
+
+static const char *CL_RmlHiltName( int index, int part )
+{
+	(void)part;
+
+	const char *saber = CL_SaberName( index );
+	const char *proper = CL_SaberProperName( saber );
+
+	// The file names a STRING KEY, with the game's at-sign on the front. The
+	// sign is not part of the key - a screen that printed it would show
+	// "@MENUS_SINGLE_1", which the string reader does deliberately and which
+	// looks right enough to ship.
+	if ( proper[0] == '@' ) {
+		return CL_RmlText( proper + 1 );
+	}
+
+	return proper[0] ? proper : saber;
+}
+
+// The six blade colours as squares. No word beside them: a colour is what it
+// looks like, and "purple" in six languages is six strings for something a
+// person can see.
+static const char *CL_RmlBladeSwatch( int index, int part )
+{
+	(void)part;
+
+	static const char *swatches[] = {
+		"#ff3333", "#ff8811", "#ffff33", "#33ff33", "#3366ff", "#e633ff"
+	};
+
+	if ( index < 0 || (size_t)index >= ARRAY_LEN( swatches ) ) {
+		return "#3366ff";
+	}
+
+	return swatches[index];
+}
+
+static int CL_RmlCharacterOutfit( int species )
+{
+	const char *torso = Cvar_VariableString( rml_charCvars[UI_PART_TORSO] );
+
+	for ( int i = 0; i < UI_SpeciesSetCount( species ); i++ ) {
+		if ( !Q_stricmp( UI_SpeciesSetSkin( species, i, UI_PART_TORSO ), torso ) ) {
+			return i;
+		}
+	}
+
+	return ( UI_SpeciesSetCount( species ) > 0 ) ? 0 : -1;
+}
+
+static int CL_RmlCharacterTint( int species )
+{
+	const int want[3] = {
+		Cvar_VariableIntegerValue( "g_char_color_red" ),
+		Cvar_VariableIntegerValue( "g_char_color_green" ),
+		Cvar_VariableIntegerValue( "g_char_color_blue" )
+	};
+
+	for ( int i = 0; i < UI_SpeciesTintCount( species ); i++ ) {
+		int rgb[3];
+
+		UI_SpeciesTintColor( species, i, rgb );
+
+		if ( rgb[0] == want[0] && rgb[1] == want[1] && rgb[2] == want[2] ) {
+			return i;
+		}
+	}
+
+	// NOT the first one. A colour the file does not offer is a colour somebody
+	// typed in the console or brought from another install, and answering
+	// "you have the first one" would be a screen that lies about the man it is
+	// showing.
+	return -1;
+}
+
 static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 {
 	if ( !doc->GetElementById( "species" ) ) {
@@ -1499,19 +1682,34 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 	rml_charSpecies = CL_RmlCharacterSpecies();
 
 	// The species column has no picture of its own: what a species looks like
-	// is its skins, and the three columns beside it are those. Naming one of
-	// them here - the first head, say - would be a decision about which part of
-	// a character stands for it, made in the client, for every mod.
+	// is its skins, and the columns beside it are those. Naming one of them
+	// here - the first head, say - would be a decision about which part of a
+	// character stands for it, made in the client, for every mod.
 	CL_RmlFillColumn( doc, "species", "char_model_", UI_SpeciesCount(),
 		rml_charSpecies, CL_RmlSpeciesName, NULL, 0 );
 
-	for ( int part = 0; part < UI_PART_COUNT; part++ ) {
-		CL_RmlFillColumn( doc, rml_charHosts[part],
-			va( "char_skin_%i_", part ),
-			UI_SpeciesSkinCount( rml_charSpecies, (uiPlayerPart_t)part ),
-			CL_RmlCharacterSkin( rml_charSpecies, (uiPlayerPart_t)part ),
-			CL_RmlSkinName, CL_RmlSkinIcon, part );
-	}
+	CL_RmlFillColumn( doc, "heads", "char_head_",
+		UI_SpeciesSkinCount( rml_charSpecies, UI_PART_HEAD ),
+		CL_RmlCharacterSkin( rml_charSpecies, UI_PART_HEAD ),
+		CL_RmlStyleName, NULL, UI_PART_HEAD );
+
+	CL_RmlFillColumn( doc, "outfits", "char_outfit_",
+		UI_SpeciesSetCount( rml_charSpecies ),
+		CL_RmlCharacterOutfit( rml_charSpecies ),
+		CL_RmlOutfitName, NULL, 0 );
+
+	CL_RmlFillColumn( doc, "tints", "char_tint_",
+		UI_SpeciesTintCount( rml_charSpecies ),
+		CL_RmlCharacterTint( rml_charSpecies ),
+		CL_RmlNoName, CL_RmlTintSwatch, 0 );
+
+	CL_RmlFillColumn( doc, "hilts", "char_hilt_", CL_SaberCount(),
+		CL_SaberIndex( Cvar_VariableString( "g_saber" ) ),
+		CL_RmlHiltName, NULL, 0 );
+
+	CL_RmlFillColumn( doc, "blades", "blade_", (int)SABER_PURPLE + 1,
+		(int)CL_SaberColor( Cvar_VariableString( "g_saber_color" ) ),
+		CL_RmlNoName, CL_RmlBladeSwatch, 0 );
 
 	Rml::Element *preview = doc->GetElementById( "preview" );
 
@@ -1536,6 +1734,17 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 	preview->SetAttribute( "model",
 		Rml::String( "models/players/" ) + species + "/model.glm" );
 	preview->SetAttribute( "skin", skin );
+
+	// AND EVERYTHING ELSE ON THE SCREEN, into the same element. One preview is
+	// the whole point: a person in one box and a hilt in another asks somebody
+	// to imagine the combination that the screen could simply show them.
+	preview->SetAttribute( "saber", Cvar_VariableString( "g_saber" ) );
+	preview->SetAttribute( "blade", Cvar_VariableString( "g_saber_color" ) );
+
+	preview->SetAttribute( "tint", va( "%i %i %i",
+		Cvar_VariableIntegerValue( "g_char_color_red" ),
+		Cvar_VariableIntegerValue( "g_char_color_green" ),
+		Cvar_VariableIntegerValue( "g_char_color_blue" ) ) );
 }
 
 static const char *CL_RmlBladeName( int index, int part )
@@ -1603,10 +1812,26 @@ static qboolean CL_RmlActivate( const char *id )
 		if ( which >= 0 && which <= (int)SABER_PURPLE ) {
 			Cvar_Set( "g_saber_color", CL_SaberColorName( (saber_colors_t)which ) );
 
+			// Said by the CLIENT, and that is not a duplicate of the game
+			// module's line. The game says "the blade turned" when it repaints
+			// a blade in somebody's hand out in the world, which only happens
+			// while a game is running; this screen is reachable from the front
+			// menu, where there is no game and nothing to repaint. Two
+			// different claims, so two different sentences.
+			Com_Printf( "character: blade is %s\n",
+				CL_SaberColorName( (saber_colors_t)which ) );
+
 			// Rebuilt at once, because what changed is on the screen: the
 			// chosen row moves and the blade in the preview turns colour in
 			// the same frame the row is clicked.
+			//
+			// BOTH screens, because two of them have a blade colour on them -
+			// Outcast's appearance screen and Academy's character screen - and
+			// each builder does nothing when its own host element is not in
+			// the document. Asking both is how a row stays one rule rather
+			// than becoming a case per screen.
 			CL_RmlBuildAppearance( rml_menu );
+			CL_RmlBuildCharacter( rml_menu );
 			CL_RmlCollectRows( rml_menu );
 		}
 
@@ -1658,6 +1883,83 @@ static qboolean CL_RmlActivate( const char *id )
 			for ( int part = 0; part < UI_PART_COUNT; part++ ) {
 				Cvar_Set( rml_charCvars[part], "" );
 			}
+
+			CL_RmlBuildCharacter( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+
+		return qtrue;
+	}
+
+	// A HEAD, which is a skin of the head part under a readable name.
+	if ( !strncmp( id, "char_head_", 10 ) ) {
+		const char *name = UI_SpeciesSkin( rml_charSpecies, UI_PART_HEAD,
+			atoi( id + 10 ) );
+
+		if ( name[0] ) {
+			Cvar_Set( rml_charCvars[UI_PART_HEAD], name );
+			Com_Printf( "character: head is %s\n", name );
+
+			CL_RmlBuildCharacter( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+
+		return qtrue;
+	}
+
+	// AN OUTFIT, which is TWO skins written by one row.
+	//
+	// That is the whole of the merge: the shipped files offer a torso and a
+	// pair of trousers as separate lists of different lengths, and a person
+	// choosing from both ends up in half a costume. One row, two cvars.
+	if ( !strncmp( id, "char_outfit_", 12 ) ) {
+		const int set = atoi( id + 12 );
+		const char *torso = UI_SpeciesSetSkin( rml_charSpecies, set, UI_PART_TORSO );
+		const char *legs = UI_SpeciesSetSkin( rml_charSpecies, set, UI_PART_LEGS );
+
+		if ( torso[0] && legs[0] ) {
+			Cvar_Set( rml_charCvars[UI_PART_TORSO], torso );
+			Cvar_Set( rml_charCvars[UI_PART_LEGS], legs );
+			Com_Printf( "character: outfit is %s and %s\n", torso, legs );
+
+			CL_RmlBuildCharacter( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+
+		return qtrue;
+	}
+
+	// A COLOUR, written as three numbers because that is what it is.
+	if ( !strncmp( id, "char_tint_", 10 ) ) {
+		const int tint = atoi( id + 10 );
+
+		if ( tint >= 0 && tint < UI_SpeciesTintCount( rml_charSpecies ) ) {
+			int rgb[3];
+
+			UI_SpeciesTintColor( rml_charSpecies, tint, rgb );
+
+			Cvar_Set( "g_char_color_red", va( "%i", rgb[0] ) );
+			Cvar_Set( "g_char_color_green", va( "%i", rgb[1] ) );
+			Cvar_Set( "g_char_color_blue", va( "%i", rgb[2] ) );
+
+			Com_Printf( "character: colour is %i %i %i\n",
+				rgb[0], rgb[1], rgb[2] );
+
+			CL_RmlBuildCharacter( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+
+		return qtrue;
+	}
+
+	// A HILT, and the preview picks it up in the same frame - which is the
+	// reason the sabre is on this screen at all rather than on one of its own.
+	if ( !strncmp( id, "char_hilt_", 10 ) ) {
+		const char *name = CL_SaberName( atoi( id + 10 ) );
+
+		if ( name[0] ) {
+			Cvar_Set( "g_saber", name );
+			Com_Printf( "character: hilt is %s\n", name );
 
 			CL_RmlBuildCharacter( rml_menu );
 			CL_RmlCollectRows( rml_menu );

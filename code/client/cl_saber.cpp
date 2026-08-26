@@ -438,35 +438,44 @@ eat the entity budget, and a line for the hot core down the middle. The renderer
 knows how to draw both; what this works out is WHERE.
 =================
 */
-static qhandle_t	cl_saberGlow[6];
-static qhandle_t	cl_saberCore[6];
-static qboolean		cl_saberShadersReady;
+/*
+=================
+CL_SaberShaders
 
-static void CL_SaberEnsureShaders( void )
+The two shaders one blade colour is drawn with, ASKED FOR EVERY TIME.
+
+Not cached, and the cache this replaces was a real defect rather than a missed
+optimisation - the same one the cursor had, and the comment there says it
+plainly: a shader handle is an index into a table the renderer rebuilds on
+every map load. Held across one, it points at whatever now occupies that slot.
+
+Measured here too, on the bench, and it is the reason this note exists. The
+front menu draws a sabre, which registers the six colours; a map loads, which
+rebuilds the table; the pause screen then draws its sabre with the old numbers
+and gets the default material - a grey bar instead of a green blade. Both
+frames of the check were grey, so choosing a colour changed nothing and the
+check said exactly that.
+
+vid_restart has a hook for this and a map load does not, which is what makes a
+cache look safe here. Registering by name is a hash lookup on a shader that is
+already loaded, twice per blade per frame, only while a sabre is on screen.
+=================
+*/
+static void CL_SaberShaders( saber_colors_t color, qhandle_t *glow, qhandle_t *core )
 {
-	if ( cl_saberShadersReady ) {
-		return;
-	}
+	const int c = ( color < 0 || (size_t)color >= ARRAY_LEN( cl_saberColors ) )
+		? (int)SABER_BLUE : (int)color;
 
-	for ( size_t i = 0; i < ARRAY_LEN( cl_saberColors ); i++ ) {
-		cl_saberGlow[i] = re.RegisterShader(
-			va( "gfx/effects/sabers/%s_glow", cl_saberColors[i] ) );
-		cl_saberCore[i] = re.RegisterShader(
-			va( "gfx/effects/sabers/%s_line", cl_saberColors[i] ) );
-	}
-
-	cl_saberShadersReady = qtrue;
+	*glow = re.RegisterShader( va( "gfx/effects/sabers/%s_glow", cl_saberColors[c] ) );
+	*core = re.RegisterShader( va( "gfx/effects/sabers/%s_line", cl_saberColors[c] ) );
 }
 
 void CL_SaberRendererLost( void )
 {
-	// Handles, and a handle does not survive the renderer that issued it. The
-	// cursor taught this lesson once already: registered before a map load and
-	// drawn after it, it came out as whatever texture took the slot.
-	memset( cl_saberGlow, 0, sizeof( cl_saberGlow ) );
-	memset( cl_saberCore, 0, sizeof( cl_saberCore ) );
-
-	cl_saberShadersReady = qfalse;
+	// Nothing to drop: the shaders are asked for by name every time they are
+	// drawn, for the reason above. Kept as an entry point because the client
+	// calls it beside the other two and an empty one here is cheaper than a
+	// reader wondering why the sabre is missing from that list.
 }
 
 /*
@@ -493,10 +502,9 @@ static void CL_SaberDoBlade( const vec3_t origin, const vec3_t dir,
 		return;
 	}
 
-	CL_SaberEnsureShaders();
+	qhandle_t glow, core;
 
-	const int c = ( color < 0 || (size_t)color >= ARRAY_LEN( cl_saberColors ) )
-		? (int)SABER_BLUE : (int)color;
+	CL_SaberShaders( color, &glow, &core );
 
 	memset( &saber, 0, sizeof( saber ) );
 
@@ -510,7 +518,7 @@ static void CL_SaberDoBlade( const vec3_t origin, const vec3_t dir,
 	VectorCopy( dir, saber.axis[0] );
 
 	saber.reType = RT_SABER_GLOW;
-	saber.customShader = cl_saberGlow[c];
+	saber.customShader = glow;
 	saber.shaderRGBA[0] = saber.shaderRGBA[1] = 0xff;
 	saber.shaderRGBA[2] = saber.shaderRGBA[3] = 0xff;
 
@@ -523,7 +531,7 @@ static void CL_SaberDoBlade( const vec3_t origin, const vec3_t dir,
 	VectorMA( origin, -1.0f, dir, saber.oldorigin );
 
 	saber.reType = RT_LINE;
-	saber.customShader = cl_saberCore[c];
+	saber.customShader = core;
 	saber.radius = ( radius / 3.0f ) + Q_flrand( -1.0f, 1.0f ) * radiusRange;
 
 	re.AddRefEntityToScene( &saber );
@@ -777,6 +785,7 @@ void CL_SaberDrawBlades( CGhoul2Info_v &ghoul2, int saberModel,
 	}
 
 	const int blades = CL_SaberNumBlades( saberName );
+
 
 	for ( int i = 0; i < blades; i++ ) {
 		if ( !CL_SaberBladeShown( saberName, i ) ) {

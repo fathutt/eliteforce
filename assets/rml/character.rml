@@ -17,10 +17,10 @@
 		div#frame
 		{
 			position: absolute;
-			left: 40dp;
-			top: 40dp;
-			width: 560dp;
-			height: 400dp;
+			left: 30dp;
+			top: 30dp;
+			width: 580dp;
+			height: 420dp;
 		}
 
 		div#title
@@ -30,21 +30,41 @@
 			margin-bottom: 8dp;
 		}
 
-		/* Four lists side by side and the man beside them. The widths are the
-		   only thing holding the columns apart, so they are stated once here
-		   rather than on every row the client builds. */
+		/* SIX COLUMNS AND ONE MAN. The widths hold the columns apart and are
+		   stated once here rather than on every row the client builds. */
 		div.column
 		{
 			position: absolute;
-			top: 36dp;
-			width: 110dp;
+			top: 34dp;
+			width: 88dp;
 			height: 300dp;
 		}
 
 		div#species	{ left: 0dp; }
-		div#heads	{ left: 116dp; }
-		div#torsos	{ left: 232dp; }
-		div#legs	{ left: 348dp; }
+		div#heads	{ left: 94dp; }
+		div#outfits	{ left: 188dp; }
+		div#tints	{ left: 282dp; }
+
+		/* The sabre, below the four that make the person. A rule that is
+		   fixed by a new game sits above the line and one that can be changed
+		   afterwards sits below it - see the note in the client. */
+		div#hilts
+		{
+			position: absolute;
+			left: 0dp;
+			top: 250dp;
+			width: 182dp;
+			height: 110dp;
+		}
+
+		div#blades
+		{
+			position: absolute;
+			left: 188dp;
+			top: 250dp;
+			width: 182dp;
+			height: 110dp;
+		}
 
 		div.heading
 		{
@@ -58,16 +78,26 @@
 			tab-index: auto;
 		}
 
-		/* The icon's size is stated here rather than taken from the file. The
-		   files are whatever an author shipped - vanilla's are 80 by 64 - and a
-		   list whose row height came from the picture would be a different
-		   list for every mod. */
-		div.opt img
+		/* A SQUARE OF THE COLOUR, where the row is a colour. The client writes
+		   the colour into the element's own style, because the set of them is
+		   whatever the file offers and a style sheet cannot have a rule per
+		   value. */
+		div.opt div.swatch
 		{
-			width: 20dp;
-			height: 16dp;
+			display: inline-block;
+			width: 22dp;
+			height: 12dp;
 			vertical-align: middle;
-			margin-right: 4dp;
+			border: 1dp #4a5560;
+		}
+
+		/* Colours are squares in a row rather than a list down the page: they
+		   are small and there are a lot of them. */
+		div#tints div.opt,
+		div#blades div.opt
+		{
+			display: inline-block;
+			padding: 2dp;
 		}
 
 		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
@@ -77,32 +107,30 @@
 		   keyboard and this follows the cvar. A screen where the two were the
 		   same could not show what you already are while you look at what you
 		   might be. */
-		div.opt.on		{ color: #66ccff; }
+		div.opt.on				{ color: #66ccff; }
+		div.opt.on div.swatch	{ border: 2dp #66ccff; }
 
 		/* NOT div#preview. <model> is our own tag and the selector has to
 		   match it, or the element gets no position, no size and no box - and
 		   an element with no box renders nothing at all, silently. */
 		#preview
 		{
-			/* TURNED BY DRAGGING. Without this RmlUi treats a press inside the
-			   element as a click and nothing else - the drag events never
-			   start. It is a property of the document rather than of the
-			   element's code so that a screen which does not want its preview
-			   turned simply does not say it. */
+			/* Turned by dragging, about the upright axis. Without this RmlUi
+			   reads a press inside as a click and the drag never starts. */
 			drag: drag;
 
 			position: absolute;
-			left: 464dp;
-			top: 36dp;
-			width: 96dp;
-			height: 300dp;
+			left: 380dp;
+			top: 20dp;
+			width: 200dp;
+			height: 360dp;
 		}
 
 		div#back
 		{
 			position: absolute;
 			left: 0dp;
-			top: 348dp;
+			top: 380dp;
 		}
 	</style>
 </head>
@@ -112,16 +140,29 @@
 		<div id="frame">
 			<div id="title">Character</div>
 
-			<!-- Four empty hosts. The client fills them from what is on the
-			     disk, and a document that names them is a document that wants
-			     them filled - the same rule the settings and controls screens
+			<!-- Six empty hosts. The client fills them from what is on the
+			     disk, and a document that names one is a document that wants
+			     it filled - the same rule the settings and controls screens
 			     follow. -->
 			<div class="column" id="species"><div class="heading">Model</div></div>
 			<div class="column" id="heads"><div class="heading">Head</div></div>
-			<div class="column" id="torsos"><div class="heading">Torso</div></div>
-			<div class="column" id="legs"><div class="heading">Legs</div></div>
+			<div class="column" id="outfits"><div class="heading">Clothes</div></div>
+			<div class="column" id="tints"><div class="heading">Colour</div></div>
 
-			<model id="preview"/>
+			<div id="hilts"><div class="heading">Hilt</div></div>
+			<div id="blades"><div class="heading">Blade</div></div>
+
+			<!-- ONE preview, and every column on this screen writes into it:
+			     the model, its head, its clothes, its colour, the hilt in its
+			     hand and the lit blade. Two previews side by side - a person
+			     in one and a hilt in the other - is what the old interface
+			     did, and it asks somebody to imagine the combination the
+			     screen could simply show.
+
+			     The bounds hold the blade as well as the man: a box drawn
+			     round the man alone puts the camera close enough that the
+			     blade leaves the element. -->
+			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
 
 			<div class="opt" id="back">Back</div>
 		</div>
