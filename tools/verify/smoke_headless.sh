@@ -1645,6 +1645,38 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "wait 10"
         echo "exitview"
         echo "wait 10"
+
+        # THE FORCE SCREEN, SPENDING ITS ONE POINT AND TAKING IT BACK.
+        #
+        # Here rather than in a lane of its own because the screen needs a
+        # RUNNING GAME: everything it shows comes through code/api/loadout.h,
+        # which answers nothing when there is no player, and this lane is
+        # already standing in a map.
+        #
+        # The point goes on Heal, which is force power nought and which the
+        # fixture player does not have - so the level moves from nought to one
+        # and the row's state moves from ordinary to taken. Then the second
+        # click, on Jump, has to be REFUSED, because one point is the whole
+        # rule this screen is a port of. Then the point comes back and the level
+        # is nought again.
+        #
+        # Four states in one walk, and none of the four is provable without the
+        # others: a screen that always allows would pass the first, a screen
+        # that never allows would pass the second, and a screen that allows once
+        # and cannot undo would pass both.
+        echo "set cl_rmlMenu rml/force.rml"
+        echo "wait 30"
+        echo "inspector_text force_0_level"
+        echo "inspector_click force_0"
+        echo "wait 20"
+        echo "inspector_text force_0_level"
+        echo "inspector_click force_1"
+        echo "wait 20"
+        echo "inspector_click force_undo"
+        echo "wait 20"
+        echo "inspector_text force_0_level"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
     } > "$RUN/base/jkx_gamecmd.cfg"
 
     INMAP_STEP+=( +exec jkx_gamecmd.cfg +wait 40 )
@@ -5840,6 +5872,41 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
 
     forbid 'Unknown command "entitylist"'
     forbid 'Unknown command "exitview"'
+
+    # THE FORCE SCREEN, FOUR STATES IN ONE WALK.
+    #
+    # The document exists and got its numbers from the game rather than showing
+    # a table of noughts - which is what a screen with no loadout behind it
+    # looks like, and is exactly what it looked like before code/api/loadout.h.
+    require 'RmlUi: showing rml/force.rml'
+    forbid 'there is no game running'
+
+    # THE NUMBER ON THE SCREEN MOVED, and it moved to what the game said.
+    #
+    # Two before the click and three after it - two because that is what this
+    # fixture's player starts Heal at, and the walk puts it back at the end, so
+    # the lane leaves the player as it found him. The pair is the measurement:
+    # a screen that always printed three would fail the first line and one that
+    # never rebuilt would fail the second.
+    require 'inspector_text: force_0_level says "2"'
+    require 'inspector_text: force_0_level says "3"'
+    require 'force: power 0 is level 3'
+
+    # And it was a raise rather than a refusal. Heal at three would take the
+    # ceiling branch instead, which prints its own line and would leave every
+    # other check here passing on a screen that did nothing.
+    forbid 'force: power 0 is already at'
+
+    # AND THE SECOND POINT IS REFUSED. One point per visit is the whole of the
+    # retail rule this is a port of, and without this line a screen that spends
+    # every click passes everything else here.
+    require 'force: the point is already spent'
+
+    # AND GIVEN BACK, which is the state that makes the refusal survivable.
+    require 'force: power 0 given back, level 2'
+
+    # Never the level Jump would be at if the refused click had gone through.
+    forbid 'force: power 1 is level'
 fi
 
 if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then

@@ -43,6 +43,7 @@ Foundation.
 #include "cl_binds.h"
 #include "cl_players.h"
 #include "cl_saber.h"
+#include "cl_loadout.h"
 
 // The camera question, from the save system: is the player watching rather than
 // playing. Declared rather than included - the server header is not the
@@ -1685,6 +1686,23 @@ static int CL_RmlCharacterTint( int species )
 	return -1;
 }
 
+// The Force screen, whose rows are answered in the activation function above
+// its own definition. Three is the retail ceiling for every power.
+#define UI_FORCE_MAX_LEVEL	3
+static void CL_RmlBuildForce( Rml::ElementDocument *doc );
+
+// WHICH POWER THIS VISIT'S POINT WENT ON, or minus one for none yet.
+//
+// Kept here and not read back out of ui_forcepower_inc, although that cvar is
+// written whenever this changes. The cvar's default is nought, and nought is
+// also the number of the first power - so a screen that read it would open
+// believing the point had already been spent on Heal. The old screen had the
+// same two: uiInfo.forcePowerUpdated is the live answer and the cvar is what
+// the SAVE carries. Two names for one idea is worth avoiding in general and is
+// right here, because they mean different things: one is "this visit" and the
+// other is "the last visit ever made".
+static int	rml_force_spent = -1;
+
 /*
 =================
 CL_RmlBuildCharacter
@@ -1831,6 +1849,95 @@ static qboolean CL_RmlActivate( const char *id )
 
 	if ( !strcmp( id, "back" ) ) {
 		CL_RmlBack();
+		return qtrue;
+	}
+
+	// A FORCE POWER, RAISED BY ONE - and only one per visit, which is the
+	// retail rule this screen is a port of. See CL_RmlBuildForce.
+	if ( !strncmp( id, "force_", 6 ) && isdigit( (unsigned char)id[6] ) ) {
+		const int	power = atoi( id + 6 );
+		loadout_t	loadout;
+
+		if ( power < 0 || power >= NUM_FORCE_POWERS ) {
+			return qtrue;
+		}
+
+		if ( !CL_LoadoutGet( &loadout ) ) {
+			Com_Printf( "force: no game is running\n" );
+			return qtrue;
+		}
+
+		// Three refusals, and each says which one it is. A row that does
+		// nothing and a row that does nothing FOR A REASON look the same on
+		// screen, and the reason is the whole of what this screen is about.
+		if ( rml_force_spent >= 0 ) {
+			Com_Printf( "force: the point is already spent\n" );
+			return qtrue;
+		}
+
+		if ( loadout.powerLevel[power] >= UI_FORCE_MAX_LEVEL ) {
+			Com_Printf( "force: power %i is already at %i\n", power,
+				UI_FORCE_MAX_LEVEL );
+			return qtrue;
+		}
+
+		loadout.powerLevel[power]++;
+
+		// KNOWN AND LEVEL ARE TWO THINGS. A power at level one that the player
+		// does not know is what every reader of the bit checks first, and it is
+		// the state the old screen could leave behind.
+		loadout.powersKnown |= ( 1 << power );
+
+		CL_LoadoutSet( &loadout );
+
+		rml_force_spent = power;
+		Cvar_Set( "ui_forcepower_inc", va( "%i", power ) );
+
+		// Read back rather than reported from what was sent: the game has the
+		// last word, and a screen that printed its intention would say the same
+		// thing whether or not anything arrived.
+		if ( CL_LoadoutGet( &loadout ) ) {
+			Com_Printf( "force: power %i is level %i\n", power,
+				loadout.powerLevel[power] );
+		}
+
+		CL_RmlBuildForce( rml_menu );
+		CL_RmlCollectRows( rml_menu );
+		return qtrue;
+	}
+
+	// AND GIVEN BACK. The point is one point until the screen is left, so
+	// changing your mind is part of the screen rather than a second screen.
+	if ( !strcmp( id, "force_undo" ) ) {
+		const int	power = rml_force_spent;
+		loadout_t	loadout;
+
+		if ( power < 0 || power >= NUM_FORCE_POWERS ) {
+			return qtrue;
+		}
+
+		if ( !CL_LoadoutGet( &loadout ) ) {
+			return qtrue;
+		}
+
+		if ( loadout.powerLevel[power] > 0 ) {
+			loadout.powerLevel[power]--;
+		}
+
+		if ( loadout.powerLevel[power] == 0 ) {
+			loadout.powersKnown &= ~( 1 << power );
+		}
+
+		CL_LoadoutSet( &loadout );
+
+		rml_force_spent = -1;
+		Cvar_Set( "ui_forcepower_inc", "-1" );
+
+		Com_Printf( "force: power %i given back, level %i\n", power,
+			loadout.powerLevel[power] );
+
+		CL_RmlBuildForce( rml_menu );
+		CL_RmlCollectRows( rml_menu );
 		return qtrue;
 	}
 
@@ -2703,6 +2810,90 @@ static qboolean CL_RmlBindKey( int key )
 	}
 
 	return qtrue;
+}
+
+/*
+=================
+CL_RmlBuildForce
+
+The Force powers and what they are at, for the screen that spends a point.
+
+PORTED AS IT WAS, deliberately. The retail rule is one point per visit: raise a
+power and every other row stops being a button until the point is taken back
+again. It is a strange rule - it is a menu that does one thing and then refuses
+to do anything else - but it is the rule the campaign was balanced against and
+the one the tier screens hand a point to. Making the screen reachable at any
+time with a pool of saved points is UI-63, and it is a change to the GAME rather
+than to this file.
+
+WHERE THE NUMBERS COME FROM: code/api/loadout.h, which exists precisely so that
+this screen does not do what the old one did - reach into svs.clients[0] and
+increment the player's power level from the other side of the interface.
+
+WHICH POWERS: whatever the document lists. A row is force_<n> where n is the
+engine's own force power number, so Outcast's document leaves out the five
+Academy added and neither side needs to know that the other did. The client
+fills in the level and the state; it does not decide the contents.
+
+THE SPENT POINT is remembered in ui_forcepower_inc, which is where the old
+screen kept it and which the save carries - see CL_CreateGameCvars. Minus one is
+"nothing spent yet", which is what FP_UPDATED_NONE meant.
+=================
+*/
+static void CL_RmlBuildForce( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "force" );
+
+	if ( !host ) {
+		return;
+	}
+
+	loadout_t loadout;
+
+	if ( !CL_LoadoutGet( &loadout ) ) {
+		// Said on the screen rather than left blank. This screen is reachable
+		// from the front end, where there is no player at all, and a list of
+		// powers all at nought would be a lie about a character who does not
+		// exist yet.
+		host->SetInnerRML( "<div id=\"noforce\">there is no game running</div>" );
+		return;
+	}
+
+	const int spent = rml_force_spent;
+
+	for ( int power = 0; power < NUM_FORCE_POWERS; power++ ) {
+		Rml::Element *row = doc->GetElementById( va( "force_%i", power ) );
+
+		if ( !row ) {
+			continue;
+		}
+
+		const int level = loadout.powerLevel[power];
+
+		CL_RmlSetText( doc, va( "force_%i_level", power ),
+			va( "%i", level ) );
+
+		// THREE CLASSES AND THEY ARE THREE DIFFERENT REASONS a row is not a
+		// button, which is why they are not one class called "off":
+		//
+		//   maxed - this power is already at three
+		//   spent - the point went somewhere else this visit
+		//   taken - the point went HERE, and this row is the one that can undo
+		//
+		// A style sheet that wants to draw all three the same can; one that
+		// wants to say why can too, and the person reading the screen is
+		// entitled to know which of the three it is.
+		row->SetClass( "maxed", level >= UI_FORCE_MAX_LEVEL );
+		row->SetClass( "spent", spent >= 0 && spent != power );
+		row->SetClass( "taken", spent == power );
+	}
+
+	// The row that gives it back, present only when there is something to give.
+	Rml::Element *undo = doc->GetElementById( "force_undo" );
+
+	if ( undo ) {
+		undo->SetClass( "empty", spent < 0 );
+	}
 }
 
 /*
@@ -4517,6 +4708,13 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildCharacter( rml_menu );
 	CL_RmlBuildFailure( rml_menu );
 	CL_RmlBuildError( rml_menu );
+
+	// A VISIT STARTS HERE. The point is one point per opening of the screen,
+	// so the memory of where it went is cleared when the screen opens and not
+	// when the engine starts - otherwise walking out and back in would be a
+	// screen that refuses to spend anything for the rest of the run.
+	rml_force_spent = -1;
+	CL_RmlBuildForce( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );
