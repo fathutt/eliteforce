@@ -3781,6 +3781,15 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
+        # THE DOORS, one live and one dead.
+        echo "set cl_rmlMenu rml/jkx_doors.rml"
+        echo "wait 40"
+        echo "inspector_rect goto_settings"
+        echo "inspector_rect goto_nowhere"
+        echo "wait 10"
+        echo "inspector_key escape"
+        echo "wait 20"
+
         # THE BLADE.
         echo "set cl_rmlMenu rml/jkx_saber.rml"
         echo "wait 40"
@@ -4160,6 +4169,41 @@ RMLEOF
 </rml>
 RMLEOF
 
+    # A DOOR IN A WALL, and the rule that takes it out.
+    #
+    # A goto_ row names a document, and a document a game does not have is a row
+    # that does nothing at all when it is clicked - the setting is written, no
+    # file loads, and the menu sits there. That is the least explicable way for
+    # a menu to be wrong, so the client removes such rows when the screen opens.
+    #
+    # Checked on a document of the bench's own rather than on a shipped one.
+    # The rule used to be watched through the appearance row, which existed in
+    # one game and not the other - and the moment both games got the screen the
+    # check became a check of nothing. A fixture that is one live door and one
+    # dead one cannot stop being that.
+    cat > "$RUN/base/rml/jkx_doors.rml" <<'RMLEOF'
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX doors</title>
+	<style>
+		body { width: 100%; height: 100%; font-family: ergoec; font-size: 14dp;
+		       color: #d8d8d8; background-color: #060a10; }
+		div.opt { padding: 1dp 4dp 1dp 4dp; tab-index: auto; }
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+	<div class="opt" id="goto_settings">A screen there is</div>
+	<div class="opt" id="goto_nowhere">A screen there is not</div>
+	<div class="opt" id="back">Back</div>
+</div>
+</div>
+</body>
+</rml>
+RMLEOF
+
     INSPECTOR_STEP=( +exec jkx_rmlsettings.cfg +wait 160 )
 
     # THE LOAD SCREEN, in the map, because that is where a saved game exists.
@@ -4244,6 +4288,16 @@ RMLEOF
         # a person who changes in the pause menu sees nothing until the next
         # level.
         if [ "$GAME_ID" = "ja" ]; then
+            # THROUGH THE DATAPAD, because that is where the row is now.
+            #
+            # Escape is the program - settings, saving, leaving - and the
+            # datapad is the person in the world. A row that changes how
+            # somebody looks belongs with the second, so the pause screen no
+            # longer has one and this walks the way a player would.
+            echo "inspector_key escape"
+            echo "wait 30"
+            echo "datapad"
+            echo "wait 40"
             echo "inspector_click goto_appearance"
             echo "wait 40"
             echo "inspector_rect outfits"
@@ -4264,6 +4318,10 @@ RMLEOF
         fi
 
         if [ "$GAME_ID" = "jo" ]; then
+            echo "inspector_key escape"
+            echo "wait 30"
+            echo "datapad"
+            echo "wait 40"
             echo "inspector_click goto_appearance"
             echo "wait 40"
             echo "inspector_rect blade_0"
@@ -6474,9 +6532,12 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # Both halves, because either alone passes on a broken rule: a client that
     # never pruned would give six everywhere, and one that pruned everything
     # would give five everywhere.
+    # THE PAUSE SCREEN IS THE PROGRAM'S, and it is the same in both games:
+    # resume, save, load, settings, and the two different ways out. Nothing on
+    # it is about the person in the world any more.
+    require 'RmlUi: showing rml/ingame.rml, 6 row(s)'
+
     if [ "$GAME_ID" = "jo" ]; then
-        require 'RmlUi: showing rml/ingame.rml, 6 row(s)'
-        forbid 'goto_appearance leads to'
 
         # THE SCREEN ITSELF, and it was reached by clicking the row.
         require 'inspector_rect: blade_0 at'
@@ -6519,12 +6580,6 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
 the preview is drawn from something other than the setting the row writes"
         fi
     else
-        # SIX rows now: Academy has an appearance screen of its own, so the
-        # pruning rule keeps the row in both games. What differs is what is
-        # BEHIND it, which is checked below rather than by counting rows.
-        require 'RmlUi: showing rml/ingame.rml, 6 row(s)'
-        forbid 'goto_appearance leads to'
-
         # THE PAUSE SCREEN IS NOT THE FULL ONE. Clothes, colour and blade are
         # there; the model column is not, and "no element" is the only way to
         # say that - a screen missing a column and a screen that never had one
@@ -7143,6 +7198,13 @@ angle is being kept somewhere shared instead of on the element"
     # pair of claims worth making: a blade whose colour came from a constant
     # would paint the second one green, and a reader that treated noBlade as
     # decoration would light the third.
+    # THE DEAD DOOR IS GONE AND THE LIVE ONE IS NOT. Both halves, because
+    # either alone passes on a broken rule: a client that never pruned keeps
+    # both, and one that pruned everything keeps neither.
+    require 'inspector_rect: goto_settings at'
+    require 'inspector_rect: no element "goto_nowhere"'
+    require 'RmlUi: goto_nowhere leads to rml/nowhere.rml, which is not there'
+
     require 'inspector_rect: sab_green at'
     require 'inspector_rect: sab_red at'
     require 'inspector_rect: sab_dark at'

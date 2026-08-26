@@ -141,6 +141,17 @@
 			     have four hosts and no tabs, and this code would not change. -->
 			<div id="datapad"></div>
 
+			<!-- APPEARANCE, and it is here rather than on the pause screen
+			     because of what the two screens are ABOUT. Escape is the
+			     program - settings, saving, leaving. This one is the person in
+			     the world: what he knows, what he carries, what he looks like.
+			     A row that changes how somebody looks belongs with the second.
+
+			     The row is not in every game and nothing here says which: the
+			     client takes out any goto_ row whose document is not there, so
+			     adding rml/<game>/appearance.rml is what makes it appear. -->
+			<div class="opt" id="goto_appearance">Appearance</div>
+
 			<div class="opt" id="back">Close</div>
 		</div>
 </div>

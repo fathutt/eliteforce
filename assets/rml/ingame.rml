@@ -60,14 +60,15 @@
 			<div class="opt" id="back">Resume</div>
 			<div class="opt" id="goto_save">Save game</div>
 			<div class="opt" id="goto_load">Load game</div>
-			<!-- APPEARANCE, and the row is not in every game.
-			     A screen only one game has would be a door in the other's
-			     wall, so the client takes out any goto_ row whose document is
-			     not there. Adding rml/<game>/appearance.rml is what makes this
-			     row appear; there is nothing here to keep in step. -->
-			<div class="opt" id="goto_appearance">Appearance</div>
 			<div class="opt" id="goto_settings">Settings</div>
+
+			<!-- TWO WAYS OUT, and they are different things.
+			     One leaves the game and stays in the program; the other leaves
+			     the program. A menu with only the first makes a person alt-tab
+			     and close a window, which is how a game gets closed without
+			     writing its config. -->
 			<div class="opt" id="disconnect">Quit to menu</div>
+			<div class="opt" id="quit">Quit to desktop</div>
 		</div>
 </div>
 </div>
