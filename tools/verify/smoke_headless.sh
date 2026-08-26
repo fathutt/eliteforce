@@ -631,18 +631,53 @@ for pid in $( pgrep -f "Xvfb $DISPLAY_NUM " 2>/dev/null || true ); do
     fi
 done
 
-Xvfb "$DISPLAY_NUM" -screen 0 ${JKX_SMOKE_SCREEN:-1280x720}x24 >/dev/null 2>&1 &
-XVFB_PID=$!
-sleep 2
+# AND A NUMBER THAT IS TAKEN IS ANSWERED WITH THE NEXT ONE.
+#
+# Every lane in local.sh names its own display, and the numbers repeat: run one
+# after another they never meet, so thirty lanes sharing a dozen numbers was
+# free. --jobs made "one after another" false. Six lanes of one sweep died in
+# two seconds each with "is another one already using it?" - not a defect in
+# anything they were testing, and indistinguishable from one in the log.
+#
+# Renumbering the lanes would work until somebody adds the thirty-first, and
+# offsetting by shard would work until two sweeps run at once. A display number
+# is not a fact about a lane; it is a free slot, and the way to get one is to
+# ask for it. Search downwards from the number the caller wanted, so the usual
+# case is still the number in the lane's own line and the log still reads the
+# way it always did.
+XVFB_PID=""
+xvfb_base="${DISPLAY_NUM#:}"
 
-# Did it actually start? Xvfb exits immediately if the display number is already
-# taken, and the run then attaches to whatever server is already there - at
-# whatever size that one was created with. What comes out is a frame of the
-# right content at the wrong geometry, so the checks that ask where something is
-# fail and the ones that ask whether it is there pass. That is a confusing way
-# to lose an afternoon, and it costs one line to rule out.
-if ! kill -0 "$XVFB_PID" 2>/dev/null; then
-    echo "Xvfb did not start on $DISPLAY_NUM - is another one already using it?" >&2
+for try in $( seq 0 39 ); do
+    candidate=":$(( xvfb_base - try ))"
+
+    if [ "$(( xvfb_base - try ))" -lt 10 ]; then
+        break
+    fi
+
+    Xvfb "$candidate" -screen 0 ${JKX_SMOKE_SCREEN:-1280x720}x24 >/dev/null 2>&1 &
+    pid=$!
+    sleep 2
+
+    # Did it actually start? Xvfb exits immediately if the display number is
+    # already taken, and the run would then attach to whatever server is already
+    # there - at whatever size that one was created with. What comes out is a
+    # frame of the right content at the wrong geometry, so the checks that ask
+    # where something is fail and the ones that ask whether it is there pass.
+    # That is a confusing way to lose an afternoon.
+    if kill -0 "$pid" 2>/dev/null; then
+        XVFB_PID="$pid"
+
+        if [ "$candidate" != "$DISPLAY_NUM" ]; then
+            echo "$DISPLAY_NUM was taken, this run is on $candidate" >&2
+            DISPLAY_NUM="$candidate"
+        fi
+        break
+    fi
+done
+
+if [ -z "$XVFB_PID" ]; then
+    echo "Xvfb did not start on $DISPLAY_NUM or on any display below it" >&2
     exit 2
 fi
 
