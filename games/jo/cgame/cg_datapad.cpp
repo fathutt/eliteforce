@@ -27,16 +27,31 @@ Foundation.
 #include "../game/objectives.h"
 #include "strip_objectives.h"
 
-extern const char *weaponDesc[13];
-extern const char *inventoryDesc[15];
-extern const char *forcepowerDesc[NUM_FORCE_POWERS];
-extern const char *forcepowerLvl1Desc[NUM_FORCE_POWERS];
-extern const char *forcepowerLvl2Desc[NUM_FORCE_POWERS];
-extern const char *forcepowerLvl3Desc[NUM_FORCE_POWERS];
+// DECLARED THE WAY THEY ARE DEFINED, and the two disagreed.
+//
+// C++ puts the type into the symbol name, so "extern const char *x[13]" and
+// "char *x[13]" are two different symbols and neither finds the other. The
+// link did not complain: a shared object is allowed to have undefined symbols
+// - they are meant to be resolved by whatever loads it - so the module built,
+// shipped, loaded, and would have died the first time the datapad's weapons
+// page was opened. MSVC has no such rule and said so at once, which is what
+// found this.
+//
+// The guard is in the link now (-Wl,--no-undefined on the game modules), so
+// the next one of these fails here rather than in somebody's hands.
+//
+// Outcast spells them without the const and Academy with it, which is the sort
+// of difference between the two trees that only a linker ever notices.
+extern char *weaponDesc[13];
+extern char *inventoryDesc[15];
+extern char *forcepowerDesc[NUM_FORCE_POWERS];
+extern char *forcepowerLvl1Desc[NUM_FORCE_POWERS];
+extern char *forcepowerLvl2Desc[NUM_FORCE_POWERS];
+extern char *forcepowerLvl3Desc[NUM_FORCE_POWERS];
 extern int	showDataPadPowers[MAX_DPSHOWPOWERS];
 extern const char *CG_ForcePowerIcon( int power );
 extern const char *CG_InventoryIcon( int slot );
-extern qboolean CG_WeaponCheck( int weaponIndex );
+extern int CG_WeaponCheck( int weaponIndex );
 
 void CG_GetDatapadState( datapadState_t *out );
 
@@ -171,7 +186,12 @@ void CG_GetDatapadState( datapadState_t *out )
 
 		CG_DatapadEntry( &out->weapons[out->weaponCount++], i, 1,
 			cg.snap->ps.ammo[weaponData[i].ammoIndex],
-			CG_WeaponCheck( i ), weaponData[i].weaponIcon,
+			// The definition returns int and this wants a qboolean, which
+			// is the mismatch that hid the symbol in the first place. Made
+			// explicit rather than papered over: the function answers "can
+			// this weapon be used", and anything other than nought is yes.
+			CG_WeaponCheck( i ) ? qtrue : qfalse,
+			weaponData[i].weaponIcon,
 			( i - 1 < 13 ) ? va( "INGAME_%s", weaponDesc[i - 1] ) : NULL,
 			NULL );
 	}

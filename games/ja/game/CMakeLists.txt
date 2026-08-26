@@ -424,3 +424,24 @@ set_target_properties(${JAGame} PROPERTIES PROJECT_LABEL "Jedi Academy Game Libr
 if(JAGameLibraries)
 	target_link_libraries(${JAGame} ${JAGameLibraries})
 endif(JAGameLibraries)
+
+# NOTHING UNDEFINED, and it is the linker that has to say so.
+#
+# A shared object may have undefined symbols by design - they are meant to be
+# resolved by whatever loads it - so a declaration that disagrees with its
+# definition links cleanly here and dies the first time the code runs. That is
+# what happened to the datapad: "extern const char *weaponDesc[13]" against a
+# definition of "char *weaponDesc[13]" is two symbols in C++, and the module
+# built, shipped and would have died on the weapons page. MSVC has no such rule
+# and found it in one link.
+#
+# The game modules take everything they need through a struct handed to them at
+# startup, so they genuinely have nothing to resolve later. Saying that out loud
+# turns a whole class of mistake into a build failure.
+if(NOT MSVC)
+	if(APPLE)
+		target_link_options(${JAGame} PRIVATE "-Wl,-undefined,error")
+	else()
+		target_link_options(${JAGame} PRIVATE "-Wl,--no-undefined")
+	endif()
+endif()
