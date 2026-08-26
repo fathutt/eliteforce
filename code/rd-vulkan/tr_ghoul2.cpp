@@ -169,6 +169,7 @@ const static mdxaBone_t		identityMatrix =
 // I hate doing this, but this is the simplest way to get this into the routines it needs to be
 mdxaBone_t		worldMatrix;
 mdxaBone_t		worldMatrixInv;
+int				jkx_probe_ent = -1;	// TEMPORARY probe for FIX-26
 #ifdef _G2_GORE
 qhandle_t		goreShader=-1;
 #endif
@@ -2567,6 +2568,19 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
 #endif
 			newSurf->boneCache = RS.boneCache;
 			R_AddDrawSurf( (surfaceType_t *)newSurf, entityNum, (shader_t *)shader, RS.fogNum, cubemapIndex );
+
+			// TEMPORARY probe for FIX-26.
+			{
+				extern int jkx_probe_ent;
+				if ( entityNum == jkx_probe_ent ) {
+					CL_RefPrintf( PRINT_ALL, "   surf %i \"%s\" lod %i idx %i vtx %i vbo %i shader \"%s\"\n",
+						RS.surfaceNum, surfInfo->name, RS.lod,
+						newSurf->vboMesh ? newSurf->vboMesh->numIndexes : -1,
+						newSurf->vboMesh ? newSurf->vboMesh->numVertexes : -1,
+						newSurf->vboMesh ? ( newSurf->vboMesh->vbo ? 1 : 0 ) : -1,
+						shader ? shader->name : "(null)" );
+				}
+			}
 			tr.needScreenMap |= shader->hasScreenMap;
 
 #ifdef _G2_GORE
@@ -3354,6 +3368,40 @@ void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 	G2_Sort_Models(ghoul2, modelList, ARRAY_LEN(modelList), &modelCount);
 	assert(modelList[255]==548);
 
+	// TEMPORARY probe for FIX-26.
+	jkx_probe_ent = -1;
+	{
+		static int g2said[1024];
+		if ( entityNum >= 0 && entityNum < 1024 && g2said[entityNum] != tr.refdef.time / 4000 ) {
+			g2said[entityNum] = tr.refdef.time / 4000;
+			CL_RefPrintf( PRINT_ALL, "g2ent %i size %i cull %i personal %i count %i lodbias %i rfx %x\n",
+				entityNum, (int)ghoul2.size(), cull, (int)personalModel, modelCount,
+				ghoul2.size() ? ghoul2[0].mLodBias : -1, ent->e.renderfx );
+			jkx_probe_ent = entityNum;
+			CL_RefPrintf( PRINT_ALL, "   light calc %i ambient %.0f %.0f %.0f directed %.0f %.0f %.0f\n",
+				(int)ent->lightingCalculated,
+				ent->ambientLight[0], ent->ambientLight[1], ent->ambientLight[2],
+				ent->directedLight[0], ent->directedLight[1], ent->directedLight[2] );
+			CL_RefPrintf( PRINT_ALL, "   origin %.0f %.0f %.0f scale %.2f %.2f %.2f radius %.1f\n",
+				ent->e.origin[0], ent->e.origin[1], ent->e.origin[2],
+				ent->e.modelScale[0], ent->e.modelScale[1], ent->e.modelScale[2],
+				ent->e.radius );
+			CL_RefPrintf( PRINT_ALL, "   uboOffset %i model \"%s\" anim \"%s\" animOff %i bones %i\n",
+				ghoul2.size() && ghoul2[0].mBoneCache ? (int)ghoul2[0].mBoneCache->uboOffset : -1,
+				ghoul2.size() ? ghoul2[0].mFileName : "",
+				ghoul2.size() && ghoul2[0].animModel ? ghoul2[0].animModel->name : "(none)",
+				ghoul2.size() ? ghoul2[0].animModelIndexOffset : -1,
+				ghoul2.size() && ghoul2[0].mBoneCache ? (int)ghoul2[0].mBoneCache->mBones.size() : -1 );
+			for ( int q = 0; q < modelCount; q++ ) {
+				const int m = modelList[q];
+				CL_RefPrintf( PRINT_ALL, "   slot %i model %i valid %i flags %x boltlink %i skin %i surfroot %i\n",
+					q, m, (int)ghoul2[m].mValid, ghoul2[m].mFlags,
+					ghoul2[m].mModelBoltLink, ghoul2[m].mCustomSkin,
+					ghoul2[m].mSurfaceRoot );
+			}
+		}
+	}
+
 #ifdef _G2_GORE
 	if (goreShader == -1)
 	{
@@ -3637,11 +3685,34 @@ void RB_TransformBones( const trRefEntity_t *ent, const trRefdef_t *refdef )
 		mat3x4_t *dst = (mat3x4_t *)vk_reserve_uniform( boneSize, &bc->uboOffset);
 
 		if (!dst)
+		{
+			// TEMPORARY probe for FIX-26.
+			static int saidres = 0;
+			if ( saidres != tr.refdef.time / 2000 ) {
+				saidres = tr.refdef.time / 2000;
+				CL_RefPrintf( PRINT_ALL, "bones: no room for %i byte(s) at offset %i of %i\n",
+					(int)boneSize, (int)vk.cmd->vertex_buffer_offset, (int)vk.geometry_buffer_size );
+			}
 			return;
+		}
 
 		for ( size_t bone = 0, count = bc->mBones.size(); bone < count; ++bone ) {
 			const mdxaBone_t &b = bc->EvalRender(bone);
 			Com_Memcpy( dst + bone, b.matrix, sizeof(mat3x4_t) );
+		}
+
+		// TEMPORARY probe for FIX-26.
+		{
+			static int saidbn = 0;
+			if ( strstr( g2Info.mFileName, "rosh_penin" ) && saidbn != refdef->time / 2000 ) {
+				saidbn = refdef->time / 2000;
+				const mdxaBone_t &b0 = bc->EvalRender( 0 );
+				CL_RefPrintf( PRINT_ALL, "bones rosh: off %u count %i b0 %.2f %.2f %.2f | %.2f %.2f %.2f | %.2f %.2f %.2f\n",
+					bc->uboOffset, (int)bc->mBones.size(),
+					b0.matrix[0][0], b0.matrix[0][1], b0.matrix[0][2],
+					b0.matrix[1][0], b0.matrix[1][1], b0.matrix[1][2],
+					b0.matrix[0][3], b0.matrix[1][3], b0.matrix[2][3] );
+			}
 		}
 
 		//bc->uboGPUFrame = currentFrameNum;
@@ -3657,6 +3728,16 @@ uint32_t RB_GetBoneUboOffset( CRenderableSurface *surf )
 //It provides a pretty significant performance increase over the existing one.
 void RB_SurfaceGhoul( CRenderableSurface *surf )
 {	
+	// TEMPORARY probe for FIX-26.
+	{
+		static int saidbe = 0;
+		if ( tess.shader && strstr( tess.shader->name, "rosh_penin" ) && saidbe != backEnd.refdef.time / 2000 ) {
+			saidbe = backEnd.refdef.time / 2000;
+			CL_RefPrintf( PRINT_ALL, "backend: rosh surface reached, mesh %p ubo %u\n",
+				(void *)surf->vboMesh, RB_GetBoneUboOffset( surf ) );
+		}
+	}
+
 	if ( surf->vboMesh == NULL )
 		return;
 
@@ -3703,7 +3784,8 @@ void RB_SurfaceGhoul( CRenderableSurface *surf )
 	firstIndexOffset = BUFFER_OFFSET( indexOffset );
 	lastIndexOffset = BUFFER_OFFSET( indexOffset + numIndexes );
 
-	//if (r_mergeMultidraws->integer)
+	// TEMPORARY probe for FIX-26: no merging at all.
+	if ( 0 )
 	{
 		i = 0;
 

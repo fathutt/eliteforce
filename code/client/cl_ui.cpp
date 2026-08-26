@@ -242,6 +242,73 @@ static const char *UI_SP_GetStringTextString( const char *Reference )
 	return SE_GetString( Reference );
 }
 
+// THE CVARS THE OLD INTERFACE CREATED, AND WHY THEY ARE NOT ITS BUSINESS.
+//
+// UI_Init made twenty-eight of these at start-up and nothing about them is
+// about drawing. Half are gameplay settings that cgame reads
+// (cg_shadows, cg_marks, the bob and pitch pair, g_dismemberment), and the
+// other half are SAVE STATE: everything marked CVAR_SAVEGAME is written into
+// every save and read back out of it, so a save made by this build cannot be
+// loaded by a build where the name does not exist. That is the whole reason
+// this block moves rather than dies with the screens: deleting code/ui with
+// these still in it would silently break every existing save.
+//
+// CVAR_ROM on the tier and objective counters is deliberate and is not ours:
+// the game writes them through Cvar_Set, which ignores ROM, and nothing else
+// may. Kept exactly as it was.
+//
+// Created BEFORE the interface starts, because that is when they were created
+// before and because _UI_Init reads some of them on its way up. Cvar_Register
+// on a name that already exists keeps the value and adds the flags, so the
+// order costs nothing while both exist.
+static void CL_CreateGameCvars( void )
+{
+	Cvar_Register( NULL, "cg_drawCrosshair", "1", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_marks", "1", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "s_language", "english", CVAR_ARCHIVE | CVAR_NORESTART );
+
+	// Academy's own settings. Outcast creates none of them, and creating them
+	// there would put a dozen names in its config that nothing reads.
+	if ( Com_IsOutcast() ) {
+		return;
+	}
+
+	Cvar_Register( NULL, "g_char_model",        "jedi_tf",  CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_char_skin_head",    "head_a1",  CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_char_skin_torso",   "torso_a1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_char_skin_legs",    "lower_a1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_char_color_red",    "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_char_color_green",  "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_char_color_blue",   "255",      CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_saber_type",        "single",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_saber",             "single_1", CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_saber2",            "",         CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_saber_color",       "yellow",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "g_saber2_color",      "yellow",   CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART );
+
+	Cvar_Register( NULL, "ui_forcepower_inc",         "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "tier_storyinfo",            "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "tiers_complete",            "",  CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "ui_prisonerobj_currtotal",  "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
+	Cvar_Register( NULL, "ui_prisonerobj_mintotal",   "0", CVAR_ROM|CVAR_SAVEGAME|CVAR_NORESTART );
+
+	// 0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head
+	Cvar_Register( NULL, "g_dismemberment", "3", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_gunAutoFirst", "1", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_crosshairIdentifyTarget", "1", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "g_subtitles", "0", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "d_slowmodeath", "3", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_shadows", "1", CVAR_ARCHIVE );
+
+	Cvar_Register( NULL, "cg_runpitch", "0.002", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_runroll",  "0.005", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_bobup",    "0.005", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_bobpitch", "0.002", CVAR_ARCHIVE );
+	Cvar_Register( NULL, "cg_bobroll",  "0.002", CVAR_ARCHIVE );
+
+	Cvar_Register( NULL, "ui_disableWeaponSway", "0", CVAR_ARCHIVE );
+}
+
 /*
 ====================
 CL_InitUI
@@ -249,6 +316,9 @@ CL_InitUI
 */
 void CL_InitUI( void ) {
 	uiimport_t	uii;
+
+	CL_CreateGameCvars();
+
 
 	memset( &uii, 0, sizeof( uii ) );
 

@@ -71,6 +71,9 @@ jobs:
       - name: A pointer into a cvar does not outlive Cvar_Set
         run: python3 tools/ci/check_cvar_strings.py .
 
+      - name: A save is a promise about a set of cvar names
+        run: python3 tools/ci/check_savegame_cvars.py
+
       - name: Every local lane runs in CI too
         run: python3 tools/ci/check_lanes.py
 
