@@ -3287,6 +3287,32 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 180"
         echo "inspector_style body opacity"
 
+        # CLOSED AND ASKED FOR AGAIN WHILE IT IS STILL GOING, which is what
+        # leaving a game does.
+        #
+        # Disconnecting clears the setting; the client's own "force the menu up"
+        # sets it back to the front screen on the very next frame, and that
+        # frame is inside the fade. So the request arrives while the document it
+        # names is still on screen fading out.
+        #
+        # It was dropped. The client kept the name of the screen that was
+        # leaving and compared the request against it - "that is already up, do
+        # nothing" - so the fade ended with nothing on screen and nothing that
+        # would ever put anything there. What the player saw was the bare
+        # console, because a disconnected client with no interface draws it full
+        # screen. Reported as "quitting to the menu drops you into the old
+        # console", and reproduced here in three lines.
+        #
+        # FIVE FRAMES, not more: the request has to land inside the fade, and
+        # the fade is 1600 milliseconds at this point precisely so that a slow
+        # frame cannot push it out the other side.
+        echo "set cl_rmlMenu \"\""
+        echo "wait 5"
+        echo "set cl_rmlMenu rml/main.rml"
+        echo "wait 260"
+        echo "inspector_rect goto_settings"
+        echo "wait 10"
+
         # WHICH main.rml. One binary runs two games whose menus differ, and the
         # document is chosen by the file that exists: rml/<game>/main.rml if
         # there is one, rml/main.rml otherwise.
@@ -6240,6 +6266,20 @@ change, or something outside it did"
         require 'RmlUi: showing rml/main.rml, 4 row(s)'
     else
         require 'RmlUi: showing rml/main.rml, 5 row(s)'
+    fi
+
+    # THE FRONT SCREEN CAME BACK after being closed and asked for again inside
+    # its own fade.
+    #
+    # Counted rather than required, because "showing rml/main.rml" is in the log
+    # from the first time it opened - a check that merely found the line would
+    # pass on a client that never reopened it at all. Twice is the claim.
+    SHOWN=$( grep -c 'RmlUi: showing rml/main.rml' "$RUN/run.log" )
+
+    if [ "$SHOWN" -lt 2 ]; then
+        report "the front screen was shown $SHOWN time(s): closed and asked for \
+again while it was still fading out, it never came back - which is the state a \
+player reaches by leaving a game, and what they see then is the bare console"
     fi
 
     SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_main.tga"

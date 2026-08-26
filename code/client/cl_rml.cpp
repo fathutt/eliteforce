@@ -4026,6 +4026,25 @@ static void CL_RmlMenu( void )
 		rml_menu_options = qfalse;
 		rml_menu_row = -1;
 		rml_bindWait = -1;
+
+		// AND THE NAME GOES WITH IT, because the name says what is UP and from
+		// this line nothing is.
+		//
+		// Left set, the check above - "the document asked for is the one
+		// already here, do nothing" - answers YES for a screen that has just
+		// been closed. So a request for the SAME document while it is fading
+		// out is dropped, and the fade ends with nothing on screen and nothing
+		// that will ever put anything there.
+		//
+		// That is not a corner. It is what leaving a game does: disconnecting
+		// clears the setting, the client's own "force the menu up" sets it back
+		// to the front screen on the very next frame - while the fade is still
+		// running - and the front screen never returns. What the player sees is
+		// the bare console, because a disconnected client with no interface
+		// draws it full screen. Reported as "quitting to the menu drops you
+		// into the old console".
+		rml_menu_name[0] = '\0';
+
 		return;
 	}
 
