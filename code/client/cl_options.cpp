@@ -469,7 +469,16 @@ qboolean UI_OptionStep( const uiOption_t *opt, int direction )
 		return qfalse;
 	}
 
-	const char *current = Cvar_VariableString( opt->cvar );
+	// COPIED, and this is not tidiness. Cvar_VariableString hands back a
+	// pointer to the cvar's OWN string, and Cvar_Set frees that string and puts
+	// a new one in its place - so by the line below the pointer is into freed
+	// memory and the print shows whatever has landed in that block of the heap
+	// since. Reported from the outside as "pressing the same option several
+	// times prints random descriptions", which is exactly what a busier heap
+	// looks like from a use-after-free.
+	char current[MAX_CVAR_VALUE_STRING];
+
+	Q_strncpyz( current, Cvar_VariableString( opt->cvar ), sizeof( current ) );
 
 	Cvar_Set( opt->cvar, word );
 
@@ -485,9 +494,13 @@ void UI_OptionCycle( const uiOption_t *opt )
 		return;
 	}
 
-	const char	*current = Cvar_VariableString( opt->cvar );
+	// Copied for the reason spelled out in UI_OptionStep: the string this
+	// points at is freed by the Cvar_Set below.
+	char		current[MAX_CVAR_VALUE_STRING];
 	char		value[64];
 	char		next[64];
+
+	Q_strncpyz( current, Cvar_VariableString( opt->cvar ), sizeof( current ) );
 
 	// The first value, kept, because a cycle that has run off the end starts
 	// again - and so does one whose current value is not in the list at all,

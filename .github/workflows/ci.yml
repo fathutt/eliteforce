@@ -68,6 +68,9 @@ jobs:
       - name: Diagnostics the user can actually see
         run: python3 tools/ci/check_diagnostics.py .
 
+      - name: A pointer into a cvar does not outlive Cvar_Set
+        run: python3 tools/ci/check_cvar_strings.py .
+
       - name: Every local lane runs in CI too
         run: python3 tools/ci/check_lanes.py
 

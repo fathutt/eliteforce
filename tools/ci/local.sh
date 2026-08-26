@@ -267,6 +267,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_strings.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_lanes.py" &&
 
     # Every Vulkan object the renderer creates, against something that destroys

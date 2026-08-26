@@ -3516,6 +3516,31 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_click more_r_shadowMapPCF"
         echo "wait 20"
 
+        # THE SAME ARROW SEVERAL TIMES, and what is checked is the CHAIN.
+        #
+        # Each step prints where the setting came from and where it went, so
+        # four steps up from nought have to read 0->1, 1->2, 2->3, 3->4: every
+        # "from" is the previous "to". That is a different claim from "the
+        # setting changed", and it is the one that catches a defect a single
+        # step cannot show.
+        #
+        # It found one. The line printed the value from a pointer that
+        # Cvar_VariableString returns straight into the cvar's own string, and
+        # Cvar_Set frees that string before the print - so the "from" was read
+        # out of freed memory. Reported from the outside as "pressing the same
+        # option several times prints random descriptions", which is what a
+        # busier heap looks like from a use-after-free. Nothing here would have
+        # noticed: every check asked about ONE step, and one step is right often
+        # enough that a freed block usually still holds the old text.
+        echo "inspector_click less_r_shadowMapPCF"
+        echo "wait 10"
+        echo "inspector_click more_r_shadowMapPCF"
+        echo "wait 10"
+        echo "inspector_click more_r_shadowMapPCF"
+        echo "wait 10"
+        echo "inspector_click more_r_shadowMapPCF"
+        echo "wait 20"
+
         # AND THE KEYBOARD DOES THE SAME THING TO THE SAME ROW.
         #
         # Left and right on the focused row are the rule that matters more than
@@ -6486,6 +6511,15 @@ looks like a control that has broken"
     # not be, and a control that did nothing at all would fail the first.
     require 'inspector: r_shadowMapPCF 0 -> 1'
     forbid 'inspector: r_shadowMapPCF 0 -> 4'
+
+    # AND THE CHAIN HOLDS OVER FOUR STEPS. Every "from" is the previous "to",
+    # which is what a setting that remembers where it was looks like - and what
+    # a value read out of freed memory does not.
+    # The values are "0 1 2 4" and not "0 1 2 3": the setting is a number of
+    # samples, so three steps from nought is 4 rather than 3. Written out
+    # because a chain check reads like arithmetic and this one is not.
+    require 'inspector: r_shadowMapPCF 1 -> 2'
+    require 'inspector: r_shadowMapPCF 2 -> 4'
 
     # The keyboard on the same row, going the other way, and stopping for the
     # same reason: left at the first value has nowhere to go.
