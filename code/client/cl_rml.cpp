@@ -1650,11 +1650,13 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 		// A STEPPER, and both arrows carry the cvar so a click knows which row
 		// and which direction without the listener walking the tree.
 		//
-		// UI_CONTROL_LIST lands here too, deliberately. Nothing in the table
-		// has more than five values, so a list that opens has no user yet and
-		// building one now would be building it against no requirement. The
-		// kind exists so the first setting that needs one arrives to a decision
-		// already made rather than to a fork.
+		// UI_CONTROL_LIST lands here too, deliberately, and it has a user now:
+		// the sabre colour is six values. A stepper shows one of them at a
+		// time, and for six things that each have a NAME that reads no worse
+		// than three - what a list would buy is seeing them all at once, which
+		// matters for twenty resolutions and not for six colours. So the kind
+		// still exists for the setting that will really need one, and building
+		// it now would be building it against no requirement.
 		html += Rml::String( "<div class=\"opt stepper\" id=\"opt_" ) + opt->cvar + "\">" +
 			name +
 			"<span class=\"step\" id=\"less_" + opt->cvar + "\">&lt;</span>"

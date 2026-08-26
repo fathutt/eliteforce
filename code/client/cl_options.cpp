@@ -60,6 +60,22 @@ static const uiOption_t ui_options[] = {
 	// them. It goes away with the old menu, and so does this row.
 	{ "cl_rmlEscape",		"new menu",			"0 1",			"off on",
 		"Interface",	qfalse },
+	// THE ONE SETTING HERE THAT IS NOT ABOUT THE PICTURE.
+	//
+	// Outcast has had a saber colour since 2002 and no way to choose it; the
+	// spawn read blue out of the source. Academy's belongs on the sabre screen,
+	// which is not written yet, and until it is this row is where both games
+	// have one. The values ARE their own names, which is why the last two
+	// columns say the same words: a colour is a word, not a number with a word
+	// beside it.
+	//
+	// Not latched. The blade follows this while the game is running - the game
+	// watches the modification count - so a restart would be the wrong thing to
+	// promise.
+	{ "g_saber_color",		"sabre colour",
+		"red orange yellow green blue purple",
+		"red orange yellow green blue purple",
+		"Gameplay",		qfalse },
 	{ "r_normalMapping",	"normal maps",		"0 1",			"off on",
 		"Textures",		qtrue },
 	{ "r_specularMapping",	"specular maps",	"0 1",			"off on",
@@ -400,10 +416,10 @@ uiControl_t UI_OptionControl( const uiOption_t *opt )
 	}
 
 	// FIVE, and the number is where a row of arrows stops being readable rather
-	// than a limit of anything. Nothing in the table needs a list yet - the
-	// longest is five - so UI_CONTROL_LIST is a shape with no user, named here
-	// because the first setting that needs one should not also have to invent
-	// the rule.
+	// than a limit of anything. The sabre colour has six and so is the first
+	// setting to answer LIST - which the screen draws as a stepper anyway, on
+	// purpose and with the reason written where it does it. So the kind is
+	// still a shape with no user of its own, and a six-colour row works today.
 	return ( count > 5 ) ? UI_CONTROL_LIST : UI_CONTROL_STEPPER;
 }
 

@@ -3449,6 +3449,16 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # the left one is drawn dead and the right one is not, and that
         # difference is the VISIBLE half of clamping - without it a stepper that
         # has stopped looks like a control that has broken.
+        # SIX NAMED VALUES STILL GET A STEPPER, which is the rule that moved.
+        #
+        # The cut used to be "more than five is a list"; it is now about whether
+        # the values have names, because a stepper shows one at a time and a
+        # name says what it is while a bare number does not. The sabre colour is
+        # the first setting with six of anything, and asking for its right-hand
+        # arrow is how a document says which control it got: a list has no
+        # arrows to report.
+        echo "inspector_rect more_g_saber_color"
+
         echo "inspector_rect less_r_shadowMapPCF"
         echo "inspector_rect more_r_shadowMapPCF"
         echo "screenshot_tga jkx_set_ends"
@@ -5760,7 +5770,7 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Nineteen rows: seventeen settings, the debug view among them, plus
+    # Twenty rows: eighteen settings, the debug view among them, plus
     # Controls and Back. The count is the cheap half of "the screen was
     # assembled": a document whose list never got filled still shows, and still
     # draws its title.
@@ -5769,7 +5779,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # document, and it is meant to: this lane failing on a new setting is the
     # lane noticing that the screen is built from the table rather than from a
     # copy of it.
-    require 'RmlUi: showing rml/settings.rml, 19 row(s), 17 setting(s)'
+    require 'RmlUi: showing rml/settings.rml, 20 row(s), 18 setting(s)'
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows
@@ -6038,6 +6048,12 @@ same - the one with nowhere to go is not dead, so a control that has stopped \
 looks like a control that has broken"
         fi
     fi
+
+    # AND THE SABRE COLOUR IS ONE OF THEM. Six values, each with a name, and it
+    # reports a stepper's arrow - see the note beside the request. The rule this
+    # pins is in cl_options.h and it is the reason a screen can offer a choice
+    # of six colours at all.
+    require 'inspector_rect: more_g_saber_color at'
 
     # THE STEPPER REFUSED TO WRAP.
     #
