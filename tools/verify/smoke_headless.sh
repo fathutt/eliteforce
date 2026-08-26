@@ -3862,6 +3862,40 @@ RMLEOF
         echo "wait 30"
         echo "inspector_key escape"
         echo "wait 30"
+        # AND THE SCREEN THE GAME PUTS UP WHEN YOU DIE - in Academy only.
+        #
+        # Every other screen in this interface is reached by a key or a row.
+        # This one arrives from the GAME MODULE, through the same
+        # CG_UI_SETACTIVE_MENU the old interface answered - so what is being
+        # checked is the seam as much as the screen: a name the new interface
+        # has a document for is answered by it, and one it does not still falls
+        # through to the old one.
+        #
+        # OUTCAST HAS NO SUCH SCREEN. Its CG_MissionFailed draws the words
+        # itself with font calls and never asks for a menu, which is the sort of
+        # difference between the two games that only turns up when a check is
+        # written: this one was, and the Outcast lane failed on it.
+        #
+        # Killed rather than hurt, because the screen waits for the death to
+        # finish. A LONG WAIT, and it is measured rather than generous: the game
+        # sets missionStatusDeadTime a second past the death, but the death is
+        # an animation the player has to finish falling through, and from the
+        # kill to the document was eleven seconds here. The first version waited
+        # four and asked an empty screen what it said.
+        #
+        # The reason arrives in a cvar as a string-package KEY with an at-sign
+        # on the front, and the screen has to look the key up - a screen that
+        # printed the key would look right enough to ship.
+        if [ "$GAME_ID" = "ja" ]; then
+            echo "kill"
+            echo "wait 400"
+            echo "inspector_text reason"
+            echo "inspector_rect goto_load"
+            echo "wait 20"
+            echo "set cl_rmlMenu \"\""
+            echo "wait 20"
+        fi
+
         echo "set cl_rmlEscape 0"
         echo "wait 20"
 
@@ -6175,6 +6209,18 @@ it is permanently dimmer than it was drawn to be"
     require 'mouse: a document has it, pointer wanted: yes'
     require 'mouse: the old interface has it, pointer wanted: yes'
     require 'mouse: the game has it, pointer wanted: no'
+
+    # THE SCREEN THE GAME PUT UP, and the words on it.
+    #
+    # The document answered by name - the row is there - and the reason was
+    # looked up rather than printed: the fixture ships no string table for these
+    # keys, so what the lookup returns is the key without its at-sign, and that
+    # is the difference this check can see. A screen that used the cvar verbatim
+    # would say "@SP_INGAME_MISSIONFAILED_PLAYER" and look right.
+    if [ "$GAME_ID" = "ja" ]; then
+        require 'inspector_rect: goto_load at'
+        require 'inspector_text: reason says "SP_INGAME_MISSIONFAILED_PLAYER"'
+    fi
 
     # THE CONTRACT ANSWERED AND ACCEPTED.
     #

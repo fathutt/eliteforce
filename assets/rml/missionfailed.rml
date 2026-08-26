@@ -1,0 +1,69 @@
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX mission failed</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+
+			/* NOT OPAQUE, and this is the one screen where that is right. The
+			   others cover the game because the game is not what you are
+			   looking at; this one comes up over the place you died, and the
+			   place you died is information. */
+			background-color: #060a10c0;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 120dp;
+			top: 150dp;
+			width: 400dp;
+		}
+
+		div#title
+		{
+			font-size: 24dp;
+			color: #cc3333;
+			margin-bottom: 8dp;
+		}
+
+		div#reason
+		{
+			color: #d8d8d8;
+			margin-bottom: 16dp;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+	</style>
+</head>
+<body fullscreen="0">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Mission failed</div>
+
+			<!-- Filled by the client from ui_missionfailed_text, which is where
+			     the game module puts the reason. -->
+			<div id="reason"></div>
+
+			<div class="opt" id="goto_load">Load game</div>
+			<div class="opt" id="disconnect">Quit to menu</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

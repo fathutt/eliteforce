@@ -1864,6 +1864,46 @@ and fifty entries, most of which nobody has. Pressing the key is the shortest
 path and the only one that works for a key this table has never heard of.
 =================
 */
+/*
+=================
+CL_RmlBuildFailure
+
+Why the mission failed, in the player's own language.
+
+The reason is a string-package KEY and it arrives in a cvar: the game module
+picks one of sixteen - the player died, Jan died, too many allies died - and
+writes "@SP_INGAME_MISSIONFAILED_JAN" into ui_missionfailed_text. Which is an
+odd channel for it and the right one to keep: the cvar is what the old screen
+read, so a game module that has not been rebuilt still says why.
+=================
+*/
+static const char *CL_RmlText( const char *key );
+
+static void CL_RmlBuildFailure( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "reason" );
+
+	if ( !host ) {
+		return;
+	}
+
+	const char *key = Cvar_VariableString( "ui_missionfailed_text" );
+
+	// Nothing said is not nothing shown. A screen that came up over a dead
+	// player and explained nothing is worse than one that says the least it
+	// knows, which is that the mission failed.
+	if ( !key[0] ) {
+		key = "@SP_INGAME_MISSIONFAILED_UNKNOWN";
+	}
+
+	// THE AT-SIGN IS THE GAME'S WAY OF SAYING "this is a key", and it is not
+	// part of the key. Left on, every lookup misses and every failed mission
+	// explains itself as "@SP_INGAME_MISSIONFAILED_PLAYER" - which the string
+	// reader does deliberately, so the screen would have LOOKED right enough to
+	// ship.
+	host->SetInnerRML( CL_RmlText( ( key[0] == '@' ) ? key + 1 : key ) );
+}
+
 static void CL_RmlBuildBinds( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "binds" );
@@ -3016,6 +3056,11 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		{ "ingamesavemenu",		"rml/save.rml" },
 		{ "ingameloadmenu",		"rml/load.rml" },
 		{ "controls",			"rml/controls.rml" },
+
+		// The one the GAME asks for rather than the player. Every other name
+		// here arrives from a key or a row; this one arrives because the player
+		// died, from cgame, through CG_UI_SETACTIVE_MENU.
+		{ "missionfailed_menu",	"rml/missionfailed.rml" },
 	};
 
 	for ( size_t i = 0; i < ARRAY_LEN( screens ); i++ ) {
@@ -3600,6 +3645,7 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildDatapad( rml_menu );
 	CL_RmlBuildBinds( rml_menu );
 	CL_RmlBuildCharacter( rml_menu );
+	CL_RmlBuildFailure( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );

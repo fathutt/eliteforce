@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"
 
 #include "client.h"
+#include "cl_rml.h"
 #include "vmachine.h"
 #include "qcommon/stringed_ingame.h"
 #include "cl_hudlayout.h"
@@ -995,7 +996,15 @@ Ghoul2 Insert End
 		return 0;
 
 	case CG_UI_SETACTIVE_MENU:
-		UI_SetActiveMenu((const char *) VMA(1),NULL);
+		// THE NEW INTERFACE FIRST, and the old one when it has no screen by
+		// that name. This is the same seam the escape key and the save key go
+		// through - CL_RmlSetActiveMenu answers false for a name it does not
+		// have a document for - and it is what lets the screens move one at a
+		// time rather than all at once. The game module asks for a screen by
+		// name and never learns which interface answered.
+		if ( !CL_RmlSetActiveMenu( (const char *) VMA(1) ) ) {
+			UI_SetActiveMenu((const char *) VMA(1),NULL);
+		}
 		return 0;
 
 	case CG_UI_MENU_OPENBYNAME:
