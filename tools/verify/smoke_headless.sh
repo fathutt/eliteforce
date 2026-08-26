@@ -5435,6 +5435,18 @@ if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
         echo "screenshot_tga jkx_datapad_inv"
         echo "wait 20"
 
+        # AND THE DOOR TO THE MOVES PAGE, which is a document of its own.
+        #
+        # The page is walked in the settings lane, where it needs no game; what
+        # is checked here is the ROW - that the datapad offers it, and that the
+        # row leads somewhere. A screen that exists and nothing opens is a
+        # screen nobody has, and until this row there was nothing on any
+        # document that named it.
+        echo "inspector_click goto_moves"
+        echo "wait 40"
+        echo "inspector_rect preview"
+        echo "wait 20"
+
         echo "inspector_key escape"
         echo "wait 30"
         echo "set cl_rmlEscape 0"
@@ -9641,6 +9653,15 @@ items did not arrive or the page that shows them is not being built"
     # The list is a box on the screen, which a count in a log cannot say.
     require 'inspector_rect: datapad at'
     require 'inspector_rect: datapad_status at'
+
+    # AND THE DOOR TO THE MOVES PAGE OPENED. The row is the only thing on any
+    # document that names that screen, so this is what stands between a page
+    # that works and a page nobody can reach - and the rect is the proof it
+    # arrived, because a goto_ row whose document is missing is taken out
+    # silently and a walk that clicked nothing would look the same.
+    forbid 'goto_moves leads to'
+    require 'RmlUi: showing rml/moves.rml'
+    require 'inspector_rect: preview at'
 
     # AND A ROW CARRIES THE NAME THE CLIENT GAME GAVE IT.
     #
