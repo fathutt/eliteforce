@@ -29,6 +29,21 @@ import re
 import sys
 from pathlib import Path
 
+# A build tree beside the source is not the source. .gitignore says "/build*/",
+# so the directory is called build, or build-msvc, or build-san; what is inside
+# it is fetched dependencies with their own rules and their own upstream. A
+# prefix rather than a name, because the name is not fixed - and this was found
+# by a full sweep on a machine that has one and a sandbox that does not.
+IGNORED_PREFIXES = ("build", "cmake-build", "third_party", ".git", "out",
+                    "node_modules", "__pycache__")
+
+
+def in_build_tree(path, root) -> bool:
+    rel = path.relative_to(root)
+    return any(part.startswith(IGNORED_PREFIXES) for part in rel.parts[:-1])
+
+
+
 # code/ghoul2 is deliberately not in this table, and it is the one module the
 # four-layer model has no honest name for. It is included by the engine
 # (q_shared.h, sv_world.cpp) and it includes the renderer (tr_types.h,
@@ -129,6 +144,8 @@ def main(argv: list[str]) -> int:
 
     for path in sorted(root.rglob("*")):
         if not path.is_file() or path.suffix.lower() not in SUFFIXES:
+            continue
+        if in_build_tree(path, root):
             continue
         src_layer = layer_of(path, root)
         if src_layer is None:

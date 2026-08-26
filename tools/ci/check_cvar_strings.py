@@ -38,9 +38,24 @@ import re
 import sys
 from pathlib import Path
 
+# A build tree beside the source is not the source. .gitignore says "/build*/",
+# so the directory is called build, or build-msvc, or build-san; what is inside
+# it is fetched dependencies with their own rules and their own upstream. A
+# prefix rather than a name, because the name is not fixed - and this was found
+# by a full sweep on a machine that has one and a sandbox that does not.
+IGNORED_PREFIXES = ("build", "cmake-build", "third_party", ".git", "out",
+                    "node_modules", "__pycache__")
+
+
+def in_build_tree(path, root) -> bool:
+    rel = path.relative_to(root)
+    return any(part.startswith(IGNORED_PREFIXES) for part in rel.parts[:-1])
+
+
+
 # A file that is nobody's to fix. Third-party trees have their own rules and
 # their own upstream.
-SKIP = ("third_party/", "build/", "shared/sdl/")
+SKIP = ("third_party/", "shared/sdl/")
 
 # How far a held pointer is followed. Far enough for the shape to be recognised
 # and near enough that an unrelated Cvar_Set twenty lines down is not called a
@@ -61,6 +76,9 @@ def sources(root: Path):
         rel = path.relative_to(root).as_posix()
 
         if any(rel.startswith(s) for s in SKIP):
+            continue
+
+        if in_build_tree(path, root):
             continue
 
         yield rel, path

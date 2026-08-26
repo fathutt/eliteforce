@@ -26,6 +26,21 @@ import re
 import sys
 from pathlib import Path
 
+# A build tree beside the source is not the source. .gitignore says "/build*/",
+# so the directory is called build, or build-msvc, or build-san; what is inside
+# it is fetched dependencies with their own rules and their own upstream. A
+# prefix rather than a name, because the name is not fixed - and this was found
+# by a full sweep on a machine that has one and a sandbox that does not.
+IGNORED_PREFIXES = ("build", "cmake-build", "third_party", ".git", "out",
+                    "node_modules", "__pycache__")
+
+
+def in_build_tree(path, root) -> bool:
+    rel = path.relative_to(root)
+    return any(part.startswith(IGNORED_PREFIXES) for part in rel.parts[:-1])
+
+
+
 # The set as it stands. Sorted, one per line, so a diff reads as a sentence.
 EXPECTED = {
     "g_char_color_blue",
@@ -70,6 +85,8 @@ def scan(root: Path):
 
     for path in sorted(root.rglob("*")):
         if path.suffix not in (".cpp", ".c"):
+            continue
+        if in_build_tree(path, root):
             continue
 
         rel = path.relative_to(root)

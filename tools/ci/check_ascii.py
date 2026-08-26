@@ -35,6 +35,17 @@ SKIP_DIRS = {
     "docs", "node_modules", "__pycache__",
 }
 
+# AND ANY DIRECTORY WHOSE NAME STARTS WITH ONE OF THESE, which is not the same
+# rule and is the one .gitignore actually has: it says "/build*/", so a tree
+# with build-msvc in it - a Windows build beside the source, which is how this
+# is built on the machine it ships from - has a directory the set above does not
+# name. What is inside such a directory is a fetched dependency: RmlUi's test
+# suite has a Swedish surname in a licence header and an emoji in a text-input
+# benchmark, and the Vulkan headers ship a hundred-odd typographic characters in
+# a JSON registry. Three hundred and seven complaints about somebody else's
+# files, none of them ours, on a check that is green everywhere else.
+SKIP_PREFIXES = ("build", "cmake-build")
+
 # Individual files exempted with a reason. Keep this list short and justified.
 EXEMPT = {
     # none yet
@@ -88,6 +99,8 @@ def main(argv: list[str]) -> int:
             if not path.is_file():
                 continue
             if any(part in SKIP_DIRS for part in path.parts):
+                continue
+            if any(part.startswith(SKIP_PREFIXES) for part in path.parts[:-1]):
                 continue
             if str(path) in EXEMPT:
                 continue

@@ -172,10 +172,22 @@ def unnamed_source_dirs(root: Path) -> list[str]:
 
 
 def foreign_build_files(root: Path) -> list[Path]:
-    """Build files for anything that is not CMake, anywhere but the vendored trees."""
+    """Build files for anything that is not CMake, anywhere but the vendored trees.
+
+    A BUILD TREE IS NOT PART OF THE SOURCE, and the directory it is in is not
+    always called "build". .gitignore says "/build*/", so on the machine this
+    ships from it is build-msvc, full of fetched dependencies - and RmlUi's
+    Tests directory alone would report a handful of these. The prefix is
+    checked rather than the exact name for that reason.
+    """
     found = []
     for path in root.rglob("*"):
         if not path.is_file() or SKIP_DIRS & set(path.parts):
+            continue
+        parts = path.relative_to(root).parts
+        if parts[:-1] and (parts[0].startswith("build")
+                or parts[0].startswith("cmake-build")
+                or parts[0].startswith(".")):
             continue
         if path.suffix in FOREIGN_BUILD_FILES or path.name in FOREIGN_BUILD_NAMES:
             found.append(path)
