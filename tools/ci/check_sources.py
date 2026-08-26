@@ -181,9 +181,82 @@ def foreign_build_files(root: Path) -> list[Path]:
     return sorted(found)
 
 
+# Characters Windows cannot put in a file name, and the reason this list exists.
+#
+# A stray file called "\\" was committed here on 25 August - a shell line
+# continuation that ended up as the output path of a generator - and nothing
+# noticed. It builds, it tests, it packages: every one of those happens on
+# Linux, where a backslash is an ordinary character in a name. What it does NOT
+# do is arrive: "git reset --hard" on Windows stops at "invalid path", so the
+# whole delivery was unusable and the failure looked like the person doing it
+# wrong.
+#
+# The colon is here for the same reason and the rest with it, since a name that
+# cannot be checked out is a name that cannot be checked out whichever character
+# did it.
+WINDOWS_FORBIDDEN = '\\:*?"<>|'
+
+# And the names Windows reserves outright, whatever extension follows.
+WINDOWS_RESERVED = {
+    "con", "prn", "aux", "nul",
+} | {"com%d" % n for n in range(1, 10)} | {"lpt%d" % n for n in range(1, 10)}
+
+
+def unportable_names(root: Path) -> list:
+    """Paths in the tree that Windows cannot check out.
+
+    Asked of git rather than of the disk: what has to be checkable-out is what
+    is COMMITTED, and a build directory full of object files is neither.
+    """
+    import subprocess
+
+    try:
+        listed = subprocess.run(
+            ["git", "ls-files", "-z"],
+            capture_output=True, check=True).stdout.decode("utf-8")
+    except Exception:
+        return []
+
+    bad = []
+
+    for path in listed.split("\0"):
+        if not path:
+            continue
+
+        for part in path.split("/"):
+            if any(c in part for c in WINDOWS_FORBIDDEN):
+                bad.append(path)
+                break
+
+            if part.rstrip(". ") != part:
+                bad.append(path)
+                break
+
+            stem = part.split(".")[0].lower()
+
+            if stem in WINDOWS_RESERVED:
+                bad.append(path)
+                break
+
+    return sorted(set(bad))
+
+
 def main() -> int:
     failed = 0
     checked = 0
+
+    unportable = unportable_names(Path("."))
+    for path in unportable:
+        print(f"error: {path} is a name Windows cannot check out")
+        failed += 1
+
+    if unportable:
+        print()
+        print("Delivery is a bundle somebody unpacks on Windows, and git stops")
+        print("at the first path it cannot make - so one such name makes the")
+        print("whole tree unusable there, on a build that is green everywhere")
+        print("here.")
+        print()
 
     foreign = foreign_build_files(Path("."))
     for path in foreign:
