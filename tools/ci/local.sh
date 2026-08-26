@@ -484,8 +484,16 @@ stage_package() {
     # the half a person cannot run the game without.
     [ -f "$out/jkx.$(uname -m)" ] || {
         echo "assemble: no engine in $out" >&2; return 1; }
-    ls "$out"/*game*.so >/dev/null 2>&1 || {
-        echo "assemble: no game module in $out" >&2; return 1; }
+    # UNDER base/, which is where the engine looks for it first: the loader
+    # tries the mod directory, then BASEGAME, then the root, so a module at the
+    # root is found on the third pass after two misses that get printed and
+    # read as a broken install.
+    ls "$out"/base/*game*.so >/dev/null 2>&1 || {
+        echo "assemble: no game module in $out/base" >&2; return 1; }
+
+    ls "$out"/*game*.so >/dev/null 2>&1 && {
+        echo "assemble: a game module is still at the root of $out" >&2
+        return 1; }
 
     # AND A BUILD WITH NO SHADERS IS REFUSED.
     #

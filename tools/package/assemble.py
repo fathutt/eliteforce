@@ -146,7 +146,23 @@ def main():
                 if name in seen:
                     continue
                 seen.add(name)
-                copied.append(copy_file(os.path.join(dirpath, name), out, name))
+
+                # THE GAME MODULES GO UNDER base/, and that is where the engine
+                # looks for them FIRST.
+                #
+                # Sys_LoadDllFromPaths makes three passes - the mod directory,
+                # then BASEGAME, then the root - so a module at the root is
+                # found on the third, after two misses that are printed when
+                # anything else goes wrong and read as a broken install. Under
+                # base/ it is found on the pass meant for it.
+                #
+                # Only the game modules. The renderer is loaded by a different
+                # search and SDL2.dll by the operating system's own, which looks
+                # beside the executable and nowhere else - moving that one would
+                # mean the engine did not start at all.
+                where = ( "base/" + name ) if "game" in name.lower() else name
+
+                copied.append(copy_file(os.path.join(dirpath, name), out, where))
 
     if not args.quiet:
         for rel in copied:

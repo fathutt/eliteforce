@@ -527,10 +527,20 @@ fi
 cp "$ENGINE" "$RUN/"
 [ -n "$RENDERER" ] && cp "$RENDERER" "$RUN/"
 
-# The game library goes beside the engine, not into base/. FS_ExtractedFile
-# looks in the executable's directory first, and a copy in base/ is what a mod
-# is; this is the base game.
-[ -f "$GAME" ] && cp "$GAME" "$RUN/"
+# THE GAME LIBRARY GOES UNDER base/, which is where an install puts it and
+# where the engine looks for it FIRST.
+#
+# The note that used to be here said base/ was "what a mod is". It is not:
+# Sys_LoadDllFromPaths makes three passes - the mod directory, then BASEGAME,
+# then the root - and BASEGAME is base/. A module at the root is found on the
+# third pass, after two misses that get printed whenever anything else goes
+# wrong and read as a broken install.
+#
+# It matters here rather than only in the packaging because this is the only
+# place that proves it: every lane that loads a map loads this module, so if
+# base/ were the wrong place the whole bench would say so at once.
+mkdir -p "$RUN/base"
+[ -f "$GAME" ] && cp "$GAME" "$RUN/base/"
 
 if [ -n "$PAK" ]; then
     [ -f "$PAK" ] || { echo "no such shader pak: $PAK" >&2; exit 2; }
