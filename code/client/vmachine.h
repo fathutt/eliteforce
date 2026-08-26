@@ -66,7 +66,13 @@ Ghoul2 Insert End
 	// arg0 is a datapadState_t to fill in; see code/api/datapad.h for why it is
 	// a pull and why the text comes across the way it does. The five above are
 	// what this replaces, and they go when the old interface does.
-	CG_GET_DATAPAD_STATE
+	CG_GET_DATAPAD_STATE,
+
+	// What the player knows and carries, read and written. See
+	// code/api/loadout.h; the two screens that edit it used to reach into
+	// g_entities[0] from the other side of this interface.
+	CG_GET_LOADOUT,
+	CG_SET_LOADOUT
 
 } cgameExport_t;
 

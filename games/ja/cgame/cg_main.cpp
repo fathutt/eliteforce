@@ -26,8 +26,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client/vmachine.h"
 #include "api/datapad.h"
+#include "api/loadout.h"
 
 void CG_GetDatapadState( datapadState_t *out );
+void CG_GetLoadout( loadout_t *out );
+void CG_SetLoadout( const loadout_t *in );
 #include "g_local.h"
 
 #include "qcommon/sstring.h"
@@ -256,6 +259,17 @@ Ghoul2 Insert End
 	// They coexist while the old interface does and no longer.
 	case CG_GET_DATAPAD_STATE:
 		CG_GetDatapadState( (datapadState_t *)arg0 );
+		return 0;
+
+	// What the player knows and carries, both ways. See code/api/loadout.h:
+	// what this replaces is the interface reaching into g_entities[0] and
+	// editing the player's Force powers and equipment by hand.
+	case CG_GET_LOADOUT:
+		CG_GetLoadout( (loadout_t *)arg0 );
+		return 0;
+
+	case CG_SET_LOADOUT:
+		CG_SetLoadout( (const loadout_t *)arg0 );
 		return 0;
 	}
 	return -1;

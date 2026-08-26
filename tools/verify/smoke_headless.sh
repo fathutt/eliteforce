@@ -3865,6 +3865,25 @@ RMLEOF
         echo "set cl_rmlEscape 0"
         echo "wait 20"
 
+        # WHAT THE PLAYER KNOWS AND CARRIES, read and written.
+        #
+        # The Force screen and the equipment screen are not written yet; what is
+        # written is the contract they will use, and a contract that can only be
+        # exercised through a screen cannot be checked until the screen exists.
+        # So the command drives it, the same way "characters" drove the list off
+        # the disk before there was a list to sit in.
+        #
+        # FP_SPEED is number two and the fixture's player has no Force powers at
+        # all, so before and after are nought and three - and the after is READ
+        # BACK through the same contract rather than reported from what was
+        # sent. A push whose only witness is the pusher is not a push.
+        echo "loadout"
+        echo "wait 10"
+        echo "loadout force 2 3"
+        echo "wait 10"
+        echo "loadout"
+        echo "wait 10"
+
         # AND THE GAME HAS THE POINTER AGAIN.
         #
         # This is the only moment in the whole file where it can: everywhere
@@ -6156,6 +6175,17 @@ it is permanently dimmer than it was drawn to be"
     require 'mouse: a document has it, pointer wanted: yes'
     require 'mouse: the old interface has it, pointer wanted: yes'
     require 'mouse: the game has it, pointer wanted: no'
+
+    # THE CONTRACT ANSWERED AND ACCEPTED.
+    #
+    # Three lines and each is a different claim: the game answered at all, the
+    # level arrived, and the KNOWN bit went with it. The third is the one a
+    # screen would get wrong on its own - a power at level three that the player
+    # does not know is a state every reader of that bit checks for first, and
+    # setting the level alone produces it.
+    require 'loadout: weapons '
+    require 'loadout: power 2 is level 3, known yes'
+    require 'loadout: power 2 level 3'
 
     # AND THE GAME STOPPED WHILE THE SCREEN WAS UP, and started again when it
     # went.

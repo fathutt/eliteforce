@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "client.h"
 #include "cl_players.h"
+#include "cl_loadout.h"
 #include "client_ui.h"
 #include "cl_rml.h"
 #include <limits.h>
@@ -1280,6 +1281,11 @@ void CL_Init( void ) {
 	// first time something asks, not here: this is before the file system has
 	// finished being told about every pk3 it will end up with.
 	CL_InitPlayers();
+
+	// And what they know and carry, which is a question for the game module -
+	// so the command is registered here and answers "no game is running" until
+	// there is one.
+	CL_InitLoadout();
 
 	CL_InitRef();
 

@@ -131,6 +131,8 @@ if(BuildEngine)
 		"${CodeDir}/client/cl_binds.h"
 		"${CodeDir}/client/cl_players.cpp"
 		"${CodeDir}/client/cl_players.h"
+		"${CodeDir}/client/cl_loadout.cpp"
+		"${CodeDir}/client/cl_loadout.h"
 		"${CodeDir}/client/cl_console.cpp"
 		"${CodeDir}/client/cl_input.cpp"
 		"${CodeDir}/client/cl_keys.cpp"

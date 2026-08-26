@@ -66,7 +66,23 @@ from pathlib import Path
 # here, and it is why the alternative - letting the client include something of
 # the game's to find out what an objective is - would have cost thousands of
 # lines rather than a hundred and thirty-five.
-CEILING = 1115
+#
+# Up to 1178, and the 63 lines are code/api/loadout.h. Third raise, same kind,
+# same test passed: a struct, no functions, nothing reachable through it.
+#
+# What it buys is bigger than the datapad's. Two screens in the old interface -
+# Force allocation and the equipment briefing - edit the player by reaching into
+# the GAME'S OWN MEMORY from the engine's side:
+#
+#     client_t *cl = &svs.clients[0];
+#     pState = cl->gentity->client;
+#     pState->forcePowerLevel[power]++;
+#
+# Ten places do that in ui_main.cpp, and the equipment screen does the same to
+# stats[STAT_WEAPONS], ammo[] and inventory[]. Sixty-three lines of contract in
+# exchange for an interface that does not have to be respected because it can be
+# stepped over is the trade this ceiling exists to allow.
+CEILING = 1178
 
 ENGINE = ("code/qcommon", "code/server", "code/client", "shared", "code/ui")
 # code/api is counted on the game side on purpose. It is the contract - the
