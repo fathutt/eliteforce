@@ -147,6 +147,37 @@ LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketone
 #
 # The FIRST shard also runs the build and the checks that are not lanes, because
 # something has to and doing it in all of them is the same work N times.
+# MANY LANES AT ONCE ON ONE MACHINE, which is a different thing from many
+# machines.
+#
+#   bash tools/ci/local.sh --jobs 6
+#
+# --shard was written for CI, where each shard is a bare machine that has to
+# build for itself. On one machine that is exactly wrong: six copies of the
+# build would race in one directory. So this builds ONCE and then deals the
+# lanes out to N shards running side by side, which is what a machine with more
+# cores than a lane can use is for.
+#
+# The number is the caller's because only the caller knows the machine. A lane
+# is not one core: lavapipe draws with the processor and takes about four, so
+# six lanes want twenty-four. On the two-core bench this is worth nothing and
+# saying so is the point - the old note under --shard says "it buys nothing
+# HERE", and HERE stopped being one place the day the work moved to a machine
+# with twenty-four cores.
+#
+# Each lane already has its own display number and its own temporary directory,
+# so there is nothing to keep apart beyond the build.
+LOCAL_JOBS=""
+if [ "${1:-}" = "--jobs" ] && [ -n "${2:-}" ]; then
+    LOCAL_JOBS="$2"
+    shift 2
+
+    case "$LOCAL_JOBS" in
+        [1-9]|[1-9][0-9]) ;;
+        *) echo "--jobs wants a number, not $LOCAL_JOBS" >&2; exit 2 ;;
+    esac
+fi
+
 SHARD_INDEX=""
 SHARD_COUNT=""
 if [ "${1:-}" = "--shard" ] && [ -n "${2:-}" ]; then
@@ -182,6 +213,14 @@ if [ -n "$SHARD_COUNT" ]; then
                 # each one gets a bare checkout - and policy and tests are
                 # seconds, so they ride along with the first shard and are not
                 # dealt out.
+                # JKX_LOCAL_NO_BUILD is set by --jobs, which has already
+                # built once for all of the shards. Without it every shard
+                # builds, which is right on CI - each shard is a bare machine -
+                # and is six ninjas in one directory here.
+                if [ "${JKX_LOCAL_NO_BUILD:-0}" = "1" ]; then
+                    continue
+                fi
+
                 if [ "$SHARD_INDEX" -eq 1 ] || [ "$stage" = "release" ]; then
                     SHARD_STAGES+=( "$stage" )
                 fi
@@ -197,6 +236,56 @@ if [ -n "$SHARD_COUNT" ]; then
 
     STAGES=( "${SHARD_STAGES[@]}" )
     printf 'shard %s of %s: %s stage(s)\n' "$SHARD_INDEX" "$SHARD_COUNT" "${#STAGES[@]}"
+fi
+
+# The fan-out, and it happens before anything else runs.
+#
+# Build and the two cheap checks first and once, because every shard would
+# otherwise do them and the build cannot be done six times in one directory.
+# Then N copies of this script, each with a slice, each writing its own log; the
+# logs are printed in order at the end so the output reads like one run rather
+# than six interleaved ones.
+if [ -n "$LOCAL_JOBS" ]; then
+    if ! bash "$0" policy release tests; then
+        echo "the build or the checks failed, so no lanes were run" >&2
+        exit 1
+    fi
+
+    JOB_LOGS=()
+    JOB_PIDS=()
+
+    for job in $( seq 1 "$LOCAL_JOBS" ); do
+        log="$( mktemp )"
+        JOB_LOGS+=( "$log" )
+
+        # JKX_LOCAL_NO_BUILD keeps the shard from building again: it is the
+        # same tree and the same build directory, and a second ninja in it
+        # while the first is running is how a build directory is destroyed.
+        JKX_LOCAL_NO_BUILD=1 bash "$0" --shard "$job/$LOCAL_JOBS" "$@" \
+            > "$log" 2>&1 &
+        JOB_PIDS+=( "$!" )
+    done
+
+    job_failed=0
+    for pid in "${JOB_PIDS[@]}"; do
+        wait "$pid" || job_failed=1
+    done
+
+    for i in "${!JOB_LOGS[@]}"; do
+        echo
+        echo "########## job $(( i + 1 )) of $LOCAL_JOBS ##########"
+        cat "${JOB_LOGS[$i]}"
+        rm -f "${JOB_LOGS[$i]}"
+    done
+
+    echo
+    if [ "$job_failed" -ne 0 ]; then
+        echo "FAILED: see the jobs above"
+        exit 1
+    fi
+
+    echo "all stages passed (MSVC itself is not among them - see the note at the top)"
+    exit 0
 fi
 
 failed=()
