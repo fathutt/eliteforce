@@ -1078,14 +1078,34 @@ def main(argv):
                 if not os.path.isfile(have) or not filecmp.cmp(have, fresh, shallow=False):
                     stale.append("assets/icons/%s.png" % folder)
 
-            if not os.path.isfile(args.out_rcss) or \
-                    not filecmp.cmp(args.out_rcss, os.path.join(tmp, "icons.rcss"),
-                                    shallow=False):
+            # THE TWO TEXT FILES ARE COMPARED AS TEXT, and the PNGs above as
+            # bytes, and the difference is not fussiness.
+            #
+            # .gitattributes says "* text=auto", so what is in the repository is
+            # LF and what is in a working tree is whatever the checkout decided.
+            # On a tree checked out by Windows git - which is where this is
+            # built and shipped from - these two files are CRLF on disk while
+            # the generator writes LF, so a byte comparison reports both of them
+            # out of date on every run and names a regeneration that would not
+            # change a thing. Measured: a full sweep stopped at the tests stage
+            # for exactly that and nothing else.
+            #
+            # A picture has no line endings, so filecmp is right for those.
+            def same_text(have, fresh):
+                if not os.path.isfile(have):
+                    return False
+
+                with open(have, encoding="utf-8", newline=None) as f:
+                    a = f.read()
+                with open(fresh, encoding="utf-8", newline=None) as f:
+                    b = f.read()
+
+                return a == b
+
+            if not same_text(args.out_rcss, os.path.join(tmp, "icons.rcss")):
                 stale.append(os.path.relpath(args.out_rcss, ROOT))
 
-            if not os.path.isfile(args.out_header) or \
-                    not filecmp.cmp(args.out_header, os.path.join(tmp, "cl_icons.h"),
-                                    shallow=False):
+            if not same_text(args.out_header, os.path.join(tmp, "cl_icons.h")):
                 stale.append(os.path.relpath(args.out_header, ROOT))
 
             if stale:
