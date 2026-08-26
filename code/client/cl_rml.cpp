@@ -316,6 +316,7 @@ Rml::FontEngineInterface *CL_RmlFontEngine( void );
 Rml::FileInterface *CL_RmlFileInterface( void );
 
 static void CL_RmlClick_f( void );
+static void CL_RmlDrag_f( void );
 static void CL_RmlKey_f( void );
 
 /*
@@ -417,6 +418,7 @@ void CL_RmlInit( void )
 
 	Cmd_AddCommand( "inspector_click", CL_RmlClick_f );
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
+	Cmd_AddCommand( "inspector_drag", CL_RmlDrag_f );
 	Cmd_AddCommand( "inspector_rect", CL_RmlRect_f );
 	Cmd_AddCommand( "inspector_text", CL_RmlText_f );
 	Cmd_AddCommand( "inspector_style", CL_RmlStyle_f );
@@ -450,6 +452,7 @@ void CL_RmlShutdown( void )
 
 	Cmd_RemoveCommand( "inspector_click" );
 	Cmd_RemoveCommand( "inspector_key" );
+	Cmd_RemoveCommand( "inspector_drag" );
 	Cmd_RemoveCommand( "inspector_rect" );
 	Cmd_RemoveCommand( "inspector_text" );
 	Cmd_RemoveCommand( "inspector_style" );
@@ -779,6 +782,64 @@ public:
 		Release();
 	}
 
+	/*
+	=================
+	TURNED BY DRAGGING, and the model is turned rather than the camera.
+
+	The angle is kept HERE rather than written back into the attribute. An
+	attribute is what the document said, and a document that got rewritten
+	every frame a mouse moved would be a document nobody could read to find
+	out what the screen was set up to show. So the attribute stays the
+	starting angle and this is how far the person has turned it from there.
+
+	Around the upright axis only. A preview turned about a horizontal one goes
+	over on its side, and the camera here stands back by a distance worked out
+	from the bounds of a model that is standing up - so a model laid flat
+	reaches past its own element. Turning a character round to look at its
+	back is the thing people actually want, and it is the free one.
+
+	The drag events arrive only if the RCSS says "drag: drag" on the element;
+	without it RmlUi treats a press inside as a click and nothing else. That is
+	a property of the document, so a screen that does not want its preview
+	turned simply does not say it.
+	=================
+	*/
+	void ProcessDefaultAction( Rml::Event &event ) override
+	{
+		Rml::Element::ProcessDefaultAction( event );
+
+		if ( event == Rml::EventId::Dragstart ) {
+			dragX = event.GetParameter< float >( "mouse_x", 0.0f );
+			dragFrom = turned;
+			return;
+		}
+
+		if ( event != Rml::EventId::Drag ) {
+			return;
+		}
+
+		const float x = event.GetParameter< float >( "mouse_x", 0.0f );
+
+		// A DEGREE PER PIXEL of the document, which is not an arbitrary
+		// constant: the document is 640 wide, so dragging across the whole of
+		// it turns the model most of the way round and dragging across a
+		// preview a fifth that wide still turns it far enough to see the side.
+		// A rate tied to the element's own width would turn a small preview
+		// faster than a large one for the same hand movement.
+		turned = dragFrom + ( x - dragX );
+
+		// Kept in one turn so the number stays readable to anything that
+		// prints it, and because a value that grows without bound is a value
+		// that eventually loses precision where it matters.
+		while ( turned >= 360.0f ) {
+			turned -= 360.0f;
+		}
+
+		while ( turned < 0.0f ) {
+			turned += 360.0f;
+		}
+	}
+
 	void OnRender() override
 	{
 		Rml::String name = GetAttribute<Rml::String>( "model", "" );
@@ -1040,8 +1101,9 @@ public:
 		// still means an ordinary yaw. Hiding the quarter turn inside the
 		// attribute would make every number in every screen mean something
 		// different from what it says.
-		const char *turned = g2valid ? "270" : "180";
-		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", turned ).c_str() );
+		const char *facing = g2valid ? "270" : "180";
+		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", facing ).c_str() )
+			+ turned;
 		vec3_t angles = { 0.0f, yaw, 0.0f };
 
 		AnglesToAxis( angles, ent.axis );
@@ -1109,6 +1171,13 @@ private:
 		skin.clear();
 		saber.clear();
 	}
+
+	// How far a person has turned it, and where they started. NOT cleared by
+	// Release: changing the skin on a model somebody has turned round should
+	// not spin it back to the front.
+	float			turned = 0.0f;
+	float			dragFrom = 0.0f;
+	float			dragX = 0.0f;
 
 	Rml::String		model;
 	Rml::String		skin;
@@ -2907,6 +2976,73 @@ static void CL_RmlClick_f( void )
 
 	rml_context->ProcessMouseButtonDown( 0, 0 );
 	rml_context->ProcessMouseButtonUp( 0, 0 );
+}
+
+/*
+=================
+CL_RmlDrag_f
+
+Press inside an element, move, let go.
+
+A drag is not a click with a bigger number on it: RmlUi decides an element is
+being dragged on the FIRST MOVE after the press, and only if the element's
+"drag" property says it may be. So the three steps have to be three calls with
+a move between them, and one move is not enough either - the first move past
+the press is what starts the drag, and the ones after it are what carry it.
+
+Written as a command rather than as three inspector_click calls because the
+press and the release have to bracket the moves, and inspector_click does both
+in one go on purpose - a lane that could leave a button held down would leave it
+held down.
+=================
+*/
+static void CL_RmlDrag_f( void )
+{
+	Rml::ElementDocument *doc = rml_console ? rml_console
+		: ( rml_inspector ? rml_inspector : rml_menu );
+
+	if ( !rml_context || !doc ) {
+		Com_Printf( "no document is up\n" );
+		return;
+	}
+
+	if ( Cmd_Argc() != 3 ) {
+		Com_Printf( "usage: inspector_drag <element id> <pixels>\n" );
+		return;
+	}
+
+	Rml::Element *element = doc->GetElementById( Cmd_Argv( 1 ) );
+
+	if ( !element && doc == rml_inspector && rml_menu ) {
+		element = rml_menu->GetElementById( Cmd_Argv( 1 ) );
+	}
+
+	if ( !element ) {
+		Com_Printf( "inspector_drag: no element \"%s\"\n", Cmd_Argv( 1 ) );
+		return;
+	}
+
+	const Rml::Vector2f pos = element->GetAbsoluteOffset( Rml::BoxArea::Border );
+	const Rml::Vector2f size = element->GetBox().GetSize( Rml::BoxArea::Border );
+
+	const int x = (int)( pos.x + size.x * 0.5f );
+	const int y = (int)( pos.y + size.y * 0.5f );
+	const int by = atoi( Cmd_Argv( 2 ) );
+
+	rml_context->ProcessMouseMove( x, y, 0 );
+	rml_context->ProcessMouseButtonDown( 0, 0 );
+
+	// FOUR STEPS, and the count is not taste. One move starts the drag and
+	// carries nothing; the rest carry it. A lane that moved once would press,
+	// begin a drag and release it at the place it began, which is a drag of
+	// zero pixels and looks exactly like a feature that does nothing.
+	for ( int step = 1; step <= 4; step++ ) {
+		rml_context->ProcessMouseMove( x + ( by * step ) / 4, y, 0 );
+	}
+
+	rml_context->ProcessMouseButtonUp( 0, 0 );
+
+	Com_Printf( "inspector_drag: %s from %i,%i by %i\n", Cmd_Argv( 1 ), x, y, by );
 }
 
 /*

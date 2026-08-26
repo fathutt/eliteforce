@@ -3672,6 +3672,16 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect g2_alt"
         echo "screenshot_tga jkx_g2"
         echo "wait 20"
+
+        # TURNED BY HAND. Sixty pixels is sixty degrees, and sixty is chosen so
+        # the answer is a NUMBER rather than a yes: the fixture model is a flat
+        # quad, so turning it by sixty narrows what the camera sees to about
+        # half. Ninety would take it edge-on and to nothing, which is the same
+        # picture as a model that stopped being drawn.
+        echo "inspector_drag g2_bare 60"
+        echo "wait 20"
+        echo "screenshot_tga jkx_g2turn"
+        echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
 
@@ -3948,9 +3958,12 @@ SABEOF
 	     a side. Left to the man-sized default the camera stands back far enough
 	     for a person and the quad is a speck in the top of its own box, which
 	     is what it was until the attribute existed. -->
+	<!-- Only the FIRST one may be dragged. That is the control for the drag
+	     check below: turning one preview must not turn its neighbours, and a
+	     neighbour that cannot be dragged at all cannot be turned by accident.-->
 	<model id="g2_bare" model="models/players/jkxup/model.glm"
 	       bounds="-12 -12 -12 12 12 12"
-	       style="position: absolute; left: 40dp; top: 90dp; width: 160dp; height: 280dp;"/>
+	       style="drag: drag; position: absolute; left: 40dp; top: 90dp; width: 160dp; height: 280dp;"/>
 	<model id="g2_skin" model="models/players/jkxup/model.glm"
 	       skin="models/players/jkxup/model_default.skin"
 	       bounds="-12 -12 -12 12 12 12"
@@ -6745,6 +6758,49 @@ went somewhere other than the element"
                 report "$G2_ID drew too few pixels of $G2_WHAT to fill its \
 element - the scene is being rendered from a distance worked out for a \
 different sized model"
+            fi
+        done
+    fi
+
+    # TURNED BY DRAGGING, and only the one that was dragged.
+    #
+    # The dragged model is a flat quad turned sixty degrees, so what the camera
+    # sees of it narrows to about half - measured, 41850 pixels before and
+    # 22373 after. A RANGE rather than a threshold, because both ends are real
+    # failures: too many pixels is a drag that did nothing, and too few is a
+    # model that stopped being drawn, which at ninety degrees would look
+    # exactly like success.
+    #
+    # And its two neighbours are the control. They are the same model in the
+    # same document and they are NOT draggable, so a drag that turned the
+    # camera, the scene or every preview at once would move them too. Measured
+    # at 41850 each, before and after, to the pixel.
+    G2_TURN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_g2turn.tga"
+
+    if [ ! -f "$G2_TURN" ]; then
+        report "the turned Ghoul2 document was not photographed"
+    else
+        require 'inspector_drag: g2_bare from'
+
+        if ! python3 "$HERE/tga_has_colour.py" "$G2_TURN" "0,0,255:12000"; then
+            report "the preview that was dragged has almost nothing left of it \
+- it was turned past edge-on, or it stopped being drawn"
+        fi
+
+        if python3 "$HERE/tga_has_colour.py" "$G2_TURN" "0,0,255:32000" \
+                >/dev/null 2>&1; then
+            report "the preview that was dragged covers as much as it did \
+before - the drag did not turn it"
+        fi
+
+        for G2_STILL in "0,255,0 the middle" "255,0,0 the right-hand"; do
+            set -- $G2_STILL
+            G2_COLOUR="$1"
+            shift
+
+            if ! python3 "$HERE/tga_has_colour.py" "$G2_TURN" "$G2_COLOUR:40000"; then
+                report "$* preview turned as well, and nobody dragged it - the \
+angle is being kept somewhere shared instead of on the element"
             fi
         done
     fi

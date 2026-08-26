@@ -84,6 +84,13 @@
 		   an element with no box renders nothing at all, silently. */
 		#preview
 		{
+			/* TURNED BY DRAGGING. Without this RmlUi treats a press inside the
+			   element as a click and nothing else - the drag events never
+			   start. It is a property of the document rather than of the
+			   element's code so that a screen which does not want its preview
+			   turned simply does not say it. */
+			drag: drag;
+
 			position: absolute;
 			left: 464dp;
 			top: 36dp;
