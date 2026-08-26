@@ -1,0 +1,61 @@
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX quit</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+
+			/* NOT OPAQUE, like the mission-failed screen and for the same
+			   reason: this one comes up over whatever you were looking at, and
+			   what you were looking at is the thing you are about to lose. */
+			background-color: #060a10c0;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 200dp;
+			top: 190dp;
+			width: 240dp;
+			text-align: center;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			margin-bottom: 16dp;
+		}
+
+		div.opt
+		{
+			padding: 2dp 4dp 2dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+	</style>
+</head>
+<body fullscreen="0">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Quit to desktop?</div>
+
+			<!-- "No" first and focused: a dialog that asks whether you meant
+			     it should not have the irreversible answer under the finger
+			     that opened it. Escape does the same thing, through back. -->
+			<div class="opt" id="back">No, keep playing</div>
+			<div class="opt" id="quit_now">Yes, quit</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

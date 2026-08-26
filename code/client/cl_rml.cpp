@@ -1996,7 +1996,32 @@ static qboolean CL_RmlActivate( const char *id )
 	// full of waits, so a save clicked in the middle of one ran after the run
 	// had ended and wrote nothing. A person clicking Save means now, not after
 	// the rest of somebody else's buffer.
+	// QUIT ASKS FIRST, and "quit_now" is the answer.
+	//
+	// Leaving to the desktop is the one row in the interface that cannot be
+	// undone and that can cost an hour of play, and the row sits two lines below
+	// Load game on the pause screen. The retail menus asked; ours went straight
+	// out.
+	//
+	// The confirmation is a document like any other, so the row here opens it
+	// rather than describing it. If the file is not on the disk the row still
+	// does what it says - a missing dialog must not turn Quit into a dead
+	// button - and says why, once, because a menu that quietly changes its mind
+	// about asking is worse than either behaviour.
 	if ( !strcmp( id, "quit" ) ) {
+		const char *ask = CL_RmlDocumentFor( "rml/quit.rml" );
+
+		if ( FS_ReadFile( ask, NULL ) > 0 ) {
+			CL_RmlGoto( "rml/quit.rml" );
+		} else {
+			Com_Printf( "RmlUi: rml/quit.rml is not there, so Quit does not "
+				"ask\n" );
+			Cbuf_ExecuteText( EXEC_INSERT, "quit\n" );
+		}
+		return qtrue;
+	}
+
+	if ( !strcmp( id, "quit_now" ) ) {
 		Cbuf_ExecuteText( EXEC_INSERT, "quit\n" );
 		return qtrue;
 	}

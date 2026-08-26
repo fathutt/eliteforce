@@ -3163,6 +3163,24 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
         echo "inspector_text map_yavin1"
         echo "wait 10"
 
+        # QUIT ASKS, AND NO IS AN ANSWER - two clicks, because one of them
+        # proves nothing on its own.
+        #
+        # A row that opened the dialog and a row that quit outright are the same
+        # picture for one frame, and the run ends either way; the difference is
+        # whether the engine is still there afterwards. So: click Quit, the
+        # dialog has to be up; click No, the front screen has to be back, and
+        # the rest of this lane has to still run. A client that quit on the
+        # first click loses everything after it, which is the loudest possible
+        # failure and the point.
+        echo "inspector_click quit"
+        echo "wait 20"
+        echo "inspector_text quit_now"
+        echo "inspector_click back"
+        echo "wait 20"
+        echo "inspector_text quit_now"
+        echo "wait 10"
+
         # And out of the way. Everything after this in the run photographs a
         # SCENE, and the front menu covers the screen - the sky checks came back
         # saying every face was the wrong one, which is what a menu drawn over
@@ -9223,6 +9241,21 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
     require 'RmlUi: showing rml/main.rml, 5 row(s)'
     require 'inspector_text: title says "Jedi Academy"'
     require 'inspector_text: map_yavin1 says "New game"'
+
+    # THE DIALOG CAME UP, and the engine was still running to say so.
+    require 'RmlUi: showing rml/quit.rml'
+    require 'inspector_text: quit_now says "Yes, quit"'
+
+    # AND NO PUT IT BACK. The same question, asked again after the second
+    # click, has to come back unanswerable: the element is gone because the
+    # document is gone. Without this half the check passes on a client that
+    # opens the dialog and cannot leave it.
+    require 'inspector_text: no element "quit_now"'
+
+    # Never the sentence the fall-back prints. A dialog that is not on the disk
+    # turns Quit back into an immediate exit, which is correct behaviour for
+    # that install and a broken package here.
+    forbid 'rml/quit.rml is not there'
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
