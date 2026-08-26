@@ -27,6 +27,7 @@ the same file.
 import argparse
 import os
 import shutil
+import subprocess
 import sys
 
 # Everything at the build root that a person would need to run the game, found
@@ -95,6 +96,9 @@ def main():
     parser.add_argument("--build", required=True,
                         help="the build directory (on Visual Studio, the per-config one)")
     parser.add_argument("--out", required=True, help="where to assemble it")
+    parser.add_argument("--shaders",
+        help="a shaders.pak to use when the build has none - SPIR-V is the "
+             "same on every platform, so a cross-build can borrow one")
     parser.add_argument("--quiet", action="store_true")
     args = parser.parse_args()
 
@@ -164,6 +168,51 @@ def main():
               "will not be able to check this install. Build the manifest target.",
               file=sys.stderr)
         return 1
+
+    # SHADERS.PAK, OR NOTHING AT ALL.
+    #
+    # Every Vulkan shader is compiled to SPIR-V by the build and packed into
+    # this one file; there is no compiling at runtime. Without it the renderer
+    # calls Com_Error on the first frame - so a folder assembled without it is
+    # not a folder that runs badly, it is a folder that does not start.
+    #
+    # This is not hypothetical. The Windows cross-build turns the shader
+    # toolchain off because MinGW has no glslc, and every Windows package built
+    # from it was assembled, zipped and delivered without a word. The manifest
+    # was supposed to catch exactly this and could not: the only thing that
+    # reads a manifest is the engine, and the engine never got far enough to
+    # read one.
+    #
+    # SPIR-V does not depend on the platform. So the answer to a build with no
+    # shaders is to take the file from a build that has one, and --shaders is
+    # how - refusing outright would make an honest cross-build impossible to
+    # package at all.
+    if "base/shaders.pak" not in data:
+        if args.shaders and os.path.isfile(args.shaders):
+            copied.append(copy_file(args.shaders, out, "base/shaders.pak"))
+            print("  base/shaders.pak (from %s)" % args.shaders)
+
+            # AND THE MANIFEST IS WRITTEN AGAIN, because it was written by a
+            # build that did not have this file. A manifest that does not
+            # describe what is beside it is worse than none: it is the thing
+            # the engine trusts to tell it what should have arrived.
+            here = os.path.dirname(os.path.abspath(__file__))
+            base = os.path.join(out, "base")
+
+            if subprocess.call([sys.executable,
+                    os.path.join(here, "manifest.py"), base]) != 0:
+                print("assemble: could not write the manifest again after "
+                      "adding shaders.pak", file=sys.stderr)
+                return 1
+        else:
+            print("assemble: base/shaders.pak is not in %s, and nothing was "
+                  "given with --shaders." % build, file=sys.stderr)
+            print("Every Vulkan shader is compiled into that file at build "
+                  "time and none is compiled at runtime, so this folder would "
+                  "not start at all. SPIR-V is the same on every platform: "
+                  "point --shaders at the one from a build that has it.",
+                  file=sys.stderr)
+            return 1
 
     print()
     print("Run jkx_launcher from %s. It finds the retail installations itself" % out)

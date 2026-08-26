@@ -56,15 +56,25 @@ const char	*UI_SpeciesSkin( int species, uiPlayerPart_t part, int skin );
 // whichever is there. Empty if none is.
 const char	*UI_SpeciesSkinIcon( int species, uiPlayerPart_t part, int skin );
 
-// THE SETS this species offers, from PlayerChoice.txt. A species with none is
-// ordinary rather than broken - the file may hold nothing a reader can use, and
-// it is still a species.
+// THE OUTFITS: a torso and the trousers that go with it, as one choice. Only
+// the torso and legs slots are filled - the head is its own column.
+//
+// The pairing is a RULE this client applies, not a list in the files: a torso
+// is offered when there are trousers of the same letter. Three of jedi_hm's
+// seven torsos have none and are not offered, which is the stated cost of
+// offering whole outfits instead of parts to mix.
 int			UI_SpeciesSetCount( int species );
 const char	*UI_SpeciesSetSkin( int species, int set, uiPlayerPart_t part );
 
+// THE COLOURS, from PlayerChoice.txt. What the colour paints depends on the
+// species' own material - clothes for five of the six, skin for the Twi'lek -
+// and nothing in the data says which, so nothing here pretends to know.
+int			UI_SpeciesTintCount( int species );
+void		UI_SpeciesTintColor( int species, int tint, int rgb[3] );
+
 // The icon here is a SHADER NAME, not a path with an extension: the file names
 // one, and what it names is drawn rather than opened.
-const char	*UI_SpeciesSetIcon( int species, int set );
+const char	*UI_SpeciesTintIcon( int species, int tint );
 
 // Which row a name is, or -1. The cvars hold names rather than numbers, so
 // every screen that opens has to turn one back into a row.

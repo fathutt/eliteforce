@@ -3753,7 +3753,16 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     for CHAR_DIR in jkxchar jkxnoicon jkxnochoice; do
         mkdir -p "$RUN/base/models/players/$CHAR_DIR"
 
-        for CHAR_SKIN in head_a1 head_b1 torso_a1 lower_a1; do
+        for CHAR_SKIN in head_a1 head_b1 torso_a1 torso_z1 lower_a1; do
+            # A SECOND TORSO WITH NO TROUSERS, and only in the one directory
+            # that is meant to pass. Given to the others it would REPAIR them:
+            # jkxnoicon fails because its only torso has no icon beside it, and
+            # a second torso that does have one would make it a species after
+            # all - which is the fixture curing the defect it exists to show.
+            if [ "$CHAR_SKIN" = "torso_z1" ] && [ "$CHAR_DIR" != "jkxchar" ]; then
+                continue
+            fi
+
             # THE HEAD IS THE ONLY PART THAT PAINTS ANYTHING, and that is the
             # fixture working around its own model rather than a rule about
             # skins. The model has ONE surface, called body; three skin files
@@ -3799,42 +3808,43 @@ ICONEOF
         # uses to decide that a directory is a character at all.
         #
         # THE FILE HAS CONTENTS NOW, and they are the shape the shipped ones
-        # have: a picture, then a block of menu script that sets three cvars.
-        # One entry here is one complete set of clothes in one tone of skin,
-        # and the reader takes the three assignments out of the block instead
-        # of running it.
+        # have - which is not the shape reading the interface's code suggested.
+        # Each entry is a picture and a block of menu script that sets THREE
+        # COLOUR CHANNELS. It is a colour, not a set of clothes; what that
+        # colour paints is a property of each species' own material, and
+        # nothing in this file says which.
         #
-        # THREE ENTRIES, and only two of them are whole. The third sets a head
-        # and a torso and no legs, which is the case worth writing down: a set
-        # that is two thirds of a set puts a dark head on light arms, and that
-        # is the exact mistake this file exists to prevent. It must not be
-        # offered.
+        # THREE ENTRIES, and only two of them are whole. The third names two
+        # channels and not the third, which must be dropped: a colour with one
+        # channel left at whatever the struct was cleared to is a colour nobody
+        # chose, and since most species start on plain white, "black" is not a
+        # harmless default.
         #
         # The block also carries a line that is not a setcvar at all and one
         # setcvar for something else, because a reader that assumed every token
         # in the block was one of its three would take the wrong values.
         if [ "$CHAR_DIR" != "jkxnochoice" ]; then
             cat > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt" <<'CHOICEEOF'
-gfx/menus/set_pale
+*white
 {
-	setcvar ui_char_skin_head head_a1 ;
+	setcvar ui_char_color_red 255 ;
 	play sound/interface/button1 ;
-	setcvar ui_char_skin_torso torso_a1 ;
+	setcvar ui_char_color_green 255 ;
 	setcvar ui_char_sound jkx ;
-	setcvar ui_char_skin_legs lower_a1 ;
+	setcvar ui_char_color_blue 255 ;
 }
 
-gfx/menus/set_dark
+gfx/menus/tint_blue
 {
-	setcvar ui_char_skin_head head_b1 ;
-	setcvar ui_char_skin_torso torso_a1 ;
-	setcvar ui_char_skin_legs lower_a1 ;
+	setcvar ui_char_color_red 69 ;
+	setcvar ui_char_color_green 109 ;
+	setcvar ui_char_color_blue 255 ;
 }
 
-gfx/menus/set_half
+gfx/menus/tint_half
 {
-	setcvar ui_char_skin_head head_a1 ;
-	setcvar ui_char_skin_torso torso_a1 ;
+	setcvar ui_char_color_red 200 ;
+	setcvar ui_char_color_green 100 ;
 }
 CHOICEEOF
         fi
@@ -6764,27 +6774,33 @@ man - the preview is drawn from something other than what the list writes"
     # PlayerChoice.txt; neither may appear, and "forbid" is the only way to say
     # that. Both were built by the same loop as the one that passes, so what
     # separates them is exactly the rule being checked.
-    require 'characters: jkxchar, head 2, torso 1, legs 1, sets 2'
+    # TWO TORSOS AND ONE OUTFIT, which is the whole of the pairing rule on one
+    # line. torso_z1 is offered as a torso - it is a skin with an icon like any
+    # other - and there are no lower_z trousers, so it is not offered as
+    # something to WEAR. A rule that paired by position rather than by letter
+    # would make two outfits here and dress somebody in half a costume.
+    require 'characters: jkxchar, head 2, torso 2, legs 1, sets 1, colours 2'
 
-    # THE SETS, WITH ALL THREE NAMES ON THE LINE.
-    #
-    # The set is the only thing on the character screen that holds a tone of
-    # skin together across head, torso and legs, so what has to be read back is
-    # the three - a check on the count alone would pass a reader that put the
-    # same skin in every slot. The two sets differ in the HEAD only, which is
-    # what two tones of one outfit look like in the shipped data.
-    require 'characters: jkxchar set 0, head_a1 + torso_a1 + lower_a1, icon gfx/menus/set_pale'
-    require 'characters: jkxchar set 1, head_b1 + torso_a1 + lower_a1, icon gfx/menus/set_dark'
+    # AND WHICH TROUSERS WENT WITH WHICH TORSO, because the pairing is a rule
+    # this client applies rather than a list in the files - a check on the
+    # count alone would pass a rule that put the same trousers under anything.
+    require 'characters: jkxchar set 0, torso_a1 + lower_a1'
 
-    # AND THE THIRD IS NOT OFFERED, because it sets no legs. Two out of three
-    # is not a set: it is a dark head on light arms, which is the mistake this
-    # file exists to prevent.
-    forbid 'icon gfx/menus/set_half'
+    # THE COLOURS, with the numbers rather than the pictures. The icon is a
+    # shader name the file chose and the three numbers are what actually
+    # reaches the player, so a reader that took the icon and lost the colour
+    # would still produce a plausible list.
+    require 'characters: jkxchar colour 0, 255 255 255, icon \*white'
+    require 'characters: jkxchar colour 1, 69 109 255, icon gfx/menus/tint_blue'
+
+    # AND THE THIRD IS NOT OFFERED, because it names two channels and not the
+    # third. A colour with a channel nobody chose is not a colour.
+    forbid 'icon gfx/menus/tint_half'
 
     # A BLOCK IS NOT A PROGRAM. There is a "play" line and a setcvar for
     # something else in the first block, and neither reached a value: a reader
-    # that took every token in the block as one of its three would have put
-    # "sound/interface/button1" in a skin slot, and the line above would say so.
+    # that took every token in the block as one of its three channels would
+    # have put nonsense in one, and the numbers above would say so.
     forbid 'characters: jkxnoicon'
     forbid 'characters: jkxnochoice'
 

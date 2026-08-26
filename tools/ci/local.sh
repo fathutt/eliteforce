@@ -485,6 +485,48 @@ stage_package() {
         echo "assemble: no engine in $out" >&2; return 1; }
     ls "$out"/*game*.so >/dev/null 2>&1 || {
         echo "assemble: no game module in $out" >&2; return 1; }
+
+    # AND A BUILD WITH NO SHADERS IS REFUSED.
+    #
+    # Every Vulkan shader is compiled into base/shaders.pak by the build and
+    # none is compiled at runtime, so a folder assembled without it does not
+    # start at all - the renderer calls Com_Error on the first frame. The
+    # Windows cross-build turns the shader toolchain off, because MinGW has no
+    # glslc, and six weeks of Windows packages were assembled, zipped and
+    # delivered without one. Nothing said so: the manifest is read by the
+    # engine, and the engine never got far enough to read it.
+    #
+    # So the refusal is checked here, on a copy of the release build with that
+    # one file taken out - which is the state the cross-build is always in.
+    local bare="$BUILD_ROOT/dist-noshaders"
+
+    rm -rf "$bare" "$BUILD_ROOT/dist-bare" || return 1
+    cp -a "$BUILD_ROOT/release" "$bare" || return 1
+    rm -f "$bare/base/shaders.pak" || return 1
+
+    if python3 "$ROOT/tools/package/assemble.py" \
+            --build "$bare" --out "$BUILD_ROOT/dist-bare" --quiet >/dev/null 2>&1; then
+        echo "assemble: a build with no shaders.pak was packaged anyway, and" >&2
+        echo "that package cannot start - the renderer needs that file and" >&2
+        echo "compiles nothing at runtime" >&2
+        return 1
+    fi
+
+    # And it is TAKEN when one is offered, because refusing outright would make
+    # an honest cross-build impossible to package. SPIR-V is the same on every
+    # platform.
+    rm -rf "$BUILD_ROOT/dist-bare" || return 1
+    python3 "$ROOT/tools/package/assemble.py" \
+        --build "$bare" --out "$BUILD_ROOT/dist-bare" --quiet \
+        --shaders "$BUILD_ROOT/release/base/shaders.pak" || return 1
+
+    # The manifest was written by a build that did not have the file, so it has
+    # to have been written again - otherwise the thing the engine trusts to say
+    # what should have arrived does not mention what did.
+    python3 "$ROOT/tools/package/manifest.py" --check "$BUILD_ROOT/dist-bare/base" \
+        || return 1
+
+    rm -rf "$bare" "$BUILD_ROOT/dist-bare" || return 1
 }
 
 # The C++ checks that need no renderer. Compiled here rather than through CMake

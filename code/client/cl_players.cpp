@@ -22,6 +22,7 @@ Foundation.
 #define MAX_UI_SPECIES		64
 #define MAX_UI_SKINS		64
 #define MAX_UI_SETS			32
+#define MAX_UI_TINTS		32
 #define UI_SKIN_LEN			64
 
 typedef struct {
@@ -29,13 +30,18 @@ typedef struct {
 	char	icon[MAX_QPATH];
 } uiSkin_t;
 
-// A COMPLETE SET: three skins that go together, and the picture that stands for
-// them. Read from PlayerChoice.txt, which is where the shipped data says which
-// three those are.
+// AN OUTFIT: a torso and the trousers that go with it, offered as one choice.
+// The head is not part of it - that is its own column - so only two of the
+// three slots are ever filled.
 typedef struct {
 	char	skin[UI_PART_COUNT][UI_SKIN_LEN];
-	char	icon[MAX_QPATH];
 } uiSet_t;
+
+// A COLOUR, and the picture that stands for it on the screen.
+typedef struct {
+	char	icon[MAX_QPATH];
+	byte	rgb[3];
+} uiTint_t;
 
 typedef struct {
 	char		name[MAX_QPATH];
@@ -44,6 +50,9 @@ typedef struct {
 
 	uiSet_t		sets[MAX_UI_SETS];
 	int			setCount;
+
+	uiTint_t	tints[MAX_UI_TINTS];
+	int			tintCount;
 } uiSpecies_t;
 
 static uiSpecies_t	ui_species[MAX_UI_SPECIES];
@@ -138,29 +147,33 @@ a person sees must not change under them.
 */
 /*
 =================
-UI_ReadSets
+UI_ReadTints
 
 PlayerChoice.txt, read as DATA rather than executed as a program.
 
 The file is a list of "<icon shader> { <menu script> }" and the script inside
-each block sets ui_char_skin_head, ui_char_skin_torso and ui_char_skin_legs -
-so one entry is one complete set of clothes in one tone of skin. The old
+each block sets ui_char_color_red, ui_char_color_green and ui_char_color_blue -
+so one entry is a COLOUR, and the icon beside it is the swatch. The old
 interface RUNS that block through the menu system's script interpreter, which
-makes this the one feeder in that interface whose payload is code and the last
-reason to carry the interpreter across.
+makes it the one feeder in that interface whose payload is code and the last
+reason to carry the interpreter across. It does not need to be: what is wanted
+is three numbers, and three numbers can be read.
 
-It does not need to be code. What is wanted from the block is three
-assignments, and three assignments can be read. Everything else in the block is
-skipped and an entry that does not set all three is dropped - a set that is only
-two thirds of a set would put a dark head on light arms, which is precisely the
-mistake this file exists to prevent.
+WHAT THE COLOUR PAINTS is not in this file and is not the same for every
+species. It reaches the player as customRGBA, and what that tints is whichever
+shader stage says "rgbGen lightingDiffuseEntity" - measured in the shipped
+material: for five of the six playable species those are robes, vests and
+trousers, and for the Twi'lek they are the face, head and tentacles. So the
+same one choice is a colour of clothes for a human and a colour of skin for a
+Twi'lek, and there is no flag anywhere that says which. Written down because
+the obvious next question - "keep the skin tint and drop the clothes one" - has
+no answer that is not "take the only colour choice away from five species".
 
-An empty or unreadable file is NOT a failure. A species with no sets is still a
-species; the old reader lists it either way, and the list of models a person
-sees must not change under them.
+An empty or unreadable file is NOT a failure. A species with no colours is
+still a species; the old reader lists it either way.
 =================
 */
-static void UI_ReadSets( const char *dir, uiSpecies_t *out )
+static void UI_ReadTints( const char *dir, uiSpecies_t *out )
 {
 	char		*buffer = NULL;
 	const int	len = FS_ReadFile( va( "models/players/%s/PlayerChoice.txt", dir ),
@@ -181,16 +194,18 @@ static void UI_ReadSets( const char *dir, uiSpecies_t *out )
 			break;
 		}
 
-		uiSet_t set;
+		uiTint_t tint;
 
-		memset( &set, 0, sizeof( set ) );
-		Q_strncpyz( set.icon, token, sizeof( set.icon ) );
+		memset( &tint, 0, sizeof( tint ) );
+		Q_strncpyz( tint.icon, token, sizeof( tint.icon ) );
 
 		token = COM_ParseExt( &p, qtrue );
 
 		if ( Q_stricmp( token, "{" ) ) {
 			break;
 		}
+
+		int given = 0;
 
 		while ( 1 ) {
 			token = COM_ParseExt( &p, qtrue );
@@ -209,18 +224,18 @@ static void UI_ReadSets( const char *dir, uiSpecies_t *out )
 
 			const char *value = COM_ParseExt( &p, qtrue );
 
-			// The three that matter, by the cvar the script writes. A block
-			// that sets something else as well is not wrong - it is a block
-			// doing more than this reader cares about.
-			static const struct { const char *cvar; uiPlayerPart_t part; } wanted[] = {
-				{ "ui_char_skin_head",	UI_PART_HEAD },
-				{ "ui_char_skin_torso",	UI_PART_TORSO },
-				{ "ui_char_skin_legs",	UI_PART_LEGS },
+			static const char *channels[3] = {
+				"ui_char_color_red",
+				"ui_char_color_green",
+				"ui_char_color_blue"
 			};
 
-			for ( size_t i = 0; i < ARRAY_LEN( wanted ); i++ ) {
-				if ( !Q_stricmp( name, wanted[i].cvar ) ) {
-					Q_strncpyz( set.skin[wanted[i].part], value, UI_SKIN_LEN );
+			for ( int c = 0; c < 3; c++ ) {
+				if ( !Q_stricmp( name, channels[c] ) ) {
+					int v = atoi( value );
+
+					tint.rgb[c] = (byte)( ( v < 0 ) ? 0 : ( ( v > 255 ) ? 255 : v ) );
+					given++;
 					break;
 				}
 			}
@@ -230,29 +245,97 @@ static void UI_ReadSets( const char *dir, uiSpecies_t *out )
 			break;
 		}
 
-		qboolean whole = qtrue;
-
-		for ( int part = 0; part < UI_PART_COUNT; part++ ) {
-			if ( !set.skin[part][0] ) {
-				whole = qfalse;
-			}
-		}
-
-		if ( !whole ) {
+		// ALL THREE OR NONE. A block that names two channels would leave the
+		// third at whatever the struct was cleared to, which is a colour
+		// nobody chose - and the file's own first entry in most species is
+		// plain white, so "black" is not a harmless default here.
+		if ( given < 3 ) {
 			continue;
 		}
 
-		if ( out->setCount >= MAX_UI_SETS ) {
-			Com_Printf( S_COLOR_YELLOW "players: %s offers more than %i sets, "
-				"the rest are dropped\n", dir, MAX_UI_SETS );
+		if ( out->tintCount >= MAX_UI_TINTS ) {
+			Com_Printf( S_COLOR_YELLOW "players: %s offers more than %i "
+				"colours, the rest are dropped\n", dir, MAX_UI_TINTS );
 			break;
 		}
 
-		out->sets[out->setCount++] = set;
+		out->tints[out->tintCount++] = tint;
 	}
 
 	COM_EndParseSession();
 	FS_FreeFile( buffer );
+}
+
+/*
+=================
+UI_SkinLetter
+
+The letter a skin's name ends its prefix with, or nought.
+
+"torso_d2" is letter 'd', variant 2. The letter is the OUTFIT and the number is
+a variation on it, which is not documented anywhere - it is read off the shipped
+files: torso_d1 and torso_d2 are two versions of one costume, and lower_d1 is
+the trousers that go with both.
+=================
+*/
+static char UI_SkinLetter( const char *skin )
+{
+	const char *underscore = strchr( skin, '_' );
+
+	if ( !underscore || !underscore[1] ) {
+		return 0;
+	}
+
+	return (char)tolower( underscore[1] );
+}
+
+/*
+=================
+UI_BuildSets
+
+Torso and trousers, offered as one choice.
+
+THE PAIRS ARE OURS, not the data's. Measured on the shipped material: jedi_hm
+offers seven torsos and four sets of trousers, and the letters only overlap on
+a to d - torso_e1, torso_f1 and torso_g1 have nothing to go with them. So there
+is no list of outfits in the files to read; there is a rule to apply, and this
+is it: a torso is offered if there are trousers of the same letter, and the
+trousers of a letter are its "1" - lower_d1 dresses both torso_d1 and torso_d2.
+
+The cost is stated rather than hidden: three of jedi_hm's torsos stop being
+offered. That was the choice - a list of what can be worn WHOLE is honester
+than a list of what can be mixed, and mixing was how a person ended up in half
+a costume.
+=================
+*/
+static void UI_BuildSets( uiSpecies_t *out )
+{
+	for ( int t = 0; t < out->skinCount[UI_PART_TORSO]; t++ ) {
+		const char	*torso = out->skins[UI_PART_TORSO][t].name;
+		const char	letter = UI_SkinLetter( torso );
+
+		if ( !letter ) {
+			continue;
+		}
+
+		for ( int l = 0; l < out->skinCount[UI_PART_LEGS]; l++ ) {
+			const char *legs = out->skins[UI_PART_LEGS][l].name;
+
+			if ( UI_SkinLetter( legs ) != letter ) {
+				continue;
+			}
+
+			if ( out->setCount >= MAX_UI_SETS ) {
+				break;
+			}
+
+			uiSet_t *set = &out->sets[out->setCount++];
+
+			Q_strncpyz( set->skin[UI_PART_TORSO], torso, UI_SKIN_LEN );
+			Q_strncpyz( set->skin[UI_PART_LEGS], legs, UI_SKIN_LEN );
+			break;
+		}
+	}
 }
 
 static qboolean UI_ReadSpecies( const char *dir, uiSpecies_t *out )
@@ -312,7 +395,8 @@ static qboolean UI_ReadSpecies( const char *dir, uiSpecies_t *out )
 		}
 	}
 
-	UI_ReadSets( dir, out );
+	UI_ReadTints( dir, out );
+	UI_BuildSets( out );
 
 	return qtrue;
 }
@@ -456,13 +540,37 @@ const char *UI_SpeciesSetSkin( int species, int set, uiPlayerPart_t part )
 	return ui_species[species].sets[set].skin[part];
 }
 
-const char *UI_SpeciesSetIcon( int species, int set )
+int UI_SpeciesTintCount( int species )
 {
-	if ( set < 0 || set >= UI_SpeciesSetCount( species ) ) {
+	UI_EnsureSpecies();
+
+	if ( species < 0 || species >= ui_speciesCount ) {
+		return 0;
+	}
+
+	return ui_species[species].tintCount;
+}
+
+const char *UI_SpeciesTintIcon( int species, int tint )
+{
+	if ( tint < 0 || tint >= UI_SpeciesTintCount( species ) ) {
 		return "";
 	}
 
-	return ui_species[species].sets[set].icon;
+	return ui_species[species].tints[tint].icon;
+}
+
+void UI_SpeciesTintColor( int species, int tint, int rgb[3] )
+{
+	rgb[0] = rgb[1] = rgb[2] = 255;
+
+	if ( tint < 0 || tint >= UI_SpeciesTintCount( species ) ) {
+		return;
+	}
+
+	for ( int c = 0; c < 3; c++ ) {
+		rgb[c] = ui_species[species].tints[tint].rgb[c];
+	}
 }
 
 /*
@@ -483,24 +591,39 @@ static void CL_Characters_f( void )
 	const int count = UI_SpeciesCount();
 
 	for ( int i = 0; i < count; i++ ) {
-		Com_Printf( "characters: %s, head %i, torso %i, legs %i, sets %i\n",
+		Com_Printf( "characters: %s, head %i, torso %i, legs %i, sets %i, "
+			"colours %i\n",
 			UI_SpeciesName( i ),
 			UI_SpeciesSkinCount( i, UI_PART_HEAD ),
 			UI_SpeciesSkinCount( i, UI_PART_TORSO ),
 			UI_SpeciesSkinCount( i, UI_PART_LEGS ),
-			UI_SpeciesSetCount( i ) );
+			UI_SpeciesSetCount( i ),
+			UI_SpeciesTintCount( i ) );
 
-		// A LINE PER SET, with all three names on it. The set is the only thing
-		// on this screen that holds a tone of skin together across the three
-		// parts, so what has to be readable is the THREE - a check on the count
-		// alone would pass a reader that filled every set with the same skin.
+		// A LINE PER OUTFIT, with BOTH names on it. The pairing is a rule this
+		// client applies rather than a list in the files, so what has to be
+		// readable is which trousers went with which torso - a check on the
+		// count alone would pass a rule that put the same trousers under
+		// everything.
 		for ( int set = 0; set < UI_SpeciesSetCount( i ); set++ ) {
-			Com_Printf( "characters: %s set %i, %s + %s + %s, icon %s\n",
+			Com_Printf( "characters: %s set %i, %s + %s\n",
 				UI_SpeciesName( i ), set,
-				UI_SpeciesSetSkin( i, set, UI_PART_HEAD ),
 				UI_SpeciesSetSkin( i, set, UI_PART_TORSO ),
-				UI_SpeciesSetSkin( i, set, UI_PART_LEGS ),
-				UI_SpeciesSetIcon( i, set ) );
+				UI_SpeciesSetSkin( i, set, UI_PART_LEGS ) );
+		}
+
+		// AND A LINE PER COLOUR, with the numbers on it. The icon is a shader
+		// name the file chose and the three numbers are what actually reaches
+		// the player, so a reader that took the icon and lost the colour would
+		// still produce a plausible list.
+		for ( int tint = 0; tint < UI_SpeciesTintCount( i ); tint++ ) {
+			int rgb[3];
+
+			UI_SpeciesTintColor( i, tint, rgb );
+
+			Com_Printf( "characters: %s colour %i, %i %i %i, icon %s\n",
+				UI_SpeciesName( i ), tint, rgb[0], rgb[1], rgb[2],
+				UI_SpeciesTintIcon( i, tint ) );
 		}
 	}
 
