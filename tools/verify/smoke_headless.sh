@@ -3659,6 +3659,12 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "characters"
         echo "wait 10"
 
+        # AND WHAT A SABRE SCREEN WOULD OFFER, for the same reason and read the
+        # same way. The .sab files are the only statement of what a hilt is, and
+        # the reader that answers from them has just moved out of the interface.
+        echo "sabers"
+        echo "wait 10"
+
         echo "set cl_rmlMenu rml/jkx_g2.rml"
         echo "wait 40"
         echo "inspector_rect g2_bare"
@@ -3774,6 +3780,59 @@ ICONEOF
                 > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt"
         fi
     done
+
+    # THREE HILTS, and each one is a different way for a .sab file to be read
+    # wrong.
+    #
+    # These files are the only thing that says what a lightsabre IS - which
+    # model it uses, how many blades come out of it, how long and how thick
+    # they are - and a reader that got any of it wrong would still produce a
+    # hilt. So the fixture writes three:
+    #
+    #   jkx_plain   nothing but a model. Every number it does not state has a
+    #               default, and the defaults are the claim: 40 long, 3 thick,
+    #               one blade, drawn.
+    #   jkx_staff   two blades of DIFFERENT lengths, stated the way the format
+    #               states them - saberLength for both and saberLength2 for the
+    #               second. A reader that takes the general value and stops
+    #               gives 30 twice; one that takes only the numbered value
+    #               gives nothing for the first.
+    #   jkx_hidden  a hilt whose blade is turned off. noBlade is a separate
+    #               thing from a blade of zero length, and a screen that
+    #               confused them would light a sword that should be dark.
+    #
+    # And a fourth name in the same file as the third, because the format joins
+    # every .sab into one text: a reader that stopped at the first hilt in a
+    # file would find three and the count would still look plausible.
+    mkdir -p "$RUN/base/ext_data/sabers"
+
+    cat > "$RUN/base/ext_data/sabers/jkx_a.sab" <<'SABEOF'
+jkx_plain
+{
+	name			"@JKX_PLAIN"
+	saberModel		"models/weapons2/saber/saber_w.glm"
+}
+
+jkx_staff
+{
+	name			"@JKX_STAFF"
+	saberModel		"models/weapons2/saber/saber_w.glm"
+	saberType		SABER_STAFF
+	numBlades		2
+	saberLength		30
+	saberLength2	50
+	saberRadius		4
+}
+SABEOF
+
+    cat > "$RUN/base/ext_data/sabers/jkx_b.sab" <<'SABEOF'
+jkx_hidden
+{
+	name			"@JKX_HIDDEN"
+	saberModel		"models/weapons2/saber/saber_w.glm"
+	noBlade			1
+}
+SABEOF
 
     # A MODEL THAT STANDS UP, made here rather than committed.
     #
@@ -6473,6 +6532,35 @@ man - the preview is drawn from something other than what the list writes"
     require 'characters: jkxchar, head 2, torso 1, legs 1'
     forbid 'characters: jkxnoicon'
     forbid 'characters: jkxnochoice'
+
+    # THE HILTS, and what is being read is the DEFAULTS as much as the values.
+    #
+    # jkx_plain states a model and nothing else, so every number on its line
+    # came from the reader rather than from the file: one blade, 40 long, 3
+    # thick, drawn. Those four are the answer to "what does a .sab that says
+    # nothing mean", and they are not obvious enough to leave unstated - the
+    # original spells them out in four different functions.
+    require 'sabers: jkx_plain, model models/weapons2/saber/saber_w.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 1'
+
+    # jkx_staff states both a general length and one for the second blade, and
+    # the line reports the FIRST blade: 30 rather than 50 is the general value
+    # winning where no numbered one exists, which is the half of that rule a
+    # single number cannot show.
+    require 'sabers: jkx_staff, model models/weapons2/saber/saber_w.glm, type 2, 2 blade(s), length 30.0, radius 4.0, shown 1'
+
+    # And the second blade, asked separately, because the rule is that the
+    # numbered value wins where it exists and the two lengths differ on purpose.
+    require 'sabers: jkx_staff blade 2, length 50.0'
+
+    # A DARK BLADE IS NOT A SHORT ONE. noBlade turns the blade off while its
+    # length stays at the default, so a reader that confused the two would
+    # report a 40-unit blade that is drawn.
+    require 'sabers: jkx_hidden, model models/weapons2/saber/saber_w.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 0'
+
+    # THREE HILTS FROM TWO FILES. The format joins every .sab into one text, so
+    # a reader that stopped at the first hilt in each file would find two and
+    # the count alone would not say which.
+    require 'sabers: 3 hilt(s)'
 
     require 'inspector_rect: g2_bare at'
     require 'inspector_rect: g2_skin at'
