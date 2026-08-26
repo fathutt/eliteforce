@@ -84,9 +84,77 @@ static const uiOption_t ui_options[] = {
 		"Textures",		qtrue },
 };
 
+/*
+=================
+The language, which is the one setting whose values are not known until the
+install is looked at.
+
+Every other row in the table above is a list somebody typed, because the answers
+are the same everywhere: a toggle is off and on, and multisampling is off, two,
+four and eight. The languages a copy of the game has are whatever is in
+base/strings, which differs per install and per retail edition, so the row has
+to be built rather than written.
+
+Built ONCE and kept, because it is a directory scan. SE_GetNumLanguages caches
+its own answer and this caches the strings made out of it, so a screen that
+opens fifty times reads the disk no more than the first one did.
+
+ONLY WHEN THERE IS A CHOICE. One language is not a setting: the row would sit
+there with a name on it and no other side to step to, and a player would press
+it and conclude the menu was broken. Nought languages is an install with no
+string files at all - which is every headless fixture - and the row would be
+worse than absent.
+
+The values ARE the labels. Everywhere else in this table the two differ because
+"0 1" means nothing to a person; here the value is the word "english", which is
+the thing to show.
+=================
+*/
+static uiOption_t	ui_language;
+static char			ui_languageValues[512];
+static qboolean		ui_languageLooked;
+
+static const uiOption_t *UI_LanguageOption( void )
+{
+	if ( !ui_languageLooked ) {
+		ui_languageLooked = qtrue;
+
+		const int count = SE_GetNumLanguages();
+
+		if ( count > 1 ) {
+			for ( int i = 0; i < count; i++ ) {
+				const char *name = SE_GetLanguageName( i );
+
+				if ( !name || !name[0] ) {
+					continue;
+				}
+
+				if ( ui_languageValues[0] ) {
+					Q_strcat( ui_languageValues, sizeof( ui_languageValues ), " " );
+				}
+				Q_strcat( ui_languageValues, sizeof( ui_languageValues ), name );
+			}
+		}
+
+		if ( ui_languageValues[0] ) {
+			ui_language.cvar = "s_language";
+			ui_language.label = "language";
+			ui_language.values = ui_languageValues;
+			ui_language.valueLabels = ui_languageValues;
+			ui_language.group = "Interface";
+			ui_language.latched = qfalse;
+
+			Com_Printf( "settings: %i language(s) to choose from: %s\n",
+				count, ui_languageValues );
+		}
+	}
+
+	return ui_languageValues[0] ? &ui_language : NULL;
+}
+
 int UI_OptionCount( void )
 {
-	return (int)ARRAY_LEN( ui_options );
+	return (int)ARRAY_LEN( ui_options ) + ( UI_LanguageOption() ? 1 : 0 );
 }
 
 /*
@@ -189,6 +257,13 @@ const uiOption_t *UI_OptionAt( int index )
 {
 	if ( index < 0 || index >= UI_OptionCount() ) {
 		return NULL;
+	}
+
+	// The built row is last, which puts it at the bottom of its group rather
+	// than in the middle of the typed ones - and means adding a typed row does
+	// not move it.
+	if ( index >= (int)ARRAY_LEN( ui_options ) ) {
+		return UI_LanguageOption();
 	}
 
 	return &ui_options[index];
