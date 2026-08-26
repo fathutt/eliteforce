@@ -3129,6 +3129,21 @@ fi
 
 
 SET_STEP=()
+
+# A COLOUR NOBODY WOULD GET BY ACCIDENT, in Outcast, from the command line.
+#
+# The player's blade takes its colour from a setting now instead of from a line
+# in ClientSpawn, and the spawn is what reads it - so the setting has to be in
+# place before the map loads, which means here rather than in a config the run
+# executes.
+#
+# Purple because the fall-back is blue and the default is blue: a spawn that
+# ignored the setting entirely, and one that failed to read the name, both come
+# out blue, and either would pass against any colour that is not this one.
+if [ "$GAME_ID" = "jo" ]; then
+    SET_STEP+=( +set g_saber_color purple )
+fi
+
 if [ "${JKX_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     SET_STEP+=( +set r_uploadQueue 0 )
 fi
@@ -9318,6 +9333,21 @@ SHOTS+=( "jkx_inmap 20" )
 # nothing.
 if [ "$GAME_ID" = "ja" ]; then
     HUD_SHOTS=( jkx_inmap )
+fi
+
+# THE PLAYER'S BLADE IS THE COLOUR THE SETTING NAMES.
+#
+# Outcast has had a saberColor field, a reader that turns six names into it and
+# a cheat command that sets it since 2002, and no way for a player to choose:
+# ClientSpawn read SABER_BLUE out of the source. Now it reads a setting, and the
+# run sets that setting to purple on the command line.
+#
+# The NUMBER as well as the name, and that is the point of the line: the name is
+# the setting read back, which a spawn that ignored it would print just as
+# happily. Five is SABER_PURPLE - the sixth of six, counted from red - and it is
+# what the blade is drawn from.
+if [ "$GAME_ID" = "jo" ]; then
+    require 'saber: blade colour 5 from "purple"'
 fi
 if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # The frame after a savegame load. The threshold is 40 rather than the 100

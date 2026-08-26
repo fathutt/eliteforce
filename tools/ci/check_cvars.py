@@ -107,6 +107,13 @@ DIFFERENT_ON_PURPOSE = {
     "cg_hudFiles":
         "names the game's own hud definition, which is a different file",
 
+    # Kyle's blade is blue and has been in every frame of Outcast that has one
+    # in it; Academy's player builds their own character and starts yellow.
+    # Lining the two up would repaint one game's protagonist.
+    "g_saber_color":
+        "Kyle's sabre is blue in Outcast and a built character's starts yellow "
+        "in Academy, which is the two games rather than a value nobody lined up",
+
     # Academy is played over the shoulder and Outcast down the barrel. That is
     # what the two games are, not a setting somebody forgot to line up.
     "cg_thirdPerson":

@@ -29,6 +29,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_icarus.h"
 #include "wp_saber.h"
 
+// The six colour names, from the reader every .npc file goes through, and the
+// setting that names one of them. Declared rather than moved: it is one
+// function and it belongs beside the table it reads.
+extern saber_colors_t TranslateSaberColor( const char *name );
+extern cvar_t *g_saber_color;
+
 extern void Q3_DebugPrint( int level, const char *format, ... );
 extern void WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
@@ -1724,7 +1730,19 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 			client->ps.ammo[i] = ammoData[i].max;
 		}
 
-		client->ps.saberColor = SABER_BLUE;
+		// FROM THE SETTING, not from this line. Six colours, the same six names
+		// every .npc file uses, and the same fall-back to blue when the string
+		// is not one of them - so a config with nothing in it, or nonsense in
+		// it, still spawns the blade this line used to hard-code.
+		client->ps.saberColor = TranslateSaberColor( g_saber_color->string );
+
+		// SAID OUT LOUD, and the number as well as the name. The name alone is
+		// the setting read back, which a spawn that ignored it would print just
+		// as happily; the number is what the blade is actually drawn from, and
+		// the two together are the only thing in a headless run that can tell
+		// "the colour was chosen" from "the colour was set".
+		Com_Printf( "saber: blade colour %i from \"%s\"\n",
+			(int)client->ps.saberColor, g_saber_color->string );
 		client->ps.saberActive = qfalse;
 		client->ps.saberLength = 0;
 		//Initialize force powers

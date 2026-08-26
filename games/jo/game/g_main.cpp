@@ -169,6 +169,7 @@ cvar_t	*g_iscensored;
 
 cvar_t	*g_saberAutoBlocking;
 cvar_t	*g_saberRealisticCombat;
+cvar_t	*g_saber_color;
 cvar_t	*g_saberMoveSpeed;
 cvar_t	*g_saberAnimSpeed;
 cvar_t	*g_saberAutoAim;
@@ -623,6 +624,24 @@ void G_InitCvars( void ) {
 		"block incoming saber attacks for the player automatically" );//must press +block button to do any blocking
 	g_saberRealisticCombat = gi.cvar( "g_saberRealisticCombat", "0", CVAR_ARCHIVE , 
 		"a saber cuts what it touches instead of playing out scripted exchanges" );//makes collision more precise, increases damage
+
+	// THE COLOUR OF THE PLAYER'S BLADE, which Outcast has always had and has
+	// never let anybody choose.
+	//
+	// Everything for this was already here: saberColor is a real playerState
+	// field, TranslateSaberColor reads the same six names out of every .npc
+	// file, and the saberColor cheat command has set it since 2002. What was
+	// missing is the one line in ClientSpawn that read SABER_BLUE out of the
+	// source instead of out of a setting. Academy's equivalent is registered in
+	// its own g_main.cpp and its default is yellow; Kyle's blade is blue, and
+	// that is the two games rather than a number nobody lined up.
+	//
+	// SAVEGAME, like Academy's, because the colour is part of who the player is
+	// and a saved game that came back a different colour would be a defect.
+	g_saber_color = gi.cvar( "g_saber_color", "blue",
+		CVAR_ARCHIVE|CVAR_SAVEGAME|CVAR_NORESTART,
+		"the colour of the player's lightsaber blade: red, orange, yellow, "
+		"green, blue, purple or random" );
 	g_saberMoveSpeed = gi.cvar( "g_saberMoveSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
 		"how fast you move while swinging a saber, as a multiplier" );//how fast you run while attacking with a saber
 	g_saberAnimSpeed = gi.cvar( "g_saberAnimSpeed", "1", CVAR_ARCHIVE|CVAR_CHEAT , 

@@ -212,7 +212,11 @@ static rank_t TranslateRankName( const char *name )
 
 	return RANK_CIVILIAN;
 }
-static saber_colors_t TranslateSaberColor( const char *name )
+// NOT STATIC. The player's blade takes its colour from a setting now, and this
+// is the reader that turns one of six names into a colour - the same one every
+// .npc file goes through. Academy's equivalent has never been static for the
+// same reason.
+saber_colors_t TranslateSaberColor( const char *name )
 {
 	if ( !Q_stricmp( name, "red" ) )
 	{
