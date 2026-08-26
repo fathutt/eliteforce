@@ -139,7 +139,6 @@ cvar_t							*cl_rmlMenu = NULL;
 // The other half of cl_rmlMenu, and a cvar for the same reason: for as long as
 // both interfaces exist, "which one does the escape key reach" has to be one
 // thing somebody can say. It goes away with the old menu, not before.
-static cvar_t					*cl_rmlEscape = NULL;
 static qboolean					rml_test_shown = qfalse;
 
 // Declared here and defined further down, beside the code that owns them.
@@ -418,8 +417,12 @@ void CL_RmlInit( void )
 
 	cl_rmlMenu = Cvar_Get( "cl_rmlMenu", "", CVAR_TEMP,
 		"an RML document to draw instead of the old menu, by path" );
-	cl_rmlEscape = Cvar_Get( "cl_rmlEscape", "0", CVAR_TEMP,
-		"escape opens the RmlUi screens instead of the old interface" );
+	// cl_rmlEscape was here: the switch that decided which of the two
+	// interfaces escape opened. It defaulted to off, because the old one was
+	// what shipped, and every screen moved across was compared by turning it on
+	// and looking at both. There is one interface now, so there is nothing to
+	// choose between and the switch would be a way to turn the menu OFF - which
+	// is not a setting anybody wants.
 	cl_rmlFade = Cvar_Get( "cl_rmlFade", "120", CVAR_ARCHIVE,
 		"milliseconds a menu screen takes to fade in and out; 0 for none" );
 
@@ -967,7 +970,7 @@ public:
 				// model= made the hilt the model above, and bolting it to
 				// itself is not a thing. Otherwise the hilt is loaded as its
 				// own instance and attached to the character's *r_hand bolt,
-				// which is how the old interface does it and the only way a
+				// which is how the old interface did it and the only way a
 				// blade can be drawn from a moving hand at all - a bolt is a
 				// position relative to whatever carries it.
 				//
@@ -3509,8 +3512,10 @@ static void CL_RmlBuildDatapad( Rml::ElementDocument *doc )
 	}
 
 	// One call, and it is the whole of what the client game has to say. See
-	// code/api/datapad.h; the five drawing entry points it replaces are still
-	// there because the old interface still uses them.
+	// code/api/datapad.h. The five drawing entry points it replaces are still
+	// exported by the game module and nothing calls them any more; their
+	// ordinals are held rather than removed, for the same reason cg_public.h's
+	// retired traps are.
 	static datapadState_t state;
 
 	memset( &state, 0, sizeof( state ) );
@@ -3689,6 +3694,32 @@ static void CL_RmlColoured( const char *line, Rml::String &out )
 
 /*
 =================
+WHICH DOCUMENT IS ON TOP, said once instead of falling out of load order.
+
+RmlUi draws documents in the order they were loaded unless something says
+otherwise, and for most of this project's life that was the right order by
+accident: the menu was rarely up while a diagnostic panel was, so whichever
+loaded last was the one being looked at.
+
+It stopped being an accident when the front menu became the only interface and
+started standing up by itself the moment nothing else is on screen. The menu is
+built after the inspector and after the test document, so it loaded last and
+covered both - the inspector reported itself in the top left, which is where an
+element right-aligned in a document nobody can see reports itself, and the test
+document reported no pixels at all.
+
+So the order is a number now, and it is the order of INTEREST rather than of
+loading: the screen a person navigates, the diagnostics over it, and the console
+over everything, because the console is what is read when the rest has failed.
+=================
+*/
+#define RML_Z_MENU		"0"
+#define RML_Z_TEST		"50"
+#define RML_Z_INSPECTOR	"100"
+#define RML_Z_CONSOLE	"200"
+
+/*
+=================
 CL_RmlConsole
 
 The console, drawn as a document. See the note beside rml_console.
@@ -3767,6 +3798,7 @@ static void CL_RmlConsole( void )
 		CL_RmlBuildTabs( rml_console );
 		CL_RmlBuildOptions( rml_console, "options", qfalse, rml_console_tab );
 		rml_console->AddEventListener( "click", &rml_listener );
+		rml_console->SetProperty( "z-index", RML_Z_CONSOLE );
 		rml_console->Show();
 	}
 
@@ -3917,6 +3949,7 @@ static void CL_RmlInspector( void )
 
 		CL_RmlBuildOptions( rml_inspector, "options", qfalse, -1 );
 		rml_inspector->AddEventListener( "click", &rml_listener );
+		rml_inspector->SetProperty( "z-index", RML_Z_INSPECTOR );
 		rml_inspector->Show();
 		Com_Printf( "RmlUi: inspector shown, %i setting(s)\n", UI_OptionCount() );
 	}
@@ -4341,12 +4374,12 @@ CL_RmlKeyEvent has the key and this is not reached at all.
 */
 qboolean CL_RmlOpenMenu( qboolean inGame )
 {
-	if ( !rml_active || !cl_rmlEscape || !cl_rmlEscape->integer ) {
+	if ( !rml_active ) {
 		return qfalse;
 	}
 
-	// NOT DURING A CUTSCENE, which is the same rule the old interface has and
-	// the new one did not.
+	// NOT DURING A CUTSCENE, which is the rule the old interface had and this
+	// one did not until it was given it.
 	//
 	// SG_GameAllowedToSaveHere( qtrue ) asks only the camera question - it is
 	// the game module's own answer to "is the player watching rather than
@@ -4394,7 +4427,7 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 {
 	const char *document = NULL;
 
-	if ( !rml_active || !cl_rmlEscape || !cl_rmlEscape->integer || !name ) {
+	if ( !rml_active || !name ) {
 		return qfalse;
 	}
 
@@ -4403,8 +4436,9 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 	// The engine asks for a screen by one of these names from four places, and
 	// the last two arrived through a KEY BINDING rather than through the menu:
 	// "uimenu ingamesavemenu" is what the save key does, and has been since
-	// 2002. A name with no document here falls through to the old interface,
-	// which is what makes the removal one screen at a time.
+	// 2002. A name with no document here used to fall through to the old
+	// interface, which is what let the screens move one at a time; now it is
+	// simply a name nothing answers to, and the caller says so.
 	static const struct { const char *name; const char *document; } screens[] = {
 		{ "mainMenu",			"rml/main.rml" },
 		{ "ingame",				"rml/ingame.rml" },
@@ -5183,6 +5217,7 @@ static void CL_RmlMenu( void )
 		}
 	}
 
+	rml_menu->SetProperty( "z-index", RML_Z_MENU );
 	rml_menu->Show();
 
 	// The row count is in the line because it is the one number that says the
@@ -5273,6 +5308,7 @@ void CL_RmlFrame( void )
 			return;
 		}
 
+		doc->SetProperty( "z-index", RML_Z_TEST );
 		doc->Show();
 		rml_test_shown = qtrue;
 		Com_Printf( "RmlUi: test document shown\n" );

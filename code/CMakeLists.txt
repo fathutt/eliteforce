@@ -135,6 +135,7 @@ if(BuildEngine)
 		"${CodeDir}/client/cl_saber.h"
 		"${CodeDir}/client/cl_moves.cpp"
 		"${CodeDir}/client/cl_moves.h"
+		"${CodeDir}/client/cl_animnames.cpp"
 		"${CodeDir}/client/cl_loadout.cpp"
 		"${CodeDir}/client/cl_loadout.h"
 		"${CodeDir}/client/cl_console.cpp"
@@ -282,7 +283,6 @@ if(BuildEngine)
 		"${CodeDir}/api/g_public.h"
 		"${CodeDir}/api/cg_public.h"
 		"${CodeDir}/api/ui_public.h"
-		"${CodeDir}/ui/ui_shared.h"
 		)
 	source_group("game" FILES ${EngineGameFiles})
 	set(EngineFiles ${EngineFiles} ${EngineGameFiles})
@@ -297,21 +297,6 @@ if(BuildEngine)
 	source_group("renderer" FILES ${EngineRendererFiles})
 	set(EngineFiles ${EngineFiles} ${EngineRendererFiles})
 
-	# UI files
-	set(EngineUIFiles
-		"${CodeDir}/ui/anim_names.cpp"
-		"${CodeDir}/ui/ui_atoms.cpp"
-		"${CodeDir}/ui/ui_connect.cpp"
-		"${CodeDir}/ui/ui_main.cpp"
-		"${CodeDir}/ui/ui_saber.cpp"
-		"${CodeDir}/ui/ui_shared.cpp"
-		"${CodeDir}/ui/ui_syscalls.cpp"
-		"${CodeDir}/ui/menudef.h"
-		"${CodeDir}/ui/ui_local.h"
-		"${CodeDir}/ui/ui_shared.h"
-		)
-	source_group("ui" FILES ${EngineUIFiles})
-	set(EngineFiles ${EngineFiles} ${EngineUIFiles})
 
 
 	# Ghoul2 files
@@ -391,8 +376,9 @@ if(BuildEngine)
 	# resources live and is code/ for historical reasons.
 	#
 	# Both animation tables are compiled in. The engine resolves animation names
-	# out of .menu files before any game module is loaded, so it cannot be handed
-	# the right table; code/ui/anim_names.cpp picks between them at runtime.
+	# - the datapad's moves page does, out of a character's own animation.cfg -
+	# before any game module is loaded, so it cannot be handed the right table;
+	# code/client/cl_animnames.cpp picks between them at runtime.
 	function(add_engine_project ProjectName Label GameDirName InstallDir Component)
 		set(EngineCGameFiles
 			"${JADir}/cgame/animtable.cpp"

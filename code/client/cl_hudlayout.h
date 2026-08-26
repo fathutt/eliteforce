@@ -21,10 +21,11 @@ Foundation.
 //
 // So the lookup lives here instead, over a reader that understands the handful
 // of keywords those files use. It is not a menu system and must not become one:
-// no scripts, no focus, no ownerdraw, no painting. When the last screen has
-// moved to RmlUi this is what the game keeps talking to, and eleven thousand
-// lines of ui_shared.cpp go.
+// no scripts, no focus, no ownerdraw. The last screen HAS moved to RmlUi and
+// the eleven thousand lines of ui_shared.cpp are gone; this is what the game
+// talks to now, and it is the only thing that reads a .menu file.
 
+void		HL_Init( void );
 void		HL_Load( const char *listFile );
 
 // Load if nothing is loaded, from the list the game's cg_hudFiles names.
@@ -43,11 +44,12 @@ qboolean	HL_GetItemText( const char *menuName, const char *itemName,
 
 // AND DRAWS THEM.
 //
-// Menu_Paint, Menu_PaintAll, Menus_OpenByName and Menus_CloseAll are the last
-// four things the head-up display asks the old menu system for, and they are
-// the only reason twenty thousand lines of it are still linked. These answer
-// the same four questions from the same menus the three lookups above already
-// answer from.
+// "No painting" above is about menus and this is not one: the head-up display
+// has four items it does not paint itself - Menu_Paint, Menu_PaintAll,
+// Menus_OpenByName and Menus_CloseAll were the last four things it asked the
+// old menu system for, and the only reason twenty thousand lines of that system
+// stayed linked. These answer the same four questions from the same menus the
+// three lookups above already answer from.
 int			HL_MenuIndex( const char *menuName );
 void		HL_PaintIndex( int index );
 void		HL_PaintAll( void );

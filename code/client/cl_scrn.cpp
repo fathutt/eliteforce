@@ -319,9 +319,6 @@ void SCR_Init( void ) {
 
 //=======================================================
 
-void UI_SetActiveMenu( const char* menuname,const char *menuID );
-void _UI_Refresh( int realtime );
-void UI_DrawConnect( const char *servername, const char * updateInfoString );
 
 /*
 ==================
@@ -450,14 +447,13 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 
 	re.BeginFrame( stereoFrame );
 
-	// EITHER INTERFACE MAY COVER THE SCREEN.
+	// THE INTERFACE MAY COVER THE SCREEN.
 	//
-	// The old one has answered this for as long as it has existed and the new
-	// one had no way to - so an opaque pause menu was drawn over a level that
-	// was still being rendered in full, every frame, for nobody. The document
-	// says now; see CL_RmlIsFullscreen.
-	qboolean uiFullscreen = ( _UI_IsFullscreen() || CL_RmlIsFullscreen() )
-		? qtrue : qfalse;
+	// Asked so that a level under an opaque screen is not rendered in full for
+	// nobody. There was a second answer here until the old interface went, and
+	// the two were or-ed together; there is one interface now. See
+	// CL_RmlIsFullscreen.
+	const qboolean uiFullscreen = CL_RmlIsFullscreen();
 
 	// if the menu is going to cover the entire screen, we
 	// don't need to render anything under it
@@ -472,25 +468,21 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		case CA_DISCONNECTED:
 			// force menu up
 			//
-			// Through the new interface first. Every frame, which is why
-			// CL_RmlSetActiveMenu treats "a document is already up" as handled:
-			// setting it again here would put the front screen back over
-			// whatever the player had navigated to, sixty times a second.
-			if ( !CL_RmlSetActiveMenu( "mainMenu" ) ) {
-				UI_SetActiveMenu( "mainMenu", NULL );
-			}
+			// Every frame, which is why CL_RmlSetActiveMenu treats "a document
+			// is already up" as handled: setting it again here would put the
+			// front screen back over whatever the player had navigated to,
+			// sixty times a second.
+			CL_RmlSetActiveMenu( "mainMenu" );
 			break;
 		case CA_CONNECTING:
 		case CA_CHALLENGING:
 		case CA_CONNECTED:
 			// connecting clients will only show the connection dialog
 			//
-			// Through the new interface first, like every other screen. What
-			// the document adds is the text: the two strings this client has
-			// been collecting for twenty years reach a person now.
-			if ( !CL_RmlConnect() ) {
-				UI_DrawConnect( clc.servername, cls.updateInfoString );
-			}
+			// The document shows the text: the two strings this client has
+			// been collecting for twenty years reach a person now. What stood
+			// here before painted a background and no words.
+			CL_RmlConnect();
 			break;
 		case CA_LOADING:
 		case CA_PRIMED:
@@ -537,18 +529,12 @@ void SCR_DrawScreenField( stereoFrame_t stereoFrame ) {
 		SCR_FillFrameMargins();
 	}
 
-	// the menu draws next, unless a document is standing in for it
+	// The interface draws next, and the console on top of it. The console is
+	// what is read when everything else has failed; nothing goes over it.
 	//
-	// cl_rmlMenu names one, and while it is up the old menu system does not
-	// draw. Both at once is not a transitional state, it is two screens on top
-	// of each other - and the whole way this migration is checked is by taking
-	// the same picture twice, once each way.
-	if ( !cl_rmlMenu || !cl_rmlMenu->string[0] ) {
-		_UI_Refresh( cls.realtime );
-	}
-
-	// then whatever RmlUi has, and then the console on top of both. The console
-	// is what is read when everything else has failed; nothing goes over it.
+	// There were two interfaces here and the second was skipped while a
+	// document was up, because both at once is not a transitional state - it is
+	// two screens on top of each other.
 	CL_RmlFrame();
 
 	// console draws next

@@ -184,14 +184,16 @@ void CG_ToggleLAGoggles( void )
 	}
 }
 
-void CG_LoadHud_f( void)
-{
-	const char *hudSet = cg_hudFiles.string;
-	if ( hudSet[0] == '\0' )
-		hudSet = "ui/jk2hud.txt";
+/*
+=================
+loadhud MOVED TO THE ENGINE.
 
-	CG_LoadMenus(hudSet);
-}
+This command reloaded the head-up display's .menu files, which this module used
+to parse. It does not parse them any more - the engine does, out of the same
+cg_hudFiles - so the command is registered there, in cl_hudlayout.cpp, and it
+works whether or not a map is running. The old one needed one.
+=================
+*/
 
 typedef struct {
 	const char	*cmd;
@@ -217,7 +219,6 @@ static consoleCommand_t	commands[] = {
 	{ "invnext", CG_NextInventory_f },
 	{ "invprev", CG_PrevInventory_f },
 	{ "la_zoom", CG_ToggleLAGoggles },
-	{ "loadhud", CG_LoadHud_f },
 	{ "lock_disable", Lock_Disable },	//player can move now
 	{ "nextframe", CG_TestModelNextFrame_f },
 	{ "nextskin", CG_TestModelNextSkin_f },

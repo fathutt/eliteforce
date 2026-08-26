@@ -57,8 +57,6 @@ extern void	AS_AddPrecacheEntry( const char *name );
 
 extern qboolean R_inPVS( vec3_t p1, vec3_t p2 );
 
-void UI_SetActiveMenu( const char* menuname,const char *menuID );
-
 qboolean CL_InitCGameVM( void *gameLibrary )
 {
 	typedef intptr_t SyscallProc( intptr_t, ... );
@@ -439,38 +437,29 @@ The cgame module is making a system call
 void CM_SnapPVS(vec3_t origin,byte *buffer);
 /*
 =================
-The head-up display's three lookups, during the move.
+The head-up display's layout, from a reader that is not a menu system.
 
 The game asks for a rectangle, a colour, a shader and a line of text by menu
-name and item name - forty-one times in cg_draw.cpp alone - and until now the
-only thing that could answer was the menu system. cl_hudlayout.cpp answers the
-same questions from the same files without being a menu system.
+name and item name - forty-one times in cg_draw.cpp alone - and it asks for four
+paintings besides. Until the move, the only thing that could answer was the menu
+system; cl_hudlayout.cpp answers the same questions from the same files without
+being one.
 
-cl_hudLayout picks who answers: 0 the old reader, 1 the new one, 2 both, with
-the new one's answer used and the old one's compared against it. Two exists
-because this is a move and a move has to be provable: a mismatch prints once,
-names the menu and the item, and says which field disagreed.
+THE MOVE IS OVER AND THE SEAM IS GONE. There was a cvar here, cl_hudLayout,
+whose three values chose the old reader, the new one, or both with the old one
+checked against the new: eight of these functions began with a branch to the old
+reader and half of them ended with a comparison against it. In every lane of
+every full sweep the two never disagreed once, the default moved to the new
+reader alone, and the old reader has now been deleted - which is the only event
+that could end the question.
+
+What is left is what the game actually asks for, answered once.
 =================
 */
-static cvar_t *cl_hudLayout = NULL;
 
 void CL_HudLayoutInit( void )
 {
-	// ONE by default now, which is the new reader alone.
-	//
-	// Two - answer with the new reader and check the old one against it - has
-	// been the default since the reader was written, and in every lane of every
-	// full sweep since, the two have never disagreed once. That is the evidence
-	// the move needed, and going on paying for the old reader's answer forty-one
-	// times a frame to be told again that it matches is not evidence, it is
-	// habit.
-	//
-	// The BENCH still runs two. What ships is the new reader; what is checked is
-	// that the old one would have said the same - and it stays checked until the
-	// old one is deleted, which is the only event that can end the question.
-	cl_hudLayout = Cvar_Get( "cl_hudLayout", "1", CVAR_TEMP,
-		"where the head-up display's layout comes from: 0 the old menu system, "
-		"1 the new reader, 2 the new reader checked against the old one" );
+	HL_Init();
 }
 
 // The renderer is going away, and the layout holds shader handles.
@@ -479,174 +468,66 @@ void CL_HudLayoutLost( void )
 	HL_Shutdown();
 }
 
-static int CL_HudMode( void )
-{
-	return cl_hudLayout ? cl_hudLayout->integer : 0;
-}
-
-static void CL_HudMismatch( const char *what, const char *menuName,
-	const char *itemName )
-{
-	// Once per run. A head-up display asks these forty-one times a frame, and a
-	// disagreement that printed every time would be a log nobody can read and a
-	// frame rate nobody can measure.
-	static qboolean said = qfalse;
-
-	if ( said ) {
-		return;
-	}
-
-	said = qtrue;
-	Com_Printf( S_COLOR_RED "hud layout: %s disagrees for %s / %s\n",
-		what, menuName, itemName ? itemName : "-" );
-}
-
 qboolean CL_HudMenuInfo( const char *menuName, int *x, int *y, int *w, int *h )
 {
-	if ( CL_HudMode() == 0 ) {
-		return UI_GetMenuInfo( menuName, x, y, w, h );
-	}
-
 	HL_Ensure();
 
-	const qboolean got = HL_GetMenuInfo( menuName, x, y, w, h );
-
-	if ( CL_HudMode() >= 2 ) {
-		// Outcast's caller asks for the position and NOT THE SIZE, and says so
-		// by passing null for the last two. Both readers already knew that and
-		// neither writes them; this comparison did not, and read them to find
-		// out what the new reader had written. The segmentation fault was in
-		// the check rather than in the thing being checked.
-		const qboolean wantsSize = Com_IsOutcast() ? qfalse : qtrue;
-
-		int	ox = 0, oy = 0, ow = 0, oh = 0;
-		int	nx = *x, ny = *y;
-		int	nw = wantsSize ? *w : 0;
-		int	nh = wantsSize ? *h : 0;
-		const qboolean old = UI_GetMenuInfo( menuName, &ox, &oy, &ow, &oh );
-
-		if ( old != got || ( got && ( ox != nx || oy != ny ) )
-				|| ( got && wantsSize && ( ow != nw || oh != nh ) ) ) {
-			CL_HudMismatch( "menu rectangle", menuName, NULL );
-		}
-	}
-
-	return got;
+	return HL_GetMenuInfo( menuName, x, y, w, h );
 }
 
 qboolean CL_HudItemInfo( const char *menuName, const char *itemName,
 	int *x, int *y, int *w, int *h, vec4_t *color, qhandle_t *background )
 {
-	if ( CL_HudMode() == 0 ) {
-		return UI_GetItemInfo( menuName, itemName, x, y, w, h, color, background );
-	}
-
 	HL_Ensure();
 
-	const qboolean got = HL_GetItemInfo( menuName, itemName, x, y, w, h,
-		color, background );
-
-	if ( CL_HudMode() >= 2 && color && background ) {
-		int			ox = 0, oy = 0, ow = 0, oh = 0;
-		vec4_t		ocolor = { 0, 0, 0, 0 };
-		qhandle_t	oshader = 0;
-		const qboolean old = UI_GetItemInfo( menuName, itemName, &ox, &oy, &ow, &oh,
-			&ocolor, &oshader );
-
-		if ( old != got ) {
-			CL_HudMismatch( "whether the item exists", menuName, itemName );
-		} else if ( got ) {
-			if ( ox != *x || oy != *y || ow != *w || oh != *h ) {
-				CL_HudMismatch( "item rectangle", menuName, itemName );
-			} else if ( ocolor[0] != (*color)[0] || ocolor[1] != (*color)[1]
-					|| ocolor[2] != (*color)[2] || ocolor[3] != (*color)[3] ) {
-				CL_HudMismatch( "item colour", menuName, itemName );
-			} else if ( oshader != *background ) {
-				CL_HudMismatch( "item shader", menuName, itemName );
-			}
-		}
-	}
-
-	return got;
+	return HL_GetItemInfo( menuName, itemName, x, y, w, h, color, background );
 }
 
 qboolean CL_HudItemText( const char *menuName, const char *itemName,
 	char *dest, int destSize )
 {
-	if ( CL_HudMode() == 0 ) {
-		return UI_GetItemText( menuName, itemName, dest, destSize );
-	}
-
 	HL_Ensure();
 
-	const qboolean got = HL_GetItemText( menuName, itemName, dest, destSize );
-
-	if ( CL_HudMode() >= 2 ) {
-		char			old[256];
-		const qboolean	had = UI_GetItemText( menuName, itemName, old, sizeof( old ) );
-
-		if ( had != got || ( got && strcmp( old, dest ) != 0 ) ) {
-			CL_HudMismatch( "item text", menuName, itemName );
-		}
-	}
-
-	return got;
+	return HL_GetItemText( menuName, itemName, dest, destSize );
 }
 
 /*
 =================
 The head-up display's four paintings.
 
-The three lookups above answer questions; these four DRAW. They are the last
-thing the game asks the old menu system for, and the reason twenty thousand
-lines of it are still linked into a build that has an interface of its own.
+The three lookups above answer questions; these four DRAW. They were the last
+thing the game asked the old menu system for, and the reason twenty thousand
+lines of it stayed linked into a build that had an interface of its own.
 
-Painting is the one part of the move that cannot be checked from inside the
+Painting was the one part of the move that could not be checked from inside the
 engine. A lookup can be asked twice and the two answers compared - that is what
-cl_hudLayout 2 does - but two painters given the same frame do not produce two
-answers, they produce one picture. So the comparison is the BENCH's: the same
-map, the same frame, once with cl_hudLayout 0 and once with 1, and the two
-screenshots have to be the same file. See smokehudpaint.
+cl_hudLayout 2 did - but two painters given the same frame do not produce two
+answers, they produce one picture. So the comparison was the BENCH's: the same
+map, the same frame, once each way, and the two screenshots had to be the same
+file. That lane was smokehudpaint and it went with the painter it compared
+against; what it proved is in the history and cannot be proved again, because
+there is nothing left to compare to.
 =================
 */
 void CL_HudPaintAll( void )
 {
-	if ( CL_HudMode() == 0 ) {
-		Menu_PaintAll();
-		return;
-	}
-
 	HL_PaintAll();
 }
 
 void CL_HudCloseAll( void )
 {
-	if ( CL_HudMode() == 0 ) {
-		Menus_CloseAll();
-		return;
-	}
-
 	HL_CloseAll();
 }
 
 void CL_HudOpenByName( const char *menuName )
 {
-	if ( CL_HudMode() == 0 ) {
-		Menus_OpenByName( menuName );
-		return;
-	}
-
 	HL_OpenMenu( menuName );
 }
 
 intptr_t CL_HudFindMenu( const char *menuName )
 {
-	if ( CL_HudMode() == 0 ) {
-		return (intptr_t)UI_FindMenuByName( menuName );
-	}
-
-	// One more than the index, so that "not found" is zero in both worlds and
-	// the game's own "did I get one" test keeps working unchanged.
+	// One more than the index, so that "not found" is zero the way the game's
+	// own "did I get one" test expects.
 	const int index = HL_MenuIndex( menuName );
 
 	return ( index < 0 ) ? 0 : (intptr_t)( index + 1 );
@@ -654,11 +535,6 @@ intptr_t CL_HudFindMenu( const char *menuName )
 
 void CL_HudPaintMenu( intptr_t handle, qboolean force )
 {
-	if ( CL_HudMode() == 0 ) {
-		UI_PaintMenuByHandle( (void *)handle, force );
-		return;
-	}
-
 	HL_PaintIndex( (int)handle - 1 );
 }
 
@@ -996,59 +872,47 @@ Ghoul2 Insert End
 		return 0;
 
 	case CG_UI_SETACTIVE_MENU:
-		// THE NEW INTERFACE FIRST, and the old one when it has no screen by
-		// that name. This is the same seam the escape key and the save key go
-		// through - CL_RmlSetActiveMenu answers false for a name it does not
-		// have a document for - and it is what lets the screens move one at a
-		// time rather than all at once. The game module asks for a screen by
-		// name and never learns which interface answered.
-		if ( !CL_RmlSetActiveMenu( (const char *) VMA(1) ) ) {
-			UI_SetActiveMenu((const char *) VMA(1),NULL);
-		}
+		// The game module asks for a screen by name. There were two interfaces
+		// to ask and this went to the new one first and to the old one for a
+		// name it had no document for; that seam is what let the screens move
+		// one at a time, and it closed when the last one did.
+		CL_RmlSetActiveMenu( (const char *) VMA(1) );
 		return 0;
 
 	case CG_UI_MENU_OPENBYNAME:
 		CL_HudOpenByName( (const char *) VMA(1) );
 		return 0;
 
+	/*
+	=================
+	RETIRED WITH THE OLD MENU SYSTEM, and still here.
+
+	These nine were the game module's way of feeding the head-up display's
+	.menu files into that system: open a parse session, walk it, hand each
+	menudef over, reset the lot. The engine reads those same files for itself
+	now - cl_hudlayout.cpp, from the same cg_hudFiles the game names - so the
+	game module does not parse them any more and nothing calls these.
+
+	The CASES stay because the ENUM has to. cg_public.h is ordinal: a game
+	module compiled against it calls trap number thirty-one, not
+	CG_UI_MENU_NEW, and taking one out renumbers everything after it. A
+	retired ordinal that answers nothing is cheap; a renumbered contract is a
+	module that calls a different function than the one it named.
+
+	They return the value that means "nothing happened" rather than erroring,
+	so a module built before this still runs - and loads its HUD through the
+	engine's reader without knowing anything changed.
+	=================
+	*/
 	case CG_UI_MENU_RESET:
-		Menu_Reset();
-		return 0;
-
 	case CG_UI_MENU_NEW:
-		Menu_New((char *) VMA(1));
-		return 0;
-
 	case CG_UI_PARSE_INT:
-		PC_ParseInt((int *) VMA(1));
-		return 0;
-
 	case CG_UI_PARSE_STRING:
-		PC_ParseString((const char **) VMA(1));
-		return 0;
-
 	case CG_UI_PARSE_FLOAT:
-		PC_ParseFloat((float *) VMA(1));
-		return 0;
-
 	case CG_UI_STARTPARSESESSION:
-		return(PC_StartParseSession((char *) VMA(1),(char **) VMA(2)));
-
 	case CG_UI_ENDPARSESESSION:
-		PC_EndParseSession((char *) VMA(1));
-		return 0;
-
 	case CG_UI_PARSEEXT:
-		char **holdPtr;
-
-		holdPtr = (char **) VMA(1);
-
-		if(!holdPtr)
-		{
-			Com_Error(ERR_FATAL, "CG_UI_PARSEEXT: NULL holdPtr");
-		}
-
-		*holdPtr = PC_ParseExt();
+	case CG_UI_STRING_INIT:
 		return 0;
 
 	case CG_UI_MENUCLOSE_ALL:
@@ -1070,16 +934,13 @@ Ghoul2 Insert End
 	case CG_OPENJK_GETMENU_BYNAME:
 		return CL_HudFindMenu( (const char *)VMA(1) );
 
-	case CG_UI_STRING_INIT:
-		String_Init();
-		return 0;
-
 	// These three used to be written out here, with menuDef_t and itemDef_t
 	// dereferenced by hand: window rectangles, fore colours, background shader
-	// handles. That is the only reason the client included ui_shared.h at all,
-	// and it is 517 lines of somebody else's private vocabulary to answer "how
-	// wide is that item". The bodies moved into ui_shared.cpp, beside the
-	// structures they read. See the note at the top of that block.
+	// handles. That was the only reason the client included ui_shared.h at all,
+	// and it was 517 lines of somebody else's private vocabulary to answer "how
+	// wide is that item". The bodies moved next to the structures they read,
+	// and then those structures and that header went with the menu system.
+	// What answers now is cl_hudlayout.cpp, out of the same files.
 	case CG_UI_GETMENUINFO:
 		return CL_HudMenuInfo( (const char *)VMA(1),
 			(int *)VMA(2), (int *)VMA(3), (int *)VMA(4), (int *)VMA(5) );

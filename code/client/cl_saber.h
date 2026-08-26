@@ -13,10 +13,10 @@ Foundation.
 // WHAT A LIGHTSABRE IS, read from ext_data/sabers/*.sab.
 //
 // Same argument as the character list next door: reading a file is not drawing,
-// and the thing that draws is going away. This is the half of ui_saber.cpp that
-// answers questions - which hilts exist, what model each one uses, how many
-// blades it has and how long they are - lifted out ahead of the half that puts
-// pixels on the screen.
+// and the thing that drew has gone. This is the half of ui_saber.cpp that
+// answered questions - which hilts exist, what model each one uses, how many
+// blades it has and how long they are - lifted out ahead of the half that put
+// pixels on the screen, and it is all that survives that file.
 //
 // ONE DIFFERENCE FROM THE ORIGINAL, and it is not cosmetic. The old reader
 // concatenates every .sab file into a single quarter-megabyte buffer and

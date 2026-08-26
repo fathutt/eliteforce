@@ -1,11 +1,14 @@
 code/api - the contract between the engine and the games
 ========================================================
 
-Three headers, and they belong to neither side.
+Headers that belong to neither side.
 
 	g_public.h	what the server and the game module promise each other
 	cg_public.h	the client game's system calls
-	ui_public.h	what the engine calls in the menu system
+	datapad.h	what the game tells a screen about the player
+	loadout.h	what a screen may change about him
+	anim_names.h	the animation table, by name
+	ui_public.h	nothing, now - see below
 
 Everything here is included by both the engine and the gamecode. That is the
 whole entry requirement, and it is why the directory exists: a header describing
@@ -18,6 +21,21 @@ Now it can refuse it. code/api is its own layer in tools/ci/check_layering.py:
 anyone may include it, and it may include the engine and the platform and
 nothing else. An engine file that includes games/ again is a new violation
 with no baseline entry to hide behind, which is what this directory was for.
+
+ui_public.h is empty
+--------------------
+
+It named two things and both went with the old menu system: the list of
+functions the client was allowed to call in it, and uiimport_t, the struct of
+engine functions that interface was handed on its way up. The interface is RmlUi
+now, it is part of the client, and it calls what it needs by name; the head-up
+display's lookups are answered by code/client/cl_hudlayout.cpp, which reads the
+same .menu files and is not a menu system.
+
+The file is kept, with the note in it, because the list of headers here is
+itself a statement about where the boundaries are. An empty one says a boundary
+closed. A missing one says nothing at all, and the next person to wonder where
+the interface contract went would have to find that out from the history.
 
 What is not here
 ----------------

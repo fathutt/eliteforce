@@ -25,10 +25,11 @@ const char	*Key_GetBinding( int keynum );
 // contiguous rather than sorted at display time - a table that reads top to
 // bottom the way the screen does is a table whose mistakes are visible in it.
 //
-// EVERY COMMAND HERE IS ONE THE OLD INTERFACE ALREADY BOUND. The two lists in
-// code/ui are the shipped vocabulary and this is those lists with a label and a
-// heading against each entry, not a new set - a screen that offered a binding
-// the game does not have would look identical to one that worked.
+// EVERY COMMAND HERE IS ONE THE OLD INTERFACE ALREADY BOUND. The two lists it
+// carried were the shipped vocabulary and this is those lists with a label and
+// a heading against each entry, not a new set - a screen that offered a binding
+// the game does not have would look identical to one that worked. That
+// interface is gone; the vocabulary it carried is the game's, so it stayed.
 //
 // Including the parts that read like mistakes. Outcast binds "load quik" and
 // "save quik*"; Academy binds "load quick" and "save quick". The typo and the

@@ -82,9 +82,15 @@ from pathlib import Path
 # stats[STAT_WEAPONS], ammo[] and inventory[]. Sixty-three lines of contract in
 # exchange for an interface that does not have to be respected because it can be
 # stepped over is the trade this ceiling exists to allow.
-CEILING = 1178
+#
+# DOWN TO 1020, and this one is not a raise. code/ui is gone: the ten places
+# that reached into the game's memory went with it, ui_public.h no longer
+# declares anything, and the contract is smaller than it was before the datapad
+# was written. Lowered rather than left, because a ceiling that is not tight is
+# not a ratchet.
+CEILING = 1020
 
-ENGINE = ("code/qcommon", "code/server", "code/client", "shared", "code/ui")
+ENGINE = ("code/qcommon", "code/server", "code/client", "shared")
 # code/api is counted on the game side on purpose. It is the contract - the
 # three headers both sides include - and moving it out of the gamecode is what
 # let the layering gate stop calling those three includes violations. If it were

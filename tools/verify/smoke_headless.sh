@@ -123,14 +123,15 @@ cp -r "$HERE/fixtures/base" "$RUN/base"
 python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data" \
     >/dev/null
 
-# The lane that reproduces the character-skin handle offset.
+# The lane that used to reproduce the character-skin handle offset.
 #
-# Two halves, and both have to be here or the number does not appear.
+# Two halves were needed and both had to be here or the number did not appear.
 #
-# The first is a loading screen that registers four skins before the map
-# registers its first - ui/jkx_loadscreen.menu, and the long note at the top of
-# it is the reason. Without it index and handle agree exactly and there is
-# nothing to see.
+# The first was a loading screen that registered four skins before the map
+# registered its first. It was the OLD INTERFACE'S loading screen, and with that
+# interface deleted nothing registers a skin in that window any more - so index
+# and handle agree exactly and there is nothing to see. See the note beside the
+# setup below, and UI-58.
 #
 # The second is A CHARACTER THE MAP OWNS. That was the missing half for a while
 # and it is worth stating plainly: JKX_SMOKE_CHAR is not enough, because the
@@ -381,25 +382,29 @@ if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     JKX_SMOKE_MAP=jkx_skin
     export JKX_SMOKE_MAP
 
-    # ui/ingame.txt, and the name is not a choice: ui_main.cpp hardcodes it for
-    # the in-game load, which is the only menu set loaded AFTER the renderer is
-    # restarted for the map.
+    # THE THING THAT MADE THE OFFSET IS GONE, and so is the offset.
     #
-    # That timing is the whole of it and it cost a run to learn. Single player
-    # tears the renderer down and calls R_Init again between the main menu and
-    # the map - "----- R_Init -----" appears in every log right after "Game
-    # Initialization" - and R_Init calls R_InitSkins, which sets tr.numSkins
-    # back to one. Anything the MAIN menu set registered is gone by then. A
-    # loading screen put in ui_menuFiles therefore registers four skins and then
-    # has all four thrown away before the map registers its first, which is
-    # exactly what happened: the two skins that fail printed their names, twice,
-    # and the offset was still zero.
+    # What this lane reproduced was a shift between two numbering spaces: a
+    # character skin's index in the CS_CHARSKINS configstrings and its handle in
+    # the renderer's skin table. The shift existed because something registered
+    # skins BETWEEN R_Init and the map's own registrations, and that something
+    # was the old interface's loading screen - ui/ingame.txt, the one menu set
+    # loaded after the renderer is torn down and rebuilt for a map. The lane
+    # wrote that file itself and pointed it at a loading screen with four skins
+    # in it.
     #
-    # Written here rather than committed under fixtures/base, because this file
-    # is loaded unconditionally by every run that loads a map. Committed, it
-    # would put the offset into every lane at once.
-    printf '{\n\tloadmenu\n\t{\n\t\t"ui/jkx_loadscreen.menu"\n\t}\n}\n' \
-        > "$RUN/base/ui/ingame.txt"
+    # There is no menu set any more and nothing else registers a skin in that
+    # window, so on this bench and on a real install alike the two spaces now
+    # start together. The renumbering loop in CG_RegisterGraphics that existed
+    # to correct the shift is therefore never exercised - which is a thing to
+    # decide about rather than a thing to leave, and it is written down as UI-58
+    # rather than deleted on a guess.
+    #
+    # What is LEFT of the lane is the half that never depended on the interface:
+    # two characters spawn before cgame does, and the engine says so. That is
+    # worth keeping on its own - it is the precondition every skin check here
+    # has, and a lane with nothing in either numbering space passes by having
+    # nothing to disagree about.
 fi
 
 # JKX_SMOKE_MAP loads a different map instead of the fixture's.
@@ -2228,8 +2233,7 @@ fi
 #
 # The model is generated with jkx/glm_baked, which is pure blue and which
 # nothing else in this fixture draws, so "the model kept its own materials" is a
-# colour rather than an impression. See ui/jkx_model.menu for what the empty
-# model_g2skin line is doing and why it is the whole point.
+# colour rather than an impression.
 if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
     mkdir -p "$RUN/base/models/players/jkxmenu"
 
@@ -2247,10 +2251,71 @@ if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" 
     # The same skeleton the rest of the fixture's characters use: a .glm names
     # its .gla and the loader refuses a name it cannot find, so this cannot be
     # left at the generator's default.
+    # UPRIGHT, and without it there is nothing to photograph. The generator's
+    # quad lies in the model's own plane by default, which is edge-on to a
+    # camera looking along the axis a screen puts one on: the same quad measured
+    # 41850 pixels standing up and 774 lying down. The old menu file this lane
+    # used to load carried its own angles; a document does not.
     python3 "$HERE/make_test_glm.py" \
         "$RUN/base/models/players/jkxmenu/model.glm" \
+        --upright \
         --shader "$MENU_SHADER" \
         --model-name models/players/jkxmenu/model.glm >/dev/null
+
+    # AND A DOCUMENT TO STAND IT IN, because the menu it used to stand in is
+    # gone.
+    #
+    # This lane was written against ui/jkx_model.menu and Item_Model_Paint - the
+    # old menu system drawing a Ghoul2 model, with its own refdef and its own
+    # light. That system has been deleted, so the path the lane covered no
+    # longer exists; what draws a model in a screen now is JkxModelElement, and
+    # it has the same two questions to answer. The model keeps its own
+    # materials, and the light the client puts in front of it is the right
+    # strength.
+    #
+    # The document is written HERE rather than shipped because the model it
+    # names is generated here. It is deliberately bare - no rows, no title -
+    # so that the only thing in the frame worth counting is the model.
+    mkdir -p "$RUN/base/rml"
+    cat > "$RUN/base/rml/jkx_menumodel.rml" <<'EOD'
+<rml>
+<head>
+	<title>JKX menu model</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			background-color: #000000;
+		}
+
+		#figure
+		{
+			position: absolute;
+			left: 200dp;
+			top: 60dp;
+			width: 400dp;
+			height: 560dp;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+	<model id="figure" model="models/players/jkxmenu/model.glm"
+		bounds="-24 -24 -24 24 24 24"/>
+</body>
+</rml>
+EOD
+
+    {
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/jkx_menumodel.rml"
+        echo "wait 60"
+        echo "inspector_rect figure"
+        echo "screenshot_tga jkx_menumodel"
+        echo "wait 20"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_menumodel.cfg"
 fi
 
 if [ "${JKX_SMOKE_CHARSHOT:-0}" = "1" ]; then
@@ -3224,6 +3289,13 @@ fi
 # because it is the same question asked in one fewer place.
 MENU_RESTART_STEP=()
 INSPECTOR_STEP=()
+
+# The model lane's walk, written further up beside the model it generates and
+# hooked in here, which is where this array is declared. Assigning to it before
+# this line is assigning to something that is cleared a moment later.
+if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
+    INSPECTOR_STEP=( +exec jkx_menumodel.cfg +wait 160 )
+fi
 if [ "${JKX_SMOKE_VIDRESTART:-0}" = "menu" ]; then
     MENU_RESTART_STEP=( +vid_restart +wait 240 +screenshot_tga jkx_menurestart +wait 20 )
 fi
@@ -3288,11 +3360,11 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
         # saying every face was the wrong one, which is what a menu drawn over
         # them looks like to a check that counts colours.
         #
-        # The switch goes off as well as the document, because the engine puts
-        # this screen up by itself whenever nothing else is on screen. Clearing
-        # the document alone would bring it straight back, which is the whole
-        # point of the lane and exactly wrong for the rest of the run.
-        echo "set cl_rmlEscape 0"
+        # CLEARED, and the engine puts it straight back - because a client with
+        # nothing else on screen has the front menu up, which is what a front
+        # menu is. There was a switch to turn that off while two interfaces
+        # existed; there is one now, and this is the state the rest of the run
+        # is in anyway.
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_front.cfg"
@@ -3342,15 +3414,20 @@ fi
 # THE SAME SCREEN, CONVERTED.
 #
 # tools/ui/menu2rml.py turns the fixture's own mainMenu into an RML document and
-# a stylesheet, and the lane then photographs the screen twice: once drawn by
-# the old menu system and once by the document, with the old one not drawing at
-# all. The claim is that the two pictures are the same, and it is the only claim
-# that means anything about a converter - a screen converted by hand is a screen
-# somebody has to LOOK at.
+# a stylesheet, and the lane photographs the result.
 #
-# Both halves are needed. Drawing the document ON TOP of the old menu would
-# compare identically for a document that drew nothing, which is the shape of
-# check that cannot fail.
+# WHAT THIS LANE USED TO BE, and why it is smaller. It took the picture TWICE -
+# once drawn by the old menu system and once by the document - and required the
+# two to be the same file but for the old cursor and a one-pixel seam at every
+# edge. That is the only claim that means anything about a converter, and it is
+# gone with the thing it compared against: there is no second painter left to
+# ask. The arithmetic the converter does is still checked, in its own selftest,
+# which the tests stage runs.
+#
+# What is left here is what can still be asked of a running engine: the
+# converted document loads, shows, and paints the fill the menu file asked for,
+# in the place the menu file put it. A converter that produced an empty document
+# passes none of that.
 if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     mkdir -p "$RUN/base/rml"
     python3 "$HERE/../ui/menu2rml.py" "$RUN/base/ui/jkx_smoke.menu" \
@@ -3363,15 +3440,12 @@ if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
 
     {
         echo "wait 20"
-        echo "screenshot_tga jkx_menu_old"
-        echo "wait 20"
         echo "set cl_rmlMenu rml/mainMenu.rml"
         echo "wait 30"
         echo "screenshot_tga jkx_menu_new"
         echo "wait 20"
         # And back, because everything after this in the run is checked against
-        # the old interface. Left set, the in-map checks compare two frames that
-        # are both missing the menu and agree perfectly about nothing.
+        # a screen with no menu over it.
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_rmlmenu.cfg"
@@ -3455,8 +3529,14 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # Sampled TWICE for the same reason the mouse owner is: one number
         # proves nothing. Mid-flight has to be under one and settled has to be
         # exactly one, and a fade that never runs gives one twice.
+        # THE SETTINGS SCREEN rather than the front one, and the reason is
+        # that the front one is already there. A client with nothing else on
+        # screen has the front menu up - it is put there every frame - so
+        # asking for it is asking for what is showing, nothing opens, and a
+        # fade that never ran reads as a fade that finished. This document is
+        # not up, so opening it is an opening.
         echo "set cl_rmlFade 1600"
-        echo "set cl_rmlMenu rml/main.rml"
+        echo "set cl_rmlMenu rml/settings.rml"
         echo "wait 5"
         echo "inspector_style body opacity"
         # 180 frames, and the number is bounded from BELOW by real time rather
@@ -3532,19 +3612,40 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set cl_rmlFade 0"
         echo "wait 10"
 
+        # CLEARED AND LEFT TO COME BACK, rather than named again.
+        #
+        # The message is read when a screen OPENS, and at the front end the
+        # screen that opens is the one the client puts up by itself the moment
+        # nothing is on screen. Naming it on the next line is naming what is
+        # already there - the client answers "that is up" and nothing opens, so
+        # the message was read by the automatic opening one frame earlier and
+        # the probe found an empty element. Which is the real flow anyway: a
+        # dropped map clears the screen and the client brings the front one
+        # back, with the reason on it.
+        # BY LEAVING ANOTHER SCREEN, which is the only way to make the front
+        # one open now.
+        #
+        # The message is read when a document opens. At the front end the front
+        # document is always up, and clearing the name does not open it again -
+        # the client asks for the same name one frame later, inside the close,
+        # and the document that was going is revived rather than rebuilt. So
+        # the lane stands on a different screen first: leaving THAT one is a
+        # request for a name the closing document does not have, which is a
+        # real opening, which is what a dropped map does.
         echo "set com_errorMessage \"a map <that> failed\""
-        echo "set cl_rmlMenu \"\""
+        echo "set cl_rmlMenu rml/settings.rml"
         echo "wait 20"
-        echo "set cl_rmlMenu rml/main.rml"
+        echo "set cl_rmlMenu \"\""
         echo "wait 40"
         echo "inspector_text error"
         echo "wait 10"
 
         # AND IT IS SAID ONCE. Shown, the message is cleared - it is a message,
-        # not a state - so the same screen opened again has nothing to say.
-        echo "set cl_rmlMenu \"\""
+        # not a state - so the same screen opened again has nothing to say. The
+        # same way round the houses, for the same reason.
+        echo "set cl_rmlMenu rml/settings.rml"
         echo "wait 20"
-        echo "set cl_rmlMenu rml/main.rml"
+        echo "set cl_rmlMenu \"\""
         echo "wait 40"
         echo "inspector_text error"
         echo "wait 10"
@@ -4433,11 +4534,8 @@ RMLEOF
         echo "wait 20"
 
         # ESCAPE, with nothing up, in a map. That is the routing in cl_keys.cpp
-        # rather than anything in the interface: with cl_rmlEscape set it has to
-        # open the new in-game screen, and with it clear it would have opened
-        # the old one.
-        echo "set cl_rmlEscape 1"
-        echo "wait 10"
+        # rather than anything in the interface: the key has to reach
+        # CL_RmlOpenMenu and the in-game screen has to come up from it.
         echo "inspector_key escape"
         echo "wait 40"
         echo "inspector_rect goto_load"
@@ -4594,9 +4692,6 @@ RMLEOF
             echo "set cl_rmlMenu \"\""
             echo "wait 20"
         fi
-
-        echo "set cl_rmlEscape 0"
-        echo "wait 20"
 
         # WHAT THE PLAYER KNOWS AND CARRIES, read and written.
         #
@@ -4771,45 +4866,6 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
-# THE HEAD-UP DISPLAY, PAINTED TWICE - once by each painter.
-#
-# Every other part of this move is checked by asking the same question twice and
-# comparing two answers, which is what cl_hudLayout 2 does inside the engine. A
-# painter cannot be checked that way: two painters given the same frame do not
-# produce two answers to compare, they produce one picture. So the comparison is
-# out here - the same still scene, the same camera, one frame drawn by the old
-# menu system and one by the new reader, and the two have to be the same file.
-#
-# CROPPED TO THE BOTTOM THIRD rather than compared whole, because the rest of
-# the frame is the world and the world is not the claim. The two hud menus in
-# the fixture live at y=380 in a 480-tall space, which is 0.79 of the way down.
-#
-# A THRESHOLD OF ONE, which is the strictest this tool has: not "close enough to
-# look the same" but the same value in the same pixel. Anything looser would let
-# a painter that rounds a rectangle differently pass, and rounding a rectangle
-# differently is precisely the mistake this is here to catch.
-if [ "${JKX_SMOKE_HUDPAINT:-0}" = "1" ]; then
-    {
-        echo "wait 40"
-        # The old painter first, so that if the fixture's scene turns out not to
-        # be still, the control below fails rather than the claim.
-        echo "set cl_hudLayout 0"
-        echo "wait 40"
-        echo "screenshot_tga jkx_hud_old"
-        echo "wait 20"
-        echo "screenshot_tga jkx_hud_old2"
-        echo "wait 20"
-        echo "set cl_hudLayout 1"
-        echo "wait 40"
-        echo "screenshot_tga jkx_hud_new"
-        echo "wait 20"
-        echo "set cl_hudLayout 2"
-        echo "wait 20"
-    } > "$RUN/base/jkx_hudpaint.cfg"
-
-    INMAP_STEP+=( +wait 20 +exec jkx_hudpaint.cfg +wait 200 )
-fi
-
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     {
         echo "wait 40"
@@ -4853,8 +4909,6 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         # "it did not open during the camera" every time.
         echo "cam_enable"
         echo "wait 30"
-        echo "set cl_rmlEscape 1"
-        echo "wait 10"
         echo "inspector_key escape"
         echo "wait 40"
         echo "echo JKX CUT MENU PROBE"
@@ -4868,7 +4922,6 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "wait 10"
         echo "inspector_key escape"
         echo "wait 40"
-        echo "set cl_rmlEscape 0"
         echo "wait 20"
     } > "$RUN/base/jkx_cutscene.cfg"
 
@@ -5154,36 +5207,6 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
                 +set r_headlightOffset "0 0 250" )
 fi
 
-# A different menu set, which is what makes the menu-model lane opt-in. The
-# ordinary one is ui/menus.txt and every other lane loads it, so the frame all
-# the other checks are written against does not change.
-if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
-    SET_STEP+=( +set ui_menuFiles ui/jkx_model.txt )
-fi
-
-# A menu set with a loading screen in it, and the loading screen registers four
-# skins before the map registers its first.
-#
-# That is the ONLY thing it changes, and it is the whole point: the offset
-# between a character skin's configstring index and its renderer handle exists
-# on every real installation and has never existed here, because the fixture had
-# no loading screen. See the long note in ui/jkx_loadscreen.menu.
-#
-# HALF BUILT, and saying so is worth more than leaving it to be discovered. The
-# four early registrations happen - the run log shows two of them failing by
-# name, which is the proof they were asked for - but the offset still does not
-# appear, because the second half is missing: the fixture map puts NO character
-# skin into the CS_CHARSKINS configstrings, so cgs.skins is empty and the loop
-# in CG_RegisterGraphics that compares the two numbering spaces breaks out on
-# its first iteration. Measured with JKX_SMOKE_CHAR=jkx: not one line about
-# skins in the whole engine log.
-#
-# What is needed next is a fixture character that takes a configstring slot the
-# way a map's own NPC does. Until then this switch proves only that the early
-# registrations land.
-#
-# Worth pairing with JKX_SMOKE_CHAR, since the defect this exposes is one that
-# only shows on a character.
 
 
 # JKX_SMOKE_PLAIN draws the scene and only the scene - no sky, no interface -
@@ -5336,10 +5359,6 @@ fi
 # thrown away - which is exactly what happened, and the symptom was a lane
 # reporting that no document was up while the switch it thought it had set read
 # back as zero.
-if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
-    SET_STEP+=( +set cl_rmlEscape 1 )
-fi
-
 # The string table, asked four questions whose answers are four different states.
 #
 # Outcast's localisation has two halves and they are indistinguishable in a
@@ -5404,11 +5423,8 @@ if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
         echo "give item_electrobinoculars"
         echo "wait 20"
 
-        # BY NAME, through the seam. "datapad" is one of three names the engine
-        # asks for, and this lane is the check that the name now resolves to a
-        # document instead of to the old menu system.
-        echo "set cl_rmlEscape 1"
-        echo "wait 10"
+        # BY NAME. "datapad" is one of the names the engine asks for, and this
+        # lane is the check that the name resolves to a document.
         echo "datapad"
         echo "wait 40"
         echo "inspector_rect datapad"
@@ -5449,7 +5465,6 @@ if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
 
         echo "inspector_key escape"
         echo "wait 30"
-        echo "set cl_rmlEscape 0"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_datapad.cfg"
@@ -5688,13 +5703,6 @@ set +e
       +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}" \
       +set com_game "$COM_GAME" \
       +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${JKX_SMOKE_MAXFPS:-30}" \
-      +set cl_hudLayout 2 \
-      `# TWO, and the shipped default is one. The engine draws the head-up` \
-      `# display from the new reader either way; two also asks the old menu` \
-      `# system the same question and complains once if the answers differ.` \
-      `# So every lane in every sweep is the equivalence check, and it stays` \
-      `# that way until code/ui is deleted - which is the only event that can` \
-      `# end the question.` \
       "${SET_STEP[@]}" \
       +wait 60 +screenshot_tga jkx_smoke +wait 20 \
       "${MENU_RESTART_STEP[@]}" \
@@ -6071,9 +6079,11 @@ whole value is two characters existing before cgame does, and with none of them 
 the handle checks below are comparing empty spaces"
     fi
 
-    require 'skin 1 is handle 5'
-    require 'skin 2 is handle 6'
-    require '2 model skin(s) renumbered from configstring indexes to renderer handles'
+    # The three checks that stood here - "skin 1 is handle 5", "skin 2 is handle
+    # 6" and the renumbering line - measured the offset the old interface's
+    # loading screen created. See the note beside the setup above: nothing
+    # creates it now, so those three would be asserting that a correction ran on
+    # a shift that does not happen. UI-58.
 fi
 
 # This run drives the engine entirely from +commands, and the engine used to
@@ -6152,9 +6162,9 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     #
     # It was a white rectangle drawn over a panel that is white, so the console
     # took the mouse and nothing appeared to move. It is an arrow out of the
-    # shape sheet now, drawn twice - dark and a pixel larger underneath, white on
-    # top - so what is actually seen on a white panel is the DARK RIM, and that
-    # rim is the whole of what makes a pointer visible here.
+    # shape sheet now, drawn twice - dark and a pixel larger underneath, white
+    # on top - so it reads on a light background by its DARK RIM and on a dark
+    # one by its white face, and one of those is always true.
     #
     # Which is why the box is the size it is. The first version of this check
     # was 77x50 and started at y 0.50, and it passed with the dark pass mutated
@@ -6162,18 +6172,28 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # rows of dark that swamped a rim of a hundred and six pixels. 247 against
     # 249 - the mutant moved the number by two and the check wanted three.
     #
-    # 26x27, on the arrow and nothing else. Measured: 242.6 against a mutant's
-    # 255.0 flat, which is the same number a pointer drawn as a white rectangle
-    # gives, and that is the defect this exists for.
+    # 26x27, on the arrow and nothing else. The FIRST box is the control - a
+    # piece of empty panel - and the second is the arrow, which is the opposite
+    # of what the argument order suggests and is written down because it cost a
+    # reading.
     #
-    # The control is the same box one panel-width to the left, and it has to
-    # come back at 255 flat - the panel is uniform, so a difference anywhere
-    # else in it would mean the box had moved off the arrow rather than that the
-    # arrow was there.
+    # THE NUMBERS MOVED WHEN THE OLD INTERFACE WENT, and that is what they were
+    # measuring. Behind the console at the front menu used to be the old menu
+    # system's white page, and the arrow showed against it as a small dip: 255.0
+    # of panel against 242.6 of arrow, a difference of twelve, so the check
+    # wanted between six and twenty-five. The page behind it now is the new
+    # front menu and it is nearly black - 9.5 - so the same arrow is a rise to
+    # 63.9 instead, a difference of fifty-four.
+    #
+    # The claim is unchanged and so is what breaks it: a pointer drawn in the
+    # panel's own colour, or not drawn at all, puts the two boxes together and
+    # the difference at nothing. The window is wide because the arrow's face is
+    # white against whatever the screen behind the console happens to be, and
+    # narrowing it would make this a check about the front menu's colour.
     if ! python3 "$HERE/tga_box_delta.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_console.tga" \
             0.453125,0.50417,0.4734375,0.54167 \
-            0.5,0.50417,0.5203125,0.54167 l --min 6.0 --max 25.0; then
+            0.5,0.50417,0.5203125,0.54167 l --min 20.0 --max 120.0; then
         report "the pointer is not on the console panel, or it is drawn in the \
 same white as the panel - which is what it was before it was an arrow, and what \
 made the console look as though it had stopped taking the mouse"
@@ -6379,7 +6399,10 @@ fi
 #
 # The title's colour is what is checked rather than the panel's background: the
 # background is translucent, so its value on screen depends on what is behind
-# it, and the title is not. Position is arithmetic again - the panel is 204 wide
+# it, and the title is not. It is a colour NOTHING ELSE draws - see the note in
+# rml/inspector.rml - because the front menu writes its own title in the blue
+# this used to use, and two titles in one colour average to a point that is
+# inside neither of them. Position is arithmetic again - the panel is 204 wide
 # with right: 8px in a 640 space, so its left edge is at 428 and its right at
 # 632, which is 802 to 1108 in the window. The title sits just inside that.
 #
@@ -6391,11 +6414,11 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: inspector shown'
 
     if [ -f "$RMLSHOT" ]; then
-        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "102,204,255:150"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "89,224,176:150"; then
             report "the inspector panel's title is not in the frame, so the document did \
 not load from base/rml or the file interface did not find it"
         fi
-        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "102,204,255@0.60,0.02,0.90,0.09"; then
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "89,224,176@0.60,0.02,0.90,0.09"; then
             report "the inspector panel is in the frame but not in the top right corner"
         fi
     fi
@@ -6417,81 +6440,39 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'inspector: r_shadowMap 0 -> 1'
 fi
 
-# The converted screen against the screen it was converted from.
+# The converted screen, drawn.
 #
-# Same run, same window, same everything except which interface drew it. A
-# converter that got a colour wrong by one, or a rectangle wrong by a pixel,
-# moves this number off zero; a converter that produced nothing moves it a long
-# way off zero, which is the point of drawing the two frames separately rather
-# than one on top of the other.
+# The comparison this used to make - the same frame by both painters, differing
+# only by the old cursor - is not available any more: one of the two painters
+# has been deleted. See the note beside the walk above.
+#
+# THE SHADE, EXACTLY, is what is left and it is not nothing. The fill is asked
+# for BY NAME rather than by "did anything draw", which is a tolerance of
+# nothing at all: a channel dropped, a default substituted or a value parsed as
+# something else all change it, and 51,51,153 is what the engine makes of the
+# menu file's "backcolor 0.2 0.2 0.6". Where its centre of mass lands is the
+# other half - a document that painted the whole window one colour would have
+# the same pixels and a different centre.
+#
+# What went with the comparison, written down rather than quietly lost: a
+# converter that gets a rectangle wrong by a pixel, or a colour wrong by a step
+# in one channel, is no longer caught here. The converter's selftest checks its
+# arithmetic; nothing checks its output against a reference picture any more,
+# because there is no reference painter to make one.
 if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     require 'RmlUi: showing rml/mainMenu.rml'
 
-    MENU_OLD="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menu_old.tga"
     MENU_NEW="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menu_new.tga"
 
-    if [ ! -f "$MENU_OLD" ] || [ ! -f "$MENU_NEW" ]; then
-        report "the menu was not photographed both ways"
-    # ONE difference, and it is not the converter's.
-    #
-    # The old menu system draws its own mouse cursor - UI_DrawHandlePic at 48x48
-    # - and the document does not. At the bench's scale of 1.5 that is 72x72,
-    # which is 5184 pixels, and 5184 is exactly what the comparison reports.
-    # Everything else on the screen is the same picture: the fill, the item's
-    # rectangle, its colour and its image.
-    #
-    # So the check is that the difference IS the cursor: the right size, in the
-    # right place. Asserting sameness outright would need the old cursor turned
-    # off, and a switch that exists only so a test can pass is worth less than a
-    # number that says which 5184 pixels those are.
-    #
-    # AND A ONE-PIXEL SEAM AT EVERY EDGE, which is not the converter's either
-    # and did not exist until the interface stopped being a 4:3 picture.
-    #
-    # The old menu is laid out in 640 units mapped onto 960 pixels - exactly 1.5
-    # each - and the document is laid out in the window's own space, 853 units
-    # onto 1280, which is 1.50059. The two cannot be made to agree: 1280 divided
-    # by 853 is not 1.5, and RmlUi's context is an integer number of units. So
-    # every edge in the frame lands on a different side of one pixel and that
-    # column differs.
-    #
-    # Measured: 2424 runs of width one, and 72 runs of width seventy-two. The
-    # seventy-twos are the cursor. --min-run 2 drops the ones and leaves 5184,
-    # which is the number this check has always wanted.
-    elif ! python3 "$HERE/tga_diff_where.py" "$MENU_OLD" "$MENU_NEW" \
-            0.13,0.03,0.18,0.08 5000 5400 --min-run 2; then
-        report "the converted document draws a different picture from the menu it came \
-from, and the difference is not just the old menu's mouse cursor"
-    fi
-
-    # THE SHADE, EXACTLY, in both frames.
-    #
-    # The comparison above counts a pixel as changed when a channel moves by
-    # forty. That is the right number for "was this drawn at all" and it means
-    # the picture can be a shade out and still pass: measured, a converter made
-    # to round where the engine truncates was 5184 pixels away from the original
-    # - the same 5184, the cursor - while every pixel of the fill was one step
-    # wrong in a channel. So this asks for the fill BY NAME, which is a
-    # tolerance of nothing at all.
-    #
-    # It does not catch that rounding case, and is not meant to: 0.6 truncates
-    # and rounds to the same 153, and the arithmetic is checked where arithmetic
-    # belongs, in the converter's own selftest, which the tests stage runs. What
-    # this catches is the fill being drawn some other colour entirely by less
-    # than forty - a channel dropped, a default substituted, a value parsed as
-    # something else.
-    #
-    # Named in the old frame as well as the new one on purpose. The engine's
-    # output is the reference, so if the engine ever changes it, the OLD frame
-    # is what fails, and that says the converter has to follow rather than that
-    # the converter is broken.
-    for SHOT in "$MENU_OLD" "$MENU_NEW"; do
-        [ -f "$SHOT" ] || continue
-        python3 "$HERE/tga_colour_where.py" "$SHOT" 51,51,153@0.4,0.4,0.6,0.6 \
+    if [ ! -f "$MENU_NEW" ]; then
+        report "the converted menu was not photographed"
+    else
+        python3 "$HERE/tga_colour_where.py" "$MENU_NEW" 51,51,153@0.4,0.4,0.6,0.6 \
             || report "the menu's background is not the shade the engine makes \
 of backcolor 0.2 0.2 0.6"
-    done
+    fi
 fi
+
 
 if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
     # The sheets were read at all. A style sheet that could not open its image
@@ -6609,7 +6590,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # document, and it is meant to: this lane failing on a new setting is the
     # lane noticing that the screen is built from the table rather than from a
     # copy of it.
-    require 'RmlUi: showing rml/settings.rml, 20 row(s), 18 setting(s)'
+    require 'RmlUi: showing rml/settings.rml, 19 row(s), 17 setting(s)'
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows
@@ -7081,11 +7062,18 @@ it is permanently dimmer than it was drawn to be"
     # different answers out of three questions is the claim.
     #
     # WHERE each is asked matters, and getting that wrong is how this check was
-    # written the first time. The two questions in the settings config are both
-    # in the front end, where closing the new menu does not return the mouse to
-    # the game - it returns it to the OLD interface, which still wants a
-    # pointer. The only place the game can have it is in a map with nothing on
-    # top, which is the last thing the load-screen config does.
+    # written the first time. The question in the settings config is in the
+    # front end, where there is always a screen up and therefore always a
+    # document holding the pointer. The only place the game can have it is in a
+    # map with nothing on top, which is the last thing the load-screen config
+    # does.
+    #
+    # THERE WERE THREE ANSWERS AND THERE ARE TWO. The third was "the old
+    # interface has it" - the state at the front end after the new menu was
+    # closed, when the old one took the pointer back - and it went with that
+    # interface. Two different answers out of two questions is still the claim;
+    # what is lost is the hand-over between two interfaces, which cannot happen
+    # any more.
     #
     # This is the check for the report that the mouse dies after the new menu is
     # opened and closed. It is not the whole of that report: whether the DEVICE
@@ -7093,7 +7081,6 @@ it is permanently dimmer than it was drawn to be"
     # and a headless run has neither. What this pins is the half that lives in
     # the client, which is also the half that was written in two places.
     require 'mouse: a document has it, pointer wanted: yes'
-    require 'mouse: the old interface has it, pointer wanted: yes'
     require 'mouse: the game has it, pointer wanted: no'
 
     # THE SCREEN THE GAME PUT UP, and the words on it.
@@ -7158,19 +7145,35 @@ too small to hold a level"
     SET_D="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_d.tga"
 
     # The menu was left by keyboard. The frame after it has to be the frame from
-    # before any screen was ever shown - not merely "different from the menu",
-    # which a screen that half tore itself down would also satisfy.
+    # before any screen was ever shown, but for ONE THING - see below.
     # Enter opened the row the keyboard was on, and the row named a document.
     # Without this the two escapes below could be leaving a menu that Enter had
     # never left at all.
     require 'RmlUi: showing rml/load.rml'
 
+    # THE ONE THING IS THE CURSOR, and it is not a defect: the keyboard walked
+    # down to the third row before it pressed Enter, and coming back out of a
+    # screen puts you where you were rather than at the top. So the frame after
+    # differs from the frame before by exactly one highlighted row.
+    #
+    # This check used to demand the two frames be identical, and it passed for a
+    # reason that has stopped being true: the frame BEFORE was drawn by the old
+    # interface, which was what stood at the front end until a document was
+    # named, and it kept no such state. Both frames are the same interface now
+    # and it remembers.
+    #
+    # So the claim is sharpened rather than weakened: the difference has to be
+    # INSIDE the row band and nowhere else. A settings screen that failed to
+    # tear down, a document left at half opacity, a menu that came back with its
+    # list unbuilt - all of those put changed pixels outside that band, and
+    # --only-inside is what says "everything that changed is here" rather than
+    # "the average of what changed is here".
     if [ ! -f "$SET_D" ]; then
         report "the screen was not photographed after it was left"
     elif ! python3 "$HERE/tga_diff_where.py" "$MENU_BEFORE" "$SET_D" \
-            0.0,0.0,1.0,1.0 --same; then
+            0.20,0.22,0.82,0.31 --only-inside; then
         report "escape did not put the settings screen away and leave the interface \
-as it was"
+as it was, but for the row the keyboard was left on"
     fi
 
     # The element exists and has a rectangle. Without this, a document that
@@ -8136,26 +8139,6 @@ fi
 # The order of the two checks is the assertion: the tap happens first and
 # prints a marker of its own when it is over, so a skip line BEFORE that marker
 # is a tap that skipped, which is the behaviour being removed.
-if [ "${JKX_SMOKE_HUDPAINT:-0}" = "1" ]; then
-    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
-    HUD_BOX=0,0.78,1,1
-
-    # THE CONTROL FIRST. Two frames of the same scene by the same painter: if
-    # these differ, something in the fixture moves and the comparison below
-    # would be measuring the movement rather than the painters.
-    if ! python3 "$HERE/tga_diff_where.py" \
-            "$SHOT_DIR/jkx_hud_old.tga" "$SHOT_DIR/jkx_hud_old2.tga" \
-            "$HUD_BOX" --same --threshold 1 --crop "$HUD_BOX"; then
-        report "the fixture's scene is not still under the head-up display, so \
-the two painters cannot be compared in it"
-    elif ! python3 "$HERE/tga_diff_where.py" \
-            "$SHOT_DIR/jkx_hud_old.tga" "$SHOT_DIR/jkx_hud_new.tga" \
-            "$HUD_BOX" --same --threshold 1 --crop "$HUD_BOX"; then
-        report "the new reader paints the head-up display differently from the \
-menu system it replaces"
-    fi
-fi
-
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     require "cinematic skip: the jump key was held for"
 
@@ -8405,19 +8388,24 @@ fi
 # a screen that does not draw. RmlUi is fetched at configure time rather than
 # vendored, so "is it there" is a question about somebody's network as well as
 # about the code.
-# The head-up display's layout, read twice and compared.
+# The head-up display's layout was read.
 #
 # The game does not draw its head-up display through the interface - it asks for
 # a rectangle, a colour and a shader by name and paints them itself, forty-one
-# times in cg_draw.cpp alone. That lookup is being moved off the eleven thousand
-# lines of ui_shared.cpp onto a reader that does nothing else, and cl_hudLayout
-# 2 - the default while the move is in progress - answers from the new reader
-# and compares the old one's answer against it.
+# times in cg_draw.cpp alone. That lookup used to go to the eleven thousand
+# lines of ui_shared.cpp; it goes to a reader that does nothing else.
 #
-# So the check is that nothing disagreed. It has already earned itself once: the
-# item rectangles in a menu file are written RELATIVE to the menu, and the old
-# reader added the origin somewhere nobody would look for it, so the first
-# version of the new one put every element twenty units up and to the left.
+# There were two more checks beside this one and both were about the move: an
+# in-engine comparison against the old reader, on in every lane of every sweep,
+# and a lane of its own comparing the two PAINTERS pixel for pixel. Neither can
+# run any more, because there is nothing left to compare against - and both had
+# earned themselves while they could. The comparison caught the item rectangles
+# in a menu file being written RELATIVE to the menu, which put every element
+# twenty units up and to the left in the reader's first version.
+#
+# What is left is the line, which says the files were found and how much came
+# out of them. An install whose head-up display quietly does not load says so
+# here rather than in a frame with nothing at the bottom of it.
 require 'hud layout: '
 forbid 'disagrees for'
 
@@ -8630,28 +8618,32 @@ should be"
     fi
 fi
 
-# A Ghoul2 model in a menu, wearing the materials baked into it.
+# A Ghoul2 model in a screen, wearing the materials baked into it.
 #
-# jkx_smoke.tga is the first screenshot of every run and it is a picture of the
-# fixture's main menu; in this lane that menu has a model in it. The model's own
-# shader is pure blue and nothing else in the fixture draws blue, so the check
-# is an equality on a colour rather than a judgement about a picture.
+# The model's own shader is pure blue and nothing else in the fixture draws
+# blue, so the check is an equality on a colour rather than a judgement about a
+# picture.
 #
-# What it does NOT measure is written out at length in ui/jkx_model.menu, and it
-# matters: this lane was built to catch the untextured lightsaber hilt and it
-# does not. Putting the old renderer test back leaves the frame identical to the
-# pixel, so mCustomSkin is not -1 by the time this model is drawn. The lane
-# earns its place on what it does cover - Item_Model_Paint and the asset_model
-# path, neither of which had ever executed here - and the hilt is still waiting
-# on a fixture sabers.cfg.
+# WHAT IT WAS BUILT TO CATCH AND DOES NOT, which matters more than what it
+# covers: the untextured lightsaber hilt. ui_shared wrote MINUS ONE into
+# mCustomSkin to mean "no custom skin" and the renderer read -1 as "there is
+# one", handing the default shader to every surface. The fixture model asked for
+# no skin, which looked like the same branch, and it was not: putting the old
+# renderer test back left the frame identical to the pixel. The path that writes
+# the -1 after the model exists went with ui_shared; whether anything in the new
+# interface can reach the same renderer branch is an open question and the hilt
+# is still waiting on a fixture sabers.cfg.
 #
 # Two thousand pixels: the model fills a 240 by 240 box in a 640 by 480 space,
 # which is a great deal more than that at any window size this bench uses, and
 # far more than any stray blend could produce.
 if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ]; then
+    require 'RmlUi: showing rml/jkx_menumodel.rml'
+    require 'inspector_rect: figure at'
+
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga" "0,0,255:2000"; then
-        report "the menu's model is not wearing its own materials; a model with \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" "0,0,255:2000"; then
+        report "the screen's model is not wearing its own materials; a model with \
 no custom skin is being given the default shader instead"
     fi
 fi
@@ -8687,14 +8679,29 @@ fi
 # is the sum clamp gone, 255 is a model burnt to flat white - the thing that was
 # reported from hardware.
 #
+# AND THE NUMBER MOVED TO 114 WHEN THE MENU DID, which is the fourth entry in
+# that list and the reason it is written out. Those three were measured with the
+# old menu system drawing the model, and that system is gone; the model stands
+# in a document now and the light in front of it is the one JkxModelElement puts
+# there - one point light at the camera, radius five hundred, with the model
+# most of a metre away rather than the fixed constants the old path used. Same
+# shader, same skeleton, same question, different lamp.
+#
+# The three defects still read the same way against it: a wall at 255 is a model
+# burnt out, one flat level with no tail at all is the light direction gone, and
+# a value near nothing is a light that never reached the model. What changed is
+# the value that means "correct", and it was measured rather than chosen.
+#
 # The histogram is printed either way, because the gate answers one question and
 # the shape of the distribution answers the next one.
 if [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
+    require 'RmlUi: showing rml/jkx_menumodel.rml'
+
     python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga" || true
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" || true
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga" "235,235,235:2000"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" "114,114,114:2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
 value means"
@@ -10834,26 +10841,30 @@ for name in "${HUD_SHOTS[@]}"; do
     fi
 done
 
-# Where the picture is, not just whether there is one. The menu frame is 640x480
-# fitted into the window and centred, so from the screenshot's own size the
-# margins and the position of the fixture's one item are both fixed exactly -
-# and both are things this project has got wrong without noticing. Run this at a
-# wide screen size (JKX_SMOKE_SCREEN) and it is a real test; run it at 4:3 and
-# there are no margins and it only checks placement.
+# WHERE THE PICTURE IS, and this check lost its subject with the old interface.
 #
-# Both halves gate. The margin half was reported rather than gated for exactly
-# as long as it took to find out why the bars were white, and the answer was
-# that the fixture had no "white" shader and had been leaning on the default one
-# to paint its background - see the note in fixtures/base/shaders/jkx_smoke.shader.
-for name in jkx_smoke jkx_wiped; do
-    [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] && break
-    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
-    if [ -f "$SHOT" ]; then
-        if ! python3 "$HERE/tga_frame_geometry.py" "$SHOT"; then
-            report "the frame geometry is wrong in $name.tga"
-        fi
-    fi
-done
+# It ran on the two front-menu screenshots and asked three things of them: that
+# the fitted 640x480 frame starts and ends where the arithmetic says, that
+# everything outside it is black because the client fills it, and - the half
+# that mattered most - that the content INSIDE the frame differs from what is
+# outside, because a screen laid out against the window instead of against the
+# frame makes those two the same. It caught a splash stretched across the
+# window, bars that were grey rather than black, and a menu model positioned
+# against the window while its menu was positioned against the frame.
+#
+# All three were questions about a 640x480 interface fitted into a window with
+# black beside it. The front screen is not that any more: it is a document laid
+# out in the window's own shape, edge to edge, deliberately - see the note on
+# SPACE2D_SCREEN in CL_RmlFrame and UI-25. Inside and outside the old frame are
+# now the same colour because they are the same page, which is the state this
+# check was written to fail on.
+#
+# NOT REPLACED, AND SAID SO. tga_frame_geometry.py is kept - it is the only
+# thing that can measure the fitted mapping - and the fitted frame is still what
+# the head-up display and a video are drawn into. What is missing is a lane that
+# photographs one of those with the margins visible; the cutscene lane comes
+# closest, checking the letterbox bar rather than the margins. Written down as a
+# blind spot rather than removed quietly.
 
 # The fall, out of the trace, and the jump after it.
 #

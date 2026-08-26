@@ -24,7 +24,8 @@ A fourth instance had a different shape and this gate said "OK" straight past
 it: a whole top-level directory, ui/, holding one 397-line menudef.h that was
 the multiplayer menu definitions from Jedi Academy. No CMakeLists mentioned the
 directory at all, so there was no list for it to be missing from. The two
-#include "menudef.h" in code/ui both resolve beside their own source. The
+#include "menudef.h" in the old code/ui both resolved beside their own source.
+The
 per-directory check above cannot see this, because it only looks where it is
 told to look - so there is now a second check that asks the opposite question:
 is there a directory holding sources that no CMakeLists names anywhere.

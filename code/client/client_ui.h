@@ -27,10 +27,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "../api/ui_public.h"
 
-void _UI_KeyEvent( int key, qboolean down );
-void UI_SetActiveMenu( const char* menuname,const char *menuID );
-void UI_UpdateConnectionMessageString( char *string );
-qboolean UI_ConsoleCommand( void ) ;
-qboolean _UI_IsFullscreen( void );
+// Five declarations stood here - the old interface's key event, its screen
+// switch, its connection text, its console command table and its "am I covering
+// the screen" - and every one of them went with that interface. What answers
+// those questions now is in cl_rml.h.
 
 #endif //__CLIENTUI_H__

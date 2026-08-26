@@ -258,14 +258,11 @@ void CL_Disconnect( void ) {
 		return;
 	}
 
-	// Both interfaces, because either may have a screen up and disconnecting
-	// with one still standing is a menu drawn over a world that has gone.
+	// A screen up while the world goes is a menu drawn over nothing. There were
+	// two interfaces to put away here and there is one.
 	if ( cl_rmlMenu ) {
 		Cvar_Set( "cl_rmlMenu", "" );
 	}
-
-	if (cls.uiStarted)
-		UI_SetActiveMenu( NULL,NULL );
 
 	SCR_StopCinematic ();
 	S_ClearSoundBuffer();
@@ -479,8 +476,6 @@ void CL_Clientinfo_f( void ) {
 
 //====================================================================
 
-void UI_UpdateConnectionString( const char *string );
-
 /*
 =================
 CL_CheckForResend
@@ -514,7 +509,6 @@ void CL_CheckForResend( void ) {
 	switch ( cls.state ) {
 	case CA_CONNECTING:
 		CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
-		UI_UpdateConnectionString( va("(%i)", clc.connectPacketCount ) );
 
 		NET_OutOfBandPrint(NS_CLIENT, clc.serverAddress, "getchallenge");
 		break;
@@ -524,7 +518,6 @@ void CL_CheckForResend( void ) {
 		port = Cvar_VariableIntegerValue("net_qport");
 
 		CL_SetConnectProgress( va("(%i)", clc.connectPacketCount ) );
-		UI_UpdateConnectionString( va("(%i)", clc.connectPacketCount ) );
 
 		Q_strncpyz( info, Cvar_InfoString( CVAR_USERINFO ), sizeof( info ) );
 		Info_SetValueForKey( info, "protocol", va("%i", PROTOCOL_VERSION ) );
@@ -653,7 +646,6 @@ void CL_ConnectionlessPacket( netadr_t from, msg_t *msg ) {
 	if ( !strcmp(c, "print") ) {
 		s = MSG_ReadString( msg );
 		CL_SetConnectMessage( s );
-		UI_UpdateConnectionMessageString( s );
 		Com_Printf( "%s", s );
 		return;
 	}
@@ -789,14 +781,11 @@ void CL_Frame ( int msec,float fractionMsec ) {
 	// load the ref / cgame if needed
 	CL_StartHunkUsers();
 
-	if ( cls.state == CA_DISCONNECTED && !( Key_GetCatcher( ) & KEYCATCH_UI )
-		&& !com_sv_running->integer ) {
+	if ( cls.state == CA_DISCONNECTED && !com_sv_running->integer ) {
 		// if disconnected, bring up the menu
 		if (!CL_CheckPendingCinematic())	// this avoid having the menu flash for one frame before pending cinematics
 		{
-			if ( !CL_RmlSetActiveMenu( "mainMenu" ) ) {
-				UI_SetActiveMenu( "mainMenu",NULL );
-			}
+			CL_RmlSetActiveMenu( "mainMenu" );
 		}
 	}
 

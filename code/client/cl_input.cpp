@@ -433,8 +433,6 @@ void CL_KeyMove( usercmd_t *cmd ) {
 	cmd->upmove = ClampChar( up );
 }
 
-void _UI_MouseEvent( int dx, int dy );
-
 /*
 =================
 CL_MouseOwner
@@ -447,14 +445,13 @@ all was decided in IN_Frame out of a different set of tests. A frame in which
 those two disagree is a frame in which the pointer moves something nobody can
 see, or in which nothing moves at all - and neither leaves a mark in a log.
 
-The three owners, in the order they win:
+The two owners, in the order they win:
 
     MOUSE_RML     a document has asked for it - a screen standing in for the
                   menu, the console panel, or the inspector at cl_inspector 2.
                   First, because the panel is meant to be usable in the middle
                   of a map, where the menu is not up and the pointer would
                   otherwise turn the view.
-    MOUSE_OLDUI   the old interface has the key catcher.
     MOUSE_GAME    nobody else, so it turns the view.
 =================
 */
@@ -462,10 +459,6 @@ mouseOwner_t CL_MouseOwner( void )
 {
 	if ( CL_RmlWantsMouse() ) {
 		return MOUSE_RML;
-	}
-
-	if ( Key_GetCatcher() & KEYCATCH_UI ) {
-		return MOUSE_OLDUI;
 	}
 
 	return MOUSE_GAME;
@@ -515,7 +508,6 @@ const char *CL_MouseOwnerName( void )
 {
 	switch ( CL_MouseOwner() ) {
 	case MOUSE_RML:		return "a document has it";
-	case MOUSE_OLDUI:	return "the old interface has it";
 	default:			return "the game has it";
 	}
 }
@@ -529,8 +521,9 @@ that nothing happens, and every layer between the device and the view looks the
 same from the outside whether it is the one at fault or not.
 
 So the engine can be asked. One line, on demand, naming the owner and the state
-the input layer was given - which is enough to say WHICH of the three it is
-without a debugger and without a build.
+the input layer was given - which is enough to say WHICH of the two it is
+without a debugger and without a build. There were three owners while two
+interfaces were in the tree; there are two.
 =================
 */
 static void CL_MouseOwner_f( void )
@@ -553,10 +546,6 @@ void CL_MouseEvent( int dx, int dy, int time ) {
 	switch ( CL_MouseOwner() ) {
 	case MOUSE_RML:
 		CL_RmlMouseMove( dx, dy );
-		return;
-
-	case MOUSE_OLDUI:
-		_UI_MouseEvent( dx, dy );
 		return;
 
 	default:

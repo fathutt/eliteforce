@@ -40,8 +40,7 @@ from pathlib import Path
 # Layer name -> path prefixes that belong to it. Order matters only for output.
 LAYERS: dict[str, tuple[str, ...]] = {
     "platform": ("shared/sys", "shared/sdl"),
-    "engine": ("code/qcommon", "code/server", "code/client", "shared/qcommon",
-               "code/ui"),
+    "engine": ("code/qcommon", "code/server", "code/client", "shared/qcommon"),
     "api": ("code/api",),
     "render": ("code/rd-vulkan", "code/rd-common"),
     "game": ("games/ja", "games/jo"),

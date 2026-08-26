@@ -901,18 +901,6 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
-      # The head-up display drawn twice in one run, once by each painter, and
-      # the two frames compared pixel for pixel. Every other part of moving the
-      # display off the old menu system is checked by asking the same question
-      # twice and comparing two answers; a painter cannot be checked that way,
-      # because two painters given one frame produce one picture rather than two
-      # answers. So the comparison is out here.
-      - name: The head-up display, painted by both painters
-        env:
-          JKX_SMOKE_HUDPAINT: '1'
-          JKX_SMOKE_DISPLAY: ':94'
-        run: bash tools/verify/smoke_headless.sh build
-
       # A cutscene ends when a key is held for the best part of a second, not
       # when one is tapped. The cutscene is real - cam_enable is the shipped
       # console command for the same camera mode a scripted scene uses - and

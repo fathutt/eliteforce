@@ -73,15 +73,16 @@ typedef struct {
 	// TWO BITS WHERE THE OLD SYSTEM HAS ONE, and the reason is timing rather
 	// than taste.
 	//
-	// The old menu system keeps a single WINDOW_VISIBLE: the file sets it with
-	// "visible 1", Menus_OpenByName sets it, Menus_CloseAll clears it, and
-	// Menu_PaintAll paints whatever has it. Copied literally, this reader
+	// The old menu system kept a single WINDOW_VISIBLE: the file sets it with
+	// "visible 1", Menus_OpenByName set it, Menus_CloseAll cleared it, and
+	// Menu_PaintAll painted whatever had it. Copied literally, this reader
 	// stopped painting the head-up display: the game closes everything at the
 	// end of its own start-up, and by then THIS reader has already read the hud
 	// files - it reads them on the first lookup, which happens during loading -
-	// while the old one has not (measured: menuCount is 1, the front end's own
-	// menu, at every single close). So the one flag the old system clears there
-	// is never the file's, and a reader that clears its own loses the display.
+	// while the old one had not (measured while both existed: menuCount was 1,
+	// the front end's own menu, at every single close). So the one flag the old
+	// system cleared there was never the file's, and a reader that clears its
+	// own loses the display.
 	//
 	// Split, the rule survives the difference in timing: what the FILE says is
 	// permanent, what the GAME opened is what closing takes away. Painted if
@@ -786,6 +787,34 @@ void HL_Ensure( void )
 	const char *list = Cvar_VariableString( "cg_hudFiles" );
 
 	HL_Load( list[0] ? list : "ui/jahud.txt" );
+}
+
+/*
+=================
+loadhud
+
+Read the files again, without leaving the map.
+
+The game module used to own this command, because the game module was what
+parsed those files. It does not any more - the engine reads them - so the
+command moved with the reading, and it got better on the way: the old one worked
+only while a map was running, and this one works whenever somebody wants to look
+at a .menu file and see what changed.
+
+Thrown away rather than reloaded in place, because "throw it away and let the
+next lookup load it" is the path HL_Ensure already takes on every renderer
+restart and is therefore the one that is exercised.
+=================
+*/
+static void HL_Load_f( void )
+{
+	HL_Shutdown();
+	HL_Ensure();
+}
+
+void HL_Init( void )
+{
+	Cmd_AddCommand( "loadhud", HL_Load_f );
 }
 
 static const hlMenu_t *HL_FindMenu( const char *menuName )

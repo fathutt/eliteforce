@@ -51,15 +51,9 @@ static const uiOption_t ui_options[] = {
 	// and it draws differently. Also the one the bench clicks past.
 	{ "r_debugView",		"debug view",		NULL,			NULL,
 		"Diagnostics",	qfalse },
-	// The migration switch, on the panel on purpose.
-	//
-	// Both interfaces exist for as long as the screens are being moved one at a
-	// time, and the only way to tell whether the new one is better is to look at
-	// them one after the other. That was `set cl_rmlEscape 1` in a console -
-	// which meant knowing the name, which meant nobody but me ever compared
-	// them. It goes away with the old menu, and so does this row.
-	{ "cl_rmlEscape",		"new menu",			"0 1",			"off on",
-		"Interface",	qfalse },
+	// The migration switch was here - "new menu", off or on - and it went with
+	// the menu it was switching away from. A row that can turn the interface
+	// off is not a setting.
 	// THE ONE SETTING HERE THAT IS NOT ABOUT THE PICTURE.
 	//
 	// Outcast has had a saber colour since 2002 and no way to choose it; the

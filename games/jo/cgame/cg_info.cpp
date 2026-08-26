@@ -378,8 +378,11 @@ static void CG_LoadBar(void)
 ====================
 CG_DrawInformation
 
-Draw all the status / pacifier stuff during level loading
-overylays UI_DrawConnectText from ui_connect.cpp
+Draw all the status / pacifier stuff during level loading.
+
+It used to overlay UI_DrawConnectText, from the old interface's own connection
+screen. That screen is a document now - rml/connect.rml - and it is drawn by the
+client before this module gets a frame at all.
 ====================
 */
 void CG_DrawInformation( void ) {

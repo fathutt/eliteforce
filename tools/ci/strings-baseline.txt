@@ -2,17 +2,15 @@
 # tools/ci/check_strings.py. A count may fall and may not rise.
 # Regenerate with: tools/ci/check_strings.py --update
 
-   1 code/ratl/string_vs.h
    8 code/client/snd_mem.cpp
    3 code/qcommon/stringed_ingame.cpp
-   1 code/ui/ui_main.cpp
-   1 code/ui/ui_shared.cpp
+   1 code/ratl/string_vs.h
+   7 games/ja/game/Q3_Interface.cpp
+   3 games/ja/game/g_breakable.cpp
+   2 games/ja/game/g_misc_model.cpp
    1 games/jo/game/NPC_stats.cpp
    4 games/jo/game/Q3_Interface.cpp
    2 games/jo/game/g_ICARUS.cpp
    3 games/jo/game/g_breakable.cpp
    2 games/jo/game/g_misc_model.cpp
-   7 games/ja/game/Q3_Interface.cpp
-   3 games/ja/game/g_breakable.cpp
-   2 games/ja/game/g_misc_model.cpp
    1 shared/qcommon/q_string.cpp

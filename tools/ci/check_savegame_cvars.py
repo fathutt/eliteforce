@@ -16,9 +16,10 @@ which is what editing this file makes it.  Adding one is cheaper - old saves
 just do not carry it - but it still belongs here so that the set is readable in
 one place.
 
-Nineteen of these were created by code/ui, which is being removed.  That is what
-made this worth writing: deleting the old interface without noticing them would
-have broken every existing save, silently, in a commit about menus.
+Nineteen of these were created by code/ui, which has now been removed.  That is
+what made this worth writing: deleting the old interface without noticing them
+would have broken every existing save, silently, in a commit about menus.  It
+did not, and this is why.
 """
 
 import re
@@ -71,13 +72,7 @@ def scan(root: Path):
         if path.suffix not in (".cpp", ".c"):
             continue
 
-        # code/ui is the old interface and is on its way out. It is skipped
-        # rather than scanned so that this check describes where the names live
-        # AFTER the removal - which is the state the saves have to survive.
         rel = path.relative_to(root)
-        if rel.parts[:2] == ("code", "ui"):
-            continue
-
         text = path.read_text(encoding="utf-8", errors="replace")
 
         for match in CALL.finditer(text):

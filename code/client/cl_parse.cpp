@@ -357,8 +357,6 @@ void CL_SystemInfoChanged( void ) {
 	//}
 }
 
-void UI_UpdateConnectionString( const char *string );
-
 /*
 ==================
 CL_ParseGamestate
@@ -373,7 +371,6 @@ void CL_ParseGamestate( msg_t *msg ) {
 
 	CL_SetConnectProgress( "" );
 	CL_SetConnectMessage( "" );
-	UI_UpdateConnectionString( "" );
 
 	// And the screen goes with them. The gamestate has arrived, so what the
 	// connection screen was showing is over - and the picture behind it is a

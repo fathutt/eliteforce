@@ -302,12 +302,20 @@ Con_ToggleConsole_f
 ================
 */
 void Con_ToggleConsole_f (void) {
-	// closing a full screen console restarts the demo loop
-	if ( cls.state == CA_DISCONNECTED && Key_GetCatcher( ) == KEYCATCH_CONSOLE ) {
-//		CL_StartDemoLoop();
-		return;
-	}
-
+	// THE CONSOLE CLOSES, ALWAYS, and it did not always.
+	//
+	// Quake's console refused to close when the client was disconnected and
+	// nothing but the console held the keyboard, because in Quake that state
+	// meant an empty screen and closing it was supposed to start the demo loop
+	// - which this game does not have, and the call was commented out here
+	// twenty years ago. What was left was a refusal with nothing behind it.
+	//
+	// It never showed, because the old menu system also held the key catcher
+	// at the front menu, so the test never matched. With one interface the
+	// catcher is exactly KEYCATCH_CONSOLE there, the test matched for the first
+	// time, and the console at the main menu could be opened and not shut.
+	// Found by a bench check about something else entirely: a document that
+	// answered after it should have been gone.
 	if( con_autoclear->integer )
 		Field_Clear( &g_consoleField );
 	g_consoleField.widthInChars = g_console_field_width;
@@ -1161,12 +1169,21 @@ void Con_DrawConsole( void ) {
 		return;
 	}
 
-	// if disconnected, render console full screen
-	if ( cls.state == CA_DISCONNECTED ) {
-		if ( !( Key_GetCatcher( ) & KEYCATCH_UI) ) {
-			Con_DrawSolidConsole( 1.0 );
-			return;
-		}
+	// IF DISCONNECTED AND THERE IS NO SCREEN, render the console full screen.
+	//
+	// The second half of that is not optional and it is where this went wrong
+	// once: the test used to be "the OLD interface does not hold the key
+	// catcher", which meant "the front menu is not up". Nothing sets that
+	// catcher any more, so the plain test left a full-screen console painted
+	// over the front menu at every start-up - the menu was there, drawn, and
+	// invisible under a wall of text.
+	//
+	// What replaces it is the same question asked of the interface that exists:
+	// cl_rmlMenu names the screen that is up, and an empty name is nothing up.
+	if ( cls.state == CA_DISCONNECTED
+			&& ( !cl_rmlMenu || !cl_rmlMenu->string[0] ) ) {
+		Con_DrawSolidConsole( 1.0 );
+		return;
 	}
 
 	if ( con.displayFrac ) {

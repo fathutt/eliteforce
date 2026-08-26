@@ -2456,270 +2456,41 @@ qboolean CG_Asset_Parse(const char **p)
 	return qfalse; // bk001204 - why not?
 }
 
-void cgi_UI_EndParseSession(char *buf);
-
 /*
 =================
-CG_ParseMenu();
+THE HEAD-UP DISPLAY'S FILES ARE READ BY THE ENGINE NOW.
+
+Three functions stood here - CG_ParseMenu, CG_Load_Menu and CG_LoadMenus - and
+what they did was open ui/jk2hud.txt, walk the list of .menu files in it, and
+hand each menudef across the trap boundary to the old menu system, which built
+menus out of them so that this module could later ask that system how wide an
+item is.
+
+The old menu system is gone. The engine reads the same files itself, from the
+same cg_hudFiles this module names, through a reader that answers the lookups
+and does not pretend to be a menu system - see code/client/cl_hudlayout.cpp.
+Doing the work twice was not the problem; doing it into something that no longer
+exists was.
+
+The traps those functions called are retired rather than removed, because
+cg_public.h is ordinal - see the note beside them in cl_cgame.cpp.
 =================
 */
-void CG_ParseMenu(const char *menuFile)
-{
-	char			*token;
-	int				result;
-	char			*buf,*p;
-
-	Com_Printf("Parsing menu file: %s\n", menuFile);
-
-	result = cgi_UI_StartParseSession((char *) menuFile,&buf);
-
-	if (!result)
-	{
-		Com_Printf("Unable to load hud menu file: %s. Using default ui/testhud.menu.\n", menuFile);
-		result = cgi_UI_StartParseSession("ui/testhud.menu",&buf);
-		if (!result)
-		{
-			Com_Printf("Unable to load default ui/testhud.menu.\n");
-			return;
-		}
-	}
-
-	p = buf;
-	while ( 1 )
-	{
-		cgi_UI_ParseExt(&token);
-
-		if(!token)
-		{
-			// NULL checking is the best kind of checking --eez
-			Com_Error(ERR_FATAL, "cgi_UI_ParseExt: NULL token parameter");
-		}
-
-		if (!*token)	// All done?
-		{
-			break;
-		}
-
-		//if ( Q_stricmp( token, "{" ) ) {
-		//	Com_Printf( "Missing { in menu file\n" );
-		//	break;
-		//}
-
-		//if ( menuCount == MAX_MENUS ) {
-		//	Com_Printf( "Too many menus!\n" );
-		//	break;
-		//}
-
-//		if ( *token == '}' )
-//		{
-//			break;
-//		}
-
-		if (Q_stricmp(token, "assetGlobalDef") == 0)
-		{
-			/*
-			if (CG_Asset_Parse(handle))
-			{
-				continue;
-			}
-			else
-			{
-				break;
-			}
-			*/
-		}
-
-
-		if (Q_stricmp(token, "menudef") == 0)
-		{
-			// start a new menu
-			cgi_UI_Menu_New(p);
-		}
-	}
-
-	cgi_UI_EndParseSession(buf);
-
-}
-
-/*
-=================
-CG_Load_Menu();
-
-=================
-*/
-qboolean CG_Load_Menu( const char **p)
-{
-	const char *token;
-
-	token = COM_ParseExt(p, qtrue);
-
-	if (token[0] != '{')
-	{
-		return qfalse;
-	}
-
-	while ( 1 )
-	{
-
-		token = COM_ParseExt(p, qtrue);
-
-		if (Q_stricmp(token, "}") == 0)
-		{
-			return qtrue;
-		}
-
-		if ( !token || token[0] == 0 )
-		{
-			return qfalse;
-		}
-
-		CG_ParseMenu(token);
-	}
-	return qfalse;
-}
-
-/*
-=================
-CG_LoadMenus();
-
-=================
-*/
-void CG_LoadMenus(const char *menuFile)
-{
-	const char	*token;
-	const char	*p;
-	int	len, start;
-	fileHandle_t	f;
-	static char buf[MAX_MENUDEFFILE];
-
-	start = cgi_Milliseconds();
-
-	len = cgi_FS_FOpenFile( menuFile, &f, FS_READ );
-	if ( !f )
-	{
-		//cgi_Error( va( S_COLOR_YELLOW "menu file not found: %s, using default\n", menuFile ) );	// what. this would not run
-		cgi_Printf( va( S_COLOR_YELLOW "menu file not found: %s, using default\n", menuFile ) );	// the rest at all.. --eez
-		len = cgi_FS_FOpenFile( "ui/jk2hud.txt", &f, FS_READ );
-		if (!f)
-		{
-			cgi_Error( va( S_COLOR_RED "default menu file not found: ui/hud.txt, unable to continue!\n", menuFile ) );
-		}
-	}
-
-	if ( len >= MAX_MENUDEFFILE )
-	{
-		cgi_FS_FCloseFile( f );
-		cgi_Error( va( S_COLOR_RED "menu file too large: %s is %i, max allowed is %i", menuFile, len, MAX_MENUDEFFILE ) );
-		return;
-	}
-
-	cgi_FS_Read( buf, len, f );
-	buf[len] = 0;
-	cgi_FS_FCloseFile( f );
-
-//	COM_Compress(buf);
-
-//	cgi_UI_Menu_Reset();
-
-	p = buf;
-
-	COM_BeginParseSession();
-	while ( 1 )
-	{
-		token = COM_ParseExt( &p, qtrue );
-		if( !token || token[0] == 0 || token[0] == '}')
-		{
-			break;
-		}
-
-		if ( Q_stricmp( token, "}" ) == 0 )
-		{
-			break;
-		}
-
-		if (Q_stricmp(token, "loadmenu") == 0)
-		{
-			if (CG_Load_Menu(&p))
-			{
-				continue;
-			}
-			else
-			{
-				break;
-			}
-		}
-	}
-	COM_EndParseSession();
-
-	Com_Printf("UI menu load time = %d milli seconds\n", cgi_Milliseconds() - start);
-}
 
 /*
 =================
 CG_LoadHudMenu();
 
+WHAT IS LEFT OF IT, which is the cvar and nothing else.
+
+The body loaded the head-up display's .menu files into the old menu system. The
+engine loads them now, out of cg_hudFiles - which this module still registers,
+still archives and still names the default of, because it is the GAME that
+decides which head-up display it has. The reading moved; the choosing did not.
 =================
 */
 void CG_LoadHudMenu(void)
 {
-	const char *hudSet;
-/*
-	cgDC.registerShaderNoMip = &trap_R_RegisterShaderNoMip;
-	cgDC.setColor = &trap_R_SetColor;
-	cgDC.drawHandlePic = &CG_DrawPic;
-	cgDC.drawStretchPic = &trap_R_DrawStretchPic;
-	cgDC.drawText = &CG_Text_Paint;
-	cgDC.textWidth = &CG_Text_Width;
-	cgDC.textHeight = &CG_Text_Height;
-	cgDC.registerModel = &trap_R_RegisterModel;
-	cgDC.modelBounds = &trap_R_ModelBounds;
-	cgDC.fillRect = &CG_FillRect;
-	cgDC.drawRect = &CG_DrawRect;
-	cgDC.drawSides = &CG_DrawSides;
-	cgDC.drawTopBottom = &CG_DrawTopBottom;
-	cgDC.clearScene = &trap_R_ClearScene;
-	cgDC.addRefEntityToScene = &trap_R_AddRefEntityToScene;
-	cgDC.renderScene = &trap_R_RenderScene;
-	cgDC.registerFont = &trap_R_RegisterFont;
-	cgDC.ownerDrawItem = &CG_OwnerDraw;
-	cgDC.getValue = &CG_GetValue;
-	cgDC.ownerDrawVisible = &CG_OwnerDrawVisible;
-	cgDC.runScript = &CG_RunMenuScript;
-	cgDC.getTeamColor = &CG_GetTeamColor;
-	cgDC.setCVar = trap_Cvar_Set;
-	cgDC.getCVarString = trap_Cvar_VariableStringBuffer;
-	cgDC.getCVarValue = CG_Cvar_Get;
-	cgDC.drawTextWithCursor = &CG_Text_PaintWithCursor;
-	cgDC.startLocalSound = &trap_S_StartLocalSound;
-	cgDC.ownerDrawHandleKey = &CG_OwnerDrawHandleKey;
-	cgDC.feederCount = &CG_FeederCount;
-	cgDC.feederItemImage = &CG_FeederItemImage;
-	cgDC.feederItemText = &CG_FeederItemText;
-	cgDC.feederSelection = &CG_FeederSelection;
-	cgDC.Error = &Com_Error;
-	cgDC.Print = &Com_Printf;
-	cgDC.ownerDrawWidth = &CG_OwnerDrawWidth;
-	cgDC.registerSound = &trap_S_RegisterSound;
-	cgDC.startBackgroundTrack = &trap_S_StartBackgroundTrack;
-	cgDC.stopBackgroundTrack = &trap_S_StopBackgroundTrack;
-	cgDC.playCinematic = &CG_PlayCinematic;
-	cgDC.stopCinematic = &CG_StopCinematic;
-	cgDC.drawCinematic = &CG_DrawCinematic;
-	cgDC.runCinematicFrame = &CG_RunCinematicFrame;
-*/
-//	Init_Display(&cgDC);
-
-//	cgi_UI_String_Init();
-
-//	cgi_UI_Menu_Reset();
-
-	hudSet = cg_hudFiles.string;
-	if (hudSet[0] == '\0')
-	{
-		hudSet = "ui/jk2hud.txt";
-	}
-
-	CG_LoadMenus(hudSet);
 }
 
 

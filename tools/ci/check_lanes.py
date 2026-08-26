@@ -75,7 +75,6 @@ PAIRS = {
     "smoketurn":            "Turning on the spot, with and without turn animations",
     "smokelimbs":           "Who the story wants back in one piece",
     "smokejolimbs":         "Who the story wants back in one piece, in Outcast",
-    "smokehudpaint":        "The head-up display, painted by both painters",
     "smokecutscene":        "A cutscene ended by holding a key, not tapping one",
     "smokejocutscene":      "A cutscene ended by holding a key, in Outcast",
     "smokeskyclouds":       "A sky with clouds on it, drawn and moving",

@@ -33,10 +33,19 @@
 			border-color: #3c4650;
 		}
 
+		/* A COLOUR NOTHING ELSE ON SCREEN HAS, and that is the point of it.
+		   This panel is diagnostic: it is meant to be found in a photograph of
+		   a frame, and the bench finds it by looking for its title's colour in
+		   the top right corner. It used to be #66ccff, which is the colour
+		   every screen in this interface writes its own title in - fine while
+		   a menu was never up behind the panel, and wrong the moment the front
+		   menu became the thing that is always up. Two titles in one colour
+		   and the check measured their average, which is the middle of the
+		   screen and inside neither. */
 		div#title
 		{
 			font-size: 14dp;
-			color: #66ccff;
+			color: #59e0b0;
 			margin-bottom: 4dp;
 		}
 

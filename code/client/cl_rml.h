@@ -63,13 +63,13 @@ void CL_RmlMouseMove( int dx, int dy );
 qboolean CL_RmlWantsKeys( void );
 qboolean CL_RmlKeyEvent( int key, qboolean down );
 
-// Escape pressed with no screen up. Returns true when the new interface took
-// it, which is when cl_rmlEscape says so; the caller then leaves the old
-// interface alone.
+// Escape pressed with no screen up. False means the interface is not built in
+// or refused - during a cutscene, for one - and the caller does what it would
+// have done without a menu.
 qboolean CL_RmlOpenMenu( qboolean inGame );
 
-// The engine asking for a screen by name. False means the old interface has to
-// answer; see CL_RmlSetActiveMenu.
+// The engine asking for a screen by name. False means there is no document by
+// that name; see CL_RmlSetActiveMenu.
 qboolean CL_RmlSetActiveMenu( const char *name );
 void CL_RmlMouseButton( int button, qboolean down );
 

@@ -40,72 +40,18 @@ extern byte *SCR_GetScreenshot(qboolean *qValid);						// uncommented --eez
 
 /*
 ====================
-Helper functions for User Interface
+WHAT THE OLD INTERFACE NEEDED FROM THE ENGINE, and what is left of it.
+
+Eleven small functions stood here - the client state, the GL config, the
+clipboard, a config string, a float reinterpreted as an int - each one an
+adapter written to fit a slot in uiimport_t, the struct of function pointers
+the old interface reached the engine through. There is no second module to hand
+the engine to any more, so they went with the struct.
+
+What is left below is what is still CALLED: two key-name helpers the bindings
+screen uses, and the cvars the game reads out of a save.
 ====================
 */
-
-/*
-====================
-GetClientState
-====================
-*/
-static connstate_t GetClientState( void ) {
-	return cls.state;
-}
-
-/*
-====================
-CL_GetGlConfig
-====================
-*/
-static void UI_GetGlconfig( glconfig_t *config ) {
-	*config = cls.glconfig;
-}
-
-/*
-====================
-GetClipboardData
-====================
-*/
-static void GetClipboardData( char *buf, int buflen ) {
-	char	*cbd, *c;
-
-	c = cbd = Sys_GetClipboardData();
-	if ( !cbd ) {
-		*buf = 0;
-		return;
-	}
-
-	// The clipboard is UTF-8 and so is the buffer it goes into; this used to
-	// convert each character to one byte of Windows-1251 on the way, which is
-	// how pasting anything outside that page produced a row of question marks.
-	int i = 0;
-	const int end = buflen - 1;
-	while ( *c && i < end )
-	{
-		char encoded[5];
-		const uint32_t utf32 = ConvertUTF8ToUTF32( c, &c );
-		const int encodedLen = Q_UTF8Encode( encoded, utf32 );
-
-		if ( i + encodedLen > end ) {
-			break;
-		}
-		Com_Memcpy( buf + i, encoded, encodedLen );
-		i += encodedLen;
-	}
-	buf[i] = '\0';
-
-	Z_Free( cbd );
-}
-
-/*
-====================
-Key_KeynumToStringBuf
-====================
-*/
-// only ever called by binding-display code, therefore returns non-technical "friendly" names
-//	in any language that don't necessarily match those in the config file...
-//
 void Key_KeynumToStringBuf( int keynum, char *buf, int buflen )
 {
 	const char *psKeyName = Key_KeynumToString( keynum/*, qtrue */);
@@ -139,128 +85,33 @@ void Key_GetBindingBuf( int keynum, char *buf, int buflen ) {
 FloatAsInt
 ====================
 */
-static int FloatAsInt( float f )
-{
-	byteAlias_t fi;
-	fi.f = f;
-	return fi.i;
-}
-
-static void UI_Cvar_Create( const char *var_name, const char *var_value, int flags ) {
-	Cvar_Register( NULL, var_name, var_value, flags );
-}
-
-static int GetConfigString(int index, char *buf, int size)
-{
-	int		offset;
-
-	if (index < 0 || index >= MAX_CONFIGSTRINGS)
-		return qfalse;
-
-	offset = cl.gameState.stringOffsets[index];
-	if (!offset)
-		return qfalse;
-
-	Q_strncpyz( buf, cl.gameState.stringData+offset, size);
-
-	return qtrue;
-}
-
 /*
 ====================
 CL_ShutdownUI
 ====================
 */
-void UI_Shutdown( void );
 void CL_ShutdownUI( void ) {
-	UI_Shutdown();
-	Key_SetCatcher( Key_GetCatcher( ) & ~KEYCATCH_UI );
 	cls.uiStarted = qfalse;
-}
-
-void CL_DrawDatapad(int HUDType)
-{
-	switch(HUDType)
-	{
-	case DP_HUD:
-		VM_Call( CG_DRAW_DATAPAD_HUD );
-		break;
-	case DP_OBJECTIVES:
-		VM_Call( CG_DRAW_DATAPAD_OBJECTIVES );
-		break;
-	case DP_WEAPONS:
-		VM_Call( CG_DRAW_DATAPAD_WEAPONS );
-		break;
-	case DP_INVENTORY:
-		VM_Call( CG_DRAW_DATAPAD_INVENTORY );
-		break;
-	case DP_FORCEPOWERS:
-		VM_Call( CG_DRAW_DATAPAD_FORCEPOWERS );
-		break;
-	default:
-		break;
-	}
-
-
-}
-
-void UI_Init( int apiVersion, uiimport_t *uiimport, qboolean inGameLoad );
-
-/*
-=================
-The three string calls the interface makes.
-
-They used to go to a second string system that only Outcast had. The system is
-gone; these are what is left of its shape, kept because the shape crosses the
-engine-to-interface contract and that contract is not what is being changed
-here.
-
-SP_Register does nothing and answers yes. Registering a package meant loading
-its file on demand, and StringEd loads every package of the chosen language up
-front - so by the time anything can ask, the strings are already there. An
-answer of no would have meant "that package does not exist", which nothing could
-have told the truth about anyway: the old one returned false for a file it could
-not find and true for one it had loaded before, and callers ignored both.
-=================
-*/
-static qboolean UI_SP_Register( const char *Package, unsigned char Registration )
-{
-	return qtrue;
-}
-
-// The contract says unsigned short and the string system says int, because the
-// id packs a package number and an entry index and sixteen bits is what the old
-// format had room for. Widened at the call rather than in the contract: the
-// contract is not what is being changed here.
-static const char *UI_SP_GetStringText( unsigned short ID )
-{
-	return SE_GetStringByID( (int)ID );
-}
-
-static const char *UI_SP_GetStringTextString( const char *Reference )
-{
-	return SE_GetString( Reference );
 }
 
 // THE CVARS THE OLD INTERFACE CREATED, AND WHY THEY ARE NOT ITS BUSINESS.
 //
-// UI_Init made twenty-eight of these at start-up and nothing about them is
+// UI_Init made twenty-eight of these at start-up and nothing about them was
 // about drawing. Half are gameplay settings that cgame reads
 // (cg_shadows, cg_marks, the bob and pitch pair, g_dismemberment), and the
 // other half are SAVE STATE: everything marked CVAR_SAVEGAME is written into
 // every save and read back out of it, so a save made by this build cannot be
 // loaded by a build where the name does not exist. That is the whole reason
-// this block moves rather than dies with the screens: deleting code/ui with
-// these still in it would silently break every existing save.
+// this block moved rather than dying with the screens: deleting code/ui with
+// these still in it would silently have broken every existing save.
 //
 // CVAR_ROM on the tier and objective counters is deliberate and is not ours:
 // the game writes them through Cvar_Set, which ignores ROM, and nothing else
 // may. Kept exactly as it was.
 //
-// Created BEFORE the interface starts, because that is when they were created
-// before and because _UI_Init reads some of them on its way up. Cvar_Register
-// on a name that already exists keeps the value and adds the flags, so the
-// order costs nothing while both exist.
+// Created at start-up, which is where UI_Init created them. Cvar_Register on a
+// name that already exists keeps the value and adds the flags, so a config read
+// before this runs is not overwritten by it.
 static void CL_CreateGameCvars( void )
 {
 	Cvar_Register( NULL, "cg_drawCrosshair", "1", CVAR_ARCHIVE );
@@ -312,123 +163,43 @@ static void CL_CreateGameCvars( void )
 /*
 ====================
 CL_InitUI
+
+WHAT IS LEFT OF STARTING AN INTERFACE.
+
+A hundred lines stood here filling a uiimport_t - the struct of function
+pointers the old interface reached the engine through - and then called UI_Init
+with it. There is no second module to hand the engine to any more: the interface
+is RmlUi, it is part of the client, and it calls what it needs by name.
+
+The cvars stay. They were made by UI_Init, they are read by the game and written
+into saves, and they have nothing to do with which interface exists - which is
+why they were moved here before the interface went, rather than with it. See
+CL_CreateGameCvars.
 ====================
 */
 void CL_InitUI( void ) {
-	uiimport_t	uii;
-
 	CL_CreateGameCvars();
-
-
-	memset( &uii, 0, sizeof( uii ) );
-
-	uii.Printf = Com_Printf;
-	uii.Error = Com_Error;
-
-	uii.Cvar_Set				= Cvar_Set;
-	uii.Cvar_VariableValue		= Cvar_VariableValue;
-	uii.Cvar_VariableStringBuffer = Cvar_VariableStringBuffer;
-	uii.Cvar_SetValue			= Cvar_SetValue;
-	uii.Cvar_Reset				= Cvar_Reset;
-	uii.Cvar_Create				= UI_Cvar_Create;
-	uii.Cvar_InfoStringBuffer	= Cvar_InfoStringBuffer;
-
-	uii.Draw_DataPad			= CL_DrawDatapad;
-
-	uii.Argc					= Cmd_Argc;
-	uii.Argv					= Cmd_ArgvBuffer;
-	uii.Cmd_TokenizeString		= Cmd_TokenizeString;
-
-	uii.Cmd_ExecuteText			= Cbuf_ExecuteText;
-
-	uii.FS_FOpenFile			= FS_FOpenFileByMode;
-	uii.FS_Read					= FS_Read;
-	uii.FS_Write				= FS_Write;
-	uii.FS_FCloseFile			= FS_FCloseFile;
-	uii.FS_GetFileList			= FS_GetFileList;
-	uii.FS_ReadFile				= FS_ReadFile;
-	uii.FS_FreeFile				= FS_FreeFile;
-
-	uii.R_RegisterModel			= re.RegisterModel;
-	uii.R_RegisterSkin			= re.RegisterSkin;
-	uii.R_RegisterShader		= re.RegisterShader;
-	uii.R_RegisterShaderNoMip	= re.RegisterShaderNoMip;
-	uii.R_RegisterFont			= re.RegisterFont;
-	uii.R_Font_StrLenPixels		= re.Font_StrLenPixels;
-	uii.R_Font_HeightPixels		= re.Font_HeightPixels;
-	uii.R_Font_DrawString		= re.Font_DrawString;
-	uii.R_Font_StrLenChars		= re.Font_StrLenChars;
-	uii.Language_IsAsian		= re.Language_IsAsian;
-	uii.Language_UsesSpaces		= re.Language_UsesSpaces;
-	uii.AnyLanguage_ReadCharFromString = re.AnyLanguage_ReadCharFromString;
-
-	uii.SG_GetSaveImage			= SG_GetSaveImage;
-	uii.SG_GetSaveGameComment	= SG_GetSaveGameComment;
-	uii.SG_StoreSaveGameComment = SG_StoreSaveGameComment;
-	uii.SG_GameAllowedToSaveHere= SG_GameAllowedToSaveHere;
-
-	//uii.SCR_GetScreenshot		= SCR_GetScreenshot;
-
-	// Filled in both games. The field was declared unconditionally and assigned
-	// under the define, which is a null pointer waiting for its first caller
-	// rather than a saving.
-	uii.DrawStretchRaw			= re.DrawStretchRaw;
-	uii.R_ClearScene			= re.ClearScene;
-	uii.R_AddRefEntityToScene	= re.AddRefEntityToScene;
-	uii.R_AddPolyToScene		=  re.AddPolyToScene;
-	uii.R_AddLightToScene		= re.AddLightToScene;
-	uii.R_RenderScene			= re.RenderScene;
-
-	uii.R_ModelBounds			= re.ModelBounds;
-
-	uii.R_SetColor				= re.SetColor;
-	uii.R_DrawStretchPic		= re.DrawStretchPic;
-	uii.UpdateScreen			= SCR_UpdateScreen;
-
-	uii.PrecacheScreenshot		= SCR_PrecacheScreenshot;
-
-	uii.R_LerpTag				= re.LerpTag;
-
-	uii.S_StartLocalLoopingSound= S_StartLocalLoopingSound;
-	uii.S_StartLocalSound		= S_StartLocalSound;
-	uii.S_RegisterSound			= S_RegisterSound;
-
-	uii.Key_KeynumToStringBuf	= Key_KeynumToStringBuf;
-	uii.Key_GetBindingBuf		= Key_GetBindingBuf;
-	uii.Key_SetBinding			= Key_SetBinding;
-	uii.Key_IsDown				= Key_IsDown;
-	uii.Key_GetOverstrikeMode	= Key_GetOverstrikeMode;
-	uii.Key_SetOverstrikeMode	= Key_SetOverstrikeMode;
-	uii.Key_ClearStates			= Key_ClearStates;
-	uii.Key_GetCatcher			= Key_GetCatcher;
-	uii.Key_SetCatcher			= Key_SetCatcher;
-	uii.SP_Register				= UI_SP_Register;
-	uii.SP_GetStringText		= UI_SP_GetStringText;
-	uii.SP_GetStringTextString  = UI_SP_GetStringTextString;
-
-	uii.GetClipboardData		= GetClipboardData;
-
-	uii.GetClientState			= GetClientState;
-
-	uii.GetGlconfig				= UI_GetGlconfig;
-
-	uii.GetConfigString			= (void (*)(int, char *, int))GetConfigString;
-
-	uii.Milliseconds			= Sys_Milliseconds2;
-
-	UI_Init(UI_API_VERSION, &uii, (qboolean)(cls.state > CA_DISCONNECTED && cls.state <= CA_ACTIVE));
-
-//	uie->UI_Init( UI_API_VERSION, &uii );
-
 }
 
 
+/*
+====================
+UI_GameCommand
+
+A console command the INTERFACE claims, before the game gets it.
+
+The old interface had a table of thirty and this asked it. RmlUi has none: the
+commands that used to be in that table are either engine commands now or gone
+with the screens that needed them, and a name nobody claims falls through to
+where it always fell through.
+
+Kept as a function rather than deleted at the call site, because Cmd_ExecuteString
+asks this question in the middle of a chain of them and the chain is what the
+order of the whole command system is written in.
+====================
+*/
 qboolean UI_GameCommand( void ) {
-	if (!cls.uiStarted)
-	{
-		return qfalse;
-	}
-	return UI_ConsoleCommand();
+	return qfalse;
 }
 
 
@@ -437,15 +208,20 @@ void CL_GenericMenu_f(void)
 	const char *arg = Cmd_Argv( 1 );
 
 	if (cls.uiStarted) {
-		// THE SUB-MENU NAME IS THE SCREEN, and it is what reaches the new
-		// interface. "uimenu ingamesavemenu" is what a save key does - the
-		// binding has said so since 2002 - so the name that matters here is the
-		// argument and not the word "ingame" in front of it.
+		// THE SUB-MENU NAME IS THE SCREEN. "uimenu ingamesavemenu" is what a
+		// save key does - the binding has said so since 2002 - so the name that
+		// matters here is the argument and not the word "ingame" in front of
+		// it.
 		if ( arg && arg[0] && CL_RmlSetActiveMenu( arg ) ) {
 			return;
 		}
 
-		UI_SetActiveMenu("ingame",arg);
+		// A NAME NOBODY HAS A DOCUMENT FOR, said rather than swallowed. The old
+		// interface would have opened its pause menu here and any name it did
+		// not know was silently the pause menu; a person who typed a name that
+		// does not exist got a screen and no idea why it was the wrong one.
+		Com_Printf( "uimenu: there is no screen called %s\n",
+			( arg && arg[0] ) ? arg : "(nothing)" );
 	}
 }
 
@@ -458,40 +234,15 @@ void CL_EndScreenDissolve_f(void)
 void CL_DataPad_f(void)
 {
 	if (cls.uiStarted && cls.cgameStarted && (cls.state == CA_ACTIVE) ) {
-		// Through the new interface first, by the same name. The engine asks
-		// for a screen and a document answers where there is one; where there
-		// is not, the old menu system does what it always did. That is the seam
-		// the old interface is removed through, one screen at a time.
-		if ( CL_RmlSetActiveMenu( "datapad" ) ) {
-			return;
-		}
-
-		UI_SetActiveMenu("datapad",NULL);
+		CL_RmlSetActiveMenu( "datapad" );
 	}
 }
 
-/*
-====================
-CL_GetGlConfig
-====================
-*/
-static void CL_GetGlconfig( glconfig_t *config )
-{
-	*config = cls.glconfig;
-}
-/*
-int PC_ReadTokenHandle(int handle, pc_token_t *pc_token);
-int PC_SourceFileAndLine(int handle, char *filename, int *line);
-*/
-// CL_UISystemCalls used to be here: a hundred and thirty-eight lines
-// switching on a uiImport_t and calling the engine function each case named.
+// CL_UISystemCalls used to be here: a hundred and thirty-eight lines switching
+// on a uiImport_t and calling the engine function each case named. Nothing
+// installed it and nothing called it - the interface was compiled into the
+// engine and reached it through a struct of function pointers instead, and the
+// switch was the multiplayer shape of the same thing, left behind.
 //
-// Nothing installed it. Nothing called it. Single-player compiles the interface
-// into the engine rather than loading it as a module, so the interface reaches
-// the engine through uiimport_t - the struct of function pointers CL_InitUI
-// fills in above - and has done for as long as this tree has existed. The
-// switch was the multiplayer shape of the same thing, left behind, compiled
-// into every build and reachable from nothing.
-//
-// Its enum went with it; see the note in ui_public.h.
-
+// The struct went too, with the interface it belonged to. What the interface
+// calls now, it calls by name.

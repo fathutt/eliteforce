@@ -1216,27 +1216,21 @@ void CL_KeyDownEvent( int key, unsigned time )
 			return;
 		}
 
-		if ( !( Key_GetCatcher( ) & KEYCATCH_UI ) ) {
-			// The new interface first, if it has been switched on. It answers
-			// or it does not; there is no state here to keep in step, because
-			// which screen is up is a cvar and this only sets it.
-			if ( CL_RmlOpenMenu( cls.state == CA_ACTIVE ? qtrue : qfalse ) ) {
-				if ( cls.state != CA_ACTIVE ) {
-					CL_Disconnect_f();
-				}
-				return;
-			}
-
-			if ( cls.state == CA_ACTIVE )
-				UI_SetActiveMenu( "ingame", NULL );
-			else {
+		// The interface answers or it does not; there is no state here to keep
+		// in step, because which screen is up is a cvar and this only sets it.
+		//
+		// The test that stood in front of this asked whether the OLD interface
+		// held the key catcher, and both branches of it are gone with that
+		// interface: a document up takes escape before this function is
+		// reached, in CL_RmlKeyEvent.
+		if ( CL_RmlOpenMenu( cls.state == CA_ACTIVE ? qtrue : qfalse ) ) {
+			if ( cls.state != CA_ACTIVE ) {
 				CL_Disconnect_f();
-				UI_SetActiveMenu( "mainMenu", NULL );
 			}
-			return;
+		} else if ( cls.state != CA_ACTIVE ) {
+			CL_Disconnect_f();
 		}
 
-		_UI_KeyEvent( key, qtrue );
 		return;
 	}
 
@@ -1246,8 +1240,6 @@ void CL_KeyDownEvent( int key, unsigned time )
 	// distribute the key down event to the apropriate handler
 	if ( Key_GetCatcher() & KEYCATCH_CONSOLE ) {
 		Console_Key( key );
-	} else if ( Key_GetCatcher() & KEYCATCH_UI ) {
-		_UI_KeyEvent( key, qtrue );
 	} else if ( cls.state == CA_DISCONNECTED ) {
 		Console_Key( key );
 	}
@@ -1289,8 +1281,6 @@ void CL_KeyUpEvent( int key, unsigned time )
 	//
 	CL_ParseBinding( key, qfalse, time );
 
-	if ( Key_GetCatcher( ) & KEYCATCH_UI )
-		_UI_KeyEvent( key, qfalse );
 }
 
 /*
@@ -1344,7 +1334,6 @@ void CL_CharEvent( int key ) {
 
 	// distribute the key down event to the apropriate handler
 		 if ( Key_GetCatcher() & KEYCATCH_CONSOLE )		Field_CharEvent( &g_consoleField, key );
-	else if ( Key_GetCatcher() & KEYCATCH_UI )			_UI_KeyEvent( key|K_CHAR_FLAG, qtrue );
 	else if ( cls.state == CA_DISCONNECTED )			Field_CharEvent( &g_consoleField, key );
 }
 

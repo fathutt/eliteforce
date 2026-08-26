@@ -760,8 +760,7 @@ void CL_CharEvent( int key );
 // and the grabbing of the device cannot disagree - see CL_MouseOwner.
 typedef enum {
 	MOUSE_GAME,		// nobody else wants it, so it turns the view
-	MOUSE_RML,		// a document has asked for it
-	MOUSE_OLDUI		// the old interface has the key catcher
+	MOUSE_RML		// a document has asked for it
 } mouseOwner_t;
 
 mouseOwner_t CL_MouseOwner( void );
