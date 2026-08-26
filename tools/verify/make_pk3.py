@@ -31,14 +31,31 @@ import sys
 import zipfile
 
 
+# A pk3 is DATA. These are not, and the engine does not read them through the
+# filesystem at all - it hands the path to the operating system's own loader,
+# which knows nothing about archives. Packed, a game module is dead weight that
+# can never be read; packed AND deleted, the game has no module and does not
+# start.
+#
+# This is the discovery the note above predicted: "a file the engine insists on
+# finding outside an archive is exactly the kind of thing this script exists to
+# discover". It arrived the day the game module moved into base/, which is where
+# an install puts it - so before that day there was nothing under base/ that
+# could be got wrong this way.
+NOT_DATA = (".so", ".dll", ".dylib", ".pdb")
+
+
 def collect(base, out_name):
-    """Every file under base, as (absolute path, name inside the zip)."""
+    """Every file under base that is data, as (absolute path, name in the zip)."""
     found = []
     for root, _dirs, files in os.walk(base):
         for name in sorted(files):
             full = os.path.join(root, name)
             rel = os.path.relpath(full, base)
             if rel.replace(os.sep, "/") == out_name:
+                continue
+            if name.lower().endswith(NOT_DATA) or ".so." in name.lower():
+                print("left loose, not data: %s" % rel.replace(os.sep, "/"))
                 continue
             found.append((full, rel.replace(os.sep, "/")))
     found.sort(key=lambda pair: pair[1])
