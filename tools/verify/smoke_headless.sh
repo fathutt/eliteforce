@@ -3891,6 +3891,19 @@ jkx_hidden
 	saberModel		"models/jkxhilt/hilt.glm"
 	noBlade			1
 }
+
+// AND THE NAME THE SHIPPED SCREEN ASKS FOR.
+//
+// The appearance screen names "single_1" because that is the hilt Outcast
+// gives the player, and the fixture stands in for the retail data here: a
+// document that named a bench hilt would be a screen that only works on this
+// machine, and one that named a retail hilt with nothing behind it would draw
+// no blade and check nothing.
+single_1
+{
+	name			"@JKX_SINGLE"
+	saberModel		"models/jkxhilt/hilt.glm"
+}
 SABEOF
 
     # A HILT TO HANG THEM ON, and it is upright for the same reason the
@@ -4101,6 +4114,43 @@ RMLEOF
         # again underneath - which is what the frame after this has to show.
         echo "inspector_key escape"
         echo "wait 30"
+
+        # THE APPEARANCE SCREEN, in Outcast, from the pause menu.
+        #
+        # This is the whole of what that game lets a person change mid-game:
+        # there is no choice of model, no skins and no hilt - Kyle is who you
+        # are - so a blade colour is all of it, and the preview is what makes
+        # choosing one mean anything.
+        #
+        # Reached by CLICKING THE ROW rather than by naming the document,
+        # because the row is half the claim: the pause screen is one file for
+        # both games and this row only exists in the game that has the screen.
+        if [ "$GAME_ID" = "jo" ]; then
+            echo "inspector_click goto_appearance"
+            echo "wait 40"
+            echo "inspector_rect blade_0"
+            echo "inspector_rect blade_5"
+            echo "inspector_rect preview"
+            echo "screenshot_tga jkx_app_before"
+            echo "wait 20"
+
+            # A COLOUR CHOSEN, and it is not the one that was already set.
+            #
+            # Orange, number one, and the number is chosen by elimination
+            # rather than taste: this lane has set purple once and green once
+            # by the time it gets here, and clicking either of those would be a
+            # click that changes nothing - which looks exactly like a click
+            # that does nothing. Measured: the first version clicked green,
+            # the cvar was already green, and both halves of the check failed
+            # on a screen that was working.
+            echo "inspector_click blade_1"
+            echo "wait 30"
+            echo "screenshot_tga jkx_app_after"
+            echo "wait 20"
+            echo "inspector_key escape"
+            echo "wait 30"
+        fi
+
         echo "inspector_key escape"
         echo "wait 30"
         # AND THE SCREEN THE GAME PUTS UP WHEN YOU DIE - in Academy only.
@@ -6262,7 +6312,56 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # load screen was reached from it by clicking a row. Both are statements
     # about routing: the first about cl_keys.cpp, the second about a screen
     # nobody has to name on the command line.
-    require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
+    # AND THE PAUSE SCREEN OFFERS WHAT THIS GAME HAS.
+    #
+    # One document, both games, and one row on it - Appearance - leads to a
+    # screen only Outcast has so far. The client takes out any goto_ row whose
+    # document is not there, so the SAME file offers six rows in one game and
+    # five in the other, and the count is how that is read back.
+    #
+    # Both halves, because either alone passes on a broken rule: a client that
+    # never pruned would give six everywhere, and one that pruned everything
+    # would give five everywhere.
+    if [ "$GAME_ID" = "jo" ]; then
+        require 'RmlUi: showing rml/ingame.rml, 6 row(s)'
+        forbid 'goto_appearance leads to'
+
+        # THE SCREEN ITSELF, and it was reached by clicking the row.
+        require 'inspector_rect: blade_0 at'
+        require 'inspector_rect: blade_5 at'
+        require 'inspector_rect: preview at'
+
+        # A COLOUR CHOSEN REACHED THE GAME, not just the screen.
+        #
+        # Read from the GAME MODULE's own line rather than by printing the
+        # cvar. The game watches that cvar and repaints the blade in the
+        # player's hand out in the world when it moves, and this line is what
+        # it says when it does - so what is checked is the whole path, from a
+        # row in a document to a blade in a hand, rather than a string being
+        # written somewhere.
+        require 'saber: the blade turned orange (1)'
+
+        # AND THE PREVIEW TURNED COLOUR IN THE SAME BREATH.
+        #
+        # Frames rather than the cvar, because the cvar is already read back
+        # above and the claim here is different: the blade a person is looking
+        # at while they choose is the blade they are choosing. A screen that
+        # wrote the setting and applied it on the way out would pass the line
+        # above and fail this.
+        APP_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_app_before.tga"
+        APP_AFTER="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_app_after.tga"
+
+        if [ ! -f "$APP_BEFORE" ] || [ ! -f "$APP_AFTER" ]; then
+            report "the appearance screen was not photographed"
+        elif ! python3 "$HERE/tga_diff_where.py" "$APP_BEFORE" "$APP_AFTER" \
+                "$( doc_box $( doc_rect preview ) -10 )" 400 --min-run 2; then
+            report "choosing a blade colour changed nothing on the screen - \
+the preview is drawn from something other than the setting the row writes"
+        fi
+    else
+        require 'RmlUi: showing rml/ingame.rml, 5 row(s)'
+        require 'RmlUi: goto_appearance leads to rml/appearance.rml, which is not there'
+    fi
 
     # AND IT LEFT THE SAME WAY, which is the half no frame can show.
     #
@@ -6713,10 +6812,10 @@ man - the preview is drawn from something other than what the list writes"
     # report a 40-unit blade that is drawn.
     require 'sabers: jkx_hidden, model models/jkxhilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 0'
 
-    # THREE HILTS FROM TWO FILES. The format joins every .sab into one text, so
+    # FOUR HILTS FROM TWO FILES. The format joins every .sab into one text, so
     # a reader that stopped at the first hilt in each file would find two and
     # the count alone would not say which.
-    require 'sabers: 3 hilt(s)'
+    require 'sabers: 4 hilt(s)'
 
     require 'inspector_rect: g2_bare at'
     require 'inspector_rect: g2_skin at'

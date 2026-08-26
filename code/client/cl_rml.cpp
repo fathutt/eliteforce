@@ -627,6 +627,63 @@ static const char *CL_RmlDocumentFor( const char *document )
 }
 
 
+/*
+=================
+CL_RmlPruneDoors
+
+Take out the rows that lead nowhere.
+
+A row whose id is "goto_<name>" opens rml/<name>.rml, and whether that file
+exists depends on the game: the pause screen is one document shared by both, and
+a screen only one of them has would be a door in the other's wall. Clicking it
+does nothing at all - the setting is written, no document loads, and the menu
+sits there - which is the least explicable way for a menu to be wrong.
+
+Done by REMOVING the row rather than by branching in the document, for the same
+reason the per-game file names exist: what a screen offers should follow from
+what is on the disk. Add the file and the row appears; there is nothing to keep
+in step.
+
+Runs once when a document opens, so a row costs one file lookup on a screen
+change and nothing per frame.
+=================
+*/
+static void CL_RmlPruneDoors( Rml::Element *element )
+{
+	if ( !element ) {
+		return;
+	}
+
+	// Children first and BACKWARDS, because removing one moves the rest. The
+	// forwards version skipped every second dead row, which on a screen with
+	// two of them in a row looks like the rule half working.
+	for ( int i = (int)element->GetNumChildren() - 1; i >= 0; i-- ) {
+		CL_RmlPruneDoors( element->GetChild( i ) );
+	}
+
+	const Rml::String id = element->GetId();
+
+	if ( id.compare( 0, 5, "goto_" ) != 0 ) {
+		return;
+	}
+
+	const Rml::String want = "rml/" + id.substr( 5 ) + ".rml";
+
+	// Both places, in the order the loader tries them.
+	if ( FS_ReadFile( CL_RmlDocumentFor( want.c_str() ), NULL ) > 0 ) {
+		return;
+	}
+
+	Com_Printf( "RmlUi: %s leads to %s, which is not there - the row is "
+		"taken out\n", id.c_str(), want.c_str() );
+
+	Rml::Element *parent = element->GetParentNode();
+
+	if ( parent ) {
+		parent->RemoveChild( element );
+	}
+}
+
 static void CL_RmlGoto( const char *document )
 {
 	if ( rml_menu_depth < MAX_MENU_DEPTH ) {
@@ -1481,8 +1538,81 @@ static void CL_RmlBuildCharacter( Rml::ElementDocument *doc )
 	preview->SetAttribute( "skin", skin );
 }
 
+static const char *CL_RmlBladeName( int index, int part )
+{
+	(void)part;
+
+	return CL_SaberColorName( (saber_colors_t)index );
+}
+
+/*
+=================
+CL_RmlBuildAppearance
+
+The screen you get from the pause menu: what can still be changed mid-game.
+
+Outcast's is the whole of it - a blade colour and a look at yourself holding the
+sabre - because there is nothing else in that game to change. There is no choice
+of model, no skins and no hilt: Kyle is who you are. Academy's will have clothes
+on it as well, and the line between the two screens is the line between what a
+new game fixes and what a person may change afterwards.
+
+The preview is ONE element and everything on the screen writes into it: the
+model, the hilt in its hand and the lit blade. Two previews side by side - a
+person in one and a hilt in the other - is what the old interface did, and it
+asks somebody to imagine the combination that the screen could simply show.
+=================
+*/
+static void CL_RmlBuildAppearance( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "blades" );
+
+	if ( !host ) {
+		return;
+	}
+
+	const saber_colors_t now = CL_SaberColor(
+		Cvar_VariableString( "g_saber_color" ) );
+
+	// SIX, from the enumeration rather than from a list here. The colours a
+	// blade can be is a fact about the renderer's shaders, and a second list
+	// would be a second thing to keep in step.
+	CL_RmlFillColumn( doc, "blades", "blade_", (int)SABER_PURPLE + 1,
+		(int)now, CL_RmlBladeName, NULL, 0 );
+
+	Rml::Element *preview = doc->GetElementById( "preview" );
+
+	if ( !preview ) {
+		return;
+	}
+
+	preview->SetAttribute( "blade", CL_SaberColorName( now ) );
+}
+
 static qboolean CL_RmlActivate( const char *id )
 {
+	// A BLADE COLOUR, written as the word the cvar holds.
+	//
+	// Straight to the cvar the game watches, so the blade in the player's hand
+	// out in the world turns at the same moment as the one in the preview. A
+	// screen that wrote somewhere of its own and applied it on the way out
+	// would be a screen where you cannot see what you are choosing.
+	if ( !strncmp( id, "blade_", 6 ) ) {
+		const int which = atoi( id + 6 );
+
+		if ( which >= 0 && which <= (int)SABER_PURPLE ) {
+			Cvar_Set( "g_saber_color", CL_SaberColorName( (saber_colors_t)which ) );
+
+			// Rebuilt at once, because what changed is on the screen: the
+			// chosen row moves and the blade in the preview turns colour in
+			// the same frame the row is clicked.
+			CL_RmlBuildAppearance( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+
+		return qtrue;
+	}
+
 	if ( !strcmp( id, "back" ) ) {
 		CL_RmlBack();
 		return qtrue;
@@ -3938,10 +4068,15 @@ static void CL_RmlMenu( void )
 	//
 	// Named values here, unlike the inspector. The person reading this one is
 	// changing a setting, not diagnosing one.
+	// Before anything is built into the rows, because a row that is going to
+	// be taken out should not be filled first.
+	CL_RmlPruneDoors( rml_menu );
+
 	CL_RmlBuildSaves( rml_menu );
 	CL_RmlBuildDatapad( rml_menu );
 	CL_RmlBuildBinds( rml_menu );
 	CL_RmlBuildCharacter( rml_menu );
+	CL_RmlBuildAppearance( rml_menu );
 	CL_RmlBuildFailure( rml_menu );
 	CL_RmlBuildError( rml_menu );
 
