@@ -1,0 +1,124 @@
+<rml>
+<head>
+	<link type="text/rcss" href="../jkx.rcss"/>
+	<title>JKX moves</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 40dp;
+			top: 30dp;
+			width: 560dp;
+			height: 420dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+			margin-bottom: 8dp;
+		}
+
+		div#movegroups
+		{
+			width: 160dp;
+			display: inline-block;
+			vertical-align: top;
+		}
+
+		div#moves
+		{
+			width: 160dp;
+			height: 260dp;
+			display: inline-block;
+			vertical-align: top;
+			overflow-y: auto;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+
+		/* The one being shown, which is not the same as the one under the
+		   keyboard: you can look down the list without changing the preview
+		   until you choose. */
+		div.opt.current	{ color: #66ccff; }
+
+		div#move_desc
+		{
+			position: absolute;
+			left: 0dp;
+			top: 310dp;
+			width: 340dp;
+			color: #8d99a6;
+		}
+
+		div#nomoves		{ color: #6b7684; }
+
+		/* NOT div#preview. <model> is our own tag and the selector has to match
+		   it, or the element gets no position, no size and no box - and an
+		   element with no box renders nothing at all, silently. */
+		#preview
+		{
+			/* Turned by dragging, about the upright axis. Without this RmlUi
+			   reads a press inside as a click and the drag never starts. */
+			drag: drag;
+
+			position: absolute;
+			left: 360dp;
+			top: 20dp;
+			width: 200dp;
+			height: 300dp;
+		}
+
+		div#tail
+		{
+			position: absolute;
+			left: 0dp;
+			top: 380dp;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title">Moves</div>
+
+			<!-- Both lists are filled by the client from the table in
+			     code/client/cl_moves.cpp. The document decides where they sit
+			     and nothing else; it does not know what a sabre style is. -->
+			<div id="movegroups"></div>
+			<div id="moves"></div>
+
+			<div id="move_desc"></div>
+
+			<!-- The player's own character, doing it. Model, skin and animation
+			     are all set by the client; the bounds are the document's,
+			     because how big the box is is a layout decision. -->
+			<model id="preview" bounds="-48 -48 -48 48 48 48"/>
+
+			<div id="tail">
+				<div class="opt" id="back">Back</div>
+			</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

@@ -133,6 +133,8 @@ if(BuildEngine)
 		"${CodeDir}/client/cl_players.h"
 		"${CodeDir}/client/cl_saber.cpp"
 		"${CodeDir}/client/cl_saber.h"
+		"${CodeDir}/client/cl_moves.cpp"
+		"${CodeDir}/client/cl_moves.h"
 		"${CodeDir}/client/cl_loadout.cpp"
 		"${CodeDir}/client/cl_loadout.h"
 		"${CodeDir}/client/cl_console.cpp"

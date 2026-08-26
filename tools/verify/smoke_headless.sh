@@ -3907,6 +3907,48 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
+
+        # THE MOVES PAGE, which is the last screen the old interface still owned.
+        #
+        # Here rather than in the tier lane because it needs NO GAME: the table
+        # is in code/client/cl_moves.cpp and the preview is the same Ghoul2
+        # element the character screen above has already proved draws. What is
+        # new is the animation, and that is the whole reason for the walk.
+        #
+        # THREE OUTCOMES OF ONE NAME, and this fixture's animation.cfg was given
+        # exactly the two entries that make them separable:
+        #
+        #   move 0  BOTH_FORCEJUMP1  in the file, loop -1  - plays and freezes
+        #   move 1  BOTH_FLIP_F      NOT in the file       - said, not failed
+        #   move 2  BOTH_ROLL_F      in the file, loop 0   - plays and repeats
+        #
+        # A screen that resolved nothing would pass a check for the miss. A
+        # screen that reported nothing would pass a check for the hit. Walking
+        # all three with the same click is what makes either worth printing.
+        echo "set cl_rmlMenu rml/moves.rml"
+        echo "wait 40"
+        echo "inspector_rect preview"
+        echo "inspector_text movegroup_0"
+        echo "inspector_text move_0"
+        echo "wait 20"
+
+        # The move that is not there, then the one that loops. In this order,
+        # because the miss must not leave the previous animation showing as the
+        # one that was asked for.
+        echo "inspector_click move_1"
+        echo "wait 30"
+        echo "inspector_click move_2"
+        echo "wait 30"
+
+        # AND THE OTHER GROUP, which is the second list and a different count.
+        # Clicking a group has to put the move cursor back to the top: leaving
+        # it where it was would ask for move eleven of a group with seven.
+        echo "inspector_click movegroup_1"
+        echo "wait 30"
+        echo "inspector_text move_desc"
+        echo "wait 20"
+        echo "inspector_key escape"
+        echo "wait 20"
         fi
 
         # WHAT THE CHARACTER SCREEN WOULD OFFER, as text. The screen itself is
@@ -7250,6 +7292,50 @@ more room than it was worth"
 man - the preview is drawn from something other than what the list writes"
         fi
     fi
+
+    # THE MOVES PAGE, and the three things a named animation can be.
+    #
+    # The counts are the table's own - twelve acrobatics and seven fast-style
+    # moves - and they are written out rather than matched loosely, because the
+    # table was MOVED from ui_main.cpp and moving a table is exactly the change
+    # that loses a row without anybody noticing.
+    require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 0'
+    require 'inspector_rect: preview at'
+
+    # The keys, not the words. This fixture has no MENUS strings, so what
+    # reaches the screen is the key - which is the state a half-translated
+    # install is in, and the state that has to be readable rather than empty.
+    require 'inspector_text: movegroup_0 says "@MENUS_ACROBATICS"'
+    require 'inspector_text: move_0 says "@MENUS_FORCE_JUMP1"'
+
+    # AND THE ANIMATION, THREE WAYS, WITH ONE MODEL AND THREE CLICKS.
+    #
+    # A hit says which frames, a miss says which name. Neither line is worth
+    # anything alone: a client that resolved nothing would still print the miss
+    # for every move, and one that never reported would pass a check written
+    # only for the hit. The fixture's animation.cfg was given BOTH_FORCEJUMP1
+    # and BOTH_ROLL_F and deliberately not BOTH_FLIP_F, so the three come out
+    # of the same walk down the same list.
+    #
+    # The model is the PLAYER'S - g_char_model, which this fixture leaves at
+    # jkx - and not jkxchar, which is the species the character screen above
+    # offers. Nothing on that screen was clicked to change it, and that is the
+    # point of naming it here: the moves preview shows whoever the player
+    # currently is, not whoever the last screen was looking at.
+    require 'model: models/players/jkx/model.glm does BOTH_FORCEJUMP1, frames 0..2'
+
+    require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 1'
+    require 'model: models/players/jkx/model.glm has no animation called BOTH_FLIP_F'
+
+    require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 2'
+    require 'model: models/players/jkx/model.glm does BOTH_ROLL_F, frames 0..2'
+
+    # THE SECOND GROUP, WITH THE CURSOR BACK AT THE TOP. Showing nought is the
+    # check: the click before this one left it at two, and two is not a move
+    # every group has - a cursor carried across would ask this group for a row
+    # that is not there.
+    require 'moves: group 1 "@MENUS_SINGLE_FAST", 7 move(s), showing 0'
+    require 'inspector_text: move_desc says "@MENUS_STAB_BACK_DESC"'
 
     fi
 

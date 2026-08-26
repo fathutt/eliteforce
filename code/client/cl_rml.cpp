@@ -45,6 +45,7 @@ Foundation.
 #include "cl_saber.h"
 #include "cl_loadout.h"
 #include "qcommon/jkx_campaign.h"
+#include "cl_moves.h"
 
 // The camera question, from the save system: is the player watching rather than
 // playing. Declared rather than included - the server header is not the
@@ -917,6 +918,7 @@ public:
 		// preview, and every choice on the screen visible in it.
 		const Rml::String saberName = GetAttribute<Rml::String>( "saber", "" );
 		const Rml::String bladeName = GetAttribute<Rml::String>( "blade", "" );
+		const Rml::String animName = GetAttribute<Rml::String>( "anim", "" );
 
 		if ( name.empty() && !saberName.empty() ) {
 			name = CL_SaberModel( saberName.c_str() );
@@ -936,6 +938,7 @@ public:
 			model = name;
 			skin = skinName;
 			saber = saberName;
+			anim.clear();	// a new skeleton has no animation on it yet
 
 			if ( IsGhoul2( name ) ) {
 				re.G2API_InitGhoul2Model( ghoul2, name.c_str(), 0, 0, 0, 0, 0 );
@@ -1195,6 +1198,61 @@ public:
 		// still means an ordinary yaw. Hiding the quarter turn inside the
 		// attribute would make every number in every screen mean something
 		// different from what it says.
+		// THE ANIMATION THE DOCUMENT ASKED FOR.
+		//
+		// Set when it CHANGES rather than every frame: G2API_SetBoneAnim
+		// restarts the animation and blends into it, so calling it sixty times
+		// a second is a character permanently a hundred and fifty milliseconds
+		// into one pose. A screen that steps through moves changes the
+		// attribute, and this notices.
+		//
+		// A NAME, NOT A NUMBER, because the number is a position in a table
+		// that differs between the two games and a frame range that differs
+		// between skeletons - see CL_AnimForName. A move whose name the
+		// skeleton does not have is not an error: a mod's character has its own
+		// animation.cfg, and a preview standing still is the honest picture of
+		// a move it cannot do.
+		if ( g2valid && animName != anim ) {
+			anim = animName;
+
+			if ( !anim.empty() ) {
+				clAnimation_t	found;
+				const char		*gla = re.G2API_GetGLAName( &ghoul2[0] );
+
+				if ( CL_AnimForName( gla, anim.c_str(), &found ) ) {
+					// FREEZE ON THE LAST FRAME OF A MOVE THAT ENDS, and loop
+					// one that does not. The old screen called this a special
+					// hack for the moves menu; it is the only sensible thing a
+					// still preview can do with a jump.
+					const int flags = ( found.loopFrames == -1 )
+						? ( BONE_ANIM_OVERRIDE_FREEZE | BONE_ANIM_BLEND )
+						: ( BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_BLEND );
+
+					re.G2API_SetBoneAnim( &ghoul2[0], "model_root",
+						found.firstFrame, found.firstFrame + found.numFrames,
+						flags, 50.0f / (float)found.frameLerp,
+						cls.realtime, -1, 150 );
+
+					// SAID, and the frame range is the reason.
+					//
+					// "The preview is standing still" has three causes that
+					// look alike from outside: the name was never resolved, it
+					// was resolved to a range this skeleton fills with one
+					// frame, or it plays and ends on a pose that looks like a
+					// stand. Only the first is a fault, and only the range
+					// tells the three apart. It is printed when the animation
+					// CHANGES, which is a person clicking a row.
+					Com_Printf( "model: %s does %s, frames %i..%i\n",
+						model.c_str(), anim.c_str(),
+						found.firstFrame,
+						found.firstFrame + found.numFrames );
+				} else {
+					Com_Printf( "model: %s has no animation called %s\n",
+						model.c_str(), anim.c_str() );
+				}
+			}
+		}
+
 		const char *facing = g2valid ? "270" : "180";
 		const float yaw = (float)atof( GetAttribute<Rml::String>( "yaw", facing ).c_str() )
 			+ turned;
@@ -1276,6 +1334,7 @@ private:
 	Rml::String		model;
 	Rml::String		skin;
 	Rml::String		saber;
+	Rml::String		anim;
 
 	// Which instance in the vector the hilt is, or -1 for no hilt. Zero is a
 	// real answer - a screen showing a sabre alone - so "none" cannot be zero.
@@ -1692,6 +1751,13 @@ static int CL_RmlCharacterTint( int species )
 #define UI_FORCE_MAX_LEVEL	3
 static void CL_RmlBuildForce( Rml::ElementDocument *doc );
 
+// And the moves screen, for the same reason: its rows are answered above its
+// own definition. Its two numbers are the screen's cursor and not a setting -
+// see the note by the builder.
+static void CL_RmlBuildMoves( Rml::ElementDocument *doc );
+static int	rml_moveGroup;
+static int	rml_move;
+
 // WHICH POWER THIS VISIT'S POINT WENT ON, or minus one for none yet.
 //
 // Kept here and not read back out of ui_forcepower_inc, although that cvar is
@@ -1939,6 +2005,36 @@ static qboolean CL_RmlActivate( const char *id )
 
 		CL_RmlBuildForce( rml_menu );
 		CL_RmlCollectRows( rml_menu );
+		return qtrue;
+	}
+
+	// A MOVE GROUP, or a move inside it. Both rebuild the screen, because both
+	// change what the preview is doing.
+	if ( !strncmp( id, "movegroup_", 10 ) ) {
+		const int group = atoi( id + 10 );
+
+		if ( group >= 0 && group < CL_MoveGroupCount() ) {
+			rml_moveGroup = group;
+
+			// Back to the first move, because move three of the group you just
+			// left is not move three of this one.
+			rml_move = 0;
+
+			CL_RmlBuildMoves( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
+		return qtrue;
+	}
+
+	if ( !strncmp( id, "move_", 5 ) && isdigit( (unsigned char)id[5] ) ) {
+		const int move = atoi( id + 5 );
+
+		if ( move >= 0 && move < CL_MoveCount( rml_moveGroup ) ) {
+			rml_move = move;
+
+			CL_RmlBuildMoves( rml_menu );
+			CL_RmlCollectRows( rml_menu );
+		}
 		return qtrue;
 	}
 
@@ -3104,6 +3200,104 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 	Com_Printf( "missions: tier %i, %i mission(s), %i finished\n",
 		tier, shown, done );
+}
+
+/*
+=================
+CL_RmlBuildMoves
+
+What the player can do, and a character doing it.
+
+PORTED AS IT WAS. Six groups - acrobatics and one per sabre style - and up to
+sixteen moves in each, with the animation played on a preview. The table is in
+code/client/cl_moves.cpp, moved from the old interface without a change, so that
+rearranging the screen later is a separate change from moving it.
+
+TWO LISTS AND ONE PREVIEW, which is the shape the character screen already uses:
+the group is a row, the move is a row, and the preview is an element that reads
+attributes. The client sets the attributes; it does not know what a sabre style
+is and does not need to.
+
+The state is two numbers and they live here rather than in cvars. A screen's
+cursor is not something a save should carry, and the old screen kept the same
+two in its own struct.
+=================
+*/
+static void CL_RmlBuildMoves( Rml::ElementDocument *doc )
+{
+	Rml::Element *groups = doc->GetElementById( "movegroups" );
+
+	if ( !groups ) {
+		return;
+	}
+
+	// The groups.
+	Rml::String html;
+
+	for ( int i = 0; i < CL_MoveGroupCount(); i++ ) {
+		html += Rml::String( "<div class=\"opt" ) +
+			( i == rml_moveGroup ? " current" : "" ) +
+			"\" id=\"movegroup_" + std::to_string( i ) + "\">" +
+			CL_RmlText( CL_MoveGroupTitle( i ) ) + "</div>";
+	}
+
+	groups->SetInnerRML( html );
+
+	// And the moves in the one that is current.
+	Rml::Element *host = doc->GetElementById( "moves" );
+
+	if ( host ) {
+		const int count = CL_MoveCount( rml_moveGroup );
+
+		html.clear();
+
+		for ( int i = 0; i < count; i++ ) {
+			html += Rml::String( "<div class=\"opt" ) +
+				( i == rml_move ? " current" : "" ) +
+				"\" id=\"move_" + std::to_string( i ) + "\">" +
+				CL_RmlText( CL_MoveTitle( rml_moveGroup, i ) ) + "</div>";
+		}
+
+		if ( !count ) {
+			// A group with nothing in it. Said, because an empty list and a
+			// list that failed to build look the same.
+			html = "<div id=\"nomoves\">no moves in this group</div>";
+		}
+
+		host->SetInnerRML( html );
+	}
+
+	CL_RmlSetText( doc, "move_desc",
+		CL_RmlText( CL_MoveDesc( rml_moveGroup, rml_move ) ) );
+
+	// THE PREVIEW, told what to wear and what to do.
+	//
+	// The character is the player's own - the same four settings the character
+	// screen writes - because the whole point of the screen is seeing YOUR
+	// character do it. The animation is the move's, or the group's stance when
+	// there is no move.
+	Rml::Element *preview = doc->GetElementById( "preview" );
+
+	if ( preview ) {
+		const char *model = Cvar_VariableString( "g_char_model" );
+
+		preview->SetAttribute( "model",
+			va( "models/players/%s/model.glm", model ) );
+		preview->SetAttribute( "skin",
+			va( "models/players/%s/|%s|%s|%s", model,
+				Cvar_VariableString( "g_char_skin_head" ),
+				Cvar_VariableString( "g_char_skin_torso" ),
+				Cvar_VariableString( "g_char_skin_legs" ) ) );
+
+		const char *anim = CL_MoveAnim( rml_moveGroup, rml_move );
+
+		preview->SetAttribute( "anim",
+			anim[0] ? anim : CL_MoveGroupAnim( rml_moveGroup ) );
+	}
+
+	Com_Printf( "moves: group %i \"%s\", %i move(s), showing %i\n",
+		rml_moveGroup, CL_MoveGroupTitle( rml_moveGroup ),
+		CL_MoveCount( rml_moveGroup ), rml_move );
 }
 
 /*
@@ -4937,6 +5131,7 @@ static void CL_RmlMenu( void )
 	rml_force_spent = -1;
 	CL_RmlBuildForce( rml_menu );
 	CL_RmlBuildMissions( rml_menu );
+	CL_RmlBuildMoves( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );
