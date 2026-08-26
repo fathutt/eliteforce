@@ -61,6 +61,10 @@ extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
 extern int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment,
 	char *sMapName );
 
+// And the picture inside it. Writes SG_SCR_WIDTH * SG_SCR_HEIGHT * 4 bytes and
+// answers false when the save carries none, which every Academy save does.
+extern qboolean SG_GetSaveImage( const char *psPathlessBaseName, void *pvAddress );
+
 #ifdef JKX_RMLUI
 
 // The system interface: time and messages, and nothing else.
@@ -4018,6 +4022,106 @@ qboolean CL_RmlWantsKeys( void )
 	return ( rml_active && rml_context && rml_menu ) ? qtrue : qfalse;
 }
 
+/*
+=================
+CL_RmlSaveThumb
+
+The picture inside the save the keyboard is on.
+
+A saved game carries a 512x512 shot of the moment it was written, and the menu
+that offers to load one has been able to show it since 2002. Ours listed the
+comment and the map and left the picture in the file.
+
+OUTCAST ONLY, and that is a fact about the SAVES rather than about the screens:
+SG_WriteScreenshot asks Com_IsOutcast() before it writes one, so an Academy save
+has nothing to show. The test here is therefore "is there a picture", not "which
+game is this" - the same way round as the connection screen - so the day Academy
+starts keeping one, the screen shows it without being told.
+
+ONE TEXTURE, RE-UPLOADED. Images live in tr.images until the renderer drops
+them, and the focus moves once per arrow key: a texture per row would grow that
+list for as long as the screen is open. The first row seen makes it and every
+row after that writes into it. See RE_UpdateRawImage.
+
+The element is hidden when there is nothing to put in it. A save with no picture
+and a save whose picture failed to read are the same thing to a player, and both
+are better as an absent box than as the previous save's picture left behind -
+which is what not hiding it would produce, and which would be a menu telling a
+lie about which game you are about to load.
+=================
+*/
+static qhandle_t	rml_save_thumb;
+static int			rml_save_thumb_state = -1;	// -1 unknown, 0 hidden, 1 shown
+
+// Said when it CHANGES, which is once or twice per screen rather than once per
+// arrow key.
+//
+// Said at all because a screen with no picture on it looks the same whether the
+// save carried none, the read failed, or the texture could not be made - one
+// design and two defects. And read by the bench, which cannot tell an empty box
+// from a hidden one by looking.
+static void CL_RmlSaveThumbSay( int state, const char *why )
+{
+	if ( rml_save_thumb_state == state ) {
+		return;
+	}
+
+	rml_save_thumb_state = state;
+	Com_Printf( "RmlUi: save thumbnail: %s\n", why );
+}
+
+static void CL_RmlSaveThumb( const char *id )
+{
+	if ( !rml_menu || !id ) {
+		return;
+	}
+
+	Rml::Element *box = rml_menu->GetElementById( "thumb" );
+
+	if ( !box ) {
+		return;
+	}
+
+	// The row names the file: "load_<base>" on one screen, "save_<base>" on the
+	// other, which is the same shape every other row on these screens has.
+	const char *base = NULL;
+
+	if ( !strncmp( id, "load_", 5 ) ) {
+		base = id + 5;
+	} else if ( !strncmp( id, "save_", 5 ) ) {
+		base = id + 5;
+	}
+
+	static byte	pixels[SG_SCR_WIDTH * SG_SCR_HEIGHT * 4];
+	qboolean	got = qfalse;
+
+	if ( base && base[0] ) {
+		got = SG_GetSaveImage( base, pixels );
+	}
+
+	if ( !got ) {
+		box->SetClass( "empty", true );
+		CL_RmlSaveThumbSay( 0, "this save has none" );
+		return;
+	}
+
+	if ( !rml_save_thumb ) {
+		rml_save_thumb = re.CreateRawImage( "*savethumb", pixels,
+			SG_SCR_WIDTH, SG_SCR_HEIGHT );
+
+		if ( rml_save_thumb ) {
+			box->SetProperty( "decorator", "image(*savethumb)" );
+		}
+	} else {
+		re.UpdateRawImage( rml_save_thumb, pixels, SG_SCR_WIDTH, SG_SCR_HEIGHT );
+	}
+
+	box->SetClass( "empty", rml_save_thumb == 0 );
+
+	CL_RmlSaveThumbSay( rml_save_thumb ? 1 : 0,
+		rml_save_thumb ? "shown" : "the texture could not be made" );
+}
+
 // The row the keyboard is on, given focus and a class the style sheet can see.
 //
 // RmlUi's own focus is used rather than a selection of our own: it already
@@ -4044,6 +4148,8 @@ static void CL_RmlFocusRow( int row )
 	element->ScrollIntoView( false );
 
 	rml_menu_row = row;
+
+	CL_RmlSaveThumb( rml_rows[row] );
 }
 
 // The row an id names, focused, or nothing when the id is not a row.

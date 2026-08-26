@@ -2490,6 +2490,7 @@ void		R_AddShadowSurf( surfaceType_t* surface, int entityNum, shader_t* shader, 
 
 // Two-dimensional meshes, in tr_mesh2d.cpp.
 qhandle_t	RE_CreateRawImage( const char *name, const byte *rgba, int width, int height );
+qboolean	RE_UpdateRawImage( qhandle_t hShader, const byte *rgba, int width, int height );
 void		RE_Draw2DGeometry( const r2dVertex_t *verts, int numVerts,
 				const unsigned short *indexes, int numIndexes,
 				qhandle_t hShader, float offsetX, float offsetY );

@@ -127,6 +127,7 @@ typedef struct {
 	// shader handle, because that is what everything else in this interface
 	// takes.
 	qhandle_t (*CreateRawImage)( const char *name, const byte *rgba, int width, int height );
+	qboolean (*UpdateRawImage)( qhandle_t hShader, const byte *rgba, int width, int height );
 
 	void	(*LAGoggles)(void);
 	void	(*Scissor) ( float x, float y, float w, float h);	// 0 = white

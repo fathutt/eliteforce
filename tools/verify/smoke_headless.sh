@@ -2334,7 +2334,8 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # not happened.
     INMAP_STEP+=( +give health +wait 20
                   +save jkx_save +wait 60
-                  +load jkx_save +wait $SETTLE +screenshot_tga jkx_loaded )
+                  +load jkx_save +wait $SETTLE +screenshot_tga jkx_loaded
+                  +exec jkx_thumb.cfg +wait 40 )
 else
     # Then turn around. This is not padding: for as long as this step existed it
     # only ever looked along +Y, and +Y is the one face out of six where the sky
@@ -3154,6 +3155,36 @@ MENU_RESTART_STEP=()
 INSPECTOR_STEP=()
 if [ "${JKX_SMOKE_VIDRESTART:-0}" = "menu" ]; then
     MENU_RESTART_STEP=( +vid_restart +wait 240 +screenshot_tga jkx_menurestart +wait 20 )
+fi
+
+# THE PICTURE INSIDE A SAVE, on the screen that offers to load one.
+#
+# There is a save on the disk by now - this lane just wrote one - so the list
+# has a row and the keyboard lands on it, which is what asks for the thumbnail.
+#
+# Both games run this and they are expected to answer differently: Outcast
+# writes a shot into every save and Academy writes none, so the same two clicks
+# are a check that the picture appears in one and that nothing pretends to in
+# the other. Neither half means anything without the other: a client that never
+# looked would pass the Academy half, and one that showed the previous row's
+# picture would pass the Outcast half.
+if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/load.rml"
+        echo "wait 30"
+        # Down and back up, so the row the picture belongs to is the row the
+        # keyboard ends on and not the row it happened to start on. It also
+        # walks off the save and back onto it, which is the move that would show
+        # a stale picture if the box were never hidden.
+        echo "inspector_key down"
+        echo "wait 20"
+        echo "inspector_key up"
+        echo "wait 20"
+        echo "wait 10"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+    } > "$RUN/base/jkx_thumb.cfg"
 fi
 
 if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
@@ -10322,6 +10353,30 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # The save has to have been written, and written with something in it. An
     # empty or missing file would still let the load print nothing and carry on,
     # which is exactly what happened while the serialiser was multiplayer's.
+    # THE THUMBNAIL, both ways round.
+    #
+    # Outcast puts a 512x512 shot in every save; Academy puts none, because
+    # SG_WriteScreenshot asks Com_IsOutcast() before writing one. So the screen
+    # is expected to show a picture in one game and to hide the box in the
+    # other, and the check reads the game out of the same variable the run was
+    # started with rather than being written twice.
+    if [ "$GAME_ID" = "jo" ]; then
+        require 'RmlUi: save thumbnail: shown'
+
+        # AND HIDDEN AGAIN off the save row. The walk goes down onto Back and
+        # back up, so both states have to appear - which is the half that would
+        # fail on a client that shows the first picture it finds and never takes
+        # it away.
+        require 'RmlUi: save thumbnail: this save has none'
+        forbid 'save thumbnail: the texture could not be made'
+    else
+        # No picture, and the box gone rather than left holding nothing. An
+        # empty bordered square on every Academy save would be a screen
+        # promising something that is never coming.
+        require 'RmlUi: save thumbnail: this save has none'
+        forbid 'RmlUi: save thumbnail: shown'
+    fi
+
     SAVE="$RUN/home/$HOME_DATA_NAME/saves/jkx_save.sav"
     if [ ! -s "$SAVE" ]; then
         report "no savegame was written to $SAVE"

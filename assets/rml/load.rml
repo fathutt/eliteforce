@@ -97,6 +97,27 @@
 		{
 			color: #6b7684;
 		}
+
+		/* THE PICTURE INSIDE THE SAVE, where there is one.
+		   Only Outcast writes them, so this box is empty in Academy and hidden
+		   by the class the client puts on it. Square because the shot is:
+		   512x512, and stretching it to the screen's shape would be the menu
+		   lying about what the level looked like. */
+		div#thumb
+		{
+			position: absolute;
+			left: 500dp;
+			top: 30dp;
+			width: 120dp;
+			height: 120dp;
+			border-width: 1dp;
+			border-color: #2a3642;
+		}
+
+		div#thumb.empty
+		{
+			display: none;
+		}
 	</style>
 </head>
 <body fullscreen="1">
@@ -110,6 +131,10 @@
 			     offered, because a menu entry that fails when it is used is worse
 			     than one that is not there. -->
 			<div id="saves"></div>
+
+			<!-- The save the keyboard is on, as a picture. Filled and hidden
+			     by the client; see CL_RmlSaveThumb. -->
+			<div id="thumb" class="empty"></div>
 
 			<div class="opt" id="back">Back</div>
 		</div>

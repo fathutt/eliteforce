@@ -78,6 +78,46 @@ qhandle_t RE_CreateRawImage( const char *name, const byte *rgba, int width, int 
 
 /*
 =================
+RE_UpdateRawImage
+
+New pixels into a texture that already exists.
+
+WHY THIS IS NOT RE_CreateRawImage CALLED AGAIN. Images live in tr.images until
+the renderer drops them, so creating one per update grows that list for as long
+as the screen is open - and a list of saved games is one update per arrow key.
+The note above RE_CreateRawImage says so and names UI-16; this is the answer for
+the callers that have a picture which CHANGES.
+
+Same size only. A texture is created with its dimensions baked into the device
+object; a different size is a different texture and the caller has to say so by
+making one. Refusing is better than silently drawing the old picture.
+=================
+*/
+qboolean RE_UpdateRawImage( qhandle_t hShader, const byte *rgba, int width, int height )
+{
+	if ( !rgba || hShader <= 0 || hShader >= tr.numShaders ) {
+		return qfalse;
+	}
+
+	shader_t *shader = tr.shaders[hShader];
+
+	if ( !shader || !shader->stages[0] ) {
+		return qfalse;
+	}
+
+	image_t *image = shader->stages[0]->bundle[0].image[0];
+
+	if ( !image || image->width != width || image->height != height ) {
+		return qfalse;
+	}
+
+	vk_upload_image( image, (byte *)rgba );
+
+	return qtrue;
+}
+
+/*
+=================
 RE_Draw2DGeometry
 
 Queue a mesh. The arrays are copied into the command buffer behind the command,
