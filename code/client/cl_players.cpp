@@ -21,6 +21,7 @@ Foundation.
 // spending the rest of a frame in realloc.
 #define MAX_UI_SPECIES		64
 #define MAX_UI_SKINS		64
+#define MAX_UI_SETS			32
 #define UI_SKIN_LEN			64
 
 typedef struct {
@@ -28,10 +29,21 @@ typedef struct {
 	char	icon[MAX_QPATH];
 } uiSkin_t;
 
+// A COMPLETE SET: three skins that go together, and the picture that stands for
+// them. Read from PlayerChoice.txt, which is where the shipped data says which
+// three those are.
+typedef struct {
+	char	skin[UI_PART_COUNT][UI_SKIN_LEN];
+	char	icon[MAX_QPATH];
+} uiSet_t;
+
 typedef struct {
 	char		name[MAX_QPATH];
 	uiSkin_t	skins[UI_PART_COUNT][MAX_UI_SKINS];
 	int			skinCount[UI_PART_COUNT];
+
+	uiSet_t		sets[MAX_UI_SETS];
+	int			setCount;
 } uiSpecies_t;
 
 static uiSpecies_t	ui_species[MAX_UI_SPECIES];
@@ -124,6 +136,125 @@ what its name suggests. It is what the old interface does, and the set of models
 a person sees must not change under them.
 =================
 */
+/*
+=================
+UI_ReadSets
+
+PlayerChoice.txt, read as DATA rather than executed as a program.
+
+The file is a list of "<icon shader> { <menu script> }" and the script inside
+each block sets ui_char_skin_head, ui_char_skin_torso and ui_char_skin_legs -
+so one entry is one complete set of clothes in one tone of skin. The old
+interface RUNS that block through the menu system's script interpreter, which
+makes this the one feeder in that interface whose payload is code and the last
+reason to carry the interpreter across.
+
+It does not need to be code. What is wanted from the block is three
+assignments, and three assignments can be read. Everything else in the block is
+skipped and an entry that does not set all three is dropped - a set that is only
+two thirds of a set would put a dark head on light arms, which is precisely the
+mistake this file exists to prevent.
+
+An empty or unreadable file is NOT a failure. A species with no sets is still a
+species; the old reader lists it either way, and the list of models a person
+sees must not change under them.
+=================
+*/
+static void UI_ReadSets( const char *dir, uiSpecies_t *out )
+{
+	char		*buffer = NULL;
+	const int	len = FS_ReadFile( va( "models/players/%s/PlayerChoice.txt", dir ),
+					(void **)&buffer );
+
+	if ( len <= 0 || !buffer ) {
+		return;
+	}
+
+	const char *p = buffer;
+
+	COM_BeginParseSession();
+
+	while ( p ) {
+		const char *token = COM_ParseExt( &p, qtrue );
+
+		if ( !token[0] ) {
+			break;
+		}
+
+		uiSet_t set;
+
+		memset( &set, 0, sizeof( set ) );
+		Q_strncpyz( set.icon, token, sizeof( set.icon ) );
+
+		token = COM_ParseExt( &p, qtrue );
+
+		if ( Q_stricmp( token, "{" ) ) {
+			break;
+		}
+
+		while ( 1 ) {
+			token = COM_ParseExt( &p, qtrue );
+
+			if ( !token[0] || !Q_stricmp( token, "}" ) ) {
+				break;
+			}
+
+			if ( Q_stricmp( token, "setcvar" ) ) {
+				continue;
+			}
+
+			char name[MAX_QPATH];
+
+			Q_strncpyz( name, COM_ParseExt( &p, qtrue ), sizeof( name ) );
+
+			const char *value = COM_ParseExt( &p, qtrue );
+
+			// The three that matter, by the cvar the script writes. A block
+			// that sets something else as well is not wrong - it is a block
+			// doing more than this reader cares about.
+			static const struct { const char *cvar; uiPlayerPart_t part; } wanted[] = {
+				{ "ui_char_skin_head",	UI_PART_HEAD },
+				{ "ui_char_skin_torso",	UI_PART_TORSO },
+				{ "ui_char_skin_legs",	UI_PART_LEGS },
+			};
+
+			for ( size_t i = 0; i < ARRAY_LEN( wanted ); i++ ) {
+				if ( !Q_stricmp( name, wanted[i].cvar ) ) {
+					Q_strncpyz( set.skin[wanted[i].part], value, UI_SKIN_LEN );
+					break;
+				}
+			}
+		}
+
+		if ( !token[0] ) {
+			break;
+		}
+
+		qboolean whole = qtrue;
+
+		for ( int part = 0; part < UI_PART_COUNT; part++ ) {
+			if ( !set.skin[part][0] ) {
+				whole = qfalse;
+			}
+		}
+
+		if ( !whole ) {
+			continue;
+		}
+
+		if ( out->setCount >= MAX_UI_SETS ) {
+			Com_Printf( S_COLOR_YELLOW "players: %s offers more than %i sets, "
+				"the rest are dropped\n", dir, MAX_UI_SETS );
+			break;
+		}
+
+		out->sets[out->setCount++] = set;
+	}
+
+	COM_EndParseSession();
+	FS_FreeFile( buffer );
+}
+
 static qboolean UI_ReadSpecies( const char *dir, uiSpecies_t *out )
 {
 	char			path[MAX_QPATH];
@@ -180,6 +311,8 @@ static qboolean UI_ReadSpecies( const char *dir, uiSpecies_t *out )
 			return qfalse;
 		}
 	}
+
+	UI_ReadSets( dir, out );
 
 	return qtrue;
 }
@@ -302,6 +435,36 @@ int UI_SpeciesIndex( const char *name )
 	return -1;
 }
 
+int UI_SpeciesSetCount( int species )
+{
+	UI_EnsureSpecies();
+
+	if ( species < 0 || species >= ui_speciesCount ) {
+		return 0;
+	}
+
+	return ui_species[species].setCount;
+}
+
+const char *UI_SpeciesSetSkin( int species, int set, uiPlayerPart_t part )
+{
+	if ( set < 0 || set >= UI_SpeciesSetCount( species )
+			|| part < 0 || part >= UI_PART_COUNT ) {
+		return "";
+	}
+
+	return ui_species[species].sets[set].skin[part];
+}
+
+const char *UI_SpeciesSetIcon( int species, int set )
+{
+	if ( set < 0 || set >= UI_SpeciesSetCount( species ) ) {
+		return "";
+	}
+
+	return ui_species[species].sets[set].icon;
+}
+
 /*
 =================
 CL_Characters_f
@@ -320,11 +483,25 @@ static void CL_Characters_f( void )
 	const int count = UI_SpeciesCount();
 
 	for ( int i = 0; i < count; i++ ) {
-		Com_Printf( "characters: %s, head %i, torso %i, legs %i\n",
+		Com_Printf( "characters: %s, head %i, torso %i, legs %i, sets %i\n",
 			UI_SpeciesName( i ),
 			UI_SpeciesSkinCount( i, UI_PART_HEAD ),
 			UI_SpeciesSkinCount( i, UI_PART_TORSO ),
-			UI_SpeciesSkinCount( i, UI_PART_LEGS ) );
+			UI_SpeciesSkinCount( i, UI_PART_LEGS ),
+			UI_SpeciesSetCount( i ) );
+
+		// A LINE PER SET, with all three names on it. The set is the only thing
+		// on this screen that holds a tone of skin together across the three
+		// parts, so what has to be readable is the THREE - a check on the count
+		// alone would pass a reader that filled every set with the same skin.
+		for ( int set = 0; set < UI_SpeciesSetCount( i ); set++ ) {
+			Com_Printf( "characters: %s set %i, %s + %s + %s, icon %s\n",
+				UI_SpeciesName( i ), set,
+				UI_SpeciesSetSkin( i, set, UI_PART_HEAD ),
+				UI_SpeciesSetSkin( i, set, UI_PART_TORSO ),
+				UI_SpeciesSetSkin( i, set, UI_PART_LEGS ),
+				UI_SpeciesSetIcon( i, set ) );
+		}
 	}
 
 	Com_Printf( "characters: %i species\n", count );

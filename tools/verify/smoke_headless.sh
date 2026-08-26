@@ -3787,9 +3787,46 @@ ICONEOF
 
         # And one of them has no PlayerChoice.txt, which is what the old reader
         # uses to decide that a directory is a character at all.
+        #
+        # THE FILE HAS CONTENTS NOW, and they are the shape the shipped ones
+        # have: a picture, then a block of menu script that sets three cvars.
+        # One entry here is one complete set of clothes in one tone of skin,
+        # and the reader takes the three assignments out of the block instead
+        # of running it.
+        #
+        # THREE ENTRIES, and only two of them are whole. The third sets a head
+        # and a torso and no legs, which is the case worth writing down: a set
+        # that is two thirds of a set puts a dark head on light arms, and that
+        # is the exact mistake this file exists to prevent. It must not be
+        # offered.
+        #
+        # The block also carries a line that is not a setcvar at all and one
+        # setcvar for something else, because a reader that assumed every token
+        # in the block was one of its three would take the wrong values.
         if [ "$CHAR_DIR" != "jkxnochoice" ]; then
-            printf '// a fixture character\n' \
-                > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt"
+            cat > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt" <<'CHOICEEOF'
+gfx/menus/set_pale
+{
+	setcvar ui_char_skin_head head_a1 ;
+	play sound/interface/button1 ;
+	setcvar ui_char_skin_torso torso_a1 ;
+	setcvar ui_char_sound jkx ;
+	setcvar ui_char_skin_legs lower_a1 ;
+}
+
+gfx/menus/set_dark
+{
+	setcvar ui_char_skin_head head_b1 ;
+	setcvar ui_char_skin_torso torso_a1 ;
+	setcvar ui_char_skin_legs lower_a1 ;
+}
+
+gfx/menus/set_half
+{
+	setcvar ui_char_skin_head head_a1 ;
+	setcvar ui_char_skin_torso torso_a1 ;
+}
+CHOICEEOF
         fi
     done
 
@@ -6615,7 +6652,27 @@ man - the preview is drawn from something other than what the list writes"
     # PlayerChoice.txt; neither may appear, and "forbid" is the only way to say
     # that. Both were built by the same loop as the one that passes, so what
     # separates them is exactly the rule being checked.
-    require 'characters: jkxchar, head 2, torso 1, legs 1'
+    require 'characters: jkxchar, head 2, torso 1, legs 1, sets 2'
+
+    # THE SETS, WITH ALL THREE NAMES ON THE LINE.
+    #
+    # The set is the only thing on the character screen that holds a tone of
+    # skin together across head, torso and legs, so what has to be read back is
+    # the three - a check on the count alone would pass a reader that put the
+    # same skin in every slot. The two sets differ in the HEAD only, which is
+    # what two tones of one outfit look like in the shipped data.
+    require 'characters: jkxchar set 0, head_a1 + torso_a1 + lower_a1, icon gfx/menus/set_pale'
+    require 'characters: jkxchar set 1, head_b1 + torso_a1 + lower_a1, icon gfx/menus/set_dark'
+
+    # AND THE THIRD IS NOT OFFERED, because it sets no legs. Two out of three
+    # is not a set: it is a dark head on light arms, which is the mistake this
+    # file exists to prevent.
+    forbid 'icon gfx/menus/set_half'
+
+    # A BLOCK IS NOT A PROGRAM. There is a "play" line and a setcvar for
+    # something else in the first block, and neither reached a value: a reader
+    # that took every token in the block as one of its three would have put
+    # "sound/interface/button1" in a skin slot, and the line above would say so.
     forbid 'characters: jkxnoicon'
     forbid 'characters: jkxnochoice'
 

@@ -23,11 +23,14 @@ Foundation.
 // the reason the whole move exists: reading a directory is not drawing, and the
 // thing that draws is going away.
 //
-// WHAT IT DELIBERATELY DOES NOT CARRY: the colour choices. A colour in
-// PlayerChoice.txt is not a value, it is a line of MENU SCRIPT that the old
-// interface executes when the row is picked - the one feeder in that interface
-// whose payload is code. Deciding what to do about that is UI-41 and it is a
-// decision, not a transcription.
+// AND THE SETS. A "colour" in PlayerChoice.txt is not a value, it is a line of
+// MENU SCRIPT that the old interface executes when the row is picked - the one
+// feeder in that interface whose payload is code. It is read here as data
+// instead: the three assignments are taken out of the block and the rest is
+// skipped, so the interpreter does not have to come across. What each entry
+// actually holds is a complete set of clothes in one tone of skin, which is
+// what makes it worth having - the tone is baked into each part separately, so
+// a head chosen on its own gives a dark face on light arms.
 
 #pragma once
 
@@ -52,6 +55,16 @@ const char	*UI_SpeciesSkin( int species, uiPlayerPart_t part, int skin );
 // The icon a row shows, as a path with its extension - jpg, png or tga,
 // whichever is there. Empty if none is.
 const char	*UI_SpeciesSkinIcon( int species, uiPlayerPart_t part, int skin );
+
+// THE SETS this species offers, from PlayerChoice.txt. A species with none is
+// ordinary rather than broken - the file may hold nothing a reader can use, and
+// it is still a species.
+int			UI_SpeciesSetCount( int species );
+const char	*UI_SpeciesSetSkin( int species, int set, uiPlayerPart_t part );
+
+// The icon here is a SHADER NAME, not a path with an extension: the file names
+// one, and what it names is drawn rather than opened.
+const char	*UI_SpeciesSetIcon( int species, int set );
 
 // Which row a name is, or -1. The cvars hold names rather than numbers, so
 // every screen that opens has to turn one back into a row.
