@@ -2,10 +2,10 @@
 """What this build put under base/, written down so the engine can check it.
 
 The problem this solves is not a bug in any program. The build produces several
-separate things under base/ - shaders.pak, fonts/, icons/, rml/, shaders/ and
-textures/ - and a person assembling a playable folder copies the ones he
-remembers. Two of them were in the instructions and the rest were not, so the
-rest never reached the install: the new interface documents, our materials and
+separate things under base/ - shaders.pak, ext_data/, fonts/, icons/, rml/,
+shaders/ and textures/ - and a person assembling a playable folder copies the
+ones he remembers. Two of them were in the instructions and the rest were not,
+so the rest never reached the install: the new interface documents, our materials and
 our pictures. Nothing complained. The engine cannot miss what it was never told
 to expect, so a sky we shipped simply did not appear and the reason was
 invisible from inside the game.
@@ -29,7 +29,7 @@ MANIFEST = "jkx_manifest.txt"
 # happens to be sitting in the same build directory - a test fixture, a retail
 # archive, a map somebody dropped in - and listing it would turn the engine's
 # report into a complaint about files we never shipped.
-OURS = ("fonts", "icons", "rml", "shaders", "textures")
+OURS = ("ext_data", "fonts", "icons", "rml", "shaders", "textures")
 OUR_FILES = ("shaders.pak",)
 
 

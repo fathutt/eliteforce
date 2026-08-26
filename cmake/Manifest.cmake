@@ -1,11 +1,12 @@
 #============================================================================
 # base/jkx_manifest.txt - what this build produced, written down
 #
-# The build puts six separate things under base/: shaders.pak, fonts/, rml/,
-# shaders/, textures/ and icons/. A person assembling a playable folder copies
-# the ones he remembers, and the ones he remembers are the ones the instructions
-# listed - which for a long time was two of them. The rest never reached the
-# install, nothing said so, and a sky we had shipped simply did not appear.
+# The build puts seven separate things under base/: shaders.pak, fonts/, rml/,
+# shaders/, textures/, icons/ and ext_data/. A person assembling a playable
+# folder copies the ones he remembers, and the ones he remembers are the ones
+# the instructions listed - which for a long time was two of them. The rest
+# never reached the install, nothing said so, and a sky we had shipped simply
+# did not appear.
 #
 # An engine cannot miss what it was never told to expect. So the build writes
 # the list down and the engine checks it at startup. See Com_ReportShippedData.
@@ -28,7 +29,7 @@ function(jkx_add_manifest TARGET_NAME)
     set(MANIFEST "${JKX_GAME_DATA_DIR}/jkx_manifest.txt")
 
     set(DATA_TARGETS "")
-    foreach(DEP fonts rml materials textures icons shaders)
+    foreach(DEP fonts rml materials textures icons ext_data shaders)
         if(TARGET ${DEP})
             list(APPEND DATA_TARGETS ${DEP})
         endif()

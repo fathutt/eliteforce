@@ -1,0 +1,52 @@
+// The campaign, as three facts per tier and a name per mission.
+//
+// NAMES ONLY. Every string below is a map name or a string-table KEY - the
+// titles live in the game's own strings/<language>/menus.str and are read from
+// there at runtime. Nothing retail is copied here, and an install that has the
+// maps but not the strings still gets a readable screen, because a key that
+// resolves to nothing is shown as the key.
+//
+// WHAT "required" MEANS, and where the numbers come from. The retail game never
+// counted finished missions: it walked tier_storyinfo, and the old interface
+// decided which tier menu to open from the RANGES that number falls in - 1 to 4
+// for the first tier, 7 to 9 for the second, 12 to 14 for the third
+// (UI_LoadMissionSelectMenu). Each tier has five missions installed and the
+// ranges are four, three and three long, so a playthrough was never meant to
+// play all five - it was meant to play that many and move on. Those lengths are
+// what the counts here are.
+//
+// The story map after each tier is the one the academy hub sent the player to
+// with a maptransition, keyed off weapon_menu in ingamewpnselect.menu.
+//
+// A MOD MAY REPLACE THIS FILE. Its absence is a state the screen handles: with
+// no file, missions are listed under their own map names and the way onward
+// stays shut, which is the honest answer to "we do not know what comes next".
+
+tier 1 { next hoth2   required 4 }
+tier 2 { next vjun1   required 3 }
+tier 3 { next taspir1 required 3 }
+
+mission t1_sour     { title "@MENUS_T1_SOUR_TITLE" }
+mission t1_surprise { title "@MENUS_T1_SURPRISE_TITLE" }
+mission t1_fatal    { title "@MENUS_T1_FATAL_TITLE" }
+mission t1_danger   { title "@MENUS_T1_DANGER_TITLE" }
+mission t1_rail     { title "@MENUS_T1_RAIL_TITLE" }
+
+mission t2_rancor   { title "@MENUS_T2_RANCOR_TITLE" }
+mission t2_trip     { title "@MENUS_T2_TRIP_TITLE" }
+mission t2_wedge    { title "@MENUS_T2_WEDGE_TITLE" }
+mission t2_rogue    { title "@MENUS_T2_ROGUE_TITLE" }
+mission t2_dpred    { title "@MENUS_T2_DPRED_TITLE" }
+
+mission t3_byss     { title "@MENUS_T3_BYSS_TITLE" }
+mission t3_bounty   { title "@MENUS_T3_BOUNTY_TITLE" }
+mission t3_hevil    { title "@MENUS_T3_HEVIL_TITLE" }
+mission t3_rift     { title "@MENUS_T3_RIFT_TITLE" }
+mission t3_stamp    { title "@MENUS_T3_STAMPEDE_TITLE" }
+
+// THE STORY MAPS ARE NOT NAMED HERE, and that is a decision rather than an
+// omission. The shipped string table has a key for every tier mission's title
+// and none for "Hoth" as a destination - the planet names it does have belong
+// to the old screen's layout - so naming them would mean inventing English in a
+// data file. Left unnamed, the row that offers the way onward keeps the
+// sentence the document gives it, which is what it should say anyway.

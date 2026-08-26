@@ -3156,7 +3156,9 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 				html += Rml::String( "<div class=\"opt" ) +
 					( finished ? " done" : "" ) + "\" id=\"map_" + base + "\">"
-					"<span class=\"name\">" + JKX_CampaignName( CL_RmlCampaign(), base ) + "</span>"
+					"<span class=\"name\">" +
+					CL_RmlText( JKX_CampaignName( CL_RmlCampaign(), base ) ) +
+					"</span>"
 					"<span class=\"value\">" +
 					( finished ? "done" : "" ) + "</span></div>";
 				shown++;
@@ -3195,6 +3197,20 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 		if ( open ) {
 			onward->SetId( va( "map_%s", next ) );
+
+			// AND NAMED, but only where the file gave it a name.
+			//
+			// JKX_CampaignName answers with the map's own name when nobody
+			// described it, and "hoth2" is a worse label on this row than the
+			// sentence the document already has - it is the one row on the
+			// screen that is not a mission, and a raw map name there reads as a
+			// mission nobody titled. So the row keeps the document's words
+			// unless the campaign file had something better to say.
+			const char *title = JKX_CampaignName( CL_RmlCampaign(), next );
+
+			if ( strcmp( title, next ) != 0 ) {
+				onward->SetInnerRML( CL_RmlText( title ) );
+			}
 		}
 	}
 

@@ -582,6 +582,15 @@ if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/rml" ]; then
     cp -r "$BUILD/base/rml" "$RUN/base/rml"
 fi
 
+# And the data those documents are filled from - the campaign the tier hub
+# reads - for the same reason again. It goes BESIDE the item tables this bench
+# generates rather than over them: base/ext_data already holds a weapons.dat and
+# an items.dat made a few lines above, and a directory copy would take them out.
+if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/ext_data" ]; then
+    mkdir -p "$RUN/base/ext_data"
+    cp "$BUILD/base/ext_data"/*.txt "$RUN/base/ext_data/" 2>/dev/null || true
+fi
+
 # And the icon sheets the documents name, for the same reason. A style sheet
 # that cannot open its image lays the page out perfectly and draws a plain
 # rectangle into it - the texture handle is nought, the interface falls back to
@@ -6008,10 +6017,15 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
     require 'missions: tier 1, 2 mission(s), 0 finished'
     require 'inspector_text: tier_name says "Tier 1"'
 
-    # And the row is the map's own name, because this fixture has no campaign
-    # file to give it a better one - which is the state a mod is in, and has to
-    # work.
-    require 'missions: no ext_data/jkx_tiers.txt'
+    # THE SHIPPED CAMPAIGN FILE, PARSED. Three tiers and fifteen missions is
+    # what ext_data/jkx_tiers.txt says, and the count is checked rather than the
+    # file being assumed readable: a file that fails to parse leaves a hub that
+    # works and knows nothing, which is exactly the silent state this whole
+    # arrangement was built to avoid.
+    require 'missions: campaign file read, 3 tier(s), 15 name(s)'
+
+    # And the row is the map's OWN name, because these two maps are not in that
+    # file - which is the state every mod's mission is in, and has to work.
     require 'inspector_text: map_t1_smokea says'
 
     # THE WAY ONWARD IS SHUT. Without a campaign file there is no story map to

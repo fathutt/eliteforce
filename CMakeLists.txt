@@ -693,6 +693,11 @@ jkx_add_materials(materials)
 include(Textures)
 jkx_add_textures(textures)
 
+# The campaign the tier hub reads, into base/ext_data. It names retail maps and
+# retail string keys and contains none of either. See cmake/ExtData.cmake.
+include(ExtData)
+jkx_add_ext_data(ext_data)
+
 # And a list of everything the blocks above just produced, so that an install
 # missing some of them says so instead of quietly drawing nothing.
 # See cmake/Manifest.cmake.
