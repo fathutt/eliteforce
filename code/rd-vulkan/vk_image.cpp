@@ -1204,8 +1204,12 @@ static qboolean vk_wait_staging_buffer( void )
 // way, and a control flow written twice is a control flow where one copy rots.
 void vk_flush_staging_buffer( qboolean final )
 {
-	const VkPipelineStageFlags wait_dst_stage_mask = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-	VkSemaphore waits;
+	const VkPipelineStageFlags wait_dst_stage_mask[2] = {
+		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
+	};
+	VkSemaphore waits[2];
+	uint32_t wait_count;
 	VkSubmitInfo submit_info;
 	VkResult res;
 
@@ -1222,25 +1226,49 @@ void vk_flush_staging_buffer( qboolean final )
 	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
 	submit_info.pNext = NULL;
 
+	wait_count = 0;
+
 	if ( vk.rendering_finished != VK_NULL_HANDLE ) {
 		// first call after previous queue submission?
-		waits = vk.rendering_finished;
+		waits[wait_count++] = vk.rendering_finished;
 		vk.rendering_finished = VK_NULL_HANDLE;
-		submit_info.waitSemaphoreCount = 1;
-		submit_info.pWaitSemaphores = &waits;
-		submit_info.pWaitDstStageMask = &wait_dst_stage_mask;
-	} else {
-		submit_info.waitSemaphoreCount = 0;
-		submit_info.pWaitSemaphores = NULL;
-		submit_info.pWaitDstStageMask = NULL;
 	}
+
+	// AN UPLOAD NOBODY HAS WAITED FOR YET IS WAITED FOR HERE, and until now it
+	// was a fatal error instead.
+	//
+	// vk.image_uploaded is a reference to the one binary semaphore the upload
+	// queue signals. vk_begin_frame's flush sets it; vk_end_frame's submission
+	// is what consumes it. Between those two the frame is open, and an image
+	// REPLACED while a frame is open submits its upload straight away rather
+	// than queuing it (see the vk_image_replaced block below) - so the second
+	// flush lands with the first one's signal still outstanding.
+	//
+	// That is not a broken state, it is an ordering requirement: this submission
+	// must not overtake the one that has not been waited for. So wait for it.
+	// Signalling the same binary semaphore twice without a wait in between is
+	// what would actually be wrong, and waiting here is precisely what stops it.
+	//
+	// It fired as "Vulkan: incorrect state during image upload" - ERR_FATAL,
+	// which on Windows is a message box and an exit - on the retail intro
+	// cinematic of both games, every single start-up: the cinematic replaces
+	// *scratch0 once a frame, which is the one thing in either game that
+	// replaces an image mid-frame. NOTHING ON THIS BENCH DOES: the fixture has
+	// no cinematic, no video, and no texture that changes size while a frame is
+	// recording, so every lane was green while the shipped build could not reach
+	// the main menu on real data.
+	if ( vk.image_uploaded != VK_NULL_HANDLE ) {
+		waits[wait_count++] = vk.image_uploaded;
+		vk.image_uploaded = VK_NULL_HANDLE;
+	}
+
+	submit_info.waitSemaphoreCount = wait_count;
+	submit_info.pWaitSemaphores = wait_count ? &waits[0] : NULL;
+	submit_info.pWaitDstStageMask = wait_count ? &wait_dst_stage_mask[0] : NULL;
 
 	submit_info.commandBufferCount = 1;
 	submit_info.pCommandBuffers = &vk.staging_command_buffer;
 
-	if ( vk.image_uploaded != VK_NULL_HANDLE ) {
-		Com_Error( ERR_FATAL, "Vulkan: incorrect state during image upload" );
-	}
 	if ( final ) {
 		// final submission before recording
 		submit_info.signalSemaphoreCount = 1;
