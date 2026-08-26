@@ -42,6 +42,7 @@ Foundation.
 #include "cl_options.h"
 #include "cl_binds.h"
 #include "cl_players.h"
+#include "cl_saber.h"
 
 // The camera question, from the save system: is the player watching rather than
 // playing. Declared rather than included - the server header is not the
@@ -780,8 +781,22 @@ public:
 
 	void OnRender() override
 	{
-		const Rml::String name = GetAttribute<Rml::String>( "model", "" );
+		Rml::String name = GetAttribute<Rml::String>( "model", "" );
 		const Rml::String skinName = GetAttribute<Rml::String>( "skin", "" );
+
+		// THE HILT, and it can be the whole model or a thing in a hand.
+		//
+		// A screen that shows a sabre on its own says saber= and nothing else,
+		// and the hilt becomes the model. A screen that shows a person holding
+		// one says both, and the hilt is a SECOND skeleton bolted to the first
+		// - which is the arrangement the whole character screen wants: one
+		// preview, and every choice on the screen visible in it.
+		const Rml::String saberName = GetAttribute<Rml::String>( "saber", "" );
+		const Rml::String bladeName = GetAttribute<Rml::String>( "blade", "" );
+
+		if ( name.empty() && !saberName.empty() ) {
+			name = CL_SaberModel( saberName.c_str() );
+		}
 
 		if ( name.empty() ) {
 			return;
@@ -791,11 +806,12 @@ public:
 		// choice of model or of skin changes the attribute and expects the next
 		// frame to show it, and a cached instance keyed on nothing would show
 		// the first thing the document ever said.
-		if ( model != name || skin != skinName ) {
+		if ( model != name || skin != skinName || saber != saberName ) {
 			Release();
 
 			model = name;
 			skin = skinName;
+			saber = saberName;
 
 			if ( IsGhoul2( name ) ) {
 				re.G2API_InitGhoul2Model( ghoul2, name.c_str(), 0, 0, 0, 0, 0 );
@@ -816,6 +832,75 @@ public:
 					// hide surfaces; recorded as a blind spot rather than left
 					// looking checked.
 					re.G2API_SetSkin( &ghoul2[0], 0, skinHandle );
+				}
+
+				// A SECOND SKELETON IN THE FIRST ONE'S HAND.
+				//
+				// Only when the hilt is not already the model: saber= with no
+				// model= made the hilt the model above, and bolting it to
+				// itself is not a thing. Otherwise the hilt is loaded as its
+				// own instance and attached to the character's *r_hand bolt,
+				// which is how the old interface does it and the only way a
+				// blade can be drawn from a moving hand at all - a bolt is a
+				// position relative to whatever carries it.
+				//
+				// The hilt's own skin is set from the .sab rather than from the
+				// document, because it is a property of the hilt: a screen that
+				// had to name it would be a screen that could name the wrong
+				// one.
+				if ( g2valid && !saber.empty()
+						&& Q_stricmp( name.c_str(),
+							CL_SaberModel( saber.c_str() ) ) == 0 ) {
+					// The hilt IS the model. Instance zero, nothing to attach.
+					saberModel = 0;
+				} else if ( g2valid && !saber.empty() ) {
+					const char *hilt = CL_SaberModel( saber.c_str() );
+
+					if ( hilt[0] ) {
+						saberModel = re.G2API_InitGhoul2Model( ghoul2, hilt,
+							0, 0, 0, 0, 0 );
+
+						if ( saberModel > 0 ) {
+							const char *hiltSkin = CL_SaberSkin( saber.c_str() );
+
+							if ( hiltSkin[0] ) {
+								re.G2API_SetSkin( &ghoul2[saberModel], 0,
+									re.RegisterSkin( hiltSkin ) );
+							}
+
+							// WHERE IT HANGS, and the document says.
+							//
+							// "*r_hand" is a SURFACE on the shipped player
+							// models, and a bolt named with a leading star is
+							// looked for among surfaces first and among bones
+							// second. A model built without that surface - any
+							// model that is not one of theirs - has to name a
+							// bone instead, so the name is an attribute with
+							// the shipped one as its default rather than a
+							// constant that quietly means "their models only".
+							const Rml::String boltName =
+								GetAttribute<Rml::String>( "bolt", "*r_hand" );
+							const int bolt = re.G2API_AddBolt( &ghoul2[0],
+								boltName.c_str() );
+
+							if ( bolt < 0 ) {
+								Com_Printf( S_COLOR_YELLOW "RmlUi: %s has no "
+									"bolt called %s, so the hilt is not in its "
+									"hand\n", name.c_str(), boltName.c_str() );
+							} else {
+								re.G2API_AttachG2Model( &ghoul2[saberModel],
+									&ghoul2[0], bolt, 0 );
+							}
+						} else {
+							// SAID, because a hilt that does not load leaves a
+							// character standing empty-handed and that looks
+							// exactly like a screen that was never asked to
+							// show one.
+							Com_Printf( S_COLOR_YELLOW "RmlUi: the hilt %s "
+								"(%s) did not load\n", saber.c_str(), hilt );
+							saberModel = -1;
+						}
+					}
 				}
 			} else {
 				handle = re.RegisterModel( name.c_str() );
@@ -976,6 +1061,21 @@ public:
 		}
 
 		re.AddRefEntityToScene( &ent );
+
+		// AND THE BLADES, after the thing that carries them and before the
+		// scene is rendered.
+		//
+		// The angles and origin handed over are the ENTITY's, unchanged: a bolt
+		// is a position relative to whatever is carrying it, so the blade of a
+		// hilt in a hand follows the hand only if the hand's own placement goes
+		// in. Passing the view's origin here instead draws a blade at the
+		// camera, which is a lit bar across the whole element and reads as a
+		// rendering fault rather than as a wrong argument.
+		if ( g2valid && !saber.empty() && saberModel >= 0 ) {
+			CL_SaberDrawBlades( ghoul2, saberModel, saber.c_str(),
+				CL_SaberColor( bladeName.c_str() ), angles, ent.origin, 1.0f );
+		}
+
 		re.RenderScene( &refdef );
 
 		// The interface's own 2D space, because the scene just replaced it and
@@ -1004,12 +1104,19 @@ private:
 
 		handle = 0;
 		skinHandle = 0;
+		saberModel = -1;
 		model.clear();
 		skin.clear();
+		saber.clear();
 	}
 
 	Rml::String		model;
 	Rml::String		skin;
+	Rml::String		saber;
+
+	// Which instance in the vector the hilt is, or -1 for no hilt. Zero is a
+	// real answer - a screen showing a sabre alone - so "none" cannot be zero.
+	int				saberModel = -1;
 	qhandle_t		handle = 0;
 	qhandle_t		skinHandle = 0;
 	qboolean		g2valid = qfalse;

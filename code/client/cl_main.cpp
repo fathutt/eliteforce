@@ -390,6 +390,7 @@ void CL_Vid_Restart_f( void ) {
 	// earlier.
 	CL_RmlRendererLost();
 	CL_HudLayoutLost();
+	CL_SaberRendererLost();
 
 	CL_ShutdownRef(qtrue);
 	CL_ShutdownUI();

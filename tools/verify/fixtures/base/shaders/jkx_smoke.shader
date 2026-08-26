@@ -941,3 +941,68 @@ jkx/canopy
 		rgbGen const ( 0.12 0.12 0.12 )
 	}
 }
+
+// THE BLADE, in three colours nothing else in the fixture paints.
+//
+// A lightsabre is drawn as two ref entities and no geometry of our own: a glow,
+// which is its own ref type because it is many sprites, and a line for the hot
+// core. Both take a shader, and the shipped ones live in the retail assets -
+// which is exactly why they are here: a lane that depended on them would be a
+// lane that only runs on a machine with the game installed.
+//
+// Opaque and flat, because what is being asked is "is a blade there and is it
+// the colour the document said". A blend would make that a question about the
+// background as well.
+gfx/effects/sabers/green_glow
+{
+	{
+		map $whiteimage
+		rgbGen const ( 0.0 1.0 0.0 )
+	}
+}
+
+gfx/effects/sabers/green_line
+{
+	{
+		map $whiteimage
+		rgbGen const ( 0.0 1.0 0.0 )
+	}
+}
+
+gfx/effects/sabers/red_glow
+{
+	{
+		map $whiteimage
+		rgbGen const ( 1.0 0.0 0.0 )
+	}
+}
+
+gfx/effects/sabers/red_line
+{
+	{
+		map $whiteimage
+		rgbGen const ( 1.0 0.0 0.0 )
+	}
+}
+
+// A THIRD BLADE COLOUR, and it exists because two elements in one picture
+// cannot share one. The checks ask "is every pixel of this colour inside this
+// box", which is the only form that catches a blade drawn somewhere other than
+// its element - and two red blades in one frame make one bounding box that is
+// inside neither. Purple because nothing else in the fixture paints it: the
+// models themselves are blue.
+gfx/effects/sabers/purple_glow
+{
+	{
+		map $whiteimage
+		rgbGen const ( 1.0 0.0 1.0 )
+	}
+}
+
+gfx/effects/sabers/purple_line
+{
+	{
+		map $whiteimage
+		rgbGen const ( 1.0 0.0 1.0 )
+	}
+}

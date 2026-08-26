@@ -3675,6 +3675,18 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 20"
 
+        # THE BLADE.
+        echo "set cl_rmlMenu rml/jkx_saber.rml"
+        echo "wait 40"
+        echo "inspector_rect sab_green"
+        echo "inspector_rect sab_red"
+        echo "inspector_rect sab_dark"
+        echo "inspector_rect sab_held"
+        echo "screenshot_tga jkx_saber"
+        echo "wait 20"
+        echo "inspector_key escape"
+        echo "wait 20"
+
         # THE CONTROLS SCREEN, which is the first one whose rows do not change
         # anything when they are activated: a row starts WAITING, and the next
         # key press is the answer.
@@ -3810,13 +3822,13 @@ ICONEOF
 jkx_plain
 {
 	name			"@JKX_PLAIN"
-	saberModel		"models/weapons2/saber/saber_w.glm"
+	saberModel		"models/jkxhilt/hilt.glm"
 }
 
 jkx_staff
 {
 	name			"@JKX_STAFF"
-	saberModel		"models/weapons2/saber/saber_w.glm"
+	saberModel		"models/jkxhilt/hilt.glm"
 	saberType		SABER_STAFF
 	numBlades		2
 	saberLength		30
@@ -3829,10 +3841,23 @@ SABEOF
 jkx_hidden
 {
 	name			"@JKX_HIDDEN"
-	saberModel		"models/weapons2/saber/saber_w.glm"
+	saberModel		"models/jkxhilt/hilt.glm"
 	noBlade			1
 }
 SABEOF
+
+    # A HILT TO HANG THEM ON, and it is upright for the same reason the
+    # character is: a document looks at a model from the side.
+    #
+    # It carries a "*flash" tag and NOT a "*blade1" one, which is the Outcast
+    # case rather than a shortcoming of the fixture: every hilt that game ships
+    # predates the *blade convention and the reader has to fall back to the
+    # muzzle tag, saying so once. A hilt with no emitter at all is a third case
+    # and it is not this one - there the blade cannot be placed and is not
+    # drawn.
+    mkdir -p "$RUN/base/models/jkxhilt"
+    python3 "$HERE/make_test_glm.py" "$RUN/base/models/jkxhilt/hilt.glm" \
+        --upright --shader jkx/glm_baked --tag "*flash" >/dev/null
 
     # A MODEL THAT STANDS UP, made here rather than committed.
     #
@@ -3897,6 +3922,67 @@ SABEOF
 	       skin="models/players/jkxup/model_alt.skin"
 	       bounds="-12 -12 -12 12 12 12"
 	       style="position: absolute; left: 440dp; top: 90dp; width: 160dp; height: 280dp;"/>
+</div>
+</div>
+</body>
+</rml>
+RMLEOF
+
+    # FOUR SABRES, and each one is a different claim.
+    #
+    # The colours are not decoration. A blade is drawn with a shader chosen by
+    # the colour, so two hilts side by side in different colours is the only way
+    # to see that the document's word reached the choice rather than a constant
+    # doing the same thing twice.
+    cat > "$RUN/base/rml/jkx_saber.rml" <<'RMLEOF'
+<rml>
+<head>
+	<link type="text/rcss" href="jkx.rcss"/>
+	<title>JKX sabre</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+	<!-- A hilt on its own: no model attribute, so the hilt named by the .sab
+	     becomes the model and the blade comes out of it. -->
+	<!-- The box is the HILT PLUS ITS BLADE, and that is the point of stating
+	     it. A hilt is twenty-four units of model and a lit sabre is nearer
+	     seventy, so a box drawn round the hilt alone puts the camera close
+	     enough that the blade fills the element and spills out of it - which
+	     is what happened, and read as "the scene went somewhere else". -->
+	<model id="sab_green" saber="jkx_plain" blade="green"
+	       bounds="-48 -48 -48 48 48 48"
+	       style="position: absolute; left: 20dp; top: 90dp; width: 140dp; height: 280dp;"/>
+
+	<!-- The same hilt in another colour. -->
+	<model id="sab_red" saber="jkx_plain" blade="red"
+	       bounds="-48 -48 -48 48 48 48"
+	       style="position: absolute; left: 180dp; top: 90dp; width: 140dp; height: 280dp;"/>
+
+	<!-- And the same hilt again with its blade turned off in the file. Same
+	     colour as the first one, so the ONLY difference is noBlade. -->
+	<model id="sab_dark" saber="jkx_hidden" blade="green"
+	       bounds="-48 -48 -48 48 48 48"
+	       style="position: absolute; left: 340dp; top: 90dp; width: 140dp; height: 280dp;"/>
+
+	<!-- A person holding one. The bolt is named because this model has no
+	     "*r_hand" SURFACE - it has an rhand BONE, which is what a model built
+	     anywhere other than Raven has. -->
+	<model id="sab_held" model="models/players/kyle/model.glm"
+	       saber="jkx_plain" blade="purple" bolt="rhand"
+	       bounds="-48 -48 -48 48 48 48"
+	       style="position: absolute; left: 500dp; top: 90dp; width: 140dp; height: 280dp;"/>
 </div>
 </div>
 </body>
@@ -6540,13 +6626,13 @@ man - the preview is drawn from something other than what the list writes"
     # thick, drawn. Those four are the answer to "what does a .sab that says
     # nothing mean", and they are not obvious enough to leave unstated - the
     # original spells them out in four different functions.
-    require 'sabers: jkx_plain, model models/weapons2/saber/saber_w.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 1'
+    require 'sabers: jkx_plain, model models/jkxhilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 1'
 
     # jkx_staff states both a general length and one for the second blade, and
     # the line reports the FIRST blade: 30 rather than 50 is the general value
     # winning where no numbered one exists, which is the half of that rule a
     # single number cannot show.
-    require 'sabers: jkx_staff, model models/weapons2/saber/saber_w.glm, type 2, 2 blade(s), length 30.0, radius 4.0, shown 1'
+    require 'sabers: jkx_staff, model models/jkxhilt/hilt.glm, type 2, 2 blade(s), length 30.0, radius 4.0, shown 1'
 
     # And the second blade, asked separately, because the rule is that the
     # numbered value wins where it exists and the two lengths differ on purpose.
@@ -6555,7 +6641,7 @@ man - the preview is drawn from something other than what the list writes"
     # A DARK BLADE IS NOT A SHORT ONE. noBlade turns the blade off while its
     # length stays at the default, so a reader that confused the two would
     # report a 40-unit blade that is drawn.
-    require 'sabers: jkx_hidden, model models/weapons2/saber/saber_w.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 0'
+    require 'sabers: jkx_hidden, model models/jkxhilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 0'
 
     # THREE HILTS FROM TWO FILES. The format joins every .sab into one text, so
     # a reader that stopped at the first hilt in each file would find two and
@@ -6604,6 +6690,82 @@ element - the scene is being rendered from a distance worked out for a \
 different sized model"
             fi
         done
+    fi
+
+    # THE BLADE IS LIT, IN THE COLOUR THE DOCUMENT SAID, AND ONLY WHEN THE FILE
+    # ALLOWS IT.
+    #
+    # Three of these four elements draw the SAME hilt model, so nothing about
+    # the model separates them. What separates them is the colour attribute on
+    # two of them and one line in a .sab file on the third, which is exactly the
+    # pair of claims worth making: a blade whose colour came from a constant
+    # would paint the second one green, and a reader that treated noBlade as
+    # decoration would light the third.
+    require 'inspector_rect: sab_green at'
+    require 'inspector_rect: sab_red at'
+    require 'inspector_rect: sab_dark at'
+    require 'inspector_rect: sab_held at'
+
+    # AND IT IS DRAWN OFF THE MUZZLE TAG, which is the Outcast path.
+    #
+    # The fixture hilt has a *flash and no *blade1, which is every hilt that
+    # game ships: the *blade convention arrived with Academy. So the reader
+    # falls back, and the blades below are proof that the fallback places them -
+    # the earlier version of this fell back to "bolt zero" of an empty list,
+    # got the identity matrix, and drew every blade at the middle of its
+    # element whatever model it belonged to.
+    forbid 'so this hilt has no blade'
+
+    SAB_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_saber.tga"
+
+    if [ ! -f "$SAB_SHOT" ]; then
+        report "the sabre document was not photographed"
+    else
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
+                "0,255,0@$( doc_box $( doc_rect sab_green ) -10 )" --inside; then
+            report "the green blade is not inside its own element - either no \
+blade was added to the scene, or the scene went somewhere other than the element"
+        fi
+
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
+                "255,0,0@$( doc_box $( doc_rect sab_red ) -10 )" --inside; then
+            report "the red blade is not inside its own element - the colour on \
+the document did not reach the shader the blade is drawn with"
+        fi
+
+        # AND THE DARK ONE IS DARK. Asked as "no green anywhere in that box",
+        # because the hilt beside it IS green and a check that merely counted
+        # green in the picture would pass on its neighbour.
+        if python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
+                "0,255,0@$( doc_box $( doc_rect sab_dark ) -10 )" --inside \
+                >/dev/null 2>&1; then
+            report "the hilt whose file says noBlade has a lit blade - a dark \
+blade is being read as a short one, or not read at all"
+        fi
+
+        # A PERSON HOLDING ONE, and the blade is IN THE HAND rather than in the
+        # middle.
+        #
+        # Being inside the element proves almost nothing here: an unattached
+        # hilt sits at the entity's own origin, which is the centre of the
+        # element, and that is inside it too. So the box asked about is the top
+        # two fifths of the element - where a raised hand is and where the
+        # centre is not. That is the whole of UI-58 in one measurement: a second
+        # skeleton was loaded, attached to a bolt of the first, and its blade
+        # followed the bone.
+        #
+        # Measured both ways on this fixture. Attached, the blade centres at
+        # 0.12 of the way down its element; unattached it centred at 0.50, and
+        # every element in the picture reported the same origin.
+        set -- $( doc_rect sab_held )
+
+        if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
+                "255,0,255@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
+                --inside; then
+            report "the character is not holding a lit sabre in a raised hand - \
+either the hilt was never attached to the bolt, or the blade was drawn from the \
+entity origin instead of from the bone"
+        fi
     fi
 fi
 

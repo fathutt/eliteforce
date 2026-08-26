@@ -59,5 +59,19 @@ const char		*CL_SaberColorName( saber_colors_t color );
 // what was found without a screen being written first.
 void		CL_InitSabers( void );
 
+// THE BLADES OF ONE HILT, added to whatever scene is being built.
+//
+// The hilt is a Ghoul2 model already in the instance vector - on its own when a
+// screen shows a hilt, or attached to a character's hand when a screen shows a
+// person holding one - and the blades come out of its "*blade1", "*blade2" bolts.
+// The angles and origin are the ENTITY's, because a bolt is only a position
+// relative to whatever is carrying it.
+//
+// Adds ref entities and nothing else: no scene is cleared and none is rendered,
+// so this composes with whatever else is in the picture.
+void		CL_SaberDrawBlades( CGhoul2Info_v &ghoul2, int saberModel,
+				const char *saberName, saber_colors_t color,
+				const vec3_t angles, const vec3_t origin, float scale );
+
 // Thrown away with the renderer: the blade shaders are handles.
 void		CL_SaberRendererLost( void );

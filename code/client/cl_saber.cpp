@@ -428,8 +428,372 @@ const char *CL_SaberColorName( saber_colors_t color )
 	return cl_saberColors[color];
 }
 
+/*
+=================
+THE BLADE.
+
+Two ref entities per blade and no geometry of our own: a glow, which is its own
+ref type because it is a great many sprites and doing them one at a time would
+eat the entity budget, and a line for the hot core down the middle. The renderer
+knows how to draw both; what this works out is WHERE.
+=================
+*/
+static qhandle_t	cl_saberGlow[6];
+static qhandle_t	cl_saberCore[6];
+static qboolean		cl_saberShadersReady;
+
+static void CL_SaberEnsureShaders( void )
+{
+	if ( cl_saberShadersReady ) {
+		return;
+	}
+
+	for ( size_t i = 0; i < ARRAY_LEN( cl_saberColors ); i++ ) {
+		cl_saberGlow[i] = re.RegisterShader(
+			va( "gfx/effects/sabers/%s_glow", cl_saberColors[i] ) );
+		cl_saberCore[i] = re.RegisterShader(
+			va( "gfx/effects/sabers/%s_line", cl_saberColors[i] ) );
+	}
+
+	cl_saberShadersReady = qtrue;
+}
+
 void CL_SaberRendererLost( void )
 {
+	// Handles, and a handle does not survive the renderer that issued it. The
+	// cursor taught this lesson once already: registered before a map load and
+	// drawn after it, it came out as whatever texture took the slot.
+	memset( cl_saberGlow, 0, sizeof( cl_saberGlow ) );
+	memset( cl_saberCore, 0, sizeof( cl_saberCore ) );
+
+	cl_saberShadersReady = qfalse;
+}
+
+/*
+=================
+CL_SaberDoBlade
+
+One blade, from a point along a direction.
+
+The radius wobbles a little each frame and that is deliberate in the original -
+a blade with a fixed thickness looks dead. The wobble is around a value that
+grows as the blade gets shorter, so a blade coming out of the hilt is briefly
+fat, which is the flare.
+=================
+*/
+static void CL_SaberDoBlade( const vec3_t origin, const vec3_t dir,
+	float length, float radius, saber_colors_t color )
+{
+	refEntity_t	saber;
+
+	// Shorter than half a unit is not a blade, it is a hilt. The original says
+	// so too, and the reason is arithmetic rather than taste: the flare below
+	// divides by the length.
+	if ( length < 0.5f ) {
+		return;
+	}
+
+	CL_SaberEnsureShaders();
+
+	const int c = ( color < 0 || (size_t)color >= ARRAY_LEN( cl_saberColors ) )
+		? (int)SABER_BLUE : (int)color;
+
+	memset( &saber, 0, sizeof( saber ) );
+
+	const float radiusRange = radius * 0.075f;
+	const float radiusStart = radius - radiusRange;
+
+	saber.saberLength = length;
+	saber.radius = radiusStart + Q_flrand( -1.0f, 1.0f ) * radiusRange;
+
+	VectorCopy( origin, saber.origin );
+	VectorCopy( dir, saber.axis[0] );
+
+	saber.reType = RT_SABER_GLOW;
+	saber.customShader = cl_saberGlow[c];
+	saber.shaderRGBA[0] = saber.shaderRGBA[1] = 0xff;
+	saber.shaderRGBA[2] = saber.shaderRGBA[3] = 0xff;
+
+	re.AddRefEntityToScene( &saber );
+
+	// And the core, which is a line from the base to the tip. It starts one
+	// unit BEHIND the base so the end cap is inside the hilt rather than
+	// floating at its mouth.
+	VectorMA( origin, length, dir, saber.origin );
+	VectorMA( origin, -1.0f, dir, saber.oldorigin );
+
+	saber.reType = RT_LINE;
+	saber.customShader = cl_saberCore[c];
+	saber.radius = ( radius / 3.0f ) + Q_flrand( -1.0f, 1.0f ) * radiusRange;
+
+	re.AddRefEntityToScene( &saber );
+}
+
+/*
+=================
+CL_SaberBladeAt
+
+Where blade number N comes out of this hilt, and which way it points.
+
+The bolt is named "*blade1", "*blade2" and so on. A hilt that has no such bolt
+is not broken - every Outcast-era model predates the convention - so the fall
+back is "*flash", the tag the weapon uses for its muzzle, and after that the
+root bone. The root bone is NOT an emitter: a blade drawn from it comes out of
+the middle of the hilt along whichever way the model itself points, which is
+what a blade at ninety degrees to its own hilt looks like. Said out loud once
+per hilt, because the fallback used to be silent and the symptom then arrived
+with no cause attached.
+
+Returns false when there is nothing to draw.
+=================
+*/
+static qboolean CL_SaberBladeAt( CGhoul2Info_v &ghoul2, int saberModel,
+	const char *saberName, saberType_t type, int blade,
+	const vec3_t angles, const vec3_t origin, float scale,
+	vec3_t bladeOrigin, vec3_t bladeDir )
+{
+	mdxaBone_t	boltMatrix;
+	vec3_t		axis[3];
+	qboolean	tagHack = qfalse;
+
+	if ( saberModel < 0 || saberModel >= (int)ghoul2.size() ) {
+		return qfalse;
+	}
+
+	int bolt = re.G2API_AddBolt( &ghoul2[saberModel], va( "*blade%d", blade + 1 ) );
+
+	if ( bolt == -1 ) {
+		tagHack = qtrue;
+		bolt = re.G2API_AddBolt( &ghoul2[saberModel], "*flash" );
+
+		if ( bolt == -1 ) {
+			static char lastComplaint[MAX_QPATH] = { 0 };
+
+			if ( Q_stricmp( lastComplaint, saberName ) ) {
+				Q_strncpyz( lastComplaint, saberName, sizeof( lastComplaint ) );
+				Com_Printf( S_COLOR_YELLOW "saber %s: neither *blade%d nor "
+					"*flash is a bolt, so this hilt has no blade\n",
+					saberName, blade + 1 );
+			}
+
+			// AND THEN NOTHING, rather than bolt zero.
+			//
+			// The original writes "bolt = 0" here and gets away with it,
+			// because by the time it runs the item has already added bolts of
+			// its own and index zero names one of them. Here the hilt may have
+			// no bolts at all, and asking for bolt zero of an empty list gets
+			// the IDENTITY matrix back - so the blade comes out at the
+			// ENTITY's own origin, which for a hilt in somebody's hand is the
+			// middle of the picture rather than the hand. Measured: three
+			// elements, three different models, one origin printed for all of
+			// them.
+			//
+			// A hilt with no emitter is a hilt whose blade cannot be placed,
+			// and not drawing it is the honest answer. The complaint above is
+			// what says so.
+			return qfalse;
+		}
+	}
+
+	re.G2API_GetBoltMatrix( ghoul2, saberModel, bolt, &boltMatrix, angles,
+		origin, cls.realtime, NULL, vec3_origin );
+
+	// A LOCAL AND THEN A COPY, because the parameter is a pointer.
+	//
+	// vec3_t in a parameter list decays to float*, and this call wants a
+	// reference to an array of three - the two are not the same type and the
+	// compiler is right to say so. The alternative is to change the caller's
+	// signature, which would spread the shape of a renderer entry point into
+	// every screen that draws a blade.
+	vec3_t	at;
+
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, at );
+	VectorCopy( at, bladeOrigin );
+
+	// NEGATIVE_X and not NEGATIVE_Y, and the comment in the original says why:
+	// the md3-to-glm exporter mangles this tag, and the axis that comes out
+	// pointing along the blade is the one nobody would have picked.
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_X, axis[0] );
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, axis[1] );
+	re.G2API_GiveMeVectorFromMatrix( boltMatrix, POSITIVE_Z, axis[2] );
+
+	// A HILT WITH ONE BOLT AND SEVERAL BLADES has to place them itself, and
+	// this is the table that does it. It only runs on the fallback path: a
+	// model with proper *blade bolts has already been told where each blade
+	// goes by whoever built it. Ported unchanged because these numbers describe
+	// SHIPPED models - they are measurements of art, not decisions.
+	if ( tagHack ) {
+		switch ( type ) {
+		case SABER_STAFF:
+			if ( blade == 1 ) {
+				VectorScale( axis[0], -1.0f, axis[0] );
+				VectorMA( bladeOrigin, 16.0f * scale, axis[0], bladeOrigin );
+			}
+			break;
+
+		case SABER_BROAD:
+			if ( blade == 0 ) {
+				VectorMA( bladeOrigin, -1.0f * scale, axis[1], bladeOrigin );
+			} else if ( blade == 1 ) {
+				VectorMA( bladeOrigin, 1.0f * scale, axis[1], bladeOrigin );
+			}
+			break;
+
+		case SABER_PRONG:
+			if ( blade == 0 ) {
+				VectorMA( bladeOrigin, -3.0f * scale, axis[1], bladeOrigin );
+			} else if ( blade == 1 ) {
+				VectorMA( bladeOrigin, 3.0f * scale, axis[1], bladeOrigin );
+			}
+			break;
+
+		case SABER_SAI:
+			if ( blade == 1 ) {
+				VectorMA( bladeOrigin, -3.0f * scale, axis[1], bladeOrigin );
+			} else if ( blade == 2 ) {
+				VectorMA( bladeOrigin, 3.0f * scale, axis[1], bladeOrigin );
+			}
+			break;
+
+		case SABER_CLAW:
+			if ( blade >= 0 && blade <= 2 ) {
+				VectorMA( bladeOrigin, 2.0f * scale, axis[0], bladeOrigin );
+				VectorMA( bladeOrigin, 2.0f * scale, axis[2], bladeOrigin );
+
+				if ( blade == 1 ) {
+					VectorMA( bladeOrigin, 2.0f * scale, axis[1], bladeOrigin );
+				} else if ( blade == 2 ) {
+					VectorMA( bladeOrigin, -2.0f * scale, axis[1], bladeOrigin );
+				}
+			}
+			break;
+
+		case SABER_ARC:
+			VectorSubtract( axis[1], axis[2], axis[1] );
+			VectorNormalize( axis[1] );
+
+			switch ( blade ) {
+			case 0:
+				VectorMA( bladeOrigin, 8.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], 0.75f, axis[0] );
+				VectorScale( axis[1], 0.25f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+				break;
+			case 1:
+				VectorScale( axis[0], 0.25f, axis[0] );
+				VectorScale( axis[1], 0.75f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+				break;
+			case 2:
+				VectorMA( bladeOrigin, -8.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], -0.25f, axis[0] );
+				VectorScale( axis[1], 0.75f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+				break;
+			case 3:
+				VectorMA( bladeOrigin, -16.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], -0.75f, axis[0] );
+				VectorScale( axis[1], 0.25f, axis[1] );
+				VectorAdd( axis[0], axis[1], axis[0] );
+				break;
+			}
+			break;
+
+		case SABER_STAR:
+			switch ( blade ) {
+			case 1:
+				VectorScale( axis[0], 0.33f, axis[0] );
+				VectorScale( axis[2], 0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+				break;
+			case 2:
+				VectorScale( axis[0], -0.33f, axis[0] );
+				VectorScale( axis[2], 0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+				break;
+			case 3:
+				VectorScale( axis[0], -1.0f, axis[0] );
+				break;
+			case 4:
+				VectorScale( axis[0], -0.33f, axis[0] );
+				VectorScale( axis[2], -0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+				break;
+			case 5:
+				VectorScale( axis[0], 0.33f, axis[0] );
+				VectorScale( axis[2], -0.67f, axis[2] );
+				VectorAdd( axis[0], axis[2], axis[0] );
+				break;
+			}
+
+			VectorMA( bladeOrigin, 8.0f * scale, axis[0], bladeOrigin );
+			break;
+
+		case SABER_TRIDENT:
+			switch ( blade ) {
+			case 0:
+				VectorMA( bladeOrigin, 24.0f * scale, axis[0], bladeOrigin );
+				break;
+			case 1:
+				VectorMA( bladeOrigin, -6.0f * scale, axis[1], bladeOrigin );
+				VectorMA( bladeOrigin, 24.0f * scale, axis[0], bladeOrigin );
+				break;
+			case 2:
+				VectorMA( bladeOrigin, 6.0f * scale, axis[1], bladeOrigin );
+				VectorMA( bladeOrigin, 24.0f * scale, axis[0], bladeOrigin );
+				break;
+			case 3:
+				VectorMA( bladeOrigin, -32.0f * scale, axis[0], bladeOrigin );
+				VectorScale( axis[0], -1.0f, axis[0] );
+				break;
+			}
+			break;
+
+		default:
+			break;
+		}
+	}
+
+	VectorCopy( axis[0], bladeDir );
+
+	return qtrue;
+}
+
+void CL_SaberDrawBlades( CGhoul2Info_v &ghoul2, int saberModel,
+	const char *saberName, saber_colors_t color,
+	const vec3_t angles, const vec3_t origin, float scale )
+{
+	if ( !saberName || !saberName[0] ) {
+		return;
+	}
+
+	const saberType_t type = CL_SaberType( saberName );
+
+	// A SITH SWORD IS A SWORD. It has a hilt, a blade shape and no light in it
+	// at all, and the file says which by its type rather than by a length of
+	// zero - so a screen that read only the numbers would light one up.
+	if ( type == SABER_SITH_SWORD ) {
+		return;
+	}
+
+	const int blades = CL_SaberNumBlades( saberName );
+
+	for ( int i = 0; i < blades; i++ ) {
+		if ( !CL_SaberBladeShown( saberName, i ) ) {
+			continue;
+		}
+
+		vec3_t bladeOrigin, bladeDir;
+
+		if ( !CL_SaberBladeAt( ghoul2, saberModel, saberName, type, i,
+				angles, origin, scale, bladeOrigin, bladeDir ) ) {
+			continue;
+		}
+
+		CL_SaberDoBlade( bladeOrigin, bladeDir,
+			CL_SaberBladeLength( saberName, i ),
+			CL_SaberBladeRadius( saberName, i ), color );
+	}
 }
 
 /*
