@@ -321,6 +321,14 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \
               -o rg_test tests/render_graph_test.cpp code/rd-vulkan/rg_graph.cpp
           ./rg_test
+      # Where the player is in the campaign, decided from two strings. Every
+      # wrong answer here looks like a working tier hub.
+      - name: campaign progress
+        run: |
+          g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all \
+              -o campaign_test tests/campaign_test.cpp code/qcommon/jkx_campaign.cpp
+          ./campaign_test
       # The verification tool cannot be tested end to end without a GPU and the
       # retail game, but its Steam detection and console parsing can, and both
       # are written blind against Windows.

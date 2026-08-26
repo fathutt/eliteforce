@@ -741,6 +741,18 @@ stage_tests_cxx() {
         "$ROOT/code/rd-common/mdx_check.cpp" || return 1
     "$out/mdx_deep_test" || return 1
 
+    # Where the player is in the campaign, decided from two strings. Every
+    # question the tier hub asks of tier_storyinfo and tiers_complete has a way
+    # of being wrong that looks like a working screen - a substring match that
+    # marks an unplayed mission finished, a list whose last word is dropped, a
+    # campaign file that stops in the middle of a block.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/campaign_test" \
+        "$ROOT/tests/campaign_test.cpp" \
+        "$ROOT/code/qcommon/jkx_campaign.cpp" || return 1
+    "$out/campaign_test" || return 1
+
     # The savegame's run-length coding, round-tripped and then attacked. A .sav
     # is a file players send each other and every chunk of one goes through it.
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \

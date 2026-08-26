@@ -1,0 +1,104 @@
+<rml>
+<head>
+	<link type="text/rcss" href="../jkx.rcss"/>
+	<title>JKX missions</title>
+	<style>
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			font-family: ergoec;
+			font-size: 14dp;
+			color: #d8d8d8;
+			background-color: #060a10;
+		}
+
+		div#frame
+		{
+			position: absolute;
+			left: 80dp;
+			top: 40dp;
+			width: 480dp;
+			height: 400dp;
+		}
+
+		div#title
+		{
+			font-size: 20dp;
+			color: #66ccff;
+		}
+
+		div#tier_progress
+		{
+			color: #8d99a6;
+			margin-bottom: 10dp;
+		}
+
+		div#missions
+		{
+			width: 100%;
+			height: 250dp;
+			overflow-y: auto;
+		}
+
+		div.opt
+		{
+			padding: 1dp 4dp 1dp 4dp;
+			tab-index: auto;
+		}
+
+		div.opt:hover	{ background-color: #23303c; color: #ffffff; }
+		div.opt:focus	{ background-color: #1d3a52; color: #ffffff; }
+
+		/* A MISSION ALREADY FLOWN IS STILL A ROW. Academy lets you go back to
+		   one, and a screen that removed it would be hiding a thing the game
+		   allows - so it is marked rather than taken away. */
+		div.opt.done			{ color: #6f8b6f; }
+
+		span.name	{ display: inline-block; width: 300dp; }
+		span.value	{ color: #6f8b6f; }
+
+		div#tier_next
+		{
+			margin-top: 10dp;
+			color: #d8a05a;
+		}
+
+		div#tier_next.empty		{ display: none; }
+
+		div#nomissions			{ color: #6b7684; }
+
+		div#tail				{ margin-top: 12dp; }
+	</style>
+</head>
+<body fullscreen="1">
+<div id="stage">
+<div id="page">
+		<div id="frame">
+			<div id="title"><span id="tier_name">Tier</span></div>
+			<div id="tier_progress"></div>
+
+			<!-- Filled by the client from the maps on the disk, by the same
+			     rule the game uses to decide a map is a tier mission. See
+			     CL_RmlBuildMissions. -->
+			<div id="missions"></div>
+
+			<div id="tail">
+				<!-- The way onward, named by the campaign file and shown only
+				     when enough of the tier is behind you. The client gives it
+				     its map_ id when it opens. -->
+				<div class="opt empty" id="tier_next">Continue the story</div>
+
+				<!-- Force allocation is its own screen and always has been. The
+				     row disappears where the document does not exist, which is
+				     how every door on every screen here behaves. -->
+				<div class="opt" id="goto_force">Force powers</div>
+
+				<div class="opt" id="goto_character">Character</div>
+			</div>
+		</div>
+</div>
+</div>
+</body>
+</rml>

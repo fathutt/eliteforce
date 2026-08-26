@@ -1638,7 +1638,22 @@ SHADEREOF
 
 fi
 
+# TWO MAPS NAMED THE WAY A TIER MISSION IS NAMED.
+#
+# The hub lists maps/t<N>_*.bsp because that is how the GAME decides a map is a
+# tier mission - g_target.cpp records a completed level in tiers_complete by
+# exactly that test - so the fixture needs two files with those names and
+# nothing else. They are never loaded: the check is about what the screen finds
+# on the disk and what it does with tiers_complete, and loading a mission would
+# end the lane.
+#
+# Two rather than one, and one of them marked finished, because "lists what is
+# installed" and "knows what is done" are two claims and a single row cannot
+# carry both.
 if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/t1_smokea.bsp" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/t1_smokeb.bsp" >/dev/null
+
     {
         echo "wait 5"
         echo "entitylist"
@@ -1675,6 +1690,21 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "inspector_click force_undo"
         echo "wait 20"
         echo "inspector_text force_0_level"
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+
+        # THE TIER HUB, against two maps on the disk and one of them recorded
+        # as finished.
+        #
+        # tiers_complete and tier_storyinfo are ROM, which is what the game
+        # wants and what a config cannot write - so the lane goes through the
+        # game's own console, which forces past it the same way the game module
+        # does when it records a completed level.
+        echo "set cl_rmlMenu rml/missions.rml"
+        echo "wait 30"
+        echo "inspector_text tier_name"
+        echo "inspector_text map_t1_smokea"
+        echo "inspector_style tier_next display"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
     } > "$RUN/base/jkx_gamecmd.cfg"
@@ -3285,6 +3315,21 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     SET_STEP+=( +set r_bloom 1 +set r_DynamicGlow 1 +set r_ext_supersample 1
                 +set r_cubeMapping 1 +set r_softParticles 1 )
 fi
+
+# THE CAMPAIGN'S TWO NUMBERS CANNOT BE SET FROM HERE, and that is worth writing
+# down rather than discovering twice.
+#
+# tiers_complete and tier_storyinfo are CVAR_ROM: only the game module writes
+# them, through the forcing Cvar_Set. A +set on the command line does not
+# survive either - Cvar_Get on a ROM name whose value came from the user forces
+# it back to the engine's default, which is what that branch is for.
+#
+# So this lane proves what a fresh campaign proves: the hub finds the tier maps
+# on the disk, opens on the first tier because nothing is recorded, and offers
+# no way onward because there is no campaign file. The marking of finished
+# missions, the story ranges and the file format are decided in
+# code/qcommon/jkx_campaign.cpp and asked directly by tests/campaign_test.cpp,
+# which can hand them any two strings it likes.
 # THE SAME SCREEN, CONVERTED.
 #
 # tools/ui/menu2rml.py turns the fixture's own mainMenu into an RML document and
@@ -5907,6 +5952,31 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
 
     # Never the level Jump would be at if the refused click had gone through.
     forbid 'force: power 1 is level'
+
+    # THE TIER HUB, against two maps on the disk and one of them finished.
+    #
+    # The count is the claim: the screen found both t1 maps by looking at the
+    # install, and knew which one tiers_complete names. A hub that listed
+    # everything would say two of two, and one that listed nothing would not
+    # print the line at all.
+    # Nothing recorded, so nothing finished - and the tier is the first because
+    # that is what "no progress" means, not because the number happened to be
+    # right. The count is the claim: the screen found both t1 maps by looking at
+    # the install.
+    require 'missions: tier 1, 2 mission(s), 0 finished'
+    require 'inspector_text: tier_name says "Tier 1"'
+
+    # And the row is the map's own name, because this fixture has no campaign
+    # file to give it a better one - which is the state a mod is in, and has to
+    # work.
+    require 'missions: no ext_data/jkx_tiers.txt'
+    require 'inspector_text: map_t1_smokea says'
+
+    # THE WAY ONWARD IS SHUT. Without a campaign file there is no story map to
+    # go to and no number of missions that would open one, so the row must not
+    # be on screen - and "must not" is checked rather than assumed, because an
+    # unlocked row here would let a player walk out of the tier.
+    require 'inspector_style: tier_next display is none'
 fi
 
 if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then

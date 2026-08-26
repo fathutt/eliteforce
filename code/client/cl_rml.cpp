@@ -44,6 +44,7 @@ Foundation.
 #include "cl_players.h"
 #include "cl_saber.h"
 #include "cl_loadout.h"
+#include "qcommon/jkx_campaign.h"
 
 // The camera question, from the save system: is the player watching rather than
 // playing. Declared rather than included - the server header is not the
@@ -2898,6 +2899,215 @@ static void CL_RmlBuildForce( Rml::ElementDocument *doc )
 
 /*
 =================
+CL_RmlBuildMissions
+
+The tier hub: which Academy missions this tier offers and which are done.
+
+WHERE THE LIST COMES FROM: THE DISK, by the same rule the GAME already uses to
+decide a map is a tier mission. g_target.cpp records a completed level in
+tiers_complete only when
+
+    mapname[0] == 't' && mapname[2] == '_' && mapname[1] is 1, 2 or 3
+
+so "t<N>_*" is not a convention this screen invented - it is the campaign's own
+definition, written down in the game module, and reading maps/t<N>_*.bsp asks
+the same question of the same install.
+
+WHY NOT THE RETAIL MENUS. The mission list lives in ui/tier1.txt and the maps
+are hard-coded inside itemDefs in the .menu files - the format this whole change
+exists to delete. Keeping a parser for it alive in order to remove it is the one
+answer that cannot be right.
+
+WHAT THE DISK CANNOT SAY, and therefore what a small file of ours carries:
+which story map follows a tier, how many of its missions unlock that, and a
+readable name for each. Absent, the screen still works - it lists what is
+installed under the map's own name and offers no follow-on - which is also the
+correct behaviour for a mod that added missions and did not describe them.
+
+WHICH TIER: tier_storyinfo, with the ranges the old screen used. They have gaps
+- 1 to 4, 7 to 9, 12 to 14 - and the gaps are the story missions between tiers,
+so a number inside one is "you are between tiers" rather than an error. When it
+is outside all three, the highest tier named in tiers_complete is used, and
+failing that the first: a save from before this screen existed still opens on
+something.
+=================
+*/
+/*
+=================
+The campaign file, which carries only what the disk cannot say.
+
+    ext_data/jkx_tiers.txt
+
+    tier 1 { next hoth2  required 4 }
+    mission t1_sour { title "Corellia" }
+
+THREE FACTS AND NO MORE. Which story map follows a tier, how many of the tier's
+missions unlock it, and a readable name for a map. Everything else the screen
+needs - which missions exist, which are finished - is already answerable from
+the install and from the save, and a second copy of an answer is a second thing
+that can be wrong.
+
+ABSENT IS A VALID ANSWER. Without the file the hub lists what is installed under
+the maps' own names and offers no way onward, which is exactly right for a mod
+that added missions and did not describe them.
+
+Read once and kept. It is four lines of a file; re-reading it per screen would
+be a disk touch per keypress on a screen that has a list in it.
+
+The parsing itself is in code/qcommon/jkx_campaign.cpp, with no engine in it, so
+that tests/campaign_test.cpp can hand it a file that stops in the middle of a
+block. Everything this screen asks of the campaign is a decision about strings,
+and every one of them has a way of being wrong that looks like a working screen.
+=================
+*/
+static jkxCampaign_t	rml_campaign;
+static qboolean			rml_campaign_read;
+
+static const jkxCampaign_t *CL_RmlCampaign( void )
+{
+	if ( !rml_campaign_read ) {
+		rml_campaign_read = qtrue;
+
+		char		*text = NULL;
+		const int	len = FS_ReadFile( "ext_data/jkx_tiers.txt", (void **)&text );
+
+		if ( len > 0 && text ) {
+			const int tiers = JKX_ParseCampaign( text, &rml_campaign );
+
+			FS_FreeFile( text );
+
+			Com_Printf( "missions: campaign file read, %i tier(s), %i name(s)\n",
+				tiers, rml_campaign.nameCount );
+		} else {
+			Com_Printf( "missions: no ext_data/jkx_tiers.txt, so the hub shows "
+				"map names and no way onward\n" );
+		}
+	}
+
+	return &rml_campaign;
+}
+
+// Which tier the player is in.
+//
+// tier_storyinfo first, because that is the number the level sets and the one
+// the old screen used. Its ranges have gaps and the gaps are the story missions
+// between tiers, so a number in one means "not in a tier right now" - and then
+// the highest tier named in tiers_complete is the closest true answer. Failing
+// both, the first: a save from before this screen existed still opens on
+// something.
+static int CL_RmlCurrentTier( void )
+{
+	int tier = JKX_TierFromStory(
+		Cvar_VariableIntegerValue( "tier_storyinfo" ) );
+
+	if ( !tier ) {
+		char done[2048];
+
+		Cvar_VariableStringBuffer( "tiers_complete", done, sizeof( done ) );
+		tier = JKX_HighestTier( done );
+	}
+
+	return tier ? tier : 1;
+}
+
+// How many of a tier's missions open the way onward. "The file did not say" has
+// to be UNREACHABLE rather than "always": a hub that offered the next story map
+// before a single mission was played would let a player walk past the tier
+// without noticing it existed.
+static int CL_RmlTierRequired( int tier )
+{
+	const jkxCampaign_t *campaign = CL_RmlCampaign();
+
+	if ( tier <= 0 || tier >= JKX_CAMPAIGN_TIERS ||
+			campaign->required[tier] <= 0 ) {
+		return 0x7fffffff;
+	}
+
+	return campaign->required[tier];
+}
+
+static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "missions" );
+
+	if ( !host ) {
+		return;
+	}
+
+	const int	tier = CL_RmlCurrentTier();
+	char		completed[2048];
+	char		list[8192];
+
+	Cvar_VariableStringBuffer( "tiers_complete", completed, sizeof( completed ) );
+
+	const int	count = FS_GetFileList( "maps", ".bsp", list, sizeof( list ) );
+
+	Rml::String	html;
+	const char	*name = list;
+	int			shown = 0, done = 0;
+
+	for ( int i = 0; i < count; i++ ) {
+		const int len = (int)strlen( name );
+
+		if ( len > 4 ) {
+			char base[MAX_QPATH];
+
+			Q_strncpyz( base, name, sizeof( base ) );
+			base[len - 4] = '\0';	// the extension
+
+			if ( JKX_TierOf( base ) == tier ) {
+				const qboolean finished = JKX_TierDone( completed, base ) ? qtrue : qfalse;
+
+				html += Rml::String( "<div class=\"opt" ) +
+					( finished ? " done" : "" ) + "\" id=\"map_" + base + "\">"
+					"<span class=\"name\">" + JKX_CampaignName( CL_RmlCampaign(), base ) + "</span>"
+					"<span class=\"value\">" +
+					( finished ? "done" : "" ) + "</span></div>";
+				shown++;
+
+				if ( finished ) {
+					done++;
+				}
+			}
+		}
+
+		name += len + 1;
+	}
+
+	if ( !shown ) {
+		// Said outright. An empty tier and a tier whose maps are not installed
+		// look the same on screen, and one of them is a broken install.
+		html = "<div id=\"nomissions\">no missions for this tier are installed</div>";
+	}
+
+	host->SetInnerRML( html );
+
+	CL_RmlSetText( doc, "tier_name", va( "Tier %i", tier ) );
+	CL_RmlSetText( doc, "tier_progress", va( "%i of %i finished", done, shown ) );
+
+	// The way on, where the campaign file says there is one and enough of the
+	// tier is behind you.
+	Rml::Element *onward = doc->GetElementById( "tier_next" );
+
+	if ( onward ) {
+		const char	*next = CL_RmlCampaign()->next[
+			( tier > 0 && tier < JKX_CAMPAIGN_TIERS ) ? tier : 0];
+		const int	needed = CL_RmlTierRequired( tier );
+		const qboolean	open = ( next[0] && done >= needed ) ? qtrue : qfalse;
+
+		onward->SetClass( "empty", !open );
+
+		if ( open ) {
+			onward->SetId( va( "map_%s", next ) );
+		}
+	}
+
+	Com_Printf( "missions: tier %i, %i mission(s), %i finished\n",
+		tier, shown, done );
+}
+
+/*
+=================
 CL_RmlBuildSaves
 
 The list of saved games, from the directory rather than from a table.
@@ -3997,6 +4207,17 @@ qboolean CL_RmlSetActiveMenu( const char *name )
 		// here arrives from a key or a row; this one arrives because the player
 		// died, from cgame, through CG_UI_SETACTIVE_MENU.
 		{ "missionfailed_menu",	"rml/missionfailed.rml" },
+
+		// THE TIER HUB, and it arrives the same way: from the GAME. A
+		// target_level_change whose map name starts with a plus sends
+		// "uimenu <the rest>", which is how the campaign gets back to a menu
+		// between missions. Retail had one document per tier because its format
+		// could not build a list; ours works out which tier it is, so all four
+		// spellings land on the same screen.
+		{ "ingameMissionSelect",	"rml/missions.rml" },
+		{ "ingameMissionSelect1",	"rml/missions.rml" },
+		{ "ingameMissionSelect2",	"rml/missions.rml" },
+		{ "ingameMissionSelect3",	"rml/missions.rml" },
 	};
 
 	for ( size_t i = 0; i < ARRAY_LEN( screens ); i++ ) {
@@ -4715,6 +4936,7 @@ static void CL_RmlMenu( void )
 	// screen that refuses to spend anything for the rest of the run.
 	rml_force_spent = -1;
 	CL_RmlBuildForce( rml_menu );
+	CL_RmlBuildMissions( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );
