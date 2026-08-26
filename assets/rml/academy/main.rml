@@ -59,6 +59,14 @@
 			<div id="title">Jedi Academy</div>
 
 			<div class="opt" id="map_yavin1">New game</div>
+
+			<!-- ITS OWN ROW RATHER THAN A STEP ON THE WAY IN, for now.
+			     Academy's own flow is New game -> character -> sabre -> Force
+			     -> map, and two of those three screens do not exist yet. A New
+			     game that stopped at the only one written would be a flow
+			     nobody could finish, so the screen gets a door of its own until
+			     the other two are there to stand behind it. UI-50. -->
+			<div class="opt" id="goto_character">Character</div>
 			<div class="opt" id="goto_load">Load game</div>
 			<div class="opt" id="goto_settings">Settings</div>
 			<div class="opt" id="quit">Quit</div>

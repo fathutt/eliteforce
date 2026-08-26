@@ -3298,6 +3298,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_text title"
         echo "inspector_text map_yavin1"
         echo "inspector_text map_kejim_post"
+        echo "inspector_text goto_character"
         echo "screenshot_tga jkx_set_main"
         echo "wait 20"
 
@@ -5846,12 +5847,21 @@ change, or something outside it did"
     require 'inspector_key: down'
     require 'inspector_key: enter'
     require 'inspector_key: escape'
-    # FOUR ROWS, and the number moving is the point of having it: this menu is
-    # built from a file, so a row appearing or vanishing is a change to an asset
-    # that nothing else in this run would notice. It was three while the main
-    # screen was a stand-in with a Close row on it; it is New game, Load game,
-    # Settings and Quit now.
-    require 'RmlUi: showing rml/main.rml, 4 row(s)'
+    # THE ROWS, COUNTED, and the number moving is the point of having it: this
+    # menu is built from a file, so a row appearing or vanishing is a change to
+    # an asset that nothing else in this run would notice. It was three while
+    # the main screen was a stand-in with a Close row on it.
+    #
+    # And it differs per game now, because the two menus do: both have New game,
+    # Load game, Settings and Quit, and Academy has a fifth for the character
+    # screen. Outcast has no character customisation at all - its g_char_*
+    # settings are not registered anywhere - so the row would be a door onto
+    # four empty lists.
+    if [ "$GAME_ID" = "jo" ]; then
+        require 'RmlUi: showing rml/main.rml, 4 row(s)'
+    else
+        require 'RmlUi: showing rml/main.rml, 5 row(s)'
+    fi
 
     SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_main.tga"
     SET_BACK="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_back.tga"
@@ -8288,7 +8298,7 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
     # client had nothing on screen and put the front menu up - and that is the
     # whole claim: the new interface is reachable the way a player reaches it
     # rather than the way a lane does.
-    require 'RmlUi: showing rml/main.rml, 4 row(s)'
+    require 'RmlUi: showing rml/main.rml, 5 row(s)'
     require 'inspector_text: title says "Jedi Academy"'
     require 'inspector_text: map_yavin1 says "New game"'
 fi
@@ -8304,10 +8314,16 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         require 'inspector_text: title says "Jedi Outcast"'
         require 'inspector_text: map_kejim_post says "New game"'
         require 'inspector_text: no element "map_yavin1"'
+
+        # AND NO CHARACTER ROW. Outcast has no character customisation at all -
+        # its g_char_* settings are not even registered - so a screen offering
+        # one would be a door onto four empty lists.
+        require 'inspector_text: no element "goto_character"'
     else
         require 'inspector_text: title says "Jedi Academy"'
         require 'inspector_text: map_yavin1 says "New game"'
         require 'inspector_text: no element "map_kejim_post"'
+        require 'inspector_text: goto_character says "Character"'
     fi
 fi
 
