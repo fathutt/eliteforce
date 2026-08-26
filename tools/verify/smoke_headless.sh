@@ -711,6 +711,14 @@ SETTLE=200
 INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
              +screenshot_tga jkx_inmap )
 
+# THE SETTING CHANGED WHILE A MAP IS RUNNING, in Outcast only. What it proves is
+# in the check beside the other saber line: the blade is repainted on the next
+# frame rather than at the next spawn. Green because purple is what the run
+# started with, so a client that never noticed the change keeps printing five.
+if [ "$GAME_ID" = "jo" ]; then
+    INMAP_STEP+=( +set g_saber_color green +wait 30 )
+fi
+
 # The script lane loads its own map, and photographs the moment the script
 # speaks.
 #
@@ -9348,6 +9356,12 @@ fi
 # what the blade is drawn from.
 if [ "$GAME_ID" = "jo" ]; then
     require 'saber: blade colour 5 from "purple"'
+
+    # AND IT FOLLOWS THE SETTING WITHOUT WAITING FOR THE NEXT LEVEL. Changed in
+    # the middle of a map, the blade is repainted on the next frame - three is
+    # SABER_GREEN. Without this the screen that offers the choice would appear
+    # to do nothing until a level ended, which is a setting people set twice.
+    require 'saber: the blade turned green (3)'
 fi
 if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # The frame after a savegame load. The threshold is 40 rather than the 100

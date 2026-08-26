@@ -170,6 +170,11 @@ cvar_t	*g_iscensored;
 cvar_t	*g_saberAutoBlocking;
 cvar_t	*g_saberRealisticCombat;
 cvar_t	*g_saber_color;
+
+// The value of g_saber_color's modification count the last time the blade was
+// repainted from it. Not the string: see the note in G_RunFrame.
+static int	g_saber_color_seen;
+extern saber_colors_t TranslateSaberColor( const char *name );
 cvar_t	*g_saberMoveSpeed;
 cvar_t	*g_saberAnimSpeed;
 cvar_t	*g_saberAutoAim;
@@ -1330,6 +1335,37 @@ void G_RunFrame( int levelTime ) {
 	level.previousTime = level.time;
 	level.time = levelTime;
 	//msec = level.time - level.previousTime;
+
+	// THE BLADE FOLLOWS THE SETTING WHILE THE GAME IS RUNNING.
+	//
+	// The colour is read at spawn, which is the right moment for it and the
+	// wrong one for a person changing a setting: they would see nothing happen
+	// until the next level, and a setting that appears to do nothing is a
+	// setting somebody sets twice and then reports.
+	//
+	// The modification count is what makes this cost nothing - it is a counter
+	// the cvar system bumps on a write, so the ordinary frame compares two
+	// integers. Watching the STRING instead would be a string compare every
+	// frame for a value that changes once a year.
+	if ( g_saber_color && g_saber_color->modificationCount != g_saber_color_seen ) {
+		g_saber_color_seen = g_saber_color->modificationCount;
+
+		if ( g_entities[0].inuse && g_entities[0].client ) {
+			g_entities[0].client->ps.saberColor =
+				TranslateSaberColor( g_saber_color->string );
+
+			// A DIFFERENT SENTENCE FROM THE ONE AT SPAWN, and that is not
+			// style. The run changes the setting inside a map and loads
+			// another map later, so a spawn that picked the new colour up
+			// prints exactly what following the setting live would print - and
+			// a check written against one sentence passes on either. Measured:
+			// the mutation that removed this whole block passed until the two
+			// lines said different things.
+			Com_Printf( "saber: the blade turned %s (%i)\n",
+				g_saber_color->string,
+				(int)g_entities[0].client->ps.saberColor );
+		}
+	}
 
 	NAV_CheckCalcPaths();
 	//ResetTeamCounters();
