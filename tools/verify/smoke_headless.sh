@@ -3299,8 +3299,54 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_text map_yavin1"
         echo "inspector_text map_kejim_post"
         echo "inspector_text goto_character"
+
+        # WHAT WENT WRONG, on the screen you land on afterwards.
+        #
+        # An error drops the player to the front menu and leaves the reason in
+        # com_errorMessage; the old interface popped a dialog to say it and the
+        # new one said nothing, so every dropped map since the front menu moved
+        # has looked like the game deciding to go back on its own.
+        #
+        # The message is SET here rather than caused, because what is being
+        # checked is the screen: an engine that fills that cvar on a drop is
+        # older than this bench. The angle bracket is not decoration - the text
+        # is a printf from anywhere in the engine and inner RML is markup, so a
+        # message with a tag in it would take the rest of the screen with it.
+        # NO FADE for the length of this block, and put back afterwards.
+        #
+        # This costs nothing that is measured and it is not a convenience: a
+        # screen that is leaving is held for the whole fade and NOTHING else
+        # happens until it has gone, so with the fade at 1600 milliseconds the
+        # close begun on one line was still running four lines later and every
+        # answer below arrived one block late - the first probe read a screen
+        # that was not up yet and printed "no document is up", the second read
+        # the message the first was meant to read, and "said once" was never
+        # asked at all. The lane still passed the first require, which is the
+        # nastier half: a late answer is a right answer to the wrong question.
+        echo "set cl_rmlFade 0"
+        echo "wait 10"
+
+        echo "set com_errorMessage \"a map <that> failed\""
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/main.rml"
+        echo "wait 40"
+        echo "inspector_text error"
+        echo "wait 10"
+
+        # AND IT IS SAID ONCE. Shown, the message is cleared - it is a message,
+        # not a state - so the same screen opened again has nothing to say.
+        echo "set cl_rmlMenu \"\""
+        echo "wait 20"
+        echo "set cl_rmlMenu rml/main.rml"
+        echo "wait 40"
+        echo "inspector_text error"
+        echo "wait 10"
         echo "screenshot_tga jkx_set_main"
         echo "wait 20"
+
+        echo "set cl_rmlFade 1600"
+        echo "wait 10"
 
         echo "inspector_rect goto_settings"
         echo "inspector_rect frame"
@@ -6033,8 +6079,19 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     #
     # rml/main.rml is the screen this measures because it is the one the lane
     # leaves by name, at 1600 milliseconds, before turning the fade off.
+    #
+    # The LONGEST of them rather than the first, and the difference is not
+    # bookkeeping. This document is opened and closed several times in the lane
+    # and only one of those closes is the one with the fade turned up; the
+    # others belong to checks that turn it off precisely so they do not spend
+    # three seconds each. Reading the first close therefore measured whichever
+    # check happened to be written earliest in the config, which is a fact
+    # about the file and not about the engine. The longest is the claim being
+    # made - that a close CAN be held open for the whole fade - and a close
+    # that destroys the document on the spot still fails it, because then every
+    # number is small.
     LEFT=$(sed -n 's/.*RmlUi: rml\/main.rml closed after \([0-9]*\) ms.*/\1/p' \
-        "$RUN/run.log" | head -1)
+        "$RUN/run.log" | sort -n | tail -1)
 
     if [ -z "$LEFT" ]; then
         report "no screen was ever reported as closed, so nothing was measured \
@@ -8380,6 +8437,19 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+    # THE ERROR REACHED THE SCREEN, and it reached it as text rather than as
+    # markup: the angle brackets came back as the characters they are, which
+    # they would not have if the message had been pasted into the document.
+    require 'RmlUi: the menu is showing an error: a map <that> failed'
+    require 'inspector_text: error says "a map &lt;that&gt; failed"'
+
+    # AND ONLY ONCE. The second time the screen was opened it had nothing to
+    # say, which is the difference between a message and a state. An empty
+    # element is the honest answer here - the check is that it is empty, not
+    # that it is missing, because a document that stopped declaring the element
+    # would also stop showing errors.
+    require 'inspector_text: error says "" in'
+
     # THE MENU IS THIS GAME'S. See the note beside inspector_text in the config.
     #
     # Both directions, in one lane, by running it twice with com_game set

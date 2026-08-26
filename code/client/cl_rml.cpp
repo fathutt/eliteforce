@@ -1879,6 +1879,60 @@ read, so a game module that has not been rebuilt still says why.
 */
 static const char *CL_RmlText( const char *key );
 
+/*
+=================
+CL_RmlBuildError
+
+What went wrong, on the screen you land on afterwards.
+
+An error drops the player to the front menu and leaves the reason in
+com_errorMessage. The old interface popped a dialog over the menu to say it; the
+new one has said nothing at all, so every dropped map, missing file and refused
+model since the front menu moved has looked like the game deciding to go back to
+the menu on its own.
+
+CLEARED WHEN SHOWN, because it is a message and not a state. Left set, it comes
+back every time the menu is opened for the rest of the session - which is what
+"you have already been told this" looks like from the other side.
+
+ESCAPED, because it is not our text. The message is a printf from anywhere in
+the engine and it can hold anything, and inner RML is markup: a message with a
+less-than in it would be parsed as a tag and take the rest of the screen with
+it. Two characters is all it takes to be safe here.
+=================
+*/
+static void CL_RmlBuildError( Rml::ElementDocument *doc )
+{
+	Rml::Element *host = doc->GetElementById( "error" );
+
+	if ( !host ) {
+		return;
+	}
+
+	const char *message = Cvar_VariableString( "com_errorMessage" );
+
+	if ( !message[0] ) {
+		return;
+	}
+
+	Rml::String safe;
+
+	for ( const char *c = message; *c; c++ ) {
+		if ( *c == '<' ) {
+			safe += "&lt;";
+		} else if ( *c == '&' ) {
+			safe += "&amp;";
+		} else {
+			safe += *c;
+		}
+	}
+
+	host->SetInnerRML( safe );
+	Cvar_Set( "com_errorMessage", "" );
+
+	Com_Printf( "RmlUi: the menu is showing an error: %s\n", message );
+}
+
 static void CL_RmlBuildFailure( Rml::ElementDocument *doc )
 {
 	Rml::Element *host = doc->GetElementById( "reason" );
@@ -3646,6 +3700,7 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildBinds( rml_menu );
 	CL_RmlBuildCharacter( rml_menu );
 	CL_RmlBuildFailure( rml_menu );
+	CL_RmlBuildError( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
 		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );

@@ -31,6 +31,12 @@
 			height: 400dp;
 		}
 
+		div#error
+		{
+			color: #cc6666;
+			margin-bottom: 8dp;
+		}
+
 		div#title
 		{
 			font-size: 20dp;
@@ -62,6 +68,11 @@
 <div id="page">
 		<div id="frame">
 			<div id="title">Jedi Outcast</div>
+
+			<!-- Empty unless something went wrong. The client fills it from
+			     com_errorMessage when the menu comes up after an error and
+			     clears the cvar, because it is a message and not a state. -->
+			<div id="error"></div>
 
 			<div class="opt" id="map_kejim_post">New game</div>
 			<div class="opt" id="goto_load">Load game</div>
