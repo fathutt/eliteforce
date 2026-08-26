@@ -569,7 +569,7 @@ Ghoul2 Insert Start
 Ghoul2 Insert End
 */
 	{ &cg_VariantSoundCap, "cg_VariantSoundCap", "0", 0 },
-	{ &cg_turnAnims, "cg_turnAnims", "0", 0 },
+	{ &cg_turnAnims, "cg_turnAnims", "1", 0 },
 	{ &cg_motionBoneComp, "cg_motionBoneComp", "2", 0 },
 	{ &cg_reliableAnimSounds, "cg_reliableAnimSounds", "1", CVAR_ARCHIVE },
 	{ &cg_smoothPlayerPos, "cg_smoothPlayerPos", "0.5", 0},
