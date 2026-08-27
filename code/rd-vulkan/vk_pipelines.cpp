@@ -1475,7 +1475,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 #endif // HDR_DELUXE_LIGHTMAP
         {
             // use approx + default scale
-            // perhaps when r_specularMapping = 0 set scale to 0 to disable it? 
+            // There is no setting for this any more - specular maps are always
+            // on, and the fast path is a statement about the device. See vk_init.
             frag_spec_data.deluxe_mapping = -1;
             frag_spec_data.deluxe_specular_scale = 1.0;
         }

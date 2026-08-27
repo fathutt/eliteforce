@@ -7648,7 +7648,7 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Twenty rows: eighteen settings, the debug view among them, plus
+    # Seventeen rows: fifteen settings, the debug view among them, plus
     # Controls and Back. The count is the cheap half of "the screen was
     # assembled": a document whose list never got filled still shows, and still
     # draws its title.
@@ -7656,8 +7656,9 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # The number moves when a setting is added to cl_options.cpp or a row to the
     # document, and it is meant to: this lane failing on a new setting is the
     # lane noticing that the screen is built from the table rather than from a
-    # copy of it.
-    require 'RmlUi: showing rml/settings.rml, 19 row(s), 17 setting(s)'
+    # copy of it. It moved DOWN by two the day normal and specular maps stopped
+    # being settings at all.
+    require 'RmlUi: showing rml/settings.rml, 17 row(s), 15 setting(s)'
     # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
     # could not do until now.
     #

@@ -70,10 +70,12 @@ static const uiOption_t ui_options[] = {
 		"red orange yellow green blue purple",
 		"red orange yellow green blue purple",
 		"Gameplay",		qfalse },
-	{ "r_normalMapping",	"normal maps",		"0 1",			"off on",
-		"Textures",		qtrue },
-	{ "r_specularMapping",	"specular maps",	"0 1",			"off on",
-		"Textures",		qtrue },
+	// NO ROW FOR NORMAL OR SPECULAR MAPS, and that is a decision rather than an
+	// omission. A modern game does not ask: they are what a material IS, not a
+	// feature to be afforded, and the two rows that used to be here offered a
+	// player a way to make the game look worse for a saving nobody had
+	// measured. Both cvars are gone; the renderer turns the path off only when
+	// the DEVICE cannot carry it, and says so in the log when it does.
 	{ "r_cubeMapping",		"cubemaps",			"0 1",			"off on",
 		"Textures",		qtrue },
 };

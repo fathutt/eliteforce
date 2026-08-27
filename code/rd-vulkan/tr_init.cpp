@@ -287,11 +287,9 @@ cvar_t	*r_autoExposureMax;
 cvar_t	*r_roundImagesDown;
 cvar_t	*r_nomip;
 #ifdef USE_VK_PBR
-cvar_t  *r_normalMapping;
 cvar_t	*r_refraction;
 cvar_t	*r_refractionScale;
 cvar_t	*r_refractionChromatic;
-cvar_t  *r_specularMapping;
 cvar_t  *r_baseNormalX;
 cvar_t  *r_baseNormalY;
 cvar_t  *r_baseParallax;
@@ -1604,7 +1602,7 @@ void R_Register( void )
 #endif
 #ifdef VK_DLIGHT_GPU
 		{ &r_dlightMethod, "r_dlightMethod", "1", CVAR_ARCHIVE,
-			"Dynamic light method:\n 0: CPU-based (fallback)\n 1: GPU-based (requires r_normalMapping and r_specularMapping enabled) " },
+			"Dynamic light method:\n 0: CPU-based (fallback)\n 1: GPU-based (needs the PBR lighting path, which needs push descriptors) " },
 #endif
 #ifdef USE_PMLIGHT
 		// One below two, not zero. Quake3e's zero selects the vq3 vertex-dlight path,
@@ -1641,9 +1639,6 @@ void R_Register( void )
 			"How far apart the colour channels refract; 0 turns the split off",
 			0, 0.5, qfalse },
 #ifdef USE_VK_PBR
-		{ &r_normalMapping, "r_normalMapping", "1", CVAR_ARCHIVE | CVAR_LATCH, "Disable/enable normal mapping" },
-		{ &r_specularMapping, "r_specularMapping", "1", CVAR_ARCHIVE | CVAR_LATCH,
-			"Disable/enable specular mapping" },
 		{ &r_baseNormalX, "r_baseNormalX", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "default X scale of tangent-space normals for stages with no normalScale" },
 		{ &r_baseNormalY, "r_baseNormalY", "1.0", CVAR_ARCHIVE | CVAR_LATCH, "default Y scale of tangent-space normals for stages with no normalScale" },
 		{ &r_baseParallax, "r_baseParallax", "0.05", CVAR_ARCHIVE | CVAR_LATCH, "default parallax height scale for stages that have a normal map" },

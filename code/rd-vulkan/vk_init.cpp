@@ -1242,22 +1242,34 @@ void vk_initialize( void )
 	vk.vboGhoul2Active = vk.vboWorldActive;
 	vk.vboMdvActive = vk.vboWorldActive;
 	
-	if ( r_normalMapping->integer )
-		vk.normalMappingActive = qtrue;
-
-	if ( r_specularMapping->integer )
-		vk.specularMappingActive = qtrue;
-
-	// VK_DESC_COUNT, not a number typed next to it.
+	// ALWAYS, AND THERE IS NO SETTING FOR EITHER ANY MORE.
 	//
-	// The layout uses sets 0 through 9 and VK_DESC_COUNT says 10; this asked for
-	// 11, which is the count with the irradiance slot that is commented out. So
-	// a device reporting exactly 10 - enough for every set this renderer
-	// actually binds - had the whole PBR path switched off for a set nothing
-	// creates. The constant is the only thing that can be right by construction.
-	if ( ( !vk.normalMappingActive && !vk.specularMappingActive )
-		 || vk.maxBoundDescriptorSets < VK_DESC_COUNT
-		 || !vk.pushDescriptorAvailable ) {
+	// r_normalMapping and r_specularMapping were archived, latched settings with
+	// a row each on the settings screen. A modern game does not ask this: normal
+	// and specular maps are what a material IS, not a feature to be afforded,
+	// and the two rows offered a player a way to make the game look worse for a
+	// saving nobody measured.
+	//
+	// Deleting them also removes the only reason the MATERIALS rung was urgent.
+	// What they decided is vk.useFastLight, which tr_shader.cpp reads while a
+	// shader is being PARSED - so a rung for them would have meant re-parsing
+	// every material without reloading the map, and that runs into shader_t and
+	// its stages living in the hunk. See Vid-Restart-Ladder.md.
+	vk.normalMappingActive = qtrue;
+	vk.specularMappingActive = qtrue;
+
+	// So the fast path is now a statement about the DEVICE and nothing else,
+	// which is what it should always have been: it is not a lesser setting, it
+	// is what this renderer falls back to when the hardware cannot carry the
+	// material textures.
+	//
+	// VK_DESC_COUNT, not a number typed next to it. The layout uses sets 0
+	// through 9 and VK_DESC_COUNT says 10; this asked for 11, which is the count
+	// with the irradiance slot that is commented out. So a device reporting
+	// exactly 10 - enough for every set this renderer actually binds - had the
+	// whole PBR path switched off for a set nothing creates. The constant is the
+	// only thing that can be right by construction.
+	if ( vk.maxBoundDescriptorSets < VK_DESC_COUNT || !vk.pushDescriptorAvailable ) {
 		vk.useFastLight = qtrue;
 	}
 
@@ -1286,9 +1298,6 @@ void vk_initialize( void )
 				"JKX: lighting path = fastlight (PBR OFF): this device reports maxBoundDescriptorSets %i, "
 				"and the PBR path needs %i. Push descriptors remove this limit.\n",
 				vk.maxBoundDescriptorSets, VK_DESC_COUNT );
-		} else {
-			CL_RefPrintf( PRINT_ALL,
-				"JKX: lighting path = fastlight (PBR OFF): r_normalMapping and r_specularMapping are both off.\n" );
 		}
 	} else {
 		CL_RefPrintf( PRINT_ALL, "JKX: lighting path = PBR (maxBoundDescriptorSets %i)\n",

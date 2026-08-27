@@ -2437,7 +2437,6 @@ extern cvar_t	*r_dlightSaturation;	// 0.0 - 1.0
 extern cvar_t	*r_roundImagesDown;
 extern cvar_t	*r_nomip;				// apply picmip only on worldspawn textures
 #ifdef USE_VK_PBR
-extern cvar_t	*r_normalMapping;
 extern cvar_t	*r_refraction;
 extern cvar_t	*r_refractionScale;
 extern cvar_t	*r_refractionChromatic;
@@ -2448,7 +2447,6 @@ extern float	tr_distortionAlpha;
 extern float	tr_distortionStretch;
 extern qboolean	tr_distortionPrePost;
 extern qboolean	tr_distortionNegate;
-extern cvar_t	*r_specularMapping;
 extern cvar_t	*r_baseNormalX;
 extern cvar_t	*r_baseNormalY;
 extern cvar_t	*r_baseParallax;
