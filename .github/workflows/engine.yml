@@ -221,6 +221,29 @@ jobs:
       # tools/package/assemble.py is what the instructions tell a person to run,
       # so the artifact and a local package are now made the same way and fail
       # the same way.
+      # THE PAK IS FETCHED BEFORE THE THING THAT NEEDS IT, and it used to be
+      # fetched after.
+      #
+      # assemble.py refuses to make a package with no base/shaders.pak in it -
+      # every Vulkan shader is compiled into that file at build time, so a
+      # folder without it starts and dies on the first pipeline. That refusal is
+      # right. What was wrong is that the download step stood BELOW the assemble
+      # step, so on a runner whose own build cannot make the pak the job died
+      # one step before the file it was about to be handed.
+      #
+      # And no platform runner can make it: glslc is installed in the shaders
+      # job and nowhere else, which is the whole reason that job exists - SPIR-V
+      # is identical on every platform, so it is compiled once and shared.
+      # "Shaders: skipped, glslc not found" is therefore the normal state here,
+      # not a fault.
+      #
+      # --shaders is what assemble.py offers for exactly this case, and its own
+      # error message had been recommending it to a log nobody was reading.
+      - uses: actions/download-artifact@v7
+        with:
+          name: shaders-pak
+          path: pak
+
       - name: Assemble a folder somebody can run the game from
         shell: bash
         run: |
@@ -233,12 +256,8 @@ jobs:
           fi
 
           python3 jkx/tools/package/assemble.py \
-            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/JKX" --quiet
-
-      - uses: actions/download-artifact@v7
-        with:
-          name: shaders-pak
-          path: pak
+            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/JKX" \
+            --shaders "$GITHUB_WORKSPACE/pak/shaders.pak" --quiet
 
       # vk_shaders.cpp loads shaders.pak through the filesystem, so it has to
       # ship inside a searched game directory rather than next to the
