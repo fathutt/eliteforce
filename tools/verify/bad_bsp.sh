@@ -314,9 +314,18 @@ if [ -f "$BASELINE" ]; then
     # kinds genuinely alternates between being swallowed and being tripped over
     # from run to run. A gate that demanded one of the two would be flaky at
     # exactly the place where the defect is worst.
+    #
+    # A CARRIAGE RETURN IS NOT PART OF AN OUTCOME. .gitattributes says
+    # "* text=auto", so this file is LF in the repository and whatever the
+    # checkout decided on disk - and on a tree checked out by Windows git it is
+    # CRLF. Left on, the last field of every line ends with a \r, "loaded" does
+    # not match "loaded", and the gate reports a regression whose message says
+    # the outcome and the baseline agree. Which is exactly what a full sweep on
+    # that machine reported: two corruptions "the baseline does not allow", each
+    # named with the outcome the baseline allows.
     while read -r kind rest; do
         case "$kind" in ""|\#*) continue ;; esac
-        EXPECTED["$kind"]="$rest"
+        EXPECTED["$kind"]="${rest%$'\r'}"
     done < "$BASELINE"
 fi
 
