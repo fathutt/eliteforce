@@ -466,8 +466,56 @@ static void vk_render_splash( void )
 	return;
 }
 
+// SAID ONCE, WHEN IT CHANGES, and the reason it is said at all is that nothing
+// can see it.
+//
+// There is no frame on the bench where the clear colour is visible: the front
+// screen is opaque from the frame it appears on and every other state has cgame
+// drawing over the whole window. The gap a player sees is between two of those
+// states and the bench never stands in it. So the DECISION is printed instead,
+// with the reason for it, and a run that goes from the front end into a map -
+// which every run does - says two different things.
+//
+// Once per change rather than once a frame, because the value is recomputed
+// every frame now and a line a frame is a log nobody reads.
+static void vk_say_clearcolor( const char *why )
+{
+	static vec4_t said = { -1.0f, -1.0f, -1.0f, -1.0f };
+
+	if ( memcmp( said, tr.clearColor, sizeof( vec4_t ) ) == 0 ) {
+		return;
+	}
+
+	Com_Memcpy( said, tr.clearColor, sizeof( vec4_t ) );
+
+	CL_RefPrintf( PRINT_ALL, "clear colour: %.2f %.2f %.2f, %s\n",
+		tr.clearColor[0], tr.clearColor[1], tr.clearColor[2], why );
+}
+
 void vk_set_clearcolor( void ) {
 	vec4_t clr = { 0.75, 0.75, 0.75, 1.0 };
+
+	// NOT THAT GREY WHEN THERE IS NO WORLD, and the grey is not decoration.
+	//
+	// 0.75 in every channel is upstream's "you are looking at something that
+	// was never drawn" marker, and inside a map that is what it is for: it
+	// shows through where the sky is not drawn and it is meant to be noticed.
+	//
+	// Outside a map there is nothing behind the interface at all, so what the
+	// marker marks is every pixel. Reported as "a white or grey sheet over the
+	// whole window for a second before a transition between a video, a cutscene
+	// and the game", and measured on the frame after a disconnect: 144 in every
+	// channel across the whole fitted frame, fading over the next dozen frames
+	// as the front screen faded in over it. The black quarter of that picture
+	// was the letterbox, which is drawn - the part nobody draws is the grey.
+	//
+	// So the marker keeps its job where it has one, and everywhere else the
+	// answer to "what is behind nothing" is black.
+	if ( tr.world == NULL && r_fastsky->integer == 0 ) {
+		Com_Memcpy( tr.clearColor, colorBlack, sizeof( vec4_t ) );
+		vk_say_clearcolor( "there is no map" );
+		return;
+	}
 
 	if ( r_fastsky->integer ) 
 	{
@@ -492,6 +540,7 @@ void vk_set_clearcolor( void ) {
 		}
 
 		Com_Memcpy(  tr.clearColor, *out, sizeof( vec4_t ) );
+		vk_say_clearcolor( "r_fastsky says so" );
 		return;
 	}
 
@@ -499,9 +548,14 @@ void vk_set_clearcolor( void ) {
 	{
 		const fog_t	*fog = &tr.world->fogs[tr.world->globalFog];
 		Com_Memcpy(clr, (float*)fog->color, sizeof(vec3_t));
+
+		Com_Memcpy( tr.clearColor, clr, sizeof( vec4_t ) );
+		vk_say_clearcolor( "the map's global fog" );
+		return;
 	}
 
 	Com_Memcpy( tr.clearColor, clr, sizeof( vec4_t ) );
+	vk_say_clearcolor( "and a map with nothing to say about it" );
 }
 
 void vk_create_window( void ) {

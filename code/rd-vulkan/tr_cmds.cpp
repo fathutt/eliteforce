@@ -814,14 +814,17 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		cl_ratioFix->modified = qfalse;
 	}
 
-#ifndef USE_BUFFER_CLEAR
-	if ( r_fastsky->modified && vk.clearAttachment ) {
-#else
-	if ( r_fastsky->modified ) {
-#endif
-		vk_set_clearcolor();
-		r_fastsky->modified = qfalse;
-	}
+	// EVERY FRAME, and it used to be only when r_fastsky changed.
+	//
+	// The colour depends on three things: that cvar, the map's global fog, and
+	// - since the report about a grey sheet between states - whether there is a
+	// map at all. The first two change at moments somebody remembered to write
+	// down; the third changes when a level is dropped, which happens in a dozen
+	// places and through Hunk_Clear in most of them. A value recomputed once a
+	// frame cannot go stale in any of them, and what it costs is a compare and
+	// a copy of four floats.
+	vk_set_clearcolor();
+	r_fastsky->modified = qfalse;
 
 	if ( r_surfaceSprites->modified ) 
 	{

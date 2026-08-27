@@ -5978,6 +5978,32 @@ forbid() {
 # keeps working when somebody changes what the renderer says. Fixed-string,
 # because a trace line is full of punctuation and half of it means something to
 # grep.
+
+# WHAT THE FRAME IS CLEARED TO, and it is two different answers in one run.
+#
+# Reported from a real build: "a white or grey sheet over the whole window for a
+# second before a transition between a video, a cutscene and the game".
+# Measured on that machine, on the frame after a disconnect: 144 in every
+# channel across the whole fitted frame, fading over the next dozen frames as
+# the front screen faded in over it. That is the renderer's clear colour, 0.75
+# in every channel - upstream's "nobody drew this" marker, which inside a map
+# marks the sky you cannot see and outside one marks every pixel.
+#
+# ASKED IN WORDS RATHER THAN IN A PICTURE, and that is not the easy way out:
+# there is no frame on this bench where the answer is visible. The fixture's
+# front screen is opaque from the frame it appears on - measured, four frames
+# in, 99.4 per cent of the window is the screen's own colour and not one pixel
+# of it is the clear - and every other state has cgame drawing over the whole
+# window. The gap a player sees is between two of those states and the bench
+# never stands in it.
+#
+# What can be pinned is the decision, and both halves of it in one run: every
+# run starts at the front end with no map and then loads one, so a renderer
+# that answers correctly says both of these and one that has lost the rule says
+# one of them twice.
+require 'clear colour: 0.00 0.00 0.00, there is no map'
+require 'clear colour: 0.75 0.75 0.75, and a map with nothing to say about it'
+
 # WHICH OF THE TWO SHUTDOWNS THIS RUN TOOK, said out loud.
 #
 # There are two now and the difference is deliberate: a run that is ENDING
