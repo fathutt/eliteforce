@@ -945,10 +945,28 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	vk_set_clearcolor();
 	r_fastsky->modified = qfalse;
 
+	// Surface sprites - grass and foliage - and this block is older than the
+	// ladder it now belongs to.
+	//
+	// It has always emptied the group list when the setting changed, which is
+	// the whole of what has to happen: every other read of the cvar is inside a
+	// frame. R_AddWorldSurface asks it per surface per frame and the backend
+	// asks it before it draws. So the cvar was latched for nothing at all - a
+	// video restart charged for a value re-read fifty times a second - and it
+	// is not latched any more.
+	//
+	// And it says so, because there is nothing else to ask. The fixture has no
+	// sprite-bearing surface, so the grass being on or off is not in any frame
+	// this bench takes; the line is the only thing a lane can hold.
 	if ( r_surfaceSprites->modified ) 
 	{
 		tr.ss.groups_count = 0;
 		r_surfaceSprites->modified = qfalse;
+
+		CL_RefPrintf( PRINT_ALL, "surface sprites: %s\n",
+			r_surfaceSprites->integer
+				? ( r_surfaceSprites->integer >= 2 ? "on, draws merged" : "on" )
+				: "off" );
 	}
 
 	//

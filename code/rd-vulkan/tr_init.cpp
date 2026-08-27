@@ -1313,7 +1313,12 @@ void R_Register( void )
 			"gather the six sky faces into one cubemap; 0 keeps the six-quad box" },
 		{ &r_debugSort, "r_debugSort", "0", CVAR_CHEAT, "draw only surfaces at or below this sort key, which is how a sorting question gets an answer" },
 		{ &r_dlightStyle, "r_dlightStyle", "1", CVAR_TEMP, "read by nothing in this build" },
-		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND | CVAR_LATCH, "grass and foliage: 0 off, 1 on, 2 also merges the draw commands" },
+		// NOT LATCHED, AND IT NEVER NEEDED TO BE. Every read of this cvar is
+		// in a frame: R_AddWorldSurface asks it per surface per frame, the
+		// backend asks it before it draws the sprites, and RE_BeginFrame
+		// already empties the group list when it changes. The latch charged a
+		// video restart for a value that is re-read fifty times a second.
+		{ &r_surfaceSprites, "r_surfaceSprites", "1", CVAR_ARCHIVE_ND, "grass and foliage: 0 off, 1 on, 2 also merges the draw commands", 0, 2, qtrue },
 		{ &r_surfaceWeather, "r_surfaceWeather", "0", CVAR_TEMP, "how dense the weather layer on surface sprites is; zero switches it off" },
 		{ &r_windSpeed, "r_windSpeed", "0", CVAR_NONE, "how hard the wind pushes surface sprites" },
 		{ &r_windAngle, "r_windAngle", "0", CVAR_NONE, "which way the wind blows surface sprites, in degrees" },
@@ -1796,6 +1801,7 @@ void R_Register( void )
 	r_nomip->modified = qfalse;
 	r_colorMipLevels->modified = qfalse;
 	r_simpleMipMaps->modified = qfalse;
+	r_surfaceSprites->modified = qfalse;
 
 	// Old spellings, carried over when nobody has set the new one. Has to come
 	// after the table, because it reads the value the registration above put in.

@@ -1156,6 +1156,26 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         echo "set r_simpleMipMaps 1"
         echo "wait 30"
 
+        # AND THE GRASS, which is not a texture setting and is here because this
+        # is an in-map lane and the group list it empties only exists in a map.
+        #
+        # r_surfaceSprites was latched and never needed to be: every read of it
+        # is inside a frame, and the one thing that has to happen when it
+        # changes - emptying the sprite group list - has been in RE_BeginFrame
+        # since before this ladder existed. A video restart was being charged
+        # for a value re-read fifty times a second.
+        #
+        # The observable is the line and nothing else, and that is not a
+        # retreat that could be avoided: no surface in this fixture bears a
+        # sprite stage, so grass on and grass off are the same frame here. The
+        # three states are distinguishable in words, which is what there is.
+        echo "set r_surfaceSprites 0"
+        echo "wait 20"
+        echo "set r_surfaceSprites 2"
+        echo "wait 20"
+        echo "set r_surfaceSprites 1"
+        echo "wait 20"
+
         # THE FILTER MODE FIRST, and the order is the whole strength of what
         # follows.
         #
@@ -6753,6 +6773,15 @@ excursion, so nothing says the renderer was handed back the way it was found"
         report "after four sampler changes and back the frame is not the frame \
 it started as: the SAMPLERS rung leaves the renderer somewhere else"
     fi
+
+    # THE GRASS, in each of the three states it has. See the note in the config.
+    #
+    # Three and not two, because the setting is not a switch: 2 also merges the
+    # draw commands, and a build that read it as a boolean would answer "on" to
+    # it and pass a check that only asked about on and off.
+    require 'surface sprites: off'
+    require 'surface sprites: on, draws merged'
+    require 'surface sprites: on'
 
     # The reload happened at all - and once per setting that asks for one.
     #
