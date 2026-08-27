@@ -980,6 +980,29 @@ void Con_DrawNotify (void)
 	int		i;
 	int		time;
 
+	// ZERO SECONDS MEANS NONE, and it did not.
+	//
+	// The test below is "has this line been up for longer than con_notifytime",
+	// and a line printed during the very frame being drawn has been up for zero
+	// milliseconds. Zero is not greater than zero, so it drew - which is to say
+	// that con_notifytime 0, the setting whose whole purpose is "do not put the
+	// console over my game", still put one frame of it there whenever something
+	// printed at the wrong moment.
+	//
+	// That is invisible to a person and expensive to this bench, where two
+	// frames of the same scene are compared and the difference is supposed to
+	// be the thing under test. Three lanes were failed by it: 2800 pixels of
+	// text in the top left corner of one frame and not the other, reported as
+	// "the crosshair is the wrong shape" and as "the water is standing still".
+	// The engine was right in both frames.
+	//
+	// A settled value of zero is answered here rather than by making the
+	// comparison >=, because "for how long" is the wrong question to ask about
+	// a number that means off.
+	if ( con_notifytime->value <= 0.0f ) {
+		return;
+	}
+
 	const int font = cls.consoleFont;
 	const float vx = Con_ToVirtualX( (float)con.charWidth );
 
