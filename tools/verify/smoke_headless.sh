@@ -10564,45 +10564,60 @@ fi
 # derived, and it excludes both a square of that size and nothing at all: the
 # square version of this crosshair scored 5605.
 #
-# --only-inside, AND THAT IS THE HALF THIS CHECK WAS MISSING.
+# COUNTED IN THE MIDDLE OF THE FRAME, WHICH IS WHERE THE CLAIM IS.
 #
-# The count used to be over the whole frame while the claim was about the middle
-# of it, and the two are only the same claim while nothing else in the picture
-# moves. Five lanes of a sweep on hardware, and one in the sandbox, reported
-# 6369 pixels and were told "it is too big - which for a shape with a known area
+# The count used to be over the whole picture while the claim was about the
+# middle of it, and the two are the same claim only while nothing else moves.
+# Five lanes of a sweep on hardware, and one in the sandbox, reported 6369
+# pixels and were told "it is too big - which for a shape with a known area
 # means it is the wrong shape". The crosshair was perfect. The other 2800 pixels
 # were the renderer printing R_GetShaderByHandle into the notify area, top left,
-# in one of the two frames - centre of mass 0.299,0.045. The trace does not
-# reach the screen any more (see vk_debug), but a check that can be told a
-# confident lie by anything at all appearing anywhere in the frame is a check
-# that will be told one again.
+# in one of the two frames - centre of mass 0.299,0.045. That defect is fixed,
+# and a check that can be told a confident lie by anything appearing anywhere in
+# the frame would be told one again by the next thing that prints.
 #
-# The box is measured, not derived: on a clean run every one of the 3569 pixels
-# lies inside 0.45,0.44-0.55,0.56, which is the disc plus a little. Anything
-# outside it now gets NAMED - "the furthest at 177,16" is a sentence somebody
-# can act on, and "the wrong shape" is not.
+# The disc is measured, not derived: on a clean run every one of the 3569 pixels
+# lies inside 0.45,0.44-0.55,0.56, which is the disc plus a little.
 #
-# AND A CROP, WHICH IS THE OTHER HALF AND IT WAS EARNED THE SAME DAY. With only
-# the box, the first sweep after the change stopped on smokerml: 3660 pixels,
-# 91 of them outside, the furthest at 1022,67. That is the inspector - a
-# diagnostic overlay this lane puts on screen on purpose - redrawing its own
-# readout in the top right corner. It is not the crosshair and it is not a
-# defect, and a check that stops on it is a check that will be turned off.
+# A CROP INSTEAD OF THE WHOLE FRAME, and the two sweeps that settled its shape
+# are worth writing down, because the obvious stricter answer was tried first
+# and is wrong.
 #
-# So the crop says which region is the picture being asked about, and the box
-# says what the claim is inside it. Ninety pixels of overlay in a corner are out
-# of scope; anything moving at the CENTRE, which is the thing this check exists
-# to catch, is still inside the crop and still gets named. The crop is a third
-# of the frame each way, so the 72-pixel disc has room around it many times over.
+# The obvious answer was --only-inside: every changed pixel has to be in the
+# disc's box, and anything else gets named. It named four things in one sweep
+# and only one of them was a defect:
+#
+#   177,16    the renderer's trace, painted into the notify area. A real defect,
+#             fixed, and it has its own check now - see the trace block further
+#             down, because this crop would hide it;
+#   1022,67   the inspector redrawing its own readout, in the lane that puts the
+#             inspector on screen on purpose;
+#   622,474   falling water, in the waterfall lane;
+#   613,473   a deforming surface, in the deform lane.
+#
+# The last three are the fixture doing exactly what the lane asked it to do. The
+# two frames are ten game-frames apart and the world is allowed to move between
+# them; a check that forbids that is a check somebody switches off.
+#
+# So: the crop says which region is being asked about - a third of the frame
+# each way, which holds the 72-pixel disc many times over - and the count says
+# what is in it. Text in a corner is out of scope. Water moving at the centre
+# stays in scope and is affordable: 3569 for the disc plus three hundred for the
+# water is still under the 4600 that says "this is the wrong shape".
+#
+# What this no longer catches is a second thing changing near the middle of the
+# screen, and that is a deliberate trade rather than an oversight: the check is
+# about the crosshair, the console has its own check, and the frame-to-frame
+# stability of the fixture is smokerml's business.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
-        "0.45,0.44,0.55,0.56" 2800 4600 --only-inside \
+        "0.47,0.47,0.53,0.53" 2800 4600 \
         --crop 0.35,0.30,0.65,0.70; then
-        report "the crosshair is not a centred disc, or something else near the middle moved"
+        report "the crosshair is not a centred disc"
     fi
 fi
 
