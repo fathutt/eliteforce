@@ -4576,7 +4576,25 @@ qboolean CL_RmlWantsMouse( void )
 	// inspector does not: it is a panel read while something else is being
 	// looked at, and one that grabbed the pointer the moment it appeared would
 	// make the game unplayable while it was up. cl_inspector 2 is the opt-in.
-	if ( rml_menu && rml_menu_options ) {
+	//
+	// WHENEVER IT IS UP, and until now the code said something narrower than the
+	// sentence above it: the test was "a screen is up AND it has a settings list
+	// on it". That was written the day the settings screen was the only screen
+	// there was, and it aged into a defect the moment there was a second one.
+	// The list is hosted by an element called "groups", which the main menu, the
+	// save list, the datapad, the character screen, the force screen and every
+	// other screen do not have - so on all of them the pointer stayed with the
+	// game: no cursor drawn, no hover, no click, and the motion turning the view
+	// behind a menu nobody could use.
+	//
+	// Nothing on the bench could see it. Every lane clicks through
+	// inspector_click, which drives the RmlUi context directly and asks nobody
+	// whose pointer it is, so the one path a player has - motion into
+	// CL_MouseEvent, routed by this function - was covered on exactly one screen
+	// out of a dozen. Reported from a real build as "no mouse and no cursor in
+	// the new menu"; the lane that would have caught it asks mouseowner with the
+	// front screen up.
+	if ( rml_menu ) {
 		return qtrue;
 	}
 

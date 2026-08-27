@@ -528,6 +528,21 @@ interfaces were in the tree; there are two.
 */
 static void CL_MouseOwner_f( void )
 {
+	// AND A WORD FOR WHERE IT WAS ASKED, optional and echoed back verbatim.
+	//
+	// The answer is one of two sentences, so a run that asks the question at
+	// four moments prints one of two lines four times and a check on the text
+	// cannot say WHICH moment it read. That is not a theoretical hole: the
+	// bench asked at the settings screen and in a map, got both sentences,
+	// passed - and the front menu, where the pointer was not being taken at
+	// all, was never asked. The note is what lets a lane pin the answer to the
+	// screen it is standing on.
+	if ( Cmd_Argc() > 1 ) {
+		Com_Printf( "mouse: %s, pointer wanted: %s (%s)\n",
+			CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no", Cmd_Argv( 1 ) );
+		return;
+	}
+
 	Com_Printf( "mouse: %s, pointer wanted: %s\n",
 		CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no" );
 }

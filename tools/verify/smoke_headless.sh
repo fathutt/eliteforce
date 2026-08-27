@@ -3635,6 +3635,22 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect goto_settings"
         echo "wait 10"
 
+        # WHO HAS THE POINTER ON THE FRONT SCREEN, which is the screen the
+        # answer was never asked about.
+        #
+        # It was asked on the settings screen and in a map, the two answers
+        # differed, and the check passed for a fortnight while the main menu -
+        # the first thing anybody sees - had no cursor and no clicks at all.
+        # The client decided ownership on "a screen is up AND it has a settings
+        # list on it", and the front screen has no list, so the pointer stayed
+        # with the game behind it.
+        #
+        # A screen with no settings on it is the whole point of asking here: the
+        # front menu, the save list and the datapad are all that shape, and one
+        # question on one of them covers the rule rather than the screen.
+        echo "mouseowner mainmenu"
+        echo "wait 5"
+
         # WHICH main.rml. One binary runs two games whose menus differ, and the
         # document is chosen by the file that exists: rml/<game>/main.rml if
         # there is one, rml/main.rml otherwise.
@@ -7234,6 +7250,12 @@ it is permanently dimmer than it was drawn to be"
     # the client, which is also the half that was written in two places.
     require 'mouse: a document has it, pointer wanted: yes'
     require 'mouse: the game has it, pointer wanted: no'
+
+    # AND ON A SCREEN WITH NO SETTINGS LIST ON IT. See the note beside the
+    # question in the settings config: the two lines above were both true while
+    # the front menu had no pointer, because neither of them says which screen
+    # it was standing on. This one does.
+    require 'mouse: a document has it, pointer wanted: yes (mainmenu)'
 
     # THE SCREEN THE GAME PUT UP, and the words on it.
     #
