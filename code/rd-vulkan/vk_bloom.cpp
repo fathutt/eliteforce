@@ -333,6 +333,149 @@ static void vk_tonemap_measure( void )
 
 /*
 =================
+vk_ao
+
+The occlusion term, computed once per frame from the resolved depth.
+
+WHERE IT RUNS is the whole of why it works. Occlusion at a fragment is a
+statement about that fragment's NEIGHBOURS, and a fragment shader running while
+the depth buffer is still being written cannot read them. So it runs at the
+break the renderer already has: after the opaque surfaces are drawn and the
+depth has been resolved into something a plain sampler can read, and before the
+transparent ones. vk_depth_resolve is called from the same place for the same
+reason, and this follows it.
+
+The transparent surfaces are deliberately not in it. A pane of glass does not
+occlude what is behind it, and a depth buffer that had it in would say it does.
+
+Two channels out: the visibility, and the view-space distance of the pixel so
+that the blur can tell one surface from another.
+=================
+*/
+void vk_ao( void )
+{
+	float push[8];
+
+	if ( !vk.aoActive || !r_ambientOcclusion->integer ) {
+		return;
+	}
+
+	// The screen map is a second, smaller view rendered for the automap and the
+	// like; it has its own attachments and none of them is this one.
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP ) {
+		return;
+	}
+
+	if ( vk.ao_pipeline == VK_NULL_HANDLE || vk.framebuffers.ao == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	// The two numbers that turn a depth-buffer value back into a distance, and
+	// the two that turn a normalised coordinate into an x and a y at that
+	// distance. Taken from the projection the scene was drawn with rather than
+	// recomputed, so that this pass and the geometry agree by construction.
+	{
+		const float *p = backEnd.viewParms.projectionMatrix;
+
+		if ( p[11] == 0.0f || p[0] == 0.0f || p[5] == 0.0f ) {
+			return;
+		}
+
+		push[0] = -p[10] / p[11];
+		push[1] = -p[14] / p[11];
+		push[2] = 1.0f / p[0];
+		push[3] = 1.0f / p[5];
+	}
+
+	push[4] = r_aoRadius->value;
+	push[5] = r_aoStrength->value;
+	push[6] = (float)r_aoSlices->integer;
+	push[7] = (float)r_aoSteps->integer;
+
+	vk_end_render_pass();
+
+	vk_begin_ao_render_pass();
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_pipeline );
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.scene_depth_descriptor, 0, NULL );
+	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
+	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+	vk_end_render_pass();
+
+	// And back to the scene, through the pass that loads what is already there
+	// and keeps the depth - the same one the tone map and the bloom come back
+	// through, and for the same reason: the transparent surfaces have not been
+	// drawn yet and they need the depth this frame wrote.
+	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+}
+
+// The term on its own, over the whole frame, when r_aoDebug says so.
+//
+// Drawn at the end of the frame rather than where the term is computed, so that
+// what it replaces is the finished picture: a debug view that painted over the
+// scene before the transparent surfaces were drawn would have them on top of it
+// and would read as a broken term.
+void vk_ao_debug( void )
+{
+	uint32_t i;
+
+	if ( !vk.aoActive || !r_aoDebug->integer ) {
+		return;
+	}
+
+	if ( vk.ao_debug_pipeline == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	if ( vk.renderPassIndex == RENDER_PASS_SCREENMAP ) {
+		return;
+	}
+
+	vk_end_render_pass();
+
+	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_debug_pipeline );
+	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
+	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+
+	// Everything the pass clobbered, put back: the drawing that follows is the
+	// interface, and it expects to find the state it left. Same list and same
+	// reason as vk_tonemap.
+	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
+	{
+		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
+
+		vk_update_mvp( NULL );
+
+		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+
+		for ( i = 0; i < VK_DESC_COUNT; i++ ) {
+			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
+				if ( i == VK_DESC_UNIFORM ) {
+					uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
+
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
+					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+
+					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
+				}
+				else {
+					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
+				}
+			}
+		}
+	}
+}
+
+/*
+=================
 vk_shadowmap_debug
 
 The shadow map, drawn small in the corner of the frame.

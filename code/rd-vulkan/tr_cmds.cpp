@@ -764,6 +764,17 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		vk_restart_swapchain( __func__ );
 	}
 
+	// Ambient occlusion, same rung again: r_ambientOcclusion decides whether an
+	// attachment, a render pass and a pipeline exist. Everything else about it -
+	// the radius, the exponent, the slice and step counts, the debug view - is
+	// read in the frame and costs nothing to change, so none of those is here.
+	if ( r_ambientOcclusion->modified ) {
+		r_ambientOcclusion->modified = qfalse;
+
+		vk_set_ao();
+		vk_restart_swapchain( __func__ );
+	}
+
 	// HOW BIG THE PICTURE IS DRAWN, which is the same rung and the one with the
 	// worst starting position of the five.
 	//

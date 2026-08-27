@@ -784,6 +784,28 @@ void vk_update_attachment_descriptors( void ) {
 			info.sampler = vk_find_sampler( &sd );
 		}
 
+		// The resolved depth. The blit sampler: this is read with texelFetch at
+		// the pixel it belongs to, so nothing is filtered and the choice is
+		// only about what a sampler has to be.
+		if ( vk.scene_depth_image_view != VK_NULL_HANDLE )
+		{
+			info.sampler = vk_find_sampler( &sd );
+			info.imageView = vk.scene_depth_image_view;
+			desc.dstSet = vk.scene_depth_descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		}
+
+		// The occlusion term, sampled by the blur and by the pass that applies
+		// it. The blit sampler for the same reason the tone map uses it: this
+		// is a full-screen quad landing on the pixels it came from.
+		if ( vk.aoActive && vk.ao.image_view != VK_NULL_HANDLE )
+		{
+			info.sampler = vk_find_sampler( &sd );
+			info.imageView = vk.ao.image_view;
+			desc.dstSet = vk.ao.descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+		}
+
 		// tone map. The blit sampler, because this is a full-screen quad landing
 		// on the pixels it came from: one texel in, one texel out.
 		if ( vk.tonemapActive )
@@ -1040,6 +1062,18 @@ void vk_init_descriptors( void ) {
 
 		// depth attachment, read as a texture by the resolve pass
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.depth_sample_descriptor ) );
+
+		// The resolved depth, for the passes downstream of the break that are
+		// not generated shaders and so have no uniform set bound.
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.scene_depth_descriptor ) );
+
+		// The occlusion term. Allocated ALWAYS, whatever r_ambientOcclusion
+		// says, because this function runs once from vk_initialize and
+		// vk_restart_swapchain does not call it - so a set allocated behind a
+		// cvar is a set that stays null for the whole run when the cvar is
+		// turned on later. That has cost this renderer two crashes already; see
+		// the note beside the dynamic glow descriptors above.
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.ao.descriptor ) );
 
 #ifdef VK_PBR_BRDFLUT
 		if( vk.cubemapActive )

@@ -244,6 +244,76 @@ static void RB_PrepareForEntity( int entityNum, float originalTime )
 // resolve ends the render pass out from under it.
 static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems );
 
+
+/*
+=================
+RB_EndOpaqueSurfaces
+
+The break between the surfaces that write depth and the surfaces that only read
+it, and everything that has to happen exactly once there.
+
+CALLED FROM TWO PLACES, and the second is the whole reason it is a function. It
+used to be a block inside the surface loop, fired by a surface whose sort
+crosses SOFT_PARTICLE_INSERT_POINT - so in a view with nothing transparent in it
+the break never happened at all. That was invisible while the only thing on this
+side of it was a copy for soft particles and liquids, because a view with no
+transparent surface has no soft particle and no liquid either. Ambient occlusion
+is not like that: it is wanted on every view, and a room with no glass in it is
+still a room with corners.
+
+So the loop calls it at the transition and the end of the list calls it if the
+transition never came; the flag makes the second call a no-op when the first one
+happened.
+=================
+*/
+static void RB_EndOpaqueSurfaces( void )
+{
+	if ( backEnd.softParticlesReady ) {
+		return;
+	}
+
+	// Once per view, and only in the main pass: the refraction and glow sweeps
+	// walk the same list again, and ending a render pass in the middle of
+	// either would end one they own.
+	if ( vk.renderPassIndex != RENDER_PASS_MAIN || backEnd.refractionFill
+		|| backEnd.isGlowPass || backEnd.depthPrepass ) {
+		return;
+	}
+
+	if ( !vk.sceneDepthActive ) {
+		return;
+	}
+
+	// The draw items accumulated so far have to reach the command buffer BEFORE
+	// the render pass they belong to is ended.
+	//
+	// This is the part that is easy to get wrong: the surface loop does not
+	// record anything as it goes. It fills a Pass with draw items and
+	// RB_SubmitRenderPass walks them at the very end, so ending a render pass
+	// from inside the loop ends one that nothing has been drawn into yet. The
+	// resolve then read an empty depth buffer, every fade came out at one, and
+	// the result was pixel-for-pixel the picture with the feature turned off.
+	if ( backEndData->currentPass ) {
+		RB_DrawItems( backEndData->currentPass->numDrawItems,
+			backEndData->currentPass->drawItems );
+
+		backEndData->currentPass->numDrawItems = 0;
+	}
+
+	vk_depth_resolve();
+
+	// AND THE OCCLUSION, in the same gap and for the same reason.
+	//
+	// Occlusion at a fragment is a statement about its NEIGHBOURS, and nothing
+	// can read them while the depth buffer is still being written. This is the
+	// moment: the opaque surfaces are down, the depth has just been made
+	// readable, and the transparent ones have not started. A pane of glass does
+	// not occlude what is behind it, so it belongs on this side of the break.
+	vk_ao();
+
+	backEnd.softParticlesReady = qtrue;
+}
+
 static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float originalTime ) 
 {
 	uint32_t		i; 
@@ -326,7 +396,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			// Once per view, and only in the main pass: the refraction and glow
 			// sweeps walk the same list again, and resolving depth in the
 			// middle of either would end a render pass they own.
-			if ( vk.sceneCopyActive && !backEnd.softParticlesReady
+			if ( vk.sceneDepthActive && !backEnd.softParticlesReady
 				&& vk.renderPassIndex == RENDER_PASS_MAIN
 				&& !backEnd.refractionFill && !backEnd.isGlowPass && !backEnd.depthPrepass
 				&& oldShaderSort < SOFT_PARTICLE_INSERT_POINT
@@ -366,16 +436,8 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 				// read an empty depth buffer, every fade came out at one, and
 				// the result was pixel-for-pixel the picture with the feature
 				// turned off.
-				if ( backEndData->currentPass ) {
-					RB_DrawItems( backEndData->currentPass->numDrawItems,
-						backEndData->currentPass->drawItems );
+				RB_EndOpaqueSurfaces();
 
-					backEndData->currentPass->numDrawItems = 0;
-				}
-
-				vk_depth_resolve();
-
-				backEnd.softParticlesReady = qtrue;
 				oldEntityNum = -1; // force matrix setup
 			}
 
@@ -448,6 +510,11 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 	// draw the contents of the last shader batch
 	if ( oldShader != NULL )
 		RB_EndSurface();
+
+	// AND THE BREAK, IF IT NEVER CAME. See RB_EndOpaqueSurfaces: the loop fires
+	// it on the first transparent surface, and a view with none never reaches
+	// that line. Occlusion is wanted on every view.
+	RB_EndOpaqueSurfaces();
 }
 
 static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParms_t *viewParms ) 

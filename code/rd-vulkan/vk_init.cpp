@@ -165,6 +165,11 @@ void vk_set_scene_features( void )
 	vk.sceneCopyActive = ( r_softParticles->integer || r_liquids->integer )
 		? qtrue : qfalse;
 
+	// The depth half, which is the union of everything that wants it: the copy
+	// above needs it, and so does ambient occlusion, which wants the depth
+	// without the colour and wants it on every view.
+	vk.sceneDepthActive = ( vk.sceneCopyActive || vk.aoActive ) ? qtrue : qfalse;
+
 	CL_RefPrintf( PRINT_ALL, "scene: refraction %s, soft particles %s, scene copy %s\n",
 		vk.refractionActive ? "on" : "off",
 		vk.softParticlesActive ? "on" : "off",
@@ -199,6 +204,36 @@ void vk_set_dynamic_glow( void )
 	} else {
 		CL_RefPrintf( PRINT_ALL, "dynamic glow: %s\n", vk.dglowActive ? "on" : "off" );
 	}
+}
+
+/*
+================
+vk_set_ao
+
+Whether the occlusion target and the pass that fills it exist.
+
+TARGETS rung: what r_ambientOcclusion decides is an attachment, a render pass
+and the pipeline built against it, so the caller follows this with
+vk_restart_swapchain. The DESCRIPTOR is not conditional - see the note beside
+where it is allocated, and the two crashes that rule was written from.
+
+It says so out loud because on this bench that is the only thing there is to ask
+before a picture exists.
+================
+*/
+void vk_set_ao( void )
+{
+	vk.aoActive = r_ambientOcclusion->integer ? qtrue : qfalse;
+
+	// The depth half of the scene break follows it: the occlusion pass reads
+	// the resolved depth, and without this the target it reads is one pixel
+	// across. Recomputed here as well as in vk_set_scene_features, because
+	// either of the two settings can move on its own.
+	vk.sceneDepthActive = ( vk.sceneCopyActive || vk.aoActive ) ? qtrue : qfalse;
+
+	CL_RefPrintf( PRINT_ALL, "ambient occlusion: %s\n",
+		vk.aoActive ? va( "on, %i slice(s) of %i step(s), radius %g",
+			r_aoSlices->integer, r_aoSteps->integer, r_aoRadius->value ) : "off" );
 }
 
 /*
@@ -1320,6 +1355,8 @@ void vk_initialize( void )
 	vk_set_multisample();
 
 	vk_set_anisotropy();
+
+	vk_set_ao();
 		
 	vk_set_bloom();
 

@@ -328,7 +328,7 @@ void vk_create_render_passes( void )
     // What gave it away was the debug view: the resolved depth read 1.0
     // everywhere, including where an opaque backdrop stood.
     const qboolean keepDepth = ( vk.bloomActive || vk.dglowActive
-        || vk.refractionActive || vk.sceneCopyActive ) ? qtrue : qfalse;
+        || vk.refractionActive || vk.sceneDepthActive ) ? qtrue : qfalse;
 
     const VkAttachmentStoreOp depthStore = keepDepth ? VK_ATTACHMENT_STORE_OP_STORE : VK_ATTACHMENT_STORE_OP_DONT_CARE;
     const VkAttachmentLoadOp  stencilClear = glConfig.stencilBits ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_DONT_CARE;
@@ -412,6 +412,13 @@ void vk_create_render_passes( void )
         // compress, one pass before the compression.
         {   &vk.render_pass.tonemap, "tone map", vk.tonemapActive,
             vk.color_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+            sceneDeps, 2 },
+
+        // The occlusion term, between the opaque surfaces and the transparent
+        // ones. Two channels of half floats; see the note beside vk.ao.
+        {   &vk.render_pass.ao, "ambient occlusion", vk.aoActive,
+            VK_FORMAT_R16G16_SFLOAT, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             sceneDeps, 2 },
 
@@ -750,8 +757,8 @@ void vk_create_framebuffers()
     {
         desc.renderPass = vk.render_pass.depth_resolve;
         desc.attachmentCount = 1;
-        desc.width = vk.sceneCopyActive ? glConfig.vidWidth : 1;
-        desc.height = vk.sceneCopyActive ? glConfig.vidHeight : 1;
+        desc.width = vk.sceneDepthActive ? glConfig.vidWidth : 1;
+        desc.height = vk.sceneDepthActive ? glConfig.vidHeight : 1;
         attachments[0] = vk.scene_depth_image_view;
 
         VK_CHECK(vkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.depth_resolve));
@@ -867,6 +874,23 @@ void vk_create_framebuffers()
         }
     }
 
+    if ( vk.aoActive )
+    {
+        // glConfig and not vk.renderWidth: this runs while nothing is being
+        // rendered, so the render size is whatever the last pass left behind -
+        // which on the first call is zero, and a framebuffer of zero is three
+        // validation errors and no attachment. The tone map beside it takes the
+        // same two numbers for the same reason.
+        desc.renderPass = vk.render_pass.ao;
+        desc.attachmentCount = 1;
+        desc.width = glConfig.vidWidth;
+        desc.height = glConfig.vidHeight;
+        attachments[0] = vk.ao.image_view;
+
+        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.ao ) );
+        VK_SET_OBJECT_NAME( vk.framebuffers.ao, "framebuffer - ambient occlusion", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
+    }
+
     if ( vk.tonemapActive )
     {
         desc.renderPass = vk.render_pass.tonemap;
@@ -980,6 +1004,11 @@ void vk_destroy_render_passes( void )
         vk.render_pass.post_depth = VK_NULL_HANDLE;
     }
 
+    if ( vk.render_pass.ao != VK_NULL_HANDLE ) {
+        vkDestroyRenderPass( vk.device, vk.render_pass.ao, NULL );
+        vk.render_pass.ao = VK_NULL_HANDLE;
+    }
+
     if ( vk.render_pass.tonemap != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.tonemap, NULL );
         vk.render_pass.tonemap = VK_NULL_HANDLE;
@@ -1058,6 +1087,11 @@ void vk_destroy_framebuffers( void )
     if ( vk.framebuffers.refraction.extract != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer( vk.device, vk.framebuffers.refraction.extract, NULL );
         vk.framebuffers.refraction.extract = VK_NULL_HANDLE;
+    }
+
+    if ( vk.framebuffers.ao != VK_NULL_HANDLE ) {
+        vkDestroyFramebuffer( vk.device, vk.framebuffers.ao, NULL );
+        vk.framebuffers.ao = VK_NULL_HANDLE;
     }
 
     if ( vk.framebuffers.tonemap != VK_NULL_HANDLE ) {
@@ -1266,6 +1300,15 @@ void vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVal
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     vk_begin_render_pass( renderpass, frameBuffer, clearValues, vk.renderWidth, vk.renderHeight);
+}
+
+void vk_begin_ao_render_pass( void )
+{
+    vk.renderWidth = glConfig.vidWidth;
+    vk.renderHeight = glConfig.vidHeight;
+    vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+    vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
 void vk_begin_tonemap_render_pass( void )
@@ -2052,6 +2095,7 @@ void vk_end_frame( void )
             vk_bloom();
 
         vk_tonemap();
+        vk_ao_debug();
         vk_shadowmap_debug();
 
         if ( backEnd.screenshotMask && vk.capture.image )

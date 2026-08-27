@@ -1891,6 +1891,99 @@ if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_weather.cfg +wait 160 )
 fi
 
+# AMBIENT OCCLUSION, and the term on its own before the picture it goes into.
+#
+# The room is the default one, and it is the right room: a box has an inner
+# corner everywhere its floor meets a wall, which is exactly where a visibility
+# integral has something to say, and its walls are flat, which is exactly where
+# it must say ONE.
+#
+# THE ONE NUMBER THIS RESTS ON is that an unoccluded surface gives exactly one
+# at any orientation. It is what catches every mistake this technique invites -
+# a normal that disagrees with the depth, a slice weight left out, a horizon
+# clamped on the wrong side - each of which draws a perfectly convincing picture
+# with dark corners and a floor that is quietly nine tenths lit.
+if [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "set cg_draw2d 0"
+        # Facing a wall, and close enough that it fills the frame. What is being
+        # asked here is the flat case, and a frame with a corner in it cannot
+        # ask it.
+        echo "setviewpos 0 200 -15 90"
+        echo "wait 30"
+        echo "set r_aoDebug 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_wall"
+        echo "wait 10"
+        # And back into the room, where the floor runs into the far wall and the
+        # far wall runs into the side ones.
+        #
+        # THE RADIUS IS SET HERE AND NOT LEFT AT ITS DEFAULT, and that is not
+        # tidiness. The default is a quarter of a metre - about seven units at
+        # this game's scale - which is a CONTACT radius: at the far wall, four
+        # hundred units off, it is a band two pixels deep, and a lane measuring
+        # it would be measuring the projection rather than the term. Twenty-four
+        # is a little under a metre, and it is the bench's number, not the
+        # game's: what the default should be is a matter of taste and this file
+        # has no business holding an opinion about it.
+        echo "set r_aoRadius 24"
+        echo "wait 20"
+        echo "setviewpos 0 -180 -15 90"
+        echo "wait 30"
+        echo "screenshot_tga jkx_ao_corner"
+        echo "wait 10"
+        # The same corner with the radius shrunk to nothing: a term that reaches
+        # two pixels cannot see a corner, so this is the frame the one above has
+        # to differ from - and it is a better reference than the wall, because
+        # it is the same geometry from the same place.
+        echo "set r_aoRadius 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_tiny"
+        echo "wait 10"
+        echo "set r_aoRadius 24"
+        echo "wait 20"
+        # THE SAME CORNER, MOVED TO THE EDGE OF THE FRAME, and it is here for
+        # one term and one term only.
+        #
+        # Occlusion at a world point does not depend on where the camera is
+        # pointing: turn on the spot and the geometry, the distances and the
+        # view ray at that point are all what they were. So the corner that was
+        # in the middle of the frame has to read the same when it is out at the
+        # side - and everything about the slice geometry that is measured
+        # against the SCREEN rather than against the view ray breaks exactly
+        # that, and breaks it nowhere else. Both terms are invisible at the
+        # centre of the frame by construction.
+        #
+        # Eighteen degrees, which walks the left seam from 0.28 of the width out
+        # to 0.08. Not further: past that the seam leaves through the side.
+        echo "setviewpos 0 -180 -15 72"
+        echo "wait 30"
+        echo "screenshot_tga jkx_ao_turned"
+        echo "wait 10"
+        echo "setviewpos 0 -180 -15 90"
+        echo "wait 30"
+        echo "set r_aoDebug 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_scene"
+        echo "wait 10"
+        # And the rung: off, which rebuilds the targets, and on again.
+        echo "set r_ambientOcclusion 0"
+        echo "wait 60"
+        echo "screenshot_tga jkx_ao_off"
+        echo "wait 10"
+        echo "set r_ambientOcclusion 1"
+        echo "wait 60"
+        echo "screenshot_tga jkx_ao_back"
+        echo "wait 10"
+        echo "setviewpos 0 0 -15 90"
+        echo "set cg_draw2d 1"
+        echo "wait 20"
+    } > "$RUN/base/jkx_ao.cfg"
+
+    INMAP_STEP+=( +exec jkx_ao.cfg +wait 320 )
+fi
+
 if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
     {
         echo "wait 5"
@@ -3524,6 +3617,36 @@ elif [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --fall jkx/alphacut >/dev/null
+
+elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+    # FOUR SOLID WALLS, because occlusion is a statement about geometry and this
+    # room had none standing up in it.
+    #
+    # This is the fixture defect that made the lane green on a picture of
+    # nothing. The default room is a floor, a skybox and open space, and the
+    # shot named jkx_ao_wall - "facing a wall, close enough that it fills the
+    # frame" - was facing a SKY face. Sky writes the far plane, the shader takes
+    # its early branch there and answers one without searching, and so the check
+    # that an unoccluded surface reads exactly one was reading back the constant
+    # the shader had just written. 146944 of 146944 pixels, every run, whatever
+    # the rest of the shader did.
+    #
+    # The corner shot had the same hole from the other side: the floor ran out
+    # at the horizon and the sky began, and a floor that meets the sky has
+    # nothing to be occluded BY. Both frames of the radius pair came back at 253
+    # and the difference between a radius of one and a radius of eight was a
+    # tenth of a level - which reads as "the march finds no horizons" and is
+    # really "there is nothing in this room to find".
+    #
+    # --sky with an ordinary material is the fixture's own trick for this, and
+    # the mirror lane already leans on it: the four quads are built either way,
+    # and whether they are SKY is decided by the material's surfaceparm. So the
+    # same geometry wearing jkx/wall is four walls, a real floor-to-wall
+    # junction all the way round, and a surface the camera can stand square to.
+    python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+        --sky jkx/wall >/dev/null
 
 elif [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
     # The same room with one piece of furniture in it. See the note above
@@ -6963,6 +7086,127 @@ scene copy the liquid shader reads was not rebuilt with it"
             report "the scene did not come back to what it was: switching the \
 three settings off and on again left a different picture"
         fi
+    fi
+fi
+
+# AMBIENT OCCLUSION, and the number the whole technique rests on.
+if [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+    AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+
+    # The renderer said what it was doing, in both states. The second line is
+    # the rung: r_ambientOcclusion decides whether an attachment, a render pass
+    # and a pipeline exist, so changing it rebuilds the targets.
+    require 'ambient occlusion: on, 3 slice(s) of 6 step(s), radius 8'
+    require 'ambient occlusion: off'
+
+    # AN UNOCCLUDED SURFACE READS EXACTLY ONE, at any orientation, and this is
+    # the one check that matters most in this lane.
+    #
+    # It is not a sanity check, it is the property the method is built on: the
+    # slice integral is solved in closed form, so a flat wall with nothing in
+    # front of it has to come out at the top of the range and not near it.
+    # Every mistake this technique invites - a normal that disagrees with the
+    # depth it was derived from, the slice weight left out, a horizon clamped on
+    # the wrong side of the surface - draws a perfectly convincing picture with
+    # dark corners and a floor that is quietly nine tenths lit. The reference
+    # implementation of this algorithm made two of them and both were found on
+    # this number.
+    #
+    # The whole box and not most of it: measured, 146944 of 146944.
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_wall.tga" \
+            0.3,0.3,0.7,0.7 l 254 255 --min 0.999; then
+        report "a flat wall with nothing in front of it does not read one: the \
+occlusion integral is biased, and a biased visibility term darkens everything \
+in the game by a little rather than corners by a lot"
+    fi
+
+    # AND A CORNER DOES NOT. The same room from the same place with the radius
+    # shrunk to a pixel or two is the reference, which is a better one than
+    # another view would be: identical geometry, identical camera, one number
+    # changed.
+    #
+    # Measured, 7.07 levels darker over the box - and the mean is the weakest of
+    # the three statements below, because most of the box is open wall and the
+    # term is right to leave it alone. It is here for the case the other two
+    # cannot see: a term that darkened the corners correctly AND everything else
+    # slightly would satisfy both of them.
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+            "$AO_SHOTS/jkx_ao_tiny.tga" 0.25,0.25,0.75,0.75 l --max -3; then
+        report "the occlusion term at the working radius is no darker than the \
+same frame with the radius shrunk to a pixel, so the march is finding no \
+horizons and the term is one everywhere"
+    fi
+
+    # AND IT IS DARK WHERE THE ROOM FOLDS, not dim over the whole picture.
+    #
+    # A twentieth of this box is below three quarters of the range, and that is
+    # the room's own shape: the two vertical seams where the far wall meets the
+    # side walls, and the horizontal one where it meets the floor. A term spread
+    # evenly over the frame would pass the mean above and fail here, which is
+    # the point of having both - the first says the picture got darker and this
+    # one says the darkness has edges. Measured, 0.0495.
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+            0.25,0.25,0.75,0.75 l -1 192 --min 0.02; then
+        report "the occlusion term has no deeply occluded pixels anywhere in a \
+frame with three corners across it: it is darkening the picture rather than \
+finding geometry"
+    fi
+
+    # AND THE REFERENCE HAS NONE OF IT. A radius of one world unit cannot reach
+    # past the pixel it started from, so the same frame has to come back open -
+    # and this is the check that the pair above is a pair rather than two
+    # readings of the same thing. Measured, 0.9988 of the box above 240.
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_tiny.tga" \
+            0.25,0.25,0.75,0.75 l 240 256 --min 0.99; then
+        report "with the radius shrunk to one world unit the term is still \
+finding occlusion, so what it is finding is not in the scene: a sample that \
+never leaves its own pixel and a horizon built out of it"
+    fi
+
+    # AND THE SAME SEAM AT THE EDGE OF THE FRAME IS AS DEEP AS IT WAS IN THE
+    # MIDDLE, which is the only check in this lane that can see the slice
+    # weight at all.
+    #
+    # Turning on the spot changes nothing about a world point: the geometry, the
+    # distances and the ray from the eye to that point are what they were, so
+    # the occlusion there is what it was. Everything in the slice geometry that
+    # is measured against the SCREEN instead of across the view ray breaks
+    # exactly this invariance, and breaks it NOWHERE ELSE - at the centre of the
+    # frame the screen plane and the plane across the view ray are the same
+    # plane, so a frame taken looking straight at something cannot tell the two
+    # apart however carefully it is measured.
+    #
+    # That is not a guess. Six mutations were run against this lane at the point
+    # it was written; four were caught by the checks above and two were not, and
+    # both of the two were this: the slice weight deleted, and the slice
+    # direction left in the screen plane. With the direction built as it is now
+    # those two mutations are the same mutation - the screen directions all have
+    # the same length, so dropping the projection makes the weight a constant -
+    # and this shot is what sees it. Measured, 0.0926 against 0.0711.
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_turned.tga" \
+            0.06,0.35,0.14,0.75 l -1 160 --min 0.08; then
+        report "the seam eight hundredths of the way across the frame is not as \
+deeply occluded as the same seam was in the middle of it, so the slices are \
+being turned evenly in the screen plane rather than about the view ray and the \
+term is weakest where the frame is widest"
+    fi
+
+    # The same statement as a level rather than as a count, because the two fail
+    # differently: the count above is about the deepest part of the seam and
+    # this is about the whole of it. Measured, 24.10 levels darker.
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_turned.tga" \
+            "$AO_SHOTS/jkx_ao_tiny.tga" 0.06,0.35,0.14,0.75 l --max -23; then
+        report "the corner seam at the edge of the frame is lighter than it was \
+in the middle of it: the slice geometry is measured in the screen plane"
+    fi
+
+    # And it came back. The rung rebuilds the targets, so the frame after it
+    # has to be the frame before it - same instrument and same reason as every
+    # other rung on this ladder.
+    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/jkx_ao_back.tga" \
+            "$AO_SHOTS/jkx_ao_scene.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
+        report "turning ambient occlusion off and on again did not come back to \
+the frame it was on before"
     fi
 fi
 

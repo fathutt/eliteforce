@@ -765,6 +765,13 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      - name: Ambient occlusion, and an unoccluded surface reads one
+        env:
+          JKX_SMOKE_AO: '1'
+          JKX_SMOKE_DISPLAY: ':104'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       - name: Vsync changed without a restart
         env:
           JKX_SMOKE_VSYNC: '1'

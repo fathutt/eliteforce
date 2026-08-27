@@ -60,6 +60,7 @@ PAIRS = {
     "smokevidrestart":      "The renderer torn down and rebuilt",
     "smokebloom":           "Bloom switched on without a restart",
     "smokescene":           "The scene attachments switched without a restart",
+    "smokeao":              "Ambient occlusion, and an unoccluded surface reads one",
     "smokevsync":           "Vsync changed without a restart",
     "smokeresize":          "The window resized without a restart",
     "smokemsaa":            "The sample count changed without a restart",

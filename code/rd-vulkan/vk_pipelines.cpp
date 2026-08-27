@@ -264,7 +264,15 @@ void vk_create_pipeline_layout( void )
 
         post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         post_range.offset = 0;
-        post_range.size = sizeof( float ) * 2;
+        // EIGHT FLOATS, and it was two.
+        //
+        // The occlusion pass needs the two numbers that turn a depth value back
+        // into a distance, the two that turn a normalised coordinate into an x
+        // and a y at that distance, the radius, the exponent, and the two
+        // counts. A push range is a maximum rather than a requirement, so the
+        // passes that use one float go on using one; the guaranteed minimum is
+        // 128 bytes and this is 32.
+        post_range.size = sizeof( float ) * 8;
 
         desc.pushConstantRangeCount = 1;
         desc.pPushConstantRanges = &post_range;
@@ -1748,6 +1756,28 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "shadow map debug pipeline";
             blend = qfalse;
             break;
+        case 10: // ambient occlusion, from the resolved depth
+            pipeline = &vk.ao_pipeline;
+            fs_module = vk.shaders.ao_fs;
+            renderpass = vk.render_pass.ao;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "ambient occlusion pipeline";
+            blend = qfalse;
+            break;
+        case 11: // the occlusion term, drawn instead of the frame
+            //
+            // Multisampled to match the framebuffer it writes into, exactly as
+            // the tone map's second pass and the shadow map's corner are: it
+            // goes through the pass that loads the frame and stores depth.
+            pipeline = &vk.ao_debug_pipeline;
+            fs_module = vk.shaders.ao_debug_fs;
+            renderpass = vk.render_pass.post_depth;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "ambient occlusion debug pipeline";
+            blend = qfalse;
+            break;
         case 6: // depth resolve
             pipeline = &vk.depth_resolve_pipeline;
             // The one shader in the renderer that knows whether multisampling
@@ -2638,6 +2668,11 @@ void vk_update_post_process_pipelines( void )
         vk_create_post_process_pipeline( 8, glConfig.vidWidth, glConfig.vidHeight );
     }
 
+    if ( vk.aoActive ) {
+        vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 11, glConfig.vidWidth, glConfig.vidHeight );
+    }
+
     // Whether or not r_shadowMapDebug is set, for the same reason the depth
     // resolve is built whether or not soft particles are on: a pipeline that
     // only exists when a cvar was set at launch is a pipeline that is null the
@@ -2698,6 +2733,16 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.depth_resolve_pipeline ) {
         vkDestroyPipeline( vk.device, vk.depth_resolve_pipeline, NULL );
         vk.depth_resolve_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.ao_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.ao_pipeline, NULL );
+        vk.ao_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.ao_debug_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.ao_debug_pipeline, NULL );
+        vk.ao_debug_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.tonemap_pipeline != VK_NULL_HANDLE ) {

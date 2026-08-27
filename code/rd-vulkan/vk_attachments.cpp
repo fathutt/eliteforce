@@ -434,6 +434,24 @@ void vk_create_attachments( void )
                 &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
 
+        // THE OCCLUSION TERM, at full resolution and two channels.
+        //
+        // R16G16 rather than a single channel: the second holds the view-space
+        // distance of the pixel, which the blur needs to tell one surface from
+        // another. Sixteen bits because the first channel is a visibility that
+        // is about to be averaged twenty-five ways and the second is a distance
+        // in world units, and eight bits of either is a banded picture.
+        //
+        // Made when r_ambientOcclusion says so - it is the TARGETS rung - but
+        // its DESCRIPTOR is made always: see the note beside the dynamic glow
+        // descriptors for what happens otherwise.
+        if ( vk.aoActive ) {
+            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R16G16_SFLOAT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.ao.image, &vk.ao.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+        }
+
         // The scene, on its way to one pixel. Transfer both ways because every
         // level after the first is blitted from the level above it.
         if ( vk.tonemapActive ) {
@@ -521,7 +539,10 @@ void vk_create_attachments( void )
         // TRANSIENT and SAMPLED cannot both be asked for: transient says the
         // contents never leave the tile, and sampling is exactly the contents
         // leaving. Soft particles read it, so they take the flag away.
-        const qboolean copyDepth = vk.sceneCopyActive;
+        // sceneDepthActive rather than sceneCopyActive: the sampled depth is
+        // wanted by ambient occlusion as well, and it wants it without the
+        // colour copy beside it.
+        const qboolean copyDepth = vk.sceneDepthActive;
         const qboolean transient = ( copyDepth || ( vk.fboActive && ( vk.bloomActive || vk.dglowActive ) ) ) ? qfalse : qtrue;
 
         create_depth_attachment( glConfig.vidWidth, glConfig.vidHeight, (VkSampleCountFlagBits)vkSamples,
@@ -537,10 +558,11 @@ void vk_create_attachments( void )
 
         // The colour at the same break. Same size rule and the same reason for
         // it: the descriptor is written either way, so an image has to exist,
-        // and one pixel is enough when nothing will read it.
+        // and one pixel is enough when nothing will read it. This one asks the
+        // narrower question - the occlusion pass has no use for the colour.
         create_color_attachment(
-            copyDepth ? glConfig.vidWidth : 1,
-            copyDepth ? glConfig.vidHeight : 1,
+            vk.sceneCopyActive ? glConfig.vidWidth : 1,
+            vk.sceneCopyActive ? glConfig.vidHeight : 1,
             VK_SAMPLE_COUNT_1_BIT, vk.color_format,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &vk.scene_color_image, &vk.scene_color_image_view,
@@ -560,7 +582,7 @@ void vk_create_attachments( void )
     // the chosen format has one, and a view with two aspects is not a legal
     // sampled image - which is a validation error rather than a wrong picture,
     // so it would have been found, but only after the rest was written.
-    if ( vk.sceneCopyActive )
+    if ( vk.sceneDepthActive )
     {
         VkImageViewCreateInfo view_desc;
 
@@ -698,6 +720,13 @@ void vk_destroy_attachments( void )
         vkDestroyImageView(vk.device, vk.scene_color_image_view, NULL);
         vk.scene_color_image = VK_NULL_HANDLE;
         vk.scene_color_image_view = VK_NULL_HANDLE;
+    }
+
+    if (vk.ao.image) {
+        vkDestroyImage(vk.device, vk.ao.image, NULL);
+        vkDestroyImageView(vk.device, vk.ao.image_view, NULL);
+        vk.ao.image = VK_NULL_HANDLE;
+        vk.ao.image_view = VK_NULL_HANDLE;
     }
 
     if (vk.tonemap.lum_image) {

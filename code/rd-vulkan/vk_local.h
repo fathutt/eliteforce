@@ -905,6 +905,14 @@ typedef struct {
 	VkImageView		depth_sample_view;
 	VkDescriptorSet	depth_sample_descriptor;
 
+	// And the RESOLVED depth, which is a different image and a different
+	// question. depth_sample_descriptor points at the depth ATTACHMENT and is
+	// what the resolve pass reads; this points at what the resolve pass wrote -
+	// single-sample, R32_SFLOAT, readable by a plain sampler2D - and is what
+	// everything downstream of the break reads. Ambient occlusion is the first
+	// such reader that is not a generated shader with the uniform set bound.
+	VkDescriptorSet	scene_depth_descriptor;
+
 	// The scene depth once it can be sampled: single-sample R32_SFLOAT, written
 	// by the resolve pass between the opaque surfaces and the transparent ones.
 	// One pixel across when soft particles are off - the descriptor still has to
@@ -1019,6 +1027,19 @@ typedef struct {
 		int				exposure_msec;
 	} tonemap;
 
+	// AMBIENT OCCLUSION, computed from the depth buffer between the opaque
+	// surfaces and the transparent ones.
+	//
+	// Two channels: the visibility in the first and the view-space distance in
+	// the second. The distance rides along because the blur that follows has to
+	// tell one surface from another, and a second texture would mean a second
+	// binding in every set and a second fetch on every tap of a 5x5 kernel.
+	struct {
+		VkImage			image;
+		VkImageView		image_view;
+		VkDescriptorSet	descriptor;
+	} ao;
+
 	// screenmap
 	struct {
 		VkImage			depth_image;
@@ -1064,6 +1085,9 @@ typedef struct {
 		VkRenderPass depth_resolve;
 		VkRenderPass shadow;
 		VkRenderPass tonemap;
+
+		// The occlusion term's own target. See the note beside vk.ao.
+		VkRenderPass ao;
 
 		// Same attachments as main and the same load ops as the refraction
 		// extract - colour and depth both loaded, depth stored. What resumes
@@ -1113,6 +1137,8 @@ typedef struct {
 		VkFramebuffer depth_resolve;
 		VkFramebuffer shadow;
 		VkFramebuffer tonemap;
+
+		VkFramebuffer ao;
 
 		struct {
 			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
@@ -1211,6 +1237,8 @@ typedef struct {
 	// the scene out to vk.tonemap.image; the second is the same module with the
 	// curve switched off, copying it back into the frame.
 	VkPipeline tonemap_pipeline;
+	VkPipeline ao_pipeline;
+	VkPipeline ao_debug_pipeline;
 	VkPipeline tonemap_blend_pipeline;
 
 	// The shadow map drawn into the corner of the frame. Built like the tone
@@ -1302,6 +1330,8 @@ typedef struct {
 
 		VkShaderModule gamma_fs;
 		VkShaderModule tonemap_fs;
+		VkShaderModule ao_fs;
+		VkShaderModule ao_debug_fs;
 		VkShaderModule shadowmap_fs;
 		VkShaderModule gamma_vs;
 
@@ -1400,6 +1430,16 @@ typedef struct {
 	// came back identical, nought pixels apart.
 	qboolean sceneCopyActive;
 
+	// Whether the scene's DEPTH is resolved at that break, which is a wider
+	// question than whether its colour is copied.
+	//
+	// It was the same flag for both, and that was right while soft particles
+	// and liquids were the only things that wanted either. Ambient occlusion
+	// wants the depth and not the colour - and wants it on every view, not only
+	// on views that contain something transparent. So the depth half is its own
+	// answer now, and it is the union: sceneCopyActive or aoActive.
+	qboolean sceneDepthActive;
+
 	// Whether a shadow map exists at all. Not a cvar: it is off when the device
 	// cannot sample a depth image, which is a fact about the machine and not a
 	// preference. See get_shadow_format.
@@ -1409,6 +1449,11 @@ typedef struct {
 	// the curve itself can be switched at any moment, but the image it needs
 	// is an attachment and those are made once.
 	qboolean tonemapActive;
+
+	// Whether the occlusion target and its pass exist. r_ambientOcclusion, on
+	// the TARGETS rung: what it decides is an attachment, a render pass and the
+	// pipeline built against it.
+	qboolean aoActive;
 
 	qboolean	offscreenRender;
 	qboolean	windowAdjusted;
@@ -1560,6 +1605,10 @@ void		vk_set_bloom( void );
 void		vk_set_dynamic_glow( void );
 void		vk_set_shadowmap( void );
 void		vk_set_anisotropy( void );
+void		vk_set_ao( void );
+void		vk_begin_ao_render_pass( void );
+void		vk_ao( void );
+void		vk_ao_debug( void );
 void		vk_destroy_pipelines( qboolean reset );
 void		vk_update_post_process_pipelines( void );
 

@@ -269,6 +269,12 @@ cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
 cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_shadowMapSize;
+cvar_t	*r_ambientOcclusion;
+cvar_t	*r_aoRadius;
+cvar_t	*r_aoStrength;
+cvar_t	*r_aoSlices;
+cvar_t	*r_aoSteps;
+cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
 cvar_t	*r_shadowMapBias;
@@ -1086,6 +1092,54 @@ void R_Register( void )
 		// The range here is what the MENU offers. It is not the clamp: the clamp
 		// is in vk_set_shadowmap, because the console can set any number and the
 		// ceiling belongs to the device rather than to the slider.
+		// AMBIENT OCCLUSION, and there was none before this: the only shading
+		// term in this renderer that answered "how enclosed is this point" was
+		// the occlusion channel of a material's packed texture, which is baked
+		// into the art and absent from most retail materials. See PBR-22.
+		//
+		// TARGETS rung for the switch, because what it decides is an
+		// attachment; the rest are read in the frame and cost nothing to
+		// change.
+		{ &r_ambientOcclusion, "r_ambientOcclusion", "1", CVAR_ARCHIVE_ND,
+			"screen-space ambient occlusion computed from the depth buffer", 0, 1, qtrue },
+
+		// IN WORLD UNITS, and this game's units are not the ones the technique
+		// was published in. A player here is 64 units tall, so a metre is about
+		// twenty-eight of them.
+		//
+		// A quarter of a metre is about seven here, and eight is what the same
+		// question was answered with on the other tree from a list of three -
+		// so it is a value with an opinion behind it rather than a guess, and
+		// it stays until the same eye says otherwise on this one.
+		//
+		// It is a CONTACT radius, and worth knowing as such: at four hundred
+		// units - the far wall of a large room - eight units of world is a band
+		// two pixels deep on the screen. The bench sets its own radius for that
+		// reason and says so; what the default should be is not a question a
+		// check can answer.
+		//
+		// The range goes wide because what looks right is a matter for the eye.
+		{ &r_aoRadius, "r_aoRadius", "8", CVAR_ARCHIVE_ND,
+			"how far, in world units, a surface may be and still occlude", 1, 128, qfalse },
+
+		// The exponent on the finished term. One is the integral as it is and
+		// everything else is taste - which is why it is a separate number from
+		// the radius: one changes what is measured, the other how it is shown.
+		{ &r_aoStrength, "r_aoStrength", "1", CVAR_ARCHIVE_ND,
+			"exponent on the occlusion term; 1 is the integral as computed", 0.1f, 4, qfalse },
+
+		{ &r_aoSlices, "r_aoSlices", "3", CVAR_ARCHIVE_ND,
+			"how many planes the hemisphere is cut into", 1, 16, qtrue },
+		{ &r_aoSteps, "r_aoSteps", "6", CVAR_ARCHIVE_ND,
+			"how many samples along each plane", 1, 32, qtrue },
+
+		// NOT DEBUG CLUTTER, A WAY OF WORKING. A term multiplied into a frame
+		// is a term nobody can read: three of the four wrong places the dynamic
+		// light's colour was put looked entirely convincing in a finished frame
+		// and were obviously wrong on their own.
+		{ &r_aoDebug, "r_aoDebug", "0", CVAR_CHEAT,
+			"draw the occlusion term instead of the frame", 0, 1, qtrue },
+
 		{ &r_shadowMapSize, "r_shadowMapSize", "1024", CVAR_ARCHIVE_ND,
 			"resolution of the shadow map, one side in pixels",
 			256, 4096, qtrue },
@@ -1781,6 +1835,7 @@ void R_Register( void )
 	r_softParticles->modified = qfalse;
 	r_liquids->modified = qfalse;
 	r_shadowMapSize->modified = qfalse;
+	r_ambientOcclusion->modified = qfalse;
 	r_ext_supersample->modified = qfalse;
 	r_renderScale->modified = qfalse;
 	r_renderWidth->modified = qfalse;
