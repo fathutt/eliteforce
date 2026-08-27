@@ -999,20 +999,19 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	window.api = windowDesc->api;
 
 #if defined(_WIN32)
-	SDL_SysWMinfo info;
-	SDL_VERSION(&info.version);
-
-	if ( SDL_GetWindowWMInfo(screen, &info) )
-	{
-		switch(info.subsystem) {
-			case SDL_SYSWM_WINDOWS:
-				window.handle = info.info.win.window;
-				break;
-
-			default:
-				break;
-		}
-	}
+	// THE NATIVE HANDLE IS A WINDOW PROPERTY NOW.
+	//
+	// SDL2 answered this with SDL_SysWMinfo: a versioned struct, a union of
+	// every platform's handle and a subsystem tag to say which arm was live.
+	// SDL3 removed the whole mechanism - header, struct, tag and call - and
+	// replaced it with named properties on the window, so there is one lookup
+	// and no union to get wrong.
+	//
+	// NULL is a legitimate answer and is what the field already held: only a
+	// renderer that wants to make a D3D context off our window ever reads it,
+	// and neither of ours does.
+	window.handle = SDL_GetPointerProperty( SDL_GetWindowProperties( screen ),
+		SDL_PROP_WINDOW_WIN32_HWND_POINTER, NULL );
 #endif
 
 	return window;
@@ -1066,28 +1065,20 @@ void WIN_SetGamma( glconfig_t *glConfig, byte red[256], byte green[256], byte bl
 		table[2][i] = ( ( ( Uint16 ) blue[i] ) << 8 ) | blue[i];
 	}
 
-#if defined(_WIN32)
-	// Win2K and newer put this odd restriction on gamma ramps...
-	{
-		OSVERSIONINFO	vinfo;
-
-		vinfo.dwOSVersionInfoSize = sizeof( vinfo );
-		GetVersionEx( &vinfo );
-		if( vinfo.dwMajorVersion >= 5 && vinfo.dwPlatformId == VER_PLATFORM_WIN32_NT )
-		{
-			Com_DPrintf( "performing gamma clamp.\n" );
-			for( j = 0 ; j < 3 ; j++ )
-			{
-				for( i = 0 ; i < 128 ; i++ )
-				{
-					table[j][i] = Q_min(table[j][i], (128 + i) << 8);
-				}
-
-				table[j][127] = Q_min(table[j][127], 254 << 8);
-			}
-		}
-	}
-#endif
+	// THE WINDOWS 2000 GAMMA CLAMP USED TO BE HERE, and it is gone with the
+	// ramp it was clamping.
+	//
+	// It asked GetVersionEx whether this was NT 5 or newer and, if so, held the
+	// lower half of the ramp down - a restriction that Windows put on ramps
+	// twenty-five years ago. There is no ramp any more: SDL3 removed the call,
+	// deviceSupportsGamma is false, and this function returns above. Keeping a
+	// version check on a deprecated API to condition an unreachable loop is
+	// three kinds of dead at once.
+	//
+	// It also compiled only by accident. GetVersionEx and OSVERSIONINFO come
+	// from windows.h, which nothing here includes - SDL_syswm.h used to drag it
+	// in, and that header went out with SDL2. That is how this file broke the
+	// MSVC build while every local sweep stayed green.
 
 	// enforce constantly increasing
 	for (j = 0; j < 3; j++)
