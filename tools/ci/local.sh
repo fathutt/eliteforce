@@ -119,9 +119,26 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # So: "local.sh" runs the lanes, "local.sh full" runs everything, and the rule
 # is the same one as for bundles - full before anything is called verified, and
 # before a large theme is closed.
-BUILD_STAGES=( windows sanitizers debug smokesan )
+# WINDOWS IS NOT AN EXTRA, AND IT COST A RED CI TO LEARN THAT.
+#
+# This list is what a bare `local.sh` does NOT run - `full` adds it. windows sat
+# here, so a sweep that reported eighty-six stages green had compiled Linux
+# eighty-six times and Windows zero times. The SDL3 migration went out on two
+# such sweeps and broke the MSVC build in the one file nothing here had looked
+# at: SDL_SysWMinfo and SDL_GetWindowWMInfo are gone in SDL3, and the Win2K
+# gamma clamp beside them had been compiling only because SDL_syswm.h dragged
+# windows.h in behind it.
+#
+# The cross-build takes eight minutes and compiles every #ifdef _WIN32 branch in
+# the tree. That is cheap next to finding out from a person that the artifact
+# they downloaded does not exist, so it runs by default now.
+#
+# The three below stay opt-in for their own reasons: the sanitizers multiply a
+# lane's time by four, debug is a second full build of the same sources, and
+# smokesan needs the sanitized build to exist first.
+BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
