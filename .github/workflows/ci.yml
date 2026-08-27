@@ -999,6 +999,24 @@ jobs:
           JKX_SMOKE_DISPLAY: ':79'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The two controls for the pair above. The first says the loose file wins
+      # for being loose and not for being named later - it is called aa_ here,
+      # and it still wins. The second exchanges the two loose names and expects
+      # the winner to follow the name. Without them the rule is a coincidence
+      # somebody wrote down, and a sort that reached across search paths got
+      # past every other lane in the sweep.
+      - name: A loose material named to sort first still beats a pk3
+        env:
+          JKX_SMOKE_OVERRIDE: 'early'
+          JKX_SMOKE_DISPLAY: ':78'
+        run: bash tools/verify/smoke_headless.sh build
+
+      - name: The same two loose materials with their names exchanged
+        env:
+          JKX_SMOKE_OVERRIDE: 'swapped'
+          JKX_SMOKE_DISPLAY: ':77'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A normal map named after the albedo rather than by the material. The
       # renderer strips the extension off a stage's own image, appends _n and
       # seven other suffixes in turn and takes the first that loads - which is

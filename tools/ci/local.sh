@@ -121,7 +121,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # before a large theme is closed.
 BUILD_STAGES=( windows sanitizers debug smokesan )
 
-LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -345,6 +345,7 @@ fi
 
 configure() {
     local dir="$1"; shift
+
     # A CACHE THAT DOES NOT MATCH WHAT WE ARE ASKING FOR IS THROWN AWAY.
     #
     # CMakeCache.txt records the source directory and the generator it was made
@@ -2097,7 +2098,7 @@ stage_smokesuffixnone() {
 #
 # Measured, in four runs of which these two are the guards: a loose file beats
 # one inside a pk3 whatever either is called, and between two loose files the
-# EARLIER name wins. The other two runs are the controls - JKX_SMOKE_OVERRIDE
+# LATER name wins. The other two runs are the controls - JKX_SMOKE_OVERRIDE
 # takes early, late, loose and swapped - and their results are written in the
 # comment beside the fixture.
 stage_smokeoverride() {
@@ -2109,6 +2110,34 @@ stage_smokeoverride() {
 stage_smokeoverrideloose() {
     JKX_SMOKE_OVERRIDE=loose \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDELOOSE_DISPLAY:-:79}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# THE TWO CONTROLS, PROMOTED TO LANES.
+#
+# They were run by hand when the rule was first measured and then left out of
+# the sweep, which is the same as not having them: a rule with no control is a
+# coincidence somebody wrote down. Both earned their place the day the file
+# list learned to sort itself -
+#
+#   early    caught the sort reaching across search paths, where it turned "a
+#            loose file beats a pk3" into "whichever is named later wins" and
+#            would have stopped a base/shaders override from reaching a retail
+#            install depending on what it was called;
+#
+#   swapped  is what says the loose-versus-loose answer follows the NAME rather
+#            than which of the two files happened to be written first.
+#
+# Two minutes between them.
+stage_smokeoverrideearly() {
+    JKX_SMOKE_OVERRIDE=early \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDEEARLY_DISPLAY:-:78}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokeoverrideswapped() {
+    JKX_SMOKE_OVERRIDE=swapped \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDESWAPPED_DISPLAY:-:77}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

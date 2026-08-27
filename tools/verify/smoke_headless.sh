@@ -253,15 +253,25 @@ fi
 #
 #   late     the loose file won
 #   early    the loose file won again, so the archive loses whatever it is called
-#   loose    the EARLIER name won
+#   loose    the LATER name won
 #   swapped  the names exchanged, and the winner followed the name - so it is
 #            the alphabet and not which file happened to be written first
 #
-# The rule, then: a loose file beats a pk3; between two loose files the earlier
+# The rule, then: a loose file beats a pk3; between two loose files the later
 # name wins. Our materials are named jkx_*, which beats every retail pk3 and
-# loses to a mod a player deliberately named to sort before it. That last part
-# is a choice and not an accident: a player who installs a sky mod should get
-# the sky he installed.
+# loses to a mod a player deliberately named to sort after it. That last part is
+# a choice and not an accident: a player who installs a sky mod should get the
+# sky he installed, and every Quake mod ever written expects to win by being
+# called zz-something.
+#
+# THE THIRD LINE USED TO SAY EARLIER. It was measured and it was true here and
+# false on other hardware, because the answer came out of the file system rather
+# than out of this engine: FS_ListFilteredFiles handed a directory's own order
+# straight through and ScanAndLoadShaderFiles reads the list backwards. Each
+# search path sorts its own files by name now - see FS_SortFileList - so two
+# loose files in one directory have an order this engine chose. Which of a mod
+# directory, a pk3 and a loose file wins is still the order of the search paths
+# and is not touched by any of this.
 if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
     mkdir -p "$RUN/pk3src/shaders" "$RUN/base/shaders"
 
@@ -279,8 +289,8 @@ EOS
         mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/mm_first.shader"
     elif [ "$JKX_SMOKE_OVERRIDE" = "swapped" ]; then
         # The control for the case above: the same two files, the names
-        # exchanged. Without it "the earlier name wins" is indistinguishable
-        # from "whichever one I happened to write first wins".
+        # exchanged. Without it "the later name wins" is indistinguishable from
+        # "whichever one I happened to write first wins".
         mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/zz_first.shader"
     else
         python3 "$HERE/make_pk3.py" "$RUN/pk3src" "$RUN/pk3src/jkx_override.pk3" >/dev/null
@@ -7277,7 +7287,14 @@ facing away from the view, or it is being clipped to almost nothing"
 
     require 'character: outfit is torso_a1 and lower_a1'
     require 'character: colour is 69 109 255'
-    require 'character: hilt is jkx_hidden'
+    # THE FIRST HILT IS THE FIRST HILT OF THE FIRST FILE, and it says so now.
+    #
+    # This wanted jkx_hidden, which is the first hilt of jkx_b.sab - and it
+    # passed because the file system happened to hand jkx_b.sab over before
+    # jkx_a.sab. FS_ListFilteredFiles sorts its answer now, so the hilts are in
+    # the order their files are named and the first one is jkx_plain. Neither
+    # answer was wrong about the click; the old one was an accident of the disk.
+    require 'character: hilt is jkx_plain'
     # The CLIENT's line, not the game module's. That one is said when a blade
     # in somebody's hand is repainted out in the world, and there is no game
     # running here - this screen is reachable from the front menu.
@@ -7948,12 +7965,36 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
             report "both definitions of one material are on screen at once, or neither is - the experiment measured nothing"
         fi
 
-        # THE RULE, asserted rather than only printed. Measured: a loose file
-        # beats one inside an archive whatever either is called, and between two
-        # loose files the one whose name sorts LATER wins. Both halves matter to
-        # us - the first says our override reaches a retail install at all, the
+        # THE RULE, asserted rather than only printed. A loose file beats one
+        # inside an archive whatever either is called, and between two loose
+        # files the one whose name sorts LATER wins. Both halves matter to us -
+        # the first says our override reaches a retail install at all, the
         # second says what to call it so a player's mod does not quietly take it
         # back.
+        #
+        # THE SECOND HALF USED TO SAY EARLIER, and that is worth writing down
+        # rather than quietly editing. It was measured, twice, and it was true
+        # of the machine it was measured on: FS_ListFilteredFiles handed back
+        # whatever order the file system gave it, ScanAndLoadShaderFiles
+        # reverses that and takes the first match, so the winner was whichever
+        # file the directory happened to yield last. A full sweep on other
+        # hardware reported the opposite and it was recorded as a flake.
+        #
+        # It was not a flake, it was the rule having no author. Each search path
+        # sorts its own files by name now - FS_SortFileList - so between two
+        # loose files in one directory the later NAME wins, on every machine.
+        # That is the convention every Quake mod has been written against for
+        # twenty-five years: a mod called zz_ beats what shipped. Ours are jkx_,
+        # which loses to a mod somebody deliberately named to win.
+        #
+        # THE FIRST HALF IS NOT DECIDED BY THE ALPHABET AT ALL, and the "early"
+        # case is what proves it: a loose file called aa_ still beats a material
+        # inside a pk3. That is the order of the search paths, which is authored
+        # - a mod directory, a numbered archive, then the game directory itself
+        # - and the sort deliberately does not reach across it. A first attempt
+        # sorted the whole list at once, and this case caught it: the pk3 won,
+        # and an override in base/shaders would have stopped reaching a retail
+        # install depending on what it was called.
         case "$JKX_SMOKE_OVERRIDE" in
             early|late)
                 if [ "$BLUE" != "yes" ]; then
@@ -7961,15 +8002,21 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
                 fi
                 ;;
             loose)
-                # Measured: the EARLIER name wins. Written as an expectation so
-                # that a change in the filesystem layer says so here instead of
-                # in somebody's game a year later.
-                if [ "$RED" != "yes" ]; then
-                    report "between two loose files the later name won; it was the earlier one when this rule was measured, and our materials are named on that"
+                # The LATER name wins: mm_first is red and zz_second is blue, so
+                # blue is the answer. Written as an expectation so that a change
+                # in the filesystem layer says so here instead of in somebody's
+                # game a year later.
+                if [ "$BLUE" != "yes" ]; then
+                    report "between two loose files the earlier name won; it is the later one that should, and our materials are named on that"
                 fi
                 ;;
             swapped)
-                if [ "$BLUE" != "yes" ]; then
+                # The names exchanged: red is zz_first now and blue is
+                # aa_override, so RED is the answer if - and only if - the
+                # alphabet is what decides. If blue won here it would mean the
+                # case above measured nothing but the order the two files were
+                # written in.
+                if [ "$RED" != "yes" ]; then
                     report "with the two loose names exchanged the winner did not follow the name, so what decides between two loose files is not the alphabet"
                 fi
                 ;;

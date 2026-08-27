@@ -2080,6 +2080,56 @@ static int FS_AddFileToList( char *name, char *list[MAX_FOUND_FILES], int nfiles
 
 /*
 ===============
+FS_SortFileList
+
+Puts list[from..to-1] in case-insensitive name order.
+
+A DIRECTORY IS NOT AN ORDER, and this is where that gets fixed.
+
+Sys_ListFiles hands back whatever the file system felt like: the same install
+gives one order on ext4 and another on NTFS, and writing one more file can put
+it anywhere in the list. Everything that reads a file list as if it were an
+order was therefore reading the disk's mood - the character screen's heads,
+torsos and outfits are numbered by it, the hilt list is, the tier hub's missions
+are, the list of saves is. So the same game on two machines had its rows in
+different places, and installing one skin could renumber rows a person had
+learned. Measured on the same fixture: torso_a1 before torso_b1 in a sandbox and
+after it on hardware, and both runs were right about everything except the
+order.
+
+Case-insensitively, because names in this game's data are written both ways and
+a player does not think of "Blue" and "blue" as being in different halves of a
+list.
+
+ONE SEARCH PATH AT A TIME - see the caller. The order BETWEEN search paths is
+authored (a mod directory, a numbered pk3) and must survive; only the order
+inside one of them was ever an accident.
+
+An insertion sort rather than qsort, and the reason is the comparison: qsort's
+takes two pointers and can only reach a free function, which here would mean a
+file-static or a lambda that cannot capture. The blocks are tens of entries at
+their largest - a full install's maps directory is the biggest and it is
+hundreds - so the difference is not measurable and the code is one loop.
+===============
+*/
+static void FS_SortFileList( char **list, int from, int to ) {
+	int		i;
+
+	for ( i = from + 1 ; i < to ; i++ ) {
+		char	*hold = list[i];
+		int		j = i - 1;
+
+		while ( j >= from && Q_stricmp( list[j], hold ) > 0 ) {
+			list[j + 1] = list[j];
+			j--;
+		}
+
+		list[j + 1] = hold;
+	}
+}
+
+/*
+===============
 FS_ListFilteredFiles
 
 Returns a uniqued list of files that match the given criteria
@@ -2121,6 +2171,13 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 	// search through the path, one element at a time, adding to list
 	//
 	for (search = fs_searchpaths ; search ; search = search->next) {
+		// WHERE THIS SEARCH PATH'S OWN ANSWER STARTS. Sorted on the way out of
+		// the loop, so that each pk3 and each directory contributes its files
+		// in name order while the order of the search paths themselves - which
+		// is what says a mod beats base, and a loose file beats an archive -
+		// is left exactly as it was.
+		int blockStart = nfiles;
+
 		// is the element a pak file?
 		if (search->pack) {
 			// look through all the pak file elements
@@ -2181,6 +2238,8 @@ char **FS_ListFilteredFiles( const char *path, const char *extension, char *filt
 			}
 			Sys_FreeFileList( sysFiles );
 		}
+
+		FS_SortFileList( list, blockStart, nfiles );
 	}
 
 	// return a copy of the list

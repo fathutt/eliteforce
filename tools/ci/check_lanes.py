@@ -84,6 +84,8 @@ PAIRS = {
     "smokenomanifest":      "An install missing all of them",
     "smokeoverride":        "A material shipped loose beats one inside a pk3",
     "smokeoverrideloose":   "Between two loose materials, which name wins",
+    "smokeoverrideearly":   "A loose material named to sort first still beats a pk3",
+    "smokeoverrideswapped": "The same two loose materials with their names exchanged",
     "smokesuffixmap":       "A normal map found by the name of its albedo",
     "smokesuffixnone":      "The same fixture with no such file to find",
     "smokegoggles":         "The light amplification goggles",
