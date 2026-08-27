@@ -1561,13 +1561,20 @@ void R_Register( void )
 		{ &r_presentBits, "r_presentBits", "24", CVAR_ARCHIVE_ND | CVAR_LATCH,
 			"Select color bits used for presentation surfaces",
 			16, 30, qtrue },
-		{ &r_bloom, "r_bloom", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "Enable bloom effect", 0, 1, qtrue },
-		{ &r_bloom_threshold, "r_bloom_threshold", "0.05", CVAR_ARCHIVE_ND | CVAR_LATCH,
+		// NOT LATCHED ANY MORE, the three of them. See the bloom block in
+		// RE_BeginFrame: what switching bloom on needs is the attachments, the
+		// render passes that name them and the pipelines built against those
+		// passes - the same three dynamic glow needs, and the same rung. It
+		// cost a video restart, which is the device destroyed and rebuilt,
+		// every texture re-uploaded, the interface and the client game torn
+		// down and the level reloaded, to turn on a blur.
+		{ &r_bloom, "r_bloom", "0", CVAR_ARCHIVE_ND, "Enable bloom effect", 0, 1, qtrue },
+		{ &r_bloom_threshold, "r_bloom_threshold", "0.05", CVAR_ARCHIVE_ND,
 			"Color level to extract to bloom texture, default is 0.05",
 			0.01f, 1, qfalse },
 		{ &r_bloom_threshold_mode, "r_bloom_threshold_mode", "0", CVAR_ARCHIVE_ND,
 			"Color extraction mode:\n 0: (r|g|b) >= threshold\n 1: (r + g + b ) / 3 >= threshold\n 2: luma(r, g, b) >= threshold" },
-		{ &r_bloom_intensity, "r_bloom_intensity", "0.15", CVAR_ARCHIVE_ND | CVAR_LATCH,
+		{ &r_bloom_intensity, "r_bloom_intensity", "0.15", CVAR_ARCHIVE_ND,
 			"Final bloom blend factor, default is 0.15",
 			0.01f, 2, qfalse },
 		{ &r_bloom_modulate, "r_bloom_modulate", "0", CVAR_ARCHIVE_ND,
@@ -1740,6 +1747,9 @@ void R_Register( void )
 	r_customheightRenderer->modified = qfalse;
 	r_device->modified = qfalse;
 	r_ext_multisample->modified = qfalse;
+	r_bloom->modified = qfalse;
+	r_bloom_threshold->modified = qfalse;
+	r_bloom_intensity->modified = qfalse;
 	r_picmip->modified = qfalse;
 	r_texturebits->modified = qfalse;
 	r_ext_compressed_textures->modified = qfalse;

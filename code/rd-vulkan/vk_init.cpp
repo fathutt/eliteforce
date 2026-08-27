@@ -77,6 +77,21 @@ void vk_set_multisample( void )
 // units cannot do dynamic glow, and the answer to the cvar is no whatever the
 // player asked for. Saying which of the two decided it is the difference
 // between "the setting did not work" and "this device cannot".
+// The bloom chain, same shape and same rung as the two beside it.
+//
+// vk.bloomActive decides whether a family of attachments exists - the extract
+// target and the blur chain - and therefore whether the render passes that name
+// them and the pipelines built against those passes exist. Turning it on with
+// nothing rebuilt is a set of render passes referring to attachments that were
+// never created, which is why this is followed by vk_restart_swapchain and not
+// by nothing.
+void vk_set_bloom( void )
+{
+	vk.bloomActive = r_bloom->integer ? qtrue : qfalse;
+
+	CL_RefPrintf( PRINT_ALL, "bloom: %s\n", vk.bloomActive ? "on" : "off" );
+}
+
 void vk_set_dynamic_glow( void )
 {
 	const qboolean wanted = r_DynamicGlow->integer ? qtrue : qfalse;
@@ -1040,9 +1055,7 @@ void vk_initialize( void )
 			(int)vk.maxAnisotropy );
 	}
 		
-	// Bloom
-	if ( r_bloom->integer )
-		vk.bloomActive = qtrue;
+	vk_set_bloom();
 
 	// Dynamic glow
 	vk_set_dynamic_glow();

@@ -712,6 +712,29 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		vk_restart_swapchain( __func__ );
 	}
 
+	// Bloom, which is the same rung again and used to be latched.
+	//
+	// It cost a vid_restart - the device destroyed and rebuilt, every texture
+	// re-uploaded, the interface and the client game torn down and the level
+	// reloaded - to switch on a blur chain. What it actually needs is the same
+	// three things dynamic glow needs: the attachments, the render passes that
+	// name them and the pipelines built against those passes.
+	//
+	// r_bloom_threshold and r_bloom_intensity go with it. They are read where a
+	// pipeline is created - vk_pipelines.cpp bakes them into the extract and
+	// blend stages - so they are the same rung and not a cheaper one, and
+	// leaving them latched while r_bloom was not would have been the worst of
+	// both: two settings for one effect, applying at different moments.
+	if ( r_bloom->modified || r_bloom_threshold->modified
+		|| r_bloom_intensity->modified ) {
+		r_bloom->modified = qfalse;
+		r_bloom_threshold->modified = qfalse;
+		r_bloom_intensity->modified = qfalse;
+
+		vk_set_bloom();
+		vk_restart_swapchain( __func__ );
+	}
+
 	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
 	//
 	// The four above change the shape of the render target or the contents of a

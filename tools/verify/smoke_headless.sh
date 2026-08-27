@@ -1109,6 +1109,44 @@ if [ "${JKX_SMOKE_DGLOW:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_dglow.cfg +wait 70 )
 fi
 
+# Bloom switched on and off in a running game, which used to cost a video
+# restart.
+#
+# The same rung as dynamic glow above and for the same reason: r_bloom decides
+# whether the extract target and the blur chain exist, and therefore whether the
+# render passes naming them and the pipelines built against those passes exist.
+# It was latched, so turning a blur on destroyed the device, re-uploaded every
+# texture and reloaded the level.
+#
+# The observable is the renderer's own line, printed once per initialisation.
+# A picture would be better and cannot be had here: the fixture is lit flat and
+# well under one, so nothing in it crosses the extract threshold and the blur
+# chain is a black image blurred into nothing - which is what it also looks like
+# when the setting never arrived. The threshold is moved as well, to a value the
+# fixture DOES cross, so the second half of the lane is a picture after all.
+#
+# On, then a threshold that catches something, then back to off, so the run ends
+# where every other lane's does.
+if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
+    {
+        echo "wait 5"
+        echo "screenshot_tga jkx_bloom_off"
+        echo "wait 5"
+        echo "set r_bloom 1"
+        echo "wait 20"
+        echo "set r_bloom_threshold 0.02"
+        echo "set r_bloom_intensity 2"
+        echo "wait 20"
+        echo "screenshot_tga jkx_bloom_on"
+        echo "wait 5"
+        echo "set r_bloom 0"
+        echo "wait 20"
+        echo "wait 5"
+    } > "$RUN/base/jkx_bloom.cfg"
+
+    INMAP_STEP+=( +exec jkx_bloom.cfg +wait 90 )
+fi
+
 # The same scene twice, with the fade off and on.
 #
 # r_softParticles itself is latched - it decides whether the depth attachment
@@ -6162,6 +6200,45 @@ vk.dglowActive, so a change that does not rebuild them changes nothing"
     if [ "$off" -lt 2 ]; then
         report "\"dynamic glow: off\" was reported $off time(s) and should be \
 twice - once at startup and once on the way back"
+    fi
+fi
+
+if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
+    require 'Wrote screenshots/jkx_bloom_off.tga'
+    require 'Wrote screenshots/jkx_bloom_on.tga'
+
+    bloom_on=$( grep -c 'bloom: on' "$RUN/run.log" || true )
+    bloom_off=$( grep -c 'bloom: off' "$RUN/run.log" || true )
+
+    if [ "$bloom_on" -lt 1 ]; then
+        report "r_bloom 1 did not reach the renderer: no run reported \
+\"bloom: on\". The attachments the bloom passes name are created from \
+vk.bloomActive, so a change that does not rebuild them changes nothing"
+    fi
+
+    if [ "$bloom_off" -lt 2 ]; then
+        report "\"bloom: off\" was reported $bloom_off time(s) and should be \
+twice - once at startup and once on the way back"
+    fi
+
+    # AND THE PICTURE, because a line in a log is what the renderer THINKS.
+    #
+    # With the threshold down at 0.02 and the intensity at 2 the fixture's own
+    # brightness clears the extract, so the frame with bloom on has to differ
+    # from the frame without it. No restart happened between the two - if one
+    # had, this lane would have gone through vid_restart and measured nothing
+    # about the rung it exists for.
+    bloomshots="$RUN/home/$HOME_DATA_NAME/screenshots"
+
+    if [ -f "$bloomshots/jkx_bloom_off.tga" ] && [ -f "$bloomshots/jkx_bloom_on.tga" ]; then
+        # Brighter, so the bound is negative: --min is how much DARKER the
+        # second frame has to be, and bloom adds light. The middle of the frame
+        # rather than the whole of it, because the head-up display is in the
+        # corners and does not go through the blur.
+        if ! python3 "$HERE/tga_mean_delta.py" "$bloomshots/jkx_bloom_off.tga" \
+                "$bloomshots/jkx_bloom_on.tga" 0.3,0.3,0.7,0.7 l --max -0.5; then
+            report "bloom on and bloom off produced the same picture in the middle of the frame"
+        fi
     fi
 fi
 

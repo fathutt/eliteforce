@@ -996,11 +996,19 @@ void vk_init_descriptors( void ) {
 		if ( vk.tonemapActive )
 			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
 
-		// bloom images
-		if ( vk.bloomActive ) {
-			for ( i = 0; i < ARRAY_LEN( vk.bloom_image_descriptor ); i++ )
-				VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.bloom_image_descriptor[i] ) );
-		}
+		// bloom images - ALLOCATED WHETHER OR NOT IT IS ON, for the reason
+		// spelled out about dynamic glow directly below.
+		//
+		// The same defect, found the same way, one lane later: r_bloom stopped
+		// being latched, the bloom lane switched it on in a running game, and
+		// the engine died on the first frame afterwards. This function runs
+		// once from vk_initialize and vk_restart_swapchain does not call it, so
+		// "is bloom on" was frozen at start-up and the descriptors it needs
+		// stayed VK_NULL_HANDLE.
+		//
+		// Eleven sets out of a pool that holds thousands.
+		for ( i = 0; i < ARRAY_LEN( vk.bloom_image_descriptor ); i++ )
+			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.bloom_image_descriptor[i] ) );
 
 		// dglow images - ALLOCATED WHETHER OR NOT IT IS ON.
 		//

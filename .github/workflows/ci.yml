@@ -746,6 +746,13 @@ jobs:
       # resize lane on four separate quantities derived from a window size
       # nothing recomputed, the MSAA lane on a CVAR_LATCH in a second
       # registration site.
+      - name: Bloom switched on without a restart
+        env:
+          JKX_SMOKE_BLOOM: '1'
+          JKX_SMOKE_DISPLAY: ':102'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       - name: Vsync changed without a restart
         env:
           JKX_SMOKE_VSYNC: '1'
