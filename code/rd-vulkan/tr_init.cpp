@@ -1369,7 +1369,10 @@ void R_Register( void )
 			"fill the depth buffer with opaque geometry before shading it" },
 		// Latched: it decides whether the depth attachment is copyable and how big
 		// the copy is, and both are settled when the attachments are created.
-		{ &r_softParticles, "r_softParticles", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
+		// NOT LATCHED ANY MORE. See the scene block in RE_BeginFrame: what it
+		// decides is whether an attachment exists, which is the TARGETS rung
+		// and not a reason to rebuild the device.
+		{ &r_softParticles, "r_softParticles", "1", CVAR_ARCHIVE_ND,
 			"fade transparent surfaces out where they meet solid geometry" },
 		{ &r_softParticleScale, "r_softParticleScale", "32", CVAR_ARCHIVE_ND,
 			"how many units ahead of solid geometry a transparent surface starts fading",
@@ -1396,9 +1399,7 @@ void R_Register( void )
 		// its refraction and its shore foam. Turning this on in a session that
 		// started without it gives water with a wave normal and nothing else.
 		{ &r_liquids, "r_liquids", "1", CVAR_ARCHIVE_ND,
-			"shade water, slime and lava surfaces as liquids (the scene copy is "
-			"reserved at start-up, so switching this on mid-session gives a "
-			"surface with no body)" },
+			"shade water, slime and lava surfaces as liquids" },
 		{ &r_liquidWaveScale, "r_liquidWaveScale", "96", CVAR_ARCHIVE_ND,
 			"how many world units across one wave is",
 			1, 4096, qfalse },
@@ -1613,7 +1614,7 @@ void R_Register( void )
 		// just started with - which on the first run of the picmip lane happened
 		// before the map even loaded, and reloaded the nine images that existed at
 		// that point for nothing.
-		{ &r_refraction, "r_refraction", "1", CVAR_ARCHIVE | CVAR_LATCH,
+		{ &r_refraction, "r_refraction", "1", CVAR_ARCHIVE,
 			"Screen-space refraction for distorting surfaces",
 			0, 1, qtrue },
 		{ &r_refractionScale, "r_refractionScale", "1", CVAR_ARCHIVE,
@@ -1748,6 +1749,9 @@ void R_Register( void )
 	r_device->modified = qfalse;
 	r_ext_multisample->modified = qfalse;
 	r_bloom->modified = qfalse;
+	r_refraction->modified = qfalse;
+	r_softParticles->modified = qfalse;
+	r_liquids->modified = qfalse;
 	r_bloom_threshold->modified = qfalse;
 	r_bloom_intensity->modified = qfalse;
 	r_picmip->modified = qfalse;

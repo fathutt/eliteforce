@@ -138,7 +138,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -1621,6 +1621,22 @@ stage_smokevidrestart() {
 stage_smokebloom() {
     JKX_SMOKE_BLOOM=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_BLOOM_DISPLAY:-:102}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# The scene's own attachments, switched in a running game.
+#
+# r_refraction and r_softParticles were latched and r_liquids was not, which was
+# the worse of the two states: turning liquids on in a session that started
+# without them gave water with no body, and the cvar's description said so
+# instead of the code fixing it.
+#
+# The fixture has a pool, so this lane has a picture as well as the renderer's
+# own line at each of the four states it walks through - and it walks back, so
+# that a rung which rebuilds the targets and does not put them back is caught.
+stage_smokescene() {
+    JKX_SMOKE_SCENE=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SCENE_DISPLAY:-:103}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

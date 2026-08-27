@@ -753,6 +753,13 @@ jobs:
           JKX_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      - name: The scene attachments switched without a restart
+        env:
+          JKX_SMOKE_SCENE: '1'
+          JKX_SMOKE_DISPLAY: ':103'
+          JKX_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       - name: Vsync changed without a restart
         env:
           JKX_SMOKE_VSYNC: '1'

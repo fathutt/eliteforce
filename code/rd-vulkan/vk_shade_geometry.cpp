@@ -984,17 +984,19 @@ void vk_init_descriptors( void ) {
 		alloc.pSetLayouts = &vk.set_layout_sampler;
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.color_descriptor ) );
 		
-		// refraction
-		if ( vk.refractionActive )
-			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.refraction_extract_descriptor ) );
-
-		// shadow map
-		if ( vk.shadowMapActive )
-			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.shadowMap.descriptor ) );
-
-		// tone map
-		if ( vk.tonemapActive )
-			VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
+		// THE SAME TRAP THREE MORE TIMES, disarmed before anybody walks into
+		// it. See the note on the bloom sets below and the one on dynamic glow
+		// below that: this function runs once from vk_initialize, a restart of
+		// the targets does not call it, so every "if ( ...Active )" here freezes
+		// its answer at start-up. Each of these three is a setting that is going
+		// to move onto the targets rung the way bloom just did, and each would
+		// then write to a VK_NULL_HANDLE set on the first frame afterwards.
+		//
+		// Three sets out of a pool that holds thousands. Allocating them is
+		// cheaper than remembering, three separate times, that this is why.
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.refraction_extract_descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.shadowMap.descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.tonemap.descriptor ) );
 
 		// bloom images - ALLOCATED WHETHER OR NOT IT IS ON, for the reason
 		// spelled out about dynamic glow directly below.

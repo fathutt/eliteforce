@@ -1147,6 +1147,57 @@ if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_bloom.cfg +wait 90 )
 fi
 
+# The scene's own attachments, switched in a running game.
+#
+# r_refraction and r_softParticles were latched; r_liquids never was, and that
+# was the worse of the two states - turning liquids on in a session that started
+# without them gave water with no body, because the copy the liquid shader
+# refracts and measures its thickness against had never been made. That was
+# written down in the cvar's own description rather than fixed. It is fixed now
+# and the description says what the setting does again.
+#
+# The fixture has a pool, so this lane has a picture as well as a line: liquids
+# off and liquids on cannot be the same frame. The camera is where the map lane
+# leaves it, which is looking at the water.
+if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
+    {
+        # The waves stand still for the whole sequence, for the reason the pool
+        # lane writes out at length: every pair below is meant to differ by one
+        # cvar, and a surface that travels on the clock is a difference in all
+        # of them.
+        echo "set r_liquidWaveSpeed 0"
+        echo "wait 10"
+        echo "screenshot_tga jkx_scene_all"
+        echo "wait 5"
+
+        # Liquids off. The copy is still made, because soft particles want it
+        # too - so this step is about the picture and the next one is about the
+        # copy.
+        echo "set r_liquids 0"
+        echo "wait 25"
+        echo "screenshot_tga jkx_scene_noliquid"
+        echo "wait 5"
+
+        # AND NOW NOBODY WANTS IT, which is the state a session that started
+        # with r_liquids 0 and r_softParticles 0 was stuck in for good.
+        echo "set r_softParticles 0"
+        echo "wait 25"
+        echo "set r_refraction 0"
+        echo "wait 25"
+        echo "screenshot_tga jkx_scene_bare"
+        echo "wait 5"
+
+        echo "set r_liquids 1"
+        echo "set r_softParticles 1"
+        echo "set r_refraction 1"
+        echo "wait 25"
+        echo "screenshot_tga jkx_scene_back"
+        echo "wait 5"
+    } > "$RUN/base/jkx_scene.cfg"
+
+    INMAP_STEP+=( +exec jkx_scene.cfg +wait 140 )
+fi
+
 # The same scene twice, with the fade off and on.
 #
 # r_softParticles itself is latched - it decides whether the depth attachment
@@ -3120,7 +3171,8 @@ elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         --fall "${JKX_SMOKE_FALL_SHADER:-jkx/waterfall}" >/dev/null
 
 elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ] \
-    || [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ] || [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+    || [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ] || [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ] \
+    || [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
     # above the floor and 320 units across, so the floor is visible both THROUGH
     # it and AROUND it in the same frame.
@@ -6278,6 +6330,47 @@ twice - once at startup and once on the way back"
         if ! python3 "$HERE/tga_mean_delta.py" "$bloomshots/jkx_bloom_off.tga" \
                 "$bloomshots/jkx_bloom_on.tga" 0.3,0.3,0.7,0.7 l --max -0.5; then
             report "bloom on and bloom off produced the same picture in the middle of the frame"
+        fi
+    fi
+fi
+
+if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
+    require 'Wrote screenshots/jkx_scene_all.tga'
+    require 'Wrote screenshots/jkx_scene_noliquid.tga'
+    require 'Wrote screenshots/jkx_scene_bare.tga'
+    require 'Wrote screenshots/jkx_scene_back.tga'
+
+    # The renderer's own answer, at three of the states the lane puts it in.
+    # Three lines and not one, because a rung that rebuilt the targets while
+    # leaving the flags where they were would print the first one every time.
+    #
+    # The scene copy is wanted by EITHER soft particles or liquids, so turning
+    # liquids off alone does not switch it off - which is why the middle line
+    # here is about the particles and not about the water.
+    require 'scene: refraction on, soft particles on, scene copy on'
+    require 'scene: refraction on, soft particles off, scene copy off'
+    require 'scene: refraction off, soft particles off, scene copy off'
+
+    scene="$RUN/home/$HOME_DATA_NAME/screenshots"
+
+    # The picture, on the fixture's pool. Liquids off cannot look like liquids
+    # on: the surface loses its body, its refraction and its shore foam.
+    if [ -f "$scene/jkx_scene_all.tga" ] && [ -f "$scene/jkx_scene_noliquid.tga" ]; then
+        if ! python3 "$HERE/tga_diff_where.py" "$scene/jkx_scene_all.tga" \
+                "$scene/jkx_scene_noliquid.tga" 0,0,1,1 2000 --threshold 1; then
+            report "r_liquids 0 and r_liquids 1 drew the same frame, so the \
+scene copy the liquid shader reads was not rebuilt with it"
+        fi
+    fi
+
+    # And the way back is the way there: the frame with everything on again has
+    # to match the one from before any of it was touched. A rung that rebuilds
+    # the targets and does not put them back is a rung that leaks state.
+    if [ -f "$scene/jkx_scene_all.tga" ] && [ -f "$scene/jkx_scene_back.tga" ]; then
+        if ! python3 "$HERE/tga_diff_where.py" "$scene/jkx_scene_all.tga" \
+                "$scene/jkx_scene_back.tga" 0,0,1,1 0 400 --threshold 12; then
+            report "the scene did not come back to what it was: switching the \
+three settings off and on again left a different picture"
         fi
     fi
 fi

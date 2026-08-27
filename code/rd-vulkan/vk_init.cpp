@@ -118,6 +118,34 @@ void vk_set_multisample( void )
 // units cannot do dynamic glow, and the answer to the cvar is no whatever the
 // player asked for. Saying which of the two decided it is the difference
 // between "the setting did not work" and "this device cannot".
+// The three flags that decide which of the scene's own attachments exist.
+//
+// All three used to be settled once, inside vk_initialize, and two of the cvars
+// behind them were latched for exactly that reason. The third was not, and that
+// was worse: r_liquids could be turned on in a session that started without it,
+// and what the player got was water with no body - the copy the liquid shader
+// refracts and measures its thickness against had never been made.
+//
+// They are one function because they are one question asked three ways, and
+// because the answer to the third depends on the first: either soft particles
+// or liquids wanting the copy is enough to make it.
+//
+// TARGETS rung. Each of them decides whether an attachment exists, so the
+// caller follows this with vk_restart_swapchain - the attachments, the render
+// passes that name them, and the pipelines built against those passes.
+void vk_set_scene_features( void )
+{
+	vk.refractionActive = r_refraction->integer ? qtrue : qfalse;
+	vk.softParticlesActive = r_softParticles->integer ? qtrue : qfalse;
+	vk.sceneCopyActive = ( r_softParticles->integer || r_liquids->integer )
+		? qtrue : qfalse;
+
+	CL_RefPrintf( PRINT_ALL, "scene: refraction %s, soft particles %s, scene copy %s\n",
+		vk.refractionActive ? "on" : "off",
+		vk.softParticlesActive ? "on" : "off",
+		vk.sceneCopyActive ? "on" : "off" );
+}
+
 // The bloom chain, same shape and same rung as the two beside it.
 //
 // vk.bloomActive decides whether a family of attachments exists - the extract
@@ -953,25 +981,7 @@ void vk_initialize( void )
 
 	vk.fboActive = qtrue;
 
-	// Latched: turning it off frees the extract attachment, and the internal
-	// distortion shader is built differently without it.
-	vk.refractionActive = r_refraction->integer ? qtrue : qfalse;
-
-	// Latched for the same reason: it decides whether the depth attachment is
-	// copyable at all, and that is fixed when the attachment is created.
-	vk.softParticlesActive = r_softParticles->integer ? qtrue : qfalse;
-
-	// And whether the copy those particles read is made at all, which is a
-	// different question with a second consumer: liquids refract it and measure
-	// their own thickness against it. Either feature wanting it is enough.
-	//
-	// r_liquids is not itself latched, and this makes it so for one purpose: the
-	// two images are sized when the attachments are created. Turning liquids ON
-	// in a session that started without them gives water with no body, which is
-	// the defect this line exists to stop - so it is worth saying in the cvar's
-	// own description rather than leaving to be discovered.
-	vk.sceneCopyActive = ( r_softParticles->integer || r_liquids->integer )
-		? qtrue : qfalse;
+	vk_set_scene_features();
 
 	// The tone map's target, made whether or not a curve is switched on.
 	//

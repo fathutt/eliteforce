@@ -735,6 +735,24 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		vk_restart_swapchain( __func__ );
 	}
 
+	// The scene's own attachments, same rung again.
+	//
+	// r_refraction and r_softParticles were latched; r_liquids never was, and
+	// that was the worse of the two states - turning liquids on in a session
+	// that started without them gave water with no body, because the copy the
+	// liquid shader refracts and measures its thickness against had never been
+	// made. All three decide whether an attachment exists, so all three belong
+	// here.
+	if ( r_refraction->modified || r_softParticles->modified
+		|| r_liquids->modified ) {
+		r_refraction->modified = qfalse;
+		r_softParticles->modified = qfalse;
+		r_liquids->modified = qfalse;
+
+		vk_set_scene_features();
+		vk_restart_swapchain( __func__ );
+	}
+
 	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
 	//
 	// The four above change the shape of the render target or the contents of a

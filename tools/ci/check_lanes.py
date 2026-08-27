@@ -59,6 +59,7 @@ PAIRS = {
     "smokepbrchar":         "A character with a normal map",
     "smokevidrestart":      "The renderer torn down and rebuilt",
     "smokebloom":           "Bloom switched on without a restart",
+    "smokescene":           "The scene attachments switched without a restart",
     "smokevsync":           "Vsync changed without a restart",
     "smokeresize":          "The window resized without a restart",
     "smokemsaa":            "The sample count changed without a restart",
