@@ -1087,7 +1087,7 @@ fi
 # against those passes exist. All three have to be rebuilt.
 #
 # The observable is the renderer's own line, "dynamic glow: on" / "off",
-# printed once per initialisation, exactly like "MSAA max: Nx, using Mx". A
+# printed once per initialisation, exactly like "MSAA: this device allows ...". A
 # picture cannot carry this on the bench: the fixture has no glow-marked
 # surfaces, so the effect is a black extract blurred into nothing, which is what
 # it also looks like when the setting never arrived.
@@ -5886,7 +5886,8 @@ require() {
 # fails as loudly as one that never happened.
 # The multisample lane. See the INMAP_STEP block above.
 #
-# "MSAA max: Nx, using Mx" is printed by vk_set_multisample, and the using-number
+# "MSAA: this device allows N, M; using Mx" is printed by vk_set_multisample, and
+# the using-number
 # is what the device actually granted. Three of them: once at startup, once for
 # each change. Both values have to appear, because a rung that rebuilt the
 # targets while leaving the sample count where it was would otherwise pass.
@@ -5905,6 +5906,45 @@ not rebuild them changes nothing"
     if [ "$on" -lt 2 ]; then
         report "r_ext_multisample 4 was reported $on time(s) and should be twice \
 - once at startup and once on the way back"
+    fi
+
+    # AND THE PICTURE, because the two counts above are what the renderer SAYS.
+    #
+    # They prove the setting reached it and the pipelines were rebuilt against a
+    # different sample count, which was worth proving - the cvar was dead on
+    # this renderer until it was moved onto the TARGETS rung. They do not prove
+    # a single edge got softer.
+    #
+    # Two frames of one scene differing only in the sample count differ nowhere
+    # except along edges: the inside of a surface is one colour whatever the
+    # sample count is, and the silhouette against what is behind it is where the
+    # extra samples land. So a count of differing pixels is the measurement, and
+    # zero is the answer a renderer gives when multisampling is a number in a
+    # log and nothing else.
+    #
+    # No box on the centre of mass - 0,0,1,1 - because edges are all over a
+    # frame and where their weight falls is a fact about the fixture rather than
+    # about multisampling. The floor is what carries the claim.
+    #
+    # --threshold 1, AND THAT IS THE WHOLE POINT OF THE CHECK. The default is
+    # forty, which is right for the questions this tool was written for - did a
+    # crosshair appear, did a model move - and wrong for this one. An
+    # antialiased edge pixel is a blend of the two colours either side of it,
+    # and most of those blends are a few units from the colour they replaced.
+    # Measured on this fixture: 1650 pixels differ at all, and 408 of them
+    # differ by more than forty. A check at the default would have been reading
+    # the loudest quarter of the answer and calling it the answer.
+    local a="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_off.tga"
+    local b="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_on.tga"
+
+    if [ -f "$a" ] && [ -f "$b" ]; then
+        if ! python3 "$HERE/tga_diff_where.py" "$a" "$b" 0,0,1,1 1000 --threshold 1; then
+            report "one sample per pixel and four gave the same frame, so \
+nothing was antialiased - the sample count reached the renderer and did not \
+reach the picture"
+        fi
+    else
+        report "no msaa frames to compare"
     fi
 }
 

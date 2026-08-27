@@ -56,16 +56,57 @@ void vk_set_multisample( void )
 	vk.msaaActive = r_ext_multisample->integer ? qtrue : qfalse;
 
 	if ( vk.msaaActive ) {
-		VkSampleCountFlags mask = vkMaxSamples;
+		// A SAMPLE COUNT IS A POWER OF TWO, and asking for anything else asks
+		// for the next one up: 3 is 4, 5 is 8, 15 is 16.
 		vkSamples = MAX( log2pad( r_ext_multisample->integer, 1 ), VK_SAMPLE_COUNT_2_BIT );
-		while ( vkSamples > mask )
+
+		// AND THE DEVICE ANSWERS WITH A SET, NOT WITH A MAXIMUM.
+		//
+		// vkMaxSamples is a VkSampleCountFlags - a bit per count it supports,
+		// 1|2|4|8 for a device that does those four. It was being compared as
+		// though it were a number, which happens to work while the set is
+		// contiguous and is wrong the moment it is not: a device offering 1, 2
+		// and 8 but not 4 reports 11, and "while ( 4 > 11 )" leaves 4 in place
+		// and creates every attachment at a count the device refused.
+		//
+		// Stepping down through the set answers the real question - the highest
+		// supported count at or below what was asked for.
+		while ( vkSamples > VK_SAMPLE_COUNT_1_BIT && !( vkSamples & vkMaxSamples ) ) {
 			vkSamples >>= 1;
+		}
 	}
 	else {
 		vkSamples = VK_SAMPLE_COUNT_1_BIT;
 	}
 
-	CL_RefPrintf( PRINT_ALL, "MSAA max: %dx, using %dx\n", vkMaxSamples, vkSamples );
+	// SAID AS THE SET IT IS, and it used to be printed as a number.
+	//
+	// "MSAA max: 15x" is what the old line said on hardware that supports one,
+	// two, four and eight samples, and it was read exactly the way it is
+	// written - as an offer of fifteen. There is no such count; fifteen rounds
+	// up to sixteen, sixteen is not in the set, and the player gets eight after
+	// asking for something that never existed.
+	//
+	// EVERY NUMBER HERE CARRIES ITS x, including the ones in the list. That
+	// suffix is how a player reads "how strong is this setting", so a number
+	// printed beside it without one invites being read as the same kind of
+	// thing - which is exactly how fifteen was read. Now the only numbers on
+	// the line are sample counts, and each of them says so.
+	{
+		char list[80];
+		int  n;
+
+		list[0] = '\0';
+
+		for ( n = VK_SAMPLE_COUNT_1_BIT; n <= VK_SAMPLE_COUNT_64_BIT; n <<= 1 ) {
+			if ( vkMaxSamples & n ) {
+				Q_strcat( list, sizeof( list ), va( list[0] ? ", %ix" : "%ix", n ) );
+			}
+		}
+
+		CL_RefPrintf( PRINT_ALL, "MSAA: this device allows %s; using %dx\n",
+			list[0] ? list : "1x", vkSamples );
+	}
 }
 
 // The same shape as vk_set_multisample above and for the same reason: the value
@@ -1074,7 +1115,11 @@ void vk_initialize( void )
 	vk.hw_fog = ( r_drawfog->integer == 1 ) ? 0 : 1;
 
 	// Screenmap
-	vk.screenMapSamples = MIN(vkMaxSamples, VK_SAMPLE_COUNT_4_BIT);
+	// The same set, asked the same way. MIN against a bit mask gave four here
+	// by luck - the mask of any device that does four is at least seven - and
+	// would have given the wrong answer on a device whose set has a hole in it.
+	vk.screenMapSamples = ( vkMaxSamples & VK_SAMPLE_COUNT_4_BIT )
+		? VK_SAMPLE_COUNT_4_BIT : VK_SAMPLE_COUNT_1_BIT;
 	vk.screenMapWidth = (float)glConfig.vidWidth / 16.0;
 	vk.screenMapHeight = (float)glConfig.vidHeight / 16.0;	
 
