@@ -44,6 +44,32 @@ void vk_set_object_name( uint64_t obj, const char *objName, VkDebugReportObjectT
 /*
 ================
 Logs comments to specific vulkan log
+
+A TRACE GOES IN THE LOG, NOT ON THE PICTURE.
+
+This used to echo every line through Com_Printf, which puts it in the console
+AND in the notify area - four lines of cyan text across the top left of the
+screen for a few seconds each. In a build with the trace compiled in, which
+since the default went to ON is every build we ship, the renderer's own running
+commentary was being drawn over the game.
+
+It was found by a bench check that had nothing to do with any of this. The
+crosshair lane photographs the frame twice, once without the crosshair and once
+with it, and counts the pixels that differ; the answer is supposed to be the
+disc. Five lanes of a sweep on hardware reported 6369 pixels where the disc is
+3569 and concluded "it is too big - which for a shape with a known area means it
+is the wrong shape". The extra 2800 were R_GetShaderByHandle complaining about a
+handle, top left, in one of the two frames: centre of mass 0.299,0.045, nowhere
+near the middle of the screen.
+
+So: a diagnostic that changed what was being diagnosed, and a report that named
+the wrong thing with total confidence. The log file is what the trace is FOR -
+it is written unconditionally, which is the whole point of the flag-free default
+- and the console keeps a copy at developer level, where somebody who asked for
+it can read it and nobody else has it painted over their game.
+
+Opened and closed per line on purpose. The trace exists to survive the crash
+that comes next, and a buffered handle is exactly what does not survive one.
 ================
 */
 void QDECL vk_debug( const char *msg, ... ) {
@@ -56,11 +82,17 @@ void QDECL vk_debug( const char *msg, ... ) {
 	Q_vsnprintf(text, sizeof(text), msg, argptr);
 	va_end(argptr);
 
-	Com_Printf( S_COLOR_CYAN "%s\n", text );
+	CL_RefPrintf( PRINT_DEVELOPER, "%s\n", text );
 
+	// A read-only working directory is a thing that happens - an installed
+	// build, a lane running out of a temporary tree somebody chmodded - and
+	// fprintf to a null handle is a crash inside the code whose job is to
+	// explain crashes.
 	fp = fopen("./vk_log.log", "a");
-	fprintf(fp, "%s", text);
-	fclose(fp);
+	if ( fp ) {
+		fprintf(fp, "%s", text);
+		fclose(fp);
+	}
 #endif
 	return;
 }
