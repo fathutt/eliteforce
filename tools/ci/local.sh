@@ -345,6 +345,40 @@ fi
 
 configure() {
     local dir="$1"; shift
+    # A CACHE THAT DOES NOT MATCH WHAT WE ARE ASKING FOR IS THROWN AWAY.
+    #
+    # CMakeCache.txt records the source directory and the generator it was made
+    # with, and cmake refuses outright when either differs: "does not match the
+    # source used to generate cache", "Does not match the generator used
+    # previously". Both refusals are right and both leave a person in the wrong
+    # place: the build trees live under /tmp, the source can be a sandbox one
+    # day and a checkout on a mounted disk the next, somebody configures a tree
+    # by hand with the default generator, and the fix is always the same -
+    # delete the tree.
+    #
+    # The source half was found by a full sweep on hardware: every lane ran and
+    # the cmake4 stage failed in one second on a cache left behind by a session
+    # whose source was somewhere else. The generator half was found by this
+    # function the day after, on a release tree somebody had configured without
+    # -G Ninja - which cost nothing to diagnose only because the first half had
+    # already taught it to say the reason out loud.
+    if [ -f "$dir/CMakeCache.txt" ]; then
+        local cached gen why=""
+        cached=$( sed -n 's/^CMAKE_HOME_DIRECTORY:INTERNAL=//p' "$dir/CMakeCache.txt" )
+        gen=$( sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' "$dir/CMakeCache.txt" )
+
+        if [ -n "$cached" ] && [ "$cached" != "$ROOT" ]; then
+            why="it was configured from $cached, not $ROOT"
+        elif [ -n "$gen" ] && [ "$gen" != "Ninja" ]; then
+            why="it was configured with $gen, not Ninja"
+        fi
+
+        if [ -n "$why" ]; then
+            echo "  the build tree in $dir is being started again: $why"
+            rm -rf "$dir"
+        fi
+    fi
+
     cmake -S "$ROOT" -B "$dir" -G Ninja "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
 }
 
