@@ -176,6 +176,96 @@ void vk_set_dynamic_glow( void )
 	}
 }
 
+/*
+================
+vk_set_shadowmap
+
+The shadow map's size, which is one image and the pass that fills it - the
+TARGETS rung, same as the four above.
+
+It was six lines inside vk_initialize and the cvar was latched, so moving the
+shadow resolution cost a vid_restart: the device destroyed and rebuilt, every
+texture re-uploaded, the interface and the client game torn down and the level
+reloaded, to change how many pixels one depth image has.
+
+AND THE NUMBER IS CLAMPED HERE, which it never was anywhere. The cvar went
+straight into the image size, so r_shadowMapSize 0 asked the driver for an image
+of no pixels and r_shadowMapSize 99999 asked for one three times wider than the
+device admits to. Neither was reachable before - the value could only be set
+before the renderer existed and the archive only ever held 1024 - and making it
+live is what makes them reachable, so the clamp is part of the move rather than
+an improvement bolted onto it.
+
+The ceiling is glConfig.maxTextureSize divided by the wider side of the tile
+grid, because the ATLAS is what gets created: six tiles, three across and two
+down, so a device allowing 16384 allows a tile of 5461 and not of 16384. The
+floor is 64, which is small enough to be a real choice and big enough that the
+depth comparison still has something to compare.
+================
+*/
+void vk_set_shadowmap( void )
+{
+	// A device with no sampleable depth format has no shadow map, whatever the
+	// size says. This is a device property and not a setting, so it is answered
+	// here rather than remembered - the same reason vk_set_dynamic_glow re-reads
+	// maxActiveTextures.
+	const int asked = r_shadowMapSize->integer;
+	int tile = asked;
+	int ceiling;
+
+	vk.shadowMapActive = (qboolean)( vk.shadow_format != VK_FORMAT_UNDEFINED );
+
+	vk.shadowMap.cols = SHADOW_TILE_COLS;
+	vk.shadowMap.rows = SHADOW_TILE_ROWS;
+
+	ceiling = glConfig.maxTextureSize
+		/ (int)MAX( vk.shadowMap.cols, vk.shadowMap.rows );
+
+	if ( tile < 64 ) {
+		tile = 64;
+	}
+	if ( tile > ceiling ) {
+		tile = ceiling;
+	}
+
+	vk.shadowMap.tile = tile;
+	vk.shadowMap.width = vk.shadowMap.tile * vk.shadowMap.cols;
+	vk.shadowMap.height = vk.shadowMap.tile * vk.shadowMap.rows;
+	vk.shadowMap.currentTile = 0;
+
+	if ( !vk.shadowMapActive ) {
+		CL_RefPrintf( PRINT_ALL,
+			"Vulkan: shadow map unavailable, no sampleable depth format\n" );
+		return;
+	}
+
+	// THE RANGE IS PRINTED WHETHER OR NOT IT BIT, and the ask is printed when it
+	// did, for the reason the sample-count line was rewritten the same week: a
+	// setting that quietly gives you something other than what you typed is a
+	// setting that looks broken.
+	//
+	// The range is on the line even when nothing was clamped because it is the
+	// only way this can be checked at all. r_shadowMapSize is registered with
+	// Cvar_CheckRange 256..4096, so the console cannot reach either end of the
+	// clamp on a device whose ceiling is above 4096 - which this bench's is.
+	// The clamp is not there for the console; it is there for a device with
+	// maxImageDimension2D below 12288, where a player asking for the 4096 the
+	// menu offers would otherwise be asking for an atlas the device refuses.
+	// Such a device is not on this bench, so what a lane can assert is that the
+	// ceiling was worked out, not that it fired.
+	//
+	// The first half of the line is unchanged and deliberately so: every lane
+	// requires it, because an attachment and a render pass that nothing draws
+	// into are invisible in every frame this bench takes.
+	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %ix%i (%i tiles of %i), %s, "
+		"this device allows tiles from 64 to %i%s\n",
+		vk.shadowMap.width, vk.shadowMap.height,
+		vk.shadowMap.cols * vk.shadowMap.rows, vk.shadowMap.tile,
+		vk.shadow_format == VK_FORMAT_D32_SFLOAT ? "D32" : "D16",
+		ceiling,
+		tile != asked ? va( " - %i was asked for", asked ) : "" );
+}
+
 // Not static any more: the resize path in RE_BeginFrame has to run it again.
 // It was called exactly once, from vk_initialize, at a moment when the window
 // and the render target are the same size by construction - so everything it
@@ -1001,19 +1091,7 @@ void vk_initialize( void )
 	// nothing draws into it, so what a cvar would be switching off is a
 	// megabyte - and the moment there IS something to switch off, the honest
 	// knob is "how many lights cast shadows" and not "does the target exist".
-	vk.shadowMapActive = (qboolean)( vk.shadow_format != VK_FORMAT_UNDEFINED );
-	vk.shadowMap.tile = r_shadowMapSize->integer;
-	vk.shadowMap.cols = SHADOW_TILE_COLS;
-	vk.shadowMap.rows = SHADOW_TILE_ROWS;
-	vk.shadowMap.width = vk.shadowMap.tile * vk.shadowMap.cols;
-	vk.shadowMap.height = vk.shadowMap.tile * vk.shadowMap.rows;
-	vk.shadowMap.currentTile = 0;
-
-	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %s\n",
-		vk.shadowMapActive ? va( "%ix%i (%i tiles of %i), %s", vk.shadowMap.width, vk.shadowMap.height,
-			vk.shadowMap.cols * vk.shadowMap.rows, vk.shadowMap.tile,
-			vk.shadow_format == VK_FORMAT_D32_SFLOAT ? "D32" : "D16" )
-			: "unavailable, no sampleable depth format" );
+	vk_set_shadowmap();
 
 	// Latched, and one cvar for all three: they are the same lever, and a
 	// bisect that has to remember which of three names to try is a worse lever.

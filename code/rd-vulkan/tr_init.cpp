@@ -1080,10 +1080,17 @@ void R_Register( void )
 		{ &r_autoExposureMin, "r_autoExposureMin", "0.25", CVAR_ARCHIVE_ND, "lower clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 16, qfalse },
 		{ &r_autoExposureMax, "r_autoExposureMax", "4", CVAR_ARCHIVE_ND, "upper clamp on the auto-exposure multiplier applied to scene colour", 0.01f, 64, qfalse },
 
-		// The shadow map is an attachment, so its size is fixed when attachments are
-		// made. Latched for the same reason r_uploadQueue is: what it decides is
-		// created once and lives as long as the device.
-		{ &r_shadowMapSize, "r_shadowMapSize", "1024", CVAR_ARCHIVE_ND|CVAR_LATCH,
+		// The shadow map is an attachment, so its size is fixed when attachments
+		// are made - and attachments are exactly what the TARGETS rung rebuilds.
+		// Not latched any more: RE_BeginFrame notices this and calls
+		// vk_set_shadowmap and vk_restart_swapchain, which is one image and the
+		// passes that name it instead of the device, every texture, the
+		// interface, the client game and a level reload.
+		//
+		// The range here is what the MENU offers. It is not the clamp: the clamp
+		// is in vk_set_shadowmap, because the console can set any number and the
+		// ceiling belongs to the device rather than to the slider.
+		{ &r_shadowMapSize, "r_shadowMapSize", "1024", CVAR_ARCHIVE_ND,
 			"resolution of the shadow map, one side in pixels",
 			256, 4096, qtrue },
 
@@ -1752,6 +1759,7 @@ void R_Register( void )
 	r_refraction->modified = qfalse;
 	r_softParticles->modified = qfalse;
 	r_liquids->modified = qfalse;
+	r_shadowMapSize->modified = qfalse;
 	r_bloom_threshold->modified = qfalse;
 	r_bloom_intensity->modified = qfalse;
 	r_picmip->modified = qfalse;

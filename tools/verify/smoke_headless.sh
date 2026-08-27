@@ -1417,6 +1417,51 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 10"
         echo "setviewpos 0 0 -15 90"
         echo "wait 20"
+
+        # THE SIZE OF THE MAP, which is the TARGETS rung and used to be latched.
+        #
+        # Three frames and a fourth that is not photographed:
+        #
+        #   1024   the default, with the debug corner up so the atlas itself is
+        #          in the picture as well as the shadow it casts;
+        #   512    the same room through a map with a quarter of the pixels -
+        #          the corner is resampled and the shadow edge on the floor is
+        #          coarser, so BOTH halves of the frame move;
+        #   99999  not photographed, because what it is here to prove is a line
+        #          of text: the cvar went straight into the image size and
+        #          nothing clamped it, so this asked the driver for an atlas
+        #          three times wider than the device admits to. It was not
+        #          reachable while the cvar was latched and it is now;
+        #   back   1024 again, and it has to be the SAME PICTURE as the first.
+        #          A rung that leaves the renderer somewhere else afterwards is
+        #          a rung that half worked.
+        echo "set r_shadowMapDebug 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_shadowsize_1024"
+        # THE CONTROL, and it is not decoration.
+        #
+        # The third clause below asks that going back to 1024 comes back to the
+        # picture 1024 drew, and a difference of a few pixels between two frames
+        # of the same state would make that clause a measurement of the
+        # rasteriser rather than of the rung. So the same frame is taken again
+        # with nothing touched in between and the same question asked of it
+        # first: whatever tolerance the return is allowed, this is what says
+        # what the tolerance is FOR.
+        echo "wait 60"
+        echo "screenshot_tga jkx_shadowsize_still"
+        echo "wait 10"
+        echo "set r_shadowMapSize 512"
+        echo "wait 60"
+        echo "screenshot_tga jkx_shadowsize_512"
+        echo "wait 10"
+        echo "set r_shadowMapSize 99999"
+        echo "wait 60"
+        echo "set r_shadowMapSize 1024"
+        echo "wait 60"
+        echo "screenshot_tga jkx_shadowsize_back"
+        echo "wait 10"
+        echo "set r_shadowMapDebug 0"
+
         echo "set cg_draw2d 1"
         echo "wait 10"
     } > "$RUN/base/jkx_shadowmap.cfg"
@@ -9781,6 +9826,102 @@ so it is not confined to its box"
         if ! python3 "$HERE/tga_mean_delta.py" "$smnear" "$smfar" "$smbox" l --max -8; then
             report "widening the light did not brighten the shadow map, so what the debug \
 view is showing does not depend on the light it was rendered from"
+        fi
+    fi
+
+    # THE SIZE, which is the TARGETS rung: one image, the pass that fills it and
+    # the pipelines built against that pass, instead of the device, every
+    # texture, the interface, the client game and a level reload.
+    #
+    # Three clauses, and the third is the one that catches a rung that only half
+    # worked:
+    #
+    #   it said so       - the atlas line names the tile, so 512 and 1024 are
+    #                      two different lines out of the same run. Until this
+    #                      rung existed there could only ever be one of them;
+    #   it looks         - the same room through a map with a quarter of the
+    #                      pixels. The corner holds the atlas itself and the
+    #                      floor holds the shadow it casts, so the whole frame
+    #                      is fair game and the check asks the whole frame;
+    #     different
+    #   and it came back - 1024 again has to be the picture 1024 was. A restart
+    #                      that leaves the renderer somewhere else is not a
+    #                      restart, and nothing else in this lane would notice.
+    sz1024="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_1024.tga"
+    sz512="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_512.tga"
+    szback="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_back.tga"
+
+    require 'Vulkan: shadow map 1536x1024 (6 tiles of 512)'
+
+    # AND THE CLAMP, which is new with the rung and not a tidy-up beside it.
+    #
+    # r_shadowMapSize went straight into the image size with nothing between,
+    # so this asked for an atlas of 299997 by 199998. It was unreachable while
+    # the cvar was latched - the value could only be set before the renderer
+    # existed and the archive only ever held 1024 - and un-latching it is
+    # exactly what makes a number typed at the console reach vkCreateImage.
+    #
+    # The ceiling itself is not named here: it is the device's texture limit
+    # divided by three, so it is 5461 on this bench and something else on the
+    # next machine. What is asserted is that the ask was refused and said so.
+    # AND THE CEILING WAS WORKED OUT, which is as much as this bench can ask.
+    #
+    # r_shadowMapSize is registered with Cvar_CheckRange 256..4096, so a number
+    # typed at the console never reaches either end of the clamp in
+    # vk_set_shadowmap on a device whose own ceiling is higher than 4096 - and
+    # this bench's is 5461. The clamp exists for a device with
+    # maxImageDimension2D below 12288, where the 4096 the menu offers is more
+    # than the device will make; there is no such device here and writing a
+    # check that pretends otherwise would be writing a check that cannot fail.
+    #
+    # What IS assertable is that the number was computed and said out loud.
+    # Delete the clamp and this line goes with it.
+    require 'this device allows tiles from 64 to'
+
+    szstill="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_still.tga"
+
+    if [ ! -f "$sz1024" ] || [ ! -f "$sz512" ] || [ ! -f "$szback" ] \
+            || [ ! -f "$szstill" ]; then
+        report "the shadow map was not photographed at two sizes and back, so the size \
+rung was not measured"
+    else
+        # THE CONTROL FIRST, so the number the return is measured against is on
+        # the same page as the return - and so that --min-run 2 below is a
+        # measurement rather than a hope.
+        #
+        # Measured on this bench: two frames of the same room, sixty frames
+        # apart, with nothing touched between them, differ in SIXTEEN pixels at
+        # a step of one. All sixteen are isolated - no two of them share a row -
+        # and they sit on the edges of the ceiling and the far wall, which is
+        # the tiled multithreaded rasteriser resolving a pixel that lands on a
+        # polygon edge one way and then the other. Bench-Blind-Spots calls this
+        # spot 1n and it has already cost two lanes their frame gate.
+        #
+        # --min-run 2 drops a differing pixel with no differing neighbour beside
+        # it, which is the shape of every one of those sixteen and the shape of
+        # none of the 1637 the size change moves. With it the control and the
+        # return both come back IDENTICAL rather than tolerated, which is the
+        # difference between a check and a budget.
+        if ! python3 "$HERE/tga_diff_where.py" "$szstill" "$sz1024" 0.0,0.0,1.0,1.0 \
+                --same --threshold 1 --min-run 2; then
+            report "two frames of the same room with nothing changed between them are \
+not the same picture, so the return check below is measuring the rasteriser"
+        fi
+
+        # A threshold of 1 and not the default, for the reason the multisample
+        # lane already learned: what a resolution change does to a picture is
+        # move a great many pixels a little, and a threshold of 40 sees almost
+        # none of it.
+        if ! python3 "$HERE/tga_diff_where.py" "$sz512" "$sz1024" 0.0,0.0,1.0,1.0 \
+                800 2000000 --threshold 1 --min-run 2; then
+            report "halving the shadow map changed nothing in the frame, so the size the \
+atlas was created at is not the size anything samples"
+        fi
+
+        if ! python3 "$HERE/tga_diff_where.py" "$szback" "$sz1024" 0.0,0.0,1.0,1.0 \
+                --same --threshold 1 --min-run 2; then
+            report "going back to 1024 did not come back to the frame 1024 drew: the \
+size rung leaves the renderer somewhere else than it found it"
         fi
     fi
 

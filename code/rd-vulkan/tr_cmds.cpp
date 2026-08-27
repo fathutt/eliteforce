@@ -753,6 +753,25 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		vk_restart_swapchain( __func__ );
 	}
 
+	// The shadow map's size, same rung and the smallest one on it.
+	//
+	// One depth image, the render pass that fills it and the pipelines built
+	// against that pass - and it was latched, so moving the shadow resolution
+	// used to cost the device, every texture, the interface, the client game
+	// and a level reload.
+	//
+	// vk_set_shadowmap first, and for the same reason vk_set_multisample goes
+	// first above: what the player asked for and what the atlas is going to be
+	// are different numbers whenever the device's texture ceiling says so, and
+	// the number the attachment is about to be created with is worked out
+	// there.
+	if ( r_shadowMapSize->modified ) {
+		r_shadowMapSize->modified = qfalse;
+
+		vk_set_shadowmap();
+		vk_restart_swapchain( __func__ );
+	}
+
 	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
 	//
 	// The four above change the shape of the render target or the contents of a
