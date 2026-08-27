@@ -3902,6 +3902,26 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set r_shadowMapPCF 0"
         # The curve as well, because the keyboard walk below now lands on it.
         echo "set r_toneMap 0"
+        # THE POINTER PUT SOMEWHERE THIS LANE CAN GET BACK TO, before the first
+        # frame is taken.
+        #
+        # The engine draws the pointer, so every frame comparison in this lane
+        # contains it, and where it starts is rml_spaceW * 0.5 - a FLOAT, 426.66
+        # on this bench. A lane that moves the pointer can only put it back at
+        # an integer, because a mouse event carries whole pixels, and 426
+        # against 426.66 is a cursor drawn one column over: 102 pixels in a
+        # check that allows none outside its band. Measured, on the first
+        # version of this.
+        #
+        # So it is homed against the clamp and re-centred to the integer here,
+        # once, before anything is photographed. Every frame after this has the
+        # cursor in the same place, including the ones taken after the excursion
+        # below.
+        echo "in_pushmouse -4000 -4000"
+        echo "wait 5"
+        echo "inspector_point centre"
+        echo "wait 5"
+
         # The interface before the screen exists, which is what escape has to
         # bring back.
         echo "screenshot_tga jkx_set_before"
@@ -3984,6 +4004,42 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # front menu, the save list and the datapad are all that shape, and one
         # question on one of them covers the rule rather than the screen.
         echo "mouseowner mainmenu"
+        echo "wait 5"
+
+        # AND THE POINTER WALKED ONTO A ROW AND CLICKED IT, THROUGH SDL.
+        #
+        # This is BEN-49, and it is the half of the mouse this bench has never
+        # had. inspector_click calls the RmlUi context directly: it covers the
+        # hit test and everything under it, and none of the routing above -
+        # CL_MouseOwner, CL_RmlWantsMouse, the pointer the engine draws. UI-60
+        # lived in the tree for five days inside exactly that gap and was
+        # reported from a real build instead.
+        #
+        # inspector_point aims and IN_PushMouseDelta delivers: the motion goes
+        # into SDL's own queue and comes back out of SDL_PollEvent, so the
+        # translation, Sys_QueEvent, CL_MouseEvent and CL_RmlMouseMove all run
+        # the way they do for a person.
+        #
+        # HOMED FIRST, against the clamp. The event carries a relative delta -
+        # that is what SDL sends and what the interface accumulates - so
+        # "somewhere known" means pushing further than the document is wide and
+        # letting Com_Clamp stop it at the corner. Then the aim is a delta from
+        # a number both sides agree on.
+        echo "in_pushmouse -4000 -4000"
+        echo "wait 5"
+        echo "mouseowner homed"
+        echo "wait 5"
+        echo "inspector_point goto_settings"
+        echo "wait 5"
+        echo "mouseowner onrow"
+        echo "wait 5"
+        # AND HANDED BACK, because a hovered row is drawn differently and every
+        # frame comparison later in this lane would otherwise be measuring the
+        # highlight. Measured: leaving it parked put 38 thousand pixels between
+        # two frames that are meant to be the same screen.
+        echo "inspector_point centre"
+        echo "wait 5"
+        echo "mouseowner restored"
         echo "wait 5"
 
         # WHICH main.rml. One binary runs two games whose menus differ, and the
@@ -4144,6 +4200,28 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # does not hand it back.
         echo "mouseowner"
         echo "wait 5"
+
+        # AND A ROW CLICKED THE WAY A PERSON CLICKS IT, which is the other half
+        # of BEN-49 and the half that matters most.
+        #
+        # The same row the mouse check below uses, in the other direction: 1 to
+        # 0 here, 0 to 1 there. The direction is what tells the two apart in the
+        # log - the settings screen prints "inspector: <cvar> <old> -> <new>"
+        # whichever route woke it, so a line that says 1 -> 0 in this run can
+        # only have come from the click that went through SDL.
+        #
+        # Homed first and handed back after, for the reason written beside
+        # inspector_point centre.
+        echo "set r_shadowMap 1"
+        echo "wait 5"
+        echo "in_pushmouse -4000 -4000"
+        echo "wait 5"
+        echo "inspector_point opt_r_shadowMap click"
+        echo "wait 20"
+        echo "inspector_point centre"
+        echo "wait 5"
+        echo "set r_shadowMap 0"
+        echo "wait 10"
 
         echo "inspector_click title"
         echo "wait 10"
@@ -7383,10 +7461,15 @@ fi
 #
 # One line, printed by the one place that changes a setting, so this covers the
 # hit test, the listener, the row-to-cvar mapping and the cycle. It does NOT
-# cover SDL handing deltas to CL_MouseEvent, because nothing here has a mouse -
-# the click goes in through a console command that calls the same
-# ProcessMouseButtonDown the real one does. The seam is named rather than
-# papered over.
+# cover the routing above it - CL_MouseOwner, CL_RmlWantsMouse, the pointer the
+# engine draws - because the click goes in through a console command that calls
+# the same ProcessMouseButtonDown the real one does.
+#
+# THAT HALF IS COVERED IN THE SETTINGS LANE NOW, by inspector_point and
+# in_pushmouse, which put a real event into SDL's queue and let it come back out
+# the way a person's does. See the requires there. This lane keeps the cheap
+# route on purpose: it clicks a great many rows, and each real one costs a frame
+# of waiting for IN_ProcessEvents to drain the queue.
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'inspector_click:'
     require 'inspector: r_shadowMap 1 -> 0'
@@ -7546,6 +7629,61 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # lane noticing that the screen is built from the table rather than from a
     # copy of it.
     require 'RmlUi: showing rml/settings.rml, 19 row(s), 17 setting(s)'
+    # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
+    # could not do until now.
+    #
+    # inspector_click drives the RmlUi context directly: it covers the hit test
+    # and everything under it, and nothing above - not CL_MouseOwner, not
+    # CL_RmlWantsMouse, not the pointer the engine draws. UI-60 lived in that
+    # gap for five days and was reported from a real build instead.
+    #
+    # Four lines, and each is a different link in the chain:
+    #
+    #   in_pushmouse: ... mouse active   the input layer took the event at all.
+    #                                    IN_ProcessEvents drops motion outright
+    #                                    when the mouse is not active, and a
+    #                                    lane whose pointer never moved would
+    #                                    otherwise have to guess between that
+    #                                    and three other explanations;
+    #   pointer at 0 0                   the clamp, which is how a relative
+    #                                    device is given an absolute start;
+    #   pointer at 426 145               it arrived where it was aimed, through
+    #                                    Sys_QueEvent, CL_MouseEvent,
+    #                                    CL_MouseOwner and CL_RmlMouseMove;
+    #   r_shadowMap 1 -> 0               and the button under it fired. The
+    #                                    direction is what tells this apart
+    #                                    from the inspector_click below, which
+    #                                    goes the other way.
+    require 'in_pushmouse: -4000 -4000, mouse active'
+    require 'pointer wanted: yes (homed), pointer at 0 0'
+    # WHERE IT ARRIVED, ASKED AGAINST WHERE IT WAS AIMED, rather than against a
+    # number written down here.
+    #
+    # 426,145 is the centre of that row in Jedi Academy's menu and something
+    # else in Jedi Outcast's - one binary, two games, two documents - so a
+    # written-down coordinate is a check that passes in one lane and fails in
+    # the other for no defect at all. It did.
+    #
+    # inspector_point prints what it aimed at and mouseowner prints where the
+    # pointer ended up, and the claim is that they agree. That is the claim
+    # either way, and it holds on any screen of any shape.
+    require 'pointer wanted: yes (onrow), pointer at '
+
+    aimed=$( sed -n 's/.*inspector_point: goto_settings centre \([0-9]*\),\([0-9]*\),.*/\1 \2/p' \
+        "$RUN/run.log" | head -1 )
+    landed=$( sed -n 's/.*(onrow), pointer at \([0-9]*\) \([0-9]*\).*/\1 \2/p' \
+        "$RUN/run.log" | head -1 )
+
+    if [ -z "$aimed" ]; then
+        report "inspector_point never said where it was aiming, so nothing below \
+knows whether the pointer got there"
+    elif [ "$aimed" != "$landed" ]; then
+        report "the pointer was aimed at $aimed and landed at ${landed:-nowhere}: \
+a real mouse event went into SDL's queue and did not come out of CL_RmlMouseMove \
+where it was sent"
+    fi
+    require 'inspector: r_shadowMap 1 -> 0'
+
     require 'inspector: r_shadowMap 0 -> 1'
 
     # A document that could not read its style sheet still shows, and shows

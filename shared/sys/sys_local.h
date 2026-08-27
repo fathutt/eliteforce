@@ -25,6 +25,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 void 		IN_Init( void *windowData );
 void 		IN_Frame( void );
+
+// A mouse event pushed into SDL's own queue, so that everything above it runs
+// the way it does for a person's mouse. See the note on IN_PushMouseDelta.
+void 		IN_PushMouseDelta( int dx, int dy, qboolean click );
 void 		IN_Shutdown( void );
 void 		IN_Restart( void );
 

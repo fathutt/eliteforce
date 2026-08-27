@@ -746,6 +746,109 @@ static void IN_PushKey_f( void )
 	}
 }
 
+/*
+===============
+IN_PushMouse_f
+
+A MOUSE EVENT THAT GOES IN WHERE A REAL ONE DOES, and it exists because the
+bench had no such thing.
+
+Every lane that clicks a document does it through inspector_click, which calls
+the RmlUi context's ProcessMouseMove and ProcessMouseButtonDown directly. That
+covers everything from the hit test down - which element was under the point,
+which listener fired, which cvar moved - and none of the half above it: not
+CL_MouseOwner, not CL_RmlWantsMouse, not the pointer this engine draws. So a
+defect in the ROUTING of the pointer is invisible here, and one lived in the
+tree for five days: the pointer was handed to a document only on the one screen
+that has a settings list, so the main menu, the save list, the datapad, the
+character screen, the force screen, the missions screen and the moves screen had
+no cursor at all. Reported from a real build, not from this bench.
+
+Same shape as in_pushkey above and for the same reason: SDL_PushEvent puts the
+event in SDL's own queue, so it comes back out of SDL_PollEvent inside
+IN_ProcessEvents and everything after that - the translation, Sys_QueEvent,
+CL_MouseEvent, CL_MouseOwner, CL_RmlMouseMove - runs exactly as it does for a
+person's mouse. What it does not prove is that a physical mouse reaches SDL.
+
+RELATIVE, because that is what the event carries and what the engine reads:
+SDL_EVENT_MOUSE_MOTION is handed on as e.motion.xrel and yrel, and the pointer
+inside the interface accumulates them. To get somewhere absolute, push a delta
+big enough to hit the clamp - the pointer stops at the edge of the document - and
+then push the offset from there. mouseowner prints where it ended up.
+
+    in_pushmouse <dx> <dy> [click]
+===============
+*/
+void IN_PushMouseDelta( int dx, int dy, qboolean click )
+{
+	SDL_Event	ev;
+
+	// The mouse being ACTIVE is the first thing that can be wrong and the
+	// hardest to see: IN_ProcessEvents drops motion outright when it is not,
+	// so a lane whose pointer never moves would otherwise have to guess
+	// between "the event was refused", "the routing dropped it" and "the
+	// document ignored it".
+	Com_Printf( "in_pushmouse: %i %i%s, mouse %s, catcher %i\n",
+		dx, dy, click ? " and a click" : "",
+		mouseActive ? "active" : "NOT active", Key_GetCatcher() );
+
+	if ( dx || dy ) {
+		memset( &ev, 0, sizeof( ev ) );
+		ev.type = SDL_EVENT_MOUSE_MOTION;
+		ev.motion.xrel = (float)dx;
+		ev.motion.yrel = (float)dy;
+
+		if ( !SDL_PushEvent( &ev ) ) {
+			Com_Printf( "in_pushmouse: SDL would not take the motion: %s\n",
+				SDL_GetError() );
+			return;
+		}
+	}
+
+	if ( !click ) {
+		return;
+	}
+
+	// Down and up together, for the reason in_pushkey gives: a button that goes
+	// down and never comes up leaves the engine holding it, and every check
+	// after this one in the same run would be measuring that instead.
+	memset( &ev, 0, sizeof( ev ) );
+	ev.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+	ev.button.button = SDL_BUTTON_LEFT;
+	ev.button.down = true;
+	ev.button.clicks = 1;
+
+	if ( !SDL_PushEvent( &ev ) ) {
+		Com_Printf( "in_pushmouse: SDL would not take the press: %s\n",
+			SDL_GetError() );
+		return;
+	}
+
+	ev.type = SDL_EVENT_MOUSE_BUTTON_UP;
+	ev.button.down = false;
+
+	if ( !SDL_PushEvent( &ev ) ) {
+		Com_Printf( "in_pushmouse: SDL would not take the release: %s\n",
+			SDL_GetError() );
+	}
+}
+
+// The console's way in. Split from the function above so that something which
+// knows WHERE it wants the pointer - the interface, which is the only thing that
+// knows where an element is - can aim without going through a string.
+static void IN_PushMouse_f( void )
+{
+	if ( Cmd_Argc() < 3 ) {
+		Com_Printf( "usage: in_pushmouse <dx> <dy> [click]   (relative, like the "
+			"event SDL sends)\n" );
+		return;
+	}
+
+	IN_PushMouseDelta( atoi( Cmd_Argv( 1 ) ), atoi( Cmd_Argv( 2 ) ),
+		( Cmd_Argc() > 3 && !Q_stricmp( Cmd_Argv( 3 ), "click" ) )
+			? qtrue : qfalse );
+}
+
 void IN_Init( void *windowData )
 {
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
@@ -801,6 +904,7 @@ void IN_Init( void *windowData )
 
 	// Put a key event into SDL's queue, by SDL's name for the key.
 	Cmd_AddCommand( "in_pushkey", IN_PushKey_f );
+	Cmd_AddCommand( "in_pushmouse", IN_PushMouse_f );
 
 	Com_DPrintf( "------------------------------------\n" );
 }
@@ -1243,6 +1347,7 @@ static void IN_ShutdownJoystick( void )
 
 void IN_Shutdown( void ) {
 	Cmd_RemoveCommand( "in_pushkey" );
+	Cmd_RemoveCommand( "in_pushmouse" );
 
 	SDL_StopTextInput( SDL_window );
 

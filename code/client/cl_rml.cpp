@@ -402,6 +402,7 @@ static qboolean CL_RmlSpace( void )
 // defined beside the elements themselves, further down.
 static void CL_RmlRegisterElements( void );
 static void CL_RmlRect_f( void );
+static void CL_RmlPoint_f( void );
 static void CL_RmlText_f( void );
 static void CL_RmlStyle_f( void );
 
@@ -430,6 +431,7 @@ void CL_RmlInit( void )
 	Cmd_AddCommand( "inspector_key", CL_RmlKey_f );
 	Cmd_AddCommand( "inspector_drag", CL_RmlDrag_f );
 	Cmd_AddCommand( "inspector_rect", CL_RmlRect_f );
+	Cmd_AddCommand( "inspector_point", CL_RmlPoint_f );
 	Cmd_AddCommand( "inspector_text", CL_RmlText_f );
 	Cmd_AddCommand( "inspector_style", CL_RmlStyle_f );
 
@@ -464,6 +466,7 @@ void CL_RmlShutdown( void )
 	Cmd_RemoveCommand( "inspector_key" );
 	Cmd_RemoveCommand( "inspector_drag" );
 	Cmd_RemoveCommand( "inspector_rect" );
+	Cmd_RemoveCommand( "inspector_point" );
 	Cmd_RemoveCommand( "inspector_text" );
 	Cmd_RemoveCommand( "inspector_style" );
 
@@ -3970,9 +3973,20 @@ A click at a place, from the console.
 
 This exists for the bench, and it is honest about what it does and does not
 cover: everything from the context's hit test down - which element was under the
-point, which listener fires, which cvar moves - and nothing above it, because
-the platform half is SDL handing deltas to CL_MouseEvent and no test here has a
-mouse. Naming the seam is worth more than a lane that pretends to cross it.
+point, which listener fires, which cvar moves - and nothing above it, because it
+calls the context itself.
+
+THE SEAM IT NAMES IS NOW CROSSED BY inspector_point, above, which aims at an
+element and hands the delta to IN_PushMouseDelta - into SDL's own queue, back out
+of SDL_PollEvent, through Sys_QueEvent, CL_MouseEvent, CL_MouseOwner and
+CL_RmlMouseMove. That is the route a person has, and UI-60 lived on it for five
+days because nothing here took it.
+
+Both are kept and both are used. This one is cheap and says nothing about
+routing; that one is the whole path and costs a frame of waiting, because
+SDL_PushEvent queues the event and IN_ProcessEvents drains it at the top of the
+next frame. A lane that clicks fifty rows wants this; a lane that asks whether a
+person could click at all wants that.
 =================
 */
 static void CL_RmlClick_f( void )
@@ -4151,6 +4165,119 @@ a fraction somebody worked out once. A screen that gets redesigned then moves it
 own checks with it.
 =================
 */
+/*
+=================
+CL_RmlPoint_f
+
+    inspector_point <element id> [click]
+
+THE POINTER WALKED ONTO AN ELEMENT THE WAY A PERSON WALKS IT THERE.
+
+inspector_click, three commands below, calls the context's ProcessMouseMove and
+ProcessMouseButtonDown directly. That covers everything from the hit test down
+and nothing above it: not CL_MouseOwner, not CL_RmlWantsMouse, not the pointer
+this engine draws. A whole class of defect is therefore invisible to it, and one
+lived in the tree for five days - the pointer was handed to a document only on
+the screen that has a settings list, so every other screen had no cursor at all.
+It was reported from a real build. BEN-49.
+
+This is the other one. It works out where the element is, works out the delta
+from where the pointer is now, and hands that to IN_PushMouseDelta, which puts a
+motion event into SDL's own queue. It comes back out of SDL_PollEvent inside
+IN_ProcessEvents and goes through the translation, Sys_QueEvent, CL_MouseEvent,
+CL_MouseOwner and CL_RmlMouseMove exactly as a person's mouse does.
+
+AIMING IS NOT THE PART THAT WAS CHEATING. Knowing where a row is on screen is
+what a person does with their eyes; delivering the event past the routing is
+what inspector_click does and what this exists not to do. So the element lookup
+here is the same lookup inspector_rect makes, and the only difference from a
+real mouse is which muscle moved it.
+
+The event does not arrive in this frame. SDL_PushEvent queues it and
+IN_ProcessEvents drains the queue at the top of the next one, so a check on the
+result belongs after a wait, and mouseowner prints where the pointer ended up.
+=================
+*/
+// The input layer's way in. Declared here rather than by including the system
+// header, which is not the client's to include; common.cpp names Sys_ and CIN_
+// functions the same way for the same reason.
+extern void IN_PushMouseDelta( int dx, int dy, qboolean click );
+
+static void CL_RmlPoint_f( void )
+{
+	Rml::ElementDocument *doc = rml_console ? rml_console
+		: ( rml_menu ? rml_menu : rml_inspector );
+
+	if ( !rml_context || !doc ) {
+		Com_Printf( "no document is up\n" );
+		return;
+	}
+
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "usage: inspector_point <element id|centre> [click]\n" );
+		return;
+	}
+
+	// "centre" IS NOT AN ELEMENT, and it is here because a lane has to hand the
+	// pointer back.
+	//
+	// Where it hands it back TO cannot be a number written in a config: the
+	// document's space is the window's shape, so the middle of it is 426,240 on
+	// this bench and something else on any other. Leaving the pointer parked on
+	// a row instead is not an option either - a hovered row is drawn
+	// differently, and every frame comparison after it in the same lane then
+	// measures the hover. That is exactly what the first version of this did:
+	// two checks about escape returning to the menu went red with 38 thousand
+	// pixels of difference, all of them one highlighted row.
+	if ( !Q_stricmp( Cmd_Argv( 1 ), "centre" ) ) {
+		const int targetX = (int)( rml_spaceW * 0.5f );
+		const int targetY = (int)( rml_spaceH * 0.5f );
+
+		Com_Printf( "inspector_point: centre %i,%i, pointer %i,%i, moving %i %i\n",
+			targetX, targetY, (int)rml_cursorX, (int)rml_cursorY,
+			targetX - (int)rml_cursorX, targetY - (int)rml_cursorY );
+
+		IN_PushMouseDelta( targetX - (int)rml_cursorX,
+			targetY - (int)rml_cursorY, qfalse );
+		return;
+	}
+
+	Rml::Element *element = doc->GetElementById( Cmd_Argv( 1 ) );
+
+	if ( !element && doc == rml_menu && rml_inspector ) {
+		element = rml_inspector->GetElementById( Cmd_Argv( 1 ) );
+	}
+
+	if ( !element ) {
+		Com_Printf( "inspector_point: no element \"%s\"\n", Cmd_Argv( 1 ) );
+		return;
+	}
+
+	{
+		// Border box for both halves, for the reason written beside
+		// inspector_rect: the offset defaults to the content box and the size
+		// below is the border box, and mixing them puts the centre a padding
+		// off the element it names.
+		const Rml::Vector2f pos = element->GetAbsoluteOffset( Rml::BoxArea::Border );
+		const Rml::Vector2f size = element->GetBox().GetSize( Rml::BoxArea::Border );
+
+		const int targetX = (int)( pos.x + size.x * 0.5f );
+		const int targetY = (int)( pos.y + size.y * 0.5f );
+
+		const qboolean click = ( Cmd_Argc() > 2
+			&& !Q_stricmp( Cmd_Argv( 2 ), "click" ) ) ? qtrue : qfalse;
+
+		Com_Printf( "inspector_point: %s centre %i,%i, pointer %i,%i, moving %i %i%s\n",
+			Cmd_Argv( 1 ), targetX, targetY,
+			(int)rml_cursorX, (int)rml_cursorY,
+			targetX - (int)rml_cursorX, targetY - (int)rml_cursorY,
+			click ? " and clicking" : "" );
+
+		IN_PushMouseDelta( targetX - (int)rml_cursorX,
+			targetY - (int)rml_cursorY, click );
+	}
+}
+
 static void CL_RmlRect_f( void )
 {
 	Rml::ElementDocument *doc = rml_console ? rml_console
@@ -4610,6 +4737,17 @@ qboolean CL_RmlWantsMouse( void )
 
 	return ( rml_inspector && cl_inspector && cl_inspector->integer >= 2 )
 		? qtrue : qfalse;
+}
+
+qboolean CL_RmlCursorPos( float *x, float *y )
+{
+	if ( !rml_context ) {
+		return qfalse;
+	}
+
+	*x = rml_cursorX;
+	*y = rml_cursorY;
+	return qtrue;
 }
 
 void CL_RmlMouseMove( int dx, int dy )
@@ -5417,6 +5555,7 @@ qboolean CL_RmlOpenMenu( qboolean ) { return qfalse; }
 qboolean CL_RmlSetActiveMenu( const char * ) { return qfalse; }
 qboolean CL_RmlKeyEvent( int, qboolean ) { return qfalse; }
 void CL_RmlMouseMove( int, int ) {}
+qboolean CL_RmlCursorPos( float *, float * ) { return qfalse; }
 void CL_RmlMouseButton( int, qboolean ) {}
 void CL_RmlRendererLost( void ) {}
 qboolean CL_RmlConnect( void ) { return qfalse; }

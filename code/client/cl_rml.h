@@ -56,6 +56,13 @@ qboolean CL_RmlWantsMouse( void );
 qboolean CL_RmlConsoleShown( void );
 void CL_RmlMouseMove( int dx, int dy );
 
+// Where the pointer is, in the document's own space, and whether there is one to
+// ask about. For the mouse-owner report: a lane that pushes a real mouse event
+// through SDL has no other way to find out where the pointer ended up, and
+// "the click did nothing" and "the click landed somewhere else" are different
+// defects that look identical without it.
+qboolean CL_RmlCursorPos( float *x, float *y );
+
 // Whether a screen standing in for the menu should get the keyboard, and the
 // handler. Returns true when the key was used, so the caller knows whether to
 // pass it on. The inspector never takes the keyboard - see the note in the

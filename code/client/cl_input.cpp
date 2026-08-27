@@ -537,14 +537,40 @@ static void CL_MouseOwner_f( void )
 	// passed - and the front menu, where the pointer was not being taken at
 	// all, was never asked. The note is what lets a lane pin the answer to the
 	// screen it is standing on.
+	// AND WHERE THE POINTER IS, when a document has it.
+	//
+	// Added with in_pushmouse and for it. A lane that pushes a real mouse event
+	// through SDL's queue has no other way to find out where the pointer ended
+	// up, and "the click did nothing" and "the click landed somewhere else" are
+	// different defects that read identically without a number. The coordinates
+	// are the document's own, which is the space inspector_rect answers in, so
+	// the two can be compared.
+	char where[64];
+
+	where[0] = '\0';
+
+	{
+		float x, y;
+
+		if ( CL_RmlCursorPos( &x, &y ) ) {
+			Com_sprintf( where, sizeof( where ), ", pointer at %i %i",
+				(int)x, (int)y );
+		}
+	}
+
+	// The position goes at the END of the line, after the note, and that is not
+	// arrangement for its own sake: every check on this line is a prefix of it,
+	// so a field inserted in the middle would break them all and a field added
+	// after breaks none.
 	if ( Cmd_Argc() > 1 ) {
-		Com_Printf( "mouse: %s, pointer wanted: %s (%s)\n",
-			CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no", Cmd_Argv( 1 ) );
+		Com_Printf( "mouse: %s, pointer wanted: %s (%s)%s\n",
+			CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no",
+			Cmd_Argv( 1 ), where );
 		return;
 	}
 
-	Com_Printf( "mouse: %s, pointer wanted: %s\n",
-		CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no" );
+	Com_Printf( "mouse: %s, pointer wanted: %s%s\n",
+		CL_MouseOwnerName(), cls.cursorActive ? "yes" : "no", where );
 }
 
 void CL_InitMouseOwner( void )
