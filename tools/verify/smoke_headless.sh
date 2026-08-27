@@ -10506,14 +10506,32 @@ fi
 # threshold, the rest being the feathered edge. The band is measured rather than
 # derived, and it excludes both a square of that size and nothing at all: the
 # square version of this crosshair scored 5605.
+#
+# --only-inside, AND THAT IS THE HALF THIS CHECK WAS MISSING.
+#
+# The count used to be over the whole frame while the claim was about the middle
+# of it, and the two are only the same claim while nothing else in the picture
+# moves. Five lanes of a sweep on hardware, and one in the sandbox, reported
+# 6369 pixels and were told "it is too big - which for a shape with a known area
+# means it is the wrong shape". The crosshair was perfect. The other 2800 pixels
+# were the renderer printing R_GetShaderByHandle into the notify area, top left,
+# in one of the two frames - centre of mass 0.299,0.045. The trace does not
+# reach the screen any more (see vk_debug), but a check that can be told a
+# confident lie by anything at all appearing anywhere in the frame is a check
+# that will be told one again.
+#
+# The box is measured, not derived: on a clean run every one of the 3569 pixels
+# lies inside 0.45,0.44-0.55,0.56, which is the disc plus a little. Anything
+# outside it now gets NAMED - "the furthest at 177,16" is a sentence somebody
+# can act on, and "the wrong shape" is not.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
-        "0.47,0.47,0.53,0.53" 2800 4600; then
-        report "the crosshair is not a centred disc"
+        "0.45,0.44,0.55,0.56" 2800 4600 --only-inside; then
+        report "the crosshair is not a centred disc, or something else in the frame moved"
     fi
 fi
 
