@@ -320,6 +320,33 @@ jobs:
           python3 jkx/tools/package/manifest.py "$tree/base"
           python3 jkx/tools/package/manifest.py --check "$tree/base"
 
+          # AND THE SYMBOLS ARE IN THE ARCHIVE, said here as well as by
+          # assemble.py.
+          #
+          # assemble.py refuses a package that is missing a PDB the build made,
+          # which is the check that matters and the one a person running it
+          # locally gets. This is the other half: on Windows a package with no
+          # PDB at all is wrong whatever the build directory looked like, and
+          # the first crash report this project ever received from a player was
+          # a column of bare addresses for exactly that reason - CI-16.
+          #
+          # Windows only, and not because Linux does not deserve symbols: a
+          # Linux build carries them inside the .so, so there is no separate
+          # file to count.
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then
+              pdbs=$(find "$tree" -name '*.pdb' | wc -l)
+
+              if [ "$pdbs" -eq 0 ]; then
+                  echo "no .pdb anywhere in $tree" >&2
+                  echo "dbghelp finds symbols by looking beside the module, so" >&2
+                  echo "every frame of our own code in a crash report from this" >&2
+                  echo "package would be a bare address." >&2
+                  exit 1
+              fi
+
+              echo "symbols: $pdbs .pdb file(s) in the package"
+          fi
+
           echo "packaged:"
           find "$tree" -maxdepth 2 -type f | sort
           echo "PACKAGE_DIR=$tree" >> "$GITHUB_ENV"

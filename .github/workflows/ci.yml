@@ -370,6 +370,11 @@ jobs:
         run: python3 tools/audit/cvar_reach.py --selftest
       - name: settings sorted into the groups a person recognises
         run: python3 tools/audit/cvar_inventory.py --selftest
+      # The symbol check inside the packaging tool, which nothing else can
+      # exercise: the state it exists to refuse is a package assembled by hand,
+      # and CI never builds one. CI-16.
+      - name: symbols the build made and a package left behind
+        run: python3 tools/package/assemble.py --selftest
       - name: launcher command line
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \

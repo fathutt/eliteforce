@@ -651,6 +651,7 @@ stage_tests() {
     python3 "$ROOT/tools/skygen/make_clouds.py" --check &&
     python3 "$ROOT/tools/audit/cvar_reach.py" --selftest &&
     python3 "$ROOT/tools/audit/cvar_inventory.py" --selftest &&
+    python3 "$ROOT/tools/package/assemble.py" --selftest &&
     stage_package &&
     stage_tests_cxx
 }

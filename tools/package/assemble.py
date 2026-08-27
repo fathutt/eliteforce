@@ -83,6 +83,68 @@ MODULE_DIRS = (
 MODULE_SUFFIXES = (".so", ".dll", ".dylib", ".pdb")
 
 
+# The PDB the build made and the package did not take.
+#
+# THIS IS CI-16, and it cost a whole crash report. Every frame of our own binary
+# in the report from the user's machine was a bare address - jkx.x86_64+0x57a544
+# - because dbghelp finds symbols by looking for a PDB BESIDE the module, and
+# the archive that was delivered had not one .pdb in it. The build had them:
+# CMakeLists asks for /Z7 and /DEBUG precisely so that it would, and this tool
+# copies anything ending in .pdb. The package simply had not been made by this
+# tool.
+#
+# So the tool says so. Not "there are no symbols here" - a MinGW cross-build
+# genuinely makes none, it carries DWARF inside the executable, and refusing to
+# package that would be refusing the only Windows build this project can make
+# on Linux. The claim is narrower and cannot be wrong: THE BUILD MADE A PDB FOR
+# THIS MODULE AND THE PACKAGE DOES NOT HAVE IT. Nothing else can produce that
+# state except a package assembled by hand.
+def missing_symbols(build, out, copied):
+    made = {}
+
+    for dirpath, _dirnames, filenames in os.walk(build):
+        for name in filenames:
+            lower = name.lower()
+
+            if not lower.endswith(".pdb"):
+                continue
+
+            # vc140.pdb and friends are the compiler's own scratch, one per
+            # object directory, and they are of no use to anybody debugging a
+            # crash. Named by the pattern rather than by the number because the
+            # number is the toolset's.
+            if lower.startswith("vc") and lower[2:-4].isdigit():
+                continue
+
+            made[lower[:-4]] = os.path.join(dirpath, name)
+
+    if not made:
+        return [], 0
+
+    missing = []
+
+    for rel in copied:
+        lower = rel.lower()
+
+        if not ( lower.endswith(".exe") or lower.endswith(".dll") ):
+            continue
+
+        stem = os.path.basename(lower).rsplit(".", 1)[0]
+
+        if stem not in made:
+            continue
+
+        # Beside the module and nowhere else: dbghelp looks in the module's own
+        # directory, so a PDB at the root is no use to a game module under
+        # base/ and the other way round.
+        want = rel.rsplit(".", 1)[0] + ".pdb"
+
+        if not os.path.isfile(os.path.join(out, *want.split("/"))):
+            missing.append(want)
+
+    return missing, len(made)
+
+
 def copy_file(src, dst_root, rel):
     dst = os.path.join(dst_root, rel)
     os.makedirs(os.path.dirname(dst) or ".", exist_ok=True)
@@ -90,7 +152,88 @@ def copy_file(src, dst_root, rel):
     return rel
 
 
+def selftest():
+    """The three states the symbol check has to tell apart.
+
+    Written down here rather than trusted to a package, because the only
+    package that can show the failing one is a package somebody made by hand -
+    which is exactly the thing this exists to catch and exactly the thing CI
+    never builds.
+    """
+    import tempfile
+
+    failures = []
+
+    def check(condition, what):
+        print(("ok   " if condition else "FAIL ") + what)
+        if not condition:
+            failures.append(what)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        build = os.path.join(tmp, "build")
+        out = os.path.join(tmp, "out")
+
+        os.makedirs(os.path.join(build, "code", "rd-vulkan"))
+        os.makedirs(out)
+
+        for path in ( os.path.join(build, "jkx.exe"),
+                      os.path.join(build, "jkx.pdb"),
+                      os.path.join(build, "SDL3.dll"),
+                      os.path.join(build, "code", "rd-vulkan", "vc143.pdb") ):
+            open(path, "wb").write(b"x")
+
+        copied = [ "jkx.exe", "SDL3.dll" ]
+
+        # Nothing copied yet: the PDB was made and is not beside the module.
+        missing, made = missing_symbols(build, out, copied)
+        check(missing == [ "jkx.pdb" ] and made == 1,
+              "a PDB the build made and the package left behind is named")
+
+        # SDL3.dll has no PDB in the build and is not complained about: a
+        # third-party module with no symbols is not a defect, and a check that
+        # said so would be a check nobody could satisfy.
+        check("SDL3.pdb" not in missing,
+              "a module the build made no PDB for is not asked for one")
+
+        # vc143.pdb is the compiler's scratch and must not be counted as a
+        # symbol file for anything.
+        check(made == 1, "the compiler's own vcNNN.pdb is not counted")
+
+        open(os.path.join(out, "jkx.pdb"), "wb").write(b"x")
+        missing, made = missing_symbols(build, out, copied)
+        check(missing == [], "a PDB beside its module passes")
+
+        # And beside it, not merely somewhere. A game module goes under base/
+        # and dbghelp will not look at the root for it.
+        os.makedirs(os.path.join(build, "games", "ja", "game"))
+        open(os.path.join(build, "games", "ja", "game", "jagamex86.dll"), "wb").write(b"x")
+        open(os.path.join(build, "games", "ja", "game", "jagamex86.pdb"), "wb").write(b"x")
+        open(os.path.join(out, "jagamex86.pdb"), "wb").write(b"x")
+
+        missing, made = missing_symbols(build, out, copied + [ "base/jagamex86.dll" ])
+        check(missing == [ "base/jagamex86.pdb" ],
+              "a PDB at the root does not answer for a module under base/")
+
+        # A build with no symbols at all says nothing, which is the MinGW case.
+        empty = os.path.join(tmp, "mingw")
+        os.makedirs(empty)
+        open(os.path.join(empty, "jkx.exe"), "wb").write(b"x")
+        missing, made = missing_symbols(empty, out, [ "jkx.exe" ])
+        check(missing == [] and made == 0,
+              "a build that makes no PDB at all is not a failure")
+
+    if failures:
+        print("%d selftest failure(s)" % len(failures), file=sys.stderr)
+        return 1
+
+    print("assemble: symbol check, %d state(s) told apart" % 6)
+    return 0
+
+
 def main():
+    if "--selftest" in sys.argv[1:]:
+        return selftest()
+
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--build", required=True,
@@ -189,6 +332,26 @@ def main():
         print("assemble: no executable in %s - is this the right directory?" % build,
               file=sys.stderr)
         return 1
+
+    missing, made = missing_symbols(build, out, copied)
+
+    if missing:
+        print("assemble: this build made %d symbol file(s) and the package is "
+              "missing %d of them:" % (made, len(missing)), file=sys.stderr)
+        for rel in missing:
+            print("  %s" % rel, file=sys.stderr)
+        print("dbghelp finds a PDB by looking beside the module, so without "
+              "these every frame of our own code in a crash report is a bare "
+              "address and somebody has to symbolise it by hand. That is what "
+              "happened to the first report from a player's machine.",
+              file=sys.stderr)
+        return 1
+
+    if made:
+        print("symbols: %d file(s), one beside every module that has one" % made)
+    else:
+        print("symbols: no separate file in this build - a Linux .so and a "
+              "MinGW .exe both carry their debug information inside")
 
     if "base/jkx_manifest.txt" not in data:
         print("assemble: base/jkx_manifest.txt is not in the build, so the engine "
