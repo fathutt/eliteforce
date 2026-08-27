@@ -228,9 +228,39 @@ if [ -n "$SHARD_COUNT" ]; then
                 ;;
         esac
 
+        # STAGES THAT DEPEND ON EACH OTHER ARE DEALT AS ONE CARD.
+        #
+        # internallibs builds an engine out of the vendored zlib, libpng and
+        # libjpeg; internalpak and internalimages then RUN that engine. Round
+        # robin put them in three different shards, and the two consumers came
+        # up in one second each with "not built: /tmp/jkx-local/internal/
+        # jkx.x86_64" - a message about a build that had not happened yet and
+        # was going to, in another process, a minute later.
+        #
+        # Dealing them together keeps them in one shard and in this order,
+        # because the list is walked in order and appended to in order. The
+        # producer carries the group's place in the deal; the followers are
+        # skipped where they stand.
+        case "$stage" in
+            internalpak|internalimages)
+                continue
+                ;;
+        esac
+
         n=$(( n + 1 ))
         if [ $(( ( n - 1 ) % SHARD_COUNT + 1 )) -eq "$SHARD_INDEX" ]; then
             SHARD_STAGES+=( "$stage" )
+
+            if [ "$stage" = "internallibs" ]; then
+                for follower in internalpak internalimages; do
+                    for wanted in "${STAGES[@]}"; do
+                        if [ "$wanted" = "$follower" ]; then
+                            SHARD_STAGES+=( "$follower" )
+                            break
+                        fi
+                    done
+                done
+            fi
         fi
     done
 
@@ -380,7 +410,32 @@ configure() {
         fi
     fi
 
-    cmake -S "$ROOT" -B "$dir" -G Ninja "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+    # ONE CONFIGURE AT A TIME, AND THE REASON IS A DIRECTORY THEY ALL SHARE.
+    #
+    # The build trees are separate; the dependency tree is not. FetchContent
+    # clones zlib, RmlUi, the Vulkan headers and SDL into one place so that six
+    # build trees do not download SDL six times - and it has no lock. Two
+    # configures that both decide a dependency needs populating run two git
+    # checkouts in the same work tree, and the second one reads a source
+    # directory the first is in the middle of writing.
+    #
+    # What that looks like: "File /tmp/jkx-local/deps/sdl3-src/include/
+    # build_config/SDL_build_config.h.cmake does not exist", from a directory
+    # that has the file in it by the time anybody goes to look. It cost the
+    # internallibs stage of a parallel sweep, on the first sweep after SDL was
+    # added to the dependency tree, which is exactly when a new clone happens.
+    #
+    # A lock around the configure rather than around the fetch, because the
+    # fetch is inside cmake and we do not get to put anything around it.
+    # Configures are seconds and there are half a dozen of them in a sweep;
+    # ninja is where the time goes and it is not serialised by this.
+    local lock="${TMPDIR:-/tmp}/jkx-configure.lock"
+
+    if command -v flock >/dev/null 2>&1; then
+        flock "$lock" cmake -S "$ROOT" -B "$dir" -G Ninja "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+    else
+        cmake -S "$ROOT" -B "$dir" -G Ninja "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+    fi
 }
 
 stage_policy() {
