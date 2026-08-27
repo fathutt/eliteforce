@@ -5877,6 +5877,63 @@ forbid() {
     fi
 }
 
+# THE RENDERER'S TRACE IS IN ITS FILE AND NOT ON THE PICTURE.
+#
+# vk_debug used to echo every line through Com_Printf, which is the console and
+# the notify area both - so the renderer's running commentary was painted over
+# the top left of the game in every build that has the trace compiled in, which
+# since the default went to ON is every build we ship. See the commit "a trace
+# goes in the log, not on the picture".
+#
+# Nothing here was watching for that. What found it was the crosshair check,
+# which counted 2800 pixels of cyan text and concluded that the crosshair was
+# the wrong shape - a report that was wrong about the right frame. That check is
+# cropped to the middle of the screen now and would not find it again, so this
+# is the check that has to.
+#
+# BOTH HALVES, because either alone passes on a mistake:
+#
+#   the trace has to BE somewhere - a run that wrote nothing to vk_log.log has
+#   the trace compiled out, and then "none of it is on the console" is true of
+#   nothing;
+#
+#   and none of it may be on the console. A SAMPLE rather than one line, and
+#   that is not caution, it is measured: the first line of the trace is
+#   "----- R_Init -----", which the console says as well, for its own reasons.
+#   One witness turned out to be a coincidence, so the witness is thirty lines
+#   spread through the file and the verdict is how many of them turn up.
+#   Measured: none of thirty with the trace where it belongs, and it would be
+#   thirty of thirty with the echo back. A quarter is where the line is drawn,
+#   and neither state lands anywhere near it.
+#
+# Taken from the data rather than from a message written down here, so this
+# keeps working when somebody changes what the renderer says. Fixed-string,
+# because a trace line is full of punctuation and half of it means something to
+# grep.
+if [ -f "$RUN/vk_log.log" ]; then
+    trace_lines=$( wc -l < "$RUN/vk_log.log" )
+
+    if [ "$trace_lines" -lt 100 ]; then
+        report "the renderer wrote $trace_lines line(s) of trace, so this run cannot say whether the trace stays off the console"
+    else
+        trace_seen=0
+        trace_of=0
+
+        while IFS= read -r line; do
+            [ -z "$line" ] && continue
+            trace_of=$(( trace_of + 1 ))
+
+            if grep -qF -- "$line" "$RUN/run.log"; then
+                trace_seen=$(( trace_seen + 1 ))
+            fi
+        done < <( awk 'NR % 17 == 3' "$RUN/vk_log.log" | head -30 )
+
+        if [ "$trace_of" -gt 0 ] && [ $(( trace_seen * 4 )) -gt "$trace_of" ]; then
+            report "the renderer's trace is on the console - $trace_seen of $trace_of sampled lines - which means it is also drawn over the game"
+        fi
+    fi
+fi
+
 # The character-skin handle offset, and this lane asserts that it HAPPENS.
 #
 # That reads backwards until you know what it is for. The offset is a defect and
@@ -10524,14 +10581,28 @@ fi
 # lies inside 0.45,0.44-0.55,0.56, which is the disc plus a little. Anything
 # outside it now gets NAMED - "the furthest at 177,16" is a sentence somebody
 # can act on, and "the wrong shape" is not.
+#
+# AND A CROP, WHICH IS THE OTHER HALF AND IT WAS EARNED THE SAME DAY. With only
+# the box, the first sweep after the change stopped on smokerml: 3660 pixels,
+# 91 of them outside, the furthest at 1022,67. That is the inspector - a
+# diagnostic overlay this lane puts on screen on purpose - redrawing its own
+# readout in the top right corner. It is not the crosshair and it is not a
+# defect, and a check that stops on it is a check that will be turned off.
+#
+# So the crop says which region is the picture being asked about, and the box
+# says what the claim is inside it. Ninety pixels of overlay in a corner are out
+# of scope; anything moving at the CENTRE, which is the thing this check exists
+# to catch, is still inside the crop and still gets named. The crop is a third
+# of the frame each way, so the 72-pixel disc has room around it many times over.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
-        "0.45,0.44,0.55,0.56" 2800 4600 --only-inside; then
-        report "the crosshair is not a centred disc, or something else in the frame moved"
+        "0.45,0.44,0.55,0.56" 2800 4600 --only-inside \
+        --crop 0.35,0.30,0.65,0.70; then
+        report "the crosshair is not a centred disc, or something else near the middle moved"
     fi
 fi
 
