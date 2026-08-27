@@ -1130,6 +1130,32 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         # the mipmap mode is nearest - under GL_LINEAR_MIPMAP_NEAREST the whole
         # setting is inert by construction, which is the last pair of lines
         # below.
+        # TWO MORE ON THE TEXTURES RUNG, and one of them is the first setting on
+        # that rung this bench can photograph.
+        #
+        # r_colorMipLevels tints each GENERATED mip level as it is built, which
+        # is a diagnostic for "which level is this surface actually sampling".
+        # Every other setting on this rung changes a texture in a way a flat
+        # colour cannot show, and the comment at the head of this lane says so;
+        # this one paints, and this room's floor is 4096 by 64 running away from
+        # the camera, so several levels are on screen at once.
+        #
+        # r_simpleMipMaps chooses the filter the levels are built with and is
+        # back to the log: a box filter and a wider one differ by a few levels
+        # on a texture that is mostly one colour.
+        echo "set r_colorMipLevels 1"
+        echo "wait 30"
+        echo "screenshot_tga jkx_mipcolour"
+        echo "wait 10"
+        echo "set r_colorMipLevels 0"
+        echo "wait 30"
+        echo "screenshot_tga jkx_mipplain"
+        echo "wait 10"
+        echo "set r_simpleMipMaps 0"
+        echo "wait 30"
+        echo "set r_simpleMipMaps 1"
+        echo "wait 30"
+
         # THE FILTER MODE FIRST, and the order is the whole strength of what
         # follows.
         #
@@ -6650,8 +6676,49 @@ excursion, so nothing says the renderer was handed back the way it was found"
 it started as: the SAMPLERS rung leaves the renderer somewhere else"
     fi
 
-    # The reload happened at all.
+    # The reload happened at all - and once per setting that asks for one.
+    #
+    # Six: r_picmip twice, r_colorMipLevels twice, r_simpleMipMaps twice. The
+    # count is the check because the line itself is shared: a build that
+    # answered r_picmip and quietly ignored the two mip settings would print it
+    # just as often as one that answered none of them, if it were only asked
+    # whether the line exists.
     require 'reloaded '
+
+    reloads=$( grep -c 'reloaded [0-9]* image(s)' "$RUN/run.log" || true )
+
+    if [ "$reloads" -lt 6 ]; then
+        report "the image set was reloaded $reloads time(s) and should be six - \
+r_picmip, r_colorMipLevels and r_simpleMipMaps, each moved and moved back. A \
+setting on the TEXTURES rung that does not reload has not been applied"
+    fi
+
+    # AND THE ONE THAT PAINTS. r_colorMipLevels tints every generated mip level,
+    # so a floor running away from the camera through several of them comes back
+    # a different picture - which is the first setting on this rung that this
+    # bench can photograph at all.
+    mipcolour="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_mipcolour.tga"
+    mipplain="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_mipplain.tga"
+
+    if [ ! -f "$mipcolour" ] || [ ! -f "$mipplain" ]; then
+        report "the room was not photographed with and without mip level tinting"
+    else
+        if ! python3 "$HERE/tga_diff_where.py" "$mipplain" "$mipcolour" \
+                0,0,1,1 2000 2000000 --threshold 1 --min-run 2; then
+            report "r_colorMipLevels 1 painted nothing: either the mip levels \
+are not being generated here or the setting did not reach the upload"
+        fi
+
+        # And back. The tint is baked into the texels at upload, so undoing it
+        # means reading the files again - a rung that can only make things
+        # worse is not a rung, which is the same clause the picmip listing
+        # makes and this is its picture.
+        if ! python3 "$HERE/tga_diff_where.py" "$mipplain" "$aniso_on" \
+                0,0,1,1 --same --threshold 1 --min-run 2; then
+            report "turning r_colorMipLevels off again did not come back to an \
+untinted frame"
+        fi
+    fi
 
     # And it did what it is for. Three imagelists in one log, each after its own
     # marker; the wide texture is 4096x64 in the first and the third, and

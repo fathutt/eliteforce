@@ -874,10 +874,17 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// r_detailtextures is NOT here. It is read by FinishShader when a stage is
 	// parsed, not when an image is uploaded, so answering it means re-parsing
 	// shaders - a rung of its own, and a bigger one.
+	// r_colorMipLevels and r_simpleMipMaps join them, and they belong here for
+	// the same reason the rest do: both are read while a texture is being
+	// UPLOADED, one tinting each generated mip level and the other choosing the
+	// filter the levels are built with, and neither leaves anything behind that
+	// could be undone without the file. They were latched, which charged a
+	// video restart for a decision that is remade every time an image is read.
 	if ( r_picmip->modified || r_texturebits->modified
 		|| r_ext_compressed_textures->modified || r_intensity->modified
 		|| r_smartpicmip->modified || r_roundImagesDown->modified
-		|| r_nomip->modified )
+		|| r_nomip->modified || r_colorMipLevels->modified
+		|| r_simpleMipMaps->modified )
 	{
 		r_picmip->modified = qfalse;
 		r_texturebits->modified = qfalse;
@@ -886,6 +893,8 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		r_smartpicmip->modified = qfalse;
 		r_roundImagesDown->modified = qfalse;
 		r_nomip->modified = qfalse;
+		r_colorMipLevels->modified = qfalse;
+		r_simpleMipMaps->modified = qfalse;
 
 		// The intensity table is built from the cvar and read by
 		// R_LightScaleTexture during the upload, so it has to be rebuilt BEFORE

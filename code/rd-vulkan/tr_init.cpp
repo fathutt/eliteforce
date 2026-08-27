@@ -95,7 +95,6 @@ cvar_t	*r_windPointForce;
 cvar_t	*r_windPointX;
 cvar_t	*r_windPointY;
 
-cvar_t	*r_allowExtensions;
 
 cvar_t	*r_ext_compressed_textures;
 cvar_t	*r_ext_compressed_lightmaps;
@@ -1026,7 +1025,6 @@ void R_Register( void )
 		//
 		// latched and archived variables
 		//
-		{ &r_allowExtensions, "r_allowExtensions", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "an OpenGL extension switch; the Vulkan renderer never reads it and only the old menu still copies it about" },
 		{ &r_neatsky, "r_neatsky", "0", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"no mipmapping and no picmip on the sky, which is where the seam between skybox faces comes from" },
 
@@ -1236,7 +1234,7 @@ void R_Register( void )
 		// baked into the pixels - which is why they needed a restart at all.
 		{ &r_picmip, "r_picmip", "0", CVAR_ARCHIVE, "mip levels dropped at load; each one halves both sides of every texture", 0, 16, qtrue },
 		{ &r_smartpicmip, "r_smartpicmip", "1", CVAR_ARCHIVE_ND, "Applies r_picmip setting to map textures only." },
-		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_LATCH, "tints each generated mip level to show which one a surface is using" },
+		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_NONE, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
 		{ &r_texturebitslm, "r_texturebitslm", "0", CVAR_ARCHIVE_ND, "how many bits a lightmap texture wanted on OpenGL; read by nothing in this build" },
@@ -1257,7 +1255,7 @@ void R_Register( void )
 		// what the arithmetic predicts and is worth more than the arithmetic.
 		{ &r_mapOverBrightBits, "r_mapOverBrightBits", "2", CVAR_ARCHIVE_ND|CVAR_LATCH,
 			"how much brighter the map is drawn than its lightmap says" },
-		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "1 builds mip levels with a 2x2 box filter, 0 with a wider one" },
+		{ &r_simpleMipMaps, "r_simpleMipMaps", "1", CVAR_ARCHIVE_ND, "1 builds mip levels with a 2x2 box filter, 0 with a wider one" },
 		{ &r_vertexLight, "r_vertexLight", "0", CVAR_ARCHIVE|CVAR_LATCH, "1 lights the world from vertex colours instead of lightmaps, and drops dlights" },
 		{ &r_uiFullScreen, "r_uifullscreen", "0", CVAR_NONE, "1 keeps a material's lightmap stages even with r_vertexLight on" },
 		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND, "how flat a curved surface may be before it is subdivided, in world units", 0, 80, qfalse },
@@ -1796,6 +1794,8 @@ void R_Register( void )
 	r_smartpicmip->modified = qfalse;
 	r_roundImagesDown->modified = qfalse;
 	r_nomip->modified = qfalse;
+	r_colorMipLevels->modified = qfalse;
+	r_simpleMipMaps->modified = qfalse;
 
 	// Old spellings, carried over when nobody has set the new one. Has to come
 	// after the table, because it reads the value the registration above put in.
