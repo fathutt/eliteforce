@@ -5215,18 +5215,31 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         # HIM is what he is facing.
         echo "setviewpos 0 0 -15 90"
         echo "wait 60"
-        # SLOWED FIFTY TIMES, and the factor is measured rather than chosen.
+        # FIVE MILLISECONDS OF GAME TIME PER FRAME, nailed to the frame rather
+        # than divided out of it. This lane used to say timescale 0.05 here and
+        # that is what made it flicker red.
         #
         # The effect lasts ARMOR_EFFECT_TIME - half a second of GAME time - and
-        # this bench runs at about ten frames a second, so at normal speed the
-        # whole thing is five frames wide and a screenshot either catches it or
-        # does not. Two runs at timescale 0.1 disagreed about which of four
-        # evenly spaced shots landed inside it, which is not a lane, it is a
-        # coin. At 0.05 a frame is five milliseconds of game time and the
-        # window is a hundred frames wide, which is wider than the spacing of
-        # the shots below. Nothing the effect is made of changes: it is the
-        # same half second, counted in the same clock.
-        echo "timescale 0.05"
+        # at normal speed the whole thing is about five frames wide, so a
+        # screenshot either catches it or does not. Slowing the clock buys
+        # frames, but timescale MULTIPLIES the real length of a frame, and the
+        # bench counts frames: wait 30 is thirty frames, and how much game time
+        # thirty frames carry then depends on how busy the machine is. On an
+        # idle machine the frames were short, the half second was wider than
+        # the sixteen shots and the lane reported "the effect did not end"; with
+        # a sweep running beside it the frames were long, the half second fell
+        # between two shots and the lane reported "the effect is in 2 frames of
+        # 16". Same build, same effect, two verdicts - the instrument was
+        # reading the load average.
+        #
+        # fixedtime hands every frame the same number of milliseconds whatever
+        # it cost to draw, so wait 12 is sixty milliseconds of game time on any
+        # machine, and the sixteen shots below span 960 - twice the effect,
+        # with room for the lag before it. Nothing the effect is made of
+        # changes: it is the same half second, counted in the same clock.
+        # Measured under a full parallel sweep and idle, the same sixteen
+        # numbers came back.
+        echo "fixedtime 5"
         echo "wait 20"
         # The frame the others are compared against, taken AFTER the clock is
         # slowed and just before the hit. Taken before it, the player's idle
@@ -5236,33 +5249,34 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         echo "screenshot_tga jkx_shield_off"
         echo "wait 10"
         echo "hurtme 20"
-        # EIGHT FRAMES, evenly spaced, rather than three placed where the
+        # SIXTEEN FRAMES, evenly spaced, rather than three placed where the
         # effect was expected to be.
         #
         # Where it is cannot be worked out from here: the client sees the state
-        # that triggers it several hundred milliseconds of GAME time after the
-        # server sets it, and timescale multiplies that lag along with
-        # everything else. Three rounds of guessing wait counts produced three
-        # runs that all photographed the wrong moment and all reported that
-        # nothing had been drawn. So the lane spans the effect instead of aiming
-        # at it, and tga_fade_sequence.py asserts the shape of what it finds.
+        # that triggers it a frame or two of GAME time after the server sets
+        # it. Three rounds of guessing wait counts produced three runs that all
+        # photographed the wrong moment and all reported that nothing had been
+        # drawn. So the lane spans the effect instead of aiming at it, and
+        # tga_fade_sequence.py asserts the shape of what it finds. Measured,
+        # the shell is up in frames 1 to 14 of the sixteen and the two ends are
+        # empty, which is the margin this spacing exists to keep.
         for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-            echo "wait 30"
+            echo "wait 12"
             echo "screenshot_tga jkx_shield_$shot"
         done
-        echo "timescale 1"
+        echo "fixedtime 0"
         echo "wait 20"
         # And the same hit with the retail film instead, so the switch is
         # covered in both positions rather than only the new one.
         echo "cg_shieldRefraction 0"
-        echo "timescale 0.05"
+        echo "fixedtime 5"
         echo "wait 20"
         echo "hurtme 20"
         for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-            echo "wait 30"
+            echo "wait 12"
             echo "screenshot_tga jkx_shield_old_$shot"
         done
-        echo "timescale 1"
+        echo "fixedtime 0"
         echo "cg_shieldRefraction 1"
         echo "wait 20"
 
@@ -5274,23 +5288,31 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         # backend classified such surfaces as refracting anyway, skipped them
         # in the main pass, and nothing drew them - so everything marked with
         # that flag, in both games, silently disappeared at r_refraction 0.
-        # Eight frames and only the first clause: what matters here is that the
-        # shell exists at all.
+        # Sixteen frames like the others, and only the first clause: what
+        # matters here is that the shell exists at all.
         echo "set r_refraction 0"
         echo "vid_restart"
         echo "wait 240"
         echo "setviewpos 0 0 -15 90"
         echo "wait 60"
-        echo "timescale 0.05"
+        echo "fixedtime 5"
         echo "wait 20"
         echo "screenshot_tga jkx_shield_flat_off"
         echo "wait 10"
         echo "hurtme 20"
-        for shot in 0 1 2 3 4 5 6 7 8 9 10 11; do
-            echo "wait 30"
+        for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
+            echo "wait 12"
             echo "screenshot_tga jkx_shield_flat_$shot"
         done
-        echo "timescale 1"
+        # A frame of daylight between the last shot and what comes after it.
+        # A screenshot lands at the end of the frame it was asked for, and the
+        # console runs the next commands at the start of the one after - close
+        # enough that with twelve shots instead of sixteen the last picture came
+        # back with cg_thirdPerson already 0 and the man gone from it, reading
+        # 0.96 in a fade that had got down to 0.03. The other two groups only
+        # change cvars here and never showed it.
+        echo "wait 12"
+        echo "fixedtime 0"
         echo "set r_refraction 1"
         echo "cg_thirdPerson 0"
         echo "wait 20"
@@ -8775,6 +8797,11 @@ fi
 # Measured as a mean rather than a pixel count, because what fades is how far
 # each pixel moved and not how many moved at all: the count sat flat between
 # 7620 and 7132 for the whole half second while the mean ran 0.81 down to 0.16.
+#
+# AND MEASURED ON A CLOCK THAT DOES NOT DEPEND ON THE MACHINE. The frames come
+# from a run with fixedtime set, so each of them is the same five milliseconds
+# of game time whatever it cost to draw - see the config above for what the
+# timescale this replaced was really measuring.
 SHIELD_BOX=0.25,0.35,0.75,1.0
 
 if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
@@ -8814,7 +8841,7 @@ path is gone rather than switched off"
     # same flag, no pass to defer it to - and until the backend was taught the
     # difference, that meant not drawn at all.
     FLAT_SHOTS=()
-    for shot in 0 1 2 3 4 5 6 7 8 9 10 11; do
+    for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
         FLAT_SHOTS+=( "$SHOT_DIR/jkx_shield_flat_$shot.tga" )
     done
 
