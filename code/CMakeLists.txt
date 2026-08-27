@@ -368,6 +368,30 @@ if(BuildEngine)
 			# bundled Windows SDK that has not existed since phase 0. SDL is
 			# linked statically now and there is nothing to copy.
 			add_executable(${ProjectName} WIN32 ${EngineFiles})
+
+			# AND THE ENTRY POINT NAMED, which SDL2 used to name for us.
+			#
+			# WIN32 above asks for /SUBSYSTEM:WINDOWS, so that starting the game
+			# does not put a black console behind it. That subsystem's entry
+			# point is WinMain, and this engine has main() - shared/sys/sys_main.cpp,
+			# one of them, the same one on every platform.
+			#
+			# SDL2 papered over the difference: SDL_main.h #defined main to
+			# SDL_main and SDL2main.lib carried a WinMain that called it. SDL3
+			# took that away, so the first MSVC link after the migration ended
+			# with "unresolved external symbol WinMain in __scrt_common_main_seh"
+			# and nothing else - a link error in the C runtime, about a function
+			# nobody in this tree has ever written.
+			#
+			# The fix is the one the launcher beside this already uses, twenty
+			# lines down and for the same reason: keep main() and tell the
+			# linker that the C runtime's console start-up is the entry point.
+			# The alternative - a WinMain that exists only to call main - gives
+			# the same program two shapes depending on the platform.
+			if(MSVC)
+				set_target_properties(${ProjectName} PROPERTIES
+					LINK_FLAGS "/SUBSYSTEM:WINDOWS /ENTRY:mainCRTStartup")
+			endif()
 		else(WIN32)
 			if(MakeApplicationBundles)
 				set_source_files_properties(${GameDirName}/macosx/OpenJK.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
