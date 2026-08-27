@@ -220,15 +220,34 @@ def unportable_names(root: Path) -> list:
 
     Asked of git rather than of the disk: what has to be checkable-out is what
     is COMMITTED, and a build directory full of object files is neither.
+
+    AND OF THE UNTRACKED FILES AS WELL, which is the half that was missing and
+    it cost the answer once already.
+
+    "--help" is named in the comment above this function as a mistake that has
+    been made here before - and it was made again, by the same command shape,
+    while that comment was on screen. The check could not see it: a file only
+    becomes visible to git ls-files when it is added, and the usual way it gets
+    added is "git add -A", which adds it and commits it in the same breath. So
+    the check ran green every time it was asked and went red exactly once - in
+    the run after the commit that carried the file.
+
+    --others --exclude-standard is the fix and it costs nothing: it lists files
+    on disk that git does not know about and are not ignored, so a build
+    directory - which is ignored - stays out of it, and a mis-parsed command
+    line's output is named the moment it lands rather than one commit later.
     """
     import subprocess
 
-    try:
-        listed = subprocess.run(
-            ["git", "ls-files", "-z"],
-            capture_output=True, check=True).stdout.decode("utf-8")
-    except Exception:
-        return []
+    def ask(*args):
+        try:
+            return subprocess.run(
+                ["git", "ls-files", "-z", *args],
+                capture_output=True, check=True).stdout.decode("utf-8")
+        except Exception:
+            return ""
+
+    listed = ask() + ask("--others", "--exclude-standard")
 
     bad = []
 

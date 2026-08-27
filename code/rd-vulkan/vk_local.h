@@ -1370,6 +1370,15 @@ typedef struct {
 	// on its own, which is what it used to do and what made the answer
 	// unaskable.
 	qboolean alphaToCoverageActive;
+
+	// How much anisotropy the SAMPLERS are built with, 1 meaning none.
+	//
+	// Three numbers used to be two: what the player asked for
+	// (r_ext_max_anisotropy), what the device allows (vk.maxAnisotropy, a
+	// capability and therefore above the restart boundary), and what the
+	// sampler actually gets. This is the third, worked out once by
+	// vk_set_anisotropy instead of by every call to vk_find_sampler.
+	float anisotropy;
 	qboolean bloomActive;
 	qboolean dglowActive;
 #ifdef VK_CUBEMAP
@@ -1453,6 +1462,11 @@ typedef struct {
 		VkSampler handle[MAX_VK_SAMPLERS];
 		int filter_min;
 		int filter_max;
+
+		// And what the cached samplers were built with. The cache is keyed on
+		// Vk_Sampler_Def, which does not carry anisotropy - so without this a
+		// change to it would hand every caller back the sampler it already had.
+		float anisotropy;
 	} samplers;
 
 	struct defaults_t {
@@ -1545,6 +1559,7 @@ void		vk_set_scene_features( void );
 void		vk_set_bloom( void );
 void		vk_set_dynamic_glow( void );
 void		vk_set_shadowmap( void );
+void		vk_set_anisotropy( void );
 void		vk_destroy_pipelines( qboolean reset );
 void		vk_update_post_process_pipelines( void );
 

@@ -281,6 +281,7 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 	const textureMode_t *mode;
 	image_t		*img;
 	uint32_t	i;
+	int			dropped;
 
 	mode = GetTextureMode( string );
 
@@ -292,27 +293,100 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 	gl_filter_min = mode->minimize;
 	gl_filter_max = mode->maximize;
 
-	if( init ){
+	if ( init ) {
+		// AND THE CACHE IS RECORDED AS AGREEING, which it did not used to be.
+		//
+		// vk.samplers.filter_min and filter_max stayed at zero through
+		// start-up, so the first change of ANY sampler setting in a run found a
+		// mismatch here and rebuilt whatever else it was asked about. That made
+		// the first change a freebie: a build that ignored the anisotropy term
+		// below still rebuilt on the first call, printed the right line, and
+		// looked correct. It is what a mutation of exactly that term walked
+		// straight through.
+		//
+		// Nothing is cached yet at this point, so saying the cache agrees is
+		// true rather than convenient.
+		vk.samplers.filter_min = gl_filter_min;
+		vk.samplers.filter_max = gl_filter_max;
+
 		r_textureMode->modified = qfalse; // no need to do this a seccond time in tr_cmds
 		return;
 	}
 
-	if ( gl_filter_min == vk.samplers.filter_min && gl_filter_max == vk.samplers.filter_max ) {
+	// AND THE ANISOTROPY, which is why this comparison has three terms now.
+	//
+	// The sampler cache is keyed on Vk_Sampler_Def and that struct does not
+	// carry anisotropy: a sampler built at 16x and one built at 1x are the same
+	// key, so vk_find_sampler hands back the first one and a change to either
+	// anisotropy cvar does nothing at all. Rebuilding the cache is the whole of
+	// what has to happen - it is the same three steps the filter mode already
+	// needed, which is why this is one function and not two.
+	if ( gl_filter_min == vk.samplers.filter_min
+		&& gl_filter_max == vk.samplers.filter_max
+		&& vk.anisotropy == vk.samplers.anisotropy ) {
 		return;
 	}
 
 	vk_wait_idle();
+
+	dropped = vk.samplers.count;
 	vk_destroy_samplers();
 
 	vk.samplers.filter_min = gl_filter_min;
 	vk.samplers.filter_max = gl_filter_max;
-	vk_update_attachment_descriptors();
+	vk.samplers.anisotropy = vk.anisotropy;
+
+	// EVERY IMAGE, and not only the mipmapped ones, and the images BEFORE the
+	// attachments.
+	//
+	// Both halves of that were wrong here and neither could be seen until the
+	// first lane in this project's history changed a sampler setting while the
+	// engine was running. r_textureMode is the only other way in and no lane
+	// had ever used it.
+	//
+	// Only the mipmapped ones: vk_destroy_samplers destroys the whole cache, so
+	// an image that was not re-pointed keeps a descriptor naming a VkSampler
+	// that no longer exists. A texture without mipmaps does not CHANGE - it is
+	// GL_LINEAR either way and takes no anisotropy - but the object behind its
+	// descriptor is gone all the same, and a descriptor holding a destroyed
+	// sampler is undefined behaviour rather than a stale picture.
+	//
+	// And the order: vk_update_attachment_descriptors writes the sky cube's
+	// binding from the IMAGE's own descriptor_info - deliberately, so the sky is
+	// not filtered differently from the sky - and that struct is where the dead
+	// handle was being read from. Run first, it wrote one:
+	//
+	//   VUID-VkWriteDescriptorSet-descriptorType-00325: Attempted write update
+	//   to sampler descriptor with invalid sample (VkSampler 0x2d9...)
+	//
+	// The sky cube has no mipmaps, so it was in the half that was being skipped
+	// as well. Two bugs, one symptom, and the second one is why the images go
+	// first.
 	for ( i = 0; i < tr.images.count; i++ ) {
 		img = tr.images.items[i];
-		if ( img->flags & IMGFLAG_MIPMAP ) {
-			vk_update_descriptor_set( img, qtrue );
+
+		if ( img->descriptor_set == VK_NULL_HANDLE ) {
+			continue;
 		}
+
+		vk_update_descriptor_set( img,
+			( img->flags & IMGFLAG_MIPMAP ) ? qtrue : qfalse );
 	}
+
+	vk_update_attachment_descriptors();
+
+	// SAID OUT LOUD, because the line vk_set_anisotropy prints is a report on
+	// the CVARS and this is a report on what happened to the renderer.
+	//
+	// The two are different claims and the difference is the whole defect this
+	// rung exists to make impossible: the sampler cache is keyed on
+	// Vk_Sampler_Def, which carries neither the filter mode nor the anisotropy,
+	// so a build that worked the new value out correctly, printed it, and then
+	// handed every caller back the sampler it already had would look right in
+	// the log and change nothing at all. This line is the one that cannot be
+	// produced without the cache having actually gone.
+	CL_RefPrintf( PRINT_ALL, "samplers: dropped %i, rebuilt %i, filtering %s at %dx\n",
+		dropped, vk.samplers.count, mode->name, (int)vk.anisotropy );
 }
 
 static int generateHashValue( const char *fname )
@@ -473,9 +547,14 @@ VkSampler vk_find_sampler( const Vk_Sampler_Def *def ) {
 		desc.maxAnisotropy = 1.0f;
 	}
 	else {
-		desc.anisotropyEnable = ( r_ext_texture_filter_anisotropic->integer && vk.samplerAnisotropy ) ? VK_TRUE : VK_FALSE;
+		// vk.anisotropy and not the two cvars, and that is what makes the
+		// setting changeable at all: vk_set_anisotropy works the answer out
+		// once - the player's ask, the device's ceiling and the switch - and
+		// this reads it. Asked here it was three questions per sampler, none of
+		// which anything could print.
+		desc.anisotropyEnable = ( vk.anisotropy > 1.0f ) ? VK_TRUE : VK_FALSE;
 		if ( desc.anisotropyEnable ) {
-			desc.maxAnisotropy = MIN( r_ext_max_anisotropy->integer, vk.maxAnisotropy );
+			desc.maxAnisotropy = vk.anisotropy;
 		}
 	}
 

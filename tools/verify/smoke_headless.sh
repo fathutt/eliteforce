@@ -1112,6 +1112,60 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         echo "echo JKXMARK picmip0again"
         echo "imagelist"
         echo "wait 10"
+
+        # ANISOTROPY, which is the SAMPLERS rung and lives here because this is
+        # the room with the only texture in the fixture that can show it.
+        #
+        # Anisotropic filtering is what a texture looks like when the view is
+        # OBLIQUE to it - the footprint of a pixel on the surface is long and
+        # thin, and a filter that samples a square either blurs along the long
+        # axis or aliases along the short one. A flat colour cannot show that
+        # and neither can a texture seen face-on. This room's floor is
+        # textures/jkx/wide, 4096 by 64, and the camera looks down it.
+        #
+        # The filter mode is NOT set here, and that is measured rather than
+        # assumed: this engine ships GL_LINEAR_MIPMAP_LINEAR, so the run is
+        # already trilinear and setting it again produces no change and no line.
+        # It matters because vk_find_sampler switches anisotropy off whenever
+        # the mipmap mode is nearest - under GL_LINEAR_MIPMAP_NEAREST the whole
+        # setting is inert by construction, which is the last pair of lines
+        # below.
+        # THE FILTER MODE FIRST, and the order is the whole strength of what
+        # follows.
+        #
+        # r_textureMode has been unlatched since before this ladder existed and
+        # takes the same path - vk_destroy_samplers, then every descriptor
+        # re-pointed - so the two defects that path was carrying were reachable
+        # from a shipping setting all along and nobody had ever pulled it here.
+        #
+        # It goes first so that the anisotropy changes below are the ONLY reason
+        # left to rebuild anything. Run the other way round, the first of them
+        # inherited a rebuild it had not earned, and a build that ignored
+        # anisotropy entirely printed exactly the same lines - measured, by
+        # mutating that term and watching this lane pass.
+        echo "set r_textureMode GL_LINEAR_MIPMAP_NEAREST"
+        echo "wait 20"
+        echo "set r_textureMode GL_LINEAR_MIPMAP_LINEAR"
+        echo "wait 20"
+        echo "screenshot_tga jkx_aniso_on"
+        echo "wait 10"
+        echo "set r_ext_texture_filter_anisotropic 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_aniso_off"
+        echo "wait 10"
+        echo "set r_ext_texture_filter_anisotropic 16"
+        echo "wait 20"
+        echo "screenshot_tga jkx_aniso_back"
+        echo "wait 10"
+        # And the amount rather than the switch, which is the other cvar and a
+        # different question: 1x is anisotropy switched ON and asked for one
+        # sample, which the renderer has to report as one and not as sixteen.
+        echo "set r_ext_max_anisotropy 1"
+        echo "wait 20"
+        echo "set r_ext_max_anisotropy 16"
+        echo "wait 20"
+        echo "screenshot_tga jkx_aniso_restored"
+        echo "wait 10"
     } > "$RUN/base/jkx_picmip.cfg"
 
     # The append is NOT here. textures/jkx/wide belongs to the second room, and
@@ -2977,7 +3031,7 @@ else
     # LAST, and after the second room is loaded, because the texture this lane
     # measures - textures/jkx/wide, 4096 by 64 - is that room's floor.
     if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
-        INMAP_STEP+=( +exec jkx_picmip.cfg +wait 90 )
+        INMAP_STEP+=( +exec jkx_picmip.cfg +wait 150 )
     fi
     fi
 fi
@@ -6514,6 +6568,88 @@ fi
 # loudly, because an offset that has quietly stopped happening means the fix is
 # no longer being tested rather than that the defect is gone.
 if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
+    # THE SAMPLERS RUNG, which shares this lane because it shares the room: the
+    # only texture in the fixture that anisotropy could show anything on is this
+    # room's floor, textures/jkx/wide, 4096 by 64.
+    #
+    # AND IT IS A LOG CHECK, WHICH IS A RETREAT, and the reason is measured.
+    # Anisotropic filtering changes what an OBLIQUE texture looks like, and on
+    # this software rasteriser at this camera angle the whole difference between
+    # 16x and off is THIRTY pixels, most of them the crosshair and the head-up
+    # display moving two levels. A check on that would be reading lavapipe.
+    #
+    # What is asserted instead is two different things in two different lines,
+    # and they are different claims on purpose:
+    #
+    #   Anisotropy: ...   what the CVARS came to. Three states, and the third
+    #                     is the one that catches the two cvars being confused
+    #                     with each other - r_ext_texture_filter_anisotropic is
+    #                     a switch and r_ext_max_anisotropy is an amount, and
+    #                     the line used to print each under the other's name;
+    #   samplers: ...     what happened to the RENDERER. This is the one that
+    #                     cannot be produced without the cache actually going:
+    #                     Vk_Sampler_Def carries neither the filter mode nor the
+    #                     anisotropy, so a build that worked the value out
+    #                     correctly, printed it, and then handed every caller
+    #                     back the sampler it already had would satisfy every
+    #                     line above it.
+    require 'Anisotropy: filtering at 16x (asked for 16, this device allows 16)'
+    require 'Anisotropy: off (this device allows 16)'
+    require 'Anisotropy: filtering at 1x (asked for 1, this device allows 16)'
+
+    # TWICE FOR THE ONE AT 1x, and the count is the check rather than decoration.
+    #
+    # Two settings reach it - the switch and the amount - and each is asked in
+    # turn, so a rebuild at one sample has to happen twice. Once is what a build
+    # that ignores anisotropy still produces if anything else rebuilt the cache
+    # for it, which is exactly what happened here: with the filter-mode change
+    # AFTER these instead of before, the first anisotropy change inherited a
+    # rebuild from a stale filter comparison and the mutation walked through.
+    at1x=$( grep -c 'filtering GL_LINEAR_MIPMAP_LINEAR at 1x' "$RUN/run.log" || true )
+
+    if [ "$at1x" -lt 2 ]; then
+        report "the sampler cache was rebuilt at one sample $at1x time(s) and \
+should be twice - once for r_ext_texture_filter_anisotropic and once for \
+r_ext_max_anisotropy. A cache keyed on Vk_Sampler_Def does not notice either of \
+them on its own"
+    fi
+
+    require 'filtering GL_LINEAR_MIPMAP_LINEAR at 16x'
+
+    # AND THE FILTER MODE, which takes the same path and which nothing on this
+    # bench had ever changed while the engine was running. Two defects were
+    # sitting on it, both reachable from a shipping setting: the descriptor
+    # refresh skipped every image without mipmaps, leaving them naming a
+    # destroyed VkSampler, and the sky cube's binding was written from one of
+    # those - the validation layer answered with
+    # VUID-VkWriteDescriptorSet-descriptorType-00325 the first time this lane
+    # ran.
+    require 'filtering GL_LINEAR_MIPMAP_NEAREST at 16x'
+
+    # The count is not written down - it is the fixture's image set and it will
+    # move - but that samplers were dropped AND rebuilt is the claim, and a
+    # rebuild that produced none would mean every descriptor now names nothing.
+    if ! grep -q 'samplers: dropped [1-9][0-9]*, rebuilt [1-9][0-9]*' "$RUN/run.log"; then
+        report "the sampler cache was never dropped and rebuilt, so a change to \
+the filter mode or the anisotropy handed every caller back the sampler it \
+already had"
+    fi
+
+    # It came back. The excursion ends where it started - trilinear, sixteen
+    # samples - and the frame has to say so, which is the one picture clause
+    # this rung can honestly make.
+    aniso_on="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_aniso_on.tga"
+    aniso_restored="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_aniso_restored.tga"
+
+    if [ ! -f "$aniso_on" ] || [ ! -f "$aniso_restored" ]; then
+        report "the room was not photographed before and after the sampler \
+excursion, so nothing says the renderer was handed back the way it was found"
+    elif ! python3 "$HERE/tga_diff_where.py" "$aniso_restored" "$aniso_on" \
+            0,0,1,1 --same --threshold 1 --min-run 2; then
+        report "after four sampler changes and back the frame is not the frame \
+it started as: the SAMPLERS rung leaves the renderer somewhere else"
+    fi
+
     # The reload happened at all.
     require 'reloaded '
 

@@ -820,6 +820,33 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		}
 	}
 
+	// THE SAMPLERS RUNG, and it is the cheapest one on this ladder that is not
+	// free.
+	//
+	// Nothing the swapchain owns is rebuilt: not an attachment, not a render
+	// pass, not a pipeline, not a texture. What changes is a field in
+	// VkSamplerCreateInfo, and the samplers are a cache of at most thirty-two -
+	// so the whole of it is vk_destroy_samplers plus one descriptor write per
+	// mipmapped image, which is what r_textureMode has done, unlatched, since
+	// before this ladder existed.
+	//
+	// Both cvars were latched anyway, so changing the filtering quality cost
+	// the device, every texture, the interface, the client game and a level
+	// reload. That is a vid_restart to write one float thirty-two times.
+	//
+	// vk_texture_mode does the work because it is the same work: the sampler
+	// cache is keyed on Vk_Sampler_Def, which carries neither the filter mode
+	// nor the anisotropy, so either one changing means the same rebuild. Its
+	// early-out now has three terms instead of two.
+	if ( r_ext_texture_filter_anisotropic->modified
+		|| r_ext_max_anisotropy->modified ) {
+		r_ext_texture_filter_anisotropic->modified = qfalse;
+		r_ext_max_anisotropy->modified = qfalse;
+
+		vk_set_anisotropy();
+		vk_texture_mode( r_textureMode->string, qfalse );
+	}
+
 	// The TEXTURES rung, and it is a different KIND of rung from the three
 	// above rather than a bigger one.
 	//

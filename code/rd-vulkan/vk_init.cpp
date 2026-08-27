@@ -203,6 +203,68 @@ void vk_set_dynamic_glow( void )
 
 /*
 ================
+vk_set_anisotropy
+
+How much anisotropy the samplers are going to be built with, and it is the
+SAMPLERS rung - the only rung on this ladder that is not a rebuild of anything
+the swapchain owns.
+
+Three numbers and the line used to print two of them under each other's names.
+r_ext_max_anisotropy is what the PLAYER asked for, vk.maxAnisotropy is what the
+DEVICE allows, and the sampler gets the smaller of the two.
+r_ext_texture_filter_anisotropic is the SWITCH, not an amount, and it was being
+printed as "using %dx" - so an RTX 3070 that allows 16 and was actually filtering
+at 2 reported "max: 2x, using 16x", which is wrong twice and in opposite
+directions.
+
+Worked out here rather than inside vk_find_sampler, which is where it used to
+live, and that move is what makes the setting changeable at all. Every call to
+vk_find_sampler asked the two cvars and the device for itself, so the answer
+existed a few dozen times over and nowhere that anything could print it or
+compare it against the samplers that had already been built.
+
+BOTH CVARS WERE LATCHED and the latch bought nothing: what they decide is a
+field in VkSamplerCreateInfo, and the samplers are a cache of at most
+thirty-two. Changing them costs vk_destroy_samplers and one descriptor write per
+mipmapped image - which is exactly what r_textureMode already does, unlatched,
+every time a player changes the filter mode from the console.
+================
+*/
+void vk_set_anisotropy( void )
+{
+	// A device that cannot do it at all settles this whatever the cvars say,
+	// and saying which of the two decided it is the difference between "the
+	// setting did not work" and "this device cannot".
+	if ( !vk.samplerAnisotropy || vk.maxAnisotropy <= 1.0f ) {
+		vk.anisotropy = 1.0f;
+		CL_RefPrintf( PRINT_ALL, "Anisotropy: off, this device has none\n\n" );
+	}
+	else if ( !r_ext_texture_filter_anisotropic->integer ) {
+		vk.anisotropy = 1.0f;
+		CL_RefPrintf( PRINT_ALL, "Anisotropy: off (this device allows %d)\n\n",
+			(int)vk.maxAnisotropy );
+	}
+	else {
+		vk.anisotropy = MIN( (float)r_ext_max_anisotropy->integer, vk.maxAnisotropy );
+
+		if ( vk.anisotropy < 1.0f ) {
+			vk.anisotropy = 1.0f;
+		}
+
+		CL_RefPrintf( PRINT_ALL, "Anisotropy: filtering at %dx (asked for %d, this device allows %d)\n\n",
+			(int)vk.anisotropy, r_ext_max_anisotropy->integer, (int)vk.maxAnisotropy );
+	}
+
+	// AN EMPTY CACHE ALREADY AGREES WITH WHATEVER THIS DECIDED, and saying so
+	// here is what stops the first change of any sampler setting in a run from
+	// rebuilding a cache that has nothing in it.
+	if ( vk.samplers.count == 0 ) {
+		vk.samplers.anisotropy = vk.anisotropy;
+	}
+}
+
+/*
+================
 vk_set_shadowmap
 
 The shadow map's size, which is one image and the pass that fills it - the
@@ -1248,22 +1310,7 @@ void vk_initialize( void )
 
 	vk_set_multisample();
 
-	// Anisotropy
-	// Three numbers and the line used to print two of them under each other's
-	// names. r_ext_max_anisotropy is what the PLAYER asked for, vk.maxAnisotropy
-	// is what the DEVICE allows, and the sampler gets the smaller of the two
-	// (vk_image.cpp). r_ext_texture_filter_anisotropic is the switch, not an
-	// amount, and it was being printed as "using %dx" - so an RTX 3070 that
-	// allows 16 and was actually filtering at 2 reported "max: 2x, using 16x",
-	// which is wrong twice and in opposite directions.
-	if ( r_ext_texture_filter_anisotropic->integer ) {
-		CL_RefPrintf( PRINT_ALL, "Anisotropy: filtering at %dx (asked for %d, this device allows %d)\n\n",
-			MIN( r_ext_max_anisotropy->integer, (int)vk.maxAnisotropy ),
-			r_ext_max_anisotropy->integer, (int)vk.maxAnisotropy );
-	} else {
-		CL_RefPrintf( PRINT_ALL, "Anisotropy: off (this device allows %d)\n\n",
-			(int)vk.maxAnisotropy );
-	}
+	vk_set_anisotropy();
 		
 	vk_set_bloom();
 

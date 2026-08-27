@@ -1193,7 +1193,14 @@ void R_Register( void )
 		{ &r_ext_multitexture, "r_ext_multitexture", "1", CVAR_ARCHIVE_ND, "an OpenGL extension switch; the one place that read it is commented out" },
 		{ &r_ext_compiled_vertex_array, "r_ext_compiled_vertex_array", "1", CVAR_ARCHIVE_ND, "an OpenGL extension switch, read by nothing in this build" },
 		{ &r_ext_texture_env_add, "r_ext_texture_env_add", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 stops materials collapsing an added stage into one pass" },
-		{ &r_ext_texture_filter_anisotropic, "r_ext_texture_filter_anisotropic", "16", CVAR_ARCHIVE_ND|CVAR_LATCH,
+		// THE SWITCH, and not an amount whatever its default looks like. The
+		// amount is r_ext_max_anisotropy; this is read as a boolean everywhere
+		// it is read, and its default of 16 is an old copy of the other one.
+		//
+		// Not latched: what it decides is a field in VkSamplerCreateInfo, and
+		// RE_BeginFrame answers it by rebuilding a cache of at most thirty-two
+		// samplers. See the SAMPLERS rung there.
+		{ &r_ext_texture_filter_anisotropic, "r_ext_texture_filter_anisotropic", "16", CVAR_ARCHIVE_ND,
 			"0 turns anisotropic filtering off, non-zero turns it on" },
 		{ &r_gammaShaders, "r_gammaShaders", "1", CVAR_ARCHIVE_ND,
 			"set gamma with a shader inside the window rather than on the display; read by nothing in this build" },
@@ -1561,7 +1568,7 @@ void R_Register( void )
 		// horizon and ground that turns to mush, and on any card of this century
 		// the cost of sixteen over two is not measurable next to what the engine is
 		// already doing. The clamp lives in vk_image.cpp and always did.
-		{ &r_ext_max_anisotropy, "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND | CVAR_LATCH, "anisotropic samples per texel, 1 to 16, clamped to what the device allows", 1, 16, qtrue },
+		{ &r_ext_max_anisotropy, "r_ext_max_anisotropy", "16", CVAR_ARCHIVE_ND, "anisotropic samples per texel, 1 to 16, clamped to what the device allows", 1, 16, qtrue },
 		{ &r_greyscale, "r_greyscale", "0", CVAR_ARCHIVE_ND, "desaturation of the finished frame, -1 to 1", -1, 1, qfalse },
 		{ &r_dither, "r_dither", "0", CVAR_ARCHIVE_ND,
 			"Set dithering mode:\n 0 - disabled\n 1 - ordered",
@@ -1769,6 +1776,8 @@ void R_Register( void )
 	r_device->modified = qfalse;
 	r_ext_multisample->modified = qfalse;
 	r_ext_alpha_to_coverage->modified = qfalse;
+	r_ext_texture_filter_anisotropic->modified = qfalse;
+	r_ext_max_anisotropy->modified = qfalse;
 	r_bloom->modified = qfalse;
 	r_refraction->modified = qfalse;
 	r_softParticles->modified = qfalse;
