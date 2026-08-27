@@ -185,8 +185,30 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # time there was a screen the three seconds a centre print lasts had
     # started without anybody watching. The wait moves the statement to a
     # moment the lane can photograph.
+    #
+    # AND ONE STATEMENT WHOSE DATA IS AN ODD NUMBER OF BYTES, first, so that
+    # everything after it is misaligned.
+    #
+    # A compiled script is a packed byte stream with no padding anywhere in it,
+    # so after a string of odd length every int in the rest of the file sits at
+    # an address that is not a multiple of four. The interpreter read those ints
+    # by casting the pointer, which is undefined behaviour that happens to work
+    # on x86 - and it survived twenty-three years because of that.
+    #
+    # It also survived this bench, and the reason is exactly this line: every
+    # string this fixture had ever written came to an even number of bytes with
+    # its terminator, so every script it produced was aligned from end to end
+    # and the sanitizer lane had nothing to say. The defect was found on a
+    # retail map, by the undefined-behaviour sanitizer, on a student putting his
+    # weapon away.
+    #
+    # "xy" is two characters and three bytes with its terminator. That is the
+    # whole of what makes this fixture able to ask the question, and it is why
+    # the value is not something more descriptive: it has to be an EVEN number
+    # of characters, and a check on a fixture should say which of its properties
+    # is the one being relied on.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_script.ibi" \
-        --wait 2000 --print "!JKX SCRIPT RAN" >/dev/null
+        --wait 2000 --set JKX_ALIGN=xy --print "!JKX SCRIPT RAN" >/dev/null
 
     # A second script, and the reason for it: wait() on a task group that was
     # never declared is the one path in the interpreter that fails and says
@@ -779,6 +801,22 @@ SETTLE=200
 
 INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
              +screenshot_tga jkx_inmap )
+
+# EXCEPT ON A MAP SOMEBODY ELSE MADE, where the second map is the whole problem.
+#
+# Everything after this point runs "in a map", and the map it means is the
+# fixture's - so the launch loads the named map, photographs it, and then loads
+# jkx_room over the top of it and does the rest there. For every lane that has
+# ever used JKX_SMOKE_MAP that was right: what a retail map was being asked was
+# whether it LOADS, and the answer is in the log before the second map arrives.
+#
+# It stops being right the moment a lane wants to photograph the retail map.
+# The occlusion lane's retail half did, and took its frames of the fixture
+# instead - the same white room the numbers already come from, with a retail
+# install mounted behind it and nothing of it on screen.
+if [ -n "${JKX_SMOKE_MAP:-}" ]; then
+    INMAP_STEP=()
+fi
 
 # THE SETTING CHANGED WHILE A MAP IS RUNNING, in Outcast only. What it proves is
 # in the check beside the other saber line: the blade is repainted on the next
@@ -6386,7 +6424,39 @@ fi
 # player actually starts with and which is the input that produced the wrong
 # custom skin. Those three names build the "|head|torso|legs" form, and a model
 # that has no such parts fails to register, which is the whole case.
+# A RETAIL RUN IS NOT A FIXTURE RUN, and the fixture's own art has to get out of
+# the way of the install's.
+#
+# fs_basepath is searched before fs_cdpath, which is right for everything this
+# build ships and wrong for exactly one directory: models/players. The fixture
+# writes its own _humanoid skeleton there - a handful of bones and a three-line
+# animation.cfg, built by make_test_gla.py so that the bench has a character at
+# all - and on a retail map that file SHADOWS the install's twelve hundred
+# animations.
+#
+# What that looks like from the outside is not a missing file. It is a map that
+# loads, a frame that draws, and then: "jedi_student01 does not have anim
+# BOTH_STAND10", hundreds of "Event out of range in animevents.cfg", a script
+# that waits for an animation that will never play, ICARUS's runaway-loop
+# safety, and a core dump. An hour was spent reading the engine's animation
+# parser, which was innocent - the file it parsed was ours.
+#
+# So the fixture's characters are removed and the player is left at the game's
+# own default. This is done at the end rather than by not generating them,
+# because the generation is spread over a dozen lanes and one directory removed
+# here cannot be forgotten in one of them.
+if [ -n "${JKX_SMOKE_MAP:-}" ]; then
+    rm -rf "$RUN/base/models/players"
+fi
+
 CHAR_STEP=( +set g_char_model "${JKX_SMOKE_CHAR:-jkx}" )
+if [ -n "${JKX_SMOKE_MAP:-}" ] && [ -z "${JKX_SMOKE_CHAR:-}" ]; then
+    # kyle, because that is who the player is in both games and it is the model
+    # every retail install has. The fixture's own name would register nothing
+    # and the engine would fall back to model_default, which is the state the
+    # crash above was reported from.
+    CHAR_STEP=( +set g_char_model kyle )
+fi
 CHAR_SKIN="${JKX_SMOKE_CHAR_SKIN:-model_default}"
 if [ "$CHAR_SKIN" != "retail" ]; then
     case "$CHAR_SKIN" in

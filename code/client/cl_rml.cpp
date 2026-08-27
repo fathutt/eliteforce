@@ -2762,9 +2762,22 @@ static void CL_RmlBuildError( Rml::ElementDocument *doc )
 	}
 
 	host->SetInnerRML( safe );
-	Cvar_Set( "com_errorMessage", "" );
 
+	// PRINTED BEFORE THE CVAR IS CLEARED, and that order is the whole of a
+	// use-after-free this had until the sanitizer said so.
+	//
+	// Cvar_VariableString hands back a pointer INTO the cvar - its own string,
+	// not a copy - and Cvar_Set frees that string before storing the new one.
+	// So clearing the message first and printing it afterwards reads a hundred
+	// and sixteen bytes that were handed back to the allocator two calls ago.
+	//
+	// It fired on every run of this bench and had never been seen: the error
+	// screen is drawn whenever a map fails to load, which this fixture does on
+	// purpose, and freed memory that nothing has reused yet still holds the
+	// text. It printed the right message every time.
 	Com_Printf( "RmlUi: the menu is showing an error: %s\n", message );
+
+	Cvar_Set( "com_errorMessage", "" );
 }
 
 static void CL_RmlBuildFailure( Rml::ElementDocument *doc )

@@ -1546,11 +1546,17 @@ jobs:
       # reason is arithmetic: the sanitizers already multiply the run and the
       # layer multiplies it again. A Vulkan usage error here would be caught by
       # the release step above anyway - what this one is for is the memory.
+      # AND IT RUNS THE SCRIPT FIXTURE, whose compiled script now carries one
+      # statement of an odd number of bytes so that everything after it is
+      # misaligned. See the note over stage_smokesan in tools/ci/local.sh: the
+      # interpreter read those ints by casting the pointer, and this is the lane
+      # that says so.
       - name: The same frames, under the sanitizers
         env:
           JKX_SMOKE_DISPLAY: ':98'
           JKX_SMOKE_NO_VALIDATION: '1'
           JKX_SMOKE_SOUND: '1'
+          JKX_SMOKE_SCRIPT: '1'
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: print_stacktrace=1
         run: bash tools/verify/smoke_headless.sh build-san

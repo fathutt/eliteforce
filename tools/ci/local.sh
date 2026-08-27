@@ -2571,10 +2571,25 @@ stage_smokecubemap() {
 # run, and the layer multiplies it again. Every other lane runs under it, so a
 # Vulkan usage error here would be caught by its release twin anyway - what this
 # lane is for is the memory, not the API.
+#
+# AND IT RUNS THE SCRIPT FIXTURE, which is not decoration either.
+#
+# A compiled ICARUS file is a packed byte stream with no padding, so after one
+# string of odd length every int in the rest of it is at an address that is not
+# a multiple of four - and the interpreter read those ints by casting the
+# pointer, which is undefined behaviour that happens to work on x86. It survived
+# twenty-three years there and it survived this bench, because every string the
+# fixture had ever written came to an even number of bytes and every script it
+# produced was aligned end to end.
+#
+# It was found on a retail map instead, by this sanitizer, on a student putting
+# his weapon away. The fixture now writes one statement whose data is three
+# bytes, and this is the lane where that costs nothing and asks the question.
 stage_smokesan() {
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_DISPLAY:-:98}" \
     JKX_SMOKE_NO_VALIDATION=1 \
     JKX_SMOKE_SOUND=1 \
+    JKX_SMOKE_SCRIPT=1 \
     ASAN_OPTIONS=detect_leaks=0 \
     UBSAN_OPTIONS=print_stacktrace=1 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/san"

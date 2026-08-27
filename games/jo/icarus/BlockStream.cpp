@@ -115,9 +115,53 @@ ReadMember
 -------------------------
 */
 
+
+/*
+=================
+Reads out of a PACKED byte stream, which is what a compiled ICARUS file is.
+
+A block is an int, an int, a byte of flags and then a member per count; a member
+is an int, an int and that many bytes of data. Nothing in that is padded, so
+after one string of odd length every number in the rest of the file sits at an
+address that is not a multiple of four.
+
+Read with a cast the compiler is told the address IS aligned, and it is entitled
+to act on that - and on the architectures where it matters, the processor faults
+rather than being slow. On x86 it does not fault, which is why this survived
+twenty-three years: it is undefined behaviour that happens to work on the machine
+everyone built it on.
+
+Found by the undefined-behaviour sanitizer in Academy's copy of this file, on the
+first run this bench ever made that executed a compiled retail script. Outcast's
+copy is the same code with the same defect and is fixed with it, because a bench
+that only ever loads one of the two games would find the second one years later.
+
+memcpy is the portable spelling and it costs nothing: every compiler turns a
+four-byte memcpy into the single unaligned load on the architectures that have
+one, and into the safe thing on the ones that do not.
+=================
+*/
+static int stream_int( const char *at )
+{
+	int value;
+	memcpy( &value, at, sizeof( value ) );
+	return value;
+}
+
+static float stream_float( const char *at )
+{
+	float value;
+	memcpy( &value, at, sizeof( value ) );
+	return value;
+}
+
 int CBlockMember::ReadMember( char **stream, int *streamPos )
 {
-	m_id = LittleLong(*(int *) (*stream + *((int *)streamPos)));
+	// *streamPos, not *(int *)streamPos. The position is already an int; the
+	// extra cast reads it through a second pointer for no reason, and on a
+	// big-endian machine it would read the wrong half of it. It has been
+	// harmless here and it is one more thing that is not true.
+	m_id = LittleLong( stream_int( *stream + *streamPos ) );
 	*streamPos += sizeof( int );
 
 	if ( m_id == ID_RANDOM )
@@ -130,7 +174,7 @@ int CBlockMember::ReadMember( char **stream, int *streamPos )
 	}
 	else
 	{
-		m_size = LittleLong(*(int *) (*stream + *streamPos));
+		m_size = LittleLong( stream_int( *stream + *streamPos ) );
 		*streamPos += sizeof( int );
 		m_data = ICARUS_Malloc( m_size );
 		memcpy( m_data, (*stream + *streamPos), m_size );
@@ -458,7 +502,7 @@ int	CBlockStream::GetInteger( void )
 {
 	int data;
 
-	data = *(int *) (m_stream + m_streamPos);
+	data = stream_int( m_stream + m_streamPos );
 	m_streamPos += sizeof( data );
 
 	return data;
@@ -474,7 +518,7 @@ long CBlockStream::GetLong( void )
 {
 	long data;
 
-	data = *(int *) (m_stream + m_streamPos);
+	data = stream_int( m_stream + m_streamPos );
 	m_streamPos += sizeof( data );
 
 	return data;
@@ -490,7 +534,7 @@ float CBlockStream::GetFloat( void )
 {
 	float data;
 
-	data = *(float *) (m_stream + m_streamPos);
+	data = stream_float( m_stream + m_streamPos );
 	m_streamPos += sizeof( data );
 
 	return data;

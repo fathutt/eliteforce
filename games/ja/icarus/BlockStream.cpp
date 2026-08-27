@@ -121,10 +121,51 @@ ReadMember
 -------------------------
 */
 
+
+/*
+=================
+Reads out of a PACKED byte stream, which is what a compiled ICARUS file is.
+
+A block is an int, an int, a byte of flags and then a member per count; a member
+is an int, an int and that many bytes of data. Nothing in that is padded, so
+after one string of odd length every number in the rest of the file sits at an
+address that is not a multiple of four.
+
+Read with a cast the compiler is told the address IS aligned, and it is entitled
+to act on that - and on the architectures where it matters, the processor faults
+rather than being slow. On x86 it does not fault, which is why this survived
+twenty-three years: it is undefined behaviour that happens to work on the machine
+everyone built it on.
+
+Found by the undefined-behaviour sanitizer, on the first run this bench ever made
+that executed a compiled retail script:
+
+  BlockStream.cpp:127: load of misaligned address for type 'int',
+  which requires 4 byte alignment
+
+memcpy is the portable spelling and it costs nothing: every compiler turns a
+four-byte memcpy into the single unaligned load on the architectures that have
+one, and into the safe thing on the ones that do not.
+=================
+*/
+static int stream_int( const char *at )
+{
+	int value;
+	memcpy( &value, at, sizeof( value ) );
+	return value;
+}
+
+static float stream_float( const char *at )
+{
+	float value;
+	memcpy( &value, at, sizeof( value ) );
+	return value;
+}
+
 int CBlockMember::ReadMember( char **stream, long *streamPos, CIcarus* icarus )
 {
 	IGameInterface* game = icarus->GetGame();
-	m_id = LittleLong(*(int *) (*stream + *streamPos));
+	m_id = LittleLong( stream_int( *stream + *streamPos ) );
 	*streamPos += sizeof( int );
 
 	if ( m_id == CIcarus::ID_RANDOM )
@@ -137,7 +178,7 @@ int CBlockMember::ReadMember( char **stream, long *streamPos, CIcarus* icarus )
 	}
 	else
 	{
-		m_size = LittleLong(*(int *) (*stream + *streamPos));
+		m_size = LittleLong( stream_int( *stream + *streamPos ) );
 		*streamPos += sizeof( int );
 		m_data = game->Malloc( m_size );
 		memcpy( m_data, (*stream + *streamPos), m_size );
@@ -531,10 +572,10 @@ int CBlockStream::ReadBlock( CBlock *get, CIcarus* icarus )
 	if (!BlockAvailable())
 		return false;
 
-	b_id		= LittleLong(*(int *) (m_stream + m_streamPos));
+	b_id		= LittleLong( stream_int( m_stream + m_streamPos ) );
 	m_streamPos += sizeof( b_id );
 
-	numMembers	= LittleLong(*(int *) (m_stream + m_streamPos));
+	numMembers	= LittleLong( stream_int( m_stream + m_streamPos ) );
 	m_streamPos += sizeof( numMembers );
 
 	flags		= *(unsigned char*) (m_stream + m_streamPos);
@@ -578,7 +619,7 @@ int CBlockStream::Open( char *buffer, long size )
 		id_header[i] = *(m_stream + m_streamPos++);
 	}
 
-	version = LittleFloat(*(float *) (m_stream + m_streamPos));
+	version = LittleFloat( stream_float( m_stream + m_streamPos ) );
 	m_streamPos += sizeof( version );
 
 	//Check for valid header
