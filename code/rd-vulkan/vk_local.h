@@ -829,6 +829,55 @@ typedef struct {
 
 	VkPhysicalDeviceMemoryProperties devMemProperties;
 
+	// WHAT THE MACHINE IS, as opposed to what this run has built on it. Read
+	// once from the physical device and from the latched cvars the device is
+	// made out of; none of it changes while the process lives.
+	qboolean	shaderStorageImageMultisample;
+	qboolean	samplerAnisotropy;
+	qboolean	fragmentStores;
+	qboolean	dedicatedAllocation;
+	qboolean	debugMarkers;
+	qboolean	wideLines;
+	qboolean	blitEnabled;
+	qboolean	pushDescriptorAvailable;
+	float		maxAnisotropy;
+	uint32_t	maxBoundDescriptorSets;
+
+	// r_uploadQueue as it stood when the device was made.
+	qboolean	useUploadQueue;
+
+	// THE FOUR SETTINGS THE DEVICE ITSELF IS MADE OF, as they stood when it was
+	// made: r_device, r_hdr, r_uploadQueue, r_presentBits.
+	//
+	// Everything else a vid_restart is asked for is a pipeline, an attachment,
+	// an image or a material, and none of those is a reason to destroy the
+	// machine they are built on. These four are, and this is how the renderer
+	// knows: it compares them on the way back in and takes the device apart
+	// only when one of them has moved.
+	//
+	// Compared on the way IN rather than on the way out, because a latched cvar
+	// still reads as its old value until R_Register re-registers it, and that
+	// happens after the shutdown and before vk_initialize.
+	int			deviceSettings[4];
+
+	// EVERYTHING BELOW THIS LINE IS BUILT ON THE DEVICE AND CAN BE REBUILT.
+	//
+	// Above it: the loader, the instance, the device, the surface and the facts
+	// about the hardware they were chosen from. Those are made once by
+	// vk_init_library and live as long as the process.
+	//
+	// Below it: every object vk_initialize creates and vk_shutdown destroys -
+	// the swapchain, the attachments, the pipelines, the buffers, the samplers,
+	// the shader modules. A renderer restart throws that half away and builds it
+	// again on the same device.
+	//
+	// The split is a MARKER rather than a list because a list goes stale: a
+	// field added next month lands on one side or the other by where it is
+	// written, and the wipe is one memset from this offset to the end of the
+	// struct. Add a fact about the machine above the line and a thing made out
+	// of it below, and nothing else has to be told.
+	char		restart_boundary;
+
 	VkSwapchainKHR	swapchain;
 	uint32_t		swapchain_image_count;
 	//uint32_t		swapchain_image_index;
@@ -1083,9 +1132,6 @@ typedef struct {
 	VkSemaphore image_uploaded2;
 	VkSemaphore image_uploaded;		// reference to vk.image_uploaded2
 
-	// r_uploadQueue as it stood when the device was made.
-	qboolean	useUploadQueue;
-
 	vk_tess_t tess[NUM_COMMAND_BUFFERS], *cmd;
 	int cmd_index;
 
@@ -1137,7 +1183,6 @@ typedef struct {
 	// one instead of five.
 	VkDescriptorSetLayout	set_layout_pbr;
 	VkDescriptorImageInfo	brdflut_descriptor_info;
-	qboolean				pushDescriptorAvailable;
 #endif
 	VkDescriptorSetLayout	set_layout_uniform;		// dynamic uniform buffer
 	VkDescriptorSetLayout	set_layout_storage;		// feedback buffer
@@ -1287,16 +1332,8 @@ typedef struct {
 	} shaders;
 
 	uint32_t frame_count;
-	qboolean shaderStorageImageMultisample;
-	qboolean samplerAnisotropy;
-	qboolean fragmentStores;
-	qboolean dedicatedAllocation;
-	qboolean debugMarkers;
-	qboolean wideLines;
 	qboolean clearAttachment;		// requires VK_IMAGE_USAGE_TRANSFER_DST_BIT
 	qboolean fboActive;
-	qboolean blitEnabled;
-
 	qboolean vboWorldActive;
 	qboolean vboGhoul2Active;
 	qboolean vboMdvActive;
@@ -1309,7 +1346,6 @@ typedef struct {
 	qboolean useGPUDLight;
 #endif
 
-	float maxAnisotropy;
 	float maxLod;
 
 	VkFormat depth_format;
@@ -1386,8 +1422,6 @@ typedef struct {
 
 	renderPass_t renderPassIndex;
 
-	uint32_t maxBoundDescriptorSets;
-
 	// How many sets the main pipeline layout has: the full VK_DESC_COUNT, or
 	// four on a device sitting at the Vulkan minimum. Nothing may bind or update
 	// a set at or above this.
@@ -1436,7 +1470,15 @@ qboolean	vk_surface_format_color_depth( VkFormat format, int* r, int* g, int* b 
 void		vk_set_clearcolor( void );
 void		vk_create_window( void );
 void		vk_initialize( void );
-void		vk_shutdown( qboolean quitting );
+// What a shutdown leaves behind. See vk_shutdown.
+typedef enum {
+	VK_SHUTDOWN_RESTART,	// the device stays; everything built on it goes
+	VK_SHUTDOWN_DEVICE,		// the device goes too
+	VK_SHUTDOWN_QUIT		// the process is ending; the driver is left alone
+} vk_shutdown_t;
+
+void		vk_shutdown( vk_shutdown_t how );
+void		vk_destroy_device( qboolean deinit );
 // Installs a process-wide fault handler that writes a symbolised stack to
 // jkx_crash.txt next to the executable. Cheap, always on: the cost of not
 // having it is a round trip to the machine that crashed.

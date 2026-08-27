@@ -628,10 +628,11 @@ void vk_create_window( void ) {
 	// happen. The engine then tore itself down over a renderer that was already
 	// gone, and that is the crash to the desktop.
 	//
-	// vk_initialize is self-contained given a window: vk_init_library creates
-	// the instance and asks SDL for a surface on the window that is still
-	// there. There is nothing to preserve across the restart and nothing to
-	// check beyond whether a device is live.
+	// vk_initialize is self-contained given a window. It used to make the
+	// instance, the device and the surface every time it ran; now it makes them
+	// only when there is no device, because a restart keeps the one it had. The
+	// test here is unchanged either way: vk.active lives in the half of the
+	// struct a restart wipes, so it is false whichever kind of shutdown ran.
 	if ( !vk.active ) {
 		vk_initialize();
 		gls.initTime = Sys_Milliseconds2();
@@ -661,6 +662,39 @@ static void vk_initTextureCompression( void )
 	}
 }
 
+// Named here because both halves of this file use it and it is defined with the
+// shutdown, where the reason for it is written down.
+static void vk_shutdown_step( const char *what );
+
+// Are the four settings the device is made of still what it was made with?
+//
+// The first call answers no by construction - the recorded values are zero and
+// nothing sensible is zero for all four - which is right: there is no device
+// on the first call either, so nothing is destroyed by it.
+static qboolean vk_device_settings_changed( void )
+{
+	const int now[4] = {
+		r_device->integer,
+		r_hdr->integer,
+		r_uploadQueue->integer,
+		r_presentBits->integer
+	};
+	int i;
+
+	for ( i = 0; i < 4; i++ ) {
+		if ( now[i] != vk.deviceSettings[i] ) {
+			CL_RefPrintf( PRINT_ALL, "Vulkan: the device was made with "
+				"%i %i %i %i and this run wants %i %i %i %i\n",
+				vk.deviceSettings[0], vk.deviceSettings[1],
+				vk.deviceSettings[2], vk.deviceSettings[3],
+				now[0], now[1], now[2], now[3] );
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
 void vk_initialize( void )
 {
 	VkPhysicalDeviceProperties props;
@@ -669,13 +703,61 @@ void vk_initialize( void )
 	// First, so a fault anywhere below is reported rather than guessed at.
 	vk_install_crash_handler();
 
-	vk_init_library();
+	// THE DEVICE IS MADE ONCE AND KEPT, and everything below is made on it.
+	//
+	// vk_init_library creates the loader, the instance, the device and the
+	// surface, and it starts by wiping the whole vk struct. A restart that has
+	// kept its device must not go through it: it would make a second device and
+	// forget the first, and the wipe would take the handles to both.
+	//
+	// So a live device is the test, and it is the same test vk_shutdown uses
+	// from the other side - it stops before the device when it is asked for a
+	// restart. The two halves of this file are the two halves of that pair.
+	// AND IT IS THROWN AWAY WHEN THE SETTINGS IT IS MADE OF HAVE MOVED.
+	//
+	// Four of them - see deviceSettings in vk_local.h. Asked here rather than in
+	// vk_shutdown because a latched cvar still reads as its old value until
+	// R_Register re-registers it, and that happens between the two.
+	if ( vk.device != VK_NULL_HANDLE && vk_device_settings_changed() ) {
+		vk_shutdown_step( "a setting the device is made of has changed" );
+		vk_destroy_device( qfalse );
+	}
+
+	if ( vk.device == VK_NULL_HANDLE ) {
+		vk_init_library();
+	}
+	else {
+		CL_RefPrintf( PRINT_ALL, "Vulkan: rebuilding on the device already there\n" );
+
+		// AND THE FORMATS AGAIN, because they are not facts about the machine.
+		//
+		// The surface format and the five derived from it - colour, depth,
+		// shadow, bloom, capture - are chosen inside the device selection, which
+		// is part of the half that a restart skips, and they live in the half a
+		// restart wipes. So the first restart came up with every one of them
+		// zero, built its attachments out of VK_FORMAT_UNDEFINED and died a few
+		// hundred lines later in the game module, with nothing in the log to say
+		// why. Caught by the lane, which is what it is for.
+		//
+		// They belong below the line: r_hdr and r_presentBits are what they are
+		// made of and both are settings. This is the same pair
+		// vk_restart_swapchain calls for the same reason.
+		vk_select_surface_format( vk.physical_device, vk.surface );
+		vk_setup_surface_formats( vk.physical_device );
+	}
 
 	// Read once, here, because everything the queue owns is created below and
 	// destroyed with the device. r_uploadQueue is latched, so this is the value
 	// the whole run sees; changing it takes a restart, which is what latched
 	// means and what the cvar's help says.
 	vk.useUploadQueue = (qboolean)( r_uploadQueue->integer != 0 );
+
+	// WRITTEN DOWN, so the next restart can tell whether it may keep this
+	// device. Above the boundary marker, so a restart does not wipe them.
+	vk.deviceSettings[0] = r_device->integer;
+	vk.deviceSettings[1] = r_hdr->integer;
+	vk.deviceSettings[2] = r_uploadQueue->integer;
+	vk.deviceSettings[3] = r_presentBits->integer;
 
 	// Said out loud every run, for the same reason the validation-layer line is:
 	// this switch exists to be tried on a machine that cannot be asked
@@ -1090,10 +1172,20 @@ static void vk_shutdown_step( const char *what )
 
 // Shutdown vulkan subsystem by releasing resources acquired by Vk_Instance.
 //
-// quitting says the process is on its way out rather than coming back: see the
-// note beside the last three calls in this function, which is where it is read
-// and where it is the difference between a clean exit and a crash report.
-void vk_shutdown( qboolean quitting )
+// THREE SHUTDOWNS, and the difference between them is what survives.
+//
+//   VK_SHUTDOWN_RESTART   everything built on the device goes, the device
+//                         stays. What vid_restart wants: a setting that
+//                         changes a pipeline has no business destroying the
+//                         machine the pipeline runs on.
+//   VK_SHUTDOWN_DEVICE    the device goes too. Needed for the four settings
+//                         the device itself is made out of - r_device, r_hdr,
+//                         r_uploadQueue, r_presentBits - and for nothing else.
+//   VK_SHUTDOWN_QUIT      the process is ending. Everything of ours goes and
+//                         the driver is left alone; see the note beside the
+//                         last three calls, which is where that is the
+//                         difference between a clean exit and a crash report.
+void vk_shutdown( vk_shutdown_t how )
 {
     CL_RefPrintf( PRINT_ALL, "vk_shutdown()\n" );
 
@@ -1192,6 +1284,29 @@ __cleanup:
 	// runs without a reporter, and so does the whole of the next start-up until
 	// vk_initialize puts it back.
 
+	// A RESTART STOPS HERE, with the device still alive.
+	//
+	// Everything above this line was built on the device and is now gone;
+	// everything below takes the device apart. vid_restart wants the first and
+	// not the second, and on the hardware this was written for the second one
+	// cannot be done at all once the window has covered the display - see the
+	// note further down.
+	//
+	// The wipe is from the boundary marker to the end of the struct, so what
+	// survives is exactly the half vk_init_library made: the loader, the
+	// instance, the device, the surface and the facts about the machine. See
+	// the note beside restart_boundary in vk_local.h - it is a marker rather
+	// than a list because a list of fields goes stale and a memset cannot.
+	if ( how == VK_SHUTDOWN_RESTART ) {
+		const size_t keep = offsetof( Vk_Instance, restart_boundary );
+
+		vk_shutdown_step( "keeping the device for the restart" );
+
+		Com_Memset( (byte *)&vk + keep, 0, sizeof( vk ) - keep );
+		Com_Memset( &vk_world, 0, sizeof( vk_world ) );
+		return;
+	}
+
 	// THE DRIVER IS NOT TAKEN DOWN WHEN THE PROCESS IS ENDING, and that is not
 	// laziness. It is the one thing that stops a measured crash.
 	//
@@ -1231,7 +1346,7 @@ __cleanup:
 	// This is NOT a fix for vid_restart, which comes back and therefore has to
 	// destroy for real. The answer there is to stop destroying the device for a
 	// setting change at all - backlog VID-02.
-	if ( quitting ) {
+	if ( how == VK_SHUTDOWN_QUIT ) {
 #ifdef USE_VK_CENSUS
 		if ( vk.device != VK_NULL_HANDLE ) {
 			vk_census_report();
@@ -1245,6 +1360,22 @@ __cleanup:
 		return;
 	}
 
+	vk_destroy_device( qtrue );
+}
+
+// THE DEVICE, THE SURFACE, THE INSTANCE AND THE LOADER, which is the half of
+// this file vk_init_library made.
+//
+// Its own function because there are two callers and they arrive from opposite
+// directions: vk_shutdown, when a shutdown was asked to take everything; and
+// vk_initialize, when it finds a device that was made with settings that have
+// since changed - by then everything BUILT on the device is already gone, and
+// what is left to do is exactly this.
+//
+// deinit says whether to unload the loader as well. The second caller is about
+// to make a new device out of it, so it keeps it.
+void vk_destroy_device( qboolean deinit )
+{
 	if (vk.device != VK_NULL_HANDLE) {
 #ifdef USE_VK_OBJECT_TRACKER
 		vk_dump_tracked_objects();
@@ -1300,5 +1431,7 @@ __cleanup:
 	Com_Memset(&vk, 0, sizeof(vk));
 	Com_Memset(&vk_world, 0, sizeof(vk_world));
 
-	vk_deinit_library();
+	if ( deinit ) {
+		vk_deinit_library();
+	}
 }

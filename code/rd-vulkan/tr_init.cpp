@@ -2129,9 +2129,15 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 	//vk_release_resources(); not merged yet (https://github.com/ec-/Quake3e/commit/d31b84ebf2ab702686e98dff40b7673473026b30)
 
 	if (destroyWindow) {
+		// WHICH OF THE THREE SHUTDOWNS. See vk_shutdown.
+		//
 		// restarting is false only when the client is shutting down for good,
-		// which is what vk_shutdown wants to know. See the note there.
-		vk_shutdown( (qboolean)( restarting == qfalse ) );
+		// and then the driver is left alone. A restart keeps the device: the
+		// settings a vid_restart is asked for are pipelines, attachments and
+		// images, and none of them is a reason to take the machine apart. The
+		// four that are - r_device, r_hdr, r_uploadQueue, r_presentBits - are
+		// latched on the device itself and are not reached from here yet.
+		vk_shutdown( restarting ? VK_SHUTDOWN_RESTART : VK_SHUTDOWN_QUIT );
 		Com_Memset(&glState, 0, sizeof(glState));
 
 		if (destroyWindow && !restarting) {

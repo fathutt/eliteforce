@@ -2680,8 +2680,29 @@ else
             done
             echo "screenshot_tga jkx_vidrestart"
             echo "wait 20"
+
+            # AND THE OTHER KIND OF RESTART, which is the expensive one.
+            #
+            # A vid_restart keeps the device now: what it is asked for is a
+            # pipeline, an attachment, an image or a material, and none of those
+            # is a reason to destroy the machine they are built on. Four
+            # settings ARE the device - which card, the colour format, the
+            # upload queue, the presentation depth - and those take it apart.
+            #
+            # r_uploadQueue is the one to move here because both of its values
+            # are known to work: smokenoqueue runs a whole lane with it off. So
+            # the lane ends in a configuration another lane already photographs,
+            # and what is new is the road it took to get there.
+            echo "r_uploadQueue 0"
+            echo "vid_restart"
+            for n in 1 2 5 10 20 40 80 160; do
+                echo "wait $n"
+                echo "echo JKXMARK device frames $n"
+            done
+            echo "screenshot_tga jkx_vidrestart_device"
+            echo "wait 20"
         } > "$RUN/base/jkx_vidrestart.cfg"
-        INMAP_STEP+=( +exec jkx_vidrestart.cfg +wait 360 )
+        INMAP_STEP+=( +exec jkx_vidrestart.cfg +wait 480 )
     fi
 
     # The turned views belong to the sky, and are skipped when there is no sky.
@@ -6001,8 +6022,16 @@ forbid() {
 # run starts at the front end with no map and then loads one, so a renderer
 # that answers correctly says both of these and one that has lost the rule says
 # one of them twice.
-require 'clear colour: 0.00 0.00 0.00, there is no map'
-require 'clear colour: 0.75 0.75 0.75, and a map with nothing to say about it'
+#
+# NOT ON A LANE THAT HAS SET r_fastsky, and that caught one out. JKX_SMOKE_MAP
+# forces JKX_SMOKE_PLAIN, and PLAIN sets r_fastsky 1 - which is the FIRST thing
+# the colour is decided by, so those runs answer "r_fastsky says so" both times
+# and neither line below is true of them. The rule is unchanged there and the
+# question is simply not this one.
+if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
+    require 'clear colour: 0.00 0.00 0.00, there is no map'
+    require 'clear colour: 0.75 0.75 0.75, and a map with nothing to say about it'
+fi
 
 # WHICH OF THE TWO SHUTDOWNS THIS RUN TOOK, said out loud.
 #
@@ -6019,12 +6048,19 @@ require 'clear colour: 0.75 0.75 0.75, and a map with nothing to say about it'
 # so every run must say it left the device alone.
 require 'vk_shutdown: leaving the device to the operating system'
 
-# AND THE OTHER HALF, on the lane that restarts the video.
+# AND THE TWO KINDS OF RESTART, on the lane that does both.
 #
-# Without this the requirement above is satisfied by an engine that never
-# destroys a device at all, which would be a renderer that leaks one per
-# vid_restart. One lane does the real teardown and has to say so.
+# A plain vid_restart keeps the device and rebuilds everything on it; a restart
+# that follows a change to one of the four settings the device is made of takes
+# the device apart as well. Both happen in this lane, in that order, and all
+# four lines are required - because each one alone is satisfied by an engine
+# that has lost the distinction in the other direction. An engine that always
+# keeps the device would never apply r_hdr; one that always destroys it is the
+# one that crashes on the hardware this was written for.
 if [ "${JKX_SMOKE_VIDRESTART:-0}" = "1" ]; then
+    require 'vk_shutdown: keeping the device for the restart'
+    require 'Vulkan: rebuilding on the device already there'
+    require 'vk_shutdown: a setting the device is made of has changed'
     require 'vk_shutdown: destroying the device'
 fi
 
