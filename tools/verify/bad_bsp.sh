@@ -154,11 +154,48 @@ fi
 export VK_LOADER_LAYERS_ENABLE=""
 export VK_INSTANCE_LAYERS=""
 
-Xvfb "$DISPLAY_NUM" -screen 0 640x480x24 >/dev/null 2>&1 &
-XVFB_PID=$!
-sleep 2
-if ! kill -0 "$XVFB_PID" 2>/dev/null; then
-    echo "Xvfb did not start on $DISPLAY_NUM - is another one already using it?" >&2
+# A NUMBER THAT IS TAKEN IS ANSWERED WITH THE NEXT ONE, and this is the second
+# place that had to learn it.
+#
+# smoke_headless.sh learned it when --jobs made "one lane after another" false
+# and six lanes of a sweep died in two seconds each. This file names :89, was
+# not touched at the time, and did exactly the same thing on the next parallel
+# sweep: "Xvfb did not start on :89 - is another one already using it?", which
+# is not a defect in any BSP and reads in the log exactly like one.
+#
+# A rule applied to one of the two places that needed it is a rule that has not
+# been applied. Search downwards from the number the caller asked for, so the
+# usual case is still :89 and the log reads the way it did.
+XVFB_PID=""
+xvfb_base="${DISPLAY_NUM#:}"
+
+for try in $( seq 0 39 ); do
+    candidate=":$(( xvfb_base - try ))"
+
+    if [ "$(( xvfb_base - try ))" -lt 10 ]; then
+        break
+    fi
+
+    Xvfb "$candidate" -screen 0 640x480x24 >/dev/null 2>&1 &
+    pid=$!
+    sleep 2
+
+    # Xvfb exits immediately when the number is taken. Without this the run
+    # would attach to whatever server is already there, at whatever size that
+    # one was made with.
+    if kill -0 "$pid" 2>/dev/null; then
+        XVFB_PID="$pid"
+
+        if [ "$candidate" != "$DISPLAY_NUM" ]; then
+            echo "$DISPLAY_NUM was taken, this run is on $candidate" >&2
+            DISPLAY_NUM="$candidate"
+        fi
+        break
+    fi
+done
+
+if [ -z "$XVFB_PID" ]; then
+    echo "Xvfb did not start on $DISPLAY_NUM or on any display below it" >&2
     exit 2
 fi
 
