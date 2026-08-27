@@ -987,6 +987,15 @@ jobs:
       # looks exactly as it did and nothing says so. Measured: a loose file
       # beats one inside a pk3 whatever either is called, and between two loose
       # files the earlier name wins.
+      # The debt of the SDL3 move: every other step injects input above the SDL
+      # layer, so the path from an event to a bound command could be wrong with
+      # everything green. in_pushkey puts the event into SDL's own queue.
+      - name: A key that reached the engine through SDL
+        env:
+          JKX_SMOKE_SDLKEY: '1'
+          JKX_SMOKE_DISPLAY: ':75'
+        run: bash tools/verify/smoke_headless.sh build
+
       - name: A material shipped loose beats one inside a pk3
         env:
           JKX_SMOKE_OVERRIDE: 'late'

@@ -873,6 +873,58 @@ if [ "${JKX_SMOKE_VSYNC:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_vsync.cfg +wait 45 )
 fi
 
+# A KEY THAT REACHES THE ENGINE THROUGH SDL, which nothing in this bench has
+# ever checked.
+#
+# Every other lane injects input ABOVE this layer: inspector_key hands the
+# interface a key that never came from anywhere. That is the right tool for
+# asking whether a screen responds, and it means the whole path from an SDL
+# event to the engine acting on it could be wrong while every lane stayed green.
+# The hole was written down before the move to SDL3 - "there is no lane for this
+# and it should be written BEFORE the port" - and the port happened without it.
+#
+# in_pushkey puts the event into SDL'S OWN QUEUE, so it comes back out of
+# SDL_PollEvent inside IN_ProcessEvents and everything after that runs for real:
+# SDL's types, the translation table in sdl_input.cpp, Sys_QueEvent, the event
+# loop, CL_KeyEvent. What it does not prove is that a physical keypress reaches
+# SDL - that is SDL's half, it did not change in the port, and claiming it would
+# be a lie.
+#
+# THE CONSOLE KEY IS THE OBSERVABLE, and the first version of this lane used a
+# binding instead and could not work. A bound command is put on the command
+# buffer - and this whole fixture IS one command buffer: every step of the run
+# arrives as a +command, the last of them is +quit, and text appended by a
+# keypress lands behind all of it. The command was queued, the log said so, and
+# the engine quit before reaching it. That is a fact about the bench and not
+# about the engine, and it is written down here because the next person to reach
+# for a binding as an observable will lose the same hour.
+#
+# So: the console key, which CL_KeyDownEvent handles itself and immediately.
+# in_pushkey prints the key catcher as it pushes, so the pair of lines before
+# and after the backtick is the assertion - nothing was catching keys, a key
+# went in through SDL, something is catching keys now. Pushed twice, because a
+# run that ends with the console open would fail every check after this one.
+if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
+    {
+        echo "set in_keyboardDebug 1"
+        echo "wait 5"
+        echo "in_pushkey F1"
+        echo "wait 10"
+        echo "in_pushkey NoSuchKeyAtAll"
+        echo "wait 5"
+        echo "in_pushkey \`"
+        echo "wait 10"
+        echo "in_pushkey h"
+        echo "wait 10"
+        echo "in_pushkey \`"
+        echo "wait 10"
+        echo "in_pushkey F1"
+        echo "wait 10"
+    } > "$RUN/base/jkx_sdlkey.cfg"
+
+    INMAP_STEP+=( +exec jkx_sdlkey.cfg +wait 60 )
+fi
+
 # The window resized while the game is running - the second rung.
 #
 # What it found on its first run, and it took four numbers rather than one: the
@@ -6132,6 +6184,39 @@ if [ "${JKX_SMOKE_VSYNC:-0}" = "1" ]; then
     require 'Wrote screenshots/jkx_vsync_on.tga'
     require 'Wrote screenshots/jkx_vsync_off.tga'
     vsync_checks
+fi
+
+if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
+    # THE COMMAND GOT AS FAR AS SDL, and nothing was catching keys when it did.
+    # Without this line the ones below fail identically for a broken translation
+    # and for a console somebody left open, and those are not the same defect.
+    require 'in_pushkey: F1 as scancode 0x3a sym 0x4000003a, catcher 0 state 7'
+
+    # WHAT THE TRANSLATION DECIDED. in_keyboardDebug prints the scancode, the
+    # keysym and the engine key for every event that comes out of SDL; "Q:" is
+    # the engine's. F1 is the one worth naming because it is in the switch
+    # rather than in one of the arithmetic ranges, so a table that has shifted
+    # by one says so here. H is in a range, so the two together cover both
+    # halves of the function.
+    require '+ Scancode: 0x3a(F1) Sym: 0x4000003a(F1) Q:0x1c(F1)'
+    require '+ Scancode: 0x0b(H) Sym: 0x68(H) Q:0x48(H)'
+
+    # AND THE ENGINE ACTED ON IT. The backtick went in the same way as the rest
+    # and the console opened: catcher 0 before it, catcher 1 after. That is the
+    # whole path in two lines - SDL's queue, the translation, Sys_QueEvent, the
+    # event loop, CL_KeyDownEvent - and it is a shipping behaviour rather than
+    # something the bench asked the engine to say.
+    require 'in_pushkey: H as scancode 0x0b sym 0x68, catcher 1 state 7'
+
+    # AND THE RUN IS HANDED BACK THE WAY IT WAS FOUND: the second backtick shuts
+    # the console again, so every check after this one is looking at the game.
+    require 'in_pushkey: F1 as scancode 0x3a sym 0x4000003a, catcher 0 state 7'
+
+    # A NAME SDL DOES NOT KNOW IS REFUSED, and it is here because everything
+    # above passes just as well if in_pushkey quietly does nothing and the keys
+    # came from somewhere else entirely. This is the line that says the command
+    # is the thing under test.
+    require 'in_pushkey: SDL does not know a key called "NoSuchKeyAtAll"'
 fi
 
 if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then

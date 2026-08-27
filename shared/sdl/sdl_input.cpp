@@ -664,6 +664,88 @@ static void IN_InitJoystick( void )
 	SDL_SetJoystickEventsEnabled(false);
 }
 
+/*
+===============
+IN_PushKey_f
+
+Puts a key event into SDL'S OWN QUEUE, so a lane can prove that a key reaches
+the engine THROUGH SDL rather than around it.
+
+The bench has always injected input above this layer - inspector_key hands the
+interface a key that never came from anywhere - and that was written down as a
+hole before the SDL3 move and left open through it. What it means is that every
+lane could be green with the translation below completely wrong: the interface
+is clicked and photographed, and nothing between an event and fakeAscii_t is
+executed at all.
+
+SDL_PushEvent is what closes it without a new dependency. The alternative was
+synthesising an X key with XTest, which needs a tool on the build machine, on
+the runner and in the container, and still only proves that X can talk to SDL.
+This goes in at SDL's queue and comes out of SDL_PollEvent inside
+IN_ProcessEvents, so SDL's own types, this file's translation table, the numpad
+rules and Sys_QueEvent all run exactly as they do for a person's keyboard. What
+it does NOT prove is that a physical keypress reaches SDL. That part is SDL's
+job, it did not change in the port, and saying so is cheaper than pretending
+otherwise.
+
+The name is SDL's - "a", "Return", "F1", "Keypad 4" - because the point is to
+name the key the way the layer under test names it, and SDL_GetKeyFromName is
+the same function that reads a person's config.
+
+Down and up together: a key that goes down and never comes up leaves the engine
+holding it, and every check after this one in the same run would be measuring
+that instead.
+===============
+*/
+static void IN_PushKey_f( void )
+{
+	SDL_Keycode		sym;
+	SDL_Scancode	scancode;
+	SDL_Event		ev;
+	SDL_Keymod		mod = SDL_KMOD_NONE;
+
+	if ( Cmd_Argc() < 2 ) {
+		Com_Printf( "usage: in_pushkey <name>   (SDL's name for the key: a, Return, F1)\n" );
+		return;
+	}
+
+	sym = SDL_GetKeyFromName( Cmd_Argv( 1 ) );
+
+	if ( sym == SDLK_UNKNOWN ) {
+		Com_Printf( "in_pushkey: SDL does not know a key called \"%s\"\n", Cmd_Argv( 1 ) );
+		return;
+	}
+
+	scancode = SDL_GetScancodeFromKey( sym, &mod );
+
+	// The key catcher is printed with it, and that is not decoration. A plain
+	// binding only runs when nothing is catching keys - see CL_ParseBinding -
+	// so a lane that says "the binding did not fire" is otherwise unable to
+	// distinguish a broken translation from a console somebody left open.
+	Com_Printf( "in_pushkey: %s as scancode 0x%02x sym 0x%02x, catcher %i state %i\n",
+		SDL_GetKeyName( sym ), (unsigned)scancode, (unsigned)sym,
+		Key_GetCatcher(), (int)cls.state );
+
+	memset( &ev, 0, sizeof( ev ) );
+	ev.type = SDL_EVENT_KEY_DOWN;
+	ev.key.scancode = scancode;
+	ev.key.key = sym;
+	ev.key.mod = mod;
+	ev.key.down = true;
+
+	if ( !SDL_PushEvent( &ev ) ) {
+		Com_Printf( "in_pushkey: SDL would not take the event: %s\n", SDL_GetError() );
+		return;
+	}
+
+	ev.type = SDL_EVENT_KEY_UP;
+	ev.key.down = false;
+
+	if ( !SDL_PushEvent( &ev ) ) {
+		Com_Printf( "in_pushkey: SDL would not take the release: %s\n", SDL_GetError() );
+	}
+}
+
 void IN_Init( void *windowData )
 {
 	if( !SDL_WasInit( SDL_INIT_VIDEO ) )
@@ -716,6 +798,10 @@ void IN_Init( void *windowData )
 	Cvar_SetValue( "com_minimized", ( appState & SDL_WINDOW_MINIMIZED ) != 0 );
 
 	IN_InitJoystick( );
+
+	// Put a key event into SDL's queue, by SDL's name for the key.
+	Cmd_AddCommand( "in_pushkey", IN_PushKey_f );
+
 	Com_DPrintf( "------------------------------------\n" );
 }
 
@@ -1156,6 +1242,8 @@ static void IN_ShutdownJoystick( void )
 }
 
 void IN_Shutdown( void ) {
+	Cmd_RemoveCommand( "in_pushkey" );
+
 	SDL_StopTextInput( SDL_window );
 
 	IN_DeactivateMouse( );
