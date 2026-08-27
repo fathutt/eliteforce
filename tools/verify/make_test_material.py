@@ -557,6 +557,61 @@ def build_wall(directory):
     return [path]
 
 
+def write_alphacut_tga(path, colour):
+    """32-bit, one colour, and an ALPHA CHANNEL cut on the diagonal.
+
+    Written because this bench had never drawn an alpha-tested surface. Not one
+    material in the fixture and not one in the shipped assets says alphaFunc -
+    grepped, zero hits in the whole tree - so frag_spec_data.alpha_test_func was
+    zero for every pipeline ever built here, the shader permutation that
+    discards a fragment on its alpha had never been compiled, and everything
+    that depends on it was unmeasurable. In the retail games that is grates,
+    fences, foliage, ladders and half the glass.
+
+    THE CUT IS DIAGONAL, and that is the whole reason this is not a half-and-half
+    split. What alpha-to-coverage does is spread the in-or-out decision over the
+    samples of a pixel, which changes nothing along an edge that runs down a
+    column of pixels and everything along one that crosses them at an angle. A
+    vertical cut would produce two frames that are identical and a check that
+    reports the setting does nothing.
+
+    Hard 0 and 255 rather than a ramp: the test is a threshold, so a ramp would
+    put the cut wherever the ramp crosses it and the edge's position would
+    depend on the filtering. The intermediate alphas that alpha-to-coverage
+    needs come from magnifying this over a quad, which is what the fixture does
+    with it.
+    """
+    header = struct.pack("<3B2HB4H2B",
+                         0, 0, 2,
+                         0, 0, 0,
+                         0, 0, SIZE, SIZE,
+                         32,        # bits per pixel: blue, green, red, alpha
+                         8)         # descriptor: eight bits of alpha
+
+    r, g, b = colour
+    body = bytearray()
+    for v in range(SIZE):
+        for u in range(SIZE):
+            body += bytes((b, g, r, 255 if u + v > SIZE else 0))
+
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(bytes(body))
+
+
+def build_alphacut(directory):
+    """The one alpha-tested texture in the fixture.
+
+    Teal, because the six sky faces, the two props, the floor and the shadow
+    blob have the rest of the palette and a colour that collides with one of
+    them is a check that passes for the wrong reason.
+    """
+    os.makedirs(directory, exist_ok=True)
+    cut = os.path.join(directory, "jkx_alphacut.tga")
+    write_alphacut_tga(cut, (0, 255, 204))
+    return [cut]
+
+
 def build_beam(directory):
     """A hand-built light beam, and a floor with dark bands to see it against.
 
@@ -745,6 +800,44 @@ def check():
                                 % (os.path.basename(path),
                                    tuple(data[18:21]), (b, g, r)))
 
+    # THE ALPHA-TESTED ONE, and its alpha rather than its header.
+    #
+    # A 32-bit Targa whose alpha is 255 everywhere loads, draws and passes every
+    # header check here - and an alpha test against it keeps every pixel, so the
+    # surface it is on looks exactly like an untested one and the lane that
+    # measures it reports that alpha to coverage does nothing. The thing worth
+    # checking is therefore that BOTH answers are in the file, in quantity.
+    with tempfile.TemporaryDirectory() as tmp:
+        path = build_alphacut(tmp)[0]
+        data = open(path, "rb").read()
+        expected = 18 + SIZE * SIZE * 4
+
+        if len(data) != expected:
+            failures.append("%s is %d bytes, not %d"
+                            % (os.path.basename(path), len(data), expected))
+        elif data[16] != 32 or ( data[17] & 0x0f ) != 8:
+            failures.append("%s is %d bits per pixel with %d of alpha, wanted "
+                            "32 and 8" % (os.path.basename(path), data[16],
+                                          data[17] & 0x0f))
+        else:
+            alpha = data[18 + 3::4]
+            opaque = sum(1 for a in alpha if a == 255)
+            clear = sum(1 for a in alpha if a == 0)
+
+            if opaque + clear != SIZE * SIZE:
+                failures.append("%s has %d texel(s) that are neither opaque nor "
+                                "clear; the cut is meant to be hard"
+                                % (os.path.basename(path),
+                                   SIZE * SIZE - opaque - clear))
+
+            # A quarter each way is loose on purpose: what matters is that
+            # neither side is a sliver, not where exactly the diagonal falls.
+            if opaque < SIZE * SIZE // 4 or clear < SIZE * SIZE // 4:
+                failures.append("%s is %d opaque and %d clear texel(s) out of "
+                                "%d: one side of the cut is too small to see"
+                                % (os.path.basename(path), opaque, clear,
+                                   SIZE * SIZE))
+
     for f in failures:
         print("error: %s" % f, file=sys.stderr)
     if failures:
@@ -752,6 +845,8 @@ def check():
 
     print("material textures: %dx%d, normal %s, rmo %s, byte order checked"
           % (SIZE, SIZE, FLAT_NORMAL, FLAT_RMO))
+    print("alpha cut: %dx%d, 32-bit, hard 0/255 alpha on the diagonal"
+          % (SIZE, SIZE))
     return 0
 
 
@@ -792,6 +887,16 @@ def main(argv):
         written = build_bumpy(args[0])
         print("%d albedo(s) in %s, %dx%d, %d-unit cells"
               % (len(written), args[0], BUMPY_SIZE, BUMPY_SIZE, BUMPY_CELL))
+        return 0
+
+    if "--alphacut" in args:
+        args = [a for a in args if a != "--alphacut"]
+        if len(args) != 1:
+            print("usage: %s --alphacut <directory>" % argv[0], file=sys.stderr)
+            return 2
+        written = build_alphacut(args[0])
+        print("%d alpha-tested texture(s) in %s, %dx%d, 32-bit"
+              % (len(written), args[0], SIZE, SIZE))
         return 0
 
     if "--rain" in args:

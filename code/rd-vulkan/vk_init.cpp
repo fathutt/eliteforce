@@ -107,6 +107,31 @@ void vk_set_multisample( void )
 		CL_RefPrintf( PRINT_ALL, "MSAA: this device allows %s; using %dx\n",
 			list[0] ? list : "1x", vkSamples );
 	}
+
+	// ALPHA TO COVERAGE, which is a multisample setting and lives here for that
+	// reason rather than for tidiness.
+	//
+	// It turns an alpha TEST - in or out, one bit per pixel - into coverage
+	// across the samples of a pixel, so the cut edge of a grate or a leaf gets
+	// the same treatment the silhouette of a wall already gets. With one sample
+	// per pixel there is nothing to spread it over and it does nothing at all.
+	//
+	// It was latched, and what read it was vk_pipelines, once per pipeline,
+	// asking the cvar and the sample count itself. Both of those are questions
+	// about the renderer's state rather than about that pipeline, and asked
+	// there they could not be answered out loud: on this bench the only way to
+	// learn what a setting decided is to read the log. Answered once, here, and
+	// said.
+	vk.alphaToCoverageActive = ( r_ext_alpha_to_coverage->integer
+		&& vkSamples != VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
+
+	if ( r_ext_alpha_to_coverage->integer && !vk.alphaToCoverageActive ) {
+		CL_RefPrintf( PRINT_ALL, "alpha to coverage: off - it needs more than "
+			"one sample per pixel and this run has one\n" );
+	} else {
+		CL_RefPrintf( PRINT_ALL, "alpha to coverage: %s\n",
+			vk.alphaToCoverageActive ? "on" : "off" );
+	}
 }
 
 // The same shape as vk_set_multisample above and for the same reason: the value

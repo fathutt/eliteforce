@@ -1802,6 +1802,33 @@ if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
         echo "wait 20"
         echo "screenshot_tga jkx_msaa_on"
         echo "wait 5"
+
+        # ALPHA TO COVERAGE, which rides on the sample count and is the reason
+        # this room has an alpha-tested canopy over it.
+        #
+        # Its own A side, taken here rather than reusing the frame above,
+        # because the frames above are what the sample-count check compares and
+        # a shot that two checks share is a shot that cannot be moved.
+        echo "wait 20"
+        echo "screenshot_tga jkx_msaa_a2c_off"
+        echo "wait 10"
+        # Taken at four samples, because with one there is nothing to spread the
+        # test over and the renderer says so instead of doing it - which is its
+        # own clause below.
+        echo "set r_ext_alpha_to_coverage 1"
+        echo "wait 40"
+        echo "screenshot_tga jkx_msaa_a2c"
+        echo "wait 5"
+        # And with the samples taken away underneath it, which is where the
+        # renderer has to say no rather than quietly do nothing.
+        echo "set r_ext_multisample 0"
+        echo "wait 40"
+        echo "set r_ext_multisample 4"
+        echo "wait 40"
+        echo "set r_ext_alpha_to_coverage 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_msaa_a2c_back"
+        echo "wait 5"
     } > "$RUN/base/jkx_msaa.cfg"
 
     INMAP_STEP+=( +exec jkx_msaa.cfg +wait 70 )
@@ -3368,6 +3395,35 @@ elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/beam_floor --lightvolume jkx/beam >/dev/null
+
+elif [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
+    # The default room with an ALPHA-TESTED SHEET standing in front of the
+    # camera.
+    #
+    # It is here for alpha to coverage, which is the other half of this lane,
+    # and it is the first alpha-tested surface this bench has ever drawn: not
+    # one material in the fixture and not one in the shipped assets said
+    # alphaFunc, so frag_spec_data.alpha_test_func was zero for every pipeline
+    # ever built here and the shader permutation that discards a fragment on its
+    # alpha had never been compiled at all.
+    #
+    # THE WATERFALL QUAD AND NOT THE CANOPY, and that was measured rather than
+    # chosen. The canopy hangs over the room facing down, and from anywhere the
+    # camera can stand it is either far above the frustum or edge-on: with
+    # culling switched off to see it at all it came back as NINETEEN pixels in a
+    # single row across the horizon. The fall quad stands 110 units in front of
+    # the spawn, 160 wide and 58 tall, which is what the waterfall lane
+    # photographs - and a diagonal cut across a surface that size is an edge
+    # long enough to measure.
+    #
+    # The floor stays the default one. What this lane measures is edges, the
+    # room already has plenty, and a lane that changed its floor as well would
+    # be re-measuring the sample-count check against a scene it had never been
+    # measured against.
+    python3 "$HERE/make_test_material.py" --alphacut "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+        --fall jkx/alphacut >/dev/null
 
 elif [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
     # The same room with one piece of furniture in it. See the note above
@@ -6108,6 +6164,71 @@ reach the picture"
     else
         report "no msaa frames to compare"
     fi
+
+    # ALPHA TO COVERAGE, which is the same rung and rides on the same number.
+    #
+    # THE ROOM HAS AN ALPHA-TESTED SHEET IN FRONT OF THE CAMERA, and it is the
+    # first alpha-tested surface this bench has ever drawn. Grepped before it was written: not one material in
+    # the fixture and not one in the shipped assets said alphaFunc, so
+    # frag_spec_data.alpha_test_func was zero for every pipeline ever built here
+    # and the permutation that discards a fragment on its alpha had never been
+    # compiled. This lane is what makes it exist.
+    #
+    # THE STATE IT CANNOT DO ANYTHING IN is checked as well, and separately. The
+    # setting needs more than one sample per pixel, so at 1x the honest answer
+    # is a refusal that says why - and without this clause a renderer that
+    # silently ignored the cvar in every state would pass on the line above.
+    require 'alpha to coverage: on'
+    require 'alpha to coverage: off - it needs more than one sample per pixel'
+
+    local a2coff c d
+    a2coff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_a2c_off.tga"
+    c="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_a2c.tga"
+    d="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_a2c_back.tga"
+
+    # THE ALPHA-TESTED SHEET IS IN THE PICTURE, said before anything is
+    # measured about it. Teal is its colour and nothing else in this fixture
+    # wears it, so this is also the check that the material loaded at all: a
+    # material that fails to parse falls back to the default one, which is not
+    # teal. Measured, thirty thousand pixels of it.
+    #
+    # This clause exists because both of the ones below pass when the surface is
+    # absent - two frames of a room with nothing in it are the same frame, and
+    # "the same frame" is what the return check WANTS. The first shape of this
+    # lane hung the sheet where the camera could not see it and every other
+    # check went green.
+    if ! python3 "$HERE/tga_has_colour.py" "$a2coff" 0,255,204:500; then
+        report "the alpha-tested sheet is not in the frame, so the two frames \
+below differ in nothing and the check would pass for a renderer that ignores \
+the setting"
+    fi
+
+    if [ ! -f "$c" ] || [ ! -f "$d" ]; then
+        report "the alpha-tested sheet was not photographed with the setting on \
+and off again, so nothing here was measured"
+        return
+    fi
+
+    # The cut edge is a diagonal across a magnified texture, which is where
+    # spreading an in-or-out test across four samples has something to do. The
+    # rest of the frame is the same room drawn the same way, so the difference
+    # is the edge and nothing else - and --min-run 2 keeps the tiled
+    # rasteriser's single stray pixels out of the count, spot 1n.
+    if ! python3 "$HERE/tga_diff_where.py" "$a2coff" "$c" 0,0,1,1 200 2000000 \
+            --threshold 1 --min-run 2; then
+        report "alpha to coverage changed nothing in a frame with an alpha-tested \
+surface in it at four samples, so the setting reached the log and not the \
+pipeline"
+    fi
+
+    # And it came back. Same instrument and the same reason as the two size
+    # rungs: a rung that leaves the renderer somewhere else is a rung that half
+    # worked, and nothing else in this lane would notice.
+    if ! python3 "$HERE/tga_diff_where.py" "$d" "$a2coff" 0,0,1,1 \
+            --same --threshold 1 --min-run 2; then
+        report "turning alpha to coverage off again did not come back to the frame \
+it was on before"
+    fi
 }
 
 resize_checks() {
@@ -6538,6 +6659,9 @@ fi
 if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
     require 'Wrote screenshots/jkx_msaa_off.tga'
     require 'Wrote screenshots/jkx_msaa_on.tga'
+    require 'Wrote screenshots/jkx_msaa_a2c_off.tga'
+    require 'Wrote screenshots/jkx_msaa_a2c.tga'
+    require 'Wrote screenshots/jkx_msaa_a2c_back.tga'
     msaa_checks
 fi
 

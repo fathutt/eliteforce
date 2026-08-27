@@ -942,6 +942,30 @@ jkx/canopy
 	}
 }
 
+// THE ONE ALPHA-TESTED SURFACE IN THIS FIXTURE.
+//
+// Not one material here or in the shipped assets said alphaFunc before this one
+// - grepped, zero hits in the whole tree - so frag_spec_data.alpha_test_func was
+// zero for every pipeline this bench has ever built, the shader permutation that
+// discards a fragment on its alpha had never been compiled, and nothing that
+// depends on it could be measured. In the retail games that permutation is
+// grates, fences, foliage, ladders and half the glass.
+//
+// GE128 rather than GT0 because it is the one the renderer maps to a threshold
+// of 0.5 - see GLS_ATEST_GE_80 in vk_pipelines.cpp - and a threshold in the
+// middle is the one a magnified texture crosses cleanly.
+//
+// One stage and opaque: what is being asked is where the cut falls, and every
+// extra stage is another way for the answer to come from somewhere else.
+jkx/alphacut
+{
+	{
+		map textures/jkx/jkx_alphacut
+		alphaFunc GE128
+		rgbGen identity
+	}
+}
+
 // THE BLADE, in three colours nothing else in the fixture paints.
 //
 // A lightsabre is drawn as two ref entities and no geometry of our own: a glow,

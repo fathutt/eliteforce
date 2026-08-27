@@ -1550,7 +1550,7 @@ void R_Register( void )
 			"how many samples per pixel at the edges of geometry",
 			0, 64, qtrue },
 		{ &r_ext_supersample, "r_ext_supersample", "0", CVAR_ARCHIVE_ND, "1 renders at twice the width and height and downsamples on the blit", 0, 1, qtrue },
-		{ &r_ext_alpha_to_coverage, "r_ext_alpha_to_coverage", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "alpha to coverage on alpha-tested surfaces, when multisampling is on", 0, 1, qtrue },
+		{ &r_ext_alpha_to_coverage, "r_ext_alpha_to_coverage", "0", CVAR_ARCHIVE_ND, "alpha to coverage on alpha-tested surfaces, when multisampling is on", 0, 1, qtrue },
 		{ &r_hdr, "r_hdr", "2", CVAR_ARCHIVE | CVAR_LATCH,
 			"colour buffer: -1 four bits, 0 the window's own, 1 sixteen-bit normalised, 2 sixteen-bit float",
 			-1, 2, qtrue },
@@ -1768,6 +1768,7 @@ void R_Register( void )
 	r_customheightRenderer->modified = qfalse;
 	r_device->modified = qfalse;
 	r_ext_multisample->modified = qfalse;
+	r_ext_alpha_to_coverage->modified = qfalse;
 	r_bloom->modified = qfalse;
 	r_refraction->modified = qfalse;
 	r_softParticles->modified = qfalse;

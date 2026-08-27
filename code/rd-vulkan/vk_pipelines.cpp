@@ -1318,7 +1318,12 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     frag_spec_data.depth_fragment = 0.85f;
 
     // alpha to coverage
-    if ( r_ext_alpha_to_coverage->integer && vkSamples != VK_SAMPLE_COUNT_1_BIT && frag_spec_data.alpha_test_func ) {
+    // vk.alphaToCoverageActive and not the cvar with the sample count beside it.
+    // Two of the three terms were a question about the RENDERER's state asked
+    // here, once per pipeline, where nothing can answer it out loud;
+    // vk_set_multisample answers it once and says so. The third term stays here
+    // because it is a property of this pipeline and not of the renderer.
+    if ( vk.alphaToCoverageActive && frag_spec_data.alpha_test_func ) {
         frag_spec_data.alpha_to_coverage = 1;
         alphaToCoverage = VK_TRUE;
     }

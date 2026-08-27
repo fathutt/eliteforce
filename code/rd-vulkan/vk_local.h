@@ -1363,6 +1363,13 @@ typedef struct {
 
 	qboolean active;
 	qboolean msaaActive;
+	// Whether the alpha TEST is spread over the samples of a pixel instead of
+	// deciding the whole pixel. It is a multisample setting and nothing else -
+	// it can do nothing with one sample per pixel - so vk_set_multisample works
+	// it out beside the sample count rather than the pipeline reading the cvar
+	// on its own, which is what it used to do and what made the answer
+	// unaskable.
+	qboolean alphaToCoverageActive;
 	qboolean bloomActive;
 	qboolean dglowActive;
 #ifdef VK_CUBEMAP

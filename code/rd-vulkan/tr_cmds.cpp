@@ -671,8 +671,14 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// built with is worked out there - and worked out from what the DEVICE
 	// allows, not from what the cvar says. On a device that supports less, those
 	// are different numbers.
-	if ( r_ext_multisample->modified ) {
+	// r_ext_alpha_to_coverage rides with it, and that is not a convenience: it
+	// can only do anything when there is more than one sample per pixel, so the
+	// two are one state and vk_set_multisample works out both. It was latched
+	// as well, and read where a pipeline is created - the same place the sample
+	// count is read, and the same rung for the same reason.
+	if ( r_ext_multisample->modified || r_ext_alpha_to_coverage->modified ) {
 		r_ext_multisample->modified = qfalse;
+		r_ext_alpha_to_coverage->modified = qfalse;
 
 		vk_set_multisample();
 		vk_restart_swapchain( __func__ );
