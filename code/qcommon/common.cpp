@@ -2397,10 +2397,14 @@ int Q_UTF8PrevOffset( const char *s, int offset )
 Converts a UTF-8 character to UTF-32.
 ===============
 */
-uint32_t ConvertUTF8ToUTF32( char *utf8CurrentChar, char **utf8NextChar )
+// CONST, and it always should have been: this reads the bytes and moves a
+// pointer past them, and nothing here writes through either. It was not const
+// because the one caller had a writable buffer to hand; SDL3 hands out the text
+// of a key event as const, which is what asked the question.
+uint32_t ConvertUTF8ToUTF32( const char *utf8CurrentChar, const char **utf8NextChar )
 {
 	uint32_t utf32 = 0;
-	char *c = utf8CurrentChar;
+	const char *c = utf8CurrentChar;
 
 	if( ( *c & 0x80 ) == 0 )
 		utf32 = *c++;

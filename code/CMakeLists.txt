@@ -64,59 +64,26 @@ if(BuildEngine)
 		set(EngineLibraries ${EngineLibraries} ${OPENGL_LIBRARIES})
 	endif()
 
-	if(UseInternalSDL2)
-		if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-			set(EngineLibraries
-				${EngineLibraries}
-				${ThirdPartyDir}/SDL2/lib/x86/SDL2main.lib
-				${ThirdPartyDir}/SDL2/lib/x86/SDL2.lib
-				)
-		else()
-			set(EngineLibraries
-				${EngineLibraries}
-				${ThirdPartyDir}/SDL2/lib/x64/SDL2main.lib
-				${ThirdPartyDir}/SDL2/lib/x64/SDL2.lib
-				)
-		endif()
-
-		set(EngineIncludeDirectories
-			${EngineIncludeDirectories}
-			${ThirdPartyDir}/SDL2/include
-			)
-	else()
-		find_package(SDL2 REQUIRED CONFIG)
-		if (TARGET SDL2::SDL2)
-			set(SDL2_INCLUDE_DIRS "")
-			set(SDL2_LIBRARIES SDL2::SDL2)
-			# A WIN32 executable enters at WinMain, and SDL provides it in a
-			# separate library. The bundled path linked SDL2main.lib by hand;
-			# the packaged one exposes it as a target, and without it the link
-			# fails on an unresolved WinMain rather than on anything obvious.
-			if (WIN32 AND TARGET SDL2::SDL2main)
-				set(SDL2_LIBRARIES SDL2::SDL2main ${SDL2_LIBRARIES})
-			endif()
-
-			# The Windows package needs SDL2.dll beside the executable. The
-			# bundled SDK used to be committed and installed with everything
-			# else; a packaged SDL2 is a DLL somewhere in the toolchain's
-			# prefix, and nothing copies it unless this does. Without it the
-			# package builds, uploads, and fails to start on the user's machine
-			# - the worst possible place to find out.
-			if (WIN32 AND NOT CMAKE_VERSION VERSION_LESS 3.21)
-				install(IMPORTED_RUNTIME_ARTIFACTS SDL2::SDL2
-					RUNTIME DESTINATION ${JAInstallDir} COMPONENT ${JAClientComponent})
-				install(IMPORTED_RUNTIME_ARTIFACTS SDL2::SDL2
-					RUNTIME DESTINATION ${JOInstallDir} COMPONENT ${JOClientComponent})
-			endif()
-		else()
-			# Some SDL2Config.cmake versions hand back a path with whitespace
-			# around it. STRIP takes exactly one string, so it cannot run on the
-			# target list above.
-			string(STRIP "${SDL2_LIBRARIES}" SDL2_LIBRARIES)
-		endif()
-		set(EngineIncludeDirectories ${EngineIncludeDirectories} ${SDL2_INCLUDE_DIRS})
-		set(EngineLibraries ${EngineLibraries} ${SDL2_LIBRARIES})
-	endif()
+	# SDL, and it is fetched rather than found.
+	#
+	# TWO PATHS STOOD HERE AND ONE OF THEM WAS DEAD. The first pointed the
+	# linker at third_party/SDL2 - a checked-in Windows SDK with import
+	# libraries and DLLs in it - and that directory went out with the rest of
+	# the committed binaries in phase 0, so the branch could only ever fail.
+	# The second was find_package, which asks the machine: a package on Linux,
+	# a toolchain prefix on Windows, a DLL somebody has to remember to install
+	# beside the executable. Three answers to one question, and the Windows one
+	# had already failed a CI job on a missing SDL2main.lib.
+	#
+	# Now there is one answer for every platform and it is the same one RmlUi
+	# gets: FetchContent, pinned, built from source, static. Nothing to install
+	# beside the executable and nothing to have on the machine first. See the
+	# note beside the fetch in the top-level CMakeLists.
+	#
+	# SDL3::SDL3 carries its own include directories, so there is nothing to add
+	# to EngineIncludeDirectories - which is why that line is gone rather than
+	# empty.
+	set(EngineLibraries ${EngineLibraries} SDL3::SDL3)
 
 	#    Source Files
 
@@ -397,18 +364,10 @@ if(BuildEngine)
 			source_group("win32" FILES ${EngineWin32Files})
 			set(EngineFiles ${EngineFiles} ${EngineWin32Files})
 			
+			# SDL2.dll was installed beside the executable here, out of a
+			# bundled Windows SDK that has not existed since phase 0. SDL is
+			# linked statically now and there is nothing to copy.
 			add_executable(${ProjectName} WIN32 ${EngineFiles})
-			if(UseInternalSDL2)
-				if(CMAKE_SIZEOF_VOID_P EQUAL 4)
-					set(EngineExtraInstallFiles
-						${ThirdPartyDir}/SDL2/bin/x86/SDL2.dll
-						)
-				else()
-					set(EngineExtraInstallFiles
-						${ThirdPartyDir}/SDL2/bin/x64/SDL2.dll
-						)
-				endif()
-			endif()
 		else(WIN32)
 			if(MakeApplicationBundles)
 				set_source_files_properties(${GameDirName}/macosx/OpenJK.icns PROPERTIES MACOSX_PACKAGE_LOCATION Resources)

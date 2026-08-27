@@ -409,8 +409,11 @@ Field_Paste
 */
 void Field_CharEvent( field_t *edit, int ch );
 void Field_Paste( field_t *edit ) {
-	char	*cbd, *c;
+	char		*cbd;
+	const char	*c;
 
+	// The walking pointer is const and the buffer is not: the buffer has to be
+	// freed at the end, and the walk only reads.
 	c = cbd = Sys_GetClipboardData();
 
 	if ( !cbd ) {

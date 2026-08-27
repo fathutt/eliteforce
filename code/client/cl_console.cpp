@@ -825,7 +825,10 @@ void CL_ConsolePrint( const char *txt) {
 			continue;
 		}
 
-		c = ConvertUTF8ToUTF32( (char *)txt, (char **)&txt );
+		// The two casts that were here threw const away on both arguments,
+		// because the helper took writable pointers and this one is not. It
+		// takes const now.
+		c = ConvertUTF8ToUTF32( txt, &txt );
 		if ( c == 0 ) {
 			break;
 		}

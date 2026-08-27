@@ -19,7 +19,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include "qcommon/qcommon.h"
 #include "qcommon/q_shared.h"
 #include "client/client.h"
@@ -49,7 +49,34 @@ static SDL_Window *SDL_window = NULL;
 IN_PrintKey
 ===============
 */
-static void IN_PrintKey( const SDL_Keysym *keysym, fakeAscii_t key, qboolean down )
+// WHAT SDL_Keysym WAS, and why it is still here under another name.
+//
+// SDL3 took the struct away and put scancode, key and mod on the key event
+// itself, which is the better shape - except that this file REWRITES two of
+// them: with num lock on, the numpad keys are translated to the digit keys, key
+// space and scancode space together, so that a binding made on one works on the
+// other. That rewrite needs somewhere to write.
+//
+// So the three travel together in our own struct, filled from the event at the
+// one place events arrive. Ours rather than SDL's also means the compiler will
+// not let an SDL_Keycode be passed where an SDL_Scancode belongs: they are
+// distinct types in SDL3 and an array indexed by one and filled from the other
+// compiles perfectly and answers about the wrong key.
+typedef struct {
+	SDL_Scancode	scancode;
+	SDL_Keycode		sym;
+	SDL_Keymod		mod;
+} jkxKeysym_t;
+
+// A KEY EVENT IS THE THREE FIELDS THEMSELVES NOW.
+//
+// SDL2 wrapped them in an SDL_Keysym and hung it off the event; SDL3 puts
+// scancode, key and mod on the event directly and the struct is gone. This
+// takes the three rather than a pointer to a thing that no longer exists,
+// which also means the caller cannot pass the wrong one of the two key spaces
+// by accident - see the note in IN_TranslateSDLToJKKey.
+static void IN_PrintKey( SDL_Scancode scancode, SDL_Keycode sym, SDL_Keymod mod,
+	fakeAscii_t key, qboolean down )
 {
 	if( down )
 		Com_Printf( "+ " );
@@ -57,21 +84,20 @@ static void IN_PrintKey( const SDL_Keysym *keysym, fakeAscii_t key, qboolean dow
 		Com_Printf( "  " );
 
 	Com_Printf( "Scancode: 0x%02x(%s) Sym: 0x%02x(%s)",
-			keysym->scancode, SDL_GetScancodeName( keysym->scancode ),
-			keysym->sym, SDL_GetKeyName( keysym->sym ) );
+			scancode, SDL_GetScancodeName( scancode ),
+			sym, SDL_GetKeyName( sym ) );
 
-	if( keysym->mod & KMOD_LSHIFT )   Com_Printf( " KMOD_LSHIFT" );
-	if( keysym->mod & KMOD_RSHIFT )   Com_Printf( " KMOD_RSHIFT" );
-	if( keysym->mod & KMOD_LCTRL )    Com_Printf( " KMOD_LCTRL" );
-	if( keysym->mod & KMOD_RCTRL )    Com_Printf( " KMOD_RCTRL" );
-	if( keysym->mod & KMOD_LALT )     Com_Printf( " KMOD_LALT" );
-	if( keysym->mod & KMOD_RALT )     Com_Printf( " KMOD_RALT" );
-	if( keysym->mod & KMOD_LGUI )     Com_Printf( " KMOD_LGUI" );
-	if( keysym->mod & KMOD_RGUI )     Com_Printf( " KMOD_RGUI" );
-	if( keysym->mod & KMOD_NUM )      Com_Printf( " KMOD_NUM" );
-	if( keysym->mod & KMOD_CAPS )     Com_Printf( " KMOD_CAPS" );
-	if( keysym->mod & KMOD_MODE )     Com_Printf( " KMOD_MODE" );
-	if( keysym->mod & KMOD_RESERVED ) Com_Printf( " KMOD_RESERVED" );
+	if( mod & SDL_KMOD_LSHIFT )   Com_Printf( " KMOD_LSHIFT" );
+	if( mod & SDL_KMOD_RSHIFT )   Com_Printf( " KMOD_RSHIFT" );
+	if( mod & SDL_KMOD_LCTRL )    Com_Printf( " KMOD_LCTRL" );
+	if( mod & SDL_KMOD_RCTRL )    Com_Printf( " KMOD_RCTRL" );
+	if( mod & SDL_KMOD_LALT )     Com_Printf( " KMOD_LALT" );
+	if( mod & SDL_KMOD_RALT )     Com_Printf( " KMOD_RALT" );
+	if( mod & SDL_KMOD_LGUI )     Com_Printf( " KMOD_LGUI" );
+	if( mod & SDL_KMOD_RGUI )     Com_Printf( " KMOD_RGUI" );
+	if( mod & SDL_KMOD_NUM )      Com_Printf( " KMOD_NUM" );
+	if( mod & SDL_KMOD_CAPS )     Com_Printf( " KMOD_CAPS" );
+	if( mod & SDL_KMOD_MODE )     Com_Printf( " KMOD_MODE" );
 
 	Com_Printf( " Q:0x%02x(%s)\n", key, Key_KeynumToString( key ) );
 }
@@ -185,11 +211,11 @@ static bool IN_NumLockEnabled( void )
 	return (GetKeyState( VK_NUMLOCK ) & 1) != 0;
 #else
 	// @fixme : doesn't give proper state if numlock is on before app startup
-	return (SDL_GetModState() & KMOD_NUM) != 0;
+	return (SDL_GetModState() & SDL_KMOD_NUM) != 0;
 #endif
 }
 
-static void IN_TranslateNumpad( SDL_Keysym *keysym, fakeAscii_t *key )
+static void IN_TranslateNumpad( jkxKeysym_t *keysym, fakeAscii_t *key )
 {
 	if ( IN_NumLockEnabled() )
 	{
@@ -261,10 +287,10 @@ static qboolean IN_ModTogglesConsole( int mod ) {
 	case 0:
 		return qtrue;
 	case 2:
-		return (qboolean)!!(mod & KMOD_SHIFT);
+		return (qboolean)!!(mod & SDL_KMOD_SHIFT);
 	case 1:
 	default:
-		return (qboolean)((mod & KMOD_SHIFT) || (Key_GetCatcher() & KEYCATCH_CONSOLE));
+		return (qboolean)((mod & SDL_KMOD_SHIFT) || (Key_GetCatcher() & KEYCATCH_CONSOLE));
 	}
 }
 
@@ -273,7 +299,7 @@ static qboolean IN_ModTogglesConsole( int mod ) {
 IN_TranslateSDLToJKKey
 ===============
 */
-static fakeAscii_t IN_TranslateSDLToJKKey( SDL_Keysym *keysym, qboolean down ) {
+static fakeAscii_t IN_TranslateSDLToJKKey( jkxKeysym_t *keysym, qboolean down ) {
 	fakeAscii_t key = A_NULL;
 
 	if ( keysym->sym >= A_LOW_A && keysym->sym <= A_LOW_Z )
@@ -387,7 +413,7 @@ static fakeAscii_t IN_TranslateSDLToJKKey( SDL_Keysym *keysym, qboolean down ) {
 	}
 
 	if( in_keyboardDebug->integer )
-		IN_PrintKey( keysym, key, down );
+		IN_PrintKey( keysym->scancode, keysym->sym, keysym->mod, key, down );
 
 	if ( cl_consoleUseScanCode->integer )
 	{
@@ -423,7 +449,7 @@ static void IN_GobbleMotionEvents( void )
 	// Gobble any mouse motion events
 	SDL_PumpEvents( );
 	while( ( val = SDL_PeepEvents( dummy, 1, SDL_GETEVENT,
-		SDL_MOUSEMOTION, SDL_MOUSEMOTION ) ) > 0 ) { }
+		SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_MOTION ) ) > 0 ) { }
 
 	if ( val < 0 )
 		Com_Printf( "IN_GobbleMotionEvents failed: %s\n", SDL_GetError( ) );
@@ -441,8 +467,12 @@ static void IN_ActivateMouse( void )
 
 	if( !mouseActive )
 	{
-		SDL_SetRelativeMouseMode( SDL_TRUE );
-		SDL_SetWindowGrab( SDL_window, SDL_TRUE );
+		// BOTH OF THESE TAKE THE WINDOW NOW, and that is not a rename for its
+		// own sake: relative mode and the grab are properties of a window in
+		// SDL3 rather than of the process, so a second window cannot silently
+		// take the pointer from the one the game is drawn in.
+		SDL_SetWindowRelativeMouseMode( SDL_window, true );
+		SDL_SetWindowMouseGrab( SDL_window, true );
 
 		IN_GobbleMotionEvents( );
 	}
@@ -453,11 +483,11 @@ static void IN_ActivateMouse( void )
 		if( in_nograb->modified || !mouseActive )
 		{
 			if( in_nograb->integer ) {
-				SDL_SetRelativeMouseMode( SDL_FALSE );
-				SDL_SetWindowGrab( SDL_window, SDL_FALSE );
+				SDL_SetWindowRelativeMouseMode( SDL_window, false );
+				SDL_SetWindowMouseGrab( SDL_window, false );
 			} else {
-				SDL_SetRelativeMouseMode( SDL_TRUE );
-				SDL_SetWindowGrab( SDL_window, SDL_TRUE );
+				SDL_SetWindowRelativeMouseMode( SDL_window, true );
+				SDL_SetWindowMouseGrab( SDL_window, true );
 			}
 
 			in_nograb->modified = qfalse;
@@ -479,8 +509,11 @@ static void IN_DeactivateMouse( void )
 
 	// Always show the cursor when the mouse is disabled,
 	// but not when fullscreen
+	// SHOW AND HIDE ARE TWO FUNCTIONS NOW, rather than one taking a flag - and
+	// the flag was an int that also had a "query" value, which is how the same
+	// call could mean three things.
 	if( !Cvar_VariableIntegerValue("r_fullscreen") )
-		SDL_ShowCursor( 1 );
+		SDL_ShowCursor( );
 
 	if( !mouseAvailable )
 		return;
@@ -489,8 +522,8 @@ static void IN_DeactivateMouse( void )
 	{
 		IN_GobbleMotionEvents( );
 
-		SDL_SetWindowGrab( SDL_window, SDL_FALSE );
-		SDL_SetRelativeMouseMode( SDL_FALSE );
+		SDL_SetWindowMouseGrab( SDL_window, false );
+		SDL_SetWindowRelativeMouseMode( SDL_window, false );
 
 		// Don't warp the mouse unless the cursor is within the window
 		if( SDL_GetWindowFlags( SDL_window ) & SDL_WINDOW_MOUSE_FOCUS )
@@ -544,9 +577,10 @@ static void IN_InitJoystick( void )
 	int i = 0;
 	int total = 0;
 	char buf[16384] = "";
+	SDL_JoystickID *joysticks = NULL;
 
 	if (stick != NULL)
-		SDL_JoystickClose(stick);
+		SDL_CloseJoystick(stick);
 
 	stick = NULL;
 	memset(&stick_state, '\0', sizeof (stick_state));
@@ -554,7 +588,7 @@ static void IN_InitJoystick( void )
 	if (!SDL_WasInit(SDL_INIT_JOYSTICK))
 	{
 		Com_DPrintf("Calling SDL_Init(SDL_INIT_JOYSTICK)...\n");
-		if (SDL_Init(SDL_INIT_JOYSTICK) == -1)
+		if (!SDL_Init(SDL_INIT_JOYSTICK))
 		{
 			Com_DPrintf("SDL_Init(SDL_INIT_JOYSTICK) failed: %s\n", SDL_GetError());
 			return;
@@ -562,13 +596,25 @@ static void IN_InitJoystick( void )
 		Com_DPrintf("SDL_Init(SDL_INIT_JOYSTICK) passed.\n");
 	}
 
-	total = SDL_NumJoysticks();
+	// A LIST OF IDS, NOT A COUNT AND AN INDEX.
+	//
+	// SDL2 numbered joysticks 0..n-1 and the number meant "the nth device
+	// attached right now", which changes when one is unplugged. SDL3 hands back
+	// an array of ids that are stable for as long as a device is attached, and
+	// the array has to be freed.
+	//
+	// in_joystickNo is still an INDEX into that array rather than an id: it is
+	// a cvar somebody wrote in a config, and an id is not a number a person
+	// picks. The list printed below is in the same order.
+	joysticks = SDL_GetJoysticks(&total);
 	Com_DPrintf("%d possible joysticks\n", total);
 
 	// Print list and build cvar to allow ui to select joystick.
 	for (i = 0; i < total; i++)
 	{
-		Q_strcat(buf, sizeof(buf), SDL_JoystickNameForIndex(i));
+		const char *name = SDL_GetJoystickNameForID(joysticks[i]);
+
+		Q_strcat(buf, sizeof(buf), name ? name : "unnamed");
 		Q_strcat(buf, sizeof(buf), "\n");
 	}
 
@@ -576,6 +622,7 @@ static void IN_InitJoystick( void )
 
 	if( !in_joystick->integer ) {
 		Com_DPrintf( "Joystick is not active.\n" );
+		SDL_free(joysticks);
 		SDL_QuitSubSystem(SDL_INIT_JOYSTICK);
 		return;
 	}
@@ -591,23 +638,30 @@ static void IN_InitJoystick( void )
 	in_joystickThreshold = Cvar_Get( "joy_threshold", "0.15", CVAR_ARCHIVE_ND ,
 		"joystick dead zone as a fraction of full axis deflection" );
 
-	stick = SDL_JoystickOpen( in_joystickNo->integer );
+	stick = (total > 0) ? SDL_OpenJoystick( joysticks[in_joystickNo->integer] ) : NULL;
 
 	if (stick == NULL) {
 		Com_DPrintf( "No joystick opened.\n" );
+		SDL_free(joysticks);
 		return;
 	}
 
 	Com_DPrintf( "Joystick %d opened\n", in_joystickNo->integer );
-	Com_DPrintf( "Name:       %s\n", SDL_JoystickNameForIndex(in_joystickNo->integer) );
-	Com_DPrintf( "Axes:       %d\n", SDL_JoystickNumAxes(stick) );
-	Com_DPrintf( "Hats:       %d\n", SDL_JoystickNumHats(stick) );
-	Com_DPrintf( "Buttons:    %d\n", SDL_JoystickNumButtons(stick) );
-	Com_DPrintf( "Balls:      %d\n", SDL_JoystickNumBalls(stick) );
+	Com_DPrintf( "Name:       %s\n", SDL_GetJoystickName(stick) );
+	Com_DPrintf( "Axes:       %d\n", SDL_GetNumJoystickAxes(stick) );
+	Com_DPrintf( "Hats:       %d\n", SDL_GetNumJoystickHats(stick) );
+	Com_DPrintf( "Buttons:    %d\n", SDL_GetNumJoystickButtons(stick) );
+	Com_DPrintf( "Balls:      %d\n", SDL_GetNumJoystickBalls(stick) );
 	Com_DPrintf( "Use Analog: %s\n", in_joystickUseAnalog->integer ? "Yes" : "No" );
 	Com_DPrintf( "Threshold: %f\n", in_joystickThreshold->value );
 
-	SDL_JoystickEventState(SDL_QUERY);
+	SDL_free(joysticks);
+
+	// EVENTS OFF, POLLING ON, which is what SDL_QUERY meant here. This file
+	// reads the stick in IN_JoyMove rather than waiting for events, so the
+	// events are the ones nobody reads - and in SDL2 the call to ask was the
+	// same one used to set, with a magic value for "just tell me".
+	SDL_SetJoystickEventsEnabled(false);
 }
 
 void IN_Init( void *windowData )
@@ -635,20 +689,29 @@ void IN_Init( void *windowData )
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE_ND ,
 		"1 stops grabbing the mouse in a window, and forbids fullscreen" );
 
-	SDL_StartTextInput( );
+	// TEXT INPUT BELONGS TO A WINDOW NOW. It used to be a mode of the process,
+	// which is why it had no argument.
+	SDL_StartTextInput( SDL_window );
 
 	mouseAvailable = (qboolean)( in_mouse->value != 0 );
+
+	// WARP-BASED RELATIVE INPUT IS NOT A CHOICE ANY MORE.
+	//
+	// in_mouse 2 asked SDL to fake relative motion by warping the pointer back
+	// to the middle of the window after every read - a workaround for drivers
+	// and window managers that got raw input wrong. SDL3 has no such hint: it
+	// decides for itself, per platform, and relative mode is a property of the
+	// window. So the cvar keeps its meaning as far as it can - nought is still
+	// no mouse - and 2 now says the same thing as 1, out loud, rather than
+	// silently setting a hint nothing reads.
 	if ( in_mouse->integer == 2 ) {
-		Com_DPrintf( "Not using raw mouse input\n" );
-		SDL_SetHint( "SDL_MOUSE_RELATIVE_MODE_WARP", "1" );
+		Com_Printf( "in_mouse 2 asked for warp-based mouse input, which SDL3 "
+			"chooses for itself; using ordinary relative input\n" );
 	}
-	else {
-		Com_DPrintf( "Using raw mouse input\n" );
-		SDL_SetHint( "SDL_MOUSE_RELATIVE_MODE_WARP", "0" );
-	}
+
 	IN_DeactivateMouse( );
 
-	int appState = SDL_GetWindowFlags( SDL_window );
+	const SDL_WindowFlags appState = SDL_GetWindowFlags( SDL_window );
 	Cvar_SetValue( "com_unfocused", ( appState & SDL_WINDOW_INPUT_FOCUS ) == 0 );
 	Cvar_SetValue( "com_minimized", ( appState & SDL_WINDOW_MINIMIZED ) != 0 );
 
@@ -680,8 +743,14 @@ static void IN_ProcessEvents( void )
 	{
 		switch( e.type )
 		{
-			case SDL_KEYDOWN:
-				key = IN_TranslateSDLToJKKey( &e.key.keysym, qtrue );
+			case SDL_EVENT_KEY_DOWN:
+			{
+				// THE THREE FIELDS, GATHERED. See jkxKeysym_t: SDL3 puts them
+				// on the event and this file rewrites two of them, so they are
+				// copied out and the copy is what travels.
+				jkxKeysym_t keysym = { e.key.scancode, e.key.key, e.key.mod };
+
+				key = IN_TranslateSDLToJKKey( &keysym, qtrue );
 				if ( key != A_NULL )
 					Sys_QueEvent( 0, SE_KEY, key, qtrue, 0, NULL );
 
@@ -692,19 +761,26 @@ static void IN_ProcessEvents( void )
 
 				lastKeyDown = key;
 				break;
+			}
 
-			case SDL_KEYUP:
-				key = IN_TranslateSDLToJKKey( &e.key.keysym, qfalse );
+			case SDL_EVENT_KEY_UP:
+			{
+				jkxKeysym_t keysym = { e.key.scancode, e.key.key, e.key.mod };
+
+				key = IN_TranslateSDLToJKKey( &keysym, qfalse );
 				if( key != A_NULL )
 					Sys_QueEvent( 0, SE_KEY, key, qfalse, 0, NULL );
 
 				lastKeyDown = A_NULL;
 				break;
+			}
 
-			case SDL_TEXTINPUT:
+			case SDL_EVENT_TEXT_INPUT:
 				if( lastKeyDown != A_CONSOLE )
 				{
-					char *c = e.text.text;
+					// CONST NOW, because the text belongs to SDL and is freed
+					// with the event rather than copied into it.
+					const char *c = e.text.text;
 
 					// Quick and dirty UTF-8 to UTF-32 conversion
 					while( *c )
@@ -732,7 +808,7 @@ static void IN_ProcessEvents( void )
 				}
 				break;
 
-			case SDL_MOUSEMOTION:
+			case SDL_EVENT_MOUSE_MOTION:
 				if ( mouseActive )
 				{
 					if ( !e.motion.xrel && !e.motion.yrel )
@@ -741,8 +817,8 @@ static void IN_ProcessEvents( void )
 				}
 				break;
 
-			case SDL_MOUSEBUTTONDOWN:
-			case SDL_MOUSEBUTTONUP:
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP:
 				{
 					unsigned short b;
 					switch( e.button.button )
@@ -755,47 +831,55 @@ static void IN_ProcessEvents( void )
 						default: b = A_AUX0 + ( e.button.button - 6 ) % 32; break;
 					}
 					Sys_QueEvent( 0, SE_KEY, b,
-						( e.type == SDL_MOUSEBUTTONDOWN ? qtrue : qfalse ), 0, NULL );
+						( e.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? qtrue : qfalse ), 0, NULL );
 				}
 				break;
 
-			case SDL_MOUSEWHEEL:
-				if( e.wheel.y > 0 )
+			// A WHEEL TURN IS A FLOAT NOW. A notched wheel still reports one
+			// per notch, so the comparisons are unchanged; a trackpad reports
+			// fractions, and a fraction of a notch is still a turn in that
+			// direction.
+			case SDL_EVENT_MOUSE_WHEEL:
+				if( e.wheel.y > 0.0f )
 				{
 					Sys_QueEvent( 0, SE_KEY, A_MWHEELUP, qtrue, 0, NULL );
 					Sys_QueEvent( 0, SE_KEY, A_MWHEELUP, qfalse, 0, NULL );
 				}
-				else if( e.wheel.y < 0 )
+				else if( e.wheel.y < 0.0f )
 				{
 					Sys_QueEvent( 0, SE_KEY, A_MWHEELDOWN, qtrue, 0, NULL );
 					Sys_QueEvent( 0, SE_KEY, A_MWHEELDOWN, qfalse, 0, NULL );
 				}
 				break;
 
-			case SDL_QUIT:
+			case SDL_EVENT_QUIT:
 				Cbuf_ExecuteText(EXEC_NOW, "quit Closed window\n");
 				break;
 
-			case SDL_WINDOWEVENT:
-				switch( e.window.event )
-				{
-					case SDL_WINDOWEVENT_MINIMIZED:    Cvar_SetValue( "com_minimized", 1 ); break;
-					case SDL_WINDOWEVENT_RESTORED:
-					case SDL_WINDOWEVENT_MAXIMIZED:    Cvar_SetValue( "com_minimized", 0 ); break;
-					case SDL_WINDOWEVENT_FOCUS_LOST:
-					{
-						Cvar_SetValue( "com_unfocused", 1 );
-						SNDDMA_Activate( qfalse );
-						break;
-					}
+			// A WINDOW EVENT IS ITS OWN EVENT NOW.
+			//
+			// SDL2 had one SDL_WINDOWEVENT with a second switch inside it on
+			// e.window.event. SDL3 gives each of them a type of its own, which
+			// is why these are cases of the outer switch - and why a window
+			// event this engine does not care about now falls to the default
+			// below instead of into an inner switch that ignored it.
+			case SDL_EVENT_WINDOW_MINIMIZED:
+				Cvar_SetValue( "com_minimized", 1 );
+				break;
 
-					case SDL_WINDOWEVENT_FOCUS_GAINED:
-					{
-						Cvar_SetValue( "com_unfocused", 0 );
-						SNDDMA_Activate( qtrue );
-						break;
-					}
-				}
+			case SDL_EVENT_WINDOW_RESTORED:
+			case SDL_EVENT_WINDOW_MAXIMIZED:
+				Cvar_SetValue( "com_minimized", 0 );
+				break;
+
+			case SDL_EVENT_WINDOW_FOCUS_LOST:
+				Cvar_SetValue( "com_unfocused", 1 );
+				SNDDMA_Activate( qfalse );
+				break;
+
+			case SDL_EVENT_WINDOW_FOCUS_GAINED:
+				Cvar_SetValue( "com_unfocused", 0 );
+				SNDDMA_Activate( qtrue );
 				break;
 
 			default:
@@ -819,10 +903,10 @@ static void IN_JoyMove( void )
 	if (!stick)
 		return;
 
-	SDL_JoystickUpdate();
+	SDL_UpdateJoysticks();
 
 	// update the ball state.
-	total = SDL_JoystickNumBalls(stick);
+	total = SDL_GetNumJoystickBalls(stick);
 	if (total > 0)
 	{
 		int balldx = 0;
@@ -831,7 +915,7 @@ static void IN_JoyMove( void )
 		{
 			int dx = 0;
 			int dy = 0;
-			SDL_JoystickGetBall(stick, i, &dx, &dy);
+			SDL_GetJoystickBall(stick, i, &dx, &dy);
 			balldx += dx;
 			balldy += dy;
 		}
@@ -848,14 +932,14 @@ static void IN_JoyMove( void )
 	}
 
 	// now query the stick buttons...
-	total = SDL_JoystickNumButtons(stick);
+	total = SDL_GetNumJoystickButtons(stick);
 	if (total > 0)
 	{
 		if (total > (int)ARRAY_LEN(stick_state.buttons))
 			total = ARRAY_LEN(stick_state.buttons);
 		for (i = 0; i < total; i++)
 		{
-			qboolean pressed = (qboolean)(SDL_JoystickGetButton(stick, i) != 0);
+			qboolean pressed = (qboolean)(SDL_GetJoystickButton(stick, i) != 0);
 			if (pressed != stick_state.buttons[i])
 			{
 				Sys_QueEvent( 0, SE_KEY, A_JOY1 + i, pressed, 0, NULL );
@@ -865,13 +949,13 @@ static void IN_JoyMove( void )
 	}
 
 	// look at the hats...
-	total = SDL_JoystickNumHats(stick);
+	total = SDL_GetNumJoystickHats(stick);
 	if (total > 0)
 	{
 		if (total > 4) total = 4;
 		for (i = 0; i < total; i++)
 		{
-			((Uint8 *)&hats)[i] = SDL_JoystickGetHat(stick, i);
+			((Uint8 *)&hats)[i] = SDL_GetJoystickHat(stick, i);
 		}
 	}
 
@@ -954,7 +1038,7 @@ static void IN_JoyMove( void )
 	stick_state.oldhats = hats;
 
 	// finally, look at the axes...
-	total = SDL_JoystickNumAxes(stick);
+	total = SDL_GetNumJoystickAxes(stick);
 	if (total > 0)
 	{
 		if (in_joystickUseAnalog->integer)
@@ -962,7 +1046,7 @@ static void IN_JoyMove( void )
 			if (total > MAX_JOYSTICK_AXIS) total = MAX_JOYSTICK_AXIS;
 			for (i = 0; i < total; i++)
 			{
-				Sint16 axis = SDL_JoystickGetAxis(stick, i);
+				Sint16 axis = SDL_GetJoystickAxis(stick, i);
 				float f = ( (float) abs(axis) ) / 32767.0f;
 
 				if( f < in_joystickThreshold->value ) axis = 0;
@@ -979,7 +1063,7 @@ static void IN_JoyMove( void )
 			if (total > 16) total = 16;
 			for (i = 0; i < total; i++)
 			{
-				Sint16 axis = SDL_JoystickGetAxis(stick, i);
+				Sint16 axis = SDL_GetJoystickAxis(stick, i);
 				float f = ( (float) axis ) / 32767.0f;
 				if( f < -in_joystickThreshold->value ) {
 					axes |= ( 1 << ( i * 2 ) );
@@ -1064,7 +1148,7 @@ static void IN_ShutdownJoystick( void )
 
 	if (stick)
 	{
-		SDL_JoystickClose(stick);
+		SDL_CloseJoystick(stick);
 		stick = NULL;
 	}
 
@@ -1072,7 +1156,7 @@ static void IN_ShutdownJoystick( void )
 }
 
 void IN_Shutdown( void ) {
-	SDL_StopTextInput( );
+	SDL_StopTextInput( SDL_window );
 
 	IN_DeactivateMouse( );
 	mouseAvailable = qfalse;

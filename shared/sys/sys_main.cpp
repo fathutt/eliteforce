@@ -338,7 +338,7 @@ static void Sys_ErrorDialog( const char *error )
 
 		const char *errorMessage = va( "%s\n\nThe crash log was written to %s", error, crashLogPath );
 		if ( !Sys_WantsErrorDialog() ||
-			 SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) < 0 )
+			 !SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) )
 		{
 			fprintf( stderr, "%s", errorMessage );
 		}
@@ -352,7 +352,7 @@ static void Sys_ErrorDialog( const char *error )
 		const char *errorMessage = va( "%s\nCould not write the crash log file, but we printed it to stderr.\n"
 										"Try running the game using a command line interface.", error );
 		if ( !Sys_WantsErrorDialog() ||
-			 SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) < 0 )
+			 !SDL_ShowSimpleMessageBox( SDL_MESSAGEBOX_ERROR, "Error", errorMessage, NULL ) )
 		{
 			// We really have hit rock bottom here :(
 			fprintf( stderr, "%s", errorMessage );
@@ -959,14 +959,25 @@ int main ( int argc, char* argv[] )
 	Com_Init (commandLine);
 
 #ifndef DEDICATED
-	SDL_version compiled;
-	SDL_version linked;
+	// A VERSION IS ONE NUMBER NOW, not three fields in a struct.
+	//
+	// SDL3 packs major, minor and patch into an int - SDL_VERSION is that
+	// constant for the headers this was compiled against, SDL_GetVersion()
+	// returns the same shape for the library that was linked - and the three
+	// macros below take it apart again. The two lines are still printed
+	// separately because they answer different questions: a mismatch between
+	// them is a build that found one SDL and ran with another.
+	{
+		const int compiled = SDL_VERSION;
+		const int linked = SDL_GetVersion();
 
-	SDL_VERSION( &compiled );
-	SDL_GetVersion( &linked );
-
-	Com_Printf( "SDL Version Compiled: %d.%d.%d\n", compiled.major, compiled.minor, compiled.patch );
-	Com_Printf( "SDL Version Linked: %d.%d.%d\n", linked.major, linked.minor, linked.patch );
+		Com_Printf( "SDL Version Compiled: %d.%d.%d\n",
+			SDL_VERSIONNUM_MAJOR( compiled ), SDL_VERSIONNUM_MINOR( compiled ),
+			SDL_VERSIONNUM_MICRO( compiled ) );
+		Com_Printf( "SDL Version Linked: %d.%d.%d\n",
+			SDL_VERSIONNUM_MAJOR( linked ), SDL_VERSIONNUM_MINOR( linked ),
+			SDL_VERSIONNUM_MICRO( linked ) );
+	}
 #endif
 
 	// main game loop

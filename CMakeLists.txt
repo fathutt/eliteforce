@@ -198,13 +198,11 @@ cmake_dependent_option(BuildSymbolServer "Build WIP Windows Symbol Server (exper
 set(UseInternalZlibDefault   OFF)
 set(UseInternalPNGDefault    OFF)
 set(UseInternalJPEGDefault   OFF)
-set(UseInternalSDL2Default   OFF)
 
 if(UseInternalLibs OR WIN32)
   set(UseInternalZlibDefault   ON)
   set(UseInternalPNGDefault    ON)
   set(UseInternalJPEGDefault   ON)
-  set(UseInternalSDL2Default   ON)
 endif()
 
 if(APPLE)
@@ -212,19 +210,14 @@ if(APPLE)
   set(UseInternalPNGDefault  ON)
 endif()
 
-# third_party/SDL2 was a checked-in Windows SDK - headers, import libraries and DLLs -
-# and it went out with the rest of the committed binaries in phase 0. Defaulting
-# to "bundled" on Windows therefore points the linker at files that are not
-# there, which is how the Windows CI job failed on a missing SDL2main.lib. Track
-# what is actually present instead of what the platform used to imply.
-if(NOT EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/SDL2/include/SDL.h")
-  set(UseInternalSDL2Default OFF)
-endif()
+# SDL is not on this list any more. It is fetched and built from source like
+# RmlUi, so there is no bundled copy to prefer and nothing on the machine to
+# find - see the fetch further down. UseInternalSDL2 was the last option here
+# that could be answered three different ways on three platforms.
 
 option(UseInternalZlib   "If set, use bundled zlib."    ${UseInternalZlibDefault})
 option(UseInternalPNG    "If set, use bundled libpng."  ${UseInternalPNGDefault})
 option(UseInternalJPEG   "If set, use bundled libjpeg." ${UseInternalJPEGDefault})
-option(UseInternalSDL2   "If set, use bundled SDL2."    ${UseInternalSDL2Default})
 
 # This option won't appear on non-Apple platforms.
 if(APPLE)
@@ -801,6 +794,76 @@ if(BuildRmlUi)
 
     set(BUILD_SHARED_LIBS ${JKX_SAVED_BUILD_SHARED_LIBS})
 endif()
+
+#=============================================================================
+# SDL 3, fetched and built from source.
+#
+# WHY FETCHED RATHER THAN FOUND. SDL was the last dependency whose answer
+# depended on the machine: a distribution package on Linux, a toolchain prefix
+# on Windows, a DLL to remember to install beside the executable, and a
+# checked-in SDK that had already been deleted and whose branch could therefore
+# only fail. Fetching gives one answer everywhere, pinned to a version this tree
+# names, and the same shape RmlUi already has - including sharing
+# JKX_DEPS_DIR, so a full sweep with five build trees clones it once.
+#
+# 3.4.14, and the 2 in SDL2 was not a version number to bump past. The event
+# names changed wholesale, the window is created without a position, the flags
+# became properties, the ticks became 64 bits, and the audio device became a
+# stream - which is why shared/sdl/sdl_sound.cpp is a rewrite rather than a
+# rename. The measurement that made this a plan rather than a hope is in
+# Upgrades.md: 268 SDL_ call sites, 178 distinct symbols, seven files, two of
+# which are 86% of the work.
+#
+# THE LICENCE IS ZLIB, which is compatible with GPLv2 without "or later" the
+# same way MIT is: it adds no condition our licence cannot carry.
+#
+# Static, and BUILD_SHARED_LIBS put back afterwards for the same reason it is
+# around the RmlUi fetch: it is a global that every add_library() without an
+# explicit type reads.
+#
+# The subsystems we do not use are turned off rather than left at their
+# defaults. Not for build time - though it is most of a minute - but because a
+# subsystem that is compiled in is one that can be initialised by accident, and
+# SDL_Init(SDL_INIT_EVERYTHING) is exactly the kind of line that gets written.
+include(FetchContent)
+
+if(DEFINED ENV{JKX_DEPS_DIR})
+    set(FETCHCONTENT_BASE_DIR "$ENV{JKX_DEPS_DIR}" CACHE PATH
+        "Where fetched dependencies are unpacked, shared between build trees" FORCE)
+endif()
+
+set(JKX_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+set(BUILD_SHARED_LIBS OFF)
+
+set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+set(SDL_STATIC ON CACHE BOOL "" FORCE)
+set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
+
+# What this engine asks SDL for: a window, a Vulkan surface, keyboard, mouse,
+# joystick, audio and the loader. Everything else is off.
+set(SDL_HAPTIC OFF CACHE BOOL "" FORCE)
+set(SDL_HIDAPI OFF CACHE BOOL "" FORCE)
+set(SDL_POWER OFF CACHE BOOL "" FORCE)
+set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
+set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
+
+# AND ONE X11 EXTENSION, off because it is a BUILD dependency and not a runtime
+# one. SDL's CMake refuses to configure without libXtst present unless this says
+# otherwise, so leaving it on adds a package that has to be installed on every
+# machine that builds this - the sandbox, the CI image and a contributor's -
+# for a feature nothing here asks for: XTEST is how SDL warps the pointer
+# outside its own window. This engine warps inside it.
+set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
+
+FetchContent_Declare(SDL3
+    GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
+    GIT_TAG release-3.4.14
+    GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(SDL3)
+
+set(BUILD_SHARED_LIBS ${JKX_SAVED_BUILD_SHARED_LIBS})
 
 # Always use bundled minizip (sets MINIZIP_{LIBRARIES,INCLUDE_DIR})
 add_subdirectory(third_party/minizip)

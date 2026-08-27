@@ -23,14 +23,28 @@ Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA  02110-1301  USA
 #include <stdlib.h>
 #include <stdio.h>
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 
 #include "qcommon/q_shared.h"
 #include "client/client.h"
 #include "client/snd_local.h"
 
 extern dma_t		dma;
-SDL_AudioDeviceID	dev;
+
+// THE DEVICE IS A STREAM NOW, and that is the whole shape of this file's move
+// from SDL2 to SDL3.
+//
+// SDL2 opened a device and handed it a callback that wrote into a buffer SDL
+// owned. SDL3 opens a STREAM bound to a device: the callback is told how many
+// bytes are wanted and PUTS them, the stream resamples and reformats to
+// whatever the device actually runs at, and the device's own format stops
+// being something this code has to accept and live with.
+//
+// What did not change is everything above it. The engine's mixer writes into
+// dma.buffer and this file copies out of it at dmapos, wrapping at the end -
+// that ring is id's and it is untouched.
+static SDL_AudioStream	*sdl_stream = NULL;
+
 qboolean snd_inited = qfalse;
 
 cvar_t *s_sdlBits;
@@ -48,15 +62,37 @@ static int dmasize = 0;
 SNDDMA_AudioCallback
 ===============
 */
-static void SNDDMA_AudioCallback(void *userdata, Uint8 *stream, int len)
+static void SDLCALL SNDDMA_AudioCallback(void *userdata, SDL_AudioStream *stream,
+	int additional, int total)
 {
+	int len = additional;
+
+	// ADDITIONAL, NOT TOTAL. The first is what the stream is short by right
+	// now; the second is everything it would like to be holding. Feeding the
+	// second is feeding the queue faster than it drains, which on a ring the
+	// mixer is writing behind us is latency that only grows.
+	if (len <= 0)
+		return;
+
 	int pos = (dmapos * (dma.samplebits/8));
 	if (pos >= dmasize)
 		dmapos = pos = 0;
 
 	if (!snd_inited)  /* shouldn't happen, but just in case... */
 	{
-		memset(stream, '\0', len);
+		// SILENCE, and it has to be PUT rather than skipped: a stream that is
+		// given nothing underruns, and an underrun is heard as a click rather
+		// than as a gap.
+		static const byte quiet[1024] = { 0 };
+
+		while (len > 0)
+		{
+			const int chunk = (len > (int)sizeof(quiet)) ? (int)sizeof(quiet) : len;
+
+			SDL_PutAudioStreamData(stream, quiet, chunk);
+			len -= chunk;
+		}
+
 		return;
 	}
 	else
@@ -70,12 +106,12 @@ static void SNDDMA_AudioCallback(void *userdata, Uint8 *stream, int len)
 			len1 = tobufend;
 			len2 = len - len1;
 		}
-		memcpy(stream, dma.buffer + pos, len1);
+		SDL_PutAudioStreamData(stream, dma.buffer + pos, len1);
 		if (len2 <= 0)
 			dmapos += (len1 / (dma.samplebits/8));
 		else  /* wraparound? */
 		{
-			memcpy(stream+len1, dma.buffer, len2);
+			SDL_PutAudioStreamData(stream, dma.buffer, len2);
 			dmapos = (len2 / (dma.samplebits/8));
 		}
 	}
@@ -84,22 +120,23 @@ static void SNDDMA_AudioCallback(void *userdata, Uint8 *stream, int len)
 		dmapos = 0;
 }
 
+// The formats SDL3 has, by their SDL3 names. The unsigned sixteen-bit pair went
+// away with SDL2 - nothing produced them and no device took them - and the
+// endian suffix is LE/BE rather than LSB/MSB.
 static struct
 {
-	Uint16		enumFormat;
+	SDL_AudioFormat	enumFormat;
 	const char	*stringFormat;
 } formatToStringTable[ ] =
 {
-	{ AUDIO_U8,     "AUDIO_U8" },
-	{ AUDIO_S8,     "AUDIO_S8" },
-	{ AUDIO_U16LSB, "AUDIO_U16LSB" },
-	{ AUDIO_S16LSB, "AUDIO_S16LSB" },
-	{ AUDIO_U16MSB, "AUDIO_U16MSB" },
-	{ AUDIO_S16MSB, "AUDIO_S16MSB" },
-	{ AUDIO_S32LSB, "AUDIO_S32LSB" },
-	{ AUDIO_S32MSB, "AUDIO_S32MSB" },
-	{ AUDIO_F32LSB, "AUDIO_F32LSB" },
-	{ AUDIO_F32MSB, "AUDIO_F32MSB" }
+	{ SDL_AUDIO_U8,     "SDL_AUDIO_U8" },
+	{ SDL_AUDIO_S8,     "SDL_AUDIO_S8" },
+	{ SDL_AUDIO_S16LE,  "SDL_AUDIO_S16LE" },
+	{ SDL_AUDIO_S16BE,  "SDL_AUDIO_S16BE" },
+	{ SDL_AUDIO_S32LE,  "SDL_AUDIO_S32LE" },
+	{ SDL_AUDIO_S32BE,  "SDL_AUDIO_S32BE" },
+	{ SDL_AUDIO_F32LE,  "SDL_AUDIO_F32LE" },
+	{ SDL_AUDIO_F32BE,  "SDL_AUDIO_F32BE" }
 };
 
 static const size_t formatToStringTableSize = ARRAY_LEN( formatToStringTable );
@@ -128,7 +165,6 @@ static void SNDDMA_PrintAudiospec(const char *str, const SDL_AudioSpec *spec)
 	}
 
 	Com_Printf( "  Freq:     %d\n", (int) spec->freq );
-	Com_Printf( "  Samples:  %d\n", (int) spec->samples );
 	Com_Printf( "  Channels: %d\n", (int) spec->channels );
 }
 
@@ -152,6 +188,7 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 {
 	SDL_AudioSpec desired;
 	SDL_AudioSpec obtained;
+	int deviceFrames = 0;
 	int tmp;
 
 	if (snd_inited)
@@ -163,16 +200,20 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 		s_sdlChannels = Cvar_Get("s_sdlChannels", "2", CVAR_ARCHIVE_ND,
 		"channel count asked of SDL, 2 stereo; a mono device disables stereo panning" );
 		s_sdlDevSamps = Cvar_Get("s_sdlDevSamps", "0", CVAR_ARCHIVE_ND,
-		"SDL device buffer in samples, 0 picks 256 to 2048 from the output rate" );
+		"SDL device buffer in sample frames, 0 lets SDL choose" );
 		s_sdlMixSamps = Cvar_Get("s_sdlMixSamps", "0", CVAR_ARCHIVE_ND,
-		"engine mix buffer in samples, 0 means device samples x channels x 10" );
+		"engine mix buffer in samples, 0 means device frames x channels x 10" );
 	}
 
 	Com_Printf( "SDL_Init( SDL_INIT_AUDIO )... " );
 
 	if (!SDL_WasInit(SDL_INIT_AUDIO))
 	{
-		if (SDL_Init(SDL_INIT_AUDIO) == -1)
+		// TRUE ON SUCCESS. SDL2 returned nought and this asked for minus one,
+		// which is a comparison that was wrong in SDL2 as well - it only never
+		// showed because the failing path returns a negative that is not -1
+		// about as often as audio fails to start.
+		if (!SDL_Init(SDL_INIT_AUDIO))
 		{
 			Com_Printf( "FAILED (%s)\n", SDL_GetError( ) );
 			return qfalse;
@@ -191,37 +232,51 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 		tmp = 16;
 
 	desired.freq = SNDDMA_ExpandSampleFrequencyKHzToHz(sampleFrequencyInKHz);
-	desired.format = ((tmp == 16) ? AUDIO_S16SYS : AUDIO_U8);
+	desired.format = ((tmp == 16) ? SDL_AUDIO_S16 : SDL_AUDIO_U8);
+	desired.channels = (int) s_sdlChannels->value;
 
-	// I dunno if this is the best idea, but I'll give it a try...
-	//  should probably check a cvar for this...
+	// THE DEVICE BUFFER IS A HINT AND NOT A FIELD.
+	//
+	// SDL2 took a sample count in the spec and reported back what it got.
+	// SDL3's spec has no such field: the stream sits between this code and the
+	// device and the device's buffer is its own business, adjustable only
+	// through a hint. The cvar is kept because somebody chasing latency on a
+	// particular machine is exactly who set it, and left at nought SDL picks -
+	// which is what the block of guesses this replaces was doing by hand.
 	if (s_sdlDevSamps->value)
-		desired.samples = s_sdlDevSamps->value;
-	else
 	{
-		// just pick a sane default.
-		if (desired.freq <= 11025)
-			desired.samples = 256;
-		else if (desired.freq <= 22050)
-			desired.samples = 512;
-		else if (desired.freq <= 44100)
-			desired.samples = 1024;
-		else
-			desired.samples = 2048;  // (*shrug*)
+		SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,
+			va("%i", (int)s_sdlDevSamps->value));
 	}
 
-	desired.channels = (int) s_sdlChannels->value;
-	desired.callback = SNDDMA_AudioCallback;
+	sdl_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+		&desired, SNDDMA_AudioCallback, NULL);
 
-	dev = SDL_OpenAudioDevice( NULL, 0, &desired, &obtained, 0 );
-	if ( !dev )
+	if ( !sdl_stream )
 	{
-		Com_Printf("SDL_OpenAudioDevice() failed: %s\n", SDL_GetError());
+		Com_Printf("SDL_OpenAudioDeviceStream() failed: %s\n", SDL_GetError());
 		SDL_QuitSubSystem(SDL_INIT_AUDIO);
 		return qfalse;
 	}
 
-	SNDDMA_PrintAudiospec("SDL_AudioSpec", &obtained);
+	// WHAT THE STREAM TAKES, not what the device runs at.
+	//
+	// These are two different things in SDL3 and only the first one matters
+	// here: the stream converts. The device's own format is printed beside it
+	// because a person reading a bug report about crackling wants to see both.
+	SDL_GetAudioStreamFormat(sdl_stream, &obtained, NULL);
+	SNDDMA_PrintAudiospec("what the stream takes", &obtained);
+
+	{
+		SDL_AudioSpec deviceSpec;
+
+		if (SDL_GetAudioDeviceFormat(SDL_GetAudioStreamDevice(sdl_stream),
+				&deviceSpec, &deviceFrames))
+		{
+			SNDDMA_PrintAudiospec("what the device runs at", &deviceSpec);
+			Com_Printf( "  Frames:   %d\n", deviceFrames );
+		}
+	}
 
 	// dma.samples needs to be big, or id's mixer will just refuse to
 	//  work at all; we need to keep it significantly bigger than the
@@ -232,7 +287,14 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	//  reasonable...this is why I let the user override.
 	tmp = s_sdlMixSamps->value;
 	if (!tmp)
-		tmp = (obtained.samples * obtained.channels) * 10;
+	{
+		// The device's frame count where it answered, and the old default
+		// where it did not. 1024 is what the guesses this replaces picked for
+		// every rate from 22050 up, which is every rate this engine asks for.
+		const int frames = deviceFrames > 0 ? deviceFrames : 1024;
+
+		tmp = (frames * obtained.channels) * 10;
+	}
 
 	if (tmp & (tmp - 1))  // not a power of two? Seems to confuse something.
 	{
@@ -244,7 +306,7 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	}
 
 	dmapos = 0;
-	dma.samplebits = obtained.format & 0xFF;  // first byte of format is bits.
+	dma.samplebits = SDL_AUDIO_BITSIZE(obtained.format);
 	dma.channels = obtained.channels;
 	dma.samples = tmp;
 	dma.submission_chunk = 1;
@@ -252,8 +314,11 @@ qboolean SNDDMA_Init(int sampleFrequencyInKHz)
 	dmasize = (dma.samples * (dma.samplebits/8));
 	dma.buffer = (byte *)calloc(1, dmasize);
 
+	// A STREAM OPENS PAUSED, so this is what starts the sound rather than a
+	// tidy-up. SDL2 opened the device paused too and this line said "start
+	// callback"; it means the same thing and it is not optional.
 	Com_Printf("Starting SDL audio callback...\n");
-	SDL_PauseAudioDevice(dev, 0);  // start callback.
+	SDL_ResumeAudioStreamDevice(sdl_stream);
 
 	Com_Printf("SDL audio initialized.\n");
 	snd_inited = qtrue;
@@ -278,8 +343,14 @@ SNDDMA_Shutdown
 void SNDDMA_Shutdown(void)
 {
 	Com_Printf("Closing SDL audio device...\n");
-	SDL_PauseAudioDevice(dev, 1);
-	SDL_CloseAudioDevice(dev);
+	if (sdl_stream)
+	{
+		// Destroying the stream closes the device it opened, which is the one
+		// call SDL_OpenAudioDeviceStream is documented to pair with.
+		SDL_PauseAudioStreamDevice(sdl_stream);
+		SDL_DestroyAudioStream(sdl_stream);
+		sdl_stream = NULL;
+	}
 	SDL_QuitSubSystem(SDL_INIT_AUDIO);
 	free(dma.buffer);
 	dma.buffer = NULL;
@@ -297,7 +368,8 @@ Send sound to device if buffer isn't really the dma buffer
 */
 void SNDDMA_Submit(void)
 {
-	SDL_UnlockAudioDevice(dev);
+	if (sdl_stream)
+		SDL_UnlockAudioStream(sdl_stream);
 }
 
 /*
@@ -307,7 +379,11 @@ SNDDMA_BeginPainting
 */
 void SNDDMA_BeginPainting (void)
 {
-	SDL_LockAudioDevice(dev);
+	// The lock is the STREAM'S now, and it is the same lock the callback runs
+	// under - which is what makes the ring below safe to write while the audio
+	// thread is reading it.
+	if (sdl_stream)
+		SDL_LockAudioStream(sdl_stream);
 }
 
 
@@ -320,5 +396,11 @@ void SNDDMA_Activate( qboolean activate )
 		S_ClearSoundBuffer();
 	}
 
-	SDL_PauseAudioDevice( dev, !activate );
+	if (!sdl_stream)
+		return;
+
+	if ( activate )
+		SDL_ResumeAudioStreamDevice( sdl_stream );
+	else
+		SDL_PauseAudioStreamDevice( sdl_stream );
 }

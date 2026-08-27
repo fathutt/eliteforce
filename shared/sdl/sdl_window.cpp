@@ -19,9 +19,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include <SDL.h>
-#include <SDL_syswm.h>
-#include <SDL_vulkan.h>
+#include <SDL3/SDL.h>
+#include <SDL3/SDL_vulkan.h>
 #include "qcommon/qcommon.h"
 #include "rd-common/tr_types.h"
 #include "sys/sys_local.h"
@@ -242,7 +241,7 @@ void WIN_Present( window_t *window )
 		if ( r_swapInterval->modified )
 		{
 			r_swapInterval->modified = qfalse;
-			if ( SDL_GL_SetSwapInterval( r_swapInterval->integer ) == -1 )
+			if ( !SDL_GL_SetSwapInterval( r_swapInterval->integer ) )
 			{
 				Com_DPrintf( "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError() );
 			}
@@ -270,7 +269,12 @@ void WIN_Present( window_t *window )
 
 		if ( needToToggle )
 		{
-			sdlToggled = SDL_SetWindowFullscreen( screen, r_fullscreen->integer ) >= 0;
+			// TRUE OR FALSE, and the flag is a bool rather than a set of
+			// window flags: SDL3 decides between exclusive and borderless from
+			// the fullscreen MODE set on the window - see
+			// SDL_SetWindowFullscreenMode above - so this only says whether it
+			// is fullscreen at all.
+			sdlToggled = SDL_SetWindowFullscreen( screen, r_fullscreen->integer != 0 );
 
 			// SDL_WM_ToggleFullScreen didn't work, so do it the slow way
 			if ( !sdlToggled )
@@ -321,24 +325,40 @@ static bool GLimp_DetectAvailableModes(void)
 	SDL_Rect *modes;
 	int numModes = 0;
 
-	int display = SDL_GetWindowDisplayIndex( screen );
-	if ( display < 0 )
+	// A DISPLAY IS AN ID, NOT AN INDEX, and the modes come back as an array
+	// rather than one at a time by number.
+	//
+	// SDL2 numbered displays 0..n-1 and asked for mode i of display d; SDL3
+	// hands out a stable SDL_DisplayID and SDL_GetFullscreenDisplayModes gives
+	// the whole list at once, which has to be freed. The index was never
+	// anything this code kept - it asked for it and used it immediately - so
+	// nothing above this function changes.
+	const SDL_DisplayID display = SDL_GetDisplayForWindow( screen );
+	if ( !display )
 	{
-		Com_Printf( S_COLOR_YELLOW "WARNING: Couldn't get window display index, no resolutions detected: %s\n", SDL_GetError() );
+		Com_Printf( S_COLOR_YELLOW "WARNING: Couldn't get window display, no resolutions detected: %s\n", SDL_GetError() );
 		return false;
 	}
 
-	SDL_DisplayMode windowMode;
+	// THE DESKTOP'S MODE, not the window's.
+	//
+	// SDL_GetWindowFullscreenMode - what SDL_GetWindowDisplayMode became -
+	// answers NULL for a windowed window, which is every window this asks
+	// about, so its format could not be the one to compare against. The
+	// desktop's is what the old call fell back to reporting anyway.
+	const SDL_DisplayMode *windowMode = SDL_GetDesktopDisplayMode( display );
 
-	if( SDL_GetWindowDisplayMode( screen, &windowMode ) < 0 )
+	if( !windowMode )
 	{
-		Com_Printf( S_COLOR_YELLOW "WARNING: Couldn't get window display mode, no resolutions detected (%s).\n", SDL_GetError() );
+		Com_Printf( S_COLOR_YELLOW "WARNING: Couldn't get the desktop display mode, no resolutions detected (%s).\n", SDL_GetError() );
 		return false;
 	}
 
-	int numDisplayModes = SDL_GetNumDisplayModes( display );
-	if ( numDisplayModes < 0 )
-		Com_Error( ERR_FATAL, "SDL_GetNumDisplayModes() FAILED (%s)", SDL_GetError() );
+	int numDisplayModes = 0;
+	SDL_DisplayMode **displayModes = SDL_GetFullscreenDisplayModes( display, &numDisplayModes );
+
+	if ( !displayModes )
+		Com_Error( ERR_FATAL, "SDL_GetFullscreenDisplayModes() FAILED (%s)", SDL_GetError() );
 
 	modes = (SDL_Rect *)SDL_calloc( (size_t)numDisplayModes, sizeof( SDL_Rect ) );
 	if ( !modes )
@@ -346,19 +366,17 @@ static bool GLimp_DetectAvailableModes(void)
 
 	for( i = 0; i < numDisplayModes; i++ )
 	{
-		SDL_DisplayMode mode;
-
-		if( SDL_GetDisplayMode( display, i, &mode ) < 0 )
-			continue;
+		const SDL_DisplayMode mode = *displayModes[ i ];
 
 		if( !mode.w || !mode.h )
 		{
 			Com_Printf( "Display supports any resolution\n" );
 			SDL_free( modes );
+			SDL_free( displayModes );
 			return true;
 		}
 
-		if( windowMode.format != mode.format )
+		if( windowMode->format != mode.format )
 			continue;
 
 		// SDL can give the same resolution with different refresh rates.
@@ -398,6 +416,7 @@ static bool GLimp_DetectAvailableModes(void)
 	}
 
 	SDL_free( modes );
+	SDL_free( displayModes );
 	return true;
 }
 
@@ -413,10 +432,11 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	int samples;
 	int i = 0;
 	SDL_Surface *icon = NULL;
-	Uint32 flags = SDL_WINDOW_SHOWN;
+	// A WINDOW IS SHOWN UNLESS IT SAYS OTHERWISE, so the flag that used to say
+	// so is gone. SDL_WINDOW_HIDDEN is the one that exists now.
+	SDL_WindowFlags flags = 0;
 	SDL_DisplayMode desktopMode;
-	int display = 0;
-	int x = SDL_WINDOWPOS_UNDEFINED, y = SDL_WINDOWPOS_UNDEFINED;
+	SDL_DisplayID display = 0;
 
 	switch ( windowDesc->api )
 	{
@@ -429,40 +449,55 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 
 	const clientWindowIcon_t *windowIcon = Sys_ClientWindowIcon();
 
-	icon = SDL_CreateRGBSurfaceFrom(
-		(void *)windowIcon->pixel_data,
+	// A PIXEL FORMAT BY NAME, not four channel masks.
+	//
+	// SDL2 took the masks and worked out which format they described; SDL3
+	// takes the format. The icon is four bytes per pixel in memory order R, G,
+	// B, A - which is what the two mask arrangements below were spelling out,
+	// once per endianness - and SDL_PIXELFORMAT_RGBA32 is the name for exactly
+	// that on either.
+	icon = SDL_CreateSurfaceFrom(
 		windowIcon->width,
 		windowIcon->height,
-		windowIcon->bytes_per_pixel * 8,
-		windowIcon->bytes_per_pixel * windowIcon->width,
-#ifdef Q3_LITTLE_ENDIAN
-		0x000000FF, 0x0000FF00, 0x00FF0000, 0xFF000000
-#else
-		0xFF000000, 0x00FF0000, 0x0000FF00, 0x000000FF
-#endif
-		);
+		SDL_PIXELFORMAT_RGBA32,
+		(void *)windowIcon->pixel_data,
+		windowIcon->bytes_per_pixel * windowIcon->width );
 
-	// If a window exists, note its display index
+	// If a window exists, note which display it is on
 	if ( screen != NULL )
 	{
-		display = SDL_GetWindowDisplayIndex( screen );
-		if ( display < 0 )
+		display = SDL_GetDisplayForWindow( screen );
+		if ( !display )
 		{
-			Com_DPrintf( "SDL_GetWindowDisplayIndex() failed: %s\n", SDL_GetError() );
+			Com_DPrintf( "SDL_GetDisplayForWindow() failed: %s\n", SDL_GetError() );
 		}
 	}
 
-	if( display >= 0 && SDL_GetDesktopDisplayMode( display, &desktopMode ) == 0 )
-	{
-		displayAspect = (float)desktopMode.w / (float)desktopMode.h;
+	if ( !display )
+		display = SDL_GetPrimaryDisplay();
 
-		Com_Printf( "Display aspect: %.3f\n", displayAspect );
-	}
-	else
+	// THE MODE IS BORROWED, NOT COPIED OUT.
+	//
+	// SDL3 answers with a pointer into its own list; SDL2 filled in a struct.
+	// It is copied here rather than kept, because what happens to that list
+	// when a display is unplugged is SDL's business and this is read across
+	// window creation.
 	{
-		Com_Memset( &desktopMode, 0, sizeof( SDL_DisplayMode ) );
+		const SDL_DisplayMode *desktop = display ? SDL_GetDesktopDisplayMode( display ) : NULL;
 
-		Com_Printf( "Cannot determine display aspect, assuming 1.333\n" );
+		if( desktop )
+		{
+			desktopMode = *desktop;
+			displayAspect = (float)desktopMode.w / (float)desktopMode.h;
+
+			Com_Printf( "Display aspect: %.3f\n", displayAspect );
+		}
+		else
+		{
+			Com_Memset( &desktopMode, 0, sizeof( SDL_DisplayMode ) );
+
+			Com_Printf( "Cannot determine display aspect, assuming 1.333\n" );
+		}
 	}
 
 	Com_Printf( "...setting mode %d:", mode );
@@ -487,29 +522,40 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 	else if ( !R_GetModeInfo( &glConfig->vidWidth, &glConfig->vidHeight, /*&glConfig.windowAspect,*/ mode ) )
 	{
 		Com_Printf( " invalid mode\n" );
-		SDL_FreeSurface( icon );
+		SDL_DestroySurface( icon );
 		return RSERR_INVALID_MODE;
 	}
 	Com_Printf( " %d %d\n", glConfig->vidWidth, glConfig->vidHeight);
 
-	// Center window
+	// WHERE THE WINDOW GOES IS DECIDED AFTER IT EXISTS.
+	//
+	// SDL2 took a position in SDL_CreateWindow; SDL3 does not, so the two
+	// numbers are worked out here and applied with SDL_SetWindowPosition once
+	// the window is up. Nought means "leave it where the platform put it",
+	// which is what SDL_WINDOWPOS_UNDEFINED used to say.
+	int centreX = 0, centreY = 0;
+	qboolean centre = qfalse;
+
 	if( r_centerWindow->integer && !fullscreen )
 	{
-		x = ( desktopMode.w / 2 ) - ( glConfig->vidWidth / 2 );
-		y = ( desktopMode.h / 2 ) - ( glConfig->vidHeight / 2 );
+		centreX = ( desktopMode.w / 2 ) - ( glConfig->vidWidth / 2 );
+		centreY = ( desktopMode.h / 2 ) - ( glConfig->vidHeight / 2 );
+		centre = qtrue;
 	}
 
 	// Destroy existing state if it exists
 	if( opengl_context != NULL )
 	{
-		SDL_GL_DeleteContext( opengl_context );
+		SDL_GL_DestroyContext( opengl_context );
 		opengl_context = NULL;
 	}
 
 	if( screen != NULL )
 	{
-		SDL_GetWindowPosition( screen, &x, &y );
-		Com_DPrintf( "Existing window at %dx%d before being destroyed\n", x, y );
+		int oldX = 0, oldY = 0;
+
+		SDL_GetWindowPosition( screen, &oldX, &oldY );
+		Com_DPrintf( "Existing window at %dx%d before being destroyed\n", oldX, oldY );
 		SDL_DestroyWindow( screen );
 		screen = NULL;
 	}
@@ -666,7 +712,11 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 			SDL_GL_SetAttribute( SDL_GL_DOUBLEBUFFER, 1 );
 			SDL_GL_SetAttribute( SDL_GL_ACCELERATED_VISUAL, !r_allowSoftwareGL->integer );
 
-			if( ( screen = SDL_CreateWindow( windowTitle, x, y,
+			// NO POSITION. SDL3 creates a window where the platform puts one
+			// and SDL_SetWindowPosition moves it afterwards; the two
+			// SDL_WINDOWPOS_UNDEFINED arguments that used to be here said
+			// exactly that and now have nowhere to say it.
+			if( ( screen = SDL_CreateWindow( windowTitle,
 					glConfig->vidWidth, glConfig->vidHeight, flags ) ) == NULL )
 			{
 				Com_DPrintf( "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
@@ -690,12 +740,18 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 
 				mode.w = glConfig->vidWidth;
 				mode.h = glConfig->vidHeight;
-				mode.refresh_rate = glConfig->displayFrequency = r_displayRefresh->integer;
-				mode.driverdata = NULL;
+				mode.refresh_rate = (float)r_displayRefresh->integer;
+				mode.displayID = display;
 
-				if( SDL_SetWindowDisplayMode( screen, &mode ) < 0 )
+				glConfig->displayFrequency = r_displayRefresh->integer;
+
+				// FULLSCREEN MODE, and the name says which of the two things it
+				// is. SDL2's SDL_SetWindowDisplayMode set the mode a window
+				// would take when it went fullscreen; SDL3 calls that
+				// SDL_SetWindowFullscreenMode, which is what it always meant.
+				if( !SDL_SetWindowFullscreenMode( screen, &mode ) )
 				{
-					Com_DPrintf( "SDL_SetWindowDisplayMode failed: %s\n", SDL_GetError( ) );
+					Com_DPrintf( "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
 					continue;
 				}
 			}
@@ -706,7 +762,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 				continue;
 			}
 
-			if ( SDL_GL_SetSwapInterval( r_swapInterval->integer ) == -1 )
+			if ( !SDL_GL_SetSwapInterval( r_swapInterval->integer ) )
 			{
 				Com_DPrintf( "SDL_GL_SetSwapInterval failed: %s\n", SDL_GetError() );
 			}
@@ -721,7 +777,7 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		}
 
 		if (opengl_context == NULL) {
-			SDL_FreeSurface(icon);
+			SDL_DestroySurface(icon);
 			return RSERR_UNKNOWN;
 		}
 	}
@@ -731,11 +787,11 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		// context to negotiate and no format to fall back on, so the loop above
 		// has nothing to do - the swapchain format is chosen by the renderer
 		// against what the surface reports, not by the window.
-		if( ( screen = SDL_CreateWindow( windowTitle, x, y,
+		if( ( screen = SDL_CreateWindow( windowTitle,
 				glConfig->vidWidth, glConfig->vidHeight, flags ) ) == NULL )
 		{
 			Com_Printf( "SDL_CreateWindow failed: %s\n", SDL_GetError( ) );
-			SDL_FreeSurface( icon );
+			SDL_DestroySurface( icon );
 			return RSERR_INVALID_MODE;
 		}
 
@@ -744,9 +800,11 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 #endif
 		if( fullscreen )
 		{
-			if( SDL_SetWindowDisplayMode( screen, NULL ) < 0 )
+			// NULL still means "whatever the desktop is doing", which is what
+			// borderless fullscreen wants.
+			if( !SDL_SetWindowFullscreenMode( screen, NULL ) )
 			{
-				Com_DPrintf( "SDL_SetWindowDisplayMode failed: %s\n", SDL_GetError( ) );
+				Com_DPrintf( "SDL_SetWindowFullscreenMode failed: %s\n", SDL_GetError( ) );
 			}
 		}
 
@@ -757,7 +815,11 @@ static rserr_t GLimp_SetMode(glconfig_t *glConfig, const windowDesc_t *windowDes
 		glConfig->stencilBits = stencilBits;
 	}
 
-	SDL_FreeSurface( icon );
+	SDL_DestroySurface( icon );
+
+	// AND NOW IT CAN BE MOVED, because now there is a window to move.
+	if( centre && screen )
+		SDL_SetWindowPosition( screen, centreX, centreY );
 
 	if (!GLimp_DetectAvailableModes())
 	{
@@ -780,7 +842,7 @@ static qboolean GLimp_StartDriverAndSetMode(glconfig_t *glConfig, const windowDe
 	{
 		const char *driverName;
 
-		if (SDL_Init(SDL_INIT_VIDEO) == -1)
+		if (!SDL_Init(SDL_INIT_VIDEO))
 		{
 			Com_Printf( "SDL_Init( SDL_INIT_VIDEO ) FAILED (%s)\n", SDL_GetError());
 			return qfalse;
@@ -798,9 +860,19 @@ static qboolean GLimp_StartDriverAndSetMode(glconfig_t *glConfig, const windowDe
 		Cvar_Set( "r_sdlDriver", driverName );
 	}
 
-	if (SDL_GetNumVideoDisplays() <= 0)
+	// DISPLAYS COME BACK AS A LIST, and the list has to be freed. Asking for
+	// the count alone is asking for the list and throwing it away, which is
+	// what this does - the answer wanted here is "is there a screen at all".
 	{
-		Com_Error( ERR_FATAL, "SDL_GetNumVideoDisplays() FAILED (%s)", SDL_GetError() );
+		int numDisplays = 0;
+		SDL_DisplayID *displays = SDL_GetDisplays( &numDisplays );
+
+		SDL_free( displays );
+
+		if ( numDisplays <= 0 )
+		{
+			Com_Error( ERR_FATAL, "SDL_GetDisplays() FAILED (%s)", SDL_GetError() );
+		}
 	}
 
 	if (fullscreen && Cvar_VariableIntegerValue( "in_nograb" ) )
@@ -903,8 +975,20 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 		}
 	}
 
-	glConfig->deviceSupportsGamma =
-		(qboolean)(!r_ignorehwgamma->integer && SDL_SetWindowBrightness( screen, 1.0f ) >= 0);
+	// HARDWARE GAMMA IS GONE FROM SDL, and this is where that has to be said.
+	//
+	// SDL2 had SDL_SetWindowBrightness and SDL_SetWindowGammaRamp; both were
+	// removed in SDL3 because on every modern platform they either did nothing
+	// or changed the gamma of the whole desktop, which is not a thing a game
+	// should be able to do. So the answer to "does this device support gamma"
+	// is now no, always - and it is the honest answer rather than a regression:
+	// the ramp this engine used to set was applied to the desktop on X11 and
+	// ignored on Wayland.
+	//
+	// What the engine does with a no is what it already did on a machine that
+	// said no: r_gamma is applied in the shader, on the frame, which is where
+	// it belongs. See RE_SetColorMappings.
+	glConfig->deviceSupportsGamma = qfalse;
 
 	// This depends on SDL_INIT_VIDEO, hence having it here
 	IN_Init( screen );
@@ -947,7 +1031,7 @@ void WIN_Shutdown( void )
 	IN_Shutdown();
 
 	if ( opengl_context ) {
-		SDL_GL_DeleteContext( opengl_context );
+		SDL_GL_DestroyContext( opengl_context );
 		opengl_context = NULL;
 	}
 
@@ -1015,20 +1099,28 @@ void WIN_SetGamma( glconfig_t *glConfig, byte red[256], byte green[256], byte bl
 		}
 	}
 
-	if ( SDL_SetWindowGammaRamp( screen, table[0], table[1], table[2] ) < 0 )
-	{
-		Com_DPrintf( "SDL_SetWindowGammaRamp() failed: %s\n", SDL_GetError() );
-	}
+	// AND NOWHERE TO PUT IT. See the note beside deviceSupportsGamma above:
+	// SDL3 has no gamma ramp call, so this function is only ever reached with
+	// deviceSupportsGamma false and returns at the top. The table is still
+	// built because the arithmetic in it - the clamp, the enforced increase - is
+	// the description of what a ramp has to be, and whoever puts gamma back
+	// (through the swapchain's colour space, which is where it belongs) will
+	// want it.
+	Com_DPrintf( "WIN_SetGamma: SDL3 has no hardware gamma ramp; "
+		"r_gamma is applied in the frame instead\n" );
 }
 
 void *WIN_GL_GetProcAddress( const char *proc )
 {
-	return SDL_GL_GetProcAddress( proc );
+	// Same cast as the Vulkan loader below and for the same reason: SDL3 hands
+	// back a function pointer by its own type, and turning one of those into a
+	// void * is not a conversion C++ does implicitly.
+	return (void *)(uintptr_t)SDL_GL_GetProcAddress( proc );
 }
 
 qboolean WIN_GL_ExtensionSupported( const char *extension )
 {
-	return SDL_GL_ExtensionSupported( extension ) == SDL_TRUE ? qtrue : qfalse;
+	return SDL_GL_ExtensionSupported( extension ) ? qtrue : qfalse;
 }
 
 /*
@@ -1045,7 +1137,7 @@ qboolean WIN_VK_IsMinimized( void )
 {
 	if ( com_minimized->integer )
 	{
-		Uint32 flags = screen ? SDL_GetWindowFlags( screen ) : 0;
+		const SDL_WindowFlags flags = screen ? SDL_GetWindowFlags( screen ) : 0;
 
 		if ( ( flags & SDL_WINDOW_MINIMIZED ) || ( flags & SDL_WINDOW_HIDDEN ) )
 			return qtrue;
@@ -1066,20 +1158,30 @@ single entry point the renderer bootstraps volk from.
 */
 void *WIN_VK_GetInstanceProcAddress( void )
 {
-	int code = SDL_Vulkan_LoadLibrary( NULL );
-
-	if ( code )
+	// TRUE ON SUCCESS, and it used to be nought on success - which is why the
+	// test is inverted rather than merely rewritten.
+	if ( !SDL_Vulkan_LoadLibrary( NULL ) )
 	{
-		Com_Printf( S_COLOR_RED "SDL_Vulkan_LoadLibrary failed (%d): %s\n", code, SDL_GetError() );
+		Com_Printf( S_COLOR_RED "SDL_Vulkan_LoadLibrary failed: %s\n", SDL_GetError() );
 		return NULL;
 	}
 
-	return (void *)SDL_Vulkan_GetVkGetInstanceProcAddr();
+	// A FUNCTION POINTER, NOT A void *, and the cast is through the one that
+	// keeps the standard happy: converting a function pointer to an object
+	// pointer is not something C++ promises anything about, so it goes through
+	// its own type. The renderer casts it straight back to a
+	// PFN_vkGetInstanceProcAddr.
+	SDL_FunctionPointer loader = SDL_Vulkan_GetVkGetInstanceProcAddr();
+
+	return (void *)(uintptr_t)loader;
 }
 
 qboolean WIN_VK_CreateSurface( VkInstance instance, VkSurfaceKHR *surface )
 {
-	if ( !SDL_Vulkan_CreateSurface( screen, instance, surface ) )
+	// AN ALLOCATOR IN THE MIDDLE. SDL3 takes the VkAllocationCallbacks the
+	// surface should be created with; NULL is the default allocator, which is
+	// what SDL2 used and what this engine uses everywhere else.
+	if ( !SDL_Vulkan_CreateSurface( screen, instance, NULL, surface ) )
 	{
 		Com_Printf( S_COLOR_RED "SDL_Vulkan_CreateSurface failed: %s\n", SDL_GetError() );
 		// Not VK_NULL_HANDLE: this file does not have the Vulkan headers, and a
