@@ -959,6 +959,49 @@ if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then
         echo "wait 25"
         echo "screenshot_tga jkx_resized_back"
         echo "wait 10"
+
+        # THE RENDER SIZE, which is the same question from the other side: above
+        # the window changed and the render target followed, here the render
+        # target changes and the window does not.
+        #
+        # Four settings, and none of them had ever applied without restarting
+        # the process. What reads them lives inside "if ( glConfig.vidWidth == 0
+        # )" in vk_create_window, true exactly once, and vid_restart keeps the
+        # window - so the restart they were latched for could not apply them.
+        #
+        # Four frames:
+        #
+        #   off    the default, window and target the same size;
+        #   half   r_renderScale 1 with a 640x360 target blitted up to the
+        #          window. The SCREENSHOT is 640x360, because a screenshot is a
+        #          picture of the scene at the size the game thinks it is
+        #          drawing, and the capture size is taken before the blit;
+        #   back   r_renderScale 0 again, and it has to be the frame off was;
+        #   ss     r_ext_supersample 1: the target is 2560x1440 and the capture
+        #          is still 1280x720, so the picture goes through the shrinking
+        #          blit. That path is spot 12 in Bench-Blind-Spots - the frame
+        #          is read out of vk.color_image, so nothing this bench takes
+        #          has ever been through the final blit - and this is the first
+        #          frame in the bench that has.
+        echo "screenshot_tga jkx_rendersize_off"
+        echo "wait 10"
+        echo "set r_renderScale 1"
+        echo "set r_renderWidth 640"
+        echo "set r_renderHeight 360"
+        echo "wait 60"
+        echo "screenshot_tga jkx_rendersize_half"
+        echo "wait 10"
+        echo "set r_renderScale 0"
+        echo "wait 60"
+        echo "screenshot_tga jkx_rendersize_back"
+        echo "wait 10"
+        echo "set r_ext_supersample 1"
+        echo "wait 60"
+        echo "screenshot_tga jkx_rendersize_ss"
+        echo "wait 10"
+        echo "set r_ext_supersample 0"
+        echo "wait 60"
+        echo "wait 10"
     } > "$RUN/base/jkx_resize.cfg"
 
     INMAP_STEP+=( +exec jkx_resize.cfg +wait 90 )
@@ -6086,6 +6129,56 @@ either WIN_Resize refused the mode or the swapchain was not rebuilt against it"
         report "the window did not resize back: the frame is ${w}x${h} and should \
 be 1280x720"
     fi
+
+    # AND THE RENDER SIZE, which is the other half of the same rung.
+    #
+    # Said first, because two of the three numbers on that line are equal in the
+    # default case and a picture cannot tell an equal pair from a wrong one.
+    require 'render size: window 1280x720, target 1280x720, capture 1280x720'
+    require 'render size: window 1280x720, target 640x360, capture 640x360'
+    require 'render size: window 1280x720, target 2560x1440, capture 1280x720'
+
+    local off half back ss
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_off.tga"
+    half="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_half.tga"
+    back="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_back.tga"
+    ss="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_ss.tga"
+
+    # THE FRAME IS THE SIZE THE LINE SAID IT WOULD BE, which is the clause the
+    # log cannot give: a setter that prints the right numbers and hands the
+    # attachments the old ones would pass every require above.
+    read -r w h <<< "$( python3 "$HERE/tga_size.py" "$half" 2>/dev/null )"
+    if [ "$w" != "640" ] || [ "$h" != "360" ]; then
+        report "r_renderScale 1 with a 640x360 target produced a ${w}x${h} \
+screenshot: the capture attachment is not the size the render target is"
+    fi
+
+    # And supersampling does NOT change it: the whole point is that the extra
+    # pixels are spent and thrown away on the blit, so a 2560x1440 screenshot
+    # here would mean the shrink never happened.
+    read -r w h <<< "$( python3 "$HERE/tga_size.py" "$ss" 2>/dev/null )"
+    if [ "$w" != "1280" ] || [ "$h" != "720" ]; then
+        report "r_ext_supersample 1 produced a ${w}x${h} screenshot: the capture \
+size is following the render target instead of the window"
+    fi
+
+    # It came back. Same instrument as the shadow map's size rung and for the
+    # same reason - a lone differing pixel with no differing neighbour is the
+    # tiled rasteriser and not the renderer, spot 1n.
+    if ! python3 "$HERE/tga_diff_where.py" "$back" "$off" 0.0,0.0,1.0,1.0 \
+            --same --threshold 1 --min-run 2; then
+        report "turning r_renderScale off again did not come back to the frame it \
+was on before: the render-size rung leaves the renderer somewhere else"
+    fi
+
+    # And supersampling changed the picture. Two of them are the same size and
+    # the same scene; what differs is that one of them was drawn at four times
+    # the pixels and shrunk, which is what an anti-aliased edge looks like.
+    if ! python3 "$HERE/tga_diff_where.py" "$ss" "$off" 0.0,0.0,1.0,1.0 \
+            2000 2000000 --threshold 1 --min-run 2; then
+        report "r_ext_supersample 1 drew the same frame as r_ext_supersample 0, so \
+the target was never made bigger or the blit never shrank it"
+    fi
 }
 
 vsync_checks() {
@@ -6556,6 +6649,10 @@ fi
 if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then
     require 'Wrote screenshots/jkx_resized.tga'
     require 'Wrote screenshots/jkx_resized_back.tga'
+    require 'Wrote screenshots/jkx_rendersize_off.tga'
+    require 'Wrote screenshots/jkx_rendersize_half.tga'
+    require 'Wrote screenshots/jkx_rendersize_back.tga'
+    require 'Wrote screenshots/jkx_rendersize_ss.tga'
     resize_checks
 fi
 

@@ -266,6 +266,100 @@ void vk_set_shadowmap( void )
 		tile != asked ? va( " - %i was asked for", asked ) : "" );
 }
 
+/*
+================
+vk_set_render_size
+
+How big the picture is DRAWN, which is not how big the window is.
+
+Three settings decide it and all three were latched, which was worse than
+useless: the block they live in sits inside "if ( glConfig.vidWidth == 0 )" in
+vk_create_window, and that is true exactly once, when the window is made.
+vid_restart keeps the window, so it never ran again - r_renderScale,
+r_renderWidth, r_renderHeight and r_ext_supersample could not be changed by the
+restart they charged for. The only way to move any of them was to quit the game
+and start it again. The latch was not a cost, it was a lie.
+
+The order matters and is the order it was written in:
+
+  the window          gls.windowWidth and gls.windowHeight, which is what the
+                      operating system gave us and the only input here;
+  r_renderScale       replaces the render target's size outright - draw small
+                      and blit big, which is where the blit filter and the
+                      black bars in vk_set_render_scale come from;
+  the capture size    is taken HERE, before supersampling, because a screenshot
+                      is a picture of the scene at the size the game thinks it
+                      is drawing;
+  r_ext_supersample   doubles both sides afterwards, so the extra pixels are
+                      spent and then thrown away on the blit.
+
+glConfig.virtualWidth comes off the WINDOW and not off the render target, and
+that is not an oversight: it is the width of the head-up display's 2D space in
+the units its height has always been measured in, and an element pinned to the
+right edge is pinned to the edge of the monitor.
+================
+*/
+void vk_set_render_size( void )
+{
+	glConfig.vidWidth = gls.windowWidth;
+	glConfig.vidHeight = gls.windowHeight;
+
+	glConfig.virtualWidth = ( gls.windowHeight > 0 )
+		? (float)SCREEN_HEIGHT * (float)gls.windowWidth / (float)gls.windowHeight
+		: (float)SCREEN_WIDTH;
+
+	if ( r_renderScale->integer ) {
+		glConfig.vidWidth = r_renderWidth->integer;
+		glConfig.vidHeight = r_renderHeight->integer;
+	}
+
+	gls.captureWidth = glConfig.vidWidth;
+	gls.captureHeight = glConfig.vidHeight;
+
+	if ( r_ext_supersample->integer ) {
+		glConfig.vidWidth *= 2;
+		glConfig.vidHeight *= 2;
+	}
+
+	// All three numbers, because on the bench this line is the only thing there
+	// is to ask - and because two of the three are equal in the default case,
+	// which is exactly the case where a wrong one would not show.
+	CL_RefPrintf( PRINT_ALL, "render size: window %ix%i, target %ix%i, capture %ix%i\n",
+		gls.windowWidth, gls.windowHeight,
+		glConfig.vidWidth, glConfig.vidHeight,
+		gls.captureWidth, gls.captureHeight );
+}
+
+/*
+================
+vk_set_blit
+
+Where the render target lands inside the window, and how the interface is scaled
+onto it. Everything here is worked out FROM the two sizes above, so it follows
+them everywhere they change - which used to be nowhere.
+
+Its own function because there were three copies: vk_initialize, the window
+resize path in RE_BeginFrame, and now the render-size rung. The first two had
+already drifted apart once - the resize path had to grow this block by hand when
+windowed resizing was written, and it is the same eight lines.
+
+vk_set_render_scale ADDS to vk.blitX0 rather than assigning it, so the reset in
+front of it is not tidiness: run twice without it, the picture walks off the
+side of the window.
+================
+*/
+void vk_set_blit( void )
+{
+	vk.xscale2D = glConfig.vidWidth * ( 1.0 / 640.0 );
+	vk.yscale2D = glConfig.vidHeight * ( 1.0 / 480.0 );
+
+	vk.windowAdjusted = qfalse;
+	vk.blitFilter = GL_NEAREST;
+	vk.blitX0 = vk.blitY0 = 0;
+
+	vk_set_render_scale();
+}
+
 // Not static any more: the resize path in RE_BeginFrame has to run it again.
 // It was called exactly once, from vk_initialize, at a moment when the window
 // and the render target are the same size by construction - so everything it
@@ -748,38 +842,7 @@ void vk_create_window( void ) {
 		gls.windowWidth = glConfig.vidWidth;
 		gls.windowHeight = glConfig.vidHeight;
 
-		// The width of the head-up display's 2D space, in the same units its
-		// height has always been measured in. Taken from the window and not
-		// from the render target: r_renderScale can make those different
-		// shapes, and what an element pinned to the right edge is pinned to is
-		// the edge of the monitor.
-		glConfig.virtualWidth = ( gls.windowHeight > 0 )
-			? (float)SCREEN_HEIGHT * (float)gls.windowWidth / (float)gls.windowHeight
-			: (float)SCREEN_WIDTH;
-
-		gls.captureWidth = glConfig.vidWidth;
-		gls.captureHeight = glConfig.vidHeight;
-
-		//CL_SetScaling(1.0, glConfig.vidWidth, glConfig.vidHeight);	// consolefont and avi capture
-
-		{
-			if (r_renderScale->integer){
-				glConfig.vidWidth = r_renderWidth->integer;
-				glConfig.vidHeight = r_renderHeight->integer;
-			}
-
-			gls.captureWidth = glConfig.vidWidth;
-			gls.captureHeight = glConfig.vidHeight;
-		
-			//CL_SetScaling(1.0, gls.captureWidth, gls.captureHeight);	// consolefont and avi capture
-
-			if (r_ext_supersample->integer){
-				glConfig.vidWidth *= 2;
-				glConfig.vidHeight *= 2;
-
-				//CL_SetScaling(2.0, gls.captureWidth, gls.captureHeight);	// consolefont and avi capture
-			}
-		}
+		vk_set_render_size();
 
 		vk_initialize();
 
@@ -1060,14 +1123,7 @@ void vk_initialize( void )
 	R_InitImageScratch();
 	vk_initTextureCompression();
 
-	vk.xscale2D = glConfig.vidWidth * ( 1.0 / 640.0 );
-	vk.yscale2D = glConfig.vidHeight * ( 1.0 / 480.0 );
-
-	vk.windowAdjusted = qfalse;
-	vk.blitFilter = GL_NEAREST;
-	vk.blitX0 = vk.blitY0 = 0;
-
-	vk_set_render_scale();
+	vk_set_blit();
 
 	vk.fboActive = qtrue;
 

@@ -1531,6 +1531,8 @@ void		vk_create_descriptor_layout( void );
 void		vk_create_pipeline_layout( void );
 VkPipelineLayout vk_pipeline_layout( uint32_t pipeline );
 void		vk_set_render_scale( void );
+void		vk_set_render_size( void );
+void		vk_set_blit( void );
 void		vk_set_multisample( void );
 void		vk_set_scene_features( void );
 void		vk_set_bloom( void );

@@ -1549,7 +1549,7 @@ void R_Register( void )
 		{ &r_ext_multisample, "r_ext_multisample", "4", CVAR_ARCHIVE_ND,
 			"how many samples per pixel at the edges of geometry",
 			0, 64, qtrue },
-		{ &r_ext_supersample, "r_ext_supersample", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "1 renders at twice the width and height and downsamples on the blit", 0, 1, qtrue },
+		{ &r_ext_supersample, "r_ext_supersample", "0", CVAR_ARCHIVE_ND, "1 renders at twice the width and height and downsamples on the blit", 0, 1, qtrue },
 		{ &r_ext_alpha_to_coverage, "r_ext_alpha_to_coverage", "0", CVAR_ARCHIVE_ND | CVAR_LATCH, "alpha to coverage on alpha-tested surfaces, when multisampling is on", 0, 1, qtrue },
 		{ &r_hdr, "r_hdr", "2", CVAR_ARCHIVE | CVAR_LATCH,
 			"colour buffer: -1 four bits, 0 the window's own, 1 sixteen-bit normalised, 2 sixteen-bit float",
@@ -1648,9 +1648,22 @@ void R_Register( void )
 #endif
 
 
-		{ &r_renderWidth, "r_renderWidth", "800", CVAR_ARCHIVE_ND | CVAR_LATCH, "render target width in pixels; only used when r_renderScale is on" },
-		{ &r_renderHeight, "r_renderHeight", "600", CVAR_ARCHIVE_ND | CVAR_LATCH, "render target height in pixels; only used when r_renderScale is on" },
-		{ &r_renderScale, "r_renderScale", "0", CVAR_ARCHIVE_ND | CVAR_LATCH,
+		// THE RENDER SIZE GROUP, and none of the four is latched any more.
+		//
+		// The latch never worked. What reads these sits inside
+		// "if ( glConfig.vidWidth == 0 )" in vk_create_window - true exactly
+		// once, when the window is made - and vid_restart keeps the window. So
+		// the restart they charged for could not apply them and the only way to
+		// change any of the four was to quit and start again. RE_BeginFrame
+		// notices them now and rebuilds the targets: see the ladder there.
+		//
+		// The two sizes gained a range at the same time, for the reason
+		// r_shadowMapSize did: while a value could only be set before the
+		// renderer existed, a number that makes no image was unreachable. Now it
+		// is typed at a console.
+		{ &r_renderWidth, "r_renderWidth", "800", CVAR_ARCHIVE_ND, "render target width in pixels; only used when r_renderScale is on", 64, 8192, qtrue },
+		{ &r_renderHeight, "r_renderHeight", "600", CVAR_ARCHIVE_ND, "render target height in pixels; only used when r_renderScale is on", 64, 8192, qtrue },
+		{ &r_renderScale, "r_renderScale", "0", CVAR_ARCHIVE_ND,
 			"Scaling mode to be used with custom render resolution:\n"
 		" 0 - disabled\n"
 		" 1 - nearest filtering, stretch to full size\n"
@@ -1760,6 +1773,10 @@ void R_Register( void )
 	r_softParticles->modified = qfalse;
 	r_liquids->modified = qfalse;
 	r_shadowMapSize->modified = qfalse;
+	r_ext_supersample->modified = qfalse;
+	r_renderScale->modified = qfalse;
+	r_renderWidth->modified = qfalse;
+	r_renderHeight->modified = qfalse;
 	r_bloom_threshold->modified = qfalse;
 	r_bloom_intensity->modified = qfalse;
 	r_picmip->modified = qfalse;

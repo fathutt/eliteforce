@@ -599,73 +599,59 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 		// WIN_Resize answers false for a size that is already the size it is, so
 		// setting r_customwidth to what it already was costs nothing.
 		if ( WIN_Resize( &glConfig ) ) {
-			// The floor under the swapchain extent has to move with the window,
-			// and forgetting it was the whole of what the resize lane caught:
-			//
-			//   resizing the window to 800 600
-			//   vkCreateSwapchainKHR(): imageExtent (1280, 720), outside the
-			//   bounds returned by vkGetPhysicalDeviceSurfaceCapabilities():
-			//   currentExtent = (800,600)
+			// THE WINDOW, and everything below is worked out from it.
 			//
 			// gls.windowWidth was set once, at startup, to the size the window
 			// was launched at, and vk_create_swapchain clamps the extent up to
-			// it. That clamp is there for MINIMISATION - a minimised window
-			// reports an extent of zero and a swapchain of zero crashes the
-			// driver - and the comment beside it says, in as many words, that
-			// something more dynamic would be needed if windowed resizing were
-			// ever implemented. This is that.
-			//
-			// Moving it rather than removing it keeps what it was for: the
-			// floor is now the size the window is MEANT to be, so a minimised
-			// window still clamps up to that instead of to zero, and frames go
-			// on not being displayed until it comes back.
+			// it - a clamp written for MINIMISATION, with a note beside it
+			// saying something more dynamic would be needed if windowed
+			// resizing were ever implemented. This is that: the floor is now
+			// the size the window is MEANT to be, so a minimised window still
+			// clamps up to that instead of to zero.
 			gls.windowWidth = glConfig.vidWidth;
 			gls.windowHeight = glConfig.vidHeight;
 
 			// And everything vk_initialize works out FROM those two numbers,
 			// which until now was worked out exactly once and never again.
 			//
-			// vk_set_render_scale decides whether the render target and the
-			// window are different sizes and, if they are, where inside the
-			// window the picture lands - vk.blitX0, vk.blitY0, the filter, and
-			// the flag every viewport calculation reads. Quake3e, which this
-			// renderer descends from, keeps those two sizes deliberately
-			// separate so that r_renderScale can draw small and blit big; we
-			// inherited the whole mechanism and then only ever ran it at
-			// startup, when the two are equal by construction.
+			// vk_set_render_size decides how big the picture is DRAWN, which is
+			// not how big the window is: r_renderScale draws small and blits
+			// big, r_ext_supersample draws twice as big and shrinks. It also
+			// carries the capture size - what a screenshot is a picture of and
+			// how big the capture attachment is made - and the interface's own
+			// idea of how wide the screen is. Every one of those was worked out
+			// once, in vk_create_window, inside a branch that is true only when
+			// the window is being created.
 			//
-			// So a resized window left the blit state describing the window it
-			// used to be. The 2D scale is the same story one line up: it turns
-			// 640x480 interface coordinates into pixels and it was frozen at
-			// the launch size.
-			vk.windowAdjusted = qfalse;
-			vk.blitFilter = GL_NEAREST;
-			vk.blitX0 = vk.blitY0 = 0;
-			vk_set_render_scale();
-
-			vk.xscale2D = glConfig.vidWidth * ( 1.0 / 640.0 );
-			vk.yscale2D = glConfig.vidHeight * ( 1.0 / 480.0 );
-
-			// The capture size, which is what a screenshot is a picture OF and
-			// how big the capture attachment is made. Same story again: worked
-			// out once beside the two above, in vk_initialize, and then left.
+			// That is what the resize lane was catching. The window resized, the
+			// swapchain resized, the attachments resized, and the screenshot
+			// came back at the launch size, because the number the capture path
+			// reads had not moved - and a blit asking for that many pixels out
+			// of an attachment that no longer has them is the vkCmdBlitImage
+			// complaint the validation layer kept printing.
 			//
-			// This is what the resize lane was actually catching. The window
-			// resized, the swapchain resized, the attachments resized, and the
-			// screenshot came back at the launch size because the number the
-			// capture path reads had not moved - and a blit asking for that
-			// many pixels out of an attachment that no longer has them is the
-			// vkCmdBlitImage complaint the validation layer kept printing.
-			gls.captureWidth = glConfig.vidWidth;
-			gls.captureHeight = glConfig.vidHeight;
-
-			// The interface's own idea of how wide the screen is, in the 480-high
-			// virtual space. An element pinned to the right edge is pinned to the
-			// edge of the MONITOR, so this follows the window and not the render
-			// target - see the note where it is first computed.
-			glConfig.virtualWidth = ( gls.windowHeight > 0 )
-				? (float)SCREEN_HEIGHT * (float)gls.windowWidth / (float)gls.windowHeight
-				: (float)SCREEN_WIDTH;
+			// vk_set_blit then puts the target inside the window: vk.blitX0,
+			// vk.blitY0, the filter, the flag every viewport calculation reads,
+			// and the 2D scale that turns 640x480 interface coordinates into
+			// pixels. Quake3e, which this renderer descends from, keeps the
+			// window and the render target deliberately separate; we inherited
+			// the whole mechanism and then only ever ran it at startup, when the
+			// two are equal by construction.
+			//
+			// The floor under the swapchain extent has to move with the window
+			// too, and forgetting it was the rest of what the resize lane
+			// caught:
+			//
+			//   resizing the window to 800 600
+			//   vkCreateSwapchainKHR(): imageExtent (1280, 720), outside the
+			//   bounds returned by vkGetPhysicalDeviceSurfaceCapabilities():
+			//   currentExtent = (800,600)
+			//
+			// The clamp is there for MINIMISATION - a minimised window reports
+			// an extent of zero and a swapchain of zero crashes the driver - so
+			// moving the floor rather than removing it keeps what it was for.
+			vk_set_render_size();
+			vk_set_blit();
 
 			vk_restart_swapchain( __func__ );
 			R_Set2DRatio();
@@ -770,6 +756,37 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 
 		vk_set_shadowmap();
 		vk_restart_swapchain( __func__ );
+	}
+
+	// HOW BIG THE PICTURE IS DRAWN, which is the same rung and the one with the
+	// worst starting position of the five.
+	//
+	// r_renderScale draws the scene at a size of its own and blits it to the
+	// window; r_renderWidth and r_renderHeight are that size; r_ext_supersample
+	// draws at twice the width and height and shrinks on the blit. All four
+	// were latched, and the latch did not work: the block that reads them lives
+	// inside "if ( glConfig.vidWidth == 0 )" in vk_create_window, which is true
+	// exactly once, when the window is made. vid_restart keeps the window - so
+	// the restart these four charged for could not apply them, and the only way
+	// to move any of them was to quit the game and start it again.
+	//
+	// So this is not "a cheaper rung than vid_restart" the way the four above
+	// are. It is the first rung these settings have ever had.
+	//
+	// Same three steps as the resize path, because it is the same question
+	// asked from the other side: there the window changed and the render target
+	// follows, here the render target changed and the window did not.
+	if ( r_ext_supersample->modified || r_renderScale->modified
+		|| r_renderWidth->modified || r_renderHeight->modified ) {
+		r_ext_supersample->modified = qfalse;
+		r_renderScale->modified = qfalse;
+		r_renderWidth->modified = qfalse;
+		r_renderHeight->modified = qfalse;
+
+		vk_set_render_size();
+		vk_set_blit();
+		vk_restart_swapchain( __func__ );
+		R_Set2DRatio();
 	}
 
 	// THE WORLD rung, and it is a fifth kind rather than a bigger fourth.
