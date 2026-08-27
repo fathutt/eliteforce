@@ -106,15 +106,24 @@ typedef enum {
 //#define USE_VK_OBJECT_TRACKER
 #define USE_DEBUG_REPORT
 //#define USE_DEBUG_UTILS
-
-// The object census - see vk_census.cpp. It rides on the same flag as the trace
-// deliberately: the machine that can reproduce the shutdown crash is the one
-// that installed a release build, and asking that person to remember a second
-// flag is how the first trace went missing. A pointer swap per entry point at
-// start-up and a row per live object; the report is one line, printed with the
-// device still alive.
-#define USE_VK_CENSUS
 #endif
+
+// The object census - see vk_census.cpp. IN EVERY BUILD, and it was not.
+//
+// It used to sit inside the block above, which put it in the trace build and
+// the debug build and nowhere else - and the sentence justifying that said the
+// opposite of what the code did: the machine that can reproduce the shutdown
+// crash is the one running a PLAIN RELEASE BUILD, so a diagnostic that only
+// exists in the trace build is a diagnostic that is never there when the fault
+// is. Measured: a crash report and a console log from the hardware, dying
+// inside vkDestroyDevice, with the line before it saying "destroying the
+// device" and no census line at all - the one question the report was written
+// to answer, unanswered, because the build had no census in it.
+//
+// It costs a pointer swap per entry point once at start-up and a row per live
+// object, and prints one line at shutdown. That is not a price worth a second
+// build.
+#define USE_VK_CENSUS
 
 typedef float mat4_t[16];
 typedef float mat3x4_t[12];
@@ -1427,7 +1436,7 @@ qboolean	vk_surface_format_color_depth( VkFormat format, int* r, int* g, int* b 
 void		vk_set_clearcolor( void );
 void		vk_create_window( void );
 void		vk_initialize( void );
-void		vk_shutdown( void );
+void		vk_shutdown( qboolean quitting );
 // Installs a process-wide fault handler that writes a symbolised stack to
 // jkx_crash.txt next to the executable. Cheap, always on: the cost of not
 // having it is a round trip to the machine that crashed.
