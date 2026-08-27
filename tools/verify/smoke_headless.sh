@@ -5978,6 +5978,30 @@ forbid() {
 # keeps working when somebody changes what the renderer says. Fixed-string,
 # because a trace line is full of punctuation and half of it means something to
 # grep.
+# WHICH OF THE TWO SHUTDOWNS THIS RUN TOOK, said out loud.
+#
+# There are two now and the difference is deliberate: a run that is ENDING
+# leaves the device, the surface and the instance to the operating system,
+# because destroying the device faults inside the NVIDIA driver once the window
+# has covered the display with tearing allowed - measured, and the note in
+# vk_shutdown carries the numbers. A vid_restart comes back and therefore has
+# to destroy for real.
+#
+# Neither of those is visible in a picture and both are one line of code away
+# from being silently swapped, which is exactly the kind of change that gets
+# made while tidying. So the line each path prints is required: every run quits,
+# so every run must say it left the device alone.
+require 'vk_shutdown: leaving the device to the operating system'
+
+# AND THE OTHER HALF, on the lane that restarts the video.
+#
+# Without this the requirement above is satisfied by an engine that never
+# destroys a device at all, which would be a renderer that leaks one per
+# vid_restart. One lane does the real teardown and has to say so.
+if [ "${JKX_SMOKE_VIDRESTART:-0}" = "1" ]; then
+    require 'vk_shutdown: destroying the device'
+fi
+
 if [ -f "$RUN/vk_log.log" ]; then
     trace_lines=$( wc -l < "$RUN/vk_log.log" )
 

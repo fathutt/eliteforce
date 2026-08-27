@@ -1035,7 +1035,11 @@ static void vk_shutdown_step( const char *what )
 }
 
 // Shutdown vulkan subsystem by releasing resources acquired by Vk_Instance.
-void vk_shutdown( void )
+//
+// quitting says the process is on its way out rather than coming back: see the
+// note beside the last three calls in this function, which is where it is read
+// and where it is the difference between a clean exit and a crash report.
+void vk_shutdown( qboolean quitting )
 {
     CL_RefPrintf( PRINT_ALL, "vk_shutdown()\n" );
 
@@ -1133,6 +1137,59 @@ __cleanup:
 	// it down here is what made vid_restart crash silently: everything below
 	// runs without a reporter, and so does the whole of the next start-up until
 	// vk_initialize puts it back.
+
+	// THE DRIVER IS NOT TAKEN DOWN WHEN THE PROCESS IS ENDING, and that is not
+	// laziness. It is the one thing that stops a measured crash.
+	//
+	// vkDestroyDevice faults inside the NVIDIA driver, in its presentation
+	// code, on a machine where everything of ours is already gone: the
+	// validation layer is silent for the whole run and the census reports
+	// nothing alive one line earlier. The trigger was found by measurement and
+	// it is one pixel wide - a window that covers the display EXACTLY, with a
+	// tearing-capable present mode, presented for about ten seconds:
+	//
+	//     5120x1440 window on a 5120x1440 desktop, IMMEDIATE   crashes
+	//     5119x1440 window on the same desktop, IMMEDIATE      clean
+	//     5120x1440, MAILBOX                                   crashes
+	//     5120x1440, FIFO                                      clean
+	//     the same at 2560x1440 or 1280x720                    clean
+	//     under two seconds rather than twelve                 clean
+	//
+	// That is the driver deciding to present by flipping pages rather than by
+	// copying, which Windows only offers to a window that owns the whole
+	// output, and only once it has been presenting steadily for a few seconds.
+	// Once it has been in that state the device cannot be destroyed any more,
+	// and switching back to FIFO first does not undo it.
+	//
+	// FIVE THINGS WERE TRIED AND NONE OF THEM HELPED, so that nobody repeats
+	// them: acquiring every swapchain image back before destroying the
+	// swapchain (two of three come back, the one on screen never does);
+	// destroying the surface before the device; waiting half a second;
+	// hiding the window first; destroying the swapchain last, immediately
+	// before the device.
+	//
+	// So on the way out the device, the surface and the instance are left to
+	// the operating system, which reclaims them whatever we do. Nothing of ours
+	// is skipped - everything above still runs, the census still reports, and a
+	// leak of ours would still be named. What is skipped is three calls into a
+	// driver that is about to be unmapped anyway.
+	//
+	// This is NOT a fix for vid_restart, which comes back and therefore has to
+	// destroy for real. The answer there is to stop destroying the device for a
+	// setting change at all - backlog VID-02.
+	if ( quitting ) {
+#ifdef USE_VK_CENSUS
+		if ( vk.device != VK_NULL_HANDLE ) {
+			vk_census_report();
+		}
+		vk_census_shutdown();
+#endif
+		vk_shutdown_step( "leaving the device to the operating system" );
+
+		Com_Memset(&vk, 0, sizeof(vk));
+		Com_Memset(&vk_world, 0, sizeof(vk_world));
+		return;
+	}
 
 	if (vk.device != VK_NULL_HANDLE) {
 #ifdef USE_VK_OBJECT_TRACKER
