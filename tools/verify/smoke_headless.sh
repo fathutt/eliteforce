@@ -1903,7 +1903,79 @@ fi
 # a normal that disagrees with the depth, a slice weight left out, a horizon
 # clamped on the wrong side - each of which draws a perfectly convincing picture
 # with dark corners and a floor that is quietly nine tenths lit.
-if [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+# THE SAME TERM ON A MAP SOMEBODY SHIPPED, and it is a LOOK rather than a check.
+#
+# What follows this block asserts numbers about a room this file built, and
+# those numbers are the right instrument for the maths - "an unoccluded surface
+# reads one" needs a surface that is KNOWN to be unoccluded, and on a real map
+# there is no such surface to name: everything has something standing near it.
+#
+# What a real map has instead is everything the fixture does not: doorways,
+# pillars, crates, stairs, a ceiling, geometry at every scale at once, and a
+# scene whose author had an opinion about how it should look. That is the
+# question this half asks, and it is the question the numbers cannot: does the
+# term LOOK like the room.
+#
+# It runs nowhere automatically. The assets are not redistributable and are not
+# in this tree, so this is reached by naming a map and a search path by hand -
+# and the frames it leaves behind are for a person to open.
+#
+#   JKX_SMOKE_CDPATH=/root/retailfs/jka JKX_SMOKE_MAP=yavin1 JKX_SMOKE_AO=1 \
+#   JKX_SMOKE_KEEP_RUN=1 JKX_SMOKE_DISPLAY=:70 \
+#   tools/verify/smoke_headless.sh BUILD_DIR
+#
+# No setviewpos anywhere in it. Where the player starts on a real map is a place
+# its author chose to be looked at from, which is a better viewpoint than any
+# coordinate this file could invent, and a coordinate invented here would be
+# inside a wall on the next map.
+if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_MAP:-}" ]; then
+    {
+        echo "wait 60"
+        echo "set cg_draw2d 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_map_scene"
+        echo "wait 10"
+        echo "set r_aoDebug 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_map_term"
+        echo "wait 10"
+        # A quarter turn, twice, so the shot is not one wall's worth of opinion.
+        echo "cl_yawspeed 90"
+        echo "+left"
+        echo "wait 30"
+        echo "-left"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_map_term_left"
+        echo "wait 10"
+        echo "+right"
+        echo "wait 60"
+        echo "-right"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_map_term_right"
+        echo "wait 10"
+        # And the radius the game ships with against a radius that can see
+        # nothing, in the same place: the pair says how much of the picture the
+        # default is actually responsible for.
+        echo "set r_aoRadius 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_map_tiny"
+        echo "wait 10"
+        echo "set r_aoRadius 8"
+        echo "wait 20"
+        echo "set r_aoDebug 0"
+        echo "wait 20"
+        echo "set r_ambientOcclusion 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_ao_map_off"
+        echo "wait 10"
+        echo "set r_ambientOcclusion 1"
+        echo "wait 40"
+        echo "set cg_draw2d 1"
+        echo "wait 20"
+    } > "$RUN/base/jkx_ao.cfg"
+
+    INMAP_STEP+=( +exec jkx_ao.cfg +wait 400 )
+elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set cg_draw2d 0"
@@ -3777,6 +3849,41 @@ fi
 # This is deliberately dumb - a copy, not a search path - because the thing being
 # tested is what the engine does with the files, and an extra layer between the
 # files and the engine is one more thing that can be wrong.
+# JKX_SMOKE_CDPATH names a directory the ENGINE searches beside the run's own,
+# and it is the way a retail install gets onto this bench without a copy of it
+# being made.
+#
+# fs_cdpath is not a bench invention - it is the second search root the Quake
+# filesystem has always had, added in FS_Startup BEFORE fs_basepath, which means
+# the run's own base wins every collision and the retail one supplies what the
+# run has not got. That ordering is the whole reason this is better than the
+# copy below for a whole install: the fixture's materials, its interface files
+# and its manifest stay in front, and a retail map arrives with its own textures,
+# its own models and its own scripts behind them.
+#
+# NOTHING IS COPIED AND NOTHING IS COMMITTED. A retail install is not
+# redistributable; it is read where it lies and the run directory never contains
+# a byte of it. Two gigabytes copied per lane would also be two gigabytes copied
+# per lane.
+#
+# It expects the directory ABOVE base - the GameData folder - because that is
+# what fs_cdpath means to the engine. A retail install whose assets were
+# unpacked into base/assets0 .. base/assets3 is four game directories rather
+# than one and the engine will read none of them; make one directory of symbolic
+# links out of the four and point this at its parent.
+#
+#   JKX_SMOKE_CDPATH=/root/retailfs/jka JKX_SMOKE_MAP=yavin1 \
+#   JKX_SMOKE_DISPLAY=:70 tools/verify/smoke_headless.sh BUILD_DIR
+RETAIL_STEP=()
+if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
+    if [ ! -d "$JKX_SMOKE_CDPATH" ]; then
+        echo "JKX_SMOKE_CDPATH names $JKX_SMOKE_CDPATH, which is not a directory" >&2
+        exit 2
+    fi
+    RETAIL_STEP=( +set fs_cdpath "$JKX_SMOKE_CDPATH" )
+    echo "engine search path also: $JKX_SMOKE_CDPATH"
+fi
+
 if [ -n "${JKX_SMOKE_EXTRA_BASE:-}" ]; then
     IFS=':' read -r -a EXTRA_DIRS <<< "$JKX_SMOKE_EXTRA_BASE"
     for extra in "${EXTRA_DIRS[@]}"; do
@@ -6355,6 +6462,7 @@ set +e
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
   timeout -k 10 "${JKX_SMOKE_TIMEOUT:-600}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
+      "${RETAIL_STEP[@]}" \
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0 \
       +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}" \
       +set com_game "$COM_GAME" \
@@ -7090,7 +7198,33 @@ three settings off and on again left a different picture"
 fi
 
 # AMBIENT OCCLUSION, and the number the whole technique rests on.
-if [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_MAP:-}" ]; then
+    # The look, and what it can still say without a fixture behind it.
+    #
+    # Two statements survive onto any map at all, and they are worth having
+    # because between them they catch a term that is not there: it found
+    # SOMETHING - a real room has occlusion in it and a term that is one
+    # everywhere is a term that did not run - and it did not find EVERYTHING,
+    # which is what a march with its horizons upside down produces. Neither is a
+    # measurement of quality; the frames are for that.
+    AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+
+    require 'Wrote screenshots/jkx_ao_map_term.tga'
+
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_map_term.tga" \
+            0.1,0.1,0.9,0.9 l -1 250 --min 0.02; then
+        report "the occlusion term is one almost everywhere on a real map, \
+which no room with a floor and a ceiling in it can be"
+    fi
+
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_map_term.tga" \
+            0.1,0.1,0.9,0.9 l 250 256 --min 0.2; then
+        report "the occlusion term is dark almost everywhere on a real map: the \
+march is finding horizons where the room is open"
+    fi
+
+    echo "the term, for looking at: $AO_SHOTS/jkx_ao_map_term.tga"
+elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
     AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     # The renderer said what it was doing, in both states. The second line is

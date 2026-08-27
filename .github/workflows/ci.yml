@@ -186,6 +186,36 @@ jobs:
       # generator picks the toolchain deliberately instead of by PATH order.
       - uses: mozilla-actions/sccache-action@v0.0.9
 
+      # THE COMPILER CACHE IS SALTED WITH THE DEPENDENCY CONFIGURATION, and the
+      # run that made this necessary is worth writing down because the failure
+      # looked like anything but a cache.
+      #
+      # SDL's own 2D renderer was switched off - it is a whole graphics stack
+      # this engine never asks for, and its GLES2 back end does not compile
+      # under MSVC. The Linux link then failed with five undefined render
+      # drivers: SDL_render.c's table of them was in the object file while every
+      # driver had compiled to nothing. Two halves of one library disagreeing
+      # about a define is not a state any configuration can produce - and the
+      # table it carried named the Vulkan and GPU drivers, which the new
+      # configuration does not build AT ALL. So that object was compiled under
+      # the OLD configuration, in an earlier run, and served out of sccache to
+      # this one.
+      #
+      # sccache replays a cached compilation's warnings, so the build log shows
+      # the file being compiled with its usual complaints and nothing looks
+      # amiss. The link is the only place it shows, and it only showed because
+      # the two halves happened to be split across two objects - a change that
+      # landed inside ONE object would have been served silently.
+      #
+      # The salt is the hash of the file that decides the dependency build.
+      # Change what SDL is configured with and every C and C++ compilation gets
+      # a new key; change nothing and the cache is as warm as it ever was. It is
+      # computed after the checkout because hashFiles needs the files.
+      - name: salt the compiler cache with the dependency configuration
+        shell: bash
+        run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
+
+
       - name: Configure
         shell: bash
         run: >
@@ -456,6 +486,36 @@ jobs:
                                   glslc
       - uses: mozilla-actions/sccache-action@v0.0.9
 
+      # THE COMPILER CACHE IS SALTED WITH THE DEPENDENCY CONFIGURATION, and the
+      # run that made this necessary is worth writing down because the failure
+      # looked like anything but a cache.
+      #
+      # SDL's own 2D renderer was switched off - it is a whole graphics stack
+      # this engine never asks for, and its GLES2 back end does not compile
+      # under MSVC. The Linux link then failed with five undefined render
+      # drivers: SDL_render.c's table of them was in the object file while every
+      # driver had compiled to nothing. Two halves of one library disagreeing
+      # about a define is not a state any configuration can produce - and the
+      # table it carried named the Vulkan and GPU drivers, which the new
+      # configuration does not build AT ALL. So that object was compiled under
+      # the OLD configuration, in an earlier run, and served out of sccache to
+      # this one.
+      #
+      # sccache replays a cached compilation's warnings, so the build log shows
+      # the file being compiled with its usual complaints and nothing looks
+      # amiss. The link is the only place it shows, and it only showed because
+      # the two halves happened to be split across two objects - a change that
+      # landed inside ONE object would have been served silently.
+      #
+      # The salt is the hash of the file that decides the dependency build.
+      # Change what SDL is configured with and every C and C++ compilation gets
+      # a new key; change nothing and the cache is as warm as it ever was. It is
+      # computed after the checkout because hashFiles needs the files.
+      - name: salt the compiler cache with the dependency configuration
+        shell: bash
+        run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
+
+
       - name: Configure
         run: >
           cmake -B build-san -G Ninja
@@ -498,6 +558,36 @@ jobs:
                                   libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev
 
       - uses: mozilla-actions/sccache-action@v0.0.9
+
+      # THE COMPILER CACHE IS SALTED WITH THE DEPENDENCY CONFIGURATION, and the
+      # run that made this necessary is worth writing down because the failure
+      # looked like anything but a cache.
+      #
+      # SDL's own 2D renderer was switched off - it is a whole graphics stack
+      # this engine never asks for, and its GLES2 back end does not compile
+      # under MSVC. The Linux link then failed with five undefined render
+      # drivers: SDL_render.c's table of them was in the object file while every
+      # driver had compiled to nothing. Two halves of one library disagreeing
+      # about a define is not a state any configuration can produce - and the
+      # table it carried named the Vulkan and GPU drivers, which the new
+      # configuration does not build AT ALL. So that object was compiled under
+      # the OLD configuration, in an earlier run, and served out of sccache to
+      # this one.
+      #
+      # sccache replays a cached compilation's warnings, so the build log shows
+      # the file being compiled with its usual complaints and nothing looks
+      # amiss. The link is the only place it shows, and it only showed because
+      # the two halves happened to be split across two objects - a change that
+      # landed inside ONE object would have been served silently.
+      #
+      # The salt is the hash of the file that decides the dependency build.
+      # Change what SDL is configured with and every C and C++ compilation gets
+      # a new key; change nothing and the cache is as warm as it ever was. It is
+      # computed after the checkout because hashFiles needs the files.
+      - name: salt the compiler cache with the dependency configuration
+        shell: bash
+        run: echo "SCCACHE_C_CUSTOM_CACHE_BUSTER=$(sha256sum CMakeLists.txt | cut -c1-16)" >> "$GITHUB_ENV"
+
 
       - name: Build
         run: |
