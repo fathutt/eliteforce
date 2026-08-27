@@ -849,6 +849,24 @@ set(SDL_POWER OFF CACHE BOOL "" FORCE)
 set(SDL_SENSOR OFF CACHE BOOL "" FORCE)
 set(SDL_CAMERA OFF CACHE BOOL "" FORCE)
 
+# AND SDL'S OWN 2D RENDERER, which is a whole graphics stack this engine has no
+# use for: it draws with its own OpenGL, GLES2, D3D and Metal back ends, and
+# nothing here ever makes an SDL_Renderer - the frame is drawn by rd-vulkan
+# through a surface SDL only hands over.
+#
+# Off for the reason at the top of this block and then for a second one. Its
+# GLES2 back end does not compile under MSVC in C11: SDL_render_gles2.c builds
+# its vertex arrays out of compound literals in the middle of a block, and cl
+# answers "expected an expression instead of a type" six times and stops. GCC
+# and Clang take it, so a tree that is green on Linux has a Windows build that
+# cannot start - which is what happened here, on the first MSVC build after the
+# SDL3 migration.
+#
+# Turning it off is not a workaround for that compiler. It is the subsystem
+# list being honest: this was the one entry that was left on without anybody
+# asking for it.
+set(SDL_RENDER OFF CACHE BOOL "" FORCE)
+
 # AND ONE X11 EXTENSION, off because it is a BUILD dependency and not a runtime
 # one. SDL's CMake refuses to configure without libXtst present unless this says
 # otherwise, so leaving it on adds a package that has to be installed on every
