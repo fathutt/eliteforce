@@ -2149,6 +2149,21 @@ void vk_end_frame( void )
             vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline );
             vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
 
+            {
+                // ONE MULTIPLY, AND ONLY IF THE CURVE DID NOT DO IT.
+                //
+                // The overbright belongs before a tone curve, so vk_tonemap
+                // folds it into the exposure and says so. With no curve there
+                // is nothing to be before, and this pass does it exactly as it
+                // always did. Both would be the multiply twice; neither would
+                // be a picture darker by that factor.
+                const float obScale = backEnd.doneOverbright
+                    ? 1.0f : (float)( 1 << tr.overbrightBits );
+
+                vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+                    VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &obScale );
+            }
+
             vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
             
         }

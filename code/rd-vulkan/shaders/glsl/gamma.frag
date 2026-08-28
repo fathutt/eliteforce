@@ -7,8 +7,18 @@ layout(location = 0) in vec2 frag_tex_coord;
 layout(location = 0) out vec4 out_color;
 
 layout(constant_id = 0) const float gamma = 1.0;
-layout(constant_id = 1) const float obScale = 2.0;
 layout(constant_id = 2) const float greyscale = 0.0;
+
+// A PUSH CONSTANT AND NOT A SPECIALIZATION CONSTANT, because whether this pass
+// owns the overbright multiply is decided per frame rather than per pipeline.
+//
+// When a tone curve runs, the multiply belongs before it - see tonemap.frag -
+// and this pass is handed one. When no curve runs there is nothing to be before,
+// and this pass does it, exactly as it always did. r_toneMap can be changed
+// without a restart, so the answer cannot be baked into a pipeline.
+layout(push_constant) uniform Push {
+	float obScale;
+} push;
 
 layout(constant_id = 7) const int ditherMode = 0; // 0 - disabled, 1 - ordered
 layout(constant_id = 8) const int depth_r = 255;
@@ -61,11 +71,11 @@ void main() {
 
 	if ( gamma != 1.0 )
 	{
-		out_color = vec4(pow(base, vec3(gamma)) * obScale, 1);
+		out_color = vec4(pow(base, vec3(gamma)) * push.obScale, 1);
 	}
 	else
 	{
-		out_color = vec4(base * obScale, 1);
+		out_color = vec4(base * push.obScale, 1);
 	}
 
 	if ( ditherMode == 1 ) {

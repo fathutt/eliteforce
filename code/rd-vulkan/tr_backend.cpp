@@ -2291,6 +2291,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	backEnd.doneSurfaces = qfalse;
 	backEnd.doneBloom = qfalse;
 	backEnd.doneTonemap = qfalse;
+	backEnd.doneOverbright = qfalse;
 	//backEnd.drawConsole = qfalse;
 
 	return (const void *)(cmd + 1);

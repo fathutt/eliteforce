@@ -1889,6 +1889,10 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     shader_stages[1].flags = 0;
 
     frag_spec_data.gamma = 1.0 / (r_gamma->value);
+    // Constant id 1 is no longer read by gamma.frag - the overbright arrives
+    // there as a push constant now, because which pass owns it is a per-frame
+    // answer. Left filled so the block's layout is unchanged for the other
+    // shaders that share it.
     frag_spec_data.overbright = (float)(1 << tr.overbrightBits);
     frag_spec_data.greyscale = r_greyscale->value;
     frag_spec_data.bloom_threshold = r_bloom_threshold->value;

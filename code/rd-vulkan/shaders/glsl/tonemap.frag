@@ -66,6 +66,21 @@ vec3 toneMapACES( vec3 x ) {
 void main() {
 	vec3 base = texture( texture0, frag_tex_coord ).rgb;
 
+	// THE OVERBRIGHT MULTIPLY IS PART OF THE EXPOSURE, and it used to be on the
+	// wrong side of this curve.
+	//
+	// gamma.frag multiplied the finished frame by 2^r_overBrightBits and let
+	// the swapchain clip what went over. That is a multiply applied AFTER a
+	// curve whose whole job is to bring the range to one - which is
+	// arithmetically guaranteed to throw the top of the picture away again.
+	// Measured with r_overBrightBits 2 and this curve on: seventy per cent of
+	// t2_trip came out pure white, thirty per cent of hoth2, a quarter of
+	// yavin1.
+	//
+	// So the multiply arrives here instead, folded into push.exposure by
+	// vk_tonemap, and gamma.frag is told to leave it alone for any frame this
+	// pass ran on. A brightness control belongs before the curve: that is what
+	// exposure IS.
 	if ( toneMap == 1 ) {
 		base = toneMapHable( base * push.exposure );
 	}

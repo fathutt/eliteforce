@@ -1904,6 +1904,11 @@ typedef struct backEndState_s {
 	qboolean doneBloom;
 	qboolean doneTonemap;
 
+	// Whether the tone curve already applied the overbright multiply this
+	// frame. gamma.frag does it otherwise; exactly one of the two must, and
+	// which one is a per-frame answer because r_toneMap needs no restart.
+	qboolean doneOverbright;
+
 	qboolean hasGlowSurfaces;					// renderdoc shows empty dglow pass, or passes with 2 or 3 surfaces. maybe use a min surf count instead?
 	qboolean isGlowPass;
 

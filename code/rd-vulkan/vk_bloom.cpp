@@ -744,13 +744,26 @@ qboolean vk_tonemap( void )
 	}
 
 	// out, with the curve
-	vk_begin_tonemap_render_pass();
-	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
-	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &vk.tonemap.exposure );
-	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-	vk_end_render_pass();
+	//
+	// THE OVERBRIGHT GOES IN HERE, with the exposure, and gamma.frag is told
+	// to leave it alone for this frame. It used to be applied after the curve,
+	// on the finished picture, where a multiply can only throw away what the
+	// curve had just fitted - see the note in tonemap.frag for the numbers.
+	// One multiply, on the side of the curve a brightness control belongs on.
+	{
+		const float exposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
+
+		vk_begin_tonemap_render_pass();
+		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
+		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+		vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+			VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &exposure );
+		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+		vk_end_render_pass();
+	}
+
+	// And said out loud, so the frame after this one knows not to do it again.
+	backEnd.doneOverbright = qtrue;
 
 	// and back
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
