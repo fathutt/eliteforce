@@ -5751,10 +5751,33 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # timeout with every check downstream of it unanswered. Twenty of the
     # ninety-six for one lane's screenshots is not a budget worth spending.
     {
+        # ON A FIXED CLOCK, and the reason is the same one written up over the
+        # shield lane: what is being measured is how long a centre print lasts,
+        # and "how long" was being counted in frames whose length is decided by
+        # the machine.
+        #
+        # A centre print lives three seconds of GAME time. wait 30 is thirty
+        # frames, and thirty frames is one second on a machine that reaches the
+        # thirty frames a second this bench asks for and longer on one that does
+        # not - so the three seconds covered three of these ten shots here and
+        # two of them on the user's machine, from the same build. The lane was
+        # reading the load average.
+        #
+        # fixedtime 25 hands every frame twenty-five milliseconds of game time
+        # whatever it cost to draw, so wait 30 is 750 ms on any machine and the
+        # ten shots span seven and a half seconds. The script waits two seconds
+        # before it speaks and the print lasts three, so shots two through five
+        # have it and the rest do not - four of ten, against a check that wants
+        # three, with the tail clean enough to say it ENDED.
+        echo "fixedtime 25"
         for shot in 0 1 2 3 4 5 6 7 8 9; do
             echo "wait 30"
             echo "screenshot_tga jkx_script_$shot"
         done
+        # And the clock back, because everything after this in the run compares
+        # frames of other things and a slowed clock is not what they were
+        # measured against.
+        echo "fixedtime 0"
     } > "$RUN/base/jkx_script.cfg"
 
     # LAST, like the shield lane and for the same reason: this loads a second
@@ -12685,8 +12708,35 @@ if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
         if [ "$MOVE_SAMPLES" -lt 30 ]; then
             report "the movement lane got only $MOVE_SAMPLES server frame(s)"
         fi
-        if [ "$MOVE_FALLSTEPS" -lt 10 ]; then
+        # HE LEFT THE GROUND, and that is all the COUNT is asked for.
+        #
+        # It used to want ten airborne steps, and a step is a server frame - so
+        # what the number really measured was how many frames the machine got
+        # through in the half second of the fall. Measured on the same build:
+        # twelve here, ten here again, and eight on the user's machine, which
+        # failed while CI passed. The instrument was reading the load average,
+        # which is the same defect the shield lane had and the script lane after
+        # it.
+        if [ "$MOVE_FALLSTEPS" -lt 2 ]; then
             report "the player did not fall: $MOVE_FALLSTEPS airborne step(s)"
+        fi
+        # AND HE ACCELERATED UNDER GRAVITY, which is the part that was worth
+        # asserting all along and does not depend on the sampling.
+        #
+        # He is dropped from an origin of 200 onto a floor at about -40, so he
+        # falls a little under 240 units; at the game's gravity of 800 that is
+        # sqrt( 2 * 800 * 240 ) = 620 units a second at the bottom. The last
+        # sample is taken some tens of milliseconds before he lands, so what
+        # comes back is a little under it: measured 590, 594 and 598 on three
+        # runs - a spread of eight where the step count's was four.
+        #
+        # The band is wide on purpose. What it is here to catch is a fall at the
+        # wrong gravity, a fall from the wrong height, and a player who was
+        # teleported down rather than dropped - all of which land far outside
+        # it, and none of which the count could see.
+        if ! awk -v v="$MOVE_IMPACT" 'BEGIN { if ( v < 0 ) v = -v; exit !( v > 500 && v < 700 ) }'; then
+            report "the player hit the floor at $MOVE_IMPACT units a second, and a \
+fall of 240 units at this gravity arrives at about 620"
         fi
         # He is dropped from an origin of 200 and the floor puts him at about
         # -39.9. A rest position anywhere else means the floor moved or he went

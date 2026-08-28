@@ -1487,6 +1487,10 @@ typedef struct {
 	// four on a device sitting at the Vulkan minimum. Nothing may bind or update
 	// a set at or above this.
 	uint32_t descriptorSetCount;
+
+	// Said once per slot per renderer, so that a draw which left one empty is
+	// named rather than counted. See the fill loop in vk_bind_descriptor_sets.
+	qboolean descriptorGapReported[VK_DESC_COUNT];
 	
 	VkFence aux_fence;
 	qboolean aux_fence_wait;

@@ -1271,11 +1271,48 @@ void vk_bind_descriptor_sets( void )
 
 	count = end - start + 1;
 
-	// fill NULL descriptor gaps
-	for ( i = start + 1; i < end; i++ ) {
-		if ( vk.cmd->descriptor_set.current[i] == VK_NULL_HANDLE ) {
-			vk.cmd->descriptor_set.current[i] = tr.whiteImage->descriptor_set;
+	// FILL NULL DESCRIPTOR GAPS, and the range is INCLUSIVE.
+	//
+	// It used to start at start + 1 and stop before end, so the two slots at
+	// the ends of the range - the only two the caller is guaranteed to have
+	// touched - were the two it did not check. A null one at either end went
+	// straight to the driver:
+	//
+	//   vkCmdBindDescriptorSets(): pDescriptorSets[0] (VkDescriptorSet 0x0[])
+	//   that does not exist
+	//   Attempting to bind 2 descriptorSets with 0 dynamic descriptors, but
+	//   dynamicOffsetCount is 7
+	//
+	// and the draw that followed read through it. On a desktop driver that is
+	// a silently wrong draw. On the software rasteriser this bench runs
+	// headless it is a segmentation fault inside the compiled fragment shader,
+	// with a stack made of a JIT's register spills and nothing in it to read.
+	//
+	// THE UNIFORM SLOT GETS THE UNIFORM DESCRIPTOR and not the white image.
+	// They are not interchangeable: one is a buffer with seven dynamic
+	// bindings and the other is a texture with none, which is the whole of the
+	// second message above - a layout expecting seven offsets handed a set
+	// that has none.
+	//
+	// And it SAYS SO, once per slot per renderer. This is a guard against a
+	// caller that left a slot empty, not a cure for one; filling it silently is
+	// how a wrong draw becomes a permanent feature of a picture nobody can
+	// explain.
+	for ( i = start; i <= end; i++ ) {
+		if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
+			continue;
 		}
+
+		if ( !vk.descriptorGapReported[i] ) {
+			vk.descriptorGapReported[i] = qtrue;
+			CL_RefPrintf( PRINT_ALL,
+				"descriptor set %i was empty when a draw asked for sets %i..%i\n",
+				(int)i, (int)start, (int)end );
+		}
+
+		vk.cmd->descriptor_set.current[i] = ( i == VK_DESC_UNIFORM )
+			? vk.cmd->uniform_descriptor
+			: tr.whiteImage->descriptor_set;
 	}
 
 	vkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
