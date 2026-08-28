@@ -410,7 +410,7 @@ that the blur can tell one surface from another.
 */
 void vk_ao( void )
 {
-	float push[8];
+	float push[9];
 
 	if ( !vk.aoActive || !r_ambientOcclusion->integer ) {
 		return;
@@ -447,6 +447,10 @@ void vk_ao( void )
 	push[5] = r_aoStrength->value;
 	push[6] = (float)r_aoSlices->integer;
 	push[7] = (float)r_aoSteps->integer;
+
+	// And the ratio between this pass's pixels and the frame's, which is the
+	// only thing in the shader that knows the target may be smaller.
+	push[8] = vk.aoScale;
 
 	vk_end_render_pass();
 
@@ -495,13 +499,15 @@ void vk_ao( void )
 	// would square it.
 	if ( vk.ao_apply_pipeline != VK_NULL_HANDLE && !r_aoDebug->integer
 		&& r_aoAmount->value > 0.0f ) {
-		float amount = r_aoAmount->value;
+		// The mix, and the ratio the term has to be stretched by on its way
+		// into a frame that may have four times as many pixels as it does.
+		const float apply[2] = { r_aoAmount->value, vk.aoScale };
 
 		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_apply_pipeline );
 		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 			vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
 		vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-			VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( amount ), &amount );
+			VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( apply ), apply );
 		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
 		// The surface loop resumes after this and expects the pipeline and the
@@ -538,6 +544,13 @@ void vk_ao_debug( void )
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
+
+	// The same stretch the pass that applies the term uses. A debug view drawn
+	// at a different size from the term the frame is multiplied by would be a
+	// picture of something nobody sees - and this view is what every check in
+	// the bench photographs.
+	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( vk.aoScale ), &vk.aoScale );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
 	// Everything the pass clobbered, put back: the drawing that follows is the

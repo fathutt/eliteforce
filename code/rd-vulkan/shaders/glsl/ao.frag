@@ -50,6 +50,18 @@ layout( push_constant ) uniform Push {
     // two are small integers either way.
     float slices;
     float steps;
+
+    // HOW MANY OF THE FRAME'S PIXELS ONE OF THIS PASS'S PIXELS COVERS, along
+    // each axis: one, or two.
+    //
+    // The whole of this shader works in the DEPTH BUFFER's pixel grid - the
+    // march steps in its texels, the radius is converted into its pixels, the
+    // edge test is against its size - and none of that changes when the target
+    // is smaller. What changes is one line: which depth-buffer pixel this
+    // fragment is standing on. Everything after it is the same arithmetic on
+    // the same numbers, which is why a half-sized term is not an approximation
+    // of a different quantity but the same integral evaluated in fewer places.
+    float scale;
 } pc;
 
 layout( location = 0 ) out vec2 out_ao;
@@ -137,7 +149,17 @@ void main()
 {
     vec2 size = vec2( textureSize( depth_texture, 0 ) );
     vec2 inv_size = 1.0 / size;
-    vec2 pixel = gl_FragCoord.xy;
+
+    // THIS FRAGMENT'S PIXEL, IN THE DEPTH BUFFER'S GRID, which is the one place
+    // the size of this target is allowed to matter.
+    //
+    // At a scale of one this is gl_FragCoord.xy as it was: the centre of a
+    // pixel is at a half, and view_position floors it back to the same texel.
+    // At two it lands on one of the four depth pixels the fragment covers,
+    // consistently the same corner of every quad - a half-pixel offset of the
+    // whole field, which is what any fixed choice costs and is not visible in a
+    // term that is about to be averaged five ways across.
+    vec2 pixel = ( floor( gl_FragCoord.xy ) + 0.5 ) * pc.scale;
 
     float depth = texelFetch( depth_texture, ivec2( pixel ), 0 ).r;
     vec3 p = view_position( pixel, inv_size );

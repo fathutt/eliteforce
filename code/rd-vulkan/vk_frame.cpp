@@ -883,8 +883,8 @@ void vk_create_framebuffers()
         // same two numbers for the same reason.
         desc.renderPass = vk.render_pass.ao;
         desc.attachmentCount = 1;
-        desc.width = glConfig.vidWidth;
-        desc.height = glConfig.vidHeight;
+        desc.width = vk.aoWidth;
+        desc.height = vk.aoHeight;
         attachments[0] = vk.ao.image_view;
 
         VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.ao ) );
@@ -1317,10 +1317,14 @@ void vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVal
     vk_begin_render_pass( renderpass, frameBuffer, clearValues, vk.renderWidth, vk.renderHeight);
 }
 
+// The occlusion target's own size and not the frame's - see vk_ao_size. The
+// viewport comes from these two numbers, so a pass begun with the frame's size
+// against a half-sized framebuffer would draw the quad four times too big and
+// keep only the corner of it.
 void vk_begin_ao_render_pass( void )
 {
-    vk.renderWidth = glConfig.vidWidth;
-    vk.renderHeight = glConfig.vidHeight;
+    vk.renderWidth = vk.aoWidth;
+    vk.renderHeight = vk.aoHeight;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao, qfalse, vk.renderWidth, vk.renderHeight );
@@ -1328,8 +1332,8 @@ void vk_begin_ao_render_pass( void )
 
 void vk_begin_ao_blur_render_pass( void )
 {
-    vk.renderWidth = glConfig.vidWidth;
-    vk.renderHeight = glConfig.vidHeight;
+    vk.renderWidth = vk.aoWidth;
+    vk.renderHeight = vk.aoHeight;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao_blur, qfalse, vk.renderWidth, vk.renderHeight );

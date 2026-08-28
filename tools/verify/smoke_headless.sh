@@ -2081,6 +2081,28 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         echo "wait 10"
         echo "setviewpos 0 -180 -15 90"
         echo "wait 30"
+
+        # THE SAME CORNER, COMPUTED AT THE SIZE OF THE FRAME.
+        #
+        # The term is worked out at half the width and half the height by
+        # default and stretched back out, on the reasoning that occlusion is a
+        # low-frequency quantity: it is an integral over a hemisphere and what
+        # it varies with is the shape of the room rather than the detail on its
+        # walls. That is a claim, and this shot is what tests it - the same
+        # geometry from the same place with one number changed, so the two
+        # frames can be subtracted.
+        #
+        # It is also the only thing that has ever moved r_aoHalf, which is on
+        # the TARGETS rung: the attachments, the render pass and the pipelines
+        # are destroyed and made again at the new size while the game runs.
+        # Forty frames rather than twenty on each side of it for that reason.
+        echo "set r_aoHalf 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_ao_fullres"
+        echo "wait 10"
+        echo "set r_aoHalf 1"
+        echo "wait 40"
+
         echo "set r_aoDebug 0"
         echo "wait 20"
         echo "screenshot_tga jkx_ao_scene"
@@ -7650,6 +7672,52 @@ with it off: the term is computed and never applied"
             "$AO_SHOTS/jkx_ao_off.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
         report "an occlusion amount of nought is not the same frame as no \
 occlusion at all, so the term is being scaled rather than mixed"
+    fi
+
+    # HALF THE WIDTH AND HALF THE HEIGHT IS THE SAME TERM.
+    #
+    # This is the claim the default rests on and it is a claim about a
+    # PICTURE, so it is asked of two pictures: the corner computed small and
+    # stretched, and the same corner computed at the size of the frame. One
+    # number changed between them and nothing else - same room, same camera,
+    # same radius, same slices.
+    #
+    # THE RENDERER SAID WHICH SIZE IT WAS AT, both times. Without this the two
+    # frames could be identical because the setting did nothing, which is the
+    # commonest way a comparison like this passes: r_aoHalf is on the TARGETS
+    # rung, and a rung that failed to rebuild would leave the old attachment in
+    # place and photograph it twice.
+    require 'ambient occlusion: on, 3 slice(s) of 6 step(s), radius 24, 1280x720'
+    require 'ambient occlusion: on, 3 slice(s) of 6 step(s), radius 24, 640x360'
+
+    # AND THE TWO AGREE. Measured, 0.04 levels apart over the box - which is a
+    # weaker statement than it looks, because a mean can hide a term that is
+    # too dark in one place and too light in another, so the bound below is
+    # two-sided and tight rather than a floor.
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+            "$AO_SHOTS/jkx_ao_fullres.tga" 0.25,0.25,0.75,0.75 l --min -1 --max 1; then
+        report "the occlusion term computed at half the width and height is not \
+the same term as the one computed at the size of the frame: the low-frequency \
+argument the default rests on does not hold, or the stretch is misaligned"
+    fi
+
+    # AND NOWHERE IS IT WILDLY DIFFERENT, which is the half the mean cannot
+    # say.
+    #
+    # Measured on the same pair: the mean absolute difference is 0.46 levels,
+    # ninety-nine per cent of the frame is within twelve, and the worst pixel in
+    # the picture is out by forty-three - all of them on the three seams, where
+    # a half-sized term is being stretched across the sharpest edge it has.
+    # Forty-eight is that worst pixel with room over it.
+    #
+    # This is the check that would catch a stretch that is off by a pixel or by
+    # a factor: a term sampled from the wrong quarter of the depth buffer reads
+    # plausibly and is out by a hundred levels over most of the frame.
+    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+            "$AO_SHOTS/jkx_ao_fullres.tga" 0,0,1,1 --same --threshold 48 --min-run 2; then
+        report "the stretched occlusion term is a long way from the term \
+computed at full size somewhere in the frame: the upsample is misaligned, or it \
+is reading the wrong part of what it stretches"
     fi
 
     # And it came back. The rung rebuilds the targets, so the frame after it

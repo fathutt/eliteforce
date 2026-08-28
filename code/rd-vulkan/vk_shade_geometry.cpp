@@ -807,9 +807,35 @@ void vk_update_attachment_descriptors( void ) {
 
 			// And the blurred one, which is what everything after the blur
 			// reads: the pass that applies it and the debug view alike.
+			//
+			// LINEAR AND NOT THE BLIT FILTER, and that is the whole of the
+			// upsample. The term may be half the width and half the height of
+			// the frame it is about to be multiplied into, and both readers
+			// sample it by normalised coordinate for exactly that reason - so
+			// what the sampler does between texels is what decides whether the
+			// stretch is a bilinear one or a picture made of squares. The blit
+			// filter is whatever the device left it at and is nearest on most
+			// of them.
+			//
+			// Costs the full-size path nothing: at a scale of one the
+			// coordinates land on texel centres and a linear sampler returns
+			// the texel itself.
+			{
+				Vk_Sampler_Def lin = sd;
+
+				lin.gl_mag_filter = lin.gl_min_filter = GL_LINEAR;
+
+				info.sampler = vk_find_sampler( &lin );
+			}
+
 			info.imageView = vk.aoBlur.image_view;
 			desc.dstSet = vk.aoBlur.descriptor;
 			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			// And back to the blit sampler for everything after this, which is
+			// read by texelFetch and does not care - but leaving a different
+			// one in the local would be a trap for the next reader.
+			info.sampler = vk_find_sampler( &sd );
 		}
 
 		// tone map. The blit sampler, because this is a full-screen quad landing

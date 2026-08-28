@@ -765,11 +765,13 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	}
 
 	// Ambient occlusion, same rung again: r_ambientOcclusion decides whether an
-	// attachment, a render pass and a pipeline exist. Everything else about it -
-	// the radius, the exponent, the slice and step counts, the debug view - is
-	// read in the frame and costs nothing to change, so none of those is here.
-	if ( r_ambientOcclusion->modified ) {
+	// attachment, a render pass and a pipeline exist, and r_aoHalf decides how
+	// big that attachment is. Everything else about it - the radius, the
+	// exponent, the slice and step counts, the debug view - is read in the frame
+	// and costs nothing to change, so none of those is here.
+	if ( r_ambientOcclusion->modified || r_aoHalf->modified ) {
 		r_ambientOcclusion->modified = qfalse;
+		r_aoHalf->modified = qfalse;
 
 		vk_set_ao();
 		vk_restart_swapchain( __func__ );

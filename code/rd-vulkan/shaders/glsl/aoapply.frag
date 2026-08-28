@@ -34,13 +34,31 @@ layout( push_constant ) uniform Push {
     // and it is here so that the same computed term can be turned down without
     // recomputing it.
     float amount;
+
+    // How many of this frame's pixels one pixel of the term covers, along each
+    // axis: one, or two. See the fetch below.
+    float scale;
 } pc;
 
 layout( location = 0 ) out vec4 out_color;
 
 void main()
 {
-    float visibility = texelFetch( ao_texture, ivec2( gl_FragCoord.xy ), 0 ).r;
+    // FETCHED BY COORDINATE RATHER THAN BY INDEX, because the term is not
+    // always the size of the frame.
+    //
+    // texelFetch takes an integer and cannot interpolate, so at half size it
+    // would give every square of four pixels one value and the picture would
+    // have visible steps along every edge of every shadow. A normalised
+    // coordinate through a linear sampler gives the bilinear stretch, which is
+    // the whole of the upsample: the term is low-frequency by nature and the
+    // one thing it must not do is arrive in squares.
+    //
+    // At a scale of one this lands exactly on texel centres, so the sampler
+    // returns the texel itself and nothing is filtered at all - the full-size
+    // path is the same picture it was, to the byte.
+    vec2 frame = vec2( textureSize( ao_texture, 0 ) ) * pc.scale;
+    float visibility = texture( ao_texture, gl_FragCoord.xy / frame ).r;
 
     // Mixed towards one rather than scaled: at an amount of nought this has to
     // be exactly the identity, so that turning the setting down is the same

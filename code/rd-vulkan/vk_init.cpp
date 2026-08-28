@@ -208,6 +208,34 @@ void vk_set_dynamic_glow( void )
 
 /*
 ================
+vk_ao_size
+
+How big the occlusion target is, which is not always the size of the frame.
+
+TWICE, AND NOT BECAUSE THE ANSWER MOVES. It is called from vk_set_ao, so that
+the line that says the feature is on says what size it is on at, and from
+vk_create_attachments, because that is what runs when the WINDOW changes size -
+and a window resize does not touch the setting, so the setting alone cannot know
+the answer. Two callers of one function rather than one expression written twice
+is the whole of why it exists.
+
+Half of an odd width rounds DOWN and that is the safe direction: the shader
+turns one of its own pixels into a depth-buffer pixel by multiplying, so a
+target one pixel too WIDE would march off the end of the depth it reads.
+
+A floor of one, because zero is a framebuffer the driver refuses and a window
+can be one pixel across while it is being dragged.
+================
+*/
+void vk_ao_size( void )
+{
+	vk.aoScale = ( vk.aoActive && r_aoHalf->integer ) ? 2.0f : 1.0f;
+	vk.aoWidth = MAX( 1, (int)( glConfig.vidWidth / (int)vk.aoScale ) );
+	vk.aoHeight = MAX( 1, (int)( glConfig.vidHeight / (int)vk.aoScale ) );
+}
+
+/*
+================
 vk_set_ao
 
 Whether the occlusion target and the pass that fills it exist.
@@ -231,9 +259,12 @@ void vk_set_ao( void )
 	// either of the two settings can move on its own.
 	vk.sceneDepthActive = ( vk.sceneCopyActive || vk.aoActive ) ? qtrue : qfalse;
 
+	vk_ao_size();
+
 	CL_RefPrintf( PRINT_ALL, "ambient occlusion: %s\n",
-		vk.aoActive ? va( "on, %i slice(s) of %i step(s), radius %g",
-			r_aoSlices->integer, r_aoSteps->integer, r_aoRadius->value ) : "off" );
+		vk.aoActive ? va( "on, %i slice(s) of %i step(s), radius %g, %ix%i",
+			r_aoSlices->integer, r_aoSteps->integer, r_aoRadius->value,
+			vk.aoWidth, vk.aoHeight ) : "off" );
 }
 
 /*

@@ -16,11 +16,21 @@
 
 layout( set = 0, binding = 0 ) uniform sampler2D ao_texture;
 
+layout( push_constant ) uniform Push {
+    // How many of the frame's pixels one pixel of the term covers, along each
+    // axis. The same number the pass that applies the term is given, and this
+    // view has to be stretched the same way for the same reason: a debug view
+    // that showed the term at a different size from the one the frame is
+    // multiplied by would be a picture of something nobody sees.
+    float scale;
+} pc;
+
 layout( location = 0 ) out vec4 out_color;
 
 void main()
 {
-    float ao = texelFetch( ao_texture, ivec2( gl_FragCoord.xy ), 0 ).r;
+    vec2 frame = vec2( textureSize( ao_texture, 0 ) ) * pc.scale;
+    float ao = texture( ao_texture, gl_FragCoord.xy / frame ).r;
 
     out_color = vec4( ao, ao, ao, 1.0 );
 }

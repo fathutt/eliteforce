@@ -264,15 +264,15 @@ void vk_create_pipeline_layout( void )
 
         post_range.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
         post_range.offset = 0;
-        // EIGHT FLOATS, and it was two.
+        // NINE FLOATS, and it was two.
         //
         // The occlusion pass needs the two numbers that turn a depth value back
         // into a distance, the two that turn a normalised coordinate into an x
-        // and a y at that distance, the radius, the exponent, and the two
-        // counts. A push range is a maximum rather than a requirement, so the
-        // passes that use one float go on using one; the guaranteed minimum is
-        // 128 bytes and this is 32.
-        post_range.size = sizeof( float ) * 8;
+        // and a y at that distance, the radius, the exponent, the two counts,
+        // and the ratio between its own size and the frame's. A push range is a
+        // maximum rather than a requirement, so the passes that use one float go
+        // on using one; the guaranteed minimum is 128 bytes and this is 36.
+        post_range.size = sizeof( float ) * 9;
 
         desc.pushConstantRangeCount = 1;
         desc.pPushConstantRanges = &post_range;

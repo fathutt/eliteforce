@@ -275,6 +275,7 @@ cvar_t	*r_aoStrength;
 cvar_t	*r_aoAmount;
 cvar_t	*r_aoSlices;
 cvar_t	*r_aoSteps;
+cvar_t	*r_aoHalf;
 cvar_t	*r_aoDebug;
 cvar_t	*r_shadowMap;
 cvar_t	*r_shadowMapDebug;
@@ -1145,6 +1146,22 @@ void R_Register( void )
 		{ &r_aoSteps, "r_aoSteps", "6", CVAR_ARCHIVE_ND,
 			"how many samples along each plane", 1, 32, qtrue },
 
+		// AT HALF THE WIDTH AND HALF THE HEIGHT, which is a quarter of the
+		// work, and on by default.
+		//
+		// Occlusion is a LOW-FREQUENCY quantity: it is an integral over a
+		// hemisphere and what it varies with is the shape of the room, not the
+		// detail on the walls. So it survives being computed small and
+		// stretched back out, in a way that a picture of the room would not -
+		// and the saving is the whole pass, the twenty-five-tap blur included.
+		//
+		// TARGETS, because what it decides is the size of an attachment. Off,
+		// the term is computed at the size of the frame and nothing else about
+		// it changes; the shader is handed the ratio and does the same
+		// arithmetic either way.
+		{ &r_aoHalf, "r_aoHalf", "1", CVAR_ARCHIVE_ND,
+			"compute the occlusion term at half the width and height", 0, 1, qtrue },
+
 		// NOT DEBUG CLUTTER, A WAY OF WORKING. A term multiplied into a frame
 		// is a term nobody can read: three of the four wrong places the dynamic
 		// light's colour was put looked entirely convincing in a finished frame
@@ -1848,6 +1865,7 @@ void R_Register( void )
 	r_liquids->modified = qfalse;
 	r_shadowMapSize->modified = qfalse;
 	r_ambientOcclusion->modified = qfalse;
+	r_aoHalf->modified = qfalse;
 	r_ext_supersample->modified = qfalse;
 	r_renderScale->modified = qfalse;
 	r_renderWidth->modified = qfalse;

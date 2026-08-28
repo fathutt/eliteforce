@@ -434,7 +434,8 @@ void vk_create_attachments( void )
                 &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
 
-        // THE OCCLUSION TERM, at full resolution and two channels.
+        // THE OCCLUSION TERM, at two channels and not always at the size of
+        // the frame.
         //
         // R16G16 rather than a single channel: the second holds the view-space
         // distance of the pixel, which the blur needs to tell one surface from
@@ -446,7 +447,13 @@ void vk_create_attachments( void )
         // its DESCRIPTOR is made always: see the note beside the dynamic glow
         // descriptors for what happens otherwise.
         if ( vk.aoActive ) {
-            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
+            // The size is worked out HERE as well as when the setting moves,
+            // because this is what runs when the WINDOW changes - and a resize
+            // does not touch r_aoHalf, so the setting alone cannot know the
+            // answer. See vk_ao_size.
+            vk_ao_size();
+
+            create_color_attachment( vk.aoWidth, vk.aoHeight, VK_SAMPLE_COUNT_1_BIT,
                 VK_FORMAT_R16G16_SFLOAT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.ao.image, &vk.ao.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
@@ -455,7 +462,7 @@ void vk_create_attachments( void )
             // two are read by the same render pass and a render pass is
             // compatible with a framebuffer by the FORMATS of its attachments,
             // so one description serves both.
-            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
+            create_color_attachment( vk.aoWidth, vk.aoHeight, VK_SAMPLE_COUNT_1_BIT,
                 VK_FORMAT_R16G16_SFLOAT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.aoBlur.image, &vk.aoBlur.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );

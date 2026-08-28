@@ -1473,6 +1473,29 @@ typedef struct {
 	// pipeline built against it.
 	qboolean aoActive;
 
+	// AND HOW BIG THAT TARGET IS, which is not always the size of the frame.
+	//
+	// Occlusion is a low-frequency quantity - it is an integral over a
+	// hemisphere, and the thing it varies with is the SHAPE of the room rather
+	// than the detail on its walls - so it survives being computed at half the
+	// width and half the height and stretched back out. What that buys is a
+	// quarter of the marching, a quarter of the twenty-five-tap blur, and a
+	// pass that no longer decides how long a frame takes on a software
+	// rasteriser.
+	//
+	// Kept here rather than divided at each use, because five places need the
+	// same two numbers - the two attachments, the two framebuffers and the two
+	// render passes that begin against them - and five divisions are five
+	// chances to round the odd frame width differently.
+	int			aoWidth;
+	int			aoHeight;
+
+	// How many of the frame's pixels one of the above covers along each axis:
+	// one, or two. The shader is handed this rather than the two sizes because
+	// the only thing it does with it is turn its own pixel into a depth-buffer
+	// pixel and back.
+	float		aoScale;
+
 	qboolean	offscreenRender;
 	qboolean	windowAdjusted;
 	int			blitX0;
@@ -1628,6 +1651,7 @@ void		vk_set_dynamic_glow( void );
 void		vk_set_shadowmap( void );
 void		vk_set_anisotropy( void );
 void		vk_set_ao( void );
+void		vk_ao_size( void );
 void		vk_begin_ao_render_pass( void );
 void		vk_begin_ao_blur_render_pass( void );
 void		vk_ao( void );

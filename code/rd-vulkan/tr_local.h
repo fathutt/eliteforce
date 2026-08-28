@@ -2421,6 +2421,7 @@ extern cvar_t	*r_aoStrength;
 extern cvar_t	*r_aoAmount;
 extern cvar_t	*r_aoSlices;
 extern cvar_t	*r_aoSteps;
+extern cvar_t	*r_aoHalf;			// compute the term at half the width and height
 extern cvar_t	*r_aoDebug;
 extern cvar_t	*r_shadowMap;			// fill the map from each dynamic light
 extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame
