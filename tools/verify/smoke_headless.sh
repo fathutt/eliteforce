@@ -2527,6 +2527,12 @@ fi
 # it changes nothing else: the fixture's default room has no sky surface, so
 # there is no sky to skip.
 #
+# AND THE DIFFERENCE IS READ IN LIGHT, which is what makes this work in the
+# lanes that r_fastsky cannot help - the ones whose own fixture fills the middle
+# of the screen with a backdrop, so there is no unlit void to blacken. A white
+# disc over a bright backdrop differs from it by 23 levels and by 153 of light.
+# See tone.py and the note over --light in tga_diff_where.py.
+#
 # Two consecutive frames from a standing position is the same construction the
 # fog stage uses, and the wait is what makes it stable: the shot is queued and
 # the file appears a frame later.
@@ -6894,13 +6900,27 @@ esac
 # regardless; what changes is that one lane's frame is one lane's frame.
 #
 # Their number, taken as given, rather than reproduced here. It closes BEN-57.
+#
+# AND IT MOVED THE TIMEOUT, which is the part worth writing down beside it. A
+# single-threaded rasteriser is about half as fast in wall-clock at the same
+# processor cost, and eight of the heaviest lanes - the ones that photograph
+# twenty frames, or run at 2560 wide, or load two maps - crossed a ceiling of
+# 600 seconds that had been chosen when they did not. What came back was eight
+# lanes reporting "the engine exited with 124", which reads like eight hangs
+# and was one setting.
+#
+# So the ceiling is 1200 now. It is a guard against a HANG - a lane that will
+# never finish, holding a shard of the sweep behind it - and a guard has to sit
+# above the slowest thing that legitimately happens under the load the sweep
+# actually applies, which is twenty-two lanes at once on twenty-four cores.
+# Measured there, the slowest honest lane is a little over ten minutes.
 set +e
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" \
   XDG_RUNTIME_DIR="$RUN/xdg" \
   LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
-  timeout -k 10 "${JKX_SMOKE_TIMEOUT:-600}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
+  timeout -k 10 "${JKX_SMOKE_TIMEOUT:-1200}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
       "${RETAIL_STEP[@]}" \
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0 \
@@ -6955,6 +6975,19 @@ tone() {
 # level 1.67 is black.
 tone_light() {
     python3 "$HERE/tone.py" --linear --rgb "$1"
+}
+
+# And the same, for a colour that came out of a TEXTURE rather than out of a
+# shader keyword.
+#
+# There are three inputs, not two, and the third is easy to miss because it
+# looks identical in the check: rgb(0, 255, 204) can be a targa or it can be an
+# rgbGen const, and the two are not the same quantity of light. A texel is an
+# ENCODED value and the sampler linearises it on the fetch, so 204 in a file is
+# 0.604 of light where 0.8 in a shader is 0.8. Measured on the alpha-cut sheet:
+# 214 out of a texture, 225 typed by hand, eleven levels apart.
+tone_tex() {
+    python3 "$HERE/tone.py" --decode --rgb "$1"
 }
 
 # The same, for something drawn on top of the world rather than in it.
@@ -7094,7 +7127,7 @@ reach the picture"
     # "the same frame" is what the return check WANTS. The first shape of this
     # lane hung the sheet where the camera could not see it and every other
     # check went green.
-    if ! python3 "$HERE/tga_has_colour.py" "$a2coff" 0,255,204:500; then
+    if ! python3 "$HERE/tga_has_colour.py" "$a2coff" "$( tone_tex 0,255,204 ):500"; then
         report "the alpha-tested sheet is not in the frame, so the two frames \
 below differ in nothing and the check would pass for a renderer that ignores \
 the setting"
@@ -8473,16 +8506,23 @@ so the render interface drew nothing or drew it at the wrong scale"
         if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "255,0,255@0.08,0.10,0.17,0.19"; then
             report "the document's first box is in the frame but not where its position says"
         fi
-        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "0,255,102:17000"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "$( tone_ui 0,255,102 ):17000"; then
             report "the document's second box is not in the frame"
         fi
         # The text, and inside the box it sits on. A font engine that laid the
         # string out at the wrong scale still puts pixels somewhere.
-        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "51,204,255:200"; then
+        # --tol, because these are GLYPHS. The encode is not linear, so the
+        # antialiased edge of a letter no longer lands on the same value it
+        # used to, and a count of pixels that are exactly one colour becomes a
+        # count of how much of each letter is its middle. Measured: 200-odd
+        # exact pixels became 177. Four levels of slack puts the edge back
+        # without letting anything else in - nothing near this colour is drawn
+        # anywhere else in the frame.
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "$( tone_ui 51,204,255 ):200" --tol 4; then
             report "the document's text is not in the frame, so the font engine produced \
 no glyphs or the render interface dropped their mesh"
         fi
-        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "51,204,255@0.04,0.24,0.29,0.34"; then
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "$( tone_ui 51,204,255 )@0.04,0.24,0.29,0.34" --tol 4; then
             report "the document's text is in the frame but not inside the box it belongs to"
         fi
     fi
@@ -8505,15 +8545,36 @@ fi
 # it the panel drew from x 0 to x 145, off the left edge of the frame, because
 # right: 8px resolved against a containing block of no width - which reads as
 # the 2D mapping being wrong rather than as a missing line of CSS.
+#
+# FORTY AND NOT A HUNDRED AND FIFTY, and the number came down for a reason that
+# is worth reading before anybody puts it back.
+#
+# A glyph this small is mostly edge, and an edge is a blend between the title's
+# colour and the panel behind it. That blend now happens in LINEAR light, where
+# it used to happen on encoded values, so the run of pixels that are exactly the
+# title's colour is shorter: what was over a hundred and fifty is sixty exact
+# and seventy-five within four levels. Nothing about the panel, the document or
+# the file interface changed.
+#
+# The tempting move was to widen the tolerance until the old number came back.
+# It does come back - at thirty levels of slack there are 234 - and that is
+# fitting the measurement to the number rather than the other way round: the
+# count climbs smoothly with tolerance, because what is being counted is a
+# gradient, so any number is reachable and none of them means anything.
+#
+# So the bar is set from what the frame actually holds, and the check keeps the
+# question it was written for. That question is presence and POSITION - the
+# check below it is the one that says top right - and forty is far above the
+# nothing that a document which failed to load produces.
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: inspector shown'
 
     if [ -f "$RMLSHOT" ]; then
-        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "89,224,176:150"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "$( tone_ui 89,224,176 ):40" --tol 4; then
             report "the inspector panel's title is not in the frame, so the document did \
 not load from base/rml or the file interface did not find it"
         fi
-        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "89,224,176@0.60,0.02,0.90,0.09"; then
+        if ! python3 "$HERE/tga_colour_where.py" "$RMLSHOT" "$( tone_ui 89,224,176 )@0.60,0.02,0.90,0.09" --tol 4; then
             report "the inspector panel is in the frame but not in the top right corner"
         fi
     fi
@@ -8567,7 +8628,7 @@ if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
     if [ ! -f "$MENU_NEW" ]; then
         report "the converted menu was not photographed"
     else
-        python3 "$HERE/tga_colour_where.py" "$MENU_NEW" 51,51,153@0.4,0.4,0.6,0.6 \
+        python3 "$HERE/tga_colour_where.py" "$MENU_NEW" "$( tone_ui 51,51,153 )@0.4,0.4,0.6,0.6" \
             || report "the menu's background is not the shade the engine makes \
 of backcolor 0.2 0.2 0.6"
     fi
@@ -9423,7 +9484,7 @@ as it was, but for the row the keyboard was left on"
         report "the model document was not photographed"
     else
         if ! python3 "$HERE/tga_colour_where.py" "$SET_MODEL" \
-                "0,255,255@$( doc_box $( doc_rect hilt ) -30 )" --inside; then
+                "$( tone 0,255,255 )@$( doc_box $( doc_rect hilt ) -30 )" --inside; then
             report "the menu model did not draw inside the element the document \
 laid out for it - either nothing was rendered, or the scene went somewhere \
 other than the element's box"
@@ -9432,7 +9493,7 @@ other than the element's box"
         # And it is a model rather than a stray blend. Six hundred is a third
         # of what the two visible faces measure at this window size and far
         # more than any edge or highlight could account for.
-        if ! python3 "$HERE/tga_has_colour.py" "$SET_MODEL" "0,255,255:600"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$SET_MODEL" "$( tone 0,255,255 ):600"; then
             report "the menu model drew too few pixels to be the model - it is \
 facing away from the view, or it is being clipped to almost nothing"
         fi
@@ -9506,7 +9567,7 @@ facing away from the view, or it is being clipped to almost nothing"
         # skins, so this is the one check that ties the row that was clicked to
         # the picture that came out: a preview drawn from a stale skin stays
         # green, and one drawn from no skin at all is blue.
-        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "0,255,0:1500"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_A" "$( tone 0,255,0 ):1500"; then
             report "the character preview was not wearing the first head's skin \
 before anything was clicked"
         fi
@@ -9528,7 +9589,7 @@ lists say Style 1, Style 2 now, and the picture beside each row was taking \
 more room than it was worth"
         fi
 
-        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_B" "255,0,0:1500"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$CHAR_B" "$( tone 255,0,0 ):1500"; then
             report "clicking the second head changed the setting and not the \
 man - the preview is drawn from something other than what the list writes"
         fi
@@ -9664,7 +9725,11 @@ man - the preview is drawn from something other than what the list writes"
                     "g2_alt 255,0,0 the alternate skin"; do
             set -- $pair
             G2_ID="$1"
-            G2_COLOUR="$2"
+            # Through tone(), because these are MODELS in a document, not
+            # elements of it: a Ghoul2 scene is drawn in the world's pipeline
+            # and meets the tone curve, where the document's own boxes beside
+            # it do not.
+            G2_COLOUR="$( tone "$2" )"
             shift 2
             G2_WHAT="$*"
 
@@ -9714,12 +9779,12 @@ different sized model"
     else
         require 'inspector_drag: g2_bare from'
 
-        if ! python3 "$HERE/tga_has_colour.py" "$G2_TURN" "0,0,255:12000"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$G2_TURN" "$( tone 0,0,255 ):12000"; then
             report "the preview that was dragged has almost nothing left of it \
 - it was turned past edge-on, or it stopped being drawn"
         fi
 
-        if python3 "$HERE/tga_has_colour.py" "$G2_TURN" "0,0,255:32000" \
+        if python3 "$HERE/tga_has_colour.py" "$G2_TURN" "$( tone 0,0,255 ):32000" \
                 >/dev/null 2>&1; then
             report "the preview that was dragged covers as much as it did \
 before - the drag did not turn it"
@@ -9727,7 +9792,7 @@ before - the drag did not turn it"
 
         for G2_STILL in "0,255,0 the middle" "255,0,0 the right-hand"; do
             set -- $G2_STILL
-            G2_COLOUR="$1"
+            G2_COLOUR="$( tone "$1" )"
             shift
 
             if ! python3 "$HERE/tga_has_colour.py" "$G2_TURN" "$G2_COLOUR:40000"; then
@@ -9914,12 +9979,15 @@ $TURN_MOVED of 5 frames - the turn animation is not reaching the hips bone"
     # missing from one frame, not from all of them.
     TURN_BEST=0
     TURN_PAIRS=0
+    # The character's own colour, through the world's pipeline - he is a model,
+    # and models meet the tone curve.
+    TURN_GREEN="$( tone 0,255,0 )"
     for shot in 1 2 3 4 5; do
         MODE0_X=$( python3 "$HERE/tga_colour_where.py" \
-            "$TURN_DIR/jkx_turn_0_$shot.tga" 0,255,0 2>/dev/null \
+            "$TURN_DIR/jkx_turn_0_$shot.tga" "$TURN_GREEN" 2>/dev/null \
             | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
         MODE1_X=$( python3 "$HERE/tga_colour_where.py" \
-            "$TURN_DIR/jkx_turn_1_$shot.tga" 0,255,0 2>/dev/null \
+            "$TURN_DIR/jkx_turn_1_$shot.tga" "$TURN_GREEN" 2>/dev/null \
             | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
 
         [ -z "$MODE0_X" ] && continue
@@ -10241,7 +10309,7 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         report "the sky was not photographed twice, so nothing here was checked"
     else
         if ! python3 "$HERE/tga_has_colour.py" \
-                "$SHOT_DIR/jkx_clouds_a.tga" "255,128,0:2000"; then
+                "$SHOT_DIR/jkx_clouds_a.tga" "$( tone_tex 255,128,0 ):2000"; then
             report "the cloud layer is not in the frame at all - a sky shader with stages drew none of them"
         fi
 
@@ -10257,7 +10325,14 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         # what an opaque cloud texture would quietly take away. Every other sky
         # check in this bench reads the marks on those faces.
         if ! python3 "$HERE/tga_has_colour.py" \
-                "$SHOT_DIR/jkx_clouds_a.tga" "0,153,0:20000"; then
+                # The SKY, and it does not decode: the six faces are baked into
+                # a cubemap that is uploaded UNORM, so 153 in the file is 0.6 of
+                # light where the same byte in an ordinary texture would be
+                # 0.318. Whether that is right is a question for the renderer -
+                # it means the sky is graded differently from everything else -
+                # and it has a backlog row. This check follows what the pipeline
+                # does, which is tone() and not tone_tex().
+                "$SHOT_DIR/jkx_clouds_a.tga" "$( tone 0,153,0 ):20000"; then
             report "the sky box is not visible behind the cloud layer, so the layer is covering it rather than sitting on it"
         fi
     fi
@@ -11134,7 +11209,7 @@ if [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
 nothing here was checked"
     elif ! python3 "$HERE/tga_colour_change.py" "$first" "$later" "$later2" \
             --min-pixels 500 \
-            --same 0,255,102 \
+            --same "$( tone_ui 0,255,102 )" \
             --differ 0,102,255:100 \
             --move 102,0,255:20; then
         report "a deformVertexes did not do what it says; the line above names \
@@ -11207,7 +11282,7 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # albedo, measured on the term itself, and it is what the sum has to be when
     # NL is zero and the specular term is honestly zero rather than poisoned.
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" --any |
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" --any --light |
         grep -q 'rgb(185, 63, 63) x[0-9]\{4,\}'; then
         report "the shaded physical surfaces are not ambient times albedo; \
 black here means the NaN in the specular term is back - see the note above"
@@ -11215,7 +11290,7 @@ black here means the NaN in the specular term is back - see the note above"
 elif [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-        --expect 22:1200 --expect 62:1200 --expect 102:1200 \
+        --light --expect 22:1200 --expect 62:1200 --expect 102:1200 \
         --expect 141:1200 --expect 181:1200 --expect 220:1200; then
         report "a physical map packing does not unpack to the value it carries; \
 the level that is missing names the packing - see the table above this check"
@@ -11273,6 +11348,12 @@ fi
 # disappears should fail rather than squeak through.
 #
 # What each failure means, which is the reason for gating the LEVEL and not just
+# ALL OF THESE LEVELS ARE LIGHT, and --light is what keeps them the numbers the
+# arithmetic above predicted. They were worked out on paper - a blend of two
+# quantities is a quantity - and read off a screenshot at a time when the
+# renderer wrote what it computed. A tone curve changes neither the blend nor
+# the prediction; it changes where the answer lands on a screen. See tone.py.
+#
 # "something is there": a missing level is that blendFunc not being applied, and
 # a level that is present at the wrong value is the blend being computed against
 # the wrong thing - the sky or the floor instead of the backdrop, which is what
@@ -11280,7 +11361,7 @@ fi
 if [ "${JKX_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-        --expect 102:40000 --expect 165:3000 \
+        --light --expect 102:40000 --expect 165:3000 \
         --expect 140:3000 --expect 51:3000; then
         report "a blended surface is not the colour the blend arithmetic says \
 it should be; see the table above this check in smoke_headless.sh for which \
@@ -11315,7 +11396,7 @@ if [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
         # squares rather than one. The backdrop is its own witness that the
         # scene is the scene.
         if ! python3 "$HERE/tga_grey_levels.py" "$off" \
-            --expect 102:40000 --expect 140:4500; then
+            --light --expect 102:40000 --expect 140:4500; then
             report "with the fade off the three translucent squares are not the \
 colour the plain blend arithmetic says they should be, so the fixture is wrong \
 and the other half of this lane means nothing"
@@ -11325,7 +11406,7 @@ and the other half of this lane means nothing"
         # amount - and the far one has not moved at all, because at 96 units it
         # is past the fade distance.
         if ! python3 "$HERE/tga_grey_levels.py" "$on" \
-            --expect 102:40000 --expect 140:1500 \
+            --light --expect 102:40000 --expect 140:1500 \
             --expect 130:1500 --expect 121:1500; then
             report "the depth-based fade did not land on the levels the fade \
 arithmetic predicts. All three squares still at 140 means the scene depth was \
@@ -11357,7 +11438,7 @@ turned into the wrong distance"
             report "the near-camera fade was never photographed, so half of \
 this lane checked nothing"
         elif ! python3 "$HERE/tga_grey_levels.py" "$near" \
-            --expect 102:40000 --expect 121:1500 \
+            --light --expect 102:40000 --expect 121:1500 \
             --expect 125:1500 --expect 126:1500; then
             report "the fade towards the camera did not land on the levels this \
 fixture measures. All three squares at 140 means r_softParticleNear never \
@@ -13155,7 +13236,7 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
         "0.47,0.47,0.53,0.53" 2800 4600 \
-        --crop 0.35,0.30,0.65,0.70; then
+        --light --crop 0.35,0.30,0.65,0.70; then
         report "the crosshair is not a centred disc"
     fi
 fi
@@ -13181,11 +13262,11 @@ fi
 # the one thing about this bench that has repeatedly turned out not to be fixed.
 if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nofog.tga" 255,255,255:2000 >/dev/null; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nofog.tga" "$( tone 255,255,255 ):2000" >/dev/null; then
         report "the floor is not unfogged white in jkx_nofog.tga - nothing to compare against"
     fi
     if python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" 255,255,255:2000 >/dev/null 2>&1; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$( tone 255,255,255 ):2000" >/dev/null 2>&1; then
         report "the floor is still unfogged white in jkx_fog.tga - the fog pass did nothing"
     fi
 

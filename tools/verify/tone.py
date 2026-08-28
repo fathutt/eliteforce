@@ -52,6 +52,8 @@ Options:
     --float           print 0..1 instead of 0..255
     --linear          inputs are light, not levels - the only way to say a
                       value above one and mean it
+    --decode          inputs came out of an sRGB texture, so linearise them
+                      first: a texel of 204 is 0.604 of light, not 0.8
 """
 
 import sys
@@ -87,6 +89,22 @@ def srgb_encode(x):
     if x < 0.0031308:
         return x * 12.92
     return 1.055 * (x ** (1.0 / 2.4)) - 0.055
+
+
+def srgb_decode(x):
+    """The inverse of the encode, which is what a texture unit does on a fetch.
+
+    A colour that came out of an sRGB TEXTURE is not the same input as a colour
+    somebody typed into a shader. The byte in the file is an encoded value and
+    the sampler linearises it before the shader ever sees it, so a texel of 204
+    enters the lighting maths as 0.604 and not as 0.8. See IMGFLAG_LINEAR for
+    which images are exempt - those are data and are uploaded UNORM.
+    """
+    if x <= 0.0:
+        return 0.0
+    if x <= 0.04045:
+        return x / 12.92
+    return ((x + 0.055) / 1.055) ** 2.4
 
 
 def screen(linear, tonemap=DEFAULT_TONEMAP, exposure=DEFAULT_EXPOSURE,
@@ -266,11 +284,18 @@ def selftest():
     check("white, no curve", int(light(255, tonemap=0) * 255 + 0.5), 254, tol=2)
     check("white through ACES", int(light(255, tonemap=2) * 10 + 0.5), 64, tol=3)
 
+    # A COLOUR OUT OF A TEXTURE, which is a different input from the same
+    # number typed into a shader and lands 11 levels apart. The fixture's
+    # alpha-cut sheet is a targa of (0, 255, 204): measured on the frame,
+    # (0, 232, 214). Typed into an rgbGen const, 0.8 would be 225.
+    check("204 from a texture", screen_byte(srgb_decode(204 / 255.0)), 214, tol=1)
+    check("204 typed by hand", screen_byte(0.8), 225, tol=1)
+
     if failures:
         print("tone: %d failure(s)" % failures)
         return 1
 
-    print("tone: 20 check(s), 0 failure(s)")
+    print("tone: 22 check(s), 0 failure(s)")
     return 0
 
 
@@ -280,6 +305,7 @@ def main(argv):
     overbright = DEFAULT_OVERBRIGHT
     as_float = False
     linear = False
+    decode = False
     rgb = None
     values = []
 
@@ -298,6 +324,8 @@ def main(argv):
             as_float = True; i += 1
         elif a == "--linear":
             linear = True; i += 1
+        elif a == "--decode":
+            decode = True; i += 1
         elif a == "--rgb" and i + 1 < len(argv):
             rgb = argv[i + 1]; i += 2
         elif a in ("-h", "--help"):
@@ -313,9 +341,11 @@ def main(argv):
         if len(parts) != 3:
             print("--rgb wants R,G,B", file=sys.stderr)
             return 2
-        out = [screen(_parse(p, linear), **kw) if as_float
-               else screen_byte(_parse(p, linear), **kw)
-               for p in parts]
+        vals = [_parse(p, linear) for p in parts]
+        if decode:
+            vals = [srgb_decode(v) for v in vals]
+        out = [screen(v, **kw) if as_float else screen_byte(v, **kw)
+               for v in vals]
         print(",".join(("%.6f" % v) if as_float else str(v) for v in out))
         return 0
 
@@ -324,10 +354,13 @@ def main(argv):
         return 2
 
     for v in values:
+        x = _parse(v, linear)
+        if decode:
+            x = srgb_decode(x)
         if as_float:
-            print("%.6f" % screen(_parse(v, linear), **kw))
+            print("%.6f" % screen(x, **kw))
         else:
-            print(screen_byte(_parse(v, linear), **kw))
+            print(screen_byte(x, **kw))
     return 0
 
 

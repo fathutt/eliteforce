@@ -48,10 +48,36 @@ outside the box means it was drawn somewhere else.
 Targa stores blue, green, red. Handled below.
 """
 
+import os
 import struct
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
 THRESHOLD = 40
+
+
+# --light: THE THRESHOLD IS ABOUT LIGHT, NOT ABOUT LEVELS.
+#
+# Forty levels is a fine bar for "did this pixel change" while a level is the
+# number the renderer wrote. Once there is a tone curve in front of it, forty
+# levels near white is an enormous change in light and forty levels near black
+# is a small one - so a bar in levels asks a different question depending on how
+# bright the thing behind the change happens to be.
+#
+# It cost the crosshair check twice. A white disc over the renderer's 0.75
+# marker grey differs by 26 levels and by 64 of light; over a lane's own bright
+# backdrop it differs by 23 levels and by 153 of light. In levels the disc was
+# reported missing in both. It was drawn, in the right place, at the right size.
+_LIGHT = None
+
+
+def light_of(level):
+    global _LIGHT
+    if _LIGHT is None:
+        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
+    return _LIGHT[level]
 
 
 def read_tga(path):
@@ -85,6 +111,10 @@ def main():
         at = args.index("--threshold")
         threshold = int(args[at + 1])
         del args[at:at + 2]
+
+    in_light = "--light" in args
+    if in_light:
+        args.remove("--light")
 
     # "the same picture", which is not the same request as "at most N pixels
     # differ". A limit of zero cannot say it: zero already means "no maximum"
@@ -224,7 +254,13 @@ def main():
 
             ai = abase + col * astride
             bi = bbase + col * bstride
-            differs.append( abs(apix[ai] - bpix[bi]) > threshold
+            if in_light:
+                differs.append(
+                    abs(light_of(apix[ai]) - light_of(bpix[bi])) > threshold
+                    or abs(light_of(apix[ai + 1]) - light_of(bpix[bi + 1])) > threshold
+                    or abs(light_of(apix[ai + 2]) - light_of(bpix[bi + 2])) > threshold )
+            else:
+                differs.append( abs(apix[ai] - bpix[bi]) > threshold
                     or abs(apix[ai + 1] - bpix[bi + 1]) > threshold
                     or abs(apix[ai + 2] - bpix[bi + 2]) > threshold )
 
