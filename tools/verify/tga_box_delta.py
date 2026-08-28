@@ -27,8 +27,36 @@ Boxes are fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
 luminance. Targa stores blue, green, red; handled below.
 """
 
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
+
+# THE SAME TABLE AS EVERYWHERE ELSE THAT ASKS THIS QUESTION, and the question is
+# "how much LIGHT is here", not "what level is here". A tone curve is steep in
+# the darks and flat in the brights, so a difference of a hundred levels between
+# two dark boxes and between two bright ones are not the same event at all -
+# see tone.py. Built once because tone.light bisects and a box is large.
+_LIGHT = {}
+
+
+def light_of(level, curve):
+    """A level back to what was behind it, for one of the two pipelines.
+
+    --light is for a surface in the world, which met an exposure, a tone curve
+    and the sRGB encode. --light-ui is for something drawn over it: the
+    interface goes in after the curve and before the encode - see vk_tonemap -
+    so only the encode has to be undone. Using the wrong one is not a small
+    error: on a dark panel the two answers differ by a factor of three.
+    """
+    table = _LIGHT.get(curve)
+    if table is None:
+        table = [tone.light(v / 255.0, tonemap=curve) * 255.0 for v in range(256)]
+        _LIGHT[curve] = table
+    return table[int(level)]
 
 CHANNELS = {"b": 0, "g": 1, "r": 2, "l": -1}
 
@@ -53,7 +81,8 @@ def read_tga(path):
     return width, height, stride, pixels, bool(descriptor & 0x20)
 
 
-def box_mean(width, height, stride, pixels, top_down, box, channel, peak=False):
+def box_mean(width, height, stride, pixels, top_down, box, channel, peak=False,
+             in_light=False):
     """The mean of a box, or its BRIGHTEST pixel.
 
     The mean is right for a patch of surface: fog, a panel, a wall. It is wrong
@@ -73,11 +102,18 @@ def box_mean(width, height, stride, pixels, top_down, box, channel, peak=False):
         base = src * width * stride
         for col in range(int(x0 * width), int(x1 * width)):
             i = base + col * stride
+            if in_light is not None:
+                b, g, r = ( light_of(pixels[i], in_light),
+                            light_of(pixels[i + 1], in_light),
+                            light_of(pixels[i + 2], in_light) )
+            else:
+                b, g, r = pixels[i], pixels[i + 1], pixels[i + 2]
+
             if channel < 0:
                 # Rec. 601 luma, on the same byte order as everything else here.
-                value = 0.114 * pixels[i] + 0.587 * pixels[i + 1] + 0.299 * pixels[i + 2]
+                value = 0.114 * b + 0.587 * g + 0.299 * r
             else:
-                value = pixels[i + channel]
+                value = ( b, g, r )[channel]
 
             total += value
             if value > best:
@@ -99,6 +135,7 @@ def main():
     lo = None
     hi = None
     peak = False
+    in_light = None
 
     i = 4
     while i < len(args):
@@ -111,6 +148,12 @@ def main():
         elif args[i] == "--peak":
             peak = True
             i += 1
+        elif args[i] == "--light":
+            in_light = tone.DEFAULT_TONEMAP
+            i += 1
+        elif args[i] == "--light-ui":
+            in_light = 0
+            i += 1
         else:
             raise SystemExit(f"unexpected argument: {args[i]}")
 
@@ -120,11 +163,15 @@ def main():
     width, height, stride, pixels, top_down = read_tga(path)
     channel = CHANNELS[name]
 
-    mean_a = box_mean(width, height, stride, pixels, top_down, box_a, channel, peak)
-    mean_b = box_mean(width, height, stride, pixels, top_down, box_b, channel, peak)
+    mean_a = box_mean(width, height, stride, pixels, top_down, box_a, channel,
+                      peak, in_light)
+    mean_b = box_mean(width, height, stride, pixels, top_down, box_b, channel,
+                      peak, in_light)
     delta = abs(mean_a - mean_b)
 
     what = "peaks at" if peak else "is"
+    if in_light is not None:
+        what += " in light"
     print(f"{path}: {name} {what} {mean_a:.1f} in {box_a} and {mean_b:.1f} in {box_b},"
           f" apart by {delta:.1f}")
 

@@ -646,6 +646,7 @@ stage_tests() {
     python3 "$ROOT/tools/watergen/oceanfft.py" --selftest &&
     python3 "$ROOT/tools/watergen/build_water.py" --check &&
     python3 "$ROOT/tools/verify/tga_fade_sequence.py" --selftest &&
+    python3 "$ROOT/tools/verify/tone.py" --selftest &&
     python3 "$ROOT/tools/verify/make_test_ibi.py" --check &&
     python3 "$ROOT/tools/shadergen/shadergen.py" selftest &&
     python3 "$ROOT/tools/skygen/make_clouds.py" --check &&

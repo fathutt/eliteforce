@@ -28,14 +28,28 @@ pixels are the ones where red clearly leads.
                other question: not "is there a hard edge" but "is this lit at
                all". A surface that ignores its normals is one flat colour, and
                one flat colour has no steps in it either.
+  --min-range-light
+               the same question asked about LIGHT rather than about levels, and
+               it is the one worth asking. A tone curve is steep at the bottom
+               and flat at the top, so the same difference in lighting is worth
+               many levels in the darks and almost none in the brights - and a
+               span measured in levels therefore reports the curve as much as
+               the shading. Measured on the fixture's own model: the shading did
+               not change by a thousandth when the curve went on by default and
+               the span in levels fell from 39 to 19. In light it stayed at 96.
+               See tone.py.
 
 Targa stores blue, green, red. That is handled here, and it matters: a channel
 mix-up would silently select the background instead of the model and then
 measure the steps in a flat grey rectangle, which are zero, and pass.
 """
 
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
 
 
 def read_tga(path):
@@ -127,6 +141,7 @@ def main():
     limit = None
     erosion = 2
     min_range = None
+    min_range_light = None
 
     i = 1
     while i < len(argv):
@@ -144,6 +159,9 @@ def main():
             i += 2
         elif argv[i] == "--min-range" and i + 1 < len(argv):
             min_range = int(argv[i + 1])
+            i += 2
+        elif argv[i] == "--min-range-light" and i + 1 < len(argv):
+            min_range_light = int(argv[i + 1])
             i += 2
         else:
             print("unknown argument: %s" % argv[i], file=sys.stderr)
@@ -193,6 +211,23 @@ def main():
           "range %d..%d"
           % (path, counted, worst,
              (" at %d,%d" % where) if where else "", lowest, highest))
+
+    if min_range_light is not None:
+        # Both ends back through the curve, and the span taken there. Printed
+        # either way, because the pair of numbers says where in the range the
+        # model is standing, and "everything is in the shoulder" is a finding
+        # rather than a failure.
+        low_light = tone.light(lowest) * 255.0
+        high_light = tone.light(highest) * 255.0
+
+        print("%s: in light that is %.1f..%.1f, a span of %.1f"
+              % (path, low_light, high_light, high_light - low_light))
+
+        if ( high_light - low_light ) < min_range_light:
+            print("%s: the whole shape spans %.1f of light; a lit surface with "
+                  "normals pointing in different directions cannot be that flat"
+                  % (path, high_light - low_light), file=sys.stderr)
+            return 1
 
     if min_range is not None and ( highest - lowest ) < min_range:
         print("%s: the whole shape spans %d shade(s); a lit surface with normals "

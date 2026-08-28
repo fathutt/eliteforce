@@ -30,8 +30,27 @@ would otherwise measure the bottom of it. CHANNEL is r, g, b or l for luminance.
 Targa stores blue, green, red.
 """
 
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
+
+# A level back to the light behind it. The band this tool counts - "neither
+# shadow nor floor" - is a band of LIGHT: the two things it is between are a
+# surface with a lamp on it and the same surface without, and how far apart
+# those land in levels depends entirely on where the tone curve puts them. See
+# tone.py.
+_LIGHT = None
+
+
+def light_of(level):
+    global _LIGHT
+    if _LIGHT is None:
+        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
+    return _LIGHT[level]
 
 CHANNELS = {"b": 0, "g": 1, "r": 2, "l": -1}
 
@@ -68,6 +87,8 @@ def main():
         if arg in ("--min", "--max"):
             skip = True
             continue
+        if arg == "--light":
+            continue
         if arg.startswith("--"):
             continue
         args.append(arg)
@@ -79,6 +100,7 @@ def main():
     if channel not in CHANNELS:
         raise SystemExit("channel is r, g, b or l")
 
+    in_light = "--light" in sys.argv
     want_min = want_max = None
     for i, arg in enumerate(sys.argv):
         if arg == "--min" and i + 1 < len(sys.argv):
@@ -104,17 +126,20 @@ def main():
         for col in range(cx0, min(cx1, width)):
             i = base + col * stride
             b, g, r = pixels[i], pixels[i + 1], pixels[i + 2]
+            if in_light:
+                b, g, r = light_of(b), light_of(g), light_of(r)
             if channel == "l":
                 v = 0.2126 * r + 0.7152 * g + 0.0722 * b
             else:
-                v = pixels[i + CHANNELS[channel]]
+                v = ( b, g, r )[CHANNELS[channel]]
             total += 1
             if lo < v < hi:
                 inside += 1
 
     frac = (inside / total) if total else 0.0
-    print("%s: %d of %d pixel(s) between %.0f and %.0f, %.4f of the box"
-          % (path.rsplit("/", 1)[-1], inside, total, lo, hi, frac))
+    print("%s: %d of %d pixel(s) between %.0f and %.0f%s, %.4f of the box"
+          % (path.rsplit("/", 1)[-1], inside, total, lo, hi,
+             " in light" if in_light else "", frac))
 
     if want_min is not None and frac < want_min:
         print("  wanted at least %.4f" % want_min)

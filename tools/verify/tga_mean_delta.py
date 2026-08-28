@@ -15,6 +15,16 @@ change, and an exposure that slammed into its clamp satisfies that as easily as
 one that worked.
 
     tga_mean_delta.py <a.tga> <b.tga> x0,y0,x1,y1 CHANNEL [--min N] [--max N]
+                      [--light]
+
+--light MEASURES LIGHT RATHER THAN LEVELS, and for a question about how much
+brighter one frame is than another it is the right one. A tone curve is steep at
+the bottom and nearly flat at the top, so the same change in lighting is worth
+many levels in the darks and a handful in the brights: without this, a bar of
+"at least a hundred" is a bar about where in the curve the surfaces happened to
+sit. Every pixel is put back through tone.py before the mean is taken - back,
+not after, because the mean of converted values is the mean quantity of light
+and the conversion of the mean is not. See tone.py.
 
 The box is fractions of the image, 0,0 top left. CHANNEL is r, g, b or l for
 luminance. Prints both means and their difference, always, because the number is
@@ -28,8 +38,24 @@ every caller passed 0,0,1,1, where the two are the same box; the first caller to
 ask about a corner got a confident number about the opposite corner.
 """
 
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
+
+# One table, built once. tone.light bisects, and a box is a quarter of a million
+# pixels.
+_LIGHT = None
+
+
+def light_of(level):
+    global _LIGHT
+    if _LIGHT is None:
+        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
+    return _LIGHT[level]
 
 
 def load(path):
@@ -52,7 +78,8 @@ def load(path):
             top_down)
 
 
-def box_mean(width, height, stride, pixels, box, channel, top_down):
+def box_mean(width, height, stride, pixels, box, channel, top_down,
+             in_light=False):
     x0, y0, x1, y1 = box
     cx0, cx1 = int(x0 * width), int(x1 * width)
     cy0, cy1 = int(y0 * height), int(y1 * height)
@@ -65,6 +92,8 @@ def box_mean(width, height, stride, pixels, box, channel, top_down):
         for col in range(cx0, min(cx1, width)):
             i = base + col * stride
             b, g, r = pixels[i], pixels[i + 1], pixels[i + 2]
+            if in_light:
+                b, g, r = light_of(b), light_of(g), light_of(r)
             if channel == "r":
                 total += r
             elif channel == "g":
@@ -90,6 +119,8 @@ def main():
         if arg in ("--min", "--max"):
             skip = True
             continue
+        if arg == "--light":
+            continue
         if arg.startswith("--"):
             continue
         args.append(arg)
@@ -105,6 +136,7 @@ def main():
         print("the box is x0,y0,x1,y1 as fractions", file=sys.stderr)
         return 2
 
+    in_light = "--light" in sys.argv
     want_min = want_max = None
     for i, arg in enumerate(sys.argv):
         if arg == "--min" and i + 1 < len(sys.argv):
@@ -119,13 +151,14 @@ def main():
               file=sys.stderr)
         return 2
 
-    a_mean = box_mean(aw, ah, astride, apix, box, channel, atop)
-    b_mean = box_mean(bw, bh, bstride, bpix, box, channel, btop)
+    a_mean = box_mean(aw, ah, astride, apix, box, channel, atop, in_light)
+    b_mean = box_mean(bw, bh, bstride, bpix, box, channel, btop, in_light)
     darker = a_mean - b_mean
 
-    print("%s %.2f -> %s %.2f, darker by %.2f (%s)"
+    print("%s %.2f -> %s %.2f, darker by %.2f (%s%s)"
           % (a_path.rsplit("/", 1)[-1], a_mean,
-             b_path.rsplit("/", 1)[-1], b_mean, darker, channel))
+             b_path.rsplit("/", 1)[-1], b_mean, darker, channel,
+             ", in light" if in_light else ""))
 
     if want_min is not None and darker < want_min:
         print("  wanted darker by at least %.2f" % want_min)
