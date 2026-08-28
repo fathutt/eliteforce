@@ -13015,7 +13015,7 @@ fi
 # that reach the sky room have loaded the texture at all - the savegame lane
 # spends its second map on a save and load round trip instead.
 if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ] &&
-   ! grep -qE "4096 +64 +RGBA.*textures/jkx/wide" "$RUN/run.log"; then
+   ! grep -qE "4096 +64 +(RGBA|sRGB).*textures/jkx/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
     grep -E "textures/jkx/wide" "$RUN/run.log" | tail -2
 fi

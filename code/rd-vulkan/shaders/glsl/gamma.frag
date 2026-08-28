@@ -69,14 +69,32 @@ void main() {
 		base = mix(base, luma, greyscale);
 	}
 
+	// LINEAR LIGHT IN, sRGB OUT, and until now neither end of that happened.
+	//
+	// Colour art is decoded on the way in by the texture unit (see
+	// IMGFLAG_LINEAR for the ones that must not be), the scene is lit and tone
+	// mapped in linear light, and this is where it becomes a picture. The
+	// surface's colour space is SRGB_NONLINEAR - the display has always
+	// expected these values to be encoded - and nothing encoded them.
+	//
+	// The piecewise curve and not pow(1/2.2): they differ by up to two levels
+	// in the darks, which is exactly the range this pipeline was already
+	// crushing, and the piecewise one is what sRGB actually is.
+	//
+	// r_gamma stays what it was, a user adjustment, and now sits on top of a
+	// real encode instead of standing in for one.
+	base *= push.obScale;
+
+	base = mix( base * 12.92,
+	            1.055 * pow( max( base, vec3( 0.0 ) ), vec3( 1.0 / 2.4 ) ) - 0.055,
+	            step( vec3( 0.0031308 ), base ) );
+
 	if ( gamma != 1.0 )
 	{
-		out_color = vec4(pow(base, vec3(gamma)) * push.obScale, 1);
+		base = pow( base, vec3( gamma ) );
 	}
-	else
-	{
-		out_color = vec4(base * push.obScale, 1);
-	}
+
+	out_color = vec4( base, 1 );
 
 	if ( ditherMode == 1 ) {
 		out_color.rgb = dither(out_color.rgb);

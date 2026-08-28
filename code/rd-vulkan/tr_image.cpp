@@ -182,6 +182,17 @@ void R_ImageList_f( void ) {
 				format = "RGBA ";
 				estSize *= 4;
 				break;
+			// The colour ones, told apart from the data ones by name, because
+			// which is which is now the difference between a picture and a set
+			// of numbers - see IMGFLAG_LINEAR.
+			case VK_FORMAT_R8G8B8A8_SRGB:
+				format = "sRGB ";
+				estSize *= 4;
+				break;
+			case VK_FORMAT_B8G8R8A8_SRGB:
+				format = "sBGR ";
+				estSize *= 4;
+				break;
 			case VK_FORMAT_R8G8B8_UNORM:
 				format = "RGB  ";
 				estSize *= 3;

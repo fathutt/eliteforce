@@ -423,6 +423,17 @@ typedef struct {
 	VkFormat bgr;
 } present_format_t;
 
+// UNORM, AND THE ENCODE IS IN THE SHADER.
+//
+// The surface says VK_COLORSPACE_SRGB_NONLINEAR: the display expects
+// sRGB-encoded values, and nothing in this renderer used to produce them. An
+// _SRGB swapchain format would put the encode in the hardware for free - and
+// was tried first - but it reaches only the swapchain. The capture path, which
+// is where every screenshot and therefore every bench frame comes from, writes
+// to an image of its own and would have been left holding linear light.
+// Measured: the whole colour half of the bench went red on exactly that.
+//
+// So gamma.frag encodes, once, and both paths get it. See the note there.
 static const present_format_t present_formats[] = {
 	//{12, VK_FORMAT_B4G4R4A4_UNORM_PACK16, VK_FORMAT_R4G4B4A4_UNORM_PACK16},
 	//{15, VK_FORMAT_B5G5R5A1_UNORM_PACK16, VK_FORMAT_R5G5B5A1_UNORM_PACK16},

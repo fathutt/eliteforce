@@ -1007,10 +1007,23 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		if (!vk.compressed_format || (image->flags & IMGFLAG_NO_COMPRESSION)) {
 			if ( image->internalFormat > 0 && (image->flags & IMGFLAG_LIGHTMAP) )
 				image->internalFormat = image->internalFormat;
-			else
+			else if ( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP ) )
 				image->internalFormat = VK_FORMAT_R8G8B8A8_UNORM;
-
-			//image->internalFormat = VK_FORMAT_B8G8R8A8_UNORM;
+			else
+				// COLOUR ART, DECODED BY THE HARDWARE.
+				//
+				// Every colour texture in this renderer used to be uploaded as
+				// UNORM, which means its sRGB-encoded bytes were handed to the
+				// shader as though they were linear light. The lighting maths
+				// then added and multiplied numbers that were not quantities of
+				// light, in a space where half the light does not look half as
+				// bright - which is "flat" before a lightmap is even involved.
+				//
+				// _SRGB costs nothing: the decode is in the texture unit, on
+				// every fetch, in hardware. What it costs is a look: the art was
+				// drawn for a renderer that did not decode, so every map changes.
+				// See claude/Light-And-Colour.md.
+				image->internalFormat = VK_FORMAT_R8G8B8A8_SRGB;
 		}
 		else {
 			image->internalFormat = vk.compressed_format;
@@ -2378,7 +2391,8 @@ image_t *R_BuildSDRSpecGlossImage(shaderStage_t *stage, const char *specImageNam
 	}
 	R_Hunk_FreeTempMemory( specPic );
 
-	return R_CreateImage( sdrName, sdrSpecPic, specWidth, specHeight, flags, 0, stage->physicalMapType );
+	// Roughness, metalness and occlusion are numbers too.
+	return R_CreateImage( sdrName, sdrSpecPic, specWidth, specHeight, flags | IMGFLAG_LINEAR, 0, stage->physicalMapType );
 }
 
 qboolean vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFlags_t flags )
@@ -2391,7 +2405,8 @@ qboolean vk_create_normal_texture( shaderStage_t *stage, const char *name, imgFl
 			return qfalse;
 	}
 
-	stage->normalMap = R_FindImageFile( name, flags, stage->normalMapType );
+	// A normal map is three numbers per texel, not a colour. See IMGFLAG_LINEAR.
+	stage->normalMap = R_FindImageFile( name, flags | IMGFLAG_LINEAR, stage->normalMapType );
 
 	if ( !stage->normalMap )
 		return qfalse;
@@ -2463,7 +2478,7 @@ qboolean vk_create_phyisical_texture( shaderStage_t *stage, const char *name, im
 	if ( image != NULL )
 		stage->physicalMap = image;
 	else
-		stage->physicalMap = R_CreateImage( packedName, packedPic, packedWidth, packedHeight, flags, 0, stage->physicalMapType );
+		stage->physicalMap = R_CreateImage( packedName, packedPic, packedWidth, packedHeight, flags | IMGFLAG_LINEAR, 0, stage->physicalMapType );
 
 	R_Z_Free( packedPic );
 
@@ -2636,7 +2651,8 @@ static void R_CreateDlightImage( void )
     R_LoadImage("gfx/2d/dlight", &pic, &width, &height);
     if (pic)
     {
-        tr.dlightImage = R_CreateImage("*dlight", pic, width, height, IMGFLAG_CLAMPTOEDGE, 0, 0);
+        // A falloff table, not a picture.
+        tr.dlightImage = R_CreateImage("*dlight", pic, width, height, IMGFLAG_CLAMPTOEDGE | IMGFLAG_LINEAR, 0, 0);
         R_Z_Free(pic);
     }
     else
@@ -2665,7 +2681,7 @@ static void R_CreateDlightImage( void )
                 data[y][x][3] = 255;
             }
         }
-        tr.dlightImage = R_CreateImage("*dlight", (byte*)data, DLIGHT_SIZE, DLIGHT_SIZE, IMGFLAG_CLAMPTOEDGE, 0, 0);
+        tr.dlightImage = R_CreateImage("*dlight", (byte*)data, DLIGHT_SIZE, DLIGHT_SIZE, IMGFLAG_CLAMPTOEDGE | IMGFLAG_LINEAR, 0, 0);
     }
 }
 
@@ -2691,7 +2707,8 @@ static void R_CreateFogImage( void )
         }
     }
 
-    tr.fogImage = R_CreateImage("*fog", data, FOG_S, FOG_T, IMGFLAG_CLAMPTOEDGE, 0, 0);
+    // The fog table is a table.
+    tr.fogImage = R_CreateImage("*fog", data, FOG_S, FOG_T, IMGFLAG_CLAMPTOEDGE | IMGFLAG_LINEAR, 0, 0);
     R_Hunk_FreeTempMemory(data);
 }
 
@@ -2832,8 +2849,9 @@ void R_LoadWaterImages( void )
 	static const imgFlags_t flags = (imgFlags_t)( IMGFLAG_MIPMAP | IMGFLAG_NOLIGHTSCALE
 		| IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE );
 
-	tr.waterSwellImage = R_FindImageFile( "textures/jkx/water_swell", flags, 0 );
-	tr.waterRippleImage = R_FindImageFile( "textures/jkx/water_ripple", flags, 0 );
+	// Both are height and slope fields sampled as numbers, not colour.
+	tr.waterSwellImage = R_FindImageFile( "textures/jkx/water_swell", flags | IMGFLAG_LINEAR, 0 );
+	tr.waterRippleImage = R_FindImageFile( "textures/jkx/water_ripple", flags | IMGFLAG_LINEAR, 0 );
 
 	if ( !tr.waterSwellImage || !tr.waterRippleImage ) {
 		CL_RefPrintf( PRINT_WARNING, "WARNING: the water normal maps are missing "

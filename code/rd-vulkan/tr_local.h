@@ -297,6 +297,16 @@ typedef enum
 	IMGFLAG_RGB				= 0x0200,
 	IMGFLAG_COLORSHIFT		= 0x0400,
 	IMGFLAG_STORAGE			= 0x0800,
+
+	// THIS IMAGE HOLDS DATA, NOT COLOUR, so it must not be decoded from sRGB.
+	//
+	// Colour art is authored on a display and stored sRGB-encoded; a normal
+	// map, a roughness-metalness-occlusion pack, a mask or a lookup table is a
+	// set of numbers that happen to be stored in a texture. Decoding those
+	// through a transfer function bends the numbers. Everything else gets the
+	// _SRGB format so the hardware decodes it for free on every fetch, which is
+	// what puts the lighting maths in a linear space at all.
+	IMGFLAG_LINEAR			= 0x1000,
 } imgFlags_t;
 
 #if defined( _WIN32 )

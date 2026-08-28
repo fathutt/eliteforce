@@ -2135,6 +2135,26 @@ void vk_end_frame( void )
             vkCmdBindPipeline(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.capture_pipeline);
             vkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL);
 
+            {
+                // THE SAME PUSH AS THE GAMMA PASS, and forgetting it made every
+                // screenshot a different picture from the one on the screen.
+                //
+                // This pass runs the same shader module and shares the same
+                // push range as the occlusion pass, which writes nine floats
+                // into it. Without a push of its own the shader read whatever
+                // was left there - a radius, a step count, anything - as its
+                // overbright multiply. Measured before the fix: a retail frame
+                // came back at a mean of 28 where the screen showed 91.
+                //
+                // Every screenshot in this project comes through here, which
+                // means every bench frame does.
+                const float obScale = backEnd.doneOverbright
+                    ? 1.0f : (float)( 1 << tr.overbrightBits );
+
+                vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+                    VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &obScale );
+            }
+
             vkCmdDraw(vk.cmd->command_buffer, 4, 1, 0, 0);
         }
 
