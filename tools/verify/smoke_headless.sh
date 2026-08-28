@@ -6848,6 +6848,7 @@ set +e
       +wait 20 +map "${JKX_SMOKE_MAP:-jkx_smoke}" +wait 12 +screenshot_tga jkx_wiping \
       +wait $SETTLE +screenshot_tga jkx_wiped \
       "${INMAP_STEP[@]}" \
+      +which ext_data/JKX_Tiers.txt +path \
       +imagelist +wait 20 +quit ) > "$RUN/run.log" 2>&1
 status=$?
 set -e
@@ -7240,6 +7241,29 @@ fi
 # made while tidying. So the line each path prints is required: every run quits,
 # so every run must say it left the device alone.
 require 'vk_shutdown: leaving the device to the operating system'
+
+# A NAME WITH A CAPITAL IN IT, asked for after the last screenshot.
+#
+# Inside a pk3 a lookup is case-insensitive - the hash is built from a
+# lowercased name - and a loose file is opened with fopen, which on this
+# filesystem is not. That difference is invisible to every packed install and
+# total on an extracted one: counted over the retail Academy entity lumps,
+# ICARUS script names only, six of eight maps name at least one script with a
+# capital in it and hoth2 names twenty-five. Those twenty-five never ran, on a
+# map this bench has been measuring against, without one line of complaint.
+#
+# ext_data/jkx_tiers.txt is asked for as ext_data/JKX_Tiers.txt: it ships loose
+# under base, it is in no pak - so the case-insensitive pak branch cannot
+# answer for it - and nothing else in the run reads it, so this costs a file
+# open at the very end of a run and changes no frame.
+#
+# TWO LINES AND NOT ONE. "found at" alone passes on a filesystem that is not
+# case-sensitive at all, which is every Windows machine this could be run on;
+# the fallback line is the one that says our code did the work. Together they
+# say the file was found AND that finding it took the fold.
+require 'File "ext_data/JKX_Tiers.txt" found at'
+require 'was only found in lower case'
+require 'loose file(s) were only found in lower case'
 
 # AND THE TWO KINDS OF RESTART, on the lane that does both.
 #

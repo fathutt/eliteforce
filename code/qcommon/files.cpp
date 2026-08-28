@@ -480,6 +480,121 @@ char *FS_BuildOSPath( const char *base, const char *game, const char *qpath ) {
 	return ospath[toggle];
 }
 
+// How many loose files this run were only found after the name was folded to
+// lower case. Reported by the "path" command, because a number that is not
+// zero says the install on this machine is extracted rather than packed.
+static int	fs_caseFallbacks;
+static qboolean	fs_caseFallbackReported;
+
+/*
+================
+FS_LowerQPath
+
+Folds the game-relative part of a path to lower case. Writes out either way,
+so the caller can use it without looking at the answer; returns whether
+anything actually changed, which is the only cheap way to know that the
+fallback below is worth an open at all.
+================
+*/
+static qboolean FS_LowerQPath( const char *qpath, char *out, int outSize )
+{
+	qboolean	changed = qfalse;
+	int			i;
+
+	for ( i = 0; i < outSize - 1 && qpath[i] != '\0'; i++ )
+	{
+		if ( qpath[i] >= 'A' && qpath[i] <= 'Z' )
+		{
+			out[i] = qpath[i] - 'A' + 'a';
+			changed = qtrue;
+		}
+		else
+		{
+			out[i] = qpath[i];
+		}
+	}
+	out[i] = '\0';
+
+	// A name that did not fit is a name we will not guess at.
+	if ( qpath[i] != '\0' )
+		return qfalse;
+
+	return changed;
+}
+
+/*
+================
+FS_FOpenLoose
+
+Opens a loose file for reading, and if the name misses, tries it again in
+lower case.
+
+Inside a pk3 a lookup is case-insensitive: the hash is built from a lowercased
+name, and everything a pk3 holds is lower case to begin with. A loose file is
+opened with fopen, which on a case-sensitive filesystem is not. So an install
+that has been extracted rather than packed answers a pk3 lookup for
+"scripts/t1_rail/invisiblenonsolid.ibi" and answers nothing at all to the name
+the map actually carries, "t1_rail/invisibleNonSolid".
+
+Measured on the extracted retail Academy data, counting only ICARUS scripts
+named by map entities: t1_rail 1 name, t3_bounty 1, kor1 4, t2_trip 4,
+t1_sour 8, hoth2 25. Six of eight maps probed would not start, and hoth2 is
+one of the two that DID start - so twenty-five scripted moments were simply
+not happening, without a single line of complaint. Nothing about this is
+script-specific; a script is only where it was loud enough to notice.
+
+Lower case is the right guess and not a general case-insensitive walk, because
+what is on disk came out of a pk3, and a pk3 holds lower case. It is tried
+only after an exact miss, and only when the name had an upper-case letter in
+it, so the ordinary lookup - already lower case - pays nothing at all.
+================
+*/
+static FILE *FS_FOpenLoose( const char *base, const char *game, const char *qpath, char **usedPath )
+{
+	char		*ospath;
+	char		lowerGame[MAX_OSPATH];
+	char		lowerPath[MAX_OSPATH];
+	qboolean	gameChanged, pathChanged;
+	FILE		*f;
+
+	ospath = FS_BuildOSPath( base, game, qpath );
+	if ( usedPath )
+		*usedPath = ospath;
+
+	f = fopen( ospath, "rb" );
+	if ( f )
+		return f;
+
+	// Both calls, every time: the second must not be short-circuited away,
+	// or lowerPath is read uninitialised when only the game part changed.
+	gameChanged = FS_LowerQPath( game ? game : "", lowerGame, sizeof( lowerGame ) );
+	pathChanged = FS_LowerQPath( qpath, lowerPath, sizeof( lowerPath ) );
+
+	if ( !gameChanged && !pathChanged )
+		return NULL;
+
+	ospath = FS_BuildOSPath( base, ( game && game[0] ) ? lowerGame : game, lowerPath );
+
+	f = fopen( ospath, "rb" );
+	if ( !f )
+		return NULL;
+
+	if ( usedPath )
+		*usedPath = ospath;
+
+	fs_caseFallbacks++;
+
+	if ( !fs_caseFallbackReported )
+	{
+		fs_caseFallbackReported = qtrue;
+		Com_Printf( "\"%s\" was only found in lower case - this install is "
+			"extracted, not packed; further ones are counted, not printed\n",
+			qpath );
+	}
+
+	return f;
+}
+
 /*
 ============
 FS_CreatePath
@@ -1413,8 +1528,7 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 
 				dir = search->dir;
 
-				netpath = FS_BuildOSPath( dir->path, dir->gamedir, filename );
-				fsh[*file].handleFiles.file.o = fopen (netpath, "rb");
+				fsh[*file].handleFiles.file.o = FS_FOpenLoose( dir->path, dir->gamedir, filename, &netpath );
 				if ( !fsh[*file].handleFiles.file.o ) {
 					continue;
 				}
@@ -2698,6 +2812,10 @@ void FS_Path_f( void ) {
 		}
 	}
 
+	if ( fs_caseFallbacks ) {
+		Com_Printf( "\n%i loose file(s) were only found in lower case\n", fs_caseFallbacks );
+	}
+
 	Com_Printf( "\n" );
 	for ( i = 1 ; i < MAX_FILE_HANDLES ; i++ ) {
 		if ( fsh[i].handleFiles.file.o ) {
@@ -2781,8 +2899,7 @@ void FS_Which_f( void ) {
 		} else if (search->dir) {
 			directory_t* dir = search->dir;
 
-			char* netpath = FS_BuildOSPath( dir->path, dir->gamedir, filename );
-			FILE* filep = fopen(netpath, "rb");
+			FILE* filep = FS_FOpenLoose( dir->path, dir->gamedir, filename, NULL );
 
 			if ( filep ) {
 				fclose( filep );
