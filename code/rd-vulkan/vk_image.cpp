@@ -2380,8 +2380,25 @@ image_t *R_BuildSDRSpecGlossImage(shaderStage_t *stage, const char *specImageNam
 		currentColor[1] = ByteToFloat(specPic[i + 1]);
 		currentColor[2] = ByteToFloat(specPic[i + 2]);
 
+		// THE THIRD TERM IS BLUE, and it used to be green twice.
+		//
+		// A copy-paste, and it hides well: the two sums are only different when
+		// green and blue are different, so a neutral specular map - which most
+		// of them are - comes out identical either way, and so does anything
+		// where the two happen to match. It is the tinted ones that move, and
+		// they are exactly the ones the map exists for. Measured on this
+		// arithmetic:
+		//
+		//   input             correct         with the typo
+		//   gold  255,215,60  212,178,50      255,244,68     up to 66 too bright
+		//   copper 184,115,51  92,57,25       110,69,31
+		//   blue   60,90,200   32,48,106      11,16,36       up to 70 too dark
+		//   neutral 128        55,55,55       55,55,55       no difference
+		//
+		// This path runs for every material that says specMap or specularMap,
+		// which is the keyword the community PBR packs use.
 		float ratio = 
-			(sRGBtoRGB(currentColor[0]) + sRGBtoRGB(currentColor[1]) + sRGBtoRGB(currentColor[1])) /
+			(sRGBtoRGB(currentColor[0]) + sRGBtoRGB(currentColor[1]) + sRGBtoRGB(currentColor[2])) /
 			(currentColor[0] + currentColor[1] + currentColor[2]);
 
 		sdrSpecPic[i + 0] = FloatToByte(currentColor[0] * ratio);
