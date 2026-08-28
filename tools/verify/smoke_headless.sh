@@ -11227,6 +11227,29 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # is also the check on the FIXTURE: the default room's floor is
     # "map $whiteimage", which FindLightingStage skips, so a room built the
     # usual way cannot be lit and this lane would measure nothing.
+    # BEFORE THAT, THAT THERE WAS ANYTHING TO FILL IT WITH.
+    #
+    # The line above is the BACK END saying it ran. This one is the FRONT END
+    # saying what it collected, and they are separate on purpose: for eight days
+    # the fill "ran" on every frame and drew nothing, because the caster list it
+    # walks was never built. A frame with no shadow in it cannot tell "nothing
+    # was collected" from "the pass never ran" from "it ran and this light has
+    # nothing in front of it", and those are three defects in three files.
+    #
+    # The count is asked for rather than the line, because zero casters is
+    # exactly what the defect produced and the line was there for it.
+    CASTERS=$( sed -n 's/.*shadow lists: \([0-9]*\) caster(s).*/\1/p' \
+        "$RUN/run.log" | head -1 )
+
+    if [ -z "$CASTERS" ]; then
+        report "the front end never said what it collected for the first light, so \
+nothing below can tell an empty shadow map from a shadow map nobody filled"
+    elif [ "$CASTERS" -lt 1 ]; then
+        report "the first dynamic light collected $CASTERS caster(s): the walk that \
+builds the list ran and found nothing, so the fill has nothing to draw whatever \
+else is right"
+    fi
+
     if ! grep -q 'Vulkan: shadow map fill,.* 6 face(s)' "$RUN/run.log"; then
         report "the shadow map fill never ran, so there was no dynamic light in this \
 run and nothing below was measured"

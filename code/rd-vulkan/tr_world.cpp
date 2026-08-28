@@ -641,7 +641,11 @@ void R_AddBrushModelSurfaces ( trRefEntity_t *ent, int entityNum ) {
 	}
 
 #ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight ) 
+	// Same bargain as the world walk above: on the summed-lights path this loop
+	// builds the caster list and nothing else, so it is worth running only when
+	// something is going to read that list. A door swinging between a lamp and
+	// the floor is a caster like any other.
+	if ( vk.useGPUDLight && !tr.buildShadowLists )
 		return;
 #endif
 
@@ -1560,10 +1564,6 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 	// "transform" all the dlights so that dl->transformed is actually populated
 	// (even though HERE it's == dl->origin) so we can always use R_LightCullBounds
 	// instead of having copypasted versions for both world and local cases
-#ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight ) 
-		return;
-#endif
 
 	// Only the main view fills the shadow map - the screen map and the cubemap
 	// faces are small and secondary, and RB_ShadowMapPass turns itself off for
@@ -1572,6 +1572,30 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 	// place the front end can see it.
 	tr.buildShadowLists = ( vk.shadowMapActive && r_shadowMap->integer
 		&& tr.viewParms.portalView == PV_NONE ) ? qtrue : qfalse;
+
+#ifdef VK_DLIGHT_GPU
+	// THE WALK IS ABOUT TWO LISTS AND THE GPU PATH WANTS ONE OF THEM.
+	//
+	// This used to return here outright, and that was the whole of PBR-24: on
+	// the path where the lights are summed in the fragment shader there is no
+	// list of lit surfaces to build, so the walk looked like pure waste and was
+	// skipped - and the CASTER list went with it. The shadow atlas was created,
+	// the pass that fills it found dl->shadowHead empty on every light, and the
+	// floor under a lamp came out flat grey while every line in the log said
+	// shadows were on.
+	//
+	// The two lists were always separate: R_AddLitSurf returns immediately on
+	// this path, so what follows builds the caster list and NOTHING else. What
+	// is paid for is one walk of the world per light, and it is paid only when
+	// the shadow map is on - which is the honest bargain, because a shadow map
+	// cannot be filled without knowing what is in front of the light, and the
+	// summed-lights path knows only where the lights are.
+	//
+	// So the return stays, and what it is conditional on changes: no shadow
+	// lists to build means there is nothing here for this path to do.
+	if ( vk.useGPUDLight && !tr.buildShadowLists )
+		return;
+#endif
 
 	R_TransformDlights(tr.viewParms.num_dlights, tr.viewParms.dlights, &tr.viewParms.world);
 	for (i = 0; i < tr.viewParms.num_dlights; i++)
@@ -1587,6 +1611,36 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 		tr.lightCount++;
 		tr.light = dl;
 		R_RecursiveLightNode(tr.world->nodes);
+
+		// ONCE PER PROCESS, AND IT SEPARATES TWO FAILURES THAT LOOK THE SAME
+		// FROM OUTSIDE.
+		//
+		// The back end prints its own line when it FILLS the atlas, and for
+		// eight days that line said everything was fine while the picture had
+		// no shadows in it - because the list this walk builds was never built
+		// at all and the fill quietly did nothing. A frame with no shadow in it
+		// cannot tell "nothing was collected" from "it was collected and the
+		// pass never ran" from "it ran and nothing is in front of this light",
+		// and those are three different defects in three different files.
+		//
+		// So the front end says what it collected, here, where it collected it.
+		if ( tr.buildShadowLists ) {
+			static qboolean	reported = qfalse;
+
+			if ( !reported ) {
+				const litSurf_t	*surf;
+				int				casters = 0;
+
+				reported = qtrue;
+
+				for ( surf = dl->shadowHead; surf; surf = surf->next )
+					casters++;
+
+				CL_RefPrintf( PRINT_ALL, "shadow lists: %i caster(s) from the "
+					"first light, lights summed %s\n", casters,
+					vk.useGPUDLight ? "on the GPU" : "one pass each" );
+			}
+		}
 	}
 #endif // USE_PMLIGHT
 }

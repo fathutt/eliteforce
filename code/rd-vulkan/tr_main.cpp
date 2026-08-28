@@ -1491,10 +1491,14 @@ other, and the backend walks each of them once, in order, with no test per link.
 */
 void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, int fogIndex )
 {
-#ifdef VK_DLIGHT_GPU
-	if ( vk.useGPUDLight ) 
-		return;
-#endif
+	// NO TEST ON THE LIGHTING PATH, and its absence is PBR-24.
+	//
+	// This used to return on vk.useGPUDLight, in step with R_AddLitSurf above -
+	// which is right for that one, because on the summed-lights path there is no
+	// per-light list of LIT surfaces to draw. It is wrong here: what casts a
+	// shadow does not depend on how the light is summed, and with this test in
+	// place the shadow atlas could not be filled on the only path the game
+	// actually runs.
 	litSurf_t *litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
 
 	if ( litsurf == NULL )
