@@ -1911,19 +1911,49 @@ void CG_NPC_Precache ( gentity_t *spawner )
 			precacheModel = g_char_model->string;
 		}
 
-		//precache ghoul2 model
-		gi.G2API_PrecacheGhoul2Model( va( "models/players/%s/model.glm", precacheModel ) );
-		//precache skin
-		if (strchr(customSkin, '|'))
-		{//three part skin
-			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s", precacheModel, customSkin );
+		// AND NO NAME AT ALL IS NOT A NAME EITHER.
+		//
+		// playerModel starts empty and stays empty when the NPC's entry in
+		// NPCs.cfg carries no playerModel line - which is a real thing entries
+		// do. The precache then built "models/players//model_default.skin",
+		// with the empty segment in the middle, and asked the filesystem for
+		// it: fourteen times on the retail t2_trip, before the level had
+		// finished loading.
+		//
+		// Nothing to precache is a complete answer. Said once per NPC type,
+		// with the type in it, because the useful question is which entry has
+		// no model and not how many times the path was built.
+		if ( !precacheModel[0] )
+		{
+			// Said once per type, not once per attempt: the useful question is
+			// which entry has no model, not how many times the path was built.
+			// The weapons and the rest below still happen - an NPC without a
+			// model of its own is not an NPC without anything.
+			static char lastSaid[MAX_QPATH] = { 0 };
+			const char *type = spawner->NPC_type ? spawner->NPC_type : "";
+
+			if ( Q_stricmp( lastSaid, type ) ) {
+				Q_strncpyz( lastSaid, type, sizeof( lastSaid ) );
+				gi.Printf( S_COLOR_YELLOW "NPC \"%s\" names no player model, "
+					"so no model or skin was precached for it\n", type );
+			}
 		}
 		else
-		{//standard skin
-			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", precacheModel, customSkin );
+		{
+			//precache ghoul2 model
+			gi.G2API_PrecacheGhoul2Model( va( "models/players/%s/model.glm", precacheModel ) );
+			//precache skin
+			if (strchr(customSkin, '|'))
+			{//three part skin
+				Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s", precacheModel, customSkin );
+			}
+			else
+			{//standard skin
+				Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", precacheModel, customSkin );
+			}
+			// lets see if it's out there
+			gi.RE_RegisterSkin( skinName );
 		}
-		// lets see if it's out there
-		gi.RE_RegisterSkin( skinName );
 	}
 
 	//precache this NPC's possible weapons
