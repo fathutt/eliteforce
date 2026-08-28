@@ -2160,6 +2160,13 @@ typedef struct trGlobals_s {
 
 	qboolean				mapLoading;
 
+	// TRUE ONLY INSIDE R_BuildWorldVBO, and it exists because mapLoading is
+	// not that. mapLoading is cleared four lines before the VBO is built - see
+	// R_LoadWorldMap - so every question of the form "am I filling the world
+	// buffer right now" answered with mapLoading answers it wrongly, and the
+	// two that mattered are in RB_SurfaceGrid.
+	qboolean				buildingVBO;
+
 	// Whether the front end builds a caster list per light this frame. Decided
 	// once, where the cvar and the device capability are both to hand, rather
 	// than tested per surface: the list is walked in the inner loop of every

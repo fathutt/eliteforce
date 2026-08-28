@@ -1789,10 +1789,25 @@ void RB_SurfaceGrid( srfGridMesh_t *cv ) {
 	tess.surfType = SF_GRID;
 
 	// determine the allowable discrepance
+	//
+	// FIXED QUALITY WHILE THE BUFFER IS BEING FILLED, and tr.buildingVBO is
+	// what says that. It used to ask tr.mapLoading, which R_LoadWorldMap
+	// clears four lines BEFORE it calls R_BuildWorldVBO - so this took the
+	// view-dependent branch while filling a buffer that has no view.
+	//
+	// THIS ONE CHANGES NOTHING TODAY, and saying so is the point. Measured by
+	// putting the flush rule below back and keeping only this: t1_sour still
+	// dies. LodErrorForVolume divides r_lodCurveError by a distance taken from
+	// backEnd.viewParms, which R_BuildWorldVBO has just memset to nought, so
+	// the distance clamps to one and the function returns r_lodCurveError
+	// unchanged - the same number this branch gives. The branch is right by
+	// accident. It is corrected anyway, because an accident is not a rule and
+	// the next person to touch viewParms would find out the hard way.
 #ifdef USE_PMLIGHT
-	if (cv->vboItemIndex && (tr.mapLoading || (tess.dlightPass && tess.shader->isStaticShader)))
+	if (cv->vboItemIndex && (tr.buildingVBO || tr.mapLoading
+		|| (tess.dlightPass && tess.shader->isStaticShader)))
 #else
-	if (cv->vboItemIndex && tr.mapLoading)
+	if (cv->vboItemIndex && (tr.buildingVBO || tr.mapLoading))
 #endif
 		lodError = r_lodCurveError->value; // fixed quality for VBO
 	else
@@ -1836,7 +1851,23 @@ void RB_SurfaceGrid( srfGridMesh_t *cv ) {
 
 			// if we don't have enough space for at least one strip, flush the buffer
 			if ( vrows < 2 || irows < 1 ) {
-				if (tr.mapLoading) {
+				// AND THIS ONE IS THE DEFECT.
+				//
+				// A patch too big for one pass of the tessellator -
+				// SHADER_MAX_VERTEXES is a thousand - has to be pushed into
+				// the world buffer here. Asking tr.mapLoading, which is
+				// already false, sent it to RB_EndSurface instead: a DRAW,
+				// during a load, with nothing to draw into. The vertices went
+				// nowhere, the count came out short of what
+				// RB_SurfaceGridEstimate had reserved, and the guard fifty
+				// lines into R_BuildWorldVBO calls Com_Error on the spot.
+				//
+				// Measured on the retail Academy maps: t1_sour and kor1 do
+				// not start at all. It bites only where a patch is big enough
+				// to overflow one pass, which is why the bench never saw it -
+				// the fixture's patch is small, fits in one pass, and takes
+				// this branch never.
+				if (tr.buildingVBO || tr.mapLoading) {
 					// estimate and flush
 #ifdef USE_VBO_GRID
 					if (cv->vboItemIndex) {

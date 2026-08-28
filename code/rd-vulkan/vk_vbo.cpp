@@ -1589,6 +1589,10 @@ void R_BuildWorldVBO(msurface_t *surf, int surfCount)
 	Com_Memset(&backEnd.viewParms, 0, sizeof(backEnd.viewParms));
 	backEnd.currentEntity = &tr.worldEntity;
 
+	// SAID OUT LOUD FOR THE TESSELLATOR, which has two decisions that depend
+	// on it and had been asking tr.mapLoading - which is already false here.
+	tr.buildingVBO = qtrue;
+
 	for (i = 0; i < numStaticSurfaces; i++)
 	{
 		sf = surfList[i];
@@ -1634,6 +1638,8 @@ void R_BuildWorldVBO(msurface_t *surf, int surfCount)
 		tess.numIndexes = 0;
 		tess.numVertexes = 0;
 	}
+
+	tr.buildingVBO = qfalse;
 
 	R_Hunk_FreeTempMemory(surfList);
 
