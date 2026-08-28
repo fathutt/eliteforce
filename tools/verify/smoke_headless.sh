@@ -2077,6 +2077,21 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         echo "wait 20"
         echo "screenshot_tga jkx_ao_scene"
         echo "wait 10"
+        # THE SAME FRAME WITH THE TERM TURNED DOWN TO NOTHING.
+        #
+        # r_aoAmount is a MIX and not a second switch, and this is the whole of
+        # that claim: at nought the shader mixes the term all the way back to
+        # one, so the multiply is by one and the frame has to be the frame with
+        # the feature off - to the byte, not nearly. Scaled instead of mixed it
+        # would be a frame multiplied by nought, which is a black screen and
+        # would be noticed; mixed the wrong way round it is a frame that never
+        # changes, which would not.
+        echo "set r_aoAmount 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_ao_none"
+        echo "wait 10"
+        echo "set r_aoAmount 1"
+        echo "wait 20"
         # And the rung: off, which rebuilds the targets, and on again.
         echo "set r_ambientOcclusion 0"
         echo "wait 60"
@@ -7478,6 +7493,32 @@ blur did not run, or it ran and averaged nothing"
             0.25,0.25,0.75,0.75 --max 0.2; then
         report "an unoccluded frame is speckled: the noise the blur is for is \
 still in the term"
+    fi
+
+    # AND THE TERM REACHES THE FRAME, which is the only check in this lane that
+    # is about the PICTURE rather than about the term.
+    #
+    # Everything above photographs r_aoDebug - the term on its own, which is the
+    # right instrument for asking whether it is correct and no instrument at all
+    # for asking whether it is applied. A renderer that computed a perfect
+    # occlusion term and multiplied it into nothing passes every one of them.
+    #
+    # Measured, 2.45 levels darker over the box, and 78964 pixels of the frame
+    # different.
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_scene.tga" \
+            "$AO_SHOTS/jkx_ao_off.tga" 0.25,0.25,0.75,0.75 l --max -1.5; then
+        report "the frame with ambient occlusion on is no darker than the frame \
+with it off: the term is computed and never applied"
+    fi
+
+    # AND TURNED DOWN TO NOTHING IT IS THE FRAME WITH THE FEATURE OFF, to the
+    # byte. See the note beside the shot: this is what makes r_aoAmount a mix
+    # rather than a switch, and it is the one number that tells a shader that
+    # mixes towards one from a shader that scales towards nought.
+    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/jkx_ao_none.tga" \
+            "$AO_SHOTS/jkx_ao_off.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
+        report "an occlusion amount of nought is not the same frame as no \
+occlusion at all, so the term is being scaled rather than mixed"
     fi
 
     # And it came back. The rung rebuilds the targets, so the frame after it

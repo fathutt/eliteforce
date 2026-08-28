@@ -272,6 +272,7 @@ cvar_t	*r_shadowMapSize;
 cvar_t	*r_ambientOcclusion;
 cvar_t	*r_aoRadius;
 cvar_t	*r_aoStrength;
+cvar_t	*r_aoAmount;
 cvar_t	*r_aoSlices;
 cvar_t	*r_aoSteps;
 cvar_t	*r_aoDebug;
@@ -1127,6 +1128,17 @@ void R_Register( void )
 		// the radius: one changes what is measured, the other how it is shown.
 		{ &r_aoStrength, "r_aoStrength", "1", CVAR_ARCHIVE_ND,
 			"exponent on the occlusion term; 1 is the integral as computed", 0.1f, 4, qfalse },
+
+		// HOW MUCH OF IT REACHES THE FRAME, which is a different question from
+		// either of the two above and the only one of the three that is a mix.
+		//
+		// r_aoRadius changes what is measured and r_aoStrength changes the
+		// shape of what was measured; this one mixes the finished term towards
+		// one. At nought the picture is the picture with the feature off, to
+		// the byte - which is what makes it a setting a player can turn down
+		// rather than a second switch.
+		{ &r_aoAmount, "r_aoAmount", "1", CVAR_ARCHIVE_ND,
+			"how much of the occlusion term is multiplied into the frame", 0, 1, qfalse },
 
 		{ &r_aoSlices, "r_aoSlices", "3", CVAR_ARCHIVE_ND,
 			"how many planes the hemisphere is cut into", 1, 16, qtrue },

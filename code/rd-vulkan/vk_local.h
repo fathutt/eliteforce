@@ -1252,6 +1252,7 @@ typedef struct {
 	VkPipeline tonemap_pipeline;
 	VkPipeline ao_pipeline;
 	VkPipeline ao_blur_pipeline;
+	VkPipeline ao_apply_pipeline;
 	VkPipeline ao_debug_pipeline;
 	VkPipeline tonemap_blend_pipeline;
 
@@ -1346,6 +1347,7 @@ typedef struct {
 		VkShaderModule tonemap_fs;
 		VkShaderModule ao_fs;
 		VkShaderModule ao_blur_fs;
+		VkShaderModule ao_apply_fs;
 		VkShaderModule ao_debug_fs;
 		VkShaderModule shadowmap_fs;
 		VkShaderModule gamma_vs;

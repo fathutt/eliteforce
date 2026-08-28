@@ -1666,6 +1666,16 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     VkSampleCountFlagBits samples;
     const char *pipeline_name;
     qboolean blend;
+
+    // A THIRD BLEND MODE, and the only one of the three that is a product.
+    //
+    // blend is ONE + ONE, which is what the bloom and the glow want: they ADD
+    // light to a frame. The occlusion term takes it away, and taking away
+    // multiplicatively is DST_COLOR times ZERO - the driver computes
+    // frame * term and the shader says nothing but the term. Additive would be
+    // a shader that reads the attachment it writes, which is undefined and, on
+    // a tiled architecture, wrong in a way that shows.
+    qboolean multiply;
     struct FragSpecData {
         float gamma;
         float overbright;
@@ -1682,6 +1692,11 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     } frag_spec_data;
     VkSpecializationMapEntry frag_spec_entries[12];
     VkSpecializationInfo frag_spec_info;
+
+    // The default for the mode nearly nothing wants, set once rather than in
+    // fifteen cases: every one of them already says what it wants of blend, and
+    // a case that forgot to say this one would take whatever the stack held.
+    multiply = qfalse;
 
     switch ( program_index ) {
         case 1: // bloom extraction
@@ -1764,6 +1779,20 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "ambient occlusion pipeline";
             blend = qfalse;
+            break;
+        case 13: // the occlusion term, multiplied into the frame
+            //
+            // Through the pass that loads the frame and keeps the depth, and
+            // multisampled to match it, exactly as the tone map's second pass
+            // and the shadow map's corner are.
+            pipeline = &vk.ao_apply_pipeline;
+            fs_module = vk.shaders.ao_apply_fs;
+            renderpass = vk.render_pass.post_depth;
+            layout = vk.pipeline_layout_post_process;
+            samples = (VkSampleCountFlagBits)vkSamples;
+            pipeline_name = "ambient occlusion apply pipeline";
+            blend = qfalse;
+            multiply = qtrue;
             break;
         case 12: // the occlusion term, averaged with its neighbours
             //
@@ -1972,7 +2001,14 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
 
     Com_Memset(&attachment_blend_state, 0, sizeof(attachment_blend_state));
     attachment_blend_state.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-    if ( blend ) {
+    if ( multiply ) {
+        attachment_blend_state.blendEnable = VK_TRUE;
+        attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_DST_COLOR;
+        attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ZERO;
+        attachment_blend_state.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO;
+        attachment_blend_state.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    }
+    else if ( blend ) {
         attachment_blend_state.blendEnable = VK_TRUE;
         attachment_blend_state.srcColorBlendFactor = VK_BLEND_FACTOR_ONE;
         attachment_blend_state.dstColorBlendFactor = VK_BLEND_FACTOR_ONE;
@@ -2684,6 +2720,7 @@ void vk_update_post_process_pipelines( void )
     if ( vk.aoActive ) {
         vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 12, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 13, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 11, glConfig.vidWidth, glConfig.vidHeight );
     }
 
@@ -2757,6 +2794,11 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.ao_blur_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.ao_blur_pipeline, NULL );
         vk.ao_blur_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.ao_apply_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.ao_apply_pipeline, NULL );
+        vk.ao_apply_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_debug_pipeline != VK_NULL_HANDLE ) {

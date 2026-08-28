@@ -333,6 +333,62 @@ static void vk_tonemap_measure( void )
 
 /*
 =================
+vk_restore_state_after_post_process
+
+Everything a full-screen pass clobbers, put back.
+
+A post-process pass binds its own pipeline, its own descriptor set and its own
+render pass, and what follows it is DRAWING - the surface loop, or the interface
+- which does not re-bind what it never unbound. The renderer's own record of
+what is bound is in vk.cmd, so this is not a guess: it is the state the drawing
+believes it is in, restored to the command buffer.
+
+Written out three times in this file before it was a function, once per pass,
+and the third copy was written by reading the second.
+=================
+*/
+static void vk_restore_state_after_post_process( void )
+{
+	uint32_t i;
+
+	if ( vk.cmd->last_pipeline == VK_NULL_HANDLE ) {
+		return;
+	}
+
+	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
+
+	vk_update_mvp( NULL );
+
+	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+
+	for ( i = 0; i < VK_DESC_COUNT; i++ ) {
+		if ( vk.cmd->descriptor_set.current[i] == VK_NULL_HANDLE ) {
+			continue;
+		}
+
+		if ( i == VK_DESC_UNIFORM ) {
+			uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
+
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
+			offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
+
+			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
+		}
+		else {
+			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+				vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
+		}
+	}
+}
+
+/*
+=================
 vk_ao
 
 The occlusion term, computed once per frame from the resolved depth.
@@ -425,6 +481,35 @@ void vk_ao( void )
 	// through, and for the same reason: the transparent surfaces have not been
 	// drawn yet and they need the depth this frame wrote.
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+
+	// AND MULTIPLIED INTO THE FRAME, here, before anything transparent is drawn
+	// over it.
+	//
+	// Two things follow from the position and both are the point: a pane of
+	// glass is not darkened by the corner behind it, because it has not been
+	// drawn yet; and the head-up display is not darkened at all, because it is
+	// drawn later still and in another pass.
+	//
+	// Not when the term is being shown INSTEAD of the frame - vk_ao_debug
+	// paints the whole screen with it at the end, and multiplying it in as well
+	// would square it.
+	if ( vk.ao_apply_pipeline != VK_NULL_HANDLE && !r_aoDebug->integer
+		&& r_aoAmount->value > 0.0f ) {
+		float amount = r_aoAmount->value;
+
+		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_apply_pipeline );
+		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+			vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
+		vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
+			VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( amount ), &amount );
+		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+
+		// The surface loop resumes after this and expects the pipeline and the
+		// descriptors it left. Same list and same reason as vk_tonemap and the
+		// debug view: what follows is DRAWING, not a post-process, and it does
+		// not re-bind what it never unbound.
+		vk_restore_state_after_post_process();
+	}
 }
 
 // The term on its own, over the whole frame, when r_aoDebug says so.
@@ -435,8 +520,6 @@ void vk_ao( void )
 // and would read as a broken term.
 void vk_ao_debug( void )
 {
-	uint32_t i;
-
 	if ( !vk.aoActive || !r_aoDebug->integer ) {
 		return;
 	}
@@ -458,37 +541,8 @@ void vk_ao_debug( void )
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
 	// Everything the pass clobbered, put back: the drawing that follows is the
-	// interface, and it expects to find the state it left. Same list and same
-	// reason as vk_tonemap.
-	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
-	{
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
-
-		vk_update_mvp( NULL );
-
-		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-
-		for ( i = 0; i < VK_DESC_COUNT; i++ ) {
-			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
-				if ( i == VK_DESC_UNIFORM ) {
-					uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
-
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
-
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
-				}
-				else {
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
-				}
-			}
-		}
-	}
+	// interface, and it expects to find the state it left.
+	vk_restore_state_after_post_process();
 }
 
 /*

@@ -2418,6 +2418,7 @@ extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
 extern cvar_t	*r_ambientOcclusion;
 extern cvar_t	*r_aoRadius;
 extern cvar_t	*r_aoStrength;
+extern cvar_t	*r_aoAmount;
 extern cvar_t	*r_aoSlices;
 extern cvar_t	*r_aoSteps;
 extern cvar_t	*r_aoDebug;
