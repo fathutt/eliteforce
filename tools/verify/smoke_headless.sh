@@ -694,10 +694,23 @@ done
 XVFB_PID=""
 xvfb_base="${DISPLAY_NUM#:}"
 
+# SIXTY IS THE FLOOR, AND IT IS A BORDER RATHER THAN A LIMIT.
+#
+# This machine runs two projects, and the other one uses display numbers of its
+# own. A search that walked down to 10 could reach them, and what that produces
+# is not an error: the run attaches to a server somebody else created, at
+# whatever size that one was made with, and comes back with frames of the right
+# content at the wrong geometry. Every check that asks where something is fails
+# and every check that asks whether it is there passes, which is the most
+# expensive shape a failure can have.
+#
+# The agreed split is JKX :60..:119 and DFX :200..:279. Starting at 99 and
+# walking down forty numbers stays inside ours with room to spare; the floor is
+# what makes that a guarantee rather than an arithmetic coincidence.
 for try in $( seq 0 39 ); do
     candidate=":$(( xvfb_base - try ))"
 
-    if [ "$(( xvfb_base - try ))" -lt 10 ]; then
+    if [ "$(( xvfb_base - try ))" -lt 60 ]; then
         break
     fi
 
@@ -723,7 +736,7 @@ for try in $( seq 0 39 ); do
 done
 
 if [ -z "$XVFB_PID" ]; then
-    echo "Xvfb did not start on $DISPLAY_NUM or on any display below it" >&2
+    echo "Xvfb did not start on $DISPLAY_NUM or on any display down to :60" >&2
     exit 2
 fi
 
@@ -6830,10 +6843,29 @@ case "${JKX_SMOKE_MANIFEST:-0}" in
         ;;
 esac
 
+# LP_NUM_THREADS=0 - LAVAPIPE ON ONE THREAD, AND IT IS ABOUT THE PICTURE.
+#
+# lavapipe rasterises across several worker threads and divides the frame
+# between them. Under load that division is not always the same division, and
+# what comes out is a frame assembled from tiles that were not all finished:
+# right content, wrong in a band. It is rare, it looks exactly like a rendering
+# defect, and it is indistinguishable from one in a report - a lane failed here
+# once with "spread 6, limit 4" while two quiet runs of the same binary gave 0
+# and 1, and it was filed as a flake because nothing else explained it.
+#
+# The other project measured it properly rather than filing it: 20 of its 22
+# lanes hold their picture under concurrent load, two do not, and at
+# LP_NUM_THREADS=0 all 22 do. The cost is wall-clock and not work - 6.4 seconds
+# to 10.4 for the same processor time - which is exactly the trade a bench
+# wants. A sweep runs its lanes in parallel anyway, so the cores are busy
+# regardless; what changes is that one lane's frame is one lane's frame.
+#
+# Their number, taken as given, rather than reproduced here. It closes BEN-57.
 set +e
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" \
   XDG_RUNTIME_DIR="$RUN/xdg" \
+  LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
   timeout -k 10 "${JKX_SMOKE_TIMEOUT:-600}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
