@@ -6206,6 +6206,28 @@ fi
 # built on it ran in exactly zero automated runs before this. r_headlight puts
 # one at the camera. Set here rather than in the config the map execs, because
 # the light has to exist from the first frame the map draws.
+if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
+    # NO OCCLUSION OVER A LANE THAT COUNTS PIXELS OF ONE EXACT COLOUR.
+    #
+    # Every check here is an equality on a colour - that is the whole design:
+    # one square per tcMod, each in its own colour, so a count of a colour is a
+    # count of a square. Ambient occlusion MULTIPLIES the finished frame, so
+    # anything it touches stops being exactly the colour it was painted.
+    #
+    # Measured when the occlusion term moved to half resolution: the smallest
+    # square lost thirteen per cent of its pixels, 507 to 442, and the lane
+    # reported that a tcMod had stopped working. It had not - the term is
+    # evaluated at half the density and stretched back out, so the contact
+    # fringe along the square's own edge comes out about a pixel wider, and a
+    # pixel of fringe is a pixel that is no longer 100,0,200. With the term at
+    # full size the same frame gives 507 again.
+    #
+    # So the two are separated rather than one being tuned around the other:
+    # this lane asks about texture coordinates and the occlusion lane asks about
+    # occlusion. Neither is measuring the other by accident.
+    SET_STEP+=( +set r_ambientOcclusion 0 )
+fi
+
 if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # Straight up, and inside the room. A light at the eye casts no visible
     # shadow at all: what a light cannot see is exactly what the camera cannot
