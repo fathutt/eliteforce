@@ -111,12 +111,6 @@
 	}
 
 	#ifdef VK_DLIGHT_GPU
-		float CalcLightAttenuation(float normDist)
-		{
-			// zero light at 1.0, approximating q3 style
-			float attenuation = 0.5 * normDist - 0.5;
-			return clamp(attenuation, 0.0, 1.0);
-		}
 
 		vec3 CalcDynamicLightContribution(
 			in float roughness,
@@ -151,7 +145,13 @@
 					continue;
 				}
 
-				float attenuation = CalcLightAttenuation(light.radius * light.radius / sqrLightDist);
+				// THE SHARED CURVE, and it used to be a formula written here
+				// that gave exactly one at every point nearer than 0.577 of the
+				// radius - a lamp reaching a thousand units at full strength
+				// over the first six hundred of them, which is half of "flat
+				// and burnt out". See common/attenuation.glsl.
+				float attenuation = lightFalloff( sqrLightDist, radiusSqr,
+					u_lights.dlight.x );
 
 				// sunny, skip lights with negligible intensity
 				if (attenuation < 0.001) {
@@ -209,7 +209,16 @@
 						light.shadow.w, light.shadow.y, light.shadow.z );
 				}
 
-				outColor += light.color * reflectance * attenuation * NL * shadow;
+				// TIMES PI, which the static light two hundred lines up already
+				// does and this one did not.
+				//
+				// reflectance carries Diffuse_Lambert, which is albedo over pi:
+				// that is the correct BRDF and it means every light feeding it
+				// has to be in the same units. gen_frag multiplies the static
+				// light by pi for exactly this reason. Without it a dynamic
+				// light is a third of the brightness of a static one of the
+				// same colour, on the same surface, in the same frame.
+				outColor += light.color * M_PI * reflectance * attenuation * NL * shadow;
 			}
 
 			return outColor;

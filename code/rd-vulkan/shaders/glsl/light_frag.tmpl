@@ -23,6 +23,18 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	vec4 shadowParams3;			// x slot in the atlas, y 1/atlas rows, zw spare
 };
 
+// THE LIGHT BLOCK, for one number: which falloff curve a dynamic light uses.
+//
+// This pass draws one light per pass and has no use for the array of them in
+// here - but the number that says how a lamp falls off has to be the SAME
+// number the summed-lights path reads, or the game is lit differently depending
+// on how many descriptor sets the device reports. That is what
+// common/attenuation.glsl is for and this is how this half of it gets its
+// argument.
+layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_LIGHT_BINDING) uniform Light {
+	vkUniformLight_t u_lights;
+};
+
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
 #ifdef USE_FOG
 layout(set = VK_DESC_FOG_ONLY, binding = 0) uniform sampler2D fogtexture;
@@ -57,6 +69,7 @@ layout (constant_id = 6) const int abs_light = 0;
 #define USE_ATEST
 #include "common/utils.glsl"
 #include "common/shadow.glsl"
+#include "common/attenuation.glsl"
 
 // How much of this light reaches here: one, or a fraction of it.
 //
@@ -112,14 +125,18 @@ void main() {
 	vec3 nL = normalize(LL.xyz); // normalized light vector
 	vec3 nV = normalize(V.xyz);	// normalized view vector
 
-	// light intensity
-	float intensFactor = 1.0 - (dot(LL.xyz, LL.xyz) * lightColorRadius.w);
+	// light intensity, by the curve both paths share - see
+	// common/attenuation.glsl. The radius arrives as its own reciprocal square
+	// because that is the form this shader has always been handed.
+	float intensFactor = lightFalloff( dot( LL.xyz, LL.xyz ),
+		1.0 / max( lightColorRadius.w, 1e-9 ), u_lights.dlight.x );
 #else
 	vec3 nL = normalize(L.xyz);	// normalized light vector
 	vec3 nV = normalize(V.xyz);	// normalized view vector
 
-	// light intensity
-	float intensFactor = 1.0 - dot(L.xyz, L.xyz) * lightColorRadius.w;
+	// light intensity, by the curve both paths share.
+	float intensFactor = lightFalloff( dot( L.xyz, L.xyz ),
+		1.0 / max( lightColorRadius.w, 1e-9 ), u_lights.dlight.x );
 #endif
 
 	if (intensFactor <= 0.0)

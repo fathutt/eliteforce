@@ -264,6 +264,7 @@ cvar_t	*r_dlightMethod;
 cvar_t	*r_dlightMode;
 cvar_t	*r_dlightScale;
 cvar_t	*r_dlightIntensity;
+cvar_t	*r_dlightFalloff;
 #endif
 cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
@@ -1743,6 +1744,28 @@ void R_Register( void )
 			1, 2, qtrue },
 		{ &r_dlightScale, "r_dlightScale", "0.8", CVAR_ARCHIVE_ND, "scales dynamic light radius, 0.1 to 1 of what was asked for", 0.1f, 1, qfalse },
 		{ &r_dlightIntensity, "r_dlightIntensity", "1.0", CVAR_ARCHIVE_ND, "scales dynamic light colour, 0.1 to 1", 0.1f, 1, qfalse },
+
+		// HOW A DYNAMIC LIGHT FALLS OFF, and there are two answers because one
+		// of them is what the art was made for and the other is what light
+		// does.
+		//
+		// 0 is id Tech 3's: one minus the square of the distance over the
+		// radius. Flat near the light, straight to nothing at the radius.
+		// Every material in both retail games was authored by somebody looking
+		// at it.
+		//
+		// 1 is the inverse square with a window that brings it to nought at the
+		// radius. Nearer surfaces get brighter and further ones get much
+		// darker, which is what a lamp actually does and what makes a corridor
+		// read as lit by its lamps rather than by a wash.
+		//
+		// The two are normalised to agree at half the radius, so a light that
+		// was tuned by eye stays roughly where it was at the distance it was
+		// tuned at. See common/attenuation.glsl for the arithmetic and for why
+		// the normalisation is written as a division rather than as a number.
+		{ &r_dlightFalloff, "r_dlightFalloff", "1", CVAR_ARCHIVE_ND,
+			"dynamic light falloff: 0 id Tech 3, 1 inverse square with a window",
+			0, 1, qtrue },
 #endif
 
 		{ &r_dlightSaturation, "r_dlightSaturation", "1", CVAR_ARCHIVE_ND, "lerps dynamic light colour toward grey, 0 grey to 1 unchanged", 0, 1, qfalse },

@@ -1686,6 +1686,30 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
 
         echo "set r_shadowMapDebug 0"
 
+        # WHAT SHAPE A LAMP HAS, which is the one thing in this fixture that is
+        # about the light rather than about the shadow.
+        #
+        # Two frames, one cvar apart. The lamp reaches a thousand units and the
+        # floor it lights is about six hundred away - six tenths of the way out -
+        # and the two curves disagree enormously there by construction: the id
+        # Tech 3 one keeps 1 - d^2/r^2 and the inverse square keeps about a
+        # twentieth of that. So the second frame has to be much darker, and if it
+        # is not then the mode is not reaching the shader.
+        #
+        # Both lighting paths read this number from the same place - see
+        # common/attenuation.glsl - so this also says the summed-lights path is
+        # asking the shared function rather than keeping a formula of its own.
+        echo "set r_dlightFalloff 0"
+        echo "wait 30"
+        echo "screenshot_tga jkx_falloff_line"
+        echo "wait 10"
+        echo "set r_dlightFalloff 1"
+        echo "wait 30"
+        echo "screenshot_tga jkx_falloff_square"
+        echo "wait 10"
+        echo "set r_dlightFalloff 0"
+        echo "wait 20"
+
         echo "set cg_draw2d 1"
         echo "wait 10"
     } > "$RUN/base/jkx_shadowmap.cfg"
@@ -6240,26 +6264,31 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # thin band near the horizon; from overhead it lands under the canopy, which
     # the eye is BELOW and therefore sees past.
     #
-    # AND ITS COLOUR TURNED DOWN TO A FIFTH, which is not decoration either.
+    # AND A LAMP TWELVE TIMES WHITE, which is a number about this fixture and
+    # not about the game.
     #
-    # A dynamic light's contribution is multiplied by its own radius over
-    # twenty-five before it reaches the shader, so a white lamp reaching a
-    # thousand units arrives forty-one times brighter than white. The lit floor
-    # pins at 255, and a shadow on a saturated surface has no EDGE: a filter
-    # that lets a ninth of the light through still saturates. Measured at full
-    # colour on this fixture, the edge box holds NO intermediate value at all -
-    # nought, two and nought pixels at the three filter widths, which is a
-    # ladder with no rungs.
+    # The floor here is "rgbGen const 0.12" - deliberately, because the pass
+    # that draws one light at a time adds its light over whatever the base pass
+    # drew, and a dark constant is the clearest backdrop a shadow can have. The
+    # summed-lights path is a physical one: it multiplies the surface's ALBEDO,
+    # and this floor's albedo is a tenth of white. So a white lamp lights it to
+    # 41 against the shadow's 30, and every check below would then be measuring
+    # a difference of ten levels.
     #
-    # At a fifth the shadow is 37 and the lit floor is 191, both clear of the
-    # band the ladder counts, and the three widths come out 0.001, 0.011 and
-    # 0.041. Same shadow, same filter, a surface that can show it.
+    # Twelve puts the lit floor back at the top of the range, which is where the
+    # numbers in this lane were measured. It is not a claim about how bright a
+    # lamp should be - that is PBR-23, and it is decided by looking at a retail
+    # map, where a wall's albedo IS its texture and no such correction is
+    # needed.
     #
-    # The multiplier is a defect and not a setting - it is what burns the menu
-    # model to flat white as well, which is PBR-23 - so when it goes these
-    # numbers want measuring again.
+    # AND THE OLD FALLOFF CURVE WITH IT, because this lane is about shadows.
+    # r_dlightFalloff 1 is the inverse square and it collects a light tightly
+    # around its source: at six tenths of the radius - which is where this floor
+    # is - it keeps about a twentieth of what the id Tech 3 curve keeps. The
+    # curve itself is measured further down, in two frames of its own.
     SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
-                +set r_headlightColor "0.2 0.2 0.2"
+                +set r_headlightColor "3 3 3"
+                +set r_dlightFalloff 0
                 +set r_headlightOffset "0 0 250" )
 fi
 
@@ -11662,6 +11691,30 @@ term is dimming the scene rather than shadowing it"
         fi
     fi
 
+    # THE FALLOFF CURVE, and it is the only thing in this lane about the light
+    # rather than about the shadow.
+    #
+    # The lamp reaches a thousand units and the floor it lights is six hundred
+    # away, which is where the two curves differ most: the straight one keeps
+    # 1 - d^2/r^2 of the light and the inverse square keeps about a twentieth of
+    # that. Measured on this fixture: the lit box is 255.0 under the first and
+    # 31.0 under the second.
+    #
+    # A floor rather than a ceiling on the difference, because what is being
+    # asked is that the mode reaches the shader at all. How much darker it
+    # SHOULD be is a matter for the eye and for a retail map - see PBR-23.
+    fline="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_falloff_line.tga"
+    fsquare="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_falloff_square.tga"
+
+    if [ ! -f "$fline" ] || [ ! -f "$fsquare" ]; then
+        report "the two falloff curves were not photographed, so nothing here \
+says which one the shader used"
+    elif ! python3 "$HERE/tga_mean_delta.py" "$fline" "$fsquare" \
+            "$litbox" l --min 100; then
+        report "the inverse-square falloff lit the floor as brightly as the \
+straight line did, so r_dlightFalloff is not reaching the shader"
+    fi
+
     # The edge: a ladder of three, because a filter has a DIRECTION and a
     # difference on its own does not.
     #
@@ -11675,13 +11728,18 @@ term is dimming the scene rather than shadowing it"
     #
     # The middle rung is the DEFAULT, which is the point - the lane measures
     # what ships, with a hard edge as the reference below it and a wide filter
-    # above it. Measured 0.0010, 0.0112, 0.0409.
+    # above it. Measured 0.0000, 0.0075, 0.0297.
     #
-    # Those three were 0.0154, 0.0262 and 0.0574 when the light this fixture
-    # uses was white. It is a fifth now, because a saturated surface cannot show
-    # a filtered edge at all - see the note beside r_headlightColor in the
-    # fixture's setup. The shape of the ladder is what matters and it is the
-    # same shape: each rung is several times the one below it.
+    # These numbers have moved twice and both moves were the light rather than
+    # the filter. They were 0.0154, 0.0262 and 0.0574 while a dynamic light was
+    # multiplied by its own radius over twenty-five - a lamp forty-one times
+    # white, which saturates the floor and leaves an edge with no gradient in
+    # it. They are what they are now because that multiplier is gone and the
+    # lamp is three times white instead, chosen so this fixture's tenth-albedo
+    # floor lands at 200 rather than at the ceiling.
+    #
+    # The shape is what the ladder asserts and the shape is unchanged: nothing
+    # at all with the filter off, and each rung several times the one below it.
     smhard="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_hard.tga"
     smsoft="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_soft.tga"
     edgebox="0.35,0.70,0.85,0.95"
@@ -11692,17 +11750,17 @@ term is dimming the scene rather than shadowing it"
         # Not zero: the frame is multisampled and the edge is not axis-aligned,
         # so there is always a thin line of blend along it. What matters is that
         # it stays thin.
-        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 --max 0.005; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 --max 0.002; then
             report "with r_shadowMapPCF 0 the shadow edge is already soft, so the filter \
 below has nothing to add and the ladder proves nothing"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 --min 0.006 --max 0.025; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 --min 0.004 --max 0.015; then
             report "the default filter width did not soften the shadow edge, or softened \
 the whole frame"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --min 0.030; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --min 0.020; then
             report "a wider filter did not widen the soft band, so the radius is not \
 reaching the shader"
         fi

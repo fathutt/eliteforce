@@ -2430,6 +2430,7 @@ extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail map
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
 extern cvar_t	*r_shadowMapLights;		// how many lights the atlas holds at once
 extern cvar_t	*r_headlightColor;		// the camera light's colour, three numbers
+extern cvar_t	*r_dlightFalloff;		// 0 id Tech 3, 1 inverse square with a window
 extern cvar_t	*r_ambientOcclusion;
 extern cvar_t	*r_aoRadius;
 extern cvar_t	*r_aoStrength;

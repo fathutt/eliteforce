@@ -475,6 +475,15 @@ STRUCT (
 	    // spare are cheaper than folding it into a vector whose four components
 	    // already mean four things.
 	    VEC4				( shadowOffset )
+
+	    // x: which falloff curve a dynamic light uses - see
+	    // common/attenuation.glsl and r_dlightFalloff. yzw spare.
+	    //
+	    // In the LIGHT block and not in the global one, because the pass that
+	    // draws one light at a time reads this block too and does not read the
+	    // other: one number, one home, and both paths take it from the same
+	    // place. That is the whole point of the file it feeds.
+	    VEC4				( dlight )
 	    LIGHT_ENTRY_T		( light[64] )
     , vkUniformLight_t )
 

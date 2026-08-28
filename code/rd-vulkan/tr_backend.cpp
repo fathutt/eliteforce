@@ -578,13 +578,21 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 	uint32_t i;
 	size_t size;
 
-	// The header: the light count and its padding, then the four numbers that
-	// describe the atlas and the one that moves the lookup off the surface.
-	// Three vectors, and it was one - the size is
-	// computed rather than written down because what follows it is an array and
-	// an offset that is short by sixteen bytes reads every light's origin out of
+	// The header: the light count and its padding, the four numbers that
+	// describe the atlas, the one that moves the lookup off the surface, and
+	// the falloff curve. Four vectors, and it was one - the size is computed
+	// rather than written down because what follows it is an array and an
+	// offset that is short by sixteen bytes reads every light's origin out of
 	// the light before it.
-	size = sizeof(vec4_t) * 3;
+	size = sizeof(vec4_t) * 4;
+
+	// WRITTEN ON BOTH PATHS, and that is the point of it being here.
+	//
+	// The pass that draws one light at a time reads this same block for this
+	// same number, so a lamp falls off the same way however the lights are
+	// summed. It used to be two different curves in two files that differed by
+	// more than a factor of forty - see common/attenuation.glsl.
+	uniform.dlight[0] = (float)r_dlightFalloff->integer;
 
 	if ( vk.useGPUDLight )
 	{
@@ -611,7 +619,18 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 			const dlight_t* light = refdef->dlights + i;
 
 			VectorCopy(light->origin, uniform.light[i].origin);
-			VectorScale(light->color, light->radius / 25.f, uniform.light[i].color);
+
+			// THE COLOUR AS IT IS, and it used to be scaled by the radius over
+			// twenty-five.
+			//
+			// Where that came from is anybody's guess; what it does is make a
+			// lamp reaching a thousand units arrive forty-one times brighter
+			// than white, which pins every surface it touches and leaves a
+			// shadow with no edge - a filter that lets a ninth of the light
+			// through still saturates. The pass that draws one light at a time
+			// passes the colour through, and the two paths have to agree about
+			// how bright a lamp is before anything else can be compared.
+			VectorCopy(light->color, uniform.light[i].color);
 			uniform.light[i].radius = light->radius;
 
 			// AND WHERE ITS SHADOW IS, or nought for a light that has none.

@@ -162,6 +162,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SHADOW_BINDING) uniform sampler2D shadow_atlas;
 
 	#include "common/shadow.glsl"
+	#include "common/attenuation.glsl"
 	#include "common/pbr.glsl"
 #endif
 
@@ -554,8 +555,20 @@ void main() {
 			out_color.rgb += CalcDynamicLightContribution(roughness, N, E, u_camera.viewOrigin.xyz, viewDir, NE, diffuse.rgb, specular.rgb, var_Normal.xyz);
 		#endif
 
-		if ( env_texture_set > -1 )
-			out_color.rgb += CalcIBLContribution( roughness, N, E, NE, specular.rgb * AO );
+		// NOT ON THE DYNAMIC-ONLY VARIANT, and the exclusion is the promise that
+		// variant makes.
+		//
+		// It exists to bring the summed-lights block into a shader whose
+		// material has no lighting model - a "rgbGen const" wall - and it must
+		// draw exactly what the no-lighting variant drew when there is no
+		// dynamic light in the room. Image-based lighting is a lighting model:
+		// adding a reflection of the sky to a surface that was a flat colour
+		// changes the colour, which is how a lane that counts pixels of one
+		// exact value found this the first time it ran.
+		#ifndef USE_LIGHT_DYNAMIC
+			if ( env_texture_set > -1 )
+				out_color.rgb += CalcIBLContribution( roughness, N, E, NE, specular.rgb * AO );
+		#endif
 
 		out_color.a = diffuse.a;
 
