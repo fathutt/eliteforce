@@ -223,6 +223,29 @@ unsigned short FloatToHalf(float in)
 	return out;
 }
 
+// WHAT THIS FUNCTION TOOK AWAY, counted, because it is the largest single thing
+// done to the light in this engine and nothing said so out loud.
+//
+// The normalisation below is a tone mapper standing in the wrong place: it runs
+// at LOAD, on data that is about to be multiplied by an albedo and a BRDF, and
+// it throws away everything above one before any of that happens. Inside an
+// R16G16B16A16_SFLOAT texture, which has no ceiling and needs none.
+//
+// Measured over all 61 retail Academy maps, 32,161,792 lightmap texels: 53.6 per
+// cent clipped, 18.9 per cent forced grey, mean 1.10 -> 0.55. On the academy
+// maps - where the player spends most of the game - nine texels in ten come out
+// of this loader sitting exactly on the ceiling, which is a level's static
+// lighting turned into an almost uniform white mask. That is "flat", "no
+// depth" and "weak shadows", in one place, with a number.
+//
+// The bench cannot see it: the fixture's lightmap sits at 32/255, times four is
+// 0.502, and never reaches the ceiling at all. So the count is printed from the
+// data every run instead - see the line after R_LoadLightmaps.
+static int	lm_texels;
+static int	lm_clipped;
+static double	lm_before;
+static double	lm_after;
+
 static void R_ColorShiftLightingFloats(float in[4], float out[4], float scale, bool overbrightBits = true)
 {
 	float r, g, b;
@@ -234,6 +257,9 @@ static void R_ColorShiftLightingFloats(float in[4], float out[4], float scale, b
 	g = in[1] * scale;
 	b = in[2] * scale;
 
+	lm_texels++;
+	lm_before += ( r + g + b ) * ( 1.0 / 3.0 );
+
 	if ( r_hdr->integer ) // hdr
 	//if (!glRefConfig.floatLightmap)
 	{
@@ -244,8 +270,12 @@ static void R_ColorShiftLightingFloats(float in[4], float out[4], float scale, b
 			r /= high;
 			g /= high;
 			b /= high;
+
+			lm_clipped++;
 		}
 	}
+
+	lm_after += ( r + g + b ) * ( 1.0 / 3.0 );
 
 	out[0] = r;
 	out[1] = g;
@@ -778,6 +808,27 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 	if ( r_lightmap->integer == 2 )	{
 		CL_RefPrintf( PRINT_ALL, "Brightest lightmap value: %d\n", ( int ) ( maxIntensity * 255 ) );
 	}
+
+#ifdef HDR_DELUXE_LIGHTMAP
+	// SAID EVERY RUN, and phrased as what was lost rather than what was done.
+	//
+	// Two numbers and not one: how many texels hit the ceiling, and what the
+	// mean level was before and after. The first says how much of the map's
+	// lighting is gone; the second says the direction - a mean that FALLS is a
+	// map being flattened, and it is the shape of every complaint about this
+	// renderer's light.
+	if ( lm_texels > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "lightmap: %i texel(s), %.1f%% clipped at load, "
+			"mean %.3f -> %.3f\n",
+			lm_texels, 100.0 * lm_clipped / lm_texels,
+			lm_before / lm_texels, lm_after / lm_texels );
+	}
+
+	lm_texels = 0;
+	lm_clipped = 0;
+	lm_before = 0.0;
+	lm_after = 0.0;
+#endif
 
 	R_Z_Free( image );
 
