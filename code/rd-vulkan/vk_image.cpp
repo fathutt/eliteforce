@@ -1007,7 +1007,23 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		if (!vk.compressed_format || (image->flags & IMGFLAG_NO_COMPRESSION)) {
 			if ( image->internalFormat > 0 && (image->flags & IMGFLAG_LIGHTMAP) )
 				image->internalFormat = image->internalFormat;
-			else if ( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP ) )
+			else if ( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP | IMGFLAG_STORAGE ) )
+				// IMGFLAG_STORAGE IS IN THIS LIST AS AN INVARIANT, not as a
+				// statement about what the image holds.
+				//
+				// Vulkan does not allow VK_IMAGE_USAGE_STORAGE_BIT on an sRGB
+				// format: the encode is a property of the sampler and of the
+				// blend, and a compute shader writing raw texels has neither.
+				// An image asked for as both comes back with no view at all,
+				// and the caller then uses that view.
+				//
+				// Found as a segmentation fault in the generated-normal-map
+				// lane, three frames after two validation errors saying exactly
+				// this. Its image is written by a compute pass and is a normal
+				// map, so it wants to be linear on both counts - and it is
+				// tagged that way at its own call site now. This line is the
+				// belt: any future caller that asks for a storage image gets a
+				// format it can actually store into, whatever else it forgot.
 				image->internalFormat = VK_FORMAT_R8G8B8A8_UNORM;
 			else
 				// COLOUR ART, DECODED BY THE HARDWARE.

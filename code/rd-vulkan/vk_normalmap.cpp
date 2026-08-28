@@ -157,8 +157,24 @@ void vk_add_compute_normalmap( shaderStage_t *stage, image_t *albedo, imgFlags_t
 	Q_strcat( imageName, MAX_QPATH, "_gen_n" );
 				
 	
+	// IMGFLAG_LINEAR, because a normal map is a direction and not a colour.
+	//
+	// The flags come from the albedo, which IS a colour and is therefore
+	// uploaded as sRGB - and inheriting that put an sRGB format on an image a
+	// compute shader writes into. Vulkan forbids the combination, the view came
+	// back null, and the next line dereferenced it. See the note in vk_image.cpp
+	// beside IMGFLAG_STORAGE for the other half of this.
 	image_t *normal = R_CreateImage( imageName, NULL, 
-		albedo->width, albedo->height, flags | IMGFLAG_STORAGE, 0, 0 );
+		albedo->width, albedo->height, flags | IMGFLAG_STORAGE | IMGFLAG_LINEAR, 0, 0 );
+
+	// SAID OUT LOUD RATHER THAN CRASHED. There is one way to reach this - a
+	// format or a size the device will not give a storage image - and a
+	// renderer that stops with a sentence beats one that stops with a signal.
+	if ( normal == NULL || normal->view == VK_NULL_HANDLE ) {
+		CL_RefPrintf( PRINT_WARNING, "generated normal map for %s could not be "
+			"created; drawing without one\n", albedo->imgName );
+		return;
+	}
 
 	normal_info.sampler = VK_NULL_HANDLE;
 	normal_info.imageView = normal->view;
