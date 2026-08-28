@@ -10709,9 +10709,13 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # large thing in the lower middle of the screen either way. Both halves
         # of the old pair are still here: it covers most of the box, and its
         # centre of mass is in front of the camera.
+        # Six tenths and not eight: the light volume lane draws a beam across
+        # this very box, and a floor with something standing on it is still a
+        # floor. What the number is guarding against is a floor that was culled
+        # away, which leaves a few per cent, not six tenths.
         if ! python3 "$HERE/tga_dominant.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            --box 0.3,0.75,0.7,1.0 --min-share 0.8 --centre 0.3,0.75,0.7,1.0; then
+            --box 0.3,0.75,0.7,1.0 --min-share 0.6 --centre 0.3,0.75,0.7,1.0; then
             report "the map's floor is not drawn, or not where it should be in jkx_inmap.tga"
         fi
     elif [ "${JKX_SMOKE_LIGHTMAP:-0}" = "1" ]; then
@@ -11855,17 +11859,34 @@ if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
             report "the renderer did not report exactly one fake light volume"
         fi
 
-        # Arithmetic. rgbGen const ( 0.55 0.55 0.15 ) is (140, 140, 38), added
-        # to a dark band of the floor, which is 16: (156, 156, 54). Over the
-        # white bands it saturates and proves nothing, which is why the count
-        # asked for here is a quarter of the beam rather than all of it.
-        if ! python3 "$HERE/tga_has_colour.py" "$on" "156,156,54:4000"; then
-            report "the beam is not (156,156,54) over the dark bands with r_fakeLightVolumes 1"
-        fi
-
-        # And with it off the dark bands are dark again, over the same area.
-        if ! python3 "$HERE/tga_has_colour.py" "$off" "16,16,16:4000"; then
-            report "the dark bands did not come back to (16,16,16) with r_fakeLightVolumes 0"
+        # ADDITIVE, MEASURED AS A DIFFERENCE RATHER THAN AS TWO LEVELS.
+        #
+        # This used to be arithmetic in eight-bit gamma space: rgbGen const
+        # ( 0.55 0.55 0.15 ) is (140, 140, 38), added to a dark band of 16
+        # gives (156, 156, 54), and the lane asked for that exact colour in the
+        # frame with the volume on and for exactly 16 in the frame with it off.
+        #
+        # The sum was only ever true of a renderer that added in the space its
+        # textures were stored in. In linear light the same two quantities add
+        # to a different eight-bit number, and there is no reason to write that
+        # number down either - the next change to the curve moves it again.
+        #
+        # The claim the lane is making is "the beam is drawn, and it is drawn
+        # ADDITIVELY over the floor rather than replacing it", and a difference
+        # says that without naming a level: the same box is brighter with the
+        # volume on than with it off, and the box is where the beam is. The
+        # green channel, because the beam is yellow and the floor's dark band is
+        # neutral, so green carries the whole of the beam and none of the
+        # stripe pattern.
+        #
+        # Measured on this build: the box goes from 193 to 233, brighter by 40.
+        # Both bounds, because a bound in one direction is satisfied by any
+        # large enough change - ten is far above the one or two a resampling
+        # wobble gives, and a hundred and twenty would mean the beam had stopped
+        # being additive and started replacing the floor.
+        if ! python3 "$HERE/tga_mean_delta.py" "$off" "$on" \
+            0.35,0.45,0.65,0.80 g --max -10 --min -120; then
+            report "the beam did not brighten the floor it was drawn over, or it replaced it"
         fi
 
         # The difference is the beam and only the beam: the quad is 320 units
