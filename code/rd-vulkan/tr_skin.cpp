@@ -306,9 +306,21 @@ qhandle_t RE_RegisterSkin( const char *name ) {
 	// So it prints. The legitimate miss - the gamecode asking for a three-part
 	// skin before falling back - is the one case suppressed, because that one is
 	// the question being asked rather than an answer being wrong.
+	//
+	// THE CONSEQUENCE IS NOT CLAIMED HERE ANY MORE, and that is a correction.
+	// This used to end "a model wearing it has no textures of its own to fall
+	// back on", which is true of a ghoul2 model - every surface in a .glm
+	// carries an empty shader name - and FALSE of an md3, whose surfaces carry
+	// their own. The renderer is handed a filename and cannot tell which is
+	// asking. Measured on the retail hoth2: three of these, all
+	// models/players/mouse/lower_*.skin, and the mouse droid is an md3 with one
+	// part and no skin files at all - the gamecode's own comment says a miss
+	// there is expected. So the line states the fact and stops. The consequence
+	// is stated where it is known: G_SetG2PlayerModel and G_SetSkin say who has
+	// no skin once their own fallback has failed.
 	if ( !hSkin && !threePart ) {
-		CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "RE_RegisterSkin: %s did not register; "
-			"a model wearing it has no textures of its own to fall back on\n", name );
+		CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "RE_RegisterSkin: %s did not "
+			"register\n", name );
 	}
 
 	return(hSkin);
