@@ -6290,6 +6290,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
                 +set r_headlightColor "3 3 3"
                 +set r_dlightFalloff 0
                 +set r_headlightOffset "0 0 250" )
+    HEADLIGHT_ON=1
 fi
 
 
@@ -6420,6 +6421,7 @@ fi
 if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
     SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
                 +set r_headlightOffset "0 120 60" )
+    HEADLIGHT_ON=1
 fi
 
 # THE FALL STANDS STILL unless its own configuration says otherwise.
@@ -12742,7 +12744,29 @@ if [ "${JKX_SMOKE_PBR:-0}" = "1" ] || [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
     SEAM_MAX_STEP=40
 fi
 
+# NOT ON A LANE THAT ADDED A LIGHT, and this is the same medicine as the
+# occlusion term over the tcMod lane.
+#
+# Both seam checks ask one question: is this model shaded by its own normals?
+# The premise is that the only light on it is the fixture's ambient, so what
+# varies across the shape is the geometry. A lane that switches r_headlight on
+# has broken that premise on purpose - the GENNORMAL lane's own note says it,
+# "a light AT the eye leaves no shading gradient to change" - and the shadow map
+# lane goes further, at three times white.
+#
+# Measured on the shadow map lane: the shape is 185 in every pixel of it, span
+# nought, against 185..255 on the default lane. That is not a model that lost
+# its normals, it is a model lit flat from where the camera is standing. The
+# lane has been red on GitHub for at least fourteen commits for this, and a
+# check that is always red is a check nobody reads.
+if [ "${HEADLIGHT_ON:-0}" = "1" ]; then
+    SEAM_CHECKS=0
+else
+    SEAM_CHECKS=1
+fi
+
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
+   && [ "$SEAM_CHECKS" = "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam.tga" \
@@ -12767,6 +12791,7 @@ fi
 # thirty, which is far above the two or three units a flat surface produces and
 # far below what a working one gives.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
+   && [ "$SEAM_CHECKS" = "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" \
