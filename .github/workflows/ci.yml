@@ -45,6 +45,9 @@ jobs:
       - name: Rule 1 - code is Latin-only
         run: python3 tools/ci/check_ascii.py
 
+      - name: No retail game data in the tree
+        run: python3 tools/ci/check_retail.py
+
       - name: Layer dependencies (ratchet, may shrink but never grow)
         run: python3 tools/ci/check_layering.py .
 

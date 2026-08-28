@@ -457,6 +457,7 @@ configure() {
 
 stage_policy() {
     python3 "$ROOT/tools/ci/check_ascii.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&

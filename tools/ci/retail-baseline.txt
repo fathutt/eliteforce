@@ -1,0 +1,94 @@
+# Every file in this tree that is data rather than source, with its
+# size. See tools/ci/check_retail.py for what this is for: retail game
+# data may not enter this repository, and a list of what IS here is the
+# only rule that catches the retail files which do not look like retail
+# - a single skin, a shader fragment, one ext_data table.
+#
+# Regenerate with tools/ci/check_retail.py --update, then READ the diff.
+
+1324 .clang-format
+1766 .clang-tidy
+278 .editorconfig
+2778 assets/ext_data/jkx_tiers.txt
+9180 assets/fonts/anewhope.jkxfont
+312257 assets/fonts/anewhope.png
+9180 assets/fonts/arialnb.jkxfont
+322145 assets/fonts/arialnb.png
+9180 assets/fonts/ergoec.jkxfont
+303262 assets/fonts/ergoec.png
+9180 assets/fonts/ocr_a.jkxfont
+284190 assets/fonts/ocr_a.png
+142736 assets/fonts/src/LibreFranklin-Bold.ttf
+141932 assets/fonts/src/LibreFranklin-Medium.ttf
+141724 assets/fonts/src/LibreFranklin-Regular.ttf
+143020 assets/fonts/src/LibreFranklin-SemiBold.ttf
+4402 assets/fonts/src/OFL.txt
+1028 assets/icons/colour.png
+7500 assets/icons/shape.png
+1475 assets/materials/jkx_effects.shader
+1414 assets/materials/jkx_icons.shader
+2585 assets/materials/jkx_skies.shader
+54915 assets/textures/jkx/clouds_kejim.png
+275276 assets/textures/jkx/water_chop.png
+275895 assets/textures/jkx/water_ripple.png
+281835 assets/textures/jkx/water_swell.png
+1450 cmake/modules/LICENSE_1_0.txt
+1716 shared/openjk.natvis
+66367 shared/win32/icons/PNG/jo128.png
+1637 shared/win32/icons/PNG/jo16.png
+263421 shared/win32/icons/PNG/jo256.png
+4725 shared/win32/icons/PNG/jo32.png
+9873 shared/win32/icons/PNG/jo48.png
+1051381 shared/win32/icons/PNG/jo512.png
+17069 shared/win32/icons/PNG/jo64.png
+66367 shared/win32/icons/PNG/sp128.png
+1637 shared/win32/icons/PNG/sp16.png
+263421 shared/win32/icons/PNG/sp256.png
+4725 shared/win32/icons/PNG/sp32.png
+9873 shared/win32/icons/PNG/sp48.png
+1051381 shared/win32/icons/PNG/sp512.png
+17069 shared/win32/icons/PNG/sp64.png
+348591 shared/win32/icons/Source/JO_bg.jpg
+332819 shared/win32/icons/Source/MP_bg.jpg
+370681 shared/win32/icons/Source/SP_bg.jpg
+198299 shared/win32/icons/Source/openjk.blend
+124511 shared/win32/icons/jkx.ico
+134428 shared/win32/icons/jkx_jo.ico
+1702 shared/win32/icons/license.txt
+1334 tools/ci/badbsp-baseline.txt
+2167 tools/ci/layering-baseline.txt
+573 tools/ci/strings-baseline.txt
+25 tools/verify/fixtures/base/default.cfg
+4192 tools/verify/fixtures/base/ext_data/NPCs.cfg
+4200 tools/verify/fixtures/base/ext_data/npcs/jkx.npc
+9180 tools/verify/fixtures/base/fonts/ocr_a.jkxfont
+284190 tools/verify/fixtures/base/fonts/ocr_a.png
+151 tools/verify/fixtures/base/maps/jkx_smoke.bsp
+3112 tools/verify/fixtures/base/models/players/_humanoid/_humanoid.gla
+3562 tools/verify/fixtures/base/models/players/_humanoid/animation.cfg
+2188 tools/verify/fixtures/base/models/players/jkx/model.glm
+293 tools/verify/fixtures/base/models/players/jkx/model_alt.skin
+72 tools/verify/fixtures/base/models/players/jkx/model_default.skin
+839 tools/verify/fixtures/base/models/players/jkx/model_load_a.skin
+839 tools/verify/fixtures/base/models/players/jkx/model_load_b.skin
+839 tools/verify/fixtures/base/models/players/jkx/model_load_c.skin
+839 tools/verify/fixtures/base/models/players/jkx/model_load_d.skin
+1668 tools/verify/fixtures/base/models/players/kyle/animation.cfg
+2188 tools/verify/fixtures/base/models/players/kyle/model.glm
+68 tools/verify/fixtures/base/models/players/kyle/model_default.skin
+37347 tools/verify/fixtures/base/shaders/jkx_smoke.shader
+353 tools/verify/fixtures/base/strings/english/jkx_test.str
+68 tools/verify/fixtures/base/strip/CON_TEXT.sp
+386 tools/verify/fixtures/base/strip/JKX_TEST.sp
+68 tools/verify/fixtures/base/strip/KEYNAMES.sp
+70 tools/verify/fixtures/base/strip/OBJECTIVES.sp
+69 tools/verify/fixtures/base/strip/SP_INGAME.sp
+2993 tools/verify/fixtures/base/ui/jkx_hud.menu
+334 tools/verify/fixtures/base/ui/jkx_hud.txt
+1590 tools/verify/fixtures/base/ui/jkx_smoke.menu
+42 tools/verify/fixtures/base/ui/menus.txt
+4284 tools/verify/fixtures/tone.mp3
+4784 tools/verify/fixtures/tone.ogg
+32391 tools/verify/fixtures/tone_stereo.mp3
+15223 tools/verify/fixtures/tone_stereo.ogg
+4511 tools/verify/fixtures/tone_zerocount.mp3
