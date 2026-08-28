@@ -168,7 +168,48 @@
 
 				vec3 reflectance = diffuse + CalcSpecular(specular, NH, NL, NE, LH, VH, roughness);
 
-				outColor += light.color * reflectance * attenuation * NL;
+				// AND WHETHER ANYTHING IS IN THE WAY.
+				//
+				// The atlas holds a cube per light for as many lights as
+				// r_shadowMapLights allows; light.shadow.x is the slot it was
+				// written to plus one, and nought there means this light has
+				// none - either the map is off, or it was not one of the ones
+				// the atlas had room for. A light without a slot is drawn
+				// exactly as it was before any of this existed.
+				//
+				// The direction is from the LIGHT to this point and in world
+				// space, which is the space the atlas's six faces are aligned
+				// in, so no matrix is needed: the light's origin and the
+				// fragment's position are both already there.
+				//
+				// The same function the one-pass-per-light shader calls, with
+				// its own numbers - see common/shadow.glsl for why that
+				// arithmetic is shared rather than written twice.
+				float shadow = 1.0;
+
+				if ( light.shadow.x > 0.0 ) {
+					// OFF THE SURFACE FIRST, along its own normal.
+					//
+					// A point compared against a depth map of itself loses half
+					// the argument: every texel of the map is a step, and the
+					// surface crosses it. Moving the sample a few units up the
+					// normal puts it clear of its own quantisation without
+					// moving the contact point, which is what a depth bias
+					// would do instead. Measured with it at zero: two fifths of
+					// the lit floor comes back self-shadowed.
+					//
+					// The geometric normal and not the mapped one: a normal map
+					// turns this vector by whatever the texture says, and the
+					// thing being stepped away from is the geometry.
+					vec3 at = position + vertexNormal * u_lights.shadowOffset.x;
+
+					shadow = shadowFactorAt( shadow_atlas, at - light.origin.xyz,
+						light.shadow.x - 1.0, u_lights.shadowAtlas.w,
+						u_lights.shadowAtlas.xy, u_lights.shadowAtlas.z,
+						light.shadow.w, light.shadow.y, light.shadow.z );
+				}
+
+				outColor += light.color * reflectance * attenuation * NL * shadow;
 			}
 
 			return outColor;

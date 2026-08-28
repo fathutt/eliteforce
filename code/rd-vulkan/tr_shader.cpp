@@ -5378,6 +5378,30 @@ static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 	def->vk_pbr_flags = pStage->vk_pbr_flags;
 #endif
 
+	// AND THE STAGE THE OTHER PATH WOULD HAVE LIT, when none of the three above
+	// claimed it.
+	//
+	// FindLightingStage already answers "which stage of this shader is the one a
+	// dynamic light should touch", and it answers it for every shader, by rules
+	// that have nothing to do with rgbGen: an opaque stage with a real image
+	// that is not a lightmap. That was the whole rule while a light was an extra
+	// additive pass, and a wall painted with "rgbGen const" was lit like any
+	// other.
+	//
+	// The summed-lights path reaches a surface only through the material's own
+	// shader, and that shader has the code for it only if a lighting variant was
+	// built - so the same wall stopped being lit the day the lights moved. This
+	// is that rule, restored: one answer to "what can be lit", used by both
+	// paths.
+	//
+	// Only when the fast path is off, because the fast path still draws its
+	// lights the old way and would then draw them twice.
+	if ( !vk.useFastLight && def->vk_light_flags == 0
+		&& shader.lightingStage >= 0 && pStage == &stages[shader.lightingStage] )
+	{
+		def->vk_light_flags |= LIGHTDEF_USE_LIGHT_DYNAMIC;
+	}
+
 	if ( def->vk_light_flags && !vk.useFastLight ) 
 	{
 		pStage->tessFlags |= TESS_TANGENT | TESS_NNN;

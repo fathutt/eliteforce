@@ -286,6 +286,7 @@ cvar_t	*r_shadowMapNormalOffset;
 cvar_t	*r_headlight;
 cvar_t	*r_headlightRadius;
 cvar_t	*r_headlightOffset;
+cvar_t	*r_headlightColor;
 cvar_t	*r_toneMap;
 cvar_t	*r_toneMapExposure;
 cvar_t	*r_autoExposure;
@@ -1275,6 +1276,25 @@ void R_Register( void )
 		// wants to photograph a shadow moves it.
 		{ &r_headlightOffset, "r_headlightOffset", "16 0 0", CVAR_CHEAT,
 			"where the camera light sits: forward, left, up" },
+
+		// HOW BRIGHT IT IS, and it is a separate number from the radius because
+		// of a defect rather than a preference.
+		//
+		// A dynamic light's contribution is scaled by its own radius over
+		// twenty-five before it reaches the shader, so a lamp reaching a
+		// thousand units arrives forty-one times brighter than its colour says.
+		// Everything it touches pins at white, and a shadow on a white surface
+		// has no EDGE: a filter that lets a ninth of the light through still
+		// saturates, so every filter width draws the same picture. Measured on
+		// the bench's fixture at full colour - the shadow edge holds no
+		// intermediate value at all, in any of the three widths.
+		//
+		// So a lane that measures a filtered edge has to turn the lamp down,
+		// and until r_dlightMethod's intensity curve is fixed (PBR-23) there is
+		// no other way to do it: the radius cannot be lowered without moving
+		// the light out of range of the floor entirely.
+		{ &r_headlightColor, "r_headlightColor", "1 1 1", CVAR_CHEAT,
+			"the camera light's colour: red, green, blue" },
 
 		// Decided per draw rather than at shader load, deliberately: that is what
 		// lets one run draw the same room both ways and subtract the two frames.

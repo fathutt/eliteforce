@@ -578,11 +578,33 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 	uint32_t i;
 	size_t size;
 
-	size = sizeof(vec4_t);
+	// The header: the light count and its padding, then the four numbers that
+	// describe the atlas and the one that moves the lookup off the surface.
+	// Three vectors, and it was one - the size is
+	// computed rather than written down because what follows it is an array and
+	// an offset that is short by sixteen bytes reads every light's origin out of
+	// the light before it.
+	size = sizeof(vec4_t) * 3;
 
 	if ( vk.useGPUDLight )
 	{
 		uniform.num_lights = refdef->num_dlights;
+
+		// THE ATLAS, ONCE, for every light in the block below.
+		//
+		// Four numbers that are the same for all of them: the two that turn a
+		// texel radius into a step across the image, the filter width, and one
+		// over the number of tile rows - which is not a constant, because the
+		// grid grows with r_shadowMapLights.
+		if ( vk.shadowMapActive && r_shadowMap->integer && vk.shadowMap.width > 0 ) {
+			uniform.shadowAtlas[0] = 1.0f / (float)vk.shadowMap.width;
+			uniform.shadowAtlas[1] = 1.0f / (float)vk.shadowMap.height;
+			uniform.shadowAtlas[2] = r_shadowMapPCF->value;
+			uniform.shadowAtlas[3] = ( vk.shadowMap.rows > 0 )
+				? 1.0f / (float)vk.shadowMap.rows : 0.0f;
+
+			uniform.shadowOffset[0] = r_shadowMapNormalOffset->value;
+		}
 
 		for ( i = 0; i < refdef->num_dlights; i++ )
 		{
@@ -591,6 +613,28 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 			VectorCopy(light->origin, uniform.light[i].origin);
 			VectorScale(light->color, light->radius / 25.f, uniform.light[i].color);
 			uniform.light[i].radius = light->radius;
+
+			// AND WHERE ITS SHADOW IS, or nought for a light that has none.
+			//
+			// THE SLOT PLUS ONE, because zero has to mean "no shadow" and slot
+			// zero is a real slot - the first light in the room is the one most
+			// likely to have one. The near and far planes are the pair
+			// R_SetupShadowMatrices used for THIS light, so the fragment can
+			// undo the projection the fill wrote with; the far one is the
+			// light's own radius and is why this is per light rather than
+			// beside the atlas above.
+			//
+			// The list here is refdef->dlights and the fill ranked
+			// viewParms.dlights, which are the same array copied for the view -
+			// so the slot the fill wrote is the slot this reads.
+			uniform.light[i].shadow[0] = 0.0f;
+
+			if ( light->shadowSlot >= 0 && light->shadowSlot < backEnd.shadowSlotCount ) {
+				uniform.light[i].shadow[0] = (float)( light->shadowSlot + 1 );
+				uniform.light[i].shadow[1] = SHADOW_MAP_ZNEAR;
+				uniform.light[i].shadow[2] = backEnd.shadowSlotFar[light->shadowSlot];
+				uniform.light[i].shadow[3] = r_shadowMapBias->value;
+			}
 		}
 
 		size += (i * sizeof(vkUniformLightEntry_t));
@@ -2001,6 +2045,20 @@ const void	*RB_DrawSurfs( const void *data ) {
 	// draw is an atlas filled too late. The one-pass-per-light path draws its
 	// lights later still and does not mind being handed a finished atlas early.
 	RB_ShadowMapFill();
+
+	// AND THE LIGHT BLOCK AGAIN, because the fill is what decides which slot
+	// each light was written to and the block carries that number.
+	//
+	// The uniforms above are written before the atlas exists - they have to be,
+	// because the fill's own draws read the camera and the entity blocks - so
+	// the light block they wrote says every light is unshadowed. Written again
+	// here it says what the fill decided, and it costs one more block in a ring
+	// buffer that holds hundreds.
+	//
+	// This was the whole of why the summed path still drew no shadow after the
+	// atlas was being filled correctly: the picture was right and the number
+	// that points at it was a frame's worth of nothing.
+	vk_update_light_constants( &backEnd.refdef );
 #endif
 
 #ifdef VK_CUBEMAP

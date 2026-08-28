@@ -87,6 +87,8 @@ static void vk_create_layout_binding( int binding, VkDescriptorType type,
             VK_DESC_UNIFORM_SCENE_COLOR_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
         vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
             VK_DESC_UNIFORM_SKY_CUBE_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
+        vk_push_layout_binding( bind, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+            VK_DESC_UNIFORM_SHADOW_BINDING, VK_SHADER_STAGE_FRAGMENT_BIT );
 
         count = VK_DESC_UNIFORM_BINDING_COUNT;
     }
@@ -1096,6 +1098,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         light = 2;
     else if ( def->vk_light_flags & LIGHTDEF_USE_LIGHT_VERTEX )
         light = 3;
+    else if ( def->vk_light_flags & LIGHTDEF_USE_LIGHT_DYNAMIC )
+        light = 4;
 
     const int fastlight = vk.useFastLight ? 1 : 0;
 

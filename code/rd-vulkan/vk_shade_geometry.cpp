@@ -780,8 +780,56 @@ void vk_update_attachment_descriptors( void ) {
 			desc.dstSet = vk.shadowMap.descriptor;
 			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
 
+			// AND THE SAME IMAGE ON THE UNIFORM SET, for the path that sums
+			// every light in one shader.
+			//
+			// The same atlas and the same sampler, on a second binding rather
+			// than through the set above: that set is VK_DESC_TEXTURE2, which
+			// the one-pass-per-light shader has free and the summed one does
+			// not - all three of its texture sets belong to the material. See
+			// VK_DESC_UNIFORM_SHADOW_BINDING in global.h.
+			{
+				VkWriteDescriptorSet	uni = desc;
+				uint32_t				n;
+
+				uni.dstBinding = VK_DESC_UNIFORM_SHADOW_BINDING;
+
+				for ( n = 0; n < NUM_COMMAND_BUFFERS; n++ ) {
+					if ( vk.tess[n].uniform_descriptor == VK_NULL_HANDLE )
+						continue;
+
+					uni.dstSet = vk.tess[n].uniform_descriptor;
+					vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+				}
+			}
+
 			info.imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 			info.sampler = vk_find_sampler( &sd );
+		}
+		else
+		{
+			// NO ATLAS, AND THE BINDING IS STILL WRITTEN.
+			//
+			// Every pipeline's layout names this binding, so a set that leaves
+			// it empty is VUID-vkCmdDrawIndexed-None-08600 on the first draw
+			// that uses the set - and on lavapipe a segfault in a rasteriser
+			// worker with a stack that says nothing. The white image is a
+			// depth of one everywhere it is read, which the shader treats as
+			// "past the far plane" and answers unshadowed; nothing samples it
+			// anyway, because every light's slot is nought.
+			VkWriteDescriptorSet	uni = desc;
+			uint32_t				n;
+
+			uni.dstBinding = VK_DESC_UNIFORM_SHADOW_BINDING;
+			uni.pImageInfo = &tr.whiteImage->descriptor_info;
+
+			for ( n = 0; n < NUM_COMMAND_BUFFERS; n++ ) {
+				if ( vk.tess[n].uniform_descriptor == VK_NULL_HANDLE )
+					continue;
+
+				uni.dstSet = vk.tess[n].uniform_descriptor;
+				vkUpdateDescriptorSets( vk.device, 1, &uni, 0, NULL );
+			}
 		}
 
 		// The resolved depth. The blit sampler: this is read with texelFetch at

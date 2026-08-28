@@ -11,7 +11,21 @@
 
     #define M_PI 3.1415926535897932384626433832795
 
-    #if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VECTOR) || defined(USE_LIGHT_VERTEX)
+    // USE_LIGHT_DYNAMIC IS THE FOURTH, AND IT CARRIES NO STATIC LIGHT AT ALL.
+    //
+    // The other three say where a surface's own lighting comes from - a
+    // lightmap, a light vector, the vertex colour. This one says there is none
+    // and the surface still takes DYNAMIC lights, which is a combination the
+    // renderer had no way to express and needed the day the lights moved into
+    // the material's own shader.
+    //
+    // Before that move a light was an extra additive pass over any surface with
+    // a lighting stage, whatever its rgbGen was; after it, a surface reaches the
+    // summed-lights code only if it compiled a per-pixel lighting variant, and a
+    // "rgbGen const" wall compiled none. So a lamp lit it before and did not
+    // after - see PBR-24.
+    #if defined(USE_LIGHTMAP) || defined(USE_LIGHT_VECTOR) || defined(USE_LIGHT_VERTEX) \
+	    || defined(USE_LIGHT_DYNAMIC)
 	    #define USE_LIGHT
     #endif
 
@@ -132,7 +146,23 @@
 // liquidSkyTint.w says which of the two it is, because a one-texel black cube
 // and a real night sky sample the same way and only one of them is a mistake.
 #define VK_DESC_UNIFORM_SKY_CUBE_BINDING	9
-#define VK_DESC_UNIFORM_BINDING_COUNT		10
+
+// The shadow atlas, for the path that sums every light in one pass.
+//
+// The one-pass-per-light shader reads it from VK_DESC_TEXTURE2, which is free
+// there because that pass binds nothing else to it. The summed path has all
+// three texture sets spoken for by the material, so the atlas comes in here -
+// for the reason written over the scene depth above, and with more force: a
+// device that reports the Vulkan minimum drops to four sets and loses
+// VK_DESC_PBR, and the summed path is exactly the path that runs on the
+// machines with sets to spare. Set 0 is in every layout this renderer builds.
+//
+// Always written, with the atlas itself when there is one and the white image
+// when there is not - a descriptor that points at nothing is not a descriptor,
+// and a set a pipeline names and nobody binds is a validation error and, on
+// lavapipe, a segfault in a rasteriser worker.
+#define VK_DESC_UNIFORM_SHADOW_BINDING		10
+#define VK_DESC_UNIFORM_BINDING_COUNT		11
 
 #ifdef GLSL
     #ifdef USE_TX2
@@ -407,11 +437,44 @@ STRUCT (
 	    VEC4				( origin )
 	    VEC3				( color )
 	    FLOAT				( radius )
+
+	    // WHICH PART OF THE ATLAS THIS LIGHT WROTE, and what to compare
+	    // against once it is found.
+	    //
+	    //   x   the slot, plus one. Nought means this light has no shadow -
+	    //       either the map is off or the atlas had no room for it - and
+	    //       "plus one" is what makes slot zero distinguishable from that.
+	    //   y   the near plane the fill used;
+	    //   z   the far plane, which is this light's radius. Per light and not
+	    //       shared, because a lamp reaching two hundred units and one
+	    //       reaching a thousand are two different projections to undo;
+	    //   w   the depth bias in WORLD units.
+	    VEC4				( shadow )
     , vkUniformLightEntry_t )
 
     STRUCT (  
 	    UINT				( num_lights )
         PAD3                ( pad0 )
+
+	    // xy: one over the atlas width and height. z: the filter radius in
+	    // texels, nought for a single tap. w: one over the number of tile rows
+	    // in the whole atlas, which is not a constant - the grid grows with
+	    // r_shadowMapLights.
+	    VEC4				( shadowAtlas )
+
+	    // x: how far along the surface normal the lookup moves, in world units,
+	    // before the direction to the light is taken. yzw spare.
+	    //
+	    // It is the cure for self-shadowing and it is not the same thing as the
+	    // depth bias beside it: the bias moves the COMPARISON and darkens
+	    // contact, the offset moves the SAMPLE and leaves the contact where it
+	    // is. Measured on the bench's fixture, both at zero: two fifths of the
+	    // lit floor comes back self-shadowed.
+	    //
+	    // A whole vector for one number because std140 says so, and the three
+	    // spare are cheaper than folding it into a vector whose four components
+	    // already mean four things.
+	    VEC4				( shadowOffset )
 	    LIGHT_ENTRY_T		( light[64] )
     , vkUniformLight_t )
 

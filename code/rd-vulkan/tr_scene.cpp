@@ -566,7 +566,21 @@ void RE_BeginScene( const refdef_t *fd ) {
 		VectorMA( org, left, fd->viewaxis[1], org );
 		VectorMA( org, up, fd->viewaxis[2], org );
 
-		RE_AddLightToScene( org, r_headlightRadius->value, 1.0f, 1.0f, 1.0f );
+		// The colour, on the same terms as the offset above: three numbers or
+		// none. White is the default and what every lane used before there was
+		// a choice; a lane that needs to see SHADING rather than a white
+		// surface turns it down. See the note beside r_headlightColor.
+		{
+			float r = 1.0f, g = 1.0f, b = 1.0f;
+
+			if ( r_headlightColor->string[0] == '\0'
+				|| sscanf( r_headlightColor->string, "%f %f %f", &r, &g, &b ) != 3 )
+			{
+				r = g = b = 1.0f;
+			}
+
+			RE_AddLightToScene( org, r_headlightRadius->value, r, g, b );
+		}
 	}
 
 	tr.refdef.num_dlights = r_numdlights - r_firstSceneDlight;

@@ -153,6 +153,15 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	layout (set = VK_DESC_PBR, binding = VK_DESC_PBR_DELUXE_BINDING)   uniform sampler2D deluxe_texture;
 
 	//layout(set = 10, binding = 0) uniform samplerCube irradiance_texture;
+
+	// The shadow atlas, on the uniform set - see VK_DESC_UNIFORM_SHADOW_BINDING
+	// in global.h for why it is there and not on a texture set of its own.
+	// Declared here rather than inside pbr.glsl for the same reason the five
+	// above are: the includer owns the bindings and the include owns the
+	// arithmetic.
+	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SHADOW_BINDING) uniform sampler2D shadow_atlas;
+
+	#include "common/shadow.glsl"
 	#include "common/pbr.glsl"
 #endif
 
@@ -424,6 +433,22 @@ void main() {
 			diffuse = base;
 			ambientColor = vec3 (0.0);
 			attenuation = 1.0;
+		#elif defined(USE_LIGHT_DYNAMIC)
+			// NO STATIC LIGHT AT ALL, and the surface's own colour straight
+			// through.
+			//
+			// A light colour of nought kills the directional term below - it is
+			// multiplied by it - and an ambient of one hands the base colour to
+			// the line that adds ambient times diffuse, so what this variant
+			// draws before any dynamic light is exactly what the variant with
+			// no lighting at all draws. That is the whole requirement: this
+			// exists to bring the summed-lights block into a shader that has no
+			// lighting model of its own, and it must not change the picture
+			// when there is no dynamic light in the room.
+			lightColor = vec3 (0.0);
+			ambientColor = vec3 (1.0);
+			diffuse = base;
+			attenuation = 0.0;
 		#endif
 
 		N = CalcNormal( var_Normal.xyz, var_Tangent, frag_tex_coord0 );	

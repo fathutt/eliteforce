@@ -309,7 +309,20 @@ typedef unsigned int uvec4_t[4];
 #define LIGHTDEF_USE_LIGHTMAP			0x0001
 #define LIGHTDEF_USE_LIGHT_VECTOR		0x0002
 #define LIGHTDEF_USE_LIGHT_VERTEX		0x0004
-#define LIGHTDEF_LIGHTTYPE_MASK			LIGHTDEF_USE_LIGHTMAP | LIGHTDEF_USE_LIGHT_VECTOR | LIGHTDEF_USE_LIGHT_VERTEX
+
+// NO STATIC LIGHT, AND DYNAMIC LIGHTS ALL THE SAME.
+//
+// The three above say where a surface's own lighting comes from. This one says
+// there is none - a "rgbGen const" wall has no lighting model at all - and that
+// it still has to take dynamic lights, which is a thing the renderer could not
+// say until the lights moved inside the material's own shader.
+//
+// Before that move a dynamic light was an extra additive pass over any surface
+// with a lighting stage, whatever its rgbGen; after it, a surface is reached by
+// the summed-lights code only if it compiled a per-pixel lighting variant. So
+// every surface with no lighting model silently stopped being lit. See PBR-24.
+#define LIGHTDEF_USE_LIGHT_DYNAMIC		0x0008
+#define LIGHTDEF_LIGHTTYPE_MASK			LIGHTDEF_USE_LIGHTMAP | LIGHTDEF_USE_LIGHT_VECTOR | LIGHTDEF_USE_LIGHT_VERTEX | LIGHTDEF_USE_LIGHT_DYNAMIC
 
 #define BUFFER_OFFSET(i)				((char *)NULL + (i))
 
@@ -1341,7 +1354,10 @@ typedef struct {
 		// vbo 0: cpu or vbo world, 1: vbo ghoul2, 2: vbo mdv
 
 		struct {	
-			VkShaderModule gen[3][2][4][3][2][2][2]; // vbo[0,1], pbr[0,1], tx[0,1,2], cl[0,1] env0[0,1] fog[0,1]
+			// FIVE and not four in the light dimension: none, lightmap, light
+			// vector, vertex colour, and dynamic-only. See
+			// LIGHTDEF_USE_LIGHT_DYNAMIC.
+			VkShaderModule gen[3][2][5][3][2][2][2]; // vbo[0,1], pbr[0,1], tx[0,1,2], cl[0,1] env0[0,1] fog[0,1]
 			VkShaderModule light[2]; // fog[0,1]
 			VkShaderModule gen0_ident;
 			VkShaderModule fog[3][3];	// vbo[0,1,2], fog mode[linear, exp, volumetric]
@@ -1350,7 +1366,7 @@ typedef struct {
 		struct {
 			VkShaderModule gen0_ident;
 			VkShaderModule gen0_df;
-			VkShaderModule gen[2][4][3][2][2]; // pbr[0,1], tx[0,1,2] cl[0,1] fog[0,1]
+			VkShaderModule gen[2][5][3][2][2]; // pbr[0,1], tx[0,1,2] cl[0,1] fog[0,1]
 			VkShaderModule light[2][2]; // linear[0,1] fog[0,1]
 			VkShaderModule fog[3];	// fog mode[linear, exp, volumetric]
 		}	frag;

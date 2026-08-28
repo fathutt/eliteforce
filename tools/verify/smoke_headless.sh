@@ -6217,7 +6217,27 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # light throws the canopy's shadow a long way down the room, where it is a
     # thin band near the horizon; from overhead it lands under the canopy, which
     # the eye is BELOW and therefore sees past.
+    #
+    # AND ITS COLOUR TURNED DOWN TO A FIFTH, which is not decoration either.
+    #
+    # A dynamic light's contribution is multiplied by its own radius over
+    # twenty-five before it reaches the shader, so a white lamp reaching a
+    # thousand units arrives forty-one times brighter than white. The lit floor
+    # pins at 255, and a shadow on a saturated surface has no EDGE: a filter
+    # that lets a ninth of the light through still saturates. Measured at full
+    # colour on this fixture, the edge box holds NO intermediate value at all -
+    # nought, two and nought pixels at the three filter widths, which is a
+    # ladder with no rungs.
+    #
+    # At a fifth the shadow is 37 and the lit floor is 191, both clear of the
+    # band the ladder counts, and the three widths come out 0.001, 0.011 and
+    # 0.041. Same shadow, same filter, a surface that can show it.
+    #
+    # The multiplier is a defect and not a setting - it is what burns the menu
+    # model to flat white as well, which is PBR-23 - so when it goes these
+    # numbers want measuring again.
     SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
+                +set r_headlightColor "0.2 0.2 0.2"
                 +set r_headlightOffset "0 0 250" )
 fi
 
@@ -11633,7 +11653,13 @@ term is dimming the scene rather than shadowing it"
     #
     # The middle rung is the DEFAULT, which is the point - the lane measures
     # what ships, with a hard edge as the reference below it and a wide filter
-    # above it. Measured 0.0154, 0.0262, 0.0574.
+    # above it. Measured 0.0010, 0.0112, 0.0409.
+    #
+    # Those three were 0.0154, 0.0262 and 0.0574 when the light this fixture
+    # uses was white. It is a fifth now, because a saturated surface cannot show
+    # a filtered edge at all - see the note beside r_headlightColor in the
+    # fixture's setup. The shape of the ladder is what matters and it is the
+    # same shape: each rung is several times the one below it.
     smhard="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_hard.tga"
     smsoft="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_soft.tga"
     edgebox="0.35,0.70,0.85,0.95"
@@ -11644,17 +11670,17 @@ term is dimming the scene rather than shadowing it"
         # Not zero: the frame is multisampled and the edge is not axis-aligned,
         # so there is always a thin line of blend along it. What matters is that
         # it stays thin.
-        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 --max 0.020; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 --max 0.005; then
             report "with r_shadowMapPCF 0 the shadow edge is already soft, so the filter \
 below has nothing to add and the ladder proves nothing"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 --min 0.022 --max 0.045; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 --min 0.006 --max 0.025; then
             report "the default filter width did not soften the shadow edge, or softened \
 the whole frame"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --min 0.045; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --min 0.030; then
             report "a wider filter did not widen the soft band, so the radius is not \
 reaching the shader"
         fi

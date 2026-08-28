@@ -29,7 +29,8 @@
       { "id": "",         "defines": [] },
       { "id": "lightmap_", "defines": ["USE_LIGHTMAP"] },
       { "id": "vector_",  "defines": ["USE_LIGHT_VECTOR"] },
-      { "id": "vertex_",  "defines": ["USE_LIGHT_VERTEX"] }
+      { "id": "vertex_",  "defines": ["USE_LIGHT_VERTEX"] },
+      { "id": "dynamic_", "defines": ["USE_LIGHT_DYNAMIC"] }
     ],
     "tx": [
       { "id": "tx0", "defines": [] },
