@@ -2171,10 +2171,15 @@ static void vk_set_shadow_params( vkUniform_t *uniform, const dlight_t *dl ) {
 static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {
 	float radius;
 
-	if (!glConfig.deviceSupportsGamma && !vk.fboActive)
-		VectorScale(dl->color, 2 * powf(r_intensity->value, r_gamma->value), uniform->lightColor);
-	else
-		VectorCopy(dl->color, uniform->lightColor);
+	// The lamp's colour, and nothing else.
+	//
+	// This used to have a branch: without hardware gamma and without an FBO it
+	// scaled the colour by 2 * r_intensity^r_gamma - a texture upload setting
+	// raised to the power of a display setting, applied to a LIGHT. With the
+	// defaults that is the number two wearing a costume, and the branch was
+	// unreachable anyway, because vk.fboActive is set at startup and never
+	// cleared. Gone with the gamma table it belonged to.
+	VectorCopy(dl->color, uniform->lightColor);
 
 	radius = dl->radius;
 

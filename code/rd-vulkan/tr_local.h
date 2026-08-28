@@ -2207,7 +2207,6 @@ typedef struct trGlobals_s {
 struct glconfigExt_t
 {
 	glconfig_t *glConfig;
-	qboolean	doGammaCorrectionWithShaders;
 	qboolean	doStencilShadowsInOneDrawcall;
 	const char	*originalExtensionString;
 };
@@ -2594,7 +2593,6 @@ textureMode_t *GetTextureMode( const char *name );
 qboolean	R_GetModeInfo( int *width, int *height, int mode );
 
 void		R_SetColorMappings( void );
-void		R_GammaCorrect( byte *buffer, int bufSize );
 void		R_Set2DRatio( void );
 
 // Raw pixels for code outside the renderer: single-player's save-game thumbnail

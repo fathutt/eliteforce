@@ -1130,8 +1130,12 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 			height = 1;
 	}
 
-	if (!(image->flags & IMGFLAG_NOLIGHTSCALE)) {
-		R_LightScaleTexture(mip_buffer, scaled_width, scaled_height, mipmap ? qfalse : qtrue);
+	// Mipmapped only, which is the same split it always made and is now
+	// visible: the argument used to be "only_gamma", and passing it for a
+	// texture without mip levels selected a branch that did nothing. World art
+	// is mipmapped and gets r_intensity; interface art is not and does not.
+	if (mipmap && !(image->flags & IMGFLAG_NOLIGHTSCALE)) {
+		R_LightScaleTexture(mip_buffer, scaled_width, scaled_height);
 	}
 
 	if (compressed) {

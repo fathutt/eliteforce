@@ -510,10 +510,6 @@ void RE_GetScreenShot( byte *buffer, int w, int h )
 	byte *source = RB_ReadPixels( 0, 0, glConfig.vidWidth, glConfig.vidHeight, &offset, &padlen, 0 );
 	memcount = (size_t)( glConfig.vidWidth * 3 + padlen ) * glConfig.vidHeight;
 
-	if ( glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders ) {
-		R_GammaCorrect( source + offset, (int)memcount );
-	}
-
 	const float xScale = glConfig.vidWidth / ( 4.0f * w );
 	const float yScale = glConfig.vidHeight / ( 3.0f * h );
 
@@ -593,10 +589,6 @@ void R_TakeScreenshot( int x, int y, int width, int height, char *fileName ) {
 
 	memcount = linelen * height;
 
-	// gamma correct
-	if(glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders)
-		R_GammaCorrect(allbuf + offset, memcount);
-
 	FS_WriteFile(fileName, buffer, memcount + 18);
 
 	R_Hunk_FreeTempMemory(allbuf);
@@ -629,10 +621,6 @@ void R_TakeScreenshotJPEG( int x, int y, int width, int height, char *fileName )
 
 	buffer = RB_ReadPixels(x, y, width, height, &offset, &padlen, 0);
 	memcount = (width * 3 + padlen) * height;
-
-	// gamma correct
-	if(glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders)
-		R_GammaCorrect(buffer + offset, memcount);
 
 	RE_SaveJPG(fileName, r_screenshotJpegQuality->integer, width, height, buffer + offset, padlen);
 	R_Hunk_FreeTempMemory(buffer);
@@ -707,11 +695,6 @@ static void R_LevelShot( void ) {
 			dst[1] = g / 12;
 			dst[2] = r / 12;
 		}
-	}
-
-	// gamma correct
-	if ( ( tr.overbrightBits > 0 ) && glConfig.deviceSupportsGamma && !glConfigExt.doGammaCorrectionWithShaders ) {
-		R_GammaCorrect( buffer + 18, LEVELSHOTSIZE * LEVELSHOTSIZE * 3 );
 	}
 
 	FS_WriteFile( checkname, buffer, LEVELSHOTSIZE * LEVELSHOTSIZE*3 + 18 );

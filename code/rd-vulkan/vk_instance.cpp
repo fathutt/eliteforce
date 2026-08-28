@@ -28,7 +28,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "rd-common/tr_public.h"
 
 unsigned char s_intensitytable[256];
-unsigned char s_gammatable[256];
 unsigned char s_gammatable_linear[256];
 
 // Vulkan API functions used by the renderer.

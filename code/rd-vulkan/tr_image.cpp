@@ -28,20 +28,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <map>
 
-/*
-** R_GammaCorrect
-*/
-void R_GammaCorrect( byte *buffer, int bufSize ) {
-	int i;
-
-	if ( vk.capture.image != VK_NULL_HANDLE )
-		return;
-
-	for ( i = 0; i < bufSize; i++ ) {
-		buffer[i] = s_gammatable[buffer[i]];
-	}
-}
-
 // makeup a nice clean, consistant name to query for and file under, for map<> usage...
 //
 char *GenerateImageMappingName( const char *name )

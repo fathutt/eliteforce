@@ -55,9 +55,6 @@
 124511 shared/win32/icons/jkx.ico
 134428 shared/win32/icons/jkx_jo.ico
 1702 shared/win32/icons/license.txt
-1334 tools/ci/badbsp-baseline.txt
-2167 tools/ci/layering-baseline.txt
-573 tools/ci/strings-baseline.txt
 25 tools/verify/fixtures/base/default.cfg
 4192 tools/verify/fixtures/base/ext_data/NPCs.cfg
 4200 tools/verify/fixtures/base/ext_data/npcs/jkx.npc

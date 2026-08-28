@@ -23,13 +23,34 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 
+// THE GAMMA TABLE IS GONE, AND WITH IT THE LAST OF THE HARDWARE-RAMP RENDERER.
+//
+// s_gammatable held pow( i/255, 1/r_gamma ) shifted left by the overbright
+// bits, and it was applied to TEXELS at upload. That is what a renderer does
+// when the display's gamma ramp is the only tool it has: bake the correction
+// into the art, or set the ramp and let the desktop do it.
+//
+// This one has neither problem. r_gamma is a specialization constant in
+// gamma.frag, applied to the finished frame on the way to the swapchain, and
+// the overbright multiply is folded into the tone curve's exposure. Every one
+// of the three places that read s_gammatable was already unreachable:
+//
+//   R_LightScaleTexture       guarded by !deviceSupportsGamma && !vk.fboActive
+//   vk_set_light_params       the same guard
+//   R_GammaCorrect            returns early when there is a capture image
+//
+// vk.fboActive is set to qtrue at startup and never set to anything else, so
+// the first two were dead the day this renderer was transplanted. The third
+// became dead when the capture image stopped being conditional on
+// r_ext_supersample - see vk_attachments.cpp - because a screenshot now comes
+// out of a pass that has already done the encode.
+//
+// What is left is the intensity table, which is live, and setting the hardware
+// ramp to identity, which is the correct thing to do when the correction is in
+// the shader: it stops a ramp somebody else left behind from applying twice.
 void R_SetColorMappings( void)
 {
     int		i, j;
-    int		inf;
-    int		shift = 0;
-    float   g;
-    qboolean applyGamma;
 
     if ( !tr.inited ) {
         // it may be called from window handling functions where gamma flags is now yet known/set
@@ -40,19 +61,10 @@ void R_SetColorMappings( void)
     // negative value will force gamma in windowed mode
     tr.overbrightBits = abs(r_overBrightBits->integer);
 
-
-	// never overbright in windowed mode
-	if ( !glConfig.deviceSupportsGamma && !vk.fboActive ) {
-		tr.overbrightBits = 0; // need hardware gamma for overbright
-		applyGamma = qfalse;
-	} else {
-		applyGamma = qtrue;
-	}	
-
     // clear
     for (i = 0; i < 255; i++)
     {
-        s_intensitytable[i] = s_gammatable[i] = i;
+        s_intensitytable[i] = i;
     }
 
     // allow 2 overbright bits in 24 bit, but only 1 in 16 bit
@@ -81,27 +93,6 @@ void R_SetColorMappings( void)
         Cvar_Set("r_gamma", "3.0");
     }
 
-    g = r_gamma->value;
-
-    shift = tr.overbrightBits;
-
-    for (i = 0; i < ARRAY_LEN(s_gammatable); i++) {
-        if (g == 1.0f) {
-            inf = i;
-        }
-        else {
-            inf = 255 * pow(i / 255.0f, 1.0f / g) + 0.5f;
-        }
-        inf <<= shift;
-        if (inf < 0) {
-            inf = 0;
-        }
-        else if (inf > 255) {
-            inf = 255;
-        }
-        s_gammatable[i] = inf;
-    }
-
     for (i = 0; i < ARRAY_LEN(s_intensitytable); i++)
     {
         j = i * r_intensity->value;
@@ -111,6 +102,10 @@ void R_SetColorMappings( void)
         s_intensitytable[i] = j;
     }
 
+    // An IDENTITY ramp, and it is not a leftover. The gamma correction is in
+    // gamma.frag now, so a hardware ramp of any other shape would apply a
+    // second one on top of it - including one this process did not set, left
+    // by whatever ran before.
     if (glConfig.deviceSupportsGamma)
         WIN_SetGamma(&glConfig, s_gammatable_linear, s_gammatable_linear, s_gammatable_linear);
 }
@@ -119,60 +114,37 @@ void R_SetColorMappings( void)
 ================
 R_LightScaleTexture
 
-Scale up the pixel values in a texture to increase the
-lighting range
+r_intensity, baked into the pixels.
+
+The only_gamma argument is gone with the gamma table - see above - and so is
+the branch it selected, which did nothing. What is left is one multiply, and
+the caller decides whether a texture gets it: mipmapped textures do, which is
+to say world art, and interface art does not.
+
+Worth writing down and not fixing here: a multiply baked into eight-bit texels
+CLIPS, and what it is multiplying is an ALBEDO - a ratio, not a level. There is
+no such thing as a surface that reflects more light than falls on it, and
+r_intensity above one asks for exactly that, destroying the top of the range on
+the way. It defaults to one and is clamped so it cannot go below, so today it
+does nothing at all. Its own backlog row.
 ================
 */
-void R_LightScaleTexture( byte *in, int inwidth, int inheight, qboolean only_gamma )
+void R_LightScaleTexture( byte *in, int inwidth, int inheight )
 {
+    int		i, c;
+    byte    *p;
+
     if (in == NULL)
         return;
 
-    if (only_gamma)
+    p = (byte*)in;
+    c = inwidth * inheight;
+
+    for (i = 0; i < c; i++, p += 4)
     {
-        if (!glConfig.deviceSupportsGamma && !vk.fboActive)
-        {
-            int		i, c;
-            byte    *p;
-
-            p = (byte*)in;
-
-            c = inwidth * inheight;
-            for (i = 0; i < c; i++, p += 4)
-            {
-                p[0] = s_gammatable[p[0]];
-                p[1] = s_gammatable[p[1]];
-                p[2] = s_gammatable[p[2]];
-            }
-        }
-    }
-    else
-    {
-        int		i, c;
-        byte    *p;
-
-        p = (byte*)in;
-
-        c = inwidth * inheight;
-
-        if (glConfig.deviceSupportsGamma || vk.fboActive)
-        {
-            for (i = 0; i < c; i++, p += 4)
-            {
-                p[0] = s_intensitytable[p[0]];
-                p[1] = s_intensitytable[p[1]];
-                p[2] = s_intensitytable[p[2]];
-            }
-        }
-        else
-        {
-            for (i = 0; i < c; i++, p += 4)
-            {
-                p[0] = s_gammatable[s_intensitytable[p[0]]];
-                p[1] = s_gammatable[s_intensitytable[p[1]]];
-                p[2] = s_gammatable[s_intensitytable[p[2]]];
-            }
-        }
+        p[0] = s_intensitytable[p[0]];
+        p[1] = s_intensitytable[p[1]];
+        p[2] = s_intensitytable[p[2]];
     }
 }
 

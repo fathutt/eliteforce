@@ -707,7 +707,6 @@ extern int vkSamples;
 extern int vkMaxSamples;
 
 extern unsigned char s_intensitytable[256];
-extern unsigned char s_gammatable[256];
 extern unsigned char s_gammatable_linear[256];
 
 // Vk_World contains vulkan resources/state requested by the game code.
@@ -1813,7 +1812,7 @@ uint32_t	vk_append_uniform( const void *uniform, size_t size, uint32_t min_offse
 
 // image process
 void		R_SetColorMappings( void );
-void		R_LightScaleTexture( byte *in, int inwidth, int inheight, qboolean only_gamma );
+void		R_LightScaleTexture( byte *in, int inwidth, int inheight );
 void		ResampleTexture( unsigned *in, int inwidth, int inheight, unsigned *out, int outwidth, int outheight );
 byte		*R_ResampleRowScratch( size_t size );
 void		R_BlendOverTexture( unsigned char *data, const uint32_t pixelCount, const uint32_t l );

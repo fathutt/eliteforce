@@ -88,6 +88,16 @@ SOURCE_NAMES = {
 # when it is updated, and that diff is read.
 SKIP_PREFIXES = ("third_party/",)
 
+# The baselines this and the other checks keep, which cannot be listed here.
+#
+# This file's own size changes every time it is rewritten, so listing it makes
+# a check that can never pass twice: --update writes a new size, and the file
+# it wrote it into is now a different size again. The other baselines are the
+# same shape - generated inputs to the checks beside them - and they are not
+# somewhere retail could hide, because they are line-oriented text that a check
+# parses and would refuse.
+SKIP_SUFFIXES = ("-baseline.txt",)
+
 # Extensions that are never legitimate in this tree under any name.
 #
 # A pk3 is the retail archive format. The bench builds pk3 files at run time -
@@ -133,7 +143,7 @@ def data_files():
     """Everything tracked that is not source, with its size, sorted."""
     out = []
     for path in tracked_files():
-        if path.startswith(SKIP_PREFIXES):
+        if path.startswith(SKIP_PREFIXES) or path.endswith(SKIP_SUFFIXES):
             continue
         if is_source(path):
             continue
