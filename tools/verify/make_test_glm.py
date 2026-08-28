@@ -132,6 +132,81 @@ def tag_triangles():
 # is drawn turned half a circle.
 UPRIGHT = False
 
+# A CROSS OF TWO QUADS INSTEAD OF ONE, for the lanes that turn the camera round
+# it.
+#
+# One quad has an angle at which it is exactly edge-on and draws nothing, and a
+# lane that photographs a turn walks through that angle every time. The turn
+# lane pays for it twice over: it takes the same turn in two modes and compares
+# them, and the two modes reach the edge-on angle at DIFFERENT moments - because
+# the whole point of what it measures is that the body's yaw lags the view's -
+# so the windows where the model is visible do not line up. Measured, one pair
+# of ten had it in both.
+#
+# Two quads at right angles have no such angle: whatever the yaw, at least one
+# of them is within forty-five degrees of face-on. Each is wound both ways, so
+# there is no direction it is a back face from either - which matters here and
+# nowhere else in this file, because nothing else walks all the way round a
+# model.
+CROSS = False
+
+
+def cross_vertices():
+    """Eight corners: two quads at right angles, both standing up.
+
+    One in the model's XZ plane and one in its YZ plane. Normals point at -Y and
+    -X, which is nothing but a convention here: every model this generator
+    writes is rgbGen const, so no lighting term reads them.
+    """
+    out = b""
+    packed = (0 << WEIGHT_COUNT_SHIFT)
+    packed |= 0x300
+
+    # AN L RATHER THAN A PLUS, and the difference is the whole point.
+    #
+    # A cross centred on the model's own axis is very nearly symmetric about it,
+    # so turning the model barely moves where its pixels average out - and where
+    # they average out is what the turn lane measures. Measured on a centred
+    # cross: always visible, and the two modes came out 0.018 of the frame
+    # apart against a floor of 0.05, which is the check correctly saying that
+    # nothing moved.
+    #
+    # The second quad is offset to one side instead, so the shape has a front
+    # and a side rather than an axis. Its centre of area sits off the bone, and
+    # a model that turns carries it round with itself.
+    for normal, place in (
+            ( (0.0, -1.0, 0.0), lambda a, b: (a, 0.0, b) ),
+            ( (-1.0, 0.0, 0.0), lambda a, b: (0.0, a + HALF, b) ) ):
+        for a, b in ((-HALF, -HALF), (HALF, -HALF), (HALF, HALF), (-HALF, HALF)):
+            out += struct.pack("<3f", *normal)
+            out += struct.pack("<3f", *place( a, b ))
+            out += struct.pack("<I", packed)
+            out += bytes([0xFF, 0, 0, 0])
+    return out
+
+
+def cross_texcoords():
+    out = b""
+    for _ in range(2):
+        for s, t in ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)):
+            out += struct.pack("<2f", s, t)
+    return out
+
+
+def cross_triangles():
+    """Eight triangles: two per quad, and each quad wound both ways.
+
+    Front faces only would leave the model invisible from behind, which is half
+    of a turn.
+    """
+    out = b""
+    for base in (0, 4):
+        out += struct.pack("<6i", base + 0, base + 1, base + 2,
+                                  base + 0, base + 2, base + 3)
+        out += struct.pack("<6i", base + 0, base + 2, base + 1,
+                                  base + 0, base + 3, base + 2)
+    return out
+
 
 def vertices():
     """Four corners of a quad, all on bone 0.
@@ -245,7 +320,9 @@ def build(surface="body", shader="jkx/smoke",
                 tag_triangles(), tag_vertices(), tag_texcoords(), 3, 1)
         else:
             tris, verts, sts, num_verts, num_tris = (
-                triangles(), vertices(), texcoords(), 4, 2)
+                (cross_triangles(), cross_vertices(), cross_texcoords(), 8, 8)
+                if CROSS else
+                (triangles(), vertices(), texcoords(), 4, 2) )
 
         ofs_triangles = surface_header_size
         ofs_verts = ofs_triangles + len(tris)
@@ -300,7 +377,34 @@ def check():
     # With a tag, so that the multi-surface arithmetic is what gets checked. One
     # surface hides every mistake in it: the hierarchy walk never steps and the
     # LOD offset array has one entry.
+    #
+    # And BOTH SHAPES, because the offsets in a surface are computed from the
+    # sizes of its three blocks and the cross has different ones - eight
+    # vertices and eight triangles against four and two. A self-test that only
+    # ever writes the quad is a self-test that cannot see an arithmetic mistake
+    # in the shape nobody checked.
+    global CROSS
+
     tags = ("*flash",)
+    failures = []
+
+    was_cross = CROSS
+    for CROSS in ( False, True ):
+        globals()["CROSS"] = CROSS
+        failures += check_one( tags )
+    globals()["CROSS"] = was_cross
+
+    if failures:
+        for line in failures:
+            print("  %s" % line, file=sys.stderr)
+        print("make_test_glm.py: %d problem(s)" % len(failures), file=sys.stderr)
+        return 1
+
+    print("test model: both shapes, offsets and hierarchy check out")
+    return 0
+
+
+def check_one( tags ):
     data = build(tags=tags)
     failures = []
 
@@ -366,15 +470,11 @@ def check():
             failures.append("surface %d ofsHeader is %d from %d, which is not "
                             "the file header" % (i, ofs_header, surf_at))
 
-    for f in failures:
-        print("error: %s" % f, file=sys.stderr)
-    if failures:
-        return 1
-
-    print("test model: %d bytes, %d surface(s) (%s), %d LOD(s), %d bone, "
-          "animation '%s'" % (len(data), num_surfaces, ", ".join(names),
+    print("test model: %s, %d bytes, %d surface(s) (%s), %d LOD(s), %d bone, "
+          "animation '%s'" % ("cross" if CROSS else "quad", len(data),
+                              num_surfaces, ", ".join(names),
                               num_lods, num_bones, DEFAULT_GLA_NAME))
-    return 0
+    return failures
 
 
 def main(argv):
@@ -412,6 +512,10 @@ def main(argv):
             global UPRIGHT
             UPRIGHT = True
             i += 1
+        elif args[i] == "--cross":
+            global CROSS
+            CROSS = True
+            i += 1
         elif path is None:
             path = args[i]
             i += 1
@@ -420,7 +524,7 @@ def main(argv):
             return 2
 
     if path is None:
-        print("usage: %s <out.glm> [--shader NAME] [--surface NAME] [--upright]" % argv[0],
+        print("usage: %s <out.glm> [--shader NAME] [--surface NAME] [--upright] [--cross]" % argv[0],
               file=sys.stderr)
         return 2
 

@@ -2992,10 +2992,25 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
     # cg_thirdPersonRange from 55 to 200 moves the view by twenty-two thousand
     # pixels, so the camera is behind him exactly as asked. There is simply
     # nobody there.
+    # AND A CHARACTER THAT IS NEVER EDGE-ON, which the shared model is.
+    #
+    # The fixture's model is one quad, so there is an angle at which it draws
+    # nothing at all - and a lane that turns the camera all the way round walks
+    # through that angle every time. This one pays for it twice over: it takes
+    # the same turn in two modes and compares them, and the two modes reach the
+    # edge-on angle at DIFFERENT moments, because the body's yaw lagging the
+    # view's is the whole of what it measures. Measured, one pair of ten had the
+    # model in both, and the check that wants two said so.
+    #
+    # --cross writes two quads at right angles, each wound both ways, so no yaw
+    # leaves it invisible and no direction is a back face. Written here rather
+    # than by stripping the shared model, because the shared model is
+    # photographed by half a dozen other lanes and its shape is in their
+    # numbers.
     mkdir -p "$RUN/base/models/players/jkxturn"
-    python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/jkx/model.glm" \
-        "$RUN/base/models/players/jkxturn/model.glm" >/dev/null
+    python3 "$HERE/make_test_glm.py" \
+        "$RUN/base/models/players/jkxturn/model.glm" \
+        --cross --shader jkx/skin_body >/dev/null
     printf '// The only place this model has any textures at all.\nbody,jkx/skin_body\n' \
         > "$RUN/base/models/players/jkxturn/model_default.skin"
     JKX_SMOKE_CHAR=jkxturn
