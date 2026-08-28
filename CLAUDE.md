@@ -43,10 +43,17 @@ folder and say what is in it.
 
 ## Never edit while a run is going
 
-`tools/verify/smoke_headless.sh` and `tools/ci/local.sh` must not be edited
-while a sweep or a lane is running. It has cost two sweeps: half the lanes ran
-against one version of a check and half against another, and the report was a
-list of failures that did not exist.
+**While a run is going, no file that run executes is touched.** Not
+`tools/verify/smoke_headless.sh`, not `tools/ci/local.sh`, not the script that
+launched the sweep, not a checker one of the lanes calls.
+
+The narrow form of this rule - naming two files - was in this document and was
+broken anyway, on the same day it was written, because the file being edited
+was not one of the two named. That is what a rule stated too narrowly does: it
+gets obeyed to the letter and the cost arrives anyway. It has cost two sweeps
+now, each in the same shape - half the lanes measured against one version of a
+check and half against another, and the report was a list of failures that did
+not exist, which is worse than no report.
 
 ## What must never enter the repository
 
