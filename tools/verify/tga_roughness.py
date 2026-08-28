@@ -25,6 +25,25 @@ import os
 import struct
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
+
+# --light: HOW MUCH THE LIGHT CHANGES FROM PIXEL TO PIXEL, not how much the
+# level does. A surface whose wave field is unchanged reads as rougher or
+# smoother purely by where the tone curve puts it, because the curve is steep in
+# the darks and flat in the brights - the same slope in light is worth many
+# levels down there and few up here. Measured on the water lane: 1.741 in levels
+# against a band of 0.80..1.45 that was set before there was a curve.
+_LIGHT = None
+
+
+def light_of(level):
+    global _LIGHT
+    if _LIGHT is None:
+        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
+    return _LIGHT[level]
+
 
 def read(path):
     with open(path, "rb") as handle:
@@ -54,9 +73,16 @@ def read(path):
     return width, height, pixel
 
 
-def roughness(path, box):
+def roughness(path, box, in_light=False):
     x0, y0, x1, y1 = box
-    width, height, pixel = read(path)
+    width, height, raw = read(path)
+
+    if in_light:
+        def pixel(x, y):
+            c = raw(x, y)
+            return (light_of(c[0]), light_of(c[1]), light_of(c[2]))
+    else:
+        pixel = raw
 
     left, right = int(x0 * width), int(x1 * width)
     top, bottom = int(y0 * height), int(y1 * height)
@@ -150,7 +176,7 @@ def main(argv):
         return selftest()
 
     if len(argv) < 3:
-        print("usage: %s <shot.tga> x0,y0,x1,y1 [--max N] [--min N]" % argv[0],
+        print("usage: %s <shot.tga> x0,y0,x1,y1 [--max N] [--min N] [--light]" % argv[0],
               file=sys.stderr)
         return 2
 
@@ -158,7 +184,8 @@ def main(argv):
     box = tuple(float(v) for v in argv[2].split(","))
 
     ceiling = floor = None
-    rest = argv[3:]
+    in_light = "--light" in argv
+    rest = [a for a in argv[3:] if a != "--light"]
 
     while rest:
         if rest[0] == "--max":
@@ -169,7 +196,7 @@ def main(argv):
             print("unknown argument %r" % rest[0], file=sys.stderr)
             return 2
 
-    value, pairs = roughness(path, box)
+    value, pairs = roughness(path, box, in_light)
 
     print("%s %s: roughness %.3f over %d pair(s)"
           % (os.path.basename(path), argv[2], value, pairs))

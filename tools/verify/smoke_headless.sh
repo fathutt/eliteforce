@@ -1081,9 +1081,25 @@ fi
 # lanes whose floor has an additive light beam graded across it; see the note
 # beside the check itself.
 FLOOR_QUANTISE=8
-if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
-    FLOOR_QUANTISE=64
-fi
+case "1" in
+    "${JKX_SMOKE_LIGHTVOLUME:-0}"|"${JKX_SMOKE_TONEMAP:-0}"|"${JKX_SMOKE_WATER:-0}"\
+        |"${JKX_SMOKE_WATERSTAGES:-0}"|"${JKX_SMOKE_WATERSKY:-0}"\
+        |"${JKX_SMOKE_WATERMIRROR:-0}"|"${JKX_SMOKE_WATERSOFTOFF:-0}"\
+        |"${JKX_SMOKE_WATERFALL:-0}"|"${JKX_SMOKE_WATERSTEEP:-0}"\
+        |"${JKX_SMOKE_SCENE:-0}")
+        # Every lane in this list puts SOMETHING OVER THE FLOOR - a light beam
+        # in two of them, a pool of water in the rest - and the two are the same
+        # problem in the same place. What is over the floor grades it, and a
+        # curve is precisely what stops a graded overlay from saturating into
+        # one flat value: where the beam or the water used to push every pixel
+        # it touched to 255, the same value as the floor beside it, it now
+        # leaves a dozen values in between. At a bucket of eight that one
+        # surface counts as a dozen colours and its dominance falls from 0.75 to
+        # 0.52; at 64 the grading is one bucket again. Nothing about the floor
+        # changed in either case.
+        FLOOR_QUANTISE=64
+        ;;
+esac
 
 # One over pi, three channels, through the pipeline - see the note beside the
 # check for where the value comes from and tone() for what happens to it after.
@@ -2532,6 +2548,14 @@ fi
 # of the screen with a backdrop, so there is no unlit void to blacken. A white
 # disc over a bright backdrop differs from it by 23 levels and by 153 of light.
 # See tone.py and the note over --light in tga_diff_where.py.
+#
+# The ceiling went from 4600 to 5600 with it, and that is the same effect from
+# the other side: a disc has an antialiased rim, and a rim pixel that is a
+# quarter of the way from the backdrop to white is under 40 LEVELS different
+# and well over 40 of LIGHT. So the count now includes the edge it always
+# should have. Measured: 4931 where the same frame counted 3900 in levels. The
+# floor stays at 2800 - it is there to catch a disc that is not drawn, and
+# nothing about that changed.
 #
 # Two consecutive frames from a standing position is the same construction the
 # fog stage uses, and the wait is what makes it stable: the shot is queued and
@@ -10719,7 +10743,7 @@ if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
         # brighter by eight is a MAXIMUM of minus eight. Written out because
         # --min -8 reads as though it asked for exactly this and does not.
         if ! python3 "$HERE/tga_mean_delta.py" "$OFF" "$ON" \
-                0.85,0.30,0.95,0.40 r --max -8; then
+                0.85,0.30,0.95,0.40 r --light --max -8; then
             report "the goggles did not put red into the scene, so the amber fog \
 never reached the frame"
         fi
@@ -11180,13 +11204,13 @@ if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
         report "the texture-coordinate squares were not photographed three \
 times, so nothing here was checked"
     elif ! python3 "$HERE/tga_colour_change.py" "$first" "$later" "$later2" \
-            --min-pixels 500 \
-            --same 0,255,128 \
-            --move 0,128,255:4 \
-            --move 128,0,255:4 \
-            --differ 0,200,100:20 \
-            --same 100,0,200:4 \
-            --unlike 100,0,200=0,255,128; then
+            --min-pixels 500 --tol 1 \
+            --same "$( tone_tex 0,255,128 )" \
+            --move "$( tone_tex 0,128,255 ):4" \
+            --move "$( tone_tex 128,0,255 ):4" \
+            --differ "$( tone_tex 0,200,100 ):20" \
+            --same "$( tone_tex 100,0,200 ):4" \
+            --unlike "$( tone_tex 100,0,200 )=$( tone_tex 0,255,128 )"; then
         report "a tcMod did not do what it says; the line above names the \
 colour, and the table above this check says which keyword owns it"
     fi
@@ -11208,10 +11232,10 @@ if [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
         report "the deform squares were not photographed three times, so \
 nothing here was checked"
     elif ! python3 "$HERE/tga_colour_change.py" "$first" "$later" "$later2" \
-            --min-pixels 500 \
-            --same "$( tone_ui 0,255,102 )" \
-            --differ 0,102,255:100 \
-            --move 102,0,255:20; then
+            --min-pixels 500 --tol 2 \
+            --same "$( tone 0,255,102 )" \
+            --differ "$( tone 0,102,255 ):100" \
+            --move "$( tone 102,0,255 ):20"; then
         report "a deformVertexes did not do what it says; the line above names \
 the colour and jkx_smoke.shader says which keyword owns it"
     fi
@@ -11226,7 +11250,7 @@ the colour and jkx_smoke.shader says which keyword owns it"
     # affected, and it was affected completely - st.x scales the phase, so the
     # displacement was whatever the register held and the square left the frame.
     if ! python3 "$HERE/tga_colour_change.py" "$first" "$later" "$later2" \
-            --differ 0,204,102:20; then
+            --tol 2 --differ "$( tone 0,204,102 ):20"; then
         report "deformVertexes bulge did not move the square it owns; the phase \
 comes from the vertex's own texture coordinate, so a bulge that does nothing \
 means the vertex shader is not being given one"
@@ -11513,7 +11537,7 @@ if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
         # is nearly the whole frame. The lower bound is deliberately small: an
         # additive grey streak over a white floor changes nothing, and most of
         # the bottom of this frame is white floor.
-        if ! python3 "$HERE/tga_diff_where.py" "$dry" "$rain" "0.0,0.0,1.0,1.0" 400 400000; then
+        if ! python3 "$HERE/tga_diff_where.py" "$dry" "$rain" "0.0,0.0,1.0,1.0" 400 400000 --light; then
             report "the frame with rain in it is the same picture as the one without. The count above says particles were drawn, so this is the half between the draw call and the screen: the pipeline, the blend mode, or the texture"
         fi
 
@@ -12810,8 +12834,14 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     # measures low too, and "not corrugated" and "not there" must not come back
     # as the same answer. jkx_liquid_flat, this pool with the normal turned off,
     # measures 0.307.
+    # --light, and the band is the band it always was. What this measures is how
+    # much the surface's LIGHT changes from one pixel to the next, which is a
+    # property of the wave field; how much the LEVEL changes is a property of
+    # where the tone curve happens to put that field. Measured with the curve
+    # on and read as levels: 1.741 against a ceiling of 1.45, on a wave field
+    # nothing had touched.
     if ! python3 "$HERE/tga_roughness.py" "$wave" 0.35,0.45,0.65,0.70 \
-            --max 1.45 --min 0.80; then
+            --light --max 1.45 --min 0.80; then
         report "the water surface is the wrong roughness per pixel. Above the \
 ceiling means the fine layers are pushing the normal as hard as the swell - the \
 spectrum is flat and the surface reads as corrugated iron. Below the floor means \
@@ -12850,13 +12880,31 @@ there is no wave field left at all."
     if [ -n "$missing" ]; then
         report "the pool was not photographed six times -$missing - so nothing here was checked"
     else
-        # The old path, and it is arithmetic three times over. Half alpha of
-        # ( 0.0 0.2 0.6 ) over the white stripe (255) is (128, 153, 204), over
-        # the dark one (16) it is (8, 33, 84), and over the grey room beyond the
-        # floor (191) it is (96, 121, 172). Three different backgrounds under one
-        # surface in one frame: the pool is there, it is blending, and it is
-        # blending against what is actually behind each pixel.
-        for want in "128,153,204:15000" "8,33,84:3000" "96,121,172:20000"; do
+        # The old path, and it is arithmetic three times over - but the
+        # arithmetic is now done IN LIGHT, which is where a blend belongs and
+        # where this one actually happens.
+        #
+        # Half alpha of ( 0.0 0.2 0.6 ) over three different backgrounds, each
+        # taken as the quantity of light behind that pixel:
+        #
+        #   the white stripe   a texel of 255, which the sampler linearises to
+        #                      1.0        -> 0.5,     0.6,     0.8
+        #   the dark stripe    a texel of 16, which linearises to 0.0052 - and
+        #                      NOT to 0.0627, which is what the same byte was
+        #                      worth before there was a decode
+        #                      -> 0.00259, 0.10259, 0.30259
+        #   the room beyond    the renderer's marker grey, which is 0.75 of
+        #                      light by construction rather than a texel at all
+        #                      -> 0.375,   0.475,   0.675
+        #
+        # Three different backgrounds under one surface in one frame: the pool
+        # is there, it is blending, and it is blending against what is actually
+        # behind each pixel. tone_light turns each composite into the level it
+        # has to be on the screen; all three were predicted before this run and
+        # all three are in the frame to the byte.
+        for want in "$( tone_light 0.5,0.6,0.8 ):15000" \
+                    "$( tone_light 0.00259,0.10259,0.30259 ):3000" \
+                    "$( tone_light 0.375,0.475,0.675 ):20000"; do
             if ! python3 "$HERE/tga_has_colour.py" "$off" "$want"; then
                 report "with r_liquids 0 the pool is not the colour its blendFunc \
 says it should be over ${want%%:*}. A pool that is not drawn at all is the first \
@@ -13235,7 +13283,7 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
     if ! python3 "$HERE/tga_diff_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
-        "0.47,0.47,0.53,0.53" 2800 4600 \
+        "0.47,0.47,0.53,0.53" 2800 5600 \
         --light --crop 0.35,0.30,0.65,0.70; then
         report "the crosshair is not a centred disc"
     fi
@@ -13301,11 +13349,12 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
     else
         if ! python3 "$HERE/tga_diff_where.py" \
                 "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$vol" \
-                "0.0,0.0,1.0,1.0" 20000 600000; then
+                "0.0,0.0,1.0,1.0" 20000 600000 --light; then
             report "volumetric fog changed nothing at all"
         fi
 
-        if ! python3 "$HERE/tga_box_delta.py" "$vol" "$left" "$right" b --min 25; then
+        if ! python3 "$HERE/tga_box_delta.py" "$vol" "$left" "$right" b \
+            --light --min 25; then
             report "the fog is the same colour on both sides of a volume that is \
 bright on one side and dim on the other. That is what a march reading one cell \
 everywhere looks like: the transform from world position to texture coordinate, \

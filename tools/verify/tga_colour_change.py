@@ -74,7 +74,7 @@ def read_tga(path):
     return width, height, data, 18 + id_len, bpp // 8
 
 
-def centroid(path, colour):
+def centroid(path, colour, tol=0):
     """Where the colour is, in fractions of the frame, and how much of it.
 
     For the deforms that MOVE geometry rigidly. deformVertexes move translates a
@@ -89,7 +89,8 @@ def centroid(path, colour):
     sy = 0
     for p in range(width * height):
         base = off + p * stride
-        if data[base] == b and data[base + 1] == g and data[base + 2] == r:
+        if ( abs(data[base] - b) <= tol and abs(data[base + 1] - g) <= tol
+                and abs(data[base + 2] - r) <= tol ):
             n += 1
             sx += p % width
             sy += p // width
@@ -98,7 +99,7 @@ def centroid(path, colour):
     return sx / float(n * width), sy / float(n * height), n
 
 
-def count(path, colour):
+def count(path, colour, tol=0):
     width, height, data, off, stride = read_tga(path)
     r, g, b = colour
     n = 0
@@ -106,7 +107,8 @@ def count(path, colour):
         base = off + p * stride
         # Targa stores blue, green, red. Getting that backwards produces a
         # check that passes on the wrong colour, which is worth stating.
-        if data[base] == b and data[base + 1] == g and data[base + 2] == r:
+        if ( abs(data[base] - b) <= tol and abs(data[base + 1] - g) <= tol
+                and abs(data[base + 2] - r) <= tol ):
             n += 1
     return n
 
@@ -123,6 +125,7 @@ def main(argv):
         sys.stderr.write(__doc__)
         return 2
 
+    tol = 0
     frames = []
     i = 1
     while i < len(argv) and not argv[i].startswith("--"):
@@ -154,6 +157,16 @@ def main(argv):
             left, right = argv[i + 1].split("=")
             unlike.append((parse(left)[0], parse(right)[0]))
             i += 2
+        elif argv[i] == "--tol":
+            # A LEVEL OR TWO OF SLACK, and it is arithmetic rather than
+            # generosity. The colour a check names is worked out by tone.py in
+            # double precision; the renderer computes it in a half-float buffer
+            # and a float32 shader and writes it as a byte. Measured on the
+            # texture-coordinate lane: (0, 212, 116) predicted and (0, 212, 117)
+            # in the frame. The squares this lane tells apart are a hundred
+            # levels from each other, so two cannot confuse them.
+            tol = int(argv[i + 1])
+            i += 2
         elif argv[i] == "--min-pixels":
             min_pixels = int(argv[i + 1])
             i += 2
@@ -164,7 +177,7 @@ def main(argv):
     rc = 0
 
     for rgb, bound in differ + same:
-        counts = [count(f, rgb) for f in frames]
+        counts = [count(f, rgb, tol) for f in frames]
         a = counts[0]
         moved = max(counts) - min(counts)
         wanted_change = (rgb, bound) in differ
@@ -189,7 +202,7 @@ def main(argv):
             rc = 1
 
     for rgb, least in move:
-        places = [centroid(f, rgb) for f in frames]
+        places = [centroid(f, rgb, tol) for f in frames]
         if any(p[2] < max(min_pixels, 1) for p in places):
             print("  rgb(%d, %d, %d): not drawn in every frame - %s"
                   % (rgb + (", ".join(str(p[2]) for p in places),)))
@@ -208,8 +221,8 @@ def main(argv):
             rc = 1
 
     for left, right in unlike:
-        a = count(first, left)
-        b = count(first, right)
+        a = count(first, left, tol)
+        b = count(first, right, tol)
         print("  rgb(%d, %d, %d) %d against rgb(%d, %d, %d) %d in the first frame"
               % (left + (a,) + right + (b,)))
         if a == b:
