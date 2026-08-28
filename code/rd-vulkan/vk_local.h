@@ -248,6 +248,7 @@ typedef unsigned int uvec4_t[4];
 	1 +									/* refraction extract */ \
 	1 +									/* the scene, resolved */ \
 	1 +									/* the scene, multisampled */ \
+	2 +									/* the occlusion term and the blur of it */ \
 	1 +									/* the supersampled capture */ \
 	3 )									/* depth, plus the scene depth and colour copies */
 

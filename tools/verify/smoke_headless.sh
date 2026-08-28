@@ -814,7 +814,15 @@ INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
 # The occlusion lane's retail half did, and took its frames of the fixture
 # instead - the same white room the numbers already come from, with a retail
 # install mounted behind it and nothing of it on screen.
-if [ -n "${JKX_SMOKE_MAP:-}" ]; then
+#
+# THE KEY IS THE INSTALL AND NOT THE MAP NAME, and the first version of this got
+# that wrong in a way worth writing down. JKX_SMOKE_MAP names a map to load
+# instead of the fixture's, and two lanes use it to load ANOTHER FIXTURE MAP -
+# jkx_skin and jkx_script. Keyed on the name, the fixture stepped aside for them
+# too: the skin lane lost its characters and this whole list, and reported that
+# the skin map had no NPCs in it. What the fixture steps aside for is a retail
+# INSTALL, and what says one is mounted is fs_cdpath.
+if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     INMAP_STEP=()
 fi
 
@@ -1966,7 +1974,7 @@ fi
 # its author chose to be looked at from, which is a better viewpoint than any
 # coordinate this file could invent, and a coordinate invented here would be
 # inside a wall on the next map.
-if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_MAP:-}" ]; then
+if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     {
         echo "wait 60"
         echo "set cg_draw2d 0"
@@ -6483,7 +6491,7 @@ fi
 # own default. This is done at the end rather than by not generating them,
 # because the generation is spread over a dozen lanes and one directory removed
 # here cannot be forgotten in one of them.
-if [ -n "${JKX_SMOKE_MAP:-}" ]; then
+if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     rm -rf "$RUN/base/models/players"
 
     # AND THE ITEM AND WEAPON TABLES, for the same reason and with the same
@@ -6507,7 +6515,7 @@ if [ -n "${JKX_SMOKE_MAP:-}" ]; then
 fi
 
 CHAR_STEP=( +set g_char_model "${JKX_SMOKE_CHAR:-jkx}" )
-if [ -n "${JKX_SMOKE_MAP:-}" ] && [ -z "${JKX_SMOKE_CHAR:-}" ]; then
+if [ -n "${JKX_SMOKE_CDPATH:-}" ] && [ -z "${JKX_SMOKE_CHAR:-}" ]; then
     # kyle, because that is who the player is in both games and it is the model
     # every retail install has. The fixture's own name would register nothing
     # and the engine would fall back to model_default, which is the state the
@@ -7325,7 +7333,7 @@ three settings off and on again left a different picture"
 fi
 
 # AMBIENT OCCLUSION, and the number the whole technique rests on.
-if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_MAP:-}" ]; then
+if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     # The look, and what it can still say without a fixture behind it.
     #
     # Two statements survive onto any map at all, and they are worth having
@@ -7348,6 +7356,19 @@ which no room with a floor and a ceiling in it can be"
             0.1,0.1,0.9,0.9 l 250 256 --min 0.2; then
         report "the occlusion term is dark almost everywhere on a real map: the \
 march is finding horizons where the room is open"
+    fi
+
+    # AND IT REACHES THE FRAME HERE TOO, which is the one number in the retail
+    # half that is about the picture rather than about the term.
+    #
+    # It is a mean over the whole frame of a map this file knows nothing about,
+    # so the threshold is a floor and not a measurement: what it rules out is a
+    # term that is computed and multiplied into nothing, and that lands at
+    # exactly nought.
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_map_scene.tga" \
+            "$AO_SHOTS/jkx_ao_map_off.tga" 0.1,0.1,0.9,0.9 l --max -0.5; then
+        report "on a real map the frame with ambient occlusion on is no darker \
+than the frame with it off: the term is computed and never applied"
     fi
 
     echo "the term, for looking at: $AO_SHOTS/jkx_ao_map_term.tga"
@@ -7895,7 +7916,7 @@ HUD_SHOTS=()
 # room, and a retail run does not load it: everything after the named map stays
 # on the named map, which is the point of that run. See the note over
 # INMAP_STEP.
-if [ -z "${JKX_SMOKE_MAP:-}" ]; then
+if [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
     require 'Wrote screenshots/jkx_inmap.tga'
     require 'Server: jkx_room'
 fi
@@ -7965,7 +7986,12 @@ fi
 # that says "it worked" without saying how close it came is a ceiling nobody
 # notices approaching - and this one was reached from below, by two cvars.
 if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
-    require 'attachment(s), the pool holds 35'
+    # Thirty-seven since the occlusion term arrived: it takes one attachment
+    # and its blur takes another, and neither was in the count when they were
+    # written - which this lane found by the renderer refusing to start. The
+    # number is spelled out here on purpose, so that raising the ceiling is a
+    # change somebody had to make twice.
+    require 'attachment(s), the pool holds 37'
 fi
 
 # A DOCUMENT REACHED THE FRAME.
@@ -12533,7 +12559,7 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     elif [ "$(stat -c %s "$SAVE")" -lt 4096 ]; then
         report "the savegame is $(stat -c %s "$SAVE") bytes, too small to hold a level"
     fi
-elif [ -z "${JKX_SMOKE_MAP:-}" ]; then
+elif [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
     require 'Server: jkx_room2'
 fi
 # A world view with a head-up display over it has hundreds of distinct colours;
@@ -12543,7 +12569,7 @@ fi
 # On a retail map the shot is jkx_wiped, which is the same statement about the
 # same thing: that run never loads the fixture's second room, so there is no
 # jkx_inmap to count colours in.
-if [ -z "${JKX_SMOKE_MAP:-}" ]; then
+if [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
     SHOTS+=( "jkx_inmap 20" )
 else
     SHOTS+=( "jkx_wiped 20" )
@@ -12552,7 +12578,7 @@ fi
 # itself out of gfx/hud/* rather than through the two menus this fixture
 # provides, so those two fills are not in its frame and their absence says
 # nothing.
-if [ "$GAME_ID" = "ja" ] && [ -z "${JKX_SMOKE_MAP:-}" ]; then
+if [ "$GAME_ID" = "ja" ] && [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
     HUD_SHOTS=( jkx_inmap )
 fi
 
