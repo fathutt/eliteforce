@@ -12436,7 +12436,27 @@ fi
 # screen, and that is a deliberate trade rather than an oversight: the check is
 # about the crosshair, the console has its own check, and the frame-to-frame
 # stability of the fixture is smokerml's business.
+# AND NOT IN THE ONE LANE WHOSE SUBJECT IS GEOMETRY THAT MOVES.
+#
+# The note above already names it: a deforming surface at 613,473 was one of the
+# four things the stricter version found, and it is "the fixture doing exactly
+# what the lane asked it to do". What the note did not allow for is how MUCH:
+# the deform lane puts FOUR surfaces at the middle of the frame and every one of
+# them is moving on the clock, so the count comes back at five thousand one
+# hundred here and five thousand six hundred there - both over the ceiling, and
+# neither of them saying anything about the crosshair.
+#
+# The count cannot do its job in that lane. It asks "is the changed area the
+# size of a 72-pixel disc", and the answer is drowned by geometry that is
+# supposed to be changing - so the check does not apply, the same way the
+# broken-map check does not apply to a run pointed at another map. Not a
+# failure: a question that lane cannot be asked.
+#
+# What still covers it there is the lane's own four measurements - one per
+# deform, each a colour, a spread and a centroid - which are about the thing it
+# is for.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
+   && [ "${JKX_SMOKE_DEFORM:-0}" != "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
