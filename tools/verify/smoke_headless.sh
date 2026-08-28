@@ -5670,10 +5670,20 @@ fi
 
 if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     {
+        # THE THRESHOLD, WIDENED, AND BEFORE ANYTHING TOUCHES THE KEY.
+        #
+        # See the note over the five shots below for why: the hold is counted in
+        # real milliseconds - it is a duration a person is holding a key for -
+        # and this file counts frames. Four seconds is two hundred and forty
+        # frames at the thirty a second this bench asks for and still twelve at
+        # three, which is what makes both halves of this block hold on a machine
+        # that does not reach thirty.
+        echo "set cl_cinematicSkipHold 4000"
         echo "wait 40"
         echo "cam_enable"
         echo "wait 40"
-        # A quarter of the threshold, held and let go. Nothing may happen.
+        # Six frames, held and let go. Nothing may happen: six frames is six
+        # seconds even at one frame a second, and the threshold is four.
         echo "+moveup"
         echo "wait 6"
         echo "-moveup"
@@ -5688,12 +5698,41 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "screenshot_tga jkx_cut_idle"
         echo "wait 10"
         echo "+moveup"
-        # Part way through the hold, so the bar exists and is NOT full. Twelve
-        # frames at thirty a second is about four hundred milliseconds of an
-        # eight hundred millisecond threshold.
-        echo "wait 12"
+        # FIVE SHOTS ACROSS THE HOLD RATHER THAN ONE PLACED WHERE THE BAR WAS
+        # EXPECTED TO BE, and the threshold widened so that the hold is many
+        # frames wide on any machine.
+        #
+        # The hold is counted in cls.realtime - it is a duration a person is
+        # holding a key for, and it could not honestly be anything else - and
+        # "wait" counts FRAMES. One shot twelve frames in was four hundred
+        # milliseconds of eight hundred at the thirty frames a second this bench
+        # asks for, and on a machine that does not reach thirty it was past the
+        # end: the hold completed, the film ended, and the lane reported that no
+        # bar had ever appeared. Which was true, and not what it was asking.
+        #
+        # Four seconds instead of eight hundred milliseconds is two hundred and
+        # forty frames at thirty a second and still twelve at three, so shots at
+        # 4, 8, 16, 24 and 32 frames land inside the hold on any machine this
+        # will ever run on - and the check below wants ONE of them to show a
+        # partial bar rather than a particular one to.
+        #
+        # The tap above stays six frames. It was two hundred milliseconds of
+        # eight hundred before, and on a slow machine it was a skip.
+        echo "wait 4"
         echo "screenshot_tga jkx_cut_holding"
-        echo "wait 48"
+        echo "wait 4"
+        echo "screenshot_tga jkx_cut_holding_1"
+        echo "wait 8"
+        echo "screenshot_tga jkx_cut_holding_2"
+        echo "wait 8"
+        echo "screenshot_tga jkx_cut_holding_3"
+        echo "wait 8"
+        echo "screenshot_tga jkx_cut_holding_4"
+        # And past the end of it. The five shots above are thirty-two frames,
+        # which is one second at thirty a second and eleven at three - so a
+        # hundred more finishes a four-second hold on the fast machine and the
+        # slow one finished it before the last shot was taken.
+        echo "wait 100"
         echo "-moveup"
         echo "wait 40"
         echo "cam_disable"
@@ -9916,11 +9955,39 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     # the letterbox. --only-inside makes the claim the strong one: not "the
     # frame changed and some of it was here" but "everything that changed is
     # here", which fails if holding the key moved the camera or the scene.
+    # ONE OF THE FIVE, and not a particular one.
+    #
+    # Where in a four-second hold a given frame lands depends on how long that
+    # frame took, and the lane cannot know: the hold is a duration in real
+    # milliseconds and "wait" counts frames. One shot placed where the bar was
+    # expected to be was four hundred milliseconds of eight hundred at thirty
+    # frames a second, and past the end of the hold on a machine that did not
+    # reach thirty - so the film had ended, there was no bar, and the lane said
+    # so. Which was true, and not what it was asking.
+    #
+    # Five shots across the hold and any one of them will do. That is the same
+    # answer the shield lane arrived at for the same reason, and it is written
+    # up there: sixteen frames evenly spaced rather than three placed where the
+    # effect was expected to be.
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
-    if ! python3 "$HERE/tga_diff_where.py" \
-            "$SHOT_DIR/jkx_cut_idle.tga" "$SHOT_DIR/jkx_cut_holding.tga" \
-            0.36,0.90,0.64,1.0 200 --only-inside; then
-        report "nothing appeared at the bottom of the frame while the key was held, so the player has no way to know the hold is counting"
+    CUT_BAR=0
+    for cut_shot in jkx_cut_holding jkx_cut_holding_1 jkx_cut_holding_2 \
+                    jkx_cut_holding_3 jkx_cut_holding_4; do
+        [ -s "$SHOT_DIR/$cut_shot.tga" ] || continue
+
+        if python3 "$HERE/tga_diff_where.py" \
+                "$SHOT_DIR/jkx_cut_idle.tga" "$SHOT_DIR/$cut_shot.tga" \
+                0.36,0.90,0.64,1.0 200 --only-inside >/dev/null 2>&1; then
+            CUT_BAR=1
+            echo "  the hold indicator is in $cut_shot.tga"
+            break
+        fi
+    done
+
+    if [ "$CUT_BAR" -ne 1 ]; then
+        report "nothing appeared at the bottom of the frame in any of the five \
+frames taken while the key was held, so the player has no way to know the hold \
+is counting"
     fi
 
     TAP_LINE=$( grep -n "JKX CUTSCENE TAP DONE" "$RUN/run.log" | head -1 | cut -d: -f1 )
