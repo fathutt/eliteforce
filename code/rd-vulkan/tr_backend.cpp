@@ -309,7 +309,29 @@ static void RB_EndOpaqueSurfaces( void )
 	// moment: the opaque surfaces are down, the depth has just been made
 	// readable, and the transparent ones have not started. A pane of glass does
 	// not occlude what is behind it, so it belongs on this side of the break.
-	vk_ao();
+	//
+	// FOR THE VIEW THAT OWNS THE PICTURE, AND NOT FOR THE SKY BEHIND IT.
+	//
+	// The depth resolve above happens per view and should: a portal has its own
+	// transparent surfaces and they need its depth. The occlusion target is one
+	// image for the frame, so the LAST view to write it is the one the frame
+	// gets - and on a map with a portal sky that is the sky.
+	//
+	// What that looks like is not a subtle error. On yavin1 the term came back
+	// as a range of mountains: the same picture at every camera angle, in every
+	// room, at every radius, because it was the occlusion of Yavin's distant
+	// landscape sitting in the target while the corridor in front of the player
+	// was never computed at all. Six runs and four radii were spent reading it
+	// as a weak effect before the shader was made to output the DEPTH it reads
+	// and the depth came back as hills.
+	//
+	// A mirror is the same argument and is left alone for now: its view really
+	// does want occlusion inside it, and giving it one needs a target per view
+	// rather than a flag here.
+	if ( !( backEnd.refdef.rdflags & RDF_SKYBOXPORTAL )
+		&& backEnd.viewParms.portalView == PV_NONE ) {
+		vk_ao();
+	}
 
 	backEnd.softParticlesReady = qtrue;
 }

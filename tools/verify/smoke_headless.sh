@@ -6470,6 +6470,25 @@ fi
 # here cannot be forgotten in one of them.
 if [ -n "${JKX_SMOKE_MAP:-}" ]; then
     rm -rf "$RUN/base/models/players"
+
+    # AND THE ITEM AND WEAPON TABLES, for the same reason and with the same
+    # symptom one step further on.
+    #
+    # make_item_tables.py writes every weapon in the game pointing at the
+    # fixture's own model - one square standing in for a blaster - because the
+    # fixture has no weapon art and cgame refuses to start without a model for
+    # each. With the fixture's characters gone that stand-in is gone too, and
+    # cgame stops the level on the way in:
+    #
+    #   RE_RegisterModel: NULL name
+    #   ERROR: Couldn't find weapon model models/players/jkx/model.glm
+    #   DROPPED
+    #
+    # A retail install has its own tables and its own weapons; ours are in
+    # front of them only because fs_basepath is searched first. These two files
+    # are the only part of the fixture that is a SUBSTITUTE for retail data
+    # rather than an addition to it, so they are the only two that go.
+    rm -f "$RUN/base/ext_data/items.dat" "$RUN/base/ext_data/weapons.dat"
 fi
 
 CHAR_STEP=( +set g_char_model "${JKX_SMOKE_CHAR:-jkx}" )
@@ -7797,8 +7816,14 @@ if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
     SHOTS=( "jkx_smoke 2" "jkx_wiped 2" )
 fi
 HUD_SHOTS=()
-require 'Wrote screenshots/jkx_inmap.tga'
-require 'Server: jkx_room'
+# EXCEPT ON A MAP SOMEBODY ELSE MADE. These two are about the fixture's second
+# room, and a retail run does not load it: everything after the named map stays
+# on the named map, which is the point of that run. See the note over
+# INMAP_STEP.
+if [ -z "${JKX_SMOKE_MAP:-}" ]; then
+    require 'Wrote screenshots/jkx_inmap.tga'
+    require 'Server: jkx_room'
+fi
 
 # Inside the zone the wind is the zone's; outside it there is none. Both are
 # checked, because a query that ignored its argument would pass the first.
@@ -12433,18 +12458,26 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     elif [ "$(stat -c %s "$SAVE")" -lt 4096 ]; then
         report "the savegame is $(stat -c %s "$SAVE") bytes, too small to hold a level"
     fi
-else
+elif [ -z "${JKX_SMOKE_MAP:-}" ]; then
     require 'Server: jkx_room2'
 fi
 # A world view with a head-up display over it has hundreds of distinct colours;
 # two would mean the renderer presented the clear colour and cgame drew nothing,
 # which is what every failure on this path has looked like.
-SHOTS+=( "jkx_inmap 20" )
+#
+# On a retail map the shot is jkx_wiped, which is the same statement about the
+# same thing: that run never loads the fixture's second room, so there is no
+# jkx_inmap to count colours in.
+if [ -z "${JKX_SMOKE_MAP:-}" ]; then
+    SHOTS+=( "jkx_inmap 20" )
+else
+    SHOTS+=( "jkx_wiped 20" )
+fi
 # The colour check is Jedi Academy's. JK2's cgame draws its head-up display
 # itself out of gfx/hud/* rather than through the two menus this fixture
 # provides, so those two fills are not in its frame and their absence says
 # nothing.
-if [ "$GAME_ID" = "ja" ]; then
+if [ "$GAME_ID" = "ja" ] && [ -z "${JKX_SMOKE_MAP:-}" ]; then
     HUD_SHOTS=( jkx_inmap )
 fi
 
