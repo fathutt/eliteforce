@@ -804,6 +804,12 @@ void vk_update_attachment_descriptors( void ) {
 			info.imageView = vk.ao.image_view;
 			desc.dstSet = vk.ao.descriptor;
 			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
+
+			// And the blurred one, which is what everything after the blur
+			// reads: the pass that applies it and the debug view alike.
+			info.imageView = vk.aoBlur.image_view;
+			desc.dstSet = vk.aoBlur.descriptor;
+			vkUpdateDescriptorSets( vk.device, 1, &desc, 0, NULL );
 		}
 
 		// tone map. The blit sampler, because this is a full-screen quad landing
@@ -1074,6 +1080,7 @@ void vk_init_descriptors( void ) {
 		// turned on later. That has cost this renderer two crashes already; see
 		// the note beside the dynamic glow descriptors above.
 		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.ao.descriptor ) );
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &alloc, &vk.aoBlur.descriptor ) );
 
 #ifdef VK_PBR_BRDFLUT
 		if( vk.cubemapActive )

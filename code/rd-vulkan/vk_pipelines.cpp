@@ -1765,6 +1765,19 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             pipeline_name = "ambient occlusion pipeline";
             blend = qfalse;
             break;
+        case 12: // the occlusion term, averaged with its neighbours
+            //
+            // The SAME render pass as the pass above it and a different
+            // framebuffer, which is all a second target of the same format
+            // needs to be.
+            pipeline = &vk.ao_blur_pipeline;
+            fs_module = vk.shaders.ao_blur_fs;
+            renderpass = vk.render_pass.ao;
+            layout = vk.pipeline_layout_post_process;
+            samples = VK_SAMPLE_COUNT_1_BIT;
+            pipeline_name = "ambient occlusion blur pipeline";
+            blend = qfalse;
+            break;
         case 11: // the occlusion term, drawn instead of the frame
             //
             // Multisampled to match the framebuffer it writes into, exactly as
@@ -2670,6 +2683,7 @@ void vk_update_post_process_pipelines( void )
 
     if ( vk.aoActive ) {
         vk_create_post_process_pipeline( 10, glConfig.vidWidth, glConfig.vidHeight );
+        vk_create_post_process_pipeline( 12, glConfig.vidWidth, glConfig.vidHeight );
         vk_create_post_process_pipeline( 11, glConfig.vidWidth, glConfig.vidHeight );
     }
 
@@ -2738,6 +2752,11 @@ void vk_destroy_pipelines( qboolean reset )
     if ( vk.ao_pipeline != VK_NULL_HANDLE ) {
         vkDestroyPipeline( vk.device, vk.ao_pipeline, NULL );
         vk.ao_pipeline = VK_NULL_HANDLE;
+    }
+
+    if ( vk.ao_blur_pipeline != VK_NULL_HANDLE ) {
+        vkDestroyPipeline( vk.device, vk.ao_blur_pipeline, NULL );
+        vk.ao_blur_pipeline = VK_NULL_HANDLE;
     }
 
     if ( vk.ao_debug_pipeline != VK_NULL_HANDLE ) {

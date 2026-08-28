@@ -1040,6 +1040,18 @@ typedef struct {
 		VkDescriptorSet	descriptor;
 	} ao;
 
+	// AND THE SAME AGAIN, because the blur cannot read the image it is writing.
+	//
+	// Twenty-five neighbours averaged in place would be twenty-five neighbours
+	// some of which had already been averaged, which is a filter whose result
+	// depends on the order the pixels happened to be shaded in. Two images, one
+	// pass, and the second is what everything downstream reads.
+	struct {
+		VkImage			image;
+		VkImageView		image_view;
+		VkDescriptorSet	descriptor;
+	} aoBlur;
+
 	// screenmap
 	struct {
 		VkImage			depth_image;
@@ -1139,6 +1151,7 @@ typedef struct {
 		VkFramebuffer tonemap;
 
 		VkFramebuffer ao;
+		VkFramebuffer ao_blur;
 
 		struct {
 			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
@@ -1238,6 +1251,7 @@ typedef struct {
 	// curve switched off, copying it back into the frame.
 	VkPipeline tonemap_pipeline;
 	VkPipeline ao_pipeline;
+	VkPipeline ao_blur_pipeline;
 	VkPipeline ao_debug_pipeline;
 	VkPipeline tonemap_blend_pipeline;
 
@@ -1331,6 +1345,7 @@ typedef struct {
 		VkShaderModule gamma_fs;
 		VkShaderModule tonemap_fs;
 		VkShaderModule ao_fs;
+		VkShaderModule ao_blur_fs;
 		VkShaderModule ao_debug_fs;
 		VkShaderModule shadowmap_fs;
 		VkShaderModule gamma_vs;
@@ -1611,6 +1626,7 @@ void		vk_set_shadowmap( void );
 void		vk_set_anisotropy( void );
 void		vk_set_ao( void );
 void		vk_begin_ao_render_pass( void );
+void		vk_begin_ao_blur_render_pass( void );
 void		vk_ao( void );
 void		vk_ao_debug( void );
 void		vk_destroy_pipelines( qboolean reset );

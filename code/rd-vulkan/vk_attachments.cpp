@@ -450,6 +450,15 @@ void vk_create_attachments( void )
                 VK_FORMAT_R16G16_SFLOAT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.ao.image, &vk.ao.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+
+            // And the one the blur writes into. Same format and same size: the
+            // two are read by the same render pass and a render pass is
+            // compatible with a framebuffer by the FORMATS of its attachments,
+            // so one description serves both.
+            create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT,
+                VK_FORMAT_R16G16_SFLOAT,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+                &vk.aoBlur.image, &vk.aoBlur.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
 
         // The scene, on its way to one pixel. Transfer both ways because every
@@ -720,6 +729,13 @@ void vk_destroy_attachments( void )
         vkDestroyImageView(vk.device, vk.scene_color_image_view, NULL);
         vk.scene_color_image = VK_NULL_HANDLE;
         vk.scene_color_image_view = VK_NULL_HANDLE;
+    }
+
+    if (vk.aoBlur.image) {
+        vkDestroyImage(vk.device, vk.aoBlur.image, NULL);
+        vkDestroyImageView(vk.device, vk.aoBlur.image_view, NULL);
+        vk.aoBlur.image = VK_NULL_HANDLE;
+        vk.aoBlur.image_view = VK_NULL_HANDLE;
     }
 
     if (vk.ao.image) {

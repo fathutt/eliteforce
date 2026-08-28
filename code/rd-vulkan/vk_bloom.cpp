@@ -403,6 +403,23 @@ void vk_ao( void )
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 	vk_end_render_pass();
 
+	// AND THE SAME TERM AVERAGED WITH ITS NEIGHBOURS, in the gap the pass above
+	// is already standing in.
+	//
+	// Twenty-five neighbours, each of which marched its own set of slice
+	// directions, are twenty-five independent estimates of one integral - so
+	// this is not a smoothing filter, it is the measurement taken twenty-five
+	// times. See the note at the top of aoblur.frag for what it must NOT
+	// average and why the distance rides in the second channel.
+	if ( vk.ao_blur_pipeline != VK_NULL_HANDLE && vk.framebuffers.ao_blur != VK_NULL_HANDLE ) {
+		vk_begin_ao_blur_render_pass();
+		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_blur_pipeline );
+		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
+			vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
+		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
+		vk_end_render_pass();
+	}
+
 	// And back to the scene, through the pass that loads what is already there
 	// and keeps the depth - the same one the tone map and the bloom come back
 	// through, and for the same reason: the transparent surfaces have not been
@@ -437,7 +454,7 @@ void vk_ao_debug( void )
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
+		vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
 	// Everything the pass clobbered, put back: the drawing that follows is the

@@ -217,6 +217,7 @@ void vk_create_shader_modules( void )
     vk.shaders.gamma_fs = SHADER_MODULE(gamma_frag_spv);
     vk.shaders.tonemap_fs = SHADER_MODULE(tonemap_frag_spv);
     vk.shaders.ao_fs = SHADER_MODULE(ao_frag_spv);
+    vk.shaders.ao_blur_fs = SHADER_MODULE(aoblur_frag_spv);
     vk.shaders.ao_debug_fs = SHADER_MODULE(ao_debug_frag_spv);
     vk.shaders.shadowmap_fs = SHADER_MODULE(shadowmap_frag_spv);
     vk.shaders.gamma_vs = SHADER_MODULE(gamma_vert_spv);
@@ -343,6 +344,7 @@ void vk_destroy_shader_modules( void )
     vkDestroyShaderModule(vk.device, vk.shaders.gamma_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.tonemap_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.ao_fs, NULL);
+    vkDestroyShaderModule(vk.device, vk.shaders.ao_blur_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.ao_debug_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.shadowmap_fs, NULL);
 

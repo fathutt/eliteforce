@@ -889,6 +889,16 @@ void vk_create_framebuffers()
 
         VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.ao ) );
         VK_SET_OBJECT_NAME( vk.framebuffers.ao, "framebuffer - ambient occlusion", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
+
+        // The blur's target, through the SAME render pass. A render pass and a
+        // framebuffer are compatible by the formats of their attachments, not
+        // by identity, and these two attachments are the same format at the
+        // same size - so one description and two framebuffers is the whole of
+        // the second pass.
+        attachments[0] = vk.aoBlur.image_view;
+
+        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.ao_blur ) );
+        VK_SET_OBJECT_NAME( vk.framebuffers.ao_blur, "framebuffer - ambient occlusion blur", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
     }
 
     if ( vk.tonemapActive )
@@ -1087,6 +1097,11 @@ void vk_destroy_framebuffers( void )
     if ( vk.framebuffers.refraction.extract != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer( vk.device, vk.framebuffers.refraction.extract, NULL );
         vk.framebuffers.refraction.extract = VK_NULL_HANDLE;
+    }
+
+    if ( vk.framebuffers.ao_blur != VK_NULL_HANDLE ) {
+        vkDestroyFramebuffer( vk.device, vk.framebuffers.ao_blur, NULL );
+        vk.framebuffers.ao_blur = VK_NULL_HANDLE;
     }
 
     if ( vk.framebuffers.ao != VK_NULL_HANDLE ) {
@@ -1309,6 +1324,15 @@ void vk_begin_ao_render_pass( void )
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao, qfalse, vk.renderWidth, vk.renderHeight );
+}
+
+void vk_begin_ao_blur_render_pass( void )
+{
+    vk.renderWidth = glConfig.vidWidth;
+    vk.renderHeight = glConfig.vidHeight;
+    vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+    vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao_blur, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
 void vk_begin_tonemap_render_pass( void )

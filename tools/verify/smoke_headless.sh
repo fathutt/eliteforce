@@ -7446,6 +7446,40 @@ term is weakest where the frame is widest"
 in the middle of it: the slice geometry is measured in the screen plane"
     fi
 
+    # AND THE TERM IS SMOOTH, which is what the twenty-five taps of the blur
+    # were bought with and the only thing that says they happened.
+    #
+    # The cost of this technique is slices times steps, and the noise is what
+    # those taps buy: three slices of six steps is thirty-six samples of an
+    # integral, and thirty-six samples of anything is a speckled answer. The
+    # blur averages twenty-five NEIGHBOURS, each of which marched its own set of
+    # directions - so it is not a smoothing filter, it is the same measurement
+    # taken twenty-five times, and what it removes is variance rather than
+    # detail.
+    #
+    # Roughness is the mean step between horizontally adjacent pixels, and it is
+    # the instrument that can tell those two apart. Measured on the same frame:
+    # 1.83 with the blur and 6.32 without it, and the MEAN of the box is 247.41
+    # either way - the term did not move, its noise did.
+    #
+    # The floor matters as much as the ceiling. A term flattened to a constant
+    # is perfectly smooth, and "not noisy" and "not there" must not be the same
+    # answer; the corner frame has three seams across it and cannot be flat.
+    if ! python3 "$HERE/tga_roughness.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+            0.25,0.25,0.75,0.75 --max 3.0 --min 0.5; then
+        report "the occlusion term is as speckled as the march left it: the \
+blur did not run, or it ran and averaged nothing"
+    fi
+
+    # And the frame that has no occlusion in it is smooth as well - measured
+    # 0.07 against 0.37 - which is the same statement about the part of the
+    # picture where the term is one and the noise is all there is.
+    if ! python3 "$HERE/tga_roughness.py" "$AO_SHOTS/jkx_ao_tiny.tga" \
+            0.25,0.25,0.75,0.75 --max 0.2; then
+        report "an unoccluded frame is speckled: the noise the blur is for is \
+still in the term"
+    fi
+
     # And it came back. The rung rebuilds the targets, so the frame after it
     # has to be the frame before it - same instrument and same reason as every
     # other rung on this ladder.
