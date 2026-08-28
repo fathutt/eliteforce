@@ -38,12 +38,34 @@ def read_tga(path):
 
 def main(argv):
     if len(argv) < 3:
-        print("usage: %s <shot.tga> R,G,B[:minpixels] ..." % argv[0], file=sys.stderr)
+        print("usage: %s <shot.tga> R,G,B[:minpixels] ... [--tol N]" % argv[0],
+              file=sys.stderr)
         return 2
 
     path = argv[1]
+    args = list(argv[2:])
+
+    # A TOLERANCE, BECAUSE AN EXACT LEVEL IS NOT WHAT THESE CHECKS ARE ABOUT.
+    #
+    # A colour here is a TAG: which sky face is this, is the floor drawn, is the
+    # crosshair a disc. The exact eight-bit value was only ever a convenient way
+    # to ask, and it stopped being available the moment a tone curve went into
+    # the frame - a curve moves every level by design, and so does a colour
+    # space. Asking for the level is asking the renderer not to change, which is
+    # the opposite of what these lanes are for.
+    #
+    # Nought is the default, so every lane that has not been told otherwise
+    # behaves exactly as before. With a tolerance, a pixel counts for the wanted
+    # colour it is NEAREST to, so two tags that are close together still cannot
+    # be confused for each other.
+    tol = 0
+    if "--tol" in args:
+        i = args.index("--tol")
+        tol = int(args[i + 1])
+        del args[i:i + 2]
+
     wanted = []
-    for spec in argv[2:]:
+    for spec in args:
         colour, _, minimum = spec.partition(":")
         r, g, b = (int(v) for v in colour.split(","))
         wanted.append(((r, g, b), int(minimum) if minimum else 1))
@@ -52,11 +74,25 @@ def main(argv):
 
     counts = {c: 0 for c, _ in wanted}
     end = offset + width * height * stride
-    for i in range(offset, end, stride):
-        # Targa is blue, green, red.
-        pixel = (data[i + 2], data[i + 1], data[i])
-        if pixel in counts:
-            counts[pixel] += 1
+    if tol <= 0:
+        for i in range(offset, end, stride):
+            # Targa is blue, green, red.
+            pixel = (data[i + 2], data[i + 1], data[i])
+            if pixel in counts:
+                counts[pixel] += 1
+    else:
+        colours = [c for c, _ in wanted]
+        for i in range(offset, end, stride):
+            r, g, b = data[i + 2], data[i + 1], data[i]
+            best = None
+            best_d = tol
+            for c in colours:
+                d = max(abs(r - c[0]), abs(g - c[1]), abs(b - c[2]))
+                if d <= best_d:
+                    best_d = d
+                    best = c
+            if best is not None:
+                counts[best] += 1
 
     failures = []
     for colour, minimum in wanted:

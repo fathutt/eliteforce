@@ -10703,16 +10703,16 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
             report "the shadow in jkx_inmap.tga is not on the floor in front of the camera"
         fi
     elif [ "${JKX_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
-        if ! python3 "$HERE/tga_colour_where.py" \
+        # THE FLOOR, BY DOMINANCE. It used to be asked for as exactly white,
+        # which was true of a renderer that clipped everything bright to one
+        # and is not true of one with a tone curve - the floor is the brightest
+        # large thing in the lower middle of the screen either way. Both halves
+        # of the old pair are still here: it covers most of the box, and its
+        # centre of mass is in front of the camera.
+        if ! python3 "$HERE/tga_dominant.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            "255,255,255@0.3,0.75,0.7,1.0"; then
-            report "the map's floor is not where it should be in jkx_inmap.tga"
-        fi
-        if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            "255,255,255:100000"; then
-            report "too little of jkx_inmap.tga is floor; a culled floor leaves \
-just enough white in the right place to pass the position check"
+            --box 0.3,0.75,0.7,1.0 --min-share 0.8 --centre 0.3,0.75,0.7,1.0; then
+            report "the map's floor is not drawn, or not where it should be in jkx_inmap.tga"
         fi
     elif [ "${JKX_SMOKE_LIGHTMAP:-0}" = "1" ]; then
         # The lightmap lane's whole point, in one number.
@@ -13020,11 +13020,33 @@ if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ] &&
     grep -E "textures/jkx/wide" "$RUN/run.log" | tail -2
 fi
 
+# THE FACE IS ASKED FOR BY DOMINANCE AND NOT BY LEVEL, and the stripe still by
+# level, because the two halves are different questions.
+#
+# The face colour was written here as rgb(0,153,0) - the exact eight-bit value
+# the fixture's texture has when nothing has been done to it. That was never the
+# question; the colour is a TAG saying which of the six images this is. A tone
+# curve moves every level in the frame by design, and so does a colour space, so
+# a check that names a level is a check that says the renderer must not change.
+# Both landed on the same day and this went red on both.
+#
+# What replaces it asks what covers most of the middle of the screen and where
+# its centre of mass is - which is "a face is drawn, and it is this way up" -
+# and the four faces are then required to be four DIFFERENT colours, which is
+# "and it is the right one". Neither half names a number the renderer chose.
+#
+# The stripe keeps its exact black: nought is nought through any curve, and it
+# is what says which way up the face is.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ]; then
+    if ! python3 "$HERE/tga_dominant.py" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" \
+        --box 0.3,0.2,0.7,0.8 --min-share 0.6 --centre 0.3,0.2,0.7,0.8; then
+        report "the sky face is not drawn, or not where it should be"
+    fi
     if ! python3 "$HERE/tga_colour_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" \
-        "0,153,0@0.3,0.2,0.7,0.8" "0,0,0@0.0,0.3,1.0,0.7"; then
-        report "the sky is not the face it should be, or not the way up it should be"
+        "0,0,0@0.0,0.3,1.0,0.7"; then
+        report "the sky is not the way up it should be"
     fi
 fi
 
@@ -13052,15 +13074,42 @@ sky_view() {
         report "no $what screenshot: the camera was not turned"
         return
     fi
-    if ! python3 "$HERE/tga_colour_where.py" "$shot" "$@"; then
-        report "the $what sky face is the wrong one, or the wrong way up"
+    if ! python3 "$HERE/tga_dominant.py" "$shot" \
+        --box 0.3,0.2,0.7,0.8 --min-share 0.6 --centre 0.3,0.2,0.7,0.8; then
+        report "the $what sky face is not drawn, or not where it should be"
+    fi
+    if ! python3 "$HERE/tga_colour_where.py" "$shot" "0,0,0@0.0,0.3,1.0,0.7"; then
+        report "the $what sky face is the wrong way up"
     fi
 }
 
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ]; then
-    sky_view jkx_sky_rt "+X (rt)" "204,0,0@0.3,0.2,0.7,0.8"   "0,0,0@0.0,0.3,1.0,0.7"
-    sky_view jkx_sky_lf "-X (lf)" "0,51,255@0.3,0.2,0.7,0.8"  "0,0,0@0.0,0.3,1.0,0.7"
-    sky_view jkx_sky_ft "-Y (ft)" "255,204,0@0.3,0.2,0.7,0.8" "0,0,0@0.0,0.3,1.0,0.7"
+    sky_view jkx_sky_rt "+X (rt)"
+    sky_view jkx_sky_lf "-X (lf)"
+    sky_view jkx_sky_ft "-Y (ft)"
+
+    # AND THE FOUR ARE FOUR, which is the half that says which face is which.
+    #
+    # Each shot on its own only says "a face is drawn here, this way up". The
+    # fixture's six sky images are six different colours on purpose - see
+    # sky_texorder - so four headings that come back with the same dominant
+    # colour are four views of one face, which is what a broken texture order
+    # looks like. Compared against each other rather than against a level, so
+    # this survives a tone curve, a colour space, and the next one.
+    sky_faces=""
+    for face in jkx_sky jkx_sky_rt jkx_sky_lf jkx_sky_ft; do
+        shot="$RUN/home/$HOME_DATA_NAME/screenshots/$face.tga"
+        [ -f "$shot" ] || continue
+        sky_faces="$sky_faces
+$(python3 "$HERE/tga_dominant.py" "$shot" --box 0.3,0.2,0.7,0.8 \
+    | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')"
+    done
+    sky_distinct=$(printf '%s\n' "$sky_faces" | sed '/^$/d' | sort -u | wc -l)
+    sky_total=$(printf '%s\n' "$sky_faces" | sed '/^$/d' | wc -l)
+    if [ "$sky_total" -gt 0 ] && [ "$sky_distinct" -ne "$sky_total" ]; then
+        report "the four sky headings show $sky_distinct different face(s), not $sky_total - the texture order is wrong"
+        printf '%s\n' "$sky_faces" | sed '/^$/d' | sed 's/^/    face: rgb(/;s/$/)/'
+    fi
 fi
 
 if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then

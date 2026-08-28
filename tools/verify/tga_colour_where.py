@@ -143,9 +143,22 @@ def main(argv):
     args = list(argv[2:])
     inside = "--inside" in args
     args = [a for a in args if a != "--inside"]
+
+    # A TOLERANCE, for the same reason as in tga_has_colour.py: the colour here
+    # is a tag saying WHICH face or WHICH element, and a tone curve or a colour
+    # space moves every level in the frame by design. Nought is the default, so
+    # lanes that have not been told otherwise are unchanged. A pixel counts for
+    # the wanted colour it is nearest to, so two tags stay two tags.
+    tol = 0
+    if "--tol" in args:
+        i = args.index("--tol")
+        tol = int(args[i + 1])
+        del args[i:i + 2]
+
     wanted = [parse_spec(a) for a in args]
 
     width, height, data, offset, stride, top_down = read_tga(path)
+    colours = [c for c, _ in wanted]
 
     # count, sum x, sum y, and the extremes, which are what --inside reads.
     stats = {c: [0, 0.0, 0.0, width, height, -1, -1] for c, _ in wanted}
@@ -157,7 +170,18 @@ def main(argv):
         for x in range(width):
             i = base + x * stride
             pixel = (data[i + 2], data[i + 1], data[i])
-            s = stats.get(pixel)
+            if tol <= 0:
+                s = stats.get(pixel)
+            else:
+                best = None
+                best_d = tol
+                for c in colours:
+                    d = max(abs(pixel[0] - c[0]), abs(pixel[1] - c[1]),
+                            abs(pixel[2] - c[2]))
+                    if d <= best_d:
+                        best_d = d
+                        best = c
+                s = stats[best] if best is not None else None
             if s is not None:
                 s[0] += 1
                 s[1] += x
