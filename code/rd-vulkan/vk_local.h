@@ -647,6 +647,19 @@ typedef struct vkUniform_s {
 	// and a face coordinate into one texture coordinate and a radius in texels
 	// into a step in it.
 	vec4_t shadowParams2;
+
+	// x: WHICH LIGHT'S CUBE, as a slot index. The atlas holds several now, one
+	// under the other, so a face index is no longer a tile index. y: one over
+	// the number of tile ROWS in the whole atlas, which is what turns a tile
+	// coordinate into a texture coordinate - it is not a constant any more,
+	// because the grid grows with r_shadowMapLights. z, w: spare.
+	//
+	// A third vector rather than a field squeezed into one of the two above,
+	// and appended rather than inserted: eight shaders declare this block and
+	// only two of them know these fields exist, so a member added in the middle
+	// moves the fog vectors for the other six - which is not an error anywhere,
+	// it is fog sampled from the wrong offsets.
+	vec4_t shadowParams3;
 } vkUniform_t;
 
 typedef struct {
@@ -990,6 +1003,10 @@ typedef struct {
 		// get_viewport_rect reads it; there are two callers and a rule that
 		// lives in one of them is a rule the other breaks.
 		uint32_t		currentTile;
+
+		// How many lights the grid was built for. rows is this times
+		// SHADOW_TILE_ROWS, and the fill and the sampling both divide by it.
+		uint32_t		lights;
 	} shadowMap;
 
 	// Where the scene is parked while it is tone mapped.

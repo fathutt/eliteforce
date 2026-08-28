@@ -20,6 +20,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_MAIN_BINDING) uniform UB
 	mat4 shadowRotation;		// vertex
 	vec4 shadowParams;			// x on/off, y bias in world units, z near, w far
 	vec4 shadowParams2;			// x normal offset (vertex), y radius, zw 1/atlas
+	vec4 shadowParams3;			// x slot in the atlas, y 1/atlas rows, zw spare
 };
 
 layout(set = VK_DESC_TEXTURE0, binding = 0) uniform sampler2D texture0;
@@ -133,8 +134,19 @@ float shadowFactor() {
 		return 1.0;
 
 	vec2 invAtlas = shadowParams2.zw;
-	vec2 tile = vec2( float( face % SHADOW_TILE_COLS ), float( face / SHADOW_TILE_COLS ) );
-	vec2 scale = vec2( 1.0 / float(SHADOW_TILE_COLS), 1.0 / float(SHADOW_TILE_ROWS) );
+
+	// THE TILE, AND WHICH LIGHT'S SIX IT IS ONE OF.
+	//
+	// The atlas held one light and a face index WAS a tile index. It holds
+	// r_shadowMapLights of them now, stacked downwards - light s owns rows s*2
+	// and s*2+1 - so the row is the face's row plus the slot's offset, and the
+	// scale down the image is one over the whole grid's rows rather than over
+	// the two a single light has. Both numbers come from the renderer for that
+	// reason: the second is no longer a constant this file can know.
+	vec2 tile = vec2( float( face % SHADOW_TILE_COLS ),
+		float( face / SHADOW_TILE_COLS )
+			+ shadowParams3.x * float(SHADOW_TILE_ROWS) );
+	vec2 scale = vec2( 1.0 / float(SHADOW_TILE_COLS), shadowParams3.y );
 
 	// One texel of a tile, measured in that tile's own 0..1 coordinates. The
 	// filter steps in ATLAS coordinates below, so this is only used to keep the

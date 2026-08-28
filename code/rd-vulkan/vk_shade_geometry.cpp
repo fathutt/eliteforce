@@ -2077,18 +2077,24 @@ brought the light to meet it. So the matrix is the light's projection and view
 with the CURRENT entity's model matrix folded in - and myGlMultMatrix computes
 b * a, which is why the arguments read backwards.
 
-Switched off unless this light is the one the map was just filled from. There is
-one map; it holds the last fill; sampling it for a light that did not write it is
-a shadow of the wrong shape in the wrong place, which is worse than none. The
-same reason the map is refilled per light and not per frame.
+Switched off unless this light HAS A SLOT in the atlas. It used to be switched
+off unless the light was the one the map had just been filled from, which was
+the same question while the map held one light and was refilled for each: it
+holds several now, filled once at the front of the frame, so what matters is
+whether this one got a place in it. A light that did not is drawn unshadowed -
+which is what every light past the first was before the atlas grew rows.
 =================
 */
-static void vk_set_shadow_params( vkUniform_t *uniform ) {
+static void vk_set_shadow_params( vkUniform_t *uniform, const dlight_t *dl ) {
 	Com_Memset( uniform->shadowRotation, 0, sizeof( uniform->shadowRotation ) );
 	Com_Memset( uniform->shadowParams, 0, sizeof( uniform->shadowParams ) );
 	Com_Memset( uniform->shadowParams2, 0, sizeof( uniform->shadowParams2 ) );
+	Com_Memset( uniform->shadowParams3, 0, sizeof( uniform->shadowParams3 ) );
 
-	if ( !vk.shadowMapActive || !r_shadowMap->integer || !backEnd.shadowValid )
+	if ( !vk.shadowMapActive || !r_shadowMap->integer )
+		return;
+
+	if ( dl == NULL || dl->shadowSlot < 0 || dl->shadowSlot >= backEnd.shadowSlotCount )
 		return;
 
 	// The entity's own placement, straight through: the shader reads the
@@ -2100,7 +2106,7 @@ static void vk_set_shadow_params( vkUniform_t *uniform ) {
 	uniform->shadowParams[0] = 1.0f;
 	uniform->shadowParams[1] = r_shadowMapBias->value;
 	uniform->shadowParams[2] = SHADOW_MAP_ZNEAR;
-	uniform->shadowParams[3] = backEnd.shadowFar;
+	uniform->shadowParams[3] = backEnd.shadowSlotFar[dl->shadowSlot];
 
 	uniform->shadowParams2[0] = r_shadowMapNormalOffset->value;
 	uniform->shadowParams2[1] = r_shadowMapPCF->value;
@@ -2108,6 +2114,10 @@ static void vk_set_shadow_params( vkUniform_t *uniform ) {
 		? 1.0f / (float)vk.shadowMap.width : 0.0f;
 	uniform->shadowParams2[3] = ( vk.shadowMap.height > 0 )
 		? 1.0f / (float)vk.shadowMap.height : 0.0f;
+
+	uniform->shadowParams3[0] = (float)dl->shadowSlot;
+	uniform->shadowParams3[1] = ( vk.shadowMap.rows > 0 )
+		? 1.0f / (float)vk.shadowMap.rows : 0.0f;
 }
 
 static void vk_set_light_params( vkUniform_t *uniform, const dlight_t *dl ) {
@@ -2864,7 +2874,7 @@ void vk_lighting_pass( void )
 	if (tess.dlightUpdateParams) {
 		vk_set_fog_params(&uniform, &fog_stage);
 		vk_set_light_params(&uniform, tess.light);
-		vk_set_shadow_params(&uniform);
+		vk_set_shadow_params(&uniform, tess.light);
 
 		uniform_offset = vk_push_uniform(&uniform);
 

@@ -65,6 +65,18 @@
 #define SHADOW_TILE_ROWS				2
 #define SHADOW_FACE_COUNT				6
 
+// How many lights the atlas can hold at once, which is a CEILING and not a
+// count: r_shadowMapLights says how many are actually made, and one light is
+// still the ordinary case.
+//
+// The grid grows downwards - light s owns rows s*2 and s*2+1 - so the atlas is
+// three tiles across and twice this many down, and the memory goes with it: at
+// a tile of 1024 and a 32-bit depth format one light is 24 MB and four are 96.
+// That is why four is the ceiling and two the default. MAX_DLIGHTS is 32 and
+// always will be more than this; the lights that get no slot light without a
+// shadow, which is what they did before any of this existed.
+#define MAX_SHADOW_LIGHTS				4
+
 #define VK_DESC_TEXTURE_BASE			VK_DESC_TEXTURE0
 #define VK_DESC_FOG_ONLY				VK_DESC_TEXTURE1
 #define VK_DESC_FOG_DLIGHT				VK_DESC_TEXTURE1

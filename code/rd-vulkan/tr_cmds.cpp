@@ -757,8 +757,9 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	// are different numbers whenever the device's texture ceiling says so, and
 	// the number the attachment is about to be created with is worked out
 	// there.
-	if ( r_shadowMapSize->modified ) {
+	if ( r_shadowMapSize->modified || r_shadowMapLights->modified ) {
 		r_shadowMapSize->modified = qfalse;
+		r_shadowMapLights->modified = qfalse;
 
 		vk_set_shadowmap();
 		vk_restart_swapchain( __func__ );

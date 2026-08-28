@@ -24,10 +24,20 @@ layout(location = 0) out vec4 out_color;
 layout(push_constant) uniform Push {
 	float zNear;
 	float zFar;
+
+	// WHICH LIGHT'S SIX TILES, as an offset and a scale down the image. The
+	// atlas holds r_shadowMapLights cubes stacked one under the other and this
+	// quad covers all of them, so without these two the corner box would show
+	// every light squashed into the space one used to have.
+	float slotOffset;
+	float slotScale;
 } push;
 
 void main() {
-	float d = texture(texture0, frag_tex_coord).r;
+	vec2 at = vec2( frag_tex_coord.x,
+		frag_tex_coord.y * push.slotScale + push.slotOffset );
+
+	float d = texture(texture0, at).r;
 
 	// Nothing was drawn here: the clear value, straight through. Shown as pure
 	// blue rather than as white, so "the map is empty" and "the map is full of

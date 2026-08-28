@@ -149,6 +149,9 @@ static void RB_Hyperspace(void) {
 
 #ifdef USE_PMLIGHT
 static void RB_LightingPass(void);
+#ifdef USE_PMLIGHT
+void RB_ShadowMapFill( void );
+#endif
 #endif
 
 /*
@@ -1584,28 +1587,50 @@ const void *RB_RotatePic2 ( const void *data )
 #ifdef USE_PMLIGHT
 /*
 =================
-RB_ShadowMapPass
+RB_ShadowRank
 
-Fill the light's cube, six faces into six tiles of one image, out of the
-surfaces that light touches.
+How much a light is worth a slot in the atlas, when there are more lights in
+view than there are slots.
 
-It is the depth pre-pass with the camera moved, six times. Every reason that one
-gives for running the ordinary surface loop rather than a position-only shader
-applies here twice over: a shadow map that disagrees with the main pass about
-where a vertex is does not produce a missing surface, it produces a shadow in the
-wrong place, which looks like a bug in the sampling and is not. So the matrices
-are swapped, backEnd.depthPrepass is set, and the same code runs.
+Radius over distance, which is the angle the light's reach covers from where the
+camera is standing, near enough. It is the right question for this because a
+shadow is a thing on the SCREEN: a lamp with a reach of a thousand units at the
+far end of a hangar occupies less of the picture than a torch two metres away,
+and casts a shadow that fewer pixels can see.
 
-SIX faces and not one, which is the whole of SHD-05. A point light has no
-direction; the single face used to point at the camera, and everything outside
-its ninety degrees came back unshadowed - for a lamp near a floor, most of the
-floor. The cost is honest and it is six times the tessellation of this light's
-surfaces: the geometry is walked once per face. Trimming that to the faces a
-surface can actually land in is worth doing and is not done here.
+Not brightness. A bright light behind the camera is worth nothing and would
+outrank the one overhead.
+=================
+*/
+static float RB_ShadowRank( const dlight_t *dl )
+{
+	vec3_t	d;
 
-All six live in ONE render pass. The pass is begun once, which clears the whole
-atlas, and each face changes the viewport to its own tile - vk.shadowMap.currentTile,
-read by get_viewport_rect. Six passes would clear six times over each other.
+	VectorSubtract( dl->origin, backEnd.viewParms.ori.origin, d );
+
+	return dl->radius / ( VectorLength( d ) + 1.0f );
+}
+
+/*
+=================
+RB_ShadowMapFace
+
+One face of one light: the surfaces that can cast into it, drawn from the
+light's point of view into one tile of the atlas.
+
+It is the depth pre-pass with the camera moved. Every reason that one gives for
+running the ordinary surface loop rather than a position-only shader applies
+here twice over: a shadow map that disagrees with the main pass about where a
+vertex is does not produce a missing surface, it produces a shadow in the wrong
+place, which looks like a bug in the sampling and is not. So the matrices are
+swapped, backEnd.depthPrepass is set, and the same code runs.
+
+SIX faces per light and not one, which is the whole of SHD-05. A point light has
+no direction; the single face used to point at the camera, and everything
+outside its ninety degrees came back unshadowed - for a lamp near a floor, most
+of the floor. The cost is honest and it is six times the tessellation of this
+light's surfaces: the geometry is walked once per face. Trimming that to the
+faces a surface can actually land in is worth doing and is not done here.
 
 What it draws is dl->shadowHead, which is a different list from the one the
 lighting pass walks and is built by different rules: a caster does not have to
@@ -1614,31 +1639,137 @@ to draw dl->head, and then a wall between the light and the floor cast nothing
 as soon as the wall itself left the edge of the frame - a shadow that comes and
 goes with the camera reads as a sampling defect and is not one. See
 R_AddLitSurface for where the two lists part.
-
-The render pass switch is the shape vk_tonemap already uses - end the scene's
-pass, run another, come back through post_depth which loads everything. Two
-switches per light with a dynamic light in view; the ladder's last step removes
-three older shadow techniques that cost more than this.
 =================
 */
-static void RB_ShadowMapPass( dlight_t *dl )
+static void RB_ShadowMapFace( dlight_t *dl, int slot, int face, int litCount,
+	float originalTime )
 {
 	void			*allocMark;
+	float			lightView[16];
+	float			lightProjection[16];
+	const litSurf_t	*litSurf;
+	shader_t		*shader;
+	shader_t		*oldShader = NULL;
+	int				entityNum, fogNum;
+	int				oldEntityNum = -1;
+	uint32_t		oldSort = MAX_UINT;
+
+	R_SetupShadowMatrices( dl->origin, face, dl->radius, lightView, lightProjection );
+
+	// The light becomes the camera for the length of this sweep. Everything
+	// downstream reads these two and nothing reads the light directly, which
+	// is what makes entity transforms, skinning and deforms come out right
+	// without any of them being told what is going on.
+	Com_Memcpy( backEnd.viewParms.projectionMatrix, lightProjection, 64 );
+	Com_Memcpy( backEnd.viewParms.world.modelViewMatrix, lightView, 64 );
+	backEnd.ori = backEnd.viewParms.world;
+	Com_Memcpy( vk_world.modelview_transform, lightView, 64 );
+
+	backEnd.currentEntity = &tr.worldEntity;
+
+	allocMark = backEndData->perFrameMemory->Mark();
+	backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount + 1 );
+
+	for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
+	{
+		if ( litSurf->sort == oldSort ) {
+			rb_surfaceTable[*litSurf->surface]( litSurf->surface );
+			continue;
+		}
+
+		R_DecomposeLitSort( litSurf->sort, &entityNum, &shader );
+		fogNum = litSurf->fogIndex;
+
+		if ( ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
+		{
+			if ( oldShader != NULL )
+				RB_EndSurface();
+
+			RB_BeginSurface( shader, fogNum, 0 );
+			oldShader = shader;
+		}
+
+		oldSort = litSurf->sort;
+
+		if ( entityNum != oldEntityNum )
+		{
+			RB_PrepareForEntity( entityNum, originalTime );
+
+			Com_Memcpy( vk_world.modelview_transform, backEnd.ori.modelViewMatrix, 64 );
+			vk_update_mvp( NULL );
+
+			oldEntityNum = entityNum;
+		}
+
+		rb_surfaceTable[*litSurf->surface]( litSurf->surface );
+	}
+
+	if ( oldShader != NULL )
+		RB_EndSurface();
+
+	// The items carry the matrices they were built with, so the drawing can
+	// happen whenever - but the VIEWPORT is dynamic state read at submit
+	// time, and this is what tells get_viewport_rect which tile.
+	//
+	// SIX TILES PER LIGHT, laid out downwards: light s owns rows s*2 and s*2+1,
+	// so its faces are tiles s*6 through s*6+5 and the row-major arithmetic in
+	// get_viewport_rect needs no second thought. The shader unpicks the same
+	// sum from the other end.
+	vk.shadowMap.currentTile = (uint32_t)( slot * SHADOW_FACE_COUNT + face );
+	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
+
+	RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
+
+	backEndData->perFrameMemory->ResetTo( allocMark );
+	backEndData->currentPass = NULL;
+}
+
+/*
+=================
+RB_ShadowMapFill
+
+The whole atlas, once a frame, for as many lights as it holds.
+
+ONCE A FRAME AND NOT ONCE A LIGHT, and that is the change PBR-24 turned on. The
+atlas used to be refilled inside the lighting pass, immediately before each
+light was drawn: one light's depth was in it at a time, and whatever was in it
+belonged to whoever was being drawn. That works exactly as long as the lights
+are drawn one pass each - and the path this renderer actually runs sums them all
+in one fragment shader, where there is no "whoever is being drawn" to refill
+for. So the atlas grew rows, the fill moved to the front of the frame, and every
+light carries the slot it was written to.
+
+ALL OF IT INSIDE ONE RENDER PASS. Beginning the shadow pass clears the whole
+image, so a pass per light would clear the previous light's tiles - which is the
+same reason the six faces were already in one pass and is now a reason with four
+times the teeth.
+
+BEFORE THE OPAQUE SURFACES, because that is when the summed-lights path needs
+it: there the light reaches the frame during the ordinary geometry draw, so an
+atlas filled after it is an atlas filled too late. The one-pass-per-light path
+does not mind - it draws its lights later still - so both are served by the
+earlier of the two positions.
+=================
+*/
+void RB_ShadowMapFill( void )
+{
+	dlight_t		*chosen[MAX_SHADOW_LIGHTS];
+	int				casters[MAX_SHADOW_LIGHTS];
+	float			rank[MAX_SHADOW_LIGHTS];
 	float			savedProjection[16];
 	orientationr_t	savedWorld;
 	orientationr_t	savedOri;
 	trRefEntity_t	*savedEntity;
+	qboolean		savedDlightPass;
 	float			originalTime;
-	float			lightView[16];
-	float			lightProjection[16];
-	int				face;
-	int				litCount;
+	int				slots, count, i, slot, face;
 
 	// Cleared first, and every early return below leaves it cleared: the atlas
-	// still holds the PREVIOUS light's depth, and a pass that samples it
-	// believing it is its own draws a shadow of the wrong shape in the wrong
-	// place. No shadow is a worse picture; the wrong shadow is a bug report.
-	backEnd.shadowValid = qfalse;
+	// still holds the PREVIOUS frame's depth, and a pass that samples it
+	// believing it is this frame's draws a shadow of the wrong shape in the
+	// wrong place. No shadow is a worse picture; the wrong shadow is a bug
+	// report.
+	backEnd.shadowSlotCount = 0;
 
 	if ( !vk.shadowMapActive || !r_shadowMap->integer )
 		return;
@@ -1650,7 +1781,51 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	if ( vk.renderPassIndex != RENDER_PASS_MAIN )
 		return;
 
-	if ( dl->shadowHead == NULL )
+	slots = (int)vk.shadowMap.lights;
+
+	if ( slots > MAX_SHADOW_LIGHTS )
+		slots = MAX_SHADOW_LIGHTS;
+
+	// WHICH LIGHTS, and the answer has to be given here rather than by taking
+	// the first few: the order the front end produced them in is the order the
+	// game happened to add them, so "the first two" is a torch in somebody's
+	// hand one frame and a muzzle flash across the room the next, and a shadow
+	// that appears and vanishes with the order of a list is worse than no
+	// shadow. Ranked, the same two lights keep their slots while they are the
+	// two that matter.
+	count = 0;
+
+	for ( i = 0; i < backEnd.viewParms.num_dlights; i++ ) {
+		dlight_t	*dl = &backEnd.viewParms.dlights[i];
+		float		r;
+		int			at;
+
+		dl->shadowSlot = -1;
+
+		if ( dl->shadowHead == NULL )
+			continue;
+
+		r = RB_ShadowRank( dl );
+
+		// Insertion, because the list is at most four long and a sort would be
+		// more code than the loop it replaces.
+		for ( at = count; at > 0 && rank[at - 1] < r; at-- ) {
+			if ( at < slots ) {
+				chosen[at] = chosen[at - 1];
+				rank[at] = rank[at - 1];
+			}
+		}
+
+		if ( at < slots ) {
+			chosen[at] = dl;
+			rank[at] = r;
+
+			if ( count < slots )
+				count++;
+		}
+	}
+
+	if ( count == 0 )
 		return;
 
 	originalTime = backEnd.refdef.floatTime;
@@ -1660,118 +1835,65 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	savedOri = backEnd.ori;
 	savedEntity = backEnd.currentEntity;
 
-	VectorCopy( dl->origin, backEnd.shadowLightOrigin );
-	backEnd.shadowFar = ( dl->radius > SHADOW_MAP_ZNEAR * 2.0f )
-		? dl->radius : SHADOW_MAP_ZNEAR * 2.0f;
-
 	// One item per batch and never more batches than surfaces, because the
 	// pre-pass stops after the first stage of each. Counted rather than guessed:
 	// RB_AddDrawItem silently drops everything past the capacity, which would
 	// show up as a shadow map missing whichever surfaces happened to be last.
+	for ( slot = 0; slot < count; slot++ ) {
+		const litSurf_t	*litSurf;
+		int				n = 0;
+
+		for ( litSurf = chosen[slot]->shadowHead; litSurf; litSurf = litSurf->next )
+			n++;
+
+		casters[slot] = n;
+
+		chosen[slot]->shadowSlot = slot;
+		backEnd.shadowSlotFar[slot] = ( chosen[slot]->radius > SHADOW_MAP_ZNEAR * 2.0f )
+			? chosen[slot]->radius : SHADOW_MAP_ZNEAR * 2.0f;
+	}
+
+	// Once per process. A picture of the shadow map cannot tell "the fill ran
+	// and this light touches nothing" from "the fill never ran", and those are
+	// different defects; this is the line that separates them.
 	{
 		static qboolean	reported = qfalse;
-		const litSurf_t *litSurf;
 
-		litCount = 0;
-		for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
-			litCount++;
-
-		// Once per process. A picture of the shadow map cannot tell "the fill
-		// ran and this light touches nothing" from "the fill never ran", and
-		// those are different defects; this is the line that separates them.
 		if ( !reported ) {
 			reported = qtrue;
 			Com_Printf( "Vulkan: shadow map fill, %i caster(s) from the first light,"
-				" %i face(s)\n", litCount, SHADOW_FACE_COUNT );
+				" %i face(s), %i light(s) of %i slot(s)\n",
+				casters[0], SHADOW_FACE_COUNT, count, slots );
 		}
 	}
 
 	backEnd.depthPrepass = qtrue;
 	backEnd.shadowPass = qtrue;
 
-	// Off for the length of the sweep. With it on the stage iterator hands the
-	// surface to vk_lighting_pass, which draws the light - and the shadow map
-	// wants the geometry, not the lighting of it.
+	// Off for the length of the sweep, and PUT BACK TO WHAT IT WAS rather than
+	// to true.
+	//
+	// With it on the stage iterator hands the surface to vk_lighting_pass,
+	// which draws the light - and the shadow map wants the geometry, not the
+	// lighting of it. Restoring it to true is what the old code did, and it was
+	// right there: the fill ran inside the lighting pass, where true is what it
+	// had been. From the front of the frame it is a lie - what follows is the
+	// ORDINARY surface loop, and true sends every opaque surface into the
+	// lighting path with tess.light still null, which is a segfault two frames
+	// later in a function whose stack says nothing about this one.
+	savedDlightPass = tess.dlightPass;
 	tess.dlightPass = qfalse;
 
 	vk_end_render_pass();
 	vk_begin_shadow_render_pass();
 
-	for ( face = 0; face < SHADOW_FACE_COUNT; face++ )
-	{
-		const litSurf_t	*litSurf;
-		shader_t		*shader;
-		shader_t		*oldShader = NULL;
-		int				entityNum, fogNum;
-		int				oldEntityNum = -1;
-		uint32_t		oldSort = MAX_UINT;
-
-		R_SetupShadowMatrices( dl->origin, face, dl->radius, lightView, lightProjection );
-
-		// The light becomes the camera for the length of this sweep. Everything
-		// downstream reads these two and nothing reads the light directly, which
-		// is what makes entity transforms, skinning and deforms come out right
-		// without any of them being told what is going on.
-		Com_Memcpy( backEnd.viewParms.projectionMatrix, lightProjection, 64 );
-		Com_Memcpy( backEnd.viewParms.world.modelViewMatrix, lightView, 64 );
-		backEnd.ori = backEnd.viewParms.world;
-		Com_Memcpy( vk_world.modelview_transform, lightView, 64 );
-
-		backEnd.currentEntity = &tr.worldEntity;
-
-		allocMark = backEndData->perFrameMemory->Mark();
-		backEndData->currentPass = RB_CreatePass( *backEndData->perFrameMemory, litCount + 1 );
-
-		for ( litSurf = dl->shadowHead; litSurf; litSurf = litSurf->next )
-		{
-			if ( litSurf->sort == oldSort ) {
-				rb_surfaceTable[*litSurf->surface]( litSurf->surface );
-				continue;
-			}
-
-			R_DecomposeLitSort( litSurf->sort, &entityNum, &shader );
-			fogNum = litSurf->fogIndex;
-
-			if ( ( ( oldSort ^ litSurf->sort ) & ~QSORT_ENTITYNUM_MASK ) || !tess.entityMergable )
-			{
-				if ( oldShader != NULL )
-					RB_EndSurface();
-
-				RB_BeginSurface( shader, fogNum, 0 );
-				oldShader = shader;
-			}
-
-			oldSort = litSurf->sort;
-
-			if ( entityNum != oldEntityNum )
-			{
-				RB_PrepareForEntity( entityNum, originalTime );
-
-				Com_Memcpy( vk_world.modelview_transform, backEnd.ori.modelViewMatrix, 64 );
-				vk_update_mvp( NULL );
-
-				oldEntityNum = entityNum;
-			}
-
-			rb_surfaceTable[*litSurf->surface]( litSurf->surface );
+	for ( slot = 0; slot < count; slot++ ) {
+		for ( face = 0; face < SHADOW_FACE_COUNT; face++ ) {
+			RB_ShadowMapFace( chosen[slot], slot, face, casters[slot], originalTime );
 		}
-
-		if ( oldShader != NULL )
-			RB_EndSurface();
-
-		// The items carry the matrices they were built with, so the drawing can
-		// happen whenever - but the VIEWPORT is dynamic state read at submit
-		// time, and this is what tells get_viewport_rect which tile.
-		vk.shadowMap.currentTile = (uint32_t)face;
-		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-
-		RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
-
-		backEndData->perFrameMemory->ResetTo( allocMark );
-		backEndData->currentPass = NULL;
 	}
 
-	tess.dlightPass = qtrue;
+	tess.dlightPass = savedDlightPass;
 
 	vk_end_render_pass();
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
@@ -1780,8 +1902,8 @@ static void RB_ShadowMapPass( dlight_t *dl )
 	backEnd.depthPrepass = qfalse;
 	backEnd.shadowPass = qfalse;
 
-	// The atlas now holds this light, and the origin beside it describes it.
-	backEnd.shadowValid = qtrue;
+	// The atlas now holds these lights, and the slots beside them describe it.
+	backEnd.shadowSlotCount = count;
 
 	Com_Memcpy( backEnd.viewParms.projectionMatrix, savedProjection, 64 );
 	backEnd.viewParms.world = savedWorld;
@@ -1823,12 +1945,13 @@ static void RB_LightingPass( void )
 		{
 			tess.light = dl;
 
-			// Depth from the light, before the light is drawn: one map, filled
-			// and consumed inside this light's turn and overwritten by the
-			// next. That is the piece of luck in this renderer - a per-pixel
-			// path that draws one light per pass needs no atlas and no array.
-			RB_ShadowMapPass( dl );
-
+			// No fill here any more. It used to be one map, filled and consumed
+			// inside this light's turn and overwritten by the next - which was
+			// the piece of luck this renderer was built on and stopped being
+			// true the moment a second path had to share the image. The atlas is
+			// filled once, at the front of the frame, and this light samples
+			// whichever slot it was given; a light that got none draws
+			// unshadowed, exactly as every light past the first did before.
 			RB_RenderLitSurfList(dl);
 		}
 	}
@@ -1868,6 +1991,17 @@ const void	*RB_DrawSurfs( const void *data ) {
 
 	// clear the z buffer, set the modelview, etc
 	RB_BeginDrawingView();
+
+#ifdef USE_PMLIGHT
+	// THE SHADOW ATLAS, BEFORE ANY OF THE SCENE IS DRAWN.
+	//
+	// Here rather than inside the lighting pass, which is where it was: on the
+	// path that sums the lights in one fragment shader the light reaches the
+	// frame during the ordinary geometry draw, so an atlas filled after that
+	// draw is an atlas filled too late. The one-pass-per-light path draws its
+	// lights later still and does not mind being handed a finished atlas early.
+	RB_ShadowMapFill();
+#endif
 
 #ifdef VK_CUBEMAP
 	if ( backEnd.viewParms.targetCube != nullptr ) 

@@ -221,6 +221,17 @@ typedef struct dlight_s {
 	// allocated out of the same pool.
 	struct litSurf_s* shadowHead;
 	struct litSurf_s* shadowTail;
+
+	// WHICH PART OF THE ATLAS THIS LIGHT'S CUBE IS IN, or -1 for a light that
+	// did not get one.
+	//
+	// The atlas used to hold one light and be refilled for the next, so there
+	// was nothing to say: whatever was in it belonged to whichever light was
+	// being drawn. It holds r_shadowMapLights of them now, filled once for the
+	// whole frame, so every light has to carry its own answer - and a light
+	// without a slot is not an error, it is the ordinary case for the fifth
+	// lamp in a room.
+	int				shadowSlot;
 #endif
 
 	vec3_t			transformed;		// origin in local coordinate system
@@ -1924,24 +1935,26 @@ typedef struct backEndState_s {
 	// that decides which pipelines are used is depthPrepass.
 	qboolean shadowPass;
 
-	// Where the light that filled the atlas is, in world space. That is all the
-	// sampling needs now: the six faces are axis-aligned, so a direction and a
-	// major axis pick the tile and the texel without a matrix.
+	// THE ATLAS, SLOT BY SLOT, as it stands after this frame's one fill.
 	//
-	// Kept here rather than in dlight_t because exactly one atlas exists, so
-	// exactly one of these can be current - and a copy per light would be a copy
-	// that can disagree with the image.
-	vec3_t shadowLightOrigin;
+	// This used to be three fields describing ONE light, because the atlas held
+	// one: it was refilled per light inside the lighting pass, and whatever was
+	// in it belonged to whoever was being drawn. That shape could not survive
+	// the summed-lights path - there the lights are added up in a single
+	// fragment shader and there is no "whoever is being drawn" - so the atlas
+	// now holds up to MAX_SHADOW_LIGHTS of them, filled once, and every slot has
+	// to describe itself.
+	//
+	// The far plane is the light's radius, and it is per slot because the
+	// sampling and the debug view both have to undo the projection the fill
+	// used - which is a different projection for a lamp with a reach of two
+	// hundred and one with a reach of a thousand.
+	float shadowSlotFar[MAX_SHADOW_LIGHTS];
 
-	// The far plane the last fill used - the light's radius. Read by the debug
-	// view and by the sampling, both of which have to undo the projection.
-	float shadowFar;
-
-	// Whether shadowLightOrigin and shadowFar describe the atlas as it stands
-	// right now. One map holds one light's depth; a pass that samples it for a
-	// different light gets a shadow of the wrong shape in the wrong place, which
-	// is worse than no shadow at all.
-	qboolean shadowValid;
+	// How many slots this frame's fill actually wrote. Zero is the ordinary
+	// answer on a map with no dynamic light in view, and it is what says
+	// "sample nothing" rather than "sample whatever was here last frame".
+	int shadowSlotCount;
 } backEndState_t;
 
 typedef struct drawSurfsCommand_s drawSurfsCommand_t;
@@ -2415,6 +2428,7 @@ extern cvar_t	*r_dlightMode;			// 0 - vq3, 1 - pmlight
 extern cvar_t	*r_uploadQueue;			// latched; read into vk.useUploadQueue
 extern cvar_t	*r_fakeLightVolumes;	// draw the hand-built light beams retail maps carry
 extern cvar_t	*r_shadowMapSize;		// latched; one side of vk.shadowMap in pixels
+extern cvar_t	*r_shadowMapLights;		// how many lights the atlas holds at once
 extern cvar_t	*r_ambientOcclusion;
 extern cvar_t	*r_aoRadius;
 extern cvar_t	*r_aoStrength;

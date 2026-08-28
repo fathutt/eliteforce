@@ -612,7 +612,8 @@ uint32_t vk_shadow_debug_width( void )
 void vk_shadowmap_debug( void )
 {
 	uint32_t	i;
-	float		planes[2];
+	float		push[4];
+	int			slot;
 
 	if ( !vk.shadowMapActive || !r_shadowMapDebug->integer )
 		return;
@@ -626,20 +627,38 @@ void vk_shadowmap_debug( void )
 	if ( !backEnd.doneSurfaces )
 		return;
 
+	// ONE SLOT OF THE ATLAS, chosen by the setting.
+	//
+	// A slot nothing was written to is not drawn at all, and that is the point
+	// of asking: "the second light has no shadow" and "there is no second
+	// light" are different answers, and a view that showed an empty grid for
+	// both would not tell them apart.
+	slot = r_shadowMapDebug->integer - 1;
+
+	if ( slot < 0 || slot >= backEnd.shadowSlotCount )
+		return;
+
 	vk_end_render_pass();
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
 
 	// The same pair R_SetupShadowMatrices used. The near plane is fixed there;
-	// the far plane is the light's radius, and this is the last light of the
-	// frame - which is the one whose depth is still in the map.
-	planes[0] = 4.0f;
-	planes[1] = backEnd.shadowFar;
+	// the far plane is this slot's light's radius, which is why it is kept per
+	// slot: one lamp reaching two hundred units and another reaching a thousand
+	// are two different projections to undo.
+	push[0] = 4.0f;
+	push[1] = backEnd.shadowSlotFar[slot];
+
+	// Where this slot's rows are in the whole image, as an offset and a scale
+	// down it. The quad covers the atlas; these two cut it down to the six
+	// tiles that belong to one light.
+	push[2] = (float)slot / (float)vk.shadowMap.lights;
+	push[3] = 1.0f / (float)vk.shadowMap.lights;
 
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.shadowmap_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		vk.pipeline_layout_post_process, 0, 1, &vk.shadowMap.descriptor, 0, NULL );
 	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( planes ), planes );
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
 	// Everything clobbered, put back. Same list and same reason as vk_bloom and

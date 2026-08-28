@@ -269,6 +269,7 @@ cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
 cvar_t	*r_fakeLightVolumes;
 cvar_t	*r_shadowMapSize;
+cvar_t	*r_shadowMapLights;
 cvar_t	*r_ambientOcclusion;
 cvar_t	*r_aoRadius;
 cvar_t	*r_aoStrength;
@@ -1173,6 +1174,23 @@ void R_Register( void )
 			"resolution of the shadow map, one side in pixels",
 			256, 4096, qtrue },
 
+		// HOW MANY LIGHTS CAST AT ONCE, and until PBR-24 the answer was one and
+		// there was no setting because there was nothing to set.
+		//
+		// The atlas held six tiles and was refilled for each light in turn, so
+		// the light being drawn was always the light in the image. That works
+		// when the lights are drawn one pass each and cannot work at all when
+		// they are summed in a single fragment shader - so the atlas grew rows,
+		// one light per pair of them, and this says how many.
+		//
+		// Two by default because it is a size: at a tile of 1024 and a 32-bit
+		// depth format each light is 24 MB. The lights that get no slot light
+		// without a shadow, which is what every light past the first did before
+		// this existed.
+		{ &r_shadowMapLights, "r_shadowMapLights", "2", CVAR_ARCHIVE_ND,
+			"how many dynamic lights can cast a shadow in the same frame",
+			1, MAX_SHADOW_LIGHTS, qtrue },
+
 		// Whether the map is FILLED, which is not whether it exists. The image and
 		// its render pass are made unconditionally - an attachment whose existence
 		// depends on a cvar is an attachment no lane can measure, because a lane
@@ -1222,9 +1240,15 @@ void R_Register( void )
 		// depth attachment is invisible to every screenshot this project takes, so
 		// without this the four steps that follow would each be built on a claim
 		// that nothing can check.
+		// WHICH light's cube, and not merely whether to draw one: the atlas
+		// holds several now, so 1 is the first slot, 2 the second, and a value
+		// past the number of slots draws nothing rather than a neighbour's
+		// tiles. The box on screen stays the shape of ONE light's grid - three
+		// tiles across and two down - because that is the thing being read.
 		{ &r_shadowMapDebug, "r_shadowMapDebug", "0", CVAR_CHEAT,
-			"draw the shadow map in the corner of the screen",
-			0, 1, qtrue },
+			"draw one light's shadow cube in the corner of the screen; 1 is the "
+			"first slot of the atlas, 2 the second",
+			0, MAX_SHADOW_LIGHTS, qtrue },
 
 		// A dynamic light that follows the camera.
 		//
@@ -1864,6 +1888,7 @@ void R_Register( void )
 	r_softParticles->modified = qfalse;
 	r_liquids->modified = qfalse;
 	r_shadowMapSize->modified = qfalse;
+	r_shadowMapLights->modified = qfalse;
 	r_ambientOcclusion->modified = qfalse;
 	r_aoHalf->modified = qfalse;
 	r_ext_supersample->modified = qfalse;

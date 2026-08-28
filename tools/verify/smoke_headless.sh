@@ -1649,6 +1649,41 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 60"
         echo "screenshot_tga jkx_shadowsize_back"
         echo "wait 10"
+
+        # HOW MANY LIGHTS THE ATLAS HOLDS, which is the other half of the same
+        # rung and is new with PBR-24.
+        #
+        #   slot 2   the second slot with the debug view pointed at it. This
+        #            fixture has ONE light, so the slot was never written and
+        #            the view has to decline to draw it - a corner showing the
+        #            first light's cube for the second light's slot is exactly
+        #            the defect the atlas grew rows to avoid;
+        #   one      the same room with the atlas built for one light instead of
+        #            two. The picture has to be IDENTICAL: how many slots exist
+        #            is not a thing the eye can see when only one is used, and a
+        #            frame that changed would mean the sampling is reading the
+        #            grid rather than its own slot;
+        #   two      and back, which is the same claim every rung on this ladder
+        #            makes about itself.
+        echo "set r_shadowMapDebug 0"
+        echo "wait 30"
+        echo "screenshot_tga jkx_shadowslot_none"
+        echo "wait 10"
+        echo "set r_shadowMapDebug 2"
+        echo "wait 30"
+        echo "screenshot_tga jkx_shadowslot_empty"
+        echo "wait 10"
+        echo "set r_shadowMapDebug 1"
+        echo "wait 20"
+        echo "set r_shadowMapLights 1"
+        echo "wait 60"
+        echo "screenshot_tga jkx_shadowlights_one"
+        echo "wait 10"
+        echo "set r_shadowMapLights 2"
+        echo "wait 60"
+        echo "screenshot_tga jkx_shadowlights_two"
+        echo "wait 10"
+
         echo "set r_shadowMapDebug 0"
 
         echo "set cg_draw2d 1"
@@ -4729,9 +4764,9 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # new size, in the middle of a running frame loop. That used to be
         # impossible - it is why the setting was latched - and a click that
         # crashes the renderer is the failure this is here to catch.
-        echo "inspector_click more_r_shadowMapSize"
-        echo "wait 30"
         echo "inspector_click less_r_shadowMapSize"
+        echo "wait 30"
+        echo "inspector_click more_r_shadowMapSize"
         echo "wait 30"
 
         # AND THE ROW THE LANE WAS ON IS TAKEN BACK, by the block below: it
@@ -7935,8 +7970,8 @@ fi
 
 require 'selected physical device'
 require 'VK_RENDERER:'
-# The shadow atlas exists, at the tile size it was asked for and with six tiles
-# in it - one cube.
+# The shadow atlas exists, at the tile size it was asked for and with twelve
+# tiles in it - two cubes, because it holds two lights.
 #
 # The line is checked in every lane and not only in the one that photographs a
 # shadow, because an attachment, a render pass and a framebuffer that nothing
@@ -7944,7 +7979,12 @@ require 'VK_RENDERER:'
 # noticed missing. The GRID is named as well as the tile: dropping to a single
 # face would leave the tile size right and the atlas wrong, and no picture in any
 # other lane would say so.
-require 'Vulkan: shadow map 3072x2048 (6 tiles of 1024)'
+#
+# It said six tiles until the atlas learned to hold more than one light. Both
+# numbers are in the line for that reason - twelve tiles of 1024 for two lights
+# is one arrangement of an image, and six of 2048 for one is another, and they
+# are not the same picture even where they are the same number of bytes.
+require 'Vulkan: shadow map 3072x4096 (12 tiles of 1024 for 2 light(s))'
 
 # Which upload path this run took, and the lane that turns it off says so here.
 # Without this the no-queue lane would pass with the queue still on - a check
@@ -8921,21 +8961,27 @@ looks like a control that has broken"
     # world back the way it found it before the frames below are compared.
     require 'inspector: r_ambientOcclusion 1 -> 0'
     require 'inspector: r_ambientOcclusion 0 -> 1'
-    require 'inspector: r_shadowMapSize 1024 -> 2048'
-    require 'inspector: r_shadowMapSize 2048 -> 1024'
+    # DOWN AND THEN BACK UP, rather than up and back down, and the direction is
+    # about memory rather than about the control. The atlas holds two lights, so
+    # a tile of 2048 is an image of 6144 by 8192 at four bytes a texel - a
+    # hundred and ninety-two megabytes, allocated and thrown away to prove a
+    # click. Downwards the same claim costs twelve.
+    require 'inspector: r_shadowMapSize 1024 -> 512'
+    require 'inspector: r_shadowMapSize 512 -> 1024'
 
     # AND THE RENDERER SURVIVED THE SECOND OF THEM. The shadow map is destroyed
     # and rebuilt between two frames when that number changes; the line is the
     # renderer saying it did the rebuild, and the run reaching the end is the
     # rest of the claim.
     #
-    # The size on the line is the ATLAS and not the setting: six tiles, three
-    # across and two down, so a tile of 2048 is an image of 6144 by 4096. Worth
-    # having in the check rather than a substring of it - the number a player
-    # picks and the image the device is asked for differ by a factor of three in
-    # one direction and two in the other, and a line that said 2048 would be the
-    # renderer describing something it did not make.
-    require 'Vulkan: shadow map 6144x4096 (6 tiles of 2048)'
+    # The size on the line is the ATLAS and not the setting: three tiles across
+    # and two down PER LIGHT, and the atlas holds two, so a tile of 512 is an
+    # image of 1536 by 2048. Worth having in the check rather than a substring
+    # of it - the number a player picks and the image the device is asked for
+    # differ by a factor of three in one direction and four in the other, and a
+    # line that said 512 would be the renderer describing something it did not
+    # make.
+    require 'Vulkan: shadow map 1536x2048 (12 tiles of 512 for 2 light(s))'
 
     # THE CONTROLS SCREEN: four states of one row.
     #
@@ -11306,7 +11352,7 @@ view is showing does not depend on the light it was rendered from"
     sz512="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_512.tga"
     szback="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_back.tga"
 
-    require 'Vulkan: shadow map 1536x1024 (6 tiles of 512)'
+    require 'Vulkan: shadow map 1536x2048 (12 tiles of 512 for 2 light(s))'
 
     # AND THE CLAMP, which is new with the rung and not a tidy-up beside it.
     #
@@ -11377,6 +11423,59 @@ atlas was created at is not the size anything samples"
                 --same --threshold 1 --min-run 2; then
             report "going back to 1024 did not come back to the frame 1024 drew: the \
 size rung leaves the renderer somewhere else than it found it"
+        fi
+    fi
+
+    # HOW MANY LIGHTS THE ATLAS HOLDS, which is the other half of the same rung.
+    #
+    # The atlas held one light and was refilled for the next; it holds
+    # r_shadowMapLights of them and is filled once. Two claims follow and both
+    # are about a slot nobody wrote.
+    slotnone="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowslot_none.tga"
+    slotempty="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowslot_empty.tga"
+    lightsone="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowlights_one.tga"
+    lightstwo="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowlights_two.tga"
+
+    if [ ! -f "$slotnone" ] || [ ! -f "$slotempty" ] || [ ! -f "$lightsone" ] \
+            || [ ! -f "$lightstwo" ]; then
+        report "the atlas was not photographed at two slot counts, so how many lights \
+it holds was not measured"
+    else
+        # A SLOT NOBODY WROTE IS NOT DRAWN AT ALL.
+        #
+        # This fixture has one light, so the second slot holds the clear value
+        # and nothing else. The view has to decline rather than draw it: an
+        # empty grid and a full one are different pictures, but "the second
+        # light has no shadow" and "there is no second light" are different
+        # ANSWERS, and a corner that appears for both cannot tell them apart.
+        #
+        # So the claim is that the frame is the frame with the corner OFF, to
+        # the pixel - which is what makes this a check on the guard rather than
+        # on the contents of the atlas.
+        if ! python3 "$HERE/tga_diff_where.py" "$slotempty" "$slotnone" \
+                0.0,0.0,1.0,1.0 --same --threshold 1 --min-run 2; then
+            report "the debug view drew something for an atlas slot nothing was written \
+to: the corner is being read by offset without regard to what is in it, so an \
+empty slot and a filled one look alike"
+        fi
+
+        # AND HOW MANY SLOTS EXIST IS NOT VISIBLE WHEN ONE IS USED.
+        #
+        # One light in the room, so an atlas built for one and an atlas built
+        # for two hold the same six tiles of depth and have to draw the same
+        # frame - corner and floor alike. A difference here means the sampling
+        # is reading the GRID rather than its own slot: the tile row and the
+        # scale down the image both move when the grid grows, and getting
+        # either wrong shifts every lookup by half a face.
+        #
+        # Same instrument and same tolerance as the size rung above, and for
+        # the same reason: sixteen isolated pixels are the rasteriser, and
+        # --min-run 2 drops exactly those.
+        if ! python3 "$HERE/tga_diff_where.py" "$lightsone" "$lightstwo" \
+                0.0,0.0,1.0,1.0 --same --threshold 1 --min-run 2; then
+            report "an atlas built for one light and an atlas built for two do not draw \
+the same room when only one light is in it: the lookup is reading the grid rather \
+than its own slot"
         fi
     fi
 

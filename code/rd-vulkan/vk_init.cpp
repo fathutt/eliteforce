@@ -368,8 +368,25 @@ void vk_set_shadowmap( void )
 
 	vk.shadowMapActive = (qboolean)( vk.shadow_format != VK_FORMAT_UNDEFINED );
 
+	// HOW MANY LIGHTS THE ATLAS HOLDS, and the grid that follows from it.
+	//
+	// One light is six tiles, three across and two down. Two lights are the
+	// same three across and four down: light s owns rows s*2 and s*2+1, so the
+	// face-to-tile arithmetic is unchanged and only the image is taller.
+	//
+	// It is a CEILING and a cost. At a tile of 1024 and a 32-bit depth format
+	// one light is 24 MB and four are 96, which is why MAX_SHADOW_LIGHTS is
+	// four and the default is two - and why the device ceiling below divides by
+	// the taller side rather than by three.
+	vk.shadowMap.lights = (uint32_t)r_shadowMapLights->integer;
+
+	if ( vk.shadowMap.lights < 1 )
+		vk.shadowMap.lights = 1;
+	if ( vk.shadowMap.lights > MAX_SHADOW_LIGHTS )
+		vk.shadowMap.lights = MAX_SHADOW_LIGHTS;
+
 	vk.shadowMap.cols = SHADOW_TILE_COLS;
-	vk.shadowMap.rows = SHADOW_TILE_ROWS;
+	vk.shadowMap.rows = SHADOW_TILE_ROWS * vk.shadowMap.lights;
 
 	ceiling = glConfig.maxTextureSize
 		/ (int)MAX( vk.shadowMap.cols, vk.shadowMap.rows );
@@ -410,10 +427,11 @@ void vk_set_shadowmap( void )
 	// The first half of the line is unchanged and deliberately so: every lane
 	// requires it, because an attachment and a render pass that nothing draws
 	// into are invisible in every frame this bench takes.
-	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %ix%i (%i tiles of %i), %s, "
-		"this device allows tiles from 64 to %i%s\n",
+	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %ix%i (%i tiles of %i for %i "
+		"light(s)), %s, this device allows tiles from 64 to %i%s\n",
 		vk.shadowMap.width, vk.shadowMap.height,
 		vk.shadowMap.cols * vk.shadowMap.rows, vk.shadowMap.tile,
+		vk.shadowMap.lights,
 		vk.shadow_format == VK_FORMAT_D32_SFLOAT ? "D32" : "D16",
 		ceiling,
 		tile != asked ? va( " - %i was asked for", asked ) : "" );
