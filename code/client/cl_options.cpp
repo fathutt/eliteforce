@@ -26,6 +26,38 @@ static const uiOption_t ui_options[] = {
 		"Lighting",		qfalse },
 	{ "r_autoExposure",		"auto exposure",	"0 1",			"off on",
 		"Lighting",		qfalse },
+	// APPENDED TO THE GROUP RATHER THAN SORTED INTO IT, here and in the two
+	// groups below. Shadow detail belongs beside the shadow filter by meaning
+	// and is under it by four rows instead, and that is on purpose: a row's
+	// position is what a player's hand remembers and what a lane that walks the
+	// list by keystroke counts, so an addition goes on the end of its group
+	// where it renumbers nothing. The day this list is redesigned is the day to
+	// order it by meaning, and that is one edit rather than one per addition.
+	//
+	// LIGHTING AND NOT EFFECTS, and the group is the claim. What this computes
+	// is how much of the sky a point can see, which is a term in the lighting
+	// equation and not a filter over the picture - it belongs beside the
+	// shadows for the same reason the shadows are not in Effects.
+	//
+	// ONE ROW AND NOT FOUR. The radius, the exponent and the mix are all cvars
+	// and all archived, and none of them is a question to put to a player: two
+	// of them change what is measured and would need an eye on a real map to
+	// answer. The switch is the only one of the four with an answer a person
+	// has - whether they want it - so the switch is the one with a row.
+	{ "r_ambientOcclusion",	"ambient occlusion","0 1",			"off on",
+		"Lighting",		qfalse },
+	// The map's own size, and it is HERE rather than absent because it stopped
+	// being a latched setting. It used to need a vid_restart - the image was
+	// made once, at device time - and a row that asks a player to restart the
+	// game to see a shadow is a row nobody uses. The image is now rebuilt when
+	// the number changes, so the setting is worth offering.
+	//
+	// The values are the powers of two the image can be; the ceiling is the
+	// DEVICE's rather than this list's, and vk_set_shadowmap clamps to it. A
+	// row offering 4096 on a card that cannot make one is a row that lands on
+	// 2048 and says 4096, which is the one thing worth knowing about it.
+	{ "r_shadowMapSize",	"shadow detail",	"256 512 1024 2048 4096",	NULL,
+		"Lighting",		qfalse },
 	{ "r_softParticles",	"soft particles",	"0 1",			"off on",
 		"Effects",		qfalse },
 	{ "r_bloom",			"bloom",			"0 1",			"off on",
@@ -47,6 +79,30 @@ static const uiOption_t ui_options[] = {
 		"Display",		qfalse },
 	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	NULL,
 		"Display",		qtrue },
+	// RENDER AT A DIFFERENT SIZE FROM THE WINDOW, in both directions: the two
+	// rows below are the same knob turned the two ways somebody wants it
+	// turned.
+	//
+	// This one renders SMALLER and stretches, which is what a machine that
+	// cannot hold the frame rate wants. The width and height it renders at are
+	// r_renderWidth and r_renderHeight and they have no row: a pair of pixel
+	// counts is not a choice a menu can offer sensibly, and the four modes here
+	// are about how the result reaches the window rather than about the size.
+	//
+	// The names say the two things that differ, in the order they matter: how
+	// the stretch is filtered, and whether the shape of the picture is kept.
+	// "fit" is the one that leaves black bars and is the one that does not
+	// distort anybody's face.
+	{ "r_renderScale",		"render scale",		"0 1 2 3 4",
+		"off sharp sharp-fit smooth smooth-fit",
+		"Display",		qfalse },
+	// And this one renders LARGER and averages down, which is what a machine
+	// with frames to spare wants. Twice the width and twice the height, so four
+	// times the pixels - which is why it is a switch rather than a list: there
+	// is one useful answer above "no" and offering three would be offering two
+	// that nobody can run.
+	{ "r_ext_supersample",	"supersampling",	"0 1",			"off on",
+		"Display",		qfalse },
 	// Last, because it is the one control that is a range rather than a cycle
 	// and it draws differently. Also the one the bench clicks past.
 	{ "r_debugView",		"debug view",		NULL,			NULL,
@@ -78,6 +134,38 @@ static const uiOption_t ui_options[] = {
 	// the DEVICE cannot carry it, and says so in the log when it does.
 	{ "r_cubeMapping",		"cubemaps",			"0 1",			"off on",
 		"Textures",		qtrue },
+	// HOW A TEXEL IS FETCHED, under the OpenGL names the cvar has always taken.
+	//
+	// THREE OF THE SIX, and the three left out are left out on purpose. The
+	// filter is two decisions - what happens between texels and what happens
+	// between mip levels - and the six names are those two crossed. Four of the
+	// crossings are useful to nobody: a person who wants the picture sharp
+	// wants it sharp all the way, and a person who wants it smooth is not
+	// asking for a visible seam where one mip level ends.
+	//
+	// So the row offers the three points anybody actually sits on, under the
+	// names the rest of the industry uses for them rather than under the
+	// GL ones. Somebody who wants GL_NEAREST_MIPMAP_LINEAR can still type it,
+	// and the row will show the raw name rather than lie about it.
+	{ "r_textureMode",		"texture filter",
+		"GL_NEAREST GL_LINEAR_MIPMAP_NEAREST GL_LINEAR_MIPMAP_LINEAR",
+		"nearest bilinear trilinear",
+		"Textures",		qfalse },
+	// HOW MANY SAMPLES A TEXEL GETS WHEN THE SURFACE IS SEEN EDGE ON, which is
+	// every floor in the game past a few metres away. One sample is the filter
+	// above on its own and is what makes a corridor floor turn to mush.
+	//
+	// The row drives r_ext_max_anisotropy and not the switch beside it.
+	// r_ext_texture_filter_anisotropic is read as a boolean and is on by
+	// default, and one row that can turn the feature off - by asking for a
+	// single sample - is better than two rows that can each turn it off
+	// differently. Somebody who has set the switch to nought by hand will find
+	// this row does nothing, which is the one case it is worth knowing about.
+	//
+	// Sixteen is the ceiling the cvar is clamped to and the default; the DEVICE
+	// may allow fewer, and vk_texture_mode takes the smaller of the two.
+	{ "r_ext_max_anisotropy","anisotropic filter","1 2 4 8 16",	"off 2x 4x 8x 16x",
+		"Textures",		qfalse },
 };
 
 /*

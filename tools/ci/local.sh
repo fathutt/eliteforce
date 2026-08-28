@@ -2036,7 +2036,7 @@ stage_smokerml() {
 # The settings screen: shown, clicked, and asked how wide its rows are.
 #
 # Two questions no screenshot answers on its own. A click has to change ONE row
-# and leave the other thirteen alone, which is a statement about every pixel
+# and leave the other twenty alone, which is a statement about every pixel
 # rather than about the average of the ones that moved; and a row has to fill
 # the frame it is in, which is what says the document laid out as blocks rather
 # than as a paragraph of inline boxes.

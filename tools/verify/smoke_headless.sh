@@ -4665,6 +4665,62 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_click more_r_shadowMapPCF"
         echo "wait 20"
 
+
+        # THE SIX SETTINGS THAT STOPPED NEEDING A VID_RESTART.
+        #
+        # Each of them was made to apply while the game runs, and then sat for a
+        # day where only a console could reach it - which is half a feature. The
+        # rows below are the other half, and these are the questions worth
+        # asking about them.
+        #
+        # FIRST, THAT EVERY ONE OF THEM REACHED THE DOCUMENT. The rect is asked
+        # of the document rather than read off a photograph on purpose: four of
+        # the six are below the fold of a list that scrolls, so a screenshot
+        # cannot see them and a check that wanted to would be a check about
+        # where the list happens to be scrolled to.
+        echo "inspector_rect opt_r_ambientOcclusion"
+        echo "inspector_rect opt_r_shadowMapSize"
+        echo "inspector_rect opt_r_renderScale"
+        echo "inspector_rect opt_r_ext_supersample"
+        echo "inspector_rect opt_r_textureMode"
+        echo "inspector_rect opt_r_ext_max_anisotropy"
+
+        # AND SECOND, THAT PRESSING ONE DOES SOMETHING - on the two that are
+        # visible without scrolling, because these go through the pointer.
+        #
+        # Both are put back where they were found, and that is not tidiness: the
+        # frames photographed after this screen closes are compared against
+        # frames taken before it opened, and a lane that left the occlusion term
+        # switched off would be comparing two different pictures of the world
+        # and calling the difference a menu defect.
+        #
+        # Occlusion first, which is a switch, so it is clicked twice: off and
+        # back on. A row that fired once and then ignored the second press would
+        # pass a check that asked only whether something changed.
+        echo "inspector_click opt_r_ambientOcclusion"
+        echo "wait 20"
+        echo "inspector_click opt_r_ambientOcclusion"
+        echo "wait 20"
+
+        # And the shadow map's size, which is the one of the six with something
+        # real behind the number: the image is destroyed and made again at the
+        # new size, in the middle of a running frame loop. That used to be
+        # impossible - it is why the setting was latched - and a click that
+        # crashes the renderer is the failure this is here to catch.
+        echo "inspector_click more_r_shadowMapSize"
+        echo "wait 30"
+        echo "inspector_click less_r_shadowMapSize"
+        echo "wait 30"
+
+        # AND THE ROW THE LANE WAS ON IS TAKEN BACK, by the block below: it
+        # clicks a row and walks it with the keyboard, which puts the pointer
+        # and the focus exactly where the rest of this lane expects to find
+        # them. That is why these presses go HERE rather than at the end of the
+        # screen's turn. Left at the end, the pointer sits on an arrow of a row
+        # nothing else knows about, the frame after the last escape is a
+        # different frame, and a check about escape reports a defect about
+        # occlusion.
+
         # AND THE KEYBOARD DOES THE SAME THING TO THE SAME ROW.
         #
         # Left and right on the focused row are the rule that matters more than
@@ -8299,7 +8355,7 @@ two sheets are being drawn out of one image"
 fi
 
 if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
-    # Seventeen rows: fifteen settings, the debug view among them, plus
+    # Twenty-three rows: twenty-one settings, the debug view among them, plus
     # Controls and Back. The count is the cheap half of "the screen was
     # assembled": a document whose list never got filled still shows, and still
     # draws its title.
@@ -8309,7 +8365,11 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # lane noticing that the screen is built from the table rather than from a
     # copy of it. It moved DOWN by two the day normal and specular maps stopped
     # being settings at all.
-    require 'RmlUi: showing rml/settings.rml, 17 row(s), 15 setting(s)'
+    # It moved UP by six the day the six settings that had stopped needing a
+    # vid_restart got rows: the shadow map's size, ambient occlusion, the render
+    # scale, supersampling, the texture filter and anisotropy. Every one of them
+    # had been live for a day and reachable only from a console.
+    require 'RmlUi: showing rml/settings.rml, 23 row(s), 21 setting(s)'
     # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
     # could not do until now.
     #
@@ -8404,7 +8464,7 @@ inline, and the base style sheet is what says otherwise"
 
     # ONE ROW CHANGED, AND ONLY ONE.
     #
-    # The screen rewrites all fourteen values every frame, so "the new value is
+    # The screen rewrites all twenty-one values every frame, so "the new value is
     # shown" is not the interesting half - a screen that rebuilt itself wrongly
     # would show it too. What has to hold is that nothing else moved, and a
     # centroid cannot say that: half a frame can change and still average out
@@ -8775,6 +8835,39 @@ looks like a control that has broken"
     # refuses prints nothing at all.
     require 'inspector: r_shadowMapPCF 2 -> 1'
     require 'inspector: r_shadowMapPCF 1 -> 0'
+
+    # THE SIX ROWS THAT ARRIVED WITH THE SETTINGS THEY NAME.
+    #
+    # One require each rather than one for the lot, because what a single
+    # missing row looks like is exactly this: the count above still says
+    # twenty-three, the screen still assembles, and one setting is unreachable.
+    require 'inspector_rect: opt_r_ambientOcclusion at'
+    require 'inspector_rect: opt_r_shadowMapSize at'
+    require 'inspector_rect: opt_r_renderScale at'
+    require 'inspector_rect: opt_r_ext_supersample at'
+    require 'inspector_rect: opt_r_textureMode at'
+    require 'inspector_rect: opt_r_ext_max_anisotropy at'
+
+    # AND TWO OF THEM PRESSED. Both directions of each, which is what says the
+    # row is a control rather than a one-shot - and what says the lane put the
+    # world back the way it found it before the frames below are compared.
+    require 'inspector: r_ambientOcclusion 1 -> 0'
+    require 'inspector: r_ambientOcclusion 0 -> 1'
+    require 'inspector: r_shadowMapSize 1024 -> 2048'
+    require 'inspector: r_shadowMapSize 2048 -> 1024'
+
+    # AND THE RENDERER SURVIVED THE SECOND OF THEM. The shadow map is destroyed
+    # and rebuilt between two frames when that number changes; the line is the
+    # renderer saying it did the rebuild, and the run reaching the end is the
+    # rest of the claim.
+    #
+    # The size on the line is the ATLAS and not the setting: six tiles, three
+    # across and two down, so a tile of 2048 is an image of 6144 by 4096. Worth
+    # having in the check rather than a substring of it - the number a player
+    # picks and the image the device is asked for differ by a factor of three in
+    # one direction and two in the other, and a line that said 2048 would be the
+    # renderer describing something it did not make.
+    require 'Vulkan: shadow map 6144x4096 (6 tiles of 2048)'
 
     # THE CONTROLS SCREEN: four states of one row.
     #

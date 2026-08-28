@@ -77,7 +77,7 @@
 		}
 
 		/* No arrows. They would need art and they are not how anybody scrolls
-		   a list of fourteen things. */
+		   a list of twenty-one things. */
 		scrollbarvertical sliderarrowdec,
 		scrollbarvertical sliderarrowinc
 		{
