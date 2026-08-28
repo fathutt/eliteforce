@@ -532,13 +532,40 @@ void vk_create_attachments( void )
                 &vk.msaa_image, &vk.msaa_image_view, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, qtrue, 0 );
         }
 
-    // SSAA
-    if ( r_ext_supersample->integer ) {
-        // capture buffer
-        usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
-        create_color_attachment( gls.captureWidth, gls.captureHeight, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
-            usage, &vk.capture.image, &vk.capture.image_view , VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, qfalse, 0 );
-    }
+    // THE CAPTURE IMAGE, AND IT IS NOT ABOUT SUPERSAMPLING ANY MORE.
+    //
+    // It used to be made only when r_ext_supersample was on, because that is
+    // what it was originally for: a frame rendered at twice the size has to be
+    // resolved somewhere before it can be read back. With supersampling off -
+    // the default, and what every automated run in this project uses - there
+    // was no capture image, so vk_frame's capture pass was skipped and
+    // vk_read_pixels took its bytes straight out of vk.color_image.
+    //
+    // That made every screenshot A DIFFERENT PICTURE FROM THE ONE ON THE
+    // SCREEN, and the gap is the whole of the final blit: the sRGB encode in
+    // gamma.frag and r_gamma with it. The colour buffer holds linear light. The
+    // display expects it encoded. Nothing encoded it on the way to a file.
+    //
+    // Measured on the fixture's white floor, which is rgbGen identity on a
+    // white image and therefore exactly one in linear light: with ACES it came
+    // back at 205 and with Hable at 78, and those are ACES(1) and Hable(1)
+    // times 255 to the byte, with no encode anywhere in them. The screen at the
+    // same moment showed 234 and 150.
+    //
+    // Everything downstream of that was measuring the wrong picture. The tone
+    // curve and exposure were chosen off a table of retail frames taken this
+    // way, every check in this bench that names a level names an unencoded one,
+    // and anybody who pressed the screenshot key got a dark, wrongly-graded
+    // copy of what they were looking at.
+    //
+    // So the image is always made. What it costs is one full-resolution RGBA8
+    // attachment - under four megabytes at 1280 by 720 - and one full-screen
+    // pass on the frames where a screenshot was actually asked for, which is
+    // what backEnd.screenshotMask gates. What it buys is that a screenshot is
+    // the frame.
+    usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    create_color_attachment( gls.captureWidth, gls.captureHeight, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
+        usage, &vk.capture.image, &vk.capture.image_view , VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, qfalse, 0 );
 #ifdef VK_PBR_BRDFLUT
     // BRDF LUT
     if( vk.cubemapActive ) {

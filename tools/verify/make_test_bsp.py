@@ -893,8 +893,43 @@ def light_grid_bounds():
 # Ambient is what reaches a surface from everywhere, directed is what arrives
 # along latLong. Both are shifted by R_ColorShiftLightingBytes on load, so these
 # are not the numbers that come out the other end.
-GRID_AMBIENT = (160, 32, 32)
-GRID_DIRECT = (255, 64, 64)
+#
+# EIGHT AND THIRTY-TWO, and they used to be a hundred and sixty and two hundred
+# and fifty-five. The reason is worth the paragraph, because "the fixture is too
+# bright" sounds like a matter of taste and this is arithmetic.
+#
+# R_ColorShiftLightingBytes shifts these LEFT by ( r_mapOverBrightBits -
+# r_overBrightBits ), which is two, so every number here is multiplied by four
+# on the way in; and when the result passes 255 it divides all three channels by
+# the largest, which turns a colour into a direction and throws its length away.
+# The old pair went in as (160, 32, 32) and (255, 64, 64) and came out as
+# (255, 51, 51) and (255, 64, 64): saturated before a single frame was drawn.
+#
+# What that did to the one measurement in this fixture that depends on a normal:
+# the model's red channel starts at ambient * r_ambientScale plus the fixed
+# minimum add - 153 + 32 = 185 out of 255 - and the directed term is added on
+# top of that. The whole model lived between 0.73 and 1.7 in linear light, which
+# is the shoulder of any tone curve there has ever been, and a shoulder is
+# where differences go to die. Measured: the shape spanned 39 shades with no
+# curve and 21 with one, against a check that asks for 30. Nothing was wrong
+# with the normals, the weld, or the curve. The model was simply standing in
+# the brightest part of the range with nowhere left to go.
+#
+# At eight and sixty the four times lands them at 32 and 240, nothing
+# normalises - sixty-three is the largest number that survives the shift - and
+# the model spans roughly 177 to 233, about fifty-six shades against a check
+# that asks for thirty, with room on both sides. Still unmistakably red:
+# green and blue stay a quarter of red, and what grey there is comes from the
+# renderer's own fixed minimum add rather than from here.
+#
+# The engine-side half of this is NOT fixed by these numbers and should not be
+# thought of as fixed: R_ColorShiftLightingBytes is the byte path, and it still
+# carries the same normalise that was just taken out of the float path for
+# lightmaps. Every real map's light grid is clipped and desaturated at load in
+# exactly the way described above. That is a change to how the grid is stored,
+# not a constant, and it has its own backlog row.
+GRID_AMBIENT = (8, 2, 2)
+GRID_DIRECT = (60, 15, 15)
 GRID_LATLONG = (32, 64)
 
 

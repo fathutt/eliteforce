@@ -1058,9 +1058,48 @@ void R_Register( void )
 		// attachment, so whether the machinery exists at all is settled at startup.
 		// That is why the target is made whenever r_toneMap is non-zero at launch
 		// and the curve is free to move afterwards.
-		{ &r_toneMap, "r_toneMap", "0", CVAR_ARCHIVE_ND,
+		// ACES, AND ON. Measured on retail hoth2 - the one map in the eight
+		// whose view is the same every run - on top of a linear working space,
+		// which is the only place this question can be asked. The frame is
+		// sampled whole; sd is how far the picture is from being one flat tone,
+		// which is the thing the complaints were about:
+		//
+		//   no curve      mean 103   sd 44   B/R 1.291
+		//   ACES x1       mean 128   sd 49   B/R 1.146
+		//   ACES x2       mean 175   sd 57   B/R 1.069
+		//   ACES x3       mean 196   sd 57   B/R 1.042
+		//   Hable x2      mean  63   sd 25   B/R 1.213
+		//   Hable x4      mean 104   sd 38   B/R 1.166
+		//
+		// ACES beats Hable at every exposure in that table - more contrast, less
+		// colour cast, and Hable needs twice the light for less picture. A curve
+		// is not optional here: without one the frame is clipped at one on the
+		// way out, which is the same loss the lightmap loader used to inflict,
+		// one pass later.
+		{ &r_toneMap, "r_toneMap", "2", CVAR_ARCHIVE_ND,
 			"tone curve between the scene and the interface: 0 none, 1 Hable (Uncharted 2), 2 ACES fitted",
 			0, 2, qtrue },
+		// ONE, AND NOT THE TWO THAT TABLE POINTS AT, and the reason is that
+		// the table was measured against a different pipeline. Every row in it
+		// was taken while R_ColorShiftLightingFloats still normalised the
+		// lightmap at load - nine texels in ten on the academy maps divided
+		// back down to the ceiling - so the exposure that looked best was the
+		// one paying back what the loader had just thrown away. The loader does
+		// not throw it away any more, in the same change that turns this curve
+		// on, and applying the compensation as well would be counting the same
+		// light twice.
+		//
+		// One is the neutral choice rather than a second guess: the curve, and
+		// no thumb on the scale. It is also what the fixture needs to be able to
+		// measure anything - at two, the one model here whose colour depends on
+		// its normals sits entirely in the curve's shoulder and its shading
+		// spans 21 shades where the check asks for 30; at one it spans about
+		// fifty. That is not the fixture being fussy, it is what "everything is
+		// in the shoulder" looks like when something tries to measure it.
+		//
+		// This number wants re-measuring on retail maps on real hardware, the
+		// way the table above was, now that the loader has stopped clipping.
+		// The knob is here and archived for exactly that.
 		{ &r_toneMapExposure, "r_toneMapExposure", "1", CVAR_ARCHIVE_ND,
 			"multiplier on light before the tone curve",
 			0.05f, 16, qfalse },

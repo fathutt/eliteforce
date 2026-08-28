@@ -260,20 +260,25 @@ static void R_ColorShiftLightingFloats(float in[4], float out[4], float scale, b
 	lm_texels++;
 	lm_before += ( r + g + b ) * ( 1.0 / 3.0 );
 
-	if ( r_hdr->integer ) // hdr
-	//if (!glRefConfig.floatLightmap)
-	{
-		if (r > 1.0f || g > 1.0f || b > 1.0f)
-		{
-			float high = Q_max(Q_max(r, g), b);
-
-			r /= high;
-			g /= high;
-			b /= high;
-
-			lm_clipped++;
-		}
-	}
+	// THE NORMALISATION IS GONE, and this is the whole point of the change.
+	//
+	// It used to divide anything over one back down by its own maximum. That
+	// is a tone mapper, and it was standing at the INPUT - on data about to be
+	// multiplied by an albedo and a BRDF - inside an R16G16B16A16_SFLOAT
+	// texture, which has no ceiling and needs none. Nine texels in ten on the
+	// academy maps came out of it sitting exactly on the ceiling: a level's
+	// static lighting turned into an almost uniform white mask.
+	//
+	// The real tone mapper is at the other end of the frame, where it belongs,
+	// and it is on by default now - see r_toneMap. The two changes are one
+	// change: the clamp could not be removed while nothing downstream could
+	// receive the range, and the curve could not be judged while the range had
+	// already been destroyed.
+	//
+	// The counter stays. It should read zero from here on, and a build where
+	// it does not has put a ceiling back somewhere.
+	if ( r > 1.0f || g > 1.0f || b > 1.0f )
+		lm_clipped++;
 
 	lm_after += ( r + g + b ) * ( 1.0 / 3.0 );
 
@@ -582,20 +587,26 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 					{
 						vec4_t color;
 						
-						//hack: convert LDR lightmap to HDR one
-						color[0] = MAX(buf_p[j*numColorComponents + 0], 0.499f);
-						color[1] = MAX(buf_p[j*numColorComponents + 1], 0.499f);
-						color[2] = MAX(buf_p[j*numColorComponents + 2], 0.499f);
-
-						// if under an arbitrary value (say 12) grey it out
-						// this prevents weird splotches in dimly lit areas
-						if (color[0] + color[1] + color[2] < 12.0f)
-						{
-							float avg = (color[0] + color[1] + color[2]) * 0.3333f;
-							color[0] = avg;
-							color[1] = avg;
-							color[2] = avg;
-						}
+						// THE FLOOR AND THE GREYING ARE GONE TOO, and they were
+						// the other half of the same mistake.
+						//
+						// The floor raised every channel to 0.499 out of 255,
+						// so a completely dark place did not exist in the game.
+						// The greying then took any texel whose channels summed
+						// to less than 12 of a possible 765 and made it neutral,
+						// "to prevent weird splotches in dimly lit areas". That
+						// is exactly the range shadow detail lives in: it was
+						// raised, desaturated, multiplied by four and pushed
+						// into the ceiling. Nineteen per cent of every texel in
+						// the game went through the greying.
+						//
+						// Both are eight-bit workarounds. The destination here
+						// is a float texture: it has no banding to hide and no
+						// ceiling to protect. If the splotches turn out to be
+						// real they come back with a measurement attached.
+						color[0] = buf_p[j*numColorComponents + 0];
+						color[1] = buf_p[j*numColorComponents + 1];
+						color[2] = buf_p[j*numColorComponents + 2];
 						color[3] = 1.0f;
 
 						R_ColorShiftLightingFloats(color, color, 1.0f / 255.0f);
@@ -818,7 +829,14 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 	// map being flattened, and it is the shape of every complaint about this
 	// renderer's light.
 	if ( lm_texels > 0 ) {
-		CL_RefPrintf( PRINT_ALL, "lightmap: %i texel(s), %.1f%% clipped at load, "
+		// "ABOVE ONE" AND NOT "CLIPPED", now that nothing clips them.
+		//
+		// The number is the same one and it still matters: it says how much of
+		// this map's light lives outside the range an eight-bit pipeline could
+		// hold, which is how much was being thrown away before and how much the
+		// tone curve now has to earn. The two means are the invariant: they are
+		// equal, and a build where they are not has put a ceiling back.
+		CL_RefPrintf( PRINT_ALL, "lightmap: %i texel(s), %.1f%% above one, "
 			"mean %.3f -> %.3f\n",
 			lm_texels, 100.0 * lm_clipped / lm_texels,
 			lm_before / lm_texels, lm_after / lm_texels );

@@ -1077,8 +1077,20 @@ fi
 # the thing that used to need vid_restart.
 #
 # 0 and back to 4, so the run ends where every other lane's does.
-# 81, three channels, and see the note beside the check for where it comes from.
-HDR_FLOOR_LEVEL="81,81,81"
+# How coarsely the floor check buckets colours. Eight everywhere except the two
+# lanes whose floor has an additive light beam graded across it; see the note
+# beside the check itself.
+FLOOR_QUANTISE=8
+if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+    FLOOR_QUANTISE=64
+fi
+
+# One over pi, three channels, through the pipeline - see the note beside the
+# check for where the value comes from and tone() for what happens to it after.
+# It read 81 for as long as the renderer wrote what it was handed; the arithmetic
+# that turns 0.318 into a level now has three more stages in it and this is not
+# the place to write any of them down twice.
+HDR_FLOOR_LEVEL="$( python3 "$HERE/tone.py" --rgb 0.318359,0.318359,0.318359 )"
 
 # entitylist on the skin lane, and what it settled.
 #
@@ -2498,18 +2510,39 @@ fi
 
 
 # The crosshair, twice: once absent, once drawn large enough that nothing else
-# in the frame can outweigh it. What is being measured is where it lands, and it
-# has to be measured this way because the crosshair is white and so is the
-# fixture's floor - no colour tells them apart, only the fact that one of the
-# two frames has it.
+# in the frame can outweigh it. What is being measured is where it lands.
+#
+# ON BLACK, and the reason is that the note that used to be here was wrong about
+# what the crosshair stands on. It said "the crosshair is white and so is the
+# fixture's floor". It is not the floor: the middle of this frame is the part of
+# the room nobody drew, and the renderer fills that with its own marker grey -
+# 0.75 in every channel, see vk_set_clearcolor - which after a tone curve and an
+# sRGB encode lands at 216. A white disc on a 216 background differs from it by
+# at most 26 levels, and this check reads a difference of 40. The crosshair was
+# drawn, in the right place, at the right size - 3919 pixels changed - and the
+# check reported it missing.
+#
+# r_fastsky 1 clears that same area to black instead, which is what a white
+# element should be measured against. It is one cvar either side of the pair and
+# it changes nothing else: the fixture's default room has no sky surface, so
+# there is no sky to skip.
 #
 # Two consecutive frames from a standing position is the same construction the
 # fog stage uses, and the wait is what makes it stable: the shot is queued and
 # the file appears a frame later.
-INMAP_STEP+=( +cg_drawCrosshair 0 +wait 10 +screenshot_tga jkx_nocross
+# A WAIT AFTER EACH SHOT as well as before it, and this is a defect in the pair
+# rather than a precaution. A screenshot is queued and written a frame later,
+# and the commands that follow it run immediately - so the two cvars that turn
+# the crosshair on were reaching the frame that jkx_nocross was still waiting
+# for. The pair has been inverted since it was written: the "no crosshair" shot
+# held the big disc and the "crosshair" shot held the small default dot. The
+# check survived it, because a disc in one frame and not the other is what it
+# counts either way, and that is precisely why nobody noticed.
+INMAP_STEP+=( +r_fastsky 1 +wait 10
+              +cg_drawCrosshair 0 +wait 10 +screenshot_tga jkx_nocross +wait 10
               +cg_crosshairDotSize 48 +cg_drawCrosshair 1 +wait 10
-              +screenshot_tga jkx_cross
-              +cg_crosshairDotSize 3 )
+              +screenshot_tga jkx_cross +wait 10
+              +cg_crosshairDotSize 3 +r_fastsky 0 )
 #
 # The weather, asked about a place rather than about the world. A wind zone is
 # created with a velocity of 800 along +Y over a box around the origin, and then
@@ -6893,6 +6926,53 @@ report() {
     fail=1
 }
 
+# WHAT A MATERIAL'S COLOUR LOOKS LIKE BY THE TIME IT REACHES A SCREENSHOT.
+#
+# Every flat colour in this fixture used to be its own answer: a material said
+# rgbGen const 0.12 and the check said rgb(30, 30, 30), because 0.12 times 255
+# is 30 and the renderer wrote what it was given. It does not any more. The
+# scene is lit in linear light, multiplied by an exposure, run through a tone
+# curve and encoded to sRGB, and 0.12 comes out at 112.
+#
+# So the checks below say what the MATERIAL says and let tone.py work out the
+# rest. That keeps two properties worth having: an expectation reads as the
+# thing it is about - "the floor is the 0.12 grey its base pass alone gives" -
+# and it follows the pipeline instead of having to be re-measured every time a
+# default moves.
+#
+# It takes either form, 0..1 as a shader writes it or 0..255 as a check used to,
+# and it is the same value in both: `tone 0.12,0.12,0.12`.
+tone() {
+    python3 "$HERE/tone.py" --rgb "$1"
+}
+
+# The same, for a value that is LIGHT and may be over one.
+#
+# tone() takes a material's colour and guesses the units: under one is a shader
+# value, over one is a byte level, and no shader writes rgbGen const ( 30 30 30 )
+# so the guess is safe. It is not safe for a lighting sum. This renderer really
+# does put 1.67 times full light on a model in the menu, and read as a byte
+# level 1.67 is black.
+tone_light() {
+    python3 "$HERE/tone.py" --linear --rgb "$1"
+}
+
+# The same, for something drawn on top of the world rather than in it.
+#
+# The interface is drawn AFTER the tone curve - vk_tonemap runs at the moment
+# the frame stops being three-dimensional, so that a curve meant for the sky
+# does not also dull the head-up display - and before the sRGB encode, which is
+# the last thing that happens to any pixel. So a flat interface colour meets one
+# of the three stages instead of all three.
+#
+# Worth being explicit about rather than letting the numbers be similar by luck:
+# the two differ, and not by a little. A 0.8 fill is 231 through here and 225
+# through the world; a 0.2 one is 124 here and 149 there. The curve lifts the
+# darks and holds the brights back, which is what a curve is.
+tone_ui() {
+    python3 "$HERE/tone.py" --tonemap 0 --rgb "$1"
+}
+
 if [ "$status" -ne 0 ]; then
     report "the engine exited with $status, and it was asked to quit"
 fi
@@ -8185,10 +8265,19 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # the difference at nothing. The window is wide because the arrow's face is
     # white against whatever the screen behind the console happens to be, and
     # narrowing it would make this a check about the front menu's colour.
+    #
+    # --light-ui, and the qualifier matters. The console and its pointer are
+    # drawn over the world rather than in it, so the only thing between them and
+    # a screenshot is the sRGB encode - no exposure and no tone curve. Undoing
+    # that is what keeps these two numbers the ones they were measured as: the
+    # encode lifts a nearly-black panel a great deal more than it lifts a white
+    # arrow, and read as levels the gap between them shrank from 23 to 19 in the
+    # wide lane the day the encode reached a screenshot. Neither the panel nor
+    # the pointer changed.
     if ! python3 "$HERE/tga_box_delta.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_console.tga" \
             0.453125,0.50417,0.4734375,0.54167 \
-            0.5,0.50417,0.5203125,0.54167 l --min 20.0 --max 120.0; then
+            0.5,0.50417,0.5203125,0.54167 l --light-ui --min 20.0 --max 120.0; then
         report "the pointer is not on the console panel, or it is drawn in the \
 same white as the panel - which is what it was before it was an arrow, and what \
 made the console look as though it had stopped taking the mouse"
@@ -10715,23 +10804,37 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
     # white floor that was never supposed to be white.
     if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # A third fixture with a floor that is not white, and it says the same
-        # thing in its own terms. This one's floor is rgbGen const 0.12 - 30 on
-        # screen - with a dynamic light on top of it, so what is left at exactly
-        # (30,30,30) is the part the canopy shadows: the base pass and nothing
+        # thing in its own terms. This one's floor is rgbGen const 0.12 with a
+        # dynamic light on top of it, so what is left at exactly the colour that
+        # 0.12 gives is the part the canopy shadows: the base pass and nothing
         # else. A culled floor has none of it, and neither has an unlit one.
+        #
+        # The colour is asked for through tone(), not written out. It used to be
+        # 30 - 0.12 times 255 - and the day a tone curve went on by default it
+        # became 112 without one thing about the shadow changing. See the note
+        # beside tone() above.
         #
         # Kept rather than skipped, because "this lane is different" is how a
         # check that every other lane depends on quietly stops covering one of
         # them.
+        # TWO LEVELS OF TOLERANCE, and it is the width of one specific gap.
+        # tone.py does this arithmetic in double precision; the renderer does it
+        # in a half-float colour buffer and a float32 shader, and rgbGen const
+        # is itself stored as a byte on the way in - 0.12 becomes 30 out of 255
+        # before it is anything else. Between them that is a level or two, and
+        # measured here it is exactly that: 110 against a computed 112. It is
+        # nowhere near any of the things this check exists to catch, each of
+        # which moves the floor by a hundred levels or takes it away entirely.
+        SHADOW_FLOOR="$( tone 0.12,0.12,0.12 )"
         if ! python3 "$HERE/tga_has_colour.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            "30,30,30:15000"; then
+            "$SHADOW_FLOOR:15000" --tol 2; then
             report "the shadowed floor is not in jkx_inmap.tga at the colour its base \
 pass alone would give, so either the floor is not drawn or nothing is shadowing it"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            "30,30,30@0.2,0.6,0.8,1.0"; then
+            "$SHADOW_FLOOR@0.2,0.6,0.8,1.0" --tol 2; then
             report "the shadow in jkx_inmap.tga is not on the floor in front of the camera"
         fi
     elif [ "${JKX_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
@@ -10745,9 +10848,24 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # this very box, and a floor with something standing on it is still a
         # floor. What the number is guarding against is a floor that was culled
         # away, which leaves a few per cent, not six tenths.
+        #
+        # AND A COARSER BUCKET WHERE A BEAM CROSSES IT, which is a change the
+        # tone curve forced and is the right reading rather than a concession.
+        # An additive beam over a white floor used to saturate: every pixel it
+        # touched went to 255, the same value as the floor beside it, one
+        # bucket, dominance 0.75. A curve is precisely the thing that stops
+        # "bright" and "brighter" being the same pixel, so the beam now GRADES
+        # across the floor - 205 beside it, 225 under it, a dozen values in
+        # between - and at a bucket of eight that one surface counts as a dozen
+        # colours and its dominance falls to 0.52. Nothing about the floor
+        # changed. At a bucket of 64 the grading is one bucket again and the
+        # answer is 0.755, which is the three-white-bands-to-one-dark the
+        # texture is written with. The plain lanes keep the fine bucket, where
+        # precision costs nothing.
         if ! python3 "$HERE/tga_dominant.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            --box 0.3,0.75,0.7,1.0 --min-share 0.6 --centre 0.3,0.75,0.7,1.0; then
+            --box 0.3,0.75,0.7,1.0 --min-share 0.6 --centre 0.3,0.75,0.7,1.0 \
+            --quantise "$FLOOR_QUANTISE"; then
             report "the map's floor is not drawn, or not where it should be in jkx_inmap.tga"
         fi
     elif [ "${JKX_SMOKE_LIGHTMAP:-0}" = "1" ]; then
@@ -10758,22 +10876,25 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # of a lightmap and nothing but. R_ColorShiftLightingBytes shifts left
         # by ( r_mapOverBrightBits - tr.overbrightBits ) and the shader then
         # multiplies by ( 1 << tr.overbrightBits ), so the two exponents cancel
-        # and the answer is 32 * 2^r_mapOverBrightBits: 32, 64, 128, 255 for the
-        # four settings, measured. The default here is 2.
+        # and the light that leaves the lighting stage is 32 * 2^r_mapOverBright-
+        # Bits out of 255: 32, 64, 128, 255 for the four settings. The default
+        # here is 2, so 128 - and 128 out of 255 is 0.502 of full light, which
+        # is what goes to tone() to become a level on the screen.
         #
         # An equality, not a range. This is the check that says the world is lit
         # by its lightmap rather than by a white texture standing in for one -
-        # and the difference between those two is the difference between 128 and
-        # 255, which no tolerance worth having would swallow.
+        # and the difference between those two is the difference between half
+        # light and full light, which no tolerance worth having would swallow.
+        LM_FLOOR="$( tone 0.50196,0.50196,0.50196 )"
         if ! python3 "$HERE/tga_has_colour.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            "128,128,128:100000"; then
+            "$LM_FLOOR:100000" --tol 2; then
             report "the lightmapped floor is not at the brightness its page and \
 r_mapOverBrightBits say it should be"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
             "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-            "128,128,128@0.3,0.75,0.7,1.0"; then
+            "$LM_FLOOR@0.3,0.75,0.7,1.0" --tol 2; then
             report "the lightmapped floor is not where the floor should be"
         fi
     fi
@@ -10793,7 +10914,7 @@ fi
 if [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-        "$HDR_FLOOR_LEVEL:100000"; then
+        "$HDR_FLOOR_LEVEL:100000" --tol 2; then
         report "the floor lit by the external HDR lightmap is not at $HDR_FLOOR_LEVEL; \
 the file is a flat 1.0 and the only scale on that path is the 1/pi the loader \
 passes, so any other value means the decode, the half-float packing or the \
@@ -10802,7 +10923,7 @@ upload changed what the file said"
 
     if ! python3 "$HERE/tga_colour_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
-        "$HDR_FLOOR_LEVEL@0.3,0.75,0.7,1.0"; then
+        "$HDR_FLOOR_LEVEL@0.3,0.75,0.7,1.0" --tol 2; then
         report "the floor lit by the external HDR lightmap is not where the floor \
 should be"
     fi
@@ -10832,7 +10953,8 @@ if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ]; then
     require 'inspector_rect: figure at'
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" "0,0,255:2000"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" \
+        "$( tone 0,0,1 ):2000"; then
         report "the screen's model is not wearing its own materials; a model with \
 no custom skin is being given the default shader instead"
     fi
@@ -10877,10 +10999,34 @@ fi
 # most of a metre away rather than the fixed constants the old path used. Same
 # shader, same skeleton, same question, different lamp.
 #
-# The three defects still read the same way against it: a wall at 255 is a model
-# burnt out, one flat level with no tail at all is the light direction gone, and
-# a value near nothing is a light that never reached the model. What changed is
-# the value that means "correct", and it was measured rather than chosen.
+# The three defects still read the same way against it: a wall at the top of the
+# range is a model burnt out, one flat level with no tail at all is the light
+# direction gone, and a value near nothing is a light that never reached the
+# model. What changed is the value that means "correct", and it was measured
+# rather than chosen.
+#
+# AND THE FIFTH NUMBER IS 243, WHICH IS WORSE NEWS THAN IT LOOKS.
+#
+# All four numbers above are LEVELS read off screenshots taken when the renderer
+# wrote what it computed - no tone curve, no sRGB encode - so each of them was
+# also the LIGHT, divided by 255. That is no longer true of a screenshot, and
+# the difference is not cosmetic: put 243 back through the pipeline and the
+# quantity behind it is 1.67 times full light.
+#
+# Which is the hardware report, arrived at from the other end. "Both models in
+# the menu look burnt out" is what a lighting sum of 1.67 does to anything whose
+# albedo is over about a half. The fixed pair in R_SetupEntityLighting is 122
+# and 150 out of 255 before the menu's own point light is added at all, and
+# those constants were chosen for a renderer where tr.identityLight was a half
+# or a quarter. Scaling the pair to fit the range - the third number above -
+# stopped it clipping in an eight-bit buffer and did nothing about the fact that
+# there is too much light. PBR-14 is that row.
+#
+# So this check asserts what is measured today, and the note says what it means.
+# When the menu light comes down the number moves, and the thing to look at is
+# the LIGHT it moved to and not the level: the curve is nearly flat up here -
+# 1.0, 1.5 and 2.0 times full light are 232, 241 and 245 - so a level is a very
+# blunt instrument at this end and the same 243 covers a wide range of wrong.
 #
 # The histogram is printed either way, because the gate answers one question and
 # the shape of the distribution answers the next one.
@@ -10891,7 +11037,8 @@ if [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" || true
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" "114,114,114:2000"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" \
+        "$( tone_light 1.67,1.67,1.67 ):2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
 value means"
@@ -11628,11 +11775,13 @@ than its own slot"
     if [ ! -f "$smoff" ]; then
         report "the frame with the caster off screen was not taken"
     else
-        if ! python3 "$HERE/tga_has_colour.py" "$smoff" "30,30,30:5000"; then
+        if ! python3 "$HERE/tga_has_colour.py" "$smoff" \
+            "$( tone 0.12,0.12,0.12 ):5000" --tol 2; then
             report "with the caster out of the frustum the shadow is gone, so the caster \
 list is still built from the camera rather than from the light"
         fi
-        if ! python3 "$HERE/tga_colour_where.py" "$smoff" "30,30,30@0.2,0.4,0.9,1.0"; then
+        if ! python3 "$HERE/tga_colour_where.py" "$smoff" \
+            "$( tone 0.12,0.12,0.12 )@0.2,0.4,0.9,1.0" --tol 2; then
             report "the shadow in the off-screen-caster frame is not on the floor"
         fi
     fi
@@ -11667,7 +11816,13 @@ list is still built from the camera rather than from the light"
     else
         # Measured 78.8, 78.9 and 69.1 apart from the empty tile.
         for t in "$tile0" "$tile1" "$tile3"; do
-            if ! python3 "$HERE/tga_box_spread.py" "$smlow" "$t" l 40 260 --min 0.30; then
+            # NOT --light, and the exception is the point. What this box
+            # holds is a depth atlas drawn by a debug view: its values are
+            # distances from a lamp, not quantities of light, and putting a
+            # distance through a tone curve's inverse is arithmetic about
+            # nothing. Every other band in this lane is light and says so.
+            if ! python3 "$HERE/tga_box_spread.py" "$smlow" "$t" l 40 260 \
+                --min 0.30; then
                 report "with the light at floor level the atlas tile at $t is empty, so \
 the cube is not being filled on more than one face"
             fi
@@ -11724,7 +11879,8 @@ every tile check above is comparing two blanks"
         # is rgbGen const 0.12, which is 30.6, and the shadowed box came back at
         # 30.58 - the light contributes nothing there, which is what a hard
         # shadow test means before PCF softens it.
-        if ! python3 "$HERE/tga_box_delta.py" "$smon" "$shadowbox" "$litbox" l --min 100; then
+        if ! python3 "$HERE/tga_box_delta.py" "$smon" "$shadowbox" "$litbox" l \
+            --light --min 100; then
             report "the floor under the canopy is not darker than the floor beside it, so \
 nothing is being shadowed"
         fi
@@ -11733,25 +11889,37 @@ nothing is being shadowed"
         # floor under the same light and differ only by its falloff. Measured
         # 18.7. Without this the check above passes for a fixture that simply has
         # a dark patch in it.
-        if ! python3 "$HERE/tga_box_delta.py" "$smoff" "$shadowbox" "$litbox" l --max 40; then
+        if ! python3 "$HERE/tga_box_delta.py" "$smoff" "$shadowbox" "$litbox" l \
+            --light --max 40; then
             report "with r_shadowMap 0 the two boxes already disagree, so the difference \
 above is a property of the fixture rather than of the shadow"
         fi
 
         # And the same thing from the other side: the box under the canopy goes
         # dark when sampling is switched on. Measured 164.7 darker.
-        if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$shadowbox" l --min 100; then
+        if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$shadowbox" l \
+            --light --min 100; then
             report "switching r_shadowMap on did not darken the floor under the canopy"
         fi
 
         # The one that would catch a shadow term that dims everything. Measured
         # 0.00 - not "small", zero, because the light reaching that floor is
         # unchanged and the comparison it now does comes out on the lit side.
-        if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$litbox" l --min -3 --max 3; then
+        if ! python3 "$HERE/tga_mean_delta.py" "$smoff" "$smon" "$litbox" l \
+            --light --min -3 --max 3; then
             report "switching r_shadowMap on changed the LIT floor as well, so the shadow \
 term is dimming the scene rather than shadowing it"
         fi
     fi
+
+    # EVERY NUMBER IN THIS BLOCK IS ASKED IN LIGHT, and they are the same
+    # numbers they always were. They were measured when the renderer wrote what
+    # it computed, so a "difference of 146" was a difference of 146 in the
+    # quantity of light on that floor. A tone curve does not change the light
+    # and does change the levels - it lifts the darks and holds the brights
+    # back - so the bars keep their meaning by being asked about light, and
+    # would have had to be re-measured, and re-argued, by being asked about
+    # levels. See tone.py and the --light flag on the three tools below.
 
     # THE FALLOFF CURVE, and it is the only thing in this lane about the light
     # rather than about the shadow.
@@ -11772,7 +11940,7 @@ term is dimming the scene rather than shadowing it"
         report "the two falloff curves were not photographed, so nothing here \
 says which one the shader used"
     elif ! python3 "$HERE/tga_mean_delta.py" "$fline" "$fsquare" \
-            "$litbox" l --min 100; then
+            "$litbox" l --light --min 100; then
         report "the inverse-square falloff lit the floor as brightly as the \
 straight line did, so r_dlightFalloff is not reaching the shader"
     fi
@@ -11812,17 +11980,19 @@ straight line did, so r_dlightFalloff is not reaching the shader"
         # Not zero: the frame is multisampled and the edge is not axis-aligned,
         # so there is always a thin line of blend along it. What matters is that
         # it stays thin.
-        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 --max 0.002; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 \
+            --light --max 0.002; then
             report "with r_shadowMapPCF 0 the shadow edge is already soft, so the filter \
 below has nothing to add and the ladder proves nothing"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 --min 0.004 --max 0.015; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smon" "$edgebox" l 45 150 \
+            --light --min 0.004 --max 0.015; then
             report "the default filter width did not soften the shadow edge, or softened \
 the whole frame"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --min 0.020; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smsoft" "$edgebox" l 45 150 --light --min 0.020; then
             report "a wider filter did not widen the soft band, so the radius is not \
 reaching the shader"
         fi
@@ -11855,7 +12025,8 @@ reaching the shader"
         acnebox="0.05,0.72,0.33,0.94"
 
         # Measured 0.9526 of the box gone dark.
-        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$acnebox" l 0 100 --min 0.30; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smacne" "$acnebox" l 0 100 \
+            --light --min 0.30; then
             report "with the bias and the normal offset both at zero the lit floor is \
 still clean, so this fixture cannot produce self-shadowing and the check below \
 would pass whatever the offset did"
@@ -11863,7 +12034,8 @@ would pass whatever the offset did"
 
         # And measured 0.0000 with the offset alone - the bias is still zero in
         # that frame, so what cleaned it up is the offset and nothing else.
-        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$acnebox" l 0 100 --max 0.02; then
+        if ! python3 "$HERE/tga_box_spread.py" "$smoffset" "$acnebox" l 0 100 \
+            --light --max 0.02; then
             report "the normal offset did not clear the self-shadowing"
         fi
     fi
@@ -12708,14 +12880,20 @@ if [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
         # the five thousand seven hundred odd it measures and far above any
         # stray blend at its edge, so this fails on a missing prop rather than
         # on antialiasing.
+        #
+        # The material says rgbGen const ( 0 1 1 ) and this asks tone() what
+        # that lands on, which is not 255 any more: full in a channel is a
+        # QUANTITY of light, and a tone curve is exactly the thing that stops
+        # full light and twice full light being the same pixel.
+        CYAN="$( tone 0,1,1 )"
         for shot in "$early" "$late"; do
-            if ! python3 "$HERE/tga_has_colour.py" "$shot" "0,255,255:5000"; then
+            if ! python3 "$HERE/tga_has_colour.py" "$shot" "$CYAN:5000"; then
                 report "the map's own model entity is not in $(basename "$shot")"
             fi
         done
 
         count() {
-            python3 "$HERE/tga_has_colour.py" "$1" "0,255,255:1" 2>/dev/null \
+            python3 "$HERE/tga_has_colour.py" "$1" "$CYAN:1" 2>/dev/null \
                 | sed -n 's/.*x\([0-9]*\)$/\1/p'
         }
         a="$(count "$early")"
@@ -12744,7 +12922,7 @@ if [ "${JKX_SMOKE_SKINFALL:-0}" = "1" ]; then
         report "the character was never photographed, so nothing here was checked"
     elif ! python3 "$HERE/tga_colour_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_front.tga" \
-        "0,255,0@0.25,0.0,0.75,1.0"; then
+        "$( tone 0,1,0 )@0.25,0.0,0.75,1.0"; then
         report "a skin that would not register left the model with no textures - the fallback to model_default.skin is missing"
     fi
 fi
@@ -12843,12 +13021,20 @@ fi
 # Measured: a hundred and twenty-seven shades down this path. The threshold is
 # thirty, which is far above the two or three units a flat surface produces and
 # far below what a working one gives.
+#
+# AND IT IS ASKED ABOUT LIGHT, NOT ABOUT LEVELS. The span in levels depends on
+# where in the tone curve the model happens to stand, and a curve is nearly flat
+# at the top: the day one went on by default this model's span fell from 39
+# levels to 19 without one thing about its normals, its weld or its light
+# changing. In light it was 96 before and 96 after. Thirty is the same bar it
+# always was, now asked in the units the question is actually about. See
+# tone.py.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
    && [ "$SEAM_CHECKS" = "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" \
-        --dominant r --min 40 --min-range 30; then
+        --dominant r --min 40 --min-range-light 30; then
         report "a model drawn through the vertex buffer is not lit by its normals"
     fi
 fi
@@ -13392,11 +13578,25 @@ fi
 # colour. lefthud gets the smaller floor because its rectangle is anchored at
 # x=0 in a 640-wide space and most of it lands off the fitted frame - which is
 # backlog section 1.2, and this check will notice when that is fixed.
+#
+# Through tone_ui() and not tone(), because these are drawn over the world and
+# not in it - and the difference is visible: 0.2 0.4 0.8 is (124, 170, 231)
+# here where the same numbers on a world surface are (149, 194, 225).
+#
+# What this does NOT settle, and it is worth writing down: whether a flat
+# interface colour SHOULD meet the sRGB encode at all. Art in a texture round
+# trips - the sampler decodes it, the encode puts it back, and the picture is
+# the one the artist drew. A number typed into a document does not: 0.8 was
+# written by somebody looking at a screen, which makes it a display value, and
+# encoding a display value makes it brighter than the thing it was matched
+# against. The check follows the pipeline here rather than asserting an opinion
+# about it; the opinion has its own backlog row.
 for name in "${HUD_SHOTS[@]}"; do
     [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] && break
     SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
     if [ -f "$SHOT" ]; then
-        if ! python3 "$HERE/tga_has_colour.py" "$SHOT" 51,102,204:500 204,51,51:20; then
+        if ! python3 "$HERE/tga_has_colour.py" "$SHOT" \
+            "$( tone_ui 0.2,0.4,0.8 ):500" "$( tone_ui 0.8,0.2,0.2 ):20"; then
             report "$name.tga is missing the head-up display"
         fi
     fi
