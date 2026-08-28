@@ -159,7 +159,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: C:\vcpkg\installed
-          key: vcpkg-x64-windows-sdl2-vulkan
+          key: vcpkg-x64-windows-sdl2-vulkan-shaderc
 
       # SDL is what creates the window, and a build of it without Vulkan support
       # cannot create a Vulkan one - the renderer then fails at
@@ -178,6 +178,31 @@ jobs:
               grep -i vulkan "$config" || true
               exit 1
           fi
+
+          # AND A SHADER COMPILER, because a Windows package without
+          # base/shaders.pak is a Windows package that does not start.
+          #
+          # Every Vulkan shader in this engine is compiled at build time and
+          # none at run time, so the pak is not an optimisation - it is the
+          # renderer. The Linux jobs get glslc from apt; this job had nothing,
+          # JKX_BUILD_SHADERS turned itself off, and the folder assemble.py
+          # produced was refused for exactly that reason. It said so in one
+          # line and the job had been red since the rule was added.
+          #
+          # SPIR-V is the same on every platform, so the alternative was to
+          # carry the Linux job's pak across as an artifact. This is fewer
+          # moving parts: one more package in a cache that already exists, and
+          # the Windows build then produces the same folder the Linux one does
+          # rather than a folder that needs somebody else's file to work.
+          vcpkg install 'shaderc:x64-windows'
+
+          glslc="$VCPKG_INSTALLATION_ROOT/installed/x64-windows/tools/shaderc/glslc.exe"
+          if [ ! -x "$glslc" ]; then
+              echo "shaderc installed but glslc is not where it was expected"
+              find "$VCPKG_INSTALLATION_ROOT/installed/x64-windows" -name 'glslc*' || true
+              exit 1
+          fi
+          dirname "$glslc" >> "$GITHUB_PATH"
 
       # Visual Studio on Windows, not Ninja. The runners have MinGW on PATH, so
       # -G Ninja silently selected it, and MinGW cannot link vcpkg's MSVC import
@@ -610,7 +635,12 @@ jobs:
           python3 tools/package/assemble.py --build build --out dist --quiet
           python3 tools/package/manifest.py --check dist/base
           test -f dist/jkx.x86_64
-          ls dist/*game*.so
+
+          # UNDER base/, which is where the engine looks for them and where
+          # assemble.py has put them since the day the layout was settled. This
+          # line said dist/*game*.so and had been failing ever since - a check
+          # written against the shape the packaging used to have.
+          ls dist/base/*game*.so
 
       # No GPU and no retail assets, and neither is needed to answer what this
       # asks: does the engine still draw frames on this renderer, and does the
