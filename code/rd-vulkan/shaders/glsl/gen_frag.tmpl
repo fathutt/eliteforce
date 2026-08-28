@@ -164,6 +164,36 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	#include "common/shadow.glsl"
 	#include "common/attenuation.glsl"
 	#include "common/pbr.glsl"
+
+	// THE STAGE COLOUR OUT OF THE ALBEDO, because on these variants it is the
+	// light and a thing cannot be both.
+	//
+	// A stage's colour - rgbGen vertex, rgbGen exactVertex, an rgbGen wave -
+	// arrives multiplied into color0, because that is what the fixed-function
+	// path it replaces did: one texture times one colour and out. The
+	// per-pixel lighting model then takes that SAME colour as the light
+	// reaching the surface. So it is applied twice, and the surface comes out
+	// as texture times colour SQUARED.
+	//
+	// On rgbGen identity, which is nearly every retail material, the colour is
+	// one and squaring it changes nothing - which is exactly why this survived
+	// a calibration against retail that concluded no constant was needed. It
+	// bites where the colour is not one, and the loudest case in the retail
+	// game is a whole planet: the Hoth terrain is q3map_onlyvertexlighting and
+	// rgbGen vertex, so its snow carries the map's baked blue-white sky light
+	// in its vertex colour. Measured on hoth2 with the sun the only light:
+	// the texture alone is neutral (B-R zero within a level), the drawn frame
+	// is B-R +43, and the ratio B/R of the frame is the square of the vertex
+	// colour's. That is the violet the snow had, and the burnt centre with it.
+	//
+	// Divided rather than sampled again, because base may be several stages
+	// combined and the colour is in all of them. The floor keeps the division
+	// finite where the colour is black; the product is bounded there anyway,
+	// since the light is the same nought.
+	vec3 AlbedoOf( in vec3 combined, in vec3 stage )
+	{
+		return combined / max( stage, vec3( 1.0 / 255.0 ) );
+	}
 #endif
 
 void main() {
@@ -174,8 +204,10 @@ void main() {
 
 #ifdef USE_CL0_IDENT
 	vec4 color0 = texture(texture0, frag_tex_coord0) * vec4( identity_color );
+	vec3 stageColor = vec3( identity_color );
 #else
 	vec4 color0 = texture(texture0, frag_tex_coord0) * frag_color0;
+	vec3 stageColor = frag_color0.rgb;
 #endif
 
 	vec4 base;
@@ -417,7 +449,7 @@ void main() {
 		#if defined(USE_LIGHTMAP) && defined(USE_TX1)
 			vec3 lightmapColor = texture(texture1, frag_tex_coord1).rgb;
 			lightColor = lightmapColor * frag_color0.rgb;
-			diffuse = color0;
+			diffuse = vec4( AlbedoOf( color0.rgb, stageColor ), color0.a );
 			ambientColor = vec3 (0.0);
 			attenuation = 1.0;
 		#elif defined(USE_LIGHT_VECTOR)
@@ -426,12 +458,8 @@ void main() {
 			diffuse = base;
 			attenuation = 1.0;
 		#elif defined(USE_LIGHT_VERTEX)
-			#ifdef USE_CL0_IDENT
-				lightColor = vec3(identity_color);
-			#else
-				lightColor = frag_color0.rgb;
-			#endif
-			diffuse = base;
+			lightColor = stageColor;
+			diffuse = vec4( AlbedoOf( base.rgb, stageColor ), base.a );
 			ambientColor = vec3 (0.0);
 			attenuation = 1.0;
 		#elif defined(USE_LIGHT_DYNAMIC)
