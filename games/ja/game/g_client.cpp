@@ -919,6 +919,15 @@ void G_SetSkin( gentity_t *ent )
 		skin = gi.RE_RegisterSkin( skinName );
 	}
 
+	// The same, for the cvar-driven half. See G_SetG2PlayerModel.
+	if ( !skin )
+	{
+		gi.Printf( S_COLOR_YELLOW "no skin for the player from the console: "
+			"g_char_model \"%s\", head \"%s\", torso \"%s\", legs \"%s\"\n",
+			g_char_model->string, g_char_skin_head->string,
+			g_char_skin_torso->string, g_char_skin_legs->string );
+	}
+
 	if ( skin )
 	{//what if this returns 0 because *one* part of a multi-skin didn't load?
 		// put it in the config strings
@@ -1843,6 +1852,27 @@ void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const cha
 	{
 		Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_default.skin", modelName );
 		skin = gi.RE_RegisterSkin( skinName );
+	}
+
+	// AND WHO IT WAS, because the renderer cannot say.
+	//
+	// RE_RegisterSkin prints the path it could not find, which is the half of
+	// the message that does not help: "models/players/player/model_default.skin
+	// did not register" says nothing about which entity is about to be drawn
+	// untextured, or where the name came from. This is the only place that
+	// knows both. Once per entity, and only when the fallback has failed too -
+	// at that point the character HAS no textures, which is the black-and-white
+	// man a player sees.
+	if ( !skin )
+	{
+		gi.Printf( S_COLOR_YELLOW "no skin for %s: model \"%s\", skin \"%s\", "
+			"classname \"%s\", targetname \"%s\", NPC_type \"%s\"\n",
+			( ent == &g_entities[0] ) ? "the player" : "an entity",
+			modelName ? modelName : "",
+			customSkin ? customSkin : "(default)",
+			ent->classname ? ent->classname : "",
+			ent->targetname ? ent->targetname : "",
+			ent->NPC_type ? ent->NPC_type : "" );
 	}
 
 	//now generate the ghoul2 model this client should be.

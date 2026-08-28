@@ -1890,16 +1890,37 @@ void CG_NPC_Precache ( gentity_t *spawner )
 	else
 	{
 		char	skinName[MAX_QPATH];
+
+		// "player" IS NOT A DIRECTORY, and everywhere else in this file knows
+		// that.
+		//
+		// It is the sentinel for "the model is on the console" - see the two
+		// places above that answer it with g_char_model - and only the
+		// precache took it as a name. So it built
+		// models/players/player/model_default.skin, which cannot exist in any
+		// installation, and the renderer said so once per NPC that names the
+		// player: four times on the retail t1_sour, once on vjun1.
+		//
+		// Nothing broke - a precache throws its answer away - but a warning
+		// that fires on every retail map, always, is a warning nobody reads by
+		// the third map, and the message it prints is the one a real missing
+		// skin would print.
+		const char *precacheModel = playerModel;
+
+		if ( !Q_stricmp( "player", precacheModel ) ) {
+			precacheModel = g_char_model->string;
+		}
+
 		//precache ghoul2 model
-		gi.G2API_PrecacheGhoul2Model( va( "models/players/%s/model.glm", playerModel ) );
+		gi.G2API_PrecacheGhoul2Model( va( "models/players/%s/model.glm", precacheModel ) );
 		//precache skin
 		if (strchr(customSkin, '|'))
 		{//three part skin
-			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s", playerModel, customSkin );
+			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/|%s", precacheModel, customSkin );
 		}
 		else
 		{//standard skin
-			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", playerModel, customSkin );
+			Com_sprintf( skinName, sizeof( skinName ), "models/players/%s/model_%s.skin", precacheModel, customSkin );
 		}
 		// lets see if it's out there
 		gi.RE_RegisterSkin( skinName );
