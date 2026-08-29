@@ -25,7 +25,7 @@ it asserts the SHAPE rather than any one moment:
   - the last frame is back under the floor - it ends.
 
     tga_fade_sequence.py <base.tga> <box> <frame.tga> [frame.tga ...]
-        [--floor N] [--min-frames N] [--drew-only]
+        [--floor N] [--min-frames N] [--drew-only] [--light]
 
 --drew-only keeps the first clause and drops the other two. It is for an effect
 whose shape this bench cannot honestly assert - the retail personal shield needs
@@ -45,6 +45,25 @@ import os
 import struct
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
+
+# --light: THE FADE IS IN THE LIGHT, NOT IN THE LEVELS. An alpha going down is a
+# quantity of light going down, and how many levels that is worth depends
+# entirely on how bright the thing behind it is - a tone curve is steep in the
+# darks and flat in the brights. The shield lane's ramp - 0.79, 0.77, 0.74, 0.70
+# - was measured before there was a curve, and read as levels afterwards it came
+# back as no effect at all.
+_LIGHT = None
+
+
+def light_of(level):
+    global _LIGHT
+    if _LIGHT is None:
+        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
+    return _LIGHT[level]
+
 
 def read_tga(path):
     with open(path, "rb") as f:
@@ -60,7 +79,7 @@ def read_tga(path):
     return width, height, data, 18 + id_len, bpp // 8, bool(descriptor & 0x20)
 
 
-def delta_inside(base, other, box):
+def delta_inside(base, other, box, in_light=False):
     """Mean absolute luminance difference per pixel inside the box.
 
     A COUNT of changed pixels was the first instrument here and it was the
@@ -96,8 +115,16 @@ def delta_inside(base, other, box):
             i = brow + x * bstride
             j = orow + x * ostride
             # Targa stores blue, green, red.
-            bl = 0.299 * bdata[i + 2] + 0.587 * bdata[i + 1] + 0.114 * bdata[i]
-            ol = 0.299 * odata[j + 2] + 0.587 * odata[j + 1] + 0.114 * odata[j]
+            if in_light:
+                bl = ( 0.299 * light_of(bdata[i + 2])
+                       + 0.587 * light_of(bdata[i + 1])
+                       + 0.114 * light_of(bdata[i]) )
+                ol = ( 0.299 * light_of(odata[j + 2])
+                       + 0.587 * light_of(odata[j + 1])
+                       + 0.114 * light_of(odata[j]) )
+            else:
+                bl = 0.299 * bdata[i + 2] + 0.587 * bdata[i + 1] + 0.114 * bdata[i]
+                ol = 0.299 * odata[j + 2] + 0.587 * odata[j + 1] + 0.114 * odata[j]
             total += abs(bl - ol)
             pixels += 1
 
@@ -178,6 +205,7 @@ def main(argv):
     floor = 0.2
     min_frames = 3
     drew_only = False
+    in_light = "--light" in argv
 
     def take(name, default, kind):
         if name in args:
@@ -193,6 +221,9 @@ def main(argv):
         args.remove("--drew-only")
         drew_only = True
 
+    if "--light" in args:
+        args.remove("--light")
+
     if len(args) < 3:
         print("usage: %s <base.tga> <x0,y0,x1,y1> <frame.tga> [...]" % argv[0],
               file=sys.stderr)
@@ -205,7 +236,7 @@ def main(argv):
     base = read_tga(base_path)
     counts = []
     for path in frames:
-        counts.append(delta_inside(base, read_tga(path), box))
+        counts.append(delta_inside(base, read_tga(path), box, in_light))
 
     print("%s: %s" % (os.path.basename(base_path),
                       ", ".join("%s %.2f" % (os.path.basename(p), c)

@@ -1603,10 +1603,24 @@ stage_smokepbrchar() {
 #
 # IN the stage list as of this change. It was out of it from the day it was
 # written, through two separate defects, and both of them were real.
+#
+# EIGHTEEN HUNDRED SECONDS, HERE AND IN EVERY OTHER LANE THAT PINS ITS OWN.
+#
+# Seven lanes set JKX_SMOKE_TIMEOUT for themselves because they are the long
+# ones - twenty frames photographed, or two maps loaded, or a window resized
+# four times - and nine hundred was the number that fitted them. It stopped
+# fitting when lavapipe went single-threaded: the same work takes about twice
+# the wall clock, and a sweep runs twenty-two of them at once. Measured on the
+# first sweep after that change: smokealltargets was killed at 900 having spent
+# 912 seconds, which reads as a hang and was a setting.
+#
+# Raising the DEFAULT from 600 to 1200 did nothing for these seven, because a
+# pinned value is a pinned value. That is the lesson worth the paragraph: a
+# per-lane override is invisible to anybody fixing the general case.
 stage_smokevidrestart() {
     JKX_SMOKE_VIDRESTART=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_VIDRESTART_DISPLAY:-:83}" \
-    JKX_SMOKE_TIMEOUT=900 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2003,7 +2017,7 @@ stage_smokeweather() {
 stage_smokealltargets() {
     JKX_SMOKE_ALLTARGETS=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_ALLTARGETS_DISPLAY:-:82}" \
-    JKX_SMOKE_TIMEOUT=900 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2015,7 +2029,7 @@ stage_smokealltargets() {
 stage_smokedebugviews() {
     JKX_SMOKE_DEBUGVIEWS=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_DEBUGVIEWS_DISPLAY:-:83}" \
-    JKX_SMOKE_TIMEOUT=1200 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2114,7 +2128,7 @@ stage_smokejormlsettings() {
 stage_smoketurn() {
     JKX_SMOKE_TURN=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_TURN_DISPLAY:-:91}" \
-    JKX_SMOKE_TIMEOUT=900 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2128,7 +2142,7 @@ stage_smoketurn() {
 stage_smokegennormal() {
     JKX_SMOKE_GENNORMAL=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_GENNORMAL_DISPLAY:-:90}" \
-    JKX_SMOKE_TIMEOUT=900 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2143,7 +2157,7 @@ stage_smokegennormal() {
 stage_smokescript() {
     JKX_SMOKE_SCRIPT=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_SCRIPT_DISPLAY:-:89}" \
-    JKX_SMOKE_TIMEOUT=900 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2564,7 +2578,7 @@ stage_smoketcmod() {
 stage_smokecubemap() {
     JKX_SMOKE_SET="r_cubeMapping=1" \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_CUBEMAP_DISPLAY:-:81}" \
-    JKX_SMOKE_TIMEOUT=900 \
+    JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 

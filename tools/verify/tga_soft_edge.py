@@ -46,8 +46,33 @@ That measured as a flat row and reported a step, in the game whose wipe was
 working.
 """
 
+import os
 import struct
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import tone  # noqa: E402
+
+
+# --light-ui: THE RAMP IS LINEAR IN LIGHT AND NOT IN LEVELS.
+#
+# A wipe blends two screens, and the blend is linear in the quantity it blends.
+# It happens after the tone curve and before the sRGB encode - it is drawn at
+# the two-dimensional stage, like the rest of the interface - so what reaches a
+# screenshot is that linear ramp with an encode on top of it, and an encode is
+# steep at one end and flat at the other. Flat means neighbouring pixels come
+# out EQUAL, and an equal pair ends a monotonic run.
+#
+# Measured: 130 pixels of run in the plain lane and 28 in the one whose wipe
+# crosses a darker part of the frame, on a wipe that is working in both.
+_LIGHT = None
+
+
+def light_of(level):
+    global _LIGHT
+    if _LIGHT is None:
+        _LIGHT = [tone.light(v / 255.0, tonemap=0) * 255.0 for v in range(256)]
+    return _LIGHT[level]
 
 
 # How many pixels of no change a run may carry before it is two runs. The wipe's
@@ -58,7 +83,7 @@ import sys
 MAX_FLAT = 4
 
 
-def longest_monotonic_run(path):
+def longest_monotonic_run(path, in_light=False):
     with open(path, "rb") as handle:
         data = handle.read()
 
@@ -77,9 +102,15 @@ def longest_monotonic_run(path):
     row = row if top_down else height - 1 - row
     base = start + row * width * stride
 
-    row_values = [ data[base + col * stride + 0]
-                 + data[base + col * stride + 1]
-                 + data[base + col * stride + 2] for col in range(width) ]
+    if in_light:
+        row_values = [ light_of(data[base + col * stride + 0])
+                     + light_of(data[base + col * stride + 1])
+                     + light_of(data[base + col * stride + 2])
+                     for col in range(width) ]
+    else:
+        row_values = [ data[base + col * stride + 0]
+                     + data[base + col * stride + 1]
+                     + data[base + col * stride + 2] for col in range(width) ]
 
     best = 0
     run = 1
@@ -120,13 +151,17 @@ def main():
     if len(sys.argv) < 3:
         raise SystemExit(__doc__)
 
-    want = int(sys.argv[1])
+
+    args = [a for a in sys.argv[1:] if a != "--light-ui"]
+    in_light = "--light-ui" in sys.argv
+
+    want = int(args[0])
     best = 0
     best_path = None
 
-    for path in sys.argv[2:]:
+    for path in args[1:]:
         try:
-            run = longest_monotonic_run(path)
+            run = longest_monotonic_run(path, in_light)
         except FileNotFoundError:
             continue
         print(f"{path}: longest one-way run is {run} pixel(s)")

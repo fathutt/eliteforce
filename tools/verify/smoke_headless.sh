@@ -7799,7 +7799,7 @@ march is finding horizons where the room is open"
     # term that is computed and multiplied into nothing, and that lands at
     # exactly nought.
     if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_map_scene.tga" \
-            "$AO_SHOTS/jkx_ao_map_off.tga" 0.1,0.1,0.9,0.9 l --max -0.5; then
+            "$AO_SHOTS/jkx_ao_map_off.tga" 0.1,0.1,0.9,0.9 l --light --max -0.5; then
         report "on a real map the frame with ambient occlusion on is no darker \
 than the frame with it off: the term is computed and never applied"
     fi
@@ -7846,7 +7846,7 @@ in the game by a little rather than corners by a lot"
     # cannot see: a term that darkened the corners correctly AND everything else
     # slightly would satisfy both of them.
     if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_corner.tga" \
-            "$AO_SHOTS/jkx_ao_tiny.tga" 0.25,0.25,0.75,0.75 l --max -3; then
+            "$AO_SHOTS/jkx_ao_tiny.tga" 0.25,0.25,0.75,0.75 l --light-ui --max -3; then
         report "the occlusion term at the working radius is no darker than the \
 same frame with the radius shrunk to a pixel, so the march is finding no \
 horizons and the term is one everywhere"
@@ -7860,8 +7860,17 @@ horizons and the term is one everywhere"
     # evenly over the frame would pass the mean above and fail here, which is
     # the point of having both - the first says the picture got darker and this
     # one says the darkness has edges. Measured, 0.0495.
+    # In light, and --light-UI, which is the distinction that matters here.
+    #
+    # What these boxes hold is the occlusion TERM, drawn by vk_ao_debug - and
+    # vk_ao_debug runs after vk_tonemap, deliberately, so that a debug view of a
+    # quantity is not itself tone mapped. So the only thing between the term and
+    # the file is the sRGB encode, and undoing the curve as well would be
+    # answering a question nobody asked. Read as levels the term's dark end
+    # moves anyway, because the encode lifts the darks hardest - which is
+    # exactly the part of the frame this check is about.
     if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_corner.tga" \
-            0.25,0.25,0.75,0.75 l -1 192 --min 0.02; then
+            0.25,0.25,0.75,0.75 l -1 192 --light-ui --min 0.02; then
         report "the occlusion term has no deeply occluded pixels anywhere in a \
 frame with three corners across it: it is darkening the picture rather than \
 finding geometry"
@@ -7899,7 +7908,7 @@ never leaves its own pixel and a horizon built out of it"
     # the same length, so dropping the projection makes the weight a constant -
     # and this shot is what sees it. Measured, 0.0926 against 0.0711.
     if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_turned.tga" \
-            0.06,0.35,0.14,0.75 l -1 160 --min 0.08; then
+            0.06,0.35,0.14,0.75 l -1 160 --light-ui --min 0.08; then
         report "the seam eight hundredths of the way across the frame is not as \
 deeply occluded as the same seam was in the middle of it, so the slices are \
 being turned evenly in the screen plane rather than about the view ray and the \
@@ -7910,7 +7919,7 @@ term is weakest where the frame is widest"
     # differently: the count above is about the deepest part of the seam and
     # this is about the whole of it. Measured, 24.10 levels darker.
     if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_turned.tga" \
-            "$AO_SHOTS/jkx_ao_tiny.tga" 0.06,0.35,0.14,0.75 l --max -23; then
+            "$AO_SHOTS/jkx_ao_tiny.tga" 0.06,0.35,0.14,0.75 l --light-ui --max -23; then
         report "the corner seam at the edge of the frame is lighter than it was \
 in the middle of it: the slice geometry is measured in the screen plane"
     fi
@@ -7957,10 +7966,17 @@ still in the term"
     # for asking whether it is applied. A renderer that computed a perfect
     # occlusion term and multiplied it into nothing passes every one of them.
     #
-    # Measured, 2.45 levels darker over the box, and 78964 pixels of the frame
-    # different.
+    # Measured 2.45 LEVELS darker over the box when the renderer wrote what it
+    # computed, and 78964 pixels of the frame different.
+    #
+    # In LIGHT, which is the quantity occlusion is about - it multiplies the
+    # light reaching a surface - the same frames are 1.40 apart. The bar moves
+    # with the units: it was 1.5 against 2.45, so about three fifths of what the
+    # working term produces, and 0.85 against 1.40 is the same fraction. What it
+    # guards against is a term that is computed and multiplied into nothing,
+    # which reads 0.00 and not 0.85.
     if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_scene.tga" \
-            "$AO_SHOTS/jkx_ao_off.tga" 0.25,0.25,0.75,0.75 l --max -1.5; then
+            "$AO_SHOTS/jkx_ao_off.tga" 0.25,0.25,0.75,0.75 l --light --max -0.85; then
         report "the frame with ambient occlusion on is no darker than the frame \
 with it off: the term is computed and never applied"
     fi
@@ -10243,9 +10259,14 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
     if [ ! -f "$OSHOT" ]; then
         report "the contested material was never photographed"
     else
-        RED=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "255,0,0:1" >/dev/null 2>&1 \
+        # Through tone(), because the room is a WORLD surface: the two
+        # definitions are rgbGen const ( 1 0 0 ) and ( 0 0 1 ), and full in a
+        # channel is a quantity of light that a tone curve compresses. Read as
+        # 255 both came back "no", which reads as neither definition winning
+        # and is in fact both of them being on screen at 232.
+        RED=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "$( tone 255,0,0 ):1" >/dev/null 2>&1 \
                && echo yes || echo no )
-        BLUE=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "0,0,255:1" >/dev/null 2>&1 \
+        BLUE=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "$( tone 0,0,255 ):1" >/dev/null 2>&1 \
                 && echo yes || echo no )
         echo "  material override ($JKX_SMOKE_OVERRIDE): first definition on screen: $RED, second on screen: $BLUE"
         if [ "$RED" = "$BLUE" ]; then
@@ -10655,8 +10676,13 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
 
     if [ ! -f "$SHIELD_OFF" ]; then
         report "the player was not photographed before he was hit"
+    # --light, and the ramp is the ramp it always was. An alpha coming down is
+    # a quantity of light coming down; how many LEVELS that is worth depends on
+    # what is behind it, and a curve is flat at the top. Measured before there
+    # was one: 0.79, 0.77, 0.74, 0.70, 0.65, 0.60, 0.45. Read as levels
+    # afterwards: no effect in any of the sixteen frames.
     elif ! python3 "$HERE/tga_fade_sequence.py" "$SHIELD_OFF" "$SHIELD_BOX" \
-            "${SHIELD_SHOTS[@]}"; then
+            --light "${SHIELD_SHOTS[@]}"; then
         report "the personal shield did not appear, fade and end on a hit that \
 the armour absorbed"
     fi
@@ -10692,7 +10718,7 @@ path is gone rather than switched off"
     # is ours to claim.
     if ! python3 "$HERE/tga_fade_sequence.py" \
             "$SHOT_DIR/jkx_shield_flat_off.tga" "$SHIELD_BOX" \
-            "${FLAT_SHOTS[@]}" --floor 0.05; then
+            --light "${FLAT_SHOTS[@]}" --floor 0.05; then
         report "at r_refraction 0 the shield drew nothing: a surface marked \
 RF_DISTORTION is still being held back for a refraction pass that does not run"
     fi
@@ -13178,7 +13204,14 @@ fi
 # change to the run order cannot leave this checking a stale frame from the run
 # before it: the run directory is new every time.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga" ]; then
-    if ! python3 "$HERE/tga_soft_edge.py" 40 \
+    # --light-ui, because a blend is linear in what it blends and the encode is
+    # not linear at all. The wipe is drawn at the two-dimensional stage, so what
+    # sits between its ramp and the file is the sRGB encode alone - and an
+    # encode is flat at one end, which turns neighbouring pixels of a ramp into
+    # EQUAL pixels, and an equal pair ends a monotonic run. Measured on a wipe
+    # that is working: 130 pixels of run where it crosses a bright part of the
+    # frame and 28 where it crosses a dark one.
+    if ! python3 "$HERE/tga_soft_edge.py" 40 --light-ui \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga"; then
         report "the screen wipe's edge is a step, not a ramp"
     fi

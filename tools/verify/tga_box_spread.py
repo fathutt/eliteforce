@@ -43,14 +43,23 @@ import tone  # noqa: E402
 # surface with a lamp on it and the same surface without, and how far apart
 # those land in levels depends entirely on where the tone curve puts them. See
 # tone.py.
-_LIGHT = None
+# Two tables, because there are two pipelines. --light is for a WORLD surface,
+# which met an exposure and a tone curve before the encode. --light-ui is for
+# something drawn over the world - the interface, and the renderer's own debug
+# views, which vk_ao_debug and vk_shadowmap_debug draw AFTER vk_tonemap - where
+# only the encode applies. Using the wrong one is not a rounding error: on a
+# dark patch the two answers differ by a factor of three.
+_LIGHT = {}
 
 
-def light_of(level):
-    global _LIGHT
-    if _LIGHT is None:
-        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
-    return _LIGHT[level]
+def light_of(level, curve=None):
+    if curve is None:
+        curve = tone.DEFAULT_TONEMAP
+    table = _LIGHT.get(curve)
+    if table is None:
+        table = [tone.light(v / 255.0, tonemap=curve) * 255.0 for v in range(256)]
+        _LIGHT[curve] = table
+    return table[level]
 
 CHANNELS = {"b": 0, "g": 1, "r": 2, "l": -1}
 
@@ -87,7 +96,7 @@ def main():
         if arg in ("--min", "--max"):
             skip = True
             continue
-        if arg == "--light":
+        if arg in ("--light", "--light-ui"):
             continue
         if arg.startswith("--"):
             continue
@@ -100,7 +109,11 @@ def main():
     if channel not in CHANNELS:
         raise SystemExit("channel is r, g, b or l")
 
-    in_light = "--light" in sys.argv
+    in_light = None
+    if "--light" in sys.argv:
+        in_light = tone.DEFAULT_TONEMAP
+    elif "--light-ui" in sys.argv:
+        in_light = 0
     want_min = want_max = None
     for i, arg in enumerate(sys.argv):
         if arg == "--min" and i + 1 < len(sys.argv):
@@ -126,8 +139,10 @@ def main():
         for col in range(cx0, min(cx1, width)):
             i = base + col * stride
             b, g, r = pixels[i], pixels[i + 1], pixels[i + 2]
-            if in_light:
-                b, g, r = light_of(b), light_of(g), light_of(r)
+            if in_light is not None:
+                b = light_of(b, in_light)
+                g = light_of(g, in_light)
+                r = light_of(r, in_light)
             if channel == "l":
                 v = 0.2126 * r + 0.7152 * g + 0.0722 * b
             else:
@@ -139,7 +154,7 @@ def main():
     frac = (inside / total) if total else 0.0
     print("%s: %d of %d pixel(s) between %.0f and %.0f%s, %.4f of the box"
           % (path.rsplit("/", 1)[-1], inside, total, lo, hi,
-             " in light" if in_light else "", frac))
+             " in light" if in_light is not None else "", frac))
 
     if want_min is not None and frac < want_min:
         print("  wanted at least %.4f" % want_min)
