@@ -246,6 +246,31 @@ static int	lm_clipped;
 static double	lm_before;
 static double	lm_after;
 
+// WHAT THE COMPILER THREW AWAY, which is a different question from what the
+// loader threw away and had never been asked.
+//
+// lm_clipped counts texels above one AFTER the overbright shift - light this
+// pipeline has and an eight-bit one could not hold. These two count texels
+// sitting on 255 in the FILE, before anything here multiplies them, which is
+// the only visible trace of what q3map2 clamped while baking. The float
+// radiosity it computed is gone; a texel at 255 is where it ran out of room to
+// write the answer down.
+//
+// IT IS A LOWER BOUND IN BOTH DIRECTIONS, and neither can be measured away:
+//
+//   * a bake can clamp a texel to a value below 255 - q3map2 divides by its
+//     own brightest value before writing, so a whole map can be scaled down
+//     and nothing lands on the ceiling at all. Those losses are invisible here.
+//   * a texel can be 255 honestly, because that part of the map really is as
+//     bright as the format goes. A white light on a white wall is not a defect.
+//
+// So a small number says little and a large one says a lot: it is worth
+// measuring because it can only under-report. all-three is the stronger of the
+// two - a texel saturated in every channel has lost its colour as well as its
+// level, and is what a clamp looks like rather than what a bright surface does.
+static int	lm_bake_ceiling;
+static int	lm_bake_ceiling_all;
+
 static void R_ColorShiftLightingFloats(float in[4], float out[4], float scale, bool overbrightBits = true)
 {
 	float r, g, b;
@@ -609,6 +634,17 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 						color[2] = buf_p[j*numColorComponents + 2];
 						color[3] = 1.0f;
 
+						// Counted HERE and not inside the shift, because here
+						// is the only place the units are known to be the
+						// file's own bytes: the same function is called on the
+						// HDR path with floats already divided by pi, where
+						// "255" would mean nothing at all.
+						if ( color[0] >= 255.0f || color[1] >= 255.0f || color[2] >= 255.0f ) {
+							lm_bake_ceiling++;
+							if ( color[0] >= 255.0f && color[1] >= 255.0f && color[2] >= 255.0f )
+								lm_bake_ceiling_all++;
+						}
+
 						R_ColorShiftLightingFloats(color, color, 1.0f / 255.0f);
 
 						ColorToRGBA16F(color, (unsigned short *)(&image[j * 8]));
@@ -840,12 +876,22 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 			"mean %.3f -> %.3f\n",
 			lm_texels, 100.0 * lm_clipped / lm_texels,
 			lm_before / lm_texels, lm_after / lm_texels );
+
+		// And the other end of the same pipeline: what never reached the file.
+		// See the note over lm_bake_ceiling - a lower bound, and the reason
+		// PBR-45 is worth doing or is not.
+		CL_RefPrintf( PRINT_ALL, "lightmap bake: %.1f%% of texels on 255 in the "
+			"file, %.1f%% on 255 in every channel\n",
+			100.0 * lm_bake_ceiling / lm_texels,
+			100.0 * lm_bake_ceiling_all / lm_texels );
 	}
 
 	lm_texels = 0;
 	lm_clipped = 0;
 	lm_before = 0.0;
 	lm_after = 0.0;
+	lm_bake_ceiling = 0;
+	lm_bake_ceiling_all = 0;
 #endif
 
 	R_Z_Free( image );
@@ -2905,6 +2951,49 @@ static void R_LoadLightGrid( const lump_t *l, world_t &worldData ) {
 	memcpy( w->lightGridData, (void *)(fileBase + l->fileofs), l->filelen );
 
 	// deal with overbright bits
+	//
+	// AND THE GRID IS COUNTED TOO, which had never been done. Every measurement
+	// of this map's light so far has been of the LIGHTMAP - the thing that
+	// lights walls. The grid is the thing that lights MODELS, it is eight bits
+	// per channel like the lightmap, it goes through the same overbright shift,
+	// and its byte path still normalises anything that overflows (PBR-35). If
+	// the bake ran out of room here, every character in the level is lit by
+	// what was left.
+	//
+	// Counted before the shift, on the file's own bytes, for the reason written
+	// over lm_bake_ceiling: after the shift the number would be about this
+	// pipeline, and the question is about q3map2.
+	//
+	// Ambient and directed separately because they fail differently: ambient on
+	// the ceiling means a place with no shadow left in it, directed on the
+	// ceiling means a direction with no strength left to vary.
+	{
+		int gridSamples = 0, ambCeiling = 0, dirCeiling = 0;
+
+		for ( i = 0 ; i < numGridDataElements ; i++ )
+		{
+			for ( j = 0; j < MAXLIGHTMAPS; j++ )
+			{
+				const byte *amb = w->lightGridData[i].ambientLight[j];
+				const byte *dir = w->lightGridData[i].directLight[j];
+
+				gridSamples++;
+				if ( amb[0] == 255 || amb[1] == 255 || amb[2] == 255 )
+					ambCeiling++;
+				if ( dir[0] == 255 || dir[1] == 255 || dir[2] == 255 )
+					dirCeiling++;
+			}
+		}
+
+		if ( gridSamples > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "lightgrid bake: %i sample(s), %.1f%% ambient "
+				"on 255, %.1f%% directed on 255\n",
+				gridSamples,
+				100.0 * ambCeiling / gridSamples,
+				100.0 * dirCeiling / gridSamples );
+		}
+	}
+
 	for ( i = 0 ; i < numGridDataElements ; i++ )
 	{
 		for(j=0;j<MAXLIGHTMAPS;j++)
