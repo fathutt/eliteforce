@@ -2516,11 +2516,31 @@ fi
 # shots and 0 between the next, at the same rate, because the engine's clock
 # does not advance in step with the frame counter. Two unequal intervals and odd
 # rates mean aliasing would have to happen on both at once.
+#
+# AND ON A FIXED CLOCK, which the paragraph above is one measurement short of
+# saying outright. It already knows the engine's clock does not advance in step
+# with the frame counter; what it did about that was choose two unequal
+# intervals so that aliasing would have to happen on both at once. That is a
+# defence against a PERIOD dividing the interval, and no defence at all against
+# the interval itself changing - and it changes with the load, because a wait is
+# frames and a tcMod is milliseconds.
+#
+# Measured: this lane passed on a sweep dealing twenty-two lanes onto
+# twenty-four cores and failed on the same commit dealing twelve, with the
+# stretch square moving by ONE count where the check wants twenty. Nothing about
+# the lane changed between those two runs except how much of a core it had.
+#
+# fixedtime 33 gives every frame the game time an idle run at com_maxfps 30
+# already gave it, so 137 frames is the same 4.5 seconds it was calibrated on -
+# the rates and the two intervals keep their meaning and stop depending on the
+# machine. Same instrument as the turn lane and the script lane.
 if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ] || [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
     INMAP_STEP=( +wait 20 +map jkx_room
                  +wait $SETTLE +screenshot_tga jkx_inmap
+                 +fixedtime 33
                  +wait 137 +screenshot_tga jkx_tc_later
-                 +wait 83 +screenshot_tga jkx_tc_later2 )
+                 +wait 83 +screenshot_tga jkx_tc_later2
+                 +fixedtime 0 )
 fi
 
 
@@ -4101,6 +4121,23 @@ python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room2.bsp" \
 # ground", not on how high.
 if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
     {
+        # ON A FIXED CLOCK, AND THE NOTE BELOW ALREADY KNOWS WHY.
+        #
+        # It records that the airborne-step count was reading the load average -
+        # twelve steps here, ten here again, eight on the user's machine - and
+        # answers that by lowering the bar to two. Two is not low enough. On a
+        # sweep dealing twelve lanes onto twenty-four cores instead of
+        # twenty-two, the whole fall came back as ONE step of 198 ms, and the
+        # impact speed with it: the last sample before landing was taken 198 ms
+        # early, so a fall that arrives at 620 units a second was measured at
+        # 478 and the lane called it the wrong gravity.
+        #
+        # A server step is a frame, and a frame is however long the machine took.
+        # fixedtime 33 makes it 33 ms of game time whatever it took, so the
+        # ~500 ms fall is about fifteen steps on any machine and the last sample
+        # lands where the arithmetic in the note expects it.
+        echo "fixedtime 33"
+
         # setviewpos takes an eye position and subtracts 25, so this puts the
         # player's origin at 200 - about 240 units above where he comes to rest.
         echo "setviewpos 0 0 225 90"
@@ -4112,6 +4149,7 @@ if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
         echo "-moveup"
         echo "wait 60"
         echo "g_moveTrace 0"
+        echo "fixedtime 0"
     } > "$RUN/base/jkx_move.cfg"
     INMAP_STEP+=( +exec jkx_move.cfg +wait 260 )
 fi
