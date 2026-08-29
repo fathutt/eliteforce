@@ -98,20 +98,50 @@ def longest_monotonic_run(path, in_light=False):
     start = 18 + idlen
     top_down = bool(descriptor & 0x20)
 
-    row = height // 2
-    row = row if top_down else height - 1 - row
-    base = start + row * width * stride
+    # EVERY ROW, AND THE BEST OF THEM.
+    #
+    # This read the middle row alone, and the docstring above names the price of
+    # that in its own second caveat: the band has to cross the row this reads.
+    # The water-sky lane is where the bill arrived. Its wipe frame is 46 per cent
+    # one flat green sky face, the middle row lands in it, and the tool reported
+    # a run of 20 - the same 20 its own map frame gives with no wipe in it at
+    # all. The check was reading a row with nothing on it and calling that a
+    # step.
+    #
+    # Measured over every row instead, on frames this bench had already taken:
+    #
+    #   wipe frames, four lanes          130, 137, 137, 140
+    #   frames with no wipe in them       57 .. 73
+    #   the same wipe quantised to two     9
+    #     levels, which is what an alpha
+    #     test would have given
+    #
+    # Three groups that do not touch. One row gave 20 for the first group and 20
+    # for the second, which is the same number twice and no measurement at all.
+    # The bar at the call site is 100, between the groups rather than beside one.
+    best_overall = 0
+    for scan in range(height):
+        row = scan if top_down else height - 1 - scan
+        base = start + row * width * stride
 
-    if in_light:
-        row_values = [ light_of(data[base + col * stride + 0])
-                     + light_of(data[base + col * stride + 1])
-                     + light_of(data[base + col * stride + 2])
-                     for col in range(width) ]
-    else:
-        row_values = [ data[base + col * stride + 0]
-                     + data[base + col * stride + 1]
-                     + data[base + col * stride + 2] for col in range(width) ]
+        if in_light:
+            row_values = [ light_of(data[base + col * stride + 0])
+                         + light_of(data[base + col * stride + 1])
+                         + light_of(data[base + col * stride + 2])
+                         for col in range(width) ]
+        else:
+            row_values = [ data[base + col * stride + 0]
+                         + data[base + col * stride + 1]
+                         + data[base + col * stride + 2] for col in range(width) ]
 
+        run_here = _longest_in_row(row_values)
+        if run_here > best_overall:
+            best_overall = run_here
+
+    return best_overall
+
+
+def _longest_in_row(row_values):
     best = 0
     run = 1
     flat = 0

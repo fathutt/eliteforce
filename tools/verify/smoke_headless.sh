@@ -11383,12 +11383,24 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # The source was the reciprocal in V_SmithJointApprox, whose denominator goes
     # to zero on any surface facing away from the light. See the long note there.
     #
-    # 185, 63, 63 is not a shade somebody liked: it is ambientColor times the
-    # albedo, measured on the term itself, and it is what the sum has to be when
-    # NL is zero and the specular term is honestly zero rather than poisoned.
+    # 51, 37, 37 is not a shade somebody liked: it is ambientColor times the
+    # albedo, and the albedo here is white, so it is the ambient term itself.
+    # THE ENGINE PRINTS THAT NUMBER in the same run, one line above the frame:
+    #
+    #   g2ent 0 ... light calc 0 ambient 51 37 37 directed 240 60 60
+    #
+    # and the frame, read in light, holds rgb(51, 37, 37) over eleven thousand
+    # pixels. A check whose expected value is printed by the thing it is
+    # checking, in the units it is asked in, is as close to arithmetic as this
+    # gets.
+    #
+    # It used to say 185, 63, 63, and that number was right for a pipeline that
+    # wrote unencoded linear bytes into a screenshot. It survived the change to
+    # --light because --light converts what is IN the frame and not what the
+    # check expects of it; the two have to be in the same units and were not.
     if ! python3 "$HERE/tga_grey_levels.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" --any --light |
-        grep -q 'rgb(185, 63, 63) x[0-9]\{4,\}'; then
+        grep -q 'rgb(51, 37, 37) x[0-9]\{4,\}'; then
         report "the shaded physical surfaces are not ambient times albedo; \
 black here means the NaN in the specular term is back - see the note above"
     fi
@@ -12716,17 +12728,26 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
         # so there are two orders of magnitude of room on the side that matters
         # and the check is not a tolerance anyone tuned.
         #
+        # AND IT IS ASKED IN LIGHT, because "saturated" is a statement about
+        # light and stopped being one about levels the day a curve arrived. Full
+        # white added on top is one of light; through ACES that reaches the file
+        # as 232, which is inside a window written as 20..250, so the whole box
+        # counted as unsaturated and the lane said the fixture's third stage was
+        # not being drawn. It was. In light the same two frames give 0.0000 with
+        # the liquid path off and 1.0000 with it on, against the 0.008 and 0.964
+        # measured before the curve existed - the bounds did not have to move.
+        #
         # The box is INSIDE the pool with room to spare, and it has to be: the
         # first version reached the pool's edge, picked up the floor beyond it
         # and reported 0.089 with the pool fully saturated. That reads exactly
         # like the fixture failing to saturate.
         layer_box="${JKX_SMOKE_LAYER_BOX:-0.40,0.60,0.60,0.78}"
 
-        if ! python3 "$HERE/tga_box_spread.py" "$loff" "$layer_box" l 20 250 --max 0.02; then
+        if ! python3 "$HERE/tga_box_spread.py" "$loff" "$layer_box" l 20 250 --max 0.02 --light; then
             report "with r_liquids 0 the layered pool is not saturated - its third stage adds full white over everything, so a box inside it should be all 255. Either the extra stages are not being drawn at all, in which case this fixture is not testing what it says, or the box is not inside the pool"
         fi
 
-        if ! python3 "$HERE/tga_box_spread.py" "$lon" "$layer_box" l 20 250 --min 0.60; then
+        if ! python3 "$HERE/tga_box_spread.py" "$lon" "$layer_box" l 20 250 --min 0.60 --light; then
             report "with r_liquids 1 the layered pool is STILL saturated, which means the material's decorative stages are being drawn over the liquid. That is the defect that made the finished water look identical to the old one on every retail map: forty-two of Academy fifty-five liquid materials have more than one stage"
         fi
     fi
@@ -12900,15 +12921,24 @@ the constant colour gives - the cube is bound and sampled, or it is not"
         # pool's own body, and the body has no idea which way anything is
         # pointing. A ceiling on the control is half of this check; without it
         # the pool's bottom stripes would satisfy the floor above on their own.
+        #
+        # BOTH IN LIGHT, AND NEITHER BOUND MOVED. The curve lifts the dark end
+        # hard - the far box reads 4.4 of light and 23 of level - so a
+        # difference of eight tenths of light between two dark patches arrives
+        # as four levels, and the control's ceiling of 2.5 levels failed on a
+        # pool that was behaving exactly as it always had. Asked in light the
+        # four numbers come back as 4.4 and 17.6 against the 4.5 and 17.8
+        # written above, and 4.2 and 3.4 against 4.3 and 3.6. Two measurements
+        # taken years and a pipeline apart, agreeing to two tenths.
         if ! python3 "$HERE/tga_box_delta.py" "$sky" \
-                0.36,0.54,0.48,0.62 0.64,0.60,0.72,0.66 r --min 6.0; then
+                0.36,0.54,0.48,0.62 0.64,0.60,0.72,0.66 r --min 6.0 --light; then
             report "the reflection is the same colour everywhere on the pool. It \
 is being sampled, but not by a direction that varies - check that the wave \
 normal reaches reflect() and that the cube is not one colour"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" "$nosky" \
-                0.36,0.54,0.48,0.62 0.64,0.60,0.72,0.66 r --max 2.5; then
+                0.36,0.54,0.48,0.62 0.64,0.60,0.72,0.66 r --max 2.5 --light; then
             report "the control failed: with the sky reflection off these two \
 patches already differ, so the check above proves nothing about the reflection"
         fi
@@ -13298,10 +13328,17 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
     # not linear at all. The wipe is drawn at the two-dimensional stage, so what
     # sits between its ramp and the file is the sRGB encode alone - and an
     # encode is flat at one end, which turns neighbouring pixels of a ramp into
-    # EQUAL pixels, and an equal pair ends a monotonic run. Measured on a wipe
-    # that is working: 130 pixels of run where it crosses a bright part of the
-    # frame and 28 where it crosses a dark one.
-    if ! python3 "$HERE/tga_soft_edge.py" 40 --light-ui \
+    # EQUAL pixels, and an equal pair ends a monotonic run.
+    #
+    # A HUNDRED, and the tool reads every row now rather than the middle one.
+    # The old bar was forty against a middle-row read, and the two together were
+    # measuring the fixture rather than the wipe: on the water-sky lane the
+    # middle row lands in a flat green sky face and gave 20 - the same 20 that
+    # lane's ordinary map frame gives with no wipe in it. Over the whole frame
+    # the four lanes that photograph a wipe give 130 to 140, frames with no wipe
+    # give 57 to 73, and the same wipe quantised to two levels gives 9. A
+    # hundred sits between those groups instead of inside one.
+    if ! python3 "$HERE/tga_soft_edge.py" 100 --light-ui \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga"; then
         report "the screen wipe's edge is a step, not a ramp"
     fi
