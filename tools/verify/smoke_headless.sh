@@ -9371,10 +9371,19 @@ screen that is opaque is a cut with extra steps"
     # switch is lit after the row was clicked. A switch permanently lit gives
     # zero, one that never lights gives zero, and one that lit every row would
     # give thousands.
+    # tone_ui, because the track is a colour on a DOCUMENT: the interface is
+    # drawn after the tone curve and before the sRGB encode, so the encode is
+    # the only thing between what the stylesheet says and what the file holds.
+    # 29,92,138 arrives as 95,162,194, and at that colour the counts are 960
+    # and 1482 - a difference of 522, which is the "about 520" the note above
+    # was written from. At the stylesheet's own numbers both counts are zero and
+    # the difference is zero, which reads exactly like a switch that never
+    # lights.
+    SW_TRACK="$( tone_ui 29,92,138 )"
     SW_A=$(python3 "$HERE/tga_count_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_a.tga" 29,92,138)
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_a.tga" "$SW_TRACK")
     SW_B=$(python3 "$HERE/tga_count_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_b.tga" 29,92,138)
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_b.tga" "$SW_TRACK")
 
     if [ -z "$SW_A" ] || [ -z "$SW_B" ]; then
         report "the switches could not be counted, so nothing was measured about \
@@ -10065,14 +10074,25 @@ angle is being kept somewhere shared instead of on the element"
     if [ ! -f "$SAB_SHOT" ]; then
         report "the sabre document was not photographed"
     else
+        # tone AND NOT tone_ui, and the difference is which pipeline the thing
+        # is in rather than where it appears. A blade in one of these elements
+        # is geometry in a scene the renderer draws, so it meets the exposure
+        # and the curve like any other surface; the panel it sits on is a
+        # document and meets only the encode. Measured in the frame: the blades
+        # are 0,232,0 - 232,0,0 - 232,0,232, which is tone() of each, while the
+        # switch track two checks up is tone_ui() of its stylesheet colour.
+        #
+        # The other three-dimensional elements in this lane were converted
+        # already and read 0,232,232 and 0,232,0; these four were missed because
+        # they are written as literals rather than through the helper.
         if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "0,255,0@$( doc_box $( doc_rect sab_green ) -10 )" --inside; then
+                "$( tone 0,255,0 )@$( doc_box $( doc_rect sab_green ) -10 )" --inside; then
             report "the green blade is not inside its own element - either no \
 blade was added to the scene, or the scene went somewhere other than the element"
         fi
 
         if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "255,0,0@$( doc_box $( doc_rect sab_red ) -10 )" --inside; then
+                "$( tone 255,0,0 )@$( doc_box $( doc_rect sab_red ) -10 )" --inside; then
             report "the red blade is not inside its own element - the colour on \
 the document did not reach the shader the blade is drawn with"
         fi
@@ -10080,8 +10100,12 @@ the document did not reach the shader the blade is drawn with"
         # AND THE DARK ONE IS DARK. Asked as "no green anywhere in that box",
         # because the hilt beside it IS green and a check that merely counted
         # green in the picture would pass on its neighbour.
+        # AND THIS ONE WAS PASSING FOR THE WRONG REASON. It asks that a colour
+        # be ABSENT, and the colour it asked for was absent from the whole
+        # frame - so it would have passed over a lit blade as happily as over a
+        # dark one. Through tone() it is a question again.
         if python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "0,255,0@$( doc_box $( doc_rect sab_dark ) -10 )" --inside \
+                "$( tone 0,255,0 )@$( doc_box $( doc_rect sab_dark ) -10 )" --inside \
                 >/dev/null 2>&1; then
             report "the hilt whose file says noBlade has a lit blade - a dark \
 blade is being read as a short one, or not read at all"
@@ -10104,7 +10128,7 @@ blade is being read as a short one, or not read at all"
         set -- $( doc_rect sab_held )
 
         if ! python3 "$HERE/tga_colour_where.py" "$SAB_SHOT" \
-                "255,0,255@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
+                "$( tone 255,0,255 )@$( doc_box "$1" "$2" "$3" "$(( $4 * 2 / 5 ))" -10 )" \
                 --inside; then
             report "the character is not holding a lit sabre in a raised hand - \
 either the hilt was never attached to the bolt, or the blade was drawn from the \
