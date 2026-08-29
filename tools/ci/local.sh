@@ -549,8 +549,25 @@ stage_cmake4() {
 
     echo "  $( "$cm" --version | head -1 )"
 
-    "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja >/dev/null &&
-    "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
+    # UNDER THE SAME LOCK AS EVERY OTHER CONFIGURE, and this stage was outside
+    # it. See the long note in configure(): FetchContent unpacks into one shared
+    # directory for every build tree, so two configures at once can have one
+    # updating a clone while the other reads it. That lock was written for
+    # exactly this failure - and this stage does not go through configure(),
+    # because it needs its own cmake binary, so it took no lock at all.
+    #
+    # What it cost: a sweep of 29.08 lost internallibs in three seconds to
+    # "Failed to get the hash for HEAD" in deps/sdl3-src, and with it the two
+    # lanes that RUN the engine internallibs builds. The same three lanes had
+    # passed twenty minutes earlier when they were the only thing on the
+    # machine. Nothing about them was wrong; they were dealt into a shard
+    # running beside this one.
+    local lock="${TMPDIR:-/tmp}/jkx-configure.lock"
+    local run=( )
+    command -v flock >/dev/null 2>&1 && run=( flock "$lock" )
+
+    "${run[@]}" "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja >/dev/null &&
+    "${run[@]}" "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
 }
 
 # THE SAME TREE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
