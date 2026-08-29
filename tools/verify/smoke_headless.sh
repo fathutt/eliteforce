@@ -3191,6 +3191,28 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
         echo "wait 60"
         echo "cl_yawspeed 90"
 
+        # FIXEDTIME, BECAUSE A TURN IS DEGREES PER SECOND AND A SHOT IS FRAMES.
+        #
+        # cl_yawspeed is degrees of yaw per second of REAL time: CL_AdjustAngles
+        # multiplies it by cls.frametime, which is however long the last frame
+        # actually took. The shots below are taken every twenty FRAMES. On an
+        # idle machine at com_maxfps 30 that is 33 ms a frame, three degrees a
+        # frame, sixty degrees a shot. On a machine running twenty-two lanes at
+        # once a frame can take two hundred milliseconds, and then twenty frames
+        # is a full circle - the character comes back to where he started and
+        # the check reports that the feet did not move.
+        #
+        # That is exactly what the sweep of 29.08 reported: five of five frames
+        # changed and 0.070 of displacement here, three of five and 0.015 on his
+        # machine, on the same commit. The lane was measuring the load average.
+        #
+        # fixedtime hands every frame the same number of milliseconds whatever
+        # the machine is doing - see the note beside the light-volume lane,
+        # which learned this first. Thirty-three keeps the geometry the idle run
+        # already had, so this changes what the check is exposed to and not what
+        # it sees.
+        echo "fixedtime 33"
+
         # The same turn twice, once with the turn animations off and once with
         # them on, so the pair is the measurement and neither half has to be
         # right on its own.
@@ -3209,6 +3231,7 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
             echo "wait 30"
         done
 
+        echo "fixedtime 0"
         echo "cg_turnAnims 0"
         echo "cg_thirdPersonVertOffset 16"
         echo "cg_thirdPersonRange 50"
@@ -6933,18 +6956,33 @@ esac
 # lanes reporting "the engine exited with 124", which reads like eight hangs
 # and was one setting.
 #
-# So the ceiling is 1200 now. It is a guard against a HANG - a lane that will
+# So the ceiling is 1800 now, and the reason it moved a second time is that the
+# LOAD moved, not the lanes. It is a guard against a HANG - a lane that will
 # never finish, holding a shard of the sweep behind it - and a guard has to sit
 # above the slowest thing that legitimately happens under the load the sweep
-# actually applies, which is twenty-two lanes at once on twenty-four cores.
-# Measured there, the slowest honest lane is a little over ten minutes.
+# actually applies.
+#
+# Seven lanes were pinned to 1800 when this said 1200, and the pins hid the
+# general case: the sweep of 29.08 lost smokeshield at 1219 seconds,
+# smokermlsettings at 1233 and smokejolimbs at 1212 - three lanes sitting on a
+# ceiling that seven of their neighbours no longer had. A pinned value is
+# invisible to the lane next to it, which is the second time that lesson has
+# been paid for here. One number, and the pins agree with it.
+#
+# THE HONEST LANE TIME IS NOT WHAT THIS MACHINE SAYS IT IS, either, and that is
+# worth the line: smoketurn took 623 seconds in that sweep on twenty-four cores
+# and 190 seconds in the two-core sandbox running two lanes at once. A lane is
+# three times slower on the fast machine because the sweep deals twenty-two of
+# them onto twenty-four cores and each one is a single-threaded rasteriser with
+# an X server beside it. See sweep.sh: the shard count is what to change if
+# these keep firing, not this number.
 set +e
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" \
   XDG_RUNTIME_DIR="$RUN/xdg" \
   LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
-  timeout -k 10 "${JKX_SMOKE_TIMEOUT:-1200}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
+  timeout -k 10 "${JKX_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
       "${RETAIL_STEP[@]}" \
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0 \
@@ -7432,9 +7470,23 @@ require 'vk_shutdown: leaving the device to the operating system'
 # case-sensitive at all, which is every Windows machine this could be run on;
 # the fallback line is the one that says our code did the work. Together they
 # say the file was found AND that finding it took the fold.
-require 'File "ext_data/JKX_Tiers.txt" found at'
-require 'was only found in lower case'
-require 'loose file(s) were only found in lower case'
+#
+# ASKED ONLY WHERE THE FILE IS ACTUALLY LOOSE, and the condition is the file
+# itself rather than a list of lanes. Two lanes have neither half of what this
+# needs: smokemanifest is an install that received some of what the build
+# produced and not the rest, so SHIP_BUILD_DATA is zero and the file never
+# arrives; smokepak packs the fixture into a pk3 and deletes what it packed, so
+# the file exists but the loose branch is not the one that answers for it. Both
+# went red for three checks that were describing their own fixture rather than
+# the code the checks are about.
+#
+# Testing for the file says both of those in one line and stays true for the
+# next lane that rearranges the install, which a list of lane names would not.
+if [ -f "$RUN/base/ext_data/jkx_tiers.txt" ]; then
+    require 'File "ext_data/JKX_Tiers.txt" found at'
+    require 'was only found in lower case'
+    require 'loose file(s) were only found in lower case'
+fi
 
 # AND THE TWO KINDS OF RESTART, on the lane that does both.
 #
@@ -10624,9 +10676,12 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # measures 0.16 against 0.00 with nothing on screen - and --drew-only
     # because the fade is in the letters' alpha, which a mean over a box
     # containing mostly room barely moves.
+    # --light-ui: the text is drawn over the world, so only the encode is
+    # between it and the file. 0.16 against 0.00 is the number in the units the
+    # text is written in.
     if ! python3 "$HERE/tga_fade_sequence.py" \
             "$SHOT_DIR/jkx_script_9.tga" 0.2,0.1,0.8,0.5 \
-            "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
+            --light-ui "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
         report "the script said something and it never reached the screen"
     fi
 
@@ -11612,8 +11667,19 @@ there is nothing here for a curve to do and the checks below prove nothing"
 
         # Both curves move it, and they move a lot of it: the curve applies to
         # the whole scene, not only to what was clipping.
+        #
+        # IN LIGHT, AND THIS ONE HAS TO BE. A tone curve is a change in light by
+        # definition, and at the top of the range it is a change in light that
+        # is almost invisible in levels: the fixture's floor goes from 255
+        # without a curve to 232 under ACES - twenty-three levels - and the
+        # 0.75 grey goes from 225 to 223, which is two. Against the tool's
+        # forty-level default that whole frame counted as ZERO pixels changed,
+        # and the lane reported "nothing was drawn" about a curve that was
+        # working perfectly. It is the same trap this tool's own docstring
+        # records for the crosshair, one curve later. In light the same two
+        # frames differ in 259126 pixels.
         for shot in "$thable" "$taces"; do
-            if ! python3 "$HERE/tga_diff_where.py" "$toff" "$shot" 0.0,0.0,1.0,1.0 20000 2000000; then
+            if ! python3 "$HERE/tga_diff_where.py" "$toff" "$shot" 0.0,0.0,1.0,1.0 20000 2000000 --light; then
                 report "$(basename "$shot") does not differ from the uncurved frame"
             fi
         done
@@ -11642,7 +11708,7 @@ sitting on its clamp rather than following the scene"
         # And they are two different curves. Hable's has a white point of 11.2
         # and the ACES fit has none, so they cannot agree across a whole frame;
         # if they do, one of the two is not being applied.
-        if ! python3 "$HERE/tga_diff_where.py" "$thable" "$taces" 0.0,0.0,1.0,1.0 5000 2000000; then
+        if ! python3 "$HERE/tga_diff_where.py" "$thable" "$taces" 0.0,0.0,1.0,1.0 5000 2000000 --light; then
             report "the Hable and ACES frames are the same picture, so one of the two \
 curves is not being applied"
         fi
@@ -12686,8 +12752,19 @@ here was checked"
         # fifty. --only-inside is what keeps a low threshold honest - the room,
         # the walls and the floor must not move at all, and noise is nowhere in
         # particular while this is somewhere.
+        #
+        # IN LIGHT, AND THE WINDOW DID NOT HAVE TO MOVE. The count at a
+        # threshold of ten went to 56722 when the tone curve came on - twice the
+        # ceiling, which is the signature of a march reporting a hit at its
+        # first step, and nothing of the sort had happened. A curve lifts the
+        # middle of the range, so a reflection that moved a pixel by nine levels
+        # before moves it by fifteen now and crosses a bar that is written in
+        # levels. Asked in light the same frames give 30006, inside the window
+        # that was derived before the curve existed. Two measurements taken on
+        # either side of a pipeline change agreeing to within seven per cent is
+        # the strongest evidence there is that light is the right currency here.
         if ! python3 "$HERE/tga_diff_where.py" "$flatsky" "$mirror" \
-                "0.20,0.50,0.85,0.88" 12000 32000 --threshold 10 --only-inside; then
+                "0.20,0.50,0.85,0.88" 12000 32000 --threshold 10 --only-inside --light; then
             report "the screen-space reflection covers the wrong amount of the \
 pool, or reaches outside it. Nothing at all is the answer this lane gave before \
 the room had walls - a ray leaving a horizontal surface leaves into whatever was \
@@ -12711,15 +12788,28 @@ rather than the part of it a reflection reaches. See the note below the check"
         # missing or reversed. Red is where they are furthest apart and blue is
         # where they are closest, and a decoder that swapped the two would report
         # these two numbers the other way round.
+        #
+        # THESE TWO MOVED, and the numbers are new rather than nudged. The floor
+        # they are measured against is no longer 255: it is 232, because a curve
+        # stands between the scene and the file now. In light the wall's red is
+        # 3.2 against the floor's 254.1 and its blue is 85.5 against the same
+        # 254.1 - so the two distances are 251 and 169, where they used to be
+        # read as 215 and 70 in levels.
+        #
+        # The windows below are twenty either side of those, and twenty is what
+        # keeps the check the check: a decoder with red and blue the other way
+        # round reports 169 for red and 251 for blue, and neither lands in the
+        # other's window. That separation is the whole point; the exact width is
+        # not.
         if ! python3 "$HERE/tga_box_delta.py" "$flatsky" \
-                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 r --min 225 --max 245; then
+                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 r --min 231 --max 271 --light; then
             report "the wall is not the brightness a decoded JPEG of it should \
 be. Missing entirely is the first thing to check - a file the loader could not \
 read gives the default shader, not an error"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" "$flatsky" \
-                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 b --min 105 --max 135; then
+                0.30,0.30,0.70,0.40 0.30,0.90,0.70,0.97 b --min 149 --max 189 --light; then
             report "the wall's blue is wrong while its red is right, which is \
 what a decoder with its colour components in the other order gives"
         fi

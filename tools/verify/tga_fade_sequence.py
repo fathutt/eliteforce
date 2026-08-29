@@ -25,7 +25,7 @@ it asserts the SHAPE rather than any one moment:
   - the last frame is back under the floor - it ends.
 
     tga_fade_sequence.py <base.tga> <box> <frame.tga> [frame.tga ...]
-        [--floor N] [--min-frames N] [--drew-only] [--light]
+        [--floor N] [--min-frames N] [--drew-only] [--light|--light-ui]
 
 --drew-only keeps the first clause and drops the other two. It is for an effect
 whose shape this bench cannot honestly assert - the retail personal shield needs
@@ -55,14 +55,17 @@ import tone  # noqa: E402
 # darks and flat in the brights. The shield lane's ramp - 0.79, 0.77, 0.74, 0.70
 # - was measured before there was a curve, and read as levels afterwards it came
 # back as no effect at all.
-_LIGHT = None
+# Two tables: --light for something IN the world, --light-ui for something drawn
+# over it. The shield's shell is world geometry; a line of script text is not.
+_LIGHT = {}
 
 
-def light_of(level):
-    global _LIGHT
-    if _LIGHT is None:
-        _LIGHT = [tone.light(v / 255.0) * 255.0 for v in range(256)]
-    return _LIGHT[level]
+def light_of(level, curve):
+    table = _LIGHT.get(curve)
+    if table is None:
+        table = [tone.light(v / 255.0, tonemap=curve) * 255.0 for v in range(256)]
+        _LIGHT[curve] = table
+    return table[level]
 
 
 def read_tga(path):
@@ -79,7 +82,7 @@ def read_tga(path):
     return width, height, data, 18 + id_len, bpp // 8, bool(descriptor & 0x20)
 
 
-def delta_inside(base, other, box, in_light=False):
+def delta_inside(base, other, box, in_light=None):
     """Mean absolute luminance difference per pixel inside the box.
 
     A COUNT of changed pixels was the first instrument here and it was the
@@ -115,13 +118,13 @@ def delta_inside(base, other, box, in_light=False):
             i = brow + x * bstride
             j = orow + x * ostride
             # Targa stores blue, green, red.
-            if in_light:
-                bl = ( 0.299 * light_of(bdata[i + 2])
-                       + 0.587 * light_of(bdata[i + 1])
-                       + 0.114 * light_of(bdata[i]) )
-                ol = ( 0.299 * light_of(odata[j + 2])
-                       + 0.587 * light_of(odata[j + 1])
-                       + 0.114 * light_of(odata[j]) )
+            if in_light is not None:
+                bl = ( 0.299 * light_of(bdata[i + 2], in_light)
+                       + 0.587 * light_of(bdata[i + 1], in_light)
+                       + 0.114 * light_of(bdata[i], in_light) )
+                ol = ( 0.299 * light_of(odata[j + 2], in_light)
+                       + 0.587 * light_of(odata[j + 1], in_light)
+                       + 0.114 * light_of(odata[j], in_light) )
             else:
                 bl = 0.299 * bdata[i + 2] + 0.587 * bdata[i + 1] + 0.114 * bdata[i]
                 ol = 0.299 * odata[j + 2] + 0.587 * odata[j + 1] + 0.114 * odata[j]
@@ -205,7 +208,11 @@ def main(argv):
     floor = 0.2
     min_frames = 3
     drew_only = False
-    in_light = "--light" in argv
+    in_light = None
+    if "--light" in argv:
+        in_light = tone.DEFAULT_TONEMAP
+    elif "--light-ui" in argv:
+        in_light = 0
 
     def take(name, default, kind):
         if name in args:
@@ -221,8 +228,9 @@ def main(argv):
         args.remove("--drew-only")
         drew_only = True
 
-    if "--light" in args:
-        args.remove("--light")
+    for flag in ("--light", "--light-ui"):
+        if flag in args:
+            args.remove(flag)
 
     if len(args) < 3:
         print("usage: %s <base.tga> <x0,y0,x1,y1> <frame.tga> [...]" % argv[0],
