@@ -6103,9 +6103,35 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # Left on the script map the check fails, and it fails talking about a map
     # that never had that texture in it. Which room it is matters: the first
     # one does not have it either, and putting that back failed identically.
-    INMAP_STEP+=( +wait 20 +map jkx_script +exec jkx_script.cfg +wait 340
-                  +wait 20 +map jkx_lost +wait 120
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    #
+    # AND ALL OF IT THROUGH ONE +exec, which is not tidiness either.
+    #
+    # These ten steps written as +commands took the busiest lane to ninety-nine
+    # against a ceiling of ninety-six, so the last four went - +path, +imagelist,
+    # +wait 20 and +quit. A run that cannot reach its own +quit does not stop:
+    # it drew frames for another thirty-seven minutes, until the timeout killed
+    # it, and the report said the engine exited with 124. Three runs of this
+    # lane, at ceilings of 900, 1200 and 3600 seconds, were spent reading that
+    # consequence as a cause. Measured on the running engine through
+    # /proc/PID/cmdline: ninety-nine +commands before, eighty-five after.
+    #
+    # The guard beside the launch now refuses a run that would do this, but the
+    # guard is the second line of defence. This is the first: a cfg is one
+    # +command whatever is in it.
+    {
+        echo "wait 20"
+        echo "map jkx_script"
+        echo "exec jkx_script.cfg"
+        echo "wait 340"
+        echo "wait 20"
+        echo "map jkx_lost"
+        echo "wait 120"
+        echo "wait 20"
+        echo "map jkx_room2"
+        echo "wait $SETTLE"
+    } > "$RUN/base/jkx_scriptrun.cfg"
+
+    INMAP_STEP+=( +exec jkx_scriptrun.cfg )
 fi
 
 if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
@@ -6976,6 +7002,76 @@ esac
 # them onto twenty-four cores and each one is a single-threaded rasteriser with
 # an X server beside it. See sweep.sh: the shard count is what to change if
 # these keep firing, not this number.
+ENGINE_ARGS=(
+      +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
+      "${RETAIL_STEP[@]}"
+      "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0
+      +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}"
+      +set com_game "$COM_GAME"
+      +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${JKX_SMOKE_MAXFPS:-30}"
+      "${SET_STEP[@]}"
+      +wait 60 +screenshot_tga jkx_smoke +wait 20
+      "${MENU_RESTART_STEP[@]}"
+      "${INSPECTOR_STEP[@]}"
+      "${CONSOLE_STEP[@]}"
+      +wait 20 +map "${JKX_SMOKE_MAP:-jkx_smoke}" +wait 12 +screenshot_tga jkx_wiping
+      +wait $SETTLE +screenshot_tga jkx_wiped
+      "${INMAP_STEP[@]}"
+      +which ext_data/JKX_Tiers.txt +path
+      +imagelist +wait 20 +quit )
+
+# THE COMMAND LINE HAS A CEILING, AND THIS BENCH HAS REACHED IT FOUR TIMES.
+#
+# Com_ParseCommandLine keeps MAX_CONSOLE_LINES of them and counts the rest as
+# dropped. What that costs is out of all proportion to what it is: the arguments
+# lost are the LAST ones, the last one is +quit, so the run never stops and the
+# report says the engine hung. It has happened with the fog lane, with the
+# character shots, with the seam models, and with the script lane - and that
+# fourth time stood for three runs at ceilings of 900, 1200 and 3600 seconds,
+# because "the engine exited with 124" prints at the top of the report and the
+# engine's own warning is a forbid check further down.
+#
+# THE ENGINE SAYS IT. Line 22 of a 3600-line log:
+#
+#   WARNING: the command line holds more than 96 +commands; the last 4 were
+#            dropped and will not run
+#
+# and there is a forbid check for that exact string, and it fires, and it prints
+# third. Being right in the wrong order is how a diagnosis costs three runs.
+#
+# So the count happens HERE, before anything is launched, where there is no
+# timeout to blame and nothing else in the report to read first. The cap is read
+# out of the engine's own source rather than written down twice, so the two
+# cannot drift.
+#
+# The count is of arguments that BEGIN with +, which is a LOWER bound on what
+# the engine will see: it splits on any + that is not inside quotes, so an
+# argument carrying one in the middle costs a line there and not here. A lower
+# bound is the right side for a guard to be wrong on - it never refuses a run
+# that would have worked.
+#
+# The answer is never a bigger array. A cfg is one +command whatever is in it,
+# and there are four worked examples of that in this file.
+CONSOLE_LINE_CAP=$( sed -n 's/^#define[[:space:]]*MAX_CONSOLE_LINES[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+    "$HERE/../../code/qcommon/common.cpp" )
+: "${CONSOLE_LINE_CAP:=96}"
+
+# "|| true" because grep -c exits 1 when it counts none, this file runs under
+# set -e, and an assignment from a failing command substitution ends the run.
+# A lane with no +commands at all is not a thing, but a guard that can abort the
+# script it guards is worse than the hole it fills.
+PLUS_ARGS=$( printf '%s\n' "${ENGINE_ARGS[@]}" | grep -c '^+' || true )
+if [ "$PLUS_ARGS" -ge "$CONSOLE_LINE_CAP" ]; then
+    echo "this run would hand the engine $PLUS_ARGS +commands and it keeps \
+$CONSOLE_LINE_CAP: the last $(( PLUS_ARGS - CONSOLE_LINE_CAP + 1 )) would be \
+dropped, and the last of those is +quit - so the run would not stop and the \
+report would call it a timeout. Move this lane's steps into a cfg executed by \
+one +exec; a cfg is read a line at a time and has no such limit."
+    printf '%s\n' "${ENGINE_ARGS[@]}" | grep '^+' | tail -n "$(( PLUS_ARGS - CONSOLE_LINE_CAP + 1 ))" \
+        | sed 's/^/  would be dropped: /'
+    exit 1
+fi
+
 set +e
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" \
@@ -6983,22 +7079,7 @@ set +e
   LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
   timeout -k 10 "${JKX_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
-      +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
-      "${RETAIL_STEP[@]}" \
-      "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0 \
-      +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}" \
-      +set com_game "$COM_GAME" \
-      +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${JKX_SMOKE_MAXFPS:-30}" \
-      "${SET_STEP[@]}" \
-      +wait 60 +screenshot_tga jkx_smoke +wait 20 \
-      "${MENU_RESTART_STEP[@]}" \
-      "${INSPECTOR_STEP[@]}" \
-      "${CONSOLE_STEP[@]}" \
-      +wait 20 +map "${JKX_SMOKE_MAP:-jkx_smoke}" +wait 12 +screenshot_tga jkx_wiping \
-      +wait $SETTLE +screenshot_tga jkx_wiped \
-      "${INMAP_STEP[@]}" \
-      +which ext_data/JKX_Tiers.txt +path \
-      +imagelist +wait 20 +quit ) > "$RUN/run.log" 2>&1
+      "${ENGINE_ARGS[@]}" ) > "$RUN/run.log" 2>&1
 status=$?
 set -e
 
@@ -13315,8 +13396,8 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
 fi
 
 # The wipe's boundary is a ramp rather than a step. See tga_soft_edge.py; the
-# bar is forty and the band is a tenth of the screen, so there is room either
-# side of it.
+# bar is a hundred and the band is a tenth of the screen, so there is room
+# either side of it.
 #
 # The frame only exists when the sky map was loaded - the save-and-load lane
 # stops after the first map, and the first map has nothing to wipe to. Tested by
@@ -13500,6 +13581,22 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
     # goes above one and stops carrying information, green is small, blue has
     # the range. Measured on this fixture: 7 apart with the effect off, 45 with
     # it on.
+    #
+    # ONE THRESHOLD, IN LIGHT, ON BOTH SIDES. The effect was converted and the
+    # control was not, so the control was passing at 4.4 against a bar of 15
+    # while the same measurement in light is 17.3 - it was passing because the
+    # curve had squashed it, not because the fixture is clean. Both sides ask in
+    # light now, and both ask the same number.
+    #
+    # 31 is derived rather than chosen. The failure this lane exists to catch -
+    # a march that reads one cell of the volume everywhere - makes the
+    # volumetric frame equal the ordinary one, so these two measurements ARE the
+    # two sides of the bar: 17.3 with the effect off and 56.3 with it on. The
+    # value with the most room on both sides is their geometric mean, and that
+    # is 31.
+    #
+    # Measured by the session of 28.08 22:52, which had no bridge and could not
+    # run the lane on the fast machine; re-run here before it was believed.
     vol="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fogvol.tga"
     left="0.02,0.60,0.16,0.98"
     right="0.84,0.60,0.98,0.98"
@@ -13514,7 +13611,7 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" "$vol" "$left" "$right" b \
-            --light --min 25; then
+            --light --min 31; then
             report "the fog is the same colour on both sides of a volume that is \
 bright on one side and dim on the other. That is what a march reading one cell \
 everywhere looks like: the transform from world position to texture coordinate, \
@@ -13522,7 +13619,7 @@ or the sampler bound to something that is not the volume"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$left" "$right" b --max 15; then
+                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$left" "$right" b --light --max 31; then
             report "the two sides of the frame already disagree with the light \
 volume switched OFF, so the check above is measuring the fixture rather than \
 the effect"

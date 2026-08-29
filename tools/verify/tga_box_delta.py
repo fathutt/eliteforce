@@ -81,8 +81,16 @@ def read_tga(path):
     return width, height, stride, pixels, bool(descriptor & 0x20)
 
 
+# in_light DEFAULTS TO None, AND False IS NOT THE SAME THING.
+#
+# The body below asks "is in_light not None" to decide whether to convert at
+# all, and then passes the same value on as the CURVE to convert with. A default
+# of False therefore meant "yes, convert, with curve False" - and False is 0,
+# which is the interface curve. Every caller in this tree passes the value
+# explicitly, so nothing has ever taken that path; it was a defect waiting for
+# the first caller who did not.
 def box_mean(width, height, stride, pixels, top_down, box, channel, peak=False,
-             in_light=False):
+             in_light=None):
     """The mean of a box, or its BRIGHTEST pixel.
 
     The mean is right for a patch of surface: fog, a panel, a wall. It is wrong
