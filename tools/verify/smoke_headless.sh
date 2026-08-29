@@ -2534,10 +2534,20 @@ fi
 # already gave it, so 137 frames is the same 4.5 seconds it was calibrated on -
 # the rates and the two intervals keep their meaning and stop depending on the
 # machine. Same instrument as the turn lane and the script lane.
+#
+# BEFORE THE SETTLE AND NOT AFTER IT, and the first attempt had it after. That
+# fixed the two intervals and left the PHASE free: how much game time passes
+# between the map appearing and the first shot still depended on how long the
+# machine took to draw those frames, and a periodic function sampled at a fixed
+# interval from a free starting phase moves by a different amount every time.
+# Measured that way: a spread of 56 in the sandbox and 10 on the fast machine,
+# from the same commit. With the clock fixed from the map load the settle is
+# 200 frames of 33 ms on both, so the phase at the first shot is the same
+# number and the three samples are the same three samples.
 if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ] || [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
     INMAP_STEP=( +wait 20 +map jkx_room
-                 +wait $SETTLE +screenshot_tga jkx_inmap
                  +fixedtime 33
+                 +wait $SETTLE +screenshot_tga jkx_inmap
                  +wait 137 +screenshot_tga jkx_tc_later
                  +wait 83 +screenshot_tga jkx_tc_later2
                  +fixedtime 0 )

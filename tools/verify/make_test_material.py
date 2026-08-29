@@ -177,6 +177,53 @@ def write_corner_tga(path, colour):
         f.write(bytes(body))
 
 
+def write_centre_block_tga(path, colour):
+    """A block in the MIDDLE, touching no edge. For the stretching square.
+
+    tcMod stretch is a uniform scale about the middle of the texture, and two
+    different textures were tried against it before this one, both of which
+    could not see it at all:
+
+      - the half-and-half split. Its edge sits exactly on the fixed point of the
+        transform, so the split does not move whatever the scale is. Measured
+        with the clock fixed and the phase deterministic: 1512, 1512, 1512 -
+        the REFERENCE square's own count, three times, while the stretch value
+        at those three moments was 1.01, 0.54 and 1.02.
+
+      - the corner block the rotating square uses. It touches two edges, and the
+        sampler clamps: as the scale shrinks the block on screen, clamping
+        extends the edge colour by exactly as much, and the count comes back
+        729, 729, 732 at every phase.
+
+    A block that touches no edge has neither problem. Its on-screen area scales
+    with the square of the stretch, and nothing at the border is standing in for
+    what the scale takes away. A quarter of the texture, centred: at a stretch
+    of 1 it covers a quarter of the square, at 0.5 it covers all of it, at 1.5
+    about a ninth.
+    """
+    header = struct.pack("<3B2HB4H2B",
+                         0, 0, 2,
+                         0, 0, 0,
+                         0, 0, SIZE, SIZE,
+                         24, 0)
+
+    lo = SIZE // 4
+    hi = SIZE - SIZE // 4
+
+    r, g, b = colour
+    body = bytearray()
+    for v in range(SIZE):
+        for u in range(SIZE):
+            if lo <= u < hi and lo <= v < hi:
+                body += bytes((b, g, r))
+            else:
+                body += bytes((0, 0, 0))
+
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(bytes(body))
+
+
 def write_diagonal_tga(path, colour):
     """The same Targa, split on the DIAGONAL rather than down the middle.
 
@@ -661,7 +708,15 @@ def build_tc(directory):
     written = []
     for name, colour in TC_COLOURS:
         path = os.path.join(directory, "jkx_tc_%s.tga" % name)
-        if name == "rotate":
+        # THE STRETCH SQUARE NEEDS A TEXTURE OF ITS OWN, and the two it had
+        # before could not see a stretch at all. The whole argument is in
+        # write_centre_block_tga; the short version is that a scale about the
+        # middle cannot move a split that runs through the middle, and cannot
+        # change the area of a block that the sampler's clamp keeps extending
+        # from the edge.
+        if name == "stretch":
+            write_centre_block_tga(path, colour)
+        elif name == "rotate":
             write_corner_tga(path, colour)
         else:
             write_half_tga(path, colour)
