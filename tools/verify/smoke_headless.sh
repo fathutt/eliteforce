@@ -2568,12 +2568,39 @@ fi
 # held the big disc and the "crosshair" shot held the small default dot. The
 # check survived it, because a disc in one frame and not the other is what it
 # counts either way, and that is precisely why nobody noticed.
-INMAP_STEP+=( +r_fastsky 1 +wait 10
-              +cg_drawCrosshair 0 +wait 10 +screenshot_tga jkx_nocross +wait 10
-              +cg_crosshairDotSize 48 +cg_drawCrosshair 1 +wait 10
-              +screenshot_tga jkx_cross +wait 10
-              +cg_crosshairDotSize 3 +r_fastsky 0 )
 #
+# ALL THREE OF THE BLOCKS BELOW GO INTO ONE CFG, and the reason is the ceiling.
+#
+# These are steps EVERY lane carries - the crosshair pair, the wind zone and the
+# debug view - and written as +commands they are twenty-five of the ninety-six
+# the engine keeps. Three lanes were over the line because of them:
+# smokejormlsettings at 99, smokejolimbs at 98, smokermlsettings at exactly 96,
+# and at 96 the engine is already dropping (the count here is a lower bound - it
+# splits on any + not inside quotes). All three ended the same way, drawing
+# frames with a quiet console until the timeout killed them, and all three were
+# read as hangs.
+#
+# One +exec instead of twenty-five, so the saving lands in every lane at once
+# rather than in the three that happened to be over. 99 becomes 75.
+#
+# The order is the order they were appended in, which is the order the checks
+# downstream expect; a cfg is executed a line at a time, so it is the same
+# sequence through a different door.
+{
+    echo "r_fastsky 1"
+    echo "wait 10"
+    echo "cg_drawCrosshair 0"
+    echo "wait 10"
+    echo "screenshot_tga jkx_nocross"
+    echo "wait 10"
+    echo "cg_crosshairDotSize 48"
+    echo "cg_drawCrosshair 1"
+    echo "wait 10"
+    echo "screenshot_tga jkx_cross"
+    echo "wait 10"
+    echo "cg_crosshairDotSize 3"
+    echo "r_fastsky 0"
+
 # The weather, asked about a place rather than about the world. A wind zone is
 # created with a velocity of 800 along +Y over a box around the origin, and then
 # the wind is read at a point inside it and at a point far outside. Single-player
@@ -2589,11 +2616,14 @@ INMAP_STEP+=( +r_fastsky 1 +wait 10
 # JKX_SMOKE_WEATHER=0 leaves them out. Not a way to skip a failing check - it is
 # how the run answers "is this the weather", which is a question that came up
 # the first time the stage hung after a wind zone had been created.
-if [ "${JKX_SMOKE_WEATHER:-1}" = "1" ]; then
-INMAP_STEP+=( +r_we "windzone ( -64 -64 -64 ) ( 64 64 64 ) ( 0 800 0 )" +wait 5
-              +r_we "windat 0 0 0" +wait 5
-              +r_we "windat 5000 5000 5000" +wait 5 )
-fi
+    if [ "${JKX_SMOKE_WEATHER:-1}" = "1" ]; then
+        echo 'r_we "windzone ( -64 -64 -64 ) ( 64 64 64 ) ( 0 800 0 )"'
+        echo "wait 5"
+        echo 'r_we "windat 0 0 0"'
+        echo "wait 5"
+        echo 'r_we "windat 5000 5000 5000"'
+        echo "wait 5"
+    fi
 #
 # And one of the lighting debug views, which is new and is a tool rather than a
 # feature: the shader can draw a single term of the lighting instead of their
@@ -2601,8 +2631,15 @@ fi
 # this breaks is a black screen - a push constant that never arrives reads as
 # zero, and zero is a valid mode meaning "off", so a broken one looks exactly
 # like a working one unless something looks at the pixels.
-INMAP_STEP+=( +debugview roughness +wait 10 +screenshot_tga jkx_debugview
-              +wait 10 +debugview off +wait 5 )
+    echo "debugview roughness"
+    echo "wait 10"
+    echo "screenshot_tga jkx_debugview"
+    echo "wait 10"
+    echo "debugview off"
+    echo "wait 5"
+} > "$RUN/base/jkx_common.cfg"
+
+INMAP_STEP+=( +exec jkx_common.cfg )
 
 # All twenty-two of them, in their own lane.
 #
@@ -7061,6 +7098,23 @@ CONSOLE_LINE_CAP=$( sed -n 's/^#define[[:space:]]*MAX_CONSOLE_LINES[[:space:]]*\
 # A lane with no +commands at all is not a thing, but a guard that can abort the
 # script it guards is worse than the hole it fills.
 PLUS_ARGS=$( printf '%s\n' "${ENGINE_ARGS[@]}" | grep -c '^+' || true )
+
+# SAID OUT LOUD EVERY RUN, and not only when it is already too late.
+#
+# The ceiling has been reached four times, and every time the lane that reached
+# it was a lane nobody thought was near it. The margin is one number and it
+# costs one line, so it goes in the log beside everything else this run says
+# about itself - a bench that cannot say where its own headroom went is in the
+# same position as one that cannot say where its time went.
+echo "  command line: $PLUS_ARGS +command(s) of $CONSOLE_LINE_CAP"
+
+# And a way to ask that question without waiting for a fixture to be built and
+# an engine to draw: JKX_SMOKE_ARGS_ONLY=1 stops here.
+if [ "${JKX_SMOKE_ARGS_ONLY:-0}" = "1" ]; then
+    printf '%s\n' "${ENGINE_ARGS[@]}" | grep '^+' | sed 's/^/    /'
+    exit 0
+fi
+
 if [ "$PLUS_ARGS" -ge "$CONSOLE_LINE_CAP" ]; then
     echo "this run would hand the engine $PLUS_ARGS +commands and it keeps \
 $CONSOLE_LINE_CAP: the last $(( PLUS_ARGS - CONSOLE_LINE_CAP + 1 )) would be \
