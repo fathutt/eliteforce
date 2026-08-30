@@ -389,6 +389,16 @@ jobs:
               -o sun_shadow_test tests/sun_shadow_test.cpp
           ./sun_shadow_test
 
+      # The cluster grid. Under the sanitizers for the same reason as the one
+      # above: it is float arithmetic that produces an INDEX into a buffer, and
+      # one step off the end of the light lists would be silent here and a wrong
+      # light in a frame.
+      - name: cluster grid
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -o cluster_test tests/cluster_test.cpp
+          ./cluster_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

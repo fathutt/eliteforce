@@ -1,0 +1,264 @@
+/*
+===========================================================================
+Copyright (C) 2026 JKX contributors
+
+This file is part of JKX.
+
+JKX is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+#pragma once
+
+// The view frustum cut into clusters, and which lights touch which - the
+// arithmetic half of clustered forward shading, with nothing of the renderer
+// in it.
+//
+// WHAT IT IS FOR. Every fragment on the summed-lights path walks the whole
+// light array: "for i < u_lights.num_lights", and num_lights is however many
+// the scene has. A room with a saber, two blaster bolts and a lamp is four
+// distance tests and four early-outs on every pixel of every wall, including
+// the walls those lights are nowhere near. The count is bounded by MAX_DLIGHTS,
+// which is thirty-two, so the worst case is thirty-two of them.
+//
+// A cluster is a box of the view frustum - a tile across the screen, a slice in
+// depth - and the list of lights that reach it is worked out once per frame on
+// the processor rather than per pixel on the card. The fragment then walks the
+// lights that can possibly reach where it is standing, which in a corridor is
+// usually none.
+//
+// WHY IT IS A HEADER AND A TEST BEFORE IT IS A RENDERER. Everything here is a
+// claim about arithmetic: that the slices tile the depth range, that a point
+// lands in the cluster its own coordinates name, that a light sphere is
+// reported against a box when and only when it touches it. Every one is cheap
+// to check and expensive to get wrong - a cluster that is missed is a light
+// that switches off when the player takes a step, and that is very hard to
+// attribute by looking. tr_sun_shadow.h and tr_sky_projection.h are here for
+// the same reason; see tests/cluster_test.cpp.
+
+#include <math.h>
+
+#ifndef CLUSTER_EPSILON
+#define CLUSTER_EPSILON		0.0001f
+#endif
+
+// THE DEPTH SLICING IS EXPONENTIAL, AND THAT IS NOT AN OPTIMISATION.
+//
+// Perspective is a division: at twice the distance, the same screen tile covers
+// twice the world in each direction. Slicing depth evenly therefore makes the
+// far clusters enormous and the near ones tiny, and the enormous ones are the
+// ones a light ends up in - so nearly every light lands in nearly every far
+// cluster and the whole structure stops separating anything.
+//
+// Slicing by RATIO keeps every cluster about the same shape: slice k runs from
+// near*(far/near)^(k/n) to near*(far/near)^((k+1)/n). It is the same argument
+// the sun's cascades make - see SunShadowSplits - and it arrives at the pure
+// logarithm rather than at a blend, because there is no near-eye detail to
+// protect here: a cluster is a bucket, not a shadow map.
+//
+// The inverse is the one the fragment shader runs, so it is written as the
+// primary function and the forward one is derived from it. A fragment knows its
+// depth and wants its slice; nothing on the card ever wants slice k's near
+// plane except to check this file.
+static inline int ClusterSliceFromDepth( float depth, float zNear, float zFar,
+	int slices )
+{
+	float k;
+
+	if ( slices < 1 ) {
+		return 0;
+	}
+
+	if ( zNear < CLUSTER_EPSILON ) {
+		zNear = CLUSTER_EPSILON;
+	}
+	if ( zFar < zNear * ( 1.0f + CLUSTER_EPSILON ) ) {
+		zFar = zNear * ( 1.0f + CLUSTER_EPSILON );
+	}
+
+	// CLAMPED AT BOTH ENDS RATHER THAN REJECTED. A fragment nearer than the near
+	// plane cannot exist and one past the far plane was not drawn, so anything
+	// outside is a rounding error at a boundary - and answering "no cluster"
+	// would unlight it. The first and last slices are slightly deeper than the
+	// rest by exactly this much, which costs nothing: they are buckets.
+	if ( depth <= zNear ) {
+		return 0;
+	}
+	if ( depth >= zFar ) {
+		return slices - 1;
+	}
+
+	k = (float)( log( depth / zNear ) / log( zFar / zNear ) ) * (float)slices;
+
+	if ( k < 0.0f ) {
+		return 0;
+	}
+	if ( k > (float)( slices - 1 ) ) {
+		return slices - 1;
+	}
+
+	return (int)k;
+}
+
+
+// Where slice k begins, in view depth. The inverse of the above, and the two are
+// checked against each other rather than against numbers typed here.
+static inline float ClusterSliceNear( int slice, float zNear, float zFar,
+	int slices )
+{
+	if ( slices < 1 || slice <= 0 ) {
+		return zNear;
+	}
+	if ( slice >= slices ) {
+		return zFar;
+	}
+
+	if ( zNear < CLUSTER_EPSILON ) {
+		zNear = CLUSTER_EPSILON;
+	}
+	if ( zFar < zNear * ( 1.0f + CLUSTER_EPSILON ) ) {
+		zFar = zNear * ( 1.0f + CLUSTER_EPSILON );
+	}
+
+	return zNear * (float)pow( zFar / zNear, (double)slice / (double)slices );
+}
+
+
+// WHICH CLUSTER A POINT IS IN, from where it is on the screen and how far away.
+//
+// x and y are fractions of the frame, 0,0 TOP LEFT - the same convention every
+// measuring tool in this project uses, and the same one gl_FragCoord has once
+// it is divided by the viewport, because Vulkan's framebuffer y runs down.
+// Getting this backwards mirrors the light list vertically, which looks like
+// lights leaking through floors.
+//
+// Returns the flat index, which is the only form anything downstream wants: a
+// buffer of light lists is indexed by one number.
+static inline int ClusterIndex( float x, float y, float depth,
+	int tilesX, int tilesY, int slices,
+	float zNear, float zFar )
+{
+	int ix, iy, iz;
+
+	if ( tilesX < 1 ) tilesX = 1;
+	if ( tilesY < 1 ) tilesY = 1;
+	if ( slices < 1 ) slices = 1;
+
+	ix = (int)( x * (float)tilesX );
+	iy = (int)( y * (float)tilesY );
+
+	if ( ix < 0 ) ix = 0;
+	if ( ix > tilesX - 1 ) ix = tilesX - 1;
+	if ( iy < 0 ) iy = 0;
+	if ( iy > tilesY - 1 ) iy = tilesY - 1;
+
+	iz = ClusterSliceFromDepth( depth, zNear, zFar, slices );
+
+	return ( iz * tilesY + iy ) * tilesX + ix;
+}
+
+
+// The eight corners of one cluster, in VIEW space, in the engine's axes: +X
+// forward, +Y left, +Z up.
+//
+// A cluster is a frustum and not a box - its sides are the four planes through
+// the eye - so the near face is smaller than the far one and the corners are
+// not symmetrical about the cluster's own centre. The light test below is
+// written against the corners for that reason rather than against a centre and
+// a half-extent, which would describe a box that is not this shape.
+//
+// halfX and halfY are the tangents of the half field of view, which is what a
+// projection matrix is built from: at depth d the frame spans d*halfX to each
+// side. Passed rather than recomputed so that the caller and this file cannot
+// disagree about what field of view means.
+static inline void ClusterCorners( int ix, int iy, int iz,
+	int tilesX, int tilesY, int slices,
+	float zNear, float zFar, float halfX, float halfY,
+	float corners[8][3] )
+{
+	const float z0 = ClusterSliceNear( iz, zNear, zFar, slices );
+	const float z1 = ClusterSliceNear( iz + 1, zNear, zFar, slices );
+	const float d[2] = { z0, z1 };
+
+	// The tile's edges as fractions of the frame, turned into the -1..1 the
+	// projection works in. y is NEGATED on the way, because the fractions run
+	// down the screen and the view's up axis runs up: tile row zero is the top
+	// of the frame and the top of the frame is +up.
+	const float u0 = (float)ix / (float)tilesX * 2.0f - 1.0f;
+	const float u1 = (float)( ix + 1 ) / (float)tilesX * 2.0f - 1.0f;
+	const float v0 = 1.0f - (float)iy / (float)tilesY * 2.0f;
+	const float v1 = 1.0f - (float)( iy + 1 ) / (float)tilesY * 2.0f;
+
+	int face, i, k = 0;
+
+	// Left is +Y, so a coordinate that grows to the RIGHT of the frame has to
+	// be negated to become a left-handed one. The two u values are already in
+	// screen order; the negation happens here, once.
+	static const int uSel[4] = { 0, 1, 1, 0 };
+	static const int vSel[4] = { 0, 0, 1, 1 };
+
+	const float u[2] = { u0, u1 };
+	const float v[2] = { v0, v1 };
+
+	for ( face = 0; face < 2; face++ ) {
+		for ( i = 0; i < 4; i++ ) {
+			corners[k][0] = d[face];
+			corners[k][1] = -u[uSel[i]] * halfX * d[face];
+			corners[k][2] =  v[vSel[i]] * halfY * d[face];
+			k++;
+		}
+	}
+}
+
+
+// DOES THIS SPHERE REACH THIS BOX. The box is the corners' axis-aligned bounds
+// in view space, which is a LARGER volume than the cluster frustum.
+//
+// Larger on purpose, and this is the one approximation in the file. The exact
+// test is the sphere against six planes, and it is both slower and - more to
+// the point - able to answer NO when the truthful answer is nearly yes: a
+// sphere just outside a plane still lights the pixels at the very edge of the
+// cluster once the surface normal is taken into account. A bound that is
+// slightly too generous puts a light in a cluster it barely reaches, which
+// costs one distance test per pixel of that cluster and nothing else. A bound
+// that is too tight switches a light off at a cluster boundary, and the player
+// sees a straight edge across the floor that moves when they turn.
+//
+// So: too generous by construction, and the test says so rather than leaving it
+// to be discovered.
+static inline int SphereTouchesClusterBounds( const float corners[8][3],
+	const float centre[3], float radius )
+{
+	float mins[3], maxs[3];
+	float d = 0.0f;
+	int i, j;
+
+	for ( j = 0; j < 3; j++ ) {
+		mins[j] = maxs[j] = corners[0][j];
+	}
+
+	for ( i = 1; i < 8; i++ ) {
+		for ( j = 0; j < 3; j++ ) {
+			if ( corners[i][j] < mins[j] ) mins[j] = corners[i][j];
+			if ( corners[i][j] > maxs[j] ) maxs[j] = corners[i][j];
+		}
+	}
+
+	// The squared distance from the point to the box, which is the sum over the
+	// axes of how far outside it is on that axis. Zero for a point inside.
+	for ( j = 0; j < 3; j++ ) {
+		float e = 0.0f;
+
+		if ( centre[j] < mins[j] ) {
+			e = mins[j] - centre[j];
+		} else if ( centre[j] > maxs[j] ) {
+			e = centre[j] - maxs[j];
+		}
+
+		d += e * e;
+	}
+
+	return ( d <= radius * radius ) ? 1 : 0;
+}

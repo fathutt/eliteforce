@@ -802,6 +802,15 @@ stage_tests_cxx() {
         "$ROOT/tests/sun_shadow_test.cpp" || return 1
     "$out/sun_shadow_test" || return 1
 
+    # The cluster grid: where the frustum is cut and which lights reach which
+    # piece of it. Four claims about arithmetic, and the expensive one to get
+    # wrong is a light that switches off at a cluster boundary - a straight edge
+    # across the floor that moves when the player turns, and the hardest kind of
+    # wrong to attribute by looking.
+    c++ -O2 -Wall -Werror -o "$out/cluster_test" \
+        "$ROOT/tests/cluster_test.cpp" || return 1
+    "$out/cluster_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.
