@@ -11598,6 +11598,20 @@ fi
 # stopped it clipping in an eight-bit buffer and did nothing about the fact that
 # there is too much light. PBR-14 is that row.
 #
+# AND THE SIXTH NUMBER IS 242, from PBR-47 - the constant that was not a switch.
+#
+# R_SetupEntityLighting added a flat 32 of 255 to the ambient of every entity,
+# under a condition whose flag had been commented out of its own test, and the
+# menu model got it like everything else. It is r_entityMinLight now and its
+# default is 0, so the model lost an eighth of full light that had nothing to do
+# with any lamp: 243 -> 242 in levels, 1.67 -> about 1.58 in light.
+#
+# One level, and it is worth reading twice for exactly the reason written below:
+# the curve is nearly flat up here, so one level is a large change in light and
+# a small change in the number. That is also part of PBR-14's answer arriving by
+# accident - the menu model is measurably less burnt out than it was - and the
+# rest of PBR-14 is still the fixed pair of constants, untouched.
+#
 # So this check asserts what is measured today, and the note says what it means.
 # When the menu light comes down the number moves, and the thing to look at is
 # the LIGHT it moved to and not the level: the curve is nearly flat up here -
@@ -11614,7 +11628,7 @@ if [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
 
     if ! python3 "$HERE/tga_has_colour.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" \
-        "$( tone_light 1.67,1.67,1.67 ):2000"; then
+        "$( tone_light 1.58,1.58,1.58 ):2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
 value means"
