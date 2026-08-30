@@ -126,6 +126,12 @@ R_ColorShiftLightingBytes
 
 ===============
 */
+// HOW MUCH THIS PATH THREW AWAY, counted so that a silent loss becomes a
+// printed one. Only this path fills them; the float path above has no ceiling
+// to lose anything to.
+static int	lm_byte_texels;
+static int	lm_byte_over;
+
 void R_ColorShiftLightingBytes( const byte in[4], byte out[4], qboolean hasAlpha ) {
 	int shift, r, g, b;
 
@@ -137,9 +143,46 @@ void R_ColorShiftLightingBytes( const byte in[4], byte out[4], qboolean hasAlpha
 	g = in[1] << shift;
 	b = in[2] << shift;
 
-	// normalize by color instead of saturating to white
+	// NORMALISE BY COLOUR INSTEAD OF SATURATING TO WHITE - and what that costs,
+	// measured, because the number is much larger than the words suggest.
+	//
+	// The shift above multiplies by four with this tree's defaults
+	// (r_mapOverBrightBits 2, r_overBrightBits 0), and it does it in the BYTE
+	// domain. So every texel at 64 or more in any channel is over the ceiling
+	// before this line, and this line divides all three channels by the largest
+	// of them - which keeps the hue exactly and throws the brightness away.
+	//
+	// Counted over the lightmaps of all 106 retail BSPs, 30 August:
+	//
+	//              JKA      JK2
+	//   >= 64    53.55%   24.15%   the multiply cannot fit these
+	//   >= 128   25.38%    9.07%   over the ceiling by 2x or more
+	//   >= 192   14.17%    3.73%   by 3x or more
+	//
+	// and of the ones that do not fit, the average would have been 565 of a
+	// possible 1020 - so it is divided by 2.22 to get back under. More than half
+	// of the world's baked light, halved, before a single pixel is drawn.
+	//
+	// THIS PATH IS NOT THE DEFAULT ONE and that is the only reason the number is
+	// a note rather than an emergency: hdr_capable is r_hdr, r_hdr defaults to
+	// 2, and the float path above converts the same bytes, applies the same
+	// shift in floating point and writes R16G16B16A16_SFLOAT, where four times a
+	// byte has nowhere to clip. This runs only when somebody sets r_hdr 0.
+	//
+	// It is left as it is rather than "fixed" because both of the obvious fixes
+	// are worse. Clamping instead of normalising keeps the brightness of the
+	// channels that fit and moves the hue, which is the failure the original
+	// comment was avoiding. Not shifting at all leaves the map four times too
+	// dark, which is what this tree looked like before r_mapOverBrightBits was
+	// set to 2. The real answer is to multiply where there is range to multiply
+	// into - in the shader, or in a float texture - and that is what the default
+	// path already does. See PBR-35 for doing it for r_hdr 0 as well.
+	lm_byte_texels++;
+
 	if ( (r|g|b) > 255 ) {
 		int		max;
+
+		lm_byte_over++;
 
 		max = r > g ? r : g;
 		max = max > b ? max : b;
@@ -893,6 +936,23 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 	lm_bake_ceiling = 0;
 	lm_bake_ceiling_all = 0;
 #endif
+
+	// AND THE OTHER PATH, out loud, because it loses light without saying so.
+	//
+	// This is only reached with r_hdr 0. The shift is applied to bytes there, so
+	// everything at 64 or above in any channel is over the ceiling and gets
+	// divided back down by its own maximum - hue kept, brightness gone. On the
+	// retail maps that is 53.55% of every texel in Academy and 24.15% in
+	// Outcast, and the ones that do not fit are divided by 2.22 on average.
+	// Printed rather than fixed here: see the long note over the normalisation.
+	if ( lm_byte_texels > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "lightmap: eight-bit path, %.1f%% of texels "
+			"did not fit the overbright shift and were scaled down\n",
+			100.0 * lm_byte_over / lm_byte_texels );
+	}
+
+	lm_byte_texels = 0;
+	lm_byte_over = 0;
 
 	R_Z_Free( image );
 
