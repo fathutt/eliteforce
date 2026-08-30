@@ -1093,7 +1093,36 @@ void R_Register( void )
 		// frame actually was rather than typed in. Off by default while the curve
 		// itself is, because a multiplier applied to no curve is a brightness
 		// slider with a confusing name.
-		{ &r_autoExposure, "r_autoExposure", "0", CVAR_ARCHIVE_ND,
+		// ON, and until 30 August it was off - which is the whole of PBR-50.
+		//
+		// Everything under this switch was written and finished: the frame is
+		// blitted down to one pixel through a mip chain, that pixel comes back
+		// to the CPU a frame or two later, and the exposure approaches middle
+		// grey over its own key at r_autoExposureSpeed per second of REAL time,
+		// clamped either side. Nothing was missing but the default, and a
+		// switch nobody remembers to turn on has not been evaluated - it has
+		// been shelved.
+		//
+		// Measured before flipping it, with a probe on the readback itself,
+		// because the lane that covers this varies the KEY and not the SCENE
+		// and says so: the fixture is a white room, the exposure sits on its
+		// lower clamp there, and a check that only ever sees a value on its
+		// clamp is satisfied by a constant. Changing the scene instead:
+		//
+		//   brighter scene   measured 0.8262   exposure -> 0.250
+		//   darker scene     measured 0.3062   exposure -> 0.588
+		//   brighter again   measured 0.8262   exposure -> 0.250
+		//
+		// It follows the scene, in both directions, and it takes a few seconds
+		// about it. That is the thing that was asked for - the eye adjusting
+		// when you look away from a bright sky and back.
+		//
+		// THE BENCH PINS IT OFF, and that is deliberate rather than a
+		// contradiction. An adapting exposure moves every frame in every lane,
+		// which is ninety recorded numbers changing to say one thing. A check
+		// pins what it is not about; see the note beside the seam check, which
+		// pins the exposure for the same reason from the other side.
+		{ &r_autoExposure, "r_autoExposure", "1", CVAR_ARCHIVE_ND,
 			"set the tone curve's exposure from the brightness of the frame",
 			0, 1, qtrue },
 		// Middle grey. 0.18 is where photography puts it and where every key-value

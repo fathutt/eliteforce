@@ -1561,6 +1561,55 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         echo "screenshot_tga jkx_tone_autohigh"
         echo "wait 10"
         echo "set r_autoExposureKey 0.18"
+
+        # AND THE SCENE, WHICH IS THE HALF NOTHING HERE HAD EVER ASKED FOR.
+        #
+        # Both shots above vary the KEY - what average the exposure aims at -
+        # and that proves the arithmetic runs. It does not prove the measurement
+        # follows the picture, which is the whole point of an adapting eye, and
+        # for a long time nothing checked it: this fixture is a bright white
+        # room, the exposure sits on its lower clamp, and a check that only sees
+        # a value on its clamp is satisfied by a constant.
+        #
+        # r_fastsky changes what fills the top half of the frame without
+        # touching the floor, so the floor is the same surface in both shots and
+        # the only thing that can move it is the exposure. Measured with a probe
+        # on the readback itself, in the renderer's own units:
+        #
+        #   sky drawn      frame measured 0.8262   exposure -> 0.250
+        #   sky skipped    frame measured 0.3062   exposure -> 0.588
+        #
+        # Long waits, because the adaptation is deliberately slow - a few
+        # seconds - and it runs on REAL time rather than frames, so this is a
+        # duration only because the whole bench runs at a fixed com_maxfps.
+        # THE CONTROL FIRST, with the eye switched off. Same two scenes, same
+        # two shots. If the floor moves here as well then r_fastsky is doing
+        # something to the floor and the pair below would be measuring that
+        # instead - which is the difference between "the eye adapted" and "the
+        # picture changed", and no amount of staring at one pair can tell them
+        # apart.
+        echo "set r_autoExposure 0"
+        echo "set r_fastsky 0"
+        echo "wait 60"
+        echo "screenshot_tga jkx_tone_fixed_lit"
+        echo "wait 10"
+        echo "set r_fastsky 1"
+        echo "wait 60"
+        echo "screenshot_tga jkx_tone_fixed_dark"
+        echo "wait 10"
+
+        echo "set r_autoExposure 1"
+        echo "set r_fastsky 0"
+        echo "wait 150"
+        echo "screenshot_tga jkx_tone_scene_lit"
+        echo "wait 10"
+        echo "set r_fastsky 1"
+        echo "wait 200"
+        echo "screenshot_tga jkx_tone_scene_dark"
+        echo "wait 10"
+        echo "set r_fastsky 0"
+        echo "wait 20"
+
         echo "set r_autoExposure 0"
         echo "wait 10"
         # Put it back, so every shared check in this file that follows sees the
@@ -7276,6 +7325,20 @@ ENGINE_ARGS=(
       +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}"
       +set com_game "$COM_GAME"
       +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${JKX_SMOKE_MAXFPS:-30}"
+      # THE EYE IS PINNED OFF, and it is the same principle as fixedtime.
+      #
+      # r_autoExposure defaults to 1 in the game from 30 August (PBR-50): the
+      # frame's own brightness sets the tone curve's exposure, and it takes a
+      # few seconds about it, which is what makes looking away from a bright sky
+      # and back feel like an eye. In a bench that is a disaster - it moves
+      # every frame in every lane, by an amount that depends on what else
+      # happened to be in shot and on how long the machine took to get there,
+      # so ninety recorded numbers would become measurements of the exposure
+      # rather than of what they were written for.
+      #
+      # A check pins what it is not about. The one lane that IS about it turns
+      # it on itself, inside its own config, and turns it off again.
+      +set r_autoExposure "${JKX_SMOKE_AUTOEXPOSURE:-0}"
       "${SET_STEP[@]}"
       +wait 60 +screenshot_tga jkx_smoke +wait 20
       "${MENU_RESTART_STEP[@]}"
@@ -14174,6 +14237,53 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
                 "$SUNSHOT/jkx_sun_1_270.tga" "$SUNSHOT/jkx_sun_0_270.tga" \
                 "$SUNBOX" l --min 0.4 --max 6 --light; then
             report "the sun lights the far side of the model as much as the near side, so what was added is an ambient and not a direction"
+        fi
+    fi
+fi
+
+# THE EYE FOLLOWING THE SCENE - PBR-50.
+#
+# r_autoExposure was written, finished and switched off, and the lane that
+# covered it varied the KEY - what average the exposure aims at - which proves
+# the arithmetic runs and not that the measurement follows the picture. That is
+# the whole point of an adapting eye, and nothing here had ever asked for it:
+# this fixture is a bright white room, the exposure sits on its lower clamp, and
+# a check that only ever sees a value on its clamp is satisfied by a constant.
+#
+# r_fastsky changes what fills the top of the frame and leaves the floor alone,
+# so the floor is the same surface in both shots and the only thing that can
+# move it is the exposure. Measured with a probe on the readback itself:
+#
+#   sky drawn     frame measured 0.8262   exposure -> 0.250
+#   sky skipped   frame measured 0.3062   exposure -> 0.588
+#
+# and in the frame, on the floor, in light: 18.73 with the sky drawn against
+# 31.04 without it. The same floor, one and two thirds as bright, because the
+# eye opened.
+#
+# THE CONTROL IS THE OTHER HALF, and without it this measures nothing. The same
+# two scenes are photographed first with the exposure held fixed: if the floor
+# moves there too then r_fastsky is doing something to the floor and the pair
+# below is measuring that. It does not - the two fixed shots agree - and that is
+# what makes the second pair a measurement of the eye.
+if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+    TSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    TBOX=0.10,0.85,0.90,0.99
+
+    if [ ! -f "$TSHOT/jkx_tone_scene_lit.tga" ] || [ ! -f "$TSHOT/jkx_tone_scene_dark.tga" ] \
+            || [ ! -f "$TSHOT/jkx_tone_fixed_lit.tga" ] || [ ! -f "$TSHOT/jkx_tone_fixed_dark.tga" ]; then
+        report "the auto-exposure pairs were not photographed"
+    else
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$TSHOT/jkx_tone_fixed_dark.tga" "$TSHOT/jkx_tone_fixed_lit.tga" \
+                "$TBOX" l --min -2 --max 2 --light; then
+            report "with the exposure held fixed, skipping the sky changed the floor - so the pair below is not measuring the eye"
+        fi
+
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$TSHOT/jkx_tone_scene_dark.tga" "$TSHOT/jkx_tone_scene_lit.tga" \
+                "$TBOX" l --min 9 --max 21 --light; then
+            report "the exposure did not follow the scene: the same floor is the same brightness whether the frame around it is dark or bright"
         fi
     fi
 fi

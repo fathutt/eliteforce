@@ -215,6 +215,7 @@ void vk_tonemap_exposure( void )
 
 	rate = 1.0f - expf( -(float)msec * 0.001f * r_autoExposureSpeed->value );
 	vk.tonemap.exposure += ( target - vk.tonemap.exposure ) * rate;
+
 }
 
 
