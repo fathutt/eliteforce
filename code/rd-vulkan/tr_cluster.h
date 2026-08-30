@@ -262,3 +262,113 @@ static inline int SphereTouchesClusterBounds( const float corners[8][3],
 
 	return ( d <= radius * radius ) ? 1 : 0;
 }
+
+
+// ONE LIGHT, AS THE ASSIGNMENT SEES IT: where it is in VIEW space and how far
+// it reaches. Nothing else about a light matters to which clusters it is in.
+//
+// View space and not world space, because the grid is the view frustum and
+// putting the grid in world space would mean rebuilding it whenever the camera
+// turned. Transforming the lights is a handful of vectors; transforming the
+// grid is every cluster.
+typedef struct {
+	float	origin[3];
+	float	radius;
+} clusterLight_t;
+
+
+// WHAT THE ASSIGNMENT WRITES: a count and a fixed run of indices per cluster.
+//
+// FIXED AND NOT A LIST, because the fragment shader reads this and a fragment
+// cannot chase pointers. The cost of the cap is that a cluster reached by more
+// than CLUSTER_MAX_LIGHTS lights drops the rest - and the count of those drops
+// is returned rather than swallowed, because "the lights went out in the middle
+// of a firefight" is exactly the report this would otherwise produce with no
+// way to confirm it.
+#ifndef CLUSTER_MAX_LIGHTS
+#define CLUSTER_MAX_LIGHTS	16
+#endif
+
+
+// Fill one cluster's slot. Returns how many lights did not fit.
+//
+// Separate from the sweep below so the sweep is a loop and nothing else: this
+// is where the cap and the overflow live, in one place, rather than repeated
+// inside three nested loops where one of the three would eventually be written
+// differently.
+static inline int ClusterAssignOne( const clusterLight_t *lights, int numLights,
+	const float corners[8][3], unsigned char *outCount, unsigned short *outIndices )
+{
+	int n = 0;
+	int dropped = 0;
+	int i;
+
+	for ( i = 0; i < numLights; i++ ) {
+		if ( !SphereTouchesClusterBounds( corners, lights[i].origin,
+			lights[i].radius ) )
+		{
+			continue;
+		}
+
+		if ( n >= CLUSTER_MAX_LIGHTS ) {
+			dropped++;
+			continue;
+		}
+
+		outIndices[n] = (unsigned short)i;
+		n++;
+	}
+
+	*outCount = (unsigned char)n;
+
+	return dropped;
+}
+
+
+// THE WHOLE GRID, ONCE A FRAME.
+//
+// counts holds one byte per cluster and indices holds CLUSTER_MAX_LIGHTS
+// shorts per cluster, both supplied by the caller: this file allocates nothing,
+// because a renderer wants that memory to be a mapped buffer and a test wants
+// it to be a local array.
+//
+// Returns the total number of light-cluster pairs that did not fit. Zero is the
+// ordinary answer and anything else is worth printing once - see the note on
+// the cap.
+//
+// THE COST IS THE PRODUCT AND IT IS WORTH SAYING OUT LOUD: tilesX * tilesY *
+// slices * numLights sphere tests. At 16 by 9 by 24 with thirty-two lights that
+// is a hundred and ten thousand, once a frame, on the processor - against the
+// same thirty-two tests on every one of nine hundred thousand pixels, which is
+// what it replaces. The trade only makes sense in that direction, and it stops
+// making sense if the grid is ever made much finer.
+static inline int ClusterAssign( const clusterLight_t *lights, int numLights,
+	int tilesX, int tilesY, int slices,
+	float zNear, float zFar, float halfX, float halfY,
+	unsigned char *counts, unsigned short *indices )
+{
+	int dropped = 0;
+	int ix, iy, iz;
+
+	if ( tilesX < 1 ) tilesX = 1;
+	if ( tilesY < 1 ) tilesY = 1;
+	if ( slices < 1 ) slices = 1;
+	if ( numLights < 0 ) numLights = 0;
+
+	for ( iz = 0; iz < slices; iz++ ) {
+		for ( iy = 0; iy < tilesY; iy++ ) {
+			for ( ix = 0; ix < tilesX; ix++ ) {
+				const int at = ( iz * tilesY + iy ) * tilesX + ix;
+				float corners[8][3];
+
+				ClusterCorners( ix, iy, iz, tilesX, tilesY, slices,
+					zNear, zFar, halfX, halfY, corners );
+
+				dropped += ClusterAssignOne( lights, numLights, corners,
+					counts + at, indices + at * CLUSTER_MAX_LIGHTS );
+			}
+		}
+	}
+
+	return dropped;
+}

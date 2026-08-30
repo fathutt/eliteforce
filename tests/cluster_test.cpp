@@ -356,6 +356,180 @@ void testBoundsContainCluster()
 	}
 }
 
+// THE ASSIGNMENT VISITS EVERY CLUSTER, AND THE GENEROSITY OF THE BOUNDS IS
+// MEASURED RATHER THAN ASSUMED.
+//
+// One light per cluster, each at its own cluster's centre with a radius of a
+// hundredth of a unit - a light that reaches nothing at all in world terms.
+//
+// The first claim is coverage: every cluster holds its own light. A sweep that
+// skipped a row, or that indexed x and y the way ClusterIndex does not, fails
+// this and passes anything a self-comparison could ask.
+//
+// The second is the one that makes the structure worth having. The bounds are
+// the axis-aligned box of a cluster's corners, which is deliberately larger
+// than the cluster, so neighbouring boxes OVERLAP and a light lands in more
+// than one. The first version of this test asserted "exactly its own" and was
+// wrong: it failed ninety times, and what it had found was the design rather
+// than a defect. What can honestly be asserted is that the overlap is BOUNDED -
+// measured, a point light lands in exactly TWO clusters of sixty, itself and
+// one lateral neighbour whose far face is wider than its own near face.
+//
+// Three is the bar. Without it "put every light in every cluster" satisfies
+// coverage perfectly and separates nothing, which is the whole point of the
+// grid.
+void testAssignVisitsEverything()
+{
+	printf( "  assignment covers the grid\n" );
+
+	// A coarse grid, because this allocates a light per cluster and the point
+	// is coverage rather than size.
+	const int ax = 4, ay = 3, az = 5;
+	const int total = ax * ay * az;
+
+	static clusterLight_t lights[4 * 3 * 5];
+	static unsigned char counts[4 * 3 * 5];
+	static unsigned short indices[4 * 3 * 5 * CLUSTER_MAX_LIGHTS];
+
+	for ( int iz = 0; iz < az; iz++ ) {
+		for ( int iy = 0; iy < ay; iy++ ) {
+			for ( int ix = 0; ix < ax; ix++ ) {
+				const int at = ( iz * ay + iy ) * ax + ix;
+				float corners[8][3];
+
+				ClusterCorners( ix, iy, iz, ax, ay, az, NEAR_, FAR_, HX, HY,
+					corners );
+
+				float c[3] = { 0.0f, 0.0f, 0.0f };
+				for ( int i = 0; i < 8; i++ ) {
+					c[0] += corners[i][0] * 0.125f;
+					c[1] += corners[i][1] * 0.125f;
+					c[2] += corners[i][2] * 0.125f;
+				}
+
+				lights[at].origin[0] = c[0];
+				lights[at].origin[1] = c[1];
+				lights[at].origin[2] = c[2];
+				lights[at].radius = 0.01f;
+			}
+		}
+	}
+
+	const int dropped = ClusterAssign( lights, total, ax, ay, az,
+		NEAR_, FAR_, HX, HY, counts, indices );
+
+	check( dropped == 0, "lights were dropped where none should have been" );
+
+	for ( int at = 0; at < total; at++ ) {
+		int mine = 0;
+
+		for ( int i = 0; i < counts[at]; i++ ) {
+			if ( indices[at * CLUSTER_MAX_LIGHTS + i] == (unsigned short)at ) {
+				mine = 1;
+			}
+		}
+
+		check( mine == 1, "a cluster does not hold the light at its own centre" );
+		check( counts[at] <= 3,
+			"a point light reaches more than three clusters, so the bounds have "
+			"stopped separating anything" );
+	}
+
+	// AND FROM THE LIGHT'S SIDE, which is the number that matters for cost: how
+	// many clusters one light is written into. Measured two of sixty.
+	{
+		static int per[4 * 3 * 5];
+
+		for ( int i = 0; i < total; i++ ) {
+			per[i] = 0;
+		}
+		for ( int at = 0; at < total; at++ ) {
+			for ( int i = 0; i < counts[at]; i++ ) {
+				per[indices[at * CLUSTER_MAX_LIGHTS + i]]++;
+			}
+		}
+		for ( int i = 0; i < total; i++ ) {
+			check( per[i] >= 1, "a light is in no cluster at all" );
+			check( per[i] <= 3, "one point light is written into more than three clusters" );
+		}
+	}
+}
+
+
+// A LIGHT THAT REACHES NOTHING APPEARS NOWHERE, and the cap is respected.
+//
+// The first half is what stops the assignment from being "put every light in
+// every cluster", which would pass the coverage check above perfectly. The
+// second is the one behaviour that has to be counted rather than swallowed: a
+// cluster past the cap drops lights, and a renderer that does that silently
+// produces "the lights went out in the middle of a firefight" with nothing to
+// confirm it.
+void testAssignRejectsAndCaps()
+{
+	printf( "  assignment rejects and caps\n" );
+
+	const int ax = 2, ay = 2, az = 2;
+	const int total = ax * ay * az;
+
+	static unsigned char counts[2 * 2 * 2];
+	static unsigned short indices[2 * 2 * 2 * CLUSTER_MAX_LIGHTS];
+
+	// One light far behind the eye, which no cluster of a forward frustum can
+	// reach.
+	{
+		clusterLight_t away[1];
+
+		away[0].origin[0] = -100000.0f;
+		away[0].origin[1] = 0.0f;
+		away[0].origin[2] = 0.0f;
+		away[0].radius = 10.0f;
+
+		const int dropped = ClusterAssign( away, 1, ax, ay, az,
+			NEAR_, FAR_, HX, HY, counts, indices );
+
+		check( dropped == 0, "a light nothing can see was counted as dropped" );
+
+		for ( int at = 0; at < total; at++ ) {
+			check( counts[at] == 0,
+				"a light a hundred thousand units behind the eye is in a cluster" );
+		}
+	}
+
+	// And more lights than the cap, all enormous, so every cluster overflows by
+	// a known amount.
+	{
+		const int many = CLUSTER_MAX_LIGHTS + 5;
+		static clusterLight_t big[CLUSTER_MAX_LIGHTS + 5];
+
+		for ( int i = 0; i < many; i++ ) {
+			big[i].origin[0] = 100.0f;
+			big[i].origin[1] = 0.0f;
+			big[i].origin[2] = 0.0f;
+			big[i].radius = 1000000.0f;
+		}
+
+		const int dropped = ClusterAssign( big, many, ax, ay, az,
+			NEAR_, FAR_, HX, HY, counts, indices );
+
+		check( dropped == total * 5,
+			"the overflow count is not the number of pairs that did not fit" );
+
+		for ( int at = 0; at < total; at++ ) {
+			check( counts[at] == CLUSTER_MAX_LIGHTS,
+				"a cluster kept a different number of lights than the cap" );
+
+			// AND THE ONES IT KEPT ARE THE FIRST ONES, in order, with no
+			// duplicates and nothing past the array. An overflow that scribbled
+			// would be caught here rather than by a sanitizer three commits
+			// later.
+			for ( int i = 0; i < CLUSTER_MAX_LIGHTS; i++ ) {
+				check( indices[at * CLUSTER_MAX_LIGHTS + i] == (unsigned short)i,
+					"the lights a full cluster kept are not the first ones in order" );
+			}
+		}
+	}
+}
+
 } // namespace
 
 int main( void )
@@ -368,6 +542,8 @@ int main( void )
 	testCoverage();
 	testSphere();
 	testBoundsContainCluster();
+	testAssignVisitsEverything();
+	testAssignRejectsAndCaps();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;
