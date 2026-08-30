@@ -167,11 +167,14 @@
 			// reason: this BRDF is normalised, so every light feeding it has to
 			// be in the same units as the static light gen_frag multiplies by pi.
 			//
-			// NO SHADOW YET, and that is the honest state of it rather than an
-			// oversight: the sun's cascades are the next piece. Until they
-			// exist, this lights the inside of a building through its roof - so
-			// r_sunLightWorld is a multiplier and not a switch, and the map's
-			// lightmap still holds the shadows q3map2 baked.
+			// THE SHADOW IS INSIDE, and it was not there for two commits. Until
+			// it was, this lit the inside of a building through its roof.
+			//
+			// r_sunLightWorld stays a MULTIPLIER rather than becoming a switch
+			// even now, because what this adds is on top of the shadows q3map2
+			// already baked into the lightmap - two accounts of the same sun,
+			// one static and one that moves with the geometry, and the map's
+			// author balanced the first.
 			if ( u_lights.sunDirection.w > 0.0 )
 			{
 				vec3  L  = normalize( u_lights.sunDirection.xyz );
@@ -184,7 +187,27 @@
 				vec3 reflectance = diffuse
 					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness );
 
-				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL;
+				// AND WHETHER ANYTHING IS BETWEEN HERE AND THE SUN.
+				//
+				// Off the surface along its own geometric normal first, exactly
+				// as the lamp path does and for exactly the same reason: a point
+				// compared against a depth map of itself loses half the
+				// argument. The normal is the geometric one and not the mapped
+				// one, because what is being stepped away from is the geometry.
+				float sunShade = 1.0;
+
+				if ( u_lights.sunShadow.x > 0.0 ) {
+					vec3 at = position + vertexNormal * u_lights.shadowOffset.x;
+
+					sunShade = sunShadowFactorAt( shadow_atlas, at,
+						u_lights.sunCascade, u_lights.sunCascadeBias,
+						int( u_lights.sunShadow.y ),
+						u_lights.sunShadow.x - 1.0,
+						u_lights.shadowAtlas.w, u_lights.shadowAtlas.xy,
+						u_lights.shadowAtlas.z );
+				}
+
+				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL * sunShade;
 			}
 
 			for ( int i = 0; i < u_lights.num_lights; i++ )

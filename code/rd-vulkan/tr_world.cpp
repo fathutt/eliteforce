@@ -653,6 +653,7 @@ static void R_SetupSunCascades( void )
 			centre, &radius );
 
 		depth = 2.0f * radius + pad;
+		tr.viewParms.sunCascadeDepth[i] = depth;
 
 		if ( depth > tr.viewParms.sunCascadeFar )
 			tr.viewParms.sunCascadeFar = depth;

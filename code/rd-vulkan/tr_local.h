@@ -1128,6 +1128,12 @@ typedef struct viewParms_s {
 	float			sunCascadeView[MAX_SUN_CASCADES][16];
 	float			sunCascadeProj[MAX_SUN_CASCADES][16];
 	float			sunCascadeSplit[MAX_SUN_CASCADES + 1];
+
+	// How thick each cascade's box is, along the sun. The depth a fragment
+	// reads back is a fraction of THIS, so it is what turns r_shadowMapBias
+	// from a distance in world units into the number the comparison wants -
+	// and it differs per cascade, which is the whole reason it is an array.
+	float			sunCascadeDepth[MAX_SUN_CASCADES];
 	float			sunCascadeFar;
 #endif
 

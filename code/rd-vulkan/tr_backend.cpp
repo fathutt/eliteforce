@@ -626,6 +626,48 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 		uniform.sunColor[2] = tr.sunLight[2] * scale;
 	}
 
+	// AND WHERE ITS SHADOW IS, if the atlas was filled with one this frame.
+	//
+	// backEnd.sunCascadeCount and not viewParms.num_sunCascades: the front end
+	// says how many cascades it FITTED and the back end says how many it
+	// DREW, and they differ on every path where the fill stepped aside - a
+	// portal view, no depth format, r_shadowMap off. Reading the front end's
+	// number here would point the shader at tiles holding the previous frame's
+	// depth, which is a shadow of the wrong shape in the wrong place rather
+	// than no shadow.
+	if ( vk.shadowMap.sunSlot >= 0 && backEnd.sunCascadeCount > 0 )
+	{
+		int c;
+
+		uniform.sunShadow[0] = (float)( vk.shadowMap.sunSlot * SHADOW_FACE_COUNT ) + 1.0f;
+		uniform.sunShadow[1] = (float)backEnd.sunCascadeCount;
+
+		for ( c = 0; c < backEnd.sunCascadeCount && c < MAX_SUN_CASCADES; c++ ) {
+			const float *p = backEnd.viewParms.sunCascadeProj[c];
+			float proj[16];
+
+			Com_Memcpy( proj, p, sizeof( proj ) );
+
+			// THE SAME NEGATION EVERY DRAW IN THIS RENDERER CARRIES, and the
+			// draws that FILLED these tiles carried it too - see
+			// get_mvp_transform. Without it the lookup reads every cascade
+			// upside down, which is a shadow that is present, the right shape,
+			// and mirrored about the horizon.
+			proj[5] = -p[5];
+
+			myGlMultMatrix( backEnd.viewParms.sunCascadeView[c], proj,
+				uniform.sunCascade[c] );
+
+			// The bias divided by this cascade's own thickness, so
+			// r_shadowMapBias means the same distance here as it does under a
+			// lamp. A cascade a hundred units deep and one four thousand deep
+			// need different numbers to express the same two units.
+			uniform.sunCascadeBias[c] = ( backEnd.viewParms.sunCascadeDepth[c] > 0.0f )
+				? r_shadowMapBias->value / backEnd.viewParms.sunCascadeDepth[c]
+				: 0.0f;
+		}
+	}
+
 
 	if ( vk.useGPUDLight )
 	{

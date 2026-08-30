@@ -1499,7 +1499,28 @@ void R_AddShadowSurf( surfaceType_t *surface, int entityNum, shader_t *shader, i
 	// shadow does not depend on how the light is summed, and with this test in
 	// place the shadow atlas could not be filled on the only path the game
 	// actually runs.
-	litSurf_t *litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
+	litSurf_t *litsurf;
+
+	// THE SKY IS NOT A CASTER, and leaving it in was the whole of one day.
+	//
+	// A sky brush is real geometry: it sits above the room, between the sun and
+	// the floor, and the fill draws its depth like anything else. Every floor
+	// texel is then compared against a surface a few hundred units nearer the
+	// sun and comes back occluded, so the sun reaches nothing at all - and
+	// neither a large depth bias nor a large normal offset changes it, which is
+	// what sends the hunt towards acne, where it is not.
+	//
+	// It never showed up on the lamps because a lamp is inside the room and its
+	// six faces are bounded by its radius; the sun is outside everything.
+	//
+	// The other two are the same claim about surfaces that are not there: one
+	// the compiler marked as not to be drawn, and one that is a hole in the
+	// world with another view through it. Neither stops light.
+	if ( shader->isSky || shader->sort == SS_ENVIRONMENT
+		|| ( shader->surfaceFlags & ( SURF_NODRAW | SURF_SKY ) ) )
+		return;
+
+	litsurf = R_TakeLitSurf( surface, entityNum, shader, fogIndex );
 
 	if ( litsurf == NULL )
 		return;

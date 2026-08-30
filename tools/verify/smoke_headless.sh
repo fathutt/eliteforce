@@ -320,8 +320,14 @@ SHADER
     # nothing it lit was in the picture.
     python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
 
+    # AND A CANOPY, because a shadow needs something between the light and the
+    # floor and this map had nothing at all: a room open to the sky, where the
+    # only honest answer to "what does the sun's shadow look like" is that there
+    # is not one. It hangs at 96 and off centre in x - see the note over
+    # CANOPY_Z for why a fixture symmetric about the axis being tested cannot
+    # test it.
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_sunroom.bsp" \
-        --shader jkx/lit_floor --sky textures/jkx/sunsky >/dev/null
+        --shader jkx/lit_floor --sky textures/jkx/sunsky --canopy jkx/canopy >/dev/null
 
     python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/sunlit.md3" \
         --no-seam --frames 1 >/dev/null
@@ -6162,6 +6168,15 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "r_ambientScale 0.6"
         echo "r_directedScale 1"
         echo "setviewpos 0 0 -15 90"
+
+        # THE SHADOW PINNED OFF, because these three frames are not about it.
+        #
+        # The map has a canopy over part of the floor now, and with the sun's
+        # cascades filled the box below is partly in its shadow - so the amount
+        # of light the sun delivers would be measured through however much of it
+        # the shadow happened to remove. Two things worth measuring, measured
+        # one at a time: the sun's own light here, its shadow further down.
+        echo "r_shadowMap 0"
         echo "r_sunLightWorld 0"
         echo "wait 40"
         echo "screenshot_tga jkx_sunworld_0"
@@ -6184,6 +6199,9 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "wait 40"
         echo "screenshot_tga jkx_sunworld_4"
         echo "wait 10"
+
+        echo "r_sunLightWorld 1"
+        echo "r_shadowMap 1"
 
         # AND THE SUN'S SHADOW ATLAS, PHOTOGRAPHED.
         #
@@ -6210,6 +6228,43 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "wait 10"
 
         echo "r_shadowMapDebug 0"
+
+        # THE SUN PUT BACK, and it is here because it was not.
+        #
+        # The pair above takes the sun away to photograph an empty block, and
+        # the first version of this left it away: the three frames below then
+        # measured a floor with no sun on it, agreed with each other to two
+        # decimals, and reported that the sun casts no shadow. Which was true of
+        # what was in front of them.
+        echo "r_sunLightWorld 1"
+
+        # AND THE SHADOW ITSELF, WHICH IS THREE FRAMES AND NOT TWO.
+        #
+        # The pair "shadow on, shadow off" says the frame changed. It does not
+        # say WHAT was removed, and the answer has to be "the sun and nothing
+        # else": a shadow that also ate the ambient, or the lightmap, or the
+        # lamp that is not in this room, would move the same pixels by a
+        # different amount and pass.
+        #
+        # So the third frame takes the sun away instead of shading it, and the
+        # claim is that inside the shadow those two frames are the SAME
+        # picture. r_shadowMap is the lever rather than r_sunShadow because
+        # r_sunShadow is latched - it decides how tall the atlas is - and a
+        # lane needs both halves inside one run.
+        echo "wait 20"
+        echo "r_shadowMap 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunshade_off"
+        echo "wait 10"
+        echo "r_shadowMap 1"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunshade_on"
+        echo "wait 10"
+        echo "r_sunLightWorld 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunshade_nosun"
+        echo "wait 10"
+
         echo "r_sunLight 1"
         echo "r_sunLightWorld 1"
         echo "r_dynamiclight 1"
@@ -14325,7 +14380,12 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     # a zero and a wrong number look the same until something says what the
     # number should be.
     SUNW_FLOOR=0.30,0.80,0.70,0.95
-    SUNW_SKY=0.10,0.05,0.90,0.40
+    # THE PART OF THE FRAME NO DIRECTIONAL LIGHT FROM THIS SUN CAN REACH, and it
+    # had to move down when the canopy arrived. The canopy hangs across the top
+    # of this view and it IS lit by the sun - correctly - so a box that included
+    # it measured 1.13 instead of nought and the claim would have been about the
+    # canopy rather than about the sky.
+    SUNW_SKY=0.05,0.15,0.95,0.50
 
     for f in 0 1 4; do
         [ -f "$SUNSHOT/jkx_sunworld_$f.tga" ] \
@@ -14395,10 +14455,16 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     SUNATLAS_BOX=0.0,0.0,0.16875,0.2
 
     if [ -f "$SUNSHOT/jkx_sunatlas.tga" ]; then
-        # ONE: something is in the near cascade. A floor and four walls, seen
-        # from a volume a few hundred units across, cover a good part of a
-        # tile - and the ceiling is what says it is a picture of a room rather
-        # than a tile filled edge to edge by a plane the fit got wrong.
+        # ONE: something is in the near cascade. A floor, four walls and a
+        # canopy, seen from a volume a few hundred units across, cover a
+        # measurable part of a tile - 14.9% - and the ceiling on the bound is
+        # what says it is a picture of a room rather than a tile filled edge to
+        # edge by a plane the fit got wrong.
+        #
+        # It was 33.1% before the sky stopped being a caster, and that is the
+        # honest reason this number moved: most of what used to fill this tile
+        # was the sky brush, which does not stop light and had no business
+        # being in a shadow map. See R_AddShadowSurf.
         if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
                 "$SUNATLAS_BOX" 3,2 --tile 0 --min 8 --max 96; then
             report "the sun's nearest cascade has nothing in it, or it has everything"
@@ -14424,7 +14490,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # The near cascade's volume is a few hundred units across and the room
         # overflows it; the far one is thousands and the same room is a speck in
         # the middle. So coverage falls off from tile 0 to tile 3 - measured
-        # 33.1, 8.2, 2.7, 0.7, which is 4.0x, 3.0x and 3.9x.
+        # 14.9, 3.9, 1.2, 0.3, which is 3.8x, 3.3x and 4.0x.
         #
         # BY A RATIO AND NOT MERELY DOWNWARDS, and the difference was measured
         # rather than argued. Fitting every cascade to the whole view instead of
@@ -14462,6 +14528,62 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
 
         if [ "$off" -ne 0 ]; then
             report "the corner still shows a shadow atlas with the sun switched off, so the cascades outlived the light that asked for them"
+        fi
+    fi
+
+    # THE SUN'S SHADOW ON THE FLOOR - PBR-43.
+    #
+    # Two boxes in the same three frames. The first is under the canopy, where
+    # the shadow lands; the second is floor the canopy cannot reach, and it is
+    # the one that separates "a shadow" from "the whole frame got darker".
+    SUNSHADE_IN=0.32,0.76,0.44,0.92
+    SUNSHADE_OUT=0.55,0.76,0.80,0.92
+
+    for f in off on nosun; do
+        [ -f "$SUNSHOT/jkx_sunshade_$f.tga" ] \
+            || report "the sun's shadow was not photographed with the map $f"
+    done
+
+    if [ -f "$SUNSHOT/jkx_sunshade_off.tga" ] && [ -f "$SUNSHOT/jkx_sunshade_on.tga" ] \
+        && [ -f "$SUNSHOT/jkx_sunshade_nosun.tga" ]
+    then
+        # ONE: under the canopy, filling the atlas darkens the floor. Measured
+        # 14.65 - which is the sun's whole contribution there, and claim two is
+        # what says so.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunshade_off.tga" "$SUNSHOT/jkx_sunshade_on.tga" \
+                "$SUNSHADE_IN" l --min 9 --max 21 --light; then
+            report "the sun casts no shadow under the one thing in this map that is between it and the floor, or casts one of the wrong depth"
+        fi
+
+        # TWO: AND WHAT IT REMOVED WAS THE SUN, EXACTLY.
+        #
+        # The shaded frame and the frame with no sun at all are the same picture
+        # inside the shadow: 29.57 against 29.57, to two decimals. A shadow that
+        # also took away the ambient, or the lightmap, or scaled the whole
+        # surface would pass claim one and fail this.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunshade_on.tga" "$SUNSHOT/jkx_sunshade_nosun.tga" \
+                "$SUNSHADE_IN" l --min -0.6 --max 0.6 --light; then
+            report "in the sun's shadow the floor is not the same as it is with no sun at all, so what the shadow removed is not the sun"
+        fi
+
+        # THREE: AND IT IS A SHADOW AND NOT A DIMMER. Floor the canopy cannot
+        # reach does not move at all when the atlas is filled: 0.00.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunshade_off.tga" "$SUNSHOT/jkx_sunshade_on.tga" \
+                "$SUNSHADE_OUT" l --min -0.6 --max 0.6 --light; then
+            report "the sun's shadow darkens floor that nothing is standing over, so it is a dimmer rather than a shadow"
+        fi
+
+        # FOUR: and that same floor is lit by the sun in the first place - 13.58
+        # - which is what stops claim three from passing on a box the sun never
+        # reached. Without it, a box aimed at a wall would satisfy claim three
+        # perfectly.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunshade_off.tga" "$SUNSHOT/jkx_sunshade_nosun.tga" \
+                "$SUNSHADE_OUT" l --min 8 --max 18 --light; then
+            report "the box that is meant to show the shadow sparing lit floor is not lit by the sun at all"
         fi
     fi
 

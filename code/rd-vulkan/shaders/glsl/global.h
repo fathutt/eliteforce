@@ -515,6 +515,34 @@ STRUCT (
 	    // its intensity token, times r_sunLightWorld, over 255 - so it arrives
 	    // in the same units as everything else the shader adds up. w spare.
 	    VEC4				( sunColor )
+
+	    // WHERE THE SUN'S CASCADES ARE, one matrix each: world space straight
+	    // into that cascade's clip space, with no view matrix in between
+	    // because the sun's view IS the cascade.
+	    //
+	    // Four of them and not a texture, because four matrices is 256 bytes and
+	    // a fragment reads at most one of them - and because the SELECTION has
+	    // to be able to try each in turn, which is a loop over a small array and
+	    // not a lookup.
+	    MAT4				( sunCascade[MAX_SUN_CASCADES] )
+
+	    // The depth bias for each cascade, ALREADY DIVIDED by that cascade's own
+	    // depth range.
+	    //
+	    // r_shadowMapBias is a distance in world units on the lamp path, and it
+	    // stays one here: each cascade's box is a different thickness, so the
+	    // same distance is a different fraction of each, and dividing on the CPU
+	    // is four divides a frame instead of one per fragment.
+	    VEC4				( sunCascadeBias )
+
+	    // x: the first tile of the sun's block, PLUS ONE. Nought means the sun
+	    //    has no shadow at all - r_sunShadow off, no depth format, or no map
+	    //    loaded - and plus one is what makes tile zero distinguishable from
+	    //    that.
+	    // y: how many cascades were actually filled this frame.
+	    // z, w: spare.
+	    VEC4				( sunShadow )
+
 	    LIGHT_ENTRY_T		( light[64] )
     , vkUniformLight_t )
 

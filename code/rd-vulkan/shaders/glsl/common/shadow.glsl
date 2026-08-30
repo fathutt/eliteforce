@@ -145,3 +145,106 @@ float shadowFactorAt( sampler2D atlas, vec3 dir, float slot, float invRows,
 
 	return sum * ( 1.0 / 9.0 );
 }
+
+
+// THE SUN'S CASCADES, WHICH ARE THE SAME QUESTION WITH A DIFFERENT PROJECTION.
+//
+// A lamp is six ninety-degree perspectives around a point, so the lookup above
+// starts from a DIRECTION and works out which of six faces it lands in. The sun
+// has no point to be around: each cascade is one orthographic box, so the
+// lookup starts from a MATRIX and there is no face to choose - only which
+// cascade, and that is chosen by which box the point is inside.
+//
+// WHICH BOX RATHER THAN WHICH DISTANCE. The obvious selection is the view
+// depth against the split distances, and it is wrong at the edges of the
+// screen: the splits are distances ALONG the view axis and a fragment in the
+// corner of the frame is up to one over the cosine of half the field of view
+// further away than that - forty per cent at ninety degrees. Selected by
+// distance, such a fragment lands in a cascade whose box does not contain it,
+// and the lookup then reads a texel belonging to somewhere else entirely. Asking
+// the box is two more multiplies and cannot be wrong.
+//
+// DEPTH IS ALREADY LINEAR here, which is the one simplification an orthographic
+// projection buys: no shadowLinear, and the bias arrives already divided by the
+// box's depth so that r_shadowMapBias stays a distance in world units on this
+// path as well as on the other.
+float sunShadowFactorAt( sampler2D atlas, vec3 world,
+	mat4 cascade[MAX_SUN_CASCADES], vec4 cascadeBias,
+	int count, float baseTile, float invRows, vec2 invAtlas, float pcf )
+{
+	int   chosen = -1;
+	vec3  ndc = vec3( 0.0 );
+	float bias = 0.0;
+
+	for ( int c = 0; c < count; c++ ) {
+		vec4 clip = cascade[c] * vec4( world, 1.0 );
+
+		// No divide: an orthographic projection leaves w at one, and dividing by
+		// it anyway would hide the day somebody hands this a perspective matrix.
+		vec3 p = clip.xyz;
+
+		if ( p.x >= -1.0 && p.x <= 1.0 && p.y >= -1.0 && p.y <= 1.0
+			&& p.z >= 0.0 && p.z <= 1.0 )
+		{
+			chosen = c;
+			ndc = p;
+			bias = cascadeBias[c];
+			break;
+		}
+	}
+
+	// Past the last cascade, or behind the sun. Nothing was recorded about this
+	// point, and reporting it shadowed would put a hard black edge across the
+	// world at whatever distance r_sunShadowRange happens to be.
+	if ( chosen < 0 )
+		return 1.0;
+
+	// NO Y FLIP HERE, AND THE CUBE PATH ABOVE IS NOT THE PRECEDENT.
+	//
+	// shadowFaceUV subtracts, and it has to: what it holds is a component of a
+	// DIRECTION, which never went through a projection matrix. What is held here
+	// is already a clip coordinate out of the very matrix the fill drew with,
+	// negated row and all - and Vulkan maps clip y of minus one to the TOP of
+	// the viewport, which is texture v of nought. So the mapping is the plain
+	// one, and copying the subtraction from next door flips the lookup upside
+	// down.
+	//
+	// It was copied from next door. What that produced was not a mirrored
+	// shadow: in a room whose floor and ceiling are at different distances from
+	// the sun, every floor texel was compared against a ceiling texel and came
+	// back occluded, so the sun reached nothing at all and neither a huge bias
+	// nor a huge normal offset made any difference - which is what sent the
+	// hunt towards acne, where it was not.
+	vec2 uv = vec2( ndc.x * 0.5 + 0.5, ndc.y * 0.5 + 0.5 );
+
+	float tileIndex = baseTile + float( chosen );
+	vec2  tile = vec2( mod( tileIndex, float(SHADOW_TILE_COLS) ),
+		floor( tileIndex / float(SHADOW_TILE_COLS) ) );
+	vec2  scale = vec2( 1.0 / float(SHADOW_TILE_COLS), invRows );
+
+	// Kept off the edge of this tile, because a tap that runs off it lands in
+	// the NEXT CASCADE - a different volume at a different scale - and draws a
+	// line along the tile seam that moves when the camera does.
+	float inset = ( pcf + 1.0 ) * invAtlas.x * float(SHADOW_TILE_COLS);
+	uv = clamp( uv, vec2(inset), vec2(1.0 - inset) );
+
+	vec2  at = ( tile + uv ) * scale;
+	float here = ndc.z - bias;
+
+	if ( pcf <= 0.0 ) {
+		return ( here > texture( atlas, at ).r ) ? 0.0 : 1.0;
+	}
+
+	vec2  step_ = pcf * invAtlas;
+	float sum = 0.0;
+
+	for ( int y = -1; y <= 1; y++ ) {
+		for ( int x = -1; x <= 1; x++ ) {
+			vec2 tap = at + vec2( float(x), float(y) ) * step_;
+
+			sum += ( here > texture( atlas, tap ).r ) ? 0.0 : 1.0;
+		}
+	}
+
+	return sum * ( 1.0 / 9.0 );
+}
