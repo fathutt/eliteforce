@@ -323,3 +323,127 @@ static inline void SunShadowFit( const float corners[8][3], const float sunDir[3
 		*outRadius = radius;
 	}
 }
+
+
+// WHERE ONE CASCADE ENDS AND THE NEXT BEGINS.
+//
+// A single volume fitted to the whole view frustum spends nearly all of its
+// texels on the far half, because a frustum's volume grows with the cube of
+// the distance: at a hundred metres the slice is a thousand times the size of
+// the one at ten, and it gets the same square of texels. The near shadows -
+// the ones the player is standing in and looking at - come out of a map whose
+// texel covers a foot of floor.
+//
+// Cascades are the answer, and where to cut is the whole question. Two schemes
+// exist and each is wrong on its own:
+//
+//   UNIFORM        near + (far - near) * i/N. Correct for the far cascades and
+//                  useless near the eye - with four cascades and a range of
+//                  4 to 4000, the first cut is at a thousand units and the
+//                  first cascade is doing the same job the single volume did.
+//
+//   LOGARITHMIC    near * (far/near)^(i/N). What the geometry actually asks
+//                  for, because perspective is a division and the error is
+//                  proportional to depth. On its own it puts the first cut a
+//                  few units in front of the camera, and then three of the
+//                  four cascades cover the first hundredth of the view.
+//
+// lambda blends them - Zhang's practical split scheme - and it is exposed
+// rather than fixed because the right value depends on how much of a map is
+// close. 0.5 is the usual starting point; 0 is uniform and 1 is logarithmic,
+// and both extremes are available so a bad picture can be attributed.
+//
+// out holds count + 1 distances: out[0] is zNear and out[count] is zFar, so
+// cascade i covers out[i] to out[i + 1] and the cascades tile the frustum with
+// no gap. A gap is a band across the floor with no shadows in it, at a fixed
+// distance from the camera, that moves when the player does.
+static inline void SunShadowSplits( float zNear, float zFar, int count,
+	float lambda, float *out )
+{
+	int i;
+
+	if ( count < 1 ) {
+		return;
+	}
+
+	if ( zNear < SUN_SHADOW_EPSILON ) {
+		zNear = SUN_SHADOW_EPSILON;
+	}
+	if ( zFar < zNear + SUN_SHADOW_EPSILON ) {
+		zFar = zNear + SUN_SHADOW_EPSILON;
+	}
+	if ( lambda < 0.0f ) {
+		lambda = 0.0f;
+	}
+	if ( lambda > 1.0f ) {
+		lambda = 1.0f;
+	}
+
+	out[0] = zNear;
+	out[count] = zFar;
+
+	for ( i = 1; i < count; i++ ) {
+		const float f = (float)i / (float)count;
+		const float uniform = zNear + ( zFar - zNear ) * f;
+		const float logarithmic = zNear * (float)pow( zFar / zNear, f );
+
+		out[i] = lambda * logarithmic + ( 1.0f - lambda ) * uniform;
+	}
+}
+
+
+// THE EIGHT CORNERS OF ONE SLICE OF THE CAMERA FRUSTUM, IN THE WORLD.
+//
+// Built from the camera's own origin, axes and field of view rather than by
+// inverting a view-projection matrix. The inversion is the usual way and it is
+// worse here for two reasons: it goes through the projection's depth
+// convention, which this renderer has two of - reversed and not - so the same
+// code would produce different corners on the two paths; and it cannot be
+// checked against anything, because the thing it is checked against is the
+// matrix it came from.
+//
+// The axes are the engine's: axis[0] forward, axis[1] LEFT, axis[2] up. Which
+// of left and right is passed does not actually matter, and that is worth
+// saying rather than leaving as a trap: a camera frustum is symmetrical about
+// its own forward axis, so mirroring it produces the same eight points in a
+// different order. What DOES matter is that the two vectors are the camera's
+// own and square to forward - a caller that passes the world's axes instead
+// gets a box around the camera rather than in front of it, and every corner
+// check below still passes, because the fit is fitted to whatever it is given.
+//
+// fovX and fovY are the FULL angles in degrees, the way viewParms stores them.
+//
+// The corner ORDER is near face then far face, and within a face it goes
+// (-left, -up), (+left, -up), (+left, +up), (-left, +up) - the same winding
+// SunShadowFit's caller in the test uses. Nothing in the fit depends on the
+// order; the tiling check in tests/ does, because it asks that corner k of one
+// slice's far face is corner k of the next slice's near face.
+static inline void SunShadowSliceCorners( const float origin[3],
+	const float forward[3], const float left[3], const float up[3],
+	float fovX, float fovY, float dNear, float dFar, float corners[8][3] )
+{
+	const float halfX = (float)tan( fovX * 0.5f * 3.14159265358979323846 / 180.0 );
+	const float halfY = (float)tan( fovY * 0.5f * 3.14159265358979323846 / 180.0 );
+	const float d[2] = { dNear, dFar };
+	int face, i, k;
+
+	static const float sign[4][2] = {
+		{ -1.0f, -1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f }, { -1.0f, 1.0f }
+	};
+
+	k = 0;
+	for ( face = 0; face < 2; face++ ) {
+		const float w = d[face] * halfX;
+		const float h = d[face] * halfY;
+
+		for ( i = 0; i < 4; i++ ) {
+			corners[k][0] = origin[0] + forward[0] * d[face]
+				+ left[0] * w * sign[i][0] + up[0] * h * sign[i][1];
+			corners[k][1] = origin[1] + forward[1] * d[face]
+				+ left[1] * w * sign[i][0] + up[1] * h * sign[i][1];
+			corners[k][2] = origin[2] + forward[2] * d[face]
+				+ left[2] * w * sign[i][0] + up[2] * h * sign[i][1];
+			k++;
+		}
+	}
+}

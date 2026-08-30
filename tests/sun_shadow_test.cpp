@@ -373,6 +373,173 @@ void testBasisOrthonormal()
 	}
 }
 
+// THE SPLITS TILE THE RANGE, AND EACH ONE IS BIGGER THAN THE LAST.
+//
+// Three claims, and the third is the one that catches a wrong blend: a scheme
+// that is monotonic and covers the range can still put three of four cascades
+// in the first hundredth of the view, which is what pure logarithm does. Every
+// cascade being at least as deep as the one before it is what "the near
+// cascade is the small one" actually means.
+void testSplits()
+{
+	static const float lambdas[3] = { 0.0f, 0.5f, 1.0f };
+	float	out[9];
+	int		li, i;
+
+	printf( "  splits\n" );
+
+	for ( li = 0; li < 3; li++ ) {
+		for ( int count = 1; count <= 8; count++ ) {
+			SunShadowSplits( 4.0f, 4000.0f, count, lambdas[li], out );
+
+			checkNear( out[0], 4.0f, 0.001f, "the first split is not the near plane" );
+			checkNear( out[count], 4000.0f, 0.001f, "the last split is not the far plane" );
+
+			for ( i = 0; i < count; i++ ) {
+				check( out[i + 1] > out[i], "the splits do not increase" );
+			}
+
+			for ( i = 1; i < count; i++ ) {
+				const float prev = out[i] - out[i - 1];
+				const float here = out[i + 1] - out[i];
+
+				// A thousandth of slack: the uniform end of the blend makes
+				// every cascade the same depth, and equal is not smaller.
+				check( here >= prev * 0.999f,
+					"a cascade is shallower than the one in front of it" );
+			}
+		}
+	}
+
+	// AND THE TWO ENDS OF THE BLEND ARE THE TWO SCHEMES THEMSELVES.
+	//
+	// Without this, lambda could be ignored entirely and everything above would
+	// still pass: uniform splits are monotonic and cover the range.
+	SunShadowSplits( 4.0f, 4000.0f, 4, 0.0f, out );
+	checkNear( out[1], 1003.0f, 0.5f, "lambda 0 is not the uniform split" );
+	checkNear( out[2], 2002.0f, 0.5f, "lambda 0 is not the uniform split" );
+
+	SunShadowSplits( 4.0f, 4000.0f, 4, 1.0f, out );
+	checkNear( out[1], 4.0f * powf( 1000.0f, 0.25f ), 0.5f,
+		"lambda 1 is not the logarithmic split" );
+	checkNear( out[2], 4.0f * powf( 1000.0f, 0.50f ), 0.5f,
+		"lambda 1 is not the logarithmic split" );
+
+	// A blend of the two lies between them, at every cut. This is what makes
+	// lambda a dial rather than a switch.
+	{
+		float lo[9], mid[9], hi[9];
+
+		SunShadowSplits( 4.0f, 4000.0f, 4, 0.0f, lo );
+		SunShadowSplits( 4.0f, 4000.0f, 4, 0.5f, mid );
+		SunShadowSplits( 4.0f, 4000.0f, 4, 1.0f, hi );
+
+		for ( i = 1; i < 4; i++ ) {
+			check( mid[i] < lo[i] && mid[i] > hi[i],
+				"a blended split is not between the two schemes it blends" );
+		}
+	}
+}
+
+// THE SLICES TILE THE FRUSTUM, WITH NO BAND BETWEEN THEM.
+//
+// Corner k of one slice's far face has to be corner k of the next slice's near
+// face, to the float. If it is not, there is a shell of the world that no
+// cascade covers: a band across the floor at a fixed distance from the camera,
+// with no shadows in it, that moves when the player walks. That is very hard to
+// see as a gap and very easy to read as "the shadows flicker".
+//
+// It is also what catches the fov being applied to the wrong axis, which is
+// otherwise invisible on a square window and subtle on any other.
+void testSliceCorners()
+{
+	const float origin[3] = { 120.0f, -40.0f, 65.0f };
+	float	forward[3] = { 0.6f, 0.8f, 0.0f };
+	float	left[3] = { -0.8f, 0.6f, 0.0f };
+	float	up[3] = { 0.0f, 0.0f, 1.0f };
+	float	splits[5];
+	float	a[8][3], b[8][3];
+	int		c, i, j;
+
+	printf( "  slice corners\n" );
+
+	SunShadowSplits( 4.0f, 4000.0f, 4, 0.5f, splits );
+
+	for ( c = 0; c + 1 < 4; c++ ) {
+		SunShadowSliceCorners( origin, forward, left, up, 90.0f, 73.74f,
+			splits[c], splits[c + 1], a );
+		SunShadowSliceCorners( origin, forward, left, up, 90.0f, 73.74f,
+			splits[c + 1], splits[c + 2], b );
+
+		for ( i = 0; i < 4; i++ ) {
+			for ( j = 0; j < 3; j++ ) {
+				checkNear( a[4 + i][j], b[i][j], 0.01f,
+					"one cascade's far face is not the next one's near face" );
+			}
+		}
+	}
+
+	// The near face sits at the near distance along forward, and the far face
+	// at the far one. Measured as a projection onto forward, which is the only
+	// thing that survives the camera being turned.
+	SunShadowSliceCorners( origin, forward, left, up, 90.0f, 73.74f,
+		100.0f, 900.0f, a );
+
+	for ( i = 0; i < 8; i++ ) {
+		const float dx = a[i][0] - origin[0];
+		const float dy = a[i][1] - origin[1];
+		const float dz = a[i][2] - origin[2];
+		const float along = dx * forward[0] + dy * forward[1] + dz * forward[2];
+
+		checkNear( along, ( i < 4 ) ? 100.0f : 900.0f, 0.01f,
+			"a corner is not on the face it belongs to" );
+	}
+
+	// AND THE FIELD OF VIEW IS THE ANGLE IT SAYS IT IS. At ninety degrees the
+	// half-width equals the distance, which is the one value of the tangent
+	// anybody can check by eye - and it is on the LEFT axis, not the up one.
+	{
+		const float dx = a[0][0] - origin[0];
+		const float dy = a[0][1] - origin[1];
+		const float dz = a[0][2] - origin[2];
+
+		checkNear( fabsf( dx * left[0] + dy * left[1] + dz * left[2] ),
+			100.0f, 0.01f, "ninety degrees across is not one distance wide" );
+		checkNear( fabsf( dx * up[0] + dy * up[1] + dz * up[2] ),
+			100.0f * tanf( 73.74f * 0.5f * 3.14159265358979323846f / 180.0f ),
+			0.5f, "the vertical field of view is not the one asked for" );
+	}
+
+	// EVERY CORNER OF EVERY CASCADE LANDS INSIDE THE VOLUME FITTED TO IT, at
+	// sun angles all round the compass. testCornersInside asks this of a
+	// hand-written frustum; this asks it of the ones the renderer will
+	// actually pass, which are longer and thinner and are the shape that
+	// breaks a fit that was tuned on a cube.
+	for ( c = 0; c < 4; c++ ) {
+		for ( int az = 0; az < 360; az += 30 ) {
+			for ( int el = 5; el <= 85; el += 20 ) {
+				float sun[3], view[16], proj[16], clip[4];
+
+				sunFromAngles( (float)az, (float)el, sun );
+				SunShadowSliceCorners( origin, forward, left, up, 90.0f, 73.74f,
+					splits[c], splits[c + 1], a );
+				SunShadowFit( a, sun, 1024, 64.0f, 0, view, proj, 0, 0 );
+
+				for ( i = 0; i < 8; i++ ) {
+					project( view, proj, a[i], clip );
+
+					check( clip[0] >= -1.001f && clip[0] <= 1.001f,
+						"a cascade corner is off the side of its own shadow map" );
+					check( clip[1] >= -1.001f && clip[1] <= 1.001f,
+						"a cascade corner is off the top of its own shadow map" );
+					check( clip[2] >= -0.001f && clip[2] <= 1.001f,
+						"a cascade corner is outside its own depth range" );
+				}
+			}
+		}
+	}
+}
+
 } // namespace
 
 int main( void )
@@ -385,6 +552,8 @@ int main( void )
 	testDepthDirection();
 	testRotationStable();
 	testTexelSnap();
+	testSplits();
+	testSliceCorners();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;
