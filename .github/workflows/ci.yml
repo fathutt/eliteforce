@@ -80,6 +80,12 @@ jobs:
       - name: Every local lane runs in CI too
         run: python3 tools/ci/check_lanes.py
 
+      # A backslash continuation followed by a comment is not a continuation:
+      # the comment swallows the rest of the command and it runs with no
+      # arguments. One check in the cloud lane had been dead that way for weeks.
+      - name: A comment after a continuation is a check that never runs
+        run: python3 tools/ci/check_shell_dead_continuation.py
+
       - name: Per-game branches (ratchet, and banned in the renderer)
         run: python3 tools/ci/check_jk2mode.py .
 

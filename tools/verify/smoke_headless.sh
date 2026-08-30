@@ -10628,15 +10628,46 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         # the layer's orange - which is what "half transparent" has to mean and
         # what an opaque cloud texture would quietly take away. Every other sky
         # check in this bench reads the marks on those faces.
+        # THE SKY, AND IT DECODES NOW - tone_tex, not tone.
+        #
+        # This comment used to say the opposite, and the sentence it used to say
+        # is the whole of why PBR-41 existed: the six faces are baked into a
+        # cubemap, R_CreateSkyCubemap had to name the format out loud because a
+        # cubemap is created empty, and what it named was UNORM. So 153 in the
+        # file was 0.6 of light where the same byte in any other texture is
+        # 0.318, and the sky alone was graded differently from everything in
+        # front of it. tr_sky.cpp says _SRGB now and the sky is an ordinary
+        # texture again, so this reads through tone_tex like every other check
+        # that names a byte out of a file.
+        #
+        # WHAT THAT MOVED, measured on one machine either side of the one-word
+        # change, four sky faces by dominant colour:
+        #
+        #   green face   rgb(0,208,0)   -> rgb(0,176,0)
+        #   red face     rgb(224,0,0)   -> rgb(208,0,0)
+        #   blue face    rgb(0,144,232) -> rgb(0,40,232)
+        #   yellow face  rgb(232,224,0) -> rgb(232,208,0)
+        #
+        # The blue face is the one worth reading. Its green channel is 144 in
+        # the file - a mid tone, which is where an sRGB encode and a linear read
+        # disagree most - and it fell to 40. The saturated channels barely move
+        # because a curve pins both ends. That is the shape of "this texture was
+        # never decoded", and no check in this bench saw it: the sky-face checks
+        # ask for dominance and distinctness on purpose, so that they survive a
+        # tone curve, and they survived this too.
+        #
+        # AND THIS CHECK SAW NOTHING EITHER, for a worse reason. It was written
+        # as a backslash continuation followed by these comment lines, and that
+        # is not a continuation: the backslash splices the newline away, the
+        # comment eats the rest of the spliced line, and the command ran with no
+        # arguments at all. Bash then took the next line as its own command and
+        # tried to EXECUTE the .tga. The if-list ended on that failure, so the
+        # condition was false, so report was never called - a check that has
+        # never run, in a lane that has been green for weeks. Comments go above
+        # the command now, which is the only shape that cannot do this, and
+        # tools/ci/check_lanes.py fails the build on the shape itself.
         if ! python3 "$HERE/tga_has_colour.py" \
-                # The SKY, and it does not decode: the six faces are baked into
-                # a cubemap that is uploaded UNORM, so 153 in the file is 0.6 of
-                # light where the same byte in an ordinary texture would be
-                # 0.318. Whether that is right is a question for the renderer -
-                # it means the sky is graded differently from everything else -
-                # and it has a backlog row. This check follows what the pipeline
-                # does, which is tone() and not tone_tex().
-                "$SHOT_DIR/jkx_clouds_a.tga" "$( tone 0,153,0 ):20000"; then
+                "$SHOT_DIR/jkx_clouds_a.tga" "$( tone_tex 0,153,0 ):20000"; then
             report "the sky box is not visible behind the cloud layer, so the layer is covering it rather than sitting on it"
         fi
     fi

@@ -956,9 +956,22 @@ static image_t *R_BuildSkyCubemap( const char *baseName )
 	// so there are no pixels to pick from - it comes out VK_FORMAT_UNDEFINED,
 	// which the validation layer rejects three times in a row before anything
 	// is drawn. Found that way, on the first run.
+	//
+	// AND IT HAS TO SAY _SRGB, which is the whole of PBR-41. Saying the format
+	// out loud here meant saying it once and never again, and what got said was
+	// UNORM - so while every other colour texture in the renderer moved to
+	// hardware sRGB decode (vk_image.cpp, "COLOUR ART, DECODED BY THE
+	// HARDWARE"), the sky did not move with them. One surface in the frame was
+	// handing the shader sRGB-encoded bytes as though they were linear light,
+	// and it is the surface that fills the top half of every outdoor map.
+	//
+	// The sky is art, drawn by hand, exactly like every wall texture; nothing
+	// about a cubemap makes it linear data. The decode is free - it happens in
+	// the texture unit on every fetch - and it is the reason the sky read
+	// brighter and flatter than the geometry standing in front of it.
 	cube = R_CreateImage( va( "*skycube_%s", baseName ), NULL, size, size,
 		IMGFLAG_CUBEMAP | IMGFLAG_CLAMPTOEDGE | IMGFLAG_NO_COMPRESSION,
-		VK_FORMAT_R8G8B8A8_UNORM, 0 );
+		VK_FORMAT_R8G8B8A8_SRGB, 0 );
 
 	if ( cube == NULL ) {
 		goto done;

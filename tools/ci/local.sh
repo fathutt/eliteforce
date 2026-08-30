@@ -467,6 +467,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_savegame_cvars.py" &&
     python3 "$ROOT/tools/ci/check_lanes.py" &&
+    python3 "$ROOT/tools/ci/check_shell_dead_continuation.py" &&
 
     # Every Vulkan object the renderer creates, against something that destroys
     # it. An object alive at vkDestroyDevice is a defect no compiler sees and a
