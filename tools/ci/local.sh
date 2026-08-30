@@ -767,6 +767,13 @@ stage_tests_cxx() {
         "$ROOT/tests/sky_projection_test.cpp" || return 1
     "$out/sky_projection_test" || return 1
 
+    # The sun's shadow volume: a basis, an orthographic projection and a fit to
+    # eight points. Five claims about a matrix, none of which needs a renderer,
+    # a window or a map - the same argument tr_sky_projection.h is here for.
+    c++ -O2 -Wall -Werror -o "$out/sun_shadow_test" \
+        "$ROOT/tests/sun_shadow_test.cpp" || return 1
+    "$out/sun_shadow_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

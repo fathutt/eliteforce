@@ -380,6 +380,15 @@ jobs:
                  code/launcher/jkx_install_scan.cpp
           ./install_scan_test
 
+      # The sun's shadow volume. Under the sanitizers because it is float
+      # arithmetic over arrays and an index off the end of a basis would be
+      # silent here and a wrong matrix in a frame.
+      - name: sun shadow volume
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -o sun_shadow_test tests/sun_shadow_test.cpp
+          ./sun_shadow_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

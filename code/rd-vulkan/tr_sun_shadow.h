@@ -1,0 +1,325 @@
+/*
+===========================================================================
+Copyright (C) 2026 JKX contributors
+
+This file is part of JKX.
+
+JKX is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+#pragma once
+
+// Where the sun looks from, and how far it can see - the arithmetic half of a
+// cascaded shadow map, with nothing of the renderer in it.
+//
+// WHY IT IS A HEADER AND NOT A FUNCTION IN tr_main.cpp. Everything the sun's
+// shadow depends on is a claim about a matrix: that every corner of the camera
+// frustum slice lands inside the volume, that the projection is orthographic
+// rather than perspective, that depth increases away from the sun, and that the
+// volume does not slide when the camera moves by less than one shadow texel.
+// Every one of those is cheap to check and expensive to get wrong, and none of
+// them needs a window, a graphics card or a map. tr_sky_projection.h is here for
+// the same reason and for the same kind of claim; see tests/sun_shadow_test.cpp.
+//
+// THE SUN IS NOT A LIGHT WITH A POSITION, and that is the whole difference from
+// R_SetupShadowMatrices next door. A point light has an origin and a radius, so
+// its six faces are ninety-degree perspectives and its far plane is the radius:
+// past it the light contributes nothing. The sun has neither. It has a
+// DIRECTION and it reaches everything, so the volume has to be chosen instead -
+// fitted to the part of the world the camera can actually see, because a volume
+// fitted to the world would spend its whole depth range on geometry nobody is
+// looking at. That fitting is what this file does.
+//
+// The vector convention is the engine's: tr.sunDirection points TOWARDS the
+// sun, the same way dir points towards a dynamic light in R_SetupEntityLighting.
+// So the sun LOOKS along its negation.
+
+#include <math.h>
+
+#ifndef SUN_SHADOW_EPSILON
+#define SUN_SHADOW_EPSILON	0.000001f
+#endif
+
+// The same matrix R_RotateForViewer and R_SetupShadowMatrices both end with,
+// repeated here rather than shared because this header has nothing else of the
+// renderer in it and one four-by-four of constants is a smaller price than a
+// dependency. If tr_main.cpp's ever changes, the test in tests/ will not notice
+// - so the value is written out with its meaning attached: it turns the
+// engine's axes, which look down +X with +Z up, into the ones the projection
+// expects, which look down -Z with +Y up.
+static const float sun_flipMatrix[16] = {
+	0, 0, -1, 0,
+	-1, 0, 0, 0,
+	0, 1, 0, 0,
+	0, 0, 0, 1
+};
+
+static inline void SunMatMul( const float a[16], const float b[16], float out[16] )
+{
+	int i, j;
+
+	for ( i = 0; i < 4; i++ ) {
+		for ( j = 0; j < 4; j++ ) {
+			out[i * 4 + j] =
+				a[i * 4 + 0] * b[0 * 4 + j] +
+				a[i * 4 + 1] * b[1 * 4 + j] +
+				a[i * 4 + 2] * b[2 * 4 + j] +
+				a[i * 4 + 3] * b[3 * 4 + j];
+		}
+	}
+}
+
+static inline float SunVecNormalize( float v[3] )
+{
+	const float len = (float)sqrt( v[0] * v[0] + v[1] * v[1] + v[2] * v[2] );
+
+	if ( len < SUN_SHADOW_EPSILON ) {
+		v[0] = 1.0f;
+		v[1] = 0.0f;
+		v[2] = 0.0f;
+		return 0.0f;
+	}
+
+	v[0] /= len;
+	v[1] /= len;
+	v[2] /= len;
+	return len;
+}
+
+// An orthonormal basis for a sun shining from sunDir.
+//
+// forward is where the sun LOOKS, which is the negation of where it is. The
+// other two are any pair at right angles to it and to each other - a
+// directional light has no roll that anybody can see, so the only requirement
+// on them is that they are stable: a basis that flips as the sun crosses an
+// axis would swing the whole shadow map by ninety degrees for no reason.
+//
+// Hence the choice of seed. Crossing with +Z fails only when the sun is
+// straight up or straight down, and there the seed becomes +X - which is a
+// discontinuity, but at a sun elevation of exactly ninety degrees, where the
+// shadows are directly under everything and nobody is looking at their
+// orientation.
+static inline void SunShadowBasis( const float sunDir[3],
+	float forward[3], float left[3], float up[3] )
+{
+	float	dir[3];
+	float	seed[3] = { 0.0f, 0.0f, 1.0f };
+	float	dot;
+
+	dir[0] = sunDir[0];
+	dir[1] = sunDir[1];
+	dir[2] = sunDir[2];
+	SunVecNormalize( dir );
+
+	forward[0] = -dir[0];
+	forward[1] = -dir[1];
+	forward[2] = -dir[2];
+
+	dot = forward[0] * seed[0] + forward[1] * seed[1] + forward[2] * seed[2];
+	if ( dot > 0.999f || dot < -0.999f ) {
+		seed[0] = 1.0f;
+		seed[1] = 0.0f;
+		seed[2] = 0.0f;
+	}
+
+	// left = seed x forward, up = forward x left. Right-handed, and in the
+	// order the view matrix below wants them.
+	left[0] = seed[1] * forward[2] - seed[2] * forward[1];
+	left[1] = seed[2] * forward[0] - seed[0] * forward[2];
+	left[2] = seed[0] * forward[1] - seed[1] * forward[0];
+	SunVecNormalize( left );
+
+	up[0] = forward[1] * left[2] - forward[2] * left[1];
+	up[1] = forward[2] * left[0] - forward[0] * left[2];
+	up[2] = forward[0] * left[1] - forward[1] * left[0];
+	SunVecNormalize( up );
+}
+
+// The view matrix for a sun looking at a point, built the way every other view
+// matrix in this renderer is built - basis in the rows, translation folded in,
+// then through the flip.
+static inline void SunShadowView( const float origin[3], const float sunDir[3],
+	float viewMatrix[16] )
+{
+	float	forward[3], left[3], up[3];
+	float	viewer[16];
+
+	SunShadowBasis( sunDir, forward, left, up );
+
+	viewer[0] = forward[0];
+	viewer[4] = forward[1];
+	viewer[8] = forward[2];
+	viewer[12] = -origin[0] * viewer[0] + -origin[1] * viewer[4] + -origin[2] * viewer[8];
+
+	viewer[1] = left[0];
+	viewer[5] = left[1];
+	viewer[9] = left[2];
+	viewer[13] = -origin[0] * viewer[1] + -origin[1] * viewer[5] + -origin[2] * viewer[9];
+
+	viewer[2] = up[0];
+	viewer[6] = up[1];
+	viewer[10] = up[2];
+	viewer[14] = -origin[0] * viewer[2] + -origin[1] * viewer[6] + -origin[2] * viewer[10];
+
+	viewer[3] = 0.0f;
+	viewer[7] = 0.0f;
+	viewer[11] = 0.0f;
+	viewer[15] = 1.0f;
+
+	SunMatMul( viewer, sun_flipMatrix, viewMatrix );
+}
+
+// An orthographic projection into Vulkan's depth range.
+//
+// The perspective sibling next door divides by w; this does not, which is the
+// one structural difference between a light that has a position and one that
+// does not - and it is why the shader cannot use the same depth conversion for
+// both. Reading a value back out of THIS depth buffer is a linear step, not a
+// reciprocal one.
+//
+// halfWidth and halfHeight are the volume's extent to each side in world units,
+// zNear and zFar its extent along the sun's own direction. reversed selects the
+// convention the rest of the renderer was built with: with it, near is 1 and far
+// is 0, which puts the floating point mantissa's fine end where the geometry is.
+static inline void SunShadowOrtho( float halfWidth, float halfHeight,
+	float zNear, float zFar, int reversed, float projectionMatrix[16] )
+{
+	const float depth = ( zFar - zNear > SUN_SHADOW_EPSILON )
+		? zFar - zNear : SUN_SHADOW_EPSILON;
+	int i;
+
+	for ( i = 0; i < 16; i++ ) {
+		projectionMatrix[i] = 0.0f;
+	}
+
+	projectionMatrix[0] = 1.0f / ( halfWidth > SUN_SHADOW_EPSILON ? halfWidth : SUN_SHADOW_EPSILON );
+	projectionMatrix[5] = 1.0f / ( halfHeight > SUN_SHADOW_EPSILON ? halfHeight : SUN_SHADOW_EPSILON );
+	projectionMatrix[15] = 1.0f;
+
+	// After the flip the sun looks down -Z, so a point d units in front of it
+	// has z = -d. Depth has to come out 0 at zNear and 1 at zFar - or the other
+	// way round when reversed - and both of those are one multiply and one add
+	// away, which is the whole of what "orthographic" buys.
+	if ( reversed ) {
+		projectionMatrix[10] = 1.0f / depth;
+		projectionMatrix[14] = zFar / depth;
+	} else {
+		projectionMatrix[10] = -1.0f / depth;
+		projectionMatrix[14] = -zNear / depth;
+	}
+}
+
+// Fit a sun volume to eight points - in practice the corners of one slice of
+// the camera frustum - and give back the two matrices that draw it.
+//
+// THE SPHERE, AND WHY IT IS NOT A BOX. The obvious fit is the bounding box of
+// the corners in light space, and it is wrong in a way that is invisible in a
+// screenshot and obvious in motion: the box changes size and shape as the camera
+// turns, so every texel of the shadow map covers a different amount of world
+// from one frame to the next and every shadow edge crawls. The bounding SPHERE
+// of the same corners does not depend on the camera's orientation at all - only
+// on where it is - so turning on the spot changes nothing about the volume.
+//
+// THE SNAP, AND WHY IT IS THE OTHER HALF. A sphere fixes turning; walking still
+// slides the volume by a fraction of a texel each frame, and a shadow edge that
+// moves by a fraction of a texel is a shadow edge that shimmers. So the centre
+// is rounded to a whole number of texels in the sun's own basis: below that
+// distance the camera moves and the shadow map does not, which is exactly the
+// resolution it has anyway.
+//
+// texelsPerSide is the tile's resolution. depthPad is how far behind the slice
+// the volume still has to reach, because a caster standing outside the camera's
+// view can still throw a shadow into it - that is the one thing a shadow map
+// cannot get back later, and the padding is the whole of the answer to it.
+static inline void SunShadowFit( const float corners[8][3], const float sunDir[3],
+	int texelsPerSide, float depthPad, int reversed,
+	float viewMatrix[16], float projectionMatrix[16],
+	float outCentre[3], float *outRadius )
+{
+	float	forward[3], left[3], up[3];
+	float	centre[3] = { 0.0f, 0.0f, 0.0f };
+	float	radius = 0.0f;
+	float	texel;
+	float	eye[3];
+	float	lx, ly, lz;
+	int		i;
+
+	SunShadowBasis( sunDir, forward, left, up );
+
+	for ( i = 0; i < 8; i++ ) {
+		centre[0] += corners[i][0];
+		centre[1] += corners[i][1];
+		centre[2] += corners[i][2];
+	}
+	centre[0] *= 0.125f;
+	centre[1] *= 0.125f;
+	centre[2] *= 0.125f;
+
+	for ( i = 0; i < 8; i++ ) {
+		const float dx = corners[i][0] - centre[0];
+		const float dy = corners[i][1] - centre[1];
+		const float dz = corners[i][2] - centre[2];
+		const float d = (float)sqrt( dx * dx + dy * dy + dz * dz );
+
+		if ( d > radius ) {
+			radius = d;
+		}
+	}
+
+	if ( radius < SUN_SHADOW_EPSILON ) {
+		radius = SUN_SHADOW_EPSILON;
+	}
+
+	// The snap is done in the sun's basis, because that is the grid the shadow
+	// map's texels actually lie on. Rounding the world position instead would
+	// snap to a grid at an angle to the one that matters and do nothing.
+	if ( texelsPerSide > 0 ) {
+		texel = ( 2.0f * radius ) / (float)texelsPerSide;
+
+		lx = centre[0] * left[0] + centre[1] * left[1] + centre[2] * left[2];
+		ly = centre[0] * up[0] + centre[1] * up[1] + centre[2] * up[2];
+		lz = centre[0] * forward[0] + centre[1] * forward[1] + centre[2] * forward[2];
+
+		// ALL THREE AND NOT TWO, which is the correction one run of the test
+		// asked for. The textbook snap rounds the two axes across the light,
+		// because those are the ones the texel grid lies on, and lets the
+		// third follow the camera - and that is enough to stop the shimmer.
+		// It is not enough to stop the MATRIX moving: the eye is placed by
+		// stepping back along the sun from this centre, so a centre that
+		// slides along the sun slides the view matrix with it. The depth range
+		// then shifts under the geometry by a fraction of a texel every frame,
+		// which is a second, smaller crawl in exactly the value the comparison
+		// is made against. Rounding the third axis too costs a texel of the
+		// padding and makes the whole matrix bit-stable below one texel, which
+		// is what the test can actually assert.
+		lx = (float)floor( lx / texel + 0.5f ) * texel;
+		ly = (float)floor( ly / texel + 0.5f ) * texel;
+		lz = (float)floor( lz / texel + 0.5f ) * texel;
+
+		centre[0] = left[0] * lx + up[0] * ly + forward[0] * lz;
+		centre[1] = left[1] * lx + up[1] * ly + forward[1] * lz;
+		centre[2] = left[2] * lx + up[2] * ly + forward[2] * lz;
+	}
+
+	// Stand the sun far enough back that the whole sphere, plus whatever is
+	// casting into it from behind, is in front of the near plane.
+	eye[0] = centre[0] - forward[0] * ( radius + depthPad );
+	eye[1] = centre[1] - forward[1] * ( radius + depthPad );
+	eye[2] = centre[2] - forward[2] * ( radius + depthPad );
+
+	SunShadowView( eye, sunDir, viewMatrix );
+	SunShadowOrtho( radius, radius, 0.0f, 2.0f * radius + depthPad, reversed,
+		projectionMatrix );
+
+	if ( outCentre != 0 ) {
+		outCentre[0] = centre[0];
+		outCentre[1] = centre[1];
+		outCentre[2] = centre[2];
+	}
+	if ( outRadius != 0 ) {
+		*outRadius = radius;
+	}
+}
