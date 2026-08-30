@@ -11222,35 +11222,62 @@ if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
     if [ ! -f "$OFF" ] || [ ! -f "$ON" ]; then
         report "the goggles were not photographed both ways"
     else
-        # AND THE FRAME IS AMBER, in the corner the overlay does not cover.
+        # AND THE FRAME IS AMBER, in the strip the overlay does not cover -
+        # BEN-70 and BEN-72, and the old box was in the wrong place.
         #
-        # The fog is 0.75 red, 0.42 green, 0.07 blue, so wearing the goggles has
-        # to push red UP and blue DOWN. Two bounds with opposite signs, because
-        # one bound in one direction is satisfied by anything large enough - and
-        # here that matters more than usual: the game paints its own overlay on
-        # top, and in this fixture that overlay is a missing retail sprite that
-        # arrives as a flat dark rectangle. Measured over the middle of the
-        # screen, every channel moves by the same 171 and says nothing at all.
+        # WHAT THE PICTURE ACTUALLY CONTAINS, looked at rather than reasoned
+        # about. The game paints its own goggle overlay on top, and in this
+        # fixture that is a missing retail sprite: it arrives as a huge dark
+        # rectangle with a WHITE BORDER, covering most of the screen, and the
+        # amber is left visible only in a narrow strip down each edge. The old
+        # box - 0.85..0.95 across - sat on that white border, not on the amber.
+        # 2160 of its 9216 pixels were pure white in every channel.
         #
-        # The box is the right-hand strip the overlay leaves alone. Measured:
-        # red 191 -> 207, blue 191 -> 77.
+        # That is BEN-72's "unexplained white area", and it is also why BEN-70
+        # was right to object to the check. tone.py maps a saturated level to the
+        # SMALLEST light that could have produced it, so a mean taken in light
+        # over a box with saturated pixels in it averages lower bounds together
+        # with real values and is neither. It made the red half read as though
+        # the goggles brightened red - 191 to 207 - and gave the blue half a
+        # forty-four fold margin on a bound written for a two-fold one. A gate
+        # with a margin like that catches nothing.
         #
-        # The green channel is left out on purpose. It carries a random wobble
-        # of a hundredth per frame - the amplifier being imperfect - and a bound
-        # on a number that moves every frame is a bound that fails on somebody
-        # else's machine.
-        # --max for the brightening half and --min for the darkening one: the
-        # tool tests "darker by at least min" and "darker by at most max", so
-        # brighter by eight is a MAXIMUM of minus eight. Written out because
-        # --min -8 reads as though it asked for exactly this and does not.
+        # THE NEW BOX HAS NO SATURATED PIXEL IN IT: 9288 pixels of the right-hand
+        # amber strip, zero at 255 in any channel with the goggles on or off. So
+        # --light means what it says here.
+        #
+        # And what it says, measured, is better than the old check could have
+        # asked for. In light:
+        #
+        #   red     190.06 -> 190.06   unchanged, exactly
+        #   green   190.06 -> 108.28   0.570 of what it was
+        #   blue    190.06 ->  17.65   0.093 of what it was
+        #
+        # The fog is declared 0.75 0.42 0.07. Divide by the red: 1.000, 0.560,
+        # 0.093. The frame reproduces the material's own ratios to the third
+        # decimal, and it is a MULTIPLY - the goggles do not add amber, they take
+        # green and blue away, which is what a coloured fog over a grey scene
+        # does and is the opposite of what the old check asserted.
+        #
+        # Three channels and not two, and red is bounded on BOTH sides at nearly
+        # nothing: "red did not move" is the strongest of the three statements,
+        # because a term that lifted the whole frame would move it and an overlay
+        # that covered the box would move it a lot.
         if ! python3 "$HERE/tga_mean_delta.py" "$OFF" "$ON" \
-                0.85,0.30,0.95,0.40 r --light --max -8; then
-            report "the goggles did not put red into the scene, so the amber fog \
-never reached the frame"
+                0.965,0.30,0.999,0.60 r --light --min -3 --max 3; then
+            report "the goggles moved red in a strip where the amber fog should \
+leave it alone - either the overlay has grown over the box or the fog is not the \
+colour the material declares"
         fi
 
         if ! python3 "$HERE/tga_mean_delta.py" "$OFF" "$ON" \
-                0.85,0.30,0.95,0.40 b --min 60; then
+                0.965,0.30,0.999,0.60 g --light --min 60 --max 100; then
+            report "the goggles did not take green out of the scene by the amount \
+their fog colour says"
+        fi
+
+        if ! python3 "$HERE/tga_mean_delta.py" "$OFF" "$ON" \
+                0.965,0.30,0.999,0.60 b --light --min 150 --max 190; then
             report "the goggles did not take blue out of the scene, which is what \
 tells their fog apart from the view merely changing"
         fi
