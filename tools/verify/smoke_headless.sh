@@ -12897,7 +12897,7 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
     # whole claim: the new interface is reachable the way a player reaches it
     # rather than the way a lane does.
     require 'RmlUi: showing rml/main.rml, 5 row(s)'
-    require 'inspector_text: title says "Jedi Academy"'
+    require 'inspector_text: title says "Dark Forces: Jedi Academy"'
     require 'inspector_text: map_yavin1 says "New game"'
 
     # THE DIALOG CAME UP, and the engine was still running to say so.
@@ -12937,7 +12937,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # expectations swap places, so the check is written once and reads the game
     # out of the same variable the run was started with.
     if [ "$COM_GAME" = "outcast" ]; then
-        require 'inspector_text: title says "Jedi Outcast"'
+        require 'inspector_text: title says "Dark Forces III: Jedi Outcast"'
         require 'inspector_text: map_kejim_post says "New game"'
         require 'inspector_text: no element "map_yavin1"'
 
@@ -12946,7 +12946,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # one would be a door onto four empty lists.
         require 'inspector_text: no element "goto_character"'
     else
-        require 'inspector_text: title says "Jedi Academy"'
+        require 'inspector_text: title says "Dark Forces: Jedi Academy"'
         require 'inspector_text: map_yavin1 says "New game"'
         require 'inspector_text: no element "map_kejim_post"'
         require 'inspector_text: goto_character says "Character"'

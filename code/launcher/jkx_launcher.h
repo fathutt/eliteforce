@@ -20,6 +20,7 @@ Foundation.
 #define JKX_LAUNCHER_H
 
 #include "jkx_install_scan.h"
+#include "../qcommon/jkx_titles.h"
 
 #define JKX_MAX_PATH	1024
 #define JKX_MAX_FOUND	12

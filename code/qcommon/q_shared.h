@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // A user mod should never modify this file
 
 #include "qcommon/q_math.h"
+#include "qcommon/jkx_titles.h"
 #include "qcommon/q_color.h"
 #include "qcommon/q_string.h"
 // The numbers that differ between Jedi Outcast and Jedi Academy, in one table.
@@ -106,7 +107,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // renaming the folder by hand is the whole migration.
 const char *Com_ProductName( void );	// "jkx_jo" / "jkx_ja"
 const char *Com_WindowTitle( void );
-const char *Com_ConsoleTitle( void );
 const char *Com_HomepathName( void );	// spelled the way the platform likes
 const char *Com_ConfigName( void );		// PRODUCT_NAME ".cfg"
 

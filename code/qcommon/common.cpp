@@ -1248,7 +1248,7 @@ void Com_Init( char *commandLine ) {
 		// Said out loud, every run. A report from a machine that cannot be
 		// asked questions has to name the game it was: this is the line that
 		// makes "it does not do that in the other one" answerable from a log.
-		Com_Printf( "game: %s\n", com_outcast ? "Jedi Outcast" : "Jedi Academy" );
+		Com_Printf( "game: %s\n", com_outcast ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY );
 
 		// Init network before filesystem
 		NET_Init();

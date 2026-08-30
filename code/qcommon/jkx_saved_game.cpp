@@ -126,8 +126,8 @@ bool SavedGame::open(
 			::Com_Printf(
 				S_COLOR_RED "File \"%s\" was written by %s and this is %s.\n",
 				base_file_name.c_str(),
-				sg_game == 1 ? "Jedi Outcast" : "Jedi Academy",
-				this_game == 1 ? "Jedi Outcast" : "Jedi Academy");
+				sg_game == 1 ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY,
+				this_game == 1 ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY);
 		}
 	}
 

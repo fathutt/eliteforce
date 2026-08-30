@@ -1165,13 +1165,9 @@ const char *Com_ProductName( void )
 
 const char *Com_WindowTitle( void )
 {
-	return q_isOutcast ? "JKX: Jedi Outcast" : "JKX: Jedi Academy";
+	return q_isOutcast ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY;
 }
 
-const char *Com_ConsoleTitle( void )
-{
-	return q_isOutcast ? "JKX Console (Outcast)" : "JKX Console (Academy)";
-}
 
 const char *Com_HomepathName( void )
 {

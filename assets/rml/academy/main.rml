@@ -62,7 +62,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">Jedi Academy</div>
+			<div id="title">Dark Forces: Jedi Academy</div>
 
 			<!-- Empty unless something went wrong. The client fills it from
 			     com_errorMessage when the menu comes up after an error and

@@ -218,10 +218,10 @@ int Launcher_Identify( const char *path, launcherFound_t *out )
 const char *Launcher_GameName( installKind_t kind )
 {
 	if ( kind == INSTALL_ACADEMY ) {
-		return "Jedi Knight: Jedi Academy";
+		return JKX_TITLE_ACADEMY;
 	}
 	if ( kind == INSTALL_OUTCAST ) {
-		return "Jedi Knight II: Jedi Outcast";
+		return JKX_TITLE_OUTCAST;
 	}
 	return "unknown";
 }
