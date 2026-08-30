@@ -1080,16 +1080,46 @@ fi
 # the thing that used to need vid_restart.
 #
 # 0 and back to 4, so the run ends where every other lane's does.
-# How coarsely the floor check buckets colours. Eight everywhere except the two
-# lanes whose floor has an additive light beam graded across it; see the note
-# beside the check itself.
-FLOOR_QUANTISE=8
+# WHICH LANES HAVE A POOL, ANSWERED ONCE - BEN-71.
+#
+# This was two lists in two places and they were free to disagree: one here,
+# deciding how coarsely the floor check buckets colours, and one four hundred
+# lines below deciding which lanes get a pool built into their fixture at all.
+# Two copies of one fact is the shape of defect CLAUDE.md names three times, and
+# it went off the way that shape always does - a neighbouring session gave the
+# scene lane a coarse bucket, the two lists disagreed about what that meant, and
+# every water lane went red for a reason none of them mentioned.
+#
+# They are not the same list, which is exactly why they needed naming rather
+# than merging. LANE_HAS_POOL is "the fixture has a horizontal quad of water
+# over the floor" and it decides what is BUILT. LANE_OVER_FLOOR is "something
+# graded is drawn over the floor" - which a pool does, and so does a light beam,
+# and so do the three water lanes that get their water by another route - and it
+# decides how the floor is READ. Every pool lane is an over-floor lane; the
+# reverse is not true, and the old pair of lists said so only by accident.
+LANE_HAS_POOL=0
 case "1" in
-    "${JKX_SMOKE_LIGHTVOLUME:-0}"|"${JKX_SMOKE_TONEMAP:-0}"|"${JKX_SMOKE_WATER:-0}"\
-        |"${JKX_SMOKE_WATERSTAGES:-0}"|"${JKX_SMOKE_WATERSKY:-0}"\
-        |"${JKX_SMOKE_WATERMIRROR:-0}"|"${JKX_SMOKE_WATERSOFTOFF:-0}"\
-        |"${JKX_SMOKE_WATERFALL:-0}"|"${JKX_SMOKE_WATERSTEEP:-0}"\
+    "${JKX_SMOKE_WATER:-0}"|"${JKX_SMOKE_WATERSTAGES:-0}"\
+        |"${JKX_SMOKE_WATERSKY:-0}"|"${JKX_SMOKE_WATERMIRROR:-0}"\
         |"${JKX_SMOKE_SCENE:-0}")
+        LANE_HAS_POOL=1
+        ;;
+esac
+
+LANE_OVER_FLOOR="$LANE_HAS_POOL"
+case "1" in
+    "${JKX_SMOKE_LIGHTVOLUME:-0}"|"${JKX_SMOKE_TONEMAP:-0}"\
+        |"${JKX_SMOKE_WATERSOFTOFF:-0}"|"${JKX_SMOKE_WATERFALL:-0}"\
+        |"${JKX_SMOKE_WATERSTEEP:-0}")
+        LANE_OVER_FLOOR=1
+        ;;
+esac
+
+# How coarsely the floor check buckets colours. Eight everywhere except the
+# lanes with something graded over the floor; see the note beside the check
+# itself.
+FLOOR_QUANTISE=8
+if [ "$LANE_OVER_FLOOR" = "1" ]; then
         # Every lane in this list puts SOMETHING OVER THE FLOOR - a light beam
         # in two of them, a pool of water in the rest - and the two are the same
         # problem in the same place. What is over the floor grades it, and a
@@ -1100,9 +1130,8 @@ case "1" in
         # surface counts as a dozen colours and its dominance falls from 0.75 to
         # 0.52; at 64 the grading is one bucket again. Nothing about the floor
         # changed in either case.
-        FLOOR_QUANTISE=64
-        ;;
-esac
+    FLOOR_QUANTISE=64
+fi
 
 # One over pi, three channels, through the pipeline - see the note beside the
 # check for where the value comes from and tone() for what happens to it after.
@@ -3966,9 +3995,7 @@ elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         --shader jkx/pool_floor \
         --fall "${JKX_SMOKE_FALL_SHADER:-jkx/waterfall}" >/dev/null
 
-elif [ "${JKX_SMOKE_WATER:-0}" = "1" ] || [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ] \
-    || [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ] || [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ] \
-    || [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
+elif [ "$LANE_HAS_POOL" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
     # above the floor and 320 units across, so the floor is visible both THROUGH
     # it and AROUND it in the same frame.
