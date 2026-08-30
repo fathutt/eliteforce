@@ -22,6 +22,16 @@ layout(location = 0) out vec4 out_color;
 // Matching R_SetupShadowMatrices. Push constants rather than specialization
 // constants because the far plane is the light's radius and changes per light.
 layout(push_constant) uniform Push {
+	// ZERO MEANS THE DEPTH IS ALREADY LINEAR, and that is the sun.
+	//
+	// The stretch below undoes a perspective divide, and the sun has none: its
+	// cascades are orthographic, so depth already runs evenly from the near
+	// plane to the far one. Running the stretch on it anyway would draw a
+	// picture - a wrong one, evenly wrong, which is the hardest kind to
+	// disbelieve.
+	//
+	// Said as a near plane of nought rather than as a fifth constant because a
+	// perspective near plane cannot be nought: the projection divides by it.
 	float zNear;
 	float zFar;
 
@@ -47,8 +57,10 @@ void main() {
 		return;
 	}
 
-	float linear = (2.0 * push.zNear * push.zFar)
-		/ (push.zFar + push.zNear - (2.0 * d - 1.0) * (push.zFar - push.zNear));
+	float linear = ( push.zNear <= 0.0 )
+		? d * push.zFar
+		: (2.0 * push.zNear * push.zFar)
+			/ (push.zFar + push.zNear - (2.0 * d - 1.0) * (push.zFar - push.zNear));
 
 	out_color = vec4(vec3(1.0 - clamp(linear / push.zFar, 0.0, 1.0)), 1.0);
 }

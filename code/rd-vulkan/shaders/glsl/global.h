@@ -91,6 +91,17 @@
 // shadow, which is what they did before any of this existed.
 #define MAX_SHADOW_LIGHTS				4
 
+// HOW MANY SLICES THE SUN CUTS ITS VIEW INTO.
+//
+// Four is the number everything else in this field settled on, and the
+// reason is the atlas rather than the picture: a block of the atlas is six
+// tiles, three across and two down, and four cascades fit in one block with
+// two tiles spare. Five would cost a second block - another twenty-four
+// megabytes at a tile of 1024 - to hold one more slice, and the fifth slice
+// of a practical split covers the part of the view where a shadow is a few
+// pixels across.
+#define MAX_SUN_CASCADES				4
+
 #define VK_DESC_TEXTURE_BASE			VK_DESC_TEXTURE0
 #define VK_DESC_FOG_ONLY				VK_DESC_TEXTURE1
 #define VK_DESC_FOG_DLIGHT				VK_DESC_TEXTURE1

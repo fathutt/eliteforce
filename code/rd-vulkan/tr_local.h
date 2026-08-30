@@ -1098,6 +1098,37 @@ typedef struct viewParms_s {
 	// each view will have its own dlight set
 	unsigned int	num_dlights;
 	struct dlight_s	*dlights;
+
+	// THE SUN'S CASCADES, WHICH ARE LIGHTS ONLY IN THE ONE SENSE THAT MATTERS
+	// HERE.
+	//
+	// A cascade is a sphere - SunShadowFit returns its centre and its radius -
+	// and the world walk that gathers what can cast into a lamp culls against
+	// exactly that: an origin and a radius. So a cascade is written down as a
+	// dlight_t and the whole of R_RecursiveLightNode, R_LightCullSurface and
+	// R_AddShadowSurf works on it unchanged, with no second copy of any of it.
+	//
+	// They are NOT in the dlights array, and that is the point of the
+	// separation: everything downstream of that array lights a surface with
+	// what it finds there, and these must light nothing. The sun reaches the
+	// picture through the light UBO, once, as a direction - not as four lamps
+	// hanging in the air where the camera happens to be looking.
+	//
+	// Inline rather than a pointer into the frame's memory because there are
+	// at most four and they are copied to the back end with the rest of this
+	// structure; the litSurf_t lists they carry are in the frame's memory the
+	// same way a dlight's are.
+	int				num_sunCascades;
+	struct dlight_s	sunCascade[MAX_SUN_CASCADES];
+
+	// What the fill draws each cascade with, and what the shader has to be
+	// given to read it back: the view and the projection, the distance at which
+	// this cascade takes over from the one in front of it, and the depth range
+	// the orthographic projection was built with.
+	float			sunCascadeView[MAX_SUN_CASCADES][16];
+	float			sunCascadeProj[MAX_SUN_CASCADES][16];
+	float			sunCascadeSplit[MAX_SUN_CASCADES + 1];
+	float			sunCascadeFar;
 #endif
 
 	cubemap_t		*targetCube;
@@ -1970,6 +2001,13 @@ typedef struct backEndState_s {
 	// answer on a map with no dynamic light in view, and it is what says
 	// "sample nothing" rather than "sample whatever was here last frame".
 	int shadowSlotCount;
+
+	// AND HOW MANY OF THE SUN'S CASCADES ARE IN IT, cleared on every path
+	// that leaves the fill early. Same reason as the count above: the atlas
+	// still holds the previous frame's depth, and a shader that samples it
+	// believing this frame filled it draws a shadow of the wrong shape in the
+	// wrong place.
+	int sunCascadeCount;
 } backEndState_t;
 
 typedef struct drawSurfsCommand_s drawSurfsCommand_t;
@@ -2442,6 +2480,11 @@ extern cvar_t	*r_shadowMapDebug;		// draw the map in the corner of the frame
 extern cvar_t	*r_shadowMapBias;		// world units, not clip depth
 extern cvar_t	*r_shadowMapPCF;		// filter radius in shadow map texels
 extern cvar_t	*r_shadowMapNormalOffset;
+extern cvar_t	*r_sunShadow;			// give the sun a block of the atlas (latched)
+extern cvar_t	*r_sunShadowCascades;	// how many slices of the view it cuts
+extern cvar_t	*r_sunShadowLambda;		// where the cuts fall, uniform 0 to logarithmic 1
+extern cvar_t	*r_sunShadowRange;		// how far out the cascades reach, in world units
+extern cvar_t	*r_sunShadowPad;		// how far behind the volume a caster still counts
 extern cvar_t	*r_headlight;			// a dynamic light at the camera
 extern cvar_t	*r_headlightRadius;
 extern cvar_t	*r_headlightOffset;

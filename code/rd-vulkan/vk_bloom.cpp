@@ -636,24 +636,42 @@ void vk_shadowmap_debug( void )
 	// both would not tell them apart.
 	slot = r_shadowMapDebug->integer - 1;
 
-	if ( slot < 0 || slot >= backEnd.shadowSlotCount )
+	if ( slot < 0 )
 		return;
+
+	if ( slot == vk.shadowMap.sunSlot ) {
+		// THE SUN'S BLOCK, AND ITS DEPTH IS NOT A LIGHT'S DEPTH.
+		//
+		// A cascade is orthographic, so its depth already runs evenly across
+		// the volume's own thickness and the stretch that undoes a perspective
+		// divide would be wrong on it - wrong evenly, which is the hardest kind
+		// to disbelieve in a grey picture. A near plane of nought is how the
+		// shader is told; see the note on the push constant.
+		if ( backEnd.sunCascadeCount <= 0 )
+			return;
+
+		push[0] = 0.0f;
+		push[1] = backEnd.viewParms.sunCascadeFar;
+	} else {
+		if ( slot >= backEnd.shadowSlotCount )
+			return;
+
+		// The same pair R_SetupShadowMatrices used. The near plane is fixed
+		// there; the far plane is this slot's light's radius, which is why it
+		// is kept per slot: one lamp reaching two hundred units and another
+		// reaching a thousand are two different projections to undo.
+		push[0] = 4.0f;
+		push[1] = backEnd.shadowSlotFar[slot];
+	}
 
 	vk_end_render_pass();
 	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
 
-	// The same pair R_SetupShadowMatrices used. The near plane is fixed there;
-	// the far plane is this slot's light's radius, which is why it is kept per
-	// slot: one lamp reaching two hundred units and another reaching a thousand
-	// are two different projections to undo.
-	push[0] = 4.0f;
-	push[1] = backEnd.shadowSlotFar[slot];
-
 	// Where this slot's rows are in the whole image, as an offset and a scale
 	// down it. The quad covers the atlas; these two cut it down to the six
 	// tiles that belong to one light.
-	push[2] = (float)slot / (float)vk.shadowMap.lights;
-	push[3] = 1.0f / (float)vk.shadowMap.lights;
+	push[2] = (float)slot / (float)vk.shadowMap.blocks;
+	push[3] = 1.0f / (float)vk.shadowMap.blocks;
 
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.shadowmap_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,

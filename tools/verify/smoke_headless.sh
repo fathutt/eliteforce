@@ -6185,6 +6185,31 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "screenshot_tga jkx_sunworld_4"
         echo "wait 10"
 
+        # AND THE SUN'S SHADOW ATLAS, PHOTOGRAPHED.
+        #
+        # The shadow map is a depth attachment and no screenshot can see one, so
+        # without r_shadowMapDebug every claim about the sun's cascades would
+        # rest on a log line. It draws one BLOCK of the atlas into the corner,
+        # and the sun's block is the one after the last light: with
+        # r_shadowMapLights pinned to 2 below, that is slot 2, which this cvar
+        # counts from one as 3.
+        echo "r_shadowMapDebug 3"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunatlas"
+        echo "wait 10"
+
+        # THE SAME CORNER WITH NO SUN IN IT, and what makes this a pair rather
+        # than a second look at the same thing: with no sun there are no
+        # cascades, so the debug view draws NOTHING - not an empty grid. The
+        # clear value is painted pure blue and nothing else in this fixture is,
+        # so the count of that one colour separates "the atlas is empty" from
+        # "there is no atlas to show", which are different answers.
+        echo "r_sunLightWorld 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunatlas_off"
+        echo "wait 10"
+
+        echo "r_shadowMapDebug 0"
         echo "r_sunLight 1"
         echo "r_sunLightWorld 1"
         echo "r_dynamiclight 1"
@@ -6192,7 +6217,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "wait 20"
     } > "$RUN/base/jkx_sun.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_sunroom +exec jkx_sun.cfg +wait 260
+    INMAP_STEP+=( +wait 20 +map jkx_sunroom +exec jkx_sun.cfg +wait 320
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
@@ -7382,6 +7407,13 @@ ENGINE_ARGS=(
       # A check pins what it is not about. The one lane that IS about it turns
       # it on itself, inside its own config, and turns it off again.
       +set r_autoExposure "${JKX_SMOKE_AUTOEXPOSURE:-0}"
+
+      # PINNED, AND THE SUN LANE IS WHY. The atlas gives the sun the block
+      # after the last light, so which block that is depends on this - and
+      # the lane asks r_shadowMapDebug for a block BY NUMBER. Two is the
+      # default; saying it here is what makes that number a fact rather
+      # than a coincidence a change to the default would quietly break.
+      +set r_shadowMapLights "${JKX_SMOKE_SHADOWLIGHTS:-2}"
       "${SET_STEP[@]}"
       +wait 60 +screenshot_tga jkx_smoke +wait 20
       "${MENU_RESTART_STEP[@]}"
@@ -8785,11 +8817,17 @@ require 'VK_RENDERER:'
 # face would leave the tile size right and the atlas wrong, and no picture in any
 # other lane would say so.
 #
-# It said six tiles until the atlas learned to hold more than one light. Both
-# numbers are in the line for that reason - twelve tiles of 1024 for two lights
-# is one arrangement of an image, and six of 2048 for one is another, and they
-# are not the same picture even where they are the same number of bytes.
-require 'Vulkan: shadow map 3072x4096 (12 tiles of 1024 for 2 light(s))'
+# It said six tiles until the atlas learned to hold more than one light, and
+# twelve until the sun was given a block of its own. Every number is in the line
+# for that reason - eighteen tiles of 1024 for two lights and a sun is one
+# arrangement of an image, and twelve of 1280 would be another, and they are not
+# the same picture even where they are near enough the same number of bytes.
+#
+# The sun's block is counted separately from the lights and not folded into
+# them, because the two are filled by different code from different lists: a
+# number that covered both would go on being right while one of them stopped
+# happening.
+require 'Vulkan: shadow map 3072x6144 (18 tiles of 1024 for 2 light(s) and 1 sun block(s))'
 
 # Which upload path this run took, and the lane that turns it off says so here.
 # Without this the no-queue lane would pass with the queue still on - a check
@@ -9832,7 +9870,7 @@ looks like a control that has broken"
     # differ by a factor of three in one direction and four in the other, and a
     # line that said 512 would be the renderer describing something it did not
     # make.
-    require 'Vulkan: shadow map 1536x2048 (12 tiles of 512 for 2 light(s))'
+    require 'Vulkan: shadow map 1536x3072 (18 tiles of 512 for 2 light(s) and 1 sun block(s))'
 
     # THE CONTROLS SCREEN: four states of one row.
     #
@@ -12417,7 +12455,7 @@ view is showing does not depend on the light it was rendered from"
     sz512="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_512.tga"
     szback="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_back.tga"
 
-    require 'Vulkan: shadow map 1536x2048 (12 tiles of 512 for 2 light(s))'
+    require 'Vulkan: shadow map 1536x3072 (18 tiles of 512 for 2 light(s) and 1 sun block(s))'
 
     # AND THE CLAMP, which is new with the rung and not a tidy-up beside it.
     #
@@ -14343,6 +14381,87 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
                 "$SUNSHOT/jkx_sunworld_4.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
                 "$SUNW_FLOOR" l --min 40 --max 76 --light; then
             report "the sun on the world does not scale with r_sunLightWorld the way a multiplier has to"
+        fi
+    fi
+
+    # THE SUN'S CASCADES, IN THE ATLAS - PBR-42.
+    #
+    # The corner box is the whole shadow atlas scaled to one block: at 1280x720
+    # the side is a fifth of the shorter edge, 144, and the width is that times
+    # three over two, 216. As fractions of the frame that is the top-left
+    # 0.16875 by 0.2. Written out because a box quietly wrong by a few pixels
+    # reads tile 0 as tile 1 and every claim below becomes a claim about the
+    # neighbour.
+    SUNATLAS_BOX=0.0,0.0,0.16875,0.2
+
+    if [ -f "$SUNSHOT/jkx_sunatlas.tga" ]; then
+        # ONE: something is in the near cascade. A floor and four walls, seen
+        # from a volume a few hundred units across, cover a good part of a
+        # tile - and the ceiling is what says it is a picture of a room rather
+        # than a tile filled edge to edge by a plane the fit got wrong.
+        if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
+                "$SUNATLAS_BOX" 3,2 --tile 0 --min 8 --max 96; then
+            report "the sun's nearest cascade has nothing in it, or it has everything"
+        fi
+
+        # TWO: NOTHING IS IN THE TWO TILES NOBODY SHOULD HAVE WRITTEN TO.
+        #
+        # A block is six tiles and the cascades are four, so tiles 4 and 5 stay
+        # at the clear value. This is the check that catches the tile arithmetic
+        # being off by one - which otherwise draws a correct-looking picture in
+        # the wrong place and, at the far end, in the NEXT LIGHT'S block, where
+        # it would be sampled as that light's shadow.
+        for t in 4 5; do
+            if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
+                    "$SUNATLAS_BOX" 3,2 --tile "$t" --max 0.5; then
+                report "something was drawn into tile $t of the sun's block, which holds four cascades and not six"
+            fi
+        done
+
+        # THREE: THE VOLUMES SHRINK TOWARDS THE EYE, which is the only claim
+        # here that is about them being CASCADES rather than four tiles.
+        #
+        # The near cascade's volume is a few hundred units across and the room
+        # overflows it; the far one is thousands and the same room is a speck in
+        # the middle. So coverage falls off from tile 0 to tile 3 - measured
+        # 33.1, 8.2, 2.7, 0.7, which is 4.0x, 3.0x and 3.9x.
+        #
+        # BY A RATIO AND NOT MERELY DOWNWARDS, and the difference was measured
+        # rather than argued. Fitting every cascade to the whole view instead of
+        # to its own slice gives 0.6, 0.6, 0.6, 0.6 - four equal numbers, which
+        # "does not go up" accepts and which is exactly the defect this claim
+        # exists to catch. 1.6x has room under the three real ratios and no room
+        # at all for equality.
+        if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
+                "$SUNATLAS_BOX" 3,2 --decreasing 0,1,2,3 --factor 1.6; then
+            report "the sun's cascades do not shrink towards the eye, so they are four volumes of one size rather than four slices of the view"
+        fi
+    else
+        report "the sun's shadow atlas was not photographed"
+    fi
+
+    if [ -f "$SUNSHOT/jkx_sunatlas.tga" ] && [ -f "$SUNSHOT/jkx_sunatlas_off.tga" ]; then
+        # FOUR: WITH NO SUN THERE IS NO BLOCK TO SHOW, and that is a different
+        # picture from an empty one.
+        #
+        # shadowmap.frag paints the clear value pure blue so that "nothing was
+        # written here" is visible; the debug view draws nothing at all when the
+        # block was never filled. So the count of that one colour goes from
+        # thousands to none. Counted over the whole frame rather than the box
+        # because nothing else in this fixture is pure blue - and if anything
+        # ever is, this is the check that will say so rather than quietly
+        # passing.
+        on=$( python3 "$HERE/tga_count_colour.py" "$SUNSHOT/jkx_sunatlas.tga" 0,0,255 )
+        off=$( python3 "$HERE/tga_count_colour.py" "$SUNSHOT/jkx_sunatlas_off.tga" 0,0,255 )
+
+        echo "  the sun's block: $on clear texel(s) with the sun, $off without"
+
+        if [ "$on" -lt 500 ]; then
+            report "the sun's block has almost no clear texels, so the corner is not showing an atlas"
+        fi
+
+        if [ "$off" -ne 0 ]; then
+            report "the corner still shows a shadow atlas with the sun switched off, so the cascades outlived the light that asked for them"
         fi
     fi
 

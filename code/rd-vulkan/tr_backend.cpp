@@ -1709,10 +1709,17 @@ static float RB_ShadowRank( const dlight_t *dl )
 
 /*
 =================
-RB_ShadowMapFace
+RB_ShadowMapTile
 
-One face of one light: the surfaces that can cast into it, drawn from the
-light's point of view into one tile of the atlas.
+One tile of the atlas: the surfaces on this list, drawn from wherever the two
+matrices say, into wherever the tile number says.
+
+WHAT IT DOES NOT DECIDE is where that is. It used to build the matrices itself,
+from an origin, a face and a radius, and that made it a function about a point
+light - which the sun is not, and cannot be made into. So the two matrices come
+in already made: R_SetupShadowMatrices builds them for a lamp's face and
+SunShadowFit builds them for a cascade, and this draws either without knowing
+which it has.
 
 It is the depth pre-pass with the camera moved. Every reason that one gives for
 running the ordinary surface loop rather than a position-only shader applies
@@ -1737,20 +1744,17 @@ goes with the camera reads as a sampling defect and is not one. See
 R_AddLitSurface for where the two lists part.
 =================
 */
-static void RB_ShadowMapFace( dlight_t *dl, int slot, int face, int litCount,
-	float originalTime )
+static void RB_ShadowMapTile( dlight_t *dl, uint32_t tile,
+	const float lightView[16], const float lightProjection[16],
+	int litCount, float originalTime )
 {
 	void			*allocMark;
-	float			lightView[16];
-	float			lightProjection[16];
 	const litSurf_t	*litSurf;
 	shader_t		*shader;
 	shader_t		*oldShader = NULL;
 	int				entityNum, fogNum;
 	int				oldEntityNum = -1;
 	uint32_t		oldSort = MAX_UINT;
-
-	R_SetupShadowMatrices( dl->origin, face, dl->radius, lightView, lightProjection );
 
 	// The light becomes the camera for the length of this sweep. Everything
 	// downstream reads these two and nothing reads the light directly, which
@@ -1811,7 +1815,7 @@ static void RB_ShadowMapFace( dlight_t *dl, int slot, int face, int litCount,
 	// so its faces are tiles s*6 through s*6+5 and the row-major arithmetic in
 	// get_viewport_rect needs no second thought. The shader unpicks the same
 	// sum from the other end.
-	vk.shadowMap.currentTile = (uint32_t)( slot * SHADOW_FACE_COUNT + face );
+	vk.shadowMap.currentTile = tile;
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
 
 	RB_SubmitRenderPass( *backEndData->currentPass, *backEndData->perFrameMemory );
@@ -1858,7 +1862,7 @@ void RB_ShadowMapFill( void )
 	trRefEntity_t	*savedEntity;
 	qboolean		savedDlightPass;
 	float			originalTime;
-	int				slots, count, i, slot, face;
+	int				slots, count, sunCount, i, slot, face;
 
 	// Cleared first, and every early return below leaves it cleared: the atlas
 	// still holds the PREVIOUS frame's depth, and a pass that samples it
@@ -1866,6 +1870,7 @@ void RB_ShadowMapFill( void )
 	// wrong place. No shadow is a worse picture; the wrong shadow is a bug
 	// report.
 	backEnd.shadowSlotCount = 0;
+	backEnd.sunCascadeCount = 0;
 
 	if ( !vk.shadowMapActive || !r_shadowMap->integer )
 		return;
@@ -1921,7 +1926,13 @@ void RB_ShadowMapFill( void )
 		}
 	}
 
-	if ( count == 0 )
+	// NO LAMP WITH A CASTER IS NO LONGER NOTHING TO DO. The sun has its own
+	// block and its own lists, and an outdoor map with no dynamic light in it
+	// at all is exactly where the sun's shadow is the only shadow there is.
+	sunCount = ( vk.shadowMap.sunSlot >= 0 )
+		? backEnd.viewParms.num_sunCascades : 0;
+
+	if ( count == 0 && sunCount == 0 )
 		return;
 
 	originalTime = backEnd.refdef.floatTime;
@@ -1958,8 +1969,9 @@ void RB_ShadowMapFill( void )
 		if ( !reported ) {
 			reported = qtrue;
 			Com_Printf( "Vulkan: shadow map fill, %i caster(s) from the first light,"
-				" %i face(s), %i light(s) of %i slot(s)\n",
-				casters[0], SHADOW_FACE_COUNT, count, slots );
+				" %i face(s), %i light(s) of %i slot(s), %i sun cascade(s)\n",
+				count > 0 ? casters[0] : 0, SHADOW_FACE_COUNT, count, slots,
+				sunCount );
 		}
 	}
 
@@ -1985,8 +1997,50 @@ void RB_ShadowMapFill( void )
 
 	for ( slot = 0; slot < count; slot++ ) {
 		for ( face = 0; face < SHADOW_FACE_COUNT; face++ ) {
-			RB_ShadowMapFace( chosen[slot], slot, face, casters[slot], originalTime );
+			float	lightView[16];
+			float	lightProjection[16];
+
+			R_SetupShadowMatrices( chosen[slot]->origin, face,
+				chosen[slot]->radius, lightView, lightProjection );
+
+			// SIX TILES PER BLOCK, laid out downwards: block s owns rows s*2
+			// and s*2+1, so its faces are tiles s*6 through s*6+5 and the
+			// row-major arithmetic in get_viewport_rect needs no second
+			// thought. The shader unpicks the same sum from the other end.
+			RB_ShadowMapTile( chosen[slot], (uint32_t)( slot * SHADOW_FACE_COUNT + face ),
+				lightView, lightProjection, casters[slot], originalTime );
 		}
+	}
+
+	// AND THE SUN, IN THE BLOCK AFTER THE LAST LAMP.
+	//
+	// Inside the same render pass as the lamps, and that is not tidiness: this
+	// pass CLEARS the whole image when it begins, so a second pass for the sun
+	// would clear every tile the loop above just filled. It is the same reason
+	// the six faces of one light were in one pass before there were two lights.
+	//
+	// Four tiles of the sun's six, and the other two stay at the clear value.
+	// A block is the unit because rows come in twos; four cascades is what
+	// MAX_SUN_CASCADES says and why.
+	backEnd.sunCascadeCount = 0;
+
+	if ( sunCount > 0 )
+	{
+		const int	base = vk.shadowMap.sunSlot * SHADOW_FACE_COUNT;
+
+		for ( i = 0; i < sunCount; i++ ) {
+			const litSurf_t	*litSurf;
+			int				n = 0;
+
+			for ( litSurf = backEnd.viewParms.sunCascade[i].shadowHead; litSurf; litSurf = litSurf->next )
+				n++;
+
+			RB_ShadowMapTile( &backEnd.viewParms.sunCascade[i], (uint32_t)( base + i ),
+				backEnd.viewParms.sunCascadeView[i],
+				backEnd.viewParms.sunCascadeProj[i], n, originalTime );
+		}
+
+		backEnd.sunCascadeCount = sunCount;
 	}
 
 	tess.dlightPass = savedDlightPass;

@@ -1016,9 +1016,27 @@ typedef struct {
 		// lives in one of them is a rule the other breaks.
 		uint32_t		currentTile;
 
-		// How many lights the grid was built for. rows is this times
-		// SHADOW_TILE_ROWS, and the fill and the sampling both divide by it.
+		// How many lights the grid was built for.
 		uint32_t		lights;
+
+		// AND HOW MANY BLOCKS OF SIX TILES THERE ARE, which stopped being the
+		// same number when the sun arrived.
+		//
+		// rows is this times SHADOW_TILE_ROWS, and every piece of arithmetic
+		// that turns a tile into a place in the image divides by THIS - the
+		// fill, the debug view and the shader. It used to divide by lights,
+		// which was right while the only thing in the atlas was a light.
+		//
+		// The sun is one more block on the end, so its cascades are tiles
+		// sunSlot*6 through sunSlot*6+3 and nothing about the light blocks in
+		// front of it moves. Two tiles of its block go unused: cascades are
+		// four and a block is six, and a block is the unit because rows come
+		// in twos.
+		uint32_t		blocks;
+
+		// Which block the sun's cascades are in, or -1 when the sun has none -
+		// r_sunShadow off, or no depth format to sample.
+		int				sunSlot;
 	} shadowMap;
 
 	// Where the scene is parked while it is tone mapped.

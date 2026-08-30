@@ -263,6 +263,11 @@ cvar_t	*r_shadowMapDebug;
 cvar_t	*r_shadowMapBias;
 cvar_t	*r_shadowMapPCF;
 cvar_t	*r_shadowMapNormalOffset;
+cvar_t	*r_sunShadow;
+cvar_t	*r_sunShadowCascades;
+cvar_t	*r_sunShadowLambda;
+cvar_t	*r_sunShadowRange;
+cvar_t	*r_sunShadowPad;
 cvar_t	*r_headlight;
 cvar_t	*r_headlightRadius;
 cvar_t	*r_headlightOffset;
@@ -1266,6 +1271,62 @@ void R_Register( void )
 			"how far along the normal a shadow lookup moves, in world units",
 			0, 64, qfalse },
 
+		// THE SUN'S OWN BLOCK OF THE ATLAS, and it is LATCHED because it is a
+		// size.
+		//
+		// A block is six tiles - 24 MB at a tile of 1024 - and the image is
+		// made once, at init. A cvar that could add a block afterwards would
+		// describe a grid that is not there, and every piece of tile
+		// arithmetic would go on being correct about the wrong picture, which
+		// is the failure mode that produces a shadow in a place nothing is
+		// standing.
+		//
+		// On by default, like the rest of the sun: r_sunLightWorld lights the
+		// inside of a building through its roof until this exists, so shipping
+		// the light on and the shadow off would be shipping the half that
+		// looks wrong.
+		{ &r_sunShadow, "r_sunShadow", "1", CVAR_ARCHIVE_ND | CVAR_LATCH,
+			"give the map's sun a block of the shadow atlas", 0, 1, qtrue },
+
+		// HOW MANY SLICES, and why fewer is a real setting rather than a
+		// downgrade: each one is a walk of the world and a pass over its
+		// casters, so this is the sun's whole cost in one number.
+		{ &r_sunShadowCascades, "r_sunShadowCascades", "4", CVAR_ARCHIVE_ND,
+			"how many slices the sun cuts its view into",
+			1, MAX_SUN_CASCADES, qtrue },
+
+		// WHERE THE CUTS FALL. 0 spaces them evenly and 1 spaces them by ratio;
+		// see SunShadowSplits for why neither is usable alone. Both ends are
+		// reachable because a bad picture has to be attributable: "the near
+		// shadows are coarse" and "the far ones are missing" are the two
+		// failures this dial sits between.
+		{ &r_sunShadowLambda, "r_sunShadowLambda", "0.5", CVAR_ARCHIVE_ND,
+			"where the sun's cascades cut: 0 even, 1 by ratio",
+			0, 1, qfalse },
+
+		// HOW FAR OUT THE CASCADES REACH, in world units, and NOT the camera's
+		// far plane.
+		//
+		// zFar in these maps is tens of thousands of units - it is a clipping
+		// distance, not a distance anything is at - and cascades stretched to
+		// it would spend three of their four slices on empty air. This is the
+		// distance past which a shadow is a few pixels across and nobody
+		// misses it.
+		{ &r_sunShadowRange, "r_sunShadowRange", "3000", CVAR_ARCHIVE_ND,
+			"how far the sun's shadows reach, in world units",
+			256, 32768, qfalse },
+
+		// HOW FAR BEHIND THE VOLUME A CASTER STILL COUNTS.
+		//
+		// The volume is fitted to what the camera can see, and what casts into
+		// it stands between it and the sun - outside it. Without this the near
+		// plane sits on the front of the sphere and every such caster is
+		// clipped away, which does not look like a missing caster: it looks
+		// like the shadows simply stop at a line across the floor.
+		{ &r_sunShadowPad, "r_sunShadowPad", "1024", CVAR_ARCHIVE_ND,
+			"how far behind the sun's volume a caster still reaches it, in world units",
+			0, 16384, qfalse },
+
 		// The map drawn into the corner of the frame, as grey. Not a leftover: a
 		// depth attachment is invisible to every screenshot this project takes, so
 		// without this the four steps that follow would each be built on a claim
@@ -1276,9 +1337,9 @@ void R_Register( void )
 		// tiles. The box on screen stays the shape of ONE light's grid - three
 		// tiles across and two down - because that is the thing being read.
 		{ &r_shadowMapDebug, "r_shadowMapDebug", "0", CVAR_CHEAT,
-			"draw one light's shadow cube in the corner of the screen; 1 is the "
-			"first slot of the atlas, 2 the second",
-			0, MAX_SHADOW_LIGHTS, qtrue },
+			"draw one block of the shadow atlas in the corner of the screen; 1 "
+			"is the first light, and the block after the last light is the sun",
+			0, MAX_SHADOW_LIGHTS + 1, qtrue },
 
 		// A dynamic light that follows the camera.
 		//

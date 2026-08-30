@@ -385,8 +385,22 @@ void vk_set_shadowmap( void )
 	if ( vk.shadowMap.lights > MAX_SHADOW_LIGHTS )
 		vk.shadowMap.lights = MAX_SHADOW_LIGHTS;
 
+	// AND ONE MORE BLOCK FOR THE SUN, when it is asked for.
+	//
+	// Latched, like r_shadowMapLights and for the same reason: this decides how
+	// tall the image is and the image is made once. A cvar that could change it
+	// afterwards would describe a grid that is not there, and the tile
+	// arithmetic would go on being right about the wrong picture.
+	vk.shadowMap.blocks = vk.shadowMap.lights;
+	vk.shadowMap.sunSlot = -1;
+
+	if ( r_sunShadow->integer ) {
+		vk.shadowMap.sunSlot = (int)vk.shadowMap.blocks;
+		vk.shadowMap.blocks++;
+	}
+
 	vk.shadowMap.cols = SHADOW_TILE_COLS;
-	vk.shadowMap.rows = SHADOW_TILE_ROWS * vk.shadowMap.lights;
+	vk.shadowMap.rows = SHADOW_TILE_ROWS * vk.shadowMap.blocks;
 
 	ceiling = glConfig.maxTextureSize
 		/ (int)MAX( vk.shadowMap.cols, vk.shadowMap.rows );
@@ -428,10 +442,10 @@ void vk_set_shadowmap( void )
 	// requires it, because an attachment and a render pass that nothing draws
 	// into are invisible in every frame this bench takes.
 	CL_RefPrintf( PRINT_ALL, "Vulkan: shadow map %ix%i (%i tiles of %i for %i "
-		"light(s)), %s, this device allows tiles from 64 to %i%s\n",
+		"light(s) and %i sun block(s)), %s, this device allows tiles from 64 to %i%s\n",
 		vk.shadowMap.width, vk.shadowMap.height,
 		vk.shadowMap.cols * vk.shadowMap.rows, vk.shadowMap.tile,
-		vk.shadowMap.lights,
+		vk.shadowMap.lights, vk.shadowMap.sunSlot >= 0 ? 1 : 0,
 		vk.shadow_format == VK_FORMAT_D32_SFLOAT ? "D32" : "D16",
 		ceiling,
 		tile != asked ? va( " - %i was asked for", asked ) : "" );

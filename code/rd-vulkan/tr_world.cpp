@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "tr_sun_shadow.h"
 
 inline void Q_CastShort2Float( float *f, const short *s )
 {
@@ -537,6 +538,169 @@ static void R_AddLitSurface( msurface_t *surf, const dlight_t *light, int entity
 	}
 
 	R_AddLitSurf(surf->data, entityNum, surf->shader, surf->fogIndex);
+}
+
+
+// THE SUN'S CASCADES, GATHERED THE SAME WAY A LAMP'S CASTERS ARE.
+//
+// Everything here is already written. SunShadowFit hands back a centre and a
+// radius, which is a sphere; R_RecursiveLightNode culls the world against an
+// origin and a radius, which is the same sphere; and R_AddLitSurface puts what
+// survives on shadowHead. So a cascade is a dlight_t with those two fields
+// filled in, and not one line of the walk changes.
+//
+// WHAT A CASCADE IS NOT is an entry in tr.viewParms.dlights. Everything
+// downstream of that array LIGHTS a surface with what it finds there, and these
+// must light nothing at all - the sun reaches the picture once, as a direction
+// in the light UBO. Four lamps hanging in the air wherever the camera happened
+// to be looking is what putting them in that array would draw.
+//
+// TWO HONEST LIMITS, both worth writing down rather than discovering:
+//
+// The walk is over PVS-visible nodes, because R_RecursiveLightNode tests
+// visframe. A caster outside the camera's potentially visible set casts
+// nothing. That is the same limit every dynamic light in this renderer already
+// has, and the volume is fitted to the camera's own frustum, so what it costs
+// is a caster standing in a room the player cannot see that would have thrown
+// a shadow into one they can.
+//
+// And the gather is the sphere, not the sphere plus everything between it and
+// the sun. r_sunShadowPad pulls the near plane back so that such a caster is
+// not CLIPPED, but nothing puts it in the list in the first place unless its
+// own bounds reach the sphere. A tall wall does; a thin ledge a long way up
+// does not.
+static void R_RecursiveLightNode( const mnode_t *node );
+
+static void R_SetupSunCascades( void )
+{
+	float	splits[MAX_SUN_CASCADES + 1];
+	float	corners[8][3];
+	float	centre[3];
+	float	radius;
+	float	range, pad;
+	int		count, i;
+
+	tr.viewParms.num_sunCascades = 0;
+
+	if ( !tr.buildShadowLists || vk.shadowMap.sunSlot < 0 )
+		return;
+
+	if ( r_sunLightWorld->value <= 0.0f || tr.world == NULL )
+		return;
+
+	// The same test the light UBO makes, and for the same reason: tr.sunLight
+	// is never defaulted, so a map with no q3map_sun leaves it at zero and has
+	// no sun to cast anything.
+	if ( tr.sunLight[0] == 0.0f && tr.sunLight[1] == 0.0f && tr.sunLight[2] == 0.0f )
+		return;
+
+	count = r_sunShadowCascades->integer;
+
+	if ( count < 1 )
+		count = 1;
+	if ( count > MAX_SUN_CASCADES )
+		count = MAX_SUN_CASCADES;
+
+	// NOT tr.viewParms.zFar, which in these maps is tens of thousands of units
+	// of clipping distance rather than a distance anything stands at. Stretched
+	// to it, three of the four cascades would cover empty air.
+	range = r_sunShadowRange->value;
+
+	if ( range < tr.viewParms.zNear * 4.0f )
+		range = tr.viewParms.zNear * 4.0f;
+
+	// CLAMPED TO zFar ONLY IF THERE IS ONE, and at this point in the frame
+	// there usually is not.
+	//
+	// zFar is worked out from the visible bounds, and the walk that collects
+	// those bounds is the one this function is called at the end of - so on the
+	// first view of a frame it is still nought. Clamping to it unconditionally
+	// made every cascade four units deep, four times over: the log said "4
+	// slice(s) out to 0 units, splits 4 4 4 4 4" and the fill dutifully drew
+	// four empty tiles. Nothing errored; there was simply no shadow, which is
+	// the same picture as not having written any of this.
+	if ( tr.viewParms.zFar > 0.0f && range > tr.viewParms.zFar )
+		range = tr.viewParms.zFar;
+
+	pad = r_sunShadowPad->value;
+
+	SunShadowSplits( tr.viewParms.zNear, range, count,
+		r_sunShadowLambda->value, splits );
+
+	for ( i = 0; i <= count; i++ )
+		tr.viewParms.sunCascadeSplit[i] = splits[i];
+
+	// The furthest the orthographic projection can see, which the debug view
+	// and the shader both need in order to turn its depth back into a distance.
+	// Every cascade is built with the same near plane of nought, so one number
+	// covers them all only if it is the biggest - and it is, because the last
+	// cascade is the largest sphere.
+	tr.viewParms.sunCascadeFar = 0.0f;
+
+	for ( i = 0; i < count; i++ )
+	{
+		dlight_t	*dl = &tr.viewParms.sunCascade[i];
+		float		depth;
+
+		SunShadowSliceCorners( tr.viewParms.ori.origin,
+			tr.viewParms.ori.axis[0], tr.viewParms.ori.axis[1],
+			tr.viewParms.ori.axis[2],
+			tr.viewParms.fovX, tr.viewParms.fovY,
+			splits[i], splits[i + 1], corners );
+
+		SunShadowFit( corners, tr.sunDirection, (int)vk.shadowMap.tile, pad,
+			0, tr.viewParms.sunCascadeView[i], tr.viewParms.sunCascadeProj[i],
+			centre, &radius );
+
+		depth = 2.0f * radius + pad;
+
+		if ( depth > tr.viewParms.sunCascadeFar )
+			tr.viewParms.sunCascadeFar = depth;
+
+		Com_Memset( dl, 0, sizeof( *dl ) );
+		VectorCopy( centre, dl->origin );
+		VectorCopy( centre, dl->origin2 );
+		VectorCopy( centre, dl->transformed );
+		VectorCopy( centre, dl->transformed2 );
+		dl->radius = radius;
+		dl->linear = qfalse;
+		dl->shadowSlot = -1;
+
+		// The marker the whole walk dedupes on. One per cascade, because a
+		// surface in two cascades has to be drawn into both - it is a caster in
+		// each - and sharing the counter would put it in the first one only.
+		tr.lightCount++;
+		tr.light = dl;
+
+		R_RecursiveLightNode( tr.world->nodes );
+	}
+
+	tr.viewParms.num_sunCascades = count;
+
+	// Once per process, and it separates the same three failures the line above
+	// the dlight loop separates: nothing collected, collected and never drawn,
+	// drawn and nothing in front of the sun.
+	{
+		static qboolean	reported = qfalse;
+
+		if ( !reported ) {
+			const litSurf_t	*surf;
+			int				casters = 0;
+
+			reported = qtrue;
+
+			for ( surf = tr.viewParms.sunCascade[0].shadowHead; surf; surf = surf->next )
+				casters++;
+
+			CL_RefPrintf( PRINT_ALL, "sun cascades: %i slice(s) out to %.0f units, "
+				"%i caster(s) in the nearest, splits", count, range, casters );
+
+			for ( i = 0; i <= count; i++ )
+				CL_RefPrintf( PRINT_ALL, " %.0f", splits[i] );
+
+			CL_RefPrintf( PRINT_ALL, "\n" );
+		}
+	}
 }
 
 
@@ -1642,5 +1806,10 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 			}
 		}
 	}
+
+	// AFTER the lamps, because it uses tr.lightCount and the lamps are counting
+	// on it too - and because a cascade is not one of them and must not be
+	// walked by the loop above under any circumstances.
+	R_SetupSunCascades();
 #endif // USE_PMLIGHT
 }
