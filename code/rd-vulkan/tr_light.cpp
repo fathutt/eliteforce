@@ -69,6 +69,7 @@ LIGHT SAMPLING
 extern	cvar_t	*r_ambientScale;
 extern	cvar_t	*r_directedScale;
 extern	cvar_t	*r_entityMinLight;
+extern	cvar_t	*r_sunLight;
 extern	cvar_t	*r_debugLight;
 
 //rwwRMG - VectorScaleVector is now a #define
@@ -411,6 +412,54 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 
 			VectorMA(ent->directedLight, d, dl->color, ent->directedLight);
 			VectorMA(lightDir, d, dir, lightDir);
+		}
+	}
+
+	// THE SUN, ON THE ONE THING THE LIGHTMAP DOES NOT COVER - PBR-37, first
+	// piece.
+	//
+	// Until now tr.sunLight had no readers at all. A map's q3map_sun line is
+	// parsed in tr_shader.cpp, the colour is normalised, scaled by the intensity
+	// token and written to tr.sunLight, and then nothing in the tree ever looks
+	// at it again. Only the DIRECTION survives, and only to place a billboard
+	// quad that is off by default and to aim the highlight on water. Outdoor
+	// sunlight in this engine is entirely baked.
+	//
+	// WHY ENTITIES AND NOT THE WORLD, and this is the whole of why the first
+	// piece is small. The sun is already in the lightmap: adding it to a world
+	// surface at runtime counts it twice, and the second count is at full range
+	// on top of a first that was clipped. Models are the case where that is not
+	// true - a model is not lightmapped, it is lit from the light grid - and the
+	// grid is exactly where the loss was measured: on all 106 retail BSPs,
+	// 24.23% of the grid's directed samples sit on 255, and 92.81% of those are
+	// on the ceiling in ONE channel, which is a colour that was pulled apart
+	// rather than a light that was honestly white (claude/Bake-Census-Measured.md).
+	// So the term this restores is the term that was destroyed.
+	//
+	// IT STILL DOUBLE COUNTS, and saying so is the point of the cvar rather than
+	// an argument against it: the grid holds whatever sun q3map2 managed to fit,
+	// and this adds the sun again. What it buys is that the sun's DIRECTION and
+	// COLOUR are now a live quantity on a model instead of a byte that was
+	// clipped at bake time, which is what makes a character look like he is
+	// standing in the same light as the wall behind him.
+	//
+	// The shape is the dynamic-light loop above with the attenuation taken out,
+	// because that is exactly what a light at infinity is: a direction, a
+	// radiance, and no falloff. tr.sunDirection points TOWARDS the sun, the same
+	// convention as dir in that loop.
+	//
+	// Not in the menu. fixedLight means there is no world and the light is a
+	// constant this renderer chose; a sun from a map that is not loaded would be
+	// a sun from the last map that was.
+	if ( !fixedLight && r_sunLight->value > 0.0f && tr.world != NULL ) {
+		vec3_t	sunAdd;
+
+		VectorScale( tr.sunLight, r_sunLight->value * tr.identityLight, sunAdd );
+
+		d = VectorLength( sunAdd );
+		if ( d > 0.0f ) {
+			VectorAdd( ent->directedLight, sunAdd, ent->directedLight );
+			VectorMA( lightDir, d, tr.sunDirection, lightDir );
 		}
 	}
 

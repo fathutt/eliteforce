@@ -215,6 +215,7 @@ cvar_t	*r_showImages;
 cvar_t	*r_ambientScale;
 cvar_t	*r_directedScale;
 cvar_t	*r_entityMinLight;
+cvar_t	*r_sunLight;
 cvar_t	*r_debugLight;
 cvar_t	*r_debugView;
 cvar_t	*r_skyCubemap;
@@ -1484,6 +1485,19 @@ void R_Register( void )
 		// it is the picture we want is a question for eyes, not for a measurement.
 		{ &r_entityMinLight, "r_entityMinLight", "0", CVAR_ARCHIVE_ND,
 			"light added to every model's ambient whatever the map says, 0..255; 32 is id Tech 3's constant" },
+
+		// THE SUN, REACHING A MODEL - PBR-37, first piece.
+		//
+		// tr.sunLight had no readers in the whole tree: a map's q3map_sun line
+		// was parsed, normalised, scaled by its intensity token and then dropped.
+		// This is the multiplier on giving it back, to ENTITIES only - the world
+		// already has the sun baked into its lightmap and adding it there counts
+		// it twice.
+		//
+		// On by default, because a switch nobody remembers to turn on has not
+		// been evaluated. 0 is what this renderer did until today.
+		{ &r_sunLight, "r_sunLight", "1", CVAR_ARCHIVE_ND,
+			"how much of the map's own sun reaches models; 0 is the old behaviour, where it reached nothing" },
 		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "draw the automap, which is multiplayer's and here for debugging" },	//automap renderside toggle for debugging -rww
 		{ &r_autoMapBackAlpha, "r_autoMapBackAlpha", "0", CVAR_NONE, "the automap's background alpha; the automap is multiplayer's and read by nothing here" },	//alpha of automap bg -rww
 		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "switch the automap off whatever else asks for it" },

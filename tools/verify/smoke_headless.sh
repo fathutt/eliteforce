@@ -48,7 +48,40 @@ if [ -z "$BUILD" ] || [ ! -d "$BUILD" ]; then
     exit 2
 fi
 
-HERE="$(cd "$(dirname "$0")" && pwd)"
+HERE="${JKX_SMOKE_HERE:-$(cd "$(dirname "$0")" && pwd)}"
+
+# THIS SCRIPT RUNS FROM A COPY OF ITSELF, and the rule it enforces has been
+# broken four times.
+#
+# "While a run is going, no file that run executes is touched" is the oldest
+# rule in CLAUDE.md and the most expensive one to break, because bash reads a
+# script as it goes: a run that starts against one version and finishes against
+# another executes a file that never existed. It does not fail cleanly - it
+# fails as a syntax error a thousand lines from anything, or worse, as half the
+# lanes of a sweep measured against one set of checks and half against another,
+# and a report of failures that are not real. That has cost two sweeps and two
+# single runs.
+#
+# Four breaches say the rule is not enough. A rule that has to be remembered by
+# whoever is editing, at the moment they are thinking about something else, will
+# be broken again - so the file stops being the thing that is executed. It is
+# copied once, at the top, and the copy is what runs; an edit landing a second
+# later changes the original and nothing else.
+#
+# HERE is passed through rather than derived, because the copy does not live
+# beside tools/verify and everything in this file finds its tools relative to
+# HERE. The copy deletes itself on the way out, and TMPDIR rather than a fixed
+# name so two runs never share one.
+if [ -z "${JKX_SMOKE_SELFCOPY:-}" ]; then
+    _self_copy="$( mktemp "${TMPDIR:-/tmp}/jkx-smoke-XXXXXX.sh" )"
+    cp "$0" "$_self_copy"
+    export JKX_SMOKE_SELFCOPY="$_self_copy"
+    export JKX_SMOKE_HERE="$HERE"
+    bash "$_self_copy" "$@"
+    _rc=$?
+    rm -f "$_self_copy"
+    exit "$_rc"
+fi
 ARCH="$(uname -m)"
 
 # Which of the two games. One engine binary runs both and com_game says which -
@@ -240,6 +273,50 @@ fi
 if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_shipsky.bsp" \
         --shader textures/jkx/wide --sky textures/skies/kejim >/dev/null
+fi
+
+# A MAP WITH A SUN IN IT, which this fixture has never had - PBR-37.
+#
+# tr.sunLight is filled by ParseShader from a q3map_sun line and, until today,
+# read by nothing at all: the colour and intensity of every retail map's sun
+# were parsed and dropped. Nothing here could have noticed, because no material
+# in this fixture carries the keyword.
+#
+# The shader file is written into the run rather than shipped, because the sun
+# is GLOBAL STATE - one tr.sunLight for the renderer, set by whichever material
+# with the keyword got parsed - and a fixture that always has a sun would change
+# every lane that draws a model, silently, for a reason none of them mention.
+#
+# It has to be a sky and the map has to use it: shaders are parsed on demand, so
+# a definition nothing references is a definition nobody reads.
+if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/shaders" "$RUN/base/maps" "$RUN/base/models/jkx"
+
+    # 1 0.8 0.6 at intensity 100 from due east, 40 degrees up. Warm, off-axis and
+    # not too bright: a white sun straight overhead would light both halves of a
+    # model equally and the check below would not be able to tell a direction
+    # from a brightness.
+    cat > "$RUN/base/shaders/jkx_sun.shader" <<'SHADER'
+// A sky whose only job is to carry a sun the renderer can parse.
+textures/jkx/sunsky
+{
+	q3map_sun 1 0.8 0.6 100 0 40
+	surfaceparm sky
+	surfaceparm noimpact
+	surfaceparm nolightmap
+	q3map_surfacelight 100
+	{
+		map $whiteimage
+		rgbGen const ( 0.10 0.12 0.20 )
+	}
+}
+SHADER
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_sunroom.bsp" \
+        --shader textures/jkx/wide --sky textures/jkx/sunsky >/dev/null
+
+    python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/sunlit.md3" \
+        --no-seam --frames 1 >/dev/null
 fi
 
 # WHICH DEFINITION OF A MATERIAL WINS WHEN TWO FILES DECLARE THE SAME NAME.
@@ -655,158 +732,16 @@ if [ -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json ] &&
     export VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'
 fi
 
-# AN ORPHAN FROM A KILLED RUN IS NOT A COLLISION.
+# THE DISPLAY IS OWNED, AND THE OWNING LIVES IN ONE FILE.
 #
-# Two lanes wanting one display at the same moment is a real conflict and the
-# check below is right to stop. A server left behind by a run somebody
-# interrupted is not: nothing is attached to it, and the next run of that lane
-# dies in two seconds with a message about somebody else. Three times in one
-# day, and each time the fix was one pkill that nobody could have guessed from
-# the message.
-#
-# So a server on this display with no lane behind it is cleared. "No lane behind
-# it" is decided by the process group: this script starts Xvfb in its own, so an
-# Xvfb whose group leader is gone belonged to a run that is gone.
-# THE OWNER IS A LOCK, NOT A GUESS - and this replaces a guess that was wrong.
-#
-# What used to be here read the process group of the Xvfb it found and cleared
-# the server if that group was gone. That is a heuristic about somebody else's
-# process tree, and the sweep of 30 August is what it cost: smokejo died mid-run
-# with "X connection to :96 broken (explicit kill or server shutdown)", 89 other
-# lanes green, and the lane passed on its own twice afterwards on the same
-# commit. Five lanes are pinned to :96 - smokejo, smokejosave, smokeuiloc,
-# smokewatersoftoff, smokeskyclouds - which was free while lanes ran one after
-# another and stopped being free the day --jobs made twelve of them run at once.
-#
-# There is a second race underneath, and it is Xvfb's own: two servers started
-# on one number within the same instant can both pass its lock-file test, and
-# then one of them leaves and takes the display with it. Neither the pgid guess
-# nor the search below can see that happen, because by then the run has already
-# attached.
-#
-# So the number is OWNED, by a flock held for the life of this run, taken before
-# the server is started. Everything follows from that one fact:
-#
-#   - a number whose lock we cannot take belongs to a LIVE run, so we move on
-#     rather than deciding anything about its server;
-#   - a number whose lock we DID take has no live owner, so an Xvfb still
-#     sitting on it is stale by proof rather than by inference, and clearing it
-#     is safe;
-#   - a run that dies, is killed, or is interrupted releases its lock in the
-#     kernel, so nothing has to be cleaned up by hand and no stale marker can
-#     outlive the machine's uptime.
-#
-# The lock lives on fd 8 and is deliberately never closed: the shell holds it
-# until this script exits, which is exactly as long as the display is in use.
+# Everything about how a number is claimed - the lock, clearing a server whose
+# owner is gone, the search downwards, checking that the server that answers is
+# ours and is the size we asked for - is in xvfb_own.sh, because it used to be
+# in two files and the copy that had not learned the lock got its server killed
+# by the copy that had. See the note at the top of that file; it cost a sweep.
+. "$HERE/xvfb_own.sh"
 
-# AND A NUMBER THAT IS TAKEN IS ANSWERED WITH THE NEXT ONE.
-#
-# Every lane in local.sh names its own display, and the numbers repeat: run one
-# after another they never meet, so thirty lanes sharing a dozen numbers was
-# free. --jobs made "one after another" false. Six lanes of one sweep died in
-# two seconds each with "is another one already using it?" - not a defect in
-# anything they were testing, and indistinguishable from one in the log.
-#
-# Renumbering the lanes would work until somebody adds the thirty-first, and
-# offsetting by shard would work until two sweeps run at once. A display number
-# is not a fact about a lane; it is a free slot, and the way to get one is to
-# ask for it. Search downwards from the number the caller wanted, so the usual
-# case is still the number in the lane's own line and the log still reads the
-# way it always did.
-XVFB_PID=""
-xvfb_base="${DISPLAY_NUM#:}"
-
-# SIXTY IS THE FLOOR, AND IT IS A BORDER RATHER THAN A LIMIT.
-#
-# This machine runs two projects, and the other one uses display numbers of its
-# own. A search that walked down to 10 could reach them, and what that produces
-# is not an error: the run attaches to a server somebody else created, at
-# whatever size that one was made with, and comes back with frames of the right
-# content at the wrong geometry. Every check that asks where something is fails
-# and every check that asks whether it is there passes, which is the most
-# expensive shape a failure can have.
-#
-# The agreed split is JKX :60..:119 and DFX :200..:279. Starting at 99 and
-# walking down forty numbers stays inside ours with room to spare; the floor is
-# what makes that a guarantee rather than an arithmetic coincidence.
-XVFB_SCREEN="${JKX_SMOKE_SCREEN:-1280x720}"
-
-for try in $( seq 0 39 ); do
-    candidate=":$(( xvfb_base - try ))"
-
-    if [ "$(( xvfb_base - try ))" -lt 60 ]; then
-        break
-    fi
-
-    # OWN THE NUMBER FIRST. flock -n fails when a live run holds it, and that is
-    # the whole of "somebody else is on this display" - no process tree is
-    # inspected and nothing of theirs is touched.
-    exec 8>"${TMPDIR:-/tmp}/jkx-display-${candidate#:}.lock"
-    if ! flock -n 8; then
-        exec 8>&-
-        continue
-    fi
-
-    # The lock is ours, so anything still serving this number belongs to a run
-    # that is gone. Now - and only now - clearing it is a fact rather than a
-    # guess.
-    for stale in $( pgrep -f "Xvfb $candidate " 2>/dev/null || true ); do
-        echo "clearing an Xvfb left on $candidate by a run that is gone" >&2
-        kill "$stale" 2>/dev/null || true
-        sleep 1
-    done
-
-    Xvfb "$candidate" -screen 0 "${XVFB_SCREEN}x24" >/dev/null 2>&1 &
-    pid=$!
-    sleep 2
-
-    # Did it actually start? Xvfb exits immediately if the display number is
-    # already taken, and the run would then attach to whatever server is already
-    # there - at whatever size that one was created with. What comes out is a
-    # frame of the right content at the wrong geometry, so the checks that ask
-    # where something is fail and the ones that ask whether it is there pass.
-    # That is a confusing way to lose an afternoon.
-    if ! kill -0 "$pid" 2>/dev/null; then
-        exec 8>&-
-        continue
-    fi
-
-    # AND IT HAS TO BE OUR SERVER, WHICH THE PID ALONE DOES NOT SAY. The other
-    # project measured this and it is worth taking their word with a check
-    # rather than a comment: a run attached to a stranger's server logs exactly
-    # what a correct run logs. Two questions are needed and neither replaces the
-    # other - the pid says our Xvfb is alive, the geometry says the display we
-    # are about to draw on is the one it made.
-    # xdpyinfo is not everywhere - it is not in this project's sandbox - and a
-    # missing tool must not be a failed run. Asked for by name rather than by
-    # exit code, because a command substitution that cannot find its command
-    # returns 127 into an assignment, and under set -e that ends the script with
-    # no output at all. Found exactly that way, in one run.
-    geom=""
-    if command -v xdpyinfo >/dev/null 2>&1; then
-        geom=$( xdpyinfo -display "$candidate" 2>/dev/null \
-                | sed -n 's/^  dimensions: *\([0-9]*x[0-9]*\).*/\1/p' ) || geom=""
-    fi
-    if [ -n "$geom" ] && [ "$geom" != "$XVFB_SCREEN" ]; then
-        echo "$candidate answers at $geom, not the $XVFB_SCREEN we asked for" >&2
-        kill "$pid" 2>/dev/null || true
-        exec 8>&-
-        continue
-    fi
-
-    XVFB_PID="$pid"
-
-    if [ "$candidate" != "$DISPLAY_NUM" ]; then
-        echo "$DISPLAY_NUM was taken, this run is on $candidate" >&2
-        DISPLAY_NUM="$candidate"
-    fi
-    break
-done
-
-if [ -z "$XVFB_PID" ]; then
-    echo "Xvfb did not start on $DISPLAY_NUM or on any display down to :60" >&2
-    exit 2
-fi
+jkx_xvfb_own "$DISPLAY_NUM" "${JKX_SMOKE_SCREEN:-1280x720}" || exit 2
 
 # Sixty frames is enough to be past everything that only happens once, and few
 # enough that a software rasteriser running under the validation layer still
@@ -6077,6 +6012,68 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
     } > "$RUN/base/jkx_shipsky.cfg"
 
     INMAP_STEP+=( +wait 20 +map jkx_shipsky +exec jkx_shipsky.cfg +wait 260
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
+# THE SUN REACHING A MODEL - PBR-37, and the first light in this fixture that
+# comes from the map rather than from a cvar.
+#
+# Its own map, because the sun is parsed off a sky material and the shared room
+# has no sky with a q3map_sun line in it. The room's own light is switched off
+# for these frames, the same way the minimum-light lane does it, so what is left
+# on the model is the sun and nothing else: r_sunLight 0 against 1 is then the
+# whole of the measurement rather than a small part of a large number.
+#
+# TWO VIEWS AND NOT ONE, and that is the half that makes it a check about a SUN.
+# A term that lifts every pixel equally is an ambient, not a light; a sun has a
+# direction, so the same model seen from the east and from the west has to
+# differ. The sun here comes from due east at forty degrees up, which is why the
+# camera takes both.
+if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
+    {
+        echo "set r_fastsky 1"
+        echo "r_dynamiclight 0"
+        echo "r_ambientScale 0"
+        echo "r_directedScale 0"
+        echo "r_entityMinLight 0"
+        # THE MODEL IS SPAWNED AFTER THE CAMERA MOVES, and that cost a run.
+        #
+        # testmodel puts the model where the camera is looking AT THE MOMENT IT
+        # IS SPAWNED, and setviewpos afterwards moves the camera and leaves it
+        # behind. The first version of this lane spawned once and then turned
+        # twice, so both pairs of frames were of an empty room - and an empty
+        # room is exactly as bright with the sun on as with it off, so the check
+        # reported 0.00 and looked like a renderer that ignored the cvar.
+        #
+        # Yaw outside, the setting inside: the pair being compared is then two
+        # frames with the model in the same place, which is what a mean over a
+        # box is entitled to assume.
+        for yaw in 90 270; do
+            echo "setviewpos 0 0 -15 $yaw"
+            echo "wait 20"
+            echo "testmodel models/jkx/sunlit.md3"
+            echo "wait 30"
+
+            for lit in 0 1; do
+                echo "r_sunLight $lit"
+                echo "wait 30"
+                echo "screenshot_tga jkx_sun_${lit}_$yaw"
+                echo "wait 10"
+            done
+
+            echo "testmodel"
+            echo "wait 10"
+        done
+
+        echo "r_sunLight 1"
+        echo "r_ambientScale 0.6"
+        echo "r_directedScale 1"
+        echo "r_dynamiclight 1"
+        echo "set r_fastsky 0"
+        echo "wait 20"
+    } > "$RUN/base/jkx_sun.cfg"
+
+    INMAP_STEP+=( +wait 20 +map jkx_sunroom +exec jkx_sun.cfg +wait 260
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
@@ -11797,12 +11794,21 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # albedo, and the albedo here is white, so it is the ambient term itself.
     # THE ENGINE PRINTS THAT NUMBER in the same run, one line above the frame:
     #
-    #   g2ent 0 ... light calc 0 ambient 51 37 37 directed 240 60 60
+    #   g2ent 0 ... light calc 0 ambient 19 5 5 directed 240 60 60
     #
-    # and the frame, read in light, holds rgb(51, 37, 37) over eleven thousand
-    # pixels. A check whose expected value is printed by the thing it is
-    # checking, in the units it is asked in, is as close to arithmetic as this
-    # gets.
+    # and the frame, read in light, holds rgb(19, 5, 5) over a thousand pixels.
+    # A check whose expected value is printed by the thing it is checking, in
+    # the units it is asked in, is as close to arithmetic as this gets - and it
+    # is what made the last change to this number a one-line edit instead of an
+    # investigation.
+    #
+    # IT WAS 51 37 37, and the difference is exactly 32 in every channel. That
+    # is r_entityMinLight, PBR-47: the flat eighth of full light that
+    # R_SetupEntityLighting added to every entity in the frame under a condition
+    # whose flag had been commented out of its own test. Its default is 0 now, so
+    # the ambient here is what the map actually gives this surface and nothing
+    # else. The engine's own line moved with it, which is the whole reason this
+    # check reads a printed number rather than a chosen one.
     #
     # It used to say 185, 63, 63, and that number was right for a pipeline that
     # wrote unencoded linear bytes into a screenshot. It survived the change to
@@ -11810,7 +11816,7 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # check expects of it; the two have to be in the same units and were not.
     if ! python3 "$HERE/tga_grey_levels.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" --any --light |
-        grep -q 'rgb(51, 37, 37) x[0-9]\{4,\}'; then
+        grep -q 'rgb(19, 5, 5) x[0-9]\{4,\}'; then
         report "the shaded physical surfaces are not ambient times albedo; \
 black here means the NaN in the specular term is back - see the note above"
     fi
@@ -14064,6 +14070,57 @@ $(python3 "$HERE/tga_dominant.py" "$shot" --box 0.3,0.2,0.7,0.8 \
     if [ "$sky_total" -gt 0 ] && [ "$sky_distinct" -ne "$sky_total" ]; then
         report "the four sky headings show $sky_distinct different face(s), not $sky_total - the texture order is wrong"
         printf '%s\n' "$sky_faces" | sed '/^$/d' | sed 's/^/    face: rgb(/;s/$/)/'
+    fi
+fi
+
+# THE SUN REACHING A MODEL - PBR-37, and the first light in this bench that
+# comes from the map rather than from a cvar.
+#
+# tr.sunLight is what a map's q3map_sun line says its sun is: a colour and an
+# intensity. Until today it had no readers anywhere in the tree - parsed,
+# normalised, scaled and dropped - and only the DIRECTION survived, to place a
+# billboard that is off by default and to aim the highlight on water. Outdoor
+# light in this engine was entirely baked.
+#
+# The room's own light is switched off for these frames, so r_sunLight 0 against
+# 1 is the whole of what is being measured rather than a small part of a large
+# number. Measured in light, on the model, with a sun from due east at forty
+# degrees up:
+#
+#   facing the sun    12.84 -> 38.73   +25.89
+#   facing away       12.84 -> 14.47    +1.63
+#
+# TWO VIEWS AND NOT ONE, because one view cannot tell a sun from an ambient. A
+# term that lifts every pixel equally would give the same number from both
+# headings; a sun gives sixteen times more from one than from the other, and
+# that ratio is the assertion. Each side is bounded from above as well as below
+# for the usual reason - a bound in one direction is satisfied by anything large
+# enough, including a term that has stopped being directional and started being
+# a flat add.
+if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
+    SUNSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    SUNBOX=0.42,0.34,0.57,0.66
+
+    for yaw in 90 270; do
+        if [ ! -f "$SUNSHOT/jkx_sun_0_$yaw.tga" ] || [ ! -f "$SUNSHOT/jkx_sun_1_$yaw.tga" ]; then
+            report "the sun pair at yaw $yaw was not photographed"
+        fi
+    done
+
+    if [ -f "$SUNSHOT/jkx_sun_1_90.tga" ] && [ -f "$SUNSHOT/jkx_sun_0_90.tga" ]; then
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sun_1_90.tga" "$SUNSHOT/jkx_sun_0_90.tga" \
+                "$SUNBOX" l --min 18 --max 34 --light; then
+            report "the map's sun does not reach a model from the side it shines on, or reaches it by an amount its q3map_sun line does not say"
+        fi
+    fi
+
+    if [ -f "$SUNSHOT/jkx_sun_1_270.tga" ] && [ -f "$SUNSHOT/jkx_sun_0_270.tga" ]; then
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sun_1_270.tga" "$SUNSHOT/jkx_sun_0_270.tga" \
+                "$SUNBOX" l --min 0.4 --max 6 --light; then
+            report "the sun lights the far side of the model as much as the near side, so what was added is an ambient and not a direction"
+        fi
     fi
 fi
 
