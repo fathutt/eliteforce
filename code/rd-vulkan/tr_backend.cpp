@@ -578,13 +578,21 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 	uint32_t i;
 	size_t size;
 
-	// The header: the light count and its padding, the four numbers that
-	// describe the atlas, the one that moves the lookup off the surface, and
-	// the falloff curve. Four vectors, and it was one - the size is computed
-	// rather than written down because what follows it is an array and an
-	// offset that is short by sixteen bytes reads every light's origin out of
-	// the light before it.
-	size = sizeof(vec4_t) * 4;
+	// THE HEADER, ASKED FOR RATHER THAN COUNTED - and it was counted, and the
+	// count went stale the first time anything was added to it.
+	//
+	// What is uploaded is this header plus as many light entries as there are
+	// lights, so the offset of the array IS the size of the header. Writing
+	// that as "four vectors" was right when there were four; adding the sun's
+	// two made it six, the upload still stopped after four, and the shader read
+	// a sun that had never been sent. Nothing failed - the term simply
+	// evaluated to nothing, on every surface, and a sun fifty times too bright
+	// changed not one pixel.
+	//
+	// offsetof cannot go stale. That is the whole reason to use it here: this
+	// block is edited from the shared header, where a field is added in one
+	// line and its consequences are three files away.
+	size = offsetof( vkUniformLight_t, light );
 
 	// WRITTEN ON BOTH PATHS, and that is the point of it being here.
 	//
@@ -593,6 +601,31 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 	// summed. It used to be two different curves in two files that differed by
 	// more than a factor of forty - see common/attenuation.glsl.
 	uniform.dlight[0] = (float)r_dlightFalloff->integer;
+
+	// THE SUN, ONCE, OUTSIDE THE ARRAY.
+	//
+	// tr.sunLight is what the map's q3map_sun line says: its colour normalised
+	// and multiplied by the intensity token. Over 255 to put it in the units
+	// the shader adds up in - the same divisor the entity path uses through
+	// tr.identityLight, so a model and the wall behind it are lit by one
+	// number.
+	//
+	// w is the flag the shader branches on, and it is nought whenever there is
+	// nothing to add: no map, no sun declared - tr.sunLight is never defaulted,
+	// so a map without the keyword leaves it at zero - or the cvar off.
+	if ( r_sunLightWorld->value > 0.0f && tr.world != NULL
+		&& ( tr.sunLight[0] != 0.0f || tr.sunLight[1] != 0.0f || tr.sunLight[2] != 0.0f ) )
+	{
+		const float scale = r_sunLightWorld->value * ( 1.0f / 255.0f );
+
+		VectorCopy( tr.sunDirection, uniform.sunDirection );
+		uniform.sunDirection[3] = 1.0f;
+
+		uniform.sunColor[0] = tr.sunLight[0] * scale;
+		uniform.sunColor[1] = tr.sunLight[1] * scale;
+		uniform.sunColor[2] = tr.sunLight[2] * scale;
+	}
+
 
 	if ( vk.useGPUDLight )
 	{

@@ -484,6 +484,26 @@ STRUCT (
 	    // other: one number, one home, and both paths take it from the same
 	    // place. That is the whole point of the file it feeds.
 	    VEC4				( dlight )
+
+	    // THE SUN, WHICH IS NOT IN THE ARRAY AND CANNOT BE.
+	    //
+	    // Every entry of light[] is an origin and a radius, and the loop that
+	    // reads them early-outs on distance. A sun has neither: it is a
+	    // direction that reaches everything, so it is one term outside the
+	    // loop with no falloff and no cutoff, and it needs its own two vectors
+	    // rather than a flag on an entry that would then have to mean
+	    // something different in four places.
+	    //
+	    // xyz points TOWARDS the sun, the same convention tr.sunDirection uses
+	    // and the same one the entity path takes. w is nought when there is no
+	    // sun to add - either the map declared none, or r_sunLightWorld is off -
+	    // and one when there is, so the shader has a single thing to branch on.
+	    VEC4				( sunDirection )
+
+	    // The radiance, already scaled: q3map_sun's colour normalised, times
+	    // its intensity token, times r_sunLightWorld, over 255 - so it arrives
+	    // in the same units as everything else the shader adds up. w spare.
+	    VEC4				( sunColor )
 	    LIGHT_ENTRY_T		( light[64] )
     , vkUniformLight_t )
 

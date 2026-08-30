@@ -221,6 +221,42 @@
 				outColor += light.color * M_PI * reflectance * attenuation * NL * shadow;
 			}
 
+			// THE SUN, WHICH IS THE SAME ARITHMETIC WITH TWO TERMS TAKEN OUT.
+			//
+			// A light at infinity has no origin and no falloff, so the two
+			// things the loop above spends most of its lines on - the distance
+			// and the attenuation - simply are not there. What is left is the
+			// direction, the BRDF and NdotL.
+			//
+			// Outside the loop and not an entry in it, because every entry is an
+			// origin and a radius and the loop early-outs on distance: a sun
+			// smuggled in as an entry would have to be excused from both tests,
+			// in four places, and each of those is a place to get it wrong.
+			//
+			// The multiply by pi is the same one the loop does and for the same
+			// reason: this BRDF is normalised, so every light feeding it has to
+			// be in the same units as the static light gen_frag multiplies by pi.
+			//
+			// NO SHADOW YET, and that is the honest state of it rather than an
+			// oversight: the sun's cascades are the next piece. Until they
+			// exist, this lights the inside of a building through its roof - so
+			// r_sunLightWorld is a multiplier and not a switch, and the map's
+			// lightmap still holds the shadows q3map2 baked.
+			if ( u_lights.sunDirection.w > 0.0 )
+			{
+				vec3  L  = normalize( u_lights.sunDirection.xyz );
+				vec3  H  = normalize( L + E );
+				float NL = clamp( dot( N, L ), 0.0, 1.0 );
+				float LH = clamp( dot( L, H ), 0.0, 1.0 );
+				float NH = clamp( dot( N, H ), 0.0, 1.0 );
+				float VH = clamp( dot( E, H ), 0.0, 1.0 );
+
+				vec3 reflectance = diffuse
+					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness );
+
+				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL;
+			}
+
 			return outColor;
 		}
 	#endif

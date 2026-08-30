@@ -312,8 +312,16 @@ textures/jkx/sunsky
 }
 SHADER
 
+    # A FLOOR THAT CAN BE LIT AT ALL, which the shared room's is not: it is
+    # "map $whiteimage", FindLightingStage skips it, and a surface with no
+    # lighting stage never reaches the shader where a light of any kind is
+    # added. The first version of this lane used the shared floor and reported
+    # that a sun fifty times too bright changed nothing - correctly, because
+    # nothing it lit was in the picture.
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_sunroom.bsp" \
-        --shader textures/jkx/wide --sky textures/jkx/sunsky >/dev/null
+        --shader jkx/lit_floor --sky textures/jkx/sunsky >/dev/null
 
     python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/sunlit.md3" \
         --no-seam --frames 1 >/dev/null
@@ -6141,9 +6149,44 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
             echo "wait 10"
         done
 
-        echo "r_sunLight 1"
+        # AND THE SAME SUN ON THE WORLD, which is a different code path
+        # entirely and so gets its own pair rather than being read off the
+        # frames above. The model is lit on the CPU, once, in
+        # R_SetupEntityLighting; a world surface is lit per pixel in the
+        # material shader, from a different uniform, through a different cvar.
+        # Two mechanisms with one name between them is exactly the shape that
+        # gets half-implemented and reported as done.
+        #
+        # testmodel is gone by this point, so what can move in these two frames
+        # is the floor and the walls and nothing else.
         echo "r_ambientScale 0.6"
         echo "r_directedScale 1"
+        echo "setviewpos 0 0 -15 90"
+        echo "r_sunLightWorld 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunworld_0"
+        echo "wait 10"
+        echo "r_sunLightWorld 1"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunworld_1"
+        echo "wait 10"
+
+        # AND A THIRD AT FOUR TIMES, which is the frame that separates "the sun
+        # term runs" from "something else in this scene got brighter".
+        #
+        # A pair can only say the frame changed when the cvar changed. Four
+        # times the multiplier has to arrive as four times the light, and it
+        # does - 14.18 and 56.00 against the same dark frame, measured - which
+        # nothing but this term multiplies. It is checked in light units and not
+        # in levels, because the tone curve is what makes 4x look like 1.9x on
+        # screen; see tga_mean_delta --light.
+        echo "r_sunLightWorld 4"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunworld_4"
+        echo "wait 10"
+
+        echo "r_sunLight 1"
+        echo "r_sunLightWorld 1"
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
@@ -14229,6 +14272,77 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
                 "$SUNSHOT/jkx_sun_1_90.tga" "$SUNSHOT/jkx_sun_0_90.tga" \
                 "$SUNBOX" l --min 18 --max 34 --light; then
             report "the map's sun does not reach a model from the side it shines on, or reaches it by an amount its q3map_sun line does not say"
+        fi
+    fi
+
+    # THE SUN ON THE WORLD - four claims, and each of the last three exists
+    # because the first one on its own has been passed by a bug.
+    #
+    # The first version of this measured nothing at all and said so honestly,
+    # and the fault was not in the renderer: the run directory carried a
+    # shaders.pak compiled three hours before the shader was written, so the
+    # SPIR-V being executed had no sun term in it to run. Copying the engine
+    # and leaving the compiled shaders behind is a mistake that produces a
+    # clean, confident zero. It is why FLOOR below is not enough by itself -
+    # a zero and a wrong number look the same until something says what the
+    # number should be.
+    SUNW_FLOOR=0.30,0.80,0.70,0.95
+    SUNW_SKY=0.10,0.05,0.90,0.40
+
+    for f in 0 1 4; do
+        [ -f "$SUNSHOT/jkx_sunworld_$f.tga" ] \
+            || report "the sun on the world was not photographed at r_sunLightWorld $f"
+    done
+
+    if [ -f "$SUNSHOT/jkx_sunworld_1.tga" ] && [ -f "$SUNSHOT/jkx_sunworld_0.tga" ]; then
+        # ONE: it reaches the floor at all. Measured 14.18.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunworld_1.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                "$SUNW_FLOOR" l --min 8 --max 22 --light; then
+            report "the map's sun does not light a world surface, or lights it by an amount its q3map_sun line does not say"
+        fi
+
+        # TWO: IT IS THE MAP'S COLOUR AND NOT A GREY.
+        #
+        # The fixture's line is "q3map_sun 1 0.8 0.6", so what arrives has to
+        # arrive warm in that proportion. Measured on the floor: r 17.27,
+        # g 13.65, b 10.30 - which is 1 : 0.79 : 0.60 against the line's
+        # 1 : 0.8 : 0.6. An ambient term, a wrongly-normalised colour and a
+        # white sun all pass claim one and fail here.
+        for pair in "r:14:21" "g:11:17" "b:8:13"; do
+            ch=${pair%%:*}; rest=${pair#*:}
+            if ! python3 "$HERE/tga_mean_delta.py" \
+                    "$SUNSHOT/jkx_sunworld_1.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                    "$SUNW_FLOOR" "$ch" --min "${rest%%:*}" --max "${rest#*:}" --light; then
+                report "the sun's $ch on the world is not the proportion the map's q3map_sun line asks for"
+            fi
+        done
+
+        # THREE: NOTHING ELSE IN THE FRAME MOVED.
+        #
+        # The top of this frame is sky and the wall the sun is behind, and
+        # neither can take a directional light from where the sun is. Measured
+        # 0.00, to two decimals, in every channel. Anything global - an
+        # exposure that shifted, an ambient added to everything, a tone curve
+        # rebuilt - lands here and nowhere else does it show up as itself.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunworld_1.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                "$SUNW_SKY" l --min -0.6 --max 0.6 --light; then
+            report "r_sunLightWorld changed the part of the frame no directional light from that sun can reach, so what it added is not a direction"
+        fi
+    fi
+
+    if [ -f "$SUNSHOT/jkx_sunworld_4.tga" ] && [ -f "$SUNSHOT/jkx_sunworld_0.tga" ]; then
+        # FOUR: FOUR TIMES THE CVAR IS FOUR TIMES THE LIGHT.
+        #
+        # 14.18 at one and 56.00 at four, in light units: 3.95x, and the bar
+        # below is that ratio with room either side. A clamp, a saturated
+        # surface or a term that ran once and cached would all sit at claim one
+        # and miss this.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$SUNSHOT/jkx_sunworld_4.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                "$SUNW_FLOOR" l --min 40 --max 76 --light; then
+            report "the sun on the world does not scale with r_sunLightWorld the way a multiplier has to"
         fi
     fi
 

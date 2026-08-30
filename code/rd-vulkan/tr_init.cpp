@@ -193,6 +193,7 @@ cvar_t	*r_ambientScale;
 cvar_t	*r_directedScale;
 cvar_t	*r_entityMinLight;
 cvar_t	*r_sunLight;
+cvar_t	*r_sunLightWorld;
 cvar_t	*r_debugLight;
 cvar_t	*r_debugView;
 cvar_t	*r_skyCubemap;
@@ -1472,6 +1473,27 @@ void R_Register( void )
 		// been evaluated. 0 is what this renderer did until today.
 		{ &r_sunLight, "r_sunLight", "1", CVAR_ARCHIVE_ND,
 			"how much of the map's own sun reaches models; 0 is the old behaviour, where it reached nothing" },
+
+		// THE SAME SUN, ON THE WORLD - PBR-37, second piece.
+		//
+		// Separate from r_sunLight above because the two are not the same
+		// question. A model is not lightmapped, so giving it the sun restores a
+		// term the bake destroyed and nothing else. A world surface HAS the sun
+		// in its lightmap already, clipped, and adding it again counts it twice
+		// - once at whatever q3map2 managed to fit and once at full range.
+		//
+		// It is on by default anyway, and the reason is the rule rather than an
+		// argument that double counting is correct: a switch nobody remembers
+		// to turn on has not been evaluated. What it buys, and what the eye has
+		// to judge, is that outdoor light becomes a live quantity with a
+		// direction instead of a byte fixed at bake time - which is the thing
+		// shadows and glare both need and neither can have while the sun is
+		// only in the lightmap. Set it to 0 for the old picture.
+		//
+		// The number is a multiplier, so a map whose q3map_sun intensity was
+		// chosen for a bake can be brought down without touching the map.
+		{ &r_sunLightWorld, "r_sunLightWorld", "1", CVAR_ARCHIVE_ND,
+			"how much of the map's own sun is added to world surfaces at runtime; the lightmap already holds a clipped copy of it" },
 		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "draw the automap, which is multiplayer's and here for debugging" },	//automap renderside toggle for debugging -rww
 		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "switch the automap off whatever else asks for it" },
 		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "fill the screen with every texture currently loaded" },
