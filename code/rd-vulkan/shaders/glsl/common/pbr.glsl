@@ -126,6 +126,67 @@
 			vec3 outColor = vec3(0.0);
 			vec3 position = viewOrigin - viewDir;
 
+			// THE SUN, WHICH IS THE SAME ARITHMETIC WITH TWO TERMS TAKEN OUT.
+			//
+			// A light at infinity has no origin and no falloff, so the two
+			// things the loop below spends most of its lines on - the distance
+			// and the attenuation - simply are not there. What is left is the
+			// direction, the BRDF and NdotL.
+			//
+			// Outside the loop and not an entry in it, because every entry is an
+			// origin and a radius and the loop early-outs on distance: a sun
+			// smuggled in as an entry would have to be excused from both tests,
+			// in four places, and each of those is a place to get it wrong.
+			//
+			// BEFORE THE LOOP AND NOT AFTER IT, AND THAT IS NOT A PREFERENCE.
+			//
+			// This block sat after the loop for one commit and it crashed the
+			// bench: SIGSEGV inside JIT-generated code on lavapipe's rasteriser
+			// thread, every time, on the one lane that runs at four samples per
+			// pixel. Four experiments narrowed it, and the answer is not any of
+			// the things it looked like:
+			//
+			//   the sun switched off      still crashed - the branch is not taken
+			//   CalcSpecular removed      still crashed - it is not the size
+			//   old UBO members only      still crashed - it is not the layout
+			//   the block moved up here   green
+			//
+			// spirv-val passes all 758 modules this build produces, so what is
+			// being handed to the driver is well-formed; what miscompiles is a
+			// conditional block placed after a dynamic loop that carries
+			// "continue", in the multisampled fragment path of a software
+			// rasteriser. Two additions into the same accumulator commute, so
+			// moving one above the other changes no pixel - which is exactly
+			// why this is an acceptable thing to do about a defect in somebody
+			// else's compiler.
+			//
+			// Do not tidy it back down. smokemsaa is the check, and it has been
+			// seen to fail: it is what found this.
+			//
+			// The multiply by pi is the same one the loop does and for the same
+			// reason: this BRDF is normalised, so every light feeding it has to
+			// be in the same units as the static light gen_frag multiplies by pi.
+			//
+			// NO SHADOW YET, and that is the honest state of it rather than an
+			// oversight: the sun's cascades are the next piece. Until they
+			// exist, this lights the inside of a building through its roof - so
+			// r_sunLightWorld is a multiplier and not a switch, and the map's
+			// lightmap still holds the shadows q3map2 baked.
+			if ( u_lights.sunDirection.w > 0.0 )
+			{
+				vec3  L  = normalize( u_lights.sunDirection.xyz );
+				vec3  H  = normalize( L + E );
+				float NL = clamp( dot( N, L ), 0.0, 1.0 );
+				float LH = clamp( dot( L, H ), 0.0, 1.0 );
+				float NH = clamp( dot( N, H ), 0.0, 1.0 );
+				float VH = clamp( dot( E, H ), 0.0, 1.0 );
+
+				vec3 reflectance = diffuse
+					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness );
+
+				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL;
+			}
+
 			for ( int i = 0; i < u_lights.num_lights; i++ )
 			{
 				#if 0
@@ -219,42 +280,6 @@
 				// light is a third of the brightness of a static one of the
 				// same colour, on the same surface, in the same frame.
 				outColor += light.color * M_PI * reflectance * attenuation * NL * shadow;
-			}
-
-			// THE SUN, WHICH IS THE SAME ARITHMETIC WITH TWO TERMS TAKEN OUT.
-			//
-			// A light at infinity has no origin and no falloff, so the two
-			// things the loop above spends most of its lines on - the distance
-			// and the attenuation - simply are not there. What is left is the
-			// direction, the BRDF and NdotL.
-			//
-			// Outside the loop and not an entry in it, because every entry is an
-			// origin and a radius and the loop early-outs on distance: a sun
-			// smuggled in as an entry would have to be excused from both tests,
-			// in four places, and each of those is a place to get it wrong.
-			//
-			// The multiply by pi is the same one the loop does and for the same
-			// reason: this BRDF is normalised, so every light feeding it has to
-			// be in the same units as the static light gen_frag multiplies by pi.
-			//
-			// NO SHADOW YET, and that is the honest state of it rather than an
-			// oversight: the sun's cascades are the next piece. Until they
-			// exist, this lights the inside of a building through its roof - so
-			// r_sunLightWorld is a multiplier and not a switch, and the map's
-			// lightmap still holds the shadows q3map2 baked.
-			if ( u_lights.sunDirection.w > 0.0 )
-			{
-				vec3  L  = normalize( u_lights.sunDirection.xyz );
-				vec3  H  = normalize( L + E );
-				float NL = clamp( dot( N, L ), 0.0, 1.0 );
-				float LH = clamp( dot( L, H ), 0.0, 1.0 );
-				float NH = clamp( dot( N, H ), 0.0, 1.0 );
-				float VH = clamp( dot( E, H ), 0.0, 1.0 );
-
-				vec3 reflectance = diffuse
-					+ CalcSpecular( specular, NH, NL, NE, LH, VH, roughness );
-
-				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL;
 			}
 
 			return outColor;
