@@ -960,7 +960,7 @@ static int G2_ComputeLOD( trRefEntity_t *ent, const model_t *currentModel, int l
 		//	projectedRadius = 1.0f;
 
 		if (projectedRadius != 0) {
-			lodscale = (r_lodscale->value + r_autolodscalevalue->value);
+			lodscale = r_lodscale->value;
 			if (lodscale > 20) 
 				lodscale = 20;
 			else if (lodscale < 0) 
@@ -983,7 +983,7 @@ static int G2_ComputeLOD( trRefEntity_t *ent, const model_t *currentModel, int l
 	// the actual bound box size
 	if ( projectedRadius != 0 )	
  	{
- 		lodscale = (r_lodscale->value+r_autolodscalevalue->value);
+ 		lodscale = r_lodscale->value;
  		if ( lodscale > 20 ) 
 		{
 			lodscale = 20;	 

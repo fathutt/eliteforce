@@ -220,7 +220,7 @@ int R_ComputeLOD( trRefEntity_t *ent ) {
 
 		if ( ( projectedRadius = ProjectRadius( radius, ent->e.origin ) ) != 0 )
 		{
-			lodscale = (r_lodscale->value+r_autolodscalevalue->value);
+			lodscale = r_lodscale->value;
 			if ( lodscale > 20 )
 			{
 				lodscale = 20;

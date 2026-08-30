@@ -1285,7 +1285,6 @@ extern cvar_t	*broadsword_kickbones;
 extern cvar_t	*broadsword_kickorigin;
 extern cvar_t	*broadsword_dontstopanim;
 extern cvar_t	*broadsword_waitforshot;
-extern cvar_t	*broadsword_playflop;
 
 extern cvar_t	*broadsword_effcorr;
 
@@ -1293,8 +1292,6 @@ extern cvar_t	*broadsword_ragtobase;
 
 extern cvar_t	*broadsword_dircap;
 
-extern cvar_t	*broadsword_extra1;
-extern cvar_t	*broadsword_extra2;
 
 #define RAG_PCJ						(0x00001)
 #define RAG_PCJ_POST_MULT			(0x00002)	// has the pcj flag as well
