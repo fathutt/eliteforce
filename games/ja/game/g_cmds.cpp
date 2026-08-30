@@ -768,8 +768,20 @@ void Cmd_SetViewpos_f( gentity_t *ent ) {
 		gi.SendServerCommand( ent-g_entities, va("print \"Cheats are not enabled on this server.\n\""));
 		return;
 	}
-	if ( gi.argc() != 5 ) {
-		gi.SendServerCommand( ent-g_entities, va("print \"usage: setviewpos x y z yaw\n\""));
+	// AND AN OPTIONAL PITCH, which this could not say and the bench needed.
+	//
+	// Four arguments put the camera somewhere and turn it; there was no way at
+	// all to make it look UP or DOWN, because angles is cleared and only YAW is
+	// read. That is fine for walking around a map and it means the headless
+	// bench cannot photograph anything above the horizon - which is the sky,
+	// and everything the sky carries. The map's own sun sits forty degrees up
+	// in the fixture and was simply off the top of every frame.
+	//
+	// Optional, so every existing caller keeps working unchanged. Negative is
+	// up, which is the engine's convention throughout and not one this command
+	// gets to have an opinion about.
+	if ( gi.argc() != 5 && gi.argc() != 6 ) {
+		gi.SendServerCommand( ent-g_entities, va("print \"usage: setviewpos x y z yaw [pitch]\n\""));
 		return;
 	}
 
@@ -780,6 +792,10 @@ void Cmd_SetViewpos_f( gentity_t *ent ) {
 	origin[2] -= 25;	//acount for eye height from viewpos cmd
 
 	angles[YAW] = atof( gi.argv( 4 ) );
+
+	if ( gi.argc() == 6 ) {
+		angles[PITCH] = atof( gi.argv( 5 ) );
+	}
 
 	TeleportPlayer( ent, origin, angles );
 }

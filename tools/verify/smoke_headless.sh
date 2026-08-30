@@ -297,7 +297,18 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     # model equally and the check below would not be able to tell a direction
     # from a brightness.
     cat > "$RUN/base/shaders/jkx_sun.shader" <<'SHADER'
-// A sky whose only job is to carry a sun the renderer can parse.
+// A sky that carries a sun the renderer can parse - and that is A REAL SKY.
+//
+// It was surfaceparm sky and a flat stage, which is not a sky: that keyword is
+// a hint to the compiler about contents, and what makes the renderer treat a
+// surface as sky is skyParms. Without it RB_StageIteratorSky never runs, so
+// backEnd.skyRenderedThisView is never set - and RB_DrawSun refuses to draw a
+// sun where no sky was drawn, which is the correct rule and meant the disc
+// could not be photographed on this map at all.
+//
+// The box is the shared one the other sky lanes use, so the images already
+// exist and this adds no art. 512 is the cloud height vanilla uses; "-" says
+// there is no inner box.
 textures/jkx/sunsky
 {
 	q3map_sun 1 0.8 0.6 100 0 40
@@ -305,10 +316,7 @@ textures/jkx/sunsky
 	surfaceparm noimpact
 	surfaceparm nolightmap
 	q3map_surfacelight 100
-	{
-		map $whiteimage
-		rgbGen const ( 0.10 0.12 0.20 )
-	}
+	skyParms textures/jkx/sky 512 -
 }
 SHADER
 
@@ -6263,6 +6271,36 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "r_sunLightWorld 0"
         echo "wait 40"
         echo "screenshot_tga jkx_sunshade_nosun"
+        echo "wait 10"
+
+        # AND A PAIR THAT LOOKS UP, which this bench could not do at all.
+        #
+        # setviewpos took four arguments - a position and a yaw - and cleared
+        # the rest of the angles, so every frame this project has ever
+        # photographed was level with the horizon. Everything above it was out
+        # of reach: the sky, what the sky carries, and the sun the two commits
+        # before this one spent their time on.
+        #
+        # It takes an optional fifth now. Negative is up, which is the engine's
+        # convention everywhere else and not one this command gets an opinion
+        # about. Forty degrees, because that is the elevation the fixture's
+        # q3map_sun line names, so the pair is level-with-the-horizon against
+        # pointed-at-the-sun.
+        # THE SKY TURNED ON FOR THESE TWO, and the bench runs with it off.
+        #
+        # r_fastsky 1 is in SET_STEP for every lane: a black sky is what makes
+        # the ordinary measurements about the floor rather than about a
+        # backdrop. It also means "the camera can look up" cannot be shown -
+        # what is above the horizon would be black either way, and a pair of
+        # black frames proves nothing about where the camera pointed.
+        echo "set r_fastsky 0"
+        echo "setviewpos 0 0 -15 0"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunlevel"
+        echo "wait 10"
+        echo "setviewpos 0 0 -15 0 -40"
+        echo "wait 40"
+        echo "screenshot_tga jkx_sunup"
         echo "wait 10"
 
         echo "r_sunLight 1"
@@ -14529,6 +14567,45 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         if [ "$off" -ne 0 ]; then
             report "the corner still shows a shadow atlas with the sun switched off, so the cascades outlived the light that asked for them"
         fi
+    fi
+
+    # THE CAMERA CAN LOOK UP, WHICH IT COULD NOT DO BEFORE.
+    #
+    # setviewpos took a position and a yaw and cleared every other angle, so
+    # every frame this bench has taken in its life has been level with the
+    # horizon and nothing above it could be photographed at all. It takes an
+    # optional pitch now, and this is the pair that says so.
+    #
+    # WHERE THE SKY IS, rather than what colour it is. The fixture's side face
+    # is one flat colour and it is above the horizon: level with the horizon its
+    # centre of mass sits in the upper half of the frame, and pitched forty
+    # degrees up it sits in the LOWER half, because looking up pushes the
+    # horizon down. Measured 0.342 and 0.755.
+    #
+    # A colour check alone could not say this - the same face is in both frames
+    # and is the same colour in both. What moves is where it is.
+    if [ -f "$SUNSHOT/jkx_sunlevel.tga" ] && [ -f "$SUNSHOT/jkx_sunup.tga" ]; then
+        if ! python3 "$HERE/tga_dominant.py" "$SUNSHOT/jkx_sunlevel.tga" \
+                --min-share 0.35 --centre 0.0,0.0,1.0,0.45; then
+            report "level with the horizon the sky is not above the middle of the frame, so this pair is not measuring what it says"
+        fi
+
+        if ! python3 "$HERE/tga_dominant.py" "$SUNSHOT/jkx_sunup.tga" \
+                --min-share 0.25 --centre 0.0,0.60,1.0,1.0; then
+            report "setviewpos was given a pitch and the sky did not move down the frame, so the camera did not look up"
+        fi
+
+        # AND THE TWO FRAMES ARE NOT THE SAME PICTURE. Measured 741644 pixels
+        # of 921600. Without this, both checks above could be satisfied by a
+        # renderer that ignored the pitch and a fixture whose sky happened to
+        # straddle the middle.
+        if ! python3 "$HERE/tga_diff_where.py" \
+                "$SUNSHOT/jkx_sunlevel.tga" "$SUNSHOT/jkx_sunup.tga" \
+                0.0,0.0,1.0,1.0 400000 --threshold 20; then
+            report "the frame taken with a pitch is nearly the frame taken without one"
+        fi
+    else
+        report "the pair that looks up was not photographed"
     fi
 
     # THE SUN'S SHADOW ON THE FLOOR - PBR-43.
