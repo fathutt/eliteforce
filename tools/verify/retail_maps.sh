@@ -92,12 +92,14 @@ echo "assembling $BUILD into $DIST"
 python3 "$ROOT/tools/package/assemble.py" --build "$BUILD" --out "$DIST" --quiet >/dev/null || {
     echo "assemble failed" >&2; exit 2; }
 
-DISPLAY_NUM="${JKX_RETAIL_DISPLAY:-:97}"
-if ! pgrep -f "Xvfb $DISPLAY_NUM " >/dev/null 2>&1; then
-    Xvfb "$DISPLAY_NUM" -screen 0 1280x720x24 >/dev/null 2>&1 &
-    XVFB_PID=$!
-    sleep 2
-fi
+# The display is owned rather than guessed at - see xvfb_own.sh, and the sweep
+# it cost when this arithmetic lived in more than one file. This one used to
+# check whether a server was already there and reuse it, which is the same
+# mistake in a friendlier shape: a server somebody else made is a server
+# somebody else can take away, at a size nobody here chose.
+. "$HERE/xvfb_own.sh"
+
+jkx_xvfb_own "${JKX_RETAIL_DISPLAY:-:97}" "1280x720" || exit 2
 
 fail=0
 printf '%-11s %-4s %-8s %s\n' map exit loaded "what the log said"

@@ -129,18 +129,13 @@ done
     echo "quit"
 } > "$RUN/base/jkx_retail.cfg"
 
-for pid in $( pgrep -f "Xvfb $DISPLAY_NUM " 2>/dev/null || true ); do
-    pgid=$( ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ' )
-    if [ -n "$pgid" ] && ! kill -0 "-$pgid" 2>/dev/null; then
-        kill "$pid" 2>/dev/null || true
-        sleep 1
-    fi
-done
+# The display is owned rather than guessed at - see xvfb_own.sh, and the sweep
+# it cost when this arithmetic lived in more than one file.
+. "$HERE/xvfb_own.sh"
 
-Xvfb "$DISPLAY_NUM" -screen 0 1280x720x24 >/dev/null 2>&1 &
-XVFB=$!
+jkx_xvfb_own "$DISPLAY_NUM" "1280x720" || exit 2
+XVFB="$XVFB_PID"
 trap 'kill $XVFB 2>/dev/null; [ "${JKX_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
-sleep 2
 
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$RUN/xdg" \

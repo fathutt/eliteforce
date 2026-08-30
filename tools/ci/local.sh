@@ -94,7 +94,35 @@
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+ROOT="${JKX_LOCAL_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+
+# THIS SCRIPT RUNS FROM A COPY OF ITSELF, for the same reason
+# tools/verify/smoke_headless.sh does and with more at stake.
+#
+# "While a run is going, no file that run executes is touched" is the oldest
+# rule in CLAUDE.md, and bash reads a script as it goes - so a run that starts
+# against one version and finishes against another executes a file that never
+# existed. This one is the worst case of that: a sweep lives for the better part
+# of an hour and dispatches every lane, so an edit landing in the middle of one
+# does not fail cleanly, it splits the report - half the lanes measured against
+# one set of stages and half against another, and a list of failures that are
+# not real. Two sweeps have been lost that way.
+#
+# Four breaches of the rule say the rule is not enough: it has to be remembered
+# by whoever is editing, at the moment they are thinking about something else.
+# So the file stops being the thing that is executed. ROOT is passed through
+# rather than derived, because the copy does not live under tools/ci and every
+# path in here hangs off it.
+if [ -z "${JKX_LOCAL_SELFCOPY:-}" ]; then
+    _self_copy="$( mktemp "${TMPDIR:-/tmp}/jkx-local-XXXXXX.sh" )"
+    cp "$0" "$_self_copy"
+    export JKX_LOCAL_SELFCOPY="$_self_copy"
+    export JKX_LOCAL_ROOT="$ROOT"
+    bash "$_self_copy" "$@"
+    _rc=$?
+    rm -f "$_self_copy"
+    exit "$_rc"
+fi
 BUILD_ROOT="${JKX_LOCAL_BUILD_ROOT:-/tmp/jkx-local}"
 JOBS="${JOBS:-$(nproc)}"
 
