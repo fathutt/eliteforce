@@ -667,15 +667,37 @@ fi
 # So a server on this display with no lane behind it is cleared. "No lane behind
 # it" is decided by the process group: this script starts Xvfb in its own, so an
 # Xvfb whose group leader is gone belonged to a run that is gone.
-for pid in $( pgrep -f "Xvfb $DISPLAY_NUM " 2>/dev/null || true ); do
-    pgid=$( ps -o pgid= -p "$pid" 2>/dev/null | tr -d ' ' )
-
-    if [ -n "$pgid" ] && ! kill -0 "-$pgid" 2>/dev/null; then
-        echo "clearing an Xvfb left on $DISPLAY_NUM by a run that is gone" >&2
-        kill "$pid" 2>/dev/null || true
-        sleep 1
-    fi
-done
+# THE OWNER IS A LOCK, NOT A GUESS - and this replaces a guess that was wrong.
+#
+# What used to be here read the process group of the Xvfb it found and cleared
+# the server if that group was gone. That is a heuristic about somebody else's
+# process tree, and the sweep of 30 August is what it cost: smokejo died mid-run
+# with "X connection to :96 broken (explicit kill or server shutdown)", 89 other
+# lanes green, and the lane passed on its own twice afterwards on the same
+# commit. Five lanes are pinned to :96 - smokejo, smokejosave, smokeuiloc,
+# smokewatersoftoff, smokeskyclouds - which was free while lanes ran one after
+# another and stopped being free the day --jobs made twelve of them run at once.
+#
+# There is a second race underneath, and it is Xvfb's own: two servers started
+# on one number within the same instant can both pass its lock-file test, and
+# then one of them leaves and takes the display with it. Neither the pgid guess
+# nor the search below can see that happen, because by then the run has already
+# attached.
+#
+# So the number is OWNED, by a flock held for the life of this run, taken before
+# the server is started. Everything follows from that one fact:
+#
+#   - a number whose lock we cannot take belongs to a LIVE run, so we move on
+#     rather than deciding anything about its server;
+#   - a number whose lock we DID take has no live owner, so an Xvfb still
+#     sitting on it is stale by proof rather than by inference, and clearing it
+#     is safe;
+#   - a run that dies, is killed, or is interrupted releases its lock in the
+#     kernel, so nothing has to be cleaned up by hand and no stale marker can
+#     outlive the machine's uptime.
+#
+# The lock lives on fd 8 and is deliberately never closed: the shell holds it
+# until this script exits, which is exactly as long as the display is in use.
 
 # AND A NUMBER THAT IS TAKEN IS ANSWERED WITH THE NEXT ONE.
 #
@@ -707,6 +729,8 @@ xvfb_base="${DISPLAY_NUM#:}"
 # The agreed split is JKX :60..:119 and DFX :200..:279. Starting at 99 and
 # walking down forty numbers stays inside ours with room to spare; the floor is
 # what makes that a guarantee rather than an arithmetic coincidence.
+XVFB_SCREEN="${JKX_SMOKE_SCREEN:-1280x720}"
+
 for try in $( seq 0 39 ); do
     candidate=":$(( xvfb_base - try ))"
 
@@ -714,7 +738,25 @@ for try in $( seq 0 39 ); do
         break
     fi
 
-    Xvfb "$candidate" -screen 0 ${JKX_SMOKE_SCREEN:-1280x720}x24 >/dev/null 2>&1 &
+    # OWN THE NUMBER FIRST. flock -n fails when a live run holds it, and that is
+    # the whole of "somebody else is on this display" - no process tree is
+    # inspected and nothing of theirs is touched.
+    exec 8>"${TMPDIR:-/tmp}/jkx-display-${candidate#:}.lock"
+    if ! flock -n 8; then
+        exec 8>&-
+        continue
+    fi
+
+    # The lock is ours, so anything still serving this number belongs to a run
+    # that is gone. Now - and only now - clearing it is a fact rather than a
+    # guess.
+    for stale in $( pgrep -f "Xvfb $candidate " 2>/dev/null || true ); do
+        echo "clearing an Xvfb left on $candidate by a run that is gone" >&2
+        kill "$stale" 2>/dev/null || true
+        sleep 1
+    done
+
+    Xvfb "$candidate" -screen 0 "${XVFB_SCREEN}x24" >/dev/null 2>&1 &
     pid=$!
     sleep 2
 
@@ -724,15 +766,41 @@ for try in $( seq 0 39 ); do
     # frame of the right content at the wrong geometry, so the checks that ask
     # where something is fail and the ones that ask whether it is there pass.
     # That is a confusing way to lose an afternoon.
-    if kill -0 "$pid" 2>/dev/null; then
-        XVFB_PID="$pid"
-
-        if [ "$candidate" != "$DISPLAY_NUM" ]; then
-            echo "$DISPLAY_NUM was taken, this run is on $candidate" >&2
-            DISPLAY_NUM="$candidate"
-        fi
-        break
+    if ! kill -0 "$pid" 2>/dev/null; then
+        exec 8>&-
+        continue
     fi
+
+    # AND IT HAS TO BE OUR SERVER, WHICH THE PID ALONE DOES NOT SAY. The other
+    # project measured this and it is worth taking their word with a check
+    # rather than a comment: a run attached to a stranger's server logs exactly
+    # what a correct run logs. Two questions are needed and neither replaces the
+    # other - the pid says our Xvfb is alive, the geometry says the display we
+    # are about to draw on is the one it made.
+    # xdpyinfo is not everywhere - it is not in this project's sandbox - and a
+    # missing tool must not be a failed run. Asked for by name rather than by
+    # exit code, because a command substitution that cannot find its command
+    # returns 127 into an assignment, and under set -e that ends the script with
+    # no output at all. Found exactly that way, in one run.
+    geom=""
+    if command -v xdpyinfo >/dev/null 2>&1; then
+        geom=$( xdpyinfo -display "$candidate" 2>/dev/null \
+                | sed -n 's/^  dimensions: *\([0-9]*x[0-9]*\).*/\1/p' ) || geom=""
+    fi
+    if [ -n "$geom" ] && [ "$geom" != "$XVFB_SCREEN" ]; then
+        echo "$candidate answers at $geom, not the $XVFB_SCREEN we asked for" >&2
+        kill "$pid" 2>/dev/null || true
+        exec 8>&-
+        continue
+    fi
+
+    XVFB_PID="$pid"
+
+    if [ "$candidate" != "$DISPLAY_NUM" ]; then
+        echo "$DISPLAY_NUM was taken, this run is on $candidate" >&2
+        DISPLAY_NUM="$candidate"
+    fi
+    break
 done
 
 if [ -z "$XVFB_PID" ]; then
