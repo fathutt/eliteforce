@@ -27,6 +27,35 @@ It picks its own number of shards, and it writes the log back to
 `Downloads\jkx\sweep.log`, which is readable from here without going into WSL.
 The sandbox keeps the single lanes.
 
+## What a session costs, and where it goes
+
+**30 August: under a day of work spent 18% of a WEEKLY budget, on the largest
+plan there is.** Almost none of it went on work. It went on waiting, and on
+waiting in the most expensive way there is.
+
+**Do not poll.** A lane takes five to eight minutes in the sandbox, and it was
+watched with `sleep 118` then a grep then "still running" then again - near a
+hundred round trips, each one the whole conversation re-read to produce one line
+saying nothing had changed yet. **One call per lane, waiting its whole length.**
+Several lanes or several mutations: one script that runs them in sequence and
+reports at the end, not one call each.
+
+**Lanes belong on the user's machine when the bridge is up.** A lane is about
+forty seconds there and eight minutes on two cores. Twenty-five lanes were run in
+the sandbox on a day when the bridge was working the whole time. The rule at the
+top of this file says a SWEEP goes there; so does anything that is going to be
+run more than twice.
+
+**Bounds are checked offline, against frames already on disk.** Eight bounds were
+proved to bite in one command with no engine run at all, after a day of proving
+them one lane at a time. If the question is "can this check fail", the answer is
+usually in a screenshot that already exists.
+
+**Three experiments, then stop and write it down.** The sun's disc took eight
+build-run-measure cycles and produced no commit. After the third, the honest move
+is a document that says what has been eliminated - the next session starts from
+there instead of from nothing, and it costs a fiftieth as much.
+
 ## Disk
 
 **Free space on C: must not go below 70 GB.** Check before writing something
