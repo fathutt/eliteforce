@@ -43,6 +43,7 @@ PAIRS = {
     "tests":                "shader pak reader",
     "smoke":                "The engine draws on the Vulkan renderer",
     "smokewide":            "The same frames, at 32:9",
+    "smokeminlight":        "The light a model gets when the map gives it none",
     "smokejo":             "The same frames, as Jedi Outcast",
     "smokesave":            "A game saved and loaded",
     "smokejosave":         "A game saved and loaded, as Jedi Outcast",

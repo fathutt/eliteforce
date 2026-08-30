@@ -1450,6 +1450,17 @@ jobs:
           JKX_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
+      # PBR-47: with the room's light off, r_entityMinLight is the only light on
+      # the character, so 0 leaves a silhouette and 255 nearly white. Nothing in
+      # this bench had ever observed entity lighting on a model before it - the
+      # fixture's skins are all rgbGen const - so the lane brought its own lit
+      # material with it.
+      - name: The light a model gets when the map gives it none
+        env:
+          JKX_SMOKE_MINLIGHT: '1'
+          JKX_SMOKE_DISPLAY: ':88'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Saved and loaded. The save path writes gentity_t as a raw dump, so it is
       # the one place where a struct layout change is a data format change.
       - name: A game saved and loaded

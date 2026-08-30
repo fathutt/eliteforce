@@ -214,6 +214,7 @@ cvar_t	*r_showImages;
 
 cvar_t	*r_ambientScale;
 cvar_t	*r_directedScale;
+cvar_t	*r_entityMinLight;
 cvar_t	*r_debugLight;
 cvar_t	*r_debugView;
 cvar_t	*r_skyCubemap;
@@ -1450,6 +1451,39 @@ void R_Register( void )
 		{ &r_primitives, "r_primitives", "0", CVAR_ARCHIVE_ND, "which OpenGL primitive call the backend used; read by nothing in this build", MIN_PRIMITIVES, MAX_PRIMITIVES, qtrue },
 		{ &r_ambientScale, "r_ambientScale", "0.6", CVAR_NONE, "scales entity ambient light from the light grid; -1 forces fullbright instead" },
 		{ &r_directedScale, "r_directedScale", "1", CVAR_NONE, "scales the directed light on entities; 1 leaves the grid's own value" },
+
+		// THE ADD THAT EVERY MODEL GETS, ALWAYS - now a number instead of a
+		// constant, and the default is the constant so nothing moves.
+		//
+		// R_SetupEntityLighting has carried "bonus items and view weapons have a
+		// fixed minimum add" since id Tech 3, under a condition that reads
+		// if (1 /* ent->e.renderfx & RF_MORELIGHT */) - the flag commented out of
+		// its own test. So the comment says two kinds of entity and the code means
+		// all of them, everywhere, and 32 of 255 is twelve and a half percent of
+		// full light added to the ambient of every model in the frame including
+		// ones standing in the dark.
+		//
+		// It is invisible to everything else in the lighting system: r_ambientScale
+		// multiplies what came out of the grid and this is added afterwards, and
+		// the tone curve only ever sees the sum. Measured 29 August on all 106
+		// retail BSPs: the grid's ambient sits on 255 in 1.57% of samples and is
+		// low nearly everywhere, so this add is a large share of what lights a
+		// character at all - which is why it is a cvar and not a deletion.
+		//
+		// THE DEFAULT IS ZERO, which is a change to the picture and is meant to
+		// be. The rule this project works to is that a cvar which changes the
+		// look ships with the NEW behaviour on: a switch nobody remembers to
+		// turn on has not been evaluated, it has been shelved. So the default is
+		// the code doing what its own comment says - a minimum add for bonus
+		// items and view weapons, and nothing for everybody else - and
+		// r_entityMinLight 32 puts id Tech 3's constant back in one line.
+		//
+		// What that looks like: a character standing where the light grid has
+		// nothing to give is now a silhouette instead of being lit to an eighth
+		// of full. That is the honest picture of what the map says, and whether
+		// it is the picture we want is a question for eyes, not for a measurement.
+		{ &r_entityMinLight, "r_entityMinLight", "0", CVAR_ARCHIVE_ND,
+			"light added to every model's ambient whatever the map says, 0..255; 32 is id Tech 3's constant" },
 		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "draw the automap, which is multiplayer's and here for debugging" },	//automap renderside toggle for debugging -rww
 		{ &r_autoMapBackAlpha, "r_autoMapBackAlpha", "0", CVAR_NONE, "the automap's background alpha; the automap is multiplayer's and read by nothing here" },	//alpha of automap bg -rww
 		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "switch the automap off whatever else asks for it" },

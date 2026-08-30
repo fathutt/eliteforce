@@ -2883,6 +2883,21 @@ INMAP_STEP+=( +exec jkx_md3.cfg +wait 110 )
 # thing happened when the character shots were added. Anything adding more than a
 # couple of steps belongs in a cfg from the start.
 {
+    # THE EXPOSURE IS PINNED, because this check is about a seam and not about
+    # how bright the room is - the same reason the turn lane pins fixedtime.
+    #
+    # These two models are testmodels with rgbGen lightingDiffuse, so what they
+    # show IS the entity's light, and r_entityMinLight is part of that light.
+    # Its default moved from 32 to 0 with PBR-47, which changes the exposure of
+    # every frame here without changing one thing about the normals: the same
+    # step across the seam is worth a different number of LEVELS depending on
+    # where on the tone curve the two sides happen to sit, and the curve is
+    # steep at the bottom.
+    #
+    # A number that moves when the exposure moves is a number about the
+    # exposure. Pinned at what it was measured under, so it keeps meaning the
+    # seam, and put back to the default straight afterwards.
+    echo "r_entityMinLight 32"
     echo "testmodel models/jkx/seam.md3"
     echo "wait 30"
     echo "screenshot_tga jkx_seam"
@@ -2894,6 +2909,7 @@ INMAP_STEP+=( +exec jkx_md3.cfg +wait 110 )
     echo "screenshot_tga jkx_seam1"
     echo "wait 10"
     echo "testmodel"
+    echo "r_entityMinLight 0"
 } > "$RUN/base/jkx_seam.cfg"
 INMAP_STEP+=( +exec jkx_seam.cfg +wait 120 )
 fi
@@ -3375,6 +3391,80 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
     } > "$RUN/base/jkx_turn.cfg"
 
     INMAP_STEP+=( +exec jkx_turn.cfg +wait 400 )
+fi
+
+# THE LIGHT EVERY MODEL GETS WHATEVER THE MAP SAYS - PBR-47.
+#
+# R_SetupEntityLighting adds a fixed 32 of 255 to the ambient of every entity,
+# under a condition whose flag was commented out of its own test. It is id Tech
+# 3's, it is an eighth of full light, and no cvar could see it: r_ambientScale
+# multiplies what came out of the light grid and this lands afterwards, and the
+# tone curve only ever sees the sum. It is r_entityMinLight now, and it defaults
+# to 0 - the code doing what its own comment says.
+#
+# WHAT MAKES THIS MEASURABLE IS TAKING THE MAP'S LIGHT AWAY. In a lit room the
+# add is a small part of a large number and the clamp on ambient hides the rest;
+# with r_ambientScale and r_directedScale at zero and no dynamic lights, it is
+# the ONLY light on the model, so the settings are the difference between a lit
+# surface and a silhouette. That is also the honest picture of what the cvar
+# decides on a retail map: the grid's ambient is low nearly everywhere - 1.57%
+# of samples on the ceiling across all 106 retail BSPs - so this add is a large
+# share of what lights a man standing in an unlit corridor.
+#
+# A TESTMODEL AND NOT THE PLAYER, and the first version got that wrong in a way
+# worth recording. It made a lit character out of the fixture's player model,
+# which meant every OTHER shot in the run had a lit man in it too - and the seam
+# check, which scans for a shape and measures the biggest step of shading inside
+# it, found him instead of the seam: 28870 pairs and a step of 42 at the bottom
+# of the frame, where his edge meets the floor, against 17280 pairs and a step
+# of 1 on the model it was written for. The lane was red and the reason had
+# nothing to do with what it measures.
+#
+# make_test_seam.py already builds exactly the right instrument - one surface,
+# rgbGen lightingDiffuse, so what you see IS the entity's light - and testmodel
+# puts it in front of the camera and takes it away again, touching nothing else
+# in the run.
+if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/jkx"
+    python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/minlight.md3" \
+        --no-seam --frames 1 >/dev/null
+
+    {
+        # r_fastsky for the same reason the turn lane sets it: the sky fills
+        # most of the frame and none of this is about the sky. Put back at the
+        # end, because four other checks in this file are.
+        echo "set r_fastsky 1"
+        echo "r_dynamiclight 0"
+        echo "r_ambientScale 0"
+        echo "r_directedScale 0"
+        echo "testmodel models/jkx/minlight.md3"
+        echo "wait 30"
+
+        for lit in 32 0 255; do
+            echo "r_entityMinLight $lit"
+            echo "wait 30"
+            echo "screenshot_tga jkx_minlight_$lit"
+            echo "wait 10"
+        done
+
+        # The map's light back on, as the control: if this frame is the same as
+        # the three above then nothing this lane is about is in the picture, and
+        # the pair below would be measuring an empty room. The first version of
+        # this lane needed exactly that line to find out it was.
+        echo "r_ambientScale 0.6"
+        echo "r_directedScale 1"
+        echo "wait 30"
+        echo "screenshot_tga jkx_minlight_lit"
+        echo "wait 10"
+
+        echo "testmodel"
+        echo "r_entityMinLight 0"
+        echo "r_dynamiclight 1"
+        echo "set r_fastsky 0"
+        echo "wait 20"
+    } > "$RUN/base/jkx_minlight.cfg"
+
+    INMAP_STEP+=( +exec jkx_minlight.cfg +wait 220 )
 fi
 
 if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
@@ -13960,6 +14050,69 @@ $(python3 "$HERE/tga_dominant.py" "$shot" --box 0.3,0.2,0.7,0.8 \
     if [ "$sky_total" -gt 0 ] && [ "$sky_distinct" -ne "$sky_total" ]; then
         report "the four sky headings show $sky_distinct different face(s), not $sky_total - the texture order is wrong"
         printf '%s\n' "$sky_faces" | sed '/^$/d' | sed 's/^/    face: rgb(/;s/$/)/'
+    fi
+fi
+
+# THE LIGHT EVERY MODEL GETS WHATEVER THE MAP SAYS - PBR-47.
+#
+# The room's own light is switched off for these frames (r_ambientScale and
+# r_directedScale at zero, no dynamic lights), so what is left on the character
+# is r_entityMinLight and nothing else. Measured in that box, in light:
+#
+#   r_entityMinLight 0      0.08     a silhouette - the map gives it nothing
+#   r_entityMinLight 32    18.27     id Tech 3's constant, and the old default
+#   r_entityMinLight 255  145.63     the number is a scale, not a switch
+#   the map's light back  158.68     of which the add above is about an eighth
+#
+# Three assertions and each is a different claim. That the setting reaches the
+# renderer at all; that it is not a switch, because 255 has to be far brighter
+# than 32 and a boolean would make them equal; and the pair of bounds on 32,
+# because a value pinned from one side only is satisfied by anything large
+# enough, including a clamp.
+#
+# THIS CHECK HAS BEEN SEEN TO FAIL TWICE, and neither time by mutating it.
+#
+# Its first version measured the fixture's player, and reported 0.00 for every
+# pair. The reason is worth keeping and is BEN-76: every character material in
+# this fixture is rgbGen const, chosen so that "the wrong skin" is a colour
+# rather than a shrug, which also means the light never reaches the pixels. Any
+# lighting value whatever would have produced the same picture. The man was in
+# the frame the whole time - he was a green rectangle.
+#
+# Its second version gave that player a lit material instead, and then the SEAM
+# check went red: it scans for a shape and reports the biggest step of shading
+# inside it, and a lit man standing in the room is a bigger shape with a harder
+# edge than the model it was written for. 28870 pairs and a step of 42 where his
+# edge meets the floor, against 17280 and a step of 1. A lane that changes what
+# the shared frames contain has changed every check that reads them.
+#
+# So it measures a testmodel, which is in the frame for four shots and gone
+# again.
+if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
+    MINSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    MINBOX=0.42,0.34,0.57,0.66
+
+    if [ ! -f "$MINSHOT/jkx_minlight_32.tga" ] || [ ! -f "$MINSHOT/jkx_minlight_0.tga" ] \
+            || [ ! -f "$MINSHOT/jkx_minlight_255.tga" ]; then
+        report "the minimum-light frames were not all photographed"
+    else
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$MINSHOT/jkx_minlight_32.tga" "$MINSHOT/jkx_minlight_0.tga" \
+                "$MINBOX" l --min 12 --max 26 --light; then
+            report "r_entityMinLight 32 does not light the model where the map gives it nothing, or lights it by an amount id Tech 3's constant would not"
+        fi
+
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$MINSHOT/jkx_minlight_255.tga" "$MINSHOT/jkx_minlight_0.tga" \
+                "$MINBOX" l --min 100 --light; then
+            report "r_entityMinLight 255 is not far brighter than 0 - the setting is being read as a switch rather than as an amount"
+        fi
+
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$MINSHOT/jkx_minlight_255.tga" "$MINSHOT/jkx_minlight_32.tga" \
+                "$MINBOX" l --min 90 --light; then
+            report "255 and 32 light the model by the same amount, so the number is not reaching the light"
+        fi
     fi
 fi
 

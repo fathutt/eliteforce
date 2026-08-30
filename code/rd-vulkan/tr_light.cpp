@@ -68,6 +68,7 @@ LIGHT SAMPLING
 
 extern	cvar_t	*r_ambientScale;
 extern	cvar_t	*r_directedScale;
+extern	cvar_t	*r_entityMinLight;
 extern	cvar_t	*r_debugLight;
 
 //rwwRMG - VectorScaleVector is now a #define
@@ -324,12 +325,42 @@ void R_SetupEntityLighting( const trRefdef_t *refdef, trRefEntity_t *ent ) {
 		fixedLight = qtrue;
 	}
 
-	// bonus items and view weapons have a fixed minimum add
-	if (1 /* ent->e.renderfx & RF_MORELIGHT */) {
-		// give everything a minimum light add
-		ent->ambientLight[0] += tr.identityLight * 32;
-		ent->ambientLight[1] += tr.identityLight * 32;
-		ent->ambientLight[2] += tr.identityLight * 32;
+	// THE ADD EVERY MODEL GETS, AND THE CONDITION THAT WAS SWITCHED OFF.
+	//
+	// What stood here was
+	//
+	//     // bonus items and view weapons have a fixed minimum add
+	//     if (1 /* ent->e.renderfx & RF_MORELIGHT */) {
+	//
+	// with the flag commented out of its own test, so the comment named two
+	// kinds of entity and the code meant every entity in the frame. It is id
+	// Tech 3's, not ours - the same lines are in stock rd-vulkan and in OpenJK -
+	// and 32 of 255 is an eighth of full light added to the ambient of a
+	// character standing in an unlit corridor.
+	//
+	// IT IS A NUMBER NOW AND NOT A DELETION, and the measurement is why. On all
+	// 106 retail BSPs the light grid's ambient sits on 255 in 1.57% of samples
+	// and is low nearly everywhere (claude/Bake-Census-Measured.md), so this add
+	// is a large share of what lights a model at all. Taking it away outright
+	// darkens every character on every map at once - which may well be right,
+	// but it is a change to the look of the game and that is the user's call,
+	// not a defect to be fixed on the way past.
+	//
+	// So: r_entityMinLight. It defaults to 0 - the code doing what its own
+	// comment says - because a cvar that changes the look ships with the new
+	// behaviour on in this project: a switch nobody remembers to turn on has not
+	// been evaluated, it has been shelved. r_entityMinLight 32 puts id Tech 3's
+	// constant back in one line, and RF_MORELIGHT entities keep their own add
+	// below either way.
+	//
+	// Read once. The cvar is read per entity per frame otherwise, and this
+	// function runs for every model in the scene.
+	if ( r_entityMinLight->value > 0.0f ) {
+		const float minAdd = tr.identityLight * r_entityMinLight->value;
+
+		ent->ambientLight[0] += minAdd;
+		ent->ambientLight[1] += minAdd;
+		ent->ambientLight[2] += minAdd;
 	}
 
 	if (ent->e.renderfx & RF_MORELIGHT)
