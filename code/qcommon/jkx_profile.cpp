@@ -158,8 +158,8 @@ static void Prof_Dump_f( void )
 
 	Com_Printf( "frames: %i (ring holds %i)\n",
 		prof.written, JKX_PROFILE_FRAMES );
-	Com_Printf( "%-12s %9s %9s %9s %9s %9s %7s\n",
-		"zone", "p50", "p95", "p99", "worst", "mean", "calls" );
+	Com_Printf( "%-12s %9s %9s %9s %9s %9s %7s %8s\n",
+		"zone", "p50", "p95", "p99", "worst", "mean", "calls", "per frm" );
 
 	for ( i = 0; i < JP_COUNT; i++ ) {
 		Prof_Stat( &prof, i, scratch, &st );
@@ -174,13 +174,31 @@ static void Prof_Dump_f( void )
 		Prof_FormatMs( st.worst, d, sizeof( d ) );
 		Prof_FormatMs( st.total / st.frames, e, sizeof( e ) );
 
-		Com_Printf( "%-12s %9s %9s %9s %9s %9s %7i\n",
-			prof_names[i], a, b, c, d, e, (int)st.calls );
+		// THE RATE AS WELL AS THE MEDIAN, and the measurement asked for it.
+		//
+		// A zone that fires on a minority of frames has a MEDIAN call count of
+		// nought - which is true and says nothing. The collision trace on a
+		// retail map came back with a median of nought calls, a 95th percentile
+		// of a third of a millisecond and a worst frame of 1.2: plainly it
+		// happens, and the column that was meant to say how often said nought.
+		//
+		// Printed as hundredths in an integer rather than as a float, so the
+		// whole table stays free of floating point on its way to the console.
+		{
+			const int64_t per = ( st.frames > 0 )
+				? ( st.callsTotal * 100 + st.frames / 2 ) / st.frames : 0;
+
+			Com_Printf( "%-12s %9s %9s %9s %9s %9s %7i %5i.%02i\n",
+				prof_names[i], a, b, c, d, e, (int)st.calls,
+				(int)( per / 100 ), (int)( per % 100 ) );
+		}
 	}
 
 	Com_Printf( "all in milliseconds. The mean is last on purpose: it is the "
-		"number that hides a stutter. calls is the median number of times the "
-		"frame entered that zone.\n" );
+		"number that hides a stutter. calls is the median number of entries in "
+		"one frame and per frm is the average - they differ, and the difference "
+		"is the whole story, for anything that happens on some frames and not "
+		"others.\n" );
 }
 
 

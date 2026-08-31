@@ -49,7 +49,7 @@ def parse(path):
     row = re.compile(r"^(\w+)\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
-                     r"(\d+)\s*$")
+                     r"(\d+)\s+(\d+\.\d{2})\s*$")
 
     with open(path, "r", errors="replace") as fh:
         for line in fh:
@@ -75,6 +75,7 @@ def parse(path):
                     "worst": float(m.group(5)),
                     "mean": float(m.group(6)),
                     "calls": int(m.group(7)),
+                    "per_frame": float(m.group(8)),
                 }
 
     return frames, rows
