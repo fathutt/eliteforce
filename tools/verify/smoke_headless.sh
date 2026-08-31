@@ -2615,13 +2615,24 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
 
-        # THE TIER HUB, against two maps on the disk and one of them recorded
-        # as finished.
+        # THE TIER HUB, against two maps on the disk and NOTHING recorded as
+        # finished.
         #
-        # tiers_complete and tier_storyinfo are ROM, which is what the game
-        # wants and what a config cannot write - so the lane goes through the
-        # game's own console, which forces past it the same way the game module
-        # does when it records a completed level.
+        # The comment that stood here described a mechanism that does not
+        # exist, which is the worst shape a hole can have - it looks closed.
+        # It said the lane "goes through the game's own console, which forces
+        # past" the ROM flag "the same way the game module does". There is no
+        # such line in this config and there never was one.
+        #
+        # What is true: tiers_complete is declared CVAR_ROM in cl_ui.cpp, and
+        # the only writer of it in the tree is the game module, recording a
+        # level it has just seen finished. A stand standing in a fixture cannot
+        # do that, and should not pretend to. So the state this hub is asked
+        # about is the honest one - two missions installed, none finished - and
+        # BOTH halves of that are claims. Two is the enumeration the second
+        # fixture map exists for; zero is what an empty tiers_complete has to
+        # produce, and a hub that called a mission finished on an empty list
+        # would open the way onward to a player who had never been there.
         echo "set cl_rmlMenu rml/missions.rml"
         echo "wait 30"
         echo "inspector_text tier_name"
@@ -8972,16 +8983,29 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
     # Never the level Jump would be at if the refused click had gone through.
     forbid 'force: power 1 is level'
 
-    # THE TIER HUB, against two maps on the disk and one of them finished.
+    # THE TIER HUB, against two maps on the disk and neither of them finished.
     #
-    # The count is the claim: the screen found both t1 maps by looking at the
-    # install, and knew which one tiers_complete names. A hub that listed
-    # everything would say two of two, and one that listed nothing would not
-    # print the line at all.
-    # Nothing recorded, so nothing finished - and the tier is the first because
-    # that is what "no progress" means, not because the number happened to be
-    # right. The count is the claim: the screen found both t1 maps by looking at
-    # the install.
+    # BOTH NUMBERS ARE CLAIMS, and the second fixture map exists for the first
+    # of them. t1_smokeb was built by make_test_bsp.py and then named by no
+    # `map` command and no check anywhere in this file - a fixture compiled for
+    # a claim nobody made. A screen that hard-coded a single row passed the
+    # whole lane.
+    #
+    #   2 mission(s)   the screen enumerated the install rather than printing
+    #                  what it was told. One would mean it found only the map
+    #                  it was pointed at; none would mean it is not reading the
+    #                  disk at all.
+    #   0 finished     an empty tiers_complete produces nothing finished. This
+    #                  is asserted rather than assumed: a hub that counted a
+    #                  mission complete on an empty list would open the way
+    #                  onward to a player who had not been there.
+    #
+    # And the tier is the first because that is what "no progress" means, not
+    # because the number happened to come out right.
+    #
+    # MUTATION - build only t1_smokea: the line reads "1 mission(s)" and THIS
+    # check is the only one that fails. The map_t1_smokea row check still
+    # passes, because it asks about the map that stayed.
     require 'missions: tier 1, 2 mission(s), 0 finished'
     require 'inspector_text: tier_name says "Tier 1"'
 
