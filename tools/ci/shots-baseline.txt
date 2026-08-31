@@ -1,0 +1,25 @@
+# Frames this bench photographs and no check opens, each with the reason.
+#
+# A RATCHET, AND IT MAY ONLY SHRINK. tools/ci/check_shots.py fails on a name
+# that is here and no longer unread just as loudly as on one that is unread and
+# not here - a licence left lying about is what the next frame with the same
+# name inherits.
+#
+# What an entry means: somebody decided this frame is taken for a reason other
+# than being compared, and wrote the reason down. What it does not mean is that
+# nobody has looked yet. jkx_minlight_lit sat in exactly that state for months -
+# its own comment called it the control of its lane and no line opened it - and
+# it is not in this list, because it was made into a claim instead.
+#
+# Format: one name, a space, the reason.
+
+jkx_aniso_off the anisotropy rung's claim is carried by the renderer's own lines - it reports the sample count it settled on, and the pair that IS compared is jkx_aniso_on against jkx_aniso_restored, which is the one asking whether the setting came back. The two frames in between are the road, and a picture of the road cannot say more than the log already does.
+jkx_aniso_back the second half of the same road; see jkx_aniso_off.
+jkx_ao_map_term_left the occlusion term photographed after a quarter turn, and the turn is the point: the lane's numbers are read off jkx_ao_map_term, and these two exist so that a person diagnosing a bad term is not looking at one wall's worth of opinion. Named "for looking at" in the lane's own report line.
+jkx_ao_map_term_right the other quarter turn; see jkx_ao_map_term_left.
+jkx_ao_map_tiny r_aoRadius 1 against the shipped 8, taken for the same diagnosis. The claim the lane makes about the radius is made on the scene pair, which is the one that says how much of the picture the default is responsible for.
+jkx_char_c the character screen after four rows have been clicked. The claim is in the cvars the rows write - one row writing two settings is the whole of that merge - and those are asserted by name. The frame is what a person opens when a costume comes out wrong.
+jkx_ingame_menu the in-game screen reached by escape. The claim is the inspector_rect line beside it, which says the load row is there and where; the picture is for the day the row is there and invisible.
+jkx_load_list the list of saved games, same shape: two inspector_rect lines carry the claim, and the frame is for looking at.
+jkx_vidrestart_device the frame after the device itself has been taken apart and rebuilt. The claim is the eight JKXMARK lines around it, which say how many frames it took to come back; the picture is the evidence that something was drawn at the end of it.
+jkx_menurestart the menu after +vid_restart, and this one is a candidate for becoming a claim rather than a note. It has no line of its own today, and the honest one - the file was written - costs a line, exactly as jkx_wiping's did. It is here rather than done because it lives in one conditional lane and this session could not run that lane to see the line pass.

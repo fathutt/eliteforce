@@ -9380,6 +9380,18 @@ EOF
         report "the console's input line answered $inputs times, wanted 1 - it is asked for once while the console is open and once after it is shut, and the second answer means the document outlived the console (which is what killed the mouse in 0.2.1)"
     fi
 fi
+# THE EARLY FRAME, AND IT WAS TAKEN AND NEVER ASKED ABOUT.
+#
+# jkx_wiping is photographed twelve ticks after the map command, which is as
+# early as a frame can be had - the whole reason it exists is that the wipe is a
+# moment when the renderer is drawing over a world that is still arriving. It
+# is the twin of jkx_wiped below and had no line of its own, so a run that
+# crashed or hung in that moment would have failed for some later reason, or
+# not at all.
+#
+# One line, and the same claim its twin has carried since the beginning: the
+# file was written.
+require 'Wrote screenshots/jkx_wiping.tga'
 require 'Wrote screenshots/jkx_wiped.tga'
 
 # The second map is a real one, and this is the half of the run that goes

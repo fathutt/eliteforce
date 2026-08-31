@@ -93,6 +93,12 @@ jobs:
       - name: Every console name the bench issues is answered by something
         run: python3 tools/ci/check_console_vocab.py .
 
+      # jkx_minlight_lit was called the control of its lane by its own comment
+      # and no line in the file ever opened it. A picture nothing opens cannot
+      # disagree with anything.
+      - name: Every frame the bench takes is read, or written down as not read
+        run: python3 tools/ci/check_shots.py .
+
       - name: Per-game branches (ratchet, and banned in the renderer)
         run: python3 tools/ci/check_jk2mode.py .
 

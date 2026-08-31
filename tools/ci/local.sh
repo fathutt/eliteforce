@@ -511,6 +511,12 @@ stage_policy() {
     # second, against seven hours of lane runs to find them by running.
     python3 "$ROOT/tools/ci/check_console_vocab.py" "$ROOT" &&
 
+    # And the other end of the same lane: a frame the bench photographs that no
+    # check ever opens. A ratchet with a reason per entry, because a frame taken
+    # and not read is sometimes right and a frame taken and not read that nobody
+    # DECIDED was right is the defect.
+    python3 "$ROOT/tools/ci/check_shots.py" "$ROOT" &&
+
     # Every Vulkan object the renderer creates, against something that destroys
     # it. An object alive at vkDestroyDevice is a defect no compiler sees and a
     # software rasteriser does not complain about; the hardware does.
