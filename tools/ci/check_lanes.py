@@ -39,6 +39,7 @@ PAIRS = {
     "smoketonemap":         "The tone curve between the scene and the interface",
     "smokeshadowmap":       "The shadow map, filled from a dynamic light",
     "smokecluster":         "Clustered lighting draws the same picture",
+    "smokeprofile":         "The frame profile reports a running game",
     "windows":              "Configure",
     "sanitizers":           "Build with sanitizers",
     "tests":                "shader pak reader",

@@ -192,6 +192,8 @@ if(BuildEngine)
 		"${CodeDir}/qcommon/jkx_i_saved_game.h"
 		"${CodeDir}/qcommon/jkx_saved_game.h"
 		"${CodeDir}/qcommon/jkx_saved_game.cpp"
+		"${CodeDir}/qcommon/jkx_profile.cpp"
+		"${CodeDir}/qcommon/jkx_profile.h"
 		"${CodeDir}/qcommon/jkx_rle.h"
 		"${CodeDir}/qcommon/jkx_rle.cpp"
 		"${CodeDir}/qcommon/jkx_campaign.h"

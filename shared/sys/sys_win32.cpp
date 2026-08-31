@@ -125,6 +125,42 @@ int Sys_Milliseconds2( void )
 	return Sys_Milliseconds();
 }
 
+// The same counter with the division left off. See the note in sys_public.h.
+//
+// SPLIT INTO WHOLE SECONDS AND A REMAINDER, and that is not fastidiousness.
+// Multiplying the tick delta by a billion first is the obvious spelling and it
+// OVERFLOWS: QueryPerformanceCounter runs at ten megahertz on every current
+// Windows machine, so the delta passes 9.2e9 after about fifteen minutes and
+// times a billion that is past what a signed 64-bit integer holds. The engine
+// would report negative nanoseconds a quarter of an hour into a session, which
+// is exactly long enough for nobody to see it in testing.
+//
+// Dividing first instead loses everything shorter than a second, which is the
+// whole measurement. So: the seconds exactly, plus the remainder scaled - the
+// remainder is under the frequency, so its multiply cannot overflow either.
+int64_t Sys_Nanoseconds( void )
+{
+	LARGE_INTEGER	now;
+	int64_t			delta, freq;
+
+	if ( !sys_timeFreq.QuadPart ) {
+		QueryPerformanceFrequency( &sys_timeFreq );
+		QueryPerformanceCounter( &sys_timeBase );
+	}
+
+	QueryPerformanceCounter( &now );
+
+	delta = now.QuadPart - sys_timeBase.QuadPart;
+	freq  = sys_timeFreq.QuadPart;
+
+	if ( freq <= 0 ) {
+		return 0;
+	}
+
+	return ( delta / freq ) * 1000000000LL
+		+ ( ( delta % freq ) * 1000000000LL ) / freq;
+}
+
 /*
 ================
 Sys_RandomBytes

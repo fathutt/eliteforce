@@ -123,6 +123,19 @@ void	Sys_Print( const char *msg );
 // for.
 int		Sys_Milliseconds( void );
 int		Sys_Milliseconds2( void );
+
+// THE SAME CLOCK, UNROUNDED - and it exists because a frame is sixteen
+// milliseconds and the things inside one are tenths.
+//
+// Sys_Milliseconds already reads a monotonic counter in nanoseconds and divides
+// once on the way out; every section of a frame this project wants to measure -
+// culling, skinning, recording commands - is a fraction of one of those
+// milliseconds, so the division is the whole measurement. Timing a scene walk
+// with it reports nought or one and nothing in between.
+//
+// int64_t and not int: nanoseconds overflow a 32-bit counter after two seconds.
+// The origin is the same first call, so the two functions agree.
+int64_t	Sys_Nanoseconds( void );
 void	Sys_Sleep( int msec );
 
 extern "C" void	Sys_SnapVector( float *v );

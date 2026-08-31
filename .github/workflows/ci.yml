@@ -399,6 +399,16 @@ jobs:
               -o cluster_test tests/cluster_test.cpp
           ./cluster_test
 
+      # The frame profile's percentile. Under the sanitizers because it INDEXES
+      # an array by a rank it computed, and a rank one past the end reads a
+      # neighbouring frame's timing - which is a plausible number, and therefore
+      # the kind of wrong that survives.
+      - name: frame profile
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -o profile_test tests/profile_test.cpp
+          ./profile_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \
@@ -1487,6 +1497,14 @@ jobs:
         env:
           JKX_SMOKE_CLUSTER: '1'
           JKX_SMOKE_DISPLAY: ':105'
+        run: bash tools/verify/smoke_headless.sh build
+
+      # The frame profile, proving it profiled something. Two dumps in one run:
+      # nothing before the cvar is set, a table of a running game after it.
+      - name: The frame profile reports a running game
+        env:
+          JKX_SMOKE_PROFILE: '1'
+          JKX_SMOKE_DISPLAY: ':106'
         run: bash tools/verify/smoke_headless.sh build
 
       # PBR-37: the map's own q3map_sun, reaching a model. Two headings, because

@@ -1,0 +1,249 @@
+/*
+===========================================================================
+Copyright (C) 2026 JKX contributors
+
+This file is part of JKX.
+
+JKX is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+#pragma once
+
+// WHERE A FRAME GOES, in nanoseconds, as percentiles rather than as an average.
+//
+// WHY THIS EXISTS AT ALL. Every performance task in this project's backlog was
+// written from READING the code: no vertex buffers, skinning on the processor,
+// a second skinning on every collision trace, a sort by pointer value. Those are
+// facts about the source and none of them is a measurement.
+//
+// The neighbouring tree already paid for the difference. Its roadmap carried a
+// three-week task - a batcher, a texture atlas and a sort by material - and the
+// first frame breakdown taken on real hardware said the sort costs TWO
+// MICROSECONDS and the whole engine spends 0.24 ms of a 16.7 ms frame. The task
+// was rewritten from the numbers. Nothing here has numbers yet.
+//
+// PERCENTILES AND NOT AN AVERAGE, and that is the second lesson from the same
+// measurement. The one real stutter in that table was a submit whose median was
+// 0.045 ms and whose worst frame was 15.5 - a texture upload, once per thousand
+// frames. An average hides that completely; it is the tail that the player
+// feels, and the tail is the only thing worth chasing.
+
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// THE ZONES, AS ONE LIST. The enum, the names and the count all come from here,
+// so a zone added in one place cannot be missing from another - which is the
+// defect this project has already paid for twice in the shader uniform block.
+//
+// Deliberately coarse. A profiler with two hundred zones measures itself; what
+// is wanted first is which QUARTER of the frame is expensive, and the fine
+// division comes after that question is answered and against the answer.
+#define JKX_PROFILE_ZONES(X) \
+	X( JP_FRAME,      "frame" ) \
+	X( JP_SCENE,      "scene" ) \
+	X( JP_CULL,       "cull" ) \
+	X( JP_SKIN,       "skin" ) \
+	X( JP_TRACE_SKIN, "traceskin" ) \
+	X( JP_SORT,       "sort" ) \
+	X( JP_RECORD,     "record" ) \
+	X( JP_SUBMIT,     "submit" ) \
+	X( JP_PRESENT,    "present" )
+
+typedef enum {
+#define JKX_PROFILE_ENUM(id, name) id,
+	JKX_PROFILE_ZONES( JKX_PROFILE_ENUM )
+#undef JKX_PROFILE_ENUM
+	JP_COUNT
+} jkxProfileZone_t;
+
+// HOW MANY FRAMES ARE KEPT. A ring, so a long session reports its last stretch
+// rather than its first: the interesting frames are the ones after the level
+// has settled, and the first hundred of any run are texture uploads.
+//
+// Four thousand at 60 Hz is a bit over a minute, and at nine zones of eight
+// bytes it is 288 kilobytes - small enough to be always allocated and never
+// thought about.
+#define JKX_PROFILE_FRAMES	4096
+
+typedef struct {
+	// The whole ring, one row per frame. Nanoseconds.
+	int64_t		zone[JKX_PROFILE_FRAMES][JP_COUNT];
+
+	// How many frames have been written since the last reset, which is NOT the
+	// same as how many the ring holds: past JKX_PROFILE_FRAMES the two differ
+	// and every reader wants the smaller one.
+	int			written;
+
+	// The frame being filled now, and the depth of each zone so that a zone
+	// entered twice in one frame - which happens the moment a view is drawn
+	// through a portal - accumulates rather than overwriting.
+	int64_t		open[JP_COUNT];
+	int			depth[JP_COUNT];
+	int64_t		accum[JP_COUNT];
+} jkxProfile_t;
+
+// THE PERCENTILE, ON AN ARRAY THE CALLER OWNS.
+//
+// Written as arithmetic in a header rather than as a method on the ring, for
+// the same reason tr_cluster.h is: this is the part with a claim in it, and a
+// claim is worth a test. The rest - a clock, a cvar, a console command - is
+// bookkeeping that a test would only restate.
+//
+// It SORTS ITS INPUT and leaves it ascending. A percentile is a position in a
+// sorted sequence; hiding that would mean copying inside a function whose whole
+// job is to be cheap, so it is said instead of surprising the caller.
+//
+// NEAREST RANK, not interpolated: the p-th percentile is the value at position
+// ceil( p/100 * n ), counting from one. These are measurements of frames that
+// happened, and the answer should be one of them - an interpolated 95th
+// percentile is a frame nobody rendered.
+static inline int64_t Prof_Percentile( int64_t *values, int count, int percent )
+{
+	int i, j, rank;
+
+	if ( count <= 0 ) {
+		return 0;
+	}
+
+	if ( percent < 0 ) percent = 0;
+	if ( percent > 100 ) percent = 100;
+
+	// Insertion sort, and it is the right one here: the array is at most
+	// JKX_PROFILE_FRAMES long, this runs when a person types a command, and the
+	// alternative is a comparator function and a cast through void.
+	for ( i = 1; i < count; i++ ) {
+		const int64_t v = values[i];
+
+		for ( j = i - 1; j >= 0 && values[j] > v; j-- ) {
+			values[j + 1] = values[j];
+		}
+
+		values[j + 1] = v;
+	}
+
+	// ceil( percent * count / 100 ) in integers, then one-based to zero-based.
+	// The clamp at both ends is what makes percent 0 mean the smallest sample
+	// rather than an index of minus one.
+	rank = (int)( ( (int64_t)percent * (int64_t)count + 99 ) / 100 );
+
+	if ( rank < 1 ) rank = 1;
+	if ( rank > count ) rank = count;
+
+	return values[rank - 1];
+}
+
+
+// Everything worth saying about one zone, in one pass.
+typedef struct {
+	int64_t		p50, p95, p99, worst, total;
+	int			frames;
+} jkxProfileStat_t;
+
+
+// The scratch array is the caller's, and it has to hold JKX_PROFILE_FRAMES
+// entries. Passed in rather than allocated because this file allocates nothing:
+// the renderer wants that memory on the stack of the command that prints, and
+// the test wants it to be a local array.
+static inline void Prof_Stat( const jkxProfile_t *prof, int zone,
+	int64_t *scratch, jkxProfileStat_t *out )
+{
+	int n, i;
+
+	out->p50 = out->p95 = out->p99 = out->worst = out->total = 0;
+	out->frames = 0;
+
+	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
+		return;
+	}
+
+	n = prof->written;
+
+	if ( n > JKX_PROFILE_FRAMES ) {
+		n = JKX_PROFILE_FRAMES;
+	}
+	if ( n <= 0 ) {
+		return;
+	}
+
+	// THE RING IS READ FROM THE START AND NOT FROM THE WRITE POSITION, and that
+	// is correct for every question asked here: a percentile does not care what
+	// order its samples arrived in, and neither does a maximum or a sum. Reading
+	// it in time order would only matter to a question about WHEN, and there is
+	// no such question here yet - when there is, it needs the write position and
+	// this loop is not the place to fake it.
+	for ( i = 0; i < n; i++ ) {
+		const int64_t v = prof->zone[i][zone];
+
+		scratch[i] = v;
+		out->total += v;
+
+		if ( v > out->worst ) {
+			out->worst = v;
+		}
+	}
+
+	out->frames = n;
+
+	// After Prof_Percentile the array is sorted, so the next two calls are
+	// sorting an already-sorted array - which insertion sort does in one pass.
+	out->p50 = Prof_Percentile( scratch, n, 50 );
+	out->p95 = Prof_Percentile( scratch, n, 95 );
+	out->p99 = Prof_Percentile( scratch, n, 99 );
+}
+
+// The frame boundary. Begin closes nothing and End commits the row.
+void Prof_BeginFrame( void );
+void Prof_EndFrame( void );
+
+void Prof_Enter( int zone );
+void Prof_Leave( int zone );
+
+void Prof_Reset( void );
+
+// Registers com_profile and the profiledump command.
+void Prof_Init( void );
+
+// The ring itself, for the dump and for the test.
+jkxProfile_t *Prof_Data( void );
+
+// Nought when the profiler is off, and every zone checks it. A branch on a
+// cached integer is not what makes a frame slow; a clock read in a loop that
+// runs per surface is.
+extern int prof_active;
+
+#ifdef __cplusplus
+}
+
+// The scope form, and the only one worth using inside the renderer: a zone left
+// open by an early return reports the rest of the frame as its own cost, and
+// every function this is going into has early returns.
+class JkxProfileScope {
+public:
+	explicit JkxProfileScope( int zone ) : zone_( zone ) {
+		if ( prof_active ) {
+			Prof_Enter( zone_ );
+		}
+	}
+	~JkxProfileScope() {
+		if ( prof_active ) {
+			Prof_Leave( zone_ );
+		}
+	}
+private:
+	JkxProfileScope( const JkxProfileScope & );
+	JkxProfileScope &operator=( const JkxProfileScope & );
+	int zone_;
+};
+
+#define JKX_PROFILE_PASTE2( a, b )	a##b
+#define JKX_PROFILE_PASTE( a, b )	JKX_PROFILE_PASTE2( a, b )
+#define JKX_PROFILE_SCOPE( zone ) \
+	JkxProfileScope JKX_PROFILE_PASTE( jkxProfileScope_, __LINE__ )( zone )
+
+#endif

@@ -1573,6 +1573,41 @@ if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_cluster.cfg +wait 120 )
 fi
 
+# THE FRAME PROFILE, ASKED TWICE: once with the switch off and once with it on.
+#
+# The off half is the control and it is the half that would be forgotten. A
+# profiler that ignores com_profile entirely prints exactly the same plausible
+# table as one that obeys it, and every check on the numbers passes either way.
+# Off, profiledump has to say it has nothing.
+#
+# The dump is separated from the switch by a long wait on purpose: percentiles
+# over four frames are not percentiles, and the lane asks for at least sixty.
+if [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "profiledump"
+        echo "wait 10"
+        # A MARKER THE LOG ACTUALLY CONTAINS.
+        #
+        # The split below was cut at the line "set com_profile 1" on the
+        # assumption that a config file's commands are echoed. They are not, so
+        # the pattern never matched, sed printed the whole log, and the control
+        # half was reading the table from AFTER the switch - reporting that the
+        # profiler collects with its cvar off, on a build where it does not.
+        # It failed that way from the first run and was missed because the
+        # summary line it printed did not contain the word being grepped for.
+        echo "echo JKX_PROFILE_SWITCH_ON"
+        echo "set com_profile 1"
+        echo "wait 200"
+        echo "profiledump"
+        echo "wait 10"
+        echo "set com_profile 0"
+        echo "wait 10"
+    } > "$RUN/base/jkx_profile.cfg"
+
+    INMAP_STEP+=( +exec jkx_profile.cfg +wait 260 )
+fi
+
 # Three pictures of one pool, in one run, so that each says what the one before
 # it could not.
 #
@@ -4205,7 +4240,7 @@ elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/lit_floor --canopy jkx/canopy >/dev/null
 
-elif [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+elif [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ] || [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
     # THE SHADOW LANE'S ROOM, AND FOR ITS FIRST REASON ONLY: a floor that can be
     # lit at all.
     #
@@ -12432,6 +12467,42 @@ processor and the grid in the fragment shader have stopped agreeing about which 
 cluster a point is in - see tr_cluster.h and common/cluster.glsl, which are two \
 spellings of one piece of arithmetic and have to stay that way"
         fi
+    fi
+fi
+
+# THE FRAME PROFILE, READ BACK OUT OF THE LOG IT PRINTED.
+#
+# What is being checked is not that the engine is fast - the fixture is a room
+# with a floor in it and says nothing about a real map - but that the numbers
+# came from a running game. A profiler wired to the wrong place, or reading a
+# clock with no resolution, prints a well-formed table of zeroes, and so does a
+# genuinely fast engine. See tools/verify/profile_table.py for the four
+# questions that separate them.
+if [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
+    # Off first, in the same log. The dump before the switch has to find
+    # nothing; the reader looks at the LAST table, so this is checked against a
+    # slice of the log that ends before the switch was thrown.
+    if ! grep -q 'JKX_PROFILE_SWITCH_ON' "$RUN/run.log"; then
+        report "the profile config never ran: its marker is not in the log, so \
+neither half of this lane was asking about anything"
+    fi
+
+    sed -n '1,/JKX_PROFILE_SWITCH_ON/p' "$RUN/run.log" > "$RUN/profile_off.log"
+
+    if ! python3 "$HERE/profile_table.py" "$RUN/profile_off.log" --empty; then
+        report "the profile had frames in it before com_profile was ever set, \
+so the cvar decides nothing and the collection is running in every session"
+    fi
+
+    # And on. frame must have run and taken time; scene and record are inside
+    # it; the percentiles must climb.
+    if ! python3 "$HERE/profile_table.py" "$RUN/run.log" \
+        --min-frames 60 \
+        --nonzero frame --nonzero scene --nonzero record \
+        --at-most frame:scene --at-most frame:record \
+        --at-most frame:cull --at-most scene:cull; then
+        report "the frame profile did not come back as a profile of a running \
+game - see the line above for which of the four questions it failed"
     fi
 fi
 

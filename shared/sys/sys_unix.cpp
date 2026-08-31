@@ -141,6 +141,18 @@ int Sys_Milliseconds2( void )
     return Sys_Milliseconds();
 }
 
+// The same counter with the division left off. See the note in sys_public.h.
+int64_t Sys_Nanoseconds( void )
+{
+	const int64_t now = Sys_MonotonicNs();
+
+	if ( !sys_timeBaseNs ) {
+		sys_timeBaseNs = now;
+	}
+
+	return now - sys_timeBaseNs;
+}
+
 /*
 ==================
 Sys_RandomBytes

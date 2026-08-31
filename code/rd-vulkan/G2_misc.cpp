@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "../qcommon/jkx_profile.h"
 #include "qcommon/matcomp.h"
 #include "ghoul2/G2.h"
 #include "qcommon/MiniHeap.h"
@@ -548,6 +549,17 @@ void G2_TransformModel(CGhoul2Info_v &ghoul2, const int frameNum, vec3_t scale, 
 void G2_TransformModel(CGhoul2Info_v &ghoul2, const int frameNum, vec3_t scale, IHeapAllocator *G2VertSpace, int useLod)
 #endif
 {
+	// THE SECOND SKINNING, and it is here as its own zone because the audit
+	// calls it the heaviest and the most undervalued node in the frame: the
+	// whole model is skinned again, on the processor, for EVERY collision
+	// trace against it - independently of the skinning done for the picture.
+	//
+	// If that claim is true this zone is the largest thing in the table and the
+	// performance queue should be reordered around it. If it is not true, the
+	// queue was built on a reading of the source, and this is the measurement
+	// that says so.
+	JKX_PROFILE_SCOPE( JP_TRACE_SKIN );
+
 	int				i, lod;
 	vec3_t			correctScale;
 	qboolean		firstModelOnly = qfalse;

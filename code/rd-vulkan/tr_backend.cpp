@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "../qcommon/jkx_profile.h"
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "tr_cluster.h"
@@ -2575,6 +2576,9 @@ RB_ExecuteRenderCommands
 */
 extern const void *R_DrawWireframeAutomap( const void *data ); //tr_world.cpp
 void RB_ExecuteRenderCommands( const void *data ) {
+	// The back end: turning the sorted list into recorded commands.
+	JKX_PROFILE_SCOPE( JP_RECORD );
+
 	int		t1, t2;
 
 	t1 = Sys_Milliseconds2()*Cvar_VariableValue( "timescale" );

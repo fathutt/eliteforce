@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "../qcommon/jkx_profile.h"
 #include "tr_ghoul2_bonemap.h"
 #include "rd-common/mdx_weld.h"
 #include "client/client.h"	//FIXME!! EVIL - just include the definitions needed
@@ -3310,6 +3311,10 @@ R_AddGHOULSurfaces
 ==============
 */
 void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
+	// Skinning a character for the picture. On the processor, which is finding 3
+	// of the OpenJK audit and the reason this zone exists at all.
+	JKX_PROFILE_SCOPE( JP_SKIN );
+
 #ifdef G2_PERFORMANCE_ANALYSIS
 	G2PerformanceTimer_R_AddGHOULSurfaces.Start();
 #endif

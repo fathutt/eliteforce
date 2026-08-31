@@ -166,7 +166,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokeminlight smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokeminlight smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -810,6 +810,17 @@ stage_tests_cxx() {
     c++ -O2 -Wall -Werror -o "$out/cluster_test" \
         "$ROOT/tests/cluster_test.cpp" || return 1
     "$out/cluster_test" || return 1
+
+    # The frame profile's arithmetic. Not the clock - a clock cannot be tested
+    # against itself - but the percentile: given a set of frame timings, is the
+    # number reported as the 95th the one a person would find by sorting them
+    # and counting. That is where a profiler lies and it lies quietly, because
+    # an off-by-one in the rank is invisible on a thousand similar frames and
+    # wrong by a factor of ten on the tail, which is the only part anybody
+    # reads. Mutated five ways; every one of them goes red.
+    c++ -O2 -Wall -Werror -o "$out/profile_test" \
+        "$ROOT/tests/profile_test.cpp" || return 1
+    "$out/profile_test" || return 1
 
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
@@ -2016,6 +2027,22 @@ stage_smokepicmip() {
 # ClusterAssignMask takes the equality from zero to 39381 pixels, and that is the
 # defect this lane is actually for - the processor telling the card a lamp stops
 # short of where it stops.
+# THE FRAME PROFILE, PROVING IT PROFILED SOMETHING.
+#
+# Two dumps in one run: before com_profile is set, where it has to report
+# nothing, and after two hundred frames, where the table has to be a table of a
+# running game - frame above nought, scene and record and cull inside frame,
+# percentiles climbing.
+#
+# The control half is the one that would be left out and it is the one that
+# matters most: a profiler that ignores its cvar prints exactly the same
+# plausible numbers as one that obeys it.
+stage_smokeprofile() {
+    JKX_SMOKE_PROFILE=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PROFILE_DISPLAY:-:106}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokecluster() {
     JKX_SMOKE_CLUSTER=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_CLUSTER_DISPLAY:-:105}" \

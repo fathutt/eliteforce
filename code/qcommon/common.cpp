@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sstring.h"	// to get Gil's string class, because MS's doesn't compile properly in here
 #include "stringed_ingame.h"
 #include "game_version.h"
+#include "jkx_profile.h"
 #include "../shared/sys/sys_local.h"
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -1276,6 +1277,16 @@ void Com_Init( char *commandLine ) {
 		Cmd_AddCommand ("quit", Com_Quit_f);
 		Cmd_AddCommand ("writeconfig", Com_WriteConfig_f );
 
+		// The frame profile: com_profile, profiledump, profileclear.
+		//
+		// Here rather than in the renderer, and that is the whole reason it lives
+		// in qcommon at all. The two things this project most wants to time - the
+		// skinning of a character, and the SECOND skinning of the same character on
+		// every collision trace - are in code/ghoul2, which is neither the engine
+		// nor the renderer. A profiler owned by the renderer could not see the one
+		// measurement the audit calls the most undervalued node in the frame.
+		Prof_Init();
+
 		com_developer = Cvar_Get ("developer", "0", CVAR_TEMP,
 		"print what the engine is doing as it does it, and let developer-only commands run" );
 		// On, and flushed after every line, which is what the 2 means.
@@ -1826,6 +1837,19 @@ void Com_Frame( void ) {
 			else
 				Sys_Sleep(timeVal - 1);
 		} while( (timeVal = Com_TimeVal(minMsec)) != 0 );
+
+		// THE FRAME STARTS HERE AND NOT AT THE TOP OF THIS FUNCTION.
+		//
+		// Everything above is the frame-rate limiter sleeping off whatever time
+		// the last frame did not use. Counting it would make every frame read as
+		// exactly one over com_maxfps, and the neighbouring tree has already
+		// published that table by accident: a p50 of 16.661 ms that turned out
+		// to be the schedule rather than the price, with the engine's own work
+		// making up 1.4% of it. A profile that reports the sleep is a profile
+		// that says the engine is at its frame cap on every machine ever built.
+		Prof_BeginFrame();
+		Prof_Enter( JP_FRAME );
+
 		// Who owns the pointer, decided once and BEFORE the input layer asks.
 		//
 		// IN_Frame reads cls.cursorActive to decide whether to let the device go
@@ -1973,9 +1997,19 @@ void Com_Frame( void ) {
 		}
 
 		com_frameNumber++;
+
+		Prof_Leave( JP_FRAME );
+		Prof_EndFrame();
 	}
 	catch ( int code )
 	{
+		// A frame that threw is not a frame and must not become a sample.
+		// Prof_Reset drops what it accumulated along with the zones left open;
+		// the alternative - committing the row - puts a frame in the ring that
+		// ends at an error message, which is a real number for something that
+		// did not happen and lands squarely in the tail everybody reads.
+		Prof_Reset();
+
 		Com_CatchError (code);
 		Com_Printf ("%s\n", Com_ErrorString (code));
 		return;
