@@ -2076,7 +2076,15 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 		{
 			char buffer[1024] = "";
 			char param[128];
-			strcpy(param, token);
+
+			// MEASURED: WRITE of size 1024 after a 128-byte region.
+			//
+			// token is com_token, MAX_TOKEN_CHARS long, and it holds whatever
+			// word the .shader file put there - any pk3 can carry one. param
+			// is 128 bytes on the stack and this was a strcpy. The keywords
+			// ParseSurfaceSpritesOptional compares it against are all under
+			// twenty characters, so a bound here loses nothing.
+			Q_strncpyz(param, token, sizeof(param));
 
 			while (1)
 			{
@@ -3366,7 +3374,13 @@ static void ScanAndLoadShaderFiles( void )
 			Com_sprintf( filename, sizeof( filename ), "shaders/%s", shaderFiles[i] );
 			if ( (ext = strrchr(filename, '.')) )
 			{
-				strcpy(ext, ".mtr");
+				// FIVE BYTES WHERE THE TRUNCATION LEFT ONE.
+				//
+				// Com_sprintf clamps to MAX_QPATH, so a long shader file name
+				// arrives here already cut - and the cut can land anywhere,
+				// including one byte after the last dot. ".mtr" and its
+				// terminator are five, and strcpy wrote all five.
+				Q_strncpyz(ext, ".mtr", sizeof(filename) - (ext - filename));
 			}
 
 			if ( FS_ReadFile( filename, NULL ) <= 0 )
@@ -3452,9 +3466,21 @@ static void ScanAndLoadShaderFiles( void )
 		if (!buffers[i])
 			continue;
 
-		strcat(textEnd, buffers[i]);
-		strcat(textEnd, "\n");
-		textEnd += strlen(textEnd);
+		// NOT THE SAME DEFECT AS THE TWO ABOVE, and it is worth saying which
+		// is which. The buffer above was allocated at sum + 2 per file, and
+		// summand is what FS_ReadFile returned for exactly this file, so this
+		// copy has a length that was measured rather than assumed. It is
+		// written as a copy of a measured length instead of a strcat so that
+		// it says so - and so that the gate's count is about the calls that
+		// are questions.
+		{
+			size_t	n = strlen(buffers[i]);
+
+			memcpy(textEnd, buffers[i], n);
+			textEnd[n] = '\n';
+			textEnd[n + 1] = '\0';
+			textEnd += n + 1;
+		}
 		FS_FreeFile(buffers[i]);
 	}
 

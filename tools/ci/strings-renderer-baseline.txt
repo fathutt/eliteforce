@@ -3,7 +3,5 @@
 # Regenerate with: tools/ci/check_strings.py --update
 
    2 code/rd-vulkan/tr_bsp.cpp
-   8 code/rd-vulkan/tr_ghoul2.cpp
-   4 code/rd-vulkan/tr_shader.cpp
   10 code/rd-vulkan/tr_skin.cpp
    2 code/rd-vulkan/vk_image.cpp
