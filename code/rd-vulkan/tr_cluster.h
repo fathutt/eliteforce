@@ -372,3 +372,68 @@ static inline int ClusterAssign( const clusterLight_t *lights, int numLights,
 
 	return dropped;
 }
+
+
+// AND THE SAME THING AS ONE WORD PER CLUSTER, which is the form this renderer
+// actually wants.
+//
+// A list of indices needs a cap, an overflow and a fixed run of shorts per
+// cluster - sixteen by nine by twenty-four clusters at seventeen bytes each is
+// a hundred and fourteen kilobytes, past what a uniform buffer is guaranteed to
+// hold. It would need a storage buffer, a new binding, and a change to a
+// descriptor layout, and the note at the top of global.h is about how scarce
+// those are here: five sets holding one image each once switched the whole PBR
+// path off on every integrated part.
+//
+// A BITMASK NEEDS NONE OF THAT. MAX_DLIGHTS is thirty-two and tr_types.h says
+// it "can't be increased, because bit flags are used on surfaces" - so one
+// uint32 per cluster covers every light there can ever be, the whole grid is
+// thirteen kilobytes, and it fits inside the light uniform block that is
+// already bound. No cap, no overflow, no second buffer, no descriptor work.
+//
+// The fragment side is the loop it already runs with one test in front of it:
+// the bit is the light's own index, so nothing has to be looked up.
+//
+// The list above is not dead: it is what this is checked against. Two spellings
+// of one answer, and the test asserts they agree.
+//
+// If MAX_DLIGHTS ever stops being thirty-two this stops fitting in a word, and
+// that is the thing to check before raising it - hence the clamp below rather
+// than a shift by thirty-two, which is undefined and in practice shifts by
+// nought, so light thirty-three would silently become light one.
+static inline void ClusterAssignMask( const clusterLight_t *lights, int numLights,
+	int tilesX, int tilesY, int slices,
+	float zNear, float zFar, float halfX, float halfY,
+	unsigned int *masks )
+{
+	int ix, iy, iz, i;
+
+	if ( tilesX < 1 ) tilesX = 1;
+	if ( tilesY < 1 ) tilesY = 1;
+	if ( slices < 1 ) slices = 1;
+	if ( numLights < 0 ) numLights = 0;
+	if ( numLights > 32 ) numLights = 32;
+
+	for ( iz = 0; iz < slices; iz++ ) {
+		for ( iy = 0; iy < tilesY; iy++ ) {
+			for ( ix = 0; ix < tilesX; ix++ ) {
+				const int at = ( iz * tilesY + iy ) * tilesX + ix;
+				float corners[8][3];
+				unsigned int mask = 0;
+
+				ClusterCorners( ix, iy, iz, tilesX, tilesY, slices,
+					zNear, zFar, halfX, halfY, corners );
+
+				for ( i = 0; i < numLights; i++ ) {
+					if ( SphereTouchesClusterBounds( corners, lights[i].origin,
+						lights[i].radius ) )
+					{
+						mask |= ( 1u << i );
+					}
+				}
+
+				masks[at] = mask;
+			}
+		}
+	}
+}

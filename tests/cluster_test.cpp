@@ -530,6 +530,132 @@ void testAssignRejectsAndCaps()
 	}
 }
 
+// THE MASK SAYS THE SAME THING AS THE LIST, and that is the only claim worth
+// making about it: it is a second spelling of an answer already checked above,
+// so what has to be true is that the two agree.
+//
+// Not everywhere, and the exception is the point of having the mask at all: the
+// index list caps at sixteen and the mask does not. So the two are asserted
+// EQUAL where the list did not overflow, and the mask is asserted to be a
+// SUPERSET where it did.
+void testMaskAgreesWithList()
+{
+	printf( "  mask against list\n" );
+
+	const int ax = 4, ay = 3, az = 5;
+	const int total = ax * ay * az;
+
+	static clusterLight_t lights[40];
+	static unsigned char counts[4 * 3 * 5];
+	static unsigned short indices[4 * 3 * 5 * CLUSTER_MAX_LIGHTS];
+	static unsigned int masks[4 * 3 * 5];
+
+	// Twenty lights at a spread of depths, offsets and sizes, so that some
+	// clusters see none, some a few and some most of them.
+	const int many = 20;
+
+	for ( int i = 0; i < many; i++ ) {
+		const float t = (float)i / (float)many;
+		const float depth = NEAR_ * powf( FAR_ / NEAR_, t );
+
+		lights[i].origin[0] = depth;
+		lights[i].origin[1] = (float)( ( i % 5 ) - 2 ) * depth * 0.3f;
+		lights[i].origin[2] = (float)( ( i % 3 ) - 1 ) * depth * 0.3f;
+		lights[i].radius = depth * 0.25f;
+	}
+
+	ClusterAssign( lights, many, ax, ay, az, NEAR_, FAR_, HX, HY,
+		counts, indices );
+	ClusterAssignMask( lights, many, ax, ay, az, NEAR_, FAR_, HX, HY, masks );
+
+	int anySet = 0, anyClear = 0;
+
+	for ( int at = 0; at < total; at++ ) {
+		unsigned int fromList = 0;
+
+		for ( int i = 0; i < counts[at]; i++ ) {
+			fromList |= ( 1u << indices[at * CLUSTER_MAX_LIGHTS + i] );
+		}
+
+		if ( counts[at] < CLUSTER_MAX_LIGHTS ) {
+			check( masks[at] == fromList,
+				"the mask and the list disagree about which lights reach a cluster" );
+		} else {
+			check( ( masks[at] & fromList ) == fromList,
+				"the mask is missing a light the list found" );
+		}
+
+		if ( masks[at] != 0 ) anySet = 1;
+		if ( masks[at] == 0 ) anyClear = 1;
+	}
+
+	// AND THE FIXTURE IS NOT DEGENERATE. Twenty lights that reached everything,
+	// or nothing, would satisfy every comparison above without exercising the
+	// arithmetic once.
+	check( anySet == 1, "no cluster sees any light, so nothing was compared" );
+	check( anyClear == 1, "every cluster sees a light, so nothing was compared" );
+
+	// A LIGHT PAST THE THIRTY-SECOND HAS NO BIT TO LIVE IN, and the test for it
+	// has to be built so that a wrapped shift is VISIBLE.
+	//
+	// The first version handed it forty lights that all reached everything and
+	// asserted the mask came back with all thirty-two bits set. Removing the
+	// clamp left that green, and the mutation run is what said so: on x86 a
+	// shift count is taken modulo the word, so light thirty-two sets bit zero -
+	// a bit the first thirty-two lights had already set. The check could not
+	// see the wrap because the wrap landed where the answer already was.
+	//
+	// So the first thirty-two reach NOTHING and the last eight reach
+	// everything. Clamped, the answer is nought. Unclamped, lights thirty-two
+	// through thirty-nine wrap onto bits nought through seven and the mask
+	// comes back 0x000000FF.
+	{
+		static clusterLight_t crowd[40];
+
+		for ( int i = 0; i < 40; i++ ) {
+			if ( i < 32 ) {
+				crowd[i].origin[0] = -100000.0f;
+				crowd[i].origin[1] = 0.0f;
+				crowd[i].origin[2] = 0.0f;
+				crowd[i].radius = 1.0f;
+			} else {
+				crowd[i].origin[0] = 100.0f;
+				crowd[i].origin[1] = 0.0f;
+				crowd[i].origin[2] = 0.0f;
+				crowd[i].radius = 1000000.0f;
+			}
+		}
+
+		ClusterAssignMask( crowd, 40, ax, ay, az, NEAR_, FAR_, HX, HY, masks );
+
+		for ( int at = 0; at < total; at++ ) {
+			check( masks[at] == 0u,
+				"a light past the thirty-second reached a cluster, so its bit "
+				"wrapped onto somebody else's" );
+		}
+	}
+
+	// And the mirror of it: thirty-two lights that all reach everything set
+	// every bit and no more. Without this the clamp could be a return.
+	{
+		static clusterLight_t full[32];
+
+		for ( int i = 0; i < 32; i++ ) {
+			full[i].origin[0] = 100.0f;
+			full[i].origin[1] = 0.0f;
+			full[i].origin[2] = 0.0f;
+			full[i].radius = 1000000.0f;
+		}
+
+		ClusterAssignMask( full, 32, ax, ay, az, NEAR_, FAR_, HX, HY, masks );
+
+		for ( int at = 0; at < total; at++ ) {
+			check( masks[at] == 0xFFFFFFFFu,
+				"thirty-two lights that all reach everything did not set every bit" );
+		}
+	}
+}
+
 } // namespace
 
 int main( void )
@@ -544,6 +670,7 @@ int main( void )
 	testBoundsContainCluster();
 	testAssignVisitsEverything();
 	testAssignRejectsAndCaps();
+	testMaskAgreesWithList();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;
