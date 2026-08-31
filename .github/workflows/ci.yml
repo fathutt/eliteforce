@@ -72,6 +72,11 @@ jobs:
       - name: The .dat loaders bound by sizeof, not by a number
         run: python3 tools/ci/check_dat_bounds.py .
 
+      # A write into the middle of a buffer bounded by the whole of it, and a
+      # size taken from the neighbouring field. Neither reads as a mistake.
+      - name: Bounds name the thing being written
+        run: python3 tools/ci/check_bound_offset.py .
+
       - name: One setting, one name
         run: python3 tools/ci/check_cvars.py .
 

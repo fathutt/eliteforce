@@ -503,6 +503,12 @@ stage_policy() {
     # rather than a fifth family in check_strings.py: that one is a ratchet
     # over the whole tree and this is an absolute rule over four files.
     python3 "$ROOT/tools/ci/check_dat_bounds.py" "$ROOT" &&
+
+    # And the two shapes of the same mistake that do not look like a number:
+    # a write at an offset bounded by the whole buffer, and a size taken from
+    # the field next door. One of each in the tree when this was written; the
+    # first was writing past a 256-byte buffer on every failed savegame open.
+    python3 "$ROOT/tools/ci/check_bound_offset.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
