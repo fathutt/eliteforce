@@ -43,6 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"	// CHC
 #include "snd_local.h"
 #include "qcommon/stringed_ingame.h"
+#include "../qcommon/jkx_roq_check.h"
 
 #define MAXSIZE				8
 #define MINSIZE				4
@@ -63,7 +64,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define MAX_VIDEO_HANDLES	16
 
 extern void S_CIN_StopSound(sfxHandle_t sfxHandle);
-static void RoQ_init( void );
+static qboolean RoQ_init( void );
 
 /******************************************************************************
 *
@@ -1003,12 +1004,37 @@ static void setupQuad( long xOff, long yOff )
 *
 ******************************************************************************/
 
-static void readQuadInfo( byte *qData )
+static qboolean readQuadInfo( byte *qData )
 {
-	if (currentHandle < 0) return;
+	unsigned int	xsize, ysize;
 
-	cinTable[currentHandle].xsize    = qData[0]+qData[1]*256;
-	cinTable[currentHandle].ysize    = qData[2]+qData[3]*256;
+	if (currentHandle < 0) return qfalse;
+
+	xsize = qData[0]+qData[1]*256;
+	ysize = qData[2]+qData[3]*256;
+
+	// THE FRAME SIZE IS A NUMBER OUT OF THE FILE AND THE BUFFERS ARE FIXED.
+	//
+	// Measured on the shipped player: 1024x1024 here is a READ of size 4194304
+	// out of a 2097152-byte linbuf on the first inter-frame copy, and
+	// 65535x65535 is a READ of size 17179344900. One step earlier, setupQuad
+	// writes its sixty-four end-of-quad markers 49216 pointers past the end of
+	// qStatus at 1024x1024.
+	//
+	// The limits come from the declarations themselves, so shrinking either
+	// array moves the check with it. See code/qcommon/jkx_roq_check.h.
+	if ( !JKX_RoqQuadFits( xsize, ysize,
+			(unsigned long long)cinTable[currentHandle].samplesPerPixel,
+			(unsigned long long)sizeof( cin.linbuf ),
+			(unsigned long long)ARRAY_LEN( cin.qStatus[0] ) ) ) {
+		Com_Printf( S_COLOR_YELLOW "cinematic %s: a frame of %ux%u does not fit the "
+			"player's buffers, so it is not played\n",
+			cinTable[currentHandle].fileName, xsize, ysize );
+		return qfalse;
+	}
+
+	cinTable[currentHandle].xsize    = xsize;
+	cinTable[currentHandle].ysize    = ysize;
 	cinTable[currentHandle].maxsize  = qData[4]+qData[5]*256;
 	cinTable[currentHandle].minsize  = qData[6]+qData[7]*256;
 
@@ -1041,6 +1067,8 @@ static void readQuadInfo( byte *qData )
 			Com_Printf("HACK: approxmimating cinematic for Rage Pro or Voodoo\n");
 		}
 	}
+
+	return qtrue;
 }
 
 /******************************************************************************
@@ -1117,7 +1145,10 @@ static void RoQReset( void ) {
 	FS_FOpenFileRead (cinTable[currentHandle].fileName, &cinTable[currentHandle].iFile, qtrue);
 	// let the background thread start reading ahead
 	FS_Read (cin.file, 16, cinTable[currentHandle].iFile);
-	RoQ_init();
+	if ( !RoQ_init() ) {
+		cinTable[currentHandle].status = FMV_EOF;
+		return;
+	}
 	cinTable[currentHandle].status = FMV_LOOPED;
 }
 
@@ -1136,6 +1167,22 @@ static void RoQInterrupt(void)
         int		ssize;
 
 	if (currentHandle < 0) return;
+
+	// EIGHT BYTES MORE THAN THE CHUNK, into a buffer of exactly 65536.
+	//
+	// The guard further down this function is `> 65536` and this read asks for
+	// RoQFrameSize + 8, so a chunk of exactly 65536 passed the guard and wrote
+	// 65544 bytes into a 65536-byte region - measured, WRITE of size 65544, 0
+	// bytes after the end. Wrong by precisely the chunk header it carries.
+	if ( !JKX_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) ) ) {
+		Com_Printf( S_COLOR_YELLOW "cinematic %s: a chunk of %u byte(s) does not fit the "
+			"player's %u-byte buffer, so it stops here\n",
+			cinTable[currentHandle].fileName,
+			(unsigned int)cinTable[currentHandle].RoQFrameSize,
+			(unsigned int)sizeof( cin.file ) );
+		cinTable[currentHandle].status = FMV_EOF;
+		return;
+	}
 
 	FS_Read( cin.file, cinTable[currentHandle].RoQFrameSize+8, cinTable[currentHandle].iFile );
 	if ( cinTable[currentHandle].RoQPlayed >= cinTable[currentHandle].ROQSize ) {
@@ -1197,7 +1244,10 @@ redump:
 			break;
 		case	ROQ_QUAD_INFO:
 			if (cinTable[currentHandle].numQuads == -1) {
-				readQuadInfo( framedata );
+				if ( !readQuadInfo( framedata ) ) {
+					cinTable[currentHandle].status = FMV_EOF;
+					return;
+				}
 				setupQuad( 0, 0 );
 				cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = Sys_Milliseconds()*com_timescale->value;
 			}
@@ -1239,7 +1289,8 @@ redump:
 	cinTable[currentHandle].roqF0		 = (signed char)framedata[7];
 	cinTable[currentHandle].roqF1		 = (signed char)framedata[6];
 
-	if (cinTable[currentHandle].RoQFrameSize>65536||cinTable[currentHandle].roq_id==0x1084) {
+	if (!JKX_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )
+		||cinTable[currentHandle].roq_id==0x1084) {
 		Com_DPrintf("roq_size>65536||roq_id==0x1084\n");
 		cinTable[currentHandle].status = FMV_EOF;
 		if (cinTable[currentHandle].looping) {
@@ -1269,7 +1320,7 @@ redump:
 *
 ******************************************************************************/
 
-static void RoQ_init( void )
+static qboolean RoQ_init( void )
 {
 
 	cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = Sys_Milliseconds()*com_timescale->value;
@@ -1288,14 +1339,31 @@ static void RoQ_init( void )
 	cinTable[currentHandle].RoQFrameSize	= cin.file[10] + cin.file[11]*256 + cin.file[12]*65536;
 	cinTable[currentHandle].roq_flags	= cin.file[14] + cin.file[15]*256;
 
-	if (cinTable[currentHandle].RoQFrameSize > 65536 || !cinTable[currentHandle].RoQFrameSize) {
-		return;
+	// AND THE ANSWER IS CARRIED OUT OF HERE, which is the whole of this change.
+	//
+	// This check existed. It answered with a bare return, and CIN_PlayCinematic
+	// one line below set FMV_PLAY whatever it decided - so the first chunk to
+	// claim sixteen megabytes reached the read with nothing in its way at all.
+	// A refusal that the caller cannot see is not a refusal.
+	//
+	// Zero stays legal: ROQ_QUAD_HANG is a chunk with no payload and this
+	// player writes RoQFrameSize = 0 for it itself. That is why the test below
+	// is the size against the buffer and a separate one against nought.
+	if (!cinTable[currentHandle].RoQFrameSize
+		|| !JKX_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )) {
+		Com_Printf( S_COLOR_YELLOW "cinematic %s: its first chunk is %u byte(s), which this "
+			"player cannot hold, so it is not played\n",
+			cinTable[currentHandle].fileName,
+			(unsigned int)cinTable[currentHandle].RoQFrameSize );
+		return qfalse;
 	}
 
 	if (cinTable[currentHandle].hSFX)
 	{
 		S_StartLocalSound(cinTable[currentHandle].hSFX, CHAN_AUTO);
 	}
+
+	return qtrue;
 }
 
 /******************************************************************************
@@ -1568,9 +1636,8 @@ int CIN_PlayCinematic( const char *arg, int x, int y, int w, int h, int systemBi
 	FS_Read (cin.file, 16, cinTable[currentHandle].iFile);
 
 	RoQID = (unsigned short)(cin.file[0]) + (unsigned short)(cin.file[1])*256;
-	if (RoQID == 0x1084)
+	if (RoQID == 0x1084 && RoQ_init())
 	{
-		RoQ_init();
 //		FS_Read (cin.file, cinTable[currentHandle].RoQFrameSize+8, cinTable[currentHandle].iFile);
 
 		cinTable[currentHandle].status = FMV_PLAY;

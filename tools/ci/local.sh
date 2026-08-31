@@ -857,6 +857,21 @@ stage_tests_cxx() {
         "$ROOT/tests/wav_parse_test.cpp" || return 1
     "$out/wav_parse_test" || return 1
 
+    # THE .roq PLAYER'S THREE FIXED BUFFERS, sized by the file.
+    #
+    # A frame size of 65536 passes a guard that says `> 65536` and then asks
+    # FS_Read for RoQFrameSize + 8 into byte file[65536] - a WRITE of size 65544
+    # off the end, wrong by exactly the chunk header. Quad info of 1024x1024
+    # reads four megabytes out of a two-megabyte linbuf; 65535x65535 reads
+    # seventeen gigabytes. Half the test is the other way round: 512x512,
+    # 512x256, 320x240 and 256x256 have to keep playing, because a check that
+    # refuses everything breaks every cutscene in the game.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/roq_check_test" \
+        "$ROOT/tests/roq_check_test.cpp" || return 1
+    "$out/roq_check_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.
