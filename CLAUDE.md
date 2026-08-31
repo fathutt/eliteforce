@@ -111,7 +111,20 @@ fails the build on one.
 
 - **Every request becomes a backlog row first**, in `JKX-Backlog.xlsx`, before
   any of it is done.
-- **Commit each piece as soon as its lane is green.** Do not accumulate.
+- **A green series goes to main in the SAME session it went green.** Not
+  "commit it" - deliver it: bundle to `Downloads\jkx\`, sweep on the user's
+  machine, push. Both halves, or neither counts.
+
+  The old rule said only "commit each piece as soon as its lane is green", and
+  it was obeyed to the letter while nine series piled up unpushed over two days,
+  because pushing needs the user's machine and he was away. **It did not need
+  him.** A sweep is started from here through Desktop Commander and WSL; that
+  route was working the whole time and was not used.
+
+  The cost of the gap is not delay, it is fragility: the sandbox repository dies
+  with the container, so an undelivered series exists only as an mbox in the
+  claude.ai project - one copy, in one place. Forty-one patches were lost that
+  way on 31 August. **Never let the project hold the only copy of work.**
 - **A check that has not been seen to fail is not a check.** Every new check
   gets a mutation run that proves it can fail.
 - **Do not stop to ask when the next task is known.** Work on.
