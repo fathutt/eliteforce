@@ -537,7 +537,6 @@ void WPN_WeaponType( const char **holdBuf)
 //--------------------------------------------
 void WPN_WeaponClass(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if (COM_ParseString(holdBuf,&tokenStr))
@@ -545,22 +544,18 @@ void WPN_WeaponClass(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 32)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].classname))
 	{
-		len = 32;
 		gi.Printf(S_COLOR_YELLOW"WARNING: weaponclass too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].classname,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].classname,tokenStr,sizeof(weaponData[wpnParms.weaponNum].classname));
 }
 
 
 //--------------------------------------------
 void WPN_WeaponModel(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -568,21 +563,17 @@ void WPN_WeaponModel(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].weaponMdl))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: weaponMdl too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].weaponMdl,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].weaponMdl,tokenStr,sizeof(weaponData[wpnParms.weaponNum].weaponMdl));
 }
 
 //--------------------------------------------
 void WPN_WeaponIcon(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -590,15 +581,12 @@ void WPN_WeaponIcon(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].weaponIcon))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: weaponIcon too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].weaponIcon,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].weaponIcon,tokenStr,sizeof(weaponData[wpnParms.weaponNum].weaponIcon));
 }
 
 //--------------------------------------------
@@ -645,133 +633,108 @@ void WPN_AmmoLowCnt(const char **holdBuf)
 void WPN_FiringSnd(const char **holdBuf)
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].firingSnd))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: firingSnd too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].firingSnd,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].firingSnd,tokenStr,sizeof(weaponData[wpnParms.weaponNum].firingSnd));
 }
 
 //--------------------------------------------
 void WPN_AltFiringSnd( const char **holdBuf )
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].altFiringSnd))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: altFiringSnd too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].altFiringSnd,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].altFiringSnd,tokenStr,sizeof(weaponData[wpnParms.weaponNum].altFiringSnd));
 }
 
 //--------------------------------------------
 void WPN_StopSnd( const char **holdBuf )
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].stopSnd))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: stopSnd too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].stopSnd,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].stopSnd,tokenStr,sizeof(weaponData[wpnParms.weaponNum].stopSnd));
 }
 
 //--------------------------------------------
 void WPN_ChargeSnd(const char **holdBuf)
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].chargeSnd))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: chargeSnd too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].chargeSnd,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].chargeSnd,tokenStr,sizeof(weaponData[wpnParms.weaponNum].chargeSnd));
 }
 
 //--------------------------------------------
 void WPN_AltChargeSnd(const char **holdBuf)
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].altChargeSnd))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: altChargeSnd too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].altChargeSnd,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].altChargeSnd,tokenStr,sizeof(weaponData[wpnParms.weaponNum].altChargeSnd));
 }
 
 //--------------------------------------------
 void WPN_SelectSnd( const char **holdBuf )
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString( holdBuf,&tokenStr ))
 	{
 		return;
 	}
 
-	len = strlen( tokenStr );
-	len++;
-
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].selectSnd))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: selectSnd too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz( weaponData[wpnParms.weaponNum].selectSnd,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].selectSnd,tokenStr,sizeof(weaponData[wpnParms.weaponNum].selectSnd));
 }
 
 //--------------------------------------------
@@ -931,22 +894,18 @@ void WPN_Ammo(const char **holdBuf)
 void WPN_AmmoIcon(const char **holdBuf)
 {
 	const char	*tokenStr;
-	int		len;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(ammoData[wpnParms.ammoNum].icon))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: ammoicon too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(ammoData[wpnParms.ammoNum].icon,tokenStr,len);
+	Q_strncpyz(ammoData[wpnParms.ammoNum].icon,tokenStr,sizeof(ammoData[wpnParms.ammoNum].icon));
 
 }
 
@@ -1024,7 +983,6 @@ static void WP_ParseWeaponParms(const char **holdBuf)
 //--------------------------------------------
 void WPN_MissileName(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -1032,22 +990,18 @@ void WPN_MissileName(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].missileMdl))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: MissileName too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].missileMdl,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].missileMdl,tokenStr,sizeof(weaponData[wpnParms.weaponNum].missileMdl));
 
 }
 
 //--------------------------------------------
 void WPN_AltMissileName(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -1055,15 +1009,12 @@ void WPN_AltMissileName(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].alt_missileMdl))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: AltMissileName too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].alt_missileMdl,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].alt_missileMdl,tokenStr,sizeof(weaponData[wpnParms.weaponNum].alt_missileMdl));
 
 }
 
@@ -1071,7 +1022,6 @@ void WPN_AltMissileName(const char **holdBuf)
 //--------------------------------------------
 void WPN_MissileHitSound(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -1079,21 +1029,17 @@ void WPN_MissileHitSound(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].missileHitSound))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: MissileHitSound too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].missileHitSound,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].missileHitSound,tokenStr,sizeof(weaponData[wpnParms.weaponNum].missileHitSound));
 }
 
 //--------------------------------------------
 void WPN_AltMissileHitSound(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -1101,21 +1047,17 @@ void WPN_AltMissileHitSound(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].altmissileHitSound))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: AltMissileHitSound too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].altmissileHitSound,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].altmissileHitSound,tokenStr,sizeof(weaponData[wpnParms.weaponNum].altmissileHitSound));
 }
 
 //--------------------------------------------
 void WPN_MissileSound(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -1123,15 +1065,12 @@ void WPN_MissileSound(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].missileSound))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: MissileSound too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].missileSound,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].missileSound,tokenStr,sizeof(weaponData[wpnParms.weaponNum].missileSound));
 
 }
 
@@ -1139,7 +1078,6 @@ void WPN_MissileSound(const char **holdBuf)
 //--------------------------------------------
 void WPN_AltMissileSound(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if ( COM_ParseString(holdBuf,&tokenStr))
@@ -1147,15 +1085,12 @@ void WPN_AltMissileSound(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].alt_missileSound))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: AltMissileSound too long in external WEAPONS.DAT '%s'\n", tokenStr);
 	}
 
-	Q_strncpyz(weaponData[wpnParms.weaponNum].alt_missileSound,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].alt_missileSound,tokenStr,sizeof(weaponData[wpnParms.weaponNum].alt_missileSound));
 
 }
 
@@ -1292,17 +1227,13 @@ void WPN_MuzzleEffect(const char **holdBuf)
 	{
 		return;
 	}
-	size_t len = strlen( tokenStr );
-
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].mMuzzleEffect))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: MuzzleEffect '%s' too long in external WEAPONS.DAT\n", tokenStr);
 	}
 
 	G_EffectIndex( tokenStr );
-	Q_strncpyz(weaponData[wpnParms.weaponNum].mMuzzleEffect,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].mMuzzleEffect,tokenStr,sizeof(weaponData[wpnParms.weaponNum].mMuzzleEffect));
 }
 
 //--------------------------------------------
@@ -1314,17 +1245,13 @@ void WPN_AltMuzzleEffect(const char **holdBuf)
 	{
 		return;
 	}
-	size_t len = strlen( tokenStr );
-
-	len++;
-	if (len > 64)
+	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].mAltMuzzleEffect))
 	{
-		len = 64;
 		gi.Printf(S_COLOR_YELLOW"WARNING: AltMuzzleEffect '%s' too long in external WEAPONS.DAT\n", tokenStr);
 	}
 
 	G_EffectIndex( tokenStr );
-	Q_strncpyz(weaponData[wpnParms.weaponNum].mAltMuzzleEffect,tokenStr,len);
+	Q_strncpyz(weaponData[wpnParms.weaponNum].mAltMuzzleEffect,tokenStr,sizeof(weaponData[wpnParms.weaponNum].mAltMuzzleEffect));
 }
 
 //--------------------------------------------
