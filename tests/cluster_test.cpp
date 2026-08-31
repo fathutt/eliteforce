@@ -32,6 +32,130 @@ Foundation.
 #include <cstdio>
 #include <cmath>
 
+// THE SHADER'S HALF IS COMPILED AND RUN HERE, NOT COPIED INTO HERE.
+//
+// shaders/glsl/common/cluster.glsl is a hand transcription of ClusterIndex and
+// ClusterSliceFromDepth, because a fragment shader cannot include a C header.
+// Two spellings of one arithmetic is exactly the shape that drifts, and when it
+// drifts the symptom is a light switching off along a straight line across the
+// floor that moves when the player turns - the processor decides which lights
+// reach which box, the fragment decides which box it is standing in, and one
+// step of disagreement makes the fragment read a neighbour's mask.
+//
+// So the file is INCLUDED below, as text, with just enough GLSL underneath it
+// to compile: four types, three built-ins and one uniform block. A second
+// transcription in this test would have been a third thing to keep in step.
+//
+// The constants are the shader's own, from shaders/glsl/global.h, and they are
+// not the ones the rest of this file uses: the arithmetic tests run a 16x9x24
+// grid because 24 slices is the interesting shape, and the shader is compiled
+// with 16. Both have to work, and asking the shader about a grid it is not
+// compiled for would be asking about nothing.
+namespace glsl
+{
+
+#define CLUSTER_TILES_X		16
+#define CLUSTER_TILES_Y		9
+#define CLUSTER_SLICES		16
+#define CLUSTER_COUNT		( CLUSTER_TILES_X * CLUSTER_TILES_Y * CLUSTER_SLICES )
+
+typedef unsigned int uint;
+
+struct vec2 { float x, y; };
+struct vec3 { float x, y, z; };
+
+// The union is what gives `clip.xy` its meaning. It is a GNU extension and it
+// is the only way to make a swizzle a member access rather than a call, which
+// is what it has to be for the shader source to compile unaltered.
+struct vec4
+{
+	union {
+		struct { float x, y, z, w; };
+		struct { vec2 xy; float zPad, wPad; };
+	};
+
+	vec4() : x( 0 ), y( 0 ), z( 0 ), w( 0 ) {}
+	vec4( float a, float b, float c, float d ) : x( a ), y( b ), z( c ), w( d ) {}
+	vec4( const vec3 &v, float d ) : x( v.x ), y( v.y ), z( v.z ), w( d ) {}
+};
+
+// std140 stores the mask array as uvec4, and the shader indexes it as
+// [n >> 2][n & 3]. Both halves of that are in the file being tested.
+struct uvec4
+{
+	uint c[4];
+	uint &operator[]( int i ) { return c[i]; }
+	const uint &operator[]( int i ) const { return c[i]; }
+};
+
+// COLUMN MAJOR, because that is how Vulkan hands a mat4 to the shader and how
+// the engine stores worldViewProjection: element [col * 4 + row].
+struct mat4 { float m[16]; };
+
+inline vec2 operator/( const vec2 &a, float s )
+{
+	vec2 r;
+	r.x = a.x / s;
+	r.y = a.y / s;
+	return r;
+}
+
+inline vec4 operator*( const mat4 &m, const vec4 &v )
+{
+	vec4 r;
+	r.x = m.m[0] * v.x + m.m[4] * v.y + m.m[8]  * v.z + m.m[12] * v.w;
+	r.y = m.m[1] * v.x + m.m[5] * v.y + m.m[9]  * v.z + m.m[13] * v.w;
+	r.z = m.m[2] * v.x + m.m[6] * v.y + m.m[10] * v.z + m.m[14] * v.w;
+	r.w = m.m[3] * v.x + m.m[7] * v.y + m.m[11] * v.z + m.m[15] * v.w;
+	return r;
+}
+
+// float, not double. GLSL has no implicit widening here and the whole point of
+// this file is that the two halves round the same way.
+inline float log( float x ) { return logf( x ); }
+
+inline int clamp( int v, int lo, int hi )
+{
+	return v < lo ? lo : ( v > hi ? hi : v );
+}
+
+struct LightBlock { uvec4 clusterMask[CLUSTER_COUNT / 4]; };
+static LightBlock u_lights;
+
+#include "../code/rd-vulkan/shaders/glsl/common/cluster.glsl"
+
+} // namespace glsl
+
+// The shader's grid shape, once, so the tests below cannot drift from the
+// shader they are testing. The #defines above live inside the namespace block
+// only by textual accident - they are macros - so they are re-stated here as
+// constants with names of their own rather than used directly and silently.
+const int CLUSTER_TILES_X_TEST = CLUSTER_TILES_X;
+const int CLUSTER_TILES_Y_TEST = CLUSTER_TILES_Y;
+const int CLUSTER_SLICES_TEST = CLUSTER_SLICES;
+
+// AND THE SANITISERS CAN NOW STOP THIS TEST, WHICH THEY COULD NOT BEFORE.
+//
+// This file is built with -fsanitize=address,undefined in stage_tests_cxx and
+// in the workflow. AddressSanitizer aborts; UndefinedBehaviorSanitizer PRINTS
+// AND CARRIES ON, and the process still exits nought.
+//
+// Measured rather than assumed: with the clamp taken out of ClusterMaskOne the
+// run printed "shift exponent 32 is too large for 32-bit type 'unsigned int'"
+// and exited with code nought. A line whose only justification is "otherwise
+// this is undefined behaviour" has the sanitiser as its only witness, and a
+// witness that cannot fail the run is not a witness.
+//
+// It goes in the file rather than in the environment of the two places that run
+// it, so neither tools/ci/local.sh nor .github/workflows/ci.yml has to carry a
+// variable for it - and so it cannot be lost by one of them and kept by the
+// other. Checked against the file as it stood before this line: it passed, so
+// nothing in it was relying on the sanitiser staying quiet.
+extern "C" const char *__ubsan_default_options( void )
+{
+	return "halt_on_error=1:abort_on_error=1";
+}
+
 namespace
 {
 
@@ -762,6 +886,226 @@ void testEmptyMask()
 }
 
 
+// THE TWO HALVES, RUN AGAINST EACH OTHER.
+//
+// Everything above tests the processor's half against itself. These two test it
+// against the SHADER's half - the file the card is actually given - and they are
+// the only checks in this tree that can see the three mutations the lane cannot:
+// the fragment's tile shifted by one, the y flip doubled, and the two tile
+// counts swapped in the flat index. The commit that added the lane said so
+// itself: "Three mutations changed not one pixel."
+//
+// The reason the lane cannot see them is not a hole in the lane. The mask only
+// changes a picture where it says NO to a light, and a cluster's bounds are
+// deliberately generous, so a neighbour's mask usually says yes to the same
+// lights. The check therefore has to be arithmetic and offline.
+
+// The matrix the shader is handed, built the way the renderer builds it and not
+// the way a textbook does.
+//
+//   R_SetupProjection            for the projection, including its z rows
+//   vk_update_camera_constants   negates row five - Vulkan's clip y runs down
+//   R_RotateForViewer            multiplies by s_flipMatrix
+//   myGlMultMatrix               does that multiply, with ITS index expression
+//
+// The camera sits at the origin with identity axes, so the world frame and the
+// view frame are the same one - which is the frame ClusterCorners already works
+// in: x forward, y left, z up.
+void buildWorldViewProjection( float zNear, float zFar, float halfX, float halfY,
+	glsl::mat4 &out )
+{
+	// R_SetupProjection, with zProj = zNear.
+	const float zProj = zNear;
+	const float xmax = zProj * halfX, xmin = -xmax;
+	const float ymax = zProj * halfY, ymin = -ymax;
+	const float width = xmax - xmin, height = ymax - ymin;
+	const float depth = zFar - zNear;
+
+	float p[16] = { 0 };
+
+	p[0] = 2 * zProj / width;
+	p[4] = 0;
+	p[8] = ( xmax + xmin ) / width;
+	p[12] = 0;
+
+	p[1] = 0;
+	p[5] = 2 * zProj / height;
+	p[9] = ( ymax + ymin ) / height;
+	p[13] = 0;
+
+	p[3] = 0;
+	p[7] = 0;
+	p[11] = -1;
+	p[15] = 0;
+
+	// R_SetupProjectionZ, the non-reversed branch.
+	p[2] = 0;
+	p[6] = 0;
+	p[10] = -zFar / depth;
+	p[14] = -zFar * zNear / depth;
+
+	// vk_update_camera_constants: the same projection with row five negated.
+	p[5] = -p[5];
+
+	// R_RotateForViewer's flip, which is the whole of the modelview when the
+	// camera is at the origin looking along +x.
+	static const float flip[16] = {
+		0, 0, -1, 0,
+		-1, 0, 0, 0,
+		0, 1, 0, 0,
+		0, 0, 0, 1
+	};
+
+	// myGlMultMatrix( modelView, projection, out ), copied index for index.
+	for ( int i = 0; i < 4; i++ ) {
+		for ( int j = 0; j < 4; j++ ) {
+			out.m[i * 4 + j] =
+				flip[i * 4 + 0] * p[0 * 4 + j]
+				+ flip[i * 4 + 1] * p[1 * 4 + j]
+				+ flip[i * 4 + 2] * p[2 * 4 + j]
+				+ flip[i * 4 + 3] * p[3 * 4 + j];
+		}
+	}
+}
+
+
+// EVERY CLUSTER, ASKED ABOUT ITS OWN CENTRE - and not one number typed here.
+//
+// The centre comes out of ClusterCorners, which is the processor's half; the
+// answer comes out of clusterIndexAt, which is the card's half. A point taken
+// from inside a box has to be reported as being in that box, and there is no
+// third opinion to appeal to.
+void testShaderAgreesWithCorners()
+{
+	printf( "  the shader's index against the corners it was built from\n" );
+
+	const int TXs = CLUSTER_TILES_X_TEST, TYs = CLUSTER_TILES_Y_TEST;
+	const int TZs = CLUSTER_SLICES_TEST;
+	const float zNear = 4.0f, zFar = 4000.0f;
+	const float halfX = 1.0f, halfY = 0.5625f;
+
+	glsl::mat4 mvp;
+	buildWorldViewProjection( zNear, zFar, halfX, halfY, mvp );
+
+	glsl::vec4 clusterUniform( zNear, zFar, 0.0f, 0.0f );
+
+	int wrong = 0;
+
+	for ( int iz = 0; iz < TZs; iz++ ) {
+		for ( int iy = 0; iy < TYs; iy++ ) {
+			for ( int ix = 0; ix < TXs; ix++ ) {
+				float corners[8][3];
+				glsl::vec3 centre;
+				int c;
+
+				ClusterCorners( ix, iy, iz, TXs, TYs, TZs, zNear, zFar,
+					halfX, halfY, corners );
+
+				centre.x = centre.y = centre.z = 0.0f;
+				for ( c = 0; c < 8; c++ ) {
+					centre.x += corners[c][0] * 0.125f;
+					centre.y += corners[c][1] * 0.125f;
+					centre.z += corners[c][2] * 0.125f;
+				}
+
+				const int want = ( iz * TYs + iy ) * TXs + ix;
+				const int got = glsl::clusterIndexAt( centre, mvp, clusterUniform );
+
+				if ( got != want ) {
+					wrong++;
+					if ( wrong < 6 ) {
+						printf( "    FAIL: cluster %d,%d,%d is %d and the "
+							"shader says %d\n", ix, iy, iz, want, got );
+					}
+				}
+			}
+		}
+	}
+
+	check( wrong == 0, "the shader puts every cluster's centre in that cluster" );
+}
+
+
+// AND THE SLICING, WHICH IS THE HALF THAT HAS A TRANSCENDENTAL IN IT.
+//
+// 401 logarithmic steps from a tenth of the near plane to ten far planes, so
+// both ends are outside the range as well as inside it. The two spellings have
+// to agree slice for slice; a difference of one anywhere is a band across the
+// world where the light list changes.
+void testSlicingHalvesAgree()
+{
+	printf( "  the shader's slicing against the processor's\n" );
+
+	const float zNear = 4.0f, zFar = 4000.0f;
+	const int slices = CLUSTER_SLICES_TEST;
+	const float lo = zNear * 0.1f, hi = zFar * 10.0f;
+	int wrong = 0;
+
+	for ( int i = 0; i <= 400; i++ ) {
+		const float t = (float)i / 400.0f;
+		const float d = lo * powf( hi / lo, t );
+
+		const int a = ClusterSliceFromDepth( d, zNear, zFar, slices );
+		const int b = glsl::clusterSliceFromDepth( d, zNear, zFar );
+
+		if ( a != b ) {
+			wrong++;
+			if ( wrong < 6 ) {
+				printf( "    FAIL: depth %.3f is slice %d and the shader says "
+					"%d\n", d, a, b );
+			}
+		}
+	}
+
+	check( wrong == 0, "both spellings of the slicing agree on 401 depths" );
+}
+
+
+// AND THE THIRD FUNCTION IN THAT FILE, WHICH NOTHING WAS ASKING ABOUT.
+//
+// clusterMaskAt is two lines and both of them are load-bearing. std140 forces
+// the mask array to be stored as uvec4, so word n lives at [n >> 2][n & 3], and
+// getting that pair wrong reads a word belonging to a different cluster - the
+// same failure as an index off by one, arriving by a different road. The
+// negative branch is the fallback the whole design rests on: no grid means
+// every light, which is what the loop did before any of this existed.
+//
+// Written because the mutation that changes the shift to >> 1 came back GREEN
+// against the two tests above: neither of them calls this function, so a
+// mutation of it had nothing to disagree with. A file is not covered because
+// two of its three functions are.
+void testShaderMaskUnpack()
+{
+	printf( "  the shader's unpacking of the mask array\n" );
+
+	const int count = CLUSTER_TILES_X_TEST * CLUSTER_TILES_Y_TEST
+		* CLUSTER_SLICES_TEST;
+	int wrong = 0;
+
+	// Word n holds n, so a word read from the wrong place says which place.
+	for ( int n = 0; n < count; n++ ) {
+		glsl::u_lights.clusterMask[n >> 2][n & 3] = (glsl::uint)n;
+	}
+
+	for ( int n = 0; n < count; n++ ) {
+		const glsl::uint got = glsl::clusterMaskAt( n );
+		if ( got != (glsl::uint)n ) {
+			wrong++;
+			if ( wrong < 6 ) {
+				printf( "    FAIL: word %d read as %u\n", n, got );
+			}
+		}
+	}
+
+	check( wrong == 0, "every cluster's word is read from its own place" );
+
+	// No grid means every light. A value rather than a second code path, for
+	// the same reason the sun's switch is a number.
+	check( glsl::clusterMaskAt( -1 ) == 0xFFFFFFFFu,
+		"index -1 answers with every light" );
+}
+
+
 int main( void )
 {
 	printf( "cluster grid\n" );
@@ -777,6 +1121,9 @@ int main( void )
 	testMaskAgreesWithList();
 	testFastBoundsAgreeWithCorners();
 	testEmptyMask();
+	testShaderAgreesWithCorners();
+	testSlicingHalvesAgree();
+	testShaderMaskUnpack();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

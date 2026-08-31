@@ -839,7 +839,14 @@ stage_tests_cxx() {
     # wrong is a light that switches off at a cluster boundary - a straight edge
     # across the floor that moves when the player turns, and the hardest kind of
     # wrong to attribute by looking.
-    c++ -O2 -Wall -Werror -o "$out/cluster_test" \
+    #
+    # UNDER THE SANITISERS HERE TOO, and it was not. The workflow has built this
+    # one sanitised since it was written and this stage has not, so the two
+    # spellings of "run the cluster test" answered different questions - and the
+    # one a person watches was the weaker of the two. The file now runs the
+    # shader's own source, which indexes a uniform array by an index it computes,
+    # so a step off the end is exactly the failure to catch here.
+    c++ -O2 -Wall -Werror -fsanitize=address,undefined -o "$out/cluster_test" \
         "$ROOT/tests/cluster_test.cpp" || return 1
     "$out/cluster_test" || return 1
 
