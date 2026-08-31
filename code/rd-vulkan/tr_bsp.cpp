@@ -3877,7 +3877,11 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	memset( &worldData, 0, sizeof( worldData ) );
 	Q_strncpyz( worldData.name, name, sizeof( worldData.name ) );
 	Q_strncpyz( tr.worldDir, name, sizeof( tr.worldDir ) );
-	Q_strncpyz( worldData.baseName, COM_SkipPath( worldData.name ), sizeof( worldData.name ) );
+	// sizeof of the field being WRITTEN. Both are MAX_QPATH, so this has
+	// always been right - and right by the same coincidence as the
+	// thirty-six literals in the .dat loaders: two numbers that happen to
+	// agree, with nothing tying them together.
+	Q_strncpyz( worldData.baseName, COM_SkipPath( worldData.name ), sizeof( worldData.baseName ) );
 
 	COM_StripExtension( worldData.baseName, worldData.baseName, sizeof( worldData.baseName ) );
 	COM_StripExtension( tr.worldDir, tr.worldDir, sizeof( tr.worldDir ) );
