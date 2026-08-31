@@ -4,6 +4,7 @@
 
 
 #include "jkx_saved_game.h"
+#include "jkx_saved_game_chunk.h"
 #include "jkx_rle.h"
 #include <algorithm>
 #include <memory>
@@ -19,6 +20,7 @@ namespace jkx
 SavedGame::SavedGame() :
 		error_message_(),
 		file_handle_(),
+		file_length_(),
 		io_buffer_(),
 		saved_io_buffer_(),
 		io_buffer_offset_(),
@@ -46,10 +48,13 @@ bool SavedGame::open(
 
 	bool is_succeed = true;
 
-	static_cast<void>(::FS_FOpenFileRead(
+	// THE LENGTH IS KEPT. It was returned all along and cast to void, and that
+	// one line is the whole reason a chunk header could ask for four gigabytes
+	// out of a twenty-four byte file with nothing to disagree.
+	file_length_ = ::FS_FOpenFileRead(
 		file_path.c_str(),
 		&file_handle_,
-		qtrue));
+		qtrue);
 
 	if (file_handle_ == 0)
 	{
@@ -205,6 +210,8 @@ void SavedGame::close()
 		file_handle_ = 0;
 	}
 
+	file_length_ = 0;
+
 	clear_error();
 	reset_buffer();
 
@@ -254,12 +261,17 @@ bool SavedGame::read_chunk(
 		static_cast<int>(sizeof(loaded_data_size)),
 		file_handle_);
 
-	const bool is_compressed = (static_cast<int32_t>(loaded_data_size) < 0);
+	// THE SIGN COMES OUT OF THE BIT, not out of a signed negation: the old
+	// writing is signed overflow for 0x80000000, which is no behaviour at all.
+	const bool is_compressed = JKX_SgChunkIsCompressed(loaded_data_size) != 0;
 
-	if (is_compressed)
-	{
-		loaded_data_size = -static_cast<int32_t>(loaded_data_size);
-	}
+	loaded_data_size = JKX_SgChunkDataSize(loaded_data_size);
+
+	// WHERE THIS CHUNK STARTED, so that what it declares can be weighed
+	// against what is left of the file. Eight bytes of header have been read.
+	const long long chunk_start = static_cast<long long>(
+		::FS_FTell(file_handle_)) - 8;
+	const long long bytes_left = file_length_ - chunk_start;
 
 	// Make sure we are loading the correct chunk...
 	//
@@ -303,6 +315,27 @@ bool SavedGame::read_chunk(
 			static_cast<int>(sizeof(compressed_size)),
 			file_handle_);
 
+		// BEFORE A BYTE IS ALLOCATED. Both of these numbers came out of the
+		// file, and the second one is not enough on its own: a stream of eight
+		// bytes cannot decode to four thousand however much room the file has,
+		// which is what JKX_SgChunkFits asks with JKX_RleMaxDecodedSize.
+		if (!JKX_SgChunkFits(
+			::Com_IsOutcast() ? 1 : 0,
+			1,
+			loaded_data_size,
+			compressed_size,
+			bytes_left))
+		{
+			is_failed_ = true;
+
+			error_message_ =
+				"Compressed chunk (" +
+					chunk_id_string +
+					") declares more than the file holds.";
+
+			return false;
+		}
+
 		rle_buffer_.resize(
 			compressed_size);
 
@@ -330,6 +363,23 @@ bool SavedGame::read_chunk(
 	}
 	else
 	{
+		if (!JKX_SgChunkFits(
+			::Com_IsOutcast() ? 1 : 0,
+			0,
+			loaded_data_size,
+			0,
+			bytes_left))
+		{
+			is_failed_ = true;
+
+			error_message_ =
+				"Chunk (" +
+					chunk_id_string +
+					") declares more than the file holds.";
+
+			return false;
+		}
+
 		io_buffer_.resize(
 			loaded_data_size);
 

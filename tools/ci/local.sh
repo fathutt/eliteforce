@@ -950,6 +950,20 @@ stage_tests_cxx() {
         "$ROOT/tests/skin_parse_test.cpp" || return 1
     "$out/skin_parse_test" || return 1
 
+    # THE SAVED-GAME CHUNK HEADER, which is somebody else's and was never
+    # looked at: read_chunk takes two 32-bit lengths out of a .sav and hands
+    # BOTH to std::vector::resize before a byte of payload has been read.
+    # Twenty-four bytes of file ask for four gigabytes, twice. The bound was
+    # returned by FS_FOpenFileRead the whole time and cast to void.
+    #
+    # And the sign of the declared size comes out of a BIT now: the shipped
+    # -static_cast<int32_t>(size) is signed overflow for 0x80000000.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/saved_game_chunk_test" \
+        "$ROOT/tests/saved_game_chunk_test.cpp" || return 1
+    "$out/saved_game_chunk_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

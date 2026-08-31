@@ -459,6 +459,15 @@ jobs:
               -fno-sanitize-recover=all -o skin_parse_test tests/skin_parse_test.cpp
           ./skin_parse_test
 
+      # The saved-game chunk header: two 32-bit lengths straight out of a file
+      # players send each other, handed to resize before a byte of payload is
+      # read, and a sign taken by negating a value that cannot be negated.
+      - name: the saved game chunk header
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o saved_game_chunk_test tests/saved_game_chunk_test.cpp
+          ./saved_game_chunk_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

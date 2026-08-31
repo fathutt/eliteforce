@@ -139,6 +139,12 @@ private:
 	// A handle to a file.
 	int32_t file_handle_;
 
+	// HOW LONG THE FILE IS, which FS_FOpenFileRead has always returned and
+	// open() threw away with static_cast<void>. Without it a chunk header can
+	// ask for four gigabytes out of twenty-four bytes of file and nothing in
+	// this class is in a position to disagree. See jkx_saved_game_chunk.h.
+	long long file_length_;
+
 	// I/O buffer.
 	Buffer io_buffer_;
 
