@@ -900,6 +900,19 @@ stage_tests_cxx() {
         "$ROOT/tests/strip_ext_test.cpp" || return 1
     "$out/strip_ext_test" || return 1
 
+    # THE VALUE INSIDE A LINE'S QUOTES, from a .str or .sp file. The trim that
+    # takes trailing whitespace off checked "is there anything here" ONCE,
+    # before the loop that erases, so a value of nothing but spaces after the
+    # opening quote emptied the string and then indexed it at minus one. The
+    # measurement is the part worth having: at three spaces the run is GREEN
+    # under asan, because a string that short lives inside the std::string
+    # object, and at forty it is a read before the heap region.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/inside_quotes_test" \
+        "$ROOT/tests/inside_quotes_test.cpp" || return 1
+    "$out/inside_quotes_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

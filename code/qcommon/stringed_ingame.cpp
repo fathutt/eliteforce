@@ -49,6 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <set>
 #include <string>
 #include <vector>
+#include "jkx_inside_quotes.h"
 
 typedef std::vector<std::string>	vStrings_t;
 typedef std::vector<int>		vInts_t;
@@ -419,47 +420,20 @@ const char *CStringEdPackage::InsideQuotes( const char *psLine )
 	//	be static as well, hence permanent. (problem on consoles?)
 	//
 	static	std::string	str;
-					str = "";	// do NOT join to above line
+	int		start, length;
 
-	// skip any leading whitespace...
+	// THE TRIM IS IN code/qcommon/jkx_inside_quotes.h NOW, over a plain
+	// pointer, and it asks whether anything is left on every pass rather than
+	// once before the loop that erases. A value of nothing but spaces after the
+	// opening quote emptied the string here and then indexed it at minus one.
 	//
-	while (*psLine == ' ' || *psLine == '\t')
-	{
-		psLine++;
-	}
+	// The measurement matters more than the fix: on three spaces the run is
+	// green under asan, because a string that short lives inside the
+	// std::string object; on forty it is a read before the heap region. See
+	// the note in that header.
+	JKX_InsideQuotes( psLine, &start, &length );
+	str.assign( psLine ? psLine + start : "", (size_t)length );
 
-	// skip any leading quote...
-	//
-	if (*psLine == '"')
-	{
-		psLine++;
-	}
-
-	// assign it...
-	//
-	str = psLine;
-
-	if (psLine[0])
-	{
-		// lose any trailing whitespace...
-		//
-		while (	str.c_str()[ strlen(str.c_str()) -1 ] == ' ' ||
-				str.c_str()[ strlen(str.c_str()) -1 ] == '\t'
-				)
-		{
-			str.erase( strlen(str.c_str()) -1, 1);
-		}
-
-		// lose any trailing quote...
-		//
-		if (str.c_str()[ strlen(str.c_str()) -1 ] == '"')
-		{
-			str.erase( strlen(str.c_str()) -1, 1);
-		}
-	}
-
-	// and return it...
-	//
 	return str.c_str();
 }
 
