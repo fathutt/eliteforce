@@ -940,6 +940,40 @@ GRID_DIM_AMBIENT = (24, 24, 24)
 GRID_DIM_DIRECT = (32, 32, 32)
 
 
+# THE GRID OVER THE BREAK, and the two records are chosen so that the arithmetic
+# is readable rather than merely large.
+#
+# R_ColorShiftLightingBytes multiplies by four (r_mapOverBrightBits 2) in the
+# BYTE domain, and anything that does not fit is divided by its own largest
+# channel - which keeps the hue exactly and throws the brightness away. Every
+# other fixture in this file sits under that break: GRID_DIRECT's largest
+# channel is 60, and 60 * 4 is 240, so nothing is ever scaled and no lane has
+# ever executed the branch that does the scaling.
+#
+# These two do, and they are twins on purpose:
+#
+#   hot A   (100, 25, 25)   x4 -> (400, 100, 100)   /400 -> (255, 63, 63)
+#   hot B   (200, 50, 50)   x4 -> (800, 200, 200)   /800 -> (255, 63, 63)
+#
+# B is TWICE AS BRIGHT AS A in the file and they come out of the shift BYTE FOR
+# BYTE IDENTICAL. That is not a rounding artefact, it is what normalising by the
+# maximum means: after it, a cell carries a hue and nothing else. Every
+# character in every retail level is lit from these numbers - 53.55% of Academy's
+# baked texels are at or over the break - and no picture and no line of output
+# has ever shown it.
+#
+# The lane built on this reads a model standing in each half and asserts that
+# the two readings are the SAME, which is the shape of check that has to be
+# read twice: it pins what the byte path costs today, and it is meant to go red
+# on the day PBR-35 gives the grid somewhere with range to multiply into. The
+# control it is judged against is the ordinary split above, where the same two
+# halves read far apart.
+GRID_HOT_A_AMBIENT = (100, 25, 25)
+GRID_HOT_A_DIRECT = (100, 25, 25)
+GRID_HOT_B_AMBIENT = (200, 50, 50)
+GRID_HOT_B_DIRECT = (200, 50, 50)
+
+
 def _grid_record(ambient, direct):
     """One mgrid_t: ambient, directed, styles, and a direction.
 
@@ -957,7 +991,7 @@ def _grid_record(ambient, direct):
     return bytes(out)
 
 
-def lightgrid(split=False):
+def lightgrid(split=False, hot=False):
     """One record, or two when the grid has to vary from place to place.
 
     A grid whose cells all name the same record is enough to prove the grid was
@@ -967,6 +1001,13 @@ def lightgrid(split=False):
     from an answer that ignored the volume entirely. That is this bench's
     oldest failure mode, and it has cost two runs on water alone.
     """
+    if hot:
+        # Two records, both over the break. Record 0 is the BRIGHT one because
+        # lightarray() gives cell 0 to the high half of X, and the lane's
+        # comment names which half it is looking at.
+        return (_grid_record(GRID_HOT_B_AMBIENT, GRID_HOT_B_DIRECT)
+                + _grid_record(GRID_HOT_A_AMBIENT, GRID_HOT_A_DIRECT))
+
     out = _grid_record(GRID_AMBIENT, GRID_DIRECT)
     if split:
         out += _grid_record(GRID_DIM_AMBIENT, GRID_DIM_DIRECT)
@@ -1210,7 +1251,8 @@ def entities(props=(), npcs=(), cloud=False, script=None):
 
 def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
           props=(), npcs=(), cloud=False, water_shader=None, grid_split=False,
-          water_contents=CONTENTS_WATER, script=None, patch=False):
+          water_contents=CONTENTS_WATER, script=None, patch=False,
+          grid_hot=False):
     """lightmap is None, "internal" or "hdr".
 
     "internal" puts a page in LUMP_LIGHTMAPS, which is how every retail map is
@@ -1250,9 +1292,9 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
         LUMP_SURFACES: surfaces(sky, bool(fog_shader), lightmap is not None,
                                 water, water_shader_num, patch),
         LUMP_LIGHTMAPS: lightmaps(lightmap == "internal"),
-        LUMP_LIGHTGRID: lightgrid(grid_split),
+        LUMP_LIGHTGRID: lightgrid(grid_split, grid_hot),
         LUMP_VISIBILITY: visibility(),
-        LUMP_LIGHTARRAY: lightarray(grid_split),
+        LUMP_LIGHTARRAY: lightarray(grid_split or grid_hot),
     }
 
     header_size = 8 + HEADER_LUMPS * 8
@@ -2041,6 +2083,7 @@ def main(argv):
     npc_specs = []
     cloud = False
     grid_split = False
+    grid_hot = False
     script = None
     water = None
     water_contents = CONTENTS_WATER
@@ -2073,6 +2116,11 @@ def main(argv):
             i += 1
         elif args[i] == "--gridsplit":
             grid_split = True
+            i += 1
+        elif args[i] == "--gridhot":
+            # The same split, with both records over the overbright break. See
+            # the note beside GRID_HOT_A_AMBIENT.
+            grid_hot = True
             i += 1
         elif args[i] == "--water" and i + 1 < len(args):
             water = args[i + 1]
@@ -2136,6 +2184,7 @@ def main(argv):
     if path is None:
         print("usage: %s <out.bsp> [--shader NAME] [--sky NAME] [--fog NAME] "
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
+          "[--gridhot] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] [--fall NAME] "
               "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
               "[--script NAME] [--patch] "
@@ -2148,7 +2197,7 @@ def main(argv):
     props = parse_props(prop_specs)
     npcs = parse_npcs(npc_specs)
     data = build(visible, sky, fog, lightmap, props, npcs, cloud, water,
-                 grid_split, water_contents, script, patch)
+                 grid_split, water_contents, script, patch, grid_hot)
     if damage:
         data = corrupt(data, damage)
     with open(path, "wb") as f:

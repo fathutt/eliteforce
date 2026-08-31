@@ -1589,6 +1589,18 @@ jobs:
           JKX_SMOKE_DISPLAY: ':88'
         run: bash tools/verify/smoke_headless.sh build
 
+      # PBR-35: the grid is multiplied by four in the BYTE domain, and anything
+      # that does not fit is divided by its own largest channel - which keeps
+      # the hue and throws the brightness away. The fixture's two halves are a
+      # factor of two apart on disk and identical in memory, so the models
+      # standing in them have to read the same. 53.55% of Academy's baked
+      # texels are over that break and no picture has ever shown it.
+      - name: The light grid past the overbright break
+        env:
+          JKX_SMOKE_GRIDHOT: '1'
+          JKX_SMOKE_DISPLAY: ':101'
+        run: bash tools/verify/smoke_headless.sh build
+
       # Clustered lighting, which has to change nothing. The frame with the grid
       # on and the frame with it off are compared with no tolerance at all, and
       # a third frame with the lamp off says the first two were of a lit room.

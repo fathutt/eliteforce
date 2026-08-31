@@ -341,6 +341,47 @@ SHADER
         --no-seam --frames 1 >/dev/null
 fi
 
+# THE LIGHT GRID OVER THE OVERBRIGHT BREAK, IN A FRAME.
+#
+# R_ColorShiftLightingBytes multiplies the grid by four in the BYTE domain and
+# divides anything that does not fit by its own largest channel - which keeps
+# the hue exactly and throws the brightness away. Every fixture in this bench
+# has always sat UNDER that break (the ordinary grid's largest channel is 60,
+# and 60 * 4 is 240), so the branch that does the scaling has never once
+# executed in a headless run. Counted over the lightmaps of all 106 retail
+# BSPs, 53.55% of Academy's texels and 24.15% of Outcast's are at or over it.
+#
+# The fixture puts two records over it that are TWINS - see GRID_HOT_A_AMBIENT
+# in make_test_bsp.py:
+#
+#   the low half of x    (100, 25, 25)   x4 -> (400, 100, 100)  ->  (255, 63, 63)
+#   the high half of x   (200, 50, 50)   x4 -> (800, 200, 200)  ->  (255, 63, 63)
+#
+# One is twice the other in the file and they come out of the load byte for
+# byte identical. The lane stands a model in each half and photographs it, so
+# the claim is made about a picture rather than about arithmetic.
+#
+# THE ROOM IS ITS OWN, and not the shared one, for the reason every other grid
+# fixture in this file has its own: the grid is the thing that lights MODELS,
+# and changing the shared map's grid moves every model in every other lane.
+if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/jkx"
+
+    # THE FIXTURE IS A VARIABLE, and that is the mutation this lane is judged
+    # by. --gridsplit is the same room with the same two halves BELOW the
+    # break, where the dim half and the bright half read far apart; --gridhot
+    # is above it, where they read the same. A check that gave the same answer
+    # on both would not be about the break.
+    # The shared material, deliberately: the floor is not what this lane
+    # measures and giving it one of its own would be one more thing that could
+    # differ between the two runs it compares.
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_gridroom.bsp" \
+        "--${JKX_SMOKE_GRIDHOT_FIXTURE:-gridhot}" >/dev/null
+
+    python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/gridlit.md3" \
+        --no-seam --frames 1 >/dev/null
+fi
+
 # WHICH DEFINITION OF A MATERIAL WINS WHEN TWO FILES DECLARE THE SAME NAME.
 #
 # The whole idea of putting our own detail on a retail level rests on this and
@@ -3602,6 +3643,60 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
     } > "$RUN/base/jkx_minlight.cfg"
 
     INMAP_STEP+=( +exec jkx_minlight.cfg +wait 220 )
+fi
+
+# The walk for the grid's two halves; the room and the model are built at the
+# top of this file, beside the sun's.
+#
+# YAW 90, WHICH IS +Y, AND THAT IS THE WHOLE REASON THE MODEL LANDS WHERE IT IS
+# WANTED. CG_TestModel_f puts the entity a hundred units along the view axis, so
+# the heading decides which grid cell it stands in: facing +Y it keeps the
+# camera's x, and x is the axis the fixture's grid is split along. Facing the
+# default heading it would walk out of the half it was put in.
+#
+# The room is 512 across and the grid is nine cells; the split is at cell four,
+# so -160 is inside the low half by two cells and +160 is inside the high half
+# by two. Neither is near the boundary, which matters because
+# R_SetupEntityLightingGrid interpolates over the eight cells around a point: a
+# model standing ON the seam would read the average of both records and the two
+# frames would agree for a reason that has nothing to do with the shift.
+if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
+    {
+        # The sky fills most of the frame and none of this is about the sky.
+        echo "set r_fastsky 1"
+        echo "r_dynamiclight 0"
+        echo "wait 20"
+
+        for half in low high; do
+            if [ "$half" = "low" ]; then
+                echo "setviewpos -160 0 -15 90"
+            else
+                echo "setviewpos 160 0 -15 90"
+            fi
+            echo "wait 40"
+            # Created AFTER the move, because the entity's origin is worked out
+            # once, when the command runs. Created before it, both frames would
+            # photograph a model standing where the camera used to be.
+            echo "testmodel models/jkx/gridlit.md3"
+            echo "wait 40"
+            echo "screenshot_tga jkx_gridhot_$half"
+            echo "wait 10"
+            echo "testmodel"
+            echo "wait 10"
+        done
+
+        echo "r_dynamiclight 1"
+        echo "set r_fastsky 0"
+        echo "wait 20"
+    } > "$RUN/base/jkx_gridhot.cfg"
+
+    # A WAIT BETWEEN THE MAP AND THE EXEC, and it is not padding - see the note
+    # in the sun lane's config and tools/ci/check_console_vocab.py. setviewpos
+    # is forwarded to the server, so a config carrying one that runs in the same
+    # pass of the console buffer as the map command is a config talking to a
+    # client that does not exist yet.
+    INMAP_STEP+=( +wait 20 +map jkx_gridroom +wait $SETTLE
+                  +exec jkx_gridhot.cfg +wait 300 )
 fi
 
 if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
@@ -15249,6 +15344,104 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
                 "$MINBOX" l --min 6 --light; then
             report "the map's light makes no difference to the model, so r_ambientScale 0 and r_directedScale 0 were not what darkened it - the three pairs above are measuring minimum light on top of map light"
         fi
+    fi
+fi
+
+# THE GRID OVER THE BREAK, JUDGED IN A FRAME.
+#
+# What the fixture put in the file, and what the loader makes of it:
+#
+#   low half of x    (100, 25, 25)   x4 -> (400, 100, 100)  ->  (255, 63, 63)
+#   high half of x   (200, 50, 50)   x4 -> (800, 200, 200)  ->  (255, 63, 63)
+#
+# so the two halves are a factor of two apart on disk and identical in memory.
+# The models standing in them therefore have to read THE SAME, and that is the
+# claim: not "the grid works", which every other grid check in this file
+# already makes, but "past the break the grid carries a hue and nothing else".
+#
+# MEASURED, and the control is the other fixture rather than a mutation of the
+# check. JKX_SMOKE_GRIDHOT_FIXTURE picks which grid the room is built with:
+#
+#   --gridhot     high 51.02   low 51.02   apart by -0.00   green
+#   --gridsplit   high 19.49   low 52.11   apart by -32.62  RED, both checks
+#
+# The second row is what makes the first one worth printing. Same room, same
+# model, same walk, same box - and the only thing that changed is whether the
+# two grid records sit over the overbright break. Under it they are 32 light
+# apart; over it they are the same picture.
+#
+# BOTH checks fail on the control, and that is deliberate rather than
+# redundant: the frame check fails because the halves disagree, and the shift
+# check fails because the loader reports 100.0% zero times instead of twice.
+# Either one alone would leave a way for the lane to pass on a fixture that had
+# quietly stopped being hot.
+#
+# THIS CHECK IS MEANT TO GO RED ONE DAY, and that is written here rather than
+# left to be discovered. It pins what the byte-domain shift costs TODAY. On the
+# day PBR-35 gives the grid somewhere with range to multiply into - a float
+# path, or the shader - the two halves will separate and this will fail. The
+# right response then is to swap the bound, not to widen it.
+if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
+    GRIDSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
+    GRIDBOX=0.42,0.34,0.57,0.66
+
+    if [ ! -f "$GRIDSHOT/jkx_gridhot_low.tga" ] \
+            || [ ! -f "$GRIDSHOT/jkx_gridhot_high.tga" ]; then
+        report "the two halves of the split grid were not both photographed"
+    else
+        # THE BOUND IS TWO-SIDED, because "the same" is the claim and a
+        # one-sided bound is satisfied by any large enough difference in the
+        # other direction.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$GRIDSHOT/jkx_gridhot_high.tga" "$GRIDSHOT/jkx_gridhot_low.tga" \
+                "$GRIDBOX" l --min -1 --max 1 --light; then
+            report "the two halves of the hot light grid light the model \
+differently, and after R_ColorShiftLightingBytes they cannot: both records \
+normalise to the same three bytes. Either the fixture is no longer over the \
+overbright break, or the grid found somewhere to keep the brightness - see the \
+note above, which says what to do if it is the second"
+        fi
+    fi
+
+    # AND THE LOADER SAID SO, which is the half of this that needs no picture.
+    #
+    # This is what makes the lane's own fixture falsifiable. A grid that quietly
+    # stopped being hot would give two frames that agree for the dullest reason
+    # there is - both halves under the break, both unscaled, and the split
+    # simply too small to see - and the check above would pass on it. Every cell
+    # of both records here is over the break, so the loader has to say 100.0%
+    # twice: once for ambient and once for directed.
+    #
+    # NOT PINNED TO A CELL COUNT, and that is a lesson this file has already
+    # paid for once. The grid-shift check further down said "four cells",
+    # which was the ordinary fixture's grid, and it went red on the fog lane
+    # because that lane's fixture has a different one. A percentage is a
+    # property of the fixture's light; a count is a property of the room's
+    # size.
+    #
+    # It is also the only place in the tree that can produce this line: every
+    # other map the bench loads has a grid under the break, which reads 0.0%.
+    hotshift=$( grep -c '100.0% did not fit the overbright shift' \
+        "$RUN/run.log" || true )
+    if [ "$hotshift" -ne 2 ]; then
+        report "the hot grid's two shift lines - ambient and directed - read \
+100.0% $hotshift time(s) and have to read it twice. Fewer means the fixture is \
+no longer over the overbright break, so the frames above agree because there \
+is nothing to disagree about"
+    fi
+
+    # AND THE BAKE IS SEPARATE FROM THE SHIFT, which is the distinction the two
+    # lines exist to keep. Nothing in this fixture is at 255 in the FILE - the
+    # brightest channel on disk is 200 - so no map in this run may report a
+    # ceiling in the bake. A fixture that hit q3map2's ceiling as well would
+    # make the shift's 100% unreadable: there would be two reasons for it, and
+    # the picture could not say which.
+    baked=$( grep 'lightgrid bake:' "$RUN/run.log" \
+        | grep -c -v '0.0% ambient on 255, 0.0% directed on 255' || true )
+    if [ "$baked" -ne 0 ]; then
+        report "$baked map(s) in this run report light at the ceiling in the \
+BAKE as well as at the shift, so the frames above have two possible causes and \
+name neither"
     fi
 fi
 

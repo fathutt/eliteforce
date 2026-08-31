@@ -46,6 +46,7 @@ PAIRS = {
     "smoke":                "The engine draws on the Vulkan renderer",
     "smokewide":            "The same frames, at 32:9",
     "smokeminlight":        "The light a model gets when the map gives it none",
+    "smokegridhot":         "The light grid past the overbright break",
     "smokesun":             "The sun the map declares, reaching a model",
     "smokejo":             "The same frames, as Jedi Outcast",
     "smokesave":            "A game saved and loaded",
