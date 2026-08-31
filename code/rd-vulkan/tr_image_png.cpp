@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_common.h"
 #include <png.h>
+#include "tr_image_png_bounds.h"
 
 void user_write_data( png_structp png_ptr, png_bytep data, png_size_t length ) {
 	fileHandle_t fp = *(fileHandle_t*)png_get_io_ptr( png_ptr );
@@ -139,7 +140,17 @@ bool IsPowerOfTwo ( int i ) { return (i & (i - 1)) == 0; }
 
 struct PNGFileReader
 {
-	PNGFileReader ( char *buf ) : buf(buf), offset(0), png_ptr(NULL), info_ptr(NULL) {}
+	/*
+	THE LENGTH IS PASSED IN NOW, AND IT ALWAYS EXISTED.
+
+	This was `PNGFileReader ( char *buf )`. LoadPNG reads the length one line
+	above, out of FS_ReadFile, and did not hand it over - so ReadBytes below was
+	a memcpy with nothing to stop it, and how far past the end of the buffer the
+	engine reads was decided by the four-byte chunk lengths in the file. A read
+	past the heap from any .png in any pk3.
+	*/
+	PNGFileReader ( char *buf, size_t length )
+		: buf(buf), length(length), offset(0), png_ptr(NULL), info_ptr(NULL) {}
 	~PNGFileReader()
 	{
 		FS_FreeFile (buf);
@@ -164,6 +175,15 @@ struct PNGFileReader
 
 		// Make sure we're actually reading PNG data.
 		const int SIGNATURE_LEN = 8;
+
+		// AND THAT THERE ARE EIGHT BYTES TO READ. The same shape in miniature:
+		// eight bytes were copied and compared before anybody asked whether the
+		// file had eight.
+		if ( length < (size_t)SIGNATURE_LEN )
+		{
+			CL_RefPrintf (PRINT_ERROR, "PNG file is shorter than a PNG signature.\n");
+			return 0;
+		}
 
 		byte ident[SIGNATURE_LEN];
 		memcpy (ident, buf, SIGNATURE_LEN);
@@ -233,8 +253,27 @@ struct PNGFileReader
 
 		png_read_update_info (png_ptr, info_ptr);
 
+		// THE PRODUCT WAS COMPUTED IN THIRTY-TWO BITS AND OVERFLOWED. width_,
+		// height_ and the 4 are all png_uint_32. 65536 x 16384 are both powers
+		// of two - so they pass the only check on shape above - and both inside
+		// libpng's own limits, and four times their product is EXACTLY 2^32.
+		// Nought bytes are asked for and png_read_image writes four gigabytes
+		// into them.
+		//
+		// The ceiling is the same number the JPEG loader uses, so that the two
+		// readers refuse the same pictures.
+		const unsigned long long pixelCount =
+			(unsigned long long)width_ * (unsigned long long)height_;
+
+		if ( !JKX_PngSizeFits( (unsigned int)width_, (unsigned int)height_ ) )
+		{
+			CL_RefPrintf (PRINT_ERROR, "PNG is %ux%u, which this engine will not load.\n",
+				(unsigned int)width_, (unsigned int)height_);
+			return 0;
+		}
+
 		// We always assume there are 4 channels. RGB channels are expanded to RGBA when read.
-		byte *tempData = (byte *) R_Malloc (width_ * height_ * 4, TAG_TEMP_PNG, qfalse);
+		byte *tempData = (byte *) R_Malloc ((int)(pixelCount * 4ull), TAG_TEMP_PNG, qfalse);
 		if ( !tempData )
 		{
 			CL_RefPrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
@@ -282,12 +321,23 @@ struct PNGFileReader
 
 	void ReadBytes ( void *dest, size_t len )
 	{
+		// THE END OF THE BUFFER, THROUGH LIBPNG'S OWN ERROR PATH. png_error
+		// longjmps to the setjmp this reader already had, so a truncated or
+		// lying file lands where every other libpng refusal lands instead of
+		// walking off the heap.
+		if ( !JKX_PngReadFits( length, offset, len ) )
+		{
+			png_error (png_ptr, "PNG chunk asks for more than the file holds");
+			return;
+		}
+
 		memcpy (dest, buf + offset, len);
 		offset += len;
 	}
 
 private:
 	char *buf;
+	size_t length;
 	size_t offset;
 	png_structp png_ptr;
 	png_infop info_ptr;
@@ -309,6 +359,6 @@ void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 		return;
 	}
 
-	PNGFileReader reader (buf);
+	PNGFileReader reader (buf, (size_t)len);
 	reader.Read (data, width, height);
 }

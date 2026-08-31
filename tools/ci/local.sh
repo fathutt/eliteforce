@@ -982,6 +982,25 @@ stage_tests_cxx() {
         "$ROOT/tests/jpeg_handler_test.cpp" -ljpeg || return 1
     "$out/jpeg_handler_test" || return 1
 
+    # THE PNG READER, WHICH HAD NO END. ReadBytes was a memcpy with nothing to
+    # stop it, and PNGFileReader was built from a pointer and nothing else -
+    # LoadPNG reads the length one line above and did not pass it. How far past
+    # the buffer the engine reads was decided by the chunk lengths in the file.
+    # And the output was asked for as width * height * 4, all png_uint_32:
+    # 65536 x 16384 are both powers of two, both inside libpng's limits, and
+    # four times their product is exactly 2^32.
+    #
+    # The mutations of the fixture have their CRC repaired afterwards. Without
+    # that the first run was 40000 refused and 0 decoded - PNG has a checksum
+    # on every chunk, so a raw mutation never reaches the decoder at all, and a
+    # run that measured a checksum cannot be reported as a run that measured a
+    # reader.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/png_bounds_test" \
+        "$ROOT/tests/png_bounds_test.cpp" -lpng -lz || return 1
+    "$out/png_bounds_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

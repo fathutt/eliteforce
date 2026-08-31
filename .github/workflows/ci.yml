@@ -478,6 +478,15 @@ jobs:
               tests/jpeg_handler_test.cpp -ljpeg
           ./jpeg_handler_test
 
+      # The PNG reader, which was built from a pointer and no length, and whose
+      # output allocation was a 32-bit product of two numbers out of the file.
+      - name: the png reader's bounds
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o png_bounds_test \
+              tests/png_bounds_test.cpp -lpng -lz
+          ./png_bounds_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \
