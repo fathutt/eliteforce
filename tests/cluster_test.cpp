@@ -658,6 +658,110 @@ void testMaskAgreesWithList()
 
 } // namespace
 
+// THE FAST BOUNDS AGAINST THE SLOW ONES, on every cluster of a grid.
+//
+// ClusterBoundsAt exists because ClusterCorners cost 1.4 ms a frame - two pow()
+// calls per cluster, paid whether the scene had any lights in it or none. It is
+// a different SPELLING of the same box and not a different box, and that is a
+// claim, so it is checked here rather than asserted in a comment: same mins,
+// same maxs, every tile, every slice, and the same yes-or-no for a sphere.
+void testFastBoundsAgreeWithCorners()
+{
+	printf( "  the hoisted bounds against the corners\n" );
+
+	const int TX = 16, TY = 9, TZ = 16;
+	const float zNear = 4.0f, zFar = 7150.0f;
+	const float halfX = 1.1f, halfY = 0.63f;
+
+	for ( int iz = 0; iz < TZ; iz++ ) {
+		const float z0 = ClusterSliceNear( iz, zNear, zFar, TZ );
+		const float z1 = ClusterSliceNear( iz + 1, zNear, zFar, TZ );
+
+		for ( int iy = 0; iy < TY; iy++ ) {
+			for ( int ix = 0; ix < TX; ix++ ) {
+				float corners[8][3];
+				float cmins[3], cmaxs[3];
+				float fmins[3], fmaxs[3];
+
+				ClusterCorners( ix, iy, iz, TX, TY, TZ, zNear, zFar,
+					halfX, halfY, corners );
+
+				for ( int j = 0; j < 3; j++ ) {
+					cmins[j] = cmaxs[j] = corners[0][j];
+				}
+				for ( int c = 1; c < 8; c++ ) {
+					for ( int j = 0; j < 3; j++ ) {
+						if ( corners[c][j] < cmins[j] ) cmins[j] = corners[c][j];
+						if ( corners[c][j] > cmaxs[j] ) cmaxs[j] = corners[c][j];
+					}
+				}
+
+				ClusterBoundsAt( ix, iy, TX, TY, z0, z1, halfX, halfY,
+					fmins, fmaxs );
+
+				for ( int j = 0; j < 3; j++ ) {
+					char what[96];
+
+					snprintf( what, sizeof( what ), "min %i at %i,%i,%i", j, ix, iy, iz );
+					checkNear( fmins[j], cmins[j], 0.001f, what );
+
+					snprintf( what, sizeof( what ), "max %i at %i,%i,%i", j, ix, iy, iz );
+					checkNear( fmaxs[j], cmaxs[j], 0.001f, what );
+				}
+
+				// And the answer they are asked for, not just the numbers they
+				// hold. A box that agreed to a thousandth and disagreed about a
+				// sphere on the boundary would be a defect this missed.
+				{
+					static const float probes[6][4] = {
+						{   0.0f,    0.0f,   0.0f, 100.0f },
+						{ 160.0f,    0.0f,  40.0f, 256.0f },
+						{ 500.0f,  200.0f, -50.0f,  64.0f },
+						{  10.0f,   -5.0f,   3.0f,   1.0f },
+						{ 2000.0f, 900.0f, 400.0f, 700.0f },
+						{  50.0f,   50.0f,  50.0f,   0.0f },
+					};
+
+					for ( int pI = 0; pI < 6; pI++ ) {
+						float centre[3] = { probes[pI][0], probes[pI][1], probes[pI][2] };
+						const float r = probes[pI][3];
+						char what[96];
+
+						snprintf( what, sizeof( what ), "sphere %i at %i,%i,%i",
+							pI, ix, iy, iz );
+						check(
+							SphereTouchesBounds( fmins, fmaxs, centre, r )
+								== SphereTouchesClusterBounds( corners, centre, r ),
+							what );
+					}
+				}
+			}
+		}
+	}
+}
+
+
+// No lights means no bits, and it must not cost a grid to say so.
+void testEmptyMask()
+{
+	printf( "  a grid with no lights in it\n" );
+
+	const int TX = 4, TY = 3, TZ = 2;
+	unsigned int masks[4 * 3 * 2];
+	clusterLight_t lights[1];
+
+	for ( int i = 0; i < TX * TY * TZ; i++ ) {
+		masks[i] = 0xDEADBEEFu;
+	}
+
+	ClusterAssignMask( lights, 0, TX, TY, TZ, 4.0f, 4000.0f, 1.0f, 0.6f, masks );
+
+	for ( int i = 0; i < TX * TY * TZ; i++ ) {
+		check( masks[i] == 0u, "no lights, no bits" );
+	}
+}
+
+
 int main( void )
 {
 	printf( "cluster grid\n" );
@@ -671,6 +775,8 @@ int main( void )
 	testAssignVisitsEverything();
 	testAssignRejectsAndCaps();
 	testMaskAgreesWithList();
+	testFastBoundsAgreeWithCorners();
+	testEmptyMask();
 
 	printf( "%d check(s), %d failure(s)\n", g_checks, g_failures );
 	return g_failures ? 1 : 0;

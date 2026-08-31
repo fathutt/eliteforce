@@ -213,6 +213,111 @@ static inline void ClusterCorners( int ix, int iy, int iz,
 }
 
 
+// THE SAME BOX, WITHOUT BUILDING THE CORNERS FIRST - and this exists because
+// the corner version cost 1.4 ms a frame.
+//
+// ClusterCorners calls ClusterSliceNear twice, and ClusterSliceNear calls pow.
+// Two transcendentals per cluster, 2304 clusters, twice per view and two views:
+// about nine thousand pow() pairs a frame, paid whether the scene has thirty
+// dynamic lights in it or none. Measured on a 3070: the frame went from 2.127
+// ms to 0.724 with the whole thing switched off, and the profile put every
+// microsecond of it inside RB_DrawSurfs before a single surface was recorded.
+//
+// The slab's bounds do not need the corners. Its extent along forward IS the
+// two depths; along the other two axes it is the tile's edge angles times the
+// FURTHER depth, because the slab widens with distance and the near face is
+// strictly inside the far one. So four multiplies instead of eight corners, and
+// the depths arrive as arguments so the pow is hoisted out of the loop.
+//
+// ClusterCorners stays, and the test asserts the two agree on every cluster of
+// a grid: this is the fast spelling of that function, not a different answer.
+static inline void ClusterBoundsAt( int ix, int iy, int tilesX, int tilesY,
+	float z0, float z1, float halfX, float halfY,
+	float mins[3], float maxs[3] )
+{
+	const float u0 = (float)ix / (float)tilesX * 2.0f - 1.0f;
+	const float u1 = (float)( ix + 1 ) / (float)tilesX * 2.0f - 1.0f;
+	const float v0 = 1.0f - (float)iy / (float)tilesY * 2.0f;
+	const float v1 = 1.0f - (float)( iy + 1 ) / (float)tilesY * 2.0f;
+
+	// Left is +Y and the screen's x grows to the right, so the sign flips - the
+	// same negation ClusterCorners does, in one place instead of four.
+	const float y0 = -u1 * halfX;
+	const float y1 = -u0 * halfX;
+	const float zz0 = v1 * halfY;
+	const float zz1 = v0 * halfY;
+
+	// NOT CALLED far. Windows headers define far and near as macros - they are
+	// left over from segmented memory in the 1980s and windef.h still has them -
+	// so a local called far compiles here and fails on the cross build with
+	// "expected unqualified-id before '=' token", which names the line and not
+	// the reason. Caught by tools/ci/win_cross.sh, which is what it is for.
+	const float dFar = ( z1 > z0 ) ? z1 : z0;
+
+	mins[0] = ( z0 < z1 ) ? z0 : z1;
+	maxs[0] = dFar;
+
+	// A tile edge can be on either side of the eye axis, so the extreme is not
+	// simply "the further depth times the larger edge": an edge whose angle is
+	// negative reaches furthest at the far plane in the NEGATIVE direction. Both
+	// products are taken and ordered, which is two comparisons and no thought.
+	{
+		const float a = y0 * dFar, b = y0 * mins[0];
+		const float c = y1 * dFar, d = y1 * mins[0];
+		float lo = a, hi = a;
+
+		if ( b < lo ) { lo = b; }
+		if ( b > hi ) { hi = b; }
+		if ( c < lo ) { lo = c; }
+		if ( c > hi ) { hi = c; }
+		if ( d < lo ) { lo = d; }
+		if ( d > hi ) { hi = d; }
+
+		mins[1] = lo;
+		maxs[1] = hi;
+	}
+
+	{
+		const float a = zz0 * dFar, b = zz0 * mins[0];
+		const float c = zz1 * dFar, d = zz1 * mins[0];
+		float lo = a, hi = a;
+
+		if ( b < lo ) { lo = b; }
+		if ( b > hi ) { hi = b; }
+		if ( c < lo ) { lo = c; }
+		if ( c > hi ) { hi = c; }
+		if ( d < lo ) { lo = d; }
+		if ( d > hi ) { hi = d; }
+
+		mins[2] = lo;
+		maxs[2] = hi;
+	}
+}
+
+
+// The sphere against a box already reduced to its bounds.
+static inline int SphereTouchesBounds( const float mins[3], const float maxs[3],
+	const float centre[3], float radius )
+{
+	float d = 0.0f;
+	int j;
+
+	for ( j = 0; j < 3; j++ ) {
+		float e = 0.0f;
+
+		if ( centre[j] < mins[j] ) {
+			e = mins[j] - centre[j];
+		} else if ( centre[j] > maxs[j] ) {
+			e = centre[j] - maxs[j];
+		}
+
+		d += e * e;
+	}
+
+	return ( d <= radius * radius ) ? 1 : 0;
+}
+
+
 // DOES THIS SPHERE REACH THIS BOX. The box is the corners' axis-aligned bounds
 // in view space, which is a LARGER volume than the cluster frustum.
 //
@@ -414,18 +519,38 @@ static inline void ClusterAssignMask( const clusterLight_t *lights, int numLight
 	if ( numLights < 0 ) numLights = 0;
 	if ( numLights > 32 ) numLights = 32;
 
+	// NOTHING TO ASSIGN. The caller is expected to skip the grid entirely in
+	// this case - see the note in vk_update_light_constants - but a mask of
+	// nought is the right answer either way and it costs one pass over the
+	// array instead of a pass over the arithmetic.
+	if ( numLights == 0 ) {
+		const int total = tilesX * tilesY * slices;
+
+		for ( i = 0; i < total; i++ ) {
+			masks[i] = 0;
+		}
+
+		return;
+	}
+
+	// THE DEPTHS ARE HOISTED, and that is the whole of the optimisation. Two
+	// pow() calls per SLICE instead of two per CLUSTER: seventeen instead of
+	// four and a half thousand, on a grid this size.
 	for ( iz = 0; iz < slices; iz++ ) {
+		const float z0 = ClusterSliceNear( iz, zNear, zFar, slices );
+		const float z1 = ClusterSliceNear( iz + 1, zNear, zFar, slices );
+
 		for ( iy = 0; iy < tilesY; iy++ ) {
 			for ( ix = 0; ix < tilesX; ix++ ) {
 				const int at = ( iz * tilesY + iy ) * tilesX + ix;
-				float corners[8][3];
+				float mins[3], maxs[3];
 				unsigned int mask = 0;
 
-				ClusterCorners( ix, iy, iz, tilesX, tilesY, slices,
-					zNear, zFar, halfX, halfY, corners );
+				ClusterBoundsAt( ix, iy, tilesX, tilesY, z0, z1,
+					halfX, halfY, mins, maxs );
 
 				for ( i = 0; i < numLights; i++ ) {
-					if ( SphereTouchesClusterBounds( corners, lights[i].origin,
+					if ( SphereTouchesBounds( mins, maxs, lights[i].origin,
 						lights[i].radius ) )
 					{
 						mask |= ( 1u << i );

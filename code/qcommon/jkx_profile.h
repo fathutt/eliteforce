@@ -46,6 +46,8 @@ extern "C" {
 // division comes after that question is answered and against the answer.
 #define JKX_PROFILE_ZONES(X) \
 	X( JP_FRAME,      "frame" ) \
+	X( JP_SERVER,     "server" ) \
+	X( JP_CLIENT,     "client" ) \
 	X( JP_SCENE,      "scene" ) \
 	X( JP_CULL,       "cull" ) \
 	X( JP_SKIN,       "skin" ) \
@@ -53,6 +55,12 @@ extern "C" {
 	X( JP_TRACE_SKIN, "traceskin" ) \
 	X( JP_SORT,       "sort" ) \
 	X( JP_RECORD,     "record" ) \
+	X( JP_SHADOWFILL, "shadowfil" ) \
+	X( JP_VIEW,       "view" ) \
+	X( JP_DRAWSURFS,  "drawsurfs" ) \
+	X( JP_UI2D,       "ui2d" ) \
+	X( JP_SWAP,       "swap" ) \
+	X( JP_ACQUIRE,    "acquire" ) \
 	X( JP_SUBMIT,     "submit" ) \
 	X( JP_PRESENT,    "present" ) \
 	X( JP_GPU,        "gpu" )

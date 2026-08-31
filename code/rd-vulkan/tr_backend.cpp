@@ -748,8 +748,21 @@ static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms
 		// nought at some points in a frame, and a grid built between nought and
 		// nought puts every light in every cluster on the near slice and none
 		// anywhere else, which is a picture change and not a slow path.
+		// AND NOT AT ALL WHEN THERE ARE NO LIGHTS, which is most frames.
+		//
+		// The grid used to be built regardless: 2304 clusters walked twice per
+		// view and twice per frame, for a mask that is entirely nought when the
+		// scene has nothing dynamic in it. Measured on a 3070 the day it was
+		// written: the frame went from 0.724 ms to 2.127 with clustering on, in
+		// a room with no dynamic light at all, and the profile put every
+		// microsecond of it inside RB_DrawSurfs before a surface was recorded.
+		//
+		// Leaving cluster.x at nought is not merely cheaper, it is the RIGHT
+		// answer: the fragment then takes the same fallback it takes when the
+		// feature is switched off, and a loop over nought lights costs nothing
+		// either way.
 		if ( r_clusteredLights->integer && viewParms != NULL
-			&& viewParms->zFar > 0.0f )
+			&& viewParms->zFar > 0.0f && i > 0 )
 		{
 			const float zNear = ( viewParms->zNear > 0.0f )
 				? viewParms->zNear : r_znear->value;
@@ -1291,6 +1304,12 @@ static void RB_DepthPrepass( drawSurf_t *drawSurfs, int numDrawSurfs, float orig
 
 static void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs )
 {
+	// The surfaces themselves, so the part that scales with the scene can be
+	// told from the part that does not. Nested - it is called several times a
+	// frame, for the fill and then for the view - so the zone counts depth and
+	// the calls column says how many times.
+	JKX_PROFILE_SCOPE( JP_DRAWSURFS );
+
 	void *allocMark = nullptr;
 
 
@@ -1515,6 +1534,11 @@ RB_StretchPic
 =============
 */
 const void *RB_StretchPic ( const void *data ) {
+	// The interface. cg_draw2d is off in every measured run, so this should be
+	// nothing - and a zone that reports nothing is how that gets established
+	// rather than assumed.
+	JKX_PROFILE_SCOPE( JP_UI2D );
+
 	const stretchPicCommand_t	*cmd;
 	shader_t *shader;
 
@@ -2223,6 +2247,15 @@ RB_DrawSurfs
 =============
 */
 const void	*RB_DrawSurfs( const void *data ) {
+	// ONE VIEW, WHOLE. drawsurfs inside it is only the loop over the surfaces;
+	// the difference between the two is what a view costs before a single
+	// surface is recorded - render passes begun and ended, the depth prepass,
+	// the glow pass, the resolves, and the uniform blocks written for all of
+	// them. record came back at 1.69 ms with drawsurfs at 0.16, acquire at
+	// 0.013 and the shadow fill at nought, so 1.4 ms of it is somewhere and
+	// this is the first place to look.
+	JKX_PROFILE_SCOPE( JP_VIEW );
+
 	const drawSurfsCommand_t	*cmd;
 
 	RB_EndSurface(); // finish any 2D drawing if needed
@@ -2254,7 +2287,17 @@ const void	*RB_DrawSurfs( const void *data ) {
 	// frame during the ordinary geometry draw, so an atlas filled after that
 	// draw is an atlas filled too late. The one-pass-per-light path draws its
 	// lights later still and does not mind being handed a finished atlas early.
-	RB_ShadowMapFill();
+	// THE ATLAS FILL, ON ITS OWN, and it is here because record came back at
+	// 1.6 ms on a frame with 345 surfaces in it and 1.7 ms on one with 748.
+	// Halving the scene changed the back end by four per cent, which means
+	// almost all of it is a cost that does not depend on what is in front of
+	// the camera - and a fill of six cube faces for each of r_shadowMapLights
+	// lamps, plus four sun cascades, is the largest thing in the back end with
+	// that shape.
+	{
+		JKX_PROFILE_SCOPE( JP_SHADOWFILL );
+		RB_ShadowMapFill();
+	}
 
 	// AND THE LIGHT BLOCK AGAIN, because the fill is what decides which slot
 	// each light was written to and the block carries that number.
@@ -2356,7 +2399,19 @@ const void	*RB_DrawBuffer( const void *data ) {
 
 	cmd = (const drawBufferCommand_t *)data;
 
-	vk_begin_frame();
+	// WAITING FOR THE CARD, INSIDE THE BACK END, and that is why it is timed
+	// separately.
+	//
+	// vk_begin_frame waits on the fence of the submission that is about to be
+	// overwritten and acquires the next swapchain image. Neither is recording;
+	// both are the processor standing still. They sit inside RB_DrawBuffer,
+	// which sits inside RB_ExecuteRenderCommands, so every nanosecond of them
+	// was being reported as record - and record came back at 1.6 ms while the
+	// surface loop inside it was 0.15 and the shadow fill was nought.
+	{
+		JKX_PROFILE_SCOPE( JP_ACQUIRE );
+		vk_begin_frame();
+	}
 
 	vk_set_depthrange(DEPTH_RANGE_NORMAL);
 
@@ -2426,6 +2481,11 @@ RB_SwapBuffers
 =============
 */
 const void	*RB_SwapBuffers( const void *data ) {
+	// The end of the frame: the post-processing chain, the submit and the
+	// present. submit and present are inside it and are timed separately, so
+	// the difference is what the chain costs to record.
+	JKX_PROFILE_SCOPE( JP_SWAP );
+
 	const swapBuffersCommand_t	*cmd;
 
 	// finish any 2D drawing if needed

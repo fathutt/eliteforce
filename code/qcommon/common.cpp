@@ -1878,7 +1878,19 @@ void Com_Frame( void ) {
 			timeBeforeServer = Sys_Milliseconds ();
 		}
 
+		// THE GAME, WHICH IS NOT THE RENDERER AND WAS NOT BEING TIMED AT ALL.
+		//
+		// Everything else in this profile is inside the client and the back end,
+		// and the frame zone covers the lot - so the difference between frame
+		// and the sum of the rest was unattributed, silently. That is exactly
+		// where a crowd of characters would land: the AI runs here, and so does
+		// every collision trace a swing asks for.
+		//
+		// Named server rather than game because that is the function: the
+		// simulation for one tick, whoever it belongs to.
+		Prof_Enter( JP_SERVER );
 		SV_Frame (msec, fractionMsec);
+		Prof_Leave( JP_SERVER );
 
 
 		//
@@ -1906,7 +1918,12 @@ void Com_Frame( void ) {
 				timeBeforeClient = Sys_Milliseconds ();
 			}
 
+			// And the client, which is where the renderer's front end and back
+			// end both run. server plus client plus whatever is left is the
+			// frame, and "whatever is left" being large is itself a finding.
+			Prof_Enter( JP_CLIENT );
 			CL_Frame (msec, fractionMsec);
+			Prof_Leave( JP_CLIENT );
 
 			if ( com_speeds->integer ) {
 				timeAfter = Sys_Milliseconds ();
