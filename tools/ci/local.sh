@@ -3027,12 +3027,104 @@ stage_smokesan() {
 # It stays sequential until the bench runs somewhere with cores to spare, and
 # then this note is the thing to re-measure rather than a decision to reverse.
 # On a machine with eight, twenty-five lanes at four at a time is worth having.
+# A BUILD THAT FAILED LEAVES THE PREVIOUS TREE'S BINARY WHERE IT WAS, AND THE
+# LANES THEN JUDGE THAT.
+#
+# Measured, 31 August: a game-module source failed to compile, "release" went
+# red in three seconds, and the run carried straight on into tests,
+# smokegamecmd and smokejo. All three executed. smokejo reported ok in 215
+# seconds - against the engine and the .so left in /tmp/jkx-local/release by
+# the PREVIOUS build, which happened to be a mutation from an hour earlier that
+# truncated an item's classname on purpose.
+#
+#     === where the time went ===
+#         238s  smokegamecmd
+#         215s  smokejo
+#          32s  tests
+#           3s  release
+#     FAILED: release smokegamecmd
+#
+# A green lane on a binary that is not this tree is worse than a red one:
+# nobody reads a green line. It is the same shape as the failure this file
+# already carries a rule against - half a sweep measured against one version of
+# a check and half against another - and it cost half an hour here hunting a
+# defect in a fixture that did not have one, because smokegamecmd went red for
+# the right arithmetic and entirely the wrong reason.
+#
+# So a stage that consumes a build directory does not run when the stage that
+# fills it failed. It is REPORTED as not run rather than skipped quietly - an
+# absent line reads as a pass to whoever greps the log for FAILED.
+#
+# WHICH DIRECTORY A STAGE NEEDS IS READ OUT OF THE STAGE, not out of a table
+# here. A table is a second list to keep in step with the first, and the way it
+# fails is silent: a lane added later against a build directory nobody added a
+# row for is a lane back in the situation this exists to prevent. The bodies
+# are walked transitively, because stage_tests reaches the release build
+# through stage_package and names no directory of its own.
+stage_text() {
+    local seen=" " queue=( "$1" ) name text out=""
+    while [ "${#queue[@]}" -gt 0 ]; do
+        name="${queue[0]}"
+        queue=( "${queue[@]:1}" )
+        case "$seen" in *" $name "*) continue ;; esac
+        seen="$seen$name "
+        declare -F "$name" >/dev/null || continue
+        text="$( declare -f "$name" )"
+        out="$out
+$text"
+        while read -r callee; do
+            [ -n "$callee" ] && queue+=( "$callee" )
+        done <<< "$( printf '%s\n' "$text" | grep -o '\bstage_[a-z0-9_]*\b' )"
+    done
+    printf '%s\n' "$out"
+}
+
+# EVERY directory the stage names, not the first one. The first draft took the
+# first and let "tests" run against a failed release build: stage_tests reaches
+# stage_tests_cxx, which mkdirs $BUILD_ROOT/tests for its own output, and that
+# name came out ahead of the release build stage_package assembles from. A
+# stage that touches two build directories has to wait for both.
+build_dirs_of() {
+    stage_text "stage_$1" | grep -o '\$BUILD_ROOT/[a-z0-9]*' | cut -d/ -f2 | sort -u
+}
+
+is_build_stage() {
+    stage_text "stage_$1" | grep -q 'cmake --build'
+}
+
+FAILED_BUILD_DIRS=" "
+
 for stage in "${STAGES[@]}"; do
     if ! declare -F "stage_$stage" >/dev/null; then
         echo "no such stage: $stage" >&2
         exit 2
     fi
+
+    blocked=""
+    if ! is_build_stage "$stage"; then
+        for needs in $( build_dirs_of "$stage" ); do
+            case "$FAILED_BUILD_DIRS" in
+                *" $needs "*) blocked="$needs" ;;
+            esac
+        done
+    fi
+
+    if [ -n "$blocked" ]; then
+        printf '\n=== %s ===\n' "$stage"
+        printf '  NOT RUN: the %s build failed, and what is still in\n' "$blocked"
+        printf '           %s is the previous tree. A stage against that\n' "$BUILD_ROOT/$blocked"
+        printf '           answers about code that is not here.\n'
+        failed+=( "$stage (not run: the $blocked build failed)" )
+        continue
+    fi
+
     run "$stage" "stage_$stage"
+
+    if is_build_stage "$stage" && [ "${failed[*]: -1}" = "$stage" ]; then
+        for needs in $( build_dirs_of "$stage" ); do
+            FAILED_BUILD_DIRS="$FAILED_BUILD_DIRS$needs "
+        done
+    fi
 done
 
 printf '\n=== where the time went ===\n'
