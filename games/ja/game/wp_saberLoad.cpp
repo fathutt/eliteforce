@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //wp_saberLoad.cpp
 
 #include "qcommon/q_shared.h"
+#include "qcommon/jkx_ext_data.h"
 #include "g_local.h"
 #include "wp_saber.h"
 #include "../cgame/cg_local.h"
@@ -2284,51 +2285,45 @@ qboolean WP_BreakSaber( gentity_t *ent, const char *surfName, saberType_t saberT
 
 void WP_SaberLoadParms( void )
 {
-	int			len, totallen, saberExtFNLen, fileCnt, i;
-	char		*buffer, *holdChar, *marker;
+	int			len, saberExtFNLen, fileCnt, i;
+	char		*buffer, *holdChar;
 	char		saberExtensionListBuf[2048];			//	The list of file names read in
+	jkxExtData_t	parms;
 
 	//gi.Printf( "Parsing *.sab saber definitions\n" );
 
-	//set where to store the first one
-	totallen = 0;
-	marker = SaberParms;
-	marker[0] = '\0';
+	// The bound comes off the declaration. See code/qcommon/jkx_ext_data.h -
+	// this loop was one of six copies of the same twenty lines, and they did
+	// not agree with each other.
+	JKX_ExtDataInit( &parms, SaberParms, sizeof( SaberParms ) );
 
 	//now load in the .sab definitions
 	fileCnt = gi.FS_GetFileList("ext_data/sabers", ".sab", saberExtensionListBuf, sizeof(saberExtensionListBuf) );
 
 	holdChar = saberExtensionListBuf;
+	saberExtFNLen = 0;
 	for ( i = 0; i < fileCnt; i++, holdChar += saberExtFNLen + 1 )
 	{
 		saberExtFNLen = strlen( holdChar );
 
 		len = gi.FS_ReadFile( va( "ext_data/sabers/%s", holdChar), (void **) &buffer );
 
-		if ( len == -1 )
+		// ANY negative, not just -1.
+		if ( len < 0 )
 		{
 			gi.Printf( "WP_SaberLoadParms: error reading %s\n", holdChar );
+			continue;
 		}
-		else
+
+		len = COM_Compress( buffer );
+
+		if ( len > JKX_ExtDataRoom( &parms ) )
 		{
-			if ( totallen && *(marker-1) == '}' && totallen + 1 < MAX_SABER_DATA_SIZE )
-			{//don't let it end on a } because that should be a stand-alone token
-				marker[0] = ' ';	// one byte plus the terminator, inside the same bound
-				marker[1] = '\0';
-				totallen++;
-				marker++;
-			}
-			len = COM_Compress( buffer );
-
-			if ( totallen + len >= MAX_SABER_DATA_SIZE ) {
-				G_Error( "WP_SaberLoadParms: ran out of space before reading %s\n(you must make the .sab files smaller)", holdChar  );
-			}
-			// the check above leaves room for len characters and the terminator
-			memcpy( marker, buffer, len + 1 );
 			gi.FS_FreeFile( buffer );
-
-			totallen += len;
-			marker += len;
+			G_Error( "WP_SaberLoadParms: ran out of space before reading %s\n(you must make the .sab files smaller)", holdChar  );
 		}
+
+		JKX_ExtDataAppend( &parms, buffer, len );
+		gi.FS_FreeFile( buffer );
 	}
 }

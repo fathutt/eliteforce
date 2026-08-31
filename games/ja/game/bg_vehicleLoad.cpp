@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "ratl/string_vs.h"
+#include "qcommon/jkx_ext_data.h"
 
 #ifdef QAGAME
 extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
@@ -295,8 +296,16 @@ int VEH_LoadVehWeapon( const char *vehWeaponName )
 		token = COM_ParseExt( &p, qtrue );
 		if ( token[0] == 0 )
 		{
+			// VEH_WEAPON_NONE, NOT qfalse. This function returns an index and
+			// its caller tests the result against VEH_WEAPON_NONE, which is
+			// -1; qfalse is 0, and 0 is the index of the null/default weapon.
+			// So a .veh naming a weapon with no .vwp got index 0 handed back
+			// as though it had loaded, and the caller's
+			// "Could not find Vehicle Weapon %s" never printed. The same two
+			// exits in VEH_LoadVehicle, which is this function copied, return
+			// VEHICLE_NONE correctly - only this copy was wrong.
 			COM_EndParseSession(  );
-			return qfalse;
+			return VEH_WEAPON_NONE;
 		}
 
 		if ( !Q_stricmp( token, vehWeaponName ) )
@@ -309,7 +318,7 @@ int VEH_LoadVehWeapon( const char *vehWeaponName )
 	if ( !p )
 	{
 		COM_EndParseSession(  );
-		return qfalse;
+		return VEH_WEAPON_NONE;
 	}
 
 	token = COM_ParseExt( &p, qtrue );
@@ -398,7 +407,7 @@ int VEH_VehWeaponIndexForName( const char *vehWeaponName )
 	//haven't loaded it yet
 	if ( vw >= MAX_VEH_WEAPONS )
 	{//no more room!
-		Com_Printf( S_COLOR_RED"ERROR: Too many Vehicle Weapons (max 16), aborting load on %s!\n", vehWeaponName );
+		Com_Printf( S_COLOR_RED"ERROR: Too many Vehicle Weapons (max %d), aborting load on %s!\n", MAX_VEH_WEAPONS, vehWeaponName );
 		return VEH_WEAPON_NONE;
 	}
 	//we have room for another one, load it up and return the index
@@ -1265,7 +1274,10 @@ int VEH_VehicleIndexForName( const char *vehicleName )
 	//haven't loaded it yet
 	if ( v >= MAX_VEHICLES )
 	{//no more room!
-		Com_Printf( S_COLOR_RED"ERROR: Too many Vehicles (max 64), aborting load on %s!\n", vehicleName );
+		// THE NUMBER CAME OUT OF THE MACRO, because the one written here said
+		// 64 and MAX_VEHICLES is 16. A message that names a limit it is not
+		// enforcing sends whoever reads it looking in the wrong place.
+		Com_Printf( S_COLOR_RED"ERROR: Too many Vehicles (max %d), aborting load on %s!\n", MAX_VEHICLES, vehicleName );
 		return VEHICLE_NONE;
 	}
 	//we have room for another one, load it up and return the index
@@ -1280,20 +1292,19 @@ int VEH_VehicleIndexForName( const char *vehicleName )
 
 void BG_VehWeaponLoadParms( void )
 {
-	int			len, totallen, vehExtFNLen, mainBlockLen, fileCnt, i;
-	char		*holdChar, *marker;
+	int			len, vehExtFNLen, fileCnt, i;
+	char		*holdChar;
 	char		vehWeaponExtensionListBuf[2048];			//	The list of file names read in
 	fileHandle_t	f;
 	char		*tempReadBuffer;
+	jkxExtData_t	parms;
 
-	len = 0;
+	// THE BOUND COMES OFF THE DECLARATION, not off a literal written somewhere
+	// else. See code/qcommon/jkx_ext_data.h for what the arithmetic below used
+	// to be and what it measured at.
+	JKX_ExtDataInit( &parms, VehWeaponParms, sizeof( VehWeaponParms ) );
 
-	//remember where to store the next one
-	totallen = mainBlockLen = len;
-	marker = VehWeaponParms+totallen;
-	*marker = 0;
-
-	//now load in the extra .veh extensions
+	//now load in the extra .vwp extensions
 	fileCnt = gi.FS_GetFileList("ext_data/vehicles/weapons", ".vwp", vehWeaponExtensionListBuf, sizeof(vehWeaponExtensionListBuf) );
 
 	holdChar = vehWeaponExtensionListBuf;
@@ -1304,43 +1315,40 @@ void BG_VehWeaponLoadParms( void )
 	//Make ABSOLUTELY CERTAIN that BG_Alloc/etc. is not used before
 	//the subsequent BG_TempFree or the pool will be screwed.
 
+	vehExtFNLen = 0;
 	for ( i = 0; i < fileCnt; i++, holdChar += vehExtFNLen + 1 )
 	{
 		vehExtFNLen = strlen( holdChar );
 
-//		Com_Printf( "Parsing %s\n", holdChar );
-
-//		len = gi.FS_ReadFile( va( "ext_data/vehicles/weapons/%s", holdChar), (void **) &buffer );
 		len = gi.FS_FOpenFile(va( "ext_data/vehicles/weapons/%s", holdChar), &f, FS_READ);
 
-		if ( len == -1 )
+		// ANY negative, not just -1. The shipped test was len == -1 exactly,
+		// so any other negative went straight into FS_Read as a length.
+		if ( len < 0 )
 		{
 			Com_Printf( "error reading file\n" );
+			continue;
 		}
-		else
+
+		// ASKED BEFORE THE FILE IS READ, WHICH IS THE WHOLE FIX. len comes
+		// back from FS_FOpenFile before a byte is read, and the shipped code
+		// read the file into tempReadBuffer and asked afterwards - measured
+		// under asan on a .vwp one byte larger than the buffer: a write past
+		// the end of the 262144-byte region, inside the read itself. This is
+		// the same Com_Error the shipped code reached, one step earlier: the
+		// scratch buffer and the parms buffer are the same size, so a file
+		// too big for one was already too big for the other.
+		if ( len > JKX_ExtDataRoom( &parms ) )
 		{
-			gi.FS_Read(tempReadBuffer, len, f);
-			tempReadBuffer[len] = 0;
-
-			// Don't let it end on a } because that should be a stand-alone token.
-			if ( totallen && *(marker-1) == '}' && totallen + 1 < MAX_VEH_WEAPON_DATA_SIZE )
-			{
-				marker[0] = ' ';	// one byte plus the terminator, inside the same bound
-				marker[1] = '\0';
-				totallen++;
-				marker++;
-			}
-
-			if ( totallen + len >= MAX_VEH_WEAPON_DATA_SIZE ) {
-				Com_Error(ERR_DROP, "Vehicle Weapon extensions (*.vwp) are too large" );
-			}
-			// the check above leaves room for len characters and the terminator
-			memcpy( marker, tempReadBuffer, len + 1 );
 			gi.FS_FCloseFile( f );
-
-			totallen += len;
-			marker = VehWeaponParms+totallen;
+			gi.Free( tempReadBuffer );
+			Com_Error(ERR_DROP, "Vehicle Weapon extensions (*.vwp) are too large" );
 		}
+
+		gi.FS_Read( tempReadBuffer, len, f );
+		gi.FS_FCloseFile( f );
+
+		JKX_ExtDataAppend( &parms, tempReadBuffer, len );
 	}
 
 	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;
@@ -1348,19 +1356,15 @@ void BG_VehWeaponLoadParms( void )
 
 void BG_VehicleLoadParms( void )
 {//HMM... only do this if there's a vehicle on the level?
-	int			len, totallen, vehExtFNLen, mainBlockLen, fileCnt, i;
+	int			len, vehExtFNLen, fileCnt, i;
 //	const char	*filename = "ext_data/vehicles.dat";
-	char		*holdChar, *marker;
+	char		*holdChar;
 	char		vehExtensionListBuf[2048];			//	The list of file names read in
 	fileHandle_t	f;
 	char		*tempReadBuffer;
+	jkxExtData_t	parms;
 
-	len = 0;
-
-	//remember where to store the next one
-	totallen = mainBlockLen = len;
-	marker = VehicleParms+totallen;
-	*marker = 0;
+	JKX_ExtDataInit( &parms, VehicleParms, sizeof( VehicleParms ) );
 
 	//now load in the extra .veh extensions
 	fileCnt = gi.FS_GetFileList("ext_data/vehicles", ".veh", vehExtensionListBuf, sizeof(vehExtensionListBuf) );
@@ -1373,43 +1377,32 @@ void BG_VehicleLoadParms( void )
 	//Make ABSOLUTELY CERTAIN that BG_Alloc/etc. is not used before
 	//the subsequent BG_TempFree or the pool will be screwed.
 
+	vehExtFNLen = 0;
 	for ( i = 0; i < fileCnt; i++, holdChar += vehExtFNLen + 1 )
 	{
 		vehExtFNLen = strlen( holdChar );
 
-//		Com_Printf( "Parsing %s\n", holdChar );
-
-//		len = gi.FS_ReadFile( va( "ext_data/vehicles/%s", holdChar), (void **) &buffer );
 		len = gi.FS_FOpenFile(va( "ext_data/vehicles/%s", holdChar), &f, FS_READ);
 
-		if ( len == -1 )
+		if ( len < 0 )
 		{
 			Com_Printf( "error reading file\n" );
+			continue;
 		}
-		else
+
+		// The same ordering as the weapon loader above, and the same
+		// measurement behind it - here against a one-megabyte buffer.
+		if ( len > JKX_ExtDataRoom( &parms ) )
 		{
-			gi.FS_Read(tempReadBuffer, len, f);
-			tempReadBuffer[len] = 0;
-
-			// Don't let it end on a } because that should be a stand-alone token.
-			if ( totallen && *(marker-1) == '}' && totallen + 1 < MAX_VEHICLE_DATA_SIZE )
-			{
-				marker[0] = ' ';	// one byte plus the terminator, inside the same bound
-				marker[1] = '\0';
-				totallen++;
-				marker++;
-			}
-
-			if ( totallen + len >= MAX_VEHICLE_DATA_SIZE ) {
-				Com_Error(ERR_DROP, "Vehicle extensions (*.veh) are too large" );
-			}
-			// the check above leaves room for len characters and the terminator
-			memcpy( marker, tempReadBuffer, len + 1 );
 			gi.FS_FCloseFile( f );
-
-			totallen += len;
-			marker = VehicleParms+totallen;
+			gi.Free( tempReadBuffer );
+			Com_Error(ERR_DROP, "Vehicle extensions (*.veh) are too large" );
 		}
+
+		gi.FS_Read( tempReadBuffer, len, f );
+		gi.FS_FCloseFile( f );
+
+		JKX_ExtDataAppend( &parms, tempReadBuffer, len );
 	}
 
 	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;

@@ -822,6 +822,21 @@ stage_tests_cxx() {
         "$ROOT/tests/profile_test.cpp" || return 1
     "$out/profile_test" || return 1
 
+    # The ext_data concatenation - the twenty lines that SIX loaders in this
+    # tree each carried their own copy of, and that did not agree. Under the
+    # sanitizers because the claim is not "the buffer does not overflow" but
+    # the one a bound alone does not give you: NO FILE IS EVER READ BEFORE IT
+    # IS KNOWN TO FIT. The two vehicle loaders read the file into a fixed
+    # scratch buffer and asked afterwards - measured on the shipped code, a
+    # .vwp one byte over the cap wrote past the end of a 262144-byte region
+    # inside the read itself. Twenty thousand documents, seven mutations of
+    # the header, every one of them red.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/ext_data_test" \
+        "$ROOT/tests/ext_data_test.cpp" || return 1
+    "$out/ext_data_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

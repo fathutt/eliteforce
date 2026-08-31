@@ -21,6 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 //NPC_stats.cpp
+#include "qcommon/jkx_ext_data.h"
 #include "b_local.h"
 #include "b_public.h"
 #include "anims.h"
@@ -4124,21 +4125,22 @@ Ghoul2 Insert End
 
 void NPC_LoadParms( void )
 {
-	int			len, totallen, npcExtFNLen, fileCnt, i;
-	char		*buffer, *holdChar, *marker;
+	int			len, npcExtFNLen, fileCnt, i;
+	char		*buffer, *holdChar;
 	char		npcExtensionListBuf[2048];			//	The list of file names read in
+	jkxExtData_t	parms;
 
 	//gi.Printf( "Parsing ext_data/npcs/*.npc definitions\n" );
 
-	//set where to store the first one
-	totallen = 0;
-	marker = NPCParms;
-	marker[0] = '\0';
+	// The bound comes off the declaration. See code/qcommon/jkx_ext_data.h -
+	// this was one of six copies of the same twenty lines.
+	JKX_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
 
 	//now load in the .npc definitions
 	fileCnt = gi.FS_GetFileList("ext_data/npcs", ".npc", npcExtensionListBuf, sizeof(npcExtensionListBuf) );
 
 	holdChar = npcExtensionListBuf;
+	npcExtFNLen = 0;
 	for ( i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
 	{
 		npcExtFNLen = strlen( holdChar );
@@ -4147,30 +4149,22 @@ void NPC_LoadParms( void )
 
 		len = gi.FS_ReadFile( va( "ext_data/npcs/%s", holdChar), (void **) &buffer );
 
-		if ( len == -1 )
+		// ANY negative, not just -1.
+		if ( len < 0 )
 		{
 			gi.Printf( "NPC_LoadParms: error reading file %s\n", holdChar );
+			continue;
 		}
-		else
+
+		len = COM_Compress( buffer );
+
+		if ( len > JKX_ExtDataRoom( &parms ) )
 		{
-			if ( totallen && *(marker-1) == '}' && totallen + 1 < MAX_NPC_DATA_SIZE )
-			{//don't let previous file end on a } because that must be a stand-alone token
-				marker[0] = ' ';	// one byte plus the terminator, inside the same bound
-				marker[1] = '\0';
-				totallen++;
-				marker++;
-			}
-			len = COM_Compress( buffer );
-
-			if ( totallen + len >= MAX_NPC_DATA_SIZE ) {
-				G_Error( "NPC_LoadParms: ran out of space before reading %s\n(you must make the .npc files smaller)", holdChar );
-			}
-			// the check above leaves room for len characters and the terminator
-			memcpy( marker, buffer, len + 1 );
 			gi.FS_FreeFile( buffer );
-
-			totallen += len;
-			marker += len;
+			G_Error( "NPC_LoadParms: ran out of space before reading %s\n(you must make the .npc files smaller)", holdChar );
 		}
+
+		JKX_ExtDataAppend( &parms, buffer, len );
+		gi.FS_FreeFile( buffer );
 	}
 }

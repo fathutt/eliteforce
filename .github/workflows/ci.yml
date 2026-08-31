@@ -409,6 +409,15 @@ jobs:
               -o profile_test tests/profile_test.cpp
           ./profile_test
 
+      # The ext_data concatenation, shared by six loaders across both games.
+      # Under the sanitizers: the defect it exists for is an ordering - the
+      # file was read into a fixed-size buffer and asked about afterwards.
+      - name: ext_data concatenation
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o ext_data_test tests/ext_data_test.cpp
+          ./ext_data_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

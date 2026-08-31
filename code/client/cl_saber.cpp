@@ -12,6 +12,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_saber.h"
+#include "../qcommon/jkx_ext_data.h"
 
 #define CL_MAX_SABERS		256
 #define MAX_SABER_DATA		0x40000
@@ -89,14 +90,24 @@ The joining is the original's and the reason is in it: a file that ends on a
 closing brace butted straight against the next file's first name would make one
 token out of two, so a space goes between. Kept because the files on disk are
 the ones the game shipped and one of them does end that way.
+
+IT IS code/qcommon/jkx_ext_data.h's NOW, and this file is the reason that header
+can be trusted at all. The same twenty lines existed in SIX places - here, both
+vehicle loaders, wp_saberLoad.cpp and NPC_stats.cpp in both games - and this is
+the only one of the six with a lane behind it: smokermlsettings reads
+ext_data/sabers/jkx_a.sab and jkx_b.sab through the "sabers" command and asserts
+four hilts by name, across two files, precisely because a reader that stopped at
+the first hilt in a file would find two and the count alone would not say which.
+Every other copy could be emptied completely without a single lane going red -
+measured, and written down in the working documents.
 =================
 */
 static void CL_SaberEnsure( void )
 {
-	char	list[4096];
-	char	*marker;
-	int		fileCount, total = 0;
-	char	*name;
+	char		list[4096];
+	char		*name;
+	jkxExtData_t	parms;
+	int		fileCount;
 
 	if ( cl_sabersRead ) {
 		return;
@@ -105,46 +116,35 @@ static void CL_SaberEnsure( void )
 	cl_sabersRead = qtrue;
 
 	cl_saberData = (char *)Z_Malloc( MAX_SABER_DATA, TAG_GP2, qtrue );
-	cl_saberData[0] = '\0';
-	marker = cl_saberData;
+	JKX_ExtDataInit( &parms, cl_saberData, MAX_SABER_DATA );
 
 	fileCount = FS_GetFileList( "ext_data/sabers", ".sab", list, sizeof( list ) );
 	name = list;
 
 	for ( int i = 0; i < fileCount; i++, name += strlen( name ) + 1 ) {
 		char	*buffer;
-		int		len = FS_ReadFile( va( "ext_data/sabers/%s", name ),
+		int	len = FS_ReadFile( va( "ext_data/sabers/%s", name ),
 					(void **)&buffer );
 
-		if ( len == -1 || !buffer ) {
+		// ANY negative, not just -1.
+		if ( len < 0 || !buffer ) {
 			Com_Printf( S_COLOR_YELLOW "sabers: could not read %s\n", name );
 			continue;
 		}
 
-		if ( total && marker[-1] == '}' && total + 1 < MAX_SABER_DATA ) {
-			marker[0] = ' ';
-			marker[1] = '\0';
-			total++;
-			marker++;
-		}
-
 		len = COM_Compress( buffer );
 
-		if ( total + len >= MAX_SABER_DATA ) {
+		if ( !JKX_ExtDataAppend( &parms, buffer, len ) ) {
 			Com_Printf( S_COLOR_YELLOW "sabers: out of room before %s, the "
 				"rest of the definitions are not read\n", name );
 			FS_FreeFile( buffer );
 			break;
 		}
 
-		memcpy( marker, buffer, len + 1 );
 		FS_FreeFile( buffer );
-
-		total += len;
-		marker += len;
 	}
 
-	cl_saberDataLen = total;
+	cl_saberDataLen = parms.used;
 
 	CL_SaberIndexAll();
 }

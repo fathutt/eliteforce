@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NPC_stats.cpp
 
 #include "g_headers.h"
+#include "qcommon/jkx_ext_data.h"
 
 #include "b_local.h"
 #include "b_public.h"
@@ -2226,54 +2227,71 @@ Ghoul2 Insert End
 
 void NPC_LoadParms( void )
 {
-	int			len, totallen, npcExtFNLen, mainBlockLen, fileCnt, i;
+	int			len, npcExtFNLen, fileCnt, i;
 	const char	filename[] = "ext_data/NPCs.cfg";
-	char		*buffer, *holdChar, *marker;
+	char		*buffer, *holdChar;
 	char		npcExtensionListBuf[2048];			//	The list of file names read in
+	jkxExtData_t	parms;
+
+	// The bound comes off the declaration. See code/qcommon/jkx_ext_data.h:
+	// this was one of six copies of the same twenty lines, and the copies did
+	// not agree - this one differed from the JKA copy in two ways, both of
+	// them defects, both of them silent.
+	JKX_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
 
 	//First, load in the npcs.cfg
 	len = gi.FS_ReadFile( filename, (void **) &buffer );
-	if ( len == -1 ) {
+	if ( len < 0 ) {
 		gi.Printf( "file not found\n" );
 		return;
 	}
 
-	if ( len >= MAX_NPC_DATA_SIZE ) {
+	// A BYTE COUNT, NOT A STRING. This was strncpy( NPCParms, buffer,
+	// sizeof(NPCParms)-1 ) with the cursor then set to the FILE'S length, and
+	// those are two different numbers the moment the file contains a NUL -
+	// which a pk3 can supply and nothing here rejects. Measured on a 20-byte
+	// NPCs.cfg with a NUL at offset 8: strncpy copied 8 bytes, the cursor
+	// went to 20, and bytes 8..19 became a hole of zeroes that the parser
+	// stops at, so every .npc extension after it was silently unreachable.
+	// The same call also zero-filled 262123 further bytes of the buffer on
+	// every single load, because that is what strncpy does with the room it
+	// is given.
+	if ( len > JKX_ExtDataRoom( &parms ) ) {
+		gi.FS_FreeFile( buffer );
 		G_Error( "ext_data/NPCs.cfg is too large" );
 	}
-
-	strncpy( NPCParms, buffer, sizeof( NPCParms ) - 1 );
+	JKX_ExtDataAppend( &parms, buffer, len );
 	gi.FS_FreeFile( buffer );
-
-	//remember where to store the next one
-	totallen = mainBlockLen = len;
-	marker = NPCParms+totallen;
 
 	//now load in the extra .npc extensions
 	fileCnt = gi.FS_GetFileList("ext_data", ".npc", npcExtensionListBuf, sizeof(npcExtensionListBuf) );
 
 	holdChar = npcExtensionListBuf;
+	npcExtFNLen = 0;
 	for ( i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
 	{
 		npcExtFNLen = strlen( holdChar );
 
 		len = gi.FS_ReadFile( va( "ext_data/%s", holdChar), (void **) &buffer );
 
-		if ( len == -1 )
+		if ( len < 0 )
 		{
 			gi.Printf( "error reading file\n" );
+			continue;
 		}
-		else
-		{
-			if ( totallen + len >= MAX_NPC_DATA_SIZE ) {
-				G_Error( "NPC extensions (*.npc) are too large" );
-			}
-			// the check above leaves room for len characters and the terminator
-			memcpy( marker, buffer, len + 1 );
-			gi.FS_FreeFile( buffer );
 
-			totallen += len;
-			marker = NPCParms+totallen;
+		// AND THE SEPARATOR, which this copy did not have and the JKA copy
+		// did, with the reason written beside it: "don't let previous file
+		// end on a } because that must be a stand-alone token". NPCs.cfg ends
+		// on one, so the first .npc extension in the search path had its
+		// first token glued to that brace and read as one word.
+		if ( len > JKX_ExtDataRoom( &parms ) )
+		{
+			gi.FS_FreeFile( buffer );
+			G_Error( "NPC extensions (*.npc) are too large" );
 		}
+
+		JKX_ExtDataAppend( &parms, buffer, len );
+		gi.FS_FreeFile( buffer );
 	}
 }
