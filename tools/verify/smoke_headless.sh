@@ -15152,7 +15152,8 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
     MINBOX=0.42,0.34,0.57,0.66
 
     if [ ! -f "$MINSHOT/jkx_minlight_32.tga" ] || [ ! -f "$MINSHOT/jkx_minlight_0.tga" ] \
-            || [ ! -f "$MINSHOT/jkx_minlight_255.tga" ]; then
+            || [ ! -f "$MINSHOT/jkx_minlight_255.tga" ] \
+            || [ ! -f "$MINSHOT/jkx_minlight_lit.tga" ]; then
         report "the minimum-light frames were not all photographed"
     else
         if ! python3 "$HERE/tga_mean_delta.py" \
@@ -15171,6 +15172,46 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
                 "$MINSHOT/jkx_minlight_255.tga" "$MINSHOT/jkx_minlight_32.tga" \
                 "$MINBOX" l --min 90 --light; then
             report "255 and 32 light the model by the same amount, so the number is not reaching the light"
+        fi
+
+        # THE CONTROL, WHICH WAS PHOTOGRAPHED FOR MONTHS AND NEVER READ.
+        #
+        # jkx_minlight_lit is the fourth shot: the same model, the same
+        # r_entityMinLight 255, and the map's light PUT BACK. The comment beside
+        # the screenshot in the cfg has called it the control of this lane since
+        # the day it was written - "if this frame is the same as the three above
+        # then nothing this lane is about is in the picture" - and no line in
+        # this file opened the file. A control that exists as a picture but not
+        # as a claim has never been asked anything.
+        #
+        # WHAT IT ASSERTS THAT THE THREE ABOVE CANNOT. All three are a
+        # DIFFERENCE of two r_entityMinLight values, and a difference is blind
+        # to everything the two frames have in common. If r_ambientScale 0 or
+        # r_directedScale 0 stopped taking effect, the map's light would lie
+        # under all three frames equally, all three differences would come out
+        # unchanged, and the lane would pass while measuring minimum light ON
+        # TOP OF map light - a different quantity from the one it is named for.
+        #
+        # MEASURED, in the box, in the light: the model reads 158.68 with the
+        # map's light and 145.63 without it, 13.05 apart. So at 255 it is not
+        # saturated - which is the risk worth checking BEFORE writing a check at
+        # all, because a saturated model would give 0.00 here whether the lane
+        # was healthy or not.
+        #
+        # MUTATION - the map's light returned to the measuring phase, 0.6 and 1
+        # instead of 0 and 0:
+        #
+        #     32 against 0      18.16   in 12..26   passes
+        #     255 against 0    139.12   >= 100      passes
+        #     255 against 32   120.96   >= 90       passes
+        #     lit against 255    0.00   >= 6        FAILS, and it is the only
+        #                                           failure of the four
+        #
+        # The bound of 6 stands between the mutation's 0.00 and the run's 13.05.
+        if ! python3 "$HERE/tga_mean_delta.py" \
+                "$MINSHOT/jkx_minlight_lit.tga" "$MINSHOT/jkx_minlight_255.tga" \
+                "$MINBOX" l --min 6 --light; then
+            report "the map's light makes no difference to the model, so r_ambientScale 0 and r_directedScale 0 were not what darkened it - the three pairs above are measuring minimum light on top of map light"
         fi
     fi
 fi
