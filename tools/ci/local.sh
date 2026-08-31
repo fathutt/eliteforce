@@ -1989,9 +1989,33 @@ stage_smokepicmip() {
 # frames, and the third - the lamp switched off - is what stops "invisible" from
 # being satisfied by a room the lamp never lit.
 #
-# Mutation tested by shifting the fragment's tile by one in common/cluster.glsl:
-# the equality goes from zero differing pixels to a large number, which is what
-# it must do for the zero to mean anything.
+# WHAT MUTATES IT, AND WHAT DOES NOT - because three mutations that ought to have
+# broken it did not, and the reason is a fact about the design rather than a
+# weakness in the lane.
+#
+# A mask can only change the picture where it says NO to a light that would
+# otherwise have contributed. Saying YES to a light that is out of range costs
+# nothing: the loop's own distance test rejects it a line later. And the cluster
+# bounds are deliberately generous - the axis-aligned box of a frustum slab is
+# larger than the slab - so the edge of the mask always sits OUTSIDE the edge of
+# the light, where the falloff has already reached nought.
+#
+# So these three changed not one pixel, and all three are honest attempts:
+#
+#   the fragment's tile shifted by one     the neighbouring tile has the same
+#                                          answer; the disagreement lands in the
+#                                          margin
+#   the y flip doubled, mirroring the      within a slice, every tile of this
+#   tile row                               fixture's grid holds the lamp or none
+#                                          of them does
+#   the two tile counts swapped in the     iz*144 + ix*9 + iy against
+#   flat index                             iz*144 + iy*16 + ix - the same SLICE,
+#                                          permuted inside it
+#
+# What does break it is a grid that under-reports reach: halving the radius in
+# ClusterAssignMask takes the equality from zero to 39381 pixels, and that is the
+# defect this lane is actually for - the processor telling the card a lamp stops
+# short of where it stops.
 stage_smokecluster() {
     JKX_SMOKE_CLUSTER=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_CLUSTER_DISPLAY:-:105}" \

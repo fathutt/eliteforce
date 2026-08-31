@@ -4205,6 +4205,27 @@ elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
         --shader jkx/lit_floor --canopy jkx/canopy >/dev/null
 
+elif [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+    # THE SHADOW LANE'S ROOM, AND FOR ITS FIRST REASON ONLY: a floor that can be
+    # lit at all.
+    #
+    # The default room's floor is jkx/smoke, whose only stage is
+    # "map $whiteimage", and FindLightingStage skips a stage whose image is the
+    # white image - so every surface in it has lightingStage -1, no surface ever
+    # enters a dynamic light's list, and a lamp switched on over it changes
+    # nothing. This lane was written against that room first and its three
+    # frames came back BYTE-IDENTICAL, including the one with the lamp turned
+    # off, which is exactly what the control shot exists to catch. It caught it.
+    #
+    # The canopy comes with it, and here it is not about shadows: it is a second
+    # surface at a different distance, so the frame has fragments in more than
+    # one depth slice of the grid. A scene entirely at one depth would exercise
+    # one row of clusters and call it a grid.
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+        --shader jkx/lit_floor --canopy jkx/canopy >/dev/null
+
 elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
     # The same overlay quad as the pool, wearing a light beam instead of water.
     #
@@ -6961,11 +6982,18 @@ fi
 # lane would pass three ways and mean one.
 #
 # 320 units, offset forward and up, lights the near half of the floor and leaves
-# the far half to the ambient - so the mask varies across the frame and a
-# fragment that reads the wrong cluster reads a DIFFERENT answer. Whether that
-# is actually so is not asserted here; it is what the mutation run proves, and
-# a fixture whose lamp reached everything would pass the lane with the grid
-# deliberately broken.
+# the far half to the ambient. Measured on this fixture: 1406 of the 2304
+# clusters hold the lamp, and the 898 that do not are the far SLICES - within
+# any one slice, either every tile holds it or none does, because a sphere 256
+# units across at 160 units from the eye subtends the whole of a frame that is
+# only 111 units wide at that depth.
+#
+# That shape is what the lane can and cannot see, and the note over
+# stage_smokecluster in tools/ci/local.sh has the three mutations it does not
+# catch and why. It is not a fixture that could be improved into catching them:
+# a mask only changes the picture where it says NO to a light that reaches, and
+# the bounds are generous by construction, so the disagreement always lands
+# where the falloff is already nought.
 #
 # The falloff and the colour are the shadow lane's, for the shadow lane's
 # reasons: the old curve keeps the light spread over the floor instead of
