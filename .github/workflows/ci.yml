@@ -86,6 +86,13 @@ jobs:
       - name: A comment after a continuation is a check that never runs
         run: python3 tools/ci/check_shell_dead_continuation.py
 
+      # jkx_sun.cfg asked for a camera position before the client existed, the
+      # engine said "Unknown command", and the lane was green for weeks because
+      # the position it asked for happened to be the spawn point. Both shapes of
+      # that defect are readable off the tree.
+      - name: Every console name the bench issues is answered by something
+        run: python3 tools/ci/check_console_vocab.py .
+
       - name: Per-game branches (ratchet, and banned in the renderer)
         run: python3 tools/ci/check_jk2mode.py .
 

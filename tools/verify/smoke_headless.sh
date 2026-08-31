@@ -7474,12 +7474,28 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
     SET_STEP+=( +set r_debugView "${JKX_SMOKE_PHYS_VIEW:-3}" )
 fi
 
-if [ "${JKX_SMOKE_PBR:-0}" = "1" ] || [ "${JKX_SMOKE_PHYS:-0}" = "1" ] \
-   || [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
-    SET_STEP+=( +set r_normalMapping 1 +set r_specularMapping 1 )
-else
-    SET_STEP+=( +set r_normalMapping 0 +set r_specularMapping 0 )
-fi
+# TWO SETTINGS THAT NO LONGER EXIST, AND NINETY LANES THAT THOUGHT THEY SET THEM.
+#
+# What stood here put +set r_normalMapping and +set r_specularMapping on every
+# lane's command line - 1 for the three material lanes, 0 for all the rest - and
+# neither cvar has been declared since vk_init.cpp deleted them. Read the note
+# there: normal and specular maps are what a material IS, so vk.normalMappingActive
+# and vk.specularMappingActive are qtrue unconditionally now.
+#
+# So the else branch was the whole cost of it. Eighty-odd lanes believed they
+# were photographing a world with the material textures OFF, and were
+# photographing one with them on, exactly like the three that ask for them. Any
+# check written to tell those two states apart had nothing to tell apart, and
+# would have passed by measuring one thing twice.
+#
+# Nothing in a frame changes by deleting this, and that is the point - the four
+# arguments were already doing nothing. What changes is that the file stops
+# saying otherwise, and four +arguments come off a command line that has hit
+# MAX_CONSOLE_LINES four times.
+#
+# Found by tools/ci/check_console_vocab.py, which is the first thing in this
+# tree that reads what the bench issues against what the tree registers. It was
+# not found by any lane, because a cvar nobody declares takes any value quietly.
 
 # Which character, and which skin on him.
 #

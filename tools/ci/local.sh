@@ -504,6 +504,13 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_lanes.py" &&
     python3 "$ROOT/tools/ci/check_shell_dead_continuation.py" &&
 
+    # A name the bench issues that nothing in the tree answers, and a config
+    # exec'd before the client that has to answer it. Both are silent at run
+    # time - the lane goes on to judge frames it never took under the
+    # conditions it thinks it set - and both are readable off the tree in a
+    # second, against seven hours of lane runs to find them by running.
+    python3 "$ROOT/tools/ci/check_console_vocab.py" "$ROOT" &&
+
     # Every Vulkan object the renderer creates, against something that destroys
     # it. An object alive at vkDestroyDevice is a defect no compiler sees and a
     # software rasteriser does not complain about; the hardware does.
