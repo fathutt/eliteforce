@@ -694,7 +694,17 @@ static void Player_RestoreFromPrevLevel(gentity_t *ent, SavedGameJustLoaded_e eS
 			unsigned int saber1BladeColor[8];
 			unsigned int saber2BladeColor[8];
 
-			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %i %i %i %i",
+			// THE TWO %s WRITE INTO THESE TWO BUFFERS, AND HAD NO WIDTH.
+			//
+			// The source is a cvar that survives a level change and a save, so
+			// its contents are whatever was last written there - and %s stops
+			// at whitespace, not at sixty-four characters. The widths are
+			// literals because a width has to be one; the static_asserts below
+			// are what stops them drifting from the arrays.
+			static_assert( sizeof( saber0Name ) == 64, "the %63s below is this buffer's size minus one" );
+			static_assert( sizeof( saber1Name ) == 64, "the %63s below is this buffer's size minus one" );
+
+			sscanf( s, "%i %i %i %i %i %i %i %f %f %f %i %i %i %i %i %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %63s %i %i %i %i %i %i %i %i %u %u %u %u %u %u %u %u %i %i %i %i",
 								&client->ps.stats[STAT_HEALTH],
 								&client->ps.stats[STAT_ARMOR],
 								&client->ps.stats[STAT_WEAPONS],

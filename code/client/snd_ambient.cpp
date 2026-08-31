@@ -53,6 +53,17 @@ static int		parseSize		= 0;
 static int		parsePos		= 0;
 static char	tempBuffer[1024];
 
+// THE WIDTHS IN THE FORMATS BELOW ARE LITERALS, BECAUSE A WIDTH HAS TO BE ONE,
+// and these are what stops them drifting from the buffers they guard.
+//
+// sound/sound.txt is read with FS_ReadFile out of a pk3, and every token in it
+// reached one of twelve sscanf calls whose %s had no width at all. Measured
+// under AddressSanitizer at these sizes: a 400-character token is
+// WRITE of size 401 after the 256-byte waveBuffer, and a 300-character one is
+// WRITE of size 301 after the 128-byte typeBuffer. Two of the four are on the
+// stack.
+static_assert( sizeof( tempBuffer ) == 1024, "the %1023s in this file is this buffer minus one" );
+
 //NOTENOTE: Be sure to change the mirrored code in g_spawn.cpp, and cg_main.cpp
 typedef	std::map<sstring_t, unsigned char>	namePrecache_m;
 static namePrecache_m	*pMap;
@@ -283,7 +294,7 @@ static void AS_GetTimeBetweenWaves( ambientSet_t &set )
 	int		startTime, endTime;
 
 	//Get the data
-	sscanf( parseBuffer+parsePos, "%s %d %d", tempBuffer, &startTime, &endTime );
+	sscanf( parseBuffer+parsePos, "%1023s %d %d", tempBuffer, &startTime, &endTime );
 
 	//Check for swapped start / end
 	if ( startTime > endTime )
@@ -316,8 +327,11 @@ static void AS_GetSubWaves( ambientSet_t &set )
 {
 	char	dirBuffer[512], waveBuffer[256], waveName[1024];
 
+	static_assert( sizeof( dirBuffer ) == 512, "the %511s below is this buffer minus one" );
+	static_assert( sizeof( waveBuffer ) == 256, "the %255s below is this buffer minus one" );
+
 	//Get the directory for these sets
-	sscanf( parseBuffer+parsePos, "%s %s", tempBuffer, dirBuffer );
+	sscanf( parseBuffer+parsePos, "%1023s %511s", tempBuffer, dirBuffer );
 
 	//Move the pointer past these two strings
 	parsePos += ((strlen(keywordNames[SET_KEYWORD_SUBWAVES])+1) + (strlen(dirBuffer)+1));
@@ -326,7 +340,7 @@ static void AS_GetSubWaves( ambientSet_t &set )
 	while ( parsePos <= parseSize )
 	{
 		//Get the data
-		sscanf( parseBuffer+parsePos, "%s", waveBuffer );
+		sscanf( parseBuffer+parsePos, "%255s", waveBuffer );
 
 		if ( set.numSubWaves >= MAX_WAVES_PER_GROUP )
 		{
@@ -372,8 +386,10 @@ static void AS_GetLoopedWave( ambientSet_t &set )
 {
 	char	waveBuffer[256], waveName[1024];
 
+	static_assert( sizeof( waveBuffer ) == 256, "the %255s below is this buffer minus one" );
+
 	//Get the looped wave name
-	sscanf( parseBuffer+parsePos, "%s %s", tempBuffer, waveBuffer );
+	sscanf( parseBuffer+parsePos, "%1023s %255s", tempBuffer, waveBuffer );
 
 	//Construct the wave name
 	Com_sprintf( waveName, sizeof(waveName), "sound/%s.wav", waveBuffer );
@@ -400,7 +416,7 @@ static void AS_GetVolumeRange( ambientSet_t &set )
 	int		min, max;
 
 	//Get the data
-	sscanf( parseBuffer+parsePos, "%s %d %d", tempBuffer, &min, &max );
+	sscanf( parseBuffer+parsePos, "%1023s %d %d", tempBuffer, &min, &max );
 
 	//Check for swapped min / max
 	if ( min > max )
@@ -430,7 +446,7 @@ AS_GetRadius
 static void AS_GetRadius( ambientSet_t &set )
 {
 	//Get the data
-	sscanf( parseBuffer+parsePos, "%s %d", tempBuffer, &set.radius );
+	sscanf( parseBuffer+parsePos, "%1023s %d", tempBuffer, &set.radius );
 
 	AS_SkipLine();
 }
@@ -448,7 +464,7 @@ static void AS_GetGeneralSet( ambientSet_t &set )
 	//The other parameters of the set come in a specific order
 	while ( parsePos <= parseSize )
 	{
-		int iFieldsScanned = sscanf( parseBuffer+parsePos, "%s", tempBuffer );
+		int iFieldsScanned = sscanf( parseBuffer+parsePos, "%1023s", tempBuffer );
 		if (iFieldsScanned <= 0)
 			return;
 
@@ -507,7 +523,7 @@ static void AS_GetLocalSet( ambientSet_t &set )
 	//The other parameters of the set come in a specific order
 	while ( parsePos <= parseSize )
 	{
-		int iFieldsScanned = sscanf( parseBuffer+parsePos, "%s", tempBuffer );
+		int iFieldsScanned = sscanf( parseBuffer+parsePos, "%1023s", tempBuffer );
 		if (iFieldsScanned <= 0)
 			return;
 
@@ -570,7 +586,7 @@ static void AS_GetBModelSet( ambientSet_t &set )
 	//The other parameters of the set come in a specific order
 	while ( parsePos <= parseSize )
 	{
-		int iFieldsScanned = sscanf( parseBuffer+parsePos, "%s", tempBuffer );
+		int iFieldsScanned = sscanf( parseBuffer+parsePos, "%1023s", tempBuffer );
 		if (iFieldsScanned <= 0)
 			return;
 
@@ -639,7 +655,7 @@ static qboolean AS_ParseSet( int setID, CSetGroup *sg )
 			parsePos+=strlen(name)+1;	//Also take the following space out
 
 			//Get the set name (this MUST be first)
-			sscanf( parseBuffer+parsePos, "%s", tempBuffer );
+			sscanf( parseBuffer+parsePos, "%1023s", tempBuffer );
 			AS_SkipLine();
 
 			//Test the string against the precaches
@@ -676,18 +692,20 @@ Parses the directory information out of the beginning of the file
 static void AS_ParseHeader( void )
 {
 	char	typeBuffer[128];
+
+	static_assert( sizeof( typeBuffer ) == 128, "the %127s below is this buffer minus one" );
 	int		keywordID;
 
 	while ( parsePos <= parseSize )
 	{
-		sscanf( parseBuffer+parsePos, "%s", tempBuffer );
+		sscanf( parseBuffer+parsePos, "%1023s", tempBuffer );
 
 		keywordID = AS_GetKeywordIDForString( (const char *) &tempBuffer );
 
 		switch ( keywordID )
 		{
 		case SET_KEYWORD_TYPE:
-			sscanf( parseBuffer+parsePos, "%s %s", tempBuffer, typeBuffer );
+			sscanf( parseBuffer+parsePos, "%1023s %127s", tempBuffer, typeBuffer );
 
 			if ( !Q_stricmp( (const char *) typeBuffer, "ambientSet" ) )
 			{

@@ -64,6 +64,7 @@ HERE = Path(__file__).parent
 BASELINE = HERE / "strings-baseline.txt"
 RENDERER_BASELINE = HERE / "strings-renderer-baseline.txt"
 STRLEN_BASELINE = HERE / "strlen-math-baseline.txt"
+SCANF_BASELINE = HERE / "scanf-width-baseline.txt"
 
 # A call, not a mention: the name followed by an open bracket, with nothing in
 # front of it that would make it part of a longer identifier or a member access.
@@ -74,16 +75,25 @@ CALL = re.compile(
     "|".join(BANNED + RATCHETED) + r")\s*\("
 )
 
+# A scanf-family call, so that its format can be read out of the argument list.
+SCANF_CALL = re.compile(r"(?<![\w.])(?:v)?(?:s|f)?scanf\s*\(")
+
+
+
 # strlen( anything, one level of brackets deep ) - a number.
 STRLEN_MATH = re.compile(
     r"\bstrlen\s*\((?:[^()]|\([^()]*\))*\)\s*-\s*[0-9]"
 )
 
 
-def blank(text: str) -> str:
-    """Comments and the insides of literals replaced by spaces, newlines kept.
+def blank(text: str, keep_literals: bool = False) -> str:
+    """Comments - and, unless asked otherwise, the insides of literals -
+    replaced by spaces, newlines kept.
 
     Line numbers have to survive this, because the banned family reports them.
+
+    keep_literals is for the scanf family, which is ABOUT a literal: the format
+    is the thing being judged, so it has to still be there to read.
     """
     out = []
     i = 0
@@ -101,7 +111,7 @@ def blank(text: str) -> str:
             j = n if j < 0 else j + 2
             out.append("".join(" " if ch != "\n" else "\n" for ch in text[i:j]))
             i = j
-        elif c in "\"'":
+        elif c in "\"'" and not keep_literals:
             quote = c
             out.append(c)
             i += 1
@@ -121,6 +131,110 @@ def blank(text: str) -> str:
     return "".join(out)
 
 
+def literal_runs(text: str):
+    """The contents of adjacent string literals, joined as the compiler joins
+    them: "a" "b" is one format, not two."""
+    runs = []
+    i = 0
+    n = len(text)
+    while i < n:
+        if text[i] != '"':
+            i += 1
+            continue
+        joined = []
+        while i < n and text[i] == '"':
+            i += 1
+            while i < n and text[i] != '"':
+                if text[i] == "\\" and i + 1 < n:
+                    joined.append(text[i:i + 2])
+                    i += 2
+                    continue
+                joined.append(text[i])
+                i += 1
+            i += 1
+            j = i
+            while j < n and text[j] in " \t\r\n":
+                j += 1
+            if j < n and text[j] == '"':
+                i = j
+        runs.append("".join(joined))
+    return runs
+
+
+def unwidthed_in_format(fmt: str) -> int:
+    """Conversions in one format that write a string and take no width.
+
+    Walked rather than matched, because "%%s" is a per cent sign followed by an
+    s and a regular expression reads it as a conversion. %c writes one
+    character; %*s writes nothing.
+
+    THERE IS NO SPECIAL CASE FOR "%%" AND THERE MUST NOT BE ONE. Written as a
+    branch that skips both characters it was a branch that could not change an
+    answer - the walk already only counts the character after a per cent when
+    that character is s or [, and after "%%" it is neither - and a branch that
+    cannot change an answer is the same thing as a check that cannot fail. The
+    self-test case for "%%s" is still here, because the CLAIM is worth holding
+    even though this particular line was not what held it.
+    """
+    total = 0
+    i = 0
+    n = len(fmt)
+    while i < n:
+        if fmt[i] != "%":
+            i += 1
+            continue
+        i += 1
+        star = i < n and fmt[i] == "*"
+        if star:
+            i += 1
+        width = False
+        while i < n and fmt[i].isdigit():
+            width = True
+            i += 1
+        for mod in ("hh", "ll", "h", "l", "j", "z", "t", "L"):
+            if fmt.startswith(mod, i):
+                i += len(mod)
+                break
+        if i < n and fmt[i] in "s[" and not star and not width:
+            total += 1
+        if i < n and fmt[i] == "[":
+            i += 1
+            if i < n and fmt[i] == "^":
+                i += 1
+            if i < n and fmt[i] == "]":
+                i += 1
+            while i < n and fmt[i] != "]":
+                i += 1
+        i += 1
+    return total
+
+
+def scanf_unwidthed(text: str) -> int:
+    """Conversions in scanf formats that write a string and take no width.
+
+    The text has had its comments blanked and its LITERALS KEPT, because the
+    format is the thing being judged.
+    """
+    total = 0
+    for call in SCANF_CALL.finditer(text):
+        depth = 0
+        i = call.end() - 1
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+                if depth == 0:
+                    break
+            i += 1
+        args = text[call.end():i]
+        for run in literal_runs(args):
+            if "%" in run:
+                total += unwidthed_in_format(run)
+                break
+    return total
+
+
 def sources(root: Path):
     for path in sorted(root.rglob("*")):
         if path.suffix not in SUFFIXES or not path.is_file():
@@ -132,7 +246,7 @@ def sources(root: Path):
 
 
 def measure(text: str):
-    """-> (list of (line, name) for banned, ratcheted count, strlen-math count)
+    """-> (banned, ratcheted count, strlen-math count, unwidthed scanf count)
 
     The one place a source becomes numbers. The self-test goes through here as
     well, because a self-test that prepares its text differently from the
@@ -140,6 +254,7 @@ def measure(text: str):
     version of this file came to have a green mutation.
     """
     code = blank(text)
+    formats = blank(text, keep_literals=True)
     banned = []
     ratcheted = 0
     for match in CALL.finditer(code):
@@ -148,22 +263,25 @@ def measure(text: str):
             banned.append((code.count("\n", 0, match.start()) + 1, name))
         else:
             ratcheted += 1
-    return banned, ratcheted, len(STRLEN_MATH.findall(code))
+    return (banned, ratcheted, len(STRLEN_MATH.findall(code)),
+            scanf_unwidthed(formats))
 
 
 def scan(root: Path):
-    """-> (banned outside the renderer, {file: n} for each of three families)"""
+    """-> (banned outside the renderer, {file: n} for each of four families)"""
     banned: list[tuple[str, int, str]] = []
     counts: dict[str, int] = {}
     renderer: dict[str, int] = {}
     strlen_math: dict[str, int] = {}
+    scanf: dict[str, int] = {}
 
     for rel, path in sources(root):
         text = path.read_text(errors="replace")
-        if not any(name in text for name in BANNED + RATCHETED) and "strlen" not in text:
+        if (not any(name in text for name in BANNED + RATCHETED)
+                and "strlen" not in text and "scanf" not in text):
             continue
 
-        hits, ratcheted, maths = measure(text)
+        hits, ratcheted, maths, widths = measure(text)
 
         if rel.startswith(RENDERER):
             if hits:
@@ -175,8 +293,10 @@ def scan(root: Path):
             counts[rel] = ratcheted
         if maths:
             strlen_math[rel] = maths
+        if widths:
+            scanf[rel] = widths
 
-    return banned, counts, renderer, strlen_math
+    return banned, counts, renderer, strlen_math, scanf
 
 
 def read_baseline(path: Path) -> dict[str, int]:
@@ -226,34 +346,47 @@ def selftest() -> int:
     which is the same function the scan uses.
     """
     cases = [
-        # text, banned, ratcheted, strlen-math, why
-        ('strcpy( a, b );', 1, 0, 0, "a bare banned call"),
-        ('Q_strncpyz( a, b, n );', 0, 0, 0, "the bounded form is not a call site"),
-        ('Com_sprintf( a, sizeof(a), "%s", b );', 0, 0, 0, "nor is Com_sprintf"),
-        ('x->strcpy( a, b );', 0, 0, 0, "nor is a member of that name"),
-        ('std::strcpy( a, b );', 1, 0, 0, "but a qualified one is"),
-        ('strncpy( a, b, n );', 0, 1, 0, "the ratcheted family"),
-        ('// strcpy( a, b );', 0, 0, 0, "A COMMENT IS NOT CODE"),
-        ('/* strncpy( a, b, n ); */', 0, 0, 0, "nor is a block comment"),
-        ('const char *s = "strcpy( a, b );";', 0, 0, 0, "nor is a literal"),
-        ('len = strlen( x ) - 4;', 0, 0, 1, "subtraction from strlen"),
-        ('len = strlen(ent->model)-4;', 0, 0, 1, "with no spaces in it"),
-        ('len = strlen( x ) + 4;', 0, 0, 0, "addition is not the shape"),
-        ('// len = strlen( x ) - 4;', 0, 0, 0, "and a comment is still not code"),
-        ('strcpy( a,\nb );\nstrcpy( c, d );', 2, 0, 0, "two on two lines"),
+        # text, banned, ratcheted, strlen-math, unwidthed-scanf, why
+        ('strcpy( a, b );', 1, 0, 0, 0, "a bare banned call"),
+        ('Q_strncpyz( a, b, n );', 0, 0, 0, 0, "the bounded form is not a call site"),
+        ('Com_sprintf( a, sizeof(a), "%s", b );', 0, 0, 0, 0, "nor is Com_sprintf"),
+        ('x->strcpy( a, b );', 0, 0, 0, 0, "nor is a member of that name"),
+        ('std::strcpy( a, b );', 1, 0, 0, 0, "but a qualified one is"),
+        ('strncpy( a, b, n );', 0, 1, 0, 0, "the ratcheted family"),
+        ('// strcpy( a, b );', 0, 0, 0, 0, "A COMMENT IS NOT CODE"),
+        ('/* strncpy( a, b, n ); */', 0, 0, 0, 0, "nor is a block comment"),
+        ('const char *s = "strcpy( a, b );";', 0, 0, 0, 0, "nor is a literal"),
+        ('len = strlen( x ) - 4;', 0, 0, 1, 0, "subtraction from strlen"),
+        ('len = strlen(ent->model)-4;', 0, 0, 1, 0, "with no spaces in it"),
+        ('len = strlen( x ) + 4;', 0, 0, 0, 0, "addition is not the shape"),
+        ('// len = strlen( x ) - 4;', 0, 0, 0, 0, "and a comment is still not code"),
+        ('strcpy( a,\nb );\nstrcpy( c, d );', 2, 0, 0, 0, "two on two lines"),
+        ('sscanf( s, "%s", buf );', 0, 0, 0, 1, "a scanf string with no width"),
+        ('sscanf( s, "%63s", buf );', 0, 0, 0, 0, "one with a width is not a question"),
+        ('sscanf( s, "%*s", buf );', 0, 0, 0, 0, "nor is a suppressed one"),
+        ('sscanf( s, "%c", buf );', 0, 0, 0, 0, "nor is one character"),
+        ('sscanf( s, "%%s", buf );', 0, 0, 0, 0, "nor is a literal per cent"),
+        ('sscanf( s, "%[^\\n]", buf );', 0, 0, 0, 1, "a set with no width counts"),
+        ('sscanf( s, "%i %s %s", a, b, c );', 0, 0, 0, 2, "two in one format"),
+        ('sscanf( s, "%i " "%s", a, b );', 0, 0, 0, 1,
+         "ADJACENT LITERALS ARE ONE FORMAT, as the compiler joins them"),
+        ('// sscanf( s, "%s", buf );', 0, 0, 0, 0, "and a comment is still not code"),
+        ('Com_sprintf( a, n, "%s", b );', 0, 0, 0, 0, "printf is not scanf"),
+        ('const char *s = "%s";', 0, 0, 0, 0, "a literal on its own is not a format"),
     ]
     bad = 0
-    for text, wantBanned, wantRatchet, wantMath, why in cases:
-        hits, ratcheted, maths = measure(text)
-        if len(hits) != wantBanned or ratcheted != wantRatchet or maths != wantMath:
+    for text, wantBanned, wantRatchet, wantMath, wantScanf, why in cases:
+        hits, ratcheted, maths, widths = measure(text)
+        if (len(hits) != wantBanned or ratcheted != wantRatchet
+                or maths != wantMath or widths != wantScanf):
             bad += 1
             print(f"self-test: {why}: {text!r} -> "
-                  f"{len(hits)}/{ratcheted}/{maths}, wanted "
-                  f"{wantBanned}/{wantRatchet}/{wantMath}", file=sys.stderr)
+                  f"{len(hits)}/{ratcheted}/{maths}/{widths}, wanted "
+                  f"{wantBanned}/{wantRatchet}/{wantMath}/{wantScanf}", file=sys.stderr)
 
     # And the line numbers survive blanking, which is what the banned family
     # reports and the only thing blanking could silently ruin.
-    hits, _, _ = measure('/* a\nb\nc */\nstrcpy( a, b );')
+    hits, _, _, _ = measure('/* a\nb\nc */\nstrcpy( a, b );')
     if hits != [(4, "strcpy")]:
         bad += 1
         print(f"self-test: a comment moved a line number: {hits}", file=sys.stderr)
@@ -275,7 +408,7 @@ def main() -> int:
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
-    banned, counts, renderer, strlen_math = scan(root)
+    banned, counts, renderer, strlen_math, scanf_widths = scan(root)
 
     if "--update" in sys.argv:
         write_baseline(BASELINE, counts, "strncpy and strncat call sites per file")
@@ -283,9 +416,12 @@ def main() -> int:
                        "banned string calls per file in the renderer")
         write_baseline(STRLEN_BASELINE, strlen_math,
                        "subtractions from strlen() per file")
+        write_baseline(SCANF_BASELINE, scanf_widths,
+                       "scanf conversions with no width per file")
         print(f"baselines written: {sum(counts.values())} ratcheted, "
               f"{sum(renderer.values())} in the renderer, "
-              f"{sum(strlen_math.values())} strlen subtraction(s)")
+              f"{sum(strlen_math.values())} strlen subtraction(s), "
+              f"{sum(scanf_widths.values())} unwidthed scanf conversion(s)")
         return 0
 
     failed = False
@@ -321,13 +457,21 @@ def main() -> int:
         "one is a test reproducing the old form on purpose, say so in the commit\n"
         "and run --update.")
 
+    failed |= ratchet(
+        "scanf conversions with no width", scanf_widths, SCANF_BASELINE,
+        "%s and %[ in a scanf format write until whitespace, not until the\n"
+        "buffer ends. The width cannot be computed from the call, so this is a\n"
+        "ratchet rather than a ban: write the literal width and a static_assert\n"
+        "beside the buffer that says the literal is its size minus one.")
+
     if failed:
         return 1
 
     total = sum(counts.values())
     print(f"no unbounded string calls outside the renderer; {total} ratcheted "
           f"call(s) in {len(counts)} file(s), {sum(renderer.values())} in the "
-          f"renderer, {sum(strlen_math.values())} subtraction(s) from strlen()")
+          f"renderer, {sum(strlen_math.values())} subtraction(s) from strlen(), "
+          f"{sum(scanf_widths.values())} unwidthed scanf conversion(s)")
     print("OK")
     return 0
 

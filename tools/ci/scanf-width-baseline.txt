@@ -1,0 +1,4 @@
+# scanf conversions with no width per file, from tools/ci/check_strings.py.
+# A count may fall and may not rise.
+# Regenerate with: tools/ci/check_strings.py --update
+
