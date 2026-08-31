@@ -418,6 +418,29 @@ jobs:
               -fno-sanitize-recover=all -o ext_data_test tests/ext_data_test.cpp
           ./ext_data_test
 
+      # The three readers of other people's bytes: .wav, .roq and .rof. Under
+      # the sanitizers because every one of the eleven defects behind them is a
+      # read or a write outside a buffer, and without asan that is a value
+      # nobody notices.
+      - name: the wav, roq and rof readers
+        run: |
+          for t in wav_parse roq_check roff_check; do
+            g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+                -fno-sanitize-recover=all -o "$t" "tests/${t}_test.cpp"
+            "./$t"
+          done
+
+      # "Chop the extension", which wrote off both ends of a MAX_QPATH buffer
+      # in four places, and the trim in the string-file reader that could empty
+      # its string and carry on indexing it.
+      - name: the two string trims
+        run: |
+          for t in strip_ext inside_quotes; do
+            g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+                -fno-sanitize-recover=all -o "$t" "tests/${t}_test.cpp"
+            "./$t"
+          done
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

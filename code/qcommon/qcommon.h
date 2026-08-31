@@ -610,6 +610,23 @@ void		Com_BeginRedirect (char *buffer, int buffersize, void (*flush)(char *));
 void		Com_EndRedirect( void );
 void 		QDECL Com_Printf( const char *fmt, ... );
 void 		QDECL Com_DPrintf( const char *fmt, ... );
+
+// DEFINED IN code/rd-vulkan/tr_subs.cpp AND DECLARED NOWHERE UNTIL NOW.
+//
+// tr_subs.cpp exists because the renderer used to be a separate binary; this
+// went out to the operating system's debugger rather than to the console.
+// Since the two binaries became one it has had a definition and no
+// declaration, so the two blocks that call it - DEBUG_G2_TIMING in
+// tr_ghoul2.cpp and in G2_bones.cpp - could not be compiled at all. Nobody
+// could tell "switched off" from "broken" by looking, because nothing ever
+// built them. tools/ci/check_g2timing.py builds both with the define at 1 on
+// every run so that cannot happen again.
+//
+// One declaration, not two. It was in tr_engine_api.h as well at first, which
+// looks like the right place for it - and removing it changed nothing, because
+// tr_ghoul2.cpp includes this header directly. A declaration whose removal
+// changes nothing is the same shape as the block it was added for.
+void 		QDECL Com_OPrintf( const char *msg, ... );
 void 		NORETURN QDECL Com_Error( int code, const char *fmt, ... );
 void 		NORETURN Com_Quit_f( void );
 int			Com_EventLoop( void );

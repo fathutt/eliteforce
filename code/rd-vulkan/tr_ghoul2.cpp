@@ -1143,7 +1143,11 @@ static int G2_GetBonePoolIndex(const mdxaHeader_t *pMDXAHeader, int iFrame, int 
 	MC_UnCompressQuat(mat, pCompBonePool[ G2_GetBonePoolIndex( pMDXAHeader, iFrame, iBoneIndex ) ].Comp);
 }
 
+// Behind an #ifndef so tools/ci/check_g2timing.py can set it to 1 and prove
+// this block still compiles. The default is unchanged.
+#ifndef DEBUG_G2_TIMING
 #define DEBUG_G2_TIMING (0)
+#endif
 #define DEBUG_G2_TIMING_RENDER_ONLY (1)
 
 void G2_TimingModel(boneInfo_t &bone,int currentTime,int numFramesInFile,int &currentFrame,int &newFrame,float &lerp)

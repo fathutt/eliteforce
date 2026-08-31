@@ -476,10 +476,17 @@ configure() {
     # ninja is where the time goes and it is not serialised by this.
     local lock="${TMPDIR:-/tmp}/jkx-configure.lock"
 
+    # compile_commands.json, because one check needs the REAL command line.
+    #
+    # check_g2timing.py compiles two translation units with a define set, and a
+    # checker with its own idea of the include paths proves something about a
+    # build that does not exist. Ninja writes this file for nothing when asked.
     if command -v flock >/dev/null 2>&1; then
-        flock "$lock" cmake -S "$ROOT" -B "$dir" -G Ninja "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+        flock "$lock" cmake -S "$ROOT" -B "$dir" -G Ninja \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
     else
-        cmake -S "$ROOT" -B "$dir" -G Ninja "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+        cmake -S "$ROOT" -B "$dir" -G Ninja \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
     fi
 }
 
@@ -1065,6 +1072,17 @@ stage_tests_cxx() {
         "$ROOT/tests/snd_codec_test.cpp" "$ROOT/code/client/snd_codec.cpp" \
         "$ROOT/third_party/stb/stb_vorbis.c" || return 1
     "$out/snd_codec_test" "$ROOT/tools/verify/fixtures" || return 1
+
+    # AND THE TWO DEBUG BLOCKS THAT WERE NOT SWITCHED OFF BUT UNCOMPILABLE.
+    #
+    # DEBUG_G2_TIMING guards a block in code/rd-vulkan/tr_ghoul2.cpp and
+    # another in code/ghoul2/G2_bones.cpp. Both call Com_OPrintf, which is
+    # defined in tr_subs.cpp and was declared nowhere, so neither had been
+    # compiled since the renderer stopped being a separate binary - and nobody
+    # could tell "off" from "broken" by looking. Two front-end runs, taking the
+    # real command line out of compile_commands.json rather than inventing
+    # flags. Last, because it needs the release build to have configured.
+    python3 "$ROOT/tools/ci/check_g2timing.py" "$BUILD_ROOT/release" || return 1
 }
 
 # Every smoke lane below this line runs under the Vulkan validation layer, and

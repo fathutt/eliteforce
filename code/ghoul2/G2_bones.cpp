@@ -653,7 +653,11 @@ qboolean G2_Set_Bone_Angles_Matrix(const char *fileName, boneInfo_v &blist, cons
 	return qfalse;
 }
 
+// Behind an #ifndef so tools/ci/check_g2timing.py can set it to 1 and prove
+// this block still compiles. The default is unchanged.
+#ifndef DEBUG_G2_TIMING
 #define DEBUG_G2_TIMING (0)
+#endif
 
 // given a model, bone name, a bonelist, a start/end frame number, a anim speed and some anim flags, set up or modify an existing bone entry for a new set of anims
 qboolean G2_Set_Bone_Anim_Index(
