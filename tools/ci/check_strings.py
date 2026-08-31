@@ -1,37 +1,45 @@
 #!/usr/bin/env python3
 """Refuse string functions that cannot be written safely, and ratchet the rest.
 
-Three groups, treated differently because they are different defects.
+Four groups, treated differently because they are different defects.
 
-Banned outright. strcpy, strcat, vsprintf and sprintf take no destination size
+BANNED OUTRIGHT. strcpy, strcat, vsprintf and sprintf take no destination size
 at all, so a correct call is one where the author checked something the compiler
-cannot see. There are none left in our code; every one that used to be here was
-either a measured copy - the same length that was allocated - or a real overflow
-reachable from game data. Adding one back is a decision, not an oversight, so
-this refuses it rather than counting it.
+cannot see. There are none left in the code this gate judges outright; every one
+that used to be there was either a measured copy - the same length that was
+allocated - or a real overflow reachable from game data. Adding one back is a
+decision, not an oversight, so this refuses it rather than counting it.
 
-sprintf moved into that group when the last of its sixty-one call sites went.
-It was ratcheted rather than banned on the grounds that a format usually has
-output that fits - which is a claim about values, not about types, and therefore
-not one a reader can check. What replaced it is Com_sprintf with the size taken
-from the destination's type; see q_shared.h. Every one of the sixty-one had an
-array for a destination, which the compiler confirmed by accepting the overload,
-so not one of them needed the judgement the ratchet existed to defer.
-
-Ratcheted. strncpy and strncat are bounded-in-principle: they take a size but do
+RATCHETED. strncpy and strncat are bounded in principle: they take a size but do
 not terminate. Both still appear in quantity and both need a per-site judgement,
-so they are counted per file in the baseline beside this script. A count may fall
-and may not rise, and a file that reaches zero drops out of the baseline
-entirely.
+so they are counted per file. A count may fall and may not rise, and a file that
+reaches zero drops out of its baseline entirely.
 
-Not looked at. third_party/ is vendored upstream source, and
-code/rd-vulkan carries a renderer we want to keep diffable against EternalJK.
-Rewriting either would cost more than it buys.
+THE RENDERER, RATCHETED RATHER THAN SKIPPED. code/rd-vulkan/ used to be in SKIP
+in its entirety, on the grounds that we want it diffable against EternalJK - and
+both of the overflows found on 31 August were inside it. A whole directory in
+SKIP is not a decision about diffability, it is a hole: nothing in it is
+counted, so nothing in it can grow. It is ratcheted here instead, in its own
+baseline, so the existing calls stay a question and a new one is refused.
+
+SUBTRACTION FROM strlen(). `strlen(x) - 4` in an int is the shape behind four
+measured overflows in the two games: the value is size_t, the literal is a guess
+about the input, and the result is used as an index. It cannot be banned - some
+of them are correct - so it is a ratchet like the others.
+
+Not looked at: third_party/ is vendored upstream source and code/mp3code/ is a
+decoder we did not write.
+
+COMMENTS AND LITERALS ARE BLANKED BEFORE ANYTHING IS COUNTED. Without that, a
+comment quoting the code it replaced counts as the code it replaced - which is
+not a hypothetical: four positions in the baseline were a commented-out
+Q3_GetEntityByName in the two Q3_Interface.cpp, and writing down the shipped
+form of a defect in the header that fixes it was refused by this gate.
 
 Usage:
     tools/ci/check_strings.py [--update] [root]
 
---update rewrites the baseline from what is on disk. Use it after a sweep, and
+--update rewrites every baseline from what is on disk. Use it after a sweep, and
 read the diff: every line it moves is a call site that stopped being a question.
 """
 
@@ -44,11 +52,18 @@ from pathlib import Path
 BANNED = ("strcpy", "strcat", "vsprintf", "sprintf")
 RATCHETED = ("strncpy", "strncat")
 
-# Directories whose string handling is not ours to change.
-SKIP = ("third_party/", "code/mp3code/", "code/rd-vulkan/", "build")
+# Not ours to change.
+SKIP = ("third_party/", "code/mp3code/", "build")
+
+# Ours, but judged in its own baseline rather than refused outright.
+RENDERER = "code/rd-vulkan/"
 
 SUFFIXES = {".cpp", ".c", ".h", ".hpp"}
-BASELINE = Path(__file__).with_name("strings-baseline.txt")
+
+HERE = Path(__file__).parent
+BASELINE = HERE / "strings-baseline.txt"
+RENDERER_BASELINE = HERE / "strings-renderer-baseline.txt"
+STRLEN_BASELINE = HERE / "strlen-math-baseline.txt"
 
 # A call, not a mention: the name followed by an open bracket, with nothing in
 # front of it that would make it part of a longer identifier or a member access.
@@ -58,6 +73,52 @@ CALL = re.compile(
     r"(?<![\w.])(?<!->)(?<!Q_)(?<!Com_)(?:std::)?(" +
     "|".join(BANNED + RATCHETED) + r")\s*\("
 )
+
+# strlen( anything, one level of brackets deep ) - a number.
+STRLEN_MATH = re.compile(
+    r"\bstrlen\s*\((?:[^()]|\([^()]*\))*\)\s*-\s*[0-9]"
+)
+
+
+def blank(text: str) -> str:
+    """Comments and the insides of literals replaced by spaces, newlines kept.
+
+    Line numbers have to survive this, because the banned family reports them.
+    """
+    out = []
+    i = 0
+    n = len(text)
+    while i < n:
+        c = text[i]
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            j = text.find("\n", i)
+            if j < 0:
+                j = n
+            out.append(" " * (j - i))
+            i = j
+        elif c == "/" and i + 1 < n and text[i + 1] == "*":
+            j = text.find("*/", i + 2)
+            j = n if j < 0 else j + 2
+            out.append("".join(" " if ch != "\n" else "\n" for ch in text[i:j]))
+            i = j
+        elif c in "\"'":
+            quote = c
+            out.append(c)
+            i += 1
+            while i < n and text[i] != quote:
+                if text[i] == "\\" and i + 1 < n:
+                    out.append("  " if text[i + 1] != "\n" else " \n")
+                    i += 2
+                    continue
+                out.append(" " if text[i] != "\n" else "\n")
+                i += 1
+            if i < n:
+                out.append(quote)
+                i += 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out)
 
 
 def sources(root: Path):
@@ -70,61 +131,161 @@ def sources(root: Path):
         yield rel, path
 
 
+def measure(text: str):
+    """-> (list of (line, name) for banned, ratcheted count, strlen-math count)
+
+    The one place a source becomes numbers. The self-test goes through here as
+    well, because a self-test that prepares its text differently from the
+    scanner is a test of a composition nobody uses - which is how the previous
+    version of this file came to have a green mutation.
+    """
+    code = blank(text)
+    banned = []
+    ratcheted = 0
+    for match in CALL.finditer(code):
+        name = match.group(1)
+        if name in BANNED:
+            banned.append((code.count("\n", 0, match.start()) + 1, name))
+        else:
+            ratcheted += 1
+    return banned, ratcheted, len(STRLEN_MATH.findall(code))
+
+
 def scan(root: Path):
-    """-> (banned hits as (file, line, name), ratcheted counts as {file: n})"""
+    """-> (banned outside the renderer, {file: n} for each of three families)"""
     banned: list[tuple[str, int, str]] = []
     counts: dict[str, int] = {}
+    renderer: dict[str, int] = {}
+    strlen_math: dict[str, int] = {}
+
     for rel, path in sources(root):
         text = path.read_text(errors="replace")
-        if not any(name in text for name in BANNED + RATCHETED):
+        if not any(name in text for name in BANNED + RATCHETED) and "strlen" not in text:
             continue
-        for match in CALL.finditer(text):
-            name = match.group(1)
-            if name in BANNED:
-                line = text.count("\n", 0, match.start()) + 1
-                banned.append((rel, line, name))
-            else:
-                counts[rel] = counts.get(rel, 0) + 1
-    return banned, counts
+
+        hits, ratcheted, maths = measure(text)
+
+        if rel.startswith(RENDERER):
+            if hits:
+                renderer[rel] = len(hits)
+        else:
+            banned += [(rel, line, name) for line, name in hits]
+
+        if ratcheted:
+            counts[rel] = ratcheted
+        if maths:
+            strlen_math[rel] = maths
+
+    return banned, counts, renderer, strlen_math
 
 
-def read_baseline() -> dict[str, int]:
-    if not BASELINE.is_file():
+def read_baseline(path: Path) -> dict[str, int]:
+    if not path.is_file():
         return {}
     out: dict[str, int] = {}
-    for raw in BASELINE.read_text().splitlines():
+    for raw in path.read_text().splitlines():
         line = raw.split("#", 1)[0].strip()
         if not line:
             continue
-        count, path = line.split(None, 1)
-        out[path.strip()] = int(count)
+        count, rel = line.split(None, 1)
+        out[rel.strip()] = int(count)
     return out
 
 
-def write_baseline(counts: dict[str, int]) -> None:
+def write_baseline(path: Path, counts: dict[str, int], what: str) -> None:
     lines = [
-        "# strncpy and strncat call sites per file, from",
-        "# tools/ci/check_strings.py. A count may fall and may not rise.",
+        f"# {what}, from tools/ci/check_strings.py.",
+        "# A count may fall and may not rise.",
         "# Regenerate with: tools/ci/check_strings.py --update",
         "",
     ]
     lines += [f"{counts[p]:4d} {p}" for p in sorted(counts)]
-    BASELINE.write_text("\n".join(lines) + "\n")
+    path.write_text("\n".join(lines) + "\n")
+
+
+def ratchet(name: str, counts: dict[str, int], path: Path, advice: str) -> bool:
+    """True when something grew. Prints what and why it matters."""
+    baseline = read_baseline(path)
+    grew = sorted(p for p, n in counts.items() if n > baseline.get(p, 0))
+    if not grew:
+        return False
+    print(f"error: {name} grew:")
+    for rel in grew:
+        print(f"  {rel}: {baseline.get(rel, 0)} -> {counts[rel]}")
+    print()
+    print(advice)
+    print()
+    return True
+
+
+def selftest() -> int:
+    """Probes that have to be counted and probes that must not be.
+
+    On every run, not behind a flag: a gate whose self-test is optional is a
+    gate whose self-test is not run. Everything here goes through measure(),
+    which is the same function the scan uses.
+    """
+    cases = [
+        # text, banned, ratcheted, strlen-math, why
+        ('strcpy( a, b );', 1, 0, 0, "a bare banned call"),
+        ('Q_strncpyz( a, b, n );', 0, 0, 0, "the bounded form is not a call site"),
+        ('Com_sprintf( a, sizeof(a), "%s", b );', 0, 0, 0, "nor is Com_sprintf"),
+        ('x->strcpy( a, b );', 0, 0, 0, "nor is a member of that name"),
+        ('std::strcpy( a, b );', 1, 0, 0, "but a qualified one is"),
+        ('strncpy( a, b, n );', 0, 1, 0, "the ratcheted family"),
+        ('// strcpy( a, b );', 0, 0, 0, "A COMMENT IS NOT CODE"),
+        ('/* strncpy( a, b, n ); */', 0, 0, 0, "nor is a block comment"),
+        ('const char *s = "strcpy( a, b );";', 0, 0, 0, "nor is a literal"),
+        ('len = strlen( x ) - 4;', 0, 0, 1, "subtraction from strlen"),
+        ('len = strlen(ent->model)-4;', 0, 0, 1, "with no spaces in it"),
+        ('len = strlen( x ) + 4;', 0, 0, 0, "addition is not the shape"),
+        ('// len = strlen( x ) - 4;', 0, 0, 0, "and a comment is still not code"),
+        ('strcpy( a,\nb );\nstrcpy( c, d );', 2, 0, 0, "two on two lines"),
+    ]
+    bad = 0
+    for text, wantBanned, wantRatchet, wantMath, why in cases:
+        hits, ratcheted, maths = measure(text)
+        if len(hits) != wantBanned or ratcheted != wantRatchet or maths != wantMath:
+            bad += 1
+            print(f"self-test: {why}: {text!r} -> "
+                  f"{len(hits)}/{ratcheted}/{maths}, wanted "
+                  f"{wantBanned}/{wantRatchet}/{wantMath}", file=sys.stderr)
+
+    # And the line numbers survive blanking, which is what the banned family
+    # reports and the only thing blanking could silently ruin.
+    hits, _, _ = measure('/* a\nb\nc */\nstrcpy( a, b );')
+    if hits != [(4, "strcpy")]:
+        bad += 1
+        print(f"self-test: a comment moved a line number: {hits}", file=sys.stderr)
+
+    return bad
 
 
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     root = Path(args[0] if args else ".")
 
+    bad = selftest()
+    if bad:
+        print(f"{bad} self-test failure(s): this gate is not judging what it says",
+              file=sys.stderr)
+        return 2
+
     if not (root / "code" / "qcommon" / "q_shared.h").is_file():
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
-    banned, counts = scan(root)
+    banned, counts, renderer, strlen_math = scan(root)
 
     if "--update" in sys.argv:
-        write_baseline(counts)
-        print(f"baseline written: {len(counts)} file(s), {sum(counts.values())} call(s)")
+        write_baseline(BASELINE, counts, "strncpy and strncat call sites per file")
+        write_baseline(RENDERER_BASELINE, renderer,
+                       "banned string calls per file in the renderer")
+        write_baseline(STRLEN_BASELINE, strlen_math,
+                       "subtractions from strlen() per file")
+        print(f"baselines written: {sum(counts.values())} ratcheted, "
+              f"{sum(renderer.values())} in the renderer, "
+              f"{sum(strlen_math.values())} strlen subtraction(s)")
         return 0
 
     failed = False
@@ -142,26 +303,31 @@ def main() -> int:
         print("memcpy with the length that was allocated says so and this gate agrees.")
         print()
 
-    baseline = read_baseline()
-    grew = sorted(p for p, n in counts.items() if n > baseline.get(p, 0))
-    if grew:
-        failed = True
-        print("error: strncpy/strncat call sites grew:")
-        for path in grew:
-            print(f"  {path}: {baseline.get(path, 0)} -> {counts[path]}")
-        print()
-        print("The baseline is a ratchet. Either use the bounded form -")
-        print("Com_sprintf or Q_strncpyz - or say in the commit why the count moves.")
-        print()
+    failed |= ratchet(
+        "strncpy/strncat call sites", counts, BASELINE,
+        "The baseline is a ratchet. Either use the bounded form -\n"
+        "Com_sprintf or Q_strncpyz - or say in the commit why the count moves.")
+
+    failed |= ratchet(
+        "banned string calls in the renderer", renderer, RENDERER_BASELINE,
+        "code/rd-vulkan/ is ratcheted rather than refused, because it carries\n"
+        "calls we inherited. A NEW one is not inherited: use Q_strncpyz,\n"
+        "Q_strcat or Com_sprintf.")
+
+    failed |= ratchet(
+        "subtractions from strlen()", strlen_math, STRLEN_BASELINE,
+        "strlen() is size_t and the literal is a guess about the input. Four\n"
+        "measured overflows in the two games had exactly this shape. If the new\n"
+        "one is a test reproducing the old form on purpose, say so in the commit\n"
+        "and run --update.")
 
     if failed:
         return 1
 
     total = sum(counts.values())
-    shrunk = sum(baseline.values()) - total
-    print(f"no unbounded string calls; {total} ratcheted call(s) in {len(counts)} file(s)")
-    if shrunk > 0:
-        print(f"{shrunk} fewer than the baseline; run --update to lock it in")
+    print(f"no unbounded string calls outside the renderer; {total} ratcheted "
+          f"call(s) in {len(counts)} file(s), {sum(renderer.values())} in the "
+          f"renderer, {sum(strlen_math.values())} subtraction(s) from strlen()")
     print("OK")
     return 0
 
