@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // longer know what a model_t, a shader_t or a tess looks like. What they need
 // from the renderer they ask for - see ghoul2/g2_local.h.
 #include "qcommon/qcommon.h"
+#include "../qcommon/jkx_profile.h"
 #include "rd-common/tr_types.h"
 #include "ghoul2_shared.h"
 #include "ghoul2/G2.h"
@@ -2032,6 +2033,16 @@ void G2API_CollisionDetectCache(CollisionRecord_t *collRecMap, CGhoul2Info_v &gh
 void G2API_CollisionDetect(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2, const vec3_t angles, const vec3_t position,
 										  int frameNumber, int entNum, vec3_t rayStart, vec3_t rayEnd, vec3_t scale, IHeapAllocator *G2VertSpace, EG2_Collision traceFlags, int useLod, float fRadius)
 {
+	// THE WHOLE TRACE, of which the skinning below is only the first half.
+	// The second half walks every polygon of the model - the comment further
+	// down says "sigh, this is SO expensive" and it was written by the author.
+	//
+	// Two zones and not one, because the two lead to different work. If the
+	// skinning is most of this, the cached path that multiplayer already uses
+	// removes it. If the polygon walk is most of it, the cache buys nothing and
+	// the answer is somewhere else entirely.
+	JKX_PROFILE_SCOPE( JP_G2TRACE );
+
 	/*
 	if (1)
 	{

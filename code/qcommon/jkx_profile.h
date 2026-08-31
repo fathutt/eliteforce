@@ -49,6 +49,7 @@ extern "C" {
 	X( JP_SCENE,      "scene" ) \
 	X( JP_CULL,       "cull" ) \
 	X( JP_SKIN,       "skin" ) \
+	X( JP_G2TRACE,    "g2trace" ) \
 	X( JP_TRACE_SKIN, "traceskin" ) \
 	X( JP_SORT,       "sort" ) \
 	X( JP_RECORD,     "record" ) \
