@@ -886,6 +886,20 @@ stage_tests_cxx() {
         "$ROOT/tests/roff_check_test.cpp" || return 1
     "$out/roff_check_test" || return 1
 
+    # "CHOP THE EXTENSION" - four copies of three lines in the two games that
+    # turn "models/x/y.md3" into "models/x/y" so that "_d1.md3" can be pasted
+    # on. len was strlen(ent->model) - 4 in an int, and ent->model is F_LSTRING
+    # straight out of the map's entity lump. Measured under asan on buffers of
+    # exactly MAX_QPATH: model "" puts the terminator four bytes BEFORE the
+    # array, a 199-character name puts it 131 bytes after, and the Outcast form
+    # hands strncpy a size of -4. The assert beside one of the four is not a
+    # guard - NDEBUG is defined in everything but Debug.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/strip_ext_test" \
+        "$ROOT/tests/strip_ext_test.cpp" || return 1
+    "$out/strip_ext_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

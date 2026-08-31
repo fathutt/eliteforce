@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "bg_public.h"
 #include "../cgame/cg_local.h"
+#include "../../../code/qcommon/jkx_strip_ext.h"
 extern cvar_t *g_spskill;
 
 //
@@ -34,19 +35,27 @@ void SetMiscModelModels( char *modelNameString, gentity_t *ent, qboolean damage_
 {
 	char	damageModel[MAX_QPATH];
 	char	chunkModel[MAX_QPATH];
-	int		len;
 
 	//Main model
 	ent->s.modelindex = G_ModelIndex( modelNameString );
 
 	if ( damage_model )
 	{
-		len = strlen( modelNameString ) - 4; // extract the extension
+		// "EXTRACT THE EXTENSION", which wrote off both ends of these buffers.
+		// len was strlen(...) - 4 in an int and the name comes from the map's
+		// entity lump: measured under asan, model "" put the terminator four
+		// bytes BEFORE this 64-byte array and a 199-character name put it 131
+		// bytes after. See code/qcommon/jkx_strip_ext.h.
+		if ( !JKX_StripExtension( modelNameString, damageModel, sizeof( damageModel ) ) )
+		{
+			Com_Printf( S_COLOR_YELLOW"misc_model: \"%s\" gives no base name to hang _d1 "
+				"and _c1 on, so this one gets neither\n",
+				modelNameString ? modelNameString : "" );
+			return;
+		}
 
 		//Dead/damaged model
-		strncpy( damageModel, modelNameString, len );
-		damageModel[len] = 0;
-		strncpy( chunkModel, damageModel, sizeof(chunkModel));
+		Q_strncpyz( chunkModel, damageModel, sizeof(chunkModel) );
 		Q_strcat( damageModel, "_d1.md3" );
 		ent->s.modelindex2 = G_ModelIndex( damageModel );
 

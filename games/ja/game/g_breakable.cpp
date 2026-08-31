@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "../cgame/cg_media.h"
 #include "g_navigator.h"
+#include "../../../code/qcommon/jkx_strip_ext.h"
 
 //client side shortcut hacks from cg_local.h
 extern void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunkType );
@@ -1164,7 +1165,6 @@ void SP_misc_model_breakable( gentity_t *ent )
 	char	damageModel[MAX_QPATH];
 	char	chunkModel[MAX_QPATH];
 	char	useModel[MAX_QPATH];
-	int		len;
 
 	// Chris F. requested default for misc_model_breakable to be NONE...so don't arbitrarily change this.
 	G_SpawnInt( "material", "8", (int*)&ent->material );
@@ -1184,29 +1184,42 @@ void SP_misc_model_breakable( gentity_t *ent )
 	CacheChunkEffects( ent->material );
 	misc_model_breakable_init( ent );
 
-	len = strlen( ent->model ) - 4;
-	assert(ent->model[len]=='.');//we're expecting ".md3"
-	strncpy( damageModel, ent->model, sizeof(damageModel) );
-	damageModel[len] = 0;	//chop extension
-	strncpy( chunkModel, damageModel, sizeof(chunkModel));
-	strncpy( useModel, damageModel, sizeof(useModel));
+	// "CHOP THE EXTENSION", which used to write off both ends of this buffer.
+	// len was strlen(ent->model) - 4 in an int, and ent->model is F_LSTRING
+	// straight out of the map's entity lump: measured under asan, model "" put
+	// the terminator 4 bytes BEFORE this 64-byte array and a 199-character
+	// name put it 131 bytes after. The assert that stood beside one of the
+	// four copies is not a guard - NDEBUG is defined in everything but Debug.
+	//
+	// A model this cannot build a base name from now gets no damage, chunk or
+	// use model and says so out loud; the rest of the spawn is untouched.
+	if ( !JKX_StripExtension( ent->model, damageModel, sizeof( damageModel ) ) )
+	{
+		gi.Printf( S_COLOR_YELLOW"misc_model_breakable: model \"%s\" gives no base name to hang "
+			"_d1, _c1 or _u1 on, so this one gets none\n", ent->model ? ent->model : "" );
+	}
+	else
+	{
+		Q_strncpyz( chunkModel, damageModel, sizeof(chunkModel) );
+		Q_strncpyz( useModel, damageModel, sizeof(useModel) );
 
-	if (ent->takedamage) {
-		//Dead/damaged model
-		if( !(ent->spawnflags & 8) ) {	//no dmodel
-			Q_strcat( damageModel, "_d1.md3" );
-			ent->s.modelindex2 = G_ModelIndex( damageModel );
+		if (ent->takedamage) {
+			//Dead/damaged model
+			if( !(ent->spawnflags & 8) ) {	//no dmodel
+				Q_strcat( damageModel, "_d1.md3" );
+				ent->s.modelindex2 = G_ModelIndex( damageModel );
+			}
+
+			//Chunk model
+			Q_strcat( chunkModel, "_c1.md3" );
+			ent->s.modelindex3 = G_ModelIndex( chunkModel );
 		}
 
-		//Chunk model
-		Q_strcat( chunkModel, "_c1.md3" );
-		ent->s.modelindex3 = G_ModelIndex( chunkModel );
-	}
-
-	//Use model
-	if( ent->spawnflags & 32 ) {	//has umodel
-		Q_strcat( useModel, "_u1.md3" );
-		ent->sound1to2 = G_ModelIndex( useModel );
+		//Use model
+		if( ent->spawnflags & 32 ) {	//has umodel
+			Q_strcat( useModel, "_u1.md3" );
+			ent->sound1to2 = G_ModelIndex( useModel );
+		}
 	}
 	if ( !ent->mins[0] && !ent->mins[1] && !ent->mins[2] )
 	{
