@@ -44,6 +44,28 @@ NAME_EXCEPTIONS = {
     "WP_CONCUSSION": "ITM_CONCUSSION_RIFLE_PICKUP",
 }
 
+# ONE CLASSNAME LONGER THAN THE LOADER'S OLD BOUND, ON PURPOSE.
+#
+# IT_ClassName used to compute a length, clamp it to 32 and print
+# "WARNING: weaponclass too long in external ITEMS.DAT" - and then hand the
+# WHOLE string to G_NewString, which allocates all of it. The clamp was read by
+# nothing. Twelve bounds across these four loaders had that shape.
+#
+# Removing a warning is the kind of change that is invisible unless something
+# is standing where it used to be printed, so the fixture puts an item there.
+# The goodie key is the one to use: nothing in these maps spawns it by name, it
+# registers no model, sound or icon, and G_InitGame asks for it by tag - so a
+# name of any length reaches the loader and disturbs nothing else.
+#
+# The length is not decoration. It has to be at least 32 for the old bound to
+# have fired - the loader compared strlen + 1 against 32 - and the lane also
+# asks for the name this item USED to have, which is now nobody's classname.
+# That probe has to answer "unknown item" and the full name has to answer
+# nothing. One of the pair proves the string survives whole; the other proves
+# the lane can see it when it does not.
+LONG_CLASSNAME = "item_goodie_key_past_the_old_bound"
+assert len(LONG_CLASSNAME) >= 32, LONG_CLASSNAME
+
 # The holdables, which are not weapons and are not in the WP_ enum. G_InitGame
 # walks every bit of the player's starting inventory and asks
 # FindItemForInventory for each, so a missing one is fatal in the same way a
@@ -54,7 +76,7 @@ HOLDABLES = [
     ("ITM_SEEKER_PICKUP", "item_seeker", "INV_SEEKER"),
     ("ITM_LA_GOGGLES_PICKUP", "item_lightamp_goggles", "INV_LIGHTAMP_GOGGLES"),
     ("ITM_SENTRY_GUN_PICKUP", "item_sentry", "INV_SENTRY"),
-    ("ITM_GOODIE_KEY_PICKUP", "item_goodie_key", "INV_GOODIE_KEY"),
+    ("ITM_GOODIE_KEY_PICKUP", LONG_CLASSNAME, "INV_GOODIE_KEY"),
     ("ITM_SECURITY_KEY_PICKUP", "item_security_key", "INV_SECURITY_KEY"),
 ]
 
@@ -97,6 +119,12 @@ def classname_for(weapon):
 
 def main():
     here = os.path.dirname(os.path.abspath(__file__))
+    # The lane needs the same string this file writes, and a second copy of it
+    # in shell would be a second thing to keep in step. It asks instead.
+    if "--print-long-classname" in sys.argv:
+        print(LONG_CLASSNAME)
+        return
+
     ap = argparse.ArgumentParser()
     ap.add_argument("--game", required=True, choices=("ja", "jo"))
     ap.add_argument("--out", required=True, help="directory to write into")

@@ -258,7 +258,6 @@ static void IT_Name(const char **holdBuf)
 
 static void IT_ClassName(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if (COM_ParseString(holdBuf,&tokenStr))
@@ -266,23 +265,12 @@ static void IT_ClassName(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 32)
-	{
-		len = 32;
-		gi.Printf("WARNING: weaponclass too long in external ITEMS.DAT '%s'\n", tokenStr);
-	}
-
 	bg_itemlist[itemParms.itemNum].classname = G_NewString(tokenStr);
-
-//	Q_strncpyz(bg_itemlist[itemParms.itemNum].classname,tokenStr,len);
 
 }
 
 static void IT_WorldModel(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if (COM_ParseString(holdBuf,&tokenStr))
@@ -290,17 +278,7 @@ static void IT_WorldModel(const char **holdBuf)
 		return;
 	}
 
-	len = strlen(tokenStr);
-	len++;
-	if (len > 64)
-	{
-		len = 64;
-		gi.Printf("WARNING: world model too long in external ITEMS.DAT '%s'\n", tokenStr);
-	}
-
 	bg_itemlist[itemParms.itemNum].world_model = G_NewString(tokenStr);
-
-//	Q_strncpyz(bg_itemlist[itemParms.itemNum].world_model[0],tokenStr,len);
 
 }
 
@@ -533,20 +511,11 @@ static void IT_Type(const char **holdBuf)
 
 static void IT_Icon(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if (COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
-	}
-
-	len = strlen(tokenStr);
-	len++;
-	if (len > 32)
-	{
-		len = 32;
-		gi.Printf("WARNING: icon too long in external ITEMS.DAT '%s'\n", tokenStr);
 	}
 
 	bg_itemlist[itemParms.itemNum].icon = G_NewString(tokenStr);
@@ -610,20 +579,11 @@ static void IT_Max(const char **holdBuf)
 
 static void IT_PickupSound(const char **holdBuf)
 {
-	int len;
 	const char	*tokenStr;
 
 	if (COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
-	}
-
-	len = strlen(tokenStr);
-	len++;
-	if (len > 32)
-	{
-		len = 32;
-		gi.Printf("WARNING: Pickup Sound too long in external ITEMS.DAT '%s'\n", tokenStr);
 	}
 
 	bg_itemlist[itemParms.itemNum].pickup_sound = G_NewString(tokenStr);

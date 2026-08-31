@@ -2917,6 +2917,59 @@ fi
 
 INMAP_STEP+=( +exec jkx_common.cfg )
 
+# AN ITEM NAME LONGER THAN THE BOUND THAT USED TO CLAMP IT, AND ITS CONTROL.
+#
+# The four .dat loaders carried twelve bounds that computed a length, clamped
+# it, printed "too long" and were then read by nobody: the value went to
+# G_NewString or into a table search, both of which take the whole string. The
+# warning reported a truncation that had never happened, and removing it is a
+# change with no picture and no number - unless something stands in that path.
+#
+# So the fixture's goodie key has a 34-character classname (see LONG_CLASSNAME
+# in make_item_tables.py) and this asks the game to find an item by it. "give"
+# resolves through FindItem, which is a Q_stricmp against the classname the
+# loader stored, so the answer depends on the whole string having survived.
+#
+# TWO PROBES, because one of them alone proves nothing:
+#
+#   the full name        has to resolve - if the loader truncated at the old
+#                        bound it would not, and this is the only thing here
+#                        that says the string arrived whole
+#   "item_goodie_key"    the name this item used to have, which is now nobody's
+#                        classname, has to answer "unknown item". That is the
+#                        proof this lane can SEE a miss: without it a run where
+#                        "give" never reached the server at all would pass the
+#                        first probe by saying nothing whatsoever.
+#
+# The count downstream is therefore exactly one, and both directions are wrong:
+# two means the full name did not resolve, none means neither probe ran.
+#
+# THE CONTROL PROBE IS THE OLD NAME AND NOT A PREFIX OF THE NEW ONE, and that
+# is the whole of what this check is worth. It was written first as "the first
+# 31 characters", which is what a Q_strncpyz under a 32-byte bound leaves - and
+# then the mutation that truncates the classname to 31 bytes came back GREEN.
+# Measured, not reasoned: with the truncation in, probe one stops resolving and
+# probe two STARTS resolving, because 31 characters is exactly what the loader
+# now stores. The two swap roles, the count stays at one, and a check whose
+# answer is the same on both sides of the defect it names is not a check.
+# A control has to be a fixture on which the answer is DIFFERENT.
+#
+# AFTER jkx_common.cfg, deliberately. The goodie key is picked up on the spot -
+# Touch_Item runs inside "give" - and every screenshot this lane is judged on
+# has already been taken by the time these two lines execute.
+if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
+    ITEM_LONG=$( python3 "$HERE/make_item_tables.py" --print-long-classname )
+    {
+        echo "wait 10"
+        echo "give $ITEM_LONG"
+        echo "wait 10"
+        echo "give item_goodie_key"
+        echo "wait 10"
+    } > "$RUN/base/jkx_itemname.cfg"
+
+    INMAP_STEP+=( +exec jkx_itemname.cfg +wait 40 )
+fi
+
 # All twenty-two of them, in their own lane.
 #
 # The line above photographs ONE view, and twenty-one shader branches went
@@ -9043,6 +9096,20 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
     forbid 'Unknown command "entitylist"'
     forbid 'Unknown command "exitview"'
 
+    # THE LONG ITEM NAME, AND THE PROBE THAT HAS TO FAIL.
+    #
+    # See the cfg above. Exactly one of the two "give" lines may answer
+    # "unknown item": the old short name, which is nobody's classname now. Two
+    # means the full 34-character classname did not survive the loader; none
+    # means neither probe reached the game and this check is asleep.
+    unknown_item=$( grep -c 'unknown item' "$RUN/run.log" || true )
+    echo "  the long classname resolved, the old one did not: 'unknown item' x$unknown_item"
+    if [ "$unknown_item" != "1" ]; then
+        report "the two give probes answered 'unknown item' $unknown_item \
+time(s) and it has to be exactly one - two means the full-length classname was \
+truncated by the loader, none means neither probe ran"
+    fi
+
     # THE FORCE SCREEN, FOUR STATES IN ONE WALK.
     #
     # The document exists and got its numbers from the game rather than showing
@@ -9225,6 +9292,16 @@ forbid 'Unknown command '
 # every model in every real map goes through. The warning this forbids is the
 # one that branch now prints.
 forbid 'the grid is being discarded'
+
+# A WARNING THAT REPORTED SOMETHING THAT HAD NOT HAPPENED.
+#
+# Every lane loads items.dat and weapons.dat, so every lane executes these
+# loaders, and one of them now carries a name past the old 32-byte bound. The
+# line this forbids was printed by twelve clamps that nothing read; a clamp
+# that comes back is a clamp that starts truncating a name somebody is using,
+# and the first sign of it would be this line.
+forbid 'too long in external ITEMS.DAT'
+forbid 'too long in external WEAPONS.DAT'
 
 # THE GRID'S OWN SHIFT, AND WHY IT IS A DIFFERENCE AND NOT A TOTAL.
 #

@@ -1161,15 +1161,6 @@ void WPN_FuncName(const char **holdBuf)
 		return;
 	}
 
-	size_t len = strlen(tokenStr);
-
-	len++;
-	if (len > 64)
-	{
-		len = 64;
-		gi.Printf(S_COLOR_YELLOW"WARNING: FuncName '%s' too long in external WEAPONS.DAT\n", tokenStr);
-	}
-
 	for ( func_t* s=funcs ; s->name ; s++ ) {
 		if ( !Q_stricmp(s->name, tokenStr) ) {
 			// found it
@@ -1189,14 +1180,6 @@ void WPN_AltFuncName(const char **holdBuf)
 	if ( COM_ParseString(holdBuf,&tokenStr))
 	{
 		return;
-	}
-
-	size_t len = strlen(tokenStr);
-	len++;
-	if (len > 64)
-	{
-		len = 64;
-		gi.Printf(S_COLOR_YELLOW"WARNING: AltFuncName '%s' too long in external WEAPONS.DAT\n", tokenStr);
 	}
 
 	for ( func_t* s=funcs ; s->name ; s++ ) {
