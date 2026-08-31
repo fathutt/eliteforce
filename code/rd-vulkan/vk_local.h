@@ -255,6 +255,25 @@ typedef unsigned int uvec4_t[4];
 #define GLOBAL_SHADER_C
 #include "shaders/glsl/global.h"
 
+// THE CEILING ON A UNIFORM BLOCK, and the reason the cluster grid is the size
+// it is.
+//
+// maxUniformBufferRange is a device limit, and the Vulkan specification
+// guarantees only 16384 bytes of it. vk_write_uniform_descriptor hands
+// sizeof(vkUniformLight_t) to VkDescriptorBufferInfo::range, so a block over
+// the limit is not a slow path or a missing feature - it is a validation error
+// at descriptor-write time and the renderer does not start. Every desktop part
+// reports 65536 and it would never be seen on the bench; the machine it breaks
+// is the one nobody here owns.
+//
+// Held as a static assert and not as a check at init, because there is nothing
+// to do about it at init: the size is a compile-time property of the struct.
+#define VK_UNIFORM_BLOCK_FLOOR			16384
+
+static_assert( sizeof(vkUniformLight_t) <= VK_UNIFORM_BLOCK_FLOOR,
+	"vkUniformLight_t is over the guaranteed maxUniformBufferRange - shrink the "
+	"cluster grid in shaders/glsl/global.h" );
+
 //#define MIN_IMAGE_ALIGN				( 128 * 1024 )
 
 #define VERTEX_BUFFER_SIZE				( 4 * 1024 * 1024 )		/* by default */

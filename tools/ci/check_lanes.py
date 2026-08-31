@@ -38,6 +38,7 @@ PAIRS = {
     "smokelightvolume":     "A hand-built light beam, recognised and dropped",
     "smoketonemap":         "The tone curve between the scene and the interface",
     "smokeshadowmap":       "The shadow map, filled from a dynamic light",
+    "smokecluster":         "Clustered lighting draws the same picture",
     "windows":              "Configure",
     "sanitizers":           "Build with sanitizers",
     "tests":                "shader pak reader",

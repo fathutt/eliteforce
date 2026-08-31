@@ -91,6 +91,29 @@
 // shadow, which is what they did before any of this existed.
 #define MAX_SHADOW_LIGHTS				4
 
+// THE CLUSTER GRID, shared with the C++ side because both ends index it and a
+// disagreement of one would light the wrong part of the room.
+//
+// Sixteen by nine is the shape of the frame. Sixteen slices in depth is the
+// number the UNIFORM BLOCK chose, not the picture: the mask lives in the light
+// block that is already bound rather than in a storage buffer with a descriptor
+// of its own - see tr_cluster.h for the whole of that argument - and a uniform
+// block has a hard ceiling. maxUniformBufferRange is guaranteed to be no more
+// than 16384 bytes, and vkUniformLight_t was already 3456 of them, so the grid
+// gets 12928 and not a byte more. Twenty-four slices is 3456 clusters, 13824
+// bytes packed, and does not fit; sixteen is 2304 clusters, 9216 bytes, and
+// leaves the block at 12688 with room for the next field somebody adds.
+//
+// Depth is the cheap axis to give up. A light is culled against the tile
+// frustum in x and y first, and the slices only separate lights that already
+// overlap on screen; a slice twice as thick puts a few more lights in a few
+// more clusters and costs a handful of iterations, where a coarser tile grid
+// costs them everywhere.
+#define CLUSTER_TILES_X					16
+#define CLUSTER_TILES_Y					9
+#define CLUSTER_SLICES					16
+#define CLUSTER_COUNT					( CLUSTER_TILES_X * CLUSTER_TILES_Y * CLUSTER_SLICES )
+
 // HOW MANY SLICES THE SUN CUTS ITS VIEW INTO.
 //
 // Four is the number everything else in this field settled on, and the
@@ -543,7 +566,40 @@ STRUCT (
 	    // z, w: spare.
 	    VEC4				( sunShadow )
 
+	    // THE CLUSTER GRID THE MASK BELOW WAS BUILT WITH, or nought for no grid.
+	    //
+	    // x: the near plane, and the switch. A fragment turns its view depth into
+	    //    a slice with this number, so it has to be the one the CPU sliced
+	    //    with - a frame built at one near plane and read at another puts the
+	    //    fragment in the wrong slice and switches a light off in a straight
+	    //    line across the floor. Nought means r_clusteredLights is off and the
+	    //    loop runs over every light, exactly as it did before any of this.
+	    // y: the far plane the grid ends at, for the same reason.
+	    // z, w: spare.
+	    //
+	    // One field holding a number and a flag, the way sunShadow.x does: the
+	    // number is meaningless when the feature is off, so there is nothing for
+	    // a second field to say.
+	    VEC4				( cluster )
+
 	    LIGHT_ENTRY_T		( light[64] )
+
+	    // WHICH LIGHTS REACH WHICH CLUSTER: one bit per light, one word per
+	    // cluster, CLUSTER_COUNT words. Bit i is light[i], and there are at most
+	    // 32 lights there can ever be - MAX_DLIGHTS is 32 and tr_types.h says it
+	    // cannot be raised because surfaces carry the same bits.
+	    //
+	    // uvec4 and not uint, because std140 pads every element of a uint array
+	    // out to sixteen bytes and would turn 9216 bytes into 36864. Packed four
+	    // to a vector it is the same memory the C side writes flat, and the
+	    // fragment reads word n as clusterMask[n >> 2][n & 3].
+	    //
+	    // LAST IN THE BLOCK ON PURPOSE. vk_update_light_constants uploads a short
+	    // prefix - the header plus as many light entries as there are lights - and
+	    // anything after that prefix is whatever the ring buffer held before. The
+	    // mask is only read when cluster.x is above nought, and cluster.x is only
+	    // above nought on the frames the full block was written.
+	    UVEC4				( clusterMask[CLUSTER_COUNT / 4] )
     , vkUniformLight_t )
 
     #undef LIGHT_ENTRY_T

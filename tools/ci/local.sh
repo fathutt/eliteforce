@@ -166,7 +166,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokeminlight smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokeminlight smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokepatch smokemanifest smokenomanifest smokesdlkey smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -1980,6 +1980,24 @@ stage_smokepicmip() {
 # Soft particles: a translucent surface fading out where it approaches solid
 # geometry. Three squares at three distances from one backdrop, twice - with the
 # fade off and on - so the lane measures the effect and not just the picture.
+# CLUSTERED LIGHTING DRAWS THE SAME PICTURE - the only thing this lane is
+# allowed to say.
+#
+# Everything else in this file measures a difference. This one measures its
+# absence: the grid decides which lights a fragment tests, a light outside the
+# radius contributed nothing anyway, and so a correct grid is invisible. Three
+# frames, and the third - the lamp switched off - is what stops "invisible" from
+# being satisfied by a room the lamp never lit.
+#
+# Mutation tested by shifting the fragment's tile by one in common/cluster.glsl:
+# the equality goes from zero differing pixels to a large number, which is what
+# it must do for the zero to mean anything.
+stage_smokecluster() {
+    JKX_SMOKE_CLUSTER=1 \
+    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CLUSTER_DISPLAY:-:105}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokesoftparticles() {
     JKX_SMOKE_SOFTPARTICLES=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_SOFTPARTICLES_DISPLAY:-:90}" \

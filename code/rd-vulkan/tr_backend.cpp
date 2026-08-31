@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "tr_local.h"
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
+#include "tr_cluster.h"
 #include <algorithm>
 
 backEndData_t	*backEndData;
@@ -571,7 +572,7 @@ static void vk_update_camera_constants( const trRefdef_t *refdef, const viewParm
 	vk.cmd->camera_ubo_offset = vk_append_uniform( &uniform, sizeof(uniform), vk.uniform_camera_item_size );
 }
 
-static void vk_update_light_constants( const trRefdef_t *refdef ) {
+static void vk_update_light_constants( const trRefdef_t *refdef, const viewParms_t *viewParms ) {
 	vkUniformLight_t uniform = {};
 
 #ifdef VK_DLIGHT_GPU
@@ -732,6 +733,66 @@ static void vk_update_light_constants( const trRefdef_t *refdef ) {
 		}
 
 		size += (i * sizeof(vkUniformLightEntry_t));
+
+		// WHICH LIGHTS REACH WHICH BOX OF THE FRUSTUM, once here instead of
+		// thirty-two times on every pixel. See tr_cluster.h for the whole of
+		// the argument; what matters at this end is that the numbers handed to
+		// ClusterAssignMask are the same numbers the fragment will slice with,
+		// which is why they are also written into uniform.cluster rather than
+		// recomputed on the card from a field of view it does not have.
+		//
+		// cluster.x stays nought - and the mask stays unwritten and unread -
+		// unless every one of these holds: the switch is on, there is a view to
+		// build the grid from, and its far plane is past its near one. zFar is
+		// nought at some points in a frame, and a grid built between nought and
+		// nought puts every light in every cluster on the near slice and none
+		// anywhere else, which is a picture change and not a slow path.
+		if ( r_clusteredLights->integer && viewParms != NULL
+			&& viewParms->zFar > 0.0f )
+		{
+			const float zNear = ( viewParms->zNear > 0.0f )
+				? viewParms->zNear : r_znear->value;
+
+			if ( viewParms->zFar > zNear ) {
+				clusterLight_t lights[MAX_DLIGHTS];
+				uint32_t n = MIN( i, (uint32_t)MAX_DLIGHTS );
+				uint32_t k;
+
+				for ( k = 0; k < n; k++ ) {
+					vec3_t temp;
+
+					// The same transform R_TransformDlights does, and the same
+					// axes: forward, left, up. Written here rather than reused
+					// because that one writes into the dlight itself and this
+					// runs after the fill has already used those fields.
+					VectorSubtract( refdef->dlights[k].origin,
+						viewParms->ori.origin, temp );
+
+					lights[k].origin[0] = DotProduct( temp, viewParms->ori.axis[0] );
+					lights[k].origin[1] = DotProduct( temp, viewParms->ori.axis[1] );
+					lights[k].origin[2] = DotProduct( temp, viewParms->ori.axis[2] );
+					lights[k].radius = refdef->dlights[k].radius;
+				}
+
+				// The tangents of the half field of view, which is what a
+				// projection is built from and what ClusterCorners asks for by
+				// name so the two cannot disagree about what a degree means.
+				ClusterAssignMask( lights, (int)n,
+					CLUSTER_TILES_X, CLUSTER_TILES_Y, CLUSTER_SLICES,
+					zNear, viewParms->zFar,
+					tanf( DEG2RAD( viewParms->fovX ) * 0.5f ),
+					tanf( DEG2RAD( viewParms->fovY ) * 0.5f ),
+					(unsigned int *)uniform.clusterMask );
+
+				uniform.cluster[0] = zNear;
+				uniform.cluster[1] = viewParms->zFar;
+
+				// AND THE WHOLE BLOCK GOES UP, not the short prefix. The mask
+				// sits past the light array precisely so that every other frame
+				// pays nothing for it; the frames that use it pay for all of it.
+				size = sizeof( vkUniformLight_t );
+			}
+		}
 	} 
 	else 
 	{
@@ -877,7 +938,7 @@ static void vk_update_fog_constants(const trRefdef_t* refdef)
 static void RB_UpdateUniformConstants( const trRefdef_t *refdef, const viewParms_t *viewParms ) 
 {
 	vk_update_camera_constants( refdef, viewParms );
-	vk_update_light_constants( refdef );
+	vk_update_light_constants( refdef, viewParms );
 	vk_update_entity_constants( refdef );
 	vk_update_ghoul2_constants( refdef );
 	vk_update_fog_constants( refdef );
@@ -2206,7 +2267,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 	// This was the whole of why the summed path still drew no shadow after the
 	// atlas was being filled correctly: the picture was right and the number
 	// that points at it was a frame's worth of nothing.
-	vk_update_light_constants( &backEnd.refdef );
+	vk_update_light_constants( &backEnd.refdef, &backEnd.viewParms );
 #endif
 
 #ifdef VK_CUBEMAP

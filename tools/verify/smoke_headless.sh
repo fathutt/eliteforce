@@ -648,6 +648,26 @@ if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     export JKX_SMOKE_PLAIN
 fi
 
+# The clustered-light lane compares two frames of one scene and asks that they
+# be the SAME, which is the one question a sky and a head-up display cannot be
+# allowed anywhere near.
+#
+# Every other frame comparison in this file has a tolerance, because it is
+# measuring a difference and only needs to know roughly how big. This one has
+# none: clustering decides which lights a fragment bothers to test, and a light
+# that fails the test contributes nothing, so a correct grid changes not one
+# level of one pixel. A single differing pixel is a fragment that read the wrong
+# cluster, and there is no threshold at which that is acceptable.
+#
+# Which is exactly why the sky has to go. Two runs of one binary disagree by
+# about four per cent of the frame on a sky view - see the note over
+# JKX_SMOKE_PLAIN - and a lane whose whole claim is "zero" cannot afford a
+# background that answers "four per cent" on its own.
+if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+    JKX_SMOKE_PLAIN=1
+    export JKX_SMOKE_PLAIN
+fi
+
 # The sound subsystem has never been started by this bench: every run so far has
 # passed s_initsound 0, so a whole client subsystem - mixer, codecs, ambient sets,
 # dynamic music - was outside everything it checks. SDL's dummy audio driver gives
@@ -1515,6 +1535,42 @@ if [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
     } > "$RUN/base/jkx_soft.cfg"
 
     INMAP_STEP+=( +exec jkx_soft.cfg +wait 110 )
+fi
+
+# CLUSTERED LIGHTING: three frames, and the third one is the reason the first
+# two mean anything.
+#
+#   off   every fragment tests every light, which is what this renderer did
+#         before the grid existed;
+#   on    the fragment tests the lights its cluster says can reach it;
+#   dark  the same scene with the lamp switched off altogether.
+#
+# off against on has to be ZERO differing pixels. off against dark has to be a
+# large number, and that is the control: "identical" is also what two frames
+# look like when the lamp never lit anything, when the fixture put the light
+# behind the camera, or when the summed-lights path was not the path that ran.
+# Without the third shot this lane passes on a room the light never touched,
+# which is the failure this bench has now found in itself four times.
+if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "set r_clusteredLights 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_cluster_off"
+        echo "wait 10"
+        echo "set r_clusteredLights 1"
+        echo "wait 20"
+        echo "screenshot_tga jkx_cluster_on"
+        echo "wait 10"
+        echo "set r_headlight 0"
+        echo "wait 20"
+        echo "screenshot_tga jkx_cluster_dark"
+        echo "wait 10"
+        echo "set r_headlight 1"
+        echo "wait 10"
+    } > "$RUN/base/jkx_cluster.cfg"
+
+    INMAP_STEP+=( +exec jkx_cluster.cfg +wait 120 )
 fi
 
 # Three pictures of one pool, in one run, so that each says what the one before
@@ -6895,6 +6951,33 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     HEADLIGHT_ON=1
 fi
 
+# A LAMP THAT DOES NOT REACH EVERYTHING, for the clustered-light lane.
+#
+# The radius is the whole fixture. Clustering only does anything where a light
+# is in some clusters and not others: a lamp reaching a thousand units from
+# inside a room this size is in every one of them, every cluster's mask is all
+# ones, and "the picture did not change" is then true of a grid that works, a
+# grid that is off, and a grid that puts every fragment in cluster zero. The
+# lane would pass three ways and mean one.
+#
+# 320 units, offset forward and up, lights the near half of the floor and leaves
+# the far half to the ambient - so the mask varies across the frame and a
+# fragment that reads the wrong cluster reads a DIFFERENT answer. Whether that
+# is actually so is not asserted here; it is what the mutation run proves, and
+# a fixture whose lamp reached everything would pass the lane with the grid
+# deliberately broken.
+#
+# The falloff and the colour are the shadow lane's, for the shadow lane's
+# reasons: the old curve keeps the light spread over the floor instead of
+# collecting it at the source, and this floor's albedo is a tenth of white.
+if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+    SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 320
+                +set r_headlightColor "3 3 3"
+                +set r_dlightFalloff 0
+                +set r_headlightOffset "160 0 40" )
+    HEADLIGHT_ON=1
+fi
+
 
 
 # JKX_SMOKE_PLAIN draws the scene and only the scene - no sky, no interface -
@@ -12268,6 +12351,58 @@ this lane checked nothing"
 fixture measures. All three squares at 140 means r_softParticleNear never \
 reached the shader; three levels in the wrong order means it is fading on \
 something other than the distance from the eye"
+        fi
+    fi
+fi
+
+# CLUSTERED LIGHTING CHANGES NO PIXEL, and the control says the lamp was real.
+#
+# The two questions are asked in this order on purpose. If the third shot has
+# gone wrong - no lamp, wrong path, camera somewhere else - then the first
+# question is being asked about a frame with nothing in it, and answering it
+# "identical" is worse than not asking: it is a green lane over a feature that
+# was never exercised. So the control is checked FIRST, and its failure says so
+# rather than letting the zero stand.
+#
+# No threshold on the equality. Every other frame comparison in this file allows
+# a few levels because it is measuring how big a difference is; this one is
+# measuring whether a difference exists at all. A fragment that reads the wrong
+# cluster loses a light it should have had or gains one it should not, and
+# either way its colour moves - so one differing pixel is the defect, and a
+# tolerance is a way of not seeing it.
+if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+    CL_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+    cl_off="$CL_SHOTS/jkx_cluster_off.tga"
+    cl_on="$CL_SHOTS/jkx_cluster_on.tga"
+    cl_dark="$CL_SHOTS/jkx_cluster_dark.tga"
+
+    if [ ! -f "$cl_off" ] || [ ! -f "$cl_on" ] || [ ! -f "$cl_dark" ]; then
+        report "the clustered-light scene was not photographed three times, so \
+nothing here was checked"
+    else
+        # THE CONTROL. The lamp lights a large part of the frame, so the two
+        # frames above are frames of a lit room and not of an unlit one.
+        #
+        # The floor is a tenth of white and the lamp is three times white at a
+        # radius of 320, so what it reaches moves by tens of levels - a
+        # threshold of 8 counts the lit floor and not the dither at its edge.
+        # Twenty thousand pixels is well under what a run measures and well over
+        # anything a stray highlight could account for.
+        if ! python3 "$HERE/tga_diff_where.py" "$cl_dark" "$cl_off" \
+            0,0,1,1 20000 --threshold 8; then
+            report "the lamp this lane is built around lit almost nothing, so \
+the comparison below is between two pictures of an unlit room and means nothing. \
+Check r_headlight reached the scene and that the summed-lights path is the one \
+that ran"
+        fi
+
+        # AND THE QUESTION ITSELF. Not one pixel.
+        if ! python3 "$HERE/tga_diff_where.py" "$cl_off" "$cl_on" \
+            0,0,1,1 --same --threshold 1; then
+            report "clustered lighting changed the picture. The grid on the \
+processor and the grid in the fragment shader have stopped agreeing about which \
+cluster a point is in - see tr_cluster.h and common/cluster.glsl, which are two \
+spellings of one piece of arithmetic and have to stay that way"
         fi
     fi
 fi

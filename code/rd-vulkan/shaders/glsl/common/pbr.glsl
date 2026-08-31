@@ -210,13 +210,26 @@
 				outColor += u_lights.sunColor.rgb * M_PI * reflectance * NL * sunShade;
 			}
 
+			// WHICH LIGHTS CAN REACH WHERE THIS FRAGMENT IS STANDING.
+			//
+			// One word, read once, before the loop: bit i is light[i], and the
+			// processor set it if that light's sphere touched this fragment's
+			// cluster. All ones when clustering is off, so the loop below is
+			// letter for letter the loop that ran before this existed.
+			//
+			// Read OUTSIDE the loop on purpose. The index depends only on
+			// position, so pulling it in would repeat a matrix multiply and a
+			// logarithm up to thirty-two times for one answer - and it would
+			// put a dynamically indexed fetch inside a dynamic loop, which is
+			// the shape that has already miscompiled once on lavapipe.
+			uint clusterMask = clusterMaskAt( clusterIndexAt( position,
+				u_camera.worldViewProjection, u_lights.cluster ) );
+
 			for ( int i = 0; i < u_lights.num_lights; i++ )
 			{
-				#if 0
-					if ( ( u_LightMask & ( 1 << i ) ) == 0 ) {
-						continue;
-					}
-				#endif
+				if ( ( clusterMask & ( 1u << uint( i ) ) ) == 0u ) {
+					continue;
+				}
 
 				vkUniformLightEntry_t light = u_lights.light[i];
 

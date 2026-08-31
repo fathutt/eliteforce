@@ -1480,6 +1480,15 @@ jobs:
           JKX_SMOKE_DISPLAY: ':88'
         run: bash tools/verify/smoke_headless.sh build
 
+      # Clustered lighting, which has to change nothing. The frame with the grid
+      # on and the frame with it off are compared with no tolerance at all, and
+      # a third frame with the lamp off says the first two were of a lit room.
+      - name: Clustered lighting draws the same picture
+        env:
+          JKX_SMOKE_CLUSTER: '1'
+          JKX_SMOKE_DISPLAY: ':105'
+        run: bash tools/verify/smoke_headless.sh build
+
       # PBR-37: the map's own q3map_sun, reaching a model. Two headings, because
       # one cannot tell a sun from an ambient.
       - name: The sun the map declares, reaching a model

@@ -162,6 +162,7 @@ layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_GLOBAL_BINDING) uniform 
 	layout(set = VK_DESC_UNIFORM, binding = VK_DESC_UNIFORM_SHADOW_BINDING) uniform sampler2D shadow_atlas;
 
 	#include "common/shadow.glsl"
+	#include "common/cluster.glsl"
 	#include "common/attenuation.glsl"
 	#include "common/pbr.glsl"
 

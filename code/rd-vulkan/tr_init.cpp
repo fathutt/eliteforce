@@ -244,6 +244,7 @@ cvar_t	*r_dlightMode;
 cvar_t	*r_dlightScale;
 cvar_t	*r_dlightIntensity;
 cvar_t	*r_dlightFalloff;
+cvar_t	*r_clusteredLights;
 #endif
 cvar_t	*r_dlightSaturation;
 cvar_t	*r_uploadQueue;
@@ -1899,6 +1900,25 @@ void R_Register( void )
 #endif
 
 		{ &r_dlightSaturation, "r_dlightSaturation", "1", CVAR_ARCHIVE_ND, "lerps dynamic light colour toward grey, 0 grey to 1 unchanged", 0, 1, qfalse },
+
+		// CLUSTERED LIGHTING, and it is a switch rather than a setting because
+		// there is nothing to tune: on and off have to draw the same picture.
+		//
+		// Every fragment on the summed path walks the whole light array and
+		// early-outs on distance. Clustering does that walk once a frame on the
+		// processor, per box of the frustum, and hands the fragment a word
+		// saying which lights can possibly reach it - so the picture is
+		// identical by construction and only the cost moves. If a pixel
+		// changes, the grid on the card and the grid on the processor have
+		// stopped agreeing, and that is a bug and not a quality setting.
+		//
+		// Defaults ON. It is not archived: the whole value of it being a cvar
+		// is turning it off next to a frame that was drawn with it on, and an
+		// archived cvar is one that survives into a session where nobody
+		// remembers setting it.
+		{ &r_clusteredLights, "r_clusteredLights", "1", CVAR_NONE,
+			"cull dynamic lights per cluster instead of per pixel; must not change the picture",
+			0, 1, qtrue },
 
 		{ &r_roundImagesDown, "r_roundImagesDown", "1", CVAR_ARCHIVE_ND, "1 rounds a texture down to the lower power of two, 0 rounds it up" },
 		{ &r_nomip, "r_nomip", "0", CVAR_ARCHIVE, "Apply picmip only on worldspawn textures", 0, 1, qtrue },
