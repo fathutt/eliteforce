@@ -1197,6 +1197,54 @@ void vk_initialize( void )
 	//vk.cmd = vk.tess + vk.cmd_index;
 	vk.cmd = &vk.tess[vk.cmd_index];
 
+	// THE CARD'S CLOCK, asked for once.
+	//
+	// Two numbers and a query pool, and every one of the three can be absent:
+	// timestampPeriod is nought on a device with no timestamps at all, and
+	// timestampValidBits is nought on a QUEUE that has them disabled even when
+	// the device supports them - which is why it is read from the queue family
+	// and not from the device limits. Either way vk.timestampPool stays null
+	// and the gpu row of the profile stays empty rather than wrong.
+	vk.timestampPeriod = props.limits.timestampPeriod;
+	vk.timestampValidBits = 0;
+	vk.timestampPool = VK_NULL_HANDLE;
+
+	{
+		uint32_t familyCount = 0;
+
+		vkGetPhysicalDeviceQueueFamilyProperties( vk.physical_device, &familyCount, NULL );
+
+		if ( familyCount > 0 ) {
+			VkQueueFamilyProperties *families = (VkQueueFamilyProperties *)
+				R_Hunk_AllocateTempMemory( familyCount * sizeof( *families ) );
+
+			vkGetPhysicalDeviceQueueFamilyProperties( vk.physical_device, &familyCount, families );
+
+			if ( vk.queue_family_index < familyCount ) {
+				vk.timestampValidBits = (int)families[vk.queue_family_index].timestampValidBits;
+			}
+
+			R_Hunk_FreeTempMemory( families );
+		}
+	}
+
+	if ( vk.timestampValidBits > 0 && vk.timestampPeriod > 0.0f ) {
+		VkQueryPoolCreateInfo qp;
+
+		Com_Memset( &qp, 0, sizeof( qp ) );
+		qp.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
+		qp.queryType = VK_QUERY_TYPE_TIMESTAMP;
+		qp.queryCount = NUM_COMMAND_BUFFERS * 2;
+
+		if ( vkCreateQueryPool( vk.device, &qp, NULL, &vk.timestampPool ) != VK_SUCCESS ) {
+			vk.timestampPool = VK_NULL_HANDLE;
+		}
+	}
+
+	CL_RefPrintf( PRINT_ALL, "JKX: gpu timer %s (period %.2f ns, %i valid bit(s))\n",
+		vk.timestampPool ? "on" : "off",
+		vk.timestampPeriod, vk.timestampValidBits );
+
 	// Memory alignment
 	vk.uniform_alignment = props.limits.minUniformBufferOffsetAlignment;
 	vk.uniform_item_size		= PAD( sizeof(vkUniform_t),			(size_t)vk.uniform_alignment );
@@ -1594,6 +1642,11 @@ void vk_shutdown( vk_shutdown_t how )
 #endif
 
 	vk_destroy_pipeline_cache();
+
+	if ( vk.timestampPool != VK_NULL_HANDLE ) {
+		vkDestroyQueryPool( vk.device, vk.timestampPool, NULL );
+		vk.timestampPool = VK_NULL_HANDLE;
+	}
 
 	vkDestroyCommandPool(vk.device, vk.command_pool, NULL);
 

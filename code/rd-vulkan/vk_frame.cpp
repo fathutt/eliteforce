@@ -1888,6 +1888,46 @@ _retry:
 
     VK_CHECK( vkBeginCommandBuffer( vk.cmd->command_buffer, &begin_info ) );
 
+	// THE CARD'S CLOCK: read the pair this buffer wrote LAST time round, then
+	// start a new pair.
+	//
+	// The order is the whole of it. The fence for this buffer's previous
+	// submission was waited on a few lines above, so its two timestamps are
+	// finished and readable; the reset that follows throws them away. Reading
+	// after the reset returns nothing, and reading without the wait returns
+	// whatever the card happens to have written so far - which is a plausible
+	// number and a wrong one.
+	//
+	// The result belongs to a frame NUM_COMMAND_BUFFERS ago and is filed
+	// against this one. Over a ring of thousands that shift moves no
+	// percentile; see the note on Prof_Add.
+	if ( vk.timestampPool != VK_NULL_HANDLE ) {
+		const uint32_t base = (uint32_t)( vk.cmd_index * 2 );
+
+		if ( vk.cmd->timestampsWritten ) {
+			uint64_t stamp[2];
+
+			if ( vkGetQueryPoolResults( vk.device, vk.timestampPool, base, 2,
+					sizeof( stamp ), stamp, sizeof( stamp[0] ),
+					VK_QUERY_RESULT_64_BIT ) == VK_SUCCESS )
+			{
+				Prof_Add( JP_GPU, Prof_GpuNanoseconds( stamp[0], stamp[1],
+					vk.timestampPeriod, vk.timestampValidBits ) );
+			}
+		}
+
+		// Marked NOT written here, and set only once the closing timestamp has
+		// actually been recorded. vk_resize_geometry_buffer ends the command
+		// buffer early and returns, so a flag set at the top would claim a pair
+		// that has only one half of it - and the next read would ask for a
+		// query nothing ever wrote.
+		vk.cmd->timestampsWritten = qfalse;
+
+		vkCmdResetQueryPool( vk.cmd->command_buffer, vk.timestampPool, base, 2 );
+		vkCmdWriteTimestamp( vk.cmd->command_buffer,
+			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, vk.timestampPool, base );
+	}
+
 	if ( vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] == qfalse ) {
 		// perform initial swapchain image layout transition
 		vk.swapchain_images_inited[ vk.cmd->swapchain_image_index ] = qtrue;
@@ -2197,6 +2237,18 @@ void vk_end_frame( void )
     }
 
     vk_end_render_pass();
+
+	// The bottom of the pipe, so it is written after everything this submission
+	// asked the card to do has actually finished - not after the last command
+	// was recorded, which is what TOP_OF_PIPE would mean here and would measure
+	// the recording rather than the work.
+	if ( vk.timestampPool != VK_NULL_HANDLE ) {
+		vkCmdWriteTimestamp( vk.cmd->command_buffer,
+			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vk.timestampPool,
+			(uint32_t)( vk.cmd_index * 2 + 1 ) );
+
+		vk.cmd->timestampsWritten = qtrue;
+	}
 
     VK_CHECK( vkEndCommandBuffer( vk.cmd->command_buffer ) );
 

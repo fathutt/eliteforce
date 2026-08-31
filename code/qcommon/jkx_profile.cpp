@@ -82,6 +82,25 @@ void Prof_Leave( int zone )
 }
 
 
+void Prof_Add( int zone, int64_t nanoseconds )
+{
+	if ( !prof_active || zone < 0 || zone >= JP_COUNT ) {
+		return;
+	}
+
+	// A negative duration is a clock that went backwards, which is a defect in
+	// the caller and not a measurement. Dropped rather than accumulated: one
+	// negative sample makes a total smaller than its own parts and a mean that
+	// is nonsense.
+	if ( nanoseconds < 0 ) {
+		return;
+	}
+
+	prof.accum[zone] += nanoseconds;
+	prof.accumCount[zone]++;
+}
+
+
 void Prof_BeginFrame( void )
 {
 	int i;

@@ -841,6 +841,20 @@ typedef struct vk_tess_s {
 	uint32_t			entity_ubo_offset[REFENTITYNUM_WORLD + 1];
 	uint32_t			bones_ubo_offset;
 	uint32_t			fogs_ubo_offset;
+
+	// THE CARD'S OWN CLOCK FOR THIS SUBMISSION: two timestamps, written at the
+	// top and the bottom of this command buffer.
+	//
+	// Per command buffer and not one pair for the renderer, because there are
+	// NUM_COMMAND_BUFFERS submissions in flight and the results of one can only
+	// be read after ITS fence has been waited on. Shared, the frame being
+	// recorded would overwrite the frame being read.
+	//
+	// timestampsWritten says the pair in the pool belongs to a submission that
+	// really happened: the first use of each buffer has nothing to read, and
+	// vkGetQueryPoolResults on an unwritten query is not a small number, it is
+	// undefined.
+	qboolean			timestampsWritten;
 } vk_tess_t;
 
 // Vk_Instance contains engine-specific vulkan resources that persist entire renderer lifetime.
@@ -1250,6 +1264,28 @@ typedef struct {
 	uint32_t uniform_camera_item_size;
 	uint32_t uniform_global_item_size;
 	uint32_t uniform_light_item_size;
+
+	// THE GPU TIMER, and it is here because it is the only number that says
+	// what the card is doing.
+	//
+	// The frame profile times the processor. On the bench it reports 43 ms in
+	// present out of a 43.8 ms frame, and on a real machine it will report
+	// something similar under vsync - and those two are indistinguishable
+	// without asking the card how long IT took. One says the card is the limit;
+	// the other says the card finished and the swapchain made us wait.
+	//
+	// A pair of timestamps per command buffer, written at the top and the
+	// bottom of the submission. No render graph needed for that, and this is
+	// deliberately the coarse version: the whole submission, not per pass.
+	// Splitting it is worth doing against an answer, not before one.
+	VkQueryPool			timestampPool;
+
+	// Nanoseconds per tick, straight from the device, and how many of the
+	// sixty-four bits of a timestamp actually count. The second is not
+	// pedantry: 32 is a real answer on real hardware, and a 32-bit tick counter
+	// wraps every few seconds. See Prof_GpuNanoseconds.
+	float				timestampPeriod;
+	int					timestampValidBits;
 	uint32_t uniform_entity_item_size;
 	uint32_t uniform_fogs_item_size;
 

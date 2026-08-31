@@ -378,6 +378,65 @@ static void testZoneBookkeeping( void )
 }
 
 
+// The card's clock, and the wrap that would otherwise own the tail.
+static void testGpuTimestamps( void )
+{
+	printf( "  turning timestamp ticks into nanoseconds\n" );
+
+	// A period of one nanosecond a tick: ticks and nanoseconds are the same
+	// number, so any disagreement here is arithmetic and nothing else.
+	expectEq( Prof_GpuNanoseconds( 1000, 3500, 1.0f, 64 ), 2500,
+		"a plain delta at one nanosecond a tick" );
+	expectEq( Prof_GpuNanoseconds( 1000, 1000, 1.0f, 64 ), 0,
+		"no time at all" );
+
+	// The two periods measured on real parts, to two decimals.
+	expectEq( Prof_GpuNanoseconds( 0, 1000000, 0.83f, 64 ), 830000,
+		"a card that ticks faster than a nanosecond" );
+	expectEq( Prof_GpuNanoseconds( 0, 1000, 38.4f, 64 ), 38400,
+		"and one that ticks a good deal slower" );
+
+	// THE WRAP, which is what this function exists for. A 32-bit counter at a
+	// nanosecond a tick comes round every 4.29 seconds; a frame that straddles
+	// it has an end SMALLER than its beginning.
+	{
+		const uint64_t begin = 0xFFFFFF00ULL;   // near the top of 32 bits
+		const uint64_t end   = 0x000000FFULL;   // just past the wrap
+		const int64_t  want  = 0xFFULL + 0x100ULL;  // 255 + 256 ticks
+
+		expectEq( Prof_GpuNanoseconds( begin, end, 1.0f, 32 ), want,
+			"a delta that crosses a 32-bit wrap" );
+
+		// AND THE SAME PAIR READ AS SIXTY-FOUR BITS, which is what happens when
+		// validBits is ignored: an enormous number, in the 99th percentile and
+		// the maximum, indistinguishable from a stutter.
+		expect( Prof_GpuNanoseconds( begin, end, 1.0f, 64 ) != want,
+			"ignoring the valid bits does NOT give the right answer",
+			(long long)Prof_GpuNanoseconds( begin, end, 1.0f, 64 ),
+			(long long)want );
+	}
+
+	// The high bits above validBits are rubbish and must be masked off both
+	// ends, not just the difference.
+	expectEq( Prof_GpuNanoseconds( 0xDEADBEEF00000010ULL, 0xCAFEBABE00000030ULL,
+			1.0f, 32 ), 0x20,
+		"rubbish above the valid bits is ignored at both ends" );
+
+	// A device that reports nothing useful says nought rather than a number.
+	expectEq( Prof_GpuNanoseconds( 0, 1000, 0.0f, 64 ), 0,
+		"a period of nought is not a measurement" );
+	expectEq( Prof_GpuNanoseconds( 0, 1000, -1.0f, 64 ), 0,
+		"nor is a negative one" );
+
+	// validBits outside 1..64 is a device lying about itself; treated as the
+	// full width rather than shifting by something undefined.
+	expectEq( Prof_GpuNanoseconds( 100, 200, 1.0f, 0 ), 100,
+		"nought valid bits is read as all of them" );
+	expectEq( Prof_GpuNanoseconds( 100, 200, 1.0f, 99 ), 100,
+		"and so is more than there are" );
+}
+
+
 static void testEveryZoneHasAName( void )
 {
 	printf( "  every zone in the list has a name and a slot\n" );
@@ -414,6 +473,7 @@ int main( void )
 	testKnownTable();
 	testStatOverTheRing();
 	testZoneBookkeeping();
+	testGpuTimestamps();
 	testEveryZoneHasAName();
 
 	printf( "%i check(s), %i failure(s)\n", checks, failures );

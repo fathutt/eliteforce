@@ -54,7 +54,8 @@ extern "C" {
 	X( JP_SORT,       "sort" ) \
 	X( JP_RECORD,     "record" ) \
 	X( JP_SUBMIT,     "submit" ) \
-	X( JP_PRESENT,    "present" )
+	X( JP_PRESENT,    "present" ) \
+	X( JP_GPU,        "gpu" )
 
 typedef enum {
 #define JKX_PROFILE_ENUM(id, name) id,
@@ -318,12 +319,82 @@ static inline void Prof_CommitFrame( jkxProfile_t *prof, int at )
 }
 
 
+// THE CARD'S OWN CLOCK, TURNED INTO THE SAME NANOSECONDS AS EVERY OTHER ZONE.
+//
+// A timestamp query returns a count of TICKS on a clock that is not the
+// processor's, and turning it into a duration needs two numbers the device
+// reports: how many nanoseconds a tick is (timestampPeriod, a float, and 1.0 on
+// nothing at all - 0.83 on one part here and 38.4 on another) and how many of
+// the sixty-four bits actually count (timestampValidBits).
+//
+// THE VALID BITS ARE THE WHOLE REASON THIS IS A FUNCTION. Some hardware reports
+// 32, and a 32-bit tick counter at a nanosecond a tick WRAPS EVERY FOUR
+// SECONDS. Subtracting without masking then gives a number near 2^64 for one
+// frame in a few hundred - which lands in the 99th percentile and the maximum,
+// which are the two columns anybody reads, and looks exactly like a stutter.
+//
+// Masking both ends and subtracting inside the mask gives the true short delta
+// through a wrap, because unsigned arithmetic wraps the same way the counter
+// does. That is the one claim here worth a test.
+static inline int64_t Prof_GpuNanoseconds( uint64_t begin, uint64_t end,
+	float period, int validBits )
+{
+	uint64_t mask, delta;
+
+	if ( validBits <= 0 || validBits > 64 ) {
+		validBits = 64;
+	}
+
+	mask = ( validBits >= 64 )
+		? ~(uint64_t)0
+		: ( ( (uint64_t)1 << validBits ) - 1 );
+
+	// Both ends masked and then the difference masked again. The two inner
+	// masks are for the reader and not for the arithmetic: the low bits of a
+	// two's-complement subtraction depend only on the low bits of its operands,
+	// so the outer mask alone gives the same answer. Written out because
+	// "mask the ends" is the rule somebody will need to apply somewhere the
+	// shortcut does not hold, and a mutation that removes the inner masks is
+	// correctly NOT caught by the test - which is worth saying rather than
+	// leaving as a hole somebody finds later and reports as one.
+	delta = ( ( end & mask ) - ( begin & mask ) ) & mask;
+
+	// A period of nought means the device said nothing useful, and a duration
+	// computed from it would be nought anyway - said here rather than left to
+	// arrive as a column of zeroes with no explanation.
+	if ( !( period > 0.0f ) ) {
+		return 0;
+	}
+
+	// The multiply in floating point and the result in integers, so the rest of
+	// the profile stays integer nanoseconds. A frame is at most a few hundred
+	// million of them; the precision of a double covers that with room to
+	// spare.
+	//
+	// ROUNDED AND NOT TRUNCATED, and the difference is not cosmetic. The period
+	// arrives as a float: 0.83 is stored as 0.8299999833, so a million ticks
+	// truncate to 829999 nanoseconds instead of 830000. That is a bias in one
+	// direction on every sample, small on one frame and systematic over a ring
+	// of four thousand.
+	return (int64_t)( (double)delta * (double)period + 0.5 );
+}
+
+
 // The frame boundary. Begin closes nothing and End commits the row.
 void Prof_BeginFrame( void );
 void Prof_EndFrame( void );
 
 void Prof_Enter( int zone );
 void Prof_Leave( int zone );
+
+// A DURATION SOMEBODY ELSE MEASURED, added to this frame's row.
+//
+// The card's clock is read a frame or two after the frame it belongs to - the
+// results are only readable once the fence for that submission has been waited
+// on - so the number lands in a later row than the one it describes. Over a
+// ring of nine hundred frames that shift moves no percentile; over five it
+// would, and a reader asking about five frames is asking the wrong instrument.
+void Prof_Add( int zone, int64_t nanoseconds );
 
 void Prof_Reset( void );
 

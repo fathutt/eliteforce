@@ -12472,6 +12472,15 @@ fi
 
 # THE FRAME PROFILE, READ BACK OUT OF THE LOG IT PRINTED.
 #
+# gpu is asserted to be above nought and read once a frame, and NOT asserted to
+# be smaller than frame. It is the card's own clock over one submission, and
+# with two frames in flight a submission can outlast the processor frame that
+# recorded it - so "the part cannot exceed the whole" is not true of this one
+# and asserting it would make the lane flake on a machine that is genuinely
+# GPU-bound. On this bench the card is lavapipe and gpu comes back within half a
+# millisecond of present, which is what being GPU-bound looks like and is the
+# distinction the whole zone exists to draw.
+#
 # What is being checked is not that the engine is fast - the fixture is a room
 # with a floor in it and says nothing about a real map - but that the numbers
 # came from a running game. A profiler wired to the wrong place, or reading a
@@ -12498,10 +12507,10 @@ so the cvar decides nothing and the collection is running in every session"
     # it; the percentiles must climb.
     if ! python3 "$HERE/profile_table.py" "$RUN/run.log" \
         --min-frames 60 \
-        --nonzero frame --nonzero scene --nonzero record \
+        --nonzero frame --nonzero scene --nonzero record --nonzero gpu \
         --at-most frame:scene --at-most frame:record \
         --at-most frame:cull --at-most scene:cull \
-        --calls frame:1; then
+        --calls frame:1 --calls gpu:1; then
         report "the frame profile did not come back as a profile of a running \
 game - see the line above for which of the four questions it failed"
     fi
