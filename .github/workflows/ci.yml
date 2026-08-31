@@ -468,6 +468,16 @@ jobs:
               -fno-sanitize-recover=all -o saved_game_chunk_test tests/saved_game_chunk_test.cpp
           ./saved_game_chunk_test
 
+      # The JPEG error handler, which returned into a library that has no way
+      # of returning an error. Sixty-four bytes that are not a JPEG took it
+      # round fifteen times and then into a SEGV inside jpeg_read_header.
+      - name: the jpeg error handler
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o jpeg_handler_test \
+              tests/jpeg_handler_test.cpp -ljpeg
+          ./jpeg_handler_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

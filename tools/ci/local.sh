@@ -964,6 +964,24 @@ stage_tests_cxx() {
         "$ROOT/tests/saved_game_chunk_test.cpp" || return 1
     "$out/saved_game_chunk_test" || return 1
 
+    # THE JPEG ERROR HANDLER, WHICH RETURNED. libjpeg has no way of returning
+    # an error - everything goes through err->error_exit, and the library's own
+    # rule is that it must not return. The shipped one called jpeg_destroy,
+    # which frees the memory manager and every pool with it, and then returned
+    # into a library that carries on as though nothing had happened. Measured
+    # on sixty-four bytes that are not a JPEG: fifteen trips round the handler
+    # and then SEGV inside jpeg_read_header. Any .jpg in any pk3, and the
+    # screenshot inside a .sav.
+    #
+    # The test uses the ENGINE'S handler out of tr_image_jpg_error.h, not a
+    # copy: putting the return back in that header is what turns this red, and
+    # it turns it red with the same SEGV.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/jpeg_handler_test" \
+        "$ROOT/tests/jpeg_handler_test.cpp" -ljpeg || return 1
+    "$out/jpeg_handler_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

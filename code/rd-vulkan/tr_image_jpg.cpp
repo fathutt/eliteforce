@@ -35,18 +35,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  */
 
 #include <jpeglib.h>
+#include <setjmp.h>
 
-static void R_JPGErrorExit(j_common_ptr cinfo)
-{
-	char buffer[JMSG_LENGTH_MAX];
-
-	(*cinfo->err->format_message) (cinfo, buffer);
-
-	/* Let the memory manager delete any temp files before we die */
-	jpeg_destroy(cinfo);
-
-	Com_Printf("%s", buffer);
-}
+#include "tr_image_jpg_error.h"
 
 static void R_JPGOutputMessage(j_common_ptr cinfo)
 {
@@ -76,7 +67,7 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 	* Note that this struct must live as long as the main JPEG parameter
 	* struct, to avoid dangling-pointer problems.
 	*/
-	struct jpeg_error_mgr jerr;
+	jkxJpegError_t jerr;
 	/* More stuff */
 	JSAMPARRAY buffer;		/* Output row buffer */
 	unsigned int row_stride;  /* physical row width in output buffer */
@@ -106,12 +97,22 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 	* This routine fills in the contents of struct jerr, and returns jerr's
 	* address which we place into the link field in cinfo.
 	*/
-	cinfo.err = jpeg_std_error(&jerr);
+	cinfo.err = jpeg_std_error(&jerr.pub);
 	cinfo.err->error_exit = R_JPGErrorExit;
 	cinfo.err->output_message = R_JPGOutputMessage;
 
 	/* Now we can initialize the JPEG decompression object. */
 	jpeg_create_decompress(&cinfo);
+
+	/* WHERE THE HANDLER LANDS. Everything the library refuses arrives here
+	 * instead of returning into libjpeg to be decoded anyway. */
+	if (setjmp(jerr.jumpTo))
+	{
+		jpeg_destroy_decompress(&cinfo);
+		FS_FreeFile(fbuffer.v);
+		CL_RefPrintf( PRINT_ALL, "LoadJPG: %s was refused by the decoder\n", filename );
+		return;
+	}
 
 	/* Step 2: specify data source (eg, a file) */
 
@@ -246,7 +247,7 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	 * Note that this struct must live as long as the main JPEG parameter
 	 * struct, to avoid dangling-pointer problems.
 	 */
-	struct jpeg_error_mgr jerr;
+	jkxJpegError_t jerr;
 	/* More stuff */
 	JSAMPARRAY buffer;		/* Output row buffer */
 	unsigned int row_stride;  /* physical row width in output buffer */
@@ -266,12 +267,21 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	 * This routine fills in the contents of struct jerr, and returns jerr's
 	 * address which we place into the link field in cinfo.
 	 */
-	cinfo.err = jpeg_std_error(&jerr);
+	cinfo.err = jpeg_std_error(&jerr.pub);
 	cinfo.err->error_exit = R_JPGErrorExit;
 	cinfo.err->output_message = R_JPGOutputMessage;
 
 	/* Now we can initialize the JPEG decompression object. */
 	jpeg_create_decompress(&cinfo);
+
+	/* THE SCREENSHOT INSIDE A .sav COMES THROUGH HERE, which the load menu
+	 * decodes to draw a thumbnail. */
+	if (setjmp(jerr.jumpTo))
+	{
+		jpeg_destroy_decompress(&cinfo);
+		CL_RefPrintf( PRINT_ALL, "LoadJPGFromBuffer: the image was refused by the decoder\n" );
+		return;
+	}
 
 	/* Step 2: specify data source (eg, a file) */
 
@@ -496,7 +506,7 @@ size_t RE_SaveJPGToBuffer(byte *buffer, size_t bufSize, int quality,
 	int image_width, int image_height, byte *image_buffer, int padding, bool flip_vertical)
 {
 	struct jpeg_compress_struct cinfo;
-	struct jpeg_error_mgr jerr;
+	jkxJpegError_t jerr;
 	JSAMPROW row_pointer[1];	/* pointer to JSAMPLE row[s] */
 	my_dest_ptr dest;
 	int row_stride;		/* physical row width in image buffer */
@@ -504,12 +514,22 @@ size_t RE_SaveJPGToBuffer(byte *buffer, size_t bufSize, int quality,
 
 	/* Step 1: allocate and initialize JPEG compression object */
 
-	cinfo.err = jpeg_std_error(&jerr);
+	cinfo.err = jpeg_std_error(&jerr.pub);
 	cinfo.err->error_exit = R_JPGErrorExit;
 	cinfo.err->output_message = R_JPGOutputMessage;
 
 	/* Now we can initialize the JPEG compression object. */
 	jpeg_create_compress(&cinfo);
+
+	/* The writing side lands here. empty_output_buffer already ends the game
+	 * with Com_Error when the destination is too small, so this is for
+	 * everything else the library refuses. */
+	if (setjmp(jerr.jumpTo))
+	{
+		jpeg_destroy_compress(&cinfo);
+		CL_RefPrintf( PRINT_ALL, "RE_SaveJPGToBuffer: the encoder refused this image\n" );
+		return 0;
+	}
 
 	/* Step 2: specify data destination (eg, a file) */
 	/* Note: steps 2 and 3 can be done in either order. */
