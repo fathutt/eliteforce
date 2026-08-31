@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "snd_local.h"
 #include "snd_codec.h"
+#include "../qcommon/jkx_wav_parse.h"
 
 #include <string>
 
@@ -37,11 +38,6 @@ WAV loading
 ===============================================================================
 */
 
-byte	*data_p;
-byte 	*iff_end;
-byte 	*last_chunk;
-byte 	*iff_data;
-int 	iff_chunk_len;
 extern sfx_t		s_knownSfx[];
 extern	int			s_numSfx;
 
@@ -50,146 +46,44 @@ extern cvar_t		*s_lip_threshold_2;
 extern cvar_t		*s_lip_threshold_3;
 extern cvar_t		*s_lip_threshold_4;
 
-short GetLittleShort(void)
-{
-	short val = 0;
-	val = *data_p;
-	val = (short)(val + (*(data_p+1)<<8));
-	data_p += 2;
-	return val;
-}
-
-int GetLittleLong(void)
-{
-	int val = 0;
-	val = *data_p;
-	val = val + (*(data_p+1)<<8);
-	val = val + (*(data_p+2)<<16);
-	val = val + (*(data_p+3)<<24);
-	data_p += 4;
-	return val;
-}
-
-void FindNextChunk(const char *name)
-{
-	while (1)
-	{
-		data_p=last_chunk;
-
-		if (data_p >= iff_end)
-		{	// didn't find the chunk
-			data_p = NULL;
-			return;
-		}
-
-		data_p += 4;
-		iff_chunk_len = GetLittleLong();
-		if (iff_chunk_len < 0)
-		{
-			data_p = NULL;
-			return;
-		}
-		data_p -= 8;
-		last_chunk = data_p + 8 + ( (iff_chunk_len + 1) & ~1 );
-		if (!strncmp((char *)data_p, name, 4))
-			return;
-	}
-}
-
-void FindChunk(const char *name)
-{
-	last_chunk = iff_data;
-	FindNextChunk (name);
-}
-
-
-void DumpChunks(void)
-{
-	char	str[5];
-
-	str[4] = 0;
-	data_p=iff_data;
-	do
-	{
-		memcpy (str, data_p, 4);
-		data_p += 4;
-		iff_chunk_len = GetLittleLong();
-		Com_Printf ("0x%x : %s (%d)\n", (intptr_t)(data_p - 4), str, iff_chunk_len);
-		data_p += (iff_chunk_len + 1) & ~1;
-	} while (data_p < iff_end);
-}
-
 /*
 ============
 GetWavinfo
+
+The walk is in code/qcommon/jkx_wav_parse.h now: a pointer, a length, no file
+globals, and chunk arithmetic in 64 bits. See the long note at the top of that
+header for the four things measured on what used to be here - a read past the
+end of a four-byte file, a division by a bit depth of nought, a signed overflow
+that left the cursor BELOW the buffer, and a sample count taken from the header
+and compared with nothing.
+
+WHAT WENT WITH IT. DumpChunks, which walked the file with no bound at all and
+was reachable only from a commented-out line; and a loop-length check that sat
+below a memset of this whole struct and above the only assignment to that field,
+so it could not fire once.
 ============
 */
-wavinfo_t GetWavinfo (const char *name, byte *wav, int wavlength)
+wavinfo_t GetWavinfo( const char *name, byte *wav, int wavlength )
 {
-	wavinfo_t	info;
-	int		samples;
+	wavinfo_t		info;
+	jkxWavInfo_t	parsed;
+	jkxWavResult_t	result;
 
-	memset (&info, 0, sizeof(info));
+	memset( &info, 0, sizeof( info ) );
 
-	if (!wav)
-		return info;
-
-	iff_data = wav;
-	iff_end = wav + wavlength;
-
-// find "RIFF" chunk
-	FindChunk("RIFF");
-	if (!(data_p && !strncmp((char *)data_p+8, "WAVE", 4)))
-	{
-		Com_Printf("Missing RIFF/WAVE chunks\n");
+	result = JKX_WavParse( (const unsigned char *)wav, wavlength, &parsed );
+	if ( result != JKX_WAV_OK ) {
+		Com_Printf( S_COLOR_YELLOW "sound %s was not loaded: %s\n",
+			name, JKX_WavReason( result ) );
 		return info;
 	}
 
-// get "fmt " chunk
-	iff_data = data_p + 12;
-// DumpChunks ();
-
-	FindChunk("fmt ");
-	if (!data_p)
-	{
-		Com_Printf("Missing fmt chunk\n");
-		return info;
-	}
-	data_p += 8;
-	info.format = GetLittleShort();
-	info.channels = GetLittleShort();
-	info.rate = GetLittleLong();
-	data_p += 4+2;
-	info.width = GetLittleShort() / 8;
-
-	if (info.format != 1)
-	{
-		Com_Printf("Microsoft PCM format only\n");
-		return info;
-	}
-
-
-// find data chunk
-	FindChunk("data");
-	if (!data_p)
-	{
-		Com_Printf("Missing data chunk\n");
-		return info;
-	}
-
-	data_p += 4;
-	samples = GetLittleLong () / info.width;
-
-	if (info.samples)
-	{
-		if (samples < info.samples)
-			Com_Error (ERR_DROP, "Sound %s has a bad loop length", name);
-	}
-	else
-		info.samples = samples;
-
-	info.dataofs = data_p - wav;
-
+	info.format		= parsed.format;
+	info.rate		= parsed.rate;
+	info.width		= parsed.width;
+	info.channels	= parsed.channels;
+	info.samples	= parsed.samples;
+	info.dataofs	= parsed.dataofs;
 
 	return info;
 }

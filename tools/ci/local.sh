@@ -837,6 +837,26 @@ stage_tests_cxx() {
         "$ROOT/tests/ext_data_test.cpp" || return 1
     "$out/ext_data_test" || return 1
 
+    # THE .wav HEADER, and the sample count that was a promise.
+    #
+    # Every sound in the game arrives in a pk3 and the reader was still Quake
+    # 2's: five file globals and a chunk walk whose only boundary was "the
+    # cursor is not past the end yet" - which is seven bytes short of a chunk
+    # header. Measured on the shipped reader: a four-byte "RIFF" reads one byte
+    # past a four-byte region, a bit depth of zero divides by it, and a chunk
+    # length of 0x7fffffff overflows the round-up and leaves the cursor BELOW
+    # the buffer. The fourth needs no broken file at all - the sample count was
+    # the declared data length over the width, compared with nothing.
+    #
+    # The shipped reader is reproduced inside the test and every well-formed
+    # file goes through both: safe and different is not an improvement. Eleven
+    # mutations, every one red.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/wav_parse_test" \
+        "$ROOT/tests/wav_parse_test.cpp" || return 1
+    "$out/wav_parse_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.
