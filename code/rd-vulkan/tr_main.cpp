@@ -718,7 +718,37 @@ void R_SetupProjection( viewParms_t *dest, float zProj, qboolean computeFrustum 
 	dest->projectionMatrix[0] = 2 * zProj / width;
 	dest->projectionMatrix[4] = 0;
 	dest->projectionMatrix[8] = (xmax + xmin) / width;
-	dest->projectionMatrix[12] = 2 * zProj / width;
+
+	// NOUGHT, AND IT HAS BEEN ONE WORLD UNIT OF SIDEWAYS CAMERA SINCE THE
+	// STEREO CODE WENT.
+	//
+	// Element twelve is column three, row nought: the x translation of clip
+	// space. ioquake3 writes 2 * zProj * stereoSep / width here and vanilla
+	// Quake III writes a plain nought; this tree writes the ioquake3 line with
+	// the separation dropped, which is the same as hard-coding one unit of it.
+	//
+	// The zProj cancels exactly. width is 2 * zProj * tan(fovX/2), so
+	//
+	//     projectionMatrix[12] = 1 / tan(fovX/2) = projectionMatrix[0]
+	//
+	// and x_clip becomes m0 * (x_view + 1) - which is not a shear, it is the
+	// camera standing one unit to the side. That is why nobody has ever seen
+	// it: one unit is about an inch and the whole frame is consistent with a
+	// camera an inch over.
+	//
+	// IT IS NOT CONSISTENT WITH THE CLUSTER GRID, and that is what found it.
+	// ClusterCorners builds the grid around the view axis the camera is
+	// actually on; the fragment looks its cluster up through this matrix, which
+	// is the axis an inch away. Measured by tests/cluster_test.cpp, which runs
+	// the shader's own file against the corners the processor built:
+	//
+	//     cluster 0,0,0 is 0 and the shader says 2
+	//     cluster 1,0,0 is 1 and the shader says 3
+	//
+	// Two tiles of sixteen at the near plane, tailing off with distance
+	// because the offset is a fixed world unit: 160 pixels of 1280 at four
+	// units, 10 at sixty-four, 2.5 at two hundred and fifty-six.
+	dest->projectionMatrix[12] = 0;
 
 	dest->projectionMatrix[1] = 0;
 	dest->projectionMatrix[5] = 2 * zProj / height;
