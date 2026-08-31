@@ -9050,23 +9050,72 @@ forbid 'the grid is being discarded'
 # middle of the load and not the end of it.
 #
 # So the grid reports the DIFFERENCE across its own two loops, and this is the
-# check on that: the fixture's grid has four samples, the two lines have to say
-# four apiece, and they have to say four on EVERY map this run loads. A total
-# instead of a difference says something larger, and says something larger
-# again on the second map.
-grid_shift=$( grep -c 'lightgrid shift:' "$RUN/run.log" || true )
-grid_four=$( grep -c 'lightgrid shift: 4 ' "$RUN/run.log" || true )
-echo "  the grid says what its own shift cost: $grid_shift line(s), $grid_four of them four cells"
-if [ "$grid_shift" -lt 2 ]; then
-    report "the light grid did not report its own overbright shift: \
-$grid_shift 'lightgrid shift:' line(s), and every map with a grid owes two"
-fi
-if [ "$grid_four" != "$grid_shift" ]; then
-    report "the light grid reported $grid_four line(s) of four cells out of \
-$grid_shift - the fixture's grid has four samples and every one of those lines \
-has to be its own, so a line with any other number is the shared counters \
-being read as a total instead of as a difference"
-fi
+# check on that. NOT "the number is four": the fixtures do not all have the same
+# grid, and writing the fixture's number here made this lane's own arithmetic
+# into an assertion about somebody else's map - which is how it went red on the
+# fog lane and nowhere else. The claim that holds for every map is:
+#
+#   the two "lightgrid shift:" lines of a map say the same number as the
+#   "lightgrid bake:" line of that same map, which is its own sample count
+#
+# A total instead of a difference is larger than the bake on the first map and
+# larger again on the second.
+grid_report=$( python3 - "$RUN/run.log" <<'JKX_GRID_PY'
+import re, sys
+
+log = open( sys.argv[1], encoding="utf-8", errors="replace" ).read()
+
+bake = re.compile( r"lightgrid bake: (\d+) sample" )
+amb = re.compile( r"lightgrid shift: (\d+) ambient cell" )
+dirn = re.compile( r"lightgrid shift: (\d+) directed cell" )
+
+events = []
+for m in re.finditer( r"lightgrid (bake|shift): (\d+) (sample|ambient cell|directed cell)", log ):
+    events.append( ( m.group(3), int( m.group(2) ) ) )
+
+groups = []
+current = {}
+for kind, n in events:
+    if kind == "sample":
+        if current:
+            groups.append( current )
+        current = { "sample": n }
+    else:
+        current[kind] = n
+if current:
+    groups.append( current )
+
+bad = []
+for i, g in enumerate( groups ):
+    if "sample" not in g:
+        bad.append( "map %d reported a shift with no bake before it" % ( i + 1 ) )
+        continue
+    for kind in ( "ambient cell", "directed cell" ):
+        if kind not in g:
+            bad.append( "map %d has no %s line" % ( i + 1, kind ) )
+        elif g[kind] != g["sample"]:
+            bad.append( "map %d: %s says %d, its own grid has %d sample(s)"
+                        % ( i + 1, kind, g[kind], g["sample"] ) )
+
+print( "  the grid says what its own shift cost: %d map(s), %d disagreement(s)"
+       % ( len( groups ), len( bad ) ) )
+for b in bad:
+    print( "  " + b )
+
+if len( groups ) < 1:
+    print( "JKX_GRID_FAIL no map reported its light grid at all" )
+elif bad:
+    print( "JKX_GRID_FAIL the shift is being read as a total, not a difference" )
+JKX_GRID_PY
+)
+echo "$grid_report" | grep -v JKX_GRID_FAIL
+
+case "$grid_report" in
+    *JKX_GRID_FAIL*)
+        report "the light grid's own shift disagrees with its own sample count: \
+$( echo "$grid_report" | grep JKX_GRID_FAIL | sed 's/JKX_GRID_FAIL //' )"
+        ;;
+esac
 
 # There is one renderer and it is inside the engine, so this is a check that it
 # started rather than a check on which one started.
