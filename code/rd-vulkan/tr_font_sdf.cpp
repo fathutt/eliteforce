@@ -375,14 +375,14 @@ every string drawn with that handle drew nothing at all. A menu with no text in
 it looks like a broken menu, not like a missing file, and there is nothing in
 the frame to say which.
 
-ergoec is the body font and the one the interface falls back to elsewhere, so
-it is the fallback here too; failing that, whatever loaded first.
+franklin-medium is the body face and the one the interface falls back to
+elsewhere, so it is the fallback here too; failing that, whatever loaded first.
 =================
 */
 static int SDF_Fallback( void )
 {
 	for ( int i = 0 ; i < numSdfFonts ; i++ ) {
-		if ( !Q_stricmp( sdfFonts[i].name, "ergoec" ) ) {
+		if ( !Q_stricmp( sdfFonts[i].name, "franklin-medium" ) ) {
 			return i + 1;
 		}
 	}
@@ -393,9 +393,19 @@ static int SDF_Fallback( void )
 =================
 RE_RegisterFont
 
-The names are Raven's - ergoec, arialnb, anewhope, ocr_a - and they stay,
-because the .menu files ask for fonts by name and those files are the game's.
-What they resolve to is a weight of Libre Franklin; see tools/fontgen.
+A font is asked for by the name of what it IS. The four faces the interface
+uses are weights of Libre Franklin and are called so: franklin-medium,
+franklin-bold, franklin-semibold, franklin-regular. See tools/fontgen.
+
+They used to carry Raven's names - ergoec, arialnb, anewhope, ocr_a - with the
+reason written here that "the .menu files ask for fonts by name and those files
+are the game's". THAT REASON EXPIRED AND NOBODY NOTICED: the menus are RmlUi
+now, and the only .menu files left in the tree are two fixtures of our own. A
+name that stands for a file we do not ship, resolving to a face it is not, is a
+layer with nothing on the far side of it.
+
+aurabesh is the exception and is not one of these. It is not a typeface but an
+invented alphabet, so no Latin face can stand in for it - see below.
 =================
 */
 int RE_RegisterFont( const char *psName )

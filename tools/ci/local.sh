@@ -1001,6 +1001,22 @@ stage_tests_cxx() {
         "$ROOT/tests/png_bounds_test.cpp" -lpng -lz || return 1
     "$out/png_bounds_test" || return 1
 
+    # THE READER OF .sp FILES. A retail install's .sp files are the only copy
+    # of Outcast's English text anybody has, and a mod can put its own beside
+    # them, so every byte this sees came from outside. It had no test and could
+    # not have one: a static function inside a file that includes server.h.
+    #
+    # Every buffer here is allocated to exactly its size on the heap, and that
+    # is not tidiness: the mutation that writes the terminator one byte past
+    # the end came back GREEN when the harness passed &std::string[0], because
+    # a std::string of size n owns n+1 bytes for its own terminator. A
+    # sanitizer that cannot see the fault it is on for is worse than none.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/sp_parse_test" \
+        "$ROOT/tests/sp_parse_test.cpp" || return 1
+    "$out/sp_parse_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

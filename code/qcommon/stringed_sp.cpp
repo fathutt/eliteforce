@@ -62,6 +62,7 @@ Foundation.
 #include "../server/exe_headers.h"
 
 #include "stringed_ingame.h"
+#include "jkx_sp_parse.h"
 #include "q_shared.h"
 #include "qcommon.h"
 
@@ -167,93 +168,6 @@ static int SE_SP_LanguageToken( const char *psLanguage )
 	return 1;
 }
 
-// One line of the file, with the token word split off the front and the quoted
-// remainder, if any, unquoted.
-//
-// The text is quoted and may contain escaped quotes; everything else on a line
-// is a bare word. Returns false at the end of the buffer.
-static bool SE_SP_ReadLine( const char *&pos, const char *end,
-	char *word, size_t wordSize, char *rest, size_t restSize )
-{
-	word[0] = '\0';
-	rest[0] = '\0';
-
-	while ( pos < end && ( *pos == '\n' || *pos == '\r' || *pos == ' ' || *pos == '\t' ) ) {
-		pos++;
-	}
-
-	if ( pos >= end ) {
-		return false;
-	}
-
-	size_t n = 0;
-	while ( pos < end && *pos != '\n' && *pos != '\r' && *pos != ' ' && *pos != '\t' ) {
-		if ( n < wordSize - 1 ) {
-			word[n++] = *pos;
-		}
-		pos++;
-	}
-	word[n] = '\0';
-
-	while ( pos < end && ( *pos == ' ' || *pos == '\t' ) ) {
-		pos++;
-	}
-
-	if ( pos < end && *pos == '"' ) {
-		pos++;
-		n = 0;
-
-		while ( pos < end && *pos != '"' ) {
-			// Two characters in the file, one in the string. The old reader did
-			// the same and it matters for apostrophes in the English text.
-			if ( *pos == '\\' && pos + 1 < end ) {
-				pos++;
-
-				switch ( *pos ) {
-				case 'n':	if ( n < restSize - 1 ) rest[n++] = '\n';	break;
-				case 't':	if ( n < restSize - 1 ) rest[n++] = '\t';	break;
-				default:	if ( n < restSize - 1 ) rest[n++] = *pos;	break;
-				}
-
-				pos++;
-				continue;
-			}
-
-			if ( n < restSize - 1 ) {
-				rest[n++] = *pos;
-			}
-			pos++;
-		}
-
-		if ( pos < end ) {
-			pos++;		// the closing quote
-		}
-
-		rest[n] = '\0';
-		return true;
-	}
-
-	// Not quoted: the rest of the line as one word, which is what ID, COUNT and
-	// INDEX have.
-	n = 0;
-	while ( pos < end && *pos != '\n' && *pos != '\r' ) {
-		if ( n < restSize - 1 ) {
-			rest[n++] = *pos;
-		}
-		pos++;
-	}
-	rest[n] = '\0';
-
-	// Trailing space off the end of an unquoted value, because "COUNT 47 " and
-	// "COUNT 47" are the same line and atoi does not care but a comparison
-	// would.
-	while ( n > 0 && ( rest[n - 1] == ' ' || rest[n - 1] == '\t' ) ) {
-		rest[--n] = '\0';
-	}
-
-	return true;
-}
-
 /*
 =================
 SE_SP_LoadPackage
@@ -293,7 +207,7 @@ static int SE_SP_LoadPackage( const char *psFile, int iLanguageToken )
 
 	const char	*wanted = va( "TEXT_LANGUAGE%i", iLanguageToken );
 
-	while ( SE_SP_ReadLine( pos, end, word, sizeof( word ), rest, sizeof( rest ) ) ) {
+	while ( JKX_SpReadLine( pos, end, word, sizeof( word ), rest, sizeof( rest ) ) ) {
 		if ( !Q_stricmp( word, "ID" ) ) {
 			packageId = atoi( rest );
 			continue;

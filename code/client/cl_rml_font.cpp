@@ -207,7 +207,7 @@ private:
 
 	static Rml::String FamilyOf( const Rml::String &file_name )
 	{
-		// "fonts/ergoec.jkxfont" and "ergoec" are the same face. RE_RegisterFont
+		// "fonts/franklin-medium.jkxfont" and "franklin-medium" are the same face. RE_RegisterFont
 		// takes the bare name and finds the files itself.
 		size_t slash = file_name.find_last_of( "/\\" );
 		size_t start = ( slash == Rml::String::npos ) ? 0 : slash + 1;

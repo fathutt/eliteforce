@@ -487,6 +487,14 @@ jobs:
               tests/png_bounds_test.cpp -lpng -lz
           ./png_bounds_test
 
+      # The reader of .sp files - the only copy of Outcast's English text
+      # anybody has, and a place a mod can put its own bytes.
+      - name: the sp string file reader
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o sp_parse_test tests/sp_parse_test.cpp
+          ./sp_parse_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

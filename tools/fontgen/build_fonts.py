@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build every font the game asks for, from the faces in assets/fonts/src.
 
-The engine registers fonts by the names the retail game used - ergoec, arialnb,
-anewhope, ocr_a - and those names now resolve to weights of Libre Franklin
+The engine registers fonts by the names the retail game used - franklin-medium, franklin-bold,
+franklin-semibold, franklin-regular - and those names now resolve to weights of Libre Franklin
 rather than to Raven's bitmaps. What is in the manifest below is that mapping.
 
 Two numbers per font and they do different jobs:
@@ -24,7 +24,7 @@ installed you can have them read out of the real files instead of trusted:
 
 Advances are NOT matched - that was the decision, taken deliberately: the text
 is set in Libre Franklin's own metrics, so it has Libre Franklin's spacing and
-every line breaks where that spacing puts it rather than where ergoec's did.
+every line breaks where that spacing puts it rather than where franklin-medium's did.
 See the project's phase 2 font notes.
 
 aurabesh is not here. It is not a typeface but an invented alphabet, and no
@@ -61,10 +61,10 @@ CHARSET = "0x20-0x7e,0xa0-0xff,0x400-0x45f"
 
 FONTS = [
     # name        face                          size  pointSize  atlas
-    ("ergoec",   "LibreFranklin-Medium.ttf",     48,     16,      1024),
-    ("arialnb",  "LibreFranklin-Bold.ttf",       48,     20,      1024),
-    ("anewhope", "LibreFranklin-SemiBold.ttf",   48,     24,      1024),
-    ("ocr_a",    "LibreFranklin-Regular.ttf",    48,     12,      1024),
+    ("franklin-medium",   "LibreFranklin-Medium.ttf",     48,     16,      1024),
+    ("franklin-bold",  "LibreFranklin-Bold.ttf",       48,     20,      1024),
+    ("franklin-semibold", "LibreFranklin-SemiBold.ttf",   48,     24,      1024),
+    ("franklin-regular",    "LibreFranklin-Regular.ttf",    48,     12,      1024),
 ]
 
 # Where the .fontdat header keeps mPointSize: 256 glyphs of 28 bytes, then it.

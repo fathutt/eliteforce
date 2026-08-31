@@ -133,7 +133,7 @@ static int HL_RegisterFont( const char *name )
 	if ( handle == 0 ) {
 		// The same fall-back the interface has, and the same name. A hud file
 		// that asks for a font nobody shipped gets the one everybody has.
-		handle = re.RegisterFont( "ergoec" );
+		handle = re.RegisterFont( "franklin-medium" );
 	}
 
 	if ( handle ) {

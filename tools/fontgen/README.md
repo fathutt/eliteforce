@@ -5,18 +5,24 @@
 
 ## Откуда берутся глифы
 
-**Главный источник — родные шрифты игры.** `ergoec`, `anewhope`, `aurabesh`,
-`arialnb` — это и есть то, как выглядят JK2 и JKA, и подменять их системным
-шрифтом нельзя: получится резкий текст не той гарнитурой, что не улучшение.
-Поэтому на вход идёт `.fontdat` (метрики) и `.tga` рядом с ним (атлас глифов),
-а поле расстояний считается из покрытия этого битмапа.
+**Гарнитура — Libre Franklin, и она называется своим именем.** Четыре
+начертания в `assets/fonts/src/` пекутся в `franklin-medium`, `franklin-bold`,
+`franklin-semibold` и `franklin-regular`; лицензия — OFL, рядом.
 
-```
-python3 tools/fontgen/msdf.py \
-    --fontdat  base/fonts/ergoec.fontdat \
-    --fontdat-image base/fonts/ergoec.tga \
-    --out-image ergoec_sdf.png --out-meta ergoec_sdf.json
-```
+Раньше эти же атласы назывались `ergoec`, `arialnb`, `anewhope` и `ocr_a` —
+именами ретейловых шрифтов, которых мы не поставляем, — и обоснование в коде
+говорило, что так их просят `.menu`-файлы игры. **Это перестало быть правдой:**
+меню теперь RmlUi, а `.menu` в дереве осталось два, и оба наши фикстуры.
+
+**`aurabesh` — исключение и не переименован.** Это не гарнитура, а выдуманный
+алфавит: латинским начертанием его подменить нельзя, и в `assets/` его нет.
+Если ретейловый файл есть под рукой, атлас делается вручную:
+
+    python3 tools/fontgen/msdf.py \
+        --fontdat  base/fonts/aurabesh.fontdat \
+        --fontdat-image base/fonts/aurabesh.tga \
+        --out-image assets/fonts/aurabesh.png --out-meta /tmp/a.json \
+        --out-font assets/fonts/aurabesh.jkxfont
 
 **TrueType — только для того, чего в игре нет.** Шипнутые шрифты — это 256
 глифов, кириллицы в них нет ни одной. Для таких кодовых точек можно собрать

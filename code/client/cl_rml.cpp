@@ -511,7 +511,7 @@ the file system, and would also be the thing somebody deleted.
 // than pretty: nothing else on the bench frame is either of them.
 static const char *rml_test_document =
 	"<rml><head><style>"
-	"body { font-family: ergoec; font-size: 24px; color: #33ccff; }"
+	"body { font-family: franklin-medium; font-size: 24px; color: #33ccff; }"
 	"div#a { position: absolute; left: 40px; top: 40px; width: 120px; height: 60px;"
 	" background-color: #ff00ff; }"
 	"div#b { position: absolute; left: 40px; top: 120px; width: 200px; height: 40px;"
@@ -5465,7 +5465,7 @@ void CL_RmlFrame( void )
 
 		// The font the fixture and the game both have. Loaded by family name;
 		// our font engine takes the bare name and finds the files itself.
-		Rml::LoadFontFace( "ergoec" );
+		Rml::LoadFontFace( "franklin-medium" );
 	}
 
 	if ( wantTest && !rml_test_shown ) {

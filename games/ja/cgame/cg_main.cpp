@@ -2401,8 +2401,8 @@ void CG_Init( int serverCommandSequence ) {
 	//
 	cgs.media.charsetShader = cgi_R_RegisterShaderNoMip("gfx/2d/charsgrid_med");
 
-	cgs.media.qhFontSmall = cgi_R_RegisterFont("ocr_a");
-	cgs.media.qhFontMedium= cgi_R_RegisterFont("ergoec");
+	cgs.media.qhFontSmall = cgi_R_RegisterFont("franklin-regular");
+	cgs.media.qhFontMedium= cgi_R_RegisterFont("franklin-medium");
 
 	cgs.media.whiteShader   = cgi_R_RegisterShader( "white" );
 	cgs.media.loadTick		= cgi_R_RegisterShaderNoMip( "gfx/hud/load_tick" );
@@ -4410,18 +4410,18 @@ int CG_MagicFontToReal( int menuFontIndex )
 	// fonts the would refer to on vanilla jasp with vanilla assets.
 
 	static int fonthandle_aurabesh;
-	static int fonthandle_ergoec;
-	static int fonthandle_anewhope;
-	static int fonthandle_arialnb;
+	static int fonthandle_medium;
+	static int fonthandle_semibold;
+	static int fonthandle_bold;
 
 	static qboolean fontsRegistered = qfalse;
 
 	if ( !fontsRegistered )
 	{ // Only try registering the fonts once
 		fonthandle_aurabesh = cgi_R_RegisterFont( "aurabesh" );
-		fonthandle_ergoec   = cgi_R_RegisterFont( "ergoec" );
-		fonthandle_anewhope = cgi_R_RegisterFont( "anewhope" );
-		fonthandle_arialnb  = cgi_R_RegisterFont( "arialnb" );
+		fonthandle_medium   = cgi_R_RegisterFont( "franklin-medium" );
+		fonthandle_semibold = cgi_R_RegisterFont( "franklin-semibold" );
+		fonthandle_bold  = cgi_R_RegisterFont( "franklin-bold" );
 
 		fontsRegistered = qtrue;
 	}
@@ -4429,9 +4429,9 @@ int CG_MagicFontToReal( int menuFontIndex )
 	// Default fonts from a clean installation
 	switch ( menuFontIndex ) {
 		case 1: return fonthandle_aurabesh;
-		case 2: return fonthandle_ergoec;
-		case 3: return fonthandle_anewhope;
-		case 4: return fonthandle_arialnb;
+		case 2: return fonthandle_medium;
+		case 3: return fonthandle_semibold;
+		case 4: return fonthandle_bold;
 
 		default:
 			return cgs.media.qhFontMedium;

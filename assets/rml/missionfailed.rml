@@ -8,7 +8,7 @@
 			width: 100%;
 			height: 100%;
 
-			font-family: ergoec;
+			font-family: franklin-medium;
 			font-size: 14dp;
 			color: #d8d8d8;
 
