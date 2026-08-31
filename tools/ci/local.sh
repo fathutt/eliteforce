@@ -872,6 +872,20 @@ stage_tests_cxx() {
         "$ROOT/tests/roq_check_test.cpp" || return 1
     "$out/roq_check_test" || return 1
 
+    # THE .rof MOTION FILE, whose four header numbers were compared with
+    # nothing. A four-byte "ROFF" reads past the end INSIDE G_ValidRoff - the
+    # function whose job was to say whether the file is valid; a version 1
+    # header claiming a thousand million frames presents twenty-four gigabytes
+    # to the allocator; and the note-track walk is strlen with no boundary of
+    # any kind. The frame count of version 1 is a float from the file cast to
+    # int, so a NaN there was undefined before it was anything else. Fourteen
+    # mutations, every one red.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/roff_check_test" \
+        "$ROOT/tests/roff_check_test.cpp" || return 1
+    "$out/roff_check_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

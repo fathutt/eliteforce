@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_media.h"
 #include "g_functions.h"
 #include "qcommon/jkx_saved_game_helper.h"
+#include "../../../code/qcommon/jkx_roff_check.h"
 
 
 // The list of precached ROFFs
@@ -455,28 +456,6 @@ functionend:
 }
 
 
-//-------------------------------------------------------
-// G_ValidRoff
-//
-// Checks header to verify we have a valid .ROF file
-//-------------------------------------------------------
-
-static qboolean G_ValidRoff( roff_hdr2_t *header )
-{
-	if ( !strncmp( header->mHeader, "ROFF", 4 ))
-	{
-		if ( LittleLong(header->mVersion) == ROFF_VERSION2 && LittleLong(header->mCount) > 0 )
-		{
-			return qtrue;
-		}
-		else if ( LittleLong(header->mVersion) == ROFF_VERSION && LittleFloat(((roff_hdr_t*)header)->mCount) > 0.0f )
-		{ // version 1 defines the count as a float, so we best do the count check as a float or we'll get bogus results
-			return qtrue;
-		}
-	}
-
-	return qfalse;
-}
 
 
 //-------------------------------------------------------
@@ -500,7 +479,7 @@ static void G_FreeRoff(int index)
 // Initializes the .ROF file
 //-------------------------------------------------------
 
-static qboolean G_InitRoff( char *file, unsigned char *data )
+static qboolean G_InitRoff( char *file, unsigned char *data, const jkxRoffInfo_t *info )
 {
 	roff_hdr_t *header = (roff_hdr_t *)data;
 	int	count;
@@ -508,9 +487,9 @@ static qboolean G_InitRoff( char *file, unsigned char *data )
 
 	roffs[num_roffs].fileName = G_NewString( file );
 
-	if ( LittleLong(header->mVersion) == ROFF_VERSION )
+	if ( info->version == ROFF_VERSION )
 	{
-		count = (int)LittleFloat(header->mCount);
+		count = info->count;		// range checked in the float domain by JKX_RoffParse
 
 		// We are Old School(tm)
 		roffs[num_roffs].type = 1;
@@ -550,11 +529,11 @@ static qboolean G_InitRoff( char *file, unsigned char *data )
 			return qtrue;
 		}
 	}
-	else if ( LittleLong(header->mVersion) == ROFF_VERSION2 )
+	else if ( info->version == ROFF_VERSION2 )
 	{
 		// Version 2.0, heck yeah!
 		roff_hdr2_t *hdr = (roff_hdr2_t *)data;
-		count = LittleLong(hdr->mCount);
+		count = info->count;
 
 		roffs[num_roffs].frames	= count;
 		roffs[num_roffs].data	= (void *) G_Alloc( count * sizeof( move_rotate2_t ));
@@ -564,7 +543,7 @@ static qboolean G_InitRoff( char *file, unsigned char *data )
 		{
 			roffs[num_roffs].mFrameTime			= LittleLong(hdr->mFrameRate);
 			roffs[num_roffs].mLerp				= 1000.0f / (float)LittleLong(hdr->mFrameRate);
-			roffs[num_roffs].mNumNoteTracks		= LittleLong(hdr->mNumNotes);
+			roffs[num_roffs].mNumNoteTracks		= info->numNotes;
 
 			if (roffs[num_roffs].mFrameTime < 50)
 			{
@@ -596,26 +575,26 @@ static qboolean G_InitRoff( char *file, unsigned char *data )
 				mem[i].mNumNotes = LittleLong(roff_data[i].mNumNotes);
 			}
 
-			if ( LittleLong(hdr->mNumNotes) )
+			if ( info->numNotes )
 			{
 				int		size;
 				char	*ptr, *start;
 
+				// THE SIZE IS THE ONE JKX_RoffParse WALKED INSIDE THE FILE.
+				//
+				// What was here counted strlen as many times as the header
+				// asked for, with no boundary of any kind: version 2 with one
+				// frame and a hundred note tracks and nothing behind them read
+				// past the end of a 52-byte file, measured.
 				ptr = start = (char *)&roff_data[i];
-				size = 0;
-
-				for( i = 0; i < LittleLong(hdr->mNumNotes); i++ )
-				{
-					size += strlen(ptr) + 1;
-					ptr += strlen(ptr) + 1;
-				}
+				size = info->notesBytes;
 
 				// ? Get rid of dynamic memory ?
-				roffs[num_roffs].mNoteTrackIndexes = new char *[LittleLong(hdr->mNumNotes)];
+				roffs[num_roffs].mNoteTrackIndexes = new char *[info->numNotes];
 				ptr = roffs[num_roffs].mNoteTrackIndexes[0] = new char[size];
 				memcpy(roffs[num_roffs].mNoteTrackIndexes[0], start, size);
 
-				for( i = 1; i < LittleLong(hdr->mNumNotes); i++ )
+				for( i = 1; i < info->numNotes; i++ )
 				{
 					ptr += strlen(ptr) + 1;
 					roffs[num_roffs].mNoteTrackIndexes[i] = ptr;
@@ -677,17 +656,25 @@ int G_LoadRoff( const char *fileName )
 		return roff_id;
 	}
 
-	// Now let's check the header info...
-	roff_hdr2_t *header = (roff_hdr2_t *)data;
+	// EVERY NUMBER IN THE HEADER AGAINST THE LENGTH OF THE FILE.
+	//
+	// G_ValidRoff used to do this and asked three questions - the magic, the
+	// version, and the sign of the frame count - while reading twenty bytes out
+	// of a file whose only check was `len <= 0`. A four-byte "ROFF" read past
+	// the end INSIDE the function whose job was to say whether the file was
+	// valid. The three questions are in JKX_RoffParse with the four that were
+	// missing. See code/qcommon/jkx_roff_check.h.
+	jkxRoffInfo_t	roffInfo;
+	jkxRoffResult_t	roffResult = JKX_RoffParse( (const unsigned char *)data, len, &roffInfo );
 
-	// ..and make sure it's reasonably valid
-	if ( !G_ValidRoff( header ))
+	if ( roffResult != JKX_ROFF_OK )
 	{
-		Com_Printf( S_COLOR_RED"Invalid .ROF format '%s'\n", fileName );
+		Com_Printf( S_COLOR_RED"Invalid .ROF file '%%s': %%s\n",
+			fileName, JKX_RoffReason( roffResult ) );
 	}
 	else
 	{
-		G_InitRoff( file, data );
+		G_InitRoff( file, data, &roffInfo );
 
 		// Done loading this roff, so save off an id to it..increment first to avoid zero index
 		roff_id = ++num_roffs;
