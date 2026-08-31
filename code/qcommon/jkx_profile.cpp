@@ -55,52 +55,30 @@ void Prof_Reset( void )
 		prof.open[i] = 0;
 		prof.depth[i] = 0;
 		prof.accum[i] = 0;
+		prof.accumCount[i] = 0;
 	}
 }
 
 
-// NESTING IS COUNTED, NOT FORBIDDEN.
-//
-// A view drawn through a portal runs the whole scene walk again inside the
-// first one, and a zone that simply overwrote its start time would report the
-// inner view's cost as the outer view's total. Counting the depth and taking
-// the clock only on the outermost entry gives the honest answer: the wall time
-// the frame spent anywhere inside that zone, counted once.
+// The clock, and nothing else. The rules live in jkx_profile.h where a test can
+// drive them with a clock it invents.
 void Prof_Enter( int zone )
 {
-	if ( !prof_active || zone < 0 || zone >= JP_COUNT ) {
+	if ( !prof_active ) {
 		return;
 	}
 
-	if ( prof.depth[zone] == 0 ) {
-		prof.open[zone] = Sys_Nanoseconds();
-	}
-
-	prof.depth[zone]++;
+	Prof_EnterAt( &prof, zone, Sys_Nanoseconds() );
 }
 
 
 void Prof_Leave( int zone )
 {
-	if ( !prof_active || zone < 0 || zone >= JP_COUNT ) {
+	if ( !prof_active ) {
 		return;
 	}
 
-	// A leave with no matching enter. It happens the moment the profiler is
-	// switched on mid-frame, and the honest response is to drop it rather than
-	// to accumulate a duration measured from nought - which would be the whole
-	// uptime of the process and would make one frame in the ring larger than
-	// every other by six orders of magnitude.
-	if ( prof.depth[zone] <= 0 ) {
-		prof.depth[zone] = 0;
-		return;
-	}
-
-	prof.depth[zone]--;
-
-	if ( prof.depth[zone] == 0 ) {
-		prof.accum[zone] += Sys_Nanoseconds() - prof.open[zone];
-	}
+	Prof_LeaveAt( &prof, zone, Sys_Nanoseconds() );
 }
 
 
@@ -119,8 +97,13 @@ void Prof_BeginFrame( void )
 		return;
 	}
 
+	// Cleared here as well as in Prof_CommitFrame, and the two are not
+	// redundant: a frame that ended in an error never reached the commit, and
+	// the frame after it would otherwise open with the failed frame's part-
+	// accumulated time and its zones still marked open.
 	for ( i = 0; i < JP_COUNT; i++ ) {
 		prof.accum[i] = 0;
+		prof.accumCount[i] = 0;
 		prof.depth[i] = 0;
 		prof.open[i] = 0;
 	}
@@ -129,24 +112,13 @@ void Prof_BeginFrame( void )
 
 void Prof_EndFrame( void )
 {
-	int i;
-
 	if ( !prof_active ) {
 		return;
 	}
 
-	for ( i = 0; i < JP_COUNT; i++ ) {
-		prof.zone[prof_at][i] = prof.accum[i];
-	}
+	Prof_CommitFrame( &prof, prof_at );
 
 	prof_at = ( prof_at + 1 ) % JKX_PROFILE_FRAMES;
-
-	// Saturated rather than wrapped: written is only ever compared against the
-	// ring size, and an int that wraps after two billion frames would compare
-	// as negative and report nothing at all.
-	if ( prof.written < JKX_PROFILE_FRAMES ) {
-		prof.written++;
-	}
 }
 
 
@@ -186,8 +158,8 @@ static void Prof_Dump_f( void )
 
 	Com_Printf( "frames: %i (ring holds %i)\n",
 		prof.written, JKX_PROFILE_FRAMES );
-	Com_Printf( "%-12s %9s %9s %9s %9s %9s\n",
-		"zone", "p50", "p95", "p99", "worst", "mean" );
+	Com_Printf( "%-12s %9s %9s %9s %9s %9s %7s\n",
+		"zone", "p50", "p95", "p99", "worst", "mean", "calls" );
 
 	for ( i = 0; i < JP_COUNT; i++ ) {
 		Prof_Stat( &prof, i, scratch, &st );
@@ -202,12 +174,13 @@ static void Prof_Dump_f( void )
 		Prof_FormatMs( st.worst, d, sizeof( d ) );
 		Prof_FormatMs( st.total / st.frames, e, sizeof( e ) );
 
-		Com_Printf( "%-12s %9s %9s %9s %9s %9s\n",
-			prof_names[i], a, b, c, d, e );
+		Com_Printf( "%-12s %9s %9s %9s %9s %9s %7i\n",
+			prof_names[i], a, b, c, d, e, (int)st.calls );
 	}
 
 	Com_Printf( "all in milliseconds. The mean is last on purpose: it is the "
-		"number that hides a stutter.\n" );
+		"number that hides a stutter. calls is the median number of times the "
+		"frame entered that zone.\n" );
 }
 
 

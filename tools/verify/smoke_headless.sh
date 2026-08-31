@@ -12500,7 +12500,8 @@ so the cvar decides nothing and the collection is running in every session"
         --min-frames 60 \
         --nonzero frame --nonzero scene --nonzero record \
         --at-most frame:scene --at-most frame:record \
-        --at-most frame:cull --at-most scene:cull; then
+        --at-most frame:cull --at-most scene:cull \
+        --calls frame:1; then
         report "the frame profile did not come back as a profile of a running \
 game - see the line above for which of the four questions it failed"
     fi

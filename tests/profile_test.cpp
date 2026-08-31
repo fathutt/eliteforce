@@ -243,11 +243,138 @@ static void testStatOverTheRing( void )
 	Prof_Stat( &prof, JP_FRAME, scratch, &st );
 	expectEq( st.frames, JKX_PROFILE_FRAMES, "a full ring reports its size" );
 
+	// AND THE CALL COUNTS, which are the other half of the table and the half
+	// this project's open question actually needs. A zone entered forty times a
+	// frame for a hundredth of a millisecond each and one entered once for four
+	// tenths report the same duration and mean opposite things.
+	memset( &prof, 0, sizeof( prof ) );
+	for ( int i = 0; i < 100; i++ ) {
+		prof.zone[i][JP_TRACE_SKIN] = 400000;
+		// A ramp so the median is a number the test can name, and one frame
+		// with a burst in it so the median is not simply the maximum.
+		prof.count[i][JP_TRACE_SKIN] = ( i == 99 ) ? 900 : ( i + 1 );
+		prof.count[i][JP_FRAME] = 1;
+	}
+	prof.written = 100;
+
+	Prof_Stat( &prof, JP_TRACE_SKIN, scratch, &st );
+	expectEq( st.calls, 50, "median calls of a ramp of a hundred" );
+	expectEq( st.callsTotal, ( 99LL * 100LL ) / 2 + 900LL, "calls summed" );
+	expectEq( st.p50, 400000, "and the durations are still there afterwards" );
+
+	Prof_Stat( &prof, JP_FRAME, scratch, &st );
+	expectEq( st.calls, 1, "the frame zone is entered once per frame" );
+	expectEq( st.callsTotal, 100, "once each, a hundred times" );
+
+	// A zone that never ran has no calls, which is what separates "it is cheap"
+	// from "it did not happen".
+	Prof_Stat( &prof, JP_SORT, scratch, &st );
+	expectEq( st.calls, 0, "a zone that never ran was entered no times" );
+	expectEq( st.callsTotal, 0, "and not once over the whole ring" );
+
 	// An out-of-range zone says nothing rather than reading off the row.
 	Prof_Stat( &prof, JP_COUNT, scratch, &st );
 	expectEq( st.frames, 0, "zone past the end" );
 	Prof_Stat( &prof, -1, scratch, &st );
 	expectEq( st.frames, 0, "zone before the start" );
+}
+
+
+// The zone rules, driven by a clock the test invents. This is the half that
+// could not be checked while it lived beside the real clock, and it is where
+// two of the three rules with any judgement in them are.
+static void testZoneBookkeeping( void )
+{
+	printf( "  entering and leaving, on an invented clock\n" );
+
+	static jkxProfile_t prof;
+	static int64_t scratch[JKX_PROFILE_FRAMES];
+	jkxProfileStat_t st;
+
+	memset( &prof, 0, sizeof( prof ) );
+
+	// A plain pair: one entry, one exit, and the duration between them.
+	Prof_EnterAt( &prof, JP_CULL, 1000 );
+	Prof_LeaveAt( &prof, JP_CULL, 1700 );
+	Prof_CommitFrame( &prof, 0 );
+
+	Prof_Stat( &prof, JP_CULL, scratch, &st );
+	expectEq( st.p50, 700, "a plain pair reports the span between them" );
+	expectEq( st.calls, 1, "and one entry" );
+
+	// NESTED: a view drawn inside a view. The zone was entered twice, but the
+	// frame went into it ONCE and spent the whole outer span there. Counting
+	// the inner span as well would double what the frame actually cost; taking
+	// the inner clock as the start would report the inner view only.
+	memset( &prof, 0, sizeof( prof ) );
+	Prof_EnterAt( &prof, JP_SCENE, 100 );
+	Prof_EnterAt( &prof, JP_SCENE, 200 );
+	Prof_LeaveAt( &prof, JP_SCENE, 300 );
+	Prof_LeaveAt( &prof, JP_SCENE, 900 );
+	Prof_CommitFrame( &prof, 0 );
+
+	Prof_Stat( &prof, JP_SCENE, scratch, &st );
+	expectEq( st.p50, 800, "nesting reports the outermost span, once" );
+	expectEq( st.calls, 1, "and counts one entry, not two" );
+
+	// TWO SEPARATE VISITS in one frame add up and count twice. This is the case
+	// the collision-trace zone will be in on a real map, and it is the one the
+	// whole call-count column exists for.
+	memset( &prof, 0, sizeof( prof ) );
+	Prof_EnterAt( &prof, JP_TRACE_SKIN, 0 );
+	Prof_LeaveAt( &prof, JP_TRACE_SKIN, 50 );
+	Prof_EnterAt( &prof, JP_TRACE_SKIN, 100 );
+	Prof_LeaveAt( &prof, JP_TRACE_SKIN, 130 );
+	Prof_CommitFrame( &prof, 0 );
+
+	Prof_Stat( &prof, JP_TRACE_SKIN, scratch, &st );
+	expectEq( st.p50, 80, "two visits add up" );
+	expectEq( st.calls, 2, "and count twice" );
+
+	// A LEAVE WITH NO ENTER, which is what switching the profiler on halfway
+	// through a frame produces. Accumulated, it would record the whole uptime
+	// of the process as one frame.
+	memset( &prof, 0, sizeof( prof ) );
+	Prof_LeaveAt( &prof, JP_SORT, 999999999 );
+	Prof_CommitFrame( &prof, 0 );
+
+	Prof_Stat( &prof, JP_SORT, scratch, &st );
+	expectEq( st.p50, 0, "an unmatched leave records nothing" );
+	expectEq( st.calls, 0, "and is not an entry" );
+
+	// AND IT DOES NOT POISON THE NEXT PAIR, which is the part that matters and
+	// the part that "records nothing" does not cover. Without the clamp the
+	// depth goes to minus one, the following enter brings it back to nought
+	// without taking a clock, and the following leave reports nothing - so one
+	// stray leave silently switches the zone off for the rest of the session.
+	memset( &prof, 0, sizeof( prof ) );
+	Prof_LeaveAt( &prof, JP_SORT, 5 );
+	Prof_EnterAt( &prof, JP_SORT, 10 );
+	Prof_LeaveAt( &prof, JP_SORT, 60 );
+	Prof_CommitFrame( &prof, 0 );
+
+	Prof_Stat( &prof, JP_SORT, scratch, &st );
+	expectEq( st.p50, 50, "a stray leave does not switch the zone off" );
+	expectEq( st.calls, 1, "and the pair after it still counts" );
+
+	// AND THE COMMIT CLEARS. The frame after this one must not inherit it.
+	memset( &prof, 0, sizeof( prof ) );
+	Prof_EnterAt( &prof, JP_SKIN, 0 );
+	Prof_LeaveAt( &prof, JP_SKIN, 500 );
+	Prof_CommitFrame( &prof, 0 );
+	Prof_CommitFrame( &prof, 1 );
+
+	expectEq( prof.zone[1][JP_SKIN], 0, "the next frame starts empty" );
+	expectEq( prof.count[1][JP_SKIN], 0, "and with no calls" );
+	expectEq( prof.written, 2, "two frames written" );
+
+	// A zone left OPEN across the commit is closed by it rather than carried:
+	// a depth that survived would make every later leave in the session
+	// unmatched.
+	memset( &prof, 0, sizeof( prof ) );
+	Prof_EnterAt( &prof, JP_RECORD, 10 );
+	Prof_CommitFrame( &prof, 0 );
+	expectEq( prof.depth[JP_RECORD], 0, "the commit closes what was open" );
 }
 
 
@@ -286,6 +413,7 @@ int main( void )
 	testPercentileSorts();
 	testKnownTable();
 	testStatOverTheRing();
+	testZoneBookkeeping();
 	testEveryZoneHasAName();
 
 	printf( "%i check(s), %i failure(s)\n", checks, failures );

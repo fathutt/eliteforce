@@ -75,6 +75,21 @@ typedef struct {
 	// The whole ring, one row per frame. Nanoseconds.
 	int64_t		zone[JKX_PROFILE_FRAMES][JP_COUNT];
 
+	// AND HOW MANY TIMES EACH ZONE WAS ENTERED IN THAT FRAME, which is a
+	// different question from how long it took and the one this project
+	// actually has open.
+	//
+	// The audit's claim about the collision-trace skinning is a claim about
+	// FREQUENCY: the whole model is skinned again for every trace against it.
+	// A duration alone cannot tell one expensive trace from forty cheap ones,
+	// and those two findings lead to opposite work - the first is an algorithm
+	// to replace, the second is a cache to switch on. G2API_CollisionDetectCache
+	// already exists in the tree and nothing calls it.
+	//
+	// Counted on the OUTERMOST entry only, so it counts the times the frame
+	// went into the zone rather than the depth it reached.
+	int32_t		count[JKX_PROFILE_FRAMES][JP_COUNT];
+
 	// How many frames have been written since the last reset, which is NOT the
 	// same as how many the ring holds: past JKX_PROFILE_FRAMES the two differ
 	// and every reader wants the smaller one.
@@ -86,6 +101,7 @@ typedef struct {
 	int64_t		open[JP_COUNT];
 	int			depth[JP_COUNT];
 	int64_t		accum[JP_COUNT];
+	int32_t		accumCount[JP_COUNT];
 } jkxProfile_t;
 
 // THE PERCENTILE, ON AN ARRAY THE CALLER OWNS.
@@ -142,6 +158,13 @@ static inline int64_t Prof_Percentile( int64_t *values, int count, int percent )
 // Everything worth saying about one zone, in one pass.
 typedef struct {
 	int64_t		p50, p95, p99, worst, total;
+
+	// Entries per frame: the median, and the sum over the whole ring. The
+	// median rather than the mean for the same reason as everything else here -
+	// a single frame that fired four hundred traces would otherwise be
+	// reported as the ordinary case.
+	int64_t		calls, callsTotal;
+
 	int			frames;
 } jkxProfileStat_t;
 
@@ -156,6 +179,7 @@ static inline void Prof_Stat( const jkxProfile_t *prof, int zone,
 	int n, i;
 
 	out->p50 = out->p95 = out->p99 = out->worst = out->total = 0;
+	out->calls = out->callsTotal = 0;
 	out->frames = 0;
 
 	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
@@ -195,7 +219,103 @@ static inline void Prof_Stat( const jkxProfile_t *prof, int zone,
 	out->p50 = Prof_Percentile( scratch, n, 50 );
 	out->p95 = Prof_Percentile( scratch, n, 95 );
 	out->p99 = Prof_Percentile( scratch, n, 99 );
+
+	// THE COUNTS GO THROUGH THE SAME ARRAY, and they have to go second: the
+	// three lines above leave it holding the sorted durations, so filling it
+	// again here is the only order in which one scratch buffer serves both.
+	// The alternative is a second buffer of the same size on the caller's
+	// stack, for a column.
+	for ( i = 0; i < n; i++ ) {
+		scratch[i] = (int64_t)prof->count[i][zone];
+		out->callsTotal += scratch[i];
+	}
+
+	out->calls = Prof_Percentile( scratch, n, 50 );
 }
+
+// ENTERING AND LEAVING A ZONE, WITH THE CLOCK PASSED IN.
+//
+// The reading of the clock is the one thing here that cannot be tested - a
+// clock checked against itself proves nothing - so it is the only thing left
+// outside. Everything else is bookkeeping with rules in it, and the rules are
+// where the mistakes are: what a zone entered twice in one frame should report,
+// and what to do with a leave that has no enter.
+//
+// NESTING IS COUNTED, NOT FORBIDDEN. A view drawn through a portal runs the
+// whole scene walk again inside the first one, and a zone that simply
+// overwrote its start time would report the inner view's cost as the outer
+// view's total. Counting the depth and taking the clock only on the outermost
+// entry gives the wall time the frame spent anywhere inside that zone, counted
+// once - and the call count follows the same rule, so it says how many times
+// the frame went in rather than how deep it got.
+static inline void Prof_EnterAt( jkxProfile_t *prof, int zone, int64_t now )
+{
+	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
+		return;
+	}
+
+	if ( prof->depth[zone] == 0 ) {
+		prof->open[zone] = now;
+		prof->accumCount[zone]++;
+	}
+
+	prof->depth[zone]++;
+}
+
+
+static inline void Prof_LeaveAt( jkxProfile_t *prof, int zone, int64_t now )
+{
+	if ( prof == NULL || zone < 0 || zone >= JP_COUNT ) {
+		return;
+	}
+
+	// A LEAVE WITH NO ENTER, dropped rather than accumulated. It happens the
+	// moment the profiler is switched on halfway through a frame, and the
+	// duration it would otherwise record is measured from nought - the whole
+	// uptime of the process, which puts one row in the ring six orders of
+	// magnitude above every other and owns every percentile above the median.
+	if ( prof->depth[zone] <= 0 ) {
+		prof->depth[zone] = 0;
+		return;
+	}
+
+	prof->depth[zone]--;
+
+	if ( prof->depth[zone] == 0 ) {
+		prof->accum[zone] += now - prof->open[zone];
+	}
+}
+
+
+// Commit what the frame accumulated into row `at` of the ring and clear it for
+// the next one. Separated from Prof_EndFrame for the same reason as the two
+// above: the ring's arithmetic can be checked, the cvar and the clock cannot.
+static inline void Prof_CommitFrame( jkxProfile_t *prof, int at )
+{
+	int i;
+
+	if ( prof == NULL || at < 0 || at >= JKX_PROFILE_FRAMES ) {
+		return;
+	}
+
+	for ( i = 0; i < JP_COUNT; i++ ) {
+		prof->zone[at][i] = prof->accum[i];
+		prof->count[at][i] = prof->accumCount[i];
+
+		prof->accum[i] = 0;
+		prof->accumCount[i] = 0;
+		prof->depth[i] = 0;
+		prof->open[i] = 0;
+	}
+
+	// Saturated rather than wrapped: written is only ever compared against the
+	// ring size, and an int that wrapped after two billion frames would compare
+	// as negative and report nothing at all.
+	if ( prof->written < JKX_PROFILE_FRAMES ) {
+		prof->written++;
+	}
+}
+
 
 // The frame boundary. Begin closes nothing and End commits the row.
 void Prof_BeginFrame( void );

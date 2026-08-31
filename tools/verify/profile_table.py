@@ -12,7 +12,7 @@ rounded to nought, prints a perfectly well-formed table of zeroes - and a table
 of zeroes is also what a genuinely fast engine looks like.
 
     profile_table.py <run.log> [--min-frames N] [--nonzero ZONE ...]
-                     [--at-most OUTER:INNER ...] [--empty]
+                     [--at-most OUTER:INNER ...] [--calls ZONE:N] [--empty]
 
 --nonzero  says a zone must have a median above nought: it ran, and it took
            measurable time. Naming the zones rather than requiring it of all of
@@ -25,6 +25,11 @@ of zeroes is also what a genuinely fast engine looks like.
            is inside that frame's `frame`, so it is pointwise smaller, and a
            pointwise smaller sequence has a smaller median however the frames
            are sorted. A zone accidentally timing the whole process breaks it.
+
+--calls    the median number of entries per frame, exactly. `frame:1` is the
+           one worth asserting: the frame zone is entered once per frame by
+           construction, so any other answer means the boundary moved - and the
+           column would still print a plausible number.
 
 --empty    the opposite question: the table says nothing was recorded. It is the
            control for the switch, and without it "the numbers are plausible"
@@ -43,7 +48,8 @@ def parse(path):
     # zone p50 p95 p99 worst mean, each of them milliseconds with three decimals
     row = re.compile(r"^(\w+)\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
-                     r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+(\d+\.\d{3})\s*$")
+                     r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
+                     r"(\d+)\s*$")
 
     with open(path, "r", errors="replace") as fh:
         for line in fh:
@@ -68,6 +74,7 @@ def parse(path):
                     "p99": float(m.group(4)),
                     "worst": float(m.group(5)),
                     "mean": float(m.group(6)),
+                    "calls": int(m.group(7)),
                 }
 
     return frames, rows
@@ -84,6 +91,7 @@ def main(argv):
     min_frames = 0
     nonzero = []
     at_most = []
+    calls = []
     want_empty = False
 
     i = 0
@@ -95,6 +103,9 @@ def main(argv):
         elif args[i] == "--at-most":
             outer, inner = args[i + 1].split(":")
             at_most.append((outer, inner)); i += 2
+        elif args[i] == "--calls":
+            zone, want = args[i + 1].split(":")
+            calls.append((zone, int(want))); i += 2
         elif args[i] == "--empty":
             want_empty = True; i += 1
         else:
@@ -144,6 +155,15 @@ def main(argv):
                   % (inner, rows[inner]["p50"], outer, rows[outer]["p50"]))
             bad += 1
 
+    for zone, want in calls:
+        if zone not in rows:
+            print("zone %r is not in the table" % zone)
+            bad += 1
+        elif rows[zone]["calls"] != want:
+            print("zone %r was entered %d time(s) a frame, wanted %d"
+                  % (zone, rows[zone]["calls"], want))
+            bad += 1
+
     # The percentiles of every zone have to climb. This is not asserted per
     # zone by the caller because it is true of all of them by construction, and
     # it is exactly what a rank computed off by one breaks.
@@ -157,7 +177,9 @@ def main(argv):
         return 1
 
     print("profile: %d frame(s), %d zone(s), percentiles climb, "
-          "nesting holds" % (frames, len(rows)))
+          "nesting holds, %s" % (frames, len(rows),
+          ", ".join("%s entered %d/frame" % (z, rows[z]["calls"])
+                    for z, _ in calls) or "no call counts asserted"))
     return 0
 
 
