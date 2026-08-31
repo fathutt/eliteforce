@@ -43,7 +43,17 @@ const char *Sys_Basename( const char *path )
 	static char base[ MAX_OSPATH ] = { 0 };
 	int length;
 
-	length = strlen( path ) - 1;
+	// AN EMPTY PATH GIVES MINUS ONE, AND NOTHING BELOW CORRECTS IT: both loops
+	// begin with `length > 0`, so the index goes straight into the read.
+	// Measured under asan: heap-buffer-overflow READ here, and in Sys_Dirname
+	// below the same shape is a WRITE - "index -1 out of bounds for type
+	// 'char [256]'".
+	length = (int)strlen( path ) - 1;
+	if ( length < 0 )
+	{
+		base[0] = '\0';
+		return base;
+	}
 
 	// Skip trailing slashes
 	while( length > 0 && path[ length ] == '\\' )
@@ -54,7 +64,7 @@ const char *Sys_Basename( const char *path )
 
 	Q_strncpyz( base, &path[ length ], sizeof( base ) );
 
-	length = strlen( base ) - 1;
+	length = (int)strlen( base ) - 1;
 
 	// Strip trailing slashes
 	while( length > 0 && base[ length ] == '\\' )
@@ -74,7 +84,12 @@ const char *Sys_Dirname( const char *path )
 	int length;
 
 	Q_strncpyz( dir, path, sizeof( dir ) );
-	length = strlen( dir ) - 1;
+	length = (int)strlen( dir ) - 1;
+	if ( length < 0 )
+	{
+		dir[0] = '\0';
+		return dir;
+	}
 
 	while( length > 0 && dir[ length ] != '\\' )
 		length--;

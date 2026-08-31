@@ -936,6 +936,20 @@ stage_tests_cxx() {
         "$ROOT/tests/amb_parse_test.cpp" || return 1
     "$out/amb_parse_test" || return 1
 
+    # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
+    # index - &surfName[strlen(surfName)-4] against "_off", the store that
+    # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is
+    # size_t, so a name shorter than the suffix wraps: measured under ubsan on
+    # a one-character name, "index 18446744073709551613 out of bounds for type
+    # 'char [64]'". Both inputs come out of a pk3. And RE_SplitSkins has three
+    # output buffers, no size, and an output five characters LONGER than the
+    # input it was measured against: asan, WRITE of size 6.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/skin_parse_test" \
+        "$ROOT/tests/skin_parse_test.cpp" || return 1
+    "$out/skin_parse_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.

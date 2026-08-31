@@ -450,6 +450,15 @@ jobs:
               -fno-sanitize-recover=all -o amb_parse_test tests/amb_parse_test.cpp
           ./amb_parse_test
 
+      # The .skin reader's arithmetic: a suffix test written as an index, which
+      # wraps for a name shorter than the suffix, and a three-way name split
+      # with no size on any of its three destinations.
+      - name: the skin name arithmetic
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o skin_parse_test tests/skin_parse_test.cpp
+          ./skin_parse_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

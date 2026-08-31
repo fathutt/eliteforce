@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <map>
 #include <string>
+#include "tr_skin_parse.h"
 
 /*
 ============================================================================
@@ -60,49 +61,17 @@ output= qualified names to three skins if return is true, undefined if false
 */
 bool RE_SplitSkins(const char *INname, char *skinhead, char *skintorso, char *skinlower)
 {	//INname= "models/players/jedi_tf/|head01_skin1|torso01|lower01";
-	if (strchr(INname, '|'))
-	{
-		char name[MAX_QPATH];
-		strcpy(name, INname);
-		char *p = strchr(name, '|');
-		*p=0;
-		p++;
-		//fill in the base path
-		strcpy (skinhead, name);
-		strcpy (skintorso, name);
-		strcpy (skinlower, name);
-
-		//now get the the individual files
-
-		//advance to second
-		char *p2 = strchr(p, '|');
-		if (!p2)
-		{
-			return false;
-		}
-		*p2=0;
-		p2++;
-		strcat (skinhead, p);
-		strcat (skinhead, ".skin");
-
-
-		//advance to third
-		p = strchr(p2, '|');
-		if (!p)
-		{
-			return false;
-		}
-		*p=0;
-		p++;
-		strcat (skintorso,p2);
-		strcat (skintorso, ".skin");
-
-		strcat (skinlower,p);
-		strcat (skinlower, ".skin");
-
-		return true;
-	}
-	return false;
+	//
+	// THREE OUTPUT BUFFERS AND NOT ONE SIZE, and the output is LONGER than the
+	// input it was measured against: base + part + ".skin". The shipped form
+	// copied the input into a MAX_QPATH local with strcpy and then built each
+	// destination with strcpy and strcat. Measured under asan:
+	// stack-buffer-overflow, WRITE of size 6.
+	//
+	// Every caller passes char[MAX_QPATH], which is why the size is written
+	// here rather than taken - changing the signature would touch the game
+	// modules as well, and the three arrays are the whole of the evidence.
+	return JKX_SplitSkins( INname, skinhead, skintorso, skinlower, MAX_QPATH ) != 0;
 }
 
 // given a name, go get the skin we want and return
@@ -150,13 +119,18 @@ qhandle_t RE_RegisterIndividualSkin( const char *name , qhandle_t hSkin)
 		// parse the shader name
 		token = CommaParse( &text_p );
 
-		if ( !strcmp( &surfName[strlen(surfName)-4], "_off") )
+		// A NAME SHORTER THAN THE SUFFIX USED TO INDEX FOUR THOUSAND MILLION
+		// MILLION BYTES IN. strlen is size_t; measured under ubsan on a
+		// one-character surface name, "index 18446744073709551613 out of
+		// bounds for type 'char [64]'". The token comes out of a .skin file in
+		// a pk3. See tr_skin_parse.h.
+		if ( JKX_SkinHasSuffix( surfName, "_off" ) )
 		{
 			if ( !strcmp( token ,"*off" ) )
 			{
 				continue;	//don't need these double offs
 			}
-			surfName[strlen(surfName)-4] = 0;	//remove the "_off"
+			JKX_SkinStripSuffix( surfName, "_off" );	//remove the "_off"
 		}
 		if ( (unsigned)skin->numSurfaces >= ARRAY_LEN( skin->surfaces ) )
 		{
@@ -224,7 +198,8 @@ qhandle_t RE_RegisterSkin( const char *name ) {
 	skin->numSurfaces = 0;
 
 	// If not a .skin file, load as a single shader
-	if ( strcmp( name + strlen( name ) - 5, ".skin" ) ) {
+	// The same writing again, on the name the caller asked for.
+	if ( !JKX_SkinHasSuffix( name, ".skin" ) ) {
 /*		skin->numSurfaces = 1;
 		skin->surfaces[0] = (skinSurface_t *)R_Hunk_Alloc( sizeof(skin->surfaces[0]), h_low );
 		skin->surfaces[0]->shader = R_FindShader( name, lightmapsNone, stylesDefault, qtrue );

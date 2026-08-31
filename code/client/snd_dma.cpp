@@ -2508,7 +2508,15 @@ static qboolean S_StartBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolean
 		FreeMusic( pMusicInfo );
 	}
 
-	if (!Q_stricmpn(name+(strlen(name)-4),".mp3",4))
+	// AN INDEX WRITTEN AS A SUBTRACTION, on a name that need not be four
+	// characters long. COM_DefaultExtension adds nothing to a name that already
+	// has a dot in it, so "a.b" arrives here with a length of three and
+	// name + (3 - 4) is one byte before the array. Measured under asan:
+	// stack-buffer-underflow, READ of size 1.
+	//
+	// COM_CompareExtension has been in q_shared.cpp the whole time and is used
+	// in five other places.
+	if (COM_CompareExtension(name, ".mp3"))
 	{
 		if (pMusicInfo->pLoadedData)
 		{

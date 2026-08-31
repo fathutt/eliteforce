@@ -418,7 +418,12 @@ size_t cstrlen( const char *str )
 void R_LoadHDRImage( const char* filename, byte** data, int* width, int* height )
 {
 	byte* buf = NULL;
-	int x, y, n;
+
+	// x, y AND n WERE UNINITIALISED, AND width/height ARE COPIED FROM THEM
+	// UNCONDITIONALLY. Measured against this tree's own stb_image.h, on 64
+	// bytes that are not a picture: it returns NULL and writes none of the
+	// three. So every refused .hdr handed the caller two undefined values.
+	int x = 0, y = 0, n = 0;
 	int len = FS_ReadFile(filename, (void**)&buf);
 	if (len <= 0 || buf == NULL)
 	{
@@ -429,7 +434,12 @@ void R_LoadHDRImage( const char* filename, byte** data, int* width, int* height 
 
 	FS_FreeFile(buf);
 
-	if (!data)
+	// A BRANCH THAT COULD NOT BE FALSE. `data` is the OUT parameter, and it was
+	// dereferenced one line above - if it were null the process would already
+	// be gone. So this was a tautology, and the message under it, which is the
+	// only thing in the engine that names the .hdr that failed and why, was
+	// never printed once. The question was about *data.
+	if (!*data)
 		CL_RefPrintf(PRINT_DEVELOPER, "R_LoadHDRImage(%s) failed: %s\n", filename, stbi_failure_reason());
 
 	if (width)

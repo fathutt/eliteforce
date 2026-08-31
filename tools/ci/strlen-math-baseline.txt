@@ -2,13 +2,11 @@
 # A count may fall and may not rise.
 # Regenerate with: tools/ci/check_strings.py --update
 
-   1 code/client/snd_dma.cpp
    2 code/client/snd_mem.cpp
    1 code/qcommon/common.cpp
   10 code/qcommon/files.cpp
    2 code/qcommon/stringed_ingame.cpp
    2 code/qcommon/stringed_interface.cpp
-   3 code/rd-vulkan/tr_skin.cpp
    1 games/ja/cgame/cg_players.cpp
    3 games/ja/cgame/cg_text.cpp
    1 games/ja/game/NPC_stats.cpp
