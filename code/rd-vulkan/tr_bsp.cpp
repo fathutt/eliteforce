@@ -388,6 +388,39 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 	tr.hdrLighting = qfalse;
 	tr.worldInternalLightmapping = qfalse;
 
+	// THE COUNTERS ARE CLEARED HERE, AT THE TOP, AND NOWHERE ELSE - because the
+	// only other place they could be cleared is after the report, and that is
+	// not the end of the run. It is the middle of it.
+	//
+	// R_ColorShiftLightingBytes has four callers and this function is one of
+	// them. The other three run AFTER the report below has already been
+	// printed: the vertex colours of every surface in R_LoadSurfaces, the two
+	// patch loaders, and every cell of the light grid in R_LoadLightGrid. So
+	// each of those bumped lm_byte_texels for a map whose lightmap line had
+	// already gone out, and the numbers sat in the file-scope counters until
+	// the NEXT map printed them - as its own lightmap.
+	//
+	// With r_hdr at its default of 2 the internal lightmap takes the float path
+	// and never touches these at all, which means the line was not merely
+	// inflated. On the second and every later map it was made ENTIRELY of the
+	// previous map's vertex colours and grid cells, under a heading that says
+	// "lightmap".
+	//
+	// The float counters go with them for the smaller version of the same
+	// thing: this function returns early when a map has no lightmaps, above the
+	// reset that used to be at the bottom, so a map without them carried the
+	// last map's texels into the one after.
+	lm_byte_texels = 0;
+	lm_byte_over = 0;
+#ifdef HDR_DELUXE_LIGHTMAP
+	lm_texels = 0;
+	lm_clipped = 0;
+	lm_before = 0.0;
+	lm_after = 0.0;
+	lm_bake_ceiling = 0;
+	lm_bake_ceiling_all = 0;
+#endif
+
 	len = l->filelen;
 	// test for external lightmaps
 	if ( !len ) {
@@ -928,13 +961,6 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 			100.0 * lm_bake_ceiling / lm_texels,
 			100.0 * lm_bake_ceiling_all / lm_texels );
 	}
-
-	lm_texels = 0;
-	lm_clipped = 0;
-	lm_before = 0.0;
-	lm_after = 0.0;
-	lm_bake_ceiling = 0;
-	lm_bake_ceiling_all = 0;
 #endif
 
 	// AND THE OTHER PATH, out loud, because it loses light without saying so.
@@ -950,9 +976,6 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 			"did not fit the overbright shift and were scaled down\n",
 			100.0 * lm_byte_over / lm_byte_texels );
 	}
-
-	lm_byte_texels = 0;
-	lm_byte_over = 0;
 
 	R_Z_Free( image );
 
@@ -3054,12 +3077,59 @@ static void R_LoadLightGrid( const lump_t *l, world_t &worldData ) {
 		}
 	}
 
-	for ( i = 0 ; i < numGridDataElements ; i++ )
+	// AND WHAT THE SHIFT ITSELF COSTS THE GRID, SAID OUT LOUD.
+	//
+	// The line above is about the BAKE - what q3map2 could not fit into eight
+	// bits. This is about what happens to those bytes here: the same
+	// overbright multiply the lightmap gets, in the byte domain, on the numbers
+	// that light every character in the level. Nothing has ever reported it.
+	//
+	// AS A DELTA, AND THAT IS THE WHOLE OF THE ARITHMETIC WORTH READING.
+	// R_ColorShiftLightingBytes counts into file-scope totals that four
+	// different callers feed, and R_LoadSurfaces has already run by the time
+	// this does - so the raw totals here are this map's vertex colours plus
+	// this map's grid, and on the next map they would be the previous map's as
+	// well. Taking the difference across these two loops is what makes the
+	// number the grid's own.
+	//
+	// Ambient and directed apart, because they fail differently: ambient on
+	// the ceiling is a place with no shadow left in it, directed on the ceiling
+	// is a direction with no strength left to vary.
 	{
-		for(j=0;j<MAXLIGHTMAPS;j++)
+		int	amb0 = lm_byte_texels, ambOver0 = lm_byte_over;
+		int	ambCells, ambOver, dirCells, dirOver;
+
+		for ( i = 0 ; i < numGridDataElements ; i++ )
 		{
-			R_ColorShiftLightingBytes(w->lightGridData[i].ambientLight[j], w->lightGridData[i].ambientLight[j], qfalse);
-			R_ColorShiftLightingBytes(w->lightGridData[i].directLight[j], w->lightGridData[i].directLight[j], qfalse);
+			for(j=0;j<MAXLIGHTMAPS;j++)
+			{
+				R_ColorShiftLightingBytes(w->lightGridData[i].ambientLight[j], w->lightGridData[i].ambientLight[j], qfalse);
+			}
+		}
+
+		ambCells = lm_byte_texels - amb0;
+		ambOver = lm_byte_over - ambOver0;
+
+		for ( i = 0 ; i < numGridDataElements ; i++ )
+		{
+			for(j=0;j<MAXLIGHTMAPS;j++)
+			{
+				R_ColorShiftLightingBytes(w->lightGridData[i].directLight[j], w->lightGridData[i].directLight[j], qfalse);
+			}
+		}
+
+		dirCells = lm_byte_texels - amb0 - ambCells;
+		dirOver = lm_byte_over - ambOver0 - ambOver;
+
+		if ( ambCells > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i ambient cell(s), %.1f%% did not "
+				"fit the overbright shift and were scaled down\n",
+				ambCells, 100.0 * ambOver / ambCells );
+		}
+		if ( dirCells > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "lightgrid shift: %i directed cell(s), %.1f%% did not "
+				"fit the overbright shift and were scaled down\n",
+				dirCells, 100.0 * dirOver / dirCells );
 		}
 	}
 }

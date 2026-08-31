@@ -9038,6 +9038,36 @@ forbid 'were dropped and will not run'
 # one that branch now prints.
 forbid 'the grid is being discarded'
 
+# THE GRID'S OWN SHIFT, AND WHY IT IS A DIFFERENCE AND NOT A TOTAL.
+#
+# R_ColorShiftLightingBytes counts every texel it scales into two file-scope
+# totals, and four places call it: the lightmap's byte path, the vertex colours
+# of every surface, the two patch loaders, and every cell of the light grid.
+# R_LoadSurfaces has already run by the time the grid is shifted, so the raw
+# totals at that point are this map's vertex colours PLUS this map's grid - and
+# on the second map they would carry the first map's as well, because the
+# counters used to be cleared at the bottom of R_LoadLightmaps, which is the
+# middle of the load and not the end of it.
+#
+# So the grid reports the DIFFERENCE across its own two loops, and this is the
+# check on that: the fixture's grid has four samples, the two lines have to say
+# four apiece, and they have to say four on EVERY map this run loads. A total
+# instead of a difference says something larger, and says something larger
+# again on the second map.
+grid_shift=$( grep -c 'lightgrid shift:' "$RUN/run.log" || true )
+grid_four=$( grep -c 'lightgrid shift: 4 ' "$RUN/run.log" || true )
+echo "  the grid says what its own shift cost: $grid_shift line(s), $grid_four of them four cells"
+if [ "$grid_shift" -lt 2 ]; then
+    report "the light grid did not report its own overbright shift: \
+$grid_shift 'lightgrid shift:' line(s), and every map with a grid owes two"
+fi
+if [ "$grid_four" != "$grid_shift" ]; then
+    report "the light grid reported $grid_four line(s) of four cells out of \
+$grid_shift - the fixture's grid has four samples and every one of those lines \
+has to be its own, so a line with any other number is the shared counters \
+being read as a total instead of as a difference"
+fi
+
 # There is one renderer and it is inside the engine, so this is a check that it
 # started rather than a check on which one started.
 if ! grep -q -- 'renderer: rd-vulkan, built in' "$RUN/run.log"; then
