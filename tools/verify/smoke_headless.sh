@@ -6258,6 +6258,38 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # Yaw outside, the setting inside: the pair being compared is then two
         # frames with the model in the same place, which is what a mean over a
         # box is entitled to assume.
+
+        # AND A WAIT BEFORE THE FIRST FORWARDED COMMAND, which is not padding.
+        #
+        # MEASURED, in a run directory kept with JKX_SMOKE_KEEP_RUN=1:
+        #
+        #     ------- Game Initialization -------
+        #     gamename: JKX: 979c2a5
+        #     -----------------------------------
+        #     execing jkx_sun.cfg
+        #     Unknown command "setviewpos"
+        #     ----- R_Init -----
+        #
+        # The exec lands BETWEEN the game module coming up and the renderer
+        # starting. There is no cgame yet, no renderer, and no first snapshot -
+        # so this is not a race with registration, it is a command issued
+        # before the client exists at all. What puts it there is +exec sharing
+        # one command-line element with +map: the console buffer runs straight
+        # through to the first wait.
+        #
+        # ONE occurrence in the whole run, and the run was GREEN, because
+        # setviewpos subtracts 25 for eye height - so the requested 0 0 -15 is
+        # exactly the spawn point and the first yaw is the spawn yaw. Nothing
+        # moved, and nothing in the frame said so.
+        #
+        # The mechanism named in the lost series was different and wrong -
+        # "cgame has not registered its forwarded commands yet". The string is
+        # printed in exactly one place in the tree, cl_main.cpp, inside
+        # CL_ForwardCommandToServer, and registration does not enter into it:
+        # both a registered cgame name and an unregistered one arrive at the
+        # same `cls.state != CA_ACTIVE`.
+        echo "wait 60"
+
         for yaw in 90 270; do
             echo "setviewpos 0 0 -15 $yaw"
             echo "wait 20"
@@ -9029,6 +9061,27 @@ fi
 # the map until the kill. Two hours went into looking for a hang in the weather
 # code, which had only been the thing that pushed the count over the line.
 forbid 'were dropped and will not run'
+
+# A COMMAND THIS STAND ISSUED AND NOTHING EXECUTED, in either of the two shapes
+# the tree can print it.
+#
+# Every lane drives the engine from +commands and from cfg files it writes
+# itself, so a name that nothing answers is a step of the lane that did not
+# happen - and the lane goes on to judge frames that were never taken under the
+# conditions it thinks it set. jkx_sun.cfg was in exactly that state and was
+# green for weeks: its first setviewpos landed before the client existed, and it
+# passed because the position it asked for happened to be the spawn point.
+#
+# TWO SHAPES, AND THE FIRST VERSION OF THIS CAUGHT ONE:
+#
+#   client, cl_main.cpp        Unknown command "x"      quoted
+#   game module, g_cmds.cpp    Unknown command x        not quoted
+#
+# So the text stops before the quote. Today the second shape is protection
+# rather than an open defect - the game module answers all 45 names in gcmds[]
+# for Academy and all 33 for Outcast, measured - but the cost of covering it is
+# this one character.
+forbid 'Unknown command '
 
 # The map's light grid has to actually load. Both of its lumps used to be empty
 # in the generated map, which fails the size check in R_LoadLightGridArray and
