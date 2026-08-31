@@ -506,6 +506,29 @@ static inline int ClusterAssign( const clusterLight_t *lights, int numLights,
 // that is the thing to check before raising it - hence the clamp below rather
 // than a shift by thirty-two, which is undefined and in practice shifts by
 // nought, so light thirty-three would silently become light one.
+
+// AND THE SENTENCE ABOVE, SAID BY THE COMPILER INSTEAD OF BY A COMMENT.
+//
+// A comment in this file is read by somebody who is already looking at this
+// file. The person who raises MAX_DLIGHTS is looking at tr_types.h, three
+// directories away, and has no reason to come here at all - so the comment is
+// addressed to everybody except the one reader it is for.
+//
+// GUARDED, because this header deliberately has nothing of the renderer in it
+// and does not include tr_types.h: tests/cluster_test.cpp compiles it on its
+// own with no engine behind it, and that is the property that lets the
+// arithmetic be tested at all. Where the header is used for real - tr_backend.cpp
+// includes tr_local.h first - MAX_DLIGHTS is defined and the assertion is live.
+//
+// SEEN TO FAIL: changed to <= 16 for one build, and the build stopped with this
+// text. Without that, "it compiled" would only have meant the guard was never
+// true.
+#ifdef MAX_DLIGHTS
+static_assert( MAX_DLIGHTS <= 32,
+	"one uint32 per cluster holds one bit per light; MAX_DLIGHTS no longer "
+	"fits in a word, so ClusterAssignMask and the shader's mask both need a "
+	"wider type before this can be raised" );
+#endif
 static inline void ClusterAssignMask( const clusterLight_t *lights, int numLights,
 	int tilesX, int tilesY, int slices,
 	float zNear, float zFar, float halfX, float halfY,
