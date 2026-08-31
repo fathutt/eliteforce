@@ -441,6 +441,15 @@ jobs:
             "./$t"
           done
 
+      # The ambient set reader's tokeniser. The claim is that one file reads
+      # the same whatever its line endings are, and that every byte of a
+      # mutated file lands in exactly one token, once, in order.
+      - name: the ambient set tokeniser
+        run: |
+          g++ -std=c++20 -Wall -Wextra -Werror -fsanitize=address,undefined \
+              -fno-sanitize-recover=all -o amb_parse_test tests/amb_parse_test.cpp
+          ./amb_parse_test
+
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \

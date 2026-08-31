@@ -920,6 +920,22 @@ stage_tests_cxx() {
         "$ROOT/tests/inside_quotes_test.cpp" || return 1
     "$out/inside_quotes_test" || return 1
 
+    # THE AMBIENT SET READER'S TOKENISER, and the claim that matters is not a
+    # bound: the same file in every form of line ending is taken apart
+    # identically. sscanf's %s does not stop at the end of a line, so on a file
+    # with LF endings the subWaves list never ended - five keywords and two
+    # numbers were registered as sounds, every setting after it silently kept
+    # its default, and the read ran three bytes past the end. On CRLF it did
+    # not. Raven authored on Windows.
+    #
+    # On mutated files the claim is CONSERVATION, not "does it still parse": a
+    # tokeniser that returns one empty string parses everything.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/amb_parse_test" \
+        "$ROOT/tests/amb_parse_test.cpp" || return 1
+    "$out/amb_parse_test" || return 1
+
     # The Outcast-to-Academy bone remap and, more to the point, the decision
     # about when to apply it. Neither half shows up in a frame until a character
     # is already folded up, and the bench draws no Outcast model at all.
