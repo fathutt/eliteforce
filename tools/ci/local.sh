@@ -497,6 +497,12 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_strings.py" "$ROOT" &&
+
+    # The four .dat loaders, where a bound written as a number guarded nothing
+    # twelve times and guarded by coincidence thirty-six times. Its own file
+    # rather than a fifth family in check_strings.py: that one is a ratchet
+    # over the whole tree and this is an absolute rule over four files.
+    python3 "$ROOT/tools/ci/check_dat_bounds.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&

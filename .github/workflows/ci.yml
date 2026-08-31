@@ -65,6 +65,13 @@ jobs:
       - name: String functions with no destination size
         run: python3 tools/ci/check_strings.py .
 
+      # WEAPONS.DAT and ITEMS.DAT are parsed into fixed arrays by four loaders
+      # that used to name the array's size as a literal, in a different file
+      # from the declaration. Thirty-six of those were right by coincidence and
+      # twelve guarded nothing at all while printing that they had.
+      - name: The .dat loaders bound by sizeof, not by a number
+        run: python3 tools/ci/check_dat_bounds.py .
+
       - name: One setting, one name
         run: python3 tools/ci/check_cvars.py .
 
