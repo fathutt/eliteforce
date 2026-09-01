@@ -1819,6 +1819,13 @@ void		vk_destroy_shader_modules( void );
 // command
 VkCommandBuffer vk_begin_command_buffer( void );
 void		vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location );
+
+// What the one-shot path cost since the last time it was reported. See the note
+// in vk_cmd.cpp: RG-08 is a guess until these are numbers.
+extern int	vk_one_shot_count;
+extern int	vk_one_shot_wait_ms;
+extern int	vk_one_shot_worst_ms;
+extern const char *vk_one_shot_worst_where;
 void		vk_create_command_pool( void );
 void		vk_create_command_buffer( void );
 void		vk_submit_image_barrier( VkCommandBuffer cb, const VkImageMemoryBarrier2 *barrier );

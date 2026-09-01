@@ -94,8 +94,32 @@ VkCommandBuffer vk_begin_command_buffer( void )
     return command_buffer;
 }
 
+/*
+WHAT THE ONE-SHOT PATH COSTS, MEASURED RATHER THAN ASSUMED.
+
+RG-08 says removing the vkQueueWaitIdle below "will noticeably speed up map
+loading". That is a reasonable guess written down two weeks ago and it is still
+a guess: nobody has counted the submissions or timed the waits. The frame
+profiler measures frames, and this happens between them.
+
+So the number comes first. Every one-shot submission is counted and every wait
+is timed, and RE_EndRegistration prints the pair once per load and clears it. If
+it says four milliseconds over eleven submissions, RG-08 is not worth the
+synchronisation it would need; if it says two seconds over six hundred, it is
+the first thing to do.
+
+Counting is two integers and one Sys_Milliseconds around a call that already
+blocks, so the measurement cannot be what makes it slow.
+*/
+int	vk_one_shot_count;
+int	vk_one_shot_wait_ms;
+int	vk_one_shot_worst_ms;
+const char *vk_one_shot_worst_where;
+
 void vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location )
 {
+	int wait_started, waited;
+
 	const VkPipelineStageFlags wait_dst_stage_mask = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
 	VkSemaphore waits;
     VkSubmitInfo submit_info;
@@ -127,7 +151,16 @@ void vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location
 
     VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, VK_NULL_HANDLE ) );
 
+	wait_started = Sys_Milliseconds();
 	VK_CHECK( vkQueueWaitIdle( vk.queue ) );
+	waited = Sys_Milliseconds() - wait_started;
+
+	vk_one_shot_count++;
+	vk_one_shot_wait_ms += waited;
+	if ( waited > vk_one_shot_worst_ms ) {
+		vk_one_shot_worst_ms = waited;
+		vk_one_shot_worst_where = location;
+	}
 
     vkFreeCommandBuffers(vk.device, vk.command_pool, 1, cmdbuf);
 }

@@ -2507,6 +2507,25 @@ Touch all images to make sure they are resident
 void RE_EndRegistration( void ) {
 	vk_wait_idle();
 
+	// WHAT THE ONE-SHOT COMMAND BUFFERS COST THIS LOAD - RG-08's evidence.
+	//
+	// Every vk_end_command_buffer submits on its own and then blocks the whole
+	// queue until it is done, because the command buffer is freed immediately
+	// afterwards and nothing else tracks it. Attachments, cubemaps, vertex
+	// buffers, generated normal maps and any texture too large for the staging
+	// buffer all go that way. How much that costs has never been counted, and
+	// the decision to replace it should be made on the count.
+	if ( vk_one_shot_count > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "one-shot submits: %i, waited %i ms, worst %i ms in %s\n",
+			vk_one_shot_count, vk_one_shot_wait_ms, vk_one_shot_worst_ms,
+			vk_one_shot_worst_where ? vk_one_shot_worst_where : "?" );
+
+		vk_one_shot_count = 0;
+		vk_one_shot_wait_ms = 0;
+		vk_one_shot_worst_ms = 0;
+		vk_one_shot_worst_where = NULL;
+	}
+
 	// command buffer is not in recording state at this stage
 	// so we can't issue RB_ShowImages() here.
 	// moved to RB_SwapBuffers
