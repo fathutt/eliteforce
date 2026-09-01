@@ -1319,21 +1319,53 @@ extern cvar_t	*broadsword_dircap;
 
 //#define flrand	Q_flrand
 
-static mdxaBone_t*		ragBasepose[MAX_BONES_RAG];
-static mdxaBone_t*		ragBaseposeInv[MAX_BONES_RAG];
-static mdxaBone_t		ragBones[MAX_BONES_RAG];
-static SRagEffector		ragEffectors[MAX_BONES_RAG];
-static boneInfo_t		*ragBoneData[MAX_BONES_RAG];
-static int				tempDependents[MAX_BONES_RAG];
-static int				ragBlistIndex[MAX_BONES_RAG];
-static int				numRags;
-static vec3_t			ragBoneMins;
-static vec3_t			ragBoneMaxs;
-static vec3_t			ragBoneCM;
-static bool				haveDesiredPelvisOffset=false;
-static vec3_t			desiredPelvisOffset; // this is for the root
-static float			ragOriginChange=0.0f;
-static vec3_t			ragOriginChangeDir;
+// THE RAGDOLL'S WORKING STATE, IN ONE OBJECT INSTEAD OF SEVENTEEN GLOBALS.
+//
+// It was seventeen file statics, and the coding standard forbids exactly that
+// for exactly this reason: while the solver's state is file scope, two ragdolls
+// cannot be solved at once - not on two threads, and not even on one thread if
+// the call chains ever interleave. Nothing interleaves them today; nothing
+// wrote that invariant down either, and it is what blocks the bone stage from
+// going anywhere near a job system.
+//
+// THIS COMMIT MOVES NOTHING. One global with a longer name is still one global,
+// and the behaviour is identical by construction. What it buys is that the next
+// step - handing the solver its own instance - is a parameter rather than an
+// archaeology exercise, and that the question "is any of this carried between
+// calls" can be asked of one object.
+//
+// Every reference below reads g2RagWork.<the old name>, and nothing else in the
+// file changed - which is checkable rather than asserted: delete the struct and
+// the instance, strike out every "g2RagWork.", and what is left is the file that
+// was here before, byte for byte. That is the check the commit message quotes.
+struct g2RagWork_t
+{
+	mdxaBone_t*		ragBasepose[MAX_BONES_RAG];
+	mdxaBone_t*		ragBaseposeInv[MAX_BONES_RAG];
+	mdxaBone_t		ragBones[MAX_BONES_RAG];
+	SRagEffector	ragEffectors[MAX_BONES_RAG];
+	boneInfo_t		*ragBoneData[MAX_BONES_RAG];
+	int				tempDependents[MAX_BONES_RAG];
+	int				ragBlistIndex[MAX_BONES_RAG];
+	int				numRags;
+	vec3_t			ragBoneMins;
+	vec3_t			ragBoneMaxs;
+	vec3_t			ragBoneCM;
+	bool			haveDesiredPelvisOffset = false;
+	vec3_t			desiredPelvisOffset;	// this is for the root
+	float			ragOriginChange = 0.0f;
+	vec3_t			ragOriginChangeDir;
+
+	// The solver's idea of how settled the doll is. Not scratch: G2_RagSetState
+	// writes it and G2_RagDoll reads it in the same chain.
+	int				ragState;
+
+	// once we get the dependents precomputed this can be local
+	std::vector<boneInfo_t *>	rag;
+};
+
+static g2RagWork_t		g2RagWork;
+
 //debug
 
 enum ERagState
@@ -1342,9 +1374,6 @@ enum ERagState
 	ERS_SETTLING,
 	ERS_SETTLED
 };
-static int				ragState;
-
-static std::vector<boneInfo_t *>		rag;  // once we get the dependents precomputed this can be local
 
 
 static void G2_Generate_MatrixRag(
@@ -1591,12 +1620,12 @@ const mdxaHeader_t *G2_GetModA(CGhoul2Info &ghoul2);
 
 static void G2_RagDollMatchPosition()
 {
-	haveDesiredPelvisOffset=false;
+	g2RagWork.haveDesiredPelvisOffset=false;
 	int i;
-	for (i=0;i<numRags;i++)
+	for (i=0;i<g2RagWork.numRags;i++)
 	{
-		boneInfo_t &bone=*ragBoneData[i];
-		SRagEffector &e=ragEffectors[i];
+		boneInfo_t &bone=*g2RagWork.ragBoneData[i];
+		SRagEffector &e=g2RagWork.ragEffectors[i];
 
 		vec3_t &desiredPos=e.desiredOrigin; // we will save this
 
@@ -1604,8 +1633,8 @@ static void G2_RagDollMatchPosition()
 		{
 			// just move to quake origin
 			VectorCopy(bone.originalOrigin,desiredPos);
-			VectorSubtract(desiredPos,e.currentOrigin,desiredPelvisOffset); // last arg is dest
-			haveDesiredPelvisOffset=true;
+			VectorSubtract(desiredPos,e.currentOrigin,g2RagWork.desiredPelvisOffset); // last arg is dest
+			g2RagWork.haveDesiredPelvisOffset=true;
 			VectorCopy(e.currentOrigin,bone.lastPosition); // last arg is dest
 			continue;
 		}
@@ -2191,8 +2220,8 @@ void G2_SetRagDollBullet(CGhoul2Info &ghoul2,const vec3_t rayStart,const vec3_t 
 
 static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,const vec3_t origin,bool &resetOrigin)
 {
-	ragOriginChange=DistanceSquared(origin,bone.extraVec1);
-	VectorSubtract(origin,bone.extraVec1,ragOriginChangeDir);
+	g2RagWork.ragOriginChange=DistanceSquared(origin,bone.extraVec1);
+	VectorSubtract(origin,bone.extraVec1,g2RagWork.ragOriginChangeDir);
 
 	float decay=1.0f;
 
@@ -2201,11 +2230,11 @@ static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,c
 
 	if (ghoul2.mFlags & GHOUL2_RAG_FORCESOLVE)
 	{
-		ragState=ERS_DYNAMIC;
+		g2RagWork.ragState=ERS_DYNAMIC;
 		if (frameNum>bone.firstCollisionTime+dynamicTime)
 		{
 			VectorCopy(origin,bone.extraVec1);
-			if (ragOriginChange>15.0f)
+			if (g2RagWork.ragOriginChange>15.0f)
 			{ //if we moved, or if this bone is still in solid
 				bone.firstCollisionTime=frameNum;
 			}
@@ -2214,17 +2243,17 @@ static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,c
 				// settle out
 				bone.firstCollisionTime=0;
 				bone.restTime=frameNum;
-				ragState=ERS_SETTLING;
+				g2RagWork.ragState=ERS_SETTLING;
 			}
 		}
 	}
 	else if (bone.firstCollisionTime>0)
 	{
-		ragState=ERS_DYNAMIC;
+		g2RagWork.ragState=ERS_DYNAMIC;
 		if (frameNum>bone.firstCollisionTime+dynamicTime)
 		{
 			VectorCopy(origin,bone.extraVec1);
-			if (ragOriginChange>15.0f)
+			if (g2RagWork.ragOriginChange>15.0f)
 			{ //if we moved, or if this bone is still in solid
 				bone.firstCollisionTime=frameNum;
 			}
@@ -2233,7 +2262,7 @@ static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,c
 				// settle out
 				bone.firstCollisionTime=0;
 				bone.restTime=frameNum;
-				ragState=ERS_SETTLING;
+				g2RagWork.ragState=ERS_SETTLING;
 			}
 		}
 //decay=0.0f;
@@ -2251,11 +2280,11 @@ static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,c
 		}
 		float	magicFactor8=1.0f; // Power for decay
 		decay=pow(decay,magicFactor8);
-		ragState=ERS_SETTLING;
+		g2RagWork.ragState=ERS_SETTLING;
 		if (frameNum>bone.restTime+settleTime)
 		{
 			VectorCopy(origin,bone.extraVec1);
-			if (ragOriginChange>15.0f)
+			if (g2RagWork.ragOriginChange>15.0f)
 			{
 				bone.restTime=frameNum;
 			}
@@ -2263,7 +2292,7 @@ static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,c
 			{
 				// stop
 				bone.restTime=0;
-				ragState=ERS_SETTLED;
+				g2RagWork.ragState=ERS_SETTLED;
 			}
 		}
 //decay=0.0f;
@@ -2273,16 +2302,16 @@ static float G2_RagSetState(CGhoul2Info &ghoul2, boneInfo_t &bone,int frameNum,c
 		if (bone.RagFlags & RAG_PCJ_IK_CONTROLLED)
 		{
 			bone.firstCollisionTime=frameNum;
-			ragState=ERS_DYNAMIC;
+			g2RagWork.ragState=ERS_DYNAMIC;
 		}
-		else if (ragOriginChange>15.0f)
+		else if (g2RagWork.ragOriginChange>15.0f)
 		{
 			bone.firstCollisionTime=frameNum;
-			ragState=ERS_DYNAMIC;
+			g2RagWork.ragState=ERS_DYNAMIC;
 		}
 		else
 		{
-			ragState=ERS_SETTLED;
+			g2RagWork.ragState=ERS_SETTLED;
 		}
 		decay=0.0f;
 	}
@@ -2300,7 +2329,7 @@ static bool G2_RagDollSetup(CGhoul2Info &ghoul2,int frameNum,bool resetOrigin,co
 
 	assert(ghoul2.mFileName[0]);
 	boneInfo_v &blist = ghoul2.mBlist;
-	rag.clear();
+	g2RagWork.rag.clear();
 	//int numRendered=0;
 	//int numNotRendered=0;
 	//int pelvisAt=-1;
@@ -2365,12 +2394,12 @@ static bool G2_RagDollSetup(CGhoul2Info &ghoul2,int frameNum,bool resetOrigin,co
 //Com_OPrintf("Deleted Effector %d\n",i);
 //					continue;
 				}
-				if ((int)rag.size()<bone.boneNumber+1)
+				if ((int)g2RagWork.rag.size()<bone.boneNumber+1)
 				{
-					rag.resize(bone.boneNumber+1,0);
+					g2RagWork.rag.resize(bone.boneNumber+1,0);
 				}
-				rag[bone.boneNumber]=&bone;
-				ragBlistIndex[bone.boneNumber]=i;
+				g2RagWork.rag[bone.boneNumber]=&bone;
+				g2RagWork.ragBlistIndex[bone.boneNumber]=i;
 
 				bone.lastTimeUpdated=frameNum;
 				if (resetOrigin)
@@ -2380,27 +2409,27 @@ static bool G2_RagDollSetup(CGhoul2Info &ghoul2,int frameNum,bool resetOrigin,co
 			}
 		}
 	}
-	numRags=0;
+	g2RagWork.numRags=0;
 	//int ragStartTime=0;
-	for(size_t i=0; i<rag.size(); i++)
+	for(size_t i=0; i<g2RagWork.rag.size(); i++)
 	{
-		if (rag[i])
+		if (g2RagWork.rag[i])
 		{
-			boneInfo_t &bone=*rag[i];
+			boneInfo_t &bone=*g2RagWork.rag[i];
 			assert(bone.boneNumber>=0);
-			assert(numRags<MAX_BONES_RAG);
+			assert(g2RagWork.numRags<MAX_BONES_RAG);
 
 			//ragStartTime=bone.ragStartTime;
 
-			bone.ragIndex=numRags;
-			ragBoneData[numRags]=&bone;
-			ragEffectors[numRags].radius=bone.radius;
-			ragEffectors[numRags].weight=bone.weight;
+			bone.ragIndex=g2RagWork.numRags;
+			g2RagWork.ragBoneData[g2RagWork.numRags]=&bone;
+			g2RagWork.ragEffectors[g2RagWork.numRags].radius=bone.radius;
+			g2RagWork.ragEffectors[g2RagWork.numRags].weight=bone.weight;
 			G2_GetBoneBasepose(ghoul2,bone.boneNumber,bone.basepose,bone.baseposeInv);
-			numRags++;
+			g2RagWork.numRags++;
 		}
 	}
-	if (!numRags)
+	if (!g2RagWork.numRags)
 	{
 		return false;
 	}
@@ -2447,7 +2476,7 @@ static void G2_RagDoll(CGhoul2Info_v &ghoul2V,int g2Index,CRagDollUpdateParams *
 				// check for state transitions
 				decay=G2_RagSetState(ghoul2,bone,frameNum,dPos,resetOrigin); // set the current state
 
-				if (ragState==ERS_SETTLED)
+				if (g2RagWork.ragState==ERS_SETTLED)
 				{
 					params->RagDollSettled();
 					return;
@@ -2461,9 +2490,9 @@ static void G2_RagDoll(CGhoul2Info_v &ghoul2V,int g2Index,CRagDollUpdateParams *
 		}
 	}
 	//int iters=(ragState==ERS_DYNAMIC)?2:1;
-	int iters=(ragState==ERS_DYNAMIC)?4:2;
+	int iters=(g2RagWork.ragState==ERS_DYNAMIC)?4:2;
 	//bool kicked=false;
-	if (ragOriginChangeDir[2]<-100.0f)
+	if (g2RagWork.ragOriginChangeDir[2]<-100.0f)
 	{
 		//kicked=true;
 		//iters*=8;
@@ -2541,10 +2570,10 @@ static void G2_RagDollCurrentPosition(CGhoul2Info_v &ghoul2V,int g2Index,int fra
 
 	float totalWt=0.0f;
 	int i;
-	for (i=0;i<numRags;i++)
+	for (i=0;i<g2RagWork.numRags;i++)
 	{
-		boneInfo_t &bone=*ragBoneData[i];
-		G2_GetBoneMatrixLow(ghoul2,bone.boneNumber,scale,ragBones[i],ragBasepose[i],ragBaseposeInv[i]);
+		boneInfo_t &bone=*g2RagWork.ragBoneData[i];
+		G2_GetBoneMatrixLow(ghoul2,bone.boneNumber,scale,g2RagWork.ragBones[i],g2RagWork.ragBasepose[i],g2RagWork.ragBaseposeInv[i]);
 
 #ifdef _DEBUG_BONE_NAMES
 		const char *debugBoneName = G2_Get_Bone_Name(&ghoul2, ghoul2.mBlist, bone.boneNumber);
@@ -2556,25 +2585,25 @@ static void G2_RagDollCurrentPosition(CGhoul2Info_v &ghoul2V,int g2Index,int fra
 		float cmweight=1.0f;
 		for (k=0;k<3;k++)
 		{
-			ragEffectors[i].currentOrigin[k]=ragBones[i].matrix[k][3];
-			assert( !Q_isnan(ragEffectors[i].currentOrigin[k]));
+			g2RagWork.ragEffectors[i].currentOrigin[k]=g2RagWork.ragBones[i].matrix[k][3];
+			assert( !Q_isnan(g2RagWork.ragEffectors[i].currentOrigin[k]));
 			if (!i)
 			{
 				// set mins, maxs and cm
-				ragBoneCM[k]=ragEffectors[i].currentOrigin[k]*cmweight;
-				ragBoneMaxs[k]=ragEffectors[i].currentOrigin[k];
-				ragBoneMins[k]=ragEffectors[i].currentOrigin[k];
+				g2RagWork.ragBoneCM[k]=g2RagWork.ragEffectors[i].currentOrigin[k]*cmweight;
+				g2RagWork.ragBoneMaxs[k]=g2RagWork.ragEffectors[i].currentOrigin[k];
+				g2RagWork.ragBoneMins[k]=g2RagWork.ragEffectors[i].currentOrigin[k];
 			}
 			else
 			{
-				ragBoneCM[k]+=ragEffectors[i].currentOrigin[k]*ragEffectors[i].weight;
-				if (ragEffectors[i].currentOrigin[k]>ragBoneMaxs[k])
+				g2RagWork.ragBoneCM[k]+=g2RagWork.ragEffectors[i].currentOrigin[k]*g2RagWork.ragEffectors[i].weight;
+				if (g2RagWork.ragEffectors[i].currentOrigin[k]>g2RagWork.ragBoneMaxs[k])
 				{
-					ragBoneMaxs[k]=ragEffectors[i].currentOrigin[k];
+					g2RagWork.ragBoneMaxs[k]=g2RagWork.ragEffectors[i].currentOrigin[k];
 				}
-				if (ragEffectors[i].currentOrigin[k]<ragBoneMins[k])
+				if (g2RagWork.ragEffectors[i].currentOrigin[k]<g2RagWork.ragBoneMins[k])
 				{
-					ragBoneMins[k]=ragEffectors[i].currentOrigin[k];
+					g2RagWork.ragBoneMins[k]=g2RagWork.ragEffectors[i].currentOrigin[k];
 				}
 			}
 		}
@@ -2588,13 +2617,13 @@ static void G2_RagDollCurrentPosition(CGhoul2Info_v &ghoul2V,int g2Index,int fra
 		float wtInv=1.0f/totalWt;
 		for (k=0;k<3;k++)
 		{
-			ragBoneMaxs[k]-=position[k];
-			ragBoneMins[k]-=position[k];
-			ragBoneMaxs[k]+=10.0f;
-			ragBoneMins[k]-=10.0f;
-			ragBoneCM[k]*=wtInv;
+			g2RagWork.ragBoneMaxs[k]-=position[k];
+			g2RagWork.ragBoneMins[k]-=position[k];
+			g2RagWork.ragBoneMaxs[k]+=10.0f;
+			g2RagWork.ragBoneMins[k]-=10.0f;
+			g2RagWork.ragBoneCM[k]*=wtInv;
 
-			ragBoneCM[k]=ragEffectors[0].currentOrigin[k]; // use the pelvis
+			g2RagWork.ragBoneCM[k]=g2RagWork.ragEffectors[0].currentOrigin[k]; // use the pelvis
 		}
 	}
 }
@@ -2982,10 +3011,10 @@ static bool G2_RagDollSettlePositionNumeroTrois(CGhoul2Info_v &ghoul2V, const ve
 		vectoangles(animPelvisDir, animPelvisDir);
 	}
 
-	for (i = 0; i < numRags; i++)
+	for (i = 0; i < g2RagWork.numRags; i++)
 	{
-		boneInfo_t &bone = *ragBoneData[i];
-		SRagEffector &e = ragEffectors[i];
+		boneInfo_t &bone = *g2RagWork.ragBoneData[i];
+		SRagEffector &e = g2RagWork.ragEffectors[i];
 
 		if (inAir)
 		{
@@ -2996,8 +3025,8 @@ static bool G2_RagDollSettlePositionNumeroTrois(CGhoul2Info_v &ghoul2V, const ve
 		{
 			VectorSet(goalSpot, params->position[0], params->position[1], (params->position[2]+DEFAULT_MINS_2)+((bone.radius*entScale[2])+2));
 
-			VectorSubtract(goalSpot, e.currentOrigin, desiredPelvisOffset);
-			haveDesiredPelvisOffset = true;
+			VectorSubtract(goalSpot, e.currentOrigin, g2RagWork.desiredPelvisOffset);
+			g2RagWork.haveDesiredPelvisOffset = true;
 			VectorCopy(e.currentOrigin, bone.lastPosition);
 			continue;
 		}
@@ -3073,7 +3102,7 @@ static bool G2_RagDollSettlePositionNumeroTrois(CGhoul2Info_v &ghoul2V, const ve
 
 				if (pbone.flags & BONE_ANGLES_RAGDOLL)
 				{ //has origin calculated for us already
-					VectorCopy(ragEffectors[pbone.ragIndex].currentOrigin, parentOrigin);
+					VectorCopy(g2RagWork.ragEffectors[pbone.ragIndex].currentOrigin, parentOrigin);
 					hasDaddy = true;
 				}
 			}
@@ -3358,10 +3387,10 @@ static void G2_RagDollSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int f
 
 
 	// END this is the objective function thing
-	for (i=0;i<numRags;i++)
+	for (i=0;i<g2RagWork.numRags;i++)
 	{
 		// these are used for affecting the end result
-		boneInfo_t &bone=*ragBoneData[i];
+		boneInfo_t &bone=*g2RagWork.ragBoneData[i];
 		if (!(bone.RagFlags & RAG_PCJ))
 		{
 			continue; // not an active ragdoll PCJ
@@ -3421,7 +3450,7 @@ static void G2_RagDollSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int f
 
 						*/
 
-		Inverse_Matrix(&ragBones[i], &N);  // dest 2nd arg
+		Inverse_Matrix(&g2RagWork.ragBones[i], &N);  // dest 2nd arg
 
 		int k;
 		vec3_t tAngles;
@@ -3429,19 +3458,19 @@ static void G2_RagDollSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int f
 		Create_Matrix(tAngles,&curRot);  //dest 2nd arg
 		Inverse_Matrix(&curRot,&curRotInv);  // dest 2nd arg
 
-		Multiply_3x4Matrix(&P,&ragBones[i],&curRotInv); //dest first arg
+		Multiply_3x4Matrix(&P,&g2RagWork.ragBones[i],&curRotInv); //dest first arg
 
 
 
 		if (bone.RagFlags & RAG_PCJ_MODEL_ROOT)
 		{
-			if (haveDesiredPelvisOffset)
+			if (g2RagWork.haveDesiredPelvisOffset)
 			{
 				float	magicFactor12=0.25f; // dampfactor for pelvis pos
 				float	magicFactor13=0.20f; //controls the speed of the gradient descent (pelvis pos)
 				assert( !Q_isnan(bone.ragOverrideMatrix.matrix[2][3]));
 				vec3_t deltaInEntitySpace;
-				TransformPoint(desiredPelvisOffset,deltaInEntitySpace,&N); // dest middle arg
+				TransformPoint(g2RagWork.desiredPelvisOffset,deltaInEntitySpace,&N); // dest middle arg
 				for (k=0;k<3;k++)
 				{
 					float moveTo=bone.velocityRoot[k]+deltaInEntitySpace[k]*magicFactor13;
@@ -3479,35 +3508,35 @@ static void G2_RagDollSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int f
 			int allSolidCount = 0;//bone.solidCount;
 
 			// fixme precompute this
-			int numDep=G2_GetBoneDependents(ghoul2,bone.boneNumber,tempDependents,MAX_BONES_RAG);
+			int numDep=G2_GetBoneDependents(ghoul2,bone.boneNumber,g2RagWork.tempDependents,MAX_BONES_RAG);
 			int j;
 			int numRagDep=0;
 			for (j=0;j<numDep;j++)
 			{
 				//fixme why do this for the special roots?
-				if (!(tempDependents[j]<(int)rag.size()&&rag[tempDependents[j]]))
+				if (!(g2RagWork.tempDependents[j]<(int)g2RagWork.rag.size()&&g2RagWork.rag[g2RagWork.tempDependents[j]]))
 				{
 					continue;
 				}
-				int depIndex=rag[tempDependents[j]]->ragIndex;
+				int depIndex=g2RagWork.rag[g2RagWork.tempDependents[j]]->ragIndex;
 				assert(depIndex>i); // these are supposed to be topologically sorted
-				assert(ragBoneData[depIndex]);
-				boneInfo_t &depBone=*ragBoneData[depIndex];
+				assert(g2RagWork.ragBoneData[depIndex]);
+				boneInfo_t &depBone=*g2RagWork.ragBoneData[depIndex];
 				if (depBone.RagFlags & RAG_EFFECTOR)						// rag doll effector
 				{
 					// this is a dependent of me, and also a rag
 					numRagDep++;
 					for (k=0;k<3;k++)
 					{
-						Multiply_3x4Matrix(&Enew[k],&Gs[k],&ragBones[depIndex]); //dest first arg
+						Multiply_3x4Matrix(&Enew[k],&Gs[k],&g2RagWork.ragBones[depIndex]); //dest first arg
 						vec3_t tPosition;
 						tPosition[0]=Enew[k].matrix[0][3];
 						tPosition[1]=Enew[k].matrix[1][3];
 						tPosition[2]=Enew[k].matrix[2][3];
 
 						vec3_t change;
-						VectorSubtract(tPosition,ragEffectors[depIndex].currentOrigin,change); // dest is last arg
-						float goodness=DotProduct(change,ragEffectors[depIndex].desiredDirection);
+						VectorSubtract(tPosition,g2RagWork.ragEffectors[depIndex].currentOrigin,change); // dest is last arg
+						float goodness=DotProduct(change,g2RagWork.ragEffectors[depIndex].desiredDirection);
 						assert( !Q_isnan(goodness));
 						goodness*=depBone.weight;
 						delAngles[k]+=goodness; // keep bigger stuff more out of wall or something
@@ -3547,7 +3576,7 @@ static void G2_RagDollSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int f
 
 			float fac=decay*recip*magicFactor1;
 			assert(fac>=0.0f);
-			if (ragState==ERS_DYNAMIC)
+			if (g2RagWork.ragState==ERS_DYNAMIC)
 			{
 				magicFactor9=.85f; // we don't want this swinging radically, make the whole thing kindof unstable
 			}
@@ -3614,7 +3643,7 @@ static void G2_RagDollSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int f
 			Multiply_3x4Matrix(&bone.ragOverrideMatrix,bone.basepose, &temp2);
 			assert( !Q_isnan(bone.ragOverrideMatrix.matrix[2][3]));
 		}
-		G2_Generate_MatrixRag(blist,ragBlistIndex[bone.boneNumber]);
+		G2_Generate_MatrixRag(blist,g2RagWork.ragBlistIndex[bone.boneNumber]);
 	}
 }
 
@@ -3624,10 +3653,10 @@ static void G2_IKReposition(const vec3_t currentOrg,CRagDollUpdateParams *params
 
 	assert(params);
 
-	for (i=0;i<numRags;i++)
+	for (i=0;i<g2RagWork.numRags;i++)
 	{
-		boneInfo_t &bone=*ragBoneData[i];
-		SRagEffector &e=ragEffectors[i];
+		boneInfo_t &bone=*g2RagWork.ragBoneData[i];
+		SRagEffector &e=g2RagWork.ragEffectors[i];
 
 		if (!(bone.RagFlags & RAG_EFFECTOR))
 		{
@@ -3677,10 +3706,10 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 	boneInfo_v &blist = ghoul2.mBlist;
 
 	// END this is the objective function thing
-	for (i = 0; i < numRags; i++)
+	for (i = 0; i < g2RagWork.numRags; i++)
 	{
 		// these are used for affecting the end result
-		boneInfo_t &bone = *ragBoneData[i];
+		boneInfo_t &bone = *g2RagWork.ragBoneData[i];
 
 		if (bone.RagFlags & RAG_PCJ_MODEL_ROOT)
 		{
@@ -3692,7 +3721,7 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 			continue;
 		}
 
-		Inverse_Matrix(&ragBones[i], &N);  // dest 2nd arg
+		Inverse_Matrix(&g2RagWork.ragBones[i], &N);  // dest 2nd arg
 
 		int k;
 		vec3_t tAngles;
@@ -3700,7 +3729,7 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 		Create_Matrix(tAngles, &curRot);  //dest 2nd arg
 		Inverse_Matrix(&curRot, &curRotInv);  // dest 2nd arg
 
-		Multiply_3x4Matrix(&P, &ragBones[i], &curRotInv); //dest first arg
+		Multiply_3x4Matrix(&P, &g2RagWork.ragBones[i], &curRotInv); //dest first arg
 
 
 		vec3_t delAngles;
@@ -3716,22 +3745,22 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 		}
 
 		// fixme precompute this
-		int numDep=G2_GetBoneDependents(ghoul2,bone.boneNumber,tempDependents,MAX_BONES_RAG);
+		int numDep=G2_GetBoneDependents(ghoul2,bone.boneNumber,g2RagWork.tempDependents,MAX_BONES_RAG);
 		int j;
 		//int numRagDep=0;
 		for (j=0;j<numDep;j++)
 		{
 			//fixme why do this for the special roots?
-			if (!(tempDependents[j]<(int)rag.size()&&rag[tempDependents[j]]))
+			if (!(g2RagWork.tempDependents[j]<(int)g2RagWork.rag.size()&&g2RagWork.rag[g2RagWork.tempDependents[j]]))
 			{
 				continue;
 			}
-			int depIndex=rag[tempDependents[j]]->ragIndex;
-			if (!ragBoneData[depIndex])
+			int depIndex=g2RagWork.rag[g2RagWork.tempDependents[j]]->ragIndex;
+			if (!g2RagWork.ragBoneData[depIndex])
 			{
 				continue;
 			}
-			boneInfo_t &depBone=*ragBoneData[depIndex];
+			boneInfo_t &depBone=*g2RagWork.ragBoneData[depIndex];
 
 			if (depBone.RagFlags & RAG_EFFECTOR)
 			{
@@ -3739,15 +3768,15 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 				//numRagDep++;
 				for (k=0;k<3;k++)
 				{
-					Multiply_3x4Matrix(&Enew[k],&Gs[k],&ragBones[depIndex]); //dest first arg
+					Multiply_3x4Matrix(&Enew[k],&Gs[k],&g2RagWork.ragBones[depIndex]); //dest first arg
 					vec3_t tPosition;
 					tPosition[0]=Enew[k].matrix[0][3];
 					tPosition[1]=Enew[k].matrix[1][3];
 					tPosition[2]=Enew[k].matrix[2][3];
 
 					vec3_t change;
-					VectorSubtract(tPosition,ragEffectors[depIndex].currentOrigin,change); // dest is last arg
-					float goodness=DotProduct(change,ragEffectors[depIndex].desiredDirection);
+					VectorSubtract(tPosition,g2RagWork.ragEffectors[depIndex].currentOrigin,change); // dest is last arg
+					float goodness=DotProduct(change,g2RagWork.ragEffectors[depIndex].desiredDirection);
 					assert( !Q_isnan(goodness));
 					goodness*=depBone.weight;
 					delAngles[k]+=goodness; // keep bigger stuff more out of wall or something
@@ -3775,7 +3804,7 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 		float fac = (decay*recip*magicFactor1);
 		assert(fac >= 0.0f);
 
-		if (ragState == ERS_DYNAMIC)
+		if (g2RagWork.ragState == ERS_DYNAMIC)
 		{
 			magicFactor9 = 0.85f; // we don't want this swinging radically, make the whole thing kindof unstable
 		}
@@ -3810,7 +3839,7 @@ static void G2_IKSolve(CGhoul2Info_v &ghoul2V,int g2Index,float decay,int frameN
 		Multiply_3x4Matrix(&bone.ragOverrideMatrix, bone.basepose, &temp2);
 		assert( !Q_isnan(bone.ragOverrideMatrix.matrix[2][3]));
 
-		G2_Generate_MatrixRag(blist, ragBlistIndex[bone.boneNumber]);
+		G2_Generate_MatrixRag(blist, g2RagWork.ragBlistIndex[bone.boneNumber]);
 	}
 }
 
@@ -4145,9 +4174,9 @@ qboolean G2_IKMove(CGhoul2Info_v &ghoul2, int time, sharedIKMoveParams_t *params
 		return qfalse;
 	}
 
-	for (int i=0;i<numRags;i++)
+	for (int i=0;i<g2RagWork.numRags;i++)
 	{
-		boneInfo_t &bone=*ragBoneData[i];
+		boneInfo_t &bone=*g2RagWork.ragBoneData[i];
 
 		//if (bone.boneNumber == blist[index].boneNumber)
 		{
