@@ -1,0 +1,186 @@
+/*
+Which side of the Force each power belongs to.
+
+WHAT THIS FILE IS FOR, and it is not "the table is copied correctly". Academy
+shipped forcePowerDarkLight fully written out with NO READERS AT ALL, and with
+its three saber entries named in the wrong order - harmless only because all
+three were nought. So the risk here is not arithmetic, it is a power quietly
+getting somebody else's answer. Everything below is written by NAME for that
+reason, and the expectations are transcribed from the shipped table rather than
+derived from the list under test: a test that asks the list what the list says
+proves nothing.
+
+THREE THINGS GUARD THIS, and they are different questions:
+
+  this file                    every power's SIDE, and the shape of the whole
+                               classification (four, four and eight);
+  the compiler, anywhere       a power added to forcePowers_t and not
+                               classified does not compile - the list is counted
+                               against NUM_FORCE_POWERS in the header;
+  check_force_side.py          the NAMES and their ORDER are the same in
+                               q_shared.h, in the header, and in this file.
+
+The stand-in enum below therefore does not have to carry the real numbers, and
+it does not: nothing here reads a power's value. What it has to carry is the
+real NAMES, and that is what the gate checks.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+
+typedef enum {
+	FP_HEAL,
+	FP_LEVITATION,
+	FP_SPEED,
+	FP_PUSH,
+	FP_PULL,
+	FP_TELEPATHY,
+	FP_GRIP,
+	FP_LIGHTNING,
+	FP_SABERTHROW,
+	FP_SABER_DEFENSE,
+	FP_SABER_OFFENSE,
+	FP_RAGE,
+	FP_PROTECT,
+	FP_ABSORB,
+	FP_DRAIN,
+	FP_SEE,
+	NUM_FORCE_POWERS
+} forcePowers_t;
+
+#include "../code/qcommon/jkx_force_side.h"
+
+static int checks = 0;
+static int failures = 0;
+
+#define CHECK( cond, ... ) do { \
+	checks++; \
+	if ( !(cond) ) { \
+		failures++; \
+		printf( "FAIL %s:%d: ", __FILE__, __LINE__ ); \
+		printf( __VA_ARGS__ ); \
+		printf( "\n" ); \
+		if ( failures > 40 ) { printf( "too many failures\n" ); exit( 1 ); } \
+	} \
+} while ( 0 )
+
+static const char *sideName( int side )
+{
+	switch ( side ) {
+	case JKX_FORCE_NEUTRAL:	return "neutral";
+	case JKX_FORCE_LIGHT:	return "light";
+	case JKX_FORCE_DARK:	return "dark";
+	default:		return "NOT A SIDE";
+	}
+}
+
+/*
+The answer, transcribed by hand from games/ja/game/wp_saber.cpp:173 as shipped.
+
+Read the shipped table by its COMMENTS for the first eight and the last five;
+the three saber entries are the ones whose comments are in the wrong order, and
+all three are nought there, so nought is what they get here too - by name.
+*/
+struct expectation_t {
+	forcePowers_t	power;
+	const char	*name;
+	int		side;
+};
+
+static const expectation_t expected[] = {
+	{ FP_HEAL,          "FP_HEAL",          JKX_FORCE_LIGHT   },
+	{ FP_LEVITATION,    "FP_LEVITATION",    JKX_FORCE_NEUTRAL },
+	{ FP_SPEED,         "FP_SPEED",         JKX_FORCE_NEUTRAL },
+	{ FP_PUSH,          "FP_PUSH",          JKX_FORCE_NEUTRAL },
+	{ FP_PULL,          "FP_PULL",          JKX_FORCE_NEUTRAL },
+	{ FP_TELEPATHY,     "FP_TELEPATHY",     JKX_FORCE_LIGHT   },
+	{ FP_GRIP,          "FP_GRIP",          JKX_FORCE_DARK    },
+	{ FP_LIGHTNING,     "FP_LIGHTNING",     JKX_FORCE_DARK    },
+	{ FP_SABERTHROW,    "FP_SABERTHROW",    JKX_FORCE_NEUTRAL },
+	{ FP_SABER_DEFENSE, "FP_SABER_DEFENSE", JKX_FORCE_NEUTRAL },
+	{ FP_SABER_OFFENSE, "FP_SABER_OFFENSE", JKX_FORCE_NEUTRAL },
+	{ FP_RAGE,          "FP_RAGE",          JKX_FORCE_DARK    },
+	{ FP_PROTECT,       "FP_PROTECT",       JKX_FORCE_LIGHT   },
+	{ FP_ABSORB,        "FP_ABSORB",        JKX_FORCE_LIGHT   },
+	{ FP_DRAIN,         "FP_DRAIN",         JKX_FORCE_DARK    },
+	{ FP_SEE,           "FP_SEE",           JKX_FORCE_NEUTRAL },
+};
+
+int main( void )
+{
+	printf( "force_side_test\n" );
+
+	const int count = (int)( sizeof( expected ) / sizeof( expected[0] ) );
+	CHECK( count == (int)NUM_FORCE_POWERS,
+		"the expectations name %d power(s), the enum has %d",
+		count, (int)NUM_FORCE_POWERS );
+
+	/* ---- EVERY POWER, BY NAME ---- */
+	for ( int i = 0; i < count; i++ ) {
+		const int got = JKX_ForceSideOf( expected[i].power );
+		CHECK( got == expected[i].side,
+			"%s is %s, expected %s",
+			expected[i].name, sideName( got ), sideName( expected[i].side ) );
+	}
+
+	/* ---- AND THE SHAPE OF THE CLASSIFICATION ----
+	 *
+	 * Four, four and eight. This is here because the per-power loop above
+	 * cannot see a mutation that moves TWO powers at once in opposite
+	 * directions... it can, of course - but it can be made to pass by an
+	 * expectations table edited to match a broken header, and the counts are
+	 * a fact about Academy's design that a person reviewing such an edit
+	 * would have to break knowingly rather than by accident.
+	 */
+	int light = 0, dark = 0, neutral = 0;
+	for ( int i = 0; i < count; i++ ) {
+		switch ( JKX_ForceSideOf( expected[i].power ) ) {
+		case JKX_FORCE_LIGHT:	light++;	break;
+		case JKX_FORCE_DARK:	dark++;		break;
+		case JKX_FORCE_NEUTRAL:	neutral++;	break;
+		default:
+			CHECK( 0, "%s got %d, which is not a side",
+				expected[i].name, JKX_ForceSideOf( expected[i].power ) );
+			break;
+		}
+	}
+	CHECK( light == 4, "light powers: %d, expected 4", light );
+	CHECK( dark == 4, "dark powers: %d, expected 4", dark );
+	CHECK( neutral == 8, "neutral powers: %d, expected 8", neutral );
+
+	/* ---- THE THREE SIDES ARE THREE DIFFERENT NUMBERS ----
+	 *
+	 * Neutral has to be nought, because Academy's ps.forceSide is nought
+	 * until something sets it and "no side yet" and "neither side" are the
+	 * same state. Light and dark have to be 1 and 2, because that is what
+	 * FORCE_LIGHTSIDE and FORCE_DARKSIDE have been since 2003 and the game
+	 * writes ps.forceSide with those. The call site static_asserts the tie;
+	 * this says the numbers here are at least distinct and in that order.
+	 */
+	CHECK( JKX_FORCE_NEUTRAL == 0, "neutral is %d", JKX_FORCE_NEUTRAL );
+	CHECK( JKX_FORCE_LIGHT == 1, "light is %d", JKX_FORCE_LIGHT );
+	CHECK( JKX_FORCE_DARK == 2, "dark is %d", JKX_FORCE_DARK );
+
+	/* ---- THE SECOND READER AGREES WITH THE FIRST ---- */
+	for ( int i = 0; i < count; i++ ) {
+		const int aligned = JKX_ForceSideIsAligned( expected[i].power );
+		const int want = ( expected[i].side != JKX_FORCE_NEUTRAL );
+		CHECK( aligned == want,
+			"%s: aligned says %d, side says %s",
+			expected[i].name, aligned, sideName( expected[i].side ) );
+	}
+
+	/* ---- AND NOTHING OUTSIDE THE ENUM IS CLASSIFIED ----
+	 *
+	 * NUM_FORCE_POWERS is a marker, not a power. It reaches the switch as a
+	 * case of its own precisely so that -Wswitch stays useful, and what it
+	 * has to answer is "no side".
+	 */
+	CHECK( JKX_ForceSideOf( NUM_FORCE_POWERS ) == JKX_FORCE_NEUTRAL,
+		"the marker got a side" );
+	CHECK( JKX_ForceSideIsAligned( NUM_FORCE_POWERS ) == 0,
+		"the marker is aligned" );
+
+	printf( "force side: %d check(s), %d failure(s)\n", checks, failures );
+	return failures ? 1 : 0;
+}

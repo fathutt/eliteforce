@@ -80,6 +80,9 @@ jobs:
       - name: Every cmake in tools/ci is under the dependency lock
         run: python3 tools/ci/check_deps_lock.py .
 
+      - name: The Force powers are named the same way in three places
+        run: python3 tools/ci/check_force_side.py .
+
       - name: One setting, one name
         run: python3 tools/ci/check_cvars.py .
 

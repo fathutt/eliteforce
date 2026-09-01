@@ -573,6 +573,10 @@ stage_policy() {
     # rather than a family in another check: this one judges the bench scripts
     # themselves, not the engine.
     python3 "$ROOT/tools/ci/check_deps_lock.py" "$ROOT" &&
+
+    # The sixteen Force powers, named the same way in the enum, in the
+    # classification and in the test that compiles against a stand-in of it.
+    python3 "$ROOT/tools/ci/check_force_side.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
@@ -1117,6 +1121,18 @@ stage_tests_cxx() {
         -o "$out/force_floor_test" \
         "$ROOT/tests/force_floor_test.cpp" || return 1
     "$out/force_floor_test" || return 1
+
+    # WHICH SIDE EACH FORCE POWER IS ON - the table Academy shipped and nobody
+    # read. Its three saber entries were labelled one place out of step with the
+    # enum and cost nothing only because all three were nought, so the
+    # replacement is a list of NAMES and this asks it about every power by name.
+    # Order and completeness are somebody else's job: the compiler in a real
+    # build (-Wswitch, no default) and tools/ci/check_force_side.py.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/force_side_test" \
+        "$ROOT/tests/force_side_test.cpp" || return 1
+    "$out/force_side_test" || return 1
 
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that
