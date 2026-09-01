@@ -105,7 +105,7 @@ SUFFIXES = ("rt", "bk", "lf", "ft", "up", "dn")
 
 SIZE = 1024
 SEED = 20260901
-STARS = 8000
+STARS = 5000
 
 # THE TOTAL LIGHT A HOLE OF THE STANDARD SIZE PASSES, in linear units, summed
 # over every texel it touches - not its peak.
@@ -129,7 +129,7 @@ PSF_SIGMA = 0.58
 # was tungsten and film is film; it is one colour for every star by construction.
 LAMP_RGB = (1.0, 0.985, 0.955)
 
-# HOW MUCH A HAND VARIES FROM A MACHINE.
+# HOW MUCH A HAND VARIES FROM A MACHINE, and it only varies ONE WAY.
 #
 # The card was pricked by a person, so the holes are not identical - and the
 # light each one passes is not a free parameter beside its size. A hole is an
@@ -139,9 +139,16 @@ LAMP_RGB = (1.0, 0.985, 0.955)
 # with big dim ones and small bright ones - which no lamp behind any card can
 # produce.
 #
-# This is the half-width of the variation in the hole's RADIUS. The light
-# follows as the square.
-HAND = 0.25
+# The spread runs DOWNWARD from one, and that is the needle rather than a
+# preference: the widest hole a needle can make is the needle, and every lighter
+# touch makes a smaller one. So the standard hole is the largest, the
+# calibration of STAR_TOTAL is a calibration of the brightest star in the field,
+# and nothing can be brighter than it.
+#
+# This is how far below the needle's own gauge a hole may fall, as a fraction of
+# its radius. The light follows as the square, so 0.35 here means the smallest
+# hole passes 42 per cent of what the largest does.
+HAND = 0.35
 
 def sky_vec_for_st(axis, s, t):
     """The direction of the point at (s,t) on a box face, s and t in [-1,1]."""
@@ -178,8 +185,9 @@ def normalise(v):
 def make_catalogue(count, seed, hand):
     """Holes in the card: a direction each, and nothing else that differs.
 
-    `hand` is the only source of variation: the half-width of the spread in a
-    hole's radius. Brightness is not stored, because it is not independent - the
+    `hand` is the only source of variation: how far below the needle's own gauge
+    a hole may fall. It runs one way, because the widest hole a needle can make
+    is the needle. Brightness is not stored, because it is not independent - the
     light a hole passes goes as its area, so the renderer squares this. A card
     pricked by a person, and one lamp behind all of it.
     """
@@ -193,7 +201,7 @@ def make_catalogue(count, seed, hand):
         phi = rng.uniform(0.0, 2.0 * math.pi)
         r = math.sqrt(max(0.0, 1.0 - z * z))
         d = (r * math.cos(phi), r * math.sin(phi), z)
-        scale = 1.0 if hand <= 0.0 else 1.0 + rng.uniform(-hand, hand)
+        scale = 1.0 if hand <= 0.0 else 1.0 - rng.uniform(0.0, hand)
         out.append((d, scale))
     return out
 
@@ -369,12 +377,17 @@ def selftest():
     scales = set(round(sc, 12) for _d, sc in cat)
     check(scales == {1.0}, "holes differ with no hand variation: %s"
           % sorted(scales)[:4])
-    # And with it, they differ, within the band asked for and both ways.
+    # And with it, they differ - downward only, and by no more than asked.
     cat = make_catalogue(2000, 5, 0.2)
     sc = [x for _d, x in cat]
-    check(min(sc) < 0.95 and max(sc) > 1.05, "hand variation did nothing")
-    check(min(sc) >= 0.8 - 1e-9 and max(sc) <= 1.2 + 1e-9,
-          "hand variation left its band: %g..%g" % (min(sc), max(sc)))
+    check(min(sc) < 0.85, "hand variation did nothing (%g)" % min(sc))
+    check(max(sc) <= 1.0 + 1e-9,
+          "a hole came out wider than the needle: %g" % max(sc))
+    check(min(sc) >= 0.8 - 1e-9,
+          "hand variation left its band: %g" % min(sc))
+    # The needle itself has to still be in the field, or "the standard hole" is
+    # a calibration of something that never appears.
+    check(max(sc) > 0.995, "no hole reaches the needle's own gauge (%g)" % max(sc))
 
     # LIGHT FOLLOWS AREA, NOT RADIUS. A hole half the width passes a QUARTER of
     # the light, and the picture is what says so: two holes drawn alone, one at
