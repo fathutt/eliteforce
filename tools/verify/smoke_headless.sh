@@ -1766,9 +1766,54 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
 
         echo "set r_autoExposure 0"
         echo "wait 10"
-        # Put it back, so every shared check in this file that follows sees the
-        # picture it was written against.
-        echo "set r_toneMap 0"
+
+        # PUT BACK BY reset, NOT BY A NUMBER, AND THE NUMBER WAS WRONG.
+        #
+        # This line said `set r_toneMap 0`, under a comment saying it was
+        # putting the curve back "so every shared check in this file that
+        # follows sees the picture it was written against". The default of
+        # r_toneMap is TWO. So on this lane, and only on this lane, every shared
+        # check after this block - the crosshair, the debug view, the animated
+        # model, both seams, the dissolve and the four sky faces - measured a
+        # frame drawn with NO TONE CURVE AT ALL, and the ones that ask --light
+        # then inverted it through ACES: a curve the frame had never been
+        # through. Both halves wrong, from one line.
+        #
+        # HOW IT WAS FOUND, and it was arithmetic rather than looking. The
+        # margin ranking (tools/ci/margins.py) put
+        # tga_max_step/jkx_seam1/range/light at 95.7412 on six lanes and
+        # 508.753 on this one:
+        #
+        #     six lanes      levels 211..230   through ACES   span  95.7
+        #     smoketonemap   levels 196..248   through ACES   span 508.8
+        #     smoketonemap   levels 196..248   through Hable  span 1561.9
+        #     smoketonemap   levels 196..248   through NONE   span  98.3
+        #
+        # 98.3 against 95.7 is the same model, the same light, the same answer.
+        #
+        # reset rather than `set r_toneMap 2`: the hole was a hard-coded value
+        # that had stopped matching the default, and a second hard-coded value
+        # is that same bet placed again.
+        #
+        # AND THE TREE ALREADY KNEW THE RULE. Two other blocks say `reset
+        # r_toneMap`, and one of them says why in as many words: "And the curve,
+        # which the stepper checks above walked to nought. Every picture after
+        # this in the run is taken through it." This block was the only one that
+        # did otherwise.
+        echo "reset r_toneMap"
+        echo "wait 10"
+
+        # THE CONTROL THE BLOCK NEVER HAD, and without it the line above is a
+        # claim nobody checks. The same view as jkx_inmap, which was taken
+        # BEFORE this block from the same place: if the block has put everything
+        # back, the two frames are the same picture.
+        #
+        # Measured both ways:
+        #
+        #     reset r_toneMap    identical, 0 differences at a threshold of 1
+        #     set r_toneMap 0    905116 of 921600 pixels differ - 98.2% of the
+        #                        frame
+        echo "screenshot_tga jkx_tone_restored"
         echo "wait 10"
     } > "$RUN/base/jkx_tone.cfg"
     INMAP_STEP+=( +exec jkx_tone.cfg +wait 100 )
@@ -3097,6 +3142,14 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
         echo "screenshot_tga jkx_md3_b"
         echo "wait 10"
         echo "testmodel"
+        echo "wait 10"
+        # A THIRD FRAME, WITH NO MODEL IN IT, and it is what turns the pair
+        # above into a claim about the model rather than about the frame.
+        #
+        # See the check below: "a differs from b" passed when the model was
+        # GONE. Photographing the room without it costs one screenshot and the
+        # model was already being taken away here.
+        echo "screenshot_tga jkx_md3_none"
         echo "wait 10"
     } > "$RUN/base/jkx_md3.cfg"
 
@@ -14684,9 +14737,67 @@ fi
 # hundred pixels is a fifth of the square's area at this distance - enough that
 # a stray pixel of dithering cannot pass, little enough that the exact placement
 # does not matter.
+#
+# AND THE PAIR ALONE WAS NOT A CLAIM ABOUT THE MODEL, which is what the margin
+# ranking found. This check sat second from the top of every lane that takes
+# these frames:
+#
+#     tga_diff_where/jkx_md3_b:jkx_md3_a/count  slack 40.52  measured 66430  min 1600
+#
+# Forty bound-widths, no ceiling and no --only-inside, which makes the claim
+# "something somewhere changed". Measured on the saved frames with the check
+# exactly as it stood:
+#
+#     jkx_md3_a against jkx_md3_b                        66430   passes
+#     jkx_md3_a against jkx_inmap (the same room with
+#     NO MODEL IN IT AT ALL)                             33306   passes
+#
+# The defect it would sit through is larger than the one it was written for.
+#
+# So the model is photographed away as well, and the two halves are asserted
+# separately: each frame has to differ from the empty room, which is what says
+# the model is THERE, and the pair has to differ from each other, which is what
+# says it MOVED.
+#
+# The three numbers check each other by arithmetic on a healthy run:
+#
+#     a against none    33306
+#     b against none    33124
+#     a against b       66430   = 33306 + 33124, exactly
+#
+# The silhouettes do not overlap, so "it moved" is the SUM of the two "it is
+# drawn". 33306 is also the number the comparison against jkx_inmap gave.
+#
+# SEEN TO FAIL, two mutations, a lane run each:
+#
+#   testmodel with no arguments before frame b   b-against-none goes to 0 and
+#                                                its report is the only one -
+#                                                a-against-b reads 33306 and
+#                                                STILL PASSES. The hole is
+#                                                reproduced on demand and the
+#                                                run is red anyway.
+#   frame 1 photographed twice                   a-against-b goes to 0 and its
+#                                                report is the only one; both
+#                                                presence claims stand.
 if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
    && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_none.tga" ]; then
+    if ! python3 "$HERE/tga_diff_where.py" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_none.tga" \
+        "0.0,0.0,1.0,1.0" 1600; then
+        report "the animated model is not in its first frame at all - so the \
+pair below would be comparing two pictures of an empty room"
+    fi
+
+    if ! python3 "$HERE/tga_diff_where.py" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_none.tga" \
+        "0.0,0.0,1.0,1.0" 1600; then
+        report "the animated model is not in its second frame at all"
+    fi
+
     if ! python3 "$HERE/tga_diff_where.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" \
@@ -15344,6 +15455,28 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
                 "$TBOX" l --min 9 --max 21 --light; then
             report "the exposure did not follow the scene: the same floor is the same brightness whether the frame around it is dark or bright"
         fi
+    fi
+
+    # AND THE BLOCK PUT EVERYTHING BACK, which nothing used to ask.
+    #
+    # jkx_inmap is taken before this lane's config runs, from the same place;
+    # jkx_tone_restored is the last thing the config does. If the block has left
+    # the renderer as it found it the two are the same picture, at a threshold
+    # of one.
+    #
+    # This is the check that would have caught the defect the config's comment
+    # describes above: with `set r_toneMap 0` in place of the reset, 905116 of
+    # 921600 pixels differ - 98.2 per cent of the frame - and every shared check
+    # after the block went on measuring that frame and passing.
+    if [ ! -f "$TSHOT/jkx_tone_restored.tga" ] || [ ! -f "$TSHOT/jkx_inmap.tga" ]; then
+        report "the tone lane's restore frame was not photographed, so nothing \
+says the block put the renderer back"
+    elif ! python3 "$HERE/tga_diff_where.py" \
+            "$TSHOT/jkx_tone_restored.tga" "$TSHOT/jkx_inmap.tga" \
+            0,0,1,1 --same --threshold 1; then
+        report "the tone lane did not leave the renderer as it found it, so \
+every shared check in this file that runs after its config is measuring a \
+different picture from the one it was written against - and passing"
     fi
 fi
 
