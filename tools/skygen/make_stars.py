@@ -17,7 +17,7 @@ away the box and no seam to hide.
     make_stars.py <outdir>/<base> [--size N] [--seed N] [--stars N] [--hand F] [--check]
 
 WHAT IS IN THE TREE was made by this file with its defaults and --size 2048:
-five thousand holes, seed 20260901, hand 0.35. assets/textures/jkx/stars_*.png,
+seven thousand holes, seed 20260901, hand 0.35. assets/textures/jkx/stars_*.png,
 which a material reaches as textures/jkx/stars. Regenerating with the same
 arguments gives the same six files, byte for byte - the catalogue is seeded and
 nothing else in here is random.
@@ -111,7 +111,7 @@ SUFFIXES = ("rt", "bk", "lf", "ft", "up", "dn")
 
 SIZE = 1024
 SEED = 20260901
-STARS = 5000
+STARS = 7000
 
 # THE TOTAL LIGHT A HOLE OF THE STANDARD SIZE PASSES, in linear units, summed
 # over every texel it touches - not its peak.
