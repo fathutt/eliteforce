@@ -127,6 +127,14 @@ fails the build on one.
   way on 31 August. **Never let the project hold the only copy of work.**
 - **A check that has not been seen to fail is not a check.** Every new check
   gets a mutation run that proves it can fail.
+- **A wide bound needs a control in the same run.** `tools/ci/margins.py` ranks
+  every bounded measurement by how far it sits from its bound, in widths of the
+  bound. A wide slack is not a verdict: the `scene` lane sits at 71 and is
+  healthy, because beside it is a pair that must be identical and reads 0 at a
+  threshold of 1. A wide slack with NO such control beside it is where the dead
+  checks were: an animation check that passed with the model gone (slack 40), a
+  goggles gate that passed on a saturated box (slack 43). Both were found on the
+  first green run of the ranking, and neither was ever red.
 - **Do not stop to ask when the next task is known.** Work on.
 - Working documents live in the claude.ai project, not in this repository.
 
