@@ -105,12 +105,20 @@ SUFFIXES = ("rt", "bk", "lf", "ft", "up", "dn")
 
 SIZE = 1024
 SEED = 20260901
-STARS = 40000
+STARS = 8000
 
-# ONE HOLE, ONE LAMP. Every star is this bright, in linear light, before the
-# core saturates: above 1.0 the centre of the hole clips to white and the edge
-# of it carries the shape, which is what a backlit pinhole does through a lens.
-STAR_FLUX = 1.35
+# THE TOTAL LIGHT A HOLE OF THE STANDARD SIZE PASSES, in linear units, summed
+# over every texel it touches - not its peak.
+#
+# Total and not peak because that is the quantity the aperture controls, and
+# because the two are different questions once a hole is about the size of a
+# texel: a smaller hole puts less light through AND concentrates what is left
+# into fewer texels, and only one of those two is a property of the card.
+#
+# Set so the standard hole's middle texel lands near 226 of 255 - bright, and
+# still short of clipping, because a field where every hole clips is a field
+# where no hole can be dimmer than another.
+STAR_TOTAL = 2.0
 
 # And one needle. The disc is a small Gaussian rather than a hard circle because
 # a hard circle a texel and a half across crawls between texels as the camera
@@ -121,10 +129,19 @@ PSF_SIGMA = 0.58
 # was tungsten and film is film; it is one colour for every star by construction.
 LAMP_RGB = (1.0, 0.985, 0.955)
 
-# How much a hand varies from a machine. Nought by default: the brief is one
-# needle and one lamp. Raised, it scales both the hole and its brightness by
-# 1 +/- this.
-HAND = 0.0
+# HOW MUCH A HAND VARIES FROM A MACHINE.
+#
+# The card was pricked by a person, so the holes are not identical - and the
+# light each one passes is not a free parameter beside its size. A hole is an
+# APERTURE: what comes through it goes as its AREA, so a hole a fifth narrower
+# passes a third less light. Size and brightness are therefore one variable
+# here, not two, and getting that relation wrong is how a field of dots ends up
+# with big dim ones and small bright ones - which no lamp behind any card can
+# produce.
+#
+# This is the half-width of the variation in the hole's RADIUS. The light
+# follows as the square.
+HAND = 0.25
 
 def sky_vec_for_st(axis, s, t):
     """The direction of the point at (s,t) on a box face, s and t in [-1,1]."""
@@ -161,10 +178,10 @@ def normalise(v):
 def make_catalogue(count, seed, hand):
     """Holes in the card: a direction each, and nothing else that differs.
 
-    `hand` is the only source of variation and is nought by default. When it is
-    raised, each hole gets its own scale on size and brightness - a card pricked
-    by a person - and the two move together, because a bigger hole passes more
-    light.
+    `hand` is the only source of variation: the half-width of the spread in a
+    hole's radius. Brightness is not stored, because it is not independent - the
+    light a hole passes goes as its area, so the renderer squares this. A card
+    pricked by a person, and one lamp behind all of it.
     """
     rng = random.Random(seed)
     out = []
@@ -224,26 +241,48 @@ def render_face(img_index, size, catalogue, hand):
         fx = (s_ + 1.0) * 0.5 * size - 0.5
         fy = (1.0 - (t_ + 1.0) * 0.5) * size - 0.5
 
+        # The hole's size scales; the light it passes goes as its AREA.
         sigma = PSF_SIGMA * scale
-        flux = STAR_FLUX * scale
-        inv = 1.0 / (2.0 * sigma * sigma)
+        total = STAR_TOTAL * scale * scale
 
-        x0 = int(math.floor(fx)) - radius
-        x1 = int(math.ceil(fx)) + radius
-        y0 = int(math.floor(fy)) - radius
-        y1 = int(math.ceil(fy)) + radius
+        # INTEGRATED OVER THE TEXEL, not sampled at its centre, and this is the
+        # whole of why a smaller hole comes out dimmer.
+        #
+        # Sampling the Gaussian at texel centres gives every hole the same peak
+        # no matter how small it is - the narrower it gets, the taller it has to
+        # be to carry its own light - so the picture would vary in size and not
+        # at all in brightness. Integrating asks the right question: how much of
+        # this hole's light lands on this texel. For a hole comfortably smaller
+        # than a texel that is nearly all of it, so the texel goes as the area,
+        # which is what a person looking at the card would say.
+        #
+        # Separable, because a two-dimensional Gaussian is the product of two.
+        k = 1.0 / (sigma * math.sqrt(2.0))
 
-        for py in range(max(0, y0), min(size, y1 + 1)):
-            dy = py - fy
-            for px in range(max(0, x0), min(size, x1 + 1)):
-                dx = px - fx
-                w = math.exp(-(dx * dx + dy * dy) * inv)
-                if w < 1e-4:
+        x0 = max(0, int(math.floor(fx)) - radius)
+        x1 = min(size - 1, int(math.ceil(fx)) + radius)
+        y0 = max(0, int(math.floor(fy)) - radius)
+        y1 = min(size - 1, int(math.ceil(fy)) + radius)
+        if x1 < x0 or y1 < y0:
+            continue
+
+        colx = [0.5 * (math.erf((px + 0.5 - fx) * k) - math.erf((px - 0.5 - fx) * k))
+                for px in range(x0, x1 + 1)]
+        coly = [0.5 * (math.erf((py + 0.5 - fy) * k) - math.erf((py - 0.5 - fy) * k))
+                for py in range(y0, y1 + 1)]
+
+        for iy, py in enumerate(range(y0, y1 + 1)):
+            wy = coly[iy]
+            if wy <= 1e-5:
+                continue
+            for ix, px in enumerate(range(x0, x1 + 1)):
+                w = wy * colx[ix]
+                if w <= 1e-5:
                     continue
                 o = (py * size + px) * 3
-                buf[o] += flux * w * LAMP_RGB[0]
-                buf[o + 1] += flux * w * LAMP_RGB[1]
-                buf[o + 2] += flux * w * LAMP_RGB[2]
+                buf[o] += total * w * LAMP_RGB[0]
+                buf[o + 1] += total * w * LAMP_RGB[1]
+                buf[o + 2] += total * w * LAMP_RGB[2]
 
     rows = bytearray()
     for py in range(size):
@@ -324,8 +363,8 @@ def selftest():
         check(v >= prev, "sRGB is not monotonic at %g" % (i / 100.0))
         prev = v
 
-    # ONE NEEDLE AND ONE LAMP, which is the whole of the brief. With no hand
-    # variation every hole must be identical - not merely similar.
+    # ONE LAMP, AND ONE NEEDLE WHEN ASKED FOR ONE. With no hand variation every
+    # hole must be identical - not merely similar.
     cat = make_catalogue(500, 5, 0.0)
     scales = set(round(sc, 12) for _d, sc in cat)
     check(scales == {1.0}, "holes differ with no hand variation: %s"
@@ -336,6 +375,30 @@ def selftest():
     check(min(sc) < 0.95 and max(sc) > 1.05, "hand variation did nothing")
     check(min(sc) >= 0.8 - 1e-9 and max(sc) <= 1.2 + 1e-9,
           "hand variation left its band: %g..%g" % (min(sc), max(sc)))
+
+    # LIGHT FOLLOWS AREA, NOT RADIUS. A hole half the width passes a QUARTER of
+    # the light, and the picture is what says so: two holes drawn alone, one at
+    # half scale, and the total light in the face compared. This is the check
+    # the first draft would have failed - it scaled brightness with radius.
+    d0 = normalise(sky_vec_for_st(0, 0.0, 0.0))
+    full = render_face(0, 41, [(d0, 1.0)], 0.5)
+    half = render_face(0, 41, [(d0, 0.5)], 0.5)
+
+    def light(rows, n=41):
+        # Back out of sRGB so the sum is in the units the holes were added in.
+        total = 0.0
+        for py in range(n):
+            for px in range(n):
+                v = rows[py * (n * 3 + 1) + 1 + px * 3] / 255.0
+                total += v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+        return total
+
+    lf, lh = light(full), light(half)
+    check(lh > 0.0, "the half-size hole passed no light at all")
+    ratio = lf / lh if lh else 0.0
+    check(3.6 < ratio < 4.4,
+          "half the width passed 1/%.2f of the light, wanted about a quarter"
+          % ratio)
 
     # THE BLACK IS THE CARD. A face rendered from an empty catalogue has to be
     # exactly nought everywhere - not nearly. This is the check the dust band
@@ -356,6 +419,7 @@ def selftest():
         arm = max(texel(c + k, c), texel(c - k, c), texel(c, c + k), texel(c, c - k))
         check(arm == 0, "a hole has an arm %d texel(s) out (%d)" % (k, arm))
     check(texel(c, c) > 200, "the hole is not lit (%d)" % texel(c, c))
+    check(texel(c, c) < 255, "the standard hole clips, so nothing can be brighter")
     # Round: the four neighbours at one texel agree with each other.
     ring = [texel(c + 1, c), texel(c - 1, c), texel(c, c + 1), texel(c, c - 1)]
     check(max(ring) - min(ring) <= 1, "the hole is not round: %s" % ring)
