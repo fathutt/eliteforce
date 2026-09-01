@@ -191,7 +191,20 @@ static qboolean isStaticShader(shader_t *shader)
 	if (shader->isStaticShader)
 		return qtrue;
 
-	if (shader->isSky || shader->remappedShader)
+	// A BACKDROP CANNOT BE STATIC, and this line is what a black window in the
+	// Raven's canopy turned out to be.
+	//
+	// SKY-07 shades a surface by the direction from the eye to each vertex, and
+	// that direction is written into the normal attribute every frame, from the
+	// camera. A surface in the static VBO has no per-frame attributes at all:
+	// tess.numVertexes stays nought, the geometry comes out of the buffer, and
+	// the loop that fills the directions runs zero times. The cube was built -
+	// "sky cubemap textures/jkx/stars: 2048 x 2048 per face" - and sampled with
+	// a direction of nothing.
+	//
+	// The sky is excluded here for its own reasons and has been for years; a
+	// backdrop is excluded for this one.
+	if (shader->isSky || shader->backdropCube || shader->remappedShader)
 		return qfalse;
 
 	if (shader->numDeforms || shader->numUnfoggedPasses > MAX_VBO_STAGES)

@@ -1125,6 +1125,23 @@ void RB_StageIteratorBackdrop( void )
 		return;
 	}
 
+	// Not in the depth pre-pass, for the reason the sky is not: this pipeline
+	// has state_bits of zero and writes no depth, so a pre-pass that reached it
+	// would spend fill on a buffer it cannot change. Said out loud rather than
+	// left to the shader's classification, because an iterator is a second
+	// entry point into drawing and the classification check does not reach it.
+	if ( backEnd.depthPrepass ) {
+		return;
+	}
+
+	// AND IT CANNOT BE COMING OUT OF THE WORLD VBO, because the directions
+	// below are written per frame and a static buffer has no per-frame
+	// attributes. isStaticShader refuses a backdrop for exactly this reason;
+	// this is the assertion that the two agree, and it is cheap.
+	if ( tess.vbo_world_index != 0 || tess.numVertexes == 0 ) {
+		return;
+	}
+
 	for ( i = 0; i < tess.numVertexes; i++ ) {
 		VectorSubtract( tess.xyz[i], backEnd.viewParms.ori.origin,
 			tess.normal[i] );
