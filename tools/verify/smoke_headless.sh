@@ -297,6 +297,12 @@ textures/jkx/backdrop
 	qer_editorimage	textures/jkx/sky_rt
 	q3map_nolightmap
 	surfaceparm	nolightmap
+	// cull none, because this fixture's sky walls are wound the way that reads
+	// right on paper and that is a BACK face for this engine - see the long
+	// note in make_test_bsp.py's drawindexes(). Everything else here that is
+	// visible says the same thing for the same reason. The map this key is
+	// really for winds its star box the ordinary way and needs nothing.
+	cull	none
 	jkxBackdropCube	textures/jkx/sky
 }
 SHADER

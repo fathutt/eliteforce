@@ -1086,6 +1086,64 @@ image_t *R_BuildBackdropCubemap( const char *baseName )
 
 /*
 ================
+R_BackdropPipeline
+
+The sky cube's pipeline, but wearing the shader's own cull mode.
+
+THE SKY'S IS HARDCODED FRONT-SIDED AND THAT IS RIGHT FOR THE SKY: it builds its
+own geometry, wound its own way, and nothing else ever draws through it. A
+backdrop draws a surface somebody else authored, and what that surface's
+material says about culling is the material's business.
+
+Measured, on the bench's own fixture: its sky walls are wound the way that reads
+right on paper, which is a BACK face for this engine, and they survive only
+because the sky path does not cull at all - make_test_bsp.py says so in as many
+words. Handed to a front-sided pipeline they vanish, and a lane reported
+rgb(16,16,16) where it wanted a face of the cube. The map this is really for
+winds its star box the ordinary way and does not care; the fixture does, and so
+would the next map somebody points this at.
+
+One cache entry per cull mode, checked the same way R_SkyCubePipeline checks its
+one: a remembered index is only trusted if the definition at it still matches,
+so a rebuilt pipeline table cannot leave a stale index behind.
+================
+*/
+static uint32_t	backdrop_pipeline[3];
+static qboolean	backdrop_pipeline_built[3];
+
+static uint32_t R_BackdropPipeline( cullType_t cull )
+{
+	Vk_Pipeline_Def	def;
+	int				slot;
+
+	switch ( cull ) {
+	case CT_FRONT_SIDED:	slot = 0; break;
+	case CT_BACK_SIDED:		slot = 1; break;
+	default:				slot = 2; break;
+	}
+
+	Com_Memset( &def, 0, sizeof( def ) );
+	def.shader_type = TYPE_SKYCUBE;
+	def.face_culling = cull;
+
+	if ( backdrop_pipeline_built[slot] ) {
+		Vk_Pipeline_Def current;
+
+		vk_get_pipeline_def( backdrop_pipeline[slot], &current );
+
+		if ( memcmp( &current, &def, sizeof( def ) ) == 0 ) {
+			return backdrop_pipeline[slot];
+		}
+	}
+
+	backdrop_pipeline[slot] = vk_find_pipeline_ext( 0, &def, qtrue );
+	backdrop_pipeline_built[slot] = qtrue;
+
+	return backdrop_pipeline[slot];
+}
+
+/*
+================
 RB_StageIteratorBackdrop
 
 A surface drawn as a hole onto a cube: its own geometry, its own depth, its own
@@ -1156,7 +1214,7 @@ void RB_StageIteratorBackdrop( void )
 
 	{
 		DrawItem item = {};
-		item.pipeline = R_SkyCubePipeline();
+		item.pipeline = R_BackdropPipeline( tess.shader->cullType );
 		item.pipeline_layout = vk.pipeline_layout;
 		item.depthRange = DEPTH_RANGE_NORMAL;
 		item.polygonOffset = qfalse;
