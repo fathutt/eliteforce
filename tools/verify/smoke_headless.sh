@@ -304,6 +304,14 @@ textures/jkx/backdrop
 	// really for winds its star box the ordinary way and needs nothing.
 	cull	none
 	jkxBackdropCube	textures/jkx/sky
+	// A stage, because a shader with none never reaches a draw surface - see the
+	// note in FinishShader. It is never sampled while the cube is there; it is
+	// what would draw if the cube were missing, which is the same shape the
+	// shipped material has.
+	{
+		map	textures/jkx/sky_rt
+		blendFunc	GL_ONE GL_ZERO
+	}
 }
 SHADER
 

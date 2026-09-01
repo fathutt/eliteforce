@@ -39,7 +39,9 @@
 //
 // When the cube IS there, the backdrop iterator draws the surface and no stage
 // of any shader is reached, so this costs one image registration and nothing
-// else.
+// else. It is not optional either way: a shader with no stages never reaches a
+// draw surface, so a stageless backdrop is not drawn at all - measured, and it
+// is why the bench fixture showed the room instead of the cube for two runs.
 textures/kejim/stars_scroll
 {
 	qer_editorimage	textures/jkx/stars_rt

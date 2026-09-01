@@ -5193,10 +5193,24 @@ static void SetSortAndFogPass( int stage )
 	shader.numUnfoggedPasses = stage;
 
 	// fogonly shaders don't have any normal passes
-	// A backdrop needs no stages for the same reason the sky needs none: what
-	// it draws is a cube sampled by direction, and a stage would be a second
-	// answer to the same question. Its own material carries none.
-	if (stage == 0 && !shader.isSky && shader.backdropCube == NULL) {
+	// A BACKDROP NEEDS A STAGE, AND THE FIRST VERSION OF THIS SAID IT DID NOT.
+	//
+	// The reasoning was that it needs none for the reason the sky needs none -
+	// what it draws is a cube sampled by direction, and a stage would be a
+	// second answer to the same question. The reasoning is fine and the engine
+	// disagrees: a shader with no stages never reaches a draw surface at all,
+	// so a stageless backdrop is not drawn rather than drawn from the cube.
+	//
+	// Measured, and it cost a lane two runs to say it: the shipped material has
+	// a fallback stage and works in the game; the fixture's had none and showed
+	// rgb(16,16,16) - the room behind it - with the cube plainly built and
+	// listed. The sky gets away with it because RB_StageIteratorSky is reached
+	// through a different door entirely.
+	//
+	// So the allowance is gone and a backdrop is an ordinary shader that draws
+	// its surface a different way. The stage it carries is never sampled while
+	// the cube is there; it is what draws if the cube is not.
+	if (stage == 0 && !shader.isSky) {
 		shader.sort = SS_FOG;
 	}
 
