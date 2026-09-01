@@ -11748,6 +11748,19 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
     # interpretation. A black wall has two causes and only this separates them.
     require '\*skycube_textures/jkx/sky'
 
+    # AND THE FRAME ITSELF IS KEPT, because three guesses is the limit.
+    #
+    # Everything above reduces a picture to one number, and a picture that is
+    # wrong in an unexpected way has already been reduced past the point where
+    # anyone can see what happened. The run directory is a mktemp that goes at
+    # the end, so the shot is copied somewhere that outlives it. Costs a few
+    # hundred kilobytes on a lane that has to be asked for by name.
+    if [ -n "${JKX_LOCAL_LOG_DIR:-}" ] && [ -f "$SHOT_DIR/jkx_bd_a.tga" ]; then
+        cp "$SHOT_DIR/jkx_bd_a.tga" "$JKX_LOCAL_LOG_DIR/jkx_bd_a.tga" 2>/dev/null
+        [ -f "$SHOT_DIR/jkx_sky.tga" ] &&
+            cp "$SHOT_DIR/jkx_sky.tga" "$JKX_LOCAL_LOG_DIR/jkx_sky.tga" 2>/dev/null
+    fi
+
     if [ ! -f "$SHOT_DIR/jkx_bd_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_bd_b.tga" ]; then
         report "the backdrop was not photographed twice, so nothing here was checked"
     else
