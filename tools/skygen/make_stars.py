@@ -16,6 +16,12 @@ away the box and no seam to hide.
 
     make_stars.py <outdir>/<base> [--size N] [--seed N] [--stars N] [--hand F] [--check]
 
+WHAT IS IN THE TREE was made by this file with its defaults and --size 2048:
+five thousand holes, seed 20260901, hand 0.35. assets/textures/jkx/stars_*.png,
+which a material reaches as textures/jkx/stars. Regenerating with the same
+arguments gives the same six files, byte for byte - the catalogue is seeded and
+nothing else in here is random.
+
 writes <base>_rt.png, _bk.png, _lf.png, _ft.png, _up.png and _dn.png, which is
 the naming and the orientation R_BuildSkyCubemap reads.
 
