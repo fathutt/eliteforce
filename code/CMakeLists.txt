@@ -202,6 +202,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${CodeDir}/qcommon/jkx_saved_game.cpp"
 		"${CodeDir}/qcommon/jkx_jobs.cpp"
 		"${CodeDir}/qcommon/jkx_jobs.h"
+		"${CodeDir}/qcommon/jkx_force_floor.h"
 		"${CodeDir}/qcommon/jkx_profile.cpp"
 		"${CodeDir}/qcommon/jkx_profile.h"
 		"${CodeDir}/qcommon/jkx_rle.h"

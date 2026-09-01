@@ -144,6 +144,7 @@ cvar_t	*g_speed;
 cvar_t	*g_gravity;
 cvar_t	*g_sex;
 cvar_t	*g_spskill;
+cvar_t	*g_forceManual;
 cvar_t	*g_cheats;
 cvar_t	*g_developer;
 cvar_t	*g_timescale;
@@ -588,6 +589,23 @@ void G_InitCvars( void ) {
 		"f gives the female player voice and the female sound paths" );
 	g_spskill = gi.cvar ("g_spskill", "0", CVAR_ARCHIVE | CVAR_SAVEGAME|CVAR_NORESTART,
 		"difficulty: 0 easy, 1 medium, 2 hard - it drives NPC aim, reaction and force use" );
+	// THE CAMPAIGN'S FORCE LOADOUT AS A FLOOR RATHER THAN AS AN ASSIGNMENT.
+	//
+	// Outcast never lets a person spend a point: the level's start script
+	// stamps the whole loadout, all eight powers at once, and it does so on
+	// EVERY map - measured on the retail scripts, twenty-seven files named
+	// start, player_setup, initplayer or force-weapons_<level>, with about one
+	// call per power per map. So it is not "you have earned Pull", it is "this
+	// is your loadout for Bespin", and anything a person had put in for
+	// themselves would be written over at the next loading screen.
+	//
+	// With this on, the script's number is a MINIMUM for the player. The
+	// campaign stays winnable - every puzzle still gets the power it was built
+	// around - and what a person adds on top survives the map change.
+	//
+	// Off by default: this changes what the game does.
+	g_forceManual = gi.cvar ("g_forceManual", "0", CVAR_ARCHIVE | CVAR_SAVEGAME | CVAR_NORESTART,
+		"the campaign's force loadout is a floor rather than an assignment, so levels a person raised themselves are kept" );
 	g_knockback = gi.cvar( "g_knockback", "1000", CVAR_CHEAT , 
 		"how hard damage throws whatever it hits" );
 	g_dismemberment = gi.cvar ( "g_dismemberment", "3", CVAR_ARCHIVE , NULL );//0 = none, 1 = arms and hands, 2 = legs, 3 = waist and head, 4 = mega dismemberment

@@ -1066,6 +1066,18 @@ stage_tests_cxx() {
         "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/jkx_jobs.cpp" -pthread || return 1
     "$out/jobs_test_tsan" || return 1
 
+    # THE RULE BEHIND g_forceManual, on every combination of its four inputs.
+    #
+    # The engine half of that cvar cannot be checked here: observing it takes
+    # Outcast's retail start scripts and the bench has none. So the DECISION is
+    # a header with a test on it and the wiring is one call - which is the
+    # honest split rather than a claim that the feature is covered.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/force_floor_test" \
+        "$ROOT/tests/force_floor_test.cpp" || return 1
+    "$out/force_floor_test" || return 1
+
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that
     # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is

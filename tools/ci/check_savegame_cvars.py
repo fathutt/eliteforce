@@ -47,6 +47,11 @@ EXPECTED = {
     "g_char_color_green",
     "g_char_color_red",
     "g_char_model",
+    # Outcast's force loadout as a floor rather than an assignment. In the save
+    # because a person who turned it on has a character whose levels only make
+    # sense with it on: loading that save with it off would let the next map's
+    # start script write those levels back down.
+    "g_forceManual",
     "g_char_skin_head",
     "g_char_skin_legs",
     "g_char_skin_torso",

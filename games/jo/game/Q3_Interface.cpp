@@ -36,6 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "b_local.h"
 #include "events.h"
+#include "../../../code/qcommon/jkx_force_floor.h"
 #include "g_nav.h"
 #include "../cgame/cg_camera.h"
 #include "../game/objectives.h"
@@ -4063,6 +4064,16 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 		return;
 	}
 
+	// THE SCRIPT'S NUMBER AS A FLOOR, under g_forceManual and for the player
+	// only. The rule itself is in code/qcommon/jkx_force_floor.h, where a test
+	// can put every combination of its four inputs through it - because this
+	// half cannot be checked on the bench: observing it takes the retail start
+	// scripts and the bench has none.
+	forceLevel = JKX_ForceFloorLevel( forceLevel,
+		self->client->ps.forcePowerLevel[forcePower],
+		( g_forceManual != NULL ) ? g_forceManual->integer : 0,
+		( entID == 0 ) ? 1 : 0 );
+
 	if ((forceLevel > self->client->ps.forcePowerLevel[forcePower]) && (entID==0) && (forceLevel > 0))
 	{
 		if (!cg_updatedDataPadForcePower1.integer)
@@ -7647,6 +7658,32 @@ extern void LockDoors(gentity_t *const ent);
 	case SET_SABER_THROW:
 	case SET_SABER_DEFENSE:
 	case SET_SABER_OFFENSE:
+		// ELEVEN SET COMMANDS TURNED INTO A POWER INDEX BY SUBTRACTION, so the
+		// two enumerations have to run in the same order - and they are in
+		// different files, one of them shared with the renderer and the other a
+		// list of script keywords. Nothing said so until now; a power inserted
+		// into either would have silently set its neighbour.
+		static_assert( SET_FORCE_JUMP_LEVEL - SET_FORCE_HEAL_LEVEL == FP_LEVITATION,
+			"SET_FORCE_JUMP_LEVEL does not line up with FP_LEVITATION" );
+		static_assert( SET_FORCE_SPEED_LEVEL - SET_FORCE_HEAL_LEVEL == FP_SPEED,
+			"SET_FORCE_SPEED_LEVEL does not line up with FP_SPEED" );
+		static_assert( SET_FORCE_PUSH_LEVEL - SET_FORCE_HEAL_LEVEL == FP_PUSH,
+			"SET_FORCE_PUSH_LEVEL does not line up with FP_PUSH" );
+		static_assert( SET_FORCE_PULL_LEVEL - SET_FORCE_HEAL_LEVEL == FP_PULL,
+			"SET_FORCE_PULL_LEVEL does not line up with FP_PULL" );
+		static_assert( SET_FORCE_MINDTRICK_LEVEL - SET_FORCE_HEAL_LEVEL == FP_TELEPATHY,
+			"SET_FORCE_MINDTRICK_LEVEL does not line up with FP_TELEPATHY" );
+		static_assert( SET_FORCE_GRIP_LEVEL - SET_FORCE_HEAL_LEVEL == FP_GRIP,
+			"SET_FORCE_GRIP_LEVEL does not line up with FP_GRIP" );
+		static_assert( SET_FORCE_LIGHTNING_LEVEL - SET_FORCE_HEAL_LEVEL == FP_LIGHTNING,
+			"SET_FORCE_LIGHTNING_LEVEL does not line up with FP_LIGHTNING" );
+		static_assert( SET_SABER_THROW - SET_FORCE_HEAL_LEVEL == FP_SABERTHROW,
+			"SET_SABER_THROW does not line up with FP_SABERTHROW" );
+		static_assert( SET_SABER_DEFENSE - SET_FORCE_HEAL_LEVEL == FP_SABER_DEFENSE,
+			"SET_SABER_DEFENSE does not line up with FP_SABER_DEFENSE" );
+		static_assert( SET_SABER_OFFENSE - SET_FORCE_HEAL_LEVEL == FP_SABER_OFFENSE,
+			"SET_SABER_OFFENSE does not line up with FP_SABER_OFFENSE" );
+
 		int_data = atoi((char *) data);
 		Q3_SetForcePowerLevel( entID, (toSet-SET_FORCE_HEAL_LEVEL), int_data );
 		break;
