@@ -54,6 +54,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+import margin  # noqa: E402
 
 THRESHOLD = 40
 
@@ -300,6 +301,22 @@ def main():
                     away = max( px0 - col, col - px1, py0 - row, row - py1 )
                     if worst is None or away > worst[0]:
                         worst = ( away, col, row )
+
+    # THE BOUND, SAID OUT LOUD, ON EVERY RUN, AND FOR THE BOUND THE CALLER
+    # PASSED. See tools/verify/margin.py. --same is a ceiling of nought on the
+    # count; the ordinary form is a window; --only-inside adds a second bound on
+    # a different quantity, so it gets its own line rather than being folded
+    # into the count's.
+    label = "tga_diff_where/%s:%s" % (
+        with_it.rsplit("/", 1)[-1].replace(".tga", ""),
+        without.rsplit("/", 1)[-1].replace(".tga", ""))
+
+    if same:
+        margin.say(label + "/same", count, None, 0)
+    else:
+        margin.say(label + "/count", count, want, limit if limit else None)
+        if only_inside:
+            margin.say(label + "/outside", outside, None, allow_outside)
 
     if same:
         if count == 0:

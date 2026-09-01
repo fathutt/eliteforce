@@ -44,6 +44,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+import margin  # noqa: E402
 
 
 # One table, built once. tone.light bisects, and a box is a quarter of a million
@@ -174,6 +175,15 @@ def main():
           % (a_path.rsplit("/", 1)[-1], a_mean,
              b_path.rsplit("/", 1)[-1], b_mean, darker, channel,
              ", in light" if in_light else ""))
+
+    # THE BOUND, SAID OUT LOUD, ON EVERY RUN. See tools/verify/margin.py: a
+    # green log that prints the measurement and hides the bound cannot be read
+    # for checks that are unable to fail.
+    margin.say("tga_mean_delta/%s:%s/%s%s"
+               % (a_path.rsplit("/", 1)[-1].replace(".tga", ""),
+                  b_path.rsplit("/", 1)[-1].replace(".tga", ""),
+                  channel, "/light" if in_light else ""),
+               darker, want_min, want_max)
 
     if want_min is not None and darker < want_min:
         print("  wanted darker by at least %.2f" % want_min)
