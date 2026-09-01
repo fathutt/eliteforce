@@ -73,6 +73,7 @@ set(RDVulkanFiles
 	"${CodeDir}/rd-vulkan/tr_image.cpp"
 	"${CodeDir}/rd-vulkan/tr_init.cpp"
 	"${CodeDir}/rd-vulkan/tr_light.cpp"
+	"${CodeDir}/rd-vulkan/tr_heightfield.h"
 	"${CodeDir}/rd-vulkan/tr_local.h"
 	"${CodeDir}/rd-vulkan/tr_main.cpp"
 	"${CodeDir}/rd-vulkan/tr_mesh2d.cpp"

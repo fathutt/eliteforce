@@ -1025,6 +1025,21 @@ stage_tests_cxx() {
         "$ROOT/tests/gpu_zones_test.cpp" || return 1
     "$out/gpu_zones_test" || return 1
 
+    # THE GROUND RASTER MAP-01a DERIVES FROM A MAP, checked against the plane
+    # equation on triangles the test writes down.
+    #
+    # AND THE FIXTURE IS A RAMP, NOT A FLOOR, which is the part worth repeating
+    # here: a horizontal floor cannot tell a correct rasteriser from almost any
+    # incorrect one - swap x and y, take the bottom surface instead of the top,
+    # sample the middle of a face instead of interpolating, and every one of
+    # those is invisible on a plane of constant height. Same lesson the water
+    # lane learned by tilting its pool.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/heightfield_test" \
+        "$ROOT/tests/heightfield_test.cpp" || return 1
+    "$out/heightfield_test" || return 1
+
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that
     # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is
