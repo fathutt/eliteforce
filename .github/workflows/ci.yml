@@ -1249,6 +1249,15 @@ jobs:
           JKX_SMOKE_DISPLAY: ':68'
         run: bash tools/verify/smoke_headless.sh build
 
+      # SKY-07. A wall shaded by the direction the eye is looking, and standing
+      # still while it does it. The second half is the defect: what this
+      # replaces is one picture at two scales creeping at two speeds.
+      - name: A surface shaded by view direction, and still
+        env:
+          JKX_SMOKE_BACKDROP: '1'
+          JKX_SMOKE_DISPLAY: ':71'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A curved surface, which this bench had never drawn one of. Every fixture
       # surface was planar, so the whole of tr_curve.cpp, the patch stitching,
       # the level-of-detail fixing and the SF_GRID draw path had never executed

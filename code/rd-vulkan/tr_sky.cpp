@@ -1065,6 +1065,106 @@ void R_SkyBuildCubemap( struct shader_s *sh, const char *baseName )
 
 /*
 ================
+R_BuildBackdropCubemap
+
+The same six faces gathered the same way, for a shader that is not the sky.
+
+It is a second entry point rather than a second builder: a backdrop and a sky
+box are the same question - what colour is this direction - and having two
+answers to it is how the cube and the box came to disagree at the edges in the
+first place.
+================
+*/
+image_t *R_BuildBackdropCubemap( const char *baseName )
+{
+	if ( baseName == NULL || baseName[0] == '\0' ) {
+		return NULL;
+	}
+
+	return R_BuildSkyCubemap( baseName );
+}
+
+/*
+================
+RB_StageIteratorBackdrop
+
+A surface drawn as a hole onto a cube: its own geometry, its own depth, its own
+place in the world, and its colour taken from the direction the eye is looking
+rather than from its texture coordinates.
+
+WHAT THIS IS FOR. Outcast puts the space behind the Raven's canopy on six quads
+wrapped around the scene - a box 520 by 140 by 352 units with the cockpit, Kyle,
+Jan and the hologram inside it - wearing textures/kejim/stars_scroll: one image
+laid down twice, at scale 4 and scale 8, creeping at two different speeds. That
+is the "parallax" a person sees, and it is two speeds of one picture rather than
+depth. The same material is on Desann's shuttle and on two Academy maps.
+
+The box is not the problem and does not need removing. A closed surface around
+the camera and a cube sampled by direction are the same thing seen twice: what
+is visible is the direction, not the shape. So the six quads stay exactly where
+they are, as the MASK saying "space is visible here", and only the shading
+changes. No .bsp is touched, no .md3 is touched, and the two model surfaces on
+the shuttle are fixed by the same key as the map ones because a shader is a
+shader.
+
+THE DIRECTION IS WHERE THE VERTEX IS, SEEN FROM THE EYE, and that is the whole
+of it. It rides in the normal attribute, which is what skycube.vert reads - the
+same path the sky cube already uses, unchanged. Nothing here is normalised: a
+cube fetch cares which way a vector points and not how long it is.
+
+AND IT IS NOT DEPTH_RANGE_ONE. The sky is pushed to the far plane because it is
+behind everything; this is real geometry standing in a room, and a person can
+walk between it and the camera.
+================
+*/
+void RB_StageIteratorBackdrop( void )
+{
+	int i;
+
+	if ( tess.shader->backdropCube == NULL || !tess.numIndexes ) {
+		return;
+	}
+
+	for ( i = 0; i < tess.numVertexes; i++ ) {
+		VectorSubtract( tess.xyz[i], backEnd.viewParms.ori.origin,
+			tess.normal[i] );
+		tess.normal[i][3] = 0.0f;
+	}
+
+	vk_select_texture( 0 );
+	vk_bind( tess.shader->backdropCube );
+
+	vk_bind_index();
+	vk_bind_geometry( TESS_XYZ | TESS_NNN );
+
+	{
+		DrawItem item = {};
+		item.pipeline = R_SkyCubePipeline();
+		item.pipeline_layout = vk.pipeline_layout;
+		item.depthRange = DEPTH_RANGE_NORMAL;
+		item.polygonOffset = qfalse;
+		item.identifier = 7;
+
+		// Asked for explicitly, for the reason written out at length in
+		// DrawSkySideCube: an item whose textures happen to match the previous
+		// item's marks nothing, records an empty descriptor range, and binds
+		// nothing at all - which survives only because whatever was bound
+		// before is still bound.
+		item.reset_uniform = qtrue;
+
+		RB_AddDrawItemIndexBinding( item );
+		RB_AddDrawItemVertexBinding( item );
+		RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
+
+		RB_AddDrawItem( backEndData->currentPass, item );
+	}
+
+	tess.numVertexes = 0;
+	tess.numIndexes = 0;
+}
+
+/*
+================
 RB_StageIteratorSky
 
 All of the visible sky triangles are in tess

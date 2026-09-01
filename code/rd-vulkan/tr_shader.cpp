@@ -2471,6 +2471,45 @@ static void ParseSkyCubemap( const char *outerbox )
 }
 
 /*
+===============
+ParseBackdropCube
+
+jkxBackdropCube <base>
+
+The surface is a hole onto a cube, sampled by the direction the eye is looking.
+See RB_StageIteratorBackdrop for what that is for and why the geometry stays.
+
+The six faces are read exactly as a sky box's are, through the same builder, so
+a backdrop and a sky cannot come to disagree about what a direction looks like.
+
+IF THEY CANNOT BE READ, NOTHING HAPPENS - no warning that stops anything, no
+half-applied key. The shader keeps its ordinary stages and draws the way it drew
+before, which for the material this exists to replace means the retail scrolling
+star texture. A missing texture should cost the improvement, not the picture.
+===============
+*/
+static void ParseBackdropCube( const char **text )
+{
+	const char *token;
+
+	token = COM_ParseExt( text, qfalse );
+	if ( token[0] == 0 ) {
+		CL_RefPrintf( PRINT_WARNING,
+			"WARNING: 'jkxBackdropCube' missing parameter in shader '%s'\n",
+			shader.name );
+		return;
+	}
+
+	shader.backdropCube = R_BuildBackdropCubemap( token );
+
+	if ( shader.backdropCube == NULL ) {
+		CL_RefPrintf( PRINT_DEVELOPER,
+			"jkxBackdropCube %s: no cube, '%s' draws as it did\n",
+			token, shader.name );
+	}
+}
+
+/*
 =================
 ParseSort
 =================
@@ -3054,6 +3093,14 @@ static qboolean ParseShader( const char **text )
 			// the two are separate flags on separate objects.
 			shader.noPicMip = 1;
 			shader.noMipMaps = 1;
+			continue;
+		}
+		// jkxBackdropCube <base> - SKY-07. Ours, not id's, hence the prefix:
+		// a retail material must never mean something new because we added a
+		// word to the grammar.
+		else if (!Q_stricmp(token, "jkxBackdropCube"))
+		{
+			ParseBackdropCube(text);
 			continue;
 		}
 		// light <value> determines flaring in q3map, not needed here
@@ -4637,6 +4684,13 @@ static void ComputeStageIteratorFunc( void )
 	{
 		shader.optimalStageIteratorFunc = RB_StageIteratorSky;
 	}
+	// AFTER the sky and not before it: a material that says both is a material
+	// that means the sky, because skyParms already answers "what colour is this
+	// direction" and answering it twice would draw the box over the sky.
+	else if (shader.backdropCube != NULL)
+	{
+		shader.optimalStageIteratorFunc = RB_StageIteratorBackdrop;
+	}
 	else
 	{
 		shader.optimalStageIteratorFunc = RB_StageIteratorGeneric;
@@ -5139,7 +5193,10 @@ static void SetSortAndFogPass( int stage )
 	shader.numUnfoggedPasses = stage;
 
 	// fogonly shaders don't have any normal passes
-	if (stage == 0 && !shader.isSky) {
+	// A backdrop needs no stages for the same reason the sky needs none: what
+	// it draws is a cube sampled by direction, and a stage would be a second
+	// answer to the same question. Its own material carries none.
+	if (stage == 0 && !shader.isSky && shader.backdropCube == NULL) {
 		shader.sort = SS_FOG;
 	}
 

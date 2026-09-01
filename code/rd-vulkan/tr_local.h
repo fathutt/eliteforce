@@ -848,6 +848,21 @@ typedef struct shader_s {
 
 	qboolean	isSky;
 	skyParms_t	*sky;
+
+	// SKY-07: the surface is a hole onto a cube, sampled by where the eye is
+	// looking rather than by its own texture coordinates.
+	//
+	// Not the sky, and the difference is the whole point: this is ordinary map
+	// or model geometry, in the world, at its own depth, with its own shape as
+	// the mask. What changes is only where the colour comes from. Outcast draws
+	// space behind the Raven's canopy as six quads wrapped round the scene,
+	// wearing one scrolling texture at two scales; the shape is right and the
+	// shading is not.
+	//
+	// NULL means the key was absent or the six faces could not be read, and in
+	// both cases the shader keeps its ordinary stages and draws as it always
+	// did. See ParseBackdropCube.
+	image_t		*backdropCube;
 	fogParms_t	fogParms;
 
 	float		portalRange;						// distance to fog out at
@@ -2770,6 +2785,7 @@ void RB_CheckOverflow( int verts, int indexes );
 
 void RB_StageIteratorGeneric( void );
 void RB_StageIteratorSky( void );
+void RB_StageIteratorBackdrop( void );
 
 void RB_AddQuadStamp( const vec3_t origin, const vec3_t left, const vec3_t up, color4ub_t color );
 void RB_AddQuadStampExt( const vec3_t origin, const vec3_t left, const vec3_t up, color4ub_t color, float s1, float t1, float s2, float t2 );
@@ -2843,6 +2859,7 @@ SKIES
 */
 void R_InitSkyTexCoords( float heightCloud );
 void		R_SkyBuildCubemap( struct shader_s *sh, const char *baseName );
+image_t		*R_BuildBackdropCubemap( const char *baseName );
 void RB_DrawSun( float scale, shader_t* shader );
 /*
 ============================================================

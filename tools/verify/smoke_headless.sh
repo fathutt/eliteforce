@@ -275,6 +275,36 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
         --shader textures/jkx/wide --sky textures/skies/kejim >/dev/null
 fi
 
+# A SURFACE SHADED BY THE DIRECTION THE EYE IS LOOKING - SKY-07.
+#
+# Not the sky. Ordinary geometry, in the room, at its own depth, whose colour
+# comes out of a cube by direction instead of out of a texture by coordinate.
+# That is what Outcast's space behind the Raven's canopy has to become: six quads
+# wrapped round the scene, wearing one image at two scales creeping at two
+# speeds, which is the "parallax" a person sees.
+#
+# The cube here is the fixture's own six sky faces, reused rather than generated
+# again. That is deliberate: those faces are six colours with a marker and a
+# stripe, and which one you see looking which way is already pinned down by the
+# sky checks in this file. So the backdrop can be asked the same question and
+# its answer compared with an answer this bench already trusts.
+if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/shaders" "$RUN/base/maps"
+
+    cat > "$RUN/base/shaders/jkx_backdroptest.shader" <<'SHADER'
+textures/jkx/backdrop
+{
+	qer_editorimage	textures/jkx/sky_rt
+	q3map_nolightmap
+	surfaceparm	nolightmap
+	jkxBackdropCube	textures/jkx/sky
+}
+SHADER
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_backdrop.bsp" \
+        --shader textures/jkx/wide --sky textures/jkx/backdrop >/dev/null
+fi
+
 # A MAP WITH A SUN IN IT, which this fixture has never had - PBR-37.
 #
 # tr.sunLight is filled by ParseShader from a q3map_sun line and, until today,
@@ -6475,6 +6505,39 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
                   +wait 20 +map jkx_room2 +wait $SETTLE )
 fi
 
+# THE BACKDROP, PHOTOGRAPHED TWICE FROM ONE PLACE - SKY-07.
+#
+# Two claims, and the second is the whole reason the key exists.
+#
+#   what it draws   the wall carries a colour that exists nowhere in this
+#                   fixture except in the six sky faces, so it could only have
+#                   come out of the cube;
+#
+#   what it does not do   NOTHING MOVES. The material this replaces is one
+#                   picture laid down at two scales creeping at two speeds, and
+#                   the two shots below are the exact inverse of the shipped-sky
+#                   check twenty lines up: that one fails if the layer stands
+#                   still, this one fails if anything drifts.
+#
+# The gap is 97 frames for the same reason the sky check uses two gaps - a
+# scroll is periodic and a single interval can land on its period - except that
+# here the expectation is stillness, so one long gap is enough and a period
+# cannot hide anything.
+if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
+    {
+        echo "wait 60"
+        echo "setviewpos 0 0 -15 90"
+        echo "wait 90"
+        echo "screenshot_tga jkx_bd_a"
+        echo "wait 97"
+        echo "screenshot_tga jkx_bd_b"
+        echo "wait 20"
+    } > "$RUN/base/jkx_backdrop.cfg"
+
+    INMAP_STEP+=( +wait 20 +map jkx_backdrop +exec jkx_backdrop.cfg +wait 300
+                  +wait 20 +map jkx_room2 +wait $SETTLE )
+fi
+
 # THE SUN REACHING A MODEL - PBR-37, and the first light in this fixture that
 # comes from the map rather than from a cvar.
 #
@@ -11641,6 +11704,42 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
             "$SHOT_DIR/jkx_shipsky_a.tga" "$SHOT_DIR/jkx_shipsky_c.tga" \
             0.0,0.0,1.0,0.6 4000 --threshold 1; then
         report "the sky we ship for kejim did not move at either of two different intervals - either our material lost to the retail one or its layer is not being drawn"
+    fi
+fi
+
+# THE BACKDROP DREW THE CUBE, AND IT STOOD STILL - SKY-07.
+#
+# The fixture's six sky faces are six colours nothing else here uses, so a wall
+# wearing one of them is a wall that was shaded out of the cube. Looking along
+# +Y is "bk", green - measured, not assumed: DrawSkyBox indexes the images
+# through sky_texorder = { 0, 2, 1, 3, 4, 5 }, which swaps the second and third,
+# and the sky checks in this file already stand on that.
+#
+# The stillness half is the point of the whole key. What it replaces is one
+# picture at two scales creeping at 0.0195 and 0.05, so a frame taken ninety-
+# seven frames later is a different frame. Here it has to be the same one.
+# --threshold 1 for the same reason the sky check needs it: a drift of one or
+# two levels is exactly what a slow scroll looks like, and the default of eight
+# would let it through.
+if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+
+    if [ ! -f "$SHOT_DIR/jkx_bd_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_bd_b.tga" ]; then
+        report "the backdrop was not photographed twice, so nothing here was checked"
+    else
+        # 0,153,0 is the "bk" face. The box is the upper middle of the frame,
+        # which is wall and not floor.
+        if ! python3 "$HERE/tga_colour_where.py" "$SHOT_DIR/jkx_bd_a.tga" \
+                "0,153,0@0.3,0.15,0.7,0.5"; then
+            report "the backdrop wall is not showing the cube face for the direction it is looked at - either the key did nothing or the direction is wrong"
+        fi
+
+        # Nothing moved. A scroll would show here and is meant to.
+        if python3 "$HERE/tga_diff_where.py" \
+                "$SHOT_DIR/jkx_bd_a.tga" "$SHOT_DIR/jkx_bd_b.tga" \
+                0.0,0.0,1.0,1.0 1 --threshold 1 >/dev/null 2>&1; then
+            report "the backdrop moved between two frames from a standing camera - it is being drawn by a stage rather than by the cube"
+        fi
     fi
 fi
 
