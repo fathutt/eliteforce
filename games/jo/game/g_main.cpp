@@ -166,7 +166,6 @@ cvar_t	*g_skippingcin;
 cvar_t	*cl_cinematicSkipHold;
 cvar_t	*g_AIsurrender;
 cvar_t	*g_numEntities;
-cvar_t	*g_iscensored;
 
 cvar_t	*g_saberAutoBlocking;
 cvar_t	*g_saberRealisticCombat;
@@ -680,8 +679,10 @@ void G_InitCvars( void ) {
 	gi.cvar( "newTotalSecrets", "0", CVAR_ROM , 
 		"written by the gamecode with how many secrets the loaded map has" );
 	gi.cvar_set("newTotalSecrets", "0");//used to carry over the count from SP_target_secret to ClientBegin
-	g_iscensored = gi.cvar( "ui_iscensored", "0", CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|CVAR_CHEAT|CVAR_NORESTART , 
-		"set once at startup from the installation; the German release is censored and some effects are held back" );
+	// ui_iscensored WAS REGISTERED HERE and read in exactly one place - the
+	// dismemberment test in g_combat.cpp, which no longer consults it. A cvar
+	// nothing reads is not a setting, it is a name; see the note there for why
+	// the test lost it. Academy's copy of the same function never had it.
 }
 
 /*

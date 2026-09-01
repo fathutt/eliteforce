@@ -2250,15 +2250,26 @@ qboolean G_DoDismemberment( gentity_t *self, vec3_t point, int mod, int damage, 
 		return qfalse;
 	}
 
-extern cvar_t	*g_iscensored;
 	// dismemberment -- FIXME: should have a check for how long npc has been dead so people can't
 	// continue to dismember a dead body long after it's been dead
 	//NOTE that you can only cut one thing off unless the dismemberment is >= 11381138
-#ifdef GERMAN_CENSORED
-	if ( 0 ) //germany == censorship
-#else
-	if ( !g_iscensored->integer && ( g_dismemberment->integer || g_saberRealisticCombat->integer > 1 ) && mod == MOD_SABER )//only lightsaber
-#endif
+	//
+	// THE CENSORSHIP FLAG IS GONE FROM THIS TEST, and Academy's copy of this
+	// function never had it - the line is right there in games/ja/game with the
+	// extern commented out.
+	//
+	// What it was: ui_iscensored, registered CVAR_ARCHIVE|CVAR_ROM|CVAR_INIT|
+	// CVAR_CHEAT, set once at startup for the German release of 2002. ROM and
+	// INIT mean a person cannot turn it off; CHEAT means they cannot turn it on
+	// either. So on an install where it was set, g_dismemberment - an ordinary
+	// archived setting that defaults to 3 and has had a menu row for years -
+	// did nothing at all, and nothing said why.
+	//
+	// A regional edit to one 2002 release is not a property of this engine. The
+	// switch a person can reach is the one that decides: g_dismemberment 0
+	// turns it off, as it always could, and the flag they could not reach is
+	// not consulted.
+	if ( ( g_dismemberment->integer || g_saberRealisticCombat->integer > 1 ) && mod == MOD_SABER )//only lightsaber
 	{//FIXME: don't do strcmps here
 		if ( G_StandardHumanoid( self->NPC_type )
 			&& (force||g_dismemberProbabilities->value>0.0f||G_Dismemberable2( self, hitLoc )) )
