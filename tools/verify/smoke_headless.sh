@@ -1480,7 +1480,45 @@ if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
         echo "set r_bloom 1"
         echo "wait 20"
         echo "set r_bloom_threshold 0.02"
-        echo "set r_bloom_intensity 2"
+
+        # TWO BLEW THE WHOLE FRAME TO WHITE, and the check beside it was then
+        # measuring that rather than the blur.
+        #
+        # MEASURED, one lane run photographing this view at six intensities.
+        # "unsaturated" is the share of the check's own box between 20 and 250:
+        #
+        #                      mid    corner   unsaturated   off -> this
+        #     r_bloom 0     223.43    223.00        1.0000        -
+        #     intensity 0   224.42    224.00        1.0000        -
+        #     0.005         224.42    224.00        1.0000        -
+        #     0.02          225.42    225.00        1.0000     -1.99
+        #     0.1           233.30    233.00        0.9999     -9.87
+        #     2             255.00    255.00        0.0000    -31.57
+        #
+        # At two, NOT ONE PIXEL of the box is between 20 and 250. The check
+        # below compared an unbloomed 223.43 against a clamped 255 and said
+        # "brighter", which it would say of anything that whitens the frame.
+        # That is the goggles failure the margin census was written to find,
+        # arriving from the other side: there a quarter of the box was
+        # saturated, here all of it.
+        #
+        # AND THE STATED REASON FOR THE BOX WAS NOT TRUE OF THE PICTURE. The
+        # comment on the check says the middle is measured "because the head-up
+        # display is in the corners and does not go through the blur" - and at
+        # two the corner moved 32.00 levels against the middle's 31.57.
+        #
+        # 0.1 is the largest measured value that leaves the box in range, and it
+        # buys the most movement while it is there: 9.87 levels against 1.99 at
+        # 0.02. Both bounds below are derived from this row.
+        #
+        # ONE THING MEASURED AND NOT ACTED ON, written down so the next reader
+        # does not have to find it again: intensity 0 is not the same picture as
+        # r_bloom 0 - 224.42 against 223.43, and 0.005 gives the same 224.42, so
+        # something in the chain contributes about a level whatever the
+        # multiplier says. One level is close enough to the noise floor that it
+        # is a lead and not a finding, and a check built on it would be a check
+        # built on rounding.
+        echo "set r_bloom_intensity 0.1"
         echo "wait 20"
         echo "screenshot_tga jkx_bloom_on"
         echo "wait 5"
@@ -8767,13 +8805,36 @@ twice - once at startup and once on the way back"
     bloomshots="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     if [ -f "$bloomshots/jkx_bloom_off.tga" ] && [ -f "$bloomshots/jkx_bloom_on.tga" ]; then
+        # THE BOX HAS TO BE A MEASUREMENT AND NOT A CEILING, and it was a
+        # ceiling. See the table beside r_bloom_intensity in the config above.
+        #
+        # 0.99 is not a tolerance: the unbloomed frame reads 1.0000 of the box
+        # unsaturated and the bloomed one reads 0.9999, while the configuration
+        # this replaces read 0.0000. Four orders of magnitude between what has
+        # to pass and what has to fail.
+        if ! python3 "$HERE/tga_box_spread.py" "$bloomshots/jkx_bloom_on.tga" \
+                0.3,0.3,0.7,0.7 l 20 250 --min 0.99; then
+            report "the bloomed frame is clipped in the box the check below \
+measures, so that check is comparing a number against a ceiling and would say \
+'brighter' of anything that whitens the frame"
+        fi
+
         # Brighter, so the bound is negative: --min is how much DARKER the
         # second frame has to be, and bloom adds light. The middle of the frame
-        # rather than the whole of it, because the head-up display is in the
-        # corners and does not go through the blur.
+        # rather than the whole of it - and that is true again now the frame is
+        # not being whitened; at the old intensity the corner moved further than
+        # the middle did.
+        #
+        # A WINDOW AND NOT A FLOOR. A floor alone is satisfied by the frame
+        # going white, which is exactly what satisfied it. Measured: -9.87 here,
+        # -31.57 at the intensity this lane used to ask for, and nought with no
+        # bloom at all. The window fails from above on the first and from below
+        # on the second.
         if ! python3 "$HERE/tga_mean_delta.py" "$bloomshots/jkx_bloom_off.tga" \
-                "$bloomshots/jkx_bloom_on.tga" 0.3,0.3,0.7,0.7 l --max -0.5; then
-            report "bloom on and bloom off produced the same picture in the middle of the frame"
+                "$bloomshots/jkx_bloom_on.tga" 0.3,0.3,0.7,0.7 l \
+                --min -18 --max -4; then
+            report "bloom on and bloom off produced the same picture in the \
+middle of the frame, or bloom whitened it rather than blurring into it"
         fi
     fi
 fi
