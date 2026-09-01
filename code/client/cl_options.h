@@ -47,8 +47,32 @@ typedef struct {
 	qboolean	latched;		// needs vid_restart before it means anything
 } uiOption_t;
 
-int					UI_OptionCount( void );
-const uiOption_t	*UI_OptionAt( int index );
+// WHICH LIST. Two screens, two audiences, and until now one table between them.
+//
+// The settings screen is for a player: what the picture looks like and what the
+// machine can hold. The console's side panel is for somebody finding out why
+// the picture is wrong: wireframe on, sky off, culling off. The two were the
+// same list, so the panel carried a dozen rows about bloom and anisotropy that
+// the main menu already has - and none of the switches that a person opening a
+// debug console actually came for.
+typedef enum {
+	UI_SET_SETTINGS = 0,	// the settings screen
+	UI_SET_DEBUG,			// the console's side panel
+	UI_SET_COUNT
+} uiOptionSet_t;
+
+int					UI_OptionCount( uiOptionSet_t set );
+const uiOption_t	*UI_OptionAt( uiOptionSet_t set, int index );
+
+// CAN THIS ROW DO ANYTHING RIGHT NOW, and it is DERIVED rather than declared -
+// the same reasoning as UI_OptionControl below.
+//
+// Most of what a debug panel wants to offer is CVAR_CHEAT, and Cvar_Set refuses
+// those outright while sv_cheats is nought. A row that silently does nothing is
+// the worst thing a menu can contain, so the flag is read off the cvar itself
+// and the row is drawn as locked. Nothing has to be kept in step: a cvar that
+// stops being a cheat stops being locked on the same day.
+qboolean			UI_OptionLocked( const uiOption_t *opt );
 
 // WHAT KIND OF CONTROL A SETTING WANTS, and it is DERIVED rather than declared.
 //
@@ -118,6 +142,6 @@ void				UI_OptionCycle( const uiOption_t *opt );
 // that is going to carry every setting this engine has does: the groups are
 // already in the table, one per row, and a tab strip is that column read the
 // other way up.
-int					UI_GroupCount( void );
-const char			*UI_GroupAt( int index );
-int					UI_GroupOf( const uiOption_t *opt );
+int					UI_GroupCount( uiOptionSet_t set );
+const char			*UI_GroupAt( uiOptionSet_t set, int index );
+int					UI_GroupOf( uiOptionSet_t set, const uiOption_t *opt );

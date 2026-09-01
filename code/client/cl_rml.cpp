@@ -1384,11 +1384,17 @@ static void CL_RmlFocusRow( int row );
 // name with sw_, less_ or more_ in front of it is a part of it.
 static const uiOption_t *CL_RmlOptionFor( const char *cvar )
 {
-	for ( int i = 0; i < UI_OptionCount(); i++ ) {
-		const uiOption_t *opt = UI_OptionAt( i );
+	// BOTH LISTS, because a row id says nothing about which screen it came from
+	// and the two do not overlap - see the note on uiOptionSet_t. Settings
+	// first, so a name that somehow appeared in both would resolve to the one a
+	// player can reach.
+	for ( int set = 0; set < UI_SET_COUNT; set++ ) {
+		for ( int i = 0; i < UI_OptionCount( (uiOptionSet_t)set ); i++ ) {
+			const uiOption_t *opt = UI_OptionAt( (uiOptionSet_t)set, i );
 
-		if ( !strcmp( cvar, opt->cvar ) ) {
-			return opt;
+			if ( !strcmp( cvar, opt->cvar ) ) {
+				return opt;
+			}
 		}
 	}
 
@@ -1416,7 +1422,7 @@ static void CL_RmlStepRow( const char *id, int direction )
 	if ( !strncmp( id, "opt_", 4 ) ) {
 		const uiOption_t *opt = CL_RmlOptionFor( id + 4 );
 
-		if ( !opt ) {
+		if ( !opt || UI_OptionLocked( opt ) ) {
 			return;
 		}
 
@@ -2325,7 +2331,7 @@ static qboolean CL_RmlActivate( const char *id )
 	if ( !strncmp( id, "tab_", 4 ) ) {
 		const int tab = atoi( id + 4 );
 
-		if ( tab >= 0 && tab < UI_GroupCount() ) {
+		if ( tab >= 0 && tab < UI_GroupCount( UI_SET_DEBUG ) ) {
 			rml_console_tab = tab;
 			rml_console_tabDirty = qtrue;
 		}
@@ -2384,6 +2390,16 @@ static qboolean CL_RmlActivate( const char *id )
 			const uiOption_t *opt = CL_RmlOptionFor( cvar );
 
 			if ( opt ) {
+				// A LOCKED ROW IS ANSWERED AND NOT IGNORED. Cvar_Set would
+				// refuse a cheat cvar silently and the switch would flip back
+				// on its own, which reads as a broken menu rather than as a
+				// closed door - so the door is named.
+				if ( UI_OptionLocked( opt ) ) {
+					Com_Printf( S_COLOR_YELLOW "%s needs cheats: type "
+						"helpUsObi 1\n", opt->cvar );	// the switch's real name
+					return qtrue;
+				}
+
 				if ( direction != 0 ) {
 					UI_OptionStep( opt, direction );
 					return qtrue;
@@ -2416,7 +2432,7 @@ static qboolean CL_RmlActivate( const char *id )
 // stop it being a wall. Neither is the table's business, which is why the table
 // carries the group name and says nothing about whether it is shown.
 static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
-	qboolean withGroups, int onlyGroup )
+	uiOptionSet_t set, qboolean withGroups, int onlyGroup )
 {
 	Rml::Element *host = doc->GetElementById( hostId );
 
@@ -2427,15 +2443,22 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 	Rml::String	html;
 	const char	*group = NULL;
 
-	for ( int i = 0; i < UI_OptionCount(); i++ ) {
-		const uiOption_t *opt = UI_OptionAt( i );
+	for ( int i = 0; i < UI_OptionCount( set ); i++ ) {
+		const uiOption_t *opt = UI_OptionAt( set, i );
 
 		// One tab's worth, when a tab has been asked for. -1 is every row,
 		// which is what the settings screen wants and what the panel wanted
 		// before it had tabs.
-		if ( onlyGroup >= 0 && UI_GroupOf( opt ) != onlyGroup ) {
+		if ( onlyGroup >= 0 && UI_GroupOf( set, opt ) != onlyGroup ) {
 			continue;
 		}
+
+		// LOCKED SAYS WHY IT CANNOT MOVE. Most of the debug list is CVAR_CHEAT
+		// and Cvar_Set refuses those while sv_cheats is nought, so without the
+		// class the panel would be a column of switches that flip back the
+		// instant they are pressed. A style sheet can grey it; the click
+		// listener refuses it; and the footnote says what to type.
+		const Rml::String lock = UI_OptionLocked( opt ) ? " locked" : "";
 
 		if ( withGroups && opt->group &&
 				( !group || strcmp( group, opt->group ) != 0 ) ) {
@@ -2458,7 +2481,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 			// Enter does nothing here - there is no list to advance - and a
 			// row the keyboard skips silently is worse than a row it reaches
 			// and leaves alone: the first reads as a broken keyboard.
-			html += Rml::String( "<div class=\"opt range\" id=\"opt_" ) + opt->cvar +
+			html += Rml::String( "<div class=\"opt range" ) + lock + "\" id=\"opt_" + opt->cvar +
 				"\">" + name + "<span class=\"step\" id=\"dv_prev\">&lt;</span>"
 				"<span class=\"value\" id=\"val_" + opt->cvar + "\"> 0 </span>"
 				"<span class=\"step\" id=\"dv_next\">&gt;</span></div>";
@@ -2473,7 +2496,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 			//
 			// The knob is a child of the track and moves by a class, so what
 			// "on" looks like is style rather than markup.
-			html += Rml::String( "<div class=\"opt toggle\" id=\"opt_" ) + opt->cvar +
+			html += Rml::String( "<div class=\"opt toggle" ) + lock + "\" id=\"opt_" + opt->cvar +
 				"\">" + name +
 				"<span class=\"track\" id=\"sw_" + opt->cvar + "\">"
 				"<span class=\"knob\"></span></span>"
@@ -2491,7 +2514,7 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 		// matters for twenty resolutions and not for six colours. So the kind
 		// still exists for the setting that will really need one, and building
 		// it now would be building it against no requirement.
-		html += Rml::String( "<div class=\"opt stepper\" id=\"opt_" ) + opt->cvar + "\">" +
+		html += Rml::String( "<div class=\"opt stepper" ) + lock + "\" id=\"opt_" + opt->cvar + "\">" +
 			name +
 			"<span class=\"step\" id=\"less_" + opt->cvar + "\">&lt;</span>"
 			"<span class=\"value\" id=\"val_" + opt->cvar + "\">?</span>"
@@ -2506,10 +2529,11 @@ static void CL_RmlBuildOptions( Rml::ElementDocument *doc, const char *hostId,
 // Rebuilt rather than bound. RmlUi has a data binding system and a dozen
 // numbers do not need it; what they do need is to be right, and a binding that
 // silently stops updating looks exactly like a value that stopped changing.
-static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, qboolean named )
+static void CL_RmlUpdateOptions( Rml::ElementDocument *doc, uiOptionSet_t set,
+	qboolean named )
 {
-	for ( int i = 0; i < UI_OptionCount(); i++ ) {
-		const uiOption_t	*opt = UI_OptionAt( i );
+	for ( int i = 0; i < UI_OptionCount( set ); i++ ) {
+		const uiOption_t	*opt = UI_OptionAt( set, i );
 		const char			*id = va( "val_%s", opt->cvar );
 		const uiControl_t	control = UI_OptionControl( opt );
 
@@ -3769,8 +3793,8 @@ static void CL_RmlBuildTabs( Rml::ElementDocument *doc )
 
 	Rml::String html;
 
-	for ( int i = 0; i < UI_GroupCount(); i++ ) {
-		const char *group = UI_GroupAt( i );
+	for ( int i = 0; i < UI_GroupCount( UI_SET_DEBUG ); i++ ) {
+		const char *group = UI_GroupAt( UI_SET_DEBUG, i );
 
 		if ( !group ) {
 			continue;
@@ -3812,7 +3836,7 @@ static void CL_RmlConsole( void )
 		}
 
 		CL_RmlBuildTabs( rml_console );
-		CL_RmlBuildOptions( rml_console, "options", qfalse, rml_console_tab );
+		CL_RmlBuildOptions( rml_console, "options", UI_SET_DEBUG, qfalse, rml_console_tab );
 		rml_console->AddEventListener( "click", &rml_listener );
 		rml_console->SetProperty( "z-index", RML_Z_CONSOLE );
 		rml_console->Show();
@@ -3868,10 +3892,19 @@ static void CL_RmlConsole( void )
 		box->SetProperty( "height", va( "%.2f%%", height * 100.0f ) );
 
 		// And its right edge follows the drawer, so a line of text never runs
-		// underneath the panel while the panel is still on its way in.
+		// underneath the panel while the panel is still on its way in - and
+		// runs the whole width when there is no drawer, which is the point of
+		// turning developer mode off.
 		box->SetProperty( "right", va( "%.2fpx", panelWidth * open ) );
 	}
 
+	// NOTHING GATES THE DRAWER HERE, and the two versions this went through are
+	// worth one line: it first drew the rows greyed while cheats were off, then
+	// slid the panel off the edge with the rows still in it - which the lane
+	// caught by asking for one of them and getting a rectangle back. Both were
+	// half measures. Con_ToggleConsole_f will not OPEN the console outside
+	// developer mode now, so there is no state in which this panel exists and
+	// its switches do not work.
 	Rml::Element *panel = rml_console->GetElementById( "panel" );
 
 	if ( panel )
@@ -3939,13 +3972,13 @@ static void CL_RmlConsole( void )
 	if ( rml_console_tabDirty ) {
 		rml_console_tabDirty = qfalse;
 		CL_RmlBuildTabs( rml_console );
-		CL_RmlBuildOptions( rml_console, "options", qfalse, rml_console_tab );
+		CL_RmlBuildOptions( rml_console, "options", UI_SET_DEBUG, qfalse, rml_console_tab );
 	}
 
 	CL_RmlSetText( rml_console, "fps",
 		va( "%i", (int)( 1000.0f / (float)( cls.frametime > 0 ? cls.frametime : 1 ) ) ) );
 
-	CL_RmlUpdateOptions( rml_console, qfalse );
+	CL_RmlUpdateOptions( rml_console, UI_SET_DEBUG, qfalse );
 }
 
 static void CL_RmlInspector( void )
@@ -3963,11 +3996,11 @@ static void CL_RmlInspector( void )
 			return;
 		}
 
-		CL_RmlBuildOptions( rml_inspector, "options", qfalse, -1 );
+		CL_RmlBuildOptions( rml_inspector, "options", UI_SET_DEBUG, qfalse, -1 );
 		rml_inspector->AddEventListener( "click", &rml_listener );
 		rml_inspector->SetProperty( "z-index", RML_Z_INSPECTOR );
 		rml_inspector->Show();
-		Com_Printf( "RmlUi: inspector shown, %i setting(s)\n", UI_OptionCount() );
+		Com_Printf( "RmlUi: inspector shown, %i debug switch(es)\n", UI_OptionCount( UI_SET_DEBUG ) );
 	}
 
 	CL_RmlSetText( rml_inspector, "fps",
@@ -3975,7 +4008,7 @@ static void CL_RmlInspector( void )
 
 	// Raw values: this is the panel somebody reads while debugging, and
 	// "shadow filter 4" says more there than "shadow filter 4x" would.
-	CL_RmlUpdateOptions( rml_inspector, qfalse );
+	CL_RmlUpdateOptions( rml_inspector, UI_SET_DEBUG, qfalse );
 }
 
 /*
@@ -5353,7 +5386,7 @@ static void CL_RmlMenu( void )
 	CL_RmlBuildMoves( rml_menu );
 
 	if ( rml_menu->GetElementById( "groups" ) ) {
-		CL_RmlBuildOptions( rml_menu, "groups", qtrue, -1 );
+		CL_RmlBuildOptions( rml_menu, "groups", UI_SET_SETTINGS, qtrue, -1 );
 		rml_menu_options = qtrue;
 	} else {
 		rml_menu_options = qfalse;
@@ -5394,7 +5427,7 @@ static void CL_RmlMenu( void )
 	// never got filled shows, draws its frame and its title, and reports one
 	// row where it should report fourteen.
 	Com_Printf( "RmlUi: showing %s, %i row(s)%s\n", want, rml_rowCount,
-		rml_menu_options ? va( ", %i setting(s)", UI_OptionCount() ) : "" );
+		rml_menu_options ? va( ", %i setting(s)", UI_OptionCount( UI_SET_SETTINGS ) ) : "" );
 }
 
 void CL_RmlFrame( void )
@@ -5432,7 +5465,7 @@ void CL_RmlFrame( void )
 	if ( !wantConsole && rml_console ) {
 		rml_console->Close();
 		rml_console = NULL;
-		rml_console_tried = qfalse;
+			rml_console_tried = qfalse;
 	}
 
 	if ( !rml_active || ( !wantTest && !wantInspector && !wantMenu && !wantConsole ) ) {
@@ -5491,7 +5524,7 @@ void CL_RmlFrame( void )
 		CL_RmlMenu();
 
 		if ( rml_menu && rml_menu_options ) {
-			CL_RmlUpdateOptions( rml_menu, qtrue );
+			CL_RmlUpdateOptions( rml_menu, UI_SET_SETTINGS, qtrue );
 		}
 	}
 

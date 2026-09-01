@@ -184,6 +184,23 @@ void Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize 
 Cvar_Flags
 ============
 */
+/*
+============
+Cvar_CheatsOn
+
+Whether CVAR_CHEAT cvars can be set at all.
+
+Here rather than at every caller because the NAME is the trap: the switch is
+called helpUsObi in this engine and sv_cheats everywhere else, and a caller that
+guessed the second would read nought forever and lock a menu row that was never
+locked. That is not hypothetical - it is the defect that put this function here,
+found by somebody asking which cvars are cheats.
+============
+*/
+qboolean Cvar_CheatsOn( void ) {
+	return ( cvar_cheats != NULL && cvar_cheats->integer ) ? qtrue : qfalse;
+}
+
 int Cvar_Flags( const char *var_name ) {
 	cvar_t *var;
 

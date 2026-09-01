@@ -391,6 +391,11 @@ char	*Cvar_VariableString( const char *var_name );
 void	Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
 // returns an empty string if not defined
 
+// Whether CVAR_CHEAT cvars can be set. The switch is called helpUsObi here and
+// sv_cheats everywhere else, which is exactly why the name is not a caller's
+// business.
+qboolean Cvar_CheatsOn( void );
+
 int	Cvar_Flags(const char *var_name);
 // returns CVAR_NONEXISTENT if cvar doesn't exist or the flags of that particular CVAR.
 

@@ -7163,7 +7163,11 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     # setting is added above it.
     {
         echo "wait 20"
-        echo "set r_shadowMap 1"
+        # r_showtris AND NOT r_shadowMap, since the inspector's panel stopped
+        # being the settings screen: it carries the debug list now, and the
+        # wireframe switch is the one row in it that is neither a cheat cvar nor
+        # a range - so it is the one a click can move without sv_cheats.
+        echo "set r_showtris 0"
         # Two, only for the length of the click. At two the panel takes the
         # mouse AND draws its own pointer, and the pointer starts in the middle
         # of the screen - which is where the crosshair check looks. Measured:
@@ -7172,7 +7176,7 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
         # which is a good message for a real defect and a wrong one here.
         echo "set cl_inspector 2"
         echo "wait 10"
-        echo "inspector_click opt_r_shadowMap"
+        echo "inspector_click opt_r_showtris"
         echo "wait 5"
         echo "set cl_inspector 1"
         echo "wait 10"
@@ -7183,7 +7187,20 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
         # in this lane would notice.
         echo "vid_restart"
         echo "wait 240"
-        echo "inspector_click opt_r_shadowMap"
+        echo "inspector_click opt_r_showtris"
+        echo "wait 10"
+        # AND A CHEAT ROW, which is the half r_showtris cannot see.
+        #
+        # Most of the debug list is CVAR_CHEAT and UI_OptionLocked draws those
+        # locked while cheats are off; this bench runs with helpUsObi 1, so
+        # r_nocull has to MOVE. It did not, and nothing here noticed: the lock
+        # was reading a cvar called sv_cheats, which this engine does not have,
+        # so every cheat row was locked forever on a machine with cheats on.
+        # Found by a question rather than by a check, which is what this line is
+        # for.
+        echo "set r_nocull 0"
+        echo "wait 5"
+        echo "inspector_click opt_r_nocull"
         echo "wait 10"
     } > "$RUN/base/jkx_inspector.cfg"
 
@@ -7387,12 +7404,14 @@ fi
     echo "inspector_rect tab_1"
     echo "inspector_rect tab_2"
     echo "inspector_rect tab_3"
-    echo "inspector_rect tab_4"
     echo "inspector_rect input"
+    # Tab 2 is Culling, which holds r_nocull and not r_showtris - and both
+    # halves are asked, because either alone passes on a panel that shows
+    # everything and on a panel that shows nothing.
     echo "inspector_click tab_2"
     echo "wait 10"
-    echo "inspector_rect opt_r_swapInterval"
-    echo "inspector_rect opt_r_shadowMap"
+    echo "inspector_rect opt_r_nocull"
+    echo "inspector_rect opt_r_showtris"
     echo "wait 20"
     echo "toggleconsole"
     # AND THE CONSOLE GOING AWAY, asked for the same way it was asked for while
@@ -7410,6 +7429,22 @@ fi
     # is still there when nobody asked for it, and the document can be asked.
     echo "wait 40"
     echo "inspector_rect input"
+    echo "wait 10"
+
+    # AND THE CONSOLE IS DEVELOPER MODE'S, WHOLE.
+    #
+    # Turned off with the console already shut, so the next toggle is an OPEN
+    # that has to be refused - and refused out loud, because a key that does
+    # nothing and says nothing is a broken key. Then asked for the input line,
+    # which must find no document at all.
+    #
+    # Put back on afterwards: everything else on this bench runs with cheats.
+    echo "set helpUsObi 0"
+    echo "wait 10"
+    echo "toggleconsole"
+    echo "wait 20"
+    echo "inspector_rect input"
+    echo "set helpUsObi 1"
     echo "wait 10"
 } > "$RUN/base/jkx_console.cfg"
 
@@ -9660,17 +9695,47 @@ was checked about whether the settings drawer fits on the screen"
 $(sed -n 's/.*inspector_rect: tab_[0-9]* at \([0-9]*\),[0-9]* \([0-9]*\)x[0-9]*.*/\1 \2/p' "$RUN/run.log")
 EOF
 
-    # All five tabs answered. A drawer that lost one to a layout mistake would
+    # All four tabs answered. A drawer that lost one to a layout mistake would
     # otherwise pass the loop above by having nothing to check.
+    #
+    # FOUR AND NOT FIVE since the panel stopped being the settings screen. Its
+    # groups are the questions somebody debugging a frame asks - what is drawn,
+    # what the world is made of, what was thrown away, what the frame cost -
+    # rather than the five a player chooses between.
     tabs=$(grep -c 'inspector_rect: tab_[0-9]* at' "$RUN/run.log" || true)
-    if [ "$tabs" -lt 5 ]; then
-        report "only $tabs of the settings drawer's tabs answered, wanted at least 5"
+    if [ "$tabs" -lt 4 ]; then
+        report "only $tabs of the debug drawer's tabs answered, wanted at least 4"
     fi
 
     # And the click chose one. Both halves, in one place, because either alone
     # passes on a panel showing everything or nothing.
-    require 'inspector_rect: opt_r_swapInterval at'
-    require 'inspector_rect: no element "opt_r_shadowMap"'
+    require 'inspector_rect: opt_r_nocull at'
+    require 'inspector_rect: no element "opt_r_showtris"'
+
+    # AND THE CONSOLE IS DEVELOPER MODE'S, WHOLE.
+    #
+    # Two half measures came before this one and both are worth remembering:
+    # the panel's rows greyed while cheats were off, and then the panel slid off
+    # the edge with its rows still in the document - which this bench caught by
+    # asking for one of them with the mode off and getting a rectangle back. The
+    # console is a developer tool; either it is offered or it is not.
+    #
+    # So the check is on the CONSOLE and not on the drawer: with the mode off,
+    # toggleconsole says why and opens nothing, and the ask that follows finds
+    # no document at all.
+    require 'the console is part of developer mode'
+
+    # ONCE. The refusal has to happen exactly once, because the lane turns the
+    # mode off, presses the key, and turns it back on - and a refusal that
+    # happened twice would mean the mode did not come back, which would leave
+    # every lane after this one running without cheats.
+    refused=$(grep -c 'the console is part of developer mode' "$RUN/run.log" || true)
+    if [ "$refused" -ne 1 ]; then
+        report "the console refused to open $refused time(s), wanted 1 - more than \
+one means developer mode did not come back on and the rest of the run is not \
+what it thinks it is"
+    fi
+
 
     # ONCE, not twice. See the note beside the second ask in jkx_console.cfg.
     #
@@ -9897,6 +9962,13 @@ fi
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: inspector shown'
 
+    # AND IT IS THE OTHER LIST NOW. The settings screen reports 21 settings and
+    # this reports 21 debug switches, and the two are different lists that
+    # happen to be the same length - which is why the check is on the WORDS as
+    # well as the number. While they were one table they were equal by
+    # construction; a panel still reading the settings would say "setting(s)".
+    require 'RmlUi: inspector shown, 21 debug switch(es)'
+
     if [ -f "$RMLSHOT" ]; then
         if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "$( tone_ui 89,224,176 ):40" --tol 4; then
             report "the inspector panel's title is not in the frame, so the document did \
@@ -9923,10 +9995,20 @@ fi
 # of waiting for IN_ProcessEvents to drain the queue.
 if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
     require 'inspector_click:'
-    require 'inspector: r_shadowMap 1 -> 0'
+    # r_showtris AND NOT r_shadowMap since the panel stopped being the settings
+    # screen. A wireframe switch is what a debug panel is for; the shadow row is
+    # on the settings screen, where the settings lane clicks it.
+    require 'inspector: r_showtris 0 -> 1'
     # And again after the renderer was rebuilt, which is the same click on a
     # document that had to be built a second time.
-    require 'inspector: r_shadowMap 0 -> 1'
+    require 'inspector: r_showtris 1 -> 0'
+
+    # AND THE CHEAT ROW MOVED. r_nocull is CVAR_CHEAT and this bench runs with
+    # helpUsObi 1, so a locked row here means the lock is reading the wrong
+    # switch - which is exactly what it was doing, under the name sv_cheats
+    # that this engine does not have.
+    require 'inspector: r_nocull 0 -> 1'
+    forbid 'r_nocull needs cheats'
 fi
 
 # The converted screen, drawn.
@@ -10084,6 +10166,9 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # vid_restart got rows: the shadow map's size, ambient occlusion, the render
     # scale, supersampling, the texture filter and anisotropy. Every one of them
     # had been live for a day and reachable only from a console.
+    # And DOWN by one the day the settings screen and the console's debug panel
+    # stopped being the same list: r_debugView left, because it is not a setting
+    # - nobody chooses to play with the normal buffer on the screen.
     require 'RmlUi: showing rml/settings.rml, 23 row(s), 21 setting(s)'
     # THE ROW CLICKED THROUGH SDL, which is BEN-49 and the thing this bench
     # could not do until now.

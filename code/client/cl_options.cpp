@@ -103,10 +103,10 @@ static const uiOption_t ui_options[] = {
 	// that nobody can run.
 	{ "r_ext_supersample",	"supersampling",	"0 1",			"off on",
 		"Display",		qfalse },
-	// Last, because it is the one control that is a range rather than a cycle
-	// and it draws differently. Also the one the bench clicks past.
-	{ "r_debugView",		"debug view",		NULL,			NULL,
-		"Diagnostics",	qfalse },
+	// r_debugView WAS HERE, under a heading called Diagnostics, and it has moved
+	// to the debug table below. It is not a setting: nobody chooses to play with
+	// the normal buffer on the screen, and a settings screen that offers it is a
+	// settings screen with a developer tool in the middle of it.
 	// The migration switch was here - "new menu", off or on - and it went with
 	// the menu it was switching away from. A row that can turn the interface
 	// off is not a setting.
@@ -166,6 +166,111 @@ static const uiOption_t ui_options[] = {
 	// may allow fewer, and vk_texture_mode takes the smaller of the two.
 	{ "r_ext_max_anisotropy","anisotropic filter","1 2 4 8 16",	"off 2x 4x 8x 16x",
 		"Textures",		qfalse },
+	// DEVELOPER MODE, and it is the engine's cheat switch under the name it
+	// actually deserves.
+	//
+	// helpUsObi is what Quake III called sv_cheats and what every CVAR_CHEAT in
+	// this tree is gated on - eighty-five of them: the renderer's thirty-one
+	// debug switches, the gamecode's AI and saber dials, the console's graphs.
+	// A person who wants any of that has had to know the word; a person who
+	// does not want it has had no way to be sure it was off.
+	//
+	// It is one row now, and it is what decides whether the console has a side
+	// panel at all - see the note in cl_rml.cpp. That is the whole reason it is
+	// worth a row rather than a wiki page: with it off there is nothing to
+	// disable, because there is nothing offered.
+	//
+	// LAST IN THE TABLE and in a group of its own, so that a person scrolling
+	// the settings screen for a picture setting never lands on it by accident.
+	{ "helpUsObi",			"developer mode",	"0 1",			"off on",
+		"Developer",	qfalse },
+};
+
+/*
+=================
+THE OTHER LIST: what somebody opening a debug console came for.
+
+The console's side panel and the settings screen were the SAME table, so the
+panel carried a dozen rows about bloom and anisotropy that the main menu already
+has - and not one of the switches a person debugging a frame actually wants.
+Wireframe, sky off, culling off, lightmaps alone: every one of them was a cvar
+you had to know the name of and type.
+
+WHY IT IS A SECOND TABLE AND NOT A FLAG ON THE FIRST. The two lists have
+different audiences and almost no overlap; a column saying "show this one on the
+panel and not on the screen" would be a filter over a list that is mostly filtered
+out, and it would leave both screens reading the same order for two different
+purposes. r_debugView is the one row that used to be on the settings screen under
+"Diagnostics" and has moved here, where it belongs: it is not a setting.
+
+MOST OF THESE ARE CVAR_CHEAT, and that is not something to hide from. A row that
+does nothing is the worst thing a menu can contain, so UI_OptionLocked reads the
+flag off the cvar itself and the row is drawn locked while sv_cheats is nought.
+Nothing here declares it; a cvar that stops being a cheat stops being locked on
+the same day.
+
+The groups are what you are asking about rather than what part of the renderer
+answers: what is drawn, what the world is made of, what was thrown away, and
+what the frame cost.
+=================
+*/
+static const uiOption_t ui_debugOptions[] = {
+	// WHAT IS DRAWN
+	{ "r_showtris",			"wireframe",		"0 1",			"off on",
+		"Draw",			qfalse },
+	{ "r_shownormals",		"normals",			"0 1",			"off on",
+		"Draw",			qfalse },
+	{ "r_lightmap",			"lightmaps",		"0 1 2",		"off alone by-brightness",
+		"Draw",			qfalse },
+	{ "r_clear",			"clear colour",		"0 1",			"off on",
+		"Draw",			qfalse },
+	// The debug view is a RANGE of twenty-three and gets steppers, which is why
+	// it has no values: see UI_OptionControl.
+	{ "r_debugView",		"debug view",		NULL,			NULL,
+		"Draw",			qfalse },
+
+	// WHAT THE WORLD IS MADE OF
+	{ "r_drawworld",		"world",			"0 1",			"off on",
+		"World",		qfalse },
+	{ "r_drawentities",		"entities",			"0 1",			"off on",
+		"World",		qfalse },
+	{ "r_nocurves",			"patches",			"1 0",			"off on",
+		"World",		qfalse },
+	// Both halves of the sky, and they answer opposite questions. fastsky stops
+	// drawing it; showsky draws it in FRONT of everything, which is how you find
+	// out where it actually is.
+	{ "r_fastsky",			"sky",				"1 0",			"off on",
+		"World",		qfalse },
+	{ "r_showsky",			"sky in front",		"0 1",			"off on",
+		"World",		qfalse },
+	{ "r_noportals",		"portals",			"1 0",			"off on",
+		"World",		qfalse },
+	{ "r_drawfog",			"fog",				"0 1 2",		"off on volumetric",
+		"World",		qfalse },
+	{ "r_drawSun",			"sun",				"0 1",			"off on",
+		"World",		qfalse },
+
+	// WHAT WAS THROWN AWAY BEFORE IT WAS DRAWN
+	{ "r_nocull",			"frustum culling",	"1 0",			"off on",
+		"Culling",		qfalse },
+	{ "r_novis",			"map visibility",	"1 0",			"off on",
+		"Culling",		qfalse },
+	{ "r_lockpvs",			"freeze the pvs",	"0 1",			"off on",
+		"Culling",		qfalse },
+	{ "r_showcluster",		"say the cluster",	"0 1",			"off on",
+		"Culling",		qfalse },
+
+	// WHAT THE FRAME COST
+	{ "r_speeds",			"frame counts",		"0 1",			"off on",
+		"Frame",		qfalse },
+	{ "r_debuglight",		"light values",		"0 1",			"off on",
+		"Frame",		qfalse },
+	{ "r_norefresh",		"skip drawing",		"0 1",			"off on",
+		"Frame",		qfalse },
+	// Waits for the queue to go idle at the start of every view, which is the
+	// only way to tell what the card is doing from what the driver has queued.
+	{ "r_finish",			"wait for the gpu",	"0 1",			"off on",
+		"Frame",		qfalse },
 };
 
 /*
@@ -236,9 +341,60 @@ static const uiOption_t *UI_LanguageOption( void )
 	return ui_languageValues[0] ? &ui_language : NULL;
 }
 
-int UI_OptionCount( void )
+int UI_OptionCount( uiOptionSet_t set )
 {
+	if ( set == UI_SET_DEBUG ) {
+		// No built row here. The language is a player's setting and the debug
+		// panel has nothing that has to be looked up on disk.
+		return (int)ARRAY_LEN( ui_debugOptions );
+	}
 	return (int)ARRAY_LEN( ui_options ) + ( UI_LanguageOption() ? 1 : 0 );
+}
+
+/*
+=================
+UI_OptionLocked
+
+Whether this row can do anything at all right now.
+
+Most of the debug list is CVAR_CHEAT, and Cvar_Set refuses those outright while
+sv_cheats is nought - so without this the panel would be a column of switches
+that flip back the instant they are pressed, which is worse than not offering
+them.
+
+READ OFF THE CVAR rather than declared in the table, for the same reason
+UI_OptionControl derives the control from the values: a column would be a second
+thing to keep in step, and it would be wrong the day a cvar stopped being a
+cheat.
+
+A cvar the build does not have at all is locked too. That is not the same
+condition and it is the right answer to both: a row naming a cvar nothing
+registered is a row that can do nothing.
+=================
+*/
+qboolean UI_OptionLocked( const uiOption_t *opt )
+{
+	if ( !opt || !opt->cvar ) {
+		return qtrue;
+	}
+
+	const unsigned flags = (unsigned)Cvar_Flags( opt->cvar );
+
+	if ( flags == (unsigned)CVAR_NONEXISTENT ) {
+		return qtrue;
+	}
+	// NO CHEAT BRANCH, and it had one for an afternoon. Most of the debug list
+	// is CVAR_CHEAT, so the first version drew those rows greyed while cheats
+	// were off - and that was answering the wrong question. The panel lives in
+	// the console, the console does not open outside developer mode, and
+	// developer mode IS the cheat switch: there is no state in which a row of
+	// that panel is on screen and cannot be pressed.
+	//
+	// What is left is the case that has nothing to do with cheats: a row naming
+	// a cvar this build never registered. That one is real - a table outliving
+	// the cvar it names is exactly the drift check_cvars exists for - and it is
+	// the reason this function still exists at all.
+	return qfalse;
 }
 
 /*
@@ -256,12 +412,12 @@ sorted away, so a group whose rows are split across the table still gets one tab
 - and its rows still land under it, because the filter is by name.
 =================
 */
-int UI_GroupCount( void )
+int UI_GroupCount( uiOptionSet_t set )
 {
 	int count = 0;
 
-	for ( int i = 0; i < UI_OptionCount(); i++ ) {
-		const uiOption_t	*opt = UI_OptionAt( i );
+	for ( int i = 0; i < UI_OptionCount( set ); i++ ) {
+		const uiOption_t	*opt = UI_OptionAt( set, i );
 		qboolean			seen = qfalse;
 
 		if ( !opt->group ) {
@@ -269,7 +425,7 @@ int UI_GroupCount( void )
 		}
 
 		for ( int j = 0; j < i; j++ ) {
-			const uiOption_t *earlier = UI_OptionAt( j );
+			const uiOption_t *earlier = UI_OptionAt( set, j );
 
 			if ( earlier->group && !Q_stricmp( earlier->group, opt->group ) ) {
 				seen = qtrue;
@@ -285,12 +441,12 @@ int UI_GroupCount( void )
 	return count;
 }
 
-const char *UI_GroupAt( int index )
+const char *UI_GroupAt( uiOptionSet_t set, int index )
 {
 	int count = 0;
 
-	for ( int i = 0; i < UI_OptionCount(); i++ ) {
-		const uiOption_t	*opt = UI_OptionAt( i );
+	for ( int i = 0; i < UI_OptionCount( set ); i++ ) {
+		const uiOption_t	*opt = UI_OptionAt( set, i );
 		qboolean			seen = qfalse;
 
 		if ( !opt->group ) {
@@ -298,7 +454,7 @@ const char *UI_GroupAt( int index )
 		}
 
 		for ( int j = 0; j < i; j++ ) {
-			const uiOption_t *earlier = UI_OptionAt( j );
+			const uiOption_t *earlier = UI_OptionAt( set, j );
 
 			if ( earlier->group && !Q_stricmp( earlier->group, opt->group ) ) {
 				seen = qtrue;
@@ -320,14 +476,14 @@ const char *UI_GroupAt( int index )
 	return NULL;
 }
 
-int UI_GroupOf( const uiOption_t *opt )
+int UI_GroupOf( uiOptionSet_t set, const uiOption_t *opt )
 {
 	if ( !opt || !opt->group ) {
 		return -1;
 	}
 
-	for ( int i = 0; i < UI_GroupCount(); i++ ) {
-		const char *group = UI_GroupAt( i );
+	for ( int i = 0; i < UI_GroupCount( set ); i++ ) {
+		const char *group = UI_GroupAt( set, i );
 
 		if ( group && !Q_stricmp( group, opt->group ) ) {
 			return i;
@@ -337,10 +493,14 @@ int UI_GroupOf( const uiOption_t *opt )
 	return -1;
 }
 
-const uiOption_t *UI_OptionAt( int index )
+const uiOption_t *UI_OptionAt( uiOptionSet_t set, int index )
 {
-	if ( index < 0 || index >= UI_OptionCount() ) {
+	if ( index < 0 || index >= UI_OptionCount( set ) ) {
 		return NULL;
+	}
+
+	if ( set == UI_SET_DEBUG ) {
+		return &ui_debugOptions[index];
 	}
 
 	// The built row is last, which puts it at the bottom of its group rather

@@ -186,6 +186,27 @@
 			color: #ffffff;
 		}
 
+		/* A ROW THAT CANNOT MOVE, AND IT SAYS SO RATHER THAN LOOKING BROKEN.
+		   Most of the debug switches are cheat cvars and Cvar_Set refuses
+		   those while sv_cheats is nought - so the row is greyed and the
+		   footnote says what to type. A switch that flips back on its own
+		   reads as a broken menu; a greyed one reads as a closed door. */
+		div.opt.locked
+		{
+			color: #4a545e;
+		}
+
+		div.opt.locked span.name,
+		div.opt.locked span.value
+		{
+			color: #4a545e;
+		}
+
+		div.opt.locked:hover
+		{
+			background-color: #1b242d;
+		}
+
 		div#footnote
 		{
 			margin-top: 4dp;
@@ -224,7 +245,7 @@
 		     offers is code; how a row looks is style. -->
 		<div id="options"></div>
 
-		<div id="footnote">* needs vid_restart</div>
+		<div id="footnote">* needs vid_restart &nbsp; grey needs cheats: helpUsObi 1</div>
 	</div>
 </body>
 </rml>

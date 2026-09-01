@@ -316,6 +316,27 @@ void Con_ToggleConsole_f (void) {
 	// time, and the console at the main menu could be opened and not shut.
 	// Found by a bench check about something else entirely: a document that
 	// answered after it should have been gone.
+	// AND IT ONLY OPENS IN DEVELOPER MODE.
+	//
+	// The console is a developer tool: every one of the eighty-five CVAR_CHEAT
+	// switches is typed into it, and the drawer beside it is nothing but debug
+	// controls. Hiding half of it and greying the rest was a half measure -
+	// either the tool is offered or it is not.
+	//
+	// helpUsObi is the switch, it has a row on the settings screen labelled
+	// "developer mode", and it can also be set on the command line - so nobody
+	// is locked out by the console being the only way to reach the thing that
+	// opens the console.
+	//
+	// CLOSING IS ALWAYS ALLOWED. A mode turned off while the console is open
+	// would otherwise leave it on screen with no way to dismiss it, which is
+	// the same defect this function's older note is about.
+	if ( !Cvar_CheatsOn() && !( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
+		Com_Printf( "the console is part of developer mode - turn it on in "
+			"Settings, or start with +set helpUsObi 1\n" );
+		return;
+	}
+
 	if( con_autoclear->integer )
 		Field_Clear( &g_consoleField );
 	g_consoleField.widthInChars = g_console_field_width;
