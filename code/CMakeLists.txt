@@ -85,6 +85,13 @@ if(BuildEngine)
 	# empty.
 	set(EngineLibraries ${EngineLibraries} SDL3::SDL3)
 
+# THREADS, because code/qcommon/jkx_jobs.cpp is the first thing here that has
+# one. std::thread on glibc needs the pthread symbols linked in and the failure
+# is not a missing symbol at link time - it is a std::system_error thrown at the
+# first thread creation, at run time, in a build that compiled cleanly.
+find_package(Threads REQUIRED)
+set(EngineLibraries ${EngineLibraries} Threads::Threads)
+
 	#    Source Files
 
 	# Client files
@@ -193,6 +200,8 @@ if(BuildEngine)
 		"${CodeDir}/qcommon/jkx_i_saved_game.h"
 		"${CodeDir}/qcommon/jkx_saved_game.h"
 		"${CodeDir}/qcommon/jkx_saved_game.cpp"
+		"${CodeDir}/qcommon/jkx_jobs.cpp"
+		"${CodeDir}/qcommon/jkx_jobs.h"
 		"${CodeDir}/qcommon/jkx_profile.cpp"
 		"${CodeDir}/qcommon/jkx_profile.h"
 		"${CodeDir}/qcommon/jkx_rle.h"

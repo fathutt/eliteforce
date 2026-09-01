@@ -1040,6 +1040,32 @@ stage_tests_cxx() {
         "$ROOT/tests/heightfield_test.cpp" || return 1
     "$out/heightfield_test" || return 1
 
+    # THE JOB POOL, AND THE ONLY TEST HERE THAT RUNS TWICE.
+    #
+    # The claim is conservation - every index of the dispatched range runs
+    # EXACTLY ONCE, counted per index rather than in total, because a total is
+    # satisfied by one index running twice and another not at all - over every
+    # combination of worker count, range and group size, plus a job that
+    # dispatches and waits, which is the deadlock a waiter that does not help
+    # would produce.
+    #
+    # AND UNDER THE THREAD SANITISER AS WELL, because it is the only one of the
+    # three that can see what this file is most likely to get wrong. Measured:
+    # weakening the counter's release to relaxed passes every check under asan
+    # and is a data race under tsan. The two cannot be combined in one binary,
+    # so it is built twice.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/jobs_test" \
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/jkx_jobs.cpp" -pthread || return 1
+    "$out/jobs_test" || return 1
+
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=thread \
+        -o "$out/jobs_test_tsan" \
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/jkx_jobs.cpp" -pthread || return 1
+    "$out/jobs_test_tsan" || return 1
+
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that
     # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is
