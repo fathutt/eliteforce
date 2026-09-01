@@ -75,14 +75,34 @@ EOF
 
 # The shader pak is a file, not a binary: whichever build makes it, it is the
 # same one, and glslc is not a cross-compiler. The Linux stages build it.
-cmake -S "$ROOT" -B "$BUILD" -G Ninja \
+# UNDER THE SAME LOCK AS EVERY OTHER CONFIGURE IN tools/ci.
+#
+# This script writes into the dependency tree local.sh shares between all of its
+# build trees ($JKX_DEPS_DIR is exported to us), and until 01.09 it did so with
+# nothing around it. A configure there does not populate in place: with no
+# populate stamp of its own it REMOVES the shared source directory and clones it
+# again, which is how sweep 125 lost three RmlUi objects to a clone running in
+# another shard. See the long note in local.sh next to DEPS_LOCK.
+#
+# Exclusive for the configure, which may rewrite those sources; shared for the
+# build, which only reads them. Outside a sweep nothing else takes this lock and
+# neither call waits.
+#
+# tools/ci/check_deps_lock.py refuses either line without its flock.
+LOCK="${TMPDIR:-/tmp}/jkx-configure.lock"
+WRITE=( ) ; READ=( )
+if command -v flock >/dev/null 2>&1; then
+    WRITE=( flock "$LOCK" ) ; READ=( flock -s "$LOCK" )
+fi
+
+"${WRITE[@]}" cmake -S "$ROOT" -B "$BUILD" -G Ninja \
     -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
     -DCMAKE_BUILD_TYPE=Release \
     -DUseInternalLibs=ON \
     -DJKX_BUILD_SHADERS=OFF \
     -DSDL2_DIR="$SDL2/lib/cmake/SDL2" >/dev/null || exit 1
 
-cmake --build "$BUILD" --parallel "${JOBS:-$(nproc)}" || exit 1
+"${READ[@]}" cmake --build "$BUILD" --parallel "${JOBS:-$(nproc)}" || exit 1
 
 # A build that produces no binaries is a build that decided there was nothing to
 # do, and it should not report success.

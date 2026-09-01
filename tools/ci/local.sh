@@ -135,6 +135,53 @@ JOBS="${JOBS:-$(nproc)}"
 # network error in a run that was otherwise green.
 export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
+# AND ONE LOCK OVER IT, BECAUSE A CONFIGURE CAN DELETE WHAT A BUILD IS READING.
+#
+# The build trees are separate; the dependency tree above is not, and FetchContent
+# does not populate it in place - when a build tree has no populate stamp of its
+# own it REMOVES the shared source directory and clones it again. So a configure
+# in one shard and a compile in another are a writer and a reader with nothing
+# between them.
+#
+# What that looks like, from sweep 125 on 01.09:
+#
+#   job 1:  Building CXX .../rmlui_core.dir/StyleSheetNode.cpp.o
+#           cc1plus: fatal error: /tmp/jkx-local/deps/rmlui-src/Source/Core/
+#           StyleSheetNode.cpp: No such file or directory
+#   job 12: === cmake4 ===
+#           Cloning into 'rmlui-src'...
+#
+# Three files of RmlUi, and with them internallibs and the two lanes that run
+# what it builds. Nothing in the tree was wrong: shard 12 was re-cloning the
+# sources shard 1 was compiling.
+#
+# There WAS a lock before this, and it covered configure against configure only
+# - which is the collision of 29.08, a different one. A build takes it SHARED:
+# builds only read the dependency sources, so they do not exclude each other,
+# and a configure that wants to rewrite them waits for all of them.
+#
+# tools/ci/check_deps_lock.py refuses any cmake invocation in tools/ci that is
+# not under one of the two.
+DEPS_LOCK="${TMPDIR:-/tmp}/jkx-configure.lock"
+
+# Exclusive: this may rewrite the shared dependency sources.
+deps_write() {
+    if command -v flock >/dev/null 2>&1; then
+        flock "$DEPS_LOCK" "$@"
+    else
+        "$@"
+    fi
+}
+
+# Shared: this only reads them, and two of these may run at once.
+deps_read() {
+    if command -v flock >/dev/null 2>&1; then
+        flock -s "$DEPS_LOCK" "$@"
+    else
+        "$@"
+    fi
+}
+
 # And a way to answer the fetch from a tarball, for a machine whose network
 # gave up. Empty on every machine that does not set JKX_DEPS_SEED_DIR, which is
 # all of them by default - see tools/ci/seed_deps.py for what it refuses.
@@ -492,22 +539,14 @@ configure() {
     # fetch is inside cmake and we do not get to put anything around it.
     # Configures are seconds and there are half a dozen of them in a sweep;
     # ninja is where the time goes and it is not serialised by this.
-    local lock="${TMPDIR:-/tmp}/jkx-configure.lock"
-
     # compile_commands.json, because one check needs the REAL command line.
     #
     # check_g2timing.py compiles two translation units with a define set, and a
     # checker with its own idea of the include paths proves something about a
     # build that does not exist. Ninja writes this file for nothing when asked.
-    if command -v flock >/dev/null 2>&1; then
-        flock "$lock" cmake -S "$ROOT" -B "$dir" -G Ninja \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" \
-            "${SEED_ARGS[@]}" "$@" >/dev/null
-    else
-        cmake -S "$ROOT" -B "$dir" -G Ninja \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" \
-            "${SEED_ARGS[@]}" "$@" >/dev/null
-    fi
+    deps_write cmake -S "$ROOT" -B "$dir" -G Ninja \
+        -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" \
+        "${SEED_ARGS[@]}" "$@" >/dev/null
 }
 
 stage_policy() {
@@ -529,6 +568,11 @@ stage_policy() {
     # the field next door. One of each in the tree when this was written; the
     # first was writing past a 256-byte buffer on every failed savegame open.
     python3 "$ROOT/tools/ci/check_bound_offset.py" "$ROOT" &&
+
+    # And the lock over the one directory every build tree shares. Its own file
+    # rather than a family in another check: this one judges the bench scripts
+    # themselves, not the engine.
+    python3 "$ROOT/tools/ci/check_deps_lock.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
@@ -599,7 +643,7 @@ stage_workflows() {
 
 stage_release() {
     configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release &&
-    cmake --build "$BUILD_ROOT/release" --parallel "$JOBS"
+    deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS"
 }
 
 # EVERY CMakeLists IN THE TREE, CONFIGURED BY A CURRENT CMake.
@@ -643,13 +687,9 @@ stage_cmake4() {
     # passed twenty minutes earlier when they were the only thing on the
     # machine. Nothing about them was wrong; they were dealt into a shard
     # running beside this one.
-    local lock="${TMPDIR:-/tmp}/jkx-configure.lock"
-    local run=( )
-    command -v flock >/dev/null 2>&1 && run=( flock "$lock" )
-
-    "${run[@]}" "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja \
+    deps_write "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja \
         "${SEED_ARGS[@]}" >/dev/null &&
-    "${run[@]}" "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
+    deps_write "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
 }
 
 # THE SAME TREE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
@@ -671,7 +711,7 @@ stage_cmake4() {
 stage_internallibs() {
     configure "$BUILD_ROOT/internal" -DCMAKE_BUILD_TYPE=Release \
         -DUseInternalLibs=ON &&
-    cmake --build "$BUILD_ROOT/internal" --parallel "$JOBS"
+    deps_read cmake --build "$BUILD_ROOT/internal" --parallel "$JOBS"
 }
 
 # And the pictures, taken with that binary.
@@ -712,7 +752,7 @@ stage_internalimages() {
 stage_debug() {
     configure "$BUILD_ROOT/debug" -DCMAKE_BUILD_TYPE=Debug \
         -DJKX_BUILD_SHADERS=OFF &&
-    cmake --build "$BUILD_ROOT/debug" --parallel "$JOBS"
+    deps_read cmake --build "$BUILD_ROOT/debug" --parallel "$JOBS"
 }
 
 # Every option that compiles code OUT has to be compiled by somebody. Release,
@@ -724,7 +764,7 @@ stage_windows() {
 stage_sanitizers() {
     configure "$BUILD_ROOT/san" -DCMAKE_BUILD_TYPE=Debug \
         -DJKX_ENABLE_ASAN=ON -DJKX_ENABLE_UBSAN=ON &&
-    cmake --build "$BUILD_ROOT/san" --parallel "$JOBS"
+    deps_read cmake --build "$BUILD_ROOT/san" --parallel "$JOBS"
 }
 
 stage_tests() {

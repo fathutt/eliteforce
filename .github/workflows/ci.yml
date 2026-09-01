@@ -77,6 +77,9 @@ jobs:
       - name: Bounds name the thing being written
         run: python3 tools/ci/check_bound_offset.py .
 
+      - name: Every cmake in tools/ci is under the dependency lock
+        run: python3 tools/ci/check_deps_lock.py .
+
       - name: One setting, one name
         run: python3 tools/ci/check_cvars.py .
 
