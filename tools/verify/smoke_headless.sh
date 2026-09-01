@@ -6531,6 +6531,11 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
         echo "screenshot_tga jkx_bd_a"
         echo "wait 97"
         echo "screenshot_tga jkx_bd_b"
+        # WHAT THE RENDERER ACTUALLY HAS, because a black wall has two causes
+        # and the picture cannot tell them apart: the cube was never built, or
+        # it was built and sampled wrongly. The cube is a registered image, so
+        # the image list answers the first one outright.
+        echo "imagelist"
         echo "wait 20"
     } > "$RUN/base/jkx_backdrop.cfg"
 
@@ -11723,6 +11728,11 @@ fi
 # would let it through.
 if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+
+    # First, and before any picture: was there a cube at all. R_CreateImage
+    # names it *skycube_<base>, so the image list says yes or no with no
+    # interpretation. A black wall has two causes and only this separates them.
+    require '\*skycube_textures/jkx/sky'
 
     if [ ! -f "$SHOT_DIR/jkx_bd_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_bd_b.tga" ]; then
         report "the backdrop was not photographed twice, so nothing here was checked"
