@@ -4180,6 +4180,150 @@ static void NPC_Spawn_f(void)
 }
 
 /*
+===============
+NPC_Crowd_f
+
+    NPC crowd <type> <count> [radius]
+
+A CROWD, WHICH NPC_SPAWN CANNOT MAKE AND THE BENCH THEREFORE COULD NOT MEASURE.
+
+WHY THIS EXISTS, and it is a measurement rather than a feature. Two rows of the
+performance backlog - the Ghoul2 bone stage in a job system, and the collision
+cache the multiplayer tree already uses - are both waiting on one number: what a
+CROWD costs. The profile taken on 31 August asked for a hundred fighters and got
+SIX, because NPC_Spawn_f puts every one of them in the same place: 64 units
+along the player's view, then a trace down to the floor. Ten in a row land
+inside each other and the spawner answers "couldn't spawn, waiting 0.50 secs to
+try again" - 12391 times in one run.
+
+The author knew: the comment beside that line reads "FIXME: will gib them!".
+
+So the placement is the whole of this command. Points are laid on a SPIRAL
+rather than a ring, because a ring of a hundred at one radius has them shoulder
+to shoulder and the failure comes back; and each one is dropped to the floor and
+then tested for room before anything is spawned, so a refusal is silent and
+counted rather than a body inside a wall.
+
+NPC_Spawn_f IS NOT TOUCHED. It is what the game uses and what a person types;
+this is a second entry into the same NPC_Spawn, with a different placement and
+nothing else different.
+===============
+*/
+
+static void NPC_Crowd_f( void )
+{
+	char		*npc_type = gi.argv( 2 );
+	const char	*countArg = gi.argv( 3 );
+	const char	*radiusArg = gi.argv( 4 );
+	int			want, made = 0, refused = 0, i;
+	float		radius;
+	vec3_t		playerOrg;
+
+	if ( !npc_type || !npc_type[0] || !countArg || !countArg[0] )
+	{
+		gi.Printf( S_COLOR_RED"Error, expected:\n NPC crowd [NPC type] [count] [radius]\n" );
+		return;
+	}
+
+	want = atoi( countArg );
+	if ( want < 1 )
+	{
+		gi.Printf( S_COLOR_RED"NPC crowd: a count of %i is not a crowd\n", want );
+		return;
+	}
+	if ( want > 512 )
+	{
+		want = 512;
+	}
+
+	radius = ( radiusArg && radiusArg[0] ) ? (float)atof( radiusArg ) : 512.0f;
+	if ( radius < 64.0f )
+	{
+		radius = 64.0f;
+	}
+
+	VectorCopy( g_entities[0].currentOrigin, playerOrg );
+
+	for ( i = 0; i < want; i++ )
+	{
+		gentity_t	*spawner;
+		trace_t		trace;
+		vec3_t		at, down;
+		float		a, r;
+
+		// A SPIRAL, so that no two of them are at the same radius AND the same
+		// angle. The golden angle is what keeps a hundred points from lining up
+		// into arms, and the square root spreads them by area rather than by
+		// index - a hundred points at even radius are crowded in the middle.
+		a = (float)i * 2.39996323f;
+		r = radius * sqrtf( ( (float)i + 0.5f ) / (float)want );
+
+		at[0] = playerOrg[0] + r * cosf( a );
+		at[1] = playerOrg[1] + r * sinf( a );
+		at[2] = playerOrg[2] + 32.0f;
+
+		// Down to the floor, then a box the size of a person at that spot. The
+		// second trace is what makes a refusal silent instead of a body in a
+		// wall, and it is the whole reason this places rather than spawns.
+		VectorCopy( at, down );
+		down[2] -= 4096.0f;
+		gi.trace( &trace, at, NULL, NULL, down, 0, MASK_SOLID, (EG2_Collision)0, 0 );
+
+		if ( trace.startsolid || trace.allsolid || trace.fraction == 1.0f )
+		{
+			refused++;
+			continue;
+		}
+
+		VectorCopy( trace.endpos, at );
+		at[2] += 25.0f;
+
+		{
+			vec3_t	mins = { -15, -15, -24 }, maxs = { 15, 15, 32 };
+
+			gi.trace( &trace, at, mins, maxs, at, 0, MASK_SOLID, (EG2_Collision)0, 0 );
+			if ( trace.startsolid || trace.allsolid )
+			{
+				refused++;
+				continue;
+			}
+		}
+
+		spawner = G_Spawn();
+		if ( !spawner )
+		{
+			gi.Printf( S_COLOR_RED"NPC crowd: out of entities after %i\n", made );
+			break;
+		}
+
+		spawner->e_ThinkFunc = thinkF_G_FreeEntity;
+		spawner->nextthink = level.time + FRAMETIME;
+
+		G_SetOrigin( spawner, at );
+		VectorCopy( spawner->currentOrigin, spawner->s.origin );
+		spawner->s.angles[1] = AngleNormalize360( a * 180.0f / M_PI );
+
+		gi.linkentity( spawner );
+
+		spawner->NPC_type = Q_strlwr( G_NewString( npc_type ) );
+		spawner->NPC_targetname = G_NewString( "jkx_crowd" );
+		spawner->count = 1;
+		spawner->delay = 0;
+		spawner->wait = 500;
+
+		NPC_PrecacheByClassName( spawner->NPC_type );
+		NPC_Spawn( spawner, spawner, spawner );
+		made++;
+	}
+
+	// SAID OUT LOUD, because a crowd that came out half the size it was asked
+	// for is a measurement of something else, and the run that found this
+	// reported six of a hundred without a word.
+	gi.Printf( "NPC crowd: %i of %i placed, %i refused for want of room\n",
+		made, want, refused );
+}
+
+/*
 NPC_Kill_f
 */
 
@@ -4350,6 +4494,7 @@ void Svcmd_NPC_f( void )
 		gi.Printf( "Valid NPC commands are:\n" );
 		gi.Printf( " spawn [NPC type (from *.npc files)]\n" );
 		gi.Printf( " spawn vehicle [NPC type (from *.npc files, only for NPCs that are CLASS_VEHICLE and have a .veh file)]\n" );
+		gi.Printf( " crowd [NPC type] [count] [radius] (places them on a spiral, for measuring)\n" );
 		gi.Printf( " kill [NPC targetname] or [all(kills all NPCs)] or 'team [teamname]'\n" );
 		gi.Printf( " showbounds (draws exact bounding boxes of NPCs)\n" );
 		gi.Printf( " score [NPC targetname] (prints number of kills per NPC)\n" );
@@ -4357,6 +4502,10 @@ void Svcmd_NPC_f( void )
 	else if ( Q_stricmp( cmd, "spawn" ) == 0 )
 	{
 		NPC_Spawn_f();
+	}
+	else if ( Q_stricmp( cmd, "crowd" ) == 0 )
+	{
+		NPC_Crowd_f();
 	}
 	else if ( Q_stricmp( cmd, "kill" ) == 0 )
 	{
