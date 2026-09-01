@@ -989,6 +989,25 @@ stage_tests_cxx() {
         "$ROOT/tests/amb_parse_test.cpp" || return 1
     "$out/amb_parse_test" || return 1
 
+    # AND THE GRAMMAR ABOVE IT, through the real entry point with no engine.
+    #
+    # The tokeniser's 1358266 checks say nothing about which keyword belongs to
+    # which kind of set, when a set ends, or WHERE THE CURSOR IS LEFT when it
+    # ends - and that last one cost a defect the same day, introduced by the
+    # rewrite below it. sscanf reads a token without CONSUMING it, so when the
+    # keyword loop ended on the name of the next set the scan resumed on that
+    # name and found it; a reader that consumes does not, and a file with two
+    # generalSet lines gave ONE. Nothing in the tree would have caught it.
+    #
+    # The claim is the tokeniser's one storey up: one file, four forms of line
+    # ending, one answer - the sets AND the list of sounds it asked for, in
+    # order - and the same on 40000 mutations.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/amb_sets_test" \
+        "$ROOT/tests/amb_sets_test.cpp" || return 1
+    "$out/amb_sets_test" || return 1
+
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that
     # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is

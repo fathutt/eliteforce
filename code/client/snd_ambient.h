@@ -78,8 +78,6 @@ typedef struct ambientSet_s
 	int				fadeTime;						//When the fade was started on this set
 } ambientSet_t;
 
-typedef void (*parseFunc_t)( ambientSet_t & );
-
 // Classes
 
 //NOTENOTE: But this one should be a class because of all the mapping and internal data handling

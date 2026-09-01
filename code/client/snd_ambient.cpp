@@ -26,13 +26,30 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client.h"
 #include "snd_ambient.h"
 #include "snd_local.h"
-#include "../qcommon/jkx_amb_parse.h"
+#include "snd_ambient_parse.h"
 
-static const int MAX_SET_VOLUME =	255;
+/*
+THE READER IS NOT IN THIS FILE ANY MORE, and the reason is a defect rather than
+tidiness - see the note at the top of snd_ambient_parse.h. What is left here is
+the SINK: five things only an engine can do. Everything above them is in the
+header and is driven by tests/amb_sets_test.cpp with no engine at all.
+*/
 
-static void AS_GetGeneralSet( ambientSet_t & );
-static void AS_GetLocalSet( ambientSet_t & );
-static void AS_GetBModelSet( ambientSet_t & );
+static const int MAX_SET_VOLUME =	JKX_AMB_DEFAULT_VOLUME;
+
+/* The header cannot include snd_ambient.h - sstring, vector, map and the
+   engine's vector types come with it - so it carries its own copies of these
+   two bounds and of the three set kinds. Held to the originals here, where both
+   are visible, rather than by a comment. */
+static_assert( JKX_AMB_MAX_WAVES == MAX_WAVES_PER_GROUP,
+	"the parser's subwave array and the engine's are the same array" );
+static_assert( JKX_AMB_SET_NAME == MAX_SET_NAME_LENGTH,
+	"the parser's set name and the engine's are the same name" );
+static_assert( (int)JKX_AMB_NUM_SETS == (int)NUM_AS_SETS
+	&& (int)JKX_AMB_SET_GENERAL == (int)AS_SET_GENERAL
+	&& (int)JKX_AMB_SET_LOCAL == (int)AS_SET_LOCAL
+	&& (int)JKX_AMB_SET_BMODEL == (int)AS_SET_BMODEL,
+	"the parser's set kinds and set_e are the same enumeration" );
 
 //Current set and old set for crossfading
 static int	currentSet	= -1;
@@ -48,47 +65,11 @@ static int		numSets	= 0;
 // Main ambient sound group
 static CSetGroup*	aSets = NULL;
 
-// The file, and the cursor over it. parsePos and the shared 1024-byte token
-// buffer are gone: the cursor lives in a jkxAmbParse_t and every token goes
-// into a buffer whose size the caller names.
-static char	*parseBuffer	= NULL;
-static int		parseSize		= 0;
 
 
 //NOTENOTE: Be sure to change the mirrored code in g_spawn.cpp, and cg_main.cpp
 typedef	std::map<sstring_t, unsigned char>	namePrecache_m;
 static namePrecache_m	*pMap;
-
-// Used for enum / string matching
-static const char	*setNames[NUM_AS_SETS] =
-					{
-						"generalSet",
-						"localSet",
-						"bmodelSet",
-					};
-
-// Used for enum / function matching
-static const parseFunc_t 	parseFuncs[NUM_AS_SETS] =
-							{
-								AS_GetGeneralSet,
-								AS_GetLocalSet,
-								AS_GetBModelSet,
-							};
-
-// Used for keyword / enum matching
-static const char	*keywordNames[NUM_AS_KEYWORDS]=
-					{
-						"timeBetweenWaves",
-						"subWaves",
-						"loopedWave",
-						"volRange",
-						"radius",
-						"type",
-						"amsdir",
-						"outdir",
-						"basedir",
-					};
-
 
 CSetGroup::CSetGroup(void)
 {
@@ -141,16 +122,21 @@ ambientSet_t *CSetGroup::AddSet( const char *name )
 	//Allocate the memory
 	set = (ambientSet_t *) Z_Malloc( sizeof( ambientSet_t ), TAG_AMBIENTSET, qtrue);
 
-	//Set up some defaults
+	// ONE COPY OF THE DEFAULTS, and they were two. The reader keeps a keyword's
+	// default when the keyword has no numbers after it, so the numbers it keeps
+	// and the numbers written here have to be the same numbers - and the defect
+	// that started all of this was a keyword writing 0..0 over the 10..25 that
+	// had just been written here. They are named in snd_ambient_parse.h now and
+	// both sides read them from there.
 	Q_strncpyz(set->name,name,sizeof(set->name));
 	set->loopedVolume = MAX_SET_VOLUME;
 	set->masterVolume = MAX_SET_VOLUME;
-	set->radius = 250;
-	set->time_start = 10;
-	set->time_end	= 25;
+	set->radius = JKX_AMB_DEFAULT_RADIUS;
+	set->time_start = JKX_AMB_DEFAULT_TIME_START;
+	set->time_end	= JKX_AMB_DEFAULT_TIME_END;
 
-	set->volRange_start = MAX_SET_VOLUME;
-	set->volRange_end	= MAX_SET_VOLUME;
+	set->volRange_start = JKX_AMB_DEFAULT_VOLUME;
+	set->volRange_end	= JKX_AMB_DEFAULT_VOLUME;
 
 	m_ambientSets->insert( m_ambientSets->end(), set );
 
@@ -208,568 +194,68 @@ File Parsing
 
 /*
 -------------------------
-AS_GetSetNameIDForString
+THE SINK: the five things the reader cannot do for itself.
+
+Every buffer, every bound and every decision about what a line means is in
+snd_ambient_parse.h, where a test can reach it without an engine. What is here
+is a sound handle, a precache lookup, a finished set, a line of console text and
+Com_Error - and none of those five is worth a test, which is the point.
+
+ONE CHANNEL FOR EVERY DIAGNOSTIC, and it used to be two. The reader printed some
+of its complaints in yellow as WARNING and the two "sound is not there" ones in
+red as ERROR; a sink whose warn takes a finished line cannot tell them apart, so
+they are all one yellow line now. Nothing reads them; a person does.
 -------------------------
 */
 
-static int AS_GetSetNameIDForString( const char *name )
+static int AS_SinkRegisterSound( void *user, const char *name )
 {
-	//Make sure it's valid
-	if ( name == NULL || name[0] == '\0' )
-		return -1;
-
-	for ( int i = 0; i < NUM_AS_SETS; i++ )
-	{
-		if ( Q_stricmp( name, setNames[i] ) == 0 )
-			return i;
-	}
-
-	return -1;
+	(void)user;
+	return S_RegisterSound( name );
 }
 
-/*
--------------------------
-AS_GetKeywordIDForString
--------------------------
-*/
-
-static int AS_GetKeywordIDForString( const char *name )
+static int AS_SinkPrecached( void *user, const char *setName )
 {
-	//Make sure it's valid
-	if ( name == NULL || name[0] == '\0' )
-		return -1;
-
-	for ( int i = 0; i < NUM_AS_KEYWORDS; i++ )
-	{
-		if ( Q_stricmp( name, keywordNames[i] ) == 0 )
-			return i;
-	}
-
-	return -1;
+	(void)user;
+	return ( pMap->find( setName ) != pMap->end() ) ? 1 : 0;
 }
 
-/*
--------------------------
-THE CURSOR, AND THE ONE RULE THAT GOVERNS IT.
-
-A TOKEN NEVER CROSSES THE END OF A LINE. Everything below asks
-code/qcommon/jkx_amb_parse.h for the next token ON THIS LINE and is told when
-there is not one, instead of moving a pointer by strlen and hoping.
-
-What that replaces, and all of it measured - see the long note at the top of
-that header: four write overflows from sscanf("%s") with no field width; a
-subWaves list that never ended on a file with LF endings, so five keywords and
-two numbers were registered as sounds and every setting after it silently kept
-its default; and a skip that landed ON the newline of a CRLF pair, so every
-keyword line was parsed twice and every looped wave registered twice.
--------------------------
-*/
-
-static jkxAmbParse_t	as_parse;
-
-/*
-One token from the current line, or nothing. A token that does not fit is
-REFUSED rather than truncated - truncation turns a long sound name into a short
-one that might exist - and it is consumed, because a boundary that stops by not
-moving turns a fault into a hang.
-*/
-static qboolean AS_Token( char *out, int outSize, const char *what )
+static void AS_SinkAddSet( void *user, const jkxAmbSet_t *parsed )
 {
-	switch ( JKX_AmbToken( &as_parse, out, outSize ) )
-	{
-	case JKX_AMB_TOKEN:
-		return qtrue;
+	CSetGroup		*sg = (CSetGroup *)user;
+	ambientSet_t	*set = sg->AddSet( parsed->name );
+	int				i;
 
-	case JKX_AMB_TOO_LONG:
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: a %s in an ambient set file is longer than %i characters and was refused\n",
-			what, outSize - 1 );
-		#endif
-		return qfalse;
+	// A SET IS HANDED OVER WHEN IT IS FINISHED, not when its name is read. The
+	// shipped reader called AddSet first and wrote into what it returned, which
+	// cannot cross a sink without the sink knowing what an ambientSet_t is.
+	// Sets are still added in file order and nothing between the name and the
+	// end of the body looks at the group, so the order is the one it was.
+	set->time_start		= parsed->time_start;
+	set->time_end		= parsed->time_end;
+	set->volRange_start	= parsed->volRange_start;
+	set->volRange_end	= parsed->volRange_end;
+	set->loopedWave		= parsed->loopedWave;
+	set->radius			= parsed->radius;
+	set->numSubWaves	= (unsigned char)parsed->numSubWaves;
 
-	default:
-		return qfalse;
-	}
+	for ( i = 0; i < parsed->numSubWaves; i++ )
+		set->subWaves[i] = parsed->subWaves[i];
 }
 
-/*
-A whole number from the current line.
-
-THE DEFAULTS ARE NOT WRITTEN OVER WHEN THE NUMBERS ARE NOT THERE. The shipped
-reader took two ints out of the second and third conversions of an sscanf
-without looking at how many had matched, and stored them on top of the defaults
-AddSet had just written: "timeBetweenWaves" with no numbers turned 10..25 into
-0..0.
-*/
-static qboolean AS_TokenInt( int *out, const char *what )
+static void AS_SinkWarn( void *user, const char *text )
 {
-	char	buffer[64];
-	int		i = 0, sign = 1, value = 0;
-
-	if ( !AS_Token( buffer, sizeof( buffer ), what ) )
-		return qfalse;
-
-	if ( buffer[0] == '-' || buffer[0] == '+' )
-	{
-		sign = ( buffer[0] == '-' ) ? -1 : 1;
-		i = 1;
-	}
-	if ( buffer[i] == '\0' )
-		return qfalse;
-
-	for ( ; buffer[i]; i++ )
-	{
-		if ( buffer[i] < '0' || buffer[i] > '9' )
-		{
-			#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_YELLOW"WARNING: \"%s\" wanted a number and got \"%s\"\n", what, buffer );
-			#endif
-			return qfalse;
-		}
-		value = value * 10 + ( buffer[i] - '0' );
-	}
-
-	*out = value * sign;
-	return qtrue;
+	(void)user;
+	(void)text;
+	#ifndef FINAL_BUILD
+	Com_Printf( S_COLOR_YELLOW"WARNING: %s\n", text );
+	#endif
 }
 
-/*
--------------------------
-AS_GetTimeBetweenWaves
-
-timeBetweenWaves <start> <end>
--------------------------
-*/
-
-static void AS_GetTimeBetweenWaves( ambientSet_t &set )
+static void AS_SinkDie( void *user, const char *text )
 {
-	char	keyword[64];
-	int		startTime, endTime;
-
-	AS_Token( keyword, sizeof( keyword ), "keyword" );
-
-	if ( !AS_TokenInt( &startTime, "timeBetweenWaves start" )
-		|| !AS_TokenInt( &endTime, "timeBetweenWaves end" ) )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: \"timeBetweenWaves\" on set \"%s\" has no two numbers, so its defaults are kept\n",
-			set.name );
-		#endif
-		JKX_AmbSkipLine( &as_parse );
-		return;
-	}
-
-	//Check for swapped start / end
-	if ( startTime > endTime )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf(S_COLOR_YELLOW"WARNING: Corrected swapped start / end times in a \"timeBetweenWaves\" keyword\n");
-		#endif
-
-		int swap = startTime;
-		startTime = endTime;
-		endTime = swap;
-	}
-
-	set.time_start	= startTime;
-	set.time_end	= endTime;
-
-	JKX_AmbSkipLine( &as_parse );
-}
-
-/*
--------------------------
-AS_GetSubWaves
-
-subWaves <directory> <wave1> <wave2> ...
--------------------------
-*/
-
-static void AS_GetSubWaves( ambientSet_t &set )
-{
-	char	keyword[64], dirBuffer[512], waveBuffer[256], waveName[1024];
-
-	// NO TRUNCATION HERE, AND THE COMPILER SAYS SO. "sound/" + a 511-byte
-	// directory + "/" + a 255-byte name + ".wav" + a terminator is 778 bytes;
-	// waveName used to be MAX_QPATH * 2, which does not hold it, and
-	// -Wformat-truncation said so. Cutting a name the game will not find turns
-	// it into a different one that might - the silent half of the defect the
-	// field widths were for.
-	static_assert( sizeof( waveName ) >= 6 + sizeof( dirBuffer ) + 1 + sizeof( waveBuffer ) + 4 + 1,
-		"a directory and a name of their full length have to fit without being cut" );
-
-	AS_Token( keyword, sizeof( keyword ), "keyword" );
-
-	if ( !AS_Token( dirBuffer, sizeof( dirBuffer ), "subWaves directory" ) )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: \"subWaves\" on set \"%s\" names no directory\n", set.name );
-		#endif
-		JKX_AmbSkipLine( &as_parse );
-		return;
-	}
-
-	// AND THIS LOOP ENDS. It used to move the cursor by strlen + 1 and then ask
-	// whether it had landed on a newline, which on a file with LF endings put
-	// it on the first character of the NEXT line.
-	while ( AS_Token( waveBuffer, sizeof( waveBuffer ), "subWaves name" ) )
-	{
-		if ( set.numSubWaves >= MAX_WAVES_PER_GROUP )
-		{
-			#ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_YELLOW"WARNING: Too many subwaves on set \"%s\"\n", set.name );
-			#endif
-			continue;
-		}
-
-		//Construct the wave name (pretty, huh?)
-		Com_sprintf( waveName, sizeof(waveName), "sound/%s/%s.wav", dirBuffer, waveBuffer );
-
-		//Precache the file at this point and store off the ID instead of the name
-		if ( ( set.subWaves[set.numSubWaves++] = S_RegisterSound( waveName ) ) <= 0 )
-		{
-			#ifndef FINAL_BUILD
-			Com_Printf(S_COLOR_RED"ERROR: Unable to load ambient sound \"%s\"\n", waveName);
-			#endif
-		}
-	}
-
-	JKX_AmbSkipLine( &as_parse );
-}
-
-/*
--------------------------
-AS_GetLoopedWave
-
-loopedWave <name>
--------------------------
-*/
-
-static void AS_GetLoopedWave( ambientSet_t &set )
-{
-	char	keyword[64], waveBuffer[256], waveName[1024];
-
-	static_assert( sizeof( waveName ) >= 6 + sizeof( waveBuffer ) + 4 + 1,
-		"a name of its full length has to fit without being cut" );
-
-	AS_Token( keyword, sizeof( keyword ), "keyword" );
-
-	if ( !AS_Token( waveBuffer, sizeof( waveBuffer ), "loopedWave name" ) )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: \"loopedWave\" on set \"%s\" names no sound\n", set.name );
-		#endif
-		JKX_AmbSkipLine( &as_parse );
-		return;
-	}
-
-	Com_sprintf( waveName, sizeof(waveName), "sound/%s.wav", waveBuffer );
-
-	//Precache the file at this point and store off the ID instead of the name
-	if ( ( set.loopedWave = S_RegisterSound( waveName ) ) <= 0 )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf(S_COLOR_RED"ERROR: Unable to load ambient sound \"%s\"\n", waveName);
-		#endif
-	}
-
-	JKX_AmbSkipLine( &as_parse );
-}
-
-/*
--------------------------
-AS_GetVolumeRange
--------------------------
-*/
-
-static void AS_GetVolumeRange( ambientSet_t &set )
-{
-	char	keyword[64];
-	int		min, max;
-
-	AS_Token( keyword, sizeof( keyword ), "keyword" );
-
-	if ( !AS_TokenInt( &min, "volRange minimum" ) || !AS_TokenInt( &max, "volRange maximum" ) )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: \"volRange\" on set \"%s\" has no two numbers, so its defaults are kept\n",
-			set.name );
-		#endif
-		JKX_AmbSkipLine( &as_parse );
-		return;
-	}
-
-	//Check for swapped min / max
-	if ( min > max )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf(S_COLOR_YELLOW"WARNING: Corrected swapped min / max range in a \"volRange\" keyword\n");
-		#endif
-
-		int swap = min;
-		min = max;
-		max = swap;
-	}
-
-	set.volRange_start	= min;
-	set.volRange_end	= max;
-
-	JKX_AmbSkipLine( &as_parse );
-}
-
-/*
--------------------------
-AS_GetRadius
--------------------------
-*/
-
-static void AS_GetRadius( ambientSet_t &set )
-{
-	char	keyword[64];
-	int		radius;
-
-	AS_Token( keyword, sizeof( keyword ), "keyword" );
-
-	if ( !AS_TokenInt( &radius, "radius" ) )
-	{
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: \"radius\" on set \"%s\" has no number, so its default is kept\n",
-			set.name );
-		#endif
-		JKX_AmbSkipLine( &as_parse );
-		return;
-	}
-
-	set.radius = radius;
-
-	JKX_AmbSkipLine( &as_parse );
-}
-
-/*
--------------------------
-AS_GetSetBody
-
-ONE KEYWORD LOOP, NOT THREE. What each kind of set accepts is a bit mask read
-out of the three copies that used to be here rather than decided again; the
-twenty-eight lines around it were identical in all three.
--------------------------
-*/
-
-#define AS_ALLOW( keyword )	( 1 << (keyword) )
-
-static void AS_GetSetBody( ambientSet_t &set, int allowed )
-{
-	char	token[1024];
-
-	while ( !JKX_AmbAtEnd( &as_parse ) )
-	{
-		int	save = as_parse.at;
-		int	keywordID;
-
-		if ( JKX_AmbToken( &as_parse, token, sizeof( token ) ) != JKX_AMB_TOKEN )
-		{
-			//An empty line, or one whose first token was refused. Neither ends
-			//a set; the shipped reader skipped over both because %s skips
-			//newlines as well as spaces.
-			JKX_AmbSkipLine( &as_parse );
-			continue;
-		}
-
-		keywordID = AS_GetKeywordIDForString( token );
-
-		if ( keywordID >= 0 && ( allowed & AS_ALLOW( keywordID ) ) )
-		{
-			//The handlers read the keyword themselves, so the cursor goes back
-			//to the front of it.
-			as_parse.at = save;
-
-			switch ( keywordID )
-			{
-			case SET_KEYWORD_TIMEBETWEENWAVES:	AS_GetTimeBetweenWaves( set );	break;
-			case SET_KEYWORD_SUBWAVES:			AS_GetSubWaves( set );			break;
-			case SET_KEYWORD_LOOPEDWAVE:		AS_GetLoopedWave( set );		break;
-			case SET_KEYWORD_VOLRANGE:			AS_GetVolumeRange( set );		break;
-			case SET_KEYWORD_RADIUS:			AS_GetRadius( set );			break;
-			default:							JKX_AmbSkipLine( &as_parse );	break;
-			}
-			continue;
-		}
-
-		// AND THE CURSOR GOES BACK BEFORE THIS RETURNS, which is a defect this
-		// rewrite introduced and had to be measured out again. sscanf did not
-		// CONSUME the token it read, so when this loop ended on the name of the
-		// NEXT set, AS_ParseSet resumed on that name and found it. A reader
-		// that consumes does not: a file with two generalSet lines gave one.
-		as_parse.at = save;
-
-		if ( AS_GetSetNameIDForString( token ) != -1 )
-			return;
-
-		if ( token[0] == ';' )
-		{
-			// A COMMENT ENDS THE SET. That is how it has always been and it is
-			// left alone - changing it changes what the game plays on files
-			// nobody here can see. What it did NOT do was say so.
-			#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_YELLOW"WARNING: a comment ends the set \"%s\"; anything after it belongs to no set\n",
-				set.name );
-			#endif
-			return;
-		}
-
-		#ifndef FINAL_BUILD
-		Com_Printf( S_COLOR_YELLOW"WARNING: Unknown ambient set keyword \"%s\"\n", token );
-		#endif
-		return;
-	}
-}
-
-static void AS_GetGeneralSet( ambientSet_t &set )
-{
-	AS_GetSetBody( set, AS_ALLOW( SET_KEYWORD_TIMEBETWEENWAVES )
-		| AS_ALLOW( SET_KEYWORD_SUBWAVES )
-		| AS_ALLOW( SET_KEYWORD_LOOPEDWAVE )
-		| AS_ALLOW( SET_KEYWORD_VOLRANGE ) );
-}
-
-static void AS_GetLocalSet( ambientSet_t &set )
-{
-	AS_GetSetBody( set, AS_ALLOW( SET_KEYWORD_TIMEBETWEENWAVES )
-		| AS_ALLOW( SET_KEYWORD_SUBWAVES )
-		| AS_ALLOW( SET_KEYWORD_LOOPEDWAVE )
-		| AS_ALLOW( SET_KEYWORD_VOLRANGE )
-		| AS_ALLOW( SET_KEYWORD_RADIUS ) );
-}
-
-static void AS_GetBModelSet( ambientSet_t &set )
-{
-	AS_GetSetBody( set, AS_ALLOW( SET_KEYWORD_SUBWAVES ) );
-}
-
-/*
--------------------------
-AS_ParseSet
-
-Parses an individual set group out of a set file buffer
--------------------------
-*/
-
-static qboolean AS_ParseSet( int setID, CSetGroup *sg )
-{
-	ambientSet_t	*set;
-	const char		*name;
-	char			setName[1024];
-
-	//Make sure we're not overstepping the name array
-	if ( setID >= NUM_AS_SETS )
-		return qfalse;
-
-	JKX_AmbInit( &as_parse, parseBuffer, parseSize );
-
-	name = setNames[setID];
-
-	//Iterate through the whole file and find every occurance of a set
-	while ( !JKX_AmbAtEnd( &as_parse ) )
-	{
-		// AN INDENTED SET LINE USED TO LOSE THE WHOLE SET, SILENTLY, and
-		// "generalSetwater" used to open a set called water. See
-		// JKX_AmbLineOpensSet.
-		int	after = JKX_AmbLineOpensSet( &as_parse, name );
-
-		if ( after < 0 )
-		{
-			//If not found on this line, go down another and check again
-			JKX_AmbSkipLine( &as_parse );
-			continue;
-		}
-
-		//Update the debug info
-		numSets++;
-
-		//Push past the set specifier and on to the name
-		as_parse.at = after;
-
-		//Get the set name (this MUST be first)
-		if ( !AS_Token( setName, sizeof( setName ), "set name" ) )
-			setName[0] = 0;
-
-		JKX_AmbSkipLine( &as_parse );
-
-		if ( setName[0] == 0 )
-		{
-			#ifndef FINAL_BUILD
-			Com_Printf( S_COLOR_YELLOW"WARNING: a \"%s\" line with no name after it\n", name );
-			#endif
-			continue;
-		}
-
-		//Not in our precache listings, so skip it
-		if ( pMap->find( (const char *) &setName ) == pMap->end() )
-			continue;
-
-		//Create a new set
-		set = sg->AddSet( (const char *) &setName );
-
-		//Run the function to parse the data out
-		parseFuncs[setID]( *set );
-	}
-
-	return qtrue;
-}
-
-/*
--------------------------
-AS_ParseHeader
-
-Parses the directory information out of the beginning of the file
--------------------------
-*/
-
-static void AS_ParseHeader( void )
-{
-	char	typeBuffer[128];
-	char	token[1024];
-
-	JKX_AmbInit( &as_parse, parseBuffer, parseSize );
-
-	while ( !JKX_AmbAtEnd( &as_parse ) )
-	{
-		if ( JKX_AmbToken( &as_parse, token, sizeof( token ) ) == JKX_AMB_TOKEN )
-		{
-			switch ( AS_GetKeywordIDForString( token ) )
-			{
-			case SET_KEYWORD_TYPE:
-				if ( !AS_Token( typeBuffer, sizeof( typeBuffer ), "set type" ) )
-				{
-					Com_Error( ERR_DROP, "AS_ParseHeader: \"type\" with no set type after it\n" );
-				}
-
-				if ( !Q_stricmp( (const char *) typeBuffer, "ambientSet" ) )
-				{
-					return;
-				}
-				Com_Error( ERR_DROP, "AS_ParseHeader: Set type \"%s\" is not a valid set type!\n", typeBuffer );
-				break;
-
-			case SET_KEYWORD_AMSDIR:
-				//TODO: Implement
-				break;
-
-			case SET_KEYWORD_OUTDIR:
-				//TODO: Implement
-				break;
-
-			case SET_KEYWORD_BASEDIR:
-				//TODO: Implement
-				break;
-
-			default:
-				break;
-			}
-		}
-
-		JKX_AmbSkipLine( &as_parse );
-	}
+	(void)user;
+	Com_Error( ERR_DROP, "%s\n", text );
 }
 
 /*
@@ -782,21 +268,30 @@ Opens and parses a sound set file
 
 static qboolean AS_ParseFile( const char *filename, CSetGroup *sg )
 {
-	//Open the file and read the information from it
-	parseSize = FS_ReadFile( filename, (void **) &parseBuffer );
+	jkxAmbSink_t	sink;
+	char			*buffer = NULL;
+	int				size, setLines = 0;
 
-	if ( parseSize <= 0 )
+	size = FS_ReadFile( filename, (void **) &buffer );
+
+	if ( size <= 0 )
 		return qfalse;
 
-	//Parse the directory information out of the file
-	AS_ParseHeader();
+	sink.user			= sg;
+	sink.registerSound	= AS_SinkRegisterSound;
+	sink.isPrecached	= AS_SinkPrecached;
+	sink.addSet			= AS_SinkAddSet;
+	sink.warn			= AS_SinkWarn;
+	sink.die			= AS_SinkDie;
 
-	//Parse all the relevent sets out of it
-	for ( int i = 0; i < NUM_AS_SETS; i++ )
-		AS_ParseSet( i, sg );
+	JKX_AmbParseFile( buffer, size, &sink, &setLines );
 
-	//Free the memory and close the file
-	FS_FreeFile( parseBuffer );
+	// The old debug counter: how many set lines were FOUND, precached or not.
+	// It counts a different thing from how many sets exist, and saying so out
+	// loud because "no set was created" has two causes.
+	numSets += setLines;
+
+	FS_FreeFile( buffer );
 
 	return qtrue;
 }

@@ -132,6 +132,7 @@ if(BuildEngine)
 		"${CodeDir}/client/snd_mix.cpp"
 		"${CodeDir}/client/snd_music.cpp"
 		"${CodeDir}/client/snd_ambient.h"
+		"${CodeDir}/client/snd_ambient_parse.h"
 		"${CodeDir}/client/snd_codec.h"
 		"${CodeDir}/client/snd_local.h"
 		"${CodeDir}/client/snd_music.h"
