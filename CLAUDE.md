@@ -111,9 +111,25 @@ fails the build on one.
 
 - **Every request becomes a backlog row first**, in `JKX-Backlog.xlsx`, before
   any of it is done.
+- **A FULL SWEEP RUNS ONLY WHEN THE USER ASKS FOR ONE.** Added 1 September, in
+  his words: "полный прогон - только по моей команде. в остальных случаях
+  работаем без него. я уже просто не вывожу количества времени, которое на это
+  тратится."
+
+  A sweep is an hour of wall clock and it had become the default ending of every
+  piece of work - three were started in one afternoon, one of them died and left
+  nothing, and the waiting was most of the session. So: build, run the single
+  lane that covers the change, commit, bundle, and STOP. Say what is waiting for
+  a sweep and carry on with the next thing.
+
+  This overrides the second half of the rule below, and deliberately: the series
+  still has to leave the sandbox the same session, but it leaves as a bundle in
+  `Downloads\jkx\`, not as a push.
+
 - **A green series goes to main in the SAME session it went green.** Not
-  "commit it" - deliver it: bundle to `Downloads\jkx\`, sweep on the user's
-  machine, push. Both halves, or neither counts.
+  "commit it" - deliver it: bundle to `Downloads\jkx\`. The sweep and the push
+  wait for the user to ask, per the rule above; the BUNDLE does not wait, because
+  it is what stops the work existing in one place only.
 
   The old rule said only "commit each piece as soon as its lane is green", and
   it was obeyed to the letter while nine series piled up unpushed over two days,
