@@ -33,6 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern qboolean G_CheckInSolid (gentity_t *self, qboolean fix);
 extern void ClientUserinfoChanged( int clientNum );
+extern qboolean SpotWouldTelefrag( gentity_t *spot, team_t checkteam );
 extern qboolean SpotWouldTelefrag2( gentity_t *mover, vec3_t dest );
 extern void Jedi_Cloak( gentity_t *self );
 extern void Saboteur_Cloak( gentity_t *self );
@@ -4305,11 +4306,32 @@ static void NPC_Crowd_f( void )
 
 		gi.linkentity( spawner );
 
+		// AND THE TEST THE SPAWNER ITSELF USES, which the trace above is not.
+		//
+		// MASK_SOLID is the world; it says nothing about the eleven characters
+		// already standing there. NPC_Spawn checks SpotWouldTelefrag, which
+		// walks the entities in the box and looks for a live body - so a spiral
+		// point that is clear of the walls and full of reborns passes the first
+		// test and fails the second, LATER, inside the spawner. Measured: a
+		// hundred asked for, thirty-one placed, and then one position refused
+		// eighty-four times in a row.
+		if ( SpotWouldTelefrag( spawner, TEAM_FREE ) )
+		{
+			G_FreeEntity( spawner );
+			refused++;
+			continue;
+		}
+
 		spawner->NPC_type = Q_strlwr( G_NewString( npc_type ) );
 		spawner->NPC_targetname = G_NewString( "jkx_crowd" );
 		spawner->count = 1;
 		spawner->delay = 0;
-		spawner->wait = 500;
+		// A NEGATIVE WAIT IS "GIVE UP", and the ordinary spawner's 500 is "try
+		// again in half a second, for ever". That forever is what filled the
+		// last profile's log with 12391 identical lines and this one's with
+		// eighty-four: a crowd command that leaves a spawner retrying is a
+		// crowd command that measures the log.
+		spawner->wait = -1;
 
 		NPC_PrecacheByClassName( spawner->NPC_type );
 		NPC_Spawn( spawner, spawner, spawner );
@@ -4319,8 +4341,12 @@ static void NPC_Crowd_f( void )
 	// SAID OUT LOUD, because a crowd that came out half the size it was asked
 	// for is a measurement of something else, and the run that found this
 	// reported six of a hundred without a word.
-	gi.Printf( "NPC crowd: %i of %i placed, %i refused for want of room\n",
-		made, want, refused );
+	//
+	// The radius is in the line too: it is the dial that decides how many fit,
+	// and a table of frame times taken at one radius and compared against
+	// another is two measurements pretending to be one.
+	gi.Printf( "NPC crowd: %i of %i placed at radius %.0f, %i refused for want of room\n",
+		made, want, radius, refused );
 }
 
 /*
