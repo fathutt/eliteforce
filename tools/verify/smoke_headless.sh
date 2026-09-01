@@ -11727,11 +11727,34 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
     if [ ! -f "$SHOT_DIR/jkx_bd_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_bd_b.tga" ]; then
         report "the backdrop was not photographed twice, so nothing here was checked"
     else
-        # 0,153,0 is the "bk" face. The box is the upper middle of the frame,
-        # which is wall and not floor.
-        if ! python3 "$HERE/tga_colour_where.py" "$SHOT_DIR/jkx_bd_a.tga" \
-                "0,153,0@0.3,0.15,0.7,0.5"; then
-            report "the backdrop wall is not showing the cube face for the direction it is looked at - either the key did nothing or the direction is wrong"
+        # THE COLOUR IS NOT WRITTEN DOWN HERE, and the first version of this
+        # check wrote it down and was wrong for it.
+        #
+        # The fixture paints the "bk" face rgb(0,153,0). What arrives on screen
+        # is rgb(0,176,0) - the same green after the renderer's colour space -
+        # so an exact match against the source colour reported "absent" while
+        # the wall was showing exactly the right face. Measured, in this lane's
+        # own first run.
+        #
+        # So it compares the wall against THE SKY IN THE SAME RUN instead. Both
+        # are the bk face seen along +Y, one drawn by the sky path and one by
+        # the backdrop path, and what has to hold is that they agree. That
+        # survives a tone curve, a colour space and the next one - and it says
+        # something stronger than a literal ever could: the new path and the old
+        # path answer "what colour is this direction" the same way.
+        bd_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/jkx_bd_a.tga" \
+            --box 0.3,0.15,0.7,0.5 \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')
+        sky_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/jkx_sky.tga" \
+            --box 0.3,0.2,0.7,0.8 \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')
+
+        if [ -z "$bd_seen" ]; then
+            report "the backdrop wall has no dominant colour at all - nothing was drawn on it"
+        elif [ -z "$sky_seen" ]; then
+            report "the sky shot has no dominant colour, so there is nothing to compare the backdrop against"
+        elif [ "$bd_seen" != "$sky_seen" ]; then
+            report "the backdrop wall shows rgb($bd_seen) where the sky shows rgb($sky_seen) for the same direction - the key did nothing, or the direction is wrong"
         fi
 
         # Nothing moved. A scroll would show here and is meant to.
