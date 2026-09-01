@@ -14091,8 +14091,35 @@ here was checked"
         # that was derived before the curve existed. Two measurements taken on
         # either side of a pipeline change agreeing to within seven per cent is
         # the strongest evidence there is that light is the right currency here.
+        # A HANDFUL OF STRAY PIXELS ALLOWED, AND THE NUMBER IS MEASURED.
+        #
+        # --only-inside with no allowance means "not one pixel of the frame
+        # changed outside this box", at a threshold of ten, on a reflection that
+        # arrives through Fresnel. That is a bound of exactly zero on a quantity
+        # that is one level away from noise over most of the pool, so any change
+        # to the frame at all produces a few - and the check then reports a
+        # defect that is not there.
+        #
+        # It did. The projection matrix stopped putting the camera one world unit
+        # to the side (see R_SetupProjection), and this lane went red on THREE
+        # pixels:
+        #
+        #     camera one unit off    30006 differ, 0 outside
+        #     camera where it is     29979 differ, 3 outside, furthest 214,622
+        #
+        # The reflection itself moved by 0.09 per cent. Three pixels crossed a
+        # threshold of ten forty-two pixels left of the box, which is what a
+        # near-threshold pixel does when anything at all moves.
+        #
+        # THIRTY-TWO, and it is not a tolerance somebody tuned. The failure this
+        # clause exists for is a march that reports a hit at its first step and
+        # washes the whole surface - tens of thousands of pixels, and the count
+        # window above catches it too. Between three and tens of thousands there
+        # are four orders of magnitude; thirty-two sits ten times above what was
+        # measured and three orders below what it has to catch.
         if ! python3 "$HERE/tga_diff_where.py" "$flatsky" "$mirror" \
-                "0.20,0.50,0.85,0.88" 12000 32000 --threshold 10 --only-inside --light; then
+                "0.20,0.50,0.85,0.88" 12000 32000 --threshold 10 --only-inside \
+                --outside 32 --light; then
             report "the screen-space reflection covers the wrong amount of the \
 pool, or reaches outside it. Nothing at all is the answer this lane gave before \
 the room had walls - a ray leaving a horizontal surface leaves into whatever was \
