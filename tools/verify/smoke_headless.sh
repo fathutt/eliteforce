@@ -9021,7 +9021,23 @@ never leaves its own pixel and a horizon built out of it"
     # direction left in the screen plane. With the direction built as it is now
     # those two mutations are the same mutation - the screen directions all have
     # the same length, so dropping the projection makes the weight a constant -
-    # and this shot is what sees it. Measured, 0.0926 against 0.0711.
+    # and this shot is what sees it.
+    #
+    # THE WINDOW IS 0.025 WIDE AND THE BOUND IS INSIDE IT, which the margin
+    # census asked about and this is the answer. Both readings of this frame
+    # were run again with the slice weight deleted:
+    #
+    #                     healthy   the mutation   bound
+    #     spread here      0.0976       0.0729      0.08
+    #     level below     -24.56       -22.59      -23
+    #
+    # So it convicts - both go red - and the whole separation between health and
+    # the defect is a quarter of a hundredth of spread and two levels. It is a
+    # TIGHT check by nature rather than by carelessness, and the number to watch
+    # is the drift between trees: the 0.0926 and the 24.10 in these comments
+    # were measured on the tree this was written on, and the same shader on the
+    # tree it was re-measured on reads 0.0976 and 24.56 - about a quarter of the
+    # margin on the healthy side, both times.
     if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_turned.tga" \
             0.06,0.35,0.14,0.75 l -1 160 --light-ui --min 0.08; then
         report "the seam eight hundredths of the way across the frame is not as \
@@ -9032,7 +9048,9 @@ term is weakest where the frame is widest"
 
     # The same statement as a level rather than as a count, because the two fail
     # differently: the count above is about the deepest part of the seam and
-    # this is about the whole of it. Measured, 24.10 levels darker.
+    # this is about the whole of it. Measured, 24.56 levels darker here and
+    # 22.59 with the slice weight deleted - see the table above the check on the
+    # frame before this one.
     if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_turned.tga" \
             "$AO_SHOTS/jkx_ao_tiny.tga" 0.06,0.35,0.14,0.75 l --light-ui --max -23; then
         report "the corner seam at the edge of the frame is lighter than it was \
