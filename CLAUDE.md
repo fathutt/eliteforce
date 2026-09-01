@@ -70,6 +70,23 @@ Deleting on the user's machine is not possible from here - `device_bash` has no
 `rm`. Move unwanted files into a `_to_delete/` folder inside the same mounted
 folder and say what is in it.
 
+## Never kill a build, either
+
+**A killed build leaves a corrupt precompiled header in the SHARED dependency
+tree, and the next build fails somewhere else entirely.** Measured 1 September:
+a run was stopped with `pkill` because a newer bundle superseded it, and the
+next three builds died with
+
+```
+cc1plus: out of memory allocating 3386706919782613504 bytes
+```
+
+on RmlUi, in `/tmp/jkx-local/deps/rmlui-build/.../cmake_pch.hxx` - a file that
+belongs to no build tree in particular and outlives every one of them.
+
+Let a run finish, or wipe `/tmp/jkx-local` before the next one. Re-running on top
+of the wreckage does not work and the error does not say why.
+
 ## Never edit while a run is going
 
 **While a run is going, no file that run executes is touched.** Not
