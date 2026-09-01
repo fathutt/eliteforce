@@ -50,6 +50,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 
 def read_tga(path):
@@ -223,17 +224,34 @@ def main():
         print("%s: in light that is %.1f..%.1f, a span of %.1f"
               % (path, low_light, high_light, high_light - low_light))
 
+        # Three quantities, three lines, and one bound each. A single line
+        # for the whole call would put a range and a step - different units
+        # and different questions - under one number.
+        say_margin("tga_max_step/%s/range/light"
+                   % path.rsplit("/", 1)[-1].replace(".tga", ""),
+                   high_light - low_light, min_range_light, None)
+
         if ( high_light - low_light ) < min_range_light:
             print("%s: the whole shape spans %.1f of light; a lit surface with "
                   "normals pointing in different directions cannot be that flat"
                   % (path, high_light - low_light), file=sys.stderr)
             return 1
 
+    if min_range is not None:
+        say_margin("tga_max_step/%s/range"
+                   % path.rsplit("/", 1)[-1].replace(".tga", ""),
+                   highest - lowest, min_range, None)
+
     if min_range is not None and ( highest - lowest ) < min_range:
         print("%s: the whole shape spans %d shade(s); a lit surface with normals "
               "pointing in different directions cannot be that flat"
               % (path, highest - lowest), file=sys.stderr)
         return 1
+
+    if limit is not None:
+        say_margin("tga_max_step/%s/step"
+                   % path.rsplit("/", 1)[-1].replace(".tga", ""),
+                   worst, None, limit)
 
     if limit is not None and worst >= limit:
         print("%s: a step of %d is a visible seam; the limit here is %d"

@@ -38,6 +38,8 @@ Targa stores blue, green, red; that is handled.
 import os
 import struct
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from margin import say as say_margin  # noqa: E402
 
 
 def read_tga(path):
@@ -129,6 +131,10 @@ def main(argv):
           % (path, colour, share, cx, cy))
 
     failures = []
+    say_margin("tga_dominant/%s/share"
+               % path.rsplit("/", 1)[-1].replace(".tga", ""),
+               share, min_share, None)
+
     if share < min_share:
         failures.append("%s: the dominant colour covers %.3f of the box, "
                         "wanted at least %.3f" % (path, share, min_share))

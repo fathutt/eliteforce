@@ -33,6 +33,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 
 # THE SAME TABLE AS EVERYWHERE ELSE THAT ASKS THIS QUESTION, and the question is
@@ -182,6 +183,11 @@ def main():
         what += " in light"
     print(f"{path}: {name} {what} {mean_a:.1f} in {box_a} and {mean_b:.1f} in {box_b},"
           f" apart by {delta:.1f}")
+
+    say_margin("tga_box_delta/%s/%s%s"
+               % (path.rsplit("/", 1)[-1].replace(".tga", ""), name,
+                  "/light" if in_light is not None else ""),
+               delta, lo, hi)
 
     if lo is not None and delta < lo:
         print(f"  wanted at least {lo:.1f}. The two patches agree, so whatever was")

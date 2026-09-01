@@ -27,6 +27,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 
 # --light: HOW MUCH THE LIGHT CHANGES FROM PIXEL TO PIXEL, not how much the
@@ -200,6 +201,11 @@ def main(argv):
 
     print("%s %s: roughness %.3f over %d pair(s)"
           % (os.path.basename(path), argv[2], value, pairs))
+
+    say_margin("tga_roughness/%s%s"
+               % (os.path.basename(path).replace(".tga", ""),
+                  "/light" if in_light else ""),
+               value, floor, ceiling)
 
     if ceiling is not None and value > ceiling:
         print("  too rough: %.3f is above the %.3f asked for" % (value, ceiling),

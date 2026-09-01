@@ -54,7 +54,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
-import margin  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 THRESHOLD = 40
 
@@ -312,11 +312,11 @@ def main():
         without.rsplit("/", 1)[-1].replace(".tga", ""))
 
     if same:
-        margin.say(label + "/same", count, None, 0)
+        say_margin(label + "/same", count, None, 0)
     else:
-        margin.say(label + "/count", count, want, limit if limit else None)
+        say_margin(label + "/count", count, want, limit if limit else None)
         if only_inside:
-            margin.say(label + "/outside", outside, None, allow_outside)
+            say_margin(label + "/outside", outside, None, allow_outside)
 
     if same:
         if count == 0:

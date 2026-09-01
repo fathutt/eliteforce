@@ -52,6 +52,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 
 # --light-ui: THE RAMP IS LINEAR IN LIGHT AND NOT IN LEVELS.
@@ -205,6 +206,10 @@ def main():
     if best_path is None:
         print("none of those frames exist")
         return 1
+
+    say_margin("tga_soft_edge/%s/run"
+               % best_path.rsplit("/", 1)[-1].replace(".tga", ""),
+               best, want, None)
 
     if best < want:
         print(f"the longest one-way run in those frames is {best} pixel(s), "

@@ -47,6 +47,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 
 # A level back to the light behind it, tabulated once. See tone.py: a tone curve
@@ -201,12 +202,30 @@ def main(argv):
         hi = min(len(counts) - 1, int(level + window + 0.999))
         found = sum(counts[lo:hi + 1])
 
+        # A LINE PER LEVEL, because each one is its own claim: this call
+        # asks about several levels at once and a single number for the call
+        # would hide the level that is nearly failing behind the one that is
+        # not.
+        say_margin("tga_grey_levels/%s/level%d"
+                   % (path.rsplit("/", 1)[-1].replace(".tga", ""), level),
+                   found, least, None)
+
         if found < least:
             print("  FAIL: level %d has %d pixel(s), wanted at least %d"
                   % (level, found, least))
             rc = 1
         else:
             print("  ok: level %d, %d pixel(s)" % (level, found))
+
+    if min_pixels:
+        say_margin("tga_grey_levels/%s/total"
+                   % path.rsplit("/", 1)[-1].replace(".tga", ""),
+                   total, min_pixels, None)
+
+    if max_clipped is not None:
+        say_margin("tga_grey_levels/%s/clipped"
+                   % path.rsplit("/", 1)[-1].replace(".tga", ""),
+                   clipped, None, max_clipped)
 
     if total < min_pixels:
         print("  FAIL: wanted at least %d grey pixel(s)" % min_pixels)

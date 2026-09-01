@@ -36,6 +36,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import tone  # noqa: E402
+from margin import say as say_margin  # noqa: E402
 
 
 # A level back to the light behind it. The band this tool counts - "neither
@@ -155,6 +156,11 @@ def main():
     print("%s: %d of %d pixel(s) between %.0f and %.0f%s, %.4f of the box"
           % (path.rsplit("/", 1)[-1], inside, total, lo, hi,
              " in light" if in_light is not None else "", frac))
+
+    say_margin("tga_box_spread/%s/%s%s"
+               % (path.rsplit("/", 1)[-1].replace(".tga", ""), channel,
+                  "/light" if in_light is not None else ""),
+               frac, want_min, want_max)
 
     if want_min is not None and frac < want_min:
         print("  wanted at least %.4f" % want_min)

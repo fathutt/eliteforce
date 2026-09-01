@@ -45,6 +45,8 @@ one in front of it. Measured on a working fill, the ratios are 4.0, 3.0 and
 import os
 import struct
 import sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from margin import say as say_margin  # noqa: E402
 
 
 def read_tga(path):
@@ -177,6 +179,26 @@ def main(argv):
         "tile %d %.1f%%" % (i, v) for i, v in enumerate(coverage))))
 
     failed = False
+
+    # ONE LINE PER CLAIM, and this tool makes several about one picture: a
+    # tile against a bound, every tile clear, an ordering, and a rate of fall.
+    # Folding them into one number would put a percentage and a ratio under
+    # one name.
+    if all_clear:
+        for i, v in enumerate(coverage):
+            say_margin("tga_atlas_coverage/%s/tile%d" % (name, i), v, None, 0.5)
+
+    if tile is not None and 0 <= tile < len(coverage):
+        say_margin("tga_atlas_coverage/%s/tile%d" % (name, tile),
+                   coverage[tile], lo, hi)
+
+    if order is not None:
+        for a, b in zip(order, order[1:]):
+            say_margin("tga_atlas_coverage/%s/order%d-%d" % (name, a, b),
+                       coverage[b] - coverage[a], None, slack)
+            if factor is not None and coverage[b]:
+                say_margin("tga_atlas_coverage/%s/fall%d-%d" % (name, a, b),
+                           coverage[a] / coverage[b], factor, None)
 
     if all_clear:
         for i, v in enumerate(coverage):
