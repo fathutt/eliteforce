@@ -394,8 +394,34 @@ if [ -n "$LOCAL_JOBS" ]; then
     JOB_LOGS=()
     JOB_PIDS=()
 
+    # WHERE THE SHARD LOGS GO, AND WHY IT CAN BE SAID FROM OUTSIDE.
+    #
+    # A twelve-way sweep is a black box for its whole run: nothing reaches the
+    # main log until every shard has finished, because that is when they are
+    # printed in order. For fifty minutes the only observable is a process list.
+    #
+    # That is merely annoying until the run DIES. Sweep 126 did: the WSL distro
+    # it was in went away mid-run, and /tmp went with it - which is where these
+    # logs were, so the run left no evidence at all beyond "it is not running
+    # any more". An hour of a machine, and nothing to read.
+    #
+    # JKX_LOCAL_LOG_DIR puts them somewhere that outlives the run. It also makes
+    # a sweep watchable: tail one and see where that shard is.
+    if [ -n "${JKX_LOCAL_LOG_DIR:-}" ]; then
+        mkdir -p "$JKX_LOCAL_LOG_DIR" || {
+            echo "cannot make $JKX_LOCAL_LOG_DIR" >&2
+            exit 1
+        }
+        rm -f "$JKX_LOCAL_LOG_DIR"/shard-*.log
+    fi
+
     for job in $( seq 1 "$LOCAL_JOBS" ); do
-        log="$( mktemp )"
+        if [ -n "${JKX_LOCAL_LOG_DIR:-}" ]; then
+            log="$JKX_LOCAL_LOG_DIR/shard-$( printf '%02d' "$job" ).log"
+            : > "$log"
+        else
+            log="$( mktemp )"
+        fi
         JOB_LOGS+=( "$log" )
 
         # JKX_LOCAL_NO_BUILD keeps the shard from building again: it is the
@@ -415,7 +441,9 @@ if [ -n "$LOCAL_JOBS" ]; then
         echo
         echo "########## job $(( i + 1 )) of $LOCAL_JOBS ##########"
         cat "${JOB_LOGS[$i]}"
-        rm -f "${JOB_LOGS[$i]}"
+        # Kept when they were asked for by name: the point of naming them is
+        # that they are still there afterwards, including after a crash.
+        [ -n "${JKX_LOCAL_LOG_DIR:-}" ] || rm -f "${JOB_LOGS[$i]}"
     done
 
     echo
