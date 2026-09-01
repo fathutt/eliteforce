@@ -135,6 +135,24 @@ JOBS="${JOBS:-$(nproc)}"
 # network error in a run that was otherwise green.
 export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 
+# And a way to answer the fetch from a tarball, for a machine whose network
+# gave up. Empty on every machine that does not set JKX_DEPS_SEED_DIR, which is
+# all of them by default - see tools/ci/seed_deps.py for what it refuses.
+#
+# Computed once, before any stage runs, because a seed that cannot prove it is
+# the pinned version must stop the sweep HERE rather than in the middle of the
+# fourth configure with three stages already spent.
+SEED_ARGS=( )
+if [ -n "${JKX_DEPS_SEED_DIR:-}" ]; then
+    seed_out=$( python3 "$ROOT/tools/ci/seed_deps.py" "$JKX_DEPS_DIR" "$ROOT" ) || {
+        echo "the dependency seed in $JKX_DEPS_SEED_DIR was refused" >&2
+        exit 1
+    }
+    while IFS= read -r line; do
+        [ -n "$line" ] && SEED_ARGS+=( "$line" ) && echo "  seeded: $line"
+    done <<< "$seed_out"
+fi
+
 # The heavy builds, kept apart from the lanes on purpose.
 #
 # Four stages cost 1446 s of a 8070 s run and not one of them is a lane: a
@@ -483,10 +501,12 @@ configure() {
     # build that does not exist. Ninja writes this file for nothing when asked.
     if command -v flock >/dev/null 2>&1; then
         flock "$lock" cmake -S "$ROOT" -B "$dir" -G Ninja \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" \
+            "${SEED_ARGS[@]}" "$@" >/dev/null
     else
         cmake -S "$ROOT" -B "$dir" -G Ninja \
-            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" "$@" >/dev/null
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON "${CACHE_LAUNCHER[@]}" \
+            "${SEED_ARGS[@]}" "$@" >/dev/null
     fi
 }
 
@@ -627,7 +647,8 @@ stage_cmake4() {
     local run=( )
     command -v flock >/dev/null 2>&1 && run=( flock "$lock" )
 
-    "${run[@]}" "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja >/dev/null &&
+    "${run[@]}" "$cm" -S "$ROOT" -B "$BUILD_ROOT/cmake4" -G Ninja \
+        "${SEED_ARGS[@]}" >/dev/null &&
     "${run[@]}" "$cm" -S "$ROOT/tools/winsymbol" -B "$BUILD_ROOT/cmake4-winsymbol" -G Ninja >/dev/null
 }
 
