@@ -122,14 +122,15 @@ fails the build on one.
   lane that covers the change, commit, bundle, and STOP. Say what is waiting for
   a sweep and carry on with the next thing.
 
-  This overrides the second half of the rule below, and deliberately: the series
-  still has to leave the sandbox the same session, but it leaves as a bundle in
-  `Downloads\jkx\`, not as a push.
+  **The PUSH is not part of what waits.** Corrected by him the same day: "пушить
+  можно, по моей команде только полные прогоны - пуш так же на тебе в рамках
+  сессии." What costs an hour is the sweep, not the push, so the delivery still
+  ends in main - it just gets there on the evidence of the lane that covers the
+  change rather than on the evidence of a hundred.
 
 - **A green series goes to main in the SAME session it went green.** Not
-  "commit it" - deliver it: bundle to `Downloads\jkx\`. The sweep and the push
-  wait for the user to ask, per the rule above; the BUNDLE does not wait, because
-  it is what stops the work existing in one place only.
+  "commit it" - deliver it: bundle to `Downloads\jkx\`, apply it on his machine,
+  push. Only the SWEEP waits for him to ask, per the rule above.
 
   The old rule said only "commit each piece as soon as its lane is green", and
   it was obeyed to the letter while nine series piled up unpushed over two days,
