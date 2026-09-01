@@ -44,6 +44,19 @@ extern "C" {
 // Deliberately coarse. A profiler with two hundred zones measures itself; what
 // is wanted first is which QUARTER of the frame is expensive, and the fine
 // division comes after that question is answered and against the answer.
+//
+// THE gpu/ ROWS ARE THE CARD'S OWN CLOCK, not the processor's, and they are the
+// division this list said to wait for. gpu is the whole submission and has been
+// in the tree since 9d4e0ce; it answered its question - on the bench it comes
+// back within half a millisecond of present, which is what being GPU-bound
+// looks like - and the question it cannot answer is WHICH PASS. These five are
+// that. They are filled by Prof_Add out of a query pool a frame later, never by
+// a scope, and they do not nest: see code/rd-vulkan/vk_gpu_zones.h.
+//
+// A SLASH AND NOT A COLON in the names, and the reason is a lane rather than
+// taste: tools/verify/profile_table.py takes its arguments as ZONE:N and
+// OUTER:INNER, so a zone called g:main made --calls g:main:1 three fields and
+// the whole lane died in a traceback. Found on the first run with the rows in.
 #define JKX_PROFILE_ZONES(X) \
 	X( JP_FRAME,      "frame" ) \
 	X( JP_SERVER,     "server" ) \
@@ -63,7 +76,12 @@ extern "C" {
 	X( JP_ACQUIRE,    "acquire" ) \
 	X( JP_SUBMIT,     "submit" ) \
 	X( JP_PRESENT,    "present" ) \
-	X( JP_GPU,        "gpu" )
+	X( JP_GPU,        "gpu" ) \
+	X( JP_GPU_SHADOW, "gpu/shadow" ) \
+	X( JP_GPU_MAIN,   "gpu/main" ) \
+	X( JP_GPU_AO,     "gpu/ao" ) \
+	X( JP_GPU_BLOOM,  "gpu/bloom" ) \
+	X( JP_GPU_POST,   "gpu/post" )
 
 typedef enum {
 #define JKX_PROFILE_ENUM(id, name) id,

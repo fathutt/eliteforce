@@ -1198,6 +1198,68 @@ static qboolean vk_find_screenmap_drawsurfs( void )
     }
 }
 
+/*
+================
+vk_gpu_zone_begin / vk_gpu_zone_end
+
+The card's clock around one pass. See code/rd-vulkan/vk_gpu_zones.h for the pool
+layout and the rules; nothing is decided here.
+
+BOTH ENDS AT THE BOTTOM OF THE PIPE, which is not what the whole-submission pair
+does. That pair asks how long the card took over this buffer, so its begin
+belongs at the top. A pass asks how long it took AFTER everything before it had
+finished, and a begin at the top of the pipe is written while the previous pass
+is still running - so the zone would start counting early and report its
+predecessor's tail as its own.
+================
+*/
+void vk_gpu_zone_begin( int zone )
+{
+	int slot, q;
+
+	if ( vk.timestampPool == VK_NULL_HANDLE || !prof_active ) {
+		return;
+	}
+
+	slot = VkGpu_StateBegin( &vk.cmd->gpuZones, zone, VK_GPU_ZONE_COUNT,
+		VK_GPU_ZONE_SLOTS );
+	if ( slot < 0 ) {
+		return;
+	}
+
+	q = VkGpu_ZoneQuery( vk.cmd_index, zone, slot, 0, VK_GPU_ZONE_COUNT,
+		VK_GPU_ZONE_SLOTS );
+	if ( q < 0 ) {
+		return;
+	}
+
+	vkCmdWriteTimestamp( vk.cmd->command_buffer,
+		VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vk.timestampPool, (uint32_t)q );
+}
+
+void vk_gpu_zone_end( void )
+{
+	int slot, zone = -1, q;
+
+	if ( vk.timestampPool == VK_NULL_HANDLE || !prof_active ) {
+		return;
+	}
+
+	slot = VkGpu_StateEndOpen( &vk.cmd->gpuZones, &zone );
+	if ( slot < 0 ) {
+		return;
+	}
+
+	q = VkGpu_ZoneQuery( vk.cmd_index, zone, slot, 1, VK_GPU_ZONE_COUNT,
+		VK_GPU_ZONE_SLOTS );
+	if ( q < 0 ) {
+		return;
+	}
+
+	vkCmdWriteTimestamp( vk.cmd->command_buffer,
+		VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vk.timestampPool, (uint32_t)q );
+}
+
 static void vk_begin_render_pass( VkRenderPass renderPass, VkFramebuffer frameBuffer, 
     qboolean clearValues, uint32_t width, uint32_t height )
 {
@@ -1294,6 +1356,8 @@ void vk_begin_cubemap_render_pass( void )
 
 void vk_begin_main_render_pass( void )
 {
+	vk_gpu_zone_begin( VKZ_MAIN );
+
     VkFramebuffer frameBuffer = vk.framebuffers.main[vk.cmd->swapchain_image_index];
 
     vk.renderPassIndex = RENDER_PASS_MAIN;
@@ -1307,6 +1371,8 @@ void vk_begin_main_render_pass( void )
 
 void vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearValues )
 {
+	vk_gpu_zone_begin( VKZ_POST );
+
     VkFramebuffer frameBuffer = vk.framebuffers.main[vk.cmd->swapchain_image_index];
 
     vk.renderPassIndex = RENDER_PASS_POST_BLEND;
@@ -1324,6 +1390,8 @@ void vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVal
 // keep only the corner of it.
 void vk_begin_ao_render_pass( void )
 {
+	vk_gpu_zone_begin( VKZ_AO );
+
     vk.renderWidth = vk.aoWidth;
     vk.renderHeight = vk.aoHeight;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
@@ -1333,6 +1401,8 @@ void vk_begin_ao_render_pass( void )
 
 void vk_begin_ao_blur_render_pass( void )
 {
+	vk_gpu_zone_begin( VKZ_AO );
+
     vk.renderWidth = vk.aoWidth;
     vk.renderHeight = vk.aoHeight;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
@@ -1342,6 +1412,8 @@ void vk_begin_ao_blur_render_pass( void )
 
 void vk_begin_tonemap_render_pass( void )
 {
+	vk_gpu_zone_begin( VKZ_POST );
+
     vk.renderWidth = glConfig.vidWidth;
     vk.renderHeight = glConfig.vidHeight;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
@@ -1364,6 +1436,8 @@ means clearing nothing and leaving the previous light's depth in place.
 */
 void vk_begin_shadow_render_pass( void )
 {
+	vk_gpu_zone_begin( VKZ_SHADOW );
+
     VkRenderPassBeginInfo   begin_info;
     VkClearValue            clear_value;
 
@@ -1406,6 +1480,8 @@ void vk_begin_shadow_render_pass( void )
 
 void vk_begin_bloom_extract_render_pass( void )
 {
+	vk_gpu_zone_begin( VKZ_BLOOM );
+
     VkFramebuffer frameBuffer = vk.framebuffers.bloom.extract;
 
     //vk.renderPassIndex = RENDER_PASS_BLOOM_EXTRACT; // doesn't matter, we will use dedicated pipelines
@@ -1419,6 +1495,8 @@ void vk_begin_bloom_extract_render_pass( void )
 
 void vk_begin_bloom_blur_render_pass( uint32_t index )
 {
+	vk_gpu_zone_begin( VKZ_BLOOM );
+
     VkFramebuffer frameBuffer = vk.framebuffers.bloom.blur[index];
 
     vk.renderWidth = gls.captureWidth / (2 << (index / 2));
@@ -1902,7 +1980,10 @@ _retry:
 	// against this one. Over a ring of thousands that shift moves no
 	// percentile; see the note on Prof_Add.
 	if ( vk.timestampPool != VK_NULL_HANDLE ) {
-		const uint32_t base = (uint32_t)( vk.cmd_index * 2 );
+		const int      perBuffer = VkGpu_QueriesPerBuffer( VK_GPU_ZONE_COUNT,
+								VK_GPU_ZONE_SLOTS );
+		const uint32_t base = (uint32_t)VkGpu_BlockBase( vk.cmd_index,
+								VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS );
 
 		if ( vk.cmd->timestampsWritten ) {
 			uint64_t stamp[2];
@@ -1914,6 +1995,48 @@ _retry:
 				Prof_Add( JP_GPU, Prof_GpuNanoseconds( stamp[0], stamp[1],
 					vk.timestampPeriod, vk.timestampValidBits ) );
 			}
+
+			// AND THE PASSES, one Prof_Add per completed entry, so the profile's
+			// calls column counts how many times the card entered the pass and
+			// its time column sums them.
+			//
+			// used[] is walked and not the slot array, and that is the guard
+			// that matters: it is incremented by the END of a pair, so a pass
+			// that was opened and abandoned - an early return between the two -
+			// leaves nothing here to read, and vkGetQueryPoolResults on a query
+			// nothing wrote is not a small number, it is undefined.
+			{
+				int zone, slot;
+
+				for ( zone = 0; zone < VK_GPU_ZONE_COUNT; zone++ ) {
+					for ( slot = 0; slot < vk.cmd->gpuZones.used[zone]; slot++ ) {
+						const int q = VkGpu_ZoneQuery( vk.cmd_index, zone, slot, 0,
+							VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS );
+
+						if ( q < 0 ) {
+							continue;
+						}
+						if ( vkGetQueryPoolResults( vk.device, vk.timestampPool,
+								(uint32_t)q, 2, sizeof( stamp ), stamp,
+								sizeof( stamp[0] ), VK_QUERY_RESULT_64_BIT )
+							== VK_SUCCESS )
+						{
+							Prof_Add( vk_gpu_zone_row[zone],
+								Prof_GpuNanoseconds( stamp[0], stamp[1],
+									vk.timestampPeriod, vk.timestampValidBits ) );
+						}
+					}
+				}
+			}
+
+			// A LIMIT THAT SAYS SO. A zone entered more times than it has slots
+			// reports a sum smaller than the truth, which reads as a fast pass -
+			// so the refusals are named rather than left in the arithmetic.
+			if ( vk.cmd->gpuZones.overflow || vk.cmd->gpuZones.nested ) {
+				CL_RefPrintf( PRINT_DEVELOPER,
+					"gpu zones: %i refused for want of a slot, %i nested\n",
+					vk.cmd->gpuZones.overflow, vk.cmd->gpuZones.nested );
+			}
 		}
 
 		// Marked NOT written here, and set only once the closing timestamp has
@@ -1922,8 +2045,23 @@ _retry:
 		// that has only one half of it - and the next read would ask for a
 		// query nothing ever wrote.
 		vk.cmd->timestampsWritten = qfalse;
+		VkGpu_StateReset( &vk.cmd->gpuZones, VK_GPU_ZONE_COUNT );
 
-		vkCmdResetQueryPool( vk.cmd->command_buffer, vk.timestampPool, base, 2 );
+		// THE WHOLE BLOCK IS RESET, not the frame pair alone.
+		//
+		// AND THE NUMBERS CANNOT POLICE THIS - measured. Resetting only the
+		// frame pair leaves the zone queries unreset, and the lane's whole
+		// table still came back correct: 99 frames, every percentile climbing,
+		// gpu/main entered once a frame and gpu/ao twice. What caught it was
+		// the VALIDATION LAYER, 5733 times:
+		//
+		//     VUID-vkCmdWriteTimestamp-None-00830: query not reset
+		//
+		// So the guard on this line is the validation layer the lane runs with
+		// on, and not the profile. Written down because the obvious assumption
+		// - that a stale query would show up as a silly duration - is wrong.
+		vkCmdResetQueryPool( vk.cmd->command_buffer, vk.timestampPool, base,
+			(uint32_t)perBuffer );
 		vkCmdWriteTimestamp( vk.cmd->command_buffer,
 			VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, vk.timestampPool, base );
 	}
@@ -2019,6 +2157,11 @@ _retry:
 void vk_end_render_pass( void )
 {
     vkCmdEndRenderPass(vk.cmd->command_buffer);
+
+	// AND THE CARD'S CLOCK FOR THE PASS, closed here because this is the one
+	// end every pass goes through. Nothing open is the ordinary case: most
+	// passes are not instrumented.
+	vk_gpu_zone_end();
 }
 
 void vk_release_indirect_buffers( void )

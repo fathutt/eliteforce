@@ -46,7 +46,14 @@ def parse(path):
     frames = None
     header = re.compile(r"^frames:\s+(\d+)\s")
     # zone p50 p95 p99 worst mean, each of them milliseconds with three decimals
-    row = re.compile(r"^(\w+)\s+"
+    # [\w/] and not \w: the card's own rows are called gpu/main, gpu/ao and so
+    # on, and \w+ silently skipped every one of them - so a lane asking about a
+    # gpu zone would have said "no such zone" rather than reading its numbers.
+    #
+    # A SLASH is what those rows are named with rather than a colon, because
+    # this file's own arguments are ZONE:N and OUTER:INNER: "--calls g:main:1"
+    # is three fields and the lane died in a traceback on the first run.
+    row = re.compile(r"^([\w/]+)\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
                      r"(\d+\.\d{3})\s+(\d+\.\d{3})\s+(\d+\.\d{3})\s+"
                      r"(\d+)\s+(\d+\.\d{2})\s*$")

@@ -108,6 +108,7 @@ set(RDVulkanFiles
 	"${CodeDir}/rd-vulkan/vk_dynamic_glow.cpp"
 	"${CodeDir}/rd-vulkan/vk_flares.cpp"
 	"${CodeDir}/rd-vulkan/vk_frame.cpp"
+	"${CodeDir}/rd-vulkan/vk_gpu_zones.h"
 	"${CodeDir}/rd-vulkan/vk_image.cpp"
 	"${CodeDir}/rd-vulkan/vk_image_process.cpp"
 	"${CodeDir}/rd-vulkan/vk_info.cpp"

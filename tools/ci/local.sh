@@ -1008,6 +1008,23 @@ stage_tests_cxx() {
         "$ROOT/tests/amb_sets_test.cpp" || return 1
     "$out/amb_sets_test" || return 1
 
+    # THE GPU TIMER'S QUERY-POOL LAYOUT AND ITS ZONE STATE MACHINE.
+    #
+    # Two ways to be wrong that no device reports: two different things landing
+    # on the same query - which is one pass's time filed under another's, a
+    # plausible table and a wrong one - and a pair only half written, which
+    # vkGetQueryPoolResults answers with something undefined rather than with a
+    # small number.
+    #
+    # The claim is conservation: every query index of every block is used by
+    # exactly one (buffer, zone, entry, end), walked over a range of shapes so
+    # that arithmetic right for 2 buffers and 5 zones cannot pass by accident.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/gpu_zones_test" \
+        "$ROOT/tests/gpu_zones_test.cpp" || return 1
+    "$out/gpu_zones_test" || return 1
+
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that
     # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is

@@ -12993,12 +12993,43 @@ so the cvar decides nothing and the collection is running in every session"
 
     # And on. frame must have run and taken time; scene and record are inside
     # it; the percentiles must climb.
+    #
+    # AND THE gpu/ ROWS, which are the card's clock around one PASS rather than
+    # around the whole submission. What they are asked is not a size - the
+    # fixture is a room with a floor in it - but that the card's time is
+    # ATTRIBUTED: a pool whose queries collide, or a pass whose begin and end
+    # land in different slots, prints zeroes or prints one pass's time under
+    # another's name, and both look like a table.
+    #
+    # gpu/ao is entered TWICE per frame and that is the structural claim in this
+    # line: the occlusion term and the blur of it are two passes, and a zone
+    # that counted them as one would still print a plausible duration.
+    #
+    # gpu/shadow and gpu/bloom are NOT asked for: neither runs on this fixture, and
+    # requiring them would make the lane a list of things the test map happens
+    # to draw.
+    #
+    # MEASURED ON THIS BENCH, and the numbers are the reason the split was worth
+    # building - and the reason the first set of instrumentation points was
+    # wrong:
+    #
+    #                     first pass    with post-blend instrumented
+    #     gpu               283.9              288.4
+    #     gpu/main           76.3               72.6   (1 entry)
+    #     gpu/ao             59.3               58.1   (2 - the term and its blur)
+    #     gpu/post           16.2              117.5   (3)
+    #     attributed          53%                86%
+    #
+    # The first column has nearly half the card's time in no named pass at all;
+    # the second is the same run with vk_begin_post_blend_render_pass timed as
+    # well. One number for the whole submission could never have said either.
     if ! python3 "$HERE/profile_table.py" "$RUN/run.log" \
         --min-frames 60 \
         --nonzero frame --nonzero scene --nonzero record --nonzero gpu \
+        --nonzero gpu/main --nonzero gpu/ao --nonzero gpu/post \
         --at-most frame:scene --at-most frame:record \
         --at-most frame:cull --at-most scene:cull \
-        --calls frame:1 --calls gpu:1; then
+        --calls frame:1 --calls gpu:1 --calls gpu/main:1 --calls gpu/ao:2; then
         report "the frame profile did not come back as a profile of a running \
 game - see the line above for which of the four questions it failed"
     fi

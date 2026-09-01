@@ -1234,16 +1234,21 @@ void vk_initialize( void )
 		Com_Memset( &qp, 0, sizeof( qp ) );
 		qp.sType = VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO;
 		qp.queryType = VK_QUERY_TYPE_TIMESTAMP;
-		qp.queryCount = NUM_COMMAND_BUFFERS * 2;
+		// The frame pair plus every zone's slots, per command buffer. The
+		// arithmetic is in vk_gpu_zones.h and the test walks every index of
+		// every block to prove nothing lands on anything else.
+		qp.queryCount = (uint32_t)( NUM_COMMAND_BUFFERS
+			* VkGpu_QueriesPerBuffer( VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS ) );
 
 		if ( vkCreateQueryPool( vk.device, &qp, NULL, &vk.timestampPool ) != VK_SUCCESS ) {
 			vk.timestampPool = VK_NULL_HANDLE;
 		}
 	}
 
-	CL_RefPrintf( PRINT_ALL, "JKX: gpu timer %s (period %.2f ns, %i valid bit(s))\n",
+	CL_RefPrintf( PRINT_ALL, "JKX: gpu timer %s (period %.2f ns, %i valid bit(s), %i zone(s) x %i slot(s))\n",
 		vk.timestampPool ? "on" : "off",
-		vk.timestampPeriod, vk.timestampValidBits );
+		vk.timestampPeriod, vk.timestampValidBits,
+		VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS );
 
 	// Memory alignment
 	vk.uniform_alignment = props.limits.minUniformBufferOffsetAlignment;

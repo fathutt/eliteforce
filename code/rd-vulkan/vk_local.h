@@ -255,6 +255,11 @@ typedef unsigned int uvec4_t[4];
 #define GLOBAL_SHADER_C
 #include "shaders/glsl/global.h"
 
+// The query-pool layout and the zone state machine, kept where a test can reach
+// them without a device: tests/gpu_zones_test.cpp.
+#include "../qcommon/jkx_profile.h"
+#include "vk_gpu_zones.h"
+
 // THE CEILING ON A UNIFORM BLOCK, and the reason the cluster grid is the size
 // it is.
 //
@@ -855,6 +860,11 @@ typedef struct vk_tess_s {
 	// vkGetQueryPoolResults on an unwritten query is not a small number, it is
 	// undefined.
 	qboolean			timestampsWritten;
+
+	// AND THE PER-PASS PAIRS. Which zone has one open, how many entries each
+	// has completed, and how many were refused - see vk_gpu_zones.h, where the
+	// rules live with the test that holds them.
+	vkGpuZoneState_t	gpuZones;
 } vk_tess_t;
 
 // Vk_Instance contains engine-specific vulkan resources that persist entire renderer lifetime.
@@ -1275,9 +1285,13 @@ typedef struct {
 	// the other says the card finished and the swapchain made us wait.
 	//
 	// A pair of timestamps per command buffer, written at the top and the
-	// bottom of the submission. No render graph needed for that, and this is
-	// deliberately the coarse version: the whole submission, not per pass.
-	// Splitting it is worth doing against an answer, not before one.
+	// bottom of the submission - and, since the coarse pair answered its
+	// question, VK_GPU_ZONE_SLOTS more pairs per zone per buffer beside it.
+	//
+	// The answer that earned the split: on the bench gpu comes back within half
+	// a millisecond of present, so the card is the limit and 98% of the frame
+	// is there. One number for the whole submission cannot say which pass, and
+	// that is now the only question left in the frame.
 	VkQueryPool			timestampPool;
 
 	// Nanoseconds per tick, straight from the device, and how many of the
@@ -1878,6 +1892,12 @@ void		vk_push_pbr_descriptor( VkPipelineLayout layout,
 uint32_t	vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboolean use );
 VkPipeline	vk_gen_pipeline( uint32_t index );
 void		vk_end_render_pass( void );
+
+// The card's clock around one pass. Begin names a zone; end closes whatever is
+// open and is called from vk_end_render_pass, so no pass has to remember which
+// one it was. See vk_gpu_zones.h.
+void		vk_gpu_zone_begin( int zone );
+void		vk_gpu_zone_end( void );
 void		vk_begin_main_render_pass( void );
 void		vk_get_pipeline_def( uint32_t pipeline, Vk_Pipeline_Def *def );
 void		*vk_reserve_uniform( size_t size, uint32_t *offset );
