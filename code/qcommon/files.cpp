@@ -3292,6 +3292,12 @@ void FS_Startup( const char *gameName ) {
 		}
 	}
 
+	// A settings file written by a build that spelled it differently - CFG-01.
+	// Done here rather than at either exec site: there are two of those and the
+	// answer has to be the same for both, and this is the first moment the home
+	// directory is known and readable.
+	FS_MigrateLegacyConfig();
+
 	// add our commands
 	Cmd_AddCommand ("path", FS_Path_f);
 	Cmd_AddCommand ("dir", FS_Dir_f );
@@ -3364,6 +3370,47 @@ void FS_InitFilesystem( void ) {
 	Q_strncpyz(lastValidGame, fs_gamedirvar->string, sizeof(lastValidGame));
 
   // bk001208 - SafeMode see below, FIXME?
+}
+
+/*
+================
+FS_MigrateLegacyConfig
+
+The settings file used to be called jkx_jo.cfg or jkx_ja.cfg and is called
+config.cfg now - CFG-01. The name became redundant when the two games stopped
+sharing a home directory, but a rename with no migration is a player losing
+every setting and every key binding at once, silently, and finding a file with
+the old name sitting next to a fresh empty one.
+
+So: exactly once, and only when there is nothing to overwrite. If the new name
+already exists this does nothing at all - a config written since the rename is
+newer than anything left over from before it, and a rename that could clobber
+one would be a worse bug than the one it fixes.
+
+It renames rather than copies so that it cannot happen twice, and so that the
+old name does not linger looking like a file that still does something.
+================
+*/
+void FS_MigrateLegacyConfig( void )
+{
+	const char	*current = Com_ConfigName();
+	const char	*legacy = Com_LegacyConfigName();
+
+	if ( !Q_stricmp( current, legacy ) ) {
+		return;		// nothing to migrate from
+	}
+
+	if ( FS_FileExists( current ) ) {
+		return;		// there is already a settings file, and it wins
+	}
+
+	if ( !FS_FileExists( legacy ) ) {
+		return;		// nothing to migrate
+	}
+
+	FS_Rename( legacy, current );
+
+	Com_Printf( "settings: %s renamed to %s\n", legacy, current );
 }
 
 /*

@@ -1306,6 +1306,18 @@ jobs:
           JKX_SMOKE_DISPLAY: ':75'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A settings file of the OLD name is put where a player's would be, and
+      # the step asks the log and the disk between them whether the rename
+      # happened, whether the settings inside came through it, and whether the
+      # write went via config.cfg.new and was moved over. Without it, a release
+      # that renames the file loses every player's settings and bindings in
+      # silence.
+      - name: The settings file survives being renamed
+        env:
+          JKX_SMOKE_CONFIG: '1'
+          JKX_SMOKE_DISPLAY: ':107'
+        run: bash tools/verify/smoke_headless.sh build
+
       - name: A material shipped loose beats one inside a pk3
         env:
           JKX_SMOKE_OVERRIDE: 'late'

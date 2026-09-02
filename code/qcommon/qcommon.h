@@ -517,6 +517,10 @@ long		FS_ReadFile( const char *qpath, void **buffer );
 // the renderer calls "decoding pictures" are inside FS_ReadFile. See the note
 // above it in files.cpp.
 void		FS_ReadProfileReport( void );
+
+// The settings file used to carry the game's name; it is config.cfg now, and
+// one written by an older build is renamed once - CFG-01.
+void		FS_MigrateLegacyConfig( void );
 // returns the length of the file
 // a null buffer will just return the file length without loading
 // as a quick check for existance. -1 length == not present

@@ -1093,6 +1093,60 @@ fi
 # and after the backtick is the assertion - nothing was catching keys, a key
 # went in through SDL, something is catching keys now. Pushed twice, because a
 # run that ends with the console open would fail every check after this one.
+# THE SETTINGS FILE SURVIVES BEING RENAMED - CFG-01.
+#
+# The file used to be called jkx_ja.cfg or jkx_jo.cfg and is config.cfg now. A
+# rename with no migration is every player losing every setting and every key
+# binding at once, silently, with a file of the old name still sitting next to a
+# fresh empty one - and nothing in the engine would say a word about it.
+#
+# So this lane puts a settings file of the OLD name where a player's would be,
+# with two real archived cvars in it and a line that prints, and asks for three
+# things the log and
+# the disk can answer between them: the engine said it renamed the file, the
+# contents were executed under the new name, and after the run the new file is
+# there with the cvar still in it and the old one gone.
+#
+# It also covers the OTHER half of CFG-01, which is not about the name at all:
+# the write goes to config.cfg.new and is renamed over config.cfg, so that a run
+# that dies half way through the write loses the write instead of the settings.
+# A leftover .new after a clean exit means the rename did not happen.
+#
+# No retail data and no rendering, so it belongs in CI.
+if [ "${JKX_SMOKE_CONFIG:-0}" = "1" ]; then
+    case "${JKX_SMOKE_GAME:-ja}" in
+        jo) LEGACY_CONFIG="jkx_jo.cfg" ;;
+        *)  LEGACY_CONFIG="jkx_ja.cfg" ;;
+    esac
+
+    mkdir -p "$RUN/home/$HOME_DATA_NAME"
+    {
+        echo "// A settings file written by a build that spelled the name differently."
+        echo "seta cl_yawspeed \"137\""
+        echo "bind F9 \"echo jkx-config-binding-survived\""
+        echo "echo jkx-config-was-executed"
+    } > "$RUN/home/$HOME_DATA_NAME/$LEGACY_CONFIG"
+
+    # Something archived has to change during the run, or Com_WriteConfiguration
+    # decides there is nothing to write and the disk checks below would be
+    # measuring a file the engine never touched. The exec of the migrated config
+    # binds a key, which counts - but a lane must not depend on that reasoning
+    # to be true, so it sets one of its own as well.
+    #
+    # REAL CVARS, NOT INVENTED ONES, and both away from their defaults. Both are
+    # CVAR_ARCHIVE_ND, so a value equal to the default is deliberately NOT
+    # written - which would make these checks pass on a file the engine wrote
+    # without them in it. And check_console_vocab.py refuses a name nothing in
+    # the tree declares, which is how the first version of this fixture, with a
+    # made-up jkx_smoke_written in it, was caught.
+    {
+        echo "seta cl_pitchspeed \"133\""
+        echo "wait 10"
+    } > "$RUN/base/jkx_config.cfg"
+
+    INMAP_STEP+=( +exec jkx_config.cfg +wait 30 )
+fi
+
 if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
     {
         echo "set in_keyboardDebug 1"
@@ -9452,6 +9506,62 @@ if [ "${JKX_SMOKE_VSYNC:-0}" = "1" ]; then
     require 'Wrote screenshots/jkx_vsync_on.tga'
     require 'Wrote screenshots/jkx_vsync_off.tga'
     vsync_checks
+fi
+
+if [ "${JKX_SMOKE_CONFIG:-0}" = "1" ]; then
+    # THE ENGINE SAID SO. Without this line the two below would pass equally
+    # well on an engine that never migrated anything and simply happened to find
+    # a file - and "it worked" and "it did nothing and there was nothing to do"
+    # are not the same result.
+    require "settings: $LEGACY_CONFIG renamed to config.cfg"
+
+    # AND THE CONTENTS WERE EXECUTED, under the new name, by the ordinary exec
+    # path rather than by anything this lane arranged.
+    require 'jkx-config-was-executed'
+
+    # THE DISK, AFTER THE RUN. The log cannot answer these: the config is
+    # written on the way out, after the last line anybody greps.
+    CFG_DIR="$RUN/home/$HOME_DATA_NAME"
+
+    if [ ! -f "$CFG_DIR/config.cfg" ]; then
+        report "no config.cfg in the home directory after the run: the settings \
+file was renamed away and nothing was written in its place"
+    fi
+
+    if [ -f "$CFG_DIR/$LEGACY_CONFIG" ]; then
+        report "$LEGACY_CONFIG is still there after the run: the migration \
+copied rather than renamed, and the next release will find two settings files \
+and read the wrong one"
+    fi
+
+    # THE WRITE WENT THROUGH THE TEMPORARY NAME AND WAS MOVED OVER. A leftover
+    # .new after a clean exit means the rename did not happen, which means the
+    # settings that are there are the OLD ones and the new ones are in a file
+    # nothing reads.
+    if [ -f "$CFG_DIR/config.cfg.new" ]; then
+        report "config.cfg.new survived a clean exit: Com_WriteConfigToFile \
+wrote the temporary file and did not rename it over the real one"
+    fi
+
+    # AND WHAT IS IN IT. Both halves: a value that came from the OLD file and
+    # was carried through the migration, and one set during the run. The first
+    # alone would pass on an engine that copied the file and never wrote it; the
+    # second alone would pass on one that lost everything the player had.
+    if ! grep -q 'seta cl_yawspeed "137"' "$CFG_DIR/config.cfg" 2>/dev/null; then
+        report "the value from the old settings file is not in config.cfg: the \
+migration renamed the file but the settings inside it did not survive"
+    fi
+
+    if ! grep -q 'seta cl_pitchspeed "133"' "$CFG_DIR/config.cfg" 2>/dev/null; then
+        report "a cvar set during the run is not in config.cfg: the settings \
+file was not written at the end of the run"
+    fi
+
+    if ! grep -q 'bind "F9"' "$CFG_DIR/config.cfg" 2>/dev/null; then
+        report "the key binding from the old settings file is not in \
+config.cfg: bindings do not survive the rename, and they are the half of a \
+config a player notices first"
+    fi
 fi
 
 if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then

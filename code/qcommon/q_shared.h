@@ -108,7 +108,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 const char *Com_ProductName( void );	// "jkx_jo" / "jkx_ja"
 const char *Com_WindowTitle( void );
 const char *Com_HomepathName( void );	// spelled the way the platform likes
-const char *Com_ConfigName( void );		// PRODUCT_NAME ".cfg"
+const char *Com_ConfigName( void );		// "config.cfg" - see CFG-01
+const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from once
 
 #define	BASEGAME "base"
 

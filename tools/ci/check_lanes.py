@@ -92,6 +92,7 @@ PAIRS = {
     "smokepatch":           "A curved surface, tessellated two ways",
     "smokenomanifest":      "An install missing all of them",
     "smokesdlkey":          "A key that reached the engine through SDL",
+    "smokeconfig":          "The settings file survives being renamed",
     "smokeoverride":        "A material shipped loose beats one inside a pk3",
     "smokeoverrideloose":   "Between two loose materials, which name wins",
     "smokeoverrideearly":   "A loose material named to sort first still beats a pk3",

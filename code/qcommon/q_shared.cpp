@@ -1185,7 +1185,43 @@ const char *Com_HomepathName( void )
 	return q_isOutcast ? "jedi outcast" : "jedi academy";
 }
 
+/*
+config.cfg, AND NOT jkx_ja.cfg ANY MORE - CFG-01.
+
+The game's name was in the file's name because the two games shared a home
+directory: one settings file beside another, and the only thing telling them
+apart was the spelling. They do not share one now - Com_HomepathName above gives
+Outcast and Academy a directory each - so the name was carrying information the
+path already carries, in the one place a person looks when they want to edit
+their settings by hand.
+
+THREE THINGS WERE CHECKED IN THE TREE BEFORE RENAMING IT, because config.cfg is
+a name half the mods in the world also use:
+
+  a pk3 cannot supply it.       FS_FOpenFileRead refuses to answer autoexec_sp.cfg
+                                and this name from inside an archive, and it asks
+                                Com_ConfigName for the spelling - so the guard
+                                follows the rename rather than being left behind
+                                pointing at the old one.
+  a loose one cannot shadow it. FS_AddGameDirectory puts each path at the FRONT
+                                of the search list and the home directory is
+                                added last, so the player's own file is found
+                                before anything in the installation.
+  there are two exec sites.     common.cpp and files.cpp, both through
+                                Q3CONFIG_NAME, so this function is the whole
+                                rename.
+
+And a config written by the previous build is not abandoned: see
+FS_MigrateLegacyConfig, which renames it once, on disk, the first time the new
+name is missing and the old one is there. Losing every setting and every key
+binding silently is not an acceptable price for a better filename.
+*/
 const char *Com_ConfigName( void )
+{
+	return "config.cfg";
+}
+
+const char *Com_LegacyConfigName( void )
 {
 	static char name[MAX_QPATH];
 

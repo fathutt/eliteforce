@@ -987,7 +987,10 @@ void Cvar_WriteVariables( fileHandle_t f ) {
 
 	for ( var = cvar_vars; var; var = var->next )
 	{
-		if ( !var->name || Q_stricmp( var->name, "cl_cdkey" ) == 0 )
+		// cl_cdkey was skipped here by name for twenty years. Quake 3 had one
+		// and kept the authentication key in it; nothing in this tree creates
+		// a cvar by that name, so the test could never be true - CFG-01.
+		if ( !var->name )
 			continue;
 
 		if ( var->flags & CVAR_ARCHIVE ) {
