@@ -969,7 +969,12 @@ static bool SG_ReadScreenshot(
 
 	if (image)
 	{
-		::Z_Free(image);
+		// NOT Z_Free - LOAD-01. The decoder's output stopped being a zone block
+		// when the decoders stopped touching the zone, which is what let them
+		// move onto worker threads. Z_Free here reads a zone header off a
+		// malloc block: the pointer is valid, the four bytes in front of it are
+		// somebody else's, and the corruption surfaces in the next allocation.
+		::re.FreeImagePixels(image);
 	}
 
 	return is_succeed;

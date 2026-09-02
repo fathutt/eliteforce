@@ -57,9 +57,12 @@ file: the filesystem in this engine is not thread-safe.
 Reading stays where it always was, on the caller's thread. Only this half can
 move, and it does not move yet - this is the seam, not the threading.
 
-WHAT STILL HOLDS IT BACK, so nobody has to find it twice: R_Malloc below is the
-zone allocator, and that is not thread-safe either. A worker will have to be
-handed a buffer or use plain malloc.
+WHAT USED TO HOLD IT BACK, and no longer does: R_Malloc here was the zone
+allocator, which is one global free list with no lock, and CL_RefPrintf writes
+into a shared console buffer with no lock either. Both are gone - the pixels
+come from R_ImageAllocPixels and the complaints go to R_ImageDecodePrintf, which
+is CL_RefPrintf until a worker installs a sink. Nothing below reaches a global
+any more, which is what makes this function callable from a thread.
 */
 void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height )
 {
@@ -74,11 +77,16 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 
 	bad = TGA_ReadHeader( (const unsigned char *)buffer, (size_t)len, &info );
 	if ( bad ) {
-		CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: %s\n", name, bad );
+		R_ImageDecodePrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: %s\n", name, bad );
 		return;
 	}
 
-	byte *pRGBA = (byte *)R_Malloc( (int)info.outBytes, TAG_TEMP_WORKSPACE, qfalse );
+	byte *pRGBA = (byte *)R_ImageAllocPixels( info.outBytes );
+	if ( pRGBA == NULL ) {
+		R_ImageDecodePrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: out of memory for %u bytes\n",
+			name, (unsigned int)info.outBytes );
+		return;
+	}
 
 	bad = TGA_Decode( (const unsigned char *)buffer, (size_t)len, &info, (unsigned char *)pRGBA );
 	if ( bad ) {
@@ -86,7 +94,7 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 		// carried and the rest is transparent black, which is a better answer
 		// than no texture at all for the one case this is likely to be: a
 		// download or an archive that lost its tail.
-		CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: %s\n", name, bad );
+		R_ImageDecodePrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: %s\n", name, bad );
 	}
 
 	if ( width ) {

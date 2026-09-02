@@ -171,6 +171,14 @@ typedef struct {
 	size_t	(*SaveJPGToBuffer)(byte *buffer, size_t bufSize, int quality, int image_width, int image_height, byte *image_buffer, int padding, bool flip_vertical );
 	void	(*LoadJPGFromBuffer)( byte *inputBuffer, size_t len, byte **pic, int *width, int *height );
 
+	// And how the picture that came back is released - LOAD-01. It is not a zone
+	// block any more: the decoders had to stop touching the zone before they
+	// could be run on a worker thread, so their output is plain malloc and
+	// Z_Free on it walks a header that is not there. One slot, so that the
+	// caller of the decoder cannot be right about the decode and wrong about
+	// the free.
+	void	(*FreeImagePixels)( void *pixels );
+
 	// this is so you can get access to raw pixels from a graphics format (TGA/JPG/BMP etc),
 	//	currently only the save game uses it (to make raw shots for the autosaves)
 	//

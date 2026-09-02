@@ -426,7 +426,8 @@ void RE_TempRawImage_CleanUp( void )
 {
 	if ( tr_tempRawImage )
 	{
-		R_Free( tr_tempRawImage );
+		// R_LoadImage's buffer, so R_ImageFreePixels and not the zone - LOAD-01.
+		R_ImageFreePixels( tr_tempRawImage );
 		tr_tempRawImage = NULL;
 	}
 }

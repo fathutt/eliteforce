@@ -126,14 +126,17 @@ fopen_failed:
 }
 
 void user_read_data( png_structp png_ptr, png_bytep data, png_size_t length );
+// LIBPNG CALLS THESE TWO, from inside the decode, which is why they go to the
+// sink like everything else in the read path - see tr_image_decode.cpp. The
+// write path installs no error handlers at all and does not reach them.
 void png_print_error ( png_structp png_ptr, png_const_charp err )
 {
-	CL_RefPrintf (PRINT_ERROR, "%s\n", err);
+	R_ImageDecodePrintf (PRINT_ERROR, "%s\n", err);
 }
 
 void png_print_warning ( png_structp png_ptr, png_const_charp warning )
 {
-	CL_RefPrintf (PRINT_WARNING, "%s\n", warning);
+	R_ImageDecodePrintf (PRINT_WARNING, "%s\n", warning);
 }
 
 bool IsPowerOfTwo ( int i ) { return (i & (i - 1)) == 0; }
@@ -192,7 +195,7 @@ struct PNGFileReader
 		// file had eight.
 		if ( length < (size_t)SIGNATURE_LEN )
 		{
-			CL_RefPrintf (PRINT_ERROR, "PNG file is shorter than a PNG signature.\n");
+			R_ImageDecodePrintf (PRINT_ERROR, "PNG file is shorter than a PNG signature.\n");
 			return 0;
 		}
 
@@ -201,14 +204,14 @@ struct PNGFileReader
 
 		if ( !png_check_sig (ident, SIGNATURE_LEN) )
 		{
-			CL_RefPrintf (PRINT_ERROR, "PNG signature not found in given image.");
+			R_ImageDecodePrintf (PRINT_ERROR, "PNG signature not found in given image.");
 			return 0;
 		}
 
 		png_ptr = png_create_read_struct (PNG_LIBPNG_VER_STRING, NULL, png_print_error, png_print_warning);
 		if ( png_ptr == NULL )
 		{
-			CL_RefPrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
+			R_ImageDecodePrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
 			return 0;
 		}
 
@@ -241,7 +244,7 @@ struct PNGFileReader
 		// so that the graphics driver doesn't have to fiddle about with the texture when uploading.
 		if ( !IsPowerOfTwo (width_) || !IsPowerOfTwo (height_) )
 		{
-			CL_RefPrintf (PRINT_ERROR, "Width or height is not a power-of-two.\n");
+			R_ImageDecodePrintf (PRINT_ERROR, "Width or height is not a power-of-two.\n");
 			return 0;
 		}
 
@@ -251,7 +254,7 @@ struct PNGFileReader
 		// PNG_COLOR_TYPE_GRAY.
 		if ( colortype != PNG_COLOR_TYPE_RGB && colortype != PNG_COLOR_TYPE_RGBA )
 		{
-			CL_RefPrintf (PRINT_ERROR, "Image is not 24-bit or 32-bit.");
+			R_ImageDecodePrintf (PRINT_ERROR, "Image is not 24-bit or 32-bit.");
 			return 0;
 		}
 
@@ -278,26 +281,29 @@ struct PNGFileReader
 
 		if ( !JKX_PngSizeFits( (unsigned int)width_, (unsigned int)height_ ) )
 		{
-			CL_RefPrintf (PRINT_ERROR, "PNG is %ux%u, which this engine will not load.\n",
+			R_ImageDecodePrintf (PRINT_ERROR, "PNG is %ux%u, which this engine will not load.\n",
 				(unsigned int)width_, (unsigned int)height_);
 			return 0;
 		}
 
 		// We always assume there are 4 channels. RGB channels are expanded to RGBA when read.
-		byte *tempData = (byte *) R_Malloc ((int)(pixelCount * 4ull), TAG_TEMP_PNG, qfalse);
+		// NOT THE ZONE, EITHER OF THEM - LOAD-01. R_Malloc is CL_Malloc is one
+		// global free list with no lock, and this function has to be callable
+		// from a worker. See tr_image_decode.cpp.
+		byte *tempData = (byte *) R_ImageAllocPixels (pixelCount * 4ull);
 		if ( !tempData )
 		{
-			CL_RefPrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
+			R_ImageDecodePrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
 			return 0;
 		}
 
 		// Dynamic array of row pointers, with 'height' elements, initialized to NULL.
-		byte **row_pointers = (byte **) R_Malloc (sizeof (byte *) * height_, TAG_TEMP_PNG, qfalse);
+		byte **row_pointers = (byte **) R_ImageAllocPixels (sizeof (byte *) * height_);
 		if ( !row_pointers )
 		{
-			CL_RefPrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
+			R_ImageDecodePrintf (PRINT_ERROR, "Could not allocate enough memory to load the image.");
 
-			R_Free (tempData);
+			R_ImageFreePixels (tempData);
 
 			return 0;
 		}
@@ -305,8 +311,8 @@ struct PNGFileReader
 		// Re-set the jmp so that these new memory allocations can be reclaimed
 		if ( setjmp (png_jmpbuf (png_ptr)) )
 		{
-			R_Free (row_pointers);
-			R_Free (tempData);
+			R_ImageFreePixels (row_pointers);
+			R_ImageFreePixels (tempData);
 			return 0;
 		}
 
@@ -320,7 +326,7 @@ struct PNGFileReader
 		// Finish reading
 		png_read_end (png_ptr, NULL);
 
-		R_Free (row_pointers);
+		R_ImageFreePixels (row_pointers);
 
 		// Finally assign all the parameters
 		*data = tempData;

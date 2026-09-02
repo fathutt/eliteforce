@@ -2797,6 +2797,7 @@ Q_EXPORT refexport_t* QDECL GetRefAPI( int apiVersion ) {
 	// renderer that knew which game it was drawing.
 	re.SaveJPGToBuffer                        = RE_SaveJPGToBuffer;
 	re.LoadJPGFromBuffer                      = LoadJPGFromBuffer;
+	re.FreeImagePixels                        = R_ImageFreePixels;
 
 	// this is so you can get access to raw pixels from a graphics format (TGA/JPG/BMP etc),
 	//	currently only the save game uses it (to make raw shots for the autosaves)

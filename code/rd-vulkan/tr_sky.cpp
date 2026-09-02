@@ -1042,7 +1042,7 @@ static image_t *R_BuildSkyCubemap( const char *baseName )
 done:
 	for ( i = 0; i < 6; i++ ) {
 		if ( pics[i] != NULL ) {
-			R_Free( pics[i] );
+			R_ImageFreePixels( pics[i] );
 		}
 	}
 

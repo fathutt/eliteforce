@@ -46,8 +46,12 @@ static void R_JPGOutputMessage(j_common_ptr cinfo)
 	/* Create the message */
 	(*cinfo->err->format_message) (cinfo, buffer);
 
-	/* Send it to stderr, adding a newline */
-	Com_Printf("%s\n", buffer);
+	/* Send it to stderr, adding a newline.
+	 *
+	 * Through the sink - LOAD-01. libjpeg reaches this from inside the decode,
+	 * so on a worker thread it must not touch the console; with no sink
+	 * installed it is CL_RefPrintf and nothing has changed. */
+	R_ImageDecodePrintf(PRINT_ALL, "%s\n", buffer);
 }
 
 void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height ) {
@@ -110,7 +114,7 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 	{
 		jpeg_destroy_decompress(&cinfo);
 		FS_FreeFile(fbuffer.v);
-		CL_RefPrintf( PRINT_ALL, "LoadJPG: %s was refused by the decoder\n", filename );
+		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: %s was refused by the decoder\n", filename );
 		return;
 	}
 
@@ -159,7 +163,7 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 		FS_FreeFile (fbuffer.v);
 		jpeg_destroy_decompress(&cinfo);
 
-		CL_RefPrintf( PRINT_ALL, "LoadJPG: %s has an invalid image format: %dx%d*4=%d, components: %d", filename,
+		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: %s has an invalid image format: %dx%d*4=%d, components: %d", filename,
 			cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
 		return;
 	}
@@ -167,7 +171,15 @@ void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height
 	memcount = pixelcount * 4;
 	row_stride = cinfo.output_width * cinfo.output_components;
 
-	out = (byte *)R_Malloc(memcount, TAG_TEMP_WORKSPACE, qfalse);
+	// The same allocator as the buffer decoder below, so that a picture is freed
+	// the same way whichever half read it - LOAD-01.
+	out = (byte *)R_ImageAllocPixels(memcount);
+	if (out == NULL) {
+		jpeg_destroy_decompress(&cinfo);
+		FS_FreeFile (fbuffer.v);
+		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: out of memory for %u bytes\n", memcount );
+		return;
+	}
 
 	*width = cinfo.output_width;
 	*height = cinfo.output_height;
@@ -279,7 +291,7 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	if (setjmp(jerr.jumpTo))
 	{
 		jpeg_destroy_decompress(&cinfo);
-		CL_RefPrintf( PRINT_ALL, "LoadJPGFromBuffer: the image was refused by the decoder\n" );
+		R_ImageDecodePrintf( PRINT_ALL, "LoadJPGFromBuffer: the image was refused by the decoder\n" );
 		return;
 	}
 
@@ -327,7 +339,7 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 		// Free the memory to make sure we don't leak memory
 		jpeg_destroy_decompress(&cinfo);
 
-		CL_RefPrintf( PRINT_ALL, "LoadJPG: invalid image format: %dx%d*4=%d, components: %d",
+		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: invalid image format: %dx%d*4=%d, components: %d",
 				  cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
 		return;
 	}
@@ -335,7 +347,14 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	memcount = pixelcount * 4;
 	row_stride = cinfo.output_width * cinfo.output_components;
 
-	out = (byte *)R_Malloc(memcount, TAG_TEMP_WORKSPACE, qfalse);
+	// NOT THE ZONE - LOAD-01. This decoder has to be callable from a worker and
+	// R_Malloc is one global free list with no lock. See tr_image_decode.cpp.
+	out = (byte *)R_ImageAllocPixels(memcount);
+	if (out == NULL) {
+		jpeg_destroy_decompress(&cinfo);
+		R_ImageDecodePrintf( PRINT_ALL, "LoadJPGFromBuffer: out of memory for %u bytes\n", memcount );
+		return;
+	}
 
 	*width = cinfo.output_width;
 	*height = cinfo.output_height;

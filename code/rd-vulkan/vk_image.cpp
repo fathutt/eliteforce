@@ -23,25 +23,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 
+// stb_image allocates the picture it returns, and R_LoadHDRImage hands that
+// straight to the caller - so it has to come from the same place as every other
+// decoded picture in this renderer, or one of the two would be freed with the
+// wrong function. Not the zone: see tr_image_decode.cpp for why - LOAD-01.
 static void* R_LocalMalloc(size_t size)
 {
-	return R_Hunk_AllocateTempMemory(size);
+	return R_ImageAllocPixels(size);
 }
 
 static void* R_LocalReallocSized(void* ptr, size_t old_size, size_t new_size)
 {
-	void* mem = R_Hunk_AllocateTempMemory(new_size);
-	if (ptr)
+	void* mem = R_ImageAllocPixels(new_size);
+	if (mem && ptr)
 	{
 		memcpy(mem, ptr, old_size);
-		R_Hunk_FreeTempMemory(ptr);
+		R_ImageFreePixels(ptr);
 	}
 	return mem;
 }
 static void R_LocalFree(void* ptr)
 {
 	if (ptr)
-		R_Hunk_FreeTempMemory(ptr);
+		R_ImageFreePixels(ptr);
 }
 
 #define STBI_MALLOC R_LocalMalloc
@@ -2115,7 +2119,7 @@ void R_ReloadImages( void )
 
 		vk_upload_image( image, pic );
 
-		R_Z_Free( pic );
+		R_ImageFreePixels( pic );
 		reloaded++;
 
 		// Drained every time rather than left to fill. The list holds
@@ -2374,7 +2378,7 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
 		}
 
         image = R_CreateImage(name, pic, width, height, flags, 0, type);
-        R_Z_Free(pic);
+        R_ImageFreePixels(pic);
         return image;
 }
 
@@ -2436,7 +2440,7 @@ image_t *R_BuildSDRSpecGlossImage(shaderStage_t *stage, const char *specImageNam
 		sdrSpecPic[i + 2] = FloatToByte(currentColor[2] * ratio);
 		sdrSpecPic[i + 3] = specPic[i + 3];
 	}
-	R_Hunk_FreeTempMemory( specPic );
+	R_ImageFreePixels( specPic );
 
 	// Roughness, metalness and occlusion are numbers too.
 	return R_CreateImage( sdrName, sdrSpecPic, specWidth, specHeight, flags | IMGFLAG_LINEAR, 0, stage->physicalMapType );
@@ -2527,7 +2531,7 @@ qboolean vk_create_phyisical_texture( shaderStage_t *stage, const char *name, im
 	else
 		stage->physicalMap = R_CreateImage( packedName, packedPic, packedWidth, packedHeight, flags | IMGFLAG_LINEAR, 0, stage->physicalMapType );
 
-	R_Z_Free( packedPic );
+	R_ImageFreePixels( packedPic );
 
 	stage->vk_pbr_flags |= PBR_HAS_PHYSICALMAP;
 	return qtrue;
@@ -2700,7 +2704,7 @@ static void R_CreateDlightImage( void )
     {
         // A falloff table, not a picture.
         tr.dlightImage = R_CreateImage("*dlight", pic, width, height, IMGFLAG_CLAMPTOEDGE | IMGFLAG_LINEAR, 0, 0);
-        R_Z_Free(pic);
+        R_ImageFreePixels(pic);
     }
     else
     {	// if we dont get a successful load

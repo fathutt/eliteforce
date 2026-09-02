@@ -605,6 +605,12 @@ stage_policy() {
     # The sixteen Force powers, named the same way in the enum, in the
     # classification and in the test that compiles against a stand-in of it.
     python3 "$ROOT/tools/ci/check_force_side.py" "$ROOT" &&
+
+    # And that a decoded picture never touches the zone - in either direction.
+    # The decoders are being moved onto worker threads (LOAD-01) and the zone is
+    # one global free list with no lock, so a picture allocated or freed through
+    # it is a corrupted heap on the path every texture takes.
+    python3 "$ROOT/tools/ci/check_image_pixels.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
@@ -1171,6 +1177,24 @@ stage_tests_cxx() {
         -o "$out/force_side_test" \
         "$ROOT/tests/force_side_test.cpp" || return 1
     "$out/force_side_test" || return 1
+
+    # WHAT A DECODER SAYS FROM A THREAD THAT MUST NOT PRINT - LOAD-01. The
+    # picture decoders are moving onto workers, and Com_Printf writes into one
+    # shared console buffer with no lock, so a complaint about a malformed file
+    # goes into a buffer of the worker's own and the main thread replays it.
+    #
+    # The subtlety is all in the encoding, and it is one byte wide: the print
+    # level is stored PLUS ONE because PRINT_ALL is nought, and a nought byte is
+    # what ends the buffer. Stored as it comes, the commonest level in the engine
+    # terminates the buffer in front of its own message and everything after it
+    # is silently gone. Six mutations were run against this; the plus one, the
+    # minus one, the room left for the next terminator, both drop counters and
+    # the terminator Begin writes are each caught by a named check.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/decode_sink_test" \
+        "$ROOT/tests/decode_sink_test.cpp" || return 1
+    "$out/decode_sink_test" || return 1
 
     # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
     # index - &surfName[strlen(surfName)-4] against "_off", the store that

@@ -459,7 +459,7 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 		if (externalLightmap != NULL)
 		{
 			tr.worldInternalLightmapping = qfalse;
-			R_Hunk_FreeTempMemory(externalLightmap);
+			R_ImageFreePixels(externalLightmap);
 		}
 	}
 #endif // HDR_DELUXE_LIGHTMAP
@@ -618,7 +618,7 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 				if ( tr.worldInternalLightmapping && (lightmapWidth != lightmapSize || lightmapHeight != lightmapSize) )
 				{
 					CL_RefPrintf( PRINT_ALL, "Error loading %s: non %dx%d lightmaps\n", filename, lightmapSize, lightmapSize );
-					R_Z_Free( externalLightmap );
+					R_ImageFreePixels( externalLightmap );
 					externalLightmap = NULL;
 					continue;
 				}
@@ -785,7 +785,7 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 			}
 
 			if ( externalLightmap )
-				R_Z_Free( externalLightmap );
+				R_ImageFreePixels( externalLightmap );
 		}
 
 		if ( tr.worldDeluxeMapping && buf )
@@ -853,7 +853,7 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 			if (tr.worldInternalLightmapping && (lightmapWidth != lightmapSize || lightmapHeight != lightmapSize))
 			{
 				CL_RefPrintf(PRINT_ALL, "Error loading %s: non %dx%d deluxemaps\n", filename, lightmapSize, lightmapSize);
-				R_Z_Free(externalLightmap);
+				R_ImageFreePixels(externalLightmap);
 				externalLightmap = NULL;
 				continue;
 			}
@@ -922,7 +922,7 @@ static	void R_LoadLightmaps( world_t &worldData, lump_t *l, lump_t *surfs ) {
 					0, 0);
 			}
 
-			R_Z_Free(externalLightmap);
+			R_ImageFreePixels(externalLightmap);
 			externalLightmap = NULL;
 		}
 		#endif // HDR_DELUXE_LIGHTMAP

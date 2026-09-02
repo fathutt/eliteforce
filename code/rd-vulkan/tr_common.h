@@ -100,6 +100,33 @@ void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, in
 void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, int *width, int *height );
 
 /*
+WHAT A DECODER IS ALLOWED TO TOUCH - LOAD-01. See tr_image_decode.cpp.
+
+Decoded pixels come from here and go back here, and never through the zone: the
+zone is one global free list with no lock, and it is what stood between the
+three decoders above and a worker thread. The buffer that R_LoadImage and
+R_LoadHDRImage hand back is one of these, so every caller frees it with
+R_ImageFreePixels - Z_Free on one of these is a corrupted heap, and
+tools/ci/check_image_pixels.py refuses the tree that does it.
+*/
+void		*R_ImageAllocPixels( size_t bytes );
+void		R_ImageFreePixels( void *p );
+long long	R_ImagePixelBytes( void );
+int			R_ImagePixelBlocks( void );
+
+/*
+And what a decoder may say, from a thread that must not print. With no sink
+installed this is CL_RefPrintf. A worker installs one, decodes, ends it, and the
+main thread replays it when it collects the picture - so the messages arrive in
+one piece, in the order that thread produced them, next to the name of the file
+that caused them.
+*/
+void		R_ImageDecodeSinkBegin( char *buf, int size );
+void		R_ImageDecodeSinkEnd( void );
+void		R_ImageDecodeSinkReplay( const char *buf );
+void QDECL	R_ImageDecodePrintf( int level, const char *fmt, ... );
+
+/*
 ================================================================================
  Image saving
 ================================================================================
