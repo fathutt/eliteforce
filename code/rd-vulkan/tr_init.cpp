@@ -188,6 +188,7 @@ cvar_t	*r_debugSurface;
 cvar_t	*r_simpleMipMaps;
 
 cvar_t	*r_showImages;
+cvar_t	*r_keepImages;
 
 cvar_t	*r_ambientScale;
 cvar_t	*r_directedScale;
@@ -1559,6 +1560,11 @@ void R_Register( void )
 		{ &r_autoMap, "r_autoMap", "0", CVAR_ARCHIVE_ND, "draw the automap, which is multiplayer's and here for debugging" },	//automap renderside toggle for debugging -rww
 		{ &r_autoMapDisable, "r_autoMapDisable", "1", CVAR_NONE, "switch the automap off whatever else asks for it" },
 		{ &r_showImages, "r_showImages", "0", CVAR_CHEAT, "fill the screen with every texture currently loaded" },
+		// LOAD-07. On by default because the measurement says so - the second
+		// map of a mission spent 3026 ms decoding pictures the first one had
+		// already decoded. Off is the old behaviour, kept as the way to tell
+		// whether a texture defect belongs to this or to something else.
+		{ &r_keepImages, "r_keepImages", "1", CVAR_ARCHIVE_ND, "keep pictures that came from a file across a map change" },
 		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
@@ -2120,11 +2126,34 @@ void R_Init( void ) {
 
 	vk_debug("----- R_Init -----\n" );
 	CL_RefPrintf(PRINT_ALL, "----- R_Init -----\n");
+	/*
+	THE IMAGE POOL IS CARRIED ACROSS THIS MEMSET - LOAD-07.
+
+	tr.images is three fields - a list, a count and a capacity - and the blocks
+	they point at are TAG_IMAGE_T, which outlives the hunk. When a map change
+	kept its pictures, wiping those three fields is what would lose them: the
+	image_t blocks and their Vulkan handles would still exist, the hash table
+	(a file static) would still point at them, and the new pool would start
+	handing out index 0 again - the same double-issued descriptor slot the note
+	further down describes.
+
+	So it is saved and put back. The note below says any non-hunk state added to
+	tr has to be carried by hand or it leaks once per map load; this is the first
+	thing that is carried rather than leaked.
+	*/
+	const image_pool_t	keptImages = tr.images;
+	const qboolean		carryImages = tr_imagesCarried;
+
 	// clear all our internal state
 	Com_Memset( &tr, 0, sizeof( tr ) );
 	Com_Memset( &backEnd, 0, sizeof( backEnd ) );
 	Com_Memset( &tess, 0, sizeof( tess ) );
 	//Com_Memset( &glState, 0, sizeof( glState ) );
+
+	if ( carryImages ) {
+		tr.images = keptImages;
+		tr_imagesCarried = qfalse;
+	}
 
 	// The sun, before there is a map to take one from.
 	//
@@ -2233,7 +2262,11 @@ void R_Init( void ) {
 		RE_SetLightStyle(i, -1);
 	}
 
-	R_InitImagesPool();
+	// A carried pool is already allocated and already full - see the note above
+	// the memset. Allocating a new one here would strand every kept picture.
+	if ( !carryImages ) {
+		R_InitImagesPool();
+	}
 
 	vk_create_window();		// Vulkan
 
@@ -2245,7 +2278,13 @@ void R_Init( void ) {
 	// into RE_Shutdown, which is the last moment the bookkeeping still exists.
 
 	R_Set2DRatio();
-	R_InitImages();	
+	R_InitImages();
+
+	// The descriptor pool was reset while the renderer was down, so every
+	// picture that survived the map change needs a set again - LOAD-07. Nothing
+	// is uploaded; the VkImage and its view were never destroyed.
+	R_RestoreKeptImages();
+
 
 #ifdef _G2_GORE
 	R_CreateGoreVBO();
@@ -2469,7 +2508,30 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 				SaveGhoul2InfoArray();
 		}
 
-		vk_delete_textures();
+		/*
+		THE MAP CHANGE KEEPS ITS PICTURES - LOAD-07.
+
+		destroyWindow is false exactly once: the RE_Shutdown( 0, 0 ) at the top
+		of every map load. Everything else - a vid_restart, a quit, a device
+		change - passes true, and those genuinely have to rebuild every image,
+		because what they are changing IS the image: picmip, the colour depth,
+		the device.
+
+		A map change changes none of that. Measured on the 3070, two maps in one
+		process: the second load spent 3026 ms decoding pictures the first one
+		had already decoded, because this line destroyed every one of them.
+
+		The generated ones still go - lightmaps belong to the map that made
+		them - and the survivors lose their descriptor sets, because
+		vk_release_resources resets the pool on the next line. R_RestoreKeptImages
+		gives them new ones once the pool is back.
+		*/
+		if ( destroyWindow || !r_keepImages->integer ) {
+			vk_delete_textures();
+		} else {
+			R_DropGeneratedImages();
+		}
+
 		vk_release_resources();
 	//}
 

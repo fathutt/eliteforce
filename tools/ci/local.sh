@@ -617,6 +617,12 @@ stage_policy() {
     # survive the RENAME of the file; only the source can say the write itself
     # cannot lose them.
     python3 "$ROOT/tools/ci/check_config_write.py" "$ROOT" &&
+
+    # And that every walk of the image pool expects a hole - LOAD-07. A map
+    # change keeps the pictures that came from a file and leaves a null where a
+    # generated one was; a loop that does not look is a null dereference on the
+    # second map of every session.
+    python3 "$ROOT/tools/ci/check_image_pool.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&

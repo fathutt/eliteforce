@@ -2449,6 +2449,7 @@ extern	cvar_t	*r_debugSurface;
 extern	cvar_t	*r_simpleMipMaps;
 
 extern	cvar_t	*r_showImages;
+extern	cvar_t	*r_keepImages;
 extern	cvar_t	*r_debugSort;
 
 extern	cvar_t	*r_marksOnTriangleMeshes;
@@ -2655,6 +2656,16 @@ void		R_FontList_f( void );
 void		R_InitFogTable( void );
 float		R_FogFactor( float s, float t );
 void		R_InitImages( void );
+
+// What survives a map change, and what has to be built again - LOAD-07. See the
+// note above R_DropGeneratedImages.
+void		R_ImageUnhash( const image_t *image );
+qboolean	R_ImageIsGenerated( const image_t *image );
+void		R_DropGeneratedImages( void );
+void		R_RestoreKeptImages( void );
+extern int	tr_imagesKept;
+extern int	tr_imagesDropped;
+extern qboolean	tr_imagesCarried;
 float		R_SumOfUsedImages( qboolean bUseFormat );
 void		R_InitSkins( void );
 skin_t		*R_GetSkinByHandle( qhandle_t hSkin );

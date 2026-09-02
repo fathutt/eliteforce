@@ -153,6 +153,14 @@ void R_ImageList_f( void ) {
 		int displaySize;
 
 		image = tr.images.items[i];
+
+		// A hole. A map change destroys the generated pictures and leaves the
+		// slot empty rather than compacting, because image_t::index addresses a
+		// descriptor slot - see R_DropGeneratedImages.
+		if ( image == NULL ) {
+			continue;
+		}
+
 		estSize = image->uploadHeight * image->uploadWidth;
 
 		switch ( image->internalFormat )

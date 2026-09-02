@@ -191,12 +191,40 @@ void R_InitImagesPool( void )
     tr.images.items = (image_t**)R_Z_Malloc( sizeof(image_t*) * tr.images.capacity, TAG_IMAGE_T);
 }
 
+// Taking one image out of the bucket it is in. The whole table is memset in two
+// places and until LOAD-07 nothing ever removed a single entry, because nothing
+// ever destroyed a single image - it was all or nothing at a map change.
+static int generateHashValue( const char *fname );
+
+void R_ImageUnhash( const image_t *image )
+{
+	image_t	**prev;
+	int		hash;
+
+	if ( image == NULL || image->imgName == NULL ) {
+		return;
+	}
+
+	hash = generateHashValue( image->imgName );
+
+	for ( prev = &hashTable[hash]; *prev != NULL; prev = &(*prev)->next ) {
+		if ( *prev == image ) {
+			*prev = image->next;
+			return;
+		}
+	}
+}
+
 static void R_DestroyImagesPool( void )
 {
 	uint32_t i;
 
 	for ( i = 0; i < tr.images.count; i++ ) {
-		R_Z_Free( tr.images.items[i] );
+		// A hole left by a map change that kept its pictures - Z_Free is not
+		// obliged to accept a null and this list has them now.
+		if ( tr.images.items[i] != NULL ) {
+			R_Z_Free( tr.images.items[i] );
+		}
 	}
 
 	R_Z_Free( tr.images.items );
@@ -369,7 +397,8 @@ void vk_texture_mode( const char *string, const qboolean init ) {
 	for ( i = 0; i < tr.images.count; i++ ) {
 		img = tr.images.items[i];
 
-		if ( img->descriptor_set == VK_NULL_HANDLE ) {
+		// A hole left by a map change - see R_DropGeneratedImages.
+		if ( img == NULL || img->descriptor_set == VK_NULL_HANDLE ) {
 			continue;
 		}
 
@@ -2105,6 +2134,138 @@ static void vk_destroy_image_resources( VkImage *image, VkImageView *imageView, 
 	}
 }
 
+/*
+WHAT SURVIVES A MAP CHANGE - LOAD-07.
+
+Measured on the 3070, two maps in one process: the first load is 4018 ms and the
+SECOND is 5893, of which 3026 ms is decoding pictures. The same pictures. Maps of
+one mission share nearly all of their art - the same textures, the same
+characters, the same effects - and every one of them was being decoded, parsed
+and uploaded again, because RE_Shutdown( 0, 0 ) runs at the top of every map load
+and destroys the image pool entirely.
+
+THE RULE, AND IT IS THE RENDERER'S OWN. An image whose name begins with '*' or
+'_' was generated rather than loaded: the lightmaps, the scratch images, the
+white image, the fog table. Those belong to the map that made them and must go.
+Everything else came out of a file, and a file does not change between two maps.
+
+Reload and the reload of the same convention are three lines apart in this file
+on purpose - R_ReloadImages skips exactly the same names for exactly the same
+reason.
+
+WHAT MAKES THIS DELICATE, and it is not the images:
+
+  THE DESCRIPTOR POOL IS RESET a moment after this runs, in
+  vk_release_resources. Every descriptor set allocated from it stops existing,
+  including the ones on the images being kept - so they are forgotten here and
+  allocated again in R_RestoreKeptImages, after the pool is back. A kept image
+  with a stale set is a validation error at best.
+
+  image_t::index ADDRESSES A DESCRIPTOR SLOT and is handed out as
+  tr.images.count at creation. So a dropped image leaves a HOLE rather than
+  being compacted out: every survivor keeps the index it was given, and the
+  count only ever grows. Everything that walks the pool has to expect a null.
+
+  tr IS MEMSET IN R_Init and tr.images lives in it, so the pool has to be
+  carried across by hand. See R_Init.
+*/
+int			tr_imagesKept;
+int			tr_imagesDropped;
+
+// Whether the last teardown kept anything. R_Init reads it to decide whether to
+// carry tr.images across its memset and whether to leave the hash table alone;
+// vk_delete_textures clears it, because after that there is nothing to carry.
+qboolean	tr_imagesCarried;
+
+qboolean R_ImageIsGenerated( const image_t *image )
+{
+	// The renderer's own convention for "there is no file behind this".
+	return ( image->imgName == NULL || image->imgName[0] == '*' ||
+		image->imgName[0] == '_' ) ? qtrue : qfalse;
+}
+
+void R_DropGeneratedImages( void )
+{
+	int	i;
+
+	tr_imagesKept = 0;
+	tr_imagesDropped = 0;
+
+	vk_wait_idle();
+
+	for ( i = 0; i < (int)tr.images.count; i++ ) {
+		image_t	*img = tr.images.items[i];
+
+		if ( img == NULL ) {
+			continue;		// a hole from an earlier map
+		}
+
+		if ( !R_ImageIsGenerated( img ) ) {
+			// Kept. The descriptor set is about to be invalidated with the
+			// whole pool, so it is forgotten rather than left dangling.
+			img->descriptor_set = VK_NULL_HANDLE;
+			tr_imagesKept++;
+			continue;
+		}
+
+		vk_destroy_image_resources( &img->handle, &img->view, &img->allocation );
+		R_ImageUnhash( img );
+		R_Z_Free( img );
+		tr.images.items[i] = NULL;
+		tr_imagesDropped++;
+	}
+
+	Com_Memset( tr.scratchImage, 0, sizeof( tr.scratchImage ) );
+	Com_Memset( glState.currenttextures, 0, sizeof( glState.currenttextures ) );
+
+	tr_imagesCarried = ( tr_imagesKept > 0 ) ? qtrue : qfalse;
+
+	CL_RefPrintf( PRINT_ALL, "images: %i kept across the map change, %i generated one(s) dropped\n",
+		tr_imagesKept, tr_imagesDropped );
+}
+
+/*
+And the other half: the descriptor pool has been reset, so every kept image needs
+a set again. Nothing is uploaded - the VkImage and its view were never destroyed
+- so this is the cost of a map change for a picture that survived it, against
+reading, decoding, mipping and uploading it.
+*/
+void R_RestoreKeptImages( void )
+{
+	int	i, restored = 0;
+
+	if ( !vk.active ) {
+		return;
+	}
+
+	for ( i = 0; i < (int)tr.images.count; i++ ) {
+		image_t	*img = tr.images.items[i];
+		VkDescriptorSetAllocateInfo	desc;
+
+		if ( img == NULL || img->handle == VK_NULL_HANDLE ) {
+			continue;
+		}
+
+		if ( img->descriptor_set != VK_NULL_HANDLE ) {
+			continue;
+		}
+
+		desc.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
+		desc.pNext = NULL;
+		desc.descriptorPool = vk.descriptor_pool;
+		desc.descriptorSetCount = 1;
+		desc.pSetLayouts = &vk.set_layout_sampler;
+		VK_CHECK( vkAllocateDescriptorSets( vk.device, &desc, &img->descriptor_set ) );
+
+		vk_update_descriptor_set( img, ( img->flags & IMGFLAG_MIPMAP ) ? qtrue : qfalse );
+		restored++;
+	}
+
+	if ( restored > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "images: %i kept picture(s) given a descriptor again\n", restored );
+	}
+}
+
 void vk_delete_textures( void ) {
 	int i;
 
@@ -2116,12 +2277,22 @@ void vk_delete_textures( void ) {
 
 	for (i = 0; i < tr.images.count; i++) {
 		image_t *img = tr.images.items[i];
+
+		// A hole left by a map change that kept its pictures.
+		if ( img == NULL ) {
+			continue;
+		}
+
 		vk_destroy_image_resources( &img->handle, &img->view, &img->allocation );
 
 		// img->descriptor will be released with pool reset
 	}
 
 	R_DestroyImagesPool();
+
+	// Nothing left to carry - see R_DropGeneratedImages for the other half.
+	tr_imagesCarried = qfalse;
+	tr_imagesKept = 0;
 
 	Com_Memset(tr.scratchImage, 0, sizeof(tr.scratchImage));
 	Com_Memset(glState.currenttextures, 0, sizeof(glState.currenttextures));
@@ -3050,7 +3221,13 @@ void R_InitImages( void )
 	for ( i = 0; i < 256; i++ )
 		s_gammatable_linear[i] = (unsigned char)i;
 
-	Com_Memset(hashTable, 0, sizeof(hashTable));
+	// NOT WHEN THE PICTURES WERE KEPT - LOAD-07. The table is what makes a kept
+	// image findable; clearing it would leave every one of them alive, holding
+	// its descriptor slot, and invisible - so the next map would load them all
+	// again AND keep the originals.
+	if ( !tr_imagesCarried ) {
+		Com_Memset(hashTable, 0, sizeof(hashTable));
+	}
 
     // build brightness translation tables
     R_SetColorMappings();

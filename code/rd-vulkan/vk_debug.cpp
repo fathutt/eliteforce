@@ -330,6 +330,11 @@ void RB_ShowImages ( image_t** const pImg, uint32_t numImages )
 	for (i = 0; i < tr.images.count; i++) {
 		image_t *image = tr.images.items[i];
 
+		// A hole left by a map change - see R_DropGeneratedImages.
+		if ( image == NULL ) {
+			continue;
+		}
+
 		w = glConfig.vidWidth / 20;
 		h = glConfig.vidHeight / 15;
 		x = i % 20 * w;
