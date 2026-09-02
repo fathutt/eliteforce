@@ -385,6 +385,11 @@ const char *Key_KeynumToString( int keynum/*, qboolean bTranslate*/ ); //note: t
 //
 extern int cl_connectedToCheatServer;
 
+// What the loading screen cost this load: one frame drawn per caption, and
+// nobody had counted them. See the note in SCR_UpdateScreen.
+extern int cl_loadScreenDraws;
+extern int cl_loadScreenMs;
+
 void CL_SystemInfoChanged( void );
 void CL_ParseServerMessage( msg_t *msg );
 

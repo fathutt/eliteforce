@@ -554,12 +554,36 @@ This is called every frame, and can also be called explicitly to flush
 text to the screen.
 ==================
 */
+/*
+WHAT THE LOADING SCREEN COSTS, and it is asked because nine seconds are missing.
+
+Measured on a retail map: a load is 13473 ms, and 9276 of them are inside
+"starting cgame". The renderer's own share of the whole load is ONE
+millisecond - so whatever is spending those nine seconds, it is not uploading
+anything.
+
+CG_LoadingString is a candidate with a motive: it writes a caption and then
+calls cgi_UpdateScreen, which draws and presents a whole frame. There is one of
+those per caption, and one of the captions is inside a loop over preregistered
+sounds. Nobody has counted them.
+
+Two integers, printed once at the end of the load beside the phase table. The
+same shape as the one-shot submit counter, and for the same reason: the last
+row of the registry that promised a speed-up was worth 0.2%, and it was written
+without a number.
+*/
+int	cl_loadScreenDraws;
+int	cl_loadScreenMs;
+
 void SCR_UpdateScreen( void ) {
 	static int	recursive;
+	int			started;
 
 	if ( !scr_initialized ) {
 		return;				// not initialized yet
 	}
+
+	started = Sys_Milliseconds();
 
 	// load the ref / ui / cgame if needed
 	CL_StartHunkUsers();
@@ -589,6 +613,11 @@ void SCR_UpdateScreen( void ) {
 	}
 
 	recursive = 0;
+
+	// Counted always and cleared by whoever reads it. It is one subtraction on a
+	// path that has just drawn a frame.
+	cl_loadScreenDraws++;
+	cl_loadScreenMs += Sys_Milliseconds() - started;
 }
 
 // this stuff is only used by the savegame (SG) code for screenshots...

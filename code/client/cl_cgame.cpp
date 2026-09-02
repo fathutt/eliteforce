@@ -1038,8 +1038,19 @@ void CL_InitCGame( void ) {
 	cls.state = CA_LOADING;
 
 	Com_LoadPhase( "starting cgame" );
+
+	// See the note in SCR_UpdateScreen: nine of the load's thirteen seconds are
+	// inside the call below, and the renderer's whole share of the load is one
+	// millisecond. Cleared here so the count belongs to cgame's startup and not
+	// to whatever drew before it.
+	cl_loadScreenDraws = 0;
+	cl_loadScreenMs = 0;
+
 	// init for this gamestate
 	VM_Call( CG_INIT, clc.serverCommandSequence );
+
+	Com_Printf( "loading screen: %i frame(s) drawn, %i ms\n",
+		cl_loadScreenDraws, cl_loadScreenMs );
 
 	// reset any CVAR_CHEAT cvars registered by cgame
 	if ( !cl_connectedToCheatServer )
