@@ -1799,6 +1799,7 @@ void		vk_wait_idle( void );
 void		vk_flush_staging_buffer( qboolean final );
 void		vk_queue_wait_idle( void );
 void		vk_release_resources( void );
+void		vk_release_resources_ex( qboolean keepPipelines );
 void		vk_read_pixels( byte *buffer, uint32_t width, uint32_t height );
 
 // vbo

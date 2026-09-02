@@ -2537,7 +2537,9 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 			R_DropGeneratedImages();
 		}
 
-		vk_release_resources();
+		// The pipelines survive a map change for the same reason the pictures do,
+		// and for a shorter list of reasons - see vk_release_resources_ex.
+		vk_release_resources_ex( ( !destroyWindow && r_keepImages->integer ) ? qtrue : qfalse );
 	//}
 
 	//vk_release_resources(); not merged yet (https://github.com/ec-/Quake3e/commit/d31b84ebf2ab702686e98dff40b7673473026b30)

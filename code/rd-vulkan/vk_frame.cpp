@@ -2222,7 +2222,35 @@ void vk_queue_wait_idle( void )
 	VK_CHECK( vkQueueWaitIdle( vk.queue ) );
 }
 
-void vk_release_resources( void ) {
+/*
+keepPipelines IS THE MAP CHANGE - LOAD-07.
+
+Measured on the 3070, two maps in one process: the second map spent 1282 ms in
+the pipeline path, 618 of it inside vkCreateGraphicsPipelines, building 199
+pipelines while 315 identical ones had just been destroyed by the loop below.
+
+A pipeline is safe to keep across a map change in a way an image very nearly is
+not, and it is worth saying why rather than trusting it:
+
+  Vk_Pipeline_Def IS A VALUE. It has no pointers into map data at all - that is
+  the whole reason vk_find_pipeline_ext can compare two of them with memcmp. A
+  definition that matched last map matches this one.
+
+  THE RENDER PASSES SURVIVE. vk_destroy_render_passes is reached only from
+  vk_shutdown and from the swapchain rebuild, and a map change is neither: the
+  destroyWindow branch in RE_Shutdown is what calls vk_shutdown, and it is false
+  here. A pipeline outliving its render pass would be the one way this could go
+  wrong quietly.
+
+  THE INDEX IS THE HANDLE. A shader holds a uint32_t into vk.pipelines[], and
+  shaders are rebuilt every map anyway, so they look their pipelines up again -
+  but only because nothing is compacted. Truncating the count, which is what
+  this used to do unconditionally, is what made the indices worth nothing.
+
+The descriptor pool is still reset either way; that is the images' problem and
+they solve it in R_RestoreKeptImages.
+*/
+void vk_release_resources_ex( qboolean keepPipelines ) {
     uint32_t i, j;
 
     vk_wait_idle();
@@ -2243,17 +2271,22 @@ void vk_release_resources( void ) {
 #endif
     // vk_destroy_samplers();
 
-    for (i = vk.pipelines_world_base; i < vk.pipelines_count; i++) {
-        for (j = 0; j < RENDER_PASS_COUNT; j++) {
-            if (vk.pipelines[i].handle[j] != VK_NULL_HANDLE) {
-                vkDestroyPipeline(vk.device, vk.pipelines[i].handle[j], NULL);
-                vk.pipelines[i].handle[j] = VK_NULL_HANDLE;
-                vk.pipeline_create_count--;
+    if ( !keepPipelines ) {
+        for (i = vk.pipelines_world_base; i < vk.pipelines_count; i++) {
+            for (j = 0; j < RENDER_PASS_COUNT; j++) {
+                if (vk.pipelines[i].handle[j] != VK_NULL_HANDLE) {
+                    vkDestroyPipeline(vk.device, vk.pipelines[i].handle[j], NULL);
+                    vk.pipelines[i].handle[j] = VK_NULL_HANDLE;
+                    vk.pipeline_create_count--;
+                }
             }
+            Com_Memset(&vk.pipelines[i], 0, sizeof(vk.pipelines[0]));
         }
-        Com_Memset(&vk.pipelines[i], 0, sizeof(vk.pipelines[0]));
+        vk.pipelines_count = vk.pipelines_world_base;
+    } else {
+        CL_RefPrintf( PRINT_ALL, "pipelines: %i kept across the map change\n",
+            (int)( vk.pipelines_count - vk.pipelines_world_base ) );
     }
-    vk.pipelines_count = vk.pipelines_world_base;
 
     VK_CHECK(vkResetDescriptorPool(vk.device, vk.descriptor_pool, 0));
 
@@ -2270,6 +2303,10 @@ void vk_release_resources( void ) {
     Com_Memset(vk.cmd->vbo_offset, 0, sizeof(vk.cmd->vbo_offset));
 
     Com_Memset( &vk.stats, 0, sizeof( vk.stats ) );
+}
+
+void vk_release_resources( void ) {
+    vk_release_resources_ex( qfalse );
 }
 
 void vk_end_frame( void )
