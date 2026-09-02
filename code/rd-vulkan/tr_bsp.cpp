@@ -1123,11 +1123,150 @@ static	void R_LoadVisibility( const lump_t *l, world_t &worldData ) {
 //===============================================================================
 
 /*
+WHERE THE 801 MS OF "load world map" GO - LOAD-05.
+
+On a clean bench a retail load is 3720 ms and this one trap is 801 of them, in a
+SINGLE call - the second largest item after the pictures, and the largest that
+has never been looked at. Subtract the loading screen's software rasteriser and
+it is a quarter of what a player actually waits for.
+
+WHY A SPLIT COMES FIRST, AND NOT A DESIGN. Twice on 2 September a number here was
+designed against and turned out to be something else: the retail assets were on
+the far side of a 9p bridge, which inflated everything that touched a file by a
+factor of two and a third, and the loading screen's 603 ms turned out to be 596
+of software rasterising and 5 of our own drawing. Both were found by splitting a
+number in two, which costs two calls to a clock, and both would otherwise have
+been a day of work against the wrong thing.
+
+There are a dozen things in this function and no reason to believe any
+particular one. R_LoadShaders registers shaders and therefore loads pictures;
+R_LoadLightmaps loads more; R_LoadSurfaces tessellates every curve;
+R_BuildWorldVBO walks every surface twice and computes tangents. Any of those
+could be the whole number and the rest noise.
+
+Named by hand rather than by macro cleverness, so that what is timed is visible
+where it is timed. Phases accumulate rather than replace, because the same phase
+runs once per sub-BSP on a map with more than one.
+
+A NAME BEGINNING "of which" IS INSIDE ANOTHER PHASE and is left out of the sum.
+The first split said "surfaces 739 ms" and the second has to say what those are
+made of; a nested timer added to the total would make the remainder negative and
+the whole table a lie. The convention is one string comparison and it is stated
+here rather than inferred from which names happen to look nested.
+*/
+#define	JKX_BSP_PHASES	24
+
+static const char	*tr_bspPhaseName[JKX_BSP_PHASES];
+static int64_t		tr_bspPhaseNs[JKX_BSP_PHASES];
+static int			tr_bspPhaseCount;
+static int			tr_bspPhaseLost;
+static int64_t		tr_bspWholeNs;
+
+static void R_BspPhase( const char *name, int64_t ns )
+{
+	int	i;
+
+	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
+		if ( !strcmp( tr_bspPhaseName[i], name ) ) {
+			tr_bspPhaseNs[i] += ns;
+			return;
+		}
+	}
+
+	// A limit that is handled and counted rather than silent. A phase that did
+	// not fit would otherwise vanish from the breakdown and be read as "that
+	// part is free".
+	if ( tr_bspPhaseCount >= JKX_BSP_PHASES ) {
+		tr_bspPhaseLost++;
+		return;
+	}
+
+	tr_bspPhaseName[tr_bspPhaseCount] = name;
+	tr_bspPhaseNs[tr_bspPhaseCount] = ns;
+	tr_bspPhaseCount++;
+}
+
+// The call, timed, in one place so that adding a phase is one line and cannot
+// be half done - a timer started and not stopped would charge the rest of the
+// function to it.
+#define	JKX_BSP_TIME( name, call ) \
+	do { \
+		const int64_t jkxT = Sys_Nanoseconds(); \
+		call; \
+		R_BspPhase( name, Sys_Nanoseconds() - jkxT ); \
+	} while ( 0 )
+
+void R_WorldLoadReport( void )
+{
+	int		i;
+	int64_t	named = 0;
+
+	if ( tr_bspPhaseCount == 0 ) {
+		return;
+	}
+
+	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
+		if ( !strncmp( tr_bspPhaseName[i], "of which", 8 ) ) {
+			continue;	// inside another phase - see the note above
+		}
+		named += tr_bspPhaseNs[i];
+	}
+
+	CL_RefPrintf( PRINT_ALL, "world map: %i ms in %i phase(s)\n",
+		(int)( tr_bspWholeNs / 1000000 ), tr_bspPhaseCount );
+
+	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
+		if ( tr_bspPhaseNs[i] / 1000000 > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n",
+				tr_bspPhaseName[i], (int)( tr_bspPhaseNs[i] / 1000000 ) );
+		}
+	}
+
+	// What the phases do NOT account for, said out loud. A breakdown whose
+	// parts do not add up to the whole is a breakdown with something hiding in
+	// it, and the only way to see that is to print the difference.
+	CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n", "(everything else)",
+		(int)( ( tr_bspWholeNs - named ) / 1000000 ) );
+
+	if ( tr_bspPhaseLost > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %i phase(s) did not fit in the table\n",
+			tr_bspPhaseLost );
+	}
+
+	Com_Memset( tr_bspPhaseNs, 0, sizeof( tr_bspPhaseNs ) );
+	tr_bspPhaseCount = 0;
+	tr_bspPhaseLost = 0;
+	tr_bspWholeNs = 0;
+}
+
+/*
 ===============
 ShaderForShaderNum
 ===============
 */
+static shader_t *ShaderForShaderNumInner( int shaderNum, const int *lightmapNum, const byte *lightmapStyles, const byte *vertexStyles, world_t &worldData );
+
+/*
+The shader a surface names, and the pictures that come with it - LOAD-05.
+
+Timed because it is the one thing in a parser that is not geometry: R_FindShader
+parses the material's text and loads every picture its stages name, so a large
+part of "surfaces" could be the same decode already counted in image decode
+rather than anything to do with the map at all. Two numbers that overlap are
+worth having when one of them is inside the other and the split decides what to
+do next.
+*/
 static shader_t *ShaderForShaderNum( int shaderNum, const int *lightmapNum, const byte *lightmapStyles, const byte *vertexStyles, world_t &worldData )
+{
+	const int64_t	jkxShaderT = Sys_Nanoseconds();
+	shader_t		*jkxResult = ShaderForShaderNumInner( shaderNum, lightmapNum, lightmapStyles, vertexStyles, worldData );
+
+	R_BspPhase( "of which shaders", Sys_Nanoseconds() - jkxShaderT );
+
+	return jkxResult;
+}
+
+static shader_t *ShaderForShaderNumInner( int shaderNum, const int *lightmapNum, const byte *lightmapStyles, const byte *vertexStyles, world_t &worldData )
 {
 	shader_t	*shader;
 	dshader_t	*dsh;
@@ -2495,7 +2634,8 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 
 		switch ( surfaceType ) {
 		case MST_PATCH:
-			ParseMesh ( in, dv + firstVert, totalVerts - firstVert, out, worldData, index );
+			JKX_BSP_TIME( "of which patches",
+				ParseMesh ( in, dv + firstVert, totalVerts - firstVert, out, worldData, index ) );
 			{
 				srfGridMesh_t *surface = (srfGridMesh_t *)out->data;
 
@@ -2508,15 +2648,17 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 			numMeshes++;
 			break;
 		case MST_TRIANGLE_SOUP:
-			ParseTriSurf( in, dv + firstVert, numVerts, out, indexes + firstIndex, numIndexes, worldData, index );
+			JKX_BSP_TIME( "of which triangle soups",
+				ParseTriSurf( in, dv + firstVert, numVerts, out, indexes + firstIndex, numIndexes, worldData, index ) );
 			numTriSurfs++;
 			break;
 		case MST_PLANAR:
-			ParseFace( in, dv + firstVert, numVerts, out, indexes + firstIndex, numIndexes, worldData, index );
+			JKX_BSP_TIME( "of which flat faces",
+				ParseFace( in, dv + firstVert, numVerts, out, indexes + firstIndex, numIndexes, worldData, index ) );
 			numFaces++;
 			break;
 		case MST_FLARE:
-			ParseFlare( in, out, worldData, index );
+			JKX_BSP_TIME( "of which flares", ParseFlare( in, out, worldData, index ) );
 			numFlares++;
 			break;
 		default:
@@ -2526,13 +2668,13 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 	}
 
 	if ( r_patchStitching->integer ) {
-		R_StitchAllPatches( worldData );
+		JKX_BSP_TIME( "of which stitching", R_StitchAllPatches( worldData ) );
 	}
 
-	R_FixSharedVertexLodError(worldData);
+	JKX_BSP_TIME( "of which lod fixup", R_FixSharedVertexLodError(worldData) );
 
 	if ( r_patchStitching->integer ) {
-		R_MovePatchSurfacesToHunk( worldData );
+		JKX_BSP_TIME( "of which patch move", R_MovePatchSurfacesToHunk( worldData ) );
 	}
 
 	vk_debug("...loaded %d faces, %i meshes, %i trisurfs, %i flares\n", numFaces, numMeshes, numTriSurfs, numFlares );
@@ -3826,114 +3968,6 @@ RE_LoadWorldMap
 Called directly from cgame
 =================
 */
-/*
-WHERE THE 801 MS OF "load world map" GO - LOAD-05.
-
-On a clean bench a retail load is 3720 ms and this one trap is 801 of them, in a
-SINGLE call - the second largest item after the pictures, and the largest that
-has never been looked at. Subtract the loading screen's software rasteriser and
-it is a quarter of what a player actually waits for.
-
-WHY A SPLIT COMES FIRST, AND NOT A DESIGN. Twice on 2 September a number here was
-designed against and turned out to be something else: the retail assets were on
-the far side of a 9p bridge, which inflated everything that touched a file by a
-factor of two and a third, and the loading screen's 603 ms turned out to be 596
-of software rasterising and 5 of our own drawing. Both were found by splitting a
-number in two, which costs two calls to a clock, and both would otherwise have
-been a day of work against the wrong thing.
-
-There are a dozen things in this function and no reason to believe any
-particular one. R_LoadShaders registers shaders and therefore loads pictures;
-R_LoadLightmaps loads more; R_LoadSurfaces tessellates every curve;
-R_BuildWorldVBO walks every surface twice and computes tangents. Any of those
-could be the whole number and the rest noise.
-
-Named by hand rather than by macro cleverness, so that what is timed is visible
-where it is timed. Phases accumulate rather than replace, because the same phase
-runs once per sub-BSP on a map with more than one.
-*/
-#define	JKX_BSP_PHASES	24
-
-static const char	*tr_bspPhaseName[JKX_BSP_PHASES];
-static int64_t		tr_bspPhaseNs[JKX_BSP_PHASES];
-static int			tr_bspPhaseCount;
-static int			tr_bspPhaseLost;
-static int64_t		tr_bspWholeNs;
-
-static void R_BspPhase( const char *name, int64_t ns )
-{
-	int	i;
-
-	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
-		if ( !strcmp( tr_bspPhaseName[i], name ) ) {
-			tr_bspPhaseNs[i] += ns;
-			return;
-		}
-	}
-
-	// A limit that is handled and counted rather than silent. A phase that did
-	// not fit would otherwise vanish from the breakdown and be read as "that
-	// part is free".
-	if ( tr_bspPhaseCount >= JKX_BSP_PHASES ) {
-		tr_bspPhaseLost++;
-		return;
-	}
-
-	tr_bspPhaseName[tr_bspPhaseCount] = name;
-	tr_bspPhaseNs[tr_bspPhaseCount] = ns;
-	tr_bspPhaseCount++;
-}
-
-// The call, timed, in one place so that adding a phase is one line and cannot
-// be half done - a timer started and not stopped would charge the rest of the
-// function to it.
-#define	JKX_BSP_TIME( name, call ) \
-	do { \
-		const int64_t jkxT = Sys_Nanoseconds(); \
-		call; \
-		R_BspPhase( name, Sys_Nanoseconds() - jkxT ); \
-	} while ( 0 )
-
-void R_WorldLoadReport( void )
-{
-	int		i;
-	int64_t	named = 0;
-
-	if ( tr_bspPhaseCount == 0 ) {
-		return;
-	}
-
-	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
-		named += tr_bspPhaseNs[i];
-	}
-
-	CL_RefPrintf( PRINT_ALL, "world map: %i ms in %i phase(s)\n",
-		(int)( tr_bspWholeNs / 1000000 ), tr_bspPhaseCount );
-
-	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
-		if ( tr_bspPhaseNs[i] / 1000000 > 0 ) {
-			CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n",
-				tr_bspPhaseName[i], (int)( tr_bspPhaseNs[i] / 1000000 ) );
-		}
-	}
-
-	// What the phases do NOT account for, said out loud. A breakdown whose
-	// parts do not add up to the whole is a breakdown with something hiding in
-	// it, and the only way to see that is to print the difference.
-	CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n", "(everything else)",
-		(int)( ( tr_bspWholeNs - named ) / 1000000 ) );
-
-	if ( tr_bspPhaseLost > 0 ) {
-		CL_RefPrintf( PRINT_ALL, "  %i phase(s) did not fit in the table\n",
-			tr_bspPhaseLost );
-	}
-
-	Com_Memset( tr_bspPhaseNs, 0, sizeof( tr_bspPhaseNs ) );
-	tr_bspPhaseCount = 0;
-	tr_bspPhaseLost = 0;
-	tr_bspWholeNs = 0;
-}
-
 void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 {
 	const int64_t	jkxWhole = Sys_Nanoseconds();
