@@ -1977,6 +1977,57 @@ int		fs_profFiles;
 int		fs_profMisses;
 int		fs_profBytes;
 
+/*
+AND WHAT THE MISSES ARE, because 14394 of them is ten times more than the one
+explanation anybody had.
+
+The story was: 667 of the renderer's 708 picture names arrive without an
+extension, each is tried by three loaders, and two of every three searches
+therefore find nothing. That accounts for about fourteen hundred misses. There
+are fourteen THOUSAND, and 734 ms of a 3759 ms load is in them - so the
+explanation covers a tenth of the number and nine tenths of it belongs to
+something nobody has named.
+
+Which is exactly the state that produced six wrong designs earlier today. So the
+misses are counted by extension before anything is written about them: it is one
+array and a string compare, and it turns "failed lookups are expensive" into a
+list of who is doing them.
+*/
+typedef struct {
+	const char	*ext;
+	int			count;
+	int64_t		ns;
+} fsMissKind_t;
+
+static fsMissKind_t	fs_profMissKind[] = {
+	{ "tga", 0, 0 }, { "jpg", 0, 0 }, { "png", 0, 0 },
+	{ "shader", 0, 0 }, { "skin", 0, 0 }, { "md3", 0, 0 }, { "glm", 0, 0 },
+	{ "wav", 0, 0 }, { "mp3", 0, 0 }, { "cfg", 0, 0 }, { "efx", 0, 0 },
+	{ "bsp", 0, 0 }, { "npc", 0, 0 }, { "sab", 0, 0 }, { "dat", 0, 0 },
+	{ "menu", 0, 0 }, { "txt", 0, 0 }, { "rml", 0, 0 }, { "rcss", 0, 0 },
+	{ "", 0, 0 },			// no extension at all
+	{ NULL, 0, 0 },			// everything else, and it is a real answer
+};
+
+static void FS_ProfileMiss( const char *qpath, int64_t ns )
+{
+	const char	*dot = strrchr( qpath, '.' );
+	const char	*ext = ( dot != NULL ) ? dot + 1 : "";
+	int			i, other = 0;
+
+	for ( i = 0; fs_profMissKind[i].ext != NULL; i++ ) {
+		if ( !Q_stricmp( fs_profMissKind[i].ext, ext ) ) {
+			fs_profMissKind[i].count++;
+			fs_profMissKind[i].ns += ns;
+			return;
+		}
+		other = i + 1;
+	}
+
+	fs_profMissKind[other].count++;
+	fs_profMissKind[other].ns += ns;
+}
+
 void FS_ReadProfileReport( void )
 {
 	if ( fs_profFiles == 0 && fs_profMisses == 0 ) {
@@ -1993,6 +2044,27 @@ void FS_ReadProfileReport( void )
 	Com_Printf( "  %-10s %5i ms\n", "allocate", (int)( fs_profAllocNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "read",     (int)( fs_profReadNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "close",    (int)( fs_profCloseNs / 1000000 ) );
+
+	// And who the misses belong to. Printed only where there are some, and the
+	// nameless row at the end is a real answer rather than a rounding: a name
+	// with no extension at all is how a shader asks for a texture.
+	{
+		int	i;
+
+		for ( i = 0; i < (int)ARRAY_LEN( fs_profMissKind ); i++ ) {
+			if ( fs_profMissKind[i].count == 0 ) {
+				continue;
+			}
+
+			Com_Printf( "    %-8s %6i miss(es), %4i ms\n",
+				( fs_profMissKind[i].ext == NULL ) ? "(other)" :
+				( fs_profMissKind[i].ext[0] == '\0' ) ? "(none)" : fs_profMissKind[i].ext,
+				fs_profMissKind[i].count, (int)( fs_profMissKind[i].ns / 1000000 ) );
+
+			fs_profMissKind[i].count = 0;
+			fs_profMissKind[i].ns = 0;
+		}
+	}
 
 	fs_profOpenNs = 0;
 	fs_profMissNs = 0;
@@ -2031,8 +2103,13 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 		// A name that is not there is charged separately, because two of every
 		// three searches the renderer makes are exactly this and they are not
 		// the same work as a search that succeeds.
-		fs_profMissNs += Sys_Nanoseconds() - profMark;
-		fs_profMisses++;
+		{
+			const int64_t	missNs = Sys_Nanoseconds() - profMark;
+
+			fs_profMissNs += missNs;
+			fs_profMisses++;
+			FS_ProfileMiss( qpath, missNs );
+		}
 
 		if ( buffer ) {
 			*buffer = NULL;
