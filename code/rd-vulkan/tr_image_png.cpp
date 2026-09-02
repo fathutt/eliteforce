@@ -350,6 +350,20 @@ void user_read_data( png_structp png_ptr, png_bytep data, png_size_t length ) {
 }
 
 // Loads a PNG image from file.
+// The decode, with the file already in memory - LOAD-01. See the long note in
+// tr_image_tga.cpp for why the two halves are separated and what still stands
+// between this one and a worker thread.
+void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, int *width, int *height )
+{
+	if ( len < 0 || buf == NULL )
+	{
+		return;
+	}
+
+	PNGFileReader reader ((char *)buf, (size_t)len);
+	reader.Read (data, width, height);
+}
+
 void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 {
 	char *buf = NULL;
@@ -359,6 +373,7 @@ void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 		return;
 	}
 
-	PNGFileReader reader (buf, (size_t)len);
-	reader.Read (data, width, height);
+	LoadPNGFromBuffer( filename, (byte *)buf, len, data, width, height );
+
+	FS_FreeFile( buf );
 }

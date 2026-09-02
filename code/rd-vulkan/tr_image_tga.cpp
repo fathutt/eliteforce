@@ -44,28 +44,37 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // bad texture in one pk3 threw the player back to the menu, with the file named
 // in a message the level load had already scrolled past.
 
-void LoadTGA ( const char *name, byte **pic, int *width, int *height)
+/*
+THE DECODE, WITH THE FILE ALREADY IN MEMORY - LOAD-01.
+
+Split out so that reading and decoding can happen in different places. Measured
+on a retail load: 708 pictures, 3578 ms, and it is spread evenly across the three
+formats rather than sitting in one slow decoder - tga 625 ms over 159 files, jpg
+2464 over 491, png 407 over 58. So the answer is to decode more than one at a
+time, and the first thing in the way of that is a decoder that opens its own
+file: the filesystem in this engine is not thread-safe.
+
+Reading stays where it always was, on the caller's thread. Only this half can
+move, and it does not move yet - this is the seam, not the threading.
+
+WHAT STILL HOLDS IT BACK, so nobody has to find it twice: R_Malloc below is the
+zone allocator, and that is not thread-safe either. A worker will have to be
+handed a buffer or use plain malloc.
+*/
+void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height )
 {
-	byte		*buffer = NULL;
 	tgaImage_t	info;
 	const char	*bad;
-	long		len;
 
 	*pic = NULL;
 
-	len = FS_ReadFile( (char *)name, (void **)&buffer );
-	if ( !buffer ) {
-		return;
-	}
-	if ( len < 0 ) {
-		FS_FreeFile( buffer );
+	if ( !buffer || len < 0 ) {
 		return;
 	}
 
 	bad = TGA_ReadHeader( (const unsigned char *)buffer, (size_t)len, &info );
 	if ( bad ) {
 		CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "LoadTGA: %s: %s\n", name, bad );
-		FS_FreeFile( buffer );
 		return;
 	}
 
@@ -87,6 +96,21 @@ void LoadTGA ( const char *name, byte **pic, int *width, int *height)
 		*height = info.height;
 	}
 	*pic = pRGBA;
+}
+
+void LoadTGA ( const char *name, byte **pic, int *width, int *height)
+{
+	byte	*buffer = NULL;
+	long	len;
+
+	*pic = NULL;
+
+	len = FS_ReadFile( (char *)name, (void **)&buffer );
+	if ( !buffer ) {
+		return;
+	}
+
+	LoadTGAFromBuffer( name, buffer, len, pic, width, height );
 
 	FS_FreeFile( buffer );
 }

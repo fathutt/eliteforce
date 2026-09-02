@@ -94,6 +94,11 @@ void LoadPNG( const char *filename, byte **data, int *width, int *height );
 // never was conditional - and now declared for both too.
 void LoadJPGFromBuffer( byte *inputBuffer, size_t len, byte **pic, int *width, int *height );
 
+// The decode half of the other two, with the file already in memory - LOAD-01.
+// See the long note in tr_image_tga.cpp.
+void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height );
+void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, int *width, int *height );
+
 /*
 ================================================================================
  Image saving
