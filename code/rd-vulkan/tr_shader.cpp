@@ -3729,6 +3729,28 @@ static int		tr_shFromImage;
 // vk_find_pipeline_ext, which is where a Vulkan pipeline gets created if one
 // like it does not exist yet, and creating a pipeline compiles shader modules.
 // Everything else in FinishShader is arithmetic over at most eight stages.
+// THE CACHE ITSELF - SHD-15. Around five hundred milliseconds of a retail load
+// are spent here: 2516 ms in R_FindShader less the three named phases, over
+// 12348 calls. Forty microseconds to hash a name and walk one bucket is not
+// what a hash table does, and there are two candidates that need telling apart
+// by measurement rather than by argument:
+//
+//   the table is lopsided.  FILE_HASH_SIZE is 1024 and the hash is
+//                           `hash += letter * (i + 119)` over a path - and
+//                           material names share long prefixes, "textures/
+//                           kejim/" and the like. A weak hash over similar
+//                           strings piles them into a few buckets.
+//   the comparison is dear. IsShader compares the name AND the lightmap index
+//                           array AND the styles array, so every step of a
+//                           bucket is several comparisons rather than one.
+//
+// The step count tells them apart from outside, exactly as it did for the
+// pipelines - where the linear search turned out to be one millisecond and the
+// hash somebody was about to write would have been worth nothing.
+static int64_t	tr_shLookupNs;
+static int64_t	tr_shSteps;
+static int		tr_shWorstBucket;
+
 static int64_t	tr_shSetupNs;
 static int64_t	tr_shPipelineNs;
 static int64_t	tr_shPermanentNs;
@@ -3743,6 +3765,37 @@ void R_ShaderCostReport( void )
 		"%i from material text, %i from a picture alone\n",
 		tr_shCalls, (int)( tr_shFindNs / 1000000 ),
 		tr_shCacheHits, tr_shFromText, tr_shFromImage );
+
+	// The cache walk, and what it walked. A census of the table itself is taken
+	// here rather than counted as we go: the shape of a hash table is a
+	// property of the table, and one pass over 1024 pointers at the end of a
+	// load costs nothing and cannot drift from what the counters say.
+	{
+		int	i, used = 0, longest = 0, entries = 0;
+
+		for ( i = 0; i < FILE_HASH_SIZE; i++ ) {
+			const shader_t	*sh;
+			int				n = 0;
+
+			for ( sh = hashTable[i]; sh; sh = sh->next ) {
+				n++;
+			}
+
+			entries += n;
+			if ( n > 0 ) {
+				used++;
+			}
+			if ( n > longest ) {
+				longest = n;
+			}
+		}
+
+		CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms over %i.%01i M step(s); %i shader(s) "
+			"in %i of %i bucket(s), longest %i, worst walk %i\n",
+			"cache walk", (int)( tr_shLookupNs / 1000000 ),
+			(int)( tr_shSteps / 1000000 ), (int)( ( tr_shSteps % 1000000 ) * 10 / 1000000 ),
+			entries, used, FILE_HASH_SIZE, longest, tr_shWorstBucket );
+	}
 
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finding text", (int)( tr_shTextNs / 1000000 ) );
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "parsing",      (int)( tr_shParseNs / 1000000 ) );
@@ -3769,6 +3822,19 @@ void R_ShaderCostReport( void )
 	tr_shSetupNs = 0;
 	tr_shPipelineNs = 0;
 	tr_shPermanentNs = 0;
+	tr_shLookupNs = 0;
+	tr_shSteps = 0;
+	tr_shWorstBucket = 0;
+}
+
+static void R_ShaderLookupDone( int64_t started, int walked )
+{
+	tr_shLookupNs += Sys_Nanoseconds() - started;
+	tr_shSteps += walked;
+
+	if ( walked > tr_shWorstBucket ) {
+		tr_shWorstBucket = walked;
+	}
 }
 
 static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage );
@@ -3809,6 +3875,9 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 
 	lightmapIndexes = R_FindLightmaps(lightmapIndexes);
 
+	const int64_t	lookupStart = Sys_Nanoseconds();
+	int				walked = 0;
+
 	COM_StripExtension(name, strippedName, sizeof(strippedName));
 
 	hash = generateHashValue(strippedName, FILE_HASH_SIZE);
@@ -3820,14 +3889,22 @@ static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes
 		// then a default shader is created with lightmapIndex == LIGHTMAP_NONE, so we
 		// have to check all default shaders otherwise for every call to R_FindShader
 		// with that same strippedName a new default shader is created.
+		walked++;
+
 		if (IsShader(sh, strippedName, lightmapIndexes, styles))
 		{
 			tr_shCacheHits++;
+			R_ShaderLookupDone( lookupStart, walked );
 			return sh;
 		}
 
 		sh = sh->next;
 	}
+
+	// A miss walked the WHOLE bucket, which is the expensive kind, and it is
+	// what every one of the 2632 misses on a retail load pays before anything
+	// else in this function happens.
+	R_ShaderLookupDone( lookupStart, walked );
 
 	// clear the global shader
 	InitShader(strippedName, lightmapIndexes, styles);
