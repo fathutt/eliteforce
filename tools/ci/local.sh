@@ -771,7 +771,8 @@ stage_cmake4() {
 stage_internallibs() {
     configure "$BUILD_ROOT/internal" -DCMAKE_BUILD_TYPE=Release \
         -DUseInternalLibs=ON &&
-    deps_read cmake --build "$BUILD_ROOT/internal" --parallel "$JOBS"
+    deps_read cmake --build "$BUILD_ROOT/internal" --parallel "$JOBS" &&
+    python3 "$ROOT/tools/ci/check_jpeg_simd.py" "$BUILD_ROOT/internal"
 }
 
 # And the pictures, taken with that binary.
@@ -817,8 +818,12 @@ stage_debug() {
 
 # Every option that compiles code OUT has to be compiled by somebody. Release,
 # because the point is that the branch exists and builds, not that it is fast.
+# And the one that matters, because it is the copy a player's machine runs: the
+# cross-build has no system libjpeg to find, so the archive it links is ours, and
+# whether the assembly is in it is invisible from any Linux lane. DEP-13.
 stage_windows() {
-    bash "$ROOT/tools/ci/win_cross.sh" "$BUILD_ROOT/win"
+    bash "$ROOT/tools/ci/win_cross.sh" "$BUILD_ROOT/win" &&
+    python3 "$ROOT/tools/ci/check_jpeg_simd.py" "$BUILD_ROOT/win"
 }
 
 stage_sanitizers() {

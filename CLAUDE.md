@@ -100,9 +100,11 @@ retail assets were behind WSL's 9p bridge, so everything touching a file was
 inflated by a factor of two and a third. The loading screen's 603 ms turned out
 to be 596 of llvmpipe and 5 of our own drawing. And decoding pictures is 833 ms
 on the Linux bench and 1859 on Windows, because the Linux build links the SYSTEM
-libjpeg-turbo with its SIMD and the Windows build compiles OUR copy, which is
+libjpeg-turbo with its SIMD and the Windows build compiled OUR copy, which was
 built without it - so a whole line of work was closed on a number measured on the
-platform nobody plays on.
+platform nobody plays on. (DEP-13 vendored the assembly into our copy the same
+week, and `tools/ci/check_jpeg_simd.py` now fails a build that loses it. The
+lesson is the bench, not the library.)
 
 Building a Windows package and running it on the machine with the card in it
 takes about an hour, and it rewrote half the priorities. It also found a defect
@@ -112,7 +114,7 @@ config write committed that morning was silently a copy.
 **So: before designing against a number, ask which of the machine it belongs to.
 And a number that decides a day of work is worth a run on the real one.**
 
-The route, once: `apt install g++-mingw-w64-x86-64` plus the SDL mingw
+The route, once: `apt install g++-mingw-w64-x86-64 nasm` plus the SDL mingw
 development package, `tools/ci/win_cross.sh`, `tools/package/assemble.py`, and
 the `.exe` started through Desktop Commander with our package as `fs_basepath`
 and the merged retail as `fs_cdpath` - basepath is searched first, so nothing has
