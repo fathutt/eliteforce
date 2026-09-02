@@ -728,14 +728,24 @@ stage_cmake4() {
 #
 # Every other stage here builds against the system libraries, because that is
 # what Linux gives you and it is the right default. The consequence went unnoticed
-# for the life of this project: third_party/zlib, third_party/libpng and
-# third_party/jpeg-9a ARE NEVER COMPILED BY ANY CHECK WE RUN - and they are
-# exactly what the Windows build the user actually launches is made of, because
-# win_cross.sh passes -DUseInternalLibs=ON.
+# for the life of this project: third_party/zlib, third_party/libpng and the
+# bundled JPEG ARE NEVER COMPILED BY ANY CHECK WE RUN - and they are exactly what
+# the Windows build the user actually launches is made of, because win_cross.sh
+# passes -DUseInternalLibs=ON.
 #
-# So the copies could rot, and did: zlib 1.2.8 is from 2013 and jpeg-9a from
-# 2014. Replacing them is the next piece of work, and this stage exists first
-# because without it that work changes code that nothing on this bench compiles.
+# So the copies could rot, and had: zlib was 1.2.8 from 2013 and the decoder was
+# jpeg-9a from 2014. THAT REPLACEMENT HAS SINCE HAPPENED - DEP-02, DEP-03 and
+# DEP-04 on 25.08 - and this comment went on saying otherwise for a week, which
+# is how a stale note becomes a wrong decision: it was read on 02.09 as evidence
+# that the Windows build still decodes JPEGs with a 2014 library, and that went
+# into a commit message before anybody checked third_party/.
+#
+# What is there now is zlib 1.3, minizip from it, and libjpeg-turbo 2.1.5 -
+# WITHOUT SIMD, which is a decision rather than an oversight and is the part
+# still worth work: turbo's speed lives in hand-written assembly that needs NASM
+# at build time, on the cross-build for Windows as well, and the simd/ tree is
+# not vendored at all. On Linux this stage is the only place it matters, because
+# every other build links the system libjpeg-turbo, which does have SIMD.
 #
 # Build only - no lanes of its own. What it answers is "do our copies still
 # compile and link into a working binary", and the binary it produces is then
