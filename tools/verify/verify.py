@@ -151,6 +151,12 @@ PATTERNS = {
     "cache_reused": re.compile(r"reusing pipeline cache \((\d+) KiB\)"),
     "cache_saved": re.compile(r"saved pipeline cache \((\d+) KiB\)"),
     "cache_rebuild": re.compile(r"pipeline cache is for a different device"),
+    # A driver that keeps nothing is not a mismatched cache, and reading it as
+    # one is what "startup to main menu, cost a persistent pipeline cache
+    # removes" would otherwise be measuring. lavapipe returns 32 bytes after
+    # compiling three hundred pipelines.
+    "cache_empty_saved": re.compile(r"this driver stored nothing in the pipeline cache \((\d+) byte"),
+    "cache_empty_read": re.compile(r"the last run's driver stored nothing in the pipeline cache"),
     "cubemaps": re.compile(r"(\d+) cubemaps"),
     # Did the map actually come up? A map that fails to load costs almost
     # nothing, and 0.4 s of "map load" is a failure that looks like a result.

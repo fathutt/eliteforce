@@ -47,9 +47,22 @@ uint32_t readU32(const uint8_t* p)
     return v;
 }
 
+// A file that is nothing but a header is not a mismatched cache - it is a cache
+// the previous run's driver put nothing in, which is a completely different
+// thing to be told. Measured 2 September: lavapipe, the software Vulkan the
+// bench runs on, returns 32 bytes from vkGetPipelineCacheData after compiling
+// 336 pipelines. So every run on this bench wrote a header-only file, and the
+// next one reported "pipeline cache is for a different device or driver" - a
+// sentence that sent an afternoon looking for a device mismatch that was not
+// there.
+bool isHeaderOnly(size_t size)
+{
+    return size <= kHeaderLength;
+}
+
 bool headerMatchesDevice(const uint8_t* data, size_t size, const VkPhysicalDeviceProperties& props)
 {
-    if (size <= kHeaderLength) {
+    if (isHeaderOnly(size)) {
         return false;
     }
     if (readU32(data + 0) != kHeaderLength) {
@@ -88,6 +101,11 @@ void vk_create_pipeline_cache(void)
             desc.initialDataSize = static_cast<size_t>(fileSize);
             desc.pInitialData = fileData;
             reused = true;
+        } else if (isHeaderOnly(static_cast<size_t>(fileSize))) {
+            // Not a mismatch. The driver that wrote it kept nothing, so there
+            // is nothing to reuse and nothing wrong.
+            CL_RefPrintf(PRINT_ALL, "Vulkan: the last run's driver stored nothing in the "
+                "pipeline cache (%li byte(s)), so every pipeline is compiled again\n", fileSize);
         } else {
             // Expected after a driver update or when the config directory is
             // shared between machines. Say so; a silent reset looks like a
@@ -138,7 +156,17 @@ void vk_save_pipeline_cache(void)
     size_t written = size;
     if (vkGetPipelineCacheData(vk.device, vk.pipelineCache, &written, data) == VK_SUCCESS && written > 0) {
         FS_WriteFile(kCacheFile, data, static_cast<int>(written));
-        CL_RefPrintf(PRINT_ALL, "Vulkan: saved pipeline cache (%u KiB)\n", static_cast<unsigned>(written / 1024));
+
+        // IN BYTES WHEN IT IS SMALL, and it said "0 KiB" before. A cache that
+        // is only its own header is what a driver with no pipeline caching
+        // hands back, and "saved pipeline cache (0 KiB)" reads like a bug in
+        // the writer rather than the fact that there was nothing to write.
+        if (isHeaderOnly(written)) {
+            CL_RefPrintf(PRINT_ALL, "Vulkan: this driver stored nothing in the pipeline "
+                "cache (%u byte(s), a header and no entries)\n", static_cast<unsigned>(written));
+        } else {
+            CL_RefPrintf(PRINT_ALL, "Vulkan: saved pipeline cache (%u KiB)\n", static_cast<unsigned>(written / 1024));
+        }
     }
 
     R_Hunk_FreeTempMemory(data);
