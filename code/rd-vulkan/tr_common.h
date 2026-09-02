@@ -95,6 +95,10 @@ long R_ImageReadFile( const char *name, void **buffer );
 // Prints the totals and the per-format breakdown, then clears them.
 void R_ImageLoadReport( void );
 
+// Forget which picture names were not there. Called wherever the filesystem
+// could have changed under us - LOAD-06.
+void R_ForgetMissingImages( void );
+
 // And how many pictures ONE registration call decodes - the number that decides
 // whether a batch exists to hand a job pool. See the note in tr_image_load.cpp.
 typedef enum {

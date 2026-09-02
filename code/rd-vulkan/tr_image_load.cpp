@@ -215,6 +215,97 @@ static int R_ImageFormatSlot( const char *name )
 	return JKX_IMG_OTHER;
 }
 
+/*
+A NAME THAT WAS NOT THERE LAST TIME IS NOT THERE NOW - LOAD-06.
+
+Measured on the 3070: 14396 failed file lookups in one load, 13776 of them
+pictures, 682 ms. That is seventeen per cent of a 4001 ms load spent looking for
+files that do not exist.
+
+WHERE THEY COME FROM, and it is not what the first explanation said. Every stage
+of every material asks for the physical and normal maps that might be lying
+beside its albedo - _rmo, _rmos, _moxr, _mosr, _orm, _orms, _n, _nh - eight
+suffixes, twice over, and retail has none of them. Each of those names arrives
+WITHOUT an extension, because that is how a material names a texture, so
+R_LoadImageInner tries all three loaders: eighteen probes a stage, fifty-four
+searches, and the answer is no every time.
+
+The same albedo is used by many stages, and every one of them asks the same
+eighteen questions about it. So the cheap half of this is remembering the
+answer, and the counter below is what says whether that half is the whole of it:
+a repeat is a lookup this set answered, and if there are few of them then the
+misses are all distinct names and the fix is somewhere else entirely.
+
+CLEARED WHENEVER THE FILESYSTEM COULD HAVE CHANGED, which is R_Init - a map
+change, a vid_restart, an fs_restart. A pk3 that appears while the game is
+running is the one thing this could be wrong about, and it cannot survive any of
+those three.
+*/
+#define	JKX_MISSING_HASH	1024
+#define	JKX_MISSING_MAX		4096
+
+typedef struct jkxMissingName_s {
+	struct jkxMissingName_s	*next;
+	char					name[MAX_QPATH];
+} jkxMissingName_t;
+
+static jkxMissingName_t		*tr_missing[JKX_MISSING_HASH];
+static jkxMissingName_t		tr_missingPool[JKX_MISSING_MAX];
+static int					tr_missingCount;
+static int					tr_missingHits;
+static int					tr_missingFull;
+
+static int R_MissingHash( const char *name )
+{
+	unsigned	h = 0;
+
+	while ( *name ) {
+		h = h * 31u + (unsigned char)tolower( (unsigned char)*name );
+		name++;
+	}
+
+	return (int)( h & ( JKX_MISSING_HASH - 1 ) );
+}
+
+static qboolean R_NameIsKnownMissing( const char *name )
+{
+	const jkxMissingName_t	*e;
+
+	for ( e = tr_missing[R_MissingHash( name )]; e != NULL; e = e->next ) {
+		if ( !Q_stricmp( e->name, name ) ) {
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+static void R_RememberMissing( const char *name )
+{
+	const int	hash = R_MissingHash( name );
+	jkxMissingName_t	*e;
+
+	// A limit that is handled and counted, not silent: past it the engine goes
+	// back to asking the filesystem, which is slow and correct.
+	if ( tr_missingCount >= JKX_MISSING_MAX ) {
+		tr_missingFull++;
+		return;
+	}
+
+	e = &tr_missingPool[tr_missingCount++];
+	Q_strncpyz( e->name, name, sizeof( e->name ) );
+	e->next = tr_missing[hash];
+	tr_missing[hash] = e;
+}
+
+void R_ForgetMissingImages( void )
+{
+	Com_Memset( tr_missing, 0, sizeof( tr_missing ) );
+	tr_missingCount = 0;
+	tr_missingHits = 0;
+	tr_missingFull = 0;
+}
+
 void R_ImageLoadReport( void )
 {
 	int	i;
@@ -235,6 +326,13 @@ void R_ImageLoadReport( void )
 	CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s), %i.%01i MB\n",
 		"read", (int)( tr_imageReadNs / 1000000 ), tr_imageReadFiles,
 		tr_imageReadBytes / 1048576, ( ( tr_imageReadBytes % 1048576 ) * 10 ) / 1048576 );
+
+	// And how many searches never happened because the answer was already
+	// known - LOAD-06. A small number here means the missing names are all
+	// distinct and the cost is somewhere else.
+	CL_RefPrintf( PRINT_ALL, "  %-5s %5i name(s) known missing, %i lookup(s) answered%s\n",
+		"gone", tr_missingCount, tr_missingHits,
+		tr_missingFull > 0 ? " (the table filled up)" : "" );
 
 	for ( i = 0; i < JKX_IMG_FORMATS; i++ ) {
 		if ( tr_imageFormatCount[i] > 0 || tr_imageFormatMs[i] > 0 ) {
@@ -369,7 +467,19 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 	const int64_t	startedNs = Sys_Nanoseconds();
 	int				took, slot;
 
+	if ( R_NameIsKnownMissing( shortname ) ) {
+		*pic = NULL;
+		*width = 0;
+		*height = 0;
+		tr_missingHits++;
+		return;
+	}
+
 	R_LoadImageInner( shortname, pic, width, height );
+
+	if ( *pic == NULL ) {
+		R_RememberMissing( shortname );
+	}
 
 	// The loader that ANSWERED, not the extension that was asked for. A miss
 	// keeps the requested name's slot, which is what makes a file nobody could

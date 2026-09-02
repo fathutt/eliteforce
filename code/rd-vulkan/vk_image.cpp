@@ -3346,6 +3346,11 @@ void R_InitImages( void )
 	for ( i = 0; i < 256; i++ )
 		s_gammatable_linear[i] = (unsigned char)i;
 
+	// Whatever was not on disk a moment ago may be now: a pk3 could have been
+	// added, fs_game could have changed. The negative cache is per-init - see
+	// R_ForgetMissingImages.
+	R_ForgetMissingImages();
+
 	// NOT WHEN THE PICTURES WERE KEPT - LOAD-07. The table is what makes a kept
 	// image findable; clearing it would leave every one of them alive, holding
 	// its descriptor slot, and invisible - so the next map would load them all
