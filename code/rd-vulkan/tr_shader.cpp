@@ -3722,6 +3722,17 @@ static int		tr_shCacheHits;
 static int		tr_shFromText;
 static int		tr_shFromImage;
 
+// And inside "finishing", which is the largest of the three - 876 ms over about
+// seven hundred real shaders, a millisecond and a third each, for what reads
+// like bookkeeping. The two candidates are named rather than guessed at:
+// BuildStagePipelines and BuildFogCollapsePipelines both reach
+// vk_find_pipeline_ext, which is where a Vulkan pipeline gets created if one
+// like it does not exist yet, and creating a pipeline compiles shader modules.
+// Everything else in FinishShader is arithmetic over at most eight stages.
+static int64_t	tr_shSetupNs;
+static int64_t	tr_shPipelineNs;
+static int64_t	tr_shPermanentNs;
+
 void R_ShaderCostReport( void )
 {
 	if ( tr_shCalls <= 0 ) {
@@ -3736,6 +3747,9 @@ void R_ShaderCostReport( void )
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finding text", (int)( tr_shTextNs / 1000000 ) );
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "parsing",      (int)( tr_shParseNs / 1000000 ) );
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finishing",    (int)( tr_shFinishNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "    %-12s %5i ms\n", "stage setup",  (int)( tr_shSetupNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "    %-12s %5i ms\n", "pipelines",    (int)( tr_shPipelineNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "    %-12s %5i ms\n", "making it permanent", (int)( tr_shPermanentNs / 1000000 ) );
 
 	// Inside the parse rather than beside it, and said so, because a reader who
 	// adds these four together and compares them to the total deserves to know
@@ -3752,6 +3766,9 @@ void R_ShaderCostReport( void )
 	tr_shCacheHits = 0;
 	tr_shFromText = 0;
 	tr_shFromImage = 0;
+	tr_shSetupNs = 0;
+	tr_shPipelineNs = 0;
+	tr_shPermanentNs = 0;
 }
 
 static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage );
@@ -5831,7 +5848,11 @@ shader_t *FinishShader( void )
 	SetShaderSurfaceClass();
 	ExpandLightmapStyles();
 
-	stage = SetupStages( &hasLightmapStage );
+	{
+		const int64_t	t = Sys_Nanoseconds();
+		stage = SetupStages( &hasLightmapStage );
+		tr_shSetupNs += Sys_Nanoseconds() - t;
+	}
 
 	FixRedundantAlphaGen();
 
@@ -5872,13 +5893,19 @@ shader_t *FinishShader( void )
 	shader.tessFlags = TESS_XYZ;
 	stages[0].tessFlags = TESS_RGBA0 | TESS_ST0;
 
-	BuildStagePipelines( stage );
+	{
+		const int64_t	t = Sys_Nanoseconds();
 
-	UseDistanceFieldPipeline( stage );
+		BuildStagePipelines( stage );
+
+		UseDistanceFieldPipeline( stage );
 
 #ifdef USE_FOG_COLLAPSE
-	BuildFogCollapsePipelines( stage );
+		BuildFogCollapsePipelines( stage );
 #endif
+
+		tr_shPipelineNs += Sys_Nanoseconds() - t;
+	}
 
 #ifdef USE_PMLIGHT
 	FindLightingBundle();
@@ -5892,7 +5919,14 @@ shader_t *FinishShader( void )
 	// determine which stage iterator function is appropriate
 	ComputeStageIteratorFunc();
 
-	return GeneratePermanentShader();
+	{
+		const int64_t	t = Sys_Nanoseconds();
+		shader_t		*result = GeneratePermanentShader();
+
+		tr_shPermanentNs += Sys_Nanoseconds() - t;
+
+		return result;
+	}
 }
 //========================================================================================
 
