@@ -113,7 +113,7 @@ void LoadTGA ( const char *name, byte **pic, int *width, int *height)
 
 	*pic = NULL;
 
-	len = FS_ReadFile( (char *)name, (void **)&buffer );
+	len = R_ImageReadFile( name, (void **)&buffer );
 	if ( !buffer ) {
 		return;
 	}

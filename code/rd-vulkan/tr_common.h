@@ -78,6 +78,16 @@ extern int tr_imageLoads;
 extern int tr_imageLoadMs;
 extern int tr_imageTexels;
 
+// Reading is not decoding. See the note in tr_image_load.cpp: a texture in a
+// retail pk3 is a deflated zip entry, and every picture loader has to go
+// through this rather than call FS_ReadFile itself so that the two halves can
+// be told apart.
+extern int64_t tr_imageReadNs;
+extern int tr_imageReadFiles;
+extern int tr_imageReadBytes;
+
+long R_ImageReadFile( const char *name, void **buffer );
+
 // Prints the totals and the per-format breakdown, then clears them.
 void R_ImageLoadReport( void );
 

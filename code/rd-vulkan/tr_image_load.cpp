@@ -123,6 +123,45 @@ int	tr_imageLoads;
 int	tr_imageLoadMs;
 int	tr_imageTexels;
 
+/*
+AND HOW MUCH OF IT IS NOT DECODING AT ALL.
+
+Five milliseconds a picture is slow for the sizes involved - 116.8 Mtexels over
+708 files is 165 thousand pixels each, about four hundred by four hundred, and
+no decoder should want five milliseconds for that. Which raises a question the
+format breakdown cannot answer: the number includes FS_ReadFile, and a texture
+in a retail pk3 is a DEFLATED zip entry. Every one of those is inflated before
+a decoder sees a byte.
+
+That matters because the two halves have completely different answers. If the
+time is in the decoder, libjpeg-turbo's SIMD is the lever (DEP-13) and it is a
+build-tool problem. If a large part of it is inflating pk3 entries, the lever is
+somewhere else entirely and DEP-13 would buy a fraction of what it looks like it
+would.
+
+Two counters and a wrapper, which is the same shape as every other question on
+this load that turned out to be worth asking. In nanoseconds because a single
+read is well under a millisecond.
+*/
+int64_t	tr_imageReadNs;
+int		tr_imageReadFiles;
+int		tr_imageReadBytes;
+
+long R_ImageReadFile( const char *name, void **buffer )
+{
+	const int64_t	started = Sys_Nanoseconds();
+	const long		len = FS_ReadFile( (char *)name, buffer );
+
+	tr_imageReadNs += Sys_Nanoseconds() - started;
+
+	if ( *buffer != NULL && len > 0 ) {
+		tr_imageReadFiles++;
+		tr_imageReadBytes += (int)len;
+	}
+
+	return len;
+}
+
 static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height );
 
 /*
@@ -182,6 +221,15 @@ void R_ImageLoadReport( void )
 		tr_imageLoads, tr_imageLoadMs,
 		tr_imageTexels / 1048576, ( ( tr_imageTexels % 1048576 ) * 10 ) / 1048576 );
 
+	// Reading is not decoding, and a texture in a pk3 is a deflated zip entry -
+	// so this line is how much of the number above is inflating rather than
+	// decoding. The attempts that failed to find a file are in here too, which
+	// is the honest place for them: a miss is a directory walk and a hash, and
+	// 667 of 708 names arrive without an extension and are tried three ways.
+	CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s), %i.%01i MB\n",
+		"read", (int)( tr_imageReadNs / 1000000 ), tr_imageReadFiles,
+		tr_imageReadBytes / 1048576, ( ( tr_imageReadBytes % 1048576 ) * 10 ) / 1048576 );
+
 	for ( i = 0; i < JKX_IMG_FORMATS; i++ ) {
 		if ( tr_imageFormatCount[i] > 0 || tr_imageFormatMs[i] > 0 ) {
 			CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s)\n",
@@ -194,6 +242,9 @@ void R_ImageLoadReport( void )
 	tr_imageTexels = 0;
 	Com_Memset( tr_imageFormatMs, 0, sizeof( tr_imageFormatMs ) );
 	Com_Memset( tr_imageFormatCount, 0, sizeof( tr_imageFormatCount ) );
+	tr_imageReadNs = 0;
+	tr_imageReadFiles = 0;
+	tr_imageReadBytes = 0;
 }
 
 /*

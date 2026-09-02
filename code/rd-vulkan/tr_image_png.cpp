@@ -384,7 +384,7 @@ void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, 
 void LoadPNG ( const char *filename, byte **data, int *width, int *height )
 {
 	char *buf = NULL;
-	int len = FS_ReadFile (filename, (void **)&buf);
+	int len = (int)R_ImageReadFile (filename, (void **)&buf);
 	if ( len < 0 || buf == NULL )
 	{
 		return;

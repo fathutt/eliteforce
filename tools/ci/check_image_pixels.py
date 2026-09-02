@@ -55,6 +55,14 @@ ZONE_FREES = ("R_Z_Free", "Z_Free", "R_Free", "R_Hunk_FreeTempMemory")
 ZONE_ALLOCS = ("R_Malloc", "R_Z_Malloc", "CL_Malloc", "R_Hunk_AllocateTempMemory",
                "R_Hunk_Alloc")
 
+# And what a picture loader must not call directly. FS_ReadFile is where the
+# time of INFLATING a pk3 entry is spent, and a loader that calls it itself puts
+# that time inside the decode number where nobody can see it - which is the
+# difference between "the decoder is slow" and "the archive is slow", and those
+# have completely different answers. R_ImageReadFile is the same call with the
+# two halves told apart.
+DIRECT_READS = ("FS_ReadFile",)
+
 # The decode paths themselves: the file, and the functions in it that a worker
 # thread may end up inside. Named rather than guessed at - tr_image_jpg.cpp also
 # holds the JPEG *encoder*, which runs on the main thread for screenshots and is
@@ -137,6 +145,19 @@ def bad_frees(text, names):
     return out
 
 
+def bad_reads(text, funcs):
+    """Direct filesystem reads inside a picture loader, as (function, call)."""
+    out = []
+    for name in funcs:
+        body = function_body(text, name)
+        if body is None:
+            continue
+        for call in DIRECT_READS:
+            if re.search(r"\b" + re.escape(call) + r"\s*\(", body):
+                out.append((name, call))
+    return out
+
+
 def bad_allocs(text, funcs):
     """Zone allocations inside a decode path, as (function, allocator)."""
     out = []
@@ -194,6 +215,13 @@ def _selftest():
     assert bad_allocs(src2, ("RE_SaveJPGToBuffer",))    # named, so it would be caught
     assert bad_allocs(src2, ("LoadPNGFromBuffer",)) == []   # absent, not an error
 
+    # A loader that reads the file itself is caught; one that goes through the
+    # wrapper is not.
+    src3 = ("void LoadTGA( int a )\n{\n\tFS_ReadFile( n, &b );\n}\n"
+            "void LoadPNG( int a )\n{\n\tR_ImageReadFile( n, &b );\n}\n")
+    assert bad_reads(src3, ("LoadTGA",)) == [("LoadTGA", "FS_ReadFile")]
+    assert bad_reads(src3, ("LoadPNG",)) == []
+
     # Comments do not count as code, either way round.
     c = strip_comments("/* R_Malloc */\nint x;\n// R_Z_Free( pic );\n")
     assert "R_Malloc" not in c and "R_Z_Free" not in c
@@ -214,6 +242,11 @@ def main():
             print(f"missing {path}", file=sys.stderr)
             return 2
         text = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
+        for name, call in bad_reads(text, funcs):
+            problems.append(
+                f"{rel}: {name} calls {call} directly. That hides the cost of "
+                f"inflating a pk3 entry inside the decode number - use "
+                f"R_ImageReadFile. See the note in tr_image_load.cpp.")
         for name, alloc in bad_allocs(text, funcs):
             problems.append(
                 f"{rel}: {name} allocates with {alloc}, which is the zone. "
@@ -243,8 +276,8 @@ def main():
 
     print(f"checked {checked_files} file(s) and {checked_names} decoded-picture "
           f"buffer(s)")
-    print("OK: no decode path allocates from the zone, and no decoded picture "
-          "is freed into it")
+    print("OK: no decode path allocates from the zone or reads a file itself, "
+          "and no decoded picture is freed into it")
     return 0
 
 
