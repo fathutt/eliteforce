@@ -569,6 +569,43 @@ void CL_CgameTrapProfileClear( void )
 }
 
 /*
+The name of a trap, for the ones a map load actually uses.
+
+A switch and not a table: the enum has a hundred and fifty entries, an array
+indexed by it would have to be kept in step by hand, and being silently one out
+is exactly the defect this whole exercise keeps finding. Anything not named here
+prints as its number, which is what the first version of this report printed for
+everything - readable enough to work from, and this is the part that makes it
+readable without a header open beside it.
+*/
+static const char *CL_CgameTrapName( int trap )
+{
+	switch ( trap ) {
+	case CG_PRINT:					return "print";
+	case CG_MILLISECONDS:			return "milliseconds";
+	case CG_CVAR_REGISTER:			return "cvar register";
+	case CG_CVAR_UPDATE:			return "cvar update";
+	case CG_CVAR_SET:				return "cvar set";
+	case CG_FS_FOPENFILE:			return "fs open";
+	case CG_FS_READ:				return "fs read";
+	case CG_FS_FCLOSEFILE:			return "fs close";
+	case CG_ADDCOMMAND:				return "add command";
+	case CG_UPDATESCREEN:			return "update screen";
+	case CG_CM_LOADMAP:				return "cm load map";
+	case CG_S_REGISTERSOUND:		return "register sound";
+	case CG_S_STARTBACKGROUNDTRACK:	return "background track";
+	case CG_R_LOADWORLDMAP:			return "load world map";
+	case CG_R_REGISTERMODEL:		return "register model";
+	case CG_R_REGISTERSKIN:			return "register skin";
+	case CG_R_REGISTERSHADER:		return "register shader";
+	case CG_R_REGISTERSHADERNOMIP:	return "register shader nomip";
+	case CG_R_REGISTERFONT:			return "register font";
+	case CG_G2_HAVEWEGHOULMODELS:	return "ghoul2 have models";
+	default:						return NULL;
+	}
+}
+
+/*
 The busiest traps, and the total. Sorted by time by selection because there are
 256 of them and this runs once.
 
@@ -598,8 +635,14 @@ void CL_CgameTrapProfileReport( int worst )
 		if ( best < 0 ) {
 			break;
 		}
-		Com_Printf( "  trap %3i: %5i ms over %i call(s)\n",
-			best, cl_cgTrapMs[best], cl_cgTrapCalls[best] );
+		{
+			const char *name = CL_CgameTrapName( best );
+
+			Com_Printf( "  %-22s %5i ms over %i call(s)%s\n",
+				name ? name : va( "trap %i", best ),
+				cl_cgTrapMs[best], cl_cgTrapCalls[best],
+				name ? "" : " (unnamed)" );
+		}
 		cl_cgTrapMs[best] = -cl_cgTrapMs[best];	// so the next pass skips it
 	}
 
