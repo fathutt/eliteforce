@@ -64,6 +64,12 @@ qboolean R_ImageLoader_Add( const char *extension, ImageLoaderFn imageLoader );
 // Load an image from file.
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height );
 
+// What decoding the pictures cost. See the note in tr_image_load.cpp; read and
+// cleared by the client around CG_INIT.
+extern int tr_imageLoads;
+extern int tr_imageLoadMs;
+extern int tr_imageTexels;
+
 // Load raw image data from TGA image.
 void LoadTGA( const char *name, byte **pic, int *width, int *height );
 

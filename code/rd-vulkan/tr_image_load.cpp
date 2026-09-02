@@ -103,7 +103,42 @@ Loads any of the supported image types into a cannonical
 32 bit format.
 =================
 */
-void R_LoadImage( const char *shortname, byte **pic, int *width, int *height ) {
+/*
+WHAT DECODING THE PICTURES COSTS, and it is the third measurement of the same
+nine seconds.
+
+A retail load is 9792 ms; "starting cgame" is 6963 of them and its traps are
+5902, of which register model is 2089 over 755 calls and register shader 1039
+over 432. Both of those reach here: a model registers the shaders of its
+surfaces, and a shader loads the pictures of its stages. So the question under
+both is how much of it is reading and decoding files, which is the part a job
+pool could do on more than one thread - and the part that has to be measured
+before anything is written, because the last two guesses about this load were
+worth 0.2% and 6%.
+
+Counted here rather than at R_FindImageFile because that one answers from a
+cache most of the time, and a cache hit is not work.
+*/
+int	tr_imageLoads;
+int	tr_imageLoadMs;
+int	tr_imageTexels;
+
+static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height );
+
+void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
+{
+	const int started = Sys_Milliseconds();
+
+	R_LoadImageInner( shortname, pic, width, height );
+
+	tr_imageLoadMs += Sys_Milliseconds() - started;
+	if ( *pic ) {
+		tr_imageLoads++;
+		tr_imageTexels += *width * *height;
+	}
+}
+
+static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height ) {
 	*pic = NULL;
 	*width = 0;
 	*height = 0;
