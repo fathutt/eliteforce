@@ -70,8 +70,13 @@ int			mParticlesRendered;
 // Handy Functions
 ////////////////////////////////////////////////////////////////////////////////////////
 // Returns a float min <= x < max (exclusive; will get max - 0.00001; but never max)
+//
+// THE ENGINE'S OWN GENERATOR, NOT THE C LIBRARY'S. Weather draws thousands of
+// these a frame - every snowflake's position, every gust - and rand() is
+// process-wide, shared with the game module, where the same generator decides
+// which way an NPC dodges. Snow was moving the AI's dice. DET-01.
 inline float WE_flrand(float min, float max) {
-	return ((rand() * (max - min)) / (RAND_MAX)) + min;
+	return Q_flrand( min, max );
 }
 
 ////////////////////////////////////////////////////////////////////////////////////////
@@ -93,7 +98,7 @@ inline void VectorCeil(vec3_t in)
 
 inline float	FloatRand(void)
 {
-	return ((float)rand() / (float)RAND_MAX);
+	return Q_flrand( 0.0f, 1.0f );
 }
 
 inline	void	SnapFloatToGrid(float& f, int GridSize)
@@ -1390,10 +1395,12 @@ ratl::vector_vs<CWeatherParticleCloud, MAX_PARTICLE_CLOUDS>	mParticleClouds;
 ////////////////////////////////////////////////////////////////////////////////////////
 // Init World Effects - Will Iterate Over All Particle Clouds, Clear Them Out, And Erase
 ////////////////////////////////////////////////////////////////////////////////////////
+// The clock used to be seeded into the C library's generator here, which is the
+// same generator the game module draws from - so loading a map with weather in
+// it reseeded the AI from the wall clock. The engine has its own stream and it
+// is seeded once, in Com_Init, from com_randomSeed. DET-01.
 void R_InitWorldEffects(void)
 {
-	srand(Sys_Milliseconds2());
-
 	for (int i=0; i<mParticleClouds.size(); i++)
 	{
 		mParticleClouds[i].Reset();

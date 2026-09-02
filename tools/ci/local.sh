@@ -623,6 +623,12 @@ stage_policy() {
     # generated one was; a loop that does not look is a null dereference on the
     # second map of every session.
     python3 "$ROOT/tools/ci/check_image_pool.py" "$ROOT" &&
+
+    # And that the engine draws its random numbers from its own generator -
+    # DET-01. rand() is one generator per PROCESS and the game modules are
+    # loaded into ours, so the renderer's noise table and its weather were
+    # moving the dice an NPC dodges with, one of them from the wall clock.
+    python3 "$ROOT/tools/ci/check_rng.py" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&

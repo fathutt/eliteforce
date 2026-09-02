@@ -50,6 +50,7 @@ cvar_t	*com_speeds;
 cvar_t	*com_developer;
 cvar_t	*com_timescale;
 cvar_t	*com_fixedtime;
+cvar_t	*com_randomSeed;
 cvar_t	*com_sv_running;
 cvar_t	*com_cl_running;
 cvar_t	*com_logfile;		// 1 = buffer log, 2 = flush after each print
@@ -1316,6 +1317,35 @@ void Com_Init( char *commandLine ) {
 		com_timescale = Cvar_Get ("timescale", "1", CVAR_CHEAT );
 		com_fixedtime = Cvar_Get ("fixedtime", "0", CVAR_CHEAT,
 		"run every frame as though exactly this many milliseconds had passed, which makes a run repeatable" );
+
+		// THE ENGINE'S DICE, AND WHERE THEY START - DET-01.
+		//
+		// Q_flrand and Q_irand run off one generator per module, and the
+		// engine's copy of it has been starting at the same literal since 1999
+		// because Rand_Init existed and NOTHING CALLED IT. Every run of the
+		// engine drew the same numbers in the same order, which nobody noticed
+		// because what they decide is a spark's angle and a fog's tint.
+		//
+		// The reason to fix it is not the sparks. It is that "run it again the
+		// same way" has to be possible before anything can be replayed, and
+		// that needs a seed you can see and set, not one you cannot reach.
+		//
+		// Zero means the clock, which is what a player should get. Anything
+		// else is the seed, and the number is printed either way, so a run that
+		// went wrong can be repeated from its own log.
+		com_randomSeed = Cvar_Get ("com_randomSeed", "0", CVAR_INIT,
+		"the seed the engine's random numbers start from; 0 takes it from the clock" );
+		{
+			// Sys_Milliseconds and not Com_Milliseconds: the latter pumps the
+			// event loop to get its answer, and this runs long before there is
+			// one to pump.
+			int seed = com_randomSeed->integer;
+			if ( !seed ) {
+				seed = Sys_Milliseconds();
+			}
+			Rand_Init( seed );
+			Com_Printf( "random seed %i\n", seed );
+		}
 		com_showtrace = Cvar_Get ("com_showtrace", "0", CVAR_CHEAT,
 		"print how many collision traces each frame ran" );
 		com_speeds = Cvar_Get ("com_speeds", "0", 0,

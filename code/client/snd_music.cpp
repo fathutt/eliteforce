@@ -977,7 +977,12 @@ float Music_GetRandomEntryTime( MusicState_e eMusicState )
 			static int	iPrevRandomNumber = -1;
 			static int	iCallCount = 0;
 						iCallCount++;
-			int iRandomEntryNum = (rand()+iCallCount) % (MusicFile.MusicEntryTimes.size());	// legal range
+			// Q_irand rather than rand(): the C library's generator is
+			// process-wide and the game module draws from it, so choosing a
+			// music entry was moving the AI's dice. The comment above is
+			// upstream's and its remedy - the call counter and the
+			// no-two-in-a-row check below - is kept exactly as it was. DET-01.
+			int iRandomEntryNum = (Q_irand(0, QRAND_MAX - 2)+iCallCount) % (MusicFile.MusicEntryTimes.size());	// legal range
 			if (iRandomEntryNum == iPrevRandomNumber && MusicFile.MusicEntryTimes.size()>1)
 			{
 				iRandomEntryNum += 1;

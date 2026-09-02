@@ -53,18 +53,38 @@ float GetNoiseTime( int t )
 	return (1+s_noise_table[index]);
 }
 
+// THIS TABLE IS A CONSTANT, AND THE GENERATOR THAT FILLS IT IS ITS OWN.
+//
+// Two hundred and fifty-six numbers, drawn once at startup, read for the rest of
+// the process by every shader that deforms or waves. Nothing about it wants to
+// vary, which is why the seed was a literal 1001 to begin with.
+//
+// It used to be drawn from the C library's rand(), and that made it a constant
+// PER PLATFORM rather than a constant: glibc's generator and the Microsoft one
+// answer 1001 differently, so the Linux build and the Windows build have never
+// had the same noise. Q_random has an explicit seed and one implementation, so
+// now they do.
+//
+// AND THE LINE THAT IS GONE. This function used to end with
+//
+//     srand( com_frameTime );
+//
+// which reads nothing and returns nothing - it exists only to leave the C
+// library's generator somewhere unpredictable on the way out. That generator is
+// PROCESS-WIDE, and the game module draws its rand() from it: which way a Seeker
+// dodges, which spawn point a client gets, which footstep sound plays. So
+// initialising the renderer's noise moved the AI's dice, and did it with the
+// clock, which is the one thing nothing in a save file can put back. See DET-01.
 void R_NoiseInit( void )
 {
 	int i;
-
-	srand( 1001 );
+	int seed = 1001;
 
 	for ( i = 0; i < NOISE_SIZE; i++ )
 	{
-		s_noise_table[i] = ( float ) ( ( ( rand() / ( float ) RAND_MAX ) * 2.0 - 1.0 ) );
-		s_noise_perm[i] = ( unsigned char ) ( rand() / ( float ) RAND_MAX * 255 );
+		s_noise_table[i] = Q_random( &seed ) * 2.0f - 1.0f;
+		s_noise_perm[i] = ( unsigned char ) ( Q_random( &seed ) * 255.0f );
 	}
-	srand( com_frameTime );
 }
 
 float R_NoiseGet4f( float x, float y, float z, float t )
