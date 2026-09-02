@@ -575,15 +575,46 @@ without a number.
 int	cl_loadScreenDraws;
 int	cl_loadScreenMs;
 
+/*
+AND WHICH HALF OF THE FRAME - LOAD-04.
+
+On a clean bench the loading screen is 623 ms over 131 frames, 4.8 ms each, and
+it is the second largest item in a 4060 ms load. That is far too much for a
+background picture, a line of text and a bar, which is the reason to split it
+before believing it.
+
+TWO HALVES, AND THEY MEAN COMPLETELY DIFFERENT THINGS.
+
+  building     CL_StartHunkUsers and SCR_DrawScreenField: the cgame's own draw
+               code and the commands it queues. Processor work, and ours.
+  presenting   re.EndFrame: the backend runs the queued commands, submits, and
+               presents. On this bench that is llvmpipe rasterising 640x480 in
+               software under Xvfb, and on the machine a player uses it is a
+               3070 doing nothing at all.
+
+If the time is in the second half, this number is the bench and not the engine -
+which is exactly the mistake that cost a day earlier today, when the retail
+assets turned out to be on the far side of a 9p bridge and every file-touching
+measurement was inflated by a factor of two and a third. The cheap defence is to
+split a number before designing against it.
+
+Milliseconds would be nought for most frames at 4.8 ms a frame with two halves
+inside, so nanoseconds.
+*/
+int64_t	cl_loadScreenBuildNs;
+int64_t	cl_loadScreenPresentNs;
+
 void SCR_UpdateScreen( void ) {
 	static int	recursive;
 	int			started;
+	int64_t		mark;
 
 	if ( !scr_initialized ) {
 		return;				// not initialized yet
 	}
 
 	started = Sys_Milliseconds();
+	mark = Sys_Nanoseconds();
 
 	// load the ref / ui / cgame if needed
 	CL_StartHunkUsers();
@@ -605,11 +636,16 @@ void SCR_UpdateScreen( void ) {
 			SCR_DrawScreenField( STEREO_CENTER );
 		}
 
+		cl_loadScreenBuildNs += Sys_Nanoseconds() - mark;
+		mark = Sys_Nanoseconds();
+
 		if ( com_speeds->integer ) {
 			re.EndFrame( &time_frontend, &time_backend );
 		} else {
 			re.EndFrame( NULL, NULL );
 		}
+
+		cl_loadScreenPresentNs += Sys_Nanoseconds() - mark;
 	}
 
 	recursive = 0;

@@ -1203,13 +1203,22 @@ void CL_InitCGame( void ) {
 	// to whatever drew before it.
 	cl_loadScreenDraws = 0;
 	cl_loadScreenMs = 0;
+	cl_loadScreenBuildNs = 0;
+	cl_loadScreenPresentNs = 0;
 	CL_CgameTrapProfileClear();
 
 	// init for this gamestate
 	VM_Call( CG_INIT, clc.serverCommandSequence );
 
+	// Split - LOAD-04. "building" is the cgame's draw code and the commands it
+	// queues, which is ours; "presenting" is the backend, the submit and the
+	// swapchain, which on a headless bench is llvmpipe rasterising in software
+	// and on a player's machine is a graphics card. A number that is mostly the
+	// second half is the bench and not the engine.
 	Com_Printf( "loading screen: %i frame(s) drawn, %i ms\n",
 		cl_loadScreenDraws, cl_loadScreenMs );
+	Com_Printf( "  %-10s %5i ms\n", "building", (int)( cl_loadScreenBuildNs / 1000000 ) );
+	Com_Printf( "  %-10s %5i ms\n", "presenting", (int)( cl_loadScreenPresentNs / 1000000 ) );
 	CL_CgameTrapProfileReport( 8 );
 
 	// reset any CVAR_CHEAT cvars registered by cgame

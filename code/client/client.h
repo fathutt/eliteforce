@@ -389,6 +389,8 @@ extern int cl_connectedToCheatServer;
 // nobody had counted them. See the note in SCR_UpdateScreen.
 extern int cl_loadScreenDraws;
 extern int cl_loadScreenMs;
+extern int64_t cl_loadScreenBuildNs;
+extern int64_t cl_loadScreenPresentNs;
 
 void CL_SystemInfoChanged( void );
 void CL_ParseServerMessage( msg_t *msg );
