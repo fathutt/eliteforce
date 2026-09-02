@@ -93,6 +93,33 @@ bridge. Three separate designs were reasoned about on top of the wrong number.
 it and keeps the copy - 1.8 GB, and it checks free space first. A timing run
 against `/mnt/c` is not a measurement of this engine.
 
+## A measurement on the bench is a measurement of the bench
+
+**2 September, three times in one day, in three different directions.** The
+retail assets were behind WSL's 9p bridge, so everything touching a file was
+inflated by a factor of two and a third. The loading screen's 603 ms turned out
+to be 596 of llvmpipe and 5 of our own drawing. And decoding pictures is 833 ms
+on the Linux bench and 1859 on Windows, because the Linux build links the SYSTEM
+libjpeg-turbo with its SIMD and the Windows build compiles OUR copy, which is
+built without it - so a whole line of work was closed on a number measured on the
+platform nobody plays on.
+
+Building a Windows package and running it on the machine with the card in it
+takes about an hour, and it rewrote half the priorities. It also found a defect
+no Linux lane could: `rename()` refuses to overwrite on Windows, so the atomic
+config write committed that morning was silently a copy.
+
+**So: before designing against a number, ask which of the machine it belongs to.
+And a number that decides a day of work is worth a run on the real one.**
+
+The route, once: `apt install g++-mingw-w64-x86-64` plus the SDL mingw
+development package, `tools/ci/win_cross.sh`, `tools/package/assemble.py`, and
+the `.exe` started through Desktop Commander with our package as `fs_basepath`
+and the merged retail as `fs_cdpath` - basepath is searched first, so nothing has
+to be copied. Seed `FETCHCONTENT_SOURCE_DIR_SDL3` and `_RMLUI` from COPIES of the
+Linux tree's sources; pointing at the shared ones is how a sweep lost three
+objects in August.
+
 ## Disk
 
 **Free space on C: must not go below 70 GB.** Check before writing something
