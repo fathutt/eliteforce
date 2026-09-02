@@ -943,8 +943,87 @@ static int R_CalcUploadSize(
 	return total;
 }
 
+/*
+WHAT HAPPENS TO A PICTURE AFTER IT IS DECODED, and it is the second half of the
+same nine seconds.
+
+Decoding the 708 pictures of a retail load costs 3585 ms. The registration traps
+they arrive through cost 5902. The difference is roughly two seconds and a third,
+and almost all of it is in the function below: scale to a power of two, walk the
+mip chain halving as it goes, light-scale, sometimes compress to DXT, and copy
+each level into the staging buffer.
+
+WHY IT IS WORTH COUNTING SEPARATELY FROM THE DECODE. Because it answers to a job
+pool on completely different terms. The measurement above killed the obvious
+plan - a registration call decodes ONE picture, 2400 of 2487 model calls decode
+none at all, so there is no batch of files to hand to workers without predicting
+the future. But the work HERE is inside one picture: a mip level is a box filter
+over rows that do not depend on each other, and a DXT block is four pixels by
+four with no neighbours at all. If the time is there, it parallelises with no
+lookahead whatsoever.
+
+NANOSECONDS, NOT MILLISECONDS. Sys_Milliseconds cannot see one image: 2300 ms
+over 708 pictures is 3 ms each and the phases inside are a fraction of that, so
+a millisecond clock would report nought for most of them and the total would be
+made of rounding. This is the same mistake the loading-screen guess made in the
+other direction, and it is cheap not to repeat: clock_gettime is twenty
+nanoseconds and it is called ten times per picture.
+*/
+static int64_t	tr_upNs;
+static int64_t	tr_upResampleNs;
+static int64_t	tr_upColorShiftNs;
+static int64_t	tr_upMipNs;
+static int64_t	tr_upLightNs;
+static int64_t	tr_upCompressNs;
+static int64_t	tr_upCopyNs;
+static int		tr_upCalls;
+static int		tr_upCompressed;
+static int		tr_upLevels;
+
+#define	JKX_UP_BEGIN( var )		const int64_t var = Sys_Nanoseconds()
+#define	JKX_UP_END( var, acc )	acc += Sys_Nanoseconds() - ( var )
+
+static void R_UploadCostLine( const char *what, int64_t ns )
+{
+	if ( ns <= 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL, "  %-12s %5i ms\n", what, (int)( ns / 1000000 ) );
+}
+
+void R_ImageUploadCostReport( void )
+{
+	if ( tr_upCalls <= 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL, "image prepare: %i picture(s), %i ms, %i mip level(s), "
+		"%i compressed\n",
+		tr_upCalls, (int)( tr_upNs / 1000000 ), tr_upLevels, tr_upCompressed );
+
+	R_UploadCostLine( "resample", tr_upResampleNs );
+	R_UploadCostLine( "colorshift", tr_upColorShiftNs );
+	R_UploadCostLine( "mipmap", tr_upMipNs );
+	R_UploadCostLine( "lightscale", tr_upLightNs );
+	R_UploadCostLine( "compress", tr_upCompressNs );
+	R_UploadCostLine( "copy out", tr_upCopyNs );
+
+	tr_upNs = 0;
+	tr_upResampleNs = 0;
+	tr_upColorShiftNs = 0;
+	tr_upMipNs = 0;
+	tr_upLightNs = 0;
+	tr_upCompressNs = 0;
+	tr_upCopyNs = 0;
+	tr_upCalls = 0;
+	tr_upCompressed = 0;
+	tr_upLevels = 0;
+}
+
 void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data* upload_data)
 {
+	JKX_UP_BEGIN( jkxWhole );
 	qboolean mipmap = (image->flags & IMGFLAG_MIPMAP) ? qtrue : qfalse;
 	qboolean picmip = (image->flags & IMGFLAG_PICMIP) ? qtrue : qfalse;
 
@@ -1116,7 +1195,11 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 			MAX(scaled_width * scaled_height * scratchBytesPerPixel, IMAGE_RESAMPLE_SCRATCH_MIN)
 		);
 
-		ResampleTexture((unsigned*)data, width, height, (unsigned*)resampled_buffer, scaled_width, scaled_height);
+		{
+			JKX_UP_BEGIN( t );
+			ResampleTexture((unsigned*)data, width, height, (unsigned*)resampled_buffer, scaled_width, scaled_height);
+			JKX_UP_END( t, tr_upResampleNs );
+		}
 
 		mip_buffer = resampled_buffer;
 	}
@@ -1134,7 +1217,11 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 			scaled_width * scaled_height * scratchBytesPerPixel
 		);
 
-		Com_Memcpy(mip_buffer, data, scaled_width * scaled_height * srcBytesPerPixel);
+		{
+			JKX_UP_BEGIN( t );
+			Com_Memcpy(mip_buffer, data, scaled_width * scaled_height * srcBytesPerPixel);
+			JKX_UP_END( t, tr_upResampleNs );
+		}
 	}
 
 	width = scaled_width;
@@ -1143,13 +1230,20 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	if (image->flags & IMGFLAG_COLORSHIFT) {
 		byte* p = mip_buffer;
 		int i, n = width * height;
+		JKX_UP_BEGIN( t );
 
 		for (i = 0; i < n; i++, p += 4)
 			R_ColorShiftLightingBytes(p, p, qfalse);
+
+		JKX_UP_END( t, tr_upColorShiftNs );
 	}
 
 	while (width > scaled_width || height > scaled_height) {
-		R_MipMap(mip_buffer, mip_buffer, width, height);
+		{
+			JKX_UP_BEGIN( t );
+			R_MipMap(mip_buffer, mip_buffer, width, height);
+			JKX_UP_END( t, tr_upMipNs );
+		}
 
 		width >>= 1;
 		if (width < 1)
@@ -1165,7 +1259,9 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	// texture without mip levels selected a branch that did nothing. World art
 	// is mipmapped and gets r_intensity; interface art is not and does not.
 	if (mipmap && !(image->flags & IMGFLAG_NOLIGHTSCALE)) {
+		JKX_UP_BEGIN( t );
 		R_LightScaleTexture(mip_buffer, scaled_width, scaled_height);
+		JKX_UP_END( t, tr_upLightNs );
 	}
 
 	if (compressed) {
@@ -1176,23 +1272,39 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 			mip_level_size
 		);
 
-		rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
+		{
+			JKX_UP_BEGIN( t );
+			rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
+			JKX_UP_END( t, tr_upCompressNs );
+		}
 
-		Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
+		{
+			JKX_UP_BEGIN( t );
+			Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
+			JKX_UP_END( t, tr_upCopyNs );
+		}
+		tr_upCompressed++;
 	}
 	else {
 		mip_level_size = scaled_width * scaled_height * bytesPerPixel;
 
+		JKX_UP_BEGIN( t );
 		Com_Memcpy(&upload_data->buffer[write_offset], mip_buffer, mip_level_size);
+		JKX_UP_END( t, tr_upCopyNs );
 	}
 
 	write_offset += mip_level_size;
+	tr_upLevels++;
 
 	miplevel = 0;
 
 	if (mipmap) {
 		while (scaled_width > 1 || scaled_height > 1) {
-			R_MipMap(mip_buffer, mip_buffer, scaled_width, scaled_height);
+			{
+				JKX_UP_BEGIN( t );
+				R_MipMap(mip_buffer, mip_buffer, scaled_width, scaled_height);
+				JKX_UP_END( t, tr_upMipNs );
+			}
 
 			scaled_width >>= 1;
 			if (scaled_width < 1)
@@ -1211,17 +1323,26 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 			if (compressed) {
 				mip_level_size = rygCompressedSize(scaled_width, scaled_height);
 
-				rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
+				{
+					JKX_UP_BEGIN( t );
+					rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
+					JKX_UP_END( t, tr_upCompressNs );
+				}
 
+				JKX_UP_BEGIN( t );
 				Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
+				JKX_UP_END( t, tr_upCopyNs );
 			}
 			else {
 				mip_level_size = scaled_width * scaled_height * bytesPerPixel;
 
+				JKX_UP_BEGIN( t );
 				Com_Memcpy(&upload_data->buffer[write_offset], mip_buffer, mip_level_size);
+				JKX_UP_END( t, tr_upCopyNs );
 			}
 
 			write_offset += mip_level_size;
+			tr_upLevels++;
 
 			if (scaled_width == 1 && scaled_height == 1)
 				break;
@@ -1230,6 +1351,9 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 
 	upload_data->buffer_size = write_offset;
 	upload_data->mip_levels = miplevel + 1;
+
+	tr_upCalls++;
+	JKX_UP_END( jkxWhole, tr_upNs );
 }
 
 // A file-static VkCommandBuffer used to sit here, and nothing read it: every

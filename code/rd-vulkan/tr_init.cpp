@@ -2519,6 +2519,7 @@ void RE_EndRegistration( void ) {
 	// pool could do on more than one thread. See the note in tr_image_load.cpp.
 	R_ImageLoadReport();
 	R_RegisterBatchReport();
+	R_ImageUploadCostReport();
 
 	if ( vk_one_shot_count > 0 ) {
 		CL_RefPrintf( PRINT_ALL, "one-shot submits: %i, waited %i ms, worst %i ms in %s\n",

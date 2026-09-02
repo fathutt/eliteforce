@@ -1922,6 +1922,10 @@ void		R_MipMap2( unsigned* const out, unsigned* const in, int inWidth, int inHei
 // image
 void		vk_texture_mode( const char *string, const qboolean init );
 void		R_LoadHDRImage( const char* filename, byte** data, int* width, int* height );
+
+// What happens to a picture AFTER it is decoded - the second half of the load's
+// nine seconds. See the note above vk_generate_image_upload_data.
+void		R_ImageUploadCostReport( void );
 void		vk_destroy_samplers( void );
 VkSampler	vk_find_sampler( const Vk_Sampler_Def *def );
 void		vk_delete_textures( void );
