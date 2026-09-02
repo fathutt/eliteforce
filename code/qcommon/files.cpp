@@ -1418,6 +1418,34 @@ separate file or a ZIP file.
 */
 extern qboolean		com_fullyInitialized;
 
+/*
+AND WHICH KIND OF SEARCH PATH THE MISSES ARE PAID TO - LOAD-06.
+
+653 ms of a 3445 ms load is looking for files that are not there, and the
+negative cache took what it could: 3870 names remembered and only 536 lookups
+answered from them. That ratio is the answer to its own question. Most missing
+names are asked ONCE, so remembering answers cannot help much more; what is left
+is to make a single miss cheap.
+
+A miss is not one thing. A pack search path answers from a hash table and costs
+a hash and a chain walk - microseconds, and already indexed. A DIRECTORY search
+path has no index at all: it builds an OS path and calls fopen, and on Windows
+an fopen that fails is tens of microseconds of NTFS. With basepath, cdpath and
+homepath each contributing a directory per game directory, one missing name is
+several failing opens.
+
+If that is where the 653 ms is, the fix is an index of the loose files per
+directory search path and a miss becomes a hash like it already is for a pack.
+If it is NOT - if the packs' chains are what costs - then that is a different
+change entirely and the index would buy nothing.
+
+So: count both before writing either. The counters below are what say which.
+*/
+int64_t	fs_profLooseNs;
+int		fs_profLooseTries;
+int		fs_profPakWalks;
+int		fs_profPakSteps;
+
 long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean uniqueFILE ) {
 	searchpath_t	*search;
 	char			*netpath;
@@ -1496,7 +1524,9 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 				// look through all the pak file elements
 				pak = search->pack;
 				pakFile = pak->hashTable[hash];
+				fs_profPakWalks++;
 				do {
+					fs_profPakSteps++;
 					// case and separator insensitive comparisons
 					if ( !FS_FilenameCompare( pakFile->name, filename ) ) {
 						// found it!
@@ -1562,7 +1592,14 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 
 				dir = search->dir;
 
-				fsh[*file].handleFiles.file.o = FS_FOpenLoose( dir->path, dir->gamedir, filename, &netpath );
+				{
+					const int64_t looseStart = Sys_Nanoseconds();
+
+					fsh[*file].handleFiles.file.o = FS_FOpenLoose( dir->path, dir->gamedir, filename, &netpath );
+
+					fs_profLooseNs += Sys_Nanoseconds() - looseStart;
+					fs_profLooseTries++;
+				}
 				if ( !fsh[*file].handleFiles.file.o ) {
 					continue;
 				}
@@ -2045,6 +2082,30 @@ void FS_ReadProfileReport( void )
 	Com_Printf( "  %-10s %5i ms\n", "read",     (int)( fs_profReadNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "close",    (int)( fs_profCloseNs / 1000000 ) );
 
+	// AND WHICH KIND OF SEARCH PATH IT WAS PAID TO - LOAD-06. See the note
+	// above fs_profLooseNs: an index over the loose files is only worth writing
+	// if the loose opens are where the time is, and this line is what says so.
+	// The census beside it is what such an index would have to cover.
+	{
+		searchpath_t	*sp;
+		int				packs = 0, dirs = 0;
+
+		for ( sp = fs_searchpaths ; sp ; sp = sp->next ) {
+			if ( sp->pack ) {
+				packs++;
+			} else if ( sp->dir ) {
+				dirs++;
+			}
+		}
+
+		Com_Printf( "  %-10s %i pack(s), %i directory(ies)\n",
+			"paths", packs, dirs );
+		Com_Printf( "  %-10s %i open(s) that reached the disk, %i ms\n",
+			"loose", fs_profLooseTries, (int)( fs_profLooseNs / 1000000 ) );
+		Com_Printf( "  %-10s %i chain(s), %i name compare(s)\n",
+			"in packs", fs_profPakWalks, fs_profPakSteps );
+	}
+
 	// And who the misses belong to. Printed only where there are some, and the
 	// nameless row at the end is a real answer rather than a rounding: a name
 	// with no extension at all is how a shader asks for a texture.
@@ -2068,6 +2129,10 @@ void FS_ReadProfileReport( void )
 
 	fs_profOpenNs = 0;
 	fs_profMissNs = 0;
+	fs_profLooseNs = 0;
+	fs_profLooseTries = 0;
+	fs_profPakWalks = 0;
+	fs_profPakSteps = 0;
 	fs_profAllocNs = 0;
 	fs_profReadNs = 0;
 	fs_profCloseNs = 0;
