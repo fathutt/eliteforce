@@ -538,7 +538,106 @@ void CL_HudPaintMenu( intptr_t handle, qboolean force )
 	HL_PaintIndex( (int)handle - 1 );
 }
 
+/*
+WHICH TRAP SPENDS CG_INIT'S TEN SECONDS.
+
+The load is 14112 ms and 9960 of them are inside VM_Call(CG_INIT). Two guesses
+have already been measured and rejected: the renderer's own share of the whole
+load is nought to one millisecond, and the loading screen's 131 frames cost
+645 ms - six per cent. What is left is the cgame asking the engine for things,
+and it asks through exactly one door.
+
+So the door is timed, per trap number, and the busiest few are printed once when
+CG_INIT returns. Nothing is named in advance: whichever trap it turns out to be,
+the table will say so, and if the answer is "no trap at all" the total will not
+add up to nine seconds and that is an answer too.
+
+The cgame cannot be instrumented from inside - it is a separate shared library
+and reaches the engine only through this function - which is why this is here
+rather than beside the four registration calls it is really about.
+*/
+#define CL_CG_TRAP_SLOTS 256
+
+static int	cl_cgTrapMs[CL_CG_TRAP_SLOTS];
+static int	cl_cgTrapCalls[CL_CG_TRAP_SLOTS];
+static int	cl_cgTrapDepth;
+
+void CL_CgameTrapProfileClear( void )
+{
+	Com_Memset( cl_cgTrapMs, 0, sizeof( cl_cgTrapMs ) );
+	Com_Memset( cl_cgTrapCalls, 0, sizeof( cl_cgTrapCalls ) );
+}
+
+/*
+The busiest traps, and the total. Sorted by time by selection because there are
+256 of them and this runs once.
+
+RECURSION IS NOT COUNTED TWICE. A trap that calls back into the cgame - and
+several do, through the screen update - would otherwise have its children's time
+added to its own and to theirs. Only the outermost call is timed.
+*/
+void CL_CgameTrapProfileReport( int worst )
+{
+	int	i, k, total = 0, calls = 0;
+
+	for ( i = 0; i < CL_CG_TRAP_SLOTS; i++ ) {
+		total += cl_cgTrapMs[i];
+		calls += cl_cgTrapCalls[i];
+	}
+
+	Com_Printf( "cgame traps: %i call(s), %i ms in total\n", calls, total );
+
+	for ( k = 0; k < worst; k++ ) {
+		int best = -1;
+
+		for ( i = 0; i < CL_CG_TRAP_SLOTS; i++ ) {
+			if ( cl_cgTrapMs[i] > 0 && ( best < 0 || cl_cgTrapMs[i] > cl_cgTrapMs[best] ) ) {
+				best = i;
+			}
+		}
+		if ( best < 0 ) {
+			break;
+		}
+		Com_Printf( "  trap %3i: %5i ms over %i call(s)\n",
+			best, cl_cgTrapMs[best], cl_cgTrapCalls[best] );
+		cl_cgTrapMs[best] = -cl_cgTrapMs[best];	// so the next pass skips it
+	}
+
+	for ( i = 0; i < CL_CG_TRAP_SLOTS; i++ ) {
+		if ( cl_cgTrapMs[i] < 0 ) {
+			cl_cgTrapMs[i] = -cl_cgTrapMs[i];
+		}
+	}
+}
+
+static intptr_t CL_CgameSystemCallsInner( intptr_t *args );
+
 intptr_t CL_CgameSystemCalls( intptr_t *args ) {
+	intptr_t	ret;
+	int			started;
+	int			slot;
+
+	if ( cl_cgTrapDepth > 0 ) {
+		return CL_CgameSystemCallsInner( args );
+	}
+
+	slot = (int)args[0];
+	if ( slot < 0 || slot >= CL_CG_TRAP_SLOTS ) {
+		return CL_CgameSystemCallsInner( args );
+	}
+
+	started = Sys_Milliseconds();
+	cl_cgTrapDepth++;
+	ret = CL_CgameSystemCallsInner( args );
+	cl_cgTrapDepth--;
+
+	cl_cgTrapMs[slot] += Sys_Milliseconds() - started;
+	cl_cgTrapCalls[slot]++;
+
+	return ret;
+}
+
+static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 	// Both games number their system calls the same way now, so nothing is
 	// translated on the way in. See the note in cg_public.h.
 	switch( args[0] ) {
@@ -1045,12 +1144,14 @@ void CL_InitCGame( void ) {
 	// to whatever drew before it.
 	cl_loadScreenDraws = 0;
 	cl_loadScreenMs = 0;
+	CL_CgameTrapProfileClear();
 
 	// init for this gamestate
 	VM_Call( CG_INIT, clc.serverCommandSequence );
 
 	Com_Printf( "loading screen: %i frame(s) drawn, %i ms\n",
 		cl_loadScreenDraws, cl_loadScreenMs );
+	CL_CgameTrapProfileReport( 8 );
 
 	// reset any CVAR_CHEAT cvars registered by cgame
 	if ( !cl_connectedToCheatServer )
