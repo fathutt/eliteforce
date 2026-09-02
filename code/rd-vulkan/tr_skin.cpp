@@ -159,7 +159,22 @@ qhandle_t RE_RegisterIndividualSkin( const char *name , qhandle_t hSkin)
 	return hSkin;
 }
 
+// A skin is registered through a wrapper for the same reason a model is: the
+// function below has eight ways out of it, and the measurement wants the count
+// of pictures decoded between the first line and whichever one it leaves by.
+static qhandle_t RE_RegisterSkin_Actual( const char *name );
+
 qhandle_t RE_RegisterSkin( const char *name ) {
+	qhandle_t	h;
+
+	R_RegisterBatchEnter( JKX_REG_SKIN );
+	h = RE_RegisterSkin_Actual( name );
+	R_RegisterBatchLeave();
+
+	return h;
+}
+
+static qhandle_t RE_RegisterSkin_Actual( const char *name ) {
 	qhandle_t	hSkin;
 	skin_t		*skin;
 

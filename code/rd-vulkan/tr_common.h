@@ -81,6 +81,21 @@ extern int tr_imageTexels;
 // Prints the totals and the per-format breakdown, then clears them.
 void R_ImageLoadReport( void );
 
+// And how many pictures ONE registration call decodes - the number that decides
+// whether a batch exists to hand a job pool. See the note in tr_image_load.cpp.
+typedef enum {
+	JKX_REG_MODEL,
+	JKX_REG_SHADER,
+	JKX_REG_SHADER_NOMIP,
+	JKX_REG_SKIN,
+
+	JKX_REG_KINDS
+} jkxRegKind_t;
+
+void R_RegisterBatchEnter( int kind );
+void R_RegisterBatchLeave( void );
+void R_RegisterBatchReport( void );
+
 // Load raw image data from TGA image.
 void LoadTGA( const char *name, byte **pic, int *width, int *height );
 

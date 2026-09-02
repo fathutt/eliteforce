@@ -3210,7 +3210,9 @@ qhandle_t RE_RegisterShader( const char *name )
 		return 0;
 	}
 
+	R_RegisterBatchEnter( JKX_REG_SHADER );
 	sh = R_FindShader(name, lightmaps2d, stylesDefault, qtrue);
+	R_RegisterBatchLeave();
 
 	// we want to return 0 if the shader failed to
 	// load for some reason, but R_FindShader should
@@ -3245,7 +3247,9 @@ qhandle_t RE_RegisterShaderNoMip( const char *name )
 		return 0;
 	}
 
+	R_RegisterBatchEnter( JKX_REG_SHADER_NOMIP );
 	sh = R_FindShader(name, lightmaps2d, stylesDefault, qfalse);
+	R_RegisterBatchLeave();
 
 	// we want to return 0 if the shader failed to
 	// load for some reason, but R_FindShader should

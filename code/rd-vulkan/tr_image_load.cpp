@@ -196,6 +196,116 @@ void R_ImageLoadReport( void )
 	Com_Memset( tr_imageFormatCount, 0, sizeof( tr_imageFormatCount ) );
 }
 
+/*
+HOW MANY PICTURES ONE REGISTRATION CALL DECODES, and it is the question that
+decides the shape of the threading rather than a number for a report.
+
+Three seconds and a half of a nine-second load are seven hundred decodes on one
+thread. To put them on more than one thread, more than one has to be KNOWN AT
+ONCE - and a decoder cannot be handed work that has not been asked for yet. So
+the whole design turns on the width of one registration call:
+
+  if a call typically decodes several pictures, a batch exists where it stands.
+  Register a model, collect the pictures its surfaces name, decode them
+  together. Nothing has to be predicted.
+
+  if a call typically decodes nought or one, there is no batch there at all, and
+  a job pool wired in at that point would spend its time waiting - which is what
+  RG-08 did, and it was worth 0.2%.
+
+Guessing this wrong is expensive in exactly the way this project has already
+paid for twice, so it is counted before anything is written. The bucket widths
+are coarse on purpose: the difference between one and two decides the design,
+and the difference between nine and twelve decides nothing.
+*/
+static const char *tr_regKindName[JKX_REG_KINDS] = {
+	"register model", "register shader", "register shader nomip", "register skin"
+};
+
+// 0, 1, 2, 3, 4, 5-8, 9-16, 17 and over.
+#define	JKX_REG_BUCKETS	8
+
+static int	tr_regHist[JKX_REG_KINDS][JKX_REG_BUCKETS];
+static int	tr_regCalls[JKX_REG_KINDS];
+static int	tr_regImages[JKX_REG_KINDS];
+
+// Only the OUTERMOST call is measured. A model registers the shaders of its
+// surfaces and a shader loads the pictures of its stages, so the calls nest;
+// counting each level separately would charge the same picture to two of them
+// and make the totals larger than the seven hundred that exist.
+static int	tr_regDepth;
+static int	tr_regKind;
+static int	tr_regStart;
+
+static int R_RegBucket( int n )
+{
+	if ( n < 5 ) {
+		return n;
+	}
+	if ( n < 9 ) {
+		return 5;
+	}
+	if ( n < 17 ) {
+		return 6;
+	}
+	return 7;
+}
+
+void R_RegisterBatchEnter( int kind )
+{
+	if ( tr_regDepth == 0 ) {
+		tr_regKind = kind;
+		tr_regStart = tr_imageLoads;
+	}
+	tr_regDepth++;
+}
+
+void R_RegisterBatchLeave( void )
+{
+	if ( tr_regDepth <= 0 ) {
+		return;
+	}
+
+	tr_regDepth--;
+
+	if ( tr_regDepth == 0 ) {
+		const int	n = tr_imageLoads - tr_regStart;
+
+		tr_regCalls[tr_regKind]++;
+		tr_regImages[tr_regKind] += n;
+		tr_regHist[tr_regKind][R_RegBucket( n )]++;
+	}
+}
+
+static const char *tr_regBucketName[JKX_REG_BUCKETS] = {
+	"0", "1", "2", "3", "4", "5-8", "9-16", "17+"
+};
+
+void R_RegisterBatchReport( void )
+{
+	int	kind, b;
+
+	for ( kind = 0; kind < JKX_REG_KINDS; kind++ ) {
+		if ( tr_regCalls[kind] == 0 ) {
+			continue;
+		}
+
+		CL_RefPrintf( PRINT_ALL, "%s: %i call(s), %i picture(s) decoded\n",
+			tr_regKindName[kind], tr_regCalls[kind], tr_regImages[kind] );
+
+		for ( b = 0; b < JKX_REG_BUCKETS; b++ ) {
+			if ( tr_regHist[kind][b] > 0 ) {
+				CL_RefPrintf( PRINT_ALL, "    %-5s picture(s): %i call(s)\n",
+					tr_regBucketName[b], tr_regHist[kind][b] );
+			}
+		}
+	}
+
+	Com_Memset( tr_regHist, 0, sizeof( tr_regHist ) );
+	Com_Memset( tr_regCalls, 0, sizeof( tr_regCalls ) );
+	Com_Memset( tr_regImages, 0, sizeof( tr_regImages ) );
+}
+
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 {
 	const int	started = Sys_Milliseconds();
