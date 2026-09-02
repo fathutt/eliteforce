@@ -3682,7 +3682,94 @@ static inline const int *R_FindLightmaps( const int *lightmapIndexes )
 	return lightmapIndexes;
 }
 
+/*
+WHAT FINDING A SHADER COSTS, AND WHICH HALF OF IT IS PICTURES - LOAD-05.
+
+The load has resolved to two things and this is one of them. Reading a retail
+map: R_LoadSurfaces is 720 of the world map's 755 ms, the shader lookup inside
+it is 632, and only 189 of THOSE are decoding pictures. So there are four
+hundred and forty milliseconds in this function that are not the decoder and not
+the geometry, and until this commit nothing said what they were.
+
+The same function answers register shader and register shader nomip - 436 ms and
+139 ms of the cgame's traps - so the counters live here rather than in the BSP
+reader, and cover every caller instead of one.
+
+FOUR THINGS HAPPEN HERE and they have four different answers:
+
+  the cache        a hash of the name and a walk of one bucket. If this is the
+                   number, the hash is bad or the bucket lists are long.
+  the text         FindShaderInShaderText, which locates the material's source
+                   among everything the .shader files define.
+  the parse        ParseShader, reading that text into stages.
+  finishing        FinishShader: collapsing stages, working out the sort order,
+                   and whatever the Vulkan backend does per material.
+
+Pictures are counted separately and subtracted from nothing: R_FindImageFile is
+reached from inside the parse, so "pictures" overlaps "parse" on purpose, and
+the report says so.
+
+Nanoseconds. A shader is under a millisecond and the question is what four
+hundred of them are made of.
+*/
+static int64_t	tr_shFindNs;
+static int64_t	tr_shTextNs;
+static int64_t	tr_shParseNs;
+static int64_t	tr_shFinishNs;
+static int64_t	tr_shPicturesNs;
+static int		tr_shCalls;
+static int		tr_shCacheHits;
+static int		tr_shFromText;
+static int		tr_shFromImage;
+
+void R_ShaderCostReport( void )
+{
+	if ( tr_shCalls <= 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL, "find shader: %i call(s), %i ms; %i from the cache, "
+		"%i from material text, %i from a picture alone\n",
+		tr_shCalls, (int)( tr_shFindNs / 1000000 ),
+		tr_shCacheHits, tr_shFromText, tr_shFromImage );
+
+	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finding text", (int)( tr_shTextNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "parsing",      (int)( tr_shParseNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finishing",    (int)( tr_shFinishNs / 1000000 ) );
+
+	// Inside the parse rather than beside it, and said so, because a reader who
+	// adds these four together and compares them to the total deserves to know
+	// which one is nested.
+	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms  (inside the parse)\n", "pictures",
+		(int)( tr_shPicturesNs / 1000000 ) );
+
+	tr_shFindNs = 0;
+	tr_shTextNs = 0;
+	tr_shParseNs = 0;
+	tr_shFinishNs = 0;
+	tr_shPicturesNs = 0;
+	tr_shCalls = 0;
+	tr_shCacheHits = 0;
+	tr_shFromText = 0;
+	tr_shFromImage = 0;
+}
+
+static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage );
+
 shader_t *R_FindShader( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage )
+{
+	const int64_t	started = Sys_Nanoseconds();
+	const int64_t	pictures = tr_imageLoadNs;
+	shader_t		*sh = R_FindShaderInner( name, lightmapIndexes, styles, mipRawImage );
+
+	tr_shFindNs += Sys_Nanoseconds() - started;
+	tr_shPicturesNs += tr_imageLoadNs - pictures;
+	tr_shCalls++;
+
+	return sh;
+}
+
+static shader_t *R_FindShaderInner( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage )
 {
 	char		strippedName[MAX_QPATH];
 	int			hash;
@@ -3718,6 +3805,7 @@ shader_t *R_FindShader( const char *name, const int *lightmapIndexes, const byte
 		// with that same strippedName a new default shader is created.
 		if (IsShader(sh, strippedName, lightmapIndexes, styles))
 		{
+			tr_shCacheHits++;
 			return sh;
 		}
 
@@ -3730,9 +3818,14 @@ shader_t *R_FindShader( const char *name, const int *lightmapIndexes, const byte
 	//
 	// attempt to define shader from an explicit parameter file
 	//
-	shaderText = FindShaderInShaderText(strippedName);
-	
+	{
+		const int64_t	t = Sys_Nanoseconds();
+		shaderText = FindShaderInShaderText(strippedName);
+		tr_shTextNs += Sys_Nanoseconds() - t;
+	}
+
 	if (shaderText) {
+		tr_shFromText++;
 		// The list of everything the material files actually define, which is
 		// otherwise only obtainable by reading every .shader by hand.
 		if ( r_printShaders->integer ) {
@@ -3740,11 +3833,20 @@ shader_t *R_FindShader( const char *name, const int *lightmapIndexes, const byte
 		}
 		//vk_debug("shader [%s] pre load\n", strippedName);
 
-		if (!ParseShader(&shaderText)) {
-			// had errors, so use default shader
-			setDefaultShader();
+		{
+			const int64_t	t = Sys_Nanoseconds();
+			if (!ParseShader(&shaderText)) {
+				// had errors, so use default shader
+				setDefaultShader();
+			}
+			tr_shParseNs += Sys_Nanoseconds() - t;
 		}
-		sh = FinishShader();
+
+		{
+			const int64_t	t = Sys_Nanoseconds();
+			sh = FinishShader();
+			tr_shFinishNs += Sys_Nanoseconds() - t;
+		}
 
 		//vk_debug("shader [%s] post load\n", strippedName);
 		return sh;
@@ -3769,6 +3871,7 @@ shader_t *R_FindShader( const char *name, const int *lightmapIndexes, const byte
 			flags |= IMGFLAG_CLAMPTOEDGE;
 		}
 
+		tr_shFromImage++;
 		image = R_FindImageFile(strippedName, flags, 0 );
 		if (!image) {
 			vk_debug("shader [%s] image [%s] not found, fallback to default shader\n", name, strippedName);

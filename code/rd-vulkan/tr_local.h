@@ -2676,6 +2676,10 @@ qhandle_t	RE_RegisterShaderNoMip( const char *name );
 const char	*RE_ShaderNameFromIndex(int index);
 
 shader_t	*R_FindShader( const char *name, const int *lightmapIndexes, const byte *styles, qboolean mipRawImage );
+
+// What finding a shader costs, and which half of it is pictures - LOAD-05.
+// See the note above R_FindShader.
+void		R_ShaderCostReport( void );
 shader_t	*R_GetShaderByHandle( qhandle_t hShader );
 qboolean	R_GetShaderImageSize( qhandle_t hShader, int *width, int *height );
 shader_t	*R_FindShaderByName( const char *name );

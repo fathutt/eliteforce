@@ -2521,6 +2521,7 @@ void RE_EndRegistration( void ) {
 	R_RegisterBatchReport();
 	R_ImageUploadCostReport();
 	R_WorldLoadReport();
+	R_ShaderCostReport();
 	FS_ReadProfileReport();
 
 	if ( vk_one_shot_count > 0 ) {

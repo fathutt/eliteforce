@@ -1154,7 +1154,12 @@ made of; a nested timer added to the total would make the remainder negative and
 the whole table a lie. The convention is one string comparison and it is stated
 here rather than inferred from which names happen to look nested.
 */
-#define	JKX_BSP_PHASES	24
+// Thirty-two, and it was twenty-four. The second level of the split filled the
+// table and the twenty-fifth phase was refused - which the report said out loud,
+// "1 phase(s) did not fit in the table", because a limit that drops something
+// silently is how a piece of the load becomes invisible and is read as free.
+// That line is the whole reason the counter exists.
+#define	JKX_BSP_PHASES	32
 
 static const char	*tr_bspPhaseName[JKX_BSP_PHASES];
 static int64_t		tr_bspPhaseNs[JKX_BSP_PHASES];
