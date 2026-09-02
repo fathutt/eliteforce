@@ -56,6 +56,32 @@ build-run-measure cycles and produced no commit. After the third, the honest mov
 is a document that says what has been eliminated - the next session starts from
 there instead of from nothing, and it costs a fiftieth as much.
 
+## A retail measurement needs the retail files on a LINUX disk
+
+**Measured 2 September: the same load, the same binary, the same map, is 9635 ms
+with the assets linked from `/mnt/c` and 4060 ms with them copied into the WSL
+filesystem.** Everything measured the first way is wrong by a factor of two and
+a third, and wrong unevenly - the parts that touch files grow and the parts that
+do not stay still, so the SHAPE of the profile is wrong too, not just the total.
+
+Every `loadcost*.sh` and `retail*.sh` links the assets in with
+
+```
+cp -rsf /mnt/c/Users/ofits/Downloads/jkx/retail/jka/GameData/base/assets0/. "$RUN/base/"
+```
+
+and `-s` makes SYMBOLIC links whose targets are on the Windows disk. Every open,
+read and close the engine makes then crosses WSL's 9p bridge: 2.7 ms to open one
+file and 0.7 ms to close it, against 45 microseconds for the whole read on ext4.
+
+What that cost, before it was noticed: a day spent on "picture decoding is 37% of
+the load and has to go on threads". It is 20%, and most of the 37% was the
+bridge. Three separate designs were reasoned about on top of the wrong number.
+
+**So: copy once into `/root/jkxretail`, link from there.** `loadcost12.sh` does
+it and keeps the copy - 1.8 GB, and it checks free space first. A timing run
+against `/mnt/c` is not a measurement of this engine.
+
 ## Disk
 
 **Free space on C: must not go below 70 GB.** Check before writing something
