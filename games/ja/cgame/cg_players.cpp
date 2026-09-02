@@ -4801,9 +4801,23 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 		}
 		else
 		{
-			// The stencil condition that used to be here is gone with the
-			// technique; what is left is what this branch actually needs.
-			if (cg_renderToTextureFX.integer && cgs.glconfig.stencilBits >= 4)
+			// AND THE STENCIL CONDITION IS GONE TOO, which is the rest of the
+			// same sentence - SHD-13.
+			//
+			// The refractive cloak needs a render-to-texture pass and nothing
+			// else; it has never touched a stencil buffer. What stencilBits >= 4
+			// meant in 2003 was "the stencil buffer exists AND the shadow
+			// volumes are not using it", because those two techniques could not
+			// share it. There are no shadow volumes here - this renderer sets
+			// stencilTestEnable to VK_FALSE everywhere and says so - so the
+			// question the condition was asking has no subject left.
+			//
+			// Leaving it in would have made a cosmetic setting depend on whether
+			// a buffer nobody reads happens to be allocated, which is exactly
+			// what it now costs to remove that buffer: with this line as it was,
+			// r_stencilbits 0 downgraded every cloaked character to the flat
+			// cloakedShader for no reason a player could ever discover.
+			if (cg_renderToTextureFX.integer)
 			{
 				cgi_R_SetRefractProp(1.0f, 0.0f, qfalse, qfalse); //don't need to do this every frame.. but..
 				ent->customShader = 2; //crazy "refractive" shader
@@ -4811,7 +4825,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 				ent->customShader = 0;
 			}
 			else
-			{ //stencil buffer's in use, sorry
+			{ // render-to-texture is off, so the flat cloak it is
 				ent->renderfx = 0;//&= ~(RF_RGB_TINT|RF_ALPHA_FADE);
 				ent->shaderRGBA[0] = ent->shaderRGBA[1] = ent->shaderRGBA[2] = ent->shaderRGBA[3] = 255;
 				ent->customShader = cgs.media.cloakedShader;

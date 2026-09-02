@@ -940,7 +940,26 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	Cvar_CheckRange( r_displayRefresh, 0, 240, qtrue );
 
 	// Window render surface cvars
-	r_stencilbits		= Cvar_Get( "r_stencilbits",		"8",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
+	// NOUGHT, AND THAT IS SHD-13.
+	//
+	// This renderer has no reader for a stencil buffer. fill_depth_stencil_state
+	// sets stencilTestEnable to VK_FALSE for every pipeline it builds and says
+	// so in as many words: the one technique that used the buffer was shadow
+	// volumes, and they went with the OpenGL renderer.
+	//
+	// What eight was still buying: a depth attachment created as D24_UNORM_S8
+	// rather than X8_D24, a VK_IMAGE_ASPECT_STENCIL_BIT on every transition of
+	// it, a stencil clear at the top of the frame and a stencil store at the
+	// bottom. No pixels, no memory - a packed 24-bit depth is four bytes either
+	// way - just work done on an aspect nobody reads.
+	//
+	// It is a cvar and not a deletion because a stencil is how several ordinary
+	// techniques are done (portals, decals, outlines), and the day one of them
+	// arrives the buffer should come back by setting this rather than by
+	// re-deriving why it went. Every branch that reads glConfig.stencilBits is
+	// already written for nought - see get_depth_format, vk_attachments and
+	// vk_frame - and this is the first build in which any of them runs.
+	r_stencilbits		= Cvar_Get( "r_stencilbits",		"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"stencil bits asked for; non-zero makes the depth attachment carry stencil" );
 	r_depthbits			= Cvar_Get( "r_depthbits",			"0",		CVAR_ARCHIVE_ND|CVAR_LATCH ,
 		"depth buffer bits: 16 asks for D16, anything else gives D24" );
