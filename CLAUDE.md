@@ -46,6 +46,17 @@ the sandbox on a day when the bridge was working the whole time. The rule at the
 top of this file says a SWEEP goes there; so does anything that is going to be
 run more than twice.
 
+**MORE THAN ONE LANE GOES ON THE USER'S MACHINE.** Added 2 September, in his
+words: "если прогнать нужно больше одной полосы, то гонять только на моей
+машине." One lane in the sandbox is fine - it is the fastest way to check one
+thing. Two is already the wrong machine.
+
+The day this was written: a mutation run of three `smokeconfig` lanes took
+fifteen minutes of waiting in the sandbox, and the same three are about two
+minutes on twenty-four cores. The bridge was up the whole time. There is nothing
+to weigh up here - a bundle and one `wsl` call is less work than the waiting it
+replaces.
+
 **Bounds are checked offline, against frames already on disk.** Eight bounds were
 proved to bite in one command with no engine run at all, after a day of proving
 them one lane at a time. If the question is "can this check fail", the answer is
