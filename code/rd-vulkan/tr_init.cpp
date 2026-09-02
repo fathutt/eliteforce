@@ -2517,15 +2517,7 @@ void RE_EndRegistration( void ) {
 	// the decision to replace it should be made on the count.
 	// AND WHAT DECODING THE PICTURES COST, which is the part of a load a job
 	// pool could do on more than one thread. See the note in tr_image_load.cpp.
-	if ( tr_imageLoads > 0 ) {
-		CL_RefPrintf( PRINT_ALL, "image decode: %i file(s), %i ms, %i.%01i Mtexel(s)\n",
-			tr_imageLoads, tr_imageLoadMs,
-			tr_imageTexels / 1048576, ( ( tr_imageTexels % 1048576 ) * 10 ) / 1048576 );
-
-		tr_imageLoads = 0;
-		tr_imageLoadMs = 0;
-		tr_imageTexels = 0;
-	}
+	R_ImageLoadReport();
 
 	if ( vk_one_shot_count > 0 ) {
 		CL_RefPrintf( PRINT_ALL, "one-shot submits: %i, waited %i ms, worst %i ms in %s\n",

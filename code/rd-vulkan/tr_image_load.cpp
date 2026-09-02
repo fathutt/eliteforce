@@ -125,16 +125,84 @@ int	tr_imageTexels;
 
 static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height );
 
+/*
+AND WHICH FORMAT, because "parallelise the decoding" is a different piece of work
+from "one decoder is slow".
+
+708 files in 3658 ms is 5.2 ms each: slow for a Targa, ordinary for a PNG. Which
+of the two the time belongs to decides whether the answer is a thread pool or one
+decoder, and it is an array and a switch away.
+
+Keyed on the name the caller asked for rather than on which loader answered.
+R_LoadImageInner falls back through all of them when the extension is missing or
+wrong, so the loader that succeeds is not always the one the name names - and
+what a person can act on is "the PNGs cost this much", said by name.
+*/
+static int	tr_imageFormatMs[JKX_IMG_FORMATS];
+static int	tr_imageFormatCount[JKX_IMG_FORMATS];
+
+static const char *tr_imageFormatName[JKX_IMG_FORMATS] = {
+	"tga", "jpg", "png", "other"
+};
+
+static int R_ImageFormatSlot( const char *name )
+{
+	const char *ext = COM_GetExtension( name );
+
+	if ( !Q_stricmp( ext, "tga" ) ) {
+		return JKX_IMG_TGA;
+	}
+	if ( !Q_stricmp( ext, "jpg" ) || !Q_stricmp( ext, "jpeg" ) ) {
+		return JKX_IMG_JPG;
+	}
+	if ( !Q_stricmp( ext, "png" ) ) {
+		return JKX_IMG_PNG;
+	}
+	return JKX_IMG_OTHER;
+}
+
+void R_ImageLoadReport( void )
+{
+	int	i;
+
+	if ( tr_imageLoads <= 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL, "image decode: %i file(s), %i ms, %i.%01i Mtexel(s)\n",
+		tr_imageLoads, tr_imageLoadMs,
+		tr_imageTexels / 1048576, ( ( tr_imageTexels % 1048576 ) * 10 ) / 1048576 );
+
+	for ( i = 0; i < JKX_IMG_FORMATS; i++ ) {
+		if ( tr_imageFormatCount[i] > 0 || tr_imageFormatMs[i] > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s)\n",
+				tr_imageFormatName[i], tr_imageFormatMs[i], tr_imageFormatCount[i] );
+		}
+	}
+
+	tr_imageLoads = 0;
+	tr_imageLoadMs = 0;
+	tr_imageTexels = 0;
+	Com_Memset( tr_imageFormatMs, 0, sizeof( tr_imageFormatMs ) );
+	Com_Memset( tr_imageFormatCount, 0, sizeof( tr_imageFormatCount ) );
+}
+
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 {
-	const int started = Sys_Milliseconds();
+	const int	started = Sys_Milliseconds();
+	const int	slot = R_ImageFormatSlot( shortname );
+	int			took;
 
 	R_LoadImageInner( shortname, pic, width, height );
 
-	tr_imageLoadMs += Sys_Milliseconds() - started;
+	took = Sys_Milliseconds() - started;
+	tr_imageLoadMs += took;
+	tr_imageFormatMs[slot] += took;
+
 	if ( *pic ) {
 		tr_imageLoads++;
 		tr_imageTexels += *width * *height;
+		tr_imageFormatCount[slot]++;
 	}
 }
 

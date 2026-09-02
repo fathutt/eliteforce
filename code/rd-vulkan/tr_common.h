@@ -64,11 +64,22 @@ qboolean R_ImageLoader_Add( const char *extension, ImageLoaderFn imageLoader );
 // Load an image from file.
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height );
 
-// What decoding the pictures cost. See the note in tr_image_load.cpp; read and
-// cleared by the client around CG_INIT.
+// What decoding the pictures cost. See the note in tr_image_load.cpp.
+typedef enum {
+	JKX_IMG_TGA,
+	JKX_IMG_JPG,
+	JKX_IMG_PNG,
+	JKX_IMG_OTHER,
+
+	JKX_IMG_FORMATS
+} jkxImageFormat_t;
+
 extern int tr_imageLoads;
 extern int tr_imageLoadMs;
 extern int tr_imageTexels;
+
+// Prints the totals and the per-format breakdown, then clears them.
+void R_ImageLoadReport( void );
 
 // Load raw image data from TGA image.
 void LoadTGA( const char *name, byte **pic, int *width, int *height );
