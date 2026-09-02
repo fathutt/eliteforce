@@ -1926,6 +1926,10 @@ void		R_LoadHDRImage( const char* filename, byte** data, int* width, int* height
 // What happens to a picture AFTER it is decoded - the second half of the load's
 // nine seconds. See the note above vk_generate_image_upload_data.
 void		R_ImageUploadCostReport( void );
+
+// And where the one call to load the world map goes - LOAD-05. See the note
+// above RE_LoadWorldMap_Actual.
+void		R_WorldLoadReport( void );
 void		vk_destroy_samplers( void );
 VkSampler	vk_find_sampler( const Vk_Sampler_Def *def );
 void		vk_delete_textures( void );

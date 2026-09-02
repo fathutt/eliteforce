@@ -3826,8 +3826,117 @@ RE_LoadWorldMap
 Called directly from cgame
 =================
 */
+/*
+WHERE THE 801 MS OF "load world map" GO - LOAD-05.
+
+On a clean bench a retail load is 3720 ms and this one trap is 801 of them, in a
+SINGLE call - the second largest item after the pictures, and the largest that
+has never been looked at. Subtract the loading screen's software rasteriser and
+it is a quarter of what a player actually waits for.
+
+WHY A SPLIT COMES FIRST, AND NOT A DESIGN. Twice on 2 September a number here was
+designed against and turned out to be something else: the retail assets were on
+the far side of a 9p bridge, which inflated everything that touched a file by a
+factor of two and a third, and the loading screen's 603 ms turned out to be 596
+of software rasterising and 5 of our own drawing. Both were found by splitting a
+number in two, which costs two calls to a clock, and both would otherwise have
+been a day of work against the wrong thing.
+
+There are a dozen things in this function and no reason to believe any
+particular one. R_LoadShaders registers shaders and therefore loads pictures;
+R_LoadLightmaps loads more; R_LoadSurfaces tessellates every curve;
+R_BuildWorldVBO walks every surface twice and computes tangents. Any of those
+could be the whole number and the rest noise.
+
+Named by hand rather than by macro cleverness, so that what is timed is visible
+where it is timed. Phases accumulate rather than replace, because the same phase
+runs once per sub-BSP on a map with more than one.
+*/
+#define	JKX_BSP_PHASES	24
+
+static const char	*tr_bspPhaseName[JKX_BSP_PHASES];
+static int64_t		tr_bspPhaseNs[JKX_BSP_PHASES];
+static int			tr_bspPhaseCount;
+static int			tr_bspPhaseLost;
+static int64_t		tr_bspWholeNs;
+
+static void R_BspPhase( const char *name, int64_t ns )
+{
+	int	i;
+
+	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
+		if ( !strcmp( tr_bspPhaseName[i], name ) ) {
+			tr_bspPhaseNs[i] += ns;
+			return;
+		}
+	}
+
+	// A limit that is handled and counted rather than silent. A phase that did
+	// not fit would otherwise vanish from the breakdown and be read as "that
+	// part is free".
+	if ( tr_bspPhaseCount >= JKX_BSP_PHASES ) {
+		tr_bspPhaseLost++;
+		return;
+	}
+
+	tr_bspPhaseName[tr_bspPhaseCount] = name;
+	tr_bspPhaseNs[tr_bspPhaseCount] = ns;
+	tr_bspPhaseCount++;
+}
+
+// The call, timed, in one place so that adding a phase is one line and cannot
+// be half done - a timer started and not stopped would charge the rest of the
+// function to it.
+#define	JKX_BSP_TIME( name, call ) \
+	do { \
+		const int64_t jkxT = Sys_Nanoseconds(); \
+		call; \
+		R_BspPhase( name, Sys_Nanoseconds() - jkxT ); \
+	} while ( 0 )
+
+void R_WorldLoadReport( void )
+{
+	int		i;
+	int64_t	named = 0;
+
+	if ( tr_bspPhaseCount == 0 ) {
+		return;
+	}
+
+	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
+		named += tr_bspPhaseNs[i];
+	}
+
+	CL_RefPrintf( PRINT_ALL, "world map: %i ms in %i phase(s)\n",
+		(int)( tr_bspWholeNs / 1000000 ), tr_bspPhaseCount );
+
+	for ( i = 0; i < tr_bspPhaseCount; i++ ) {
+		if ( tr_bspPhaseNs[i] / 1000000 > 0 ) {
+			CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n",
+				tr_bspPhaseName[i], (int)( tr_bspPhaseNs[i] / 1000000 ) );
+		}
+	}
+
+	// What the phases do NOT account for, said out loud. A breakdown whose
+	// parts do not add up to the whole is a breakdown with something hiding in
+	// it, and the only way to see that is to print the difference.
+	CL_RefPrintf( PRINT_ALL, "  %-22s %5i ms\n", "(everything else)",
+		(int)( ( tr_bspWholeNs - named ) / 1000000 ) );
+
+	if ( tr_bspPhaseLost > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %i phase(s) did not fit in the table\n",
+			tr_bspPhaseLost );
+	}
+
+	Com_Memset( tr_bspPhaseNs, 0, sizeof( tr_bspPhaseNs ) );
+	tr_bspPhaseCount = 0;
+	tr_bspPhaseLost = 0;
+	tr_bspWholeNs = 0;
+}
+
 void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 {
+	const int64_t	jkxWhole = Sys_Nanoseconds();
 	dheader_t	*header;
 	byte		*buffer;
 	byte		*startMarker;
@@ -3868,7 +3977,8 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	{
 		// still needs loading...
 		//
-		bufferLen = FS_ReadFile( name, (void **)&buffer );
+		JKX_BSP_TIME( "reading the file",
+			bufferLen = FS_ReadFile( name, (void **)&buffer ) );
 		if ( !buffer ) {
 			Com_Error (ERR_DROP, "RE_LoadWorldMap: %s not found", name);
 		}
@@ -3932,34 +4042,34 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	}
 
 	// load into heap
-	R_LoadShaders( &header->lumps[LUMP_SHADERS], worldData );
-	R_LoadLightmaps( worldData, &header->lumps[LUMP_LIGHTMAPS], &header->lumps[LUMP_SURFACES] );
-	R_LoadPlanes (&header->lumps[LUMP_PLANES], worldData);
-	R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES], worldData, index );
-	R_LoadSurfaces( &header->lumps[LUMP_SURFACES], &header->lumps[LUMP_DRAWVERTS], &header->lumps[LUMP_DRAWINDEXES], worldData, index );
-	R_LoadMarksurfaces (&header->lumps[LUMP_LEAFSURFACES], worldData);
-	R_LoadNodesAndLeafs (&header->lumps[LUMP_NODES], &header->lumps[LUMP_LEAFS], worldData);
-	R_LoadSubmodels (&header->lumps[LUMP_MODELS], worldData, index);
-	R_LoadVisibility( &header->lumps[LUMP_VISIBILITY], worldData );
+	JKX_BSP_TIME( "shaders",       R_LoadShaders( &header->lumps[LUMP_SHADERS], worldData ) );
+	JKX_BSP_TIME( "lightmaps",     R_LoadLightmaps( worldData, &header->lumps[LUMP_LIGHTMAPS], &header->lumps[LUMP_SURFACES] ) );
+	JKX_BSP_TIME( "planes",        R_LoadPlanes (&header->lumps[LUMP_PLANES], worldData) );
+	JKX_BSP_TIME( "fogs",          R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES], worldData, index ) );
+	JKX_BSP_TIME( "surfaces",      R_LoadSurfaces( &header->lumps[LUMP_SURFACES], &header->lumps[LUMP_DRAWVERTS], &header->lumps[LUMP_DRAWINDEXES], worldData, index ) );
+	JKX_BSP_TIME( "marksurfaces",  R_LoadMarksurfaces (&header->lumps[LUMP_LEAFSURFACES], worldData) );
+	JKX_BSP_TIME( "nodes and leafs", R_LoadNodesAndLeafs (&header->lumps[LUMP_NODES], &header->lumps[LUMP_LEAFS], worldData) );
+	JKX_BSP_TIME( "submodels",     R_LoadSubmodels (&header->lumps[LUMP_MODELS], worldData, index) );
+	JKX_BSP_TIME( "visibility",    R_LoadVisibility( &header->lumps[LUMP_VISIBILITY], worldData ) );
 
 	worldData.dataSize = (byte *)R_Hunk_Alloc(0, h_low) - startMarker;
 
 	if (!index)
 	{
-		R_LoadEntities( &header->lumps[LUMP_ENTITIES], worldData );
-		R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID], worldData );
-		R_LoadLightGridArray( &header->lumps[LUMP_LIGHTARRAY], worldData );
-		R_CreateLightGridImage( worldData );
+		JKX_BSP_TIME( "entities",       R_LoadEntities( &header->lumps[LUMP_ENTITIES], worldData ) );
+		JKX_BSP_TIME( "light grid",     R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID], worldData ) );
+		JKX_BSP_TIME( "light grid array", R_LoadLightGridArray( &header->lumps[LUMP_LIGHTARRAY], worldData ) );
+		JKX_BSP_TIME( "light grid image", R_CreateLightGridImage( worldData ) );
 
 #ifdef USE_VK_PBR
-		vk_generate_light_directions( worldData );
+		JKX_BSP_TIME( "light directions", vk_generate_light_directions( worldData ) );
 
 	#ifdef VK_CUBEMAP
 		// load cubemaps
 		if ( r_cubeMapping->integer )
 		{
 			// Try loading an env.json file first
-			R_LoadEnvironmentJson( worldData.baseName );
+			JKX_BSP_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
 
 			const int numCubemapEntities = 5;
 			const char *cubemapEntities[numCubemapEntities] =
@@ -3981,7 +4091,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 			}
 
 		if ( tr.numCubemaps )
-			R_AssignCubemapsToWorldSurfaces( worldData );
+			JKX_BSP_TIME( "cubemaps", R_AssignCubemapsToWorldSurfaces( worldData ) );
 
 		}
 	#endif
@@ -3994,11 +4104,11 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	}
 
 #ifdef USE_VBO
-	R_BuildWorldVBO(s_worldData.surfaces, s_worldData.numsurfaces);
+	JKX_BSP_TIME( "world VBO", R_BuildWorldVBO(s_worldData.surfaces, s_worldData.numsurfaces) );
 #endif
 
 #ifdef USE_VBO_SS
-	R_BuildSurfaceSpritesVBO( worldData, index );
+	JKX_BSP_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
 #endif
 
 	if (R_CachedMapImage())
@@ -4009,6 +4119,8 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	{
 		FS_FreeFile( buffer );
 	}
+
+	tr_bspWholeNs += Sys_Nanoseconds() - jkxWhole;
 }
 
 void R_ReportFakeLightVolumes( void );
