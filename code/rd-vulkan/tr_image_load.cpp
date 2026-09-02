@@ -145,6 +145,15 @@ static const char *tr_imageFormatName[JKX_IMG_FORMATS] = {
 	"tga", "jpg", "png", "other"
 };
 
+// Which loader actually answered, set by R_LoadImageInner.
+//
+// The requested name is not the answer: 667 of 708 files on a retail load come
+// in WITHOUT an extension, because that is how a shader names a texture, and the
+// loader list is walked until one of them succeeds. So the first breakdown said
+// "other 3426 ms over 667 file(s)" - true, and useless. This is the same number
+// keyed on the format that did the work.
+static int	tr_imageAnsweredBy;
+
 static int R_ImageFormatSlot( const char *name )
 {
 	const char *ext = COM_GetExtension( name );
@@ -190,10 +199,14 @@ void R_ImageLoadReport( void )
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 {
 	const int	started = Sys_Milliseconds();
-	const int	slot = R_ImageFormatSlot( shortname );
-	int			took;
+	int			took, slot;
 
 	R_LoadImageInner( shortname, pic, width, height );
+
+	// The loader that ANSWERED, not the extension that was asked for. A miss
+	// keeps the requested name's slot, which is what makes a file nobody could
+	// load land in "other" rather than being charged to a format at random.
+	slot = *pic ? tr_imageAnsweredBy : R_ImageFormatSlot( shortname );
 
 	took = Sys_Milliseconds() - started;
 	tr_imageLoadMs += took;
@@ -210,6 +223,7 @@ static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int
 	*pic = NULL;
 	*width = 0;
 	*height = 0;
+	tr_imageAnsweredBy = JKX_IMG_OTHER;
 
 	// Try loading the image with the original extension (if possible).
 	const char *extension = COM_GetExtension (shortname);
@@ -219,6 +233,7 @@ static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int
 		imageLoader->loader (shortname, pic, width, height);
 		if ( *pic )
 		{
+			tr_imageAnsweredBy = R_ImageFormatSlot( shortname );
 			return;
 		}
 	}
@@ -239,6 +254,7 @@ static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int
 		tryLoader->loader (name, pic, width, height);
 		if ( *pic )
 		{
+			tr_imageAnsweredBy = R_ImageFormatSlot( name );
 			return;
 		}
 	}
