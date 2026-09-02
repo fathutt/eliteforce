@@ -1907,10 +1907,75 @@ Filename are relative to the quake search path
 a null buffer will just return the file length without loading
 ============
 */
+/*
+WHERE THE TIME IN A FILE READ ACTUALLY GOES - LOAD-01.
+
+Measured 2 September on a retail load: the renderer's picture loading is 3542 ms
+and 2810 of them are in this function. 52.5 megabytes in 2810 ms is nineteen
+megabytes a second, with every one of those files already in the operating
+system's cache - so it is not the disk, and 52 megabytes of inflate is about
+half a second, so it is not mostly the decompression either.
+
+That number was found by accident. The renderer's counter said "the decode costs
+3542 ms" and the decode is a fifth of it; the rest was hidden inside a call that
+looked like a detail. Which is the whole reason this breakdown exists rather
+than another guess: there are four things in the function below and no reason
+to believe any particular one of them.
+
+  the search        FS_FOpenFileRead walks the search paths. It is hashed, but
+                    667 of the renderer's 708 names arrive WITHOUT an extension
+                    - that is how a shader names a texture - and are tried once
+                    per loader, so two of every three searches find nothing.
+  the allocation    Z_Malloc on the tagged heap, once per file, plus Z_Label.
+  the read          unzOpenCurrentFile and the inflate.
+  the close         and whatever unzip does on the way out.
+
+Nanoseconds, because a single read is under a millisecond and this is exactly
+the arithmetic that made the renderer's own number misleading.
+*/
+int64_t	fs_profOpenNs;
+int64_t	fs_profMissNs;
+int64_t	fs_profAllocNs;
+int64_t	fs_profReadNs;
+int64_t	fs_profCloseNs;
+int64_t	fs_profTotalNs;
+int		fs_profFiles;
+int		fs_profMisses;
+int		fs_profBytes;
+
+void FS_ReadProfileReport( void )
+{
+	if ( fs_profFiles == 0 && fs_profMisses == 0 ) {
+		return;
+	}
+
+	Com_Printf( "file reads: %i file(s), %i ms, %i.%01i MB; %i miss(es)\n",
+		fs_profFiles, (int)( fs_profTotalNs / 1000000 ),
+		fs_profBytes / 1048576, ( ( fs_profBytes % 1048576 ) * 10 ) / 1048576,
+		fs_profMisses );
+
+	Com_Printf( "  %-10s %5i ms\n", "search",  (int)( fs_profOpenNs / 1000000 ) );
+	Com_Printf( "  %-10s %5i ms\n", "not found", (int)( fs_profMissNs / 1000000 ) );
+	Com_Printf( "  %-10s %5i ms\n", "allocate", (int)( fs_profAllocNs / 1000000 ) );
+	Com_Printf( "  %-10s %5i ms\n", "read",     (int)( fs_profReadNs / 1000000 ) );
+	Com_Printf( "  %-10s %5i ms\n", "close",    (int)( fs_profCloseNs / 1000000 ) );
+
+	fs_profOpenNs = 0;
+	fs_profMissNs = 0;
+	fs_profAllocNs = 0;
+	fs_profReadNs = 0;
+	fs_profCloseNs = 0;
+	fs_profTotalNs = 0;
+	fs_profFiles = 0;
+	fs_profMisses = 0;
+	fs_profBytes = 0;
+}
+
 long FS_ReadFile( const char *qpath, void **buffer ) {
 	fileHandle_t	h;
 	byte*			buf;
 	long				len;
+	int64_t			profStart, profMark;
 
 	FS_AssertInitialised();
 
@@ -1923,17 +1988,30 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 	buf = NULL;	// quiet compiler warning
 
+	profStart = Sys_Nanoseconds();
+	profMark = profStart;
+
 	// look for it in the filesystem or pack files
 	len = FS_FOpenFileRead( qpath, &h, qfalse );
 	if ( h == 0 ) {
+		// A name that is not there is charged separately, because two of every
+		// three searches the renderer makes are exactly this and they are not
+		// the same work as a search that succeeds.
+		fs_profMissNs += Sys_Nanoseconds() - profMark;
+		fs_profMisses++;
+
 		if ( buffer ) {
 			*buffer = NULL;
 		}
 		return -1;
 	}
 
+	fs_profOpenNs += Sys_Nanoseconds() - profMark;
+	profMark = Sys_Nanoseconds();
+
 	if ( !buffer ) {
 		FS_FCloseFile( h);
+		fs_profTotalNs += Sys_Nanoseconds() - profStart;
 		return len;
 	}
 
@@ -1944,6 +2022,9 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 	*buffer = buf;
 
 	Z_Label(buf, qpath);
+
+	fs_profAllocNs += Sys_Nanoseconds() - profMark;
+	profMark = Sys_Nanoseconds();
 
 	// PRECACE CHECKER!
 #ifndef FINAL_BUILD
@@ -1956,9 +2037,18 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 	FS_Read (buf, len, h);
 
+	fs_profReadNs += Sys_Nanoseconds() - profMark;
+	profMark = Sys_Nanoseconds();
+
 	// guarantee that it will have a trailing 0 for string operations
 	buf[len] = 0;
 	FS_FCloseFile( h );
+
+	fs_profCloseNs += Sys_Nanoseconds() - profMark;
+	fs_profTotalNs += Sys_Nanoseconds() - profStart;
+	fs_profFiles++;
+	fs_profBytes += (int)len;
+
 	return len;
 }
 

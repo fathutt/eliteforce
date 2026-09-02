@@ -2520,6 +2520,7 @@ void RE_EndRegistration( void ) {
 	R_ImageLoadReport();
 	R_RegisterBatchReport();
 	R_ImageUploadCostReport();
+	FS_ReadProfileReport();
 
 	if ( vk_one_shot_count > 0 ) {
 		CL_RefPrintf( PRINT_ALL, "one-shot submits: %i, waited %i ms, worst %i ms in %s\n",

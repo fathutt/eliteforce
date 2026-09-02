@@ -512,6 +512,11 @@ void	FS_FCloseFile( fileHandle_t f );
 // note: you can't just fclose from another DLL, due to MS libc issues
 
 long		FS_ReadFile( const char *qpath, void **buffer );
+
+// Where the time in a file read goes - LOAD-01. Measured: 2810 of the 3542 ms
+// the renderer calls "decoding pictures" are inside FS_ReadFile. See the note
+// above it in files.cpp.
+void		FS_ReadProfileReport( void );
 // returns the length of the file
 // a null buffer will just return the file length without loading
 // as a quick check for existance. -1 length == not present
