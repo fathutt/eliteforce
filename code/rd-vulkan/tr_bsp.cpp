@@ -1259,9 +1259,16 @@ do next.
 static shader_t *ShaderForShaderNum( int shaderNum, const int *lightmapNum, const byte *lightmapStyles, const byte *vertexStyles, world_t &worldData )
 {
 	const int64_t	jkxShaderT = Sys_Nanoseconds();
+	const int64_t	jkxPicsT = tr_imageLoadNs;
 	shader_t		*jkxResult = ShaderForShaderNumInner( shaderNum, lightmapNum, lightmapStyles, vertexStyles, worldData );
 
 	R_BspPhase( "of which shaders", Sys_Nanoseconds() - jkxShaderT );
+
+	// And how much of THAT was decoding pictures rather than reading and
+	// parsing the material - the two have nothing in common except that one
+	// calls the other. R_LoadImage keeps a nanosecond total for exactly this;
+	// the difference between two readings is what happened in between.
+	R_BspPhase( "of which pictures", tr_imageLoadNs - jkxPicsT );
 
 	return jkxResult;
 }

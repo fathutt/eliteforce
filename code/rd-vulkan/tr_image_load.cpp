@@ -123,6 +123,12 @@ int	tr_imageLoads;
 int	tr_imageLoadMs;
 int	tr_imageTexels;
 
+// The same total in nanoseconds, so that a CALLER can ask how much of its own
+// time went on pictures - LOAD-05. A millisecond clock cannot answer that: one
+// picture is 1.25 ms and a caller wants the difference between two readings
+// taken a few of them apart. Nothing prints this; it is read as a delta.
+int64_t	tr_imageLoadNs;
+
 /*
 AND HOW MUCH OF IT IS NOT DECODING AT ALL.
 
@@ -359,8 +365,9 @@ void R_RegisterBatchReport( void )
 
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 {
-	const int	started = Sys_Milliseconds();
-	int			took, slot;
+	const int		started = Sys_Milliseconds();
+	const int64_t	startedNs = Sys_Nanoseconds();
+	int				took, slot;
 
 	R_LoadImageInner( shortname, pic, width, height );
 
@@ -371,6 +378,7 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 
 	took = Sys_Milliseconds() - started;
 	tr_imageLoadMs += took;
+	tr_imageLoadNs += Sys_Nanoseconds() - startedNs;
 	tr_imageFormatMs[slot] += took;
 
 	if ( *pic ) {

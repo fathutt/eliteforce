@@ -78,6 +78,10 @@ extern int tr_imageLoads;
 extern int tr_imageLoadMs;
 extern int tr_imageTexels;
 
+// The decode total in nanoseconds, read as a delta by a caller that wants to
+// know how much of ITS time went on pictures - LOAD-05. Nothing prints it.
+extern int64_t tr_imageLoadNs;
+
 // Reading is not decoding. See the note in tr_image_load.cpp: a texture in a
 // retail pk3 is a deflated zip entry, and every picture loader has to go
 // through this rather than call FS_ReadFile itself so that the two halves can
