@@ -1200,6 +1200,22 @@ void RB_StageIteratorBackdrop( void )
 		return;
 	}
 
+	// SAID ONCE PER SHADER PER MAP, and it is not decoration.
+	//
+	// "The wall is the wrong colour" has two causes and they need different
+	// work: this iterator never ran, or it ran and drew the wrong thing. The
+	// bench spent three runs on the first of those while reasoning about the
+	// second, which is exactly the trap written down elsewhere in this project
+	// as "a set that was not created is not a result".
+	//
+	// Once, because a per-frame line is a log nobody reads; the flag is cleared
+	// when the shaders are, which is what makes it per map.
+	if ( !tess.shader->backdropReported ) {
+		tess.shader->backdropReported = qtrue;
+		CL_RefPrintf( PRINT_ALL, "backdrop %s: %i vertex(es) through the cube\n",
+			tess.shader->name, tess.numVertexes );
+	}
+
 	for ( i = 0; i < tess.numVertexes; i++ ) {
 		VectorSubtract( tess.xyz[i], backEnd.viewParms.ori.origin,
 			tess.normal[i] );

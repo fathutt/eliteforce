@@ -11761,6 +11761,18 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
             cp "$SHOT_DIR/jkx_sky.tga" "$JKX_LOCAL_LOG_DIR/jkx_sky.tga" 2>/dev/null
     fi
 
+    # DID THE ITERATOR RUN AT ALL - asked before the picture is looked at.
+    #
+    # "The wall is the wrong colour" has two causes and they need different
+    # work: the surface never reached RB_StageIteratorBackdrop, or it reached it
+    # and drew the wrong thing. This lane spent three runs on the first while
+    # reasoning about the second. The renderer says which, once per shader per
+    # map, and the line carries the vertex count because nought vertexes is a
+    # third answer again - the surface came out of the static VBO, where there
+    # is nothing per-frame to write a direction into.
+    require 'backdrop textures/jkx/backdrop: '
+    forbid 'backdrop textures/jkx/backdrop: 0 vertex'
+
     if [ ! -f "$SHOT_DIR/jkx_bd_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_bd_b.tga" ]; then
         report "the backdrop was not photographed twice, so nothing here was checked"
     else

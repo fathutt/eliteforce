@@ -863,6 +863,12 @@ typedef struct shader_s {
 	// both cases the shader keeps its ordinary stages and draws as it always
 	// did. See ParseBackdropCube.
 	image_t		*backdropCube;
+
+	// Whether this shader has already said it drew through the cube. See the
+	// note in RB_StageIteratorBackdrop: it splits "the key did nothing" from
+	// "the key drew the wrong thing", which are different bugs and were
+	// confused for three runs.
+	qboolean	backdropReported;
 	fogParms_t	fogParms;
 
 	float		portalRange;						// distance to fog out at
