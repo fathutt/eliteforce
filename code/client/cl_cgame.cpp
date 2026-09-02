@@ -601,6 +601,14 @@ static const char *CL_CgameTrapName( int trap )
 	case CG_R_REGISTERSHADERNOMIP:	return "register shader nomip";
 	case CG_R_REGISTERFONT:			return "register font";
 	case CG_G2_HAVEWEGHOULMODELS:	return "ghoul2 have models";
+	case CG_UI_PARSE_INT:			return "ui parse int";
+	case CG_UI_PARSE_STRING:		return "ui parse string";
+	case CG_UI_PARSE_FLOAT:			return "ui parse float";
+	case CG_UI_STARTPARSESESSION:	return "ui start parse";
+	case CG_UI_ENDPARSESESSION:		return "ui end parse";
+	case CG_UI_MENU_OPENBYNAME:		return "ui menu open";
+	case CG_UI_MENUCLOSE_ALL:		return "ui menu close all";
+	case CG_SP_GETSTRINGTEXTSTRING:	return "string lookup";
 	default:						return NULL;
 	}
 }
@@ -636,12 +644,20 @@ void CL_CgameTrapProfileReport( int worst )
 			break;
 		}
 		{
+			// THE NUMBER IS ALWAYS PRINTED, and the first version of this
+			// dropped it as soon as it had a name.
+			//
+			// A name here comes from a switch the compiler resolves, so it
+			// cannot be off by one. Reading the enum by eye CAN be, and was:
+			// trap 101 was read out of the header as "ui parse string", which
+			// is a case that returns 0 without doing anything, and a call that
+			// does nothing does not take 192 ms. With the number beside the
+			// name, a mapping that has drifted says so instead of inviting a
+			// hunt for a slow function that is not slow.
 			const char *name = CL_CgameTrapName( best );
 
-			Com_Printf( "  %-22s %5i ms over %i call(s)%s\n",
-				name ? name : va( "trap %i", best ),
-				cl_cgTrapMs[best], cl_cgTrapCalls[best],
-				name ? "" : " (unnamed)" );
+			Com_Printf( "  %-22s %5i ms over %i call(s)  [trap %i]\n",
+				name ? name : "?", cl_cgTrapMs[best], cl_cgTrapCalls[best], best );
 		}
 		cl_cgTrapMs[best] = -cl_cgTrapMs[best];	// so the next pass skips it
 	}
