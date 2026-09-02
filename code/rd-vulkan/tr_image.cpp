@@ -161,7 +161,9 @@ void R_ImageList_f( void ) {
 			continue;
 		}
 
-		estSize = image->uploadHeight * image->uploadWidth;
+		// The same arithmetic the keep-budget uses, from the one place that has
+		// it - LOAD-07. Two copies of an estimate are two answers to one question.
+		estSize = R_ImageEstimatedBytes( image );
 
 		switch ( image->internalFormat )
 		{
@@ -170,40 +172,30 @@ void R_ImageList_f( void ) {
 				break;
 			case VK_FORMAT_B8G8R8A8_UNORM:
 				format = "BGRA ";
-				estSize *= 4;
 				break;
 			case VK_FORMAT_R8G8B8A8_UNORM:
 				format = "RGBA ";
-				estSize *= 4;
 				break;
 			// The colour ones, told apart from the data ones by name, because
 			// which is which is now the difference between a picture and a set
 			// of numbers - see IMGFLAG_LINEAR.
 			case VK_FORMAT_R8G8B8A8_SRGB:
 				format = "sRGB ";
-				estSize *= 4;
 				break;
 			case VK_FORMAT_B8G8R8A8_SRGB:
 				format = "sBGR ";
-				estSize *= 4;
 				break;
 			case VK_FORMAT_R8G8B8_UNORM:
 				format = "RGB  ";
-				estSize *= 3;
 				break;
 			case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
 				format = "RGBA ";
-				estSize *= 2;
 				break;
 			case VK_FORMAT_A1R5G5B5_UNORM_PACK16:
 				format = "RGB  ";
-				estSize *= 2;
 				break;
 		}
 
-		// mipmap adds about 50%
-		if (image->flags & IMGFLAG_MIPMAP)
-			estSize += estSize / 2;
 
 		sizeSuffix = "b ";
 		displaySize = estSize;

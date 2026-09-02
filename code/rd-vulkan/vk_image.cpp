@@ -288,6 +288,7 @@ static void R_AddImageToPool(image_t *image)
     }
 
     image->index = tr.images.count;
+    image->lastMapUsed = tr_mapLoadCount;
     tr.images.items[tr.images.count++] = image;
 }
 
@@ -2171,6 +2172,74 @@ WHAT MAKES THIS DELICATE, and it is not the images:
 */
 int			tr_imagesKept;
 int			tr_imagesDropped;
+int			tr_imagesEvicted;
+
+// Which map load an image was last asked for. A map change that keeps its
+// pictures has to have an answer to "which ones", or a session that walks
+// through a campaign accumulates every texture of every map it has seen - and
+// with a high-resolution override pack that is the whole of video memory. An
+// image the map that just ended never touched is the first thing to go.
+int			tr_mapLoadCount;
+
+void R_ImageTouched( image_t *image )
+{
+	if ( image != NULL ) {
+		image->lastMapUsed = tr_mapLoadCount;
+	}
+}
+
+/*
+ROUGHLY HOW MUCH VIDEO MEMORY ONE PICTURE IS.
+
+The same arithmetic the imagelist command has always printed, moved here because
+it stopped being a diagnostic: the budget below decides what to keep with it. An
+estimate is the honest word - the driver's own padding is not visible from here -
+but it is the same estimate for every image, so the comparison it is used for is
+sound even where the absolute number is not.
+*/
+int R_ImageEstimatedBytes( const image_t *image )
+{
+	int	bytes;
+
+	if ( image == NULL ) {
+		return 0;
+	}
+
+	bytes = (int)image->uploadHeight * (int)image->uploadWidth;
+
+	switch ( image->internalFormat )
+	{
+	case VK_FORMAT_BC3_UNORM_BLOCK:
+		break;					// one byte a texel, already
+	case VK_FORMAT_B8G8R8A8_UNORM:
+	case VK_FORMAT_R8G8B8A8_UNORM:
+	case VK_FORMAT_R8G8B8A8_SRGB:
+	case VK_FORMAT_B8G8R8A8_SRGB:
+		bytes *= 4;
+		break;
+	case VK_FORMAT_R8G8B8_UNORM:
+		bytes *= 3;
+		break;
+	case VK_FORMAT_B4G4R4A4_UNORM_PACK16:
+	case VK_FORMAT_A1R5G5B5_UNORM_PACK16:
+		bytes *= 2;
+		break;
+	default:
+		bytes *= 4;				// the safe way to be wrong about a new format
+		break;
+	}
+
+	// mipmap adds about 50%
+	if ( image->flags & IMGFLAG_MIPMAP ) {
+		bytes += bytes / 2;
+	}
+
+	if ( image->layers > 1 ) {
+		bytes *= (int)image->layers;
+	}
+
+	return bytes;
+}
 
 // Whether the last teardown kept anything. R_Init reads it to decide whether to
 // carry tr.images across its memset and whether to leave the hash table alone;
@@ -2190,6 +2259,7 @@ void R_DropGeneratedImages( void )
 
 	tr_imagesKept = 0;
 	tr_imagesDropped = 0;
+	tr_imagesEvicted = 0;
 
 	vk_wait_idle();
 
@@ -2218,10 +2288,63 @@ void R_DropGeneratedImages( void )
 	Com_Memset( tr.scratchImage, 0, sizeof( tr.scratchImage ) );
 	Com_Memset( glState.currenttextures, 0, sizeof( glState.currenttextures ) );
 
-	tr_imagesCarried = ( tr_imagesKept > 0 ) ? qtrue : qfalse;
+	/*
+	AND A CEILING, because without one this is a leak with a good reason.
 
-	CL_RefPrintf( PRINT_ALL, "images: %i kept across the map change, %i generated one(s) dropped\n",
-		tr_imagesKept, tr_imagesDropped );
+	A session that walks through a campaign would otherwise accumulate every
+	texture of every map it has ever visited. Today that is about a hundred
+	megabytes a map and it would take a while to matter; with the
+	high-resolution and PBR override packs this engine is being prepared for it
+	is four to sixteen times that, and three maps in a row would be the whole of
+	video memory. A cache with no bound is not a cache.
+
+	WHAT GOES FIRST is what the map that just ended never asked for. That is the
+	honest definition of "not needed here": two maps of one mission share their
+	art, and an image that survived a whole map without being touched is art
+	from somewhere else. Only if that is not enough does it start on the rest,
+	oldest first, and it says how much it let go of either way.
+	*/
+	{
+		const int	budget = r_keepImagesMB->integer * 1024 * 1024;
+		int			bytes = 0;
+		int			pass;
+
+		for ( i = 0; i < (int)tr.images.count; i++ ) {
+			bytes += R_ImageEstimatedBytes( tr.images.items[i] );
+		}
+
+		// Pass one drops what the last map did not use; pass two drops anything.
+		for ( pass = 0; pass < 2 && bytes > budget && budget > 0; pass++ ) {
+			for ( i = 0; i < (int)tr.images.count && bytes > budget; i++ ) {
+				image_t	*img = tr.images.items[i];
+
+				if ( img == NULL ) {
+					continue;
+				}
+
+				if ( pass == 0 && img->lastMapUsed >= tr_mapLoadCount ) {
+					continue;	// used by the map that just ended
+				}
+
+				bytes -= R_ImageEstimatedBytes( img );
+				vk_destroy_image_resources( &img->handle, &img->view, &img->allocation );
+				R_ImageUnhash( img );
+				R_Z_Free( img );
+				tr.images.items[i] = NULL;
+				tr_imagesKept--;
+				tr_imagesEvicted++;
+			}
+		}
+
+		tr_mapLoadCount++;
+
+		CL_RefPrintf( PRINT_ALL, "images: %i kept across the map change (%i.%01i MB), "
+			"%i generated one(s) dropped, %i let go of for the budget\n",
+			tr_imagesKept, bytes / 1048576, ( ( bytes % 1048576 ) * 10 ) / 1048576,
+			tr_imagesDropped, tr_imagesEvicted );
+	}
+
+	tr_imagesCarried = ( tr_imagesKept > 0 ) ? qtrue : qfalse;
 }
 
 /*
@@ -2458,6 +2581,7 @@ image_t *R_GetLoadedImage( const char *name, int flags ) {
 					CL_RefPrintf( PRINT_DEVELOPER, "WARNING: reused image %s with mixed flags (%i vs %i)\n", name, image->flags, flags );
 				}
 			}
+			R_ImageTouched( image );
 			return image;
 		}
 	}
@@ -2633,6 +2757,7 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
                         CL_RefPrintf(PRINT_DEVELOPER, "WARNING: reused image %s with mixed flags (%i vs %i)\n", name, image->flags, flags);
                     }
                 }
+                R_ImageTouched( image );
                 return image;
             }
         }

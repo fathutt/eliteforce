@@ -189,6 +189,7 @@ cvar_t	*r_simpleMipMaps;
 
 cvar_t	*r_showImages;
 cvar_t	*r_keepImages;
+cvar_t	*r_keepImagesMB;
 
 cvar_t	*r_ambientScale;
 cvar_t	*r_directedScale;
@@ -1565,6 +1566,10 @@ void R_Register( void )
 		// already decoded. Off is the old behaviour, kept as the way to tell
 		// whether a texture defect belongs to this or to something else.
 		{ &r_keepImages, "r_keepImages", "1", CVAR_ARCHIVE_ND, "keep pictures that came from a file across a map change" },
+		// The ceiling on that. 512 MB is about five maps' worth of the art this
+		// engine ships with and one or two of a high-resolution override pack,
+		// which is the case it exists for - a cache with no bound is a leak.
+		{ &r_keepImagesMB, "r_keepImagesMB", "512", CVAR_ARCHIVE_ND, "how much video memory kept pictures may use, in megabytes" },
 		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },

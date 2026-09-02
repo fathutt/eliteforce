@@ -338,6 +338,11 @@ typedef struct image_s {
 	imgFlags_t				flags;
 
 	int						frameUsed;					// for texture usage in frame statistics
+
+	// Which map load last asked for this picture - LOAD-07. A map change keeps
+	// what came from a file, and this is how it decides what to let go of when
+	// the total is over budget: an image the map that just ended never touched.
+	int						lastMapUsed;
 	int						internalFormat;
 
 	bool					mipmap;						// deprecated
@@ -2450,6 +2455,7 @@ extern	cvar_t	*r_simpleMipMaps;
 
 extern	cvar_t	*r_showImages;
 extern	cvar_t	*r_keepImages;
+extern	cvar_t	*r_keepImagesMB;
 extern	cvar_t	*r_debugSort;
 
 extern	cvar_t	*r_marksOnTriangleMeshes;
@@ -2666,6 +2672,10 @@ void		R_RestoreKeptImages( void );
 extern int	tr_imagesKept;
 extern int	tr_imagesDropped;
 extern qboolean	tr_imagesCarried;
+extern int	tr_imagesEvicted;
+extern int	tr_mapLoadCount;
+void		R_ImageTouched( image_t *image );
+int			R_ImageEstimatedBytes( const image_t *image );
 float		R_SumOfUsedImages( qboolean bUseFormat );
 void		R_InitSkins( void );
 skin_t		*R_GetSkinByHandle( qhandle_t hSkin );
