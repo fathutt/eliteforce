@@ -1067,11 +1067,45 @@ void FS_Rename( const char *from, const char *to ) {
 
 	FS_CheckFilenameIsMutable( to_ospath, __func__ );
 
+	/*
+	ON WINDOWS THIS HAS TO BE MoveFileEx, AND UNTIL NOW IT WAS NOT - CFG-01.
+
+	C's rename() refuses to overwrite an existing file on Windows. It has always
+	refused, and the fallback under it - copy, then delete - quietly turned every
+	rename onto an existing name into a copy. That was survivable while the only
+	callers were savegames writing to fresh names.
+
+	It stopped being survivable when the settings file started being written
+	through a temporary and renamed over the real one, because the whole point of
+	that is atomicity: a rename over an existing file cannot be half done, and a
+	COPY over one is exactly the failure the temporary was introduced to prevent -
+	the old settings are destroyed and the new ones are not there yet.
+
+	Seen in a log, on the machine it matters on, twice in one run:
+
+	    copy ...\home\jedi academy\config.cfg.new to ...\config.cfg
+
+	The bench could not have caught it. It runs on Linux, where rename(2)
+	replaces the destination and the fallback is dead code.
+
+	MOVEFILE_REPLACE_EXISTING is the replacement, and it is atomic within a
+	volume. Both paths are under the home directory, so they are always on one.
+	*/
+#if defined(_WIN32)
+	if ( !MoveFileExA( from_ospath, to_ospath, MOVEFILE_REPLACE_EXISTING ) ) {
+		// Still the old fallback, because a failure here is a real one -
+		// a file held open by something else, or a path that has gone away -
+		// and losing the new settings is worse than losing the guarantee.
+		FS_CopyFile ( from_ospath, to_ospath );
+		FS_Remove ( from_ospath );
+	}
+#else
 	if (rename( from_ospath, to_ospath )) {
 		// Failed, try copying it and deleting the original
 		FS_CopyFile ( from_ospath, to_ospath );
 		FS_Remove ( from_ospath );
 	}
+#endif
 }
 
 /*

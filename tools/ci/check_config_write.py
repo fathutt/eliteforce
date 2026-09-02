@@ -28,6 +28,18 @@ Two rules, both about the same function:
   IT RENAMES AFTERWARDS. A temporary file that is never moved over is worse than
   no temporary file at all - the settings on disk are then always the previous
   run's, and nothing says so.
+
+AND A THIRD, ABOUT THE RENAME ITSELF. C's rename() refuses to overwrite an
+existing file on Windows, and FS_Rename's fallback under it - copy, then delete -
+turned every such rename into a copy. A copy over the real file is exactly the
+failure the temporary was introduced to prevent. Seen in a log on the machine it
+matters on, twice in one run:
+
+    copy ...\home\jedi academy\config.cfg.new to ...\config.cfg
+
+The Linux bench cannot catch that: rename(2) replaces the destination there and
+the fallback is dead code. So the Windows branch has to be checked in the source,
+by name.
 """
 
 import re
@@ -36,6 +48,10 @@ from pathlib import Path
 
 TARGET = "code/qcommon/common.cpp"
 FUNC = "Com_WriteConfigToFile"
+
+# And the other half of the same guarantee, on the platform where it was broken.
+RENAME_TARGET = "code/qcommon/files.cpp"
+RENAME_FUNC = "FS_Rename"
 
 # The parameter whose value must NOT be handed straight to the open.
 PARAM = "filename"
@@ -83,7 +99,26 @@ def renames(body):
     return re.search(r"\bFS_Rename\s*\(", body) is not None
 
 
+def renames_atomically(body):
+    """True if the Windows branch replaces with MoveFileEx rather than rename."""
+    return re.search(r"\bMoveFileEx[AW]?\s*\(", body) is not None \
+        and re.search(r"MOVEFILE_REPLACE_EXISTING", body) is not None
+
+
 def _selftest():
+    ren = ('void FS_Rename( const char *from, const char *to ) {\n'
+           '#if defined(_WIN32)\n'
+           '\tif ( !MoveFileExA( a, b, MOVEFILE_REPLACE_EXISTING ) ) {\n'
+           '\t\tFS_CopyFile( a, b );\n\t}\n'
+           '#else\n\tif (rename( a, b )) {}\n#endif\n}\n')
+    assert renames_atomically(function_body(ren, RENAME_FUNC))
+    assert not renames_atomically(function_body(
+        ren.replace("MoveFileExA( a, b, MOVEFILE_REPLACE_EXISTING )", "rename( a, b )"),
+        RENAME_FUNC))
+    # The flag alone is not enough, and neither is the call alone.
+    assert not renames_atomically("MoveFileExA( a, b, 0 );")
+    assert not renames_atomically("x = MOVEFILE_REPLACE_EXISTING;")
+
     good = ('void Com_WriteConfigToFile( const char *filename ) {\n'
             '\tchar temp[64];\n'
             '\tCom_sprintf( temp, sizeof(temp), "%s.new", filename );\n'
@@ -147,11 +182,31 @@ def main():
             f"moves over means the settings on disk are always the previous "
             f"run's, and nothing says so.")
 
+    rpath = root / RENAME_TARGET
+    if not rpath.exists():
+        print(f"missing {rpath}", file=sys.stderr)
+        return 2
+
+    rbody = function_body(strip_comments(rpath.read_text(encoding="utf-8", errors="replace")),
+                          RENAME_FUNC)
+    if rbody is None:
+        print(f"{RENAME_TARGET}: no definition of {RENAME_FUNC} found", file=sys.stderr)
+        return 1
+
+    if not renames_atomically(rbody):
+        problems.append(
+            f"{RENAME_TARGET}: {RENAME_FUNC} has no MoveFileEx with "
+            f"MOVEFILE_REPLACE_EXISTING. C's rename() refuses to overwrite on "
+            f"Windows and the fallback copies instead, which is not atomic - so "
+            f"the settings file is destroyed for the length of the copy on the "
+            f"one platform where anybody plays.")
+
     if problems:
         print("\n".join(problems), file=sys.stderr)
         return 1
 
     print(f"checked {FUNC}: writes to a name it built, renames it over the real one")
+    print(f"checked {RENAME_FUNC}: replaces atomically on Windows as well")
     print("OK: the settings file is replaced atomically")
     return 0
 
