@@ -151,10 +151,21 @@ struct PNGFileReader
 	*/
 	PNGFileReader ( char *buf, size_t length )
 		: buf(buf), length(length), offset(0), png_ptr(NULL), info_ptr(NULL) {}
+	/*
+	IT DOES NOT FREE THE BUFFER ANY MORE, and that is the whole of LOAD-01's
+	first casualty.
+
+	This destructor used to call FS_FreeFile on the buffer it was handed, so
+	the reader owned memory it did not allocate. That was survivable while one
+	function did both halves. The moment reading and decoding were separated -
+	so that decoding can one day happen on a worker thread with a buffer that
+	did not come from the filesystem at all - the caller freed it too, and four
+	lanes went red on a double free.
+
+	Whoever reads owns. The reader borrows.
+	*/
 	~PNGFileReader()
 	{
-		FS_FreeFile (buf);
-
 		if ( info_ptr != NULL )
 		{
 			// Destroys both structs
