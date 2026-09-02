@@ -1930,6 +1930,10 @@ void		R_ImageUploadCostReport( void );
 // And where the one call to load the world map goes - LOAD-05. See the note
 // above RE_LoadWorldMap_Actual.
 void		R_WorldLoadReport( void );
+
+// What looking a pipeline up costs against what creating one costs - LOAD-05.
+// See the note above vk_find_pipeline_ext.
+void		vk_pipeline_cost_report( void );
 void		vk_destroy_samplers( void );
 VkSampler	vk_find_sampler( const Vk_Sampler_Def *def );
 void		vk_delete_textures( void );

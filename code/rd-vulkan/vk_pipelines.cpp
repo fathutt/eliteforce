@@ -2299,22 +2299,81 @@ VkPipeline vk_gen_pipeline( uint32_t index ) {
     }
 }
 
+/*
+WHAT LOOKING A PIPELINE UP COSTS, AND WHAT CREATING ONE COSTS - LOAD-05.
+
+Measured on a retail load: 1076 ms of a 3698 ms load is inside the two functions
+that call this one, which is twenty-nine per cent - more than decoding every
+picture on the map. There are two completely different things in here and they
+have opposite answers, so they are counted apart before either is touched.
+
+  THE SEARCH is the loop below: a linear walk of every pipeline that exists,
+  comparing a whole Vk_Pipeline_Def with memcmp. Every lookup after the first
+  thousand walks a thousand of them. If this is the number, the answer is a
+  hash and nothing else changes.
+
+  THE CREATION is vk_gen_pipeline, which compiles shader modules and hands the
+  driver a graphics pipeline. If this is the number, the answer is the pipeline
+  cache we already keep on disk - or not building them until something draws.
+
+The step counter is what tells the two apart from the outside: a search that is
+slow because there are four thousand pipelines looks exactly like a search that
+is slow for any other reason until somebody counts the steps.
+*/
+int64_t	vk_pipeSearchNs;
+int64_t	vk_pipeGenNs;
+int64_t	vk_pipeSearchSteps;
+int		vk_pipeLookups;
+int		vk_pipeAllocated;
+
+void vk_pipeline_cost_report( void ) {
+    if ( vk_pipeLookups <= 0 ) {
+        return;
+    }
+
+    CL_RefPrintf( PRINT_ALL, "pipelines: %i lookup(s), %i allocated, %i in all; "
+        "%i ms searching over %i.%01i M step(s), %i ms creating\n",
+        vk_pipeLookups, vk_pipeAllocated, (int)vk.pipelines_count,
+        (int)( vk_pipeSearchNs / 1000000 ),
+        (int)( vk_pipeSearchSteps / 1000000 ),
+        (int)( ( vk_pipeSearchSteps % 1000000 ) * 10 / 1000000 ),
+        (int)( vk_pipeGenNs / 1000000 ) );
+
+    vk_pipeSearchNs = 0;
+    vk_pipeGenNs = 0;
+    vk_pipeSearchSteps = 0;
+    vk_pipeLookups = 0;
+    vk_pipeAllocated = 0;
+}
+
 uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboolean use ) {
     const Vk_Pipeline_Def *cur_def;
     uint32_t index;
+    const int64_t searchStart = Sys_Nanoseconds();
+
+    vk_pipeLookups++;
 
     for (index = base; index < vk.pipelines_count; index++) {
         cur_def = &vk.pipelines[index].def;
+        vk_pipeSearchSteps++;
         if (memcmp(cur_def, def, sizeof(*def)) == 0) {
             goto found;
         }
     }
 
     index = vk_alloc_pipeline(def);
+    vk_pipeAllocated++;
 
 found:
-    if (use)
+    vk_pipeSearchNs += Sys_Nanoseconds() - searchStart;
+
+    if (use) {
+        const int64_t genStart = Sys_Nanoseconds();
+
         vk_gen_pipeline(index);
+
+        vk_pipeGenNs += Sys_Nanoseconds() - genStart;
+    }
 
     return index;
 }
