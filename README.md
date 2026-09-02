@@ -48,6 +48,11 @@ cmake --build build --parallel
 Shaders are compiled into `base/shaders.pak` when `glslc` is on the path - it ships with the Vulkan
 SDK. Without it the build still completes and the engine has no shaders to load, which it will say.
 
+`nasm` is needed on top of that for `-DUseInternalLibs=ON`, and for the Windows build in any form:
+that configuration builds our own copy of libjpeg-turbo, whose speed is hand-written assembly.
+Its absence is an error rather than a silent fallback to the portable C - a decoder that quietly
+loses its assembly is two to three times slower and looks exactly like a correct build.
+
 ### Windows
 
 Visual Studio 2022, x64. Dependencies via vcpkg:

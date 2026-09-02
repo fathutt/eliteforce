@@ -189,7 +189,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ninja-build libsdl2-dev libjpeg-dev libpng-dev \
                                   zlib1g-dev libopenal-dev libgl1-mesa-dev \
-                                  libvulkan-dev glslc
+                                  libvulkan-dev glslc nasm
 
       # Only SDL2: zlib, libpng and libjpeg are still vendored in third_party/ and build
       # from source. third_party/SDL2 was a checked-in Windows SDK and went out with the
@@ -663,7 +663,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ninja-build libsdl2-dev libjpeg-dev libpng-dev \
                                   zlib1g-dev libopenal-dev libgl1-mesa-dev libvulkan-dev \
-                                  glslc
+                                  glslc nasm
       - uses: mozilla-actions/sccache-action@v0.0.9
 
       # THE COMPILER CACHE IS SALTED WITH THE DEPENDENCY CONFIGURATION, and the
@@ -735,7 +735,8 @@ jobs:
       - name: Install what the engine needs to start
         run: |
           sudo apt-get install -y ninja-build xvfb glslc libsdl2-dev libjpeg-dev \
-                                  libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev
+                                  libpng-dev zlib1g-dev libopenal-dev libgl1-mesa-dev \
+                                  nasm
 
       - uses: mozilla-actions/sccache-action@v0.0.9
 
