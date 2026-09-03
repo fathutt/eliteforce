@@ -167,6 +167,7 @@ set(RDVulkanRdCommonFiles
 	"${CodeDir}/rd-vulkan/tr_font_sdf.cpp"
 	"${CodeDir}/rd-vulkan/tr_image_decode.cpp"
 	"${CodeDir}/rd-vulkan/tr_image_load.cpp"
+	"${CodeDir}/rd-vulkan/tr_image_pipe.cpp"
 	"${CodeDir}/rd-vulkan/tr_image_jpg.cpp"
 	"${CodeDir}/rd-vulkan/tr_image_tga.cpp"
 	"${CodeDir}/rd-vulkan/tr_image_tga_decode.cpp"

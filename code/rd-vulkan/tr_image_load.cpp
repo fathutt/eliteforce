@@ -213,16 +213,19 @@ long R_ImageReadFile( const char *name, void **buffer )
 	return len;
 }
 
-static void R_ImageHeaderAgrees( const char *name, int width, int height )
+// The answers come from the token rather than from a static, because with the
+// two halves of a load apart there can be more than one in flight - LOAD-01.
+static void R_ImageHeaderAgrees( const char *name, int headerFormat,
+	int headerWidth, int headerHeight, int width, int height )
 {
-	if ( tr_imageHeaderFormat == JKX_IMGHDR_NONE ) {
+	if ( headerFormat == JKX_IMGHDR_NONE ) {
 		tr_imageHeaderUnknown++;
 		return;
 	}
 
 	tr_imageHeaderChecked++;
 
-	if ( tr_imageHeaderWidth == width && tr_imageHeaderHeight == height ) {
+	if ( headerWidth == width && headerHeight == height ) {
 		return;
 	}
 
@@ -234,10 +237,8 @@ static void R_ImageHeaderAgrees( const char *name, int width, int height )
 		"image header disagrees with the decoder for \"%s\": header says %ix%i, "
 		"decoder says %ix%i. LOAD-01 rests on these being the same - see "
 		"code/rd-common/jkx_image_header.h\n",
-		name, tr_imageHeaderWidth, tr_imageHeaderHeight, width, height );
+		name, headerWidth, headerHeight, width, height );
 }
-
-static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height );
 
 /*
 AND WHICH FORMAT, because "parallelise the decoding" is a different piece of work
@@ -248,7 +249,7 @@ of the two the time belongs to decides whether the answer is a thread pool or on
 decoder, and it is an array and a switch away.
 
 Keyed on the name the caller asked for rather than on which loader answered.
-R_LoadImageInner falls back through all of them when the extension is missing or
+R_ImageFindAndRead falls back through all of them when the extension is missing or
 wrong, so the loader that succeeds is not always the one the name names - and
 what a person can act on is "the PNGs cost this much", said by name.
 */
@@ -354,14 +355,14 @@ static void R_ImageNoteGap( int64_t startedNs )
 	tr_imageGapBuckets[b]++;
 }
 
-// Which loader actually answered, set by R_LoadImageInner.
+// WHICH LOADER ACTUALLY ANSWERED is carried on the token, jkxImageFile_t::slot,
+// and not in a static here.
 //
 // The requested name is not the answer: 667 of 708 files on a retail load come
 // in WITHOUT an extension, because that is how a shader names a texture, and the
 // loader list is walked until one of them succeeds. So the first breakdown said
-// "other 3426 ms over 667 file(s)" - true, and useless. This is the same number
-// keyed on the format that did the work.
-static int	tr_imageAnsweredBy;
+// "other 3426 ms over 667 file(s)" - true, and useless. The counters below are
+// the same number keyed on the format that did the work.
 
 static int R_ImageFormatSlot( const char *name )
 {
@@ -391,7 +392,7 @@ of every material asks for the physical and normal maps that might be lying
 beside its albedo - _rmo, _rmos, _moxr, _mosr, _orm, _orms, _n, _nh - eight
 suffixes, twice over, and retail has none of them. Each of those names arrives
 WITHOUT an extension, because that is how a material names a texture, so
-R_LoadImageInner tries all three loaders: eighteen probes a stage, fifty-four
+The search tries all three loaders: eighteen probes a stage, fifty-four
 searches, and the answer is no every time.
 
 The same albedo is used by many stages, and every one of them asks the same
@@ -661,59 +662,6 @@ void R_RegisterBatchReport( void )
 	Com_Memset( tr_regImages, 0, sizeof( tr_regImages ) );
 }
 
-void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
-{
-	const int		started = Sys_Milliseconds();
-	const int64_t	startedNs = Sys_Nanoseconds();
-	int				took, slot;
-
-	if ( R_NameIsKnownMissing( shortname ) ) {
-		*pic = NULL;
-		*width = 0;
-		*height = 0;
-		tr_missingHits++;
-		return;
-	}
-
-	// Only a call that will actually decode something counts towards the gap -
-	// a name the negative cache answered did no work and left the load thread
-	// where it was. LOAD-01.
-	// The gap is noted after the call and only when something was decoded - see
-	// below. The first version noted it HERE, which counted the three thousand
-	// nine hundred names that were looked for and not found as though each were
-	// a decode: 3783 of 4617 "gaps" were under a tenth of a millisecond because
-	// they were misses in a row. LOAD-01.
-
-	R_LoadImageInner( shortname, pic, width, height );
-
-	if ( *pic == NULL ) {
-		R_RememberMissing( shortname );
-	}
-
-	// The loader that ANSWERED, not the extension that was asked for. A miss
-	// keeps the requested name's slot, which is what makes a file nobody could
-	// load land in "other" rather than being charged to a format at random.
-	slot = *pic ? tr_imageAnsweredBy : R_ImageFormatSlot( shortname );
-
-	took = Sys_Milliseconds() - started;
-	tr_imageLoadMs += took;
-	tr_imageLoadNs += Sys_Nanoseconds() - startedNs;
-	tr_imageFormatMs[slot] += took;
-
-	if ( *pic ) {
-		tr_imageLoads++;
-		tr_imageTexels += *width * *height;
-		tr_imageFormatCount[slot]++;
-
-		R_ImageHeaderAgrees( shortname, *width, *height );
-
-		// Between one DECODE and the next, which is the only pair a worker
-		// could ever sit between.
-		R_ImageNoteGap( startedNs );
-		tr_imageLastDecodeEndNs = Sys_Nanoseconds();
-	}
-}
-
 /*
 FINDING THE FILE AND DECODING IT ARE TWO THINGS - LOAD-01.
 
@@ -743,22 +691,11 @@ improvement to trust it - a .jpg misnamed .tga would load instead of failing -
 but it would be a silent change to which files the game accepts, and this commit
 is meant to change nothing at all.
 */
-typedef struct {
-	char					name[MAX_QPATH];	// the candidate that answered, with its extension
-	byte					*file;				// the filesystem's buffer; the decode frees it
-	long					len;
-	int						headerWidth;		// what the header said, 0 if it was not recognised
-	int						headerHeight;
-	jkxImageHeaderFormat_t	headerFormat;
-	ImageBufferLoaderFn		decode;
-	int						slot;				// which format is charged for the time
-} imageFile_t;
-
 // Where a search starts. Anything below zero means "the name as it was given",
 // which is a candidate only when its extension names a loader we have.
 #define JKX_IMGPROBE_FIRST	(-1)
 
-static qboolean R_ImageFindAndRead( const char *shortname, int *probe, imageFile_t *f )
+static qboolean R_ImageFindAndRead( const char *shortname, int *probe, jkxImageFile_t *f )
 {
 	const char				*extension = COM_GetExtension( shortname );
 	const ImageLoaderMap	*imageLoader = FindImageLoader( extension );
@@ -794,7 +731,22 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, imageFile
 			name = va( "%s.%s", extensionlessName, tryLoader->extension );
 		}
 
-		Com_Memset( f, 0, sizeof( *f ) );
+		// PER-CANDIDATE FIELDS ONLY, and this is not a tidiness point.
+		//
+		// It was Com_Memset( f, 0, sizeof( *f ) ), which was harmless while the
+		// search cursor was a separate local and became an infinite loop the
+		// moment it moved into the token: probe lives in here now, so wiping
+		// the struct wiped the cursor, the loop went 0, 1, 0, 1 forever, and
+		// the engine hung on startup reading the same file for thirty minutes
+		// until the lane's timeout killed it. wanted, startedNs and startedMs
+		// belong to the whole load and are cleared by R_ImageBeginLoad.
+		f->name[0] = '\0';
+		f->file = NULL;
+		f->len = 0;
+		f->headerWidth = 0;
+		f->headerHeight = 0;
+		f->headerFormat = JKX_IMGHDR_NONE;
+		f->decode = NULL;
 
 		f->len = R_ImageReadFile( name, (void **)&f->file );
 
@@ -810,12 +762,12 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, imageFile
 		}
 
 		Q_strncpyz( f->name, name, sizeof( f->name ) );
-		f->decode = tryLoader->bufferLoader;
+		f->decode = (void *)tryLoader->bufferLoader;
 		f->slot = R_ImageFormatSlot( name );
 
 		// Recorded by R_ImageReadFile, which has just run on this file. Read
 		// here rather than parsed again: one parse, one answer, and the cross
-		// check in R_LoadImage compares that same answer with the decoder's.
+		// check in R_ImageFinishLoad compares that same answer with the decoder's.
 		f->headerFormat = tr_imageHeaderFormat;
 		f->headerWidth = tr_imageHeaderWidth;
 		f->headerHeight = tr_imageHeaderHeight;
@@ -827,37 +779,144 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, imageFile
 	return qfalse;
 }
 
-static void R_ImageDecodeFile( imageFile_t *f, byte **pic, int *width, int *height )
+static void R_ImageDecodeFile( jkxImageFile_t *f, byte **pic, int *width, int *height )
 {
 	if ( f->file == NULL ) {
 		return;
 	}
 
 	if ( f->decode != NULL ) {
-		f->decode( f->name, f->file, f->len, pic, width, height );
+		( (ImageBufferLoaderFn)f->decode )( f->name, f->file, f->len, pic, width, height );
 	}
 
 	FS_FreeFile( f->file );
 	f->file = NULL;
 }
 
-static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height ) {
-	imageFile_t	f;
-	int			probe = JKX_IMGPROBE_FIRST;
+
+/*
+THE TWO HALVES, AND WHAT EACH OF THEM IS ALLOWED TO TOUCH - LOAD-01.
+
+R_ImageBeginLoad answers the negative cache, walks the candidates and reads the
+first file that exists. All of that is the filesystem, which in this engine is
+one thread's.
+
+R_ImageFinishLoad decodes, frees the bytes and does the accounting. Nothing in
+it touches the filesystem unless fallthrough is asked for - which is the one
+thing the deferred path may not have.
+
+WHY FALLTHROUGH IS AN ARGUMENT rather than always on. The old single call tested
+"did pixels come back", which is a missing file and a corrupt file at once, and
+answered both by trying the next extension. A caller that has already handed out
+an image_t for this name cannot do that: the handle is out, its size is fixed,
+and quietly loading a different file behind it would be worse than failing. So
+the blocking path keeps the old behaviour and the pipeline says qfalse.
+
+What that costs, measured rather than assumed: 1369 retail files across two
+maps, every header recognised, every decode successful. A file that exists, has
+a header this engine understands, and then fails to decode is a broken
+installation - and it is answered loudly by name.
+*/
+qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f )
+{
+	Com_Memset( f, 0, sizeof( *f ) );
+
+	f->probe = JKX_IMGPROBE_FIRST;
+	f->slot = JKX_IMG_OTHER;
+	f->startedMs = Sys_Milliseconds();
+	f->startedNs = Sys_Nanoseconds();
+	Q_strncpyz( f->wanted, shortname, sizeof( f->wanted ) );
+
+	if ( R_NameIsKnownMissing( shortname ) ) {
+		tr_missingHits++;
+		return qfalse;
+	}
+
+	// Only a call that will actually decode something counts towards the gap -
+	// a name the negative cache answered did no work and left the load thread
+	// where it was. The gap is noted in the second half and only when something
+	// was decoded: the first version noted it on every call, which counted the
+	// three thousand nine hundred names that were looked for and not found as
+	// though each were a decode. 3783 of 4617 "gaps" were under a tenth of a
+	// millisecond because they were misses in a row.
+	if ( !R_ImageFindAndRead( shortname, &f->probe, f ) ) {
+		R_RememberMissing( shortname );
+		return qfalse;
+	}
+
+	return qtrue;
+}
+
+void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
+	qboolean fallthrough )
+{
+	int	took;
 
 	*pic = NULL;
 	*width = 0;
 	*height = 0;
-	tr_imageAnsweredBy = JKX_IMG_OTHER;
 
-	while ( R_ImageFindAndRead( shortname, &probe, &f ) )
-	{
-		R_ImageDecodeFile( &f, pic, width, height );
+	for ( ;; ) {
+		R_ImageDecodeFile( f, pic, width, height );
 
-		if ( *pic )
-		{
-			tr_imageAnsweredBy = f.slot;
-			return;
+		if ( *pic != NULL || !fallthrough ) {
+			break;
+		}
+
+		if ( !R_ImageFindAndRead( f->wanted, &f->probe, f ) ) {
+			break;
 		}
 	}
+
+	if ( *pic == NULL ) {
+		R_RememberMissing( f->wanted );
+	}
+
+	// The loader that ANSWERED, not the extension that was asked for. A miss
+	// keeps the requested name's slot, which is what makes a file nobody could
+	// load land in "other" rather than being charged to a format at random.
+	if ( *pic == NULL ) {
+		f->slot = R_ImageFormatSlot( f->wanted );
+	}
+
+	took = Sys_Milliseconds() - f->startedMs;
+	tr_imageLoadMs += took;
+	tr_imageLoadNs += Sys_Nanoseconds() - f->startedNs;
+	tr_imageFormatMs[f->slot] += took;
+
+	if ( *pic ) {
+		tr_imageLoads++;
+		tr_imageTexels += *width * *height;
+		tr_imageFormatCount[f->slot]++;
+
+		R_ImageHeaderAgrees( f->name, f->headerFormat, f->headerWidth,
+			f->headerHeight, *width, *height );
+
+		// Between one DECODE and the next, which is the only pair a worker
+		// could ever sit between.
+		R_ImageNoteGap( f->startedNs );
+		tr_imageLastDecodeEndNs = Sys_Nanoseconds();
+	}
+}
+
+void R_ImageAbandonLoad( jkxImageFile_t *f )
+{
+	if ( f->file != NULL ) {
+		FS_FreeFile( f->file );
+		f->file = NULL;
+	}
+}
+
+void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
+{
+	jkxImageFile_t	f;
+
+	if ( !R_ImageBeginLoad( shortname, &f ) ) {
+		*pic = NULL;
+		*width = 0;
+		*height = 0;
+		return;
+	}
+
+	R_ImageFinishLoad( &f, pic, width, height, qtrue );
 }

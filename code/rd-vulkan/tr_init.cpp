@@ -101,6 +101,7 @@ cvar_t	*r_DynamicGlowAllStages;
 cvar_t	*r_DynamicGlowIntensity;
 
 cvar_t	*r_smartpicmip;
+cvar_t	*r_imagePipe;
 
 
 cvar_t	*r_texturebits;
@@ -1430,6 +1431,12 @@ void R_Register( void )
 		// baked into the pixels - which is why they needed a restart at all.
 		{ &r_picmip, "r_picmip", "0", CVAR_ARCHIVE, "mip levels dropped at load; each one halves both sides of every texture", 0, 16, qtrue },
 		{ &r_smartpicmip, "r_smartpicmip", "1", CVAR_ARCHIVE_ND, "Applies r_picmip setting to map textures only." },
+		// THE DEFERRED PIXEL PIPELINE - LOAD-01. Off puts every picture back on
+		// the path where the decode happens before the image_t exists, which is
+		// what every comparison against an older tree needs. Not latched: the
+		// queue is drained every frame, so there is never a moment where turning
+		// it off leaves something half made.
+		{ &r_imagePipe, "r_imagePipe", "1", CVAR_ARCHIVE_ND, "hand a picture out before its pixels are decoded" },
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_NONE, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
@@ -2574,6 +2581,10 @@ Touch all images to make sure they are resident
 =============
 */
 void RE_EndRegistration( void ) {
+	// THE OTHER PLACE THE WINDOW CLOSES - LOAD-01. Registration can end without
+	// a frame in between, and everything below walks the image set.
+	R_ImagePipeDrain();
+
 	vk_wait_idle();
 
 	// WHAT THE ONE-SHOT COMMAND BUFFERS COST THIS LOAD - RG-08's evidence.
@@ -2587,6 +2598,7 @@ void RE_EndRegistration( void ) {
 	// AND WHAT DECODING THE PICTURES COST, which is the part of a load a job
 	// pool could do on more than one thread. See the note in tr_image_load.cpp.
 	R_ImageLoadReport();
+	R_ImagePipeReport();
 	R_RegisterBatchReport();
 	R_ImageUploadCostReport();
 	R_WorldLoadReport();

@@ -141,6 +141,53 @@ void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, 
 void LoadJPGFromFileBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height );
 
 /*
+A PICTURE FOUND AND READ, WAITING TO BE DECODED - LOAD-01.
+
+The token between the half of a load that must run where the filesystem is and
+the half that can run anywhere. R_ImageBeginLoad fills one; R_ImageFinishLoad
+consumes it and frees the bytes. Nothing outside the loader reads the fields:
+they are here because the caller has to hold one, not because it has to
+understand one.
+
+It carries its own search cursor and its own bookkeeping rather than leaving
+them in file statics, and that is the whole reason it is a struct. With the two
+halves apart, a second load can begin before the first has finished - which is
+the point - and a static holding "which format answered" or "what the header
+said" would then be describing the wrong picture.
+*/
+typedef struct {
+	char		name[MAX_QPATH];	// the candidate that answered, with its extension
+	char		wanted[MAX_QPATH];	// the name the caller asked for
+	byte		*file;				// the filesystem's buffer; the second half frees it
+	long		len;
+	int			headerWidth;		// what the header said, 0 if it was not recognised
+	int			headerHeight;
+	int			headerFormat;		// jkxImageHeaderFormat_t
+	int			slot;				// which format is charged for the time
+	int			probe;				// where the search across extensions got to
+	void		*decode;			// ImageBufferLoaderFn for this candidate
+	int64_t		startedNs;
+	int			startedMs;
+} jkxImageFile_t;
+
+// The half that must run where the filesystem is. qfalse means nothing was
+// read - a name in the negative cache, or no candidate that exists.
+qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f );
+
+// The half that can run anywhere. Frees the bytes either way.
+//
+// fallthrough is what the old single-call path did and the deferred one cannot:
+// a file that reads but does not decode is tried again at the next extension.
+// That needs the filesystem, so a caller that has already handed out a handle
+// for this picture passes qfalse and gets no pixels instead.
+void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
+	qboolean fallthrough );
+
+// Give up without decoding, and free the bytes. For a caller that has read a
+// file and then decided it does not want the picture after all.
+void R_ImageAbandonLoad( jkxImageFile_t *f );
+
+/*
 WHAT A DECODER IS ALLOWED TO TOUCH - LOAD-01. See tr_image_decode.cpp.
 
 Decoded pixels come from here and go back here, and never through the zone: the

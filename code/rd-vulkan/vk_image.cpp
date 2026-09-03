@@ -944,6 +944,72 @@ void vk_upload_image( image_t *image, byte *pic ) {
 	//upload_data.buffer = NULL;
 }
 
+// How many uploads landed in the image that was already there, and how many had
+// to build it again because the answer moved between the two halves.
+static int	tr_fillPrepared;
+static int	tr_fillRebuilt;
+
+/*
+FILLING AN IMAGE THAT ALREADY EXISTS - LOAD-01.
+
+vk_upload_image above always calls vk_create_image, and that is right when the
+two happen together: the size and the level count are not known until the pixels
+have been through the resampler. The pipeline knows them earlier - from the file
+header and R_ImagePlanUpload - and creates the VkImage and its descriptor slot
+while the decode is still to come. Calling vk_upload_image then would throw that
+image away and make another, which is the one thing the pipeline exists to avoid:
+the descriptor slot is what the shader parser was handed.
+
+So this uploads into the image as it stands - AND CHECKS THAT IT STILL FITS.
+The plan was made from the header and the cvars at the time; the pixels arrive
+later, and r_picmip can have moved in between, or the decoder can disagree with
+the header about the size. Either way the honest answer is to build the image
+again rather than copy the wrong number of rows into it, and to count it: a
+rebuild is correct and it is also the pipeline not working, so it has to be
+visible rather than merely safe.
+*/
+void vk_upload_image_prepared( image_t *image, byte *pic ) {
+
+	Image_Upload_Data upload_data;
+	int w, h;
+
+	vk_generate_image_upload_data( image, pic, &upload_data );
+
+	w = upload_data.base_level_width;
+	h = upload_data.base_level_height;
+
+	if ( image->handle == VK_NULL_HANDLE ||
+		(int)image->uploadWidth != w ||
+		(int)image->uploadHeight != h ||
+		(int)image->mipLevels != upload_data.mip_levels ||
+		image->layers != 1 )
+	{
+		tr_fillRebuilt++;
+
+		image->uploadWidth = w;
+		image->uploadHeight = h;
+		image->layers = 1;
+		image->mipLevels = upload_data.mip_levels;
+
+		vk_create_image( image, w, h, upload_data.mip_levels );
+	}
+	else
+	{
+		tr_fillPrepared++;
+	}
+
+	vk_upload_image_data( image, 0, 0, w, h, upload_data.mip_levels,
+		upload_data.buffer, upload_data.buffer_size, qfalse );
+}
+
+void R_ImageFillReport( int *prepared, int *rebuilt )
+{
+	*prepared = tr_fillPrepared;
+	*rebuilt = tr_fillRebuilt;
+	tr_fillPrepared = 0;
+	tr_fillRebuilt = 0;
+}
+
 static int R_CalcUploadSize(
 	int width,
 	int height,
@@ -2887,8 +2953,6 @@ image_t *R_CreateImage3D( const char *name, byte *pic, int width, int height, in
 
 image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
         image_t		*image;
-        int			width, height;
-        byte		*pic;
         int			hash;
 
 		if (!name || Cvar_VariableIntegerValue("dedicated"))	// stop ghoul2 horribleness as regards image loading from server
@@ -2939,43 +3003,13 @@ image_t *R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type ){
         }
 
         //
-        // load the pic from disk
+        // Read it, and hand the image out before the pixels arrive when that is
+        // possible - LOAD-01. The power-of-two refusal, r_mapGreyScale and the
+        // creation itself all moved into tr_image_pipe.cpp, which has both
+        // paths: it still decodes first and creates after for a file whose
+        // header this engine does not recognise.
         //
-        R_LoadImage(name, &pic, &width, &height);
-        if (pic == NULL) {
-            return NULL;
-        }
-
-		// refuse to find any files not power of 2 dims...
-		//
-		if ((width & (width - 1)) || (height & (height - 1)))
-		{
-			CL_RefPrintf(PRINT_ALL, "Refusing to load non-power-2-dims(%d,%d) pic \"%s\"...\n", width, height, name);
-			return NULL;
-		}
-
-        if (tr.mapLoading && r_mapGreyScale->value > 0) {
-            byte *img;
-            int i;
-            for (i = 0, img = pic; i < width * height; i++, img += 4) {
-                if (r_mapGreyScale->integer) {
-                    byte luma = LUMA(img[0], img[1], img[2]);
-                    img[0] = luma;
-                    img[1] = luma;
-                    img[2] = luma;
-                }
-                else {
-                    float luma = LUMA(img[0], img[1], img[2]);
-                    img[0] = LERP(img[0], luma, r_mapGreyScale->value);
-                    img[1] = LERP(img[1], luma, r_mapGreyScale->value);
-                    img[2] = LERP(img[2], luma, r_mapGreyScale->value);
-                }
-            }
-		}
-
-        image = R_CreateImage(name, pic, width, height, flags, 0, type);
-        R_ImageFreePixels(pic);
-        return image;
+        return R_ImagePipeLoad( name, flags, type );
 }
 
 image_t *R_BuildSDRSpecGlossImage(shaderStage_t *stage, const char *specImageName, imgFlags_t flags)

@@ -1863,6 +1863,21 @@ void vk_begin_frame( void )
 	VkCommandBufferBeginInfo begin_info;
 	VkResult res;
 
+	// EVERY PICTURE THE PIPELINE STILL OWES, BEFORE A COMMAND BUFFER IS OPEN -
+	// LOAD-01.
+	//
+	// This was in RE_BeginFrame and that was not low enough. The validation
+	// layer said so, twice a run, both times right after RmlUi showed a
+	// document: a command buffer expecting SHADER_READ_ONLY_OPTIMAL and finding
+	// UNDEFINED, which is an image created by the pipeline and sampled before
+	// its pixels arrived. Not every frame goes through RE_BeginFrame; every
+	// frame goes through here, and here is where the recording actually starts.
+	//
+	// Before the frame_count test rather than after it: the stereo second eye
+	// returns at that line, and a drain that only happens for the first eye is
+	// the same defect with a smaller window.
+	R_ImagePipeDrain();
+
 	if ( vk.frame_count++ ) // might happen during stereo rendering
 		return;
 

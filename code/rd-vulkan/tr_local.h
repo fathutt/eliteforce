@@ -2383,6 +2383,7 @@ extern cvar_t	*r_DynamicGlowAllStages;
 extern cvar_t	*r_DynamicGlowIntensity;
 
 extern cvar_t	*r_smartpicmip;
+extern cvar_t	*r_imagePipe;
 
 extern	cvar_t	*r_singleShader;		// make most world faces use default shader
 extern	cvar_t	*r_colorMipLevels;		// development aid to see texture mip usage
@@ -3492,6 +3493,16 @@ void		vk_bind( image_t *image );
 void		vk_flush_staging_buffer( qboolean final );
 void		vk_alloc_staging_buffer( VkDeviceSize size );
 void		vk_upload_image( image_t *image, byte *pic );
+// The same upload into an image the caller has already created - LOAD-01.
+// Rebuilds it only if the pixels turn out not to fit what was planned.
+void		vk_upload_image_prepared( image_t *image, byte *pic );
+void		R_ImageFillReport( int *prepared, int *rebuilt );
+
+// The deferred pixel pipeline - LOAD-01. See tr_image_pipe.cpp.
+image_t		*R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type );
+void		R_ImagePipeDrain( void );
+int			R_ImagePipePending( void );
+void		R_ImagePipeReport( void );
 // layer is the array slice, which for anything but a cubemap is the only one
 // there is. Defaulted so the eight callers that upload a plain image do not
 // have to say so.
