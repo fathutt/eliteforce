@@ -111,6 +111,26 @@ takes about an hour, and it rewrote half the priorities. It also found a defect
 no Linux lane could: `rename()` refuses to overwrite on Windows, so the atomic
 config write committed that morning was silently a copy.
 
+**3 September, a fourth time, and this one was one commit from costing a week.**
+The retail on this machine is UNPACKED - `retailflat` is 22761 loose files and
+`retail\jka\GameData\base` is `assets0..3` as directories. There is no `.pk3`
+anywhere. So every load measurement taken until then was against a layout no
+player has, and LOAD-06's 653 ms of failed lookups looked like it might belong
+entirely to that.
+
+The assets were packed into four real `.pk3` files - `Downloads\jkx\retailpk3`,
+built by `makepk3.sh`, 1.2 GB, and it stays - and the run repeated. The failing
+opens turned out to be the game after all: `FS_AddGameDirectory` adds a pack
+search path BESIDE the directory rather than instead of it, so 41922 failing
+opens happen either way. But that was a measurement, not a deduction, and it
+could have gone the other way.
+
+The packed layout is 200 ms SLOWER than the flat one, all of it inflate, so
+every load number from before 3 September is about six per cent low.
+
+**A LOAD MEASUREMENT GOES AGAINST `retailpk3`.** The flat copy is for reading
+retail files, not for timing the engine against them.
+
 **So: before designing against a number, ask which of the machine it belongs to.
 And a number that decides a day of work is worth a run on the real one.**
 
