@@ -54,195 +54,26 @@ static void R_JPGOutputMessage(j_common_ptr cinfo)
 	R_ImageDecodePrintf(PRINT_ALL, "%s\n", buffer);
 }
 
-void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height ) {
-	/* This struct contains the JPEG decompression parameters and pointers to
-	* working space (which is allocated as needed by the JPEG library).
-	*/
-	struct jpeg_decompress_struct cinfo = { NULL };
-	/* We use our private extension JPEG error handler.
-	* Note that this struct must live as long as the main JPEG parameter
-	* struct, to avoid dangling-pointer problems.
-	*/
-	/* This struct represents a JPEG error handler.  It is declared separately
-	* because applications often want to supply a specialized error handler
-	* (see the second half of this file for an example).  But here we just
-	* take the easy way out and use the standard error handler, which will
-	* print a message on stderr and call exit() if compression fails.
-	* Note that this struct must live as long as the main JPEG parameter
-	* struct, to avoid dangling-pointer problems.
-	*/
-	jkxJpegError_t jerr;
-	/* More stuff */
-	JSAMPARRAY buffer;		/* Output row buffer */
-	unsigned int row_stride;  /* physical row width in output buffer */
-	unsigned int pixelcount, memcount;
-	unsigned int sindex, dindex;
-	byte *out;
-	union {
-		byte *b;
-		void *v;
-	} fbuffer;
-	byte  *buf;
-	/* In this example we want to open the input file before doing anything else,
-	* so that the setjmp() error recovery below can assume the file is open.
-	* VERY IMPORTANT: use "b" option to fopen() if you are on a machine that
-	* requires it in order to read binary files.
-	*/
+/*
+ONE JPEG DECODE, AND WHICH WAY UP SAID OUT LOUD.
 
-	int len = (int)R_ImageReadFile ( filename, &fbuffer.v);
-	if (!fbuffer.b || len < 0) {
-		return;
-	}
+There were two of these and they were NOT the same function. LoadJPG wrote its
+scanlines top down; LoadJPGFromBuffer wrote them bottom up - one line different
+in a hundred and eighty, with nothing anywhere saying so. Both are right for
+what they serve: a texture is stored the way the file has it, and the screenshot
+inside a .sav was written from a framebuffer read that already came out upside
+down, so the load menu's thumbnail needs the flip to be the right way up again.
 
-	/* Step 1: allocate and initialize JPEG decompression object */
+It was found on the way to LOAD-01, which needs a JPEG decode that works from a
+buffer somebody else read - and the only such function in the tree was the one
+that flips. Routing texture loading through it would have turned every JPEG in
+the game upside down, and the first evidence would have been a screenshot.
 
-	/* We have to set up the error handler first, in case the initialization
-	* step fails.  (Unlikely, but it could happen if you are out of memory.)
-	* This routine fills in the contents of struct jerr, and returns jerr's
-	* address which we place into the link field in cinfo.
-	*/
-	cinfo.err = jpeg_std_error(&jerr.pub);
-	cinfo.err->error_exit = R_JPGErrorExit;
-	cinfo.err->output_message = R_JPGOutputMessage;
-
-	/* Now we can initialize the JPEG decompression object. */
-	jpeg_create_decompress(&cinfo);
-
-	/* WHERE THE HANDLER LANDS. Everything the library refuses arrives here
-	 * instead of returning into libjpeg to be decoded anyway. */
-	if (setjmp(jerr.jumpTo))
-	{
-		jpeg_destroy_decompress(&cinfo);
-		FS_FreeFile(fbuffer.v);
-		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: %s was refused by the decoder\n", filename );
-		return;
-	}
-
-	/* Step 2: specify data source (eg, a file) */
-
-	jpeg_mem_src(&cinfo, fbuffer.b, len);
-
-	/* Step 3: read file parameters with jpeg_read_header() */
-
-	(void) jpeg_read_header(&cinfo, TRUE);
-	/* We can ignore the return value from jpeg_read_header since
-	*   (a) suspension is not possible with the stdio data source, and
-	*   (b) we passed TRUE to reject a tables-only JPEG file as an error.
-	* See libjpeg.doc for more info.
-	*/
-
-	/* Step 4: set parameters for decompression */
-
-
-	/* Make sure it always converts images to RGB color space. This will
-	* automatically convert 8-bit greyscale images to RGB as well.	*/
-	cinfo.out_color_space = JCS_RGB;
-
-	/* Step 5: Start decompressor */
-
-	(void) jpeg_start_decompress(&cinfo);
-	/* We can ignore the return value since suspension is not possible
-	* with the stdio data source.
-	*/
-
-	/* We may need to do some setup of our own at this point before reading
-	* the data.  After jpeg_start_decompress() we have the correct scaled
-	* output image dimensions available, as well as the output colormap
-	* if we asked for color quantization.
-	* In this example, we need to make an output work buffer of the right size.
-	*/
-	/* JSAMPLEs per row in output buffer */
-	pixelcount = cinfo.output_width * cinfo.output_height;
-
-	if(!cinfo.output_width || !cinfo.output_height
-		|| ((pixelcount * 4) / cinfo.output_width) / 4 != cinfo.output_height
-		|| pixelcount > 0x1FFFFFFF || cinfo.output_components != 3
-		)
-	{
-		// Free the memory to make sure we don't leak memory
-		FS_FreeFile (fbuffer.v);
-		jpeg_destroy_decompress(&cinfo);
-
-		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: %s has an invalid image format: %dx%d*4=%d, components: %d", filename,
-			cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
-		return;
-	}
-
-	memcount = pixelcount * 4;
-	row_stride = cinfo.output_width * cinfo.output_components;
-
-	// The same allocator as the buffer decoder below, so that a picture is freed
-	// the same way whichever half read it - LOAD-01.
-	out = (byte *)R_ImageAllocPixels(memcount);
-	if (out == NULL) {
-		jpeg_destroy_decompress(&cinfo);
-		FS_FreeFile (fbuffer.v);
-		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: out of memory for %u bytes\n", memcount );
-		return;
-	}
-
-	*width = cinfo.output_width;
-	*height = cinfo.output_height;
-
-	/* Step 6: while (scan lines remain to be read) */
-	/*           jpeg_read_scanlines(...); */
-
-	/* Here we use the library's state variable cinfo.output_scanline as the
-	* loop counter, so that we don't have to keep track ourselves.
-	*/
-	while (cinfo.output_scanline < cinfo.output_height) {
-		/* jpeg_read_scanlines expects an array of pointers to scanlines.
-		* Here the array is only one element long, but you could ask for
-		* more than one scanline at a time if that's more convenient.
-		*/
-		buf = ((out+(row_stride*cinfo.output_scanline)));
-		buffer = &buf;
-		(void) jpeg_read_scanlines(&cinfo, buffer, 1);
-	}
-
-	buf = out;
-	// Expand from RGB to RGBA
-	sindex = pixelcount * cinfo.output_components;
-	dindex = memcount;
-
-	do {
-		buf[--dindex] = 255;
-		buf[--dindex] = buf[--sindex];
-		buf[--dindex] = buf[--sindex];
-		buf[--dindex] = buf[--sindex];
-	} while(sindex);
-
-	*pic = out;
-
-	/* Step 7: Finish decompression */
-
-	(void) jpeg_finish_decompress(&cinfo);
-	/* We can ignore the return value since suspension is not possible
-	* with the stdio data source.
-	*/
-
-	/* Step 8: Release JPEG decompression object */
-
-	/* This is an important step since it will release a good deal of memory. */
-	jpeg_destroy_decompress(&cinfo);
-
-	/* After finish_decompress, we can close the input file.
-	* Here we postpone it until after no more JPEG errors are possible,
-	* so as to simplify the setjmp error logic above.  (Actually, I don't
-	* think that jpeg_destroy can do an error exit, but why assume anything...)
-	*/
-	FS_FreeFile (fbuffer.v);
-	/* At this point you may want to check to see whether any corrupt-data
-	* warnings occurred (test whether jerr.pub.num_warnings is nonzero).
-	*/
-
-	/* And we're done! */
-}
-
-// Compiled for both games. Only Jedi Outcast's save code calls it, and building
-// it in one game and not the other made the renderer interface a different shape
-// per game - which is how two builds of one engine become two engines.
-void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int *width, int *height ) {
+So: one decode, the orientation is an argument with a name, and the two entry
+points are three lines each.
+*/
+static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
+	unsigned char **pic, int *width, int *height, qboolean bottomUp ) {
 	/* This struct contains the JPEG decompression parameters and pointers to
 	 * working space (which is allocated as needed by the JPEG library).
 	 */
@@ -268,8 +99,12 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	byte *out;
 	byte  *buf;
 
-	if (!inputBuffer) {
+	if ( inputBuffer == NULL || len == 0 ) {
 		return;
+	}
+
+	if ( name == NULL ) {
+		name = "an image already in memory";
 	}
 
 	/* Step 1: allocate and initialize JPEG decompression object */
@@ -286,12 +121,10 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	/* Now we can initialize the JPEG decompression object. */
 	jpeg_create_decompress(&cinfo);
 
-	/* THE SCREENSHOT INSIDE A .sav COMES THROUGH HERE, which the load menu
-	 * decodes to draw a thumbnail. */
 	if (setjmp(jerr.jumpTo))
 	{
 		jpeg_destroy_decompress(&cinfo);
-		R_ImageDecodePrintf( PRINT_ALL, "LoadJPGFromBuffer: the image was refused by the decoder\n" );
+		R_ImageDecodePrintf( PRINT_ALL, "%s was refused by the JPEG decoder\n", name );
 		return;
 	}
 
@@ -339,8 +172,8 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 		// Free the memory to make sure we don't leak memory
 		jpeg_destroy_decompress(&cinfo);
 
-		R_ImageDecodePrintf( PRINT_ALL, "LoadJPG: invalid image format: %dx%d*4=%d, components: %d",
-				  cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
+		R_ImageDecodePrintf( PRINT_ALL, "%s has an invalid image format: %dx%d*4=%d, components: %d",
+				  name, cinfo.output_width, cinfo.output_height, pixelcount * 4, cinfo.output_components);
 		return;
 	}
 
@@ -352,7 +185,7 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	out = (byte *)R_ImageAllocPixels(memcount);
 	if (out == NULL) {
 		jpeg_destroy_decompress(&cinfo);
-		R_ImageDecodePrintf( PRINT_ALL, "LoadJPGFromBuffer: out of memory for %u bytes\n", memcount );
+		R_ImageDecodePrintf( PRINT_ALL, "out of memory decoding %s, %u bytes\n", name, memcount );
 		return;
 	}
 
@@ -370,7 +203,12 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 		 * Here the array is only one element long, but you could ask for
 		 * more than one scanline at a time if that's more convenient.
 		 */
-		buf = ((out+(row_stride*(cinfo.output_height - cinfo.output_scanline - 1))));
+		if ( bottomUp ) {
+			buf = out + row_stride * ( cinfo.output_height - cinfo.output_scanline - 1 );
+		} else {
+			buf = out + row_stride * cinfo.output_scanline;
+		}
+
 		buffer = &buf;
 		(void) jpeg_read_scanlines(&cinfo, buffer, 1);
 	}
@@ -406,6 +244,41 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int 
 	 */
 
 	/* And we're done! */
+}
+
+// A texture, the file already read - LOAD-01. The way up a texture is stored.
+void LoadJPGFromFileBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height ) {
+	if ( len <= 0 ) {
+		return;
+	}
+
+	JPG_Decode( name, buffer, (size_t)len, pic, width, height, qfalse );
+}
+
+void LoadJPG( const char *filename, unsigned char **pic, int *width, int *height ) {
+	union {
+		byte *b;
+		void *v;
+	} fbuffer;
+	long len;
+
+	len = R_ImageReadFile( filename, &fbuffer.v );
+	if ( fbuffer.b == NULL || len <= 0 ) {
+		return;
+	}
+
+	LoadJPGFromFileBuffer( filename, fbuffer.b, len, pic, width, height );
+
+	FS_FreeFile( fbuffer.v );
+}
+
+// THE SCREENSHOT INSIDE A .sav, which the load menu decodes to draw a
+// thumbnail, and the one caller that wants the flip. Compiled for both games:
+// only Jedi Outcast's save code calls it, and building it in one game and not
+// the other made the renderer interface a different shape per game - which is
+// how two builds of one engine become two engines.
+void LoadJPGFromBuffer( byte *inputBuffer, size_t len, unsigned char **pic, int *width, int *height ) {
+	JPG_Decode( NULL, inputBuffer, len, pic, width, height, qtrue );
 }
 
 /* Expanded data destination object for stdio output */

@@ -56,10 +56,13 @@ float GetNoiseTime( int t );
 void R_ImageLoader_Init();
 
 typedef void (*ImageLoaderFn)( const char *filename, byte **pic, int *width, int *height );
+// The same decode with the file already read - LOAD-01. Every loader has
+// both, and the buffer one is the half a worker thread could run.
+typedef void (*ImageBufferLoaderFn)( const char *filename, byte *buf, long len, byte **pic, int *width, int *height );
 
 // Adds a new image loader to handle a new image type. The extension should not
 // begin with a period (a full stop).
-qboolean R_ImageLoader_Add( const char *extension, ImageLoaderFn imageLoader );
+qboolean R_ImageLoader_Add( const char *extension, ImageLoaderFn imageLoader, ImageBufferLoaderFn bufferLoader );
 
 // Load an image from file.
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height );
@@ -135,6 +138,7 @@ void LoadJPGFromBuffer( byte *inputBuffer, size_t len, byte **pic, int *width, i
 // See the long note in tr_image_tga.cpp.
 void LoadTGAFromBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height );
 void LoadPNGFromBuffer( const char *filename, byte *buf, long len, byte **data, int *width, int *height );
+void LoadJPGFromFileBuffer( const char *name, byte *buffer, long len, byte **pic, int *width, int *height );
 
 /*
 WHAT A DECODER IS ALLOWED TO TOUCH - LOAD-01. See tr_image_decode.cpp.

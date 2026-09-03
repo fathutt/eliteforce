@@ -32,6 +32,11 @@ struct ImageLoaderMap
 {
 	const char *extension;
 	ImageLoaderFn loader;
+	// The same decode with the file already read. Both are kept rather than
+	// the first being written in terms of the second, because a loader that
+	// reads its own file also owns the free, and one of the three frees a
+	// buffer libjpeg is still pointing at until it does not - LOAD-01.
+	ImageBufferLoaderFn bufferLoader;
 } imageLoaders[MAX_IMAGE_LOADERS];
 int numImageLoaders;
 
@@ -59,7 +64,7 @@ Adds a new image loader to load the specified image file extension.
 The 'extension' string should not begin with a period (full stop).
 =================
 */
-qboolean R_ImageLoader_Add ( const char *extension, ImageLoaderFn imageLoader )
+qboolean R_ImageLoader_Add ( const char *extension, ImageLoaderFn imageLoader, ImageBufferLoaderFn bufferLoader )
 {
 	if ( numImageLoaders >= MAX_IMAGE_LOADERS )
 	{
@@ -76,6 +81,7 @@ qboolean R_ImageLoader_Add ( const char *extension, ImageLoaderFn imageLoader )
 	ImageLoaderMap *newImageLoader = &imageLoaders[numImageLoaders];
 	newImageLoader->extension = extension;
 	newImageLoader->loader = imageLoader;
+	newImageLoader->bufferLoader = bufferLoader;
 
 	numImageLoaders++;
 
@@ -93,9 +99,9 @@ void R_ImageLoader_Init()
 	Com_Memset (imageLoaders, 0, sizeof (imageLoaders));
 	numImageLoaders = 0;
 
-	R_ImageLoader_Add ("jpg", LoadJPG);
-	R_ImageLoader_Add ("png", LoadPNG);
-	R_ImageLoader_Add ("tga", LoadTGA);
+	R_ImageLoader_Add ("jpg", LoadJPG, LoadJPGFromFileBuffer);
+	R_ImageLoader_Add ("png", LoadPNG, LoadPNGFromBuffer);
+	R_ImageLoader_Add ("tga", LoadTGA, LoadTGAFromBuffer);
 }
 
 /*
@@ -708,42 +714,149 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 	}
 }
 
+/*
+FINDING THE FILE AND DECODING IT ARE TWO THINGS - LOAD-01.
+
+They used to be one: each loader opened its own file, and the search across
+extensions was a list of loaders tried in turn until one of them came back with
+pixels. That works, and it cannot be taken apart - the pipeline needs the FILE
+on the load thread, where the filesystem is, and the DECODE somewhere else.
+
+So the search is a cursor now. R_ImageFindAndRead walks the same candidates in
+the same order and stops at the first one that READS, handing back the bytes,
+the name that answered, and what the header said the size is. R_ImageDecodeFile
+turns those bytes into pixels and frees them.
+
+THE SEARCH ORDER IS UNCHANGED, INCLUDING THE PART THAT LOOKS LIKE AN ACCIDENT.
+A file that reads but does not decode still falls through to the next extension,
+because that is what the old loop did: it tested "did pixels come back", which
+is a missing file and a corrupt file at once. Keeping the cursor means the
+caller can run the decode and come back for the next candidate, so the two
+halves separate without that behaviour changing. The deferred pipeline will have
+to decide what to do about it, because it cannot know a decode failed until long
+after it has handed out a handle - but that is a decision for the commit that
+defers, not a change to smuggle in here.
+
+THE DECODER IS STILL CHOSEN BY EXTENSION, not by what the header recognised.
+The header reader is right about all 1369 retail files and it would be an
+improvement to trust it - a .jpg misnamed .tga would load instead of failing -
+but it would be a silent change to which files the game accepts, and this commit
+is meant to change nothing at all.
+*/
+typedef struct {
+	char					name[MAX_QPATH];	// the candidate that answered, with its extension
+	byte					*file;				// the filesystem's buffer; the decode frees it
+	long					len;
+	int						headerWidth;		// what the header said, 0 if it was not recognised
+	int						headerHeight;
+	jkxImageHeaderFormat_t	headerFormat;
+	ImageBufferLoaderFn		decode;
+	int						slot;				// which format is charged for the time
+} imageFile_t;
+
+// Where a search starts. Anything below zero means "the name as it was given",
+// which is a candidate only when its extension names a loader we have.
+#define JKX_IMGPROBE_FIRST	(-1)
+
+static qboolean R_ImageFindAndRead( const char *shortname, int *probe, imageFile_t *f )
+{
+	const char				*extension = COM_GetExtension( shortname );
+	const ImageLoaderMap	*imageLoader = FindImageLoader( extension );
+	char					extensionlessName[MAX_QPATH];
+
+	COM_StripExtension( shortname, extensionlessName, sizeof( extensionlessName ) );
+
+	for ( ; *probe < numImageLoaders; (*probe)++ )
+	{
+		const ImageLoaderMap	*tryLoader;
+		const char				*name;
+
+		if ( *probe < 0 )
+		{
+			if ( imageLoader == NULL )
+			{
+				continue;
+			}
+
+			tryLoader = imageLoader;
+			name = shortname;
+		}
+		else
+		{
+			tryLoader = &imageLoaders[*probe];
+
+			if ( tryLoader == imageLoader )
+			{
+				// Already tried this one.
+				continue;
+			}
+
+			name = va( "%s.%s", extensionlessName, tryLoader->extension );
+		}
+
+		Com_Memset( f, 0, sizeof( *f ) );
+
+		f->len = R_ImageReadFile( name, (void **)&f->file );
+
+		if ( f->file == NULL || f->len <= 0 )
+		{
+			if ( f->file != NULL )
+			{
+				FS_FreeFile( f->file );
+				f->file = NULL;
+			}
+
+			continue;
+		}
+
+		Q_strncpyz( f->name, name, sizeof( f->name ) );
+		f->decode = tryLoader->bufferLoader;
+		f->slot = R_ImageFormatSlot( name );
+
+		// Recorded by R_ImageReadFile, which has just run on this file. Read
+		// here rather than parsed again: one parse, one answer, and the cross
+		// check in R_LoadImage compares that same answer with the decoder's.
+		f->headerFormat = tr_imageHeaderFormat;
+		f->headerWidth = tr_imageHeaderWidth;
+		f->headerHeight = tr_imageHeaderHeight;
+
+		(*probe)++;
+		return qtrue;
+	}
+
+	return qfalse;
+}
+
+static void R_ImageDecodeFile( imageFile_t *f, byte **pic, int *width, int *height )
+{
+	if ( f->file == NULL ) {
+		return;
+	}
+
+	if ( f->decode != NULL ) {
+		f->decode( f->name, f->file, f->len, pic, width, height );
+	}
+
+	FS_FreeFile( f->file );
+	f->file = NULL;
+}
+
 static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height ) {
+	imageFile_t	f;
+	int			probe = JKX_IMGPROBE_FIRST;
+
 	*pic = NULL;
 	*width = 0;
 	*height = 0;
 	tr_imageAnsweredBy = JKX_IMG_OTHER;
 
-	// Try loading the image with the original extension (if possible).
-	const char *extension = COM_GetExtension (shortname);
-	const ImageLoaderMap *imageLoader = FindImageLoader (extension);
-	if ( imageLoader != NULL )
+	while ( R_ImageFindAndRead( shortname, &probe, &f ) )
 	{
-		imageLoader->loader (shortname, pic, width, height);
+		R_ImageDecodeFile( &f, pic, width, height );
+
 		if ( *pic )
 		{
-			tr_imageAnsweredBy = R_ImageFormatSlot( shortname );
-			return;
-		}
-	}
-
-	// Loop through all the image loaders trying to load this image.
-	char extensionlessName[MAX_QPATH];
-	COM_StripExtension(shortname, extensionlessName, sizeof( extensionlessName ));
-	for ( int i = 0; i < numImageLoaders; i++ )
-	{
-		const ImageLoaderMap *tryLoader = &imageLoaders[i];
-		if ( tryLoader == imageLoader )
-		{
-			// Already tried this one.
-			continue;
-		}
-
-		const char *name = va ("%s.%s", extensionlessName, tryLoader->extension);
-		tryLoader->loader (name, pic, width, height);
-		if ( *pic )
-		{
-			tr_imageAnsweredBy = R_ImageFormatSlot( name );
+			tr_imageAnsweredBy = f.slot;
 			return;
 		}
 	}
