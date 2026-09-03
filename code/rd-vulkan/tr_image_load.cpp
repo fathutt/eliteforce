@@ -236,6 +236,27 @@ static const char *tr_imageGapBucketName[7] = {
 	"<0.1ms", "<0.5ms", "<1ms", "<2ms", "<5ms", "<20ms", ">=20ms"
 };
 
+/*
+THE WINDOW HAS TO BE THE LOAD, and the first version of this got it wrong.
+
+The counter reset itself where the report is printed, which is the END of a
+load - so a map's window ran from the previous map's report to this one, and on
+the second map of a session that window contained thirteen seconds of GAMEPLAY.
+It printed 8370 ms of gaps inside a 2648 ms load, which is not a subtle error:
+it is a number larger than the thing it is a part of. Worth writing down because
+it was mine and it took a second look to see it.
+
+Reset where the negative cache is reset - R_InitImages, which is a map change, a
+vid_restart and an fs_restart.
+*/
+void R_ImageDecodeGapReset( void )
+{
+	tr_imageGapNs = 0;
+	tr_imageGapCount = 0;
+	tr_imageLastDecodeEndNs = 0;
+	Com_Memset( tr_imageGapBuckets, 0, sizeof( tr_imageGapBuckets ) );
+}
+
 static void R_ImageNoteGap( int64_t startedNs )
 {
 	int64_t	gap;
@@ -441,10 +462,8 @@ void R_ImageLoadReport( void )
 		}
 	}
 
-	tr_imageGapNs = 0;
-	tr_imageGapCount = 0;
-	tr_imageLastDecodeEndNs = 0;
-	Com_Memset( tr_imageGapBuckets, 0, sizeof( tr_imageGapBuckets ) );
+	// NOT reset here. The window is the load, and this runs at the end of one -
+	// see the note above R_ImageDecodeGapReset.
 }
 
 /*
@@ -574,7 +593,11 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 	// Only a call that will actually decode something counts towards the gap -
 	// a name the negative cache answered did no work and left the load thread
 	// where it was. LOAD-01.
-	R_ImageNoteGap( startedNs );
+	// The gap is noted after the call and only when something was decoded - see
+	// below. The first version noted it HERE, which counted the three thousand
+	// nine hundred names that were looked for and not found as though each were
+	// a decode: 3783 of 4617 "gaps" were under a tenth of a millisecond because
+	// they were misses in a row. LOAD-01.
 
 	R_LoadImageInner( shortname, pic, width, height );
 
@@ -596,9 +619,12 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 		tr_imageLoads++;
 		tr_imageTexels += *width * *height;
 		tr_imageFormatCount[slot]++;
-	}
 
-	tr_imageLastDecodeEndNs = Sys_Nanoseconds();
+		// Between one DECODE and the next, which is the only pair a worker
+		// could ever sit between.
+		R_ImageNoteGap( startedNs );
+		tr_imageLastDecodeEndNs = Sys_Nanoseconds();
+	}
 }
 
 static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height ) {

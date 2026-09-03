@@ -95,6 +95,10 @@ long R_ImageReadFile( const char *name, void **buffer );
 // Prints the totals and the per-format breakdown, then clears them.
 void R_ImageLoadReport( void );
 
+// The decode-gap window is one load - LOAD-01. Reset where the negative cache
+// is: R_InitImages, which is a map change, a vid_restart and an fs_restart.
+void R_ImageDecodeGapReset( void );
+
 // Forget which picture names were not there. Called wherever the filesystem
 // could have changed under us - LOAD-06.
 void R_ForgetMissingImages( void );

@@ -3351,6 +3351,10 @@ void R_InitImages( void )
 	// R_ForgetMissingImages.
 	R_ForgetMissingImages();
 
+	// And the decode gap's window is this load, not the stretch since the last
+	// report - LOAD-01. See the note above R_ImageDecodeGapReset.
+	R_ImageDecodeGapReset();
+
 	// NOT WHEN THE PICTURES WERE KEPT - LOAD-07. The table is what makes a kept
 	// image findable; clearing it would leave every one of them alive, holding
 	// its descriptor slot, and invisible - so the next map would load them all
