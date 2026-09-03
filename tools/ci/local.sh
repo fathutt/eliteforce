@@ -1355,6 +1355,20 @@ stage_tests_cxx() {
         "$ROOT/code/rd-common/mdx_weld.cpp" || return 1
     "$out/mdx_weld_test" || return 1
 
+    # THE SIZE OF A PICTURE WITHOUT DECODING IT - LOAD-01, and the piece the
+    # whole change rests on. If this ever disagrees with the decoder, a texture
+    # is created at one size and filled from another, silently. The engine
+    # checks it against every picture it reads; this checks the files the retail
+    # data cannot produce - truncated, lying, and not pictures at all. Twenty
+    # mutations, and two of them found real gaps in the test rather than in the
+    # reader.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/image_header_test" \
+        "$ROOT/tests/image_header_test.cpp" \
+        "$ROOT/code/rd-common/jkx_image_header.cpp" || return 1
+    "$out/image_header_test" || return 1
+
     # Which game is in a directory. The launcher's first question, driven
     # through a fake filesystem so that the shapes players actually have -
     # half-deleted installs, merged folders, a mod directory pointed at by

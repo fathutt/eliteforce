@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "tr_common.h"
+#include "../rd-common/jkx_image_header.h"
 
 const int MAX_IMAGE_LOADERS = 10;
 struct ImageLoaderMap
@@ -153,6 +154,32 @@ int64_t	tr_imageReadNs;
 int		tr_imageReadFiles;
 int		tr_imageReadBytes;
 
+/*
+AND WHAT THE HEADER SAID THE SIZE WAS - LOAD-01.
+
+The pipeline this is all for reads the dimensions out of the header on the load
+thread and defers the pixels to a worker. If the header reader ever disagrees
+with the decoder, a texture is created at one size and filled from another,
+SILENTLY - which is the one failure that would make the whole change not worth
+having.
+
+So it is checked here, now, before anything depends on it: every file the engine
+reads has its header parsed, and R_LoadImage compares that answer with the one
+the decoder gave. The reader has its own test with twenty mutations against it,
+but a test only ever hands it files the test itself wrote. This hands it every
+picture in the retail data.
+
+Recorded rather than acted on. Nothing yet uses the header's answer; this is the
+evidence that it could.
+*/
+int	tr_imageHeaderChecked;
+int	tr_imageHeaderUnknown;
+int	tr_imageHeaderWrong;
+
+static jkxImageHeaderFormat_t	tr_imageHeaderFormat;
+static int						tr_imageHeaderWidth;
+static int						tr_imageHeaderHeight;
+
 long R_ImageReadFile( const char *name, void **buffer )
 {
 	const int64_t	started = Sys_Nanoseconds();
@@ -165,7 +192,43 @@ long R_ImageReadFile( const char *name, void **buffer )
 		tr_imageReadBytes += (int)len;
 	}
 
+	// The last file read is the one a successful decode came out of: a loader
+	// that failed is followed by another read, and the answer is compared only
+	// after something decoded. See R_LoadImage.
+	tr_imageHeaderFormat = JKX_IMGHDR_NONE;
+	tr_imageHeaderWidth = 0;
+	tr_imageHeaderHeight = 0;
+
+	if ( *buffer != NULL && len > 0 ) {
+		tr_imageHeaderFormat = JKX_ImageHeaderSize( (const unsigned char *)*buffer,
+			(size_t)len, &tr_imageHeaderWidth, &tr_imageHeaderHeight );
+	}
+
 	return len;
+}
+
+static void R_ImageHeaderAgrees( const char *name, int width, int height )
+{
+	if ( tr_imageHeaderFormat == JKX_IMGHDR_NONE ) {
+		tr_imageHeaderUnknown++;
+		return;
+	}
+
+	tr_imageHeaderChecked++;
+
+	if ( tr_imageHeaderWidth == width && tr_imageHeaderHeight == height ) {
+		return;
+	}
+
+	tr_imageHeaderWrong++;
+
+	// Loud, and every time. A quiet counter would be a defect that has to be
+	// looked for; this one arrives.
+	CL_RefPrintf( PRINT_WARNING,
+		"image header disagrees with the decoder for \"%s\": header says %ix%i, "
+		"decoder says %ix%i. LOAD-01 rests on these being the same - see "
+		"code/rd-common/jkx_image_header.h\n",
+		name, tr_imageHeaderWidth, tr_imageHeaderHeight, width, height );
 }
 
 static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height );
@@ -462,6 +525,22 @@ void R_ImageLoadReport( void )
 		}
 	}
 
+	// AND WHETHER THE HEADER READER AGREES WITH THE DECODER - LOAD-01. The
+	// "unknown" row is files it declined to recognise, which is an answer and
+	// not a failure: those would go to the decoder as they do now. The "wrong"
+	// row has to be zero, and it is what the pipeline is not allowed to start
+	// without.
+	if ( tr_imageHeaderChecked > 0 || tr_imageHeaderUnknown > 0 ) {
+		CL_RefPrintf( PRINT_ALL,
+			"  %-5s %i header(s) agreed, %i not recognised, %i DISAGREED\n",
+			"sizes", tr_imageHeaderChecked, tr_imageHeaderUnknown,
+			tr_imageHeaderWrong );
+	}
+
+	tr_imageHeaderChecked = 0;
+	tr_imageHeaderUnknown = 0;
+	tr_imageHeaderWrong = 0;
+
 	// NOT reset here. The window is the load, and this runs at the end of one -
 	// see the note above R_ImageDecodeGapReset.
 }
@@ -619,6 +698,8 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 		tr_imageLoads++;
 		tr_imageTexels += *width * *height;
 		tr_imageFormatCount[slot]++;
+
+		R_ImageHeaderAgrees( shortname, *width, *height );
 
 		// Between one DECODE and the next, which is the only pair a worker
 		// could ever sit between.
