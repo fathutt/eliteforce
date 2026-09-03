@@ -629,6 +629,12 @@ stage_policy() {
     # loaded into ours, so the renderer's noise table and its weather were
     # moving the dice an NPC dodges with, one of them from the wall clock.
     python3 "$ROOT/tools/ci/check_rng.py" &&
+
+    # And that every file this engine creates is put into the loose-file index -
+    # LOAD-06. The index is only allowed to be a SUPERSET of what is on disk: a
+    # name too many costs one failing open, a name missing is a file the engine
+    # cannot see, and nothing anywhere says so.
+    python3 "$ROOT/tools/ci/check_loose_index.py" &&
     python3 "$ROOT/tools/ci/check_cvars.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&

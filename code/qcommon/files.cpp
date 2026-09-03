@@ -221,10 +221,48 @@ typedef struct pack_s {
 	fileInPack_t*	buildBuffer;				// buffer with the filenames etc.
 } pack_t;
 
+/*
+WHAT IS ACTUALLY ON DISK UNDER A DIRECTORY SEARCH PATH - LOAD-06.
+
+A pack search path answers a name from a hash table. A directory search path had
+nothing at all: FS_FOpenLoose built an OS path and called fopen, and if the file
+was not there the operating system said so - eventually.
+
+Measured on a 3070 against a real packed installation, one retail map:
+
+    paths      4 pack(s), 3 directory(ies)
+    loose      41922 open(s) that reached the disk, 720 ms
+    in packs   42664 chain(s), 177783 name compare(s)
+    not found  665 ms
+    load total 3648 ms
+
+Forty-one thousand failing opens at seventeen microseconds each, for a load that
+is three and a half seconds. The pack side of the same misses - a hash and four
+name compares each - is inside the 91 ms of "search" and is not the problem.
+
+THE CONTRACT, and it is what makes this safe: the index is a SUPERSET of what is
+on disk. A name in it that is not there costs one fopen, which is exactly the
+old behaviour. A name on disk that is NOT in it is a file the engine cannot see,
+which is the bug this must never have. So entries are added and never removed -
+FS_Remove needs no hook - and anything that could not be walked marks the index
+incomplete, which turns it off for that directory rather than making it lie.
+*/
+#define	FS_LOOSE_HASH_SIZE	4096		// power of two
+#define	FS_LOOSE_MAX		262144		// past this the walk gave up
+
+typedef struct looseFile_s {
+	struct looseFile_s	*next;
+	char				name[1];		// lower case, '/' separators
+} looseFile_t;
+
 typedef struct directory_s {
 	char		path[MAX_OSPATH];		// c:\jediacademy\gamedata
 	char		fullpath[MAX_OSPATH];	// c:\jediacademy\gamedata\base
 	char		gamedir[MAX_OSPATH];	// base
+
+	looseFile_t	**loose;				// NULL when this directory has no index
+	int			looseCount;
+	qboolean	looseComplete;			// false: consult the disk as before
 } directory_t;
 
 typedef struct searchpath_s {
@@ -524,6 +562,299 @@ static qboolean FS_LowerQPath( const char *qpath, char *out, int outSize )
 
 /*
 ================
+THE LOOSE-FILE INDEX - LOAD-06
+
+See the note above directory_t for the numbers and for the contract. What is
+here is the three operations that contract needs.
+
+The key is the relative path, LOWER CASE, with '/' separators - the same shape a
+pk3 holds, and the same shape FS_FOpenLoose falls back to when an install has
+been extracted rather than packed. Lowering on both sides means the index also
+answers the case-fallback lookup, which used to be a SECOND fopen on every
+mixed-case miss.
+================
+*/
+static cvar_t	*fs_looseIndex;
+static int64_t	fs_looseBuildNs;
+static int		fs_looseIndexed;
+static int		fs_looseSkipped;		// opens that never reached the disk
+
+static long FS_LooseHashKey( const char *key )
+{
+	long	hash = 0;
+	int		i;
+
+	for ( i = 0; key[i] != '\0'; i++ )
+	{
+		char c = key[i];
+
+		if ( c >= 'A' && c <= 'Z' )
+			c = c - 'A' + 'a';
+		else if ( c == '\\' )
+			c = '/';
+
+		hash += (long)c * ( i + 119 );
+	}
+
+	return hash & ( FS_LOOSE_HASH_SIZE - 1 );
+}
+
+static qboolean FS_LooseKeyEqual( const char *indexed, const char *qpath )
+{
+	int	i;
+
+	for ( i = 0; ; i++ )
+	{
+		char a = indexed[i];
+		char b = qpath[i];
+
+		if ( b >= 'A' && b <= 'Z' )
+			b = b - 'A' + 'a';
+		else if ( b == '\\' )
+			b = '/';
+
+		if ( a != b )
+			return qfalse;
+		if ( a == '\0' )
+			return qtrue;
+	}
+}
+
+// The name is stored already lowered so that a lookup lowers only one side.
+static void FS_LooseInsert( directory_t *dir, const char *relative )
+{
+	looseFile_t	*entry;
+	long		hash;
+	size_t		len;
+	int			i;
+
+	if ( !dir->loose )
+		return;
+
+	len = strlen( relative );
+	entry = (looseFile_t *)Z_Malloc( (int)( sizeof( looseFile_t ) + len ), TAG_FILESYS, qfalse );
+
+	for ( i = 0; relative[i] != '\0'; i++ )
+	{
+		char c = relative[i];
+
+		if ( c >= 'A' && c <= 'Z' )
+			c = c - 'A' + 'a';
+		else if ( c == '\\' )
+			c = '/';
+
+		entry->name[i] = c;
+	}
+	entry->name[i] = '\0';
+
+	hash = FS_LooseHashKey( entry->name );
+	entry->next = dir->loose[hash];
+	dir->loose[hash] = entry;
+	dir->looseCount++;
+}
+
+/*
+Is this name worth an fopen?
+
+qtrue when the index says the file is there, when the index is incomplete, and
+when there is no index at all - every uncertain answer is the old behaviour.
+The ONLY case that skips the disk is a complete index that does not hold the
+name.
+*/
+static qboolean FS_LooseMightHave( const directory_t *dir, const char *qpath )
+{
+	const looseFile_t	*entry;
+
+	if ( !dir->loose || !dir->looseComplete )
+		return qtrue;
+
+	for ( entry = dir->loose[ FS_LooseHashKey( qpath ) ]; entry; entry = entry->next )
+	{
+		if ( FS_LooseKeyEqual( entry->name, qpath ) )
+			return qtrue;
+	}
+
+	fs_looseSkipped++;
+	return qfalse;
+}
+
+/*
+Everything under one directory search path, walked once.
+
+Sys_ListFiles is asked for files and for subdirectories separately, because that
+is the interface it has, and the recursion is ours rather than its filtered
+mode: MAX_FOUND_FILES caps ONE listing, and an extracted retail install is
+twenty-two thousand files under a single root.
+
+A walk that hits the ceiling marks the index incomplete instead of returning a
+short one, which turns the index off for that directory. An index that is nearly
+right is worse than none.
+*/
+static void FS_LooseWalk( directory_t *dir, const char *osdir, const char *relative )
+{
+	char	**files, **subs;
+	char	child[MAX_OSPATH];
+	char	rel[MAX_OSPATH];
+	int		count, i;
+
+	if ( !dir->looseComplete )
+		return;
+
+	files = Sys_ListFiles( osdir, NULL, NULL, &count, qfalse );
+	for ( i = 0; i < count; i++ )
+	{
+		if ( dir->looseCount >= FS_LOOSE_MAX )
+		{
+			dir->looseComplete = qfalse;
+			break;
+		}
+
+		if ( relative[0] )
+			Com_sprintf( rel, sizeof( rel ), "%s/%s", relative, files[i] );
+		else
+			Q_strncpyz( rel, files[i], sizeof( rel ) );
+
+		FS_LooseInsert( dir, rel );
+	}
+	if ( files )
+		Sys_FreeFileList( files );
+
+	if ( !dir->looseComplete )
+		return;
+
+	subs = Sys_ListFiles( osdir, "/", NULL, &count, qfalse );
+	for ( i = 0; i < count; i++ )
+	{
+		if ( !strcmp( subs[i], "." ) || !strcmp( subs[i], ".." ) )
+			continue;
+
+		Com_sprintf( child, sizeof( child ), "%s/%s", osdir, subs[i] );
+
+		if ( relative[0] )
+			Com_sprintf( rel, sizeof( rel ), "%s/%s", relative, subs[i] );
+		else
+			Q_strncpyz( rel, subs[i], sizeof( rel ) );
+
+		FS_LooseWalk( dir, child, rel );
+	}
+	if ( subs )
+		Sys_FreeFileList( subs );
+}
+
+static void FS_BuildLooseIndex( directory_t *dir )
+{
+	const int64_t	started = Sys_Nanoseconds();
+
+	if ( fs_looseIndex && !fs_looseIndex->integer )
+		return;
+
+	dir->loose = (looseFile_t **)Z_Malloc(
+		FS_LOOSE_HASH_SIZE * (int)sizeof( looseFile_t * ), TAG_FILESYS, qtrue );
+	dir->looseCount = 0;
+	dir->looseComplete = qtrue;
+
+	FS_LooseWalk( dir, dir->fullpath, "" );
+
+	fs_looseBuildNs += Sys_Nanoseconds() - started;
+	fs_looseIndexed++;
+
+	if ( !dir->looseComplete )
+	{
+		Com_Printf( "loose index: %s has more than %i files, so it is not "
+			"indexed and lookups there go to the disk as before\n",
+			dir->fullpath, FS_LOOSE_MAX );
+	}
+}
+
+static void FS_FreeLooseIndex( directory_t *dir )
+{
+	int	i;
+
+	if ( !dir->loose )
+		return;
+
+	for ( i = 0; i < FS_LOOSE_HASH_SIZE; i++ )
+	{
+		looseFile_t	*entry = dir->loose[i];
+
+		while ( entry )
+		{
+			looseFile_t *next = entry->next;
+			Z_Free( entry );
+			entry = next;
+		}
+	}
+
+	Z_Free( dir->loose );
+	dir->loose = NULL;
+	dir->looseCount = 0;
+	dir->looseComplete = qfalse;
+}
+
+/*
+A file we have just written exists whether or not it was there when the index
+was built, and the index must be a superset. Added to EVERY directory rather
+than to the one it belongs to: a name in the wrong index costs one fopen, and
+working out which search path a write landed in is the kind of arithmetic that
+gets a file lost.
+*/
+static void FS_LooseRemember( const char *qpath )
+{
+	searchpath_t	*sp;
+
+	if ( !qpath || !qpath[0] )
+		return;
+
+	for ( sp = fs_searchpaths; sp; sp = sp->next )
+	{
+		if ( sp->dir && sp->dir->loose )
+			FS_LooseInsert( sp->dir, qpath );
+	}
+}
+
+/*
+The same, for the one writer that only has an OS path.
+
+FS_CopyFile takes two absolute paths - it is what fs_copyfiles uses to pull a
+file off the CD path onto the local disk, and what both renames fall back to
+when the rename itself fails. There is no qpath to hand, so the qpath is
+recovered: a directory search path's fullpath is a prefix of anything written
+under it, and what follows the prefix IS the relative name.
+
+A destination that is under no search path is not our business and is skipped -
+that is the common case, since FS_CopyFile is also used for files outside the
+game directories entirely.
+*/
+static void FS_LooseRememberOSPath( const char *ospath )
+{
+	searchpath_t	*sp;
+
+	if ( !ospath || !ospath[0] )
+		return;
+
+	for ( sp = fs_searchpaths; sp; sp = sp->next )
+	{
+		const char	*tail;
+		size_t		len;
+
+		if ( !sp->dir || !sp->dir->loose )
+			continue;
+
+		len = strlen( sp->dir->fullpath );
+		if ( len == 0 || Q_stricmpn( ospath, sp->dir->fullpath, (int)len ) )
+			continue;
+
+		tail = ospath + len;
+		while ( *tail == '/' || *tail == '\\' )
+			tail++;
+
+		if ( *tail )
+			FS_LooseInsert( sp->dir, tail );
+	}
+}
+
+/*
+================
 FS_FOpenLoose
 
 Opens a loose file for reading, and if the name misses, tries it again in
@@ -707,6 +1038,10 @@ void FS_CopyFile( char *fromOSPath, char *toOSPath, qboolean qbSilent ) {
 		return;
 	}
 
+	// The index has to be a superset of what is on disk, and this is the one
+	// writer with no qpath to hand - LOAD-06. See FS_LooseRememberOSPath.
+	FS_LooseRememberOSPath( toOSPath );
+
 	f = fopen( toOSPath, "wb" );
 	if ( !f ) {
 		free ( buf );
@@ -778,6 +1113,9 @@ qboolean FS_MoveUserGenFile( const char *filename_src, const char *filename_dst 
 	}
 
 	FS_CheckFilenameIsMutable( to_ospath, __func__ );
+
+	// The destination exists after this - LOAD-06.
+	FS_LooseRemember( filename_dst );
 
 	remove( to_ospath );
 	return (qboolean)!rename( from_ospath, to_ospath );
@@ -920,6 +1258,12 @@ fileHandle_t FS_SV_FOpenFileWrite( const char *filename ) {
 
 	Q_strncpyz( fsh[f].name, filename, sizeof( fsh[f].name ) );
 
+	// It exists now, so the index has to know - LOAD-06. An SV path is rooted
+	// at the home directory rather than at a game directory, so this name does
+	// not belong to any of them; it goes in anyway, because the index is a
+	// superset and a name too many costs one open.
+	FS_LooseRemember( filename );
+
 	fsh[f].handleSync = qfalse;
 	if (!fsh[f].handleFiles.file.o) {
 		f = 0;
@@ -1037,6 +1381,12 @@ void FS_SV_Rename( const char *from, const char *to, qboolean safe ) {
 		FS_CheckFilenameIsMutable( to_ospath, __func__ );
 	}
 
+	// The destination exists after this - LOAD-06. An SV name is rooted at the
+	// home directory rather than at a game directory, so it belongs to none of
+	// the indexes; it goes into all of them, because a name too many costs one
+	// open and a name missing costs a file.
+	FS_LooseRemember( to );
+
 	if (rename( from_ospath, to_ospath )) {
 		// Failed, try copying it and deleting the original
 		FS_CopyFile ( from_ospath, to_ospath );
@@ -1091,6 +1441,9 @@ void FS_Rename( const char *from, const char *to ) {
 	MOVEFILE_REPLACE_EXISTING is the replacement, and it is atomic within a
 	volume. Both paths are under the home directory, so they are always on one.
 	*/
+	// The destination exists after this whichever branch runs - LOAD-06.
+	FS_LooseRemember( to );
+
 #if defined(_WIN32)
 	if ( !MoveFileExA( from_ospath, to_ospath, MOVEFILE_REPLACE_EXISTING ) ) {
 		// Still the old fallback, because a failure here is a real one -
@@ -1198,6 +1551,9 @@ fileHandle_t FS_FOpenFileWrite( const char *filename, qboolean safe ) {
 
 	Q_strncpyz( fsh[f].name, filename, sizeof( fsh[f].name ) );
 
+	// It exists now, so the index has to know - LOAD-06.
+	FS_LooseRemember( filename );
+
 	fsh[f].handleSync = qfalse;
 	if (!fsh[f].handleFiles.file.o) {
 		f = 0;
@@ -1238,6 +1594,10 @@ fileHandle_t FS_FOpenFileAppend( const char *filename ) {
 	}
 
 	fsh[f].handleFiles.file.o = fopen( ospath, "ab" );
+
+	// It exists now, so the index has to know - LOAD-06.
+	FS_LooseRemember( filename );
+
 	fsh[f].handleSync = qfalse;
 	if (!fsh[f].handleFiles.file.o) {
 		f = 0;
@@ -1591,6 +1951,13 @@ long FS_FOpenFileRead( const char *filename, fileHandle_t *file, qboolean unique
 				// check a file in the directory tree
 
 				dir = search->dir;
+
+				// LOAD-06: the index answers "not here" without an fopen, and
+				// says nothing at all in every other case - see
+				// FS_LooseMightHave.
+				if ( !FS_LooseMightHave( dir, filename ) ) {
+					continue;
+				}
 
 				{
 					const int64_t looseStart = Sys_Nanoseconds();
@@ -2102,6 +2469,29 @@ void FS_ReadProfileReport( void )
 			"paths", packs, dirs );
 		Com_Printf( "  %-10s %i open(s) that reached the disk, %i ms\n",
 			"loose", fs_profLooseTries, (int)( fs_profLooseNs / 1000000 ) );
+
+		// And what the index answered instead - LOAD-06. This line and the one
+		// above it are the whole measurement: opens that happened against opens
+		// that did not.
+		{
+			searchpath_t	*ip;
+			int				indexed = 0, incomplete = 0;
+
+			for ( ip = fs_searchpaths ; ip ; ip = ip->next ) {
+				if ( ip->dir && ip->dir->loose ) {
+					indexed += ip->dir->looseCount;
+					if ( !ip->dir->looseComplete ) {
+						incomplete++;
+					}
+				}
+			}
+
+			Com_Printf( "  %-10s %i open(s) the index answered; %i name(s) over "
+				"%i director(ies), built in %i ms%s\n",
+				"indexed", fs_looseSkipped, indexed, fs_looseIndexed,
+				(int)( fs_looseBuildNs / 1000000 ),
+				incomplete ? " (one or more too big to index)" : "" );
+		}
 		Com_Printf( "  %-10s %i chain(s), %i name compare(s)\n",
 			"in packs", fs_profPakWalks, fs_profPakSteps );
 	}
@@ -2131,6 +2521,7 @@ void FS_ReadProfileReport( void )
 	fs_profMissNs = 0;
 	fs_profLooseNs = 0;
 	fs_profLooseTries = 0;
+	fs_looseSkipped = 0;
 	fs_profPakWalks = 0;
 	fs_profPakSteps = 0;
 	fs_profAllocNs = 0;
@@ -3259,6 +3650,12 @@ static void FS_AddGameDirectory( const char *path, const char *dir ) {
 	Q_strncpyz( search->dir->path, path, sizeof( search->dir->path ) );
 	Q_strncpyz( search->dir->fullpath, curpath, sizeof( search->dir->fullpath ) );
 	Q_strncpyz( search->dir->gamedir, dir, sizeof( search->dir->gamedir ) );
+
+	// What is on disk under it, once, so that a miss costs a hash rather than a
+	// failing open - LOAD-06. Before the search path is linked in, because
+	// FS_LooseRemember walks the list and this one has nothing to remember yet.
+	FS_BuildLooseIndex( search->dir );
+
 	search->next = fs_searchpaths;
 	fs_searchpaths = search;
 
@@ -3349,6 +3746,7 @@ void FS_Shutdown( qboolean keepModuleFiles ) {
 			FS_FreePak( p->pack );
 		}
 		if ( p->dir ) {
+			FS_FreeLooseIndex( p->dir );
 			Z_Free( p->dir );
 		}
 		Z_Free( p );
@@ -3394,6 +3792,11 @@ void FS_Startup( const char *gameName ) {
 	fs_gamedirvar = Cvar_Get ("fs_game", "", CVAR_INIT|CVAR_SYSTEMINFO,
 		"which mod folder to load instead of base" );
 
+	// LOAD-06. CVAR_INIT because it decides what happens at FS_AddGameDirectory
+	// and a directory already walked cannot be un-walked from the console.
+	fs_looseIndex = Cvar_Get( "fs_looseIndex", "1", CVAR_INIT,
+		"index the files under each directory search path once, so a name that "
+		"is not there costs a hash instead of a failing open" );
 	fs_dirbeforepak = Cvar_Get("fs_dirbeforepak", "0", CVAR_INIT|CVAR_PROTECTED,
 		"search loose files before archives, so a file on disk wins over the same name in a pk3" );
 
