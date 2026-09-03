@@ -199,6 +199,25 @@ not exist, which is worse than no report.
 - **DFX is compatible in both directions** - both trees are GPL v2 without "or
   later". Code may move freely. See `claude/DFX-JKX-Reuse.md` §0.1.
 
+## The game is complete without the pack
+
+**Decision, 3 September.** There is an update pack - re-authored retail assets:
+PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
+**It is the cherry, not the cake.**
+
+- **The engine may never depend on a file that exists only in the pack.** An
+  absent `override` is a normal installation, not a degraded one.
+- Which means "good out of the box" is a SEPARATE line of work, and it is not
+  about assets at all: welded normals, normals generated from height,
+  `r_subdivisions`, tone mapping, shadow maps. Every one of those improves the
+  RETAIL data and asks for nothing new.
+- The same rule decided the opening titles (UI-12): the Star Wars logo comes
+  from OUR vector atlas and the crawl is OUR MSDF text, both in `base/`, so the
+  new opening is what everybody gets.
+
+The backlog marks the pack's own items - AST-07 through AST-12 - so that they do
+not get mixed into the line above.
+
 ## Language
 
 **All code and comments in Latin script only.** Cyrillic is for documentation.
