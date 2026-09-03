@@ -279,12 +279,43 @@ fails the build on one.
 
 ## Where the code is
 
-`C:\projects\jkx` is the user's own working copy and he pushes to GitHub from
-it. **Do not edit it.** The sandbox builds in `/home/claude/jkx` to
-`/tmp/jkx-local/release`; his WSL builds `/root/jkx` to `/root/jkxbuild/release`.
+`C:\projects\jkx` is the user's own working copy. **Do not edit it.** It is a
+consumer - its reflog is nothing but `reset: moving to FETCH_HEAD` - so it is
+neither where a push comes from nor a place to put one.
 
-Pushing from the sandbox is blocked by the git proxy. The route is: commit
-locally, `git format-patch`, deliver the mbox to `Downloads\jkx\`, and he runs
-`shieldcommit.sh`, which does `git am` and pushes.
+The measurement rig is `/root/jkx` in the **Ubuntu-24.04** distro, and the
+distro matters: `wsl.exe` without `-d` lands in Ubuntu-20.04, where there is
+also a `/root/jkx` and it is a different, older tree with a different remote.
+Half an hour went on that. `wsl.exe -d Ubuntu-24.04`, always.
+
+The sandbox builds `/home/claude/jkx` into `/tmp/jkx-local`. On his machine the
+build root is `/root/jkx-build`, set with `JKX_LOCAL_BUILD_ROOT`, and **not**
+`/tmp` - see below.
+
+Pushing from the sandbox is blocked by the git proxy, and since the repository
+went private `git fetch` fails there too, so `origin/main` in the sandbox is
+whatever it was last told. The route that works: bundle the commits, deliver the
+bundle to `Downloads\jkx\`, and fetch it into `Downloads\jkx\_push` - a plain
+clone of the GitHub repository that exists for this and nothing else - then
+`git push origin main` from Windows, where the credential lives. Windows git
+authenticates silently; WSL git has no credential helper at all and cannot push.
+Afterwards refresh `Downloads\jkx\jkx-full.bundle` from `_push`, because the
+sandbox is reset without warning and that bundle is how it comes back.
+
+## /tmp on his machine is not storage
+
+**The WSL distro shuts down when nothing is running in it, and Ubuntu clears
+`/tmp` on boot.** So `/tmp/jkx-local` - every build tree AND the shared
+dependency clones - is gone by the next script, and every build starts cold.
+
+Measured 3 September: `release` took 1308 s and then FAILED, because
+FetchContent went back to github for Vulkan-Headers and got `GnuTLS recv error
+(-9)` three times running. Nothing in that lane had anything to do with the
+network. The `windows` lane that passed behind it, 672 s, was not on disk twenty
+minutes later.
+
+With `JKX_LOCAL_BUILD_ROOT=/root/jkx-build` the same `windows` lane is 97 s and
+the dependency clones happen once ever. Every run script on his machine sets it.
+Keep the keepalive too - the shutdown is what starts all of this.
 
 PowerShell mangles `&`, nested quotes and `\r`. Write a `.sh` file and run that.
