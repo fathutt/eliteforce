@@ -2591,6 +2591,7 @@ void RE_EndRegistration( void ) {
 	R_ImageUploadCostReport();
 	R_WorldLoadReport();
 	R_ShaderCostReport();
+	R_ModelCostReport();
 	vk_pipeline_cost_report();
 	FS_ReadProfileReport();
 

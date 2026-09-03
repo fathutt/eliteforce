@@ -30,13 +30,63 @@ CachedFile::CachedFile()
 {
 }
 
+/*
+WHAT REGISTERING A MODEL COSTS, BEFORE ANY OF IT IS DESIGNED AGAINST.
+
+899 ms over 755 calls on a 3070, a retail map, with DEP-13 and LOAD-06 already
+in - the largest single line left in the load and the one nobody has split.
+
+There are four candidates and no reason to believe any particular one:
+
+  the two caches   FindAsset and FindFile are std::find_if over a VECTOR with
+                   a strcmp per entry. A map loads several hundred models and
+                   asks for each of them more than once, so this is quadratic
+                   in a way that would not show up on a small map.
+  the file         CModelCache::LoadFile, which is FS_ReadFile - and LOAD-06
+                   has just taken most of the searching out of that.
+  the loaders      R_LoadMD3, R_LoadMDXM, R_LoadMDXA: parsing, welding normals,
+                   building surfaces.
+  the shaders      a model names a shader per surface, and R_FindShader is
+                   1845 ms of the same load. AllocateShaders replays that list
+                   for every model that comes back out of the cache.
+
+"It must be the linear scan" is exactly the kind of sentence that produced six
+wrong designs in one day last week, and SHD-15 died of it in the other
+direction - arithmetic said the shader cache walk was 540 ms and the measurement
+said one. So: counters first, on all four, and the next commit is whichever one
+the run names.
+*/
+int64_t		tr_modelFindAssetNs;
+int			tr_modelFindAssetCalls;
+int64_t		tr_modelFindAssetSteps;
+int64_t		tr_modelFindFileNs;
+int			tr_modelFindFileCalls;
+int64_t		tr_modelFindFileSteps;
+int64_t		tr_modelReadNs;
+int			tr_modelReadFiles;
+int			tr_modelReadBytes;
+int64_t		tr_modelShaderNs;
+int			tr_modelShaderCalls;
+int			tr_modelShaderReplays;
+
 CModelCacheManager::FileCache::iterator CModelCacheManager::FindFile( const char *path )
 {
-	return std::find_if(
-		std::begin(files), std::end(files), [path]( const CachedFile& file )
-		{
-			return strcmp(path, file.path) == 0;
-		});
+	const int64_t	started = Sys_Nanoseconds();
+	FileCache::iterator it;
+
+	tr_modelFindFileCalls++;
+
+	// Counted by hand rather than with find_if, because the number of entries
+	// LOOKED AT is the whole question and find_if will not say.
+	for ( it = std::begin(files); it != std::end(files); ++it )
+	{
+		tr_modelFindFileSteps++;
+		if ( strcmp( path, it->path ) == 0 )
+			break;
+	}
+
+	tr_modelFindFileNs += Sys_Nanoseconds() - started;
+	return it;
 }
 
 static const byte FakeGLAFile[] =
@@ -90,7 +140,16 @@ qboolean CModelCacheManager::LoadFile( const char *pFileName, void **ppFileBuffe
 		return qtrue;
 	}
 
+	const int64_t	readStarted = Sys_Nanoseconds();
 	int len = FS_ReadFile(path, ppFileBuffer);
+
+	tr_modelReadNs += Sys_Nanoseconds() - readStarted;
+	if ( len > 0 )
+	{
+		tr_modelReadFiles++;
+		tr_modelReadBytes += len;
+	}
+
 	if ( len == -1 || *ppFileBuffer == NULL )
 	{
 		return qfalse;
@@ -252,11 +311,111 @@ void CModelCacheManager::DumpNonPure( void )
 
 CModelCacheManager::AssetCache::iterator CModelCacheManager::FindAsset( const char *path )
 {
-	return std::find_if(
-		std::begin(assets), std::end(assets), [path]( const Asset& asset )
-		{
-			return strcmp(path, asset.path) == 0;
-		});
+	const int64_t	started = Sys_Nanoseconds();
+	AssetCache::iterator it;
+
+	tr_modelFindAssetCalls++;
+
+	for ( it = std::begin(assets); it != std::end(assets); ++it )
+	{
+		tr_modelFindAssetSteps++;
+		if ( strcmp( path, it->path ) == 0 )
+			break;
+	}
+
+	tr_modelFindAssetNs += Sys_Nanoseconds() - started;
+	return it;
+}
+
+// The loader half of the same split, kept where the loaders are.
+extern int64_t	tr_modelLoadMD3Ns;
+extern int		tr_modelLoadMD3Calls;
+extern int64_t	tr_modelLoadMDXMNs;
+extern int		tr_modelLoadMDXMCalls;
+extern int64_t	tr_modelLoadMDXANs;
+extern int		tr_modelLoadMDXACalls;
+extern int		tr_modelLodProbes;
+extern int		tr_modelLodFound;
+extern int64_t	tr_modelRegisterNs;
+extern int		tr_modelRegisterCalls;
+extern int		tr_modelRegisterCached;
+
+void R_ModelCostReport( void )
+{
+	if ( tr_modelFindAssetCalls == 0 && tr_modelFindFileCalls == 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL,
+		"register model: %i call(s), %i ms; %i answered by the cache outright\n",
+		tr_modelRegisterCalls, (int)( tr_modelRegisterNs / 1000000 ),
+		tr_modelRegisterCached );
+
+	CL_RefPrintf( PRINT_ALL,
+		"model cache: %i asset lookup(s) over %i.%01i k step(s), %i ms; "
+		"%i file lookup(s) over %i.%01i k step(s), %i ms\n",
+		tr_modelFindAssetCalls,
+		(int)( tr_modelFindAssetSteps / 1000 ),
+		(int)( ( tr_modelFindAssetSteps % 1000 ) / 100 ),
+		(int)( tr_modelFindAssetNs / 1000000 ),
+		tr_modelFindFileCalls,
+		(int)( tr_modelFindFileSteps / 1000 ),
+		(int)( ( tr_modelFindFileSteps % 1000 ) / 100 ),
+		(int)( tr_modelFindFileNs / 1000000 ) );
+
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %5i ms over %i file(s), %i.%01i MB\n", "reading",
+		(int)( tr_modelReadNs / 1000000 ), tr_modelReadFiles,
+		tr_modelReadBytes / 1048576,
+		( ( tr_modelReadBytes % 1048576 ) * 10 ) / 1048576 );
+
+	// A model names a shader per surface, and the list is REPLAYED out of the
+	// cache every time a model that is already loaded is registered again.
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %5i ms over %i call(s) in %i replay(s)\n", "shaders",
+		(int)( tr_modelShaderNs / 1000000 ), tr_modelShaderCalls,
+		tr_modelShaderReplays );
+
+	// A name without an extension is tried by three loaders, and each of those
+	// walks up to MD3_MAX_LODS filenames. This is how many of those attempts
+	// there were and how many found anything.
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %i probe(s), %i found\n", "lods",
+		tr_modelLodProbes, tr_modelLodFound );
+
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %5i ms over %i call(s)\n", "md3",
+		(int)( tr_modelLoadMD3Ns / 1000000 ), tr_modelLoadMD3Calls );
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %5i ms over %i call(s)\n", "glm",
+		(int)( tr_modelLoadMDXMNs / 1000000 ), tr_modelLoadMDXMCalls );
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %5i ms over %i call(s)\n", "gla",
+		(int)( tr_modelLoadMDXANs / 1000000 ), tr_modelLoadMDXACalls );
+
+	tr_modelFindAssetNs = 0;
+	tr_modelFindAssetCalls = 0;
+	tr_modelFindAssetSteps = 0;
+	tr_modelFindFileNs = 0;
+	tr_modelFindFileCalls = 0;
+	tr_modelFindFileSteps = 0;
+	tr_modelReadNs = 0;
+	tr_modelReadFiles = 0;
+	tr_modelReadBytes = 0;
+	tr_modelShaderNs = 0;
+	tr_modelShaderCalls = 0;
+	tr_modelShaderReplays = 0;
+	tr_modelLoadMD3Ns = 0;
+	tr_modelLoadMD3Calls = 0;
+	tr_modelLoadMDXMNs = 0;
+	tr_modelLoadMDXMCalls = 0;
+	tr_modelLoadMDXANs = 0;
+	tr_modelLoadMDXACalls = 0;
+	tr_modelLodProbes = 0;
+	tr_modelLodFound = 0;
+	tr_modelRegisterNs = 0;
+	tr_modelRegisterCalls = 0;
+	tr_modelRegisterCached = 0;
 }
 
 qhandle_t CModelCacheManager::GetModelHandle( const char *fileName )
@@ -381,8 +540,11 @@ void CModelCacheManager::AllocateShaders( const char *psFileName )
 		return;
 	}
 
+	tr_modelShaderReplays++;
+
 	for( const ShaderCacheEntry& shader : file->shaderCache )
 	{
+		const int64_t	shaderStarted = Sys_Nanoseconds();
 		char *psShaderName		=		 ((char*)file->pDiskImage + shader.nameOffset);
 		int  *piShaderPokePtr	= (int *)((char*)file->pDiskImage + shader.pokeOffset);
 
@@ -394,5 +556,8 @@ void CModelCacheManager::AllocateShaders( const char *psFileName )
 			*piShaderPokePtr = 0;
 		else
 			*piShaderPokePtr = sh->index;
+
+		tr_modelShaderNs += Sys_Nanoseconds() - shaderStarted;
+		tr_modelShaderCalls++;
 	}
 }

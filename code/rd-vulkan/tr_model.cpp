@@ -41,6 +41,20 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *nam
 R_RegisterMD3
 ====================
 */
+// The other half of the model cost split - see the note in tr_cache.cpp above
+// FindFile. These are the loaders themselves and the LOD probing around them.
+int64_t	tr_modelLoadMD3Ns;
+int		tr_modelLoadMD3Calls;
+int64_t	tr_modelLoadMDXMNs;
+int		tr_modelLoadMDXMCalls;
+int64_t	tr_modelLoadMDXANs;
+int		tr_modelLoadMDXACalls;
+int		tr_modelLodProbes;
+int		tr_modelLodFound;
+int64_t	tr_modelRegisterNs;
+int		tr_modelRegisterCalls;
+int		tr_modelRegisterCached;
+
 qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 {
 	unsigned	*buf;
@@ -74,23 +88,33 @@ qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 			Com_sprintf(namebuf, sizeof(namebuf), "%s.%s", filename, fext);
 
 		qboolean bAlreadyCached = qfalse;
+		tr_modelLodProbes++;
 		if( !CModelCache->LoadFile( namebuf, (void**)&buf, &bAlreadyCached ) )
 			continue;
+		tr_modelLodFound++;
 
 		ident = *(unsigned *)buf;
 		if( !bAlreadyCached )
 			LL(ident);
 
+		const int64_t loaderStarted = Sys_Nanoseconds();
+
 		switch(ident)
 		{
 			case MD3_IDENT:
 				loaded = R_LoadMD3(mod, mod->numLods, buf, namebuf);
+				tr_modelLoadMD3Ns += Sys_Nanoseconds() - loaderStarted;
+				tr_modelLoadMD3Calls++;
 				break;
 			case MDXA_IDENT:
 				loaded = R_LoadMDXA(mod, buf, namebuf, bAlreadyCached);
+				tr_modelLoadMDXANs += Sys_Nanoseconds() - loaderStarted;
+				tr_modelLoadMDXACalls++;
 				break;
 			case MDXM_IDENT:
 				loaded = R_LoadMDXM(mod, buf, name, bAlreadyCached);
+				tr_modelLoadMDXMNs += Sys_Nanoseconds() - loaderStarted;
+				tr_modelLoadMDXMCalls++;
 				break;
 			default:
 				CL_RefPrintf(PRINT_WARNING, "R_RegisterMD3: unknown ident for %s\n", name);
@@ -811,8 +835,10 @@ static qhandle_t RE_RegisterModel_Actual( const char *name ) {
 	}
 
 	// search the currently loaded models
-	if( ( hModel = CModelCache->GetModelHandle( name ) ) != -1 )
+	if( ( hModel = CModelCache->GetModelHandle( name ) ) != -1 ) {
+		tr_modelRegisterCached++;
 		return hModel;
+	}
 
 	if ( name[0] == '*' )
 	{
@@ -919,7 +945,10 @@ qhandle_t RE_RegisterModel( const char *name )
 
 	R_RegisterBatchEnter( JKX_REG_MODEL );
 
+	const int64_t registerStarted = Sys_Nanoseconds();
 	qhandle_t q = RE_RegisterModel_Actual( name );
+	tr_modelRegisterNs += Sys_Nanoseconds() - registerStarted;
+	tr_modelRegisterCalls++;
 
 	R_RegisterBatchLeave();
 

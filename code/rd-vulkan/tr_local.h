@@ -2701,6 +2701,10 @@ shader_t	*R_FindShader( const char *name, const int *lightmapIndexes, const byte
 // What finding a shader costs, and which half of it is pictures - LOAD-05.
 // See the note above R_FindShader.
 void		R_ShaderCostReport( void );
+
+// What registering a model costs, split four ways - see the note in
+// tr_cache.cpp above FindFile.
+void		R_ModelCostReport( void );
 shader_t	*R_GetShaderByHandle( qhandle_t hShader );
 qboolean	R_GetShaderImageSize( qhandle_t hShader, int *width, int *height );
 shader_t	*R_FindShaderByName( const char *name );
