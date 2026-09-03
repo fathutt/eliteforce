@@ -55,6 +55,45 @@ int64_t	tr_modelRegisterNs;
 int		tr_modelRegisterCalls;
 int		tr_modelRegisterCached;
 
+/*
+AND WHAT IS INSIDE R_LoadMD3, because the first split named it and stopped there.
+
+The four candidates were the two caches, the file, the loaders and the shaders,
+and the run answered flatly:
+
+    model cache: 2456 asset lookup(s) over 203.4 k step(s), 0 ms;
+                 2960 file lookup(s) over 130.9 k step(s), 0 ms
+      reading      118 ms over 185 file(s), 35.9 MB
+      shaders        0 ms over 0 call(s) in 0 replay(s)
+      md3          774 ms over 136 call(s)
+      glm          349 ms over 41 call(s)
+
+Three hundred and thirty-four thousand string compares cost under a millisecond,
+so the linear scan everybody would have rewritten first is not the problem - the
+same answer SHD-15 gave about the shader cache. The shader replay never runs at
+all. The reading is 118 ms and LOAD-06 already took the searching out of it.
+
+It is the loaders, and it is 5.7 ms per MD3.
+
+So the same question one level down. R_LoadMD3 does four things and there is no
+reason to believe any particular one:
+
+  parsing      byte swapping, unpacking the lat/long normals, copying vertices
+               and texture coordinates out of the file.
+  shaders      R_FindShader once per surface.
+  welding      one normal per point in space. Gathered and welded ONCE PER FRAME
+               of the animation, and an MD3 holds every frame in one array - so
+               a model with many frames pays many times.
+  the VBO      R_BuildMD3.
+*/
+int64_t	tr_md3WeldNs;
+int		tr_md3WeldFrames;
+int		tr_md3WeldVerts;
+int64_t	tr_md3ShaderNs;
+int		tr_md3ShaderCalls;
+int64_t	tr_md3VboNs;
+int		tr_md3VboCalls;
+
 qhandle_t R_RegisterMD3(const char *name, model_t *mod)
 {
 	unsigned	*buf;
@@ -1145,7 +1184,10 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *mod
 			// tr is wiped between Hunk_Clear and RE_BeginRegistration, and the
 			// server registers the map's models inside that window. See the
 			// note at the matching line in R_LoadMDXM.
+			const int64_t md3ShaderStarted = Sys_Nanoseconds();
 			sh = R_FindShader(md3Shader->name, lightmapsNone, stylesDefault, qtrue);
+			tr_md3ShaderNs += Sys_Nanoseconds() - md3ShaderStarted;
+			tr_md3ShaderCalls++;
 			if(!sh || sh->defaultShader)
 			{
 				*shaderIndex = 0;
@@ -1237,9 +1279,11 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *mod
 	// Third: surfaces are gathered together, because an MD3 seam can run between
 	// two of them the same way a character's does.
 	if ( r_weldModelNormals->integer && mdvModel->numFrames > 0 ) {
+		const int64_t	weldStarted = Sys_Nanoseconds();
 		int	welded = 0;
 
 		for ( int frame = 0; frame < mdvModel->numFrames; frame++ ) {
+			tr_md3WeldFrames++;
 			std::vector<weldVertex_t> gathered;
 
 			surf = mdvModel->surfaces;
@@ -1252,6 +1296,7 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *mod
 					entry.position = first[j].xyz;
 					entry.normal = first[j].normal;
 					gathered.push_back( entry );
+					tr_md3WeldVerts++;
 				}
 			}
 
@@ -1273,10 +1318,17 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *mod
 			CL_RefPrintf( PRINT_DEVELOPER, "R_LoadMD3: %s: %i normal(s) welded\n",
 				mod_name, welded );
 		}
+
+		tr_md3WeldNs += Sys_Nanoseconds() - weldStarted;
 	}
 
 #ifdef USE_VBO_MDV
-	R_BuildMD3( mod, mdvModel );
+	{
+		const int64_t vboStarted = Sys_Nanoseconds();
+		R_BuildMD3( mod, mdvModel );
+		tr_md3VboNs += Sys_Nanoseconds() - vboStarted;
+		tr_md3VboCalls++;
+	}
 #endif
 	return qtrue;
 }

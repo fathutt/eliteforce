@@ -339,6 +339,13 @@ extern int		tr_modelLodFound;
 extern int64_t	tr_modelRegisterNs;
 extern int		tr_modelRegisterCalls;
 extern int		tr_modelRegisterCached;
+extern int64_t	tr_md3WeldNs;
+extern int		tr_md3WeldFrames;
+extern int		tr_md3WeldVerts;
+extern int64_t	tr_md3ShaderNs;
+extern int		tr_md3ShaderCalls;
+extern int64_t	tr_md3VboNs;
+extern int		tr_md3VboCalls;
 
 void R_ModelCostReport( void )
 {
@@ -393,6 +400,19 @@ void R_ModelCostReport( void )
 		"  %-10s %5i ms over %i call(s)\n", "gla",
 		(int)( tr_modelLoadMDXANs / 1000000 ), tr_modelLoadMDXACalls );
 
+	// And what is inside the md3 loader. Parsing is what is left over: this
+	// prints the three parts that can be pointed at, and the difference from
+	// the md3 line above is the byte swapping and the unpacking.
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms over %i call(s)\n", "shaders",
+		(int)( tr_md3ShaderNs / 1000000 ), tr_md3ShaderCalls );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms over %i frame(s), %i vertex gather(s)\n", "welding",
+		(int)( tr_md3WeldNs / 1000000 ), tr_md3WeldFrames, tr_md3WeldVerts );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms over %i call(s)\n", "vbo",
+		(int)( tr_md3VboNs / 1000000 ), tr_md3VboCalls );
+
 	tr_modelFindAssetNs = 0;
 	tr_modelFindAssetCalls = 0;
 	tr_modelFindAssetSteps = 0;
@@ -416,6 +436,13 @@ void R_ModelCostReport( void )
 	tr_modelRegisterNs = 0;
 	tr_modelRegisterCalls = 0;
 	tr_modelRegisterCached = 0;
+	tr_md3WeldNs = 0;
+	tr_md3WeldFrames = 0;
+	tr_md3WeldVerts = 0;
+	tr_md3ShaderNs = 0;
+	tr_md3ShaderCalls = 0;
+	tr_md3VboNs = 0;
+	tr_md3VboCalls = 0;
 }
 
 qhandle_t CModelCacheManager::GetModelHandle( const char *fileName )
