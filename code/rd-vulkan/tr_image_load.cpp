@@ -190,6 +190,80 @@ static const char *tr_imageFormatName[JKX_IMG_FORMATS] = {
 	"tga", "jpg", "png", "other"
 };
 
+/*
+AND WHAT A DECODER THREAD WOULD HAVE TO HIDE BEHIND - LOAD-01.
+
+Decoding is 877 ms of a 2697 ms load and it is now the largest honest leaf: the
+SIMD ceiling is taken (DEP-13), the failed lookups are gone (LOAD-06), and
+"register model" turned out to be R_FindShader wearing a model's clothes. What
+is left is one thread doing seven hundred decodes in a row.
+
+THE MEASUREMENT THAT WAS SUPPOSED TO DECIDE THE SHAPE ALREADY CAME BACK, and it
+said no. R_RegisterBatchReport counts how many pictures ONE registration call
+decodes, because a batch inside one call would be a fan-out with nothing to
+predict:
+
+    register model         2343 call(s), 204 picture(s):  2256 decode NONE
+    register shader         436 call(s), 168 picture(s):   306 decode none,
+                                                           114 decode exactly one
+    register shader nomip   336 call(s), 134 picture(s):   205 none, 128 one
+    register skin            94 call(s),  83 picture(s):    81 none, 11 decode 5-8
+
+So the pictures arrive ONE AT A TIME. There is no batch to fan out, and a
+decoder cannot be handed work nobody has asked for yet.
+
+Which leaves the other shape: not doing several decodes at once, but doing ONE
+decode while the load thread does something else. That only pays if there IS
+something else - and whether there is, is a number nobody has.
+
+So: the gap. The time from the end of one decode to the start of the next, over
+the whole load. If the gaps add up to more than the decoding does, a single
+worker running one picture behind hides most of 877 ms and the change is small.
+If the decodes are back to back, the gaps are near zero, and no amount of
+threading one-at-a-time work helps - the answer would have to be a list of names
+known in advance, which is a different and much larger piece of work.
+
+The histogram is there because the total can lie in the usual way: one gap of
+half a second while a map file loads is not the same as five hundred gaps of a
+millisecond, and only the second one can hide anything.
+*/
+int64_t	tr_imageGapNs;
+int		tr_imageGapCount;
+int		tr_imageGapBuckets[7];		// <0.1ms, <0.5, <1, <2, <5, <20, the rest
+static int64_t	tr_imageLastDecodeEndNs;
+
+static const char *tr_imageGapBucketName[7] = {
+	"<0.1ms", "<0.5ms", "<1ms", "<2ms", "<5ms", "<20ms", ">=20ms"
+};
+
+static void R_ImageNoteGap( int64_t startedNs )
+{
+	int64_t	gap;
+	int		b;
+
+	if ( tr_imageLastDecodeEndNs == 0 ) {
+		return;					// the first one has nothing before it
+	}
+
+	gap = startedNs - tr_imageLastDecodeEndNs;
+	if ( gap < 0 ) {
+		return;
+	}
+
+	tr_imageGapNs += gap;
+	tr_imageGapCount++;
+
+	if ( gap < 100000 )				b = 0;
+	else if ( gap < 500000 )		b = 1;
+	else if ( gap < 1000000 )		b = 2;
+	else if ( gap < 2000000 )		b = 3;
+	else if ( gap < 5000000 )		b = 4;
+	else if ( gap < 20000000 )		b = 5;
+	else							b = 6;
+
+	tr_imageGapBuckets[b]++;
+}
+
 // Which loader actually answered, set by R_LoadImageInner.
 //
 // The requested name is not the answer: 667 of 708 files on a retail load come
@@ -349,6 +423,28 @@ void R_ImageLoadReport( void )
 	tr_imageReadNs = 0;
 	tr_imageReadFiles = 0;
 	tr_imageReadBytes = 0;
+
+	// AND WHAT A DECODER THREAD WOULD HIDE BEHIND - LOAD-01. See the note above
+	// tr_imageGapNs. The total is what a worker running one picture behind
+	// could cover; the histogram is what says whether the total means anything.
+	if ( tr_imageGapCount > 0 ) {
+		int	b;
+
+		CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms between %i decode(s)\n",
+			"gaps", (int)( tr_imageGapNs / 1000000 ), tr_imageGapCount );
+
+		for ( b = 0; b < 7; b++ ) {
+			if ( tr_imageGapBuckets[b] > 0 ) {
+				CL_RefPrintf( PRINT_ALL, "    %-8s %i\n",
+					tr_imageGapBucketName[b], tr_imageGapBuckets[b] );
+			}
+		}
+	}
+
+	tr_imageGapNs = 0;
+	tr_imageGapCount = 0;
+	tr_imageLastDecodeEndNs = 0;
+	Com_Memset( tr_imageGapBuckets, 0, sizeof( tr_imageGapBuckets ) );
 }
 
 /*
@@ -475,6 +571,11 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 		return;
 	}
 
+	// Only a call that will actually decode something counts towards the gap -
+	// a name the negative cache answered did no work and left the load thread
+	// where it was. LOAD-01.
+	R_ImageNoteGap( startedNs );
+
 	R_LoadImageInner( shortname, pic, width, height );
 
 	if ( *pic == NULL ) {
@@ -496,6 +597,8 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 		tr_imageTexels += *width * *height;
 		tr_imageFormatCount[slot]++;
 	}
+
+	tr_imageLastDecodeEndNs = Sys_Nanoseconds();
 }
 
 static void R_LoadImageInner( const char *shortname, byte **pic, int *width, int *height ) {
