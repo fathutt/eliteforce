@@ -727,6 +727,20 @@ struct Image_Upload_Data  {
 	int base_level_height;
 };
 
+// What an upload is going to be, worked out before it happens - LOAD-01.
+// Filled by R_ImagePlanUpload; see the note above it for what is derivable
+// without the pixels and what is not.
+typedef struct {
+	int			scaledWidth;			// after the power-of-two round and picmip
+	int			scaledHeight;
+	int			mipLevels;				// levels the upload will write, base included
+	int			format;					// VkFormat
+	qboolean	compressed;
+	int			bytesPerPixel;			// what the GPU is given
+	int			srcBytesPerPixel;		// what the caller's buffer holds
+	int			scratchBytesPerPixel;	// the larger of the two
+} imagePlan_t;
+
 extern int vkSamples;
 extern int vkMaxSamples;
 

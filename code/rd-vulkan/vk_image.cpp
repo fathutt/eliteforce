@@ -1010,6 +1010,13 @@ static int		tr_upCalls;
 static int		tr_upCompressed;
 static int		tr_upLevels;
 
+// Does the plan's closed-form level count match the loop that writes the
+// levels? Reported beside the rest of the upload cost. "wrong" has to be zero:
+// the pipeline hands this number to vk_create_image before a single level
+// exists. See R_ImagePlanUpload.
+static int		tr_planLevelsChecked;
+static int		tr_planLevelsWrong;
+
 #define	JKX_UP_BEGIN( var )		const int64_t var = Sys_Nanoseconds()
 #define	JKX_UP_END( var, acc )	acc += Sys_Nanoseconds() - ( var )
 
@@ -1039,6 +1046,18 @@ void R_ImageUploadCostReport( void )
 	R_UploadCostLine( "compress", tr_upCompressNs );
 	R_UploadCostLine( "copy out", tr_upCopyNs );
 
+	// AND WHETHER THE PLAN AGREED WITH THE UPLOAD - LOAD-01. "wrong" has to be
+	// zero: the pipeline creates the VkImage from the planned level count
+	// before a single level has been written.
+	if ( tr_planLevelsChecked > 0 ) {
+		CL_RefPrintf( PRINT_ALL,
+			"  %-12s %i plan(s) agreed, %i DISAGREED\n",
+			"levels", tr_planLevelsChecked - tr_planLevelsWrong, tr_planLevelsWrong );
+	}
+
+	tr_planLevelsChecked = 0;
+	tr_planLevelsWrong = 0;
+
 	tr_upNs = 0;
 	tr_upResampleNs = 0;
 	tr_upColorShiftNs = 0;
@@ -1051,26 +1070,47 @@ void R_ImageUploadCostReport( void )
 	tr_upLevels = 0;
 }
 
-void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data* upload_data)
+/*
+THE SIZE AND THE FORMAT OF A PICTURE BEFORE THE PICTURE - LOAD-01.
+
+vk_generate_image_upload_data used to decide four things in the same breath as
+doing the work: how big the upload is after picmip and the power-of-two round,
+which VkFormat it lands in, how many bytes a texel is, and how many mip levels
+come out of it. The deferred pipeline needs those four BEFORE the pixels exist -
+that is the whole point of it, the load thread creating the VkImage and its
+descriptor slot while the decode is still running - so they are worked out here,
+on their own, and the generator asks this rather than deciding for itself. One
+place, so there is nothing for the two to drift apart on.
+
+Everything here is a function of the dimensions, the image flags and the cvars.
+The pixels are read in exactly ONE case: r_texturebits at sixteen or below on a
+non-lightmap chooses between two packed formats by looking for a used alpha
+channel. That case cannot be answered ahead of the decode, and it says so by
+returning qfalse rather than by guessing. A guess there is not a slower frame,
+it is a texture uploaded in the wrong format.
+
+pixelsDeferred is the difference between "this image has no pixels" and "this
+image's pixels have not been decoded yet". Both arrive as a NULL and they are
+not the same question. R_CreateImage( name, NULL, ... ) means an image uploaded
+blank, and its format is decided exactly as it always was - RawImage_HasAlpha
+answers qtrue for a NULL scan, deliberately. A deferred decode has pixels
+coming, and planning it as though it had none would pick a format from an alpha
+channel nobody has looked at yet.
+*/
+qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
+	qboolean pixelsDeferred, imagePlan_t *plan )
 {
-	JKX_UP_BEGIN( jkxWhole );
-	qboolean mipmap = (image->flags & IMGFLAG_MIPMAP) ? qtrue : qfalse;
-	qboolean picmip = (image->flags & IMGFLAG_PICMIP) ? qtrue : qfalse;
+	const qboolean	mipmap = ( image->flags & IMGFLAG_MIPMAP ) ? qtrue : qfalse;
+	qboolean		picmip = ( image->flags & IMGFLAG_PICMIP ) ? qtrue : qfalse;
+	const int		width = image->width;
+	const int		height = image->height;
+	int				scaled_width, scaled_height;
+	int				levels;
+
+	Com_Memset( plan, 0, sizeof( *plan ) );
 
 	if ( r_smartpicmip && r_smartpicmip->integer && Q_stricmpn( image->imgName, "textures/", 9 ) )
 		picmip = qfalse;
-	byte* resampled_buffer = NULL;
-	byte* compressed_buffer = NULL;
-	byte* mip_buffer = NULL;
-
-	int scaled_width, scaled_height;
-	int width = image->width;
-	int height = image->height;
-
-	int mip_level_size;
-	int miplevel;
-
-	qboolean compressed = qfalse;
 
 	// EQUALITY, not a bitwise AND. VK_FORMAT_R16G16B16A16_SFLOAT is 97, and
 	// "internalFormat & 97" is true for every format that happens to share a bit
@@ -1083,53 +1123,55 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	// Two numbers, not one. bytesPerPixel is what the GPU is going to be given;
 	// srcBytesPerPixel is what the caller's buffer actually holds, and the
 	// sixteen-bit packed path below changes the first without changing the
-	// second. Every scratch here has to be big enough for both, because one is
-	// what gets copied in and the other is what gets copied out.
-	int	srcBytesPerPixel = ( image->internalFormat == VK_FORMAT_R16G16B16A16_SFLOAT ) ? 8 : 4;
-	int	bytesPerPixel = srcBytesPerPixel;
-	int	scratchBytesPerPixel = srcBytesPerPixel;
-	int write_offset = 0;
+	// second. Every scratch in the generator has to be big enough for both,
+	// because one is what gets copied in and the other is what gets copied out.
+	plan->srcBytesPerPixel = ( image->internalFormat == VK_FORMAT_R16G16B16A16_SFLOAT ) ? 8 : 4;
+	plan->bytesPerPixel = plan->srcBytesPerPixel;
+	plan->compressed = qfalse;
 
-	if (image->flags & IMGFLAG_NOSCALE) {
+	if ( image->flags & IMGFLAG_NOSCALE ) {
 		scaled_width = width;
 		scaled_height = height;
 	}
 	else {
-		for (scaled_width = 1; scaled_width < width; scaled_width <<= 1);
-		for (scaled_height = 1; scaled_height < height; scaled_height <<= 1);
+		for ( scaled_width = 1; scaled_width < width; scaled_width <<= 1 );
+		for ( scaled_height = 1; scaled_height < height; scaled_height <<= 1 );
 
-		if (r_roundImagesDown->integer && scaled_width > width)
+		if ( r_roundImagesDown->integer && scaled_width > width )
 			scaled_width >>= 1;
 
-		if (r_roundImagesDown->integer && scaled_height > height)
+		if ( r_roundImagesDown->integer && scaled_height > height )
 			scaled_height >>= 1;
 	}
 
-	if (picmip && (tr.mapLoading || r_nomip->integer == 0)) {
+	if ( picmip && ( tr.mapLoading || r_nomip->integer == 0 ) ) {
 		scaled_width >>= r_picmip->integer;
 		scaled_height >>= r_picmip->integer;
 	}
 
-	if (scaled_width < 1)
+	if ( scaled_width < 1 )
 		scaled_width = 1;
 
-	if (scaled_height < 1)
+	if ( scaled_height < 1 )
 		scaled_height = 1;
 
-	if (!(image->flags & IMGFLAG_LIGHTMAP)) {
-		while (scaled_width > glConfig.maxTextureSize || scaled_height > glConfig.maxTextureSize) {
+	if ( !( image->flags & IMGFLAG_LIGHTMAP ) ) {
+		while ( scaled_width > glConfig.maxTextureSize || scaled_height > glConfig.maxTextureSize ) {
 			scaled_width >>= 1;
 			scaled_height >>= 1;
 		}
 	}
 
-	upload_data->base_level_width = scaled_width;
-	upload_data->base_level_height = scaled_height;
+	plan->scaledWidth = scaled_width;
+	plan->scaledHeight = scaled_height;
 
-	if (r_texturebits->integer > 16 || r_texturebits->integer == 0 || (image->flags & IMGFLAG_LIGHTMAP)) {
-		if (!vk.compressed_format || (image->flags & IMGFLAG_NO_COMPRESSION)) {
-			if ( image->internalFormat > 0 && (image->flags & IMGFLAG_LIGHTMAP) )
-				image->internalFormat = image->internalFormat;
+	if ( r_texturebits->integer > 16 || r_texturebits->integer == 0 || ( image->flags & IMGFLAG_LIGHTMAP ) ) {
+		if ( !vk.compressed_format || ( image->flags & IMGFLAG_NO_COMPRESSION ) ) {
+			if ( image->internalFormat > 0 && ( image->flags & IMGFLAG_LIGHTMAP ) )
+				// Already chosen by whoever loaded the lightmap, and it is the
+				// one thing here that is not derived: an HDR lightmap is half
+				// float and nothing about the flags says so.
+				plan->format = image->internalFormat;
 			else if ( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP | IMGFLAG_STORAGE ) )
 				// IMGFLAG_STORAGE IS IN THIS LIST AS AN INVARIANT, not as a
 				// statement about what the image holds.
@@ -1147,7 +1189,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 				// tagged that way at its own call site now. This line is the
 				// belt: any future caller that asks for a storage image gets a
 				// format it can actually store into, whatever else it forgot.
-				image->internalFormat = VK_FORMAT_R8G8B8A8_UNORM;
+				plan->format = VK_FORMAT_R8G8B8A8_UNORM;
 			else
 				// COLOUR ART, DECODED BY THE HARDWARE.
 				//
@@ -1162,26 +1204,120 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 				// every fetch, in hardware. What it costs is a look: the art was
 				// drawn for a renderer that did not decode, so every map changes.
 				// See claude/Light-And-Colour.md.
-				image->internalFormat = VK_FORMAT_R8G8B8A8_SRGB;
+				plan->format = VK_FORMAT_R8G8B8A8_SRGB;
 		}
 		else {
-			image->internalFormat = vk.compressed_format;
-			compressed = qtrue;
+			plan->format = vk.compressed_format;
+			plan->compressed = qtrue;
 		}
 	}
 	else {
-		qboolean has_alpha = RawImage_HasAlpha(data, width * height);
+		// THE ONE ANSWER THAT IS IN THE PIXELS. See the note above.
+		if ( pixelsDeferred ) {
+			return qfalse;
+		}
 
-		image->internalFormat = has_alpha ?
+		plan->format = RawImage_HasAlpha( pic, width * height ) ?
 			VK_FORMAT_B4G4R4A4_UNORM_PACK16 :
 			VK_FORMAT_A1R5G5B5_UNORM_PACK16;
 
-		bytesPerPixel = 2;
+		plan->bytesPerPixel = 2;
 	}
 
 	// The larger of the two, so neither the copy in nor the copy out leaves the
 	// buffer. This is the line the crash was missing.
-	scratchBytesPerPixel = MAX( srcBytesPerPixel, bytesPerPixel );
+	plan->scratchBytesPerPixel = MAX( plan->srcBytesPerPixel, plan->bytesPerPixel );
+
+	// HOW MANY LEVELS THE UPLOAD WILL WRITE, worked out from the largest side
+	// rather than by walking both of them down. The generator's loop is what
+	// actually writes them and vk_create_image is told this number, so the two
+	// have to agree; they are compared on every call and the disagreement is
+	// counted and printed. A closed form and a loop that are the same
+	// expression written twice would be no check at all - this one halves one
+	// number where the loop halves two and stops on a condition of its own.
+	//
+	// A blank upload is one level whatever the flags say: the generator writes
+	// zeroes into the base level and returns. Deferred is not blank.
+	if ( pic == NULL && !pixelsDeferred ) {
+		levels = 1;
+	}
+	else if ( !mipmap ) {
+		levels = 1;
+	}
+	else {
+		int m = MAX( scaled_width, scaled_height );
+
+		for ( levels = 1; m > 1; m >>= 1 ) {
+			levels++;
+		}
+	}
+
+	plan->mipLevels = levels;
+
+	return qtrue;
+}
+
+// The plan's level count against the one the loops just wrote. Called on both
+// ways out of the generator, because a blank upload is a level count too.
+static void R_ImagePlanLevelsAgree( const image_t *image, const imagePlan_t *plan,
+	const Image_Upload_Data *upload_data )
+{
+	tr_planLevelsChecked++;
+
+	if ( plan->mipLevels == upload_data->mip_levels ) {
+		return;
+	}
+
+	tr_planLevelsWrong++;
+
+	// Loud, and every time. LOAD-01 gives this number to vk_create_image before
+	// any level exists, and a VkImage made with the wrong mipLevels is not a
+	// picture that looks slightly worse, it is a copy that walks off the end of
+	// the image.
+	CL_RefPrintf( PRINT_WARNING,
+		"image upload plan disagrees for \"%s\": planned %i mip level(s), "
+		"the upload wrote %i\n",
+		image->imgName, plan->mipLevels, upload_data->mip_levels );
+}
+
+void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data* upload_data)
+{
+	JKX_UP_BEGIN( jkxWhole );
+	imagePlan_t plan;
+	qboolean mipmap = (image->flags & IMGFLAG_MIPMAP) ? qtrue : qfalse;
+
+	byte* resampled_buffer = NULL;
+	byte* compressed_buffer = NULL;
+	byte* mip_buffer = NULL;
+
+	int scaled_width, scaled_height;
+	int width = image->width;
+	int height = image->height;
+
+	int mip_level_size;
+	int miplevel;
+
+	qboolean compressed;
+	int	srcBytesPerPixel;
+	int	bytesPerPixel;
+	int	scratchBytesPerPixel;
+	int write_offset = 0;
+
+	// Never qfalse here: pixelsDeferred is qfalse, so the one branch that needs
+	// the pixels has them - or has a NULL, which is an answer.
+	R_ImagePlanUpload( image, data, qfalse, &plan );
+
+	scaled_width = plan.scaledWidth;
+	scaled_height = plan.scaledHeight;
+	compressed = plan.compressed;
+	srcBytesPerPixel = plan.srcBytesPerPixel;
+	bytesPerPixel = plan.bytesPerPixel;
+	scratchBytesPerPixel = plan.scratchBytesPerPixel;
+
+	image->internalFormat = plan.format;
+
+	upload_data->base_level_width = scaled_width;
+	upload_data->base_level_height = scaled_height;
 
 	upload_data->buffer_size = R_CalcUploadSize(
 		scaled_width,
@@ -1198,6 +1334,11 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	if (data == NULL) {
 		Com_Memset(upload_data->buffer, 0, upload_data->buffer_size);
 		upload_data->mip_levels = 1;
+		// The counters are deliberately NOT touched here, as they never were:
+		// "image prepare" counts pictures that were prepared, and a blank
+		// upload is a memset. Adding them would move a measured number for a
+		// reason that has nothing to do with the work.
+		R_ImagePlanLevelsAgree( image, &plan, upload_data );
 		return;
 	}
 
@@ -1381,6 +1522,8 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 
 	upload_data->buffer_size = write_offset;
 	upload_data->mip_levels = miplevel + 1;
+
+	R_ImagePlanLevelsAgree( image, &plan, upload_data );
 
 	tr_upCalls++;
 	JKX_UP_END( jkxWhole, tr_upNs );
@@ -2589,7 +2732,33 @@ image_t *R_GetLoadedImage( const char *name, int flags ) {
 	return NULL;
 }
 
-image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgFlags_t flags, int format, uint32_t type ) {
+/*
+TWO HALVES, BECAUSE THREE THINGS WANT SOMETHING BETWEEN THEM - LOAD-01.
+
+R_CreateImage did the whole of it in one call: allocate the image_t, register it
+under its name, work out the flags and the wrap mode, then build the VkImage,
+build the mip chain and copy the pixels in. Nothing wanted to interrupt that,
+so nothing could.
+
+Three things want to now. The deferred pixel pipeline (LOAD-01) wants the load
+thread to have an image_t and a descriptor slot the moment the header has been
+read, and the decode to catch up later. The map-change budget (LOAD-07) wants to
+drop an image's pixels while keeping the image_t everything else points at. The
+update pack (AST-04) wants to create the retail image and fill it from an
+override that is found afterwards.
+
+So the halves are named and separate, and R_CreateImage is the two of them in a
+row - which is what every existing caller keeps getting, unchanged, to the
+instruction.
+
+WHAT R_AllocImage LEAVES BEHIND is an image_t that is in the hash table and in
+the pool, and whose handle, view and descriptor_set are all VK_NULL_HANDLE.
+Anything that looks the name up between the two halves finds it and finds
+nothing to draw with. That is the hazard the pipeline has to answer, and it is
+the reason the two are not exported as a pair of steps for general use: call
+R_CreateImage unless there is a reason, and when there is a reason, own the gap.
+*/
+image_t *R_AllocImage( const char *name, int width, int height, imgFlags_t flags, int format, uint32_t type ) {
     image_t				*image;
     int					namelen;
     long				hash;
@@ -2598,13 +2767,6 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgF
     if (namelen > MAX_QPATH) {
         Com_Error(ERR_DROP, "R_CreateImage: \"%s\" is too long", name);
     }
-
-#if 0
-	image = noLoadImage(name, flags);
-	if (image) {
-		return image;
-	}
-#endif
 
     //image = (image_t*)R_Z_Malloc(sizeof(*image) + namelen + namelen2, TAG_IMAGE_T, qtrue);
     //image = (image_t*)R_Hunk_Alloc(sizeof(*image) + namelen, h_low);
@@ -2643,10 +2805,24 @@ image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgF
 	image->descriptor_set = VK_NULL_HANDLE;
 	image->internalFormat = format;
 
+    return image;
+}
+
+// The second half. Safe to call more than once on the same image: that is what
+// R_ReloadImages does, and vk_create_image retires the old VkImage rather than
+// leaking it.
+void R_FillImage( image_t *image, byte *pic ) {
+
 	if ( image->flags & IMGFLAG_CUBEMAP )
 		vk_upload_cube( image );
 	else
 		vk_upload_image( image, pic );
+}
+
+image_t *R_CreateImage( const char *name, byte *pic, int width, int height, imgFlags_t flags, int format, uint32_t type ) {
+	image_t	*image = R_AllocImage( name, width, height, flags, format, type );
+
+	R_FillImage( image, pic );
 
 #if 0
 	const char *psNewName = GenerateImageMappingName(name);

@@ -2637,6 +2637,10 @@ void    	R_Init( void );
 image_t		*R_FindImageFile( const char *name, imgFlags_t flags, uint32_t type );
 void		R_LoadWaterImages( void );
 image_t		*R_CreateImage( const char *name, byte *pic, int width, int height, imgFlags_t flags, int format, uint32_t type );
+// The two halves of R_CreateImage, for callers that need something to happen
+// between them - LOAD-01. R_AllocImage touches no Vulkan object at all.
+image_t		*R_AllocImage( const char *name, int width, int height, imgFlags_t flags, int format, uint32_t type );
+void		R_FillImage( image_t *image, byte *pic );
 image_t		*R_CreateImage3D( const char *name, byte *pic, int width, int height, int depth );
 #ifdef USE_VK_PBR
 qboolean	vk_create_phyisical_texture( shaderStage_t *stage, const char *name, imgFlags_t flags );
@@ -3493,6 +3497,9 @@ void		vk_upload_image( image_t *image, byte *pic );
 // have to say so.
 void		vk_upload_image_data( image_t *image, int x, int y, int width, int height, int mipmaps, byte *pixels, int size, qboolean update, int layer = 0 ) ;
 void		vk_generate_image_upload_data( image_t *image, byte *data, Image_Upload_Data *upload_data );
+// qfalse when the answer needs the pixels and pixelsDeferred said there are
+// none yet. See the note above the definition.
+qboolean	R_ImagePlanUpload( const image_t *image, const byte *pic, qboolean pixelsDeferred, imagePlan_t *plan );
 void		vk_create_image( image_t *image, int width, int height, int mip_levels );
 void		vk_clean_staging_buffer( void );
 
