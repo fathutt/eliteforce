@@ -1201,6 +1201,10 @@ static void R_BspPhase( const char *name, int64_t ns )
 		R_BspPhase( name, Sys_Nanoseconds() - jkxT ); \
 	} while ( 0 )
 
+extern int	tr_bspFaceVerts;
+extern int	tr_bspFaceStyleSlots;
+extern int	tr_bspFaceStylesLive;
+
 void R_WorldLoadReport( void )
 {
 	int		i;
@@ -1236,6 +1240,20 @@ void R_WorldLoadReport( void )
 	if ( tr_bspPhaseLost > 0 ) {
 		CL_RefPrintf( PRINT_ALL, "  %i phase(s) did not fit in the table\n",
 			tr_bspPhaseLost );
+	}
+
+	// See the note above ParseFace. A slot is one lightmap style of one vertex;
+	// "live" is the ones whose style is not LS_NONE. The gap between the two is
+	// arithmetic written into memory nothing ever reads.
+	if ( tr_bspFaceVerts > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %-22s %i vertex(es), %i style slot(s), %i live (%i%%)\n",
+			"flat face styles", tr_bspFaceVerts, tr_bspFaceStyleSlots,
+			tr_bspFaceStylesLive,
+			tr_bspFaceStyleSlots ? ( tr_bspFaceStylesLive * 100 ) / tr_bspFaceStyleSlots : 0 );
+
+		tr_bspFaceVerts = 0;
+		tr_bspFaceStyleSlots = 0;
+		tr_bspFaceStylesLive = 0;
 	}
 
 	Com_Memset( tr_bspPhaseNs, 0, sizeof( tr_bspPhaseNs ) );
@@ -1446,6 +1464,29 @@ static void GenerateNormals( srfSurfaceFace_t *face )
 ParseFace
 ===============
 */
+/*
+HOW MUCH OF THE PER-VERTEX WORK IS FOR A LIGHTMAP NOBODY HAS.
+
+"of which flat faces" is 89 ms of a 162 ms world load, and it is the largest
+single article left in the load that the asset cache does not obviously remove.
+Inside it, the loop over points does this FOUR TIMES per vertex, once per
+lightmap style: two LittleFloat, two FatPack, and R_ColorShiftLightingBytes -
+which reads a cvar through a pointer, shifts three channels and normalises them
+by the largest.
+
+Retail surfaces mostly carry ONE style. The other three are LS_NONE, the
+surface never samples them, and the values written for them are never read. If
+that is what the data says, three quarters of the inner loop is arithmetic
+thrown into memory nobody looks at.
+
+Counted rather than assumed, because the last four times a number here was
+designed against before it was split, the design was wrong. Nothing is skipped
+yet; this only says whether there is anything to skip.
+*/
+int	tr_bspFaceVerts;
+int	tr_bspFaceStyleSlots;
+int	tr_bspFaceStylesLive;
+
 static void ParseFace( const dsurface_t *ds, const drawVert_t *verts, int numVerts, msurface_t *surf, const int *indexes, int numIndexes, world_t &worldData, int index ) {
 	int					i, j;
 	srfSurfaceFace_t	*cv;
@@ -1511,8 +1552,15 @@ static void ParseFace( const dsurface_t *ds, const drawVert_t *verts, int numVer
 #endif
 		}
 
+		tr_bspFaceVerts++;
+
 		for ( j = 0; j < MAXLIGHTMAPS; j++ )
 		{
+			tr_bspFaceStyleSlots++;
+			if ( ds->lightmapStyles[j] != LS_NONE ) {
+				tr_bspFaceStylesLive++;
+			}
+
 			cv->points[i][VERTEX_LM+0+(j*2)] = FatPackU( 
 				LittleFloat( verts[i].lightmap[j][0] ), ds->lightmapNum[j] );
 
