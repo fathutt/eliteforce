@@ -344,6 +344,13 @@ extern int		tr_md3WeldFrames;
 extern int		tr_md3WeldVerts;
 extern int64_t	tr_md3ShaderNs;
 extern int		tr_md3ShaderCalls;
+extern int		tr_md3ShaderCacheHits;
+extern int		tr_md3ShaderFromText;
+extern int		tr_md3ShaderFromImage;
+extern int64_t	tr_md3ShaderLookupNs;
+extern int64_t	tr_md3ShaderParseNs;
+extern int64_t	tr_md3ShaderFinishNs;
+extern int64_t	tr_md3ShaderPicturesNs;
 extern int64_t	tr_md3VboNs;
 extern int		tr_md3VboCalls;
 extern int64_t	tr_glmCacheNs;
@@ -422,6 +429,14 @@ void R_ModelCostReport( void )
 		"    %-8s %5i ms over %i call(s)\n", "shaders",
 		(int)( tr_md3ShaderNs / 1000000 ), tr_md3ShaderCalls );
 	CL_RefPrintf( PRINT_ALL,
+		"      %i cache, %i text, %i picture; lookup %i ms, parse %i ms, "
+		"finish %i ms, of which pictures %i ms\n",
+		tr_md3ShaderCacheHits, tr_md3ShaderFromText, tr_md3ShaderFromImage,
+		(int)( tr_md3ShaderLookupNs / 1000000 ),
+		(int)( tr_md3ShaderParseNs / 1000000 ),
+		(int)( tr_md3ShaderFinishNs / 1000000 ),
+		(int)( tr_md3ShaderPicturesNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL,
 		"    %-8s %5i ms over %i frame(s), %i vertex gather(s)\n", "welding",
 		(int)( tr_md3WeldNs / 1000000 ), tr_md3WeldFrames, tr_md3WeldVerts );
 	CL_RefPrintf( PRINT_ALL,
@@ -486,6 +501,13 @@ void R_ModelCostReport( void )
 	tr_md3WeldVerts = 0;
 	tr_md3ShaderNs = 0;
 	tr_md3ShaderCalls = 0;
+	tr_md3ShaderCacheHits = 0;
+	tr_md3ShaderFromText = 0;
+	tr_md3ShaderFromImage = 0;
+	tr_md3ShaderLookupNs = 0;
+	tr_md3ShaderParseNs = 0;
+	tr_md3ShaderFinishNs = 0;
+	tr_md3ShaderPicturesNs = 0;
 	tr_md3VboNs = 0;
 	tr_md3VboCalls = 0;
 	tr_glmCacheNs = 0;

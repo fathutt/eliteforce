@@ -2066,6 +2066,17 @@ FS_Read
 Properly handles partial reads
 =================
 */
+// And what "read" is made of. 244 ms of a 1066 ms load, moving 101.8 MB, is
+// four hundred megabytes a second - which is inflate speed, not disk speed, and
+// the retail data is now four real .pk3 files. Two questions and one of them
+// decides whether there is anything to do at all: how much of it goes through
+// unzReadCurrentFile rather than fread, and how many of those bytes were
+// actually compressed rather than stored.
+int64_t	fs_profReadPackNs;
+int64_t	fs_profReadLooseNs;
+int64_t	fs_profReadPackBytes;
+int64_t	fs_profReadLooseBytes;
+
 int FS_Read( void *buffer, int len, fileHandle_t f ) {
 	int		block, remaining;
 	int		read;
@@ -2080,6 +2091,8 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 
 	buf = (byte *)buffer;
 	fs_readCount += len;
+
+	const int64_t readStarted = Sys_Nanoseconds();
 
 	if (fsh[f].zipFile == qfalse) {
 		remaining = len;
@@ -2104,9 +2117,15 @@ int FS_Read( void *buffer, int len, fileHandle_t f ) {
 			remaining -= read;
 			buf += read;
 		}
+		fs_profReadLooseNs += Sys_Nanoseconds() - readStarted;
+		fs_profReadLooseBytes += len;
 		return len;
 	} else {
-		return unzReadCurrentFile(fsh[f].handleFiles.file.z, buffer, len);
+		const int got = unzReadCurrentFile(fsh[f].handleFiles.file.z, buffer, len);
+
+		fs_profReadPackNs += Sys_Nanoseconds() - readStarted;
+		fs_profReadPackBytes += ( got > 0 ) ? got : 0;
+		return got;
 	}
 }
 
@@ -2447,6 +2466,13 @@ void FS_ReadProfileReport( void )
 	Com_Printf( "  %-10s %5i ms\n", "not found", (int)( fs_profMissNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "allocate", (int)( fs_profAllocNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "read",     (int)( fs_profReadNs / 1000000 ) );
+	Com_Printf( "  %-10s %5i ms over %i.%01i MB in packs, %i ms over %i.%01i MB loose\n", "of which",
+		(int)( fs_profReadPackNs / 1000000 ),
+		(int)( fs_profReadPackBytes / 1048576 ),
+		(int)( ( ( fs_profReadPackBytes % 1048576 ) * 10 ) / 1048576 ),
+		(int)( fs_profReadLooseNs / 1000000 ),
+		(int)( fs_profReadLooseBytes / 1048576 ),
+		(int)( ( ( fs_profReadLooseBytes % 1048576 ) * 10 ) / 1048576 ) );
 	Com_Printf( "  %-10s %5i ms\n", "close",    (int)( fs_profCloseNs / 1000000 ) );
 
 	// AND WHICH KIND OF SEARCH PATH IT WAS PAID TO - LOAD-06. See the note
@@ -2526,6 +2552,10 @@ void FS_ReadProfileReport( void )
 	fs_profPakSteps = 0;
 	fs_profAllocNs = 0;
 	fs_profReadNs = 0;
+	fs_profReadPackNs = 0;
+	fs_profReadLooseNs = 0;
+	fs_profReadPackBytes = 0;
+	fs_profReadLooseBytes = 0;
 	fs_profCloseNs = 0;
 	fs_profTotalNs = 0;
 	fs_profFiles = 0;

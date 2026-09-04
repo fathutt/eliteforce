@@ -3836,6 +3836,32 @@ static int64_t	tr_shSetupNs;
 static int64_t	tr_shPipelineNs;
 static int64_t	tr_shPermanentNs;
 
+/*
+THE SAME COUNTERS, READ AROUND ONE CALLER.
+
+The whole-load report says 12228 calls and 244 ms - twenty microseconds apiece.
+The MD3 loader's own line says 300 calls and 76 ms, which is a quarter of a
+millisecond apiece: twelve times the average. Either the model surfaces are the
+calls that miss the cache, or they are the calls that end up loading a picture,
+and there is no way to tell those apart from an average.
+
+So rather than a second set of counters that could drift from the first, the
+caller takes a copy of these before and after and keeps the difference. Every
+number in the model report is then the same number as in the shader report, by
+construction, and the two cannot disagree.
+*/
+void R_ShaderCostSnapshot( jkxShaderCost_t *out )
+{
+	out->calls = tr_shCalls;
+	out->cacheHits = tr_shCacheHits;
+	out->fromText = tr_shFromText;
+	out->fromImage = tr_shFromImage;
+	out->lookupNs = tr_shLookupNs;
+	out->parseNs = tr_shParseNs;
+	out->finishNs = tr_shFinishNs;
+	out->picturesNs = tr_shPicturesNs;
+}
+
 void R_ShaderCostReport( void )
 {
 	if ( tr_shCalls <= 0 ) {

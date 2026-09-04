@@ -91,6 +91,17 @@ int		tr_md3WeldFrames;
 int		tr_md3WeldVerts;
 int64_t	tr_md3ShaderNs;
 int		tr_md3ShaderCalls;
+// The R_FindShader counters, kept as a difference across the model loader's own
+// calls - see R_ShaderCostSnapshot. Twelve times the whole-load average per
+// call, and an average cannot say whether that is the cache, the material text
+// or a picture.
+int		tr_md3ShaderCacheHits;
+int		tr_md3ShaderFromText;
+int		tr_md3ShaderFromImage;
+int64_t	tr_md3ShaderLookupNs;
+int64_t	tr_md3ShaderParseNs;
+int64_t	tr_md3ShaderFinishNs;
+int64_t	tr_md3ShaderPicturesNs;
 int64_t	tr_md3VboNs;
 int		tr_md3VboCalls;
 
@@ -1184,10 +1195,21 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *mod
 			// tr is wiped between Hunk_Clear and RE_BeginRegistration, and the
 			// server registers the map's models inside that window. See the
 			// note at the matching line in R_LoadMDXM.
+			jkxShaderCost_t before, after;
+
+			R_ShaderCostSnapshot( &before );
 			const int64_t md3ShaderStarted = Sys_Nanoseconds();
 			sh = R_FindShader(md3Shader->name, lightmapsNone, stylesDefault, qtrue);
 			tr_md3ShaderNs += Sys_Nanoseconds() - md3ShaderStarted;
 			tr_md3ShaderCalls++;
+			R_ShaderCostSnapshot( &after );
+			tr_md3ShaderCacheHits += after.cacheHits - before.cacheHits;
+			tr_md3ShaderFromText += after.fromText - before.fromText;
+			tr_md3ShaderFromImage += after.fromImage - before.fromImage;
+			tr_md3ShaderLookupNs += after.lookupNs - before.lookupNs;
+			tr_md3ShaderParseNs += after.parseNs - before.parseNs;
+			tr_md3ShaderFinishNs += after.finishNs - before.finishNs;
+			tr_md3ShaderPicturesNs += after.picturesNs - before.picturesNs;
 			if(!sh || sh->defaultShader)
 			{
 				*shaderIndex = 0;

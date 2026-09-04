@@ -3553,6 +3553,21 @@ void		ComputeTexCoords( const int b, const textureBundle_t *bundle );
 // mikktspace
 void		vk_mikkt_bsp_tri_generate( srfTriangles_t *tri );
 void		vk_mikkt_bsp_face_generate( srfSurfaceFace_t *face );
+// A copy of the R_FindShader counters, so a caller can keep the difference
+// across its own calls without a second set that could drift from the first.
+typedef struct {
+	int		calls;
+	int		cacheHits;
+	int		fromText;
+	int		fromImage;
+	int64_t	lookupNs;
+	int64_t	parseNs;
+	int64_t	finishNs;
+	int64_t	picturesNs;
+} jkxShaderCost_t;
+
+void		R_ShaderCostSnapshot( jkxShaderCost_t *out );
+
 void		vk_mikkt_mdxm_generate( int numSurfaces, mdxmVertex_t *vertices, mdxmVertexTexCoord_t *st, vec4_t *tangents, glIndex_t *indices );
 void		vk_mikkt_mdv_generate( int numSurfaces, mdvVertex_t *verts, vec4_t *tangents, mdvSt_t *st, glIndex_t *indices );
 
