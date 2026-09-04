@@ -170,16 +170,9 @@ source_group("game" FILES ${JOGameGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 
 set(JOGameCGameFiles
-	"${JODir}/cgame/FX_ATSTMain.cpp"
 	"${JODir}/cgame/FX_Blaster.cpp"
-	"${JODir}/cgame/FX_Bowcaster.cpp"
-	"${JODir}/cgame/FX_BryarPistol.cpp"
-	"${JODir}/cgame/FX_DEMP2.cpp"
 	"${JODir}/cgame/FX_Disruptor.cpp"
 	"${JODir}/cgame/FX_Emplaced.cpp"
-	"${JODir}/cgame/FX_Flechette.cpp"
-	"${JODir}/cgame/FX_HeavyRepeater.cpp"
-	"${JODir}/cgame/FX_RocketLauncher.cpp"
 	"${JODir}/cgame/FxPrimitives.cpp"
 	"${JODir}/cgame/FxPrimitives.h"
 	"${JODir}/cgame/FxScheduler.cpp"
@@ -195,7 +188,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_consolecmds.cpp"
 	"${JODir}/cgame/cg_credits.cpp"
 	"${JODir}/cgame/cg_datapad.cpp"
-	"${JODir}/cgame/cg_loadout.cpp"
 	"${JODir}/cgame/cg_draw.cpp"
 	"${JODir}/cgame/cg_drawtools.cpp"
 	"${JODir}/cgame/cg_effects.cpp"
@@ -204,7 +196,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_info.cpp"
 	"${JODir}/cgame/cg_lights.cpp"
 	"${JODir}/cgame/cg_local.h"
-	"${JODir}/cgame/cg_localents.cpp"
 	"${JODir}/cgame/cg_main.cpp"
 	"${JODir}/cgame/cg_marks.cpp"
 	"${JODir}/cgame/cg_media.h"
@@ -222,6 +213,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles})
 
 set(JOGameUIFiles
 	)

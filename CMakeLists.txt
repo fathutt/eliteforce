@@ -318,7 +318,33 @@ set(CodeDir "${CMAKE_SOURCE_DIR}/code")
 set(JADir "${CMAKE_SOURCE_DIR}/games/ja")
 set(JODir "${CMAKE_SOURCE_DIR}/games/jo")
 set(SharedDir ${CMAKE_SOURCE_DIR}/shared)
+# Gamecode that BOTH games compile, byte for byte the same file rather than two
+# copies. It is the destination of ARC-03: where Academy and Outcast agree, or
+# where Academy's version wins, the function moves here and the two trees keep
+# only what genuinely differs. A file under it may not name either game.
+set(GameSharedDir "${CMAKE_SOURCE_DIR}/games/shared")
 set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
+
+# ARC-03: the gamecode both games compile, out of games/shared rather than twice.
+#
+# These nine files were byte-identical in the two trees apart from one include
+# line, so there was nothing to decide and nothing to lose - which is exactly why
+# they go first: they prove the mechanics of sharing before the mechanics meet a
+# file where the two versions actually disagree. The list is in the root
+# CMakeLists so that the two games cannot drift apart in what they think is
+# shared. See claude/DF3-ARC03-Rule.md.
+set(GameSharedCGameFiles
+	"${GameSharedDir}/cgame/FX_ATSTMain.cpp"
+	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"
+	"${GameSharedDir}/cgame/FX_BryarPistol.cpp"
+	"${GameSharedDir}/cgame/FX_DEMP2.cpp"
+	"${GameSharedDir}/cgame/FX_Flechette.cpp"
+	"${GameSharedDir}/cgame/FX_HeavyRepeater.cpp"
+	"${GameSharedDir}/cgame/FX_RocketLauncher.cpp"
+	"${GameSharedDir}/cgame/cg_loadout.cpp"
+	"${GameSharedDir}/cgame/cg_localents.cpp"
+	)
+
 set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")
 
 include(InstallConfig)

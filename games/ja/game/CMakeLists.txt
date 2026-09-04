@@ -203,7 +203,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_consolecmds.cpp"
 	"${JADir}/cgame/cg_credits.cpp"
 	"${JADir}/cgame/cg_datapad.cpp"
-	"${JADir}/cgame/cg_loadout.cpp"
 	"${JADir}/cgame/cg_draw.cpp"
 	"${JADir}/cgame/cg_drawtools.cpp"
 	"${JADir}/cgame/cg_effects.cpp"
@@ -212,7 +211,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_headers.cpp"
 	"${JADir}/cgame/cg_info.cpp"
 	"${JADir}/cgame/cg_lights.cpp"
-	"${JADir}/cgame/cg_localents.cpp"
 	"${JADir}/cgame/cg_main.cpp"
 	"${JADir}/cgame/cg_marks.cpp"
 	"${JADir}/cgame/cg_players.cpp"
@@ -225,18 +223,11 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_text.cpp"
 	"${JADir}/cgame/cg_view.cpp"
 	"${JADir}/cgame/cg_weapons.cpp"
-	"${JADir}/cgame/FX_ATSTMain.cpp"
 	"${JADir}/cgame/FX_Blaster.cpp"
-	"${JADir}/cgame/FX_Bowcaster.cpp"
-	"${JADir}/cgame/FX_BryarPistol.cpp"
 	"${JADir}/cgame/FX_Concussion.cpp"
-	"${JADir}/cgame/FX_DEMP2.cpp"
 	"${JADir}/cgame/FX_Disruptor.cpp"
 	"${JADir}/cgame/FX_Emplaced.cpp"
-	"${JADir}/cgame/FX_Flechette.cpp"
-	"${JADir}/cgame/FX_HeavyRepeater.cpp"
 	"${JADir}/cgame/FX_NoghriShot.cpp"
-	"${JADir}/cgame/FX_RocketLauncher.cpp"
 	"${JADir}/cgame/FX_TuskenShot.cpp"
 	"${JADir}/cgame/FxPrimitives.cpp"
 	"${JADir}/cgame/FxScheduler.cpp"
@@ -257,6 +248,7 @@ set(JAGameCGameFiles
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles})
 
 set(JAGameUIFiles
 	)

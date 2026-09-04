@@ -51,6 +51,9 @@ jobs:
       - name: Layer dependencies (ratchet, may shrink but never grow)
         run: python3 tools/ci/check_layering.py .
 
+      - name: games/shared is compiled by both games and names neither
+        run: python3 tools/ci/check_game_shared.py .
+
       - name: Shader manifest matches renderer usage
         run: python3 tools/shadergen/shadergen.py verify --strict
 

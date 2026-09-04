@@ -24,10 +24,20 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_localents.c -- every frame, generate renderer commands for locally
 // processed entities, like smoke puffs, gibs, shells, etc.
 
-#include "cg_headers.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. Academy and Outcast held byte-identical versions of
+// it - every function, not merely most of them - so keeping two was keeping a
+// second chance to fix one and forget the other. See claude/DF3-ARC03-Rule.md.
+//
+// The include below is written with its directory because that is what makes
+// one file serve two trees: ${JADir} and ${JODir} each come first on their own
+// build's include path, so "cgame/cg_local.h" resolves into whichever game is
+// being compiled. An unqualified "cg_local.h" would look beside THIS file,
+// where there is none.
+#include "cgame/cg_local.h"
 
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 
 #define	MAX_LOCAL_ENTITIES	512
 localEntity_t	cg_localEntities[MAX_LOCAL_ENTITIES];

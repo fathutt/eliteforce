@@ -581,6 +581,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_ascii.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_game_shared.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_strings.py" "$ROOT" &&

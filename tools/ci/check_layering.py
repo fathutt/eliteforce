@@ -58,7 +58,7 @@ LAYERS: dict[str, tuple[str, ...]] = {
     "engine": ("code/qcommon", "code/server", "code/client", "shared/qcommon"),
     "api": ("code/api",),
     "render": ("code/rd-vulkan", "code/rd-common"),
-    "game": ("games/ja", "games/jo"),
+    "game": ("games/ja", "games/jo", "games/shared"),
 }
 
 # What each layer is allowed to include from (itself always allowed).

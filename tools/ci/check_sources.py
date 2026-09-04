@@ -106,6 +106,9 @@ WATCHED = [
     Watched("games/jo/game/CMakeLists.txt", "games/jo/game", "${JODir}"),
     Watched("games/jo/game/CMakeLists.txt", "games/jo/cgame", "${JODir}"),
     Watched("games/jo/game/CMakeLists.txt", "games/jo/icarus", "${JODir}"),
+    # The shared gamecode is listed in the ROOT CMakeLists, not in either game's,
+    # so that neither game owns the list of what both compile.
+    Watched("CMakeLists.txt", "games/shared/cgame", "${GameSharedDir}"),
     Watched(["code/CMakeLists.txt", "code/rd-vulkan/CMakeLists.txt",
              "games/ja/game/CMakeLists.txt", "games/jo/game/CMakeLists.txt"],
             "code/qcommon", "${CodeDir}"),
@@ -123,6 +126,10 @@ DIR_VARS = {
     "CodeDir": "code",
     "JADir": "games/ja",
     "JODir": "games/jo",
+    # ARC-03's destination: the gamecode both games compile. It is named in the
+    # root CMakeLists only, which is deliberate - two lists of what is shared is
+    # how the two stop being the same list.
+    "GameSharedDir": "games/shared",
     "SharedDir": "shared",
     "ThirdPartyDir": "third_party",
 }
