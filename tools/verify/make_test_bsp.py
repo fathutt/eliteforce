@@ -1085,19 +1085,31 @@ PROP_Z = FLOOR_Z + 32
 
 
 def parse_props(specs):
-    """MODEL[:Y[:Z]] into (model, y, z), defaulting to the single prop's place.
+    """MODEL[:Y[:Z[:TARGETNAME]]] into (model, y, z, targetname).
 
     Several of them, because the transparency lane needs a backdrop and three
     translucent squares in front of it at different heights, and the one thing
     that makes a blend result an exact number is knowing what is behind it.
+
+    The name is for ARC-13. A script that says use("something") reaches
+    CQuake3GameInterface::GetByName, which looks the string up - upper-cased - in
+    a list keyed by targetname, and until now nothing this generator wrote had
+    one. So half of ICARUS could not be executed here at all: use, affect, and
+    every command that names a thing rather than describing one.
     """
     props = []
     for spec in specs:
         parts = spec.split(":")
         model = parts[0]
-        y = float(parts[1]) if len(parts) > 1 else PROP_Y
-        z = float(parts[2]) if len(parts) > 2 else PROP_Z
-        props.append((model, y, z))
+        # An EMPTY field means "the default", so that a caller who wants only
+        # the name does not have to write the two numbers out and thereby pin
+        # them: "models/x.md3:::name" is the prop where it always stands, with a
+        # name. Writing 160 and FLOOR_Z+32 into a lane would be the same value in
+        # two places, which is how the two stop agreeing.
+        y = float(parts[1]) if len(parts) > 1 and parts[1] else PROP_Y
+        z = float(parts[2]) if len(parts) > 2 and parts[2] else PROP_Z
+        targetname = parts[3] if len(parts) > 3 and parts[3] else None
+        props.append((model, y, z, targetname))
     return props
 
 
@@ -1192,13 +1204,15 @@ def entities(props=(), npcs=(), cloud=False, script=None):
         b'}\n'
     )
 
-    for model, y, z in props:
+    for model, y, z, targetname in props:
         out += (
             b'{\n'
             b'"classname" "misc_model_breakable"\n'
             + b'"model" "%s"\n' % model.encode("ascii") +
             b'"origin" "0 %d %d"\n' % (int(y), int(z)) +
             b'"angle" "270"\n'
+            + (b'"targetname" "%s"\n' % targetname.encode("ascii")
+               if targetname else b'') +
             b'"spawnflags" "0"\n'
             b'}\n'
         )

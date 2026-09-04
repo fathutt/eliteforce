@@ -289,6 +289,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_camera.bsp" \
         --script df3_camera >/dev/null
 
+    # ARC-13 step two, second half: use(), 1360 uses in the retail scripts and
+    # the first command this bench has run that NAMES something.
+    #
+    # That is the part that had to be built rather than written.
+    # CQuake3GameInterface::GetByName upper-cases the string and looks it up in a
+    # list keyed by targetname, and nothing make_test_bsp.py wrote had ever had
+    # one - so use(), affect(), and every other command that points at a thing
+    # instead of describing one were unreachable from here. The generator now
+    # gives a prop a name.
+    #
+    # The prop is the target because what use() does to a misc_model_breakable is
+    # visible: its use function ends in misc_model_breakable_die, and the prop is
+    # cyan and nothing else in this fixture is.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_use.ibi" \
+        --wait 3000 --use df3_target >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_use.bsp" \
+        --prop models/df3/anim.md3:::df3_target \
+        --script df3_use >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7142,6 +7161,15 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_cam_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # use( "df3_target" ), photographed the same way and on the same clock.
+        echo "map df3_use"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_use_before"
+        echo "wait 200"
+        echo "screenshot_tga df3_use_after"
+        echo "fixedtime 0"
+        echo "wait 20"
         echo "map df3_room2"
         echo "wait $SETTLE"
     } > "$RUN/base/df3_scriptrun.cfg"
@@ -12327,6 +12355,32 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
             "$CAM_BEFORE" "$CAM_AFTER" 0.0,0.0,1.0,1.0 50000; then
         report "camera( ENABLE ) was logged and the view did not change: the \
 command reached the game interface and stopped there"
+    fi
+
+    # AND use() NAMED SOMETHING AND FOUND IT - ARC-13 step two, second half.
+    #
+    # The log line is the assertion. It is the first time anything here has run a
+    # command that names an entity, and the naming is the part that can go wrong:
+    # GetByName upper-cases the string and looks it up in a list keyed by
+    # targetname, so a fixture whose prop has no name gets -1 and a script that
+    # silently does nothing - which is what every use() in this bench would have
+    # done before today, if any had been written.
+    USE_BEFORE="$SHOT_DIR/df3_use_before.tga"
+    USE_AFTER="$SHOT_DIR/df3_use_after.tga"
+
+    require 'use( "df3_target" );'
+
+    # AND WHAT IT DID TO THE PROP, REPORTED for one round, on the pattern the
+    # camera check above was built by: the number and its control get measured
+    # before either becomes a floor. What is expected is that the cyan goes -
+    # misc_model_breakable's use function ends in misc_model_breakable_die - but
+    # "expected" is the word that made the set() check green on a broken build.
+    if [ -f "$USE_BEFORE" ] && [ -f "$USE_AFTER" ]; then
+        echo "use: cyan $( python3 "$HERE/tga_count_colour.py" "$USE_BEFORE" \
+            "$( tone 0,1,1 )" ) before, $( python3 "$HERE/tga_count_colour.py" \
+            "$USE_AFTER" "$( tone 0,1,1 )" ) after"
+    else
+        report "the use lane took no pictures either side of use( \"df3_target\" )"
     fi
 fi
 

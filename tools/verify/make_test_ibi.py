@@ -109,7 +109,7 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_EOF", "TYPE_ENABLE"):
+                   "ID_CAMERA", "ID_USE", "ID_EOF", "TYPE_ENABLE"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
                              % (needed, path))
@@ -152,6 +152,13 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "use":
+            # use( NAME ): one string, the targetname of the thing to poke.
+            # CQuake3GameInterface::GetByName upper-cases what it is given and
+            # looks it up in a list keyed by targetname, so the fixture map has
+            # to give something one - see make_test_bsp.py's --prop.
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_USE"], [member(ids["TK_STRING"], data)])
         elif kind == "camera-enable":
             # The simplest camera command there is: one float member naming the
             # type, and no arguments after it. Every other form of camera()
@@ -218,7 +225,7 @@ def main(argv):
 
     i = 2
     while i < len(argv):
-        if argv[i] in ("--print", "--wait", "--bad-group", "--set"):
+        if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
         elif argv[i] == "--camera-enable":
