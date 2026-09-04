@@ -206,14 +206,42 @@ PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
 **It is the cherry, not the cake.**
 
 - **The engine may never depend on a file that exists only in the pack.** An
-  absent `override` is a normal installation, not a degraded one.
-- Which means "good out of the box" is a SEPARATE line of work, and it is not
-  about assets at all: welded normals, normals generated from height,
-  `r_subdivisions`, tone mapping, shadow maps. Every one of those improves the
-  RETAIL data and asks for nothing new.
-- The same rule decided the opening titles (UI-12): the Star Wars logo comes
-  from OUR vector atlas and the crawl is OUR MSDF text, both in `base/`, so the
-  new opening is what everybody gets.
+  absent `override` is a normal installation, not a degraded one. This one is
+  load-bearing and did not change.
+- **AMENDED 4 September: retail is the BASELINE OF MEASUREMENT, not the target
+  of quality.** It used to be both, and "good out of the box" was a line of
+  engine work aimed at the retail data.
+
+  What survives is the measuring. `retailpk3` is the only body of data this
+  project has in a known, unchanging state: every number here - 3558 to 884 ms,
+  600 MB of texture, every frame comparison - is taken against it, which is what
+  makes the difference between two runs a statement about the engine. The pack
+  is authored by us. Define quality against it and both sides of every A/B move
+  at once, and the bench stops being able to answer anything. That is the same
+  argument as "measure on the card, not on llvmpipe" and "measure against the
+  pk3, not the flat copy", and each of those cost a day before it was written
+  down.
+
+  What goes is the aiming. Retail may look like what retail data actually
+  contains. The consequence is immediate and not subtle, so it is worth saying
+  in advance: the first thing this costs is that maps with no pack coverage -
+  which today is all of them - stop getting surface detail the engine was
+  inventing for them.
+
+- **PBR is where the data is, and nowhere else.** A surface is physically lit
+  exactly when a normal map and a physical map are found beside its albedo. No
+  guessing - see PBR-52. The suffix search stays, because "is there a file" is
+  not a heuristic; what goes is `r_genNormalMaps`, which fabricates a normal map
+  out of the albedo's brightness on the assumption that dark means deep. It is
+  wrong wherever dark just means dark, and that is not fixable in general.
+
+  Note that this does NOT collide with the first rule above. The engine still
+  does not depend on a pack file; it renders the plain path when there is none.
+- The FIRST of those - never depend on a pack file - decided the opening titles
+  (UI-12): the Star Wars logo comes from OUR vector atlas and the crawl is OUR
+  MSDF text, both in `base/`, so the new opening is what everybody gets. Said by
+  number rather than as "the same rule", because there are three of them now and
+  only one has that consequence.
 
 The backlog marks the pack's own items - AST-07 through AST-12 - so that they do
 not get mixed into the line above.
