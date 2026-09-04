@@ -199,6 +199,36 @@ not exist, which is worse than no report.
 - **DFX is compatible in both directions** - both trees are GPL v2 without "or
   later". Code may move freely. See `claude/DFX-DF3-Reuse.md` §0.1.
 
+## No compatibility with retail saves, and none with existing mods
+
+**Standing rule from the beginning of the project.** It is written down here on
+4 September because it was not, and a rule that lives only in the owner's head is
+one that gets asked about again - it was, and it cost a backlog row.
+
+- **A save made by the retail executables is not ours to open.** We have replaced
+  the renderer, the file system and the interface, and are about to replace
+  ICARUS; a save is a snapshot of twenty-year-old structs, and reading one into
+  the structs we have now is undefined behaviour wearing a loading screen.
+- **A save made by THIS engine during development is a temporary artefact.**
+  Nobody tracks it and nobody writes a migration for it.
+- **Existing mods are not a target either.** The modern pipeline is the primary
+  one, including for mods (AST-15); a mod is authored for us, not adapted to us.
+
+What this permits, and it is a great deal:
+
+- Enumerations may be RENUMBERED, not only appended to. `gclient_t` is written to
+  a save as a whole struct, so `NPC_class`, `eFlags` and the weapon numbers sit
+  in it as numbers - and that was the entire reason for the append-only rule.
+  Without the promise, Outcast's enumerations can be brought to Academy's values
+  wholesale, which is most of what made ARC-06 look expensive.
+- `playerState_t` may change SHAPE - the saber array against the boolean, ARC-08.
+- The AT-ST needs no save migration when it becomes a vehicle (ARC-10).
+
+And one thing it obliges, which is the opposite of what it sounds like:
+**`SavedGame::get_outcast_magic_value` still answers with retail's own magic**, so
+a retail save is accepted and read into structs that have moved. Refusing
+compatibility means refusing it LOUDLY. See SAV-02.
+
 ## The game is complete without the pack
 
 **Decision, 3 September.** There is an update pack - re-authored retail assets:
