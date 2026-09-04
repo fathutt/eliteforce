@@ -1542,6 +1542,8 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 void vk_bind_pipeline( uint32_t pipeline ) {
 	VkPipeline vkpipe;
 
+	vk_pipeline_bound( pipeline );
+
 	vkpipe = vk_gen_pipeline(pipeline);
 
 	// A pipeline that is not there is not a pipeline to bind. vk_gen_pipeline

@@ -2267,6 +2267,51 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     VK_SET_OBJECT_NAME( *pipeline, va( "%s %s blur pipeline %i", name, horizontal_pass ? "horizontal" : "vertical", index / 2 + 1 ), VK_DEBUG_REPORT_OBJECT_TYPE_PIPELINE_EXT );
 }
 
+/*
+AND WHETHER BUILDING THEM LATER WOULD REMOVE THE WORK OR ONLY MOVE IT - SHD-14.
+
+Creating a pipeline when the material is finished costs 376 ms of a 2089 ms
+load on the card, which is eighteen per cent and the second largest article
+left. The obvious answer is to build one when something first draws with it,
+and vk_gen_pipeline already works that way - vk_bind_pipeline calls it.
+
+The obvious answer is only right if most of what a load builds is never drawn.
+If every pipeline is wanted in the first frames, "lazy" moves 376 ms out of a
+loading screen and into the first second of play, where it is stutter and worse
+than what it replaced. Nothing in the tree could answer that, so these count it:
+
+  during the load / after it   where the creation actually happened
+  worst                        the longest single creation once play started,
+                               which is the size of the stutter rather than the
+                               total, and the total is not what a player feels
+  ever bound                   how many of the pipelines that exist were ever
+                               used to draw anything
+*/
+static int64_t	vk_pipeGenLoadNs;
+static int64_t	vk_pipeGenFrameNs;
+static int64_t	vk_pipeGenInitNs;
+static int		vk_pipeGenLoadCount;
+static int		vk_pipeGenFrameCount;
+static int		vk_pipeGenInitCount;
+static int64_t	vk_pipeWorstFrameNs;
+static uint32_t	vk_pipeWorstIndex;
+
+qboolean vk_pipeline_eager( void )
+{
+	if ( r_lazyPipelines != NULL && r_lazyPipelines->integer ) {
+		return qfalse;
+	}
+
+	return qtrue;
+}
+
+void vk_pipeline_bound( uint32_t index )
+{
+	if ( index < vk.pipelines_count ) {
+		vk.pipelines[index].everBound = qtrue;
+	}
+}
+
 static uint32_t vk_alloc_pipeline( const Vk_Pipeline_Def *def ) {
     VK_Pipeline_t* pipeline;
 
@@ -2290,7 +2335,36 @@ VkPipeline vk_gen_pipeline( uint32_t index ) {
         VK_Pipeline_t* pipeline = vk.pipelines + index;
 		const renderPass_t pass = vk.renderPassIndex;
 		if ( pipeline->handle[ pass ] == VK_NULL_HANDLE ) {
+			const int64_t	began = Sys_Nanoseconds();
+			int64_t			took;
+
 			pipeline->handle[ pass ] = vk_create_pipeline( &pipeline->def, pass, index );
+
+			took = Sys_Nanoseconds() - began;
+
+			// WHERE IT HAPPENED, and there are three answers rather than two.
+			//
+			// The first attempt split on tr.mapLoading alone and read "78 built
+			// after the load" on a bench that had built nothing after any load:
+			// those were the fixed pipelines the renderer builds for itself at
+			// startup - skybox, fog, dlights - which are neither a loading
+			// screen's cost nor a stutter. Inside a frame is what makes it a
+			// stutter, and vk.frame_count is non-zero exactly then.
+			if ( tr.mapLoading ) {
+				vk_pipeGenLoadNs += took;
+				vk_pipeGenLoadCount++;
+			} else if ( vk.frame_count > 0 ) {
+				vk_pipeGenFrameNs += took;
+				vk_pipeGenFrameCount++;
+
+				if ( took > vk_pipeWorstFrameNs ) {
+					vk_pipeWorstFrameNs = took;
+					vk_pipeWorstIndex = index;
+				}
+			} else {
+				vk_pipeGenInitNs += took;
+				vk_pipeGenInitCount++;
+			}
 		}
 		return pipeline->handle[ pass ];
     }
@@ -2326,6 +2400,7 @@ int64_t	vk_pipeSearchSteps;
 int		vk_pipeLookups;
 int		vk_pipeAllocated;
 
+
 void vk_pipeline_cost_report( void ) {
     if ( vk_pipeLookups <= 0 ) {
         return;
@@ -2338,6 +2413,35 @@ void vk_pipeline_cost_report( void ) {
         (int)( vk_pipeSearchSteps / 1000000 ),
         (int)( ( vk_pipeSearchSteps % 1000000 ) * 10 / 1000000 ),
         (int)( vk_pipeGenNs / 1000000 ) );
+
+    {
+        uint32_t	i;
+        int			bound = 0;
+
+        for ( i = 0; i < vk.pipelines_count; i++ ) {
+            if ( vk.pipelines[i].everBound ) {
+                bound++;
+            }
+        }
+
+        CL_RefPrintf( PRINT_ALL,
+            "  %-12s %i in the load (%i ms), %i in a frame (%i ms, worst %i ms "
+            "on pipeline %u), %i at startup (%i ms); %i of %i ever bound\n",
+            "built", vk_pipeGenLoadCount, (int)( vk_pipeGenLoadNs / 1000000 ),
+            vk_pipeGenFrameCount, (int)( vk_pipeGenFrameNs / 1000000 ),
+            (int)( vk_pipeWorstFrameNs / 1000000 ), vk_pipeWorstIndex,
+            vk_pipeGenInitCount, (int)( vk_pipeGenInitNs / 1000000 ),
+            bound, (int)vk.pipelines_count );
+    }
+
+    vk_pipeGenLoadNs = 0;
+    vk_pipeGenFrameNs = 0;
+    vk_pipeGenInitNs = 0;
+    vk_pipeGenLoadCount = 0;
+    vk_pipeGenFrameCount = 0;
+    vk_pipeGenInitCount = 0;
+    vk_pipeWorstFrameNs = 0;
+    vk_pipeWorstIndex = 0;
 
     vk_pipeSearchNs = 0;
     vk_pipeGenNs = 0;

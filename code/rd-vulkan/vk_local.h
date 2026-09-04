@@ -621,6 +621,11 @@ typedef struct {
 typedef struct VK_Pipeline {
 	Vk_Pipeline_Def def;
 	VkPipeline		handle[RENDER_PASS_COUNT];
+	// Has anything ever bound it - SHD-14. Not a debug flag: whether lazy
+	// creation REMOVES the work or only MOVES it depends entirely on how many
+	// of the pipelines a load builds are ever drawn with, and that number is
+	// not guessable from the outside.
+	qboolean		everBound;
 } VK_Pipeline_t;
 
 // this structure must be in sync with shader uniforms!
@@ -1913,6 +1918,10 @@ void		vk_push_pbr_descriptor( VkPipelineLayout layout,
 #endif
 uint32_t	vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboolean use );
 VkPipeline	vk_gen_pipeline( uint32_t index );
+// qfalse when a pipeline should be built on the first draw that needs it
+// rather than when the material is finished - SHD-14.
+qboolean	vk_pipeline_eager( void );
+void		vk_pipeline_bound( uint32_t index );
 void		vk_end_render_pass( void );
 
 // The card's clock around one pass. Begin names a zone; end closes whatever is

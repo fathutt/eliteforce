@@ -2385,6 +2385,7 @@ extern cvar_t	*r_DynamicGlowIntensity;
 extern cvar_t	*r_smartpicmip;
 extern cvar_t	*r_imagePipe;
 extern cvar_t	*r_imageThreads;
+extern cvar_t	*r_lazyPipelines;
 
 extern	cvar_t	*r_singleShader;		// make most world faces use default shader
 extern	cvar_t	*r_colorMipLevels;		// development aid to see texture mip usage

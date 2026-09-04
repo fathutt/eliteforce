@@ -5751,10 +5751,13 @@ static void BuildStagePipelines( int stage )
 
 		stype = def.shader_type;
 		def.mirror = qfalse;
-		pStage->vk_pipeline[0] = vk_find_pipeline_ext(0, &def, qtrue);
+		// vk_pipeline_eager rather than qtrue - SHD-14. These two are where a
+		// retail load builds three hundred pipelines and spends 376 ms of 2089
+		// doing it, and vk_bind_pipeline already builds one on demand.
+		pStage->vk_pipeline[0] = vk_find_pipeline_ext(0, &def, vk_pipeline_eager());
 		if (pStage->depthFragment) {
 			def.shader_type = TYPE_SINGLE_TEXTURE_DF;
-			pStage->vk_pipeline_df = vk_find_pipeline_ext(0, &def, qtrue);
+			pStage->vk_pipeline_df = vk_find_pipeline_ext(0, &def, vk_pipeline_eager());
 			def.shader_type = stype;
 		}
 
@@ -5910,7 +5913,7 @@ static void UseDistanceFieldPipeline( int stage )
 	def.vk_pbr_flags = 0;
 #endif
 
-	stages[0].vk_pipeline[0] = vk_find_pipeline_ext( 0, &def, qtrue );
+	stages[0].vk_pipeline[0] = vk_find_pipeline_ext( 0, &def, vk_pipeline_eager() );
 
 	// The two-dimensional pipeline is derived from that one, lazily, and a
 	// nought is what makes it derive again.

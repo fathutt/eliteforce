@@ -103,6 +103,7 @@ cvar_t	*r_DynamicGlowIntensity;
 cvar_t	*r_smartpicmip;
 cvar_t	*r_imagePipe;
 cvar_t	*r_imageThreads;
+cvar_t	*r_lazyPipelines;
 
 
 cvar_t	*r_texturebits;
@@ -1444,6 +1445,12 @@ void R_Register( void )
 		// before it had a pool - the honest way to measure what the threads are
 		// worth. Read once, at R_Init, so vid_restart is what applies a change.
 		{ &r_imageThreads, "r_imageThreads", "-1", CVAR_ARCHIVE_ND | CVAR_LATCH, "threads that decode pictures: -1 for one per core, 0 for none" },
+		// BUILD A PIPELINE WHEN SOMETHING FIRST DRAWS WITH IT - SHD-14. Off
+		// builds it when the material is finished, which is what the renderer
+		// always did and what every comparison needs. Not latched: a pipeline
+		// that already exists is not rebuilt either way, so the switch only
+		// decides what happens to the next one.
+		{ &r_lazyPipelines, "r_lazyPipelines", "1", CVAR_ARCHIVE_ND, "build a Vulkan pipeline on the first draw that needs it" },
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_NONE, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
