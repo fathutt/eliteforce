@@ -1820,6 +1820,7 @@ void		vk_release_geometry_buffers( void );
 void		vk_release_indirect_buffers( void );
 void		vk_wait_idle( void );
 void		vk_flush_staging_buffer( qboolean final );
+qboolean	vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size );
 void		vk_queue_wait_idle( void );
 void		vk_release_resources( void );
 void		vk_release_resources_ex( qboolean keepPipelines );

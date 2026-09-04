@@ -551,6 +551,14 @@ static void vk_release_model_ibo( uint32_t index )
 void vk_release_model_vbo( void ) {
 	uint32_t i;
 
+	// Every buffer in these two tables is about to stop existing, and a copy
+	// into one of them may still be sitting unsubmitted in the staging batch.
+	// Flushing here is what makes the slot-by-slot release above safe to leave
+	// alone: within one flush window a slot is released before it is staged and
+	// staged once, so the only way a live buffer can be destroyed under a
+	// recorded command is this wholesale teardown.
+	vk_flush_staging_buffer( qfalse );
+
 	// Each to its own count. One loop over tr.numVBOs used to release both and
 	// then zero both counts, so whenever the two differed - and they do, the
 	// Ghoul2 path builds them separately - every index buffer past the last
@@ -603,31 +611,37 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 		return NULL;
 	}
 
-	// staging buffer: transient, created here, filled, copied and released below
-	desc.size = vbo_size;
-	desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
-	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
-			&staging_allocation, &data, "ibo staging vertex" ) ) {
-		Com_Error( ERR_DROP, "Vulkan: could not allocate a staging buffer" );
-		return NULL;
-	}
-
-	memcpy( data, vbo_data, vbo_size );
-
 	// Named in the upload breadcrumb, because a device loss is reported at the
 	// next fence wait and never where it happened.
 	vk_staging_note( va( "IBO %s", name ), vbo_size );
 
-	command_buffer = vk_begin_command_buffer();
-	copyRegion[0].srcOffset = 0;
-	copyRegion[0].dstOffset = 0;
-	copyRegion[0].size = vbo_size;
-	vkCmdCopyBuffer( command_buffer, staging_vertex_buffer, tr.ibos[tr.numIBOs]->buffer, 1, &copyRegion[0] );
-	vk_end_command_buffer( command_buffer, __func__ );
+	// The batch first - see the note on vk_stage_buffer_copy. It refuses when
+	// there is no upload queue or a frame is open, and then this falls back to
+	// the buffer-of-its-own path below, which is what every call did until now.
+	if ( !vk_stage_buffer_copy( tr.ibos[tr.numIBOs]->buffer, vbo_data, vbo_size ) )
+	{
+		// staging buffer: transient, created here, filled, copied and released below
+		desc.size = vbo_size;
+		desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_INDEX_BUFFER_BIT;
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
+				&staging_allocation, &data, "ibo staging vertex" ) ) {
+			Com_Error( ERR_DROP, "Vulkan: could not allocate a staging buffer" );
+			return NULL;
+		}
 
-	// vk_destroy_buffer_memory destroys the buffer as well as freeing its
-	// allocation: VMA created them as a pair and owns both.
-	vk_destroy_buffer_memory( &staging_vertex_buffer, &staging_allocation );
+		memcpy( data, vbo_data, vbo_size );
+
+		command_buffer = vk_begin_command_buffer();
+		copyRegion[0].srcOffset = 0;
+		copyRegion[0].dstOffset = 0;
+		copyRegion[0].size = vbo_size;
+		vkCmdCopyBuffer( command_buffer, staging_vertex_buffer, tr.ibos[tr.numIBOs]->buffer, 1, &copyRegion[0] );
+		vk_end_command_buffer( command_buffer, __func__ );
+
+		// vk_destroy_buffer_memory destroys the buffer as well as freeing its
+		// allocation: VMA created them as a pair and owns both.
+		vk_destroy_buffer_memory( &staging_vertex_buffer, &staging_allocation );
+	}
 
 	VK_SET_OBJECT_NAME( tr.ibos[tr.numIBOs]->buffer, va( "static IBO[2] %s", name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
 
@@ -673,29 +687,32 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 		return NULL;
 	}
 
-	// staging buffer: transient, created here, filled, copied and released below
-	desc.size = vbo_size;
-	desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
-	if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
-			&staging_allocation, &data, "vbo staging vertex" ) ) {
-		Com_Error( ERR_DROP, "Vulkan: could not allocate a staging buffer" );
-		return NULL;
-	}
-
-	memcpy( data, vbo_data, vbo_size );
-
 	vk_staging_note( va( "VBO %s", name ), vbo_size );
 
-	command_buffer = vk_begin_command_buffer();
-	copyRegion[0].srcOffset = 0;
-	copyRegion[0].dstOffset = 0;
-	copyRegion[0].size = vbo_size;
-	vkCmdCopyBuffer( command_buffer, staging_vertex_buffer, tr.vbos[tr.numVBOs]->buffer, 1, &copyRegion[0] );
-	vk_end_command_buffer( command_buffer, __func__ );
+	if ( !vk_stage_buffer_copy( tr.vbos[tr.numVBOs]->buffer, vbo_data, vbo_size ) )
+	{
+		// staging buffer: transient, created here, filled, copied and released below
+		desc.size = vbo_size;
+		desc.usage = VK_BUFFER_USAGE_TRANSFER_SRC_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT;
+		if ( !vk_create_buffer_memory( &desc, VK_BUFFER_MEMORY_HOST_WRITE, &staging_vertex_buffer,
+				&staging_allocation, &data, "vbo staging vertex" ) ) {
+			Com_Error( ERR_DROP, "Vulkan: could not allocate a staging buffer" );
+			return NULL;
+		}
 
-	// vk_destroy_buffer_memory destroys the buffer as well as freeing its
-	// allocation: VMA created them as a pair and owns both.
-	vk_destroy_buffer_memory( &staging_vertex_buffer, &staging_allocation );
+		memcpy( data, vbo_data, vbo_size );
+
+		command_buffer = vk_begin_command_buffer();
+		copyRegion[0].srcOffset = 0;
+		copyRegion[0].dstOffset = 0;
+		copyRegion[0].size = vbo_size;
+		vkCmdCopyBuffer( command_buffer, staging_vertex_buffer, tr.vbos[tr.numVBOs]->buffer, 1, &copyRegion[0] );
+		vk_end_command_buffer( command_buffer, __func__ );
+
+		// vk_destroy_buffer_memory destroys the buffer as well as freeing its
+		// allocation: VMA created them as a pair and owns both.
+		vk_destroy_buffer_memory( &staging_vertex_buffer, &staging_allocation );
+	}
 
 	VK_SET_OBJECT_NAME( tr.vbos[tr.numVBOs]->buffer, va( "static VBO[%d] %s", tr.numVBOs, name ), VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT );
 

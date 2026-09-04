@@ -1790,6 +1790,81 @@ void vk_flush_staging_buffer( qboolean final )
 	}
 }
 
+/*
+A buffer upload put through the same staging batch the textures already use.
+
+Measured 4 September on the card, t1_sour: R_CreateVBO and R_CreateIBO between
+them cost 221 ms for 382 buffers holding 9.9 MB - forty-five megabytes a second,
+against a device that does several gigabytes. The bytes were never the cost. Each
+call made a staging buffer of its own through VMA, mapped it, copied, submitted a
+command buffer of one copy, blocked on vkQueueWaitIdle, and destroyed the staging
+buffer again. The run's own breadcrumb says the blocking half of that outright:
+"one-shot submits: 388, waited 86 ms, worst 5 ms in R_CreateVBO".
+
+Textures had this solved already. vk.staging_buffer is a persistent mapped
+buffer, vk.staging_command_buffer accumulates the copies, and vk_begin_frame
+flushes the batch in one submission at the frame boundary. Nothing about it is
+image-specific except that only images were using it.
+
+Two guards, and they are the same two the deferred image pipeline uses:
+
+  - without the upload queue there is no batch to join, and every upload is
+    submitted and waited on where it is made. The caller keeps its old path.
+  - with a frame open, a buffer created now could be drawn from before the next
+    boundary flush. The caller keeps its old path there too - it is a handful of
+    buffers a session, not a load's worth.
+
+The destination buffer must outlive the flush, which is why the whole-table
+release in vk_vbo.cpp flushes first: a recorded copy into a destroyed VkBuffer is
+a use-after-free the validation layer would only notice at submission time.
+Within one flush window the slot-by-slot release cannot collide, because a slot
+is released before it is staged and each slot is staged once.
+*/
+qboolean vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size )
+{
+	VkBufferCopy region;
+
+	if ( !vk.useUploadQueue || vk.frame_count > 0 ) {
+		return qfalse;
+	}
+
+	if ( vk_wait_staging_buffer() ) {
+		// wait for vkQueueSubmit() completion before a new upload
+	}
+
+	vk.staging_buffer.offset = PAD( vk.staging_buffer.offset, 16 );
+
+	if ( vk.staging_buffer.size - vk.staging_buffer.offset < (VkDeviceSize)size ) {
+		// try to flush the staging buffer and reset the offset
+		vk_flush_staging_buffer( qfalse );
+	}
+
+	if ( vk.staging_buffer.size < (VkDeviceSize)size ) {
+		// if still not enough - reallocate
+		vk_alloc_staging_buffer( size );
+	}
+
+	Com_Memcpy( vk.staging_buffer.ptr + vk.staging_buffer.offset, data, size );
+
+	if ( vk.staging_buffer.offset == 0 ) {
+		VkCommandBufferBeginInfo begin_info;
+		begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+		begin_info.pNext = NULL;
+		begin_info.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+		begin_info.pInheritanceInfo = NULL;
+		VK_CHECK( vkBeginCommandBuffer( vk.staging_command_buffer, &begin_info ) );
+	}
+
+	region.srcOffset = vk.staging_buffer.offset;
+	region.dstOffset = 0;
+	region.size = size;
+	vkCmdCopyBuffer( vk.staging_command_buffer, vk.staging_buffer.handle, dst, 1, &region );
+
+	vk.staging_buffer.offset += size;
+
+	return qtrue;
+}
+
 void vk_alloc_staging_buffer( VkDeviceSize size )
 {
 	VkBufferCreateInfo buffer_desc;
