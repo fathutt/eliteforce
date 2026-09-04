@@ -231,7 +231,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokegennormal smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -2803,20 +2803,6 @@ stage_smokejormlsettings() {
 stage_smoketurn() {
     JKX_SMOKE_TURN=1 \
     JKX_SMOKE_DISPLAY="${JKX_SMOKE_TURN_DISPLAY:-:91}" \
-    JKX_SMOKE_TIMEOUT=1800 \
-        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
-}
-
-# A normal map the renderer generates from the albedo, with no new art at all.
-#
-# r_genNormalMaps is latched, off by default, and no material in this fixture
-# had ever been in a position to use it - so the compute path had never run
-# here. It is also the cheapest answer to "how much does surface relief buy on
-# retail textures": the answer is measured on a character lit from the side,
-# either side of the restart that turns it on.
-stage_smokegennormal() {
-    JKX_SMOKE_GENNORMAL=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_GENNORMAL_DISPLAY:-:90}" \
     JKX_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }

@@ -298,9 +298,6 @@ cvar_t  *r_baseSpecular;
 #ifdef VK_CUBEMAP
 cvar_t	*r_cubeMapping;
 #endif
-#ifdef VK_COMPUTE_NORMALMAP
-cvar_t	*r_genNormalMaps;
-#endif
 #endif
 
 
@@ -1977,10 +1974,6 @@ void R_Register( void )
 		{ &r_baseSpecular, "r_baseSpecular", "0.04", CVAR_ARCHIVE | CVAR_LATCH, "default specular reflectance for PBR stages, 0.04 being the dielectric value" },
 #ifdef VK_CUBEMAP
 		{ &r_cubeMapping, "r_cubeMapping", "0", CVAR_ARCHIVE | CVAR_LATCH, "image-based lighting from cubemaps, loaded from the map's entities" },
-#endif
-#ifdef VK_COMPUTE_NORMALMAP
-		{ &r_genNormalMaps, "r_genNormalMaps", "0", CVAR_ARCHIVE | CVAR_LATCH,
-			"Approximate normal maps from baked diffuse (albedo) textures" },
 #endif
 #endif
 

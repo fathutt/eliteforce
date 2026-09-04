@@ -1393,12 +1393,6 @@ typedef struct {
 	VkDescriptorSetLayout	set_layout_uniform;		// dynamic uniform buffer
 	VkDescriptorSetLayout	set_layout_storage;		// feedback buffer
 
-#ifdef VK_COMPUTE_NORMALMAP
-	VkDescriptorSetLayout	set_layout_compute_normalmap;
-	VkPipelineLayout		pipeline_layout_compute_normalmap;
-	VkPipeline				compute_normalmap_pipeline;
-#endif
-
 	// pipeline(s)
 	VkPipelineLayout pipeline_layout;				// default shaders
 	VkPipelineLayout pipeline_layout_storage;		// flare test shader layout
@@ -1544,8 +1538,6 @@ typedef struct {
 		VkShaderModule depth_resolve_fs[2];	// [0] single-sample, [1] multisampled
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
-
-		VkShaderModule normalmap;
 	} shaders;
 
 	uint32_t frame_count;

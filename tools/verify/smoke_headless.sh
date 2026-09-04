@@ -3499,48 +3499,6 @@ if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
     export JKX_SMOKE_CHAR JKX_SMOKE_PBR
 fi
 
-if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/jkxgenn" "$RUN/base/textures/jkx"
-    python3 "$HERE/make_test_material.py" --bumpy "$RUN/base/textures/jkx" >/dev/null
-
-    python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/jkx/model.glm" \
-        "$RUN/base/models/players/jkxgenn/model.glm" >/dev/null
-    printf '// An albedo and no normal map, so that one gets generated.\nbody,jkx/genn\n' \
-        > "$RUN/base/models/players/jkxgenn/model_default.skin"
-
-    JKX_SMOKE_CHAR=jkxgenn
-    JKX_SMOKE_PBR=1
-
-    # Two frames of the same man, either side of a renderer restart, because
-    # r_genNormalMaps is CVAR_LATCH: what it changes is decided when the
-    # textures are loaded, so a run either had it from the start or never.
-    #
-    # A light with a DIRECTION, from the camera's own axes, because a normal
-    # map changes nothing under ambient light - it changes where the light
-    # lands, and with no light there is nowhere for it to land differently.
-    {
-        # No interface. See the note beside the check: it is the only thing in
-        # the frame that changes for a reason this lane is not about.
-        echo "cg_draw2D 0"
-        echo "cg_thirdPersonRange 55"
-        echo "cg_thirdPersonVertOffset -12"
-        echo "cg_thirdPersonAngle 180"
-        echo "setviewpos 0 0 -15 90"
-        echo "wait 60"
-        echo "screenshot_tga jkx_genn_off"
-        echo "wait 20"
-        echo "set r_genNormalMaps 1"
-        echo "vid_restart"
-        echo "wait 300"
-        echo "setviewpos 0 0 -15 90"
-        echo "wait 60"
-        echo "screenshot_tga jkx_genn_on"
-        echo "wait 20"
-        echo "cg_thirdPersonAngle 0"
-        echo "cg_draw2D 1"
-    } > "$RUN/base/jkx_genn.cfg"
-fi
 
 # A Ghoul2 model standing in a menu, which is a subsystem this bench has never
 # drawn through.
@@ -7141,9 +7099,6 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     INMAP_STEP+=( +exec jkx_scriptrun.cfg )
 fi
 
-if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
-    INMAP_STEP+=( +exec jkx_genn.cfg +wait 520 )
-fi
 
 # LAST of the in-map steps, deliberately.
 #
@@ -7612,18 +7567,6 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 )
 fi
 
-# A light with a direction, for the generated-normal-map lane.
-#
-# A normal map does not change a surface's colour, it changes where the light
-# lands on it - so under this fixture's ambient the whole feature is computed,
-# uploaded, sampled and invisible. r_headlight is the same light the shadow map
-# lane uses, offset off the camera axis so the man is lit from the side rather
-# than from the eye: a light AT the eye leaves no shading gradient to change.
-if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
-    SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 1024
-                +set r_headlightOffset "0 120 60" )
-    HEADLIGHT_ON=1
-fi
 
 # THE FALL STANDS STILL unless its own configuration says otherwise.
 #
@@ -11640,90 +11583,6 @@ are still taking the body's yaw every frame, which is the thing this changes"
     fi
 fi
 
-# A NORMAL MAP THE RENDERER MADE ITSELF, and it reached the screen.
-#
-# Two claims, and the second is the one that matters. The renderer says how
-# many normal maps it generated - a line added with this lane, because
-# everything else about the path is invisible from outside it: the images are
-# made under names nobody asked for, and the cvar is latched so a run either
-# had it from the start or never. And the same man, lit from the side, is
-# shaded DIFFERENTLY on the far side of the restart that turned it on.
-#
-# Without the frame the log line would only say the compute shader ran. Without
-# the log line a changed frame could be anything a renderer restart does.
-#
-# Worth writing down because it is the exception: every other path this bench
-# reached for the first time - the weather, the menu model, the goggles, the
-# scissor - turned out to be broken. This one worked on the first run.
-if [ "${JKX_SMOKE_GENNORMAL:-0}" = "1" ]; then
-    require 'normal maps: generated 1 from albedo'
-
-    GENN_OFF="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_genn_off.tga"
-    GENN_ON="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_genn_on.tga"
-
-    # The box is the CHARACTER, and it is drawn tightly on purpose.
-    #
-    # The first version of this was 0.40,0.10-0.62,0.40, chosen from the centre
-    # of what changed - and that box is half the man and half the wall behind
-    # him, so "the character's shading moved" was a claim the check could not
-    # actually make. Measured against the tight box: of 4208 changed pixels,
-    # 4162 are on him and 46 are the head-up display's edge. Against the whole
-    # frame BELOW him: 4162 outside. So the claim is safe now and was not
-    # before.
-    #
-    # The centre rather than every pixel, because those 46 exist: a renderer
-    # restart redraws the interface too.
-    if [ ! -f "$GENN_OFF" ] || [ ! -f "$GENN_ON" ]; then
-        report "the character was not photographed with and without generated \
-normal maps"
-    # EVERY changed pixel on the character, not the average of them.
-    #
-    # This was a centroid inside a tight box, and it failed once in a sweep of
-    # seventy and passed alone on the same binary: the centre came back at 0.240
-    # against a ceiling of 0.23, one per cent out. A box drawn round where the
-    # difference happened to fall on one quiet run is not a box, it is that run
-    # written down - the same mistake smoketurn's tolerance made.
-    #
-    # So the head-up display is off for this lane and the claim is the strong
-    # one: nothing outside the character may change. The interface was the only
-    # reason a centroid was used at all - 46 of 4208 changed pixels were its edge,
-    # and a renderer restart redraws it - and switching it off costs this lane
-    # nothing, because what it measures is a man's shading.
-    #
-    # The margins are not looked at. The frame is 1280 wide with 960 of picture
-    # in the middle of it, and what differs out in the black is the edge of the
-    # blit: 9 stray pixels on one run and 90 on the next, all within six of the
-    # left edge. --crop is the honest way to say that; a budget for them would
-    # have made the number depend on how noisy the margin happened to be.
-    #
-    # THE HORIZON IS NOT LOOKED AT EITHER, and that is the second number in the
-    # crop. This lane failed in a full sweep and passed four times alone on the
-    # same binary, which is the signature of something that depends on how long
-    # the frames took. Reproduced deliberately by taking the second picture
-    # seventeen frames later than the first: 950 strays, and 943 of them on ONE
-    # ROW - y=448, the line where the floor meets the sky, right across the
-    # crop. The values move by a uniform 63, which is one more sample of four
-    # covered: the edge shifted by a quarter of a sample. Whatever moves it -
-    # the man's idle animation carries the camera that follows him, and the
-    # camera is pinned only at the instant of setviewpos - it is a sub-pixel of
-    # horizon, and this lane is about a man's shading.
-    #
-    # So the crop stops above it. The man is in the top third; two thirds of the
-    # frame are still held to "nothing else changed", which is what the claim
-    # needs. A budget of a thousand pixels instead would have been a licence for
-    # anything a thousand pixels wide.
-    #
-    # Twenty-five pixels of slack INSIDE the crop is a separate allowance with a
-    # separate reason: the frame is multisampled and an edge between two samples
-    # resolves a level differently from one run to the next. Measured once the
-    # margins were gone: one stray, at 1114,448. The mutation this exists to
-    # catch moves thousands.
-    elif ! python3 "$HERE/tga_diff_where.py" "$GENN_OFF" "$GENN_ON" \
-            0.34,0.00,0.68,0.30 2000 --only-inside --crop 0.125,0,0.875,0.60 --outside 25; then
-        report "generating normal maps from the albedo changed nothing on the \
-character - the maps are made and never sampled, or the light has no direction"
-    fi
-fi
 
 # A COMPILED SCRIPT RAN, AND A BROKEN ONE SAID SO.
 #
@@ -15119,9 +14978,10 @@ fi
 # Both seam checks ask one question: is this model shaded by its own normals?
 # The premise is that the only light on it is the fixture's ambient, so what
 # varies across the shape is the geometry. A lane that switches r_headlight on
-# has broken that premise on purpose - the GENNORMAL lane's own note says it,
-# "a light AT the eye leaves no shading gradient to change" - and the shadow map
-# lane goes further, at three times white.
+# has broken that premise on purpose - such a lane offsets the light off the
+# camera axis precisely so the man is lit from the side, because a light AT the
+# eye leaves no shading gradient to change - and the shadow map lane goes
+# further, at three times white.
 #
 # Measured on the shadow map lane: the shape is 185 in every pixel of it, span
 # nought, against 185..255 on the default lane. That is not a model that lost

@@ -117,7 +117,6 @@ set(RDVulkanFiles
 	"${CodeDir}/rd-vulkan/vk_instance.cpp"
 	"${CodeDir}/rd-vulkan/vk_local.h"
 	"${CodeDir}/rd-vulkan/vk_mikktspace.cpp"
-	"${CodeDir}/rd-vulkan/vk_normalmap.cpp"
 	"${CodeDir}/rd-vulkan/vk_pipeline_cache.cpp"
 	"${CodeDir}/rd-vulkan/vk_pipelines.cpp"
 	"${CodeDir}/rd-vulkan/vk_shaders.cpp"

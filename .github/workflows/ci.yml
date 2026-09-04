@@ -1369,17 +1369,6 @@ jobs:
           JKX_SMOKE_DISPLAY: ':98'
         run: bash tools/verify/smoke_headless.sh build
 
-      # A normal map the renderer generates from the albedo. Latched, off by
-      # default, and no material here had ever been in a position to use it -
-      # so the compute path had never run. Measured on a character lit from the
-      # side, either side of the restart that turns it on.
-      - name: A normal map generated from the albedo
-        env:
-          JKX_SMOKE_GENNORMAL: '1'
-          JKX_SMOKE_DISPLAY: ':90'
-          JKX_SMOKE_TIMEOUT: '900'
-        run: bash tools/verify/smoke_headless.sh build
-
       # A compiled ICARUS script. Every retail level is built out of these and
       # the bench had never executed one line: the fixture had no script, and
       # scripts are compiled by a tool nobody has. make_test_ibi.py writes the

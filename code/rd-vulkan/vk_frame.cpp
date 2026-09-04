@@ -1946,9 +1946,6 @@ void vk_begin_frame( void )
 
 		vk_frameStagingNs += Sys_Nanoseconds() - began;
 	}
-#ifdef VK_COMPUTE_NORMALMAP
-	vk_dispatch_compute_normalmaps();
-#endif
 	vk.cmd = &vk.tess[ vk.cmd_index ];
 
 	// The exposure, read from the slot this frame is about to overwrite. Its

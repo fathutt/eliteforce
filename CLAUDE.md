@@ -222,11 +222,23 @@ PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
   pk3, not the flat copy", and each of those cost a day before it was written
   down.
 
-  What goes is the aiming. Retail may look like what retail data actually
-  contains. The consequence is immediate and not subtle, so it is worth saying
-  in advance: the first thing this costs is that maps with no pack coverage -
-  which today is all of them - stop getting surface detail the engine was
-  inventing for them.
+  What goes is the aiming. Retail may LOOK like what retail data actually
+  contains.
+
+  **ONLY THE LOOK. Speed and correctness on retail are not demoted and never
+  were.** Retail data must load as fast as the engine can make it load, and
+  LOAD-08 - seamless transitions between maps - has to work on retail, because
+  retail is what everybody has and what most people will play. Every hour of
+  the loading line, 3558 ms down to 884, was spent on retail data and none of
+  it is undone by this.
+
+  It cuts the other way too, and sharply. A seamless transition holds the
+  outgoing map's resident set while the incoming one is built, so the 600 MB of
+  texture a retail map uploads is not a memory note any more - it is the number
+  that decides whether the thing is possible at all. That RAISES the priority
+  of LOAD-17, which had just been lowered on the argument that runtime
+  compression only matters to retail. It does only matter to retail. Retail is
+  where the constraint is.
 
 - **PBR is where the data is, and nowhere else.** A surface is physically lit
   exactly when a normal map and a physical map are found beside its albedo. No

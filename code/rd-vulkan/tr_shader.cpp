@@ -5765,11 +5765,6 @@ static void FindStagePhysicalMaps( shaderStage_t *pStage )
 		}
 	}
 
-	#ifdef VK_COMPUTE_NORMALMAP
-		if ( !pStage->normalMap && r_genNormalMaps->integer )
-			vk_add_compute_normalmap( pStage, albedo, flags );
-	#endif
-
 	if ( pStage->normalMap && !pStage->physicalMap ) 
 	{
 		pStage->specularScale[0] = 0.0f;

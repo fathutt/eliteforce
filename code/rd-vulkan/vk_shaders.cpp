@@ -149,10 +149,6 @@ void vk_create_shader_modules( void )
     }
 #endif
 
-#ifdef VK_COMPUTE_NORMALMAP
-    vk.shaders.normalmap = SHADER_MODULE(normalmap_comp_spv);
-#endif
-
 #ifdef USE_VBO_SS
     vk.shaders.surface_sprite_fs[0] = SHADER_MODULE(frag_surface_sprites);
     vk.shaders.surface_sprite_fs[1] = SHADER_MODULE(frag_surface_sprites_fog);
@@ -358,13 +354,6 @@ void vk_destroy_shader_modules( void )
     vkDestroyShaderModule(vk.device, vk.shaders.filtercube_gm, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.prefilterenvmap_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.irradiancecube_fs, NULL);
-
-#ifdef VK_COMPUTE_NORMALMAP
-    // Created next to the rest and forgotten here, so it outlived the device.
-    // Validation names it at vkDestroyDevice; nothing else ever would.
-    vkDestroyShaderModule(vk.device, vk.shaders.normalmap, NULL);
-    vk.shaders.normalmap = VK_NULL_HANDLE;
-#endif
 
 #ifdef USE_VBO_SS
     for ( i = 0; i < 2; i++ ) {

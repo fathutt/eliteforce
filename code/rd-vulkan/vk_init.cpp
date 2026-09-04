@@ -1568,9 +1568,6 @@ void vk_initialize( void )
 
 	vk_create_pipeline_cache();
 
-#ifdef VK_COMPUTE_NORMALMAP
-	vk_create_compute_normalmap_pipelines();
-#endif
 	vk.renderPassIndex = RENDER_PASS_MAIN; // default render pass
 	vk.initSwapchainLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
@@ -1740,10 +1737,6 @@ void vk_shutdown( vk_shutdown_t how )
 #endif
 
     vk_destroy_shader_modules();
-
-#ifdef VK_COMPUTE_NORMALMAP
-	vk_destroy_compute_normalmap_pipelines();
-#endif
 
 	R_DestroyImageScratch();
 

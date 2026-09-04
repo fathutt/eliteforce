@@ -52,22 +52,6 @@ FLAT_NORMAL = (128, 128, 255)
 # why none of the three is equal to another.
 FLAT_RMO = (128, 0, 255)
 
-# The albedo a generated normal map is generated FROM.
-#
-# 128 by 128 rather than 64: the generator refuses anything smaller than 64 on
-# both sides, and a texture that sits exactly on a limit is a check that passes
-# for the wrong reason the day the limit moves by one.
-#
-# Its pattern is the whole point. A normal map computed from an albedo is
-# computed from the albedo's BRIGHTNESS SLOPE, so a flat colour produces a flat
-# normal and a frame that cannot tell the feature from a missing one - which is
-# the trap this fixture has fallen into twice before, with the flat normal map
-# above and with the menu model's constant colour. So: a grid of hard-edged
-# squares, which has a slope at every edge and none inside them.
-BUMPY_SIZE = 128
-BUMPY_CELL = 16
-
-
 def write_tga(path, colour):
     """Uncompressed 24-bit Targa, bottom-up, one flat colour."""
     header = struct.pack("<3B2HB4H2B",
@@ -85,29 +69,6 @@ def write_tga(path, colour):
     with open(path, "wb") as f:
         f.write(header)
         f.write(body)
-
-
-def write_bumpy_tga(path):
-    """A checkerboard of hard-edged cells, 24-bit, bottom-up.
-
-    Greys rather than colours: what is being fed to the normal generator is
-    luminance, and a pattern in one channel only would make the result depend
-    on how the generator weights them - a thing this fixture has no opinion
-    about and should not accidentally assert.
-    """
-    body = bytearray()
-    for y in range(BUMPY_SIZE):
-        for x in range(BUMPY_SIZE):
-            cell = ((x // BUMPY_CELL) + (y // BUMPY_CELL)) & 1
-            v = 200 if cell else 60
-            body += bytes((v, v, v))
-
-    header = bytes((0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0))
-    header += struct.pack("<HH", BUMPY_SIZE, BUMPY_SIZE) + bytes((24, 0))
-
-    with open(path, "wb") as f:
-        f.write(header)
-        f.write(bytes(body))
 
 
 def write_half_tga(path, colour):
@@ -733,14 +694,6 @@ def build(directory):
     return normal, rmo
 
 
-def build_bumpy(directory):
-    """The albedo for the generated-normal-map lane. See BUMPY_SIZE."""
-    os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "jkx_bumpy.tga")
-    write_bumpy_tga(path)
-    return [path]
-
-
 
 # The pair for the suffix lane: an albedo, and a normal map named after it.
 #
@@ -794,6 +747,44 @@ def write_rows_tga(path, rows):
     for y in range(size - 1, -1, -1):
         for r, g, b in rows[y]:
             body += bytes((b, g, r))
+    with open(path, "wb") as f:
+        f.write(header)
+        f.write(bytes(body))
+
+
+# The albedo the suffix lane puts under its normal map.
+#
+# A grid of hard-edged squares rather than a flat colour, and the reason
+# outlived the lane it was written for. It fed the generated-normal-map lane,
+# which is gone - that feature guessed a normal map out of an albedo's
+# brightness slope, so a flat colour would have produced a flat normal and a
+# frame that could not tell the feature from a missing one.
+#
+# It stays because build_suffix uses it, and there the reason is plainer: an
+# albedo with structure in it makes a change in shading visible. Kept as one
+# function with one caller rather than inlined, because the next fixture that
+# wants a patterned albedo should find it here.
+BUMPY_SIZE = 128
+BUMPY_CELL = 16
+
+
+def write_bumpy_tga(path):
+    """A checkerboard of hard-edged cells, 24-bit, bottom-up.
+
+    Greys rather than colours: a pattern in one channel only would make what
+    reads it depend on how it weights them, which is a thing this fixture has
+    no opinion about and should not accidentally assert.
+    """
+    body = bytearray()
+    for y in range(BUMPY_SIZE):
+        for x in range(BUMPY_SIZE):
+            cell = ((x // BUMPY_CELL) + (y // BUMPY_CELL)) & 1
+            v = 200 if cell else 60
+            body += bytes((v, v, v))
+
+    header = bytes((0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0))
+    header += struct.pack("<HH", BUMPY_SIZE, BUMPY_SIZE) + bytes((24, 0))
+
     with open(path, "wb") as f:
         f.write(header)
         f.write(bytes(body))
@@ -932,16 +923,6 @@ def main(argv):
         print("%d file(s) in %s: %s"
               % (len(written), args[0],
                  ", ".join(os.path.basename(w) for w in written)))
-        return 0
-
-    if "--bumpy" in args:
-        args = [a for a in args if a != "--bumpy"]
-        if len(args) != 1:
-            print("usage: %s --bumpy <directory>" % argv[0], file=sys.stderr)
-            return 2
-        written = build_bumpy(args[0])
-        print("%d albedo(s) in %s, %dx%d, %d-unit cells"
-              % (len(written), args[0], BUMPY_SIZE, BUMPY_SIZE, BUMPY_CELL))
         return 0
 
     if "--alphacut" in args:
