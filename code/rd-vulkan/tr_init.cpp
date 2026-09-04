@@ -102,6 +102,7 @@ cvar_t	*r_DynamicGlowIntensity;
 
 cvar_t	*r_smartpicmip;
 cvar_t	*r_imagePipe;
+cvar_t	*r_imageThreads;
 
 
 cvar_t	*r_texturebits;
@@ -1437,6 +1438,12 @@ void R_Register( void )
 		// queue is drained every frame, so there is never a moment where turning
 		// it off leaves something half made.
 		{ &r_imagePipe, "r_imagePipe", "1", CVAR_ARCHIVE_ND, "hand a picture out before its pixels are decoded" },
+		// HOW MANY THREADS DECODE PICTURES. -1 is one per hardware thread less
+		// the one that dispatches, which is a worker too whenever it waits. 0
+		// runs every decode on the calling thread and is what the pipeline did
+		// before it had a pool - the honest way to measure what the threads are
+		// worth. Read once, at R_Init, so vid_restart is what applies a change.
+		{ &r_imageThreads, "r_imageThreads", "-1", CVAR_ARCHIVE_ND | CVAR_LATCH, "threads that decode pictures: -1 for one per core, 0 for none" },
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_NONE, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
@@ -2244,6 +2251,13 @@ void R_Init( void ) {
 	R_ImageLoader_Init();
 	R_NoiseInit();
 	R_Register();
+
+	// AFTER R_Register, NOT BEFORE IT. This sat beside R_ImageLoader_Init and
+	// read r_imageThreads, which R_Register had not created yet - a null
+	// dereference in the first ten lines of the renderer, and the lane found
+	// it on the first run. Anything here that reads a cvar belongs below this
+	// line.
+	R_ImagePipeInit();
 
 	max_polys = Q_min( r_maxpolys->integer, DEFAULT_MAX_POLYS );
 	max_polyverts = Q_min( r_maxpolyverts->integer, DEFAULT_MAX_POLYVERTS );

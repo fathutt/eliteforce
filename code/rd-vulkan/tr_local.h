@@ -2384,6 +2384,7 @@ extern cvar_t	*r_DynamicGlowIntensity;
 
 extern cvar_t	*r_smartpicmip;
 extern cvar_t	*r_imagePipe;
+extern cvar_t	*r_imageThreads;
 
 extern	cvar_t	*r_singleShader;		// make most world faces use default shader
 extern	cvar_t	*r_colorMipLevels;		// development aid to see texture mip usage
@@ -3502,6 +3503,7 @@ void		R_ImageFillReport( int *prepared, int *rebuilt );
 image_t		*R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type );
 void		R_ImagePipeDrain( void );
 int			R_ImagePipePending( void );
+void		R_ImagePipeInit( void );
 void		R_ImagePipeReport( void );
 // layer is the array slice, which for anything but a cubemap is the only one
 // there is. Defaulted so the eight callers that upload a plain image do not

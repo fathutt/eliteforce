@@ -168,6 +168,11 @@ typedef struct {
 	void		*decode;			// ImageBufferLoaderFn for this candidate
 	int64_t		startedNs;
 	int			startedMs;
+	// What the decode itself cost, measured where it ran. With the decode on a
+	// worker, wall clock from the read to the collect is mostly waiting, and
+	// charging that to a picture would make the format breakdown a report on
+	// the queue rather than on the decoders.
+	int64_t		decodeNs;
 } jkxImageFile_t;
 
 // The half that must run where the filesystem is. qfalse means nothing was
@@ -182,6 +187,29 @@ qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f );
 // for this picture passes qfalse and gets no pixels instead.
 void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
 	qboolean fallthrough );
+
+/*
+THE SAME SECOND HALF, CUT AGAIN, ALONG THE THREAD BOUNDARY - LOAD-01.
+
+R_ImageFinishLoad is the two of these in a row, and it is what a caller on the
+main thread should keep using. A caller that runs the decode on a worker needs
+them apart, because only ONE of them is safe there.
+
+  R_ImageDecodeOnly   the decode and nothing else. Touches the pixel allocator,
+                      which is malloc, and the decode sink, which is per-thread.
+                      Does not free the file, does not move a counter, does not
+                      print.
+
+  R_ImageCollectLoad  everything else: the filesystem's buffer freed, the
+                      counters, the header cross-check, the gap between decodes,
+                      the negative cache. Every one of those is a global with no
+                      lock, so this runs where it always did.
+
+The split is the whole thread boundary, said in two function names rather than
+in a comment somebody has to find.
+*/
+void R_ImageDecodeOnly( jkxImageFile_t *f, byte **pic, int *width, int *height );
+void R_ImageCollectLoad( jkxImageFile_t *f, byte *pic, int width, int height );
 
 // Give up without decoding, and free the bytes. For a caller that has read a
 // file and then decided it does not want the picture after all.

@@ -55,11 +55,25 @@ Foundation.
 
 #include "tr_local.h"
 #include "../rd-common/jkx_image_header.h"
+#include "../qcommon/jkx_jobs.h"
+
+// How much room a decoder gets to complain in while it is on a worker. Long
+// enough for a handful of libjpeg's lines; a decoder that says more than this
+// says so - JKX_SinkDropped is replayed with the rest.
+#define JKX_PIPE_SINK	1024
 
 typedef struct imagePending_s {
 	struct imagePending_s	*next;
 	image_t					*image;
 	jkxImageFile_t			file;
+
+	// Filled by the worker, read by the drain. Nothing else touches them, and
+	// the counter is what orders the two.
+	jkxJobs::Counter		counter;
+	byte					*pic;
+	int						width;
+	int						height;
+	char					said[JKX_PIPE_SINK];
 } imagePending_t;
 
 static imagePending_t	*tr_pipeHead;
@@ -76,6 +90,16 @@ static int	tr_pipeStraight;
 static int	tr_pipeLate;
 static int	tr_pipeResized;
 static int	tr_pipeDrains;
+
+// THE QUESTION THE WHOLE TASK IS ABOUT. "ready" is a picture whose decode had
+// already finished by the time the drain reached it - the decode was hidden.
+// "waited" is one the drain had to stand and wait for, and the time it stood
+// there. A pipeline whose every picture is "waited" is a pipeline that has
+// moved the work without hiding any of it, and the report has to be able to
+// say so.
+static int		tr_pipeReady;
+static int		tr_pipeWaited;
+static int64_t	tr_pipeWaitNs;
 
 /*
 =================
@@ -195,6 +219,33 @@ static void R_ImagePipeApply( image_t *image, byte *pic, int width, int height )
 	R_ImageFreePixels( pic );
 }
 
+/*
+=================
+R_ImagePipeDecodeJob
+
+The decode, on whichever thread the pool gives it.
+
+WHAT IT IS ALLOWED TO TOUCH is R_ImageDecodeOnly and nothing else: pixels from
+malloc, and a sink of its own for anything the decoder wants to say. The
+filesystem buffer is not freed here, no counter moves, and nothing is printed -
+all of that is R_ImageCollectLoad, on the thread that owns those globals.
+
+The sink is not politeness. libjpeg calls its error handler from inside the
+decode, and that handler used to reach CL_RefPrintf, which writes into a console
+buffer with no lock. Rare is not safe; it is only hard to reproduce.
+=================
+*/
+static void R_ImagePipeDecodeJob( void *user, unsigned index )
+{
+	imagePending_t	*p = (imagePending_t *)user;
+
+	(void)index;
+
+	R_ImageDecodeSinkBegin( p->said, sizeof( p->said ) );
+	R_ImageDecodeOnly( &p->file, &p->pic, &p->width, &p->height );
+	R_ImageDecodeSinkEnd();
+}
+
 static void R_ImagePipePush( image_t *image, const jkxImageFile_t *f )
 {
 	imagePending_t	*p = (imagePending_t *)R_Malloc( sizeof( *p ), TAG_TEMP_WORKSPACE, qfalse );
@@ -202,6 +253,11 @@ static void R_ImagePipePush( image_t *image, const jkxImageFile_t *f )
 	p->next = NULL;
 	p->image = image;
 	p->file = *f;
+	p->pic = NULL;
+	p->width = 0;
+	p->height = 0;
+	p->said[0] = '\0';
+	p->counter.pending.store( 0 );
 
 	if ( tr_pipeTail != NULL ) {
 		tr_pipeTail->next = p;
@@ -212,6 +268,11 @@ static void R_ImagePipePush( image_t *image, const jkxImageFile_t *f )
 	tr_pipeTail = p;
 	tr_pipeCount++;
 	tr_pipeDeferred++;
+
+	// ON THE LIST BEFORE IT IS DISPATCHED. A worker can finish before Dispatch
+	// returns, and a drain from another point in the frame must find the entry
+	// whichever of the two happened first.
+	jkxJobs::Dispatch( R_ImagePipeDecodeJob, p, 1, 0, &p->counter );
 }
 
 /*
@@ -251,11 +312,57 @@ void R_ImagePipeDrain( void )
 		}
 		tr_pipeCount--;
 
-		R_ImageFinishLoad( &p->file, &pic, &width, &height, qfalse );
+		if ( jkxJobs::IsBusy( &p->counter ) ) {
+			const int64_t	began = Sys_Nanoseconds();
+
+			jkxJobs::Wait( &p->counter );
+
+			tr_pipeWaited++;
+			tr_pipeWaitNs += Sys_Nanoseconds() - began;
+		}
+		else {
+			jkxJobs::Wait( &p->counter );
+			tr_pipeReady++;
+		}
+
+		pic = p->pic;
+		width = p->width;
+		height = p->height;
+
+		// What the decoder had to say, in one piece, next to the file that
+		// caused it - and on the thread that owns the console.
+		R_ImageDecodeSinkReplay( p->said );
+
+		R_ImageCollectLoad( &p->file, pic, width, height );
 		R_ImagePipeApply( p->image, pic, width, height );
 
 		R_Free( p );
 	}
+}
+
+/*
+=================
+R_ImagePipeInit
+
+The pool, started where the image system is.
+
+IT IS A GLOBAL AND Init() SHUTS DOWN WHATEVER WAS THERE, so calling this from
+R_Init is also what makes vid_restart work: the old workers are joined before
+the new ones exist. Nothing else in the tree owns the pool yet - it was built,
+tested and left switched off in August, waiting for a measurement to ask for it,
+and this is the measurement asking.
+
+A pool of nought is not a broken pool. jkxJobs::Dispatch with no workers runs
+the job on the thread that dispatched it, so r_imageThreads 0 gives back exactly
+the single-threaded pipeline, which is the control every number here needs.
+=================
+*/
+void R_ImagePipeInit( void )
+{
+	jkxJobs::Init( r_imageThreads->integer );
+
+	CL_RefPrintf( PRINT_ALL, "image decoding: %i worker(s)\n",
+		jkxJobs::WorkerCount() );
 }
 
 int R_ImagePipePending( void )
@@ -274,16 +381,26 @@ void R_ImagePipeReport( void )
 	}
 
 	CL_RefPrintf( PRINT_ALL,
-		"image pipe: %i deferred, %i straight, %i drain(s); %i filled in place, "
-		"%i rebuilt, %i resized, %i NEVER ARRIVED\n",
-		tr_pipeDeferred, tr_pipeStraight, tr_pipeDrains,
+		"image pipe: %i deferred, %i straight, %i drain(s) on %i worker(s); "
+		"%i filled in place, %i rebuilt, %i resized, %i NEVER ARRIVED\n",
+		tr_pipeDeferred, tr_pipeStraight, tr_pipeDrains, jkxJobs::WorkerCount(),
 		prepared, rebuilt, tr_pipeResized, tr_pipeLate );
+
+	// AND WHETHER ANY OF IT WAS ACTUALLY HIDDEN.
+	if ( tr_pipeReady > 0 || tr_pipeWaited > 0 ) {
+		CL_RefPrintf( PRINT_ALL,
+			"  %-12s %i decode(s) were already done, %i were waited for, %i ms of waiting\n",
+			"hidden", tr_pipeReady, tr_pipeWaited, (int)( tr_pipeWaitNs / 1000000 ) );
+	}
 
 	tr_pipeDeferred = 0;
 	tr_pipeStraight = 0;
 	tr_pipeDrains = 0;
 	tr_pipeResized = 0;
 	tr_pipeLate = 0;
+	tr_pipeReady = 0;
+	tr_pipeWaited = 0;
+	tr_pipeWaitNs = 0;
 }
 
 /*

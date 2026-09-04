@@ -672,8 +672,9 @@ on the load thread, where the filesystem is, and the DECODE somewhere else.
 
 So the search is a cursor now. R_ImageFindAndRead walks the same candidates in
 the same order and stops at the first one that READS, handing back the bytes,
-the name that answered, and what the header said the size is. R_ImageDecodeFile
-turns those bytes into pixels and frees them.
+the name that answered, and what the header said the size is. R_ImageDecodeOnly
+turns those bytes into pixels; R_ImageCollectLoad frees them and does the
+bookkeeping.
 
 THE SEARCH ORDER IS UNCHANGED, INCLUDING THE PART THAT LOOKS LIKE AN ACCIDENT.
 A file that reads but does not decode still falls through to the next extension,
@@ -779,20 +780,6 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, jkxImageF
 	return qfalse;
 }
 
-static void R_ImageDecodeFile( jkxImageFile_t *f, byte **pic, int *width, int *height )
-{
-	if ( f->file == NULL ) {
-		return;
-	}
-
-	if ( f->decode != NULL ) {
-		( (ImageBufferLoaderFn)f->decode )( f->name, f->file, f->len, pic, width, height );
-	}
-
-	FS_FreeFile( f->file );
-	f->file = NULL;
-}
-
 
 /*
 THE TWO HALVES, AND WHAT EACH OF THEM IS ALLOWED TO TOUCH - LOAD-01.
@@ -847,56 +834,83 @@ qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f )
 	return qtrue;
 }
 
-void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
-	qboolean fallthrough )
+void R_ImageDecodeOnly( jkxImageFile_t *f, byte **pic, int *width, int *height )
 {
-	int	took;
+	const int64_t	began = Sys_Nanoseconds();
 
 	*pic = NULL;
 	*width = 0;
 	*height = 0;
 
-	for ( ;; ) {
-		R_ImageDecodeFile( f, pic, width, height );
-
-		if ( *pic != NULL || !fallthrough ) {
-			break;
-		}
-
-		if ( !R_ImageFindAndRead( f->wanted, &f->probe, f ) ) {
-			break;
-		}
+	if ( f->file == NULL || f->decode == NULL ) {
+		return;
 	}
 
-	if ( *pic == NULL ) {
+	( (ImageBufferLoaderFn)f->decode )( f->name, f->file, f->len, pic, width, height );
+
+	f->decodeNs += Sys_Nanoseconds() - began;
+}
+
+void R_ImageCollectLoad( jkxImageFile_t *f, byte *pic, int width, int height )
+{
+	int	took;
+
+	if ( f->file != NULL ) {
+		FS_FreeFile( f->file );
+		f->file = NULL;
+	}
+
+	if ( pic == NULL ) {
 		R_RememberMissing( f->wanted );
-	}
 
-	// The loader that ANSWERED, not the extension that was asked for. A miss
-	// keeps the requested name's slot, which is what makes a file nobody could
-	// load land in "other" rather than being charged to a format at random.
-	if ( *pic == NULL ) {
+		// The loader that ANSWERED, not the extension that was asked for. A
+		// miss keeps the requested name's slot, which is what makes a file
+		// nobody could load land in "other" rather than being charged to a
+		// format at random.
 		f->slot = R_ImageFormatSlot( f->wanted );
 	}
 
-	took = Sys_Milliseconds() - f->startedMs;
+	// THE DECODE, NOT THE WAIT. f->decodeNs is measured around the decoder
+	// wherever it ran; the wall clock from the read to here is the queue.
+	took = (int)( f->decodeNs / 1000000 );
 	tr_imageLoadMs += took;
-	tr_imageLoadNs += Sys_Nanoseconds() - f->startedNs;
+	tr_imageLoadNs += f->decodeNs;
 	tr_imageFormatMs[f->slot] += took;
 
-	if ( *pic ) {
+	if ( pic ) {
 		tr_imageLoads++;
-		tr_imageTexels += *width * *height;
+		tr_imageTexels += width * height;
 		tr_imageFormatCount[f->slot]++;
 
 		R_ImageHeaderAgrees( f->name, f->headerFormat, f->headerWidth,
-			f->headerHeight, *width, *height );
+			f->headerHeight, width, height );
 
 		// Between one DECODE and the next, which is the only pair a worker
 		// could ever sit between.
 		R_ImageNoteGap( f->startedNs );
 		tr_imageLastDecodeEndNs = Sys_Nanoseconds();
 	}
+}
+
+void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
+	qboolean fallthrough )
+{
+	for ( ;; ) {
+		R_ImageDecodeOnly( f, pic, width, height );
+
+		if ( *pic != NULL || !fallthrough ) {
+			break;
+		}
+
+		FS_FreeFile( f->file );
+		f->file = NULL;
+
+		if ( !R_ImageFindAndRead( f->wanted, &f->probe, f ) ) {
+			break;
+		}
+	}
+
+	R_ImageCollectLoad( f, *pic, *width, *height );
 }
 
 void R_ImageAbandonLoad( jkxImageFile_t *f )
