@@ -240,8 +240,27 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # the value is not something more descriptive: it has to be an EVEN number
     # of characters, and a check on a fixture should say which of its properties
     # is the one being relied on.
+    # AND A SECOND set(), THIS ONE ASSERTED - ARC-13.
+    #
+    # set is the most-used command in the game by a wide margin: 6965 uses across
+    # the 1018 compiled scripts in the retail archives, against 3825 waits and 618
+    # prints. Until now this lane contained one and checked nothing about it - the
+    # one above is a misalignment generator and says so.
+    #
+    # SET_CENTERTEXTCOLOR is the parameter to assert it with, because its effect
+    # lands on the thing this lane already photographs. The text below is drawn in
+    # whatever colour it was left, so a set that worked makes those same ten shots
+    # magenta and a set that did not leaves them white - Q3_Interface's SetTextColor
+    # falls through to white for anything it does not recognise, silently, which is
+    # also why the log cannot answer this and the screen has to.
+    #
+    # It is a claim about the PARAMETER HANDLER and not about the interpreter. The
+    # existing checks say a statement was reached and its text reached the screen;
+    # this one says a value travelled from the compiled script into the code that
+    # acts on it, which is the half that Q3_Interface.cpp is.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_script.ibi" \
-        --wait 2000 --set DF3_ALIGN=xy --print "!DF3 SCRIPT RAN" >/dev/null
+        --wait 2000 --set DF3_ALIGN=xy --set SET_CENTERTEXTCOLOR=MAGENTA \
+        --print "!DF3 SCRIPT RAN" >/dev/null
 
     # A second script, and the reason for it: wait() on a task group that was
     # never declared is the one path in the interpreter that fails and says
@@ -12199,6 +12218,21 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
             "$SHOT_DIR/df3_script_9.tga" 0.2,0.1,0.8,0.5 \
             --light-ui "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
         report "the script said something and it never reached the screen"
+    fi
+
+    # AND THE TEXT IS MAGENTA - ARC-13, the assertion on set().
+    #
+    # Shot 3 is one of the four that have text; see the note over the config for
+    # why the window is where it is. --tol 40 because the letters are drawn with
+    # alpha over the room and only the middle of a stroke is the colour itself,
+    # and 40 is far below the 255 that separates magenta from the white this
+    # would be if the set had not arrived. Twenty pixels, because a line of text
+    # at this size has hundreds and a smear has none.
+    if ! python3 "$HERE/tga_has_colour.py" "$SHOT_DIR/df3_script_3.tga" \
+            255,0,255:20 --tol 40; then
+        report "the script set the centre-text colour and the text came out \
+white: set() reached the interpreter - the checks above say so - and its value \
+did not reach the parameter it names"
     fi
 
     require 'waited on task group "df3_no_such_group", which was never declared'
