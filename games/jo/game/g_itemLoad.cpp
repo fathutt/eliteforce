@@ -298,7 +298,7 @@ static void IT_Tag( const char **holdBuf ) {
 		tag = WP_SABER;
 	}
 	else if ( !Q_stricmp( tokenStr,"WP_BRYAR_PISTOL" ) ) {
-		tag = WP_BRYAR_PISTOL;
+		tag = WP_BLASTER_PISTOL;
 	}
 	else if ( !Q_stricmp( tokenStr,"WP_BLASTER" ) ) {
 		tag = WP_BLASTER;
@@ -355,7 +355,7 @@ static void IT_Tag( const char **holdBuf ) {
 		tag = WP_RAPID_FIRE_CONC;
 	}
 	else if ( !Q_stricmp( tokenStr,"WP_BLASTER_PISTOL" ) ) {
-		tag = WP_BLASTER_PISTOL;
+		tag = WP_BRYAR_PISTOL;
 	}
 	else if ( !Q_stricmp( tokenStr,"AMMO_FORCE" ) ) {
 		tag = AMMO_FORCE;
@@ -451,7 +451,7 @@ static void IT_Tag( const char **holdBuf ) {
 		tag = ITM_SHIELD_LRG_PICKUP;
 	}
 	else {
-		tag = WP_BRYAR_PISTOL;
+		tag = WP_BLASTER_PISTOL;
 		gi.Printf( "WARNING: bad tagname in external item data '%s'\n", tokenStr );
 	}
 

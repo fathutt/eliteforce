@@ -1483,7 +1483,7 @@ void G_DriveATST( gentity_t *ent, gentity_t *atst )
 		ent->client->ps.stats[STAT_WEAPONS] &= ~(( 1 << WP_ATST_MAIN )|( 1 << WP_ATST_SIDE ));
 		ent->client->ps.ammo[weaponData[WP_ATST_MAIN].ammoIndex] = 0;
 		ent->client->ps.ammo[weaponData[WP_ATST_SIDE].ammoIndex] = 0;
-		CG_ChangeWeapon( WP_BRYAR_PISTOL );
+		CG_ChangeWeapon( WP_BLASTER_PISTOL );
 		//camera
 		//if ( ent->client->ps.weapon != WP_SABER )
 		{
@@ -1712,7 +1712,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		// give default weapons
 		client->ps.stats[STAT_WEAPONS] = ( 1 << WP_NONE );
-		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BRYAR_PISTOL );	//these are precached in g_items, ClearRegisteredItems()
+		client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_BLASTER_PISTOL );	//these are precached in g_items, ClearRegisteredItems()
 		client->ps.inventory[INV_ELECTROBINOCULARS] = 1;
 
 		// always give the bryar pistol, but we have to give EITHER the saber or the stun baton..never both
@@ -1770,7 +1770,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 			G_KillBox( ent );
 			gi.linkentity (ent);
 			// force the base weapon up
-			client->ps.weapon = WP_BRYAR_PISTOL;
+			client->ps.weapon = WP_BLASTER_PISTOL;
 			client->ps.weaponstate = WEAPON_READY;
 		}
 

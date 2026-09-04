@@ -944,7 +944,7 @@ void ClearRegisteredItems( void ) {
 	}
 	itemRegistered[ bg_numItems ] = 0;
 
-	RegisterItem( FindItemForWeapon( WP_BRYAR_PISTOL ) );	//these are given in g_client, ClientSpawn(), but MUST be registered HERE, BEFORE cgame starts.
+	RegisterItem( FindItemForWeapon( WP_BLASTER_PISTOL ) );	//these are given in g_client, ClientSpawn(), but MUST be registered HERE, BEFORE cgame starts.
 	RegisterItem( FindItemForWeapon( WP_STUN_BATON ) );			//these are given in g_client, ClientSpawn(), but MUST be registered HERE, BEFORE cgame starts.
 	RegisterItem( FindItemForInventory( INV_ELECTROBINOCULARS ));
 	// saber or baton is cached in SP_info_player_deathmatch now.

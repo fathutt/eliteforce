@@ -270,7 +270,7 @@ void Remote_Fire (void)
 	G_PlayEffect( "bryar/muzzle_flash", NPC->currentOrigin, forward );
 
 	missile->classname = "briar";
-	missile->s.weapon = WP_BRYAR_PISTOL;
+	missile->s.weapon = WP_BLASTER_PISTOL;
 
 	missile->damage = 10;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;

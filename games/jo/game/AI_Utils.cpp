@@ -868,7 +868,7 @@ qboolean AI_RefreshGroup( AIGroupInfo_t *group )
 		case WP_SABER:
 			group->morale -= 5;
 			break;
-		case WP_BRYAR_PISTOL:
+		case WP_BLASTER_PISTOL:
 			group->morale += 3;
 			break;
 		case WP_DISRUPTOR:

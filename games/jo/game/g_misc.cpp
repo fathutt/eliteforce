@@ -807,7 +807,7 @@ Fires at either the target or the current direction.
 */
 void SP_shooter_plasma( gentity_t *ent )
 {
-	InitShooter( ent, WP_BRYAR_PISTOL);
+	InitShooter( ent, WP_BLASTER_PISTOL);
 }
 
 /*QUAK-ED shooter_grenade (1 0 0) (-16 -16 -16) (16 16 16)

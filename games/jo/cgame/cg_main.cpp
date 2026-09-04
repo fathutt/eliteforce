@@ -1850,7 +1850,7 @@ Ghoul2 Insert End
 
 	CG_LinkCentsToGents();
 
-	cg.weaponSelect = WP_BRYAR_PISTOL;
+	cg.weaponSelect = WP_BLASTER_PISTOL;
 	cg.forcepowerSelect = FP_HEAL;
 
 	if (gbUseTheseValuesFromLoadSave)

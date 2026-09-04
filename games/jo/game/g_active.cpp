@@ -1082,7 +1082,7 @@ void G_MatchPlayerWeapon( gentity_t *ent )
 		int newWeap;
 		if ( g_entities[0].client->ps.weapon > WP_DET_PACK )
 		{
-			newWeap = WP_BRYAR_PISTOL;
+			newWeap = WP_BLASTER_PISTOL;
 		}
 		else
 		{

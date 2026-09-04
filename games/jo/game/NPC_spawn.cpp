@@ -231,8 +231,8 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 			}
 			switch ( ent->client->ps.weapon )
 			{
-			case WP_BRYAR_PISTOL://FIXME: new weapon: imp blaster pistol
-			case WP_BLASTER_PISTOL:
+			case WP_BLASTER_PISTOL://FIXME: new weapon: imp blaster pistol
+			case WP_BRYAR_PISTOL:
 			case WP_DISRUPTOR:
 			case WP_BOWCASTER:
 			case WP_REPEATER:
@@ -328,9 +328,9 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl );
 				switch ( ent->client->ps.weapon )
 				{
-				case WP_BRYAR_PISTOL:
-					break;
 				case WP_BLASTER_PISTOL:
+					break;
+				case WP_BRYAR_PISTOL:
 					break;
 				case WP_DISRUPTOR:
 					//Sniper
@@ -441,15 +441,15 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 		}
 		if ( Q_stricmp( "imperial", NPC_type ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << WP_BRYAR_PISTOL);
 		}
 		if ( Q_strncmp( "impworker", NPC_type, 9 ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << WP_BRYAR_PISTOL);
 		}
 		if ( Q_stricmp( "stormpilot", NPC_type ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << WP_BRYAR_PISTOL);
 		}
 		if ( Q_stricmp( "galak", NPC_type ) == 0 )
 		{
@@ -543,7 +543,7 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 			return ( 1 << WP_REPEATER);
 
 		if(spawnflags & SFB_PHASER)
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << WP_BRYAR_PISTOL);
 
 		if ( Q_strncmp( "jedi", NPC_type, 4 ) == 0 || Q_stricmp( "luke", NPC_type ) == 0 )
 			return ( 1 << WP_SABER);
@@ -554,7 +554,7 @@ int NPC_WeaponsForTeam( team_t team, int spawnflags, const char *NPC_type )
 		}
 		if ( Q_strncmp( "bespincop", NPC_type, 9 ) == 0 )
 		{
-			return ( 1 << WP_BLASTER_PISTOL);
+			return ( 1 << WP_BRYAR_PISTOL);
 		}
 
 		if ( Q_stricmp( "MonMothma", NPC_type ) == 0 )

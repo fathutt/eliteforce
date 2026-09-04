@@ -296,7 +296,7 @@ qboolean W_AccuracyLoggableWeapon( int weapon, qboolean alt_fire, int mod )
 	{
 		switch( weapon )
 		{
-		case WP_BRYAR_PISTOL:
+		case WP_BLASTER_PISTOL:
 		case WP_BLASTER:
 		case WP_DISRUPTOR:
 		case WP_BOWCASTER:
@@ -382,7 +382,7 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec
 
 	switch( ent->s.weapon )
 	{
-	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
 		ViewHeightFix(ent);
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
 		muzzlePoint[2] -= 16;
@@ -619,7 +619,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		return;
 		break;
 
-	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
 		WP_FireBryarPistol( ent, alt_fire );
 		break;
 
@@ -726,7 +726,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		WP_FireStunBaton( ent, alt_fire );
 		break;
 
-	case WP_BLASTER_PISTOL: // enemy version
+	case WP_BRYAR_PISTOL: // enemy version
 		WP_FireBryarPistol( ent, qfalse ); // never an alt-fire?
 		break;
 

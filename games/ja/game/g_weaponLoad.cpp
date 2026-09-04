@@ -223,7 +223,7 @@ const int defaultAltDamage[] = {
 	TD_ALT_DAMAGE,			// WP_THERMAL
 	LT_DAMAGE,				// WP_TRIP_MINE
 	FLECHETTE_MINE_DAMAGE,	// WP_DET_PACK				// HACK, this is what the code sez.
-	CONC_ALT_DAMAGE,		// WP_CONCUSION
+	CONC_ALT_DAMAGE,		// WP_CONCUSSION
 
 	0,						// WP_MELEE					// handled by the melee attack function
 

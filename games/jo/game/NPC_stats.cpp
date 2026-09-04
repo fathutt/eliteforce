@@ -1124,7 +1124,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 	{
 		stats = &NPC->NPC->stats;
 /*
-	NPC->NPC->allWeaponOrder[0]	= WP_BRYAR_PISTOL;
+	NPC->NPC->allWeaponOrder[0]	= WP_BLASTER_PISTOL;
 	NPC->NPC->allWeaponOrder[1]	= WP_SABER;
 	NPC->NPC->allWeaponOrder[2]	= WP_IMOD;
 	NPC->NPC->allWeaponOrder[3]	= WP_SCAVENGER_RIFLE;

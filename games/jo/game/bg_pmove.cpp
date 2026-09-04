@@ -7571,7 +7571,7 @@ static bool PM_DoChargedWeapons( void )
 	switch( pm->ps->weapon )
 	{
 	//------------------
-	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
 
 		// alt-fire charges the weapon
 		if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
@@ -7789,7 +7789,7 @@ static int PM_DoChargingAmmoUsage( int *amount )
 		// now that count is cool, get the real ammo usage
 		*amount *= count;
 	}
-	else if ( pm->ps->weapon == WP_BRYAR_PISTOL && pm->cmd.buttons & BUTTON_ALT_ATTACK )
+	else if ( pm->ps->weapon == WP_BLASTER_PISTOL && pm->cmd.buttons & BUTTON_ALT_ATTACK )
 	{
 		// this code is duplicated ( I know, I know ) in G_weapon.cpp for the bryar alt-fire
 		count = ( level.time - pm->ps->weaponChargeTime ) / BRYAR_CHARGE_UNIT;
@@ -8065,8 +8065,8 @@ static void PM_Weapon( void )
 		{
 			switch(pm->ps->weapon)
 			{
-			case WP_BRYAR_PISTOL:
 			case WP_BLASTER_PISTOL:
+			case WP_BRYAR_PISTOL:
 				PM_SetAnim(pm,SETANIM_TORSO,TORSO_WEAPONIDLE2,SETANIM_FLAG_NORMAL);
 				break;
 			default:
@@ -8107,8 +8107,8 @@ static void PM_Weapon( void )
 			PM_SetAnim(pm,SETANIM_TORSO,BOTH_ATTACK1,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD);
 			break;
 */
-		case WP_BRYAR_PISTOL://1-handed
 		case WP_BLASTER_PISTOL://1-handed
+		case WP_BRYAR_PISTOL://1-handed
 			PM_SetAnim(pm,SETANIM_TORSO,BOTH_ATTACK2,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_RESTART|SETANIM_FLAG_HOLD);
 			break;
 

@@ -133,7 +133,7 @@ gentity_t *TossClientItems( gentity_t *self )
 			self->s.weapon = WP_NONE;
 		}
 	}
-	else if ( weapon == WP_BLASTER_PISTOL )
+	else if ( weapon == WP_BRYAR_PISTOL )
 	{//FIXME: either drop the pistol and make the pickup only give ammo or drop ammo
 	}
 	else if ( weapon > WP_SABER && weapon <= MAX_PLAYER_WEAPONS )//&& self->client->ps.ammo[ weaponData[weapon].ammoIndex ]
@@ -167,7 +167,7 @@ gentity_t *TossClientItems( gentity_t *self )
 			{//FIXME: base this on the NPC's actual amount of ammo he's used up...
 				switch ( weapon )
 				{
-				case WP_BRYAR_PISTOL:
+				case WP_BLASTER_PISTOL:
 					dropped->count = 20;
 					break;
 				case WP_BLASTER:
@@ -3744,7 +3744,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 			}
 		}
 	}
-	else if ( self->s.weapon != WP_BLASTER_PISTOL )
+	else if ( self->s.weapon != WP_BRYAR_PISTOL )
 	{// Sigh...borg shouldn't drop their weapon attachments when they die..
 		self->s.weapon = WP_NONE;
 		if ( self->weaponModel >= 0 && self->ghoul2.size())
@@ -4793,7 +4793,7 @@ void G_TrackWeaponUsage( gentity_t *self, gentity_t *inflictor, int add, int mod
 			break;
 		case MOD_BRYAR:
 		case MOD_BRYAR_ALT:
-			weapon = WP_BRYAR_PISTOL;
+			weapon = WP_BLASTER_PISTOL;
 			break;
 		case MOD_BLASTER:
 		case MOD_BLASTER_ALT:

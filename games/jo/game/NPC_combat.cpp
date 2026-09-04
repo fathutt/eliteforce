@@ -243,7 +243,7 @@ void G_AttackDelay( gentity_t *self, gentity_t *enemy )
 		case WP_SABER:
 			return;
 			break;
-		case WP_BRYAR_PISTOL:
+		case WP_BLASTER_PISTOL:
 			break;
 		case WP_BLASTER:
 			if ( self->NPC->scriptFlags & SCF_ALT_FIRE )
@@ -270,7 +270,7 @@ void G_AttackDelay( gentity_t *self, gentity_t *enemy )
 		case WP_ROCKET_LAUNCHER:
 			attDelay += Q_irand( 500, 1500 );
 			break;
-		case WP_BLASTER_PISTOL:	// apparently some enemy only version of the blaster
+		case WP_BRYAR_PISTOL:	// apparently some enemy only version of the blaster
 			attDelay -= Q_irand( 500, 1500 );
 			break;
 		case WP_DISRUPTOR://sniper's don't delay?
@@ -443,7 +443,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		}
 
 		if ( self->s.weapon == WP_BLASTER || self->s.weapon == WP_REPEATER ||
-			self->s.weapon == WP_THERMAL || self->s.weapon == WP_BLASTER_PISTOL
+			self->s.weapon == WP_THERMAL || self->s.weapon == WP_BRYAR_PISTOL
 			|| self->s.weapon == WP_BOWCASTER )
 		{//Hmm, how about sniper and bowcaster?
 			//When first get mad, aim is bad
@@ -493,12 +493,12 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 				self->client->ps.weaponstate = WEAPON_READY;
 				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER].weaponMdl );
 			}
-			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BLASTER_PISTOL ) )
+			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BRYAR_PISTOL ) )
 			{
-				ChangeWeapon( self, WP_BLASTER_PISTOL );
-				self->client->ps.weapon = WP_BLASTER_PISTOL;
+				ChangeWeapon( self, WP_BRYAR_PISTOL );
+				self->client->ps.weapon = WP_BRYAR_PISTOL;
 				self->client->ps.weaponstate = WEAPON_READY;
-				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER_PISTOL].weaponMdl );
+				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BRYAR_PISTOL].weaponMdl );
 			}
 		}
 		return;
@@ -576,12 +576,12 @@ void ChangeWeapon( gentity_t *ent, int newWeapon )
 
 	switch ( newWeapon )
 	{
-	case WP_BRYAR_PISTOL://prifle
+	case WP_BLASTER_PISTOL://prifle
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 		ent->NPC->burstSpacing = 1000;//attackdebounce
 		break;
 
-	case WP_BLASTER_PISTOL:
+	case WP_BRYAR_PISTOL:
 		ent->NPC->aiFlags &= ~NPCAI_BURST_WEAPON;
 	//	ent->NPC->burstSpacing = 1000;//attackdebounce
 		if ( g_spskill->integer == 0 )
@@ -1202,7 +1202,7 @@ int NPC_AttackDebounceForWeapon (void)
 		return 1000;
 		break;
 
-	case WP_BRYAR_PISTOL://prifle
+	case WP_BLASTER_PISTOL://prifle
 		return 3000;
 		break;
 
@@ -1245,11 +1245,11 @@ float NPC_MaxDistSquaredForWeapon (void)
 		return 1024 * 1024;//should be shorter?
 		break;
 
-	case WP_BRYAR_PISTOL://prifle
+	case WP_BLASTER_PISTOL://prifle
 		return 1024 * 1024;
 		break;
 
-	case WP_BLASTER_PISTOL://prifle
+	case WP_BRYAR_PISTOL://prifle
 		return 1024 * 1024;
 		break;
 
@@ -1978,7 +1978,7 @@ qboolean NPC_ClearShot( gentity_t *ent )
 	// add aim error
 	// use weapon instead of specific npc types, although you could add certain npc classes if you wanted
 //	if ( NPC->client->playerTeam == TEAM_SCAVENGERS )
-	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BLASTER_PISTOL ) // any other guns to check for?
+	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BRYAR_PISTOL ) // any other guns to check for?
 	{
 		vec3_t	mins = { -2, -2, -2 };
 		vec3_t	maxs = {  2,  2,  2 };
@@ -2038,7 +2038,7 @@ int NPC_ShotEntity( gentity_t *ent, vec3_t impactPos )
 	// add aim error
 	// use weapon instead of specific npc types, although you could add certain npc classes if you wanted
 //	if ( NPC->client->playerTeam == TEAM_SCAVENGERS )
-	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BLASTER_PISTOL ) // any other guns to check for?
+	if( NPC->s.weapon == WP_BLASTER || NPC->s.weapon == WP_BRYAR_PISTOL ) // any other guns to check for?
 	{
 		vec3_t	mins = { -2, -2, -2 };
 		vec3_t	maxs = {  2,  2,  2 };
@@ -2341,8 +2341,8 @@ float IdealDistance ( gentity_t *self )
 		break;
 
 	case WP_SABER:
-	case WP_BRYAR_PISTOL:
 	case WP_BLASTER_PISTOL:
+	case WP_BRYAR_PISTOL:
 	case WP_BLASTER:
 	default:
 		break;

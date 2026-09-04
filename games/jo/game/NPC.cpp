@@ -1873,7 +1873,7 @@ void NPC_ExecuteBState ( gentity_t *self)//, int msec )
 		{//One-handed
 			NPC_SetAnim(NPC,SETANIM_TORSO,TORSO_WEAPONREADY1,SETANIM_FLAG_NORMAL);
 		}
-		else if(client->ps.weapon == WP_BRYAR_PISTOL)
+		else if(client->ps.weapon == WP_BLASTER_PISTOL)
 		{//Sniper pose
 			NPC_SetAnim(NPC,SETANIM_TORSO,TORSO_WEAPONREADY3,SETANIM_FLAG_NORMAL);
 		}

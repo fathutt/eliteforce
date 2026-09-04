@@ -31,30 +31,52 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/q_shared.h"
 
+// ARC-12: this list is Academy's, value for value.
+//
+// The two games had BOTH pistol names and put them at swapped indexes. What
+// Outcast calls WP_BRYAR_PISTOL - the pistol the player starts with - Academy
+// calls WP_BLASTER_PISTOL; and what Outcast calls WP_BLASTER_PISTOL, "apparently
+// some enemy only version of the blaster" in its own words, Academy calls
+// WP_BRYAR_PISTOL. The same two guns under exchanged names. Academy's spelling
+// wins, so every identifier in this tree was swapped to match.
+//
+// THE DATA WAS NOT SWAPPED AND MUST NOT BE. weapons.dat, items.dat and the ICARUS
+// scripts are retail files: they say WP_BRYAR_PISTOL and they mean the starting
+// pistol. So the three places that turn one of those strings into a number cross
+// over on purpose - WPN_WeaponType in g_weaponLoad.cpp, ItemParse_weapon in
+// g_itemLoad.cpp, and WPTable in Q3_Interface.cpp - and each says so where it
+// does it.
 typedef enum //# weapon_e
 {
 	WP_NONE,
 
 	// Player weapons
-	WP_SABER,				 // NOTE: lots of code assumes this is the first weapon (... which is crap) so be careful -Ste.
-	WP_BRYAR_PISTOL,
-	WP_BLASTER,
-	WP_DISRUPTOR,
-	WP_BOWCASTER,
-	WP_REPEATER,
-	WP_DEMP2,
-	WP_FLECHETTE,
-	WP_ROCKET_LAUNCHER,
-	WP_THERMAL,
-	WP_TRIP_MINE,
-	WP_DET_PACK,
-	WP_STUN_BATON,
+	WP_SABER,			// player and NPC weapon
+	WP_BLASTER_PISTOL,	// player and NPC weapon
+	WP_BLASTER,			// player and NPC weapon
+	WP_DISRUPTOR,		// player and NPC weapon
+	WP_BOWCASTER,		// NPC weapon - player can pick this up, but never starts with them
+	WP_REPEATER,		// NPC weapon - player can pick this up, but never starts with them
+	WP_DEMP2,			// NPC weapon - player can pick this up, but never starts with them
+	WP_FLECHETTE,		// NPC weapon - player can pick this up, but never starts with them
+	WP_ROCKET_LAUNCHER,	// NPC weapon - player can pick this up, but never starts with them
+	WP_THERMAL,			// player and NPC weapon
+	WP_TRIP_MINE,		// NPC weapon - player can pick this up, but never starts with them
+	WP_DET_PACK,		// NPC weapon - player can pick this up, but never starts with them
+	WP_CONCUSSION,		// NPC weapon - player can pick this up, but never starts with them
 
-	//NOTE: player can only have up to 16 weapons, anything after that is enemy only
+	//extras
+	WP_MELEE,			// player and NPC weapon - Any ol' melee attack
 
-	WP_MELEE,			// Any ol' melee attack
+	//when in atst
+	WP_ATST_MAIN,
+	WP_ATST_SIDE,
 
-	// NPC enemy weapons
+	// These can never be gotten directly by the player
+	WP_STUN_BATON,		// stupid weapon, should remove
+
+	//NPC weapons
+	WP_BRYAR_PISTOL,	// NPC weapon - player can pick this up, but never starts with them
 
 	WP_EMPLACED_GUN,
 
@@ -62,22 +84,15 @@ typedef enum //# weapon_e
 
 	WP_TURRET,			// turret guns
 
-	WP_ATST_MAIN,
-	WP_ATST_SIDE,
-
 	WP_TIE_FIGHTER,
 
 	WP_RAPID_FIRE_CONC,
 
-	WP_BLASTER_PISTOL,	// apparently some enemy only version of the blaster
-
-//	WP_CHAOTICA_GUARD_GUN,	//			- B/W version of scav rifle for Chaotica's guards.
-//	WP_BOT_ROCKET,		// Hunter Seeker - Rocket projectile
-//	WP_KLINGON_BLADE,
-//	WP_IMPERIAL_BLADE,
-
-//	WP_DESPERADO,			// special holo-weapon
-//	WP_PALADIN,			// special holo-weapon
+	WP_JAWA,
+	WP_TUSKEN_RIFLE,
+	WP_TUSKEN_STAFF,
+	WP_SCEPTER,
+	WP_NOGHRI_STICK,
 
 	//# #eol
 	WP_NUM_WEAPONS
@@ -358,5 +373,26 @@ typedef struct ammoData_s
 #define TD_ALT_MIN_CHARGE	0.15f
 #define TD_ALT_TIME			3000
 
+
+// ARC-12: the numbers Academy's extra weapons are defined in terms of.
+// They arrive with the enumerators rather than later, because the damage
+// tables in g_weaponLoad.cpp name them and a table with a hole in it is what
+// the twelve assertions there exist to refuse.
+#define	CONC_VELOCITY				3000
+#define	CONC_DAMAGE					150
+#define CONC_NPC_SPREAD				0.7f
+#define	CONC_NPC_DAMAGE_EASY		15
+#define	CONC_NPC_DAMAGE_NORMAL		30
+#define	CONC_NPC_DAMAGE_HARD		50
+#define	CONC_SPLASH_DAMAGE			50
+#define	CONC_SPLASH_RADIUS			300
+#define CONC_ALT_DAMAGE				225//100
+#define CONC_ALT_NPC_DAMAGE_EASY	10
+#define CONC_ALT_NPC_DAMAGE_MEDIUM	20
+#define CONC_ALT_NPC_DAMAGE_HARD	30
+#define TUSKEN_RIFLE_VEL			3000	// fast
+#define TUSKEN_RIFLE_DAMAGE_EASY	20		// damaging
+#define TUSKEN_RIFLE_DAMAGE_MEDIUM	30		// very damaging
+#define TUSKEN_RIFLE_DAMAGE_HARD	50		// extremely damaging
 
 #endif//#ifndef __WEAPONS_H__

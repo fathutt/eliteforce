@@ -3247,7 +3247,7 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 				}
 				break;
 			case WP_BLASTER:
-			case WP_BRYAR_PISTOL:
+			case WP_BLASTER_PISTOL:
 			case WP_DISRUPTOR:
 			case WP_BOWCASTER:
 			case WP_REPEATER:

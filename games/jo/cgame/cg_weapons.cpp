@@ -336,7 +336,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgs.media.forceCoronaShader			= cgi_R_RegisterShaderNoMip( "gfx/hud/force_swirl" );
 		break;
 
-	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
 		cgs.effects.bryarShotEffect			= theFxScheduler.RegisterEffect( "bryar/shot" );
 											theFxScheduler.RegisterEffect( "bryar/NPCshot" );
 		cgs.effects.bryarPowerupShotEffect	= theFxScheduler.RegisterEffect( "bryar/crackleShot" );
@@ -520,7 +520,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 		theFxScheduler.RegisterEffect( "turret/flesh_impact" );
 		break;
 
-	case WP_BLASTER_PISTOL: // enemy version
+	case WP_BRYAR_PISTOL: // enemy version
 		cgs.effects.bryarShotEffect			= theFxScheduler.RegisterEffect( "bryar/shot" );
 		cgs.effects.bryarPowerupShotEffect	= theFxScheduler.RegisterEffect( "bryar/crackleShot" );
 		cgs.effects.bryarWallImpactEffect	= theFxScheduler.RegisterEffect( "bryar/wall_impact" );
@@ -1165,7 +1165,7 @@ void CG_AddViewWeapon( playerState_t *ps )
 
 	// Do special charge bits
 	//-----------------------
-	if (( ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BRYAR_PISTOL )
+	if (( ps->weaponstate == WEAPON_CHARGING_ALT && ps->weapon == WP_BLASTER_PISTOL )
 			|| ( ps->weapon == WP_BOWCASTER && ps->weaponstate == WEAPON_CHARGING )
 			|| ( ps->weapon == WP_DEMP2 && ps->weaponstate == WEAPON_CHARGING_ALT ))
 	{
@@ -1173,7 +1173,7 @@ void CG_AddViewWeapon( playerState_t *ps )
 		float	val = 0.0f, scale = 1.0f;
 		vec3_t	WHITE	= {1.0f,1.0f,1.0f};
 
-		if ( ps->weapon == WP_BRYAR_PISTOL )
+		if ( ps->weapon == WP_BLASTER_PISTOL )
 		{
 			// Hardcoded max charge time of 1 second
 			val = ( cg.time - ps->weaponChargeTime ) * 0.001f;
@@ -2743,7 +2743,7 @@ void CG_MissileHitWall( centity_t *cent, int weapon, vec3_t origin, vec3_t dir, 
 
 	switch( weapon )
 	{
-	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
 		if ( altFire )
 		{
 			parm = 0;
@@ -2873,7 +2873,7 @@ void CG_MissileHitPlayer( centity_t *cent, int weapon, vec3_t origin, vec3_t dir
 
 	switch( weapon )
 	{
-	case WP_BRYAR_PISTOL:
+	case WP_BLASTER_PISTOL:
 		if ( altFire )
 		{
 			FX_BryarAltHitPlayer( origin, dir, humanoid );

@@ -135,7 +135,12 @@ stringID_table_t WPTable[] =
 	ENUM2STRING(WP_NONE),
 	// Player weapons
 	ENUM2STRING(WP_SABER),				 // NOTE: lots of code assumes this is the first weapon (... which is crap) so be careful -Ste.
-	ENUM2STRING(WP_BRYAR_PISTOL),
+	// ARC-12: written out rather than ENUM2STRING, because that macro stringifies
+	// the IDENTIFIER and this table is read by retail ICARUS scripts. They say
+	// WP_BRYAR_PISTOL and mean the pistol the player starts with, whose identifier
+	// is Academy's WP_BLASTER_PISTOL now. The string stays what the data says; the
+	// value is what the code means.
+	{ "WP_BRYAR_PISTOL", WP_BLASTER_PISTOL },
 	ENUM2STRING(WP_BLASTER),
 	ENUM2STRING(WP_DISRUPTOR),
 	ENUM2STRING(WP_BOWCASTER),
@@ -157,7 +162,9 @@ stringID_table_t WPTable[] =
 	ENUM2STRING(WP_ATST_SIDE),
 	ENUM2STRING(WP_TIE_FIGHTER),
 	ENUM2STRING(WP_RAPID_FIRE_CONC),
-	ENUM2STRING(WP_BLASTER_PISTOL),	// apparently some enemy only version of the blaster
+	// The other half of the same crossing: the enemy-only pistol, which the scripts
+	// of this game call WP_BLASTER_PISTOL.
+	{ "WP_BLASTER_PISTOL", WP_BRYAR_PISTOL },
 	{"", 0}
 };
 

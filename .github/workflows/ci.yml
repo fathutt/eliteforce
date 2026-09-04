@@ -54,6 +54,9 @@ jobs:
       - name: games/shared is compiled by both games and names neither
         run: python3 tools/ci/check_game_shared.py .
 
+      - name: The weapon tables are in weapon_t order, and both games have one weapon_t
+        run: python3 tools/ci/check_weapon_tables.py .
+
       - name: Shader manifest matches renderer usage
         run: python3 tools/shadergen/shadergen.py verify --strict
 
