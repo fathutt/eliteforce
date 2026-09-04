@@ -756,8 +756,48 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 		CL_AddReliableCommand( (const char *) VMA(1) );
 		return 0;
 	case CG_UPDATESCREEN:
-		// this is used during lengthy level loading, so pump message loop
+		/*
+		THE EVENT LOOP EVERY TIME, THE PICTURE AT A RATE - LOAD-04.
+
+		The game asks for a redraw after every caption it changes, and on a
+		retail load that is 131 of them. Measured on the card, against a real
+		installation: 431 ms of a 2089 ms load, of which 4 ms is our own drawing
+		and 425 is re.EndFrame - the submit and the swapchain, 3.2 ms a frame
+		for a background picture, a line of text and a bar. It was the largest
+		single article of the load once SHD-14 took the pipelines out of it.
+
+		The bench had said the opposite and said it convincingly: 596 of 623 ms
+		there was llvmpipe rasterising in software, so the item was closed as an
+		artefact of the bench. It is not one on a graphics card; it is just a
+		different reason for the same number. Hence the split that already
+		existed here, and hence this.
+
+		WHAT IS SEPARATED. Pumping the operating system's message queue is why
+		this trap exists at all - a window that stops answering for two seconds
+		is a window the desktop offers to kill - and that is cheap and happens
+		every time. DRAWING is a different question: a progress bar that moves
+		twenty times a second is a progress bar, and one that moves 131 times in
+		1.6 seconds is 111 frames nobody sees.
+
+		cl_loadScreenHz 0 draws every request, which is what this did before and
+		what any comparison needs.
+		*/
 		Com_EventLoop();	// FIXME: if a server restarts here, BAD THINGS HAPPEN!
+		{
+			static int	lastDrawMs;
+			const int	hz = cl_loadScreenHz ? cl_loadScreenHz->integer : 0;
+			const int	now = Sys_Milliseconds();
+
+			// The FIRST one always draws. A load that begins by declining to
+			// put anything on the screen is a black window, and the interval
+			// below would then measure from a frame that was never shown.
+			if ( hz > 0 && cl_loadScreenDraws > 0 && now - lastDrawMs < 1000 / hz ) {
+				cl_loadScreenSkipped++;
+				return 0;
+			}
+
+			lastDrawMs = now;
+		}
 		SCR_UpdateScreen();
 		return 0;
 	case CG_CM_LOADMAP:
@@ -1205,6 +1245,7 @@ void CL_InitCGame( void ) {
 	cl_loadScreenMs = 0;
 	cl_loadScreenBuildNs = 0;
 	cl_loadScreenPresentNs = 0;
+	cl_loadScreenSkipped = 0;
 	CL_CgameTrapProfileClear();
 
 	// init for this gamestate
@@ -1215,8 +1256,8 @@ void CL_InitCGame( void ) {
 	// swapchain, which on a headless bench is llvmpipe rasterising in software
 	// and on a player's machine is a graphics card. A number that is mostly the
 	// second half is the bench and not the engine.
-	Com_Printf( "loading screen: %i frame(s) drawn, %i ms\n",
-		cl_loadScreenDraws, cl_loadScreenMs );
+	Com_Printf( "loading screen: %i frame(s) drawn, %i ms; %i request(s) declined\n",
+		cl_loadScreenDraws, cl_loadScreenMs, cl_loadScreenSkipped );
 	Com_Printf( "  %-10s %5i ms\n", "building", (int)( cl_loadScreenBuildNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "presenting", (int)( cl_loadScreenPresentNs / 1000000 ) );
 	CL_CgameTrapProfileReport( 8 );

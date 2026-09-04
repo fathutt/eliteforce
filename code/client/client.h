@@ -391,6 +391,10 @@ extern int cl_loadScreenDraws;
 extern int cl_loadScreenMs;
 extern int64_t cl_loadScreenBuildNs;
 extern int64_t cl_loadScreenPresentNs;
+// And how many redraws the engine declined because the last one was too
+// recent - LOAD-04. See the note over CG_UPDATESCREEN.
+extern int cl_loadScreenSkipped;
+extern cvar_t *cl_loadScreenHz;
 
 void CL_SystemInfoChanged( void );
 void CL_ParseServerMessage( msg_t *msg );

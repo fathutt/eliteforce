@@ -603,6 +603,7 @@ inside, so nanoseconds.
 */
 int64_t	cl_loadScreenBuildNs;
 int64_t	cl_loadScreenPresentNs;
+int		cl_loadScreenSkipped;
 
 void SCR_UpdateScreen( void ) {
 	static int	recursive;

@@ -45,6 +45,7 @@ cvar_t	*cl_nodelta;
 cvar_t	*cl_debugMove;
 
 cvar_t	*cl_noprint;
+cvar_t	*cl_loadScreenHz;
 
 cvar_t	*cl_timeout;
 cvar_t	*cl_packetdup;
@@ -1147,6 +1148,12 @@ void CL_Init( void ) {
 	//
 	cl_noprint = Cvar_Get( "cl_noprint", "0", 0 ,
 		"swallow console output instead of printing it" );
+
+	// HOW OFTEN THE LOADING SCREEN IS ACTUALLY REDRAWN - LOAD-04. The game asks
+	// after every caption; the engine decides how often the picture changes.
+	// Nought draws every request, which is what it did before this existed.
+	cl_loadScreenHz = Cvar_Get( "cl_loadScreenHz", "20", CVAR_ARCHIVE_ND,
+		"how many times a second the loading screen is redrawn, 0 for every request" );
 
 	cl_timeout = Cvar_Get ("cl_timeout", "125", 0,
 		"how many seconds without a packet before the client gives up on the server" );
