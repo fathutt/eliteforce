@@ -2628,6 +2628,7 @@ void RE_EndRegistration( void ) {
 	vk_pipeline_cost_report();
 	vk_frame_cost_report();
 	vk_buffer_cost_report();
+	vk_staging_cost_report();
 	FS_ReadProfileReport();
 
 	if ( vk_one_shot_count > 0 ) {

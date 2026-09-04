@@ -1701,8 +1701,51 @@ static qboolean vk_wait_staging_buffer( void )
 // which is what the first test below reads. The call sites stay unconditional on
 // purpose: they mean "make sure the uploads are visible", which is true either
 // way, and a control flow written twice is a control flow where one copy rots.
+/*
+HOW OFTEN THIS HAPPENS, AND WHAT IT COSTS.
+
+The loading screen is 226 ms of an 884 ms load and it draws seven frames. Our
+own drawing is 0 ms of that; the rest is inside re.EndFrame, and the largest
+thing in there is R_ImagePipeDrain - preparing and uploading every picture that
+decoded since the last frame. "image prepare" accounts for 99 ms of it. The
+other hundred and twenty have never been named.
+
+The obvious candidate is right here. A map moves hundreds of megabytes of
+texture data through a staging buffer that is two megabytes on a device without
+a large BAR window and twenty-four with one, and every time it fills, this
+function submits and BLOCKS ON A FENCE. If that is happening two hundred times,
+the number is the round trips and not the bytes - the same shape the one-shot
+submits had before LOAD-10, and that one was worth 86 ms.
+
+Counted rather than assumed. The flushes that wait are counted apart from the
+one that hands the work to the frame, because only the first kind stalls.
+*/
+int64_t	vk_stagingFlushNs;
+int		vk_stagingFlushes;
+int		vk_stagingFlushWaits;
+int		vk_stagingFlushKB;
+
+void vk_staging_cost_report( void )
+{
+	if ( vk_stagingFlushes == 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL,
+		"staging flushes: %i, %i of them waited, %i ms, %i.%01i MB\n",
+		vk_stagingFlushes, vk_stagingFlushWaits,
+		(int)( vk_stagingFlushNs / 1000000 ),
+		vk_stagingFlushKB / 1024, ( ( vk_stagingFlushKB % 1024 ) * 10 ) / 1024 );
+
+	vk_stagingFlushNs = 0;
+	vk_stagingFlushes = 0;
+	vk_stagingFlushWaits = 0;
+	vk_stagingFlushKB = 0;
+}
+
 void vk_flush_staging_buffer( qboolean final )
 {
+	const int64_t	flushStarted = Sys_Nanoseconds();
 	const VkPipelineStageFlags wait_dst_stage_mask[2] = {
 		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
 		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
@@ -1717,6 +1760,12 @@ void vk_flush_staging_buffer( qboolean final )
 	}
 
 	//CL_RefPrintf( PRINT_WARNING, S_COLOR_CYAN ">>> flush %i bytes (final=%i)<<<\n", (int)vk.staging_buffer.offset, final );
+
+	vk_stagingFlushes++;
+	vk_stagingFlushKB += (int)( vk.staging_buffer.offset / 1024 );
+	if ( !final ) {
+		vk_stagingFlushWaits++;
+	}
 
 	vk.staging_buffer.offset = 0;
 
@@ -1788,6 +1837,7 @@ void vk_flush_staging_buffer( qboolean final )
 		vkResetFences( vk.device, 1, &vk.aux_fence );
 		VK_CHECK( vkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
 	}
+	vk_stagingFlushNs += Sys_Nanoseconds() - flushStarted;
 }
 
 /*
