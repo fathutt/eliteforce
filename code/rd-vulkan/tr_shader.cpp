@@ -2579,25 +2579,28 @@ shader name. If found, it will return a valid shader, return NULL if not found.
 =====================
 */
 /*
-WHAT THE FALLBACK BELOW IS FOR, AND WHETHER IT IS FOR ANYTHING - SHD-16.
+THE HASH TABLE IS THE ONLY ANSWER, AND THAT IS PROVED RATHER THAN ASSUMED -
+SHD-16.
 
-A miss in shaderTextHashTable falls through to a LINEAR WALK OF EVERY MATERIAL
-DEFINITION IN EVERY .shader FILE, token by token, skipping each braced section
-in turn. Measured on the card: 252 ms of a 1550 ms load, over 2632 misses, which
-is 85 microseconds to answer "this name is not a material".
+A miss here used to fall through to a linear walk of every material definition
+in every .shader file, token by token, skipping each braced section. Measured
+on the card: 229 ms of a 1555 ms load, 296 walks, 774 microseconds each - to
+answer "this name is not a material".
 
-The hash table is BUILT FROM THE SAME TEXT. So the walk can only find something
-the table did not have - which would mean the table is incomplete, not that the
-walk is useful. If it never finds anything, it is 252 ms spent proving a
-negative that was already proved.
+It could never have found anything. shaderTextHashTable is built by ONE PASS
+over the same s_shaderText, hashing every top-level token with the same
+function this uses; a name the table does not have is a name the text does not
+have. Measured before it was touched, because that is an argument and not a
+measurement: 569 walks across two retail maps and the bench, none of which
+found anything.
 
-That is an argument, and an argument is not a measurement. So it is counted
-before it is touched: how many times the walk runs, and how many times it comes
-back with something the table did not have. The second number decides whether
-the walk stays.
+What replaces the insurance is a proof. R_VerifyShaderTextHash walks the text
+ONCE when the table is built and checks that every name in it resolves through
+the hash to its own definition. One walk a load instead of a walk per miss, and
+it demonstrates the property the fallback was standing in for rather than
+paying for the doubt every time.
 */
-int	tr_shaderTextWalks;
-int	tr_shaderTextWalkFound;
+int	tr_shaderTextHoles;
 
 static const char *FindShaderInShaderText( const char *shadername ) {
 	char		*token;
@@ -2616,35 +2619,6 @@ static const char *FindShaderInShaderText( const char *shadername ) {
 		}
 	}
 
-	p = s_shaderText;
-
-	if (!p) {
-		return NULL;
-	}
-
-	tr_shaderTextWalks++;
-
-	// look for label
-	while (1) {
-		token = COM_ParseExt(&p, qtrue);
-		if (token[0] == 0) {
-			break;
-		}
-
-		if (!Q_stricmp(token, shadername)) {
-			// LOUD, because it means the hash table did not have something the
-			// text does, and the table is what everything else trusts.
-			tr_shaderTextWalkFound++;
-			CL_RefPrintf( PRINT_WARNING, "material \"%s\" was found by walking the "
-				"shader text and NOT by the hash table it was built from - SHD-16\n",
-				shadername );
-			return p;
-		}
-		else {
-			// skip the definition
-			SkipBracedSection(&p);
-		}
-	}
 	return NULL;
 }
 
@@ -3400,6 +3374,82 @@ Finds and loads all .shader files, combining them into
 a single large text block that can be scanned for shader names
 =====================
 */
+/*
+=====================
+R_VerifyShaderTextHash
+
+Every material in the text is reachable through the hash table - checked, once,
+where the table is built.
+
+This is what stands in place of the fallback that FindShaderInShaderText used to
+have; see the note there for what that cost. The property is structural - the
+table is filled by the same walk this one makes - so a hole means the fill and
+the lookup disagree about something, and the two things they could disagree
+about are the hash function and the bucket sizing. Either would be silent
+without this, and would show up as a material that exists in a file and does not
+exist in the game.
+
+The pointer, not just the name: a bucket that holds SOME entry for this name but
+not THIS definition is a table that answers the wrong material, which is worse
+than answering none.
+=====================
+*/
+static const char *FindShaderInShaderText( const char *shadername );
+
+static void R_VerifyShaderTextHash( void )
+{
+	const char	*p = s_shaderText;
+	char		*oldp;
+	const char	*token;
+	int			hash, i, names = 0;
+
+	if ( p == NULL ) {
+		return;
+	}
+
+	while ( 1 ) {
+		qboolean	seen = qfalse;
+
+		oldp = (char *)p;
+		token = COM_ParseExt( (const char **)&p, qtrue );
+		if ( token[0] == 0 ) {
+			break;
+		}
+
+		if ( token[0] == '#' ) {
+			SkipRestOfLine( &p );
+			continue;
+		}
+
+		names++;
+		hash = generateHashValue( token, MAX_SHADERTEXT_HASH );
+
+		if ( shaderTextHashTable[hash] ) {
+			for ( i = 0; shaderTextHashTable[hash][i]; i++ ) {
+				if ( shaderTextHashTable[hash][i] == oldp ) {
+					seen = qtrue;
+					break;
+				}
+			}
+		}
+
+		if ( !seen ) {
+			tr_shaderTextHoles++;
+
+			// Loud and by name. A material that is in a file and not in the
+			// table is a surface that draws as the default one, with nothing
+			// anywhere saying why.
+			CL_RefPrintf( PRINT_WARNING, "material \"%s\" is in the shader text and "
+				"NOT in the hash table built from it - SHD-16\n", token );
+		}
+
+		SkipBracedSection( &p );
+	}
+
+	CL_RefPrintf( PRINT_DEVELOPER, "shader text: %i material(s), %i unreachable\n",
+		names, tr_shaderTextHoles );
+}
+
 #define	MAX_SHADER_FILES	4096
 static void ScanAndLoadShaderFiles( void )
 {
@@ -3624,6 +3674,8 @@ static void ScanAndLoadShaderFiles( void )
 		SkipBracedSection(&p);
 	}
 
+	R_VerifyShaderTextHash();
+
 	return;
 }
 
@@ -3828,12 +3880,11 @@ void R_ShaderCostReport( void )
 
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finding text", (int)( tr_shTextNs / 1000000 ) );
 
-	// AND HOW MUCH OF THAT WAS THE WALK THAT CANNOT FIND ANYTHING - SHD-16.
-	if ( tr_shaderTextWalks > 0 ) {
-		CL_RefPrintf( PRINT_ALL, "  %-14s %i walk(s) of the whole text, %i of them found something\n",
-			"", tr_shaderTextWalks, tr_shaderTextWalkFound );
-		tr_shaderTextWalks = 0;
-		tr_shaderTextWalkFound = 0;
+	// AND WHETHER ANY MATERIAL IS UNREACHABLE THROUGH THE HASH - SHD-16. Zero
+	// is what lets FindShaderInShaderText answer from the table alone.
+	if ( tr_shaderTextHoles > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %-14s %i material(s) UNREACHABLE through the hash table\n",
+			"", tr_shaderTextHoles );
 	}
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "parsing",      (int)( tr_shParseNs / 1000000 ) );
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finishing",    (int)( tr_shFinishNs / 1000000 ) );
