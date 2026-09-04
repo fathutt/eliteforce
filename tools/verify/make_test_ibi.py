@@ -98,11 +98,18 @@ def read_ids(path=HEADER):
             continue
 
         if line.startswith("}"):
-            if "ID_EOF" in ids:
+            # Two enums, not one, and the second is why this does not stop at
+            # ID_EOF any more. The type constants - TYPE_ENABLE and its
+            # neighbours - start at NUM_IDS, so their numbering depends on the
+            # command enum exactly the way the command enum depends on the token
+            # one. A camera() block carries its type as a float member, so
+            # writing one means knowing that number, and knowing it means
+            # reading it out of the same header rather than writing it down.
+            if "TYPE_EOF" in ids:
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_EOF"):
+                   "ID_CAMERA", "ID_EOF", "TYPE_ENABLE"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
                              % (needed, path))
@@ -145,6 +152,16 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "camera-enable":
+            # The simplest camera command there is: one float member naming the
+            # type, and no arguments after it. Every other form of camera()
+            # takes vectors and durations; ENABLE takes nothing, which makes it
+            # the one to build a fixture out of first - CTaskManager::Camera
+            # reads the type and switches, so a fixture that gets the type
+            # across has proved the shape of all fourteen of them.
+            out += block(ids["ID_CAMERA"],
+                         [member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(ids["TYPE_ENABLE"])))])
         elif kind == "bad-group":
             data = value.encode("latin-1") + b"\0"
             out += block(ids["ID_WAIT"], [member(ids["TK_STRING"], data)])
@@ -204,6 +221,10 @@ def main(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
+        elif argv[i] == "--camera-enable":
+            # No operand: the type IS the command here.
+            statements.append(("camera-enable", ""))
+            i += 1
         else:
             print("unknown argument %s" % argv[i], file=sys.stderr)
             return 2

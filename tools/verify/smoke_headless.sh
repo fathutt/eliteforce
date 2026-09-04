@@ -270,6 +270,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_lost.ibi" \
         --bad-group df3_no_such_group >/dev/null
 
+    # ARC-13 step two: camera(), the second-most-used command in the retail
+    # scripts - 2760 of them - and the first one this bench has ever executed.
+    #
+    # ENABLE is the form to start with because it is the only one that takes no
+    # arguments: CTaskManager::Camera reads a float naming the type and switches
+    # on it, so a fixture that gets the type across has proved the shape all
+    # fourteen forms share. Everything else about camera() is vectors and
+    # durations on top of this.
+    #
+    # THREE SECONDS, and on a fixed clock. The two shots have to fall either side
+    # of the moment the camera comes on, and "either side" cannot be counted in
+    # frames whose length the machine decides - that is the same lesson written
+    # up over the centre-print config, and it cost this lane a day when it was
+    # learnt there.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_camera.ibi" \
+        --wait 3000 --camera-enable >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_camera.bsp" \
+        --script df3_camera >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7111,6 +7130,18 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_lost"
         echo "wait 120"
         echo "wait 20"
+        # camera( ENABLE ), photographed either side of the moment it fires.
+        # fixedtime 25 makes forty frames a thousand milliseconds and two hundred
+        # of them five thousand, whatever the machine is doing, so the script's
+        # three-second wait falls between the two shots on any bench.
+        echo "map df3_camera"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_cam_before"
+        echo "wait 200"
+        echo "screenshot_tga df3_cam_after"
+        echo "fixedtime 0"
+        echo "wait 20"
         echo "map df3_room2"
         echo "wait $SETTLE"
     } > "$RUN/base/df3_scriptrun.cfg"
@@ -12260,6 +12291,34 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # of its strings arrived at the game interface.
 
     require 'waited on task group "df3_no_such_group", which was never declared'
+
+    # AND camera( ENABLE ) EXECUTED - ARC-13 step two.
+    #
+    # The log line is the assertion, and it is a stronger one than it looks. Every
+    # other statement this fixture writes carries strings and floats that are
+    # data; this one carries a TYPE, whose number depends on where two enums in
+    # IcarusImplementation.h end - TYPE_ENABLE is 62 today because NUM_IDS is 51.
+    # make_test_ibi.py reads both out of the header for exactly that reason, and
+    # this line is what says it read them right. A type off by one would run some
+    # other camera form, silently, with the arguments of none.
+    require 'camera( ENABLE );'
+
+    # AND THE NUMBER, REPORTED RATHER THAN ASSERTED, for one round.
+    #
+    # What camera mode does to a frame in THIS fixture has not been measured yet,
+    # and the set() check three commits ago is why that sentence is written down
+    # instead of a threshold guessed at: an assertion with a number nobody has
+    # seen is a check that passes for the wrong reason as easily as the right one.
+    # The floor goes in next, on the number this prints.
+    CAM_BEFORE="$SHOT_DIR/df3_cam_before.tga"
+    CAM_AFTER="$SHOT_DIR/df3_cam_after.tga"
+
+    if [ -f "$CAM_BEFORE" ] && [ -f "$CAM_AFTER" ]; then
+        echo "camera enable: $( python3 "$HERE/tga_diff_where.py" \
+            "$CAM_BEFORE" "$CAM_AFTER" 0.0,0.0,1.0,1.0 0 2>&1 | head -1 )"
+    else
+        report "the camera lane took no pictures either side of camera( ENABLE )"
+    fi
 fi
 
 # The personal shield: it drew, it faded, it ended.
