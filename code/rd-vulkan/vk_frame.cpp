@@ -1858,6 +1858,60 @@ void vk_begin_post_depth_extract_render_pass( void )
 	vk_begin_render_pass( vk.render_pass.post_depth, frameBuffer, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
+/*
+WHERE A FRAME'S WALL CLOCK GOES DURING A LOAD - LOAD-11.
+
+The loading screen looked like the largest article of a load and it is not one:
+131 frames of it cost 384 ms and fourteen cost 325, so the cost is not per
+frame at all. Something the load has to do anyway is being waited on inside
+re.EndFrame, and whichever frame flushes it is charged.
+
+FIVE PLACES IT COULD BE, and reasoning about which is exactly the mistake this
+project has now made three times in two days. So all five are counted:
+
+  staging     vk_flush_staging_buffer at the top of a frame - every texture
+              the load uploaded since the last one
+  fence       waiting for the previous submission on this command buffer slot
+  acquire     vkAcquireNextImageKHR - the swapchain handing back an image
+  submit      recording the end of the frame and handing it to the queue
+  idle        the vkQueueWaitIdle that RB_SwapBuffers does after every frame
+              that drew surfaces
+  present     vkQueuePresentKHR
+
+Nanoseconds, because at fourteen frames a load a millisecond clock would put
+most of these at nought.
+*/
+int64_t	vk_frameStagingNs;
+int64_t	vk_frameFenceNs;
+int64_t	vk_frameAcquireNs;
+int64_t	vk_frameSubmitNs;
+int64_t	vk_frameIdleNs;
+int64_t	vk_framePresentNs;
+int		vk_frameCounted;
+
+void vk_frame_cost_report( void )
+{
+	if ( vk_frameCounted <= 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL, "frame boundary: %i frame(s)\n", vk_frameCounted );
+	CL_RefPrintf( PRINT_ALL, "  %-10s %5i ms\n", "staging", (int)( vk_frameStagingNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-10s %5i ms\n", "fence", (int)( vk_frameFenceNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-10s %5i ms\n", "acquire", (int)( vk_frameAcquireNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-10s %5i ms\n", "submit", (int)( vk_frameSubmitNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-10s %5i ms\n", "queue idle", (int)( vk_frameIdleNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL, "  %-10s %5i ms\n", "present", (int)( vk_framePresentNs / 1000000 ) );
+
+	vk_frameStagingNs = 0;
+	vk_frameFenceNs = 0;
+	vk_frameAcquireNs = 0;
+	vk_frameSubmitNs = 0;
+	vk_frameIdleNs = 0;
+	vk_framePresentNs = 0;
+	vk_frameCounted = 0;
+}
+
 void vk_begin_frame( void )
 {
 	VkCommandBufferBeginInfo begin_info;
@@ -1881,9 +1935,17 @@ void vk_begin_frame( void )
 	if ( vk.frame_count++ ) // might happen during stereo rendering
 		return;
 
+	vk_frameCounted++;
+
 	// A no-op when the queue is off: nothing accumulates in the staging buffer,
 	// so its offset is zero and this returns at the first line.
-	vk_flush_staging_buffer( qtrue );
+	{
+		const int64_t	began = Sys_Nanoseconds();
+
+		vk_flush_staging_buffer( qtrue );
+
+		vk_frameStagingNs += Sys_Nanoseconds() - began;
+	}
 #ifdef VK_COMPUTE_NORMALMAP
 	vk_dispatch_compute_normalmaps();
 #endif
@@ -1912,7 +1974,8 @@ void vk_begin_frame( void )
 		//
 		// It says so the first time, once per renderer, because a frame that
 		// takes over ten seconds is worth knowing about even when it finishes.
-		int	waited = 0;
+		int				waited = 0;
+		const int64_t	fenceBegan = Sys_Nanoseconds();
 
 		vk.cmd->waitForFence = qfalse;
 		do {
@@ -1942,6 +2005,8 @@ void vk_begin_frame( void )
 			}
 		}
 		VK_CHECK( vkResetFences( vk.device, 1, &vk.cmd->rendering_finished_fence ) );
+
+		vk_frameFenceNs += Sys_Nanoseconds() - fenceBegan;
     }
 
 	// Everything this command buffer submitted has now completed, so anything it
@@ -1956,7 +2021,8 @@ void vk_begin_frame( void )
 	vk_tonemap_exposure();
 
 	if ( !WIN_VK_IsMinimized() && !vk.cmd->swapchain_image_acquired && backEnd.viewParms.targetCube == NULL ) {
-		qboolean retry = qfalse;
+		qboolean		retry = qfalse;
+		const int64_t	acquireBegan = Sys_Nanoseconds();
 _retry:
         res = vkAcquireNextImageKHR( vk.device, vk.swapchain, 1 * 1000000000ULL, vk.cmd->image_acquired, VK_NULL_HANDLE, &vk.cmd->swapchain_image_index );
 		// when running via RDP: "Application has already acquired the maximum number of images (0x2)"
@@ -1972,6 +2038,8 @@ _retry:
 			}
 		}
         vk.cmd->swapchain_image_acquired = qtrue;
+
+		vk_frameAcquireNs += Sys_Nanoseconds() - acquireBegan;
 	}
     
     begin_info.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -2234,7 +2302,11 @@ void vk_wait_idle( void )
 
 void vk_queue_wait_idle( void )
 {
+	const int64_t	began = Sys_Nanoseconds();
+
 	VK_CHECK( vkQueueWaitIdle( vk.queue ) );
+
+	vk_frameIdleNs += Sys_Nanoseconds() - began;
 }
 
 /*
@@ -2499,7 +2571,13 @@ void vk_end_frame( void )
 	submit_info.signalSemaphoreCount    = signal_count;
     submit_info.pSignalSemaphores       = &signals[0];
 
-    VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, vk.cmd->rendering_finished_fence ) );
+    {
+        const int64_t   submitBegan = Sys_Nanoseconds();
+
+        VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, vk.cmd->rendering_finished_fence ) );
+
+        vk_frameSubmitNs += Sys_Nanoseconds() - submitBegan;
+    }
     vk.cmd->waitForFence = qtrue;
 
     // presentation may take undefined time to complete, we can't measure it in a reliable way
@@ -2541,7 +2619,13 @@ void vk_present_frame( void )
 
     vk.cmd->swapchain_image_acquired = qfalse;
 
-	res = vkQueuePresentKHR( vk.queue, &present_info );
+	{
+		const int64_t	presentBegan = Sys_Nanoseconds();
+
+		res = vkQueuePresentKHR( vk.queue, &present_info );
+
+		vk_framePresentNs += Sys_Nanoseconds() - presentBegan;
+	}
 	switch ( res ) {
 		case VK_SUCCESS:
 			break;

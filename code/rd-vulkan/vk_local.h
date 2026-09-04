@@ -1922,6 +1922,15 @@ VkPipeline	vk_gen_pipeline( uint32_t index );
 // rather than when the material is finished - SHD-14.
 qboolean	vk_pipeline_eager( void );
 void		vk_pipeline_bound( uint32_t index );
+// Where a frame boundary spends its wall clock - LOAD-11.
+void		vk_frame_cost_report( void );
+extern int64_t	vk_frameIdleNs;
+extern int64_t	vk_frameStagingNs;
+extern int64_t	vk_frameFenceNs;
+extern int64_t	vk_frameAcquireNs;
+extern int64_t	vk_frameSubmitNs;
+extern int64_t	vk_framePresentNs;
+extern int		vk_frameCounted;
 void		vk_end_render_pass( void );
 
 // The card's clock around one pass. Begin names a zone; end closes whatever is

@@ -2626,6 +2626,7 @@ void RE_EndRegistration( void ) {
 	R_ShaderCostReport();
 	R_ModelCostReport();
 	vk_pipeline_cost_report();
+	vk_frame_cost_report();
 	FS_ReadProfileReport();
 
 	if ( vk_one_shot_count > 0 ) {
