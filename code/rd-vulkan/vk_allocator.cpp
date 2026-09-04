@@ -271,9 +271,59 @@ void vk_free_image_memory(VmaAllocation* allocation)
     *allocation = VK_NULL_HANDLE;
 }
 
+/*
+WHERE THE COST OF A BUFFER ACTUALLY IS.
+
+Measured 4 September: after the model uploads joined the staging batch, creating
+382 buffers holding 9.9 MB still cost 85 ms on t1_sour, with the queue waiting
+already gone from that number. So it is the objects, not the bytes and not the
+submission - and there are three things it could be, all inside this function:
+
+  vmaCreateBuffer   which is vkCreateBuffer, a memory allocation and a bind. For
+                    VK_BUFFER_MEMORY_DEVICE that allocation is DEDICATED, so it
+                    is one vkAllocateMemory per buffer - the call drivers charge
+                    most for, and the one with a hard device limit behind it.
+  naming            vmaSetAllocationName copies a string, and VK_SET_OBJECT_NAME
+                    reaches the driver through the debug utils extension when it
+                    is enabled. Both are per buffer and neither is free.
+  the rest          argument setup, which cannot plausibly be it, and is here so
+                    that the three add up to the whole.
+
+Which of the three is the question LOAD-12 has to answer before anything is
+designed, because the two answers ask for completely different work: one big
+buffer with offsets is weeks of touching every bind point, and a VMA pool or
+dropping the dedicated flag is an afternoon.
+*/
+int64_t	vk_bufCreateNs;
+int64_t	vk_bufNameNs;
+int64_t	vk_bufTotalNs;
+int		vk_bufCalls;
+int		vk_bufDedicated;
+
+void vk_buffer_cost_report( void )
+{
+	if ( vk_bufCalls == 0 ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_ALL,
+		"buffer objects: %i made, %i ms; %i ms in vmaCreateBuffer (%i dedicated), %i ms naming\n",
+		vk_bufCalls, (int)( vk_bufTotalNs / 1000000 ),
+		(int)( vk_bufCreateNs / 1000000 ), vk_bufDedicated,
+		(int)( vk_bufNameNs / 1000000 ) );
+
+	vk_bufCreateNs = 0;
+	vk_bufNameNs = 0;
+	vk_bufTotalNs = 0;
+	vk_bufCalls = 0;
+	vk_bufDedicated = 0;
+}
+
 qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memory_t kind, VkBuffer* buffer,
                                  VmaAllocation* allocation, void** mapped, const char* name)
 {
+    const int64_t bufStarted = Sys_Nanoseconds();
+
     // The allocator is infrastructure: nothing may allocate before it exists.
     // Without this check a null allocator reaches VMA and the process dies with
     // an access violation and no message at all, which is how an initialisation
@@ -315,7 +365,13 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
     }
 
     VmaAllocationInfo info = {};
+    const int64_t createStarted = Sys_Nanoseconds();
     const VkResult result = vmaCreateBuffer(vk.allocator, desc, &alloc, buffer, allocation, &info);
+    vk_bufCreateNs += Sys_Nanoseconds() - createStarted;
+    vk_bufCalls++;
+    if (alloc.flags & VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT) {
+        vk_bufDedicated++;
+    }
     if (result != VK_SUCCESS) {
         CL_RefPrintf(PRINT_WARNING, "Vulkan: buffer allocation failed (%s) for '%s', %u KiB\n",
                   vk_result_string(result), name != NULL ? name : "?",
@@ -330,11 +386,14 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
     }
 
     if (name != NULL) {
+        const int64_t nameStarted = Sys_Nanoseconds();
         vmaSetAllocationName(vk.allocator, *allocation, name);
         VK_SET_OBJECT_NAME(*buffer, name, VK_DEBUG_REPORT_OBJECT_TYPE_BUFFER_EXT);
+        vk_bufNameNs += Sys_Nanoseconds() - nameStarted;
     }
 
     VK_CENSUS_ADD("VkBuffer(vma)", *buffer);
+    vk_bufTotalNs += Sys_Nanoseconds() - bufStarted;
     return qtrue;
 }
 
