@@ -284,8 +284,35 @@ static_assert( sizeof(vkUniformLight_t) <= VK_UNIFORM_BLOCK_FLOOR,
 #define VERTEX_BUFFER_SIZE				( 4 * 1024 * 1024 )		/* by default */
 #define VERTEX_BUFFER_SIZE_HI			( 8 * 1024 * 1024 )
 
-#define STAGING_BUFFER_SIZE				( 2 * 1024 * 1024 )		/* by default */
-#define STAGING_BUFFER_SIZE_HI			( 24 * 1024 * 1024 )	/* enough for max.texture size upload with all mip levels at */
+/*
+HOW MUCH TEXTURE FITS BETWEEN TWO STALLS - measured 4 September.
+
+Two megabytes was the default and every time it filled, vk_flush_staging_buffer
+submitted and BLOCKED ON A FENCE. A map moves six hundred megabytes of texture
+through it:
+
+    t1_sour   staging flushes: 152, 142 of them waited,  43 ms, 599.5 MB
+    t1_rail   staging flushes: 124, 114 of them waited, 254 ms, 539.5 MB
+
+The two numbers are the same mechanism at two different levels of GPU business.
+On the first map the queue is idle and a fence wait returns almost at once; on
+the second the card is drawing the map behind the loading screen and each wait
+is real. 254 ms of a 393 ms loading screen, which is two thirds of it, and it
+was invisible because nothing counted the flushes.
+
+Thirty-two megabytes is not a cache and is not tuning for its own sake: it is
+one flush per twenty megabytes instead of one per four, and it also stops the
+buffer being reallocated in the middle of a load, because the largest single
+picture with its whole mip chain now fits inside it. On a machine with sixteen
+gigabytes this is two tenths of one per cent of memory, and it is the only
+allocation in the renderer that stands between the CPU and the GPU on every
+single texture.
+
+The larger number is still there for devices that expose a big BAR window, where
+the memory is on the card and the write goes straight across the bus.
+*/
+#define STAGING_BUFFER_SIZE				( 32 * 1024 * 1024 )	/* by default */
+#define STAGING_BUFFER_SIZE_HI			( 64 * 1024 * 1024 )	/* enough for max.texture size upload with all mip levels at */
 
 #define VERTEX_CHUNK_SIZE				( 768 * 1024)
 

@@ -1551,10 +1551,11 @@ void vk_initialize( void )
 	vk_create_cubemap_prefilter();
 #endif
 
-	// preallocate staging buffer?
-	if ( vk.defaults.staging_size == STAGING_BUFFER_SIZE_HI ) {
-		vk_alloc_staging_buffer( vk.defaults.staging_size );
-	}
+	// Preallocate it, whichever size was chosen. It used to happen only for the
+	// larger one, so on every other device the first texture of the first map
+	// paid for the allocation and then every subsequent one paid a fence wait
+	// per two megabytes - see the note on STAGING_BUFFER_SIZE.
+	vk_alloc_staging_buffer( vk.defaults.staging_size );
 
 	// One pixel per frame in flight, on its way back from the GPU. It is
 	// persistently mapped and never unmapped: the whole point is to read it at
