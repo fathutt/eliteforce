@@ -12220,6 +12220,23 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         report "the script said something and it never reached the screen"
     fi
 
+    # THE SET EXECUTED, WITH THESE OPERANDS - ARC-13, first half.
+    #
+    # CTaskManager::Set logs the command and both of its arguments at WL_DEBUG,
+    # and this lane already runs with g_ICARUSDebug 4, so the log answers the
+    # question the screen cannot: did the statement run at all, and did the two
+    # strings survive the compiled file. It is a stronger claim than the one over
+    # print(), which only says a statement was reached: this one names the values.
+    #
+    # It is also the half that tells the two failures apart. If this line is
+    # missing, the fixture built a malformed block and the interpreter skipped it
+    # - which would have gone unnoticed for as long as the other set in this
+    # script has, since nothing has ever checked that one. If this line is here
+    # and the colour check below is not satisfied, the value reached the game and
+    # stopped somewhere after it, which is a defect in the tree rather than in
+    # the fixture.
+    require 'set( "SET_CENTERTEXTCOLOR", "MAGENTA" );'
+
     # AND THE TEXT IS MAGENTA - ARC-13, the assertion on set().
     #
     # AS A SUBTRACTION rather than as a threshold, and the first version of this
