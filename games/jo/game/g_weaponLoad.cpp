@@ -315,6 +315,38 @@ const float defaultAltSplashRadius[] = {
 	0							// WP_BLASTER_PISTOL
 };
 
+// ARC-06: the six tables above are indexed by weapon_t and NOTHING said so.
+//
+// Each is written without a size, so the initialiser decides how long it is, and
+// every read of them is defaultDamage[weaponNum]. A table one entry short is not
+// a compile error and not a crash - it is a read past the end that returns
+// whatever follows in the data segment, for one weapon, quietly. The comments at
+// the end of each line name the weapon they belong to, which is the only thing
+// that has been keeping them honest for twenty years.
+//
+// This is the same hazard as ClassNames and the same cure. It matters more now
+// than it did last week: ARC-06 is going to RENUMBER weapon_t so that the two
+// games agree, and reordering six positional tables in lockstep is exactly the
+// operation these assertions exist to catch.
+
+static_assert( sizeof( defaultDamage ) / sizeof( defaultDamage[0] ) == WP_NUM_WEAPONS,
+	"defaultDamage is indexed by weapon_t; a missing entry is a read past the end" );
+
+static_assert( sizeof( defaultAltDamage ) / sizeof( defaultAltDamage[0] ) == WP_NUM_WEAPONS,
+	"defaultAltDamage is indexed by weapon_t; a missing entry is a read past the end" );
+
+static_assert( sizeof( defaultSplashDamage ) / sizeof( defaultSplashDamage[0] ) == WP_NUM_WEAPONS,
+	"defaultSplashDamage is indexed by weapon_t; a missing entry is a read past the end" );
+
+static_assert( sizeof( defaultSplashRadius ) / sizeof( defaultSplashRadius[0] ) == WP_NUM_WEAPONS,
+	"defaultSplashRadius is indexed by weapon_t; a missing entry is a read past the end" );
+
+static_assert( sizeof( defaultAltSplashDamage ) / sizeof( defaultAltSplashDamage[0] ) == WP_NUM_WEAPONS,
+	"defaultAltSplashDamage is indexed by weapon_t; a missing entry is a read past the end" );
+
+static_assert( sizeof( defaultAltSplashRadius ) / sizeof( defaultAltSplashRadius[0] ) == WP_NUM_WEAPONS,
+	"defaultAltSplashRadius is indexed by weapon_t; a missing entry is a read past the end" );
+
 wpnParms_t WpnParms[] =
 {
 	{ "ammo",				WPN_Ammo },	//ammo
