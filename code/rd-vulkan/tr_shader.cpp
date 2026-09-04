@@ -2124,11 +2124,25 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 		if (shader.noTC)
 			flags |= IMGFLAG_NO_COMPRESSION;
 
+		// THE PACKED MATERIAL MAP IS NOT COLOUR AND IS NOT COMPRESSED.
+		//
+		// Roughness, metalness and occlusion in three channels are three
+		// unrelated quantities, and BC3 gives a block four colours along ONE
+		// line in RGB - the arrangement that suits a photograph and is close to
+		// the worst case for this. The symptom is not blur, it is steps: the
+		// roughness of a whole four-by-four block collapses onto four values,
+		// and a specular highlight moving across it moves in stairs.
+		//
+		// The right answer is a format per channel - BC4 apiece, or BC5 for a
+		// pair - and until this renderer has one, the honest thing is not to
+		// compress them. Normals were already excluded on the same grounds, a
+		// few lines down; this is the other half of the same material.
+		flags |= IMGFLAG_NO_COMPRESSION;
+
 		// load defined physical map, if not loaded $whiteimage
 		if ( !stage->physicalMap && stage->physicalMapType != PHYS_NONE )
 			vk_create_phyisical_texture( stage, bufferPackedTextureName, flags );
 
-		flags |= IMGFLAG_NO_COMPRESSION;
 		
 		// load defined normal map
 		if ( stage->normalMapType != PHYS_NONE )
@@ -5715,6 +5729,12 @@ static void FindStagePhysicalMaps( shaderStage_t *pStage )
 	if ( !shader.noPicMip )		flags |= IMGFLAG_PICMIP;
 	if ( shader.noTC )			flags |= IMGFLAG_NO_COMPRESSION;
 
+	// Neither the packed material map nor the normal map is colour art, and
+	// neither survives a format built for one - see the note beside the other
+	// call site above. This used to sit between the two, so the physical map
+	// was compressed and the normal map was not.
+	flags |= IMGFLAG_NO_COMPRESSION;
+
 	if ( !pStage->physicalMap ) 
 	{
 		for ( j = 0; j < ARRAY_LEN( textureMapTypes ); j++ ) 
@@ -5729,8 +5749,6 @@ static void FindStagePhysicalMaps( shaderStage_t *pStage )
 			}
 		}
 	}
-
-	flags |= IMGFLAG_NO_COMPRESSION;
 
 	if ( !pStage->normalMap ) 
 	{

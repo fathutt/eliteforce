@@ -1574,7 +1574,12 @@ typedef struct {
 	VkFormat color_format;
 	VkFormat bloom_format;
 	VkFormat capture_format;
-	VkFormat compressed_format;
+	// Two of them, and the pair is the point - see the note in
+	// vk_initTextureCompression. Colour art is sRGB-encoded and the decode
+	// belongs in the texture unit whether or not the texels are in blocks;
+	// linear data must not be decoded at all.
+	VkFormat compressed_format;			// BC3_UNORM_BLOCK, for linear data
+	VkFormat compressed_format_srgb;	// BC3_SRGB_BLOCK, for colour art
 
 	VkImageLayout initSwapchainLayout;
 

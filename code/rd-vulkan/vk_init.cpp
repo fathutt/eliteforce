@@ -1071,17 +1071,51 @@ void vk_create_window( void ) {
 	tr.inited = qtrue;
 }
 
+/*
+TWO BLOCK FORMATS, NOT ONE, AND THE SECOND ONE IS THE WHOLE POINT.
+
+This asked the device about BC3_UNORM_BLOCK and nothing else, and the format
+plan then used it for every compressed image. Uncompressed colour art goes up as
+VK_FORMAT_R8G8B8A8_SRGB, so that the texture unit decodes on every fetch - which
+is the fix written up in claude/Light-And-Colour.md, and the note beside it in
+R_ImagePlanUpload says what the alternative looks like: "sRGB-encoded bytes
+handed to the shader as though they were linear light... which is flat before a
+lightmap is even involved".
+
+Compressing an image jumped straight past that branch. So turning
+r_ext_compressed_textures on did not merely cost the blocks: it silently
+un-did the colour work on every texture it touched, which is a defect and not a
+trade. Nobody had seen it because the cvar is off and the only thing ever
+measured through it was the load clock.
+
+Vulkan has the pair. BC3_SRGB_BLOCK holds exactly the same blocks and decodes in
+the same hardware; the difference is one enumerant. Both are asked for here,
+because a device may support one and not the other, and a compressed image now
+picks between them on the same grounds an uncompressed one does.
+*/
 static void vk_initTextureCompression( void )
 {
-	if ( r_ext_compressed_textures->integer )
-	{
-		VkFormatProperties formatProps;
-		vkGetPhysicalDeviceFormatProperties( vk.physical_device, VK_FORMAT_BC3_UNORM_BLOCK, &formatProps );
-		if ( formatProps.linearTilingFeatures && formatProps.optimalTilingFeatures )
-		{
-			vk.compressed_format = VK_FORMAT_BC3_UNORM_BLOCK; //GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
-		}
+	VkFormatProperties	formatProps;
+
+	if ( !r_ext_compressed_textures->integer ) {
+		return;
 	}
+
+	vkGetPhysicalDeviceFormatProperties( vk.physical_device, VK_FORMAT_BC3_UNORM_BLOCK, &formatProps );
+	if ( formatProps.linearTilingFeatures && formatProps.optimalTilingFeatures )
+	{
+		vk.compressed_format = VK_FORMAT_BC3_UNORM_BLOCK; //GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
+	}
+
+	vkGetPhysicalDeviceFormatProperties( vk.physical_device, VK_FORMAT_BC3_SRGB_BLOCK, &formatProps );
+	if ( formatProps.linearTilingFeatures && formatProps.optimalTilingFeatures )
+	{
+		vk.compressed_format_srgb = VK_FORMAT_BC3_SRGB_BLOCK;
+	}
+
+	CL_RefPrintf( PRINT_ALL, "...texture compression: %s, %s\n",
+		vk.compressed_format ? "BC3" : "unavailable",
+		vk.compressed_format_srgb ? "BC3 sRGB" : "no sRGB blocks" );
 }
 
 // Named here because both halves of this file use it and it is defined with the

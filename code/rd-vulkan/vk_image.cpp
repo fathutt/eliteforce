@@ -1242,13 +1242,74 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 	plan->scaledHeight = scaled_height;
 
 	if ( r_texturebits->integer > 16 || r_texturebits->integer == 0 || ( image->flags & IMGFLAG_LIGHTMAP ) ) {
-		if ( !vk.compressed_format || ( image->flags & IMGFLAG_NO_COMPRESSION ) ) {
-			if ( image->internalFormat > 0 && ( image->flags & IMGFLAG_LIGHTMAP ) )
+		/*
+		TWO QUESTIONS, AND THEY USED TO BE ONE.
+
+		"Is this colour art or linear data" and "may it be compressed" are
+		independent, and tangling them is what let compression skip the sRGB
+		decision entirely: an image that took the compressed branch got
+		BC3_UNORM whatever it held, so turning r_ext_compressed_textures on
+		handed sRGB bytes to the shader as linear light on every texture it
+		touched. That is the exact defect claude/Light-And-Colour.md is about,
+		reintroduced by a cvar.
+
+		So the first question is answered first, and it chooses between the two
+		block formats as well as between the two plain ones.
+
+		Two images may never be compressed whatever the flags say, and both are
+		invariants rather than preferences:
+
+		  an HDR lightmap    is eight bytes a pixel and rygCompress reads four.
+		                     IMGFLAG_NO_COMPRESSION is on it already; this is
+		                     the belt, because the cost of the brace failing is
+		                     a picture built out of half of each pixel.
+		  a storage image    is written by a compute pass, and Vulkan has no
+		                     storage on a block format at all - the same reason
+		                     it may not be sRGB, one line down.
+		*/
+		const qboolean	isLightmapFormat =
+			( image->internalFormat > 0 && ( image->flags & IMGFLAG_LIGHTMAP ) ) ? qtrue : qfalse;
+		const qboolean	isLinear =
+			( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP | IMGFLAG_STORAGE ) ) ? qtrue : qfalse;
+		const VkFormat	blockFormat = ( isLightmapFormat || isLinear )
+			? vk.compressed_format : vk.compressed_format_srgb;
+		// AND NOTHING WITHOUT MIP LEVELS, which is a rule about where the
+		// trade goes the wrong way rather than a list of call sites.
+		//
+		// A texture is registered without mipmaps because it is drawn at or
+		// near one to one - the interface, the head-up display, the crosshair,
+		// the distance-field font atlas. That is exactly where a four-by-four
+		// block is most visible, because there is no minification to hide it
+		// in; and it is also where there is least to save, because a picture
+		// with no mip chain is two thirds smaller to begin with and these are
+		// small pictures.
+		//
+		// The font atlas is the case that made this a rule. It is registered as
+		// an ordinary no-mip shader, and noTC is only ever set by that keyword
+		// in a .shader file - so nothing excluded it. An MSDF atlas is a
+		// distance field whose three channels are deliberately UNCORRELATED,
+		// which is what makes a corner a corner; BC3 gives four colours per
+		// block along one line in RGB, so compressing it destroys precisely the
+		// property the format exists for. Wobbly edges, rounded corners, worst
+		// at the large sizes MSDF was adopted for.
+		const qboolean	mayCompress =
+			( blockFormat != VK_FORMAT_UNDEFINED
+			&& !( image->flags & IMGFLAG_NO_COMPRESSION )
+			&& ( image->flags & IMGFLAG_MIPMAP )
+			&& !isLightmapFormat
+			&& !( image->flags & IMGFLAG_STORAGE ) ) ? qtrue : qfalse;
+
+		if ( mayCompress ) {
+			plan->format = blockFormat;
+			plan->compressed = qtrue;
+		}
+		else {
+			if ( isLightmapFormat )
 				// Already chosen by whoever loaded the lightmap, and it is the
 				// one thing here that is not derived: an HDR lightmap is half
 				// float and nothing about the flags says so.
 				plan->format = image->internalFormat;
-			else if ( image->flags & ( IMGFLAG_LINEAR | IMGFLAG_LIGHTMAP | IMGFLAG_STORAGE ) )
+			else if ( isLinear )
 				// IMGFLAG_STORAGE IS IN THIS LIST AS AN INVARIANT, not as a
 				// statement about what the image holds.
 				//
@@ -1281,10 +1342,6 @@ qboolean R_ImagePlanUpload( const image_t *image, const byte *pic,
 				// drawn for a renderer that did not decode, so every map changes.
 				// See claude/Light-And-Colour.md.
 				plan->format = VK_FORMAT_R8G8B8A8_SRGB;
-		}
-		else {
-			plan->format = vk.compressed_format;
-			plan->compressed = qtrue;
 		}
 	}
 	else {
