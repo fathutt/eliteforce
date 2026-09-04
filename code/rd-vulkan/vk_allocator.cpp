@@ -339,7 +339,31 @@ qboolean vk_create_buffer_memory(const VkBufferCreateInfo* desc, vk_buffer_memor
 
     switch (kind) {
     case VK_BUFFER_MEMORY_DEVICE:
-        alloc.flags = VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+        // NOT VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT, which is what this
+        // said from the commit that first moved buffers onto VMA, with no
+        // reason written beside it.
+        //
+        // The flag forces a vkAllocateMemory of its own for every buffer. A map
+        // makes 382 of them for its models, average size 26 KB, and the run of
+        // 4 September put a number on what that costs: "buffer objects: 401
+        // made, 95 ms; 94 ms in vmaCreateBuffer (387 dedicated), 0 ms naming".
+        // Ninety-four milliseconds of a 1110 ms load, and none of it is the
+        // bytes - the same run moves 9.9 MB in 85 ms.
+        //
+        // Nothing is lost by letting the allocator decide. The allocator is
+        // created with VMA_ALLOCATOR_CREATE_KHR_DEDICATED_ALLOCATION_BIT, so
+        // VMA asks the driver about every buffer through
+        // VkMemoryDedicatedRequirements and gives a dedicated allocation to
+        // anything that requires or prefers one - a render target, or a buffer
+        // large enough that a shared block would be wasted on it. What goes
+        // away is the 26 KB vertex buffer with a whole device allocation to
+        // itself, which was never what the flag was for.
+        //
+        // There is a second reason beyond the milliseconds: vkAllocateMemory
+        // has a hard device limit, maxMemoryAllocationCount, and 4096 is a
+        // common value. A map with more models than this one, or a mod, would
+        // have walked into it and failed to load with nothing in the log
+        // pointing here.
         break;
 
     case VK_BUFFER_MEMORY_HOST_WRITE:
