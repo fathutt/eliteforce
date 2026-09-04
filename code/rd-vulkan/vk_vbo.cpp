@@ -890,6 +890,33 @@ int get_mdv_stride( void ) {
 	return stride;
 }
 
+/*
+AND WHAT IS INSIDE THE TWO VERTEX-BUFFER BUILDERS.
+
+Measured on the card 4 September, t1_sour, tree d56e452: of 610 ms spent
+registering models, 339 are these two functions - 175 in R_BuildMDXM over 41
+Ghoul2 models and 164 in R_BuildMD3 over 136 meshes. That is over half of the
+article and much the largest single thing left in the load.
+
+One part of it is already known and needs no counter: every R_CreateVBO and
+R_CreateIBO ends in vk_end_command_buffer, which submits and then blocks on
+vkQueueWaitIdle. The same run says "one-shot submits: 388, waited 86 ms, worst 5
+ms in R_CreateVBO" - so 86 of the 339 is the CPU standing still with the queue
+drained, once per buffer.
+
+That leaves about 250 ms of actual work, and there are two candidates with no
+reason yet to prefer either: the MikkTSpace tangent generation, which is called
+once per surface and does its own sorting and welding, and the attribute fill
+loops that walk every vertex several times with a strided write. These count
+them apart. The difference from the builder's own line is the temporary hunk
+allocations and the index copying.
+*/
+int64_t	tr_vboMikktNs;
+int		tr_vboMikktTris;
+int64_t	tr_vboCreateNs;
+int		tr_vboCreateCalls;
+int		tr_vboCreateKB;
+
 // A model registered between RE_Shutdown and R_Init must not build one of
 // these, and that is not tidiness - it is the four objects the validation layer
 // counts at vkDestroyDevice.
@@ -1024,6 +1051,7 @@ void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 			mdxmVertex_t *vertices = (mdxmVertex_t *)((byte *)surf + surf->ofsVerts);
 			mdxmVertexTexCoord_t *textureCoordinates = (mdxmVertexTexCoord_t *)(vertices + surf->numVerts);
 
+			const int64_t mikktStarted = Sys_Nanoseconds();
 			vk_mikkt_mdxm_generate(
 				surf->numTriangles,
 				vertices,
@@ -1031,6 +1059,8 @@ void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 				tangentsf + baseVertexes[n],
 				surf_indices
 			);
+			tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
+			tr_vboMikktTris += surf->numTriangles;
 
 			R_Hunk_FreeTempMemory( surf_indices );
 
@@ -1116,8 +1146,12 @@ void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 		if ( modelName == NULL )
 			modelName = mdxm->name;
 
+		const int64_t createStarted = Sys_Nanoseconds();
 		VBO_t *vbo = R_CreateVBO( modelName, data, dataSize );
 		IBO_t *ibo = R_CreateIBO( modelName, (byte *)indices, sizeof(uint32_t) * numTriangles * 3 );
+		tr_vboCreateNs += Sys_Nanoseconds() - createStarted;
+		tr_vboCreateCalls += 2;
+		tr_vboCreateKB += ( dataSize + (int)( sizeof(uint32_t) * numTriangles * 3 ) ) / 1024;
 
 		R_Hunk_FreeTempMemory( data );
 		R_Hunk_FreeTempMemory( tangentsf );
@@ -1240,6 +1274,7 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 	{
 		vec4_t *tangentsf = (vec4_t *)R_Hunk_AllocateTempMemory(sizeof(vec4_t) * surf->numVerts);
 
+		const int64_t mikktStarted = Sys_Nanoseconds();
 		vk_mikkt_mdv_generate(
 			surf->numIndexes / 3,
 			surf->verts,
@@ -1247,6 +1282,8 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 			surf->st,
 			surf->indexes
 		);
+		tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
+		tr_vboMikktTris += surf->numIndexes / 3;
 
 		for ( k = 0; k < surf->numIndexes; k++)
 		{
@@ -1283,8 +1320,12 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 
 	assert((byte *)attr.verts == (data + dataSize));
 
+	const int64_t createStarted = Sys_Nanoseconds();
 	VBO_t *vbo = R_CreateVBO( mod->name, data, dataSize );
 	IBO_t *ibo = R_CreateIBO( mod->name, (byte *)indices, sizeof(glIndex_t) * numIndexes );
+	tr_vboCreateNs += Sys_Nanoseconds() - createStarted;
+	tr_vboCreateCalls += 2;
+	tr_vboCreateKB += ( dataSize + (int)( sizeof(glIndex_t) * numIndexes ) ) / 1024;
 
 	R_Hunk_FreeTempMemory(data);
 	R_Hunk_FreeTempMemory(indices);

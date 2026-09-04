@@ -356,6 +356,11 @@ extern int		tr_glmLodSurfs;
 extern int64_t	tr_glmWeldNs;
 extern int64_t	tr_glmVboNs;
 extern int		tr_glmVboCalls;
+extern int64_t	tr_vboMikktNs;
+extern int		tr_vboMikktTris;
+extern int64_t	tr_vboCreateNs;
+extern int		tr_vboCreateCalls;
+extern int		tr_vboCreateKB;
 
 void R_ModelCostReport( void )
 {
@@ -444,6 +449,15 @@ void R_ModelCostReport( void )
 		"    %-8s %5i ms over %i call(s)\n", "glmvbo",
 		(int)( tr_glmVboNs / 1000000 ), tr_glmVboCalls );
 
+	// Both builders together, because the question - where does the vertex
+	// buffer time go - is the same one for md3 and for glm and the two answers
+	// would only ever be added up.
+	CL_RefPrintf( PRINT_ALL,
+		"  %-10s %i ms tangents over %i triangle(s), %i ms creating %i buffer(s), %i KB\n",
+		"buffers",
+		(int)( tr_vboMikktNs / 1000000 ), tr_vboMikktTris,
+		(int)( tr_vboCreateNs / 1000000 ), tr_vboCreateCalls, tr_vboCreateKB );
+
 	tr_modelFindAssetNs = 0;
 	tr_modelFindAssetCalls = 0;
 	tr_modelFindAssetSteps = 0;
@@ -484,6 +498,11 @@ void R_ModelCostReport( void )
 	tr_glmWeldNs = 0;
 	tr_glmVboNs = 0;
 	tr_glmVboCalls = 0;
+	tr_vboMikktNs = 0;
+	tr_vboMikktTris = 0;
+	tr_vboCreateNs = 0;
+	tr_vboCreateCalls = 0;
+	tr_vboCreateKB = 0;
 }
 
 qhandle_t CModelCacheManager::GetModelHandle( const char *fileName )
