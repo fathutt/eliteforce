@@ -27,10 +27,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // when the snapshot transitions like all the other entities
 
 // this line must stay at top so the whole PCH thing works...
-#include "cg_headers.h"
+// Shared gamecode: this file is compiled into BOTH games. See the note in
+// FX_ATSTMain.cpp about why the include below carries its directory, and
+// claude/DF3-ARC03-Rule.md for what "Academy wins" means and does not mean.
+#include "cgame/cg_local.h"
 
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 
 /*
 ==============

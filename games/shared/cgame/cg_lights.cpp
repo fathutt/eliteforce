@@ -20,7 +20,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_headers.h"
+// Shared gamecode: this file is compiled into BOTH games. See the note in
+// FX_ATSTMain.cpp about why the include below carries its directory, and
+// claude/DF3-ARC03-Rule.md for what "Academy wins" means and does not mean.
+#include "cgame/cg_local.h"
 
 typedef struct clightstyle_s {
 	int				length;
