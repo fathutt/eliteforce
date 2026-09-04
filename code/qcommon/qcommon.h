@@ -513,6 +513,47 @@ void	FS_FCloseFile( fileHandle_t f );
 
 long		FS_ReadFile( const char *qpath, void **buffer );
 
+/*
+A FILE READ SPLIT IN TWO, SO THAT THE HALF THAT COSTS CAN LEAVE THE MAIN THREAD.
+
+Measured 4 September on the card, one retail map: of the whole load, reading
+files out of the packs is 151 ms of inflate, 19 of disk and 17 of crc32. The
+inflate is the article, and it is the only part of a file read that is pure
+arithmetic over two buffers - it needs no search paths, no handle table and no
+globals of any kind.
+
+The search does need all of those. FS_FOpenFileRead walks fs_searchpaths, takes
+a handle out of fsh[], and hands out a zip handle that carries one position -
+none of which can be done from a worker.
+
+So: FS_LocateFile answers WHERE a file is, on the main thread, and touches
+nothing afterwards. FS_FetchLocated moves the bytes, from any thread, using a
+zip handle of that thread's own.
+
+FS_LocateFile may decline - it returns qfalse for anything it does not want to
+promise, including the fs_copyfiles paths and the two configuration files that
+are deliberately not read out of packs. A caller that is declined uses
+FS_ReadFile as before; this is an optimisation, not a replacement, and every
+caller keeps the slow path.
+
+A located file is only valid until the search paths change. fs_locateGeneration
+counts those, FS_FetchLocated refuses a location from an older one, and the
+per-thread zip handles are closed when a thread notices the count has moved.
+*/
+struct pack_s;
+
+typedef struct {
+	struct pack_s	*pack;			// NULL means the loose file below
+	unsigned long	pos;			// entry offset inside the pack
+	int				len;			// uncompressed length
+	int				generation;		// which set of search paths this belongs to
+	char			osPath[MAX_OSPATH];
+} jkxFileLoc_t;
+
+qboolean	FS_LocateFile( const char *qpath, jkxFileLoc_t *loc );
+int			FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len );
+void		FS_FetchThreadRelease( void );
+
 // Where the time in a file read goes - LOAD-01. Measured: 2810 of the 3542 ms
 // the renderer calls "decoding pictures" are inside FS_ReadFile. See the note
 // above it in files.cpp.

@@ -1457,7 +1457,7 @@ stage_tests_cxx() {
     cc -O1 -g -w -I "$ROOT/third_party/minizip/include" \
         -I "$ROOT/third_party/minizip/include/minizip" \
         -c "$ROOT/third_party/minizip/ioapi.c" -o "$out/ioapi.o" || return 1
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -pthread \
         -I "$ROOT/third_party/minizip/include" \
         -o "$out/pk3_share_test" \
         "$ROOT/tests/pk3_share_test.cpp" "$out/unzip.o" "$out/ioapi.o" -lz || return 1

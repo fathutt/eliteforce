@@ -2692,6 +2692,216 @@ void FS_ReadProfileReport( void )
 	fs_profBytes = 0;
 }
 
+/*
+==============================================================================
+
+A FILE READ SPLIT IN TWO - see the note above FS_LocateFile in qcommon.h.
+
+==============================================================================
+*/
+
+// Bumped whenever fs_searchpaths changes. A location from an older set names a
+// pack_t that may no longer exist, and a worker holding a zip handle on a pack
+// that has been freed is the same fault one step further along.
+static int	fs_locateGeneration = 1;
+
+static void FS_LocateInvalidate( void )
+{
+	fs_locateGeneration++;
+}
+
+qboolean FS_LocateFile( const char *qpath, jkxFileLoc_t *loc )
+{
+	searchpath_t	*search;
+	long			hash;
+
+	if ( !fs_searchpaths || !qpath || !qpath[0] || !loc ) {
+		return qfalse;
+	}
+
+	Com_Memset( loc, 0, sizeof( *loc ) );
+
+	if ( qpath[0] == '/' || qpath[0] == '\\' ) {
+		qpath++;
+	}
+
+	// The same three refusals FS_FOpenFileRead makes, and for the same reasons.
+	// Declining is always safe here: the caller falls back to FS_ReadFile.
+	if ( strstr( qpath, ".." ) || strstr( qpath, "::" ) ) {
+		return qfalse;
+	}
+	if ( com_fullyInitialized && strstr( qpath, "q3key" ) ) {
+		return qfalse;
+	}
+	if ( !Q_stricmp( qpath, "autoexec_sp.cfg" ) || !Q_stricmp( qpath, Q3CONFIG_NAME ) ) {
+		return qfalse;
+	}
+
+	// fs_copyfiles rewrites which copy of a file wins, from inside the search
+	// loop, by opening one and then preferring another. That is a decision this
+	// function cannot make without opening anything, so it declines instead.
+	if ( fs_copyfiles && fs_copyfiles->integer ) {
+		return qfalse;
+	}
+
+	for ( search = fs_searchpaths; search; search = search->next ) {
+		if ( search->pack ) {
+			pack_t			*pak = search->pack;
+			fileInPack_t	*pakFile;
+
+			hash = FS_HashFileName( qpath, pak->hashSize );
+			if ( !pak->hashTable[hash] ) {
+				continue;
+			}
+
+			for ( pakFile = pak->hashTable[hash]; pakFile; pakFile = pakFile->next ) {
+				if ( !FS_FilenameCompare( pakFile->name, qpath ) ) {
+					loc->pack = pak;
+					loc->pos = pakFile->pos;
+					loc->len = (int)pakFile->len;
+					loc->generation = fs_locateGeneration;
+					return qtrue;
+				}
+			}
+		} else if ( search->dir ) {
+			directory_t	*dir = search->dir;
+			char		*netpath;
+			FILE		*f;
+
+			if ( !FS_LooseMightHave( dir, qpath ) ) {
+				continue;
+			}
+
+			// The loose case has to open the file to know it is there, and then
+			// closes it again: the point of locating is that the WORKER opens
+			// its own. A loose read is 3 ms of a load against 151, so paying an
+			// open twice here buys the uniform interface cheaply.
+			f = FS_FOpenLoose( dir->path, dir->gamedir, qpath, &netpath );
+			if ( !f ) {
+				continue;
+			}
+
+			fseek( f, 0, SEEK_END );
+			loc->len = (int)ftell( f );
+			fclose( f );
+
+			Q_strncpyz( loc->osPath, netpath, sizeof( loc->osPath ) );
+			loc->pack = NULL;
+			loc->generation = fs_locateGeneration;
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+// One open zip handle per pack, per thread. unzOpen reads the end-of-directory
+// record and nothing else - minizip walks entries lazily - so this is a few
+// reads rather than a parse of ten thousand names, and it happens once per
+// thread per pack for the life of a set of search paths.
+#define FS_FETCH_ZIPS	16
+
+struct fetchZip_t {
+	const pack_t	*pack;
+	unzFile			handle;
+};
+
+static thread_local fetchZip_t	fs_fetchZips[FS_FETCH_ZIPS];
+static thread_local int			fs_fetchGeneration;
+
+void FS_FetchThreadRelease( void )
+{
+	int i;
+
+	for ( i = 0; i < FS_FETCH_ZIPS; i++ ) {
+		if ( fs_fetchZips[i].handle ) {
+			unzClose( fs_fetchZips[i].handle );
+		}
+		fs_fetchZips[i].handle = NULL;
+		fs_fetchZips[i].pack = NULL;
+	}
+	fs_fetchGeneration = 0;
+}
+
+static unzFile FS_FetchZipFor( const pack_t *pack, int generation )
+{
+	int i, spare = -1;
+
+	if ( fs_fetchGeneration != generation ) {
+		FS_FetchThreadRelease();
+		fs_fetchGeneration = generation;
+	}
+
+	for ( i = 0; i < FS_FETCH_ZIPS; i++ ) {
+		if ( fs_fetchZips[i].pack == pack ) {
+			return fs_fetchZips[i].handle;
+		}
+		if ( spare < 0 && fs_fetchZips[i].handle == NULL ) {
+			spare = i;
+		}
+	}
+
+	if ( spare < 0 ) {
+		// More packs than slots. Not an error and not silent: the caller falls
+		// back to the main-thread read, which is what it did before this existed.
+		return NULL;
+	}
+
+	fs_fetchZips[spare].handle = unzOpen( pack->pakFilename );
+	if ( !fs_fetchZips[spare].handle ) {
+		return NULL;
+	}
+	fs_fetchZips[spare].pack = pack;
+
+	return fs_fetchZips[spare].handle;
+}
+
+int FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len )
+{
+	if ( !loc || !dst || len <= 0 ) {
+		return -1;
+	}
+
+	// A location from a previous set of search paths names a pack_t that may
+	// have been freed. Refusing is the whole point of the counter.
+	if ( loc->generation != fs_locateGeneration ) {
+		return -1;
+	}
+
+	if ( loc->pack ) {
+		unzFile	uf = FS_FetchZipFor( loc->pack, loc->generation );
+		int		got;
+
+		if ( !uf ) {
+			return -1;
+		}
+		if ( unzSetOffset( uf, loc->pos ) != UNZ_OK ) {
+			return -1;
+		}
+		if ( unzOpenCurrentFile( uf ) != UNZ_OK ) {
+			return -1;
+		}
+
+		got = unzReadCurrentFile( uf, dst, (unsigned)len );
+		unzCloseCurrentFile( uf );
+
+		return got;
+	}
+
+	{
+		FILE	*f = fopen( loc->osPath, "rb" );
+		size_t	got;
+
+		if ( !f ) {
+			return -1;
+		}
+		got = fread( dst, 1, (size_t)len, f );
+		fclose( f );
+
+		return (int)got;
+	}
+}
+
 long FS_ReadFile( const char *qpath, void **buffer ) {
 	fileHandle_t	h;
 	byte*			buf;
@@ -3915,6 +4125,10 @@ void FS_Shutdown( qboolean keepModuleFiles ) {
 
 	// any FS_ calls will now be an error until reinitialized
 	fs_searchpaths = NULL;
+
+	// Every pack_t just stopped existing, and a located file names one. See
+	// FS_LocateFile.
+	FS_LocateInvalidate();
 
 	Cmd_RemoveCommand( "path" );
 	Cmd_RemoveCommand( "dir" );

@@ -50,6 +50,8 @@ Foundation.
 #include <cstring>
 #include <string>
 #include <vector>
+#include <atomic>
+#include <thread>
 
 // minizip in this tree is built against the engine's zone allocator. A test is
 // not the engine, so these stand in for it - see third_party/minizip/unzip.c.
@@ -364,6 +366,95 @@ void testOneHandleEach( const char *path,
 	unzClose( zb );
 }
 
+// LOAD-15: many threads, a handle each.
+//
+// Inflate is 151 ms of a 960 ms load and it is the only part of a file read
+// that is pure arithmetic over two buffers. Moving it onto the worker pool
+// rests on one property of minizip, and the property is worth a test rather
+// than a reading of the source: two unzFile handles on the same archive, in
+// different threads, share nothing that matters.
+//
+// They share the path and therefore the file on disk, and each has its own
+// FILE*, its own position and its own z_stream. If that is right, every thread
+// reads every entry correctly no matter how the reads interleave; if it is
+// wrong - a static somewhere, a shared allocator without a lock - this comes
+// back as corrupted bytes rather than as a crash, which is the failure mode
+// that would otherwise reach a player as a broken texture.
+//
+// The mutation is in the same function: one comparison is deliberately made
+// against the wrong entry, and the test requires it to FAIL. Without it, a
+// comparison that always said yes would look exactly like a passing test.
+void testManyThreads( const char *path,
+	const std::vector<unsigned char> &a, const std::vector<unsigned char> &b )
+{
+	const int			threadCount = 8;
+	const int			rounds = 12;
+	std::atomic<int>	wrong( 0 );
+	std::atomic<int>	opened( 0 );
+	std::vector<std::thread>	threads;
+
+	for ( int t = 0; t < threadCount; t++ ) {
+		threads.emplace_back( [&, t]() {
+			unzFile z = unzOpen( path );
+
+			if ( !z ) {
+				wrong++;
+				return;
+			}
+			opened++;
+
+			const unsigned long	posA = offsetOf( z, "a.dat" );
+			const unsigned long	posB = offsetOf( z, "b.dat" );
+
+			for ( int r = 0; r < rounds; r++ ) {
+				// Alternating which entry each thread starts with, so the
+				// threads are not all reading the same one at the same time.
+				const bool					wantA = ( ( t + r ) & 1 ) == 0;
+				const std::vector<unsigned char>	&want = wantA ? a : b;
+				std::vector<unsigned char>	got( want.size(), 0 );
+
+				unzSetOffset( z, wantA ? posA : posB );
+				unzOpenCurrentFile( z );
+
+				const int n = unzReadCurrentFile( z, got.data(), (unsigned)got.size() );
+
+				unzCloseCurrentFile( z );
+
+				if ( n != (int)want.size() || got != want ) {
+					wrong++;
+				}
+			}
+
+			unzClose( z );
+		} );
+	}
+
+	for ( auto &th : threads ) {
+		th.join();
+	}
+
+	check( opened == threadCount, "every thread opens its own handle on the archive" );
+	check( wrong == 0, "every thread reads every entry exactly, whatever the interleaving" );
+
+	// The mutation. If the comparison above cannot fail, neither can the test.
+	{
+		unzFile						z = unzOpen( path );
+		std::vector<unsigned char>	got( a.size(), 0 );
+
+		check( z != NULL, "the archive opens for the control" );
+		if ( z ) {
+			unzSetOffset( z, offsetOf( z, "a.dat" ) );
+			unzOpenCurrentFile( z );
+			unzReadCurrentFile( z, got.data(), (unsigned)got.size() );
+			unzCloseCurrentFile( z );
+			unzClose( z );
+
+			check( got != b,
+				"the control: the first entry does not read back as the second" );
+		}
+	}
+}
+
 }	// namespace
 
 
@@ -387,6 +478,7 @@ int main( int argc, char **argv )
 
 	testOneHandleForBoth( path, a, b );
 	testOneHandleEach( path, a, b );
+	testManyThreads( path, a, b );
 
 	remove( path );
 
