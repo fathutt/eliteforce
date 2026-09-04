@@ -2578,6 +2578,27 @@ Scans the combined text description of all the shader files for the given
 shader name. If found, it will return a valid shader, return NULL if not found.
 =====================
 */
+/*
+WHAT THE FALLBACK BELOW IS FOR, AND WHETHER IT IS FOR ANYTHING - SHD-16.
+
+A miss in shaderTextHashTable falls through to a LINEAR WALK OF EVERY MATERIAL
+DEFINITION IN EVERY .shader FILE, token by token, skipping each braced section
+in turn. Measured on the card: 252 ms of a 1550 ms load, over 2632 misses, which
+is 85 microseconds to answer "this name is not a material".
+
+The hash table is BUILT FROM THE SAME TEXT. So the walk can only find something
+the table did not have - which would mean the table is incomplete, not that the
+walk is useful. If it never finds anything, it is 252 ms spent proving a
+negative that was already proved.
+
+That is an argument, and an argument is not a measurement. So it is counted
+before it is touched: how many times the walk runs, and how many times it comes
+back with something the table did not have. The second number decides whether
+the walk stays.
+*/
+int	tr_shaderTextWalks;
+int	tr_shaderTextWalkFound;
+
 static const char *FindShaderInShaderText( const char *shadername ) {
 	char		*token;
 	const char	*p;
@@ -2601,6 +2622,8 @@ static const char *FindShaderInShaderText( const char *shadername ) {
 		return NULL;
 	}
 
+	tr_shaderTextWalks++;
+
 	// look for label
 	while (1) {
 		token = COM_ParseExt(&p, qtrue);
@@ -2609,6 +2632,12 @@ static const char *FindShaderInShaderText( const char *shadername ) {
 		}
 
 		if (!Q_stricmp(token, shadername)) {
+			// LOUD, because it means the hash table did not have something the
+			// text does, and the table is what everything else trusts.
+			tr_shaderTextWalkFound++;
+			CL_RefPrintf( PRINT_WARNING, "material \"%s\" was found by walking the "
+				"shader text and NOT by the hash table it was built from - SHD-16\n",
+				shadername );
 			return p;
 		}
 		else {
@@ -3798,6 +3827,14 @@ void R_ShaderCostReport( void )
 	}
 
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finding text", (int)( tr_shTextNs / 1000000 ) );
+
+	// AND HOW MUCH OF THAT WAS THE WALK THAT CANNOT FIND ANYTHING - SHD-16.
+	if ( tr_shaderTextWalks > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %-14s %i walk(s) of the whole text, %i of them found something\n",
+			"", tr_shaderTextWalks, tr_shaderTextWalkFound );
+		tr_shaderTextWalks = 0;
+		tr_shaderTextWalkFound = 0;
+	}
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "parsing",      (int)( tr_shParseNs / 1000000 ) );
 	CL_RefPrintf( PRINT_ALL, "  %-14s %5i ms\n", "finishing",    (int)( tr_shFinishNs / 1000000 ) );
 	CL_RefPrintf( PRINT_ALL, "    %-12s %5i ms\n", "stage setup",  (int)( tr_shSetupNs / 1000000 ) );
