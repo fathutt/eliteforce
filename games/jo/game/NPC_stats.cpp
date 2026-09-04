@@ -42,7 +42,15 @@ char	*TeamNames[TEAM_NUM_TEAMS] =
 };
 
 // this list was made using the model directories, this MUST be in the same order as the CLASS_ enum in teams.h
-char	*ClassNames[CLASS_NUM_CLASSES] =
+// ARC-06: no explicit size any more, and an assertion instead of a comment.
+//
+// teams.h says this array "MUST be in the same order as" class_t, and until now
+// that was all it said. An entry too MANY is a compile error already, because the
+// size was written out; an entry too FEW was silent - the tail filled with null
+// pointers and TranslateClassName walked into Q_stricmp( NULL, name ). The size
+// is dropped so the initialiser decides it, and the assertion below turns the
+// comment into something the compiler checks.
+char	*ClassNames[] =
 {
 	"",				// class none
 	"atst",
@@ -58,6 +66,9 @@ char	*ClassNames[CLASS_NUM_CLASSES] =
 	"gonk",
 	"gran",
 	"howler",
+	"rancor",
+	"sand_creature",
+	"wampa",
 	"imperial",
 	"impworker",
 	"interrogator",
@@ -88,14 +99,36 @@ char	*ClassNames[CLASS_NUM_CLASSES] =
 	"seeker",
 	"sentry",
 	"shadowtrooper",
+	"saboteur",
 	"stormtrooper",
 	"swamp",
 	"swamptrooper",
+	"noghri",
 	"tavion",
+	"alora",
 	"trandoshan",
 	"ugnaught",
+	"jawa",
 	"weequay",
+	"tusken",
+	"bobafett",
+	"rockettrooper",
+	"saber_droid",
+	"assassin_droid",
+	"hazard_trooper",
+	"player",
+	"vehicle",
 };
+
+// The names above are Academy's classes spelled the way this array spells the
+// ones Outcast already had - lower case, underscores. Nothing in Outcast's NPC
+// files names them, and nothing is expected to: they are here so that index and
+// enumerator stay the same number, which is the whole point of ARC-06.
+//
+// This is the assertion the comment in teams.h has been asking for since 2002.
+static_assert( sizeof( ClassNames ) / sizeof( ClassNames[0] ) == CLASS_NUM_CLASSES,
+	"ClassNames and class_t have drifted apart: TranslateClassName indexes one "
+	"by the other, so a missing entry is a null pointer handed to Q_stricmp" );
 
 
 /*
