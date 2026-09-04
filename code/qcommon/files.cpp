@@ -2451,6 +2451,60 @@ static void FS_ProfileMiss( const char *qpath, int64_t ns )
 	fs_profMissKind[other].ns += ns;
 }
 
+/*
+IS ANY OF THIS READ TWICE?
+
+Before making inflate faster, the question the project has now been paid for
+twice is whether the work needs doing at all. A load reads 101.8 MB out of the
+packs for one map. If a meaningful part of that is the same file arriving again,
+no decompressor is the answer.
+
+A ring of name hashes, cleared with the rest of the profile at the end of every
+load. It counts repeats and their bytes and nothing else - it is not a cache and
+must not become one by accident, which is why it stores hashes and not contents.
+Collisions overcount repeats, so a small number here means "no repeats" with
+certainty and a large one is worth confirming by name before believing.
+*/
+#define FS_SEEN_SIZE	8192
+static uint32_t	fs_profSeen[FS_SEEN_SIZE];
+static int		fs_profRepeats;
+static int64_t	fs_profRepeatBytes;
+
+static void FS_ProfileSeen( const char *qpath, long len )
+{
+	uint32_t	hash = 2166136261u;
+	const char	*p;
+	uint32_t	slot, probe;
+
+	for ( p = qpath; *p; p++ ) {
+		hash = ( hash ^ (uint32_t)(unsigned char)tolower( *p ) ) * 16777619u;
+	}
+
+	// Never zero: zero is the empty slot.
+	if ( hash == 0 ) {
+		hash = 1;
+	}
+
+	slot = hash & ( FS_SEEN_SIZE - 1 );
+
+	for ( probe = 0; probe < 64; probe++ ) {
+		const uint32_t at = ( slot + probe ) & ( FS_SEEN_SIZE - 1 );
+
+		if ( fs_profSeen[at] == 0 ) {
+			fs_profSeen[at] = hash;
+			return;
+		}
+		if ( fs_profSeen[at] == hash ) {
+			fs_profRepeats++;
+			fs_profRepeatBytes += len;
+			return;
+		}
+	}
+
+	// The ring is full along this run of probes. Not counted either way rather
+	// than counted wrongly.
+}
+
 void FS_ReadProfileReport( void )
 {
 	if ( fs_profFiles == 0 && fs_profMisses == 0 ) {
@@ -2466,6 +2520,10 @@ void FS_ReadProfileReport( void )
 	Com_Printf( "  %-10s %5i ms\n", "not found", (int)( fs_profMissNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "allocate", (int)( fs_profAllocNs / 1000000 ) );
 	Com_Printf( "  %-10s %5i ms\n", "read",     (int)( fs_profReadNs / 1000000 ) );
+	Com_Printf( "  %-10s %i file(s) read again, %i.%01i MB\n", "repeats",
+		fs_profRepeats,
+		(int)( fs_profRepeatBytes / 1048576 ),
+		(int)( ( ( fs_profRepeatBytes % 1048576 ) * 10 ) / 1048576 ) );
 	Com_Printf( "  %-10s %5i ms over %i.%01i MB in packs, %i ms over %i.%01i MB loose\n", "of which",
 		(int)( fs_profReadPackNs / 1000000 ),
 		(int)( fs_profReadPackBytes / 1048576 ),
@@ -2551,6 +2609,9 @@ void FS_ReadProfileReport( void )
 	fs_profPakWalks = 0;
 	fs_profPakSteps = 0;
 	fs_profAllocNs = 0;
+	Com_Memset( fs_profSeen, 0, sizeof( fs_profSeen ) );
+	fs_profRepeats = 0;
+	fs_profRepeatBytes = 0;
 	fs_profReadNs = 0;
 	fs_profReadPackNs = 0;
 	fs_profReadLooseNs = 0;
@@ -2636,6 +2697,8 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 	fs_profReadNs += Sys_Nanoseconds() - profMark;
 	profMark = Sys_Nanoseconds();
+
+	FS_ProfileSeen( qpath, len );
 
 	// guarantee that it will have a trailing 0 for string operations
 	buf[len] = 0;
