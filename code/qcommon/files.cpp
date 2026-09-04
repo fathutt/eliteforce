@@ -2470,6 +2470,45 @@ static uint32_t	fs_profSeen[FS_SEEN_SIZE];
 static int		fs_profRepeats;
 static int64_t	fs_profRepeatBytes;
 
+// And which ones. 279 files read again for 20.8 MB on t1_sour, and 31 files for
+// 15.1 MB on t1_rail - the second shape is the interesting one, because thirty
+// one names carrying fifteen megabytes means a handful of large files, not a
+// long tail. A number cannot say which, so the worst offenders are kept by name.
+#define FS_REPEAT_NAMES	16
+static char		fs_profRepeatName[FS_REPEAT_NAMES][MAX_QPATH];
+static int		fs_profRepeatCount[FS_REPEAT_NAMES];
+static int64_t	fs_profRepeatSize[FS_REPEAT_NAMES];
+
+static void FS_ProfileRepeatName( const char *qpath, long len )
+{
+	int	i, worst = 0;
+
+	for ( i = 0; i < FS_REPEAT_NAMES; i++ ) {
+		if ( fs_profRepeatName[i][0] == '\0' ) {
+			Q_strncpyz( fs_profRepeatName[i], qpath, sizeof( fs_profRepeatName[i] ) );
+			fs_profRepeatCount[i] = 1;
+			fs_profRepeatSize[i] = len;
+			return;
+		}
+		if ( !Q_stricmp( fs_profRepeatName[i], qpath ) ) {
+			fs_profRepeatCount[i]++;
+			fs_profRepeatSize[i] += len;
+			return;
+		}
+		if ( fs_profRepeatSize[i] < fs_profRepeatSize[worst] ) {
+			worst = i;
+		}
+	}
+
+	// Full: the smallest entry gives way, so what survives is the largest
+	// repeated reads rather than the first ones seen.
+	if ( fs_profRepeatSize[worst] < len ) {
+		Q_strncpyz( fs_profRepeatName[worst], qpath, sizeof( fs_profRepeatName[worst] ) );
+		fs_profRepeatCount[worst] = 1;
+		fs_profRepeatSize[worst] = len;
+	}
+}
+
 static void FS_ProfileSeen( const char *qpath, long len )
 {
 	uint32_t	hash = 2166136261u;
@@ -2497,6 +2536,7 @@ static void FS_ProfileSeen( const char *qpath, long len )
 		if ( fs_profSeen[at] == hash ) {
 			fs_profRepeats++;
 			fs_profRepeatBytes += len;
+			FS_ProfileRepeatName( qpath, len );
 			return;
 		}
 	}
@@ -2524,6 +2564,18 @@ void FS_ReadProfileReport( void )
 		fs_profRepeats,
 		(int)( fs_profRepeatBytes / 1048576 ),
 		(int)( ( ( fs_profRepeatBytes % 1048576 ) * 10 ) / 1048576 ) );
+	{
+		int i;
+
+		for ( i = 0; i < FS_REPEAT_NAMES; i++ ) {
+			if ( fs_profRepeatName[i][0] == '\0' ) {
+				continue;
+			}
+			Com_Printf( "    %5i KB over %i extra read(s)  %s\n",
+				(int)( fs_profRepeatSize[i] / 1024 ), fs_profRepeatCount[i],
+				fs_profRepeatName[i] );
+		}
+	}
 	Com_Printf( "  %-10s %5i ms over %i.%01i MB in packs, %i ms over %i.%01i MB loose\n", "of which",
 		(int)( fs_profReadPackNs / 1000000 ),
 		(int)( fs_profReadPackBytes / 1048576 ),
@@ -2610,6 +2662,9 @@ void FS_ReadProfileReport( void )
 	fs_profPakSteps = 0;
 	fs_profAllocNs = 0;
 	Com_Memset( fs_profSeen, 0, sizeof( fs_profSeen ) );
+	Com_Memset( fs_profRepeatName, 0, sizeof( fs_profRepeatName ) );
+	Com_Memset( fs_profRepeatCount, 0, sizeof( fs_profRepeatCount ) );
+	Com_Memset( fs_profRepeatSize, 0, sizeof( fs_profRepeatSize ) );
 	fs_profRepeats = 0;
 	fs_profRepeatBytes = 0;
 	fs_profReadNs = 0;
