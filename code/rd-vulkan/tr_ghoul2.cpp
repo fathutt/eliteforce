@@ -3874,7 +3874,42 @@ R_LoadMDXM - load a Ghoul 2 Mesh file
 =================
 */
 
+/*
+AND WHAT IS INSIDE R_LoadMDXM.
 
+The md3 loader was split three ways and the three parts add up to the whole of
+it, so there is nothing left to guess about md3. The .glm line is the last large
+number in the model report with no breakdown under it - 251 ms over 41 files -
+and 41 files is few enough that a per-file cost of six milliseconds has to be
+something structural rather than the sum of many small things.
+
+Five candidates, and no reason yet to believe any particular one:
+
+  cache      CModelCache->Allocate, which may copy the whole file.
+  gla        the skeleton. Registered by recursion from inside this function,
+             once per mesh, and the same skeleton is shared by many meshes -
+             so this should be almost all cache hits, and if it is not, that
+             is the answer.
+  surfaces   the surface hierarchy walk: byte swapping, lowercasing names,
+             and one R_FindShader per surface.
+  lods       the per-LOD, per-surface pass, plus the JO bone remap.
+  weld       MDX_WeldNormals.
+  vbo        R_BuildMDXM.
+
+The shader lookups are counted inside the surface walk as well as in it, the
+same way the md3 report does it, so the sub-line is a part of the line above
+rather than a sibling of it.
+*/
+int64_t	tr_glmCacheNs;
+int64_t	tr_glmAnimNs;
+int64_t	tr_glmSurfNs;
+int64_t	tr_glmShaderNs;
+int		tr_glmShaderCalls;
+int64_t	tr_glmLodNs;
+int		tr_glmLodSurfs;
+int64_t	tr_glmWeldNs;
+int64_t	tr_glmVboNs;
+int		tr_glmVboCalls;
 
 qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean &bAlreadyCached ) {
 	int					i,l, j;
@@ -3918,7 +3953,9 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 	mod->dataSize += size;
 
 	qboolean bAlreadyFound = qfalse;
+	const int64_t glmCacheStarted = Sys_Nanoseconds();
 	mdxm = (mdxmHeader_t*)CModelCache->Allocate(size, buffer, mod_name, &bAlreadyFound, TAG_MODEL_GLM);
+	tr_glmCacheNs += Sys_Nanoseconds() - glmCacheStarted;
 	mod->data.glm = (mdxmData_t *)R_Hunk_Alloc(sizeof (mdxmData_t), h_low);
 	mod->data.glm->header = mdxm;
 
@@ -3947,7 +3984,9 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 	}
 
 	// first up, go load in the animation file we need that has the skeletal animation info for this model
+	const int64_t glmAnimStarted = Sys_Nanoseconds();
 	mdxm->animIndex = RE_RegisterModel(va ("%s.gla",mdxm->animName));
+	tr_glmAnimNs += Sys_Nanoseconds() - glmAnimStarted;
 
 	if (!mdxm->animIndex)
 	{
@@ -4003,6 +4042,7 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 #ifdef Q3_BIG_ENDIAN
 	surfIndexes = (mdxmHierarchyOffsets_t *)((byte *)mdxm + sizeof(mdxmHeader_t));
 #endif
+	const int64_t glmSurfStarted = Sys_Nanoseconds();
  	for ( i = 0 ; i < mdxm->numSurfaces ; i++)
 	{
 		LL(surfInfo->flags);
@@ -4037,7 +4077,10 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 
 		shader_t	*sh;
 		// get the shader name
+		const int64_t glmShaderStarted = Sys_Nanoseconds();
 		sh = R_FindShader( surfInfo->shader, lightmapsNone, stylesDefault, qtrue );
+		tr_glmShaderNs += Sys_Nanoseconds() - glmShaderStarted;
+		tr_glmShaderCalls++;
 		// insert it in the surface list
 		//
 		// sh can be NULL, and this is where the first run on real hardware
@@ -4074,8 +4117,10 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 		// find the next surface
 		surfInfo = (mdxmSurfHierarchy_t *)( (byte *)surfInfo + (size_t)( &((mdxmSurfHierarchy_t *)0)->childIndexes[ surfInfo->numChildren ] ));
   	}
+	tr_glmSurfNs += Sys_Nanoseconds() - glmSurfStarted;
 
 	// swap all the LOD's	(we need to do the middle part of this even for intel, because of shader reg and err-check)
+	const int64_t glmLodStarted = Sys_Nanoseconds();
 	lod = (mdxmLOD_t *) ( (byte *)mdxm + mdxm->ofsLODs );
 	for ( l = 0 ; l < mdxm->numLODs ; l++)
 	{
@@ -4172,10 +4217,12 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 			}
 			// find the next surface
 			surf = (mdxmSurface_t *)( (byte *)surf + surf->ofsEnd );
+			tr_glmLodSurfs++;
 		}
 		// find the next LOD
 		lod = (mdxmLOD_t *)( (byte *)lod + lod->ofsEnd );
 	}
+	tr_glmLodNs += Sys_Nanoseconds() - glmLodStarted;
 
 	if ( remapFailures ) {
 		CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "R_LoadMDXM: %s has %i bone reference(s) "
@@ -4197,8 +4244,10 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 	// because that is what copies them onto the device.
 	if ( r_weldModelNormals->integer )
 	{
+		const int64_t glmWeldStarted = Sys_Nanoseconds();
 		const int welded = MDX_WeldNormals( (unsigned char *)mdxm, (size_t)size,
 			r_weldModelNormalsAngle->value );
+		tr_glmWeldNs += Sys_Nanoseconds() - glmWeldStarted;
 
 		// A refusal is worth a line. The offsets have already been walked twice
 		// by the time this runs, so the interesting case is not a broken file -
@@ -4231,7 +4280,12 @@ qboolean R_LoadMDXM( model_t *mod, void *buffer, const char *mod_name, qboolean 
 	}
 
 #ifdef USE_VBO_GHOUL2
-	R_BuildMDXM( mod, mdxm );
+	{
+		const int64_t glmVboStarted = Sys_Nanoseconds();
+		R_BuildMDXM( mod, mdxm );
+		tr_glmVboNs += Sys_Nanoseconds() - glmVboStarted;
+		tr_glmVboCalls++;
+	}
 #endif
 
 	return qtrue;

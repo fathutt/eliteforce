@@ -346,6 +346,16 @@ extern int64_t	tr_md3ShaderNs;
 extern int		tr_md3ShaderCalls;
 extern int64_t	tr_md3VboNs;
 extern int		tr_md3VboCalls;
+extern int64_t	tr_glmCacheNs;
+extern int64_t	tr_glmAnimNs;
+extern int64_t	tr_glmSurfNs;
+extern int64_t	tr_glmShaderNs;
+extern int		tr_glmShaderCalls;
+extern int64_t	tr_glmLodNs;
+extern int		tr_glmLodSurfs;
+extern int64_t	tr_glmWeldNs;
+extern int64_t	tr_glmVboNs;
+extern int		tr_glmVboCalls;
 
 void R_ModelCostReport( void )
 {
@@ -413,6 +423,27 @@ void R_ModelCostReport( void )
 		"    %-8s %5i ms over %i call(s)\n", "vbo",
 		(int)( tr_md3VboNs / 1000000 ), tr_md3VboCalls );
 
+	// And what is inside the .glm loader, on the same terms. "gla" here is the
+	// skeleton registration this loader does by recursion, so it is a part of
+	// the glm line above and it also appears in the gla line - the two are the
+	// same work seen from two sides, not two costs.
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms\n", "cache", (int)( tr_glmCacheNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms\n", "gla", (int)( tr_glmAnimNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms, of which shaders %i ms over %i call(s)\n", "surfaces",
+		(int)( tr_glmSurfNs / 1000000 ),
+		(int)( tr_glmShaderNs / 1000000 ), tr_glmShaderCalls );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms over %i surface(s)\n", "lods",
+		(int)( tr_glmLodNs / 1000000 ), tr_glmLodSurfs );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms\n", "welding", (int)( tr_glmWeldNs / 1000000 ) );
+	CL_RefPrintf( PRINT_ALL,
+		"    %-8s %5i ms over %i call(s)\n", "glmvbo",
+		(int)( tr_glmVboNs / 1000000 ), tr_glmVboCalls );
+
 	tr_modelFindAssetNs = 0;
 	tr_modelFindAssetCalls = 0;
 	tr_modelFindAssetSteps = 0;
@@ -443,6 +474,16 @@ void R_ModelCostReport( void )
 	tr_md3ShaderCalls = 0;
 	tr_md3VboNs = 0;
 	tr_md3VboCalls = 0;
+	tr_glmCacheNs = 0;
+	tr_glmAnimNs = 0;
+	tr_glmSurfNs = 0;
+	tr_glmShaderNs = 0;
+	tr_glmShaderCalls = 0;
+	tr_glmLodNs = 0;
+	tr_glmLodSurfs = 0;
+	tr_glmWeldNs = 0;
+	tr_glmVboNs = 0;
+	tr_glmVboCalls = 0;
 }
 
 qhandle_t CModelCacheManager::GetModelHandle( const char *fileName )
