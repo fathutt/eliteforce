@@ -37,7 +37,7 @@ void rocketThink( gentity_t *ent )
 //---------------------------------------------------------
 {
 	vec3_t newdir, targetdir,
-			wpUp={0,0,1}, right;
+			up={0,0,1}, right;
 	vec3_t	org;
 	float dot, dot2;
 
@@ -76,7 +76,7 @@ void rocketThink( gentity_t *ent )
 		if ( dot < 0.0f )
 		{
 			// Go in the direction opposite, start a 180.
-			CrossProduct( ent->movedir, wpUp, right );
+			CrossProduct( ent->movedir, up, right );
 			dot2 = DotProduct( targetdir, right );
 
 			if ( dot2 > 0 )
@@ -151,10 +151,10 @@ void WP_FireRocket( gentity_t *ent, qboolean alt_fire )
 		vel *= 0.5f;
 	}
 
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
-	gentity_t *missile = CreateMissile( start, wpFwd, vel, 10000, ent, alt_fire );
+	gentity_t *missile = CreateMissile( start, forwardVec, vel, 10000, ent, alt_fire );
 
 	missile->classname = "rocket_proj";
 	missile->s.weapon = WP_ROCKET_LAUNCHER;
@@ -227,7 +227,7 @@ void WP_FireRocket( gentity_t *ent, qboolean alt_fire )
 			}
 		}
 
-		VectorCopy( wpFwd, missile->movedir );
+		VectorCopy( forwardVec, missile->movedir );
 
 		missile->e_ThinkFunc = thinkF_rocketThink;
 		missile->random = 1.0f;

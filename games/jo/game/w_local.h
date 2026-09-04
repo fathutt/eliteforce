@@ -21,8 +21,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // Stuff from g_weapon.cpp
-extern vec3_t	wpFwd, wpVright, wpUp;
-extern vec3_t	wpMuzzle;
+extern vec3_t	forwardVec, vrightVec, up;
+extern vec3_t	muzzle;
 
 extern gentity_t *ent_list[MAX_GENTITIES];
 

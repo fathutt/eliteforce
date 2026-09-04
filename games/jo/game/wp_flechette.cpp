@@ -40,7 +40,7 @@ static void WP_FlechetteMainFire( gentity_t *ent )
 	gentity_t	*missile;
 	float		damage = weaponData[WP_FLECHETTE].damage, vel = FLECHETTE_VEL;
 
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
 	// If we aren't the player, we will cut the velocity and damage of the shots
@@ -58,7 +58,7 @@ static void WP_FlechetteMainFire( gentity_t *ent )
 
 	for ( int i = 0; i < FLECHETTE_SHOTS; i++ )
 	{
-		vectoangles( wpFwd, angs );
+		vectoangles( forwardVec, angs );
 
 		if ( i == 0 && ent->s.number == 0 )
 		{
@@ -176,7 +176,7 @@ void prox_mine_stick( gentity_t *self, gentity_t *other, trace_t *trace )
 static void WP_FlechetteProxMine( gentity_t *ent )
 //---------------------------------------------------------
 {
-	gentity_t	*missile = CreateMissile( wpMuzzle, wpFwd, FLECHETTE_MINE_VEL, 10000, ent, qtrue );
+	gentity_t	*missile = CreateMissile( muzzle, forwardVec, FLECHETTE_MINE_VEL, 10000, ent, qtrue );
 
 	missile->fxID = G_EffectIndex( "flechette/explosion" );
 
@@ -255,8 +255,8 @@ static void WP_FlechetteAltFire( gentity_t *self )
 {
 	vec3_t 	dir, fwd, start, angs;
 
-	vectoangles( wpFwd, angs );
-	VectorCopy( wpMuzzle, start );
+	vectoangles( forwardVec, angs );
+	VectorCopy( muzzle, start );
 
 	WP_TraceSetStart( self, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 

@@ -64,15 +64,15 @@ static void WP_DropDetPack( gentity_t *self, vec3_t start, vec3_t dir )
 //---------------------------------------------------------
 {
 	// Chucking a new one
-	AngleVectors( self->client->ps.viewangles, wpFwd, wpVright, wpUp );
-	CalcMuzzlePoint( self, wpFwd, wpVright, wpUp, wpMuzzle, 0 );
-	VectorNormalize( wpFwd );
-	VectorMA( wpMuzzle, -4, wpFwd, wpMuzzle );
+	AngleVectors( self->client->ps.viewangles, forwardVec, vrightVec, up );
+	CalcMuzzlePoint( self, forwardVec, vrightVec, up, muzzle, 0 );
+	VectorNormalize( forwardVec );
+	VectorMA( muzzle, -4, forwardVec, muzzle );
 
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( muzzle, start );
 	WP_TraceSetStart( self, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
-	gentity_t	*missile = CreateMissile( start, wpFwd, 300, 10000, self, qfalse );
+	gentity_t	*missile = CreateMissile( start, forwardVec, 300, 10000, self, qfalse );
 
 	missile->fxID = G_EffectIndex( "detpack/explosion" ); // if we set an explosion effect, explode death can use that instead
 
@@ -140,7 +140,7 @@ void WP_FireDetPack( gentity_t *ent, qboolean alt_fire )
 	}
 	else
 	{
-		WP_DropDetPack( ent, wpMuzzle, wpFwd );
+		WP_DropDetPack( ent, muzzle, forwardVec );
 
 		ent->client->ps.eFlags |= EF_PLANTED_CHARGE;
 	}

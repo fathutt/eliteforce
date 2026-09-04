@@ -273,8 +273,8 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 	vec3_t		dir, start;
 	float		damageScale = 1.0f;
 
-	VectorCopy( wpFwd, dir );
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( forwardVec, dir );
+	VectorCopy( muzzle, start );
 
 	bolt = G_Spawn();
 
@@ -408,7 +408,7 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 gentity_t *WP_DropThermal( gentity_t *ent )
 //---------------------------------------------------------
 {
-	AngleVectors( ent->client->ps.viewangles, wpFwd, wpVright, wpUp );
-	CalcEntitySpot( ent, SPOT_WEAPON, wpMuzzle );
+	AngleVectors( ent->client->ps.viewangles, forwardVec, vrightVec, up );
+	CalcEntitySpot( ent, SPOT_WEAPON, muzzle );
 	return (WP_FireThermalDetonator( ent, qfalse ));
 }

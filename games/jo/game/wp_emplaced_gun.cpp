@@ -36,7 +36,7 @@ void WP_EmplacedFire( gentity_t *ent )
 	float damage = weaponData[WP_EMPLACED_GUN].damage * ( ent->NPC ? 0.1f : 1.0f );
 	float vel = EMPLACED_VEL * ( ent->NPC ? 0.4f : 1.0f );
 
-	gentity_t	*missile = CreateMissile( wpMuzzle, wpFwd, vel, 10000, ent );
+	gentity_t	*missile = CreateMissile( muzzle, forwardVec, vel, 10000, ent );
 
 	missile->classname = "emplaced_proj";
 	missile->s.weapon = WP_EMPLACED_GUN;
@@ -52,6 +52,6 @@ void WP_EmplacedFire( gentity_t *ent )
 	VectorSet( missile->maxs, EMPLACED_SIZE, EMPLACED_SIZE, EMPLACED_SIZE );
 	VectorScale( missile->maxs, -1, missile->mins );
 
-	// alternate wpMuzzles
+	// alternate muzzles
 	ent->fxID = !ent->fxID;
 }

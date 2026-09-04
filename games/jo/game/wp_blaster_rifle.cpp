@@ -108,7 +108,7 @@ void WP_FireBlaster( gentity_t *ent, qboolean alt_fire )
 {
 	vec3_t	dir, angs;
 
-	vectoangles( wpFwd, angs );
+	vectoangles( forwardVec, angs );
 
 	if ( alt_fire )
 	{
@@ -138,5 +138,5 @@ void WP_FireBlaster( gentity_t *ent, qboolean alt_fire )
 	AngleVectors( angs, dir, NULL, NULL );
 
 	// FIXME: if temp_org does not have clear trace to inside the bbox, don't shoot!
-	WP_FireBlasterMissile( ent, wpMuzzle, dir, alt_fire );
+	WP_FireBlasterMissile( ent, muzzle, dir, alt_fire );
 }

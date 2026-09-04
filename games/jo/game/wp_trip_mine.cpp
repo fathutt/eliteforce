@@ -294,7 +294,7 @@ void WP_PlaceLaserTrap( gentity_t *ent, qboolean alt_fire )
 	if ( laserTrap )
 	{
 		// now make the new one
-		VectorCopy( wpMuzzle, start );
+		VectorCopy( muzzle, start );
 		WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
 		CreateLaserTrap( laserTrap, start, ent );
@@ -304,7 +304,7 @@ void WP_PlaceLaserTrap( gentity_t *ent, qboolean alt_fire )
 
 		laserTrap->s.eFlags |= EF_MISSILE_STICK;
 		laserTrap->s.pos.trType = TR_GRAVITY;
-		VectorScale( wpFwd, LT_VELOCITY, laserTrap->s.pos.trDelta );
+		VectorScale( forwardVec, LT_VELOCITY, laserTrap->s.pos.trDelta );
 
 		if ( alt_fire )
 		{

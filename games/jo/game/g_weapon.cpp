@@ -32,8 +32,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "w_local.h"
 
-vec3_t	wpFwd, wpVright, wpUp;
-vec3_t	wpMuzzle;
+vec3_t	forwardVec, vrightVec, up;
+vec3_t	muzzle;
 
 gentity_t *ent_list[MAX_GENTITIES];
 
@@ -62,7 +62,7 @@ void WP_TraceSetStart( const gentity_t *ent, vec3_t start, const vec3_t mins, co
 	}
 
 	VectorCopy( ent->currentOrigin, newstart );
-	newstart[2] = start[2]; // force newstart to be on the same plane as the wpMuzzle ( start )
+	newstart[2] = start[2]; // force newstart to be on the same plane as the muzzle ( start )
 
 	gi.trace( &tr, newstart, entMins, entMaxs, start, ent->s.number, MASK_SOLID|CONTENTS_SHOTCLIP, G2_NOCOLLIDE, 0 );
 
@@ -133,7 +133,7 @@ void WP_Explode( gentity_t *self )
 //-----------------------------------------------------------------------------
 {
 	gentity_t	*attacker = self;
-	vec3_t		wpFwd;
+	vec3_t		forwardVec;
 
 	// stop chain reaction runaway loops
 	self->takedamage = qfalse;
@@ -141,11 +141,11 @@ void WP_Explode( gentity_t *self )
 	self->s.loopSound = 0;
 
 //	VectorCopy( self->currentOrigin, self->s.pos.trBase );
-	AngleVectors( self->s.angles, wpFwd, NULL, NULL );
+	AngleVectors( self->s.angles, forwardVec, NULL, NULL );
 
 	if ( self->fxID > 0 )
 	{
-		G_PlayEffect( self->fxID, self->currentOrigin, wpFwd );
+		G_PlayEffect( self->fxID, self->currentOrigin, forwardVec );
 	}
 
 	if ( self->owner )
@@ -360,7 +360,7 @@ qboolean LogAccuracyHit( gentity_t *target, gentity_t *attacker ) {
 }
 
 //---------------------------------------------------------
-void CalcMuzzlePoint( gentity_t *const ent, vec3_t wpFwd, vec3_t right, vec3_t wpUp, vec3_t muzzlePoint, float lead_in )
+void CalcMuzzlePoint( gentity_t *const ent, vec3_t forwardVec, vec3_t right, vec3_t up, vec3_t muzzlePoint, float lead_in )
 //---------------------------------------------------------
 {
 	vec3_t		org;
@@ -386,8 +386,8 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t wpFwd, vec3_t right, vec3_t w
 		ViewHeightFix(ent);
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
 		muzzlePoint[2] -= 16;
-		VectorMA( muzzlePoint, 28, wpFwd, muzzlePoint );
-		VectorMA( muzzlePoint, 6, wpVright, muzzlePoint );
+		VectorMA( muzzlePoint, 28, forwardVec, muzzlePoint );
+		VectorMA( muzzlePoint, 6, vrightVec, muzzlePoint );
 		break;
 
 	case WP_ROCKET_LAUNCHER:
@@ -402,11 +402,11 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t wpFwd, vec3_t right, vec3_t w
 		muzzlePoint[2] += ent->client->ps.viewheight;//By eyes
 		muzzlePoint[2] -= 1;
 		if ( ent->s.number == 0 )
-			VectorMA( muzzlePoint, 12, wpFwd, muzzlePoint ); // player, don't set this any lower otherwise the projectile will impact immediately when your back is to a wall
+			VectorMA( muzzlePoint, 12, forwardVec, muzzlePoint ); // player, don't set this any lower otherwise the projectile will impact immediately when your back is to a wall
 		else
-			VectorMA( muzzlePoint, 2, wpFwd, muzzlePoint ); // NPC, don't set too far wpFwd otherwise the projectile can go through doors
+			VectorMA( muzzlePoint, 2, forwardVec, muzzlePoint ); // NPC, don't set too far forwardVec otherwise the projectile can go through doors
 
-		VectorMA( muzzlePoint, 1, wpVright, muzzlePoint );
+		VectorMA( muzzlePoint, 1, vrightVec, muzzlePoint );
 		break;
 
 	case WP_SABER:
@@ -415,14 +415,14 @@ void CalcMuzzlePoint( gentity_t *const ent, vec3_t wpFwd, vec3_t right, vec3_t w
 			ent->client->ps.torsoAnim == BOTH_ATTACK2))//Sniper pose
 		{
 			ViewHeightFix(ent);
-			wpMuzzle[2] += ent->client->ps.viewheight;//By eyes
+			muzzle[2] += ent->client->ps.viewheight;//By eyes
 		}
 		else
 		{
 			muzzlePoint[2] += 16;
 		}
-		VectorMA( muzzlePoint, 8, wpFwd, muzzlePoint );
-		VectorMA( muzzlePoint, 16, wpVright, muzzlePoint );
+		VectorMA( muzzlePoint, 8, forwardVec, muzzlePoint );
+		VectorMA( muzzlePoint, 16, vrightVec, muzzlePoint );
 		break;
 
 	case WP_BOT_LASER:
@@ -478,7 +478,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		if ( ent->NPC )
 		{
 			//snipers must use the angles they actually did their shot trace with
-			AngleVectors( ent->lastAngles, wpFwd, wpVright, wpUp );
+			AngleVectors( ent->lastAngles, forwardVec, vrightVec, up );
 		}
 	}
 	else if ( ent->s.weapon == WP_ATST_SIDE || ent->s.weapon == WP_ATST_MAIN )
@@ -537,12 +537,12 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, ent->client->renderInfo.muzzleDir );
 			ent->client->renderInfo.mPCalcTime = level.time;
 
-			AngleVectors( ent->client->ps.viewangles, wpFwd, wpVright, wpUp );
-			//CalcMuzzlePoint( ent, wpFwd, vright, wpUp, wpMuzzle, 0 );
+			AngleVectors( ent->client->ps.viewangles, forwardVec, vrightVec, up );
+			//CalcMuzzlePoint( ent, forwardVec, vright, up, muzzle, 0 );
 		}
 		else if ( !ent->enemy )
 		{//an NPC with no enemy to auto-aim at
-			VectorCopy( ent->client->renderInfo.muzzleDir, wpFwd );
+			VectorCopy( ent->client->renderInfo.muzzleDir, forwardVec );
 		}
 		else
 		{//NPC, auto-aim at enemy
@@ -551,7 +551,7 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 			VectorSubtract (enemy_org1, muzzle1, delta1);
 
 			vectoangles ( delta1, angleToEnemy1 );
-			AngleVectors (angleToEnemy1, wpFwd, wpVright, wpUp);
+			AngleVectors (angleToEnemy1, forwardVec, vrightVec, up);
 		}
 	}
 	else if ( ent->s.weapon == WP_BOT_LASER && ent->enemy )
@@ -565,15 +565,15 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 		VectorSubtract (enemy_org1, muzzle1, delta1);
 
 		vectoangles ( delta1, angleToEnemy1 );
-		AngleVectors (angleToEnemy1, wpFwd, wpVright, wpUp);
+		AngleVectors (angleToEnemy1, forwardVec, vrightVec, up);
 	}
 	else
 	{
-		AngleVectors( ent->client->ps.viewangles, wpFwd, wpVright, wpUp );
+		AngleVectors( ent->client->ps.viewangles, forwardVec, vrightVec, up );
 	}
 
 	ent->alt_fire = alt_fire;
-	CalcMuzzlePoint ( ent, wpFwd, wpVright, wpUp, wpMuzzle , 0);
+	CalcMuzzlePoint ( ent, forwardVec, vrightVec, up, muzzle , 0);
 
 	// The player's shot goes where the crosshair is, not parallel to it.
 	//
@@ -600,13 +600,13 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	{
 		vec3_t	toAim;
 
-		VectorSubtract( cg_crosshairAimPoint, wpMuzzle, toAim );
+		VectorSubtract( cg_crosshairAimPoint, muzzle, toAim );
 
-		if ( DotProduct( toAim, wpFwd ) > 64.0f )
+		if ( DotProduct( toAim, forwardVec ) > 64.0f )
 		{
 			VectorNormalize( toAim );
-			VectorCopy( toAim, wpFwd );
-			MakeNormalVectors( wpFwd, wpVright, wpUp );
+			VectorCopy( toAim, forwardVec );
+			MakeNormalVectors( forwardVec, vrightVec, up );
 		}
 	}
 
@@ -748,8 +748,8 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	// We should probably just use this as a default behavior, in special cases, just set alert to false.
 	if ( ent->s.number == 0 && alert > 0 )
 	{
-		AddSoundEvent( ent, wpMuzzle, alert, AEL_DISCOVERED );
-		AddSightEvent( ent, wpMuzzle, alert*2, AEL_DISCOVERED, 20 );
+		AddSoundEvent( ent, muzzle, alert, AEL_DISCOVERED );
+		AddSightEvent( ent, muzzle, alert*2, AEL_DISCOVERED, 20 );
 	}
 }
 

@@ -39,7 +39,7 @@ static void WP_RepeaterMainFire( gentity_t *ent, vec3_t dir )
 	vec3_t	start;
 	int		damage	= weaponData[WP_REPEATER].damage;
 
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
 	gentity_t *missile = CreateMissile( start, dir, REPEATER_VELOCITY, 10000, ent );
@@ -88,7 +88,7 @@ static void WP_RepeaterAltFire( gentity_t *ent )
 	int		damage	= weaponData[WP_REPEATER].altDamage;
 	gentity_t *missile = NULL;
 
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
 	if ( ent->client && ent->client->NPC_class == CLASS_GALAKMECH )
@@ -97,7 +97,7 @@ static void WP_RepeaterAltFire( gentity_t *ent )
 	}
 	else
 	{
-		missile = CreateMissile( start, wpFwd, REPEATER_ALT_VELOCITY, 10000, ent, qtrue );
+		missile = CreateMissile( start, forwardVec, REPEATER_ALT_VELOCITY, 10000, ent, qtrue );
 	}
 
 	missile->classname = "repeater_alt_proj";
@@ -151,7 +151,7 @@ void WP_FireRepeater( gentity_t *ent, qboolean alt_fire )
 {
 	vec3_t	dir, angs;
 
-	vectoangles( wpFwd, angs );
+	vectoangles( forwardVec, angs );
 
 	if ( alt_fire )
 	{

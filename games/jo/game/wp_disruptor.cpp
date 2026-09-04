@@ -81,7 +81,7 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 		}
 	}
 
-	VectorCopy( wpMuzzle, start );
+	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );
 
 //	if ( ent->client && ent->client->ps.powerups[PW_WEAPON_OVERCHARGE] > 0 && ent->client->ps.powerups[PW_WEAPON_OVERCHARGE] > cg.time )
@@ -90,7 +90,7 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 //		damage *= 2;
 //	}
 
-	VectorMA( start, shotRange, wpFwd, end );
+	VectorMA( start, shotRange, forwardVec, end );
 
 	int ignore = ent->s.number;
 	int traces = 0;
@@ -121,7 +121,7 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 	// always render a shot beam, doing this the old way because I don't much feel like overriding the effect.
 	tent = G_TempEntity( tr.endpos, EV_DISRUPTOR_MAIN_SHOT );
 	tent->svFlags |= SVF_BROADCAST;
-	VectorCopy( wpMuzzle, tent->s.origin2 );
+	VectorCopy( muzzle, tent->s.origin2 );
 
 	if ( render_impact )
 	{
@@ -138,11 +138,11 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 			int hitLoc = G_GetHitLocFromTrace( &tr, MOD_DISRUPTOR );
 			if ( traceEnt && traceEnt->client && traceEnt->client->NPC_class == CLASS_GALAKMECH )
 			{//hehe
-				G_Damage( traceEnt, ent, ent, wpFwd, tr.endpos, 3, DAMAGE_DEATH_KNOCKBACK, MOD_DISRUPTOR, hitLoc );
+				G_Damage( traceEnt, ent, ent, forwardVec, tr.endpos, 3, DAMAGE_DEATH_KNOCKBACK, MOD_DISRUPTOR, hitLoc );
 			}
 			else
 			{
-				G_Damage( traceEnt, ent, ent, wpFwd, tr.endpos, damage, DAMAGE_DEATH_KNOCKBACK, MOD_DISRUPTOR, hitLoc );
+				G_Damage( traceEnt, ent, ent, forwardVec, tr.endpos, damage, DAMAGE_DEATH_KNOCKBACK, MOD_DISRUPTOR, hitLoc );
 			}
 		}
 		else
@@ -156,10 +156,10 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 	for ( dist = 0; dist < shotDist; dist += 64 )
 	{
 		//FIXME: on a really long shot, this could make a LOT of alerts in one frame...
-		VectorMA( start, dist, wpFwd, spot );
+		VectorMA( start, dist, forwardVec, spot );
 		AddSightEvent( ent, spot, 256, AEL_DISCOVERED, 50 );
 	}
-	VectorMA( start, shotDist-4, wpFwd, spot );
+	VectorMA( start, shotDist-4, forwardVec, spot );
 	AddSightEvent( ent, spot, 256, AEL_DISCOVERED, 50 );
 }
 
@@ -176,7 +176,7 @@ void WP_DisruptorAltFire( gentity_t *ent )
 	float		dist, shotDist, shotRange = 8192;
 	qboolean	hitDodged = qfalse, fullCharge = qfalse;
 
-	VectorCopy( wpMuzzle, muzzle2 ); // making a backup copy
+	VectorCopy( muzzle, muzzle2 ); // making a backup copy
 
 	// The trace start will originate at the eye so we can ensure that it hits the crosshair.
 	if ( ent->NPC )
@@ -194,14 +194,14 @@ void WP_DisruptorAltFire( gentity_t *ent )
 			damage = DISRUPTOR_NPC_ALT_DAMAGE_HARD;
 			break;
 		}
-		VectorCopy( wpMuzzle, start );
+		VectorCopy( muzzle, start );
 
 		fullCharge = qtrue;
 	}
 	else
 	{
 		VectorCopy( ent->client->renderInfo.eyePoint, start );
-		AngleVectors( ent->client->renderInfo.eyeAngles, wpFwd, NULL, NULL );
+		AngleVectors( ent->client->renderInfo.eyeAngles, forwardVec, NULL, NULL );
 
 		// don't let NPC's do charging
 		int count = ( level.time - ent->client->ps.weaponChargeTime - 50 ) / DISRUPTOR_CHARGE_UNIT;
@@ -240,7 +240,7 @@ void WP_DisruptorAltFire( gentity_t *ent )
 
 	for ( int i = 0; i < traces; i++ )
 	{
-		VectorMA( start, shotRange, wpFwd, end );
+		VectorMA( start, shotRange, forwardVec, end );
 
 		//NOTE: if you want to be able to hit guys in emplaced guns, use "G2_COLLIDE, 10" instead of "G2_RETURNONHIT, 0"
 		//alternately, if you end up hitting an emplaced_gun that has a sitter, just redo this one trace with the "G2_COLLIDE, 10" to see if we it the sitter
@@ -302,10 +302,10 @@ void WP_DisruptorAltFire( gentity_t *ent )
 					int hitLoc = G_GetHitLocFromTrace( &tr, MOD_DISRUPTOR );
 					if ( traceEnt && traceEnt->client && traceEnt->client->NPC_class == CLASS_GALAKMECH )
 					{//hehe
-						G_Damage( traceEnt, ent, ent, wpFwd, tr.endpos, 10, DAMAGE_NO_KNOCKBACK|DAMAGE_NO_HIT_LOC, fullCharge ? MOD_SNIPER : MOD_DISRUPTOR, hitLoc );
+						G_Damage( traceEnt, ent, ent, forwardVec, tr.endpos, 10, DAMAGE_NO_KNOCKBACK|DAMAGE_NO_HIT_LOC, fullCharge ? MOD_SNIPER : MOD_DISRUPTOR, hitLoc );
 						break;
 					}
-					G_Damage( traceEnt, ent, ent, wpFwd, tr.endpos, damage, DAMAGE_NO_KNOCKBACK|DAMAGE_NO_HIT_LOC, fullCharge ? MOD_SNIPER : MOD_DISRUPTOR, hitLoc );
+					G_Damage( traceEnt, ent, ent, forwardVec, tr.endpos, damage, DAMAGE_NO_KNOCKBACK|DAMAGE_NO_HIT_LOC, fullCharge ? MOD_SNIPER : MOD_DISRUPTOR, hitLoc );
 				}
 				else
 				{
@@ -329,7 +329,7 @@ void WP_DisruptorAltFire( gentity_t *ent )
 	}
 
 	// now go along the trail and make sight events
-	VectorSubtract( tr.endpos, wpMuzzle, dir );
+	VectorSubtract( tr.endpos, muzzle, dir );
 
 	shotDist = VectorNormalize( dir );
 
@@ -337,11 +337,11 @@ void WP_DisruptorAltFire( gentity_t *ent )
 	for ( dist = 0; dist < shotDist; dist += 64 )
 	{
 		//FIXME: on a really long shot, this could make a LOT of alerts in one frame...
-		VectorMA( wpMuzzle, dist, dir, spot );
+		VectorMA( muzzle, dist, dir, spot );
 		AddSightEvent( ent, spot, 256, AEL_DISCOVERED, 50 );
 	}
 	//FIXME: spawn a temp ent that continuously spawns sight alerts here?  And 1 sound alert to draw their attention?
-	VectorMA( start, shotDist-4, wpFwd, spot );
+	VectorMA( start, shotDist-4, forwardVec, spot );
 	AddSightEvent( ent, spot, 256, AEL_DISCOVERED, 50 );
 }
 
@@ -358,5 +358,5 @@ void WP_FireDisruptor( gentity_t *ent, qboolean alt_fire )
 		WP_DisruptorMainFire( ent );
 	}
 
-	G_PlayEffect( G_EffectIndex( "disruptor/line_cap" ), wpMuzzle, wpFwd );
+	G_PlayEffect( G_EffectIndex( "disruptor/line_cap" ), muzzle, forwardVec );
 }
