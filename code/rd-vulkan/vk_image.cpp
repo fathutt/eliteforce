@@ -1109,6 +1109,16 @@ void R_ImageUploadCostReport( void )
 	R_UploadCostLine( "colorshift", tr_upColorShiftNs );
 	R_UploadCostLine( "mipmap", tr_upMipNs );
 	R_UploadCostLine( "lightscale", tr_upLightNs );
+
+	// AND HOW OFTEN IT HAD NOTHING TO DO - JOB-04. A pass that is skipped every
+	// time is a pass whose cost was ninety-seven milliseconds of a load and is
+	// now nought; a pass that is never skipped means r_intensity is not one and
+	// the line above is real work.
+	if ( s_intensitySkipped > 0 ) {
+		CL_RefPrintf( PRINT_ALL, "  %-12s %i skipped, the intensity table is the identity\n",
+			"lightscale", s_intensitySkipped );
+		s_intensitySkipped = 0;
+	}
 	R_UploadCostLine( "compress", tr_upCompressNs );
 	R_UploadCostLine( "copy out", tr_upCopyNs );
 

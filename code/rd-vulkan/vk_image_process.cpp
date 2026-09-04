@@ -93,6 +93,8 @@ void R_SetColorMappings( void)
         Cvar_Set("r_gamma", "3.0");
     }
 
+    s_intensityIdentity = qtrue;
+
     for (i = 0; i < ARRAY_LEN(s_intensitytable); i++)
     {
         j = i * r_intensity->value;
@@ -100,6 +102,14 @@ void R_SetColorMappings( void)
             j = 255;
         }
         s_intensitytable[i] = j;
+
+        // AND WHETHER IT IS THE IDENTITY, which today it always is - see the
+        // note over R_LightScaleTexture. Worked out here, where the table is
+        // built, rather than assumed there: r_intensity is a cvar and this
+        // function runs again when it changes.
+        if ( s_intensitytable[i] != (unsigned char)i ) {
+            s_intensityIdentity = qfalse;
+        }
     }
 
     // An IDENTITY ramp, and it is not a leftover. The gamma correction is in
@@ -109,6 +119,10 @@ void R_SetColorMappings( void)
     if (glConfig.deviceSupportsGamma)
         WIN_SetGamma(&glConfig, s_gammatable_linear, s_gammatable_linear, s_gammatable_linear);
 }
+
+// Is s_intensitytable its own index everywhere - JOB-04. See R_LightScaleTexture.
+qboolean	s_intensityIdentity = qtrue;
+int			s_intensitySkipped;
 
 /*
 ================
@@ -136,6 +150,28 @@ void R_LightScaleTexture( byte *in, int inwidth, int inheight )
 
     if (in == NULL)
         return;
+
+    /*
+    AND WHEN THE TABLE IS THE IDENTITY THERE IS NOTHING TO DO - JOB-04.
+
+    The note above already said this pass does nothing today: r_intensity
+    defaults to one and is clamped so it cannot go below, so every entry of the
+    table is its own index. What the note did not say is what doing nothing
+    COSTS. Measured on the card, a t1_sour load: "image prepare: 714 picture(s),
+    198 ms" of which "lightscale 97 ms" - 116.8 million texels read and written
+    back unchanged, three bytes at a time, for six per cent of a 1630 ms load.
+
+    It was found while looking for something to move onto worker threads, which
+    is the cheaper lesson: ask whether the work is needed before asking how to
+    make it faster.
+
+    The flag is computed where the table is built, so a player who sets
+    r_intensity above one gets the pass back on the next R_SetColorMappings.
+    */
+    if ( s_intensityIdentity ) {
+        s_intensitySkipped++;
+        return;
+    }
 
     p = (byte*)in;
     c = inwidth * inheight;
