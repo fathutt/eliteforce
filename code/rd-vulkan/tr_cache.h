@@ -78,6 +78,14 @@ public:
 	*/
 	void		*Allocate( int iSize, void *pvDiskBuffer, const char *psModelFileName, qboolean *bAlreadyFound, memtag_t eTag );
 	void		DeleteAll( void );
+
+	// The handle table only. tr.models is reset every map load - twice, once for
+	// the server's registration pass and once for the client's - and these are
+	// indices into it, so they have to go with it. The FILE cache must not: it
+	// is what stops the same .glm being inflated again on the second pass, and
+	// throwing it away with the handles is why _humanoid.gla was read twice for
+	// 11.5 MB on every load. See the note on DeleteAll.
+	void			DeleteAllModelHandles( void );
 	void		DumpNonPure();
 
 private:

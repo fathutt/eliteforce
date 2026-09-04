@@ -1399,7 +1399,28 @@ void R_ModelInit( void )
 	// leave a space for NULL model
 	tr.numModels = 0;
 
-	CModelCache->DeleteAll();
+	// The handles, not the files. This said DeleteAll, and DeleteAll empties the
+	// disk cache as well - which is reached twice per map load, once through
+	// R_SVModelInit for the server's registration pass and once through R_Init
+	// for the client's. Measured 4 September on t1_sour: "cache drop emptied 3
+	// time(s), 26 entr(ies) dropped, 18.0 MB", and against it "repeats 279
+	// file(s) read again, 20.8 MB" with models/players/_humanoid/_humanoid.gla,
+	// 11.5 MB, among them. Every repeated file was read exactly twice, which is
+	// the shape of one wipe standing between two passes.
+	//
+	// The handle table does have to go: these are indices into tr.models and
+	// tr.models has just been reset. The disk images do not - nothing in them
+	// points into the hunk, they are R_Z_Malloc'd under their own tags, and the
+	// machinery for reusing one across a wipe is already written and already
+	// called: the loaders record their shader lookups through StoreShaderRequest
+	// and replay them through AllocateShaders exactly when the cache answers.
+	// That path reported zero replays until now, because the cache was never
+	// allowed to answer.
+	//
+	// Lifetime is not lost with it. C_LevelLoadEnd calls LevelLoadEnd(qfalse),
+	// which drops every entry not used on the current level, so the cache is
+	// bounded by one map's models the way it was designed to be.
+	CModelCache->DeleteAllModelHandles();
 
 	mod = R_AllocModel();
 	mod->type = MOD_BAD;

@@ -277,6 +277,11 @@ int		tr_modelCacheDrops;
 int		tr_modelCacheDropped;
 int64_t	tr_modelCacheDroppedBytes;
 
+void CModelCacheManager::DeleteAllModelHandles( void )
+{
+	AssetCache().swap(assets);
+}
+
 void CModelCacheManager::DeleteAll( void )
 {
 	tr_modelCacheDrops++;
