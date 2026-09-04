@@ -11,7 +11,7 @@
 #
 # This is not MSVC and does not pretend to be. What it compiles is those
 # branches, against real Windows headers, and it links them into a real
-# jkx.exe. What is left for the remote job is what is genuinely
+# df3.exe. What is left for the remote job is what is genuinely
 # MSVC-specific: its own dialect quirks and its own linker. That is a much
 # smaller thing to be unable to check.
 #
@@ -25,7 +25,7 @@
 #   apt install g++-mingw-w64-x86-64
 #   the SDL2 MinGW development package, extracted somewhere:
 #     https://github.com/libsdl-org/SDL/releases -> SDL2-devel-<ver>-mingw.tar.gz
-#   and JKX_MINGW_SDL2 pointing at its x86_64-w64-mingw32 directory.
+#   and DF3_MINGW_SDL2 pointing at its x86_64-w64-mingw32 directory.
 #
 # Usage:
 #   tools/ci/win_cross.sh [build dir]
@@ -33,7 +33,7 @@
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
-BUILD="${1:-${JKX_LOCAL_BUILD_ROOT:-/tmp/jkx-local}/win}"
+BUILD="${1:-${DF3_LOCAL_BUILD_ROOT:-/tmp/df3-local}/win}"
 
 if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
     echo "  SKIPPED: no MinGW-w64. The Windows code paths are unchecked here and"
@@ -42,7 +42,7 @@ if ! command -v x86_64-w64-mingw32-g++ >/dev/null; then
     exit 0
 fi
 
-SDL2="${JKX_MINGW_SDL2:-}"
+SDL2="${DF3_MINGW_SDL2:-}"
 if [ -z "$SDL2" ]; then
     for guess in /opt/SDL2-mingw/x86_64-w64-mingw32 /usr/local/SDL2-mingw/x86_64-w64-mingw32 \
                  /tmp/SDL2-*/x86_64-w64-mingw32; do
@@ -51,7 +51,7 @@ if [ -z "$SDL2" ]; then
 fi
 
 if [ ! -d "${SDL2:-/nonexistent}" ]; then
-    echo "  SKIPPED: no SDL2 MinGW development package. Set JKX_MINGW_SDL2 to the"
+    echo "  SKIPPED: no SDL2 MinGW development package. Set DF3_MINGW_SDL2 to the"
     echo "           x86_64-w64-mingw32 directory inside SDL2-devel-<ver>-mingw.tar.gz"
     exit 0
 fi
@@ -78,7 +78,7 @@ EOF
 # UNDER THE SAME LOCK AS EVERY OTHER CONFIGURE IN tools/ci.
 #
 # This script writes into the dependency tree local.sh shares between all of its
-# build trees ($JKX_DEPS_DIR is exported to us), and until 01.09 it did so with
+# build trees ($DF3_DEPS_DIR is exported to us), and until 01.09 it did so with
 # nothing around it. A configure there does not populate in place: with no
 # populate stamp of its own it REMOVES the shared source directory and clones it
 # again, which is how sweep 125 lost three RmlUi objects to a clone running in
@@ -89,7 +89,7 @@ EOF
 # neither call waits.
 #
 # tools/ci/check_deps_lock.py refuses either line without its flock.
-LOCK="${TMPDIR:-/tmp}/jkx-configure.lock"
+LOCK="${TMPDIR:-/tmp}/df3-configure.lock"
 WRITE=( ) ; READ=( )
 if command -v flock >/dev/null 2>&1; then
     WRITE=( flock "$LOCK" ) ; READ=( flock -s "$LOCK" )
@@ -99,7 +99,7 @@ fi
     -DCMAKE_TOOLCHAIN_FILE="$TOOLCHAIN" \
     -DCMAKE_BUILD_TYPE=Release \
     -DUseInternalLibs=ON \
-    -DJKX_BUILD_SHADERS=OFF \
+    -DDF3_BUILD_SHADERS=OFF \
     -DSDL2_DIR="$SDL2/lib/cmake/SDL2" >/dev/null || exit 1
 
 "${READ[@]}" cmake --build "$BUILD" --parallel "${JOBS:-$(nproc)}" || exit 1
@@ -107,7 +107,7 @@ fi
 # A build that produces no binaries is a build that decided there was nothing to
 # do, and it should not report success.
 missing=0
-for want in jkx.x86_64.exe jagamex86_64.dll jogamex86_64.dll; do
+for want in df3.x86_64.exe jagamex86_64.dll jogamex86_64.dll; do
     if [ ! -f "$BUILD/$want" ]; then
         echo "  built nothing called $want"
         missing=1

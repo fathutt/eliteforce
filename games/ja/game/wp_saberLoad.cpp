@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //wp_saberLoad.cpp
 
 #include "qcommon/q_shared.h"
-#include "qcommon/jkx_ext_data.h"
+#include "qcommon/df3_ext_data.h"
 #include "g_local.h"
 #include "wp_saber.h"
 #include "../cgame/cg_local.h"
@@ -2288,14 +2288,14 @@ void WP_SaberLoadParms( void )
 	int			len, saberExtFNLen, fileCnt, i;
 	char		*buffer, *holdChar;
 	char		saberExtensionListBuf[2048];			//	The list of file names read in
-	jkxExtData_t	parms;
+	df3ExtData_t	parms;
 
 	//gi.Printf( "Parsing *.sab saber definitions\n" );
 
-	// The bound comes off the declaration. See code/qcommon/jkx_ext_data.h -
+	// The bound comes off the declaration. See code/qcommon/df3_ext_data.h -
 	// this loop was one of six copies of the same twenty lines, and they did
 	// not agree with each other.
-	JKX_ExtDataInit( &parms, SaberParms, sizeof( SaberParms ) );
+	DF3_ExtDataInit( &parms, SaberParms, sizeof( SaberParms ) );
 
 	//now load in the .sab definitions
 	fileCnt = gi.FS_GetFileList("ext_data/sabers", ".sab", saberExtensionListBuf, sizeof(saberExtensionListBuf) );
@@ -2317,13 +2317,13 @@ void WP_SaberLoadParms( void )
 
 		len = COM_Compress( buffer );
 
-		if ( len > JKX_ExtDataRoom( &parms ) )
+		if ( len > DF3_ExtDataRoom( &parms ) )
 		{
 			gi.FS_FreeFile( buffer );
 			G_Error( "WP_SaberLoadParms: ran out of space before reading %s\n(you must make the .sab files smaller)", holdChar  );
 		}
 
-		JKX_ExtDataAppend( &parms, buffer, len );
+		DF3_ExtDataAppend( &parms, buffer, len );
 		gi.FS_FreeFile( buffer );
 	}
 }

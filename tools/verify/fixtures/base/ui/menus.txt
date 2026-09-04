@@ -1,6 +1,6 @@
 {
 	loadmenu
 	{
-		"ui/jkx_smoke.menu"
+		"ui/df3_smoke.menu"
 	}
 }

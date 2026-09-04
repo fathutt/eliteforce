@@ -4323,7 +4323,7 @@ static void NPC_Crowd_f( void )
 		}
 
 		spawner->NPC_type = Q_strlwr( G_NewString( npc_type ) );
-		spawner->NPC_targetname = G_NewString( "jkx_crowd" );
+		spawner->NPC_targetname = G_NewString( "df3_crowd" );
 		spawner->count = 1;
 		spawner->delay = 0;
 		// A NEGATIVE WAIT IS "GIVE UP", and the ordinary spawner's 500 is "try

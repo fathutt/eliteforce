@@ -2,7 +2,7 @@
 """A warning nobody can see is not a warning.
 
 vk_debug() compiles to nothing unless the build defines _DEBUG or
-JKX_VK_TRACE, which no release build does. It is the renderer's trace channel
+DF3_VK_TRACE, which no release build does. It is the renderer's trace channel
 and that is a fine thing to have - but 125 messages beginning WARNING or ERROR
 had been written through it, 120 of them in tr_shader.cpp, and every one was a
 message for the person who wrote the .shader file. In a release build they did

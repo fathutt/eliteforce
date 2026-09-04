@@ -35,7 +35,7 @@ English. Build it from the game's own files, which needs the game installed:
                                  --fontdat-image <base>/fonts/aurabesh.tga \\
                                  --out-image assets/fonts/aurabesh.png \\
                                  --out-meta  /tmp/aurabesh.json \\
-                                 --out-font  assets/fonts/aurabesh.jkxfont
+                                 --out-font  assets/fonts/aurabesh.df3font
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def build_one(name, face, size, point_size, atlas, out_dir, quiet=False):
     if not face_path.is_file():
         raise SystemExit("missing face: %s" % face_path)
 
-    # The JSON is the readable form of what went into the .jkxfont, and
+    # The JSON is the readable form of what went into the .df3font, and
     # preview.py reads it. It is derivable from the two files beside it, so it
     # goes somewhere temporary rather than into the repository.
     scratch = tempfile.mkdtemp(prefix="fontgen-")
@@ -100,7 +100,7 @@ def build_one(name, face, size, point_size, atlas, out_dir, quiet=False):
         "--charset", CHARSET,
         "--out-image", str(out_dir / (name + ".png")),
         "--out-meta", os.path.join(scratch, name + ".json"),
-        "--out-font", str(out_dir / (name + ".jkxfont")),
+        "--out-font", str(out_dir / (name + ".df3font")),
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
@@ -142,7 +142,7 @@ def main(argv):
 
             stale = []
             for name, _, _, _, _ in plan:
-                for ext in (".jkxfont", ".png"):
+                for ext in (".df3font", ".png"):
                     have = OUT / (name + ext)
                     want = tmp_dir / (name + ext)
                     if not have.is_file() or not filecmp.cmp(have, want, shallow=False):

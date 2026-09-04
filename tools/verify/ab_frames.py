@@ -21,14 +21,14 @@ per frame before the comparison fails.
 a failure: a frame whose two identical-settings runs disagree is not measuring
 the setting under test, and asserting on it means asserting on the noise. The
 caller has to say what it measured before it earns a skip - see the note about
-jkx_sky.tga where this is used.
+df3_sky.tga where this is used.
 
 The tolerance is meant to be earned rather than chosen, and the order in which
 this was built is the point. It started out comparing runs that disagreed by
 several per cent of the frame: the sky, drawn at the far plane where a hundredth
 of a degree of leftover view angle is worth pixels; the horizon settling onto
 the floor over real time rather than over frames; a console cursor blinking.
-Each of those was removed at the source - see JKX_SMOKE_PLAIN in
+Each of those was removed at the source - see DF3_SMOKE_PLAIN in
 smoke_headless.sh - until what remained was one or two pixels on the floor's
 edge. Only then was a number written down, and it was written down from a
 control run rather than from taste.
@@ -110,7 +110,7 @@ def main(argv):
     # timestamped screenshot behind, and comparing against a file the other run
     # never produced reports a difference that is really an early exit.
     names = sorted(n for n in os.listdir(dir_a)
-                   if n.startswith("jkx_") and n.endswith(".tga")
+                   if n.startswith("df3_") and n.endswith(".tga")
                    and n not in skip)
 
     for name in sorted(skip):

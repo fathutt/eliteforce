@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 the JKX contributors
+Copyright (C) 2026 the DF3 contributors
 
-This file is part of the JKX source code.
+This file is part of the DF3 source code.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -18,8 +18,8 @@ Foundation.
 
 /* WHAT THE HANDLER SAYS, and where it says it. The engine prints through
    Com_Printf; a test has no console and only wants to count. */
-#ifndef JKX_JpegSay
-#define JKX_JpegSay( text )		Com_Printf( "%s\n", (text) )
+#ifndef DF3_JpegSay
+#define DF3_JpegSay( text )		Com_Printf( "%s\n", (text) )
 #endif
 
 /*
@@ -61,15 +61,15 @@ ioquake3 does.
 typedef struct {
 	struct jpeg_error_mgr	pub;
 	jmp_buf					jumpTo;
-} jkxJpegError_t;
+} df3JpegError_t;
 
 static void R_JPGErrorExit(j_common_ptr cinfo)
 {
 	char			buffer[JMSG_LENGTH_MAX];
-	jkxJpegError_t	*err = (jkxJpegError_t *)cinfo->err;
+	df3JpegError_t	*err = (df3JpegError_t *)cinfo->err;
 
 	(*cinfo->err->format_message) (cinfo, buffer);
-	JKX_JpegSay( buffer );
+	DF3_JpegSay( buffer );
 
 	/* AND IT DOES NOT RETURN. It used to call jpeg_destroy - which frees the
 	 * memory manager and every pool with it - and then return into a library

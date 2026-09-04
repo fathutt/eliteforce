@@ -73,12 +73,12 @@ BEGIN
         BEGIN
             VALUE "Comments", "Raven Software"
             VALUE "CompanyName", "Activision Inc"
-            VALUE "FileDescription", JKX_GAME_DESCRIPTION
+            VALUE "FileDescription", DF3_GAME_DESCRIPTION
             VALUE "FileVersion", VERSION_STRING
-            VALUE "InternalName", JKX_GAME_INTERNAL
+            VALUE "InternalName", DF3_GAME_INTERNAL
             VALUE "LegalCopyright", "Copyright (C) 2003"
-            VALUE "OriginalFilename", JKX_GAME_FILENAME
-            VALUE "ProductName", "JKX"
+            VALUE "OriginalFilename", DF3_GAME_FILENAME
+            VALUE "ProductName", "DF3"
             VALUE "ProductVersion", VERSION_STRING
         END
     END

@@ -1,6 +1,6 @@
 #pragma once
 
-#ifdef JKX_ENGINE
+#ifdef DF3_ENGINE
 # include "qcommon/qcommon.h"
 #else
 // Not game/g_shared.h. This is a qcommon header and including a gamecode one
@@ -22,7 +22,7 @@ namespace Zone
 	{
 		inline void* Malloc( int iSize, memtag_t eTag, qboolean bZeroit = qfalse )
 		{
-#ifdef JKX_ENGINE
+#ifdef DF3_ENGINE
 			return Z_Malloc( iSize, eTag, bZeroit );
 #else
 			return Zone_GameMalloc( iSize, eTag, bZeroit );
@@ -30,7 +30,7 @@ namespace Zone
 		}
 		inline int Free( void* pvAddress )
 		{
-#ifdef JKX_ENGINE
+#ifdef DF3_ENGINE
 			return Z_Free( pvAddress );
 #else
 			return Zone_GameFree( pvAddress );

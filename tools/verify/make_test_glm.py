@@ -261,7 +261,7 @@ def triangles():
     return struct.pack("<6i", 0, 2, 1, 0, 3, 2)
 
 
-def build(surface="body", shader="jkx/smoke",
+def build(surface="body", shader="df3/smoke",
           gla_name=DEFAULT_GLA_NAME, num_bones=1, bone=0, model_name=None,
           tags=()):
     """One drawable quad, then one tag surface per name in tags.
@@ -360,7 +360,7 @@ def build(surface="body", shader="jkx/smoke",
     ofs_end = ofs_lods + len(lod)
 
     header = struct.pack("<2i", MDXM_IDENT, MDXM_VERSION)
-    header += qpath(model_name or "models/players/jkx/model.glm")
+    header += qpath(model_name or "models/players/df3/model.glm")
     header += qpath(gla_name)
     header += struct.pack("<i", 0)                  # animIndex
     header += struct.pack("<i", num_bones)
@@ -482,7 +482,7 @@ def main(argv):
     if "--check" in args:
         return check()
 
-    surface, shader, path = "body", "jkx/smoke", None
+    surface, shader, path = "body", "df3/smoke", None
     gla_name, num_bones, bone, model_name = DEFAULT_GLA_NAME, 1, 0, None
     tags = []
     i = 0

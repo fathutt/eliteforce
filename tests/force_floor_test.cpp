@@ -21,7 +21,7 @@ that looks reasonable:
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../code/qcommon/jkx_force_floor.h"
+#include "../code/qcommon/df3_force_floor.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -46,7 +46,7 @@ int main( void )
 		for ( int isPlayer = 0; isPlayer <= 1; isPlayer++ ) {
 			for ( int wanted = 0; wanted <= 3; wanted++ ) {
 				for ( int current = 0; current <= 3; current++ ) {
-					const int got = JKX_ForceFloorLevel( wanted, current, manual, isPlayer );
+					const int got = DF3_ForceFloorLevel( wanted, current, manual, isPlayer );
 					int want;
 
 					if ( !manual || !isPlayer || wanted <= 0 ) {
@@ -66,30 +66,30 @@ int main( void )
 	/* ---- and the three that are worth naming on their own ---- */
 
 	/* off changes nothing, including downwards */
-	CHECK( JKX_ForceFloorLevel( 1, 3, 0, 1 ) == 1,
+	CHECK( DF3_ForceFloorLevel( 1, 3, 0, 1 ) == 1,
 		"with the cvar off a script lowering a power did not lower it" );
 
 	/* on, the player keeps what they had */
-	CHECK( JKX_ForceFloorLevel( 1, 3, 1, 1 ) == 3,
+	CHECK( DF3_ForceFloorLevel( 1, 3, 1, 1 ) == 3,
 		"the player lost a level the next map's start script wrote down" );
-	CHECK( JKX_ForceFloorLevel( 3, 1, 1, 1 ) == 3,
+	CHECK( DF3_ForceFloorLevel( 3, 1, 1, 1 ) == 3,
 		"the script raising a power did not raise it" );
-	CHECK( JKX_ForceFloorLevel( 2, 2, 1, 1 ) == 2, "an equal level moved" );
+	CHECK( DF3_ForceFloorLevel( 2, 2, 1, 1 ) == 2, "an equal level moved" );
 
 	/* NOUGHT IS THE CUTSCENE TAKING IT AWAY, and it still takes it away */
-	CHECK( JKX_ForceFloorLevel( 0, 3, 1, 1 ) == 0,
+	CHECK( DF3_ForceFloorLevel( 0, 3, 1, 1 ) == 0,
 		"a cutscene could not take the powers away, so the player walks into a "
 		"scene written for somebody unarmed with a saber in hand" );
-	CHECK( JKX_ForceFloorLevel( 0, 0, 1, 1 ) == 0, "nought over nought moved" );
+	CHECK( DF3_ForceFloorLevel( 0, 0, 1, 1 ) == 0, "nought over nought moved" );
 
 	/* an NPC's sheet is its own */
-	CHECK( JKX_ForceFloorLevel( 1, 3, 1, 0 ) == 1,
+	CHECK( DF3_ForceFloorLevel( 1, 3, 1, 0 ) == 1,
 		"an NPC kept a level from whoever held these numbers last" );
 
 	/* a level above the ceiling is not this function's business - it clamps
 	   nothing, because the caller's range check is where a bad script is
 	   reported and silently correcting one here would hide it */
-	CHECK( JKX_ForceFloorLevel( 9, 1, 1, 1 ) == 9, "an out-of-range level was clamped here" );
+	CHECK( DF3_ForceFloorLevel( 9, 1, 1, 1 ) == 9, "an out-of-range level was clamped here" );
 
 	printf( "%d check(s), %d failure(s)\n", checks, failures );
 	return failures ? 1 : 0;

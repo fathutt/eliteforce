@@ -48,7 +48,7 @@ if [ -z "$BUILD" ] || [ ! -d "$BUILD" ]; then
     exit 2
 fi
 
-HERE="${JKX_SMOKE_HERE:-$(cd "$(dirname "$0")" && pwd)}"
+HERE="${DF3_SMOKE_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 
 # THIS SCRIPT RUNS FROM A COPY OF ITSELF, and the rule it enforces has been
 # broken four times.
@@ -72,11 +72,11 @@ HERE="${JKX_SMOKE_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 # beside tools/verify and everything in this file finds its tools relative to
 # HERE. The copy deletes itself on the way out, and TMPDIR rather than a fixed
 # name so two runs never share one.
-if [ -z "${JKX_SMOKE_SELFCOPY:-}" ]; then
-    _self_copy="$( mktemp "${TMPDIR:-/tmp}/jkx-smoke-XXXXXX.sh" )"
+if [ -z "${DF3_SMOKE_SELFCOPY:-}" ]; then
+    _self_copy="$( mktemp "${TMPDIR:-/tmp}/df3-smoke-XXXXXX.sh" )"
     cp "$0" "$_self_copy"
-    export JKX_SMOKE_SELFCOPY="$_self_copy"
-    export JKX_SMOKE_HERE="$HERE"
+    export DF3_SMOKE_SELFCOPY="$_self_copy"
+    export DF3_SMOKE_HERE="$HERE"
     bash "$_self_copy" "$@"
     _rc=$?
     rm -f "$_self_copy"
@@ -89,12 +89,12 @@ ARCH="$(uname -m)"
 # with a different argument and a different gamecode module. It is still not a
 # copy of this test: the string packages, the whole of games/jo/cgame and every
 # Com_IsOutcast() branch in shared code are only reached there.
-GAME_ID="${JKX_SMOKE_GAME:-ja}"
-ENGINE="$BUILD/jkx.$ARCH"
+GAME_ID="${DF3_SMOKE_GAME:-ja}"
+ENGINE="$BUILD/df3.$ARCH"
 case "$GAME_ID" in
     ja) COM_GAME="academy"; GAME="$BUILD/games/ja/game/jagame$ARCH.so" ;;
     jo) COM_GAME="outcast"; GAME="$BUILD/games/jo/game/jogame$ARCH.so" ;;
-    *)  echo "JKX_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
+    *)  echo "DF3_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
 esac
 
 RENDERER="$BUILD/code/rd-vulkan/rdsp-vulkan_$ARCH.so"
@@ -115,25 +115,25 @@ RUN="$(mktemp -d)"
 # "base" level there was nesting nobody could see a reason for. So screenshots,
 # saves and the config live at <homepath>/jedi academy - and the name has a
 # space in it, which is why every use of this variable below is quoted.
-case "${JKX_SMOKE_GAME:-ja}" in
+case "${DF3_SMOKE_GAME:-ja}" in
     jo) HOME_DATA_NAME="jedi outcast" ;;
     *)  HOME_DATA_NAME="jedi academy" ;;
 esac
-DISPLAY_NUM="${JKX_SMOKE_DISPLAY:-:99}"
+DISPLAY_NUM="${DF3_SMOKE_DISPLAY:-:99}"
 XVFB_PID=""
-# JKX_SMOKE_KEEP_RUN leaves the whole run directory behind - engine, fixtures,
+# DF3_SMOKE_KEEP_RUN leaves the whole run directory behind - engine, fixtures,
 # log, saves, screenshots. Debugging a failure by re-deriving the command line by
 # hand is how an afternoon goes missing.
 cleanup() {
     [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null || true
-    # JKX_SMOKE_SHOT_DIR keeps the screenshots and nothing else, which is what a
+    # DF3_SMOKE_SHOT_DIR keeps the screenshots and nothing else, which is what a
     # comparison between two runs wants: the run directory is a hundred megabytes
     # of engine and fixtures, and the frames are the only part worth keeping.
-    if [ -n "${JKX_SMOKE_SHOT_DIR:-}" ] && [ -d "$RUN/home/$HOME_DATA_NAME/screenshots" ]; then
-        mkdir -p "$JKX_SMOKE_SHOT_DIR"
-        cp "$RUN/home/$HOME_DATA_NAME/screenshots"/*.tga "$JKX_SMOKE_SHOT_DIR/" 2>/dev/null || true
+    if [ -n "${DF3_SMOKE_SHOT_DIR:-}" ] && [ -d "$RUN/home/$HOME_DATA_NAME/screenshots" ]; then
+        mkdir -p "$DF3_SMOKE_SHOT_DIR"
+        cp "$RUN/home/$HOME_DATA_NAME/screenshots"/*.tga "$DF3_SMOKE_SHOT_DIR/" 2>/dev/null || true
     fi
-    if [ -n "${JKX_SMOKE_KEEP_RUN:-}" ]; then
+    if [ -n "${DF3_SMOKE_KEEP_RUN:-}" ]; then
         echo "  run directory kept: $RUN"
     else
         rm -rf "$RUN"
@@ -167,16 +167,16 @@ python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data"
 # setup below, and UI-58.
 #
 # The second is A CHARACTER THE MAP OWNS. That was the missing half for a while
-# and it is worth stating plainly: JKX_SMOKE_CHAR is not enough, because the
+# and it is worth stating plainly: DF3_SMOKE_CHAR is not enough, because the
 # player connects AFTER cgame has initialised. His skin reaches the
 # CS_CHARSKINS configstrings after the loop in CG_RegisterGraphics has already
 # run, so cgs.skins stays empty and the comparison never happens. Measured: with
-# JKX_SMOKE_CHAR alone there is not one line about skins in the whole engine
+# DF3_SMOKE_CHAR alone there is not one line about skins in the whole engine
 # log. A map's NPC is spawned with the rest of the entities, before any of that,
 # which is what every retail level does.
 #
 # So: a generated map with two NPC_spawner entities in it, and
-# ext_data/npcs/jkx.npc to say what they wear. Two, because the defect is an
+# ext_data/npcs/df3.npc to say what they wear. Two, because the defect is an
 # OFFSET and one number cannot tell a constant shift from a drift.
 # A COMPILED SCRIPT, which is what every retail level is made of and what this
 # bench has never executed one line of.
@@ -198,7 +198,7 @@ python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data"
 # CenterPrint, so a script that ran leaves a line in the log AND text on the
 # screen. A log line alone would only say that the interpreter reached the
 # statement.
-if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     mkdir -p "$RUN/base/scripts"
 
     # The bang is the engine's own escape and it is load-bearing here.
@@ -240,21 +240,21 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # the value is not something more descriptive: it has to be an EVEN number
     # of characters, and a check on a fixture should say which of its properties
     # is the one being relied on.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_script.ibi" \
-        --wait 2000 --set JKX_ALIGN=xy --print "!JKX SCRIPT RAN" >/dev/null
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_script.ibi" \
+        --wait 2000 --set DF3_ALIGN=xy --print "!DF3 SCRIPT RAN" >/dev/null
 
     # A second script, and the reason for it: wait() on a task group that was
     # never declared is the one path in the interpreter that fails and says
     # NOTHING - TaskManager.cpp returns TASK_FAILED under a //TODO: Emit
     # warning. A scripted sequence that quietly stops is the worst kind of
     # defect a level can have, so the lane makes one on purpose.
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_lost.ibi" \
-        --bad-group jkx_no_such_group >/dev/null
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_lost.ibi" \
+        --bad-group df3_no_such_group >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_script.bsp" \
-        --script jkx_script >/dev/null
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_lost.bsp" \
-        --script jkx_lost >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
+        --script df3_script >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
+        --script df3_lost >/dev/null
 fi
 
 # THE SKY WE SHIP FOR KEJIM, on the fixture, under the name the game uses.
@@ -266,13 +266,13 @@ fi
 # declares, and did the layer it adds actually draw and move.
 #
 # The map's sky is named textures/skies/kejim, which is a retail name and which
-# our jkx_skies.shader replaces. The box it names - textures/skies/desert2 - is
+# our df3_skies.shader replaces. The box it names - textures/skies/desert2 - is
 # retail art and is NOT here, so the box does not draw and the fixture stays
 # clean of the game's data. The cloud layer is ours and does draw, which is the
 # half being measured.
-if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_shipsky.bsp" \
-        --shader textures/jkx/wide --sky textures/skies/kejim >/dev/null
+if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_shipsky.bsp" \
+        --shader textures/df3/wide --sky textures/skies/kejim >/dev/null
 fi
 
 # A SURFACE SHADED BY THE DIRECTION THE EYE IS LOOKING - SKY-07.
@@ -288,13 +288,13 @@ fi
 # stripe, and which one you see looking which way is already pinned down by the
 # sky checks in this file. So the backdrop can be asked the same question and
 # its answer compared with an answer this bench already trusts.
-if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
     mkdir -p "$RUN/base/shaders" "$RUN/base/maps"
 
-    cat > "$RUN/base/shaders/jkx_backdroptest.shader" <<'SHADER'
-textures/jkx/backdrop
+    cat > "$RUN/base/shaders/df3_backdroptest.shader" <<'SHADER'
+textures/df3/backdrop
 {
-	qer_editorimage	textures/jkx/sky_rt
+	qer_editorimage	textures/df3/sky_rt
 	q3map_nolightmap
 	surfaceparm	nolightmap
 	// cull none, because this fixture's sky walls are wound the way that reads
@@ -303,20 +303,20 @@ textures/jkx/backdrop
 	// visible says the same thing for the same reason. The map this key is
 	// really for winds its star box the ordinary way and needs nothing.
 	cull	none
-	jkxBackdropCube	textures/jkx/sky
+	df3BackdropCube	textures/df3/sky
 	// A stage, because a shader with none never reaches a draw surface - see the
 	// note in FinishShader. It is never sampled while the cube is there; it is
 	// what would draw if the cube were missing, which is the same shape the
 	// shipped material has.
 	{
-		map	textures/jkx/sky_rt
+		map	textures/df3/sky_rt
 		blendFunc	GL_ONE GL_ZERO
 	}
 }
 SHADER
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_backdrop.bsp" \
-        --shader textures/jkx/wide --sky textures/jkx/backdrop >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_backdrop.bsp" \
+        --shader textures/df3/wide --sky textures/df3/backdrop >/dev/null
 fi
 
 # A MAP WITH A SUN IN IT, which this fixture has never had - PBR-37.
@@ -333,14 +333,14 @@ fi
 #
 # It has to be a sky and the map has to use it: shaders are parsed on demand, so
 # a definition nothing references is a definition nobody reads.
-if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/shaders" "$RUN/base/maps" "$RUN/base/models/jkx"
+if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/shaders" "$RUN/base/maps" "$RUN/base/models/df3"
 
     # 1 0.8 0.6 at intensity 100 from due east, 40 degrees up. Warm, off-axis and
     # not too bright: a white sun straight overhead would light both halves of a
     # model equally and the check below would not be able to tell a direction
     # from a brightness.
-    cat > "$RUN/base/shaders/jkx_sun.shader" <<'SHADER'
+    cat > "$RUN/base/shaders/df3_sun.shader" <<'SHADER'
 // A sky that carries a sun the renderer can parse - and that is A REAL SKY.
 //
 // It was surfaceparm sky and a flat stage, which is not a sky: that keyword is
@@ -353,14 +353,14 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
 // The box is the shared one the other sky lanes use, so the images already
 // exist and this adds no art. 512 is the cloud height vanilla uses; "-" says
 // there is no inner box.
-textures/jkx/sunsky
+textures/df3/sunsky
 {
 	q3map_sun 1 0.8 0.6 100 0 40
 	surfaceparm sky
 	surfaceparm noimpact
 	surfaceparm nolightmap
 	q3map_surfacelight 100
-	skyParms textures/jkx/sky 512 -
+	skyParms textures/df3/sky 512 -
 }
 SHADER
 
@@ -370,7 +370,7 @@ SHADER
     # added. The first version of this lane used the shared floor and reported
     # that a sun fifty times too bright changed nothing - correctly, because
     # nothing it lit was in the picture.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
 
     # AND A CANOPY, because a shadow needs something between the light and the
     # floor and this map had nothing at all: a room open to the sky, where the
@@ -378,10 +378,10 @@ SHADER
     # is not one. It hangs at 96 and off centre in x - see the note over
     # CANOPY_Z for why a fixture symmetric about the axis being tested cannot
     # test it.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_sunroom.bsp" \
-        --shader jkx/lit_floor --sky textures/jkx/sunsky --canopy jkx/canopy >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_sunroom.bsp" \
+        --shader df3/lit_floor --sky textures/df3/sunsky --canopy df3/canopy >/dev/null
 
-    python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/sunlit.md3" \
+    python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/sunlit.md3" \
         --no-seam --frames 1 >/dev/null
 fi
 
@@ -408,8 +408,8 @@ fi
 # THE ROOM IS ITS OWN, and not the shared one, for the reason every other grid
 # fixture in this file has its own: the grid is the thing that lights MODELS,
 # and changing the shared map's grid moves every model in every other lane.
-if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/jkx"
+if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/df3"
 
     # THE FIXTURE IS A VARIABLE, and that is the mutation this lane is judged
     # by. --gridsplit is the same room with the same two halves BELOW the
@@ -419,10 +419,10 @@ if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
     # The shared material, deliberately: the floor is not what this lane
     # measures and giving it one of its own would be one more thing that could
     # differ between the two runs it compares.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_gridroom.bsp" \
-        "--${JKX_SMOKE_GRIDHOT_FIXTURE:-gridhot}" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_gridroom.bsp" \
+        "--${DF3_SMOKE_GRIDHOT_FIXTURE:-gridhot}" >/dev/null
 
-    python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/gridlit.md3" \
+    python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/gridlit.md3" \
         --no-seam --frames 1 >/dev/null
 fi
 
@@ -445,10 +445,10 @@ fi
 # and one loose beside it, in two runs whose only difference is which of the two
 # names sorts first:
 #
-#   JKX_SMOKE_OVERRIDE=late    the loose file sorts after the packed one
-#   JKX_SMOKE_OVERRIDE=early   the loose file sorts before it
-#   JKX_SMOKE_OVERRIDE=loose   BOTH loose: first mm, second zz
-#   JKX_SMOKE_OVERRIDE=swapped BOTH loose, the names the other way round
+#   DF3_SMOKE_OVERRIDE=late    the loose file sorts after the packed one
+#   DF3_SMOKE_OVERRIDE=early   the loose file sorts before it
+#   DF3_SMOKE_OVERRIDE=loose   BOTH loose: first mm, second zz
+#   DF3_SMOKE_OVERRIDE=swapped BOTH loose, the names the other way round
 #
 # Same colours in all four. The first two ask whether an archive loses to a
 # loose file whatever either is called; the last two ask what decides between
@@ -464,7 +464,7 @@ fi
 #            the alphabet and not which file happened to be written first
 #
 # The rule, then: a loose file beats a pk3; between two loose files the later
-# name wins. Our materials are named jkx_*, which beats every retail pk3 and
+# name wins. Our materials are named df3_*, which beats every retail pk3 and
 # loses to a mod a player deliberately named to sort after it. That last part is
 # a choice and not an accident: a player who installs a sky mod should get the
 # sky he installed, and every Quake mod ever written expects to win by being
@@ -478,12 +478,12 @@ fi
 # loose files in one directory have an order this engine chose. Which of a mod
 # directory, a pk3 and a loose file wins is still the order of the search paths
 # and is not touched by any of this.
-if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
+if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
     mkdir -p "$RUN/pk3src/shaders" "$RUN/base/shaders"
 
     # The first definition: red. In the archive, or loose, depending on the case.
     cat > "$RUN/pk3src/shaders/mm_inpak.shader" <<'EOS'
-textures/jkx/override
+textures/df3/override
 {
 	{
 		map $whiteimage
@@ -491,25 +491,25 @@ textures/jkx/override
 	}
 }
 EOS
-    if [ "$JKX_SMOKE_OVERRIDE" = "loose" ]; then
+    if [ "$DF3_SMOKE_OVERRIDE" = "loose" ]; then
         mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/mm_first.shader"
-    elif [ "$JKX_SMOKE_OVERRIDE" = "swapped" ]; then
+    elif [ "$DF3_SMOKE_OVERRIDE" = "swapped" ]; then
         # The control for the case above: the same two files, the names
         # exchanged. Without it "the later name wins" is indistinguishable from
         # "whichever one I happened to write first wins".
         mv "$RUN/pk3src/shaders/mm_inpak.shader" "$RUN/base/shaders/zz_first.shader"
     else
-        python3 "$HERE/make_pk3.py" "$RUN/pk3src" "$RUN/pk3src/jkx_override.pk3" >/dev/null
-        mv "$RUN/pk3src/jkx_override.pk3" "$RUN/base/jkx_override.pk3"
+        python3 "$HERE/make_pk3.py" "$RUN/pk3src" "$RUN/pk3src/df3_override.pk3" >/dev/null
+        mv "$RUN/pk3src/df3_override.pk3" "$RUN/base/df3_override.pk3"
     fi
 
     # The second definition: blue. Its name is the variable being tested.
-    case "$JKX_SMOKE_OVERRIDE" in
+    case "$DF3_SMOKE_OVERRIDE" in
         early|swapped) OVERRIDE_LOOSE=aa_override ;;
         *)             OVERRIDE_LOOSE=zz_override ;;
     esac
     cat > "$RUN/base/shaders/$OVERRIDE_LOOSE.shader" <<'EOS'
-textures/jkx/override
+textures/df3/override
 {
 	{
 		map $whiteimage
@@ -518,8 +518,8 @@ textures/jkx/override
 }
 EOS
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_override.bsp" \
-        --shader textures/jkx/override >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_override.bsp" \
+        --shader textures/df3/override >/dev/null
 fi
 
 # A SKY THAT MOVES, on a path the engine has always had and this bench had never
@@ -531,13 +531,13 @@ fi
 # fixture sky is a box, and a box has no stages - so R_BuildCloudData ran every
 # frame of every run and returned without building anything.
 #
-# Its own map rather than the shared one, because the sky in jkx_room2 is what
+# Its own map rather than the shared one, because the sky in df3_room2 is what
 # three other checks read to say which face is on screen and which way up, and
 # half covering all six with a moving layer would answer those differently for
 # no reason connected to what they ask.
-if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_clouds.bsp" \
-        --shader textures/jkx/wide --sky textures/jkx/skyclouds >/dev/null
+if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_clouds.bsp" \
+        --shader textures/df3/wide --sky textures/df3/skyclouds >/dev/null
 fi
 
 # A CURVED SURFACE, which this bench had never had one of.
@@ -548,9 +548,9 @@ fi
 # patches, that is a large part of the renderer no picture here had been taken
 # of - and it is why nobody noticed that r_subdivisions does nothing: there was
 # nothing on the bench for it to do anything to.
-if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_patch.bsp" \
-        --shader textures/jkx/wide --patch >/dev/null
+if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_patch.bsp" \
+        --shader textures/df3/wide --patch >/dev/null
 fi
 
 # Who the story is going to want back in one piece.
@@ -566,37 +566,37 @@ fi
 # FOUR CHARACTERS, one per reason a man might keep his limbs, plus the control
 # that must not:
 #
-#   jkx          nobody - the control, and the half of this that fails if the
+#   df3          nobody - the control, and the half of this that fails if the
 #                rule is written as "spare everyone";
-#   jkxstory     a boss by class;
+#   df3story     a boss by class;
 #   roshtest     a boss by NPC file, which is how Rosh has to be found - his
 #                class is the one every extra beside him is wearing;
-#   jkxscripted  nobody at all until his own spawn script says otherwise.
+#   df3scripted  nobody at all until his own spawn script says otherwise.
 #
 # NOT A PICTURE. The fixture's character is a green quad with no Ghoul2 caps and
 # no limbs to take off, so what a lane can photograph here is a body that looks
 # the same for five different reasons. The engine is asked instead, through a
 # cheat that reports the rule.
-if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
     mkdir -p "$RUN/base/scripts"
 
-    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/jkx_nolimbs.ibi" \
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_nolimbs.ibi" \
         --set SET_DISMEMBERABLE=false >/dev/null
 
     # The script is hung on the CHARACTER, not on the world. Every set() in an
     # ICARUS script addresses the entity that owns it, so this said on
     # worldspawn is said about the world - which has no client and prints an
     # error rather than doing anything.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_limbs.bsp" \
-        --npc jkx --npc jkxstory --npc roshtest \
-        --npc jkxscripted:::jkx_nolimbs >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_limbs.bsp" \
+        --npc df3 --npc df3story --npc roshtest \
+        --npc df3scripted:::df3_nolimbs >/dev/null
 fi
 
-if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_skin.bsp" \
-        --npc jkx --npc jkx2 >/dev/null
-    JKX_SMOKE_MAP=jkx_skin
-    export JKX_SMOKE_MAP
+if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_skin.bsp" \
+        --npc df3 --npc df32 >/dev/null
+    DF3_SMOKE_MAP=df3_skin
+    export DF3_SMOKE_MAP
 
     # THE THING THAT MADE THE OFFSET IS GONE, and so is the offset.
     #
@@ -623,15 +623,15 @@ if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     # nothing to disagree about.
 fi
 
-# JKX_SMOKE_MAP loads a different map instead of the fixture's.
+# DF3_SMOKE_MAP loads a different map instead of the fixture's.
 #
-# It only makes sense with JKX_SMOKE_EXTRA_BASE, and the pair is how a RETAIL map
+# It only makes sense with DF3_SMOKE_EXTRA_BASE, and the pair is how a RETAIL map
 # gets onto this bench: point the extra base at an unpacked copy in /tmp and name
 # a map inside it. Nothing about it is committed and no lane sets it - a retail
 # install is not redistributable - so the default run is unchanged and a machine
 # with no copy of the game is unaffected.
 #
-# It forces JKX_SMOKE_PLAIN, and that is not laziness. Every picture assertion
+# It forces DF3_SMOKE_PLAIN, and that is not laziness. Every picture assertion
 # below is a statement about the fixture map - this many pixels of that colour at
 # that place - and a real map satisfies none of them. What is left is what a real
 # map is actually being asked: does it load, does the game library spawn its
@@ -645,11 +645,11 @@ fi
 # loads with no texture in sight still answers whether the world parsed, whether
 # the entities spawned, whether the scripts ran and whether a frame came out.
 #
-#   JKX_SMOKE_EXTRA_BASE=/tmp/retail/jka JKX_SMOKE_MAP=yavin1 \
-#   JKX_SMOKE_DISPLAY=:70 tools/verify/smoke_headless.sh BUILD_DIR
-if [ -n "${JKX_SMOKE_MAP:-}" ]; then
-    JKX_SMOKE_PLAIN=1
-    export JKX_SMOKE_PLAIN
+#   DF3_SMOKE_EXTRA_BASE=/tmp/retail/jka DF3_SMOKE_MAP=yavin1 \
+#   DF3_SMOKE_DISPLAY=:70 tools/verify/smoke_headless.sh BUILD_DIR
+if [ -n "${DF3_SMOKE_MAP:-}" ]; then
+    DF3_SMOKE_PLAIN=1
+    export DF3_SMOKE_PLAIN
 fi
 
 # Our own materials, out of the BUILD's base rather than out of the fixture -
@@ -662,16 +662,16 @@ fi
 # installation that has none.
 # THE THREE GROUPS AN INSTALL LOSES. See the manifest block further down.
 #
-# JKX_SMOKE_MANIFEST=1 is a lane about an install that received some of what the
+# DF3_SMOKE_MANIFEST=1 is a lane about an install that received some of what the
 # build produced and not the rest, so it has to not receive them - and the place
 # to not receive them is here, where they are handed over, rather than by
 # deleting them again afterwards. Deleting afterwards was tried and is wrong for
 # a reason worth writing down: the bench GENERATES its own test art into
-# base/textures/jkx, the same directory ours arrives in, so removing that
+# base/textures/df3, the same directory ours arrives in, so removing that
 # directory takes the fixture's skies and materials with it and twenty checks
 # fail for a reason that has nothing to do with this lane.
 SHIP_BUILD_DATA=1
-if [ "${JKX_SMOKE_MANIFEST:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     SHIP_BUILD_DATA=0
 fi
 
@@ -687,18 +687,18 @@ if [ "$SHIP_BUILD_DATA" = "1" ] && [ -d "$BUILD/base/textures" ]; then
     cp -r "$BUILD/base/textures/." "$RUN/base/textures/" 2>/dev/null || true
 fi
 
-# JKX_SMOKE_NO_SHADERS removes the material definitions, which used to be a
+# DF3_SMOKE_NO_SHADERS removes the material definitions, which used to be a
 # fatal error three words long. An installation whose game data is in the wrong
 # place hits exactly this, so the interesting question is whether the engine
 # still starts and says something useful rather than whether it draws correctly.
-if [ "${JKX_SMOKE_NO_SHADERS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
     rm -f "$RUN"/base/shaders/*.shader
     # Without materials there is no picture to assert, so the picture checks
-    # step aside the same way they do for JKX_SMOKE_PLAIN. What is being tested
+    # step aside the same way they do for DF3_SMOKE_PLAIN. What is being tested
     # is that the engine starts, says what is missing and quits on its own -
     # which it could not do at all until now, because this was fatal.
-    JKX_SMOKE_PLAIN=1
-    export JKX_SMOKE_PLAIN
+    DF3_SMOKE_PLAIN=1
+    export DF3_SMOKE_PLAIN
 fi
 
 # The lighting debug views ride on the physical-map fixture.
@@ -709,9 +709,9 @@ fi
 # to do" looks like, and is indistinguishable from "the mode never arrived"
 # unless something compares the frames to each other. The seven physical squares
 # are lit, normal-mapped and reach the branch.
-if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
-    JKX_SMOKE_PHYS=1
-    export JKX_SMOKE_PHYS
+if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
+    DF3_SMOKE_PHYS=1
+    export DF3_SMOKE_PHYS
 fi
 
 # Every optional attachment at once.
@@ -726,11 +726,11 @@ fi
 # So this lane turns on everything that costs an attachment and asks one
 # question: does the engine reach a frame. The picture is blown out by the
 # combination - bloom over a supersampled capture - which is why the colour
-# checks step aside the way they do for JKX_SMOKE_PLAIN. What is under test is
+# checks step aside the way they do for DF3_SMOKE_PLAIN. What is under test is
 # arithmetic in a header, not a shade.
-if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
-    JKX_SMOKE_PLAIN=1
-    export JKX_SMOKE_PLAIN
+if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
+    DF3_SMOKE_PLAIN=1
+    export DF3_SMOKE_PLAIN
 fi
 
 # The clustered-light lane compares two frames of one scene and asks that they
@@ -746,11 +746,11 @@ fi
 #
 # Which is exactly why the sky has to go. Two runs of one binary disagree by
 # about four per cent of the frame on a sky view - see the note over
-# JKX_SMOKE_PLAIN - and a lane whose whole claim is "zero" cannot afford a
+# DF3_SMOKE_PLAIN - and a lane whose whole claim is "zero" cannot afford a
 # background that answers "four per cent" on its own.
-if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
-    JKX_SMOKE_PLAIN=1
-    export JKX_SMOKE_PLAIN
+if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
+    DF3_SMOKE_PLAIN=1
+    export DF3_SMOKE_PLAIN
 fi
 
 # The sound subsystem has never been started by this bench: every run so far has
@@ -760,7 +760,7 @@ fi
 # the code. The fixture deliberately has no sound/sound.txt, so this also exercises
 # the missing-ambient-sets path.
 SOUND_STEP=( +set s_initsound 0 )
-if [ "${JKX_SMOKE_SOUND:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
     SOUND_STEP=( +set s_initsound 1 )
     export SDL_AUDIODRIVER=dummy
 fi
@@ -800,12 +800,12 @@ else
     # manifest, the script and the compiler's version matches the stamp it left
     # last time, which turns the repeat from 45 s into 0.1 s. The cache lives
     # beside the BUILD rather than in the run directory, because the run
-    # directory is deleted and the build is not; JKX_SMOKE_SPV moves it.
+    # directory is deleted and the build is not; DF3_SMOKE_SPV moves it.
     #
     # It is a cache of a pure function of the sources, and the stamp is written
     # only after every variant has succeeded - but if it is ever suspected of
     # handing back something stale, delete the directory or add --force.
-    SPV_DIR="${JKX_SMOKE_SPV:-$(dirname "$ENGINE")/shadergen-spv}"
+    SPV_DIR="${DF3_SMOKE_SPV:-$(dirname "$ENGINE")/shadergen-spv}"
     mkdir -p "$SPV_DIR"
     python3 "$HERE/../shadergen/shadergen.py" build --out "$SPV_DIR" >/dev/null
     python3 "$HERE/../shadergen/shadergen.py" pack --spv-dir "$SPV_DIR" \
@@ -853,7 +853,7 @@ fi
 # fail loudly should at least not fail quietly.
 VALIDATION=0
 if [ -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json ] &&
-   [ "${JKX_SMOKE_NO_VALIDATION:-0}" != "1" ]; then
+   [ "${DF3_SMOKE_NO_VALIDATION:-0}" != "1" ]; then
     VALIDATION=1
     export VK_LOADER_LAYERS_ENABLE='*validation*'
     export VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'
@@ -868,7 +868,7 @@ fi
 # by the copy that had. See the note at the top of that file; it cost a sweep.
 . "$HERE/xvfb_own.sh"
 
-jkx_xvfb_own "$DISPLAY_NUM" "${JKX_SMOKE_SCREEN:-1280x720}" || exit 2
+df3_xvfb_own "$DISPLAY_NUM" "${DF3_SMOKE_SCREEN:-1280x720}" || exit 2
 
 # Sixty frames is enough to be past everything that only happens once, and few
 # enough that a software rasteriser running under the validation layer still
@@ -908,14 +908,14 @@ jkx_xvfb_own "$DISPLAY_NUM" "${JKX_SMOKE_SCREEN:-1280x720}" || exit 2
 # the load did not use. That remainder is real time divided by frame time, and
 # neither is fixed.
 #
-# Measured, twice, with a screenshot every ten frames after +map jkx_room: the
+# Measured, twice, with a screenshot every ten frames after +map df3_room: the
 # world first appeared at frame 80 in one run and at frame 60 in the other, and
 # the first frame it appeared in was not yet the settled one (5667 lit pixels,
 # then 5833, then 5832 for the rest of the run). The wait here was 80. It sat
 # exactly on that edge, so the same command line drew the world in one run and
 # a black screen in the next.
 #
-# Nothing said so. Every picture check steps aside under JKX_SMOKE_PLAIN, so a
+# Nothing said so. Every picture check steps aside under DF3_SMOKE_PLAIN, so a
 # frame the engine never drew passed the run and went on to be compared against
 # one that had - which is why the prepass stage reported thousands of changed
 # pixels and pointed at the depth pre-pass, and why the fog stage said the floor
@@ -942,15 +942,15 @@ jkx_xvfb_own "$DISPLAY_NUM" "${JKX_SMOKE_SCREEN:-1280x720}" || exit 2
 # with numbers behind it instead of a number that happened to work.
 SETTLE=200
 
-INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
-             +screenshot_tga jkx_inmap )
+INMAP_STEP=( +wait 20 +map df3_room +wait $SETTLE
+             +screenshot_tga df3_inmap )
 
 # EXCEPT ON A MAP SOMEBODY ELSE MADE, where the second map is the whole problem.
 #
 # Everything after this point runs "in a map", and the map it means is the
 # fixture's - so the launch loads the named map, photographs it, and then loads
-# jkx_room over the top of it and does the rest there. For every lane that has
-# ever used JKX_SMOKE_MAP that was right: what a retail map was being asked was
+# df3_room over the top of it and does the rest there. For every lane that has
+# ever used DF3_SMOKE_MAP that was right: what a retail map was being asked was
 # whether it LOADS, and the answer is in the log before the second map arrives.
 #
 # It stops being right the moment a lane wants to photograph the retail map.
@@ -959,13 +959,13 @@ INMAP_STEP=( +wait 20 +map jkx_room +wait $SETTLE
 # install mounted behind it and nothing of it on screen.
 #
 # THE KEY IS THE INSTALL AND NOT THE MAP NAME, and the first version of this got
-# that wrong in a way worth writing down. JKX_SMOKE_MAP names a map to load
+# that wrong in a way worth writing down. DF3_SMOKE_MAP names a map to load
 # instead of the fixture's, and two lanes use it to load ANOTHER FIXTURE MAP -
-# jkx_skin and jkx_script. Keyed on the name, the fixture stepped aside for them
+# df3_skin and df3_script. Keyed on the name, the fixture stepped aside for them
 # too: the skin lane lost its characters and this whole list, and reported that
 # the skin map had no NPCs in it. What the fixture steps aside for is a retail
 # INSTALL, and what says one is mounted is fs_cdpath.
-if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
+if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     INMAP_STEP=()
 fi
 
@@ -1002,23 +1002,23 @@ fi
 # The goggles are a RENDERER path: fullbright, plus a fog in the slot past the
 # end of the map's own fogs, plus the frame cleared to that fog's colour. That
 # survives any redesign.
-if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_GOGGLES:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "give health"
         echo "give batteries"
         echo "wait 20"
-        echo "screenshot_tga jkx_goggles_off"
+        echo "screenshot_tga df3_goggles_off"
         echo "wait 20"
         echo "la_zoom"
         echo "wait 40"
-        echo "screenshot_tga jkx_goggles_on"
+        echo "screenshot_tga df3_goggles_on"
         echo "wait 20"
         echo "la_zoom"
         echo "wait 20"
-    } > "$RUN/base/jkx_goggles.cfg"
+    } > "$RUN/base/df3_goggles.cfg"
 
-    INMAP_STEP+=( +exec jkx_goggles.cfg +wait 140 )
+    INMAP_STEP+=( +exec df3_goggles.cfg +wait 140 )
 fi
 
 
@@ -1033,7 +1033,7 @@ fi
 # the command line for set commands and consumes them before the buffer runs.
 # Either way a token goes missing and everything after it shifts by one. What
 # that looks like is not an error: screenshot_tga executes without its name, so
-# a file called shot<date>.tga appears where jkx_sky_ft.tga should be, and then
+# a file called shot<date>.tga appears where df3_sky_ft.tga should be, and then
 # +quit is swallowed as somebody's argument and the engine draws frames forever.
 #
 # Three timeouts were raised before the two logs were compared side by side. The
@@ -1046,20 +1046,20 @@ fi
 # what the cutscene-skip test already does. The value goes 0 -> 1 -> 0 so the
 # run ends where it started and the frames after it stay comparable with every
 # other lane's.
-if [ "${JKX_SMOKE_VSYNC:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_VSYNC:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_swapInterval 1"
         echo "wait 12"
-        echo "screenshot_tga jkx_vsync_on"
+        echo "screenshot_tga df3_vsync_on"
         echo "wait 5"
         echo "set r_swapInterval 0"
         echo "wait 12"
-        echo "screenshot_tga jkx_vsync_off"
+        echo "screenshot_tga df3_vsync_off"
         echo "wait 5"
-    } > "$RUN/base/jkx_vsync.cfg"
+    } > "$RUN/base/df3_vsync.cfg"
 
-    INMAP_STEP+=( +exec jkx_vsync.cfg +wait 45 )
+    INMAP_STEP+=( +exec df3_vsync.cfg +wait 45 )
 fi
 
 # A KEY THAT REACHES THE ENGINE THROUGH SDL, which nothing in this bench has
@@ -1095,7 +1095,7 @@ fi
 # run that ends with the console open would fail every check after this one.
 # THE SETTINGS FILE SURVIVES BEING RENAMED - CFG-01.
 #
-# The file used to be called jkx_ja.cfg or jkx_jo.cfg and is config.cfg now. A
+# The file used to be called df3_ja.cfg or df3_jo.cfg and is config.cfg now. A
 # rename with no migration is every player losing every setting and every key
 # binding at once, silently, with a file of the old name still sitting next to a
 # fresh empty one - and nothing in the engine would say a word about it.
@@ -1113,18 +1113,18 @@ fi
 # A leftover .new after a clean exit means the rename did not happen.
 #
 # No retail data and no rendering, so it belongs in CI.
-if [ "${JKX_SMOKE_CONFIG:-0}" = "1" ]; then
-    case "${JKX_SMOKE_GAME:-ja}" in
-        jo) LEGACY_CONFIG="jkx_jo.cfg" ;;
-        *)  LEGACY_CONFIG="jkx_ja.cfg" ;;
+if [ "${DF3_SMOKE_CONFIG:-0}" = "1" ]; then
+    case "${DF3_SMOKE_GAME:-ja}" in
+        jo) LEGACY_CONFIG="df3_jo.cfg" ;;
+        *)  LEGACY_CONFIG="df3_ja.cfg" ;;
     esac
 
     mkdir -p "$RUN/home/$HOME_DATA_NAME"
     {
         echo "// A settings file written by a build that spelled the name differently."
         echo "seta cl_yawspeed \"137\""
-        echo "bind F9 \"echo jkx-config-binding-survived\""
-        echo "echo jkx-config-was-executed"
+        echo "bind F9 \"echo df3-config-binding-survived\""
+        echo "echo df3-config-was-executed"
     } > "$RUN/home/$HOME_DATA_NAME/$LEGACY_CONFIG"
 
     # Something archived has to change during the run, or Com_WriteConfiguration
@@ -1138,16 +1138,16 @@ if [ "${JKX_SMOKE_CONFIG:-0}" = "1" ]; then
     # written - which would make these checks pass on a file the engine wrote
     # without them in it. And check_console_vocab.py refuses a name nothing in
     # the tree declares, which is how the first version of this fixture, with a
-    # made-up jkx_smoke_written in it, was caught.
+    # made-up df3_smoke_written in it, was caught.
     {
         echo "seta cl_pitchspeed \"133\""
         echo "wait 10"
-    } > "$RUN/base/jkx_config.cfg"
+    } > "$RUN/base/df3_config.cfg"
 
-    INMAP_STEP+=( +exec jkx_config.cfg +wait 30 )
+    INMAP_STEP+=( +exec df3_config.cfg +wait 30 )
 fi
 
-if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SDLKEY:-0}" = "1" ]; then
     {
         echo "set in_keyboardDebug 1"
         echo "wait 5"
@@ -1163,9 +1163,9 @@ if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
         echo "wait 10"
         echo "in_pushkey F1"
         echo "wait 10"
-    } > "$RUN/base/jkx_sdlkey.cfg"
+    } > "$RUN/base/df3_sdlkey.cfg"
 
-    INMAP_STEP+=( +exec jkx_sdlkey.cfg +wait 60 )
+    INMAP_STEP+=( +exec df3_sdlkey.cfg +wait 60 )
 fi
 
 # The window resized while the game is running - the second rung.
@@ -1187,20 +1187,20 @@ fi
 #
 # 800x600 and back, so the run ends at the geometry every other check is written
 # against. r_mode -1 is the custom size; the modes below it are a fixed table.
-if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RESIZE:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_customwidth 800"
         echo "set r_customheight 600"
         echo "set r_mode -1"
         echo "wait 25"
-        echo "screenshot_tga jkx_resized"
+        echo "screenshot_tga df3_resized"
         echo "wait 10"
         echo "set r_customwidth 1280"
         echo "set r_customheight 720"
         echo "set r_mode -1"
         echo "wait 25"
-        echo "screenshot_tga jkx_resized_back"
+        echo "screenshot_tga df3_resized_back"
         echo "wait 10"
 
         # THE RENDER SIZE, which is the same question from the other side: above
@@ -1226,28 +1226,28 @@ if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then
         #          is read out of vk.color_image, so nothing this bench takes
         #          has ever been through the final blit - and this is the first
         #          frame in the bench that has.
-        echo "screenshot_tga jkx_rendersize_off"
+        echo "screenshot_tga df3_rendersize_off"
         echo "wait 10"
         echo "set r_renderScale 1"
         echo "set r_renderWidth 640"
         echo "set r_renderHeight 360"
         echo "wait 60"
-        echo "screenshot_tga jkx_rendersize_half"
+        echo "screenshot_tga df3_rendersize_half"
         echo "wait 10"
         echo "set r_renderScale 0"
         echo "wait 60"
-        echo "screenshot_tga jkx_rendersize_back"
+        echo "screenshot_tga df3_rendersize_back"
         echo "wait 10"
         echo "set r_ext_supersample 1"
         echo "wait 60"
-        echo "screenshot_tga jkx_rendersize_ss"
+        echo "screenshot_tga df3_rendersize_ss"
         echo "wait 10"
         echo "set r_ext_supersample 0"
         echo "wait 60"
         echo "wait 10"
-    } > "$RUN/base/jkx_resize.cfg"
+    } > "$RUN/base/df3_resize.cfg"
 
-    INMAP_STEP+=( +exec jkx_resize.cfg +wait 90 )
+    INMAP_STEP+=( +exec df3_resize.cfg +wait 90 )
 fi
 
 # Multisampling changed while the game is running - the third rung.
@@ -1280,18 +1280,18 @@ fi
 # reverse is not true, and the old pair of lists said so only by accident.
 LANE_HAS_POOL=0
 case "1" in
-    "${JKX_SMOKE_WATER:-0}"|"${JKX_SMOKE_WATERSTAGES:-0}"\
-        |"${JKX_SMOKE_WATERSKY:-0}"|"${JKX_SMOKE_WATERMIRROR:-0}"\
-        |"${JKX_SMOKE_SCENE:-0}")
+    "${DF3_SMOKE_WATER:-0}"|"${DF3_SMOKE_WATERSTAGES:-0}"\
+        |"${DF3_SMOKE_WATERSKY:-0}"|"${DF3_SMOKE_WATERMIRROR:-0}"\
+        |"${DF3_SMOKE_SCENE:-0}")
         LANE_HAS_POOL=1
         ;;
 esac
 
 LANE_OVER_FLOOR="$LANE_HAS_POOL"
 case "1" in
-    "${JKX_SMOKE_LIGHTVOLUME:-0}"|"${JKX_SMOKE_TONEMAP:-0}"\
-        |"${JKX_SMOKE_WATERSOFTOFF:-0}"|"${JKX_SMOKE_WATERFALL:-0}"\
-        |"${JKX_SMOKE_WATERSTEEP:-0}")
+    "${DF3_SMOKE_LIGHTVOLUME:-0}"|"${DF3_SMOKE_TONEMAP:-0}"\
+        |"${DF3_SMOKE_WATERSOFTOFF:-0}"|"${DF3_SMOKE_WATERFALL:-0}"\
+        |"${DF3_SMOKE_WATERSTEEP:-0}")
         LANE_OVER_FLOOR=1
         ;;
 esac
@@ -1347,20 +1347,20 @@ HDR_FLOOR_LEVEL="$( python3 "$HERE/tone.py" --rgb 0.318359,0.318359,0.318359 )"
 # is the point of keeping it. This lane's whole value is that two characters
 # exist BEFORE cgame does; if they ever stop spawning it goes back to measuring
 # nothing at all, silently, exactly as it appeared to be doing here.
-if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "entitylist"
         echo "wait 10"
-    } > "$RUN/base/jkx_ents.cfg"
+    } > "$RUN/base/df3_ents.cfg"
 
     # PREPENDED, not appended, and the first attempt got this wrong. INMAP_STEP
-    # begins by loading jkx_room; the skin map is the one the main command line
+    # begins by loading df3_room; the skin map is the one the main command line
     # loads, before INMAP_STEP runs at all. An entitylist on the end of
     # INMAP_STEP is an entitylist of the WRONG MAP, and it duly came back with
     # three entities and no NPC - which looks exactly like the defect being
     # chased and is not it.
-    INMAP_STEP=( +exec jkx_ents.cfg +wait 30 "${INMAP_STEP[@]}" )
+    INMAP_STEP=( +exec df3_ents.cfg +wait 30 "${INMAP_STEP[@]}" )
 fi
 
 # Texture settings changed while the game runs - the TEXTURES rung.
@@ -1379,7 +1379,7 @@ fi
 # 64, so r_picmip 1 makes it 32 by 32.
 #
 # The sky and not the wide texture, and that took a run to learn. The obvious
-# choice was textures/jkx/wide, 4096 by 64, the biggest thing in the fixture -
+# choice was textures/df3/wide, 4096 by 64, the biggest thing in the fixture -
 # and it is declared nopicmip, on purpose, because the lane that proves the 4096
 # texture ceiling is gone would fail the moment a picmip setting halved it. The
 # fixture said so in a comment above the shader and the first version of this
@@ -1396,20 +1396,20 @@ fi
 # Three imagelists: before, with picmip 1, and after it goes back to 0. The
 # third is what says the reload is not one-way - a rung that can only make
 # things worse is not a rung.
-if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PICMIP:-0}" = "1" ]; then
     {
         echo "wait 5"
-        echo "echo JKXMARK picmip0"
+        echo "echo DF3MARK picmip0"
         echo "imagelist"
         echo "wait 10"
         echo "set r_picmip 1"
         echo "wait 20"
-        echo "echo JKXMARK picmip1"
+        echo "echo DF3MARK picmip1"
         echo "imagelist"
         echo "wait 10"
         echo "set r_picmip 0"
         echo "wait 20"
-        echo "echo JKXMARK picmip0again"
+        echo "echo DF3MARK picmip0again"
         echo "imagelist"
         echo "wait 10"
 
@@ -1421,7 +1421,7 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         # thin, and a filter that samples a square either blurs along the long
         # axis or aliases along the short one. A flat colour cannot show that
         # and neither can a texture seen face-on. This room's floor is
-        # textures/jkx/wide, 4096 by 64, and the camera looks down it.
+        # textures/df3/wide, 4096 by 64, and the camera looks down it.
         #
         # The filter mode is NOT set here, and that is measured rather than
         # assumed: this engine ships GL_LINEAR_MIPMAP_LINEAR, so the run is
@@ -1445,11 +1445,11 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         # on a texture that is mostly one colour.
         echo "set r_colorMipLevels 1"
         echo "wait 30"
-        echo "screenshot_tga jkx_mipcolour"
+        echo "screenshot_tga df3_mipcolour"
         echo "wait 10"
         echo "set r_colorMipLevels 0"
         echo "wait 30"
-        echo "screenshot_tga jkx_mipplain"
+        echo "screenshot_tga df3_mipplain"
         echo "wait 10"
         echo "set r_simpleMipMaps 0"
         echo "wait 30"
@@ -1493,15 +1493,15 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         echo "wait 20"
         echo "set r_textureMode GL_LINEAR_MIPMAP_LINEAR"
         echo "wait 20"
-        echo "screenshot_tga jkx_aniso_on"
+        echo "screenshot_tga df3_aniso_on"
         echo "wait 10"
         echo "set r_ext_texture_filter_anisotropic 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_aniso_off"
+        echo "screenshot_tga df3_aniso_off"
         echo "wait 10"
         echo "set r_ext_texture_filter_anisotropic 16"
         echo "wait 20"
-        echo "screenshot_tga jkx_aniso_back"
+        echo "screenshot_tga df3_aniso_back"
         echo "wait 10"
         # And the amount rather than the switch, which is the other cvar and a
         # different question: 1x is anisotropy switched ON and asked for one
@@ -1510,11 +1510,11 @@ if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
         echo "wait 20"
         echo "set r_ext_max_anisotropy 16"
         echo "wait 20"
-        echo "screenshot_tga jkx_aniso_restored"
+        echo "screenshot_tga df3_aniso_restored"
         echo "wait 10"
-    } > "$RUN/base/jkx_picmip.cfg"
+    } > "$RUN/base/df3_picmip.cfg"
 
-    # The append is NOT here. textures/jkx/wide belongs to the second room, and
+    # The append is NOT here. textures/df3/wide belongs to the second room, and
     # the second room is loaded further down this file - so a step added at this
     # point runs before the texture it measures exists. The first run of this
     # lane duly listed three imagelists that had no wide texture in them at all.
@@ -1536,20 +1536,20 @@ fi
 # it also looks like when the setting never arrived.
 #
 # On and then back to off, so the run ends where every other lane's does.
-if [ "${JKX_SMOKE_DGLOW:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_DGLOW:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_DynamicGlow 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_dglow_on"
+        echo "screenshot_tga df3_dglow_on"
         echo "wait 5"
         echo "set r_DynamicGlow 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_dglow_off"
+        echo "screenshot_tga df3_dglow_off"
         echo "wait 5"
-    } > "$RUN/base/jkx_dglow.cfg"
+    } > "$RUN/base/df3_dglow.cfg"
 
-    INMAP_STEP+=( +exec jkx_dglow.cfg +wait 70 )
+    INMAP_STEP+=( +exec df3_dglow.cfg +wait 70 )
 fi
 
 # Bloom switched on and off in a running game, which used to cost a video
@@ -1570,10 +1570,10 @@ fi
 #
 # On, then a threshold that catches something, then back to off, so the run ends
 # where every other lane's does.
-if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_BLOOM:-0}" = "1" ]; then
     {
         echo "wait 5"
-        echo "screenshot_tga jkx_bloom_off"
+        echo "screenshot_tga df3_bloom_off"
         echo "wait 5"
         echo "set r_bloom 1"
         echo "wait 20"
@@ -1618,14 +1618,14 @@ if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
         # built on rounding.
         echo "set r_bloom_intensity 0.1"
         echo "wait 20"
-        echo "screenshot_tga jkx_bloom_on"
+        echo "screenshot_tga df3_bloom_on"
         echo "wait 5"
         echo "set r_bloom 0"
         echo "wait 20"
         echo "wait 5"
-    } > "$RUN/base/jkx_bloom.cfg"
+    } > "$RUN/base/df3_bloom.cfg"
 
-    INMAP_STEP+=( +exec jkx_bloom.cfg +wait 90 )
+    INMAP_STEP+=( +exec df3_bloom.cfg +wait 90 )
 fi
 
 # The scene's own attachments, switched in a running game.
@@ -1640,7 +1640,7 @@ fi
 # The fixture has a pool, so this lane has a picture as well as a line: liquids
 # off and liquids on cannot be the same frame. The camera is where the map lane
 # leaves it, which is looking at the water.
-if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SCENE:-0}" = "1" ]; then
     {
         # The waves stand still for the whole sequence, for the reason the pool
         # lane writes out at length: every pair below is meant to differ by one
@@ -1648,7 +1648,7 @@ if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
         # of them.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 10"
-        echo "screenshot_tga jkx_scene_all"
+        echo "screenshot_tga df3_scene_all"
         echo "wait 5"
 
         # Liquids off. The copy is still made, because soft particles want it
@@ -1656,7 +1656,7 @@ if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
         # copy.
         echo "set r_liquids 0"
         echo "wait 25"
-        echo "screenshot_tga jkx_scene_noliquid"
+        echo "screenshot_tga df3_scene_noliquid"
         echo "wait 5"
 
         # AND NOW NOBODY WANTS IT, which is the state a session that started
@@ -1665,18 +1665,18 @@ if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
         echo "wait 25"
         echo "set r_refraction 0"
         echo "wait 25"
-        echo "screenshot_tga jkx_scene_bare"
+        echo "screenshot_tga df3_scene_bare"
         echo "wait 5"
 
         echo "set r_liquids 1"
         echo "set r_softParticles 1"
         echo "set r_refraction 1"
         echo "wait 25"
-        echo "screenshot_tga jkx_scene_back"
+        echo "screenshot_tga df3_scene_back"
         echo "wait 5"
-    } > "$RUN/base/jkx_scene.cfg"
+    } > "$RUN/base/df3_scene.cfg"
 
-    INMAP_STEP+=( +exec jkx_scene.cfg +wait 140 )
+    INMAP_STEP+=( +exec df3_scene.cfg +wait 140 )
 fi
 
 # The same scene twice, with the fade off and on.
@@ -1689,29 +1689,29 @@ fi
 #
 # The off shot first, so that a run which dies halfway leaves the picture that
 # proves the fixture is right rather than the one that proves the feature is.
-if [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_softParticleScale 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_soft_off"
+        echo "screenshot_tga df3_soft_off"
         echo "wait 10"
         echo "set r_softParticleScale 64"
         echo "wait 20"
-        echo "screenshot_tga jkx_soft_on"
+        echo "screenshot_tga df3_soft_on"
         echo "wait 10"
         # The near half on its own: the far fade off, and a fade-out distance
         # far enough out that all three squares are inside it.
         echo "set r_softParticleScale 0"
         echo "set r_softParticleNear 512"
         echo "wait 20"
-        echo "screenshot_tga jkx_soft_near"
+        echo "screenshot_tga df3_soft_near"
         echo "wait 10"
         echo "set r_softParticleNear 24"
         echo "wait 10"
-    } > "$RUN/base/jkx_soft.cfg"
+    } > "$RUN/base/df3_soft.cfg"
 
-    INMAP_STEP+=( +exec jkx_soft.cfg +wait 110 )
+    INMAP_STEP+=( +exec df3_soft.cfg +wait 110 )
 fi
 
 # CLUSTERED LIGHTING: three frames, and the third one is the reason the first
@@ -1728,26 +1728,26 @@ fi
 # behind the camera, or when the summed-lights path was not the path that ran.
 # Without the third shot this lane passes on a room the light never touched,
 # which is the failure this bench has now found in itself four times.
-if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set r_clusteredLights 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_cluster_off"
+        echo "screenshot_tga df3_cluster_off"
         echo "wait 10"
         echo "set r_clusteredLights 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_cluster_on"
+        echo "screenshot_tga df3_cluster_on"
         echo "wait 10"
         echo "set r_headlight 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_cluster_dark"
+        echo "screenshot_tga df3_cluster_dark"
         echo "wait 10"
         echo "set r_headlight 1"
         echo "wait 10"
-    } > "$RUN/base/jkx_cluster.cfg"
+    } > "$RUN/base/df3_cluster.cfg"
 
-    INMAP_STEP+=( +exec jkx_cluster.cfg +wait 120 )
+    INMAP_STEP+=( +exec df3_cluster.cfg +wait 120 )
 fi
 
 # THE FRAME PROFILE, ASKED TWICE: once with the switch off and once with it on.
@@ -1759,7 +1759,7 @@ fi
 #
 # The dump is separated from the switch by a long wait on purpose: percentiles
 # over four frames are not percentiles, and the lane asks for at least sixty.
-if [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "profiledump"
@@ -1773,16 +1773,16 @@ if [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
         # profiler collects with its cvar off, on a build where it does not.
         # It failed that way from the first run and was missed because the
         # summary line it printed did not contain the word being grepped for.
-        echo "echo JKX_PROFILE_SWITCH_ON"
+        echo "echo DF3_PROFILE_SWITCH_ON"
         echo "set com_profile 1"
         echo "wait 200"
         echo "profiledump"
         echo "wait 10"
         echo "set com_profile 0"
         echo "wait 10"
-    } > "$RUN/base/jkx_profile.cfg"
+    } > "$RUN/base/df3_profile.cfg"
 
-    INMAP_STEP+=( +exec jkx_profile.cfg +wait 260 )
+    INMAP_STEP+=( +exec df3_profile.cfg +wait 260 )
 fi
 
 # Three pictures of one pool, in one run, so that each says what the one before
@@ -1807,7 +1807,7 @@ fi
 #
 # The append is HERE and not down with the fixture that builds the pool, and
 # that is not tidiness. INMAP_STEP is one array in script order: everything
-# appended after the block that loads jkx_room2 runs in the SECOND room, which
+# appended after the block that loads df3_room2 runs in the SECOND room, which
 # has no pool in it. Written down there first, all three shots came back
 # identical - three pictures of a room with no water in it - and nothing failed.
 # The picmip lane has the same note for the same reason.
@@ -1818,20 +1818,20 @@ fi
 # has ever taken showed that as plain white, because nothing above one survives
 # the trip to a screenshot. That is what a curve is for, and it is why this lane
 # wears the light volume fixture rather than a new one.
-if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set r_toneMap 0"
         echo "wait 10"
-        echo "screenshot_tga jkx_tone_off"
+        echo "screenshot_tga df3_tone_off"
         echo "wait 10"
         echo "set r_toneMap 1"
         echo "wait 10"
-        echo "screenshot_tga jkx_tone_hable"
+        echo "screenshot_tga df3_tone_hable"
         echo "wait 10"
         echo "set r_toneMap 2"
         echo "wait 10"
-        echo "screenshot_tga jkx_tone_aces"
+        echo "screenshot_tga df3_tone_aces"
         echo "wait 10"
         # Back to Hable, and let the exposure find the scene for itself. The
         # wait is in frames and the adaptation is in real seconds, so this is
@@ -1839,7 +1839,7 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         echo "set r_toneMap 1"
         echo "set r_autoExposure 1"
         echo "wait 90"
-        echo "screenshot_tga jkx_tone_auto"
+        echo "screenshot_tga df3_tone_auto"
         echo "wait 10"
         # And the other direction. The fixture is a bright white room, so at
         # middle grey the exposure is pinned to its lower clamp - and a check
@@ -1848,7 +1848,7 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         # instead, which a constant cannot do.
         echo "set r_autoExposureKey 0.9"
         echo "wait 90"
-        echo "screenshot_tga jkx_tone_autohigh"
+        echo "screenshot_tga df3_tone_autohigh"
         echo "wait 10"
         echo "set r_autoExposureKey 0.18"
 
@@ -1881,21 +1881,21 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         echo "set r_autoExposure 0"
         echo "set r_fastsky 0"
         echo "wait 60"
-        echo "screenshot_tga jkx_tone_fixed_lit"
+        echo "screenshot_tga df3_tone_fixed_lit"
         echo "wait 10"
         echo "set r_fastsky 1"
         echo "wait 60"
-        echo "screenshot_tga jkx_tone_fixed_dark"
+        echo "screenshot_tga df3_tone_fixed_dark"
         echo "wait 10"
 
         echo "set r_autoExposure 1"
         echo "set r_fastsky 0"
         echo "wait 150"
-        echo "screenshot_tga jkx_tone_scene_lit"
+        echo "screenshot_tga df3_tone_scene_lit"
         echo "wait 10"
         echo "set r_fastsky 1"
         echo "wait 200"
-        echo "screenshot_tga jkx_tone_scene_dark"
+        echo "screenshot_tga df3_tone_scene_dark"
         echo "wait 10"
         echo "set r_fastsky 0"
         echo "wait 20"
@@ -1917,7 +1917,7 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         #
         # HOW IT WAS FOUND, and it was arithmetic rather than looking. The
         # margin ranking (tools/ci/margins.py) put
-        # tga_max_step/jkx_seam1/range/light at 95.7412 on six lanes and
+        # tga_max_step/df3_seam1/range/light at 95.7412 on six lanes and
         # 508.753 on this one:
         #
         #     six lanes      levels 211..230   through ACES   span  95.7
@@ -1940,7 +1940,7 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         echo "wait 10"
 
         # THE CONTROL THE BLOCK NEVER HAD, and without it the line above is a
-        # claim nobody checks. The same view as jkx_inmap, which was taken
+        # claim nobody checks. The same view as df3_inmap, which was taken
         # BEFORE this block from the same place: if the block has put everything
         # back, the two frames are the same picture.
         #
@@ -1949,10 +1949,10 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
         #     reset r_toneMap    identical, 0 differences at a threshold of 1
         #     set r_toneMap 0    905116 of 921600 pixels differ - 98.2% of the
         #                        frame
-        echo "screenshot_tga jkx_tone_restored"
+        echo "screenshot_tga df3_tone_restored"
         echo "wait 10"
-    } > "$RUN/base/jkx_tone.cfg"
-    INMAP_STEP+=( +exec jkx_tone.cfg +wait 100 )
+    } > "$RUN/base/df3_tone.cfg"
+    INMAP_STEP+=( +exec df3_tone.cfg +wait 100 )
 
 fi
 
@@ -1963,7 +1963,7 @@ fi
 # one run. r_shadowMapDebug draws the map into the corner of the frame, because a
 # depth attachment is invisible to every screenshot this project takes; with the
 # fill off that corner is the clear value and the shader paints it pure blue.
-if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     {
         echo "wait 20"
         # The head-up display off for all three shots. Its ammo and health
@@ -1972,7 +1972,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # every time.
         echo "set cg_draw2d 0"
         echo "wait 10"
-        echo "screenshot_tga jkx_shadowmap_plain"
+        echo "screenshot_tga df3_shadowmap_plain"
         echo "wait 10"
         # The same frame with the sampling switched off, and nothing else
         # moved. r_shadowMap 0 is a clean reference NOW, which it was not when
@@ -1981,7 +1981,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # no longer matters to anything.
         echo "set r_shadowMap 0"
         echo "wait 15"
-        echo "screenshot_tga jkx_shadow_off"
+        echo "screenshot_tga df3_shadow_off"
         echo "wait 10"
         echo "set r_shadowMap 1"
         echo "wait 15"
@@ -1991,11 +1991,11 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # measures what ships, against the reference.
         echo "set r_shadowMapPCF 0"
         echo "wait 15"
-        echo "screenshot_tga jkx_shadow_hard"
+        echo "screenshot_tga df3_shadow_hard"
         echo "wait 10"
         echo "set r_shadowMapPCF 4"
         echo "wait 15"
-        echo "screenshot_tga jkx_shadow_soft"
+        echo "screenshot_tga df3_shadow_soft"
         echo "wait 10"
         echo "set r_shadowMapPCF 1"
         echo "wait 15"
@@ -2006,11 +2006,11 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "set r_shadowMapNormalOffset 0"
         echo "set r_headlightOffset \"240 0 40\""
         echo "wait 15"
-        echo "screenshot_tga jkx_shadow_acne"
+        echo "screenshot_tga df3_shadow_acne"
         echo "wait 10"
         echo "set r_shadowMapNormalOffset 8"
         echo "wait 15"
-        echo "screenshot_tga jkx_shadow_offset"
+        echo "screenshot_tga df3_shadow_offset"
         echo "wait 5"
         echo "set r_headlightOffset \"0 0 250\""
         echo "wait 10"
@@ -2019,7 +2019,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         echo "wait 15"
         echo "set r_shadowMapDebug 1"
         echo "wait 15"
-        echo "screenshot_tga jkx_shadowmap_near"
+        echo "screenshot_tga df3_shadowmap_near"
         echo "wait 10"
         # The same map, from a light that reaches four times as far. Nothing in
         # the room moves; what changes is the far plane, so the same floor sits
@@ -2031,7 +2031,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # and only the second of those is a shadow map.
         echo "set r_headlightRadius 4096"
         echo "wait 15"
-        echo "screenshot_tga jkx_shadowmap_far"
+        echo "screenshot_tga df3_shadowmap_far"
         echo "wait 10"
         # And the whole reason the map became a cube: a light DOWN AT FLOOR
         # LEVEL. From up at 250 everything this room contains is below, inside
@@ -2040,7 +2040,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # faces at once. One face reported all of that unshadowed.
         echo "set r_headlightOffset \"0 0 -20\""
         echo "wait 15"
-        echo "screenshot_tga jkx_shadowmap_low"
+        echo "screenshot_tga df3_shadowmap_low"
         echo "wait 10"
         echo "set r_headlightOffset \"0 0 250\""
         echo "set r_headlightRadius 1024"
@@ -2059,7 +2059,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # disappeared here.
         echo "setviewpos 0 0 -60 90"
         echo "wait 30"
-        echo "screenshot_tga jkx_shadow_offscreen"
+        echo "screenshot_tga df3_shadow_offscreen"
         echo "wait 10"
         echo "setviewpos 0 0 -15 90"
         echo "wait 20"
@@ -2083,7 +2083,7 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         #          a rung that half worked.
         echo "set r_shadowMapDebug 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_shadowsize_1024"
+        echo "screenshot_tga df3_shadowsize_1024"
         # THE CONTROL, and it is not decoration.
         #
         # The third clause below asks that going back to 1024 comes back to the
@@ -2094,17 +2094,17 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # first: whatever tolerance the return is allowed, this is what says
         # what the tolerance is FOR.
         echo "wait 60"
-        echo "screenshot_tga jkx_shadowsize_still"
+        echo "screenshot_tga df3_shadowsize_still"
         echo "wait 10"
         echo "set r_shadowMapSize 512"
         echo "wait 60"
-        echo "screenshot_tga jkx_shadowsize_512"
+        echo "screenshot_tga df3_shadowsize_512"
         echo "wait 10"
         echo "set r_shadowMapSize 99999"
         echo "wait 60"
         echo "set r_shadowMapSize 1024"
         echo "wait 60"
-        echo "screenshot_tga jkx_shadowsize_back"
+        echo "screenshot_tga df3_shadowsize_back"
         echo "wait 10"
 
         # HOW MANY LIGHTS THE ATLAS HOLDS, which is the other half of the same
@@ -2124,21 +2124,21 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         #            makes about itself.
         echo "set r_shadowMapDebug 0"
         echo "wait 30"
-        echo "screenshot_tga jkx_shadowslot_none"
+        echo "screenshot_tga df3_shadowslot_none"
         echo "wait 10"
         echo "set r_shadowMapDebug 2"
         echo "wait 30"
-        echo "screenshot_tga jkx_shadowslot_empty"
+        echo "screenshot_tga df3_shadowslot_empty"
         echo "wait 10"
         echo "set r_shadowMapDebug 1"
         echo "wait 20"
         echo "set r_shadowMapLights 1"
         echo "wait 60"
-        echo "screenshot_tga jkx_shadowlights_one"
+        echo "screenshot_tga df3_shadowlights_one"
         echo "wait 10"
         echo "set r_shadowMapLights 2"
         echo "wait 60"
-        echo "screenshot_tga jkx_shadowlights_two"
+        echo "screenshot_tga df3_shadowlights_two"
         echo "wait 10"
 
         echo "set r_shadowMapDebug 0"
@@ -2158,23 +2158,23 @@ if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # asking the shared function rather than keeping a formula of its own.
         echo "set r_dlightFalloff 0"
         echo "wait 30"
-        echo "screenshot_tga jkx_falloff_line"
+        echo "screenshot_tga df3_falloff_line"
         echo "wait 10"
         echo "set r_dlightFalloff 1"
         echo "wait 30"
-        echo "screenshot_tga jkx_falloff_square"
+        echo "screenshot_tga df3_falloff_square"
         echo "wait 10"
         echo "set r_dlightFalloff 0"
         echo "wait 20"
 
         echo "set cg_draw2d 1"
         echo "wait 10"
-    } > "$RUN/base/jkx_shadowmap.cfg"
+    } > "$RUN/base/df3_shadowmap.cfg"
 
-    INMAP_STEP+=( +exec jkx_shadowmap.cfg +wait 300 )
+    INMAP_STEP+=( +exec df3_shadowmap.cfg +wait 300 )
 fi
 
-if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
     {
         # Two frames, one cvar apart, and nothing else moves: the beam has no
         # animation, no deform and no scrolling stage, so the whole difference
@@ -2182,26 +2182,26 @@ if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
         echo "wait 20"
         echo "set r_fakeLightVolumes 1"
         echo "wait 10"
-        echo "screenshot_tga jkx_beam_on"
+        echo "screenshot_tga df3_beam_on"
         echo "wait 10"
         echo "set r_fakeLightVolumes 0"
         echo "wait 10"
-        echo "screenshot_tga jkx_beam_off"
+        echo "screenshot_tga df3_beam_off"
         echo "wait 10"
-    } > "$RUN/base/jkx_beam.cfg"
+    } > "$RUN/base/df3_beam.cfg"
 
     # The +wait after the exec is the engine's, not the config's: the console
     # commands queue and the run has to stay alive long enough for them to
     # drain. Sixty frames covers the sixty this config asks for.
-    INMAP_STEP+=( +exec jkx_beam.cfg +wait 70 )
+    INMAP_STEP+=( +exec df3_beam.cfg +wait 70 )
 fi
 
-if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_liquids 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_fall_off"
+        echo "screenshot_tga df3_fall_off"
         echo "wait 10"
         echo "set r_liquids 1"
 
@@ -2215,16 +2215,16 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         # with it running - and the still pair has to come back identical.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_fall_still_a"
+        echo "screenshot_tga df3_fall_still_a"
         echo "wait 30"
-        echo "screenshot_tga jkx_fall_still_b"
+        echo "screenshot_tga df3_fall_still_b"
         echo "wait 10"
 
         echo "set r_liquidWaveSpeed 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_fall_run_a"
+        echo "screenshot_tga df3_fall_run_a"
         echo "wait 30"
-        echo "screenshot_tga jkx_fall_run_b"
+        echo "screenshot_tga df3_fall_run_b"
         echo "wait 10"
 
         # FOAM TURNED UP UNTIL IT CANNOT BE MISSED, which is how this lane tells
@@ -2244,7 +2244,7 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         echo "set r_liquidWaveSpeed 0"
         echo "set r_liquidFoam 4096"
         echo "wait 20"
-        echo "screenshot_tga jkx_fall_foam"
+        echo "screenshot_tga df3_fall_foam"
         echo "wait 10"
         echo "set r_liquidFoam 24"
         echo "wait 10"
@@ -2253,12 +2253,12 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         # frames of a scene this surface is in.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 10"
-    } > "$RUN/base/jkx_fall.cfg"
+    } > "$RUN/base/df3_fall.cfg"
 
-    INMAP_STEP+=( +exec jkx_fall.cfg +wait 200 )
+    INMAP_STEP+=( +exec df3_fall.cfg +wait 200 )
 fi
 
-if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_liquidWaveSpeed 0"
@@ -2274,11 +2274,11 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
         echo "set r_liquidSsr 0"
         echo "set r_liquids 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_layers_off"
+        echo "screenshot_tga df3_layers_off"
         echo "wait 10"
         echo "set r_liquids 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_layers_on"
+        echo "screenshot_tga df3_layers_on"
         echo "wait 10"
 
         # Left frozen for the rest of the run, for the reason written out at
@@ -2286,12 +2286,12 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
         # frames of a scene this surface is in, and a moving surface is a
         # difference in all of them.
         echo "wait 10"
-    } > "$RUN/base/jkx_layers.cfg"
+    } > "$RUN/base/df3_layers.cfg"
 
-    INMAP_STEP+=( +exec jkx_layers.cfg +wait 120 )
+    INMAP_STEP+=( +exec df3_layers.cfg +wait 120 )
 fi
 
-if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WATER:-0}" = "1" ]; then
     {
         echo "wait 5"
         # The waves stand still for the whole sequence, and this was not here
@@ -2308,30 +2308,30 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
         echo "set r_liquidWaveSpeed 0"
         echo "set r_liquids 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_off"
+        echo "screenshot_tga df3_liquid_off"
         echo "wait 10"
         echo "set r_liquids 1"
         echo "set r_liquidNormalScale 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_flat"
+        echo "screenshot_tga df3_liquid_flat"
         echo "wait 10"
         echo "set r_liquidNormalScale 1"
         echo "set r_liquidFoam 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_wave"
+        echo "screenshot_tga df3_liquid_wave"
         echo "wait 10"
         echo "set r_liquidFoam 24"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_foam"
+        echo "screenshot_tga df3_liquid_foam"
         echo "wait 10"
         echo "set r_liquidRefract 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_straight"
+        echo "screenshot_tga df3_liquid_straight"
         echo "wait 10"
         echo "set r_liquidRefract 24"
         echo "set r_liquidCaustic 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_dark"
+        echo "screenshot_tga df3_liquid_dark"
         echo "wait 10"
         echo "set r_liquidCaustic 0.5"
 
@@ -2353,9 +2353,9 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
         # and said so. This is the same note, learnt twice.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 10"
-    } > "$RUN/base/jkx_liquid.cfg"
+    } > "$RUN/base/df3_liquid.cfg"
 
-    INMAP_STEP+=( +exec jkx_liquid.cfg +wait 230 )
+    INMAP_STEP+=( +exec df3_liquid.cfg +wait 230 )
 fi
 
 # What the water reflects, which until now was a number in a uniform.
@@ -2367,14 +2367,14 @@ fi
 #
 # Two shots of one still pool under a sky whose six faces are six different
 # strong colours, and the difference between them is one cvar.
-if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WATERSKY:-0}" = "1" ]; then
     {
         echo "wait 5"
         # Still, for the same reason every other pair in this file is still: two
         # frames of moving water differ by the water.
         echo "set r_liquidWaveSpeed 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_sky"
+        echo "screenshot_tga df3_liquid_sky"
         echo "wait 10"
         # Zero is not "reflect less". It is the tint the sampled sky is
         # multiplied by, so it makes the reflection black - which is the point:
@@ -2382,35 +2382,35 @@ if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
         # cvar at all, and the two frames would come back identical.
         echo "set r_liquidSkyReflect 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_nosky"
+        echo "screenshot_tga df3_liquid_nosky"
         echo "wait 10"
         echo "set r_liquidSkyReflect 0.7"
         echo "wait 10"
-    } > "$RUN/base/jkx_liquid_sky.cfg"
+    } > "$RUN/base/df3_liquid_sky.cfg"
 
-    INMAP_STEP+=( +exec jkx_liquid_sky.cfg +wait 120 )
+    INMAP_STEP+=( +exec df3_liquid_sky.cfg +wait 120 )
 fi
 
 # The scene reflected back out of the water, which is the half no sky can give.
 #
 # One pool, one thing standing in it, two shots, one cvar apart.
-if [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WATERMIRROR:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_liquidWaveSpeed 0"
         echo "set r_liquidSsr 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_flatsky"
+        echo "screenshot_tga df3_liquid_flatsky"
         echo "wait 10"
         echo "set r_liquidSsr 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_liquid_mirror"
+        echo "screenshot_tga df3_liquid_mirror"
         echo "wait 10"
         echo "set r_liquidSsr 0"
         echo "wait 10"
-    } > "$RUN/base/jkx_liquid_mirror.cfg"
+    } > "$RUN/base/df3_liquid_mirror.cfg"
 
-    INMAP_STEP+=( +exec jkx_liquid_mirror.cfg +wait 120 )
+    INMAP_STEP+=( +exec df3_liquid_mirror.cfg +wait 120 )
 fi
 
 # Rain, which is a subsystem nobody here has ever run.
@@ -2425,14 +2425,14 @@ fi
 # particles alive and particles drawn on the last frame - because a picture
 # cannot tell "nothing spawned" from "spawned and drawn with no texture" from
 # "spawned behind the camera", and those are three different defects.
-if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WEATHER:-0}" = "1" ]; then
     python3 "$HERE/make_test_material.py" --rain "$RUN/base/gfx/world" >/dev/null
 
     {
         echo "wait 5"
         echo "r_we clear"
         echo "wait 20"
-        echo "screenshot_tga jkx_weather_dry"
+        echo "screenshot_tga df3_weather_dry"
         echo "wait 10"
         echo "r_we rain"
         # Rain falls from above the camera and needs a moment to reach it: the
@@ -2440,17 +2440,17 @@ if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
         # on the frame after the command is a shot of no rain, and would have
         # been read as "rain does not draw".
         echo "wait 60"
-        echo "screenshot_tga jkx_weather_rain"
+        echo "screenshot_tga df3_weather_rain"
         echo "r_we stats"
         echo "wait 10"
         echo "r_we clear"
         echo "wait 30"
-        echo "screenshot_tga jkx_weather_stopped"
+        echo "screenshot_tga df3_weather_stopped"
         echo "r_we stats"
         echo "wait 10"
-    } > "$RUN/base/jkx_weather.cfg"
+    } > "$RUN/base/df3_weather.cfg"
 
-    INMAP_STEP+=( +exec jkx_weather.cfg +wait 160 )
+    INMAP_STEP+=( +exec df3_weather.cfg +wait 160 )
 fi
 
 # AMBIENT OCCLUSION, and the term on its own before the picture it goes into.
@@ -2482,24 +2482,24 @@ fi
 # in this tree, so this is reached by naming a map and a search path by hand -
 # and the frames it leaves behind are for a person to open.
 #
-#   JKX_SMOKE_CDPATH=/root/retailfs/jka JKX_SMOKE_MAP=yavin1 JKX_SMOKE_AO=1 \
-#   JKX_SMOKE_KEEP_RUN=1 JKX_SMOKE_DISPLAY=:70 \
+#   DF3_SMOKE_CDPATH=/root/retailfs/jka DF3_SMOKE_MAP=yavin1 DF3_SMOKE_AO=1 \
+#   DF3_SMOKE_KEEP_RUN=1 DF3_SMOKE_DISPLAY=:70 \
 #   tools/verify/smoke_headless.sh BUILD_DIR
 #
 # No setviewpos anywhere in it. Where the player starts on a real map is a place
 # its author chose to be looked at from, which is a better viewpoint than any
 # coordinate this file could invent, and a coordinate invented here would be
 # inside a wall on the next map.
-if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
+if [ "${DF3_SMOKE_AO:-0}" = "1" ] && [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     {
         echo "wait 60"
         echo "set cg_draw2d 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_map_scene"
+        echo "screenshot_tga df3_ao_map_scene"
         echo "wait 10"
         echo "set r_aoDebug 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_map_term"
+        echo "screenshot_tga df3_ao_map_term"
         echo "wait 10"
         # A quarter turn, twice, so the shot is not one wall's worth of opinion.
         echo "cl_yawspeed 90"
@@ -2507,20 +2507,20 @@ if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
         echo "wait 30"
         echo "-left"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_map_term_left"
+        echo "screenshot_tga df3_ao_map_term_left"
         echo "wait 10"
         echo "+right"
         echo "wait 60"
         echo "-right"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_map_term_right"
+        echo "screenshot_tga df3_ao_map_term_right"
         echo "wait 10"
         # And the radius the game ships with against a radius that can see
         # nothing, in the same place: the pair says how much of the picture the
         # default is actually responsible for.
         echo "set r_aoRadius 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_map_tiny"
+        echo "screenshot_tga df3_ao_map_tiny"
         echo "wait 10"
         echo "set r_aoRadius 8"
         echo "wait 20"
@@ -2528,16 +2528,16 @@ if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
         echo "wait 20"
         echo "set r_ambientOcclusion 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_ao_map_off"
+        echo "screenshot_tga df3_ao_map_off"
         echo "wait 10"
         echo "set r_ambientOcclusion 1"
         echo "wait 40"
         echo "set cg_draw2d 1"
         echo "wait 20"
-    } > "$RUN/base/jkx_ao.cfg"
+    } > "$RUN/base/df3_ao.cfg"
 
-    INMAP_STEP+=( +exec jkx_ao.cfg +wait 400 )
-elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+    INMAP_STEP+=( +exec df3_ao.cfg +wait 400 )
+elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set cg_draw2d 0"
@@ -2548,7 +2548,7 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         echo "wait 30"
         echo "set r_aoDebug 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_wall"
+        echo "screenshot_tga df3_ao_wall"
         echo "wait 10"
         # And back into the room, where the floor runs into the far wall and the
         # far wall runs into the side ones.
@@ -2565,7 +2565,7 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         echo "wait 20"
         echo "setviewpos 0 -180 -15 90"
         echo "wait 30"
-        echo "screenshot_tga jkx_ao_corner"
+        echo "screenshot_tga df3_ao_corner"
         echo "wait 10"
         # The same corner with the radius shrunk to nothing: a term that reaches
         # two pixels cannot see a corner, so this is the frame the one above has
@@ -2573,7 +2573,7 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         # it is the same geometry from the same place.
         echo "set r_aoRadius 1"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_tiny"
+        echo "screenshot_tga df3_ao_tiny"
         echo "wait 10"
         echo "set r_aoRadius 24"
         echo "wait 20"
@@ -2593,7 +2593,7 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         # to 0.08. Not further: past that the seam leaves through the side.
         echo "setviewpos 0 -180 -15 72"
         echo "wait 30"
-        echo "screenshot_tga jkx_ao_turned"
+        echo "screenshot_tga df3_ao_turned"
         echo "wait 10"
         echo "setviewpos 0 -180 -15 90"
         echo "wait 30"
@@ -2614,14 +2614,14 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         # Forty frames rather than twenty on each side of it for that reason.
         echo "set r_aoHalf 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_ao_fullres"
+        echo "screenshot_tga df3_ao_fullres"
         echo "wait 10"
         echo "set r_aoHalf 1"
         echo "wait 40"
 
         echo "set r_aoDebug 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_scene"
+        echo "screenshot_tga df3_ao_scene"
         echo "wait 10"
         # THE SAME FRAME WITH THE TERM TURNED DOWN TO NOTHING.
         #
@@ -2634,37 +2634,37 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
         # changes, which would not.
         echo "set r_aoAmount 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_ao_none"
+        echo "screenshot_tga df3_ao_none"
         echo "wait 10"
         echo "set r_aoAmount 1"
         echo "wait 20"
         # And the rung: off, which rebuilds the targets, and on again.
         echo "set r_ambientOcclusion 0"
         echo "wait 60"
-        echo "screenshot_tga jkx_ao_off"
+        echo "screenshot_tga df3_ao_off"
         echo "wait 10"
         echo "set r_ambientOcclusion 1"
         echo "wait 60"
-        echo "screenshot_tga jkx_ao_back"
+        echo "screenshot_tga df3_ao_back"
         echo "wait 10"
         echo "setviewpos 0 0 -15 90"
         echo "set cg_draw2d 1"
         echo "wait 20"
-    } > "$RUN/base/jkx_ao.cfg"
+    } > "$RUN/base/df3_ao.cfg"
 
-    INMAP_STEP+=( +exec jkx_ao.cfg +wait 320 )
+    INMAP_STEP+=( +exec df3_ao.cfg +wait 320 )
 fi
 
-if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
     {
         echo "wait 5"
         echo "set r_ext_multisample 0"
         echo "wait 20"
-        echo "screenshot_tga jkx_msaa_off"
+        echo "screenshot_tga df3_msaa_off"
         echo "wait 5"
         echo "set r_ext_multisample 4"
         echo "wait 20"
-        echo "screenshot_tga jkx_msaa_on"
+        echo "screenshot_tga df3_msaa_on"
         echo "wait 5"
 
         # ALPHA TO COVERAGE, which rides on the sample count and is the reason
@@ -2674,14 +2674,14 @@ if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
         # because the frames above are what the sample-count check compares and
         # a shot that two checks share is a shot that cannot be moved.
         echo "wait 20"
-        echo "screenshot_tga jkx_msaa_a2c_off"
+        echo "screenshot_tga df3_msaa_a2c_off"
         echo "wait 10"
         # Taken at four samples, because with one there is nothing to spread the
         # test over and the renderer says so instead of doing it - which is its
         # own clause below.
         echo "set r_ext_alpha_to_coverage 1"
         echo "wait 40"
-        echo "screenshot_tga jkx_msaa_a2c"
+        echo "screenshot_tga df3_msaa_a2c"
         echo "wait 5"
         # And with the samples taken away underneath it, which is where the
         # renderer has to say no rather than quietly do nothing.
@@ -2691,11 +2691,11 @@ if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
         echo "wait 40"
         echo "set r_ext_alpha_to_coverage 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_msaa_a2c_back"
+        echo "screenshot_tga df3_msaa_a2c_back"
         echo "wait 5"
-    } > "$RUN/base/jkx_msaa.cfg"
+    } > "$RUN/base/df3_msaa.cfg"
 
-    INMAP_STEP+=( +exec jkx_msaa.cfg +wait 70 )
+    INMAP_STEP+=( +exec df3_msaa.cfg +wait 70 )
 fi
 
 # Does a console command reach the GAME at all?
@@ -2764,8 +2764,8 @@ fi
 # Magenta because nothing else in this fixture is: the floor is white, the props
 # are 51,102,204 and 204,51,51, the sky faces are their own six, and a colour
 # that collides with one of those is a check that passes for the wrong reason.
-if [ "${JKX_SMOKE_SHADOW:-0}" = "1" ]; then
-    cat > "$RUN/base/shaders/jkx_shadow.shader" <<'SHADEREOF'
+if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
+    cat > "$RUN/base/shaders/df3_shadow.shader" <<'SHADEREOF'
 // The name is not ours to choose: cg_main.cpp asks for "markShadow" by that
 // exact string, and a shadow shader under any other name is a shadow shader
 // nothing looks for.
@@ -2794,7 +2794,7 @@ fi
 # Two rather than one, and one of them marked finished, because "lists what is
 # installed" and "knows what is done" are two claims and a single row cannot
 # carry both.
-if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/t1_smokea.bsp" >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/t1_smokeb.bsp" >/dev/null
 
@@ -2862,9 +2862,9 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "inspector_style tier_next display"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_gamecmd.cfg"
+    } > "$RUN/base/df3_gamecmd.cfg"
 
-    INMAP_STEP+=( +exec jkx_gamecmd.cfg +wait 40 )
+    INMAP_STEP+=( +exec df3_gamecmd.cfg +wait 40 )
 fi
 
 
@@ -2881,7 +2881,7 @@ fi
 # of the player - which is what was reported from hardware about the tree in the
 # first mission, and about characters missing from cutscenes.
 #
-# So the early shot is the measurement and jkx_inmap, the settled frame of the
+# So the early shot is the measurement and df3_inmap, the settled frame of the
 # same map, is its control. The
 # prop is cyan and nothing else in this fixture is; if the colour is in the late
 # frame and not in the early one, the pop-in is reproduced without a retail map,
@@ -2922,11 +2922,11 @@ fi
 # second one of its own. That was the first arrangement and it cost the lane
 # more than three minutes of wall clock - a whole extra map load and settle, on
 # a software rasteriser - for a frame that was already available. The settled
-# shot needs no arrangement at all: jkx_inmap IS the settled frame of this map.
-if [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
-    INMAP_STEP=( +wait 20 +map jkx_room
-                 +wait 60 +screenshot_tga jkx_prop_early
-                 +wait $SETTLE +screenshot_tga jkx_inmap )
+# shot needs no arrangement at all: df3_inmap IS the settled frame of this map.
+if [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
+    INMAP_STEP=( +wait 20 +map df3_room
+                 +wait 60 +screenshot_tga df3_prop_early
+                 +wait $SETTLE +screenshot_tga df3_inmap )
 fi
 
 # Two shots of the same settled scene, separated in time rather than in space.
@@ -2971,12 +2971,12 @@ fi
 # from the same commit. With the clock fixed from the map load the settle is
 # 200 frames of 33 ms on both, so the phase at the first shot is the same
 # number and the three samples are the same three samples.
-if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ] || [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
-    INMAP_STEP=( +wait 20 +map jkx_room
+if [ "${DF3_SMOKE_TCMOD:-0}" = "1" ] || [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
+    INMAP_STEP=( +wait 20 +map df3_room
                  +fixedtime 33
-                 +wait $SETTLE +screenshot_tga jkx_inmap
-                 +wait 137 +screenshot_tga jkx_tc_later
-                 +wait 83 +screenshot_tga jkx_tc_later2
+                 +wait $SETTLE +screenshot_tga df3_inmap
+                 +wait 137 +screenshot_tga df3_tc_later
+                 +wait 83 +screenshot_tga df3_tc_later2
                  +fixedtime 0 )
 fi
 
@@ -3020,7 +3020,7 @@ fi
 # A WAIT AFTER EACH SHOT as well as before it, and this is a defect in the pair
 # rather than a precaution. A screenshot is queued and written a frame later,
 # and the commands that follow it run immediately - so the two cvars that turn
-# the crosshair on were reaching the frame that jkx_nocross was still waiting
+# the crosshair on were reaching the frame that df3_nocross was still waiting
 # for. The pair has been inverted since it was written: the "no crosshair" shot
 # held the big disc and the "crosshair" shot held the small default dot. The
 # check survived it, because a disc in one frame and not the other is what it
@@ -3048,12 +3048,12 @@ fi
     echo "wait 10"
     echo "cg_drawCrosshair 0"
     echo "wait 10"
-    echo "screenshot_tga jkx_nocross"
+    echo "screenshot_tga df3_nocross"
     echo "wait 10"
     echo "cg_crosshairDotSize 48"
     echo "cg_drawCrosshair 1"
     echo "wait 10"
-    echo "screenshot_tga jkx_cross"
+    echo "screenshot_tga df3_cross"
     echo "wait 10"
     echo "cg_crosshairDotSize 3"
     echo "r_fastsky 0"
@@ -3070,10 +3070,10 @@ fi
 # twenty frames apiece they cost fifty frames of software rasterising under the
 # validation layer, which is what pushed this stage into its timeout.
 #
-# JKX_SMOKE_WEATHER=0 leaves them out. Not a way to skip a failing check - it is
+# DF3_SMOKE_WEATHER=0 leaves them out. Not a way to skip a failing check - it is
 # how the run answers "is this the weather", which is a question that came up
 # the first time the stage hung after a wind zone had been created.
-    if [ "${JKX_SMOKE_WEATHER:-1}" = "1" ]; then
+    if [ "${DF3_SMOKE_WEATHER:-1}" = "1" ]; then
         echo 'r_we "windzone ( -64 -64 -64 ) ( 64 64 64 ) ( 0 800 0 )"'
         echo "wait 5"
         echo 'r_we "windat 0 0 0"'
@@ -3090,13 +3090,13 @@ fi
 # like a working one unless something looks at the pixels.
     echo "debugview roughness"
     echo "wait 10"
-    echo "screenshot_tga jkx_debugview"
+    echo "screenshot_tga df3_debugview"
     echo "wait 10"
     echo "debugview off"
     echo "wait 5"
-} > "$RUN/base/jkx_common.cfg"
+} > "$RUN/base/df3_common.cfg"
 
-INMAP_STEP+=( +exec jkx_common.cfg )
+INMAP_STEP+=( +exec df3_common.cfg )
 
 # AN ITEM NAME LONGER THAN THE BOUND THAT USED TO CLAMP IT, AND ITS CONTROL.
 #
@@ -3135,10 +3135,10 @@ INMAP_STEP+=( +exec jkx_common.cfg )
 # answer is the same on both sides of the defect it names is not a check.
 # A control has to be a fixture on which the answer is DIFFERENT.
 #
-# AFTER jkx_common.cfg, deliberately. The goodie key is picked up on the spot -
+# AFTER df3_common.cfg, deliberately. The goodie key is picked up on the spot -
 # Touch_Item runs inside "give" - and every screenshot this lane is judged on
 # has already been taken by the time these two lines execute.
-if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
     ITEM_LONG=$( python3 "$HERE/make_item_tables.py" --print-long-classname )
     {
         echo "wait 10"
@@ -3146,9 +3146,9 @@ if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
         echo "wait 10"
         echo "give item_goodie_key"
         echo "wait 10"
-    } > "$RUN/base/jkx_itemname.cfg"
+    } > "$RUN/base/df3_itemname.cfg"
 
-    INMAP_STEP+=( +exec jkx_itemname.cfg +wait 40 )
+    INMAP_STEP+=( +exec df3_itemname.cfg +wait 40 )
 fi
 
 # All twenty-two of them, in their own lane.
@@ -3168,8 +3168,8 @@ fi
 # in tr_init.cpp - so the run also asks the engine how many views it has, and
 # the check below holds that number against this list. A twenty-third view added
 # there would otherwise go uncovered with nothing saying so.
-JKX_DEBUG_VIEWS="diffuse specular roughness ao normals normalmap lightdir viewdir tangents lightcolor ambient reflectance attenuation halfangle fd fs ne nl lh nh vh ibl"
-if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
+DF3_DEBUG_VIEWS="diffuse specular roughness ao normals normalmap lightdir viewdir tangents lightcolor ambient reflectance attenuation halfangle fd fs ne nl lh nh vh ibl"
+if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
     {
         # Back to where the in-map shot was taken from, because this runs last
         # and the sky steps have left the camera looking at the sky by then. The
@@ -3200,17 +3200,17 @@ if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
         echo "wait 150"
         echo "debugview"
         echo "wait 5"
-        for view in $JKX_DEBUG_VIEWS; do
+        for view in $DF3_DEBUG_VIEWS; do
             echo "debugview $view"
             echo "wait 8"
-            echo "screenshot_tga jkx_dv_$view"
+            echo "screenshot_tga df3_dv_$view"
             echo "wait 6"
         done
         # Back to the view the physical-map checks below expect, not to off:
         # this lane borrows their fixture and their assertions run after it.
-        echo "debugview ${JKX_SMOKE_PHYS_VIEW_NAME:-roughness}"
+        echo "debugview ${DF3_SMOKE_PHYS_VIEW_NAME:-roughness}"
         echo "wait 5"
-    } > "$RUN/base/jkx_debugviews.cfg"
+    } > "$RUN/base/df3_debugviews.cfg"
 
     # Appended LAST, after every other in-map step. Put in the middle it pushed
     # three hundred and sixty frames between the seam model's two photographs
@@ -3267,15 +3267,15 @@ fi
 #
 # Eleven +commands become two. That is the same fix the seam steps already use,
 # and it is why they use it.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ]; then
     {
-        echo "testmodel models/jkx/anim.md3 1"
+        echo "testmodel models/df3/anim.md3 1"
         echo "wait 30"
-        echo "screenshot_tga jkx_md3_a"
+        echo "screenshot_tga df3_md3_a"
         echo "wait 10"
-        echo "testmodel models/jkx/anim.md3 0"
+        echo "testmodel models/df3/anim.md3 0"
         echo "wait 30"
-        echo "screenshot_tga jkx_md3_b"
+        echo "screenshot_tga df3_md3_b"
         echo "wait 10"
         echo "testmodel"
         echo "wait 10"
@@ -3285,11 +3285,11 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
         # See the check below: "a differs from b" passed when the model was
         # GONE. Photographing the room without it costs one screenshot and the
         # model was already being taken away here.
-        echo "screenshot_tga jkx_md3_none"
+        echo "screenshot_tga df3_md3_none"
         echo "wait 10"
-    } > "$RUN/base/jkx_md3.cfg"
+    } > "$RUN/base/df3_md3.cfg"
 
-INMAP_STEP+=( +exec jkx_md3.cfg +wait 110 )
+INMAP_STEP+=( +exec df3_md3.cfg +wait 110 )
 
 # The lit one, which is the only picture on this bench where a normal decides a
 # colour. One frame, so it can be compared with itself; two quads sharing a
@@ -3318,20 +3318,20 @@ INMAP_STEP+=( +exec jkx_md3.cfg +wait 110 )
     # exposure. Pinned at what it was measured under, so it keeps meaning the
     # seam, and put back to the default straight afterwards.
     echo "r_entityMinLight 32"
-    echo "testmodel models/jkx/seam.md3"
+    echo "testmodel models/df3/seam.md3"
     echo "wait 30"
-    echo "screenshot_tga jkx_seam"
+    echo "screenshot_tga df3_seam"
     echo "wait 10"
     echo "testmodel"
     echo "wait 10"
-    echo "testmodel models/jkx/seam1.md3"
+    echo "testmodel models/df3/seam1.md3"
     echo "wait 30"
-    echo "screenshot_tga jkx_seam1"
+    echo "screenshot_tga df3_seam1"
     echo "wait 10"
     echo "testmodel"
     echo "r_entityMinLight 0"
-} > "$RUN/base/jkx_seam.cfg"
-INMAP_STEP+=( +exec jkx_seam.cfg +wait 120 )
+} > "$RUN/base/df3_seam.cfg"
+INMAP_STEP+=( +exec df3_seam.cfg +wait 120 )
 fi
 
 # The character, framed so that a person can see what he is wearing.
@@ -3352,9 +3352,9 @@ fi
 # a claim was made on it that turned out to be false: two runs of the identical
 # binary with the identical settings differ by
 #
-#     jkx_char_front   26321 pixels
-#     jkx_char_face    5842 pixels
-#     jkx_char_back    4025 pixels
+#     df3_char_front   26321 pixels
+#     df3_char_face    5842 pixels
+#     df3_char_back    4025 pixels
 #
 # because the character is ANIMATED. His idle plays against real time, so two
 # runs are at different points in it, and no amount of pinning the camera changes
@@ -3389,7 +3389,7 @@ fi
 # a model with no materials, drawn through the default shader: the black and
 # white man in the frames that found this.
 #
-# The fixture's committed model.glm bakes jkx/smoke into its one surface, which
+# The fixture's committed model.glm bakes df3/smoke into its one surface, which
 # means it can never show that failure. Rather than change the committed model -
 # every other lane's expected colours come from it - this puts a second player
 # model beside it with the shader names taken out, which is the retail shape, and
@@ -3409,16 +3409,16 @@ fi
 # skin at all.
 #
 # No retail data, so this one can live in CI.
-if [ "${JKX_SMOKE_SKINFALL:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/jkxbare"
+if [ "${DF3_SMOKE_SKINFALL:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/players/df3bare"
     python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/jkx/model.glm" \
-        "$RUN/base/models/players/jkxbare/model.glm" >/dev/null
-    printf '// The only place this model has any textures at all.\nbody,jkx/skin_body\n' \
-        > "$RUN/base/models/players/jkxbare/model_default.skin"
-    JKX_SMOKE_CHAR=jkxbare
-    JKX_SMOKE_CHAR_SKIN=a1
-    JKX_SMOKE_CHARSHOT=1
+        "$RUN/base/models/players/df3/model.glm" \
+        "$RUN/base/models/players/df3bare/model.glm" >/dev/null
+    printf '// The only place this model has any textures at all.\nbody,df3/skin_body\n' \
+        > "$RUN/base/models/players/df3bare/model_default.skin"
+    DF3_SMOKE_CHAR=df3bare
+    DF3_SMOKE_CHAR_SKIN=a1
+    DF3_SMOKE_CHARSHOT=1
 fi
 
 # A character wearing a material with a normal map on it.
@@ -3432,23 +3432,23 @@ fi
 # segmentation fault in a lavapipe worker thread, found with a retail model.
 #
 # This lane produces such a draw with no retail data: two flat maps from
-# make_test_material.py and the jkx/pbr_body material that names them, on the
+# make_test_material.py and the df3/pbr_body material that names them, on the
 # fixture's own character.
-if [ "${JKX_SMOKE_PBRCHAR:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/jkxpbr" "$RUN/base/textures/jkx"
-    python3 "$HERE/make_test_material.py" "$RUN/base/textures/jkx" >/dev/null
+if [ "${DF3_SMOKE_PBRCHAR:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/players/df3pbr" "$RUN/base/textures/df3"
+    python3 "$HERE/make_test_material.py" "$RUN/base/textures/df3" >/dev/null
 
     # The committed model with its shader names taken out, so the only material
     # it can get is the one the skin file names. Same tool the skin lane uses.
     python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/jkx/model.glm" \
-        "$RUN/base/models/players/jkxpbr/model.glm" >/dev/null
-    printf '// The material with the normal map, and nothing else.\nbody,jkx/pbr_body\n' \
-        > "$RUN/base/models/players/jkxpbr/model_default.skin"
+        "$RUN/base/models/players/df3/model.glm" \
+        "$RUN/base/models/players/df3pbr/model.glm" >/dev/null
+    printf '// The material with the normal map, and nothing else.\nbody,df3/pbr_body\n' \
+        > "$RUN/base/models/players/df3pbr/model_default.skin"
 
-    JKX_SMOKE_CHAR=jkxpbr
-    JKX_SMOKE_CHARSHOT=1
-    JKX_SMOKE_PBR=1
+    DF3_SMOKE_CHAR=df3pbr
+    DF3_SMOKE_CHARSHOT=1
+    DF3_SMOKE_PBR=1
 fi
 
 # A NORMAL MAP THE RENDERER MAKES ITSELF, out of the albedo.
@@ -3463,7 +3463,7 @@ fi
 # It also happens to be the cheapest answer to a question worth answering: how
 # much does surface relief buy on retail art, with no new assets at all.
 #
-# The character wears jkx/genn - an albedo and nothing else - and the albedo is
+# The character wears df3/genn - an albedo and nothing else - and the albedo is
 # a hard-edged checkerboard, because what the generator reads is the brightness
 # SLOPE and a flat colour would produce a flat normal and an unchanged frame.
 # A NORMAL MAP THE RENDERER HAS TO GO LOOKING FOR.
@@ -3476,27 +3476,27 @@ fi
 # every material here names its normal map outright and the search is skipped
 # when one is already set.
 #
-# JKX_SMOKE_SUFFIX_NONE leaves the _n file out. That is the mutation, and it is
+# DF3_SMOKE_SUFFIX_NONE leaves the _n file out. That is the mutation, and it is
 # the only one that separates "the search found it" from "the search ran".
-if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/jkxsfx" "$RUN/base/textures/jkx"
+if [ "${DF3_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/players/df3sfx" "$RUN/base/textures/df3"
 
     SUFFIX_ARGS=( --suffix )
-    if [ "${JKX_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
         SUFFIX_ARGS+=( --no-normal )
     fi
     python3 "$HERE/make_test_material.py" "${SUFFIX_ARGS[@]}" \
-        "$RUN/base/textures/jkx" >/dev/null
+        "$RUN/base/textures/df3" >/dev/null
 
     python3 "$HERE/glm_strip_shaders.py" \
-        "$RUN/base/models/players/jkx/model.glm" \
-        "$RUN/base/models/players/jkxsfx/model.glm" >/dev/null
-    printf '// An albedo and no normal map named, so the search runs.\nbody,jkx/suffix\n' \
-        > "$RUN/base/models/players/jkxsfx/model_default.skin"
+        "$RUN/base/models/players/df3/model.glm" \
+        "$RUN/base/models/players/df3sfx/model.glm" >/dev/null
+    printf '// An albedo and no normal map named, so the search runs.\nbody,df3/suffix\n' \
+        > "$RUN/base/models/players/df3sfx/model_default.skin"
 
-    JKX_SMOKE_CHAR=jkxsfx
-    JKX_SMOKE_PBR=1
-    export JKX_SMOKE_CHAR JKX_SMOKE_PBR
+    DF3_SMOKE_CHAR=df3sfx
+    DF3_SMOKE_PBR=1
+    export DF3_SMOKE_CHAR DF3_SMOKE_PBR
 fi
 
 
@@ -3509,21 +3509,21 @@ fi
 # whole of the asset_model and model_g2skin path had never executed, and that is
 # where the untextured lightsaber hilt lived.
 #
-# The model is generated with jkx/glm_baked, which is pure blue and which
+# The model is generated with df3/glm_baked, which is pure blue and which
 # nothing else in this fixture draws, so "the model kept its own materials" is a
 # colour rather than an impression.
-if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/players/jkxmenu"
+if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/players/df3menu"
 
-    # jkx/glm_baked is flat blue and answers "did the model keep its own
-    # materials". jkx/menu_lit is white and lit, and answers a different
+    # df3/glm_baked is flat blue and answers "did the model keep its own
+    # materials". df3/menu_lit is white and lit, and answers a different
     # question: what did the menu's lighting actually put on the screen. The
     # first cannot answer the second - a constant colour ignores the light
     # entirely - which is why the bench could not see a blown-out menu model at
     # all, and a player sees one before he sees anything else in the game.
-    MENU_SHADER=jkx/glm_baked
-    if [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
-        MENU_SHADER=jkx/menu_lit
+    MENU_SHADER=df3/glm_baked
+    if [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
+        MENU_SHADER=df3/menu_lit
     fi
 
     # The same skeleton the rest of the fixture's characters use: a .glm names
@@ -3535,18 +3535,18 @@ if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" 
     # 41850 pixels standing up and 774 lying down. The old menu file this lane
     # used to load carried its own angles; a document does not.
     python3 "$HERE/make_test_glm.py" \
-        "$RUN/base/models/players/jkxmenu/model.glm" \
+        "$RUN/base/models/players/df3menu/model.glm" \
         --upright \
         --shader "$MENU_SHADER" \
-        --model-name models/players/jkxmenu/model.glm >/dev/null
+        --model-name models/players/df3menu/model.glm >/dev/null
 
     # AND A DOCUMENT TO STAND IT IN, because the menu it used to stand in is
     # gone.
     #
-    # This lane was written against ui/jkx_model.menu and Item_Model_Paint - the
+    # This lane was written against ui/df3_model.menu and Item_Model_Paint - the
     # old menu system drawing a Ghoul2 model, with its own refdef and its own
     # light. That system has been deleted, so the path the lane covered no
-    # longer exists; what draws a model in a screen now is JkxModelElement, and
+    # longer exists; what draws a model in a screen now is Df3ModelElement, and
     # it has the same two questions to answer. The model keeps its own
     # materials, and the light the client puts in front of it is the right
     # strength.
@@ -3555,10 +3555,10 @@ if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" 
     # names is generated here. It is deliberately bare - no rows, no title -
     # so that the only thing in the frame worth counting is the model.
     mkdir -p "$RUN/base/rml"
-    cat > "$RUN/base/rml/jkx_menumodel.rml" <<'EOD'
+    cat > "$RUN/base/rml/df3_menumodel.rml" <<'EOD'
 <rml>
 <head>
-	<title>JKX menu model</title>
+	<title>DF3 menu model</title>
 	<style>
 		body
 		{
@@ -3578,7 +3578,7 @@ if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" 
 	</style>
 </head>
 <body fullscreen="1">
-	<model id="figure" model="models/players/jkxmenu/model.glm"
+	<model id="figure" model="models/players/df3menu/model.glm"
 		bounds="-24 -24 -24 24 24 24"/>
 </body>
 </rml>
@@ -3586,29 +3586,29 @@ EOD
 
     {
         echo "wait 20"
-        echo "set cl_rmlMenu rml/jkx_menumodel.rml"
+        echo "set cl_rmlMenu rml/df3_menumodel.rml"
         echo "wait 60"
         echo "inspector_rect figure"
-        echo "screenshot_tga jkx_menumodel"
+        echo "screenshot_tga df3_menumodel"
         echo "wait 20"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_menumodel.cfg"
+    } > "$RUN/base/df3_menumodel.cfg"
 fi
 
-if [ "${JKX_SMOKE_CHARSHOT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CHARSHOT:-0}" = "1" ]; then
     {
         echo "cg_thirdPersonRange 55"
         echo "cg_thirdPersonVertOffset -12"
         echo "cg_thirdPersonPitchOffset 0"
         echo "setviewpos 0 0 -15 90"
         echo "wait 60"
-        echo "screenshot_tga jkx_char_back"
+        echo "screenshot_tga df3_char_back"
         echo "wait 20"
         echo "cg_thirdPersonAngle 180"
         echo "setviewpos 0 0 -15 90"
         echo "wait 60"
-        echo "screenshot_tga jkx_char_front"
+        echo "screenshot_tga df3_char_front"
         echo "wait 20"
         # And a close-up of the head and shoulder, which is where the other two
         # questions about this model live: the faceting at texture seams that
@@ -3629,15 +3629,15 @@ if [ "${JKX_SMOKE_CHARSHOT:-0}" = "1" ]; then
             echo "cg_thirdPersonPitchOffset $pitch"
             echo "setviewpos 0 0 -15 90"
             echo "wait 50"
-            echo "screenshot_tga jkx_char_face$pitch"
+            echo "screenshot_tga df3_char_face$pitch"
             echo "wait 20"
         done
         echo "cg_thirdPersonPitchOffset 0"
         echo "cg_thirdPersonAngle 0"
         echo "cg_thirdPersonRange 50"
         echo "cg_thirdPersonVertOffset 16"
-    } > "$RUN/base/jkx_char.cfg"
-    INMAP_STEP+=( +exec jkx_char.cfg +wait 200 )
+    } > "$RUN/base/df3_char.cfg"
+    INMAP_STEP+=( +exec df3_char.cfg +wait 200 )
 fi
 
 # TURNING ON THE SPOT, which is the thing a character in this game does that
@@ -3660,12 +3660,12 @@ fi
 # and setviewpos put the player somewhere its camera could not see him - a
 # frame with no man in it, which reads exactly like a model that failed to
 # draw.
-if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
     # A CHARACTER THE FIXTURE ACTUALLY DRAWS, built the way the lanes that
     # succeed at it build one.
     #
     # This cost most of a session on its own. The fixture's default player -
-    # g_char_model jkx, skin model_default - does not appear in the frame at
+    # g_char_model df3, skin model_default - does not appear in the frame at
     # all, and every lane in this file that photographs a character quietly
     # works around that by making its own: a copy of the committed model with
     # its shader names stripped and a one-line skin file beside it. That is
@@ -3693,13 +3693,13 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
     # than by stripping the shared model, because the shared model is
     # photographed by half a dozen other lanes and its shape is in their
     # numbers.
-    mkdir -p "$RUN/base/models/players/jkxturn"
+    mkdir -p "$RUN/base/models/players/df3turn"
     python3 "$HERE/make_test_glm.py" \
-        "$RUN/base/models/players/jkxturn/model.glm" \
-        --cross --shader jkx/skin_body >/dev/null
-    printf '// The only place this model has any textures at all.\nbody,jkx/skin_body\n' \
-        > "$RUN/base/models/players/jkxturn/model_default.skin"
-    JKX_SMOKE_CHAR=jkxturn
+        "$RUN/base/models/players/df3turn/model.glm" \
+        --cross --shader df3/skin_body >/dev/null
+    printf '// The only place this model has any textures at all.\nbody,df3/skin_body\n' \
+        > "$RUN/base/models/players/df3turn/model_default.skin"
+    DF3_SMOKE_CHAR=df3turn
 
     {
         # A blank sky, and only for these frames. The camera follows the
@@ -3749,12 +3749,12 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
             echo "cg_turnAnims $mode"
             echo "setviewpos 0 0 -15 90"
             echo "wait 60"
-            echo "screenshot_tga jkx_turn_${mode}_0"
+            echo "screenshot_tga df3_turn_${mode}_0"
             echo "wait 10"
             echo "+right"
             for shot in 1 2 3 4 5; do
                 echo "wait 20"
-                echo "screenshot_tga jkx_turn_${mode}_$shot"
+                echo "screenshot_tga df3_turn_${mode}_$shot"
             done
             echo "-right"
             echo "wait 30"
@@ -3766,9 +3766,9 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
         echo "cg_thirdPersonRange 50"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/jkx_turn.cfg"
+    } > "$RUN/base/df3_turn.cfg"
 
-    INMAP_STEP+=( +exec jkx_turn.cfg +wait 400 )
+    INMAP_STEP+=( +exec df3_turn.cfg +wait 400 )
 fi
 
 # THE LIGHT EVERY MODEL GETS WHATEVER THE MAP SAYS - PBR-47.
@@ -3802,9 +3802,9 @@ fi
 # rgbGen lightingDiffuse, so what you see IS the entity's light - and testmodel
 # puts it in front of the camera and takes it away again, touching nothing else
 # in the run.
-if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
-    mkdir -p "$RUN/base/models/jkx"
-    python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/minlight.md3" \
+if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
+    mkdir -p "$RUN/base/models/df3"
+    python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/minlight.md3" \
         --no-seam --frames 1 >/dev/null
 
     {
@@ -3815,13 +3815,13 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
         echo "r_dynamiclight 0"
         echo "r_ambientScale 0"
         echo "r_directedScale 0"
-        echo "testmodel models/jkx/minlight.md3"
+        echo "testmodel models/df3/minlight.md3"
         echo "wait 30"
 
         for lit in 32 0 255; do
             echo "r_entityMinLight $lit"
             echo "wait 30"
-            echo "screenshot_tga jkx_minlight_$lit"
+            echo "screenshot_tga df3_minlight_$lit"
             echo "wait 10"
         done
 
@@ -3832,7 +3832,7 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
         echo "r_ambientScale 0.6"
         echo "r_directedScale 1"
         echo "wait 30"
-        echo "screenshot_tga jkx_minlight_lit"
+        echo "screenshot_tga df3_minlight_lit"
         echo "wait 10"
 
         echo "testmodel"
@@ -3840,9 +3840,9 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/jkx_minlight.cfg"
+    } > "$RUN/base/df3_minlight.cfg"
 
-    INMAP_STEP+=( +exec jkx_minlight.cfg +wait 220 )
+    INMAP_STEP+=( +exec df3_minlight.cfg +wait 220 )
 fi
 
 # The walk for the grid's two halves; the room and the model are built at the
@@ -3860,7 +3860,7 @@ fi
 # R_SetupEntityLightingGrid interpolates over the eight cells around a point: a
 # model standing ON the seam would read the average of both records and the two
 # frames would agree for a reason that has nothing to do with the shift.
-if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
     {
         # The sky fills most of the frame and none of this is about the sky.
         echo "set r_fastsky 1"
@@ -3877,9 +3877,9 @@ if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
             # Created AFTER the move, because the entity's origin is worked out
             # once, when the command runs. Created before it, both frames would
             # photograph a model standing where the camera used to be.
-            echo "testmodel models/jkx/gridlit.md3"
+            echo "testmodel models/df3/gridlit.md3"
             echo "wait 40"
-            echo "screenshot_tga jkx_gridhot_$half"
+            echo "screenshot_tga df3_gridhot_$half"
             echo "wait 10"
             echo "testmodel"
             echo "wait 10"
@@ -3888,18 +3888,18 @@ if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/jkx_gridhot.cfg"
+    } > "$RUN/base/df3_gridhot.cfg"
 
     # A WAIT BETWEEN THE MAP AND THE EXEC, and it is not padding - see the note
     # in the sun lane's config and tools/ci/check_console_vocab.py. setviewpos
     # is forwarded to the server, so a config carrying one that runs in the same
     # pass of the console buffer as the map command is a config talking to a
     # client that does not exist yet.
-    INMAP_STEP+=( +wait 20 +map jkx_gridroom +wait $SETTLE
-                  +exec jkx_gridhot.cfg +wait 300 )
+    INMAP_STEP+=( +wait 20 +map df3_gridroom +wait $SETTLE
+                  +exec df3_gridhot.cfg +wait 300 )
 fi
 
-if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # And then stop. The second map below is there to move the media level
     # counter, which the run without the round trip already checks; doing both
     # in one run pushes a software rasteriser past the timeout for no more
@@ -3913,9 +3913,9 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # table prints an empty red line, so the run looked like the save had simply
     # not happened.
     INMAP_STEP+=( +give health +wait 20
-                  +save jkx_save +wait 60
-                  +load jkx_save +wait $SETTLE +screenshot_tga jkx_loaded
-                  +exec jkx_thumb.cfg +wait 40 )
+                  +save df3_save +wait 60
+                  +load df3_save +wait $SETTLE +screenshot_tga df3_loaded
+                  +exec df3_thumb.cfg +wait 40 )
 else
     # Then turn around. This is not padding: for as long as this step existed it
     # only ever looked along +Y, and +Y is the one face out of six where the sky
@@ -3971,8 +3971,8 @@ else
     # It only started failing when the map's floor became visible, because until
     # then there was nothing behind the boundary for it to differ against.
     INMAP_STEP+=( +set r_dissolveType 1 +set r_dissolveFreeze 45
-                  +wait 20 +map jkx_room2 +wait $SETTLE
-                  +screenshot_tga jkx_wipe +wait 20
+                  +wait 20 +map df3_room2 +wait $SETTLE
+                  +screenshot_tga df3_wipe +wait 20
                   +set r_dissolveFreeze -1 +wait $SETTLE )
 
     # A plain run pins the camera before this shot, and the reason is worth
@@ -4024,11 +4024,11 @@ else
     # justified by the third measurement above regardless of which mechanism is
     # behind it - this lane asks about the depth prepass and must not answer
     # about anything else.
-    if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
         INMAP_STEP+=( +setviewpos 0 0 -15 90 +wait 60 )
     fi
 
-    INMAP_STEP+=( +screenshot_tga jkx_sky +wait 20 )
+    INMAP_STEP+=( +screenshot_tga df3_sky +wait 20 )
 
     # Tearing the renderer down and building it again, with a map loaded.
     #
@@ -4044,7 +4044,7 @@ else
     # and model, and under a software rasteriser with the validation layer on
     # that is not quick. The screenshot is the evidence that the engine is still
     # drawing on the other side of it rather than merely still running.
-    if [ "${JKX_SMOKE_VIDRESTART:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_VIDRESTART:-0}" = "1" ]; then
         # Markers, because "it crashes somewhere in the next two hundred and
         # forty frames" is not a place.
         #
@@ -4058,9 +4058,9 @@ else
             echo "vid_restart"
             for n in 1 2 3 5 10 20 40 80 160; do
                 echo "wait $n"
-                echo "echo JKXMARK frames $n"
+                echo "echo DF3MARK frames $n"
             done
-            echo "screenshot_tga jkx_vidrestart"
+            echo "screenshot_tga df3_vidrestart"
             echo "wait 20"
 
             # AND THE OTHER KIND OF RESTART, which is the expensive one.
@@ -4079,31 +4079,31 @@ else
             echo "vid_restart"
             for n in 1 2 5 10 20 40 80 160; do
                 echo "wait $n"
-                echo "echo JKXMARK device frames $n"
+                echo "echo DF3MARK device frames $n"
             done
-            echo "screenshot_tga jkx_vidrestart_device"
+            echo "screenshot_tga df3_vidrestart_device"
             echo "wait 20"
-        } > "$RUN/base/jkx_vidrestart.cfg"
-        INMAP_STEP+=( +exec jkx_vidrestart.cfg +wait 480 )
+        } > "$RUN/base/df3_vidrestart.cfg"
+        INMAP_STEP+=( +exec df3_vidrestart.cfg +wait 480 )
     fi
 
     # The turned views belong to the sky, and are skipped when there is no sky.
     # That is not a dodge around frames that would not compare: a plain run draws
     # no sky, so three more headings are three more chances for the camera to be
     # a pixel from where it was last time and nothing else at all.
-    if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
-        INMAP_STEP+=( +setviewpos 0 0 -15 0   +wait 90 +screenshot_tga jkx_sky_rt +wait 10
-                      +setviewpos 0 0 -15 180 +wait 90 +screenshot_tga jkx_sky_lf +wait 10
-                      +setviewpos 0 0 -15 270 +wait 90 +screenshot_tga jkx_sky_ft +wait 10 )
+    if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ]; then
+        INMAP_STEP+=( +setviewpos 0 0 -15 0   +wait 90 +screenshot_tga df3_sky_rt +wait 10
+                      +setviewpos 0 0 -15 180 +wait 90 +screenshot_tga df3_sky_lf +wait 10
+                      +setviewpos 0 0 -15 270 +wait 90 +screenshot_tga df3_sky_ft +wait 10 )
 
-    if [ "${JKX_SMOKE_FOG:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_FOG:-0}" = "1" ]; then
         # The fog, measured against itself.
         #
         # Two frames from one standing position, seconds apart, differing by one
         # cvar. That shape is the point: comparing a fog frame from one run against a
         # no-fog frame from another run is comparing two camera positions as well,
         # and this bench has already spent an afternoon on exactly that mistake
-        # (JKX_SMOKE_PLAIN, and the note above it). Within a single run, with the
+        # (DF3_SMOKE_PLAIN, and the note above it). Within a single run, with the
         # player settled and the view pinned, the only thing that changes between
         # these two screenshots is r_drawfog.
         #
@@ -4129,12 +4129,12 @@ else
             echo "cg_bobroll 0"
             echo "setviewpos 0 0 -15 90"
             echo "wait $SETTLE"
-            echo "screenshot_tga jkx_nofog"
+            echo "screenshot_tga df3_nofog"
             echo "wait 15"
             echo "r_drawfog 1"
             echo "r_volumetricFog 0"
             echo "wait 20"
-            echo "screenshot_tga jkx_fog"
+            echo "screenshot_tga df3_fog"
             echo "wait 15"
             # The same fog again, coloured by the light grid instead of by one
             # constant. One cvar apart from the frame above, from the same
@@ -4142,20 +4142,20 @@ else
             # nothing else.
             echo "r_volumetricFog 1"
             echo "wait 20"
-            echo "screenshot_tga jkx_fogvol"
+            echo "screenshot_tga df3_fogvol"
             echo "wait 15"
             echo "r_volumetricFog 0"
             echo "r_drawfog 0"
             echo "wait 10"
-        } > "$RUN/base/jkx_fog.cfg"
+        } > "$RUN/base/df3_fog.cfg"
 
-        INMAP_STEP+=( +exec jkx_fog.cfg +wait $(( SETTLE + 110 )) )
+        INMAP_STEP+=( +exec df3_fog.cfg +wait $(( SETTLE + 110 )) )
     fi
 
     # LAST, and after the second room is loaded, because the texture this lane
-    # measures - textures/jkx/wide, 4096 by 64 - is that room's floor.
-    if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
-        INMAP_STEP+=( +exec jkx_picmip.cfg +wait 150 )
+    # measures - textures/df3/wide, 4096 by 64 - is that room's floor.
+    if [ "${DF3_SMOKE_PICMIP:-0}" = "1" ]; then
+        INMAP_STEP+=( +exec df3_picmip.cfg +wait 150 )
     fi
     fi
 fi
@@ -4173,14 +4173,14 @@ fi
 # Looking along +Y shows "bk", not "lf": DrawSkyBox indexes the images through
 # sky_texorder = { 0, 2, 1, 3, 4, 5 }, which swaps the second and third. That is
 # measured, not assumed - the first guess was "lf" and the screenshot said green.
-python3 "$HERE/make_test_sky.py" "$RUN/base/textures/jkx" sky >/dev/null
+python3 "$HERE/make_test_sky.py" "$RUN/base/textures/df3" sky >/dev/null
 
 # A model with two frames in it, and the only one in this fixture that has more
 # than one. That is not a detail: the vertex buffer built for an MD3 holds a
 # single frame, so every animated model was drawn frozen at its first - and
 # nothing here had a second frame to be frozen at. See make_test_md3.py.
-mkdir -p "$RUN/base/models/jkx"
-python3 "$HERE/make_test_md3.py" "$RUN/base/models/jkx/anim.md3" >/dev/null
+mkdir -p "$RUN/base/models/df3"
+python3 "$HERE/make_test_md3.py" "$RUN/base/models/df3/anim.md3" >/dev/null
 
 # And a model whose shading can be measured: still, lit, and seamed.
 #
@@ -4189,13 +4189,13 @@ python3 "$HERE/make_test_md3.py" "$RUN/base/models/jkx/anim.md3" >/dev/null
 # weld of model normals was landed and reported with a number that turned out to
 # be the noise floor of an animated character, precisely because there was no
 # still, lit model to look at instead. See make_test_seam.py.
-python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/seam.md3" >/dev/null
+python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/seam.md3" >/dev/null
 
 # The same model with ONE frame, which is what sends it through the vertex buffer
 # instead of the batch - two different draw paths, and until this fixture existed
 # only one of them had ever been looked at. Every prop, every weapon on the
 # ground and every piece of debris in the game is a single-frame MD3.
-python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/seam1.md3" --frames 1 >/dev/null
+python3 "$HERE/make_test_seam.py" "$RUN/base/models/df3/seam1.md3" --frames 1 >/dev/null
 
 # The screen wipe used to need a mask picture here, and without it the engine
 # printed "no screen wipe" and skipped the whole dissolve path - which is how a
@@ -4212,21 +4212,21 @@ python3 "$HERE/make_test_seam.py" "$RUN/base/models/jkx/seam1.md3" --frames 1 >/
 # remembered to write a fixture.
 # The sky room's floor carries a texture wider than the renderer used to keep.
 # See the shader, and the require below.
-python3 "$HERE/make_test_sky.py" --wide "$RUN/base/textures/jkx/wide.tga" >/dev/null
+python3 "$HERE/make_test_sky.py" --wide "$RUN/base/textures/df3/wide.tga" >/dev/null
 
 # The cloud layer, written for every run because it is one small file and a lane
 # that has to remember to generate its own textures is a lane that one day does
 # not.
-python3 "$HERE/make_test_sky.py" --clouds "$RUN/base/textures/jkx/clouds.tga" >/dev/null
-# Both rooms are generated. jkx_room.bsp used to be a committed copy of this
+python3 "$HERE/make_test_sky.py" --clouds "$RUN/base/textures/df3/clouds.tga" >/dev/null
+# Both rooms are generated. df3_room.bsp used to be a committed copy of this
 # generator's output, and the two drifted the moment the generator learned to
 # write a light grid: the run kept loading a map without one and the check for it
 # failed while the generator's own self-test passed. A generated artifact that is
 # also committed is two sources of truth.
 #
-# jkx_smoke.bsp stays committed, because it is not this generator's output - it
+# df3_smoke.bsp stays committed, because it is not this generator's output - it
 # is a deliberately truncated file, and the point of it is to be broken.
-if [ "${JKX_SMOKE_LIGHTMAP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_LIGHTMAP:-0}" = "1" ]; then
     # The same room, lit by a real lightmap page instead of by white vertices.
     #
     # This closes a subsystem the bench had never executed once: R_LoadLightmaps,
@@ -4240,11 +4240,11 @@ if [ "${JKX_SMOKE_LIGHTMAP:-0}" = "1" ]; then
     # exactly where a question about overbright bits ran aground. The lightmap is
     # a flat 32, and the floor's shader draws the lightmap and nothing else, so
     # what comes out is the engine's scaling and nothing else.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/lightmapped --lightmap >/dev/null
-elif [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/lightmapped --lightmap >/dev/null
+elif [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     # The same room again, lit by an EXTERNAL HDR lightmap: an empty lightmap
-    # lump, a floor still pointing at page zero, and maps/jkx_room/lm_0000.hdr
+    # lump, a floor still pointing at page zero, and maps/df3_room/lm_0000.hdr
     # beside the map.
     #
     # This is not a variant of the lane above, it is the other half of a fork.
@@ -4266,9 +4266,9 @@ elif [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     # second four megabytes of the copy are off the end of it. At 128 square the
     # overrun would land in heap slack, corrupt something quietly, and the lane
     # would pass while the defect was still there.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/lightmapped --lightmap-hdr >/dev/null
-elif [ "${JKX_SMOKE_CLOUD:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/lightmapped --lightmap-hdr >/dev/null
+elif [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
     # An entity whose refEntity type this renderer has no surface function for.
     #
     # fx_cloudlayer is submitted by CG_Clouds as RT_CLOUDS every frame, and
@@ -4281,8 +4281,8 @@ elif [ "${JKX_SMOKE_CLOUD:-0}" = "1" ]; then
     # entity existed, which is why the cross could only be reported from a real
     # map. RT_LATHE reaches the same branch and is live in Jedi Outcast's cgame
     # for the Galak Mech shield, so this covers two.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" --cloud >/dev/null
-elif [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" --cloud >/dev/null
+elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     # Seven squares in a column: six packings of the same three physical values
     # and one control with a different roughness.
     #
@@ -4293,26 +4293,26 @@ elif [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
     # highest reaches 0.47 of the view against a vertical field of 0.56. The
     # first arrangement put the bottom square through the floor and it came
     # back at 881 pixels of the 1936 it should have.
-    python3 "$HERE/make_test_material.py" "$RUN/base/textures/jkx" >/dev/null
-    python3 "$HERE/make_test_material.py" --phys "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" "$RUN/base/textures/df3" >/dev/null
+    python3 "$HERE/make_test_material.py" --phys "$RUN/base/textures/df3" >/dev/null
 
     PHYS_PROPS=()
     PHYS_Z=70
     for name in rmo rmos moxr mosr orm orms; do
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/jkx/ph_$name.md3" \
-            --flat --size 11 --shader "jkx/ph_$name" >/dev/null
-        PHYS_PROPS+=( --prop "models/jkx/ph_$name.md3:200:$PHYS_Z" )
+            "$RUN/base/models/df3/ph_$name.md3" \
+            --flat --size 11 --shader "df3/ph_$name" >/dev/null
+        PHYS_PROPS+=( --prop "models/df3/ph_$name.md3:200:$PHYS_Z" )
         PHYS_Z=$(( PHYS_Z - 24 ))
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
         "${PHYS_PROPS[@]}" >/dev/null
-elif [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
+elif [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
     # Four squares, one deformVertexes each, in flat colours because what moves
     # here is the geometry rather than the texture coordinates.
     #
-    # JKX_SMOKE_DEFORM=glm builds the same four out of Ghoul2 models instead of
+    # DF3_SMOKE_DEFORM=glm builds the same four out of Ghoul2 models instead of
     # MD3s, and that is not a variation for its own sake - it is the experiment
     # that decides where "move and bulge do nothing" lives.
     # ShaderRequiresCPUDeforms answers qfalse - meaning the GPU will do the
@@ -4322,30 +4322,30 @@ elif [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
     # different implementations of the same keyword, and comparing them says
     # which one is broken rather than that something is.
     DEFORM_EXT=md3
-    if [ "${JKX_SMOKE_DEFORM}" = "glm" ]; then
+    if [ "${DF3_SMOKE_DEFORM}" = "glm" ]; then
         DEFORM_EXT=glm
     fi
 
     for name in ref wave move bulge; do
         if [ "$DEFORM_EXT" = "glm" ]; then
             python3 "$HERE/make_test_glm.py" \
-                "$RUN/base/models/jkx/df_$name.glm" \
-                --shader "jkx/df_$name" \
-                --model-name "models/jkx/df_$name.glm" >/dev/null
+                "$RUN/base/models/df3/df_$name.glm" \
+                --shader "df3/df_$name" \
+                --model-name "models/df3/df_$name.glm" >/dev/null
         else
             python3 "$HERE/make_test_md3.py" \
-                "$RUN/base/models/jkx/df_$name.md3" \
-                --flat --frames "${JKX_SMOKE_DEFORM_FRAMES:-1}" \
-                --size 14 --shader "jkx/df_$name" >/dev/null
+                "$RUN/base/models/df3/df_$name.md3" \
+                --flat --frames "${DF3_SMOKE_DEFORM_FRAMES:-1}" \
+                --size 14 --shader "df3/df_$name" >/dev/null
         fi
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --prop "models/jkx/df_ref.$DEFORM_EXT:200:60" \
-        --prop "models/jkx/df_wave.$DEFORM_EXT:200:20" \
-        --prop "models/jkx/df_move.$DEFORM_EXT:200:-20" \
-        --prop "models/jkx/df_bulge.$DEFORM_EXT:200:-60" >/dev/null
-elif [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --prop "models/df3/df_ref.$DEFORM_EXT:200:60" \
+        --prop "models/df3/df_wave.$DEFORM_EXT:200:20" \
+        --prop "models/df3/df_move.$DEFORM_EXT:200:-20" \
+        --prop "models/df3/df_bulge.$DEFORM_EXT:200:-60" >/dev/null
+elif [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
     # Five squares side by side, one per tcMod, each painted in its own colour
     # so a count of a colour is a count of a square.
     #
@@ -4354,21 +4354,21 @@ elif [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
     # at a half-side of 14, thirty apart, reach 0.44 of the view from its centre
     # at y 200, which is inside the vertical field.
     python3 "$HERE/make_test_material.py" --tc \
-        "$RUN/base/textures/jkx" >/dev/null
+        "$RUN/base/textures/df3" >/dev/null
 
     for name in ref scroll rotate stretch scale; do
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/jkx/tc_$name.md3" \
-            --flat --size 14 --shader "jkx/tc_$name" >/dev/null
+            "$RUN/base/models/df3/tc_$name.md3" \
+            --flat --size 14 --shader "df3/tc_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --prop models/jkx/tc_ref.md3:200:60 \
-        --prop models/jkx/tc_scroll.md3:200:30 \
-        --prop models/jkx/tc_rotate.md3:200:0 \
-        --prop models/jkx/tc_stretch.md3:200:-30 \
-        --prop models/jkx/tc_scale.md3:200:-60 >/dev/null
-elif [ "${JKX_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --prop models/df3/tc_ref.md3:200:60 \
+        --prop models/df3/tc_scroll.md3:200:30 \
+        --prop models/df3/tc_rotate.md3:200:0 \
+        --prop models/df3/tc_stretch.md3:200:-30 \
+        --prop models/df3/tc_scale.md3:200:-60 >/dev/null
+elif [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     # A backdrop of a known colour with three translucent squares in front of
     # it, each at a different height so no two overlap each other.
     #
@@ -4392,16 +4392,16 @@ elif [ "${JKX_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
         name="${pair%%:*}"
         half="${pair##*:}"
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/jkx/trans_$name.md3" \
-            --flat --size "$half" --shader "jkx/trans_$name" >/dev/null
+            "$RUN/base/models/df3/trans_$name.md3" \
+            --flat --size "$half" --shader "df3/trans_$name" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --prop models/jkx/trans_backdrop.md3:240:0 \
-        --prop models/jkx/trans_add.md3:180:30 \
-        --prop models/jkx/trans_blend.md3:180:0 \
-        --prop models/jkx/trans_filter.md3:180:-30 >/dev/null
-elif [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --prop models/df3/trans_backdrop.md3:240:0 \
+        --prop models/df3/trans_add.md3:180:30 \
+        --prop models/df3/trans_blend.md3:180:0 \
+        --prop models/df3/trans_filter.md3:180:-30 >/dev/null
+elif [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
     # Soft particles, measured as arithmetic rather than as an impression.
     #
     # The obvious fixture is one translucent square crossing the floor, so that
@@ -4437,31 +4437,31 @@ elif [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
     # what was worked out on paper twice put two of the squares on top of each
     # other, and the overlap blended to a fourth level that belonged to neither.
     python3 "$HERE/make_test_md3.py" \
-        "$RUN/base/models/jkx/trans_backdrop.md3" \
-        --flat --size 90 --shader "jkx/trans_backdrop" >/dev/null
+        "$RUN/base/models/df3/trans_backdrop.md3" \
+        --flat --size 90 --shader "df3/trans_backdrop" >/dev/null
 
     for triple in "far:11" "mid:13" "near:14"; do
         name="${triple%%:*}"
         half="${triple##*:}"
         python3 "$HERE/make_test_md3.py" \
-            "$RUN/base/models/jkx/soft_$name.md3" \
-            --flat --size "$half" --shader "jkx/trans_blend" >/dev/null
+            "$RUN/base/models/df3/soft_$name.md3" \
+            --flat --size "$half" --shader "df3/trans_blend" >/dev/null
     done
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --prop models/jkx/trans_backdrop.md3:280:0 \
-        --prop models/jkx/soft_far.md3:184:38 \
-        --prop models/jkx/soft_mid.md3:232:4 \
-        --prop models/jkx/soft_near.md3:248:-43 >/dev/null
-elif [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --prop models/df3/trans_backdrop.md3:280:0 \
+        --prop models/df3/soft_far.md3:184:38 \
+        --prop models/df3/soft_mid.md3:232:4 \
+        --prop models/df3/soft_near.md3:248:-43 >/dev/null
+elif [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
     # The pool stood on its end, leaning back, and low enough that the floor's
     # bands show through it. See the note over FALL_Y_BOTTOM in make_test_bsp.py
     # for why each of those three is load-bearing.
-    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/pool_floor \
-        --fall "${JKX_SMOKE_FALL_SHADER:-jkx/waterfall}" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/pool_floor \
+        --fall "${DF3_SMOKE_FALL_SHADER:-df3/waterfall}" >/dev/null
 
 elif [ "$LANE_HAS_POOL" = "1" ]; then
     # A pool over the floor: a horizontal quad marked as water, hanging 96 units
@@ -4478,7 +4478,7 @@ elif [ "$LANE_HAS_POOL" = "1" ]; then
     # what the old path draws - one flat blue at half alpha over a white floor -
     # and that is the point: it is the A side, and a lane written after the
     # feature has nothing to compare against but itself.
-    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --pool "$RUN/base/textures/df3" >/dev/null
 
     # A SKY OVER THE POOL, AND ONLY FOR THE LANE THAT ASKS FOR ONE.
     #
@@ -4488,8 +4488,8 @@ elif [ "$LANE_HAS_POOL" = "1" ]; then
     # stay covered. Adding a sky to their fixture would have moved every
     # reference number in them and taken that path with it.
     SKY_ARGS=()
-    if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
-        SKY_ARGS=( --sky textures/jkx/sky )
+    if [ "${DF3_SMOKE_WATERSKY:-0}" = "1" ]; then
+        SKY_ARGS=( --sky textures/df3/sky )
     fi
 
     # SOMETHING STANDING IN THE WATER, for the mirror lane and for nothing else.
@@ -4524,16 +4524,16 @@ elif [ "$LANE_HAS_POOL" = "1" ]; then
     # Striped rather than plain, and that is the point of choosing this material:
     # a reflection of one flat colour is one flat colour whatever the ray does,
     # and a check on it cannot tell a working march from a broken one.
-    if [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
-        python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/jkx" >/dev/null
-        SKY_ARGS+=( --sky jkx/wall )
+    if [ "${DF3_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+        python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/df3" >/dev/null
+        SKY_ARGS+=( --sky df3/wall )
     fi
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/pool_floor \
-        --water "${JKX_SMOKE_WATER_SHADER:-jkx/water}" "${SKY_ARGS[@]}" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/pool_floor \
+        --water "${DF3_SMOKE_WATER_SHADER:-df3/water}" "${SKY_ARGS[@]}" >/dev/null
 
-elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # A floor that can be lit at all - the default room's is "map $whiteimage",
     # which FindLightingStage skips - plus a canopy hung high and facing down,
     # because a shadow needs something between the light and the floor.
@@ -4541,16 +4541,16 @@ elif [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # The beam itself is deliberately NOT here. It is additive and nonsolid and
     # would be one more thing in the shadow map with no business there; what
     # this lane wants is one caster whose shadow has a shape it can name.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/lit_floor --canopy jkx/canopy >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/lit_floor --canopy df3/canopy >/dev/null
 
-elif [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ] || [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ] || [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
     # THE SHADOW LANE'S ROOM, AND FOR ITS FIRST REASON ONLY: a floor that can be
     # lit at all.
     #
-    # The default room's floor is jkx/smoke, whose only stage is
+    # The default room's floor is df3/smoke, whose only stage is
     # "map $whiteimage", and FindLightingStage skips a stage whose image is the
     # white image - so every surface in it has lightingStage -1, no surface ever
     # enters a dynamic light's list, and a lamp switched on over it changes
@@ -4562,12 +4562,12 @@ elif [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ] || [ "${JKX_SMOKE_PROFILE:-0}" = "1" ];
     # surface at a different distance, so the frame has fragments in more than
     # one depth slice of the grid. A scene entirely at one depth would exercise
     # one row of clusters and call it a grid.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/lit_floor --canopy jkx/canopy >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/lit_floor --canopy df3/canopy >/dev/null
 
-elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
     # The same overlay quad as the pool, wearing a light beam instead of water.
     #
     # A hand-built beam is what retail maps carry under every lamp, and it is
@@ -4582,18 +4582,18 @@ elif [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ] || [ "${JKX_SMOKE_TONEMAP:-0}" = "1
     #
     # The shadow lane above has its own copy of this floor, and the finding that
     # put it there is worth keeping: THE DEFAULT ROOM CANNOT BE LIT. Its floor is
-    # jkx/smoke, whose only stage is "map $whiteimage", and FindLightingStage
+    # df3/smoke, whose only stage is "map $whiteimage", and FindLightingStage
     # skips a stage whose image is the white image - deliberately, because a
     # white image carries no detail to light. So the default room has
     # lightingStage -1 on every surface, no surface ever enters a dynamic light's
     # list, and the per-pixel light path had executed zero draws in every
     # automated run this project had ever made.
-    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --beam "$RUN/base/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --shader jkx/beam_floor --lightvolume jkx/beam >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --shader df3/beam_floor --lightvolume df3/beam >/dev/null
 
-elif [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
     # The default room with an ALPHA-TESTED SHEET standing in front of the
     # camera.
     #
@@ -4617,18 +4617,18 @@ elif [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
     # room already has plenty, and a lane that changed its floor as well would
     # be re-measuring the sample-count check against a scene it had never been
     # measured against.
-    python3 "$HERE/make_test_material.py" --alphacut "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --alphacut "$RUN/base/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --fall jkx/alphacut >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --fall df3/alphacut >/dev/null
 
-elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
     # FOUR SOLID WALLS, because occlusion is a statement about geometry and this
     # room had none standing up in it.
     #
     # This is the fixture defect that made the lane green on a picture of
     # nothing. The default room is a floor, a skybox and open space, and the
-    # shot named jkx_ao_wall - "facing a wall, close enough that it fills the
+    # shot named df3_ao_wall - "facing a wall, close enough that it fills the
     # frame" - was facing a SKY face. Sky writes the far plane, the shader takes
     # its early branch there and answers one without searching, and so the check
     # that an unoccluded surface reads exactly one was reading back the constant
@@ -4645,39 +4645,39 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
     # --sky with an ordinary material is the fixture's own trick for this, and
     # the mirror lane already leans on it: the four quads are built either way,
     # and whether they are SKY is decided by the material's surfaceparm. So the
-    # same geometry wearing jkx/wall is four walls, a real floor-to-wall
+    # same geometry wearing df3/wall is four walls, a real floor-to-wall
     # junction all the way round, and a surface the camera can stand square to.
-    python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/jkx" >/dev/null
+    python3 "$HERE/make_test_material.py" --wall "$RUN/base/textures/df3" >/dev/null
 
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --sky jkx/wall >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --sky df3/wall >/dev/null
 
-elif [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
     # The same room with one piece of furniture in it. See the note above
     # INMAP_STEP for what the two shots of it are for; the model is the
     # fixture's own animated square, which is cyan and nothing else here is.
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" \
-        --prop models/jkx/anim.md3 >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --prop models/df3/anim.md3 >/dev/null
 else
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room.bsp" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" >/dev/null
 fi
 # The fog is opt-in, and that is not shyness. A global fog repaints the clear
 # colour for the whole map - RB_BeginDrawingView clears to it once there is a
 # scene - so putting one in the shared fixture moves every other colour check in
-# this file. It gets its own lane instead: JKX_SMOKE_FOG, and the "fog" stage in
+# this file. It gets its own lane instead: DF3_SMOKE_FOG, and the "fog" stage in
 # tools/ci/local.sh.
 FOG_ARGS=()
-if [ "${JKX_SMOKE_FOG:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_FOG:-0}" = "1" ]; then
     # --gridsplit and not just --fog. The light grid this fixture normally ships
     # has every cell naming one record, which proves the grid is READ and proves
     # nothing at all about anything that samples it as a volume: a constant
     # volume and an ignored volume give the same picture. Split, the lower half
     # of the world is dim and the upper half is bright, so volumetric fog has
     # something to be volumetric about.
-    FOG_ARGS=( --fog textures/jkx/fog --gridsplit )
+    FOG_ARGS=( --fog textures/df3/fog --gridsplit )
 fi
-python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room2.bsp" \
-    --shader textures/jkx/wide --sky textures/jkx/sky \
+python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room2.bsp" \
+    --shader textures/df3/wide --sky textures/df3/sky \
     "${FOG_ARGS[@]}" >/dev/null
 
 # Movement, as a number rather than as a picture.
@@ -4738,7 +4738,7 @@ python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_room2.bsp" \
 #
 # The jump is still here, after the fall, and still gates - but on "he left the
 # ground", not on how high.
-if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_MOVE:-0}" = "1" ]; then
     {
         # ON A FIXED CLOCK, AND THE NOTE BELOW ALREADY KNOWS WHY.
         #
@@ -4769,14 +4769,14 @@ if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
         echo "wait 60"
         echo "g_moveTrace 0"
         echo "fixedtime 0"
-    } > "$RUN/base/jkx_move.cfg"
-    INMAP_STEP+=( +exec jkx_move.cfg +wait 260 )
+    } > "$RUN/base/df3_move.cfg"
+    INMAP_STEP+=( +exec df3_move.cfg +wait 260 )
 fi
 
 # Last of all the in-map steps, so that nothing this lane borrows is measured
 # after four hundred frames of it.
 if [ "${DEBUGVIEWS_CFG:-0}" = "1" ]; then
-    INMAP_STEP+=( +exec jkx_debugviews.cfg +wait 400 )
+    INMAP_STEP+=( +exec df3_debugviews.cfg +wait 400 )
 fi
 
 # Retail data, for a run that is a diagnosis rather than a check.
@@ -4789,7 +4789,7 @@ fi
 # precisely why passing one where the other belongs survived for years and could
 # not be seen from a picture here.
 #
-# JKX_SMOKE_EXTRA_BASE names directories - colon separated - whose contents are
+# DF3_SMOKE_EXTRA_BASE names directories - colon separated - whose contents are
 # copied over the fixture's base/ before the run. Nothing from them is committed
 # and nothing here goes looking for them: a retail install is not redistributable
 # and must not enter this repository. Point it at an unpacked copy in /tmp when
@@ -4799,7 +4799,7 @@ fi
 # This is deliberately dumb - a copy, not a search path - because the thing being
 # tested is what the engine does with the files, and an extra layer between the
 # files and the engine is one more thing that can be wrong.
-# JKX_SMOKE_CDPATH names a directory the ENGINE searches beside the run's own,
+# DF3_SMOKE_CDPATH names a directory the ENGINE searches beside the run's own,
 # and it is the way a retail install gets onto this bench without a copy of it
 # being made.
 #
@@ -4822,24 +4822,24 @@ fi
 # than one and the engine will read none of them; make one directory of symbolic
 # links out of the four and point this at its parent.
 #
-#   JKX_SMOKE_CDPATH=/root/retailfs/jka JKX_SMOKE_MAP=yavin1 \
-#   JKX_SMOKE_DISPLAY=:70 tools/verify/smoke_headless.sh BUILD_DIR
+#   DF3_SMOKE_CDPATH=/root/retailfs/jka DF3_SMOKE_MAP=yavin1 \
+#   DF3_SMOKE_DISPLAY=:70 tools/verify/smoke_headless.sh BUILD_DIR
 RETAIL_STEP=()
-if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
-    if [ ! -d "$JKX_SMOKE_CDPATH" ]; then
-        echo "JKX_SMOKE_CDPATH names $JKX_SMOKE_CDPATH, which is not a directory" >&2
+if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
+    if [ ! -d "$DF3_SMOKE_CDPATH" ]; then
+        echo "DF3_SMOKE_CDPATH names $DF3_SMOKE_CDPATH, which is not a directory" >&2
         exit 2
     fi
-    RETAIL_STEP=( +set fs_cdpath "$JKX_SMOKE_CDPATH" )
-    echo "engine search path also: $JKX_SMOKE_CDPATH"
+    RETAIL_STEP=( +set fs_cdpath "$DF3_SMOKE_CDPATH" )
+    echo "engine search path also: $DF3_SMOKE_CDPATH"
 fi
 
-if [ -n "${JKX_SMOKE_EXTRA_BASE:-}" ]; then
-    IFS=':' read -r -a EXTRA_DIRS <<< "$JKX_SMOKE_EXTRA_BASE"
+if [ -n "${DF3_SMOKE_EXTRA_BASE:-}" ]; then
+    IFS=':' read -r -a EXTRA_DIRS <<< "$DF3_SMOKE_EXTRA_BASE"
     for extra in "${EXTRA_DIRS[@]}"; do
         [ -n "$extra" ] || continue
         if [ ! -d "$extra" ]; then
-            echo "JKX_SMOKE_EXTRA_BASE names $extra, which is not a directory" >&2
+            echo "DF3_SMOKE_EXTRA_BASE names $extra, which is not a directory" >&2
             exit 2
         fi
         cp -r "$extra"/. "$RUN/base/"
@@ -4854,13 +4854,13 @@ fi
 # table, the pak branch of FS_FOpenFileRead, unzReadCurrentFile in FS_Read and
 # the pk3 case of FS_Seek had never executed here once.
 #
-# JKX_SMOKE_PK3 packs the fixture and deletes what it packed, so there is no
+# DF3_SMOKE_PK3 packs the fixture and deletes what it packed, so there is no
 # loose file left to fall back to. The run either reads through the archive or
 # it fails, which is the only arrangement worth having: a fixture that keeps
 # both copies proves nothing, because the directory branch comes first in the
 # search path and would serve every read.
-if [ "${JKX_SMOKE_PK3:-0}" = "1" ]; then
-    python3 "$HERE/make_pk3.py" "$RUN/base" "$RUN/base/jkx_fixture.pk3" >/dev/null
+if [ "${DF3_SMOKE_PK3:-0}" = "1" ]; then
+    python3 "$HERE/make_pk3.py" "$RUN/base" "$RUN/base/df3_fixture.pk3" >/dev/null
 fi
 
 # Extra cvars, as "name=value name=value". This exists for A/B runs: two passes
@@ -4882,7 +4882,7 @@ fi
 # is over a much smaller piece of code. If it does not, the difference between
 # the two lanes is the answer.
 #
-# JKX_SMOKE_VIDRESTART=menu, and it is a separate word rather than a second lane
+# DF3_SMOKE_VIDRESTART=menu, and it is a separate word rather than a second lane
 # because it is the same question asked in one fewer place.
 MENU_RESTART_STEP=()
 INSPECTOR_STEP=()
@@ -4890,11 +4890,11 @@ INSPECTOR_STEP=()
 # The model lane's walk, written further up beside the model it generates and
 # hooked in here, which is where this array is declared. Assigning to it before
 # this line is assigning to something that is cleared a moment later.
-if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
-    INSPECTOR_STEP=( +exec jkx_menumodel.cfg +wait 160 )
+if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ] || [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
+    INSPECTOR_STEP=( +exec df3_menumodel.cfg +wait 160 )
 fi
-if [ "${JKX_SMOKE_VIDRESTART:-0}" = "menu" ]; then
-    MENU_RESTART_STEP=( +vid_restart +wait 240 +screenshot_tga jkx_menurestart +wait 20 )
+if [ "${DF3_SMOKE_VIDRESTART:-0}" = "menu" ]; then
+    MENU_RESTART_STEP=( +vid_restart +wait 240 +screenshot_tga df3_menurestart +wait 20 )
 fi
 
 # THE PICTURE INSIDE A SAVE, on the screen that offers to load one.
@@ -4908,7 +4908,7 @@ fi
 # the other. Neither half means anything without the other: a client that never
 # looked would pass the Academy half, and one that showed the previous row's
 # picture would pass the Outcast half.
-if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set cl_rmlMenu rml/load.rml"
@@ -4924,10 +4924,10 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
         echo "wait 10"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_thumb.cfg"
+    } > "$RUN/base/df3_thumb.cfg"
 fi
 
-if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
     {
         echo "wait 40"
         echo "inspector_text title"
@@ -4964,9 +4964,9 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
         # is in anyway.
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_front.cfg"
+    } > "$RUN/base/df3_front.cfg"
 
-    MENU_RESTART_STEP+=( +exec jkx_front.cfg +wait 60 )
+    MENU_RESTART_STEP+=( +exec df3_front.cfg +wait 60 )
 fi
 
 
@@ -4986,10 +4986,10 @@ if [ "$GAME_ID" = "jo" ]; then
     SET_STEP+=( +set g_saber_color purple )
 fi
 
-if [ "${JKX_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     SET_STEP+=( +set r_uploadQueue 0 )
 fi
-if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     SET_STEP+=( +set r_bloom 1 +set r_DynamicGlow 1 +set r_ext_supersample 1
                 +set r_cubeMapping 1 +set r_softParticles 1 )
 fi
@@ -5006,7 +5006,7 @@ fi
 # on the disk, opens on the first tier because nothing is recorded, and offers
 # no way onward because there is no campaign file. The marking of finished
 # missions, the story ranges and the file format are decided in
-# code/qcommon/jkx_campaign.cpp and asked directly by tests/campaign_test.cpp,
+# code/qcommon/df3_campaign.cpp and asked directly by tests/campaign_test.cpp,
 # which can hand them any two strings it likes.
 # THE SAME SCREEN, CONVERTED.
 #
@@ -5025,9 +5025,9 @@ fi
 # converted document loads, shows, and paints the fill the menu file asked for,
 # in the place the menu file put it. A converter that produced an empty document
 # passes none of that.
-if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RMLMENU:-0}" = "1" ]; then
     mkdir -p "$RUN/base/rml"
-    python3 "$HERE/../ui/menu2rml.py" "$RUN/base/ui/jkx_smoke.menu" \
+    python3 "$HERE/../ui/menu2rml.py" "$RUN/base/ui/df3_smoke.menu" \
         --strict \
         --out-rml "$RUN/base/rml/mainMenu.rml" \
         --out-rcss "$RUN/base/rml/mainMenu.rcss" || {
@@ -5039,15 +5039,15 @@ if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
         echo "wait 20"
         echo "set cl_rmlMenu rml/mainMenu.rml"
         echo "wait 30"
-        echo "screenshot_tga jkx_menu_new"
+        echo "screenshot_tga df3_menu_new"
         echo "wait 20"
         # And back, because everything after this in the run is checked against
         # a screen with no menu over it.
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_rmlmenu.cfg"
+    } > "$RUN/base/df3_rmlmenu.cfg"
 
-    INSPECTOR_STEP=( +exec jkx_rmlmenu.cfg +wait 120 )
+    INSPECTOR_STEP=( +exec df3_rmlmenu.cfg +wait 120 )
 fi
 
 # The icon sheets, on screen and asked where they landed.
@@ -5062,7 +5062,7 @@ fi
 # So the frame is asked for pure colours by name and told which box each one has
 # to be inside. The document tints its four shape icons green, magenta, yellow
 # and cyan, none of which appears anywhere else on this screen.
-if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_ICONS:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set cl_rmlMenu rml/icons.rml"
@@ -5076,14 +5076,14 @@ if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
         echo "inspector_rect colour_health"
         echo "inspector_rect colour_shield"
 
-        echo "screenshot_tga jkx_icons"
+        echo "screenshot_tga df3_icons"
         echo "wait 20"
 
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_icons.cfg"
+    } > "$RUN/base/df3_icons.cfg"
 
-    INSPECTOR_STEP=( +exec jkx_icons.cfg +wait 120 )
+    INSPECTOR_STEP=( +exec df3_icons.cfg +wait 120 )
 fi
 
 # The settings screen, shown and clicked.
@@ -5092,7 +5092,7 @@ fi
 # the pair is what must NOT have changed: a settings screen redraws its values
 # every frame, and a click has to move one row and leave the other thirteen
 # alone. A screen that rebuilt itself wrongly would still show the new value.
-if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     {
         echo "wait 20"
         # From a known value rather than from whatever the fixture left. The
@@ -5124,7 +5124,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
 
         # The interface before the screen exists, which is what escape has to
         # bring back.
-        echo "screenshot_tga jkx_set_before"
+        echo "screenshot_tga df3_set_before"
         echo "wait 20"
 
         # In through the front door. The settings screen is reached the way a
@@ -5318,7 +5318,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 40"
         echo "inspector_text error"
         echo "wait 10"
-        echo "screenshot_tga jkx_set_main"
+        echo "screenshot_tga df3_set_main"
         echo "wait 20"
 
         echo "set cl_rmlFade 1600"
@@ -5355,7 +5355,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # string file there to be read; without one the screen shows the English
         # in the binary and every check below would be asking whether a literal
         # equals itself.
-        if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
+        if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
             # A value the string file has a name for. The override is keyed by
             # INDEX, so the setting has to be ON that index for the lookup to be
             # the one being tested.
@@ -5425,11 +5425,11 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
 
         echo "inspector_click title"
         echo "wait 10"
-        echo "screenshot_tga jkx_set_a"
+        echo "screenshot_tga df3_set_a"
         echo "wait 20"
         echo "inspector_click opt_r_shadowMap"
         echo "wait 40"
-        echo "screenshot_tga jkx_set_b"
+        echo "screenshot_tga df3_set_b"
         echo "wait 20"
 
         # THE KEYBOARD, which is the half a mouse-only lane leaves untouched.
@@ -5446,7 +5446,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 10"
         echo "inspector_key enter"
         echo "wait 30"
-        echo "screenshot_tga jkx_set_c"
+        echo "screenshot_tga df3_set_c"
         echo "wait 20"
 
         # DOWN PAST THE BOTTOM OF THE BOX.
@@ -5465,7 +5465,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
             echo "inspector_key down"
         done
         echo "wait 40"
-        echo "screenshot_tga jkx_set_scroll"
+        echo "screenshot_tga df3_set_scroll"
         echo "wait 20"
 
         # AND BACK UP THE LIST, before the controls are looked at.
@@ -5506,7 +5506,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
 
         echo "inspector_rect less_r_shadowMapPCF"
         echo "inspector_rect more_r_shadowMapPCF"
-        echo "screenshot_tga jkx_set_ends"
+        echo "screenshot_tga df3_set_ends"
         echo "wait 10"
 
         echo "inspector_click less_r_shadowMapPCF"
@@ -5623,7 +5623,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # until a menu is three deep.
         echo "inspector_key escape"
         echo "wait 30"
-        echo "screenshot_tga jkx_set_back"
+        echo "screenshot_tga df3_set_back"
         echo "wait 20"
 
         # ENTER MEANS WHAT A CLICK MEANS, on a screen with no settings list.
@@ -5663,7 +5663,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "mouseowner"
         echo "wait 5"
 
-        echo "screenshot_tga jkx_set_d"
+        echo "screenshot_tga df3_set_d"
         echo "wait 20"
         # A SCENE INSIDE A DOCUMENT.
         #
@@ -5690,7 +5690,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "set cl_rmlMenu rml/model.rml"
         echo "wait 40"
         echo "inspector_rect hilt"
-        echo "screenshot_tga jkx_set_model"
+        echo "screenshot_tga df3_set_model"
         echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
@@ -5739,11 +5739,11 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "inspector_rect char_tint_1"
         echo "inspector_rect char_hilt_0"
         echo "inspector_rect blade_3"
-        echo "screenshot_tga jkx_char_a"
+        echo "screenshot_tga df3_char_a"
         echo "wait 20"
         echo "inspector_click char_head_1"
         echo "wait 30"
-        echo "screenshot_tga jkx_char_b"
+        echo "screenshot_tga df3_char_b"
         echo "wait 20"
 
         # AND THE OTHER FOUR COLUMNS, each of which writes something different.
@@ -5760,7 +5760,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 20"
         echo "inspector_click blade_3"
         echo "wait 30"
-        echo "screenshot_tga jkx_char_c"
+        echo "screenshot_tga df3_char_c"
         echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
@@ -5821,12 +5821,12 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "sabers"
         echo "wait 10"
 
-        echo "set cl_rmlMenu rml/jkx_g2.rml"
+        echo "set cl_rmlMenu rml/df3_g2.rml"
         echo "wait 40"
         echo "inspector_rect g2_bare"
         echo "inspector_rect g2_skin"
         echo "inspector_rect g2_alt"
-        echo "screenshot_tga jkx_g2"
+        echo "screenshot_tga df3_g2"
         echo "wait 20"
 
         # TURNED BY HAND. Sixty pixels is sixty degrees, and sixty is chosen so
@@ -5836,13 +5836,13 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # picture as a model that stopped being drawn.
         echo "inspector_drag g2_bare 60"
         echo "wait 20"
-        echo "screenshot_tga jkx_g2turn"
+        echo "screenshot_tga df3_g2turn"
         echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
 
         # THE DOORS, one live and one dead.
-        echo "set cl_rmlMenu rml/jkx_doors.rml"
+        echo "set cl_rmlMenu rml/df3_doors.rml"
         echo "wait 40"
         echo "inspector_rect goto_settings"
         echo "inspector_rect goto_nowhere"
@@ -5851,13 +5851,13 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "wait 20"
 
         # THE BLADE.
-        echo "set cl_rmlMenu rml/jkx_saber.rml"
+        echo "set cl_rmlMenu rml/df3_saber.rml"
         echo "wait 40"
         echo "inspector_rect sab_green"
         echo "inspector_rect sab_red"
         echo "inspector_rect sab_dark"
         echo "inspector_rect sab_held"
-        echo "screenshot_tga jkx_saber"
+        echo "screenshot_tga df3_saber"
         echo "wait 20"
         echo "inspector_key escape"
         echo "wait 20"
@@ -5902,7 +5902,7 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         echo "reset r_toneMap"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_rmlsettings.cfg"
+    } > "$RUN/base/df3_rmlsettings.cfg"
 
     # THREE DIRECTORIES THAT LOOK LIKE CHARACTERS, and only one of them is.
     #
@@ -5915,18 +5915,18 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # So the fixture offers one directory that passes and two that fail in
     # different ways, and the check is as much about what is ABSENT from the
     # answer as about what is in it.
-    for CHAR_DIR in jkxchar jkxnoicon jkxnochoice; do
+    for CHAR_DIR in df3char df3noicon df3nochoice; do
         mkdir -p "$RUN/base/models/players/$CHAR_DIR"
 
         for CHAR_SKIN in head_a1 head_b1 torso_a1 torso_b1 torso_z1 lower_a1 lower_b1; do
             # A SECOND TORSO WITH NO TROUSERS, and only in the one directory
             # that is meant to pass. Given to the others it would REPAIR them:
-            # jkxnoicon fails because its only torso has no icon beside it, and
+            # df3noicon fails because its only torso has no icon beside it, and
             # a second torso that does have one would make it a species after
             # all - which is the fixture curing the defect it exists to show.
             if [ "$CHAR_SKIN" != "head_a1" ] && [ "$CHAR_SKIN" != "head_b1" ] \
                     && [ "$CHAR_SKIN" != "torso_a1" ] && [ "$CHAR_SKIN" != "lower_a1" ] \
-                    && [ "$CHAR_DIR" != "jkxchar" ]; then
+                    && [ "$CHAR_DIR" != "df3char" ]; then
                 continue
             fi
 
@@ -5940,14 +5940,14 @@ if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
             # does to a model whose torso is a separate surface, and is
             # harmless.
             case "$CHAR_SKIN" in
-                head_a1) printf 'body,jkx/skin_body\n' ;;
-                head_b1) printf 'body,jkx/skin_body_alt\n' ;;
-                *)       printf '%s,jkx/skin_body\n' "$CHAR_SKIN" ;;
+                head_a1) printf 'body,df3/skin_body\n' ;;
+                head_b1) printf 'body,df3/skin_body_alt\n' ;;
+                *)       printf '%s,df3/skin_body\n' "$CHAR_SKIN" ;;
             esac > "$RUN/base/models/players/$CHAR_DIR/$CHAR_SKIN.skin"
 
             # No icon for the torso in one of them. Everything else about that
             # directory is a character.
-            if [ "$CHAR_DIR" = "jkxnoicon" ] && [ "$CHAR_SKIN" = "torso_a1" ]; then
+            if [ "$CHAR_DIR" = "df3noicon" ] && [ "$CHAR_SKIN" = "torso_a1" ]; then
                 continue
             fi
 
@@ -5969,7 +5969,7 @@ ICONEOF
         # preview with no skin at all is a third answer rather than a shrug.
         python3 "$HERE/make_test_glm.py" \
             "$RUN/base/models/players/$CHAR_DIR/model.glm" \
-            --upright --shader jkx/glm_baked >/dev/null
+            --upright --shader df3/glm_baked >/dev/null
 
         # And one of them has no PlayerChoice.txt, which is what the old reader
         # uses to decide that a directory is a character at all.
@@ -5990,14 +5990,14 @@ ICONEOF
         # The block also carries a line that is not a setcvar at all and one
         # setcvar for something else, because a reader that assumed every token
         # in the block was one of its three would take the wrong values.
-        if [ "$CHAR_DIR" != "jkxnochoice" ]; then
+        if [ "$CHAR_DIR" != "df3nochoice" ]; then
             cat > "$RUN/base/models/players/$CHAR_DIR/PlayerChoice.txt" <<'CHOICEEOF'
 *white
 {
 	setcvar ui_char_color_red 255 ;
 	play sound/interface/button1 ;
 	setcvar ui_char_color_green 255 ;
-	setcvar ui_char_sound jkx ;
+	setcvar ui_char_sound df3 ;
 	setcvar ui_char_color_blue 255 ;
 }
 
@@ -6025,15 +6025,15 @@ CHOICEEOF
     # they are - and a reader that got any of it wrong would still produce a
     # hilt. So the fixture writes three:
     #
-    #   jkx_plain   nothing but a model. Every number it does not state has a
+    #   df3_plain   nothing but a model. Every number it does not state has a
     #               default, and the defaults are the claim: 40 long, 3 thick,
     #               one blade, drawn.
-    #   jkx_staff   two blades of DIFFERENT lengths, stated the way the format
+    #   df3_staff   two blades of DIFFERENT lengths, stated the way the format
     #               states them - saberLength for both and saberLength2 for the
     #               second. A reader that takes the general value and stops
     #               gives 30 twice; one that takes only the numbered value
     #               gives nothing for the first.
-    #   jkx_hidden  a hilt whose blade is turned off. noBlade is a separate
+    #   df3_hidden  a hilt whose blade is turned off. noBlade is a separate
     #               thing from a blade of zero length, and a screen that
     #               confused them would light a sword that should be dark.
     #
@@ -6042,17 +6042,17 @@ CHOICEEOF
     # file would find three and the count would still look plausible.
     mkdir -p "$RUN/base/ext_data/sabers"
 
-    cat > "$RUN/base/ext_data/sabers/jkx_a.sab" <<'SABEOF'
-jkx_plain
+    cat > "$RUN/base/ext_data/sabers/df3_a.sab" <<'SABEOF'
+df3_plain
 {
-	name			"@JKX_PLAIN"
-	saberModel		"models/jkxhilt/hilt.glm"
+	name			"@DF3_PLAIN"
+	saberModel		"models/df3hilt/hilt.glm"
 }
 
-jkx_staff
+df3_staff
 {
-	name			"@JKX_STAFF"
-	saberModel		"models/jkxhilt/hilt.glm"
+	name			"@DF3_STAFF"
+	saberModel		"models/df3hilt/hilt.glm"
 	saberType		SABER_STAFF
 	numBlades		2
 	saberLength		30
@@ -6061,11 +6061,11 @@ jkx_staff
 }
 SABEOF
 
-    cat > "$RUN/base/ext_data/sabers/jkx_b.sab" <<'SABEOF'
-jkx_hidden
+    cat > "$RUN/base/ext_data/sabers/df3_b.sab" <<'SABEOF'
+df3_hidden
 {
-	name			"@JKX_HIDDEN"
-	saberModel		"models/jkxhilt/hilt.glm"
+	name			"@DF3_HIDDEN"
+	saberModel		"models/df3hilt/hilt.glm"
 	noBlade			1
 }
 
@@ -6078,8 +6078,8 @@ jkx_hidden
 // no blade and check nothing.
 single_1
 {
-	name			"@JKX_SINGLE"
-	saberModel		"models/jkxhilt/hilt.glm"
+	name			"@DF3_SINGLE"
+	saberModel		"models/df3hilt/hilt.glm"
 }
 SABEOF
 
@@ -6092,9 +6092,9 @@ SABEOF
     # muzzle tag, saying so once. A hilt with no emitter at all is a third case
     # and it is not this one - there the blade cannot be placed and is not
     # drawn.
-    mkdir -p "$RUN/base/models/jkxhilt"
-    python3 "$HERE/make_test_glm.py" "$RUN/base/models/jkxhilt/hilt.glm" \
-        --upright --shader jkx/glm_baked --tag "*flash" >/dev/null
+    mkdir -p "$RUN/base/models/df3hilt"
+    python3 "$HERE/make_test_glm.py" "$RUN/base/models/df3hilt/hilt.glm" \
+        --upright --shader df3/glm_baked --tag "*flash" >/dev/null
 
     # A MODEL THAT STANDS UP, made here rather than committed.
     #
@@ -6108,13 +6108,13 @@ SABEOF
     # So this one is upright and faces its own -X, which is where a character's
     # front is. Generated rather than committed because changing the shared
     # model would move every colour every other lane expects from it.
-    mkdir -p "$RUN/base/models/players/jkxup"
-    python3 "$HERE/make_test_glm.py" "$RUN/base/models/players/jkxup/model.glm" \
-        --upright --shader jkx/glm_baked >/dev/null
-    printf 'body,jkx/skin_body\n' \
-        > "$RUN/base/models/players/jkxup/model_default.skin"
-    printf 'body,jkx/skin_body_alt\n' \
-        > "$RUN/base/models/players/jkxup/model_alt.skin"
+    mkdir -p "$RUN/base/models/players/df3up"
+    python3 "$HERE/make_test_glm.py" "$RUN/base/models/players/df3up/model.glm" \
+        --upright --shader df3/glm_baked >/dev/null
+    printf 'body,df3/skin_body\n' \
+        > "$RUN/base/models/players/df3up/model_default.skin"
+    printf 'body,df3/skin_body_alt\n' \
+        > "$RUN/base/models/players/df3up/model_alt.skin"
 
     # The document the block above asks for. It lives here rather than in
     # assets/rml because it names a model only the fixture has: a shipped
@@ -6124,11 +6124,11 @@ SABEOF
     # The style is inline for the same reason it is inline in model.rml: <model>
     # is our own tag, RmlUi has no default display for it, and an element that
     # is not positioned has no box to render into.
-    cat > "$RUN/base/rml/jkx_g2.rml" <<'RMLEOF'
+    cat > "$RUN/base/rml/df3_g2.rml" <<'RMLEOF'
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX ghoul2</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 ghoul2</title>
 	<style>
 		body
 		{
@@ -6151,15 +6151,15 @@ SABEOF
 	<!-- Only the FIRST one may be dragged. That is the control for the drag
 	     check below: turning one preview must not turn its neighbours, and a
 	     neighbour that cannot be dragged at all cannot be turned by accident.-->
-	<model id="g2_bare" model="models/players/jkxup/model.glm"
+	<model id="g2_bare" model="models/players/df3up/model.glm"
 	       bounds="-12 -12 -12 12 12 12"
 	       style="drag: drag; position: absolute; left: 40dp; top: 90dp; width: 160dp; height: 280dp;"/>
-	<model id="g2_skin" model="models/players/jkxup/model.glm"
-	       skin="models/players/jkxup/model_default.skin"
+	<model id="g2_skin" model="models/players/df3up/model.glm"
+	       skin="models/players/df3up/model_default.skin"
 	       bounds="-12 -12 -12 12 12 12"
 	       style="position: absolute; left: 240dp; top: 90dp; width: 160dp; height: 280dp;"/>
-	<model id="g2_alt" model="models/players/jkxup/model.glm"
-	       skin="models/players/jkxup/model_alt.skin"
+	<model id="g2_alt" model="models/players/df3up/model.glm"
+	       skin="models/players/df3up/model_alt.skin"
 	       bounds="-12 -12 -12 12 12 12"
 	       style="position: absolute; left: 440dp; top: 90dp; width: 160dp; height: 280dp;"/>
 </div>
@@ -6174,11 +6174,11 @@ RMLEOF
     # the colour, so two hilts side by side in different colours is the only way
     # to see that the document's word reached the choice rather than a constant
     # doing the same thing twice.
-    cat > "$RUN/base/rml/jkx_saber.rml" <<'RMLEOF'
+    cat > "$RUN/base/rml/df3_saber.rml" <<'RMLEOF'
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX sabre</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 sabre</title>
 	<style>
 		body
 		{
@@ -6201,18 +6201,18 @@ RMLEOF
 	     seventy, so a box drawn round the hilt alone puts the camera close
 	     enough that the blade fills the element and spills out of it - which
 	     is what happened, and read as "the scene went somewhere else". -->
-	<model id="sab_green" saber="jkx_plain" blade="green"
+	<model id="sab_green" saber="df3_plain" blade="green"
 	       bounds="-48 -48 -48 48 48 48"
 	       style="position: absolute; left: 20dp; top: 90dp; width: 140dp; height: 280dp;"/>
 
 	<!-- The same hilt in another colour. -->
-	<model id="sab_red" saber="jkx_plain" blade="red"
+	<model id="sab_red" saber="df3_plain" blade="red"
 	       bounds="-48 -48 -48 48 48 48"
 	       style="position: absolute; left: 180dp; top: 90dp; width: 140dp; height: 280dp;"/>
 
 	<!-- And the same hilt again with its blade turned off in the file. Same
 	     colour as the first one, so the ONLY difference is noBlade. -->
-	<model id="sab_dark" saber="jkx_hidden" blade="green"
+	<model id="sab_dark" saber="df3_hidden" blade="green"
 	       bounds="-48 -48 -48 48 48 48"
 	       style="position: absolute; left: 340dp; top: 90dp; width: 140dp; height: 280dp;"/>
 
@@ -6220,7 +6220,7 @@ RMLEOF
 	     "*r_hand" SURFACE - it has an rhand BONE, which is what a model built
 	     anywhere other than Raven has. -->
 	<model id="sab_held" model="models/players/kyle/model.glm"
-	       saber="jkx_plain" blade="purple" bolt="rhand"
+	       saber="df3_plain" blade="purple" bolt="rhand"
 	       bounds="-48 -48 -48 48 48 48"
 	       style="position: absolute; left: 500dp; top: 90dp; width: 140dp; height: 280dp;"/>
 </div>
@@ -6241,11 +6241,11 @@ RMLEOF
     # one game and not the other - and the moment both games got the screen the
     # check became a check of nothing. A fixture that is one live door and one
     # dead one cannot stop being that.
-    cat > "$RUN/base/rml/jkx_doors.rml" <<'RMLEOF'
+    cat > "$RUN/base/rml/df3_doors.rml" <<'RMLEOF'
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX doors</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 doors</title>
 	<style>
 		body { width: 100%; height: 100%; font-family: franklin-medium; font-size: 14dp;
 		       color: #d8d8d8; background-color: #060a10; }
@@ -6264,7 +6264,7 @@ RMLEOF
 </rml>
 RMLEOF
 
-    INSPECTOR_STEP=( +exec jkx_rmlsettings.cfg +wait 160 )
+    INSPECTOR_STEP=( +exec df3_rmlsettings.cfg +wait 160 )
 
     # THE LOAD SCREEN, in the map, because that is where a saved game exists.
     #
@@ -6286,7 +6286,7 @@ RMLEOF
         echo "inspector_key escape"
         echo "wait 40"
         echo "inspector_rect goto_load"
-        echo "screenshot_tga jkx_ingame_menu"
+        echo "screenshot_tga df3_ingame_menu"
         echo "wait 20"
         # SAVE FIRST, from the screen, into a slot the screen picked. TWICE.
         #
@@ -6301,7 +6301,7 @@ RMLEOF
         # this second click was added.
         echo "inspector_click goto_save"
         echo "wait 40"
-        echo "inspector_rect save_jkx_save"
+        echo "inspector_rect save_df3_save"
         echo "inspector_click save_new"
         echo "wait 80"
         echo "inspector_key escape"
@@ -6315,9 +6315,9 @@ RMLEOF
         echo "wait 30"
         echo "inspector_click goto_load"
         echo "wait 40"
-        echo "inspector_rect load_jkx_save"
+        echo "inspector_rect load_df3_save"
         echo "inspector_rect load_current"
-        echo "screenshot_tga jkx_load_list"
+        echo "screenshot_tga df3_load_list"
         echo "wait 20"
         # Back to the in-game screen, then out of it, and the game is running
         # again underneath - which is what the frame after this has to show.
@@ -6384,7 +6384,7 @@ RMLEOF
             echo "inspector_rect blade_0"
             echo "inspector_rect blade_5"
             echo "inspector_rect preview"
-            echo "screenshot_tga jkx_app_before"
+            echo "screenshot_tga df3_app_before"
             echo "wait 20"
 
             # A COLOUR CHOSEN, and it is not the one that was already set.
@@ -6398,7 +6398,7 @@ RMLEOF
             # on a screen that was working.
             echo "inspector_click blade_1"
             echo "wait 30"
-            echo "screenshot_tga jkx_app_after"
+            echo "screenshot_tga df3_app_after"
             echo "wait 20"
             echo "inspector_key escape"
             echo "wait 30"
@@ -6470,11 +6470,11 @@ RMLEOF
         # closed is a mouse whose owner never came back to this.
         echo "mouseowner"
         echo "wait 5"
-    } > "$RUN/base/jkx_rmlload.cfg"
+    } > "$RUN/base/df3_rmlload.cfg"
 
     INMAP_STEP+=( +give health +wait 20
-                  +save jkx_save +wait 60
-                  +exec jkx_rmlload.cfg +wait 120 )
+                  +save df3_save +wait 60
+                  +exec df3_rmlload.cfg +wait 120 )
 fi
 
 # Ending a cutscene by holding a key rather than by tapping one.
@@ -6492,14 +6492,14 @@ fi
 # skipped the scene outright, so the short-press check fails on the behaviour
 # this replaces. The long-hold check alone would pass on a version that had
 # simply kept the old tap.
-if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
     {
         echo "wait 60"
         echo "setviewpos 0 0 -15 90"
         echo "wait 90"
-        echo "screenshot_tga jkx_shipsky_a"
+        echo "screenshot_tga df3_shipsky_a"
         echo "wait 60"
-        echo "screenshot_tga jkx_shipsky_b"
+        echo "screenshot_tga df3_shipsky_b"
         # THREE SHOTS AT TWO DIFFERENT GAPS, because the thing being measured is
         # PERIODIC and one gap can land on its period.
         #
@@ -6521,14 +6521,14 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
         # and 37649 over 97. That is the aliasing this is about, caught in the
         # act while fixing it.
         echo "wait 37"
-        echo "screenshot_tga jkx_shipsky_c"
+        echo "screenshot_tga df3_shipsky_c"
         echo "wait 20"
         echo "imagelist"
         echo "wait 20"
-    } > "$RUN/base/jkx_shipsky.cfg"
+    } > "$RUN/base/df3_shipsky.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_shipsky +exec jkx_shipsky.cfg +wait 260
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    INMAP_STEP+=( +wait 20 +map df3_shipsky +exec df3_shipsky.cfg +wait 260
+                  +wait 20 +map df3_room2 +wait $SETTLE )
 fi
 
 # THE BACKDROP, PHOTOGRAPHED TWICE FROM ONE PLACE - SKY-07.
@@ -6549,24 +6549,24 @@ fi
 # scroll is periodic and a single interval can land on its period - except that
 # here the expectation is stillness, so one long gap is enough and a period
 # cannot hide anything.
-if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
     {
         echo "wait 60"
         echo "setviewpos 0 0 -15 90"
         echo "wait 90"
-        echo "screenshot_tga jkx_bd_a"
+        echo "screenshot_tga df3_bd_a"
         echo "wait 97"
-        echo "screenshot_tga jkx_bd_b"
+        echo "screenshot_tga df3_bd_b"
         # WHAT THE RENDERER ACTUALLY HAS, because a black wall has two causes
         # and the picture cannot tell them apart: the cube was never built, or
         # it was built and sampled wrongly. The cube is a registered image, so
         # the image list answers the first one outright.
         echo "imagelist"
         echo "wait 20"
-    } > "$RUN/base/jkx_backdrop.cfg"
+    } > "$RUN/base/df3_backdrop.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_backdrop +exec jkx_backdrop.cfg +wait 300
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    INMAP_STEP+=( +wait 20 +map df3_backdrop +exec df3_backdrop.cfg +wait 300
+                  +wait 20 +map df3_room2 +wait $SETTLE )
 fi
 
 # THE SUN REACHING A MODEL - PBR-37, and the first light in this fixture that
@@ -6583,7 +6583,7 @@ fi
 # direction, so the same model seen from the east and from the west has to
 # differ. The sun here comes from due east at forty degrees up, which is why the
 # camera takes both.
-if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
     {
         echo "set r_fastsky 1"
         echo "r_dynamiclight 0"
@@ -6605,12 +6605,12 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
 
         # AND A WAIT BEFORE THE FIRST FORWARDED COMMAND, which is not padding.
         #
-        # MEASURED, in a run directory kept with JKX_SMOKE_KEEP_RUN=1:
+        # MEASURED, in a run directory kept with DF3_SMOKE_KEEP_RUN=1:
         #
         #     ------- Game Initialization -------
-        #     gamename: JKX: 979c2a5
+        #     gamename: DF3: 979c2a5
         #     -----------------------------------
-        #     execing jkx_sun.cfg
+        #     execing df3_sun.cfg
         #     Unknown command "setviewpos"
         #     ----- R_Init -----
         #
@@ -6637,13 +6637,13 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         for yaw in 90 270; do
             echo "setviewpos 0 0 -15 $yaw"
             echo "wait 20"
-            echo "testmodel models/jkx/sunlit.md3"
+            echo "testmodel models/df3/sunlit.md3"
             echo "wait 30"
 
             for lit in 0 1; do
                 echo "r_sunLight $lit"
                 echo "wait 30"
-                echo "screenshot_tga jkx_sun_${lit}_$yaw"
+                echo "screenshot_tga df3_sun_${lit}_$yaw"
                 echo "wait 10"
             done
 
@@ -6675,11 +6675,11 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "r_shadowMap 0"
         echo "r_sunLightWorld 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunworld_0"
+        echo "screenshot_tga df3_sunworld_0"
         echo "wait 10"
         echo "r_sunLightWorld 1"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunworld_1"
+        echo "screenshot_tga df3_sunworld_1"
         echo "wait 10"
 
         # AND A THIRD AT FOUR TIMES, which is the frame that separates "the sun
@@ -6693,7 +6693,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # screen; see tga_mean_delta --light.
         echo "r_sunLightWorld 4"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunworld_4"
+        echo "screenshot_tga df3_sunworld_4"
         echo "wait 10"
 
         echo "r_sunLightWorld 1"
@@ -6709,7 +6709,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # counts from one as 3.
         echo "r_shadowMapDebug 3"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunatlas"
+        echo "screenshot_tga df3_sunatlas"
         echo "wait 10"
 
         # THE SAME CORNER WITH NO SUN IN IT, and what makes this a pair rather
@@ -6720,7 +6720,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # "there is no atlas to show", which are different answers.
         echo "r_sunLightWorld 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunatlas_off"
+        echo "screenshot_tga df3_sunatlas_off"
         echo "wait 10"
 
         echo "r_shadowMapDebug 0"
@@ -6750,15 +6750,15 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "wait 20"
         echo "r_shadowMap 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunshade_off"
+        echo "screenshot_tga df3_sunshade_off"
         echo "wait 10"
         echo "r_shadowMap 1"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunshade_on"
+        echo "screenshot_tga df3_sunshade_on"
         echo "wait 10"
         echo "r_sunLightWorld 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunshade_nosun"
+        echo "screenshot_tga df3_sunshade_nosun"
         echo "wait 10"
 
         # AND A PAIR THAT LOOKS UP, which this bench could not do at all.
@@ -6784,11 +6784,11 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "set r_fastsky 0"
         echo "setviewpos 0 0 -15 0"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunlevel"
+        echo "screenshot_tga df3_sunlevel"
         echo "wait 10"
         echo "setviewpos 0 0 -15 0 -40"
         echo "wait 40"
-        echo "screenshot_tga jkx_sunup"
+        echo "screenshot_tga df3_sunup"
         echo "wait 10"
 
         echo "r_sunLight 1"
@@ -6796,21 +6796,21 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         echo "r_dynamiclight 1"
         echo "set r_fastsky 0"
         echo "wait 20"
-    } > "$RUN/base/jkx_sun.cfg"
+    } > "$RUN/base/df3_sun.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_sunroom +exec jkx_sun.cfg +wait 320
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    INMAP_STEP+=( +wait 20 +map df3_sunroom +exec df3_sun.cfg +wait 320
+                  +wait 20 +map df3_room2 +wait $SETTLE )
 fi
 
-if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
+if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
     {
         echo "wait 60"
-        echo "screenshot_tga jkx_override"
+        echo "screenshot_tga df3_override"
         echo "wait 20"
-    } > "$RUN/base/jkx_override.cfg"
+    } > "$RUN/base/df3_override.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_override +exec jkx_override.cfg +wait 200
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    INMAP_STEP+=( +wait 20 +map df3_override +exec df3_override.cfg +wait 200
+                  +wait 20 +map df3_room2 +wait $SETTLE )
 fi
 
 # THE CURVED SURFACE, TESSELLATED TWO WAYS.
@@ -6826,7 +6826,7 @@ fi
 # indistinguishable from a camera that moved. The picture is taken as well, and
 # checked for a shape being on screen at all, because a count that goes up while
 # nothing is drawn would be a count of geometry nobody sees.
-if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     # ONE CONFIG FILE, and the same trap as the console lane: the command line
     # holds MAX_CONSOLE_LINES +commands and drops the END of it, which is where
     # +quit lives. Written as fifteen +commands this ran for six hundred seconds
@@ -6836,11 +6836,11 @@ if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "set r_subdivisions 16"
-        echo "map jkx_patch"
+        echo "map df3_patch"
         echo "wait 90"
         echo "setviewpos 0 -160 -15 90"
         echo "wait 40"
-        echo "screenshot_tga jkx_patch_coarse"
+        echo "screenshot_tga df3_patch_coarse"
         echo "wait 20"
         # NO vid_restart AND NO SECOND map. That is the claim: the setting is
         # applied to the world that is already up. Reloading the map here would
@@ -6850,18 +6850,18 @@ if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
         echo "wait 60"
         echo "setviewpos 0 -160 -15 90"
         echo "wait 40"
-        echo "screenshot_tga jkx_patch_fine"
+        echo "screenshot_tga df3_patch_fine"
         echo "wait 20"
         echo "set r_subdivisions 4"
         echo "wait 40"
-        echo "map jkx_room2"
+        echo "map df3_room2"
         echo "wait 60"
-    } > "$RUN/base/jkx_patch.cfg"
+    } > "$RUN/base/df3_patch.cfg"
 
-    INMAP_STEP+=( +exec jkx_patch.cfg +wait 900 )
+    INMAP_STEP+=( +exec df3_patch.cfg +wait 900 )
 fi
 
-if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
     # TWO FRAMES A KNOWN TIME APART, facing the sky wall. The fixture's sky is a
     # wall across the end of the room, so nothing has to look up - which is just
     # as well, since setviewpos takes a yaw and no pitch.
@@ -6874,17 +6874,17 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         echo "wait 60"
         echo "setviewpos 0 0 -15 90"
         echo "wait 90"
-        echo "screenshot_tga jkx_clouds_a"
+        echo "screenshot_tga df3_clouds_a"
         echo "wait 60"
-        echo "screenshot_tga jkx_clouds_b"
+        echo "screenshot_tga df3_clouds_b"
         echo "wait 20"
-    } > "$RUN/base/jkx_clouds.cfg"
+    } > "$RUN/base/df3_clouds.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_clouds +exec jkx_clouds.cfg +wait 260
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    INMAP_STEP+=( +wait 20 +map df3_clouds +exec df3_clouds.cfg +wait 260
+                  +wait 20 +map df3_room2 +wait $SETTLE )
 fi
 
-if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ]; then
     {
         # THE THRESHOLD, WIDENED, AND BEFORE ANYTHING TOUCHES THE KEY.
         #
@@ -6904,14 +6904,14 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "wait 6"
         echo "-moveup"
         echo "wait 40"
-        echo "echo JKX CUTSCENE TAP DONE"
+        echo "echo DF3 CUTSCENE TAP DONE"
         echo "wait 20"
         # And now longer than the threshold. 800 ms at thirty frames a second
         # is twenty-four frames; sixty is comfortably past it and still short
         # enough that a slow machine does not turn the lane into a timeout.
         # The frame the indicator is compared against: in the cutscene, letterbox
         # settled, nothing held.
-        echo "screenshot_tga jkx_cut_idle"
+        echo "screenshot_tga df3_cut_idle"
         echo "wait 10"
         echo "+moveup"
         # FIVE SHOTS ACROSS THE HOLD RATHER THAN ONE PLACED WHERE THE BAR WAS
@@ -6935,15 +6935,15 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         # The tap above stays six frames. It was two hundred milliseconds of
         # eight hundred before, and on a slow machine it was a skip.
         echo "wait 4"
-        echo "screenshot_tga jkx_cut_holding"
+        echo "screenshot_tga df3_cut_holding"
         echo "wait 4"
-        echo "screenshot_tga jkx_cut_holding_1"
+        echo "screenshot_tga df3_cut_holding_1"
         echo "wait 8"
-        echo "screenshot_tga jkx_cut_holding_2"
+        echo "screenshot_tga df3_cut_holding_2"
         echo "wait 8"
-        echo "screenshot_tga jkx_cut_holding_3"
+        echo "screenshot_tga df3_cut_holding_3"
         echo "wait 8"
-        echo "screenshot_tga jkx_cut_holding_4"
+        echo "screenshot_tga df3_cut_holding_4"
         # And past the end of it. The five shots above are thirty-two frames,
         # which is one second at thirty a second and eleven at three - so a
         # hundred more finishes a four-second hold on the fast machine and the
@@ -6968,7 +6968,7 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "wait 30"
         echo "inspector_key escape"
         echo "wait 40"
-        echo "echo JKX CUT MENU PROBE"
+        echo "echo DF3 CUT MENU PROBE"
         echo "inspector_rect goto_load"
         echo "wait 10"
         echo "cam_disable"
@@ -6980,12 +6980,12 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
         echo "inspector_key escape"
         echo "wait 40"
         echo "wait 20"
-    } > "$RUN/base/jkx_cutscene.cfg"
+    } > "$RUN/base/df3_cutscene.cfg"
 
-    INMAP_STEP+=( +wait 20 +exec jkx_cutscene.cfg +wait 400 )
+    INMAP_STEP+=( +wait 20 +exec df3_cutscene.cfg +wait 400 )
 fi
 
-if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
     # Three readings of the same five characters, differing only by what is in
     # force between them. The first is the ordinary game. The second is the
     # setting that caused the complaint - realistic combat, which used to skip
@@ -7016,13 +7016,13 @@ if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
         echo "wait 60"
         echo "set g_dismemberStoryNPCs 0"
         echo "set g_saberRealisticCombat 0"
-    } > "$RUN/base/jkx_limbs.cfg"
+    } > "$RUN/base/df3_limbs.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_limbs +exec jkx_limbs.cfg +wait 560
-                  +wait 20 +map jkx_room2 +wait $SETTLE )
+    INMAP_STEP+=( +wait 20 +map df3_limbs +exec df3_limbs.cfg +wait 560
+                  +wait 20 +map df3_room2 +wait $SETTLE )
 fi
 
-if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # Through a config rather than as command-line steps, and the engine said
     # why: the command line holds ninety-six +commands and the last twelve of
     # this lane's were dropped - including +quit, so the run then died on its
@@ -7050,13 +7050,13 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "fixedtime 25"
         for shot in 0 1 2 3 4 5 6 7 8 9; do
             echo "wait 30"
-            echo "screenshot_tga jkx_script_$shot"
+            echo "screenshot_tga df3_script_$shot"
         done
         # And the clock back, because everything after this in the run compares
         # frames of other things and a slowed clock is not what they were
         # measured against.
         echo "fixedtime 0"
-    } > "$RUN/base/jkx_script.cfg"
+    } > "$RUN/base/df3_script.cfg"
 
     # LAST, like the shield lane and for the same reason: this loads a second
     # map and leaves text on the screen, and every check downstream of an
@@ -7064,7 +7064,7 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # crosshair check - which has nothing to do with scripts and said so.
     # And the SECOND room again afterwards, because the run's last word is
     # +imagelist and that list is a statement about that room: the texture the
-    # picmip lane measures - textures/jkx/wide, 4096 by 64 - is its floor.
+    # picmip lane measures - textures/df3/wide, 4096 by 64 - is its floor.
     # Left on the script map the check fails, and it fails talking about a map
     # that never had that texture in it. Which room it is matters: the first
     # one does not have it either, and putting that back failed identically.
@@ -7085,18 +7085,18 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # +command whatever is in it.
     {
         echo "wait 20"
-        echo "map jkx_script"
-        echo "exec jkx_script.cfg"
+        echo "map df3_script"
+        echo "exec df3_script.cfg"
         echo "wait 340"
         echo "wait 20"
-        echo "map jkx_lost"
+        echo "map df3_lost"
         echo "wait 120"
         echo "wait 20"
-        echo "map jkx_room2"
+        echo "map df3_room2"
         echo "wait $SETTLE"
-    } > "$RUN/base/jkx_scriptrun.cfg"
+    } > "$RUN/base/df3_scriptrun.cfg"
 
-    INMAP_STEP+=( +exec jkx_scriptrun.cfg )
+    INMAP_STEP+=( +exec df3_scriptrun.cfg )
 fi
 
 
@@ -7113,7 +7113,7 @@ fi
 # half second after damage is absorbed, and nothing on this bench had ever hit
 # the player. Third person, because the effect is drawn on the player's own
 # model and the fixture's camera is inside his head.
-if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHIELD:-0}" = "1" ]; then
     {
         echo "wait 20"
         echo "cg_thirdPerson 1"
@@ -7160,7 +7160,7 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         # animation has seconds of real time to move between the two, and six
         # thousand pixels of a man breathing swamp a few hundred pixels of the
         # thing being measured.
-        echo "screenshot_tga jkx_shield_off"
+        echo "screenshot_tga df3_shield_off"
         echo "wait 10"
         echo "hurtme 20"
         # SIXTEEN FRAMES, evenly spaced, rather than three placed where the
@@ -7176,7 +7176,7 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         # empty, which is the margin this spacing exists to keep.
         for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
             echo "wait 12"
-            echo "screenshot_tga jkx_shield_$shot"
+            echo "screenshot_tga df3_shield_$shot"
         done
         echo "fixedtime 0"
         echo "wait 20"
@@ -7188,7 +7188,7 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         echo "hurtme 20"
         for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
             echo "wait 12"
-            echo "screenshot_tga jkx_shield_old_$shot"
+            echo "screenshot_tga df3_shield_old_$shot"
         done
         echo "fixedtime 0"
         echo "cg_shieldRefraction 1"
@@ -7211,12 +7211,12 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         echo "wait 60"
         echo "fixedtime 5"
         echo "wait 20"
-        echo "screenshot_tga jkx_shield_flat_off"
+        echo "screenshot_tga df3_shield_flat_off"
         echo "wait 10"
         echo "hurtme 20"
         for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
             echo "wait 12"
-            echo "screenshot_tga jkx_shield_flat_$shot"
+            echo "screenshot_tga df3_shield_flat_$shot"
         done
         # A frame of daylight between the last shot and what comes after it.
         # A screenshot lands at the end of the frame it was asked for, and the
@@ -7230,12 +7230,12 @@ if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
         echo "set r_refraction 1"
         echo "cg_thirdPerson 0"
         echo "wait 20"
-    } > "$RUN/base/jkx_shield.cfg"
+    } > "$RUN/base/df3_shield.cfg"
 
-    INMAP_STEP+=( +exec jkx_shield.cfg +wait 2600 )
+    INMAP_STEP+=( +exec df3_shield.cfg +wait 2600 )
 fi
 
-if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     SET_STEP+=( +set cl_rmlTest 1 +set cl_inspector 1 )
 
     # A CLICK ON A SETTING, and then the setting read back.
@@ -7293,11 +7293,11 @@ if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
         echo "wait 5"
         echo "inspector_click opt_r_nocull"
         echo "wait 10"
-    } > "$RUN/base/jkx_inspector.cfg"
+    } > "$RUN/base/df3_inspector.cfg"
 
-    INSPECTOR_STEP=( +exec jkx_inspector.cfg +wait 60 )
+    INSPECTOR_STEP=( +exec df3_inspector.cfg +wait 60 )
 fi
-for pair in ${JKX_SMOKE_SET:-}; do
+for pair in ${DF3_SMOKE_SET:-}; do
     SET_STEP+=( +set "${pair%%=*}" "${pair#*=}" )
 done
 
@@ -7312,7 +7312,7 @@ done
 #
 # g_subtitles puts the spoken lines in the log as well, which is how a run with
 # no sound assets still shows what was said.
-if [ -n "${JKX_SMOKE_MAP:-}" ]; then
+if [ -n "${DF3_SMOKE_MAP:-}" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 +set g_subtitles 1 )
 fi
 
@@ -7323,7 +7323,7 @@ fi
 #
 # Down here rather than beside the shader, because SET_STEP is created empty a
 # few lines above and anything added before that is thrown away.
-if [ "${JKX_SMOKE_SHADOW:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
     SET_STEP+=( +set cg_shadows 1 )
 fi
 
@@ -7334,7 +7334,7 @@ fi
 # built on it ran in exactly zero automated runs before this. r_headlight puts
 # one at the camera. Set here rather than in the config the map execs, because
 # the light has to exist from the first frame the map draws.
-if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
     # NO OCCLUSION OVER A LANE THAT COUNTS PIXELS OF ONE EXACT COLOUR.
     #
     # Every check here is an equality on a colour - that is the whole design:
@@ -7356,7 +7356,7 @@ if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
     SET_STEP+=( +set r_ambientOcclusion 0 )
 fi
 
-if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     # Straight up, and inside the room. A light at the eye casts no visible
     # shadow at all: what a light cannot see is exactly what the camera cannot
     # see, so every lit pixel comes back unshadowed and a shadow term that does
@@ -7423,7 +7423,7 @@ fi
 # The falloff and the colour are the shadow lane's, for the shadow lane's
 # reasons: the old curve keeps the light spread over the floor instead of
 # collecting it at the source, and this floor's albedo is a tenth of white.
-if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
     SET_STEP+=( +set r_headlight 1 +set r_headlightRadius 320
                 +set r_headlightColor "3 3 3"
                 +set r_dlightFalloff 0
@@ -7433,7 +7433,7 @@ fi
 
 
 
-# JKX_SMOKE_PLAIN draws the scene and only the scene - no sky, no interface -
+# DF3_SMOKE_PLAIN draws the scene and only the scene - no sky, no interface -
 # and asserts nothing about the picture. It exists for comparing one run against
 # another rather than for checking either one on its own, and everything it
 # removes was measured before it was removed:
@@ -7489,7 +7489,7 @@ fi
 {
     echo "toggleconsole"
     echo "wait 30"
-    echo "screenshot_tga jkx_console"
+    echo "screenshot_tga df3_console"
     echo "wait 5"
     echo "inspector_rect tab_0"
     echo "inspector_rect tab_1"
@@ -7537,14 +7537,14 @@ fi
     echo "inspector_rect input"
     echo "set helpUsObi 1"
     echo "wait 10"
-} > "$RUN/base/jkx_console.cfg"
+} > "$RUN/base/df3_console.cfg"
 
-CONSOLE_STEP=( +exec jkx_console.cfg +wait 90 )
-if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
+CONSOLE_STEP=( +exec df3_console.cfg +wait 90 )
+if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
     CONSOLE_STEP=()
 fi
 
-if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
     SET_STEP+=( +set r_fastsky 1 +set cg_draw2D 0
                 +set cg_thirdPerson 0
                 +set cg_bobup 0 +set cg_bobpitch 0 +set cg_bobroll 0
@@ -7557,13 +7557,13 @@ fi
 # the script lane could see its failures and none of its successes, which is
 # half the question.
 #
-# NOT through JKX_SMOKE_MAP, which is the other way to put a lane on its own
-# map and would have been one line. That switch forces JKX_SMOKE_PLAIN, and
+# NOT through DF3_SMOKE_MAP, which is the other way to put a lane on its own
+# map and would have been one line. That switch forces DF3_SMOKE_PLAIN, and
 # PLAIN sets cg_draw2D 0 - so the lane whose whole observable is text the
 # script put ON THE SCREEN would have run with the screen's text switched off.
 # It did, once, and the frame came back with nothing in it, which reads exactly
 # like a script that never ran.
-if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 )
 fi
 
@@ -7578,12 +7578,12 @@ fi
 #
 # So the lane's default is frozen, and the fall's own configuration is the only
 # thing that starts it, for exactly the two frames that measure it.
-if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
     SET_STEP+=( +set r_liquidWaveSpeed 0 )
 fi
 
 # The new interface switched on and NOTHING ELSE SAID. See the note over
-# jkx_front.cfg: what this lane measures is what the engine puts up by itself.
+# df3_front.cfg: what this lane measures is what the engine puts up by itself.
 #
 # Here rather than beside that config, because SET_STEP is emptied further down
 # and an append above that line is an append to an array that is about to be
@@ -7636,7 +7636,7 @@ fi
 # "give all" first, because an empty datapad and a broken one look identical. It
 # is also the only way the fixture can have anything: there is no campaign here,
 # so the player starts with a blaster and nothing else.
-if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then
     {
         echo "wait 20"
 
@@ -7660,7 +7660,7 @@ if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
         echo "wait 40"
         echo "inspector_rect datapad"
         echo "inspector_rect datapad_status"
-        echo "screenshot_tga jkx_datapad"
+        echo "screenshot_tga df3_datapad"
         echo "wait 20"
 
         # A PAGE THE MARKUP DOES NOT NAME. The tabs carry a page each and the
@@ -7672,14 +7672,14 @@ if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
         # bookkeeping; this is what reached the document. WP_SABER is bit one,
         # so weapon_1 is the row every player has.
         echo "inspector_text weapon_1"
-        echo "screenshot_tga jkx_datapad_weapons"
+        echo "screenshot_tga df3_datapad_weapons"
         echo "wait 20"
 
         echo "inspector_click datapad_force"
         echo "wait 30"
         echo "inspector_click datapad_inventory"
         echo "wait 30"
-        echo "screenshot_tga jkx_datapad_inv"
+        echo "screenshot_tga df3_datapad_inv"
         echo "wait 20"
 
         # AND THE DOOR TO THE MOVES PAGE, which is a document of its own.
@@ -7698,19 +7698,19 @@ if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
         echo "wait 30"
         echo "set cl_rmlMenu \"\""
         echo "wait 20"
-    } > "$RUN/base/jkx_datapad.cfg"
+    } > "$RUN/base/df3_datapad.cfg"
 
-    INMAP_STEP+=( +exec jkx_datapad.cfg +wait 240 )
+    INMAP_STEP+=( +exec df3_datapad.cfg +wait 240 )
 fi
 
-if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
     mkdir -p "$RUN/base/strings/english"
 
-    # The package name is the FILE name, so these become JKX_OPT_<CVAR>, which
+    # The package name is the FILE name, so these become DF3_OPT_<CVAR>, which
     # is what UI_OptionLabel derives from the setting's own name.
     {
         echo 'VERSION "1"'
-        echo 'CONFIG "jkx test fixture"'
+        echo 'CONFIG "df3 test fixture"'
         echo ''
         echo 'REFERENCE	R_SWAPINTERVAL'
         echo 'LANG_ENGLISH	"vsync from the string file"'
@@ -7743,29 +7743,29 @@ if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
         echo 'REFERENCE	R_SOFTPARTICLES'
         echo 'LANG_ENGLISH	"1234567890123456789012"'
         echo 'ENDMARKER'
-    } > "$RUN/base/strings/english/jkx_opt.str"
+    } > "$RUN/base/strings/english/df3_opt.str"
 
     {
         echo 'VERSION "1"'
-        echo 'CONFIG "jkx test fixture"'
+        echo 'CONFIG "df3 test fixture"'
         echo ''
         echo 'REFERENCE	DISPLAY'
         echo 'LANG_ENGLISH	"display from the string file"'
         echo 'ENDMARKER'
-    } > "$RUN/base/strings/english/jkx_group.str"
+    } > "$RUN/base/strings/english/df3_group.str"
 fi
 
-if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
     {
         echo "wait 20"
-        echo "string JKX_TEST_FROM_SP"
-        echo "string JKX_TEST_OVERRIDDEN"
-        echo "string JKX_TEST_ONLY_IN_STR"
-        echo "string JKX_TEST_NOT_ANYWHERE"
+        echo "string DF3_TEST_FROM_SP"
+        echo "string DF3_TEST_OVERRIDDEN"
+        echo "string DF3_TEST_ONLY_IN_STR"
+        echo "string DF3_TEST_NOT_ANYWHERE"
         echo "wait 10"
-    } > "$RUN/base/jkx_strings.cfg"
+    } > "$RUN/base/df3_strings.cfg"
 
-    SET_STEP+=( +exec jkx_strings.cfg +wait 40 )
+    SET_STEP+=( +exec df3_strings.cfg +wait 40 )
 fi
 
 
@@ -7780,7 +7780,7 @@ fi
 # colours came from.
 #
 # So the default lane asks for fastlight, and PBR gets a lane of its own.
-# JKX_SMOKE_PBR=1 turns it on; it is not in the stage list yet, for the same
+# DF3_SMOKE_PBR=1 turns it on; it is not in the stage list yet, for the same
 # reason the vid_restart lane is not: it still has something to say.
 # The character's skin is not checked here yet, and what is missing is written
 # down because it was nearly claimed twice.
@@ -7788,7 +7788,7 @@ fi
 # The defect is measured, and by the engine rather than by a frame. With the
 # three-part skin name this fixture cannot satisfy, G_SetG2PlayerModel printed
 #
-#     "models/players/jkx/|head_a1|torso_a1|lower_a1" handle 0, configstring 1
+#     "models/players/df3/|head_a1|torso_a1|lower_a1" handle 0, configstring 1
 #
 # - RE_RegisterSkin said it could not register that skin, and the gamecode set a
 # custom skin of 1 anyway, which the renderer resolves as a skin HANDLE through
@@ -7825,17 +7825,17 @@ fi
 # The packing lane reads the ROUGHNESS DEBUG VIEW rather than the shaded
 # picture, so it asks for it here rather than leaving it to whoever runs the
 # lane. See the check further down for why the shaded picture is unusable.
-if [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     # Three is "roughness", which is what the packing check reads. It is a
     # variable rather than a constant because the OTHER views are the diagnosis
     # of the black-world-surface defect and each of them is one run:
     #
-    #   JKX_SMOKE_PHYS_VIEW=0   the shaded picture, where the squares are black
-    #   JKX_SMOKE_PHYS_VIEW=1   diffuse - zero if metalness reads as one
-    #   JKX_SMOKE_PHYS_VIEW=18  nl - zero if the light vector never arrives
+    #   DF3_SMOKE_PHYS_VIEW=0   the shaded picture, where the squares are black
+    #   DF3_SMOKE_PHYS_VIEW=1   diffuse - zero if metalness reads as one
+    #   DF3_SMOKE_PHYS_VIEW=18  nl - zero if the light vector never arrives
     #
     # "debugview" with no argument prints the whole list.
-    SET_STEP+=( +set r_debugView "${JKX_SMOKE_PHYS_VIEW:-3}" )
+    SET_STEP+=( +set r_debugView "${DF3_SMOKE_PHYS_VIEW:-3}" )
 fi
 
 # TWO SETTINGS THAT NO LONGER EXIST, AND NINETY LANES THAT THOUGHT THEY SET THEM.
@@ -7864,7 +7864,7 @@ fi
 # Which character, and which skin on him.
 #
 # The three parts are pinned to model_default here because that is the only skin
-# the generated .glm has. JKX_SMOKE_CHAR_SKIN takes either one name for all three
+# the generated .glm has. DF3_SMOKE_CHAR_SKIN takes either one name for all three
 # or three separated by "|", and the word "retail" leaves all three unset so the
 # engine's own defaults apply - head_a1, torso_a1, lower_a1, which is what a
 # player actually starts with and which is the input that produced the wrong
@@ -7891,7 +7891,7 @@ fi
 # own default. This is done at the end rather than by not generating them,
 # because the generation is spread over a dozen lanes and one directory removed
 # here cannot be forgotten in one of them.
-if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
+if [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     rm -rf "$RUN/base/models/players"
 
     # AND THE ITEM AND WEAPON TABLES, for the same reason and with the same
@@ -7904,7 +7904,7 @@ if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     # cgame stops the level on the way in:
     #
     #   RE_RegisterModel: NULL name
-    #   ERROR: Couldn't find weapon model models/players/jkx/model.glm
+    #   ERROR: Couldn't find weapon model models/players/df3/model.glm
     #   DROPPED
     #
     # A retail install has its own tables and its own weapons; ours are in
@@ -7914,15 +7914,15 @@ if [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     rm -f "$RUN/base/ext_data/items.dat" "$RUN/base/ext_data/weapons.dat"
 fi
 
-CHAR_STEP=( +set g_char_model "${JKX_SMOKE_CHAR:-jkx}" )
-if [ -n "${JKX_SMOKE_CDPATH:-}" ] && [ -z "${JKX_SMOKE_CHAR:-}" ]; then
+CHAR_STEP=( +set g_char_model "${DF3_SMOKE_CHAR:-df3}" )
+if [ -n "${DF3_SMOKE_CDPATH:-}" ] && [ -z "${DF3_SMOKE_CHAR:-}" ]; then
     # kyle, because that is who the player is in both games and it is the model
     # every retail install has. The fixture's own name would register nothing
     # and the engine would fall back to model_default, which is the state the
     # crash above was reported from.
     CHAR_STEP=( +set g_char_model kyle )
 fi
-CHAR_SKIN="${JKX_SMOKE_CHAR_SKIN:-model_default}"
+CHAR_SKIN="${DF3_SMOKE_CHAR_SKIN:-model_default}"
 if [ "$CHAR_SKIN" != "retail" ]; then
     case "$CHAR_SKIN" in
         *"|"*)
@@ -7942,18 +7942,18 @@ fi
 
 # Something in front of the engine: a debugger, a tracer, a profiler.
 #
-# JKX_SMOKE_WRAP holds a command that the engine is passed to. It exists because
+# DF3_SMOKE_WRAP holds a command that the engine is passed to. It exists because
 # a lane that reproduces a crash is only half of what a crash needs - the other
 # half is the stack, and the whole point of getting a hardware crash onto this
 # bench is to stop reading it out of screenshots.
 #
-#   JKX_SMOKE_WRAP="gdb -batch -ex run -ex bt -ex 'info registers' --args"
+#   DF3_SMOKE_WRAP="gdb -batch -ex run -ex bt -ex 'info registers' --args"
 #
 # The words are split on spaces deliberately, so the value is a command and its
 # flags rather than a shell line; anything that needs quoting goes in a script.
 WRAP=()
-if [ -n "${JKX_SMOKE_WRAP:-}" ]; then
-    read -r -a WRAP <<< "$JKX_SMOKE_WRAP"
+if [ -n "${DF3_SMOKE_WRAP:-}" ]; then
+    read -r -a WRAP <<< "$DF3_SMOKE_WRAP"
 fi
 
 # WHAT THIS BUILD SHIPS, AND WHETHER IT ARRIVED.
@@ -7968,22 +7968,22 @@ fi
 # report that started naming files that are plainly there would fail sixty lanes
 # at once rather than none.
 #
-# JKX_SMOKE_MANIFEST=1 replaces it with the BUILD's manifest, which describes
+# DF3_SMOKE_MANIFEST=1 replaces it with the BUILD's manifest, which describes
 # twenty files while this run has nine of them. That is the exact shape of the
 # install that went wrong: a person copied shaders.pak and the fonts, the
 # interface documents and our materials and our pictures stayed behind, and
 # nothing anywhere said so.
 #
-# JKX_SMOKE_MANIFEST=none removes it altogether, which is the same install seen
+# DF3_SMOKE_MANIFEST=none removes it altogether, which is the same install seen
 # from further back - no manifest, so nothing of ours arrived at all.
-case "${JKX_SMOKE_MANIFEST:-0}" in
+case "${DF3_SMOKE_MANIFEST:-0}" in
     1)
-        [ -f "$BUILD/base/jkx_manifest.txt" ] || {
-            echo "no manifest in the build: $BUILD/base/jkx_manifest.txt" >&2; exit 2; }
-        cp "$BUILD/base/jkx_manifest.txt" "$RUN/base/jkx_manifest.txt"
+        [ -f "$BUILD/base/df3_manifest.txt" ] || {
+            echo "no manifest in the build: $BUILD/base/df3_manifest.txt" >&2; exit 2; }
+        cp "$BUILD/base/df3_manifest.txt" "$RUN/base/df3_manifest.txt"
         ;;
     none)
-        rm -f "$RUN/base/jkx_manifest.txt"
+        rm -f "$RUN/base/df3_manifest.txt"
         ;;
     *)
         python3 "$HERE/../package/manifest.py" "$RUN/base"
@@ -8041,9 +8041,9 @@ ENGINE_ARGS=(
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
       "${RETAIL_STEP[@]}"
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0
-      +set cg_hudFiles ui/jkx_hud.txt "${CHAR_STEP[@]}"
+      +set cg_hudFiles ui/df3_hud.txt "${CHAR_STEP[@]}"
       +set com_game "$COM_GAME"
-      +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${JKX_SMOKE_MAXFPS:-30}"
+      +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-30}"
       # THE EYE IS PINNED OFF, and it is the same principle as fixedtime.
       #
       # r_autoExposure defaults to 1 in the game from 30 August (PBR-50): the
@@ -8057,23 +8057,23 @@ ENGINE_ARGS=(
       #
       # A check pins what it is not about. The one lane that IS about it turns
       # it on itself, inside its own config, and turns it off again.
-      +set r_autoExposure "${JKX_SMOKE_AUTOEXPOSURE:-0}"
+      +set r_autoExposure "${DF3_SMOKE_AUTOEXPOSURE:-0}"
 
       # PINNED, AND THE SUN LANE IS WHY. The atlas gives the sun the block
       # after the last light, so which block that is depends on this - and
       # the lane asks r_shadowMapDebug for a block BY NUMBER. Two is the
       # default; saying it here is what makes that number a fact rather
       # than a coincidence a change to the default would quietly break.
-      +set r_shadowMapLights "${JKX_SMOKE_SHADOWLIGHTS:-2}"
+      +set r_shadowMapLights "${DF3_SMOKE_SHADOWLIGHTS:-2}"
       "${SET_STEP[@]}"
-      +wait 60 +screenshot_tga jkx_smoke +wait 20
+      +wait 60 +screenshot_tga df3_smoke +wait 20
       "${MENU_RESTART_STEP[@]}"
       "${INSPECTOR_STEP[@]}"
       "${CONSOLE_STEP[@]}"
-      +wait 20 +map "${JKX_SMOKE_MAP:-jkx_smoke}" +wait 12 +screenshot_tga jkx_wiping
-      +wait $SETTLE +screenshot_tga jkx_wiped
+      +wait 20 +map "${DF3_SMOKE_MAP:-df3_smoke}" +wait 12 +screenshot_tga df3_wiping
+      +wait $SETTLE +screenshot_tga df3_wiped
       "${INMAP_STEP[@]}"
-      +which ext_data/JKX_Tiers.txt +path
+      +which ext_data/DF3_Tiers.txt +path
       +imagelist +wait 20 +quit )
 
 # THE COMMAND LINE HAS A CEILING, AND THIS BENCH HAS REACHED IT FOUR TIMES.
@@ -8128,8 +8128,8 @@ PLUS_ARGS=$( printf '%s\n' "${ENGINE_ARGS[@]}" | grep -c '^+' || true )
 echo "  command line: $PLUS_ARGS +command(s) of $CONSOLE_LINE_CAP"
 
 # And a way to ask that question without waiting for a fixture to be built and
-# an engine to draw: JKX_SMOKE_ARGS_ONLY=1 stops here.
-if [ "${JKX_SMOKE_ARGS_ONLY:-0}" = "1" ]; then
+# an engine to draw: DF3_SMOKE_ARGS_ONLY=1 stops here.
+if [ "${DF3_SMOKE_ARGS_ONLY:-0}" = "1" ]; then
     printf '%s\n' "${ENGINE_ARGS[@]}" | grep '^+' | sed 's/^/    /'
     exit 0
 fi
@@ -8151,7 +8151,7 @@ set +e
   XDG_RUNTIME_DIR="$RUN/xdg" \
   LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
-  timeout -k 10 "${JKX_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
+  timeout -k 10 "${DF3_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
       "${ENGINE_ARGS[@]}" ) > "$RUN/run.log" 2>&1
 status=$?
 set -e
@@ -8298,8 +8298,8 @@ not rebuild them changes nothing"
     # Measured on this fixture: 1650 pixels differ at all, and 408 of them
     # differ by more than forty. A check at the default would have been reading
     # the loudest quarter of the answer and calling it the answer.
-    local a="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_off.tga"
-    local b="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_on.tga"
+    local a="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_off.tga"
+    local b="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_on.tga"
 
     if [ -f "$a" ] && [ -f "$b" ]; then
         if ! python3 "$HERE/tga_diff_where.py" "$a" "$b" 0,0,1,1 1000 --threshold 1; then
@@ -8328,9 +8328,9 @@ reach the picture"
     require 'alpha to coverage: off - it needs more than one sample per pixel'
 
     local a2coff c d
-    a2coff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_a2c_off.tga"
-    c="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_a2c.tga"
-    d="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_msaa_a2c_back.tga"
+    a2coff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_a2c_off.tga"
+    c="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_a2c.tga"
+    d="$RUN/home/$HOME_DATA_NAME/screenshots/df3_msaa_a2c_back.tga"
 
     # THE ALPHA-TESTED SHEET IS IN THE PICTURE, said before anything is
     # measured about it. Teal is its colour and nothing else in this fixture
@@ -8381,7 +8381,7 @@ resize_checks() {
     local w h
 
     read -r w h <<< "$( python3 "$HERE/tga_size.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_resized.tga" 2>/dev/null )"
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_resized.tga" 2>/dev/null )"
 
     if [ "$w" != "800" ] || [ "$h" != "600" ]; then
         report "the window did not resize: the frame is ${w}x${h} and should be \
@@ -8390,7 +8390,7 @@ either WIN_Resize refused the mode or the swapchain was not rebuilt against it"
     fi
 
     read -r w h <<< "$( python3 "$HERE/tga_size.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_resized_back.tga" 2>/dev/null )"
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_resized_back.tga" 2>/dev/null )"
 
     if [ "$w" != "1280" ] || [ "$h" != "720" ]; then
         report "the window did not resize back: the frame is ${w}x${h} and should \
@@ -8406,10 +8406,10 @@ be 1280x720"
     require 'render size: window 1280x720, target 2560x1440, capture 1280x720'
 
     local off half back ss
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_off.tga"
-    half="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_half.tga"
-    back="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_back.tga"
-    ss="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_rendersize_ss.tga"
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_off.tga"
+    half="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_half.tga"
+    back="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_back.tga"
+    ss="$RUN/home/$HOME_DATA_NAME/screenshots/df3_rendersize_ss.tga"
 
     # THE FRAME IS THE SIZE THE LINE SAID IT WOULD BE, which is the clause the
     # log cannot give: a setter that prints the right numbers and hands the
@@ -8580,12 +8580,12 @@ forbid() {
 # that answers correctly says both of these and one that has lost the rule says
 # one of them twice.
 #
-# NOT ON A LANE THAT HAS SET r_fastsky, and that caught one out. JKX_SMOKE_MAP
-# forces JKX_SMOKE_PLAIN, and PLAIN sets r_fastsky 1 - which is the FIRST thing
+# NOT ON A LANE THAT HAS SET r_fastsky, and that caught one out. DF3_SMOKE_MAP
+# forces DF3_SMOKE_PLAIN, and PLAIN sets r_fastsky 1 - which is the FIRST thing
 # the colour is decided by, so those runs answer "r_fastsky says so" both times
 # and neither line below is true of them. The rule is unchanged there and the
 # question is simply not this one.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ]; then
     require 'clear colour: 0.00 0.00 0.00, there is no map'
     require 'clear colour: 0.75 0.75 0.75, and a map with nothing to say about it'
 fi
@@ -8615,7 +8615,7 @@ require 'vk_shutdown: leaving the device to the operating system'
 # capital in it and hoth2 names twenty-five. Those twenty-five never ran, on a
 # map this bench has been measuring against, without one line of complaint.
 #
-# ext_data/jkx_tiers.txt is asked for as ext_data/JKX_Tiers.txt: it ships loose
+# ext_data/df3_tiers.txt is asked for as ext_data/DF3_Tiers.txt: it ships loose
 # under base, it is in no pak - so the case-insensitive pak branch cannot
 # answer for it - and nothing else in the run reads it, so this costs a file
 # open at the very end of a run and changes no frame.
@@ -8636,8 +8636,8 @@ require 'vk_shutdown: leaving the device to the operating system'
 #
 # Testing for the file says both of those in one line and stays true for the
 # next lane that rearranges the install, which a list of lane names would not.
-if [ -f "$RUN/base/ext_data/jkx_tiers.txt" ]; then
-    require 'File "ext_data/JKX_Tiers.txt" found at'
+if [ -f "$RUN/base/ext_data/df3_tiers.txt" ]; then
+    require 'File "ext_data/DF3_Tiers.txt" found at'
     require 'was only found in lower case'
     require 'loose file(s) were only found in lower case'
 fi
@@ -8651,7 +8651,7 @@ fi
 # that has lost the distinction in the other direction. An engine that always
 # keeps the device would never apply r_hdr; one that always destroys it is the
 # one that crashes on the hardware this was written for.
-if [ "${JKX_SMOKE_VIDRESTART:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_VIDRESTART:-0}" = "1" ]; then
     require 'vk_shutdown: keeping the device for the restart'
     require 'Vulkan: rebuilding on the device already there'
     require 'vk_shutdown: a setting the device is made of has changed'
@@ -8696,10 +8696,10 @@ fi
 # both skins. If a future change makes the offset go away here, this lane says so
 # loudly, because an offset that has quietly stopped happening means the fix is
 # no longer being tested rather than that the defect is gone.
-if [ "${JKX_SMOKE_PICMIP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PICMIP:-0}" = "1" ]; then
     # THE SAMPLERS RUNG, which shares this lane because it shares the room: the
     # only texture in the fixture that anisotropy could show anything on is this
-    # room's floor, textures/jkx/wide, 4096 by 64.
+    # room's floor, textures/df3/wide, 4096 by 64.
     #
     # AND IT IS A LOG CHECK, WHICH IS A RETREAT, and the reason is measured.
     # Anisotropic filtering changes what an OBLIQUE texture looks like, and on
@@ -8767,8 +8767,8 @@ already had"
     # It came back. The excursion ends where it started - trilinear, sixteen
     # samples - and the frame has to say so, which is the one picture clause
     # this rung can honestly make.
-    aniso_on="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_aniso_on.tga"
-    aniso_restored="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_aniso_restored.tga"
+    aniso_on="$RUN/home/$HOME_DATA_NAME/screenshots/df3_aniso_on.tga"
+    aniso_restored="$RUN/home/$HOME_DATA_NAME/screenshots/df3_aniso_restored.tga"
 
     if [ ! -f "$aniso_on" ] || [ ! -f "$aniso_restored" ]; then
         report "the room was not photographed before and after the sampler \
@@ -8809,8 +8809,8 @@ setting on the TEXTURES rung that does not reload has not been applied"
     # so a floor running away from the camera through several of them comes back
     # a different picture - which is the first setting on this rung that this
     # bench can photograph at all.
-    mipcolour="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_mipcolour.tga"
-    mipplain="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_mipplain.tga"
+    mipcolour="$RUN/home/$HOME_DATA_NAME/screenshots/df3_mipcolour.tga"
+    mipplain="$RUN/home/$HOME_DATA_NAME/screenshots/df3_mipplain.tga"
 
     if [ ! -f "$mipcolour" ] || [ ! -f "$mipplain" ]; then
         report "the room was not photographed with and without mip level tinting"
@@ -8837,7 +8837,7 @@ untinted frame"
     # 2048x32 in the second. awk rather than grep because what matters is WHICH
     # listing a line belongs to.
     picmip_size() {
-        awk -v mark="JKXMARK $1" -v want="$2" '
+        awk -v mark="DF3MARK $1" -v want="$2" '
             index($0, mark) { seen = 1 }
             # Counted from the END, because every line in this log carries a
             # date and a time in front of it and counting from the front counts
@@ -8848,7 +8848,7 @@ untinted frame"
 
     for pair in "picmip0 64x64" "picmip1 32x32" "picmip0again 64x64"; do
         set -- $pair
-        got=$( picmip_size "$1" textures/jkx/sky_ft )
+        got=$( picmip_size "$1" textures/df3/sky_ft )
 
         if [ "$got" != "$2" ]; then
             report "at $1 the sky face is $got and should be $2. picmip is a \
@@ -8863,7 +8863,7 @@ changes nothing - and one that only goes one way is not a rung"
     # the flag would pass every check above and quietly break the lane next
     # door.
     for mark in picmip0 picmip1 picmip0again; do
-        got=$( picmip_size "$mark" textures/jkx/wide )
+        got=$( picmip_size "$mark" textures/df3/wide )
 
         if [ "$got" != "4096x64" ]; then
             report "at $mark the nopicmip texture is $got and should be 4096x64 \
@@ -8872,9 +8872,9 @@ throughout; the reload is applying picmip to an image whose shader opted out"
     done
 fi
 
-if [ "${JKX_SMOKE_DGLOW:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_dglow_on.tga'
-    require 'Wrote screenshots/jkx_dglow_off.tga'
+if [ "${DF3_SMOKE_DGLOW:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_dglow_on.tga'
+    require 'Wrote screenshots/df3_dglow_off.tga'
 
     on=$( grep -c 'dynamic glow: on' "$RUN/run.log" || true )
     off=$( grep -c 'dynamic glow: off' "$RUN/run.log" || true )
@@ -8891,9 +8891,9 @@ twice - once at startup and once on the way back"
     fi
 fi
 
-if [ "${JKX_SMOKE_BLOOM:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_bloom_off.tga'
-    require 'Wrote screenshots/jkx_bloom_on.tga'
+if [ "${DF3_SMOKE_BLOOM:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_bloom_off.tga'
+    require 'Wrote screenshots/df3_bloom_on.tga'
 
     bloom_on=$( grep -c 'bloom: on' "$RUN/run.log" || true )
     bloom_off=$( grep -c 'bloom: off' "$RUN/run.log" || true )
@@ -8918,7 +8918,7 @@ twice - once at startup and once on the way back"
     # about the rung it exists for.
     bloomshots="$RUN/home/$HOME_DATA_NAME/screenshots"
 
-    if [ -f "$bloomshots/jkx_bloom_off.tga" ] && [ -f "$bloomshots/jkx_bloom_on.tga" ]; then
+    if [ -f "$bloomshots/df3_bloom_off.tga" ] && [ -f "$bloomshots/df3_bloom_on.tga" ]; then
         # THE BOX HAS TO BE A MEASUREMENT AND NOT A CEILING, and it was a
         # ceiling. See the table beside r_bloom_intensity in the config above.
         #
@@ -8926,7 +8926,7 @@ twice - once at startup and once on the way back"
         # unsaturated and the bloomed one reads 0.9999, while the configuration
         # this replaces read 0.0000. Four orders of magnitude between what has
         # to pass and what has to fail.
-        if ! python3 "$HERE/tga_box_spread.py" "$bloomshots/jkx_bloom_on.tga" \
+        if ! python3 "$HERE/tga_box_spread.py" "$bloomshots/df3_bloom_on.tga" \
                 0.3,0.3,0.7,0.7 l 20 250 --min 0.99; then
             report "the bloomed frame is clipped in the box the check below \
 measures, so that check is comparing a number against a ceiling and would say \
@@ -8944,8 +8944,8 @@ measures, so that check is comparing a number against a ceiling and would say \
         # -31.57 at the intensity this lane used to ask for, and nought with no
         # bloom at all. The window fails from above on the first and from below
         # on the second.
-        if ! python3 "$HERE/tga_mean_delta.py" "$bloomshots/jkx_bloom_off.tga" \
-                "$bloomshots/jkx_bloom_on.tga" 0.3,0.3,0.7,0.7 l \
+        if ! python3 "$HERE/tga_mean_delta.py" "$bloomshots/df3_bloom_off.tga" \
+                "$bloomshots/df3_bloom_on.tga" 0.3,0.3,0.7,0.7 l \
                 --min -18 --max -4; then
             report "bloom on and bloom off produced the same picture in the \
 middle of the frame, or bloom whitened it rather than blurring into it"
@@ -8953,11 +8953,11 @@ middle of the frame, or bloom whitened it rather than blurring into it"
     fi
 fi
 
-if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_scene_all.tga'
-    require 'Wrote screenshots/jkx_scene_noliquid.tga'
-    require 'Wrote screenshots/jkx_scene_bare.tga'
-    require 'Wrote screenshots/jkx_scene_back.tga'
+if [ "${DF3_SMOKE_SCENE:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_scene_all.tga'
+    require 'Wrote screenshots/df3_scene_noliquid.tga'
+    require 'Wrote screenshots/df3_scene_bare.tga'
+    require 'Wrote screenshots/df3_scene_back.tga'
 
     # The renderer's own answer, at three of the states the lane puts it in.
     # Three lines and not one, because a rung that rebuilt the targets while
@@ -8974,9 +8974,9 @@ if [ "${JKX_SMOKE_SCENE:-0}" = "1" ]; then
 
     # The picture, on the fixture's pool. Liquids off cannot look like liquids
     # on: the surface loses its body, its refraction and its shore foam.
-    if [ -f "$scene/jkx_scene_all.tga" ] && [ -f "$scene/jkx_scene_noliquid.tga" ]; then
-        if ! python3 "$HERE/tga_diff_where.py" "$scene/jkx_scene_all.tga" \
-                "$scene/jkx_scene_noliquid.tga" 0,0,1,1 2000 --threshold 1; then
+    if [ -f "$scene/df3_scene_all.tga" ] && [ -f "$scene/df3_scene_noliquid.tga" ]; then
+        if ! python3 "$HERE/tga_diff_where.py" "$scene/df3_scene_all.tga" \
+                "$scene/df3_scene_noliquid.tga" 0,0,1,1 2000 --threshold 1; then
             report "r_liquids 0 and r_liquids 1 drew the same frame, so the \
 scene copy the liquid shader reads was not rebuilt with it"
         fi
@@ -8985,9 +8985,9 @@ scene copy the liquid shader reads was not rebuilt with it"
     # And the way back is the way there: the frame with everything on again has
     # to match the one from before any of it was touched. A rung that rebuilds
     # the targets and does not put them back is a rung that leaks state.
-    if [ -f "$scene/jkx_scene_all.tga" ] && [ -f "$scene/jkx_scene_back.tga" ]; then
-        if ! python3 "$HERE/tga_diff_where.py" "$scene/jkx_scene_all.tga" \
-                "$scene/jkx_scene_back.tga" 0,0,1,1 0 400 --threshold 12; then
+    if [ -f "$scene/df3_scene_all.tga" ] && [ -f "$scene/df3_scene_back.tga" ]; then
+        if ! python3 "$HERE/tga_diff_where.py" "$scene/df3_scene_all.tga" \
+                "$scene/df3_scene_back.tga" 0,0,1,1 0 400 --threshold 12; then
             report "the scene did not come back to what it was: switching the \
 three settings off and on again left a different picture"
         fi
@@ -8995,7 +8995,7 @@ three settings off and on again left a different picture"
 fi
 
 # AMBIENT OCCLUSION, and the number the whole technique rests on.
-if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
+if [ "${DF3_SMOKE_AO:-0}" = "1" ] && [ -n "${DF3_SMOKE_CDPATH:-}" ]; then
     # The look, and what it can still say without a fixture behind it.
     #
     # Two statements survive onto any map at all, and they are worth having
@@ -9006,15 +9006,15 @@ if [ "${JKX_SMOKE_AO:-0}" = "1" ] && [ -n "${JKX_SMOKE_CDPATH:-}" ]; then
     # measurement of quality; the frames are for that.
     AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
 
-    require 'Wrote screenshots/jkx_ao_map_term.tga'
+    require 'Wrote screenshots/df3_ao_map_term.tga'
 
-    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_map_term.tga" \
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/df3_ao_map_term.tga" \
             0.1,0.1,0.9,0.9 l -1 250 --min 0.02; then
         report "the occlusion term is one almost everywhere on a real map, \
 which no room with a floor and a ceiling in it can be"
     fi
 
-    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_map_term.tga" \
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/df3_ao_map_term.tga" \
             0.1,0.1,0.9,0.9 l 250 256 --min 0.2; then
         report "the occlusion term is dark almost everywhere on a real map: the \
 march is finding horizons where the room is open"
@@ -9027,14 +9027,14 @@ march is finding horizons where the room is open"
     # so the threshold is a floor and not a measurement: what it rules out is a
     # term that is computed and multiplied into nothing, and that lands at
     # exactly nought.
-    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_map_scene.tga" \
-            "$AO_SHOTS/jkx_ao_map_off.tga" 0.1,0.1,0.9,0.9 l --light --max -0.5; then
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/df3_ao_map_scene.tga" \
+            "$AO_SHOTS/df3_ao_map_off.tga" 0.1,0.1,0.9,0.9 l --light --max -0.5; then
         report "on a real map the frame with ambient occlusion on is no darker \
 than the frame with it off: the term is computed and never applied"
     fi
 
-    echo "the term, for looking at: $AO_SHOTS/jkx_ao_map_term.tga"
-elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
+    echo "the term, for looking at: $AO_SHOTS/df3_ao_map_term.tga"
+elif [ "${DF3_SMOKE_AO:-0}" = "1" ]; then
     AO_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     # The renderer said what it was doing, in both states. The second line is
@@ -9057,7 +9057,7 @@ elif [ "${JKX_SMOKE_AO:-0}" = "1" ]; then
     # this number.
     #
     # The whole box and not most of it: measured, 146944 of 146944.
-    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_wall.tga" \
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/df3_ao_wall.tga" \
             0.3,0.3,0.7,0.7 l 254 255 --min 0.999; then
         report "a flat wall with nothing in front of it does not read one: the \
 occlusion integral is biased, and a biased visibility term darkens everything \
@@ -9074,8 +9074,8 @@ in the game by a little rather than corners by a lot"
     # term is right to leave it alone. It is here for the case the other two
     # cannot see: a term that darkened the corners correctly AND everything else
     # slightly would satisfy both of them.
-    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_corner.tga" \
-            "$AO_SHOTS/jkx_ao_tiny.tga" 0.25,0.25,0.75,0.75 l --light-ui --max -3; then
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/df3_ao_corner.tga" \
+            "$AO_SHOTS/df3_ao_tiny.tga" 0.25,0.25,0.75,0.75 l --light-ui --max -3; then
         report "the occlusion term at the working radius is no darker than the \
 same frame with the radius shrunk to a pixel, so the march is finding no \
 horizons and the term is one everywhere"
@@ -9098,7 +9098,7 @@ horizons and the term is one everywhere"
     # answering a question nobody asked. Read as levels the term's dark end
     # moves anyway, because the encode lifts the darks hardest - which is
     # exactly the part of the frame this check is about.
-    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/df3_ao_corner.tga" \
             0.25,0.25,0.75,0.75 l -1 192 --light-ui --min 0.02; then
         report "the occlusion term has no deeply occluded pixels anywhere in a \
 frame with three corners across it: it is darkening the picture rather than \
@@ -9109,7 +9109,7 @@ finding geometry"
     # past the pixel it started from, so the same frame has to come back open -
     # and this is the check that the pair above is a pair rather than two
     # readings of the same thing. Measured, 0.9988 of the box above 240.
-    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_tiny.tga" \
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/df3_ao_tiny.tga" \
             0.25,0.25,0.75,0.75 l 240 256 --min 0.99; then
         report "with the radius shrunk to one world unit the term is still \
 finding occlusion, so what it is finding is not in the scene: a sample that \
@@ -9152,7 +9152,7 @@ never leaves its own pixel and a horizon built out of it"
     # were measured on the tree this was written on, and the same shader on the
     # tree it was re-measured on reads 0.0976 and 24.56 - about a quarter of the
     # margin on the healthy side, both times.
-    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/jkx_ao_turned.tga" \
+    if ! python3 "$HERE/tga_box_spread.py" "$AO_SHOTS/df3_ao_turned.tga" \
             0.06,0.35,0.14,0.75 l -1 160 --light-ui --min 0.08; then
         report "the seam eight hundredths of the way across the frame is not as \
 deeply occluded as the same seam was in the middle of it, so the slices are \
@@ -9165,8 +9165,8 @@ term is weakest where the frame is widest"
     # this is about the whole of it. Measured, 24.56 levels darker here and
     # 22.59 with the slice weight deleted - see the table above the check on the
     # frame before this one.
-    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_turned.tga" \
-            "$AO_SHOTS/jkx_ao_tiny.tga" 0.06,0.35,0.14,0.75 l --light-ui --max -23; then
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/df3_ao_turned.tga" \
+            "$AO_SHOTS/df3_ao_tiny.tga" 0.06,0.35,0.14,0.75 l --light-ui --max -23; then
         report "the corner seam at the edge of the frame is lighter than it was \
 in the middle of it: the slice geometry is measured in the screen plane"
     fi
@@ -9190,7 +9190,7 @@ in the middle of it: the slice geometry is measured in the screen plane"
     # The floor matters as much as the ceiling. A term flattened to a constant
     # is perfectly smooth, and "not noisy" and "not there" must not be the same
     # answer; the corner frame has three seams across it and cannot be flat.
-    if ! python3 "$HERE/tga_roughness.py" "$AO_SHOTS/jkx_ao_corner.tga" \
+    if ! python3 "$HERE/tga_roughness.py" "$AO_SHOTS/df3_ao_corner.tga" \
             0.25,0.25,0.75,0.75 --max 3.0 --min 0.5; then
         report "the occlusion term is as speckled as the march left it: the \
 blur did not run, or it ran and averaged nothing"
@@ -9199,7 +9199,7 @@ blur did not run, or it ran and averaged nothing"
     # And the frame that has no occlusion in it is smooth as well - measured
     # 0.07 against 0.37 - which is the same statement about the part of the
     # picture where the term is one and the noise is all there is.
-    if ! python3 "$HERE/tga_roughness.py" "$AO_SHOTS/jkx_ao_tiny.tga" \
+    if ! python3 "$HERE/tga_roughness.py" "$AO_SHOTS/df3_ao_tiny.tga" \
             0.25,0.25,0.75,0.75 --max 0.2; then
         report "an unoccluded frame is speckled: the noise the blur is for is \
 still in the term"
@@ -9222,8 +9222,8 @@ still in the term"
     # working term produces, and 0.85 against 1.40 is the same fraction. What it
     # guards against is a term that is computed and multiplied into nothing,
     # which reads 0.00 and not 0.85.
-    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_scene.tga" \
-            "$AO_SHOTS/jkx_ao_off.tga" 0.25,0.25,0.75,0.75 l --light --max -0.85; then
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/df3_ao_scene.tga" \
+            "$AO_SHOTS/df3_ao_off.tga" 0.25,0.25,0.75,0.75 l --light --max -0.85; then
         report "the frame with ambient occlusion on is no darker than the frame \
 with it off: the term is computed and never applied"
     fi
@@ -9232,8 +9232,8 @@ with it off: the term is computed and never applied"
     # byte. See the note beside the shot: this is what makes r_aoAmount a mix
     # rather than a switch, and it is the one number that tells a shader that
     # mixes towards one from a shader that scales towards nought.
-    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/jkx_ao_none.tga" \
-            "$AO_SHOTS/jkx_ao_off.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
+    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/df3_ao_none.tga" \
+            "$AO_SHOTS/df3_ao_off.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
         report "an occlusion amount of nought is not the same frame as no \
 occlusion at all, so the term is being scaled rather than mixed"
     fi
@@ -9258,8 +9258,8 @@ occlusion at all, so the term is being scaled rather than mixed"
     # weaker statement than it looks, because a mean can hide a term that is
     # too dark in one place and too light in another, so the bound below is
     # two-sided and tight rather than a floor.
-    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/jkx_ao_corner.tga" \
-            "$AO_SHOTS/jkx_ao_fullres.tga" 0.25,0.25,0.75,0.75 l --min -1 --max 1; then
+    if ! python3 "$HERE/tga_mean_delta.py" "$AO_SHOTS/df3_ao_corner.tga" \
+            "$AO_SHOTS/df3_ao_fullres.tga" 0.25,0.25,0.75,0.75 l --min -1 --max 1; then
         report "the occlusion term computed at half the width and height is not \
 the same term as the one computed at the size of the frame: the low-frequency \
 argument the default rests on does not hold, or the stretch is misaligned"
@@ -9277,8 +9277,8 @@ argument the default rests on does not hold, or the stretch is misaligned"
     # This is the check that would catch a stretch that is off by a pixel or by
     # a factor: a term sampled from the wrong quarter of the depth buffer reads
     # plausibly and is out by a hundred levels over most of the frame.
-    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/jkx_ao_corner.tga" \
-            "$AO_SHOTS/jkx_ao_fullres.tga" 0,0,1,1 --same --threshold 48 --min-run 2; then
+    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/df3_ao_corner.tga" \
+            "$AO_SHOTS/df3_ao_fullres.tga" 0,0,1,1 --same --threshold 48 --min-run 2; then
         report "the stretched occlusion term is a long way from the term \
 computed at full size somewhere in the frame: the upsample is misaligned, or it \
 is reading the wrong part of what it stretches"
@@ -9287,23 +9287,23 @@ is reading the wrong part of what it stretches"
     # And it came back. The rung rebuilds the targets, so the frame after it
     # has to be the frame before it - same instrument and same reason as every
     # other rung on this ladder.
-    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/jkx_ao_back.tga" \
-            "$AO_SHOTS/jkx_ao_scene.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
+    if ! python3 "$HERE/tga_diff_where.py" "$AO_SHOTS/df3_ao_back.tga" \
+            "$AO_SHOTS/df3_ao_scene.tga" 0,0,1,1 --same --threshold 1 --min-run 2; then
         report "turning ambient occlusion off and on again did not come back to \
 the frame it was on before"
     fi
 fi
 
-if [ "${JKX_SMOKE_MSAA:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_msaa_off.tga'
-    require 'Wrote screenshots/jkx_msaa_on.tga'
-    require 'Wrote screenshots/jkx_msaa_a2c_off.tga'
-    require 'Wrote screenshots/jkx_msaa_a2c.tga'
-    require 'Wrote screenshots/jkx_msaa_a2c_back.tga'
+if [ "${DF3_SMOKE_MSAA:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_msaa_off.tga'
+    require 'Wrote screenshots/df3_msaa_on.tga'
+    require 'Wrote screenshots/df3_msaa_a2c_off.tga'
+    require 'Wrote screenshots/df3_msaa_a2c.tga'
+    require 'Wrote screenshots/df3_msaa_a2c_back.tga'
     msaa_checks
 fi
 
-if [ "${JKX_SMOKE_CLOUD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CLOUD:-0}" = "1" ]; then
     # THE LEVEL SURVIVES. That is what this lane is for, and it is not what it
     # was written to look for - it was written for a coloured cross and found a
     # dropped level on the first run.
@@ -9327,14 +9327,14 @@ entity is submitted every frame"
     fi
 fi
 
-if [ "${JKX_SMOKE_SHADOW:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
     # The message the renderer prints when it is handed a polygon and no
     # material. Every other lane produces it, hundreds of times; this one must
     # not produce it once.
     forbid 'RE_AddPolyToScene: no shader'
 fi
 
-if [ "${JKX_SMOKE_GAMECMD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
     # The wire, in one string. ET_PLAYER is printed by the game's own
     # entitylist and by nothing else in this engine.
     require 'ET_PLAYER'
@@ -9418,7 +9418,7 @@ truncated by the loader, none means neither probe ran"
     require 'inspector_text: tier_name says "Tier 1"'
 
     # THE SHIPPED CAMPAIGN FILE, PARSED. Three tiers and fifteen missions is
-    # what ext_data/jkx_tiers.txt says, and the count is checked rather than the
+    # what ext_data/df3_tiers.txt says, and the count is checked rather than the
     # file being assumed readable: a file that fails to parse leaves a hub that
     # works and knows nothing, which is exactly the silent state this whole
     # arrangement was built to avoid.
@@ -9435,23 +9435,23 @@ truncated by the loader, none means neither probe ran"
     require 'inspector_style: tier_next display is none'
 fi
 
-if [ "${JKX_SMOKE_RESIZE:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_resized.tga'
-    require 'Wrote screenshots/jkx_resized_back.tga'
-    require 'Wrote screenshots/jkx_rendersize_off.tga'
-    require 'Wrote screenshots/jkx_rendersize_half.tga'
-    require 'Wrote screenshots/jkx_rendersize_back.tga'
-    require 'Wrote screenshots/jkx_rendersize_ss.tga'
+if [ "${DF3_SMOKE_RESIZE:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_resized.tga'
+    require 'Wrote screenshots/df3_resized_back.tga'
+    require 'Wrote screenshots/df3_rendersize_off.tga'
+    require 'Wrote screenshots/df3_rendersize_half.tga'
+    require 'Wrote screenshots/df3_rendersize_back.tga'
+    require 'Wrote screenshots/df3_rendersize_ss.tga'
     resize_checks
 fi
 
-if [ "${JKX_SMOKE_VSYNC:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_vsync_on.tga'
-    require 'Wrote screenshots/jkx_vsync_off.tga'
+if [ "${DF3_SMOKE_VSYNC:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_vsync_on.tga'
+    require 'Wrote screenshots/df3_vsync_off.tga'
     vsync_checks
 fi
 
-if [ "${JKX_SMOKE_CONFIG:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CONFIG:-0}" = "1" ]; then
     # THE ENGINE SAID SO. Without this line the two below would pass equally
     # well on an engine that never migrated anything and simply happened to find
     # a file - and "it worked" and "it did nothing and there was nothing to do"
@@ -9460,7 +9460,7 @@ if [ "${JKX_SMOKE_CONFIG:-0}" = "1" ]; then
 
     # AND THE CONTENTS WERE EXECUTED, under the new name, by the ordinary exec
     # path rather than by anything this lane arranged.
-    require 'jkx-config-was-executed'
+    require 'df3-config-was-executed'
 
     # THE DISK, AFTER THE RUN. The log cannot answer these: the config is
     # written on the way out, after the last line anybody greps.
@@ -9507,7 +9507,7 @@ config a player notices first"
     fi
 fi
 
-if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SDLKEY:-0}" = "1" ]; then
     # THE COMMAND GOT AS FAR AS SDL, and nothing was catching keys when it did.
     # Without this line the ones below fail identically for a broken translation
     # and for a console somebody left open, and those are not the same defect.
@@ -9540,7 +9540,7 @@ if [ "${JKX_SMOKE_SDLKEY:-0}" = "1" ]; then
     require 'in_pushkey: SDL does not know a key called "NoSuchKeyAtAll"'
 fi
 
-if [ "${JKX_SMOKE_SKINSHIFT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SKINSHIFT:-0}" = "1" ]; then
     # The two characters exist, and this is checked BEFORE the handles are,
     # because a lane measuring an offset between two numbering spaces with
     # nothing in either of them is a lane that passes by having nothing to
@@ -9572,7 +9572,7 @@ forbid 'were dropped and will not run'
 # Every lane drives the engine from +commands and from cfg files it writes
 # itself, so a name that nothing answers is a step of the lane that did not
 # happen - and the lane goes on to judge frames that were never taken under the
-# conditions it thinks it set. jkx_sun.cfg was in exactly that state and was
+# conditions it thinks it set. df3_sun.cfg was in exactly that state and was
 # green for weeks: its first setviewpos landed before the client existed, and it
 # passed because the position it asked for happened to be the spawn point.
 #
@@ -9627,7 +9627,7 @@ forbid 'too long in external WEAPONS.DAT'
 #
 # A total instead of a difference is larger than the bake on the first map and
 # larger again on the second.
-grid_report=$( python3 - "$RUN/run.log" <<'JKX_GRID_PY'
+grid_report=$( python3 - "$RUN/run.log" <<'DF3_GRID_PY'
 import re, sys
 
 log = open( sys.argv[1], encoding="utf-8", errors="replace" ).read()
@@ -9670,17 +9670,17 @@ for b in bad:
     print( "  " + b )
 
 if len( groups ) < 1:
-    print( "JKX_GRID_FAIL no map reported its light grid at all" )
+    print( "DF3_GRID_FAIL no map reported its light grid at all" )
 elif bad:
-    print( "JKX_GRID_FAIL the shift is being read as a total, not a difference" )
-JKX_GRID_PY
+    print( "DF3_GRID_FAIL the shift is being read as a total, not a difference" )
+DF3_GRID_PY
 )
-echo "$grid_report" | grep -v JKX_GRID_FAIL
+echo "$grid_report" | grep -v DF3_GRID_FAIL
 
 case "$grid_report" in
-    *JKX_GRID_FAIL*)
+    *DF3_GRID_FAIL*)
         report "the light grid's own shift disagrees with its own sample count: \
-$( echo "$grid_report" | grep JKX_GRID_FAIL | sed 's/JKX_GRID_FAIL //' )"
+$( echo "$grid_report" | grep DF3_GRID_FAIL | sed 's/DF3_GRID_FAIL //' )"
         ;;
 esac
 
@@ -9717,17 +9717,17 @@ require 'Vulkan: shadow map 3072x6144 (18 tiles of 1024 for 2 light(s) and 1 sun
 # Which upload path this run took, and the lane that turns it off says so here.
 # Without this the no-queue lane would pass with the queue still on - a check
 # that cannot fail, which this bench has already paid for once.
-if [ "${JKX_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_NO_UPLOAD_QUEUE:-0}" = "1" ]; then
     require 'Vulkan: texture upload queue is off'
 else
     require 'Vulkan: texture upload queue is on'
 fi
 require 'selected presentation mode'
 require 'Common Initialization Complete'
-if [ "${JKX_SMOKE_NO_SHADERS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
     require 'no .shader files found'
 fi
-if [ "${JKX_SMOKE_SOUND:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
     # The device opened. SNDDMA_Init prints this only after SDL_OpenAudioDevice
     # returned a handle, so a driver that failed to come up would not reach it.
     require 'SDL audio driver is "dummy"'
@@ -9735,8 +9735,8 @@ if [ "${JKX_SMOKE_SOUND:-0}" = "1" ]; then
     # than the ERR_FATAL it was: the run has to get past it to reach the map.
     require 'no ambient sound sets in sound/sound.txt'
 fi
-require 'Wrote screenshots/jkx_smoke.tga'
-[ "${JKX_SMOKE_PLAIN:-0}" = "1" ] || require 'Wrote screenshots/jkx_console.tga'
+require 'Wrote screenshots/df3_smoke.tga'
+[ "${DF3_SMOKE_PLAIN:-0}" = "1" ] || require 'Wrote screenshots/df3_console.tga'
 
 # The console as a document. See the note beside CONSOLE_STEP.
 #
@@ -9746,7 +9746,7 @@ require 'Wrote screenshots/jkx_smoke.tga'
 # back to drawing itself the old way, which is the designed behaviour and the
 # reason the old console is still in the tree. Demanding a document there would
 # be demanding that the fallback not work.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # It IS a document. Without this every check below is vacuously true on a
     # run where rml/console.rml did not load, because the commands would answer
     # "no document is up" and nothing would demand otherwise.
@@ -9794,7 +9794,7 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # wide lane the day the encode reached a screenshot. Neither the panel nor
     # the pointer changed.
     if ! python3 "$HERE/tga_box_delta.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_console.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_console.tga" \
             0.453125,0.50417,0.4734375,0.54167 \
             0.5,0.50417,0.5203125,0.54167 l --light-ui --min 20.0 --max 120.0; then
         report "the pointer is not on the console panel, or it is drawn in the \
@@ -9872,7 +9872,7 @@ what it thinks it is"
     fi
 
 
-    # ONCE, not twice. See the note beside the second ask in jkx_console.cfg.
+    # ONCE, not twice. See the note beside the second ask in df3_console.cfg.
     #
     # The input line is asked for while the console is open and again after it
     # has been shut. The first ask has to answer - that is the require above -
@@ -9886,17 +9886,17 @@ what it thinks it is"
 fi
 # THE EARLY FRAME, AND IT WAS TAKEN AND NEVER ASKED ABOUT.
 #
-# jkx_wiping is photographed twelve ticks after the map command, which is as
+# df3_wiping is photographed twelve ticks after the map command, which is as
 # early as a frame can be had - the whole reason it exists is that the wipe is a
 # moment when the renderer is drawing over a world that is still arriving. It
-# is the twin of jkx_wiped below and had no line of its own, so a run that
+# is the twin of df3_wiped below and had no line of its own, so a run that
 # crashed or hung in that moment would have failed for some later reason, or
 # not at all.
 #
 # One line, and the same claim its twin has carried since the beginning: the
 # file was written.
-require 'Wrote screenshots/jkx_wiping.tga'
-require 'Wrote screenshots/jkx_wiped.tga'
+require 'Wrote screenshots/df3_wiping.tga'
+require 'Wrote screenshots/df3_wiped.tga'
 
 # The second map is a real one, and this is the half of the run that goes
 # through the server: CM_LoadMap on a BSP that parses, SV_InitGameProgs, entity
@@ -9904,23 +9904,23 @@ require 'Wrote screenshots/jkx_wiped.tga'
 # drawing a world view with a head-up display over it. Everything above this
 # line is the menu. Eight of the defects found so far were only reachable from
 # here, six of them reads or writes out of bounds.
-SHOTS=( "jkx_smoke 2" "jkx_console 200" "jkx_wiped 2" )
-if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
-    SHOTS=( "jkx_smoke 2" "jkx_wiped 2" )
+SHOTS=( "df3_smoke 2" "df3_console 200" "df3_wiped 2" )
+if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
+    SHOTS=( "df3_smoke 2" "df3_wiped 2" )
 fi
 HUD_SHOTS=()
 # EXCEPT ON A MAP SOMEBODY ELSE MADE. These two are about the fixture's second
 # room, and a retail run does not load it: everything after the named map stays
 # on the named map, which is the point of that run. See the note over
 # INMAP_STEP.
-if [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
-    require 'Wrote screenshots/jkx_inmap.tga'
-    require 'Server: jkx_room'
+if [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
+    require 'Wrote screenshots/df3_inmap.tga'
+    require 'Server: df3_room'
 fi
 
 # Inside the zone the wind is the zone's; outside it there is none. Both are
 # checked, because a query that ignored its argument would pass the first.
-if [ "${JKX_SMOKE_WEATHER:-1}" = "1" ]; then
+if [ "${DF3_SMOKE_WEATHER:-1}" = "1" ]; then
     require 'windat 0 0 0: speed 800.0 dir 0.00 1.00 0.00'
     require 'windat 5000 5000 5000: speed 0.0'
 fi
@@ -9955,12 +9955,12 @@ fi
 # So the grouping is printed and not gated. Making it mean something needs a
 # still scene, which is DBG-01. The mutation above was caught anyway, by the
 # roughness levels the physical-map checks already measure.
-if [ "${JKX_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_DEBUGVIEWS:-0}" = "1" ]; then
     require 'debugview: 22 view(s) besides off'
 
     DV_SHOTS=()
-    for view in $JKX_DEBUG_VIEWS; do
-        DV_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_dv_$view.tga"
+    for view in $DF3_DEBUG_VIEWS; do
+        DV_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_dv_$view.tga"
         if [ -f "$DV_SHOT" ]; then
             DV_SHOTS+=( "$DV_SHOT" )
             if ! python3 "$HERE/tga_is_a_picture.py" "$DV_SHOT" 2 >/dev/null; then
@@ -9982,7 +9982,7 @@ fi
 # The ceiling itself, named in the log rather than only in the header. A report
 # that says "it worked" without saying how close it came is a ceiling nobody
 # notices approaching - and this one was reached from below, by two cvars.
-if [ "${JKX_SMOKE_ALLTARGETS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_ALLTARGETS:-0}" = "1" ]; then
     # Thirty-seven since the occlusion term arrived: it takes one attachment
     # and its blur takes another, and neither was in the count when they were
     # written - which this lane found by the renderer refusing to start. The
@@ -10020,10 +10020,10 @@ fi
 # 17340, and the missing 660 are the text drawn on top of it - which is why the
 # text's own colour is checked separately and checked to be INSIDE that box. A
 # render interface that dropped the text would leave the green box perfect.
-if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: test document shown'
 
-    RMLSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_smoke.tga"
+    RMLSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_smoke.tga"
     if [ ! -f "$RMLSHOT" ]; then
         report "no frame to look for the RmlUi document in"
     else
@@ -10094,7 +10094,7 @@ fi
 # question it was written for. That question is presence and POSITION - the
 # check below it is the one that says top right - and forty is far above the
 # nothing that a document which failed to load produces.
-if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     require 'RmlUi: inspector shown'
 
     # AND IT IS THE OTHER LIST NOW. The settings screen reports 21 settings and
@@ -10128,7 +10128,7 @@ fi
 # the way a person's does. See the requires there. This lane keeps the cheap
 # route on purpose: it clicks a great many rows, and each real one costs a frame
 # of waiting for IN_ProcessEvents to drain the queue.
-if [ "${JKX_SMOKE_RML:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     require 'inspector_click:'
     # r_showtris AND NOT r_shadowMap since the panel stopped being the settings
     # screen. A wireframe switch is what a debug panel is for; the shadow row is
@@ -10165,10 +10165,10 @@ fi
 # in one channel, is no longer caught here. The converter's selftest checks its
 # arithmetic; nothing checks its output against a reference picture any more,
 # because there is no reference painter to make one.
-if [ "${JKX_SMOKE_RMLMENU:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RMLMENU:-0}" = "1" ]; then
     require 'RmlUi: showing rml/mainMenu.rml'
 
-    MENU_NEW="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menu_new.tga"
+    MENU_NEW="$RUN/home/$HOME_DATA_NAME/screenshots/df3_menu_new.tga"
 
     if [ ! -f "$MENU_NEW" ]; then
         report "the converted menu was not photographed"
@@ -10180,7 +10180,7 @@ of backcolor 0.2 0.2 0.6"
 fi
 
 
-if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_ICONS:-0}" = "1" ]; then
     # The sheets were read at all. A style sheet that could not open its image
     # lays the page out perfectly and draws nothing into it, which is a screen
     # of empty boxes and no complaint.
@@ -10194,7 +10194,7 @@ if [ "${JKX_SMOKE_ICONS:-0}" = "1" ]; then
     # in the right places. The colour checks below would pass on the tinted ones.
     forbid 'RmlUi: Could not load texture'
 
-    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_icons.tga"
+    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_icons.tga"
 
     if [ ! -f "$SHOT" ]; then
         report "the icons screen took no screenshot"
@@ -10242,7 +10242,7 @@ that is THERE and the wrong colour fails here too, which is the point."
         # A FIELD, NOT A PICTURE. The checks above cannot tell the two apart:
         # a distance field sampled as an ordinary image still draws the icon,
         # smaller and with a hard edge, in the same box in the same colour. The
-        # lane stayed green with jkxDistanceField deleted from the material.
+        # lane stayed green with df3DistanceField deleted from the material.
         #
         # What a picture cannot do is leave its surround alone. The sheet has no
         # alpha channel, so drawn as a picture the whole element is opaque and
@@ -10286,7 +10286,7 @@ two sheets are being drawn out of one image"
     fi
 fi
 
-if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # Twenty-three rows: twenty-one settings, the debug view among them, plus
     # Controls and Back. The count is the cheap half of "the screen was
     # assembled": a document whose list never got filled still shows, and still
@@ -10364,7 +10364,7 @@ where it was sent"
 
     # A document that could not read its style sheet still shows, and shows
     # something that is nearly right. That is exactly how the row layout below
-    # was wrong for a week: rml/jkx.rcss was missing from the build directory,
+    # was wrong for a week: rml/df3.rcss was missing from the build directory,
     # RmlUi said so in two lines nobody was reading, and the screen laid itself
     # out with every element inline. So the lines are read.
     forbid 'RmlUi: Failed to load style sheet'
@@ -10393,9 +10393,9 @@ shrink-wrapped around its own text rather than a row - the document is laying ou
 inline, and the base style sheet is what says otherwise"
     fi
 
-    MENU_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_before.tga"
-    SET_A="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_a.tga"
-    SET_B="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_b.tga"
+    MENU_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_before.tga"
+    SET_A="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_a.tga"
+    SET_B="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_b.tga"
 
     # ONE ROW CHANGED, AND ONLY ONE.
     #
@@ -10456,8 +10456,8 @@ again while it was still fading out, it never came back - which is the state a \
 player reaches by leaving a game, and what they see then is the bare console"
     fi
 
-    SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_main.tga"
-    SET_BACK="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_back.tga"
+    SET_MAIN="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_main.tga"
+    SET_BACK="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_back.tga"
 
     # BACK IS BACK, not out.
     #
@@ -10497,7 +10497,7 @@ opened from, or it landed there with more than the pointer's own row changed"
     # on the tone curve.
     require 'inspector: r_toneMap 0 -> 1'
 
-    SET_C="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_c.tga"
+    SET_C="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_c.tga"
 
     # And it moved DOWN ONE ROW, in the picture as well as in the log.
     #
@@ -10524,7 +10524,7 @@ opened from, or it landed there with more than the pointer's own row changed"
         report "the keyboard did not move to the next row and change that row alone"
     fi
 
-    SET_SCROLL="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_scroll.tga"
+    SET_SCROLL="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_scroll.tga"
 
     # THE LIST CLIPS TO ITS BOX.
     #
@@ -10554,7 +10554,7 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
     # What is this screen's business is that the save somebody made is offered
     # and that "current" - the file the engine writes for itself - is not,
     # which is the mistake a directory listing is most likely to make.
-    require 'inspector_rect: load_jkx_save at'
+    require 'inspector_rect: load_df3_save at'
     require 'inspector_rect: no element "load_current"'
 
     # Escape in a map opened the new screen rather than the old one, and the
@@ -10607,8 +10607,8 @@ rectangle is not reaching the renderer, or it is the wrong rectangle"
         # preview" is false on a screen that works, and was, and cost a run to
         # notice. What is wanted is "the preview changed", which is a count
         # inside a crop.
-        APP_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_app_before.tga"
-        APP_AFTER="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_app_after.tga"
+        APP_BEFORE="$RUN/home/$HOME_DATA_NAME/screenshots/df3_app_before.tga"
+        APP_AFTER="$RUN/home/$HOME_DATA_NAME/screenshots/df3_app_after.tga"
 
         if [ ! -f "$APP_BEFORE" ] || [ ! -f "$APP_AFTER" ]; then
             report "the appearance screen was not photographed"
@@ -10682,7 +10682,7 @@ screen that is opaque is a cut with extra steps"
     # switch permanently lit passes "on" and a switch that never lights passes
     # "off", and only the pair says the shape follows the value.
     #
-    # jkx_set_a is taken with r_shadowMap at 0 and jkx_set_b after the row was
+    # df3_set_a is taken with r_shadowMap at 0 and df3_set_b after the row was
     # clicked, which is the same pair the row-change check above uses.
     # COUNTED, not looked for. Other settings on this screen are on by default
     # and their switches are lit in both frames - measured, 522 pixels of one -
@@ -10702,9 +10702,9 @@ screen that is opaque is a cut with extra steps"
     # lights.
     SW_TRACK="$( tone_ui 29,92,138 )"
     SW_A=$(python3 "$HERE/tga_count_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_a.tga" "$SW_TRACK")
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_a.tga" "$SW_TRACK")
     SW_B=$(python3 "$HERE/tga_count_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_b.tga" "$SW_TRACK")
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_b.tga" "$SW_TRACK")
 
     if [ -z "$SW_A" ] || [ -z "$SW_B" ]; then
         report "the switches could not be counted, so nothing was measured about \
@@ -10740,7 +10740,7 @@ not a switch either"
 measured about the one at the end of the list being drawn dead"
     else
         if ! python3 "$HERE/tga_box_delta.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_ends.tga" \
+                "$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_ends.tga" \
                 "$( doc_box $ENDS_R 0 )" "$( doc_box $ENDS_L 0 )" l --peak --min 30.0 --max 200.0; then
             report "at the first value the stepper's two arrows are drawn the \
 same - the one with nowhere to go is not dead, so a control that has stopped \
@@ -10946,14 +10946,14 @@ it is permanently dimmer than it was drawn to be"
 
     # The save screen wrote a file, into a slot it chose itself.
     #
-    # jkx01 and jkx02 are the first two free numbered slots on a fixture that
+    # df301 and df302 are the first two free numbered slots on a fixture that
     # has never had one, so the names are arithmetic rather than guesses - and
     # each file has to be big enough to hold a level, the same floor the save
     # lane uses, because an empty file would let the load screen list it and
     # fail on use.
-    require 'inspector_rect: save_jkx_save at'
+    require 'inspector_rect: save_df3_save at'
 
-    for SLOT in jkx01 jkx02; do
+    for SLOT in df301 df302; do
         NEWSAVE="$RUN/home/$HOME_DATA_NAME/saves/$SLOT.sav"
 
         if [ ! -s "$NEWSAVE" ]; then
@@ -10965,7 +10965,7 @@ too small to hold a level"
         fi
     done
 
-    SET_D="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_d.tga"
+    SET_D="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_d.tga"
 
     # The menu was left by keyboard. The frame after it has to be the frame from
     # before any screen was ever shown, but for ONE THING - see below.
@@ -11005,7 +11005,7 @@ as it was, but for the row the keyboard was left on"
     # of - a failure that names pixels instead of the missing element.
     require 'inspector_rect: hilt at'
 
-    SET_MODEL="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_set_model.tga"
+    SET_MODEL="$RUN/home/$HOME_DATA_NAME/screenshots/df3_set_model.tga"
 
     # A SCENE INSIDE THE DOCUMENT'S OWN BOX.
     #
@@ -11078,7 +11078,7 @@ facing away from the view, or it is being clipped to almost nothing"
     if [ "$GAME_ID" = "ja" ]; then
 
     require 'inspector_rect: char_model_0 at'
-    require 'inspector_text: char_model_0_name says "jkxchar"'
+    require 'inspector_text: char_model_0_name says "df3char"'
 
     # NAMED BY NUMBER, not by file name. head_a1 tells a person nothing about
     # the face they are choosing; the vanilla screen answers that with a grid of
@@ -11102,19 +11102,19 @@ facing away from the view, or it is being clipped to almost nothing"
     require 'character: colour is 69 109 255'
     # THE FIRST HILT IS THE FIRST HILT OF THE FIRST FILE, and it says so now.
     #
-    # This wanted jkx_hidden, which is the first hilt of jkx_b.sab - and it
-    # passed because the file system happened to hand jkx_b.sab over before
-    # jkx_a.sab. FS_ListFilteredFiles sorts its answer now, so the hilts are in
-    # the order their files are named and the first one is jkx_plain. Neither
+    # This wanted df3_hidden, which is the first hilt of df3_b.sab - and it
+    # passed because the file system happened to hand df3_b.sab over before
+    # df3_a.sab. FS_ListFilteredFiles sorts its answer now, so the hilts are in
+    # the order their files are named and the first one is df3_plain. Neither
     # answer was wrong about the click; the old one was an accident of the disk.
-    require 'character: hilt is jkx_plain'
+    require 'character: hilt is df3_plain'
     # The CLIENT's line, not the game module's. That one is said when a blade
     # in somebody's hand is repainted out in the world, and there is no game
     # running here - this screen is reachable from the front menu.
     require 'character: blade is green'
 
-    CHAR_A="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_a.tga"
-    CHAR_B="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_b.tga"
+    CHAR_A="$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_a.tga"
+    CHAR_B="$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_b.tga"
 
     if [ ! -f "$CHAR_A" ] || [ ! -f "$CHAR_B" ]; then
         report "the character screen was not photographed"
@@ -11177,17 +11177,17 @@ man - the preview is drawn from something other than what the list writes"
     # of the same walk down the same list.
     #
     # The model is the PLAYER'S - g_char_model, which this fixture leaves at
-    # jkx - and not jkxchar, which is the species the character screen above
+    # df3 - and not df3char, which is the species the character screen above
     # offers. Nothing on that screen was clicked to change it, and that is the
     # point of naming it here: the moves preview shows whoever the player
     # currently is, not whoever the last screen was looking at.
-    require 'model: models/players/jkx/model.glm does BOTH_FORCEJUMP1, frames 0..2'
+    require 'model: models/players/df3/model.glm does BOTH_FORCEJUMP1, frames 0..2'
 
     require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 1'
-    require 'model: models/players/jkx/model.glm has no animation called BOTH_FLIP_F'
+    require 'model: models/players/df3/model.glm has no animation called BOTH_FLIP_F'
 
     require 'moves: group 0 "@MENUS_ACROBATICS", 12 move(s), showing 2'
-    require 'model: models/players/jkx/model.glm does BOTH_ROLL_F, frames 0..2'
+    require 'model: models/players/df3/model.glm does BOTH_ROLL_F, frames 0..2'
 
     # THE SECOND GROUP, WITH THE CURSOR BACK AT THE TOP. Showing nought is the
     # check: the click before this one left it at two, and two is not a move
@@ -11200,11 +11200,11 @@ man - the preview is drawn from something other than what the list writes"
 
     # THE LIST FROM THE DISK, and the two directories that are not on it.
     #
-    # jkxchar has everything and is offered with two heads and one of each other
+    # df3char has everything and is offered with two heads and one of each other
     # part - the counts matter, because a reader that stopped at the first skin
     # of each kind would produce the same list of species.
     #
-    # jkxnoicon has a torso skin with no icon beside it and jkxnochoice has no
+    # df3noicon has a torso skin with no icon beside it and df3nochoice has no
     # PlayerChoice.txt; neither may appear, and "forbid" is the only way to say
     # that. Both were built by the same loop as the one that passes, so what
     # separates them is exactly the rule being checked.
@@ -11213,20 +11213,20 @@ man - the preview is drawn from something other than what the list writes"
     # other - and there are no lower_z trousers, so it is not offered as
     # something to WEAR. A rule that paired by position rather than by letter
     # would make two outfits here and dress somebody in half a costume.
-    require 'characters: jkxchar, head 2, torso 3, legs 2, sets 2, colours 2'
+    require 'characters: df3char, head 2, torso 3, legs 2, sets 2, colours 2'
 
     # AND WHICH TROUSERS WENT WITH WHICH TORSO, because the pairing is a rule
     # this client applies rather than a list in the files - a check on the
     # count alone would pass a rule that put the same trousers under anything.
-    require 'characters: jkxchar set 0, torso_a1 + lower_a1'
-    require 'characters: jkxchar set 1, torso_b1 + lower_b1'
+    require 'characters: df3char set 0, torso_a1 + lower_a1'
+    require 'characters: df3char set 1, torso_b1 + lower_b1'
 
     # THE COLOURS, with the numbers rather than the pictures. The icon is a
     # shader name the file chose and the three numbers are what actually
     # reaches the player, so a reader that took the icon and lost the colour
     # would still produce a plausible list.
-    require 'characters: jkxchar colour 0, 255 255 255, icon \*white'
-    require 'characters: jkxchar colour 1, 69 109 255, icon gfx/menus/tint_blue'
+    require 'characters: df3char colour 0, 255 255 255, icon \*white'
+    require 'characters: df3char colour 1, 69 109 255, icon gfx/menus/tint_blue'
 
     # AND THE THIRD IS NOT OFFERED, because it names two channels and not the
     # third. A colour with a channel nobody chose is not a colour.
@@ -11236,32 +11236,32 @@ man - the preview is drawn from something other than what the list writes"
     # something else in the first block, and neither reached a value: a reader
     # that took every token in the block as one of its three channels would
     # have put nonsense in one, and the numbers above would say so.
-    forbid 'characters: jkxnoicon'
-    forbid 'characters: jkxnochoice'
+    forbid 'characters: df3noicon'
+    forbid 'characters: df3nochoice'
 
     # THE HILTS, and what is being read is the DEFAULTS as much as the values.
     #
-    # jkx_plain states a model and nothing else, so every number on its line
+    # df3_plain states a model and nothing else, so every number on its line
     # came from the reader rather than from the file: one blade, 40 long, 3
     # thick, drawn. Those four are the answer to "what does a .sab that says
     # nothing mean", and they are not obvious enough to leave unstated - the
     # original spells them out in four different functions.
-    require 'sabers: jkx_plain, model models/jkxhilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 1'
+    require 'sabers: df3_plain, model models/df3hilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 1'
 
-    # jkx_staff states both a general length and one for the second blade, and
+    # df3_staff states both a general length and one for the second blade, and
     # the line reports the FIRST blade: 30 rather than 50 is the general value
     # winning where no numbered one exists, which is the half of that rule a
     # single number cannot show.
-    require 'sabers: jkx_staff, model models/jkxhilt/hilt.glm, type 2, 2 blade(s), length 30.0, radius 4.0, shown 1'
+    require 'sabers: df3_staff, model models/df3hilt/hilt.glm, type 2, 2 blade(s), length 30.0, radius 4.0, shown 1'
 
     # And the second blade, asked separately, because the rule is that the
     # numbered value wins where it exists and the two lengths differ on purpose.
-    require 'sabers: jkx_staff blade 2, length 50.0'
+    require 'sabers: df3_staff blade 2, length 50.0'
 
     # A DARK BLADE IS NOT A SHORT ONE. noBlade turns the blade off while its
     # length stays at the default, so a reader that confused the two would
     # report a 40-unit blade that is drawn.
-    require 'sabers: jkx_hidden, model models/jkxhilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 0'
+    require 'sabers: df3_hidden, model models/df3hilt/hilt.glm, type 1, 1 blade(s), length 40.0, radius 3.0, shown 0'
 
     # FOUR HILTS FROM TWO FILES. The format joins every .sab into one text, so
     # a reader that stopped at the first hilt in each file would find two and
@@ -11272,7 +11272,7 @@ man - the preview is drawn from something other than what the list writes"
     require 'inspector_rect: g2_skin at'
     require 'inspector_rect: g2_alt at'
 
-    G2_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_g2.tga"
+    G2_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_g2.tga"
 
     if [ ! -f "$G2_SHOT" ]; then
         report "the Ghoul2 document was not photographed"
@@ -11329,7 +11329,7 @@ different sized model"
     # same document and they are NOT draggable, so a drag that turned the
     # camera, the scene or every preview at once would move them too. Measured
     # at 41850 each, before and after, to the pixel.
-    G2_TURN="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_g2turn.tga"
+    G2_TURN="$RUN/home/$HOME_DATA_NAME/screenshots/df3_g2turn.tga"
 
     if [ ! -f "$G2_TURN" ]; then
         report "the turned Ghoul2 document was not photographed"
@@ -11390,7 +11390,7 @@ angle is being kept somewhere shared instead of on the element"
     # element whatever model it belonged to.
     forbid 'so this hilt has no blade'
 
-    SAB_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_saber.tga"
+    SAB_SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_saber.tga"
 
     if [ ! -f "$SAB_SHOT" ]; then
         report "the sabre document was not photographed"
@@ -11488,7 +11488,7 @@ fi
 # keeps the TORSO facing the view - the spine bending by the difference - has
 # nothing to bend and nothing to show. What the lane sees is the other half,
 # that the feet stopped following, and that is exactly what it claims.
-if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_TURN:-0}" = "1" ]; then
     TURN_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     # FOUR THOUSAND, and the number is measured rather than chosen.
@@ -11511,7 +11511,7 @@ if [ "${JKX_SMOKE_TURN:-0}" = "1" ]; then
     # seen and the quietest turning one, and anything that actually changed the
     # standing pose would land in that gap rather than under it.
     if ! python3 "$HERE/tga_diff_where.py" \
-            "$TURN_DIR/jkx_turn_0_0.tga" "$TURN_DIR/jkx_turn_1_0.tga" \
+            "$TURN_DIR/df3_turn_0_0.tga" "$TURN_DIR/df3_turn_1_0.tga" \
             0.0,0.0,1.0,1.0 0 4000; then
         report "cg_turnAnims changed a character who is not turning - whatever it \
 is doing, it is not what its name says"
@@ -11520,7 +11520,7 @@ is doing, it is not what its name says"
     TURN_MOVED=0
     for shot in 1 2 3 4 5; do
         if python3 "$HERE/tga_diff_where.py" \
-                "$TURN_DIR/jkx_turn_0_$shot.tga" "$TURN_DIR/jkx_turn_1_$shot.tga" \
+                "$TURN_DIR/df3_turn_0_$shot.tga" "$TURN_DIR/df3_turn_1_$shot.tga" \
                 0.0,0.0,1.0,1.0 5000 >/dev/null 2>&1; then
             TURN_MOVED=$(( TURN_MOVED + 1 ))
         fi
@@ -11556,10 +11556,10 @@ $TURN_MOVED of 5 frames - the turn animation is not reaching the hips bone"
     TURN_GREEN="$( tone 0,255,0 )"
     for shot in 1 2 3 4 5; do
         MODE0_X=$( python3 "$HERE/tga_colour_where.py" \
-            "$TURN_DIR/jkx_turn_0_$shot.tga" "$TURN_GREEN" 2>/dev/null \
+            "$TURN_DIR/df3_turn_0_$shot.tga" "$TURN_GREEN" 2>/dev/null \
             | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
         MODE1_X=$( python3 "$HERE/tga_colour_where.py" \
-            "$TURN_DIR/jkx_turn_1_$shot.tga" "$TURN_GREEN" 2>/dev/null \
+            "$TURN_DIR/df3_turn_1_$shot.tga" "$TURN_GREEN" 2>/dev/null \
             | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
 
         [ -z "$MODE0_X" ] && continue
@@ -11636,14 +11636,14 @@ fi
 # claim needs two characters side by side, one with a map beside its albedo and
 # one without, and it is the next step in MAT-2 rather than a thing this lane
 # quietly implies.
-if [ "${JKX_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
-    if [ "${JKX_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SUFFIXMAP:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_SUFFIX_NONE:-0}" = "1" ]; then
         require 'material maps found beside an albedo: 0 normal'
     else
         FOUND=$( grep -o 'material maps found beside an albedo: [0-9]* normal' \
                  "$RUN/run.log" | grep -o '[0-9]*' | sort -rn | head -1 )
         if [ -z "$FOUND" ] || [ "$FOUND" -lt 1 ]; then
-            report "the renderer found no normal map beside any albedo, and one is sitting next to jkx_sfx.tga"
+            report "the renderer found no normal map beside any albedo, and one is sitting next to df3_sfx.tga"
         fi
     fi
 fi
@@ -11657,12 +11657,12 @@ fi
 #
 # The retail box the material names is not here, so the box does not draw and
 # everything in the frame that is not the room is the layer.
-if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
-    require 'textures/jkx/clouds_kejim'
+if [ "${DF3_SMOKE_SHIPSKY:-0}" = "1" ]; then
+    require 'textures/df3/clouds_kejim'
 
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
-    if [ ! -f "$SHOT_DIR/jkx_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_shipsky_b.tga" ] \
-            || [ ! -f "$SHOT_DIR/jkx_shipsky_c.tga" ]; then
+    if [ ! -f "$SHOT_DIR/df3_shipsky_a.tga" ] || [ ! -f "$SHOT_DIR/df3_shipsky_b.tga" ] \
+            || [ ! -f "$SHOT_DIR/df3_shipsky_c.tga" ]; then
         report "the shipped sky was not photographed three times, so nothing here was checked"
     # --threshold 1, and the default threshold is why this check was wrong the
     # first time it ran.
@@ -11686,10 +11686,10 @@ if [ "${JKX_SMOKE_SHIPSKY:-0}" = "1" ]; then
     # passes the other, which is the difference between a defect and a
     # coincidence and is why there are two.
     elif ! python3 "$HERE/tga_diff_where.py" \
-            "$SHOT_DIR/jkx_shipsky_a.tga" "$SHOT_DIR/jkx_shipsky_b.tga" \
+            "$SHOT_DIR/df3_shipsky_a.tga" "$SHOT_DIR/df3_shipsky_b.tga" \
             0.0,0.0,1.0,0.6 4000 --threshold 1 >/dev/null 2>&1 \
         && ! python3 "$HERE/tga_diff_where.py" \
-            "$SHOT_DIR/jkx_shipsky_a.tga" "$SHOT_DIR/jkx_shipsky_c.tga" \
+            "$SHOT_DIR/df3_shipsky_a.tga" "$SHOT_DIR/df3_shipsky_c.tga" \
             0.0,0.0,1.0,0.6 4000 --threshold 1; then
         report "the sky we ship for kejim did not move at either of two different intervals - either our material lost to the retail one or its layer is not being drawn"
     fi
@@ -11709,13 +11709,13 @@ fi
 # --threshold 1 for the same reason the sky check needs it: a drift of one or
 # two levels is exactly what a slow scroll looks like, and the default of eight
 # would let it through.
-if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     # First, and before any picture: was there a cube at all. R_CreateImage
     # names it *skycube_<base>, so the image list says yes or no with no
     # interpretation. A black wall has two causes and only this separates them.
-    require '\*skycube_textures/jkx/sky'
+    require '\*skycube_textures/df3/sky'
 
     # AND THE FRAME ITSELF IS KEPT, because three guesses is the limit.
     #
@@ -11724,10 +11724,10 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
     # anyone can see what happened. The run directory is a mktemp that goes at
     # the end, so the shot is copied somewhere that outlives it. Costs a few
     # hundred kilobytes on a lane that has to be asked for by name.
-    if [ -n "${JKX_LOCAL_LOG_DIR:-}" ] && [ -f "$SHOT_DIR/jkx_bd_a.tga" ]; then
-        cp "$SHOT_DIR/jkx_bd_a.tga" "$JKX_LOCAL_LOG_DIR/jkx_bd_a.tga" 2>/dev/null
-        [ -f "$SHOT_DIR/jkx_sky.tga" ] &&
-            cp "$SHOT_DIR/jkx_sky.tga" "$JKX_LOCAL_LOG_DIR/jkx_sky.tga" 2>/dev/null
+    if [ -n "${DF3_LOCAL_LOG_DIR:-}" ] && [ -f "$SHOT_DIR/df3_bd_a.tga" ]; then
+        cp "$SHOT_DIR/df3_bd_a.tga" "$DF3_LOCAL_LOG_DIR/df3_bd_a.tga" 2>/dev/null
+        [ -f "$SHOT_DIR/df3_sky.tga" ] &&
+            cp "$SHOT_DIR/df3_sky.tga" "$DF3_LOCAL_LOG_DIR/df3_sky.tga" 2>/dev/null
     fi
 
     # DID THE ITERATOR RUN AT ALL - asked before the picture is looked at.
@@ -11739,10 +11739,10 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
     # map, and the line carries the vertex count because nought vertexes is a
     # third answer again - the surface came out of the static VBO, where there
     # is nothing per-frame to write a direction into.
-    require 'backdrop textures/jkx/backdrop: '
-    forbid 'backdrop textures/jkx/backdrop: 0 vertex'
+    require 'backdrop textures/df3/backdrop: '
+    forbid 'backdrop textures/df3/backdrop: 0 vertex'
 
-    if [ ! -f "$SHOT_DIR/jkx_bd_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_bd_b.tga" ]; then
+    if [ ! -f "$SHOT_DIR/df3_bd_a.tga" ] || [ ! -f "$SHOT_DIR/df3_bd_b.tga" ]; then
         report "the backdrop was not photographed twice, so nothing here was checked"
     else
         # THE COLOUR IS NOT WRITTEN DOWN HERE, and the first version of this
@@ -11760,10 +11760,10 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
         # survives a tone curve, a colour space and the next one - and it says
         # something stronger than a literal ever could: the new path and the old
         # path answer "what colour is this direction" the same way.
-        bd_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/jkx_bd_a.tga" \
+        bd_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/df3_bd_a.tga" \
             --box 0.3,0.15,0.7,0.5 \
             | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')
-        sky_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/jkx_sky.tga" \
+        sky_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/df3_sky.tga" \
             --box 0.3,0.2,0.7,0.8 \
             | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')
 
@@ -11777,7 +11777,7 @@ if [ "${JKX_SMOKE_BACKDROP:-0}" = "1" ]; then
 
         # Nothing moved. A scroll would show here and is meant to.
         if python3 "$HERE/tga_diff_where.py" \
-                "$SHOT_DIR/jkx_bd_a.tga" "$SHOT_DIR/jkx_bd_b.tga" \
+                "$SHOT_DIR/df3_bd_a.tga" "$SHOT_DIR/df3_bd_b.tga" \
                 0.0,0.0,1.0,1.0 1 --threshold 1 >/dev/null 2>&1; then
             report "the backdrop moved between two frames from a standing camera - it is being drawn by a stage rather than by the cube"
         fi
@@ -11791,8 +11791,8 @@ fi
 # Exactly one of them may be on screen - a run that shows both is a run where
 # the two definitions ended up on different surfaces, which would make every
 # other number here meaningless.
-if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
-    OSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_override.tga"
+if [ -n "${DF3_SMOKE_OVERRIDE:-}" ]; then
+    OSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_override.tga"
     if [ ! -f "$OSHOT" ]; then
         report "the contested material was never photographed"
     else
@@ -11805,7 +11805,7 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
                && echo yes || echo no )
         BLUE=$( python3 "$HERE/tga_has_colour.py" "$OSHOT" "$( tone 0,0,255 ):1" >/dev/null 2>&1 \
                 && echo yes || echo no )
-        echo "  material override ($JKX_SMOKE_OVERRIDE): first definition on screen: $RED, second on screen: $BLUE"
+        echo "  material override ($DF3_SMOKE_OVERRIDE): first definition on screen: $RED, second on screen: $BLUE"
         if [ "$RED" = "$BLUE" ]; then
             report "both definitions of one material are on screen at once, or neither is - the experiment measured nothing"
         fi
@@ -11829,7 +11829,7 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
         # sorts its own files by name now - FS_SortFileList - so between two
         # loose files in one directory the later NAME wins, on every machine.
         # That is the convention every Quake mod has been written against for
-        # twenty-five years: a mod called zz_ beats what shipped. Ours are jkx_,
+        # twenty-five years: a mod called zz_ beats what shipped. Ours are df3_,
         # which loses to a mod somebody deliberately named to win.
         #
         # THE FIRST HALF IS NOT DECIDED BY THE ALPHABET AT ALL, and the "early"
@@ -11840,10 +11840,10 @@ if [ -n "${JKX_SMOKE_OVERRIDE:-}" ]; then
         # sorted the whole list at once, and this case caught it: the pk3 won,
         # and an override in base/shaders would have stopped reaching a retail
         # install depending on what it was called.
-        case "$JKX_SMOKE_OVERRIDE" in
+        case "$DF3_SMOKE_OVERRIDE" in
             early|late)
                 if [ "$BLUE" != "yes" ]; then
-                    report "a definition inside a pk3 beat a loose one ($JKX_SMOKE_OVERRIDE), so an override shipped as a loose file would not reach a retail install"
+                    report "a definition inside a pk3 beat a loose one ($DF3_SMOKE_OVERRIDE), so an override shipped as a loose file would not reach a retail install"
                 fi
                 ;;
             loose)
@@ -11884,19 +11884,19 @@ fi
 #
 # The change is measured over the sky wall and nowhere else - the room's floor
 # and walls are in frame too and they are not supposed to move.
-if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
-    if [ ! -f "$SHOT_DIR/jkx_clouds_a.tga" ] || [ ! -f "$SHOT_DIR/jkx_clouds_b.tga" ]; then
+    if [ ! -f "$SHOT_DIR/df3_clouds_a.tga" ] || [ ! -f "$SHOT_DIR/df3_clouds_b.tga" ]; then
         report "the sky was not photographed twice, so nothing here was checked"
     else
         if ! python3 "$HERE/tga_has_colour.py" \
-                "$SHOT_DIR/jkx_clouds_a.tga" "$( tone_tex 255,128,0 ):2000"; then
+                "$SHOT_DIR/df3_clouds_a.tga" "$( tone_tex 255,128,0 ):2000"; then
             report "the cloud layer is not in the frame at all - a sky shader with stages drew none of them"
         fi
 
         if ! python3 "$HERE/tga_diff_where.py" \
-                "$SHOT_DIR/jkx_clouds_a.tga" "$SHOT_DIR/jkx_clouds_b.tga" \
+                "$SHOT_DIR/df3_clouds_a.tga" "$SHOT_DIR/df3_clouds_b.tga" \
                 0.0,0.0,1.0,1.0 2000; then
             report "the cloud layer did not move in two seconds, so tcMod is not reaching it"
         fi
@@ -11945,7 +11945,7 @@ if [ "${JKX_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
         # the command now, which is the only shape that cannot do this, and
         # tools/ci/check_lanes.py fails the build on the shape itself.
         if ! python3 "$HERE/tga_has_colour.py" \
-                "$SHOT_DIR/jkx_clouds_a.tga" "$( tone_tex 0,153,0 ):20000"; then
+                "$SHOT_DIR/df3_clouds_a.tga" "$( tone_tex 0,153,0 ):20000"; then
             report "the sky box is not visible behind the cloud layer, so the layer is covering it rather than sitting on it"
         fi
     fi
@@ -11961,10 +11961,10 @@ fi
 # So both entries are demanded by name. rml/main.rml and the cloud texture are
 # two different things that arrive by two different routes - a document and a
 # picture - and an install can perfectly well have one and not the other.
-if [ "${JKX_SMOKE_MANIFEST:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     require "missing  rml/main.rml"
-    require "missing  shaders/jkx_skies.shader"
-    require "missing  textures/jkx/clouds_kejim.png"
+    require "missing  shaders/df3_skies.shader"
+    require "missing  textures/df3/clouds_kejim.png"
     require "file(s) we ship are not here"
 
     # And the counting is right. Eleven missing out of twenty is a number the
@@ -11988,8 +11988,8 @@ if [ "${JKX_SMOKE_MANIFEST:-0}" = "1" ]; then
     fi
 fi
 
-if [ "${JKX_SMOKE_MANIFEST:-0}" = "none" ]; then
-    require "jkx_manifest.txt is missing"
+if [ "${DF3_SMOKE_MANIFEST:-0}" = "none" ]; then
+    require "df3_manifest.txt is missing"
 
     # It must not then go on to list files, because it has no list. A report
     # that invents entries from a built-in table is a report that goes stale.
@@ -12013,7 +12013,7 @@ fi
 # vertices, and more of them at 1 - the setting is the error a curve is allowed,
 # so less error means more subdivision. Which way round matters: a lane
 # demanding only "different" would pass on a setting wired backwards.
-if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     # The map's own count when it loaded, and then the retessellation's. Two
     # different lines because they are two different events, and the second is
     # the one that must exist: it is printed only by R_ReTessellateWorld, so a
@@ -12048,7 +12048,7 @@ if [ "${JKX_SMOKE_PATCH:-0}" = "1" ]; then
 
     # And it reached the screen. A count that rises while nothing is drawn is a
     # count of geometry nobody sees.
-    for SHOT in jkx_patch_coarse jkx_patch_fine; do
+    for SHOT in df3_patch_coarse df3_patch_fine; do
         if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/$SHOT.tga" ]; then
             python3 "$HERE/tga_is_a_picture.py" \
                 "$RUN/home/$HOME_DATA_NAME/screenshots/$SHOT.tga" 2 \
@@ -12069,7 +12069,7 @@ fi
 # The order of the two checks is the assertion: the tap happens first and
 # prints a marker of its own when it is over, so a skip line BEFORE that marker
 # is a tap that skipped, which is the behaviour being removed.
-if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ]; then
     require "cinematic skip: the jump key was held for"
 
     # AND THE BAR IS ON SCREEN WHILE THE KEY IS DOWN.
@@ -12099,12 +12099,12 @@ if [ "${JKX_SMOKE_CUTSCENE:-0}" = "1" ]; then
     # effect was expected to be.
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
     CUT_BAR=0
-    for cut_shot in jkx_cut_holding jkx_cut_holding_1 jkx_cut_holding_2 \
-                    jkx_cut_holding_3 jkx_cut_holding_4; do
+    for cut_shot in df3_cut_holding df3_cut_holding_1 df3_cut_holding_2 \
+                    df3_cut_holding_3 df3_cut_holding_4; do
         [ -s "$SHOT_DIR/$cut_shot.tga" ] || continue
 
         if python3 "$HERE/tga_diff_where.py" \
-                "$SHOT_DIR/jkx_cut_idle.tga" "$SHOT_DIR/$cut_shot.tga" \
+                "$SHOT_DIR/df3_cut_idle.tga" "$SHOT_DIR/$cut_shot.tga" \
                 0.36,0.90,0.64,1.0 200 --only-inside >/dev/null 2>&1; then
             CUT_BAR=1
             echo "  the hold indicator is in $cut_shot.tga"
@@ -12118,7 +12118,7 @@ frames taken while the key was held, so the player has no way to know the hold \
 is counting"
     fi
 
-    TAP_LINE=$( grep -n "JKX CUTSCENE TAP DONE" "$RUN/run.log" | head -1 | cut -d: -f1 )
+    TAP_LINE=$( grep -n "DF3 CUTSCENE TAP DONE" "$RUN/run.log" | head -1 | cut -d: -f1 )
     SKIP_LINE=$( grep -n "cinematic skip: the jump key was held" "$RUN/run.log" \
                  | head -1 | cut -d: -f1 )
     if [ -z "$TAP_LINE" ]; then
@@ -12146,7 +12146,7 @@ is counting"
         # probes an element before opening a screen prints it. Pinned to the
         # line after the marker it says exactly one thing - at THAT moment,
         # inside the camera, right after escape, nothing was open.
-        CAM_PROBE=$( grep -A 1 "JKX CUT MENU PROBE" "$RUN/run.log" | tail -1 )
+        CAM_PROBE=$( grep -A 1 "DF3 CUT MENU PROBE" "$RUN/run.log" | tail -1 )
 
         case "$CAM_PROBE" in
             *"no document is up"* ) ;;
@@ -12158,30 +12158,30 @@ is counting"
     fi
 fi
 
-if [ "${JKX_SMOKE_LIMBS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
     for tag in plain realistic; do
-        require "dismemberable $tag: jkx cut"
-        require "dismemberable $tag: jkxstory keeps"
+        require "dismemberable $tag: df3 cut"
+        require "dismemberable $tag: df3story keeps"
         require "dismemberable $tag: roshtest keeps"
-        require "dismemberable $tag: jkxscripted keeps"
+        require "dismemberable $tag: df3scripted keeps"
     done
 
-    require "dismemberable everyone: jkx cut"
+    require "dismemberable everyone: df3 cut"
     require "dismemberable everyone: roshtest cut"
-    require "dismemberable everyone: jkxstory cut"
+    require "dismemberable everyone: df3story cut"
     # The script's word outlives the switch: it is not a preference, it is what
     # the level said about that character.
-    require "dismemberable everyone: jkxscripted keeps"
+    require "dismemberable everyone: df3scripted keeps"
 fi
 
-if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
-    require 'print("!JKX SCRIPT RAN")'
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
+    require 'print("!DF3 SCRIPT RAN")'
 
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
 
     SCRIPT_SHOTS=()
     for shot in 0 1 2 3 4 5 6 7 8 9; do
-        SCRIPT_SHOTS+=( "$SHOT_DIR/jkx_script_$shot.tga" )
+        SCRIPT_SHOTS+=( "$SHOT_DIR/df3_script_$shot.tga" )
     done
 
     # The base is the LAST frame rather than a separate one before the script
@@ -12196,12 +12196,12 @@ if [ "${JKX_SMOKE_SCRIPT:-0}" = "1" ]; then
     # between it and the file. 0.16 against 0.00 is the number in the units the
     # text is written in.
     if ! python3 "$HERE/tga_fade_sequence.py" \
-            "$SHOT_DIR/jkx_script_9.tga" 0.2,0.1,0.8,0.5 \
+            "$SHOT_DIR/df3_script_9.tga" 0.2,0.1,0.8,0.5 \
             --light-ui "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
         report "the script said something and it never reached the screen"
     fi
 
-    require 'waited on task group "jkx_no_such_group", which was never declared'
+    require 'waited on task group "df3_no_such_group", which was never declared'
 fi
 
 # The personal shield: it drew, it faded, it ended.
@@ -12236,13 +12236,13 @@ fi
 # timescale this replaced was really measuring.
 SHIELD_BOX=0.25,0.35,0.75,1.0
 
-if [ "${JKX_SMOKE_SHIELD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SHIELD:-0}" = "1" ]; then
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
-    SHIELD_OFF="$SHOT_DIR/jkx_shield_off.tga"
+    SHIELD_OFF="$SHOT_DIR/df3_shield_off.tga"
 
     SHIELD_SHOTS=()
     for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-        SHIELD_SHOTS+=( "$SHOT_DIR/jkx_shield_$shot.tga" )
+        SHIELD_SHOTS+=( "$SHOT_DIR/df3_shield_$shot.tga" )
     done
 
     if [ ! -f "$SHIELD_OFF" ]; then
@@ -12265,7 +12265,7 @@ the armour absorbed"
     # substitute's shape, and asserting that would be asserting a fiction.
     OLD_SHOTS=()
     for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-        OLD_SHOTS+=( "$SHOT_DIR/jkx_shield_old_$shot.tga" )
+        OLD_SHOTS+=( "$SHOT_DIR/df3_shield_old_$shot.tga" )
     done
 
     if ! python3 "$HERE/tga_fade_sequence.py" "$SHIELD_OFF" "$SHIELD_BOX" \
@@ -12279,7 +12279,7 @@ path is gone rather than switched off"
     # difference, that meant not drawn at all.
     FLAT_SHOTS=()
     for shot in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do
-        FLAT_SHOTS+=( "$SHOT_DIR/jkx_shield_flat_$shot.tga" )
+        FLAT_SHOTS+=( "$SHOT_DIR/df3_shield_flat_$shot.tga" )
     done
 
     # A lower floor, because without the pass the shell is a translucent film
@@ -12288,7 +12288,7 @@ path is gone rather than switched off"
     # still asserted in full - it is our own material either way, so its fade
     # is ours to claim.
     if ! python3 "$HERE/tga_fade_sequence.py" \
-            "$SHOT_DIR/jkx_shield_flat_off.tga" "$SHIELD_BOX" \
+            "$SHOT_DIR/df3_shield_flat_off.tga" "$SHIELD_BOX" \
             --light "${FLAT_SHOTS[@]}" --floor 0.05; then
         report "at r_refraction 0 the shield drew nothing: a surface marked \
 RF_DISTORTION is still being held back for a refraction pass that does not run"
@@ -12298,9 +12298,9 @@ RF_DISTORTION is still being held back for a refraction pass that does not run"
     require 'hurtme: 20 damage'
 fi
 
-if [ "${JKX_SMOKE_GOGGLES:-0}" = "1" ]; then
-    OFF="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_goggles_off.tga"
-    ON="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_goggles_on.tga"
+if [ "${DF3_SMOKE_GOGGLES:-0}" = "1" ]; then
+    OFF="$RUN/home/$HOME_DATA_NAME/screenshots/df3_goggles_off.tga"
+    ON="$RUN/home/$HOME_DATA_NAME/screenshots/df3_goggles_on.tga"
 
     # THE RENDERER HALF RAN, and the line comes from where the flag is READ.
     #
@@ -12422,7 +12422,7 @@ forbid 'disagrees for'
 # stops being timed is named in the failure instead of showing up as a number
 # that got smaller.
 # Counted against the gamecode starting rather than against "Server: <name>",
-# and the difference is a map in this very fixture: jkx_smoke.bsp is truncated
+# and the difference is a map in this very fixture: df3_smoke.bsp is truncated
 # on purpose, so the server announces it, the collision reader refuses it and
 # the level never happens. It prints a Server: line and no report, correctly,
 # and a check written against Server: lines would call that a missing report
@@ -12492,7 +12492,7 @@ fi
 require 'RmlUi: '
 
 require 'debugview: roughness'
-SHOTS+=( "jkx_debugview 2" )
+SHOTS+=( "df3_debugview 2" )
 
 # The world, and then the sky over it.
 #
@@ -12519,13 +12519,13 @@ SHOTS+=( "jkx_debugview 2" )
 # A drawn floor is a quarter of a million pixels. A hundred thousand is well
 # under that and far above anything else white in the frame, so the check can no
 # longer be answered by something standing in the right place.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" ]; then
     # Both lightmap lanes are excluded, not just the one. The floor in either of
     # them is lit by a page rather than painted white, so the white checks below
     # are asking about a fixture that is not the one running - and the first
     # attempt at the HDR lane forgot the second name here and duly failed on a
     # white floor that was never supposed to be white.
-    if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
         # A third fixture with a floor that is not white, and it says the same
         # thing in its own terms. This one's floor is rgbGen const 0.12 with a
         # dynamic light on top of it, so what is left at exactly the colour that
@@ -12550,17 +12550,17 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
         # which moves the floor by a hundred levels or takes it away entirely.
         SHADOW_FLOOR="$( tone 0.12,0.12,0.12 )"
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$SHADOW_FLOOR:15000" --tol 2; then
-            report "the shadowed floor is not in jkx_inmap.tga at the colour its base \
+            report "the shadowed floor is not in df3_inmap.tga at the colour its base \
 pass alone would give, so either the floor is not drawn or nothing is shadowing it"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$SHADOW_FLOOR@0.2,0.6,0.8,1.0" --tol 2; then
-            report "the shadow in jkx_inmap.tga is not on the floor in front of the camera"
+            report "the shadow in df3_inmap.tga is not on the floor in front of the camera"
         fi
-    elif [ "${JKX_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
+    elif [ "${DF3_SMOKE_LIGHTMAP:-0}" != "1" ] && [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" != "1" ]; then
         # THE FLOOR, BY DOMINANCE. It used to be asked for as exactly white,
         # which was true of a renderer that clipped everything bright to one
         # and is not true of one with a tone curve - the floor is the brightest
@@ -12586,12 +12586,12 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # texture is written with. The plain lanes keep the fine bucket, where
         # precision costs nothing.
         if ! python3 "$HERE/tga_dominant.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             --box 0.3,0.75,0.7,1.0 --min-share 0.6 --centre 0.3,0.75,0.7,1.0 \
             --quantise "$FLOOR_QUANTISE"; then
-            report "the map's floor is not drawn, or not where it should be in jkx_inmap.tga"
+            report "the map's floor is not drawn, or not where it should be in df3_inmap.tga"
         fi
-    elif [ "${JKX_SMOKE_LIGHTMAP:-0}" = "1" ]; then
+    elif [ "${DF3_SMOKE_LIGHTMAP:-0}" = "1" ]; then
         # The lightmap lane's whole point, in one number.
         #
         # The page is a flat 32 and the floor's shader draws the page and
@@ -12610,13 +12610,13 @@ pass alone would give, so either the floor is not drawn or nothing is shadowing 
         # light and full light, which no tolerance worth having would swallow.
         LM_FLOOR="$( tone 0.50196,0.50196,0.50196 )"
         if ! python3 "$HERE/tga_has_colour.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$LM_FLOOR:100000" --tol 2; then
             report "the lightmapped floor is not at the brightness its page and \
 r_mapOverBrightBits say it should be"
         fi
         if ! python3 "$HERE/tga_colour_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
             "$LM_FLOOR@0.3,0.75,0.7,1.0" --tol 2; then
             report "the lightmapped floor is not where the floor should be"
         fi
@@ -12634,9 +12634,9 @@ fi
 # an overbright multiplier of one. 0.318359 * 255 = 81.2.
 #
 # Predicted 81 before the lane was first run, and 81 is what came back.
-if [ "${JKX_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_HDRLIGHTMAP:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         "$HDR_FLOOR_LEVEL:100000" --tol 2; then
         report "the floor lit by the external HDR lightmap is not at $HDR_FLOOR_LEVEL; \
 the file is a flat 1.0 and the only scale on that path is the 1/pi the loader \
@@ -12645,7 +12645,7 @@ upload changed what the file said"
     fi
 
     if ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         "$HDR_FLOOR_LEVEL@0.3,0.75,0.7,1.0" --tol 2; then
         report "the floor lit by the external HDR lightmap is not where the floor \
 should be"
@@ -12671,12 +12671,12 @@ fi
 # Two thousand pixels: the model fills a 240 by 240 box in a 640 by 480 space,
 # which is a great deal more than that at any window size this bench uses, and
 # far more than any stray blend could produce.
-if [ "${JKX_SMOKE_MENUMODEL:-0}" = "1" ]; then
-    require 'RmlUi: showing rml/jkx_menumodel.rml'
+if [ "${DF3_SMOKE_MENUMODEL:-0}" = "1" ]; then
+    require 'RmlUi: showing rml/df3_menumodel.rml'
     require 'inspector_rect: figure at'
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
         "$( tone 0,0,1 ):2000"; then
         report "the screen's model is not wearing its own materials; a model with \
 no custom skin is being given the default shader instead"
@@ -12691,7 +12691,7 @@ fi
 # pixel here - the lane above photographs a model whose colour is a constant and
 # would look identical under any light at all, including none.
 #
-# jkx/menu_lit is white and lit, so the pixel IS the lighting sum, and the
+# df3/menu_lit is white and lit, so the pixel IS the lighting sum, and the
 # histogram of its greys is that sum read back off the screen. What to look for:
 # a tail is shading, a wall at 255 is a sum that went over one before it was
 # written.
@@ -12717,7 +12717,7 @@ fi
 # AND THE NUMBER MOVED TO 114 WHEN THE MENU DID, which is the fourth entry in
 # that list and the reason it is written out. Those three were measured with the
 # old menu system drawing the model, and that system is gone; the model stands
-# in a document now and the light in front of it is the one JkxModelElement puts
+# in a document now and the light in front of it is the one Df3ModelElement puts
 # there - one point light at the camera, radius five hundred, with the model
 # most of a metre away rather than the fixed constants the old path used. Same
 # shader, same skeleton, same question, different lamp.
@@ -12767,14 +12767,14 @@ fi
 #
 # The histogram is printed either way, because the gate answers one question and
 # the shape of the distribution answers the next one.
-if [ "${JKX_SMOKE_MENULIGHT:-0}" = "1" ]; then
-    require 'RmlUi: showing rml/jkx_menumodel.rml'
+if [ "${DF3_SMOKE_MENULIGHT:-0}" = "1" ]; then
+    require 'RmlUi: showing rml/df3_menumodel.rml'
 
     python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" || true
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" || true
 
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_menumodel.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_menumodel.tga" \
         "$( tone_light 1.58,1.58,1.58 ):2000"; then
         report "the menu model is not at the lighting value it should be; see \
 the three numbers above this check in smoke_headless.sh for which defect each \
@@ -12833,10 +12833,10 @@ fi
 # running. The rotating square is the smallest of the three because rotation is
 # nearly invariant on a straight-split texture; its texture is split on the
 # diagonal for that reason and it still moves least.
-if [ "${JKX_SMOKE_TCMOD:-0}" = "1" ]; then
-    first="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga"
-    later="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later.tga"
-    later2="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later2.tga"
+if [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
+    first="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+    later="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later.tga"
+    later2="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later2.tga"
 
     if [ ! -f "$first" ] || [ ! -f "$later" ] || [ ! -f "$later2" ]; then
         report "the texture-coordinate squares were not photographed three \
@@ -12861,10 +12861,10 @@ fi
 # surface RIGIDLY, so its pixel count is the same number wherever it has gone.
 # Counting it says nothing. Where its centre is says everything, which is what
 # --move measures.
-if [ "${JKX_SMOKE_DEFORM:-0}" != "0" ]; then
-    first="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga"
-    later="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later.tga"
-    later2="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tc_later2.tga"
+if [ "${DF3_SMOKE_DEFORM:-0}" != "0" ]; then
+    first="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+    later="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later.tga"
+    later2="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tc_later2.tga"
 
     if [ ! -f "$first" ] || [ ! -f "$later" ] || [ ! -f "$later2" ]; then
         report "the deform squares were not photographed three times, so \
@@ -12875,7 +12875,7 @@ nothing here was checked"
             --differ "$( tone 0,102,255 ):100" \
             --move "$( tone 102,0,255 ):20"; then
         report "a deformVertexes did not do what it says; the line above names \
-the colour and jkx_smoke.shader says which keyword owns it"
+the colour and df3_smoke.shader says which keyword owns it"
     fi
 
     # Gated now. It was reported and not gated for as long as the bulge square
@@ -12924,7 +12924,7 @@ fi
 #
 # Twelve hundred pixels is about two thirds of a square, measured at 1936 to
 # 1980.
-if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; then
+if [ "${DF3_SMOKE_PHYS:-0}" = "1" ] && [ "${DF3_SMOKE_PHYS_VIEW:-3}" = "0" ]; then
     # THE SHADED PICTURE, which used to be black and is the defect this lane was
     # written around rather than for.
     #
@@ -12965,14 +12965,14 @@ if [ "${JKX_SMOKE_PHYS:-0}" = "1" ] && [ "${JKX_SMOKE_PHYS_VIEW:-3}" = "0" ]; th
     # --light because --light converts what is IN the frame and not what the
     # check expects of it; the two have to be in the same units and were not.
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" --any --light |
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" --any --light |
         grep -q 'rgb(19, 5, 5) x[0-9]\{4,\}'; then
         report "the shaded physical surfaces are not ambient times albedo; \
 black here means the NaN in the specular term is back - see the note above"
     fi
-elif [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
+elif [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         --light --expect 22:1200 --expect 62:1200 --expect 102:1200 \
         --expect 141:1200 --expect 181:1200 --expect 220:1200; then
         report "a physical map packing does not unpack to the value it carries; \
@@ -13041,9 +13041,9 @@ fi
 # a level that is present at the wrong value is the blend being computed against
 # the wrong thing - the sky or the floor instead of the backdrop, which is what
 # a sorting defect looks like from here.
-if [ "${JKX_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \
         --light --expect 102:40000 --expect 165:3000 \
         --expect 140:3000 --expect 51:3000; then
         report "a blended surface is not the colour the blend arithmetic says \
@@ -13068,9 +13068,9 @@ fi
 # lever, and this bench has already spent a session on a lever that turned out
 # not to be connected to anything. If the off shot does not show three squares
 # at one level, the fixture is wrong and the on shot means nothing.
-if [ "${JKX_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_soft_off.tga"
-    on="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_soft_on.tga"
+if [ "${DF3_SMOKE_SOFTPARTICLES:-0}" = "1" ]; then
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_soft_off.tga"
+    on="$RUN/home/$HOME_DATA_NAME/screenshots/df3_soft_on.tga"
 
     if [ ! -f "$off" ] || [ ! -f "$on" ]; then
         report "the soft-particle scene was never photographed, so nothing here was checked"
@@ -13115,7 +13115,7 @@ turned into the wrong distance"
         # in the order the distances are in, and none of them 140. The near fade
         # not running leaves all three at 140, and reading the wrong quantity
         # does not land on three separated numbers by accident.
-        near="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_soft_near.tga"
+        near="$RUN/home/$HOME_DATA_NAME/screenshots/df3_soft_near.tga"
 
         if [ ! -f "$near" ]; then
             report "the near-camera fade was never photographed, so half of \
@@ -13146,11 +13146,11 @@ fi
 # cluster loses a light it should have had or gains one it should not, and
 # either way its colour moves - so one differing pixel is the defect, and a
 # tolerance is a way of not seeing it.
-if [ "${JKX_SMOKE_CLUSTER:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_CLUSTER:-0}" = "1" ]; then
     CL_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
-    cl_off="$CL_SHOTS/jkx_cluster_off.tga"
-    cl_on="$CL_SHOTS/jkx_cluster_on.tga"
-    cl_dark="$CL_SHOTS/jkx_cluster_dark.tga"
+    cl_off="$CL_SHOTS/df3_cluster_off.tga"
+    cl_on="$CL_SHOTS/df3_cluster_on.tga"
+    cl_dark="$CL_SHOTS/df3_cluster_dark.tga"
 
     if [ ! -f "$cl_off" ] || [ ! -f "$cl_on" ] || [ ! -f "$cl_dark" ]; then
         report "the clustered-light scene was not photographed three times, so \
@@ -13200,16 +13200,16 @@ fi
 # clock with no resolution, prints a well-formed table of zeroes, and so does a
 # genuinely fast engine. See tools/verify/profile_table.py for the four
 # questions that separate them.
-if [ "${JKX_SMOKE_PROFILE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
     # Off first, in the same log. The dump before the switch has to find
     # nothing; the reader looks at the LAST table, so this is checked against a
     # slice of the log that ends before the switch was thrown.
-    if ! grep -q 'JKX_PROFILE_SWITCH_ON' "$RUN/run.log"; then
+    if ! grep -q 'DF3_PROFILE_SWITCH_ON' "$RUN/run.log"; then
         report "the profile config never ran: its marker is not in the log, so \
 neither half of this lane was asking about anything"
     fi
 
-    sed -n '1,/JKX_PROFILE_SWITCH_ON/p' "$RUN/run.log" > "$RUN/profile_off.log"
+    sed -n '1,/DF3_PROFILE_SWITCH_ON/p' "$RUN/run.log" > "$RUN/profile_off.log"
 
     if ! python3 "$HERE/profile_table.py" "$RUN/profile_off.log" --empty; then
         report "the profile had frames in it before com_profile was ever set, \
@@ -13295,10 +13295,10 @@ fi
 # And the third shot, after r_we clear, is the control. Without it the pair says
 # only that the frame changed between two moments of an animated scene; with it,
 # the frame has to come BACK to something close to the dry one.
-if [ "${JKX_SMOKE_WEATHER:-0}" = "1" ]; then
-    dry="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_weather_dry.tga"
-    rain="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_weather_rain.tga"
-    stopped="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_weather_stopped.tga"
+if [ "${DF3_SMOKE_WEATHER:-0}" = "1" ]; then
+    dry="$RUN/home/$HOME_DATA_NAME/screenshots/df3_weather_dry.tga"
+    rain="$RUN/home/$HOME_DATA_NAME/screenshots/df3_weather_rain.tga"
+    stopped="$RUN/home/$HOME_DATA_NAME/screenshots/df3_weather_stopped.tga"
 
     missing=""
     for f in "$dry" "$rain" "$stopped"; do
@@ -13350,12 +13350,12 @@ fi
 # The first check is the one that matters and it is a check on the FIXTURE:
 # unless something in the frame is over one, a curve has nothing to do and every
 # number below would pass for the wrong reason.
-if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
-    toff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_off.tga"
-    thable="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_hable.tga"
-    taces="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_aces.tga"
-    tauto="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_auto.tga"
-    tautohigh="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_tone_autohigh.tga"
+if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
+    toff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_off.tga"
+    thable="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_hable.tga"
+    taces="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_aces.tga"
+    tauto="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_auto.tga"
+    tautohigh="$RUN/home/$HOME_DATA_NAME/screenshots/df3_tone_autohigh.tga"
 
     missing=""
     for f in "$toff" "$thable" "$taces"; do
@@ -13434,10 +13434,10 @@ fi
 # off nothing writes the map, so it holds whatever the last fill left - the debug
 # view then shows a stale picture, which is correct behaviour for a debug view
 # and useless as an A side.
-if [ "${JKX_SMOKE_SHADOWMAP:-0}" = "1" ]; then
-    smplain="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_plain.tga"
-    smnear="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_near.tga"
-    smfar="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_far.tga"
+if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
+    smplain="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_plain.tga"
+    smnear="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_near.tga"
+    smfar="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_far.tga"
     # ONE TILE of the atlas, and specifically the last one.
     #
     # The corner shows six faces now, three across and two down, and this light
@@ -13532,9 +13532,9 @@ view is showing does not depend on the light it was rendered from"
     #   and it came back - 1024 again has to be the picture 1024 was. A restart
     #                      that leaves the renderer somewhere else is not a
     #                      restart, and nothing else in this lane would notice.
-    sz1024="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_1024.tga"
-    sz512="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_512.tga"
-    szback="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_back.tga"
+    sz1024="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_1024.tga"
+    sz512="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_512.tga"
+    szback="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_back.tga"
 
     require 'Vulkan: shadow map 1536x3072 (18 tiles of 512 for 2 light(s) and 1 sun block(s))'
 
@@ -13563,7 +13563,7 @@ view is showing does not depend on the light it was rendered from"
     # Delete the clamp and this line goes with it.
     require 'this device allows tiles from 64 to'
 
-    szstill="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowsize_still.tga"
+    szstill="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowsize_still.tga"
 
     if [ ! -f "$sz1024" ] || [ ! -f "$sz512" ] || [ ! -f "$szback" ] \
             || [ ! -f "$szstill" ]; then
@@ -13615,10 +13615,10 @@ size rung leaves the renderer somewhere else than it found it"
     # The atlas held one light and was refilled for the next; it holds
     # r_shadowMapLights of them and is filled once. Two claims follow and both
     # are about a slot nobody wrote.
-    slotnone="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowslot_none.tga"
-    slotempty="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowslot_empty.tga"
-    lightsone="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowlights_one.tga"
-    lightstwo="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowlights_two.tga"
+    slotnone="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowslot_none.tga"
+    slotempty="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowslot_empty.tga"
+    lightsone="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowlights_one.tga"
+    lightstwo="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowlights_two.tga"
 
     if [ ! -f "$slotnone" ] || [ ! -f "$slotempty" ] || [ ! -f "$lightsone" ] \
             || [ ! -f "$lightstwo" ]; then
@@ -13675,7 +13675,7 @@ than its own slot"
     # the picture AT ALL, zero pixels against thirteen thousand. Which is also
     # the proof that the canopy really is off screen - the canopy wears the same
     # rgbGen const 0.12 and would have shown up in both frames otherwise.
-    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_offscreen.tga"
+    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_offscreen.tga"
     if [ ! -f "$smoff" ]; then
         report "the frame with the caster off screen was not taken"
     else
@@ -13708,7 +13708,7 @@ list is still built from the camera rather than from the light"
     # The boxes are fractions of a frame that is 1280x720; this lane does not run
     # at any other size. Written out one per tile rather than computed, because a
     # loop over six of them would need the grid in two places.
-    smlow="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_low.tga"
+    smlow="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_low.tga"
     tile0="0.0040,0.0060,0.0523,0.0940"
     tile1="0.0602,0.0060,0.1085,0.0940"
     tile3="0.0040,0.1060,0.0523,0.1940"
@@ -13761,8 +13761,8 @@ every tile check above is comparing two blanks"
     # between the frames with sampling off and on, and the CONTROL one is the
     # strongest check here: switching shadows on has to leave the lit floor
     # exactly where it was.
-    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_off.tga"
-    smon="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadowmap_plain.tga"
+    smoff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_off.tga"
+    smon="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadowmap_plain.tga"
 
     # Under the canopy, and beside it at the same depth down the room. Both are
     # on the floor and both are inside the light's reach; what differs is whether
@@ -13837,8 +13837,8 @@ term is dimming the scene rather than shadowing it"
     # A floor rather than a ceiling on the difference, because what is being
     # asked is that the mode reaches the shader at all. How much darker it
     # SHOULD be is a matter for the eye and for a retail map - see PBR-23.
-    fline="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_falloff_line.tga"
-    fsquare="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_falloff_square.tga"
+    fline="$RUN/home/$HOME_DATA_NAME/screenshots/df3_falloff_line.tga"
+    fsquare="$RUN/home/$HOME_DATA_NAME/screenshots/df3_falloff_square.tga"
 
     if [ ! -f "$fline" ] || [ ! -f "$fsquare" ]; then
         report "the two falloff curves were not photographed, so nothing here \
@@ -13874,8 +13874,8 @@ straight line did, so r_dlightFalloff is not reaching the shader"
     #
     # The shape is what the ladder asserts and the shape is unchanged: nothing
     # at all with the filter off, and each rung several times the one below it.
-    smhard="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_hard.tga"
-    smsoft="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_soft.tga"
+    smhard="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_hard.tga"
+    smsoft="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_soft.tga"
     edgebox="0.35,0.70,0.85,0.95"
 
     if [ ! -f "$smhard" ] || [ ! -f "$smsoft" ]; then
@@ -13908,8 +13908,8 @@ reaching the shader"
     # every texel of the map is a step, and a surface compared against its own
     # depth loses half the argument. That frame is the fixture check - without it
     # the next line is measuring air.
-    smacne="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_acne.tga"
-    smoffset="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_shadow_offset.tga"
+    smacne="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_acne.tga"
+    smoffset="$RUN/home/$HOME_DATA_NAME/screenshots/df3_shadow_offset.tga"
 
     if [ ! -f "$smacne" ] || [ ! -f "$smoffset" ]; then
         report "the self-shadowing pair was not photographed"
@@ -13953,9 +13953,9 @@ fi
 # that has stopped working produce the same frame. The colour says it was
 # actually drawn and drawn additively. The difference between the two frames
 # says the cvar dropped it and dropped nothing else.
-if [ "${JKX_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
-    on="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_beam_on.tga"
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_beam_off.tga"
+if [ "${DF3_SMOKE_LIGHTVOLUME:-0}" = "1" ]; then
+    on="$RUN/home/$HOME_DATA_NAME/screenshots/df3_beam_on.tga"
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_beam_off.tga"
 
     if [ ! -f "$on" ] || [ ! -f "$off" ]; then
         report "the beam was not photographed twice, so nothing here was checked"
@@ -14010,7 +14010,7 @@ fi
 # moment the bottom got a pattern: stripes seen through water are local steps of
 # their own, and no single number over the whole surface can separate them from
 # ripples. A difference between two frames can, because the stripes are in both.
-if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_FRONTMENU:-0}" = "1" ]; then
     # Nobody asked for this document. The engine did, by name, because the
     # client had nothing on screen and put the front menu up - and that is the
     # whole claim: the new interface is reachable the way a player reaches it
@@ -14035,7 +14035,7 @@ if [ "${JKX_SMOKE_FRONTMENU:-0}" = "1" ]; then
     forbid 'rml/quit.rml is not there'
 fi
 
-if [ "${JKX_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # THE ERROR REACHED THE SCREEN, and it reached it as text rather than as
     # markup: the angle brackets came back as the characters they are, which
     # they would not have if the message had been pasted into the document.
@@ -14089,7 +14089,7 @@ fi
 # they leave out - so the screen falls through to the old interface, exactly as
 # it is meant to on an install like that. Requiring it there would be requiring
 # an install to be complete in a lane whose whole subject is one that is not.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     require 'RmlUi: showing rml/connect.rml'
 
     # AND WHETHER THERE WAS A PICTURE BEHIND IT, which is the half that says the
@@ -14105,7 +14105,7 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     require 'RmlUi: connection screen level shot: none'
 fi
 
-if [ "${JKX_SMOKE_DATAPAD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then
     # THE NAME RESOLVED TO A DOCUMENT. This is the seam: the engine asks for
     # "datapad" and gets a document rather than the old menu system.
     require 'RmlUi: showing rml/datapad.rml'
@@ -14175,22 +14175,22 @@ items did not arrive or the page that shows them is not being built"
     # and not the screen - a builder writing into an element nobody draws -
     # fails here and nowhere else.
     if ! python3 "$HERE/tga_diff_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad.tga" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad_weapons.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad_weapons.tga" \
             0.0,0.0,1.0,1.0 400 0; then
         report "the weapons page draws the same picture as the objectives page, \
 so the tab changed what the client thinks it is showing and not what is on screen"
     fi
 
     if ! python3 "$HERE/tga_diff_where.py" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad_weapons.tga" \
-            "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_datapad_inv.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad_weapons.tga" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_datapad_inv.tga" \
             0.0,0.0,1.0,1.0 400 0; then
         report "the inventory page draws the same picture as the weapons page"
     fi
 fi
 
-if [ "${JKX_SMOKE_UILOC:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
     # THE LABEL CAME FROM THE FILE. Nothing else can produce these words - the
     # binary says "vsync" - so this line is the whole of "the new interface is
     # localised at all", which it was not until today.
@@ -14252,13 +14252,13 @@ label has SHRUNK, and every language that is not English is what pays for it"
         echo "  a settings row holds at least $fits characters on one line ($plain units tall); the longest English label is 14"
     fi
 fi
-if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_STRINGS:-0}" = "1" ]; then
     # Retail text, read from a .sp file and not replaced by anything.
     #
     # This is the half that a lane written around the override alone cannot see,
     # and it is the half that matters most: it is the only copy of Outcast's
     # English anyone owns.
-    require 'string JKX_TEST_FROM_SP: "this line comes from the sp file" from sp'
+    require 'string DF3_TEST_FROM_SP: "this line comes from the sp file" from sp'
 
     # THE ORDER, which is the whole mechanism of translating a game whose own
     # file format has no slot for the language.
@@ -14267,25 +14267,25 @@ if [ "${JKX_SMOKE_STRINGS:-0}" = "1" ]; then
     # a .sp entry was there to be replaced. Loading the two in the other order
     # gives the .sp text and fails on the words; deleting the .sp reader gives
     # the same words and fails on the source, which would read as "stringed".
-    require 'string JKX_TEST_OVERRIDDEN: "the str file says this" from str'
+    require 'string DF3_TEST_OVERRIDDEN: "the str file says this" from str'
 
     # A .str entry with no .sp behind it. Present so that "from str" above is a
     # statement about an override rather than about the file extension.
-    require 'string JKX_TEST_ONLY_IN_STR: "this line exists only in the str file" from stringed'
+    require 'string DF3_TEST_ONLY_IN_STR: "this line exists only in the str file" from stringed'
 
     # And a key that is in neither, because SE_GetString answers a missing entry
     # with the key itself - which prints as a perfectly good string and would
     # make every check above satisfiable by a table that is completely empty.
-    require 'string JKX_TEST_NOT_ANYWHERE: not in the table'
+    require 'string DF3_TEST_NOT_ANYWHERE: not in the table'
 fi
 
-if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
-    foff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_off.tga"
-    fsa="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_still_a.tga"
-    fsb="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_still_b.tga"
-    fra="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_run_a.tga"
-    frb="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_run_b.tga"
-    ffo="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fall_foam.tga"
+if [ "${DF3_SMOKE_WATERFALL:-0}" = "1" ]; then
+    foff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_off.tga"
+    fsa="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_still_a.tga"
+    fsb="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_still_b.tga"
+    fra="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_run_a.tga"
+    frb="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_run_b.tga"
+    ffo="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fall_foam.tga"
 
     # The map's own account first. A falling surface carries no water contents -
     # that is the whole reason it needed a word - so if the word stopped being
@@ -14293,13 +14293,13 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     # frame that looks like water because the material under it is blue.
     # Two shapes of the same claim, because there are two ways a fall is known.
     #
-    # With jkxLiquid the material says it, and the surface has no water contents
+    # With df3Liquid the material says it, and the surface has no water contents
     # at all - which is retail's textures/yavin/waterfall. Without it the
     # material is an ordinary water surface and the RENDERER says it, from the
     # normal - which is retail's textures/common/Water_Yavin2, the one on yavin1.
     # The second is why this line has a shape at all: the lane that only ran the
     # first stayed green with the geometric half deleted.
-    if [ -n "${JKX_SMOKE_FALL_SHADER:-}" ]; then
+    if [ -n "${DF3_SMOKE_FALL_SHADER:-}" ]; then
         require 'liquid surfaces: 1 water, 0 slime, 0 lava, 0 falling'
     else
         require 'liquid surfaces: 0 water, 0 slime, 0 lava, 1 falling'
@@ -14322,7 +14322,7 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         # frame - the band where the stripes are. A box over the top half of the
         # same surface would measure water against nothing and report that it had
         # stopped.
-        fall_box="${JKX_SMOKE_FALL_BOX:-0.30,0.64,0.80,0.84}"
+        fall_box="${DF3_SMOKE_FALL_BOX:-0.30,0.64,0.80,0.84}"
 
         # It is not what the old path drew. Same geometry, same camera; what
         # changed is a cvar.
@@ -14332,7 +14332,7 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
         # and at the default this comparison is blind to it: measured 70,111,152
         # against 55,85,116, which is fifteen levels in red.
         if ! python3 "$HERE/tga_diff_where.py" "$foff" "$fra" "$fall_box" 5000 200000 --threshold 12; then
-            report "with r_liquids 1 the falling surface draws what it drew with the path off, so jkxLiquid fall is reaching neither the classifier nor the shader"
+            report "with r_liquids 1 the falling surface draws what it drew with the path off, so df3Liquid fall is reaching neither the classifier nor the shader"
         fi
 
         # THE CONTROL. Field stood still, two frames thirty apart, and they have
@@ -14360,7 +14360,7 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
 
         # And it is the FALL branch drawing it, not the still one.
         #
-        # See the note beside jkx_fall_foam. With shore froth turned up to four
+        # See the note beside df3_fall_foam. With shore froth turned up to four
         # thousand the still branch has nothing in the fixture thicker than its
         # own threshold and paints the face white; the fall branch has no
         # thickness at all and does not change. So the frame with foam turned up
@@ -14390,9 +14390,9 @@ if [ "${JKX_SMOKE_WATERFALL:-0}" = "1" ]; then
     fi
 fi
 
-if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
-    loff="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_layers_off.tga"
-    lon="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_layers_on.tga"
+if [ "${DF3_SMOKE_WATERSTAGES:-0}" = "1" ]; then
+    loff="$RUN/home/$HOME_DATA_NAME/screenshots/df3_layers_off.tga"
+    lon="$RUN/home/$HOME_DATA_NAME/screenshots/df3_layers_on.tga"
 
     # The map's own account of the material, before any picture.
     #
@@ -14436,7 +14436,7 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
         # first version reached the pool's edge, picked up the floor beyond it
         # and reported 0.089 with the pool fully saturated. That reads exactly
         # like the fixture failing to saturate.
-        layer_box="${JKX_SMOKE_LAYER_BOX:-0.40,0.60,0.60,0.78}"
+        layer_box="${DF3_SMOKE_LAYER_BOX:-0.40,0.60,0.60,0.78}"
 
         if ! python3 "$HERE/tga_box_spread.py" "$loff" "$layer_box" l 20 250 --max 0.02 --light; then
             report "with r_liquids 0 the layered pool is not saturated - its third stage adds full white over everything, so a box inside it should be all 255. Either the extra stages are not being drawn at all, in which case this fixture is not testing what it says, or the box is not inside the pool"
@@ -14448,9 +14448,9 @@ if [ "${JKX_SMOKE_WATERSTAGES:-0}" = "1" ]; then
     fi
 fi
 
-if [ "${JKX_SMOKE_WATERMIRROR:-0}" = "1" ]; then
-    flatsky="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_flatsky.tga"
-    mirror="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_mirror.tga"
+if [ "${DF3_SMOKE_WATERMIRROR:-0}" = "1" ]; then
+    flatsky="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_flatsky.tga"
+    mirror="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_mirror.tga"
 
     # This room's walls are walls, not sky, so the liquid keeps the constant and
     # the only thing r_liquidSsr can change is what the march finds.
@@ -14581,9 +14581,9 @@ what a decoder with its colour components in the other order gives"
     fi
 fi
 
-if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
-    sky="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_sky.tga"
-    nosky="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_nosky.tga"
+if [ "${DF3_SMOKE_WATERSKY:-0}" = "1" ]; then
+    sky="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_sky.tga"
+    nosky="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_nosky.tga"
 
     # WHAT THE MAP FOUND, before any picture is looked at.
     #
@@ -14592,7 +14592,7 @@ if [ "${JKX_SMOKE_WATERSKY:-0}" = "1" ]; then
     # frame - it is in whether the load found a cube to reflect. The engine says
     # so, and the fixture's sky is named, so a cube gathered for the previous map
     # and left in place would fail this rather than pass it quietly.
-    require 'sky cubemap for reflections: textures/jkx/sky'
+    require 'sky cubemap for reflections: textures/df3/sky'
 
     missing=""
     for f in "$sky" "$nosky"; do
@@ -14667,13 +14667,13 @@ patches already differ, so the check above proves nothing about the reflection"
     fi
 fi
 
-if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
-    off="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_off.tga"
-    flat="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_flat.tga"
-    wave="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_wave.tga"
-    foam="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_foam.tga"
-    straight="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_straight.tga"
-    dark="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_liquid_dark.tga"
+if [ "${DF3_SMOKE_WATER:-0}" = "1" ]; then
+    off="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_off.tga"
+    flat="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_flat.tga"
+    wave="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_wave.tga"
+    foam="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_foam.tga"
+    straight="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_straight.tga"
+    dark="$RUN/home/$HOME_DATA_NAME/screenshots/df3_liquid_dark.tga"
 
     # HOW ROUGH THE SURFACE IS, PER PIXEL.
     #
@@ -14700,7 +14700,7 @@ if [ "${JKX_SMOKE_WATER:-0}" = "1" ]; then
     #
     # The floor is still doing its own job: a surface flattened to nothing
     # measures low too, and "not corrugated" and "not there" must not come back
-    # as the same answer. jkx_liquid_flat, this pool with the normal turned off,
+    # as the same answer. df3_liquid_flat, this pool with the normal turned off,
     # measures 0.307.
     # --light, and the band is the band it always was. What this measures is how
     # much the surface's LIGHT changes from one pixel to the next, which is a
@@ -14866,9 +14866,9 @@ fi
 # is not the only way to be wrong and the others are cheaper to catch here than
 # anywhere else: a prop drawn at the wrong LOD, or drawn and then re-registered
 # under a different handle, changes the count without ever being absent.
-if [ "${JKX_SMOKE_MAPENT:-0}" = "1" ]; then
-    early="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_prop_early.tga"
-    late="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_inmap.tga"
+if [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
+    early="$RUN/home/$HOME_DATA_NAME/screenshots/df3_prop_early.tga"
+    late="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
 
     if [ ! -f "$early" ] || [ ! -f "$late" ]; then
         report "the map's prop was never photographed, so nothing here was checked"
@@ -14905,7 +14905,7 @@ fi
 # The character wearing something, after being asked for a skin that does not
 # exist.
 #
-# jkx/skin_body is rgbGen const ( 0 1 0 ), so it is exactly 0,255,0 whatever the
+# df3/skin_body is rgbGen const ( 0 1 0 ), so it is exactly 0,255,0 whatever the
 # light grid is doing - which is why the fixture's skins are written that way and
 # why this can be an equality rather than a tolerance. The model beside it names
 # no shader of its own, so if the fallback to model_default.skin is not there
@@ -14914,11 +14914,11 @@ fi
 # Green anywhere in the middle of the frame is the whole assertion. Where exactly
 # a man stands in it depends on the third-person camera, and this check is about
 # what he is wearing.
-if [ "${JKX_SMOKE_SKINFALL:-0}" = "1" ]; then
-    if [ ! -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_front.tga" ]; then
+if [ "${DF3_SMOKE_SKINFALL:-0}" = "1" ]; then
+    if [ ! -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_front.tga" ]; then
         report "the character was never photographed, so nothing here was checked"
     elif ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_char_front.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_char_front.tga" \
         "$( tone 0,1,0 )@0.25,0.0,0.75,1.0"; then
         report "a skin that would not register left the model with no textures - the fallback to model_default.skin is missing"
     fi
@@ -14968,7 +14968,7 @@ fi
 # thirty-five without failing on thirty-five itself. When the tangent seam is
 # fixed this comes back to twenty and the two limits become one again.
 SEAM_MAX_STEP=20
-if [ "${JKX_SMOKE_PBR:-0}" = "1" ] || [ "${JKX_SMOKE_PHYS:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PBR:-0}" = "1" ] || [ "${DF3_SMOKE_PHYS:-0}" = "1" ]; then
     SEAM_MAX_STEP=40
 fi
 
@@ -14994,11 +14994,11 @@ else
     SEAM_CHECKS=1
 fi
 
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "${DF3_SMOKE_FOG:-0}" != "1" ] \
    && [ "$SEAM_CHECKS" = "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam.tga" \
         --dominant r --min 40 --max-step "$SEAM_MAX_STEP"; then
         report "the model's shading has a hard step across a seam its normals should have closed"
     fi
@@ -15027,11 +15027,11 @@ fi
 # changing. In light it was 96 before and 96 after. Thirty is the same bar it
 # always was, now asked in the units the question is actually about. See
 # tone.py.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ "${JKX_SMOKE_FOG:-0}" != "1" ] \
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "${DF3_SMOKE_FOG:-0}" != "1" ] \
    && [ "$SEAM_CHECKS" = "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" ]; then
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam1.tga" ]; then
     if ! python3 "$HERE/tga_max_step.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_seam1.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_seam1.tga" \
         --dominant r --min 40 --min-range-light 30; then
         report "a model drawn through the vertex buffer is not lit by its normals"
     fi
@@ -15046,7 +15046,7 @@ fi
 # the file rather than by repeating the condition that produced it, so that a
 # change to the run order cannot leave this checking a stale frame from the run
 # before it: the run directory is new every time.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_wipe.tga" ]; then
     # --light-ui, because a blend is linear in what it blends and the encode is
     # not linear at all. The wipe is drawn at the two-dimensional stage, so what
     # sits between its ramp and the file is the sRGB encode alone - and an
@@ -15062,7 +15062,7 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
     # give 57 to 73, and the same wipe quantised to two levels gives 9. A
     # hundred sits between those groups instead of inside one.
     if ! python3 "$HERE/tga_soft_edge.py" 100 --light-ui \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_wipe.tga"; then
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_wipe.tga"; then
         report "the screen wipe's edge is a step, not a ramp"
     fi
 fi
@@ -15078,14 +15078,14 @@ fi
 # ranking found. This check sat second from the top of every lane that takes
 # these frames:
 #
-#     tga_diff_where/jkx_md3_b:jkx_md3_a/count  slack 40.52  measured 66430  min 1600
+#     tga_diff_where/df3_md3_b:df3_md3_a/count  slack 40.52  measured 66430  min 1600
 #
 # Forty bound-widths, no ceiling and no --only-inside, which makes the claim
 # "something somewhere changed". Measured on the saved frames with the check
 # exactly as it stood:
 #
-#     jkx_md3_a against jkx_md3_b                        66430   passes
-#     jkx_md3_a against jkx_inmap (the same room with
+#     df3_md3_a against df3_md3_b                        66430   passes
+#     df3_md3_a against df3_inmap (the same room with
 #     NO MODEL IN IT AT ALL)                             33306   passes
 #
 # The defect it would sit through is larger than the one it was written for.
@@ -15102,7 +15102,7 @@ fi
 #     a against b       66430   = 33306 + 33124, exactly
 #
 # The silhouettes do not overlap, so "it moved" is the SUM of the two "it is
-# drawn". 33306 is also the number the comparison against jkx_inmap gave.
+# drawn". 33306 is also the number the comparison against df3_inmap gave.
 #
 # SEEN TO FAIL, two mutations, a lane run each:
 #
@@ -15115,28 +15115,28 @@ fi
 #   frame 1 photographed twice                   a-against-b goes to 0 and its
 #                                                report is the only one; both
 #                                                presence claims stand.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_none.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_none.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "the animated model is not in its first frame at all - so the \
 pair below would be comparing two pictures of an empty room"
     fi
 
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_none.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_none.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "the animated model is not in its second frame at all"
     fi
 
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_a.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_md3_b.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_a.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_md3_b.tga" \
         "0.0,0.0,1.0,1.0" 1600; then
         report "vertex animation does not move the model between its two frames"
     fi
@@ -15217,13 +15217,13 @@ fi
 # What still covers it there is the lane's own four measurements - one per
 # deform, each a colour, a spread and a centroid - which are about the thing it
 # is for.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] \
-   && [ "${JKX_SMOKE_DEFORM:-0}" != "1" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" ] \
-   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] \
+   && [ "${DF3_SMOKE_DEFORM:-0}" != "1" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_cross.tga" ] \
+   && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_nocross.tga" ]; then
     if ! python3 "$HERE/tga_diff_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nocross.tga" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_cross.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_nocross.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_cross.tga" \
         "0.47,0.47,0.53,0.53" 2800 5600 \
         --light --crop 0.35,0.30,0.65,0.70; then
         report "the crosshair is not a centred disc"
@@ -15249,14 +15249,14 @@ fi
 # and green is 0.098 * 0.38 + 0.62 = 0.66. Asserting the white rather than the
 # blend keeps the check independent of where exactly the camera stands, which is
 # the one thing about this bench that has repeatedly turned out not to be fixed.
-if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" ]; then
+if [ "${DF3_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" ]; then
     if ! python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_nofog.tga" "$( tone 255,255,255 ):2000" >/dev/null; then
-        report "the floor is not unfogged white in jkx_nofog.tga - nothing to compare against"
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_nofog.tga" "$( tone 255,255,255 ):2000" >/dev/null; then
+        report "the floor is not unfogged white in df3_nofog.tga - nothing to compare against"
     fi
     if python3 "$HERE/tga_has_colour.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$( tone 255,255,255 ):2000" >/dev/null 2>&1; then
-        report "the floor is still unfogged white in jkx_fog.tga - the fog pass did nothing"
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$( tone 255,255,255 ):2000" >/dev/null 2>&1; then
+        report "the floor is still unfogged white in df3_fog.tga - the fog pass did nothing"
     fi
 
     # Volumetric fog: the same fog, coloured by the map's light grid.
@@ -15297,7 +15297,7 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
     #
     # Measured by the session of 28.08 22:52, which had no bridge and could not
     # run the lane on the fast machine; re-run here before it was believed.
-    vol="$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fogvol.tga"
+    vol="$RUN/home/$HOME_DATA_NAME/screenshots/df3_fogvol.tga"
     left="0.02,0.60,0.16,0.98"
     right="0.84,0.60,0.98,0.98"
 
@@ -15305,7 +15305,7 @@ if [ "${JKX_SMOKE_FOG:-0}" = "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshot
         report "the fog was not photographed with the light volume on"
     else
         if ! python3 "$HERE/tga_diff_where.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$vol" \
+                "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$vol" \
                 "0.0,0.0,1.0,1.0" 20000 600000 --light; then
             report "volumetric fog changed nothing at all"
         fi
@@ -15319,7 +15319,7 @@ or the sampler bound to something that is not the volume"
         fi
 
         if ! python3 "$HERE/tga_box_delta.py" \
-                "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_fog.tga" "$left" "$right" b --light --max 31; then
+                "$RUN/home/$HOME_DATA_NAME/screenshots/df3_fog.tga" "$left" "$right" b --light --max 31; then
             report "the two sides of the frame already disagree with the light \
 volume switched OFF, so the check above is measuring the fixture rather than \
 the effect"
@@ -15347,10 +15347,10 @@ fi
 # ceiling was back - which it was not. A check that fails for a reason it does
 # not name is worse than no check. It anchors on the width and the name now,
 # which is the whole of the question it asks.
-if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ] &&
-   ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures/jkx/wide" "$RUN/run.log"; then
+if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ] &&
+   ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures/df3/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
-    grep -E "textures/jkx/wide" "$RUN/run.log" | tail -2
+    grep -E "textures/df3/wide" "$RUN/run.log" | tail -2
 fi
 
 # THE FACE IS ASKED FOR BY DOMINANCE AND NOT BY LEVEL, and the stripe still by
@@ -15370,14 +15370,14 @@ fi
 #
 # The stripe keeps its exact black: nought is nought through any curve, and it
 # is what says which way up the face is.
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
     if ! python3 "$HERE/tga_dominant.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" \
         --box 0.3,0.2,0.7,0.8 --min-share 0.6 --centre 0.3,0.2,0.7,0.8; then
         report "the sky face is not drawn, or not where it should be"
     fi
     if ! python3 "$HERE/tga_colour_where.py" \
-        "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" \
+        "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" \
         "0,0,0@0.0,0.3,1.0,0.7"; then
         report "the sky is not the way up it should be"
     fi
@@ -15416,10 +15416,10 @@ sky_view() {
     fi
 }
 
-if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ]; then
-    sky_view jkx_sky_rt "+X (rt)"
-    sky_view jkx_sky_lf "-X (lf)"
-    sky_view jkx_sky_ft "-Y (ft)"
+if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
+    sky_view df3_sky_rt "+X (rt)"
+    sky_view df3_sky_lf "-X (lf)"
+    sky_view df3_sky_ft "-Y (ft)"
 
     # AND THE FOUR ARE FOUR, which is the half that says which face is which.
     #
@@ -15430,7 +15430,7 @@ if [ "${JKX_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
     # looks like. Compared against each other rather than against a level, so
     # this survives a tone curve, a colour space, and the next one.
     sky_faces=""
-    for face in jkx_sky jkx_sky_rt jkx_sky_lf jkx_sky_ft; do
+    for face in df3_sky df3_sky_rt df3_sky_lf df3_sky_ft; do
         shot="$RUN/home/$HOME_DATA_NAME/screenshots/$face.tga"
         [ -f "$shot" ] || continue
         sky_faces="$sky_faces
@@ -15469,19 +15469,19 @@ fi
 # for the usual reason - a bound in one direction is satisfied by anything large
 # enough, including a term that has stopped being directional and started being
 # a flat add.
-if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SUN:-0}" = "1" ]; then
     SUNSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
     SUNBOX=0.42,0.34,0.57,0.66
 
     for yaw in 90 270; do
-        if [ ! -f "$SUNSHOT/jkx_sun_0_$yaw.tga" ] || [ ! -f "$SUNSHOT/jkx_sun_1_$yaw.tga" ]; then
+        if [ ! -f "$SUNSHOT/df3_sun_0_$yaw.tga" ] || [ ! -f "$SUNSHOT/df3_sun_1_$yaw.tga" ]; then
             report "the sun pair at yaw $yaw was not photographed"
         fi
     done
 
-    if [ -f "$SUNSHOT/jkx_sun_1_90.tga" ] && [ -f "$SUNSHOT/jkx_sun_0_90.tga" ]; then
+    if [ -f "$SUNSHOT/df3_sun_1_90.tga" ] && [ -f "$SUNSHOT/df3_sun_0_90.tga" ]; then
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sun_1_90.tga" "$SUNSHOT/jkx_sun_0_90.tga" \
+                "$SUNSHOT/df3_sun_1_90.tga" "$SUNSHOT/df3_sun_0_90.tga" \
                 "$SUNBOX" l --min 18 --max 34 --light; then
             report "the map's sun does not reach a model from the side it shines on, or reaches it by an amount its q3map_sun line does not say"
         fi
@@ -15507,14 +15507,14 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     SUNW_SKY=0.05,0.15,0.95,0.50
 
     for f in 0 1 4; do
-        [ -f "$SUNSHOT/jkx_sunworld_$f.tga" ] \
+        [ -f "$SUNSHOT/df3_sunworld_$f.tga" ] \
             || report "the sun on the world was not photographed at r_sunLightWorld $f"
     done
 
-    if [ -f "$SUNSHOT/jkx_sunworld_1.tga" ] && [ -f "$SUNSHOT/jkx_sunworld_0.tga" ]; then
+    if [ -f "$SUNSHOT/df3_sunworld_1.tga" ] && [ -f "$SUNSHOT/df3_sunworld_0.tga" ]; then
         # ONE: it reaches the floor at all. Measured 14.18.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunworld_1.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                "$SUNSHOT/df3_sunworld_1.tga" "$SUNSHOT/df3_sunworld_0.tga" \
                 "$SUNW_FLOOR" l --min 8 --max 22 --light; then
             report "the map's sun does not light a world surface, or lights it by an amount its q3map_sun line does not say"
         fi
@@ -15529,7 +15529,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         for pair in "r:14:21" "g:11:17" "b:8:13"; do
             ch=${pair%%:*}; rest=${pair#*:}
             if ! python3 "$HERE/tga_mean_delta.py" \
-                    "$SUNSHOT/jkx_sunworld_1.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                    "$SUNSHOT/df3_sunworld_1.tga" "$SUNSHOT/df3_sunworld_0.tga" \
                     "$SUNW_FLOOR" "$ch" --min "${rest%%:*}" --max "${rest#*:}" --light; then
                 report "the sun's $ch on the world is not the proportion the map's q3map_sun line asks for"
             fi
@@ -15543,13 +15543,13 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # exposure that shifted, an ambient added to everything, a tone curve
         # rebuilt - lands here and nowhere else does it show up as itself.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunworld_1.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                "$SUNSHOT/df3_sunworld_1.tga" "$SUNSHOT/df3_sunworld_0.tga" \
                 "$SUNW_SKY" l --min -0.6 --max 0.6 --light; then
             report "r_sunLightWorld changed the part of the frame no directional light from that sun can reach, so what it added is not a direction"
         fi
     fi
 
-    if [ -f "$SUNSHOT/jkx_sunworld_4.tga" ] && [ -f "$SUNSHOT/jkx_sunworld_0.tga" ]; then
+    if [ -f "$SUNSHOT/df3_sunworld_4.tga" ] && [ -f "$SUNSHOT/df3_sunworld_0.tga" ]; then
         # FOUR: FOUR TIMES THE CVAR IS FOUR TIMES THE LIGHT.
         #
         # 14.18 at one and 56.00 at four, in light units: 3.95x, and the bar
@@ -15557,7 +15557,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # surface or a term that ran once and cached would all sit at claim one
         # and miss this.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunworld_4.tga" "$SUNSHOT/jkx_sunworld_0.tga" \
+                "$SUNSHOT/df3_sunworld_4.tga" "$SUNSHOT/df3_sunworld_0.tga" \
                 "$SUNW_FLOOR" l --min 40 --max 76 --light; then
             report "the sun on the world does not scale with r_sunLightWorld the way a multiplier has to"
         fi
@@ -15573,7 +15573,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     # neighbour.
     SUNATLAS_BOX=0.0,0.0,0.16875,0.2
 
-    if [ -f "$SUNSHOT/jkx_sunatlas.tga" ]; then
+    if [ -f "$SUNSHOT/df3_sunatlas.tga" ]; then
         # ONE: something is in the near cascade. A floor, four walls and a
         # canopy, seen from a volume a few hundred units across, cover a
         # measurable part of a tile - 14.9% - and the ceiling on the bound is
@@ -15584,7 +15584,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # honest reason this number moved: most of what used to fill this tile
         # was the sky brush, which does not stop light and had no business
         # being in a shadow map. See R_AddShadowSurf.
-        if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
+        if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/df3_sunatlas.tga" \
                 "$SUNATLAS_BOX" 3,2 --tile 0 --min 8 --max 96; then
             report "the sun's nearest cascade has nothing in it, or it has everything"
         fi
@@ -15597,7 +15597,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # the wrong place and, at the far end, in the NEXT LIGHT'S block, where
         # it would be sampled as that light's shadow.
         for t in 4 5; do
-            if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
+            if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/df3_sunatlas.tga" \
                     "$SUNATLAS_BOX" 3,2 --tile "$t" --max 0.5; then
                 report "something was drawn into tile $t of the sun's block, which holds four cascades and not six"
             fi
@@ -15617,7 +15617,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # "does not go up" accepts and which is exactly the defect this claim
         # exists to catch. 1.6x has room under the three real ratios and no room
         # at all for equality.
-        if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/jkx_sunatlas.tga" \
+        if ! python3 "$HERE/tga_atlas_coverage.py" "$SUNSHOT/df3_sunatlas.tga" \
                 "$SUNATLAS_BOX" 3,2 --decreasing 0,1,2,3 --factor 1.6; then
             report "the sun's cascades do not shrink towards the eye, so they are four volumes of one size rather than four slices of the view"
         fi
@@ -15625,7 +15625,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         report "the sun's shadow atlas was not photographed"
     fi
 
-    if [ -f "$SUNSHOT/jkx_sunatlas.tga" ] && [ -f "$SUNSHOT/jkx_sunatlas_off.tga" ]; then
+    if [ -f "$SUNSHOT/df3_sunatlas.tga" ] && [ -f "$SUNSHOT/df3_sunatlas_off.tga" ]; then
         # FOUR: WITH NO SUN THERE IS NO BLOCK TO SHOW, and that is a different
         # picture from an empty one.
         #
@@ -15636,8 +15636,8 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # because nothing else in this fixture is pure blue - and if anything
         # ever is, this is the check that will say so rather than quietly
         # passing.
-        on=$( python3 "$HERE/tga_count_colour.py" "$SUNSHOT/jkx_sunatlas.tga" 0,0,255 )
-        off=$( python3 "$HERE/tga_count_colour.py" "$SUNSHOT/jkx_sunatlas_off.tga" 0,0,255 )
+        on=$( python3 "$HERE/tga_count_colour.py" "$SUNSHOT/df3_sunatlas.tga" 0,0,255 )
+        off=$( python3 "$HERE/tga_count_colour.py" "$SUNSHOT/df3_sunatlas_off.tga" 0,0,255 )
 
         echo "  the sun's block: $on clear texel(s) with the sun, $off without"
 
@@ -15665,13 +15665,13 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     #
     # A colour check alone could not say this - the same face is in both frames
     # and is the same colour in both. What moves is where it is.
-    if [ -f "$SUNSHOT/jkx_sunlevel.tga" ] && [ -f "$SUNSHOT/jkx_sunup.tga" ]; then
-        if ! python3 "$HERE/tga_dominant.py" "$SUNSHOT/jkx_sunlevel.tga" \
+    if [ -f "$SUNSHOT/df3_sunlevel.tga" ] && [ -f "$SUNSHOT/df3_sunup.tga" ]; then
+        if ! python3 "$HERE/tga_dominant.py" "$SUNSHOT/df3_sunlevel.tga" \
                 --min-share 0.35 --centre 0.0,0.0,1.0,0.45; then
             report "level with the horizon the sky is not above the middle of the frame, so this pair is not measuring what it says"
         fi
 
-        if ! python3 "$HERE/tga_dominant.py" "$SUNSHOT/jkx_sunup.tga" \
+        if ! python3 "$HERE/tga_dominant.py" "$SUNSHOT/df3_sunup.tga" \
                 --min-share 0.25 --centre 0.0,0.60,1.0,1.0; then
             report "setviewpos was given a pitch and the sky did not move down the frame, so the camera did not look up"
         fi
@@ -15681,7 +15681,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # renderer that ignored the pitch and a fixture whose sky happened to
         # straddle the middle.
         if ! python3 "$HERE/tga_diff_where.py" \
-                "$SUNSHOT/jkx_sunlevel.tga" "$SUNSHOT/jkx_sunup.tga" \
+                "$SUNSHOT/df3_sunlevel.tga" "$SUNSHOT/df3_sunup.tga" \
                 0.0,0.0,1.0,1.0 400000 --threshold 20; then
             report "the frame taken with a pitch is nearly the frame taken without one"
         fi
@@ -15698,18 +15698,18 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
     SUNSHADE_OUT=0.55,0.76,0.80,0.92
 
     for f in off on nosun; do
-        [ -f "$SUNSHOT/jkx_sunshade_$f.tga" ] \
+        [ -f "$SUNSHOT/df3_sunshade_$f.tga" ] \
             || report "the sun's shadow was not photographed with the map $f"
     done
 
-    if [ -f "$SUNSHOT/jkx_sunshade_off.tga" ] && [ -f "$SUNSHOT/jkx_sunshade_on.tga" ] \
-        && [ -f "$SUNSHOT/jkx_sunshade_nosun.tga" ]
+    if [ -f "$SUNSHOT/df3_sunshade_off.tga" ] && [ -f "$SUNSHOT/df3_sunshade_on.tga" ] \
+        && [ -f "$SUNSHOT/df3_sunshade_nosun.tga" ]
     then
         # ONE: under the canopy, filling the atlas darkens the floor. Measured
         # 14.65 - which is the sun's whole contribution there, and claim two is
         # what says so.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunshade_off.tga" "$SUNSHOT/jkx_sunshade_on.tga" \
+                "$SUNSHOT/df3_sunshade_off.tga" "$SUNSHOT/df3_sunshade_on.tga" \
                 "$SUNSHADE_IN" l --min 9 --max 21 --light; then
             report "the sun casts no shadow under the one thing in this map that is between it and the floor, or casts one of the wrong depth"
         fi
@@ -15721,7 +15721,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # also took away the ambient, or the lightmap, or scaled the whole
         # surface would pass claim one and fail this.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunshade_on.tga" "$SUNSHOT/jkx_sunshade_nosun.tga" \
+                "$SUNSHOT/df3_sunshade_on.tga" "$SUNSHOT/df3_sunshade_nosun.tga" \
                 "$SUNSHADE_IN" l --min -0.6 --max 0.6 --light; then
             report "in the sun's shadow the floor is not the same as it is with no sun at all, so what the shadow removed is not the sun"
         fi
@@ -15729,7 +15729,7 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # THREE: AND IT IS A SHADOW AND NOT A DIMMER. Floor the canopy cannot
         # reach does not move at all when the atlas is filled: 0.00.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunshade_off.tga" "$SUNSHOT/jkx_sunshade_on.tga" \
+                "$SUNSHOT/df3_sunshade_off.tga" "$SUNSHOT/df3_sunshade_on.tga" \
                 "$SUNSHADE_OUT" l --min -0.6 --max 0.6 --light; then
             report "the sun's shadow darkens floor that nothing is standing over, so it is a dimmer rather than a shadow"
         fi
@@ -15739,15 +15739,15 @@ if [ "${JKX_SMOKE_SUN:-0}" = "1" ]; then
         # reached. Without it, a box aimed at a wall would satisfy claim three
         # perfectly.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sunshade_off.tga" "$SUNSHOT/jkx_sunshade_nosun.tga" \
+                "$SUNSHOT/df3_sunshade_off.tga" "$SUNSHOT/df3_sunshade_nosun.tga" \
                 "$SUNSHADE_OUT" l --min 8 --max 18 --light; then
             report "the box that is meant to show the shadow sparing lit floor is not lit by the sun at all"
         fi
     fi
 
-    if [ -f "$SUNSHOT/jkx_sun_1_270.tga" ] && [ -f "$SUNSHOT/jkx_sun_0_270.tga" ]; then
+    if [ -f "$SUNSHOT/df3_sun_1_270.tga" ] && [ -f "$SUNSHOT/df3_sun_0_270.tga" ]; then
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$SUNSHOT/jkx_sun_1_270.tga" "$SUNSHOT/jkx_sun_0_270.tga" \
+                "$SUNSHOT/df3_sun_1_270.tga" "$SUNSHOT/df3_sun_0_270.tga" \
                 "$SUNBOX" l --min 0.4 --max 6 --light; then
             report "the sun lights the far side of the model as much as the near side, so what was added is an ambient and not a direction"
         fi
@@ -15779,22 +15779,22 @@ fi
 # moves there too then r_fastsky is doing something to the floor and the pair
 # below is measuring that. It does not - the two fixed shots agree - and that is
 # what makes the second pair a measurement of the eye.
-if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ]; then
     TSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
     TBOX=0.10,0.85,0.90,0.99
 
-    if [ ! -f "$TSHOT/jkx_tone_scene_lit.tga" ] || [ ! -f "$TSHOT/jkx_tone_scene_dark.tga" ] \
-            || [ ! -f "$TSHOT/jkx_tone_fixed_lit.tga" ] || [ ! -f "$TSHOT/jkx_tone_fixed_dark.tga" ]; then
+    if [ ! -f "$TSHOT/df3_tone_scene_lit.tga" ] || [ ! -f "$TSHOT/df3_tone_scene_dark.tga" ] \
+            || [ ! -f "$TSHOT/df3_tone_fixed_lit.tga" ] || [ ! -f "$TSHOT/df3_tone_fixed_dark.tga" ]; then
         report "the auto-exposure pairs were not photographed"
     else
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$TSHOT/jkx_tone_fixed_dark.tga" "$TSHOT/jkx_tone_fixed_lit.tga" \
+                "$TSHOT/df3_tone_fixed_dark.tga" "$TSHOT/df3_tone_fixed_lit.tga" \
                 "$TBOX" l --min -2 --max 2 --light; then
             report "with the exposure held fixed, skipping the sky changed the floor - so the pair below is not measuring the eye"
         fi
 
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$TSHOT/jkx_tone_scene_dark.tga" "$TSHOT/jkx_tone_scene_lit.tga" \
+                "$TSHOT/df3_tone_scene_dark.tga" "$TSHOT/df3_tone_scene_lit.tga" \
                 "$TBOX" l --min 9 --max 21 --light; then
             report "the exposure did not follow the scene: the same floor is the same brightness whether the frame around it is dark or bright"
         fi
@@ -15802,8 +15802,8 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
 
     # AND THE BLOCK PUT EVERYTHING BACK, which nothing used to ask.
     #
-    # jkx_inmap is taken before this lane's config runs, from the same place;
-    # jkx_tone_restored is the last thing the config does. If the block has left
+    # df3_inmap is taken before this lane's config runs, from the same place;
+    # df3_tone_restored is the last thing the config does. If the block has left
     # the renderer as it found it the two are the same picture, at a threshold
     # of one.
     #
@@ -15811,11 +15811,11 @@ if [ "${JKX_SMOKE_TONEMAP:-0}" = "1" ]; then
     # describes above: with `set r_toneMap 0` in place of the reset, 905116 of
     # 921600 pixels differ - 98.2 per cent of the frame - and every shared check
     # after the block went on measuring that frame and passing.
-    if [ ! -f "$TSHOT/jkx_tone_restored.tga" ] || [ ! -f "$TSHOT/jkx_inmap.tga" ]; then
+    if [ ! -f "$TSHOT/df3_tone_restored.tga" ] || [ ! -f "$TSHOT/df3_inmap.tga" ]; then
         report "the tone lane's restore frame was not photographed, so nothing \
 says the block put the renderer back"
     elif ! python3 "$HERE/tga_diff_where.py" \
-            "$TSHOT/jkx_tone_restored.tga" "$TSHOT/jkx_inmap.tga" \
+            "$TSHOT/df3_tone_restored.tga" "$TSHOT/df3_inmap.tga" \
             0,0,1,1 --same --threshold 1; then
         report "the tone lane did not leave the renderer as it found it, so \
 every shared check in this file that runs after its config is measuring a \
@@ -15858,36 +15858,36 @@ fi
 #
 # So it measures a testmodel, which is in the frame for four shots and gone
 # again.
-if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_MINLIGHT:-0}" = "1" ]; then
     MINSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
     MINBOX=0.42,0.34,0.57,0.66
 
-    if [ ! -f "$MINSHOT/jkx_minlight_32.tga" ] || [ ! -f "$MINSHOT/jkx_minlight_0.tga" ] \
-            || [ ! -f "$MINSHOT/jkx_minlight_255.tga" ] \
-            || [ ! -f "$MINSHOT/jkx_minlight_lit.tga" ]; then
+    if [ ! -f "$MINSHOT/df3_minlight_32.tga" ] || [ ! -f "$MINSHOT/df3_minlight_0.tga" ] \
+            || [ ! -f "$MINSHOT/df3_minlight_255.tga" ] \
+            || [ ! -f "$MINSHOT/df3_minlight_lit.tga" ]; then
         report "the minimum-light frames were not all photographed"
     else
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$MINSHOT/jkx_minlight_32.tga" "$MINSHOT/jkx_minlight_0.tga" \
+                "$MINSHOT/df3_minlight_32.tga" "$MINSHOT/df3_minlight_0.tga" \
                 "$MINBOX" l --min 12 --max 26 --light; then
             report "r_entityMinLight 32 does not light the model where the map gives it nothing, or lights it by an amount id Tech 3's constant would not"
         fi
 
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$MINSHOT/jkx_minlight_255.tga" "$MINSHOT/jkx_minlight_0.tga" \
+                "$MINSHOT/df3_minlight_255.tga" "$MINSHOT/df3_minlight_0.tga" \
                 "$MINBOX" l --min 100 --light; then
             report "r_entityMinLight 255 is not far brighter than 0 - the setting is being read as a switch rather than as an amount"
         fi
 
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$MINSHOT/jkx_minlight_255.tga" "$MINSHOT/jkx_minlight_32.tga" \
+                "$MINSHOT/df3_minlight_255.tga" "$MINSHOT/df3_minlight_32.tga" \
                 "$MINBOX" l --min 90 --light; then
             report "255 and 32 light the model by the same amount, so the number is not reaching the light"
         fi
 
         # THE CONTROL, WHICH WAS PHOTOGRAPHED FOR MONTHS AND NEVER READ.
         #
-        # jkx_minlight_lit is the fourth shot: the same model, the same
+        # df3_minlight_lit is the fourth shot: the same model, the same
         # r_entityMinLight 255, and the map's light PUT BACK. The comment beside
         # the screenshot in the cfg has called it the control of this lane since
         # the day it was written - "if this frame is the same as the three above
@@ -15920,7 +15920,7 @@ if [ "${JKX_SMOKE_MINLIGHT:-0}" = "1" ]; then
         #
         # The bound of 6 stands between the mutation's 0.00 and the run's 13.05.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$MINSHOT/jkx_minlight_lit.tga" "$MINSHOT/jkx_minlight_255.tga" \
+                "$MINSHOT/df3_minlight_lit.tga" "$MINSHOT/df3_minlight_255.tga" \
                 "$MINBOX" l --min 6 --light; then
             report "the map's light makes no difference to the model, so r_ambientScale 0 and r_directedScale 0 were not what darkened it - the three pairs above are measuring minimum light on top of map light"
         fi
@@ -15940,7 +15940,7 @@ fi
 # already makes, but "past the break the grid carries a hue and nothing else".
 #
 # MEASURED, and the control is the other fixture rather than a mutation of the
-# check. JKX_SMOKE_GRIDHOT_FIXTURE picks which grid the room is built with:
+# check. DF3_SMOKE_GRIDHOT_FIXTURE picks which grid the room is built with:
 #
 #   --gridhot     high 51.02   low 51.02   apart by -0.00   green
 #   --gridsplit   high 19.49   low 52.11   apart by -32.62  RED, both checks
@@ -15961,19 +15961,19 @@ fi
 # day PBR-35 gives the grid somewhere with range to multiply into - a float
 # path, or the shader - the two halves will separate and this will fail. The
 # right response then is to swap the bound, not to widen it.
-if [ "${JKX_SMOKE_GRIDHOT:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
     GRIDSHOT="$RUN/home/$HOME_DATA_NAME/screenshots"
     GRIDBOX=0.42,0.34,0.57,0.66
 
-    if [ ! -f "$GRIDSHOT/jkx_gridhot_low.tga" ] \
-            || [ ! -f "$GRIDSHOT/jkx_gridhot_high.tga" ]; then
+    if [ ! -f "$GRIDSHOT/df3_gridhot_low.tga" ] \
+            || [ ! -f "$GRIDSHOT/df3_gridhot_high.tga" ]; then
         report "the two halves of the split grid were not both photographed"
     else
         # THE BOUND IS TWO-SIDED, because "the same" is the claim and a
         # one-sided bound is satisfied by any large enough difference in the
         # other direction.
         if ! python3 "$HERE/tga_mean_delta.py" \
-                "$GRIDSHOT/jkx_gridhot_high.tga" "$GRIDSHOT/jkx_gridhot_low.tga" \
+                "$GRIDSHOT/df3_gridhot_high.tga" "$GRIDSHOT/df3_gridhot_low.tga" \
                 "$GRIDBOX" l --min -1 --max 1 --light; then
             report "the two halves of the hot light grid light the model \
 differently, and after R_ColorShiftLightingBytes they cannot: both records \
@@ -16025,8 +16025,8 @@ name neither"
     fi
 fi
 
-if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
-    require 'Wrote screenshots/jkx_loaded.tga'
+if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
+    require 'Wrote screenshots/df3_loaded.tga'
 
     # The save has to have been written, and written with something in it. An
     # empty or missing file would still let the load print nothing and carry on,
@@ -16055,33 +16055,33 @@ if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
         forbid 'RmlUi: save thumbnail: shown'
     fi
 
-    SAVE="$RUN/home/$HOME_DATA_NAME/saves/jkx_save.sav"
+    SAVE="$RUN/home/$HOME_DATA_NAME/saves/df3_save.sav"
     if [ ! -s "$SAVE" ]; then
         report "no savegame was written to $SAVE"
     elif [ "$(stat -c %s "$SAVE")" -lt 4096 ]; then
         report "the savegame is $(stat -c %s "$SAVE") bytes, too small to hold a level"
     fi
-elif [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
-    require 'Server: jkx_room2'
+elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
+    require 'Server: df3_room2'
 fi
 # A world view with a head-up display over it has hundreds of distinct colours;
 # two would mean the renderer presented the clear colour and cgame drew nothing,
 # which is what every failure on this path has looked like.
 #
-# On a retail map the shot is jkx_wiped, which is the same statement about the
+# On a retail map the shot is df3_wiped, which is the same statement about the
 # same thing: that run never loads the fixture's second room, so there is no
-# jkx_inmap to count colours in.
-if [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
-    SHOTS+=( "jkx_inmap 20" )
+# df3_inmap to count colours in.
+if [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
+    SHOTS+=( "df3_inmap 20" )
 else
-    SHOTS+=( "jkx_wiped 20" )
+    SHOTS+=( "df3_wiped 20" )
 fi
 # The colour check is Jedi Academy's. JK2's cgame draws its head-up display
 # itself out of gfx/hud/* rather than through the two menus this fixture
 # provides, so those two fills are not in its frame and their absence says
 # nothing.
-if [ "$GAME_ID" = "ja" ] && [ -z "${JKX_SMOKE_CDPATH:-}" ]; then
-    HUD_SHOTS=( jkx_inmap )
+if [ "$GAME_ID" = "ja" ] && [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
+    HUD_SHOTS=( df3_inmap )
 fi
 
 # THE PLAYER'S BLADE IS THE COLOUR THE SETTING NAMES.
@@ -16104,16 +16104,16 @@ if [ "$GAME_ID" = "jo" ]; then
     # to do nothing until a level ended, which is a setting people set twice.
     require 'saber: the blade turned green (3)'
 fi
-if [ "${JKX_SMOKE_SAVELOAD:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # The frame after a savegame load. The threshold is 40 rather than the 100
     # the in-map frame gets, and that gap is a recorded defect rather than
     # slack: a loaded game draws 51 distinct colours where the same scene
     # reached by walking in draws 242, and a second map load loses none of them.
     # Backlog section 21. Raise this to 100 when that is fixed; it sits here so
     # that a blank frame or a crash still fails.
-    SHOTS+=( "jkx_loaded 20" )
+    SHOTS+=( "df3_loaded 20" )
     if [ "$GAME_ID" = "ja" ]; then
-        HUD_SHOTS+=( jkx_loaded )
+        HUD_SHOTS+=( df3_loaded )
     fi
 fi
 
@@ -16121,11 +16121,11 @@ fi
 # it earlier - which it would if the existence check moved - the run would go on
 # passing while checking nothing, because nothing would have cleared the hunk.
 #
-# Except when JKX_SMOKE_MAP has replaced the map the run loads: the truncated
+# Except when DF3_SMOKE_MAP has replaced the map the run loads: the truncated
 # map is part of the fixture's own second-map sequence, and a run pointed at a
 # different map never reaches it. Not a failure, just a check that does not
 # apply - the same way the picture assertions step aside.
-if [ -z "${JKX_SMOKE_MAP:-}" ] &&
+if [ -z "${DF3_SMOKE_MAP:-}" ] &&
    ! grep -q -- 'shorter than a BSP header' "$RUN/run.log"; then
     report "the deliberately broken map was not loaded and rejected, so the hunk was never cleared"
 fi
@@ -16179,8 +16179,8 @@ if [ "$VALIDATION" = "1" ]; then
         # where the layer never attached printed the same thing: nothing.
         echo "  (validation layer on, no complaints)"
     fi
-elif [ "${JKX_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
-    echo "  (validation switched off by JKX_SMOKE_NO_VALIDATION)"
+elif [ "${DF3_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
+    echo "  (validation switched off by DF3_SMOKE_NO_VALIDATION)"
 else
     echo "  (no validation layer installed, Vulkan usage not checked)"
 fi
@@ -16195,7 +16195,7 @@ fi
 # written, which on this software rasteriser is a segfault inside the JIT
 # several frames after anything to do with fonts.
 for pair in "${SHOTS[@]}"; do
-    [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] && break
+    [ "${DF3_SMOKE_PLAIN:-0}" = "1" ] && break
     set -- $pair
     name="$1"
     want="$2"
@@ -16206,9 +16206,9 @@ for pair in "${SHOTS[@]}"; do
         if ! python3 "$HERE/tga_is_a_picture.py" "$SHOT" "$want"; then
             report "$name.tga did not draw what it should have"
         fi
-        if [ -n "${JKX_SMOKE_KEEP_SHOT:-}" ]; then
-            cp "$SHOT" "${JKX_SMOKE_KEEP_SHOT%.tga}_$name.tga"
-            echo "  screenshot: ${JKX_SMOKE_KEEP_SHOT%.tga}_$name.tga"
+        if [ -n "${DF3_SMOKE_KEEP_SHOT:-}" ]; then
+            cp "$SHOT" "${DF3_SMOKE_KEEP_SHOT%.tga}_$name.tga"
+            echo "  screenshot: ${DF3_SMOKE_KEEP_SHOT%.tga}_$name.tga"
         fi
     else
         report "no $name.tga was written"
@@ -16217,7 +16217,7 @@ done
 
 # The one check a plain run still owes.
 #
-# JKX_SMOKE_PLAIN turns off the sky, the interface, the third-person camera and
+# DF3_SMOKE_PLAIN turns off the sky, the interface, the third-person camera and
 # the view bob, which is what makes two runs comparable pixel for pixel. It also
 # steps around every loop above, and until this block there was nothing left in
 # the run that looked at a scene frame at all. A plain run could therefore write
@@ -16228,8 +16228,8 @@ done
 # need tuning: a scene frame that drew has a floor and a wall in it, and one
 # that did not is a single flat colour. Two is enough to tell them apart, and
 # two is all this claims to check.
-if [ "${JKX_SMOKE_PLAIN:-0}" = "1" ]; then
-    for name in jkx_smoke jkx_wiped jkx_inmap; do
+if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
+    for name in df3_smoke df3_wiped df3_inmap; do
         SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
         [ -f "$SHOT" ] || continue
         if ! python3 "$HERE/tga_is_a_picture.py" "$SHOT" 2 >/dev/null; then
@@ -16266,7 +16266,7 @@ fi
 # against. The check follows the pipeline here rather than asserting an opinion
 # about it; the opinion has its own backlog row.
 for name in "${HUD_SHOTS[@]}"; do
-    [ "${JKX_SMOKE_PLAIN:-0}" = "1" ] && break
+    [ "${DF3_SMOKE_PLAIN:-0}" = "1" ] && break
     SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
     if [ -f "$SHOT" ]; then
         if ! python3 "$HERE/tga_has_colour.py" "$SHOT" \
@@ -16313,7 +16313,7 @@ done
 # and must not be: it is measured through force jump, which keeps assigning the
 # vertical velocity for as long as the key is held, and the key is held for a
 # number of frames rather than milliseconds. See stage_move in tools/ci/local.sh.
-if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_MOVE:-0}" = "1" ]; then
     MOVE_STATS="$(awk '/movetrace /{
             ground = ""
             for ( i = 1; i <= NF; i++ ) {
@@ -16352,8 +16352,8 @@ if [ "${JKX_SMOKE_MOVE:-0}" = "1" ]; then
         MOVE_FALLMS="$6"; MOVE_FALLSTEPS="$7"; MOVE_IMPACT="$8"; MOVE_REST="$9"
         echo "  fall $MOVE_FALLMS ms over $MOVE_FALLSTEPS step(s), impact $MOVE_IMPACT, rest z=$MOVE_REST"
         echo "  jump apex z=$MOVE_APEX, step $MOVE_LO-$MOVE_HI ms, mean $MOVE_MEAN, $MOVE_SAMPLES frame(s)"
-        if [ -n "${JKX_SMOKE_MOVE_OUT:-}" ]; then
-            printf '%s\n' "$MOVE_STATS" > "$JKX_SMOKE_MOVE_OUT"
+        if [ -n "${DF3_SMOKE_MOVE_OUT:-}" ]; then
+            printf '%s\n' "$MOVE_STATS" > "$DF3_SMOKE_MOVE_OUT"
         fi
         if [ "$MOVE_SAMPLES" -lt 30 ]; then
             report "the movement lane got only $MOVE_SAMPLES server frame(s)"

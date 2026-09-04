@@ -3,7 +3,7 @@
 Copyright (C) 2000 - 2013, Raven Software, Inc.
 Copyright (C) 2001 - 2013, Activision, Inc.
 Copyright (C) 2013 - 2015, OpenJK contributors
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
 This file is part of the OpenJK source code.
 

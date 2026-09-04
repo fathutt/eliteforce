@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -98,11 +98,11 @@ int			FS_Read( void *buffer, int len, fileHandle_t f );
 long		FS_ReadFile( const char *qpath, void **buffer );
 
 // LOAD-15: the same read, split so that the inflate can leave this thread. See
-// code/api/jkx_file_loc.h - the struct is there because both sides of this
+// code/api/df3_file_loc.h - the struct is there because both sides of this
 // interface have to agree on it.
 qboolean	FS_LocateSupported( void );
-qboolean	FS_LocateFile( const char *qpath, jkxFileLoc_t *loc );
-int			FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len );
+qboolean	FS_LocateFile( const char *qpath, df3FileLoc_t *loc );
+int			FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len );
 void		FS_FetchThreadRelease( void );
 void		FS_FCloseFile( fileHandle_t f );
 long		FS_FOpenFileRead( const char *qpath, fileHandle_t *file, qboolean uniqueFILE );

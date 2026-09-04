@@ -385,7 +385,7 @@ static void SV_Status_f( void ) {
 	Com_Printf( "score   : %i\n", cl->gentity->client->persistant[PERS_SCORE] );
 	Com_Printf( "version : %s %s %i\n", STATUS_OS, JK_VERSION, PROTOCOL_VERSION );
 	Com_Printf( "game    : %s %s\n",
-		Com_IsOutcast() ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY, FS_GetCurrentGameDir() );
+		Com_IsOutcast() ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY, FS_GetCurrentGameDir() );
 	Com_Printf( "map     : %s at %s\n", sv_mapname->string, ivtos( cl->gentity->client->origin ) );
 }
 

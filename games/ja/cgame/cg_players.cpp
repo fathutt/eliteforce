@@ -4935,7 +4935,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 				// No image is involved: the renderer's refraction path hands
 				// the stage the frame it captured instead of the material's
 				// texture, so the material only carries the blend and this
-				// colour. See assets/materials/jkx_effects.shader.
+				// colour. See assets/materials/df3_effects.shader.
 				//
 				// RF_ALPHA_FADE alongside RF_DISTORTION because that is the
 				// pair the other refracting effect in this file already uses -

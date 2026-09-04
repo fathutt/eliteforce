@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -16,7 +16,7 @@ Foundation.
 //
 // This file used to hold something else as well - twenty-five stubs, one per
 // single-player feature this renderer did not have, each warning once and
-// returning something harmless. `grep -c JKX_UNPORTED` counted them, and the
+// returning something harmless. `grep -c DF3_UNPORTED` counted them, and the
 // count is now zero: the screen wipe, the goggles, the scissor, the save-game
 // thumbnail, the scripted fog, the model bounds and the Ghoul2 index API are
 // all real, and the refraction knobs point at the refraction pass. What is left

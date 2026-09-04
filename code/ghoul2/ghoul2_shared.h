@@ -64,7 +64,7 @@ surfaceInfo_t():
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(offFlags);
 		saved_game.write<int32_t>(surface);
@@ -75,7 +75,7 @@ surfaceInfo_t():
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(offFlags);
 		saved_game.read<int32_t>(surface);
@@ -218,7 +218,7 @@ boneInfo_t():
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(boneNumber);
 		saved_game.write<>(matrix);
@@ -294,7 +294,7 @@ if ( !Com_IsOutcast() ) {
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(boneNumber);
 		saved_game.read<>(matrix);
@@ -391,7 +391,7 @@ struct boltInfo_t{
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(boneNumber);
 		saved_game.write<int32_t>(surfaceNumber);
@@ -400,7 +400,7 @@ struct boltInfo_t{
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(boneNumber);
 		saved_game.read<int32_t>(surfaceNumber);
@@ -525,7 +525,7 @@ public:
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(mModelindex);
 
@@ -553,7 +553,7 @@ if ( !Com_IsOutcast() ) {
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(mModelindex);
 
@@ -595,7 +595,7 @@ public:
 
 #ifdef RENDERER
 IGhoul2InfoArray &TheGhoul2InfoArray();
-#elif JKX_ENGINE
+#elif DF3_ENGINE
 IGhoul2InfoArray &_TheGhoul2InfoArray();
 #else
 IGhoul2InfoArray &TheGameGhoul2InfoArray();
@@ -609,7 +609,7 @@ class CGhoul2Info_v
 	{
 #ifdef RENDERER
 		return TheGhoul2InfoArray();
-#elif JKX_ENGINE
+#elif DF3_ENGINE
 		return _TheGhoul2InfoArray();
 #else
 		return TheGameGhoul2InfoArray();
@@ -732,13 +732,13 @@ public:
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(mItem);
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(mItem);
 	}
@@ -773,7 +773,7 @@ public:
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<float>(mDistance);
 		saved_game.write<int32_t>(mEntityNum);
@@ -790,7 +790,7 @@ public:
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<float>(mDistance);
 		saved_game.read<int32_t>(mEntityNum);

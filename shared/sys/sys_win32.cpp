@@ -596,7 +596,7 @@ UnpackDLLResult Sys_UnpackDLL(const char *name)
 
 bool Sys_DLLNeedsUnpacking()
 {
-#if defined(JKX_ENGINE)
+#if defined(DF3_ENGINE)
 	return false;
 #else
 	return Cvar_VariableIntegerValue("sv_pure") != 0;

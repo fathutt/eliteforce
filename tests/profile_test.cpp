@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -27,7 +27,7 @@ Foundation.
 #include <cstring>
 #include <vector>
 
-#include "../code/qcommon/jkx_profile.h"
+#include "../code/qcommon/df3_profile.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -190,9 +190,9 @@ static void testStatOverTheRing( void )
 {
 	printf( "  the summary of one zone over the ring\n" );
 
-	static jkxProfile_t prof;
-	static int64_t scratch[JKX_PROFILE_FRAMES];
-	jkxProfileStat_t st;
+	static df3Profile_t prof;
+	static int64_t scratch[DF3_PROFILE_FRAMES];
+	df3ProfileStat_t st;
 
 	memset( &prof, 0, sizeof( prof ) );
 
@@ -225,7 +225,7 @@ static void testStatOverTheRing( void )
 	// hold whatever was there before; a summary that read all of them would
 	// report a median of nought on a session eight frames long.
 	memset( &prof, 0, sizeof( prof ) );
-	for ( int i = 0; i < JKX_PROFILE_FRAMES; i++ ) {
+	for ( int i = 0; i < DF3_PROFILE_FRAMES; i++ ) {
 		prof.zone[i][JP_FRAME] = 7;
 	}
 	for ( int i = 0; i < 8; i++ ) {
@@ -239,9 +239,9 @@ static void testStatOverTheRing( void )
 	expectEq( st.worst, 107, "worst of the eight" );
 
 	// A count larger than the ring is clamped rather than read past the end.
-	prof.written = JKX_PROFILE_FRAMES + 1000;
+	prof.written = DF3_PROFILE_FRAMES + 1000;
 	Prof_Stat( &prof, JP_FRAME, scratch, &st );
-	expectEq( st.frames, JKX_PROFILE_FRAMES, "a full ring reports its size" );
+	expectEq( st.frames, DF3_PROFILE_FRAMES, "a full ring reports its size" );
 
 	// AND THE CALL COUNTS, which are the other half of the table and the half
 	// this project's open question actually needs. A zone entered forty times a
@@ -287,9 +287,9 @@ static void testZoneBookkeeping( void )
 {
 	printf( "  entering and leaving, on an invented clock\n" );
 
-	static jkxProfile_t prof;
-	static int64_t scratch[JKX_PROFILE_FRAMES];
-	jkxProfileStat_t st;
+	static df3Profile_t prof;
+	static int64_t scratch[DF3_PROFILE_FRAMES];
+	df3ProfileStat_t st;
 
 	memset( &prof, 0, sizeof( prof ) );
 
@@ -442,9 +442,9 @@ static void testEveryZoneHasAName( void )
 	printf( "  every zone in the list has a name and a slot\n" );
 
 	static const char *names[] = {
-#define JKX_PROFILE_NAME(id, name) name,
-		JKX_PROFILE_ZONES( JKX_PROFILE_NAME )
-#undef JKX_PROFILE_NAME
+#define DF3_PROFILE_NAME(id, name) name,
+		DF3_PROFILE_ZONES( DF3_PROFILE_NAME )
+#undef DF3_PROFILE_NAME
 	};
 
 	expectEq( (int64_t)( sizeof( names ) / sizeof( names[0] ) ),

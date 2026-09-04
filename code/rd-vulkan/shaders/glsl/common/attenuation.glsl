@@ -10,7 +10,7 @@
 //
 // THE INVERSE-SQUARE FORM IS TAKEN FROM DFX, dfx_Falloff in
 // resource/shaders/vk/world.frag, commit 9b2621c. Both trees are GPL v2 without
-// "or later", so it moves freely between them - see claude/DFX-JKX-Reuse.md.
+// "or later", so it moves freely between them - see claude/DFX-DF3-Reuse.md.
 // What was worth taking is the NORMALISATION: it is anchored at the CENTRE,
 // giving exactly one at the light and exactly nought at the radius, so a lamp
 // keeps the strength whoever placed it chose and only the shape between changes.

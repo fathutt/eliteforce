@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 
 void vk_create_sync_primitives( void )
 {
@@ -2399,7 +2399,7 @@ void vk_end_frame( void )
 	// recording above, because on the neighbouring engine this was the only
 	// real stutter in the table - a median of 0.045 ms with a worst frame of
 	// 15.5, once per thousand frames, while a texture uploaded.
-	JKX_PROFILE_SCOPE( JP_SUBMIT );
+	DF3_PROFILE_SCOPE( JP_SUBMIT );
 
 	// The submit below counts its semaphores at runtime: with the upload queue
 	// off the counts simply never reach two, because the handles it would add
@@ -2587,7 +2587,7 @@ void vk_present_frame( void )
 {
 	// Waiting for the swapchain. This is where a frame-rate limit that is not
 	// com_maxfps shows up - vsync, or a driver deciding to block.
-	JKX_PROFILE_SCOPE( JP_PRESENT );
+	DF3_PROFILE_SCOPE( JP_PRESENT );
 
 	VkPresentInfoKHR present_info;
 	VkResult res;

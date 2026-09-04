@@ -51,7 +51,7 @@ if [ -z "$BUILD" ] || [ -z "$RETAIL" ]; then
 fi
 
 ARCH="$(uname -m)"
-ENGINE="$BUILD/jkx.$ARCH"
+ENGINE="$BUILD/df3.$ARCH"
 
 [ -f "$ENGINE" ] || { echo "not built: $ENGINE" >&2; exit 2; }
 [ -d "$RETAIL/base" ] || { echo "no base/ under $RETAIL" >&2; exit 2; }
@@ -69,18 +69,18 @@ fi
 # t1_sour's eight - and on a software rasteriser it needs every second of this.
 # A run that is killed by the clock reads exactly like a map that will not
 # load, which cost an hour once already.
-TIMEOUT="${JKX_RETAIL_TIMEOUT:-420}"
-INMAP_WAIT="${JKX_RETAIL_WAIT:-150}"
+TIMEOUT="${DF3_RETAIL_TIMEOUT:-420}"
+INMAP_WAIT="${DF3_RETAIL_WAIT:-150}"
 
 WORK="$(mktemp -d)"
 DIST="$WORK/dist"
 
-# JKX_RETAIL_KEEP=1 leaves the logs behind. Decided here rather than at the
+# DF3_RETAIL_KEEP=1 leaves the logs behind. Decided here rather than at the
 # end, because a trap that has to ask a question is a trap that deletes the
 # thing you wanted on the path where it exits early.
 cleanup() {
     [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" 2>/dev/null
-    if [ "${JKX_RETAIL_KEEP:-0}" = "1" ]; then
+    if [ "${DF3_RETAIL_KEEP:-0}" = "1" ]; then
         echo "logs kept in $WORK" >&2
     else
         rm -rf "$WORK"
@@ -99,7 +99,7 @@ python3 "$ROOT/tools/package/assemble.py" --build "$BUILD" --out "$DIST" --quiet
 # somebody else can take away, at a size nobody here chose.
 . "$HERE/xvfb_own.sh"
 
-jkx_xvfb_own "${JKX_RETAIL_DISPLAY:-:97}" "1280x720" || exit 2
+df3_xvfb_own "${DF3_RETAIL_DISPLAY:-:97}" "1280x720" || exit 2
 
 fail=0
 printf '%-11s %-4s %-8s %s\n' map exit loaded "what the log said"
@@ -109,12 +109,12 @@ for m in "${MAPS[@]}"; do
     rm -rf "$HOME_DIR"; mkdir -p "$HOME_DIR"
     LOG="$WORK/$m.log"
 
-    pkill -9 -f "jkx.$ARCH" >/dev/null 2>&1
+    pkill -9 -f "df3.$ARCH" >/dev/null 2>&1
     sleep 1
 
     DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$WORK" \
     VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
-    timeout -k 10 "$TIMEOUT" "$DIST/jkx.$ARCH" \
+    timeout -k 10 "$TIMEOUT" "$DIST/df3.$ARCH" \
         +set fs_basepath "$DIST" +set fs_homepath "$HOME_DIR" \
         +set fs_cdpath "$RETAIL" +set com_game academy \
         +set com_errorDialog 0 +set con_notifytime 0 +set helpUsObi 1 \
@@ -184,8 +184,8 @@ done
 
 if [ "$fail" -ne 0 ]; then
     echo
-    if [ "${JKX_RETAIL_KEEP:-0}" != "1" ]; then
-        echo "run again with JKX_RETAIL_KEEP=1 to keep the logs" >&2
+    if [ "${DF3_RETAIL_KEEP:-0}" != "1" ]; then
+        echo "run again with DF3_RETAIL_KEEP=1 to keep the logs" >&2
     fi
     exit 1
 fi

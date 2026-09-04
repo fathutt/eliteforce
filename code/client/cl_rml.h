@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -27,7 +27,7 @@ Foundation.
 // with this prefix and comes back through LoadTexture like everything else, so
 // there is one place where a texture handle is made and one place where the
 // mapping can be wrong.
-#define JKX_RML_FONT_PREFIX "jkxfont:"
+#define DF3_RML_FONT_PREFIX "df3font:"
 
 void CL_RmlInit( void );
 void CL_RmlShutdown( void );

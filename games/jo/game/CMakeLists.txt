@@ -21,7 +21,7 @@ if(NOT InOpenJK)
 	message(FATAL_ERROR "Use the top-level cmake script!")
 endif(NOT InOpenJK)
 
-set(JOGameDefines ${SharedDefines} "JKX_GAME_OUTCAST" "JKX_GAME_MODULE")
+set(JOGameDefines ${SharedDefines} "DF3_GAME_OUTCAST" "DF3_GAME_MODULE")
 
 # ${CodeDir} is on this list so that this tree can name what it includes from the
 # engine instead of counting directory levels back to it. Thirty-seven includes
@@ -233,11 +233,11 @@ set(JOGameCommonFiles
 	"${CodeDir}/qcommon/tri_coll_test.cpp"
 	"${CodeDir}/qcommon/q_shared.cpp"
 	"${CodeDir}/qcommon/q_shared.h"
-	"${CodeDir}/qcommon/jkx_i_saved_game.h"
-	"${CodeDir}/qcommon/jkx_saved_game_class_archivers.h"
-	"${CodeDir}/qcommon/jkx_saved_game_helper.h"
-	"${CodeDir}/qcommon/jkx_saved_game_helper_fwd.h"
-	"${CodeDir}/qcommon/jkx_scope_guard.h"
+	"${CodeDir}/qcommon/df3_i_saved_game.h"
+	"${CodeDir}/qcommon/df3_saved_game_class_archivers.h"
+	"${CodeDir}/qcommon/df3_saved_game_helper.h"
+	"${CodeDir}/qcommon/df3_saved_game_helper_fwd.h"
+	"${CodeDir}/qcommon/df3_scope_guard.h"
 	${SharedCommonFiles}
 	)
 source_group("common" FILES ${JOGameCommonFiles})
@@ -286,10 +286,10 @@ endif(WIN32)
 
 add_library(${JOGame} SHARED ${JOGameFiles})
 # cgame and icarus are compiled into this library, so the whole of the legacy
-# gamecode is covered here. See jkx_legacy_string_literals in the root
+# gamecode is covered here. See df3_legacy_string_literals in the root
 # CMakeLists for why, and for what it would take to drop this line.
-jkx_legacy_string_literals(${JOGame})
-jkx_no_undefined_symbols(${JOGame})
+df3_legacy_string_literals(${JOGame})
+df3_no_undefined_symbols(${JOGame})
 
 if(NOT MSVC)
 	# remove "lib" prefix for .so/.dylib files

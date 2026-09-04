@@ -1,9 +1,9 @@
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX model</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 model</title>
 	<style>
-		/* The size of the context, explicitly - see the note in jkx.rcss about
+		/* The size of the context, explicitly - see the note in df3.rcss about
 		   what happens without it. */
 		body
 		{
@@ -64,7 +64,7 @@
 			<!-- Facing the camera. The default is a half turn because a model is
 			     authored looking down its own -X and the view here looks down +X;
 			     a model left facing away is drawn, culled and invisible. -->
-			<model id="hilt" model="models/jkx/anim.md3"
+			<model id="hilt" model="models/df3/anim.md3"
 			       style="position: absolute; left: 100dp; top: 60dp; width: 240dp; height: 200dp;"/>
 
 

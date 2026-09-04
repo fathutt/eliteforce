@@ -90,7 +90,7 @@ static void JPG_Decode( const char *name, byte *inputBuffer, size_t len,
 	 * Note that this struct must live as long as the main JPEG parameter
 	 * struct, to avoid dangling-pointer problems.
 	 */
-	jkxJpegError_t jerr;
+	df3JpegError_t jerr;
 	/* More stuff */
 	JSAMPARRAY buffer;		/* Output row buffer */
 	unsigned int row_stride;  /* physical row width in output buffer */
@@ -398,7 +398,7 @@ size_t RE_SaveJPGToBuffer(byte *buffer, size_t bufSize, int quality,
 	int image_width, int image_height, byte *image_buffer, int padding, bool flip_vertical)
 {
 	struct jpeg_compress_struct cinfo;
-	jkxJpegError_t jerr;
+	df3JpegError_t jerr;
 	JSAMPROW row_pointer[1];	/* pointer to JSAMPLE row[s] */
 	my_dest_ptr dest;
 	int row_stride;		/* physical row width in image buffer */

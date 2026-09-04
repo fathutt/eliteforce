@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // noticed until the cross build failed.
 //
 // Then there was one copy behind #ifdef JK2_MODE. Now there is no conditional
-// at all, because there is one engine: the same jkx.exe runs both games and
+// at all, because there is one engine: the same df3.exe runs both games and
 // picks which one at startup. A resource string is baked by rc.exe and cannot
 // be chosen at runtime, so the engine's description names the engine rather
 // than either game - Com_WindowTitle() is what the player actually sees.
@@ -40,21 +40,21 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // modules, loaded by name, and each .rc is compiled with its own module's
 // defines.
 
-#define JKX_ENGINE_DESCRIPTION   "JKX: Jedi Knight"
-#define JKX_ENGINE_INTERNAL      "jkx"
-#define JKX_ENGINE_FILENAME      "jkx.exe"
-#define JKX_ENGINE_ICON          "icons/jkx.ico"
+#define DF3_ENGINE_DESCRIPTION   "DF3: Jedi Knight"
+#define DF3_ENGINE_INTERNAL      "df3"
+#define DF3_ENGINE_FILENAME      "df3.exe"
+#define DF3_ENGINE_ICON          "icons/df3.ico"
 
-#ifdef JKX_GAME_OUTCAST
+#ifdef DF3_GAME_OUTCAST
 
-	#define JKX_GAME_DESCRIPTION     "JKX: Jedi Outcast gamecode"
-	#define JKX_GAME_INTERNAL        "jogame"
-	#define JKX_GAME_FILENAME        "jogamex86_64.dll"
+	#define DF3_GAME_DESCRIPTION     "DF3: Jedi Outcast gamecode"
+	#define DF3_GAME_INTERNAL        "jogame"
+	#define DF3_GAME_FILENAME        "jogamex86_64.dll"
 
 #else
 
-	#define JKX_GAME_DESCRIPTION     "JKX: Jedi Academy gamecode"
-	#define JKX_GAME_INTERNAL        "jagame"
-	#define JKX_GAME_FILENAME        "jagamex86_64.dll"
+	#define DF3_GAME_DESCRIPTION     "DF3: Jedi Academy gamecode"
+	#define DF3_GAME_INTERNAL        "jagame"
+	#define DF3_GAME_FILENAME        "jagamex86_64.dll"
 
 #endif

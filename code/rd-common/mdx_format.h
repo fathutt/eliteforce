@@ -164,13 +164,13 @@ typedef struct mdxaBone_s {
 
 #ifdef __cplusplus
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<float>(matrix);
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<float>(matrix);
 	}

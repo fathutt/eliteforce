@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -157,8 +157,8 @@ UI_BindKeyName
 The key a command's label is looked up by, from the command itself.
 
 Everything that is not a letter or a digit becomes an underscore and the whole
-thing is upper case, so "weapon 3" is JKX_BIND_WEAPON_3 and "save quik*" is
-JKX_BIND_SAVE_QUIK. The asterisk vanishing is deliberate: the two games spell
+thing is upper case, so "weapon 3" is DF3_BIND_WEAPON_3 and "save quik*" is
+DF3_BIND_SAVE_QUIK. The asterisk vanishing is deliberate: the two games spell
 the same action differently and a translator should not have to know that.
 =================
 */
@@ -167,7 +167,7 @@ static const char *UI_BindKeyName( const uiBind_t *bind )
 	static char	key[128];
 	int			out = 0;
 
-	Q_strncpyz( key, "JKX_BIND_", sizeof( key ) );
+	Q_strncpyz( key, "DF3_BIND_", sizeof( key ) );
 	out = (int)strlen( key );
 
 	for ( const char *in = bind->command; *in && out < (int)sizeof( key ) - 1; in++ ) {

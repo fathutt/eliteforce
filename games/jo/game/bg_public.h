@@ -444,7 +444,7 @@ public:
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(firstFrame);
 		saved_game.write<int32_t>(numFrames);
@@ -454,7 +454,7 @@ public:
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(firstFrame);
 		saved_game.read<int32_t>(numFrames);
@@ -475,7 +475,7 @@ typedef struct animsounds_s
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(keyFrame);
 		saved_game.write<int32_t>(soundIndex);
@@ -484,7 +484,7 @@ typedef struct animsounds_s
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(keyFrame);
 		saved_game.read<int32_t>(soundIndex);

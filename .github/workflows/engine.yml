@@ -108,7 +108,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
-          path: jkx
+          path: df3
 
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
@@ -155,14 +155,14 @@ jobs:
       - uses: mozilla-actions/sccache-action@v0.0.9
 
       # $GITHUB_WORKSPACE rather than the expression: on Windows the expression
-      # expands to D:\a\jkx\jkx before bash sees it, and bash then eats the
+      # expands to D:\a\df3\df3 before bash sees it, and bash then eats the
       # backslashes as escapes, so the install prefix silently became a
       # different, wrong directory. Through a variable the value is passed
       # verbatim.
       - name: Configure
         shell: bash
         run: >
-          cmake -S jkx -B build ${{ matrix.configure_extra }}
+          cmake -S df3 -B build ${{ matrix.configure_extra }}
           -DCMAKE_BUILD_TYPE=${{ matrix.config }}
           -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/package"
           -DBuildPortableVersion=OFF
@@ -177,7 +177,7 @@ jobs:
           # ticks. Goes back to the expression, and the option in
           # code/rd-vulkan/CMakeLists.txt goes back to OFF, the day that log
           # exists. Both are one line each and they revert together.
-          -DJKX_VK_TRACE=ON
+          -DDF3_VK_TRACE=ON
           -DCMAKE_C_COMPILER_LAUNCHER=sccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW
@@ -255,8 +255,8 @@ jobs:
             BUILDDIR=build
           fi
 
-          python3 jkx/tools/package/assemble.py \
-            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/JKX" \
+          python3 df3/tools/package/assemble.py \
+            --build "$BUILDDIR" --out "$GITHUB_WORKSPACE/package/DF3" \
             --shaders "$GITHUB_WORKSPACE/pak/shaders.pak" --quiet
 
       # vk_shaders.cpp loads shaders.pak through the filesystem, so it has to
@@ -266,7 +266,7 @@ jobs:
       - name: Stage the shader pak
         shell: bash
         run: |
-          tree=$(find "$GITHUB_WORKSPACE/package" -maxdepth 2 -type d -name JKX | head -1)
+          tree=$(find "$GITHUB_WORKSPACE/package" -maxdepth 2 -type d -name DF3 | head -1)
           if [ -z "$tree" ]; then
               echo "install tree not found under $GITHUB_WORKSPACE/package" >&2
               echo "what is there:" >&2
@@ -303,11 +303,11 @@ jobs:
           # One redirect rather than four: the file is opened once, and there
           # is no window in which a half-written stamp exists.
           {
-              git -C jkx rev-parse HEAD
+              git -C df3 rev-parse HEAD
               date -u +"%Y-%m-%dT%H:%M:%SZ"
               echo "package: ${{ matrix.name }}"
               echo "trace: ${{ inputs.trace && 'on' || 'off' }}"
-          } > "$tree/jkx-build.txt"
+          } > "$tree/df3-build.txt"
 
           # THE MANIFEST IS TAKEN OF WHAT SHIPPED, not of what the build
           # directory held. shaders.pak arrives here from another job - the
@@ -317,8 +317,8 @@ jobs:
           # And then checked, so that a package missing part of itself fails
           # HERE rather than in front of the person who downloaded it. That is
           # the whole point of the check existing.
-          python3 jkx/tools/package/manifest.py "$tree/base"
-          python3 jkx/tools/package/manifest.py --check "$tree/base"
+          python3 df3/tools/package/manifest.py "$tree/base"
+          python3 df3/tools/package/manifest.py --check "$tree/base"
 
           # AND THE SYMBOLS ARE IN THE ARCHIVE, said here as well as by
           # assemble.py.
@@ -353,6 +353,6 @@ jobs:
 
       - uses: actions/upload-artifact@v7
         with:
-          name: jkx-engine-${{ matrix.name }}${{ inputs.trace && '-trace' || '' }}
+          name: df3-engine-${{ matrix.name }}${{ inputs.trace && '-trace' || '' }}
           path: ${{ env.PACKAGE_DIR }}
           if-no-files-found: error

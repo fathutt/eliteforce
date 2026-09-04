@@ -58,19 +58,19 @@ static int failures = 0;
 static void BoundChecks( void )
 {
 	/* the shape of a read that fits */
-	CHECK( JKX_PngReadFits( 100, 0, 100 ), "the whole buffer did not fit" );
-	CHECK( JKX_PngReadFits( 100, 100, 0 ), "nothing at the end did not fit" );
-	CHECK( JKX_PngReadFits( 100, 99, 1 ), "the last byte did not fit" );
-	CHECK( !JKX_PngReadFits( 100, 100, 1 ), "one byte past the end fitted" );
-	CHECK( !JKX_PngReadFits( 100, 0, 101 ), "one more than the buffer fitted" );
-	CHECK( !JKX_PngReadFits( 0, 0, 1 ), "a byte fitted an empty buffer" );
-	CHECK( JKX_PngReadFits( 0, 0, 0 ), "nothing did not fit an empty buffer" );
+	CHECK( DF3_PngReadFits( 100, 0, 100 ), "the whole buffer did not fit" );
+	CHECK( DF3_PngReadFits( 100, 100, 0 ), "nothing at the end did not fit" );
+	CHECK( DF3_PngReadFits( 100, 99, 1 ), "the last byte did not fit" );
+	CHECK( !DF3_PngReadFits( 100, 100, 1 ), "one byte past the end fitted" );
+	CHECK( !DF3_PngReadFits( 100, 0, 101 ), "one more than the buffer fitted" );
+	CHECK( !DF3_PngReadFits( 0, 0, 1 ), "a byte fitted an empty buffer" );
+	CHECK( DF3_PngReadFits( 0, 0, 0 ), "nothing did not fit an empty buffer" );
 
 	/* AND THE ADDITION THAT WOULD WRAP. offset + len in size_t is exactly the
 	   arithmetic that cannot be trusted, so the question is a subtraction. */
-	CHECK( !JKX_PngReadFits( 100, (size_t)-1, 2 ),
+	CHECK( !DF3_PngReadFits( 100, (size_t)-1, 2 ),
 		"an offset near the top of size_t fitted" );
-	CHECK( !JKX_PngReadFits( 100, 50, (size_t)-1 ),
+	CHECK( !DF3_PngReadFits( 100, 50, (size_t)-1 ),
 		"a length near the top of size_t fitted" );
 
 	/* every offset and length in a small buffer */
@@ -79,9 +79,9 @@ static void BoundChecks( void )
 			for ( size_t len = 0; len <= 40; len++ ) {
 				int want = ( len <= length && offset <= length - len ) ? 1 : 0;
 
-				CHECK( JKX_PngReadFits( length, offset, len ) == want,
+				CHECK( DF3_PngReadFits( length, offset, len ) == want,
 					"length %zu offset %zu len %zu answered %i",
-					length, offset, len, JKX_PngReadFits( length, offset, len ) );
+					length, offset, len, DF3_PngReadFits( length, offset, len ) );
 			}
 		}
 	}
@@ -89,17 +89,17 @@ static void BoundChecks( void )
 
 static void SizeChecks( void )
 {
-	CHECK( JKX_PngSizeFits( 1, 1 ), "one pixel was refused" );
-	CHECK( JKX_PngSizeFits( 1024, 1024 ), "a megapixel was refused" );
-	CHECK( !JKX_PngSizeFits( 0, 1024 ), "no width was accepted" );
-	CHECK( !JKX_PngSizeFits( 1024, 0 ), "no height was accepted" );
+	CHECK( DF3_PngSizeFits( 1, 1 ), "one pixel was refused" );
+	CHECK( DF3_PngSizeFits( 1024, 1024 ), "a megapixel was refused" );
+	CHECK( !DF3_PngSizeFits( 0, 1024 ), "no width was accepted" );
+	CHECK( !DF3_PngSizeFits( 1024, 0 ), "no height was accepted" );
 
 	/* THE MEASURED ONE: both powers of two, both inside libpng's limits, and
 	   four times the product is exactly 2^32. */
 	CHECK( (unsigned long long)65536 * 16384 * 4 == 4294967296ull,
 		"65536 x 16384 x 4 is not 2^32" );
-	CHECK( !JKX_PngSizeFits( 65536, 16384 ), "65536x16384 was accepted" );
-	CHECK( !JKX_PngSizeFits( 65535, 65535 ), "65535x65535 was accepted" );
+	CHECK( !DF3_PngSizeFits( 65536, 16384 ), "65536x16384 was accepted" );
+	CHECK( !DF3_PngSizeFits( 65535, 65535 ), "65535x65535 was accepted" );
 
 	/* AND THE PAIR THAT ONLY A 64-BIT PRODUCT REFUSES. 65536 x 65537 is
 	   4295032832 pixels; in thirty-two bits it is 65536, which is a perfectly
@@ -109,12 +109,12 @@ static void SizeChecks( void )
 		"65536 x 65537 is not 4295032832" );
 	CHECK( (unsigned int)( 65536u * 65537u ) == 65536u,
 		"65536 x 65537 does not wrap to 65536 in thirty-two bits" );
-	CHECK( !JKX_PngSizeFits( 65536, 65537 ), "65536x65537 was accepted" );
+	CHECK( !DF3_PngSizeFits( 65536, 65537 ), "65536x65537 was accepted" );
 
 	/* the boundary, one pixel either side */
-	CHECK( JKX_PngSizeFits( (unsigned int)JKX_PNG_MAX_PIXELS, 1 ),
+	CHECK( DF3_PngSizeFits( (unsigned int)DF3_PNG_MAX_PIXELS, 1 ),
 		"the ceiling itself was refused" );
-	CHECK( !JKX_PngSizeFits( (unsigned int)JKX_PNG_MAX_PIXELS + 1, 1 ),
+	CHECK( !DF3_PngSizeFits( (unsigned int)DF3_PNG_MAX_PIXELS + 1, 1 ),
 		"one past the ceiling was accepted" );
 }
 
@@ -131,7 +131,7 @@ static void ReadFn( png_structp png, png_bytep dest, png_size_t len )
 	Reader *r = (Reader *)png_get_io_ptr( png );
 
 	/* THE ENGINE'S OWN BOUND. */
-	if ( !JKX_PngReadFits( r->length, r->offset, (size_t)len ) ) {
+	if ( !DF3_PngReadFits( r->length, r->offset, (size_t)len ) ) {
 		png_error( png, "PNG chunk asks for more than the file holds" );
 		return;
 	}
@@ -223,7 +223,7 @@ static int TryDecode( const unsigned char *data, size_t len, int *wOut, int *hOu
 		png_get_IHDR( png, info, &w, &h, &depth, &colour, 0, 0, 0 );
 
 		/* THE ENGINE'S OWN CEILING. */
-		if ( !JKX_PngSizeFits( (unsigned int)w, (unsigned int)h ) ) {
+		if ( !DF3_PngSizeFits( (unsigned int)w, (unsigned int)h ) ) {
 			png_error( png, "too many pixels" );
 		}
 		if ( colour == PNG_COLOR_TYPE_RGB ) {

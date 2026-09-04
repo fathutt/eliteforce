@@ -95,9 +95,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // After the shim, because it is guarded on what the shim decided.
 #include "tr_mem.h"
 #include "tr_engine.h"
-// LOAD-15: jkxFileLoc_t, which both sides of the engine interface name.
+// LOAD-15: df3FileLoc_t, which both sides of the engine interface name.
 // tr_engine_api.h deliberately includes nothing, so it comes in ahead of it.
-#include "../../shared/qcommon/jkx_file_loc.h"
+#include "../../shared/qcommon/df3_file_loc.h"
 #include "tr_engine_api.h"
 // No ghoul2_shared.h include here. Multiplayer keeps it in codemp/ghoul2 and
 // includes it explicitly; single-player keeps it in code/game and q_shared.h
@@ -815,7 +815,7 @@ typedef enum {
 	// Retail does not mark them and cannot be re-authored: textures/yavin/
 	// waterfall carries surfaceparm slick and four stages scrolling downward at
 	// four speeds, and no water contents anywhere. So this kind is reached by
-	// the material saying so - jkxLiquid fall - and the materials retail ships
+	// the material saying so - df3Liquid fall - and the materials retail ships
 	// are named in a shader file of ours that adds nothing but the word.
 	LIQUID_FALL,
 } liquidType_t;
@@ -917,14 +917,14 @@ typedef struct shader_s {
 	// are not drawn at all. See FindLiquidStage.
 	int				liquidStage;
 
-	// What the material said about itself with jkxLiquid, and whether it said
+	// What the material said about itself with df3Liquid, and whether it said
 	// anything. Two fields rather than a sentinel because LIQUID_NONE is a
 	// legitimate answer: "this is not a liquid, whatever its contents say" is
 	// how a map turns the path off for one surface.
 	liquidType_t	liquidOverride;
 	qboolean		liquidOverridden;
 
-	// jkxDistanceField: this material's image is a field, not a picture, and
+	// df3DistanceField: this material's image is a field, not a picture, and
 	// the first stage is drawn with the shader that resolves one.
 	qboolean		distanceField;
 
@@ -3548,9 +3548,9 @@ typedef struct {
 	int64_t	parseNs;
 	int64_t	finishNs;
 	int64_t	picturesNs;
-} jkxShaderCost_t;
+} df3ShaderCost_t;
 
-void		R_ShaderCostSnapshot( jkxShaderCost_t *out );
+void		R_ShaderCostSnapshot( df3ShaderCost_t *out );
 
 void		vk_mikkt_mdxm_generate( int numSurfaces, mdxmVertex_t *vertices, mdxmVertexTexCoord_t *st, vec4_t *tangents, glIndex_t *indices );
 void		vk_mikkt_mdv_generate( int numSurfaces, mdvVertex_t *verts, vec4_t *tangents, mdvSt_t *st, glIndex_t *indices );

@@ -94,7 +94,7 @@
 
 set -uo pipefail
 
-ROOT="${JKX_LOCAL_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
+ROOT="${DF3_LOCAL_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 
 # THIS SCRIPT RUNS FROM A COPY OF ITSELF, for the same reason
 # tools/verify/smoke_headless.sh does and with more at stake.
@@ -113,17 +113,17 @@ ROOT="${JKX_LOCAL_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 # So the file stops being the thing that is executed. ROOT is passed through
 # rather than derived, because the copy does not live under tools/ci and every
 # path in here hangs off it.
-if [ -z "${JKX_LOCAL_SELFCOPY:-}" ]; then
-    _self_copy="$( mktemp "${TMPDIR:-/tmp}/jkx-local-XXXXXX.sh" )"
+if [ -z "${DF3_LOCAL_SELFCOPY:-}" ]; then
+    _self_copy="$( mktemp "${TMPDIR:-/tmp}/df3-local-XXXXXX.sh" )"
     cp "$0" "$_self_copy"
-    export JKX_LOCAL_SELFCOPY="$_self_copy"
-    export JKX_LOCAL_ROOT="$ROOT"
+    export DF3_LOCAL_SELFCOPY="$_self_copy"
+    export DF3_LOCAL_ROOT="$ROOT"
     bash "$_self_copy" "$@"
     _rc=$?
     rm -f "$_self_copy"
     exit "$_rc"
 fi
-BUILD_ROOT="${JKX_LOCAL_BUILD_ROOT:-/tmp/jkx-local}"
+BUILD_ROOT="${DF3_LOCAL_BUILD_ROOT:-/tmp/df3-local}"
 JOBS="${JOBS:-$(nproc)}"
 
 # One place for what CMake fetches, shared by every build tree here.
@@ -133,7 +133,7 @@ JOBS="${JOBS:-$(nproc)}"
 # took out the sanitizer configure, and with it smokesan, which runs against the
 # binary that configure would have built. Two stages lost to one transient
 # network error in a run that was otherwise green.
-export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
+export DF3_DEPS_DIR="${DF3_DEPS_DIR:-$BUILD_ROOT/deps}"
 
 # AND ONE LOCK OVER IT, BECAUSE A CONFIGURE CAN DELETE WHAT A BUILD IS READING.
 #
@@ -146,7 +146,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 # What that looks like, from sweep 125 on 01.09:
 #
 #   job 1:  Building CXX .../rmlui_core.dir/StyleSheetNode.cpp.o
-#           cc1plus: fatal error: /tmp/jkx-local/deps/rmlui-src/Source/Core/
+#           cc1plus: fatal error: /tmp/df3-local/deps/rmlui-src/Source/Core/
 #           StyleSheetNode.cpp: No such file or directory
 #   job 12: === cmake4 ===
 #           Cloning into 'rmlui-src'...
@@ -162,7 +162,7 @@ export JKX_DEPS_DIR="${JKX_DEPS_DIR:-$BUILD_ROOT/deps}"
 #
 # tools/ci/check_deps_lock.py refuses any cmake invocation in tools/ci that is
 # not under one of the two.
-DEPS_LOCK="${TMPDIR:-/tmp}/jkx-configure.lock"
+DEPS_LOCK="${TMPDIR:-/tmp}/df3-configure.lock"
 
 # Exclusive: this may rewrite the shared dependency sources.
 deps_write() {
@@ -183,16 +183,16 @@ deps_read() {
 }
 
 # And a way to answer the fetch from a tarball, for a machine whose network
-# gave up. Empty on every machine that does not set JKX_DEPS_SEED_DIR, which is
+# gave up. Empty on every machine that does not set DF3_DEPS_SEED_DIR, which is
 # all of them by default - see tools/ci/seed_deps.py for what it refuses.
 #
 # Computed once, before any stage runs, because a seed that cannot prove it is
 # the pinned version must stop the sweep HERE rather than in the middle of the
 # fourth configure with three stages already spent.
 SEED_ARGS=( )
-if [ -n "${JKX_DEPS_SEED_DIR:-}" ]; then
-    seed_out=$( python3 "$ROOT/tools/ci/seed_deps.py" "$JKX_DEPS_DIR" "$ROOT" ) || {
-        echo "the dependency seed in $JKX_DEPS_SEED_DIR was refused" >&2
+if [ -n "${DF3_DEPS_SEED_DIR:-}" ]; then
+    seed_out=$( python3 "$ROOT/tools/ci/seed_deps.py" "$DF3_DEPS_DIR" "$ROOT" ) || {
+        echo "the dependency seed in $DF3_DEPS_SEED_DIR was refused" >&2
         exit 1
     }
     while IFS= read -r line; do
@@ -323,11 +323,11 @@ if [ -n "$SHARD_COUNT" ]; then
                 # each one gets a bare checkout - and policy and tests are
                 # seconds, so they ride along with the first shard and are not
                 # dealt out.
-                # JKX_LOCAL_NO_BUILD is set by --jobs, which has already
+                # DF3_LOCAL_NO_BUILD is set by --jobs, which has already
                 # built once for all of the shards. Without it every shard
                 # builds, which is right on CI - each shard is a bare machine -
                 # and is six ninjas in one directory here.
-                if [ "${JKX_LOCAL_NO_BUILD:-0}" = "1" ]; then
+                if [ "${DF3_LOCAL_NO_BUILD:-0}" = "1" ]; then
                     continue
                 fi
 
@@ -343,8 +343,8 @@ if [ -n "$SHARD_COUNT" ]; then
         # internallibs builds an engine out of the vendored zlib, libpng and
         # libjpeg; internalpak and internalimages then RUN that engine. Round
         # robin put them in three different shards, and the two consumers came
-        # up in one second each with "not built: /tmp/jkx-local/internal/
-        # jkx.x86_64" - a message about a build that had not happened yet and
+        # up in one second each with "not built: /tmp/df3-local/internal/
+        # df3.x86_64" - a message about a build that had not happened yet and
         # was going to, in another process, a minute later.
         #
         # Dealing them together keeps them in one shard and in this order,
@@ -405,29 +405,29 @@ if [ -n "$LOCAL_JOBS" ]; then
     # logs were, so the run left no evidence at all beyond "it is not running
     # any more". An hour of a machine, and nothing to read.
     #
-    # JKX_LOCAL_LOG_DIR puts them somewhere that outlives the run. It also makes
+    # DF3_LOCAL_LOG_DIR puts them somewhere that outlives the run. It also makes
     # a sweep watchable: tail one and see where that shard is.
-    if [ -n "${JKX_LOCAL_LOG_DIR:-}" ]; then
-        mkdir -p "$JKX_LOCAL_LOG_DIR" || {
-            echo "cannot make $JKX_LOCAL_LOG_DIR" >&2
+    if [ -n "${DF3_LOCAL_LOG_DIR:-}" ]; then
+        mkdir -p "$DF3_LOCAL_LOG_DIR" || {
+            echo "cannot make $DF3_LOCAL_LOG_DIR" >&2
             exit 1
         }
-        rm -f "$JKX_LOCAL_LOG_DIR"/shard-*.log
+        rm -f "$DF3_LOCAL_LOG_DIR"/shard-*.log
     fi
 
     for job in $( seq 1 "$LOCAL_JOBS" ); do
-        if [ -n "${JKX_LOCAL_LOG_DIR:-}" ]; then
-            log="$JKX_LOCAL_LOG_DIR/shard-$( printf '%02d' "$job" ).log"
+        if [ -n "${DF3_LOCAL_LOG_DIR:-}" ]; then
+            log="$DF3_LOCAL_LOG_DIR/shard-$( printf '%02d' "$job" ).log"
             : > "$log"
         else
             log="$( mktemp )"
         fi
         JOB_LOGS+=( "$log" )
 
-        # JKX_LOCAL_NO_BUILD keeps the shard from building again: it is the
+        # DF3_LOCAL_NO_BUILD keeps the shard from building again: it is the
         # same tree and the same build directory, and a second ninja in it
         # while the first is running is how a build directory is destroyed.
-        JKX_LOCAL_NO_BUILD=1 bash "$0" --shard "$job/$LOCAL_JOBS" "$@" \
+        DF3_LOCAL_NO_BUILD=1 bash "$0" --shard "$job/$LOCAL_JOBS" "$@" \
             > "$log" 2>&1 &
         JOB_PIDS+=( "$!" )
     done
@@ -443,7 +443,7 @@ if [ -n "$LOCAL_JOBS" ]; then
         cat "${JOB_LOGS[$i]}"
         # Kept when they were asked for by name: the point of naming them is
         # that they are still there afterwards, including after a crash.
-        [ -n "${JKX_LOCAL_LOG_DIR:-}" ] || rm -f "${JOB_LOGS[$i]}"
+        [ -n "${DF3_LOCAL_LOG_DIR:-}" ] || rm -f "${JOB_LOGS[$i]}"
     done
 
     echo
@@ -557,7 +557,7 @@ configure() {
     # checkouts in the same work tree, and the second one reads a source
     # directory the first is in the middle of writing.
     #
-    # What that looks like: "File /tmp/jkx-local/deps/sdl3-src/include/
+    # What that looks like: "File /tmp/df3-local/deps/sdl3-src/include/
     # build_config/SDL_build_config.h.cmake does not exist", from a directory
     # that has the file in it by the time anybody goes to look. It cost the
     # internallibs stage of a parallel sweep, on the first sweep after SDL was
@@ -691,7 +691,7 @@ stage_workflows() {
     #
     # It has now cost two red builds. The second was a run: block whose folded
     # scalar had a whitespace-only line left in the middle of it, so the command
-    # was cut in two and the second half began with -DJKX_VK_TRACE. shellcheck
+    # was cut in two and the second half began with -DDF3_VK_TRACE. shellcheck
     # calls that SC2215, "this flag is used as a command name"; local actionlint
     # called it nothing at all and the stage passed.
     if ! command -v shellcheck >/dev/null; then
@@ -793,9 +793,9 @@ stage_internallibs() {
 # minizip, which is the bundled copy on EVERY platform including this one, and
 # the one piece of this whole family with a security case attached to it.
 stage_internalpak() {
-    JKX_SMOKE_PK3=1 \
-    JKX_SMOKE_SOUND=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_INTERNALPAK_DISPLAY:-:98}" \
+    DF3_SMOKE_PK3=1 \
+    DF3_SMOKE_SOUND=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_INTERNALPAK_DISPLAY:-:98}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/internal"
 }
 
@@ -806,8 +806,8 @@ stage_internalpak() {
 # exists because libjpeg came up for replacement with no check over it at all.
 # See write_block_jpeg in tools/verify/make_test_material.py.
 stage_internalimages() {
-    JKX_SMOKE_WATERMIRROR=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_INTERNALIMAGES_DISPLAY:-:97}" \
+    DF3_SMOKE_WATERMIRROR=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_INTERNALIMAGES_DISPLAY:-:97}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/internal"
 }
 
@@ -824,7 +824,7 @@ stage_internalimages() {
 # touches a shader, about a third of ninety-five seconds.
 stage_debug() {
     configure "$BUILD_ROOT/debug" -DCMAKE_BUILD_TYPE=Debug \
-        -DJKX_BUILD_SHADERS=OFF &&
+        -DDF3_BUILD_SHADERS=OFF &&
     deps_read cmake --build "$BUILD_ROOT/debug" --parallel "$JOBS"
 }
 
@@ -840,7 +840,7 @@ stage_windows() {
 
 stage_sanitizers() {
     configure "$BUILD_ROOT/san" -DCMAKE_BUILD_TYPE=Debug \
-        -DJKX_ENABLE_ASAN=ON -DJKX_ENABLE_UBSAN=ON &&
+        -DDF3_ENABLE_ASAN=ON -DDF3_ENABLE_UBSAN=ON &&
     deps_read cmake --build "$BUILD_ROOT/san" --parallel "$JOBS"
 }
 
@@ -898,7 +898,7 @@ stage_package() {
     # The engine and one game module. The manifest says nothing about these -
     # it describes base/ - so without this the check is silent about exactly
     # the half a person cannot run the game without.
-    [ -f "$out/jkx.$(uname -m)" ] || {
+    [ -f "$out/df3.$(uname -m)" ] || {
         echo "assemble: no engine in $out" >&2; return 1; }
     # UNDER base/, which is where the engine looks for it first: the loader
     # tries the mod directory, then BASEGAME, then the root, so a module at the
@@ -1174,13 +1174,13 @@ stage_tests_cxx() {
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/jobs_test" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/jkx_jobs.cpp" -pthread || return 1
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/df3_jobs.cpp" -pthread || return 1
     "$out/jobs_test" || return 1
 
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
         -fsanitize=thread \
         -o "$out/jobs_test_tsan" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/jkx_jobs.cpp" -pthread || return 1
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/df3_jobs.cpp" -pthread || return 1
     "$out/jobs_test_tsan" || return 1
 
     # THE RULE BEHIND g_forceManual, on every combination of its four inputs.
@@ -1366,7 +1366,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/image_header_test" \
         "$ROOT/tests/image_header_test.cpp" \
-        "$ROOT/code/rd-common/jkx_image_header.cpp" || return 1
+        "$ROOT/code/rd-common/df3_image_header.cpp" || return 1
     "$out/image_header_test" || return 1
 
     # Which game is in a directory. The launcher's first question, driven
@@ -1377,7 +1377,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/install_scan_test" \
         "$ROOT/tests/install_scan_test.cpp" \
-        "$ROOT/code/launcher/jkx_install_scan.cpp" || return 1
+        "$ROOT/code/launcher/df3_install_scan.cpp" || return 1
     "$out/install_scan_test" || return 1
 
     # Which half of the launcher's command line is a directory and which half is
@@ -1389,7 +1389,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/launcher_args_test" \
         "$ROOT/tests/launcher_args_test.cpp" \
-        "$ROOT/code/launcher/jkx_launcher_args.cpp" || return 1
+        "$ROOT/code/launcher/df3_launcher_args.cpp" || return 1
     "$out/launcher_args_test" || return 1
 
     # And where a game might be, against a machine that does not exist: a
@@ -1400,7 +1400,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/install_find_test" \
         "$ROOT/tests/install_find_test.cpp" \
-        "$ROOT/code/launcher/jkx_install_find.cpp" || return 1
+        "$ROOT/code/launcher/df3_install_find.cpp" || return 1
     "$out/install_find_test" || return 1
 
     # The vector type, against the array it replaces. Layout first - it is
@@ -1431,7 +1431,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/campaign_test" \
         "$ROOT/tests/campaign_test.cpp" \
-        "$ROOT/code/qcommon/jkx_campaign.cpp" || return 1
+        "$ROOT/code/qcommon/df3_campaign.cpp" || return 1
     "$out/campaign_test" || return 1
 
     # The savegame's run-length coding, round-tripped and then attacked. A .sav
@@ -1440,7 +1440,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/rle_test" \
         "$ROOT/tests/rle_test.cpp" \
-        "$ROOT/code/qcommon/jkx_rle.cpp" || return 1
+        "$ROOT/code/qcommon/df3_rle.cpp" || return 1
     "$out/rle_test" || return 1
 
     # One zip handle, two readers. A pack keeps a single unzFile open and hands
@@ -1465,7 +1465,7 @@ stage_tests_cxx() {
 
     # The sound codec, against a real compressed file. The headless bench never
     # plays one, so without this the decoder is unverified.
-    c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DJKX_ENGINE \
+    c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \
         -I "$ROOT/code" -I "$ROOT/code/client" -I "$ROOT/shared" \
         -I "$ROOT/third_party" \
         -o "$out/snd_codec_test" \
@@ -1488,7 +1488,7 @@ stage_tests_cxx() {
 # Every smoke lane below this line runs under the Vulkan validation layer, and
 # until today only this one did.
 #
-# JKX_SMOKE_NO_VALIDATION=1 sat in fourteen of the fifteen lanes. It got there
+# DF3_SMOKE_NO_VALIDATION=1 sat in fourteen of the fifteen lanes. It got there
 # by copying: the first lane that needed it needed it for a real reason, and
 # every lane written afterwards started from that lane's four lines. What it
 # cost is not theoretical. The layer named the two worst crashes of the last two
@@ -1532,7 +1532,7 @@ stage_smoke() {
 # edge of the fixture's floor where the horizon crosses a pixel boundary.
 # Getting it that low was most of the work - the sky moved, the view settled
 # onto the floor over real time rather than over frames, the third-person camera
-# trailed, a console cursor blinked. JKX_SMOKE_PLAIN in smoke_headless.sh lists
+# trailed, a console cursor blinked. DF3_SMOKE_PLAIN in smoke_headless.sh lists
 # what had to go.
 #
 # The tail: that distribution is not bounded at one. A tolerance of two failed
@@ -1546,7 +1546,7 @@ stage_smoke() {
 # above the noise and an order of magnitude below the smallest thing worth
 # catching, which is the whole of the argument for it.
 #
-# Multisampling is off here, and jkx_sky.tga is out of the comparison. Both are
+# Multisampling is off here, and df3_sky.tga is out of the comparison. Both are
 # scope rather than convenience, and the second one cost three wrong guesses,
 # which is worth writing down because the wrong guesses were all plausible.
 #
@@ -1594,19 +1594,19 @@ stage_prepass() {
     rc=0
 
     prepass_run() {
-        JKX_SMOKE_SET="r_depthPrepass=$1 r_ext_multisample=0" \
-        JKX_SMOKE_PLAIN=1 \
-        JKX_SMOKE_DISPLAY="$2" \
-        JKX_SMOKE_SHOT_DIR="$3" \
+        DF3_SMOKE_SET="r_depthPrepass=$1 r_ext_multisample=0" \
+        DF3_SMOKE_PLAIN=1 \
+        DF3_SMOKE_DISPLAY="$2" \
+        DF3_SMOKE_SHOT_DIR="$3" \
             bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release" >/dev/null
     }
 
-    prepass_run 0 "${JKX_SMOKE_PREPASS_DISPLAY_A:-:94}" "$a" || rc=1
-    prepass_run 1 "${JKX_SMOKE_PREPASS_DISPLAY_B:-:93}" "$b" || rc=1
+    prepass_run 0 "${DF3_SMOKE_PREPASS_DISPLAY_A:-:94}" "$a" || rc=1
+    prepass_run 1 "${DF3_SMOKE_PREPASS_DISPLAY_B:-:93}" "$b" || rc=1
 
     if [ "$rc" -eq 0 ]; then
         python3 "$ROOT/tools/verify/ab_frames.py" "$a" "$b" --max-pixels 16 \
-            --skip jkx_sky.tga || rc=1
+            --skip df3_sky.tga || rc=1
     else
         echo "  one of the runs failed on its own terms; see it alone first"
     fi
@@ -1656,8 +1656,8 @@ stage_prepass() {
 # thirteen for the fog become two apiece. Removing the model alone left the
 # count at exactly ninety-seven, and the one command dropped was the +quit.
 stage_fog() {
-    JKX_SMOKE_FOG=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_FOG_DISPLAY:-:91}" \
+    DF3_SMOKE_FOG=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_FOG_DISPLAY:-:91}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1667,9 +1667,9 @@ stage_fog() {
 # possible, not that the picture is right. Sound is on here for the same reason:
 # the fixture has no sound/sound.txt either, and that used to be ERR_FATAL.
 stage_noassets() {
-    JKX_SMOKE_NO_SHADERS=1 \
-    JKX_SMOKE_SOUND=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_NOASSETS_DISPLAY:-:90}" \
+    DF3_SMOKE_NO_SHADERS=1 \
+    DF3_SMOKE_SOUND=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_NOASSETS_DISPLAY:-:90}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1694,20 +1694,20 @@ stage_noassets() {
 # picture to check, no screenshot to compare and no validation layer, and the
 # twenty-two runs together take about as long as one smoke run does.
 stage_badbsp() {
-    JKX_BADBSP_DISPLAY="${JKX_BADBSP_DISPLAY:-:89}" \
+    DF3_BADBSP_DISPLAY="${DF3_BADBSP_DISPLAY:-:89}" \
         bash "$ROOT/tools/verify/bad_bsp.sh" "$BUILD_ROOT/release"
 }
 
 # The other upload path, run rather than merely compiled.
 #
 # This was a build option, and a build option that removes code selects a branch
-# nobody compiles - JKX_NO_UPLOAD_QUEUE named struct members renamed years ago
+# nobody compiles - DF3_NO_UPLOAD_QUEUE named struct members renamed years ago
 # and functions that no longer existed. The answer then was a stage that BUILT
 # it; the answer now is better, because it is a cvar and the bench can take the
 # branch instead of only compiling it.
 stage_smokenoqueue() {
-    JKX_SMOKE_NO_UPLOAD_QUEUE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_NOQUEUE_DISPLAY:-:94}" \
+    DF3_SMOKE_NO_UPLOAD_QUEUE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_NOQUEUE_DISPLAY:-:94}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1715,8 +1715,8 @@ stage_smokenoqueue() {
 # dropped. See R_IsFakeLightVolume: the classifier reads what the material does,
 # and this is where that reading is checked against a picture.
 stage_smokelightvolume() {
-    JKX_SMOKE_LIGHTVOLUME=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_LIGHTVOLUME_DISPLAY:-:93}" \
+    DF3_SMOKE_LIGHTVOLUME=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_LIGHTVOLUME_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1725,8 +1725,8 @@ stage_smokelightvolume() {
 # why the curve runs between the scene and the interface rather than at the
 # final blit - and for the finding that made that not optional.
 stage_smoketonemap() {
-    JKX_SMOKE_TONEMAP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_TONEMAP_DISPLAY:-:92}" \
+    DF3_SMOKE_TONEMAP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_TONEMAP_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1735,14 +1735,14 @@ stage_smoketonemap() {
 # also owns the only dynamic light this bench has - r_headlight - without which
 # the per-pixel light path runs in no automated test at all.
 stage_smokeshadowmap() {
-    JKX_SMOKE_SHADOWMAP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHADOWMAP_DISPLAY:-:91}" \
+    DF3_SMOKE_SHADOWMAP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHADOWMAP_DISPLAY:-:91}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokewide() {
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WIDE_DISPLAY:-:97}" \
-    JKX_SMOKE_SCREEN=2560x720 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WIDE_DISPLAY:-:97}" \
+    DF3_SMOKE_SCREEN=2560x720 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1757,20 +1757,20 @@ stage_smokewide() {
 # room's light switched off and every other character lane wants it on.
 # THE LIGHT GRID PAST THE OVERBRIGHT BREAK, and the fixture is the mutation.
 #
-# JKX_SMOKE_GRIDHOT_FIXTURE picks which half-and-half grid the room is built
+# DF3_SMOKE_GRIDHOT_FIXTURE picks which half-and-half grid the room is built
 # with: gridhot (the default) puts both records over the break, where the shift
 # normalises them to the same three bytes; gridsplit puts the same two halves
 # under it, where they stay far apart. The check asserts the two frames AGREE,
 # so the control is the run where they must not.
 stage_smokegridhot() {
-    JKX_SMOKE_GRIDHOT=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_GRIDHOT_DISPLAY:-:101}" \
+    DF3_SMOKE_GRIDHOT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_GRIDHOT_DISPLAY:-:101}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeminlight() {
-    JKX_SMOKE_MINLIGHT=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MINLIGHT_DISPLAY:-:88}" \
+    DF3_SMOKE_MINLIGHT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MINLIGHT_DISPLAY:-:88}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1781,14 +1781,14 @@ stage_smokeminlight() {
 # got parsed - and a fixture that always had a sun would change every lane that
 # draws a model, silently.
 stage_smokesun() {
-    JKX_SMOKE_SUN=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SUN_DISPLAY:-:87}" \
+    DF3_SMOKE_SUN=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SUN_DISPLAY:-:87}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokejo() {
-    JKX_SMOKE_GAME=jo \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_JO_DISPLAY:-:96}" \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JO_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1803,8 +1803,8 @@ stage_smokejo() {
 # keeping: the objects were named by a lane that had the layer switched off, and
 # what closed them was three unrelated fixes elsewhere. Nobody went looking.
 stage_smokesave() {
-    JKX_SMOKE_SAVELOAD=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SAVE_DISPLAY:-:95}" \
+    DF3_SMOKE_SAVELOAD=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SAVE_DISPLAY:-:95}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1829,9 +1829,9 @@ stage_smokesave() {
 # changes with the frame rate. Five identical runs gave 12.54, 10.45, 12.63,
 # 10.63, 10.45.
 stage_move() {
-    JKX_SMOKE_MOVE=1 \
-    JKX_SMOKE_PLAIN=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MOVE_DISPLAY:-:87}" \
+    DF3_SMOKE_MOVE=1 \
+    DF3_SMOKE_PLAIN=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MOVE_DISPLAY:-:87}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1853,9 +1853,9 @@ stage_move() {
 # backwards in an archived file, and the archive path under the sanitizers - the
 # san lane above reads loose files.
 stage_smokepak() {
-    JKX_SMOKE_PK3=1 \
-    JKX_SMOKE_SOUND=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PAK_DISPLAY:-:89}" \
+    DF3_SMOKE_PK3=1 \
+    DF3_SMOKE_SOUND=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PAK_DISPLAY:-:89}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1915,15 +1915,15 @@ stage_smokepak() {
 # round trip was covered in one game of two, which is the same shape of hole as
 # a lane that lives on one machine.
 stage_smokejosave() {
-    JKX_SMOKE_SAVELOAD=1 \
-    JKX_SMOKE_GAME=jo \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_JOSAVE_DISPLAY:-:96}" \
+    DF3_SMOKE_SAVELOAD=1 \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSAVE_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeskin() {
-    JKX_SMOKE_SKINFALL=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SKIN_DISPLAY:-:88}" \
+    DF3_SMOKE_SKINFALL=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SKIN_DISPLAY:-:88}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1945,10 +1945,10 @@ stage_smokeskin() {
 #
 # What it took, and each of the three was learned by getting it wrong:
 #
-#   a character THE MAP OWNS. JKX_SMOKE_CHAR is not enough - the player connects
+#   a character THE MAP OWNS. DF3_SMOKE_CHAR is not enough - the player connects
 #   after cgame has initialised and his skin reaches the configstrings too late
 #   for the loop that compares them. make_test_bsp.py --npc writes NPC_spawner
-#   entities and ext_data/npcs/jkx.npc says what they wear;
+#   entities and ext_data/npcs/df3.npc says what they wear;
 #
 #   a loading screen in ui/ingame.txt and not in ui_menuFiles. Single player
 #   tears the renderer down between the menu and the map, and R_InitSkins puts
@@ -1958,7 +1958,7 @@ stage_smokeskin() {
 #
 #   four skins that REGISTER and that no map uses. A failed registration used to
 #   take a handle and no longer does - tr_skin.cpp releases the slot, which was
-#   the JKX_SMOKE_SKINFALL fix - so four missing files shift nothing. And a name
+#   the DF3_SMOKE_SKINFALL fix - so four missing files shift nothing. And a name
 #   already registered hands back its existing handle, so a loading screen
 #   wearing the map's own skin shifts nothing either. Both were measured as zero
 #   before the third version worked.
@@ -1972,8 +1972,8 @@ stage_smokeskin() {
 # happening here means the fix has stopped being tested, not that the defect is
 # gone.
 stage_smokeskinshift() {
-    JKX_SMOKE_SKINSHIFT=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SKINSHIFT_DISPLAY:-:94}" \
+    DF3_SMOKE_SKINSHIFT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SKINSHIFT_DISPLAY:-:94}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -1994,8 +1994,8 @@ stage_smokeskinshift() {
 # Mutation tested: with the page at 200 instead of 32 the lane fails, and with
 # r_mapOverBrightBits at anything but 2 it fails.
 stage_smokelightmap() {
-    JKX_SMOKE_LIGHTMAP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_LIGHTMAP_DISPLAY:-:92}" \
+    DF3_SMOKE_LIGHTMAP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_LIGHTMAP_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2017,8 +2017,8 @@ stage_smokelightmap() {
 # overbright exponent the internal page gets is skipped - and 1/pi as a half
 # float times 255 is 81.2. Predicted before the first run and matched exactly.
 stage_smokehdrlightmap() {
-    JKX_SMOKE_HDRLIGHTMAP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_HDRLIGHTMAP_DISPLAY:-:74}" \
+    DF3_SMOKE_HDRLIGHTMAP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_HDRLIGHTMAP_DISPLAY:-:74}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2042,8 +2042,8 @@ stage_smokehdrlightmap() {
 # the problem; the ordering was, and now something asserts the wire so the next
 # report about a game command can be about the command.
 stage_smokegamecmd() {
-    JKX_SMOKE_GAMECMD=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_GAMECMD_DISPLAY:-:73}" \
+    DF3_SMOKE_GAMECMD=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_GAMECMD_DISPLAY:-:73}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2066,8 +2066,8 @@ stage_smokegamecmd() {
 # Whatever decides third person in single player is not that cvar alone, and
 # that is a separate piece of work.
 stage_smokeshadow() {
-    JKX_SMOKE_SHADOW=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHADOW_DISPLAY:-:72}" \
+    DF3_SMOKE_SHADOW=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHADOW_DISPLAY:-:72}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2095,8 +2095,8 @@ stage_smokeshadow() {
 # until the fixture had one of these entities, which is why this could only ever
 # be reported from a real map.
 stage_smokecloud() {
-    JKX_SMOKE_CLOUD=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CLOUD_DISPLAY:-:71}" \
+    DF3_SMOKE_CLOUD=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_CLOUD_DISPLAY:-:71}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2117,8 +2117,8 @@ stage_smokecloud() {
 # frame as the floor and the two counts are equal. Mutation tested by building
 # the map without the prop.
 stage_smokemapent() {
-    JKX_SMOKE_MAPENT=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MAPENT_DISPLAY:-:86}" \
+    DF3_SMOKE_MAPENT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MAPENT_DISPLAY:-:86}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2131,10 +2131,10 @@ stage_smokemapent() {
 #
 # It is honest about what it is not: it was written to measure the untextured
 # lightsaber hilt and it does not, which the mutation test showed. See
-# tools/verify/fixtures/base/ui/jkx_model.menu.
+# tools/verify/fixtures/base/ui/df3_model.menu.
 stage_smokemenumodel() {
-    JKX_SMOKE_MENUMODEL=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MENUMODEL_DISPLAY:-:85}" \
+    DF3_SMOKE_MENUMODEL=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MENUMODEL_DISPLAY:-:85}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2147,13 +2147,13 @@ stage_smokemenumodel() {
 # has loaded anything goes through - had never reached a pixel on this bench.
 #
 # It was reported from hardware as "both models in the menu are burnt out", and
-# this lane is what turned that into three numbers. jkx/menu_lit is white and
+# this lane is what turned that into three numbers. df3/menu_lit is white and
 # lit, so the pixel IS the lighting sum read back off the screen, and the gate
 # is an equality on it. What each value means is written above the check in
 # smoke_headless.sh.
 stage_smokemenulight() {
-    JKX_SMOKE_MENULIGHT=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MENULIGHT_DISPLAY:-:82}" \
+    DF3_SMOKE_MENULIGHT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MENULIGHT_DISPLAY:-:82}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2176,12 +2176,12 @@ stage_smokemenulight() {
 #   R_Init frees underneath.
 #
 # The lane needs no retail data: two flat maps from make_test_material.py and
-# the jkx/pbr_body material that names them, on the fixture's own character.
+# the df3/pbr_body material that names them, on the fixture's own character.
 # Mutation tested against each of the three - the lane segfaults without any one
 # of them.
 stage_smokepbrchar() {
-    JKX_SMOKE_PBRCHAR=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PBRCHAR_DISPLAY:-:84}" \
+    DF3_SMOKE_PBRCHAR=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PBRCHAR_DISPLAY:-:84}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2223,7 +2223,7 @@ stage_smokepbrchar() {
 #
 # EIGHTEEN HUNDRED SECONDS, HERE AND IN EVERY OTHER LANE THAT PINS ITS OWN.
 #
-# Seven lanes set JKX_SMOKE_TIMEOUT for themselves because they are the long
+# Seven lanes set DF3_SMOKE_TIMEOUT for themselves because they are the long
 # ones - twenty frames photographed, or two maps loaded, or a window resized
 # four times - and nine hundred was the number that fitted them. It stopped
 # fitting when lavapipe went single-threaded: the same work takes about twice
@@ -2235,9 +2235,9 @@ stage_smokepbrchar() {
 # pinned value is a pinned value. That is the lesson worth the paragraph: a
 # per-lane override is invisible to anybody fixing the general case.
 stage_smokevidrestart() {
-    JKX_SMOKE_VIDRESTART=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_VIDRESTART_DISPLAY:-:83}" \
-    JKX_SMOKE_TIMEOUT=1800 \
+    DF3_SMOKE_VIDRESTART=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_VIDRESTART_DISPLAY:-:83}" \
+    DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2253,8 +2253,8 @@ stage_smokevidrestart() {
 # is created, so they are the same rung; leaving them latched while r_bloom was
 # not would have been two settings for one effect applying at different moments.
 stage_smokebloom() {
-    JKX_SMOKE_BLOOM=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_BLOOM_DISPLAY:-:102}" \
+    DF3_SMOKE_BLOOM=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_BLOOM_DISPLAY:-:102}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2269,8 +2269,8 @@ stage_smokebloom() {
 # own line at each of the four states it walks through - and it walks back, so
 # that a rung which rebuilds the targets and does not put them back is caught.
 stage_smokescene() {
-    JKX_SMOKE_SCENE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SCENE_DISPLAY:-:103}" \
+    DF3_SMOKE_SCENE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCENE_DISPLAY:-:103}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2282,8 +2282,8 @@ stage_smokescene() {
 # convincing picture with dark corners and a floor that is quietly nine tenths
 # lit, and only the term on its own says which.
 stage_smokeao() {
-    JKX_SMOKE_AO=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_AO_DISPLAY:-:104}" \
+    DF3_SMOKE_AO=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_AO_DISPLAY:-:104}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2303,8 +2303,8 @@ stage_smokeao() {
 # is still what a surface going out of date gets, because that one may have
 # changed format or size.
 stage_smokevsync() {
-    JKX_SMOKE_VSYNC=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_VSYNC_DISPLAY:-:99}" \
+    DF3_SMOKE_VSYNC=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_VSYNC_DISPLAY:-:99}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2333,8 +2333,8 @@ stage_smokevsync() {
 # the window, so a resize that silently did nothing produces a perfectly good
 # frame at the wrong dimensions, which no pixel check can catch.
 stage_smokeresize() {
-    JKX_SMOKE_RESIZE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_RESIZE_DISPLAY:-:76}" \
+    DF3_SMOKE_RESIZE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_RESIZE_DISPLAY:-:76}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2365,8 +2365,8 @@ stage_smokeresize() {
 # it produces - correct picture, wrong dimensions - costs an afternoon to read,
 # and the range is cheaper to extend than that.
 stage_smokemsaa() {
-    JKX_SMOKE_MSAA=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MSAA_DISPLAY:-:75}" \
+    DF3_SMOKE_MSAA=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MSAA_DISPLAY:-:75}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2394,8 +2394,8 @@ stage_smokemsaa() {
 # video restart to apply a value nobody would then read; they are not latched
 # any more.
 stage_smokedglow() {
-    JKX_SMOKE_DGLOW=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_DGLOW_DISPLAY:-:70}" \
+    DF3_SMOKE_DGLOW=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_DGLOW_DISPLAY:-:70}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2412,7 +2412,7 @@ stage_smokedglow() {
 # crash when a cinematic changed size mid-level.
 #
 # Two exact numbers and a control. A sky face is 64 by 64 and r_picmip 1 makes
-# it 32 by 32; textures/jkx/wide is 4096 by 64 and stays there, because it is
+# it 32 by 32; textures/df3/wide is 4096 by 64 and stays there, because it is
 # declared nopicmip so that the lane proving the 4096 ceiling is gone cannot be
 # quietly halved. A reload that applied picmip regardless of the flag would pass
 # the first check and break the lane next door.
@@ -2426,8 +2426,8 @@ stage_smokedglow() {
 # whose upload was still recorded in the unsubmitted staging command buffer -
 # vk_wait_idle waits for what was SUBMITTED, which that is not.
 stage_smokepicmip() {
-    JKX_SMOKE_PICMIP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PICMIP_DISPLAY:-:69}" \
+    DF3_SMOKE_PICMIP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PICMIP_DISPLAY:-:69}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2560,20 +2560,20 @@ stage_smokepicmip() {
 # matters most: a profiler that ignores its cvar prints exactly the same
 # plausible numbers as one that obeys it.
 stage_smokeprofile() {
-    JKX_SMOKE_PROFILE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PROFILE_DISPLAY:-:106}" \
+    DF3_SMOKE_PROFILE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PROFILE_DISPLAY:-:106}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokecluster() {
-    JKX_SMOKE_CLUSTER=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CLUSTER_DISPLAY:-:105}" \
+    DF3_SMOKE_CLUSTER=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_CLUSTER_DISPLAY:-:105}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokesoftparticles() {
-    JKX_SMOKE_SOFTPARTICLES=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SOFTPARTICLES_DISPLAY:-:90}" \
+    DF3_SMOKE_SOFTPARTICLES=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SOFTPARTICLES_DISPLAY:-:90}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2581,25 +2581,25 @@ stage_smokesoftparticles() {
 # deliberate: it is the A side of every measurement the water item will need,
 # and a lane written after the feature can only agree with it.
 stage_smokewater() {
-    JKX_SMOKE_WATER=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATER_DISPLAY:-:91}" \
+    DF3_SMOKE_WATER=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATER_DISPLAY:-:91}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 # The new interface reading its labels out of a file, and one of them longer
 # than the row it goes in.
 stage_smokeuiloc() {
-    JKX_SMOKE_RMLSETTINGS=1 \
-    JKX_SMOKE_UILOC=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_UILOC_DISPLAY:-:96}" \
+    DF3_SMOKE_RMLSETTINGS=1 \
+    DF3_SMOKE_UILOC=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_UILOC_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 # The string table: retail .sp text, a .str file overriding one entry of it, and
 # the engine saying which file each answer came from.
 stage_smokestrings() {
-    JKX_SMOKE_STRINGS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_STRINGS_DISPLAY:-:95}" \
+    DF3_SMOKE_STRINGS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_STRINGS_DISPLAY:-:95}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2607,20 +2607,20 @@ stage_smokestrings() {
 # material that carries no water contents at all - which is how retail marks a
 # waterfall, and why one had never been through the liquid path.
 stage_smokewaterfall() {
-    JKX_SMOKE_WATERFALL=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERFALL_DISPLAY:-:93}" \
+    DF3_SMOKE_WATERFALL=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERFALL_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 # The same steep face wearing an ORDINARY water material - contents, no keyword.
 #
 # This is the shape retail uses on yavin1, and it is a separate lane because the
-# one above cannot cover it: its material says jkxLiquid fall outright, so the
+# one above cannot cover it: its material says df3Liquid fall outright, so the
 # rule that reads the normal can be deleted and that lane stays green. Measured.
 stage_smokewatersteep() {
-    JKX_SMOKE_WATERFALL=1 \
-    JKX_SMOKE_FALL_SHADER=jkx/water_steep \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERSTEEP_DISPLAY:-:94}" \
+    DF3_SMOKE_WATERFALL=1 \
+    DF3_SMOKE_FALL_SHADER=df3/water_steep \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERSTEEP_DISPLAY:-:94}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2633,8 +2633,8 @@ stage_smokewatersteep() {
 # why it cannot ask this question: with no sky faces a liquid keeps the constant
 # colour, and the constant is what this is here to replace.
 stage_smokewatersky() {
-    JKX_SMOKE_WATERSKY=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERSKY_DISPLAY:-:92}" \
+    DF3_SMOKE_WATERSKY=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERSKY_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2651,23 +2651,23 @@ stage_smokewatersky() {
 # nought pixels apart - and the only thing left of the water was the wave normal
 # and a highlight added over the top.
 stage_smokewatersoftoff() {
-    JKX_SMOKE_WATER=1 \
-    JKX_SMOKE_SET="r_softParticles=0" \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERSOFTOFF_DISPLAY:-:96}" \
+    DF3_SMOKE_WATER=1 \
+    DF3_SMOKE_SET="r_softParticles=0" \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERSOFTOFF_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 # The scene reflected in the water, with something standing in it to reflect.
 stage_smokewatermirror() {
-    JKX_SMOKE_WATERMIRROR=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERMIRROR_DISPLAY:-:93}" \
+    DF3_SMOKE_WATERMIRROR=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERMIRROR_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokewaterstages() {
-    JKX_SMOKE_WATERSTAGES=1 \
-    JKX_SMOKE_WATER_SHADER=jkx/water_layers \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WATERSTAGES_DISPLAY:-:92}" \
+    DF3_SMOKE_WATERSTAGES=1 \
+    DF3_SMOKE_WATER_SHADER=df3/water_layers \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WATERSTAGES_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2679,8 +2679,8 @@ stage_smokewaterstages() {
 # Mutation tested: skip the cloud's Render() and the lane reports both halves -
 # nought particles drawn, and two identical pictures.
 stage_smokeweather() {
-    JKX_SMOKE_WEATHER=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_WEATHER_DISPLAY:-:92}" \
+    DF3_SMOKE_WEATHER=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_WEATHER_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2690,9 +2690,9 @@ stage_smokeweather() {
 # the first frame the first time somebody tried. Picture checks step aside here;
 # the question is whether the engine reaches a frame at all.
 stage_smokealltargets() {
-    JKX_SMOKE_ALLTARGETS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_ALLTARGETS_DISPLAY:-:82}" \
-    JKX_SMOKE_TIMEOUT=1800 \
+    DF3_SMOKE_ALLTARGETS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_ALLTARGETS_DISPLAY:-:82}" \
+    DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2702,9 +2702,9 @@ stage_smokealltargets() {
 # rather than inside them: a mode that never reaches the shader draws exactly
 # what its neighbour draws, and every per-frame check passes on that.
 stage_smokedebugviews() {
-    JKX_SMOKE_DEBUGVIEWS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_DEBUGVIEWS_DISPLAY:-:83}" \
-    JKX_SMOKE_TIMEOUT=1800 \
+    DF3_SMOKE_DEBUGVIEWS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_DEBUGVIEWS_DISPLAY:-:83}" \
+    DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2713,8 +2713,8 @@ stage_smokedebugviews() {
 # whether the render interface and the font engine both work rather than whether
 # the library linked.
 stage_smokerml() {
-    JKX_SMOKE_RML=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_RML_DISPLAY:-:84}" \
+    DF3_SMOKE_RML=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_RML_DISPLAY:-:84}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2732,8 +2732,8 @@ stage_smokerml() {
 # the frame it is in, which is what says the document laid out as blocks rather
 # than as a paragraph of inline boxes.
 stage_smokermlsettings() {
-    JKX_SMOKE_RMLSETTINGS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_RMLSETTINGS_DISPLAY:-:86}" \
+    DF3_SMOKE_RMLSETTINGS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_RMLSETTINGS_DISPLAY:-:86}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2749,8 +2749,8 @@ stage_smokermlsettings() {
 # an image rather than stretched over a rectangle, so RmlUi divides by the
 # image's dimensions and a nought there draws nothing at all.
 stage_smokeicons() {
-    JKX_SMOKE_ICONS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_ICONS_DISPLAY:-:100}" \
+    DF3_SMOKE_ICONS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_ICONS_DISPLAY:-:100}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2761,14 +2761,14 @@ stage_smokeicons() {
 # one call that answers with what the player is carrying, and the five entry
 # points that used to draw it are what it replaces.
 stage_smokedatapad() {
-    JKX_SMOKE_DATAPAD=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_DATAPAD_DISPLAY:-:99}" \
+    DF3_SMOKE_DATAPAD=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_DATAPAD_DISPLAY:-:99}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokefrontmenu() {
-    JKX_SMOKE_FRONTMENU=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_FRONTMENU_DISPLAY:-:98}" \
+    DF3_SMOKE_FRONTMENU=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_FRONTMENU_DISPLAY:-:98}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2779,9 +2779,9 @@ stage_smokefrontmenu() {
 # two agree. A lane that only ever ran one game would pass with the fallback
 # hard-wired and nobody would know until the other game shipped.
 stage_smokejormlsettings() {
-    JKX_SMOKE_GAME=jo \
-    JKX_SMOKE_RMLSETTINGS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_JORMLSETTINGS_DISPLAY:-:97}" \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_RMLSETTINGS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JORMLSETTINGS_DISPLAY:-:97}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2801,9 +2801,9 @@ stage_smokejormlsettings() {
 # feature on and off saw identical frames and could not tell "does nothing"
 # from "cannot be shown".
 stage_smoketurn() {
-    JKX_SMOKE_TURN=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_TURN_DISPLAY:-:91}" \
-    JKX_SMOKE_TIMEOUT=1800 \
+    DF3_SMOKE_TURN=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_TURN_DISPLAY:-:91}" \
+    DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2816,9 +2816,9 @@ stage_smoketurn() {
 # and a script that waits on a task group nobody declared says so - which it
 # did not do for twenty years, under a TODO asking for exactly that.
 stage_smokescript() {
-    JKX_SMOKE_SCRIPT=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SCRIPT_DISPLAY:-:89}" \
-    JKX_SMOKE_TIMEOUT=1800 \
+    DF3_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCRIPT_DISPLAY:-:89}" \
+    DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2831,8 +2831,8 @@ stage_smokescript() {
 # way, through G_Damage, so the armour absorbs it exactly as it does from a
 # saber.
 stage_smokeshield() {
-    JKX_SMOKE_SHIELD=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHIELD_DISPLAY:-:88}" \
+    DF3_SMOKE_SHIELD=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHIELD_DISPLAY:-:88}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2845,8 +2845,8 @@ stage_smokeshield() {
 # because the fixture's character is a green quad with no limbs to take off and
 # a body that keeps them looks the same as one that never could.
 stage_smokelimbs() {
-    JKX_SMOKE_LIMBS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_LIMBS_DISPLAY:-:92}" \
+    DF3_SMOKE_LIMBS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_LIMBS_DISPLAY:-:92}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2871,8 +2871,8 @@ stage_smokelimbs() {
 # detail without owning its shader, and it had never run here, because every
 # material in this fixture names its normal map outright.
 stage_smokesuffixmap() {
-    JKX_SMOKE_SUFFIXMAP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SUFFIXMAP_DISPLAY:-:97}" \
+    DF3_SMOKE_SUFFIXMAP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SUFFIXMAP_DISPLAY:-:97}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2880,9 +2880,9 @@ stage_smokesuffixmap() {
 # on a counter that is wrong in the one direction nobody would notice: a report
 # that says "found one" whatever is on disk.
 stage_smokesuffixnone() {
-    JKX_SMOKE_SUFFIXMAP=1 \
-    JKX_SMOKE_SUFFIX_NONE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SUFFIXNONE_DISPLAY:-:98}" \
+    DF3_SMOKE_SUFFIXMAP=1 \
+    DF3_SMOKE_SUFFIX_NONE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SUFFIXNONE_DISPLAY:-:98}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2894,21 +2894,21 @@ stage_smokesuffixnone() {
 #
 # Measured, in four runs of which these two are the guards: a loose file beats
 # one inside a pk3 whatever either is called, and between two loose files the
-# LATER name wins. The other two runs are the controls - JKX_SMOKE_OVERRIDE
+# LATER name wins. The other two runs are the controls - DF3_SMOKE_OVERRIDE
 # takes early, late, loose and swapped - and their results are written in the
 # comment beside the fixture.
 # SKY-07: a surface shaded by the direction the eye is looking, and standing
 # still while it does it. The second half is the defect being fixed: the material
 # this replaces is one picture at two scales creeping at two speeds.
 stage_smokebackdrop() {
-    JKX_SMOKE_BACKDROP=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_BACKDROP_DISPLAY:-:71}" \
+    DF3_SMOKE_BACKDROP=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_BACKDROP_DISPLAY:-:71}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeoverride() {
-    JKX_SMOKE_OVERRIDE=late \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDE_DISPLAY:-:99}" \
+    DF3_SMOKE_OVERRIDE=late \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_OVERRIDE_DISPLAY:-:99}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2920,8 +2920,8 @@ stage_smokeoverride() {
 # in_pushkey puts the event into SDL's own queue and the lane asks for the
 # binding to fire.
 stage_smokesdlkey() {
-    JKX_SMOKE_SDLKEY=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SDLKEY_DISPLAY:-:75}" \
+    DF3_SMOKE_SDLKEY=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SDLKEY_DISPLAY:-:75}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2931,14 +2931,14 @@ stage_smokesdlkey() {
 # disk between them whether the rename happened, whether the contents came
 # through it, and whether the write went via config.cfg.new and was moved over.
 stage_smokeconfig() {
-    JKX_SMOKE_CONFIG=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CONFIG_DISPLAY:-:107}" \
+    DF3_SMOKE_CONFIG=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_CONFIG_DISPLAY:-:107}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeoverrideloose() {
-    JKX_SMOKE_OVERRIDE=loose \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDELOOSE_DISPLAY:-:79}" \
+    DF3_SMOKE_OVERRIDE=loose \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_OVERRIDELOOSE_DISPLAY:-:79}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -2959,70 +2959,70 @@ stage_smokeoverrideloose() {
 #
 # Two minutes between them.
 stage_smokeoverrideearly() {
-    JKX_SMOKE_OVERRIDE=early \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDEEARLY_DISPLAY:-:78}" \
+    DF3_SMOKE_OVERRIDE=early \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_OVERRIDEEARLY_DISPLAY:-:78}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeoverrideswapped() {
-    JKX_SMOKE_OVERRIDE=swapped \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_OVERRIDESWAPPED_DISPLAY:-:77}" \
+    DF3_SMOKE_OVERRIDE=swapped \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_OVERRIDESWAPPED_DISPLAY:-:77}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokemanifest() {
-    JKX_SMOKE_MANIFEST=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_MANIFEST_DISPLAY:-:67}" \
+    DF3_SMOKE_MANIFEST=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_MANIFEST_DISPLAY:-:67}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokenomanifest() {
-    JKX_SMOKE_MANIFEST=none \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_NOMANIFEST_DISPLAY:-:66}" \
+    DF3_SMOKE_MANIFEST=none \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_NOMANIFEST_DISPLAY:-:66}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokepatch() {
-    JKX_SMOKE_PATCH=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PATCH_DISPLAY:-:65}" \
+    DF3_SMOKE_PATCH=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PATCH_DISPLAY:-:65}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeshipsky() {
-    JKX_SMOKE_SHIPSKY=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SHIPSKY_DISPLAY:-:68}" \
+    DF3_SMOKE_SHIPSKY=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SHIPSKY_DISPLAY:-:68}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokeskyclouds() {
-    JKX_SMOKE_SKYCLOUDS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_SKYCLOUDS_DISPLAY:-:96}" \
+    DF3_SMOKE_SKYCLOUDS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SKYCLOUDS_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokecutscene() {
-    JKX_SMOKE_CUTSCENE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CUTSCENE_DISPLAY:-:94}" \
+    DF3_SMOKE_CUTSCENE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_CUTSCENE_DISPLAY:-:94}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokejocutscene() {
-    JKX_SMOKE_GAME=jo \
-    JKX_SMOKE_CUTSCENE=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_JOCUTSCENE_DISPLAY:-:95}" \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_CUTSCENE=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOCUTSCENE_DISPLAY:-:95}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokejolimbs() {
-    JKX_SMOKE_GAME=jo \
-    JKX_SMOKE_LIMBS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_JOLIMBS_DISPLAY:-:93}" \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_LIMBS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOLIMBS_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokegoggles() {
-    JKX_SMOKE_GOGGLES=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_GOGGLES_DISPLAY:-:87}" \
+    DF3_SMOKE_GOGGLES=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_GOGGLES_DISPLAY:-:87}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -3032,14 +3032,14 @@ stage_smokegoggles() {
 # Xvfb refuses to start twice on one number and the run says which. Renumbering
 # thirty lanes to make the list look tidy would buy nothing.
 stage_smokermlmenu() {
-    JKX_SMOKE_RMLMENU=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_RMLMENU_DISPLAY:-:85}" \
+    DF3_SMOKE_RMLMENU=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_RMLMENU_DISPLAY:-:85}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smoketransparency() {
-    JKX_SMOKE_TRANSPARENCY=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_TRANSPARENCY_DISPLAY:-:80}" \
+    DF3_SMOKE_TRANSPARENCY=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_TRANSPARENCY_DISPLAY:-:80}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -3185,11 +3185,11 @@ stage_smoketransparency() {
 # does not add up - which is the most useful thing anyone has on this defect so
 # far, so here it is exactly as measured. All five counts are the squares:
 #
-#   JKX_SMOKE_PHYS_VIEW=0    shaded      11616 pixels of BLACK
-#   JKX_SMOKE_PHYS_VIEW=18   nl          11616 pixels of black - NL is zero
-#   JKX_SMOKE_PHYS_VIEW=11   ambient     11616 pixels of rgb(185, 63, 63)
-#   JKX_SMOKE_PHYS_VIEW=1    diffuse     11700 pixels of WHITE
-#   JKX_SMOKE_PHYS_VIEW=3    roughness   six exact levels, all correct
+#   DF3_SMOKE_PHYS_VIEW=0    shaded      11616 pixels of BLACK
+#   DF3_SMOKE_PHYS_VIEW=18   nl          11616 pixels of black - NL is zero
+#   DF3_SMOKE_PHYS_VIEW=11   ambient     11616 pixels of rgb(185, 63, 63)
+#   DF3_SMOKE_PHYS_VIEW=1    diffuse     11700 pixels of WHITE
+#   DF3_SMOKE_PHYS_VIEW=3    roughness   six exact levels, all correct
 #
 # NL being zero is confirmed, so the light vector really does not arrive. But
 # the shaded line is
@@ -3222,8 +3222,8 @@ stage_smoketransparency() {
 # retail PBR texture pack uses to paint a map, and the one PBR lane that passes
 # today draws a Ghoul2 character, which is a different path.
 stage_smokephys() {
-    JKX_SMOKE_PHYS=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PHYS_DISPLAY:-:77}" \
+    DF3_SMOKE_PHYS=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PHYS_DISPLAY:-:77}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -3238,28 +3238,28 @@ stage_smokephys() {
 # is ambientColor times the albedo, which is what the sum has to be when NL is
 # zero. The long note is at the check itself in smoke_headless.sh.
 stage_smokephysshaded() {
-    JKX_SMOKE_PHYS=1 \
-    JKX_SMOKE_PHYS_VIEW=0 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_PHYSSHADED_DISPLAY:-:93}" \
+    DF3_SMOKE_PHYS=1 \
+    DF3_SMOKE_PHYS_VIEW=0 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_PHYSSHADED_DISPLAY:-:93}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokedeform() {
-    JKX_SMOKE_DEFORM=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_DEFORM_DISPLAY:-:78}" \
+    DF3_SMOKE_DEFORM=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_DEFORM_DISPLAY:-:78}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smoketcmod() {
-    JKX_SMOKE_TCMOD=1 \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_TCMOD_DISPLAY:-:79}" \
+    DF3_SMOKE_TCMOD=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_TCMOD_DISPLAY:-:79}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 stage_smokecubemap() {
-    JKX_SMOKE_SET="r_cubeMapping=1" \
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_CUBEMAP_DISPLAY:-:81}" \
-    JKX_SMOKE_TIMEOUT=1800 \
+    DF3_SMOKE_SET="r_cubeMapping=1" \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_CUBEMAP_DISPLAY:-:81}" \
+    DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
@@ -3283,10 +3283,10 @@ stage_smokecubemap() {
 # his weapon away. The fixture now writes one statement whose data is three
 # bytes, and this is the lane where that costs nothing and asks the question.
 stage_smokesan() {
-    JKX_SMOKE_DISPLAY="${JKX_SMOKE_DISPLAY:-:98}" \
-    JKX_SMOKE_NO_VALIDATION=1 \
-    JKX_SMOKE_SOUND=1 \
-    JKX_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_DISPLAY:-:98}" \
+    DF3_SMOKE_NO_VALIDATION=1 \
+    DF3_SMOKE_SOUND=1 \
+    DF3_SMOKE_SCRIPT=1 \
     ASAN_OPTIONS=detect_leaks=0 \
     UBSAN_OPTIONS=print_stacktrace=1 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/san"
@@ -3323,7 +3323,7 @@ stage_smokesan() {
 # Measured, 31 August: a game-module source failed to compile, "release" went
 # red in three seconds, and the run carried straight on into tests,
 # smokegamecmd and smokejo. All three executed. smokejo reported ok in 215
-# seconds - against the engine and the .so left in /tmp/jkx-local/release by
+# seconds - against the engine and the .so left in /tmp/df3-local/release by
 # the PREVIOUS build, which happened to be a mutation from an hour earlier that
 # truncated an item's classname on purpose.
 #

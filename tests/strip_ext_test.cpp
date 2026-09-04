@@ -33,7 +33,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string.h>
 #include <string>
 
-#include "../code/qcommon/jkx_strip_ext.h"
+#include "../code/qcommon/df3_strip_ext.h"
 
 #define MAX_QPATH 64
 
@@ -71,7 +71,7 @@ static int Strip( const char *src, std::string *out )
 	int		r;
 
 	memset( dst, 0x7f, MAX_QPATH );
-	r = JKX_StripExtension( src, dst, MAX_QPATH );
+	r = DF3_StripExtension( src, dst, MAX_QPATH );
 	/* the answer has to be a string whatever the verdict was */
 	CHECK( memchr( dst, 0, MAX_QPATH ) != 0, "the buffer was left unterminated" );
 	if ( out ) *out = dst;
@@ -176,7 +176,7 @@ int main( void )
 	/* ---- a buffer with no room at all, and a name that is not there ---- */
 	{
 		char	one[1];
-		CHECK( JKX_StripExtension( "x.md3", one, 1 ) == 0, "a one-byte buffer took a name" );
+		CHECK( DF3_StripExtension( "x.md3", one, 1 ) == 0, "a one-byte buffer took a name" );
 		CHECK( one[0] == 0, "a one-byte buffer was left unterminated" );
 		/* A BUFFER OF NO SIZE, AT THE END OF A REAL ONE. Passing a stack array
 		   and a size of nought proves nothing: dst[0] is still inside the
@@ -186,13 +186,13 @@ int main( void )
 		{
 			char *four = (char *)malloc( 4 );
 			memset( four, 'a', 4 );
-			CHECK( JKX_StripExtension( "x.md3", four + 4, 0 ) == 0,
+			CHECK( DF3_StripExtension( "x.md3", four + 4, 0 ) == 0,
 				"a buffer of no size was accepted" );
 			free( four );
 		}
-		CHECK( JKX_StripExtension( 0, one, 1 ) == 0, "a null name was accepted" );
+		CHECK( DF3_StripExtension( 0, one, 1 ) == 0, "a null name was accepted" );
 		CHECK( one[0] == 0, "a null name left something behind" );
-		CHECK( JKX_StripExtension( "x.md3", 0, 64 ) == 0, "a null buffer was accepted" );
+		CHECK( DF3_StripExtension( "x.md3", 0, 64 ) == 0, "a null buffer was accepted" );
 	}
 
 	printf( "%i check(s), %i failure(s)\n", checks, failures );

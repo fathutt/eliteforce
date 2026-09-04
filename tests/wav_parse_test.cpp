@@ -37,7 +37,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string.h>
 #include <vector>
 
-#include "../code/qcommon/jkx_wav_parse.h"
+#include "../code/qcommon/df3_wav_parse.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -262,7 +262,7 @@ static Bytes BuildWav( const WavSpec &s, size_t *dataofsOut, int *dataBytesOut )
 THE INVARIANT. Asserted on every single file this test accepts, from any source
 - built, truncated or mutated. It is the whole promise of the header.
 */
-static void Inv( const jkxWavInfo_t &info, int length, const char *where )
+static void Inv( const df3WavInfo_t &info, int length, const char *where )
 {
 	CHECK( info.width == 1 || info.width == 2, "%s: width %i", where, info.width );
 	CHECK( info.dataofs >= 0, "%s: dataofs %i", where, info.dataofs );
@@ -278,13 +278,13 @@ static void Inv( const jkxWavInfo_t &info, int length, const char *where )
 A copy in a heap region of EXACTLY the file's size, so that a read one byte past
 the end is a fault and not a value somebody never notices.
 */
-static jkxWavResult_t ParseExact( const Bytes &b, jkxWavInfo_t *out )
+static df3WavResult_t ParseExact( const Bytes &b, df3WavInfo_t *out )
 {
 	unsigned char	*p = (unsigned char *)malloc( b.size() ? b.size() : 1 );
-	jkxWavResult_t	r;
+	df3WavResult_t	r;
 
 	if ( b.size() ) memcpy( p, &b[0], b.size() );
-	r = JKX_WavParse( p, (int)b.size(), out );
+	r = DF3_WavParse( p, (int)b.size(), out );
 	free( p );
 	return r;
 }
@@ -322,11 +322,11 @@ int main( void )
 		size_t			dataofs;
 		int				dataBytes;
 		Bytes			b = BuildWav( kGood[i], &dataofs, &dataBytes );
-		jkxWavInfo_t	info;
-		jkxWavResult_t	r = ParseExact( b, &info );
+		df3WavInfo_t	info;
+		df3WavResult_t	r = ParseExact( b, &info );
 
-		CHECK( r == JKX_WAV_OK, "%s: refused, %i", kGood[i].name, (int)r );
-		if ( r != JKX_WAV_OK ) continue;
+		CHECK( r == DF3_WAV_OK, "%s: refused, %i", kGood[i].name, (int)r );
+		if ( r != DF3_WAV_OK ) continue;
 
 		Inv( info, (int)b.size(), kGood[i].name );
 		CHECK( info.rate == kGood[i].rate, "%s: rate %i", kGood[i].name, info.rate );
@@ -350,23 +350,23 @@ int main( void )
 
 	/* ---- the four that were measured as faults ---- */
 	{
-		jkxWavInfo_t	info;
+		df3WavInfo_t	info;
 		Bytes			b;
 
 		/* 1. "RIFF" and nothing else. READ of size 1, 0 bytes after a 4-byte
 		      region, inside the walk. */
 		PutId( b, "RIFF" );
-		CHECK( ParseExact( b, &info ) == JKX_WAV_NO_RIFF, "four bytes of RIFF was accepted" );
+		CHECK( ParseExact( b, &info ) == DF3_WAV_NO_RIFF, "four bytes of RIFF was accepted" );
 
 		/* Every length below a whole RIFF header, for the same reason. */
 		for ( int n = 0; n <= 12; n++ ) {
 			Bytes		t;
 			for ( int k = 0; k < n; k++ ) t.push_back( (unsigned char)"RIFF\0\0\0\0WAVE"[k] );
-			jkxWavResult_t r = ParseExact( t, &info );
+			df3WavResult_t r = ParseExact( t, &info );
 			if ( n < 12 ) {
-				CHECK( r == JKX_WAV_NO_RIFF, "a %i byte file was not refused as NO_RIFF", n );
+				CHECK( r == DF3_WAV_NO_RIFF, "a %i byte file was not refused as NO_RIFF", n );
 			} else {
-				CHECK( r == JKX_WAV_NO_FMT, "a bare RIFF/WAVE was not refused as NO_FMT" );
+				CHECK( r == DF3_WAV_NO_FMT, "a bare RIFF/WAVE was not refused as NO_FMT" );
 			}
 		}
 
@@ -379,7 +379,7 @@ int main( void )
 			size_t	fmtPayload = 20;
 			z[fmtPayload + 14] = 0;
 			z[fmtPayload + 15] = 0;
-			CHECK( ParseExact( z, &info ) == JKX_WAV_BAD_WIDTH, "zero bits per sample was accepted" );
+			CHECK( ParseExact( z, &info ) == DF3_WAV_BAD_WIDTH, "zero bits per sample was accepted" );
 		}
 
 		/* 3. a chunk length of 0x7fffffff - the signed overflow in the round up
@@ -389,8 +389,8 @@ int main( void )
 			size_t	dataofs; int dataBytes;
 			Bytes	z = BuildWav( s, &dataofs, &dataBytes );
 			Set32( z, 16, 0x7fffffff );		/* the LIST chunk's length */
-			jkxWavResult_t r = ParseExact( z, &info );
-			CHECK( r == JKX_WAV_NO_FMT, "a chunk claiming 2GB did not end the walk, %i", (int)r );
+			df3WavResult_t r = ParseExact( z, &info );
+			CHECK( r == DF3_WAV_NO_FMT, "a chunk claiming 2GB did not end the walk, %i", (int)r );
 		}
 
 		/* and the unsigned end of the same thing */
@@ -399,7 +399,7 @@ int main( void )
 			size_t	dataofs; int dataBytes;
 			Bytes	z = BuildWav( s, &dataofs, &dataBytes );
 			Set32( z, 16, 0xffffffffLL );
-			CHECK( ParseExact( z, &info ) == JKX_WAV_NO_FMT, "a chunk claiming 4GB did not end the walk" );
+			CHECK( ParseExact( z, &info ) == DF3_WAV_NO_FMT, "a chunk claiming 4GB did not end the walk" );
 		}
 
 		/* 4. a data chunk that claims more than the file holds. The old reader
@@ -410,9 +410,9 @@ int main( void )
 			size_t	dataofs; int dataBytes;
 			Bytes	z = BuildWav( s, &dataofs, &dataBytes );
 			Set32( z, dataofs - 4, dataBytes + over );
-			jkxWavResult_t r = ParseExact( z, &info );
-			CHECK( r == JKX_WAV_OK, "a short data chunk was refused outright, over %i", over );
-			if ( r == JKX_WAV_OK ) {
+			df3WavResult_t r = ParseExact( z, &info );
+			CHECK( r == DF3_WAV_OK, "a short data chunk was refused outright, over %i", over );
+			if ( r == DF3_WAV_OK ) {
 				Inv( info, (int)z.size(), "dishonest data" );
 				CHECK( info.samples == dataBytes / 2, "clamped to %i samples, wanted %i",
 					info.samples, dataBytes / 2 );
@@ -425,8 +425,8 @@ int main( void )
 		WavSpec			s = { "empty data", 16, 1, 22050, 0, 0, 0, 0, 0 };
 		size_t			dataofs; int dataBytes;
 		Bytes			z = BuildWav( s, &dataofs, &dataBytes );
-		jkxWavInfo_t	info;
-		CHECK( ParseExact( z, &info ) == JKX_WAV_EMPTY, "a data chunk of no samples was accepted" );
+		df3WavInfo_t	info;
+		CHECK( ParseExact( z, &info ) == DF3_WAV_EMPTY, "a data chunk of no samples was accepted" );
 	}
 
 	/* ---- the form type is asked about ---- */
@@ -434,9 +434,9 @@ int main( void )
 		WavSpec			s = { "not WAVE", 16, 1, 22050, 8, 0, 0, 0, 0 };
 		size_t			dataofs; int dataBytes;
 		Bytes			z = BuildWav( s, &dataofs, &dataBytes );
-		jkxWavInfo_t	info;
+		df3WavInfo_t	info;
 		z[8] = 'A'; z[9] = 'V'; z[10] = 'I'; z[11] = ' ';
-		CHECK( ParseExact( z, &info ) == JKX_WAV_NOT_WAVE, "an AVI RIFF was read as a sound" );
+		CHECK( ParseExact( z, &info ) == DF3_WAV_NOT_WAVE, "an AVI RIFF was read as a sound" );
 	}
 
 	/* ---- not PCM, and a rate of nothing ---- */
@@ -444,22 +444,22 @@ int main( void )
 		WavSpec			s = { "adpcm", 16, 1, 22050, 8, 0, 0, 0, 0 };
 		size_t			dataofs; int dataBytes;
 		Bytes			z = BuildWav( s, &dataofs, &dataBytes );
-		jkxWavInfo_t	info;
+		df3WavInfo_t	info;
 		z[20] = 2; z[21] = 0;
-		CHECK( ParseExact( z, &info ) == JKX_WAV_NOT_PCM, "an ADPCM file was read as PCM" );
+		CHECK( ParseExact( z, &info ) == DF3_WAV_NOT_PCM, "an ADPCM file was read as PCM" );
 
 		Bytes			y = BuildWav( s, &dataofs, &dataBytes );
 		Set32( y, 24, 0 );
-		CHECK( ParseExact( y, &info ) == JKX_WAV_BAD_RATE, "a rate of zero was accepted" );
+		CHECK( ParseExact( y, &info ) == DF3_WAV_BAD_RATE, "a rate of zero was accepted" );
 
 		Bytes			x = BuildWav( s, &dataofs, &dataBytes );
 		x[22] = 0; x[23] = 0;
-		CHECK( ParseExact( x, &info ) == JKX_WAV_BAD_CHANNELS, "a file of no channels was accepted" );
+		CHECK( ParseExact( x, &info ) == DF3_WAV_BAD_CHANNELS, "a file of no channels was accepted" );
 
 		/* a fmt chunk that does not hold its own sixteen bytes */
 		Bytes			w = BuildWav( s, &dataofs, &dataBytes );
 		Set32( w, 16, 12 );
-		CHECK( ParseExact( w, &info ) == JKX_WAV_SHORT_FMT, "a twelve byte fmt chunk was read as sixteen" );
+		CHECK( ParseExact( w, &info ) == DF3_WAV_SHORT_FMT, "a twelve byte fmt chunk was read as sixteen" );
 	}
 
 	/* ---- every truncation of every good file ---- */
@@ -472,10 +472,10 @@ int main( void )
 
 			for ( size_t n = 0; n <= b.size(); n++ ) {
 				Bytes			t( b.begin(), b.begin() + n );
-				jkxWavInfo_t	info;
-				jkxWavResult_t	r = ParseExact( t, &info );
+				df3WavInfo_t	info;
+				df3WavResult_t	r = ParseExact( t, &info );
 
-				if ( r == JKX_WAV_OK ) {
+				if ( r == DF3_WAV_OK ) {
 					accepted++;
 					Inv( info, (int)n, "truncation" );
 					/* a truncated sound is SHORTER, never longer */
@@ -506,8 +506,8 @@ int main( void )
 				b[ Rnd() % b.size() ] = (unsigned char)( Rnd() & 0xff );
 			}
 
-			jkxWavInfo_t	info;
-			if ( ParseExact( b, &info ) == JKX_WAV_OK ) {
+			df3WavInfo_t	info;
+			if ( ParseExact( b, &info ) == DF3_WAV_OK ) {
 				survived++;
 				Inv( info, (int)b.size(), "mutation" );
 			}
@@ -519,19 +519,19 @@ int main( void )
 
 	/* ---- every refusal has a reason, and no two share one ---- */
 	{
-		static const jkxWavResult_t kAll[] = {
-			JKX_WAV_OK, JKX_WAV_NO_RIFF, JKX_WAV_NOT_WAVE, JKX_WAV_NO_FMT,
-			JKX_WAV_SHORT_FMT, JKX_WAV_NOT_PCM, JKX_WAV_BAD_WIDTH,
-			JKX_WAV_BAD_RATE, JKX_WAV_BAD_CHANNELS, JKX_WAV_NO_DATA,
-			JKX_WAV_EMPTY
+		static const df3WavResult_t kAll[] = {
+			DF3_WAV_OK, DF3_WAV_NO_RIFF, DF3_WAV_NOT_WAVE, DF3_WAV_NO_FMT,
+			DF3_WAV_SHORT_FMT, DF3_WAV_NOT_PCM, DF3_WAV_BAD_WIDTH,
+			DF3_WAV_BAD_RATE, DF3_WAV_BAD_CHANNELS, DF3_WAV_NO_DATA,
+			DF3_WAV_EMPTY
 		};
 		const int n = (int)( sizeof( kAll ) / sizeof( kAll[0] ) );
 
 		for ( int i = 0; i < n; i++ ) {
-			const char *a = JKX_WavReason( kAll[i] );
+			const char *a = DF3_WavReason( kAll[i] );
 			CHECK( a != 0 && a[0] != 0, "result %i has no reason", (int)kAll[i] );
 			for ( int j = i + 1; j < n; j++ ) {
-				CHECK( strcmp( a, JKX_WavReason( kAll[j] ) ) != 0,
+				CHECK( strcmp( a, DF3_WavReason( kAll[j] ) ) != 0,
 					"results %i and %i share a reason: %s", (int)kAll[i], (int)kAll[j], a );
 			}
 		}

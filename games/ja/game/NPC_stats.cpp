@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 //NPC_stats.cpp
-#include "qcommon/jkx_ext_data.h"
+#include "qcommon/df3_ext_data.h"
 #include "b_local.h"
 #include "b_public.h"
 #include "anims.h"
@@ -4128,13 +4128,13 @@ void NPC_LoadParms( void )
 	int			len, npcExtFNLen, fileCnt, i;
 	char		*buffer, *holdChar;
 	char		npcExtensionListBuf[2048];			//	The list of file names read in
-	jkxExtData_t	parms;
+	df3ExtData_t	parms;
 
 	//gi.Printf( "Parsing ext_data/npcs/*.npc definitions\n" );
 
-	// The bound comes off the declaration. See code/qcommon/jkx_ext_data.h -
+	// The bound comes off the declaration. See code/qcommon/df3_ext_data.h -
 	// this was one of six copies of the same twenty lines.
-	JKX_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
+	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
 
 	//now load in the .npc definitions
 	fileCnt = gi.FS_GetFileList("ext_data/npcs", ".npc", npcExtensionListBuf, sizeof(npcExtensionListBuf) );
@@ -4158,13 +4158,13 @@ void NPC_LoadParms( void )
 
 		len = COM_Compress( buffer );
 
-		if ( len > JKX_ExtDataRoom( &parms ) )
+		if ( len > DF3_ExtDataRoom( &parms ) )
 		{
 			gi.FS_FreeFile( buffer );
 			G_Error( "NPC_LoadParms: ran out of space before reading %s\n(you must make the .npc files smaller)", holdChar );
 		}
 
-		JKX_ExtDataAppend( &parms, buffer, len );
+		DF3_ExtDataAppend( &parms, buffer, len );
 		gi.FS_FreeFile( buffer );
 	}
 }

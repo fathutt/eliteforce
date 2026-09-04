@@ -6,10 +6,10 @@
      replaces only where the games disagree. -->
 <rml>
 <head>
-	<link type="text/rcss" href="../jkx.rcss"/>
-	<title>JKX menu</title>
+	<link type="text/rcss" href="../df3.rcss"/>
+	<title>DF3 menu</title>
 	<style>
-		/* The size of the context, explicitly - see the note in jkx.rcss about
+		/* The size of the context, explicitly - see the note in df3.rcss about
 		   what happens without it. */
 		body
 		{

@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -123,9 +123,9 @@ qboolean			UI_OptionStep( const uiOption_t *opt, int direction );
 // is unique and means one thing - so the name a translator writes against is
 // the name the setting has:
 //
-//     JKX_OPT_R_SHADOWMAP        the label
-//     JKX_OPT_R_SHADOWMAP_1      the name of its second value
-//     JKX_GROUP_LIGHTING         the heading and the tab
+//     DF3_OPT_R_SHADOWMAP        the label
+//     DF3_OPT_R_SHADOWMAP_1      the name of its second value
+//     DF3_GROUP_LIGHTING         the heading and the tab
 const char			*UI_OptionLabel( const uiOption_t *opt );
 const char			*UI_GroupLabel( const char *group );
 

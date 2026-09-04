@@ -29,11 +29,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // A user mod should never modify this file
 
 #include "qcommon/q_math.h"
-#include "qcommon/jkx_titles.h"
+#include "qcommon/df3_titles.h"
 #include "qcommon/q_color.h"
 #include "qcommon/q_string.h"
 // The numbers that differ between Jedi Outcast and Jedi Academy, in one table.
-#include "qcommon/jkx_game_limits.h"
+#include "qcommon/df3_game_limits.h"
 
 #ifdef _MSC_VER
 
@@ -105,7 +105,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // JO and JA rather than JK2 and JKA, by request. Renaming the directory means
 // an existing installation looks empty; the format inside has not changed, so
 // renaming the folder by hand is the whole migration.
-const char *Com_ProductName( void );	// "jkx_jo" / "jkx_ja"
+const char *Com_ProductName( void );	// "df3_jo" / "df3_ja"
 const char *Com_WindowTitle( void );
 const char *Com_HomepathName( void );	// spelled the way the platform likes
 const char *Com_ConfigName( void );		// "config.cfg" - see CFG-01
@@ -189,7 +189,7 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 #endif
 
 #include "qcommon/q_platform.h"
-#include "jkx_saved_game_helper_fwd.h"
+#include "df3_saved_game_helper_fwd.h"
 
 // Which game this is. Declared here rather than in qcommon.h because the
 // structures that ask are shared with the gamecode - see the note at the
@@ -608,7 +608,7 @@ Ghoul2 Insert End
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int8_t>(allsolid);
 		saved_game.write<int8_t>(startsolid);
@@ -622,7 +622,7 @@ Ghoul2 Insert End
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int8_t>(allsolid);
 		saved_game.read<int8_t>(startsolid);
@@ -700,7 +700,7 @@ typedef struct {
 
 #define	MAX_MODELS			256
 
-#define	MAX_SOUNDS			JKX_MAX_SOUNDS
+#define	MAX_SOUNDS			DF3_MAX_SOUNDS
 
 #define MAX_SUB_BSP			32
 
@@ -708,7 +708,7 @@ typedef struct {
 
 #define MAX_FX				128
 
-#define MAX_WORLD_FX		JKX_MAX_WORLD_FX
+#define MAX_WORLD_FX		DF3_MAX_WORLD_FX
 
 /*
 Ghoul2 Insert Start
@@ -718,7 +718,7 @@ Ghoul2 Insert Start
 Ghoul2 Insert End
 */
 
-#define	MAX_CONFIGSTRINGS	JKX_MAX_CONFIGSTRINGS
+#define	MAX_CONFIGSTRINGS	DF3_MAX_CONFIGSTRINGS
 
 // these are the only configstrings that the system reserves, all the
 // other ones are strictly for servergame to clientgame communication
@@ -740,7 +740,7 @@ Ghoul2 Insert End
 #define	CS_MODELS			10
 
 // CS_SKYBOXORG, CS_SOUNDS, CS_BSP_MODELS and CS_EFFECTS are per game and live
-// together in jkx_game_limits.h: the two layouts are worth reading side by
+// together in df3_game_limits.h: the two layouts are worth reading side by
 // side, and four conditionals interleaved with the shared slots are not a
 // layout anyone can read.
 #define	CS_PLAYERS			(CS_SOUNDS+MAX_SOUNDS)
@@ -879,7 +879,7 @@ typedef struct saberTrail_s
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(inAction);
 		saved_game.write<int32_t>(duration);
@@ -892,7 +892,7 @@ typedef struct saberTrail_s
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(inAction);
 		saved_game.read<int32_t>(duration);
@@ -934,7 +934,7 @@ typedef struct bladeInfo_s
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(active);
 		saved_game.write<int32_t>(color);
@@ -950,7 +950,7 @@ typedef struct bladeInfo_s
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(active);
 		saved_game.read<int32_t>(color);
@@ -1255,7 +1255,7 @@ typedef struct saberInfo_s
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(name);
 		saved_game.write<int32_t>(fullName);
@@ -1336,7 +1336,7 @@ typedef struct saberInfo_s
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(name);
 		saved_game.read<int32_t>(fullName);
@@ -1537,7 +1537,7 @@ public:
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(name);
 		saved_game.write<int32_t>(fullName);
@@ -1569,7 +1569,7 @@ public:
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(name);
 		saved_game.read<int32_t>(fullName);
@@ -1938,7 +1938,7 @@ public:
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(commandTime);
 		saved_game.write<int32_t>(pm_type);
@@ -2107,7 +2107,7 @@ if ( !Com_IsOutcast() ) {
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(commandTime);
 		saved_game.read<int32_t>(pm_type);
@@ -2333,7 +2333,7 @@ typedef struct usercmd_s {
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(serverTime);
 		saved_game.write<int32_t>(buttons);
@@ -2347,7 +2347,7 @@ typedef struct usercmd_s {
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(serverTime);
 		saved_game.read<int32_t>(buttons);
@@ -2385,7 +2385,7 @@ typedef struct trajectory_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(trType);
 		saved_game.write<int32_t>(trTime);
@@ -2395,7 +2395,7 @@ typedef struct trajectory_s {// !!!!!!!!!!! LOADSAVE-affecting struct !!!!!!!!!!
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(trType);
 		saved_game.read<int32_t>(trTime);
@@ -2496,7 +2496,7 @@ Ghoul2 Insert End
 
 
 	void sg_export(
-		jkx::SavedGameHelper& saved_game) const
+		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int32_t>(number);
 		saved_game.write<int32_t>(eType);
@@ -2552,7 +2552,7 @@ if ( !Com_IsOutcast() ) {
 	}
 
 	void sg_import(
-		jkx::SavedGameHelper& saved_game)
+		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int32_t>(number);
 		saved_game.read<int32_t>(eType);

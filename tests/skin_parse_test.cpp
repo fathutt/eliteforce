@@ -73,7 +73,7 @@ static int HasSuffix( const std::string &name, const char *suffix )
 	int		r;
 
 	memcpy( copy, name.c_str(), name.size() + 1 );
-	r = JKX_SkinHasSuffix( copy, suffix );
+	r = DF3_SkinHasSuffix( copy, suffix );
 	free( copy );
 	return r;
 }
@@ -146,17 +146,17 @@ int main( void )
 		char	buf[MAX_QPATH];
 
 		Put( buf, "surface_off" );
-		CHECK( JKX_SkinStripSuffix( buf, "_off" ) == 1, "_off was not taken off" );
+		CHECK( DF3_SkinStripSuffix( buf, "_off" ) == 1, "_off was not taken off" );
 		CHECK( strcmp( buf, "surface" ) == 0, "the name became [%s]", buf );
-		CHECK( JKX_SkinStripSuffix( buf, "_off" ) == 0, "_off came off twice" );
+		CHECK( DF3_SkinStripSuffix( buf, "_off" ) == 0, "_off came off twice" );
 		CHECK( strcmp( buf, "surface" ) == 0, "the name changed on a refusal: [%s]", buf );
 
 		Put( buf, "a" );
-		CHECK( JKX_SkinStripSuffix( buf, "_off" ) == 0, "a one-character name lost a suffix" );
+		CHECK( DF3_SkinStripSuffix( buf, "_off" ) == 0, "a one-character name lost a suffix" );
 		CHECK( strcmp( buf, "a" ) == 0, "a one-character name became [%s]", buf );
 
 		Put( buf, "_off" );
-		CHECK( JKX_SkinStripSuffix( buf, "_off" ) == 1, "\"_off\" alone was not stripped" );
+		CHECK( DF3_SkinStripSuffix( buf, "_off" ) == 1, "\"_off\" alone was not stripped" );
 		CHECK( buf[0] == 0, "\"_off\" alone left [%s]", buf );
 	}
 
@@ -182,7 +182,7 @@ int main( void )
 			memset( head, 0x7f, MAX_QPATH );
 			memset( torso, 0x7f, MAX_QPATH );
 			memset( lower, 0x7f, MAX_QPATH );
-			r = JKX_SplitSkins( kCases[i].in, head, torso, lower, MAX_QPATH );
+			r = DF3_SplitSkins( kCases[i].in, head, torso, lower, MAX_QPATH );
 
 			CHECK( r == kCases[i].ok, "[%s] split answered %i", kCases[i].in, r );
 			CHECK( memchr( head, 0, MAX_QPATH ) != 0, "[%s] left head unterminated", kCases[i].in );
@@ -218,7 +218,7 @@ int main( void )
 				char	*head = (char *)malloc( MAX_QPATH );
 				char	*torso = (char *)malloc( MAX_QPATH );
 				char	*lower = (char *)malloc( MAX_QPATH );
-				int		r = JKX_SplitSkins( in.c_str(), head, torso, lower, MAX_QPATH );
+				int		r = DF3_SplitSkins( in.c_str(), head, torso, lower, MAX_QPATH );
 
 				if ( r ) {
 					accepted++;
@@ -239,10 +239,10 @@ int main( void )
 	/* ---- a buffer with no room, and no name ---- */
 	{
 		char	one[1];
-		CHECK( JKX_SplitSkins( "a|b|c|d", one, one, one, 1 ) == 0, "a one-byte split was taken" );
+		CHECK( DF3_SplitSkins( "a|b|c|d", one, one, one, 1 ) == 0, "a one-byte split was taken" );
 		CHECK( one[0] == 0, "a one-byte split left something behind" );
-		CHECK( JKX_SplitSkins( 0, one, one, one, 1 ) == 0, "a null name was split" );
-		CHECK( JKX_SkinHasSuffix( 0, "_off" ) == 0, "a null name has a suffix" );
+		CHECK( DF3_SplitSkins( 0, one, one, one, 1 ) == 0, "a null name was split" );
+		CHECK( DF3_SkinHasSuffix( 0, "_off" ) == 0, "a null name has a suffix" );
 	}
 
 	printf( "%i check(s), %i failure(s)\n", checks, failures );

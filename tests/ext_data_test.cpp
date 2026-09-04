@@ -38,7 +38,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../code/qcommon/jkx_ext_data.h"
+#include "../code/qcommon/df3_ext_data.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -57,7 +57,7 @@ static int failures = 0;
 // THE INVARIANT, asserted after every single call in this file. used must never
 // reach size, because buf[used] is the terminator - the shipped loaders wrote
 // that terminator at buf[len] with len allowed to equal the buffer's size.
-static void Inv( const jkxExtData_t *d, const char *where )
+static void Inv( const df3ExtData_t *d, const char *where )
 {
 	checks++;
 	if ( d->used < 0 || d->used >= d->size || d->buf[d->used] != '\0' ) {
@@ -120,10 +120,10 @@ static LoadResult LoadLoop( int parmsSize, const std::vector<std::string> &files
 {
 	Exact		parms( parmsSize );
 	Exact		scratch( parmsSize );	// gi.Malloc( MAX_..._DATA_SIZE )
-	jkxExtData_t	d;
+	df3ExtData_t	d;
 	LoadResult	out;
 
-	JKX_ExtDataInit( &d, parms.buf, parms.size );
+	DF3_ExtDataInit( &d, parms.buf, parms.size );
 	Inv( &d, "init" );
 
 	for ( size_t i = 0; i < files.size(); i++ ) {
@@ -132,7 +132,7 @@ static LoadResult LoadLoop( int parmsSize, const std::vector<std::string> &files
 		// THE WHOLE FIX. The length is known before a byte is read, so it
 		// is asked about before a byte is read. The shipped order read
 		// first and asked second.
-		if ( len > JKX_ExtDataRoom( &d ) ) {
+		if ( len > DF3_ExtDataRoom( &d ) ) {
 			out.refused++;
 			if ( fatalOnOverflow ) {
 				break;	// Com_Error( ERR_DROP, "... are too large" )
@@ -148,7 +148,7 @@ static LoadResult LoadLoop( int parmsSize, const std::vector<std::string> &files
 			scratch.buf[len] = '\0';
 		}
 
-		int ok = JKX_ExtDataAppend( &d, scratch.buf, len );
+		int ok = DF3_ExtDataAppend( &d, scratch.buf, len );
 		Inv( &d, "append" );
 
 		CHECK( ok, "a file that fitted was refused: %d bytes", len );
@@ -166,15 +166,15 @@ int main( void )
 	//    claim goes with it.
 	{
 		Exact e( 256 );
-		jkxExtData_t d;
+		df3ExtData_t d;
 
-		JKX_ExtDataInit( &d, e.buf, e.size );
+		DF3_ExtDataInit( &d, e.buf, e.size );
 		Inv( &d, "1" );
 		CHECK( d.used == 0 && d.buf[0] == '\0', "an empty document is empty and terminated" );
 
-		CHECK( JKX_ExtDataAppend( &d, "alpha {a}", 9 ), "first file" );
+		CHECK( DF3_ExtDataAppend( &d, "alpha {a}", 9 ), "first file" );
 		Inv( &d, "1a" );
-		CHECK( JKX_ExtDataAppend( &d, "beta {b}", 8 ), "second file" );
+		CHECK( DF3_ExtDataAppend( &d, "beta {b}", 8 ), "second file" );
 		Inv( &d, "1b" );
 
 		// THE SEPARATOR. Without it "}beta" is one token and the second
@@ -202,12 +202,12 @@ int main( void )
 
 		for ( size_t i = 0; i < sizeof( cases ) / sizeof( cases[0] ); i++ ) {
 			Exact e( 64 );
-			jkxExtData_t d;
+			df3ExtData_t d;
 
-			JKX_ExtDataInit( &d, e.buf, e.size );
-			JKX_ExtDataAppend( &d, cases[i].a, (int)strlen( cases[i].a ) );
+			DF3_ExtDataInit( &d, e.buf, e.size );
+			DF3_ExtDataAppend( &d, cases[i].a, (int)strlen( cases[i].a ) );
 			Inv( &d, "2a" );
-			JKX_ExtDataAppend( &d, cases[i].b, (int)strlen( cases[i].b ) );
+			DF3_ExtDataAppend( &d, cases[i].b, (int)strlen( cases[i].b ) );
 			Inv( &d, "2b" );
 
 			CHECK( std::string( d.buf ) == cases[i].want,
@@ -224,20 +224,20 @@ int main( void )
 		for ( int size = 2; size <= 40; size++ ) {
 			for ( int pre = 0; pre <= 3; pre++ ) {
 				Exact e( size );
-				jkxExtData_t d;
+				df3ExtData_t d;
 
-				JKX_ExtDataInit( &d, e.buf, e.size );
+				DF3_ExtDataInit( &d, e.buf, e.size );
 				if ( pre ) {
 					std::string head( (size_t)pre - 1, 'h' );
 					head += '}';	// so the separator is in play too
-					if ( (int)head.size() > JKX_ExtDataRoom( &d ) ) {
+					if ( (int)head.size() > DF3_ExtDataRoom( &d ) ) {
 						continue;
 					}
-					JKX_ExtDataAppend( &d, head.data(), (int)head.size() );
+					DF3_ExtDataAppend( &d, head.data(), (int)head.size() );
 					Inv( &d, "3pre" );
 				}
 
-				int room = JKX_ExtDataRoom( &d );
+				int room = DF3_ExtDataRoom( &d );
 				int usedBefore = d.used;
 				std::string before( d.buf, (size_t)d.used );
 
@@ -250,9 +250,9 @@ int main( void )
 				// it was written - asan, WRITE of size 1 zero bytes after
 				// a two-byte region.
 				if ( room < 0 ) {
-					CHECK( JKX_ExtDataAppend( &d, "", 0 ),
+					CHECK( DF3_ExtDataAppend( &d, "", 0 ),
 						"size %d pre %d: an empty file is accepted, it just does nothing", size, pre );
-					CHECK( !JKX_ExtDataAppend( &d, "x", 1 ),
+					CHECK( !DF3_ExtDataAppend( &d, "x", 1 ),
 						"size %d pre %d: room %d, and one byte does not fit", size, pre, room );
 					Inv( &d, "3neg" );
 					CHECK( d.used == usedBefore, "size %d pre %d: and nothing moved", size, pre );
@@ -264,7 +264,7 @@ int main( void )
 				// advanced totallen before it decided to die.
 				{
 					std::string big( (size_t)room + 1, 'x' );
-					CHECK( !JKX_ExtDataAppend( &d, big.data(), (int)big.size() ),
+					CHECK( !DF3_ExtDataAppend( &d, big.data(), (int)big.size() ),
 						"size %d pre %d: room+1 must be refused", size, pre );
 					Inv( &d, "3over" );
 					CHECK( d.used == usedBefore && std::string( d.buf, (size_t)d.used ) == before,
@@ -275,7 +275,7 @@ int main( void )
 					// Nothing more can go in. The refusal above already
 					// proved it; there is no "exactly room" file to try
 					// but the empty one, which changes nothing.
-					CHECK( JKX_ExtDataAppend( &d, "", 0 ), "size %d pre %d: the empty file", size, pre );
+					CHECK( DF3_ExtDataAppend( &d, "", 0 ), "size %d pre %d: the empty file", size, pre );
 					Inv( &d, "3zero" );
 					CHECK( d.used == usedBefore, "size %d pre %d: and nothing moved", size, pre );
 					continue;
@@ -284,7 +284,7 @@ int main( void )
 				// And exactly room fits, terminator included.
 				{
 					std::string fit( (size_t)room, 'x' );
-					CHECK( JKX_ExtDataAppend( &d, fit.data(), (int)fit.size() ),
+					CHECK( DF3_ExtDataAppend( &d, fit.data(), (int)fit.size() ),
 						"size %d pre %d: exactly room (%d) must fit", size, pre, room );
 					Inv( &d, "3fit" );
 					CHECK( d.used == d.size - 1,
@@ -403,18 +403,18 @@ int main( void )
 	//    bytes in the middle and every later file was placed after the hole.
 	{
 		Exact e( 64 );
-		jkxExtData_t d;
+		df3ExtData_t d;
 		const char raw[] = { 'a', '\0', 'b', '}' };
 
-		JKX_ExtDataInit( &d, e.buf, e.size );
-		CHECK( JKX_ExtDataAppend( &d, raw, 4 ), "a file with a NUL in it is still four bytes" );
+		DF3_ExtDataInit( &d, e.buf, e.size );
+		CHECK( DF3_ExtDataAppend( &d, raw, 4 ), "a file with a NUL in it is still four bytes" );
 		Inv( &d, "6" );
 		CHECK( d.used == 4, "used is the byte count, not the string length: %d", d.used );
 		CHECK( d.buf[1] == '\0' && d.buf[3] == '}', "and the bytes are the file's" );
 
 		// And the separator still sees the last BYTE, not the last
 		// character of a C string.
-		CHECK( JKX_ExtDataAppend( &d, "z", 1 ), "second file" );
+		CHECK( DF3_ExtDataAppend( &d, "z", 1 ), "second file" );
 		Inv( &d, "6b" );
 		CHECK( d.used == 6 && d.buf[4] == ' ', "the '}' was seen: used %d", d.used );
 	}
@@ -427,29 +427,29 @@ int main( void )
 	{
 		{
 			Exact e( 1 );
-			jkxExtData_t d;
-			JKX_ExtDataInit( &d, e.buf, e.size );
+			df3ExtData_t d;
+			DF3_ExtDataInit( &d, e.buf, e.size );
 			Inv( &d, "7a" );
-			CHECK( JKX_ExtDataRoom( &d ) == 0, "a one-byte buffer has no room" );
-			CHECK( !JKX_ExtDataAppend( &d, "x", 1 ), "and takes nothing" );
-			CHECK( JKX_ExtDataAppend( &d, "", 0 ), "an empty file is not a failure" );
+			CHECK( DF3_ExtDataRoom( &d ) == 0, "a one-byte buffer has no room" );
+			CHECK( !DF3_ExtDataAppend( &d, "x", 1 ), "and takes nothing" );
+			CHECK( DF3_ExtDataAppend( &d, "", 0 ), "an empty file is not a failure" );
 			Inv( &d, "7b" );
 		}
 		{
 			char probe[4] = { 'A', 'B', 'C', 'D' };
-			jkxExtData_t d;
-			JKX_ExtDataInit( &d, probe, 0 );
+			df3ExtData_t d;
+			DF3_ExtDataInit( &d, probe, 0 );
 			CHECK( d.size == 0 && d.used == 0, "a zero-size buffer is zero" );
 			CHECK( probe[0] == 'A', "and was not written to" );
 			// MINUS ONE, not zero: there is not even room for the
 			// terminator, and a zero here would read as "an empty file
 			// fits" - which is the clamp this header had for ten minutes.
-			CHECK( JKX_ExtDataRoom( &d ) == -1, "room is -1, got %d", JKX_ExtDataRoom( &d ) );
-			CHECK( !JKX_ExtDataAppend( &d, "x", 1 ), "and it takes nothing" );
-			CHECK( !JKX_ExtDataAppend( &d, "", 0 ), "not even nothing, because there is no terminator to write" );
+			CHECK( DF3_ExtDataRoom( &d ) == -1, "room is -1, got %d", DF3_ExtDataRoom( &d ) );
+			CHECK( !DF3_ExtDataAppend( &d, "x", 1 ), "and it takes nothing" );
+			CHECK( !DF3_ExtDataAppend( &d, "", 0 ), "not even nothing, because there is no terminator to write" );
 			CHECK( probe[0] == 'A' && probe[1] == 'B', "still not written to" );
 
-			JKX_ExtDataInit( &d, probe, -17 );
+			DF3_ExtDataInit( &d, probe, -17 );
 			CHECK( d.size == 0, "a negative size becomes zero, not a bound nothing tests" );
 			CHECK( probe[0] == 'A', "and still nothing was written" );
 		}
@@ -462,12 +462,12 @@ int main( void )
 	//    straight through.
 	{
 		Exact e( 64 );
-		jkxExtData_t d;
+		df3ExtData_t d;
 
-		JKX_ExtDataInit( &d, e.buf, e.size );
-		JKX_ExtDataAppend( &d, "ab", 2 );
-		CHECK( !JKX_ExtDataAppend( &d, "x", -1 ), "-1 is refused" );
-		CHECK( !JKX_ExtDataAppend( &d, "x", -2147483647 - 1 ), "and so is INT_MIN" );
+		DF3_ExtDataInit( &d, e.buf, e.size );
+		DF3_ExtDataAppend( &d, "ab", 2 );
+		CHECK( !DF3_ExtDataAppend( &d, "x", -1 ), "-1 is refused" );
+		CHECK( !DF3_ExtDataAppend( &d, "x", -2147483647 - 1 ), "and so is INT_MIN" );
 		Inv( &d, "8" );
 		CHECK( d.used == 2, "and neither changed the buffer" );
 	}

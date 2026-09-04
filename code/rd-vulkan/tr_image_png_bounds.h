@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 the JKX contributors
+Copyright (C) 2026 the DF3 contributors
 
-This file is part of the JKX source code.
+This file is part of the DF3 source code.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -46,14 +46,14 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 
 /* The most pixels either image reader will accept. The JPEG loader's number,
    so that the two refuse the same pictures. */
-#define JKX_PNG_MAX_PIXELS		0x1FFFFFFFull
+#define DF3_PNG_MAX_PIXELS		0x1FFFFFFFull
 
 /*
 Can len bytes be handed out from offset, in a buffer of length? Every term is
 size_t, and `offset + len` would wrap - so the question is asked as a
 subtraction that cannot.
 */
-static int JKX_PngReadFits( size_t length, size_t offset, size_t len )
+static int DF3_PngReadFits( size_t length, size_t offset, size_t len )
 {
 	if ( len > length ) {
 		return 0;
@@ -65,14 +65,14 @@ static int JKX_PngReadFits( size_t length, size_t offset, size_t len )
 }
 
 /* An image of this many pixels, allocated at four bytes each, in 64 bits. */
-static int JKX_PngSizeFits( unsigned int width, unsigned int height )
+static int DF3_PngSizeFits( unsigned int width, unsigned int height )
 {
 	unsigned long long	pixels = (unsigned long long)width * (unsigned long long)height;
 
 	if ( pixels == 0 ) {
 		return 0;
 	}
-	if ( pixels > JKX_PNG_MAX_PIXELS ) {
+	if ( pixels > DF3_PNG_MAX_PIXELS ) {
 		return 0;
 	}
 	return 1;

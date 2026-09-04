@@ -99,7 +99,7 @@
 
 
 /*
-JKX: how much compressed input inflate is handed at a time.
+DF3: how much compressed input inflate is handed at a time.
 
 Sixteen kilobytes means an eleven megabyte skeleton is fed to inflate in seven
 hundred pieces, and every piece is a fresh fread and a fresh resume of the
@@ -113,7 +113,7 @@ rather than a quarter of a megabyte. That is the difference between this and
 simply raising the constant, and it matters because the engine can hold many
 file handles open at once.
 */
-#define JKX_UNZ_BUFSIZE (256*1024)
+#define DF3_UNZ_BUFSIZE (256*1024)
 
 #ifndef UNZ_BUFSIZE
 #define UNZ_BUFSIZE (16384)
@@ -186,9 +186,9 @@ typedef struct
     uLong compression_method;   /* compression method (0==store) */
     ZPOS64_T byte_before_the_zipfile;/* byte before the zipfile, (>0 for sfx)*/
     int   raw;
-    /* JKX: how big read_buffer actually is. UNZ_BUFSIZE was used both to size
-       it and to refill it, so the two could not differ; see JKX_UNZ_BUFSIZE. */
-    uInt  jkx_read_buffer_size;
+    /* DF3: how big read_buffer actually is. UNZ_BUFSIZE was used both to size
+       it and to refill it, so the two could not differ; see DF3_UNZ_BUFSIZE. */
+    uInt  df3_read_buffer_size;
 } file_in_zip64_read_info_s;
 
 
@@ -1409,16 +1409,16 @@ extern int ZEXPORT unzOpenCurrentFile3(unzFile file, int* method,
         return UNZ_INTERNALERROR;
 
     {
-        ZPOS64_T jkxWant = s->cur_file_info.compressed_size;
+        ZPOS64_T df3Want = s->cur_file_info.compressed_size;
 
-        if (jkxWant > (ZPOS64_T)JKX_UNZ_BUFSIZE)
-            jkxWant = (ZPOS64_T)JKX_UNZ_BUFSIZE;
-        if (jkxWant < (ZPOS64_T)UNZ_BUFSIZE)
-            jkxWant = (ZPOS64_T)UNZ_BUFSIZE;
+        if (df3Want > (ZPOS64_T)DF3_UNZ_BUFSIZE)
+            df3Want = (ZPOS64_T)DF3_UNZ_BUFSIZE;
+        if (df3Want < (ZPOS64_T)UNZ_BUFSIZE)
+            df3Want = (ZPOS64_T)UNZ_BUFSIZE;
 
-        pfile_in_zip_read_info->jkx_read_buffer_size = (uInt)jkxWant;
+        pfile_in_zip_read_info->df3_read_buffer_size = (uInt)df3Want;
     }
-    pfile_in_zip_read_info->read_buffer=(char*)ALLOC(pfile_in_zip_read_info->jkx_read_buffer_size);
+    pfile_in_zip_read_info->read_buffer=(char*)ALLOC(pfile_in_zip_read_info->df3_read_buffer_size);
     pfile_in_zip_read_info->offset_local_extrafield = offset_local_extrafield;
     pfile_in_zip_read_info->size_local_extrafield = size_local_extrafield;
     pfile_in_zip_read_info->pos_local_extrafield=0;
@@ -1597,7 +1597,7 @@ extern ZPOS64_T ZEXPORT unzGetCurrentFileZStreamPos64(unzFile file) {
     (UNZ_ERRNO for IO error, or zLib error for uncompress error)
 */
 /*
-JKX: three counters, and the only edit this file carries.
+DF3: three counters, and the only edit this file carries.
 
 Reading files is 202 ms of a 960 ms load on the first map and 142 of 1103 on the
 second, all of it through here, and the whole number was being called "inflate"
@@ -1618,7 +1618,7 @@ this project has now paid four times for designing against an unsplit number.
 // three counters below.
 #ifdef _WIN32
 #include <windows.h>
-static long long jkx_now_ns( void )
+static long long df3_now_ns( void )
 {
 	static LARGE_INTEGER freq;
 	LARGE_INTEGER now;
@@ -1631,7 +1631,7 @@ static long long jkx_now_ns( void )
 }
 #else
 #include <time.h>
-static long long jkx_now_ns( void )
+static long long df3_now_ns( void )
 {
 	struct timespec ts;
 
@@ -1640,17 +1640,17 @@ static long long jkx_now_ns( void )
 }
 #endif
 
-long long	jkx_unzDiskNs;
-long long	jkx_unzInflateNs;
-long long	jkx_unzCrcNs;
-long long	jkx_unzCrcBytes;
+long long	df3_unzDiskNs;
+long long	df3_unzInflateNs;
+long long	df3_unzCrcNs;
+long long	df3_unzCrcBytes;
 
-void jkx_unz_profile_reset( void )
+void df3_unz_profile_reset( void )
 {
-	jkx_unzDiskNs = 0;
-	jkx_unzInflateNs = 0;
-	jkx_unzCrcNs = 0;
-	jkx_unzCrcBytes = 0;
+	df3_unzDiskNs = 0;
+	df3_unzInflateNs = 0;
+	df3_unzCrcNs = 0;
+	df3_unzCrcBytes = 0;
 }
 
 extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
@@ -1693,7 +1693,7 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
         if ((pfile_in_zip_read_info->stream.avail_in==0) &&
             (pfile_in_zip_read_info->rest_read_compressed>0))
         {
-            uInt uReadThis = pfile_in_zip_read_info->jkx_read_buffer_size;
+            uInt uReadThis = pfile_in_zip_read_info->df3_read_buffer_size;
             if (pfile_in_zip_read_info->rest_read_compressed<uReadThis)
                 uReadThis = (uInt)pfile_in_zip_read_info->rest_read_compressed;
             if (uReadThis == 0)
@@ -1705,14 +1705,14 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
                          ZLIB_FILEFUNC_SEEK_SET)!=0)
                 return UNZ_ERRNO;
             {
-                const long long jkxDiskStarted = jkx_now_ns();
-                const int jkxGot = (int)ZREAD64(pfile_in_zip_read_info->z_filefunc,
+                const long long df3DiskStarted = df3_now_ns();
+                const int df3Got = (int)ZREAD64(pfile_in_zip_read_info->z_filefunc,
                           pfile_in_zip_read_info->filestream,
                           pfile_in_zip_read_info->read_buffer,
                           uReadThis);
 
-                jkx_unzDiskNs += jkx_now_ns() - jkxDiskStarted;
-                if ((uInt)jkxGot!=uReadThis)
+                df3_unzDiskNs += df3_now_ns() - df3DiskStarted;
+                if ((uInt)df3Got!=uReadThis)
                     return UNZ_ERRNO;
             }
 
@@ -1759,13 +1759,13 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
             pfile_in_zip_read_info->total_out_64 = pfile_in_zip_read_info->total_out_64 + uDoCopy;
 
             {
-                const long long jkxCrcStarted = jkx_now_ns();
+                const long long df3CrcStarted = df3_now_ns();
 
                 pfile_in_zip_read_info->crc32 = crc32(pfile_in_zip_read_info->crc32,
                                     pfile_in_zip_read_info->stream.next_out,
                                     uDoCopy);
-                jkx_unzCrcNs += jkx_now_ns() - jkxCrcStarted;
-                jkx_unzCrcBytes += uDoCopy;
+                df3_unzCrcNs += df3_now_ns() - df3CrcStarted;
+                df3_unzCrcBytes += uDoCopy;
             }
             pfile_in_zip_read_info->rest_read_uncompressed-=uDoCopy;
             pfile_in_zip_read_info->stream.avail_in -= uDoCopy;
@@ -1835,10 +1835,10 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
                 flush = Z_FINISH;
             */
             {
-                const long long jkxInflateStarted = jkx_now_ns();
+                const long long df3InflateStarted = df3_now_ns();
 
                 err=inflate(&pfile_in_zip_read_info->stream,flush);
-                jkx_unzInflateNs += jkx_now_ns() - jkxInflateStarted;
+                df3_unzInflateNs += df3_now_ns() - df3InflateStarted;
             }
 
             if ((err>=0) && (pfile_in_zip_read_info->stream.msg!=NULL))
@@ -1853,13 +1853,13 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
             pfile_in_zip_read_info->total_out_64 = pfile_in_zip_read_info->total_out_64 + uOutThis;
 
             {
-                const long long jkxCrcStarted = jkx_now_ns();
+                const long long df3CrcStarted = df3_now_ns();
 
                 pfile_in_zip_read_info->crc32 =
                     crc32(pfile_in_zip_read_info->crc32,bufBefore,
                             (uInt)(uOutThis));
-                jkx_unzCrcNs += jkx_now_ns() - jkxCrcStarted;
-                jkx_unzCrcBytes += (long long)uOutThis;
+                df3_unzCrcNs += df3_now_ns() - df3CrcStarted;
+                df3_unzCrcBytes += (long long)uOutThis;
             }
 
             pfile_in_zip_read_info->rest_read_uncompressed -=

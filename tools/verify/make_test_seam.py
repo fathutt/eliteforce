@@ -132,7 +132,7 @@ SEAM_PAIRS = 6
 SEAM_BASE_STEP = 30.0
 
 
-def build(shader="textures/jkx/lit", seam=True, frames=2):
+def build(shader="textures/df3/lit", seam=True, frames=2):
     """A strip of quad pairs, each with a duplicated, split middle edge.
 
     One pair, looking along +X, all in the YZ plane:
@@ -198,7 +198,7 @@ def build(shader="textures/jkx/lit", seam=True, frames=2):
         # the corners are listed in above.
         #
         # It mattered as soon as it was looked at: with `cull none` taken off
-        # textures/jkx/lit, the model built the other way round vanished from
+        # textures/df3/lit, the model built the other way round vanished from
         # the frame entirely and the seam measurement had nothing to measure.
         # Every model in this fixture was inside out and none of it showed,
         # because every shader it uses was two-sided.
@@ -398,7 +398,7 @@ def main():
         return 2
 
     out = argv[0]
-    shader = "textures/jkx/lit"
+    shader = "textures/df3/lit"
     seam = True
     frames = 2
 

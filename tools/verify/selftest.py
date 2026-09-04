@@ -176,9 +176,9 @@ def test_binary() -> None:
     check(verify.find_binary(game, None) == game / "eternaljk.x86_64.exe",
           "an engine of ours is preferred over the retail executables")
 
-    (game / "jkx.x86_64.exe").write_text("", encoding="ascii")
-    check(verify.find_binary(game, None) == game / "jkx.x86_64.exe",
-          "JKX wins over EternalJK when both are present")
+    (game / "df3.x86_64.exe").write_text("", encoding="ascii")
+    check(verify.find_binary(game, None) == game / "df3.x86_64.exe",
+          "DF3 wins over EternalJK when both are present")
 
     explicit = game / "custom.exe"
     explicit.write_text("", encoding="ascii")
@@ -223,7 +223,7 @@ def test_renderer_present() -> None:
     # A build kept elsewhere, with --binary pointing into it, ships its own copy.
     build = tmp / "build"
     build.mkdir()
-    other = build / "jkx.x86_64"
+    other = build / "df3.x86_64"
     other.write_text("", encoding="ascii")
     (build / "rd-vulkan_x86_64.so").write_text("", encoding="ascii")
     check(len(verify.renderer_libraries(game, other)) == 2,
@@ -238,7 +238,7 @@ PBR_DUMP = """
 VK_VENDOR: NVIDIA
 VK_RENDERER: NVIDIA GeForce RTX 4070
 VK_VERSION: 1.3.280
-JKX: lighting path = PBR (maxBoundDescriptorSets 32)
+DF3: lighting path = PBR (maxBoundDescriptorSets 32)
 reusing pipeline cache (4096 KiB)
 pipeline descriptors: 2304
 pipeline handles: 1712
@@ -248,7 +248,7 @@ FASTLIGHT_DUMP = """
 VK_VENDOR: Mesa
 VK_RENDERER: llvmpipe
 VK_VERSION: 1.3.274
-JKX: lighting path = fastlight (PBR OFF): this device reports maxBoundDescriptorSets 8, and the PBR path needs 11.
+DF3: lighting path = fastlight (PBR OFF): this device reports maxBoundDescriptorSets 8, and the PBR path needs 11.
 VUID-VkImageMemoryBarrier2-oldLayout-01197
 Validation Error: something
 """
@@ -410,7 +410,7 @@ def test_crash_reporting() -> None:
     check("| OpenGL renderer | clean |" in text, "triage results are tabulated")
     check("**OpenGL renderer**" in text, "the variant that avoided the crash is highlighted")
 
-    check("No jkx_crash.txt was written" in text,
+    check("No df3_crash.txt was written" in text,
           "a crash with no stack says why there is no stack")
 
     out = tmp / "clean.md"
@@ -425,7 +425,7 @@ def test_intermittent_crash_triage() -> None:
     tmp = Path(tempfile.mkdtemp())
 
     class Args:
-        binary = "jkx.x86_64.exe"
+        binary = "df3.x86_64.exe"
         resolved_game = "/games/GameData"
         map = "mp/ffa3"
         runs = 3
@@ -443,7 +443,7 @@ def test_intermittent_crash_triage() -> None:
     check("crash is intermittent" in text, "an intermittent crash is called intermittent")
     check("avoids the crash" not in text,
           "no variant is credited with fixing a crash it never faced")
-    check("jkx_<scenario>_run<n>.log" in text,
+    check("df3_<scenario>_run<n>.log" in text,
           "the report points at the preserved log of the run that died")
 
     # Crashed every time: the variants mean what they say.
@@ -462,14 +462,14 @@ def test_trace_timings_are_flagged() -> None:
     tmp = Path(tempfile.mkdtemp())
 
     class Args:
-        binary = "jkx.x86_64.exe"
+        binary = "df3.x86_64.exe"
         resolved_game = "/games/GameData"
         map = "mp/ffa3"
         runs = 3
 
     results = {"startup": {"samples": [2.8], "median": 2.8, "exit_codes": [0]}}
-    trace = ("VK_VENDOR: NVIDIA\nJKX: lighting path = PBR (maxBoundDescriptorSets 32)\n"
-             "JKX: trace build, writing vk_log.log next to the executable\n")
+    trace = ("VK_VENDOR: NVIDIA\nDF3: lighting path = PBR (maxBoundDescriptorSets 32)\n"
+             "DF3: trace build, writing vk_log.log next to the executable\n")
 
     out = tmp / "trace.md"
     verify.write_report(out, results, verify.parse_console(trace), Args(), {})
@@ -479,7 +479,7 @@ def test_trace_timings_are_flagged() -> None:
 
     out = tmp / "plain.md"
     verify.write_report(out, results, verify.parse_console(
-        "VK_VENDOR: NVIDIA\nJKX: lighting path = PBR (maxBoundDescriptorSets 32)\n"), Args(), {})
+        "VK_VENDOR: NVIDIA\nDF3: lighting path = PBR (maxBoundDescriptorSets 32)\n"), Args(), {})
     check("diagnostics build" not in out.read_text(encoding="utf-8"),
           "a plain build's timings carry no warning")
 
@@ -500,7 +500,7 @@ def test_provenance() -> None:
           "a tool older than the package is called out")
 
     unpackaged = "\n".join(verify.provenance_section("861b650", {}))
-    check("no jkx-build.txt" in unpackaged,
+    check("no df3-build.txt" in unpackaged,
           "a build with no stamp is described, not silently accepted")
 
     unknown = "\n".join(verify.provenance_section("unknown - not run from a git checkout", stamp))
@@ -508,7 +508,7 @@ def test_provenance() -> None:
           "an unknown tool revision does not fake a mismatch")
 
     tmp = Path(tempfile.mkdtemp())
-    (tmp / "jkx-build.txt").write_text(
+    (tmp / "df3-build.txt").write_text(
         "861b650deadbeef\n2026-08-09T11:00:00Z\npackage: windows-x86_64\n", encoding="utf-8")
     read = verify.package_stamp(tmp)
     check(read.get("commit") == "861b650deadbeef", "the stamp's commit is read")
@@ -522,19 +522,19 @@ def test_crash_stack() -> None:
     tmp = Path(tempfile.mkdtemp())
 
     class Args:
-        binary = "jkx.x86_64.exe"
+        binary = "df3.x86_64.exe"
         resolved_game = "/games/GameData"
         map = "mp/ffa3"
         runs = 1
 
-    stack = tmp / "jkx_map_crash.txt"
+    stack = tmp / "df3_map_crash.txt"
     stack.write_text(
-        "\n=== JKX crash report (unhandled) ===\n"
+        "\n=== DF3 crash report (unhandled) ===\n"
         "exception: 0xc0000005 ACCESS_VIOLATION\n"
         "address:   0x00007ffb0000abcd\n"
         "operation: read of 0x0000000000000000\n"
         "stack:\n"
-        "   0  0x00007ffb0000abcd  rd-jkx_x86_64+0x1abcd  vk_create_image+0x4d"
+        "   0  0x00007ffb0000abcd  rd-df3_x86_64+0x1abcd  vk_create_image+0x4d"
         "  (vk_image.cpp:812)\n"
         "=== end of report ===\n", encoding="utf-8")
 
@@ -545,11 +545,11 @@ def test_crash_stack() -> None:
     text = out.read_text(encoding="utf-8")
     check("## Crash stack" in text, "a captured stack gets its own section")
     check("vk_create_image+0x4d" in text, "the symbolised frame is quoted verbatim")
-    check("jkx_map_crash.txt" in text, "the report names the file the stack came from")
-    check("No jkx_crash.txt was written" not in text,
+    check("df3_map_crash.txt" in text, "the report names the file the stack came from")
+    check("No df3_crash.txt was written" not in text,
           "the missing-stack note is suppressed when a stack is present")
 
-    empty = tmp / "jkx_startup_crash.txt"
+    empty = tmp / "df3_startup_crash.txt"
     empty.write_text("   \n", encoding="utf-8")
     out = tmp / "empty.md"
     verify.write_report(out, {"map": {"samples": [1.0], "median": 1.0, "exit_codes": [0]}},
@@ -563,21 +563,21 @@ def test_fault_handler_reported() -> None:
     tmp = Path(tempfile.mkdtemp())
 
     class Args:
-        binary = "jkx.x86_64.exe"
+        binary = "df3.x86_64.exe"
         resolved_game = "/games/GameData"
         map = "mp/ffa3"
         runs = 1
 
     with_handler = ("VK_VENDOR: NVIDIA\n"
-                    "JKX: lighting path = PBR (maxBoundDescriptorSets 32)\n"
-                    "JKX: crash reports go to D:\\Games\\GameData\\jkx_crash.txt\n")
+                    "DF3: lighting path = PBR (maxBoundDescriptorSets 32)\n"
+                    "DF3: crash reports go to D:\\Games\\GameData\\df3_crash.txt\n")
     out = tmp / "with.md"
     verify.write_report(out, {}, verify.parse_console(with_handler), Args(), {})
     check("fault handler: installed" in out.read_text(encoding="utf-8"),
           "a package with the handler says so")
 
     without = ("VK_VENDOR: NVIDIA\n"
-               "JKX: lighting path = PBR (maxBoundDescriptorSets 32)\n")
+               "DF3: lighting path = PBR (maxBoundDescriptorSets 32)\n")
     out = tmp / "without.md"
     verify.write_report(out, {}, verify.parse_console(without), Args(), {})
     check("fault handler: absent" in out.read_text(encoding="utf-8"),
@@ -593,10 +593,10 @@ def test_build_identity() -> None:
     info = verify.parse_console(upstream)
     check(info.get("engine_build") == "EternalJK: Aug  6 2026 win_msvc-x86_64",
           "the engine name and build date are read back")
-    check(info.get("jkx_marker") is None, "an upstream build carries no JKX marker")
+    check(info.get("df3_marker") is None, "an upstream build carries no DF3 marker")
 
-    ours = upstream + "JKX: lighting path = PBR (maxBoundDescriptorSets 32)\n"
-    check(verify.parse_console(ours).get("jkx_marker") is True, "our renderer identifies itself")
+    ours = upstream + "DF3: lighting path = PBR (maxBoundDescriptorSets 32)\n"
+    check(verify.parse_console(ours).get("df3_marker") is True, "our renderer identifies itself")
 
     tmp = Path(tempfile.mkdtemp())
 
@@ -609,20 +609,20 @@ def test_build_identity() -> None:
     out = tmp / "upstream.md"
     verify.write_report(out, {}, info, Args(), {})
     text = out.read_text(encoding="utf-8")
-    check("NOT a JKX build" in text, "an upstream build is called out as one")
+    check("NOT a DF3 build" in text, "an upstream build is called out as one")
     check("skips existing files" in text or "leaves the old build" in text,
           "the report says what to check")
 
     out = tmp / "ours.md"
     verify.write_report(out, {}, verify.parse_console(ours), Args(), {})
-    check("is a JKX build" in out.read_text(encoding="utf-8"), "our build is recognised")
+    check("is a DF3 build" in out.read_text(encoding="utf-8"), "our build is recognised")
 
 
 def test_report() -> None:
     tmp = Path(tempfile.mkdtemp())
 
     class Args:
-        binary = "jkx.x86_64"
+        binary = "df3.x86_64"
         resolved_game = "/games/GameData"
         map = "mp/ffa3"
         runs = 3
@@ -679,13 +679,13 @@ def test_report() -> None:
     # decisive where a condump's is not.
     out = tmp / "nolog.md"
     verify.write_report(out, results, verify.parse_console(PBR_DUMP), Args(),
-                        {"map": {"dump": None, "log": "/somewhere/jkx_map.log"}})
+                        {"map": {"dump": None, "log": "/somewhere/df3_map.log"}})
     check("The map did not start" in out.read_text(encoding="utf-8"),
           "a log without server init is treated as decisive")
 
     out = tmp / "quiet.md"
     verify.write_report(out, results, verify.parse_console(PBR_DUMP), Args(),
-                        {"map": {"dump": "/somewhere/jkx_map.txt"}})
+                        {"map": {"dump": "/somewhere/df3_map.txt"}})
     text = out.read_text(encoding="utf-8")
     check("a load that took" in text,
           "a dump without the marker defers to the timing instead of contradicting it")
@@ -770,7 +770,7 @@ out.mkdir(parents=True, exist_ok=True)
     "VK_VENDOR: NVIDIA\n"
     "VK_RENDERER: NVIDIA GeForce RTX 4070\n"
     "VK_VERSION: 1.3.280\n"
-    "JKX: lighting path = PBR (maxBoundDescriptorSets 32)\n"
+    "DF3: lighting path = PBR (maxBoundDescriptorSets 32)\n"
     "pipeline handles: 1712\n"
     "pipeline descriptors: 2304, base: 12\n")
 '''
@@ -786,7 +786,7 @@ def test_end_to_end() -> None:
     game = tmp / "Jedi Academy"
     (game / "base").mkdir(parents=True)
 
-    engine = game / "jkx.x86_64"
+    engine = game / "df3.x86_64"
     engine.write_text(FAKE_ENGINE, encoding="ascii")
     engine.chmod(0o755)
     (game / "rd-vulkan_x86_64.so").write_text("", encoding="ascii")
@@ -809,11 +809,11 @@ def test_end_to_end() -> None:
           "all three scenarios ran")
 
     # The dump was written to home/EternalJK/, not home/, and was still found.
-    check((home / "EternalJK" / "jkx_startup.txt").is_file(),
+    check((home / "EternalJK" / "df3_startup.txt").is_file(),
           "dumps land in the mod directory, and are found there")
 
     # And the renderer really was selected on the command line.
-    dump = (home / "EternalJK" / "jkx_startup.txt").read_text(encoding="utf-8")
+    dump = (home / "EternalJK" / "df3_startup.txt").read_text(encoding="utf-8")
     check("cl_renderer is rd-vulkan" in dump, "the engine was started on rd-vulkan")
 
 

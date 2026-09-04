@@ -13,7 +13,7 @@ anisotropy rung photographs four frames and compares one pair, because the rest
 of its claim is carried by lines in the log and the comment says exactly which
 single claim about the picture it can honestly make.
 
-jkx_minlight_lit was not one of those. Its own comment in the config had called
+df3_minlight_lit was not one of those. Its own comment in the config had called
 it the control of that lane since the day the lane was written - "if this frame
 is the same as the three above then nothing this lane is about is in the
 picture" - and no line in the file opened the file. A control that exists as a
@@ -40,15 +40,15 @@ from pathlib import Path
 BENCH = "tools/verify/smoke_headless.sh"
 BASELINE = "tools/ci/shots-baseline.txt"
 
-# The name has to END at whitespace or the end of the line: `jkx_x_$lit` is not
-# a frame called jkx_x_, and reading it as one produces a finding for a name
+# The name has to END at whitespace or the end of the line: `df3_x_$lit` is not
+# a frame called df3_x_, and reading it as one produces a finding for a name
 # nothing takes. That was the first version's only failure and the self-test
 # holds it.
 TAKEN = re.compile(r'\bscreenshot_tga\s+([A-Za-z0-9_]+)(?![A-Za-z0-9_$])')
 
 # THE NAME IS ONLY HALF OF IT. A frame is read under its own name with a .tga on
-# the end, and sometimes assembled from a shell variable - jkx_minlight_$lit,
-# jkx_sun_${on}_${yaw}. A literal name that never appears again is the finding;
+# the end, and sometimes assembled from a shell variable - df3_minlight_$lit,
+# df3_sun_${on}_${yaw}. A literal name that never appears again is the finding;
 # an assembled one cannot be traced this way and is counted and printed rather
 # than quietly dropped.
 ASSEMBLED = re.compile(r'\$')
@@ -106,16 +106,16 @@ def selftest() -> None:
     one that matters: a name taken and never mentioned again is found.
     """
     text = (
-        'echo "screenshot_tga jkx_read"\n'
-        'echo "screenshot_tga jkx_never"\n'
-        'python3 "$HERE/tga_mean.py" "$SHOT/jkx_read.tga"\n'
+        'echo "screenshot_tga df3_read"\n'
+        'echo "screenshot_tga df3_never"\n'
+        'python3 "$HERE/tga_mean.py" "$SHOT/df3_read.tga"\n'
     )
     found, assembled = unread(text)
-    assert found == ["jkx_never"], found
+    assert found == ["df3_never"], found
     assert assembled == 0, assembled
 
     # And the assembled shape, which is counted and not reported as a finding.
-    text = 'echo "screenshot_tga jkx_x_$lit"\n'
+    text = 'echo "screenshot_tga df3_x_$lit"\n'
     found, assembled = unread(text)
     assert found == [], found
     assert assembled == 1, assembled

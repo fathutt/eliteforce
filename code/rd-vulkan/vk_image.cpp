@@ -1083,8 +1083,8 @@ static int		tr_upLevels;
 static int		tr_planLevelsChecked;
 static int		tr_planLevelsWrong;
 
-#define	JKX_UP_BEGIN( var )		const int64_t var = Sys_Nanoseconds()
-#define	JKX_UP_END( var, acc )	acc += Sys_Nanoseconds() - ( var )
+#define	DF3_UP_BEGIN( var )		const int64_t var = Sys_Nanoseconds()
+#define	DF3_UP_END( var, acc )	acc += Sys_Nanoseconds() - ( var )
 
 static void R_UploadCostLine( const char *what, int64_t ns )
 {
@@ -1415,7 +1415,7 @@ static void R_ImagePlanLevelsAgree( const image_t *image, const imagePlan_t *pla
 
 void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data* upload_data)
 {
-	JKX_UP_BEGIN( jkxWhole );
+	DF3_UP_BEGIN( df3Whole );
 	imagePlan_t plan;
 	qboolean mipmap = (image->flags & IMGFLAG_MIPMAP) ? qtrue : qfalse;
 
@@ -1500,9 +1500,9 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		);
 
 		{
-			JKX_UP_BEGIN( t );
+			DF3_UP_BEGIN( t );
 			ResampleTexture((unsigned*)data, width, height, (unsigned*)resampled_buffer, scaled_width, scaled_height);
-			JKX_UP_END( t, tr_upResampleNs );
+			DF3_UP_END( t, tr_upResampleNs );
 		}
 
 		mip_buffer = resampled_buffer;
@@ -1522,9 +1522,9 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		);
 
 		{
-			JKX_UP_BEGIN( t );
+			DF3_UP_BEGIN( t );
 			Com_Memcpy(mip_buffer, data, scaled_width * scaled_height * srcBytesPerPixel);
-			JKX_UP_END( t, tr_upResampleNs );
+			DF3_UP_END( t, tr_upResampleNs );
 		}
 	}
 
@@ -1534,19 +1534,19 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	if (image->flags & IMGFLAG_COLORSHIFT) {
 		byte* p = mip_buffer;
 		int i, n = width * height;
-		JKX_UP_BEGIN( t );
+		DF3_UP_BEGIN( t );
 
 		for (i = 0; i < n; i++, p += 4)
 			R_ColorShiftLightingBytes(p, p, qfalse);
 
-		JKX_UP_END( t, tr_upColorShiftNs );
+		DF3_UP_END( t, tr_upColorShiftNs );
 	}
 
 	while (width > scaled_width || height > scaled_height) {
 		{
-			JKX_UP_BEGIN( t );
+			DF3_UP_BEGIN( t );
 			R_MipMap(mip_buffer, mip_buffer, width, height);
-			JKX_UP_END( t, tr_upMipNs );
+			DF3_UP_END( t, tr_upMipNs );
 		}
 
 		width >>= 1;
@@ -1563,9 +1563,9 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	// texture without mip levels selected a branch that did nothing. World art
 	// is mipmapped and gets r_intensity; interface art is not and does not.
 	if (mipmap && !(image->flags & IMGFLAG_NOLIGHTSCALE)) {
-		JKX_UP_BEGIN( t );
+		DF3_UP_BEGIN( t );
 		R_LightScaleTexture(mip_buffer, scaled_width, scaled_height);
-		JKX_UP_END( t, tr_upLightNs );
+		DF3_UP_END( t, tr_upLightNs );
 	}
 
 	if (compressed) {
@@ -1577,24 +1577,24 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		);
 
 		{
-			JKX_UP_BEGIN( t );
+			DF3_UP_BEGIN( t );
 			rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
-			JKX_UP_END( t, tr_upCompressNs );
+			DF3_UP_END( t, tr_upCompressNs );
 		}
 
 		{
-			JKX_UP_BEGIN( t );
+			DF3_UP_BEGIN( t );
 			Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
-			JKX_UP_END( t, tr_upCopyNs );
+			DF3_UP_END( t, tr_upCopyNs );
 		}
 		tr_upCompressed++;
 	}
 	else {
 		mip_level_size = scaled_width * scaled_height * bytesPerPixel;
 
-		JKX_UP_BEGIN( t );
+		DF3_UP_BEGIN( t );
 		Com_Memcpy(&upload_data->buffer[write_offset], mip_buffer, mip_level_size);
-		JKX_UP_END( t, tr_upCopyNs );
+		DF3_UP_END( t, tr_upCopyNs );
 	}
 
 	write_offset += mip_level_size;
@@ -1605,9 +1605,9 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	if (mipmap) {
 		while (scaled_width > 1 || scaled_height > 1) {
 			{
-				JKX_UP_BEGIN( t );
+				DF3_UP_BEGIN( t );
 				R_MipMap(mip_buffer, mip_buffer, scaled_width, scaled_height);
-				JKX_UP_END( t, tr_upMipNs );
+				DF3_UP_END( t, tr_upMipNs );
 			}
 
 			scaled_width >>= 1;
@@ -1628,21 +1628,21 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 				mip_level_size = rygCompressedSize(scaled_width, scaled_height);
 
 				{
-					JKX_UP_BEGIN( t );
+					DF3_UP_BEGIN( t );
 					rygCompress(compressed_buffer, mip_buffer, scaled_width, scaled_height);
-					JKX_UP_END( t, tr_upCompressNs );
+					DF3_UP_END( t, tr_upCompressNs );
 				}
 
-				JKX_UP_BEGIN( t );
+				DF3_UP_BEGIN( t );
 				Com_Memcpy(&upload_data->buffer[write_offset], compressed_buffer, mip_level_size);
-				JKX_UP_END( t, tr_upCopyNs );
+				DF3_UP_END( t, tr_upCopyNs );
 			}
 			else {
 				mip_level_size = scaled_width * scaled_height * bytesPerPixel;
 
-				JKX_UP_BEGIN( t );
+				DF3_UP_BEGIN( t );
 				Com_Memcpy(&upload_data->buffer[write_offset], mip_buffer, mip_level_size);
-				JKX_UP_END( t, tr_upCopyNs );
+				DF3_UP_END( t, tr_upCopyNs );
 			}
 
 			write_offset += mip_level_size;
@@ -1659,7 +1659,7 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 	R_ImagePlanLevelsAgree( image, &plan, upload_data );
 
 	tr_upCalls++;
-	JKX_UP_END( jkxWhole, tr_upNs );
+	DF3_UP_END( df3Whole, tr_upNs );
 }
 
 // A file-static VkCommandBuffer used to sit here, and nothing read it: every
@@ -3729,12 +3729,12 @@ void R_LoadWaterImages( void )
 		| IMGFLAG_NO_COMPRESSION | IMGFLAG_NOSCALE );
 
 	// Both are height and slope fields sampled as numbers, not colour.
-	tr.waterSwellImage = R_FindImageFile( "textures/jkx/water_swell", flags | IMGFLAG_LINEAR, 0 );
-	tr.waterRippleImage = R_FindImageFile( "textures/jkx/water_ripple", flags | IMGFLAG_LINEAR, 0 );
+	tr.waterSwellImage = R_FindImageFile( "textures/df3/water_swell", flags | IMGFLAG_LINEAR, 0 );
+	tr.waterRippleImage = R_FindImageFile( "textures/df3/water_ripple", flags | IMGFLAG_LINEAR, 0 );
 
 	if ( !tr.waterSwellImage || !tr.waterRippleImage ) {
 		CL_RefPrintf( PRINT_WARNING, "WARNING: the water normal maps are missing "
-			"from textures/jkx. Liquids will be drawn flat. They are built by "
+			"from textures/df3. Liquids will be drawn flat. They are built by "
 			"tools/watergen/build_water.py and shipped in base/textures.\n" );
 
 		if ( !tr.waterSwellImage )

@@ -30,7 +30,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string.h>
 #include <string>
 
-#include "../code/qcommon/jkx_inside_quotes.h"
+#include "../code/qcommon/df3_inside_quotes.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -86,7 +86,7 @@ static std::string Inside( const char *line )
 	int		start = -1, length = -1;
 
 	memcpy( copy, line, n + 1 );
-	JKX_InsideQuotes( copy, &start, &length );
+	DF3_InsideQuotes( copy, &start, &length );
 
 	CHECK( start >= 0, "a negative start for %s", line );
 	CHECK( length >= 0, "a negative length for %s", line );
@@ -125,7 +125,7 @@ int main( void )
 		   somebody eventually passes here. */
 		{
 			int start = -1, length = -1;
-			JKX_InsideQuotes( 0, &start, &length );
+			DF3_InsideQuotes( 0, &start, &length );
 			CHECK( start == 0 && length == 0, "a null line gave %i,%i", start, length );
 		}
 	}

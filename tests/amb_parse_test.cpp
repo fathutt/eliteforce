@@ -32,7 +32,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../code/qcommon/jkx_amb_parse.h"
+#include "../code/qcommon/df3_amb_parse.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -61,33 +61,33 @@ length, so data[length] is a fault rather than a value.
 static std::vector<Line> Tokenise( const std::string &text, int outSize = 64 )
 {
 	char				*block = (char *)malloc( text.size() ? text.size() : 1 );
-	jkxAmbParse_t		p;
+	df3AmbParse_t		p;
 	std::vector<Line>	lines;
 
 	if ( text.size() ) memcpy( block, text.data(), text.size() );
-	JKX_AmbInit( &p, block, (int)text.size() );
+	DF3_AmbInit( &p, block, (int)text.size() );
 
-	while ( !JKX_AmbAtEnd( &p ) ) {
+	while ( !DF3_AmbAtEnd( &p ) ) {
 		Line				line;
 		char				token[4096];
-		jkxAmbTokenResult_t	r;
+		df3AmbTokenResult_t	r;
 
 		line.tooLong = 0;
 		while ( 1 ) {
-			r = JKX_AmbToken( &p, token, outSize > (int)sizeof( token ) ? (int)sizeof( token ) : outSize );
-			if ( r == JKX_AMB_TOKEN ) {
+			r = DF3_AmbToken( &p, token, outSize > (int)sizeof( token ) ? (int)sizeof( token ) : outSize );
+			if ( r == DF3_AMB_TOKEN ) {
 				line.tokens.push_back( token );
 				continue;
 			}
-			if ( r == JKX_AMB_TOO_LONG ) {
+			if ( r == DF3_AMB_TOO_LONG ) {
 				line.tooLong++;
 				continue;
 			}
 			break;
 		}
 		lines.push_back( line );
-		if ( r == JKX_AMB_END_OF_FILE ) break;
-		JKX_AmbSkipLine( &p );
+		if ( r == DF3_AMB_END_OF_FILE ) break;
+		DF3_AmbSkipLine( &p );
 	}
 
 	free( block );
@@ -295,11 +295,11 @@ int main( void )
 		CHECK( Flatten( Tokenise( "   \n" ) ) == "/", "a line of spaces read as %s",
 			Flatten( Tokenise( "   \n" ) ).c_str() );
 
-		jkxAmbParse_t p;
-		JKX_AmbInit( &p, 0, 0 );
-		CHECK( JKX_AmbAtEnd( &p ), "a null file is not at its end" );
+		df3AmbParse_t p;
+		DF3_AmbInit( &p, 0, 0 );
+		CHECK( DF3_AmbAtEnd( &p ), "a null file is not at its end" );
 		char t[8];
-		CHECK( JKX_AmbToken( &p, t, sizeof( t ) ) == JKX_AMB_END_OF_FILE,
+		CHECK( DF3_AmbToken( &p, t, sizeof( t ) ) == DF3_AMB_END_OF_FILE,
 			"a null file gave a token" );
 	}
 
@@ -323,12 +323,12 @@ int main( void )
 		for ( unsigned i = 0; i < sizeof( kCases ) / sizeof( kCases[0] ); i++ ) {
 			std::string		text = kCases[i].line;
 			char			*block = (char *)malloc( text.size() ? text.size() : 1 );
-			jkxAmbParse_t	p;
+			df3AmbParse_t	p;
 			int				at;
 
 			if ( text.size() ) memcpy( block, text.data(), text.size() );
-			JKX_AmbInit( &p, block, (int)text.size() );
-			at = JKX_AmbLineOpensSet( &p, "generalSet" );
+			DF3_AmbInit( &p, block, (int)text.size() );
+			at = DF3_AmbLineOpensSet( &p, "generalSet" );
 
 			CHECK( ( at >= 0 ) == ( kCases[i].opens != 0 ),
 				"[%s] (%s) answered %i", kCases[i].line, kCases[i].why, at );
@@ -343,11 +343,11 @@ int main( void )
 		for ( int n = 0; n <= 14; n++ ) {
 			std::string		text = std::string( "generalSet" ).substr( 0, n );
 			char			*block = (char *)malloc( text.size() ? text.size() : 1 );
-			jkxAmbParse_t	p;
+			df3AmbParse_t	p;
 
 			if ( text.size() ) memcpy( block, text.data(), text.size() );
-			JKX_AmbInit( &p, block, (int)text.size() );
-			int at = JKX_AmbLineOpensSet( &p, "generalSet" );
+			DF3_AmbInit( &p, block, (int)text.size() );
+			int at = DF3_AmbLineOpensSet( &p, "generalSet" );
 			CHECK( ( at >= 0 ) == ( n >= 10 ), "a %i-byte line answered %i", n, at );
 			free( block );
 		}

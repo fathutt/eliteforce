@@ -167,10 +167,10 @@ next three builds died with
 cc1plus: out of memory allocating 3386706919782613504 bytes
 ```
 
-on RmlUi, in `/tmp/jkx-local/deps/rmlui-build/.../cmake_pch.hxx` - a file that
+on RmlUi, in `/tmp/df3-local/deps/rmlui-build/.../cmake_pch.hxx` - a file that
 belongs to no build tree in particular and outlives every one of them.
 
-Let a run finish, or wipe `/tmp/jkx-local` before the next one. Re-running on top
+Let a run finish, or wipe `/tmp/df3-local` before the next one. Re-running on top
 of the wreckage does not work and the error does not say why.
 
 ## Never edit while a run is going
@@ -197,7 +197,7 @@ not exist, which is worse than no report.
   Apache-2.0 is not, except Vulkan-Headers, which is `Apache-2.0 OR MIT`.
   HBAO+ is proprietary - not one line.
 - **DFX is compatible in both directions** - both trees are GPL v2 without "or
-  later". Code may move freely. See `claude/DFX-JKX-Reuse.md` §0.1.
+  later". Code may move freely. See `claude/DFX-DF3-Reuse.md` §0.1.
 
 ## The game is complete without the pack
 
@@ -271,7 +271,7 @@ fails the build on one.
 
 ## Working habits
 
-- **Every request becomes a backlog row first**, in `JKX-Backlog.xlsx`, before
+- **Every request becomes a backlog row first**, in `DF3-Backlog.xlsx`, before
   any of it is done.
 - **A FULL SWEEP RUNS ONLY WHEN THE USER ASKS FOR ONE.** Added 1 September, in
   his words: "полный прогон - только по моей команде. в остальных случаях
@@ -328,8 +328,8 @@ distro matters: `wsl.exe` without `-d` lands in Ubuntu-20.04, where there is
 also a `/root/jkx` and it is a different, older tree with a different remote.
 Half an hour went on that. `wsl.exe -d Ubuntu-24.04`, always.
 
-The sandbox builds `/home/claude/jkx` into `/tmp/jkx-local`. On his machine the
-build root is `/root/jkx-build`, set with `JKX_LOCAL_BUILD_ROOT`, and **not**
+The sandbox builds `/home/claude/df3` into `/tmp/df3-local`. On his machine the
+build root is `/root/jkx-build`, set with `DF3_LOCAL_BUILD_ROOT`, and **not**
 `/tmp` - see below.
 
 Pushing from the sandbox is blocked by the git proxy, and since the repository
@@ -345,7 +345,7 @@ sandbox is reset without warning and that bundle is how it comes back.
 ## /tmp on his machine is not storage
 
 **The WSL distro shuts down when nothing is running in it, and Ubuntu clears
-`/tmp` on boot.** So `/tmp/jkx-local` - every build tree AND the shared
+`/tmp` on boot.** So `/tmp/df3-local` - every build tree AND the shared
 dependency clones - is gone by the next script, and every build starts cold.
 
 Measured 3 September: `release` took 1308 s and then FAILED, because
@@ -354,7 +354,7 @@ FetchContent went back to github for Vulkan-Headers and got `GnuTLS recv error
 network. The `windows` lane that passed behind it, 672 s, was not on disk twenty
 minutes later.
 
-With `JKX_LOCAL_BUILD_ROOT=/root/jkx-build` the same `windows` lane is 97 s and
+With `DF3_LOCAL_BUILD_ROOT=/root/jkx-build` the same `windows` lane is 97 s and
 the dependency clones happen once ever. Every run script on his machine sets it.
 Keep the keepalive too - the shutdown is what starts all of this.
 

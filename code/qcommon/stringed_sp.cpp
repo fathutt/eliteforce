@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -62,7 +62,7 @@ Foundation.
 #include "../server/exe_headers.h"
 
 #include "stringed_ingame.h"
-#include "jkx_sp_parse.h"
+#include "df3_sp_parse.h"
 #include "q_shared.h"
 #include "qcommon.h"
 
@@ -207,7 +207,7 @@ static int SE_SP_LoadPackage( const char *psFile, int iLanguageToken )
 
 	const char	*wanted = va( "TEXT_LANGUAGE%i", iLanguageToken );
 
-	while ( JKX_SpReadLine( pos, end, word, sizeof( word ), rest, sizeof( rest ) ) ) {
+	while ( DF3_SpReadLine( pos, end, word, sizeof( word ), rest, sizeof( rest ) ) ) {
 		if ( !Q_stricmp( word, "ID" ) ) {
 			packageId = atoi( rest );
 			continue;

@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -20,11 +20,11 @@ Foundation.
 // registry at all.
 //
 // What is NOT checked here is whether a candidate really is a game: that is
-// jkx_install_scan.cpp and tests/install_scan_test.cpp. This half is allowed to
+// df3_install_scan.cpp and tests/install_scan_test.cpp. This half is allowed to
 // be generous and the test says so by asserting that it offers MORE than the
 // right answer.
 
-#include "../code/launcher/jkx_install_find.h"
+#include "../code/launcher/df3_install_find.h"
 
 #include <cstdio>
 #include <cstring>
@@ -78,7 +78,7 @@ static int FakeReadRegistry( void *user, installRegRoot_t root, const char *key,
 							 const char *value, char *out, int outSize )
 {
 	const FakeMachine *m = (const FakeMachine *)user;
-	const std::string full = std::string( root == JKX_REG_LOCAL_MACHINE ? "HKLM\\" : "HKCU\\" ) + key;
+	const std::string full = std::string( root == DF3_REG_LOCAL_MACHINE ? "HKLM\\" : "HKCU\\" ) + key;
 
 	for ( size_t i = 0; i < m->registry.size(); i++ ) {
 		if ( Lower( m->registry[i].first ) == Lower( full )
@@ -94,7 +94,7 @@ static int FakeListSubKeys( void *user, installRegRoot_t root, const char *key,
 							char *out, int outStride, int max )
 {
 	const FakeMachine *m = (const FakeMachine *)user;
-	const std::string full = std::string( root == JKX_REG_LOCAL_MACHINE ? "HKLM\\" : "HKCU\\" ) + key;
+	const std::string full = std::string( root == DF3_REG_LOCAL_MACHINE ? "HKLM\\" : "HKCU\\" ) + key;
 	int count = 0;
 
 	for ( size_t i = 0; i < m->subKeys.size(); i++ ) {
@@ -158,7 +158,7 @@ static installSearch_t SearchOver( FakeMachine *m )
 	return s;
 }
 
-typedef char candidateList_t[JKX_FIND_MAX_CANDIDATES][JKX_FIND_MAX_PATH];
+typedef char candidateList_t[DF3_FIND_MAX_CANDIDATES][DF3_FIND_MAX_PATH];
 
 static int Offers( candidateList_t list, int count, const char *wanted )
 {
@@ -203,8 +203,8 @@ static void TestLibraryFolders( void )
 			"}\n";
 
 		candidateList_t got;
-		const int n = InstallFind_ParseLibraryFolders( vdf, &got[0][0], JKX_FIND_MAX_PATH,
-													  JKX_FIND_MAX_CANDIDATES );
+		const int n = InstallFind_ParseLibraryFolders( vdf, &got[0][0], DF3_FIND_MAX_PATH,
+													  DF3_FIND_MAX_CANDIDATES );
 
 		CHECK( n == 2, "current vdf gave %d libraries, expected 2", n );
 		CHECK( Offers( got, n, "C:\\Program Files (x86)\\Steam" ),
@@ -228,8 +228,8 @@ static void TestLibraryFolders( void )
 			"}\n";
 
 		candidateList_t got;
-		const int n = InstallFind_ParseLibraryFolders( vdf, &got[0][0], JKX_FIND_MAX_PATH,
-													  JKX_FIND_MAX_CANDIDATES );
+		const int n = InstallFind_ParseLibraryFolders( vdf, &got[0][0], DF3_FIND_MAX_PATH,
+													  DF3_FIND_MAX_CANDIDATES );
 
 		CHECK( n == 1, "old vdf gave %d libraries, expected 1", n );
 		CHECK( Offers( got, n, "E:\\SteamLibrary" ), "the old-format library is missing" );
@@ -239,19 +239,19 @@ static void TestLibraryFolders( void )
 	{
 		candidateList_t got;
 
-		CHECK( InstallFind_ParseLibraryFolders( "", &got[0][0], JKX_FIND_MAX_PATH,
-												JKX_FIND_MAX_CANDIDATES ) == 0,
+		CHECK( InstallFind_ParseLibraryFolders( "", &got[0][0], DF3_FIND_MAX_PATH,
+												DF3_FIND_MAX_CANDIDATES ) == 0,
 			   "an empty file produced libraries" );
-		CHECK( InstallFind_ParseLibraryFolders( NULL, &got[0][0], JKX_FIND_MAX_PATH,
-												JKX_FIND_MAX_CANDIDATES ) == 0,
+		CHECK( InstallFind_ParseLibraryFolders( NULL, &got[0][0], DF3_FIND_MAX_PATH,
+												DF3_FIND_MAX_CANDIDATES ) == 0,
 			   "a null file produced libraries" );
-		CHECK( InstallFind_ParseLibraryFolders( "\"path\"", &got[0][0], JKX_FIND_MAX_PATH,
-												JKX_FIND_MAX_CANDIDATES ) == 0,
+		CHECK( InstallFind_ParseLibraryFolders( "\"path\"", &got[0][0], DF3_FIND_MAX_PATH,
+												DF3_FIND_MAX_CANDIDATES ) == 0,
 			   "a key with no value produced a library" );
 		// An unterminated quote at the end of the file must not walk off it.
 		// Under the sanitiser this is the check that matters most here.
 		CHECK( InstallFind_ParseLibraryFolders( "\"path\" \"C:\\\\x", &got[0][0],
-												JKX_FIND_MAX_PATH, JKX_FIND_MAX_CANDIDATES ) <= 1,
+												DF3_FIND_MAX_PATH, DF3_FIND_MAX_CANDIDATES ) <= 1,
 			   "an unterminated string produced more than one library" );
 	}
 }
@@ -283,8 +283,8 @@ static void TestSteam( void )
 
 	installSearch_t search = SearchOver( &m );
 	candidateList_t got;
-	const int n = InstallFind_Candidates( &search, &got[0][0], JKX_FIND_MAX_PATH,
-										  JKX_FIND_MAX_CANDIDATES );
+	const int n = InstallFind_Candidates( &search, &got[0][0], DF3_FIND_MAX_PATH,
+										  DF3_FIND_MAX_CANDIDATES );
 
 	CHECK( Offers( got, n, "C:\\Program Files (x86)\\Steam\\steamapps\\common\\Jedi Academy\\GameData" ),
 		   "Academy in the default library was not offered" );
@@ -316,8 +316,8 @@ static void TestGog( void )
 
 	installSearch_t search = SearchOver( &m );
 	candidateList_t got;
-	const int n = InstallFind_Candidates( &search, &got[0][0], JKX_FIND_MAX_PATH,
-										  JKX_FIND_MAX_CANDIDATES );
+	const int n = InstallFind_Candidates( &search, &got[0][0], DF3_FIND_MAX_PATH,
+										  DF3_FIND_MAX_CANDIDATES );
 
 	CHECK( Offers( got, n, "C:\\GOG Games\\Jedi Knight Jedi Academy\\GameData" ),
 		   "the GOG Academy install was not offered" );
@@ -330,8 +330,8 @@ static void TestNothingInstalled( void )
 	FakeMachine m;
 	installSearch_t search = SearchOver( &m );
 	candidateList_t got;
-	const int n = InstallFind_Candidates( &search, &got[0][0], JKX_FIND_MAX_PATH,
-										  JKX_FIND_MAX_CANDIDATES );
+	const int n = InstallFind_Candidates( &search, &got[0][0], DF3_FIND_MAX_PATH,
+										  DF3_FIND_MAX_CANDIDATES );
 
 	// Not zero: the fixed places are always worth a look, and a machine with no
 	// Steam and no GOG is a machine where the game was installed from a disc.
@@ -361,8 +361,8 @@ static void TestDuplicatesAndLimits( void )
 
 	installSearch_t search = SearchOver( &m );
 	candidateList_t got;
-	const int n = InstallFind_Candidates( &search, &got[0][0], JKX_FIND_MAX_PATH,
-										  JKX_FIND_MAX_CANDIDATES );
+	const int n = InstallFind_Candidates( &search, &got[0][0], DF3_FIND_MAX_PATH,
+										  DF3_FIND_MAX_CANDIDATES );
 
 	// The same folder arrives three times over: from the Steam key with forward
 	// slashes, from libraryfolders.vdf with backslashes, and from the list of
@@ -385,8 +385,8 @@ static void TestDuplicatesAndLimits( void )
 	// The limit is respected even when there is more to say than room to say
 	// it, which is the case that overruns a buffer if it is not.
 	{
-		char small[3][JKX_FIND_MAX_PATH];
-		const int few = InstallFind_Candidates( &search, &small[0][0], JKX_FIND_MAX_PATH, 3 );
+		char small[3][DF3_FIND_MAX_PATH];
+		const int few = InstallFind_Candidates( &search, &small[0][0], DF3_FIND_MAX_PATH, 3 );
 
 		CHECK( few <= 3, "asked for at most 3 candidates and got %d", few );
 	}

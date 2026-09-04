@@ -52,7 +52,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // zero rather than pretending to be a build counter nobody increments.
 //
 // WHAT A BUILD ACTUALLY CALLS ITSELF is still not this. JK_VERSION is
-// "JKX: <git describe --tags --always --dirty>", worked out at configure time,
+// "DF3: <git describe --tags --always --dirty>", worked out at configure time,
 // and that is the string in the log and the one worth asking somebody for -
 // it names the commit, which these four numbers cannot. This exists so that a
 // Windows executable's properties page does not claim to be somebody else's
@@ -70,7 +70,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // nothing in the tree used it, and what it named was Jedi Academy rather than
 // this.
 #if defined(_DEBUG)
-	#define	JK_VERSION		"(debug)JKX: " GIT_TAG
+	#define	JK_VERSION		"(debug)DF3: " GIT_TAG
 #else
-	#define	JK_VERSION		"JKX: " GIT_TAG
+	#define	JK_VERSION		"DF3: " GIT_TAG
 #endif

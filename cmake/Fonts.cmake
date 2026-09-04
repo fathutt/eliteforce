@@ -13,11 +13,11 @@
 # image viewer while debugging text is worth more than a few kilobytes saved.
 #============================================================================
 
-function(jkx_add_fonts TARGET_NAME)
+function(df3_add_fonts TARGET_NAME)
     set(FONT_SRC "${CMAKE_SOURCE_DIR}/assets/fonts")
-    set(FONT_DST "${JKX_GAME_DATA_DIR}/fonts")
+    set(FONT_DST "${DF3_GAME_DATA_DIR}/fonts")
 
-    file(GLOB FONT_FILES "${FONT_SRC}/*.jkxfont" "${FONT_SRC}/*.png")
+    file(GLOB FONT_FILES "${FONT_SRC}/*.df3font" "${FONT_SRC}/*.png")
 
     if(NOT FONT_FILES)
         message(WARNING

@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 the JKX contributors
+Copyright (C) 2026 the DF3 contributors
 
-This file is part of the JKX source code.
+This file is part of the DF3 source code.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -44,7 +44,7 @@ RECOVERED 31 August from the patch series that was deleted with the project's
 mbox. See claude-docs/LOST-PATCHES-31-08.md.
 */
 
-static int JKX_SkinLen( const char *s )
+static int DF3_SkinLen( const char *s )
 {
 	int n = 0;
 	while ( s[n] != 0 ) {
@@ -57,15 +57,15 @@ static int JKX_SkinLen( const char *s )
 Does s end with suffix? A NAME SHORTER THAN THE SUFFIX DOES NOT, which is the
 whole of it: written as an index the same question wraps.
 */
-static int JKX_SkinHasSuffix( const char *s, const char *suffix )
+static int DF3_SkinHasSuffix( const char *s, const char *suffix )
 {
 	int		n, m, i;
 
 	if ( s == 0 || suffix == 0 ) {
 		return 0;
 	}
-	n = JKX_SkinLen( s );
-	m = JKX_SkinLen( suffix );
+	n = DF3_SkinLen( s );
+	m = DF3_SkinLen( suffix );
 	if ( m < 1 || n < m ) {
 		return 0;
 	}
@@ -78,20 +78,20 @@ static int JKX_SkinHasSuffix( const char *s, const char *suffix )
 }
 
 /* Takes the suffix off if it is there. Answers whether it was. */
-static int JKX_SkinStripSuffix( char *s, const char *suffix )
+static int DF3_SkinStripSuffix( char *s, const char *suffix )
 {
-	if ( !JKX_SkinHasSuffix( s, suffix ) ) {
+	if ( !DF3_SkinHasSuffix( s, suffix ) ) {
 		return 0;
 	}
-	s[ JKX_SkinLen( s ) - JKX_SkinLen( suffix ) ] = 0;
+	s[ DF3_SkinLen( s ) - DF3_SkinLen( suffix ) ] = 0;
 	return 1;
 }
 
 /* Appends, and says whether it fitted. Nothing is written when it does not. */
-static int JKX_SkinAppend( char *dst, int dstSize, const char *src )
+static int DF3_SkinAppend( char *dst, int dstSize, const char *src )
 {
-	int		n = JKX_SkinLen( dst );
-	int		m = JKX_SkinLen( src );
+	int		n = DF3_SkinLen( dst );
+	int		m = DF3_SkinLen( src );
 	int		i;
 
 	if ( n + m + 1 > dstSize ) {
@@ -110,7 +110,7 @@ names. Every buffer is the same size and the size is passed in; a name that
 would not fit is refused with all three buffers left empty, rather than written
 past.
 */
-static int JKX_SplitSkins( const char *inName, char *head, char *torso,
+static int DF3_SplitSkins( const char *inName, char *head, char *torso,
 	char *lower, int size )
 {
 	const char	*bar1, *bar2, *bar3;
@@ -154,7 +154,7 @@ static int JKX_SplitSkins( const char *inName, char *head, char *torso,
 
 		from[0] = bar1 + 1; to[0] = bar2;
 		from[1] = bar2 + 1; to[1] = bar3;
-		from[2] = bar3 + 1; to[2] = bar3 + 1 + JKX_SkinLen( bar3 + 1 );
+		from[2] = bar3 + 1; to[2] = bar3 + 1 + DF3_SkinLen( bar3 + 1 );
 		out[0] = head; out[1] = torso; out[2] = lower;
 
 		for ( k = 0; k < 3; k++ ) {
@@ -169,8 +169,8 @@ static int JKX_SplitSkins( const char *inName, char *head, char *torso,
 			}
 			part[n] = 0;
 
-			if ( !JKX_SkinAppend( out[k], size, part )
-				|| !JKX_SkinAppend( out[k], size, ".skin" ) ) {
+			if ( !DF3_SkinAppend( out[k], size, part )
+				|| !DF3_SkinAppend( out[k], size, ".skin" ) ) {
 				head[0] = torso[0] = lower[0] = 0;
 				return 0;
 			}

@@ -49,7 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <set>
 #include <string>
 #include <vector>
-#include "jkx_inside_quotes.h"
+#include "df3_inside_quotes.h"
 
 typedef std::vector<std::string>	vStrings_t;
 typedef std::vector<int>		vInts_t;
@@ -422,7 +422,7 @@ const char *CStringEdPackage::InsideQuotes( const char *psLine )
 	static	std::string	str;
 	int		start, length;
 
-	// THE TRIM IS IN code/qcommon/jkx_inside_quotes.h NOW, over a plain
+	// THE TRIM IS IN code/qcommon/df3_inside_quotes.h NOW, over a plain
 	// pointer, and it asks whether anything is left on every pass rather than
 	// once before the loop that erases. A value of nothing but spaces after the
 	// opening quote emptied the string here and then indexed it at minus one.
@@ -431,7 +431,7 @@ const char *CStringEdPackage::InsideQuotes( const char *psLine )
 	// green under asan, because a string that short lives inside the
 	// std::string object; on forty it is a read before the heap region. See
 	// the note in that header.
-	JKX_InsideQuotes( psLine, &start, &length );
+	DF3_InsideQuotes( psLine, &start, &length );
 	str.assign( psLine ? psLine + start : "", (size_t)length );
 
 	return str.c_str();

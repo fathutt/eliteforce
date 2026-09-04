@@ -1,0 +1,15 @@
+VERSION "1"
+CONFIG "df3 test fixture"
+FILENOTES "The half of Outcast's localisation that cannot be seen in a string alone."
+
+REFERENCE	OVERRIDDEN
+LANG_ENGLISH	"the str file says this"
+ENDMARKER
+
+REFERENCE	ONLY_IN_STR
+LANG_ENGLISH	"this line exists only in the str file"
+ENDMARKER
+
+REFERENCE	NOT_A_SETTING
+LANG_ENGLISH	"a key nothing asks for"
+ENDMARKER

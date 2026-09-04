@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "bg_public.h"
 #include "../cgame/cg_local.h"
-#include "../../../code/qcommon/jkx_strip_ext.h"
+#include "../../../code/qcommon/df3_strip_ext.h"
 extern cvar_t *g_spskill;
 
 //
@@ -45,8 +45,8 @@ void SetMiscModelModels( char *modelNameString, gentity_t *ent, qboolean damage_
 		// len was strlen(...) - 4 in an int and the name comes from the map's
 		// entity lump: measured under asan, model "" put the terminator four
 		// bytes BEFORE this 64-byte array and a 199-character name put it 131
-		// bytes after. See code/qcommon/jkx_strip_ext.h.
-		if ( !JKX_StripExtension( modelNameString, damageModel, sizeof( damageModel ) ) )
+		// bytes after. See code/qcommon/df3_strip_ext.h.
+		if ( !DF3_StripExtension( modelNameString, damageModel, sizeof( damageModel ) ) )
 		{
 			Com_Printf( S_COLOR_YELLOW"misc_model: \"%s\" gives no base name to hang _d1 "
 				"and _c1 on, so this one gets neither\n",

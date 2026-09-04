@@ -1,6 +1,6 @@
 #============================================================================
 # Copyright (C) 2013 - 2018, OpenJK contributors
-# Copyright (C) 2026 JKX contributors
+# Copyright (C) 2026 DF3 contributors
 #
 # This file is part of the OpenJK source code.
 #
@@ -51,7 +51,7 @@ set(RDVulkanIncludeDirectories
 	${ThirdPartyDir}
 	)
 
-set(RDVulkanDefines ${SharedDefines} "RENDERER" "JKX_ENGINE" "VK_NO_PROTOTYPES")
+set(RDVulkanDefines ${SharedDefines} "RENDERER" "DF3_ENGINE" "VK_NO_PROTOTYPES")
 
 set(RDVulkanFiles
 	"${CodeDir}/rd-vulkan/G2_gore_r2.cpp"
@@ -157,8 +157,8 @@ set(RDVulkanRdCommonFiles
 	"${CodeDir}/rd-common/mdx_check.cpp"
 	"${CodeDir}/rd-common/mdx_weld.h"
 	"${CodeDir}/rd-common/mdx_weld.cpp"
-	"${CodeDir}/rd-common/jkx_image_header.h"
-	"${CodeDir}/rd-common/jkx_image_header.cpp"
+	"${CodeDir}/rd-common/df3_image_header.h"
+	"${CodeDir}/rd-common/df3_image_header.cpp"
 	"${CodeDir}/rd-common/tr_public.h"
 	"${CodeDir}/rd-common/tr_types.h"
 	"${CodeDir}/rd-vulkan/tr_common.h"
@@ -217,16 +217,16 @@ if(NOT TARGET Vulkan::Headers)
 endif()
 
 # vk_shaders.cpp includes a generated slot table. The top-level script produces
-# it as part of jkx_add_shaders, but that is gated on glslc being present and
+# it as part of df3_add_shaders, but that is gated on glslc being present and
 # binding does not need glslc - only the manifest - so generate it here when it
 # is missing rather than making this target depend on a shader compiler.
-if(NOT JKX_SHADER_GENERATED_DIR)
-	set(JKX_SHADER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+if(NOT DF3_SHADER_GENERATED_DIR)
+	set(DF3_SHADER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 	find_package(Python3 COMPONENTS Interpreter REQUIRED)
 	execute_process(
 		COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/shadergen/shadergen.py"
 			--manifest "${CodeDir}/rd-vulkan/shaders/shaders.json"
-			bind --out "${JKX_SHADER_GENERATED_DIR}/shader_slots.inl"
+			bind --out "${DF3_SHADER_GENERATED_DIR}/shader_slots.inl"
 		RESULT_VARIABLE bind_result
 		OUTPUT_VARIABLE bind_output
 		ERROR_VARIABLE  bind_output)
@@ -234,7 +234,7 @@ if(NOT JKX_SHADER_GENERATED_DIR)
 		message(FATAL_ERROR "shadergen bind failed:\n${bind_output}")
 	endif()
 endif()
-list(APPEND RDVulkanIncludeDirectories "${JKX_SHADER_GENERATED_DIR}")
+list(APPEND RDVulkanIncludeDirectories "${DF3_SHADER_GENERATED_DIR}")
 
 # One binary. The renderer is a static library linked into the engine rather
 # than a module loaded at runtime, which removes the whole class of defect that
@@ -267,7 +267,7 @@ set_property(TARGET ${RDVulkanRenderer} APPEND PROPERTY
 # which is the part worth writing down: THERE ARE TWO WORKFLOWS THAT PRODUCE A
 # WINDOWS BINARY. engine.yml builds the package - both engines, the launcher,
 # the shader pak - and ci.yml builds a checking configuration and uploads it as
-# jkx-Windows anyway. They configure independently, so a flag set in one of them
+# df3-Windows anyway. They configure independently, so a flag set in one of them
 # is set for half the binaries this repository hands out, and which half a person
 # downloads is not something the repository decides. The build that got installed
 # was the other one, and the trace was not in it.
@@ -280,12 +280,12 @@ set_property(TARGET ${RDVulkanRenderer} APPEND PROPERTY
 # requested by the renderer as well as by the loader. The local lanes ask the
 # loader for the same layer already; measured with this on, all 28 stages pass
 # and the lanes that report validation findings still report none.
-option(JKX_VK_TRACE "Compile the Vulkan renderer's operation trace into a release build" ON)
-if(JKX_VK_TRACE)
-	target_compile_definitions(${RDVulkanRenderer} PRIVATE JKX_VK_TRACE=1)
+option(DF3_VK_TRACE "Compile the Vulkan renderer's operation trace into a release build" ON)
+if(DF3_VK_TRACE)
+	target_compile_definitions(${RDVulkanRenderer} PRIVATE DF3_VK_TRACE=1)
 endif()
 
-# JKX_NO_UPLOAD_QUEUE used to be here. It is r_uploadQueue now - a latched cvar -
+# DF3_NO_UPLOAD_QUEUE used to be here. It is r_uploadQueue now - a latched cvar -
 # because the lever exists for one person to pull on one machine, and that person
 # installs an artifact rather than building. See the note in vk_local.h.
 

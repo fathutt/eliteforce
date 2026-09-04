@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -43,8 +43,15 @@ Foundation.
 // number in a header.
 static const float MSDF_PIXEL_RANGE = 4.0f;
 
-#define JKXFONT_MAGIC		(('F'<<24)+('X'<<16)+('K'<<8)+'J')
-#define JKXFONT_VERSION		1
+// The four bytes a .df3font begins with, little end first, so on disk they
+// read "DF3F". Spelled as characters rather than as a string because the
+// header field is an int - and that is why the rename did NOT reach this line
+// on its own: there is no "JKX" here to find, only 'J', 'K' and 'X' one at a
+// time. The generator's own copy in tools/fontgen/msdf.py IS a string literal
+// and did change, so for one commit the two disagreed and every font would
+// have failed to load with the engine saying only "not a version 1 .df3font".
+#define DF3FONT_MAGIC		(('F'<<24)+('3'<<16)+('F'<<8)+'D')
+#define DF3FONT_VERSION		1
 
 #define MAX_SDF_FONTS		16
 
@@ -61,7 +68,7 @@ typedef struct {
 	short			descender;
 	float			range;
 	unsigned int	glyphCount;
-} jkxFontHeader_t;
+} df3FontHeader_t;
 
 // The atlas rectangle is in texels and integral; the placement is in the units
 // the game lays out with and is not. The field can be generated at 48 texels
@@ -74,7 +81,7 @@ typedef struct {
 	float			xoff, baseline;		// where against the pen
 	float			gw, gh;				// and how big it is drawn
 	float			advance;
-} jkxFontGlyph_t;
+} df3FontGlyph_t;
 
 #pragma pack(pop)
 
@@ -89,10 +96,10 @@ typedef struct {
 	short			ascender;
 	short			descender;
 
-	jkxFontGlyph_t	*glyphs;			// sorted by code point
+	df3FontGlyph_t	*glyphs;			// sorted by code point
 	int				numGlyphs;
 
-	const jkxFontGlyph_t *missing;		// what an unknown code point draws as
+	const df3FontGlyph_t *missing;		// what an unknown code point draws as
 } sdfFont_t;
 
 static sdfFont_t	sdfFonts[MAX_SDF_FONTS];
@@ -129,7 +136,7 @@ is why the generator sorts the table rather than leaving it in whatever order
 the charset was written in.
 =================
 */
-static const jkxFontGlyph_t *SDF_FindGlyph( const sdfFont_t *font, unsigned int cp )
+static const df3FontGlyph_t *SDF_FindGlyph( const sdfFont_t *font, unsigned int cp )
 {
 	int lo = 0;
 	int hi = font->numGlyphs - 1;
@@ -293,25 +300,25 @@ SDF_Load
 static qboolean SDF_Load( sdfFont_t *font, const char *name )
 {
 	void *buffer = NULL;
-	const long length = FS_ReadFile( va( "fonts/%s.jkxfont", name ), &buffer );
+	const long length = FS_ReadFile( va( "fonts/%s.df3font", name ), &buffer );
 
-	if ( length < (long)sizeof( jkxFontHeader_t ) || !buffer ) {
+	if ( length < (long)sizeof( df3FontHeader_t ) || !buffer ) {
 		if ( buffer ) {
 			FS_FreeFile( buffer );
 		}
 		return qfalse;
 	}
 
-	const jkxFontHeader_t *header = (const jkxFontHeader_t *)buffer;
+	const df3FontHeader_t *header = (const df3FontHeader_t *)buffer;
 
-	if ( header->magic != JKXFONT_MAGIC || header->version != JKXFONT_VERSION ) {
-		CL_RefPrintf( PRINT_WARNING, "font %s: not a version %d .jkxfont\n", name, JKXFONT_VERSION );
+	if ( header->magic != DF3FONT_MAGIC || header->version != DF3FONT_VERSION ) {
+		CL_RefPrintf( PRINT_WARNING, "font %s: not a version %d .df3font\n", name, DF3FONT_VERSION );
 		FS_FreeFile( buffer );
 		return qfalse;
 	}
 
-	const long expected = (long)sizeof( jkxFontHeader_t )
-		+ (long)header->glyphCount * (long)sizeof( jkxFontGlyph_t );
+	const long expected = (long)sizeof( df3FontHeader_t )
+		+ (long)header->glyphCount * (long)sizeof( df3FontGlyph_t );
 
 	if ( length != expected || header->glyphCount == 0 ) {
 		CL_RefPrintf( PRINT_WARNING, "font %s: %ld bytes for %u glyphs, expected %ld\n",
@@ -340,9 +347,9 @@ static qboolean SDF_Load( sdfFont_t *font, const char *name )
 	font->descender = header->descender;
 	font->numGlyphs = (int)header->glyphCount;
 
-	const size_t bytes = header->glyphCount * sizeof( jkxFontGlyph_t );
-	font->glyphs = (jkxFontGlyph_t *)CL_Malloc( (int)bytes, TAG_HUNKALLOC, qfalse, 4 );
-	Com_Memcpy( font->glyphs, (const byte *)buffer + sizeof( jkxFontHeader_t ), bytes );
+	const size_t bytes = header->glyphCount * sizeof( df3FontGlyph_t );
+	font->glyphs = (df3FontGlyph_t *)CL_Malloc( (int)bytes, TAG_HUNKALLOC, qfalse, 4 );
+	Com_Memcpy( font->glyphs, (const byte *)buffer + sizeof( df3FontHeader_t ), bytes );
 
 	FS_FreeFile( buffer );
 
@@ -448,14 +455,14 @@ int RE_RegisterFont( const char *psName )
 				"Generate it from the game's own files: tools/fontgen/msdf.py "
 				"--fontdat <base>/fonts/aurabesh.fontdat --fontdat-image "
 				"<base>/fonts/aurabesh.tga --out-image assets/fonts/aurabesh.png "
-				"--out-meta /tmp/a.json --out-font assets/fonts/aurabesh.jkxfont\n" );
+				"--out-meta /tmp/a.json --out-font assets/fonts/aurabesh.df3font\n" );
 		} else if ( fallback ) {
 			CL_RefPrintf( PRINT_WARNING, "font %s is missing, drawing it in %s instead\n",
 				name, sdfFonts[fallback - 1].name );
 		} else {
 			CL_RefPrintf( PRINT_ERROR,
 				"font %s is missing and there is no other font loaded, so nothing "
-				"will have any text in it. base/fonts should hold a .jkxfont and a "
+				"will have any text in it. base/fonts should hold a .df3font and a "
 				".png per font; the build copies them out of assets/fonts, and "
 				"tools/fontgen/build_fonts.py makes them.\n", name );
 		}
@@ -523,7 +530,7 @@ int RE_Font_StrLenPixels( const char *psText, const int iFontHandle, const float
 			continue;
 		}
 
-		const jkxFontGlyph_t *glyph = SDF_FindGlyph( font, cp );
+		const df3FontGlyph_t *glyph = SDF_FindGlyph( font, cp );
 		if ( glyph ) {
 			line += glyph->advance * fScale;
 		}
@@ -607,7 +614,7 @@ int RE_Font_GlyphQuads( const int iFontHandle, const float fScale, const char *p
 
 	while ( *s ) {
 		const unsigned int cp = AnyLanguage_ReadCharFromString( &s );
-		const jkxFontGlyph_t *glyph = SDF_FindGlyph( font, cp );
+		const df3FontGlyph_t *glyph = SDF_FindGlyph( font, cp );
 
 		if ( !glyph ) {
 			continue;
@@ -747,7 +754,7 @@ void RE_Font_DrawString( int ox, int oy, const char *psText, const float *rgba,
 			continue;
 		}
 
-		const jkxFontGlyph_t *glyph = SDF_FindGlyph( font, cp );
+		const df3FontGlyph_t *glyph = SDF_FindGlyph( font, cp );
 		if ( !glyph ) {
 			continue;
 		}

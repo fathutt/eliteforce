@@ -320,7 +320,7 @@ void SG_TestSave(void);
 // Outcast's grew by five entries when forcePowers_t stopped depending on a
 // compile-time define, and it writes them, so a save written by an older build
 // is a different file. It is refused by name and version rather than misread -
-// see the check in jkx_saved_game.cpp.
+// see the check in df3_saved_game.cpp.
 #define iSAVEGAME_VERSION 2
 int SG_Version(void);	// call this to know what version number a successfully-opened savegame file was
 //

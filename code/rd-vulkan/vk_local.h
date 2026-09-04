@@ -94,14 +94,14 @@ typedef enum {
 #endif
 
 
-// JKX_VK_TRACE turns the renderer's own diagnostics on in a release build: the
+// DF3_VK_TRACE turns the renderer's own diagnostics on in a release build: the
 // vk_log.log operation trace and, where the layers are installed, validation
 // reporting. A debug build gives the same thing plus a debug CRT and different
 // struct layouts, which on this codebase means the engine and the gamecode
 // disagree about their interface and the process dies before it can log
 // anything at all - a diagnostic build that cannot be diagnosed. This one is a
 // release build in every other respect.
-#if defined (_DEBUG) || defined (JKX_VK_TRACE)
+#if defined (_DEBUG) || defined (DF3_VK_TRACE)
 #define USE_VK_VALIDATION
 //#define USE_VK_OBJECT_TRACKER
 #define USE_DEBUG_REPORT
@@ -153,11 +153,11 @@ typedef unsigned int uvec4_t[4];
 // object census reporting nothing left alive and the validation layer silent.
 // Whether the upload queue is part of that is not known.
 //
-// It used to be a build option, JKX_NO_UPLOAD_QUEUE, and that was the wrong
+// It used to be a build option, DF3_NO_UPLOAD_QUEUE, and that was the wrong
 // shape for the one question it exists to answer. The person who can reproduce
 // the fault does not build this project - he installs an artifact - so a switch
 // that costs a build is a switch he cannot reach, which makes it not a switch.
-// The same reasoning is already written down beside JKX_VK_TRACE and it applied
+// The same reasoning is already written down beside DF3_VK_TRACE and it applied
 // here too and was missed.
 //
 // So it is r_uploadQueue: archived, latched, read once into vk.useUploadQueue
@@ -257,7 +257,7 @@ typedef unsigned int uvec4_t[4];
 
 // The query-pool layout and the zone state machine, kept where a test can reach
 // them without a device: tests/gpu_zones_test.cpp.
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 #include "vk_gpu_zones.h"
 
 // THE CEILING ON A UNIFORM BLOCK, and the reason the cluster grid is the size
@@ -1757,7 +1757,7 @@ typedef enum {
 void		vk_shutdown( vk_shutdown_t how );
 void		vk_destroy_device( qboolean deinit );
 // Installs a process-wide fault handler that writes a symbolised stack to
-// jkx_crash.txt next to the executable. Cheap, always on: the cost of not
+// df3_crash.txt next to the executable. Cheap, always on: the cost of not
 // having it is a round trip to the machine that crashed.
 //
 // Must be paired. The engine unloads this module on every vid_restart, and a

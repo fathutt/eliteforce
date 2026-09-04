@@ -1,4 +1,4 @@
-# JKX Engine
+# DF3 Engine
 
 A single-player engine for **Jedi Knight II: Jedi Outcast** and **Jedi Knight: Jedi Academy**, built on
 Vulkan 1.3.
@@ -26,10 +26,10 @@ You need the original game files. This is an engine, not a game.
 One engine binary runs both games. Which one it is is `com_game`, a command-line-only
 cvar read once at startup; the gamecode is still two modules, loaded by name.
 
-    jkx.x86_64  +set com_game academy  +  jagamex86_64      Jedi Academy
-    jkx.x86_64  +set com_game outcast  +  jogamex86_64      Jedi Outcast
+    df3.x86_64  +set com_game academy  +  jagamex86_64      Jedi Academy
+    df3.x86_64  +set com_game outcast  +  jogamex86_64      Jedi Outcast
 
-`jkx_launcher` finds the retail installations, works out which game each one is from
+`df3_launcher` finds the retail installations, works out which game each one is from
 its assets, and passes the answer through, so nobody has to type it.
 
 ---
@@ -73,9 +73,9 @@ Everything is ON by default; these are for building less than all of it.
 | `BuildJAGame` / `BuildJOGame` | `ON` | the gamecode: Jedi Academy, Jedi Outcast |
 | `BuildRdVulkan` | `ON` | the renderer, which is linked into the engine rather than loaded |
 | `BuildTests` | `OFF` | the unit tests |
-| `JKX_BUILD_SHADERS` | auto | on when `glslc` is found |
-| `JKX_WARNINGS_AS_ERRORS` | `OFF` | `-Werror` / `/WX` |
-| `JKX_ENABLE_ASAN` / `_UBSAN` / `_TSAN` | `OFF` | sanitizers |
+| `DF3_BUILD_SHADERS` | auto | on when `glslc` is found |
+| `DF3_WARNINGS_AS_ERRORS` | `OFF` | `-Werror` / `/WX` |
+| `DF3_ENABLE_ASAN` / `_UBSAN` / `_TSAN` | `OFF` | sanitizers |
 
 ---
 

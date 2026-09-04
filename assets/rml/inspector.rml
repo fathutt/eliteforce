@@ -1,7 +1,7 @@
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX inspector</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 inspector</title>
 	<style>
 		/* The body has to be given the size of the context explicitly.
 		   Without it "right: 8dp" on the panel below resolves against a
@@ -111,7 +111,7 @@
 </head>
 <body>
 	<div id="panel">
-		<div id="title">JKX inspector</div>
+		<div id="title">DF3 inspector</div>
 		<div class="row"><span class="name">fps </span><span class="value" id="fps">0</span></div>
 
 		<!-- Filled by the client from one table in cl_rml.cpp. The list of

@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	G_OBJECTIVES_CPP
 
 #include "objectives.h"
-#include "qcommon/jkx_saved_game_helper.h"
+#include "qcommon/df3_saved_game_helper.h"
 
 qboolean	missionInfo_Updated;
 
@@ -60,7 +60,7 @@ OBJ_SaveMissionObjectives
 */
 void OBJ_SaveMissionObjectives( gclient_t *client )
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.write_chunk(
@@ -90,7 +90,7 @@ OBJ_LoadMissionObjectives
 */
 void OBJ_LoadMissionObjectives( gclient_t *client )
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.read_chunk(

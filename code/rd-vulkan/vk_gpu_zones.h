@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 the JKX contributors
+Copyright (C) 2026 the DF3 contributors
 
-This file is part of the JKX source code.
+This file is part of the DF3 source code.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -63,7 +63,7 @@ report the tail of its predecessor as its own.
 
 /*
 The zones, as one list, so the enum, the name and the profile row it feeds all
-come from one place - the same shape as JKX_PROFILE_ZONES and for the same
+come from one place - the same shape as DF3_PROFILE_ZONES and for the same
 reason.
 
 Each one is a render pass with a begin and an end that are already function

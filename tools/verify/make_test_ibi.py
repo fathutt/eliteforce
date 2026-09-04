@@ -209,7 +209,7 @@ def main(argv):
             return 2
 
     if not statements:
-        statements = [("print", "JKX SCRIPT RAN")]
+        statements = [("print", "DF3 SCRIPT RAN")]
 
     data = build(read_ids(), statements)
 

@@ -29,8 +29,8 @@ endif(NOT InOpenJK)
 # one was the odd one out, and the distinction it draws is engine or game
 # module, which has nothing to do with either.
 #
-# Its counterpart is JKX_ENGINE; see the note in code/CMakeLists.txt.
-set(JAGameDefines ${SharedDefines} "JKX_GAME_MODULE")
+# Its counterpart is DF3_ENGINE; see the note in code/CMakeLists.txt.
+set(JAGameDefines ${SharedDefines} "DF3_GAME_MODULE")
 # ${JADir} sits ahead of ${CodeDir} here, the same way ${JODir} does in the
 # other game's list. It is what makes "game/g_shared.h" and "cgame/cg_local.h"
 # resolve into this tree: they used to resolve through ${CodeDir} because this
@@ -270,11 +270,11 @@ set(JAGameCommonFiles
 	"${CodeDir}/qcommon/timing.h"
 	"${CodeDir}/qcommon/q_shared.cpp"
 	"${CodeDir}/qcommon/q_shared.h"
-	"${CodeDir}/qcommon/jkx_i_saved_game.h"
-	"${CodeDir}/qcommon/jkx_saved_game_class_archivers.h"
-	"${CodeDir}/qcommon/jkx_saved_game_helper.h"
-	"${CodeDir}/qcommon/jkx_saved_game_helper_fwd.h"
-	"${CodeDir}/qcommon/jkx_scope_guard.h"
+	"${CodeDir}/qcommon/df3_i_saved_game.h"
+	"${CodeDir}/qcommon/df3_saved_game_class_archivers.h"
+	"${CodeDir}/qcommon/df3_saved_game_helper.h"
+	"${CodeDir}/qcommon/df3_saved_game_helper_fwd.h"
+	"${CodeDir}/qcommon/df3_scope_guard.h"
 	${SharedCommonFiles}
 	)
 source_group("common" FILES ${JAGameCommonFiles})
@@ -385,10 +385,10 @@ endif(WIN32)
 
 add_library(${JAGame} SHARED ${JAGameFiles})
 # cgame and icarus are compiled into this library, so the whole of the legacy
-# gamecode is covered here. See jkx_legacy_string_literals in the root
+# gamecode is covered here. See df3_legacy_string_literals in the root
 # CMakeLists for why, and for what it would take to drop this line.
-jkx_legacy_string_literals(${JAGame})
-jkx_no_undefined_symbols(${JAGame})
+df3_legacy_string_literals(${JAGame})
+df3_no_undefined_symbols(${JAGame})
 
 # Hide symbols not explicitly marked public.
 set_property(TARGET ${JAGame} APPEND PROPERTY COMPILE_OPTIONS ${OPENJK_VISIBILITY_FLAGS})

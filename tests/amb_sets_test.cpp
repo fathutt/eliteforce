@@ -64,14 +64,14 @@ have looked reasonable. A name with "missing" in it gets 0 back, which is what
 the engine returns for a file that is not there.
 
 die does not longjmp. It sets a flag and returns, and the header stops on that
-flag - see JKX_AmbDie. A longjmp out of a sink whose user object owns
+flag - see DF3_AmbDie. A longjmp out of a sink whose user object owns
 std::strings would be a leak at best, and the flag is the honest model of
 Com_Error anyway: the parse gives up.
 */
 struct Engine {
 	std::set<std::string>		precached;
 	std::vector<std::string>	sounds;
-	std::vector<jkxAmbSet_t>	sets;
+	std::vector<df3AmbSet_t>	sets;
 	std::vector<std::string>	warnings;
 	std::string					death;
 	int							died;
@@ -98,7 +98,7 @@ static int EngPrecached( void *user, const char *setName )
 	return e->precached.count( setName ) ? 1 : 0;
 }
 
-static void EngAddSet( void *user, const jkxAmbSet_t *set )
+static void EngAddSet( void *user, const df3AmbSet_t *set )
 {
 	Engine	*e = (Engine *)user;
 
@@ -126,7 +126,7 @@ length, so data[length] is a fault rather than a value.
 */
 static void Run( Engine &e, const std::string &text, int *setsOut = 0, int *linesOut = 0 )
 {
-	jkxAmbSink_t	sink;
+	df3AmbSink_t	sink;
 	char			*block = (char *)malloc( text.size() ? text.size() : 1 );
 	int				lines = 0, sets;
 
@@ -139,7 +139,7 @@ static void Run( Engine &e, const std::string &text, int *setsOut = 0, int *line
 
 	if ( text.size() ) memcpy( block, text.data(), text.size() );
 
-	sets = JKX_AmbParseFile( block, (int)text.size(), &sink, &lines );
+	sets = DF3_AmbParseFile( block, (int)text.size(), &sink, &lines );
 
 	free( block );
 
@@ -158,7 +158,7 @@ static std::string Answer( const Engine &e, int sets, int setLines )
 	out += buf;
 
 	for ( size_t i = 0; i < e.sets.size(); i++ ) {
-		const jkxAmbSet_t &s = e.sets[i];
+		const df3AmbSet_t &s = e.sets[i];
 
 		snprintf( buf, sizeof( buf ),
 			"  set %s kind=%d time=%d..%d vol=%d..%d radius=%d looped=%d subs=%d",
@@ -239,7 +239,7 @@ int main( void )
 		}
 
 		if ( sets == 1 ) {
-			const jkxAmbSet_t &s = e.sets[0];
+			const df3AmbSet_t &s = e.sets[0];
 
 			CHECK( std::string( s.name ) == "water", "the set is called %s", s.name );
 			CHECK( s.time_start == 1000 && s.time_end == 5000, "time is %d..%d",
@@ -249,8 +249,8 @@ int main( void )
 				s.volRange_start, s.volRange_end );
 			/* radius is NOT allowed in a general set - it never was - so the
 			   keyword ends the set and the default stands. */
-			CHECK( s.radius == JKX_AMB_DEFAULT_RADIUS, "radius is %d, wanted the default %d",
-				s.radius, JKX_AMB_DEFAULT_RADIUS );
+			CHECK( s.radius == DF3_AMB_DEFAULT_RADIUS, "radius is %d, wanted the default %d",
+				s.radius, DF3_AMB_DEFAULT_RADIUS );
 		}
 	}
 
@@ -406,11 +406,11 @@ int main( void )
 
 		CHECK( sets == 1, "%d set(s)", sets );
 		if ( sets == 1 ) {
-			CHECK( e.sets[0].numSubWaves == JKX_AMB_MAX_WAVES, "%d subwave(s), wanted %d",
-				e.sets[0].numSubWaves, JKX_AMB_MAX_WAVES );
+			CHECK( e.sets[0].numSubWaves == DF3_AMB_MAX_WAVES, "%d subwave(s), wanted %d",
+				e.sets[0].numSubWaves, DF3_AMB_MAX_WAVES );
 		}
-		CHECK( e.sounds.size() == JKX_AMB_MAX_WAVES, "%d sound(s) registered, wanted %d",
-			(int)e.sounds.size(), JKX_AMB_MAX_WAVES );
+		CHECK( e.sounds.size() == DF3_AMB_MAX_WAVES, "%d sound(s) registered, wanted %d",
+			(int)e.sounds.size(), DF3_AMB_MAX_WAVES );
 		CHECK( e.warnings.size() == 4, "%d warning(s) about too many subwaves, wanted 4",
 			(int)e.warnings.size() );
 	}
@@ -425,13 +425,13 @@ int main( void )
 
 		CHECK( sets == 1, "%d set(s)", sets );
 		if ( sets == 1 ) {
-			CHECK( e.sets[0].time_start == JKX_AMB_DEFAULT_TIME_START
-				&& e.sets[0].time_end == JKX_AMB_DEFAULT_TIME_END,
+			CHECK( e.sets[0].time_start == DF3_AMB_DEFAULT_TIME_START
+				&& e.sets[0].time_end == DF3_AMB_DEFAULT_TIME_END,
 				"time is %d..%d, wanted the defaults %d..%d",
 				e.sets[0].time_start, e.sets[0].time_end,
-				JKX_AMB_DEFAULT_TIME_START, JKX_AMB_DEFAULT_TIME_END );
-			CHECK( e.sets[0].volRange_start == JKX_AMB_DEFAULT_VOLUME
-				&& e.sets[0].volRange_end == JKX_AMB_DEFAULT_VOLUME,
+				DF3_AMB_DEFAULT_TIME_START, DF3_AMB_DEFAULT_TIME_END );
+			CHECK( e.sets[0].volRange_start == DF3_AMB_DEFAULT_VOLUME
+				&& e.sets[0].volRange_end == DF3_AMB_DEFAULT_VOLUME,
 				"volume is %d..%d, wanted the defaults",
 				e.sets[0].volRange_start, e.sets[0].volRange_end );
 		}
@@ -522,7 +522,7 @@ int main( void )
 		if ( sets2 == 1 ) {
 			/* radius is not a bmodel keyword, so it ENDS the set and the
 			   subWaves line below it belongs to nothing. */
-			CHECK( e2.sets[0].radius == JKX_AMB_DEFAULT_RADIUS,
+			CHECK( e2.sets[0].radius == DF3_AMB_DEFAULT_RADIUS,
 				"radius on a bmodelSet took: %d", e2.sets[0].radius );
 			CHECK( e2.sets[0].numSubWaves == 0,
 				"the line after the refused keyword was read: %d subwave(s)",
@@ -581,14 +581,14 @@ int main( void )
 		Run( e, "", &sets, &lines );
 		CHECK( sets == 0 && lines == 0 && e.died == 0, "an empty file gave %d set(s)", sets );
 
-		jkxAmbSink_t	sink;
+		df3AmbSink_t	sink;
 		sink.user = &e;
 		sink.registerSound = EngRegister;
 		sink.isPrecached = EngPrecached;
 		sink.addSet = EngAddSet;
 		sink.warn = EngWarn;
 		sink.die = EngDie;
-		CHECK( JKX_AmbParseFile( 0, 0, &sink, 0 ) == 0, "a null file gave sets" );
+		CHECK( DF3_AmbParseFile( 0, 0, &sink, 0 ) == 0, "a null file gave sets" );
 	}
 
 	/* ---- AND THE MUTATED FILE READS THE SAME IN LF AND CRLF ----

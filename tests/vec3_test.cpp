@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -25,7 +25,7 @@ Foundation.
 //      way, on the same numbers, so that "it does what VectorSubtract did" is a
 //      statement someone measured rather than assumed.
 
-#include "../code/qcommon/jkx_vec3.h"
+#include "../code/qcommon/df3_vec3.h"
 
 #include <cstdio>
 #include <cstring>

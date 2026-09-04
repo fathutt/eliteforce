@@ -27,9 +27,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // through the refimport table, which is gone; the declarations are here so that
 // the image loaders and the noise table can call Com_Printf and the filesystem
 // by name like everything else in the renderer does.
-// LOAD-15: jkxFileLoc_t, which both sides of the engine interface name.
+// LOAD-15: df3FileLoc_t, which both sides of the engine interface name.
 // tr_engine_api.h deliberately includes nothing, so it comes in ahead of it.
-#include "../../shared/qcommon/jkx_file_loc.h"
+#include "../../shared/qcommon/df3_file_loc.h"
 #include "tr_engine_api.h"
 
 #include "../rd-common/tr_public.h"
@@ -72,13 +72,13 @@ void R_LoadImage( const char *shortname, byte **pic, int *width, int *height );
 
 // What decoding the pictures cost. See the note in tr_image_load.cpp.
 typedef enum {
-	JKX_IMG_TGA,
-	JKX_IMG_JPG,
-	JKX_IMG_PNG,
-	JKX_IMG_OTHER,
+	DF3_IMG_TGA,
+	DF3_IMG_JPG,
+	DF3_IMG_PNG,
+	DF3_IMG_OTHER,
 
-	JKX_IMG_FORMATS
-} jkxImageFormat_t;
+	DF3_IMG_FORMATS
+} df3ImageFormat_t;
 
 extern int tr_imageLoads;
 extern int tr_imageLoadMs;
@@ -112,13 +112,13 @@ void R_ForgetMissingImages( void );
 // And how many pictures ONE registration call decodes - the number that decides
 // whether a batch exists to hand a job pool. See the note in tr_image_load.cpp.
 typedef enum {
-	JKX_REG_MODEL,
-	JKX_REG_SHADER,
-	JKX_REG_SHADER_NOMIP,
-	JKX_REG_SKIN,
+	DF3_REG_MODEL,
+	DF3_REG_SHADER,
+	DF3_REG_SHADER_NOMIP,
+	DF3_REG_SKIN,
 
-	JKX_REG_KINDS
-} jkxRegKind_t;
+	DF3_REG_KINDS
+} df3RegKind_t;
 
 void R_RegisterBatchEnter( int kind );
 void R_RegisterBatchLeave( void );
@@ -165,7 +165,7 @@ typedef struct {
 	long		len;
 	int			headerWidth;		// what the header said, 0 if it was not recognised
 	int			headerHeight;
-	int			headerFormat;		// jkxImageHeaderFormat_t
+	int			headerFormat;		// df3ImageHeaderFormat_t
 	int			slot;				// which format is charged for the time
 	int			probe;				// where the search across extensions got to
 	void		*decode;			// ImageBufferLoaderFn for this candidate
@@ -196,14 +196,14 @@ typedef struct {
 	// ownMalloc says which free to use. The filesystem's buffer comes from the
 	// zone, and the zone has no lock, so a buffer a worker allocated is plain
 	// malloc and has to go back the same way.
-	jkxFileLoc_t	loc;
+	df3FileLoc_t	loc;
 	qboolean		deferredRead;
 	qboolean		ownMalloc;
-} jkxImageFile_t;
+} df3ImageFile_t;
 
 // The half that must run where the filesystem is. qfalse means nothing was
 // read - a name in the negative cache, or no candidate that exists.
-qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f );
+qboolean R_ImageBeginLoad( const char *shortname, df3ImageFile_t *f );
 
 // The half that can run anywhere. Frees the bytes either way.
 //
@@ -211,7 +211,7 @@ qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f );
 // a file that reads but does not decode is tried again at the next extension.
 // That needs the filesystem, so a caller that has already handed out a handle
 // for this picture passes qfalse and gets no pixels instead.
-void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
+void R_ImageFinishLoad( df3ImageFile_t *f, byte **pic, int *width, int *height,
 	qboolean fallthrough );
 
 /*
@@ -234,12 +234,12 @@ them apart, because only ONE of them is safe there.
 The split is the whole thread boundary, said in two function names rather than
 in a comment somebody has to find.
 */
-void R_ImageDecodeOnly( jkxImageFile_t *f, byte **pic, int *width, int *height );
-void R_ImageCollectLoad( jkxImageFile_t *f, byte *pic, int width, int height );
+void R_ImageDecodeOnly( df3ImageFile_t *f, byte **pic, int *width, int *height );
+void R_ImageCollectLoad( df3ImageFile_t *f, byte *pic, int width, int height );
 
 // Give up without decoding, and free the bytes. For a caller that has read a
 // file and then decided it does not want the picture after all.
-void R_ImageAbandonLoad( jkxImageFile_t *f );
+void R_ImageAbandonLoad( df3ImageFile_t *f );
 
 /*
 WHAT A DECODER IS ALLOWED TO TOUCH - LOAD-01. See tr_image_decode.cpp.

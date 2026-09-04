@@ -31,7 +31,7 @@ header rather than three static functions inside tr_image_decode.cpp.
 #include <stdlib.h>
 #include <string.h>
 
-#include "../code/rd-vulkan/jkx_decode_sink.h"
+#include "../code/rd-vulkan/df3_decode_sink.h"
 
 // The engine's levels, by value, so that this test is about the same numbers
 // the renderer passes in. PRINT_ALL being nought is the point of the exercise.
@@ -72,9 +72,9 @@ static void readAll( const char *buf, readback_t *out )
 
 	out->count = 0;
 
-	for ( text = JKX_SinkFirst( buf, &level, &next );
+	for ( text = DF3_SinkFirst( buf, &level, &next );
 		  text != NULL && out->count < MAX_READ;
-		  text = JKX_SinkFirst( next, &level, &next ) ) {
+		  text = DF3_SinkFirst( next, &level, &next ) ) {
 		out->level[out->count] = level;
 		out->text[out->count] = text;
 		out->count++;
@@ -84,7 +84,7 @@ static void readAll( const char *buf, readback_t *out )
 int main( void )
 {
 	char			buf[256];
-	jkxDecodeSink_t	s;
+	df3DecodeSink_t	s;
 	readback_t		r;
 	int				i;
 
@@ -92,8 +92,8 @@ int main( void )
 	// is deliberately filled with something that is not nought first, because
 	// that is the state a stack buffer arrives in.
 	memset( buf, 'x', sizeof( buf ) );
-	JKX_SinkBegin( &s, buf, (int)sizeof( buf ) );
-	CHECK( JKX_SinkDropped( &s ) == 0, "an empty sink dropped something" );
+	DF3_SinkBegin( &s, buf, (int)sizeof( buf ) );
+	CHECK( DF3_SinkDropped( &s ) == 0, "an empty sink dropped something" );
 	// Read WITHOUT anything closing it: the buffer has to be legible the moment
 	// Begin returns, because the thread that owns it can die between here and
 	// the end of the decode and the main thread will still read it.
@@ -109,10 +109,10 @@ int main( void )
 
 		for ( i = 0; i < 4; i++ ) {
 			memset( buf, 'x', sizeof( buf ) );
-			JKX_SinkBegin( &s, buf, (int)sizeof( buf ) );
-			CHECK( JKX_SinkAdd( &s, levels[i], "a message\n" ) == 1,
+			DF3_SinkBegin( &s, buf, (int)sizeof( buf ) );
+			CHECK( DF3_SinkAdd( &s, levels[i], "a message\n" ) == 1,
 				"level %d was not stored", levels[i] );
-			JKX_SinkDropped( &s );
+			DF3_SinkDropped( &s );
 
 			readAll( buf, &r );
 			CHECK( r.count == 1, "level %d read back %d record(s)", levels[i], r.count );
@@ -130,11 +130,11 @@ int main( void )
 	// lost. Three records, the first at nought, all three must come back - and
 	// in order, because the order is what makes a decoder's complaints readable.
 	memset( buf, 'x', sizeof( buf ) );
-	JKX_SinkBegin( &s, buf, (int)sizeof( buf ) );
-	CHECK( JKX_SinkAdd( &s, T_PRINT_ALL, "first\n" ) == 1, "first not stored" );
-	CHECK( JKX_SinkAdd( &s, T_PRINT_ERROR, "second\n" ) == 1, "second not stored" );
-	CHECK( JKX_SinkAdd( &s, T_PRINT_ALL, "third\n" ) == 1, "third not stored" );
-	JKX_SinkDropped( &s );
+	DF3_SinkBegin( &s, buf, (int)sizeof( buf ) );
+	CHECK( DF3_SinkAdd( &s, T_PRINT_ALL, "first\n" ) == 1, "first not stored" );
+	CHECK( DF3_SinkAdd( &s, T_PRINT_ERROR, "second\n" ) == 1, "second not stored" );
+	CHECK( DF3_SinkAdd( &s, T_PRINT_ALL, "third\n" ) == 1, "third not stored" );
+	DF3_SinkDropped( &s );
 
 	readAll( buf, &r );
 	CHECK( r.count == 3, "three records read back as %d", r.count );
@@ -154,12 +154,12 @@ int main( void )
 		char	small[16];
 
 		memset( small, 'x', sizeof( small ) );
-		JKX_SinkBegin( &s, small, (int)sizeof( small ) );
-		CHECK( JKX_SinkAdd( &s, T_PRINT_ALL, "12345678\n" ) == 1,
+		DF3_SinkBegin( &s, small, (int)sizeof( small ) );
+		CHECK( DF3_SinkAdd( &s, T_PRINT_ALL, "12345678\n" ) == 1,
 			"nine bytes did not fit in sixteen" );
-		CHECK( JKX_SinkAdd( &s, T_PRINT_ALL, "another message\n" ) == 0,
+		CHECK( DF3_SinkAdd( &s, T_PRINT_ALL, "another message\n" ) == 0,
 			"a message that cannot fit was accepted" );
-		CHECK( JKX_SinkDropped( &s ) == 1, "the drop was not counted" );
+		CHECK( DF3_SinkDropped( &s ) == 1, "the drop was not counted" );
 
 		readAll( small, &r );
 		CHECK( r.count == 1, "after a drop, %d record(s) read back", r.count );
@@ -180,35 +180,35 @@ int main( void )
 		// 1 + 5 + 1 + 1 = 8, into 8. Exactly full, and the last of those bytes
 		// is the terminator of the record that would come next - so the buffer
 		// is legible with no room left in it.
-		JKX_SinkBegin( &s, tight, (int)sizeof( tight ) );
-		stored = JKX_SinkAdd( &s, T_PRINT_ALL, "abcde" );
+		DF3_SinkBegin( &s, tight, (int)sizeof( tight ) );
+		stored = DF3_SinkAdd( &s, T_PRINT_ALL, "abcde" );
 		CHECK( stored == 1, "five characters did not fit in eight bytes" );
-		JKX_SinkDropped( &s );
+		DF3_SinkDropped( &s );
 		readAll( tight, &r );
 		CHECK( r.count == 1 && strcmp( r.text[0], "abcde" ) == 0,
 			"an exactly full sink is not legible: %d record(s)", r.count );
 
 		// 1 + 6 + 1 + 1 = 9, into 8 - one too many.
-		JKX_SinkBegin( &s, tight, (int)sizeof( tight ) );
-		stored = JKX_SinkAdd( &s, T_PRINT_ALL, "abcdef" );
+		DF3_SinkBegin( &s, tight, (int)sizeof( tight ) );
+		stored = DF3_SinkAdd( &s, T_PRINT_ALL, "abcdef" );
 		CHECK( stored == 0, "six characters fitted in eight bytes and should not" );
 	}
 
 	// A SINK WITH NO BUFFER SWALLOWS EVERYTHING AND SAYS SO. That is the state
 	// of the sink on the main thread, where the caller prints directly instead.
-	JKX_SinkBegin( &s, NULL, 0 );
-	CHECK( JKX_SinkAdd( &s, T_PRINT_ALL, "nowhere to go\n" ) == 0,
+	DF3_SinkBegin( &s, NULL, 0 );
+	CHECK( DF3_SinkAdd( &s, T_PRINT_ALL, "nowhere to go\n" ) == 0,
 		"a sink with no buffer accepted a record" );
-	CHECK( JKX_SinkDropped( &s ) == 1, "a sink with no buffer lost the count" );
+	CHECK( DF3_SinkDropped( &s ) == 1, "a sink with no buffer lost the count" );
 
 	// AND A LEVEL THAT WOULD NOT SURVIVE THE ROUND TRIP IS REFUSED rather than
 	// truncated into somebody else's level.
-	JKX_SinkBegin( &s, buf, (int)sizeof( buf ) );
-	CHECK( JKX_SinkAdd( &s, -1, "negative\n" ) == 0, "level -1 was accepted" );
-	CHECK( JKX_SinkAdd( &s, 255, "too big\n" ) == 0, "level 255 was accepted" );
-	CHECK( JKX_SinkAdd( &s, 254, "the last one that fits\n" ) == 1,
+	DF3_SinkBegin( &s, buf, (int)sizeof( buf ) );
+	CHECK( DF3_SinkAdd( &s, -1, "negative\n" ) == 0, "level -1 was accepted" );
+	CHECK( DF3_SinkAdd( &s, 255, "too big\n" ) == 0, "level 255 was accepted" );
+	CHECK( DF3_SinkAdd( &s, 254, "the last one that fits\n" ) == 1,
 		"level 254 was refused" );
-	JKX_SinkDropped( &s );
+	DF3_SinkDropped( &s );
 	readAll( buf, &r );
 	CHECK( r.count == 1 && r.level[0] == 254,
 		"the highest usable level did not survive: %d record(s)", r.count );
@@ -216,9 +216,9 @@ int main( void )
 	// THE READER STOPS AT THE END, and the end is the writer's nought byte, not
 	// the size of the buffer. Everything past it is left over from before.
 	memset( buf, 'z', sizeof( buf ) );
-	JKX_SinkBegin( &s, buf, (int)sizeof( buf ) );
-	JKX_SinkAdd( &s, T_PRINT_WARNING, "only this one\n" );
-	JKX_SinkDropped( &s );
+	DF3_SinkBegin( &s, buf, (int)sizeof( buf ) );
+	DF3_SinkAdd( &s, T_PRINT_WARNING, "only this one\n" );
+	DF3_SinkDropped( &s );
 	// scribble past the terminator, the way a reused buffer would be dirty
 	memset( buf + s.used + 1, 'z', sizeof( buf ) - (size_t)s.used - 1 );
 	readAll( buf, &r );

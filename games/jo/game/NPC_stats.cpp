@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NPC_stats.cpp
 
 #include "g_headers.h"
-#include "qcommon/jkx_ext_data.h"
+#include "qcommon/df3_ext_data.h"
 
 #include "b_local.h"
 #include "b_public.h"
@@ -2231,13 +2231,13 @@ void NPC_LoadParms( void )
 	const char	filename[] = "ext_data/NPCs.cfg";
 	char		*buffer, *holdChar;
 	char		npcExtensionListBuf[2048];			//	The list of file names read in
-	jkxExtData_t	parms;
+	df3ExtData_t	parms;
 
-	// The bound comes off the declaration. See code/qcommon/jkx_ext_data.h:
+	// The bound comes off the declaration. See code/qcommon/df3_ext_data.h:
 	// this was one of six copies of the same twenty lines, and the copies did
 	// not agree - this one differed from the JKA copy in two ways, both of
 	// them defects, both of them silent.
-	JKX_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
+	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
 
 	//First, load in the npcs.cfg
 	len = gi.FS_ReadFile( filename, (void **) &buffer );
@@ -2256,11 +2256,11 @@ void NPC_LoadParms( void )
 	// The same call also zero-filled 262123 further bytes of the buffer on
 	// every single load, because that is what strncpy does with the room it
 	// is given.
-	if ( len > JKX_ExtDataRoom( &parms ) ) {
+	if ( len > DF3_ExtDataRoom( &parms ) ) {
 		gi.FS_FreeFile( buffer );
 		G_Error( "ext_data/NPCs.cfg is too large" );
 	}
-	JKX_ExtDataAppend( &parms, buffer, len );
+	DF3_ExtDataAppend( &parms, buffer, len );
 	gi.FS_FreeFile( buffer );
 
 	//now load in the extra .npc extensions
@@ -2285,13 +2285,13 @@ void NPC_LoadParms( void )
 		// end on a } because that must be a stand-alone token". NPCs.cfg ends
 		// on one, so the first .npc extension in the search path had its
 		// first token glued to that brace and read as one word.
-		if ( len > JKX_ExtDataRoom( &parms ) )
+		if ( len > DF3_ExtDataRoom( &parms ) )
 		{
 			gi.FS_FreeFile( buffer );
 			G_Error( "NPC extensions (*.npc) are too large" );
 		}
 
-		JKX_ExtDataAppend( &parms, buffer, len );
+		DF3_ExtDataAppend( &parms, buffer, len );
 		gi.FS_FreeFile( buffer );
 	}
 }

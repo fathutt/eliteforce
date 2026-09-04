@@ -19,7 +19,7 @@ Neither was found by looking. This is the tool for looking.
     g2_lineage.py --report OUT.md        one section per function, three bodies
     g2_lineage.py --name G2API_AddBolt   just that one, to stdout
 
-It needs the two upstream trees; point JKX_OPENJK at a checkout of JACoders/OpenJK
+It needs the two upstream trees; point DF3_OPENJK at a checkout of JACoders/OpenJK
 (default /home/claude/openjk). It reads them and never writes to them.
 """
 
@@ -29,7 +29,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-UPSTREAM = os.environ.get("JKX_OPENJK", "/home/claude/openjk")
+UPSTREAM = os.environ.get("DF3_OPENJK", "/home/claude/openjk")
 
 # Where each tree keeps the Ghoul2 implementation.
 OURS = [

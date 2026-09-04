@@ -40,7 +40,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-OUT = ROOT / "assets" / "textures" / "jkx"
+OUT = ROOT / "assets" / "textures" / "df3"
 
 sys.path.insert(0, str(HERE))
 

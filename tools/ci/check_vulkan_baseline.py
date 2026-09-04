@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Assert the Vulkan 1.3 feature baseline JKX targets is actually available.
+"""Assert the Vulkan 1.3 feature baseline DF3 targets is actually available.
 
 Runs against whatever driver the environment exposes. On CI that is lavapipe,
 which was verified on 2026-08-08 to support the entire baseline plus the six

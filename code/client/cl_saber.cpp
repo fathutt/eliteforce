@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -12,7 +12,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_saber.h"
-#include "../qcommon/jkx_ext_data.h"
+#include "../qcommon/df3_ext_data.h"
 
 #define CL_MAX_SABERS		256
 #define MAX_SABER_DATA		0x40000
@@ -91,11 +91,11 @@ closing brace butted straight against the next file's first name would make one
 token out of two, so a space goes between. Kept because the files on disk are
 the ones the game shipped and one of them does end that way.
 
-IT IS code/qcommon/jkx_ext_data.h's NOW, and this file is the reason that header
+IT IS code/qcommon/df3_ext_data.h's NOW, and this file is the reason that header
 can be trusted at all. The same twenty lines existed in SIX places - here, both
 vehicle loaders, wp_saberLoad.cpp and NPC_stats.cpp in both games - and this is
 the only one of the six with a lane behind it: smokermlsettings reads
-ext_data/sabers/jkx_a.sab and jkx_b.sab through the "sabers" command and asserts
+ext_data/sabers/df3_a.sab and df3_b.sab through the "sabers" command and asserts
 four hilts by name, across two files, precisely because a reader that stopped at
 the first hilt in a file would find two and the count alone would not say which.
 Every other copy could be emptied completely without a single lane going red -
@@ -106,7 +106,7 @@ static void CL_SaberEnsure( void )
 {
 	char		list[4096];
 	char		*name;
-	jkxExtData_t	parms;
+	df3ExtData_t	parms;
 	int		fileCount;
 
 	if ( cl_sabersRead ) {
@@ -116,7 +116,7 @@ static void CL_SaberEnsure( void )
 	cl_sabersRead = qtrue;
 
 	cl_saberData = (char *)Z_Malloc( MAX_SABER_DATA, TAG_GP2, qtrue );
-	JKX_ExtDataInit( &parms, cl_saberData, MAX_SABER_DATA );
+	DF3_ExtDataInit( &parms, cl_saberData, MAX_SABER_DATA );
 
 	fileCount = FS_GetFileList( "ext_data/sabers", ".sab", list, sizeof( list ) );
 	name = list;
@@ -134,7 +134,7 @@ static void CL_SaberEnsure( void )
 
 		len = COM_Compress( buffer );
 
-		if ( !JKX_ExtDataAppend( &parms, buffer, len ) ) {
+		if ( !DF3_ExtDataAppend( &parms, buffer, len ) ) {
 			Com_Printf( S_COLOR_YELLOW "sabers: out of room before %s, the "
 				"rest of the definitions are not read\n", name );
 			FS_FreeFile( buffer );

@@ -59,7 +59,7 @@ SCENARIOS = {
         "label": "startup to main menu",
         "cfg": [
             "vkinfo",
-            "condump jkx_startup.txt",
+            "condump df3_startup.txt",
             "quit",
         ],
         "note": "cost a persistent pipeline cache removes",
@@ -69,7 +69,7 @@ SCENARIOS = {
         "cfg": [
             "vid_restart",
             "vkinfo",
-            "condump jkx_vidrestart.txt",
+            "condump df3_vidrestart.txt",
             "quit",
         ],
         "note": "subtract startup to get the restart cost alone",
@@ -84,12 +84,12 @@ SCENARIOS = {
             # to diagnose. Frames only tick once the map is up, so these waits
             # are rendering time, not a timeout on the load.
             "wait 60",
-            "condump jkx_map.txt",
+            "condump df3_map.txt",
             "wait 200",
             # In a loaded map this is the number that matters: pipelines are
             # created on demand, so the menu count says almost nothing.
             "vkinfo",
-            "condump jkx_mapinfo.txt",
+            "condump df3_mapinfo.txt",
             "quit",
         ],
         "note": "subtract startup to get the load cost alone",
@@ -99,11 +99,11 @@ SCENARIOS = {
 
 # The condumps the scenarios above produce, in the order they are concatenated
 # before parsing.
-DUMPS = ("jkx_startup.txt", "jkx_vidrestart.txt", "jkx_map.txt")
+DUMPS = ("df3_startup.txt", "df3_vidrestart.txt", "df3_map.txt")
 
 # The map scenario writes a second, later dump. It is read when present and
 # ignored when the run died before producing it.
-EXTRA_DUMPS = ("jkx_mapinfo.txt",)
+EXTRA_DUMPS = ("df3_mapinfo.txt",)
 
 
 # Set on the command line rather than in the config, because +set is applied
@@ -141,7 +141,7 @@ def build_cfg(lines: list[str], mapname: str) -> str:
 # --------------------------------------------------------------------------
 
 PATTERNS = {
-    "lighting_path": re.compile(r"JKX: lighting path = (\w+)"),
+    "lighting_path": re.compile(r"DF3: lighting path = (\w+)"),
     "max_bound_sets": re.compile(r"maxBoundDescriptorSets (\d+)"),
     "vendor": re.compile(r"VK_VENDOR:\s*(.+)"),
     "renderer": re.compile(r"VK_RENDERER:\s*(.+)"),
@@ -170,9 +170,9 @@ PATTERNS = {
     # compared against - which is exactly what happened the first time an
     # artifact was unpacked over an install that already had one.
     "engine_build": re.compile(r"(\w+: [A-Z][a-z]{2}\s+\d{1,2} \d{4} \S+)"),
-    "jkx_marker": re.compile(r"JKX: "),
-    "trace_build": re.compile(r"JKX: trace build"),
-    "crash_handler": re.compile(r"JKX: crash reports go to"),
+    "df3_marker": re.compile(r"DF3: "),
+    "trace_build": re.compile(r"DF3: trace build"),
+    "crash_handler": re.compile(r"DF3: crash reports go to"),
     # A portable build ignores fs_homepath entirely and writes next to itself,
     # so forcing a homepath does nothing and the run does touch the game folder.
     "portable": re.compile(r"fs_portable enabled"),
@@ -425,7 +425,7 @@ def resolve_game(args) -> Path:
 # running
 # --------------------------------------------------------------------------
 
-# Engines that ship a Vulkan renderer, best first. JKX is what this tree will
+# Engines that ship a Vulkan renderer, best first. DF3 is what this tree will
 # build; EternalJK is the fork the renderer came from, and until phase 2 lands
 # it is the only thing that can run it.
 #
@@ -435,7 +435,7 @@ def resolve_game(args) -> Path:
 # would launch something, everything would appear to work, and the report would
 # describe a renderer this project is not working on.
 ENGINE_NAMES = [
-    "jkx.x86_64.exe", "jkx.x86_64", "jkx.exe",
+    "df3.x86_64.exe", "df3.x86_64", "df3.exe",
     "eternaljk.x86_64.exe", "eternaljk.x86.exe",
     "eternaljk.x86_64", "eternaljk.x86",
 ]
@@ -458,11 +458,11 @@ GL_ONLY_NAMES = [
 # The renderer itself. The engine loads it by name at startup, so its absence is
 # not an error the engine reports loudly - it falls back to OpenGL and carries
 # on, which is exactly the failure this tool exists to catch.
-# rd-jkx is what the engine workflow packages: our renderer under a name of our
+# rd-df3 is what the engine workflow packages: our renderer under a name of our
 # own, so it cannot be confused with, or silently replaced by, the upstream
 # rd-vulkan that ships in the fork's releases. Ours is preferred when both are
 # present, and cl_renderer follows whichever was found.
-RENDERER_STEMS = ["rd-jkx_x86_64", "rd-jkx_x86", "rd-vulkan_x86_64", "rd-vulkan_x86"]
+RENDERER_STEMS = ["rd-df3_x86_64", "rd-df3_x86", "rd-vulkan_x86_64", "rd-vulkan_x86"]
 RENDERER_SUFFIXES = [".dll", ".so", ".dylib"]
 
 ENGINE_DOWNLOAD = {
@@ -784,7 +784,7 @@ def run_scenario(binary: Path, game_dir: Path, cfg_dir: Path, home: Path, name: 
                  overrides: list[tuple[str, str]] | None = None,
                  tag: str = "", run: int = 0) -> tuple[float, int]:
     scenario = SCENARIOS[name]
-    cfg_name = f"jkx_verify_{name}.cfg"
+    cfg_name = f"df3_verify_{name}.cfg"
     (cfg_dir / cfg_name).write_text(build_cfg(scenario["cfg"], mapname), encoding="ascii")
 
     # One log per scenario: the engine always writes the same name, so the
@@ -794,7 +794,7 @@ def run_scenario(binary: Path, game_dir: Path, cfg_dir: Path, home: Path, name: 
 
     # The crash file is opened in append mode by design, so a report from an
     # earlier scenario would otherwise be read as belonging to this one.
-    for stale in find_all([home, game_dir], "jkx_crash.txt"):
+    for stale in find_all([home, game_dir], "df3_crash.txt"):
         stale.unlink()
 
     # fs_homepath is forced so the dumps, the pipeline cache and the configs this
@@ -824,24 +824,24 @@ def run_scenario(binary: Path, game_dir: Path, cfg_dir: Path, home: Path, name: 
     # look at, and "it did not work" is not a diagnosis.
     stream = (proc.stdout or b"") + (proc.stderr or b"")
     if stream.strip():
-        (home / f"jkx_{name}_stdout.txt").write_bytes(stream)
+        (home / f"df3_{name}_stdout.txt").write_bytes(stream)
 
     for log in find_all([home, game_dir], "qconsole.log"):
-        shutil.copy2(log, home / f"jkx_{name}{tag}.log")
+        shutil.copy2(log, home / f"df3_{name}{tag}.log")
         log.unlink()
 
     # A debug build of the renderer writes its own trace next to the executable.
     # It is the only view inside a crash available from here, so keep it with
     # the rest of the evidence rather than letting the next run overwrite it.
     for trace in find_all([home, game_dir], "vk_log.log"):
-        shutil.copy2(trace, home / f"jkx_{name}{tag}_vk.log")
+        shutil.copy2(trace, home / f"df3_{name}{tag}_vk.log")
         trace.unlink()
 
     # The stack the renderer's fault handler wrote. This is the one artefact
     # that answers "where" without another run, so it is kept unconditionally
     # and quoted in the report rather than merely filed.
-    for report in find_all([home, game_dir], "jkx_crash.txt"):
-        shutil.copy2(report, home / f"jkx_{name}{tag}_crash.txt")
+    for report in find_all([home, game_dir], "df3_crash.txt"):
+        shutil.copy2(report, home / f"df3_{name}{tag}_crash.txt")
         report.unlink()
 
     # A scenario is run several times and every run writes the same file names,
@@ -850,9 +850,9 @@ def run_scenario(binary: Path, game_dir: Path, cfg_dir: Path, home: Path, name: 
     # crash appeared. Keep the failing run's evidence under a name of its own.
     if code != 0 and not tag:
         for suffix in (".log", "_crash.txt", "_stdout.txt", "_vk.log"):
-            source = home / f"jkx_{name}{suffix}"
+            source = home / f"df3_{name}{suffix}"
             if source.is_file():
-                shutil.copy2(source, home / f"jkx_{name}_run{run + 1}{suffix}")
+                shutil.copy2(source, home / f"df3_{name}_run{run + 1}{suffix}")
 
     return (time.perf_counter() - start, code)
 
@@ -919,15 +919,15 @@ def tool_revision() -> str:
 
 
 def package_stamp(game_dir: Path | None) -> dict:
-    """Read jkx-build.txt, which the packaging workflow writes beside the engine.
+    """Read df3-build.txt, which the packaging workflow writes beside the engine.
 
     Three lines: the commit the package was built from, when, and which matrix
     entry produced it.
     """
     if game_dir is None:
         return {}
-    for candidate in (Path(game_dir) / "jkx-build.txt",
-                      Path(game_dir).parent / "jkx-build.txt"):
+    for candidate in (Path(game_dir) / "df3-build.txt",
+                      Path(game_dir).parent / "df3-build.txt"):
         if not candidate.is_file():
             continue
         lines = [ln.strip() for ln in
@@ -948,7 +948,7 @@ def package_stamp(game_dir: Path | None) -> dict:
 def provenance_section(tool_rev: str, stamp: dict) -> list[str]:
     lines = [f"- verify: {tool_rev}"]
     if not stamp:
-        lines.append("- package: no jkx-build.txt beside the engine, so this is not a")
+        lines.append("- package: no df3-build.txt beside the engine, so this is not a")
         lines.append("  packaged build - probably a local build or an older artifact.")
         return lines
 
@@ -1010,7 +1010,7 @@ def write_report(path: Path, results: dict, info: dict, args, stages: dict | Non
     map_only = (mapload - startup) if (mapload and startup) else None
 
     lines = [
-        "# JKX: verification run",
+        "# DF3: verification run",
         "",
         f"- date: {time.strftime('%Y-%m-%d %H:%M')}",
         f"- host: {platform.system()} {platform.machine()}",
@@ -1037,21 +1037,21 @@ def write_report(path: Path, results: dict, info: dict, args, stages: dict | Non
         entry = getattr(args, f"resolved_{label}", None)
         if entry:
             lines.append(f"- {label}: `{entry}`")
-    if info.get("jkx_marker"):
-        lines.append("- **this is a JKX build**: the renderer identified itself.")
+    if info.get("df3_marker"):
+        lines.append("- **this is a DF3 build**: the renderer identified itself.")
     if info.get("crash_handler"):
         lines.append("- fault handler: installed. A crash writes a symbolised stack.")
-    elif info.get("jkx_marker"):
+    elif info.get("df3_marker"):
         lines.append("- fault handler: absent. This package predates it, so a crash leaves")
         lines.append("  nothing but an exit code.")
     if info.get("trace_build"):
         lines.append("- diagnostics: on. vk_log.log is in dumps/ next to this report.")
-    elif info.get("jkx_marker"):
+    elif info.get("df3_marker"):
         lines.append("- diagnostics: off. The windows-x86_64-trace package writes an operation")
         lines.append("  trace and validation messages; this one does not.")
     elif info.get("vendor"):
-        lines.append("- **this is NOT a JKX build.** rd-vulkan ran, but it never printed a")
-        lines.append("  JKX line, so it is the upstream renderer. Everything below measures the")
+        lines.append("- **this is NOT a DF3 build.** rd-vulkan ran, but it never printed a")
+        lines.append("  DF3 line, so it is the upstream renderer. Everything below measures the")
         lines.append("  baseline again, not any change from this tree. Check that the artifact's")
         lines.append("  executable and rd-vulkan_x86_64.dll really replaced the ones already in")
         lines.append("  the game directory - they have the same names, and an unpack that skips")
@@ -1141,7 +1141,7 @@ def write_report(path: Path, results: dict, info: dict, args, stages: dict | Non
             lines.append("nothing in the engine gets to run after that.")
             lines.append("")
             if not crashes:
-                lines.append("No jkx_crash.txt was written. Either this package predates the fault")
+                lines.append("No df3_crash.txt was written. Either this package predates the fault")
                 lines.append("handler, or the process died before the renderer installed it - that")
                 lines.append("is, before `----- R_Init -----` appears in the log.")
                 lines.append("")
@@ -1168,7 +1168,7 @@ def write_report(path: Path, results: dict, info: dict, args, stages: dict | Non
             lines.append("on other runs - so this table says almost nothing. Each variant ran")
             lines.append("once; a variant that survived one run has not been cleared. Look at")
             lines.append("the preserved log of the run that actually died, kept in dumps/ as")
-            lines.append("`jkx_<scenario>_run<n>.log`, rather than at the rows above.")
+            lines.append("`df3_<scenario>_run<n>.log`, rather than at the rows above.")
         elif clean:
             lines.append("Changing " + ", ".join(f"**{c}**" for c in clean) + " avoids the crash,")
             lines.append("which is where to start looking.")
@@ -1343,9 +1343,9 @@ def main(argv: list[str]) -> int:
     # Which renderer the engine will be told to load. Following the file that is
     # actually there beats hardcoding a name that may belong to another build.
     STARTUP_CVARS[0] = ("cl_renderer", renderer_cvar(libs))
-    if libs and not libs[0].name.startswith("rd-jkx"):
+    if libs and not libs[0].name.startswith("rd-df3"):
         print(f"NOTE: {libs[0].name} is upstream's renderer name, not ours. If you meant to")
-        print("      measure a JKX package, its rd-jkx library is not in this folder.")
+        print("      measure a DF3 package, its rd-df3 library is not in this folder.")
 
     # A package unpacked one directory too high is invisible from here: the game
     # root is wherever base/ is, and everything next to it keeps working, so the
@@ -1432,7 +1432,7 @@ def main(argv: list[str]) -> int:
         # The per-scenario log is the whole console, written as it happened; the
         # condumps are a subset and may be missing entirely. Read everything and
         # let the log dominate.
-        log = home / f"jkx_{scenario}.log"
+        log = home / f"df3_{scenario}.log"
         dumps = [find_dump(dump_roots, dump_name)]
         if scenario == "map":
             dumps += [find_dump(dump_roots, extra) for extra in EXTRA_DUMPS]
@@ -1453,16 +1453,16 @@ def main(argv: list[str]) -> int:
         print("device, lighting path and validation sections will be empty.")
     info = parse_console(console)
 
-    crashes = sorted(home.glob("jkx_*_crash.txt"))
+    crashes = sorted(home.glob("df3_*_crash.txt"))
 
     out = Path(args.out) if args.out else Path(__file__).resolve().parent / "verification-report.md"
     write_report(out, results, info, args, stages, triage, crashes)
 
     evidence = out.parent / "dumps"
     evidence.mkdir(exist_ok=True)
-    for path in evidence_files + sorted(home.glob("jkx_*_stdout.txt")) \
-            + sorted(home.glob("jkx_*_vk.log")) + crashes \
-            + sorted(home.glob("jkx_*_run[0-9].log")):
+    for path in evidence_files + sorted(home.glob("df3_*_stdout.txt")) \
+            + sorted(home.glob("df3_*_vk.log")) + crashes \
+            + sorted(home.glob("df3_*_run[0-9].log")):
         if path and path.is_file():
             shutil.copy2(path, evidence / path.name)
 
@@ -1479,8 +1479,8 @@ def main(argv: list[str]) -> int:
         print("      verify from the checkout the package came from; see the report.")
     if console.strip() and not info.get("vendor"):
         print("NOTE: rd-vulkan did not run - the engine fell back to OpenGL. See the report.")
-    elif info.get("vendor") and not info.get("jkx_marker"):
-        print("NOTE: this is the upstream renderer, not a JKX build. See the report.")
+    elif info.get("vendor") and not info.get("df3_marker"):
+        print("NOTE: this is the upstream renderer, not a DF3 build. See the report.")
     if info.get("lighting_path") == "fastlight":
         print("NOTE: PBR was OFF for this run; see the report.")
     if info.get("validation_hits"):

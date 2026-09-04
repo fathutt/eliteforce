@@ -45,7 +45,7 @@ if(BuildEngine)
 	#
 	# It reads in shared/sys/sys_main.cpp, in sdl_icon.h and in ghoul2_shared.h -
 	# places where a reader has every reason to take "JK2" at face value.
-	set(EngineDefines ${SharedDefines} "JKX_ENGINE")
+	set(EngineDefines ${SharedDefines} "DF3_ENGINE")
 
 	set(EngineIncludeDirectories
 		${EngineIncludeDirectories}
@@ -85,7 +85,7 @@ if(BuildEngine)
 	# empty.
 	set(EngineLibraries ${EngineLibraries} SDL3::SDL3)
 
-# THREADS, because code/qcommon/jkx_jobs.cpp is the first thing here that has
+# THREADS, because code/qcommon/df3_jobs.cpp is the first thing here that has
 # one. std::thread on glibc needs the pthread symbols linked in and the failure
 # is not a missing symbol at link time - it is a std::system_error thrown at the
 # first thread creation, at run time, in a build that compiled cleanly.
@@ -177,8 +177,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${CodeDir}/qcommon/net_chan.cpp"
 
 		"${CodeDir}/qcommon/q_shared.cpp"
-		"${CodeDir}/qcommon/jkx_game_limits.h"
-		"${CodeDir}/qcommon/jkx_vec3.h"
+		"${CodeDir}/qcommon/df3_game_limits.h"
+		"${CodeDir}/qcommon/df3_vec3.h"
 		"${CodeDir}/qcommon/q_shared.h"
 
 		"${CodeDir}/qcommon/sstring.h"
@@ -197,22 +197,22 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${CodeDir}/qcommon/timing.h"
 		"${CodeDir}/qcommon/MiniHeap.h"
 
-		"${CodeDir}/qcommon/jkx_i_saved_game.h"
-		"${CodeDir}/qcommon/jkx_saved_game.h"
-		"${CodeDir}/qcommon/jkx_saved_game.cpp"
-		"${CodeDir}/qcommon/jkx_jobs.cpp"
-		"${CodeDir}/qcommon/jkx_jobs.h"
-		"${CodeDir}/qcommon/jkx_force_floor.h"
-		"${CodeDir}/qcommon/jkx_force_side.h"
-		"${CodeDir}/qcommon/jkx_profile.cpp"
-		"${CodeDir}/qcommon/jkx_profile.h"
-		"${CodeDir}/qcommon/jkx_rle.h"
-		"${CodeDir}/qcommon/jkx_rle.cpp"
-		"${CodeDir}/qcommon/jkx_campaign.h"
-		"${CodeDir}/qcommon/jkx_campaign.cpp"
-		"${CodeDir}/qcommon/jkx_saved_game_helper.h"
-		"${CodeDir}/qcommon/jkx_saved_game_helper_fwd.h"
-		"${CodeDir}/qcommon/jkx_scope_guard.h"
+		"${CodeDir}/qcommon/df3_i_saved_game.h"
+		"${CodeDir}/qcommon/df3_saved_game.h"
+		"${CodeDir}/qcommon/df3_saved_game.cpp"
+		"${CodeDir}/qcommon/df3_jobs.cpp"
+		"${CodeDir}/qcommon/df3_jobs.h"
+		"${CodeDir}/qcommon/df3_force_floor.h"
+		"${CodeDir}/qcommon/df3_force_side.h"
+		"${CodeDir}/qcommon/df3_profile.cpp"
+		"${CodeDir}/qcommon/df3_profile.h"
+		"${CodeDir}/qcommon/df3_rle.h"
+		"${CodeDir}/qcommon/df3_rle.cpp"
+		"${CodeDir}/qcommon/df3_campaign.h"
+		"${CodeDir}/qcommon/df3_campaign.cpp"
+		"${CodeDir}/qcommon/df3_saved_game_helper.h"
+		"${CodeDir}/qcommon/df3_saved_game_helper_fwd.h"
+		"${CodeDir}/qcommon/df3_scope_guard.h"
 
 		${SharedCommonFiles}
 		)
@@ -466,7 +466,7 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		# first caller.
 		if(BuildRmlUi)
 			target_link_libraries(${Engine} RmlUi::Core)
-			target_compile_definitions(${Engine} PRIVATE JKX_RMLUI)
+			target_compile_definitions(${Engine} PRIVATE DF3_RMLUI)
 		endif()
 
 		if(BuildRdVulkan)
@@ -490,17 +490,17 @@ endif(BuildEngine)
 # "which game's assets are these", and the answer is inside the archive.
 # ---------------------------------------------------------------------------
 if(BuildEngine)
-	set(LauncherName "jkx_launcher")
+	set(LauncherName "df3_launcher")
 	set(LauncherFiles
-		"${CodeDir}/launcher/jkx_launcher.h"
-		"${CodeDir}/launcher/jkx_install_scan.h"
-		"${CodeDir}/launcher/jkx_install_scan.cpp"
-		"${CodeDir}/launcher/jkx_install_find.h"
-		"${CodeDir}/launcher/jkx_install_find.cpp"
-		"${CodeDir}/launcher/jkx_launcher_args.h"
-		"${CodeDir}/launcher/jkx_launcher_args.cpp"
-		"${CodeDir}/launcher/jkx_launcher.cpp"
-		"${CodeDir}/launcher/jkx_launcher_win32.cpp"
+		"${CodeDir}/launcher/df3_launcher.h"
+		"${CodeDir}/launcher/df3_install_scan.h"
+		"${CodeDir}/launcher/df3_install_scan.cpp"
+		"${CodeDir}/launcher/df3_install_find.h"
+		"${CodeDir}/launcher/df3_install_find.cpp"
+		"${CodeDir}/launcher/df3_launcher_args.h"
+		"${CodeDir}/launcher/df3_launcher_args.cpp"
+		"${CodeDir}/launcher/df3_launcher.cpp"
+		"${CodeDir}/launcher/df3_launcher_win32.cpp"
 		)
 
 	add_executable(${LauncherName} ${LauncherFiles})
@@ -530,7 +530,7 @@ if(BuildEngine)
 	# header to fall back on, which is the useful kind of build to have.
 	target_include_directories(${LauncherName} PRIVATE
 		${MINIZIP_INCLUDE_DIRS} ${ZLIB_INCLUDE_DIR})
-	# The engine carries the architecture in its name - jkx.x86_64 - so
+	# The engine carries the architecture in its name - df3.x86_64 - so
 	# the launcher has to know what this build calls it. Same string the engine
 	# gets, from the same variable, rather than a second copy of the rule.
 	target_compile_definitions(${LauncherName} PRIVATE "ARCH_STRING=\"${Architecture}\"")

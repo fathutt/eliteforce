@@ -119,7 +119,7 @@ def shaders(visible, sky=None, water=None, water_contents=CONTENTS_WATER):
     tests half of what it looks like it tests.
     """
     out = b""
-    out += qpath("textures/jkx/solid") + struct.pack("<ii", 0, CONTENTS_SOLID)
+    out += qpath("textures/df3/solid") + struct.pack("<ii", 0, CONTENTS_SOLID)
     out += qpath(visible) + struct.pack("<ii", SURF_NODAMAGE, CONTENTS_SOLID)
     if sky:
         out += qpath(sky) + struct.pack("<ii", SURF_NODAMAGE, CONTENTS_SOLID)
@@ -727,7 +727,7 @@ def drawindexes(sky=False, water=False):
     the sky does not go through face culling at all.
 
     What made it invisible instead of obvious is the check that was supposed to
-    catch exactly this. jkx_inmap.tga is asserted to have white near the bottom
+    catch exactly this. df3_inmap.tga is asserted to have white near the bottom
     of the frame and called "the map's floor"; the white it was finding is the
     player's model, which stands there and is baked white. Changing the floor's
     shader - to a lightmap, to flat green - left the frame byte for byte
@@ -1173,8 +1173,8 @@ def entities(props=(), npcs=(), cloud=False, script=None):
     # SP_worldspawn accepts exactly one key from the map - see the loop in
     # g_spawn.cpp that reads spawnVars and lets nothing through but
     # spawnscript - and because a script about the LEVEL belongs to the level.
-    # The engine adds the directory and the extension itself: "jkx_script"
-    # here means scripts/jkx_script.ibi.
+    # The engine adds the directory and the extension itself: "df3_script"
+    # here means scripts/df3_script.ibi.
     world_script = b''
     if script:
         world_script = b'"spawnscript" "%s"\n' % script.encode("latin-1")
@@ -1182,7 +1182,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
     out = (
         b'{\n'
         b'"classname" "worldspawn"\n'
-        b'"message" "JKX headless fixture"\n'
+        b'"message" "DF3 headless fixture"\n'
         + world_script +
         b'}\n'
         b'{\n'
@@ -1865,7 +1865,7 @@ def check_corruptions(failures):
     rejects it, so the lane goes green while testing something else entirely.
     And that nothing else moves: same length, at most eight bytes different.
     """
-    clean = build("jkx/smoke")
+    clean = build("df3/smoke")
 
     for tag, message in validate(clean):
         failures.append("the clean fixture fails its own format check: "
@@ -1896,15 +1896,15 @@ def check_corruptions(failures):
 
 def check():
     failures = []
-    for label, args in (("plain", ("jkx/smoke", None)),
-                        ("with water", ("jkx/smoke", None, None, None,
-                                        (), (), False, "jkx/water")),
-                        ("with a sky and water", ("jkx/smoke", "textures/jkx/sky",
+    for label, args in (("plain", ("df3/smoke", None)),
+                        ("with water", ("df3/smoke", None, None, None,
+                                        (), (), False, "df3/water")),
+                        ("with a sky and water", ("df3/smoke", "textures/df3/sky",
                                                   None, None, (), (), False,
-                                                  "jkx/water")),
-                        ("with a sky", ("jkx/smoke", "textures/jkx/sky")),
+                                                  "df3/water")),
+                        ("with a sky", ("df3/smoke", "textures/df3/sky")),
                         ("with a sky and fog",
-                         ("jkx/smoke", "textures/jkx/sky", "textures/jkx/fog"))):
+                         ("df3/smoke", "textures/df3/sky", "textures/df3/fog"))):
         data = build(*args)
         before = len(failures)
         check_surfaces(data, failures)
@@ -1921,8 +1921,8 @@ def check():
     # This checks the BSP side. The renderer's side is the `surfaceparm water`
     # line in the .shader file, and nothing here can see that; see the note in
     # shaders() for why the two are different fields with the same name.
-    for label, sky in (("with water", None), ("with a sky and water", "textures/jkx/sky")):
-        data = build("jkx/smoke", sky, None, None, (), (), False, "jkx/water")
+    for label, sky in (("with water", None), ("with a sky and water", "textures/df3/sky")):
+        data = build("df3/smoke", sky, None, None, (), (), False, "df3/water")
 
         sofs, slen = struct.unpack_from("<2i", data, 8 + LUMP_SURFACES * 8)
         hofs, hlen = struct.unpack_from("<2i", data, 8 + LUMP_SHADERS * 8)
@@ -1954,7 +1954,7 @@ def check():
     # pages is not an error there - it is a page count that silently disagrees
     # with the surfaces, and the surface either draws a page that was never
     # uploaded or falls back to vertex lighting without saying so.
-    lit = build("jkx/lightmapped", lightmap="internal")
+    lit = build("df3/lightmapped", lightmap="internal")
     page = LIGHTMAP_SIZE * LIGHTMAP_SIZE * 3
     lofs, llen = struct.unpack_from("<2i", lit, 8 + LUMP_LIGHTMAPS * 8)
 
@@ -1978,7 +1978,7 @@ def check():
         failures.append("the floor's first lightmapNum is %d, not page zero"
                         % first_lightmap(lit))
 
-    if first_lightmap(build("jkx/smoke")) != LIGHTMAP_BY_VERTEX:
+    if first_lightmap(build("df3/smoke")) != LIGHTMAP_BY_VERTEX:
         failures.append("without --lightmap the floor should still be lit by its "
                         "vertices; anything else points at a page that is not there")
 
@@ -1988,7 +1988,7 @@ def check():
     # never looks for a file; with lightmapNum at -3 it never has a page to look
     # for, and in both cases R_LoadLightmaps takes the internal path and the
     # eight-bytes-per-pixel code is not reached.
-    ext = build("jkx/lightmapped", lightmap="hdr")
+    ext = build("df3/lightmapped", lightmap="hdr")
     _, elen = struct.unpack_from("<2i", ext, 8 + LUMP_LIGHTMAPS * 8)
 
     if elen != 0:
@@ -2017,7 +2017,7 @@ def check():
         failures.append("the generated .hdr is not header plus four bytes a pixel, "
                         "so it is not the flat-scanline form a reader falls back to")
 
-    data = build("jkx/smoke")
+    data = build("df3/smoke")
 
     if data[:4] != BSP_IDENT:
         failures.append("ident is %r, not %r" % (data[:4], BSP_IDENT))
@@ -2075,7 +2075,7 @@ def main(argv):
             print("%s %s" % (name, description))
         return 0
 
-    visible = "jkx/smoke"
+    visible = "df3/smoke"
     sky = None
     fog = None
     lightmap = None

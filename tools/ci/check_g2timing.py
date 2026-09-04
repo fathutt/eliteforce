@@ -29,7 +29,7 @@ Two front-end runs with -fsyntax-only. No linking, no objects.
 Usage:
     tools/ci/check_g2timing.py [build-directory]
 
-Default build directory: /tmp/jkx-local/release, or $JKX_BUILD.
+Default build directory: /tmp/df3-local/release, or $DF3_BUILD.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ DEFINE = "-DDEBUG_G2_TIMING=1"
 
 def main() -> int:
     build = Path(sys.argv[1] if len(sys.argv) > 1
-                 else os.environ.get("JKX_BUILD", "/tmp/jkx-local/release"))
+                 else os.environ.get("DF3_BUILD", "/tmp/df3-local/release"))
     db = build / "compile_commands.json"
 
     # A CHECKER THAT ANSWERS OK WHEN IT DID NOTHING IS THE SHAPE THIS FILE

@@ -48,7 +48,7 @@ typedef enum {
 	NUM_FORCE_POWERS
 } forcePowers_t;
 
-#include "../code/qcommon/jkx_force_side.h"
+#include "../code/qcommon/df3_force_side.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -67,9 +67,9 @@ static int failures = 0;
 static const char *sideName( int side )
 {
 	switch ( side ) {
-	case JKX_FORCE_NEUTRAL:	return "neutral";
-	case JKX_FORCE_LIGHT:	return "light";
-	case JKX_FORCE_DARK:	return "dark";
+	case DF3_FORCE_NEUTRAL:	return "neutral";
+	case DF3_FORCE_LIGHT:	return "light";
+	case DF3_FORCE_DARK:	return "dark";
 	default:		return "NOT A SIDE";
 	}
 }
@@ -88,22 +88,22 @@ struct expectation_t {
 };
 
 static const expectation_t expected[] = {
-	{ FP_HEAL,          "FP_HEAL",          JKX_FORCE_LIGHT   },
-	{ FP_LEVITATION,    "FP_LEVITATION",    JKX_FORCE_NEUTRAL },
-	{ FP_SPEED,         "FP_SPEED",         JKX_FORCE_NEUTRAL },
-	{ FP_PUSH,          "FP_PUSH",          JKX_FORCE_NEUTRAL },
-	{ FP_PULL,          "FP_PULL",          JKX_FORCE_NEUTRAL },
-	{ FP_TELEPATHY,     "FP_TELEPATHY",     JKX_FORCE_LIGHT   },
-	{ FP_GRIP,          "FP_GRIP",          JKX_FORCE_DARK    },
-	{ FP_LIGHTNING,     "FP_LIGHTNING",     JKX_FORCE_DARK    },
-	{ FP_SABERTHROW,    "FP_SABERTHROW",    JKX_FORCE_NEUTRAL },
-	{ FP_SABER_DEFENSE, "FP_SABER_DEFENSE", JKX_FORCE_NEUTRAL },
-	{ FP_SABER_OFFENSE, "FP_SABER_OFFENSE", JKX_FORCE_NEUTRAL },
-	{ FP_RAGE,          "FP_RAGE",          JKX_FORCE_DARK    },
-	{ FP_PROTECT,       "FP_PROTECT",       JKX_FORCE_LIGHT   },
-	{ FP_ABSORB,        "FP_ABSORB",        JKX_FORCE_LIGHT   },
-	{ FP_DRAIN,         "FP_DRAIN",         JKX_FORCE_DARK    },
-	{ FP_SEE,           "FP_SEE",           JKX_FORCE_NEUTRAL },
+	{ FP_HEAL,          "FP_HEAL",          DF3_FORCE_LIGHT   },
+	{ FP_LEVITATION,    "FP_LEVITATION",    DF3_FORCE_NEUTRAL },
+	{ FP_SPEED,         "FP_SPEED",         DF3_FORCE_NEUTRAL },
+	{ FP_PUSH,          "FP_PUSH",          DF3_FORCE_NEUTRAL },
+	{ FP_PULL,          "FP_PULL",          DF3_FORCE_NEUTRAL },
+	{ FP_TELEPATHY,     "FP_TELEPATHY",     DF3_FORCE_LIGHT   },
+	{ FP_GRIP,          "FP_GRIP",          DF3_FORCE_DARK    },
+	{ FP_LIGHTNING,     "FP_LIGHTNING",     DF3_FORCE_DARK    },
+	{ FP_SABERTHROW,    "FP_SABERTHROW",    DF3_FORCE_NEUTRAL },
+	{ FP_SABER_DEFENSE, "FP_SABER_DEFENSE", DF3_FORCE_NEUTRAL },
+	{ FP_SABER_OFFENSE, "FP_SABER_OFFENSE", DF3_FORCE_NEUTRAL },
+	{ FP_RAGE,          "FP_RAGE",          DF3_FORCE_DARK    },
+	{ FP_PROTECT,       "FP_PROTECT",       DF3_FORCE_LIGHT   },
+	{ FP_ABSORB,        "FP_ABSORB",        DF3_FORCE_LIGHT   },
+	{ FP_DRAIN,         "FP_DRAIN",         DF3_FORCE_DARK    },
+	{ FP_SEE,           "FP_SEE",           DF3_FORCE_NEUTRAL },
 };
 
 int main( void )
@@ -117,7 +117,7 @@ int main( void )
 
 	/* ---- EVERY POWER, BY NAME ---- */
 	for ( int i = 0; i < count; i++ ) {
-		const int got = JKX_ForceSideOf( expected[i].power );
+		const int got = DF3_ForceSideOf( expected[i].power );
 		CHECK( got == expected[i].side,
 			"%s is %s, expected %s",
 			expected[i].name, sideName( got ), sideName( expected[i].side ) );
@@ -134,13 +134,13 @@ int main( void )
 	 */
 	int light = 0, dark = 0, neutral = 0;
 	for ( int i = 0; i < count; i++ ) {
-		switch ( JKX_ForceSideOf( expected[i].power ) ) {
-		case JKX_FORCE_LIGHT:	light++;	break;
-		case JKX_FORCE_DARK:	dark++;		break;
-		case JKX_FORCE_NEUTRAL:	neutral++;	break;
+		switch ( DF3_ForceSideOf( expected[i].power ) ) {
+		case DF3_FORCE_LIGHT:	light++;	break;
+		case DF3_FORCE_DARK:	dark++;		break;
+		case DF3_FORCE_NEUTRAL:	neutral++;	break;
 		default:
 			CHECK( 0, "%s got %d, which is not a side",
-				expected[i].name, JKX_ForceSideOf( expected[i].power ) );
+				expected[i].name, DF3_ForceSideOf( expected[i].power ) );
 			break;
 		}
 	}
@@ -157,14 +157,14 @@ int main( void )
 	 * writes ps.forceSide with those. The call site static_asserts the tie;
 	 * this says the numbers here are at least distinct and in that order.
 	 */
-	CHECK( JKX_FORCE_NEUTRAL == 0, "neutral is %d", JKX_FORCE_NEUTRAL );
-	CHECK( JKX_FORCE_LIGHT == 1, "light is %d", JKX_FORCE_LIGHT );
-	CHECK( JKX_FORCE_DARK == 2, "dark is %d", JKX_FORCE_DARK );
+	CHECK( DF3_FORCE_NEUTRAL == 0, "neutral is %d", DF3_FORCE_NEUTRAL );
+	CHECK( DF3_FORCE_LIGHT == 1, "light is %d", DF3_FORCE_LIGHT );
+	CHECK( DF3_FORCE_DARK == 2, "dark is %d", DF3_FORCE_DARK );
 
 	/* ---- THE SECOND READER AGREES WITH THE FIRST ---- */
 	for ( int i = 0; i < count; i++ ) {
-		const int aligned = JKX_ForceSideIsAligned( expected[i].power );
-		const int want = ( expected[i].side != JKX_FORCE_NEUTRAL );
+		const int aligned = DF3_ForceSideIsAligned( expected[i].power );
+		const int want = ( expected[i].side != DF3_FORCE_NEUTRAL );
 		CHECK( aligned == want,
 			"%s: aligned says %d, side says %s",
 			expected[i].name, aligned, sideName( expected[i].side ) );
@@ -176,9 +176,9 @@ int main( void )
 	 * case of its own precisely so that -Wswitch stays useful, and what it
 	 * has to answer is "no side".
 	 */
-	CHECK( JKX_ForceSideOf( NUM_FORCE_POWERS ) == JKX_FORCE_NEUTRAL,
+	CHECK( DF3_ForceSideOf( NUM_FORCE_POWERS ) == DF3_FORCE_NEUTRAL,
 		"the marker got a side" );
-	CHECK( JKX_ForceSideIsAligned( NUM_FORCE_POWERS ) == 0,
+	CHECK( DF3_ForceSideIsAligned( NUM_FORCE_POWERS ) == 0,
 		"the marker is aligned" );
 
 	printf( "force side: %d check(s), %d failure(s)\n", checks, failures );

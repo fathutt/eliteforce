@@ -1,9 +1,9 @@
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX menu</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 menu</title>
 	<style>
-		/* The size of the context, explicitly - see the note in jkx.rcss about
+		/* The size of the context, explicitly - see the note in df3.rcss about
 		   what happens without it. */
 		body
 		{
@@ -55,7 +55,7 @@
 <div id="stage">
 <div id="page">
 		<div id="frame">
-			<div id="title">JKX</div>
+			<div id="title">DF3</div>
 
 			<!-- The id names the document. Nothing in the client knows these two
 			     screens exist: "goto_settings" is read as "rml/settings.rml", so

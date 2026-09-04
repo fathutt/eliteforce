@@ -41,7 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/safe/string.h"
 #include <cmath>
-#include "qcommon/jkx_saved_game_helper.h"
+#include "qcommon/df3_saved_game_helper.h"
 
 CFxScheduler	theFxScheduler;
 
@@ -110,7 +110,7 @@ void CFxScheduler::LoadSave_Read()
 	Clean();	// need to get rid of old pre-cache handles, or it thinks it has some older effects when it doesn't
 	g_vstrEffectsNeededPerSlot.clear();	// jic
 
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.read_chunk(
@@ -134,7 +134,7 @@ void CFxScheduler::LoadSave_Read()
 
 void CFxScheduler::LoadSave_Write()
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	// bsave the data we need...

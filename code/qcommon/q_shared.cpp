@@ -1160,12 +1160,12 @@ other.
 
 const char *Com_ProductName( void )
 {
-	return q_isOutcast ? "jkx_jo" : "jkx_ja";
+	return q_isOutcast ? "df3_jo" : "df3_ja";
 }
 
 const char *Com_WindowTitle( void )
 {
-	return q_isOutcast ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY;
+	return q_isOutcast ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY;
 }
 
 
@@ -1174,7 +1174,7 @@ const char *Com_HomepathName( void )
 	// The name of the game, spelled for a person, because this is now a
 	// directory a person opens.
 	//
-	// It used to be JKX_JA and JKX_JO, and that spelling belonged to where it
+	// It used to be DF3_JA and DF3_JO, and that spelling belonged to where it
 	// used to live: buried in the documents folder among two dozen other games'
 	// directories, where a short token is what everything else does. Beside the
 	// engine, in a directory called games, next to one other, a token is just
@@ -1186,7 +1186,7 @@ const char *Com_HomepathName( void )
 }
 
 /*
-config.cfg, AND NOT jkx_ja.cfg ANY MORE - CFG-01.
+config.cfg, AND NOT df3_ja.cfg ANY MORE - CFG-01.
 
 The game's name was in the file's name because the two games shared a home
 directory: one settings file beside another, and the only thing telling them

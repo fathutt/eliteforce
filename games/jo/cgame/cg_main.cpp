@@ -34,7 +34,7 @@ void CG_GetLoadout( loadout_t *out );
 void CG_SetLoadout( const loadout_t *in );
 
 #include "qcommon/sstring.h"
-#include "qcommon/jkx_saved_game_helper.h"
+#include "qcommon/df3_saved_game_helper.h"
 
 //NOTENOTE: Be sure to change the mirrored code in g_shared.h
 typedef std::map< sstring_t, unsigned char, std::less<sstring_t> >	namePrecache_m;
@@ -407,7 +407,7 @@ vmCvar_t	cg_missionInfoCentered;
 vmCvar_t	cg_missionInfoFlashTime;
 vmCvar_t	cg_hudFiles;
 // Which personal shield to draw. See the note above the effect in
-// CG_PlayerPowerups and assets/materials/jkx_effects.shader.
+// CG_PlayerPowerups and assets/materials/df3_effects.shader.
 vmCvar_t	cg_shieldRefraction;
 
 /*
@@ -1438,7 +1438,7 @@ static void CG_RegisterGraphics( void ) {
 
 	//on players
 	cgs.media.personalShieldShader		= cgi_R_RegisterShader( "gfx/misc/personalshield" );
-	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/jkx/shield" );
+	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/df3/shield" );
 	cgs.media.cloakedShader				= cgi_R_RegisterShader( "gfx/effects/cloakedShader" );
 											cgi_R_RegisterShader( "gfx/misc/ion_shield" );
 
@@ -1907,7 +1907,7 @@ Ghoul2 Insert End
 
 void CG_WriteTheEvilCGHackStuff(void)
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.write_chunk<int32_t>(
@@ -1921,7 +1921,7 @@ void CG_WriteTheEvilCGHackStuff(void)
 
 void CG_ReadTheEvilCGHackStuff(void)
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.read_chunk<int32_t>(

@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../qcommon/jkx_jobs.h"
+#include "../qcommon/df3_jobs.h"
 
 #ifdef _G2_GORE
 #include "G2_gore_r2.h"
@@ -200,7 +200,7 @@ static qboolean isStaticShader(shader_t *shader)
 	// camera. A surface in the static VBO has no per-frame attributes at all:
 	// tess.numVertexes stays nought, the geometry comes out of the buffer, and
 	// the loop that fills the directions runs zero times. The cube was built -
-	// "sky cubemap textures/jkx/stars: 2048 x 2048 per face" - and sampled with
+	// "sky cubemap textures/df3/stars: 2048 x 2048 per face" - and sampled with
 	// a direction of nothing.
 	//
 	// The sky is excluded here for its own reasons and has been for years; a
@@ -1145,10 +1145,10 @@ void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 
 		{
 			const int64_t mikktStarted = Sys_Nanoseconds();
-			jkxJobs::Counter counter;
+			df3Jobs::Counter counter;
 
-			jkxJobs::Dispatch( R_TangentJobMDXM, jobs, mdxm->numSurfaces, 1, &counter );
-			jkxJobs::Wait( &counter );
+			df3Jobs::Dispatch( R_TangentJobMDXM, jobs, mdxm->numSurfaces, 1, &counter );
+			df3Jobs::Wait( &counter );
 			tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
 		}
 
@@ -1382,10 +1382,10 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 
 	{
 		const int64_t mikktStarted = Sys_Nanoseconds();
-		jkxJobs::Counter counter;
+		df3Jobs::Counter counter;
 
-		jkxJobs::Dispatch( R_TangentJobMDV, jobs, mdvModel->numSurfaces, 1, &counter );
-		jkxJobs::Wait( &counter );
+		df3Jobs::Dispatch( R_TangentJobMDV, jobs, mdvModel->numSurfaces, 1, &counter );
+		df3Jobs::Wait( &counter );
 		tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
 	}
 

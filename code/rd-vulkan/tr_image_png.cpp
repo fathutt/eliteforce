@@ -279,7 +279,7 @@ struct PNGFileReader
 		const unsigned long long pixelCount =
 			(unsigned long long)width_ * (unsigned long long)height_;
 
-		if ( !JKX_PngSizeFits( (unsigned int)width_, (unsigned int)height_ ) )
+		if ( !DF3_PngSizeFits( (unsigned int)width_, (unsigned int)height_ ) )
 		{
 			R_ImageDecodePrintf (PRINT_ERROR, "PNG is %ux%u, which this engine will not load.\n",
 				(unsigned int)width_, (unsigned int)height_);
@@ -342,7 +342,7 @@ struct PNGFileReader
 		// longjmps to the setjmp this reader already had, so a truncated or
 		// lying file lands where every other libpng refusal lands instead of
 		// walking off the heap.
-		if ( !JKX_PngReadFits( length, offset, len ) )
+		if ( !DF3_PngReadFits( length, offset, len ) )
 		{
 			png_error (png_ptr, "PNG chunk asks for more than the file holds");
 			return;

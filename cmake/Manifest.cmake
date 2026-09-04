@@ -1,5 +1,5 @@
 #============================================================================
-# base/jkx_manifest.txt - what this build produced, written down
+# base/df3_manifest.txt - what this build produced, written down
 #
 # The build puts seven separate things under base/: shaders.pak, fonts/, rml/,
 # shaders/, textures/, icons/ and ext_data/. A person assembling a playable
@@ -25,8 +25,8 @@
 # toolchain is optional and the manifest is not.
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
-function(jkx_add_manifest TARGET_NAME)
-    set(MANIFEST "${JKX_GAME_DATA_DIR}/jkx_manifest.txt")
+function(df3_add_manifest TARGET_NAME)
+    set(MANIFEST "${DF3_GAME_DATA_DIR}/df3_manifest.txt")
 
     set(DATA_TARGETS "")
     foreach(DEP fonts rml materials textures icons ext_data shaders)
@@ -43,7 +43,7 @@ function(jkx_add_manifest TARGET_NAME)
     # walk over twenty files.
     add_custom_target(${TARGET_NAME} ALL
         COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/package/manifest.py"
-                "${JKX_GAME_DATA_DIR}"
+                "${DF3_GAME_DATA_DIR}"
         COMMENT "manifest of what this build ships under base/"
         VERBATIM)
 

@@ -6,14 +6,14 @@ WHAT THIS IS FOR, and it is worth stating as a defect rather than as a rule.
 smoke_headless.sh drives the engine entirely from +arguments and from cfg files
 it writes itself. A name in there that nothing answers is a STEP OF THE LANE
 THAT DID NOT HAPPEN - and the lane goes on to judge frames that were never taken
-under the conditions it believes it set. That is not a hypothetical: jkx_sun.cfg
+under the conditions it believes it set. That is not a hypothetical: df3_sun.cfg
 asked for a camera position with
 
     setviewpos 0 0 -15 0
 
 as its first line, the engine answered
 
-    execing jkx_sun.cfg
+    execing df3_sun.cfg
     Unknown command "setviewpos"
     ----- R_Init -----
 
@@ -209,7 +209,7 @@ def parse_cfg_blocks(text: str):
     """Every `{ ... } > "$RUN/base/NAME.cfg"` block, as (name, line, commands).
 
     THE BLOCKS ARE KEYED BY POSITION AND NOT BY NAME, and that was a defect.
-    Keying a dictionary by the cfg's name loses one: jkx_ao.cfg is written in
+    Keying a dictionary by the cfg's name loses one: df3_ao.cfg is written in
     two mutually exclusive branches. Fifty-five redirections and fifty-four
     names is the whole symptom, and it is the sort that reads as a rounding
     error rather than as a lost block.
@@ -249,7 +249,7 @@ def parse_arrays(text: str):
     """Every array literal in the file, as (name, line, tokens).
 
     A STEP LIST ENDS WITH A BRACKET, NOT WITH A NEWLINE. The first version read
-    one physical line at a time and saw `+map jkx_limbs` at the end of a line as
+    one physical line at a time and saw `+map df3_limbs` at the end of a line as
     a map with nothing after it - which is exactly the shape this file is
     looking for, so it found it everywhere and meant nothing. The step lists
     here are written across two and three lines.
@@ -440,9 +440,9 @@ HEALTHY = '''
         echo "set r_dynamiclight 0"
         echo "wait 30"
         echo "setviewpos 0 0 -15 0"
-    } > "$RUN/base/jkx_probe.cfg"
+    } > "$RUN/base/df3_probe.cfg"
 
-    INMAP_STEP+=( +wait 20 +map jkx_room +exec jkx_probe.cfg +wait 320 )
+    INMAP_STEP+=( +wait 20 +map df3_room +exec df3_probe.cfg +wait 320 )
 '''
 
 
@@ -480,8 +480,8 @@ def selftest() -> None:
     # 3. The same, with the step list broken across two physical lines - which
     #    is how every long step list in the bench is actually written, and what
     #    a line-at-a-time reader gets wrong.
-    bad = _mutate(bad, "+map jkx_room +exec jkx_probe.cfg",
-                  "+map jkx_room\n        +exec jkx_probe.cfg")
+    bad = _mutate(bad, "+map df3_room +exec df3_probe.cfg",
+                  "+map df3_room\n        +exec df3_probe.cfg")
     found, _ = analyse(bad, SELFTEST_VOCAB)
     assert any("before the client exists" in f for f in found), found
 

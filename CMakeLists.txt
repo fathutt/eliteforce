@@ -23,7 +23,7 @@ set(CMAKE_OSX_DEPLOYMENT_TARGET "10.9" CACHE STRING "Minimum OS X deployment ver
 
 set(InOpenJK ON)
 
-set(ProjectName "JKX" CACHE STRING "Project Name")
+set(ProjectName "DF3" CACHE STRING "Project Name")
 project(${ProjectName})
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
@@ -38,14 +38,14 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 # Makefiles there is no subdirectory and the two are the same, which is why this
 # has never been noticed: nothing has run the Windows build.
 if(CMAKE_CONFIGURATION_TYPES)
-    set(JKX_GAME_DATA_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/base")
+    set(DF3_GAME_DATA_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/$<CONFIG>/base")
 else()
-    set(JKX_GAME_DATA_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/base")
+    set(DF3_GAME_DATA_DIR "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/base")
 endif()
 
 #=============================================================================
 #
-# JKX build policy
+# DF3 build policy
 #
 #   Everything enforceable is enforced here or in tools/ci/, and each gate
 #   there says in its own header what it refuses and why. Do not weaken one
@@ -59,10 +59,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
-option(JKX_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
-option(JKX_ENABLE_ASAN        "Build with AddressSanitizer" OFF)
-option(JKX_ENABLE_UBSAN       "Build with UndefinedBehaviorSanitizer" OFF)
-option(JKX_ENABLE_TSAN        "Build with ThreadSanitizer" OFF)
+option(DF3_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
+option(DF3_ENABLE_ASAN        "Build with AddressSanitizer" OFF)
+option(DF3_ENABLE_UBSAN       "Build with UndefinedBehaviorSanitizer" OFF)
+option(DF3_ENABLE_TSAN        "Build with ThreadSanitizer" OFF)
 # Vulkan renderer is imported but not yet buildable: the shader toolchain
 # (phase 1) must land first. Generated SPIR-V is deliberately not in git.
 
@@ -72,7 +72,7 @@ if(MSVC)
     # C4715: not all control paths return a value. See the note on the other
     # branch - this is the same rule for the other compiler.
     add_compile_options(/we4715)
-    if(JKX_WARNINGS_AS_ERRORS)
+    if(DF3_WARNINGS_AS_ERRORS)
         add_compile_options(/WX)
     endif()
 else()
@@ -101,7 +101,7 @@ else()
     # so silencing it on GCC only meant Windows found it first, every time, on
     # CI. Same rule on both compilers or the two do not agree on what compiles.
     add_compile_options(-Werror=write-strings)
-    if(JKX_WARNINGS_AS_ERRORS)
+    if(DF3_WARNINGS_AS_ERRORS)
         add_compile_options(-Werror)
     endif()
 endif()
@@ -114,7 +114,7 @@ endif()
 # So the rule holds where the code is ours - engine, renderers, shared - and is
 # suspended per target where it is not. A ratchet, like the layering baseline:
 # call sites get fixed and targets leave this list, they never join it quietly.
-function(jkx_legacy_string_literals target)
+function(df3_legacy_string_literals target)
     if(MSVC)
         target_compile_options(${target} PRIVATE /Zc:strictStrings-)
     else()
@@ -134,12 +134,12 @@ endfunction()
 #
 # Not applied when a sanitizer is on: the runtime's symbols are resolved from
 # the executable at load time, so a sanitized module is undefined by design.
-function(jkx_no_undefined_symbols target)
+function(df3_no_undefined_symbols target)
     if(MSVC)
         return() # already the default, and there is no equivalent flag
     endif()
     if(UseAddressSanitizer OR UseUndefinedSanitizer OR UseThreadSanitizer
-       OR JKX_ENABLE_ASAN OR JKX_ENABLE_UBSAN OR JKX_ENABLE_TSAN)
+       OR DF3_ENABLE_ASAN OR DF3_ENABLE_UBSAN OR DF3_ENABLE_TSAN)
         return()
     endif()
     if(APPLE)
@@ -149,15 +149,15 @@ function(jkx_no_undefined_symbols target)
     endif()
 endfunction()
 
-if(JKX_ENABLE_ASAN)
+if(DF3_ENABLE_ASAN)
     add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
     add_link_options(-fsanitize=address)
 endif()
-if(JKX_ENABLE_UBSAN)
+if(DF3_ENABLE_UBSAN)
     add_compile_options(-fsanitize=undefined -fno-sanitize-recover=all)
     add_link_options(-fsanitize=undefined)
 endif()
-if(JKX_ENABLE_TSAN)
+if(DF3_ENABLE_TSAN)
     add_compile_options(-fsanitize=thread)
     add_link_options(-fsanitize=thread)
 endif()
@@ -294,7 +294,7 @@ endif()
 # Binary names
 #
 #=============================================================================
-set(Engine "jkx.${Architecture}")
+set(Engine "df3.${Architecture}")
 set(JAGame "jagame${Architecture}")
 set(RDVulkanRenderer "rdsp-vulkan_${Architecture}")
 set(MPEngine "openjk.${Architecture}")
@@ -366,7 +366,7 @@ if(MSVC)
 	# every frame in every report came out as "GetRefAPI+0x...", which is a
 	# number, not an answer:
 	#
-	#     0  0x00007ff6bbe0f699  jkx.x86_64+0x9f699  GetRefAPI+0x4fc9
+	#     0  0x00007ff6bbe0f699  df3.x86_64+0x9f699  GetRefAPI+0x4fc9
 	#
 	# Two halves. The compiler has to emit the information, and the linker has
 	# to write the file.
@@ -640,22 +640,22 @@ find_program(GLSLC_EXECUTABLE
     HINTS "$ENV{VULKAN_SDK}/bin" "$ENV{VULKAN_SDK}/Bin"
     DOC "glslc from shaderc (ships with the Vulkan SDK)")
 
-# JKX_BUILD_VULKAN_RENDERER used to be the second half of this condition. It was
+# DF3_BUILD_VULKAN_RENDERER used to be the second half of this condition. It was
 # declared three hundred lines above with the help string "Build the Vulkan
 # renderer (needs shader toolchain)", which stopped being true when the renderer
 # became the only one and BuildRdVulkan became the option that decides. All it
-# did by the end was force the shaders on, and JKX_BUILD_SHADERS says that
+# did by the end was force the shaders on, and DF3_BUILD_SHADERS says that
 # without the misdirection.
 if(GLSLC_EXECUTABLE)
-    set(JKX_SHADERS_DEFAULT ON)
+    set(DF3_SHADERS_DEFAULT ON)
 else()
-    set(JKX_SHADERS_DEFAULT OFF)
+    set(DF3_SHADERS_DEFAULT OFF)
 endif()
 
-option(JKX_BUILD_SHADERS "Compile GLSL to shaders.pak" ${JKX_SHADERS_DEFAULT})
-if(JKX_BUILD_SHADERS)
+option(DF3_BUILD_SHADERS "Compile GLSL to shaders.pak" ${DF3_SHADERS_DEFAULT})
+if(DF3_BUILD_SHADERS)
     include(Shaders)
-    jkx_add_shaders(shaders)
+    df3_add_shaders(shaders)
 else()
     message(STATUS
         "Shaders: skipped, glslc not found. The engine builds without it; install "
@@ -665,37 +665,37 @@ endif()
 # The generated font atlases, copied into base/fonts. See cmake/Fonts.cmake for
 # why they are checked in rather than built here.
 include(Fonts)
-jkx_add_fonts(fonts)
+df3_add_fonts(fonts)
 
 # The interface documents, beside the fonts and for the same reasons.
 include(Rml)
-jkx_add_rml(rml)
+df3_add_rml(rml)
 
 # The generated icon sheets, into base/icons. Checked in rather than built here
 # for the same reason the fonts are. See cmake/Icons.cmake.
 include(Icons)
-jkx_add_icons(icons)
+df3_add_icons(icons)
 
 # Our own materials, into base/shaders. See cmake/Materials.cmake for why the
 # directory is not called shaders on our side.
 include(Materials)
-jkx_add_materials(materials)
+df3_add_materials(materials)
 
 # Our own pictures, into base/textures. A material we ship may name one of
 # these; it may not contain one of theirs. See cmake/Textures.cmake.
 include(Textures)
-jkx_add_textures(textures)
+df3_add_textures(textures)
 
 # The campaign the tier hub reads, into base/ext_data. It names retail maps and
 # retail string keys and contains none of either. See cmake/ExtData.cmake.
 include(ExtData)
-jkx_add_ext_data(ext_data)
+df3_add_ext_data(ext_data)
 
 # And a list of everything the blocks above just produced, so that an install
 # missing some of them says so instead of quietly drawing nothing.
 # See cmake/Manifest.cmake.
 include(Manifest)
-jkx_add_manifest(manifest)
+df3_add_manifest(manifest)
 
 # RmlUi, the interface library the menus are moving to.
 #
@@ -724,14 +724,14 @@ if(BuildRmlUi)
     # runs against the sanitizer binary. Two stages lost to one transient
     # network error, in a stage that had nothing to do with the network.
     #
-    # JKX_DEPS_DIR points every tree at one place. Not defaulted to anything
+    # DF3_DEPS_DIR points every tree at one place. Not defaulted to anything
     # inside the source tree: a build must not write there, and a shared
     # directory nobody asked for is a surprise the first time two builds run at
     # once. tools/ci/local.sh sets it.
-    if(DEFINED ENV{JKX_DEPS_DIR})
-        set(FETCHCONTENT_BASE_DIR "$ENV{JKX_DEPS_DIR}" CACHE PATH
+    if(DEFINED ENV{DF3_DEPS_DIR})
+        set(FETCHCONTENT_BASE_DIR "$ENV{DF3_DEPS_DIR}" CACHE PATH
             "Where fetched dependencies are unpacked, shared between build trees" FORCE)
-        message(STATUS "Fetched dependencies: $ENV{JKX_DEPS_DIR}")
+        message(STATUS "Fetched dependencies: $ENV{DF3_DEPS_DIR}")
     endif()
 
     set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
@@ -776,7 +776,7 @@ if(BuildRmlUi)
     # Static, and put back afterwards. BUILD_SHARED_LIBS is a global that every
     # add_library() without an explicit type reads, so leaving it changed would
     # quietly change what the rest of this file builds.
-    set(JKX_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+    set(DF3_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
     set(BUILD_SHARED_LIBS OFF)
 
     FetchContent_Declare(RmlUi
@@ -792,7 +792,7 @@ if(BuildRmlUi)
         GIT_SHALLOW TRUE)
     FetchContent_MakeAvailable(RmlUi)
 
-    set(BUILD_SHARED_LIBS ${JKX_SAVED_BUILD_SHARED_LIBS})
+    set(BUILD_SHARED_LIBS ${DF3_SAVED_BUILD_SHARED_LIBS})
 endif()
 
 #=============================================================================
@@ -804,7 +804,7 @@ endif()
 # checked-in SDK that had already been deleted and whose branch could therefore
 # only fail. Fetching gives one answer everywhere, pinned to a version this tree
 # names, and the same shape RmlUi already has - including sharing
-# JKX_DEPS_DIR, so a full sweep with five build trees clones it once.
+# DF3_DEPS_DIR, so a full sweep with five build trees clones it once.
 #
 # 3.4.14, and the 2 in SDL2 was not a version number to bump past. The event
 # names changed wholesale, the window is created without a position, the flags
@@ -827,12 +827,12 @@ endif()
 # SDL_Init(SDL_INIT_EVERYTHING) is exactly the kind of line that gets written.
 include(FetchContent)
 
-if(DEFINED ENV{JKX_DEPS_DIR})
-    set(FETCHCONTENT_BASE_DIR "$ENV{JKX_DEPS_DIR}" CACHE PATH
+if(DEFINED ENV{DF3_DEPS_DIR})
+    set(FETCHCONTENT_BASE_DIR "$ENV{DF3_DEPS_DIR}" CACHE PATH
         "Where fetched dependencies are unpacked, shared between build trees" FORCE)
 endif()
 
-set(JKX_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
+set(DF3_SAVED_BUILD_SHARED_LIBS ${BUILD_SHARED_LIBS})
 set(BUILD_SHARED_LIBS OFF)
 
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
@@ -881,7 +881,7 @@ FetchContent_Declare(SDL3
     GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(SDL3)
 
-set(BUILD_SHARED_LIBS ${JKX_SAVED_BUILD_SHARED_LIBS})
+set(BUILD_SHARED_LIBS ${DF3_SAVED_BUILD_SHARED_LIBS})
 
 # Always use bundled minizip (sets MINIZIP_{LIBRARIES,INCLUDE_DIR})
 add_subdirectory(third_party/minizip)

@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_functions.h"
 #include "../cgame/cg_media.h"
-#include "../../../code/qcommon/jkx_strip_ext.h"
+#include "../../../code/qcommon/df3_strip_ext.h"
 
 extern team_t TranslateTeamName( const char *name );
 
@@ -909,7 +909,7 @@ void SP_misc_model_breakable( gentity_t *ent )
 	//
 	// A model this cannot build a base name from now gets no damage, chunk or
 	// use model and says so out loud; the rest of the spawn is untouched.
-	if ( !JKX_StripExtension( ent->model, damageModel, sizeof( damageModel ) ) )
+	if ( !DF3_StripExtension( ent->model, damageModel, sizeof( damageModel ) ) )
 	{
 		Com_Printf( S_COLOR_YELLOW"misc_model_breakable: model \"%s\" gives no base name to hang "
 			"_d1, _c1 or _u1 on, so this one gets none\n", ent->model ? ent->model : "" );

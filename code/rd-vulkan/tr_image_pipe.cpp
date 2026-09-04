@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -54,26 +54,26 @@ Foundation.
 #include "../server/exe_headers.h"
 
 #include "tr_local.h"
-#include "../rd-common/jkx_image_header.h"
-#include "../qcommon/jkx_jobs.h"
+#include "../rd-common/df3_image_header.h"
+#include "../qcommon/df3_jobs.h"
 
 // How much room a decoder gets to complain in while it is on a worker. Long
 // enough for a handful of libjpeg's lines; a decoder that says more than this
-// says so - JKX_SinkDropped is replayed with the rest.
-#define JKX_PIPE_SINK	1024
+// says so - DF3_SinkDropped is replayed with the rest.
+#define DF3_PIPE_SINK	1024
 
 typedef struct imagePending_s {
 	struct imagePending_s	*next;
 	image_t					*image;
-	jkxImageFile_t			file;
+	df3ImageFile_t			file;
 
 	// Filled by the worker, read by the drain. Nothing else touches them, and
 	// the counter is what orders the two.
-	jkxJobs::Counter		counter;
+	df3Jobs::Counter		counter;
 	byte					*pic;
 	int						width;
 	int						height;
-	char					said[JKX_PIPE_SINK];
+	char					said[DF3_PIPE_SINK];
 } imagePending_t;
 
 static imagePending_t	*tr_pipeHead;
@@ -205,7 +205,7 @@ static void R_ImagePipeApply( image_t *image, byte *pic, int width, int height )
 
 		CL_RefPrintf( PRINT_WARNING,
 			"\"%s\" was handed out as %ix%i and decoded as %ix%i. The image is "
-			"being built again - see code/rd-common/jkx_image_header.h\n",
+			"being built again - see code/rd-common/df3_image_header.h\n",
 			image->imgName, image->width, image->height, width, height );
 
 		image->width = width;
@@ -246,7 +246,7 @@ static void R_ImagePipeDecodeJob( void *user, unsigned index )
 	R_ImageDecodeSinkEnd();
 }
 
-static void R_ImagePipePush( image_t *image, const jkxImageFile_t *f )
+static void R_ImagePipePush( image_t *image, const df3ImageFile_t *f )
 {
 	imagePending_t	*p = (imagePending_t *)R_Malloc( sizeof( *p ), TAG_TEMP_WORKSPACE, qfalse );
 
@@ -272,7 +272,7 @@ static void R_ImagePipePush( image_t *image, const jkxImageFile_t *f )
 	// ON THE LIST BEFORE IT IS DISPATCHED. A worker can finish before Dispatch
 	// returns, and a drain from another point in the frame must find the entry
 	// whichever of the two happened first.
-	jkxJobs::Dispatch( R_ImagePipeDecodeJob, p, 1, 0, &p->counter );
+	df3Jobs::Dispatch( R_ImagePipeDecodeJob, p, 1, 0, &p->counter );
 }
 
 /*
@@ -312,16 +312,16 @@ void R_ImagePipeDrain( void )
 		}
 		tr_pipeCount--;
 
-		if ( jkxJobs::IsBusy( &p->counter ) ) {
+		if ( df3Jobs::IsBusy( &p->counter ) ) {
 			const int64_t	began = Sys_Nanoseconds();
 
-			jkxJobs::Wait( &p->counter );
+			df3Jobs::Wait( &p->counter );
 
 			tr_pipeWaited++;
 			tr_pipeWaitNs += Sys_Nanoseconds() - began;
 		}
 		else {
-			jkxJobs::Wait( &p->counter );
+			df3Jobs::Wait( &p->counter );
 			tr_pipeReady++;
 		}
 
@@ -352,14 +352,14 @@ the new ones exist. Nothing else in the tree owns the pool yet - it was built,
 tested and left switched off in August, waiting for a measurement to ask for it,
 and this is the measurement asking.
 
-A pool of nought is not a broken pool. jkxJobs::Dispatch with no workers runs
+A pool of nought is not a broken pool. df3Jobs::Dispatch with no workers runs
 the job on the thread that dispatched it, so r_imageThreads 0 gives back exactly
 the single-threaded pipeline, which is the control every number here needs.
 =================
 */
 void R_ImagePipeInit( void )
 {
-	jkxJobs::Init( r_imageThreads->integer );
+	df3Jobs::Init( r_imageThreads->integer );
 
 	// LOAD-15: the loader asks this rather than the cvar - see the note beside
 	// it in tr_image_load.cpp. WorkerCount rather than the cvar's own value,
@@ -367,10 +367,10 @@ void R_ImagePipeInit( void )
 	// whether anybody is actually going to run the read.
 	extern int	tr_imageDeferReads;
 
-	tr_imageDeferReads = jkxJobs::WorkerCount();
+	tr_imageDeferReads = df3Jobs::WorkerCount();
 
 	CL_RefPrintf( PRINT_ALL, "image decoding: %i worker(s)\n",
-		jkxJobs::WorkerCount() );
+		df3Jobs::WorkerCount() );
 }
 
 int R_ImagePipePending( void )
@@ -391,7 +391,7 @@ void R_ImagePipeReport( void )
 	CL_RefPrintf( PRINT_ALL,
 		"image pipe: %i deferred, %i straight, %i drain(s) on %i worker(s); "
 		"%i filled in place, %i rebuilt, %i resized, %i NEVER ARRIVED\n",
-		tr_pipeDeferred, tr_pipeStraight, tr_pipeDrains, jkxJobs::WorkerCount(),
+		tr_pipeDeferred, tr_pipeStraight, tr_pipeDrains, df3Jobs::WorkerCount(),
 		prepared, rebuilt, tr_pipeResized, tr_pipeLate );
 
 	// AND WHETHER ANY OF IT WAS ACTUALLY HIDDEN.
@@ -432,7 +432,7 @@ Four ways out, and only the last of them is the pipeline:
 */
 image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 {
-	jkxImageFile_t	f;
+	df3ImageFile_t	f;
 	image_t			*image;
 	imagePlan_t		plan;
 	byte			*pic;
@@ -463,7 +463,7 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 	// the window by construction: inside a frame the picture is decoded before
 	// anything can see it, as it always was. It costs nothing where the work is
 	// - a map load registers between frames, not inside one.
-	if ( f.headerFormat == JKX_IMGHDR_NONE || !r_imagePipe->integer ||
+	if ( f.headerFormat == DF3_IMGHDR_NONE || !r_imagePipe->integer ||
 		vk.frame_count > 0 ) {
 		tr_pipeStraight++;
 

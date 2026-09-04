@@ -47,18 +47,18 @@ private:
 };
 
 template<typename T>
-T *jkxAllocArray( Allocator& allocator, size_t count )
+T *df3AllocArray( Allocator& allocator, size_t count )
 {
 	return static_cast<T *>(allocator.Alloc(sizeof(T) * count));
 }
 
-inline char *jkxAllocString( Allocator& allocator, size_t stringLength )
+inline char *df3AllocString( Allocator& allocator, size_t stringLength )
 {
-	return jkxAllocArray<char>(allocator, stringLength + 1);
+	return df3AllocArray<char>(allocator, stringLength + 1);
 }
 
 template<typename T>
-T *jkxAlloc( Allocator& allocator )
+T *df3Alloc( Allocator& allocator )
 {
-	return jkxAllocArray<T>(allocator, 1);
+	return df3AllocArray<T>(allocator, 1);
 }

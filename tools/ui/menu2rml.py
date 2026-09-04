@@ -343,7 +343,7 @@ menuDef
     {
         name        smokebox
         rect        64 64 512 352
-        background  "jkx/smoke"
+        background  "df3/smoke"
         style       WINDOW_STYLE_FILLED
         backcolor   1 0.3 0.1 1
         forecolor   1 1 1 1
@@ -376,7 +376,7 @@ def selftest() -> int:
         # difference and every pixel comparison would.
         ("a colour truncates the way the engine does", "background-color: #ff4c19ff" in rcss),
         ("the item keeps its rectangle", "left: 64dp" in rcss and "width: 512dp" in rcss),
-        ("the background becomes a decorator", "decorator: image(jkx/smoke)" in rcss),
+        ("the background becomes a decorator", "decorator: image(df3/smoke)" in rcss),
         ("nothing was left unrecognised", not unknown),
     ]
 

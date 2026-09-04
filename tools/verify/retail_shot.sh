@@ -16,10 +16,10 @@
 # nowhere else.
 #
 # The data never enters this repository and never leaves the machine it is read
-# on. Point JKX_RETAIL_BASE at an unpacked base/ - the loose directories, not the
+# on. Point DF3_RETAIL_BASE at an unpacked base/ - the loose directories, not the
 # pk3s - and nothing is copied into the tree.
 #
-#   JKX_RETAIL_BASE=/tmp/retail-jka \
+#   DF3_RETAIL_BASE=/tmp/retail-jka \
 #   tools/verify/retail_shot.sh <build> <map> [console commands...]
 #
 # Each extra argument is a console command run before the shot, so a camera
@@ -32,15 +32,15 @@ BUILD="${1:?usage: retail_shot.sh <build-dir> <map> [commands...]}"
 MAP="${2:?a map name, e.g. yavin1}"
 shift 2
 
-BASE="${JKX_RETAIL_BASE:?set JKX_RETAIL_BASE to an unpacked retail base/}"
-ENGINE="$BUILD/jkx.x86_64"
-DISPLAY_NUM="${JKX_RETAIL_DISPLAY:-:120}"
+BASE="${DF3_RETAIL_BASE:?set DF3_RETAIL_BASE to an unpacked retail base/}"
+ENGINE="$BUILD/df3.x86_64"
+DISPLAY_NUM="${DF3_RETAIL_DISPLAY:-:120}"
 
 [ -f "$ENGINE" ] || { echo "not built: $ENGINE" >&2; exit 2; }
 # Checked per entry below, since BASE may name several.
 
 RUN="$( mktemp -d )"
-trap '[ "${JKX_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
+trap '[ "${DF3_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
 
 mkdir -p "$RUN/base" "$RUN/home" "$RUN/xdg"
 
@@ -101,7 +101,7 @@ cp -r "$HERE/fixtures/base/ui" "$RUN/base/" 2>/dev/null
 #
 # So the fixture's list goes down under every name the module can ask for.
 for n in jahud.txt jk2hud.txt hud.txt; do
-    cp "$HERE/fixtures/base/ui/jkx_hud.txt" "$RUN/base/ui/$n" 2>/dev/null
+    cp "$HERE/fixtures/base/ui/df3_hud.txt" "$RUN/base/ui/$n" 2>/dev/null
 done
 
 cp "$ENGINE" "$RUN/"
@@ -124,35 +124,35 @@ done
         echo "$cmd"
     done
     echo "wait 40"
-    echo "screenshot_tga jkx_retail"
+    echo "screenshot_tga df3_retail"
     echo "wait 30"
     echo "quit"
-} > "$RUN/base/jkx_retail.cfg"
+} > "$RUN/base/df3_retail.cfg"
 
 # The display is owned rather than guessed at - see xvfb_own.sh, and the sweep
 # it cost when this arithmetic lived in more than one file.
 . "$HERE/xvfb_own.sh"
 
-jkx_xvfb_own "$DISPLAY_NUM" "1280x720" || exit 2
+df3_xvfb_own "$DISPLAY_NUM" "1280x720" || exit 2
 XVFB="$XVFB_PID"
-trap 'kill $XVFB 2>/dev/null; [ "${JKX_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
+trap 'kill $XVFB 2>/dev/null; [ "${DF3_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"' EXIT
 
 ( cd "$RUN" && \
   DISPLAY="$DISPLAY_NUM" XDG_RUNTIME_DIR="$RUN/xdg" \
   VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
-  timeout -k 10 "${JKX_RETAIL_TIMEOUT:-900}" "./$( basename "$ENGINE" )" \
+  timeout -k 10 "${DF3_RETAIL_TIMEOUT:-900}" "./$( basename "$ENGINE" )" \
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
       +set com_errorDialog 0 +set con_notifytime 0 +set s_initsound 0 \
       +set com_game academy +set helpUsObi 1 \
-      +set com_maxfps "${JKX_RETAIL_MAXFPS:-15}" \
+      +set com_maxfps "${DF3_RETAIL_MAXFPS:-15}" \
       +set r_mode -1 +set r_customwidth 1280 +set r_customheight 720 \
       +set cl_hudLayout 1 \
-      +set cg_hudFiles ui/jkx_hud.txt \
-      +exec jkx_retail.cfg \
+      +set cg_hudFiles ui/df3_hud.txt \
+      +exec df3_retail.cfg \
 ) > "$RUN/run.log" 2>&1
 
-SHOT="$RUN/home/jedi academy/screenshots/jkx_retail.tga"
-OUT="${JKX_RETAIL_OUT:-/tmp/jkx_retail.tga}"
+SHOT="$RUN/home/jedi academy/screenshots/df3_retail.tga"
+OUT="${DF3_RETAIL_OUT:-/tmp/df3_retail.tga}"
 
 if [ -f "$SHOT" ]; then
     cp "$SHOT" "$OUT"
@@ -160,8 +160,8 @@ if [ -f "$SHOT" ]; then
 else
     echo "no screenshot; the last of the log:" >&2
     tail -40 "$RUN/run.log" >&2
-    echo "run kept at $RUN (JKX_RETAIL_KEEP=1 to keep it next time)" >&2
-    JKX_RETAIL_KEEP=1
+    echo "run kept at $RUN (DF3_RETAIL_KEEP=1 to keep it next time)" >&2
+    DF3_RETAIL_KEEP=1
     exit 1
 fi
 

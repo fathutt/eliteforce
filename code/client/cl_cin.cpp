@@ -43,7 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"	// CHC
 #include "snd_local.h"
 #include "qcommon/stringed_ingame.h"
-#include "../qcommon/jkx_roq_check.h"
+#include "../qcommon/df3_roq_check.h"
 
 #define MAXSIZE				8
 #define MINSIZE				4
@@ -1022,8 +1022,8 @@ static qboolean readQuadInfo( byte *qData )
 	// qStatus at 1024x1024.
 	//
 	// The limits come from the declarations themselves, so shrinking either
-	// array moves the check with it. See code/qcommon/jkx_roq_check.h.
-	if ( !JKX_RoqQuadFits( xsize, ysize,
+	// array moves the check with it. See code/qcommon/df3_roq_check.h.
+	if ( !DF3_RoqQuadFits( xsize, ysize,
 			(unsigned long long)cinTable[currentHandle].samplesPerPixel,
 			(unsigned long long)sizeof( cin.linbuf ),
 			(unsigned long long)ARRAY_LEN( cin.qStatus[0] ) ) ) {
@@ -1174,7 +1174,7 @@ static void RoQInterrupt(void)
 	// RoQFrameSize + 8, so a chunk of exactly 65536 passed the guard and wrote
 	// 65544 bytes into a 65536-byte region - measured, WRITE of size 65544, 0
 	// bytes after the end. Wrong by precisely the chunk header it carries.
-	if ( !JKX_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) ) ) {
+	if ( !DF3_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) ) ) {
 		Com_Printf( S_COLOR_YELLOW "cinematic %s: a chunk of %u byte(s) does not fit the "
 			"player's %u-byte buffer, so it stops here\n",
 			cinTable[currentHandle].fileName,
@@ -1289,7 +1289,7 @@ redump:
 	cinTable[currentHandle].roqF0		 = (signed char)framedata[7];
 	cinTable[currentHandle].roqF1		 = (signed char)framedata[6];
 
-	if (!JKX_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )
+	if (!DF3_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )
 		||cinTable[currentHandle].roq_id==0x1084) {
 		Com_DPrintf("roq_size>65536||roq_id==0x1084\n");
 		cinTable[currentHandle].status = FMV_EOF;
@@ -1350,7 +1350,7 @@ static qboolean RoQ_init( void )
 	// player writes RoQFrameSize = 0 for it itself. That is why the test below
 	// is the size against the buffer and a separate one against nought.
 	if (!cinTable[currentHandle].RoQFrameSize
-		|| !JKX_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )) {
+		|| !DF3_RoqFrameFits( cinTable[currentHandle].RoQFrameSize, sizeof( cin.file ) )) {
 		Com_Printf( S_COLOR_YELLOW "cinematic %s: its first chunk is %u byte(s), which this "
 			"player cannot hold, so it is not played\n",
 			cinTable[currentHandle].fileName,

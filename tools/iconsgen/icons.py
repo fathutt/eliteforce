@@ -512,8 +512,8 @@ PX_RANGE = 4.0
 
 SHEETS = (
     # folder    sheet name           what a sprite in it is
-    ("shape",  "jkx-icons-shape",  "msdf"),
-    ("colour", "jkx-icons-colour", "rgba"),
+    ("shape",  "df3-icons-shape",  "msdf"),
+    ("colour", "df3-icons-colour", "rgba"),
 )
 
 
@@ -738,9 +738,9 @@ def write_header(path, sheets):
     out.append("\tconst char\t*name;\t// the sprite, as a style sheet would name it")
     out.append("\tconst char\t*material;\t// the sheet it is on")
     out.append("\tfloat\t\ts1, t1, s2, t2;")
-    out.append("} jkxIconSprite_t;")
+    out.append("} df3IconSprite_t;")
     out.append("")
-    out.append("static const jkxIconSprite_t jkx_icon_sprites[] = {")
+    out.append("static const df3IconSprite_t df3_icon_sprites[] = {")
 
     for _name, _kind, image, icons in sheets:
         # icons/<folder>.png -> the material the .shader file declares

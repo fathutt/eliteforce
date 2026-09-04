@@ -71,7 +71,7 @@ bool RE_SplitSkins(const char *INname, char *skinhead, char *skintorso, char *sk
 	// Every caller passes char[MAX_QPATH], which is why the size is written
 	// here rather than taken - changing the signature would touch the game
 	// modules as well, and the three arrays are the whole of the evidence.
-	return JKX_SplitSkins( INname, skinhead, skintorso, skinlower, MAX_QPATH ) != 0;
+	return DF3_SplitSkins( INname, skinhead, skintorso, skinlower, MAX_QPATH ) != 0;
 }
 
 // given a name, go get the skin we want and return
@@ -124,13 +124,13 @@ qhandle_t RE_RegisterIndividualSkin( const char *name , qhandle_t hSkin)
 		// one-character surface name, "index 18446744073709551613 out of
 		// bounds for type 'char [64]'". The token comes out of a .skin file in
 		// a pk3. See tr_skin_parse.h.
-		if ( JKX_SkinHasSuffix( surfName, "_off" ) )
+		if ( DF3_SkinHasSuffix( surfName, "_off" ) )
 		{
 			if ( !strcmp( token ,"*off" ) )
 			{
 				continue;	//don't need these double offs
 			}
-			JKX_SkinStripSuffix( surfName, "_off" );	//remove the "_off"
+			DF3_SkinStripSuffix( surfName, "_off" );	//remove the "_off"
 		}
 		if ( (unsigned)skin->numSurfaces >= ARRAY_LEN( skin->surfaces ) )
 		{
@@ -167,7 +167,7 @@ static qhandle_t RE_RegisterSkin_Actual( const char *name );
 qhandle_t RE_RegisterSkin( const char *name ) {
 	qhandle_t	h;
 
-	R_RegisterBatchEnter( JKX_REG_SKIN );
+	R_RegisterBatchEnter( DF3_REG_SKIN );
 	h = RE_RegisterSkin_Actual( name );
 	R_RegisterBatchLeave();
 
@@ -214,7 +214,7 @@ static qhandle_t RE_RegisterSkin_Actual( const char *name ) {
 
 	// If not a .skin file, load as a single shader
 	// The same writing again, on the name the caller asked for.
-	if ( !JKX_SkinHasSuffix( name, ".skin" ) ) {
+	if ( !DF3_SkinHasSuffix( name, ".skin" ) ) {
 /*		skin->numSurfaces = 1;
 		skin->surfaces[0] = (skinSurface_t *)R_Hunk_Alloc( sizeof(skin->surfaces[0]), h_low );
 		skin->surfaces[0]->shader = R_FindShader( name, lightmapsNone, stylesDefault, qtrue );
@@ -279,7 +279,7 @@ static qhandle_t RE_RegisterSkin_Actual( const char *name ) {
 	//
 	// This is not the whole fix - two numbering spaces for one thing is still
 	// two - but it removes the way they come apart in practice, and it is a
-	// change the bench can see: JKX_SMOKE_SKINFALL makes a registration fail on
+	// change the bench can see: DF3_SMOKE_SKINFALL makes a registration fail on
 	// purpose, which is exactly the input that used to desynchronise them.
 	if ( !hSkin && tr.numSkins == allocated + 1 ) {
 		tr.skins[allocated]->name[0] = '\0';

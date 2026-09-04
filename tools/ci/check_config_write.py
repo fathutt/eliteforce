@@ -11,7 +11,7 @@ down, a driver takes the process with it, or somebody closes the window twice.
 So it writes to a temporary name and renames it over the real one, and a rename
 over an existing file is atomic on every platform this builds for.
 
-The lane beside this (JKX_SMOKE_CONFIG) proves the settings survive the RENAME of
+The lane beside this (DF3_SMOKE_CONFIG) proves the settings survive the RENAME of
 the file - it plants a config of the old name, runs, and reads the disk. It
 cannot prove the write is atomic: a version that writes straight to config.cfg
 produces exactly the same disk afterwards. The only difference between the two is

@@ -1,7 +1,7 @@
 # Own a display number, then start a server on it. SOURCED, not run.
 #
 #   . "$HERE/xvfb_own.sh"
-#   jkx_xvfb_own ":99" "1280x720" || exit 2
+#   df3_xvfb_own ":99" "1280x720" || exit 2
 #   # sets DISPLAY_NUM to the number it got and XVFB_PID to the server
 #
 # WHY THIS IS ONE FILE AND NOT FIVE COPIES. It was five copies - well, two that
@@ -44,11 +44,11 @@
 # until the caller exits, which is exactly as long as the display is in use.
 #
 # SIXTY IS THE FLOOR. This machine runs two projects and the other one uses
-# numbers of its own; the agreed split is JKX :60..:119 and DFX :200..:279. A
+# numbers of its own; the agreed split is DF3 :60..:119 and DFX :200..:279. A
 # search that walked below sixty could reach them, and what that produces is not
 # an error - it is the wrong-geometry case above, in somebody else's session.
 
-jkx_xvfb_own() {
+df3_xvfb_own() {
     local wanted="${1:-:99}"
     local screen="${2:-1280x720}"
     local base="${wanted#:}"
@@ -64,7 +64,7 @@ jkx_xvfb_own() {
             break
         fi
 
-        exec 8>"${TMPDIR:-/tmp}/jkx-display-${candidate#:}.lock"
+        exec 8>"${TMPDIR:-/tmp}/df3-display-${candidate#:}.lock"
         if ! flock -n 8; then
             exec 8>&-
             continue

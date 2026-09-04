@@ -30,7 +30,7 @@
 // that is not shown is never touched.
 //
 // There used to be three. The third was reached when neither JK2_MODE nor
-// JKX_ENGINE was defined, which is the gamecode - and the gamecode does not
+// DF3_ENGINE was defined, which is the gamecode - and the gamecode does not
 // open a window, so nothing had compiled it since the header was written.
 
 typedef struct clientWindowIcon_s {

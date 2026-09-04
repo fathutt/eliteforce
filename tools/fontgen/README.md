@@ -22,7 +22,7 @@
         --fontdat  base/fonts/aurabesh.fontdat \
         --fontdat-image base/fonts/aurabesh.tga \
         --out-image assets/fonts/aurabesh.png --out-meta /tmp/a.json \
-        --out-font assets/fonts/aurabesh.jkxfont
+        --out-font assets/fonts/aurabesh.df3font
 
 **TrueType — только для того, чего в игре нет.** Шипнутые шрифты — это 256
 глифов, кириллицы в них нет ни одной. Для таких кодовых точек можно собрать

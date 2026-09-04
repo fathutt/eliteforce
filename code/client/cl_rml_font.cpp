@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -22,7 +22,7 @@ Foundation.
 // That is also why RMLUI_FONT_ENGINE is none in the build: with this here,
 // FreeType has nothing left to do and is not linked at all.
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/FontEngineInterface.h>
 #endif
@@ -30,24 +30,24 @@ Foundation.
 #include "client.h"
 #include "cl_rml.h"
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 
 // A face is a font handle and a size, and the handle RmlUi carries is both of
 // them packed into one word. RmlUi never looks inside it.
-static Rml::FontFaceHandle JkxPackFace( int font, int size )
+static Rml::FontFaceHandle Df3PackFace( int font, int size )
 {
 	return (Rml::FontFaceHandle)( ( (uintptr_t)( font & 0xFFFF ) << 16 ) | (uintptr_t)( size & 0xFFFF ) );
 }
 
-static int JkxFaceFont( Rml::FontFaceHandle handle ) { return (int)( ( (uintptr_t)handle >> 16 ) & 0xFFFF ); }
-static int JkxFaceSize( Rml::FontFaceHandle handle ) { return (int)( (uintptr_t)handle & 0xFFFF ); }
+static int Df3FaceFont( Rml::FontFaceHandle handle ) { return (int)( ( (uintptr_t)handle >> 16 ) & 0xFFFF ); }
+static int Df3FaceSize( Rml::FontFaceHandle handle ) { return (int)( (uintptr_t)handle & 0xFFFF ); }
 
 // The scale a size in points asks for, given the size the atlas reports.
 //
 // A distance field has no native size, but the metrics that came with it were
 // written at one, and every number this file hands back has to be in the units
 // RmlUi asked for rather than in the ones the file happens to store.
-static float JkxFaceScale( int font, int size )
+static float Df3FaceScale( int font, int size )
 {
 	const int native = re.Font_HeightPixels( font, 1.0f );
 
@@ -57,7 +57,7 @@ static float JkxFaceScale( int font, int size )
 	return (float)size / (float)native;
 }
 
-class JkxRmlFontEngine : public Rml::FontEngineInterface
+class Df3RmlFontEngine : public Rml::FontEngineInterface
 {
 public:
 	bool LoadFontFace( const Rml::String &file_name, int /*face_index*/, bool fallback,
@@ -85,14 +85,14 @@ public:
 		if ( !font ) {
 			return 0;
 		}
-		return JkxPackFace( font, size );
+		return Df3PackFace( font, size );
 	}
 
 	const Rml::FontMetrics &GetFontMetrics( Rml::FontFaceHandle handle ) override
 	{
-		const int font = JkxFaceFont( handle );
-		const int size = JkxFaceSize( handle );
-		const float scale = JkxFaceScale( font, size );
+		const int font = Df3FaceFont( handle );
+		const int size = Df3FaceSize( handle );
+		const float scale = Df3FaceScale( font, size );
 
 		fontMetrics_t m;
 		re.Font_Metrics( font, scale, &m );
@@ -118,8 +118,8 @@ public:
 	int GetStringWidth( Rml::FontFaceHandle handle, Rml::StringView string,
 		const Rml::TextShapingContext &, Rml::Character ) override
 	{
-		const int font = JkxFaceFont( handle );
-		const float scale = JkxFaceScale( font, JkxFaceSize( handle ) );
+		const int font = Df3FaceFont( handle );
+		const float scale = Df3FaceScale( font, Df3FaceSize( handle ) );
 
 		const Rml::String text( string.begin(), string.end() );
 
@@ -131,8 +131,8 @@ public:
 		Rml::ColourbPremultiplied colour, float /*opacity*/,
 		const Rml::TextShapingContext &, Rml::TexturedMeshList &mesh_list ) override
 	{
-		const int font = JkxFaceFont( handle );
-		const float scale = JkxFaceScale( font, JkxFaceSize( handle ) );
+		const int font = Df3FaceFont( handle );
+		const float scale = Df3FaceScale( font, Df3FaceSize( handle ) );
 		const Rml::String text( string.begin(), string.end() );
 
 		qhandle_t atlas = 0;
@@ -152,7 +152,7 @@ public:
 		// own LoadTexture, which recognises the name and hands the shader
 		// straight back - so the font atlas and an image in a document take the
 		// same road and there is one place where a texture handle is made.
-		out.texture = render_manager.LoadTexture( Rml::String( JKX_RML_FONT_PREFIX ) + Rml::ToString( (int)atlas ) );
+		out.texture = render_manager.LoadTexture( Rml::String( DF3_RML_FONT_PREFIX ) + Rml::ToString( (int)atlas ) );
 
 		out.mesh.vertices.reserve( (size_t)needed * 4 );
 		out.mesh.indices.reserve( (size_t)needed * 6 );
@@ -207,7 +207,7 @@ private:
 
 	static Rml::String FamilyOf( const Rml::String &file_name )
 	{
-		// "fonts/franklin-medium.jkxfont" and "franklin-medium" are the same face. RE_RegisterFont
+		// "fonts/franklin-medium.df3font" and "franklin-medium" are the same face. RE_RegisterFont
 		// takes the bare name and finds the files itself.
 		size_t slash = file_name.find_last_of( "/\\" );
 		size_t start = ( slash == Rml::String::npos ) ? 0 : slash + 1;
@@ -268,11 +268,11 @@ private:
 	Rml::FontMetrics	metrics = {};
 };
 
-static JkxRmlFontEngine rml_font;
+static Df3RmlFontEngine rml_font;
 
 Rml::FontEngineInterface *CL_RmlFontEngine( void )
 {
 	return &rml_font;
 }
 
-#endif // JKX_RMLUI
+#endif // DF3_RMLUI

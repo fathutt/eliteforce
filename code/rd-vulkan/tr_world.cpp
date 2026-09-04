@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 #include "tr_sun_shadow.h"
 
 inline void Q_CastShort2Float( float *f, const short *s )
@@ -1698,7 +1698,7 @@ void R_AddWorldSurfaces ( viewParms_t *viewParms, trRefdef_t *refdef ) {
 	// The walk of the BSP, which is where culling actually happens. Nested
 	// inside the scene zone above on purpose: the profiler counts depth, so a
 	// view drawn through a portal adds to both rather than replacing either.
-	JKX_PROFILE_SCOPE( JP_CULL );
+	DF3_PROFILE_SCOPE( JP_CULL );
 
 #ifdef USE_PMLIGHT
 	dlight_t* dl;

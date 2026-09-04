@@ -12,13 +12,13 @@
 # material may NAME a retail image, which is a reference; it may not contain one.
 #
 # The directory tree under assets/textures is preserved, because it is the
-# engine's own namespace: a material asking for textures/jkx/clouds_kejim finds
-# base/textures/jkx/clouds_kejim.png and nothing else.
+# engine's own namespace: a material asking for textures/df3/clouds_kejim finds
+# base/textures/df3/clouds_kejim.png and nothing else.
 #============================================================================
 
-function(jkx_add_textures TARGET_NAME)
+function(df3_add_textures TARGET_NAME)
     set(TEX_SRC "${CMAKE_SOURCE_DIR}/assets/textures")
-    set(TEX_DST "${JKX_GAME_DATA_DIR}/textures")
+    set(TEX_DST "${DF3_GAME_DATA_DIR}/textures")
 
     file(GLOB_RECURSE TEX_FILES RELATIVE "${TEX_SRC}"
          "${TEX_SRC}/*.png" "${TEX_SRC}/*.tga" "${TEX_SRC}/*.jpg")

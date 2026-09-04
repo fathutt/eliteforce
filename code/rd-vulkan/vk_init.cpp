@@ -1279,7 +1279,7 @@ void vk_initialize( void )
 		}
 	}
 
-	CL_RefPrintf( PRINT_ALL, "JKX: gpu timer %s (period %.2f ns, %i valid bit(s), %i zone(s) x %i slot(s))\n",
+	CL_RefPrintf( PRINT_ALL, "DF3: gpu timer %s (period %.2f ns, %i valid bit(s), %i zone(s) x %i slot(s))\n",
 		vk.timestampPool ? "on" : "off",
 		vk.timestampPeriod, vk.timestampValidBits,
 		VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS );
@@ -1458,11 +1458,11 @@ void vk_initialize( void )
 		vk.useFastLight = qtrue;
 	}
 
-#if defined(JKX_VK_TRACE)
+#if defined(DF3_VK_TRACE)
 	// So a report can state which package produced it. A trace build and a
 	// plain release build are otherwise indistinguishable from the outside,
 	// and one of them answers questions the other cannot.
-	CL_RefPrintf( PRINT_ALL, "JKX: trace build, writing vk_log.log next to the executable\n" );
+	CL_RefPrintf( PRINT_ALL, "DF3: trace build, writing vk_log.log next to the executable\n" );
 #endif
 
 	// Say which lighting path is actually running. This used to be silent: on a
@@ -1475,17 +1475,17 @@ void vk_initialize( void )
 	if ( vk.useFastLight ) {
 		if ( !vk.pushDescriptorAvailable ) {
 			CL_RefPrintf( PRINT_WARNING,
-				"JKX: lighting path = fastlight (PBR OFF): this device has no "
+				"DF3: lighting path = fastlight (PBR OFF): this device has no "
 				"%s, which is what lets the five material textures share one "
 				"descriptor set.\n", VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME );
 		} else if ( vk.maxBoundDescriptorSets < VK_DESC_COUNT ) {
 			CL_RefPrintf( PRINT_WARNING,
-				"JKX: lighting path = fastlight (PBR OFF): this device reports maxBoundDescriptorSets %i, "
+				"DF3: lighting path = fastlight (PBR OFF): this device reports maxBoundDescriptorSets %i, "
 				"and the PBR path needs %i. Push descriptors remove this limit.\n",
 				vk.maxBoundDescriptorSets, VK_DESC_COUNT );
 		}
 	} else {
-		CL_RefPrintf( PRINT_ALL, "JKX: lighting path = PBR (maxBoundDescriptorSets %i)\n",
+		CL_RefPrintf( PRINT_ALL, "DF3: lighting path = PBR (maxBoundDescriptorSets %i)\n",
 			vk.maxBoundDescriptorSets );
 	}
 

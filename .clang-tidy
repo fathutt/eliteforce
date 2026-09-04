@@ -1,4 +1,4 @@
-# JKX static analysis.
+# DF3 static analysis.
 #
 # The tree carries 24 years of legacy, so a maximal check set would produce
 # noise nobody reads. This list is deliberately narrow: every check here maps

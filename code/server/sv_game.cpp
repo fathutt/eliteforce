@@ -30,8 +30,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "../client/vmachine.h"
 #include "../client/client.h"
-#include "qcommon/jkx_saved_game.h"
-#include "qcommon/jkx_saved_game_helper.h"
+#include "qcommon/df3_saved_game.h"
+#include "qcommon/df3_saved_game_helper.h"
 /*#include "..\renderer\tr_local.h"
 #include "..\renderer\tr_WorldEffects.h"*/
 /*
@@ -688,7 +688,7 @@ static qboolean SV_G2API_RemoveSurface( CGhoul2Info *ghlInfo, const int index )
 // chunk itself before asking the renderer to parse what is in it.
 static void  SV_G2API_SaveGhoul2Models( CGhoul2Info_v &ghoul2 )
 {
-	jkx::SavedGameHelper saved_game( &jkx::SavedGame::get_instance() );
+	df3::SavedGameHelper saved_game( &df3::SavedGame::get_instance() );
 
 	saved_game.reset_buffer();
 
@@ -993,7 +993,7 @@ void SV_InitGameProgs (void) {
 	import.FS_FreeFile = FS_FreeFile;
 	import.FS_GetFileList = FS_GetFileList;
 
-	import.saved_game = &jkx::SavedGame::get_instance();
+	import.saved_game = &df3::SavedGame::get_instance();
 
 	import.AdjustAreaPortalState = SV_AdjustAreaPortalState;
 	import.AreasConnected = CM_AreasConnected;

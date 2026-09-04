@@ -3,7 +3,7 @@
 
 WHY THIS FILE EXISTS.
 
-local.sh points every build tree at ONE dependency directory (JKX_DEPS_DIR), so
+local.sh points every build tree at ONE dependency directory (DF3_DEPS_DIR), so
 that five trees do not clone RmlUi and SDL five times.  FetchContent does not
 populate that directory in place: a build tree with no populate stamp of its own
 REMOVES the shared source directory and clones it again.  So a configure in one

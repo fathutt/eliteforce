@@ -45,7 +45,7 @@ find_program(GLSLC_EXECUTABLE
 # behind its back and rebuilds it. All three configurations compiled all four
 # hundred and eighty-one modules anyway, measured, and the only thing the shared
 # directory added was two builds able to race on one file.
-set(JKX_BUILD_SHADERS ON CACHE BOOL
+set(DF3_BUILD_SHADERS ON CACHE BOOL
     "Compile GLSL to SPIR-V and pack it. OFF for a tree that is built and never run.")
 
 # WHICH VULKAN THE MODULES ARE FOR, and it used to be nothing at all.
@@ -60,19 +60,19 @@ set(JKX_BUILD_SHADERS ON CACHE BOOL
 # 1.3 is not a guess: vk_instance.cpp asks for VK_API_VERSION_1_3 and rejects
 # any device that reports less, so the modules and the device now name the same
 # version in the same place.
-set(JKX_SHADER_TARGET_ENV "vulkan1.3" CACHE STRING
+set(DF3_SHADER_TARGET_ENV "vulkan1.3" CACHE STRING
     "glslc --target-env for the renderer's modules. Must match the API version vk_instance.cpp requires.")
 
-function(jkx_add_shaders TARGET_NAME)
+function(df3_add_shaders TARGET_NAME)
     set(SHADER_DIR   "${CMAKE_SOURCE_DIR}/code/rd-vulkan/shaders")
     set(MANIFEST     "${SHADER_DIR}/shaders.json")
     set(GLSL_DIR     "${SHADER_DIR}/glsl")
     set(SHADERGEN    "${CMAKE_SOURCE_DIR}/tools/shadergen/shadergen.py")
     set(SPV_DIR      "${CMAKE_CURRENT_BINARY_DIR}/spirv")
-    set(PAK_FILE     "${JKX_GAME_DATA_DIR}/shaders.pak")
+    set(PAK_FILE     "${DF3_GAME_DATA_DIR}/shaders.pak")
     set(PLAN_FILE    "${CMAKE_CURRENT_BINARY_DIR}/shader_variants.cmake")
 
-    if(NOT GLSLC_EXECUTABLE AND JKX_BUILD_SHADERS)
+    if(NOT GLSLC_EXECUTABLE AND DF3_BUILD_SHADERS)
         message(FATAL_ERROR
             "glslc not found. Install the Vulkan SDK, or the shaderc package on Linux, "
             "and re-run cmake. Set GLSLC_EXECUTABLE to override.")
@@ -104,21 +104,21 @@ function(jkx_add_shaders TARGET_NAME)
         message(FATAL_ERROR "shadergen bind failed:\n${bind_output}")
     endif()
     message(STATUS "${bind_output}")
-    set(JKX_SHADER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated" PARENT_SCOPE)
+    set(DF3_SHADER_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated" PARENT_SCOPE)
 
     include("${PLAN_FILE}")
 
-    if(NOT JKX_BUILD_SHADERS)
+    if(NOT DF3_BUILD_SHADERS)
         add_custom_target(${TARGET_NAME})
         message(STATUS "Shaders: NOT compiled in this tree "
-                       "(JKX_BUILD_SHADERS is off; the slot table is still generated)")
+                       "(DF3_BUILD_SHADERS is off; the slot table is still generated)")
         return()
     endif()
 
     file(MAKE_DIRECTORY "${SPV_DIR}")
 
     set(SPV_OUTPUTS "")
-    foreach(variant IN LISTS JKX_SHADER_VARIANTS)
+    foreach(variant IN LISTS DF3_SHADER_VARIANTS)
         # name|source|stage|define;define;...
         string(REPLACE "|" ";" fields "${variant}")
         list(GET fields 0 v_name)
@@ -150,7 +150,7 @@ function(jkx_add_shaders TARGET_NAME)
         add_custom_command(
             OUTPUT  "${spv}"
             COMMAND "${GLSLC_EXECUTABLE}"
-                    "--target-env=${JKX_SHADER_TARGET_ENV}"
+                    "--target-env=${DF3_SHADER_TARGET_ENV}"
                     "-fshader-stage=${stage_arg}"
                     -I "${GLSL_DIR}"
                     -O
@@ -171,10 +171,10 @@ function(jkx_add_shaders TARGET_NAME)
         COMMAND "${Python3_EXECUTABLE}" "${SHADERGEN}"
                 --manifest "${MANIFEST}" pack --spv-dir "${SPV_DIR}" --out "${PAK_FILE}"
         DEPENDS ${SPV_OUTPUTS} "${SHADERGEN}" "${MANIFEST}"
-        COMMENT "Packing ${JKX_SHADER_COUNT} SPIR-V module(s) into shaders.pak"
+        COMMENT "Packing ${DF3_SHADER_COUNT} SPIR-V module(s) into shaders.pak"
         VERBATIM)
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS "${PAK_FILE}")
 
-    message(STATUS "Shaders: ${JKX_SHADER_COUNT} variant(s) via ${GLSLC_EXECUTABLE}")
+    message(STATUS "Shaders: ${DF3_SHADER_COUNT} variant(s) via ${GLSLC_EXECUTABLE}")
 endfunction()

@@ -540,11 +540,11 @@ A located file is only valid until the search paths change. fs_locateGeneration
 counts those, FS_FetchLocated refuses a location from an older one, and the
 per-thread zip handles are closed when a thread notices the count has moved.
 */
-#include "../../shared/qcommon/jkx_file_loc.h"
+#include "../../shared/qcommon/df3_file_loc.h"
 
 qboolean	FS_LocateSupported( void );
-qboolean	FS_LocateFile( const char *qpath, jkxFileLoc_t *loc );
-int			FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len );
+qboolean	FS_LocateFile( const char *qpath, df3FileLoc_t *loc );
+int			FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len );
 void		FS_FetchThreadRelease( void );
 
 // Where the time in a file read goes - LOAD-01. Measured: 2810 of the 3542 ms

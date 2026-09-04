@@ -29,7 +29,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../code/qcommon/jkx_roq_check.h"
+#include "../code/qcommon/df3_roq_check.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -76,24 +76,24 @@ int main( void )
 
 	/* ---- the frame size, and the eight bytes ---- */
 	{
-		CHECK( JKX_RoqFrameFits( 0, FILE_BYTES ), "a hang chunk of no payload was refused" );
-		CHECK( JKX_RoqFrameFits( 65528, FILE_BYTES ), "65528 + 8 is exactly the buffer and was refused" );
-		CHECK( !JKX_RoqFrameFits( 65529, FILE_BYTES ), "65529 + 8 is one past the buffer and was accepted" );
+		CHECK( DF3_RoqFrameFits( 0, FILE_BYTES ), "a hang chunk of no payload was refused" );
+		CHECK( DF3_RoqFrameFits( 65528, FILE_BYTES ), "65528 + 8 is exactly the buffer and was refused" );
+		CHECK( !DF3_RoqFrameFits( 65529, FILE_BYTES ), "65529 + 8 is one past the buffer and was accepted" );
 
 		/* THE MEASURED ONE. The shipped guard is `> 65536`, so this passed it. */
-		CHECK( !JKX_RoqFrameFits( 65536, FILE_BYTES ), "the measured WRITE of size 65544 was accepted" );
+		CHECK( !DF3_RoqFrameFits( 65536, FILE_BYTES ), "the measured WRITE of size 65544 was accepted" );
 
 		/* Every size across the boundary, and the boundary is where the read is. */
 		for ( unsigned n = 0; n <= 70000; n++ ) {
-			int fits = JKX_RoqFrameFits( n, FILE_BYTES );
+			int fits = DF3_RoqFrameFits( n, FILE_BYTES );
 			CHECK( fits == ( (unsigned long long)n + 8ULL <= FILE_BYTES ),
 				"frame size %u answered %i", n, fits );
 		}
 
 		/* and the far end, where the shipped multiply would have wrapped */
-		CHECK( !JKX_RoqFrameFits( 0xffffffu, FILE_BYTES ), "sixteen megabytes was accepted" );
-		CHECK( !JKX_RoqFrameFits( 0xfffffffeu, FILE_BYTES ), "four thousand million was accepted" );
-		CHECK( !JKX_RoqFrameFits( 0xffffffffu, FILE_BYTES ), "0xffffffff + 8 wrapped and was accepted" );
+		CHECK( !DF3_RoqFrameFits( 0xffffffu, FILE_BYTES ), "sixteen megabytes was accepted" );
+		CHECK( !DF3_RoqFrameFits( 0xfffffffeu, FILE_BYTES ), "four thousand million was accepted" );
+		CHECK( !DF3_RoqFrameFits( 0xffffffffu, FILE_BYTES ), "0xffffffff + 8 wrapped and was accepted" );
 	}
 
 	/* ---- the videos that have to keep playing ---- */
@@ -108,22 +108,22 @@ int main( void )
 		};
 
 		for ( unsigned i = 0; i < sizeof( kReal ) / sizeof( kReal[0] ); i++ ) {
-			CHECK( JKX_RoqQuadFits( kReal[i].x, kReal[i].y, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+			CHECK( DF3_RoqQuadFits( kReal[i].x, kReal[i].y, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 				"%ux%u (%s) was refused", kReal[i].x, kReal[i].y, kReal[i].what );
 		}
 	}
 
 	/* ---- the two measured overruns ---- */
 	{
-		CHECK( !JKX_RoqQuadFits( 1024, 1024, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( !DF3_RoqQuadFits( 1024, 1024, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"1024x1024 - the measured READ of size 4194304 - was accepted" );
-		CHECK( !JKX_RoqQuadFits( 65535, 65535, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( !DF3_RoqQuadFits( 65535, 65535, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"65535x65535 - seventeen gigabytes - was accepted" );
-		CHECK( !JKX_RoqQuadFits( 0, 0, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( !DF3_RoqQuadFits( 0, 0, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"a frame of no size was accepted" );
-		CHECK( !JKX_RoqQuadFits( 512, 0, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( !DF3_RoqQuadFits( 512, 0, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"a frame of no height was accepted" );
-		CHECK( !JKX_RoqQuadFits( 0, 512, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( !DF3_RoqQuadFits( 0, 512, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"a frame of no width was accepted" );
 
 		/* And the cell count at 1024x1024 is the number that was written past
@@ -146,7 +146,7 @@ int main( void )
 
 		for ( unsigned x = 16; x <= 2048; x += 16 ) {
 			for ( unsigned y = 16; y <= 2048; y += 16 ) {
-				int					fits = JKX_RoqQuadFits( x, y, SPP, LINBUF_BYTES, QSTATUS_SLOTS );
+				int					fits = DF3_RoqQuadFits( x, y, SPP, LINBUF_BYTES, QSTATUS_SLOTS );
 				unsigned long long	delta = ScreenDelta( x, y, SPP );
 				int					want = ( delta * 2ULL <= LINBUF_BYTES )
 										&& ( QuadCells( x, y ) <= QSTATUS_SLOTS );
@@ -162,9 +162,9 @@ int main( void )
 		/* The exact edge, one pixel at a time. With the engine's numbers linbuf
 		   is the one that runs out first: 4 bytes a sample, twice over, in
 		   512*512*4*2 - so 512x512 fits exactly and 512x528 does not. */
-		CHECK( JKX_RoqQuadFits( 512, 512, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( DF3_RoqQuadFits( 512, 512, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"512x512 is exactly the buffer and was refused" );
-		CHECK( !JKX_RoqQuadFits( 528, 512, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
+		CHECK( !DF3_RoqQuadFits( 528, 512, SPP, LINBUF_BYTES, QSTATUS_SLOTS ),
 			"528x512 is past the buffer and was accepted" );
 		CHECK( ScreenDelta( 512, 512, SPP ) * 2ULL == LINBUF_BYTES,
 			"512x512 is not exactly linbuf: %llu of %llu",
@@ -174,7 +174,7 @@ int main( void )
 	/* ---- THE CELL BOUND, ASKED SOMEWHERE IT CAN ANSWER ----
 
 	With the engine's own numbers linbuf always runs out first, so the cell
-	bound in JKX_RoqQuadFits could not be seen to fail at all - which makes it
+	bound in DF3_RoqQuadFits could not be seen to fail at all - which makes it
 	not a check. It is asked here against a smaller qStatus, where it is the
 	one that bites, AND at the size where the sixty-four end-of-quad markers
 	are the whole difference:
@@ -192,14 +192,14 @@ int main( void )
 		CHECK( QuadCells( 400, 131 ) == 4157, "400x131 is %llu cells", QuadCells( 400, 131 ) );
 		CHECK( QuadCells( 400, 131 ) - 64ULL == 4093, "400x131 without the markers is %llu",
 			QuadCells( 400, 131 ) - 64ULL );
-		CHECK( !JKX_RoqQuadFits( 400, 131, SPP, bigLinbuf, smallSlots ),
+		CHECK( !DF3_RoqQuadFits( 400, 131, SPP, bigLinbuf, smallSlots ),
 			"400x131 fits 4096 slots only if the markers are forgotten" );
-		CHECK( JKX_RoqQuadFits( 384, 128, SPP, bigLinbuf, smallSlots ),
+		CHECK( DF3_RoqQuadFits( 384, 128, SPP, bigLinbuf, smallSlots ),
 			"384x128 is 3904 cells and was refused" );
 
 		for ( unsigned x = 16; x <= 1024; x += 16 ) {
 			for ( unsigned y = 16; y <= 1024; y += 16 ) {
-				int fits = JKX_RoqQuadFits( x, y, SPP, bigLinbuf, smallSlots );
+				int fits = DF3_RoqQuadFits( x, y, SPP, bigLinbuf, smallSlots );
 				CHECK( fits == ( QuadCells( x, y ) <= smallSlots ),
 					"%ux%u against 4096 slots answered %i", x, y, fits );
 			}
@@ -212,7 +212,7 @@ int main( void )
 
 		for ( unsigned x = 16; x <= 2048; x += 16 ) {
 			for ( unsigned y = 16; y <= 2048; y += 16 ) {
-				int					fits = JKX_RoqQuadFits( x, y, 1ULL, LINBUF_BYTES, QSTATUS_SLOTS );
+				int					fits = DF3_RoqQuadFits( x, y, 1ULL, LINBUF_BYTES, QSTATUS_SLOTS );
 				int					want = ( ScreenDelta( x, y, 1ULL ) * 2ULL <= LINBUF_BYTES )
 										&& ( QuadCells( x, y ) <= QSTATUS_SLOTS );
 				CHECK( fits == want, "%ux%u at one sample answered %i", x, y, fits );

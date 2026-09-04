@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -47,7 +47,7 @@ Foundation.
 
 #include "tr_common.h"
 
-#include "jkx_decode_sink.h"
+#include "df3_decode_sink.h"
 
 #include <stdlib.h>
 #include <stdarg.h>
@@ -64,7 +64,7 @@ static std::atomic<int>			tr_pixelBlocks( 0 );
 // without the caller having to remember how big it was. Sixteen bytes rather
 // than eight so that the pixels stay sixteen-aligned, which the resamplers and
 // anything the compiler vectorises would rather have.
-#define	JKX_PIXEL_PREFIX	16
+#define	DF3_PIXEL_PREFIX	16
 
 void *R_ImageAllocPixels( size_t bytes )
 {
@@ -74,7 +74,7 @@ void *R_ImageAllocPixels( size_t bytes )
 		return NULL;
 	}
 
-	block = (byte *)malloc( bytes + JKX_PIXEL_PREFIX );
+	block = (byte *)malloc( bytes + DF3_PIXEL_PREFIX );
 	if ( block == NULL ) {
 		return NULL;
 	}
@@ -84,7 +84,7 @@ void *R_ImageAllocPixels( size_t bytes )
 	tr_pixelBytes += (long long)bytes;
 	tr_pixelBlocks += 1;
 
-	return block + JKX_PIXEL_PREFIX;
+	return block + DF3_PIXEL_PREFIX;
 }
 
 void R_ImageFreePixels( void *p )
@@ -95,7 +95,7 @@ void R_ImageFreePixels( void *p )
 		return;
 	}
 
-	block = (byte *)p - JKX_PIXEL_PREFIX;
+	block = (byte *)p - DF3_PIXEL_PREFIX;
 
 	tr_pixelBytes -= *(long long *)block;
 	tr_pixelBlocks -= 1;
@@ -130,16 +130,16 @@ be lost. A message that does not fit is dropped and the sink says so once - a
 diagnostic that silently truncates is worse than one that admits it ran out of
 room.
 */
-static thread_local jkxDecodeSink_t	tr_sink;
+static thread_local df3DecodeSink_t	tr_sink;
 
 void R_ImageDecodeSinkBegin( char *buf, int size )
 {
-	JKX_SinkBegin( &tr_sink, buf, size );
+	DF3_SinkBegin( &tr_sink, buf, size );
 }
 
 void R_ImageDecodeSinkEnd( void )
 {
-	const int	dropped = JKX_SinkDropped( &tr_sink );
+	const int	dropped = DF3_SinkDropped( &tr_sink );
 
 	// Said once, in the buffer itself, so that it arrives with the messages it
 	// is about rather than on its own at some later moment. If even this does
@@ -148,7 +148,7 @@ void R_ImageDecodeSinkEnd( void )
 		char	note[64];
 
 		Com_sprintf( note, sizeof( note ), "(%i decoder message(s) did not fit)\n", dropped );
-		JKX_SinkAdd( &tr_sink, PRINT_ALL, note );
+		DF3_SinkAdd( &tr_sink, PRINT_ALL, note );
 	}
 
 	tr_sink.buf = NULL;
@@ -171,17 +171,17 @@ void QDECL R_ImageDecodePrintf( int level, const char *fmt, ... )
 		return;
 	}
 
-	JKX_SinkAdd( &tr_sink, level, text );
+	DF3_SinkAdd( &tr_sink, level, text );
 }
 
 void R_ImageDecodeSinkReplay( const char *buf )
 {
 	const char	*next;
 	int			level = PRINT_ALL;
-	const char	*text = JKX_SinkFirst( buf, &level, &next );
+	const char	*text = DF3_SinkFirst( buf, &level, &next );
 
 	while ( text != NULL ) {
 		CL_RefPrintf( level, "%s", text );
-		text = JKX_SinkFirst( next, &level, &next );
+		text = DF3_SinkFirst( next, &level, &next );
 	}
 }

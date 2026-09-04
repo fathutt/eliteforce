@@ -96,9 +96,9 @@ static VkShaderModule vk_shader_module( const char *name )
 
 static void vk_bind_generated_shaders( void )
 {
-#define JKX_SHADER_SLOT( slot, name ) slot = vk_shader_module( name );
+#define DF3_SHADER_SLOT( slot, name ) slot = vk_shader_module( name );
 #include "shader_slots.inl"
-#undef JKX_SHADER_SLOT
+#undef DF3_SHADER_SLOT
 }
 
 void vk_create_shader_modules( void )

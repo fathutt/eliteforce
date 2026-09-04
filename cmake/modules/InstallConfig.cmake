@@ -24,12 +24,12 @@
 # BESIDE ITSELF, because a copy of the engine inside a retail folder is what a
 # mod is. Split across two trees it can only ever find one of them.
 #
-# The names do not collide: one jkx engine, and jagamex86_64 beside
+# The names do not collide: one df3 engine, and jagamex86_64 beside
 # jogamex86_64. What the two games do not share is the retail assets, and those
 # are not in this package - the engine is pointed at them by fs_basepath, which
 # is exactly what the launcher sets.
-set(JAInstallDir "JKX")
-set(JOInstallDir "JKX")
+set(JAInstallDir "DF3")
+set(JOInstallDir "DF3")
 
 # Install components.
 #
@@ -68,8 +68,8 @@ cpack_add_component_group(JK2SP
 	DESCRIPTION "Jedi Outcast single player game")
 
 if(WIN32)
-	set(CPACK_NSIS_DISPLAY_NAME "JKX")
-	set(CPACK_NSIS_PACKAGE_NAME "JKX")
+	set(CPACK_NSIS_DISPLAY_NAME "DF3")
+	set(CPACK_NSIS_PACKAGE_NAME "DF3")
 	set(CPACK_NSIS_MUI_ICON "${SharedDir}/icons/icon.ico")
 	set(CPACK_NSIS_MUI_UNIICON "${SharedDir}/icons/icon.ico")
 
@@ -112,11 +112,11 @@ endif()
 set(CPACK_PACKAGE_VERSION_MAJOR "1")
 set(CPACK_PACKAGE_VERSION_MINOR "0")
 set(CPACK_PACKAGE_VERSION_PATCH "0")
-set(CPACK_PACKAGE_FILE_NAME "JKX-${CMAKE_SYSTEM_NAME}-${Architecture}")
+set(CPACK_PACKAGE_FILE_NAME "DF3-${CMAKE_SYSTEM_NAME}-${Architecture}")
 
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Jedi Knight II and Jedi Academy, modernised")
-set(CPACK_PACKAGE_VENDOR "JKX contributors")
-set(CPACK_PACKAGE_INSTALL_DIRECTORY "JKX")
+set(CPACK_PACKAGE_VENDOR "DF3 contributors")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "DF3")
 set(CPACK_RESOURCE_FILE_README "${CMAKE_SOURCE_DIR}/README.md")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE.txt")
 set(CPACK_PACKAGE_DIRECTORY ${PACKAGE_DIR})

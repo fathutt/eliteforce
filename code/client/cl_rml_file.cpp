@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -22,23 +22,23 @@ Foundation.
 // documents are kilobytes, the engine's own reader already works that way, and
 // a partial read of an RML file is not a thing anybody wants to debug.
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
 #endif
 
 #include "client.h"
 #include "cl_rml.h"
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 
 // One open file: the bytes, and how far through them the reader is. The engine
 // hands back a buffer rather than a stream, so seeking is arithmetic.
-struct JkxRmlFile {
+struct Df3RmlFile {
 	Rml::String	data;
 	size_t		pos = 0;
 };
 
-class JkxRmlFileInterface : public Rml::FileInterface
+class Df3RmlFileInterface : public Rml::FileInterface
 {
 public:
 	Rml::FileHandle Open( const Rml::String &path ) override
@@ -50,7 +50,7 @@ public:
 			return (Rml::FileHandle)0;
 		}
 
-		JkxRmlFile *file = new JkxRmlFile;
+		Df3RmlFile *file = new Df3RmlFile;
 		file->data.assign( (const char *)buffer, (size_t)length );
 		FS_FreeFile( buffer );
 
@@ -59,12 +59,12 @@ public:
 
 	void Close( Rml::FileHandle handle ) override
 	{
-		delete (JkxRmlFile *)handle;
+		delete (Df3RmlFile *)handle;
 	}
 
 	size_t Read( void *buffer, size_t size, Rml::FileHandle handle ) override
 	{
-		JkxRmlFile *file = (JkxRmlFile *)handle;
+		Df3RmlFile *file = (Df3RmlFile *)handle;
 
 		if ( !file ) {
 			return 0;
@@ -82,7 +82,7 @@ public:
 
 	bool Seek( Rml::FileHandle handle, long offset, int origin ) override
 	{
-		JkxRmlFile *file = (JkxRmlFile *)handle;
+		Df3RmlFile *file = (Df3RmlFile *)handle;
 
 		if ( !file ) {
 			return false;
@@ -111,22 +111,22 @@ public:
 
 	size_t Tell( Rml::FileHandle handle ) override
 	{
-		const JkxRmlFile *file = (const JkxRmlFile *)handle;
+		const Df3RmlFile *file = (const Df3RmlFile *)handle;
 		return file ? file->pos : 0;
 	}
 
 	size_t Length( Rml::FileHandle handle ) override
 	{
-		const JkxRmlFile *file = (const JkxRmlFile *)handle;
+		const Df3RmlFile *file = (const Df3RmlFile *)handle;
 		return file ? file->data.size() : 0;
 	}
 };
 
-static JkxRmlFileInterface rml_files;
+static Df3RmlFileInterface rml_files;
 
 Rml::FileInterface *CL_RmlFileInterface( void )
 {
 	return &rml_files;
 }
 
-#endif // JKX_RMLUI
+#endif // DF3_RMLUI

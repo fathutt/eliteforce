@@ -235,7 +235,7 @@ void main()
 	//
 	// The material can still say so outright, and that is not redundant: retail
 	// marks textures/yavin/waterfall with no water contents at all, so it takes
-	// jkxLiquid to be a liquid in the first place.
+	// df3Liquid to be a liquid in the first place.
 	bool isFall = ( u_global.liquidCaustic.z > 0.5 ) || ( abs( N.z ) < 0.5 );
 
 	vec3 up = N;

@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 
 #include "ghoul2/G2.h"
 #include "ghoul2/g2_local.h"
@@ -637,8 +637,8 @@ void RE_RenderWorldEffects( void );
 void RE_RenderAutoMap( void );
 void RE_RenderScene( const refdef_t *fd ) {
 	// The whole front end for one view: what is in the scene, where it is, and
-	// which of it is worth drawing. See ../qcommon/jkx_profile.h.
-	JKX_PROFILE_SCOPE( JP_SCENE );
+	// which of it is worth drawing. See ../qcommon/df3_profile.h.
+	DF3_PROFILE_SCOPE( JP_SCENE );
 
 	renderCommand_t	lastRenderCommand;
 	viewParms_t		parms;

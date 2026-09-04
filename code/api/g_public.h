@@ -209,7 +209,7 @@ typedef struct {
 
 	// Savegame handling
 	//
-	jkx::ISavedGame* saved_game;
+	df3::ISavedGame* saved_game;
 
 	// add commands to the console as if they were typed in
 	// for map changing, etc

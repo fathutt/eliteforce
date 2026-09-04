@@ -1,7 +1,7 @@
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX console</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 console</title>
 	<style>
 		body
 		{
@@ -235,7 +235,7 @@
 	</div>
 
 	<div id="panel">
-		<div id="title">JKX</div>
+		<div id="title">DF3</div>
 		<div class="row"><span class="name">fps </span><span class="value" id="fps">0</span></div>
 
 		<!-- One tab per heading in cl_options.cpp, built by the client. -->

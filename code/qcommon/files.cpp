@@ -2545,11 +2545,11 @@ static void FS_ProfileSeen( const char *qpath, long len )
 	// than counted wrongly.
 }
 
-extern "C" long long	jkx_unzDiskNs;
-extern "C" long long	jkx_unzInflateNs;
-extern "C" long long	jkx_unzCrcNs;
-extern "C" long long	jkx_unzCrcBytes;
-extern "C" void			jkx_unz_profile_reset( void );
+extern "C" long long	df3_unzDiskNs;
+extern "C" long long	df3_unzInflateNs;
+extern "C" long long	df3_unzCrcNs;
+extern "C" long long	df3_unzCrcBytes;
+extern "C" void			df3_unz_profile_reset( void );
 
 void FS_ReadProfileReport( void )
 {
@@ -2583,11 +2583,11 @@ void FS_ReadProfileReport( void )
 		}
 	}
 	Com_Printf( "  %-10s %5i ms disk, %i ms inflate, %i ms crc32 over %i.%01i MB\n", "in the pack",
-		(int)( jkx_unzDiskNs / 1000000 ),
-		(int)( jkx_unzInflateNs / 1000000 ),
-		(int)( jkx_unzCrcNs / 1000000 ),
-		(int)( jkx_unzCrcBytes / 1048576 ),
-		(int)( ( ( jkx_unzCrcBytes % 1048576 ) * 10 ) / 1048576 ) );
+		(int)( df3_unzDiskNs / 1000000 ),
+		(int)( df3_unzInflateNs / 1000000 ),
+		(int)( df3_unzCrcNs / 1000000 ),
+		(int)( df3_unzCrcBytes / 1048576 ),
+		(int)( ( ( df3_unzCrcBytes % 1048576 ) * 10 ) / 1048576 ) );
 	Com_Printf( "  %-10s %5i ms over %i.%01i MB in packs, %i ms over %i.%01i MB loose\n", "of which",
 		(int)( fs_profReadPackNs / 1000000 ),
 		(int)( fs_profReadPackBytes / 1048576 ),
@@ -2679,7 +2679,7 @@ void FS_ReadProfileReport( void )
 	Com_Memset( fs_profRepeatSize, 0, sizeof( fs_profRepeatSize ) );
 	fs_profRepeats = 0;
 	fs_profRepeatBytes = 0;
-	jkx_unz_profile_reset();
+	df3_unz_profile_reset();
 	fs_profReadNs = 0;
 	fs_profReadPackNs = 0;
 	fs_profReadLooseNs = 0;
@@ -2729,7 +2729,7 @@ qboolean FS_LocateSupported( void )
 	return qtrue;
 }
 
-qboolean FS_LocateFile( const char *qpath, jkxFileLoc_t *loc )
+qboolean FS_LocateFile( const char *qpath, df3FileLoc_t *loc )
 {
 	searchpath_t	*search;
 	long			hash;
@@ -2875,7 +2875,7 @@ static unzFile FS_FetchZipFor( const pack_t *pack, int generation )
 	return fs_fetchZips[spare].handle;
 }
 
-int FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len )
+int FS_FetchLocated( const df3FileLoc_t *loc, void *dst, int len )
 {
 	if ( !loc || !dst || len <= 0 ) {
 		return -1;
@@ -4349,7 +4349,7 @@ void FS_InitFilesystem( void ) {
 ================
 FS_MigrateLegacyConfig
 
-The settings file used to be called jkx_jo.cfg or jkx_ja.cfg and is called
+The settings file used to be called df3_jo.cfg or df3_ja.cfg and is called
 config.cfg now - CFG-01. The name became redundant when the two games stopped
 sharing a home directory, but a rename with no migration is a player losing
 every setting and every key binding at once, silently, and finding a file with

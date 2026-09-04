@@ -28,7 +28,7 @@ env:
   # clones for itself, and any one of those clones can fail on its own; a 502
   # from a proxy once took out a sanitizer configure and, with it, the lane that
   # runs against the binary that configure would have produced.
-  JKX_DEPS_DIR: "${{ github.workspace }}/.deps"
+  DF3_DEPS_DIR: "${{ github.workspace }}/.deps"
 
 jobs:
   # ---------------------------------------------------------------------------
@@ -104,14 +104,14 @@ jobs:
       - name: A comment after a continuation is a check that never runs
         run: python3 tools/ci/check_shell_dead_continuation.py
 
-      # jkx_sun.cfg asked for a camera position before the client existed, the
+      # df3_sun.cfg asked for a camera position before the client existed, the
       # engine said "Unknown command", and the lane was green for weeks because
       # the position it asked for happened to be the spawn point. Both shapes of
       # that defect are readable off the tree.
       - name: Every console name the bench issues is answered by something
         run: python3 tools/ci/check_console_vocab.py .
 
-      # jkx_minlight_lit was called the control of its lane by its own comment
+      # df3_minlight_lit was called the control of its lane by its own comment
       # and no line in the file ever opened it. A picture nothing opens cannot
       # disagree with anything.
       - name: Every frame the bench takes is read, or written down as not read
@@ -225,7 +225,7 @@ jobs:
           # Every Vulkan shader in this engine is compiled at build time and
           # none at run time, so the pak is not an optimisation - it is the
           # renderer. The Linux jobs get glslc from apt; this job had nothing,
-          # JKX_BUILD_SHADERS turned itself off, and the folder assemble.py
+          # DF3_BUILD_SHADERS turned itself off, and the folder assemble.py
           # produced was refused for exactly that reason. It said so in one
           # line and the job had been red since the rule was added.
           #
@@ -291,7 +291,7 @@ jobs:
           -DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake
           -DVCPKG_TARGET_TRIPLET=x64-windows' || '-G Ninja' }}
           -DCMAKE_BUILD_TYPE=${{ matrix.config }}
-          -DJKX_WARNINGS_AS_ERRORS=OFF
+          -DDF3_WARNINGS_AS_ERRORS=OFF
           -DBuildRdVulkan=ON
 
       # --config is what a multi-config generator reads; single-config ones
@@ -394,7 +394,7 @@ jobs:
           ./pak_test
       - name: sound codec
         run: |
-          c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DJKX_ENGINE \
+          c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \
               -I code -I code/client -I shared -I third_party \
               -o snd_codec_test tests/snd_codec_test.cpp code/client/snd_codec.cpp \
                  third_party/stb/stb_vorbis.c
@@ -404,11 +404,11 @@ jobs:
         run: |
           c++ -O1 -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
               -o install_find_test tests/install_find_test.cpp \
-                 code/launcher/jkx_install_find.cpp
+                 code/launcher/df3_install_find.cpp
           ./install_find_test
           c++ -O1 -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
               -o install_scan_test tests/install_scan_test.cpp \
-                 code/launcher/jkx_install_scan.cpp
+                 code/launcher/df3_install_scan.cpp
           ./install_scan_test
 
       # The sun's shadow volume. Under the sanitizers because it is float
@@ -537,7 +537,7 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
               -fno-sanitize-recover=all \
-              -o campaign_test tests/campaign_test.cpp code/qcommon/jkx_campaign.cpp
+              -o campaign_test tests/campaign_test.cpp code/qcommon/df3_campaign.cpp
           ./campaign_test
       # The verification tool cannot be tested end to end without a GPU and the
       # retail game, but its Steam detection and console parsing can, and both
@@ -590,7 +590,7 @@ jobs:
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
             -fsanitize=address,undefined -fno-sanitize-recover=all \
             -o launcher_args_test tests/launcher_args_test.cpp \
-            code/launcher/jkx_launcher_args.cpp
+            code/launcher/df3_launcher_args.cpp
           ./launcher_args_test
       - name: model normal welding
         run: |
@@ -703,8 +703,8 @@ jobs:
           -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           -DCMAKE_BUILD_TYPE=Debug
           -DBuildRdVulkan=ON
-          -DJKX_ENABLE_ASAN=ON
-          -DJKX_ENABLE_UBSAN=ON
+          -DDF3_ENABLE_ASAN=ON
+          -DDF3_ENABLE_UBSAN=ON
       - name: Build
         run: cmake --build build-san --parallel
 
@@ -775,7 +775,7 @@ jobs:
           cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBuildRdVulkan=ON
-          cmake --build build --target jkx.x86_64 jagamex86_64 \
+          cmake --build build --target df3.x86_64 jagamex86_64 \
             jogamex86_64 rdsp-vulkan_x86_64 manifest --parallel
 
       # What this build produced under base/, and one command that turns the
@@ -790,7 +790,7 @@ jobs:
           python3 tools/package/manifest.py --check build/base
           python3 tools/package/assemble.py --build build --out dist --quiet
           python3 tools/package/manifest.py --check dist/base
-          test -f dist/jkx.x86_64
+          test -f dist/df3.x86_64
 
           # UNDER base/, which is where the engine looks for them and where
           # assemble.py has put them since the day the layout was settled. This
@@ -803,7 +803,7 @@ jobs:
       # validation layer have anything to say about how it does it.
       #
       # Every smoke step from here down runs under the layer. Until today only
-      # this one did: JKX_SMOKE_NO_VALIDATION sat in eight of the nine, put
+      # this one did: DF3_SMOKE_NO_VALIDATION sat in eight of the nine, put
       # there by copying rather than by a reason, and the layer had meanwhile
       # named the two worst crashes of the last two days in one line each. All
       # of them were surveyed with it on before the flag came out and every one
@@ -812,7 +812,7 @@ jobs:
       # and only because the sanitizers and the layer are both slow.
       - name: The engine draws on the Vulkan renderer
         run: |
-          JKX_SMOKE_KEEP_SHOT="$PWD/jkx_smoke.tga" \
+          DF3_SMOKE_KEEP_SHOT="$PWD/df3_smoke.tga" \
             bash tools/verify/smoke_headless.sh build
 
       # The frame the run ended on, so a change of appearance can be looked at
@@ -822,21 +822,21 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: smoke-frame
-          path: jkx_smoke.tga
+          path: df3_smoke.tga
           if-no-files-found: ignore
 
       # The other texture upload path.
       #
       # This was a build option, and a build option that removes code selects a
-      # branch nobody compiles: JKX_NO_UPLOAD_QUEUE was dead on arrival, naming
+      # branch nobody compiles: DF3_NO_UPLOAD_QUEUE was dead on arrival, naming
       # struct members renamed years earlier and functions that no longer
       # existed. It is r_uploadQueue now, so the branch can be RUN rather than
       # only built - and the lane requires the log line that says which path it
       # took, because otherwise it would pass with the queue still on.
       - name: The same frames, without the upload queue
         env:
-          JKX_SMOKE_NO_UPLOAD_QUEUE: '1'
-          JKX_SMOKE_DISPLAY: ':94'
+          DF3_SMOKE_NO_UPLOAD_QUEUE: '1'
+          DF3_SMOKE_DISPLAY: ':94'
         run: bash tools/verify/smoke_headless.sh build
 
       # The hand-built light beams retail maps carry as geometry. The lane
@@ -846,8 +846,8 @@ jobs:
       # r_fakeLightVolumes dropped it and nothing else.
       - name: A hand-built light beam, recognised and dropped
         env:
-          JKX_SMOKE_LIGHTVOLUME: '1'
-          JKX_SMOKE_DISPLAY: ':93'
+          DF3_SMOKE_LIGHTVOLUME: '1'
+          DF3_SMOKE_DISPLAY: ':93'
         run: bash tools/verify/smoke_headless.sh build
 
       # The tone curve. The first thing this lane checks is the FIXTURE - that
@@ -855,8 +855,8 @@ jobs:
       # with nothing above white would pass every other check by doing nothing.
       - name: The tone curve between the scene and the interface
         env:
-          JKX_SMOKE_TONEMAP: '1'
-          JKX_SMOKE_DISPLAY: ':92'
+          DF3_SMOKE_TONEMAP: '1'
+          DF3_SMOKE_DISPLAY: ':92'
         run: bash tools/verify/smoke_headless.sh build
 
       # The shadow map. Two frames a cvar apart, and the cvar is whether the map
@@ -866,8 +866,8 @@ jobs:
       # bench's only dynamic light.
       - name: The shadow map, filled from a dynamic light
         env:
-          JKX_SMOKE_SHADOWMAP: '1'
-          JKX_SMOKE_DISPLAY: ':91'
+          DF3_SMOKE_SHADOWMAP: '1'
+          DF3_SMOKE_DISPLAY: ':91'
         run: bash tools/verify/smoke_headless.sh build
 
       # The other game: the same binary with com_game set, against
@@ -876,8 +876,8 @@ jobs:
       # that corrupted the heap on every JK2 shutdown.
       - name: The same frames, as Jedi Outcast
         env:
-          JKX_SMOKE_GAME: jo
-          JKX_SMOKE_DISPLAY: ':96'
+          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_DISPLAY: ':96'
         run: bash tools/verify/smoke_headless.sh build
 
       # The player walks and jumps. Until the fixture had a floor - one brush
@@ -888,9 +888,9 @@ jobs:
       # tools/ci/local.sh for why the height itself is not.
       - name: The player moves
         env:
-          JKX_SMOKE_MOVE: '1'
-          JKX_SMOKE_PLAIN: '1'
-          JKX_SMOKE_DISPLAY: ':87'
+          DF3_SMOKE_MOVE: '1'
+          DF3_SMOKE_PLAIN: '1'
+          DF3_SMOKE_DISPLAY: ':87'
         run: bash tools/verify/smoke_headless.sh build
 
       # A character wearing a skin that does not exist.
@@ -904,8 +904,8 @@ jobs:
       # for the same thing - off by one for everything after it.
       - name: A skin that will not register
         env:
-          JKX_SMOKE_SKINFALL: '1'
-          JKX_SMOKE_DISPLAY: ':88'
+          DF3_SMOKE_SKINFALL: '1'
+          DF3_SMOKE_DISPLAY: ':88'
         run: bash tools/verify/smoke_headless.sh build
 
       # The world lit by a lightmap page instead of by white vertices. Until
@@ -917,8 +917,8 @@ jobs:
       # becomes a number rather than an impression.
       - name: A map lit by its lightmap
         env:
-          JKX_SMOKE_LIGHTMAP: '1'
-          JKX_SMOKE_DISPLAY: ':92'
+          DF3_SMOKE_LIGHTMAP: '1'
+          DF3_SMOKE_DISPLAY: ':92'
         run: bash tools/verify/smoke_headless.sh build
 
       # The other half of that fork, and the half every modern map takes: an
@@ -928,9 +928,9 @@ jobs:
       # engine segfaulted on it during load.
       - name: The world lit by an external HDR lightmap
         env:
-          JKX_SMOKE_HDRLIGHTMAP: '1'
-          JKX_SMOKE_DISPLAY: ':94'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_HDRLIGHTMAP: '1'
+          DF3_SMOKE_DISPLAY: ':94'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # A console command that reaches the game rather than the engine. Every
@@ -940,8 +940,8 @@ jobs:
       # that it never arrived.
       - name: A console command reaching the game
         env:
-          JKX_SMOKE_GAMECMD: '1'
-          JKX_SMOKE_DISPLAY: ':95'
+          DF3_SMOKE_GAMECMD: '1'
+          DF3_SMOKE_DISPLAY: ':95'
         run: bash tools/verify/smoke_headless.sh build
 
       # The player's blob shadow asks for a material and gets one. Without the
@@ -949,8 +949,8 @@ jobs:
       # polygons a run and has done since it was written.
       - name: No polygon reaches the renderer without a material
         env:
-          JKX_SMOKE_SHADOW: '1'
-          JKX_SMOKE_DISPLAY: ':97'
+          DF3_SMOKE_SHADOW: '1'
+          DF3_SMOKE_DISPLAY: ':97'
         run: bash tools/verify/smoke_headless.sh build
 
       # An entity type the renderer has no surface for must not end the level.
@@ -959,8 +959,8 @@ jobs:
       # Galak Mech in JK2.
       - name: An unimplemented entity type does not drop the level
         env:
-          JKX_SMOKE_CLOUD: '1'
-          JKX_SMOKE_DISPLAY: ':99'
+          DF3_SMOKE_CLOUD: '1'
+          DF3_SMOKE_DISPLAY: ':99'
         run: bash tools/verify/smoke_headless.sh build
 
       # A model the map owns. Everything else this bench draws is put on
@@ -972,16 +972,16 @@ jobs:
       # furnished when it appears and one where the furniture arrives late.
       - name: A model the map owns
         env:
-          JKX_SMOKE_MAPENT: '1'
-          JKX_SMOKE_DISPLAY: ':86'
+          DF3_SMOKE_MAPENT: '1'
+          DF3_SMOKE_DISPLAY: ':86'
         run: bash tools/verify/smoke_headless.sh build
 
       # A Ghoul2 model drawn by the menu system. Item_Model_Paint, its own
       # refdef and light, and the asset_model path had never executed here.
       - name: A model in a menu
         env:
-          JKX_SMOKE_MENUMODEL: '1'
-          JKX_SMOKE_DISPLAY: ':85'
+          DF3_SMOKE_MENUMODEL: '1'
+          DF3_SMOKE_DISPLAY: ':85'
         run: bash tools/verify/smoke_headless.sh build
 
       # The same model, lit rather than painted in a constant colour. The step
@@ -992,8 +992,8 @@ jobs:
       # which defect each possible value means.
       - name: A model in a menu, lit
         env:
-          JKX_SMOKE_MENULIGHT: '1'
-          JKX_SMOKE_DISPLAY: ':82'
+          DF3_SMOKE_MENULIGHT: '1'
+          DF3_SMOKE_DISPLAY: ':82'
         run: bash tools/verify/smoke_headless.sh build
 
       # The physically-based renderer actually drawing something. Until this
@@ -1002,8 +1002,8 @@ jobs:
       # code that binds set five never ran - and it was wrong in three ways.
       - name: A character with a normal map
         env:
-          JKX_SMOKE_PBRCHAR: '1'
-          JKX_SMOKE_DISPLAY: ':84'
+          DF3_SMOKE_PBRCHAR: '1'
+          DF3_SMOKE_DISPLAY: ':84'
         run: bash tools/verify/smoke_headless.sh build
 
       # Tearing the renderer down with a map loaded and building it again. This
@@ -1012,9 +1012,9 @@ jobs:
       # are fixed, and a restart is something a player does from the video menu.
       - name: The renderer torn down and rebuilt
         env:
-          JKX_SMOKE_VIDRESTART: '1'
-          JKX_SMOKE_DISPLAY: ':83'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_VIDRESTART: '1'
+          DF3_SMOKE_DISPLAY: ':83'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # The three rungs of the ladder that replaces vid_restart, one lane each.
@@ -1029,51 +1029,51 @@ jobs:
       # registration site.
       - name: Bloom switched on without a restart
         env:
-          JKX_SMOKE_BLOOM: '1'
-          JKX_SMOKE_DISPLAY: ':102'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_BLOOM: '1'
+          DF3_SMOKE_DISPLAY: ':102'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The scene attachments switched without a restart
         env:
-          JKX_SMOKE_SCENE: '1'
-          JKX_SMOKE_DISPLAY: ':103'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_SCENE: '1'
+          DF3_SMOKE_DISPLAY: ':103'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: Ambient occlusion, and an unoccluded surface reads one
         env:
-          JKX_SMOKE_AO: '1'
-          JKX_SMOKE_DISPLAY: ':104'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_AO: '1'
+          DF3_SMOKE_DISPLAY: ':104'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: Vsync changed without a restart
         env:
-          JKX_SMOKE_VSYNC: '1'
-          JKX_SMOKE_DISPLAY: ':90'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_VSYNC: '1'
+          DF3_SMOKE_DISPLAY: ':90'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The window resized without a restart
         env:
-          JKX_SMOKE_RESIZE: '1'
-          JKX_SMOKE_DISPLAY: ':91'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_RESIZE: '1'
+          DF3_SMOKE_DISPLAY: ':91'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The sample count changed without a restart
         env:
-          JKX_SMOKE_MSAA: '1'
-          JKX_SMOKE_DISPLAY: ':93'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_MSAA: '1'
+          DF3_SMOKE_DISPLAY: ':93'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: Dynamic glow changed without a restart
         env:
-          JKX_SMOKE_DGLOW: '1'
-          JKX_SMOKE_DISPLAY: ':75'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_DGLOW: '1'
+          DF3_SMOKE_DISPLAY: ':75'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # The TEXTURES rung: picmip changed at runtime re-uploads every
@@ -1081,9 +1081,9 @@ jobs:
       # opts out.
       - name: Texture settings changed without a restart
         env:
-          JKX_SMOKE_PICMIP: '1'
-          JKX_SMOKE_DISPLAY: ':74'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_PICMIP: '1'
+          DF3_SMOKE_DISPLAY: ':74'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # Cubemaps generated and convolved. r_cubeMapping defaults to zero, so the
@@ -1094,9 +1094,9 @@ jobs:
       # lighting runs on.
       - name: Cubemaps generated and convolved
         env:
-          JKX_SMOKE_SET: r_cubeMapping=1
-          JKX_SMOKE_DISPLAY: ':81'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_SET: r_cubeMapping=1
+          DF3_SMOKE_DISPLAY: ':81'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # Every optional attachment at once, which is the only thing that ever asks
@@ -1107,9 +1107,9 @@ jobs:
       # the question is whether the engine reaches a frame at all.
       - name: Every optional attachment at once
         env:
-          JKX_SMOKE_ALLTARGETS: '1'
-          JKX_SMOKE_DISPLAY: ':82'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_ALLTARGETS: '1'
+          DF3_SMOKE_DISPLAY: ':82'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # All twenty-two lighting debug views, on the physical-map fixture. One of
@@ -1119,9 +1119,9 @@ jobs:
       # what its neighbour draws, and every per-frame check passes on that.
       - name: Every lighting debug view
         env:
-          JKX_SMOKE_DEBUGVIEWS: '1'
-          JKX_SMOKE_DISPLAY: ':83'
-          JKX_SMOKE_TIMEOUT: '1200'
+          DF3_SMOKE_DEBUGVIEWS: '1'
+          DF3_SMOKE_DISPLAY: ':83'
+          DF3_SMOKE_TIMEOUT: '1200'
         run: bash tools/verify/smoke_headless.sh build
 
       # A document drawn through RmlUi: two boxes and a line of text, at sizes
@@ -1131,8 +1131,8 @@ jobs:
       # be silently wrong.
       - name: A document drawn through RmlUi
         env:
-          JKX_SMOKE_RML: '1'
-          JKX_SMOKE_DISPLAY: ':84'
+          DF3_SMOKE_RML: '1'
+          DF3_SMOKE_DISPLAY: ':84'
         run: bash tools/verify/smoke_headless.sh build
 
       # The old menu system and the same menu converted, photographed and
@@ -1149,8 +1149,8 @@ jobs:
       # forty and a colour can be wrong by less.
       - name: A menu converted to a document
         env:
-          JKX_SMOKE_RMLMENU: '1'
-          JKX_SMOKE_DISPLAY: ':85'
+          DF3_SMOKE_RMLMENU: '1'
+          DF3_SMOKE_DISPLAY: ':85'
         run: bash tools/verify/smoke_headless.sh build
 
       # The settings screen, shown and clicked. Two things a screenshot cannot
@@ -1163,8 +1163,8 @@ jobs:
       # very nearly like a column of rows.
       - name: The settings screen, shown and clicked
         env:
-          JKX_SMOKE_RMLSETTINGS: '1'
-          JKX_SMOKE_DISPLAY: ':86'
+          DF3_SMOKE_RMLSETTINGS: '1'
+          DF3_SMOKE_DISPLAY: ':86'
         run: bash tools/verify/smoke_headless.sh build
 
       # Turning on the spot, with the turn animations off and then on. Could
@@ -1173,9 +1173,9 @@ jobs:
       # feature switched on looked exactly like the feature doing nothing.
       - name: Turning on the spot, with and without turn animations
         env:
-          JKX_SMOKE_TURN: '1'
-          JKX_SMOKE_DISPLAY: ':91'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_TURN: '1'
+          DF3_SMOKE_DISPLAY: ':91'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # Who a sabre is allowed to take a limb off, read out of the engine for
@@ -1186,9 +1186,9 @@ jobs:
       # g_saberRealisticCombat 2, which used to skip every check there was.
       - name: Who the story wants back in one piece
         env:
-          JKX_SMOKE_LIMBS: '1'
-          JKX_SMOKE_DISPLAY: ':92'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_LIMBS: '1'
+          DF3_SMOKE_DISPLAY: ':92'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # And the same in Outcast, which is not a formality: the two games read
@@ -1197,10 +1197,10 @@ jobs:
       # SET_DISMEMBERABLE about Tavion and Desann in the first place.
       - name: Who the story wants back in one piece, in Outcast
         env:
-          JKX_SMOKE_GAME: 'jo'
-          JKX_SMOKE_LIMBS: '1'
-          JKX_SMOKE_DISPLAY: ':93'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_LIMBS: '1'
+          DF3_SMOKE_DISPLAY: ':93'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # A cutscene ends when a key is held for the best part of a second, not
@@ -1210,15 +1210,15 @@ jobs:
       # short press is the half that fails on the behaviour this replaces.
       - name: A cutscene ended by holding a key, not tapping one
         env:
-          JKX_SMOKE_CUTSCENE: '1'
-          JKX_SMOKE_DISPLAY: ':94'
+          DF3_SMOKE_CUTSCENE: '1'
+          DF3_SMOKE_DISPLAY: ':94'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: A cutscene ended by holding a key, in Outcast
         env:
-          JKX_SMOKE_GAME: 'jo'
-          JKX_SMOKE_CUTSCENE: '1'
-          JKX_SMOKE_DISPLAY: ':95'
+          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_CUTSCENE: '1'
+          DF3_SMOKE_DISPLAY: ':95'
         run: bash tools/verify/smoke_headless.sh build
 
       # A cloud layer on the sky, drawn and moving. skyParms has always taken a
@@ -1229,12 +1229,12 @@ jobs:
       # visible through it.
       - name: A sky with clouds on it, drawn and moving
         env:
-          JKX_SMOKE_SKYCLOUDS: '1'
-          JKX_SMOKE_DISPLAY: ':96'
+          DF3_SMOKE_SKYCLOUDS: '1'
+          DF3_SMOKE_DISPLAY: ':96'
         run: bash tools/verify/smoke_headless.sh build
 
       # The sky we actually ship for kejim, on a level that names the retail
-      # material. Not the fixture's own sky: this loads OUR jkx_skies.shader out
+      # material. Not the fixture's own sky: this loads OUR df3_skies.shader out
       # of base/shaders, lets it collide with the retail definition of
       # textures/skies/kejim, and then measures whether the cloud layer we drew
       # is the one on screen and whether it moves.
@@ -1246,8 +1246,8 @@ jobs:
       # never received base/textures.
       - name: The kejim sky we ship, drawn and moving
         env:
-          JKX_SMOKE_SHIPSKY: '1'
-          JKX_SMOKE_DISPLAY: ':68'
+          DF3_SMOKE_SHIPSKY: '1'
+          DF3_SMOKE_DISPLAY: ':68'
         run: bash tools/verify/smoke_headless.sh build
 
       # SKY-07. A wall shaded by the direction the eye is looking, and standing
@@ -1255,8 +1255,8 @@ jobs:
       # replaces is one picture at two scales creeping at two speeds.
       - name: A surface shaded by view direction, and still
         env:
-          JKX_SMOKE_BACKDROP: '1'
-          JKX_SMOKE_DISPLAY: ':71'
+          DF3_SMOKE_BACKDROP: '1'
+          DF3_SMOKE_DISPLAY: ':71'
         run: bash tools/verify/smoke_headless.sh build
 
       # A curved surface, which this bench had never drawn one of. Every fixture
@@ -1266,8 +1266,8 @@ jobs:
       # nothing here for it to do anything to.
       - name: A curved surface, tessellated two ways
         env:
-          JKX_SMOKE_PATCH: '1'
-          JKX_SMOKE_DISPLAY: ':65'
+          DF3_SMOKE_PATCH: '1'
+          DF3_SMOKE_DISPLAY: ':65'
         run: bash tools/verify/smoke_headless.sh build
 
       # An install that has some of what the build produced and not the rest.
@@ -1279,8 +1279,8 @@ jobs:
       # happened to had no idea anything was missing at all.
       - name: An install missing three of the five things we ship
         env:
-          JKX_SMOKE_MANIFEST: '1'
-          JKX_SMOKE_DISPLAY: ':67'
+          DF3_SMOKE_MANIFEST: '1'
+          DF3_SMOKE_DISPLAY: ':67'
         run: bash tools/verify/smoke_headless.sh build
 
       # And the same install seen from further back: no manifest either, so
@@ -1288,8 +1288,8 @@ jobs:
       # list files it has no list of.
       - name: An install missing all of them
         env:
-          JKX_SMOKE_MANIFEST: none
-          JKX_SMOKE_DISPLAY: ':66'
+          DF3_SMOKE_MANIFEST: none
+          DF3_SMOKE_DISPLAY: ':66'
         run: bash tools/verify/smoke_headless.sh build
 
       # Which definition of a material wins when two files declare one name.
@@ -1303,8 +1303,8 @@ jobs:
       # everything green. in_pushkey puts the event into SDL's own queue.
       - name: A key that reached the engine through SDL
         env:
-          JKX_SMOKE_SDLKEY: '1'
-          JKX_SMOKE_DISPLAY: ':75'
+          DF3_SMOKE_SDLKEY: '1'
+          DF3_SMOKE_DISPLAY: ':75'
         run: bash tools/verify/smoke_headless.sh build
 
       # A settings file of the OLD name is put where a player's would be, and
@@ -1315,20 +1315,20 @@ jobs:
       # silence.
       - name: The settings file survives being renamed
         env:
-          JKX_SMOKE_CONFIG: '1'
-          JKX_SMOKE_DISPLAY: ':107'
+          DF3_SMOKE_CONFIG: '1'
+          DF3_SMOKE_DISPLAY: ':107'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: A material shipped loose beats one inside a pk3
         env:
-          JKX_SMOKE_OVERRIDE: 'late'
-          JKX_SMOKE_DISPLAY: ':99'
+          DF3_SMOKE_OVERRIDE: 'late'
+          DF3_SMOKE_DISPLAY: ':99'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: Between two loose materials, which name wins
         env:
-          JKX_SMOKE_OVERRIDE: 'loose'
-          JKX_SMOKE_DISPLAY: ':79'
+          DF3_SMOKE_OVERRIDE: 'loose'
+          DF3_SMOKE_DISPLAY: ':79'
         run: bash tools/verify/smoke_headless.sh build
 
       # The two controls for the pair above. The first says the loose file wins
@@ -1339,14 +1339,14 @@ jobs:
       # past every other lane in the sweep.
       - name: A loose material named to sort first still beats a pk3
         env:
-          JKX_SMOKE_OVERRIDE: 'early'
-          JKX_SMOKE_DISPLAY: ':78'
+          DF3_SMOKE_OVERRIDE: 'early'
+          DF3_SMOKE_DISPLAY: ':78'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The same two loose materials with their names exchanged
         env:
-          JKX_SMOKE_OVERRIDE: 'swapped'
-          JKX_SMOKE_DISPLAY: ':77'
+          DF3_SMOKE_OVERRIDE: 'swapped'
+          DF3_SMOKE_DISPLAY: ':77'
         run: bash tools/verify/smoke_headless.sh build
 
       # A normal map named after the albedo rather than by the material. The
@@ -1358,15 +1358,15 @@ jobs:
       # one" whatever is on disk would pass the first on its own.
       - name: A normal map found by the name of its albedo
         env:
-          JKX_SMOKE_SUFFIXMAP: '1'
-          JKX_SMOKE_DISPLAY: ':97'
+          DF3_SMOKE_SUFFIXMAP: '1'
+          DF3_SMOKE_DISPLAY: ':97'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The same fixture with no such file to find
         env:
-          JKX_SMOKE_SUFFIXMAP: '1'
-          JKX_SMOKE_SUFFIX_NONE: '1'
-          JKX_SMOKE_DISPLAY: ':98'
+          DF3_SMOKE_SUFFIXMAP: '1'
+          DF3_SMOKE_SUFFIX_NONE: '1'
+          DF3_SMOKE_DISPLAY: ':98'
         run: bash tools/verify/smoke_headless.sh build
 
       # A compiled ICARUS script. Every retail level is built out of these and
@@ -1376,9 +1376,9 @@ jobs:
       # screen, and that a wait on a task group nobody declared now says so.
       - name: A compiled script, run and photographed
         env:
-          JKX_SMOKE_SCRIPT: '1'
-          JKX_SMOKE_DISPLAY: ':89'
-          JKX_SMOKE_TIMEOUT: '900'
+          DF3_SMOKE_SCRIPT: '1'
+          DF3_SMOKE_DISPLAY: ':89'
+          DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
       # The personal shield, which is what a hit on armour looks like, and the
@@ -1388,8 +1388,8 @@ jobs:
       # rather than aiming at it, and asserts that it drew, faded and ended.
       - name: The personal shield on a hit the armour absorbed
         env:
-          JKX_SMOKE_SHIELD: '1'
-          JKX_SMOKE_DISPLAY: ':88'
+          DF3_SMOKE_SHIELD: '1'
+          DF3_SMOKE_DISPLAY: ':88'
         run: bash tools/verify/smoke_headless.sh build
 
       # The light amplification goggles - fullbright plus an amber fog in the
@@ -1399,8 +1399,8 @@ jobs:
       # were being thrown away by the scene that read them.
       - name: The light amplification goggles
         env:
-          JKX_SMOKE_GOGGLES: '1'
-          JKX_SMOKE_DISPLAY: ':87'
+          DF3_SMOKE_GOGGLES: '1'
+          DF3_SMOKE_DISPLAY: ':87'
         run: bash tools/verify/smoke_headless.sh build
 
       # Blending, and the order surfaces are drawn in. An opaque backdrop with
@@ -1410,8 +1410,8 @@ jobs:
       # those numbers is wrong if the backdrop is drawn after the squares.
       - name: Blending, against a backdrop of a known colour
         env:
-          JKX_SMOKE_TRANSPARENCY: '1'
-          JKX_SMOKE_DISPLAY: ':80'
+          DF3_SMOKE_TRANSPARENCY: '1'
+          DF3_SMOKE_DISPLAY: ':80'
         run: bash tools/verify/smoke_headless.sh build
 
       # Texture coordinates over time. Not one tcMod had ever executed here,
@@ -1421,8 +1421,8 @@ jobs:
       # noise floor, and it measures exactly zero.
       - name: Texture coordinates, moved and not moved
         env:
-          JKX_SMOKE_TCMOD: '1'
-          JKX_SMOKE_DISPLAY: ':79'
+          DF3_SMOKE_TCMOD: '1'
+          DF3_SMOKE_DISPLAY: ':79'
         run: bash tools/verify/smoke_headless.sh build
 
       # Geometry that moves. deformVertexes was silent on every surface drawn
@@ -1432,8 +1432,8 @@ jobs:
       # gated; bulge is still open and is printed rather than gated.
       - name: Geometry deformed, and a control that must not move
         env:
-          JKX_SMOKE_DEFORM: '1'
-          JKX_SMOKE_DISPLAY: ':78'
+          DF3_SMOKE_DEFORM: '1'
+          DF3_SMOKE_DISPLAY: ':78'
         run: bash tools/verify/smoke_headless.sh build
 
       # The six physical-map packings. Five of the six image view swizzles had
@@ -1443,8 +1443,8 @@ jobs:
       # shader arithmetic predicts.
       - name: Physical maps, unpacked six ways
         env:
-          JKX_SMOKE_PHYS: '1'
-          JKX_SMOKE_DISPLAY: ':77'
+          DF3_SMOKE_PHYS: '1'
+          DF3_SMOKE_DISPLAY: ':77'
         run: bash tools/verify/smoke_headless.sh build
 
       # The same six squares, shaded rather than read off a debug view. A
@@ -1453,9 +1453,9 @@ jobs:
       # has to be when NL is zero - rather than against a shade someone liked.
       - name: Physical maps, shaded
         env:
-          JKX_SMOKE_PHYS: '1'
-          JKX_SMOKE_PHYS_VIEW: '0'
-          JKX_SMOKE_DISPLAY: ':76'
+          DF3_SMOKE_PHYS: '1'
+          DF3_SMOKE_PHYS_VIEW: '0'
+          DF3_SMOKE_DISPLAY: ':76'
         run: bash tools/verify/smoke_headless.sh build
 
       # A translucent surface fading out where it approaches solid geometry, and
@@ -1464,8 +1464,8 @@ jobs:
       # effect and not just the picture.
       - name: Soft particles
         env:
-          JKX_SMOKE_SOFTPARTICLES: '1'
-          JKX_SMOKE_DISPLAY: ':75'
+          DF3_SMOKE_SOFTPARTICLES: '1'
+          DF3_SMOKE_DISPLAY: ':75'
         run: bash tools/verify/smoke_headless.sh build
 
       # One pool photographed six times, each pair differing by one cvar:
@@ -1474,8 +1474,8 @@ jobs:
       # the defect it is meant to measure, which this lane paid for twice.
       - name: Water
         env:
-          JKX_SMOKE_WATER: '1'
-          JKX_SMOKE_DISPLAY: ':74'
+          DF3_SMOKE_WATER: '1'
+          DF3_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
       # THE SAME POOL WITH SOFT PARTICLES OFF, and every check above again.
@@ -1488,9 +1488,9 @@ jobs:
       # identical.
       - name: The same water with soft particles off
         env:
-          JKX_SMOKE_WATER: '1'
-          JKX_SMOKE_SET: 'r_softParticles=0'
-          JKX_SMOKE_DISPLAY: ':74'
+          DF3_SMOKE_WATER: '1'
+          DF3_SMOKE_SET: 'r_softParticles=0'
+          DF3_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
       # And the same pool with a sky over it, which is what a liquid reflects.
@@ -1499,8 +1499,8 @@ jobs:
       # thing this replaces.
       - name: What the water reflects
         env:
-          JKX_SMOKE_WATERSKY: '1'
-          JKX_SMOKE_DISPLAY: ':74'
+          DF3_SMOKE_WATERSKY: '1'
+          DF3_SMOKE_DISPLAY: ':74'
         run: bash tools/verify/smoke_headless.sh build
 
       # And the same pool in a room with WALLS, which is what a screen-space
@@ -1508,8 +1508,8 @@ jobs:
       # lanes stand their pool in open space.
       - name: What the water reflects out of the scene
         env:
-          JKX_SMOKE_WATERMIRROR: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_WATERMIRROR: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       # The same pool wearing a retail-shaped material: three stages, of which
@@ -1518,48 +1518,48 @@ jobs:
       # while every picture here agreed it worked.
       - name: Water written the way retail writes it
         env:
-          JKX_SMOKE_WATERSTAGES: '1'
-          JKX_SMOKE_WATER_SHADER: 'jkx/water_layers'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_WATERSTAGES: '1'
+          DF3_SMOKE_WATER_SHADER: 'df3/water_layers'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: Water that falls
         env:
-          JKX_SMOKE_WATERFALL: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_WATERFALL: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: A steep water surface, with nobody saying so
         env:
-          JKX_SMOKE_WATERFALL: '1'
-          JKX_SMOKE_FALL_SHADER: 'jkx/water_steep'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_WATERFALL: '1'
+          DF3_SMOKE_FALL_SHADER: 'df3/water_steep'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: One string table, two file formats
         env:
-          JKX_SMOKE_STRINGS: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_STRINGS: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The new interface reads its labels from a file
         env:
-          JKX_SMOKE_RMLSETTINGS: '1'
-          JKX_SMOKE_UILOC: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_RMLSETTINGS: '1'
+          DF3_SMOKE_UILOC: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The same screens as Jedi Outcast
         env:
-          JKX_SMOKE_GAME: 'jo'
-          JKX_SMOKE_RMLSETTINGS: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_RMLSETTINGS: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: The front screen, put up by the engine
         env:
-          JKX_SMOKE_FRONTMENU: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_FRONTMENU: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       # The datapad, which is the first screen whose CONTENTS the engine did not
@@ -1567,8 +1567,8 @@ jobs:
       # knows; this one is filled from the client game by a single call.
       - name: The datapad, filled by the client game
         env:
-          JKX_SMOKE_DATAPAD: '1'
-          JKX_SMOKE_DISPLAY: ':73'
+          DF3_SMOKE_DATAPAD: '1'
+          DF3_SMOKE_DISPLAY: ':73'
         run: bash tools/verify/smoke_headless.sh build
 
       # The icon sheets. The first thing this interface draws that is not text,
@@ -1577,8 +1577,8 @@ jobs:
       # so RmlUi divides by the image's dimensions and a nought draws nothing.
       - name: The icon sheets, drawn and located
         env:
-          JKX_SMOKE_ICONS: '1'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_ICONS: '1'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       # Rain. Two thousand lines of retail weather that nothing had ever run:
@@ -1587,8 +1587,8 @@ jobs:
       # says it can be turned off again.
       - name: Rain
         env:
-          JKX_SMOKE_WEATHER: '1'
-          JKX_SMOKE_DISPLAY: ':73'
+          DF3_SMOKE_WEATHER: '1'
+          DF3_SMOKE_DISPLAY: ':73'
         run: bash tools/verify/smoke_headless.sh build
 
       # The same fixture out of a pk3. Every run before this one read loose
@@ -1603,8 +1603,8 @@ jobs:
       # fifth of the way in from the left for thirty years for that reason.
       - name: The same frames, at 32:9
         env:
-          JKX_SMOKE_SCREEN: '2560x720'
-          JKX_SMOKE_DISPLAY: ':72'
+          DF3_SMOKE_SCREEN: '2560x720'
+          DF3_SMOKE_DISPLAY: ':72'
         run: bash tools/verify/smoke_headless.sh build
 
       # PBR-47: with the room's light off, r_entityMinLight is the only light on
@@ -1614,8 +1614,8 @@ jobs:
       # material with it.
       - name: The light a model gets when the map gives it none
         env:
-          JKX_SMOKE_MINLIGHT: '1'
-          JKX_SMOKE_DISPLAY: ':88'
+          DF3_SMOKE_MINLIGHT: '1'
+          DF3_SMOKE_DISPLAY: ':88'
         run: bash tools/verify/smoke_headless.sh build
 
       # PBR-35: the grid is multiplied by four in the BYTE domain, and anything
@@ -1626,8 +1626,8 @@ jobs:
       # texels are over that break and no picture has ever shown it.
       - name: The light grid past the overbright break
         env:
-          JKX_SMOKE_GRIDHOT: '1'
-          JKX_SMOKE_DISPLAY: ':101'
+          DF3_SMOKE_GRIDHOT: '1'
+          DF3_SMOKE_DISPLAY: ':101'
         run: bash tools/verify/smoke_headless.sh build
 
       # Clustered lighting, which has to change nothing. The frame with the grid
@@ -1635,32 +1635,32 @@ jobs:
       # a third frame with the lamp off says the first two were of a lit room.
       - name: Clustered lighting draws the same picture
         env:
-          JKX_SMOKE_CLUSTER: '1'
-          JKX_SMOKE_DISPLAY: ':105'
+          DF3_SMOKE_CLUSTER: '1'
+          DF3_SMOKE_DISPLAY: ':105'
         run: bash tools/verify/smoke_headless.sh build
 
       # The frame profile, proving it profiled something. Two dumps in one run:
       # nothing before the cvar is set, a table of a running game after it.
       - name: The frame profile reports a running game
         env:
-          JKX_SMOKE_PROFILE: '1'
-          JKX_SMOKE_DISPLAY: ':106'
+          DF3_SMOKE_PROFILE: '1'
+          DF3_SMOKE_DISPLAY: ':106'
         run: bash tools/verify/smoke_headless.sh build
 
       # PBR-37: the map's own q3map_sun, reaching a model. Two headings, because
       # one cannot tell a sun from an ambient.
       - name: The sun the map declares, reaching a model
         env:
-          JKX_SMOKE_SUN: '1'
-          JKX_SMOKE_DISPLAY: ':87'
+          DF3_SMOKE_SUN: '1'
+          DF3_SMOKE_DISPLAY: ':87'
         run: bash tools/verify/smoke_headless.sh build
 
       # Saved and loaded. The save path writes gentity_t as a raw dump, so it is
       # the one place where a struct layout change is a data format change.
       - name: A game saved and loaded
         env:
-          JKX_SMOKE_SAVELOAD: '1'
-          JKX_SMOKE_DISPLAY: ':71'
+          DF3_SMOKE_SAVELOAD: '1'
+          DF3_SMOKE_DISPLAY: ':71'
         run: bash tools/verify/smoke_headless.sh build
 
       # Skin handles against configstring indices - two numbering spaces the
@@ -1669,15 +1669,15 @@ jobs:
       # saved game is most sensitive to, and it was covered in one game of two.
       - name: A game saved and loaded, as Jedi Outcast
         env:
-          JKX_SMOKE_SAVELOAD: '1'
-          JKX_SMOKE_GAME: jo
-          JKX_SMOKE_DISPLAY: ':65'
+          DF3_SMOKE_SAVELOAD: '1'
+          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_DISPLAY: ':65'
         run: bash tools/verify/smoke_headless.sh build
 
       - name: Skin handles that do not shift
         env:
-          JKX_SMOKE_SKINSHIFT: '1'
-          JKX_SMOKE_DISPLAY: ':70'
+          DF3_SMOKE_SKINSHIFT: '1'
+          DF3_SMOKE_DISPLAY: ':70'
         run: bash tools/verify/smoke_headless.sh build
 
       # Fog, in its own lane because a global fog repaints the clear colour and
@@ -1685,8 +1685,8 @@ jobs:
       # never run in a headless test at all.
       - name: Fog
         env:
-          JKX_SMOKE_FOG: '1'
-          JKX_SMOKE_DISPLAY: ':69'
+          DF3_SMOKE_FOG: '1'
+          DF3_SMOKE_DISPLAY: ':69'
         run: bash tools/verify/smoke_headless.sh build
 
       # The engine with no material definitions at all, which is what an
@@ -1694,9 +1694,9 @@ jobs:
       # three-word fatal error until this lane existed.
       - name: No assets at all
         env:
-          JKX_SMOKE_NO_SHADERS: '1'
-          JKX_SMOKE_SOUND: '1'
-          JKX_SMOKE_DISPLAY: ':68'
+          DF3_SMOKE_NO_SHADERS: '1'
+          DF3_SMOKE_SOUND: '1'
+          DF3_SMOKE_DISPLAY: ':68'
         run: bash tools/verify/smoke_headless.sh build
 
       # The depth prepass must not change the picture. Two runs from one
@@ -1706,19 +1706,19 @@ jobs:
       - name: The depth prepass changes nothing
         run: |
           a=$(mktemp -d); b=$(mktemp -d)
-          JKX_SMOKE_SET="r_depthPrepass=0 r_ext_multisample=0" \
-          JKX_SMOKE_PLAIN=1 JKX_SMOKE_DISPLAY=':67' JKX_SMOKE_SHOT_DIR="$a" \
+          DF3_SMOKE_SET="r_depthPrepass=0 r_ext_multisample=0" \
+          DF3_SMOKE_PLAIN=1 DF3_SMOKE_DISPLAY=':67' DF3_SMOKE_SHOT_DIR="$a" \
             bash tools/verify/smoke_headless.sh build >/dev/null
-          JKX_SMOKE_SET="r_depthPrepass=1 r_ext_multisample=0" \
-          JKX_SMOKE_PLAIN=1 JKX_SMOKE_DISPLAY=':66' JKX_SMOKE_SHOT_DIR="$b" \
+          DF3_SMOKE_SET="r_depthPrepass=1 r_ext_multisample=0" \
+          DF3_SMOKE_PLAIN=1 DF3_SMOKE_DISPLAY=':66' DF3_SMOKE_SHOT_DIR="$b" \
             bash tools/verify/smoke_headless.sh build >/dev/null
-          python3 tools/verify/ab_frames.py "$a" "$b" --max-pixels 16 --skip jkx_sky.tga
+          python3 tools/verify/ab_frames.py "$a" "$b" --max-pixels 16 --skip df3_sky.tga
 
       - name: The same frames, out of an archive
         env:
-          JKX_SMOKE_PK3: '1'
-          JKX_SMOKE_SOUND: '1'
-          JKX_SMOKE_DISPLAY: ':89'
+          DF3_SMOKE_PK3: '1'
+          DF3_SMOKE_SOUND: '1'
+          DF3_SMOKE_DISPLAY: ':89'
         run: bash tools/verify/smoke_headless.sh build
 
       # AND THE SAME ARCHIVE ON OUR OWN COPIES OF zlib, libpng AND libjpeg.
@@ -1753,17 +1753,17 @@ jobs:
 
       - name: The same archive, on our own copies of the libraries
         env:
-          JKX_SMOKE_PK3: '1'
-          JKX_SMOKE_SOUND: '1'
-          JKX_SMOKE_DISPLAY: ':89'
+          DF3_SMOKE_PK3: '1'
+          DF3_SMOKE_SOUND: '1'
+          DF3_SMOKE_DISPLAY: ':89'
         run: bash tools/verify/smoke_headless.sh build-internal
 
       # And the pictures that go through the other two: the water bands are PNG
       # and the mirror lane's wall is a JPEG - the only JPEG this bench decodes.
       - name: The same pictures, on our own copies of the libraries
         env:
-          JKX_SMOKE_WATERMIRROR: '1'
-          JKX_SMOKE_DISPLAY: ':89'
+          DF3_SMOKE_WATERMIRROR: '1'
+          DF3_SMOKE_DISPLAY: ':89'
         run: bash tools/verify/smoke_headless.sh build-internal
 
       # The fixture broken one field at a time, twenty-two ways, each asked to
@@ -1771,7 +1771,7 @@ jobs:
       # shrink and never grow, so a check that stops holding fails here.
       - name: A map file broken on purpose
         env:
-          JKX_BADBSP_DISPLAY: ':89'
+          DF3_BADBSP_DISPLAY: ':89'
         run: bash tools/verify/bad_bsp.sh build
 
       # Building the sanitizers and never running them checks nothing. The first
@@ -1780,10 +1780,10 @@ jobs:
       - name: Build with sanitizers
         run: |
           cmake -B build-san -G Ninja -DCMAKE_BUILD_TYPE=Debug \
-            -DJKX_ENABLE_ASAN=ON -DJKX_ENABLE_UBSAN=ON \
+            -DDF3_ENABLE_ASAN=ON -DDF3_ENABLE_UBSAN=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache \
             -DBuildRdVulkan=ON -DBuildJOGame=OFF
-          cmake --build build-san --target jkx.x86_64 jagamex86_64 \
+          cmake --build build-san --target df3.x86_64 jagamex86_64 \
             rdsp-vulkan_x86_64 --parallel
 
       # The one step that still switches the validation layer off, and the only
@@ -1797,10 +1797,10 @@ jobs:
       # that says so.
       - name: The same frames, under the sanitizers
         env:
-          JKX_SMOKE_DISPLAY: ':98'
-          JKX_SMOKE_NO_VALIDATION: '1'
-          JKX_SMOKE_SOUND: '1'
-          JKX_SMOKE_SCRIPT: '1'
+          DF3_SMOKE_DISPLAY: ':98'
+          DF3_SMOKE_NO_VALIDATION: '1'
+          DF3_SMOKE_SOUND: '1'
+          DF3_SMOKE_SCRIPT: '1'
           ASAN_OPTIONS: detect_leaks=0
           UBSAN_OPTIONS: print_stacktrace=1
         run: bash tools/verify/smoke_headless.sh build-san

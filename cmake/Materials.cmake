@@ -16,9 +16,9 @@
 # game's data and cannot live in this repository.
 #============================================================================
 
-function(jkx_add_materials TARGET_NAME)
+function(df3_add_materials TARGET_NAME)
     set(MAT_SRC "${CMAKE_SOURCE_DIR}/assets/materials")
-    set(MAT_DST "${JKX_GAME_DATA_DIR}/shaders")
+    set(MAT_DST "${DF3_GAME_DATA_DIR}/shaders")
 
     file(GLOB MAT_FILES "${MAT_SRC}/*.shader")
 

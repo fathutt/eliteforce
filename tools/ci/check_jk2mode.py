@@ -108,7 +108,7 @@ def main() -> int:
         print()
         print("If the difference is a number or a layout rather than a statement,")
         print("it does not belong behind a runtime test either - see")
-        print("code/qcommon/jkx_game_limits.h, where the wider of each pair won.")
+        print("code/qcommon/df3_game_limits.h, where the wider of each pair won.")
         return 1
 
     print("no JK2_MODE directives; one engine, one build")

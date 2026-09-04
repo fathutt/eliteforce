@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "ratl/string_vs.h"
-#include "qcommon/jkx_ext_data.h"
+#include "qcommon/df3_ext_data.h"
 
 #ifdef QAGAME
 extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
@@ -1297,12 +1297,12 @@ void BG_VehWeaponLoadParms( void )
 	char		vehWeaponExtensionListBuf[2048];			//	The list of file names read in
 	fileHandle_t	f;
 	char		*tempReadBuffer;
-	jkxExtData_t	parms;
+	df3ExtData_t	parms;
 
 	// THE BOUND COMES OFF THE DECLARATION, not off a literal written somewhere
-	// else. See code/qcommon/jkx_ext_data.h for what the arithmetic below used
+	// else. See code/qcommon/df3_ext_data.h for what the arithmetic below used
 	// to be and what it measured at.
-	JKX_ExtDataInit( &parms, VehWeaponParms, sizeof( VehWeaponParms ) );
+	DF3_ExtDataInit( &parms, VehWeaponParms, sizeof( VehWeaponParms ) );
 
 	//now load in the extra .vwp extensions
 	fileCnt = gi.FS_GetFileList("ext_data/vehicles/weapons", ".vwp", vehWeaponExtensionListBuf, sizeof(vehWeaponExtensionListBuf) );
@@ -1338,7 +1338,7 @@ void BG_VehWeaponLoadParms( void )
 		// the same Com_Error the shipped code reached, one step earlier: the
 		// scratch buffer and the parms buffer are the same size, so a file
 		// too big for one was already too big for the other.
-		if ( len > JKX_ExtDataRoom( &parms ) )
+		if ( len > DF3_ExtDataRoom( &parms ) )
 		{
 			gi.FS_FCloseFile( f );
 			gi.Free( tempReadBuffer );
@@ -1348,7 +1348,7 @@ void BG_VehWeaponLoadParms( void )
 		gi.FS_Read( tempReadBuffer, len, f );
 		gi.FS_FCloseFile( f );
 
-		JKX_ExtDataAppend( &parms, tempReadBuffer, len );
+		DF3_ExtDataAppend( &parms, tempReadBuffer, len );
 	}
 
 	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;
@@ -1362,9 +1362,9 @@ void BG_VehicleLoadParms( void )
 	char		vehExtensionListBuf[2048];			//	The list of file names read in
 	fileHandle_t	f;
 	char		*tempReadBuffer;
-	jkxExtData_t	parms;
+	df3ExtData_t	parms;
 
-	JKX_ExtDataInit( &parms, VehicleParms, sizeof( VehicleParms ) );
+	DF3_ExtDataInit( &parms, VehicleParms, sizeof( VehicleParms ) );
 
 	//now load in the extra .veh extensions
 	fileCnt = gi.FS_GetFileList("ext_data/vehicles", ".veh", vehExtensionListBuf, sizeof(vehExtensionListBuf) );
@@ -1392,7 +1392,7 @@ void BG_VehicleLoadParms( void )
 
 		// The same ordering as the weapon loader above, and the same
 		// measurement behind it - here against a one-megabyte buffer.
-		if ( len > JKX_ExtDataRoom( &parms ) )
+		if ( len > DF3_ExtDataRoom( &parms ) )
 		{
 			gi.FS_FCloseFile( f );
 			gi.Free( tempReadBuffer );
@@ -1402,7 +1402,7 @@ void BG_VehicleLoadParms( void )
 		gi.FS_Read( tempReadBuffer, len, f );
 		gi.FS_FCloseFile( f );
 
-		JKX_ExtDataAppend( &parms, tempReadBuffer, len );
+		DF3_ExtDataAppend( &parms, tempReadBuffer, len );
 	}
 
 	gi.Free(tempReadBuffer);	tempReadBuffer = NULL;

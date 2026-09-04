@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 the JKX contributors
+Copyright (C) 2026 the DF3 contributors
 
-This file is part of the JKX source code.
+This file is part of the DF3 source code.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -32,7 +32,7 @@ WHAT IT IS NOT. It is not a step towards bigger maps and saying so is worth a
 line: MAX_WORLD_COORD is 64*1024 and that is the format, and an open area's
 visibility is one PVS cluster that answers "all of it". This is DENSITY - what
 to put in the space - and the space is somebody else's problem. See
-JKX-MAP01-Derived-Maps.md.
+DF3-MAP01-Derived-Maps.md.
 
 THE TOP SURFACE, NOT THE FIRST ONE. Every cell keeps the HIGHEST z any triangle
 put there, so a room under a roof reports the roof and a floor under nothing
@@ -46,17 +46,17 @@ last.
 #include <math.h>
 
 /* Nothing was ever written to this cell. Not zero: zero is a height. */
-#define JKX_HF_EMPTY	(-FLT_MAX)
+#define DF3_HF_EMPTY	(-FLT_MAX)
 
 typedef struct {
 	int		size;			/* cells per side; the grid is square */
 	float	mins[2];		/* world x,y of the low corner */
 	float	maxs[2];		/* world x,y of the high corner */
-	float	*height;		/* size * size, JKX_HF_EMPTY where nothing */
+	float	*height;		/* size * size, DF3_HF_EMPTY where nothing */
 	float	*slope;			/* size * size, the winner's normal z, 1 = flat */
-} jkxHeightField_t;
+} df3HeightField_t;
 
-static void JKX_HF_Clear( jkxHeightField_t *hf )
+static void DF3_HF_Clear( df3HeightField_t *hf )
 {
 	int		i, n;
 
@@ -65,7 +65,7 @@ static void JKX_HF_Clear( jkxHeightField_t *hf )
 	}
 	n = hf->size * hf->size;
 	for ( i = 0; i < n; i++ ) {
-		hf->height[i] = JKX_HF_EMPTY;
+		hf->height[i] = DF3_HF_EMPTY;
 		if ( hf->slope != 0 ) {
 			hf->slope[i] = 0.0f;
 		}
@@ -80,7 +80,7 @@ tolerance: a sample taken at the corner of a cell answers about a point on the
 boundary between two of them, and on a ramp that is half a cell of error in a
 fixed direction rather than a rounding.
 */
-static float JKX_HF_CellCentre( const jkxHeightField_t *hf, int axis, int i )
+static float DF3_HF_CellCentre( const df3HeightField_t *hf, int axis, int i )
 {
 	const float span = hf->maxs[axis] - hf->mins[axis];
 
@@ -88,7 +88,7 @@ static float JKX_HF_CellCentre( const jkxHeightField_t *hf, int axis, int i )
 }
 
 /* The cell a world coordinate falls in, or -1 when it falls outside. */
-static int JKX_HF_CellOf( const jkxHeightField_t *hf, int axis, float v )
+static int DF3_HF_CellOf( const df3HeightField_t *hf, int axis, float v )
 {
 	const float span = hf->maxs[axis] - hf->mins[axis];
 	int			i;
@@ -105,7 +105,7 @@ static int JKX_HF_CellOf( const jkxHeightField_t *hf, int axis, float v )
 
 /* The cell a world coordinate falls in, CLAMPED into the field rather than
    refused. For bounds, where "past the edge" means "the edge". */
-static int JKX_HF_ClampCell( const jkxHeightField_t *hf, int axis, float v )
+static int DF3_HF_ClampCell( const df3HeightField_t *hf, int axis, float v )
 {
 	const float span = hf->maxs[axis] - hf->mins[axis];
 	int			i;
@@ -138,7 +138,7 @@ the signed area of the xy projection, so a triangle seen edge-on from above -
 every wall in the map is one - has a denominator of nought. Walls are not ground
 and dividing by that would write infinities into the field.
 */
-static void JKX_HF_AddTriangle( jkxHeightField_t *hf,
+static void DF3_HF_AddTriangle( df3HeightField_t *hf,
 	const float a[3], const float b[3], const float c[3] )
 {
 	float	minx, maxx, miny, maxy, det, nx, ny, nz, len;
@@ -177,7 +177,7 @@ static void JKX_HF_AddTriangle( jkxHeightField_t *hf,
 	   and a triangle hanging off the edge is the ordinary case rather than the
 	   exception - the field is usually smaller than the world.
 	   
-	   JKX_HF_CellOf is not used here and that was the first version's defect: it
+	   DF3_HF_CellOf is not used here and that was the first version's defect: it
 	   answers -1 for a coordinate exactly on the high edge, which is right for a
 	   QUERY on a half-open range and wrong for a BOUND. A quad spanning the
 	   whole field has maxx exactly on the edge, so nothing was ever written and
@@ -186,16 +186,16 @@ static void JKX_HF_AddTriangle( jkxHeightField_t *hf,
 		|| maxy < hf->mins[1] || miny > hf->maxs[1] ) {
 		return;
 	}
-	x0 = JKX_HF_ClampCell( hf, 0, minx );
-	x1 = JKX_HF_ClampCell( hf, 0, maxx );
-	y0 = JKX_HF_ClampCell( hf, 1, miny );
-	y1 = JKX_HF_ClampCell( hf, 1, maxy );
+	x0 = DF3_HF_ClampCell( hf, 0, minx );
+	x1 = DF3_HF_ClampCell( hf, 0, maxx );
+	y0 = DF3_HF_ClampCell( hf, 1, miny );
+	y1 = DF3_HF_ClampCell( hf, 1, maxy );
 
 	for ( y = y0; y <= y1; y++ ) {
-		const float py = JKX_HF_CellCentre( hf, 1, y );
+		const float py = DF3_HF_CellCentre( hf, 1, y );
 
 		for ( x = x0; x <= x1; x++ ) {
-			const float px = JKX_HF_CellCentre( hf, 0, x );
+			const float px = DF3_HF_CellCentre( hf, 0, x );
 			float		l0, l1, l2, z;
 			int			at;
 
@@ -210,7 +210,7 @@ static void JKX_HF_AddTriangle( jkxHeightField_t *hf,
 			z = l0 * a[2] + l1 * b[2] + l2 * c[2];
 			at = y * hf->size + x;
 
-			if ( hf->height[at] == JKX_HF_EMPTY || z > hf->height[at] ) {
+			if ( hf->height[at] == DF3_HF_EMPTY || z > hf->height[at] ) {
 				hf->height[at] = z;
 				if ( hf->slope != 0 ) {
 					hf->slope[at] = nz;
@@ -220,31 +220,31 @@ static void JKX_HF_AddTriangle( jkxHeightField_t *hf,
 	}
 }
 
-/* The height at a world position, or JKX_HF_EMPTY. */
-static float JKX_HF_Height( const jkxHeightField_t *hf, float wx, float wy )
+/* The height at a world position, or DF3_HF_EMPTY. */
+static float DF3_HF_Height( const df3HeightField_t *hf, float wx, float wy )
 {
 	int		x, y;
 
 	if ( hf == 0 || hf->size <= 0 || hf->height == 0 ) {
-		return JKX_HF_EMPTY;
+		return DF3_HF_EMPTY;
 	}
-	x = JKX_HF_CellOf( hf, 0, wx );
-	y = JKX_HF_CellOf( hf, 1, wy );
+	x = DF3_HF_CellOf( hf, 0, wx );
+	y = DF3_HF_CellOf( hf, 1, wy );
 	if ( x < 0 || y < 0 ) {
-		return JKX_HF_EMPTY;
+		return DF3_HF_EMPTY;
 	}
 	return hf->height[y * hf->size + x];
 }
 
-static float JKX_HF_Slope( const jkxHeightField_t *hf, float wx, float wy )
+static float DF3_HF_Slope( const df3HeightField_t *hf, float wx, float wy )
 {
 	int		x, y;
 
 	if ( hf == 0 || hf->size <= 0 || hf->slope == 0 ) {
 		return 0.0f;
 	}
-	x = JKX_HF_CellOf( hf, 0, wx );
-	y = JKX_HF_CellOf( hf, 1, wy );
+	x = DF3_HF_CellOf( hf, 0, wx );
+	y = DF3_HF_CellOf( hf, 1, wy );
 	if ( x < 0 || y < 0 ) {
 		return 0.0f;
 	}

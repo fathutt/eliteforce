@@ -31,7 +31,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <math.h>
 #include <vector>
 
-#include "../code/qcommon/jkx_roff_check.h"
+#include "../code/qcommon/df3_roff_check.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -75,7 +75,7 @@ static Bytes BuildV1( int frames, float declared )
 	b.push_back( 'R' ); b.push_back( 'O' ); b.push_back( 'F' ); b.push_back( 'F' );
 	Put32( b, 1 );
 	PutFloat( b, declared );
-	for ( int i = 0; i < frames * JKX_ROFF_REC1_SIZE; i++ ) b.push_back( (unsigned char)( i & 0xff ) );
+	for ( int i = 0; i < frames * DF3_ROFF_REC1_SIZE; i++ ) b.push_back( (unsigned char)( i & 0xff ) );
 	return b;
 }
 
@@ -89,7 +89,7 @@ static Bytes BuildV2( int frames, int declaredFrames, int declaredNotes,
 	Put32( b, declaredFrames );
 	Put32( b, 100 );					/* frame rate */
 	Put32( b, declaredNotes );
-	for ( int i = 0; i < frames * JKX_ROFF_REC2_SIZE; i++ ) b.push_back( (unsigned char)( i & 0xff ) );
+	for ( int i = 0; i < frames * DF3_ROFF_REC2_SIZE; i++ ) b.push_back( (unsigned char)( i & 0xff ) );
 	for ( int i = 0; i < noteCount; i++ ) {
 		for ( const char *p = notes[i]; *p; p++ ) b.push_back( (unsigned char)*p );
 		b.push_back( 0 );
@@ -101,10 +101,10 @@ static Bytes BuildV2( int frames, int declaredFrames, int declaredNotes,
 THE INVARIANT, on every file this accepts: everything it says is there is
 inside the file.
 */
-static void Inv( const jkxRoffInfo_t &i, int length, const char *where )
+static void Inv( const df3RoffInfo_t &i, int length, const char *where )
 {
 	CHECK( i.count >= 1, "%s: count %i", where, i.count );
-	CHECK( i.recordSize == JKX_ROFF_REC1_SIZE || i.recordSize == JKX_ROFF_REC2_SIZE,
+	CHECK( i.recordSize == DF3_ROFF_REC1_SIZE || i.recordSize == DF3_ROFF_REC2_SIZE,
 		"%s: record size %i", where, i.recordSize );
 	CHECK( (long long)i.dataOffset + (long long)i.count * i.recordSize <= (long long)length,
 		"%s: %i + %i frames of %i > %i", where, i.dataOffset, i.count, i.recordSize, length );
@@ -117,13 +117,13 @@ static void Inv( const jkxRoffInfo_t &i, int length, const char *where )
 	}
 }
 
-static jkxRoffResult_t ParseExact( const Bytes &b, jkxRoffInfo_t *out )
+static df3RoffResult_t ParseExact( const Bytes &b, df3RoffInfo_t *out )
 {
 	unsigned char	*p = (unsigned char *)malloc( b.size() ? b.size() : 1 );
-	jkxRoffResult_t	r;
+	df3RoffResult_t	r;
 
 	if ( b.size() ) memcpy( p, &b[0], b.size() );
-	r = JKX_RoffParse( p, (int)b.size(), out );
+	r = DF3_RoffParse( p, (int)b.size(), out );
 	free( p );
 	return r;
 }
@@ -137,7 +137,7 @@ static unsigned int Rnd( void )
 
 int main( void )
 {
-	jkxRoffInfo_t	info;
+	df3RoffInfo_t	info;
 
 	printf( "roff_check_test\n" );
 
@@ -146,36 +146,36 @@ int main( void )
 		/* 1. "ROFF" and nothing else - the read inside the validity check */
 		Bytes b;
 		b.push_back( 'R' ); b.push_back( 'O' ); b.push_back( 'F' ); b.push_back( 'F' );
-		CHECK( ParseExact( b, &info ) == JKX_ROFF_SHORT, "four bytes of ROFF was accepted" );
+		CHECK( ParseExact( b, &info ) == DF3_ROFF_SHORT, "four bytes of ROFF was accepted" );
 
 		/* every length below a whole header, both versions */
-		for ( int n = 0; n < JKX_ROFF_HDR1_SIZE; n++ ) {
+		for ( int n = 0; n < DF3_ROFF_HDR1_SIZE; n++ ) {
 			Bytes t = BuildV1( 1, 1.0f );
 			t.resize( n );
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_SHORT,
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_SHORT,
 				"a %i byte file was not refused as short", n );
 		}
-		for ( int n = JKX_ROFF_HDR1_SIZE; n < JKX_ROFF_HDR2_SIZE; n++ ) {
+		for ( int n = DF3_ROFF_HDR1_SIZE; n < DF3_ROFF_HDR2_SIZE; n++ ) {
 			const char *notes[1] = { "a" };
 			Bytes t = BuildV2( 1, 1, 0, notes, 0 );
 			t.resize( n );
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_SHORT,
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_SHORT,
 				"a %i byte version 2 file was not refused as short", n );
 		}
 
 		/* 2. a hundred thousand frames in a file holding one */
 		{
 			Bytes t = BuildV1( 1, 100000.0f );
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_SHORT_DATA,
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_SHORT_DATA,
 				"100000 frames in a 36 byte file was accepted" );
 		}
 
 		/* 3. a thousand million frames - the twenty-four gigabytes */
 		{
 			Bytes t = BuildV1( 1, 1000000000.0f );
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_SHORT_DATA,
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_SHORT_DATA,
 				"a thousand million frames was accepted" );
-			CHECK( 1000000000LL * JKX_ROFF_REC1_SIZE == 24000000000LL,
+			CHECK( 1000000000LL * DF3_ROFF_REC1_SIZE == 24000000000LL,
 				"the allocation this refuses is not twenty-four gigabytes" );
 		}
 
@@ -183,7 +183,7 @@ int main( void )
 		{
 			const char *none[1] = { "" };
 			Bytes t = BuildV2( 1, 1, 100, none, 0 );
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_SHORT_NOTES,
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_SHORT_NOTES,
 				"a hundred note tracks with no note data was accepted" );
 		}
 	}
@@ -200,7 +200,7 @@ int main( void )
 
 		for ( unsigned i = 0; i < sizeof( kBad ) / sizeof( kBad[0] ); i++ ) {
 			Bytes t = BuildV1( 1, kBad[i].f );
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_BAD_COUNT,
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_BAD_COUNT,
 				"a frame count of %s was accepted", kBad[i].what );
 		}
 
@@ -208,13 +208,13 @@ int main( void )
 		{
 			Bytes t = BuildV1( 1, 1.0f );
 			Set32( t, 8, 0x7fc00000 );			/* a quiet NaN */
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_BAD_COUNT, "a NaN frame count was accepted" );
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_BAD_COUNT, "a NaN frame count was accepted" );
 			Set32( t, 8, 0x7f800000 );			/* +inf */
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_BAD_COUNT, "an infinite frame count was accepted" );
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_BAD_COUNT, "an infinite frame count was accepted" );
 			Set32( t, 8, 0xff800000u );			/* -inf */
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_BAD_COUNT, "a negative infinite count was accepted" );
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_BAD_COUNT, "a negative infinite count was accepted" );
 			Set32( t, 8, 0x7fffffff );			/* another NaN pattern */
-			CHECK( ParseExact( t, &info ) == JKX_ROFF_BAD_COUNT, "a NaN frame count was accepted" );
+			CHECK( ParseExact( t, &info ) == DF3_ROFF_BAD_COUNT, "a NaN frame count was accepted" );
 		}
 	}
 
@@ -222,18 +222,18 @@ int main( void )
 	{
 		for ( int frames = 1; frames <= 400; frames++ ) {
 			Bytes t = BuildV1( frames, (float)frames );
-			jkxRoffResult_t r = ParseExact( t, &info );
-			CHECK( r == JKX_ROFF_OK, "a good version 1 of %i frames was refused, %i", frames, (int)r );
-			if ( r == JKX_ROFF_OK ) {
+			df3RoffResult_t r = ParseExact( t, &info );
+			CHECK( r == DF3_ROFF_OK, "a good version 1 of %i frames was refused, %i", frames, (int)r );
+			if ( r == DF3_ROFF_OK ) {
 				Inv( info, (int)t.size(), "good v1" );
 				CHECK( info.count == frames, "v1 %i frames read as %i", frames, info.count );
 				CHECK( info.version == 1, "v1 read as version %i", info.version );
-				CHECK( info.dataOffset == JKX_ROFF_HDR1_SIZE, "v1 data at %i", info.dataOffset );
+				CHECK( info.dataOffset == DF3_ROFF_HDR1_SIZE, "v1 data at %i", info.dataOffset );
 			}
 
 			/* and one frame too many is refused, every time */
 			Bytes u = BuildV1( frames, (float)( frames + 1 ) );
-			CHECK( ParseExact( u, &info ) == JKX_ROFF_SHORT_DATA,
+			CHECK( ParseExact( u, &info ) == DF3_ROFF_SHORT_DATA,
 				"v1 claiming %i frames in a file of %i was accepted", frames + 1, frames );
 		}
 
@@ -241,10 +241,10 @@ int main( void )
 		for ( int frames = 1; frames <= 200; frames++ ) {
 			for ( int notes = 0; notes <= 4; notes++ ) {
 				Bytes t = BuildV2( frames, frames, notes, kNotes, notes );
-				jkxRoffResult_t r = ParseExact( t, &info );
-				CHECK( r == JKX_ROFF_OK, "a good version 2 of %i frames and %i notes was refused, %i",
+				df3RoffResult_t r = ParseExact( t, &info );
+				CHECK( r == DF3_ROFF_OK, "a good version 2 of %i frames and %i notes was refused, %i",
 					frames, notes, (int)r );
-				if ( r != JKX_ROFF_OK ) continue;
+				if ( r != DF3_ROFF_OK ) continue;
 
 				Inv( info, (int)t.size(), "good v2" );
 				CHECK( info.count == frames, "v2 %i frames read as %i", frames, info.count );
@@ -261,7 +261,7 @@ int main( void )
 				/* ONE NOTE MORE THAN THE FILE HOLDS. The loader walked with
 				   strlen and no boundary; this has to refuse it. */
 				Bytes u = BuildV2( frames, frames, notes + 1, kNotes, notes );
-				CHECK( ParseExact( u, &info ) == JKX_ROFF_SHORT_NOTES,
+				CHECK( ParseExact( u, &info ) == DF3_ROFF_SHORT_NOTES,
 					"v2 claiming %i notes with %i in the file was accepted", notes + 1, notes );
 			}
 		}
@@ -271,19 +271,19 @@ int main( void )
 	{
 		const char *none[1] = { "" };
 		Bytes t = BuildV2( 2, 2, -1, none, 0 );
-		CHECK( ParseExact( t, &info ) == JKX_ROFF_BAD_NOTES, "a negative note count was accepted" );
+		CHECK( ParseExact( t, &info ) == DF3_ROFF_BAD_NOTES, "a negative note count was accepted" );
 
 		Bytes u = BuildV1( 2, 2.0f );
 		Set32( u, 4, 3 );
-		CHECK( ParseExact( u, &info ) == JKX_ROFF_BAD_VERSION, "version 3 was accepted" );
+		CHECK( ParseExact( u, &info ) == DF3_ROFF_BAD_VERSION, "version 3 was accepted" );
 		Set32( u, 4, 0 );
-		CHECK( ParseExact( u, &info ) == JKX_ROFF_BAD_VERSION, "version 0 was accepted" );
+		CHECK( ParseExact( u, &info ) == DF3_ROFF_BAD_VERSION, "version 0 was accepted" );
 		Set32( u, 4, -1 );
-		CHECK( ParseExact( u, &info ) == JKX_ROFF_BAD_VERSION, "version -1 was accepted" );
+		CHECK( ParseExact( u, &info ) == DF3_ROFF_BAD_VERSION, "version -1 was accepted" );
 
 		Bytes v = BuildV1( 2, 2.0f );
 		v[1] = 'X';
-		CHECK( ParseExact( v, &info ) == JKX_ROFF_NOT_ROFF, "a file that is not a ROFF was accepted" );
+		CHECK( ParseExact( v, &info ) == DF3_ROFF_NOT_ROFF, "a file that is not a ROFF was accepted" );
 	}
 
 	/* ---- every truncation of a real file of each version ---- */
@@ -299,7 +299,7 @@ int main( void )
 			for ( size_t n = 0; n <= whole.size(); n++ ) {
 				Bytes t( whole.begin(), whole.begin() + n );
 
-				if ( ParseExact( t, &info ) == JKX_ROFF_OK ) {
+				if ( ParseExact( t, &info ) == DF3_ROFF_OK ) {
 					accepted++;
 					Inv( info, (int)n, "truncation" );
 				} else {
@@ -326,7 +326,7 @@ int main( void )
 				b[ Rnd() % b.size() ] = (unsigned char)( Rnd() & 0xff );
 			}
 
-			if ( ParseExact( b, &info ) == JKX_ROFF_OK ) {
+			if ( ParseExact( b, &info ) == DF3_ROFF_OK ) {
 				survived++;
 				Inv( info, (int)b.size(), "mutation" );
 			}
@@ -338,18 +338,18 @@ int main( void )
 
 	/* ---- every refusal has a reason, and no two share one ---- */
 	{
-		static const jkxRoffResult_t kAll[] = {
-			JKX_ROFF_OK, JKX_ROFF_SHORT, JKX_ROFF_NOT_ROFF, JKX_ROFF_BAD_VERSION,
-			JKX_ROFF_BAD_COUNT, JKX_ROFF_SHORT_DATA, JKX_ROFF_BAD_NOTES,
-			JKX_ROFF_SHORT_NOTES
+		static const df3RoffResult_t kAll[] = {
+			DF3_ROFF_OK, DF3_ROFF_SHORT, DF3_ROFF_NOT_ROFF, DF3_ROFF_BAD_VERSION,
+			DF3_ROFF_BAD_COUNT, DF3_ROFF_SHORT_DATA, DF3_ROFF_BAD_NOTES,
+			DF3_ROFF_SHORT_NOTES
 		};
 		const int n = (int)( sizeof( kAll ) / sizeof( kAll[0] ) );
 
 		for ( int i = 0; i < n; i++ ) {
-			const char *a = JKX_RoffReason( kAll[i] );
+			const char *a = DF3_RoffReason( kAll[i] );
 			CHECK( a != 0 && a[0] != 0, "result %i has no reason", (int)kAll[i] );
 			for ( int j = i + 1; j < n; j++ ) {
-				CHECK( strcmp( a, JKX_RoffReason( kAll[j] ) ) != 0,
+				CHECK( strcmp( a, DF3_RoffReason( kAll[j] ) ) != 0,
 					"results %i and %i share a reason", (int)kAll[i], (int)kAll[j] );
 			}
 		}

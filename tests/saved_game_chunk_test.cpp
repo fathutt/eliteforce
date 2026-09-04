@@ -19,7 +19,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "../code/qcommon/jkx_saved_game_chunk.h"
+#include "../code/qcommon/df3_saved_game_chunk.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -57,15 +57,15 @@ int main( void )
 
 	/* ---- the bit, and agreement with the shipped writing where it is defined ---- */
 	{
-		CHECK( JKX_SgChunkIsCompressed( 0x80000000u ), "the top bit is not compression" );
-		CHECK( !JKX_SgChunkIsCompressed( 0x7fffffffu ), "0x7fffffff was read as compressed" );
-		CHECK( !JKX_SgChunkIsCompressed( 0 ), "nought was read as compressed" );
+		CHECK( DF3_SgChunkIsCompressed( 0x80000000u ), "the top bit is not compression" );
+		CHECK( !DF3_SgChunkIsCompressed( 0x7fffffffu ), "0x7fffffff was read as compressed" );
+		CHECK( !DF3_SgChunkIsCompressed( 0 ), "nought was read as compressed" );
 
-		CHECK( JKX_SgChunkDataSize( 0x80000000u ) == 0x80000000u,
-			"0x80000000 gave %u", JKX_SgChunkDataSize( 0x80000000u ) );
-		CHECK( JKX_SgChunkDataSize( 0xffffffffu ) == 1,
-			"0xffffffff gave %u", JKX_SgChunkDataSize( 0xffffffffu ) );
-		CHECK( JKX_SgChunkDataSize( 100 ) == 100, "a plain size changed" );
+		CHECK( DF3_SgChunkDataSize( 0x80000000u ) == 0x80000000u,
+			"0x80000000 gave %u", DF3_SgChunkDataSize( 0x80000000u ) );
+		CHECK( DF3_SgChunkDataSize( 0xffffffffu ) == 1,
+			"0xffffffff gave %u", DF3_SgChunkDataSize( 0xffffffffu ) );
+		CHECK( DF3_SgChunkDataSize( 100 ) == 100, "a plain size changed" );
 
 		/* every low and high word, and two hundred thousand at random */
 		int compared = 0;
@@ -76,18 +76,18 @@ int main( void )
 				uint32_t v = k ? high : low;
 				if ( v == 0x80000000u ) continue;		/* the shipped one has no behaviour here */
 				compared++;
-				CHECK( JKX_SgChunkDataSize( v ) == ShippedDataSize( v ),
+				CHECK( DF3_SgChunkDataSize( v ) == ShippedDataSize( v ),
 					"0x%08x: %u against the shipped %u", v,
-					JKX_SgChunkDataSize( v ), ShippedDataSize( v ) );
+					DF3_SgChunkDataSize( v ), ShippedDataSize( v ) );
 			}
 		}
 		for ( int n = 0; n < 200000; n++ ) {
 			uint32_t v = Rnd();
 			if ( v == 0x80000000u ) continue;
 			compared++;
-			CHECK( JKX_SgChunkDataSize( v ) == ShippedDataSize( v ),
+			CHECK( DF3_SgChunkDataSize( v ) == ShippedDataSize( v ),
 				"0x%08x: %u against the shipped %u", v,
-				JKX_SgChunkDataSize( v ), ShippedDataSize( v ) );
+				DF3_SgChunkDataSize( v ), ShippedDataSize( v ) );
 		}
 		printf( "  %i declared size(s) agreed with the shipped writing\n", compared );
 	}
@@ -97,20 +97,20 @@ int main( void )
 		for ( int outcast = 0; outcast <= 1; outcast++ ) {
 			/* uncompressed: id + size [+ checksum] + data + (magic|checksum) */
 			long long want = 4 + 4 + ( outcast ? 4 : 0 ) + 1000 + 4;
-			CHECK( JKX_SgChunkBytes( outcast, 0, 1000, 0 ) == want,
+			CHECK( DF3_SgChunkBytes( outcast, 0, 1000, 0 ) == want,
 				"outcast %i uncompressed: %lld, wanted %lld",
-				outcast, JKX_SgChunkBytes( outcast, 0, 1000, 0 ), want );
+				outcast, DF3_SgChunkBytes( outcast, 0, 1000, 0 ), want );
 
 			/* compressed: and the stream length as well */
 			want = 4 + 4 + ( outcast ? 4 : 0 ) + 4 + 500 + 4;
-			CHECK( JKX_SgChunkBytes( outcast, 1, 1000, 500 ) == want,
+			CHECK( DF3_SgChunkBytes( outcast, 1, 1000, 500 ) == want,
 				"outcast %i compressed: %lld, wanted %lld",
-				outcast, JKX_SgChunkBytes( outcast, 1, 1000, 500 ), want );
+				outcast, DF3_SgChunkBytes( outcast, 1, 1000, 500 ), want );
 		}
 
 		/* THE TOTAL IS 64-BIT. The shipped count was an int. */
-		CHECK( JKX_SgChunkBytes( 1, 0, 0xffffffffu, 0 ) == 4294967311LL,
-			"a four-gigabyte chunk totals %lld", JKX_SgChunkBytes( 1, 0, 0xffffffffu, 0 ) );
+		CHECK( DF3_SgChunkBytes( 1, 0, 0xffffffffu, 0 ) == 4294967311LL,
+			"a four-gigabyte chunk totals %lld", DF3_SgChunkBytes( 1, 0, 0xffffffffu, 0 ) );
 	}
 
 	/* ---- the boundary, one byte either side, in every shape ---- */
@@ -119,55 +119,55 @@ int main( void )
 			for ( int compressed = 0; compressed <= 1; compressed++ ) {
 				uint32_t	data = compressed ? 100u : 1000u;
 				uint32_t	stream = compressed ? 200u : 0u;
-				long long	need = JKX_SgChunkBytes( outcast, compressed, data, stream );
+				long long	need = DF3_SgChunkBytes( outcast, compressed, data, stream );
 
-				CHECK( JKX_SgChunkFits( outcast, compressed, data, stream, need ),
+				CHECK( DF3_SgChunkFits( outcast, compressed, data, stream, need ),
 					"a chunk needing %lld did not fit exactly %lld", need, need );
-				CHECK( !JKX_SgChunkFits( outcast, compressed, data, stream, need - 1 ),
+				CHECK( !DF3_SgChunkFits( outcast, compressed, data, stream, need - 1 ),
 					"a chunk needing %lld fitted %lld", need, need - 1 );
-				CHECK( JKX_SgChunkFits( outcast, compressed, data, stream, need + 1 ),
+				CHECK( DF3_SgChunkFits( outcast, compressed, data, stream, need + 1 ),
 					"a chunk needing %lld did not fit %lld", need, need + 1 );
-				CHECK( !JKX_SgChunkFits( outcast, compressed, data, stream, -1 ),
+				CHECK( !DF3_SgChunkFits( outcast, compressed, data, stream, -1 ),
 					"a chunk fitted a negative remainder" );
 			}
 		}
 
 		/* THE TWENTY-FOUR BYTE FILE THAT ASKS FOR FOUR GIGABYTES */
-		CHECK( !JKX_SgChunkFits( 1, 0, 0xffffffffu, 0, 24 ),
+		CHECK( !DF3_SgChunkFits( 1, 0, 0xffffffffu, 0, 24 ),
 			"a four-gigabyte chunk fitted a 24-byte file" );
-		CHECK( !JKX_SgChunkFits( 1, 1, 0xffffffffu, 0xffffffffu, 24 ),
+		CHECK( !DF3_SgChunkFits( 1, 1, 0xffffffffu, 0xffffffffu, 24 ),
 			"a four-gigabyte compressed chunk fitted a 24-byte file" );
 	}
 
 	/* ---- and the decoded size against what the stream can yield ---- */
 	{
-		CHECK( JKX_RleMaxDecodedSize( 0 ) == 0, "no stream decodes to something" );
-		CHECK( JKX_RleMaxDecodedSize( 1 ) == 0, "one byte of stream is not a run" );
-		CHECK( JKX_RleMaxDecodedSize( 2 ) == 127, "two bytes of stream gave %lld",
-			JKX_RleMaxDecodedSize( 2 ) );
-		CHECK( JKX_RleMaxDecodedSize( 3 ) == 127, "three bytes of stream gave %lld",
-			JKX_RleMaxDecodedSize( 3 ) );
-		CHECK( JKX_RleMaxDecodedSize( 200 ) == 12700, "200 bytes of stream gave %lld",
-			JKX_RleMaxDecodedSize( 200 ) );
-		CHECK( JKX_RleMaxDecodedSize( -1 ) == 0, "a negative stream decodes to something" );
+		CHECK( DF3_RleMaxDecodedSize( 0 ) == 0, "no stream decodes to something" );
+		CHECK( DF3_RleMaxDecodedSize( 1 ) == 0, "one byte of stream is not a run" );
+		CHECK( DF3_RleMaxDecodedSize( 2 ) == 127, "two bytes of stream gave %lld",
+			DF3_RleMaxDecodedSize( 2 ) );
+		CHECK( DF3_RleMaxDecodedSize( 3 ) == 127, "three bytes of stream gave %lld",
+			DF3_RleMaxDecodedSize( 3 ) );
+		CHECK( DF3_RleMaxDecodedSize( 200 ) == 12700, "200 bytes of stream gave %lld",
+			DF3_RleMaxDecodedSize( 200 ) );
+		CHECK( DF3_RleMaxDecodedSize( -1 ) == 0, "a negative stream decodes to something" );
 
 		/* EIGHT BYTES OF STREAM CANNOT BECOME FOUR THOUSAND, however much room
 		   the file has. This is the check the file length alone does not give. */
-		CHECK( !JKX_SgChunkFits( 0, 1, 4000, 8, 1000000 ),
+		CHECK( !DF3_SgChunkFits( 0, 1, 4000, 8, 1000000 ),
 			"eight bytes of stream were allowed to become four thousand" );
-		CHECK( JKX_SgChunkFits( 0, 1, 508, 8, 1000000 ),
+		CHECK( DF3_SgChunkFits( 0, 1, 508, 8, 1000000 ),
 			"eight bytes of stream were not allowed their own ceiling of 508" );
-		CHECK( !JKX_SgChunkFits( 0, 1, 509, 8, 1000000 ),
+		CHECK( !DF3_SgChunkFits( 0, 1, 509, 8, 1000000 ),
 			"eight bytes of stream were allowed one more than their ceiling" );
 
 		/* the ceiling on every stream length, one either side */
 		for ( long long n = 0; n <= 400; n++ ) {
-			long long ceiling = JKX_RleMaxDecodedSize( n );
+			long long ceiling = DF3_RleMaxDecodedSize( n );
 
-			CHECK( JKX_SgChunkFits( 0, 1, (uint32_t)ceiling, (uint32_t)n, 1000000 )
+			CHECK( DF3_SgChunkFits( 0, 1, (uint32_t)ceiling, (uint32_t)n, 1000000 )
 				|| ceiling == 0,
 				"a stream of %lld was refused its own ceiling of %lld", n, ceiling );
-			CHECK( !JKX_SgChunkFits( 0, 1, (uint32_t)( ceiling + 1 ), (uint32_t)n, 1000000 ),
+			CHECK( !DF3_SgChunkFits( 0, 1, (uint32_t)( ceiling + 1 ), (uint32_t)n, 1000000 ),
 				"a stream of %lld was allowed %lld", n, ceiling + 1 );
 		}
 	}

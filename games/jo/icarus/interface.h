@@ -85,7 +85,7 @@ typedef struct interface_export_s
 	int				(*I_ReadSaveData)( unsigned int chid, void *address, int length, void **addressptr/* = NULL */);
 	int				(*I_LinkEntity)( int entID, CSequencer *sequencer, CTaskManager *taskManager );
 
-	jkx::ISavedGame* saved_game;
+	df3::ISavedGame* saved_game;
 } interface_export_t;
 
 #endif	//__INTERFACE__

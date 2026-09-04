@@ -94,7 +94,7 @@ Where saves, the config and the log go: BESIDE THE ENGINE, not in the documents.
     <the folder the engine is in>/games/jedi academy/
     <the folder the engine is in>/games/jedi outcast/
 
-This used to be Documents\My Games\JKX_JA on Windows and ~/.local/share/jkx_ja
+This used to be Documents\My Games\DF3_JA on Windows and ~/.local/share/df3_ja
 elsewhere, which is what every game of this lineage does and is wrong for this
 one. Two reasons, and the second is the one that decided it.
 
@@ -245,7 +245,7 @@ void Sys_Init( void ) {
 		"written by the engine: 1 while the window does not have focus" );
 	com_minimized = Cvar_Get( "com_minimized", "0", CVAR_ROM,
 		"written by the engine: 1 while the window is minimised" );
-#ifdef JKX_ENGINE
+#ifdef DF3_ENGINE
 	com_maxfps = Cvar_Get ("com_maxfps", "125", CVAR_ARCHIVE,
 		"frame rate cap; 0 uncaps it" );
 #else
@@ -478,7 +478,7 @@ void *Sys_LoadDll( const char *name, qboolean useSystemLib )
 	return NULL;
 }
 
-#if defined(MACOS_X) && !defined(JKX_ENGINE)
+#if defined(MACOS_X) && !defined(DF3_ENGINE)
 void *Sys_LoadMachOBundle( const char *name )
 {
 	if ( !FS_LoadMachOBundle(name) )
@@ -648,7 +648,7 @@ void *Sys_LoadLegacyGameDll( const char *name, VMMainProc **vmMain, SystemCallPr
 
 		if ( !libHandle )
 		{
-#if defined(MACOS_X) && !defined(JKX_ENGINE)
+#if defined(MACOS_X) && !defined(DF3_ENGINE)
 			//First, look for the old-style mac .bundle that's inside a pk3
 			//It's actually zipped, and the zipfile has the same name as 'name'
 			libHandle = Sys_LoadMachOBundle( name );
@@ -706,7 +706,7 @@ void *Sys_LoadSPGameDll( const char *name, GetGameAPIProc **GetGameAPI )
 
 	Com_sprintf (filename, sizeof(filename), "%s" ARCH_STRING DLL_EXT, name);
 
-#if defined(MACOS_X) && !defined(JKX_ENGINE)
+#if defined(MACOS_X) && !defined(DF3_ENGINE)
     //First, look for the old-style mac .bundle that's inside a pk3
     //It's actually zipped, and the zipfile has the same name as 'name'
     libHandle = Sys_LoadMachOBundle( filename );
@@ -781,7 +781,7 @@ void *Sys_LoadGameDll( const char *name, GetModuleAPIProc **moduleAPI )
 
 		if ( !libHandle )
 		{
-#if defined(MACOS_X) && !defined(JKX_ENGINE)
+#if defined(MACOS_X) && !defined(DF3_ENGINE)
 			//First, look for the old-style mac .bundle that's inside a pk3
 			//It's actually zipped, and the zipfile has the same name as 'name'
 			libHandle = Sys_LoadMachOBundle( name );
@@ -898,7 +898,7 @@ char *Sys_StripAppBundle( char *dir )
 // shorter ones came after them and still fitted.
 //
 // What that looks like from outside is not a length problem at all. A bench run
-// lost the name argument of "+screenshot_tga jkx_sky_lf" while keeping the
+// lost the name argument of "+screenshot_tga df3_sky_lf" while keeping the
 // command, so the engine wrote a screenshot under a default name, reported
 // success, and quit cleanly - and two of the frames the run exists to compare
 // were simply not there. This is the second time a silently bounded command line
@@ -906,12 +906,12 @@ char *Sys_StripAppBundle( char *dir )
 //
 // Sixteen kilobytes on the stack of main, and a complaint when even that is not
 // enough, because the alternative to a complaint is another afternoon.
-#define JKX_MAX_COMMAND_LINE	16384
+#define DF3_MAX_COMMAND_LINE	16384
 
 int main ( int argc, char* argv[] )
 {
 	int		i;
-	char	commandLine[ JKX_MAX_COMMAND_LINE ] = { 0 };
+	char	commandLine[ DF3_MAX_COMMAND_LINE ] = { 0 };
 	size_t	needed = 0;
 
 	Sys_PlatformInit( argc, argv );
@@ -987,7 +987,7 @@ int main ( int argc, char* argv[] )
 		{
 			bool shouldSleep = false;
 
-#if !defined(JKX_ENGINE)
+#if !defined(DF3_ENGINE)
 			if ( com_dedicated->integer )
 			{
 				shouldSleep = true;

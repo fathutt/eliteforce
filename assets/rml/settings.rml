@@ -1,7 +1,7 @@
 <rml>
 <head>
-	<link type="text/rcss" href="jkx.rcss"/>
-	<title>JKX settings</title>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 settings</title>
 	<style>
 		/* The size of the context, explicitly. Without it a percentage or a
 		   "right:" on anything inside resolves against a containing block of no

@@ -53,10 +53,10 @@
 #   tools/verify/bad_bsp.sh <build dir> [kind ...]
 #   tools/verify/bad_bsp.sh <build dir> --write-baseline
 #
-#   JKX_BADBSP_DISPLAY   which Xvfb display    (default :89)
-#   JKX_BADBSP_PAK       a prebuilt shaders.pak, to skip a minute of glslc
-#   JKX_BADBSP_TIMEOUT   seconds per run       (default: from the control run)
-#   JKX_BADBSP_KEEP      keep the run directory and every log
+#   DF3_BADBSP_DISPLAY   which Xvfb display    (default :89)
+#   DF3_BADBSP_PAK       a prebuilt shaders.pak, to skip a minute of glslc
+#   DF3_BADBSP_TIMEOUT   seconds per run       (default: from the control run)
+#   DF3_BADBSP_KEEP      keep the run directory and every log
 
 set -uo pipefail
 
@@ -78,7 +78,7 @@ if [ "${1:-}" = "--write-baseline" ]; then
     shift
 fi
 
-ENGINE="$BUILD/jkx.$ARCH"
+ENGINE="$BUILD/df3.$ARCH"
 GAME="$BUILD/games/ja/game/jagame$ARCH.so"
 RENDERER="$BUILD/code/rd-vulkan/rdsp-vulkan_$ARCH.so"
 
@@ -107,11 +107,11 @@ if [ "${#KINDS[@]}" -eq 0 ]; then
 fi
 
 RUN="$(mktemp -d)"
-DISPLAY_NUM="${JKX_BADBSP_DISPLAY:-:89}"
+DISPLAY_NUM="${DF3_BADBSP_DISPLAY:-:89}"
 XVFB_PID=""
 cleanup() {
     [ -n "$XVFB_PID" ] && kill "$XVFB_PID" 2>/dev/null
-    if [ -n "${JKX_BADBSP_KEEP:-}" ]; then
+    if [ -n "${DF3_BADBSP_KEEP:-}" ]; then
         echo "  run directory kept: $RUN"
     else
         rm -rf "$RUN"
@@ -134,7 +134,7 @@ cp "$ENGINE" "$RUN/"
 # that build produced, so a run here is the same renderer the smoke lanes get.
 # Building a second copy would take longer than the twenty-two engine runs put
 # together.
-PAK="${JKX_BADBSP_PAK:-$BUILD/base/shaders.pak}"
+PAK="${DF3_BADBSP_PAK:-$BUILD/base/shaders.pak}"
 if [ -f "$PAK" ]; then
     cp "$PAK" "$RUN/base/shaders.pak"
 else
@@ -171,7 +171,7 @@ XVFB_PID=""
 # A rule that half the callers know is worse than no rule. It is one file now.
 . "$HERE/xvfb_own.sh"
 
-jkx_xvfb_own "$DISPLAY_NUM" "${JKX_BADBSP_SCREEN:-640x480}" || exit 2
+df3_xvfb_own "$DISPLAY_NUM" "${DF3_BADBSP_SCREEN:-640x480}" || exit 2
 
 # What a finished load looks like, and it is a QUESTION rather than a message.
 #
@@ -190,20 +190,20 @@ jkx_xvfb_own "$DISPLAY_NUM" "${JKX_BADBSP_SCREEN:-640x480}" || exit 2
 # and it is an unknown command when there is no world. Nothing about it is a
 # statement the loader makes about itself - it is the client being in a map or
 # not, which is the thing actually being asked.
-IN_MAP='maps/jkx_bad\.bsp \('
+IN_MAP='maps/df3_bad\.bsp \('
 
 # Still read, but only to say WHERE a crash happened: the collision loader runs
 # first and prints when it hands the map to the game, so a fault with this line
 # in the log is the renderer's and one without it is CM_LoadMap's.
 COLLISION_MARK='------- Game Initialization -------'
 
-# The engine, once, on whatever is in base/maps/jkx_bad.bsp.
+# The engine, once, on whatever is in base/maps/df3_bad.bsp.
 #
 # Its stderr is dropped and the shell's is not: what would otherwise appear is
 # bash announcing "Segmentation fault" followed by the whole command line, once
 # per crashing kind, which buries the table this script exists to print. The
 # crash is not being hidden - it is the outcome column, and the log is in the
-# run directory that JKX_BADBSP_KEEP keeps.
+# run directory that DF3_BADBSP_KEEP keeps.
 engine_run() {
     local log="$1"
     ( cd "$RUN" && \
@@ -213,9 +213,9 @@ engine_run() {
       timeout -k 5 "$TIMEOUT" "./$(basename "$ENGINE")" \
           +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
           +set s_initsound 0 +set com_errorDialog 0 +set con_notifytime 0 \
-          +set cg_hudFiles ui/jkx_hud.txt +set g_char_model jkx \
+          +set cg_hudFiles ui/df3_hud.txt +set g_char_model df3 \
           +set helpUsObi 1 +set r_drawfog 0 +set r_ext_multisample 0 \
-          +wait 20 +map jkx_bad +wait 100 +viewpos +wait 5 +quit ) > "$log" 2>&1
+          +wait 20 +map df3_bad +wait 100 +viewpos +wait 5 +quit ) > "$log" 2>&1
     return $?
 } 2>/dev/null
 
@@ -225,7 +225,7 @@ engine_run() {
 said() {
     grep -m1 -E 'ERROR: ' "$1" |
         sed -e 's/^[0-9-]* [0-9:]* //' -e 's/\^[0-9]//g' -e 's/^ERROR: //' \
-            -e 's| in maps/jkx_bad\.bsp||' |
+            -e 's| in maps/df3_bad\.bsp||' |
         cut -c1-72
 }
 
@@ -288,8 +288,8 @@ classify() {
 # UNBROKEN fixture still loads all the way through both loaders. If this fails
 # nothing below it means anything and the script says so rather than reporting
 # twenty-two refusals as a triumph.
-TIMEOUT="${JKX_BADBSP_TIMEOUT:-120}"
-python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_bad.bsp" >/dev/null || exit 2
+TIMEOUT="${DF3_BADBSP_TIMEOUT:-120}"
+python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_bad.bsp" >/dev/null || exit 2
 
 control_started=$( date +%s )
 engine_run "$RUN/control.log"
@@ -310,7 +310,7 @@ fi
 # that plus twenty seconds leaves room for a loaded machine and still catches a
 # tree walk that never terminates - which is the only thing this number has to
 # separate.
-if [ -z "${JKX_BADBSP_TIMEOUT:-}" ]; then
+if [ -z "${DF3_BADBSP_TIMEOUT:-}" ]; then
     TIMEOUT=$(( control_seconds * 20 + 20 ))
 fi
 echo "a run gets ${TIMEOUT}s before it counts as hung"
@@ -350,7 +350,7 @@ printf '%-24s %-8s %s\n' "------------------------" "--------" \
        "----------------------------------------"
 
 for kind in "${KINDS[@]}"; do
-    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/jkx_bad.bsp" \
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_bad.bsp" \
         --corrupt "$kind" >/dev/null || { echo "cannot generate: $kind"; exit 2; }
 
     log="$RUN/log-$kind.txt"

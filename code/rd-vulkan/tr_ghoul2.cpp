@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 #include "tr_ghoul2_bonemap.h"
 #include "rd-common/mdx_weld.h"
 #include "client/client.h"	//FIXME!! EVIL - just include the definitions needed
@@ -170,7 +170,7 @@ const static mdxaBone_t		identityMatrix =
 // I hate doing this, but this is the simplest way to get this into the routines it needs to be
 mdxaBone_t		worldMatrix;
 mdxaBone_t		worldMatrixInv;
-int				jkx_probe_ent = -1;	// TEMPORARY probe for FIX-26
+int				df3_probe_ent = -1;	// TEMPORARY probe for FIX-26
 #ifdef _G2_GORE
 qhandle_t		goreShader=-1;
 #endif
@@ -2576,8 +2576,8 @@ void RenderSurfaces( CRenderSurface &RS, const trRefEntity_t *ent, int entityNum
 
 			// TEMPORARY probe for FIX-26.
 			{
-				extern int jkx_probe_ent;
-				if ( entityNum == jkx_probe_ent ) {
+				extern int df3_probe_ent;
+				if ( entityNum == df3_probe_ent ) {
 					CL_RefPrintf( PRINT_ALL, "   surf %i \"%s\" lod %i idx %i vtx %i vbo %i shader \"%s\"\n",
 						RS.surfaceNum, surfInfo->name, RS.lod,
 						newSurf->vboMesh ? newSurf->vboMesh->numIndexes : -1,
@@ -3317,7 +3317,7 @@ R_AddGHOULSurfaces
 void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 	// Skinning a character for the picture. On the processor, which is finding 3
 	// of the OpenJK audit and the reason this zone exists at all.
-	JKX_PROFILE_SCOPE( JP_SKIN );
+	DF3_PROFILE_SCOPE( JP_SKIN );
 
 #ifdef G2_PERFORMANCE_ANALYSIS
 	G2PerformanceTimer_R_AddGHOULSurfaces.Start();
@@ -3378,7 +3378,7 @@ void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 	assert(modelList[255]==548);
 
 	// TEMPORARY probe for FIX-26.
-	jkx_probe_ent = -1;
+	df3_probe_ent = -1;
 	{
 		static int g2said[1024];
 		if ( entityNum >= 0 && entityNum < 1024 && g2said[entityNum] != tr.refdef.time / 4000 ) {
@@ -3386,7 +3386,7 @@ void R_AddGhoulSurfaces( trRefEntity_t *ent, int entityNum ) {
 			CL_RefPrintf( PRINT_ALL, "g2ent %i size %i cull %i personal %i count %i lodbias %i rfx %x\n",
 				entityNum, (int)ghoul2.size(), cull, (int)personalModel, modelCount,
 				ghoul2.size() ? ghoul2[0].mLodBias : -1, ent->e.renderfx );
-			jkx_probe_ent = entityNum;
+			df3_probe_ent = entityNum;
 			CL_RefPrintf( PRINT_ALL, "   light calc %i ambient %.0f %.0f %.0f directed %.0f %.0f %.0f\n",
 				(int)ent->lightingCalculated,
 				ent->ambientLight[0], ent->ambientLight[1], ent->ambientLight[2],

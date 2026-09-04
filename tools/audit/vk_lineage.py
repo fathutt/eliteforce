@@ -29,7 +29,7 @@ defect this project has found lived in exactly that shape.
   vk_lineage.py --name vk_shutdown all three bodies, side by side
   vk_lineage.py --report OUT.md    the whole table
 
-The upstream trees are read and never written. Point JKX_QUAKE3E and JKX_EJK at
+The upstream trees are read and never written. Point DF3_QUAKE3E and DF3_EJK at
 checkouts if they are not in the default places.
 """
 
@@ -41,8 +41,8 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 
-Q3E = os.environ.get("JKX_QUAKE3E", "/home/claude/quake3e")
-EJK = os.environ.get("JKX_EJK", "/home/claude/eternaljk")
+Q3E = os.environ.get("DF3_QUAKE3E", "/home/claude/quake3e")
+EJK = os.environ.get("DF3_EJK", "/home/claude/eternaljk")
 
 OURS_DIR = os.path.join(ROOT, "code/rd-vulkan")
 EJK_DIR = os.path.join(EJK, "codemp/rd-vulkan")
@@ -239,7 +239,7 @@ def main(argv):
     q3e = index(Q3E_DIR, (".c",))
 
     if not ejk or not q3e:
-        print("upstream tree missing: set JKX_QUAKE3E and JKX_EJK",
+        print("upstream tree missing: set DF3_QUAKE3E and DF3_EJK",
               file=sys.stderr)
         return 2
 

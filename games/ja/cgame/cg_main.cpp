@@ -34,7 +34,7 @@ void CG_SetLoadout( const loadout_t *in );
 #include "g_local.h"
 
 #include "qcommon/sstring.h"
-#include "qcommon/jkx_saved_game_helper.h"
+#include "qcommon/df3_saved_game_helper.h"
 
 //NOTENOTE: Be sure to change the mirrored code in g_shared.h
 typedef	std::map< sstring_t, unsigned char  >	namePrecache_m;
@@ -413,7 +413,7 @@ vmCvar_t	cg_lipSyncSmooth;
 vmCvar_t	cg_lipSyncAttack;
 vmCvar_t	cg_lipSyncRelease;
 // Which personal shield to draw. See the note above the effect in
-// CG_PlayerPowerups and assets/materials/jkx_effects.shader.
+// CG_PlayerPowerups and assets/materials/df3_effects.shader.
 vmCvar_t	cg_shieldRefraction;
 // How far the view can turn before the feet follow, and how fast they then
 // follow. See the note beside pe.legs.yawAngle in CG_PlayerAngles.
@@ -1593,7 +1593,7 @@ static void CG_RegisterGraphics( void ) {
 
 	//on players
 	cgs.media.personalShieldShader		= cgi_R_RegisterShader( "gfx/misc/personalshield" );
-	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/jkx/shield" );
+	cgs.media.shieldRefractShader		= cgi_R_RegisterShader( "gfx/df3/shield" );
 	cgs.media.cloakedShader				= cgi_R_RegisterShader( "gfx/effects/cloakedShader" );
 											cgi_R_RegisterShader( "gfx/misc/ion_shield" );
 
@@ -2194,7 +2194,7 @@ static void CG_GameStateReceived( void ) {
 
 void CG_WriteTheEvilCGHackStuff()
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.write_chunk<int32_t>(
@@ -2208,7 +2208,7 @@ void CG_WriteTheEvilCGHackStuff()
 
 void CG_ReadTheEvilCGHackStuff()
 {
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	saved_game.read_chunk<int32_t>(

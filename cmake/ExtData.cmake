@@ -16,9 +16,9 @@
 # hub that lists the wrong missions should be able to open the list.
 #============================================================================
 
-function(jkx_add_ext_data TARGET_NAME)
+function(df3_add_ext_data TARGET_NAME)
     set(EXT_SRC "${CMAKE_SOURCE_DIR}/assets/ext_data")
-    set(EXT_DST "${JKX_GAME_DATA_DIR}/ext_data")
+    set(EXT_DST "${DF3_GAME_DATA_DIR}/ext_data")
 
     file(GLOB EXT_FILES "${EXT_SRC}/*.txt")
 

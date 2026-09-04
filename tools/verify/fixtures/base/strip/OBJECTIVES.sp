@@ -1,5 +1,5 @@
 VERSION 1
-CONFIG "jkx test fixture"
+CONFIG "df3 test fixture"
 ID 4
 REFERENCE OBJECTIVES
 COUNT 0

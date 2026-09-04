@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sstring.h"	// to get Gil's string class, because MS's doesn't compile properly in here
 #include "stringed_ingame.h"
 #include "game_version.h"
-#include "jkx_profile.h"
+#include "df3_profile.h"
 #include "../shared/sys/sys_local.h"
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
@@ -1233,7 +1233,7 @@ void Com_Init( char *commandLine ) {
 		// command line - from the player, or from the launcher, which knows
 		// because it looked at the assets.
 		//
-		// Academy is the default because a bare jkx with retail Academy assets
+		// Academy is the default because a bare df3 with retail Academy assets
 		// beside it should just start, and because Com_CheckGameAssets() below
 		// catches the case where the assets say otherwise.
 		com_game = Cvar_Get( "com_game", "academy",
@@ -1250,7 +1250,7 @@ void Com_Init( char *commandLine ) {
 		// Said out loud, every run. A report from a machine that cannot be
 		// asked questions has to name the game it was: this is the line that
 		// makes "it does not do that in the other one" answerable from a log.
-		Com_Printf( "game: %s\n", com_outcast ? JKX_TITLE_OUTCAST : JKX_TITLE_ACADEMY );
+		Com_Printf( "game: %s\n", com_outcast ? DF3_TITLE_OUTCAST : DF3_TITLE_ACADEMY );
 
 		// Init network before filesystem
 		NET_Init();
@@ -1480,7 +1480,7 @@ void Com_WriteConfigToFile( const char *filename ) {
 		return;
 	}
 
-	FS_Printf (f, "// written by JKX when it exits - edit it while the game is not running\n");
+	FS_Printf (f, "// written by DF3 when it exits - edit it while the game is not running\n");
 	Key_WriteBindings (f);
 	Cvar_WriteVariables (f);
 	FS_FCloseFile( f );
@@ -1787,9 +1787,9 @@ void Com_ReportShippedData( void )
 	int			found = 0, missing = 0;
 	int			i;
 
-	size = FS_ReadFile( "jkx_manifest.txt", &manifest.v );
+	size = FS_ReadFile( "df3_manifest.txt", &manifest.v );
 	if ( manifest.c == NULL || size <= 0 ) {
-		Com_Printf( S_COLOR_YELLOW "base/jkx_manifest.txt is missing, so none of the "
+		Com_Printf( S_COLOR_YELLOW "base/df3_manifest.txt is missing, so none of the "
 			"data this build produces reached this install.\n" );
 		Com_Printf( S_COLOR_YELLOW "  Copy the whole of build/base beside the "
 			"executable, not parts of it - see tools/package/assemble.py.\n" );

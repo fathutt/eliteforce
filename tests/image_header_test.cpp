@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -13,7 +13,7 @@ Foundation.
 /*
 THE READER THAT LOAD-01 RESTS ON.
 
-If JKX_ImageHeaderSize ever disagrees with the decoder, a texture is created at
+If DF3_ImageHeaderSize ever disagrees with the decoder, a texture is created at
 one size and filled from another, silently. The engine checks it against every
 decode the bench performs; this checks the cases the bench cannot produce -
 truncated files, lies, and files that are not pictures at all.
@@ -22,7 +22,7 @@ Built without the renderer, which is the point of the reader living in its own
 unit: every file here is written by the test.
 */
 
-#include "../code/rd-common/jkx_image_header.h"
+#include "../code/rd-common/df3_image_header.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -41,11 +41,11 @@ static void Check( const char *what, bool ok )
 }
 
 static void CheckSize( const char *what, const std::vector<unsigned char> &bytes,
-	jkxImageHeaderFormat_t wantFormat, int wantW, int wantH )
+	df3ImageHeaderFormat_t wantFormat, int wantW, int wantH )
 {
 	int	w = -1, h = -1;
-	jkxImageHeaderFormat_t got =
-		JKX_ImageHeaderSize( bytes.empty() ? NULL : &bytes[0], bytes.size(), &w, &h );
+	df3ImageHeaderFormat_t got =
+		DF3_ImageHeaderSize( bytes.empty() ? NULL : &bytes[0], bytes.size(), &w, &h );
 
 	checks++;
 	if ( got != wantFormat ) {
@@ -54,7 +54,7 @@ static void CheckSize( const char *what, const std::vector<unsigned char> &bytes
 		return;
 	}
 
-	if ( wantFormat == JKX_IMGHDR_NONE ) {
+	if ( wantFormat == DF3_IMGHDR_NONE ) {
 		// and it must not have touched the outputs
 		if ( w != -1 || h != -1 ) {
 			failures++;
@@ -146,16 +146,16 @@ static std::vector<unsigned char> MakeTga( unsigned int w, unsigned int h,
 int main( void )
 {
 	// ---- PNG ----
-	CheckSize( "png 64x64", MakePng( 64, 64 ), JKX_IMGHDR_PNG, 64, 64 );
-	CheckSize( "png 1x1", MakePng( 1, 1 ), JKX_IMGHDR_PNG, 1, 1 );
-	CheckSize( "png 2048x512 is not square", MakePng( 2048, 512 ), JKX_IMGHDR_PNG, 2048, 512 );
+	CheckSize( "png 64x64", MakePng( 64, 64 ), DF3_IMGHDR_PNG, 64, 64 );
+	CheckSize( "png 1x1", MakePng( 1, 1 ), DF3_IMGHDR_PNG, 1, 1 );
+	CheckSize( "png 2048x512 is not square", MakePng( 2048, 512 ), DF3_IMGHDR_PNG, 2048, 512 );
 
 	{
 		// Truncated before the dimensions is NONE, not a partial answer.
 		std::vector<unsigned char> v = MakePng( 64, 64 );
 		for ( size_t keep = 8; keep < 24; keep++ ) {
 			std::vector<unsigned char> cut( v.begin(), v.begin() + (long)keep );
-			CheckSize( "png truncated before the size", cut, JKX_IMGHDR_NONE, 0, 0 );
+			CheckSize( "png truncated before the size", cut, DF3_IMGHDR_NONE, 0, 0 );
 		}
 	}
 
@@ -164,7 +164,7 @@ int main( void )
 		// requires it, so this is not a PNG we can answer for.
 		std::vector<unsigned char> v = MakePng( 64, 64 );
 		v[12] = 'I'; v[13] = 'D'; v[14] = 'A'; v[15] = 'T';
-		CheckSize( "png whose first chunk is not IHDR", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "png whose first chunk is not IHDR", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -175,27 +175,27 @@ int main( void )
 		for ( size_t i = 0; i < 8; i++ ) {
 			std::vector<unsigned char> v = MakePng( 64, 64 );
 			v[i] ^= 0xFF;
-			CheckSize( "png with one signature byte wrong", v, JKX_IMGHDR_NONE, 0, 0 );
+			CheckSize( "png with one signature byte wrong", v, DF3_IMGHDR_NONE, 0, 0 );
 		}
 	}
 
-	CheckSize( "png of zero width", MakePng( 0, 64 ), JKX_IMGHDR_NONE, 0, 0 );
-	CheckSize( "png of zero height", MakePng( 64, 0 ), JKX_IMGHDR_NONE, 0, 0 );
-	CheckSize( "png larger than any decoder here", MakePng( 100000, 64 ), JKX_IMGHDR_NONE, 0, 0 );
+	CheckSize( "png of zero width", MakePng( 0, 64 ), DF3_IMGHDR_NONE, 0, 0 );
+	CheckSize( "png of zero height", MakePng( 64, 0 ), DF3_IMGHDR_NONE, 0, 0 );
+	CheckSize( "png larger than any decoder here", MakePng( 100000, 64 ), DF3_IMGHDR_NONE, 0, 0 );
 
 	// ---- JPEG ----
-	CheckSize( "jpeg 128x64, baseline", MakeJpeg( 128, 64, 0, 0xC0 ), JKX_IMGHDR_JPG, 128, 64 );
-	CheckSize( "jpeg 128x64, progressive", MakeJpeg( 128, 64, 0, 0xC2 ), JKX_IMGHDR_JPG, 128, 64 );
-	CheckSize( "jpeg 128x64, arithmetic", MakeJpeg( 128, 64, 0, 0xC9 ), JKX_IMGHDR_JPG, 128, 64 );
+	CheckSize( "jpeg 128x64, baseline", MakeJpeg( 128, 64, 0, 0xC0 ), DF3_IMGHDR_JPG, 128, 64 );
+	CheckSize( "jpeg 128x64, progressive", MakeJpeg( 128, 64, 0, 0xC2 ), DF3_IMGHDR_JPG, 128, 64 );
+	CheckSize( "jpeg 128x64, arithmetic", MakeJpeg( 128, 64, 0, 0xC9 ), DF3_IMGHDR_JPG, 128, 64 );
 	CheckSize( "jpeg behind a big app segment", MakeJpeg( 256, 256, 60000, 0xC0 ),
-		JKX_IMGHDR_JPG, 256, 256 );
+		DF3_IMGHDR_JPG, 256, 256 );
 
 	{
 		// 0xC4 in that range is a Huffman table and not a frame header. A
 		// reader that took it for one would answer with table bytes.
 		std::vector<unsigned char> v = MakeJpeg( 128, 64, 0, 0xC4 );
 		CheckSize( "jpeg whose only C-range marker is a huffman table",
-			v, JKX_IMGHDR_NONE, 0, 0 );
+			v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -212,13 +212,13 @@ int main( void )
 		for ( size_t keep = 0; keep < sizeEndsAt; keep++ ) {
 			std::vector<unsigned char> cut( v.begin(), v.begin() + (long)keep );
 			CheckSize( "jpeg cut before its size is complete",
-				cut, JKX_IMGHDR_NONE, 0, 0 );
+				cut, DF3_IMGHDR_NONE, 0, 0 );
 		}
 
 		for ( size_t keep = sizeEndsAt; keep <= v.size(); keep++ ) {
 			std::vector<unsigned char> cut( v.begin(), v.begin() + (long)keep );
 			CheckSize( "jpeg cut after its size is complete",
-				cut, JKX_IMGHDR_JPG, 128, 64 );
+				cut, DF3_IMGHDR_JPG, 128, 64 );
 		}
 	}
 
@@ -229,7 +229,7 @@ int main( void )
 		v.push_back( 0xFF ); v.push_back( 0xE0 );
 		Put16BE( v, 60000 );
 		v.push_back( 0 );
-		CheckSize( "jpeg with a segment past the end", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "jpeg with a segment past the end", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -239,7 +239,7 @@ int main( void )
 		v.push_back( 0xFF ); v.push_back( 0xE0 );
 		Put16BE( v, 1 );
 		v.push_back( 0 ); v.push_back( 0 );
-		CheckSize( "jpeg with a length below two", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "jpeg with a length below two", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -268,7 +268,7 @@ int main( void )
 		v.push_back( 3 );
 		v.push_back( 1 ); v.push_back( 0x11 ); v.push_back( 0 );
 		CheckSize( "jpeg whose bad length would step onto a planted frame header",
-			v, JKX_IMGHDR_NONE, 0, 0 );
+			v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -283,10 +283,10 @@ int main( void )
 		Put16BE( v, 96 );
 		v.push_back( 3 );
 		v.push_back( 1 ); v.push_back( 0x11 ); v.push_back( 0 );
-		CheckSize( "jpeg with fill bytes before the marker", v, JKX_IMGHDR_JPG, 96, 32 );
+		CheckSize( "jpeg with fill bytes before the marker", v, DF3_IMGHDR_JPG, 96, 32 );
 	}
 
-	CheckSize( "jpeg of zero width", MakeJpeg( 0, 64, 0, 0xC0 ), JKX_IMGHDR_NONE, 0, 0 );
+	CheckSize( "jpeg of zero width", MakeJpeg( 0, 64, 0, 0xC0 ), DF3_IMGHDR_NONE, 0, 0 );
 
 	{
 		// THE START-OF-IMAGE IS WHAT KEEPS THE MARKER WALK OFF OTHER FILES.
@@ -308,7 +308,7 @@ int main( void )
 		v.push_back( 3 );
 		v.push_back( 1 ); v.push_back( 0x11 ); v.push_back( 0 );
 		CheckSize( "a file beginning with 0xFF but no start-of-image",
-			v, JKX_IMGHDR_NONE, 0, 0 );
+			v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -328,44 +328,44 @@ int main( void )
 		v.push_back( 3 );
 		v.push_back( 1 ); v.push_back( 0x11 ); v.push_back( 0 );
 		CheckSize( "jpeg with standalone markers before the frame header",
-			v, JKX_IMGHDR_JPG, 128, 64 );
+			v, DF3_IMGHDR_JPG, 128, 64 );
 	}
 
 	// ---- TARGA ----
 	CheckSize( "tga 256x256 uncompressed", MakeTga( 256, 256, 2, 32 ),
-		JKX_IMGHDR_TGA, 256, 256 );
+		DF3_IMGHDR_TGA, 256, 256 );
 	CheckSize( "tga run-length coded", MakeTga( 64, 128, 10, 24 ),
-		JKX_IMGHDR_TGA, 64, 128 );
-	CheckSize( "tga greyscale", MakeTga( 8, 8, 3, 8 ), JKX_IMGHDR_TGA, 8, 8 );
+		DF3_IMGHDR_TGA, 64, 128 );
+	CheckSize( "tga greyscale", MakeTga( 8, 8, 3, 8 ), DF3_IMGHDR_TGA, 8, 8 );
 
 	CheckSize( "tga with an image type nothing uses", MakeTga( 64, 64, 7, 32 ),
-		JKX_IMGHDR_NONE, 0, 0 );
+		DF3_IMGHDR_NONE, 0, 0 );
 	CheckSize( "tga with a depth nothing uses", MakeTga( 64, 64, 2, 12 ),
-		JKX_IMGHDR_NONE, 0, 0 );
-	CheckSize( "tga of zero size", MakeTga( 0, 0, 2, 32 ), JKX_IMGHDR_NONE, 0, 0 );
+		DF3_IMGHDR_NONE, 0, 0 );
+	CheckSize( "tga of zero size", MakeTga( 0, 0, 2, 32 ), DF3_IMGHDR_NONE, 0, 0 );
 
 	{
 		std::vector<unsigned char> v = MakeTga( 64, 64, 2, 32 );
 		v[1] = 5;						// colour map type that does not exist
-		CheckSize( "tga with an impossible colour map type", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "tga with an impossible colour map type", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
 		std::vector<unsigned char> v = MakeTga( 64, 64, 2, 32 );
 		v.resize( 17 );
-		CheckSize( "tga one byte short of a header", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "tga one byte short of a header", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	// ---- NOT PICTURES ----
 	{
 		std::vector<unsigned char> v;
-		CheckSize( "nothing at all", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "nothing at all", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
 		const char *text = "// a shader file, which is what a picture name often finds";
 		std::vector<unsigned char> v( text, text + strlen( text ) );
-		CheckSize( "a text file", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "a text file", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -374,7 +374,7 @@ int main( void )
 		std::vector<unsigned char> v;
 		v.push_back( 'P' ); v.push_back( 'K' ); v.push_back( 3 ); v.push_back( 4 );
 		v.resize( 64, 0 );
-		CheckSize( "a zip archive", v, JKX_IMGHDR_NONE, 0, 0 );
+		CheckSize( "a zip archive", v, DF3_IMGHDR_NONE, 0, 0 );
 	}
 
 	{
@@ -384,31 +384,31 @@ int main( void )
 		std::vector<unsigned char> v = MakePng( 64, 64 );
 		int w = 0, h = 0;
 		Check( "a png is not read as a targa",
-			JKX_ImageHeaderSize( &v[0], v.size(), &w, &h ) == JKX_IMGHDR_PNG );
+			DF3_ImageHeaderSize( &v[0], v.size(), &w, &h ) == DF3_IMGHDR_PNG );
 	}
 
 	{
 		std::vector<unsigned char> v = MakeJpeg( 64, 64, 0, 0xC0 );
 		int w = 0, h = 0;
 		Check( "a jpeg is not read as a targa",
-			JKX_ImageHeaderSize( &v[0], v.size(), &w, &h ) == JKX_IMGHDR_JPG );
+			DF3_ImageHeaderSize( &v[0], v.size(), &w, &h ) == DF3_IMGHDR_JPG );
 	}
 
 	// A NULL buffer, a zero length, and NULL outputs are all answers rather
 	// than crashes: this runs on whatever the filesystem handed back.
 	{
 		int	w = 0, h = 0;
-		Check( "null data", JKX_ImageHeaderSize( NULL, 16, &w, &h ) == JKX_IMGHDR_NONE );
-		Check( "zero length", JKX_ImageHeaderSize( (const unsigned char *)"x", 0, &w, &h )
-			== JKX_IMGHDR_NONE );
+		Check( "null data", DF3_ImageHeaderSize( NULL, 16, &w, &h ) == DF3_IMGHDR_NONE );
+		Check( "zero length", DF3_ImageHeaderSize( (const unsigned char *)"x", 0, &w, &h )
+			== DF3_IMGHDR_NONE );
 	}
 	{
 		std::vector<unsigned char> v = MakePng( 64, 64 );
 		int	w = 0;
-		Check( "null width out", JKX_ImageHeaderSize( &v[0], v.size(), NULL, NULL )
-			== JKX_IMGHDR_NONE );
-		Check( "null height out", JKX_ImageHeaderSize( &v[0], v.size(), &w, NULL )
-			== JKX_IMGHDR_NONE );
+		Check( "null width out", DF3_ImageHeaderSize( &v[0], v.size(), NULL, NULL )
+			== DF3_IMGHDR_NONE );
+		Check( "null height out", DF3_ImageHeaderSize( &v[0], v.size(), &w, NULL )
+			== DF3_IMGHDR_NONE );
 	}
 
 	printf( "image header: %d check(s), %d failure(s)\n", checks, failures );

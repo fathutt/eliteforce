@@ -101,7 +101,7 @@ def xyz_normal(x, y, z, lng=0):
 SEAM_LNG = 16
 
 
-def build(shader="textures/jkx/anim", seam=True, size=SIZE, shift=SHIFT,
+def build(shader="textures/df3/anim", seam=True, size=SIZE, shift=SHIFT,
           num_frames=2):
     """The square, and three things about it that are now arguments.
 
@@ -195,7 +195,7 @@ def build(shader="textures/jkx/anim", seam=True, size=SIZE, shift=SHIFT,
 
     out = struct.pack("<i", MD3_IDENT)
     out += struct.pack("<i", MD3_VERSION)
-    out += qpath("models/jkx/anim.md3")
+    out += qpath("models/df3/anim.md3")
     out += struct.pack("<i", 0)                 # flags
     out += struct.pack("<i", num_frames)
     out += struct.pack("<i", 0)                 # numTags

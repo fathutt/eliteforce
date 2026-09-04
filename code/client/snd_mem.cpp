@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "snd_local.h"
 #include "snd_codec.h"
-#include "../qcommon/jkx_wav_parse.h"
+#include "../qcommon/df3_wav_parse.h"
 
 #include <string>
 
@@ -50,7 +50,7 @@ extern cvar_t		*s_lip_threshold_4;
 ============
 GetWavinfo
 
-The walk is in code/qcommon/jkx_wav_parse.h now: a pointer, a length, no file
+The walk is in code/qcommon/df3_wav_parse.h now: a pointer, a length, no file
 globals, and chunk arithmetic in 64 bits. See the long note at the top of that
 header for the four things measured on what used to be here - a read past the
 end of a four-byte file, a division by a bit depth of nought, a signed overflow
@@ -66,15 +66,15 @@ so it could not fire once.
 wavinfo_t GetWavinfo( const char *name, byte *wav, int wavlength )
 {
 	wavinfo_t		info;
-	jkxWavInfo_t	parsed;
-	jkxWavResult_t	result;
+	df3WavInfo_t	parsed;
+	df3WavResult_t	result;
 
 	memset( &info, 0, sizeof( info ) );
 
-	result = JKX_WavParse( (const unsigned char *)wav, wavlength, &parsed );
-	if ( result != JKX_WAV_OK ) {
+	result = DF3_WavParse( (const unsigned char *)wav, wavlength, &parsed );
+	if ( result != DF3_WAV_OK ) {
 		Com_Printf( S_COLOR_YELLOW "sound %s was not loaded: %s\n",
-			name, JKX_WavReason( result ) );
+			name, DF3_WavReason( result ) );
 		return info;
 	}
 

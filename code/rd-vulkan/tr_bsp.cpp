@@ -1159,10 +1159,10 @@ here rather than inferred from which names happen to look nested.
 // "1 phase(s) did not fit in the table", because a limit that drops something
 // silently is how a piece of the load becomes invisible and is read as free.
 // That line is the whole reason the counter exists.
-#define	JKX_BSP_PHASES	32
+#define	DF3_BSP_PHASES	32
 
-static const char	*tr_bspPhaseName[JKX_BSP_PHASES];
-static int64_t		tr_bspPhaseNs[JKX_BSP_PHASES];
+static const char	*tr_bspPhaseName[DF3_BSP_PHASES];
+static int64_t		tr_bspPhaseNs[DF3_BSP_PHASES];
 static int			tr_bspPhaseCount;
 static int			tr_bspPhaseLost;
 static int64_t		tr_bspWholeNs;
@@ -1181,7 +1181,7 @@ static void R_BspPhase( const char *name, int64_t ns )
 	// A limit that is handled and counted rather than silent. A phase that did
 	// not fit would otherwise vanish from the breakdown and be read as "that
 	// part is free".
-	if ( tr_bspPhaseCount >= JKX_BSP_PHASES ) {
+	if ( tr_bspPhaseCount >= DF3_BSP_PHASES ) {
 		tr_bspPhaseLost++;
 		return;
 	}
@@ -1194,11 +1194,11 @@ static void R_BspPhase( const char *name, int64_t ns )
 // The call, timed, in one place so that adding a phase is one line and cannot
 // be half done - a timer started and not stopped would charge the rest of the
 // function to it.
-#define	JKX_BSP_TIME( name, call ) \
+#define	DF3_BSP_TIME( name, call ) \
 	do { \
-		const int64_t jkxT = Sys_Nanoseconds(); \
+		const int64_t df3T = Sys_Nanoseconds(); \
 		call; \
-		R_BspPhase( name, Sys_Nanoseconds() - jkxT ); \
+		R_BspPhase( name, Sys_Nanoseconds() - df3T ); \
 	} while ( 0 )
 
 extern int	tr_bspFaceVerts;
@@ -1285,19 +1285,19 @@ do next.
 */
 static shader_t *ShaderForShaderNum( int shaderNum, const int *lightmapNum, const byte *lightmapStyles, const byte *vertexStyles, world_t &worldData )
 {
-	const int64_t	jkxShaderT = Sys_Nanoseconds();
-	const int64_t	jkxPicsT = tr_imageLoadNs;
-	shader_t		*jkxResult = ShaderForShaderNumInner( shaderNum, lightmapNum, lightmapStyles, vertexStyles, worldData );
+	const int64_t	df3ShaderT = Sys_Nanoseconds();
+	const int64_t	df3PicsT = tr_imageLoadNs;
+	shader_t		*df3Result = ShaderForShaderNumInner( shaderNum, lightmapNum, lightmapStyles, vertexStyles, worldData );
 
-	R_BspPhase( "of which shaders", Sys_Nanoseconds() - jkxShaderT );
+	R_BspPhase( "of which shaders", Sys_Nanoseconds() - df3ShaderT );
 
 	// And how much of THAT was decoding pictures rather than reading and
 	// parsing the material - the two have nothing in common except that one
 	// calls the other. R_LoadImage keeps a nanosecond total for exactly this;
 	// the difference between two readings is what happened in between.
-	R_BspPhase( "of which pictures", tr_imageLoadNs - jkxPicsT );
+	R_BspPhase( "of which pictures", tr_imageLoadNs - df3PicsT );
 
-	return jkxResult;
+	return df3Result;
 }
 
 static shader_t *ShaderForShaderNumInner( int shaderNum, const int *lightmapNum, const byte *lightmapStyles, const byte *vertexStyles, world_t &worldData )
@@ -1344,7 +1344,7 @@ static shader_t *ShaderForShaderNumInner( int shaderNum, const int *lightmapNum,
 	// called water. Cheap to undo with r_liquids 0 if a map is ever found where
 	// it matters.
 	//
-	// Never against a material that said so itself. jkxLiquid is how a map turns
+	// Never against a material that said so itself. df3Liquid is how a map turns
 	// this path ON for a surface retail marked with nothing - a waterfall - and
 	// equally how it turns it OFF for one whose contents say water and which
 	// should not be shaded as any; a promotion here would overrule the second of
@@ -2714,7 +2714,7 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 
 		switch ( surfaceType ) {
 		case MST_PATCH:
-			JKX_BSP_TIME( "of which patches",
+			DF3_BSP_TIME( "of which patches",
 				ParseMesh ( in, dv + firstVert, totalVerts - firstVert, out, worldData, index ) );
 			{
 				srfGridMesh_t *surface = (srfGridMesh_t *)out->data;
@@ -2728,17 +2728,17 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 			numMeshes++;
 			break;
 		case MST_TRIANGLE_SOUP:
-			JKX_BSP_TIME( "of which triangle soups",
+			DF3_BSP_TIME( "of which triangle soups",
 				ParseTriSurf( in, dv + firstVert, numVerts, out, indexes + firstIndex, numIndexes, worldData, index ) );
 			numTriSurfs++;
 			break;
 		case MST_PLANAR:
-			JKX_BSP_TIME( "of which flat faces",
+			DF3_BSP_TIME( "of which flat faces",
 				ParseFace( in, dv + firstVert, numVerts, out, indexes + firstIndex, numIndexes, worldData, index ) );
 			numFaces++;
 			break;
 		case MST_FLARE:
-			JKX_BSP_TIME( "of which flares", ParseFlare( in, out, worldData, index ) );
+			DF3_BSP_TIME( "of which flares", ParseFlare( in, out, worldData, index ) );
 			numFlares++;
 			break;
 		default:
@@ -2748,13 +2748,13 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 	}
 
 	if ( r_patchStitching->integer ) {
-		JKX_BSP_TIME( "of which stitching", R_StitchAllPatches( worldData ) );
+		DF3_BSP_TIME( "of which stitching", R_StitchAllPatches( worldData ) );
 	}
 
-	JKX_BSP_TIME( "of which lod fixup", R_FixSharedVertexLodError(worldData) );
+	DF3_BSP_TIME( "of which lod fixup", R_FixSharedVertexLodError(worldData) );
 
 	if ( r_patchStitching->integer ) {
-		JKX_BSP_TIME( "of which patch move", R_MovePatchSurfacesToHunk( worldData ) );
+		DF3_BSP_TIME( "of which patch move", R_MovePatchSurfacesToHunk( worldData ) );
 	}
 
 	vk_debug("...loaded %d faces, %i meshes, %i trisurfs, %i flares\n", numFaces, numMeshes, numTriSurfs, numFlares );
@@ -4050,7 +4050,7 @@ Called directly from cgame
 */
 void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 {
-	const int64_t	jkxWhole = Sys_Nanoseconds();
+	const int64_t	df3Whole = Sys_Nanoseconds();
 	dheader_t	*header;
 	byte		*buffer;
 	byte		*startMarker;
@@ -4091,7 +4091,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	{
 		// still needs loading...
 		//
-		JKX_BSP_TIME( "reading the file",
+		DF3_BSP_TIME( "reading the file",
 			bufferLen = FS_ReadFile( name, (void **)&buffer ) );
 		if ( !buffer ) {
 			Com_Error (ERR_DROP, "RE_LoadWorldMap: %s not found", name);
@@ -4156,34 +4156,34 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	}
 
 	// load into heap
-	JKX_BSP_TIME( "shaders",       R_LoadShaders( &header->lumps[LUMP_SHADERS], worldData ) );
-	JKX_BSP_TIME( "lightmaps",     R_LoadLightmaps( worldData, &header->lumps[LUMP_LIGHTMAPS], &header->lumps[LUMP_SURFACES] ) );
-	JKX_BSP_TIME( "planes",        R_LoadPlanes (&header->lumps[LUMP_PLANES], worldData) );
-	JKX_BSP_TIME( "fogs",          R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES], worldData, index ) );
-	JKX_BSP_TIME( "surfaces",      R_LoadSurfaces( &header->lumps[LUMP_SURFACES], &header->lumps[LUMP_DRAWVERTS], &header->lumps[LUMP_DRAWINDEXES], worldData, index ) );
-	JKX_BSP_TIME( "marksurfaces",  R_LoadMarksurfaces (&header->lumps[LUMP_LEAFSURFACES], worldData) );
-	JKX_BSP_TIME( "nodes and leafs", R_LoadNodesAndLeafs (&header->lumps[LUMP_NODES], &header->lumps[LUMP_LEAFS], worldData) );
-	JKX_BSP_TIME( "submodels",     R_LoadSubmodels (&header->lumps[LUMP_MODELS], worldData, index) );
-	JKX_BSP_TIME( "visibility",    R_LoadVisibility( &header->lumps[LUMP_VISIBILITY], worldData ) );
+	DF3_BSP_TIME( "shaders",       R_LoadShaders( &header->lumps[LUMP_SHADERS], worldData ) );
+	DF3_BSP_TIME( "lightmaps",     R_LoadLightmaps( worldData, &header->lumps[LUMP_LIGHTMAPS], &header->lumps[LUMP_SURFACES] ) );
+	DF3_BSP_TIME( "planes",        R_LoadPlanes (&header->lumps[LUMP_PLANES], worldData) );
+	DF3_BSP_TIME( "fogs",          R_LoadFogs( &header->lumps[LUMP_FOGS], &header->lumps[LUMP_BRUSHES], &header->lumps[LUMP_BRUSHSIDES], worldData, index ) );
+	DF3_BSP_TIME( "surfaces",      R_LoadSurfaces( &header->lumps[LUMP_SURFACES], &header->lumps[LUMP_DRAWVERTS], &header->lumps[LUMP_DRAWINDEXES], worldData, index ) );
+	DF3_BSP_TIME( "marksurfaces",  R_LoadMarksurfaces (&header->lumps[LUMP_LEAFSURFACES], worldData) );
+	DF3_BSP_TIME( "nodes and leafs", R_LoadNodesAndLeafs (&header->lumps[LUMP_NODES], &header->lumps[LUMP_LEAFS], worldData) );
+	DF3_BSP_TIME( "submodels",     R_LoadSubmodels (&header->lumps[LUMP_MODELS], worldData, index) );
+	DF3_BSP_TIME( "visibility",    R_LoadVisibility( &header->lumps[LUMP_VISIBILITY], worldData ) );
 
 	worldData.dataSize = (byte *)R_Hunk_Alloc(0, h_low) - startMarker;
 
 	if (!index)
 	{
-		JKX_BSP_TIME( "entities",       R_LoadEntities( &header->lumps[LUMP_ENTITIES], worldData ) );
-		JKX_BSP_TIME( "light grid",     R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID], worldData ) );
-		JKX_BSP_TIME( "light grid array", R_LoadLightGridArray( &header->lumps[LUMP_LIGHTARRAY], worldData ) );
-		JKX_BSP_TIME( "light grid image", R_CreateLightGridImage( worldData ) );
+		DF3_BSP_TIME( "entities",       R_LoadEntities( &header->lumps[LUMP_ENTITIES], worldData ) );
+		DF3_BSP_TIME( "light grid",     R_LoadLightGrid( &header->lumps[LUMP_LIGHTGRID], worldData ) );
+		DF3_BSP_TIME( "light grid array", R_LoadLightGridArray( &header->lumps[LUMP_LIGHTARRAY], worldData ) );
+		DF3_BSP_TIME( "light grid image", R_CreateLightGridImage( worldData ) );
 
 #ifdef USE_VK_PBR
-		JKX_BSP_TIME( "light directions", vk_generate_light_directions( worldData ) );
+		DF3_BSP_TIME( "light directions", vk_generate_light_directions( worldData ) );
 
 	#ifdef VK_CUBEMAP
 		// load cubemaps
 		if ( r_cubeMapping->integer )
 		{
 			// Try loading an env.json file first
-			JKX_BSP_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
+			DF3_BSP_TIME( "environment json", R_LoadEnvironmentJson( worldData.baseName ) );
 
 			const int numCubemapEntities = 5;
 			const char *cubemapEntities[numCubemapEntities] =
@@ -4205,7 +4205,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 			}
 
 		if ( tr.numCubemaps )
-			JKX_BSP_TIME( "cubemaps", R_AssignCubemapsToWorldSurfaces( worldData ) );
+			DF3_BSP_TIME( "cubemaps", R_AssignCubemapsToWorldSurfaces( worldData ) );
 
 		}
 	#endif
@@ -4218,11 +4218,11 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 	}
 
 #ifdef USE_VBO
-	JKX_BSP_TIME( "world VBO", R_BuildWorldVBO(s_worldData.surfaces, s_worldData.numsurfaces) );
+	DF3_BSP_TIME( "world VBO", R_BuildWorldVBO(s_worldData.surfaces, s_worldData.numsurfaces) );
 #endif
 
 #ifdef USE_VBO_SS
-	JKX_BSP_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
+	DF3_BSP_TIME( "surface sprite VBO", R_BuildSurfaceSpritesVBO( worldData, index ) );
 #endif
 
 	if (R_CachedMapImage())
@@ -4234,7 +4234,7 @@ void RE_LoadWorldMap_Actual( const char *name, world_t &worldData, int index )
 		FS_FreeFile( buffer );
 	}
 
-	tr_bspWholeNs += Sys_Nanoseconds() - jkxWhole;
+	tr_bspWholeNs += Sys_Nanoseconds() - df3Whole;
 }
 
 void R_ReportFakeLightVolumes( void );

@@ -66,7 +66,7 @@ typedef struct {
 	SDL_Scancode	scancode;
 	SDL_Keycode		sym;
 	SDL_Keymod		mod;
-} jkxKeysym_t;
+} df3Keysym_t;
 
 // A KEY EVENT IS THE THREE FIELDS THEMSELVES NOW.
 //
@@ -215,7 +215,7 @@ static bool IN_NumLockEnabled( void )
 #endif
 }
 
-static void IN_TranslateNumpad( jkxKeysym_t *keysym, fakeAscii_t *key )
+static void IN_TranslateNumpad( df3Keysym_t *keysym, fakeAscii_t *key )
 {
 	if ( IN_NumLockEnabled() )
 	{
@@ -299,7 +299,7 @@ static qboolean IN_ModTogglesConsole( int mod ) {
 IN_TranslateSDLToJKKey
 ===============
 */
-static fakeAscii_t IN_TranslateSDLToJKKey( jkxKeysym_t *keysym, qboolean down ) {
+static fakeAscii_t IN_TranslateSDLToJKKey( df3Keysym_t *keysym, qboolean down ) {
 	fakeAscii_t key = A_NULL;
 
 	if ( keysym->sym >= A_LOW_A && keysym->sym <= A_LOW_Z )
@@ -935,10 +935,10 @@ static void IN_ProcessEvents( void )
 		{
 			case SDL_EVENT_KEY_DOWN:
 			{
-				// THE THREE FIELDS, GATHERED. See jkxKeysym_t: SDL3 puts them
+				// THE THREE FIELDS, GATHERED. See df3Keysym_t: SDL3 puts them
 				// on the event and this file rewrites two of them, so they are
 				// copied out and the copy is what travels.
-				jkxKeysym_t keysym = { e.key.scancode, e.key.key, e.key.mod };
+				df3Keysym_t keysym = { e.key.scancode, e.key.key, e.key.mod };
 
 				key = IN_TranslateSDLToJKKey( &keysym, qtrue );
 				if ( key != A_NULL )
@@ -955,7 +955,7 @@ static void IN_ProcessEvents( void )
 
 			case SDL_EVENT_KEY_UP:
 			{
-				jkxKeysym_t keysym = { e.key.scancode, e.key.key, e.key.mod };
+				df3Keysym_t keysym = { e.key.scancode, e.key.key, e.key.mod };
 
 				key = IN_TranslateSDLToJKKey( &keysym, qfalse );
 				if( key != A_NULL )

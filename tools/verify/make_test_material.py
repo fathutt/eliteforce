@@ -22,7 +22,7 @@ what makes the bench able to produce one on its own.
 
 Two files, both 64 by 64, both flat:
 
-  jkx_flat_n.tga    a normal map that says "straight out" everywhere - 128, 128,
+  df3_flat_n.tga    a normal map that says "straight out" everywhere - 128, 128,
                     255, which unpacks to ( 0, 0, 1 ). Flat on purpose: a normal
                     map with a pattern in it would change the shading, and the
                     question this fixture asks is not what the shading is, it is
@@ -30,7 +30,7 @@ Two files, both 64 by 64, both flat:
                     about tangents, and that lane wants a model with more than
                     one triangle facing more than one way.
 
-  jkx_flat_rmo.tga  roughness, metalness and occlusion in red, green and blue.
+  df3_flat_rmo.tga  roughness, metalness and occlusion in red, green and blue.
                     Mid roughness, no metal, no occlusion - 128, 0, 255. Not all
                     zero and not all 255, so a channel read in the wrong order
                     produces a different picture rather than the same one.
@@ -294,7 +294,7 @@ def build_phys(directory):
     os.makedirs(directory, exist_ok=True)
     written = []
     for name, rgba in PHYS_PACKINGS.items():
-        path = os.path.join(directory, "jkx_phys_%s.tga" % name)
+        path = os.path.join(directory, "df3_phys_%s.tga" % name)
         write_rgba_tga(path, rgba)
         written.append(path)
     return written
@@ -337,7 +337,7 @@ def write_striped_tga(path, colour, stripes=16):
 
 def build_pool(directory):
     os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "jkx_pool_floor.tga")
+    path = os.path.join(directory, "df3_pool_floor.tga")
     write_striped_tga(path, (255, 255, 255))
     return [path]
 
@@ -537,7 +537,7 @@ def build_wall(directory):
 
     """
     os.makedirs(directory, exist_ok=True)
-    path = os.path.join(directory, "jkx_wall.jpg")
+    path = os.path.join(directory, "df3_wall.jpg")
 
     # AND IT IS A JPEG, WHICH IS THE OTHER HALF OF WHY THIS FILE EXISTS.
     #
@@ -615,7 +615,7 @@ def build_alphacut(directory):
     them is a check that passes for the wrong reason.
     """
     os.makedirs(directory, exist_ok=True)
-    cut = os.path.join(directory, "jkx_alphacut.tga")
+    cut = os.path.join(directory, "df3_alphacut.tga")
     write_alphacut_tga(cut, (0, 255, 204))
     return [cut]
 
@@ -639,8 +639,8 @@ def build_beam(directory):
     and it cost another one here.
     """
     os.makedirs(directory, exist_ok=True)
-    beam = os.path.join(directory, "jkx_beam.tga")
-    floor = os.path.join(directory, "jkx_beam_floor.tga")
+    beam = os.path.join(directory, "df3_beam.tga")
+    floor = os.path.join(directory, "df3_beam_floor.tga")
     write_tga(beam, (255, 255, 255))
     write_striped_tga(floor, (255, 255, 255))
     return [beam, floor]
@@ -668,7 +668,7 @@ def build_tc(directory):
     os.makedirs(directory, exist_ok=True)
     written = []
     for name, colour in TC_COLOURS:
-        path = os.path.join(directory, "jkx_tc_%s.tga" % name)
+        path = os.path.join(directory, "df3_tc_%s.tga" % name)
         # THE STRETCH SQUARE NEEDS A TEXTURE OF ITS OWN, and the two it had
         # before could not see a stretch at all. The whole argument is in
         # write_centre_block_tga; the short version is that a scale about the
@@ -687,8 +687,8 @@ def build_tc(directory):
 
 def build(directory):
     os.makedirs(directory, exist_ok=True)
-    normal = os.path.join(directory, "jkx_flat_n.tga")
-    rmo = os.path.join(directory, "jkx_flat_rmo.tga")
+    normal = os.path.join(directory, "df3_flat_n.tga")
+    rmo = os.path.join(directory, "df3_flat_rmo.tga")
     write_tga(normal, FLAT_NORMAL)
     write_tga(rmo, FLAT_RMO)
     return normal, rmo
@@ -704,7 +704,7 @@ def build(directory):
 # this fixture names its normal map outright and the search is skipped when one
 # is already set.
 #
-# The normal map is NOT flat, unlike jkx_flat_n. Flat is right for the lane that
+# The normal map is NOT flat, unlike df3_flat_n. Flat is right for the lane that
 # asks whether the draw happens at all; here the question will eventually be
 # whether the shading changed, and a map that says "straight out" everywhere
 # changes nothing by design.
@@ -791,18 +791,18 @@ def write_bumpy_tga(path):
 
 
 def build_suffix(directory, with_normal=True):
-    """jkx_sfx.tga, and jkx_sfx_n.tga beside it unless told otherwise.
+    """df3_sfx.tga, and df3_sfx_n.tga beside it unless told otherwise.
 
     The switch exists so the lane can be mutated by leaving the second file out,
     which is the only mutation that separates "the search found it" from "the
     search ran".
     """
     os.makedirs(directory, exist_ok=True)
-    albedo = os.path.join(directory, "jkx_sfx.tga")
+    albedo = os.path.join(directory, "df3_sfx.tga")
     write_bumpy_tga(albedo)
     written = [albedo]
     if with_normal:
-        normal = os.path.join(directory, "jkx_sfx_n.tga")
+        normal = os.path.join(directory, "df3_sfx_n.tga")
         write_rows_tga(normal, suffix_normal_pixels())
         written.append(normal)
     return written

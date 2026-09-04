@@ -84,7 +84,7 @@ HOLDABLES = [
 # weapon is drawn and stops with "Couldn't find weapon model" if the field is
 # empty, so something has to be named; what it looks like is not what these
 # lanes are about.
-FIXTURE_WEAPON_MODEL = "models/players/jkx/model.glm"
+FIXTURE_WEAPON_MODEL = "models/players/df3/model.glm"
 
 
 def weapon_enum(repo, game):

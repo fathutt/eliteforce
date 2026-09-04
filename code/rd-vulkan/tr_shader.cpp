@@ -2488,7 +2488,7 @@ static void ParseSkyCubemap( const char *outerbox )
 ===============
 ParseBackdropCube
 
-jkxBackdropCube <base>
+df3BackdropCube <base>
 
 The surface is a hole onto a cube, sampled by the direction the eye is looking.
 See RB_StageIteratorBackdrop for what that is for and why the geometry stays.
@@ -2509,7 +2509,7 @@ static void ParseBackdropCube( const char **text )
 	token = COM_ParseExt( text, qfalse );
 	if ( token[0] == 0 ) {
 		CL_RefPrintf( PRINT_WARNING,
-			"WARNING: 'jkxBackdropCube' missing parameter in shader '%s'\n",
+			"WARNING: 'df3BackdropCube' missing parameter in shader '%s'\n",
 			shader.name );
 		return;
 	}
@@ -2518,7 +2518,7 @@ static void ParseBackdropCube( const char **text )
 
 	if ( shader.backdropCube == NULL ) {
 		CL_RefPrintf( PRINT_DEVELOPER,
-			"jkxBackdropCube %s: no cube, '%s' draws as it did\n",
+			"df3BackdropCube %s: no cube, '%s' draws as it did\n",
 			token, shader.name );
 	}
 }
@@ -2949,22 +2949,22 @@ static qboolean ParseShader( const char **text )
 				shader.clampTime = Q_atof(token);
 			}
 		}
-		// jkxLightVolume <0|1>
+		// df3LightVolume <0|1>
 		//
 		// The material saying for itself whether it is a hand-built stand-in
 		// for light in air - see R_IsFakeLightVolume, which is what decides
 		// when nobody says. Retail cannot be re-authored and is why that
 		// classifier exists; this is for everything that can.
-		else if (!Q_stricmp(token, "jkxLightVolume")) {
+		else if (!Q_stricmp(token, "df3LightVolume")) {
 			token = COM_ParseExt(text, qfalse);
 			if (!token[0]) {
-				CL_RefPrintf( PRINT_WARNING, "WARNING: missing parameter for 'jkxLightVolume' in shader '%s'\n", shader.name);
+				CL_RefPrintf( PRINT_WARNING, "WARNING: missing parameter for 'df3LightVolume' in shader '%s'\n", shader.name);
 				continue;
 			}
 			shader.lightVolumeOverride = ( atoi(token) != 0 ) ? 1 : -1;
 			continue;
 		}
-		// jkxLiquid <none|water|slime|lava|fall>
+		// df3Liquid <none|water|slime|lava|fall>
 		//
 		// The material saying which liquid it is, and that answer wins over
 		// every classifier - the surfaceparm contents here and the BSP's
@@ -2982,10 +2982,10 @@ static qboolean ParseShader( const char **text )
 		// A word costs nothing and is right every time. Retail gets it from a
 		// shader file of ours that names retail's materials and adds this line;
 		// everything authored since can simply write it.
-		else if (!Q_stricmp(token, "jkxLiquid")) {
+		else if (!Q_stricmp(token, "df3Liquid")) {
 			token = COM_ParseExt(text, qfalse);
 			if (!token[0]) {
-				CL_RefPrintf( PRINT_WARNING, "WARNING: missing parameter for 'jkxLiquid' in shader '%s'\n", shader.name);
+				CL_RefPrintf( PRINT_WARNING, "WARNING: missing parameter for 'df3Liquid' in shader '%s'\n", shader.name);
 				continue;
 			}
 			if (!Q_stricmp(token, "none"))
@@ -3005,7 +3005,7 @@ static qboolean ParseShader( const char **text )
 			shader.liquidOverridden = qtrue;
 			continue;
 		}
-		// jkxDistanceField
+		// df3DistanceField
 		//
 		// The material saying its image is not a picture but a signed distance
 		// field, and must be drawn with the shader that resolves one.
@@ -3022,7 +3022,7 @@ static qboolean ParseShader( const char **text )
 		// hands back the requested colour in rgb and the resolved coverage in
 		// alpha, so what to do with that alpha is the material's business and
 		// not this keyword's.
-		else if (!Q_stricmp(token, "jkxDistanceField")) {
+		else if (!Q_stricmp(token, "df3DistanceField")) {
 			shader.distanceField = qtrue;
 			continue;
 		}
@@ -3112,10 +3112,10 @@ static qboolean ParseShader( const char **text )
 			shader.noMipMaps = 1;
 			continue;
 		}
-		// jkxBackdropCube <base> - SKY-07. Ours, not id's, hence the prefix:
+		// df3BackdropCube <base> - SKY-07. Ours, not id's, hence the prefix:
 		// a retail material must never mean something new because we added a
 		// word to the grammar.
-		else if (!Q_stricmp(token, "jkxBackdropCube"))
+		else if (!Q_stricmp(token, "df3BackdropCube"))
 		{
 			ParseBackdropCube(text);
 			continue;
@@ -3227,7 +3227,7 @@ qhandle_t RE_RegisterShader( const char *name )
 		return 0;
 	}
 
-	R_RegisterBatchEnter( JKX_REG_SHADER );
+	R_RegisterBatchEnter( DF3_REG_SHADER );
 	sh = R_FindShader(name, lightmaps2d, stylesDefault, qtrue);
 	R_RegisterBatchLeave();
 
@@ -3264,7 +3264,7 @@ qhandle_t RE_RegisterShaderNoMip( const char *name )
 		return 0;
 	}
 
-	R_RegisterBatchEnter( JKX_REG_SHADER_NOMIP );
+	R_RegisterBatchEnter( DF3_REG_SHADER_NOMIP );
 	sh = R_FindShader(name, lightmaps2d, stylesDefault, qfalse);
 	R_RegisterBatchLeave();
 
@@ -3864,7 +3864,7 @@ caller takes a copy of these before and after and keeps the difference. Every
 number in the model report is then the same number as in the shader report, by
 construction, and the two cannot disagree.
 */
-void R_ShaderCostSnapshot( jkxShaderCost_t *out )
+void R_ShaderCostSnapshot( df3ShaderCost_t *out )
 {
 	out->calls = tr_shCalls;
 	out->cacheHits = tr_shCacheHits;
@@ -5097,7 +5097,7 @@ surfaceparms of its own it is shaped exactly like a muzzle flash, and the
 loosest rule that reaches it takes 154 of Outcast's 216 additive materials with
 it - every saber blade, every spark, the head-up display.
 
-A material can also say so itself with "jkxLightVolume 1", or refuse with 0, and
+A material can also say so itself with "df3LightVolume 1", or refuse with 0, and
 that answer wins over this one. Retail cannot be re-authored; everything else
 can, and a mod that builds a beam some other way needs a way to say so.
 =========================
@@ -6009,7 +6009,7 @@ static void FixZeroStretchAmplitude( void )
 =================
 UseDistanceFieldPipeline
 
-jkxDistanceField: draw the first stage with the shader that resolves a signed
+df3DistanceField: draw the first stage with the shader that resolves a signed
 distance field rather than the one that samples a picture.
 
 Here rather than inside BuildStagePipelines because it is not a property of the

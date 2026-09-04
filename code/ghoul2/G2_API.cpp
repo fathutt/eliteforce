@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // longer know what a model_t, a shader_t or a tess looks like. What they need
 // from the renderer they ask for - see ghoul2/g2_local.h.
 #include "qcommon/qcommon.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 #include "rd-common/tr_types.h"
 #include "ghoul2_shared.h"
 #include "ghoul2/G2.h"
@@ -2041,7 +2041,7 @@ void G2API_CollisionDetect(CollisionRecord_t *collRecMap, CGhoul2Info_v &ghoul2,
 	// skinning is most of this, the cached path that multiplayer already uses
 	// removes it. If the polygon walk is most of it, the cache buys nothing and
 	// the answer is somewhere else entirely.
-	JKX_PROFILE_SCOPE( JP_G2TRACE );
+	DF3_PROFILE_SCOPE( JP_G2TRACE );
 
 	/*
 	if (1)

@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../server/exe_headers.h"
 
 #include "tr_common.h"
-#include "../rd-common/jkx_image_header.h"
+#include "../rd-common/df3_image_header.h"
 
 const int MAX_IMAGE_LOADERS = 10;
 struct ImageLoaderMap
@@ -182,7 +182,7 @@ int	tr_imageHeaderChecked;
 int	tr_imageHeaderUnknown;
 int	tr_imageHeaderWrong;
 
-static jkxImageHeaderFormat_t	tr_imageHeaderFormat;
+static df3ImageHeaderFormat_t	tr_imageHeaderFormat;
 static int						tr_imageHeaderWidth;
 static int						tr_imageHeaderHeight;
 
@@ -201,12 +201,12 @@ long R_ImageReadFile( const char *name, void **buffer )
 	// The last file read is the one a successful decode came out of: a loader
 	// that failed is followed by another read, and the answer is compared only
 	// after something decoded. See R_LoadImage.
-	tr_imageHeaderFormat = JKX_IMGHDR_NONE;
+	tr_imageHeaderFormat = DF3_IMGHDR_NONE;
 	tr_imageHeaderWidth = 0;
 	tr_imageHeaderHeight = 0;
 
 	if ( *buffer != NULL && len > 0 ) {
-		tr_imageHeaderFormat = JKX_ImageHeaderSize( (const unsigned char *)*buffer,
+		tr_imageHeaderFormat = DF3_ImageHeaderSize( (const unsigned char *)*buffer,
 			(size_t)len, &tr_imageHeaderWidth, &tr_imageHeaderHeight );
 	}
 
@@ -233,7 +233,7 @@ That branch already existed, for files whose header this engine cannot parse at
 all. Both are counted, because a prefix that is never enough would turn this
 into a slower version of the old path with no sign that it had.
 */
-#define JKX_IMAGE_PREFIX	4096
+#define DF3_IMAGE_PREFIX	4096
 
 // Set by R_ImagePipeInit from r_imageThreads, rather than reading the cvar
 // here: this file is the loader that both the deferred and the blocking path
@@ -249,7 +249,7 @@ int		tr_imagePrefixTried;
 int		tr_imagePrefixShort;	// the header would not come out of the prefix
 
 // Any thread. Fills in the bytes a located file was standing in for.
-qboolean R_ImageFetchDeferred( jkxImageFile_t *f )
+qboolean R_ImageFetchDeferred( df3ImageFile_t *f )
 {
 	const int64_t	started = Sys_Nanoseconds();
 	byte			*buf;
@@ -288,7 +288,7 @@ qboolean R_ImageFetchDeferred( jkxImageFile_t *f )
 // One free for two kinds of buffer. The filesystem's comes from the zone; one a
 // worker fetched came from malloc, and giving either to the other's free is a
 // heap corruption that shows up somewhere else entirely.
-void R_ImageFreeFileBuffer( jkxImageFile_t *f )
+void R_ImageFreeFileBuffer( df3ImageFile_t *f )
 {
 	if ( f->file == NULL ) {
 		return;
@@ -309,7 +309,7 @@ void R_ImageFreeFileBuffer( jkxImageFile_t *f )
 static void R_ImageHeaderAgrees( const char *name, int headerFormat,
 	int headerWidth, int headerHeight, int width, int height )
 {
-	if ( headerFormat == JKX_IMGHDR_NONE ) {
+	if ( headerFormat == DF3_IMGHDR_NONE ) {
 		tr_imageHeaderUnknown++;
 		return;
 	}
@@ -327,7 +327,7 @@ static void R_ImageHeaderAgrees( const char *name, int headerFormat,
 	CL_RefPrintf( PRINT_WARNING,
 		"image header disagrees with the decoder for \"%s\": header says %ix%i, "
 		"decoder says %ix%i. LOAD-01 rests on these being the same - see "
-		"code/rd-common/jkx_image_header.h\n",
+		"code/rd-common/df3_image_header.h\n",
 		name, headerWidth, headerHeight, width, height );
 }
 
@@ -344,10 +344,10 @@ R_ImageFindAndRead falls back through all of them when the extension is missing 
 wrong, so the loader that succeeds is not always the one the name names - and
 what a person can act on is "the PNGs cost this much", said by name.
 */
-static int	tr_imageFormatMs[JKX_IMG_FORMATS];
-static int	tr_imageFormatCount[JKX_IMG_FORMATS];
+static int	tr_imageFormatMs[DF3_IMG_FORMATS];
+static int	tr_imageFormatCount[DF3_IMG_FORMATS];
 
-static const char *tr_imageFormatName[JKX_IMG_FORMATS] = {
+static const char *tr_imageFormatName[DF3_IMG_FORMATS] = {
 	"tga", "jpg", "png", "other"
 };
 
@@ -446,7 +446,7 @@ static void R_ImageNoteGap( int64_t startedNs )
 	tr_imageGapBuckets[b]++;
 }
 
-// WHICH LOADER ACTUALLY ANSWERED is carried on the token, jkxImageFile_t::slot,
+// WHICH LOADER ACTUALLY ANSWERED is carried on the token, df3ImageFile_t::slot,
 // and not in a static here.
 //
 // The requested name is not the answer: 667 of 708 files on a retail load come
@@ -460,15 +460,15 @@ static int R_ImageFormatSlot( const char *name )
 	const char *ext = COM_GetExtension( name );
 
 	if ( !Q_stricmp( ext, "tga" ) ) {
-		return JKX_IMG_TGA;
+		return DF3_IMG_TGA;
 	}
 	if ( !Q_stricmp( ext, "jpg" ) || !Q_stricmp( ext, "jpeg" ) ) {
-		return JKX_IMG_JPG;
+		return DF3_IMG_JPG;
 	}
 	if ( !Q_stricmp( ext, "png" ) ) {
-		return JKX_IMG_PNG;
+		return DF3_IMG_PNG;
 	}
-	return JKX_IMG_OTHER;
+	return DF3_IMG_OTHER;
 }
 
 /*
@@ -497,16 +497,16 @@ change, a vid_restart, an fs_restart. A pk3 that appears while the game is
 running is the one thing this could be wrong about, and it cannot survive any of
 those three.
 */
-#define	JKX_MISSING_HASH	1024
-#define	JKX_MISSING_MAX		4096
+#define	DF3_MISSING_HASH	1024
+#define	DF3_MISSING_MAX		4096
 
-typedef struct jkxMissingName_s {
-	struct jkxMissingName_s	*next;
+typedef struct df3MissingName_s {
+	struct df3MissingName_s	*next;
 	char					name[MAX_QPATH];
-} jkxMissingName_t;
+} df3MissingName_t;
 
-static jkxMissingName_t		*tr_missing[JKX_MISSING_HASH];
-static jkxMissingName_t		tr_missingPool[JKX_MISSING_MAX];
+static df3MissingName_t		*tr_missing[DF3_MISSING_HASH];
+static df3MissingName_t		tr_missingPool[DF3_MISSING_MAX];
 static int					tr_missingCount;
 static int					tr_missingHits;
 static int					tr_missingFull;
@@ -520,12 +520,12 @@ static int R_MissingHash( const char *name )
 		name++;
 	}
 
-	return (int)( h & ( JKX_MISSING_HASH - 1 ) );
+	return (int)( h & ( DF3_MISSING_HASH - 1 ) );
 }
 
 static qboolean R_NameIsKnownMissing( const char *name )
 {
-	const jkxMissingName_t	*e;
+	const df3MissingName_t	*e;
 
 	for ( e = tr_missing[R_MissingHash( name )]; e != NULL; e = e->next ) {
 		if ( !Q_stricmp( e->name, name ) ) {
@@ -539,11 +539,11 @@ static qboolean R_NameIsKnownMissing( const char *name )
 static void R_RememberMissing( const char *name )
 {
 	const int	hash = R_MissingHash( name );
-	jkxMissingName_t	*e;
+	df3MissingName_t	*e;
 
 	// A limit that is handled and counted, not silent: past it the engine goes
 	// back to asking the filesystem, which is slow and correct.
-	if ( tr_missingCount >= JKX_MISSING_MAX ) {
+	if ( tr_missingCount >= DF3_MISSING_MAX ) {
 		tr_missingFull++;
 		return;
 	}
@@ -605,7 +605,7 @@ void R_ImageLoadReport( void )
 		"gone", tr_missingCount, tr_missingHits,
 		tr_missingFull > 0 ? " (the table filled up)" : "" );
 
-	for ( i = 0; i < JKX_IMG_FORMATS; i++ ) {
+	for ( i = 0; i < DF3_IMG_FORMATS; i++ ) {
 		if ( tr_imageFormatCount[i] > 0 || tr_imageFormatMs[i] > 0 ) {
 			CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s)\n",
 				tr_imageFormatName[i], tr_imageFormatMs[i], tr_imageFormatCount[i] );
@@ -685,16 +685,16 @@ paid for twice, so it is counted before anything is written. The bucket widths
 are coarse on purpose: the difference between one and two decides the design,
 and the difference between nine and twelve decides nothing.
 */
-static const char *tr_regKindName[JKX_REG_KINDS] = {
+static const char *tr_regKindName[DF3_REG_KINDS] = {
 	"register model", "register shader", "register shader nomip", "register skin"
 };
 
 // 0, 1, 2, 3, 4, 5-8, 9-16, 17 and over.
-#define	JKX_REG_BUCKETS	8
+#define	DF3_REG_BUCKETS	8
 
-static int	tr_regHist[JKX_REG_KINDS][JKX_REG_BUCKETS];
-static int	tr_regCalls[JKX_REG_KINDS];
-static int	tr_regImages[JKX_REG_KINDS];
+static int	tr_regHist[DF3_REG_KINDS][DF3_REG_BUCKETS];
+static int	tr_regCalls[DF3_REG_KINDS];
+static int	tr_regImages[DF3_REG_KINDS];
 
 // Only the OUTERMOST call is measured. A model registers the shaders of its
 // surfaces and a shader loads the pictures of its stages, so the calls nest;
@@ -744,7 +744,7 @@ void R_RegisterBatchLeave( void )
 	}
 }
 
-static const char *tr_regBucketName[JKX_REG_BUCKETS] = {
+static const char *tr_regBucketName[DF3_REG_BUCKETS] = {
 	"0", "1", "2", "3", "4", "5-8", "9-16", "17+"
 };
 
@@ -752,7 +752,7 @@ void R_RegisterBatchReport( void )
 {
 	int	kind, b;
 
-	for ( kind = 0; kind < JKX_REG_KINDS; kind++ ) {
+	for ( kind = 0; kind < DF3_REG_KINDS; kind++ ) {
 		if ( tr_regCalls[kind] == 0 ) {
 			continue;
 		}
@@ -760,7 +760,7 @@ void R_RegisterBatchReport( void )
 		CL_RefPrintf( PRINT_ALL, "%s: %i call(s), %i picture(s) decoded\n",
 			tr_regKindName[kind], tr_regCalls[kind], tr_regImages[kind] );
 
-		for ( b = 0; b < JKX_REG_BUCKETS; b++ ) {
+		for ( b = 0; b < DF3_REG_BUCKETS; b++ ) {
 			if ( tr_regHist[kind][b] > 0 ) {
 				CL_RefPrintf( PRINT_ALL, "    %-5s picture(s): %i call(s)\n",
 					tr_regBucketName[b], tr_regHist[kind][b] );
@@ -805,9 +805,9 @@ is meant to change nothing at all.
 */
 // Where a search starts. Anything below zero means "the name as it was given",
 // which is a candidate only when its extension names a loader we have.
-#define JKX_IMGPROBE_FIRST	(-1)
+#define DF3_IMGPROBE_FIRST	(-1)
 
-static qboolean R_ImageFindAndRead( const char *shortname, int *probe, jkxImageFile_t *f )
+static qboolean R_ImageFindAndRead( const char *shortname, int *probe, df3ImageFile_t *f )
 {
 	const char				*extension = COM_GetExtension( shortname );
 	const ImageLoaderMap	*imageLoader = FindImageLoader( extension );
@@ -857,7 +857,7 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, jkxImageF
 		f->len = 0;
 		f->headerWidth = 0;
 		f->headerHeight = 0;
-		f->headerFormat = JKX_IMGHDR_NONE;
+		f->headerFormat = DF3_IMGHDR_NONE;
 		f->decode = NULL;
 		f->deferredRead = qfalse;
 		f->ownMalloc = qfalse;
@@ -882,18 +882,18 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, jkxImageF
 
 		if ( canLocate )
 		{
-			byte	prefix[JKX_IMAGE_PREFIX];
-			int		want = ( f->loc.len < JKX_IMAGE_PREFIX ) ? f->loc.len : JKX_IMAGE_PREFIX;
+			byte	prefix[DF3_IMAGE_PREFIX];
+			int		want = ( f->loc.len < DF3_IMAGE_PREFIX ) ? f->loc.len : DF3_IMAGE_PREFIX;
 
 			tr_imagePrefixTried++;
 
 			if ( FS_FetchLocated( &f->loc, prefix, want ) == want )
 			{
 				int	w = 0, h = 0;
-				const jkxImageHeaderFormat_t hdr =
-					JKX_ImageHeaderSize( prefix, (size_t)want, &w, &h );
+				const df3ImageHeaderFormat_t hdr =
+					DF3_ImageHeaderSize( prefix, (size_t)want, &w, &h );
 
-				if ( hdr != JKX_IMGHDR_NONE )
+				if ( hdr != DF3_IMGHDR_NONE )
 				{
 					Q_strncpyz( f->name, name, sizeof( f->name ) );
 					f->decode = (void *)tryLoader->bufferLoader;
@@ -963,12 +963,12 @@ maps, every header recognised, every decode successful. A file that exists, has
 a header this engine understands, and then fails to decode is a broken
 installation - and it is answered loudly by name.
 */
-qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f )
+qboolean R_ImageBeginLoad( const char *shortname, df3ImageFile_t *f )
 {
 	Com_Memset( f, 0, sizeof( *f ) );
 
-	f->probe = JKX_IMGPROBE_FIRST;
-	f->slot = JKX_IMG_OTHER;
+	f->probe = DF3_IMGPROBE_FIRST;
+	f->slot = DF3_IMG_OTHER;
 	f->startedMs = Sys_Milliseconds();
 	f->startedNs = Sys_Nanoseconds();
 	Q_strncpyz( f->wanted, shortname, sizeof( f->wanted ) );
@@ -993,7 +993,7 @@ qboolean R_ImageBeginLoad( const char *shortname, jkxImageFile_t *f )
 	return qtrue;
 }
 
-void R_ImageDecodeOnly( jkxImageFile_t *f, byte **pic, int *width, int *height )
+void R_ImageDecodeOnly( df3ImageFile_t *f, byte **pic, int *width, int *height )
 {
 	const int64_t	began = Sys_Nanoseconds();
 
@@ -1020,7 +1020,7 @@ void R_ImageDecodeOnly( jkxImageFile_t *f, byte **pic, int *width, int *height )
 	f->decodeNs += Sys_Nanoseconds() - began;
 }
 
-void R_ImageCollectLoad( jkxImageFile_t *f, byte *pic, int width, int height )
+void R_ImageCollectLoad( df3ImageFile_t *f, byte *pic, int width, int height )
 {
 	int	took;
 
@@ -1058,7 +1058,7 @@ void R_ImageCollectLoad( jkxImageFile_t *f, byte *pic, int width, int height )
 	}
 }
 
-void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
+void R_ImageFinishLoad( df3ImageFile_t *f, byte **pic, int *width, int *height,
 	qboolean fallthrough )
 {
 	for ( ;; ) {
@@ -1078,7 +1078,7 @@ void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
 	R_ImageCollectLoad( f, *pic, *width, *height );
 }
 
-void R_ImageAbandonLoad( jkxImageFile_t *f )
+void R_ImageAbandonLoad( df3ImageFile_t *f )
 {
 	// A load abandoned before the bytes were fetched has nothing to free, and
 	// clearing the flag is what stops a later free from following a location
@@ -1089,7 +1089,7 @@ void R_ImageAbandonLoad( jkxImageFile_t *f )
 
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )
 {
-	jkxImageFile_t	f;
+	df3ImageFile_t	f;
 
 	if ( !R_ImageBeginLoad( shortname, &f ) ) {
 		*pic = NULL;

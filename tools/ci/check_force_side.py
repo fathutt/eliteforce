@@ -20,7 +20,7 @@ longer possible IN the list. What is still possible is the three copies of the
 NAMES drifting apart:
 
     code/qcommon/q_shared.h          forcePowers_t, the enum itself
-    code/qcommon/jkx_force_side.h    JKX_FORCE_SIDE_LIST, the classification
+    code/qcommon/df3_force_side.h    DF3_FORCE_SIDE_LIST, the classification
     tests/force_side_test.cpp        the stand-in enum the test compiles against
 
 The middle one is guarded by the compiler in a real build - the switch has no
@@ -74,8 +74,8 @@ def enum_names(body):
 
 
 def list_names(text):
-    """The names in JKX_FORCE_SIDE_LIST, in order."""
-    m = re.search(r"#define\s+JKX_FORCE_SIDE_LIST\(X\)(.*?)(?:\n\s*\n|\n[^\s\\])",
+    """The names in DF3_FORCE_SIDE_LIST, in order."""
+    m = re.search(r"#define\s+DF3_FORCE_SIDE_LIST\(X\)(.*?)(?:\n\s*\n|\n[^\s\\])",
                   text, re.S)
     if not m:
         return None
@@ -101,9 +101,9 @@ def _selftest():
     two = "typedef enum {\n\tEXEC_NOW,\n\tEXEC_LATER\n} exec_t;\n\n" + src
     assert enum_names(enum_body(two, "forcePowers_t")) == ["FP_HEAL", "FP_PUSH"], \
         enum_body(two, "forcePowers_t")
-    lst = ("#define JKX_FORCE_SIDE_LIST(X) \\\n"
-           "\tX( FP_HEAL,   JKX_FORCE_LIGHT   ) \\\n"
-           "\tX( FP_PUSH,   JKX_FORCE_NEUTRAL )\n\nint after;\n")
+    lst = ("#define DF3_FORCE_SIDE_LIST(X) \\\n"
+           "\tX( FP_HEAL,   DF3_FORCE_LIGHT   ) \\\n"
+           "\tX( FP_PUSH,   DF3_FORCE_NEUTRAL )\n\nint after;\n")
     assert list_names(lst) == ["FP_HEAL", "FP_PUSH"], list_names(lst)
     assert list_names("nothing here") is None
     # A swap is a difference, and it is reported at the first position.
@@ -121,7 +121,7 @@ _selftest()
 def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     shared = root / "code" / "qcommon" / "q_shared.h"
-    header = root / "code" / "qcommon" / "jkx_force_side.h"
+    header = root / "code" / "qcommon" / "df3_force_side.h"
     test = root / "tests" / "force_side_test.cpp"
 
     for path in (shared, header, test):
@@ -138,7 +138,7 @@ def main():
 
     classified = list_names(header.read_text(encoding="utf-8", errors="replace"))
     if classified is None:
-        print(f"{header}: no JKX_FORCE_SIDE_LIST found", file=sys.stderr)
+        print(f"{header}: no DF3_FORCE_SIDE_LIST found", file=sys.stderr)
         return 1
 
     stand_in_body = enum_body(test.read_text(encoding="utf-8", errors="replace"),

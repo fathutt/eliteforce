@@ -26,8 +26,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_local.h"
 #include "../cgame/cg_media.h"
 #include "g_functions.h"
-#include "qcommon/jkx_saved_game_helper.h"
-#include "../../../code/qcommon/jkx_roff_check.h"
+#include "qcommon/df3_saved_game_helper.h"
+#include "../../../code/qcommon/df3_roff_check.h"
 
 
 // The list of precached ROFFs
@@ -479,7 +479,7 @@ static void G_FreeRoff(int index)
 // Initializes the .ROF file
 //-------------------------------------------------------
 
-static qboolean G_InitRoff( char *file, unsigned char *data, const jkxRoffInfo_t *info )
+static qboolean G_InitRoff( char *file, unsigned char *data, const df3RoffInfo_t *info )
 {
 	roff_hdr_t *header = (roff_hdr_t *)data;
 	int	count;
@@ -489,7 +489,7 @@ static qboolean G_InitRoff( char *file, unsigned char *data, const jkxRoffInfo_t
 
 	if ( info->version == ROFF_VERSION )
 	{
-		count = info->count;		// range checked in the float domain by JKX_RoffParse
+		count = info->count;		// range checked in the float domain by DF3_RoffParse
 
 		// We are Old School(tm)
 		roffs[num_roffs].type = 1;
@@ -580,7 +580,7 @@ static qboolean G_InitRoff( char *file, unsigned char *data, const jkxRoffInfo_t
 				int		size;
 				char	*ptr, *start;
 
-				// THE SIZE IS THE ONE JKX_RoffParse WALKED INSIDE THE FILE.
+				// THE SIZE IS THE ONE DF3_RoffParse WALKED INSIDE THE FILE.
 				//
 				// What was here counted strlen as many times as the header
 				// asked for, with no boundary of any kind: version 2 with one
@@ -662,15 +662,15 @@ int G_LoadRoff( const char *fileName )
 	// version, and the sign of the frame count - while reading twenty bytes out
 	// of a file whose only check was `len <= 0`. A four-byte "ROFF" read past
 	// the end INSIDE the function whose job was to say whether the file was
-	// valid. The three questions are in JKX_RoffParse with the four that were
-	// missing. See code/qcommon/jkx_roff_check.h.
-	jkxRoffInfo_t	roffInfo;
-	jkxRoffResult_t	roffResult = JKX_RoffParse( (const unsigned char *)data, len, &roffInfo );
+	// valid. The three questions are in DF3_RoffParse with the four that were
+	// missing. See code/qcommon/df3_roff_check.h.
+	df3RoffInfo_t	roffInfo;
+	df3RoffResult_t	roffResult = DF3_RoffParse( (const unsigned char *)data, len, &roffInfo );
 
-	if ( roffResult != JKX_ROFF_OK )
+	if ( roffResult != DF3_ROFF_OK )
 	{
 		Com_Printf( S_COLOR_RED"Invalid .ROF file '%%s': %%s\n",
-			fileName, JKX_RoffReason( roffResult ) );
+			fileName, DF3_RoffReason( roffResult ) );
 	}
 	else
 	{
@@ -853,7 +853,7 @@ void G_SaveCachedRoffs()
 {
 	int i, len = 0;
 
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	// Write out the number of cached ROFFs
@@ -890,7 +890,7 @@ void G_LoadCachedRoffs()
 	int		i, count = 0, len = 0;
 	char	buffer[MAX_QPATH];
 
-	jkx::SavedGameHelper saved_game(
+	df3::SavedGameHelper saved_game(
 		::gi.saved_game);
 
 	// Get the count of goodies we need to revive

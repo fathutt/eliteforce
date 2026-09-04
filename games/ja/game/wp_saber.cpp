@@ -32,18 +32,18 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // FRC-06: the classification this file used to carry as an array with no
 // readers. See the long note in the header for what was wrong with the array.
-#include "../../../code/qcommon/jkx_force_side.h"
+#include "../../../code/qcommon/df3_force_side.h"
 
 // The header names its own three sides so that nothing in code/qcommon has to
 // include a game header. These are what makes them the SAME three: ps.forceSide
 // is written with FORCE_LIGHTSIDE and FORCE_DARKSIDE, and a header that
 // disagreed with them would classify correctly into the wrong numbers.
-static_assert( JKX_FORCE_LIGHT == FORCE_LIGHTSIDE,
-	"JKX_FORCE_LIGHT does not match FORCE_LIGHTSIDE" );
-static_assert( JKX_FORCE_DARK == FORCE_DARKSIDE,
-	"JKX_FORCE_DARK does not match FORCE_DARKSIDE" );
-static_assert( JKX_FORCE_NEUTRAL != FORCE_LIGHTSIDE
-	&& JKX_FORCE_NEUTRAL != FORCE_DARKSIDE,
+static_assert( DF3_FORCE_LIGHT == FORCE_LIGHTSIDE,
+	"DF3_FORCE_LIGHT does not match FORCE_LIGHTSIDE" );
+static_assert( DF3_FORCE_DARK == FORCE_DARKSIDE,
+	"DF3_FORCE_DARK does not match FORCE_DARKSIDE" );
+static_assert( DF3_FORCE_NEUTRAL != FORCE_LIGHTSIDE
+	&& DF3_FORCE_NEUTRAL != FORCE_DARKSIDE,
 	"neutral is one of the two sides" );
 
 #define JO_RAGDOLL_GRIPNOHEALTH
@@ -188,7 +188,7 @@ vec3_t	g_saberFlashPos = {0,0,0};
 
 /*
 forcePowerDarkLight used to be here: NUM_FORCE_POWERS entries, correct, and read
-by nothing in either game. It is now code/qcommon/jkx_force_side.h, as a list of
+by nothing in either game. It is now code/qcommon/df3_force_side.h, as a list of
 NAMES rather than of positions - its three saber entries were labelled one place
 out of step with the enum, which cost nothing only because all three were nought.
 */

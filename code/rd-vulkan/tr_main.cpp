@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_main.c -- main control flow for each frame
 
 #include "tr_local.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 #include "ghoul2/g2_local.h"
 
 trGlobals_t		tr;
@@ -1679,7 +1679,7 @@ void R_SortDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs ) {
 	// The sort. Timed because the backlog has a three-week task resting on the
 	// claim that it is expensive, and on the neighbouring engine the same sort
 	// turned out to cost two microseconds.
-	JKX_PROFILE_SCOPE( JP_SORT );
+	DF3_PROFILE_SCOPE( JP_SORT );
 
 	shader_t		*shader;
 	int				cubemapIndex;

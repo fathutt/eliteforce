@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -18,14 +18,14 @@ Foundation.
 // - see the note there, because getting that wrong looks like a blending
 // preference rather than a defect.
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
 #endif
 
 #include "client.h"
 #include "cl_rml.h"
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 
 // A compiled mesh, kept on this side.
 //
@@ -33,18 +33,18 @@ Foundation.
 // whole reason RenderGeometry takes a translation separately. So the arrays
 // live here for as long as the handle does, and each draw copies them into the
 // command buffer with the offset applied there.
-struct JkxRmlGeometry {
+struct Df3RmlGeometry {
 	Rml::Vector<r2dVertex_t>		verts;
 	Rml::Vector<unsigned short>		indexes;
 };
 
-class JkxRmlRenderInterface : public Rml::RenderInterface
+class Df3RmlRenderInterface : public Rml::RenderInterface
 {
 public:
 	Rml::CompiledGeometryHandle CompileGeometry( Rml::Span<const Rml::Vertex> vertices,
 		Rml::Span<const int> indices ) override
 	{
-		JkxRmlGeometry *geom = new JkxRmlGeometry;
+		Df3RmlGeometry *geom = new Df3RmlGeometry;
 
 		geom->verts.resize( vertices.size() );
 		for ( size_t i = 0; i < vertices.size(); i++ ) {
@@ -82,13 +82,13 @@ public:
 
 	void ReleaseGeometry( Rml::CompiledGeometryHandle handle ) override
 	{
-		delete (JkxRmlGeometry *)handle;
+		delete (Df3RmlGeometry *)handle;
 	}
 
 	void RenderGeometry( Rml::CompiledGeometryHandle handle, Rml::Vector2f translation,
 		Rml::TextureHandle texture ) override
 	{
-		const JkxRmlGeometry *geom = (const JkxRmlGeometry *)handle;
+		const Df3RmlGeometry *geom = (const Df3RmlGeometry *)handle;
 
 		if ( !geom || geom->indexes.empty() ) {
 			return;
@@ -108,8 +108,8 @@ public:
 		// A font atlas comes back this way rather than through a second kind of
 		// texture handle: the font engine has a shader already and hands it
 		// over as a name. One place makes a texture handle.
-		if ( !Q_strncmp( source.c_str(), JKX_RML_FONT_PREFIX, (int)strlen( JKX_RML_FONT_PREFIX ) ) ) {
-			const qhandle_t atlas = (qhandle_t)atoi( source.c_str() + strlen( JKX_RML_FONT_PREFIX ) );
+		if ( !Q_strncmp( source.c_str(), DF3_RML_FONT_PREFIX, (int)strlen( DF3_RML_FONT_PREFIX ) ) ) {
+			const qhandle_t atlas = (qhandle_t)atoi( source.c_str() + strlen( DF3_RML_FONT_PREFIX ) );
 
 			dimensions.x = 0;
 			dimensions.y = 0;
@@ -193,11 +193,11 @@ private:
 	bool scissorEnabled = false;
 };
 
-static JkxRmlRenderInterface rml_render;
+static Df3RmlRenderInterface rml_render;
 
 Rml::RenderInterface *CL_RmlRenderInterface( void )
 {
 	return &rml_render;
 }
 
-#endif // JKX_RMLUI
+#endif // DF3_RMLUI

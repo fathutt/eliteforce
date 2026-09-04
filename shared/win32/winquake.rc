@@ -54,7 +54,7 @@ END
 
 // Icon with lowest ID value placed first to ensure application icon
 // remains consistent on all systems.
-IDI_ICON1               ICON                    JKX_ENGINE_ICON
+IDI_ICON1               ICON                    DF3_ENGINE_ICON
 
 /////////////////////////////////////////////////////////////////////////////
 //
@@ -81,12 +81,12 @@ BEGIN
         BEGIN
             VALUE "Comments", "Raven Software"
             VALUE "CompanyName", "Activision Inc"
-            VALUE "FileDescription", JKX_ENGINE_DESCRIPTION
+            VALUE "FileDescription", DF3_ENGINE_DESCRIPTION
             VALUE "FileVersion",  VERSION_STRING
-            VALUE "InternalName", JKX_ENGINE_INTERNAL
+            VALUE "InternalName", DF3_ENGINE_INTERNAL
             VALUE "LegalCopyright", "Copyright (C) 2013"
-            VALUE "OriginalFilename", JKX_ENGINE_FILENAME
-            VALUE "ProductName", "JKX"
+            VALUE "OriginalFilename", DF3_ENGINE_FILENAME
+            VALUE "ProductName", "DF3"
             VALUE "ProductVersion",  VERSION_STRING
         END
     END

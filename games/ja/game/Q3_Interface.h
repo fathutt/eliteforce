@@ -723,7 +723,7 @@ public:
 	//Save / Load functions
 	int		LinkGame( int entID, int icarusID ) OVERRIDE;
 
-	jkx::ISavedGame* get_saved_game_file() override;
+	df3::ISavedGame* get_saved_game_file() override;
 
 	// Access functions
 	int		CreateIcarus( int entID) OVERRIDE;

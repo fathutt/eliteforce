@@ -12,9 +12,9 @@ typedef struct {
 	const char	*name;	// the sprite, as a style sheet would name it
 	const char	*material;	// the sheet it is on
 	float		s1, t1, s2, t2;
-} jkxIconSprite_t;
+} df3IconSprite_t;
 
-static const jkxIconSprite_t jkx_icon_sprites[] = {
+static const df3IconSprite_t df3_icon_sprites[] = {
 	{ "check", "icons/shape", 0.00000000f, 0.00000000f, 0.28125000f, 0.28125000f },
 	{ "chevron-left", "icons/shape", 0.28515625f, 0.00000000f, 0.56640625f, 0.28125000f },
 	{ "chevron-right", "icons/shape", 0.57031250f, 0.00000000f, 0.85156250f, 0.28125000f },

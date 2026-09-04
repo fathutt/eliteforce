@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -14,7 +14,7 @@ Foundation.
 //
 // A .sav is a file players send each other, and every chunk of one is stored
 // through this. What the decoder used to do with a malformed chunk is in the
-// comment at the top of jkx_rle.h: three overflows and a hang, none of which
+// comment at the top of df3_rle.h: three overflows and a hang, none of which
 // needed anything cleverer than a wrong byte.
 //
 // Two halves here, and the first is what makes the second safe to believe:
@@ -28,7 +28,7 @@ Foundation.
 //      outside the output buffer. Under asan, with buffers sized exactly, that
 //      is the whole claim.
 
-#include "../code/qcommon/jkx_rle.h"
+#include "../code/qcommon/df3_rle.h"
 
 #include <cstdio>
 #include <cstdlib>

@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -31,7 +31,7 @@ Foundation.
 // but only 1 given" from inside a library header, which reads as a bug in the
 // library. Include order is the whole fix; undefining ours here would leave the
 // next file in this directory to rediscover it.
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 #include <RmlUi/Core.h>
 #endif
 
@@ -44,7 +44,7 @@ Foundation.
 #include "cl_players.h"
 #include "cl_saber.h"
 #include "cl_loadout.h"
-#include "qcommon/jkx_campaign.h"
+#include "qcommon/df3_campaign.h"
 #include "cl_moves.h"
 
 // The camera question, from the save system: is the player watching rather than
@@ -68,7 +68,7 @@ extern int SG_GetSaveGameComment( const char *psPathlessBaseName, char *sComment
 // answers false when the save carries none, which every Academy save does.
 extern qboolean SG_GetSaveImage( const char *psPathlessBaseName, void *pvAddress );
 
-#ifdef JKX_RMLUI
+#ifdef DF3_RMLUI
 
 // The system interface: time and messages, and nothing else.
 //
@@ -76,7 +76,7 @@ extern qboolean SG_GetSaveImage( const char *psPathlessBaseName, void *pvAddress
 // None is overridden here, because each of them is a decision about behaviour
 // and this file is not the place to make one silently - the defaults do
 // nothing, which is visible, and a hook that half works is not.
-class JkxRmlSystemInterface : public Rml::SystemInterface
+class Df3RmlSystemInterface : public Rml::SystemInterface
 {
 public:
 	// SECONDS, and the engine's own clock rather than the platform's.
@@ -114,7 +114,7 @@ public:
 	}
 };
 
-static JkxRmlSystemInterface	rml_system;
+static Df3RmlSystemInterface	rml_system;
 static qboolean					rml_active = qfalse;
 
 // The lever the bench pulls. Nothing in the game turns this on: it exists so
@@ -264,7 +264,7 @@ static qboolean					rml_menu_navigating;
 // because r_uiScale changes the space, and the ratio follows.
 //
 // The box's WIDTH is not written down here. It is sixteen ninths of the height,
-// in the style sheet, in vh - see div#stage in jkx.rcss. Putting it here as
+// in the style sheet, in vh - see div#stage in df3.rcss. Putting it here as
 // well would be the same number in two places.
 //
 // What the two together buy is the thing the old arrangement could not do: the
@@ -517,7 +517,7 @@ static const char *rml_test_document =
 	"div#b { position: absolute; left: 40px; top: 120px; width: 200px; height: 40px;"
 	" background-color: #00ff66; }"
 	"</style></head><body>"
-	"<div id=\"a\"></div><div id=\"b\">JKX</div>"
+	"<div id=\"a\"></div><div id=\"b\">DF3</div>"
 	"</body></rml>";
 
 // The inspector panel, and now the settings screen, are the same list of
@@ -745,7 +745,7 @@ static void CL_RmlBack( void )
 // element that was hit carries its own id, and a listener per row would be
 // fourteen objects whose lifetime has to match fourteen elements. One instance
 // serves every document for the same reason - it holds nothing.
-class JkxOptionListener : public Rml::EventListener
+class Df3OptionListener : public Rml::EventListener
 {
 public:
 	void ProcessEvent( Rml::Event &event ) override
@@ -805,7 +805,7 @@ public:
 	}
 };
 
-static JkxOptionListener rml_listener;
+static Df3OptionListener rml_listener;
 
 /*
 =================
@@ -837,17 +837,17 @@ look like a bug in this element: on a wide screen the model simply appears
 somewhere else, and the natural suspicion is the layout.
 =================
 */
-class JkxModelElement : public Rml::Element
+class Df3ModelElement : public Rml::Element
 {
 public:
-	JkxModelElement( const Rml::String &tag ) : Rml::Element( tag ) {}
+	Df3ModelElement( const Rml::String &tag ) : Rml::Element( tag ) {}
 
 	// The renderer is still there when this runs. RmlUi's contexts are removed
 	// in CL_RmlRendererLost before CL_ShutdownRef, and Rml::Shutdown happens in
 	// CL_RmlShutdown before it too - so a Ghoul2 instance released here is
 	// released into a renderer that still owns it. That ordering is the whole
 	// reason this destructor is allowed to exist.
-	~JkxModelElement() override
+	~Df3ModelElement() override
 	{
 		Release();
 	}
@@ -1354,7 +1354,7 @@ private:
 // The instancer outlives Rml::Shutdown deliberately: RmlUi keeps the pointer it
 // was given, and an instancer owned by something that dies on a map load is the
 // shape that already cost this project three crashes.
-static Rml::ElementInstancerGeneric<JkxModelElement> rml_model_instancer;
+static Rml::ElementInstancerGeneric<Df3ModelElement> rml_model_instancer;
 
 static void CL_RmlRegisterElements( void )
 {
@@ -2292,7 +2292,7 @@ static qboolean CL_RmlActivate( const char *id )
 			int slot;
 
 			for ( slot = 1; slot < 100; slot++ ) {
-				Com_sprintf( name, sizeof( name ), "jkx%02i", slot );
+				Com_sprintf( name, sizeof( name ), "df3%02i", slot );
 
 				if ( !FS_FileExists( va( "saves/%s.sav", name ) ) ) {
 					break;
@@ -3075,7 +3075,7 @@ something.
 =================
 The campaign file, which carries only what the disk cannot say.
 
-    ext_data/jkx_tiers.txt
+    ext_data/df3_tiers.txt
 
     tier 1 { next hoth2  required 4 }
     mission t1_sour { title "Corellia" }
@@ -3093,32 +3093,32 @@ that added missions and did not describe them.
 Read once and kept. It is four lines of a file; re-reading it per screen would
 be a disk touch per keypress on a screen that has a list in it.
 
-The parsing itself is in code/qcommon/jkx_campaign.cpp, with no engine in it, so
+The parsing itself is in code/qcommon/df3_campaign.cpp, with no engine in it, so
 that tests/campaign_test.cpp can hand it a file that stops in the middle of a
 block. Everything this screen asks of the campaign is a decision about strings,
 and every one of them has a way of being wrong that looks like a working screen.
 =================
 */
-static jkxCampaign_t	rml_campaign;
+static df3Campaign_t	rml_campaign;
 static qboolean			rml_campaign_read;
 
-static const jkxCampaign_t *CL_RmlCampaign( void )
+static const df3Campaign_t *CL_RmlCampaign( void )
 {
 	if ( !rml_campaign_read ) {
 		rml_campaign_read = qtrue;
 
 		char		*text = NULL;
-		const int	len = FS_ReadFile( "ext_data/jkx_tiers.txt", (void **)&text );
+		const int	len = FS_ReadFile( "ext_data/df3_tiers.txt", (void **)&text );
 
 		if ( len > 0 && text ) {
-			const int tiers = JKX_ParseCampaign( text, &rml_campaign );
+			const int tiers = DF3_ParseCampaign( text, &rml_campaign );
 
 			FS_FreeFile( text );
 
 			Com_Printf( "missions: campaign file read, %i tier(s), %i name(s)\n",
 				tiers, rml_campaign.nameCount );
 		} else {
-			Com_Printf( "missions: no ext_data/jkx_tiers.txt, so the hub shows "
+			Com_Printf( "missions: no ext_data/df3_tiers.txt, so the hub shows "
 				"map names and no way onward\n" );
 		}
 	}
@@ -3136,14 +3136,14 @@ static const jkxCampaign_t *CL_RmlCampaign( void )
 // something.
 static int CL_RmlCurrentTier( void )
 {
-	int tier = JKX_TierFromStory(
+	int tier = DF3_TierFromStory(
 		Cvar_VariableIntegerValue( "tier_storyinfo" ) );
 
 	if ( !tier ) {
 		char done[2048];
 
 		Cvar_VariableStringBuffer( "tiers_complete", done, sizeof( done ) );
-		tier = JKX_HighestTier( done );
+		tier = DF3_HighestTier( done );
 	}
 
 	return tier ? tier : 1;
@@ -3155,9 +3155,9 @@ static int CL_RmlCurrentTier( void )
 // without noticing it existed.
 static int CL_RmlTierRequired( int tier )
 {
-	const jkxCampaign_t *campaign = CL_RmlCampaign();
+	const df3Campaign_t *campaign = CL_RmlCampaign();
 
-	if ( tier <= 0 || tier >= JKX_CAMPAIGN_TIERS ||
+	if ( tier <= 0 || tier >= DF3_CAMPAIGN_TIERS ||
 			campaign->required[tier] <= 0 ) {
 		return 0x7fffffff;
 	}
@@ -3194,13 +3194,13 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 			Q_strncpyz( base, name, sizeof( base ) );
 			base[len - 4] = '\0';	// the extension
 
-			if ( JKX_TierOf( base ) == tier ) {
-				const qboolean finished = JKX_TierDone( completed, base ) ? qtrue : qfalse;
+			if ( DF3_TierOf( base ) == tier ) {
+				const qboolean finished = DF3_TierDone( completed, base ) ? qtrue : qfalse;
 
 				html += Rml::String( "<div class=\"opt" ) +
 					( finished ? " done" : "" ) + "\" id=\"map_" + base + "\">"
 					"<span class=\"name\">" +
-					CL_RmlText( JKX_CampaignName( CL_RmlCampaign(), base ) ) +
+					CL_RmlText( DF3_CampaignName( CL_RmlCampaign(), base ) ) +
 					"</span>"
 					"<span class=\"value\">" +
 					( finished ? "done" : "" ) + "</span></div>";
@@ -3232,7 +3232,7 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 	if ( onward ) {
 		const char	*next = CL_RmlCampaign()->next[
-			( tier > 0 && tier < JKX_CAMPAIGN_TIERS ) ? tier : 0];
+			( tier > 0 && tier < DF3_CAMPAIGN_TIERS ) ? tier : 0];
 		const int	needed = CL_RmlTierRequired( tier );
 		const qboolean	open = ( next[0] && done >= needed ) ? qtrue : qfalse;
 
@@ -3243,13 +3243,13 @@ static void CL_RmlBuildMissions( Rml::ElementDocument *doc )
 
 			// AND NAMED, but only where the file gave it a name.
 			//
-			// JKX_CampaignName answers with the map's own name when nobody
+			// DF3_CampaignName answers with the map's own name when nobody
 			// described it, and "hoth2" is a worse label on this row than the
 			// sentence the document already has - it is the one row on the
 			// screen that is not a mission, and a raw map name there reads as a
 			// mission nobody titled. So the row keeps the document's words
 			// unless the campaign file had something better to say.
-			const char *title = JKX_CampaignName( CL_RmlCampaign(), next );
+			const char *title = DF3_CampaignName( CL_RmlCampaign(), next );
 
 			if ( strcmp( title, next ) != 0 ) {
 				onward->SetInnerRML( CL_RmlText( title ) );
@@ -5157,13 +5157,13 @@ void CL_RmlMouseButton( int button, qboolean down )
 #define RML_CURSOR_W	20.0f
 #define RML_CURSOR_H	20.0f
 
-static const jkxIconSprite_t *CL_RmlIconSprite( const char *name )
+static const df3IconSprite_t *CL_RmlIconSprite( const char *name )
 {
 	size_t i;
 
-	for ( i = 0; i < ARRAY_LEN( jkx_icon_sprites ); i++ ) {
-		if ( !strcmp( jkx_icon_sprites[i].name, name ) ) {
-			return &jkx_icon_sprites[i];
+	for ( i = 0; i < ARRAY_LEN( df3_icon_sprites ); i++ ) {
+		if ( !strcmp( df3_icon_sprites[i].name, name ) ) {
+			return &df3_icon_sprites[i];
 		}
 	}
 
@@ -5173,7 +5173,7 @@ static const jkxIconSprite_t *CL_RmlIconSprite( const char *name )
 static void CL_RmlDrawCursor( void )
 {
 	qhandle_t			cursorShader = 0;
-	const jkxIconSprite_t *sprite;
+	const df3IconSprite_t *sprite;
 
 	if ( !CL_RmlWantsMouse() ) {
 		return;
@@ -5259,7 +5259,7 @@ static void CL_RmlMenu( void )
 	// there would be nothing left to fade. RmlUi has an entry animation and no
 	// exit one, which is the same asymmetry: it can animate a document that
 	// exists. So the client holds the document, sets its opacity to zero, lets
-	// the transition in jkx.rcss carry it, and closes it here when the time is
+	// the transition in df3.rcss carry it, and closes it here when the time is
 	// up.
 	//
 	// Held in a variable of its own rather than in rml_menu, because every
@@ -5410,7 +5410,7 @@ static void CL_RmlMenu( void )
 
 		if ( fade > 0 ) {
 			rml_menu->SetProperty( "animation",
-				va( "%.3fs cubic-out jkx-fade-in", (float)fade * 0.001f ) );
+				va( "%.3fs cubic-out df3-fade-in", (float)fade * 0.001f ) );
 			rml_menu->SetProperty( "transition",
 				va( "opacity %.3fs cubic-in", (float)fade * 0.001f ) );
 		} else {
@@ -5477,7 +5477,7 @@ void CL_RmlFrame( void )
 	}
 
 	if ( !rml_context ) {
-		rml_context = Rml::CreateContext( "jkx",
+		rml_context = Rml::CreateContext( "df3",
 			Rml::Vector2i( (int)rml_spaceW, (int)rml_spaceH ) );
 
 		if ( !rml_context ) {
@@ -5573,7 +5573,7 @@ void CL_RmlFrame( void )
 	// until today, which meant a document's body - its backdrop - stopped a
 	// hundred and sixty pixels short of the edge on an ordinary widescreen and
 	// nearly four hundred on 21:9. The content stays in a 16:9 box; see the
-	// note on RML_DESIGN_H and the shell in jkx.rcss.
+	// note on RML_DESIGN_H and the shell in df3.rcss.
 	re.Set2DSpace( 1, 0.0f );
 
 	rml_context->Update();
@@ -5589,7 +5589,7 @@ void CL_RmlFrame( void )
 	re.Set2DSpace( 0, 0.0f );
 }
 
-#else // JKX_RMLUI
+#else // DF3_RMLUI
 
 void CL_RmlFrame( void ) {}
 qboolean CL_RmlWantsMouse( void ) { return qfalse; }
@@ -5618,4 +5618,4 @@ void CL_RmlInit( void ) { Com_Printf( "RmlUi: not built in\n" ); }
 void CL_RmlShutdown( void ) {}
 qboolean CL_RmlActive( void ) { return qfalse; }
 
-#endif // JKX_RMLUI
+#endif // DF3_RMLUI

@@ -4,9 +4,9 @@ the MIT/X11 license, as quoted here.
 Rework was made by SomaZ, no change of the license. 
 
 shared/sdl/sdl_icon.h is a derived work under the same terms. So are
-jkx.ico and jkx_jo.ico, which are the "sp" and "jo" renders in PNG/
-under this project's names. There is one engine binary now, so jkx.ico
-is the only one the resource script compiles in; jkx_jo.ico stays as
+df3.ico and df3_jo.ico, which are the "sp" and "jo" renders in PNG/
+under this project's names. There is one engine binary now, so df3.ico
+is the only one the resource script compiles in; df3_jo.ico stays as
 the source of the Outcast window icon that sdl_icon.h embeds and picks
 at runtime. The multiplayer set and openjkcmd.ico went with the parts
 of OpenJK this project does not build.

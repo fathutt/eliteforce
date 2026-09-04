@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "b_local.h"
 #include "events.h"
-#include "../../../code/qcommon/jkx_force_floor.h"
+#include "../../../code/qcommon/df3_force_floor.h"
 #include "g_nav.h"
 #include "../cgame/cg_camera.h"
 #include "../game/objectives.h"
@@ -4065,11 +4065,11 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 	}
 
 	// THE SCRIPT'S NUMBER AS A FLOOR, under g_forceManual and for the player
-	// only. The rule itself is in code/qcommon/jkx_force_floor.h, where a test
+	// only. The rule itself is in code/qcommon/df3_force_floor.h, where a test
 	// can put every combination of its four inputs through it - because this
 	// half cannot be checked on the bench: observing it takes the retail start
 	// scripts and the bench has none.
-	forceLevel = JKX_ForceFloorLevel( forceLevel,
+	forceLevel = DF3_ForceFloorLevel( forceLevel,
 		self->client->ps.forcePowerLevel[forcePower],
 		( g_forceManual != NULL ) ? g_forceManual->integer : 0,
 		( entID == 0 ) ? 1 : 0 );

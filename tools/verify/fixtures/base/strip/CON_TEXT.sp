@@ -1,5 +1,5 @@
 VERSION 1
-CONFIG "jkx test fixture"
+CONFIG "df3 test fixture"
 ID 1
 REFERENCE CON_TEXT
 COUNT 0

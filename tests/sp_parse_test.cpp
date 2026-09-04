@@ -29,7 +29,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../code/qcommon/jkx_sp_parse.h"
+#include "../code/qcommon/df3_sp_parse.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -67,7 +67,7 @@ static std::vector<Line> ReadAll( const std::string &text,
 	pos = file;
 	end = file + text.size();
 
-	while ( JKX_SpReadLine( pos, end, word, wordSize, rest, restSize ) ) {
+	while ( DF3_SpReadLine( pos, end, word, wordSize, rest, restSize ) ) {
 		Line l;
 		l.word = word;
 		l.rest = rest;

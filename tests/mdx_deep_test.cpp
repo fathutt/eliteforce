@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -319,7 +319,7 @@ std::vector<unsigned char> buildMD3( int numSurfaces, int numFrames, int numTags
 
 	putLong( m, MD3_IDENT );
 	putLong( m, MD3_VERSION );
-	putName( m, "models/jkx/test.md3" );
+	putName( m, "models/df3/test.md3" );
 	putLong( m, 0 );			// flags
 	putLong( m, numFrames );
 	putLong( m, numTags );
@@ -363,7 +363,7 @@ std::vector<unsigned char> buildMD3( int numSurfaces, int numFrames, int numTags
 		putLong( m, 0 );
 
 		setLong( m, ofsShadersAt, (int)( m.size() - surfAt ) );
-		putName( m, "textures/jkx/test" );
+		putName( m, "textures/df3/test" );
 		putLong( m, 0 );			// shaderIndex
 
 		setLong( m, ofsTrisAt, (int)( m.size() - surfAt ) );

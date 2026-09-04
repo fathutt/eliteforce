@@ -11,10 +11,10 @@ have drawn looked like a rendering fault instead of a missing file.
 So this copies all of it, says what it copied, and refuses quietly to invent
 anything it cannot find.
 
-    python3 tools/package/assemble.py --build build --out dist/jkx
+    python3 tools/package/assemble.py --build build --out dist/df3
 
 What it does NOT do is copy the game's own data, and it should not: the launcher
-finds that. jkx_launcher looks for the installations - Steam's registry key and
+finds that. df3_launcher looks for the installations - Steam's registry key and
 its library list, GOG's, the places installers used before either existed -
 works out which game each directory holds by looking inside its assets, and
 starts the engine with the retail folder in fs_cdpath and THIS folder in
@@ -34,8 +34,8 @@ import sys
 # by what it IS rather than by name.
 #
 # A list of names was tried first and was wrong within a minute: the engine here
-# is jkx_ja.x86_64, not jkx_ja, because the build stamps the architecture into
-# it - and it would have been jkx_ja.exe on Windows and something else again on
+# is df3_ja.x86_64, not df3_ja, because the build stamps the architecture into
+# it - and it would have been df3_ja.exe on Windows and something else again on
 # an arm machine. A list of names is a list of the platforms somebody remembered.
 #
 # So: a regular file at the build root that is either executable or carries a
@@ -86,7 +86,7 @@ MODULE_SUFFIXES = (".so", ".dll", ".dylib", ".pdb")
 # The PDB the build made and the package did not take.
 #
 # THIS IS CI-16, and it cost a whole crash report. Every frame of our own binary
-# in the report from the user's machine was a bare address - jkx.x86_64+0x57a544
+# in the report from the user's machine was a bare address - df3.x86_64+0x57a544
 # - because dbghelp finds symbols by looking for a PDB BESIDE the module, and
 # the archive that was delivered had not one .pdb in it. The build had them:
 # CMakeLists asks for /Z7 and /DEBUG precisely so that it would, and this tool
@@ -176,17 +176,17 @@ def selftest():
         os.makedirs(os.path.join(build, "code", "rd-vulkan"))
         os.makedirs(out)
 
-        for path in ( os.path.join(build, "jkx.exe"),
-                      os.path.join(build, "jkx.pdb"),
+        for path in ( os.path.join(build, "df3.exe"),
+                      os.path.join(build, "df3.pdb"),
                       os.path.join(build, "SDL3.dll"),
                       os.path.join(build, "code", "rd-vulkan", "vc143.pdb") ):
             open(path, "wb").write(b"x")
 
-        copied = [ "jkx.exe", "SDL3.dll" ]
+        copied = [ "df3.exe", "SDL3.dll" ]
 
         # Nothing copied yet: the PDB was made and is not beside the module.
         missing, made = missing_symbols(build, out, copied)
-        check(missing == [ "jkx.pdb" ] and made == 1,
+        check(missing == [ "df3.pdb" ] and made == 1,
               "a PDB the build made and the package left behind is named")
 
         # SDL3.dll has no PDB in the build and is not complained about: a
@@ -199,7 +199,7 @@ def selftest():
         # symbol file for anything.
         check(made == 1, "the compiler's own vcNNN.pdb is not counted")
 
-        open(os.path.join(out, "jkx.pdb"), "wb").write(b"x")
+        open(os.path.join(out, "df3.pdb"), "wb").write(b"x")
         missing, made = missing_symbols(build, out, copied)
         check(missing == [], "a PDB beside its module passes")
 
@@ -217,8 +217,8 @@ def selftest():
         # A build with no symbols at all says nothing, which is the MinGW case.
         empty = os.path.join(tmp, "mingw")
         os.makedirs(empty)
-        open(os.path.join(empty, "jkx.exe"), "wb").write(b"x")
-        missing, made = missing_symbols(empty, out, [ "jkx.exe" ])
+        open(os.path.join(empty, "df3.exe"), "wb").write(b"x")
+        missing, made = missing_symbols(empty, out, [ "df3.exe" ])
         check(missing == [] and made == 0,
               "a build that makes no PDB at all is not a failure")
 
@@ -353,8 +353,8 @@ def main():
         print("symbols: no separate file in this build - a Linux .so and a "
               "MinGW .exe both carry their debug information inside")
 
-    if "base/jkx_manifest.txt" not in data:
-        print("assemble: base/jkx_manifest.txt is not in the build, so the engine "
+    if "base/df3_manifest.txt" not in data:
+        print("assemble: base/df3_manifest.txt is not in the build, so the engine "
               "will not be able to check this install. Build the manifest target.",
               file=sys.stderr)
         return 1
@@ -405,7 +405,7 @@ def main():
             return 1
 
     print()
-    print("Run jkx_launcher from %s. It finds the retail installations itself" % out)
+    print("Run df3_launcher from %s. It finds the retail installations itself" % out)
     print("and starts the right game against the right one; nothing needs copying.")
 
     return 0

@@ -35,20 +35,20 @@ the SINK: five things only an engine can do. Everything above them is in the
 header and is driven by tests/amb_sets_test.cpp with no engine at all.
 */
 
-static const int MAX_SET_VOLUME =	JKX_AMB_DEFAULT_VOLUME;
+static const int MAX_SET_VOLUME =	DF3_AMB_DEFAULT_VOLUME;
 
 /* The header cannot include snd_ambient.h - sstring, vector, map and the
    engine's vector types come with it - so it carries its own copies of these
    two bounds and of the three set kinds. Held to the originals here, where both
    are visible, rather than by a comment. */
-static_assert( JKX_AMB_MAX_WAVES == MAX_WAVES_PER_GROUP,
+static_assert( DF3_AMB_MAX_WAVES == MAX_WAVES_PER_GROUP,
 	"the parser's subwave array and the engine's are the same array" );
-static_assert( JKX_AMB_SET_NAME == MAX_SET_NAME_LENGTH,
+static_assert( DF3_AMB_SET_NAME == MAX_SET_NAME_LENGTH,
 	"the parser's set name and the engine's are the same name" );
-static_assert( (int)JKX_AMB_NUM_SETS == (int)NUM_AS_SETS
-	&& (int)JKX_AMB_SET_GENERAL == (int)AS_SET_GENERAL
-	&& (int)JKX_AMB_SET_LOCAL == (int)AS_SET_LOCAL
-	&& (int)JKX_AMB_SET_BMODEL == (int)AS_SET_BMODEL,
+static_assert( (int)DF3_AMB_NUM_SETS == (int)NUM_AS_SETS
+	&& (int)DF3_AMB_SET_GENERAL == (int)AS_SET_GENERAL
+	&& (int)DF3_AMB_SET_LOCAL == (int)AS_SET_LOCAL
+	&& (int)DF3_AMB_SET_BMODEL == (int)AS_SET_BMODEL,
 	"the parser's set kinds and set_e are the same enumeration" );
 
 //Current set and old set for crossfading
@@ -131,12 +131,12 @@ ambientSet_t *CSetGroup::AddSet( const char *name )
 	Q_strncpyz(set->name,name,sizeof(set->name));
 	set->loopedVolume = MAX_SET_VOLUME;
 	set->masterVolume = MAX_SET_VOLUME;
-	set->radius = JKX_AMB_DEFAULT_RADIUS;
-	set->time_start = JKX_AMB_DEFAULT_TIME_START;
-	set->time_end	= JKX_AMB_DEFAULT_TIME_END;
+	set->radius = DF3_AMB_DEFAULT_RADIUS;
+	set->time_start = DF3_AMB_DEFAULT_TIME_START;
+	set->time_end	= DF3_AMB_DEFAULT_TIME_END;
 
-	set->volRange_start = JKX_AMB_DEFAULT_VOLUME;
-	set->volRange_end	= JKX_AMB_DEFAULT_VOLUME;
+	set->volRange_start = DF3_AMB_DEFAULT_VOLUME;
+	set->volRange_end	= DF3_AMB_DEFAULT_VOLUME;
 
 	m_ambientSets->insert( m_ambientSets->end(), set );
 
@@ -220,7 +220,7 @@ static int AS_SinkPrecached( void *user, const char *setName )
 	return ( pMap->find( setName ) != pMap->end() ) ? 1 : 0;
 }
 
-static void AS_SinkAddSet( void *user, const jkxAmbSet_t *parsed )
+static void AS_SinkAddSet( void *user, const df3AmbSet_t *parsed )
 {
 	CSetGroup		*sg = (CSetGroup *)user;
 	ambientSet_t	*set = sg->AddSet( parsed->name );
@@ -268,7 +268,7 @@ Opens and parses a sound set file
 
 static qboolean AS_ParseFile( const char *filename, CSetGroup *sg )
 {
-	jkxAmbSink_t	sink;
+	df3AmbSink_t	sink;
 	char			*buffer = NULL;
 	int				size, setLines = 0;
 
@@ -284,7 +284,7 @@ static qboolean AS_ParseFile( const char *filename, CSetGroup *sg )
 	sink.warn			= AS_SinkWarn;
 	sink.die			= AS_SinkDie;
 
-	JKX_AmbParseFile( buffer, size, &sink, &setLines );
+	DF3_AmbParseFile( buffer, size, &sink, &setLines );
 
 	// The old debug counter: how many set lines were FOUND, precached or not.
 	// It counts a different thing from how many sets exist, and saying so out

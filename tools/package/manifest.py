@@ -10,7 +10,7 @@ our pictures. Nothing complained. The engine cannot miss what it was never told
 to expect, so a sky we shipped simply did not appear and the reason was
 invisible from inside the game.
 
-So the build writes down what it produced. jkx_manifest.txt is part of the
+So the build writes down what it produced. df3_manifest.txt is part of the
 payload like everything else in it, which makes the check self-detecting: if
 the manifest is absent, none of our data arrived, and that is precisely what
 the engine says.
@@ -23,7 +23,7 @@ import argparse
 import os
 import sys
 
-MANIFEST = "jkx_manifest.txt"
+MANIFEST = "df3_manifest.txt"
 
 # Ours, and only ours. A directory not named here is somebody else's data that
 # happens to be sitting in the same build directory - a test fixture, a retail

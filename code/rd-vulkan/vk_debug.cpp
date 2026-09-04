@@ -73,7 +73,7 @@ that comes next, and a buffered handle is exactly what does not survive one.
 ================
 */
 void QDECL vk_debug( const char *msg, ... ) {
-#if defined(_DEBUG) || defined(JKX_VK_TRACE)
+#if defined(_DEBUG) || defined(DF3_VK_TRACE)
 	FILE* fp;
 	va_list         argptr;
 	char            text[1024];

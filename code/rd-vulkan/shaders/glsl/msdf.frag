@@ -41,7 +41,7 @@ layout(location = 0) out vec4 out_color;
 // fragment specialization arrays in vk_pipelines.cpp are sized exactly and
 // their tail is chopped off by count when surface sprites are off; appending
 // to them means touching that accounting for a number that is the same for
-// every font we ship. The font loader reads the range out of the .jkxfont
+// every font we ship. The font loader reads the range out of the .df3font
 // header and refuses an atlas that disagrees with this, so the two cannot
 // drift apart quietly - see MSDF_PIXEL_RANGE in tr_font_sdf.cpp.
 const float msdf_range = 4.0;

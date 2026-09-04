@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../qcommon/jkx_profile.h"
+#include "../qcommon/df3_profile.h"
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "tr_cluster.h"
@@ -1129,10 +1129,10 @@ void RB_BindDescriptorSets( const DrawItem& drawItem )
 
 static Pass *RB_CreatePass( Allocator& allocator, int capacity )
 {
-	Pass *pass = jkxAlloc<Pass>( *backEndData->perFrameMemory );
+	Pass *pass = df3Alloc<Pass>( *backEndData->perFrameMemory );
 	*pass = {};
 	pass->maxDrawItems = capacity;
-	pass->drawItems = jkxAllocArray<DrawItem>( allocator, pass->maxDrawItems );
+	pass->drawItems = df3AllocArray<DrawItem>( allocator, pass->maxDrawItems );
 	return pass;
 }
 
@@ -1360,7 +1360,7 @@ static void RB_RenderDrawSurfList( drawSurf_t *drawSurfs, int numDrawSurfs )
 	// told from the part that does not. Nested - it is called several times a
 	// frame, for the fill and then for the view - so the zone counts depth and
 	// the calls column says how many times.
-	JKX_PROFILE_SCOPE( JP_DRAWSURFS );
+	DF3_PROFILE_SCOPE( JP_DRAWSURFS );
 
 	void *allocMark = nullptr;
 
@@ -1589,7 +1589,7 @@ const void *RB_StretchPic ( const void *data ) {
 	// The interface. cg_draw2d is off in every measured run, so this should be
 	// nothing - and a zone that reports nothing is how that gets established
 	// rather than assumed.
-	JKX_PROFILE_SCOPE( JP_UI2D );
+	DF3_PROFILE_SCOPE( JP_UI2D );
 
 	const stretchPicCommand_t	*cmd;
 	shader_t *shader;
@@ -2306,7 +2306,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 	// them. record came back at 1.69 ms with drawsurfs at 0.16, acquire at
 	// 0.013 and the shadow fill at nought, so 1.4 ms of it is somewhere and
 	// this is the first place to look.
-	JKX_PROFILE_SCOPE( JP_VIEW );
+	DF3_PROFILE_SCOPE( JP_VIEW );
 
 	const drawSurfsCommand_t	*cmd;
 
@@ -2347,7 +2347,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 	// lamps, plus four sun cascades, is the largest thing in the back end with
 	// that shape.
 	{
-		JKX_PROFILE_SCOPE( JP_SHADOWFILL );
+		DF3_PROFILE_SCOPE( JP_SHADOWFILL );
 		RB_ShadowMapFill();
 	}
 
@@ -2464,7 +2464,7 @@ const void	*RB_DrawBuffer( const void *data ) {
 	// was being reported as record - and record came back at 1.6 ms while the
 	// surface loop inside it was 0.15 and the shadow fill was nought.
 	{
-		JKX_PROFILE_SCOPE( JP_ACQUIRE );
+		DF3_PROFILE_SCOPE( JP_ACQUIRE );
 		vk_begin_frame();
 	}
 
@@ -2539,7 +2539,7 @@ const void	*RB_SwapBuffers( const void *data ) {
 	// The end of the frame: the post-processing chain, the submit and the
 	// present. submit and present are inside it and are timed separately, so
 	// the difference is what the chain costs to record.
-	JKX_PROFILE_SCOPE( JP_SWAP );
+	DF3_PROFILE_SCOPE( JP_SWAP );
 
 	const swapBuffersCommand_t	*cmd;
 
@@ -2692,7 +2692,7 @@ RB_ExecuteRenderCommands
 extern const void *R_DrawWireframeAutomap( const void *data ); //tr_world.cpp
 void RB_ExecuteRenderCommands( const void *data ) {
 	// The back end: turning the sorted list into recorded commands.
-	JKX_PROFILE_SCOPE( JP_RECORD );
+	DF3_PROFILE_SCOPE( JP_RECORD );
 
 	int		t1, t2;
 

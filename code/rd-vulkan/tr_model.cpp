@@ -993,7 +993,7 @@ qhandle_t RE_RegisterModel( const char *name )
 	const qboolean bWhatitwas = gbInsideRegisterModel;
 	gbInsideRegisterModel = qtrue;	// !!!!!!!!!!!!!!
 
-	R_RegisterBatchEnter( JKX_REG_MODEL );
+	R_RegisterBatchEnter( DF3_REG_MODEL );
 
 	const int64_t registerStarted = Sys_Nanoseconds();
 	qhandle_t q = RE_RegisterModel_Actual( name );
@@ -1195,7 +1195,7 @@ static qboolean R_LoadMD3 ( model_t *mod, int lod, void *buffer, const char *mod
 			// tr is wiped between Hunk_Clear and RE_BeginRegistration, and the
 			// server registers the map's models inside that window. See the
 			// note at the matching line in R_LoadMDXM.
-			jkxShaderCost_t before, after;
+			df3ShaderCost_t before, after;
 
 			R_ShaderCostSnapshot( &before );
 			const int64_t md3ShaderStarted = Sys_Nanoseconds();

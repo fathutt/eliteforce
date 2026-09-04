@@ -23,7 +23,7 @@ declares the dependency, the version is read out of the unpacked tree, and a
 disagreement is a hard failure rather than a fall back to the network. A seed
 that cannot prove itself is not a seed.
 
-Silent when JKX_DEPS_SEED_DIR is unset or holds nothing we know, so the ordinary
+Silent when DF3_DEPS_SEED_DIR is unset or holds nothing we know, so the ordinary
 path - a machine with a working network - is exactly what it was.
 
 Usage:
@@ -162,7 +162,7 @@ def archive_root(entries):
 
 def unpack(tarball, dest):
     """Unpack tarball into dest, stripping a single top directory if present."""
-    tmp = tempfile.mkdtemp(prefix="jkx-seed-", dir=str(Path(dest).parent))
+    tmp = tempfile.mkdtemp(prefix="df3-seed-", dir=str(Path(dest).parent))
     try:
         with tarfile.open(tarball) as tf:
             entries = [(m.name, m.isdir()) for m in tf.getmembers()]
@@ -219,7 +219,7 @@ def main(argv):
         return 2
     deps_dir = argv[1]
     root = argv[2] if len(argv) > 2 else str(Path(__file__).resolve().parents[2])
-    seed_dir = os.environ.get("JKX_DEPS_SEED_DIR", "")
+    seed_dir = os.environ.get("DF3_DEPS_SEED_DIR", "")
     if not seed_dir or not Path(seed_dir).is_dir():
         return 0
 

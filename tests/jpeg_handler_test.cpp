@@ -31,7 +31,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <vector>
 
 static int said = 0;
-#define JKX_JpegSay( text )		do { (void)(text); said++; } while ( 0 )
+#define DF3_JpegSay( text )		do { (void)(text); said++; } while ( 0 )
 
 #include "../code/rd-vulkan/tr_image_jpg_error.h"
 
@@ -96,7 +96,7 @@ whole point is that it ANSWERS rather than crashing.
 static int TryDecode( const unsigned char *data, int len, int *wOut, int *hOut )
 {
 	struct jpeg_decompress_struct	cinfo = { };
-	jkxJpegError_t					jerr;
+	df3JpegError_t					jerr;
 	unsigned char					* volatile copy = 0;
 	unsigned char					* volatile scan = 0;
 	volatile int					ok = 0;

@@ -1,9 +1,9 @@
 #============================================================================
-# Copyright (C) 2026 JKX contributors
+# Copyright (C) 2026 DF3 contributors
 #
-# This file is part of JKX.
+# This file is part of DF3.
 #
-# JKX is free software; you can redistribute it and/or modify it under the terms
+# DF3 is free software; you can redistribute it and/or modify it under the terms
 # of the GNU General Public License version 2 as published by the Free Software
 # Foundation.
 #============================================================================
@@ -50,7 +50,7 @@ endif()
 set(JPEG_LIB_VERSION 62)
 set(VERSION 2.1.5)
 set(LIBJPEG_TURBO_VERSION_NUMBER 2001005)
-set(BUILD "jkx")
+set(BUILD "df3")
 set(CMAKE_PROJECT_NAME "libjpeg-turbo")
 
 # 8-bit samples. 12 is legal in the standard and is a different library: it
@@ -131,15 +131,15 @@ if(WITH_SIMD)
 	endif()
 
 	# Named rather than probed, so the message says what to install.
-	find_program(JKX_NASM NAMES nasm)
-	if(NOT JKX_NASM)
+	find_program(DF3_NASM NAMES nasm)
+	if(NOT DF3_NASM)
 		message(FATAL_ERROR
 			"NASM is needed to assemble libjpeg-turbo's SIMD and was not found. "
 			"apt install nasm (or the equivalent). It is a BUILD tool - nothing "
 			"is linked from it and nothing ships.")
 	endif()
 
-	set(CMAKE_ASM_NASM_COMPILER "${JKX_NASM}")
+	set(CMAKE_ASM_NASM_COMPILER "${DF3_NASM}")
 
 	# The object format the assembler writes, which is a property of the TARGET
 	# and not of the machine doing the building - the Windows cross-build runs
@@ -160,15 +160,15 @@ if(WITH_SIMD)
 	# defined. Windows has no such thing and upstream does not pass it there.
 	if(WIN32)
 		set(CMAKE_ASM_NASM_OBJECT_FORMAT win64)
-		set(JKX_NASM_DEFINES -DWIN64 -D__x86_64__)
+		set(DF3_NASM_DEFINES -DWIN64 -D__x86_64__)
 	elseif(APPLE)
 		set(CMAKE_ASM_NASM_OBJECT_FORMAT macho64)
-		set(JKX_NASM_DEFINES -DMACHO -D__x86_64__ -DPIC)
+		set(DF3_NASM_DEFINES -DMACHO -D__x86_64__ -DPIC)
 	else()
 		set(CMAKE_ASM_NASM_OBJECT_FORMAT elf64)
-		set(JKX_NASM_DEFINES -DELF -D__x86_64__ -DPIC)
+		set(DF3_NASM_DEFINES -DELF -D__x86_64__ -DPIC)
 	endif()
-	string(REPLACE ";" " " JKX_NASM_DEFINES "${JKX_NASM_DEFINES}")
+	string(REPLACE ";" " " DF3_NASM_DEFINES "${DF3_NASM_DEFINES}")
 
 	enable_language(ASM_NASM)
 
@@ -187,7 +187,7 @@ if(WITH_SIMD)
 	# The include paths END IN A SEPARATOR on purpose: nasm's -I is a PREFIX,
 	# not a directory, so without the slash it looks for "nasmjsimdcfg.inc".
 	set(CMAKE_ASM_NASM_COMPILE_OBJECT
-		"<CMAKE_ASM_NASM_COMPILER> -I${CMAKE_CURRENT_SOURCE_DIR}/simd/nasm/ -I${CMAKE_CURRENT_SOURCE_DIR}/simd/x86_64/ -f${CMAKE_ASM_NASM_OBJECT_FORMAT} ${JKX_NASM_DEFINES} -o <OBJECT> <SOURCE>")
+		"<CMAKE_ASM_NASM_COMPILER> -I${CMAKE_CURRENT_SOURCE_DIR}/simd/nasm/ -I${CMAKE_CURRENT_SOURCE_DIR}/simd/x86_64/ -f${CMAKE_ASM_NASM_OBJECT_FORMAT} ${DF3_NASM_DEFINES} -o <OBJECT> <SOURCE>")
 
 	file(GLOB JPEG_SIMD_ASM_ALL ${CMAKE_CURRENT_SOURCE_DIR}/simd/x86_64/*.asm)
 
@@ -259,7 +259,7 @@ if(WITH_SIMD)
 
 	message(STATUS
 		"libjpeg-turbo: assembling ${JPEG_SIMD_ASM_COUNT} SIMD file(s) with "
-		"${JKX_NASM} (${JPEG_SIMD_TEMPLATE_COUNT} template(s) left to their "
+		"${DF3_NASM} (${JPEG_SIMD_TEMPLATE_COUNT} template(s) left to their "
 		"includers)")
 endif()
 

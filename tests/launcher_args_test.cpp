@@ -1,10 +1,10 @@
 /*
 ===========================================================================
-Copyright (C) 2026 JKX contributors
+Copyright (C) 2026 DF3 contributors
 
-This file is part of JKX.
+This file is part of DF3.
 
-JKX is free software; you can redistribute it and/or modify it under the terms
+DF3 is free software; you can redistribute it and/or modify it under the terms
 of the GNU General Public License version 2 as published by the Free Software
 Foundation.
 ===========================================================================
@@ -20,7 +20,7 @@ Foundation.
 // unset variable in quotes, a path that begins with a dash because someone
 // named a folder that way, arguments and no directory at all.
 
-#include "../code/launcher/jkx_launcher_args.h"
+#include "../code/launcher/df3_launcher_args.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -56,7 +56,7 @@ static launcherArgs_t Split( const char *const *words, int count )
 
 static void TestNothing()
 {
-	const char *const words[] = { "jkx_launcher" };
+	const char *const words[] = { "df3_launcher" };
 	const launcherArgs_t a = Split( words, 1 );
 
 	Check( a.directory == NULL, "no argument means no directory" );
@@ -66,7 +66,7 @@ static void TestNothing()
 
 static void TestDirectoryOnly()
 {
-	const char *const words[] = { "jkx_launcher", "D:\\Games\\GameData" };
+	const char *const words[] = { "df3_launcher", "D:\\Games\\GameData" };
 	const launcherArgs_t a = Split( words, 2 );
 
 	Check( a.directory != NULL && !strcmp( a.directory, "D:\\Games\\GameData" ),
@@ -78,7 +78,7 @@ static void TestArgumentsOnly()
 {
 	// No directory at all, which is the case that matters: the launcher still
 	// has to go looking for the games, and the window still has to appear.
-	const char *const words[] = { "jkx_launcher", "+set", "logfile", "0" };
+	const char *const words[] = { "df3_launcher", "+set", "logfile", "0" };
 	const launcherArgs_t a = Split( words, 4 );
 
 	Check( a.directory == NULL, "arguments alone leave the directory unset" );
@@ -89,7 +89,7 @@ static void TestArgumentsOnly()
 
 static void TestBoth()
 {
-	const char *const words[] = { "jkx_launcher", "/games/GameData",
+	const char *const words[] = { "df3_launcher", "/games/GameData",
 								  "+set", "logfile", "0", "+devmap", "t1_sour" };
 	const launcherArgs_t a = Split( words, 7 );
 
@@ -104,7 +104,7 @@ static void TestUnmarkedWordsAfterAMarkAreNotDirectories()
 {
 	// This is the whole reason the split is at the first mark rather than word
 	// by word. "logfile" and "0" are bare words and neither is a directory.
-	const char *const words[] = { "jkx_launcher", "+set", "logfile", "0" };
+	const char *const words[] = { "df3_launcher", "+set", "logfile", "0" };
 	const launcherArgs_t a = Split( words, 4 );
 
 	Check( a.extra == 0, "words belonging to +set are not extra directories" );
@@ -113,7 +113,7 @@ static void TestUnmarkedWordsAfterAMarkAreNotDirectories()
 
 static void TestSecondDirectoryIsAnError()
 {
-	const char *const words[] = { "jkx_launcher", "/one", "/two" };
+	const char *const words[] = { "df3_launcher", "/one", "/two" };
 	const launcherArgs_t a = Split( words, 3 );
 
 	Check( a.directory != NULL && !strcmp( a.directory, "/one" ),
@@ -125,7 +125,7 @@ static void TestDashIsForTheEngineToo()
 {
 	// Not hypothetical. The engine takes "-nolog" and friends, and a person who
 	// has used any Quake engine will type a dash without thinking about it.
-	const char *const words[] = { "jkx_launcher", "/games", "-nolog" };
+	const char *const words[] = { "df3_launcher", "/games", "-nolog" };
 	const launcherArgs_t a = Split( words, 3 );
 
 	Check( a.passCount == 1 && !strcmp( a.pass[0], "-nolog" ),
@@ -137,7 +137,7 @@ static void TestEmptyWordsAreSkipped()
 	// "$DIR" with DIR unset, from a launcher script. It is not a directory and
 	// it must not become one, or the search is told to look in nowhere and
 	// finds nothing.
-	const char *const words[] = { "jkx_launcher", "", "/games/GameData", "" };
+	const char *const words[] = { "df3_launcher", "", "/games/GameData", "" };
 	const launcherArgs_t a = Split( words, 4 );
 
 	Check( a.directory != NULL && !strcmp( a.directory, "/games/GameData" ),
@@ -151,7 +151,7 @@ static void TestNullsAreSurvivable()
 	char			*argv[3];
 	launcherArgs_t	a;
 
-	argv[0] = (char *)"jkx_launcher";
+	argv[0] = (char *)"df3_launcher";
 	argv[1] = NULL;
 	argv[2] = (char *)"/games";
 
