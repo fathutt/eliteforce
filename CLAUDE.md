@@ -236,8 +236,38 @@ PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
 **It is the cherry, not the cake.**
 
 - **The engine may never depend on a file that exists only in the pack.** An
-  absent `override` is a normal installation, not a degraded one. This one is
-  load-bearing and did not change.
+  absent `override` is a normal installation, not a degraded one. This one was
+  load-bearing and survived the 4 September amendment below - and then was
+  amended itself, later the same day.
+
+- **AMENDED 4 September, second amendment: the pack MAY BE REQUIRED, when the
+  alternative is a crutch.** The owner's words: let our pack be mandatory if
+  otherwise we have to prop things up.
+
+  The line this draws is between ABSENCE and INVENTION, and it is not the same
+  line as "with pack" against "without pack":
+
+  - **Handling an absent file honestly is not a crutch.** A surface with no
+    physical map beside it is lit plainly. That is PBR-52 - the data decides -
+    and it stays. Nothing here licenses the engine to behave badly, or to stop
+    explaining itself, when a file is simply not there.
+  - **Inventing the missing data IS a crutch, and those go.** `r_genNormalMaps`
+    fabricating a normal map from albedo brightness was one and is already gone.
+    The `specularScale` substituted when a normal map is present and a physical
+    one is not is another, and this amendment decides it: require both maps.
+    A vehicle description conjured because the pack might not have one would be
+    a third.
+  - **The first question for a new asset is still `base/` or the pack**, and it
+    is a better question than "what if the pack is missing". `base/` is ours,
+    small and always present - the opening titles live there for exactly that
+    reason (UI-12). Requiring the pack is not permission to stop asking.
+
+  What it costs, said before it is enjoyed: the pack becomes part of the product.
+  It has to be built, versioned, shipped and measured like everything else, and
+  the supported installation becomes one configuration - both games, the
+  converter run, our pack - rather than two that differ in what they contain.
+  One tested configuration is the point; two, of which one is never run, was the
+  problem.
 - **AMENDED 4 September: retail is the BASELINE OF MEASUREMENT, not the target
   of quality.** It used to be both, and "good out of the box" was a line of
   engine work aimed at the retail data.
