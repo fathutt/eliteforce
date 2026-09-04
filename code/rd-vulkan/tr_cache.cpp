@@ -260,10 +260,31 @@ void* CModelCacheManager::Allocate( int iSize, void *pvDiskBuffer, const char *p
 /*
  * Clears out the cache (done on renderer shutdown I suppose)
  */
+// "I suppose" is doing a lot of work in that comment, and the file profile says
+// what actually happens: on t1_sour 279 files are read a second time for 20.8 MB,
+// and on t1_rail 31 files for 15.1 MB, one of them models/players/_humanoid/
+// _humanoid.gla at 11.5 MB. Every one of them is read exactly twice.
+//
+// Twice is the shape of a wipe between two registration passes. A map load has
+// two: the server spawns the map's entities and their models are registered
+// against a renderer whose tr is wiped, and then the client registers the same
+// models again. If the file cache is emptied between the two, everything the
+// server touched is inflated a second time.
+//
+// So this counts what it drops, and the report prints it beside the model
+// numbers. If the count is nonzero in the middle of a load, that is the answer.
+int		tr_modelCacheDrops;
+int		tr_modelCacheDropped;
+int64_t	tr_modelCacheDroppedBytes;
+
 void CModelCacheManager::DeleteAll( void )
 {
+	tr_modelCacheDrops++;
+
 	for ( auto& file : files )
 	{
+		tr_modelCacheDropped++;
+		tr_modelCacheDroppedBytes += file.iAllocSize;
 		R_Z_Free(file.pDiskImage);
 	}
 
@@ -468,6 +489,12 @@ void R_ModelCostReport( void )
 	// buffer time go - is the same one for md3 and for glm and the two answers
 	// would only ever be added up.
 	CL_RefPrintf( PRINT_ALL,
+		"  %-10s emptied %i time(s), %i entr(ies) dropped, %i.%01i MB\n", "cache drop",
+		tr_modelCacheDrops, tr_modelCacheDropped,
+		(int)( tr_modelCacheDroppedBytes / 1048576 ),
+		(int)( ( ( tr_modelCacheDroppedBytes % 1048576 ) * 10 ) / 1048576 ) );
+
+	CL_RefPrintf( PRINT_ALL,
 		"  %-10s %i ms tangents over %i triangle(s), %i ms creating %i buffer(s), %i KB\n",
 		"buffers",
 		(int)( tr_vboMikktNs / 1000000 ), tr_vboMikktTris,
@@ -525,6 +552,9 @@ void R_ModelCostReport( void )
 	tr_vboCreateNs = 0;
 	tr_vboCreateCalls = 0;
 	tr_vboCreateKB = 0;
+	tr_modelCacheDrops = 0;
+	tr_modelCacheDropped = 0;
+	tr_modelCacheDroppedBytes = 0;
 }
 
 qhandle_t CModelCacheManager::GetModelHandle( const char *fileName )
