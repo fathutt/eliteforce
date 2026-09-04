@@ -1566,6 +1566,63 @@ extern ZPOS64_T ZEXPORT unzGetCurrentFileZStreamPos64(unzFile file) {
   return <0 with error code if there is an error
     (UNZ_ERRNO for IO error, or zLib error for uncompress error)
 */
+/*
+JKX: three counters, and the only edit this file carries.
+
+Reading files is 202 ms of a 960 ms load on the first map and 142 of 1103 on the
+second, all of it through here, and the whole number was being called "inflate"
+on the strength of its throughput. Three things happen per block and only one of
+them is inflate: the compressed bytes come off the disk, they are decompressed,
+and the result is run through crc32 - which minizip does unconditionally, for
+every byte of every file, and which nothing in this engine ever checks against
+anything a user could act on.
+
+If the crc is a third of it, the answer is a switch. If inflate is all of it, the
+answer is a faster inflate. An average of the three cannot tell them apart, and
+this project has now paid four times for designing against an unsplit number.
+*/
+// Its own clock rather than the engine's. Sys_Nanoseconds has C++ linkage and
+// this file is C, and more to the point this library is linked into things that
+// are not the engine - a shim in files.cpp left every one of those with an
+// undefined symbol. Monotonic, same as the engine's, and used only for the
+// three counters below.
+#ifdef _WIN32
+#include <windows.h>
+static long long jkx_now_ns( void )
+{
+	static LARGE_INTEGER freq;
+	LARGE_INTEGER now;
+
+	if ( freq.QuadPart == 0 ) {
+		QueryPerformanceFrequency( &freq );
+	}
+	QueryPerformanceCounter( &now );
+	return (long long)( ( now.QuadPart * 1000000000LL ) / freq.QuadPart );
+}
+#else
+#include <time.h>
+static long long jkx_now_ns( void )
+{
+	struct timespec ts;
+
+	clock_gettime( CLOCK_MONOTONIC, &ts );
+	return (long long)ts.tv_sec * 1000000000LL + (long long)ts.tv_nsec;
+}
+#endif
+
+long long	jkx_unzDiskNs;
+long long	jkx_unzInflateNs;
+long long	jkx_unzCrcNs;
+long long	jkx_unzCrcBytes;
+
+void jkx_unz_profile_reset( void )
+{
+	jkx_unzDiskNs = 0;
+	jkx_unzInflateNs = 0;
+	jkx_unzCrcNs = 0;
+	jkx_unzCrcBytes = 0;
+}
+
 extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
     int err=UNZ_OK;
     uInt iRead = 0;
@@ -1617,11 +1674,17 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
                          pfile_in_zip_read_info->byte_before_the_zipfile,
                          ZLIB_FILEFUNC_SEEK_SET)!=0)
                 return UNZ_ERRNO;
-            if (ZREAD64(pfile_in_zip_read_info->z_filefunc,
-                      pfile_in_zip_read_info->filestream,
-                      pfile_in_zip_read_info->read_buffer,
-                      uReadThis)!=uReadThis)
-                return UNZ_ERRNO;
+            {
+                const long long jkxDiskStarted = jkx_now_ns();
+                const int jkxGot = (int)ZREAD64(pfile_in_zip_read_info->z_filefunc,
+                          pfile_in_zip_read_info->filestream,
+                          pfile_in_zip_read_info->read_buffer,
+                          uReadThis);
+
+                jkx_unzDiskNs += jkx_now_ns() - jkxDiskStarted;
+                if ((uInt)jkxGot!=uReadThis)
+                    return UNZ_ERRNO;
+            }
 
 
 #            ifndef NOUNCRYPT
@@ -1665,9 +1728,15 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
 
             pfile_in_zip_read_info->total_out_64 = pfile_in_zip_read_info->total_out_64 + uDoCopy;
 
-            pfile_in_zip_read_info->crc32 = crc32(pfile_in_zip_read_info->crc32,
-                                pfile_in_zip_read_info->stream.next_out,
-                                uDoCopy);
+            {
+                const long long jkxCrcStarted = jkx_now_ns();
+
+                pfile_in_zip_read_info->crc32 = crc32(pfile_in_zip_read_info->crc32,
+                                    pfile_in_zip_read_info->stream.next_out,
+                                    uDoCopy);
+                jkx_unzCrcNs += jkx_now_ns() - jkxCrcStarted;
+                jkx_unzCrcBytes += uDoCopy;
+            }
             pfile_in_zip_read_info->rest_read_uncompressed-=uDoCopy;
             pfile_in_zip_read_info->stream.avail_in -= uDoCopy;
             pfile_in_zip_read_info->stream.avail_out -= uDoCopy;
@@ -1735,7 +1804,12 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
                 (pfile_in_zip_read_info->rest_read_compressed == 0))
                 flush = Z_FINISH;
             */
-            err=inflate(&pfile_in_zip_read_info->stream,flush);
+            {
+                const long long jkxInflateStarted = jkx_now_ns();
+
+                err=inflate(&pfile_in_zip_read_info->stream,flush);
+                jkx_unzInflateNs += jkx_now_ns() - jkxInflateStarted;
+            }
 
             if ((err>=0) && (pfile_in_zip_read_info->stream.msg!=NULL))
               err = Z_DATA_ERROR;
@@ -1748,9 +1822,15 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
 
             pfile_in_zip_read_info->total_out_64 = pfile_in_zip_read_info->total_out_64 + uOutThis;
 
-            pfile_in_zip_read_info->crc32 =
-                crc32(pfile_in_zip_read_info->crc32,bufBefore,
-                        (uInt)(uOutThis));
+            {
+                const long long jkxCrcStarted = jkx_now_ns();
+
+                pfile_in_zip_read_info->crc32 =
+                    crc32(pfile_in_zip_read_info->crc32,bufBefore,
+                            (uInt)(uOutThis));
+                jkx_unzCrcNs += jkx_now_ns() - jkxCrcStarted;
+                jkx_unzCrcBytes += (long long)uOutThis;
+            }
 
             pfile_in_zip_read_info->rest_read_uncompressed -=
                 uOutThis;

@@ -2545,6 +2545,12 @@ static void FS_ProfileSeen( const char *qpath, long len )
 	// than counted wrongly.
 }
 
+extern "C" long long	jkx_unzDiskNs;
+extern "C" long long	jkx_unzInflateNs;
+extern "C" long long	jkx_unzCrcNs;
+extern "C" long long	jkx_unzCrcBytes;
+extern "C" void			jkx_unz_profile_reset( void );
+
 void FS_ReadProfileReport( void )
 {
 	if ( fs_profFiles == 0 && fs_profMisses == 0 ) {
@@ -2576,6 +2582,12 @@ void FS_ReadProfileReport( void )
 				fs_profRepeatName[i] );
 		}
 	}
+	Com_Printf( "  %-10s %5i ms disk, %i ms inflate, %i ms crc32 over %i.%01i MB\n", "in the pack",
+		(int)( jkx_unzDiskNs / 1000000 ),
+		(int)( jkx_unzInflateNs / 1000000 ),
+		(int)( jkx_unzCrcNs / 1000000 ),
+		(int)( jkx_unzCrcBytes / 1048576 ),
+		(int)( ( ( jkx_unzCrcBytes % 1048576 ) * 10 ) / 1048576 ) );
 	Com_Printf( "  %-10s %5i ms over %i.%01i MB in packs, %i ms over %i.%01i MB loose\n", "of which",
 		(int)( fs_profReadPackNs / 1000000 ),
 		(int)( fs_profReadPackBytes / 1048576 ),
@@ -2667,6 +2679,7 @@ void FS_ReadProfileReport( void )
 	Com_Memset( fs_profRepeatSize, 0, sizeof( fs_profRepeatSize ) );
 	fs_profRepeats = 0;
 	fs_profRepeatBytes = 0;
+	jkx_unz_profile_reset();
 	fs_profReadNs = 0;
 	fs_profReadPackNs = 0;
 	fs_profReadLooseNs = 0;
