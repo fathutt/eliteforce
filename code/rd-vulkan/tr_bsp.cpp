@@ -1204,6 +1204,7 @@ static void R_BspPhase( const char *name, int64_t ns )
 extern int	tr_bspFaceVerts;
 extern int	tr_bspFaceStyleSlots;
 extern int	tr_bspFaceStylesLive;
+extern int	tr_bspFaceVertexStylesLive;
 
 void R_WorldLoadReport( void )
 {
@@ -1246,14 +1247,17 @@ void R_WorldLoadReport( void )
 	// "live" is the ones whose style is not LS_NONE. The gap between the two is
 	// arithmetic written into memory nothing ever reads.
 	if ( tr_bspFaceVerts > 0 ) {
-		CL_RefPrintf( PRINT_ALL, "  %-22s %i vertex(es), %i style slot(s), %i live (%i%%)\n",
+		CL_RefPrintf( PRINT_ALL, "  %-22s %i vertex(es), %i slot(s); %i lightmap (%i%%), %i vertex colour (%i%%)\n",
 			"flat face styles", tr_bspFaceVerts, tr_bspFaceStyleSlots,
 			tr_bspFaceStylesLive,
-			tr_bspFaceStyleSlots ? ( tr_bspFaceStylesLive * 100 ) / tr_bspFaceStyleSlots : 0 );
+			tr_bspFaceStyleSlots ? ( tr_bspFaceStylesLive * 100 ) / tr_bspFaceStyleSlots : 0,
+			tr_bspFaceVertexStylesLive,
+			tr_bspFaceStyleSlots ? ( tr_bspFaceVertexStylesLive * 100 ) / tr_bspFaceStyleSlots : 0 );
 
 		tr_bspFaceVerts = 0;
 		tr_bspFaceStyleSlots = 0;
 		tr_bspFaceStylesLive = 0;
+		tr_bspFaceVertexStylesLive = 0;
 	}
 
 	Com_Memset( tr_bspPhaseNs, 0, sizeof( tr_bspPhaseNs ) );
@@ -1486,6 +1490,7 @@ yet; this only says whether there is anything to skip.
 int	tr_bspFaceVerts;
 int	tr_bspFaceStyleSlots;
 int	tr_bspFaceStylesLive;
+int	tr_bspFaceVertexStylesLive;
 
 static void ParseFace( const dsurface_t *ds, const drawVert_t *verts, int numVerts, msurface_t *surf, const int *indexes, int numIndexes, world_t &worldData, int index ) {
 	int					i, j;
@@ -1556,18 +1561,33 @@ static void ParseFace( const dsurface_t *ds, const drawVert_t *verts, int numVer
 
 		for ( j = 0; j < MAXLIGHTMAPS; j++ )
 		{
+			// EACH WRITE ASKS ITS OWN QUESTION, and they are two different
+			// questions. The lightmap coordinates belong to lightmapStyles;
+			// the vertex colour belongs to vertexStyles, and a surface can be
+			// vertex-lit for a style that has no lightmap. Gating both on the
+			// same array would have been the obvious mistake and would have
+			// taken the colour off vertex-lit faces.
+			//
+			// Skipping is safe because R_Hunk_Alloc zeroes - CL_Malloc with
+			// bZeroit - so a slot nobody fills reads as nought rather than as
+			// whatever was there.
 			tr_bspFaceStyleSlots++;
+
 			if ( ds->lightmapStyles[j] != LS_NONE ) {
 				tr_bspFaceStylesLive++;
+
+				cv->points[i][VERTEX_LM+0+(j*2)] = FatPackU( 
+					LittleFloat( verts[i].lightmap[j][0] ), ds->lightmapNum[j] );
+
+				cv->points[i][VERTEX_LM+1+(j*2)] = FatPackV( 
+					LittleFloat( verts[i].lightmap[j][1] ), ds->lightmapNum[j] );
 			}
 
-			cv->points[i][VERTEX_LM+0+(j*2)] = FatPackU( 
-				LittleFloat( verts[i].lightmap[j][0] ), ds->lightmapNum[j] );
+			if ( ds->vertexStyles[j] != LS_NONE ) {
+				tr_bspFaceVertexStylesLive++;
 
-			cv->points[i][VERTEX_LM+1+(j*2)] = FatPackV( 
-				LittleFloat( verts[i].lightmap[j][1] ), ds->lightmapNum[j] );
-
-			R_ColorShiftLightingBytes( verts[i].color[j], (byte *)&cv->points[i][VERTEX_COLOR+j], qtrue );
+				R_ColorShiftLightingBytes( verts[i].color[j], (byte *)&cv->points[i][VERTEX_COLOR+j], qtrue );
+			}
 		}
 	}
 
