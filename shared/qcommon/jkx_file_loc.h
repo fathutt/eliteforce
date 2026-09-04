@@ -35,6 +35,12 @@ The struct lives here because it crosses the line between the engine and the
 renderer, and both sides have to agree on it. A second copy in the renderer's
 own view of the engine's interface is how those two disagree.
 
+It is in shared/qcommon and not in code/api, and the difference is not
+filing. code/api is the engine-to-GAME contract and tools/ci/check_interface.py
+keeps a ceiling on how many lines of it the game can reach - putting this there
+raised that number by 51 for something the game never sees, and the check said
+so on the first run. Engine to renderer is a different line.
+
 A located file is valid only until the search paths change: generation counts
 those, FS_FetchLocated refuses an older one, and a thread closes its handles
 when it notices the count has moved.

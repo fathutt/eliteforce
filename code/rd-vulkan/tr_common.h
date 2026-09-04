@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // by name like everything else in the renderer does.
 // LOAD-15: jkxFileLoc_t, which both sides of the engine interface name.
 // tr_engine_api.h deliberately includes nothing, so it comes in ahead of it.
-#include "../api/jkx_file_loc.h"
+#include "../../shared/qcommon/jkx_file_loc.h"
 #include "tr_engine_api.h"
 
 #include "../rd-common/tr_public.h"
