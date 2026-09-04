@@ -15480,8 +15480,15 @@ fi
 # imagelist is asked for at the end of the run for this one line. Only the lanes
 # that reach the sky room have loaded the texture at all - the savegame lane
 # spends its second map on a save and load round trip instead.
+#
+# THE FORMAT COLUMN IS NOT WHAT THIS IS ABOUT, and naming it was a mistake. The
+# pattern used to say (RGBA|sRGB), so the day colour art moved to a compressed
+# sRGB block the line stopped matching and the lane reported that the texture
+# ceiling was back - which it was not. A check that fails for a reason it does
+# not name is worse than no check. It anchors on the width and the name now,
+# which is the whole of the question it asks.
 if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/jkx_sky.tga" ] &&
-   ! grep -qE "4096 +64 +(RGBA|sRGB).*textures/jkx/wide" "$RUN/run.log"; then
+   ! grep -qE "4096 +64 +[A-Za-z0-9]+ .*textures/jkx/wide" "$RUN/run.log"; then
     report "the 4096-wide floor texture was not kept at 4096 - the texture ceiling is back"
     grep -E "textures/jkx/wide" "$RUN/run.log" | tail -2
 fi

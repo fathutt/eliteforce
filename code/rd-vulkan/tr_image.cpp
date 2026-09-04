@@ -167,8 +167,18 @@ void R_ImageList_f( void ) {
 
 		switch ( image->internalFormat )
 		{
+			// NAMED FOR WHAT THEY ARE. Both of these said "RGBA", which is
+			// the channel layout after the hardware has unpacked a block - and
+			// that is precisely the thing this column exists to distinguish.
+			// It cost a lane: a check anchored on the format text stopped
+			// matching the moment colour art moved to the sRGB block, and the
+			// message it printed was about a texture size ceiling that had
+			// nothing to do with it.
 			case VK_FORMAT_BC3_UNORM_BLOCK:
-				format = "RGBA ";
+				format = "DXT5 ";
+				break;
+			case VK_FORMAT_BC3_SRGB_BLOCK:
+				format = "sDXT ";
 				break;
 			case VK_FORMAT_B8G8R8A8_UNORM:
 				format = "BGRA ";

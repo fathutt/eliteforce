@@ -2105,7 +2105,7 @@ void vk_upload_image_data( image_t *image, int x, int y, int width,
 	// therefore runs once for it.
 	const int depth = ( image->depth > 1 ) ? (int)image->depth : 1;
 
-	if ( image->internalFormat == VK_FORMAT_BC3_UNORM_BLOCK ) {
+	if ( vk_format_is_block( image->internalFormat ) ) {
 		compressed = qtrue;
 		buf = pixels;
 	}
@@ -2608,10 +2608,16 @@ int R_ImageEstimatedBytes( const image_t *image )
 
 	bytes = (int)image->uploadHeight * (int)image->uploadWidth;
 
+	if ( vk_format_is_block( image->internalFormat ) ) {
+		// One byte a texel already, in either block format. This is not
+		// cosmetic: R_ImageEstimatedBytes is what the keep budget spends
+		// against - LOAD-07 - so a compressed picture counted at four bytes a
+		// texel would have images dropped between maps that fit perfectly well.
+		return bytes;
+	}
+
 	switch ( image->internalFormat )
 	{
-	case VK_FORMAT_BC3_UNORM_BLOCK:
-		break;					// one byte a texel, already
 	case VK_FORMAT_B8G8R8A8_UNORM:
 	case VK_FORMAT_R8G8B8A8_UNORM:
 	case VK_FORMAT_R8G8B8A8_SRGB:

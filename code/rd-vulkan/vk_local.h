@@ -1855,6 +1855,22 @@ void		vk_flush_staging_buffer( qboolean final );
 qboolean	vk_stage_buffer_copy( VkBuffer dst, const byte *data, int size );
 void		vk_buffer_cost_report( void );
 void		vk_staging_cost_report( void );
+
+// IS THIS FORMAT MADE OF BLOCKS, asked in one place because it was asked in four
+// and adding the second block format missed three of them.
+//
+// A block format is not addressable per texel: its size is not width x height x
+// bytes, it cannot be resampled as pixels, and its name in a diagnostic is not
+// the name of a channel layout. Every one of those is a switch somewhere, and
+// every one of them listed VK_FORMAT_BC3_UNORM_BLOCK by hand.
+// int rather than VkFormat: image_t::internalFormat is an int, and every caller
+// has one. Widening the parameter is cheaper than a cast at four call sites,
+// which is the kind of cast that later hides a real mistake.
+static inline qboolean vk_format_is_block( int format )
+{
+	return ( format == (int)VK_FORMAT_BC3_UNORM_BLOCK
+		|| format == (int)VK_FORMAT_BC3_SRGB_BLOCK ) ? qtrue : qfalse;
+}
 void		vk_queue_wait_idle( void );
 void		vk_release_resources( void );
 void		vk_release_resources_ex( qboolean keepPipelines );
