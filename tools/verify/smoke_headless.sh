@@ -12303,21 +12303,30 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # other camera form, silently, with the arguments of none.
     require 'camera( ENABLE );'
 
-    # AND THE NUMBER, REPORTED RATHER THAN ASSERTED, for one round.
+    # AND IT REACHED THE SCREEN, on the number the last round printed.
     #
-    # What camera mode does to a frame in THIS fixture has not been measured yet,
-    # and the set() check three commits ago is why that sentence is written down
-    # instead of a threshold guessed at: an assertion with a number nobody has
-    # seen is a check that passes for the wrong reason as easily as the right one.
-    # The floor goes in next, on the number this prints.
+    # 196412 pixels of a 921600-pixel frame change when the camera comes on, and
+    # the control is not "a smaller number" - it is ZERO. The mutation run, with
+    # --camera-enable taken out of the fixture, photographed the same two moments
+    # five seconds apart and found not one pixel different, because this room
+    # holds nothing that moves. So the floor has the widest margin a floor can
+    # have, and it is written at fifty thousand rather than at one because a
+    # threshold should say what it expects and not merely what it forbids.
+    #
+    # The order these two arrived in is the point. The log line went in first and
+    # alone; this number was PRINTED for a round and turned into an assertion
+    # only once both it and its control had been seen. Three commits ago the same
+    # lane learnt why, from a check that went green on a build where the thing it
+    # was written to catch had been deliberately broken.
     CAM_BEFORE="$SHOT_DIR/df3_cam_before.tga"
     CAM_AFTER="$SHOT_DIR/df3_cam_after.tga"
 
-    if [ -f "$CAM_BEFORE" ] && [ -f "$CAM_AFTER" ]; then
-        echo "camera enable: $( python3 "$HERE/tga_diff_where.py" \
-            "$CAM_BEFORE" "$CAM_AFTER" 0.0,0.0,1.0,1.0 0 2>&1 | head -1 )"
-    else
+    if [ ! -f "$CAM_BEFORE" ] || [ ! -f "$CAM_AFTER" ]; then
         report "the camera lane took no pictures either side of camera( ENABLE )"
+    elif ! python3 "$HERE/tga_diff_where.py" \
+            "$CAM_BEFORE" "$CAM_AFTER" 0.0,0.0,1.0,1.0 50000; then
+        report "camera( ENABLE ) was logged and the view did not change: the \
+command reached the game interface and stopped there"
     fi
 fi
 
