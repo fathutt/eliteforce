@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "../qcommon/jkx_jobs.h"
 
 #ifdef _G2_GORE
 #include "G2_gore_r2.h"
@@ -908,6 +909,60 @@ int get_mdv_stride( void ) {
 }
 
 /*
+TANGENTS ON THE POOL.
+
+Measured on the card 4 September: 128 ms over 137148 triangles on t1_sour, 100
+over 100596 on t1_rail, and after the buffer uploads joined the staging batch it
+is the largest thing left inside the two builders.
+
+MikkTSpace is the ideal shape for this and it took no arranging: one call per
+surface, reading the model file and writing tangents into that surface's own
+slice of one output array, with no state between calls - the wrappers in
+vk_mikktspace.cpp hold none, and the library allocates its own working memory
+per call.
+
+The one thing in the way was the scratch. Both builders allocated a temporary
+inside the per-surface loop through R_Hunk_AllocateTempMemory, which is a stack
+allocator with no lock and would have been the whole bug. So the scratch is
+hoisted: one array for the whole level of detail, allocated on the calling
+thread before anything is dispatched, and every job writes only into the slice
+its own surface owns. Nothing else about either builder changes, and with no
+workers - r_imageThreads 0 - Dispatch runs the jobs on the calling thread, which
+is the old code path exactly.
+*/
+typedef struct {
+	int						numTriangles;
+	mdxmVertex_t			*verts;
+	mdxmVertexTexCoord_t	*st;
+	vec4_t					*tangents;
+	glIndex_t				*indices;
+} mdxmTangentJob_t;
+
+static void R_TangentJobMDXM( void *user, unsigned index )
+{
+	const mdxmTangentJob_t *job = (const mdxmTangentJob_t *)user + index;
+
+	vk_mikkt_mdxm_generate( job->numTriangles, job->verts, job->st,
+		job->tangents, job->indices );
+}
+
+typedef struct {
+	int				numTriangles;
+	mdvVertex_t		*verts;
+	vec4_t			*tangents;
+	mdvSt_t			*st;
+	glIndex_t		*indices;
+} mdvTangentJob_t;
+
+static void R_TangentJobMDV( void *user, unsigned index )
+{
+	const mdvTangentJob_t *job = (const mdvTangentJob_t *)user + index;
+
+	vk_mikkt_mdv_generate( job->numTriangles, job->verts, job->tangents,
+		job->st, job->indices );
+}
+
+/*
 AND WHAT IS INSIDE THE TWO VERTEX-BUFFER BUILDERS.
 
 Measured on the card 4 September, t1_sour, tree d56e452: of 610 ms spent
@@ -1041,12 +1096,19 @@ void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 		uint32_t *index = indices;
 		vec4_t *tangentsf = (vec4_t *)R_Hunk_AllocateTempMemory(sizeof(vec4_t) * numVerts);
 
+		// The surface-local copy of the indexes, for the whole level of detail
+		// in one block rather than one temporary per surface inside the loop.
+		// R_Hunk_AllocateTempMemory is a stack allocator with no lock, so the
+		// old shape could not be dispatched; this one can.
+		glIndex_t *localIndices = (glIndex_t *)R_Hunk_AllocateTempMemory(sizeof(glIndex_t) * numTriangles * 3);
+		mdxmTangentJob_t *jobs = (mdxmTangentJob_t *)R_Hunk_AllocateTempMemory(sizeof(mdxmTangentJob_t) * mdxm->numSurfaces);
+
 		surf = (mdxmSurface_t *)((byte *)lod + sizeof(mdxmLOD_t) + (mdxm->numSurfaces * sizeof(mdxmLODSurfOffset_t)));
 
 		for ( n = 0; n < mdxm->numSurfaces; n++ )
 		{
 			mdxmTriangle_t *t = (mdxmTriangle_t *)((byte *)surf + surf->ofsTriangles);
-			glIndex_t *surf_indices = (glIndex_t *)R_Hunk_AllocateTempMemory(sizeof(glIndex_t) * surf->numTriangles * 3);
+			glIndex_t *surf_indices = localIndices + indexOffsets[n];
 			glIndex_t *surf_index = surf_indices;
 
 			for ( k = 0; k < surf->numTriangles; k++, index += 3, surf_index += 3 )
@@ -1064,27 +1126,34 @@ void R_BuildMDXM( model_t *mod, mdxmHeader_t *mdxm )
 				surf_index[1] = t[k].indexes[1];
 				surf_index[2] = t[k].indexes[2];
 			}
-		
+
 			mdxmVertex_t *vertices = (mdxmVertex_t *)((byte *)surf + surf->ofsVerts);
 			mdxmVertexTexCoord_t *textureCoordinates = (mdxmVertexTexCoord_t *)(vertices + surf->numVerts);
 
-			const int64_t mikktStarted = Sys_Nanoseconds();
-			vk_mikkt_mdxm_generate(
-				surf->numTriangles,
-				vertices,
-				textureCoordinates,
-				tangentsf + baseVertexes[n],
-				surf_indices
-			);
-			tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
-			tr_vboMikktTris += surf->numTriangles;
+			jobs[n].numTriangles = surf->numTriangles;
+			jobs[n].verts = vertices;
+			jobs[n].st = textureCoordinates;
+			jobs[n].tangents = tangentsf + baseVertexes[n];
+			jobs[n].indices = surf_indices;
 
-			R_Hunk_FreeTempMemory( surf_indices );
+			tr_vboMikktTris += surf->numTriangles;
 
 			surf = (mdxmSurface_t *)((byte *)surf + surf->ofsEnd);
 		}
 
 		assert( index == (indices + numTriangles * 3) );
+
+		{
+			const int64_t mikktStarted = Sys_Nanoseconds();
+			jkxJobs::Counter counter;
+
+			jkxJobs::Dispatch( R_TangentJobMDXM, jobs, mdxm->numSurfaces, 1, &counter );
+			jkxJobs::Wait( &counter );
+			tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
+		}
+
+		R_Hunk_FreeTempMemory( jobs );
+		R_Hunk_FreeTempMemory( localIndices );
 
 		surf = (mdxmSurface_t *)((byte *)lod + sizeof (mdxmLOD_t) + (mdxm->numSurfaces * sizeof (mdxmLODSurfOffset_t)));
 
@@ -1286,20 +1355,21 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 	glIndex_t *indices = (glIndex_t *)R_Hunk_AllocateTempMemory(sizeof(glIndex_t) * numIndexes);
 	glIndex_t *index = indices;
 
+	// One tangent array for the whole model, and the jobs beside it, both
+	// allocated here rather than one per surface inside the loop below. Same
+	// reason as in R_BuildMDXM: the temporary hunk is a stack with no lock.
+	vec4_t *tangentsf = (vec4_t *)R_Hunk_AllocateTempMemory(sizeof(vec4_t) * numVerts);
+	mdvTangentJob_t *jobs = (mdvTangentJob_t *)R_Hunk_AllocateTempMemory(sizeof(mdvTangentJob_t) * mdvModel->numSurfaces);
+
 	surf = mdvModel->surfaces;
 	for (i = 0; i < mdvModel->numSurfaces; i++, surf++)
 	{
-		vec4_t *tangentsf = (vec4_t *)R_Hunk_AllocateTempMemory(sizeof(vec4_t) * surf->numVerts);
+		jobs[i].numTriangles = surf->numIndexes / 3;
+		jobs[i].verts = surf->verts;
+		jobs[i].tangents = tangentsf + baseVertexes[i];
+		jobs[i].st = surf->st;
+		jobs[i].indices = surf->indexes;
 
-		const int64_t mikktStarted = Sys_Nanoseconds();
-		vk_mikkt_mdv_generate(
-			surf->numIndexes / 3,
-			surf->verts,
-			tangentsf,
-			surf->st,
-			surf->indexes
-		);
-		tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
 		tr_vboMikktTris += surf->numIndexes / 3;
 
 		for ( k = 0; k < surf->numIndexes; k++)
@@ -1308,13 +1378,26 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 			assert(*index >= 0 && *index < numVerts);
 			index++;
 		}
+	}
 
+	{
+		const int64_t mikktStarted = Sys_Nanoseconds();
+		jkxJobs::Counter counter;
+
+		jkxJobs::Dispatch( R_TangentJobMDV, jobs, mdvModel->numSurfaces, 1, &counter );
+		jkxJobs::Wait( &counter );
+		tr_vboMikktNs += Sys_Nanoseconds() - mikktStarted;
+	}
+
+	surf = mdvModel->surfaces;
+	for (i = 0; i < mdvModel->numSurfaces; i++, surf++)
+	{
 		v = surf->verts;
 		for ( j = 0; j < surf->numVerts; j++, v++ )
 		{
 			VectorCopy(v->xyz, *attr.verts);
 			VectorCopy(v->normal, *attr.normals);
-			VectorCopy4( (float*)(tangentsf + j), *attr.tangents );
+			VectorCopy4( (float*)(tangentsf + baseVertexes[i] + j), *attr.tangents );
 
 			//*normals = R_VboPackNormal(v->normal);
 			//*tangents = tangentsf[j];
@@ -1323,7 +1406,6 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 			attr.normals = (vec4_t *)((byte *)attr.normals + stride);
 			attr.tangents = (vec4_t *)((byte *)attr.tangents + stride);
 		}
-		R_Hunk_FreeTempMemory(tangentsf);
 
 		st = surf->st;
 		for ( j = 0; j < surf->numVerts; j++, st++ ) 
@@ -1334,6 +1416,9 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 			attr.texcoords = (vec2_t *)((byte *)attr.texcoords + stride);
 		}
 	}
+
+	R_Hunk_FreeTempMemory( jobs );
+	R_Hunk_FreeTempMemory( tangentsf );
 
 	assert((byte *)attr.verts == (data + dataSize));
 

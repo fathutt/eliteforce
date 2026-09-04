@@ -285,7 +285,10 @@ struct ModelMeshData
 
 int mikkt_mdv_GetNumVertices( const SMikkTSpaceContext *context ) 
 {
-	GlmMeshData *meshData = (GlmMeshData *)context->m_pUserData;
+	// ModelMeshData, not GlmMeshData. It read the right number either way -
+	// both structures begin with the same int - so it never showed, and that is
+	// exactly the kind of accident that stops being one when a field moves.
+	ModelMeshData *meshData = (ModelMeshData *)context->m_pUserData;
 	return meshData->numSurfaces;
 }
 
