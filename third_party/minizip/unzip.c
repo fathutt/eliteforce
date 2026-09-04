@@ -98,6 +98,23 @@
 #endif
 
 
+/*
+JKX: how much compressed input inflate is handed at a time.
+
+Sixteen kilobytes means an eleven megabyte skeleton is fed to inflate in seven
+hundred pieces, and every piece is a fresh fread and a fresh resume of the
+decompressor's state machine. The engine reads whole files - FS_ReadFile asks
+for the entire length in one call - so there is nothing streaming about the use
+and no reason for the window to be small.
+
+Not a blanket increase: the buffer is sized to the entry's own compressed size
+when that is smaller, so a two kilobyte shader file still costs two kilobytes
+rather than a quarter of a megabyte. That is the difference between this and
+simply raising the constant, and it matters because the engine can hold many
+file handles open at once.
+*/
+#define JKX_UNZ_BUFSIZE (256*1024)
+
 #ifndef UNZ_BUFSIZE
 #define UNZ_BUFSIZE (16384)
 #endif
@@ -169,6 +186,9 @@ typedef struct
     uLong compression_method;   /* compression method (0==store) */
     ZPOS64_T byte_before_the_zipfile;/* byte before the zipfile, (>0 for sfx)*/
     int   raw;
+    /* JKX: how big read_buffer actually is. UNZ_BUFSIZE was used both to size
+       it and to refill it, so the two could not differ; see JKX_UNZ_BUFSIZE. */
+    uInt  jkx_read_buffer_size;
 } file_in_zip64_read_info_s;
 
 
@@ -1388,7 +1408,17 @@ extern int ZEXPORT unzOpenCurrentFile3(unzFile file, int* method,
     if (pfile_in_zip_read_info==NULL)
         return UNZ_INTERNALERROR;
 
-    pfile_in_zip_read_info->read_buffer=(char*)ALLOC(UNZ_BUFSIZE);
+    {
+        ZPOS64_T jkxWant = s->cur_file_info.compressed_size;
+
+        if (jkxWant > (ZPOS64_T)JKX_UNZ_BUFSIZE)
+            jkxWant = (ZPOS64_T)JKX_UNZ_BUFSIZE;
+        if (jkxWant < (ZPOS64_T)UNZ_BUFSIZE)
+            jkxWant = (ZPOS64_T)UNZ_BUFSIZE;
+
+        pfile_in_zip_read_info->jkx_read_buffer_size = (uInt)jkxWant;
+    }
+    pfile_in_zip_read_info->read_buffer=(char*)ALLOC(pfile_in_zip_read_info->jkx_read_buffer_size);
     pfile_in_zip_read_info->offset_local_extrafield = offset_local_extrafield;
     pfile_in_zip_read_info->size_local_extrafield = size_local_extrafield;
     pfile_in_zip_read_info->pos_local_extrafield=0;
@@ -1663,7 +1693,7 @@ extern int ZEXPORT unzReadCurrentFile(unzFile file, voidp buf, unsigned len) {
         if ((pfile_in_zip_read_info->stream.avail_in==0) &&
             (pfile_in_zip_read_info->rest_read_compressed>0))
         {
-            uInt uReadThis = UNZ_BUFSIZE;
+            uInt uReadThis = pfile_in_zip_read_info->jkx_read_buffer_size;
             if (pfile_in_zip_read_info->rest_read_compressed<uReadThis)
                 uReadThis = (uInt)pfile_in_zip_read_info->rest_read_compressed;
             if (uReadThis == 0)
