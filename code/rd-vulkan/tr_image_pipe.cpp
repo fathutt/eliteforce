@@ -361,6 +361,14 @@ void R_ImagePipeInit( void )
 {
 	jkxJobs::Init( r_imageThreads->integer );
 
+	// LOAD-15: the loader asks this rather than the cvar - see the note beside
+	// it in tr_image_load.cpp. WorkerCount rather than the cvar's own value,
+	// because -1 means "one per core" and what the loader needs to know is
+	// whether anybody is actually going to run the read.
+	extern int	tr_imageDeferReads;
+
+	tr_imageDeferReads = jkxJobs::WorkerCount();
+
 	CL_RefPrintf( PRINT_ALL, "image decoding: %i worker(s)\n",
 		jkxJobs::WorkerCount() );
 }

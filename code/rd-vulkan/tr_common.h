@@ -27,6 +27,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // through the refimport table, which is gone; the declarations are here so that
 // the image loaders and the noise table can call Com_Printf and the filesystem
 // by name like everything else in the renderer does.
+// LOAD-15: jkxFileLoc_t, which both sides of the engine interface name.
+// tr_engine_api.h deliberately includes nothing, so it comes in ahead of it.
+#include "../api/jkx_file_loc.h"
 #include "tr_engine_api.h"
 
 #include "../rd-common/tr_public.h"
@@ -173,6 +176,29 @@ typedef struct {
 	// charging that to a picture would make the format breakdown a report on
 	// the queue rather than on the decoders.
 	int64_t		decodeNs;
+	// LOAD-15: where the file is, when the bytes have not been moved yet.
+	//
+	// Reading a picture out of a pack is inflate, and inflate is the largest
+	// thing left in a load. It is also the one part of a read that needs
+	// nothing but two buffers, so it can happen on the worker that is going to
+	// decode the picture anyway - which is 23 threads rather than 2x.
+	//
+	// What the main thread cannot hand over is the SIZE. LOAD-01 creates the
+	// image_t before the pixels exist and fills it later, so the dimensions
+	// have to be known here. They come out of the header, and the header is at
+	// the front of the file - so the main thread inflates a bounded prefix and
+	// nothing more, and the worker inflates the whole thing when it gets there.
+	//
+	// If the header cannot be read from that prefix, deferred stays false and
+	// the whole file is read here, exactly as before. That branch already
+	// existed for files with no recognisable header at all.
+	//
+	// ownMalloc says which free to use. The filesystem's buffer comes from the
+	// zone, and the zone has no lock, so a buffer a worker allocated is plain
+	// malloc and has to go back the same way.
+	jkxFileLoc_t	loc;
+	qboolean		deferredRead;
+	qboolean		ownMalloc;
 } jkxImageFile_t;
 
 // The half that must run where the filesystem is. qfalse means nothing was

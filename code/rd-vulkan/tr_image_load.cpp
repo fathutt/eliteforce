@@ -213,6 +213,97 @@ long R_ImageReadFile( const char *name, void **buffer )
 	return len;
 }
 
+/*
+THE READ ITSELF MOVES TO THE WORKER - LOAD-15.
+
+Of a 960 ms load, moving bytes out of the packs is 151 ms of inflate, 19 of disk
+and 17 of crc32, and pictures are 52.5 MB of the 84. The decode has been on 23
+workers since LOAD-01; the read in front of it never left the main thread, so
+every one of those workers waited for a single thread to inflate its input.
+
+What cannot move is the SIZE. LOAD-01 creates the image_t before the pixels
+exist and fills it in later, so the dimensions have to be known here, on the
+thread that hands the handle out. They come from the header, and a header is at
+the front of a file - so the main thread inflates a bounded prefix and stops,
+and the worker inflates the whole file when it gets to it.
+
+A prefix that is too short to hold a header is not a failure: deferredRead stays
+false, the whole file is read here, and everything proceeds as it did before.
+That branch already existed, for files whose header this engine cannot parse at
+all. Both are counted, because a prefix that is never enough would turn this
+into a slower version of the old path with no sign that it had.
+*/
+#define JKX_IMAGE_PREFIX	4096
+
+// Set by R_ImagePipeInit from r_imageThreads, rather than reading the cvar
+// here: this file is the loader that both the deferred and the blocking path
+// share, it includes tr_common.h and not tr_local.h, and reaching for a
+// renderer cvar from it is how that boundary stops meaning anything. Zero means
+// there are no workers to hand a read to.
+int	tr_imageDeferReads;
+
+int64_t	tr_imageFetchNs;		// summed across workers, so larger than wall clock
+int		tr_imageFetchFiles;
+int		tr_imageFetchBytes;
+int		tr_imagePrefixTried;
+int		tr_imagePrefixShort;	// the header would not come out of the prefix
+
+// Any thread. Fills in the bytes a located file was standing in for.
+qboolean R_ImageFetchDeferred( jkxImageFile_t *f )
+{
+	const int64_t	started = Sys_Nanoseconds();
+	byte			*buf;
+	int				got;
+
+	if ( !f->deferredRead ) {
+		return qtrue;
+	}
+
+	f->deferredRead = qfalse;
+
+	// malloc, not the zone: the zone has no lock and this runs on a worker.
+	buf = (byte *)malloc( (size_t)f->len + 1 );
+	if ( buf == NULL ) {
+		return qfalse;
+	}
+
+	got = FS_FetchLocated( &f->loc, buf, (int)f->len );
+
+	if ( got != (int)f->len ) {
+		free( buf );
+		return qfalse;
+	}
+
+	buf[f->len] = 0;
+	f->file = buf;
+	f->ownMalloc = qtrue;
+
+	tr_imageFetchNs += Sys_Nanoseconds() - started;
+	tr_imageFetchFiles++;
+	tr_imageFetchBytes += (int)f->len;
+
+	return qtrue;
+}
+
+// One free for two kinds of buffer. The filesystem's comes from the zone; one a
+// worker fetched came from malloc, and giving either to the other's free is a
+// heap corruption that shows up somewhere else entirely.
+void R_ImageFreeFileBuffer( jkxImageFile_t *f )
+{
+	if ( f->file == NULL ) {
+		return;
+	}
+
+	if ( f->ownMalloc ) {
+		free( f->file );
+	} else {
+		FS_FreeFile( f->file );
+	}
+
+	f->file = NULL;
+	f->ownMalloc = qfalse;
+}
+
 // The answers come from the token rather than from a static, because with the
 // two halves of a load apart there can be more than one in flight - LOAD-01.
 static void R_ImageHeaderAgrees( const char *name, int headerFormat,
@@ -492,6 +583,21 @@ void R_ImageLoadReport( void )
 		"read", (int)( tr_imageReadNs / 1000000 ), tr_imageReadFiles,
 		tr_imageReadBytes / 1048576, ( ( tr_imageReadBytes % 1048576 ) * 10 ) / 1048576 );
 
+	// LOAD-15: how much of the reading left this thread. The milliseconds are
+	// summed across workers, so they are larger than the wall clock they cost -
+	// that is the point of the line, and the comparison worth making is with
+	// the read line above, which is what is LEFT on the main thread.
+	//
+	// "prefix short" is the one number that could quietly undo this: a header
+	// that will not come out of the first few kilobytes sends the whole file
+	// back to the main thread. A large number here means the prefix is the
+	// wrong size, not that the idea is wrong.
+	CL_RefPrintf( PRINT_ALL, "  %-5s %5i ms over %i file(s), %i.%01i MB on the workers; "
+		"%i located, %i prefix too short\n",
+		"fetch", (int)( tr_imageFetchNs / 1000000 ), tr_imageFetchFiles,
+		tr_imageFetchBytes / 1048576, ( ( tr_imageFetchBytes % 1048576 ) * 10 ) / 1048576,
+		tr_imagePrefixTried, tr_imagePrefixShort );
+
 	// And how many searches never happened because the answer was already
 	// known - LOAD-06. A small number here means the missing names are all
 	// distinct and the cost is somewhere else.
@@ -513,6 +619,11 @@ void R_ImageLoadReport( void )
 	Com_Memset( tr_imageFormatCount, 0, sizeof( tr_imageFormatCount ) );
 	tr_imageReadNs = 0;
 	tr_imageReadFiles = 0;
+	tr_imageFetchNs = 0;
+	tr_imageFetchFiles = 0;
+	tr_imageFetchBytes = 0;
+	tr_imagePrefixTried = 0;
+	tr_imagePrefixShort = 0;
 	tr_imageReadBytes = 0;
 
 	// AND WHAT A DECODER THREAD WOULD HIDE BEHIND - LOAD-01. See the note above
@@ -748,16 +859,64 @@ static qboolean R_ImageFindAndRead( const char *shortname, int *probe, jkxImageF
 		f->headerHeight = 0;
 		f->headerFormat = JKX_IMGHDR_NONE;
 		f->decode = NULL;
+		f->deferredRead = qfalse;
+		f->ownMalloc = qfalse;
+
+		// LOAD-15: locate, read a prefix, and leave the rest to the worker.
+		// Only worth it when there are workers to leave it to.
+		//
+		// FS_LocateSupported is what makes a failed locate mean "not there".
+		// Without it every candidate that does not exist - and most of them do
+		// not, this loop tries four extensions per picture - would walk the
+		// search paths here and then walk them all again inside FS_ReadFile to
+		// be told the same thing.
+		const qboolean	canLocate = ( tr_imageDeferReads != 0 && FS_LocateSupported() ) ? qtrue : qfalse;
+
+		if ( canLocate )
+		{
+			if ( !FS_LocateFile( name, &f->loc ) || f->loc.len <= 0 )
+			{
+				continue;
+			}
+		}
+
+		if ( canLocate )
+		{
+			byte	prefix[JKX_IMAGE_PREFIX];
+			int		want = ( f->loc.len < JKX_IMAGE_PREFIX ) ? f->loc.len : JKX_IMAGE_PREFIX;
+
+			tr_imagePrefixTried++;
+
+			if ( FS_FetchLocated( &f->loc, prefix, want ) == want )
+			{
+				int	w = 0, h = 0;
+				const jkxImageHeaderFormat_t hdr =
+					JKX_ImageHeaderSize( prefix, (size_t)want, &w, &h );
+
+				if ( hdr != JKX_IMGHDR_NONE )
+				{
+					Q_strncpyz( f->name, name, sizeof( f->name ) );
+					f->decode = (void *)tryLoader->bufferLoader;
+					f->slot = R_ImageFormatSlot( name );
+					f->len = f->loc.len;
+					f->headerFormat = hdr;
+					f->headerWidth = w;
+					f->headerHeight = h;
+					f->deferredRead = qtrue;
+
+					(*probe)++;
+					return qtrue;
+				}
+
+				tr_imagePrefixShort++;
+			}
+		}
 
 		f->len = R_ImageReadFile( name, (void **)&f->file );
 
 		if ( f->file == NULL || f->len <= 0 )
 		{
-			if ( f->file != NULL )
-			{
-				FS_FreeFile( f->file );
-				f->file = NULL;
-			}
+			R_ImageFreeFileBuffer( f );
 
 			continue;
 		}
@@ -842,7 +1001,17 @@ void R_ImageDecodeOnly( jkxImageFile_t *f, byte **pic, int *width, int *height )
 	*width = 0;
 	*height = 0;
 
-	if ( f->file == NULL || f->decode == NULL ) {
+	if ( f->decode == NULL ) {
+		return;
+	}
+
+	// LOAD-15: the bytes may not have been moved yet, and this is the thread
+	// that is going to use them.
+	if ( !R_ImageFetchDeferred( f ) ) {
+		return;
+	}
+
+	if ( f->file == NULL ) {
 		return;
 	}
 
@@ -855,10 +1024,7 @@ void R_ImageCollectLoad( jkxImageFile_t *f, byte *pic, int width, int height )
 {
 	int	took;
 
-	if ( f->file != NULL ) {
-		FS_FreeFile( f->file );
-		f->file = NULL;
-	}
+	R_ImageFreeFileBuffer( f );
 
 	if ( pic == NULL ) {
 		R_RememberMissing( f->wanted );
@@ -902,8 +1068,7 @@ void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
 			break;
 		}
 
-		FS_FreeFile( f->file );
-		f->file = NULL;
+		R_ImageFreeFileBuffer( f );
 
 		if ( !R_ImageFindAndRead( f->wanted, &f->probe, f ) ) {
 			break;
@@ -915,10 +1080,11 @@ void R_ImageFinishLoad( jkxImageFile_t *f, byte **pic, int *width, int *height,
 
 void R_ImageAbandonLoad( jkxImageFile_t *f )
 {
-	if ( f->file != NULL ) {
-		FS_FreeFile( f->file );
-		f->file = NULL;
-	}
+	// A load abandoned before the bytes were fetched has nothing to free, and
+	// clearing the flag is what stops a later free from following a location
+	// into a pack that may be gone.
+	f->deferredRead = qfalse;
+	R_ImageFreeFileBuffer( f );
 }
 
 void R_LoadImage( const char *shortname, byte **pic, int *width, int *height )

@@ -2710,6 +2710,25 @@ static void FS_LocateInvalidate( void )
 	fs_locateGeneration++;
 }
 
+// Whether locating is on at all, as opposed to whether one particular name was
+// found. A caller that has this answer can treat a failed FS_LocateFile as "not
+// there" and stop, instead of walking every search path a second time through
+// FS_ReadFile to be told the same thing.
+//
+// Only one thing turns it off wholesale. fs_copyfiles decides which copy of a
+// file wins by opening one and then preferring another, from inside the search
+// loop, and that is not a decision anything can make without opening files.
+qboolean FS_LocateSupported( void )
+{
+	if ( !fs_searchpaths ) {
+		return qfalse;
+	}
+	if ( fs_copyfiles && fs_copyfiles->integer ) {
+		return qfalse;
+	}
+	return qtrue;
+}
+
 qboolean FS_LocateFile( const char *qpath, jkxFileLoc_t *loc )
 {
 	searchpath_t	*search;

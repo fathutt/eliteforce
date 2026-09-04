@@ -96,6 +96,14 @@ void		FS_FreeFile( void *buffer );
 void		FS_FreeFileList( char **fileList );
 int			FS_Read( void *buffer, int len, fileHandle_t f );
 long		FS_ReadFile( const char *qpath, void **buffer );
+
+// LOAD-15: the same read, split so that the inflate can leave this thread. See
+// code/api/jkx_file_loc.h - the struct is there because both sides of this
+// interface have to agree on it.
+qboolean	FS_LocateSupported( void );
+qboolean	FS_LocateFile( const char *qpath, jkxFileLoc_t *loc );
+int			FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len );
+void		FS_FetchThreadRelease( void );
 void		FS_FCloseFile( fileHandle_t f );
 long		FS_FOpenFileRead( const char *qpath, fileHandle_t *file, qboolean uniqueFILE );
 fileHandle_t FS_FOpenFileWrite( const char *qpath, qboolean safe );

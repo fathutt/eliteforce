@@ -540,16 +540,9 @@ A located file is only valid until the search paths change. fs_locateGeneration
 counts those, FS_FetchLocated refuses a location from an older one, and the
 per-thread zip handles are closed when a thread notices the count has moved.
 */
-struct pack_s;
+#include "../api/jkx_file_loc.h"
 
-typedef struct {
-	struct pack_s	*pack;			// NULL means the loose file below
-	unsigned long	pos;			// entry offset inside the pack
-	int				len;			// uncompressed length
-	int				generation;		// which set of search paths this belongs to
-	char			osPath[MAX_OSPATH];
-} jkxFileLoc_t;
-
+qboolean	FS_LocateSupported( void );
 qboolean	FS_LocateFile( const char *qpath, jkxFileLoc_t *loc );
 int			FS_FetchLocated( const jkxFileLoc_t *loc, void *dst, int len );
 void		FS_FetchThreadRelease( void );

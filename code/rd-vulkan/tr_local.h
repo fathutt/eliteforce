@@ -100,6 +100,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // After the shim, because it is guarded on what the shim decided.
 #include "tr_mem.h"
 #include "tr_engine.h"
+// LOAD-15: jkxFileLoc_t, which both sides of the engine interface name.
+// tr_engine_api.h deliberately includes nothing, so it comes in ahead of it.
+#include "../api/jkx_file_loc.h"
 #include "tr_engine_api.h"
 // No ghoul2_shared.h include here. Multiplayer keeps it in codemp/ghoul2 and
 // includes it explicitly; single-player keeps it in code/game and q_shared.h
