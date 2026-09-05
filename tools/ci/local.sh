@@ -231,7 +231,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -2820,6 +2820,43 @@ stage_smoketurn() {
 stage_smokescript() {
     DF3_SMOKE_SCRIPT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCRIPT_DISPLAY:-:89}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# THE SAME SCRIPTS, AS JEDI OUTCAST - and this lane is the precondition for
+# ARC-07 rather than one more copy of an existing one.
+#
+# Everything the script lane asserts ran on Academy and only on Academy:
+# stage_smokescript never set DF3_SMOKE_GAME, so it took the default, and
+# stage_smokejo never set DF3_SMOKE_SCRIPT, so the Outcast lane ran the ordinary
+# fixtures and no scripts at all. Outcast's interpreter had no cover of any kind.
+# That matters because the next architectural step is to adopt Academy's ICARUS
+# into Outcast, which would have been a change to the half nothing watches - a
+# before-and-after with no before.
+#
+# It costs one stage and no new fixtures, and that was measured rather than
+# hoped for:
+#
+#   * the two games' ICARUS ids are THE SAME. 77 names appear in both headers -
+#     Outcast's tokenizer.h and interpreter.h against Academy's
+#     IcarusImplementation.h - and all 77 carry the same value, TK_STRING 4
+#     through ID_EOF 50. The compiled .ibi format is common, so every fixture
+#     make_test_ibi.py already writes runs here unchanged.
+#   * the 28 WL_DEBUG formats in TaskManager.cpp are byte for byte identical in
+#     both trees, so every require and forbid in the lane matches on both sides
+#     without a word changed.
+#   * everything else the lane leans on exists in both: misc_model_breakable
+#     with e_DieFunc behind "if ( ent->health )", SET_SKILL in the setTable and
+#     in GetFloat, SET_CENTERTEXTCOLOR, the cvar_ prefix in GetFloat,
+#     g_ICARUSDebug, and the three warnings the lane forbids.
+#
+# What is NOT claimed: that it passes. The point of the lane is to find out, and
+# a red one here is a finding about Outcast, not a broken lane.
+stage_smokejoscript() {
+    DF3_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPT_DISPLAY:-:108}" \
     DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }

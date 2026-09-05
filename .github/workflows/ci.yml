@@ -1387,6 +1387,24 @@ jobs:
           DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
+      # THE SAME SCRIPTS, AS JEDI OUTCAST, and this one is a precondition rather
+      # than a copy. Everything the step above asserts ran on Academy only: the
+      # script step never set DF3_SMOKE_GAME and the Outcast steps never set
+      # DF3_SMOKE_SCRIPT, so Outcast's interpreter had no cover at all - which is
+      # the half that the next architectural step is about to replace.
+      #
+      # It needs no new fixtures. The two games' ICARUS ids are the same, all 77
+      # names that appear in both headers, so the compiled .ibi format is common;
+      # and the 28 WL_DEBUG formats in TaskManager.cpp are identical in both
+      # trees, so every assertion matches on both sides unchanged.
+      - name: The same scripts, as Jedi Outcast
+        env:
+          DF3_SMOKE_SCRIPT: '1'
+          DF3_SMOKE_GAME: 'jo'
+          DF3_SMOKE_DISPLAY: ':108'
+          DF3_SMOKE_TIMEOUT: '900'
+        run: bash tools/verify/smoke_headless.sh build
+
       # The personal shield, which is what a hit on armour looks like, and the
       # hurtme cheat that made it reachable. Nothing on this bench had ever hit
       # the player, so every effect that exists only in the moments after

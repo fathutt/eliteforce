@@ -79,6 +79,7 @@ PAIRS = {
     "smokermlsettings":     "The settings screen, shown and clicked",
     "smokeshield":          "The personal shield on a hit the armour absorbed",
     "smokescript":          "A compiled script, run and photographed",
+    "smokejoscript":        "The same scripts, as Jedi Outcast",
     "smoketurn":            "Turning on the spot, with and without turn animations",
     "smokelimbs":           "Who the story wants back in one piece",
     "smokejolimbs":         "Who the story wants back in one piece, in Outcast",
