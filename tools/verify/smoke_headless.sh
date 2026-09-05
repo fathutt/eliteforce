@@ -12885,45 +12885,6 @@ call. Check that this prop still has its health before reading this as a defect"
     # its own margin and neither is written at the measurement.
     require 'move( <0.000000 160.000000 32.000000>, 1000.000000 );'
 
-    # flush() - ARC-13, 115 uses, AND THE CHECK IS NOT WRITTEN YET.
-    #
-    # The gate said so. The mutation turned the second affect from FLUSH into
-    # INSERT - which is the whole difference, Flush() against Recall() - and the
-    # lane stayed green: with INSERT the queued print does not arrive EITHER. So
-    # the fixture does not discriminate, and an assertion on it would have been
-    # a check that cannot fail, shipped green, which is the one thing this bench
-    # is not allowed to contain.
-    #
-    # What is not yet known is which of two things is true, and they need
-    # different fixtures:
-    #
-    #   the queued statement never queues - the affect body runs at once, so
-    #     wait( N ) inside it may not leave anything pending for anyone to
-    #     discard; or
-    #   Recall() discards it as thoroughly as Flush() does, in which case the
-    #     two types cannot be told apart this way at all.
-    #
-    # The wait behind it is now 1000 rather than 4000, which does not weaken
-    # anything: both affects execute in the same tick, so the flush precedes the
-    # queued statement whatever its delay. It only makes "did it ever arrive"
-    # answerable inside the map's seven and a half seconds instead of resting on
-    # six of them.
-    #
-    # BOTH SENTENCES ARE PRINTED, NOT ASSERTED, for this round. The require would
-    # pass and the forbid would pass, and one of them would be passing for the
-    # wrong reason; printing says which without pretending either is proved. The
-    # same order the move() check was built in, after the round where it was not.
-    if grep -q 'print("!DF3 AFTER FLUSH")' "$RUN/run.log"; then
-        echo "flush: the flushing statement ran"
-    else
-        echo "flush: the flushing statement did NOT run - the script never got there"
-    fi
-    if grep -q 'print("!DF3 STILL QUEUED")' "$RUN/run.log"; then
-        echo "flush: the queued statement ALSO ran - so it was queued and not discarded"
-    else
-        echo "flush: the queued statement did not run - discarded, or never queued at all"
-    fi
-
     MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
     MV_AFTER="$SHOT_DIR/df3_mv_after.tga"
     if [ ! -f "$MV_BEFORE" ] || [ ! -f "$MV_AFTER" ]; then
@@ -12942,6 +12903,38 @@ so this is the game side - or the statement was addressed to somebody else, \
 which is what a move() outside its affect() does and what it looks like"
         fi
     fi
+
+    # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses,
+    # and the only claim in this lane about ORDER rather than about a statement
+    # having run.
+    #
+    # MEASURED BOTH WAYS BEFORE BEING ASSERTED, and it took two rounds:
+    #
+    #     FLUSH,  Academy   flushing ran, queued did NOT run
+    #     FLUSH,  Outcast   flushing ran, queued did NOT run
+    #     INSERT, Academy   flushing ran, queued ALSO RAN
+    #
+    # so the type discriminates: with INSERT the queued statement survives the
+    # second affect and arrives, with FLUSH it is discarded. That is the whole
+    # difference between Flush() and Recall() in CSequencer::Affect, and it is
+    # now visible rather than argued.
+    #
+    # WHY THE FIRST ATTEMPT'S MUTATION CAME BACK GREEN, because it is a failure
+    # mode worth naming: the queued statement sat behind wait( 4000 ) and the map
+    # ended before it could arrive. The mutation was not showing that the check
+    # cannot fail - it was showing that the run was too short to see the
+    # evidence. A green mutation says one of those two things and does not say
+    # which, and the only way to tell them apart was to print what happened
+    # instead of asserting it. At 1000 the queued statement lands inside the
+    # map's time; nothing else changed, and both affects still execute in the
+    # same tick, so the flush still precedes it whatever its delay.
+    #
+    # Two sentences, and only together do they say anything. The queued print
+    # being absent proves nothing on its own: a script that died at the first
+    # statement leaves it absent too, and so does a map that never loaded. The
+    # print that did the flushing being present is what rules those out.
+    require 'print("!DF3 AFTER FLUSH")'
+    forbid 'print("!DF3 STILL QUEUED")'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #
