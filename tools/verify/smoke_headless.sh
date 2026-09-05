@@ -521,6 +521,26 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_flush >/dev/null
 
+    # ARC-13: run(), 61 uses, and the only statement here that pulls in ANOTHER
+    # compiled file.
+    #
+    # CSequencer::ParseRun strips the extension, asks the game to load the file
+    # and splices it in as a new stream, so the second file's statements run
+    # where the run() stands. That makes the fixture the simplest kind there is:
+    # a script whose only job is to say it ran, called from another one.
+    #
+    # Two sentences again, and the second is not decoration. The print proves the
+    # call resolved and the body executed; the absent error proves it resolved
+    # the way it was meant to rather than by some other path - ParseRun is loud
+    # about a name it cannot open, and that message is the failure this fixture
+    # exists to keep out.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_runee.ibi" \
+        --print "!DF3 RUN RAN" >/dev/null
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_run.ibi" \
+        --wait 2000 --run df3_runee >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_run.bsp" \
+        --script df3_run >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7437,6 +7457,11 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "wait 300"
         echo "fixedtime 0"
         echo "wait 20"
+        # run(), which needs no pictures and no clock: the called script either
+        # spoke or it did not.
+        echo "map df3_run"
+        echo "wait 200"
+        echo "wait 20"
         echo "map df3_room2"
         echo "wait $SETTLE"
     } > "$RUN/base/df3_scriptrun.cfg"
@@ -12935,6 +12960,20 @@ which is what a move() outside its affect() does and what it looks like"
     # print that did the flushing being present is what rules those out.
     require 'print("!DF3 AFTER FLUSH")'
     forbid 'print("!DF3 STILL QUEUED")'
+
+    # AND run() PULLED IN A SECOND FILE AND EXECUTED IT - ARC-13, 61 uses.
+    #
+    # The print lives in df3_runee.ibi and nowhere else, so it can only reach
+    # the log through the run() in df3_run.ibi: the call resolved, the file
+    # loaded, the stream spliced, and a statement out of it ran.
+    #
+    # The forbidden line is ParseRun's own words for the failure it is loud
+    # about. It is worth asserting separately because the two failures look
+    # nothing alike from outside: a name that does not resolve says this and
+    # stops, while a file that loads but is empty says nothing at all and also
+    # produces no print.
+    require 'print("!DF3 RUN RAN")'
+    forbid "could not open file"
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

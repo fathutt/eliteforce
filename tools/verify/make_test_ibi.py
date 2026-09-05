@@ -31,7 +31,7 @@ parse below is small and exact, and it fails loudly if the enums move.
     make_test_ibi.py <out.ibi> [--print TEXT] [--wait MS] [--bad-group NAME]
                                [--set NAME=VALUE] [--loop N ... --end-loop]
                                [--print-get TK_FLOAT:NAME]
-                               [--remove NAME] [--kill NAME]
+                               [--remove NAME] [--kill NAME] [--run SCRIPT]
                                [--affect NAME[:TYPE_FLUSH|:TYPE_INSERT]]
                                [--move X,Y,Z:DURATION]
     make_test_ibi.py --check
@@ -115,6 +115,7 @@ def read_ids(path=HEADER):
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
                    "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE", "TYPE_INSERT",
+                   "ID_RUN",
                    "TK_VECTOR",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
@@ -356,6 +357,17 @@ def build(ids, statements):
                           member(ids["TK_FLOAT"], struct.pack("<f", z)),
                           member(ids["TK_FLOAT"],
                                  struct.pack("<f", float(duration)))])
+        elif kind == "run":
+            # run( NAME ): one string, and the only statement here that pulls in
+            # ANOTHER compiled file.
+            #
+            # CSequencer::ParseRun strips the extension from what it is given,
+            # asks the game to load it, and splices the result in as a new
+            # stream - so the statements of the second file run as if they had
+            # been written where the run() stands. A name that does not resolve
+            # is the one failure it is loud about: "'%s' : could not open file".
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_RUN"], [member(ids["TK_STRING"], data)])
         elif kind == "use":
             # use( NAME ): one string, the targetname of the thing to poke.
             # CQuake3GameInterface::GetByName upper-cases what it is given and
@@ -434,6 +446,9 @@ def main(argv):
             i += 2
         elif argv[i] == "--if":
             statements.append(("if", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--run":
+            statements.append(("run", argv[i + 1]))
             i += 2
         elif argv[i] in ("--remove", "--kill"):
             statements.append((argv[i][2:], argv[i + 1]))
