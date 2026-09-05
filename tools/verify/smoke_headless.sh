@@ -473,13 +473,21 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # The prop stands at 0,160,-32 and is asked to go 64 units up, to 0,160,32.
     # Sideways would risk leaving the frame; up cannot.
     #
-    # THE NUMBER IS PRINTED THIS ROUND, NOT ASSERTED. What can be claimed today
-    # is the log line: the command ran, the vector survived the compiled file,
-    # and the duration came out of the right member. Whether Lerp2Pos actually
-    # moves a misc_model_breakable is a question about the game, not about the
-    # interpreter, and the answer goes into an assertion next round, once it and
-    # a control have both been seen - which is the order the camera check was
-    # built in, after the round where it was not.
+    # THE NUMBER WAS PRINTED FOR A ROUND AND IS ASSERTED NOW. This comment said
+    # the opposite for two commits after the assertion went in beside it, which
+    # is its own small lesson: a note that describes a check as absent when it is
+    # present sends the next reader off to build a thing that is already there.
+    # What the lane claims is written where the claim is - two boxes, further
+    # down this file - and the log line here is only its first half.
+    #
+    # THE MUTATION THAT MADE IT A CHECK is the reason the screen half exists at
+    # all, and it is not "delete the statement". Deleting it takes the log line
+    # with it, and then a lane that only read the log would go red for the right
+    # reason by accident. The discriminating mutation moves the statement OUT of
+    # the affect and leaves it otherwise untouched: the interpreter runs it, the
+    # log line prints exactly as before, and the worldspawn goes to <0 160 32>
+    # while the prop stands still. That is the failure the screen half is written
+    # against, and it is the one the report text names.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_move.ibi" \
         --wait 3000 --affect df3_target --move 0,160,32:1000 \
         --end-affect >/dev/null
@@ -7436,9 +7444,8 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_kl_after"
         echo "fixedtime 0"
         echo "wait 20"
-        # move( <0 160 32>, 1000 ), photographed the same way. The centroids are
-        # PRINTED this round and asserted the next - see the note over the
-        # fixture.
+        # move( <0 160 32>, 1000 ), photographed the same way. Both pictures are
+        # asserted - see the note over the fixture and the two boxes further down.
         echo "map df3_move"
         echo "fixedtime 25"
         echo "wait 40"
@@ -12908,6 +12915,13 @@ call. Check that this prop still has its health before reading this as a defect"
     #
     # The boxes sit in the twenty-one rows between the two positions, so each has
     # its own margin and neither is written at the measurement.
+    #
+    # AND IT HAS BEEN SEEN RED, by the mutation described over the fixture: the
+    # statement moved OUT of its affect and otherwise untouched. That mutation
+    # leaves the log line below alone - the interpreter runs the command either
+    # way - and takes only the second box, which is the whole point of having
+    # both halves. The first box is untouched too: the prop starts low whatever
+    # the statement is addressed to.
     require 'move( <0.000000 160.000000 32.000000>, 1000.000000 );'
 
     MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
