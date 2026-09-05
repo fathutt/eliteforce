@@ -23,7 +23,7 @@ obviously right, the comment says which of the two demanded it.
 
     make_test_bsp.py <out.bsp> [--shader NAME] [--sky NAME] [--lightmap]
                       [--canopy NAME] [--fall NAME]
-                      [--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...]
+                      [--prop MODEL[:Y[:Z[:NAME[:HEALTH]]]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...]
     make_test_bsp.py --check
 
 --sky adds a second drawn surface: a wall across the far end of the room
@@ -1085,7 +1085,7 @@ PROP_Z = FLOOR_Z + 32
 
 
 def parse_props(specs):
-    """MODEL[:Y[:Z[:TARGETNAME]]] into (model, y, z, targetname).
+    """MODEL[:Y[:Z[:TARGETNAME[:HEALTH]]]] into (model, y, z, targetname, health).
 
     Several of them, because the transparency lane needs a backdrop and three
     translucent squares in front of it at different heights, and the one thing
@@ -1109,7 +1109,18 @@ def parse_props(specs):
         y = float(parts[1]) if len(parts) > 1 and parts[1] else PROP_Y
         z = float(parts[2]) if len(parts) > 2 and parts[2] else PROP_Z
         targetname = parts[3] if len(parts) > 3 and parts[3] else None
-        props.append((model, y, z, targetname))
+        # HEALTH, and it is not decoration: misc_model_breakable_init sets
+        # e_DieFunc ONLY inside "if ( ent->health )". A prop without it cannot
+        # be killed at all - ICARUS's kill() finds it, sets health to zero, and
+        # then skips the die call because e_DieFunc is still dieF_NULL. Nothing
+        # happens and nothing is said.
+        #
+        # That is why the default stays absent rather than becoming some number:
+        # every other prop in this bench is deliberately inert, and giving them
+        # all health would make them shootable, give them CONTENTS_SHOTCLIP and
+        # a pain function, and change lanes that have nothing to do with dying.
+        health = parts[4] if len(parts) > 4 and parts[4] else None
+        props.append((model, y, z, targetname, health))
     return props
 
 
@@ -1204,7 +1215,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
         b'}\n'
     )
 
-    for model, y, z, targetname in props:
+    for model, y, z, targetname, health in props:
         out += (
             b'{\n'
             b'"classname" "misc_model_breakable"\n'
@@ -1227,6 +1238,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
                b'"script_targetname" "%s"\n' % (targetname.encode("ascii"),
                                                  targetname.encode("ascii"))
                if targetname else b'') +
+            (b'"health" "%s"\n' % health.encode("ascii") if health else b'') +
             b'"spawnflags" "0"\n'
             b'}\n'
         )
@@ -2191,7 +2203,7 @@ def main(argv):
                 return 2
             i += 2
         elif args[i] == "--prop" and i + 1 < len(args):
-            # Repeatable. MODEL[:Y[:Z]] - see parse_props.
+            # Repeatable. MODEL[:Y[:Z[:NAME[:HEALTH]]]] - see parse_props.
             prop_specs.append(args[i + 1])
             i += 2
         elif args[i] == "--script" and i + 1 < len(args):
@@ -2214,7 +2226,7 @@ def main(argv):
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
           "[--gridhot] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] [--fall NAME] "
-              "[--prop MODEL[:Y[:Z]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
+              "[--prop MODEL[:Y[:Z[:NAME[:HEALTH]]]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
               "[--script NAME] [--patch] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"

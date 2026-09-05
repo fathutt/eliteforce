@@ -444,8 +444,21 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
 
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_kill.ibi" \
         --wait 3000 --kill df3_dead >/dev/null
+    # AND THE KILLED PROP HAS HEALTH, which is the second thing the split run
+    # found and which is not a defect in the game.
+    #
+    # misc_model_breakable_init sets e_DieFunc ONLY inside "if ( ent->health )".
+    # Without a health key the prop is not damageable and has no die function, so
+    # Kill() finds it, sets its health to zero, and then skips the die call -
+    # nothing happens, nothing is warned about, and the log line reads exactly as
+    # it does on success. That is the game behaving correctly and a fixture
+    # asking an unkillable thing to die.
+    #
+    # Only THIS prop gets health. Every other prop here is deliberately inert,
+    # and health would make them shootable, give them CONTENTS_SHOTCLIP and a
+    # pain function, and move lanes that have nothing to do with dying.
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_kill.bsp" \
-        --prop models/df3/anim.md3:::df3_dead \
+        --prop models/df3/anim.md3:::df3_dead:100 \
         --script df3_kill >/dev/null
 
     # ARC-13 step five: move(), 372 uses, and the first command here that carries
@@ -12727,33 +12740,53 @@ any other number means the iteration count came out of the wrong member"
     # Each prop stands where the use() lane's prop stands, so both numbers are
     # that lane's numbers: 5700 cyan pixels when it is there, 0 when it is not,
     # and thresholds of 5000 and 100 with the whole gap between them.
-    for pair in "rm:remove:df3_gone" "kl:kill:df3_dead"; do
-        tag="${pair%%:*}"
-        rest="${pair#*:}"
-        what="${rest%%:*}"
-        who="${rest#*:}"
+    #
+    # WRITTEN OUT TWICE RATHER THAN LOOPED, and that is not a style choice. The
+    # first version built the frame names in a shell loop, and tools/ci's shots
+    # check went red on all four of them: it reads this file for the literal name
+    # of every frame the bench photographs and refuses one that nothing ever
+    # opens, because a frame nobody reads cannot disagree with anything. A loop
+    # hides the names from it. The checker was right and the loop went.
+    RM_BEFORE="$SHOT_DIR/df3_rm_before.tga"
+    RM_AFTER="$SHOT_DIR/df3_rm_after.tga"
 
-        BEFORE="$SHOT_DIR/df3_${tag}_before.tga"
-        AFTER="$SHOT_DIR/df3_${tag}_after.tga"
+    if [ ! -f "$RM_BEFORE" ] || [ ! -f "$RM_AFTER" ]; then
+        report "the remove lane took no pictures either side of remove()"
+    else
+        RM_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$RM_BEFORE" "$( tone 0,1,1 )" )
+        RM_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$RM_AFTER" "$( tone 0,1,1 )" )
+        echo "remove: cyan ${RM_CYAN_BEFORE} before, ${RM_CYAN_AFTER} after"
 
-        if [ ! -f "$BEFORE" ] || [ ! -f "$AFTER" ]; then
-            report "the $what lane took no pictures either side of ${what}()"
-            continue
-        fi
-
-        CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$BEFORE" "$( tone 0,1,1 )" )
-        CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$AFTER" "$( tone 0,1,1 )" )
-        echo "${what}: cyan ${CYAN_BEFORE} before, ${CYAN_AFTER} after"
-
-        if [ "$CYAN_BEFORE" -lt 5000 ]; then
-            report "the $what lane's prop was not on screen before ${what}( \
-\"$who\" ) was called, so what happened to it afterwards says nothing"
-        elif [ "$CYAN_AFTER" -gt 100 ]; then
-            report "the prop ${what}( \"$who\" ) names is still there \
-afterwards. If the log line for this command is present too, it reached the game \
+        if [ "$RM_CYAN_BEFORE" -lt 5000 ]; then
+            report "the remove lane's prop was not on screen before \
+remove( \"df3_gone\" ) was called, so what happened to it afterwards says nothing"
+        elif [ "$RM_CYAN_AFTER" -gt 100 ]; then
+            report "the prop remove( \"df3_gone\" ) names is still there \
+afterwards. If the log line for it is present too, the command reached the game \
 and the game did nothing with it; if it is missing, the script never ran it"
         fi
-    done
+    fi
+
+    KL_BEFORE="$SHOT_DIR/df3_kl_before.tga"
+    KL_AFTER="$SHOT_DIR/df3_kl_after.tga"
+
+    if [ ! -f "$KL_BEFORE" ] || [ ! -f "$KL_AFTER" ]; then
+        report "the kill lane took no pictures either side of kill()"
+    else
+        KL_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$KL_BEFORE" "$( tone 0,1,1 )" )
+        KL_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$KL_AFTER" "$( tone 0,1,1 )" )
+        echo "kill: cyan ${KL_CYAN_BEFORE} before, ${KL_CYAN_AFTER} after"
+
+        if [ "$KL_CYAN_BEFORE" -lt 5000 ]; then
+            report "the kill lane's prop was not on screen before \
+kill( \"df3_dead\" ) was called, so what happened to it afterwards says nothing"
+        elif [ "$KL_CYAN_AFTER" -gt 100 ]; then
+            report "the prop kill( \"df3_dead\" ) names is still standing \
+afterwards. Measured once already and it was the FIXTURE: a prop with no health \
+key has no die function, so Kill() finds it, zeroes its health and skips the \
+call. Check that this prop still has its health before reading this as a defect"
+        fi
+    fi
 
     # AND move() CARRIED A VECTOR - ARC-13 step five, and only half of it.
     #
