@@ -32,6 +32,7 @@ parse below is small and exact, and it fails loudly if the enums move.
                                [--set NAME=VALUE] [--loop N ... --end-loop]
                                [--print-get TK_FLOAT:NAME]
                                [--remove NAME] [--kill NAME]
+                               [--affect NAME[:TYPE_FLUSH|:TYPE_INSERT]]
                                [--move X,Y,Z:DURATION]
     make_test_ibi.py --check
 
@@ -113,7 +114,7 @@ def read_ids(path=HEADER):
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
-                   "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE",
+                   "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE", "TYPE_INSERT",
                    "TK_VECTOR",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
@@ -285,16 +286,32 @@ def build(ids, statements):
             # set. So this is the first statement here that FRAMES others, and
             # --end-affect writes the frame's other half.
             #
-            # The type is TYPE_FLUSH, which is what a compiler emits for the
-            # plain form. JA's ParseAffect does not read it back - it takes the
-            # name from member 0 and goes - but a fixture that wrote only the
-            # name would be a shape no compiler produces, and the point of a
-            # fixture is to be the shape the engine really meets.
-            data = value.encode("latin-1") + b"\0"
+            # THE TYPE IS READ, AND THIS NOTE USED TO SAY IT WAS NOT.
+            #
+            # ParseAffect really does ignore it: it takes the name from member 0
+            # and goes. But parsing is not where affect's type is used.
+            # CSequencer::CheckAffect - the runtime pre-processor - reads member
+            # 1 as the type and member 2 as an id, and hands both to
+            # CSequencer::Affect, which switches: TYPE_FLUSH calls Flush() on the
+            # target's sequencer and clears SQ_PENDING, TYPE_INSERT calls Recall()
+            # and does not flush. So the type decides whether affect THROWS AWAY
+            # what that entity was already doing or queues in front of it.
+            #
+            # Member 2 is not written here because ParseAffect appends it -
+            # block->Write( TK_FLOAT, (float) ret ) after AddAffect - exactly the
+            # way ParseLoop appends its loop id. A fixture that wrote three
+            # members would be handing the engine an id it never asked for.
+            #
+            # The old note is left described rather than deleted: read as "the
+            # type is not used", it nearly cost a fixture that depends on it.
+            name, _, type_name = value.partition(":")
+            if not type_name:
+                type_name = "TYPE_FLUSH"
+            data = name.encode("latin-1") + b"\0"
             out += block(ids["ID_AFFECT"],
                          [member(ids["TK_STRING"], data),
                           member(ids["TK_FLOAT"],
-                                 struct.pack("<f", float(ids["TYPE_FLUSH"])))])
+                                 struct.pack("<f", float(ids[type_name])))])
         elif kind == "end-affect":
             out += block(ids["ID_BLOCK_END"], [])
         elif kind in ("remove", "kill"):

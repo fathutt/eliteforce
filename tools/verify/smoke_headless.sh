@@ -487,6 +487,40 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_move >/dev/null
 
+    # ARC-13: flush, 115 uses, and the only fixture here whose claim is about
+    # ORDER rather than about a statement having run.
+    #
+    # It is not built on the flush() STATEMENT, and that is a correction made by
+    # reading before writing. CSequencer::Affect switches on affect's type:
+    # TYPE_FLUSH calls Flush() on the target's sequencer and clears SQ_PENDING,
+    # TYPE_INSERT calls Recall() and does not flush. So the difference between
+    # affect( X, FLUSH ) and affect( X, INSERT ) IS the flush - one throws away
+    # what that entity was already doing, the other queues in front of it - and
+    # the bench has been emitting TYPE_FLUSH for every affect it writes since the
+    # affect fixture landed, exercising that path silently and asserting nothing
+    # about it.
+    #
+    # Where the type is read is worth pinning, because the obvious place is the
+    # wrong one: ParseAffect ignores it entirely. It is CheckAffect, the runtime
+    # pre-processor, that reads member 1 as the type and member 2 as an id -
+    # member 2 being one ParseAffect appended itself, the way ParseLoop appends
+    # its loop id.
+    #
+    # THE CLAIM: one statement is queued on the prop behind a four-second wait,
+    # then the prop is affected again with FLUSH. The queued print must never
+    # arrive, and the print that did the flushing must. An absence on its own
+    # proves nothing - a script that died would also produce it - so the second
+    # half is what makes the first readable.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_flush.ibi" \
+        --wait 2000 \
+        --affect df3_target:TYPE_INSERT --wait 4000 \
+        --print "!DF3 STILL QUEUED" --end-affect \
+        --affect df3_target:TYPE_FLUSH --print "!DF3 AFTER FLUSH" \
+        --end-affect >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_flush.bsp" \
+        --prop models/df3/anim.md3:::df3_target \
+        --script df3_flush >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7393,6 +7427,16 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_mv_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # flush, and this map needs TIME rather than pictures: the statement it
+        # must discard sits behind a four-second wait, so the run has to outlast
+        # that wait or the absence proves only that nothing had happened yet.
+        # fixedtime 25 makes 300 frames exactly 7500 ms against the 2000 + 4000
+        # the script spends, on any machine.
+        echo "map df3_flush"
+        echo "fixedtime 25"
+        echo "wait 300"
+        echo "fixedtime 0"
+        echo "wait 20"
         echo "map df3_room2"
         echo "wait $SETTLE"
     } > "$RUN/base/df3_scriptrun.cfg"
@@ -12840,6 +12884,19 @@ call. Check that this prop still has its health before reading this as a defect"
     # The boxes sit in the twenty-one rows between the two positions, so each has
     # its own margin and neither is written at the measurement.
     require 'move( <0.000000 160.000000 32.000000>, 1000.000000 );'
+
+    # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses.
+    #
+    # Two sentences, and only together do they say anything. The queued print is
+    # absent - but a script that died at the first statement would leave it
+    # absent too, and so would a map that never loaded. The print that did the
+    # flushing being present is what rules those out: the script got past the
+    # first affect, past the second, and executed a statement inside it.
+    #
+    # This is the only claim in this lane about ORDER. Everything else here says
+    # a statement ran; this says one did NOT run because another one came first.
+    require 'print("!DF3 AFTER FLUSH")'
+    forbid 'print("!DF3 STILL QUEUED")'
 
     MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
     MV_AFTER="$SHOT_DIR/df3_mv_after.tga"
