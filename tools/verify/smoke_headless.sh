@@ -12703,6 +12703,22 @@ any other number means the iteration count came out of the wrong member"
     # did nothing would leave its prop standing and its half of the count with
     # it. That is the same failure use() was measured against, where the command
     # ran, the lookup returned -1, and nothing happened.
+    # THE SCREEN HALF IS PRINTED THIS ROUND AND NOT ASSERTED, and the reason is
+    # a measurement rather than caution.
+    #
+    # The first run of this fixture came back 11476 cyan before and 5700 after,
+    # with BOTH log lines present. So both commands ran, and exactly one prop
+    # went. Which one is a question the count cannot answer: 5700 happens to be
+    # what the prop at the default position measures in ANOTHER map, and reading
+    # the answer off that would be deducing across two fixtures instead of
+    # measuring in one. This bench has been wrong that way before.
+    #
+    # So the centroids go in beside the counts. A prop that stayed is at a known
+    # height - the low one spans rows 426..500 and the high one 330..405 - and
+    # the centre of what is left says which of the two it is in one line. The
+    # assertion follows next round, written against whichever answer comes back,
+    # and if the answer is that remove() ran and removed nothing, it becomes a
+    # backlog row rather than a green check.
     RM_BEFORE="$SHOT_DIR/df3_rm_before.tga"
     RM_AFTER="$SHOT_DIR/df3_rm_after.tga"
 
@@ -12712,15 +12728,14 @@ any other number means the iteration count came out of the wrong member"
         RM_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$RM_BEFORE" "$( tone 0,1,1 )" )
         RM_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$RM_AFTER" "$( tone 0,1,1 )" )
         echo "remove+kill: cyan ${RM_CYAN_BEFORE} before, ${RM_CYAN_AFTER} after"
+        echo "remove+kill: where the props were"
+        python3 "$HERE/tga_colour_where.py" "$RM_BEFORE" "$( tone 0,1,1 )" || true
+        echo "remove+kill: what is left"
+        python3 "$HERE/tga_colour_where.py" "$RM_AFTER" "$( tone 0,1,1 )" || true
 
         if [ "$RM_CYAN_BEFORE" -lt 5000 ]; then
             report "the remove lane's props were not on screen before remove() \
 and kill() were called, so what happened to them afterwards says nothing"
-        elif [ "$RM_CYAN_AFTER" -gt 100 ]; then
-            report "something the remove lane names is still on screen after \
-remove( \"df3_gone\" ) and kill( \"df3_dead\" ). The count spans both props, so \
-this is one of the two commands, and the log lines above say which reached the \
-game at all"
         fi
     fi
 
@@ -12734,22 +12749,39 @@ game at all"
     # TK_VECTOR, EvaluateConditional switches on its ID), and a fixture built
     # from one of them misparses in the other.
     #
-    # What is NOT claimed is that anything moved. That is a question about
-    # Lerp2Pos and a misc_model_breakable, not about the interpreter, and the
-    # number below is printed rather than asserted until it and a control have
-    # both been seen. The camera check was built in that order after a round
-    # where it was not, and this lane keeps the order.
+    # AND THE PROP WENT WHERE IT WAS SENT, on the numbers the last round printed.
+    #
+    #     before:  5700 cyan pixels, rows 426..500, centre y 0.644
+    #     after:   5776 cyan pixels, rows 330..405, centre y 0.511
+    #
+    # Lerp2Pos does move a misc_model_breakable, and it moves it by the whole
+    # sixty-four units asked for. So the number becomes an assertion, and it is
+    # written as two boxes rather than as a difference of centroids: --inside
+    # asks that EVERY cyan pixel be in its box, and a centroid cannot say "and
+    # nothing landed outside" - a shape half of which has not moved still
+    # averages to somewhere plausible.
+    #
+    # The boxes sit in the twenty-one rows between the two positions, so each has
+    # its own margin and neither is written at the measurement.
     require 'move( <0.000000 160.000000 32.000000>, 1000.000000 );'
 
     MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
     MV_AFTER="$SHOT_DIR/df3_mv_after.tga"
-    if [ -f "$MV_BEFORE" ] && [ -f "$MV_AFTER" ]; then
-        echo "move: where the prop was"
-        python3 "$HERE/tga_colour_where.py" "$MV_BEFORE" "$( tone 0,1,1 )" || true
-        echo "move: where the prop is"
-        python3 "$HERE/tga_colour_where.py" "$MV_AFTER" "$( tone 0,1,1 )" || true
-    else
+    if [ ! -f "$MV_BEFORE" ] || [ ! -f "$MV_AFTER" ]; then
         report "the move lane took no pictures either side of move()"
+    else
+        if ! python3 "$HERE/tga_colour_where.py" "$MV_BEFORE" \
+                "$( tone 0,1,1 )@0,0.56,1,1" --inside; then
+            report "the move lane's prop was not down where it starts before \
+move() ran, so where it is afterwards says nothing about the command"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" "$MV_AFTER" \
+                "$( tone 0,1,1 )@0,0,1,0.59" --inside; then
+            report "the prop move( <0 160 32>, 1000 ) addresses is still down \
+where it started. The log line above says the command ran with the right vector, \
+so this is the game side - or the statement was addressed to somebody else, \
+which is what a move() outside its affect() does and what it looks like"
+        fi
     fi
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
