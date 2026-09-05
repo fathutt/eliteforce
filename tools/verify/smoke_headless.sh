@@ -12371,17 +12371,35 @@ stopped there; if it is missing, the script never ran the command at all"
 
     require 'use( "df3_target" );'
 
-    # AND WHAT IT DID TO THE PROP, REPORTED for one round, on the pattern the
-    # camera check above was built by: the number and its control get measured
-    # before either becomes a floor. What is expected is that the cyan goes -
-    # misc_model_breakable's use function ends in misc_model_breakable_die - but
-    # "expected" is the word that made the set() check green on a broken build.
-    if [ -f "$USE_BEFORE" ] && [ -f "$USE_AFTER" ]; then
-        echo "use: cyan $( python3 "$HERE/tga_count_colour.py" "$USE_BEFORE" \
-            "$( tone 0,1,1 )" ) before, $( python3 "$HERE/tga_count_colour.py" \
-            "$USE_AFTER" "$( tone 0,1,1 )" ) after"
-    else
+    # AND THE PROP IS GONE, on the numbers the last round printed.
+    #
+    #     use worked:   5700 cyan pixels before, 0 after
+    #     use missed:   5700 before, 5776 after
+    #
+    # The second line is the control, and it is a better one than a build with
+    # the command deleted: the mutation aimed use() at a name no entity has, so
+    # the interpreter ran the command, the game looked the name up, GetByName
+    # returned -1, and nothing happened - which is exactly the failure this whole
+    # fixture exists to make visible, since it is the one that leaves no trace.
+    #
+    # So: the prop is there before, and gone after. Five thousand and a hundred
+    # rather than 5700 and 0, because a check should have room between what it
+    # expects and what it forbids - and the two cases are 5776 apart.
+    if [ ! -f "$USE_BEFORE" ] || [ ! -f "$USE_AFTER" ]; then
         report "the use lane took no pictures either side of use( \"df3_target\" )"
+    else
+        USE_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$USE_BEFORE" "$( tone 0,1,1 )" )
+        USE_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$USE_AFTER" "$( tone 0,1,1 )" )
+        echo "use: cyan ${USE_CYAN_BEFORE} before, ${USE_CYAN_AFTER} after"
+
+        if [ "$USE_CYAN_BEFORE" -lt 5000 ]; then
+            report "the use lane's prop was not on screen before use() was \
+called, so what happened to it afterwards says nothing"
+        elif [ "$USE_CYAN_AFTER" -gt 100 ]; then
+            report "use( \"df3_target\" ) was logged and the prop it names is \
+still there: the command reached the game and found nothing, which is what a \
+name that resolves to no entity looks like"
+        fi
     fi
 fi
 
