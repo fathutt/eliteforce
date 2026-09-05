@@ -13390,6 +13390,37 @@ what it looked like for two rounds"
     echo "wait-random: BEFORE ${WRAND_BEFORE} time(s), AFTER ${WRAND_AFTER} time(s), \
 ${WRAND_WAITS} wait line(s) in the whole run"
 
+    # MEASURED ON BOTH GAMES AND NOW ASSERTED. Academy rolled 996, Outcast 1108,
+    # one line each, both inside the 500 to 1500 the fixture asks for, both with
+    # their prints either side. The two games use different sentinels and both
+    # are internally consistent, which is what makes the merge dangerous rather
+    # than broken.
+    #
+    # THE COUNT IS IN THE RANGE, NOT OF THE LINES. Every other wait in this run
+    # is a fixed 2000 or 3000, so counting lines whose duration falls between
+    # 500 and 1500 counts exactly the rolls - one - and does it without knowing
+    # where in the log they sit.
+    #
+    # AND THAT IS WHAT THE FAILURE LOOKS LIKE. Get the sentinel wrong in a merge
+    # and the first check finds data that does not equal it, uses the sentinel
+    # itself as the duration, and the line reads wait( 16777216 ) or
+    # wait( 34000000 ) - outside the range, so the count goes to zero - and the
+    # second print never arrives, because a wait of nine hours does not end.
+    WRAND_ROLLS=$( grep -h -o -- 'wait( [0-9]* ); \[' "$RUN/run.log" \
+        | grep -o -- '[0-9]*' | awk '$1 >= 500 && $1 <= 1500' | wc -l )
+    echo "wait-random: ${WRAND_ROLLS} wait(s) with a duration inside 500..1500"
+
+    if [ "$WRAND_ROLLS" != "1" ] || [ "$WRAND_BEFORE" != "1" ] || [ "$WRAND_AFTER" != "1" ]; then
+        report "random() inside wait() did not roll once and once only: \
+$WRAND_ROLLS wait(s) landed in 500..1500, and the prints either side came \
+$WRAND_BEFORE and $WRAND_AFTER time(s), where all three should be one. NO roll \
+in range with the second print MISSING is the sentinel being wrong - the \
+duration is then the sentinel itself, which is nine hours, and the lines above \
+say which number it was. MORE than one roll means the wait restarted, which is \
+the member being re-randomised on every poll instead of once. And zero of \
+everything means g_ICARUSDebug is off and this is measuring nothing"
+    fi
+
     # AND WHAT THE PROP LOOKS LIKE AFTERWARDS, PRINTED - the box is next round's
     # and next round is not optional.
     #
