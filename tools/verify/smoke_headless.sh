@@ -513,7 +513,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # half is what makes the first readable.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_flush.ibi" \
         --wait 2000 \
-        --affect df3_target:TYPE_INSERT --wait 4000 \
+        --affect df3_target:TYPE_INSERT --wait 1000 \
         --print "!DF3 STILL QUEUED" --end-affect \
         --affect df3_target:TYPE_FLUSH --print "!DF3 AFTER FLUSH" \
         --end-affect >/dev/null
@@ -12885,18 +12885,44 @@ call. Check that this prop still has its health before reading this as a defect"
     # its own margin and neither is written at the measurement.
     require 'move( <0.000000 160.000000 32.000000>, 1000.000000 );'
 
-    # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses.
+    # flush() - ARC-13, 115 uses, AND THE CHECK IS NOT WRITTEN YET.
     #
-    # Two sentences, and only together do they say anything. The queued print is
-    # absent - but a script that died at the first statement would leave it
-    # absent too, and so would a map that never loaded. The print that did the
-    # flushing being present is what rules those out: the script got past the
-    # first affect, past the second, and executed a statement inside it.
+    # The gate said so. The mutation turned the second affect from FLUSH into
+    # INSERT - which is the whole difference, Flush() against Recall() - and the
+    # lane stayed green: with INSERT the queued print does not arrive EITHER. So
+    # the fixture does not discriminate, and an assertion on it would have been
+    # a check that cannot fail, shipped green, which is the one thing this bench
+    # is not allowed to contain.
     #
-    # This is the only claim in this lane about ORDER. Everything else here says
-    # a statement ran; this says one did NOT run because another one came first.
-    require 'print("!DF3 AFTER FLUSH")'
-    forbid 'print("!DF3 STILL QUEUED")'
+    # What is not yet known is which of two things is true, and they need
+    # different fixtures:
+    #
+    #   the queued statement never queues - the affect body runs at once, so
+    #     wait( N ) inside it may not leave anything pending for anyone to
+    #     discard; or
+    #   Recall() discards it as thoroughly as Flush() does, in which case the
+    #     two types cannot be told apart this way at all.
+    #
+    # The wait behind it is now 1000 rather than 4000, which does not weaken
+    # anything: both affects execute in the same tick, so the flush precedes the
+    # queued statement whatever its delay. It only makes "did it ever arrive"
+    # answerable inside the map's seven and a half seconds instead of resting on
+    # six of them.
+    #
+    # BOTH SENTENCES ARE PRINTED, NOT ASSERTED, for this round. The require would
+    # pass and the forbid would pass, and one of them would be passing for the
+    # wrong reason; printing says which without pretending either is proved. The
+    # same order the move() check was built in, after the round where it was not.
+    if grep -q 'print("!DF3 AFTER FLUSH")' "$RUN/run.log"; then
+        echo "flush: the flushing statement ran"
+    else
+        echo "flush: the flushing statement did NOT run - the script never got there"
+    fi
+    if grep -q 'print("!DF3 STILL QUEUED")' "$RUN/run.log"; then
+        echo "flush: the queued statement ALSO ran - so it was queued and not discarded"
+    else
+        echo "flush: the queued statement did not run - discarded, or never queued at all"
+    fi
 
     MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
     MV_AFTER="$SHOT_DIR/df3_mv_after.tga"
