@@ -12604,6 +12604,33 @@ stopped there; if it is missing, the script never ran the command at all"
 
     require 'use( "df3_target" );'
 
+    # AND WHERE THAT PROP IS, PRINTED FOR BOTH GAMES - ARC-17, an open question
+    # with a free measurement rather than a guess.
+    #
+    # The first run of this lane on Outcast came back green on every sentence,
+    # and with a different number: the same prop, in the same map, photographed
+    # by the same camera, is 5700 cyan pixels under Academy and 12882 under
+    # Outcast. The camera is not the difference - df3_seam reports 17550
+    # neighbouring pairs at the same coordinates with the same light range in
+    # both runs, so the framing is identical to the pixel.
+    #
+    # What has NOT been established is why, and three wrong guesses today say
+    # not to make a fourth. The span settles it in one line and costs nothing,
+    # because this frame is already taken and already read: a bigger span means
+    # the model is drawn larger (scale), the same span with more pixels inside
+    # it means coverage or alpha. Whichever it is, it is a difference between
+    # the two games in how one entity reaches the screen, and ARC-03 has to know
+    # about it before it merges them.
+    #
+    # Printed, not asserted. The thresholds below hold in both games as they
+    # stand - 5000 and 100 with 5700 and 12882 above the floor - but the margin
+    # is now uneven between the games, and that is written down rather than
+    # tuned blind.
+    if [ -f "$USE_BEFORE" ]; then
+        echo "use: where the prop is, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$USE_BEFORE" "$( tone 0,1,1 )" || true
+    fi
+
     # AND affect() HANDED ITS BODY TO SOMEBODY ELSE - ARC-13.
     #
     # Two halves, because affect has two ways to go wrong and they look nothing
