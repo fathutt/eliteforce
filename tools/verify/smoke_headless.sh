@@ -348,6 +348,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_affect >/dev/null
 
+    # ARC-13 step three: task() and do(), 1072 and 1083 uses, and between them
+    # the mechanism behind every "the scripted sequence just stopped".
+    #
+    # A task group is DECLARED and then does nothing. It sits until a do() asks
+    # for it by name, and if that name is wrong the sequencer says so and the
+    # body never runs - which from inside the game looks like a level where
+    # nothing was supposed to happen. This bench has caught the neighbouring case
+    # since the lane was written, a wait() on a group nobody declared; this is the
+    # other half of the same fault.
+    #
+    # The print is INSIDE the group, which is what makes the pair checkable with
+    # one assertion: it cannot be reached by declaring the group and it cannot be
+    # reached by running a group that has no body. Both commands have to work.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_task.ibi" \
+        --wait 2000 --task df3_group --print "!DF3 TASK RAN" --end-task \
+        --do df3_group >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_task.bsp" \
+        --script df3_task >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7206,6 +7225,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_affect"
         echo "wait 200"
         echo "wait 20"
+        # task() { print(...) } and do(). No pictures either, and for a better
+        # reason than the affect's: what is asserted is that the body ran LATER
+        # than the declaration, which no single frame can show.
+        echo "map df3_task"
+        echo "wait 200"
+        echo "wait 20"
         # use( "df3_target" ), photographed the same way and on the same clock.
         echo "map df3_use"
         echo "fixedtime 25"
@@ -12438,6 +12463,20 @@ stopped there; if it is missing, the script never ran the command at all"
     # this says the command ran with the channel and the file the script names,
     # in the order the interpreter passes them on, and it says nothing more.
     require 'sound("CHAN_AUTO", "sound/df3/df3_beep.wav");'
+
+    # AND A TASK GROUP WAS DECLARED, KEPT, AND RUN ON DEMAND - ARC-13 step three.
+    #
+    # One line proves both commands, which is why the print sits inside the group
+    # rather than after it. It cannot be reached by declaring the group - a task
+    # group runs nothing until it is asked - and it cannot be reached by a do()
+    # that names a group with no body. Only the pair working gets it into the log.
+    #
+    # And the pair failing is the fault this whole fixture is about. The
+    # sequencer's own words for it are "cannot find task group", which it says
+    # and then carries on; the lane already asserts the neighbouring case, a
+    # wait() on a group nobody declared, and this is the other half.
+    require 'print("!DF3 TASK RAN")'
+    forbid 'cannot find task group'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

@@ -109,7 +109,7 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_BLOCK_END",
+                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_BLOCK_END",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -153,6 +153,23 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "task":
+            # task( NAME ) { ... }: the same framing as affect - member 0 names
+            # the group, and CSequencer::ParseTask routes the statements that
+            # follow into a sequence of their own until an ID_BLOCK_END.
+            #
+            # The difference from affect is WHEN the body runs. affect hands its
+            # block to another entity and it goes at once; a task group is stored
+            # and does nothing until a do() asks for it by name. That gap is the
+            # whole reason these two commands are worth a fixture: a scripted
+            # sequence that quietly stops is a do() that found no group.
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_TASK"], [member(ids["TK_STRING"], data)])
+        elif kind == "end-task":
+            out += block(ids["ID_BLOCK_END"], [])
+        elif kind == "do":
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_DO"], [member(ids["TK_STRING"], data)])
         elif kind == "sound":
             # sound( CHANNEL, FILE ): two strings, in that order.
             #
@@ -264,6 +281,12 @@ def main(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
+        elif argv[i] in ("--task", "--do"):
+            statements.append((argv[i][2:], argv[i + 1]))
+            i += 2
+        elif argv[i] == "--end-task":
+            statements.append(("end-task", ""))
+            i += 1
         elif argv[i] == "--sound":
             statements.append(("sound", argv[i + 1]))
             i += 2
