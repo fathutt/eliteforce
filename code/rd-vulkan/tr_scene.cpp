@@ -697,6 +697,42 @@ to handle mirrors,
 void RE_RenderWorldEffects( void );
 void RE_RenderAutoMap( void );
 void RE_RenderScene( const refdef_t *fd ) {
+
+	// AND THE VIEW IT IS ALL SEEN THROUGH - r_debugEntities, once per distinct
+	// view. Same reasoning as the entity print beside it: the two games hand the
+	// renderer an IDENTICAL refEntity for the fixture prop - same model, zero
+	// modelScale, unit axes, same frame, same world origin - and still draw it
+	// half again as large in one of them. With the entity ruled out by its own
+	// print, the projection is what is left, and nothing here could say what it
+	// was either.
+	if ( r_debugEntities && r_debugEntities->integer && fd ) {
+		static uint32_t seenView[8];
+		static int      numSeenView = 0;
+
+		uint32_t key = (uint32_t)( fd->fov_x * 100.0f ) * 2654435761u;
+		key ^= (uint32_t)( fd->fov_y * 100.0f ) * 40503u;
+		key ^= (uint32_t)( fd->vieworg[0] * 10.0f ) * 40507u;
+		key ^= (uint32_t)( fd->vieworg[1] * 10.0f ) * 40597u;
+		key ^= (uint32_t)( fd->vieworg[2] * 10.0f ) * 374761393u;
+		key ^= (uint32_t)( fd->width * 8191 + fd->height );
+
+		qboolean isNew = qtrue;
+		for ( int i = 0; i < numSeenView; i++ ) {
+			if ( seenView[i] == key ) {
+				isNew = qfalse;
+				break;
+			}
+		}
+
+		if ( isNew && numSeenView < (int)ARRAY_LEN( seenView ) ) {
+			seenView[numSeenView++] = key;
+			CL_RefPrintf( PRINT_ALL,
+				"view: org %.1f %.1f %.1f fov %.2f x %.2f rect %d %d %d %d\n",
+				fd->vieworg[0], fd->vieworg[1], fd->vieworg[2],
+				fd->fov_x, fd->fov_y,
+				fd->x, fd->y, fd->width, fd->height );
+		}
+	}
 	// The whole front end for one view: what is in the scene, where it is, and
 	// which of it is worth drawing. See ../qcommon/df3_profile.h.
 	DF3_PROFILE_SCOPE( JP_SCENE );
