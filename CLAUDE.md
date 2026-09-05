@@ -196,8 +196,22 @@ not exist, which is worse than no report.
   safe. Jolt, RmlUi, lunasvg, plutovg are MIT; SDL3 is zlib; all compatible.
   Apache-2.0 is not, except Vulkan-Headers, which is `Apache-2.0 OR MIT`.
   HBAO+ is proprietary - not one line.
-- **DFX is compatible in both directions** - both trees are GPL v2 without "or
-  later". Code may move freely. See `claude/DFX-DF3-Reuse.md` §0.1.
+- **DF2 (DFX) is compatible in both directions** - both trees are GPL v2 without
+  "or later", so code may move freely. **The evidence is stated here rather than
+  linked**, because it used to be a path into the other project's document
+  namespace and that namespace is being renamed by its own sessions - the link
+  dangled once already and would have dangled again:
+
+  `LICENSE.txt` at the root of this tree is GNU GPL version 2, and our own files
+  carry "version 2 as published by the Free Software Foundation" with no "or
+  later"; DF2's decision C settled on exactly that wording, checked against the
+  tree on 22 August. Inherited id code (`tr_shadows.cpp` and anything else under
+  a Quake III header) is GPLv2 "or later", which is compatible in this direction
+  because "or later" permits distribution under v2.
+
+  **The lesson, and it is the reusable half:** a standing rule must not depend on
+  a path somebody else owns. If the evidence is one paragraph, put the paragraph
+  in the rule.
 
 ## No compatibility with retail saves, and none with existing mods
 
