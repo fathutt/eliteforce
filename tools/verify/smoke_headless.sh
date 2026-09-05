@@ -8145,6 +8145,25 @@ fi
 # like a script that never ran.
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 )
+fi
+
+# AND THE SAVE LANE NEEDS IT TOO, which cost a whole run to notice.
+#
+# The round trip on a scripted map came back "BEFORE printed 0 time(s), AFTER 0"
+# - a fourth outcome that was not among the three the fixture was written to
+# tell apart, and it is not a fact about the engine at all. print() is traced at
+# WL_DEBUG like every other statement, g_ICARUSDebug defaults to WL_ERROR, and
+# this lane had never needed the trace because it had never had a script.
+#
+# Worth keeping as written rather than folded into the line above: a count of
+# zero on BOTH sides means the instrument is not plugged in, and a count of zero
+# on one side means something happened. They are different readings and they
+# should not be reached by the same reasoning.
+if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
+    SET_STEP+=( +set g_ICARUSDebug 4 )
+fi
+
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
 
     # AND A KNOWN VALUE FOR get() TO FETCH - ARC-13 step four.
     #
