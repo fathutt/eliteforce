@@ -115,7 +115,7 @@ def read_ids(path=HEADER):
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
                    "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE", "TYPE_INSERT",
-                   "ID_RUN", "ID_PLAY",
+                   "ID_RUN", "ID_PLAY", "ID_ROTATE", "ID_TAG",
                    "TK_VECTOR",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
@@ -379,6 +379,36 @@ def build(ids, statements):
                           member(ids["TK_FLOAT"], struct.pack("<f", z)),
                           member(ids["TK_FLOAT"],
                                  struct.pack("<f", float(duration)))])
+        elif kind == "rotate":
+            # rotate( <X,Y,Z>, DURATION ) - the same shape as move() and NOT the
+            # same log line, which is the part worth pinning.
+            #
+            # CTaskManager::Rotate reads a vector and a float exactly the way
+            # Move does, so the members are identical: the TK_VECTOR marker
+            # written as both id and payload, three floats, then the duration.
+            # But the two print differently, and a fixture that asserted move's
+            # spelling here would be red for a reason that has nothing to do
+            # with rotation:
+            #
+            #     move( <%f %f %f>, %f );      spaces, and a float duration
+            #     rotate( <%f,%f,%f>, %d);     COMMAS, an INT duration, and no
+            #                                  space before the semicolon
+            #
+            # THERE IS ALSO A TAG FORM, and this does not write it. Rotate first
+            # asks Check( ID_TAG, ... ); if that member is there it reads a name
+            # and a lookup and asks the game for a tag's angles instead. Writing
+            # it needs an entity with a tag on it, which this bench's props do
+            # not have, so the form is named here rather than half-supported.
+            where, _, duration = value.partition(":")
+            x, y, z = [float(v) for v in where.split(",")]
+            out += block(ids["ID_ROTATE"],
+                         [member(ids["TK_VECTOR"],
+                                 struct.pack("<f", float(ids["TK_VECTOR"]))),
+                          member(ids["TK_FLOAT"], struct.pack("<f", x)),
+                          member(ids["TK_FLOAT"], struct.pack("<f", y)),
+                          member(ids["TK_FLOAT"], struct.pack("<f", z)),
+                          member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(duration)))])
         elif kind == "run":
             # run( NAME ): one string, and the only statement here that pulls in
             # ANOTHER compiled file.
@@ -507,6 +537,9 @@ def main(argv):
             i += 1
         elif argv[i] == "--sound":
             statements.append(("sound", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--rotate":
+            statements.append(("rotate", argv[i + 1]))
             i += 2
         elif argv[i] == "--play":
             statements.append(("play", argv[i + 1]))

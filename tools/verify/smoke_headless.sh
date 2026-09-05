@@ -539,6 +539,37 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_play >/dev/null
 
+    # ARC-13 step seven: rotate(), 25 uses, and the last command in this file
+    # with no check of any kind.
+    #
+    # It reads exactly what move() reads - the TK_VECTOR marker, three floats,
+    # a duration - and PRINTS SOMETHING ELSE. move says
+    # "move( <0.000000 160.000000 32.000000>, 1000.000000 );" and rotate says
+    # "rotate( <0.000000,90.000000,0.000000>, 1000);": commas instead of spaces,
+    # an int duration instead of a float, and no space before the semicolon. A
+    # fixture written from the neighbour would be red for a reason that has
+    # nothing to do with rotation, which is why the two spellings are written
+    # out in make_test_ibi.py beside the statement rather than remembered.
+    #
+    # NINETY DEGREES OF YAW, and the prop is a flat square facing the camera. At
+    # ninety it is edge-on, and edge-on is the wrong thing to ask for: zero cyan
+    # pixels is what a prop that has been REMOVED looks like too, and this bench
+    # has a fixture for that four maps up. Forty-five leaves a square that is
+    # narrower and still there - two failures apart instead of together.
+    #
+    # WHAT IS ASSERTED THIS ROUND is the log line only, and what the prop looks
+    # like afterwards is PRINTED. That is the same order play() went through,
+    # and play() is the reason it is not being skipped here: the number that
+    # looked wrong for two rounds looked wrong because it was read through a
+    # calibration taken mid-flight. The wait is long for the same reason - 600
+    # units is 7500 ms against a script that turns for one second after three.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_rotate.ibi" \
+        --wait 3000 --affect df3_target --rotate 0,45,0:1000 \
+        --end-affect >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_rotate.bsp" \
+        --prop models/df3/anim.md3:::df3_target \
+        --script df3_rotate >/dev/null
+
     # ARC-13: flush, 115 uses, and the only fixture here whose claim is about
     # ORDER rather than about a statement having run.
     #
@@ -7558,6 +7589,17 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_pl_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # rotate( <0,45,0>, 1000 ), photographed at rest for the reason written
+        # over play(): a picture taken while something is still moving measures
+        # the clock rather than the command.
+        echo "map df3_rotate"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_rt_before"
+        echo "wait 600"
+        echo "screenshot_tga df3_rt_after"
+        echo "fixedtime 0"
+        echo "wait 20"
         # flush, and this map needs TIME rather than pictures: the statement it
         # must discard sits behind a wait, so the run has to outlast that wait
         # or the absence proves only that nothing had happened yet.
@@ -13174,6 +13216,40 @@ what it looked like for two rounds"
         fi
         echo "play: where the prop rests, in $GAME_ID"
         python3 "$HERE/tga_colour_where.py" "$PL_AFTER" "$( tone 0,1,1 )" || true
+    fi
+
+    # AND rotate() CARRIED ITS VECTOR - ARC-13 step seven, 25 uses, and the last
+    # of the thirty-one commands to get a sentence of its own.
+    #
+    # The log line is the claim this round. It says the command ran, that three
+    # floats and a duration came out of the compiled file, and that they came
+    # out in the order the interpreter reads them - which is not a small claim
+    # here, because rotate reads a vector the same way move does and PRINTS it
+    # differently. Commas rather than spaces, an int duration rather than a
+    # float, and no space before the semicolon. Assert move's spelling here and
+    # the lane goes red on punctuation.
+    require 'rotate( <0.000000,45.000000,0.000000>, 1000);'
+
+    # AND WHAT THE PROP LOOKS LIKE AFTERWARDS, PRINTED - the box is next round's
+    # and next round is not optional.
+    #
+    # The prop is a flat square facing the camera, so a yaw narrows it without
+    # moving it: the columns should close in while the rows stay put. Forty-five
+    # degrees rather than ninety on purpose - ninety is edge-on, and edge-on
+    # looks exactly like the prop that remove() deletes four maps up.
+    #
+    # Printed rather than asserted because the last two commands that were
+    # asserted from arithmetic cost three rounds between them, and the number
+    # that settled it came from a picture of something at rest on BOTH games.
+    RT_BEFORE="$SHOT_DIR/df3_rt_before.tga"
+    RT_AFTER="$SHOT_DIR/df3_rt_after.tga"
+    if [ -f "$RT_BEFORE" ] && [ -f "$RT_AFTER" ]; then
+        echo "rotate: the prop before, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$RT_BEFORE" "$( tone 0,1,1 )" || true
+        echo "rotate: the prop after, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$RT_AFTER" "$( tone 0,1,1 )" || true
+    else
+        report "the rotate lane took no pictures either side of rotate()"
     fi
 
     # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses,
