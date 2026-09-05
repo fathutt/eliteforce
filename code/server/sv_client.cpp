@@ -486,6 +486,36 @@ static void SV_UserMove( client_t *cl, msg_t *msg ) {
 			}
 		}
 		eSavedGameJustLoaded = eNO;
+
+		// AND THE LOAD IS OVER, so a second one is allowed again.
+		//
+		// gbAlreadyDoingLoad exists to stop somebody stabbing the load key while
+		// a load is in progress. It was set by SV_LoadGame_f and cleared by
+		// nothing on this path: only by SG_Shutdown, which runs on an error drop,
+		// and by a read that failed. So the first load in a session worked and
+		// every load after it returned at the top of SV_LoadGame_f - through a
+		// Com_DPrintf, which is off unless developer is on, so it left no trace
+		// in the console at all.
+		//
+		// MEASURED BEFORE IT WAS FIXED, and it was found by a check rather than
+		// by reading: the bench's save lane counts how many times each map is
+		// served, and a second round trip in the same run showed the map served
+		// ONCE - the level never restarted, the script running on it simply
+		// carried on, and the lane could not tell a restored sequencer from one
+		// that had never been put away.
+		//
+		// Here rather than anywhere else because here is what the comment beside
+		// the setting asks for: "need to wait until client spawn". This is
+		// client spawn - SV_ClientEnterWorld has returned and the first usercmd
+		// of the new gamestate is being processed - and it is the same line at
+		// which the other load flag is put down.
+		//
+		// The declaration is in server.h and not repeated here on purpose. This
+		// tree has already paid once for a second extern of the same symbol: it
+		// was put in a header, and a mutation removed it and nothing changed,
+		// which is how a declaration that says nothing is found.
+		gbAlreadyDoingLoad = qfalse;
+
 		// the moves can be processed normaly
 	}
 

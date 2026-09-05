@@ -4297,7 +4297,7 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # for exactly that reason: which of the two happens is not known, and
     # guessing it into a check is how the last three fixtures went wrong.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_saved.ibi" \
-        --print "!DF3 SAVE BEFORE" --wait 6000 --print "!DF3 SAVE AFTER" >/dev/null
+        --print "!DF3 SAVE BEFORE" --wait 30000 --print "!DF3 SAVE AFTER" >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_saved.bsp" \
         --script df3_saved >/dev/null
 
@@ -4318,27 +4318,36 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
                   +load df3_save +wait $SETTLE +screenshot_tga df3_loaded
                   +exec df3_thumb.cfg +wait 40 )
 
-    # AND THE SAME ROUND TRIP AGAIN, on a map that has a script mid-sentence.
+    # AND THE SAME ROUND TRIP AGAIN, on a map that has a script mid-sentence -
+    # written the way the round trip above is written, and that is the whole
+    # correction.
     #
-    # The clock is fixed for this one because the save has to land INSIDE the
-    # script's wait rather than after it: forty wait-units is 500 ms at
-    # fixedtime 25 - a wait is two units a frame, so N units are N * 12.5 ms -
-    # against a script that waits six seconds. And 800 units is ten seconds,
-    # which is past the whole wait however the load chooses to resume it.
-    {
-        echo "fixedtime 25"
-        echo "wait 40"
-        echo "give health"
-        echo "wait 20"
-        echo "save df3_sav2"
-        echo "wait 80"
-        echo "load df3_sav2"
-        echo "wait 800"
-        echo "fixedtime 0"
-        echo "wait 20"
-    } > "$RUN/base/df3_saveicarus.cfg"
+    # THE FIRST DRAFT PUT IT IN A CONFIG AND THE LOAD NEVER HAPPENED. The
+    # game's own log counts how many times each map was served, and a load that
+    # restarts the level says so: df3_room appears TWICE, because the round trip
+    # above reloads it, and df3_saved appears ONCE. The console shows the save
+    # being written and then nothing at all - no second serve, no refusal, no
+    # complaint. The script simply kept running in the level that had never gone
+    # away, said its second line thirty seconds later, and the lane read one and
+    # one whether or not the serialiser wrote anything. That is why the mutation
+    # was green twice.
+    #
+    # So the steps go on the command line beside the ones that work, rather than
+    # into a config of their own. Nothing here is clever and that is the point:
+    # the mechanism is the one already proved in this lane, three lines further
+    # up.
+    #
+    # The clock is wall-clock again as a result, and the numbers are chosen so
+    # that it does not matter. The script waits thirty seconds; the map takes
+    # about thirteen to become ready, so the save lands well inside the wait on
+    # anything slower or faster than this machine. A wait burns two units a
+    # frame, so 2000 units is a thousand frames - about thirty-three seconds at
+    # the thirty frames a second this bench asks for, and longer on a slower
+    # machine, which is the safe direction.
     INMAP_STEP+=( +map df3_saved +wait $SETTLE
-                  +exec df3_saveicarus.cfg )
+                  +give health +wait 20
+                  +save df3_sav2 +wait 120
+                  +load df3_sav2 +wait 1400 )
 else
     # Then turn around. This is not padding: for as long as this step existed it
     # only ever looked along +Y, and +Y is the one face out of six where the sky
@@ -17306,12 +17315,64 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     #   BEFORE 1, AFTER 0   the pending statement was lost. That is a defect,
     #                       and it is the one this lane is for
     #
-    # Printed rather than asserted because which of the three happens is not
-    # known, and the last three fixtures in this file each cost a round by
-    # asserting a number before it had been seen.
+    # MEASURED ON BOTH GAMES AND NOW ASSERTED: TWO and one, and the two is not a
+    # fault. A load does both things at once.
+    #
+    #   23:26:22  BEFORE [1100]   the map spawns, its script starts
+    #   23:26:43  BEFORE [1100]   the load re-spawns the map, the script starts
+    #                             again on a clock that starts again
+    #   23:26:59  AFTER [31150]   the RESTORED statement fires
+    #
+    # The third line is the one that matters and the clocks prove whose it is.
+    # Thirty thousand milliseconds of sequencer time separate it from a first
+    # line that was printed SIXTEEN seconds of wall time earlier - so it cannot
+    # belong to the script that had just restarted, which would need thirty. It
+    # belongs to the task that was saved thirteen and a half seconds into its
+    # wait and came back owing the remaining sixteen and a half.
+    #
+    # THE WINDOW IS THE DISCRIMINATOR AND IT IS CHOSEN, NOT INHERITED. The wait
+    # after the load is 1400 units - about twenty-three seconds - which is
+    # longer than the sixteen and a half a restored task needs and shorter than
+    # the thirty a re-run needs. Under the mutation that stops the pending tasks
+    # being written, the second line does not arrive at all inside it, and that
+    # is what makes this a check.
+    #
+    # WHAT IS FRAGILE ABOUT IT, said plainly rather than discovered later: the
+    # sixteen and a half is thirty minus however long the map takes to become
+    # ready, and that is the settle step. A machine that settles much faster
+    # leaves a restored task owing more than twenty-three seconds and this goes
+    # red for a reason that is not a defect. The number to change then is the
+    # window, and the note above says what it has to sit between.
+    #
+    # It took four runs to get here and the first three each looked like an
+    # answer: zero and zero was the trace being off, one and one was the save
+    # landing after the script had finished, and one and one again was a load
+    # that never happened - which turned out to be a real defect in the engine
+    # and is fixed in this same commit.
     SAVED_BEFORE=$( grep -c -- 'print("!DF3 SAVE BEFORE")' "$RUN/run.log" || true )
     SAVED_AFTER=$(  grep -c -- 'print("!DF3 SAVE AFTER")'  "$RUN/run.log" || true )
     echo "saved script: BEFORE printed ${SAVED_BEFORE} time(s), AFTER ${SAVED_AFTER} time(s)"
+
+    # AND THE TIMES THE INTERPRETER PUT ON THEM, printed because the counts
+    # alone hid the fault that made this check unfalsifiable once already. Every
+    # traced statement carries the sequencer's own timestamp in brackets, so
+    # these two numbers say WHERE IN THE WAIT the round trip happened - and a
+    # second line whose timestamp is only six seconds after the first is a wait
+    # that ran out before the save was ever taken.
+    grep -h -e 'SAVE BEFORE' -e 'SAVE AFTER' "$RUN/run.log" | sed 's/^/  /' || true
+
+    if [ "$SAVED_BEFORE" != "2" ] || [ "$SAVED_AFTER" != "1" ]; then
+        report "the script that was mid-sentence when the game was saved did not \
+come back the way it went in: the first line was printed $SAVED_BEFORE time(s) \
+and the second $SAVED_AFTER, where they should be twice and once. A MISSING \
+second means the queued statement, its timer or its block did not survive \
+CTaskManager::Save and Load - which is the fault this lane exists for, and the \
+543 lines of Load and Save that differ between the two interpreter trees are \
+the reason it matters. ONE first means the load did not re-spawn the map at all, \
+which is what a swallowed load looks like and what gbAlreadyDoingLoad used to \
+cause. ZERO of both means g_ICARUSDebug is off and this lane is measuring \
+nothing"
+    fi
 
     SAVE="$RUN/home/$HOME_DATA_NAME/saves/df3_save.sav"
     if [ ! -s "$SAVE" ]; then
