@@ -518,7 +518,24 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 		G_UseTargets(self, attacker);
 	}
 
-	if(inflictor->client)
+	// inflictor IS NULL when a SCRIPT did the killing, and that is not an
+	// exotic case: CQuake3GameInterface::Kill - the game side of ICARUS's
+	// kill() - calls GEntity_DieFunc( victim, NULL, NULL, ... ), because
+	// nothing hit the thing and there is nothing honest to pass. Every die
+	// function in this game was written against G_Damage's contract, where
+	// the inflictor is always real, and this is the one place in either tree
+	// that dereferences it without asking.
+	//
+	// Measured, not deduced: a fixture map whose script says kill("df3_dead")
+	// on a misc_model_breakable segfaults the engine, and the stack is
+	// misc_model_breakable_die <- CQuake3GameInterface::Kill <-
+	// CTaskManager::Kill <- CTaskManager::Go. Retail scripts call kill() a
+	// thousand times over; they simply rarely aim it at a breakable model.
+	//
+	// The else branch below is already the right answer for this case: with
+	// no inflictor there is no direction to be thrown from, so the chunks go
+	// up. Nothing else changes.
+	if ( inflictor && inflictor->client )
 	{
 		VectorSubtract( self->currentOrigin, inflictor->currentOrigin, dir );
 		VectorNormalize( dir );
