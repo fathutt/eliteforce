@@ -109,7 +109,8 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_USE", "ID_EOF", "TYPE_ENABLE"):
+                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_BLOCK_END",
+                   "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
                              % (needed, path))
@@ -152,6 +153,27 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "affect":
+            # affect( NAME, FLUSH ) {  ... }
+            #
+            # Two members and then a BLOCK of its own: the statements that follow
+            # belong to the affected entity, and CSequencer::Route reads them out
+            # of the stream until it meets an ID_BLOCK_END with the AFFECT flag
+            # set. So this is the first statement here that FRAMES others, and
+            # --end-affect writes the frame's other half.
+            #
+            # The type is TYPE_FLUSH, which is what a compiler emits for the
+            # plain form. JA's ParseAffect does not read it back - it takes the
+            # name from member 0 and goes - but a fixture that wrote only the
+            # name would be a shape no compiler produces, and the point of a
+            # fixture is to be the shape the engine really meets.
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_AFFECT"],
+                         [member(ids["TK_STRING"], data),
+                          member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(ids["TYPE_FLUSH"])))])
+        elif kind == "end-affect":
+            out += block(ids["ID_BLOCK_END"], [])
         elif kind == "use":
             # use( NAME ): one string, the targetname of the thing to poke.
             # CQuake3GameInterface::GetByName upper-cases what it is given and
@@ -228,6 +250,12 @@ def main(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
+        elif argv[i] == "--affect":
+            statements.append(("affect", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--end-affect":
+            statements.append(("end-affect", ""))
+            i += 1
         elif argv[i] == "--camera-enable":
             # No operand: the type IS the command here.
             statements.append(("camera-enable", ""))

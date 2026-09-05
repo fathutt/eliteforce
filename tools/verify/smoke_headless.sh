@@ -308,6 +308,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_use >/dev/null
 
+    # ARC-13: affect(), 1733 uses in the retail scripts, and the first statement
+    # this bench has written that FRAMES others.
+    #
+    # affect( NAME, FLUSH ) { ... } hands the statements inside it to another
+    # entity's sequencer, and CSequencer::Route reads them out of the stream
+    # until it meets an ID_BLOCK_END. So the fixture writes a frame, and the
+    # print inside it runs as the PROP rather than as the map.
+    #
+    # What makes it checkable is the failure mode. When the name does not
+    # resolve, ParseAffect fast-forwards the whole block into a sequence it then
+    # destroys - so the body does not run - and says "invalid affect() target".
+    # Both halves are asserted: the body ran, and that warning is absent.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_affect.ibi" \
+        --wait 3000 --affect df3_target --print "!DF3 AFFECT RAN" \
+        --end-affect >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_affect.bsp" \
+        --prop models/df3/anim.md3:::df3_target \
+        --script df3_affect >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7161,6 +7180,11 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_cam_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # affect( "df3_target" ) { print(...) }. No pictures: what is asserted is
+        # WHOSE sequencer ran the statement, and that is a question for the log.
+        echo "map df3_affect"
+        echo "wait 200"
+        echo "wait 20"
         # use( "df3_target" ), photographed the same way and on the same clock.
         echo "map df3_use"
         echo "fixedtime 25"
@@ -12370,6 +12394,22 @@ stopped there; if it is missing, the script never ran the command at all"
     USE_AFTER="$SHOT_DIR/df3_use_after.tga"
 
     require 'use( "df3_target" );'
+
+    # AND affect() HANDED ITS BODY TO SOMEBODY ELSE - ARC-13.
+    #
+    # Two halves, because affect has two ways to go wrong and they look nothing
+    # alike. The statement inside the frame ran at all - that is the print, and
+    # it can only have been reached through the frame, since nothing else in that
+    # script prints. And the target resolved - that is the absent warning, which
+    # is what ParseAffect says before fast-forwarding the whole block into a
+    # sequence it destroys.
+    #
+    # The second half is the one that matters. A name that stops resolving takes
+    # the BODY with it, silently as far as the screen is concerned, and a lane
+    # that only looked for the print would call that a pass on a build where the
+    # affect had been aimed at nothing.
+    require 'print("!DF3 AFFECT RAN")'
+    forbid 'invalid affect() target'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #
