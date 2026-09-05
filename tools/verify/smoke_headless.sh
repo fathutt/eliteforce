@@ -13243,13 +13243,53 @@ what it looked like for two rounds"
     # that settled it came from a picture of something at rest on BOTH games.
     RT_BEFORE="$SHOT_DIR/df3_rt_before.tga"
     RT_AFTER="$SHOT_DIR/df3_rt_after.tga"
-    if [ -f "$RT_BEFORE" ] && [ -f "$RT_AFTER" ]; then
+    if [ ! -f "$RT_BEFORE" ] || [ ! -f "$RT_AFTER" ]; then
+        report "the rotate lane took no pictures either side of rotate()"
+    else
         echo "rotate: the prop before, in $GAME_ID"
         python3 "$HERE/tga_colour_where.py" "$RT_BEFORE" "$( tone 0,1,1 )" || true
         echo "rotate: the prop after, in $GAME_ID"
         python3 "$HERE/tga_colour_where.py" "$RT_AFTER" "$( tone 0,1,1 )" || true
-    else
-        report "the rotate lane took no pictures either side of rotate()"
+
+        # AND THE TWO QUESTIONS THE LINE ABOVE CANNOT TELL APART.
+        #
+        # The first round printed "rgb(0, 232, 232) absent" after the turn, on
+        # BOTH games, where forty-five degrees of yaw should have left a narrower
+        # square in the same rows. Two different things look exactly like that
+        # and tga_colour_where cannot separate them, because it is asked for one
+        # exact colour:
+        #
+        #   the prop is not drawn      - the turn went further than asked, or a
+        #                                one-sided face turned away
+        #   the prop is drawn OTHER    - the shade depends on the face's normal,
+        #                                and the normal is what just moved
+        #
+        # The second would mean the exact-colour tool is unfit for rotations in
+        # general rather than unfit for this fixture, which is worth knowing
+        # before another check is built on it.
+        #
+        # So: the dominant colour in the box the prop occupied answers the
+        # second, and the count of changed pixels answers the first. If the prop
+        # vanished, the change is about its own area - 5700 in Academy, 12882 in
+        # Outcast - and centred on it. If it only changed shade, the dominant
+        # colour in that box is not the room's.
+        #
+        # The boxes are per game because the cameras are: ARC-17, cg_thirdPerson
+        # defaults to 1 in Academy and 0 in Outcast, so the same prop covers
+        # 545..620 x 426..500 in one and 497..610 x 404..516 in the other. A box
+        # wide enough for both would be mostly room, and the room would win the
+        # vote before the question was asked.
+        if [ "$GAME_ID" = "jo" ]; then
+            RT_BOX=0.386,0.560,0.478,0.718
+        else
+            RT_BOX=0.424,0.590,0.486,0.696
+        fi
+        echo "rotate: dominant colour in the prop's box, before, in $GAME_ID"
+        python3 "$HERE/tga_dominant.py" "$RT_BEFORE" --box "$RT_BOX" || true
+        echo "rotate: dominant colour in the prop's box, after, in $GAME_ID"
+        python3 "$HERE/tga_dominant.py" "$RT_AFTER" --box "$RT_BOX" || true
+        echo "rotate: how much of the frame changed, in $GAME_ID"
+        python3 "$HERE/tga_diff_where.py" "$RT_BEFORE" "$RT_AFTER" 0,0,1,1 1 || true
     fi
 
     # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses,
