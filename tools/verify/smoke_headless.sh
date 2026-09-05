@@ -12436,9 +12436,10 @@ stopped there; if it is missing, the script never ran the command at all"
             report "the use lane's prop was not on screen before use() was \
 called, so what happened to it afterwards says nothing"
         elif [ "$USE_CYAN_AFTER" -gt 100 ]; then
-            report "use( \"df3_target\" ) was logged and the prop it names is \
-still there: the command reached the game and found nothing, which is what a \
-name that resolves to no entity looks like"
+            report "the prop use( \"df3_target\" ) names is still there \
+afterwards. If the log line above is present too, the command reached the game \
+and the game found nothing under that name; if it is missing, the script never \
+ran the command at all"
         fi
     fi
 fi
