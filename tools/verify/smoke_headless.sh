@@ -7432,10 +7432,36 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_lost"
         echo "wait 120"
         echo "wait 20"
+        # WHAT "wait N" COSTS, AND IT IS NOT WHAT EVERY COMMENT HERE SAID.
+        #
+        # This is written once, here, because four fixtures below depend on it
+        # and all four were reasoning from the wrong number.
+        #
+        # fixedtime 25 does hand every frame twenty-five milliseconds of game
+        # time whatever it cost to draw - that part was right. But "wait N" does
+        # not last N frames. The counter is decremented in Cbuf_Execute, and
+        # Com_Frame calls Cbuf_Execute TWICE: once at the top and once in the
+        # client section. So a wait burns two units per frame and lasts N/2 of
+        # them - N * 12.5 ms, not N * 25.
+        #
+        # MEASURED, not deduced. A probe inside G_Roff printed level.time on
+        # every applied frame of the play fixture's motion file: it starts at
+        # 4200 and ends at 6100, one frame every hundred milliseconds exactly.
+        # The picture taken 240 wait-units after the first one caught the prop
+        # between frames eight and nine - level.time about 5050. The first shot
+        # is 40 wait-units in, at about 2050, and 240 units at 12.5 ms is 3000.
+        # 2050 + 3000 = 5050. The halved clock lands on the measured value and
+        # the unhalved one is two thousand milliseconds out.
+        #
+        # Nothing below is tuned to hide this. The waits that needed to be
+        # longer are longer, and the comments that stated a figure now state the
+        # figure that is delivered.
+        #
         # camera( ENABLE ), photographed either side of the moment it fires.
-        # fixedtime 25 makes forty frames a thousand milliseconds and two hundred
-        # of them five thousand, whatever the machine is doing, so the script's
-        # three-second wait falls between the two shots on any bench.
+        # Forty wait-units is 500 ms and two hundred is 2500, so the script's
+        # three-second wait falls between the two shots - which is what the
+        # before picture, empty of the camera's change, has been saying all
+        # along.
         echo "map df3_camera"
         echo "fixedtime 25"
         echo "wait 40"
@@ -7486,37 +7512,65 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_kl_after"
         echo "fixedtime 0"
         echo "wait 20"
-        # move( <0 160 32>, 1000 ), photographed the same way. Both pictures are
-        # asserted - see the note over the fixture and the two boxes further down.
+        # move( <0 160 32>, 1000 ), photographed the same way - and its wait is
+        # raised for the same reason play()'s was.
+        #
+        # 200 units is 2500 ms after the first picture, against a script that
+        # waits three seconds before it moves at all. So the old picture was
+        # taken DURING the move, and the box below it passed on a prop that had
+        # not arrived. It passed because the box is loose, not because the move
+        # had finished, and that is a different sentence from the one the note
+        # over the fixture claims.
+        #
+        # 600 units is 7500 ms: the move is over, the prop is where it was sent,
+        # and the number under the box stops being a reading of the clock. The
+        # box itself is rewritten on the measured resting place next round, with
+        # both games measured rather than one game calculated.
         echo "map df3_move"
         echo "fixedtime 25"
         echo "wait 40"
         echo "screenshot_tga df3_mv_before"
-        echo "wait 200"
+        echo "wait 600"
         echo "screenshot_tga df3_mv_after"
         echo "fixedtime 0"
         echo "wait 20"
-        # play( "PLAY_ROFF", "df3_up" ), and this one needs a LONGER wait than
-        # its neighbours: the roff is twenty frames at a hard-coded hundred
-        # milliseconds, so the travel takes two seconds after the script's own
-        # three-second wait. 240 frames of fixedtime 25 is six seconds, which
-        # clears both with room and does not depend on the machine.
+        # play( "PLAY_ROFF", "df3_up" ), and this is the fixture that found the
+        # halved clock, by being the first one here whose picture resolves TIME
+        # rather than a settled state.
+        #
+        # The motion file is twenty frames at a hard-coded hundred milliseconds,
+        # started after the script's three-second wait: measured by the probe,
+        # it runs from level.time 4200 to 6100. At 240 wait-units the picture
+        # landed at about 5050 and caught the prop a third of the way from the
+        # end - which read, through a calibration borrowed from move(), as a
+        # travel that made no sense at all.
+        #
+        # 900 units is 5625 ms after the first picture, so the prop is at REST
+        # when it is photographed. That is the only position worth asserting:
+        # every other one is a reading of the clock.
         echo "map df3_play"
         echo "fixedtime 25"
         echo "wait 40"
         echo "screenshot_tga df3_pl_before"
-        echo "wait 240"
+        echo "wait 900"
         echo "screenshot_tga df3_pl_after"
         echo "fixedtime 0"
         echo "wait 20"
         # flush, and this map needs TIME rather than pictures: the statement it
-        # must discard sits behind a four-second wait, so the run has to outlast
-        # that wait or the absence proves only that nothing had happened yet.
-        # fixedtime 25 makes 300 frames exactly 7500 ms against the 2000 + 4000
-        # the script spends, on any machine.
+        # must discard sits behind a wait, so the run has to outlast that wait
+        # or the absence proves only that nothing had happened yet.
+        #
+        # THIS NOTE WAS WRONG TWICE AND THE LANE WAS RIGHT BY LUCK. It said the
+        # script spends 2000 + 4000; the fixture was changed to 2000 + 1000 and
+        # the note was not. And it said 300 frames is 7500 ms, when 300 wait
+        # units are 150 frames and 3750 ms. Both errors pointed the same way -
+        # they made the margin look four times bigger than it was - and the
+        # lane passed anyway, on 3750 against 3000. Seven hundred and fifty
+        # milliseconds is a thinner margin than anybody here thought they had,
+        # so the wait is doubled: 600 units, 7500 ms, against the same 3000.
         echo "map df3_flush"
         echo "fixedtime 25"
-        echo "wait 300"
+        echo "wait 600"
         echo "fixedtime 0"
         echo "wait 20"
         # run(), which needs no pictures and no clock: the called script either
@@ -12956,10 +13010,24 @@ call. Check that this prop still has its health before reading this as a defect"
     # TK_VECTOR, EvaluateConditional switches on its ID), and a fixture built
     # from one of them misparses in the other.
     #
-    # AND THE PROP WENT WHERE IT WAS SENT, on the numbers the last round printed.
+    # AND THE PROP WENT WHERE IT WAS SENT - the claim is right, the numbers
+    # under it were taken DURING the move, and the box is being rewritten.
     #
     #     before:  5700 cyan pixels, rows 426..500, centre y 0.644
-    #     after:   5776 cyan pixels, rows 330..405, centre y 0.511
+    #     after:   5776 cyan pixels, rows 330..405, centre y 0.511   <- mid-move
+    #
+    # Those were read at 200 wait-units, which is 2500 ms after the first
+    # picture against a script that waits three seconds before moving at all.
+    # The prop was still travelling. The box passed anyway because it is loose,
+    # and a box that passes on an unfinished move is not saying what the
+    # sentence beside it says.
+    #
+    # The wait is 600 now, so the picture is of a prop at rest, and the resting
+    # place is PRINTED below on both games this round and becomes the box next
+    # round. Until then this box stays exactly as it was: it has been seen red,
+    # by the mutation described over the fixture, and a check that works for a
+    # weaker reason than advertised is still better than no check while its
+    # replacement is being measured.
     #
     # Lerp2Pos does move a misc_model_breakable, and it moves it by the whole
     # sixty-four units asked for. So the number becomes an assertion, and it is
@@ -12996,6 +13064,19 @@ where it started. The log line above says the command ran with the right vector,
 so this is the game side - or the statement was addressed to somebody else, \
 which is what a move() outside its affect() does and what it looks like"
         fi
+    fi
+
+    # AND WHERE IT COMES TO REST, PRINTED ON BOTH GAMES - the replacement box's
+    # only honest source.
+    #
+    # The reason this is measured rather than calculated is written out in the
+    # play() note: a calibration of rows per unit taken from a mid-flight
+    # picture is wrong by whatever fraction of the motion had happened, and one
+    # was, and it turned a perfectly correct motion file into a mystery for two
+    # rounds.
+    if [ -f "$MV_AFTER" ]; then
+        echo "move: where the prop rests, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$MV_AFTER" "$( tone 0,1,1 )" || true
     fi
 
     # AND play() NAMED A MOTION FILE AND THE LOADER FOUND IT - ARC-13, 109 uses.
