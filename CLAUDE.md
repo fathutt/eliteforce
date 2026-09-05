@@ -5,6 +5,27 @@ more than once, and only the ones where being told afterwards is too late.
 Everything with room to breathe lives in the working documents in the
 claude.ai project; this is the part that has to be in front of the eye.
 
+## THE ALARM. Every stretch ends with one, ten minutes out
+
+**The last action of every stretch is a ten-minute wake-up.** Not the last
+useful action - the last action, after the push, after the backlog row, after
+the summary. Nothing else goes between it and the end of the turn.
+
+It is first in this file because forgetting it is the one mistake that erases
+the others. This sandbox is reclaimed when it goes quiet: the working tree, the
+scripts written this session and anything not yet delivered to his machine go
+with it. A gate running on the rig keeps running and nobody comes back to read
+it. The alarm is what brings the session back to its own work.
+
+Write the wake-up so that a session with no memory can act on it: which log to
+read, what the run was supposed to prove, what to do if it proved it, and what
+to do if it did not. "Check the run" is not a wake-up; it is a note to somebody
+who already knows what the run was.
+
+Ten minutes whatever the run's length. A gate takes forty; the wake-up still
+goes at ten, and the next one after it, because the point is that the session
+stays alive and attended, not that the alarm lands on the finish line.
+
 ## The two machines
 
 There are two, and they are not interchangeable.

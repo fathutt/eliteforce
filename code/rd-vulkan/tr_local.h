@@ -2395,6 +2395,7 @@ extern	cvar_t	*r_vertexLight;			// vertex lighting mode for better performance
 extern	cvar_t	*r_uiFullScreen;		// ui is running fullscreen
 
 extern	cvar_t	*r_showtris;			// enables wireframe rendering of the world
+extern	cvar_t	*r_debugEntities;		// print what the game hands the renderer, once per shape
 extern	cvar_t	*r_showsky;				// forces sky in front of all surfaces
 extern	cvar_t	*r_dissolveType;		// -1 for the game's random pick, else a Dissolve_e
 extern	cvar_t	*r_dissolveFreeze;		// -1 runs the wipe, 0..100 holds it there

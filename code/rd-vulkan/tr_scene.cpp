@@ -273,6 +273,67 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 	backEndData->entities[r_numentities].e = *ent;
 	backEndData->entities[r_numentities].lightingCalculated = qfalse;
 
+	// WHAT THE GAME HANDED US, once per distinct shape - r_debugEntities.
+	//
+	// Written for ARC-17, which is the kind of question this renderer could not
+	// answer at all: the same model, in the same generated map, from the same
+	// camera, is drawn half again as large in one game as in the other. The
+	// renderer is shared and was ruled out by measurement - the same .md3 shown
+	// through testmodel covers exactly 33306 pixels in both - so the difference
+	// has to be in what arrives here, and nothing here could say what that was.
+	//
+	// Three passes of reading the two game trees found nothing that multiplies
+	// by 1.5, which is the point: a difference that reading cannot find is a
+	// difference to print, not to think harder about.
+	//
+	// ONCE PER DISTINCT SHAPE, and that is what makes it usable rather than a
+	// flood. This runs for every entity of every frame; a line each would be
+	// thousands a second and would push the interesting one out of any log. So
+	// the model, the scale, the axis lengths and the frame are folded into one
+	// key, and a key that has been printed is not printed again. Thirty-two of
+	// them is more distinct shapes than any fixture here has, and when it fills
+	// it simply stops - a diagnostic that starts dropping lines is better than
+	// one that starts costing frames.
+	if ( r_debugEntities && r_debugEntities->integer && ent->reType == RT_MODEL ) {
+		static uint32_t seen[32];
+		static int      numSeen = 0;
+
+		const float sx = VectorLength( ent->axis[0] );
+		const float sy = VectorLength( ent->axis[1] );
+		const float sz = VectorLength( ent->axis[2] );
+
+		// The key is deliberately coarse: axis lengths to a hundredth, so that
+		// floating point noise in an angle does not read as a new shape, and the
+		// scale vector to the same, so 1.0 and 0.999999 are one line and not two.
+		uint32_t key = (uint32_t)ent->hModel * 2654435761u;
+		key ^= (uint32_t)( sx * 100.0f ) * 40503u;
+		key ^= (uint32_t)( sy * 100.0f ) * 40507u;
+		key ^= (uint32_t)( sz * 100.0f ) * 40597u;
+		key ^= (uint32_t)( ent->modelScale[0] * 100.0f ) * 2246822519u;
+		key ^= (uint32_t)ent->frame * 374761393u;
+
+		qboolean isNew = qtrue;
+		for ( int i = 0; i < numSeen; i++ ) {
+			if ( seen[i] == key ) {
+				isNew = qfalse;
+				break;
+			}
+		}
+
+		if ( isNew && numSeen < (int)ARRAY_LEN( seen ) ) {
+			seen[numSeen++] = key;
+			CL_RefPrintf( PRINT_ALL,
+				"entity: %s scale %.3f %.3f %.3f axis %.3f %.3f %.3f "
+				"frame %d oldframe %d backlerp %.2f nonNormalized %d origin %.1f %.1f %.1f\n",
+				R_GetModelByHandle( ent->hModel ) ? R_GetModelByHandle( ent->hModel )->name : "",
+				ent->modelScale[0], ent->modelScale[1], ent->modelScale[2],
+				sx, sy, sz,
+				ent->frame, ent->oldframe, ent->backlerp,
+				ent->nonNormalizedAxes,
+				ent->origin[0], ent->origin[1], ent->origin[2] );
+		}
+	}
+
 	if (ent->ghoul2)
 	{
 		CGhoul2Info_v	&ghoul2 = *((CGhoul2Info_v *)ent->ghoul2);

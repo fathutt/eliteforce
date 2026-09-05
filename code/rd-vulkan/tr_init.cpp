@@ -124,6 +124,7 @@ cvar_t	*r_singleShader;
 cvar_t	*r_colorMipLevels;
 cvar_t	*r_picmip;
 cvar_t	*r_showtris;
+cvar_t	*r_debugEntities;
 cvar_t	*r_neatsky;
 cvar_t	*r_printShaders;
 cvar_t	*r_debugStyle;
@@ -1643,6 +1644,7 @@ void R_Register( void )
 		{ &r_verbose, "r_verbose", "0", CVAR_CHEAT, "print what the renderer is doing as it loads and draws" },
 		{ &r_debugSurface, "r_debugSurface", "0", CVAR_CHEAT, "draw the collision hull of the surface under the crosshair" },
 		{ &r_showtris, "r_showtris", "0", CVAR_NONE, "draw the wireframe over the scene" },
+		{ &r_debugEntities, "r_debugEntities", "0", CVAR_NONE, "print what the game hands the renderer for each model, once per distinct shape" },
 		{ &r_showsky, "r_showsky", "0", CVAR_CHEAT, "draw the sky in front of everything instead of behind it, which is how you see where it actually is" },
 		// Which screen wipe to use, or -1 for the random pick the game makes. It
 		// exists because a wipe chosen at random is a wipe nobody can take a picture
