@@ -363,7 +363,8 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # reached by running a group that has no body. Both commands have to work.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_task.ibi" \
         --wait 2000 --task df3_group --print "!DF3 TASK RAN" --end-task \
-        --do df3_group --signal df3_sig --waitsignal df3_sig \
+        --do df3_group --declare TK_FLOAT:df3_var \
+        --signal df3_sig --waitsignal df3_sig \
         --print "!DF3 SIGNAL RAN" >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_task.bsp" \
         --script df3_task >/dev/null
@@ -12502,6 +12503,21 @@ stopped there; if it is missing, the script never ran the command at all"
     # script never runs. There is nothing in the log to require and nothing on
     # the screen to count - only the statement downstream of it, present or not.
     require 'print("!DF3 SIGNAL RAN")'
+
+    # AND declare() RAN, WHICH IS ALL THAT CAN BE SAID ABOUT IT HERE - ARC-13.
+    #
+    # 60 uses, the rarest of the task family, and the log is where it ends for
+    # now. A declared variable does nothing on its own: what would make it
+    # observable is set() writing to it and get() reading it back, and get() is
+    # an EXPRESSION - it lives as a member inside another block rather than as a
+    # statement - which this fixture writer cannot yet produce.
+    #
+    # The type is worth the fixture on its own, though. declare() carries a TOKEN
+    # id where every other typed command in this file carries a TYPE_ constant:
+    # CQuake3GameInterface::DeclareVariable switches on TK_FLOAT and TK_STRING.
+    # Getting that wrong declares a variable of a type nothing uses, and the log
+    # line still reads correctly - so the fixture pins which enum it came from.
+    require 'declare( 6, "df3_var" );'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

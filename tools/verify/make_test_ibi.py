@@ -109,7 +109,7 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_BLOCK_END",
+                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_BLOCK_END",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -153,6 +153,21 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "declare":
+            # declare( TYPE, NAME ): a float naming the type, then the name.
+            #
+            # The type is a TOKEN id rather than one of the TYPE_ constants -
+            # CQuake3GameInterface::DeclareVariable switches on TK_FLOAT and
+            # TK_STRING - which is worth saying out loud, because every other
+            # command in this file that carries a "type" carries the other kind.
+            # Reading it wrong would declare a variable of a type nothing uses
+            # and the log line would still look right.
+            kind_name, _, var = value.partition(":")
+            out += block(ids["ID_DECLARE"],
+                         [member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(ids[kind_name]))),
+                          member(ids["TK_STRING"],
+                                 var.encode("latin-1") + b"\0")])
         elif kind in ("signal", "waitsignal"):
             # signal( NAME ) and waitsignal( NAME ): one string each.
             #
@@ -293,6 +308,9 @@ def main(argv):
     while i < len(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
             statements.append((argv[i][2:], argv[i + 1]))
+            i += 2
+        elif argv[i] == "--declare":
+            statements.append(("declare", argv[i + 1]))
             i += 2
         elif argv[i] in ("--signal", "--waitsignal"):
             statements.append((argv[i][2:], argv[i + 1]))
