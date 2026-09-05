@@ -320,8 +320,29 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # resolve, ParseAffect fast-forwards the whole block into a sequence it then
     # destroys - so the body does not run - and says "invalid affect() target".
     # Both halves are asserted: the body ran, and that warning is absent.
+    # ARC-13: sound(), 1130 uses, and the one of the four this bench can only
+    # meet halfway.
+    #
+    # It goes into the SAME script as the affect, because it needs no map of its
+    # own: what can be asserted about it is not on the screen. The bench runs
+    # with s_initsound 0 and no audio device, and the game side is quiet by
+    # design - PlayIcarusSound ends in G_SoundIndex, which registers a
+    # configstring and says nothing at all about a file that is not there.
+    #
+    # So the claim is the interpreter's: the command ran, and both of its strings
+    # came out of the compiled file in the right order. That order is worth
+    # pinning down rather than remembering, because TaskManager reads them into
+    # sVal and sVal2 and hands them on SWAPPED - PlayIcarusSound( ..., sVal2,
+    # sVal ) against a signature of ( name, channel ) - so member 0 is the
+    # channel and member 1 is the file.
+    #
+    # What this does NOT say is that a sound was heard, and no lane here can say
+    # it. Writing that down is the point: an untestable half named is a hole
+    # somebody can decide to fill, and an untestable half left unmentioned is a
+    # lane that looks complete.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_affect.ibi" \
-        --wait 3000 --affect df3_target --print "!DF3 AFFECT RAN" \
+        --wait 3000 --sound CHAN_AUTO:sound/df3/df3_beep.wav \
+        --affect df3_target --print "!DF3 AFFECT RAN" \
         --end-affect >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_affect.bsp" \
         --prop models/df3/anim.md3:::df3_target \
@@ -12410,6 +12431,13 @@ stopped there; if it is missing, the script never ran the command at all"
     # affect had been aimed at nothing.
     require 'print("!DF3 AFFECT RAN")'
     forbid 'invalid affect() target'
+
+    # AND sound() CARRIED ITS TWO STRINGS - ARC-13, and the honest half of it.
+    #
+    # See the note over the fixture: nothing on this bench can hear anything, so
+    # this says the command ran with the channel and the file the script names,
+    # in the order the interpreter passes them on, and it says nothing more.
+    require 'sound("CHAN_AUTO", "sound/df3/df3_beep.wav");'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

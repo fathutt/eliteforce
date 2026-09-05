@@ -109,7 +109,7 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_BLOCK_END",
+                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_BLOCK_END",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -153,6 +153,20 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "sound":
+            # sound( CHANNEL, FILE ): two strings, in that order.
+            #
+            # The order is worth pinning to the code rather than to memory,
+            # because the two are read into sVal and sVal2 and then handed on
+            # SWAPPED: PlayIcarusSound( guid, owner, sVal2, sVal ), whose
+            # parameters are ( name, channel ). So member 0 is the channel and
+            # member 1 is the file, and the log line prints them in member order.
+            channel, _, path = value.partition(":")
+            out += block(ids["ID_SOUND"],
+                         [member(ids["TK_STRING"],
+                                 channel.encode("latin-1") + b"\0"),
+                          member(ids["TK_STRING"],
+                                 path.encode("latin-1") + b"\0")])
         elif kind == "affect":
             # affect( NAME, FLUSH ) {  ... }
             #
@@ -249,6 +263,9 @@ def main(argv):
     while i < len(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
             statements.append((argv[i][2:], argv[i + 1]))
+            i += 2
+        elif argv[i] == "--sound":
+            statements.append(("sound", argv[i + 1]))
             i += 2
         elif argv[i] == "--affect":
             statements.append(("affect", argv[i + 1]))
