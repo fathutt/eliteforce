@@ -592,7 +592,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 					return false;
 				}
 
-				Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f", temp );
+				Com_sprintf( tempBuffer, "%f", temp );
 				*value = (char *) tempBuffer;
 			}
 
@@ -609,7 +609,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 					return false;
 				}
 
-				Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f %f %f", vval[0], vval[1], vval[2] );
+				Com_sprintf( tempBuffer, "%f %f %f", vval[0], vval[1], vval[2] );
 				*value = (char *) tempBuffer;
 			}
 
@@ -635,7 +635,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 
 		ret = ( m_owner->GetInterface())->I_Random( min, max );
 
-		Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f", ret );
+		Com_sprintf( tempBuffer, "%f", ret );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -655,7 +655,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 			return false;
 		}
 
-		Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f %f %f", vector[0], vector[1], vector[2] );
+		Com_sprintf( tempBuffer, "%f %f %f", vector[0], vector[1], vector[2] );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -668,7 +668,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 	if ( bm->GetID() == TK_INT )
 	{
 		float fval = (float) (*(int *) block->GetMemberData( memberNum++ ));
-		Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f", fval );
+		Com_sprintf( tempBuffer, "%f", fval );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -676,7 +676,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 	else if ( bm->GetID() == TK_FLOAT )
 	{
 		float fval = *(float *) block->GetMemberData( memberNum++ );
-		Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f", fval );
+		Com_sprintf( tempBuffer, "%f", fval );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -693,7 +693,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 				return false;
 		}
 
-		Com_sprintf( tempBuffer, sizeof( tempBuffer ), "%f %f %f", vval[0], vval[1], vval[2] );
+		Com_sprintf( tempBuffer, "%f %f %f", vval[0], vval[1], vval[2] );
 		*value = (char *) tempBuffer;
 
 		return true;
