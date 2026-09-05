@@ -570,6 +570,40 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_rotate >/dev/null
 
+    # THE ONLY PAIR THIS FILE CHECKS, and it is here because merging the two
+    # interpreters needs it before anything else.
+    #
+    # Every fixture above tests ONE command. This one tests a command inside
+    # another: wait( random( 500, 1500 ) ). The interpreter treats that
+    # combination specially, and the special case is a bare number compared with
+    # ==, which is exactly the kind of thing a merge gets wrong quietly.
+    #
+    # HOW IT WORKS. CBlockMember::ReadMember sees a member whose id is
+    # ID_RANDOM, ignores the four bytes on disk, and writes the game's
+    # MaxFloat() there instead - a SENTINEL meaning "not rolled yet".
+    # CTaskManager::Wait keys on it: data still equal to the sentinel means
+    # roll, store the result back in member zero, and on completion put the
+    # sentinel back so a loop re-rolls. That is what makes random() inside a
+    # wait() roll ONCE rather than on every poll.
+    #
+    # AND THE TWO GAMES DO NOT USE THE SAME NUMBER. Academy asks the game -
+    # MaxFloat(), which returns 34000000 with Raven's own "// CHANGE!" beside
+    # it - and Outcast writes Q3_INFINITE, which is 16777216. Each is
+    # internally consistent today. A merged tree has to pick one, and picking
+    # wrong does not crash: the first check finds data that does not equal the
+    # sentinel, uses the sentinel itself as the duration, and waits thirty-four
+    # million milliseconds. The script never continues, in silence.
+    #
+    # So the observable is the pair of prints and the duration between them, and
+    # this round PRINTS them. The interpreter already writes the resolved
+    # number - "wait( N );" - on the frame the statement starts and on no other,
+    # so N is visible without adding anything.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_wrand.ibi" \
+        --print "!DF3 RANDOM BEFORE" --wait-random 500:1500 \
+        --print "!DF3 RANDOM AFTER" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_wrand.bsp" \
+        --script df3_wrand >/dev/null
+
     # ARC-13: flush, 115 uses, and the only fixture here whose claim is about
     # ORDER rather than about a statement having run.
     #
@@ -7659,6 +7693,15 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_rt_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # wait( random( 500, 1500 ) ), which needs no pictures and very little
+        # time: the roll is at most a second and a half, and 200 wait-units is
+        # 2500 ms at fixedtime 25 - a wait burns two units a frame - so the
+        # second print has room whatever the roll comes out as.
+        echo "map df3_wrand"
+        echo "fixedtime 25"
+        echo "wait 200"
+        echo "fixedtime 0"
+        echo "wait 20"
         # flush, and this map needs TIME rather than pictures: the statement it
         # must discard sits behind a wait, so the run has to outlast that wait
         # or the absence proves only that nothing had happened yet.
@@ -13307,6 +13350,32 @@ what it looked like for two rounds"
     # float, and no space before the semicolon. Assert move's spelling here and
     # the lane goes red on punctuation.
     require 'rotate( <0.000000,45.000000,0.000000>, 1000);'
+
+    # AND random() INSIDE wait() ROLLED ONCE - printed, not asserted yet.
+    #
+    # Three numbers, and each says something the others cannot:
+    #
+    #   how many times "wait( N )" appears   the line is printed on the frame
+    #                                        the statement starts and on no
+    #                                        other, so more than one means the
+    #                                        wait restarted
+    #   what N is                            it has to land between 500 and
+    #                                        1500. A sentinel used as a
+    #                                        duration would show as 34000000
+    #                                        here and is the failure this pair
+    #                                        exists to catch
+    #   whether the second print arrived     which is the same statement said
+    #                                        from the other end
+    #
+    # Printed because nobody has seen these numbers yet, and this file has spent
+    # six rounds in two days learning what asserting an unseen number costs.
+    WRAND_WAITS=$( grep -c -- 'wait( ' "$RUN/run.log" || true )
+    echo "wait-random: the resolved durations in this run"
+    grep -h -o -- 'wait( [0-9]* )' "$RUN/run.log" | sort | uniq -c | sed 's/^/  /' || true
+    WRAND_BEFORE=$( grep -c -- 'print("!DF3 RANDOM BEFORE")' "$RUN/run.log" || true )
+    WRAND_AFTER=$(  grep -c -- 'print("!DF3 RANDOM AFTER")'  "$RUN/run.log" || true )
+    echo "wait-random: BEFORE ${WRAND_BEFORE} time(s), AFTER ${WRAND_AFTER} time(s), \
+${WRAND_WAITS} wait line(s) in the whole run"
 
     # AND WHAT THE PROP LOOKS LIKE AFTERWARDS, PRINTED - the box is next round's
     # and next round is not optional.

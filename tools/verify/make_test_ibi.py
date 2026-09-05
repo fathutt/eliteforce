@@ -115,7 +115,7 @@ def read_ids(path=HEADER):
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
                    "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE", "TYPE_INSERT",
-                   "ID_RUN", "ID_PLAY", "ID_ROTATE", "ID_TAG",
+                   "ID_RUN", "ID_PLAY", "ID_ROTATE", "ID_TAG", "ID_RANDOM",
                    "TK_VECTOR",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
@@ -153,6 +153,37 @@ def build(ids, statements):
             out += block(ids["ID_WAIT"],
                          [member(ids["TK_FLOAT"],
                                  struct.pack("<f", float(value)))])
+        elif kind == "wait-random":
+            # wait( random( MIN, MAX ) ) - a wait whose duration is rolled, and
+            # the one place in this interpreter where a member's DATA is not the
+            # data on disk.
+            #
+            # CBlockMember::ReadMember has a special case for ID_RANDOM: it
+            # reads the id and the length, ignores the four bytes that follow,
+            # and writes the game's MaxFloat() into the member instead. That
+            # value is a SENTINEL meaning "not rolled yet", and CTaskManager::
+            # Wait keys on it - if the data still equals MaxFloat() it rolls,
+            # stores the result back in member zero, and on completion puts the
+            # sentinel back so a loop re-rolls.
+            #
+            # So the four payload bytes here are written and never read, and
+            # they are written anyway because the stream position advances past
+            # them: the member is id, length, and length bytes, like every
+            # other, and only its CONTENT is replaced.
+            #
+            # WHY THIS FIXTURE EXISTS. The sentinel is a number, it is compared
+            # with ==, and the two games do not use the same one: Academy asks
+            # the game (MaxFloat, 34000000, with Raven's own "CHANGE!" beside
+            # it) and Outcast writes Q3_INFINITE, 16777216. Merging the two
+            # interpreters means choosing, and a wrong choice does not crash -
+            # the first check finds data that does not equal the sentinel, uses
+            # the sentinel itself as the duration, and waits thirty-four million
+            # milliseconds. The script simply never continues.
+            lo, _, hi = value.partition(":")
+            out += block(ids["ID_WAIT"],
+                         [member(ids["ID_RANDOM"], struct.pack("<f", 0.0)),
+                          member(ids["TK_FLOAT"], struct.pack("<f", float(lo))),
+                          member(ids["TK_FLOAT"], struct.pack("<f", float(hi)))])
         elif kind == "set":
             name, _, val = value.partition("=")
             out += block(ids["ID_SET"],
@@ -537,6 +568,9 @@ def main(argv):
             i += 1
         elif argv[i] == "--sound":
             statements.append(("sound", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--wait-random":
+            statements.append(("wait-random", argv[i + 1]))
             i += 2
         elif argv[i] == "--rotate":
             statements.append(("rotate", argv[i + 1]))
