@@ -109,7 +109,7 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_BLOCK_END",
+                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_BLOCK_END",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -153,6 +153,19 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind in ("signal", "waitsignal"):
+            # signal( NAME ) and waitsignal( NAME ): one string each.
+            #
+            # Signals LATCH. CIcarus::Signal writes the name into a map,
+            # CheckSignal only asks whether it is there, and it is WaitSignal
+            # that erases it. So one script can raise a signal and then wait on
+            # it: the wait finds it already standing and goes straight through.
+            # That is what makes a fixture for these two possible with a single
+            # participant, and it was read out of IcarusImplementation.cpp rather
+            # than assumed - a signal that did not latch would need two.
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_SIGNAL" if kind == "signal" else "ID_WAITSIGNAL"],
+                         [member(ids["TK_STRING"], data)])
         elif kind == "task":
             # task( NAME ) { ... }: the same framing as affect - member 0 names
             # the group, and CSequencer::ParseTask routes the statements that
@@ -279,6 +292,9 @@ def main(argv):
     i = 2
     while i < len(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
+            statements.append((argv[i][2:], argv[i + 1]))
+            i += 2
+        elif argv[i] in ("--signal", "--waitsignal"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
         elif argv[i] in ("--task", "--do"):

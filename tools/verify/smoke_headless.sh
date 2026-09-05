@@ -363,9 +363,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # reached by running a group that has no body. Both commands have to work.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_task.ibi" \
         --wait 2000 --task df3_group --print "!DF3 TASK RAN" --end-task \
-        --do df3_group >/dev/null
+        --do df3_group --signal df3_sig --waitsignal df3_sig \
+        --print "!DF3 SIGNAL RAN" >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_task.bsp" \
         --script df3_task >/dev/null
+
+    # And signal() / waitsignal(), 547 and 522 uses, in the SAME script.
+    #
+    # One script is enough because signals LATCH: CIcarus::Signal writes the name
+    # into a map, CheckSignal only asks whether it is there, and WaitSignal is
+    # what erases it. So a script can raise a signal and then wait on it - the
+    # wait finds it already standing and goes straight through. Read out of
+    # IcarusImplementation.cpp rather than assumed; a signal that did not latch
+    # would have needed two participants and the affect fixture to arrange them.
+    #
+    # The print after the wait is the whole assertion: a waitsignal that is not
+    # satisfied does not fail and does not warn. It simply never comes back, and
+    # every statement after it in that script never runs. Which is the third
+    # shape of "the sequence quietly stopped" this lane now covers, after the
+    # undeclared task group and the do() that names nothing.
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
@@ -12477,6 +12493,15 @@ stopped there; if it is missing, the script never ran the command at all"
     # wait() on a group nobody declared, and this is the other half.
     require 'print("!DF3 TASK RAN")'
     forbid 'cannot find task group'
+
+    # AND A SIGNAL WAS RAISED AND WAITED ON - ARC-13 step three.
+    #
+    # The print AFTER the wait, and it is the only thing that can say this. A
+    # waitsignal that is never satisfied does not fail, does not warn and does
+    # not time out: it simply never returns, and every statement after it in that
+    # script never runs. There is nothing in the log to require and nothing on
+    # the screen to count - only the statement downstream of it, present or not.
+    require 'print("!DF3 SIGNAL RAN")'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #
