@@ -416,6 +416,54 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # every set() whose value is fetched rather than typed. That is why it comes
     # in beside loop() rather than waiting its turn by frequency.
 
+    # ARC-13 step five: remove() and kill(), 599 and 10 uses, and they share a
+    # map because they share an observable.
+    #
+    # The block is the same shape for both - one string, the same lookup use()
+    # goes through - but the game does two different things with it: Remove frees
+    # the entity, Kill damages it to death. On a misc_model_breakable both end
+    # with nothing on screen.
+    #
+    # TWO props, stacked so neither hides the other, and ONE count across both.
+    # That is what makes the pair checkable with a single number: the frame after
+    # can only be empty of cyan if BOTH commands found their target and worked.
+    # A remove that works and a kill that silently does nothing leaves half the
+    # cyan standing, which is the failure this fixture exists to see - it is the
+    # same shape as use() naming an entity that is not there, and that one was
+    # measured rather than assumed.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_remove.ibi" \
+        --wait 3000 --remove df3_gone --kill df3_dead >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_remove.bsp" \
+        --prop models/df3/anim.md3:::df3_gone \
+        --prop models/df3/anim.md3::32:df3_dead \
+        --script df3_remove >/dev/null
+
+    # ARC-13 step five: move(), 372 uses, and the first command here that carries
+    # a VECTOR.
+    #
+    # It has to be INSIDE an affect. Every task addresses the sequencer's owner,
+    # so a move() written at the top of a map's script moves the WORLDSPAWN -
+    # which is not an error, produces no warning, and looks exactly like a move
+    # that did nothing. The affect hands the statement to the prop, and that is
+    # the whole reason this fixture is shaped the way it is.
+    #
+    # The prop stands at 0,160,-32 and is asked to go 64 units up, to 0,160,32.
+    # Sideways would risk leaving the frame; up cannot.
+    #
+    # THE NUMBER IS PRINTED THIS ROUND, NOT ASSERTED. What can be claimed today
+    # is the log line: the command ran, the vector survived the compiled file,
+    # and the duration came out of the right member. Whether Lerp2Pos actually
+    # moves a misc_model_breakable is a question about the game, not about the
+    # interpreter, and the answer goes into an assertion next round, once it and
+    # a control have both been seen - which is the order the camera check was
+    # built in, after the round where it was not.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_move.ibi" \
+        --wait 3000 --affect df3_target --move 0,160,32:1000 \
+        --end-affect >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_move.bsp" \
+        --prop models/df3/anim.md3:::df3_target \
+        --script df3_move >/dev/null
+
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_lost.bsp" \
@@ -7289,6 +7337,28 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_use_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # remove( "df3_gone" ) and kill( "df3_dead" ), on the same fixed clock
+        # as use() and for the same reason: the two shots have to fall either
+        # side of the script's three-second wait whatever the machine is doing.
+        echo "map df3_remove"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_rm_before"
+        echo "wait 200"
+        echo "screenshot_tga df3_rm_after"
+        echo "fixedtime 0"
+        echo "wait 20"
+        # move( <0 160 32>, 1000 ), photographed the same way. The centroids are
+        # PRINTED this round and asserted the next - see the note over the
+        # fixture.
+        echo "map df3_move"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_mv_before"
+        echo "wait 200"
+        echo "screenshot_tga df3_mv_after"
+        echo "fixedtime 0"
+        echo "wait 20"
         echo "map df3_room2"
         echo "wait $SETTLE"
     } > "$RUN/base/df3_scriptrun.cfg"
@@ -12614,6 +12684,73 @@ any other number means the iteration count came out of the wrong member"
     # the assertion is written against the string the log really carries rather
     # than against the number that ought to be in it.
     require 'print("2.000000")'
+
+    # AND remove() AND kill() BOTH FOUND WHAT THEY NAMED - ARC-13 step five.
+    #
+    # 599 uses and 10. The log lines first, and their spelling is taken from the
+    # engine rather than from the pattern the neighbouring checks follow:
+    # remove prints without a space after the parenthesis and kill prints with
+    # one. Two formats one line apart in TaskManager.cpp, and a check written
+    # from the shape of the other would never match.
+    require 'remove("df3_gone");'
+    require 'kill( "df3_dead" );'
+
+    # AND THE SCREEN AGREES, on both of them at once.
+    #
+    # Two props stand in that map, one above the other; one is removed and one is
+    # killed, and the count below spans both. So a frame with no cyan in it can
+    # only happen if BOTH commands reached their target - a kill that silently
+    # did nothing would leave its prop standing and its half of the count with
+    # it. That is the same failure use() was measured against, where the command
+    # ran, the lookup returned -1, and nothing happened.
+    RM_BEFORE="$SHOT_DIR/df3_rm_before.tga"
+    RM_AFTER="$SHOT_DIR/df3_rm_after.tga"
+
+    if [ ! -f "$RM_BEFORE" ] || [ ! -f "$RM_AFTER" ]; then
+        report "the remove lane took no pictures either side of remove() and kill()"
+    else
+        RM_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$RM_BEFORE" "$( tone 0,1,1 )" )
+        RM_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$RM_AFTER" "$( tone 0,1,1 )" )
+        echo "remove+kill: cyan ${RM_CYAN_BEFORE} before, ${RM_CYAN_AFTER} after"
+
+        if [ "$RM_CYAN_BEFORE" -lt 5000 ]; then
+            report "the remove lane's props were not on screen before remove() \
+and kill() were called, so what happened to them afterwards says nothing"
+        elif [ "$RM_CYAN_AFTER" -gt 100 ]; then
+            report "something the remove lane names is still on screen after \
+remove( \"df3_gone\" ) and kill( \"df3_dead\" ). The count spans both props, so \
+this is one of the two commands, and the log lines above say which reached the \
+game at all"
+        fi
+    fi
+
+    # AND move() CARRIED A VECTOR - ARC-13 step five, and only half of it.
+    #
+    # 372 uses, and the first command in this file with a vector in it. The log
+    # line is what can be claimed today: the command ran, three floats and a
+    # duration came out of the compiled file, and they came out in the right
+    # order - which is not a small claim, because the engine reads vectors two
+    # different ways one file apart (GetVector compares the member's DATA to
+    # TK_VECTOR, EvaluateConditional switches on its ID), and a fixture built
+    # from one of them misparses in the other.
+    #
+    # What is NOT claimed is that anything moved. That is a question about
+    # Lerp2Pos and a misc_model_breakable, not about the interpreter, and the
+    # number below is printed rather than asserted until it and a control have
+    # both been seen. The camera check was built in that order after a round
+    # where it was not, and this lane keeps the order.
+    require 'move( <0.000000 160.000000 32.000000>, 1000.000000 );'
+
+    MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
+    MV_AFTER="$SHOT_DIR/df3_mv_after.tga"
+    if [ -f "$MV_BEFORE" ] && [ -f "$MV_AFTER" ]; then
+        echo "move: where the prop was"
+        python3 "$HERE/tga_colour_where.py" "$MV_BEFORE" "$( tone 0,1,1 )" || true
+        echo "move: where the prop is"
+        python3 "$HERE/tga_colour_where.py" "$MV_AFTER" "$( tone 0,1,1 )" || true
+    else
+        report "the move lane took no pictures either side of move()"
+    fi
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

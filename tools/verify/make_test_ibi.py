@@ -31,6 +31,8 @@ parse below is small and exact, and it fails loudly if the enums move.
     make_test_ibi.py <out.ibi> [--print TEXT] [--wait MS] [--bad-group NAME]
                                [--set NAME=VALUE] [--loop N ... --end-loop]
                                [--print-get TK_FLOAT:NAME]
+                               [--remove NAME] [--kill NAME]
+                               [--move X,Y,Z:DURATION]
     make_test_ibi.py --check
 
 --bad-group writes wait("NAME") against a task group that was never declared.
@@ -111,7 +113,8 @@ def read_ids(path=HEADER):
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
-                   "ID_LOOP", "ID_GET",
+                   "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE",
+                   "TK_VECTOR",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -294,6 +297,48 @@ def build(ids, statements):
                                  struct.pack("<f", float(ids["TYPE_FLUSH"])))])
         elif kind == "end-affect":
             out += block(ids["ID_BLOCK_END"], [])
+        elif kind in ("remove", "kill"):
+            # remove( NAME ) and kill( NAME ): one string each, the same shape as
+            # use(), and the same lookup behind it - GetByName upper-cases what
+            # it is given and searches a list the map's entities put themselves
+            # into under script_targetname.
+            #
+            # The two are not the same command in the game, though the block is
+            # identical: Remove frees the entity, Kill damages it to death. On a
+            # misc_model_breakable both end with nothing on screen, which is why
+            # a fixture can hold them together - see the note in the lane.
+            data = value.encode("latin-1") + b"\0"
+            out += block(ids["ID_REMOVE" if kind == "remove" else "ID_KILL"],
+                         [member(ids["TK_STRING"], data)])
+        elif kind == "move":
+            # move( <X Y Z>, DURATION )
+            #
+            # The first vector this file has written, and the shape is worth
+            # pinning because the engine reads vectors TWO DIFFERENT WAYS.
+            # CTaskManager::GetVector takes the member's DATA and compares it to
+            # TK_VECTOR; CSequencer::EvaluateConditional takes the member's ID
+            # and switches on it. So the marker is written with TK_VECTOR in
+            # BOTH places - id and payload - and then satisfies either reader.
+            # Getting this from one of them alone would produce a fixture that
+            # works in one command and silently misparses in another.
+            #
+            # Three floats follow, then the duration. Move calls GetVector a
+            # SECOND time to see whether an angles vector is there, and that call
+            # lands on the duration: it reads the duration as a float, finds it is
+            # not TK_VECTOR, and backs out. That is how the two-argument form is
+            # told from the three-argument one, and it means a duration that
+            # happened to equal TK_VECTOR's own number would be read as a vector.
+            # Ours is a thousand milliseconds and the tokens are under twenty.
+            where, _, duration = value.partition(":")
+            x, y, z = [float(v) for v in where.split(",")]
+            out += block(ids["ID_MOVE"],
+                         [member(ids["TK_VECTOR"],
+                                 struct.pack("<f", float(ids["TK_VECTOR"]))),
+                          member(ids["TK_FLOAT"], struct.pack("<f", x)),
+                          member(ids["TK_FLOAT"], struct.pack("<f", y)),
+                          member(ids["TK_FLOAT"], struct.pack("<f", z)),
+                          member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(duration)))])
         elif kind == "use":
             # use( NAME ): one string, the targetname of the thing to poke.
             # CQuake3GameInterface::GetByName upper-cases what it is given and
@@ -372,6 +417,12 @@ def main(argv):
             i += 2
         elif argv[i] == "--if":
             statements.append(("if", argv[i + 1]))
+            i += 2
+        elif argv[i] in ("--remove", "--kill"):
+            statements.append((argv[i][2:], argv[i + 1]))
+            i += 2
+        elif argv[i] == "--move":
+            statements.append(("move", argv[i + 1]))
             i += 2
         elif argv[i] == "--loop":
             statements.append(("loop", argv[i + 1]))
