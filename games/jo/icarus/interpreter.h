@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define MAX_STRING_SIZE	256
 #define	MAX_VAR_NAME	64
 
-typedef float	vector_t[3];
+typedef float	vec3_t[3];
 
 //Token defines
 enum

@@ -160,7 +160,7 @@ protected:
 
 	inline bool Check( int targetID, CBlock *block, int memberNum );
 
-	int GetVector( int entID, CBlock *block, int &memberNum, vector_t &value );
+	int GetVector( int entID, CBlock *block, int &memberNum, vec3_t &value );
 	int GetFloat( int entID, CBlock *block, int &memberNum, float &value );
 	int Get( int entID, CBlock *block, int &memberNum, char **value );
 

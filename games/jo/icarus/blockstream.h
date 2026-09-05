@@ -43,7 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 const	float	IBI_VERSION			= 1.57f;
 const	int		MAX_FILENAME_LENGTH = 1024;
 
-typedef	float	vector_t[3];
+typedef	float	vec3_t[3];
 
 enum
 {
@@ -76,7 +76,7 @@ public:
 
 	//SetData overloads
 	void SetData( const char * );
-	void SetData( vector_t );
+	void SetData( vec3_t );
 	void SetData( void *data, int size );
 
 	int	GetID( void )		const	{	return m_id;	}	//Get ID member variables
@@ -134,7 +134,7 @@ public:
 
 	//Write Overloads
 
-	int Write( int, vector_t );
+	int Write( int, vec3_t );
 	int Write( int, float );
 	int Write( int, const char * );
 	int Write( int, int );
