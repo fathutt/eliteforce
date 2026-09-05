@@ -13369,9 +13369,22 @@ what it looked like for two rounds"
     #
     # Printed because nobody has seen these numbers yet, and this file has spent
     # six rounds in two days learning what asserting an unseen number costs.
+    # THE RAW LINES, NOT A SUMMARY, and the first round taught why.
+    #
+    # The summary was "sort | uniq -c", and its output sorts by the whole line -
+    # count first. So on one game the group with a count of one came out at the
+    # top and on the other it did not, and a reader looking at the first two
+    # groups would have concluded that one game never rolled at all. It was the
+    # printing that differed, not the engine.
+    #
+    # Every line carries the sequencer's own timestamp in brackets, and that is
+    # the thing a count cannot say: the line is written only when the statement's
+    # timestamp equals the current time, so one line per statement, at the frame
+    # it started. Whether a line is missing and whether it sorted out of view are
+    # different facts and now they look different.
     WRAND_WAITS=$( grep -c -- 'wait( ' "$RUN/run.log" || true )
-    echo "wait-random: the resolved durations in this run"
-    grep -h -o -- 'wait( [0-9]* )' "$RUN/run.log" | sort | uniq -c | sed 's/^/  /' || true
+    echo "wait-random: every wait line in this run, as it was written"
+    grep -h -o -- 'wait( [0-9]* ); \[[0-9]*\]' "$RUN/run.log" | sed 's/^/  /' || true
     WRAND_BEFORE=$( grep -c -- 'print("!DF3 RANDOM BEFORE")' "$RUN/run.log" || true )
     WRAND_AFTER=$(  grep -c -- 'print("!DF3 RANDOM AFTER")'  "$RUN/run.log" || true )
     echo "wait-random: BEFORE ${WRAND_BEFORE} time(s), AFTER ${WRAND_AFTER} time(s), \
