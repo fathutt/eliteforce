@@ -12353,8 +12353,9 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         report "the camera lane took no pictures either side of camera( ENABLE )"
     elif ! python3 "$HERE/tga_diff_where.py" \
             "$CAM_BEFORE" "$CAM_AFTER" 0.0,0.0,1.0,1.0 50000; then
-        report "camera( ENABLE ) was logged and the view did not change: the \
-command reached the game interface and stopped there"
+        report "the view did not change either side of camera( ENABLE ). If the \
+log line above is present too, the command reached the game interface and \
+stopped there; if it is missing, the script never ran the command at all"
     fi
 
     # AND use() NAMED SOMETHING AND FOUND IT - ARC-13 step two, second half.
