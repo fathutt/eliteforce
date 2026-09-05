@@ -1211,7 +1211,21 @@ def entities(props=(), npcs=(), cloud=False, script=None):
             + b'"model" "%s"\n' % model.encode("ascii") +
             b'"origin" "0 %d %d"\n' % (int(y), int(z)) +
             b'"angle" "270"\n'
-            + (b'"targetname" "%s"\n' % targetname.encode("ascii")
+            # BOTH KEYS, and they are not the same key.
+            #
+            # use() finds its target with G_Find over "targetname", the way a
+            # trigger does. ICARUS finds affect()'s target somewhere else
+            # entirely: CQuake3GameInterface::AssociateEntity puts an entity into
+            # its own list only if script_targetname is set, and GetByName looks
+            # in that list. So a prop with only a targetname is reachable by
+            # use() and invisible to affect(), which is exactly what this fixture
+            # measured before both keys were written - use worked, affect said
+            # "invalid affect() target", and the difference was one field.
+            #
+            # Real maps set both on anything a script talks to. So does this.
+            + (b'"targetname" "%s"\n'
+               b'"script_targetname" "%s"\n' % (targetname.encode("ascii"),
+                                                 targetname.encode("ascii"))
                if targetname else b'') +
             b'"spawnflags" "0"\n'
             b'}\n'
