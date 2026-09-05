@@ -4273,6 +4273,34 @@ if [ "${DF3_SMOKE_GRIDHOT:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
+    # A SCRIPT WITH SOMETHING STILL PENDING, so that the round trip has ICARUS
+    # state to carry - and this fixture exists because until now it had none.
+    #
+    # WHY THIS IS THE ONE THING MISSING BEFORE THE TWO INTERPRETER TREES ARE
+    # MERGED. Of the 1162 lines that still differ between games/ja/icarus and
+    # games/jo/icarus after the mechanical vocabulary is normalised, 543 are
+    # Load, Save and SaveCommand in the three classes. This lane is the only
+    # place in the bench that saves and loads at all, and it does it on
+    # df3_room - a map with no script on it. So those 543 lines are the largest
+    # difference between the two trees and the only part of them that nothing
+    # here has ever executed with anything in it.
+    #
+    # The shape is a print, a long wait, and a second print. The save is taken
+    # while the wait is pending, so the sequencer has a queued task, a timer and
+    # a block to write; the load has to bring all three back or the second print
+    # never comes.
+    #
+    # AND THE COUNT IS THE POINT, NOT THE PRESENCE. A load that re-spawns the
+    # map and starts the script again ALSO ends with the second line in the log
+    # - later, and after saying the first line twice. Presence cannot tell that
+    # from a restored sequencer; two counts can. Nothing is asserted this round
+    # for exactly that reason: which of the two happens is not known, and
+    # guessing it into a check is how the last three fixtures went wrong.
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_saved.ibi" \
+        --print "!DF3 SAVE BEFORE" --wait 6000 --print "!DF3 SAVE AFTER" >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_saved.bsp" \
+        --script df3_saved >/dev/null
+
     # And then stop. The second map below is there to move the media level
     # counter, which the run without the round trip already checks; doing both
     # in one run pushes a software rasteriser past the timeout for no more
@@ -4289,6 +4317,28 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
                   +save df3_save +wait 60
                   +load df3_save +wait $SETTLE +screenshot_tga df3_loaded
                   +exec df3_thumb.cfg +wait 40 )
+
+    # AND THE SAME ROUND TRIP AGAIN, on a map that has a script mid-sentence.
+    #
+    # The clock is fixed for this one because the save has to land INSIDE the
+    # script's wait rather than after it: forty wait-units is 500 ms at
+    # fixedtime 25 - a wait is two units a frame, so N units are N * 12.5 ms -
+    # against a script that waits six seconds. And 800 units is ten seconds,
+    # which is past the whole wait however the load chooses to resume it.
+    {
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "give health"
+        echo "wait 20"
+        echo "save df3_sav2"
+        echo "wait 80"
+        echo "load df3_sav2"
+        echo "wait 800"
+        echo "fixedtime 0"
+        echo "wait 20"
+    } > "$RUN/base/df3_saveicarus.cfg"
+    INMAP_STEP+=( +map df3_saved +wait $SETTLE
+                  +exec df3_saveicarus.cfg )
 else
     # Then turn around. This is not padding: for as long as this step existed it
     # only ever looked along +Y, and +Y is the one face out of six where the sky
@@ -17221,6 +17271,28 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
         require 'RmlUi: save thumbnail: this save has none'
         forbid 'RmlUi: save thumbnail: shown'
     fi
+
+    # WHAT SURVIVED THE ROUND TRIP, IN TWO COUNTS AND NEITHER ASSERTED YET.
+    #
+    # The script says one line, waits six seconds, and says another. The save is
+    # taken inside that wait. Three outcomes, and they are told apart by the
+    # FIRST count rather than by the second:
+    #
+    #   BEFORE 1, AFTER 1   the sequencer was restored: the queued statement
+    #                       came back with its timer and fired once
+    #   BEFORE 2, AFTER 1   the load re-spawned the map and ran the script from
+    #                       the top. The second line is there for the wrong
+    #                       reason, and a presence check would have called that
+    #                       a pass
+    #   BEFORE 1, AFTER 0   the pending statement was lost. That is a defect,
+    #                       and it is the one this lane is for
+    #
+    # Printed rather than asserted because which of the three happens is not
+    # known, and the last three fixtures in this file each cost a round by
+    # asserting a number before it had been seen.
+    SAVED_BEFORE=$( grep -c -- 'print("!DF3 SAVE BEFORE")' "$RUN/run.log" || true )
+    SAVED_AFTER=$(  grep -c -- 'print("!DF3 SAVE AFTER")'  "$RUN/run.log" || true )
+    echo "saved script: BEFORE printed ${SAVED_BEFORE} time(s), AFTER ${SAVED_AFTER} time(s)"
 
     SAVE="$RUN/home/$HOME_DATA_NAME/saves/df3_save.sav"
     if [ ! -s "$SAVE" ]; then
