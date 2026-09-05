@@ -229,23 +229,30 @@ And one thing it obliges, which is the opposite of what it sounds like:
 a retail save is accepted and read into structs that have moved. Refusing
 compatibility means refusing it LOUDLY. See SAV-02.
 
-## The game is complete without the pack
+## The game is complete without the patch
 
-**Decision, 3 September.** There is an update pack - re-authored retail assets:
+**RENAMED 5 September, on the owner's word: it is the PATCH, not the pack.**
+Only the word changed - every rule below is the one it was. The reason is that
+"pack" says nothing about what the thing does, and three projects now share these
+rules; "patch" says it plainly: our own layer of data, laid over retail, searched
+first, replacing a retail file by name without touching it. Older documents and
+backlog rows still say "pack" and mean this.
+
+**Decision, 3 September.** There is an update patch - re-authored retail assets:
 PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
 **It is the cherry, not the cake.**
 
-- **The engine may never depend on a file that exists only in the pack.** An
+- **The engine may never depend on a file that exists only in the patch.** An
   absent `override` is a normal installation, not a degraded one. This one was
   load-bearing and survived the 4 September amendment below - and then was
   amended itself, later the same day.
 
-- **AMENDED 4 September, second amendment: the pack MAY BE REQUIRED, when the
-  alternative is a crutch.** The owner's words: let our pack be mandatory if
+- **AMENDED 4 September, second amendment: the patch MAY BE REQUIRED, when the
+  alternative is a crutch.** The owner's words: let our patch be mandatory if
   otherwise we have to prop things up.
 
   The line this draws is between ABSENCE and INVENTION, and it is not the same
-  line as "with pack" against "without pack":
+  line as "with patch" against "without patch":
 
   - **Handling an absent file honestly is not a crutch.** A surface with no
     physical map beside it is lit plainly. That is PBR-52 - the data decides -
@@ -255,17 +262,17 @@ PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
     fabricating a normal map from albedo brightness was one and is already gone.
     The `specularScale` substituted when a normal map is present and a physical
     one is not is another, and this amendment decides it: require both maps.
-    A vehicle description conjured because the pack might not have one would be
+    A vehicle description conjured because the patch might not have one would be
     a third.
-  - **The first question for a new asset is still `base/` or the pack**, and it
-    is a better question than "what if the pack is missing". `base/` is ours,
+  - **The first question for a new asset is still `base/` or the patch**, and it
+    is a better question than "what if the patch is missing". `base/` is ours,
     small and always present - the opening titles live there for exactly that
-    reason (UI-12). Requiring the pack is not permission to stop asking.
+    reason (UI-12). Requiring the patch is not permission to stop asking.
 
-  What it costs, said before it is enjoyed: the pack becomes part of the product.
+  What it costs, said before it is enjoyed: the patch becomes part of the product.
   It has to be built, versioned, shipped and measured like everything else, and
   the supported installation becomes one configuration - both games, the
-  converter run, our pack - rather than two that differ in what they contain.
+  converter run, our patch - rather than two that differ in what they contain.
   One tested configuration is the point; two, of which one is never run, was the
   problem.
 - **AMENDED 4 September: retail is the BASELINE OF MEASUREMENT, not the target
@@ -275,7 +282,7 @@ PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
   What survives is the measuring. `retailpk3` is the only body of data this
   project has in a known, unchanging state: every number here - 3558 to 884 ms,
   600 MB of texture, every frame comparison - is taken against it, which is what
-  makes the difference between two runs a statement about the engine. The pack
+  makes the difference between two runs a statement about the engine. The patch
   is authored by us. Define quality against it and both sides of every A/B move
   at once, and the bench stops being able to answer anything. That is the same
   argument as "measure on the card, not on llvmpipe" and "measure against the
@@ -308,14 +315,14 @@ PBR maps, re-baked HDR lightmaps, higher-resolution skies, cleaned-up videos.
   wrong wherever dark just means dark, and that is not fixable in general.
 
   Note that this does NOT collide with the first rule above. The engine still
-  does not depend on a pack file; it renders the plain path when there is none.
-- The FIRST of those - never depend on a pack file - decided the opening titles
+  does not depend on a patch file; it renders the plain path when there is none.
+- The FIRST of those - never depend on a patch file - decided the opening titles
   (UI-12): the Star Wars logo comes from OUR vector atlas and the crawl is OUR
   MSDF text, both in `base/`, so the new opening is what everybody gets. Said by
   number rather than as "the same rule", because there are three of them now and
   only one has that consequence.
 
-The backlog marks the pack's own items - AST-07 through AST-12 - so that they do
+The backlog marks the patch's own items - AST-07 through AST-12 - so that they do
 not get mixed into the line above.
 
 ## Language
