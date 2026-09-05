@@ -521,13 +521,15 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # print "Could not open .ROF file" when the name misses. So a missing asset
     # is catchable even though a missing effect is not.
     #
-    # Where the prop ends up is PRINTED this round and asserted the next, and
-    # the round after this one is not optional - see the note over move(), where
-    # exactly this sentence was left in place for two commits after the
-    # assertion had already gone in beside it. Twenty frames of four units is
-    # eighty, against move()'s sixty-four; version 1 has a hard-coded 100 ms
-    # frame time, so it is eighty units over two seconds and the picture is
-    # taken after them.
+    # Where the prop ends up IS ASSERTED, in two boxes further down, on four
+    # numbers measured at rest on both games. It took three rounds and it was
+    # worth every one of them: the first printed a number, the second found that
+    # the number made no sense, and the third found that the nonsense was in the
+    # measuring and not in the engine. Twenty frames of four units is eighty in
+    # the file and seventy-six on the screen - the last frame's travel is
+    # cleared with trDelta before it is integrated - and the picture is taken
+    # long after the motion has stopped, because any earlier picture measures
+    # the clock instead.
     python3 "$HERE/make_test_roff.py" "$RUN/base/scripts/df3_up.rof" \
         --frames 20 --move 0,0,4 >/dev/null
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_play.ibi" \
@@ -13022,12 +13024,30 @@ call. Check that this prop still has its health before reading this as a defect"
     # and a box that passes on an unfinished move is not saying what the
     # sentence beside it says.
     #
-    # The wait is 600 now, so the picture is of a prop at rest, and the resting
-    # place is PRINTED below on both games this round and becomes the box next
-    # round. Until then this box stays exactly as it was: it has been seen red,
-    # by the mutation described over the fixture, and a check that works for a
-    # weaker reason than advertised is still better than no check while its
-    # replacement is being measured.
+    # MEASURED AT REST ON BOTH GAMES, and the box below is written from those
+    # four numbers rather than from any arithmetic:
+    #
+    #     before        Academy 426..500      Outcast 404..516
+    #     after, rest   Academy 275..349      Outcast 175..288
+    #
+    # The two games differ because their cameras do - ARC-17, cg_thirdPerson
+    # defaults to 1 in Academy and 0 in Outcast, so Academy watches from 240
+    # units and Outcast from 160. One box has to hold both, and it does:
+    # 0.20..0.53 of the frame is rows 144..382, and the union of the two resting
+    # places is 175..349. Thirty-one rows of margin above, thirty-three below.
+    #
+    # AND THE MARGINS ON THE FAILING SIDE ARE THE POINT, since a box that cannot
+    # fail is not a check:
+    #
+    #   prop never moved     Outcast 404, twenty-two rows past the floor at 382
+    #   prop moved half way  Outcast 402, twenty rows past it; Academy 424,
+    #                        forty-two rows past it
+    #
+    # The old box was 0,0,1,0.59 - rows 0..424 - and the unmoved prop cleared it
+    # by ONE ROW. It passed its mutation, and it would have gone on passing it
+    # while the thing it measured drifted by two rows in either direction. The
+    # before box had the same disease: 0.56 is row 403, and Outcast's prop
+    # starts at 404.
     #
     # Lerp2Pos does move a misc_model_breakable, and it moves it by the whole
     # sixty-four units asked for. So the number becomes an assertion, and it is
@@ -13053,12 +13073,12 @@ call. Check that this prop still has its health before reading this as a defect"
         report "the move lane took no pictures either side of move()"
     else
         if ! python3 "$HERE/tga_colour_where.py" "$MV_BEFORE" \
-                "$( tone 0,1,1 )@0,0.56,1,1" --inside; then
+                "$( tone 0,1,1 )@0,0.54,1,1" --inside; then
             report "the move lane's prop was not down where it starts before \
 move() ran, so where it is afterwards says nothing about the command"
         fi
         if ! python3 "$HERE/tga_colour_where.py" "$MV_AFTER" \
-                "$( tone 0,1,1 )@0,0,1,0.59" --inside; then
+                "$( tone 0,1,1 )@0,0.20,1,0.53" --inside; then
             report "the prop move( <0 160 32>, 1000 ) addresses is still down \
 where it started. The log line above says the command ran with the right vector, \
 so this is the game side - or the statement was addressed to somebody else, \
@@ -13107,23 +13127,53 @@ which is what a move() outside its affect() does and what it looks like"
     require 'play( "PLAY_ROFF", "df3_up" );'
     forbid 'Could not open .ROF file'
 
-    # AND WHERE THE PROP ENDED UP, PRINTED - the assertion is the next round's,
-    # and the next round is not optional.
+    # AND THE PROP WENT WHERE THE MOTION FILE SENT IT - the third sentence, and
+    # the one that took three rounds to earn.
     #
-    # It is printed rather than asserted for the reason the camera number was:
-    # a box written from arithmetic instead of from a measurement is a box that
-    # has never been seen to hold. Eighty units of travel should put the prop
-    # higher than move()'s sixty-four did - move went from rows 426..500 to
-    # 330..405 - but "should" is the word that this bench keeps catching.
+    # MEASURED AT REST ON BOTH GAMES, four numbers, nothing calculated:
+    #
+    #     before        Academy 426..500      Outcast 404..516
+    #     after, rest   Academy 246..321      Outcast 132..245
+    #
+    # Seventy-six units of travel, not eighty: G_Roff clears trDelta on the
+    # twentieth frame and returns before that frame's hundred milliseconds are
+    # integrated, so the prop rests one frame short of the file's total. That is
+    # the engine being consistent, not a fault, and the box is written where the
+    # prop actually stops.
+    #
+    # 0.14..0.49 of the frame is rows 101..353. The union of the two resting
+    # places is 132..321: thirty-one rows of margin above, thirty-two below.
+    #
+    # AND THE FAILING SIDE, because a box that cannot fail is not a check:
+    #
+    #   never played     Outcast 404, fifty-one rows past the floor at 353
+    #   played half      Outcast 381, twenty-eight rows past it;
+    #                    Academy 410, fifty-seven rows past it
+    #
+    # The half-way case matters more here than it looks. A picture taken while
+    # the prop is still travelling is exactly what produced two rounds of
+    # nonsense on this fixture, and this floor is where such a picture is caught
+    # rather than averaged into something plausible.
     PL_BEFORE="$SHOT_DIR/df3_pl_before.tga"
     PL_AFTER="$SHOT_DIR/df3_pl_after.tga"
-    if [ -f "$PL_BEFORE" ] && [ -f "$PL_AFTER" ]; then
-        echo "play: where the prop is before, in $GAME_ID"
-        python3 "$HERE/tga_colour_where.py" "$PL_BEFORE" "$( tone 0,1,1 )" || true
-        echo "play: where the prop is after, in $GAME_ID"
-        python3 "$HERE/tga_colour_where.py" "$PL_AFTER" "$( tone 0,1,1 )" || true
-    else
+    if [ ! -f "$PL_BEFORE" ] || [ ! -f "$PL_AFTER" ]; then
         report "the play lane took no pictures either side of play()"
+    else
+        if ! python3 "$HERE/tga_colour_where.py" "$PL_BEFORE" \
+                "$( tone 0,1,1 )@0,0.54,1,1" --inside; then
+            report "the play lane's prop was not down where it starts before \
+play() ran, so where it is afterwards says nothing about the command"
+        fi
+        if ! python3 "$HERE/tga_colour_where.py" "$PL_AFTER" \
+                "$( tone 0,1,1 )@0,0.14,1,0.49" --inside; then
+            report "the prop play( \"PLAY_ROFF\", \"df3_up\" ) addresses did not \
+finish where the motion file sends it. The two log sentences above say the \
+command ran and the file opened, so this is the mover - or the picture was \
+taken while it was still travelling, which is what a short wait looks like and \
+what it looked like for two rounds"
+        fi
+        echo "play: where the prop rests, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$PL_AFTER" "$( tone 0,1,1 )" || true
     fi
 
     # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses,
