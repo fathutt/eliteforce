@@ -367,7 +367,9 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --if a:TK_EQUALS:b --print "!DF3 IF TRUE" --end-if \
         --else --print "!DF3 IF FALSE" --end-if \
         --signal df3_sig --waitsignal df3_sig \
-        --print "!DF3 SIGNAL RAN" >/dev/null
+        --print "!DF3 SIGNAL RAN" \
+        --loop 3 --print "!DF3 LOOP TICK" --end-loop \
+        --print-get TK_FLOAT:SET_SKILL >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_task.bsp" \
         --script df3_task >/dev/null
 
@@ -398,6 +400,21 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # every statement after it in that script never runs. Which is the third
     # shape of "the sequence quietly stopped" this lane now covers, after the
     # undeclared task group and the do() that names nothing.
+
+    # And loop(), 87 uses, and get(), which is not a use count at all.
+    #
+    # loop() is the last of the frame-writing statements, and the only one whose
+    # assertion has to be a number: a loop that runs its body once and one that
+    # runs it three times both put the line in the log.
+    #
+    # get() is the odd one out of everything above. It is not a statement and it
+    # has no block: it is three members - a marker, a type, a name - dropped
+    # where an argument would be, which any command's operand can be. So the
+    # count that matters is not "how many get()s are in the retail scripts" but
+    # how many arguments this bench could not have written before it: every
+    # condition compared against a real value, every declare() worth declaring,
+    # every set() whose value is fetched rather than typed. That is why it comes
+    # in beside loop() rather than waiting its turn by frequency.
 
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_script.bsp" \
         --script df3_script >/dev/null
@@ -7745,6 +7762,16 @@ fi
 # like a script that never ran.
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 )
+
+    # AND A KNOWN VALUE FOR get() TO FETCH - ARC-13 step four.
+    #
+    # get( FLOAT, "SET_SKILL" ) reads g_spskill->integer, and the whole point of
+    # the fixture is that the number comes from OUTSIDE the script: a get() that
+    # returned a constant, or that quietly returned nothing at all, would print a
+    # line the assertion could not tell from a working one. Two is chosen rather
+    # than the default of zero because zero is what an unregistered cvar, an
+    # unfound name and an uninitialised float all read as.
+    SET_STEP+=( +set g_spskill 2 )
 fi
 
 
@@ -12544,6 +12571,49 @@ stopped there; if it is missing, the script never ran the command at all"
     # discriminates satisfies both.
     require 'print("!DF3 IF FALSE")'
     forbid 'print("!DF3 IF TRUE")'
+
+    # AND loop() RAN ITS BODY THE NUMBER OF TIMES IT WAS ASKED TO - ARC-13.
+    #
+    # 87 uses in the retail scripts, and the only statement in this fixture whose
+    # assertion is a COUNT rather than a presence. It has to be. A loop that ran
+    # once and a loop that ran three times both put the line in the log, and the
+    # first is a plausible defect - CSequencer::ParseLoop reads its iteration
+    # count out of member zero, and the block it hands on then has a SECOND float
+    # appended to it, the sequence identifier the sequencer writes itself. Read
+    # the wrong member and the loop runs an arbitrary number of times, and every
+    # presence check ever written stays green.
+    #
+    # Three rather than two, because two is also how many times a body runs when
+    # a loop is entered once and re-entered by the block-end marker.
+    LOOP_TICKS=$( grep -c -- 'print("!DF3 LOOP TICK")' "$RUN/run.log" || true )
+    echo "loop: body ran ${LOOP_TICKS} time(s), asked for 3"
+    if [ "${LOOP_TICKS:-0}" -ne 3 ]; then
+        report "loop( 3 ) ran its body ${LOOP_TICKS} time(s). If that is zero \
+the loop never entered; if it is one the frame around the body was not kept; \
+any other number means the iteration count came out of the wrong member"
+    fi
+
+    # AND get() FETCHED A NUMBER THE SCRIPT DOES NOT CONTAIN - ARC-13 step four.
+    #
+    # This is the first EXPRESSION this bench has run. Every other assertion here
+    # is about a statement; get() is three members sitting where an argument
+    # would be, and CTaskManager::Get walks past the marker and takes the two
+    # behind it. Proving that shape once proves the operand side of every command
+    # in the file, which is why it is worth its own fixture rather than a line in
+    # somebody else's.
+    #
+    # The value comes from OUTSIDE the script - g_spskill, set to two on the
+    # command line - and that is the whole design of the check. A get() that
+    # returned a constant would satisfy any assertion written against a number
+    # the script itself carries. Two is chosen over the default of zero because
+    # zero is what an unregistered cvar, an unfound name and an uninitialised
+    # float all read as, so a check written against zero would pass on all three
+    # of the ways this can be broken.
+    #
+    # Six decimal places because that is what Com_sprintf( "%f" ) gives it, and
+    # the assertion is written against the string the log really carries rather
+    # than against the number that ought to be in it.
+    require 'print("2.000000")'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

@@ -29,7 +29,8 @@ token, and then every script this makes would silently mean something else. The
 parse below is small and exact, and it fails loudly if the enums move.
 
     make_test_ibi.py <out.ibi> [--print TEXT] [--wait MS] [--bad-group NAME]
-                               [--set NAME=VALUE]
+                               [--set NAME=VALUE] [--loop N ... --end-loop]
+                               [--print-get TK_FLOAT:NAME]
     make_test_ibi.py --check
 
 --bad-group writes wait("NAME") against a task group that was never declared.
@@ -110,6 +111,7 @@ def read_ids(path=HEADER):
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
+                   "ID_LOOP", "ID_GET",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -166,6 +168,50 @@ def build(ids, statements):
                          [member(ids["TK_STRING"], left.encode("latin-1") + b"\0"),
                           member(ids[oper], b""),
                           member(ids["TK_STRING"], right.encode("latin-1") + b"\0")])
+        elif kind == "loop":
+            # loop( COUNT ) { ... }
+            #
+            # One float member and then a frame, closed by an ID_BLOCK_END the
+            # same way task() and affect() close theirs. What is NOT here is the
+            # loop's identifier: CSequencer::ParseLoop appends one itself -
+            # block->Write( TK_FLOAT, sequence->GetID() ) - after reading the
+            # count, so a fixture that wrote two floats would be handing the
+            # engine a count it never asked for and the iteration number would
+            # come out of the wrong member.
+            #
+            # member 0 may also be an ID_RANDOM marker followed by a min and a
+            # max, which is the form a compiler emits for loop( random(2,5) ).
+            # Not written here on purpose: a fixture whose iteration count the
+            # machine chooses cannot be counted in the log.
+            out += block(ids["ID_LOOP"],
+                         [member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(value)))])
+        elif kind == "end-loop":
+            out += block(ids["ID_BLOCK_END"], [])
+        elif kind == "print-get":
+            # print( get( TYPE, NAME ) ) - and get() is the first EXPRESSION
+            # this file has written.
+            #
+            # Every statement above is a block whose members are values. get()
+            # is not a block at all: it is three members sitting where one value
+            # would be - a marker whose id IS ID_GET and which carries no data,
+            # then the type as a float, then the name. CTaskManager::Get asks
+            # whether the member it is about to read is that marker, and if it
+            # is, walks past it and takes the two behind it. So the same three
+            # members can be dropped into any argument of any command, which is
+            # what makes get() worth building: it unlocks the operand side of
+            # every statement here rather than adding one more statement.
+            #
+            # The type is a TOKEN id - TK_FLOAT or TK_STRING - like declare()'s
+            # and unlike camera()'s, and the two are read out of the header the
+            # same way everything else in this file is.
+            kind_name, _, name = value.partition(":")
+            out += block(ids["ID_PRINT"],
+                         [member(ids["ID_GET"], b""),
+                          member(ids["TK_FLOAT"],
+                                 struct.pack("<f", float(ids[kind_name]))),
+                          member(ids["TK_STRING"],
+                                 name.encode("latin-1") + b"\0")])
         elif kind == "else":
             out += block(ids["ID_ELSE"], [])
         elif kind == "declare":
@@ -326,6 +372,15 @@ def main(argv):
             i += 2
         elif argv[i] == "--if":
             statements.append(("if", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--loop":
+            statements.append(("loop", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--end-loop":
+            statements.append(("end-loop", ""))
+            i += 1
+        elif argv[i] == "--print-get":
+            statements.append(("print-get", argv[i + 1]))
             i += 2
         elif argv[i] == "--else":
             statements.append(("else", ""))
