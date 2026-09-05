@@ -373,6 +373,23 @@ fails the build on one.
   way on 31 August. **Never let the project hold the only copy of work.**
 - **A check that has not been seen to fail is not a check.** Every new check
   gets a mutation run that proves it can fail.
+
+  **AND A MUTATION OF C++ MUST BE BUILT.** Added 5 September, after a mutation
+  that proved nothing and read as if it had. `stage_smokescript` - and every
+  other smoke stage - runs the bench against `$BUILD_ROOT/release` and does not
+  build; only `release` builds. So `local.sh smokescript` after editing a `.cpp`
+  tests the binary that was already there, passes, and prints `mutation exit 0`,
+  which looks exactly like "the fix was not proved" and is in fact "nothing was
+  mutated".
+
+  The distinction is what the lane regenerates. Fixtures - `make_test_ibi.py`
+  arguments, map props, cvars on the command line - are built inside the lane, so
+  mutating `smoke_headless.sh` reaches the run with no build at all. Engine and
+  game sources do not. **A source mutation runs as `local.sh release <lane>`.**
+
+  It cost a crash fix its proof: the null dereference behind ARC-15 was put back,
+  the lane went green, and the honest reading of that was "your diagnosis is
+  wrong" - which sent a session looking for a second cause that did not exist.
 - **A wide bound needs a control in the same run.** `tools/ci/margins.py` ranks
   every bounded measurement by how far it sits from its bound, in widths of the
   bound. A wide slack is not a verdict: the `scene` lane sits at 71 and is
