@@ -115,7 +115,7 @@ def read_ids(path=HEADER):
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
                    "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
                    "ID_LOOP", "ID_GET", "ID_REMOVE", "ID_KILL", "ID_MOVE", "TYPE_INSERT",
-                   "ID_RUN",
+                   "ID_RUN", "ID_PLAY",
                    "TK_VECTOR",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
@@ -276,6 +276,28 @@ def build(ids, statements):
             out += block(ids["ID_SOUND"],
                          [member(ids["TK_STRING"],
                                  channel.encode("latin-1") + b"\0"),
+                          member(ids["TK_STRING"],
+                                 path.encode("latin-1") + b"\0")])
+        elif kind == "play":
+            # play( TYPE, FILE ): two strings, and the ORDER IS NOT sound()'s.
+            #
+            # These two commands look like twins - two strings, one log line -
+            # and they are not. CTaskManager::Play reads sVal then sVal2 and
+            # passes them ON in that order: Play( guid, owner, sVal, sVal2 )
+            # against a signature of ( type, name ). CTaskManager::PlayIcarusSound
+            # one screen away reads the same two members and hands them over
+            # SWAPPED. So member 0 is the TYPE here and the CHANNEL there, and a
+            # fixture written from memory of the neighbour gets both backwards
+            # and still prints a plausible log line.
+            #
+            # The type is a string rather than one of the TYPE_ constants, which
+            # is worth saying because every other type in this file is a number
+            # out of the header. Q3_Interface compares it with Q_stricmp against
+            # the literal "PLAY_ROFF", so it is data, not an enum.
+            type_name, _, path = value.partition(":")
+            out += block(ids["ID_PLAY"],
+                         [member(ids["TK_STRING"],
+                                 type_name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  path.encode("latin-1") + b"\0")])
         elif kind == "affect":
@@ -485,6 +507,9 @@ def main(argv):
             i += 1
         elif argv[i] == "--sound":
             statements.append(("sound", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--play":
+            statements.append(("play", argv[i + 1]))
             i += 2
         elif argv[i] == "--affect":
             statements.append(("affect", argv[i + 1]))

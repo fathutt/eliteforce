@@ -495,6 +495,48 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --prop models/df3/anim.md3:::df3_target \
         --script df3_move >/dev/null
 
+    # ARC-13 step six: play(), 109 uses, and the first fixture here that has to
+    # WRITE AN ASSET rather than a script.
+    #
+    # It is the last of the four commands whose effect could not be seen, and it
+    # was never the bench's fault. sound() cannot be checked because nothing here
+    # can hear. play() could not be checked because nothing here could write the
+    # .rof it names - a gap in the toolbox, closed by make_test_roff.py, whose
+    # output is accepted by the tree's own parser and whose two corrupted
+    # variants are refused by it.
+    #
+    # The path is not the one the script says. G_LoadRoff writes
+    # "%s/%s.rof" with Q3_SCRIPT_DIR, so a script asking for "df3_up" opens
+    # scripts/df3_up.rof, and the fixture has to put it exactly there.
+    #
+    # THE STATEMENT GOES INSIDE THE AFFECT for the same reason move() does: it
+    # addresses the sequencer's owner, and at the top of a map's script that is
+    # the worldspawn.
+    #
+    # WHAT IS ASSERTED THIS ROUND, and what is only printed. Two sentences are
+    # claims: the command ran with both of its strings, and the loader did not
+    # complain. The second is worth having on its own because the game side is
+    # silent - CQuake3GameInterface::Play is if ( type matches ) { if ( loaded )
+    # { ... } } with no else on either if - but the LOADER is not: both games
+    # print "Could not open .ROF file" when the name misses. So a missing asset
+    # is catchable even though a missing effect is not.
+    #
+    # Where the prop ends up is PRINTED this round and asserted the next, and
+    # the round after this one is not optional - see the note over move(), where
+    # exactly this sentence was left in place for two commits after the
+    # assertion had already gone in beside it. Twenty frames of four units is
+    # eighty, against move()'s sixty-four; version 1 has a hard-coded 100 ms
+    # frame time, so it is eighty units over two seconds and the picture is
+    # taken after them.
+    python3 "$HERE/make_test_roff.py" "$RUN/base/scripts/df3_up.rof" \
+        --frames 20 --move 0,0,4 >/dev/null
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_play.ibi" \
+        --wait 3000 --affect df3_target --play PLAY_ROFF:df3_up \
+        --end-affect >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_play.bsp" \
+        --prop models/df3/anim.md3:::df3_target \
+        --script df3_play >/dev/null
+
     # ARC-13: flush, 115 uses, and the only fixture here whose claim is about
     # ORDER rather than about a statement having run.
     #
@@ -7454,6 +7496,19 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_mv_after"
         echo "fixedtime 0"
         echo "wait 20"
+        # play( "PLAY_ROFF", "df3_up" ), and this one needs a LONGER wait than
+        # its neighbours: the roff is twenty frames at a hard-coded hundred
+        # milliseconds, so the travel takes two seconds after the script's own
+        # three-second wait. 240 frames of fixedtime 25 is six seconds, which
+        # clears both with room and does not depend on the machine.
+        echo "map df3_play"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_pl_before"
+        echo "wait 240"
+        echo "screenshot_tga df3_pl_after"
+        echo "fixedtime 0"
+        echo "wait 20"
         # flush, and this map needs TIME rather than pictures: the statement it
         # must discard sits behind a four-second wait, so the run has to outlast
         # that wait or the absence proves only that nothing had happened yet.
@@ -12941,6 +12996,53 @@ where it started. The log line above says the command ran with the right vector,
 so this is the game side - or the statement was addressed to somebody else, \
 which is what a move() outside its affect() does and what it looks like"
         fi
+    fi
+
+    # AND play() NAMED A MOTION FILE AND THE LOADER FOUND IT - ARC-13, 109 uses.
+    #
+    # TWO SENTENCES, AND THEY FAIL DIFFERENTLY, which is the whole reason there
+    # are two. The first says the command ran carrying both of its strings. The
+    # second says the file behind the second string was actually opened.
+    #
+    # The order of those strings is the trap. play() and sound() look like
+    # twins - two strings, one log line - and the interpreter hands them on in
+    # OPPOSITE orders: Play( guid, owner, sVal, sVal2 ) against ( type, name ),
+    # PlayIcarusSound( guid, owner, sVal2, sVal ) against ( name, channel ). A
+    # fixture written from the neighbour gets both backwards, and the log line
+    # it produces still reads perfectly well.
+    #
+    # THE SECOND SENTENCE EXISTS BECAUSE THE GAME SIDE IS MUTE.
+    # CQuake3GameInterface::Play is
+    #
+    #     if ( !Q_stricmp( type, "PLAY_ROFF" ) )
+    #         if ( G_LoadRoff( name ) )
+    #             ...start it...
+    #
+    # with no else on either if, so a wrong type or a missing file runs the
+    # command, prints the whole log line, and does nothing at all. The LOADER,
+    # though, is not mute: both games print "Could not open .ROF file" when the
+    # name misses. So a missing asset is catchable here even though a missing
+    # effect is not, and that is what the forbid buys.
+    require 'play( "PLAY_ROFF", "df3_up" );'
+    forbid 'Could not open .ROF file'
+
+    # AND WHERE THE PROP ENDED UP, PRINTED - the assertion is the next round's,
+    # and the next round is not optional.
+    #
+    # It is printed rather than asserted for the reason the camera number was:
+    # a box written from arithmetic instead of from a measurement is a box that
+    # has never been seen to hold. Eighty units of travel should put the prop
+    # higher than move()'s sixty-four did - move went from rows 426..500 to
+    # 330..405 - but "should" is the word that this bench keeps catching.
+    PL_BEFORE="$SHOT_DIR/df3_pl_before.tga"
+    PL_AFTER="$SHOT_DIR/df3_pl_after.tga"
+    if [ -f "$PL_BEFORE" ] && [ -f "$PL_AFTER" ]; then
+        echo "play: where the prop is before, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$PL_BEFORE" "$( tone 0,1,1 )" || true
+        echo "play: where the prop is after, in $GAME_ID"
+        python3 "$HERE/tga_colour_where.py" "$PL_AFTER" "$( tone 0,1,1 )" || true
+    else
+        report "the play lane took no pictures either side of play()"
     fi
 
     # AND flush() THREW AWAY WHAT THE PROP WAS ALREADY DOING - ARC-13, 115 uses,
