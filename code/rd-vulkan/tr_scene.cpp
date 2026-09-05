@@ -275,16 +275,18 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 
 	// WHAT THE GAME HANDED US, once per distinct shape - r_debugEntities.
 	//
-	// Written for ARC-17, which is the kind of question this renderer could not
-	// answer at all: the same model, in the same generated map, from the same
-	// camera, is drawn half again as large in one game as in the other. The
-	// renderer is shared and was ruled out by measurement - the same .md3 shown
-	// through testmodel covers exactly 33306 pixels in both - so the difference
-	// has to be in what arrives here, and nothing here could say what that was.
+	// Written for ARC-17 and it answered it, though not the way it was pointed:
+	// the same model, in the same generated map, was drawn half again as large
+	// in one game as in the other, and three passes of reading the two game
+	// trees had found nothing that multiplies by 1.5. This print eliminated the
+	// entity - both games hand over the identical refEntity, zero modelScale,
+	// unit axes, same frame, same world origin - which is what sent the search
+	// to the view, where the answer was. See the note over the view print below.
 	//
-	// Three passes of reading the two game trees found nothing that multiplies
-	// by 1.5, which is the point: a difference that reading cannot find is a
-	// difference to print, not to think harder about.
+	// The habit is the keepable part: a difference that reading cannot find is a
+	// difference to print, and a print that comes back NEGATIVE is worth as much
+	// as one that comes back positive, because it removes a family of guesses
+	// rather than one of them.
 	//
 	// ONCE PER DISTINCT SHAPE, and that is what makes it usable rather than a
 	// flood. This runs for every entity of every frame; a line each would be
@@ -699,12 +701,25 @@ void RE_RenderAutoMap( void );
 void RE_RenderScene( const refdef_t *fd ) {
 
 	// AND THE VIEW IT IS ALL SEEN THROUGH - r_debugEntities, once per distinct
-	// view. Same reasoning as the entity print beside it: the two games hand the
-	// renderer an IDENTICAL refEntity for the fixture prop - same model, zero
-	// modelScale, unit axes, same frame, same world origin - and still draw it
-	// half again as large in one of them. With the entity ruled out by its own
-	// print, the projection is what is left, and nothing here could say what it
-	// was either.
+	// view. This is the print that closed ARC-17, and the answer was not a
+	// defect at all.
+	//
+	//     Academy   view: org 0.0 -80.0 12.2  fov 96.42 x 64.37
+	//     Outcast   view: org 0.0   0.0 -3.5  fov 96.42 x 64.37
+	//
+	// Same field of view, same viewport, eye eighty units apart along the line
+	// of sight. cg_thirdPerson defaults to 1 in Academy and 0 in Outcast, and
+	// cg_thirdPersonRange is 80 in both: one game watches from behind the
+	// player's shoulder and the other from his eyes. The fixture prop stands at
+	// y=160, so it is 240 units away in Academy and 160 in Outcast, and 240/160
+	// is exactly the 1.5 the pixel counts showed - 5700 against 12882, area
+	// 2.26 against 1.5 squared.
+	//
+	// Worth keeping because of what it cost to find. The picture taken to settle
+	// it showed the two rooms as identical and that reading was WRONG: a wall
+	// far enough away barely moves when the eye shifts eighty units, while a
+	// prop at 160 changes by half again. An eye cannot see a camera move; this
+	// can.
 	if ( r_debugEntities && r_debugEntities->integer && fd ) {
 		static uint32_t seenView[8];
 		static int      numSeenView = 0;
