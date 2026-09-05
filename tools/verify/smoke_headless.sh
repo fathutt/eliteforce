@@ -416,27 +416,37 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # every set() whose value is fetched rather than typed. That is why it comes
     # in beside loop() rather than waiting its turn by frequency.
 
-    # ARC-13 step five: remove() and kill(), 599 and 10 uses, and they share a
-    # map because they share an observable.
+    # ARC-13 step five: remove() and kill(), 599 uses and 10.
     #
-    # The block is the same shape for both - one string, the same lookup use()
-    # goes through - but the game does two different things with it: Remove frees
-    # the entity, Kill damages it to death. On a misc_model_breakable both end
-    # with nothing on screen.
+    # ONE COMMAND, ONE MAP, ONE NUMBER - and that is a correction, written here
+    # because the mistake is worth keeping.
     #
-    # TWO props, stacked so neither hides the other, and ONE count across both.
-    # That is what makes the pair checkable with a single number: the frame after
-    # can only be empty of cyan if BOTH commands found their target and worked.
-    # A remove that works and a kill that silently does nothing leaves half the
-    # cyan standing, which is the failure this fixture exists to see - it is the
-    # same shape as use() naming an entity that is not there, and that one was
-    # measured rather than assumed.
+    # The first version put both props in one map and spanned them with a single
+    # cyan count, on the argument that the frame can only be empty if BOTH
+    # commands worked. That argument is true and it is not the point. The run
+    # came back 11476 before and 5700 after, with both log lines present: two
+    # commands ran, one prop went, and the number could not say which. Attributing
+    # it meant comparing a pixel count against the same model measured in ANOTHER
+    # map, which is deducing across fixtures instead of measuring in one.
+    #
+    # The general form: a fixture that proves two things with one number cannot
+    # say which of the two failed - and for commands whose failure mode is
+    # SILENCE, that is exactly the property the fixture exists to provide. Two
+    # maps cost one more load and answer the question outright.
+    #
+    # Both props stand where every other prop in this file stands, so the numbers
+    # are the use() lane's numbers and nothing has to be reasoned about geometry.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_remove.ibi" \
-        --wait 3000 --remove df3_gone --kill df3_dead >/dev/null
+        --wait 3000 --remove df3_gone >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_remove.bsp" \
         --prop models/df3/anim.md3:::df3_gone \
-        --prop models/df3/anim.md3::32:df3_dead \
         --script df3_remove >/dev/null
+
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_kill.ibi" \
+        --wait 3000 --kill df3_dead >/dev/null
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_kill.bsp" \
+        --prop models/df3/anim.md3:::df3_dead \
+        --script df3_kill >/dev/null
 
     # ARC-13 step five: move(), 372 uses, and the first command here that carries
     # a VECTOR.
@@ -7337,15 +7347,26 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_use_after"
         echo "fixedtime 0"
         echo "wait 20"
-        # remove( "df3_gone" ) and kill( "df3_dead" ), on the same fixed clock
-        # as use() and for the same reason: the two shots have to fall either
-        # side of the script's three-second wait whatever the machine is doing.
+        # remove( "df3_gone" ), on the same fixed clock as use() and for the same
+        # reason: the two shots have to fall either side of the script's
+        # three-second wait whatever the machine is doing.
         echo "map df3_remove"
         echo "fixedtime 25"
         echo "wait 40"
         echo "screenshot_tga df3_rm_before"
         echo "wait 200"
         echo "screenshot_tga df3_rm_after"
+        echo "fixedtime 0"
+        echo "wait 20"
+        # kill( "df3_dead" ), in its OWN map. See the note over the fixture: the
+        # two shared one until a run proved that a shared number cannot name
+        # which of two silent commands failed.
+        echo "map df3_kill"
+        echo "fixedtime 25"
+        echo "wait 40"
+        echo "screenshot_tga df3_kl_before"
+        echo "wait 200"
+        echo "screenshot_tga df3_kl_after"
         echo "fixedtime 0"
         echo "wait 20"
         # move( <0 160 32>, 1000 ), photographed the same way. The centroids are
@@ -12685,59 +12706,54 @@ any other number means the iteration count came out of the wrong member"
     # than against the number that ought to be in it.
     require 'print("2.000000")'
 
-    # AND remove() AND kill() BOTH FOUND WHAT THEY NAMED - ARC-13 step five.
+    # AND remove() AND kill() EACH FOUND WHAT IT NAMED - ARC-13 step five.
     #
     # 599 uses and 10. The log lines first, and their spelling is taken from the
-    # engine rather than from the pattern the neighbouring checks follow:
-    # remove prints without a space after the parenthesis and kill prints with
-    # one. Two formats one line apart in TaskManager.cpp, and a check written
-    # from the shape of the other would never match.
+    # engine rather than from each other: remove prints without a space after the
+    # parenthesis and kill prints with one. Two formats one line apart in
+    # TaskManager.cpp, and a check written from the shape of the other would
+    # never match.
     require 'remove("df3_gone");'
     require 'kill( "df3_dead" );'
 
-    # AND THE SCREEN AGREES, on both of them at once.
+    # AND THE SCREEN AGREES - separately, which is the whole correction.
     #
-    # Two props stand in that map, one above the other; one is removed and one is
-    # killed, and the count below spans both. So a frame with no cyan in it can
-    # only happen if BOTH commands reached their target - a kill that silently
-    # did nothing would leave its prop standing and its half of the count with
-    # it. That is the same failure use() was measured against, where the command
-    # ran, the lookup returned -1, and nothing happened.
-    # THE SCREEN HALF IS PRINTED THIS ROUND AND NOT ASSERTED, and the reason is
-    # a measurement rather than caution.
+    # These two used to share a map and a count. See the note over the fixture:
+    # the shared number went red without being able to say which command had
+    # failed, because both had run and only one prop had gone. A fixture that
+    # proves two things with one number cannot name which of the two broke, and
+    # for commands whose failure mode is silence that is exactly what it is for.
     #
-    # The first run of this fixture came back 11476 cyan before and 5700 after,
-    # with BOTH log lines present. So both commands ran, and exactly one prop
-    # went. Which one is a question the count cannot answer: 5700 happens to be
-    # what the prop at the default position measures in ANOTHER map, and reading
-    # the answer off that would be deducing across two fixtures instead of
-    # measuring in one. This bench has been wrong that way before.
-    #
-    # So the centroids go in beside the counts. A prop that stayed is at a known
-    # height - the low one spans rows 426..500 and the high one 330..405 - and
-    # the centre of what is left says which of the two it is in one line. The
-    # assertion follows next round, written against whichever answer comes back,
-    # and if the answer is that remove() ran and removed nothing, it becomes a
-    # backlog row rather than a green check.
-    RM_BEFORE="$SHOT_DIR/df3_rm_before.tga"
-    RM_AFTER="$SHOT_DIR/df3_rm_after.tga"
+    # Each prop stands where the use() lane's prop stands, so both numbers are
+    # that lane's numbers: 5700 cyan pixels when it is there, 0 when it is not,
+    # and thresholds of 5000 and 100 with the whole gap between them.
+    for pair in "rm:remove:df3_gone" "kl:kill:df3_dead"; do
+        tag="${pair%%:*}"
+        rest="${pair#*:}"
+        what="${rest%%:*}"
+        who="${rest#*:}"
 
-    if [ ! -f "$RM_BEFORE" ] || [ ! -f "$RM_AFTER" ]; then
-        report "the remove lane took no pictures either side of remove() and kill()"
-    else
-        RM_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$RM_BEFORE" "$( tone 0,1,1 )" )
-        RM_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$RM_AFTER" "$( tone 0,1,1 )" )
-        echo "remove+kill: cyan ${RM_CYAN_BEFORE} before, ${RM_CYAN_AFTER} after"
-        echo "remove+kill: where the props were"
-        python3 "$HERE/tga_colour_where.py" "$RM_BEFORE" "$( tone 0,1,1 )" || true
-        echo "remove+kill: what is left"
-        python3 "$HERE/tga_colour_where.py" "$RM_AFTER" "$( tone 0,1,1 )" || true
+        BEFORE="$SHOT_DIR/df3_${tag}_before.tga"
+        AFTER="$SHOT_DIR/df3_${tag}_after.tga"
 
-        if [ "$RM_CYAN_BEFORE" -lt 5000 ]; then
-            report "the remove lane's props were not on screen before remove() \
-and kill() were called, so what happened to them afterwards says nothing"
+        if [ ! -f "$BEFORE" ] || [ ! -f "$AFTER" ]; then
+            report "the $what lane took no pictures either side of ${what}()"
+            continue
         fi
-    fi
+
+        CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$BEFORE" "$( tone 0,1,1 )" )
+        CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$AFTER" "$( tone 0,1,1 )" )
+        echo "${what}: cyan ${CYAN_BEFORE} before, ${CYAN_AFTER} after"
+
+        if [ "$CYAN_BEFORE" -lt 5000 ]; then
+            report "the $what lane's prop was not on screen before ${what}( \
+\"$who\" ) was called, so what happened to it afterwards says nothing"
+        elif [ "$CYAN_AFTER" -gt 100 ]; then
+            report "the prop ${what}( \"$who\" ) names is still there \
+afterwards. If the log line for this command is present too, it reached the game \
+and the game did nothing with it; if it is missing, the script never ran it"
+        fi
+    done
 
     # AND move() CARRIED A VECTOR - ARC-13 step five, and only half of it.
     #
