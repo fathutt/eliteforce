@@ -364,10 +364,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_task.ibi" \
         --wait 2000 --task df3_group --print "!DF3 TASK RAN" --end-task \
         --do df3_group --declare TK_FLOAT:df3_var \
+        --if a:TK_EQUALS:b --print "!DF3 IF TRUE" --end-if \
+        --else --print "!DF3 IF FALSE" --end-if \
         --signal df3_sig --waitsignal df3_sig \
         --print "!DF3 SIGNAL RAN" >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_task.bsp" \
         --script df3_task >/dev/null
+
+    # ARC-13 step four: if / else, 205 and 78 uses, and the first thing this
+    # bench asks the interpreter to DECIDE rather than to do.
+    #
+    # Both branches in one script and both asserted, which is stronger than a
+    # mutation could be on its own: a conditional that always runs its body would
+    # satisfy a check on the true branch, and one that never runs anything would
+    # satisfy a check that the false branch is absent. Only a comparison that
+    # actually discriminates puts one line in the log and keeps the other out.
+    #
+    # The condition is false on purpose - "a" equals "b" is not true - so the
+    # line that must appear is the ELSE. Written the other way round, a broken
+    # conditional falling through to its body would look like a pass.
 
     # And signal() / waitsignal(), 547 and 522 uses, in the SAME script.
     #
@@ -12518,6 +12533,17 @@ stopped there; if it is missing, the script never ran the command at all"
     # Getting that wrong declares a variable of a type nothing uses, and the log
     # line still reads correctly - so the fixture pins which enum it came from.
     require 'declare( 6, "df3_var" );'
+
+    # AND THE CONDITIONAL DECIDED - ARC-13 step four.
+    #
+    # Two claims, and they are not the same claim twice. The else branch ran, so
+    # the interpreter reached the conditional and took a branch; and the if
+    # branch did NOT, so it took the RIGHT one. A conditional that always falls
+    # through to its body satisfies the first on its own, and one that runs
+    # nothing at all satisfies the second on its own. Only a comparison that
+    # discriminates satisfies both.
+    require 'print("!DF3 IF FALSE")'
+    forbid 'print("!DF3 IF TRUE")'
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #

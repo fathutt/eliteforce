@@ -109,7 +109,7 @@ def read_ids(path=HEADER):
                 break
 
     for needed in ("TK_STRING", "TK_FLOAT", "ID_PRINT", "ID_WAIT", "ID_SET",
-                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_BLOCK_END",
+                   "ID_CAMERA", "ID_USE", "ID_AFFECT", "ID_SOUND", "ID_TASK", "ID_DO", "ID_SIGNAL", "ID_WAITSIGNAL", "ID_DECLARE", "ID_IF", "ID_ELSE", "ID_BLOCK_END", "TK_EQUALS",
                    "ID_EOF", "TYPE_ENABLE", "TYPE_FLUSH"):
         if needed not in ids:
             raise ValueError("%s is not in %s - the enums have moved"
@@ -153,6 +153,21 @@ def build(ids, statements):
                                  name.encode("latin-1") + b"\0"),
                           member(ids["TK_STRING"],
                                  val.encode("latin-1") + b"\0")])
+        elif kind == "if":
+            # if ( A op B ) { ... } [ else { ... } ]
+            #
+            # Three members and then a frame: the first operand, then a member
+            # whose ID *is* the operator - TK_EQUALS and friends, with no data
+            # at all - and then the second operand. CSequencer::CheckIf reads
+            # them in that order and switches on the middle one's id, which is
+            # why the operator is a member rather than a value inside one.
+            left, oper, right = value.split(":", 2)
+            out += block(ids["ID_IF"],
+                         [member(ids["TK_STRING"], left.encode("latin-1") + b"\0"),
+                          member(ids[oper], b""),
+                          member(ids["TK_STRING"], right.encode("latin-1") + b"\0")])
+        elif kind == "else":
+            out += block(ids["ID_ELSE"], [])
         elif kind == "declare":
             # declare( TYPE, NAME ): a float naming the type, then the name.
             #
@@ -309,6 +324,15 @@ def main(argv):
         if argv[i] in ("--print", "--wait", "--bad-group", "--set", "--use"):
             statements.append((argv[i][2:], argv[i + 1]))
             i += 2
+        elif argv[i] == "--if":
+            statements.append(("if", argv[i + 1]))
+            i += 2
+        elif argv[i] == "--else":
+            statements.append(("else", ""))
+            i += 1
+        elif argv[i] == "--end-if":
+            statements.append(("end-task", ""))
+            i += 1
         elif argv[i] == "--declare":
             statements.append(("declare", argv[i + 1]))
             i += 2
