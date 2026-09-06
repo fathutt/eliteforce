@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "assert.h"
 #include "qcommon/df3_saved_game_helper.h"
+#include "icarus/IcarusInterface.h"
 
 // Sequencer
 
@@ -339,7 +340,7 @@ int CSequencer::Run( char *buffer, long size )
 	//Open the stream as an IBI stream
 	if (!blockStream->stream->Open( buffer, size ))
 	{
-		m_ie->I_DPrintf( WL_ERROR, "invalid stream" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "invalid stream" );
 		return SEQ_FAILED;
 	}
 
@@ -375,11 +376,11 @@ int CSequencer::ParseRun( CBlock *block )
 	COM_StripExtension( (char*) block->GetMemberData( 0 ), (char *) newname, sizeof(newname) );
 
 	//Get the file from the game engine
-  	buffer_size = m_ie->I_LoadFile( newname, (void **) &buffer );
+  	buffer_size = IGameInterface::GetGame()->LoadFile( newname, (void **) &buffer );
 
 	if ( buffer_size <= 0 )
 	{
-		m_ie->I_DPrintf( WL_ERROR, "'%s' : could not open file\n", (char*) block->GetMemberData( 0 ));
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "'%s' : could not open file\n", (char*) block->GetMemberData( 0 ));
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -391,7 +392,7 @@ int CSequencer::ParseRun( CBlock *block )
 	//Begin streaming the file
 	if (!new_stream->stream->Open( buffer, buffer_size ))
 	{
-		m_ie->I_DPrintf( WL_ERROR, "invalid stream" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "invalid stream" );
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -439,7 +440,7 @@ int CSequencer::ParseIf( CBlock *block, bstream_t *bstream )
 	assert( sequence );
 	if ( sequence == NULL )
 	{
-		m_ie->I_DPrintf( WL_ERROR, "ParseIf: failed to allocate container sequence" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "ParseIf: failed to allocate container sequence" );
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -484,7 +485,7 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream )
 	assert( sequence );
 	if ( sequence == NULL )
 	{
-		m_ie->I_DPrintf( WL_ERROR, "ParseIf: failed to allocate container sequence" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "ParseIf: failed to allocate container sequence" );
 		return SEQ_FAILED;
 	}
 
@@ -493,7 +494,7 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream )
 	//Add a unique conditional identifier to the block for reference later
 	if ( m_elseOwner == NULL )
 	{
-		m_ie->I_DPrintf( WL_ERROR, "Invalid 'else' found!\n" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid 'else' found!\n" );
 		return SEQ_FAILED;
 	}
 
@@ -532,7 +533,7 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 	assert( sequence );
 	if ( sequence == NULL )
 	{
-		m_ie->I_DPrintf( WL_ERROR, "ParseLoop : failed to allocate container sequence" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "ParseLoop : failed to allocate container sequence" );
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -550,7 +551,7 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 		min = *(float *) block->GetMemberData( memberNum++ );
 		max = *(float *) block->GetMemberData( memberNum++ );
 
-		rIter = (int) m_ie->I_Random( min, max );
+		rIter = (int) IGameInterface::GetGame()->Random( min, max );
 		sequence->SetIterations( rIter );
 	}
 	else
@@ -661,7 +662,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 
 					case TK_STRING:
 						//only string is acceptable for affect, store result in p1
-						if ( m_ie->I_GetString( m_ownerID, type, name, &p1 ) == false)
+						if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p1 ) == false)
 						{
 							delete block;
 							block = NULL;
@@ -670,7 +671,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 						break;
 					default:
 						//FIXME: Make an enum id for the error...
-						m_ie->I_DPrintf( WL_ERROR, "Invalid parameter type on affect _1" );
+						IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid parameter type on affect _1" );
 						delete block;
 						block = NULL;
 						return false;
@@ -682,7 +683,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 
 			default:
 			//FIXME: Make an enum id for the error...
-				m_ie->I_DPrintf( WL_ERROR, "Invalid parameter type on affect _2" );
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid parameter type on affect _2" );
 				delete block;
 				block = NULL;
 				return false;
@@ -695,7 +696,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 		}
 		if(!ent)
 		{	// a valid entity name was not returned from the get command
-			m_ie->I_DPrintf( WL_WARNING, "'%s' : invalid affect() target\n");
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n");
 		}
 
 	} // end if(!ent)
@@ -707,7 +708,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 
 	if (stream_sequencer == NULL)
 	{
-		m_ie->I_DPrintf( WL_WARNING, "'%s' : invalid affect() target\n", entname );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n", entname );
 
 		//Fast-forward out of this affect block onto the next valid code
 		CSequence *backSeq = m_curSequence;
@@ -770,7 +771,7 @@ int CSequencer::ParseTask( CBlock *block, bstream_t *bstream )
 
 	if ( group == NULL )
 	{
-		m_ie->I_DPrintf( WL_ERROR, "error : unable to allocate a new task group" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "error : unable to allocate a new task group" );
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -888,7 +889,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 
 			if ( m_elseValid == 0 )
 			{
-				m_ie->I_DPrintf( WL_ERROR, "Invalid 'else' found!\n" );
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid 'else' found!\n" );
 				return SEQ_FAILED;
 			}
 
@@ -930,7 +931,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 		//Error
 		default:
 
-			m_ie->I_DPrintf( WL_ERROR, "'%d' : invalid block ID", block->GetBlockID() );
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "'%d' : invalid block ID", block->GetBlockID() );
 
 			return SEQ_FAILED;
 			break;
@@ -990,7 +991,7 @@ void CSequencer::CheckRun( CBlock **command )
 	{
 		int id = (int) (*(float *) block->GetMemberData( 1 ));
 
-		m_ie->I_DPrintf( WL_DEBUG, "%4d run( \"%s\" ); [%d]", m_ownerID, (char *) block->GetMemberData(0), m_ie->I_GetTime() );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d run( \"%s\" ); [%d]", m_ownerID, (char *) block->GetMemberData(0), IGameInterface::GetGame()->GetTime() );
 
 		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
 		{
@@ -1009,7 +1010,7 @@ void CSequencer::CheckRun( CBlock **command )
 		assert( m_curSequence );
 		if ( m_curSequence == NULL )
 		{
-			m_ie->I_DPrintf( WL_ERROR, "Unable to find 'run' sequence!\n" );
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Unable to find 'run' sequence!\n" );
 			*command = NULL;
 			return;
 		}
@@ -1126,7 +1127,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				{
 					float	fVal;
 
-					if ( m_ie->I_GetFloat( m_ownerID, type, name, &fVal ) == false)
+					if ( IGameInterface::GetGame()->GetFloat( m_ownerID, name, &fVal ) == false)
 						return false;
 
 					Com_sprintf( tempString1, "%.3f", fVal );
@@ -1139,7 +1140,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				{
 					float	fVal;
 
-					if ( m_ie->I_GetFloat( m_ownerID, type, name, &fVal ) == false)
+					if ( IGameInterface::GetGame()->GetFloat( m_ownerID, name, &fVal ) == false)
 						return false;
 
 					Com_sprintf( tempString1, "%d", (int) fVal );
@@ -1149,7 +1150,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			case TK_STRING:
 
-				if ( m_ie->I_GetString( m_ownerID, type, name, &p1 ) == false)
+				if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p1 ) == false)
 					return false;
 
 				break;
@@ -1158,7 +1159,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				{
 					vec3_t	vVal;
 
-					if ( m_ie->I_GetVector( m_ownerID, type, name, vVal ) == false)
+					if ( IGameInterface::GetGame()->GetVector( m_ownerID, name, vVal ) == false)
 						return false;
 
 					Com_sprintf( tempString1, "%.3f %.3f %.3f", vVal[0], vVal[1], vVal[2] );
@@ -1182,7 +1183,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 			//A float value is returned from the function
 			t1 = TK_FLOAT;
 
-			Com_sprintf( tempString1, "%.3f", m_ie->I_Random( min, max ) );
+			Com_sprintf( tempString1, "%.3f", IGameInterface::GetGame()->Random( min, max ) );
 			p1 = (char *) tempString1;
 		}
 
@@ -1198,9 +1199,9 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			t1 = TK_VECTOR;
 
-			if ( m_ie->I_GetTag( m_ownerID, name, (int) type, vec ) == false)
+			if ( IGameInterface::GetGame()->GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
-				m_ie->I_DPrintf( WL_ERROR, "Unable to find tag \"%s\"!\n", name );
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", name );
 				return false;
 			}
 
@@ -1212,7 +1213,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 	default:
 		//FIXME: Make an enum id for the error...
-		m_ie->I_DPrintf( WL_ERROR, "Invalid parameter type on conditional" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid parameter type on conditional" );
 		return false;
 		break;
 	}
@@ -1234,7 +1235,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		break;
 
 	default:
-		m_ie->I_DPrintf( WL_ERROR, "Invalid operator type found on conditional!\n" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid operator type found on conditional!\n" );
 		return false;	//FIXME: Emit warning
 		break;
 	}
@@ -1295,7 +1296,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				{
 					float	fVal;
 
-					if ( m_ie->I_GetFloat( m_ownerID, type, name, &fVal ) == false)
+					if ( IGameInterface::GetGame()->GetFloat( m_ownerID, name, &fVal ) == false)
 						return false;
 
 					Com_sprintf( tempString2, "%.3f", fVal );
@@ -1308,7 +1309,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				{
 					float	fVal;
 
-					if ( m_ie->I_GetFloat( m_ownerID, type, name, &fVal ) == false)
+					if ( IGameInterface::GetGame()->GetFloat( m_ownerID, name, &fVal ) == false)
 						return false;
 
 					Com_sprintf( tempString2, "%d", (int) fVal );
@@ -1318,7 +1319,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			case TK_STRING:
 
-				if ( m_ie->I_GetString( m_ownerID, type, name, &p2 ) == false)
+				if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p2 ) == false)
 					return false;
 
 				break;
@@ -1327,7 +1328,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				{
 					vec3_t	vVal;
 
-					if ( m_ie->I_GetVector( m_ownerID, type, name, vVal ) == false)
+					if ( IGameInterface::GetGame()->GetVector( m_ownerID, name, vVal ) == false)
 						return false;
 
 					Com_sprintf( tempString2, "%.3f %.3f %.3f", vVal[0], vVal[1], vVal[2] );
@@ -1352,7 +1353,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 			//A float value is returned from the function
 			t2 = TK_FLOAT;
 
-			Com_sprintf( tempString2, "%.3f", m_ie->I_Random( min, max ) );
+			Com_sprintf( tempString2, "%.3f", IGameInterface::GetGame()->Random( min, max ) );
 			p2 = (char *) tempString2;
 		}
 
@@ -1369,9 +1370,9 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			t2 = TK_VECTOR;
 
-			if ( m_ie->I_GetTag( m_ownerID, name, (int) type, vec ) == false)
+			if ( IGameInterface::GetGame()->GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
-				m_ie->I_DPrintf( WL_ERROR, "Unable to find tag \"%s\"!\n", name );
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", name );
 				return false;
 			}
 
@@ -1383,12 +1384,12 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 	default:
 		//FIXME: Make an enum id for the error...
-		m_ie->I_DPrintf( WL_ERROR, "Invalid parameter type on conditional" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid parameter type on conditional" );
 		return false;
 		break;
 	}
 
-	return m_ie->I_Evaluate( t1, p1, t2, p2, oper );
+	return IGameInterface::GetGame()->Evaluate( t1, p1, t2, p2, oper );
 }
 
 /*
@@ -1428,7 +1429,7 @@ void CSequencer::CheckIf( CBlock **command )
 			assert( successSeq );
 			if ( successSeq == NULL )
 			{
-				m_ie->I_DPrintf( WL_ERROR, "Unable to find conditional success sequence!\n" );
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Unable to find conditional success sequence!\n" );
 				*command = NULL;
 				return;
 			}
@@ -1462,7 +1463,7 @@ void CSequencer::CheckIf( CBlock **command )
 			assert( failureSeq );
 			if ( failureSeq == NULL )
 			{
-				m_ie->I_DPrintf( WL_ERROR, "Unable to find conditional failure sequence!\n" );
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Unable to find conditional failure sequence!\n" );
 				*command = NULL;
 				return;
 			}
@@ -1575,7 +1576,7 @@ void CSequencer::CheckLoop( CBlock **command )
 			min = *(float *) block->GetMemberData( memberNum++ );
 			max = *(float *) block->GetMemberData( memberNum++ );
 
-			iterations = (int) m_ie->I_Random( min, max );
+			iterations = (int) IGameInterface::GetGame()->Random( min, max );
 		}
 		else
 		{
@@ -1589,7 +1590,7 @@ void CSequencer::CheckLoop( CBlock **command )
 		assert( loop );
 		if ( loop == NULL )
 		{
-			m_ie->I_DPrintf( WL_ERROR, "Unable to find 'loop' sequence!\n" );
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Unable to find 'loop' sequence!\n" );
 			*command = NULL;
 			return;
 		}
@@ -1782,14 +1783,14 @@ void CSequencer::CheckAffect( CBlock **command )
 
 						case TK_STRING:
 							//only string is acceptable for affect, store result in p1
-							if ( m_ie->I_GetString( m_ownerID, type, name, &p1 ) == false)
+							if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p1 ) == false)
 							{
 								return;
 							}
 							break;
 						default:
 							//FIXME: Make an enum id for the error...
-							m_ie->I_DPrintf( WL_ERROR, "Invalid parameter type on affect _1" );
+							IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid parameter type on affect _1" );
 							return;
 							break;
 					}
@@ -1799,7 +1800,7 @@ void CSequencer::CheckAffect( CBlock **command )
 
 				default:
 				//FIXME: Make an enum id for the error...
-					m_ie->I_DPrintf( WL_ERROR, "Invalid parameter type on affect _2" );
+					IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Invalid parameter type on affect _2" );
 					return;
 					break;
 			}//end id switch
@@ -1810,7 +1811,7 @@ void CSequencer::CheckAffect( CBlock **command )
 			}
 			if(!ent)
 			{	// a valid entity name was not returned from the get command
-				m_ie->I_DPrintf( WL_WARNING, "'%s' : invalid affect() target\n");
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n");
 			}
 
 		} // end if(!ent)
@@ -1911,7 +1912,7 @@ void CSequencer::CheckDo( CBlock **command )
 		assert( group );
 		if ( group == NULL )
 		{
-			m_ie->I_DPrintf( WL_ERROR,
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR,
 				"ICARUS entity %d cannot find task group \"%s\"\n",
 				m_ownerID, groupName );
 			*command = NULL;
@@ -1924,7 +1925,7 @@ void CSequencer::CheckDo( CBlock **command )
 			// The name was passed and never printed: the format string had no
 			// conversion in it, so the one thing the reader needed went
 			// nowhere. Which entity, too, for the same reason as above.
-			m_ie->I_DPrintf( WL_ERROR,
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR,
 				"ICARUS entity %d found task group \"%s\" but not its sequence\n",
 				m_ownerID, groupName );
 			*command = NULL;
@@ -2082,7 +2083,7 @@ int CSequencer::Callback( CTaskManager *taskManager, CBlock *block, int returnCo
 	}
 
 	//FIXME: This could be more descriptive
-	m_ie->I_DPrintf( WL_ERROR,  "command could not be called back\n" );
+	IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR,  "command could not be called back\n" );
 	assert(0);
 
 	return SEQ_FAILED;
@@ -2161,7 +2162,7 @@ int CSequencer::Affect( int id, int type )
 
 
 	default:
-		m_ie->I_DPrintf( WL_ERROR, "unknown affect type found" );
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "unknown affect type found" );
 		break;
 	}
 
@@ -2235,7 +2236,7 @@ int CSequencer::RemoveSequence( CSequence *sequence )
 		assert( temp );
 		if ( temp == NULL )
 		{
-			m_ie->I_DPrintf( WL_WARNING, "Unable to find child sequence on RemoveSequence call!\n" );
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "Unable to find child sequence on RemoveSequence call!\n" );
 			continue;
 		}
 
