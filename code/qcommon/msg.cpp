@@ -772,6 +772,35 @@ static const netField_t	playerStateFields[] =
 { PSF(serverViewOrg[2]), 0 },
 
 { PSF(forceRageRecoveryTime), 32 },
+
+// WHAT THE HEAD-UP DISPLAY NEEDS AND NEVER HAD.
+//
+// These were declared in playerState_t and absent from this table for as long
+// as there has been a table, and the omission was not an oversight: in single
+// player cgame and game are one process, so cgame reaches
+// cent->gent->client->ps directly and never needed them to cross. The retail
+// display proves it - it reads health and armour out of cg.snap->ps and force
+// power out of the game's own copy, in adjacent lines of one function.
+//
+// The client cannot do that, and the display is moving to the client. So the
+// four numbers it draws have to arrive the ordinary way.
+//
+// forcePowerLevel[] is deliberately NOT here. It is an array, it would need a
+// hand-written block like stats[] and ammo[] below, and the display does not
+// read it - CG_DrawForcePower looks at the three scalars only. The screen that
+// wants it is the Force screen, which is a different piece of work.
+//
+// The cost is one bit per field per snapshot when nothing changed, because
+// this table has no "up to the last changed field" trick: every field is
+// asked. Four bits.
+{ PSF(forcePower), 32 },
+{ PSF(forcePowerMax), 32 },
+{ PSF(forcePowersKnown), 32 },
+{ PSF(saberAnimLevel), 32 },
+
+// The state the display is in, and the ammunition it shows, are NOT here: they
+// ride in stats[], which is transmitted whole a few lines below and had nine
+// free slots. See STAT_HUD_MODE.
 };
 
 /*

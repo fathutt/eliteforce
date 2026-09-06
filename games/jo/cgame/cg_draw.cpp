@@ -1357,6 +1357,16 @@ static void CG_DrawStats( void )
 
 	cgi_UI_MenuPaintAll();
 
+	// THE CLIENT DRAWS IT NOW, when it is told to.
+	//
+	// One display draws and one reports the trace: cl_hud is the client's lever
+	// and this is the only place that has to know about it. A branch rather
+	// than a deletion because both exist for one commit - the next one removes
+	// the old display and this test with it.
+	if ( cl_hud.integer ) {
+		return;
+	}
+
 	// THE TRACE WRAPS THE WHOLE DECISION, not just CG_DrawHUD.
 	//
 	// Three of the five modes return qfalse and never reach CG_DrawHUD - they

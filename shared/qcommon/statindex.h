@@ -40,7 +40,26 @@ typedef enum {
 	STAT_ARMOR,
 	STAT_DEAD_YAW,					// look this direction when dead (FIXME: get rid of?)
 	STAT_CLIENTS_READY,				// bit mask of clients wishing to exit the intermission (FIXME: configstring?)
-	STAT_MAX_HEALTH					// health / armor limit, changable by handicap
+	STAT_MAX_HEALTH,				// health / armor limit, changable by handicap
+
+	// WHAT THE HEAD-UP DISPLAY NEEDS AND CANNOT WORK OUT FOR ITSELF.
+	//
+	// Both are written by the game every frame and read by the client, and
+	// both are here rather than as fields of their own because this array is
+	// what the engine has always used for numbers the display shows -
+	// STAT_HEALTH and STAT_ARMOR are the precedent. It crosses the wire whole,
+	// it is saved whole, and seven of its sixteen slots were in use.
+	//
+	// STAT_HUD_MODE is a hudMode_t: which of the five states the display is
+	// in. Two of the five are visible in eFlags, which the client receives;
+	// the other two are a dflags bit and a classname on the entity being
+	// looked through, and entityState_t carries neither.
+	//
+	// STAT_HUD_AMMO is how much ammunition the weapon in hand has. The client
+	// cannot work this out either: ps.ammo[] is indexed by AMMO type, and the
+	// weapon-to-ammo mapping lives in weaponData[], which is a game table.
+	STAT_HUD_MODE,
+	STAT_HUD_AMMO
 } statIndex_t;
 
 

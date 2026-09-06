@@ -3131,6 +3131,112 @@ A fast client will have multiple ClientThink for each ClientEdFrame,
 while a slow client may have multiple ClientEndFrame between ClientThink.
 ==============
 */
+/*
+=================
+G_SetHudMode
+
+WHICH OF THE FIVE STATES THE HEAD-UP DISPLAY IS IN, answered here because this
+is the only place that can answer it.
+
+Two of the five are already visible to the client - an emplaced gun and an ATST
+are bits in eFlags, and eFlags crosses the wire. The other two are not: a panel
+turret is a dflags bit on the entity being looked THROUGH, and a misc_camera is
+that entity's classname, and entityState_t carries neither. Both live in
+g_entities, which belongs to this module.
+
+So the question is settled once, here, into the player state, and the client
+reads an answer rather than re-deriving one out of facts it does not have.
+
+THE ORDER IS THE RETAIL ORDER, and it is not arbitrary: a player locked to an
+emplaced gun while a camera is his view entity is on the gun, not in the
+camera. It is copied from CG_DrawCustomHealthHud rather than reasoned out
+afresh, because that function has decided this for twenty years and any
+difference between the two would be a behaviour change smuggled in under a
+move.
+
+ps->eFlags AND NOT ent->s.eFlags. The two agree for the player - the entity
+state's copy is assigned from the player state's - but the player state is
+where these bits are SET (g_weapon.cpp and g_client.cpp both write
+client->ps.eFlags), so it is the one that is right first.
+=================
+*/
+static void G_SetHudMode( gentity_t *ent )
+{
+	playerState_t	*ps = &ent->client->ps;
+
+	// Dead men read no dials. The retail display checks this outside the
+	// dispatcher, before drawing anything at all.
+	if ( ent->health <= 0 )
+	{
+		ps->stats[STAT_HUD_MODE] = HUDMODE_NONE;
+		return;
+	}
+
+	if ( ps->eFlags & EF_LOCKED_TO_WEAPON )
+	{
+		ps->stats[STAT_HUD_MODE] = HUDMODE_EMPLACED;
+		return;
+	}
+
+	if ( ps->eFlags & EF_IN_ATST )
+	{
+		ps->stats[STAT_HUD_MODE] = HUDMODE_ATST;
+		return;
+	}
+
+	if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )
+	{
+		const gentity_t *view = &g_entities[ps->viewEntity];
+
+		if ( view->dflags & DAMAGE_CUSTOM_HUD )
+		{
+			ps->stats[STAT_HUD_MODE] = HUDMODE_TURRET;
+			return;
+		}
+
+		// A camera is not a state of the display, it is the display being
+		// off: the player is watching something rather than being somewhere.
+		if ( view->classname && !Q_stricmp( "misc_camera", view->classname ) )
+		{
+			ps->stats[STAT_HUD_MODE] = HUDMODE_NONE;
+			return;
+		}
+	}
+
+	ps->stats[STAT_HUD_MODE] = HUDMODE_FOOT;
+}
+
+/*
+=================
+G_SetHudAmmo
+
+HOW MUCH AMMUNITION THE WEAPON IN HAND HAS, and it is here for the same reason
+the mode is: the client cannot work it out. ps.ammo[] is indexed by AMMO TYPE,
+and which type a weapon draws from lives in weaponData[], which is a table in
+this module.
+
+MINUS ONE MEANS "NOTHING TO SHOW", not "none left", and the three cases that
+produce it are copied from CG_DrawAmmo rather than invented: no weapon at all,
+the stun baton, and the sabre - which shows a fighting style in that corner
+instead of a number. A weapon with zero rounds still reports 0, because zero IS
+the number and a player needs to see it.
+=================
+*/
+static void G_SetHudAmmo( gentity_t *ent )
+{
+	playerState_t	*ps = &ent->client->ps;
+
+	if ( !ps->weapon || ps->weapon == WP_STUN_BATON || ps->weapon == WP_SABER )
+	{
+		ps->stats[STAT_HUD_AMMO] = -1;
+		return;
+	}
+
+	const int ammo = ps->ammo[weaponData[ps->weapon].ammoIndex];
+
+	ps->stats[STAT_HUD_AMMO] = ( ammo < 0 ) ? -1 : ammo;
+}
+
 void ClientEndFrame( gentity_t *ent )
 {
 	//
@@ -3152,6 +3258,10 @@ void ClientEndFrame( gentity_t *ent )
 	}
 
 	ent->client->ps.stats[STAT_HEALTH] = ent->health;	// FIXME: get rid of ent->health...
+
+	// After the health above, because the mode reads it.
+	G_SetHudMode( ent );
+	G_SetHudAmmo( ent );
 
 //	G_SetClientSound (ent);
 }

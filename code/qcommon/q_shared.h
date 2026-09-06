@@ -968,6 +968,45 @@ typedef struct bladeInfo_s
 
 #define MAX_BLADES 8
 
+/*
+WHICH OF THE FIVE THE HEAD-UP DISPLAY IS IN.
+
+The display has five states and three of them REPLACE the ordinary one rather
+than adding to it: an emplaced gun, an ATST and a panel turret each draw their
+own thing instead, while riding a vehicle draws its own AND the player's.
+Measured, both games agree on the three and only Academy has the fourth.
+
+IT IS THE GAME THAT DECIDES, and that is the whole reason this field exists.
+Two of the five are visible in eFlags, which the client already receives; the
+other two are not. A panel turret is g_entities[viewEntity].dflags &
+DAMAGE_CUSTOM_HUD and riding is G_IsRidingVehicle(), and BOTH read the game
+module's own entity array - there is no dflags and no classname in
+entityState_t. So the game answers the question once, into the player state,
+and the client reads an answer instead of re-deriving one it has no way to
+reach.
+
+FOOT IS ZERO ON PURPOSE. A player state that nobody has filled in yet reads as
+the ordinary case, which is the least surprising of the five to draw by
+accident.
+
+IT TRAVELS IN stats[], AS STAT_HUD_MODE, AND NOT AS A FIELD OF ITS OWN. That
+array is where this engine has always kept the numbers the display shows -
+STAT_HEALTH and STAT_ARMOR are there for exactly that reason - it is already
+transmitted whole and already saved, and it had nine of its sixteen slots free.
+A bespoke field would have cost a row in playerStateFields[] and a member in
+the struct to say something stats[] was built to say.
+*/
+typedef enum
+{
+	HUDMODE_FOOT = 0,
+	HUDMODE_EMPLACED,
+	HUDMODE_ATST,
+	HUDMODE_TURRET,
+	HUDMODE_VEHICLE,
+	HUDMODE_NONE,			// dead, or looking through a misc_camera
+	HUDMODE_NUM_MODES
+} hudMode_t;
+
 typedef enum
 {
 	SS_NONE = 0,

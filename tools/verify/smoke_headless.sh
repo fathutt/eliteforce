@@ -8717,6 +8717,16 @@ ENGINE_ARGS=(
       # the four numbers changes, not per frame - and the argument budget is why
       # that mattered enough to check: see the ceiling note below.
       +set cg_hudTrace 1
+
+      # AND THE DISPLAY IS THE CLIENT'S ONE, everywhere, for the run in which
+      # it arrives.
+      #
+      # Not one lane with it on and the rest with it off: while both displays
+      # exist they print the SAME trace line - that sameness is the contract -
+      # so a log with some of each is a log in which no assertion can tell
+      # which painter it is reading. One at a time, and this is the one that is
+      # being kept.
+      +set cl_hud 1
       # THE EYE IS PINNED OFF, and it is the same principle as fixedtime.
       #
       # r_autoExposure defaults to 1 in the game from 30 August (PBR-50): the
@@ -13879,6 +13889,19 @@ HUD_TRACE_DREW=$( grep -c -E 'DF3HUD mode=[a-z]+ health=[0-9]+ armor=[0-9]+' "$R
 # reporter about why that is worth knowing before the display moves.
 HUD_TRACE_FOOT=$( grep -c -E 'DF3HUD mode=foot ' "$RUN/run.log" || true )
 
+# FORCE POWER, AND IT IS THE ONE NUMBER THAT PROVES THE MOVE.
+#
+# The other three ride in stats[], which has crossed the wire since 1999. Force
+# power did not: it was declared in playerState_t and absent from
+# playerStateFields[], because in single player cgame could reach the game's
+# own copy and never needed it sent. The client cannot, so the display drew it
+# from a number that had to be added to the protocol for this.
+#
+# A client that cannot see it reports 0, not -1: the field exists and reads
+# zero. So the assertion is that it is NOT zero - the fixture player has force
+# power, and a display that shows none is a display reading an empty wire.
+HUD_TRACE_FORCE=$( grep -c -E 'DF3HUD .*force=[1-9][0-9]*' "$RUN/run.log" || true )
+
 if [ "$HUD_TRACE_ANY" -lt 1 ]; then
     report "the head-up display printed no trace at all with cg_hudTrace 1, so \
 either it never drew or the trace is no longer wired to whoever draws"
@@ -13891,7 +13914,17 @@ elif [ "$HUD_TRACE_FOOT" -lt 1 ]; then
 line(s), so nothing reported which of the five states it was in - the fixture \
 player is on foot and no other state is reachable here: \
 $( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
+elif [ "$HUD_TRACE_FORCE" -lt 1 ]; then
+    report "the head-up display never traced a force power above zero in \
+$HUD_TRACE_ANY line(s); the fixture player has force power, so a display \
+showing none is one reading a field that never crossed the wire: \
+$( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
 fi
+
+# AND THE DOCUMENT ITSELF ARRIVED. The trace above says numbers were drawn; this
+# says WHERE - one line, printed once, when the client loads the display. An
+# install whose base/rml has no hud.rml would otherwise be a silent absence.
+require 'RmlUi: showing rml/hud.rml'
 
 # WHERE EVERY MAP LOAD SPENT ITS TIME, and it costs this run nothing: the loads
 # are already happening, and the report is a line the engine prints when one

@@ -122,6 +122,14 @@ static qboolean					rml_active = qfalse;
 // been ported first, and so that the answer is a picture rather than a claim.
 static cvar_t					*cl_rmlTest = NULL;
 
+// THE HEAD-UP DISPLAY, drawn here instead of in cgame.
+//
+// A cvar rather than a straight replacement, and only for as long as both
+// exist: cgame reads it too and stands down when it is on, so exactly one
+// display draws and exactly one reports the trace. The commit that deletes the
+// old display deletes this with it.
+static cvar_t					*cl_hud = NULL;
+
 // The inspector panel, which is a tool rather than a test: off by default,
 // turned on by whoever is looking at something.
 static cvar_t					*cl_inspector = NULL;
@@ -413,6 +421,8 @@ void CL_RmlInit( void )
 
 	cl_rmlTest = Cvar_Get( "cl_rmlTest", "0", CVAR_TEMP,
 		"draw a built-in RmlUi document over the frame; for the bench" );
+	cl_hud = Cvar_Get( "cl_hud", "0", CVAR_TEMP,
+		"draw the head-up display here rather than in cgame" );
 	cl_inspector = Cvar_Get( "cl_inspector", "0", CVAR_TEMP,
 		"renderer inspector panel: 0 off, 1 shown, 2 shown and taking the mouse" );
 
@@ -3758,6 +3768,11 @@ over everything, because the console is what is read when the rest has failed.
 #define RML_Z_INSPECTOR	"100"
 #define RML_Z_CONSOLE	"200"
 
+// UNDER EVERYTHING, and negative rather than small: the menu sits at zero, and
+// a display that is part of the world has to be beneath a screen that is over
+// it. The pause menu covering the head-up display is the correct picture.
+#define RML_Z_HUD		"-100"
+
 /*
 =================
 CL_RmlConsole
@@ -5430,6 +5445,171 @@ static void CL_RmlMenu( void )
 		rml_menu_options ? va( ", %i setting(s)", UI_OptionCount( UI_SET_SETTINGS ) ) : "" );
 }
 
+/*
+=================
+The head-up display
+
+Drawn here rather than in cgame, and the argument for that moved twice before
+it settled. The short version: the client is what draws, and what it needs to
+draw now arrives - the four numbers and the mode ride in the player state,
+which the client already receives whole.
+
+WHAT IT MUST NOT DO, and each of these is a defect avoided rather than a
+preference:
+
+  - it must not become rml_menu. The pause is keyed on rml_menu being set, so a
+    display that registered itself as the menu would stop the game the moment
+    it appeared;
+  - it must not take the mouse or the keyboard. CL_RmlWantsMouse asks about the
+    menu, the console and the inspector, and this document is none of them;
+  - it must not be fullscreen. Only rml_menu is asked, but the attribute is
+    left off the document too, so the intent is written where a reader looks.
+
+The trace is the same line the display printed from cgame, deliberately: the
+format is the contract across this move, and a check written against it does
+not get rewritten in the middle of the change it is guarding.
+=================
+*/
+static Rml::ElementDocument	*rml_hud;
+static qboolean				rml_hud_tried;
+
+typedef struct hudTrace_s
+{
+	const char	*mode;
+	int		health;
+	int		armor;
+	int		ammo;
+	int		force;
+} hudTrace_t;
+
+static hudTrace_t	s_hudTrace;
+static hudTrace_t	s_hudTraceLast;
+static qboolean		s_hudTraceSeen = qfalse;
+
+// The mode's NAME - "foot", "atst" - and the document's class is that name with
+// "mode-" in front of it. One name serves both because they say the same thing
+// to two readers: the stylesheet decides what a mode looks like (see the note
+// at the top of hud.rml) and the trace says which one was drawn.
+//
+// NULL for a mode with nothing to draw, which is a camera or a dead player.
+static const char *CL_RmlHudModeName( int mode )
+{
+	switch ( mode ) {
+	case HUDMODE_FOOT:		return "foot";
+	case HUDMODE_EMPLACED:	return "emplaced";
+	case HUDMODE_ATST:		return "atst";
+	case HUDMODE_TURRET:	return "turret";
+	case HUDMODE_VEHICLE:	return "vehicle";
+	default:				return NULL;
+	}
+}
+
+static void CL_RmlHudNumber( Rml::ElementDocument *doc, const char *id, int value )
+{
+	CL_RmlSetText( doc, id, va( "%d", value ) );
+}
+
+static void CL_RmlHudTrace( void )
+{
+	if ( s_hudTraceSeen
+		&& s_hudTrace.mode == s_hudTraceLast.mode
+		&& s_hudTrace.health == s_hudTraceLast.health
+		&& s_hudTrace.armor == s_hudTraceLast.armor
+		&& s_hudTrace.ammo == s_hudTraceLast.ammo
+		&& s_hudTrace.force == s_hudTraceLast.force )
+	{
+		return;
+	}
+
+	s_hudTraceLast = s_hudTrace;
+	s_hudTraceSeen = qtrue;
+
+	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d\n",
+		s_hudTrace.mode,
+		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force );
+}
+
+static void CL_RmlHud( void )
+{
+	const playerState_t	*ps = &cl.frame.ps;
+	const char			*modeName;
+
+	if ( !rml_hud && !rml_hud_tried ) {
+		const char *path = CL_RmlDocumentFor( "rml/hud.rml" );
+
+		rml_hud_tried = qtrue;
+
+		if ( FS_ReadFile( path, NULL ) > 0 ) {
+			rml_hud = rml_context->LoadDocument( path );
+		}
+
+		if ( !rml_hud ) {
+			// Said once and not once a frame. An installation without the
+			// document gets no display and a line saying so, which is the same
+			// bargain the console makes.
+			Com_Printf( S_COLOR_YELLOW "RmlUi: no head-up display at %s\n", path );
+			return;
+		}
+
+		rml_hud->SetProperty( "z-index", RML_Z_HUD );
+		rml_hud->Show();
+		Com_Printf( "RmlUi: showing %s\n", path );
+	}
+
+	if ( !rml_hud ) {
+		return;
+	}
+
+	modeName = CL_RmlHudModeName( ps->stats[STAT_HUD_MODE] );
+
+	// EVERY MODE CLASS IS CLEARED AND ONE IS SET, rather than setting the one
+	// that is wanted. A class left behind from the previous mode would show two
+	// arrangements at once, and the document deliberately shows nothing when no
+	// class is set - so a mode with no class (a camera, a dead player) reads as
+	// an empty display, which is the truth.
+	{
+		int i;
+
+		for ( i = 0; i < HUDMODE_NUM_MODES; i++ ) {
+			const char *name = CL_RmlHudModeName( i );
+
+			if ( name ) {
+				rml_hud->SetClass( va( "mode-%s", name ), name == modeName );
+			}
+		}
+	}
+
+	rml_hud->SetClass( "saber", ps->weapon == WP_SABER );
+
+	CL_RmlHudNumber( rml_hud, "hud-health", ps->stats[STAT_HEALTH] );
+	CL_RmlHudNumber( rml_hud, "hud-armor", ps->stats[STAT_ARMOR] );
+	CL_RmlHudNumber( rml_hud, "hud-ammo", ps->stats[STAT_HUD_AMMO] );
+	CL_RmlHudNumber( rml_hud, "hud-force", ps->forcePower );
+
+	{
+		Rml::Element *row = rml_hud->GetElementById( "row-health" );
+
+		if ( row ) {
+			const int max = ps->stats[STAT_MAX_HEALTH];
+
+			// The threshold is here and its appearance is in the document.
+			// The retail display decided both inside CG_DrawHealth.
+			row->SetClass( "low", max > 0 && ps->stats[STAT_HEALTH] * 4 < max );
+		}
+	}
+
+	// WHAT WAS DRAWN, not what was available, and the difference is the whole
+	// reason the trace exists. A number the document has no element for is a
+	// number nobody saw, so it is reported as -1 exactly as cgame reported it.
+	s_hudTrace.mode		= modeName ? modeName : "none";
+	s_hudTrace.health	= rml_hud->GetElementById( "hud-health" ) ? ps->stats[STAT_HEALTH] : -1;
+	s_hudTrace.armor	= rml_hud->GetElementById( "hud-armor" ) ? ps->stats[STAT_ARMOR] : -1;
+	s_hudTrace.ammo		= ps->stats[STAT_HUD_AMMO];
+	s_hudTrace.force	= ps->forcePowersKnown ? ps->forcePower : -1;
+
+	CL_RmlHudTrace();
+}
+
 void CL_RmlFrame( void )
 {
 	const qboolean wantTest = ( cl_rmlTest && cl_rmlTest->integer ) ? qtrue : qfalse;
@@ -5447,6 +5627,12 @@ void CL_RmlFrame( void )
 	// document depends on one thing only - whether the document is there. An
 	// install missing base/rml gets the old console and a line saying so.
 	const qboolean wantConsole = ( Con_DisplayFrac() > 0.0f ) ? qtrue : qfalse;
+
+	// THE FIFTH WANT. Only while there is a game to draw over and a snapshot to
+	// read: cl.frame.ps is what the display shows, and an invalid frame is one
+	// whose numbers mean nothing yet.
+	const qboolean wantHud = ( cl_hud && cl_hud->integer &&
+		cls.state == CA_ACTIVE && cl.frame.valid ) ? qtrue : qfalse;
 
 	// THE CONSOLE GOING AWAY IS NOTICED HERE, ABOVE THE EARLY RETURN, and that
 	// placement is the whole of a defect that made the game unplayable.
@@ -5468,7 +5654,18 @@ void CL_RmlFrame( void )
 			rml_console_tried = qfalse;
 	}
 
-	if ( !rml_active || ( !wantTest && !wantInspector && !wantMenu && !wantConsole ) ) {
+	// And the display, for exactly the reason written above it: leaving the map
+	// is the state the return below fires on, so a teardown at the bottom would
+	// never run and the display would still be there over the main menu.
+	if ( !wantHud && rml_hud ) {
+		rml_hud->Close();
+		rml_hud = NULL;
+		rml_hud_tried = qfalse;
+		s_hudTraceSeen = qfalse;
+	}
+
+	if ( !rml_active ||
+		( !wantTest && !wantInspector && !wantMenu && !wantConsole && !wantHud ) ) {
 		return;
 	}
 
@@ -5514,6 +5711,13 @@ void CL_RmlFrame( void )
 		doc->Show();
 		rml_test_shown = qtrue;
 		Com_Printf( "RmlUi: test document shown\n" );
+	}
+
+	// BEFORE the menu and the console rather than after, so that a document
+	// loaded later sits above it. The z-index says the same thing and says it
+	// more strongly; the order is belt as well as braces, and it costs nothing.
+	if ( wantHud ) {
+		CL_RmlHud();
 	}
 
 	if ( wantInspector ) {

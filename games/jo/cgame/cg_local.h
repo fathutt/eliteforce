@@ -585,6 +585,7 @@ extern	vmCvar_t		cg_drawStatus;
 extern	vmCvar_t		cg_drawHUD;
 extern	vmCvar_t		cg_draw2D;
 extern	vmCvar_t		cg_hudTrace;
+extern	vmCvar_t		cl_hud;	// the client's, read here only
 extern	vmCvar_t		cg_animSpeed;
 extern	vmCvar_t		cg_debugAnim;
 extern	vmCvar_t		cg_debugSaber;
