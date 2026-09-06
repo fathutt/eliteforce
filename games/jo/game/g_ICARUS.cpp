@@ -128,10 +128,9 @@ Allocates a new ICARUS instance
 void ICARUS_Init( void )
 {
 	//Link all interface functions
-	Interface_Init( &interface_export );
 
 	//Create the ICARUS instance for this session
-	iICARUS = ICARUS_Instance::Create( &interface_export );
+	iICARUS = ICARUS_Instance::Create();
 
 	if ( iICARUS == NULL )
 	{

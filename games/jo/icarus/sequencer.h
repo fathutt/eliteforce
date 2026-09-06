@@ -91,7 +91,7 @@ public:
 	CSequencer();
 	~CSequencer();
 
-	int Init( int ownerID, interface_export_t *ie, CTaskManager *taskManager, ICARUS_Instance *iCARUS );
+	int Init( int ownerID, CTaskManager *taskManager, ICARUS_Instance *iCARUS );
 	static CSequencer *Create ( void );
 	int Free( void );
 
@@ -110,7 +110,7 @@ public:
 	void SetOwnerID( int owner )	{	m_ownerID = owner;}
 
 	int	GetOwnerID( void )						const	{	return m_ownerID;	}
-	interface_export_t *GetInterface( void )	const	{	return m_ie;			}
+	// GetInterface stood here; see the note in instance.h.
 	CTaskManager *GetTaskManager( void )		const	{	return m_taskManager;	}
 
 	void SetTaskManager( CTaskManager *tm)	{	if ( tm )	m_taskManager = tm;	}
@@ -177,7 +177,6 @@ protected:
 	int					m_id;				//Handed out by the instance, unique for the life of the process
 
 	CTaskManager		*m_taskManager;
-	interface_export_t	*m_ie;				//This is unique to the sequencer so that client side and server side sequencers could both
 											//operate under different interfaces (for client side scripting)
 
 	int					m_numCommands;		//Total number of commands for the sequencer (including all child sequences)

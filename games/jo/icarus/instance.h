@@ -51,7 +51,7 @@ public:
 	ICARUS_Instance( void );
 	virtual ~ICARUS_Instance( void );
 
-	static	ICARUS_Instance *Create( interface_export_t * );
+	static	ICARUS_Instance *Create( void );
 	int Delete( void );
 
 	CSequencer *GetSequencer( int );
@@ -75,7 +75,10 @@ public:
 	CSequence *GetSequence( int id );
 	void DeleteSequence( CSequence * );
 
-	interface_export_t	*GetInterface( void )	const	{	return	m_interface;	}
+	// GetInterface stood here and returned the interface_export_t this instance
+	// was created with. Nothing asks any more: the last readers wanted its
+	// saved_game, and they go to IGameInterface::GetGame()->get_saved_game_file()
+	// now, which is the same place Academy has always gone.
 
 	//These are overriddable for "worst-case" save / loads
 	virtual int Save( void /*FIXME*/ ) override;
@@ -101,7 +104,7 @@ protected:
 
 	int Free( void );
 
-	interface_export_t	*m_interface;
+	// and m_interface with it - see the note above GetInterface.
 	int					m_GUID;
 
 	sequence_l			m_sequences;

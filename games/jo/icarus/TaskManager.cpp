@@ -1672,7 +1672,7 @@ int CTaskManager::SaveCommand( CBlock *block )
 	CBlockMember	*bm;
 
 	df3::SavedGameHelper saved_game(
-		m_owner->GetInterface()->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Save out the block ID
 	bID = block->GetBlockID();
@@ -1742,7 +1742,7 @@ void CTaskManager::Save( void )
 	int			numWritten;
 
 	df3::SavedGameHelper saved_game(
-		m_owner->GetInterface()->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Save the taskmanager's GUID
 	saved_game.write_chunk<int32_t>(
@@ -1919,7 +1919,7 @@ void CTaskManager::Load( void )
 	int				i;
 
 	df3::SavedGameHelper saved_game(
-		m_owner->GetInterface()->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Get the GUID
 	saved_game.read_chunk<int32_t>(

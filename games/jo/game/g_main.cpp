@@ -762,7 +762,6 @@ void InitGame(  const char *mapname, const char *spawntarget, int checkSum, cons
 	gi.Printf("------ ICARUS Initialization ------\n");
 	gi.Printf("ICARUS version : %1.2f\n", ICARUS_VERSION);
 
-	Interface_Init( &interface_export );
 	ICARUS_Init();
 
 	gi.Printf ("-----------------------------------\n");

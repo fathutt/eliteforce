@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <assert.h>
 #include "qcommon/df3_saved_game_helper.h"
+#include "icarus/IcarusInterface.h"
 
 CSequence::CSequence( void )
 {
@@ -347,7 +348,7 @@ int CSequence::SaveCommand( CBlock *block )
 	CBlockMember	*bm;
 
 	df3::SavedGameHelper saved_game(
-		m_owner->GetInterface()->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Save out the block ID
 	bID = block->GetBlockID();
@@ -413,7 +414,7 @@ int CSequence::Save( void )
 	int						id;
 
 	df3::SavedGameHelper saved_game(
-		m_owner->GetInterface()->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Save the parent (by GUID)
 	id = ( m_parent != NULL ) ? m_parent->GetID() : -1;
@@ -486,7 +487,7 @@ int CSequence::Load( void )
 	void			*bData;
 
 	df3::SavedGameHelper saved_game(
-		m_owner->GetInterface()->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Get the parent sequence
 	saved_game.read_chunk<int32_t>(

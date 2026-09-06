@@ -27,9 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define Q3_SCRIPT_DIR	"scripts"
 
 //ICARUS includes
-extern	interface_export_t	interface_export;
 
-extern	void Interface_Init( interface_export_t *pe );
 extern	int ICARUS_RunScript( gentity_t *ent, const char *name );
 extern	bool ICARUS_RegisterScript( const char *name, bool bCalledDuringInterrogate = false);
 extern ICARUS_Instance	*iICARUS;

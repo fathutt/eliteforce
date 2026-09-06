@@ -419,7 +419,6 @@ qboolean COM_ParseString( char **data, char **s );
 
 //=======================================================================
 
-interface_export_t	interface_export;
 
 
 vec4_t textcolor_caption;
@@ -9256,73 +9255,21 @@ static void Q3_Play( int taskID, int entID, const char *type, const char *name )
 }
 
 /*
-============
-Interface_Init
-  Description	: Inits the interface for the game
-  Return type	: void
-  Argument		: interface_export_t *pe
-============
+Interface_Init and interface_export STOOD HERE, and this is the end of the
+table.
+
+It wired about forty function pointers into an interface_export_t and handed
+the struct to ICARUS, which called the game through it. Every one of those call
+sites has moved to IGameInterface::GetGame()->X, and the last thing anyone
+still wanted from the struct was its saved_game - which is
+get_saved_game_file() on the same interface, and is what Academy has always
+used.
+
+The functions themselves are not gone: they are what the merged interface
+dispatches to. What is gone is a second way of reaching them, and with it the
+question "which of the two does this call site use", which had three different
+answers in one file (see the note in TaskManager.cpp about the local copy).
 */
-void Interface_Init( interface_export_t *pe )
-{
-	//TODO: This is where you link up all your functions to the engine
-
-	//General
-	pe->I_LoadFile				=	Q3_ReadScript;
-	pe->I_CenterPrint			=	Q3_CenterPrint;
-	pe->I_DPrintf				=	Q3_DebugPrint;
-	pe->I_GetEntityByName		=	Q3_GetEntityByName;
-	pe->I_GetTime				=	Q3_GetTime;
-	pe->I_GetTimeScale			=	Q3_GetTimeScale;
-	pe->I_PlaySound				=	Q3_PlaySound;
-	pe->I_Lerp2Pos				=	Q3_Lerp2Pos;
-	pe->I_Lerp2Origin			=	Q3_Lerp2Origin;
-	pe->I_Lerp2Angles			=	Q3_Lerp2Angles;
-	pe->I_GetTag				=	Q3_GetTag;
-	pe->I_Lerp2Start			=	Q3_Lerp2Start;
-	pe->I_Lerp2End				=	Q3_Lerp2End;
-	pe->I_Use					=	Q3_Use;
-	pe->I_Kill					=	Q3_Kill;
-	pe->I_Remove				=	Q3_Remove;
-	pe->I_Set					=	Q3_Set;
-	pe->I_Random				=	Q_flrand;
-	pe->I_Play					=	Q3_Play;
-
-	//Camera functions
-	pe->I_CameraEnable			=	CGCam_Enable;
-	pe->I_CameraDisable			=	CGCam_Disable;
-	pe->I_CameraZoom			=	CGCam_Zoom;
-	pe->I_CameraMove			=	CGCam_Move;
-	pe->I_CameraPan				=	CGCam_Pan;
-	pe->I_CameraRoll			=	CGCam_Roll;
-	pe->I_CameraTrack			=	CGCam_Track;
-	pe->I_CameraFollow			=	CGCam_Follow;
-	pe->I_CameraDistance		=	CGCam_Distance;
-	pe->I_CameraShake			=	CGCam_Shake;
-	pe->I_CameraFade			=	Q3_CameraFade;
-	pe->I_CameraPath			=	Q3_CameraPath;
-
-	//Variable information
-	pe->I_GetFloat				=	Q3_GetFloat;
-	pe->I_GetVector				=	Q3_GetVector;
-	pe->I_GetString				=	Q3_GetString;
-
-	pe->I_Evaluate				=	Q3_Evaluate;
-
-	pe->I_DeclareVariable		=	Q3_DeclareVariable;
-	pe->I_FreeVariable			=	Q3_FreeVariable;
-
-	//Save / Load functions
-	// I_LinkEntity is not filled in any more. Its one caller - the tail of
-	// CSequencer::Load - now goes through IGameInterface::LinkGame with a
-	// number, and ICARUS_LinkEntity no longer has the signature this field
-	// declares. The field itself goes when the table does.
-	pe->saved_game = gi.saved_game;
-
-	gclient_t	*client;
-	client = &level.clients[0];
-	memset(&client->sess,0,sizeof(client->sess));
-}
 
 // leave these two as standard mallocs for the moment, there's something weird happening in ICARUS...
 //

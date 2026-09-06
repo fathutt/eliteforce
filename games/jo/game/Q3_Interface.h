@@ -320,23 +320,23 @@ extern	void		Q3_DebugPrint( int level, const char *format, ... );
 /*
 Outcast's side of the interface the interpreter calls the game through.
 
-The interpreter exists twice in this tree and is being reduced to once. Academy
-already calls the game through a class - CQuake3GameInterface - while Outcast
-fills a table of function pointers in Interface_Init. This is the same forty-odd
-functions Outcast has always had, reached the other way, so that one copy of the
-interpreter can be compiled into both games.
+The interpreter existed twice in this tree and is being reduced to once.
+Academy has always called the game through a class - CQuake3GameInterface -
+while Outcast filled a table of function pointers in Interface_Init. This is
+the same forty-odd functions Outcast has always had, reached the other way, so
+that one copy of the interpreter can be compiled into both games.
 
 IT LIVES IN Q3_Interface.cpp AND IT HAS TO. Almost every Q3_* function this
 class forwards to is static in that file, so a wrapper anywhere else could not
 see them. That is also why the definitions sit at the very END of the .cpp,
 after the functions they call.
 
-NOTHING IS SWITCHED OVER YET except remove(), which is here so that this class
-is not dead code: a class nobody instantiates has a vtable the linker may drop,
-and then a green gate would prove nothing about it. remove() was chosen because
-the bench has a map where a prop disappears, and that sentence has been seen red.
-
-The table in Interface_Init is untouched and still carries every other call.
+THE TABLE IS GONE. Every call site moved to IGameInterface::GetGame()->X, the
+last field anyone read from the struct - saved_game - is get_saved_game_file()
+here, and Interface_Init and interface_export_t went with them. There is one
+way to reach the game from the interpreter now, which was the point: while
+there were two, "which does this call site use" had three different answers in
+a single file.
 */
 class COutcastGameInterface : public IGameInterface
 {

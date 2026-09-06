@@ -93,10 +93,9 @@ Create
 -------------------------
 */
 
-ICARUS_Instance *ICARUS_Instance::Create( interface_export_t *ie )
+ICARUS_Instance *ICARUS_Instance::Create( void )
 {
 	ICARUS_Instance *instance = new ICARUS_Instance;
-	instance->m_interface = ie;
 
 	s_instance = instance;
 
@@ -197,7 +196,7 @@ CSequencer *ICARUS_Instance::GetSequencer( int ownerID )
 	CSequencer		*sequencer = CSequencer::Create();
 	CTaskManager	*taskManager = CTaskManager::Create();
 
-	sequencer->Init( ownerID, m_interface, taskManager, this );
+	sequencer->Init( ownerID, taskManager, this );
 
 	taskManager->Init( sequencer );
 
@@ -348,7 +347,7 @@ int ICARUS_Instance::SaveSequenceIDTable( void )
 	int		numSequences = m_sequences.size();
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.write_chunk<int32_t>(
 		INT_ID('#', 'S', 'E', 'Q'),
@@ -412,7 +411,7 @@ int ICARUS_Instance::SaveSequencers( void )
 	int		numSequencers = m_sequencers.size();
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.write_chunk<int32_t>(
 		INT_ID('#', 'S', 'Q', 'R'),
@@ -439,7 +438,7 @@ int ICARUS_Instance::SaveSignals( void )
 	int	numSignals = m_signals.size();
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.write_chunk<int32_t>(
 		INT_ID('I', 'S', 'I', 'G'),
@@ -448,7 +447,6 @@ int ICARUS_Instance::SaveSignals( void )
 	signal_m::iterator	si;
 	STL_ITERATE( si, m_signals )
 	{
-		//m_interface->I_WriteSaveData( INT_ID('I','S','I','G'), &numSignals, sizeof( numSignals ) );
 		const char *name = ((*si).first).c_str();
 
 		//Make sure this is a valid string
@@ -483,7 +481,7 @@ int ICARUS_Instance::Save( void )
 	double	version = ICARUS_VERSION;
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.write_chunk<double>(
 		INT_ID('I', 'C', 'A', 'R'),
@@ -519,7 +517,7 @@ int ICARUS_Instance::LoadSignals( void )
 	int numSignals = 0;
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.read_chunk<int32_t>(
 		INT_ID('I', 'S', 'I', 'G'),
@@ -582,7 +580,7 @@ int ICARUS_Instance::LoadSequences( void )
 	int			numSequences = 0;
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Get the number of sequences to read in
 	saved_game.read_chunk<int32_t>(
@@ -634,7 +632,7 @@ int ICARUS_Instance::LoadSequencers( void )
 	int			numSequencers = 0;
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Get the number of sequencers to load
 	saved_game.read_chunk<int32_t>(
@@ -670,7 +668,7 @@ int ICARUS_Instance::Load( void )
 	double	version = 0.0;
 
 	df3::SavedGameHelper saved_game(
-		m_interface->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.read_chunk<double>(
 		INT_ID('I', 'C', 'A', 'R'),

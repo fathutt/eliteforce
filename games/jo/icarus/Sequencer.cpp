@@ -83,12 +83,11 @@ Init
 Initializes the sequencer
 ========================
 */
-int CSequencer::Init( int ownerID, interface_export_t *ie, CTaskManager *taskManager, ICARUS_Instance *iICARUS )
+int CSequencer::Init( int ownerID, CTaskManager *taskManager, ICARUS_Instance *iICARUS )
 {
 	m_ownerID		= ownerID;
 	m_owner			= iICARUS;
 	m_taskManager	= taskManager;
-	m_ie			= ie;
 
 	return SEQ_OK;
 }
@@ -2341,7 +2340,7 @@ int	CSequencer::Save( void )
 	numSequences = m_sequences.size();
 
 	df3::SavedGameHelper saved_game(
-		m_ie->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Save out the owner sequence
 	saved_game.write_chunk<int32_t>(
@@ -2422,7 +2421,7 @@ int	CSequencer::Load( void )
 	int i;
 
 	df3::SavedGameHelper saved_game(
-		m_ie->saved_game);
+		IGameInterface::GetGame()->get_saved_game_file());
 
 	//Get the owner of this sequencer
 	saved_game.read_chunk<int32_t>(
