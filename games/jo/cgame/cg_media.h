@@ -193,7 +193,6 @@ typedef struct {
 
 	// Interface media
 	qhandle_t	ammoweapon;
-	qhandle_t	ammoslider;
 	qhandle_t	emplacedHealthBarShader;
 
 	qhandle_t	HUDLeftFrame;
@@ -214,13 +213,7 @@ typedef struct {
 	qhandle_t	dataPadFrame;
 	qhandle_t	DPForcePowerOverlay;
 
-	qhandle_t	talkingtop;
-	qhandle_t	talkingbot;
 
-	qhandle_t	bracketlu;
-	qhandle_t	bracketld;
-	qhandle_t	bracketru;
-	qhandle_t	bracketrd;
 
 	qhandle_t	messageLitOn;
 	qhandle_t	messageLitOff;

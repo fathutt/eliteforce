@@ -400,12 +400,9 @@ typedef struct {
 	int			captionTextTime;
 	int			captionLetterTime;
 
-	int			gameNextTextTime;
-	int			gameTextCurrentLine;
-	int			gameTextTime;
-	int			gameTextSpeaker;
-	int			gameTextEntNum;
-	int			gameLetterTime;
+	// The six gameText* fields that stood here went with CG_DrawTalk. Not one
+	// of them was read or written anywhere outside that function, and four of
+	// the six were never touched at all - see the note in cg_draw.cpp.
 
 	// For flashing health armor counter
 	int			oldhealth;
@@ -756,7 +753,6 @@ void CG_TileClear( void );
 // cg_draw.c
 //
 void CG_CenterPrint( const char *str, int y );
-void CG_DrawHead( float x, float y, float w, float h, int clientNum, vec3_t headAngles );
 void CG_DrawActive( stereoFrame_t stereoView );
 void CG_ScrollText( const char *str, int iPixelWidth );
 void CG_CaptionText( const char *str, int sound );

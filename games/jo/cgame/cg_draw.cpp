@@ -96,13 +96,6 @@ static void CG_Draw3DModel( float x, float y, float w, float h, qhandle_t model,
 }
 
 /*
-================
-CG_DrawHead
-
-Used for both the status bar and the scoreboard
-================
-*/
-/*
 =================
 DF3 HUD trace
 
@@ -223,119 +216,32 @@ void CG_HudTraceEnd( void )
 }
 
 
-void CG_DrawHead( float x, float y, float w, float h, int speaker_i, vec3_t headAngles )
-{
-	qhandle_t		hm = 0;
-	qhandle_t		hs = 0;
-	float			len;
-	vec3_t			origin;
-	vec3_t			mins, maxs;
-	gentity_t	*ent;
-	qboolean	extensions = qfalse;
-	int			talking = 0;
-
-	//If the talking ent is actually on the level, use his info
-	if ( cg.gameTextEntNum != -1 && cg.gameTextEntNum < ENTITYNUM_WORLD )
-	{
-		ent = &g_entities[cg.gameTextEntNum];
-		if ( ent && ent->client )
-		{
-			hm = ent->client->clientInfo.headModel;
-			if ( hm )
-			{
-				hs = ent->client->clientInfo.headSkin;
-				extensions = ent->client->clientInfo.extensions;
-				talking = gi.VoiceVolume[ent->s.number];
-			}
-		}
-	}
-
-	if ( !hm )
-	{
-		return;
-	}
-
-	if ( !talking )
-	{//no sound playing, don't display the head any more
-		cg.gameNextTextTime = cg.time;
-		return;
-	}
-
-	//add talking anim
-	if ( extensions && talking > 0 )
-	{
-		hs = hs + talking;
-	}
-
-	// offset the origin y and z to center the head
-	cgi_R_ModelBounds( hm, mins, maxs );
-
-	origin[2] = -0.5 * ( mins[2] + maxs[2] );
-	origin[1] = 0.5 * ( mins[1] + maxs[1] );
-
-	// calculate distance so the head nearly fills the box
-	// assume heads are taller than wide
-	len = 0.7 * ( maxs[2] - mins[2] );
-	origin[0] = len / 0.268;	// len / tan( fov/2 )
-
-	CG_Draw3DModel( x, y, w, h, hm, hs, origin, headAngles );
-}
-
-/*
-================
-CG_DrawTalk
-
-================
-*/
-static void CG_DrawTalk(centity_t	*cent)
-{
-	float		size;
-	vec3_t		angles;
-//	int			totalLines,y,i;
-	vec4_t		color;
-
-	if ( cg.gameNextTextTime > cg.time)
-	{
-		color[0] = colorTable[CT_BLACK][0];
-		color[1] = colorTable[CT_BLACK][1];
-		color[2] = colorTable[CT_BLACK][2];
-		color[3] = 0.350F;
-
-		cgi_R_SetColor(color);	// Background
-		CG_DrawPic( 5, 27,  50, 64,	cgs.media.ammoslider );
-
-		cgi_R_SetColor(colorTable[CT_LTPURPLE1]);
-		CG_DrawPic( 5, 6, 128, 64,	cgs.media.talkingtop );
-/*
-		totalLines = cg.scrollTextLines - cg.gameTextCurrentLine;
-
-		y = 6;
-		CG_DrawPic( 55,      y, 16, 16,	cgs.media.bracketlu );
-		CG_DrawPic( 616,     y, 16, 16, cgs.media.bracketru );
-
-		for (i=1;i<totalLines;++i)
-		{
-			y +=16;
-			CG_DrawPic( 55, y, 16, 16,	cgs.media.ammoslider );
-			CG_DrawPic( 616,y, 16, 16, cgs.media.ammoslider );
-		}
-
-		y +=16;
-		CG_DrawPic( 55, y, 16, 16, cgs.media.bracketld );
-		CG_DrawPic( 616,y, 16, 16, cgs.media.bracketrd );
-*/
-		size = ICON_SIZE * 1.5;
-		VectorClear( angles );
-		angles[YAW] = 180;
-
-
-		CG_DrawHead( -6, 25, size, size, cg.gameTextSpeaker, angles );
-
-		cgi_R_SetColor(colorTable[CT_LTPURPLE1]);	// Bottom
-		CG_DrawPic( 5, 90, 64, 16,	cgs.media.talkingbot );
-		cgi_R_SetColor(NULL);
-	}
-}
+// CG_DrawHead AND CG_DrawTalk WERE HERE, AND NEITHER COULD EVER RUN.
+//
+// CG_DrawTalk drew a speaker's head in a frame at the top left, behind
+//
+//     if ( cg.gameNextTextTime > cg.time )
+//
+// and cg.gameNextTextTime had exactly ONE writer in the whole tree - a line
+// inside CG_DrawHead reading "cg.gameNextTextTime = cg.time". Equal, never
+// greater; and it sat inside the very function the guard protects, so it
+// could not reach itself. cg is zeroed at startup, so the test read
+// "0 > cg.time" for the life of the process.
+//
+// cg.gameTextSpeaker, whose head it would have drawn, had ZERO writers. Had
+// the guard ever opened, it would have drawn client 0 - the player, looking
+// at himself.
+//
+// So the feature was cut from Outcast before release and its code was left
+// behind. Academy has none of it. CG_DrawHead was called from nowhere else,
+// and the seven cgs.media handles the frame used are declared in cg_media.h
+// and registered nowhere, so they were all NULL_HANDLE besides.
+//
+// THE SAME SHAPE AS THE FLASHLIGHT (UI-74), and worth naming because it will
+// happen again: dead code here does not look dead. It is a whole function
+// with a plausible name, a guard, art handles and a commented-out variant.
+// What makes it dead is one assignment using = where its only reader wants
+// >. No warning finds that. Only following the writers does.
 
 
 int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y);
@@ -1378,14 +1284,6 @@ static void CG_DrawStats( void )
 	}
 
 	cgi_UI_MenuPaintAll();
-
-	// THE TALK PORTRAIT IS NOT THE HEAD-UP DISPLAY, and it goes first for
-	// exactly that reason. It is Outcast's dialogue overlay - a speaker's head
-	// in a frame at the top left - and it happened to be written at the tail of
-	// this function, below everything else. The lever below returns, so leaving
-	// it there cost the portrait every frame the new display was on. Academy
-	// has no such call here and needs no such line.
-	CG_DrawTalk(cent);
 
 	// THE CLIENT DRAWS IT NOW, when it is told to.
 	//
