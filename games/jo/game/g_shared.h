@@ -1178,14 +1178,10 @@ Ghoul2 Insert End
 	int		endFrame;
 
 //Script/ICARUS-related fields
-	// THE NUMBER, and for one step it sits BESIDE the two pointers rather than
-	// instead of them. The game stops dereferencing the pointers here; taking
-	// them out of the struct and out of the save is the next commit on its own,
-	// so that the save lane reddens on that alone.
-	// See claude/DF3-Icarus-Merge-Measured.md, section 12.
+	// THE NUMBER, and now instead of the two pointers rather than beside them.
+	// The entity no longer knows what a CSequencer is; the instance holds them
+	// and answers by number. See claude/DF3-Icarus-Merge-Measured.md, 12.
 	int				m_iIcarusID;
-	CSequencer		*sequencer;
-	CTaskManager	*taskManager;
 	int				taskID[NUM_TIDS];
 	parms_t			*parms;
 	char		*behaviorSet[NUM_BSETS];
@@ -1413,8 +1409,6 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(startFrame);
 		saved_game.write<int32_t>(endFrame);
 		saved_game.write<int32_t>(m_iIcarusID);
-		saved_game.write<int32_t>(sequencer);
-		saved_game.write<int32_t>(taskManager);
 		saved_game.write<int32_t>(taskID);
 		saved_game.write<int32_t>(parms);
 		saved_game.write<int32_t>(behaviorSet);
@@ -1595,8 +1589,6 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(startFrame);
 		saved_game.read<int32_t>(endFrame);
 		saved_game.read<int32_t>(m_iIcarusID);
-		saved_game.read<int32_t>(sequencer);
-		saved_game.read<int32_t>(taskManager);
 		saved_game.read<int32_t>(taskID);
 		saved_game.read<int32_t>(parms);
 		saved_game.read<int32_t>(behaviorSet);

@@ -84,8 +84,6 @@ static const field_t savefields_gEntity[] =
 	// into the entity by LinkGame, so what the file holds is a placeholder.
 	// The other game marks its own m_iIcarusID F_NULL identically.
 	{strFOFS(m_iIcarusID),		F_NULL},	// int			m_iIcarusID;
-	{strFOFS(sequencer),		F_NULL},	// CSequencer	*sequencer;
-	{strFOFS(taskManager),		F_NULL},	// CTaskManager	*taskManager;
 	{strFOFS(NPC),				F_BOOLPTR},
 	{strFOFS(soundSet),			F_STRING},
 	{strFOFS(cameraGroup),		F_STRING},

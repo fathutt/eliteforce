@@ -745,13 +745,12 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 	block->Write( TK_FLOAT, (float) ret );
 
 	PushCommand( block, PUSH_FRONT );
-	/*
-	//Don't actually do these right now, we're just pre-processing (parsing) the affect
-	if( ent )
-	{	// ents need to update upon being affected
-		ent->taskManager->Update();
-	}
-	*/
+	// Raven left the "ents need to update upon being affected" pair here
+	// commented out, with the note that this pass is only parsing. The code
+	// inside it named ent->taskManager, a field that no longer exists, so the
+	// comment has gone rather than been left to rot: the note it carried is
+	// the sentence above, and that is worth keeping. The live half of the
+	// pair is in CheckAffect, where the affect actually happens.
 
 	return SEQ_OK;
 }

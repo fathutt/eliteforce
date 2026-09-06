@@ -93,7 +93,7 @@ int ICARUS_RunScript( gentity_t *ent, const char *name )
 	int len;
 
 	//Make sure the caller is valid
-	if ( ent->sequencer == NULL )
+	if ( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
 	{
 		//Com_Printf( "%s : entity is not a valid script user\n", ent->classname );
 		return false;
@@ -202,7 +202,7 @@ void ICARUS_FreeEnt( gentity_t *ent )
 	assert( iICARUS );
 
 	//Make sure the ent is valid
-	if ( ent->sequencer == NULL )
+	if ( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
 		return;
 
 	//Remove them from the ICARUSE_EntList list so that when their g_entity index is reused, ICARUS doesn't try to affect the new (incorrect) ent.
@@ -221,13 +221,11 @@ void ICARUS_FreeEnt( gentity_t *ent )
 		}
 	}
 
-	//Delete the sequencer and the task manager
-	iICARUS->DeleteSequencer( ent->sequencer );
-
-	//Clean up the pointers
-	ent->sequencer		= NULL;
-	ent->taskManager	= NULL;
-	ent->m_iIcarusID	= IIcarusInterface::ICARUS_INVALID;
+	//Delete the sequencer and the task manager, by number. DeleteIcarusID
+	//takes its argument by reference and zeroes it, so there is no second
+	//line here putting the entity back to ICARUS_INVALID - and no way to
+	//forget one.
+	IIcarusInterface::GetIcarus()->DeleteIcarusID( ent->m_iIcarusID );
 }
 
 
@@ -576,23 +574,14 @@ void ICARUS_InitEnt( gentity_t *ent )
 {
 	//Make sure this is a fresh ent
 	assert( iICARUS );
-	assert( ent->taskManager == NULL );
-	assert( ent->sequencer == NULL );
+	assert( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID );
 
-	if ( ent->sequencer != NULL )
+	if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID )
 		return;
 
-	if ( ent->taskManager != NULL )
-		return;
-
-	//Create the sequencer and setup the task manager
-	ent->sequencer		= iICARUS->GetSequencer( ent->s.number );
-	ent->taskManager	= ent->sequencer->GetTaskManager();
-
-	// AND THE NUMBER, which from here on is what the game uses. The pointers
-	// are still assigned because the struct still has them; nothing reads them
-	// any more except the code that clears them.
-	ent->m_iIcarusID	= ent->sequencer->GetID();
+	//Ask the instance for a number. It builds the sequencer and its task
+	//manager behind that number; the game never sees either again.
+	ent->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( ent->s.number );
 
 	//Initialize all taskIDs to -1
 	memset( &ent->taskID, -1, sizeof( ent->taskID ) );

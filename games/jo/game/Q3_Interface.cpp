@@ -936,11 +936,11 @@ static gentity_t *Q3_GetEntityByName( const char *name )
 
 	ent = &g_entities[(*ei).second];
 
+	// Returns the ent rather than the sequencer - Raven's own change, dated
+	// 06/27/01. The three commented-out lines that used to sit here named
+	// ent->sequencer, a field the entity no longer has, so they have gone;
+	// the sentence they were attached to is the part worth keeping.
 	return ent;
-	// this now returns the ent instead of the sequencer -- dmv 06/27/01
-//	if (ent == NULL)
-//		return NULL;
-//	return ent->sequencer;
 }
 
 /*
