@@ -8349,7 +8349,6 @@ extern void WP_SaberUpdateOldBladeData( gentity_t *ent );
 	refEntity_t		head;
 	refEntity_t		gun;
 	refEntity_t		flash;
-	refEntity_t		flashlight;
 	int				renderfx, i;
 	const weaponInfo_t	*weapon;
 
@@ -8363,7 +8362,6 @@ Ghoul2 Insert End
 	memset( &head, 0, sizeof(head) );
 	memset( &gun, 0, sizeof(gun) );
 	memset( &flash, 0, sizeof(flash) );
-	memset( &flashlight, 0, sizeof(flashlight) );
 
 	// Weapon sounds may need to be stopped, so check now
 	CG_StopWeaponSounds( cent );
