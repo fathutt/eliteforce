@@ -32,6 +32,37 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/df3_saved_game_helper.h"
 #include "icarus/IcarusInterface.h"
 
+// The one instance in this process. Outcast builds it through
+// ICARUS_Instance::Create and hands it around as the global iICARUS in
+// g_ICARUS.cpp; this pointer is that same object, remembered so that the
+// interface's static getter can answer without inventing a second
+// construction path. GetIcarus therefore NEVER constructs in this game - it
+// answers with what Create made, or with nothing - which is enough for both
+// callers: the game asks with constructIfNecessary false exactly where the
+// other game does, to avoid building an interpreter just to tear one down.
+static ICARUS_Instance *s_instance = NULL;
+
+IIcarusInterface *IIcarusInterface::GetIcarus( int flavor, bool constructIfNecessary )
+{
+	// The flavor is ignored, for the same reason it is ignored in the game
+	// interface next door: two games are two shared libraries and never share
+	// a process, so one instance is all there is. See
+	// claude/DF3-Icarus-Merge-Measured.md, section 6.
+	return s_instance;
+}
+
+void IIcarusInterface::DestroyIcarus( void )
+{
+	if ( s_instance )
+	{
+		s_instance->Delete();
+	}
+}
+
+IIcarusInterface::~IIcarusInterface()
+{
+}
+
 // Instance
 
 ICARUS_Instance::ICARUS_Instance( void )
@@ -67,6 +98,8 @@ ICARUS_Instance *ICARUS_Instance::Create( interface_export_t *ie )
 	ICARUS_Instance *instance = new ICARUS_Instance;
 	instance->m_interface = ie;
 
+	s_instance = instance;
+
 #ifdef _DEBUG
 	Com_Printf( "ICARUS Instance successfully created\n" );
 #endif
@@ -98,6 +131,7 @@ int ICARUS_Instance::Free( void )
 	}
 
 	m_sequencers.clear();
+	m_sequencerMap.clear();
 	m_signals.clear();
 
 	sequence_l::iterator	si;
@@ -142,6 +176,11 @@ int ICARUS_Instance::Delete( void )
 	Com_Printf( "\n" );
 #endif
 
+	if ( s_instance == this )
+	{
+		s_instance = NULL;
+	}
+
 	delete this;
 
 	return true;
@@ -163,6 +202,8 @@ CSequencer *ICARUS_Instance::GetSequencer( int ownerID )
 	taskManager->Init( sequencer );
 
 	STL_INSERT( m_sequencers, sequencer );
+
+	m_sequencerMap[ sequencer->GetID() ] = sequencer;
 
 #ifdef _DEBUG
 
@@ -193,6 +234,7 @@ void ICARUS_Instance::DeleteSequencer( CSequencer *sequencer )
 	}
 
 	m_sequencers.remove( sequencer );
+	m_sequencerMap.erase( sequencer->GetID() );
 
 	sequencer->Free();
 	delete sequencer;
@@ -707,4 +749,120 @@ ClearSignal
 void ICARUS_Instance::ClearSignal( const char *identifier )
 {
 	m_signals.erase( identifier );
+}
+
+/*
+-------------------------
+The interface, by number
+
+Eight members of IIcarusInterface, and seven of them are a lookup followed by
+the call the game already makes through its two raw pointers. They are written
+here now, before anything calls them, so that the entity can stop holding those
+pointers in a later step without that step also having to invent the machinery.
+
+Read them beside CIcarus::Run, ::Update, ::IsRunning and ::Completed in the
+other game: the bodies are the same ones with the CIcarus* argument dropped,
+because Outcast's classes never took it.
+-------------------------
+*/
+
+CSequencer *ICARUS_Instance::FindSequencer( int icarusID )
+{
+	sequencer_m::iterator it = m_sequencerMap.find( icarusID );
+
+	if ( it == m_sequencerMap.end() )
+		return NULL;
+
+	return (*it).second;
+}
+
+int ICARUS_Instance::GetIcarusID( int gameID )
+{
+	CSequencer *sequencer = GetSequencer( gameID );
+
+	if ( sequencer == NULL )
+		return ICARUS_INVALID;
+
+	return sequencer->GetID();
+}
+
+void ICARUS_Instance::DeleteIcarusID( int &icarusID )
+{
+	CSequencer *sequencer = FindSequencer( icarusID );
+
+	if ( sequencer != NULL )
+	{
+		DeleteSequencer( sequencer );
+	}
+
+	// By reference, and that is the whole point of the signature: the caller's
+	// copy of the number stops being a way back to anything.
+	icarusID = ICARUS_INVALID;
+}
+
+int ICARUS_Instance::Run( int icarusID, char *buffer, long length )
+{
+	CSequencer *sequencer = FindSequencer( icarusID );
+
+	if ( sequencer == NULL )
+		return ICARUS_INVALID;
+
+	return sequencer->Run( buffer, length );
+}
+
+int ICARUS_Instance::Update( int icarusID )
+{
+	CSequencer *sequencer = FindSequencer( icarusID );
+
+	if ( sequencer == NULL )
+		return -1;
+
+	return sequencer->GetTaskManager()->Update();
+}
+
+int ICARUS_Instance::IsRunning( int icarusID )
+{
+	CSequencer *sequencer = FindSequencer( icarusID );
+
+	if ( sequencer == NULL )
+		return false;
+
+	// False for "no sequencer" as well as for "sequencer with nothing queued",
+	// and the two are deliberately the same answer: the game asks this today
+	// as ( !ent->taskManager || !ent->taskManager->IsRunning() ), which slurs
+	// exactly those two cases together on purpose.
+	return sequencer->GetTaskManager()->IsRunning();
+}
+
+void ICARUS_Instance::Completed( int icarusID, int taskID )
+{
+	CSequencer *sequencer = FindSequencer( icarusID );
+
+	if ( sequencer == NULL )
+		return;
+
+	sequencer->GetTaskManager()->Completed( taskID );
+}
+
+void ICARUS_Instance::Precache( char *buffer, long length )
+{
+	// A LOUD REFUSAL, AND IT IS UNREACHABLE, WHICH IS WHY IT CAN BE LOUD.
+	//
+	// Precache is pure virtual on IIcarusInterface, so implementing the
+	// interface obliges this game to define it. It must not quietly do
+	// nothing: the walk this belongs to is the one that registers every sound,
+	// roff and nested script a script names, and Outcast has never had it. The
+	// measurement is done - the worst JK2 level asks for 88 of the 380 sound
+	// slots - but the budget is shared and what a real JK2 map occupies before
+	// scripts is still unmeasured, so the decision is that the walk stays off
+	// until a lane loads a real map with it on. See
+	// claude/DF3-Icarus-Merge-Measured.md, section 11.
+	//
+	// Nothing in this game calls it. If that ever stops being true, this line
+	// is how the run says so, instead of a level quietly missing its sounds.
+	Com_Error( ERR_FATAL,
+			   "ICARUS_Instance::Precache was reached. Outcast has no precache "
+			   "walk yet, and turning one on is a decision with a measured "
+			   "cost - see section 11 of the merge document. This is not a "
+			   "crash to work around: something new is calling Precache." );
 }

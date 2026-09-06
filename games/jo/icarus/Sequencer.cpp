@@ -37,6 +37,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 CSequencer::CSequencer( void )
 {
+	// Counted from one, not zero, because zero is ICARUS_INVALID and an
+	// entity that has never been given a sequencer holds zero. The counter
+	// is per process and is never saved: on load the instance builds fresh
+	// sequencers and LinkGame writes the fresh number back into the entity,
+	// which is exactly what the other game does.
+	static int uniqueID = 1;
+	m_id = uniqueID++;
+
 	m_numCommands	= 0;
 
 	m_curStream		= NULL;

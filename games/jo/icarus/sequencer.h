@@ -100,6 +100,13 @@ public:
 
 	ICARUS_Instance	*GetOwner( void )	{	return m_owner;	}
 
+	// The ICARUS ID of this sequencer, and the reason it exists is worth a
+	// line: the game is about to stop holding a pointer to the interpreter
+	// and hold this number instead. Academy's sequencer has carried one for
+	// twenty years; Outcast's never has, which is why the entity there still
+	// keeps two raw pointers. See claude/DF3-Icarus-Merge-Measured.md, 12a.
+	int GetID( void ) const { return m_id; }
+
 	void SetOwnerID( int owner )	{	m_ownerID = owner;}
 
 	int	GetOwnerID( void )						const	{	return m_ownerID;	}
@@ -167,6 +174,7 @@ protected:
 
 	ICARUS_Instance		*m_owner;
 	int					m_ownerID;
+	int					m_id;				//Handed out by the instance, unique for the life of the process
 
 	CTaskManager		*m_taskManager;
 	interface_export_t	*m_ie;				//This is unique to the sequencer so that client side and server side sequencers could both

@@ -30,13 +30,22 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "taskmanager.h"
 #include "sequence.h"
 #include "sequencer.h"
+#include "icarus/IcarusInterface.h"
 
-class ICARUS_Instance
+// Outcast's interpreter instance is Academy's CIcarus under another name, and
+// from here on it says so: it implements the same IIcarusInterface, so that the
+// game can hold a number instead of two raw pointers to the interpreter's
+// internals. Nothing in the game changes with this - it still holds the
+// pointers - which is what makes this step checkable: every lane of the bench
+// has to stay green without a single edit to the bench.
+// See claude/DF3-Icarus-Merge-Measured.md, section 12.
+class ICARUS_Instance : public IIcarusInterface
 {
 public:
 
 	typedef std::list< CSequence * >				sequence_l;
 	typedef std::list< CSequencer * >			sequencer_l;
+	typedef std::map < int, CSequencer * >		sequencer_m;
 	typedef std::map < std::string, unsigned char >	signal_m;
 
 	ICARUS_Instance( void );
@@ -48,6 +57,20 @@ public:
 	CSequencer *GetSequencer( int );
 	void DeleteSequencer( CSequencer * );
 
+	// The interface the other game already speaks. Every one of these is a
+	// lookup by number followed by the call the game makes today through its
+	// two pointers - see Instance.cpp, where each is four lines and decides
+	// nothing.
+	int Run( int icarusID, char *buffer, long length ) override;
+	void DeleteIcarusID( int &icarusID ) override;
+	int GetIcarusID( int gameID ) override;
+	int Update( int icarusID ) override;
+	int IsRunning( int icarusID ) override;
+	void Completed( int icarusID, int taskID ) override;
+	void Precache( char *buffer, long length ) override;
+
+	CSequencer *FindSequencer( int icarusID );
+
 	CSequence *GetSequence( void );
 	CSequence *GetSequence( int id );
 	void DeleteSequence( CSequence * );
@@ -55,8 +78,8 @@ public:
 	interface_export_t	*GetInterface( void )	const	{	return	m_interface;	}
 
 	//These are overriddable for "worst-case" save / loads
-	virtual int Save( void /*FIXME*/ );
-	virtual int Load( void /*FIXME*/ );
+	virtual int Save( void /*FIXME*/ ) override;
+	virtual int Load( void /*FIXME*/ ) override;
 
 	void Signal( const char *identifier );
 	bool CheckSignal( const char *identifier );
@@ -83,6 +106,7 @@ protected:
 
 	sequence_l			m_sequences;
 	sequencer_l			m_sequencers;
+	sequencer_m			m_sequencerMap;		//The same sequencers, by ID, so a number can find one
 
 	signal_m			m_signals;
 
