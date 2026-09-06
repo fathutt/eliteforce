@@ -13134,9 +13134,35 @@ any other number means the iteration count came out of the wrong member"
         RM_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$RM_AFTER" "$( tone 0,1,1 )" )
         echo "remove: cyan ${RM_CYAN_BEFORE} before, ${RM_CYAN_AFTER} after"
 
+        # AND THE SECOND SHOT HAS TO STILL BE THE ROOM. This is a correction,
+        # and it was found the only way this kind of thing is found - by a
+        # mutation that should have gone red and did not.
+        #
+        # "The prop is gone" was measured as "the frame holds almost no cyan",
+        # and a frame that is not the map at all holds none either. The mutation
+        # made remove() raise a game error; the error is an ERR_DROP, so the
+        # engine printed it, dropped to the menu and carried on to the next map
+        # in the console script. The after shot was of the MENU. Cyan went to
+        # zero, the check passed, and the thing it exists to catch had happened.
+        #
+        # So the room is a witness now. The prop covers about one part in
+        # seventy of the frame, so the dominant colour of both shots is the room
+        # and not the prop, and it has to be the same colour in both. A dropped
+        # server, a failed load, a black frame - none of them keep it.
+        RM_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$RM_BEFORE" \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+        RM_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$RM_AFTER" \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+        echo "remove: room rgb($RM_ROOM_BEFORE) before, rgb($RM_ROOM_AFTER) after"
+
         if [ "$RM_CYAN_BEFORE" -lt 5000 ]; then
             report "the remove lane's prop was not on screen before \
 remove( \"df3_gone\" ) was called, so what happened to it afterwards says nothing"
+        elif [ -z "$RM_ROOM_AFTER" ] || [ "$RM_ROOM_BEFORE" != "$RM_ROOM_AFTER" ]; then
+            report "the remove lane's second shot is not the same room as its \
+first: rgb($RM_ROOM_BEFORE) became rgb($RM_ROOM_AFTER). Whatever happened to \
+the prop, this frame cannot be asked about it - a dropped server shows a menu, \
+and a menu has no prop in it either"
         elif [ "$RM_CYAN_AFTER" -gt 100 ]; then
             report "the prop remove( \"df3_gone\" ) names is still there \
 afterwards. If the log line for it is present too, the command reached the game \
@@ -13154,9 +13180,22 @@ and the game did nothing with it; if it is missing, the script never ran it"
         KL_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$KL_AFTER" "$( tone 0,1,1 )" )
         echo "kill: cyan ${KL_CYAN_BEFORE} before, ${KL_CYAN_AFTER} after"
 
+        # The same witness, for the same reason. See the note over the remove
+        # lane above: an empty frame and a frame that is not the map look
+        # identical to a colour count.
+        KL_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$KL_BEFORE" \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+        KL_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$KL_AFTER" \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+        echo "kill: room rgb($KL_ROOM_BEFORE) before, rgb($KL_ROOM_AFTER) after"
+
         if [ "$KL_CYAN_BEFORE" -lt 5000 ]; then
             report "the kill lane's prop was not on screen before \
 kill( \"df3_dead\" ) was called, so what happened to it afterwards says nothing"
+        elif [ -z "$KL_ROOM_AFTER" ] || [ "$KL_ROOM_BEFORE" != "$KL_ROOM_AFTER" ]; then
+            report "the kill lane's second shot is not the same room as its \
+first: rgb($KL_ROOM_BEFORE) became rgb($KL_ROOM_AFTER), so the frame cannot be \
+asked what happened to the prop"
         elif [ "$KL_CYAN_AFTER" -gt 100 ]; then
             report "the prop kill( \"df3_dead\" ) names is still standing \
 afterwards. Measured once already and it was the FIXTURE: a prop with no health \

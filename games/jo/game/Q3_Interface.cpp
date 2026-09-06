@@ -9406,9 +9406,21 @@ of six times.
 */
 static void Q3_InterfaceNotReached( const char *what )
 {
-	G_Error( "COutcastGameInterface::%s was reached, and the merge has not "
-			 "implemented it yet. This is not a stub that quietly does nothing "
-			 "- see the note above it in Q3_Interface.cpp.", what );
+	// ERR_FATAL AND NOT G_Error, AND THAT IS A CORRECTION.
+	//
+	// This helper was written with G_Error, on the assumption that a game error
+	// stops a run. It does not: G_Error is gi.Error( ERR_DROP ), which prints,
+	// disconnects and leaves the engine running the next command in the console
+	// script. The mutation that put this helper in remove()'s place came back
+	// GREEN - the drop took the picture away from the map, the prop was not in
+	// the frame, and the lane read that as the prop having been removed.
+	//
+	// So a refusal that is meant to be unmissable has to be the level that ends
+	// the process. Anything softer is a stub with a message.
+	gi.Error( ERR_FATAL,
+			  "COutcastGameInterface::%s was reached, and the merge has not "
+			  "implemented it yet. This is not a stub that quietly does nothing "
+			  "- see the note above it in Q3_Interface.cpp.", what );
 }
 
 int		COutcastGameInterface::LoadFile( const char *name, void **buf )
