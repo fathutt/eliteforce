@@ -234,6 +234,21 @@ not exist, which is worse than no report.
   a path somebody else owns. If the evidence is one paragraph, put the paragraph
   in the rule.
 
+- **DF1 is compatible too, and the evidence goes here for the same reason.**
+  Asked on 6 September, when the owner said to take DF1's menu backdrop rather
+  than DF2's. DF1 is under **GPL-2.0**, inherited from The Force Engine; this
+  tree is GPL v2 without "or later". Import in that direction is clean either
+  way - identical wording needs no argument, and "or later" permits
+  distribution under v2. The paragraph rather than a link, because the last
+  cross-project link in this file dangled twice.
+
+  **But licence is not the only question about somebody else's tree, and the
+  other one is provenance.** DF2's own audit found 247 of its 540 files marked
+  "inherits nothing from the OpenJKDF2 snapshot" and the rest derived from
+  decompiling a retail binary. Before taking a FILE from either project, read
+  its header and check which kind it is. Taking the SHAPE of a design is free
+  in all cases and is usually what is actually wanted.
+
 ## No compatibility with retail saves, and none with existing mods
 
 **Standing rule from the beginning of the project.** It is written down here on
