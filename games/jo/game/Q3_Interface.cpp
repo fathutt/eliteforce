@@ -9334,3 +9334,337 @@ void ICARUS_Free(void *pMem)
 	//gi.Free(pMem);
 	free(pMem);
 }
+
+/*
+===========================================================================
+COutcastGameInterface
+
+The same functions Interface_Init has always wired into interface_export_t,
+reached through a class instead of a table, so that one copy of the interpreter
+can be compiled into both games. See the comment on the class in Q3_Interface.h
+for why it lives here and not in a file of its own.
+
+Nothing in Outcast calls most of these yet. The table above is still what the
+interpreter uses, with the single exception of remove().
+===========================================================================
+*/
+
+// Static Singleton Instance.
+COutcastGameInterface *COutcastGameInterface::m_pInstance = NULL;
+
+// Destructor.
+IGameInterface::~IGameInterface() {}
+
+int IGameInterface::s_IcarusFlavorsNeeded = 1;
+
+// Get this Interface Instance. The flavor is ignored, exactly as it is in the
+// other game: the argument exists for a mechanism that was declared and never
+// implemented, and two games are two shared libraries that never share a
+// process. See claude/DF3-Icarus-Merge-Measured.md.
+IGameInterface *IGameInterface::GetGame( int flavor )
+{
+	if ( !COutcastGameInterface::m_pInstance )
+	{
+		COutcastGameInterface::m_pInstance = new COutcastGameInterface();
+	}
+
+	return COutcastGameInterface::m_pInstance;
+}
+
+// Destroy the game Instance.
+void IGameInterface::Destroy()
+{
+	if ( COutcastGameInterface::m_pInstance )
+	{
+		delete COutcastGameInterface::m_pInstance;
+		COutcastGameInterface::m_pInstance = NULL;
+	}
+}
+
+/*
+NOT REACHED, AND SAYING SO OUT LOUD.
+
+Six of the forty-four have no Outcast behind them yet, and the difference
+between the two ways of admitting that matters. A method that returns quietly
+would let the merge route through it and lose the work with nothing to show; a
+method that stops the run names itself and the run ends where the mistake is.
+
+LinkGame and CreateIcarus are the entity's memory of its interpreter, and
+Outcast's entity remembers it as two raw pointers where Academy's remembers a
+number. Giving Outcast that number changes its savegame layout, which is a
+later step, not this one.
+
+The four Precache functions are a whole pass Outcast has never had: Academy's
+game asks the interpreter to walk a script at load time and calls back for every
+ROFF, sub-script, sound and set target it finds. Outcast's interpreter does not
+have the pass and its table has no such entries. Whether Outcast should gain it
+is a decision with a measurement behind it, and inheriting it by accident is
+exactly what this refuses to allow.
+
+One helper for all six, so that the mechanism can be seen to fail once instead
+of six times.
+*/
+static void Q3_InterfaceNotReached( const char *what )
+{
+	G_Error( "COutcastGameInterface::%s was reached, and the merge has not "
+			 "implemented it yet. This is not a stub that quietly does nothing "
+			 "- see the note above it in Q3_Interface.cpp.", what );
+}
+
+int		COutcastGameInterface::LoadFile( const char *name, void **buf )
+{
+	return Q3_ReadScript( name, buf );
+}
+
+void	COutcastGameInterface::CenterPrint( const char *format, ... )
+{
+	va_list		argptr;
+	char		text[1024];
+
+	va_start( argptr, format );
+	Q_vsnprintf( text, sizeof(text), format, argptr );
+	va_end( argptr );
+
+	// Formatted here and passed as one argument: a variadic function cannot be
+	// forwarded to another variadic function, and re-expanding the result would
+	// read any percent sign in it as a conversion.
+	Q3_CenterPrint( "%s", text );
+}
+
+void	COutcastGameInterface::DebugPrint( e_DebugPrintLevel level, const char *format, ... )
+{
+	va_list		argptr;
+	char		text[1024];
+
+	va_start( argptr, format );
+	Q_vsnprintf( text, sizeof(text), format, argptr );
+	va_end( argptr );
+
+	// The level check and the colouring are Q3_DebugPrint's own, and stay there.
+	Q3_DebugPrint( (int) level, "%s", text );
+}
+
+unsigned int COutcastGameInterface::GetTime( void )
+{
+	return Q3_GetTime();
+}
+
+int		COutcastGameInterface::PlayIcarusSound( int taskID, int gameID, const char *name, const char *channel )
+{
+	return Q3_PlaySound( taskID, gameID, name, channel );
+}
+
+void	COutcastGameInterface::Lerp2Pos( int taskID, int gameID, float origin[3], float angles[3], float duration )
+{
+	Q3_Lerp2Pos( taskID, gameID, origin, angles, duration );
+}
+
+void	COutcastGameInterface::Lerp2Angles( int taskID, int gameID, float angles[3], float duration )
+{
+	Q3_Lerp2Angles( taskID, gameID, angles, duration );
+}
+
+int		COutcastGameInterface::GetTag( int gameID, const char *name, int lookup, float info[3] )
+{
+	return Q3_GetTag( gameID, name, lookup, info );
+}
+
+void	COutcastGameInterface::Set( int taskID, int gameID, const char *type_name, const char *data )
+{
+	Q3_Set( taskID, gameID, type_name, data );
+}
+
+void	COutcastGameInterface::Use( int gameID, const char *name )
+{
+	Q3_Use( gameID, name );
+}
+
+void	COutcastGameInterface::Kill( int gameID, const char *name )
+{
+	Q3_Kill( gameID, name );
+}
+
+void	COutcastGameInterface::Remove( int gameID, const char *name )
+{
+	Q3_Remove( gameID, name );
+}
+
+float	COutcastGameInterface::Random( float min, float max )
+{
+	return Q_flrand( min, max );
+}
+
+void	COutcastGameInterface::Play( int taskID, int gameID, const char *type, const char *name )
+{
+	Q3_Play( taskID, gameID, type, name );
+}
+
+void	COutcastGameInterface::CameraPan( float angles[3], float dir[3], float duration )
+{
+	CGCam_Pan( angles, dir, duration );
+}
+
+void	COutcastGameInterface::CameraMove( float origin[3], float duration )
+{
+	CGCam_Move( origin, duration );
+}
+
+void	COutcastGameInterface::CameraZoom( float fov, float duration )
+{
+	CGCam_Zoom( fov, duration );
+}
+
+void	COutcastGameInterface::CameraRoll( float angle, float duration )
+{
+	CGCam_Roll( angle, duration );
+}
+
+void	COutcastGameInterface::CameraFollow( const char *name, float speed, float initLerp )
+{
+	CGCam_Follow( name, speed, initLerp );
+}
+
+void	COutcastGameInterface::CameraTrack( const char *name, float speed, float initLerp )
+{
+	CGCam_Track( name, speed, initLerp );
+}
+
+void	COutcastGameInterface::CameraDistance( float dist, float initLerp )
+{
+	CGCam_Distance( dist, initLerp );
+}
+
+void	COutcastGameInterface::CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration )
+{
+	Q3_CameraFade( sr, sg, sb, sa, dr, dg, db, da, duration );
+}
+
+void	COutcastGameInterface::CameraPath( const char *name )
+{
+	Q3_CameraPath( name );
+}
+
+void	COutcastGameInterface::CameraEnable( void )
+{
+	CGCam_Enable();
+}
+
+void	COutcastGameInterface::CameraDisable( void )
+{
+	CGCam_Disable();
+}
+
+void	COutcastGameInterface::CameraShake( float intensity, int duration )
+{
+	CGCam_Shake( intensity, duration );
+}
+
+// The type argument the three getters below pass is dead on both ends: none of
+// the three Q3_Get* functions reads it, and the interpreter has already refused
+// anything else before calling. Academy dropped the parameter; this passes what
+// the caller had checked for, so the two spellings say the same thing.
+int		COutcastGameInterface::GetFloat( int gameID, const char *name, float *value )
+{
+	return Q3_GetFloat( gameID, TK_FLOAT, name, value );
+}
+
+int		COutcastGameInterface::GetVector( int gameID, const char *name, float value[3] )
+{
+	return Q3_GetVector( gameID, TK_VECTOR, name, value );
+}
+
+int		COutcastGameInterface::GetString( int gameID, const char *name, char **value )
+{
+	return Q3_GetString( gameID, TK_STRING, name, value );
+}
+
+int		COutcastGameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
+{
+	return Q3_Evaluate( p1Type, p1, p2Type, p2, operatorType );
+}
+
+void	COutcastGameInterface::DeclareVariable( int type, const char *name )
+{
+	Q3_DeclareVariable( type, name );
+}
+
+void	COutcastGameInterface::FreeVariable( const char *name )
+{
+	Q3_FreeVariable( name );
+}
+
+int		COutcastGameInterface::LinkGame( int gameID, int icarusID )
+{
+	Q3_InterfaceNotReached( "LinkGame" );
+	return false;
+}
+
+df3::ISavedGame* COutcastGameInterface::get_saved_game_file()
+{
+	// The same object the table hands out, and the same one Academy returns
+	// from this method: both games already write through df3::SavedGameHelper.
+	return gi.saved_game;
+}
+
+int		COutcastGameInterface::CreateIcarus( int gameID )
+{
+	Q3_InterfaceNotReached( "CreateIcarus" );
+	return false;
+}
+
+// Academy's returns the entity number and -1 for nothing; Outcast's returns the
+// entity and NULL. The bodies are otherwise the same lookup line for line.
+int		COutcastGameInterface::GetByName( const char *name )
+{
+	gentity_t	*ent = Q3_GetEntityByName( name );
+
+	return ( ent != NULL ) ? ent->s.number : -1;
+}
+
+int		COutcastGameInterface::IsFrozen( int gameID )
+{
+	return ( g_entities[gameID].svFlags & SVF_ICARUS_FREEZE ) != 0;
+}
+
+void	COutcastGameInterface::Free( void *data )
+{
+	ICARUS_Free( data );
+}
+
+void	*COutcastGameInterface::Malloc( int size )
+{
+	return ICARUS_Malloc( size );
+}
+
+// THE SENTINEL, AND IT IS NOT THE SAME NUMBER AS ACADEMY'S.
+//
+// This is what "wait forever" means to the ID_RANDOM member, and it is compared
+// for equality: BlockStream writes it, CTaskManager::Wait tests against it and
+// puts it back. Outcast has always written Q3_INFINITE straight into the member
+// and Academy asks its game and gets 34000000. Each game is internally
+// consistent and the two numbers must not be crossed - the fixture df3_wrand
+// asserts exactly that, and the mutation that crosses them has been seen red.
+float	COutcastGameInterface::MaxFloat( void )
+{
+	return Q3_INFINITE;
+}
+
+void	COutcastGameInterface::PrecacheRoff( const char *name )
+{
+	Q3_InterfaceNotReached( "PrecacheRoff" );
+}
+
+void	COutcastGameInterface::PrecacheScript( const char *name )
+{
+	Q3_InterfaceNotReached( "PrecacheScript" );
+}
+
+void	COutcastGameInterface::PrecacheSound( const char *name )
+{
+	Q3_InterfaceNotReached( "PrecacheSound" );
+}
+
+void	COutcastGameInterface::PrecacheFromSet( const char *setname, const char *filename )
+{
+	Q3_InterfaceNotReached( "PrecacheFromSet" );
+}

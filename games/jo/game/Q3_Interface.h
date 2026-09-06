@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __Q3_INTERFACE__
 
 #include <array>
+#include "icarus/IcarusInterface.h"
 
 //NOTENOTE: The enums and tables in this file will obviously bitch if they are included multiple times, don't do that
 
@@ -315,5 +316,94 @@ extern	void		Q3_DeclareVariable ( int type, const char *name );
 extern	void		Q3_FreeVariable( const char *name );
 
 extern	void		Q3_DebugPrint( int level, const char *format, ... );
+
+/*
+Outcast's side of the interface the interpreter calls the game through.
+
+The interpreter exists twice in this tree and is being reduced to once. Academy
+already calls the game through a class - CQuake3GameInterface - while Outcast
+fills a table of function pointers in Interface_Init. This is the same forty-odd
+functions Outcast has always had, reached the other way, so that one copy of the
+interpreter can be compiled into both games.
+
+IT LIVES IN Q3_Interface.cpp AND IT HAS TO. Almost every Q3_* function this
+class forwards to is static in that file, so a wrapper anywhere else could not
+see them. That is also why the definitions sit at the very END of the .cpp,
+after the functions they call.
+
+NOTHING IS SWITCHED OVER YET except remove(), which is here so that this class
+is not dead code: a class nobody instantiates has a vtable the linker may drop,
+and then a green gate would prove nothing about it. remove() was chosen because
+the bench has a map where a prop disappears, and that sentence has been seen red.
+
+The table in Interface_Init is untouched and still carries every other call.
+*/
+class COutcastGameInterface : public IGameInterface
+{
+public:
+	// Static Singleton Instance.
+	static COutcastGameInterface *m_pInstance;
+
+	COutcastGameInterface() {}
+	~COutcastGameInterface() {}
+
+	int		LoadFile( const char *name, void **buf ) OVERRIDE;
+	void	CenterPrint( const char *format, ... ) OVERRIDE;
+	void	DebugPrint( e_DebugPrintLevel level, const char *format, ... ) OVERRIDE;
+	unsigned int GetTime( void ) OVERRIDE;
+	int		PlayIcarusSound( int taskID, int gameID, const char *name, const char *channel ) OVERRIDE;
+	void	Lerp2Pos( int taskID, int gameID, float origin[3], float angles[3], float duration ) OVERRIDE;
+	void	Lerp2Angles( int taskID, int gameID, float angles[3], float duration ) OVERRIDE;
+	int		GetTag( int gameID, const char *name, int lookup, float info[3] ) OVERRIDE;
+	void	Set( int taskID, int gameID, const char *type_name, const char *data ) OVERRIDE;
+	void	Use( int gameID, const char *name ) OVERRIDE;
+	void	Kill( int gameID, const char *name ) OVERRIDE;
+	void	Remove( int gameID, const char *name ) OVERRIDE;
+	float	Random( float min, float max ) OVERRIDE;
+	void	Play( int taskID, int gameID, const char *type, const char *name ) OVERRIDE;
+
+	// Camera functions
+	void	CameraPan( float angles[3], float dir[3], float duration ) OVERRIDE;
+	void	CameraMove( float origin[3], float duration ) OVERRIDE;
+	void	CameraZoom( float fov, float duration ) OVERRIDE;
+	void	CameraRoll( float angle, float duration ) OVERRIDE;
+	void	CameraFollow( const char *name, float speed, float initLerp ) OVERRIDE;
+	void	CameraTrack( const char *name, float speed, float initLerp ) OVERRIDE;
+	void	CameraDistance( float dist, float initLerp ) OVERRIDE;
+	void	CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration ) OVERRIDE;
+	void	CameraPath( const char *name ) OVERRIDE;
+	void	CameraEnable( void ) OVERRIDE;
+	void	CameraDisable( void ) OVERRIDE;
+	void	CameraShake( float intensity, int duration ) OVERRIDE;
+
+	int		GetFloat( int gameID, const char *name, float *value ) OVERRIDE;
+	int		GetVector( int gameID, const char *name, float value[3] ) OVERRIDE;
+	int		GetString( int gameID, const char *name, char **value ) OVERRIDE;
+
+	int		Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType ) OVERRIDE;
+
+	void	DeclareVariable( int type, const char *name ) OVERRIDE;
+	void	FreeVariable( const char *name ) OVERRIDE;
+
+	// Save / Load functions
+	int		LinkGame( int gameID, int icarusID ) OVERRIDE;
+	df3::ISavedGame* get_saved_game_file() OVERRIDE;
+
+	// Access functions
+	int		CreateIcarus( int gameID ) OVERRIDE;
+	int		GetByName( const char *name ) OVERRIDE;
+	int		IsFrozen( int gameID ) OVERRIDE;
+	void	Free( void *data ) OVERRIDE;
+	void	*Malloc( int size ) OVERRIDE;
+	float	MaxFloat( void ) OVERRIDE;
+
+	// Script precache functions.
+	void	PrecacheRoff( const char *name ) OVERRIDE;
+	void	PrecacheScript( const char *name ) OVERRIDE;
+	void	PrecacheSound( const char *name ) OVERRIDE;
+	void	PrecacheFromSet( const char *setname, const char *filename ) OVERRIDE;
+};
+
+inline COutcastGameInterface *OutcastGame() { return (COutcastGameInterface *)IGameInterface::GetGame(); }
 
 #endif	//__Q3_INTERFACE__

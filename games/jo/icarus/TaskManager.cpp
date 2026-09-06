@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <assert.h>
 #include "qcommon/df3_saved_game_helper.h"
+#include "icarus/IcarusInterface.h"
 
 #define ICARUS_VALIDATE(a) if ( a == false ) return TASK_FAILED;
 
@@ -1316,7 +1317,14 @@ int CTaskManager::Remove( CTask *task )
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal ) );
 
 	(m_owner->GetInterface())->I_DPrintf( WL_DEBUG, "%4d remove(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-	(m_owner->GetInterface())->I_Remove( m_ownerID, sVal );
+	// THE ONE CALL THAT GOES THE NEW WAY, and it is here to keep the new way
+	// alive. COutcastGameInterface is the class the merge needs Outcast to have,
+	// and a class nobody instantiates has a vtable the linker is free to drop -
+	// so a green gate over an unused wrapper would prove nothing about it.
+	// remove() was picked because the bench has a map where a prop disappears
+	// and that sentence has been seen red. Every other call in this tree still
+	// goes through the table.
+	IGameInterface::GetGame()->Remove( m_ownerID, sVal );
 
 	Completed( task->GetGUID() );
 
