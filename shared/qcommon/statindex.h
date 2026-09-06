@@ -58,6 +58,11 @@ typedef enum {
 	// STAT_HUD_AMMO is how much ammunition the weapon in hand has. The client
 	// cannot work this out either: ps.ammo[] is indexed by AMMO type, and the
 	// weapon-to-ammo mapping lives in weaponData[], which is a game table.
+	// Its two negative answers are named below, and they are named for a
+	// reason worth reading: "a sabre is in hand" is a fact about a WEAPON
+	// NUMBER, and the two games do not agree on their weapon numbers. A client
+	// comparing against WP_SABER would be right in one game and wrong in the
+	// other, so the game answers the question instead of exporting the enum.
 	//
 	// STAT_HUD_VALUE is the health of the THING THE PLAYER IS INSIDE, as a
 	// percentage, and minus one when there is no such thing. Three of the five
@@ -77,6 +82,23 @@ typedef enum {
 	STAT_HUD_AMMO,
 	STAT_HUD_VALUE
 } statIndex_t;
+
+
+// The two things STAT_HUD_AMMO says when it is not a count.
+//
+// HUD_AMMO_NONE  - there is no ammunition to show: no weapon at all, or one
+//                  that does not consume any, such as the stun baton. The
+//                  corner stays empty.
+// HUD_AMMO_SABER - a sabre is in hand, and that corner shows a FIGHTING STYLE
+//                  instead of a number. It is a different answer from "none"
+//                  because it asks the display for something else rather than
+//                  for nothing, and the display has to be able to tell them
+//                  apart without knowing what a sabre is.
+//
+// A weapon with zero rounds still reports 0. Zero IS the number, and a player
+// needs to see it.
+#define HUD_AMMO_NONE	(-1)
+#define HUD_AMMO_SABER	(-2)
 
 
 

@@ -6021,15 +6021,27 @@ static void G_SetHudAmmo( gentity_t *ent )
 {
 	playerState_t	*ps = &ent->client->ps;
 
-	if ( !ps->weapon || ps->weapon == WP_STUN_BATON || ps->weapon == WP_SABER )
+	// THE SABRE IS ANSWERED SEPARATELY, and that is not tidying. The corner
+	// that holds a round count holds a FIGHTING STYLE when a sabre is drawn,
+	// so the display needs to tell "show nothing" from "show something else" -
+	// and it cannot work out which by looking at the weapon, because the two
+	// games number their weapons differently and the client is one binary for
+	// both. The game knows what a sabre is; it says so here.
+	if ( ps->weapon == WP_SABER )
 	{
-		ps->stats[STAT_HUD_AMMO] = -1;
+		ps->stats[STAT_HUD_AMMO] = HUD_AMMO_SABER;
+		return;
+	}
+
+	if ( !ps->weapon || ps->weapon == WP_STUN_BATON )
+	{
+		ps->stats[STAT_HUD_AMMO] = HUD_AMMO_NONE;
 		return;
 	}
 
 	const int ammo = ps->ammo[weaponData[ps->weapon].ammoIndex];
 
-	ps->stats[STAT_HUD_AMMO] = ( ammo < 0 ) ? -1 : ammo;
+	ps->stats[STAT_HUD_AMMO] = ( ammo < 0 ) ? HUD_AMMO_NONE : ammo;
 }
 
 void ClientEndFrame( gentity_t *ent )

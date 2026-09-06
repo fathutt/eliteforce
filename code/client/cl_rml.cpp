@@ -44,6 +44,11 @@ Foundation.
 #include "cl_players.h"
 #include "cl_saber.h"
 #include "cl_loadout.h"
+// THE NAMES OF THE PLAYER-STATE STAT SLOTS. The client reads stats[] for the
+// head-up display, and this header is where those indices live - shared,
+// because the server writes the same array (sv_savegame.cpp includes it for
+// the same reason). Without it the display was reading numbered slots.
+#include "qcommon/statindex.h"
 #include "qcommon/df3_campaign.h"
 #include "cl_moves.h"
 
@@ -5505,6 +5510,39 @@ static const char *CL_RmlHudModeName( int mode )
 	}
 }
 
+// THE FIGHTING STYLE, in the three buckets the retail display used.
+//
+// Measured: both games bucket their styles identically, and Academy's two
+// extra ones fall into the same three - Tavion reads as fast, Desann as
+// strong, and the dual and staff styles are Academy's own fast and medium. So
+// one function serves both, and the sabre row is a slot in the shared document
+// rather than a second document. See DF3-HUD-Measured.md section 8.
+//
+// SS_NONE returns NULL and the row shows nothing: a sabre with no style chosen
+// is a state, not a default. Academy's own version reports it as "strong",
+// which is not a decision - its bucketing ends in a bare else that catches
+// everything left over. Outcast's is a switch with no such arm and draws
+// nothing. Nothing is the honest answer and it is the one kept.
+//
+// THE DUAL STYLE IS MEDIUM AND NOT FAST. Written the other way round first,
+// from memory of "the two extra ones", and Academy's own code says otherwise:
+// SS_DUAL sits beside SS_MEDIUM and SS_STAFF in the middle bucket. The buckets
+// agree between the games exactly because this list is Academy's - Outcast has
+// neither of the two styles and its three arms are a subset of these.
+static const char *CL_RmlHudSaberStyle( int style )
+{
+	switch ( style ) {
+	case SS_FAST:
+	case SS_TAVION:		return "fast";
+	case SS_MEDIUM:
+	case SS_DUAL:
+	case SS_STAFF:		return "medium";
+	case SS_STRONG:
+	case SS_DESANN:		return "strong";
+	default:			return NULL;
+	}
+}
+
 static void CL_RmlHudNumber( Rml::ElementDocument *doc, const char *id, int value )
 {
 	CL_RmlSetText( doc, id, va( "%d", value ) );
@@ -5582,11 +5620,29 @@ static void CL_RmlHud( void )
 		}
 	}
 
-	rml_hud->SetClass( "saber", ps->weapon == WP_SABER );
+	// A SABRE IN HAND IS ASKED OF THE GAME, not worked out here. The corner
+	// that holds a round count holds a fighting style instead, and which
+	// weapon number is a sabre differs between the two games - so the client,
+	// which is one binary for both, has no business comparing against one.
+	rml_hud->SetClass( "saber", ps->stats[STAT_HUD_AMMO] == HUD_AMMO_SABER );
+
+	{
+		const char *style = CL_RmlHudSaberStyle( ps->saberAnimLevel );
+
+		CL_RmlSetText( rml_hud, "hud-saber", style ? style : "--" );
+	}
 
 	CL_RmlHudNumber( rml_hud, "hud-health", ps->stats[STAT_HEALTH] );
 	CL_RmlHudNumber( rml_hud, "hud-armor", ps->stats[STAT_ARMOR] );
-	CL_RmlHudNumber( rml_hud, "hud-ammo", ps->stats[STAT_HUD_AMMO] );
+	// NEGATIVE AMMUNITION IS NOT A QUANTITY EITHER. Both negative answers put
+	// nothing in this slot: with a sabre the document hides the row entirely
+	// and shows the style beside it, and with no weapon there is nothing to
+	// count. Writing the raw number would have put "-1 AMMO" on the screen.
+	if ( ps->stats[STAT_HUD_AMMO] < 0 ) {
+		CL_RmlSetText( rml_hud, "hud-ammo", "--" );
+	} else {
+		CL_RmlHudNumber( rml_hud, "hud-ammo", ps->stats[STAT_HUD_AMMO] );
+	}
 	CL_RmlHudNumber( rml_hud, "hud-force", ps->forcePower );
 
 	{
