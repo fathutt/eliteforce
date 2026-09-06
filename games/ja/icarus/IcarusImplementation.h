@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define ICARUSIMPLEMENTATION_DEFINED
 
 #ifndef ICARUSINTERFACE_DEFINED
-#include "IcarusInterface.h"
+#include "icarus/IcarusInterface.h"
 #endif
 
 #include <string>

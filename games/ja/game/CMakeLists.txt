@@ -40,6 +40,7 @@ set(JAGameDefines ${SharedDefines} "DF3_GAME_MODULE")
 set(JAGameIncludeDirectories
 	${SharedDir}
 	"${JADir}"
+	"${GameSharedDir}"
 	${CodeDir}
 	"${JADir}/game"
 	"${GSLIncludeDirectory}"
@@ -246,7 +247,7 @@ set(JAGameCGameFiles
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
-set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles})
 
 set(JAGameUIFiles
 	)
@@ -287,7 +288,6 @@ set(JAGameIcarusFiles
 	"${JADir}/icarus/TaskManager.cpp"
 	"${JADir}/icarus/blockstream.h"
 	"${JADir}/icarus/IcarusImplementation.h"
-	"${JADir}/icarus/IcarusInterface.h"
 	"${JADir}/icarus/sequence.h"
 	"${JADir}/icarus/sequencer.h"
 	"${JADir}/icarus/StdAfx.h"

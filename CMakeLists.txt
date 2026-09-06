@@ -347,6 +347,15 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/cg_playerstate.cpp"
 	)
 
+# The same destination, for the script interpreter. The header comes first and
+# alone on purpose: it is the declaration both games have to agree on before
+# either can be moved onto it, and moving a header that nothing new includes
+# proves the include paths resolve without changing a single instruction. The
+# four sources follow once Outcast has a class that implements this interface.
+set(GameSharedIcarusFiles
+	"${GameSharedDir}/icarus/IcarusInterface.h"
+	)
+
 set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")
 
 include(InstallConfig)

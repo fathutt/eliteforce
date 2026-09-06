@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <memory>
 #include "StdAfx.h"
-#include "IcarusInterface.h"
+#include "icarus/IcarusInterface.h"
 #include "IcarusImplementation.h"
 
 #include "blockstream.h"

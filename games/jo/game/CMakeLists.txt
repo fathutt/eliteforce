@@ -32,6 +32,7 @@ set(JOGameDefines ${SharedDefines} "DF3_GAME_OUTCAST" "DF3_GAME_MODULE")
 # would have broken differently the moment it moved.
 set(JOGameIncludeDirectories
 	"${JODir}"
+	"${GameSharedDir}"
 	"${JODir}/game"
 	"${CodeDir}"
 	"${SharedDir}"
@@ -211,7 +212,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
-set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles})
 
 set(JOGameUIFiles
 	)

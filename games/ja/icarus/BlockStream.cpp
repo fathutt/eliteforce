@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // this include must remain at the top of every Icarus CPP file
 #include "StdAfx.h"
 
-#include "IcarusInterface.h"
+#include "icarus/IcarusInterface.h"
 #include "IcarusImplementation.h"
 
 #ifdef __linux__
