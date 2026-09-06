@@ -1471,8 +1471,15 @@ NODE_PLANENUM = 0           # dnode_t
 NODE_CHILD0 = 4
 NODE_CHILD1 = 8
 
-LEAF_FIRSTLEAFSURFACE = 32  # dleaf_t
+LEAF_CLUSTER = 0            # dleaf_t
+LEAF_AREA = 4
+LEAF_FIRSTLEAFSURFACE = 32
 LEAF_NUMLEAFSURFACES = 36
+
+# qfiles.h: "MAX_MAP_AREAS 0x100 // MAX_MAP_AREA_BYTES in q_shared must match!"
+# The bit vector on the other side of that comment is byte[32], and the area a
+# leaf names is what indexes it, so this is a hard ceiling and not a suggestion.
+MAX_MAP_AREAS = 0x100
 
 MODEL_FIRSTSURFACE = 24     # dmodel_t
 MODEL_NUMSURFACES = 28
@@ -1565,6 +1572,16 @@ def _c_leaf_surfaces(d):
     poke(d, record_at(d, LUMP_LEAFS, 0) + LEAF_NUMLEAFSURFACES, BAD_INDEX)
 
 
+def _c_leaf_area(d):
+    # A leaf in an area past the end of the area bit vector. The renderer's
+    # loader has always refused this; the clipmap's grew cm.numAreas from it
+    # without a word, and cm.numAreas is what CM_WriteAreaBits counts up to
+    # while writing into a byte[32]. So the value here is not "out of range"
+    # in the harmless sense - it is the number of bytes written past a
+    # structure in the server's frame.
+    poke(d, record_at(d, LUMP_LEAFS, 0) + LEAF_AREA, 300)
+
+
 def _c_leafsurface_range(d):
     # The entry inside the lump, which is a different check from the one above:
     # the run is legal and what it holds is not.
@@ -1653,6 +1670,8 @@ CORRUPTIONS = (
      _c_node_cycle),
     ("leaf-surfaces", "leaf.leafSurfaces",
      "a leaf claims more leafsurfaces than the lump holds", _c_leaf_surfaces),
+    ("leaf-area", "leaf.area",
+     "a leaf is in an area the area bit vector cannot hold", _c_leaf_area),
     ("leafsurface-range", "leafsurface.value",
      "a leafsurface names a surface that does not exist",
      _c_leafsurface_range),
@@ -1803,6 +1822,16 @@ def validate(data):
             out.append(("leaf.leafSurfaces",
                         "leaf %d holds leafsurfaces %d..%d of %d"
                         % (n, first, first + count, num_leafsurfaces)))
+
+        # -1 is legal and means "solid", which is why this is not a plain
+        # unsigned range. The upper end is the width of the area bit vector,
+        # not a count of the areas this map happens to use: the vector is a
+        # fixed byte[32] in every structure that carries one.
+        area = struct.unpack_from("<i", data, base + LEAF_AREA)[0]
+        if area < -1 or area >= MAX_MAP_AREAS:
+            out.append(("leaf.area",
+                        "leaf %d is in area %d, and the area bit vector holds %d"
+                        % (n, area, MAX_MAP_AREAS)))
 
     ofs, _ = lump_at(data, LUMP_LEAFSURFACES)
     for n in range(num_leafsurfaces):

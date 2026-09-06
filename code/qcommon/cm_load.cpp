@@ -799,8 +799,25 @@ static void CMod_ValidateReferences( clipMap_t &cm )
 			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i has cluster %i", i, leaf->cluster );
 		}
 
-		if ( leaf->area < -1 || leaf->area >= cm.numAreas ) {
-			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i has area %i of %i", i, leaf->area, cm.numAreas );
+		// cm.numAreas IS NOT A BOUND. CMod_LoadLeafs grew it out of these very
+		// values - "if (out->area >= cm.numAreas) cm.numAreas = out->area + 1"
+		// - so this condition was a tautology and has never once been true. It
+		// read as a range check and was arithmetic agreeing with itself.
+		//
+		// What actually bounds an area is the width of the bit vector it
+		// indexes, and that is fixed rather than derived: byte[MAX_MAP_AREA_BYTES]
+		// in clientSnapshot_t, in the client's own copy, in the cgame snapshot
+		// and in two renderer structures. CM_WriteAreaBits writes buffer[i>>3]
+		// for every i below cm.numAreas, so a map with more areas than the
+		// vector holds is not a rejected map - it is a write past the end of
+		// the server's frame. The renderer's copy of this loader has bounded
+		// the same field against MAX_MAP_AREAS all along.
+		//
+		// Retail is nowhere near it: the widest of the 167 shipped maps of the
+		// two games reaches area 26, and doom_detention is the one that does.
+		if ( leaf->area < -1 || leaf->area >= MAX_MAP_AREAS ) {
+			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i is in area %i, and the area bit vector holds %i",
+				i, leaf->area, MAX_MAP_AREAS );
 		}
 	}
 }
