@@ -129,6 +129,7 @@ nobody greps on a disk nobody offered.
 */
 typedef struct hudTrace_s
 {
+	const char	*mode;
 	int		health;
 	int		armor;
 	int		ammo;
@@ -141,10 +142,37 @@ static qboolean		s_hudTraceSeen = qfalse;
 
 void CG_HudTraceBegin( void )
 {
+	// "none" and not NULL, because the field is printed with %s and a mode
+	// nobody reported is a fact worth reading rather than a crash.
+	s_hudTrace.mode		= "none";
 	s_hudTrace.health	= -1;
 	s_hudTrace.armor	= -1;
 	s_hudTrace.ammo		= -1;
 	s_hudTrace.force	= -1;
+}
+
+/*
+=================
+CG_HudTraceMode
+
+WHICH OF THE FIVE THE DISPLAY IS IN, reported by the one function that decides.
+
+The display has five states - on foot, an emplaced gun, an ATST, a panel
+turret and riding - and three of them REPLACE the foot display rather than
+adding to it. Measured, both games agree on those three and only Academy has
+the fourth.
+
+It is in the trace for the same reason the numbers are: the states are the part
+of this display most likely to break silently in a rewrite, because four of the
+five need a vehicle, a turret or a chair to be seen at all, and a bench that
+walks around a white room sees exactly one of them. A line that says "foot"
+forever is a line that says the other four were never exercised - which is
+worth knowing NOW rather than after the move.
+=================
+*/
+void CG_HudTraceMode( const char *mode )
+{
+	s_hudTrace.mode = mode;
 }
 
 void CG_HudTraceEnd( void )
@@ -159,7 +187,13 @@ void CG_HudTraceEnd( void )
 		return;
 	}
 
+	// The mode is compared by POINTER and not by strcmp, and that is safe here
+	// for a stated reason rather than by luck: every value ever stored in it is
+	// a string literal from the switch below, so two frames in the same mode
+	// hold the same pointer. A value built at run time would break this, and
+	// there is no reason to build one.
 	if ( s_hudTraceSeen
+		&& s_hudTrace.mode == s_hudTraceLast.mode
 		&& s_hudTrace.health == s_hudTraceLast.health
 		&& s_hudTrace.armor == s_hudTraceLast.armor
 		&& s_hudTrace.ammo == s_hudTraceLast.ammo
@@ -171,7 +205,8 @@ void CG_HudTraceEnd( void )
 	s_hudTraceLast = s_hudTrace;
 	s_hudTraceSeen = qtrue;
 
-	cgi_Printf( va( "DF3HUD health=%d armor=%d ammo=%d force=%d\n",
+	cgi_Printf( va( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d\n",
+		s_hudTrace.mode,
 		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force ) );
 }
 
@@ -734,6 +769,8 @@ static qboolean CG_DrawCustomHealthHud( centity_t *cent )
 		cgi_R_SetColor( colorTable[CT_WHITE] );
 		CG_DrawPic( 2, 480 - 64, 128, 64, cgs.media.emplacedHealthBarShader);
 
+		CG_HudTraceMode( "emplaced" );
+
 		return qfalse; // drew this hud, so don't draw the player one
 	}
 	else if (( cent->currentState.eFlags & EF_IN_ATST ))
@@ -767,6 +804,8 @@ static qboolean CG_DrawCustomHealthHud( centity_t *cent )
 		cgi_R_SetColor( colorTable[CT_WHITE] );
 		CG_DrawPic( 2, 480 - 64, 128, 64, cgs.media.emplacedHealthBarShader);
 
+		CG_HudTraceMode( "atst" );
+
 		return qfalse; // drew this hud, so don't draw the player one
 	}
 	else if ( cg.snap->ps.viewEntity && ( g_entities[cg.snap->ps.viewEntity].dflags & DAMAGE_CUSTOM_HUD ))
@@ -789,8 +828,17 @@ static qboolean CG_DrawCustomHealthHud( centity_t *cent )
 		cgi_R_SetColor( colorTable[CT_WHITE] );
 		CG_DrawPic( 2, 480 - 64, 128, 64, cgs.media.ladyLuckHealthShader );
 
+		CG_HudTraceMode( "turret" );
+
 		return qfalse; // drew this hud, so don't draw the player one
 	}
+
+	// ON FOOT, and it is reported HERE rather than assumed in CG_HudTraceBegin.
+	// Begin sets "none", which is a mode nobody claimed - and the difference
+	// matters: "none" in the log means this function was never reached, which
+	// happens when the player is dead or looking through a camera. "foot" means
+	// it was reached and none of the four special cases matched.
+	CG_HudTraceMode( "foot" );
 
 	return qtrue;
 }
@@ -1309,6 +1357,14 @@ static void CG_DrawStats( void )
 
 	cgi_UI_MenuPaintAll();
 
+	// THE TRACE WRAPS THE WHOLE DECISION, not just CG_DrawHUD.
+	//
+	// Three of the five modes return qfalse and never reach CG_DrawHUD - they
+	// have drawn their own display instead - so a trace that began and ended
+	// inside that branch would go silent in exactly the four states it exists
+	// to cover, and the silence would look like "the HUD was off".
+	CG_HudTraceBegin();
+
 	qboolean drawHud = qtrue;
 
 	if ( cent && cent->gent )
@@ -1318,10 +1374,10 @@ static void CG_DrawStats( void )
 
 	if (( drawHud ) && ( cg_drawHUD.integer ))
 	{
-		CG_HudTraceBegin();
 		CG_DrawHUD( cent );
-		CG_HudTraceEnd();
 	}
+
+	CG_HudTraceEnd();
 
 	CG_DrawTalk(cent);
 }

@@ -13842,8 +13842,8 @@ forbid 'disagrees for'
 # what a redesign is allowed to change. So the whole instrument would have gone
 # out with the art it was measuring, on the commit where it was needed most.
 #
-# cg_hudTrace prints one line whenever the four numbers the display puts on the
-# screen change, and every draw reports the number IT committed to drawing,
+# cg_hudTrace prints one line whenever the mode or the four numbers the display
+# puts on the screen change, and every draw reports the number IT committed to drawing,
 # past its own early returns. That is deliberate and it is not the same as
 # printing cg.snap->ps: the snapshot says the values were AVAILABLE, and what
 # has to be caught here is that they were DRAWN. Delete the health draw and the
@@ -13862,16 +13862,35 @@ forbid 'disagrees for'
 # -1 for a player who knows no powers, and both are true of some lane somewhere;
 # pinning them here would be a check that reports the fixture's loadout. The
 # two that are always drawn are the two asserted.
-HUD_TRACE_DREW=$( grep -c -E 'DF3HUD health=[0-9]+ armor=[0-9]+' "$RUN/run.log" || true )
 HUD_TRACE_ANY=$( grep -c -E 'DF3HUD ' "$RUN/run.log" || true )
+HUD_TRACE_DREW=$( grep -c -E 'DF3HUD mode=[a-z]+ health=[0-9]+ armor=[0-9]+' "$RUN/run.log" || true )
+
+# THE MODE IS A THIRD ARM AND NOT A LONGER PATTERN, and the reason is that the
+# three states answer different questions. Nothing at all means the trace is
+# unwired; numbers missing means the display ran without drawing them; a mode of
+# "none" means the display never reached the function that decides which of the
+# five states it is in - which is a different fault with a different fix, and
+# rolling it into one pattern would report all three as the same sentence.
+#
+# "foot" and not "any mode": on this fixture it is the only one reachable. Four
+# of the five need a vehicle, a turret or a gun chair, and a bench that walks
+# around a white room has none of them. Saying so here is better than a check
+# that looks general and only ever tests one branch - see the note in the mode
+# reporter about why that is worth knowing before the display moves.
+HUD_TRACE_FOOT=$( grep -c -E 'DF3HUD mode=foot ' "$RUN/run.log" || true )
 
 if [ "$HUD_TRACE_ANY" -lt 1 ]; then
     report "the head-up display printed no trace at all with cg_hudTrace 1, so \
 either it never drew or the trace is no longer wired to whoever draws"
 elif [ "$HUD_TRACE_DREW" -lt 1 ]; then
     report "the head-up display traced $HUD_TRACE_ANY line(s) and not one of \
-them carries both a health and an armour number, so the display ran without \
-drawing them: $( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
+them carries a mode with both a health and an armour number, so the display ran \
+without drawing them: $( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
+elif [ "$HUD_TRACE_FOOT" -lt 1 ]; then
+    report "the head-up display never traced mode=foot in $HUD_TRACE_ANY \
+line(s), so nothing reported which of the five states it was in - the fixture \
+player is on foot and no other state is reachable here: \
+$( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
 fi
 
 # WHERE EVERY MAP LOAD SPENT ITS TIME, and it costs this run nothing: the loads
