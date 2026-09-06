@@ -1,0 +1,20 @@
+# Which loader has to be the one that says no.
+#
+# tools/verify/bad_bsp.sh classifies a broken map by whether the world came up,
+# and "refused" therefore says nothing about WHO refused it. For most kinds that
+# is fine. For a value that two loaders both police it is not: the check under
+# test can be deleted and the other loader will still catch the map, so the
+# strip stays green and proves nothing.
+#
+# A line here names a substring the refusal message must contain. It is not
+# decoration - it is the difference between a check that works and a check that
+# is shadowed by the one behind it.
+#
+# THE CASE THAT PUT THIS FILE HERE: a leaf's area indexes a fixed byte[32] in
+# clientSnapshot_t, and CM_WriteAreaBits fills it on the SERVER. A dedicated
+# server has no renderer at all, so a bad area caught only by
+# R_LoadNodesAndLeafs is not caught where it does the damage. The collision
+# loader has to be the one.
+#
+# kind                     the message must contain
+leaf-area                 CM_LoadMap

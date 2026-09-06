@@ -71,6 +71,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 ARCH="$(uname -m)"
 BASELINE="$ROOT/tools/ci/badbsp-baseline.txt"
+REFUSALS="$ROOT/tools/ci/badbsp-refusals.txt"
 
 WRITE_BASELINE=0
 if [ "${1:-}" = "--write-baseline" ]; then
@@ -340,6 +341,30 @@ if [ -f "$BASELINE" ]; then
     done < "$BASELINE"
 fi
 
+# WHO refused, for the kinds where that is the whole content of the fix.
+#
+# "refused" is not one outcome. A map fault can be policed by the collision
+# loader, by the renderer, or by both, and this script classifies by whether the
+# world came up - which cannot tell them apart. That blind spot cost a gate:
+# c12's mutation put the clipmap's area bound back to the tautology it had been
+# for twenty years, and this strip still reported "refused", because the
+# RENDERER caught the same map one step later. The check under test could be
+# deleted entirely and nothing here would notice.
+#
+# It matters beyond bookkeeping. A DEDICATED SERVER HAS NO RENDERER. A fault
+# caught only by R_LoadNodesAndLeafs is not caught at all on the machine where
+# the value goes on to index a fixed buffer in the frame it sends out.
+#
+# So: a kind may name a substring its refusal message must contain. Kinds with
+# no line here are unchanged - the message is recorded and not asserted.
+declare -A REFUSED_BY=()
+if [ -f "$REFUSALS" ]; then
+    while read -r kind rest; do
+        case "$kind" in ""|\#*) continue ;; esac
+        REFUSED_BY["$kind"]="${rest%$'\r'}"
+    done < "$REFUSALS"
+fi
+
 declare -A OUTCOME=()
 declare -A DETAIL=()
 regressions=()
@@ -392,6 +417,13 @@ for kind in "${KINDS[@]}"; do
     elif [ -n "$expected" ] && [[ " $expected " != *" refused "* ]]; then
         improvements+=( "$kind: was $expected, is now refused" )
         note="   <<< fixed"
+    fi
+
+    # Refused by the right loader. Only for kinds that ask; see REFUSED_BY.
+    want="${REFUSED_BY[$kind]:-}"
+    if [ "$outcome" = "refused" ] && [ -n "$want" ] && [[ "$detail" != *"$want"* ]]; then
+        regressions+=( "$kind: refused, but not by $want - it said \"$detail\"" )
+        note="   <<< WRONG LOADER"
     fi
 
     printf '%-24s %-8s %s%s\n' "$kind" "$outcome" "$detail" "$note"
