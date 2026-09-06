@@ -996,14 +996,45 @@ transmitted whole and already saved, and it had nine of its sixteen slots free.
 A bespoke field would have cost a row in playerStateFields[] and a member in
 the struct to say something stats[] was built to say.
 */
+/*
+ZERO IS "NOTHING TO SHOW", AND IT WAS THE OTHER WAY ROUND UNTIL A MUTATION
+PROVED IT COULD NOT BE.
+
+HUDMODE_FOOT was 0, chosen so that a zeroed player state would read as the most
+harmless of the five modes rather than as something the player is not doing.
+That reasoning is fine as far as it goes, and it cost the check that guards this
+enum its entire power:
+
+    remove "ps->stats[STAT_HUD_MODE] = HUDMODE_FOOT;" from G_SetHudMode
+    -> the slot still reads 0
+    -> 0 still means foot
+    -> the display still says mode=foot
+    -> the lane stays GREEN with the deciding code deleted.
+
+Measured, on gate c9: "mutation B, jo lane exit 0 (MUST be non-zero)". The arm
+that is supposed to catch a display which never learned its mode cannot tell
+"the game decided foot" from "nobody decided anything", because the default IS
+the answer.
+
+So NONE is zero now. A zeroed state means no display, which is at least as
+harmless as "on foot" and considerably more honest: a player state nobody has
+filled in is not a player standing on the ground, it is a player state nobody
+has filled in. And the mutation bites - delete the assignment and the line reads
+mode=none, which is what the third arm was written for.
+
+The numbers themselves are ours to choose: nothing in a save or on the wire
+depends on them (this is derived state, recomputed every frame), and both games
+and the client name every value rather than counting.
+*/
 typedef enum
 {
-	HUDMODE_FOOT = 0,
+	HUDMODE_NONE = 0,		// nothing to show: dead, a misc_camera, or a
+							// player state nobody has answered for yet
+	HUDMODE_FOOT,
 	HUDMODE_EMPLACED,
 	HUDMODE_ATST,
 	HUDMODE_TURRET,
 	HUDMODE_VEHICLE,
-	HUDMODE_NONE,			// dead, or looking through a misc_camera
 	HUDMODE_NUM_MODES
 } hudMode_t;
 
