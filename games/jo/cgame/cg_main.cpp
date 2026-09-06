@@ -155,7 +155,6 @@ const char *CG_InventoryIcon( int slot )
 
 
 int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y);
-void CG_DrawDataPadHUD( centity_t *cent );
 void MissionInformation_Draw( centity_t *cent );
 void CG_DrawIconBackground(void);
 void CG_DrawDataPadIconBackground(int backgroundType);
@@ -211,13 +210,15 @@ Ghoul2 Insert Start
 /*
 Ghoul2 Insert End
 */
-	case CG_DRAW_DATAPAD_HUD:
-		if (cg.snap)
-		{
-			cent = &cg_entities[cg.snap->ps.clientNum];
-			CG_DrawDataPadHUD(cent);
-		}
-		return 0;
+	// CG_DRAW_DATAPAD_HUD is retired. It drew the head-up display's two panels
+	// a second time, inside the datapad's frame, out of the same nine functions
+	// - and those are gone with the display itself. The ordinal stays in
+	// vmachine.h because the interface is positional; the trap does not,
+	// because a trap that answers is a trap somebody can call.
+	//
+	// The other four datapad draws are still here and are in the same
+	// condition - nothing in the client sends them either, and vmachine.h says
+	// so in as many words. They go together, as their own piece of work.
 
 	case CG_DRAW_DATAPAD_OBJECTIVES:
 		if (cg.snap)
@@ -1252,43 +1253,11 @@ void CG_RegisterClientModels (int entityNum)
 
 //===================================================================================
 
-forceTicPos_t forceTicPos[] =
-{
-	{ 11, 41, 20, 10, "gfx/hud/force_tick1", NULL_HANDLE },		// Left Top
-	{ 12, 45, 20, 10, "gfx/hud/force_tick2", NULL_HANDLE },
-	{ 14, 49, 20, 10, "gfx/hud/force_tick3", NULL_HANDLE },
-	{ 17, 52, 20, 10, "gfx/hud/force_tick4", NULL_HANDLE },
-	{ 22, 55, 10, 10, "gfx/hud/force_tick5", NULL_HANDLE },
-	{ 28, 57, 10, 20, "gfx/hud/force_tick6", NULL_HANDLE },
-	{ 34, 59, 10, 10, "gfx/hud/force_tick7", NULL_HANDLE },		// Left bottom
+// forceTicPos[] and ammoTicPos[] stood here - twenty-eight positioned art
+// tics that CG_DrawForcePower and CG_DrawAmmo lit one at a time to make a ring
+// out of a number. Both tables and the loop that registered their shaders went
+// with those two functions; nothing else ever read either.
 
-	{ 46, 59, -10, 10, "gfx/hud/force_tick7", NULL_HANDLE },		// Right bottom
-	{ 52, 57, -10, 20, "gfx/hud/force_tick6", NULL_HANDLE },
-	{ 58, 55, -10, 10, "gfx/hud/force_tick5", NULL_HANDLE },
-	{ 63, 52, -20, 10, "gfx/hud/force_tick4", NULL_HANDLE },
-	{ 66, 49, -20, 10, "gfx/hud/force_tick3", NULL_HANDLE },
-	{ 68, 45, -20, 10, "gfx/hud/force_tick2", NULL_HANDLE },
-	{ 69, 41, -20, 10, "gfx/hud/force_tick1", NULL_HANDLE },		// Right top
-};
-
-forceTicPos_t ammoTicPos[] =
-{
-	{ 12, 34, 10, 10, "gfx/hud/ammo_tick7-l", NULL_HANDLE }, 	// Bottom
-	{ 13, 28, 10, 10, "gfx/hud/ammo_tick6-l", NULL_HANDLE },
-	{ 15, 23, 10, 10, "gfx/hud/ammo_tick5-l", NULL_HANDLE },
-	{ 19, 19, 10, 10, "gfx/hud/ammo_tick4-l", NULL_HANDLE },
-	{ 23, 15, 10, 10, "gfx/hud/ammo_tick3-l", NULL_HANDLE },
-	{ 29, 12, 10, 10, "gfx/hud/ammo_tick2-l", NULL_HANDLE },
-	{ 34, 11, 10, 10, "gfx/hud/ammo_tick1-l", NULL_HANDLE },
-
-	{ 47, 11, -10, 10, "gfx/hud/ammo_tick1-r", NULL_HANDLE },
-	{ 52, 12, -10, 10, "gfx/hud/ammo_tick2-r", NULL_HANDLE },
-	{ 58, 15, -10, 10, "gfx/hud/ammo_tick3-r", NULL_HANDLE },
-	{ 62, 19, -10, 10, "gfx/hud/ammo_tick4-r", NULL_HANDLE },
-	{ 66, 23, -10, 10, "gfx/hud/ammo_tick5-r", NULL_HANDLE },
-	{ 68, 28, -10, 10, "gfx/hud/ammo_tick6-r", NULL_HANDLE },
-	{ 69, 34, -10, 10, "gfx/hud/ammo_tick7-r", NULL_HANDLE },
-};
 
 
 extern void NPC_Precache ( gentity_t *spawner );
@@ -1463,7 +1432,6 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.forceIconBackground	= cgi_R_RegisterShaderNoMip( "gfx/hud/background_f");
 	cgs.media.inventoryIconBackground= cgi_R_RegisterShaderNoMip( "gfx/hud/background_i");
 	cgs.media.inventoryProngsOn		= cgi_R_RegisterShaderNoMip( "gfx/hud/prong_on_i");
-	cgs.media.dataPadFrame			= cgi_R_RegisterShaderNoMip( "gfx/hud/datapad2");
 
 	cg.loadLCARSStage = 5;
 	CG_LoadingString( "game media models" );
@@ -1500,20 +1468,9 @@ static void CG_RegisterGraphics( void ) {
 
 	cg.loadLCARSStage = 6;
 
-//	cgs.media.HUDLeftFrame= cgi_R_RegisterShaderNoMip( "gfx/hud/hudleftframe" );
-	cgs.media.HUDLeftFrame= cgi_R_RegisterShaderNoMip( "gfx/hud/static_test" );
-	cgs.media.HUDInnerLeft = cgi_R_RegisterShaderNoMip( "gfx/hud/hudleft_innerframe" );
-	cgs.media.HUDArmor1= cgi_R_RegisterShaderNoMip( "gfx/hud/armor1" );
-	cgs.media.HUDArmor2= cgi_R_RegisterShaderNoMip( "gfx/hud/armor2" );
-	cgs.media.HUDHealth= cgi_R_RegisterShaderNoMip( "gfx/hud/health" );
-	cgs.media.HUDHealthTic= cgi_R_RegisterShaderNoMip( "gfx/hud/health_tic" );
-//	cgs.media.HUDArmorTic= cgi_R_RegisterShaderNoMip( "gfx/hud/armor_tic" );
 
-	cgs.media.HUDRightFrame= cgi_R_RegisterShaderNoMip( "gfx/hud/hudrightframe" );
-	cgs.media.HUDInnerRight = cgi_R_RegisterShaderNoMip( "gfx/hud/hudright_innerframe" );
 
 	cgs.media.messageLitOn = cgi_R_RegisterShaderNoMip( "gfx/hud/message_on" );
-	cgs.media.messageLitOff = cgi_R_RegisterShaderNoMip( "gfx/hud/message_off" );
 	cgs.media.messageObjCircle = cgi_R_RegisterShaderNoMip( "gfx/hud/objective_circle" );
 
 	cgs.media.DPForcePowerOverlay = cgi_R_RegisterShader( "gfx/hud/force_swirl" );
@@ -1521,13 +1478,6 @@ static void CG_RegisterGraphics( void ) {
 	// battery charge shader when using a gonk
 	cgs.media.batteryChargeShader = cgi_R_RegisterShader( "gfx/2d/battery" );
 	cgi_R_RegisterShader( "gfx/2d/droid_view" );
-
-	// Load force tics
-	for (i=0;i<MAX_TICS;i++)
-	{
-		forceTicPos[i].tic = cgi_R_RegisterShaderNoMip( forceTicPos[i].file );
-		ammoTicPos[i].tic = cgi_R_RegisterShaderNoMip( ammoTicPos[i].file );
-	}
 
 	memset( cg_items, 0, sizeof( cg_items ) );
 	memset( cg_weapons, 0, sizeof( cg_weapons ) );

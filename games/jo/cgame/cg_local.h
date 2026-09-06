@@ -469,9 +469,11 @@ typedef struct {
 	qboolean	missionStatusShow;
 	int			missionStatusDeadTime;
 
-	int			HUDTickFlashTime;
-	qboolean	HUDArmorFlag;
-	qboolean	HUDHealthFlag;
+	// HUDTickFlashTime, HUDArmorFlag and HUDHealthFlag stood here. They were
+	// the old display's low-value flash - set and read only inside
+	// CG_DrawHealth and CG_DrawArmor, and by nothing else in the tree. The
+	// class that replaces them lives in rml/hud.rml, where a threshold in code
+	// decides and a stylesheet decides what low looks like.
 
 	// view movement
 	float		v_dmg_time;

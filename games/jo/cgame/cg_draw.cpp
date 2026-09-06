@@ -244,409 +244,32 @@ void CG_HudTraceEnd( void )
 // >. No warning finds that. Only following the writers does.
 
 
-int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y);
-
-/*
-================
-CG_DrawHUDRightFrame1
-================
-*/
-static void CG_DrawHUDRightFrame1(int x,int y)
-{
-	cgi_R_SetColor( colorTable[CT_WHITE] );
-	// Inner gray wire frame
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDInnerRight );		//
-}
-
-/*
-================
-CG_DrawHUDRightFrame2
-================
-*/
-static void CG_DrawHUDRightFrame2(int x,int y)
-{
-	cgi_R_SetColor( colorTable[CT_WHITE] );
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDRightFrame );		// Metal frame
-}
-
-/*
-================
-CG_DrawMessageLit
-================
-*/
-static void CG_DrawMessageLit(centity_t *cent,int x,int y)
-{
-	cgi_R_SetColor(colorTable[CT_WHITE]);
-
-	if (cg.missionInfoFlashTime	> cg.time )
-	{
-		if (!((cg.time / 600 ) & 1))
-		{
-			if (!cg.messageLitActive)
-			{
-				cgi_S_StartSound( NULL, 0, CHAN_AUTO, cgs.media.messageLitSound );
-				cg.messageLitActive = qtrue;
-			}
-
-			cgi_R_SetColor(colorTable[CT_HUD_RED]);
-			CG_DrawPic( x + 33,y + 41, 16,16, cgs.media.messageLitOn);
-		}
-		else
-		{
-			cg.messageLitActive = qfalse;
-		}
-	}
-
-	cgi_R_SetColor(colorTable[CT_WHITE]);
-	CG_DrawPic( x + 33,y + 41, 16,16, cgs.media.messageLitOff);
-
-}
-
-/*
-================
-CG_DrawForcePower
-================
-*/
-static void CG_DrawForcePower(centity_t *cent,int x,int y)
-{
-	int			i;
-	vec4_t		calcColor;
-	float		value,extra=0,inc,percent;
-
-	if ( !cent->gent->client->ps.forcePowersKnown )
-	{
-		return;
-	}
-	inc = (float)  cent->gent->client->ps.forcePowerMax / MAX_TICS;
-	value = cent->gent->client->ps.forcePower;
-
-	// Before the clamp below: what the player HAS is the assertable number,
-	// and the tics stop at the maximum whether or not he is supercharged.
-	s_hudTrace.force = (int)value;
-	if ( value > cent->gent->client->ps.forcePowerMax )
-	{//supercharged with force
-		extra = value - cent->gent->client->ps.forcePowerMax;
-		value = cent->gent->client->ps.forcePowerMax;
-	}
-
-	for (i=MAX_TICS-1;i>=0;i--)
-	{
-		if ( extra )
-		{//supercharged
-			memcpy(calcColor, colorTable[CT_WHITE], sizeof(vec4_t));
-			percent = 0.75f + (sin( cg.time * 0.005f )*((extra/cent->gent->client->ps.forcePowerMax)*0.25f));
-			calcColor[0] *= percent;
-			calcColor[1] *= percent;
-			calcColor[2] *= percent;
-		}
-		else if ( value <= 0 )	// partial tic
-		{
-			memcpy(calcColor, colorTable[CT_BLACK], sizeof(vec4_t));
-		}
-		else if (value < inc)	// partial tic
-		{
-			memcpy(calcColor, colorTable[CT_LTGREY], sizeof(vec4_t));
-			percent = value / inc;
-			calcColor[0] *= percent;
-			calcColor[1] *= percent;
-			calcColor[2] *= percent;
-		}
-		else
-		{
-			memcpy(calcColor, colorTable[CT_LTGREY], sizeof(vec4_t));
-		}
-
-		cgi_R_SetColor( calcColor);
-		CG_DrawPic( x + forceTicPos[i].x,
-			y + forceTicPos[i].y,
-			forceTicPos[i].width,
-			forceTicPos[i].height,
-			forceTicPos[i].tic );
-
-		value -= inc;
-	}
-}
-
-/*
-================
-CG_DrawAmmo
-================
-*/
-static void CG_DrawAmmo(centity_t	*cent,int x,int y)
-{
-	playerState_t	*ps;
-	int			numColor_i;
-	int			i;
-	vec4_t		calcColor;
-	float		value,inc,percent;
-
-	ps = &cg.snap->ps;
-
-	if (!cent->currentState.weapon ) // We don't have a weapon right now
-	{
-		return;
-	}
-
-	if ( cent->currentState.weapon == WP_STUN_BATON )
-	{
-		return;
-	}
-
-	if ( cent->currentState.weapon == WP_SABER && cent->gent )
-	{
-		cgi_R_SetColor( colorTable[CT_WHITE] );
-
-		if ( !cg.saberAnimLevelPending && cent->gent->client )
-		{//uninitialized after a loadgame, cheat across and get it
-			cg.saberAnimLevelPending = cent->gent->client->ps.saberAnimLevel;
-		}
-		// don't need to draw ammo, but we will draw the current saber style in this window
-		switch ( cg.saberAnimLevelPending )
-		{
-		case 1://FORCE_LEVEL_1:
-		case 5://FORCE_LEVEL_5://Tavion
-			CG_DrawPic( x, y, 80, 40, cgs.media.HUDSaberStyleFast );
-			break;
-		case 2://FORCE_LEVEL_2:
-			CG_DrawPic( x, y, 80, 40, cgs.media.HUDSaberStyleMed );
-			break;
-		case 3://FORCE_LEVEL_3:
-		case 4://FORCE_LEVEL_4://Desann
-			CG_DrawPic( x, y, 80, 40, cgs.media.HUDSaberStyleStrong );
-			break;
-		}
-		return;
-	}
-	else
-	{
-		value = ps->ammo[weaponData[cent->currentState.weapon].ammoIndex];
-	}
-
-	if (value < 0)	// No ammo
-	{
-		return;
-	}
-
-	s_hudTrace.ammo = (int)value;
-
-
-	//
-	// ammo
-	//
-	if (cg.oldammo < value)
-	{
-		cg.oldAmmoTime = cg.time + 200;
-	}
-
-	cg.oldammo = value;
-
-	// Firing or reloading?
-	if (( cg.predicted_player_state.weaponstate == WEAPON_FIRING
-		&& cg.predicted_player_state.weaponTime > 100 ))
-	{
-		numColor_i = CT_LTGREY;
-	}
-	else
-	{
-		if ( value > 0 )
-		{
-			if (cg.oldAmmoTime > cg.time)
-			{
-				numColor_i = CT_YELLOW;
-			}
-			else
-			{
-				numColor_i = CT_HUD_ORANGE;
-			}
-		}
-		else
-		{
-			numColor_i = CT_RED;
-		}
-	}
-
-	cgi_R_SetColor( colorTable[numColor_i] );
-	CG_DrawNumField(x + 29, y + 26, 3, value, 6, 12, NUM_FONT_SMALL,qfalse);
-
-	inc = (float) ammoData[weaponData[cent->currentState.weapon].ammoIndex].max / MAX_TICS;
-	value =ps->ammo[weaponData[cent->currentState.weapon].ammoIndex];
-
-	for (i=MAX_TICS-1;i>=0;i--)
-	{
-
-		if (value <= 0)	// partial tic
-		{
-			memcpy(calcColor, colorTable[CT_BLACK], sizeof(vec4_t));
-		}
-		else if (value < inc)	// partial tic
-		{
-			memcpy(calcColor, colorTable[CT_WHITE], sizeof(vec4_t));
-			percent = value / inc;
-			calcColor[0] *= percent;
-			calcColor[1] *= percent;
-			calcColor[2] *= percent;
-		}
-		else
-		{
-			memcpy(calcColor, colorTable[CT_WHITE], sizeof(vec4_t));
-		}
-
-		cgi_R_SetColor( calcColor);
-		CG_DrawPic( x + ammoTicPos[i].x,
-			y + ammoTicPos[i].y,
-			ammoTicPos[i].width,
-			ammoTicPos[i].height,
-			ammoTicPos[i].tic );
-
-		value -= inc;
-	}
-
-}
-
-/*
-================
-CG_DrawHUDLeftFrame1
-================
-*/
-static void CG_DrawHUDLeftFrame1(int x,int y)
-{
-	// Inner gray wire frame
-	cgi_R_SetColor( colorTable[CT_WHITE] );
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDInnerLeft );
-}
-
-/*
-================
-CG_DrawHUDLeftFrame2
-================
-*/
-static void CG_DrawHUDLeftFrame2(int x,int y)
-{
-	// Inner gray wire frame
-	cgi_R_SetColor( colorTable[CT_WHITE] );
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDLeftFrame );		// Metal frame
-}
-/*
-================
-CG_DrawHealth
-================
-*/
-static void CG_DrawHealth(int x,int y)
-{
-	vec4_t calcColor;
-	float	healthPercent;
-	playerState_t	*ps;
-
-	ps = &cg.snap->ps;
-
-	s_hudTrace.health = ps->stats[STAT_HEALTH];
-
-	memcpy(calcColor, colorTable[CT_HUD_RED], sizeof(vec4_t));
-	healthPercent = (float) ps->stats[STAT_HEALTH]/ps->stats[STAT_MAX_HEALTH];
-	calcColor[0] *= healthPercent;
-	calcColor[1] *= healthPercent;
-	calcColor[2] *= healthPercent;
-	cgi_R_SetColor( calcColor);
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDHealth );
-
-	// Draw the ticks
-	if (cg.HUDHealthFlag)
-	{
-		cgi_R_SetColor( colorTable[CT_HUD_RED] );
-		CG_DrawPic(   x, y, 80, 80, cgs.media.HUDHealthTic );
-	}
-
-	cgi_R_SetColor( colorTable[CT_HUD_RED] );
-	CG_DrawNumField (x + 16, y + 40, 3, ps->stats[STAT_HEALTH], 6, 12,
-		NUM_FONT_SMALL,qtrue);
-
-}
-
-/*
-================
-CG_DrawArmor
-================
-*/
-static void CG_DrawArmor(int x,int y)
-{
-	vec4_t calcColor;
-	float	armorPercent,hold;
-	playerState_t	*ps;
-
-	ps = &cg.snap->ps;
-
-	//	Outer Armor circular
-	memcpy(calcColor, colorTable[CT_HUD_GREEN], sizeof(vec4_t));
-
-	s_hudTrace.armor = ps->stats[STAT_ARMOR];
-
-	hold = ps->stats[STAT_ARMOR]-(ps->stats[STAT_MAX_HEALTH]/2);
-	armorPercent = (float) hold/(ps->stats[STAT_MAX_HEALTH]/2);
-	if (armorPercent <0)
-	{
-		armorPercent = 0;
-	}
-	calcColor[0] *= armorPercent;
-	calcColor[1] *= armorPercent;
-	calcColor[2] *= armorPercent;
-	cgi_R_SetColor( calcColor);
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDArmor1 );
-
-	// Inner Armor circular
-	if (armorPercent>0)
-	{
-		armorPercent = 1;
-	}
-	else
-	{
-		armorPercent = (float) ps->stats[STAT_ARMOR]/(ps->stats[STAT_MAX_HEALTH]/2);
-	}
-	memcpy(calcColor, colorTable[CT_HUD_GREEN], sizeof(vec4_t));
-	calcColor[0] *= armorPercent;
-	calcColor[1] *= armorPercent;
-	calcColor[2] *= armorPercent;
-	cgi_R_SetColor( calcColor);
-	CG_DrawPic(   x, y, 80, 80, cgs.media.HUDArmor2 );			//	Inner Armor circular
-/*
-	if (ps->stats[STAT_ARMOR])	// Is there armor? Draw the HUD Armor TIC
-	{
-		// Make tic flash if inner armor is at 50% (25% of full armor)
-		if (armorPercent<.5)		// Do whatever the flash timer says
-		{
-			if (cg.HUDTickFlashTime < cg.time)			// Flip at the same time
-			{
-				cg.HUDTickFlashTime = cg.time + 100;
-				if (cg.HUDArmorFlag)
-				{
-					cg.HUDArmorFlag = qfalse;
-				}
-				else
-				{
-					cg.HUDArmorFlag = qtrue;
-				}
-			}
-		}
-		else
-		{
-			cg.HUDArmorFlag=qtrue;
-		}
-	}
-	else						// No armor? Don't show it.
-	{
-		cg.HUDArmorFlag=qfalse;
-	}
-
-	if (cg.HUDArmorFlag)
-	{
-		cgi_R_SetColor( colorTable[CT_HUD_GREEN] );
-		CG_DrawPic(   x, y, 80, 80, cgs.media.HUDArmorTic );
-	}
-*/
-	cgi_R_SetColor( colorTable[CT_HUD_GREEN] );
-	CG_DrawNumField (x + 16 + 14, y + 40 + 14, 3, ps->stats[STAT_ARMOR], 6, 12,
-		NUM_FONT_SMALL,qfalse);
-
-}
+// THE OLD HEAD-UP DISPLAY STOOD HERE: nine drawing functions, and below them
+// the dispatcher that arranged them.
+//
+//   CG_DrawHUDLeftFrame1/2, CG_DrawHUDRightFrame1/2   the two panels
+//   CG_DrawHealth, CG_DrawArmor                       tic rings, left
+//   CG_DrawForcePower, CG_DrawAmmo                    tic rings, right
+//   CG_DrawMessageLit                                 the objective lamp
+//
+// Each drew retail art through cgs.media.HUD*, positioned against corners
+// fetched from a .menu layout, with the numbers stamped into the rings by
+// CG_DrawNumField. The client draws all four numbers now, out of rml/hud.rml,
+// from the player state rather than from cgame's reach into the game - see
+// DF3-HUD-Measured.md sections 12 and 21.
+//
+// WHAT IS NOT GONE, and the distinction is the whole of this commit:
+//
+//   THE CAROUSELS stay. weaponselecthud, inventoryselecthud and forceselecthud
+//   are not the head-up display - they come up on a key and fade on a timer,
+//   and their fate is decided separately (section 11).
+//
+//   CG_DrawCustomHealthHud stays, below. It is the five-mode dispatcher, it
+//   still draws the bar for a gun chair, an ATST and a turret, and it is the
+//   only thing that reports WHICH mode the display is in. It goes on its own
+//   commit with its own mutation.
+//
+//   CG_DrawBatteryCharge stays. It is a pickup pop-up, not a panel.
 
 //-----------------------------------------------------
 static qboolean CG_DrawCustomHealthHud( centity_t *cent )
@@ -788,65 +411,13 @@ static void CG_DrawBatteryCharge( void )
 	}
 }
 
-/*
-================
-CG_DrawHUD
-================
-*/
-extern void *cgi_UI_GetMenuByName( const char *menu );
-extern void cgi_UI_Menu_Paint( void *menu, qboolean force );
-static void CG_DrawHUD( centity_t *cent )
-{
-	int x,y,value;
-
-	if (cgi_UI_GetMenuInfo("lefthud",&x,&y))
-	{
-		// Draw all the HUD elements --eez
-		cgi_UI_Menu_Paint( cgi_UI_GetMenuByName( "lefthud" ), qtrue );
-
-		// Draw armor & health values
-		if ( cg_draw2D.integer == 2 )
-		{
-			CG_DrawSmallStringColor(x+5, y - 60,va("Armor:%d",cg.snap->ps.stats[STAT_ARMOR]), colorTable[CT_HUD_GREEN] );
-			CG_DrawSmallStringColor(x+5, y - 40,va("Health:%d",cg.snap->ps.stats[STAT_HEALTH]), colorTable[CT_HUD_GREEN] );
-		}
-
-		CG_DrawHUDLeftFrame1(x,y);
-		CG_DrawArmor(x,y);
-		CG_DrawHealth(x,y);
-		CG_DrawHUDLeftFrame2(x,y);
-	}
-
-	if (cgi_UI_GetMenuInfo("righthud",&x,&y))
-	{
-		// Draw all the HUD elements --eez
-		cgi_UI_Menu_Paint( cgi_UI_GetMenuByName( "righthud" ), qtrue );
-
-		// Draw armor & health values
-		if ( cg_draw2D.integer == 2 )
-		{
-			if ( cent->currentState.weapon != WP_SABER && cent->currentState.weapon != WP_STUN_BATON && cent->gent )
-			{
-				// Bob, just didn't want the ammo text drawing when the saber or the stun baton is the current weapon...change it back if this is wrong.
-				value = cg.snap->ps.ammo[weaponData[cent->currentState.weapon].ammoIndex];
-//				value = cent->gent->client->ps.forcePower;
-				CG_DrawSmallStringColor(x, y - 60,va("Ammo:%d",value), colorTable[CT_HUD_GREEN] );
-			}
-			else
-			{
-//				value = cg.snap->ps.ammo[weaponData[cent->currentState.weapon].ammoIndex];
-			}
-//			CG_DrawSmallStringColor(x, y - 60,va("Ammo:%d",value), colorTable[CT_HUD_GREEN] );
-			CG_DrawSmallStringColor(x, y - 40,va("Force:%d",cent->gent->client->ps.forcePower), colorTable[CT_HUD_GREEN] );
-		}
-
-		CG_DrawHUDRightFrame1(x,y);
-		CG_DrawForcePower(cent,x,y);
-		CG_DrawAmmo(cent,x,y);
-		CG_DrawMessageLit(cent,x,y);
-		CG_DrawHUDRightFrame2(x,y);
-	}
-}
+// CG_DrawHUD stood here - the dispatcher. It asked the layout for the corner
+// of "lefthud" and "righthud", painted whatever menu items those documents
+// held, and called the nine functions above in order. Its two externs on
+// cgi_UI_GetMenuByName and cgi_UI_Menu_Paint went with it.
+//
+// The client asks nobody: rml/hud.rml positions itself against a design box
+// and fetches no coordinates from any file.
 
 /*
 ================
@@ -866,57 +437,18 @@ void CG_ClearDataPadCvars( void )
 	cgi_Cvar_Set( "cg_updatedDataPadObjective", "0" );
 }
 
-/*
-================
-CG_DrawDataPadHUD
-================
-*/
-void CG_DrawDataPadHUD( centity_t *cent )
-{
-	int x,y;
-
-	x = 34;
-	y = 286;
-
-	CG_DrawHUDLeftFrame1(x,y);
-	CG_DrawArmor(x,y);
-	CG_DrawHealth(x,y);
-
-	x = 526;
-
-	if ((missionInfo_Updated) && ((cg_updatedDataPadForcePower1.integer) || (cg_updatedDataPadObjective.integer)))
-	{
-		// Stop flashing light
-		cg.missionInfoFlashTime = 0;
-		missionInfo_Updated = qfalse;
-
-		// Set which force power to show.
-		// cg_updatedDataPadForcePower is set from Q3_Interface, because force powers would only be given
-		// from a script.
-		if (cg_updatedDataPadForcePower1.integer)
-		{
-			cg.DataPadforcepowerSelect = cg_updatedDataPadForcePower1.integer - 1; // Not pretty, I know
-			if (cg.DataPadforcepowerSelect >= MAX_DPSHOWPOWERS)
-			{	//duh
-				cg.DataPadforcepowerSelect = MAX_DPSHOWPOWERS-1;
-			}
-			else if (cg.DataPadforcepowerSelect<0)
-			{
-				cg.DataPadforcepowerSelect=0;
-			}
-		}
-//		CG_ClearDataPadCvars();
-	}
-
-	CG_DrawHUDRightFrame1(x,y);
-	CG_DrawForcePower(cent,x,y);
-	CG_DrawAmmo(cent,x,y);
-	CG_DrawMessageLit(cent,x,y);
-
-	cgi_R_SetColor( colorTable[CT_WHITE]);
-	CG_DrawPic( 0, 0, 640, 480, cgs.media.dataPadFrame );
-
-}
+// CG_DrawDataPadHUD stood here, and NOTHING HAD CALLED IT FOR SOME TIME.
+//
+// It drew the same two panels a second time, at fixed coordinates inside the
+// datapad's frame, out of seven of the nine functions above. Its only caller
+// was the CG_DRAW_DATAPAD_HUD trap in cg_main.cpp, and the client stopped
+// sending that when the datapad became a document: grep the whole of code/ and
+// the name appears twice, in the enum that reserves its ordinal and in a
+// comment in api/datapad.h saying what replaced it.
+//
+// IT IS WHY THIS COMMIT IS BIGGER THAN THE PLAN SAID. The nine functions could
+// not go while a second consumer called seven of them, and finding that
+// consumer is what asking "who else calls this" before deleting is FOR.
 
 //------------------------
 // CG_DrawZoomMask
@@ -1285,34 +817,26 @@ static void CG_DrawStats( void )
 
 	cgi_UI_MenuPaintAll();
 
-	// THE CLIENT DRAWS IT NOW, when it is told to.
-	//
-	// One display draws and one reports the trace: cl_hud is the client's lever
-	// and this is the only place that has to know about it. A branch rather
-	// than a deletion because both exist for one commit - the next one removes
-	// the old display and this test with it.
+	// THE CLIENT DRAWS IT NOW, and cl_hud is no longer a choice between two
+	// displays - there is only one left. The lever stays for one more commit
+	// because CG_DrawCustomHealthHud below still draws the three replacing
+	// modes, and turning it off is what a person does to see them.
 	if ( cl_hud.integer ) {
 		return;
 	}
 
-	// THE TRACE WRAPS THE WHOLE DECISION, not just CG_DrawHUD.
+	// THE TRACE WRAPS THE WHOLE DECISION, and now there is less of it to wrap.
 	//
-	// Three of the five modes return qfalse and never reach CG_DrawHUD - they
-	// have drawn their own display instead - so a trace that began and ended
-	// inside that branch would go silent in exactly the four states it exists
-	// to cover, and the silence would look like "the HUD was off".
+	// Four of the five modes are drawn - or refused - inside
+	// CG_DrawCustomHealthHud, and the fifth used to be the nine functions that
+	// have just gone. So the foot case draws nothing here any more and the
+	// trace says so: mode=foot with no display behind it, which is the honest
+	// reading while the client owns that mode and cgame owns the other four.
 	CG_HudTraceBegin();
-
-	qboolean drawHud = qtrue;
 
 	if ( cent && cent->gent )
 	{
-		drawHud = CG_DrawCustomHealthHud( cent );
-	}
-
-	if (( drawHud ) && ( cg_drawHUD.integer ))
-	{
-		CG_DrawHUD( cent );
+		CG_DrawCustomHealthHud( cent );
 	}
 
 	CG_HudTraceEnd();

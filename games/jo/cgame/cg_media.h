@@ -39,19 +39,9 @@ typedef enum {
 #define ICON_FORCE		1
 #define ICON_INVENTORY	2
 
-#define MAX_TICS	14
-
-typedef struct forceTicPos_s
-{
-	int				x;
-	int				y;
-	int				width;
-	int				height;
-	char			*file;
-	qhandle_t		tic;
-} forceTicPos_t;
-extern forceTicPos_t forceTicPos[];
-extern forceTicPos_t ammoTicPos[];
+// MAX_TICS and forceTicPos_t stood here, with the two tables that used them
+// (see the note in cg_main.cpp). They described a ring of art tics; the
+// display draws digits now.
 
 #define NUM_CHUNK_MODELS	4
 
@@ -195,28 +185,14 @@ typedef struct {
 	qhandle_t	ammoweapon;
 	qhandle_t	emplacedHealthBarShader;
 
-	qhandle_t	HUDLeftFrame;
-	qhandle_t	HUDArmor1;
-	qhandle_t	HUDArmor2;
-	qhandle_t	HUDHealth;
-	qhandle_t	HUDHealthTic;
-	qhandle_t	HUDArmorTic;
-	qhandle_t	HUDInnerLeft;
 
-	qhandle_t	HUDSaberStyleFast;
-	qhandle_t	HUDSaberStyleMed;
-	qhandle_t	HUDSaberStyleStrong;
 
-	qhandle_t	HUDRightFrame;
-	qhandle_t	HUDInnerRight;
 
-	qhandle_t	dataPadFrame;
 	qhandle_t	DPForcePowerOverlay;
 
 
 
 	qhandle_t	messageLitOn;
-	qhandle_t	messageLitOff;
 	qhandle_t	messageObjCircle;
 
 	qhandle_t	batteryChargeShader;

@@ -241,9 +241,6 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgs.effects.forceLightning		= theFxScheduler.RegisterEffect( "force/lightning" );
 		cgs.effects.forceLightningWide	= theFxScheduler.RegisterEffect( "force/lightningwide" );
 
-		cgs.media.HUDSaberStyleFast		= cgi_R_RegisterShader( "gfx/hud/saber_stylesFast" );
-		cgs.media.HUDSaberStyleMed		= cgi_R_RegisterShader( "gfx/hud/saber_stylesMed" );
-		cgs.media.HUDSaberStyleStrong	= cgi_R_RegisterShader( "gfx/hud/saber_stylesStrong" );
 
 		//saber sounds
 		cgi_S_RegisterSound( "sound/weapons/saber/saberon.wav" );
