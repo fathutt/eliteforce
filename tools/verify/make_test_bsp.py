@@ -601,7 +601,29 @@ def patch_control_points():
     return rows
 
 
-def drawverts(sky=False, water=False, patch=False):
+def bigface_ring(n):
+    """The corners of a regular n-gon on the floor plane, anticlockwise.
+
+    A PLANAR surface with more than MAX_FACE_POINTS corners is not a corrupt
+    map. It is a legal one that q3map2 will never emit, because q3map2 keeps
+    its own end of that bargain and subdivides at 64 - measured: 92 of the 167
+    shipped maps of the two games sit at exactly 64 corners and not one goes
+    over. The engine's end of the same bargain is a silent truncation, and the
+    thing that can break it is a tool writing surfaces straight into a BSP
+    rather than through a compiler, which is a road this project intends to
+    take. So the fixture has to be able to hold the map that q3map2 would not
+    write, and this is it.
+    """
+    r = HALF * 0.5
+    out = []
+    for i in range(n):
+        a = 2.0 * math.pi * i / n
+        x, y = r * math.cos(a), r * math.sin(a)
+        out.append((x, y, 0.5 + 0.5 * math.cos(a), 0.5 + 0.5 * math.sin(a)))
+    return out
+
+
+def drawverts(sky=False, water=False, patch=False, bigface=0):
     """Four corners of the floor.
 
     RBSP has four lightmap coordinate pairs and four colours per vertex rather
@@ -699,10 +721,22 @@ def drawverts(sky=False, water=False, patch=False):
                 out += struct.pack("<3f", 0.0, -1.0, 0.0)
                 out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
 
+
+    # Appended last and on its own: --bigface is refused alongside sky, water,
+    # fog and patch precisely so that this surface's firstVert is 4 and its
+    # firstIndex is 6, with no arithmetic to get wrong.
+    if bigface:
+        for x, y, u, v in bigface_ring(bigface):
+            out += struct.pack("<3f", x, y, FLOOR_Z + 8.0)
+            out += struct.pack("<2f", u, v)
+            out += struct.pack("<8f", *([u, v] * MAXLIGHTMAPS))
+            out += struct.pack("<3f", 0.0, 0.0, 1.0)
+            out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
+
     return out
 
 
-def drawindexes(sky=False, water=False):
+def drawindexes(sky=False, water=False, bigface=0):
     """Two triangles per surface, and the numbers are RELATIVE to firstVert.
 
     Not absolute indices into the lump. ParseFace does `verts += ds->firstVert`
@@ -738,11 +772,18 @@ def drawindexes(sky=False, water=False):
         out += struct.pack("<6i", 0, 2, 1, 0, 3, 2) * len(SKY_WALLS)
     if water:
         out += struct.pack("<6i", 0, 2, 1, 0, 3, 2)
+    if bigface:
+        # A fan from corner zero, wound the way the quad above is wound: its
+        # 0,2,1 0,3,2 is exactly this rule for n = 4, and getting it the other
+        # way round produces a face that loads, passes every check here, and is
+        # culled - which is how the floor stayed invisible for months.
+        for i in range(1, bigface - 1):
+            out += struct.pack("<3i", 0, i + 1, i)
     return out
 
 
 def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num=2,
-             patch=False):
+             patch=False, bigface=0):
     """One planar quad, lit per vertex or from a lightmap page.
 
     lightmapNum is LIGHTMAP_BY_VERTEX in every slot by default: with no lightmap
@@ -851,6 +892,23 @@ def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num
         out += struct.pack("<3f", 0.0, 0.0, 0.0)
         out += struct.pack("<3f", 0.0, -1.0, 0.0)
         out += struct.pack("<2i", 3, 3)                 # patchWidth, patchHeight
+
+
+    if bigface:
+        out += struct.pack("<3i", 1, -1, MST_PLANAR)        # shader 1, no fog
+        out += struct.pack("<2i", 4, bigface)               # verts
+        out += struct.pack("<2i", 6, 3 * (bigface - 2))     # indexes
+        out += bytes([LS_NORMAL] + [LS_NONE] * 3)
+        out += bytes([LS_NORMAL] + [LS_NONE] * 3)
+        out += struct.pack("<4i", *([LIGHTMAP_BY_VERTEX] * MAXLIGHTMAPS))
+        out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
+        out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
+        out += struct.pack("<2i", 0, 0)
+        out += struct.pack("<3f", -HALF, -HALF, FLOOR_Z + 8.0)
+        out += struct.pack("<3f", 1.0, 0.0, 0.0)
+        out += struct.pack("<3f", 0.0, 1.0, 0.0)
+        out += struct.pack("<3f", 0.0, 0.0, 1.0)
+        out += struct.pack("<2i", 0, 0)
 
     return out
 
@@ -1292,7 +1350,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
 def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
           props=(), npcs=(), cloud=False, water_shader=None, grid_split=False,
           water_contents=CONTENTS_WATER, script=None, patch=False,
-          grid_hot=False):
+          grid_hot=False, bigface=0):
     """lightmap is None, "internal" or "hdr".
 
     "internal" puts a page in LUMP_LIGHTMAPS, which is how every retail map is
@@ -1308,6 +1366,8 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
     if water:
         count += 1
     if patch:
+        count += 1
+    if bigface:
         count += 1
     # The shader lump is written in this order, so the water entry lands after
     # the sky one when both are present. Working the index out here rather than
@@ -1326,11 +1386,11 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
         LUMP_MODELS: models(count),
         LUMP_BRUSHES: brushes(),
         LUMP_BRUSHSIDES: brushsides(),
-        LUMP_DRAWVERTS: drawverts(sky, water, patch),
-        LUMP_DRAWINDEXES: drawindexes(sky, water),
+        LUMP_DRAWVERTS: drawverts(sky, water, patch, bigface),
+        LUMP_DRAWINDEXES: drawindexes(sky, water, bigface),
         LUMP_FOGS: fogs(fog_shader),
         LUMP_SURFACES: surfaces(sky, bool(fog_shader), lightmap is not None,
-                                water, water_shader_num, patch),
+                                water, water_shader_num, patch, bigface),
         LUMP_LIGHTMAPS: lightmaps(lightmap == "internal"),
         LUMP_LIGHTGRID: lightgrid(grid_split, grid_hot),
         LUMP_VISIBILITY: visibility(),
@@ -2086,6 +2146,35 @@ def check():
         failures.append("the generated .hdr is not header plus four bytes a pixel, "
                         "so it is not the flat-scanline form a reader falls back to")
 
+    # The map q3map2 would not write, checked as its own thing. A planar face
+    # with more corners than MAX_FACE_POINTS is LEGAL - nothing in the format
+    # says otherwise - and until this generator could hold one, no test in this
+    # tree could tell a cap that truncates from a cap that is never reached.
+    # Measured: 92 of the 167 shipped maps of the two games sit at exactly 64
+    # corners and none goes over, so the compiler keeps that bargain and only a
+    # tool writing surfaces directly can break it.
+    big = build("df3/smoke", bigface=65)
+    big_failures = validate(big)
+    if big_failures:
+        for tag, message in big_failures:
+            failures.append("--bigface 65 is not a well formed map: %s: %s"
+                            % (tag, message))
+    else:
+        ofs, _ = struct.unpack_from("<2i", big, 8 + LUMP_SURFACES * 8)
+        second = ofs + SURFACE_SIZE
+        stype = struct.unpack_from("<i", big, second + 8)[0]
+        first_vert, num_verts = struct.unpack_from("<2i", big, second + 12)
+        first_index, num_indexes = struct.unpack_from("<2i", big, second + 20)
+        if stype != MST_PLANAR:
+            failures.append("--bigface 65 wrote surface type %d, not MST_PLANAR"
+                            % stype)
+        if (first_vert, num_verts) != (4, 65):
+            failures.append("--bigface 65 wrote verts %d..%d, expected 4..69"
+                            % (first_vert, first_vert + num_verts))
+        if (first_index, num_indexes) != (6, 3 * 63):
+            failures.append("--bigface 65 wrote indexes %d..%d, expected 6..%d"
+                            % (first_index, first_index + num_indexes, 6 + 3 * 63))
+
     data = build("df3/smoke")
 
     if data[:4] != BSP_IDENT:
@@ -2157,6 +2246,7 @@ def main(argv):
     water = None
     water_contents = CONTENTS_WATER
     patch = False
+    bigface = 0
     damage = None
     path = None
     i = 0
@@ -2179,6 +2269,10 @@ def main(argv):
         elif args[i] == "--cloud":
             cloud = True
             i += 1
+        elif args[i] == "--bigface" and i + 1 < len(args):
+            bigface = int(args[i + 1])
+            i += 2
+            continue
         elif args[i] == "--patch":
             # A curved surface. See the note beside PATCH_X.
             patch = True
@@ -2265,8 +2359,20 @@ def main(argv):
 
     props = parse_props(prop_specs)
     npcs = parse_npcs(npc_specs)
+    # --bigface writes its surface last and hardcodes firstVert 4 / firstIndex
+    # 6, which is only true when nothing else has added vertices ahead of it.
+    # Refused rather than silently wrong: a surface whose firstVert is off by
+    # four does not fail to load, it draws somewhere else.
+    if bigface and (sky or water or fog or patch):
+        print("--bigface cannot be combined with --sky, --water, --fog or --patch",
+              file=sys.stderr)
+        return 2
+    if bigface and bigface < 3:
+        print("--bigface needs at least three corners", file=sys.stderr)
+        return 2
+
     data = build(visible, sky, fog, lightmap, props, npcs, cloud, water,
-                 grid_split, water_contents, script, patch, grid_hot)
+                 grid_split, water_contents, script, patch, grid_hot, bigface)
     if damage:
         data = corrupt(data, damage)
     with open(path, "wb") as f:
