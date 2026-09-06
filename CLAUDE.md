@@ -440,6 +440,29 @@ fails the build on one.
   It cost a crash fix its proof: the null dereference behind ARC-15 was put back,
   the lane went green, and the honest reading of that was "your diagnosis is
   wrong" - which sent a session looking for a second cause that did not exist.
+
+  **AND A MUTATION PROVES THE THING THAT WAS MUTATED, AND NOTHING ELSE.** Added
+  6 September, after a check went green with the code it guards deleted.
+
+  Two ways that happens, both measured the same day:
+
+  - **THE CODE MOVED AND THE PROOF DID NOT.** Gate c7 proved an arm of the
+    head-up display check by mutating the REPORTER in cgame. True, and still
+    true. Then the DECIDING moved into the game module - and the arm was
+    treated as already proved, because it had been seen red once. It had been
+    seen red about a different file. When the code behind a property moves,
+    the mutation is repeated at the new place or the check is unproved there.
+
+  - **THE DEFAULT WAS THE ANSWER.** `HUDMODE_FOOT` was 0, chosen so a zeroed
+    player state would read as the most harmless mode. So deleting the line
+    that assigns it changed nothing: the slot still read 0 and 0 still meant
+    foot. `mutation B, jo lane exit 0 (MUST be non-zero)`. Fixed by making
+    "nothing to show" the zero instead.
+
+    The reusable half: **when picking which enumerator is zero, ask not only
+    what is safest at run time but what becomes unprovable.** A default that
+    coincides with the correct answer blinds every check that asserts the
+    answer.
 - **A wide bound needs a control in the same run.** `tools/ci/margins.py` ranks
   every bounded measurement by how far it sits from its bound, in widths of the
   bound. A wide slack is not a verdict: the `scene` lane sits at 71 and is
