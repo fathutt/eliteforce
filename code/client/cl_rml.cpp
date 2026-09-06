@@ -134,6 +134,7 @@ static cvar_t					*cl_rmlTest = NULL;
 // display draws and exactly one reports the trace. The commit that deletes the
 // old display deletes this with it.
 static cvar_t					*cl_hud = NULL;
+static cvar_t					*cl_hudTrace = NULL;
 
 // The inspector panel, which is a tool rather than a test: off by default,
 // turned on by whoever is looking at something.
@@ -426,8 +427,23 @@ void CL_RmlInit( void )
 
 	cl_rmlTest = Cvar_Get( "cl_rmlTest", "0", CVAR_TEMP,
 		"draw a built-in RmlUi document over the frame; for the bench" );
-	cl_hud = Cvar_Get( "cl_hud", "0", CVAR_TEMP,
-		"draw the head-up display here rather than in cgame" );
+	// ON BY DEFAULT NOW, AND ARCHIVED, because there is no longer a second
+	// display for it to choose between: cgame draws none. What it means has
+	// changed with that - it used to say "here rather than in cgame" and now
+	// says "draw it at all", which is the job cg_drawHUD used to do for the
+	// half of itself that was the display. A person who wants a clean frame
+	// for a screenshot sets it to 0 and gets one.
+	cl_hud = Cvar_Get( "cl_hud", "1", CVAR_ARCHIVE,
+		"draw the head-up display" );
+
+	// AND THE TRACE HAS A LEVER, WHICH IT DID NOT WHEN IT ARRIVED.
+	//
+	// cgame's version was behind cg_hudTrace from the day it was written; the
+	// client's copy was not, and printed a line on every change in every
+	// build. Nobody noticed because it only prints when a number moves and the
+	// bench wanted the lines - which is exactly how a debug print ships.
+	cl_hudTrace = Cvar_Get( "cl_hudTrace", "0", CVAR_TEMP,
+		"print one line whenever the head-up display's numbers change" );
 	cl_inspector = Cvar_Get( "cl_inspector", "0", CVAR_TEMP,
 		"renderer inspector panel: 0 off, 1 shown, 2 shown and taking the mouse" );
 
@@ -5550,6 +5566,16 @@ static void CL_RmlHudNumber( Rml::ElementDocument *doc, const char *id, int valu
 
 static void CL_RmlHudTrace( void )
 {
+	if ( !cl_hudTrace || !cl_hudTrace->integer ) {
+		// Nothing is remembered while it is off, so switching it on mid-run
+		// prints the state that is there rather than staying quiet until
+		// something happens to move. Copied from the cgame version, which had
+		// the same note and the same reason: a trace that says nothing until
+		// the world changes cannot be told apart from a trace that is broken.
+		s_hudTraceSeen = qfalse;
+		return;
+	}
+
 	if ( s_hudTraceSeen
 		&& s_hudTrace.mode == s_hudTraceLast.mode
 		&& s_hudTrace.health == s_hudTraceLast.health

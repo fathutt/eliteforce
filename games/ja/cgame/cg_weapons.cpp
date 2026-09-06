@@ -555,7 +555,6 @@ void CG_RegisterWeapon( int weaponNum ) {
 		cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_dmg" );
 		cgi_R_RegisterShader( "models/map_objects/imp_mine/turret_chair_on" );
 
-		cgs.media.emplacedHealthBarShader		= cgi_R_RegisterShaderNoMip( "gfx/hud/health_frame" );
 		cgs.media.turretComputerOverlayShader	= cgi_R_RegisterShaderNoMip( "gfx/hud/generic_target" );
 		cgs.media.turretCrossHairShader			= cgi_R_RegisterShaderNoMip( "gfx/2d/panel_crosshair" );
 		break;

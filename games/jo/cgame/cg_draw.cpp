@@ -97,123 +97,18 @@ static void CG_Draw3DModel( float x, float y, float w, float h, qhandle_t model,
 
 /*
 =================
-DF3 HUD trace
+DF3 HUD trace - WAS HERE, AND HAS GONE TO THE CLIENT WHOLE.
 
-One line whenever what the HUD DREW changes, behind cg_hudTrace.
+The line format was the contract across the move, and it held: the client
+prints the same sentence, from CL_RmlHudTrace in cl_rml.cpp, and the bench
+check that reads it was never rewritten in the middle of the change it was
+guarding. That was the entire point of building it before moving anything.
 
-Deliberately not a print of cg.snap->ps. That would assert the numbers are
-AVAILABLE, and the thing that has to be catchable is that the HUD PUT THEM ON
-THE SCREEN: the two stop being the same sentence the moment a draw is deleted,
-and it is the deletion that has to redden a lane.
-
-So every draw reports the number it committed to drawing, past all of its own
-early returns, and a field nobody reported stays -1. Delete the health draw and
-"health=100" becomes "health=-1" - the line changes, and the bench sees it.
-
-The trace belongs to WHOEVER DRAWS and travels with them. It sits in cgame
-while cgame draws the HUD; it will sit in the client when the client does; and
-the line will read the same either way. That sameness is the entire point. It
-is the contract between before and after the move to RmlUi, and it means the
-assertion guarding the move is not rewritten in the middle of it.
-
-On change rather than per frame, because a line per frame at 60fps is a log
-nobody greps on a disk nobody offered.
+What is left in cgame is nothing. It does not draw the display, so it has
+nothing to report about it, and a reporter with no subject is a lie waiting to
+be believed.
 =================
 */
-typedef struct hudTrace_s
-{
-	const char	*mode;
-	int		health;
-	int		armor;
-	int		ammo;
-	int		force;
-	int		value;
-} hudTrace_t;
-
-static hudTrace_t	s_hudTrace;
-static hudTrace_t	s_hudTraceLast;
-static qboolean		s_hudTraceSeen = qfalse;
-
-void CG_HudTraceBegin( void )
-{
-	// "none" and not NULL, because the field is printed with %s and a mode
-	// nobody reported is a fact worth reading rather than a crash.
-	s_hudTrace.mode		= "none";
-	s_hudTrace.health	= -1;
-	s_hudTrace.armor	= -1;
-	s_hudTrace.ammo		= -1;
-	s_hudTrace.force	= -1;
-
-	// AND value STAYS -1 HERE, ALWAYS, which is a statement rather than an
-	// omission. It is the health of the thing the player is inside, and this
-	// display never put it on screen AS A NUMBER - it drew a bar filled to a
-	// fraction, and the trace reports numbers that were shown as numbers. The
-	// client's display is the first to show a digit, so the client's line is
-	// the first with a value in it. The field is here so that the two lines
-	// have the same shape, which is the whole contract this trace exists for.
-	s_hudTrace.value	= -1;
-}
-
-/*
-=================
-CG_HudTraceMode
-
-WHICH OF THE FIVE THE DISPLAY IS IN, reported by the one function that decides.
-
-The display has five states - on foot, an emplaced gun, an ATST, a panel
-turret and riding - and three of them REPLACE the foot display rather than
-adding to it. Measured, both games agree on those three and only Academy has
-the fourth.
-
-It is in the trace for the same reason the numbers are: the states are the part
-of this display most likely to break silently in a rewrite, because four of the
-five need a vehicle, a turret or a chair to be seen at all, and a bench that
-walks around a white room sees exactly one of them. A line that says "foot"
-forever is a line that says the other four were never exercised - which is
-worth knowing NOW rather than after the move.
-=================
-*/
-void CG_HudTraceMode( const char *mode )
-{
-	s_hudTrace.mode = mode;
-}
-
-void CG_HudTraceEnd( void )
-{
-	if ( !cg_hudTrace.integer )
-	{
-		// Nothing is remembered while it is off, so switching it on mid-run
-		// prints the state that is there rather than staying quiet until
-		// something happens to move. A trace that says nothing until the world
-		// changes cannot be told apart from a trace that is broken.
-		s_hudTraceSeen = qfalse;
-		return;
-	}
-
-	// The mode is compared by POINTER and not by strcmp, and that is safe here
-	// for a stated reason rather than by luck: every value ever stored in it is
-	// a string literal from the switch below, so two frames in the same mode
-	// hold the same pointer. A value built at run time would break this, and
-	// there is no reason to build one.
-	if ( s_hudTraceSeen
-		&& s_hudTrace.mode == s_hudTraceLast.mode
-		&& s_hudTrace.health == s_hudTraceLast.health
-		&& s_hudTrace.armor == s_hudTraceLast.armor
-		&& s_hudTrace.ammo == s_hudTraceLast.ammo
-		&& s_hudTrace.force == s_hudTraceLast.force
-		&& s_hudTrace.value == s_hudTraceLast.value )
-	{
-		return;
-	}
-
-	s_hudTraceLast = s_hudTrace;
-	s_hudTraceSeen = qtrue;
-
-	cgi_Printf( va( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d\n",
-		s_hudTrace.mode,
-		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
-		s_hudTrace.value ) );
-}
 
 
 // CG_DrawHead AND CG_DrawTalk WERE HERE, AND NEITHER COULD EVER RUN.
@@ -272,117 +167,20 @@ void CG_HudTraceEnd( void )
 //   CG_DrawBatteryCharge stays. It is a pickup pop-up, not a panel.
 
 //-----------------------------------------------------
-static qboolean CG_DrawCustomHealthHud( centity_t *cent )
-{
-	float	health = 0;
-	vec4_t	color;
-
-	if (( cent->currentState.eFlags & EF_LOCKED_TO_WEAPON ))
-	{
-		// DRAW emplaced HUD
-		color[0] = color[1] = color[2] = 0.0f;
-		color[3] = 0.3f;
-
-		cgi_R_SetColor( color );
-		CG_DrawPic( 14, 480 - 50, 94, 32, cgs.media.whiteShader );
-
-		// NOTE: this looks ugly
-		if ( cent->gent && cent->gent->owner )
-		{
-			if (( cent->gent->owner->flags & FL_GODMODE ))
-			{
-				// chair is in godmode, so render the health of the player instead
-				health = cent->gent->health / (float)cent->gent->max_health;
-			}
-			else
-			{
-				// render the chair health
-				health = cent->gent->owner->health / (float)cent->gent->owner->max_health;
-			}
-		}
-
-		color[0] = 1.0f;
-		color[3] = 0.5f;
-
-		cgi_R_SetColor( color );
-		CG_DrawPic( 18, 480 - 41, 87 * health, 19, cgs.media.whiteShader );
-
-		cgi_R_SetColor( colorTable[CT_WHITE] );
-		CG_DrawPic( 2, 480 - 64, 128, 64, cgs.media.emplacedHealthBarShader);
-
-		CG_HudTraceMode( "emplaced" );
-
-		return qfalse; // drew this hud, so don't draw the player one
-	}
-	else if (( cent->currentState.eFlags & EF_IN_ATST ))
-	{
-		// we are an ATST...
-		color[0] = color[1] = color[2] = 0.0f;
-		color[3] = 0.3f;
-
-		cgi_R_SetColor( color );
-		CG_DrawPic( 14, 480 - 50, 94, 32, cgs.media.whiteShader );
-
-		// we just calc the display value from the sum of health and armor
-		if ( g_entities[cg.snap->ps.viewEntity].activator ) // ensure we can look back to the atst_drivable to get the max health
-		{
-			health = ( g_entities[cg.snap->ps.viewEntity].health + g_entities[cg.snap->ps.viewEntity].client->ps.stats[STAT_ARMOR] ) /
-				(float)(g_entities[cg.snap->ps.viewEntity].max_health + g_entities[cg.snap->ps.viewEntity].activator->max_health );
-		}
-		else
-		{
-			health = ( g_entities[cg.snap->ps.viewEntity].health + g_entities[cg.snap->ps.viewEntity].client->ps.stats[STAT_ARMOR]) /
-				(float)(g_entities[cg.snap->ps.viewEntity].max_health + 800 ); // hacked max armor since we don't have an activator...should never happen
-		}
-
-		color[1] = 0.25f; // blue-green
-		color[2] = 1.0f;
-		color[3] = 0.5f;
-
-		cgi_R_SetColor( color );
-		CG_DrawPic( 18, 480 - 41, 87 * health, 19, cgs.media.whiteShader );
-
-		cgi_R_SetColor( colorTable[CT_WHITE] );
-		CG_DrawPic( 2, 480 - 64, 128, 64, cgs.media.emplacedHealthBarShader);
-
-		CG_HudTraceMode( "atst" );
-
-		return qfalse; // drew this hud, so don't draw the player one
-	}
-	else if ( cg.snap->ps.viewEntity && ( g_entities[cg.snap->ps.viewEntity].dflags & DAMAGE_CUSTOM_HUD ))
-	{
-		// if we've gotten this far, we are assuming that we are a misc_panel_turret
-		color[0] = color[1] = color[2] = 0.0f;
-		color[3] = 0.3f;
-
-		cgi_R_SetColor( color );
-		CG_DrawPic( 14, 480 - 50, 94, 32, cgs.media.whiteShader );
-
-		health = g_entities[cg.snap->ps.viewEntity].health / (float)g_entities[cg.snap->ps.viewEntity].max_health;
-
-		color[1] = 1.0f;
-		color[3] = 0.5f;
-
-		cgi_R_SetColor( color );
-		CG_DrawPic( 18, 480 - 41, 87 * health, 19, cgs.media.whiteShader );
-
-		cgi_R_SetColor( colorTable[CT_WHITE] );
-		CG_DrawPic( 2, 480 - 64, 128, 64, cgs.media.ladyLuckHealthShader );
-
-		CG_HudTraceMode( "turret" );
-
-		return qfalse; // drew this hud, so don't draw the player one
-	}
-
-	// ON FOOT, and it is reported HERE rather than assumed in CG_HudTraceBegin.
-	// Begin sets "none", which is a mode nobody claimed - and the difference
-	// matters: "none" in the log means this function was never reached, which
-	// happens when the player is dead or looking through a camera. "foot" means
-	// it was reached and none of the four special cases matched.
-	CG_HudTraceMode( "foot" );
-
-	return qtrue;
-}
+// CG_DrawCustomHealthHud STOOD HERE, and with it the last thing in Outcast's
+// cgame that drew a head-up display of any kind: the five-mode dispatcher and
+// the bars it painted for a gun chair, an ATST and a panel turret.
+//
+// Each showed the health of a THING THE PLAYER IS INSIDE as a bar filled to a
+// fraction. The client shows the same quantity as a percentage, out of
+// STAT_HUD_VALUE, which the game works out in the same branch order this
+// function used - copied from it deliberately, so a twenty-year-old decision
+// about which state wins was moved rather than re-derived (section 21).
+//
+// AND THE MODE GOES WITH IT. This was the last reporter of WHICH of the five
+// states the display was in; the game answers that into STAT_HUD_MODE now and
+// the client reads it. cgame no longer draws, decides or reports anything
+// about the head-up display.
 
 //--------------------------------------
 static void CG_DrawBatteryCharge( void )
@@ -790,56 +588,23 @@ CG_DrawStats
 */
 static void CG_DrawStats( void )
 {
-	centity_t		*cent;
-
 	if ( cg_drawStatus.integer == 0 ) {
 		return;
 	}
 
-	cent = &cg_entities[cg.snap->ps.clientNum];
-
+	// WHAT IS LEFT OF THIS FUNCTION IS THE OLD MENU SYSTEM'S PAINT, and
+	// nothing else. The head-up display is the client's entirely: it decides
+	// nothing here, draws nothing here and reports nothing here.
+	//
+	// The viewEntity branch went with the rest. It existed to let the thing
+	// being looked THROUGH draw its own display instead of the player's, and
+	// that is now a mode the game names in STAT_HUD_MODE like any other.
 	if ((cg.snap->ps.viewEntity>0&&cg.snap->ps.viewEntity<ENTITYNUM_WORLD))
 	{
-		// MIGHT try and draw a custom hud if it wants...
-		//
-		// THIS ONE ESCAPED cl_hud AND HAD TO BE CAUGHT. Looking through
-		// another entity returns before the lever below is ever read, so with
-		// the new display on, both were drawn - the client's document and this
-		// one, on top of each other. It is the same dispatcher either way, and
-		// the game reports the same mode from the same branch order, so the
-		// client covers this state too.
-		if ( !cl_hud.integer )
-		{
-			CG_DrawCustomHealthHud( cent );
-		}
 		return;
 	}
 
 	cgi_UI_MenuPaintAll();
-
-	// THE CLIENT DRAWS IT NOW, and cl_hud is no longer a choice between two
-	// displays - there is only one left. The lever stays for one more commit
-	// because CG_DrawCustomHealthHud below still draws the three replacing
-	// modes, and turning it off is what a person does to see them.
-	if ( cl_hud.integer ) {
-		return;
-	}
-
-	// THE TRACE WRAPS THE WHOLE DECISION, and now there is less of it to wrap.
-	//
-	// Four of the five modes are drawn - or refused - inside
-	// CG_DrawCustomHealthHud, and the fifth used to be the nine functions that
-	// have just gone. So the foot case draws nothing here any more and the
-	// trace says so: mode=foot with no display behind it, which is the honest
-	// reading while the client owns that mode and cgame owns the other four.
-	CG_HudTraceBegin();
-
-	if ( cent && cent->gent )
-	{
-		CG_DrawCustomHealthHud( cent );
-	}
-
-	CG_HudTraceEnd();
 }
 
 

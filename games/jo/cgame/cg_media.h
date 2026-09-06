@@ -87,7 +87,6 @@ typedef struct {
 	qhandle_t	forceProngsOn;
 	qhandle_t	inventoryIconBackground;
 	qhandle_t	inventoryProngsOn;
-	qhandle_t	ladyLuckHealthShader;
 	qhandle_t	turretComputerOverlayShader;
 	qhandle_t	turretCrossHairShader;
 
@@ -183,7 +182,6 @@ typedef struct {
 
 	// Interface media
 	qhandle_t	ammoweapon;
-	qhandle_t	emplacedHealthBarShader;
 
 
 

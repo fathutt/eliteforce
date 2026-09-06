@@ -205,7 +205,6 @@ typedef struct {
 
 	// Interface media
 	qhandle_t	ammoslider;
-	qhandle_t	emplacedHealthBarShader;
 
 	qhandle_t	dataPadFrame;
 	qhandle_t	DPForcePowerOverlay;

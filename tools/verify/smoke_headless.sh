@@ -8716,16 +8716,16 @@ ENGINE_ARGS=(
       # It costs almost nothing at run time - the line is printed when one of
       # the four numbers changes, not per frame - and the argument budget is why
       # that mattered enough to check: see the ceiling note below.
-      +set cg_hudTrace 1
+      # cl_hudTrace AND NOT cg_hudTrace: the trace moved to the client with the
+      # display, and cgame's cvar went with the code it gated. The line it
+      # prints is the same sentence, which was the whole contract of building
+      # the trace before moving anything.
+      +set cl_hudTrace 1
 
-      # AND THE DISPLAY IS THE CLIENT'S ONE, everywhere, for the run in which
-      # it arrives.
-      #
-      # Not one lane with it on and the rest with it off: while both displays
-      # exist they print the SAME trace line - that sameness is the contract -
-      # so a log with some of each is a log in which no assertion can tell
-      # which painter it is reading. One at a time, and this is the one that is
-      # being kept.
+      # AND THE DISPLAY IS ON. It defaults to on now - there is no second
+      # display to choose between, cgame draws none - so this is belt and
+      # braces, and it is also the thing MUTATED to prove the check: set it to
+      # 0 and nothing draws, so nothing traces, and the first arm fires.
       +set cl_hud 1
       # THE EYE IS PINNED OFF, and it is the same principle as fixedtime.
       #
@@ -13852,7 +13852,7 @@ forbid 'disagrees for'
 # what a redesign is allowed to change. So the whole instrument would have gone
 # out with the art it was measuring, on the commit where it was needed most.
 #
-# cg_hudTrace prints one line whenever the mode or the four numbers the display
+# cl_hudTrace prints one line whenever the mode or the numbers the display
 # puts on the screen change, and every draw reports the number IT committed to drawing,
 # past its own early returns. That is deliberate and it is not the same as
 # printing cg.snap->ps: the snapshot says the values were AVAILABLE, and what
@@ -13924,7 +13924,7 @@ HUD_TRACE_FORCE=$( grep -c -E 'DF3HUD .*force=[1-9][0-9]*' "$RUN/run.log" || tru
 HUD_TRACE_VALUE_BAD=$( grep -c -E 'DF3HUD .*value=(-[0-9]*[02-9]|-[0-9]{2,}|[0-9])' "$RUN/run.log" || true )
 
 if [ "$HUD_TRACE_ANY" -lt 1 ]; then
-    report "the head-up display printed no trace at all with cg_hudTrace 1, so \
+    report "the head-up display printed no trace at all with cl_hudTrace 1, so \
 either it never drew or the trace is no longer wired to whoever draws"
 elif [ "$HUD_TRACE_DREW" -lt 1 ]; then
     report "the head-up display traced $HUD_TRACE_ANY line(s) and not one of \
