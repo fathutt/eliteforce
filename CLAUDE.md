@@ -421,6 +421,32 @@ fails the build on one.
   with the container, so an undelivered series exists only as an mbox in the
   claude.ai project - one copy, in one place. Forty-one patches were lost that
   way on 31 August. **Never let the project hold the only copy of work.**
+
+- **A COPY GOES TO HIS DISK AFTER EVERY COMMIT. IT DOES NOT WAIT FOR A GATE.**
+  Added 6 September, when he asked "eight commits and you haven't pushed them?
+  what if the sandbox rolls back right now?" - and the answer was that four of
+  them existed nowhere else.
+
+  These are two different obligations and this file used to blur them:
+
+  - **The PUSH waits for evidence.** A commit reaches main on the strength of
+    the lane that covers it. That is right and it stays.
+  - **The COPY waits for nothing.** `git bundle create <base>..a1`, deliver it
+    to `Downloads\jkx\`, done - about a minute, and it needs no gate, no
+    lane, and no opinion about whether the work is good. A bundle of commits
+    that later turn out to be wrong costs nothing; a lost commit costs the
+    session that made it.
+
+  The rule above says "never let the PROJECT hold the only copy". That was read
+  literally for a whole session while the SANDBOX held the only copy, which is
+  the same failure in a different box. So, stated without a container in it:
+  **at no moment should work exist in exactly one place.** After every commit,
+  ask where the second copy is. If the answer is "nowhere", make one before
+  doing anything else.
+
+  `git bundle verify` it from `Downloads\jkx\_push`, which has the base -
+  verifying from a directory that lacks the prerequisite reports a failure that
+  is about the directory, not the bundle.
 - **A check that has not been seen to fail is not a check.** Every new check
   gets a mutation run that proves it can fail.
 
