@@ -102,6 +102,80 @@ CG_DrawHead
 Used for both the status bar and the scoreboard
 ================
 */
+/*
+=================
+DF3 HUD trace
+
+One line whenever what the HUD DREW changes, behind cg_hudTrace.
+
+Deliberately not a print of cg.snap->ps. That would assert the numbers are
+AVAILABLE, and the thing that has to be catchable is that the HUD PUT THEM ON
+THE SCREEN: the two stop being the same sentence the moment a draw is deleted,
+and it is the deletion that has to redden a lane.
+
+So every draw reports the number it committed to drawing, past all of its own
+early returns, and a field nobody reported stays -1. Delete the health draw and
+"health=100" becomes "health=-1" - the line changes, and the bench sees it.
+
+The trace belongs to WHOEVER DRAWS and travels with them. It sits in cgame
+while cgame draws the HUD; it will sit in the client when the client does; and
+the line will read the same either way. That sameness is the entire point. It
+is the contract between before and after the move to RmlUi, and it means the
+assertion guarding the move is not rewritten in the middle of it.
+
+On change rather than per frame, because a line per frame at 60fps is a log
+nobody greps on a disk nobody offered.
+=================
+*/
+typedef struct hudTrace_s
+{
+	int		health;
+	int		armor;
+	int		ammo;
+	int		force;
+} hudTrace_t;
+
+static hudTrace_t	s_hudTrace;
+static hudTrace_t	s_hudTraceLast;
+static qboolean		s_hudTraceSeen = qfalse;
+
+void CG_HudTraceBegin( void )
+{
+	s_hudTrace.health	= -1;
+	s_hudTrace.armor	= -1;
+	s_hudTrace.ammo		= -1;
+	s_hudTrace.force	= -1;
+}
+
+void CG_HudTraceEnd( void )
+{
+	if ( !cg_hudTrace.integer )
+	{
+		// Nothing is remembered while it is off, so switching it on mid-run
+		// prints the state that is there rather than staying quiet until
+		// something happens to move. A trace that says nothing until the world
+		// changes cannot be told apart from a trace that is broken.
+		s_hudTraceSeen = qfalse;
+		return;
+	}
+
+	if ( s_hudTraceSeen
+		&& s_hudTrace.health == s_hudTraceLast.health
+		&& s_hudTrace.armor == s_hudTraceLast.armor
+		&& s_hudTrace.ammo == s_hudTraceLast.ammo
+		&& s_hudTrace.force == s_hudTraceLast.force )
+	{
+		return;
+	}
+
+	s_hudTraceLast = s_hudTrace;
+	s_hudTraceSeen = qtrue;
+
+	cgi_Printf( va( "DF3HUD health=%d armor=%d ammo=%d force=%d\n",
+		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force ) );
+}
+
+
 void CG_DrawHead( float x, float y, float w, float h, int speaker_i, vec3_t headAngles )
 {
 	qhandle_t		hm = 0;
@@ -292,6 +366,10 @@ static void CG_DrawForcePower(centity_t *cent,int x,int y)
 	}
 	inc = (float)  cent->gent->client->ps.forcePowerMax / MAX_TICS;
 	value = cent->gent->client->ps.forcePower;
+
+	// Before the clamp below: what the player HAS is the assertable number,
+	// and the tics stop at the maximum whether or not he is supercharged.
+	s_hudTrace.force = (int)value;
 	if ( value > cent->gent->client->ps.forcePowerMax )
 	{//supercharged with force
 		extra = value - cent->gent->client->ps.forcePowerMax;
@@ -395,6 +473,8 @@ static void CG_DrawAmmo(centity_t	*cent,int x,int y)
 	{
 		return;
 	}
+
+	s_hudTrace.ammo = (int)value;
 
 
 	//
@@ -506,6 +586,8 @@ static void CG_DrawHealth(int x,int y)
 
 	ps = &cg.snap->ps;
 
+	s_hudTrace.health = ps->stats[STAT_HEALTH];
+
 	memcpy(calcColor, colorTable[CT_HUD_RED], sizeof(vec4_t));
 	healthPercent = (float) ps->stats[STAT_HEALTH]/ps->stats[STAT_MAX_HEALTH];
 	calcColor[0] *= healthPercent;
@@ -542,6 +624,8 @@ static void CG_DrawArmor(int x,int y)
 
 	//	Outer Armor circular
 	memcpy(calcColor, colorTable[CT_HUD_GREEN], sizeof(vec4_t));
+
+	s_hudTrace.armor = ps->stats[STAT_ARMOR];
 
 	hold = ps->stats[STAT_ARMOR]-(ps->stats[STAT_MAX_HEALTH]/2);
 	armorPercent = (float) hold/(ps->stats[STAT_MAX_HEALTH]/2);
@@ -1234,7 +1318,9 @@ static void CG_DrawStats( void )
 
 	if (( drawHud ) && ( cg_drawHUD.integer ))
 	{
+		CG_HudTraceBegin();
 		CG_DrawHUD( cent );
+		CG_HudTraceEnd();
 	}
 
 	CG_DrawTalk(cent);

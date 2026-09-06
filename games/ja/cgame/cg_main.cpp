@@ -428,6 +428,7 @@ vmCvar_t	fx_debug;
 
 vmCvar_t	cg_missionInfoFlashTime;
 vmCvar_t	cg_hudFiles;
+vmCvar_t	cg_hudTrace;
 
 vmCvar_t	cg_neverHearThatDumbBeepingSoundAgain;
 
@@ -610,6 +611,7 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_legsTurnSpeed, "cg_legsTurnSpeed", "360", CVAR_ARCHIVE },
 	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
 	{ &cg_hudFiles, "cg_hudFiles", "ui/jahud.txt", CVAR_ARCHIVE},
+	{ &cg_hudTrace, "cg_hudTrace", "0", 0},
 
 	{ &cg_VariantSoundCap, "cg_VariantSoundCap", "0", 0 },
 	{ &cg_turnAnims, "cg_turnAnims", "1", 0 },

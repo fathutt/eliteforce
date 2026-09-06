@@ -8705,6 +8705,18 @@ ENGINE_ARGS=(
       +set cg_hudFiles ui/df3_hud.txt "${CHAR_STEP[@]}"
       +set com_game "$COM_GAME"
       +set devMode 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-30}"
+
+      # THE HEAD-UP DISPLAY SAYS WHAT IT DREW. See the check further down.
+      #
+      # One argument and not a config, because it has to be on before the first
+      # frame in EVERY lane: what it guards is the move of the whole display
+      # into the client, and a guard that only watches one lane leaves the other
+      # one to be found by a person looking at a screenshot.
+      #
+      # It costs almost nothing at run time - the line is printed when one of
+      # the four numbers changes, not per frame - and the argument budget is why
+      # that mattered enough to check: see the ceiling note below.
+      +set cg_hudTrace 1
       # THE EYE IS PINNED OFF, and it is the same principle as fixedtime.
       #
       # r_autoExposure defaults to 1 in the game from 30 August (PBR-50): the
@@ -13820,6 +13832,47 @@ fi
 # here rather than in a frame with nothing at the bottom of it.
 require 'hud layout: '
 forbid 'disagrees for'
+
+# WHAT THE HEAD-UP DISPLAY ACTUALLY DREW, and it is here to survive its own
+# rewrite.
+#
+# The display is moving out of both cgames and into one RmlUi document in the
+# client. Everything this bench knew about it before was PIXELS - df3_inmap
+# counts rgb(124, 170, 231) and never reads a digit - and pixels are exactly
+# what a redesign is allowed to change. So the whole instrument would have gone
+# out with the art it was measuring, on the commit where it was needed most.
+#
+# cg_hudTrace prints one line whenever the four numbers the display puts on the
+# screen change, and every draw reports the number IT committed to drawing,
+# past its own early returns. That is deliberate and it is not the same as
+# printing cg.snap->ps: the snapshot says the values were AVAILABLE, and what
+# has to be caught here is that they were DRAWN. Delete the health draw and the
+# playerState still has 100 in it.
+#
+# Which is what makes this check red on the right mutation: a field nobody
+# reported stays -1, so "health=100 armor=25" becomes "health=-1 armor=25" and
+# the pattern below stops matching.
+#
+# The line format is the contract across the move. It reads the same in cgame
+# today and in the client afterwards, so this check is not rewritten in the
+# middle of the change it exists to guard - which is the failure mode that took
+# the two painter comparisons above out of service.
+#
+# Health and armour only. Ammunition is -1 with a sabre drawn and force power is
+# -1 for a player who knows no powers, and both are true of some lane somewhere;
+# pinning them here would be a check that reports the fixture's loadout. The
+# two that are always drawn are the two asserted.
+HUD_TRACE_DREW=$( grep -c -E 'DF3HUD health=[0-9]+ armor=[0-9]+' "$RUN/run.log" || true )
+HUD_TRACE_ANY=$( grep -c -E 'DF3HUD ' "$RUN/run.log" || true )
+
+if [ "$HUD_TRACE_ANY" -lt 1 ]; then
+    report "the head-up display printed no trace at all with cg_hudTrace 1, so \
+either it never drew or the trace is no longer wired to whoever draws"
+elif [ "$HUD_TRACE_DREW" -lt 1 ]; then
+    report "the head-up display traced $HUD_TRACE_ANY line(s) and not one of \
+them carries both a health and an armour number, so the display ran without \
+drawing them: $( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
+fi
 
 # WHERE EVERY MAP LOAD SPENT ITS TIME, and it costs this run nothing: the loads
 # are already happening, and the report is a line the engine prints when one

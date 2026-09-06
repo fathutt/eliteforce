@@ -83,6 +83,80 @@ float cgProtectFadeVal = 0;
 CG_DrawMessageLit
 ================
 */
+/*
+=================
+DF3 HUD trace
+
+One line whenever what the HUD DREW changes, behind cg_hudTrace.
+
+Deliberately not a print of cg.snap->ps. That would assert the numbers are
+AVAILABLE, and the thing that has to be catchable is that the HUD PUT THEM ON
+THE SCREEN: the two stop being the same sentence the moment a draw is deleted,
+and it is the deletion that has to redden a lane.
+
+So every draw reports the number it committed to drawing, past all of its own
+early returns, and a field nobody reported stays -1. Delete the health draw and
+"health=100" becomes "health=-1" - the line changes, and the bench sees it.
+
+The trace belongs to WHOEVER DRAWS and travels with them. It sits in cgame
+while cgame draws the HUD; it will sit in the client when the client does; and
+the line will read the same either way. That sameness is the entire point. It
+is the contract between before and after the move to RmlUi, and it means the
+assertion guarding the move is not rewritten in the middle of it.
+
+On change rather than per frame, because a line per frame at 60fps is a log
+nobody greps on a disk nobody offered.
+=================
+*/
+typedef struct hudTrace_s
+{
+	int		health;
+	int		armor;
+	int		ammo;
+	int		force;
+} hudTrace_t;
+
+static hudTrace_t	s_hudTrace;
+static hudTrace_t	s_hudTraceLast;
+static qboolean		s_hudTraceSeen = qfalse;
+
+void CG_HudTraceBegin( void )
+{
+	s_hudTrace.health	= -1;
+	s_hudTrace.armor	= -1;
+	s_hudTrace.ammo		= -1;
+	s_hudTrace.force	= -1;
+}
+
+void CG_HudTraceEnd( void )
+{
+	if ( !cg_hudTrace.integer )
+	{
+		// Nothing is remembered while it is off, so switching it on mid-run
+		// prints the state that is there rather than staying quiet until
+		// something happens to move. A trace that says nothing until the world
+		// changes cannot be told apart from a trace that is broken.
+		s_hudTraceSeen = qfalse;
+		return;
+	}
+
+	if ( s_hudTraceSeen
+		&& s_hudTrace.health == s_hudTraceLast.health
+		&& s_hudTrace.armor == s_hudTraceLast.armor
+		&& s_hudTrace.ammo == s_hudTraceLast.ammo
+		&& s_hudTrace.force == s_hudTraceLast.force )
+	{
+		return;
+	}
+
+	s_hudTraceLast = s_hudTrace;
+	s_hudTraceSeen = qtrue;
+
+	cgi_Printf( va( "DF3HUD health=%d armor=%d ammo=%d force=%d\n",
+		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force ) );
+}
+
+
 static void CG_DrawMessageLit(centity_t *cent,int x,int y)
 {
 	cgi_R_SetColor(colorTable[CT_WHITE]);
@@ -173,6 +247,10 @@ static void CG_DrawForcePower(const centity_t *cent,const int xPos,const int yPo
 
 	inc = (float)  cent->gent->client->ps.forcePowerMax / MAX_HUD_TICS;
 	value = cent->gent->client->ps.forcePower;
+
+	// Before the clamp below: what the player HAS is the assertable number,
+	// and the tics stop at the maximum whether or not he is supercharged.
+	s_hudTrace.force = (int)value;
 	if ( value > cent->gent->client->ps.forcePowerMax )
 	{//supercharged with force
 		extra = value - cent->gent->client->ps.forcePowerMax;
@@ -342,6 +420,8 @@ static void CG_DrawAmmo(const centity_t	*cent,const int xPos,const int yPos)
 		return;
 	}
 
+	s_hudTrace.ammo = (int)currValue;
+
 
 	//
 	// ammo
@@ -442,6 +522,8 @@ static void CG_DrawHealth(const int x,const int y,const int w,const int h)
 	// Use alpha to fade out partial section of health
 	float inc = (float) ps->stats[STAT_MAX_HEALTH] / MAX_HUD_TICS;
 	float currValue = ps->stats[STAT_HEALTH];
+
+	s_hudTrace.health = ps->stats[STAT_HEALTH];
 	memcpy(calcColor, colorTable[CT_WHITE], sizeof(vec4_t));
 	int i;
 	for (i=(MAX_HUD_TICS-1);i>=0;i--)
@@ -506,6 +588,8 @@ static void CG_DrawArmor(const int x,const int y,const int w,const int h)
 	// MAX_HEALTH is the same thing as max armor
 	float inc = (float) ps->stats[STAT_MAX_HEALTH] / MAX_HUD_TICS;
 	float currValue = ps->stats[STAT_ARMOR];
+
+	s_hudTrace.armor = ps->stats[STAT_ARMOR];
 
 	memcpy(calcColor, colorTable[CT_WHITE], sizeof(vec4_t));
 	int i;
@@ -1730,6 +1814,8 @@ static void CG_DrawSimpleAmmo( const centity_t *cent )
 		return;
 	}
 
+	s_hudTrace.ammo = currValue;
+
 	//
 	// ammo
 	//
@@ -1833,8 +1919,10 @@ static void CG_DrawHUD( centity_t *cent )
 		int y = SCREEN_HEIGHT - 80;
 
 		SimpleHud_DrawString( x + 16, y + 40, va( "%i", cg.snap->ps.stats[STAT_HEALTH] ), colorTable[CT_HUD_RED] );
+		s_hudTrace.health = cg.snap->ps.stats[STAT_HEALTH];
 
 		SimpleHud_DrawString( x + 18 + 14, y + 40 + 14, va( "%i", cg.snap->ps.stats[STAT_ARMOR] ), colorTable[CT_HUD_GREEN] );
+		s_hudTrace.armor = cg.snap->ps.stats[STAT_ARMOR];
 
 		CG_DrawSimpleForcePower( cent );
 
@@ -2397,7 +2485,9 @@ static void CG_DrawStats( void )
 
 	if (( drawHud ) && ( cg_drawHUD.integer ))
 	{
+		CG_HudTraceBegin();
 		CG_DrawHUD( cent );
+		CG_HudTraceEnd();
 	}
 }
 

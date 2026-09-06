@@ -666,6 +666,7 @@ extern	vmCvar_t		fx_debug;
 
 extern	vmCvar_t		cg_missionInfoFlashTime;
 extern	vmCvar_t		cg_hudFiles;
+extern	vmCvar_t		cg_hudTrace;
 
 extern	vmCvar_t		cg_turnAnims;
 extern	vmCvar_t		cg_motionBoneComp;
