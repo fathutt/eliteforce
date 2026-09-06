@@ -1,0 +1,190 @@
+<!-- The head-up display.
+
+     NUMBERS AND TEXT, deliberately and for now. The instruction was
+     "functionality first, beauty later", and this document is the functionality:
+     every value the old display drew as a tic ring or a retail sprite appears
+     here as a digit, positioned but not decorated. Nothing here is meant to be
+     the final look, and nothing here depends on a retail asset - which is the
+     other half of the point, because the old one could not exist without them.
+
+     ONE DOCUMENT FOR BOTH GAMES. Outcast and Academy draw the same four
+     numbers; measured, the only place they genuinely differ is the sabre style,
+     and that is one slot rather than a second screen. See DF3-HUD-Measured.md
+     §8 and §10. A per-game override is still free if one is ever needed -
+     rml/outcast/hud.rml would be picked up by CL_RmlDocumentFor without a line
+     of code - but it should stay unwritten until something actually diverges.
+
+     MODES ARE A CLASS ON THE BODY, and that is the whole mechanism.
+
+     The display has five states, and they are not decoration: on foot, in an
+     emplaced gun, in an ATST, at a panel turret, and riding a vehicle. Three of
+     them REPLACE the foot display and one ADDS to it - measured, both games
+     agree on the three and only Academy has the fourth (§10).
+
+     Written as CSS classes, that whole distinction costs no code: whoever
+     drives this document sets one class on <body>, and the rules below decide
+     what is on screen. "Replaces" is a section that hides the foot one;
+     "adds" is a section that does not. A mode is then a rule in a file rather
+     than a branch in a function, which is the same reason the menus moved.
+-->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 head-up display</title>
+	<style>
+		/* NO BACKGROUND, and no fullscreen attribute on the body.
+		 *
+		 * The world is behind this one, which makes it the first document that
+		 * must not paint its own ground. df3.rcss gives body a backdrop for
+		 * screens that cover the window; here it is explicitly cleared.
+		 *
+		 * The fullscreen attribute is not set either. Only rml_menu is ever
+		 * asked about it (CL_RmlIsFullscreen), and this document is never
+		 * rml_menu - but leaving it off says the intent rather than relying on
+		 * that. */
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			background-color: transparent;
+
+			font-family: franklin-medium;
+			font-size: 16dp;
+			color: #d8d8d8;
+		}
+
+		/* The two corners. Positioned against the 16:9 design box from
+		 * df3.rcss, not against the window, so they sit the same distance from
+		 * the same corner on 4:3 and on 21:9. */
+		div#hud-left
+		{
+			position: absolute;
+			left: 24dp;
+			bottom: 24dp;
+			width: 240dp;
+		}
+
+		div#hud-right
+		{
+			position: absolute;
+			right: 24dp;
+			bottom: 24dp;
+			width: 240dp;
+			text-align: right;
+		}
+
+		div.row
+		{
+			margin-bottom: 2dp;
+		}
+
+		span.label
+		{
+			color: #6f8492;
+		}
+
+		span.value
+		{
+			color: #d8d8d8;
+		}
+
+		/* WARNING IS A CLASS, NOT A COLOUR IN CODE.
+		 *
+		 * The old display decided "health is low" inside CG_DrawHealth and
+		 * reached for colorTable[CT_HUD_RED] there. Whoever drives this one
+		 * sets the class and the sheet decides what low looks like, so the
+		 * threshold stays in code and the appearance stays in the document. */
+		div.row.low span.value
+		{
+			color: #d86a5a;
+		}
+
+		/* THE MODES.
+		 *
+		 * Everything is hidden by default and a class on the body brings back
+		 * exactly one arrangement. Written the other way round - visible by
+		 * default, hidden by class - a body with NO class set would show all
+		 * five at once, which is the state a driver that fails to set anything
+		 * would produce. This way that failure shows an empty display, which is
+		 * wrong in a way somebody notices immediately. */
+		div#mode-foot,
+		div#mode-emplaced,
+		div#mode-atst,
+		div#mode-turret,
+		div#mode-vehicle
+		{
+			display: none;
+		}
+
+		body.mode-foot div#mode-foot { display: block; }
+		body.mode-emplaced div#mode-emplaced { display: block; }
+		body.mode-atst div#mode-atst { display: block; }
+		body.mode-turret div#mode-turret { display: block; }
+
+		/* THE ONE THAT ADDS RATHER THAN REPLACES. Riding a vehicle shows the
+		 * vehicle's own row AND the player's, because the player is still
+		 * mortal on the back of it. Academy only - Outcast has no such branch
+		 * (§10). */
+		body.mode-vehicle div#mode-foot { display: block; }
+		body.mode-vehicle div#mode-vehicle { display: block; }
+
+		/* The sabre style is the per-game extension slot, and it is a slot
+		 * rather than a screen: the same place in the same row, filled with a
+		 * word instead of a number when a sabre is in hand. Outcast and Academy
+		 * bucket their styles identically - measured, §8 - so one row serves
+		 * both and Academy's two extra styles fall into the same three
+		 * buckets. */
+		div#row-saber
+		{
+			display: none;
+		}
+
+		body.saber div#row-saber { display: block; }
+		body.saber div#row-ammo { display: none; }
+	</style>
+</head>
+<body class="mode-foot">
+<div id="stage">
+<div id="page">
+
+	<div id="hud-left">
+		<div id="mode-foot">
+			<div class="row" id="row-health"><span class="label">HEALTH </span><span class="value" id="hud-health">0</span></div>
+			<div class="row" id="row-armor"><span class="label">ARMOR </span><span class="value" id="hud-armor">0</span></div>
+		</div>
+
+		<!-- The three replacing modes. Each shows the health of the thing the
+		     player is inside, which is not the player's own - an emplaced gun
+		     in godmode reports the chair, and an ATST sums its health with its
+		     armour. Those are decisions for whoever fills them in; the document
+		     only says there is one number and where it goes. -->
+		<div id="mode-emplaced">
+			<div class="row"><span class="label">GUN </span><span class="value" id="hud-emplaced">0</span></div>
+		</div>
+
+		<div id="mode-atst">
+			<div class="row"><span class="label">ATST </span><span class="value" id="hud-atst">0</span></div>
+		</div>
+
+		<div id="mode-turret">
+			<div class="row"><span class="label">TURRET </span><span class="value" id="hud-turret">0</span></div>
+		</div>
+	</div>
+
+	<div id="hud-right">
+		<div class="row" id="row-ammo"><span class="value" id="hud-ammo">0</span><span class="label"> AMMO</span></div>
+		<div class="row" id="row-saber"><span class="value" id="hud-saber">fast</span><span class="label"> STYLE</span></div>
+		<div class="row" id="row-force"><span class="value" id="hud-force">0</span><span class="label"> FORCE</span></div>
+
+		<!-- Vehicles add rather than replace, so this sits beside the player's
+		     own numbers rather than instead of them. -->
+		<div id="mode-vehicle">
+			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label"> HULL</span></div>
+		</div>
+	</div>
+
+</div>
+</div>
+</body>
+</rml>
