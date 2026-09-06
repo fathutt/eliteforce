@@ -13589,9 +13589,26 @@ everything means g_ICARUSDebug is off and this is measuring nothing"
         USE_CYAN_AFTER=$( python3 "$HERE/tga_count_colour.py" "$USE_AFTER" "$( tone 0,1,1 )" )
         echo "use: cyan ${USE_CYAN_BEFORE} before, ${USE_CYAN_AFTER} after"
 
+        # THE THIRD LANE OF THIS SHAPE, and it was found by looking rather than
+        # by failing. See the note over the remove lane: "the prop is gone" was
+        # measured as "the frame holds almost no cyan", and a frame that is not
+        # the map holds none either. remove(), kill() and use() were written
+        # from one template and inherited one hole; the sweep that found this
+        # one also cleared move() and play(), which ask for the prop to be
+        # somewhere rather than nowhere and cannot be fooled the same way.
+        USE_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$USE_BEFORE" \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+        USE_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$USE_AFTER" \
+            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+        echo "use: room rgb($USE_ROOM_BEFORE) before, rgb($USE_ROOM_AFTER) after"
+
         if [ "$USE_CYAN_BEFORE" -lt 5000 ]; then
             report "the use lane's prop was not on screen before use() was \
 called, so what happened to it afterwards says nothing"
+        elif [ -z "$USE_ROOM_AFTER" ] || [ "$USE_ROOM_BEFORE" != "$USE_ROOM_AFTER" ]; then
+            report "the use lane's second shot is not the same room as its \
+first: rgb($USE_ROOM_BEFORE) became rgb($USE_ROOM_AFTER), so the frame cannot \
+be asked what happened to the prop"
         elif [ "$USE_CYAN_AFTER" -gt 100 ]; then
             report "the prop use( \"df3_target\" ) names is still there \
 afterwards. If the log line above is present too, the command reached the game \
