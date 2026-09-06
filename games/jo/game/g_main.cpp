@@ -1051,9 +1051,9 @@ void G_RunThink (gentity_t *ent)
 	/*
 	if ( ent->NPC == NULL )
 	{
-		if ( ent->taskManager && !stop_icarus )
+		if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 		{
-			ent->taskManager->Update( );
+			IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
 		}
 	}
 	*/
@@ -1083,9 +1083,9 @@ runicarus:
 	{
 		if ( ent->NPC == NULL )
 		{
-			if ( ent->taskManager && !stop_icarus )
+			if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 			{
-				ent->taskManager->Update( );
+				IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
 			}
 		}
 	}
@@ -1524,9 +1524,9 @@ void G_RunFrame( int levelTime ) {
 			//Recalculate the nearest waypoint for the coming NPC updates
 			NAV_FindPlayerWaypoint();
 
-			if( ent->taskManager && !stop_icarus )
+			if( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 			{
-				ent->taskManager->Update();
+				IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
 			}
 			//dead
 			if ( ent->health <= 0 )

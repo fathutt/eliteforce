@@ -79,6 +79,11 @@ static const field_t savefields_gEntity[] =
 	{strFOFS(lastEnemy),		F_GENTITY},
 	{strFOFS(behaviorSet),		F_BEHAVIORSET},
 	{strFOFS(script_targetname),F_STRING},
+	// F_NULL beside the two pointers it is replacing, and for the same reason:
+	// the number is handed out fresh by the instance on load and written back
+	// into the entity by LinkGame, so what the file holds is a placeholder.
+	// The other game marks its own m_iIcarusID F_NULL identically.
+	{strFOFS(m_iIcarusID),		F_NULL},	// int			m_iIcarusID;
 	{strFOFS(sequencer),		F_NULL},	// CSequencer	*sequencer;
 	{strFOFS(taskManager),		F_NULL},	// CTaskManager	*taskManager;
 	{strFOFS(NPC),				F_BOOLPTR},

@@ -629,12 +629,12 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 	CSequencer	*stream_sequencer = NULL;
 	char		*entname = NULL;
 	int			ret;
-	gentity_t	*ent = 0;
+	int			ent = -1;
 
 	entname	= (char*) block->GetMemberData( 0 );
-	ent		= m_ie->I_GetEntityByName( entname );
+	ent		= IGameInterface::GetGame()->GetByName( entname );
 
-	if( !ent ) // if there wasn't a valid entname in the affect, we need to check if it's a get command
+	if( ent < 0 ) // if there wasn't a valid entname in the affect, we need to check if it's a get command
 	{
 		//try to parse a 'get' command that is embeded in this 'affect'
 
@@ -700,18 +700,19 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 
 		if(p1)
 		{
-			ent = m_ie->I_GetEntityByName( p1 );
+			ent = IGameInterface::GetGame()->GetByName( p1 );
 		}
-		if(!ent)
+		if(ent < 0)
 		{	// a valid entity name was not returned from the get command
 			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n");
 		}
 
 	} // end if(!ent)
 
-	if( ent )
+	if( ent >= 0 )
 	{
-		stream_sequencer = ent->sequencer;
+		int sequencerID = IGameInterface::GetGame()->CreateIcarus( ent );
+		stream_sequencer = m_owner->FindSequencer( sequencerID );
 	}
 
 	if (stream_sequencer == NULL)
@@ -1740,7 +1741,7 @@ Checks for affect command pre-processing
 void CSequencer::CheckAffect( CBlock **command )
 {
 	CBlock *block = *command;
-	gentity_t	*ent = NULL;
+	int			ent = -1;
 	char		*entname = NULL;
 	int			memberNum = 0;
 
@@ -1753,9 +1754,9 @@ void CSequencer::CheckAffect( CBlock **command )
 	{
 		CSequencer *sequencer	= NULL;
 		entname = (char*) block->GetMemberData( memberNum++ );
-		ent		= m_ie->I_GetEntityByName( entname );
+		ent		= IGameInterface::GetGame()->GetByName( entname );
 
-		if( !ent ) // if there wasn't a valid entname in the affect, we need to check if it's a get command
+		if( ent < 0 ) // if there wasn't a valid entname in the affect, we need to check if it's a get command
 		{
 			//try to parse a 'get' command that is embeded in this 'affect'
 
@@ -1815,18 +1816,23 @@ void CSequencer::CheckAffect( CBlock **command )
 
 			if(p1)
 			{
-				ent = m_ie->I_GetEntityByName( p1 );
+				ent = IGameInterface::GetGame()->GetByName( p1 );
 			}
-			if(!ent)
+			if(ent < 0)
 			{	// a valid entity name was not returned from the get command
 				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n");
 			}
 
 		} // end if(!ent)
 
-		if( ent )
+		if( ent >= 0 )
 		{
-			sequencer = ent->sequencer;
+			// The entity may never have run a script, so ask for a number
+			// rather than assume one, then let the instance find the sequencer
+			// that number belongs to. This is the same two steps the other
+			// game takes here.
+			int sequencerID = IGameInterface::GetGame()->CreateIcarus( ent );
+			sequencer = m_owner->FindSequencer( sequencerID );
 		}
 		if(memberNum == 0)
 		{	//there was no get, increment manually before next step
@@ -1858,9 +1864,10 @@ void CSequencer::CheckAffect( CBlock **command )
 
 		*command = PopCommand( POP_BACK );
 		Prep( command );
-		if( ent )
+		if( ent >= 0 )
 		{	// ents need to update upon being affected
-			ent->taskManager->Update();
+			IIcarusInterface::GetIcarus()->Update(
+				IGameInterface::GetGame()->CreateIcarus( ent ) );
 		}
 
 		return;
@@ -1889,9 +1896,10 @@ void CSequencer::CheckAffect( CBlock **command )
 
 		*command = PopCommand( POP_BACK );
 		Prep( command );
-		if( ent )
+		if( ent >= 0 )
 		{	// ents need to update upon being affected
-			ent->taskManager->Update();
+			IIcarusInterface::GetIcarus()->Update(
+				IGameInterface::GetGame()->CreateIcarus( ent ) );
 		}
 
 	}
@@ -2423,7 +2431,11 @@ int	CSequencer::Load( void )
 		m_ownerID);
 
 	//Link the entity back to the sequencer
-	m_ie->I_LinkEntity( m_ownerID, this, m_taskManager );
+	// THE NUMBER GOES BACK INTO THE ENTITY, and it is a FRESH one: this
+	// sequencer was built by the instance a moment ago and the counter runs
+	// for the life of the process, so whatever the savegame held for this
+	// entity was a placeholder. The other game does this at the same point.
+	IGameInterface::GetGame()->LinkGame( m_ownerID, GetID() );
 
 	CTaskGroup	*taskGroup;
 	CSequence	*seq;

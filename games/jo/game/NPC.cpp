@@ -153,9 +153,9 @@ void NPC_RemoveBody( gentity_t *self )
 
 	if ( self->NPC->nextBStateThink <= level.time )
 	{
-		if( self->taskManager && !stop_icarus )
+		if( self->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 		{
-			self->taskManager->Update( );
+			IIcarusInterface::GetIcarus()->Update( self->m_iIcarusID );
 		}
 	}
 	self->NPC->nextBStateThink = level.time + FRAMETIME;
@@ -180,7 +180,7 @@ void NPC_RemoveBody( gentity_t *self )
 		|| self->client->NPC_class == CLASS_PROBE
 		|| self->client->NPC_class == CLASS_MARK2 )
 	{
-		if ( !self->taskManager || !self->taskManager->IsRunning() )
+		if ( !IIcarusInterface::GetIcarus()->IsRunning( self->m_iIcarusID ) )
 		{
 			G_FreeEntity( self );
 		}
@@ -231,7 +231,7 @@ void NPC_RemoveBody( gentity_t *self )
 		//			placed in the map as a corpse
 		if ( self->enemy )
 		{
-			if ( !self->taskManager || !self->taskManager->IsRunning() )
+			if ( !IIcarusInterface::GetIcarus()->IsRunning( self->m_iIcarusID ) )
 			{
 				if ( self->client && self->client->ps.saberEntityNum > 0 && self->client->ps.saberEntityNum < ENTITYNUM_WORLD )
 				{
@@ -745,7 +745,7 @@ static void DeadThink ( void )
 		{
 			if ( NPC->client->ps.eFlags & EF_NODRAW )
 			{
-				if ( !NPC->taskManager || !NPC->taskManager->IsRunning() )
+				if ( !IIcarusInterface::GetIcarus()->IsRunning( NPC->m_iIcarusID ) )
 				{
 					NPC->e_ThinkFunc = thinkF_G_FreeEntity;
 					NPC->nextthink = level.time + FRAMETIME;
@@ -2020,9 +2020,9 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		DeadThink();
 		if ( NPCInfo->nextBStateThink <= level.time )
 		{
-			if( self->taskManager && !stop_icarus )
+			if( self->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 			{
-				self->taskManager->Update( );
+				IIcarusInterface::GetIcarus()->Update( self->m_iIcarusID );
 			}
 		}
 		return;
@@ -2118,9 +2118,9 @@ void NPC_Think ( gentity_t *self)//, int msec )
 		VectorCopy(self->s.origin, self->s.origin2 );
 	}
 	//must update icarus *every* frame because of certain animation completions in the pmove stuff that can leave a 50ms gap between ICARUS animation commands
-	if( self->taskManager && !stop_icarus )
+	if( self->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 	{
-		self->taskManager->Update();
+		IIcarusInterface::GetIcarus()->Update( self->m_iIcarusID );
 	}
 }
 

@@ -1034,9 +1034,9 @@ void NPC_Begin (gentity_t *ent)
 	//Run a script if you have one assigned to you
 	if ( G_ActivateBehavior( ent, BSET_SPAWN ) )
 	{
-		if( ent->taskManager && !stop_icarus )
+		if( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && !stop_icarus )
 		{
-			ent->taskManager->Update();
+			IIcarusInterface::GetIcarus()->Update( ent->m_iIcarusID );
 		}
 	}
 

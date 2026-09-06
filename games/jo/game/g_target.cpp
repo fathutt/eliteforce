@@ -758,7 +758,7 @@ void scriptrunner_run (gentity_t *self)
 				return;
 			}
 
-			if ( !self->activator->sequencer || !self->activator->taskManager )
+			if ( self->activator->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
 			{//Need to be initialized through ICARUS
 				if ( !self->activator->script_targetname || !self->activator->script_targetname[0] )
 				{

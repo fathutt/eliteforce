@@ -106,7 +106,7 @@ int ICARUS_RunScript( gentity_t *ent, const char *name )
 	}
 
 	//Attempt to run the script
-	if S_FAILED(ent->sequencer->Run( buf, len ))
+	if S_FAILED(IIcarusInterface::GetIcarus()->Run( ent->m_iIcarusID, buf, len ))
 		return false;
 
 	if ( ( ICARUS_entFilter == -1 ) || ( ICARUS_entFilter == ent->s.number ) )
@@ -227,6 +227,7 @@ void ICARUS_FreeEnt( gentity_t *ent )
 	//Clean up the pointers
 	ent->sequencer		= NULL;
 	ent->taskManager	= NULL;
+	ent->m_iIcarusID	= IIcarusInterface::ICARUS_INVALID;
 }
 
 
@@ -588,6 +589,11 @@ void ICARUS_InitEnt( gentity_t *ent )
 	ent->sequencer		= iICARUS->GetSequencer( ent->s.number );
 	ent->taskManager	= ent->sequencer->GetTaskManager();
 
+	// AND THE NUMBER, which from here on is what the game uses. The pointers
+	// are still assigned because the struct still has them; nothing reads them
+	// any more except the code that clears them.
+	ent->m_iIcarusID	= ent->sequencer->GetID();
+
 	//Initialize all taskIDs to -1
 	memset( &ent->taskID, -1, sizeof( ent->taskID ) );
 
@@ -604,15 +610,18 @@ ICARUS_LinkEntity
 -------------------------
 */
 
-int ICARUS_LinkEntity( int entID, CSequencer *sequencer, CTaskManager *taskManager )
+int ICARUS_LinkEntity( int entID, int icarusID )
 {
 	gentity_t	*ent = &g_entities[ entID ];
 
 	if ( ent == NULL )
 		return false;
 
-	ent->sequencer = sequencer;
-	ent->taskManager = taskManager;
+	// A NUMBER RATHER THAN TWO POINTERS, which is the whole of this step. The
+	// interpreter calls this at the end of CSequencer::Load with the sequencer
+	// it has just rebuilt, so the entity gets whatever number this process
+	// handed out this time - the one in the savegame was a placeholder.
+	ent->m_iIcarusID = icarusID;
 
 	ICARUS_AssociateEnt( ent );
 

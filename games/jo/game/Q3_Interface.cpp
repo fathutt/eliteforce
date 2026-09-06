@@ -49,7 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <cstdlib>
 #endif
 
-extern int ICARUS_LinkEntity( int entID, CSequencer *sequencer, CTaskManager *taskManager );
+extern int ICARUS_LinkEntity( int entID, int icarusID );
 
 extern void InitMover( gentity_t *ent );
 extern void MatchTeam( gentity_t *teamLeader, int moverState, int time );
@@ -549,7 +549,7 @@ qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
 */
 qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType )
 {
-	if ( !ent->sequencer || !ent->taskManager )
+	if ( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
 	{
 		return qfalse;
 	}
@@ -579,9 +579,9 @@ void Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType )
 		return;
 	}
 
-	if ( ent->taskManager && Q3_TaskIDPending( ent, taskType ) )
+	if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID && Q3_TaskIDPending( ent, taskType ) )
 	{//Complete it
-		ent->taskManager->Completed( ent->taskID[taskType] );
+		IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, ent->taskID[taskType] );
 
 		//See if any other tasks have the name number and clear them so we don't complete more than once
 		int	clearTask = ent->taskID[taskType];
@@ -1510,7 +1510,7 @@ void Blocked_Mover( gentity_t *ent, gentity_t *other ) {
 	// if your not a client, or your a dead client remove yourself...
 	else if ( other->s.number && (!other->client || (other->client && other->health <= 0 && other->contents == CONTENTS_CORPSE && !other->message)) )
 	{
-		if ( !other->taskManager || !other->taskManager->IsRunning() )
+		if ( !IIcarusInterface::GetIcarus()->IsRunning( other->m_iIcarusID ) )
 		{
 			// if an item or weapon can we do a little explosion..?
 			G_FreeEntity( other );
@@ -7701,7 +7701,7 @@ extern void LockDoors(gentity_t *const ent);
 		break;
 	}
 
-	ent->taskManager->Completed( taskID );
+	IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, taskID );
 }
 
 
@@ -9313,7 +9313,10 @@ void Interface_Init( interface_export_t *pe )
 	pe->I_FreeVariable			=	Q3_FreeVariable;
 
 	//Save / Load functions
-	pe->I_LinkEntity			=	ICARUS_LinkEntity;
+	// I_LinkEntity is not filled in any more. Its one caller - the tail of
+	// CSequencer::Load - now goes through IGameInterface::LinkGame with a
+	// number, and ICARUS_LinkEntity no longer has the signature this field
+	// declares. The field itself goes when the table does.
 	pe->saved_game = gi.saved_game;
 
 	gclient_t	*client;
@@ -9607,8 +9610,9 @@ void	COutcastGameInterface::FreeVariable( const char *name )
 
 int		COutcastGameInterface::LinkGame( int gameID, int icarusID )
 {
-	Q3_InterfaceNotReached( "LinkGame" );
-	return false;
+	// The refusal here was honest for exactly as long as the entity had
+	// nowhere to put a number. It has one now.
+	return ICARUS_LinkEntity( gameID, icarusID );
 }
 
 df3::ISavedGame* COutcastGameInterface::get_saved_game_file()
@@ -9620,8 +9624,17 @@ df3::ISavedGame* COutcastGameInterface::get_saved_game_file()
 
 int		COutcastGameInterface::CreateIcarus( int gameID )
 {
-	Q3_InterfaceNotReached( "CreateIcarus" );
-	return false;
+	gentity_t *ent = &g_entities[ gameID ];
+
+	// Hand out a number if this entity has none, and answer with it either
+	// way. CheckAffect and ParseAffect ask this about the entity they just
+	// found by name, which may never have run a script before.
+	if ( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
+	{
+		ent->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( gameID );
+	}
+
+	return ent->m_iIcarusID;
 }
 
 // Academy's returns the entity number and -1 for nothing; Outcast's returns the

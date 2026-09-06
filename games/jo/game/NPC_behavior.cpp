@@ -194,7 +194,7 @@ void NPC_BSAdvanceFight (void)
 
 	if(!ucmd.forwardmove && !ucmd.rightmove)
 	{//We reached our captureGoal
-		if(NPC->taskManager)
+		if(NPC->m_iIcarusID != IIcarusInterface::ICARUS_INVALID)
 		{
 			Q3_TaskIDComplete( NPC, TID_BSTATE );
 		}
