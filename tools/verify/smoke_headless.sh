@@ -13923,6 +13923,22 @@ HUD_TRACE_FORCE=$( grep -c -E 'DF3HUD .*force=[1-9][0-9]*' "$RUN/run.log" || tru
 # that lacks the right one.
 HUD_TRACE_VALUE_BAD=$( grep -c -E 'DF3HUD .*value=(-[0-9]*[02-9]|-[0-9]{2,}|[0-9])' "$RUN/run.log" || true )
 
+# THE RIDER'S FOUR NUMBERS, AND THE SAME BARGAIN AS value= ABOVE.
+#
+# veh= packs speed and turbo, guns= packs the vehicle's two guns, and both are
+# -1 for a player who is not riding. This fixture is never riding: a vehicle
+# needs a Ghoul2 model with a skeleton and a .veh description, which are retail
+# assets and cannot be in this tree, so the WHOLE of the vehicle display is
+# beyond what any lane here can exercise. Measured before it was written down -
+# see DF3-HUD-Measured.md section 28.
+#
+# So this arm asserts the absence, exactly as value= does, and it is worth
+# having for exactly the same reason: it catches a branch that sets a mode and
+# forgets to clear what belongs to another one. What it does NOT do is prove
+# that a real rider sees the right numbers. Nothing here can, and saying so
+# here is better than a check that looks like it covers the vehicle display.
+HUD_TRACE_VEH_BAD=$( grep -c -E 'DF3HUD .*(veh|guns)=(-[0-9]*[02-9]|-[0-9]{2,}|[0-9])' "$RUN/run.log" || true )
+
 if [ "$HUD_TRACE_ANY" -lt 1 ]; then
     report "the head-up display printed no trace at all with cl_hudTrace 1, so \
 either it never drew or the trace is no longer wired to whoever draws"
@@ -13946,6 +13962,11 @@ $HUD_TRACE_VALUE_BAD line(s); the fixture player is on foot and is inside \
 nothing, so there is no vehicle, chair or turret health to show, and a number \
 there is a stale one left over from a branch that set a mode without setting a \
 value: $( grep -E 'DF3HUD .*value=' "$RUN/run.log" | tail -1 )"
+elif [ "$HUD_TRACE_VEH_BAD" -gt 0 ]; then
+    report "the head-up display traced a veh= or guns= other than -1 in \
+$HUD_TRACE_VEH_BAD line(s); the fixture player is on foot and is riding \
+nothing, so there is no speed, boost or vehicle gun to show: \
+$( grep -E 'DF3HUD .*veh=' "$RUN/run.log" | tail -1 )"
 fi
 
 # AND THE DOCUMENT ITSELF ARRIVED. The trace above says numbers were drawn; this

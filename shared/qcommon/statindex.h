@@ -78,10 +78,31 @@ typedef enum {
 	// There is no "out of what" to show beside it: the maxima differ per mode
 	// and two of them are hard-coded fallbacks. A percentage is what the bar
 	// said, in digits.
+	// STAT_HUD_VEHICLE and STAT_HUD_VEHICLE_AMMO carry what a RIDER needs and
+	// nobody else does: how fast he is going, whether his boost has recharged,
+	// and how much is left in the vehicle's two guns. Academy only - Outcast
+	// has no ridden vehicles - and -1 in either means "not riding".
+	//
+	// TWO SLOTS FOR FOUR NUMBERS, packed a byte each, and the packing is not
+	// cleverness for its own sake: every one of the four is a PERCENTAGE, which
+	// is what a byte holds exactly, and the retail display drew all four as
+	// five-tic bars, so a percentage is what they always were. Four separate
+	// slots would have taken this array to fifteen of its sixteen for one
+	// screen's benefit.
 	STAT_HUD_MODE,
 	STAT_HUD_AMMO,
-	STAT_HUD_VALUE
+	STAT_HUD_VALUE,
+	STAT_HUD_VEHICLE,
+	STAT_HUD_VEHICLE_AMMO
 } statIndex_t;
+
+
+// The packing, defined once so that the game and the client cannot disagree
+// about it. Low byte first, and a whole word of -1 means "nothing to show" -
+// which is why the pack refuses to build one out of two valid halves.
+#define HUD_PACK2( lo, hi )		( ( ( (hi) & 0xff ) << 8 ) | ( (lo) & 0xff ) )
+#define HUD_UNPACK_LO( w )		( (w) & 0xff )
+#define HUD_UNPACK_HI( w )		( ( (w) >> 8 ) & 0xff )
 
 
 // The two things STAT_HUD_AMMO says when it is not a count.

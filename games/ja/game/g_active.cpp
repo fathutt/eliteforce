@@ -5886,6 +5886,8 @@ static void G_SetHudMode( gentity_t *ent )
 	// forgot would leave the previous frame's number under the current
 	// frame's mode, which is the one wrong answer that looks right.
 	ps->stats[STAT_HUD_VALUE] = -1;
+	ps->stats[STAT_HUD_VEHICLE] = -1;
+	ps->stats[STAT_HUD_VEHICLE_AMMO] = -1;
 
 	// Dead men read no dials. The retail display checks this outside the
 	// dispatcher, before drawing anything at all.
@@ -5958,8 +5960,11 @@ static void G_SetHudMode( gentity_t *ent )
 			// description declares.
 			if ( pVeh->m_pVehicleInfo )
 			{
-				if ( pVeh->m_pVehicleInfo->type == VH_ANIMAL ||
-					pVeh->m_pVehicleInfo->type == VH_FLIER )
+				const vehicleInfo_t	*info = pVeh->m_pVehicleInfo;
+				int					speed = -1, turbo = -1;
+				int					ammo0 = -1, ammo1 = -1;
+
+				if ( info->type == VH_ANIMAL || info->type == VH_FLIER )
 				{
 					if ( pVeh->m_pParentEntity )
 					{
@@ -5970,7 +5975,66 @@ static void G_SetHudMode( gentity_t *ent )
 				else
 				{
 					ps->stats[STAT_HUD_VALUE] = G_HudPercent(
-						pVeh->m_iArmor, pVeh->m_pVehicleInfo->armor );
+						pVeh->m_iArmor, info->armor );
+				}
+
+				// AND NOT A SECOND READING BESIDE IT. The retail display
+				// drew a "shield" bar and an "armour" bar from the SAME PAIR of
+				// numbers, and the second one had them the wrong way round:
+				// CG_DrawVehicleArmor divided the description's maximum by the
+				// LIVE hull, so its bar stayed full until the vehicle was
+				// destroyed and divided by zero when it was. One number, once,
+				// the way the working one did it.
+				//
+				// HOW FAST HE IS GOING, out of what this vehicle can do. The
+				// speed is the RIDER'S - the vehicle moves him - so it comes
+				// off the parent entity's player state, which is where the
+				// retail display read it too.
+				if ( pVeh->m_pParentEntity && pVeh->m_pParentEntity->client )
+				{
+					speed = G_HudPercent(
+						(int)pVeh->m_pParentEntity->client->ps.speed,
+						(int)info->speedMax );
+				}
+
+				// WHETHER THE BOOST IS BACK. m_iTurboTime is when it was last
+				// used, so the recharge is how far the clock has travelled
+				// since - and it is capped at whole rather than allowed to run
+				// past, because "more than ready" is not a state.
+				if ( info->turboRecharge > 0 )
+				{
+					turbo = G_HudPercent( level.time - pVeh->m_iTurboTime,
+						info->turboRecharge );
+				}
+
+				// THE VEHICLE'S OWN GUNS, both of them, and they are not the
+				// rider's ammunition - STAT_HUD_AMMO stays his, because a
+				// vehicle ADDS to his display rather than replacing it.
+				if ( info->weapon[0].ammoMax > 0 )
+				{
+					ammo0 = G_HudPercent( pVeh->weaponStatus[0].ammo,
+						info->weapon[0].ammoMax );
+				}
+
+				if ( info->weapon[1].ammoMax > 0 )
+				{
+					ammo1 = G_HudPercent( pVeh->weaponStatus[1].ammo,
+						info->weapon[1].ammoMax );
+				}
+
+				// A WHOLE WORD OF -1 WHEN NEITHER HALF IS KNOWN, rather than a
+				// pack of two minus-ones - the reader tests the word, and two
+				// bytes of 0xff are not the same thing as -1.
+				if ( speed >= 0 || turbo >= 0 )
+				{
+					ps->stats[STAT_HUD_VEHICLE] = HUD_PACK2(
+						speed < 0 ? 0 : speed, turbo < 0 ? 0 : turbo );
+				}
+
+				if ( ammo0 >= 0 || ammo1 >= 0 )
+				{
+					ps->stats[STAT_HUD_VEHICLE_AMMO] = HUD_PACK2(
+						ammo0 < 0 ? 0 : ammo0, ammo1 < 0 ? 0 : ammo1 );
 				}
 			}
 

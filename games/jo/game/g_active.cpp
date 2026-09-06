@@ -3196,6 +3196,13 @@ static void G_SetHudMode( gentity_t *ent )
 	// frame's mode, which is the one wrong answer that looks right.
 	ps->stats[STAT_HUD_VALUE] = -1;
 
+	// Outcast has no ridden vehicles, so these two are cleared and never set.
+	// Cleared rather than ignored: the client is one binary for both games and
+	// reads the same slots either way, so a slot Outcast never writes has to
+	// still say "nothing" rather than whatever was in it.
+	ps->stats[STAT_HUD_VEHICLE] = -1;
+	ps->stats[STAT_HUD_VEHICLE_AMMO] = -1;
+
 	// Dead men read no dials. The retail display checks this outside the
 	// dispatcher, before drawing anything at all.
 	if ( ent->health <= 0 )

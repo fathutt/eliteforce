@@ -178,9 +178,19 @@
 		<div class="row" id="row-force"><span class="value" id="hud-force">0</span><span class="label"> FORCE</span></div>
 
 		<!-- Vehicles add rather than replace, so this sits beside the player's
-		     own numbers rather than instead of them. -->
+		     own numbers rather than instead of them.
+
+		     FOUR ROWS BECAUSE A RIDER READS FOUR THINGS. The retail display
+		     drew five, and the fifth - a second "armour" bar - had its two
+		     numbers the wrong way round and never moved; see
+		     DF3-HUD-Measured.md section 29. The two guns share a row because
+		     they are read together and a vehicle with one gun leaves the
+		     second half empty rather than showing a zero. -->
 		<div id="mode-vehicle">
 			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label">% HULL</span></div>
+			<div class="row"><span class="value" id="hud-speed">0</span><span class="label">% SPEED</span></div>
+			<div class="row"><span class="value" id="hud-turbo">0</span><span class="label">% TURBO</span></div>
+			<div class="row"><span class="value" id="hud-vguns">--</span><span class="label"> GUNS</span></div>
 		</div>
 	</div>
 

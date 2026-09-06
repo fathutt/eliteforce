@@ -5502,6 +5502,8 @@ typedef struct hudTrace_s
 	int		ammo;
 	int		force;
 	int		value;
+	int		veh;
+	int		guns;
 } hudTrace_t;
 
 static hudTrace_t	s_hudTrace;
@@ -5582,7 +5584,9 @@ static void CL_RmlHudTrace( void )
 		&& s_hudTrace.armor == s_hudTraceLast.armor
 		&& s_hudTrace.ammo == s_hudTraceLast.ammo
 		&& s_hudTrace.force == s_hudTraceLast.force
-		&& s_hudTrace.value == s_hudTraceLast.value )
+		&& s_hudTrace.value == s_hudTraceLast.value
+		&& s_hudTrace.veh == s_hudTraceLast.veh
+		&& s_hudTrace.guns == s_hudTraceLast.guns )
 	{
 		return;
 	}
@@ -5590,10 +5594,11 @@ static void CL_RmlHudTrace( void )
 	s_hudTraceLast = s_hudTrace;
 	s_hudTraceSeen = qtrue;
 
-	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d\n",
+	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d "
+		"veh=%d guns=%d\n",
 		s_hudTrace.mode,
 		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
-		s_hudTrace.value );
+		s_hudTrace.value, s_hudTrace.veh, s_hudTrace.guns );
 }
 
 static void CL_RmlHud( void )
@@ -5719,6 +5724,29 @@ static void CL_RmlHud( void )
 		}
 	}
 
+	// THE RIDER'S FOUR, out of two packed words. Only shown in one mode, so
+	// they are filled only in it - and "--" rather than a number wherever the
+	// game said it did not know, which is a vehicle with one gun, or none.
+	if ( ps->stats[STAT_HUD_MODE] == HUDMODE_VEHICLE ) {
+		const int veh  = ps->stats[STAT_HUD_VEHICLE];
+		const int guns = ps->stats[STAT_HUD_VEHICLE_AMMO];
+
+		if ( veh < 0 ) {
+			CL_RmlSetText( rml_hud, "hud-speed", "--" );
+			CL_RmlSetText( rml_hud, "hud-turbo", "--" );
+		} else {
+			CL_RmlHudNumber( rml_hud, "hud-speed", HUD_UNPACK_LO( veh ) );
+			CL_RmlHudNumber( rml_hud, "hud-turbo", HUD_UNPACK_HI( veh ) );
+		}
+
+		if ( guns < 0 ) {
+			CL_RmlSetText( rml_hud, "hud-vguns", "--" );
+		} else {
+			CL_RmlSetText( rml_hud, "hud-vguns", va( "%d%% / %d%%",
+				HUD_UNPACK_LO( guns ), HUD_UNPACK_HI( guns ) ) );
+		}
+	}
+
 	// WHAT WAS DRAWN, not what was available, and the difference is the whole
 	// reason the trace exists. A number the document has no element for is a
 	// number nobody saw, so it is reported as -1 exactly as cgame reported it.
@@ -5735,6 +5763,8 @@ static void CL_RmlHud( void )
 	// fault this field exists to catch, and it would be hidden by an element
 	// test that returned -1 for exactly that case.
 	s_hudTrace.value	= ps->stats[STAT_HUD_VALUE];
+	s_hudTrace.veh		= ps->stats[STAT_HUD_VEHICLE];
+	s_hudTrace.guns		= ps->stats[STAT_HUD_VEHICLE_AMMO];
 
 	CL_RmlHudTrace();
 }
