@@ -1351,11 +1351,29 @@ static void CG_DrawStats( void )
 	if ((cg.snap->ps.viewEntity>0&&cg.snap->ps.viewEntity<ENTITYNUM_WORLD))
 	{
 		// MIGHT try and draw a custom hud if it wants...
-		CG_DrawCustomHealthHud( cent );
+		//
+		// THIS ONE ESCAPED cl_hud AND HAD TO BE CAUGHT. Looking through
+		// another entity returns before the lever below is ever read, so with
+		// the new display on, both were drawn - the client's document and this
+		// one, on top of each other. It is the same dispatcher either way, and
+		// the game reports the same mode from the same branch order, so the
+		// client covers this state too.
+		if ( !cl_hud.integer )
+		{
+			CG_DrawCustomHealthHud( cent );
+		}
 		return;
 	}
 
 	cgi_UI_MenuPaintAll();
+
+	// THE TALK PORTRAIT IS NOT THE HEAD-UP DISPLAY, and it goes first for
+	// exactly that reason. It is Outcast's dialogue overlay - a speaker's head
+	// in a frame at the top left - and it happened to be written at the tail of
+	// this function, below everything else. The lever below returns, so leaving
+	// it there cost the portrait every frame the new display was on. Academy
+	// has no such call here and needs no such line.
+	CG_DrawTalk(cent);
 
 	// THE CLIENT DRAWS IT NOW, when it is told to.
 	//
@@ -1388,8 +1406,6 @@ static void CG_DrawStats( void )
 	}
 
 	CG_HudTraceEnd();
-
-	CG_DrawTalk(cent);
 }
 
 
