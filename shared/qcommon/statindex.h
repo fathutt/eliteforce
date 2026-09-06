@@ -58,8 +58,24 @@ typedef enum {
 	// STAT_HUD_AMMO is how much ammunition the weapon in hand has. The client
 	// cannot work this out either: ps.ammo[] is indexed by AMMO type, and the
 	// weapon-to-ammo mapping lives in weaponData[], which is a game table.
+	//
+	// STAT_HUD_VALUE is the health of the THING THE PLAYER IS INSIDE, as a
+	// percentage, and minus one when there is no such thing. Three of the five
+	// modes replace the player's own numbers with one belonging to something
+	// else - an emplaced gun's chair, an ATST, a panel turret - and Academy's
+	// fifth adds a vehicle's hull beside them. Every one of those numbers is
+	// read out of g_entities: the chair's owner, the ATST's activator, the
+	// entity being looked through. None of it crosses the wire, and none of it
+	// can be derived from what does.
+	//
+	// A PERCENTAGE RATHER THAN THE RAW HEALTH, because the retail display drew
+	// each of them as a bar filled to a fraction and never showed the number.
+	// There is no "out of what" to show beside it: the maxima differ per mode
+	// and two of them are hard-coded fallbacks. A percentage is what the bar
+	// said, in digits.
 	STAT_HUD_MODE,
-	STAT_HUD_AMMO
+	STAT_HUD_AMMO,
+	STAT_HUD_VALUE
 } statIndex_t;
 
 

@@ -160,15 +160,15 @@
 		     armour. Those are decisions for whoever fills them in; the document
 		     only says there is one number and where it goes. -->
 		<div id="mode-emplaced">
-			<div class="row"><span class="label">GUN </span><span class="value" id="hud-emplaced">0</span></div>
+			<div class="row"><span class="label">GUN </span><span class="value" id="hud-emplaced">0</span><span class="label">%</span></div>
 		</div>
 
 		<div id="mode-atst">
-			<div class="row"><span class="label">ATST </span><span class="value" id="hud-atst">0</span></div>
+			<div class="row"><span class="label">ATST </span><span class="value" id="hud-atst">0</span><span class="label">%</span></div>
 		</div>
 
 		<div id="mode-turret">
-			<div class="row"><span class="label">TURRET </span><span class="value" id="hud-turret">0</span></div>
+			<div class="row"><span class="label">TURRET </span><span class="value" id="hud-turret">0</span><span class="label">%</span></div>
 		</div>
 	</div>
 
@@ -180,7 +180,7 @@
 		<!-- Vehicles add rather than replace, so this sits beside the player's
 		     own numbers rather than instead of them. -->
 		<div id="mode-vehicle">
-			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label"> HULL</span></div>
+			<div class="row"><span class="value" id="hud-vehicle">0</span><span class="label">% HULL</span></div>
 		</div>
 	</div>
 

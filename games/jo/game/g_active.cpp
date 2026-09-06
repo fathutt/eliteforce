@@ -3160,9 +3160,41 @@ where these bits are SET (g_weapon.cpp and g_client.cpp both write
 client->ps.eFlags), so it is the one that is right first.
 =================
 */
+static int G_HudPercent( int value, int max )
+{
+	// EVERY DIVISION IN THE RETAIL DISPLAY WAS UNGUARDED, and the maxima it
+	// divided by are map data - an entity with max_health left at zero is a
+	// mapper's omission, not an impossibility. It drew a bar of length
+	// 87 * (n/0) and got away with it because a float divided by zero is an
+	// infinity and CG_DrawPic clipped. In integers it is a crash, so the
+	// guard is here rather than four times below.
+	if ( max <= 0 )
+	{
+		return -1;
+	}
+
+	if ( value < 0 )
+	{
+		value = 0;
+	}
+
+	if ( value > max )
+	{
+		value = max;
+	}
+
+	return ( value * 100 ) / max;
+}
+
 static void G_SetHudMode( gentity_t *ent )
 {
 	playerState_t	*ps = &ent->client->ps;
+
+	// NOTHING TO SHOW UNTIL A BRANCH SAYS OTHERWISE. Written the other way
+	// round - each branch clearing what it does not set - a branch that
+	// forgot would leave the previous frame's number under the current
+	// frame's mode, which is the one wrong answer that looks right.
+	ps->stats[STAT_HUD_VALUE] = -1;
 
 	// Dead men read no dials. The retail display checks this outside the
 	// dispatcher, before drawing anything at all.
@@ -3175,12 +3207,49 @@ static void G_SetHudMode( gentity_t *ent )
 	if ( ps->eFlags & EF_LOCKED_TO_WEAPON )
 	{
 		ps->stats[STAT_HUD_MODE] = HUDMODE_EMPLACED;
+
+		// THE CHAIR, OR THE MAN IN IT WHEN THE CHAIR CANNOT DIE. Copied from
+		// CG_DrawCustomHealthHud including its oddity: with the owner in
+		// godmode it shows the GUN's health, not the owner's, because a
+		// number that can never move is worse than no number.
+		if ( ent->owner )
+		{
+			if ( ent->owner->flags & FL_GODMODE )
+			{
+				ps->stats[STAT_HUD_VALUE] = G_HudPercent( ent->health, ent->max_health );
+			}
+			else
+			{
+				ps->stats[STAT_HUD_VALUE] = G_HudPercent( ent->owner->health, ent->owner->max_health );
+			}
+		}
+
 		return;
 	}
 
 	if ( ps->eFlags & EF_IN_ATST )
 	{
 		ps->stats[STAT_HUD_MODE] = HUDMODE_ATST;
+
+		// HEALTH AND ARMOUR SUMMED, over the sum of their maxima, which is
+		// what the retail bar showed. The 800 is retail's own fallback for an
+		// ATST with no activator to ask, kept rather than corrected: it is
+		// wrong in a documented way, and changing it would move a bar that
+		// players have read for twenty years.
+		if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )
+		{
+			const gentity_t *atst = &g_entities[ps->viewEntity];
+
+			if ( atst->client )
+			{
+				const int max = atst->activator ? atst->activator->max_health : 800;
+
+				ps->stats[STAT_HUD_VALUE] = G_HudPercent(
+					atst->health + atst->client->ps.stats[STAT_ARMOR],
+					atst->max_health + max );
+			}
+		}
+
 		return;
 	}
 
@@ -3191,6 +3260,7 @@ static void G_SetHudMode( gentity_t *ent )
 		if ( view->dflags & DAMAGE_CUSTOM_HUD )
 		{
 			ps->stats[STAT_HUD_MODE] = HUDMODE_TURRET;
+			ps->stats[STAT_HUD_VALUE] = G_HudPercent( view->health, view->max_health );
 			return;
 		}
 

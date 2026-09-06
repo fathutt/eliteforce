@@ -134,6 +134,7 @@ typedef struct hudTrace_s
 	int		armor;
 	int		ammo;
 	int		force;
+	int		value;
 } hudTrace_t;
 
 static hudTrace_t	s_hudTrace;
@@ -149,6 +150,15 @@ void CG_HudTraceBegin( void )
 	s_hudTrace.armor	= -1;
 	s_hudTrace.ammo		= -1;
 	s_hudTrace.force	= -1;
+
+	// AND value STAYS -1 HERE, ALWAYS, which is a statement rather than an
+	// omission. It is the health of the thing the player is inside, and this
+	// display never put it on screen AS A NUMBER - it drew a bar filled to a
+	// fraction, and the trace reports numbers that were shown as numbers. The
+	// client's display is the first to show a digit, so the client's line is
+	// the first with a value in it. The field is here so that the two lines
+	// have the same shape, which is the whole contract this trace exists for.
+	s_hudTrace.value	= -1;
 }
 
 /*
@@ -197,7 +207,8 @@ void CG_HudTraceEnd( void )
 		&& s_hudTrace.health == s_hudTraceLast.health
 		&& s_hudTrace.armor == s_hudTraceLast.armor
 		&& s_hudTrace.ammo == s_hudTraceLast.ammo
-		&& s_hudTrace.force == s_hudTraceLast.force )
+		&& s_hudTrace.force == s_hudTraceLast.force
+		&& s_hudTrace.value == s_hudTraceLast.value )
 	{
 		return;
 	}
@@ -205,9 +216,10 @@ void CG_HudTraceEnd( void )
 	s_hudTraceLast = s_hudTrace;
 	s_hudTraceSeen = qtrue;
 
-	cgi_Printf( va( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d\n",
+	cgi_Printf( va( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d\n",
 		s_hudTrace.mode,
-		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force ) );
+		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
+		s_hudTrace.value ) );
 }
 
 

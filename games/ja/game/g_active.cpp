@@ -5851,9 +5851,41 @@ where these bits are SET (g_weapon.cpp and g_client.cpp both write
 client->ps.eFlags), so it is the one that is right first.
 =================
 */
+static int G_HudPercent( int value, int max )
+{
+	// EVERY DIVISION IN THE RETAIL DISPLAY WAS UNGUARDED, and the maxima it
+	// divided by are map data - an entity with max_health left at zero is a
+	// mapper's omission, not an impossibility. It drew a bar of length
+	// maxHealth/TICS and got away with it because a float divided by zero is
+	// an infinity and the tic loop terminated anyway. In integers it is a
+	// crash, so the guard is here rather than four times below.
+	if ( max <= 0 )
+	{
+		return -1;
+	}
+
+	if ( value < 0 )
+	{
+		value = 0;
+	}
+
+	if ( value > max )
+	{
+		value = max;
+	}
+
+	return ( value * 100 ) / max;
+}
+
 static void G_SetHudMode( gentity_t *ent )
 {
 	playerState_t	*ps = &ent->client->ps;
+
+	// NOTHING TO SHOW UNTIL A BRANCH SAYS OTHERWISE. Written the other way
+	// round - each branch clearing what it does not set - a branch that
+	// forgot would leave the previous frame's number under the current
+	// frame's mode, which is the one wrong answer that looks right.
+	ps->stats[STAT_HUD_VALUE] = -1;
 
 	// Dead men read no dials. The retail display checks this outside the
 	// dispatcher, before drawing anything at all.
@@ -5866,12 +5898,46 @@ static void G_SetHudMode( gentity_t *ent )
 	if ( ps->eFlags & EF_LOCKED_TO_WEAPON )
 	{
 		ps->stats[STAT_HUD_MODE] = HUDMODE_EMPLACED;
+
+		// THE CHAIR, OR THE MAN IN IT WHEN THE CHAIR CANNOT DIE, over the
+		// GUN's maximum in both cases - which is what CG_DrawEmplacedGunHealth
+		// does, and it is not the same arithmetic Outcast uses (Outcast divides
+		// the owner's health by the OWNER's maximum). Each game keeps its own
+		// until somebody decides which is right; a move must not smuggle in a
+		// changed number.
+		if ( ent->owner )
+		{
+			const int health = ( ent->owner->flags & FL_GODMODE )
+				? ent->health
+				: ent->owner->health;
+
+			ps->stats[STAT_HUD_VALUE] = G_HudPercent( health, ent->max_health );
+		}
+
 		return;
 	}
 
 	if ( ps->eFlags & EF_IN_ATST )
 	{
 		ps->stats[STAT_HUD_MODE] = HUDMODE_ATST;
+
+		// HEALTH AND ARMOUR SUMMED over the ACTIVATOR's maximum alone, which
+		// is what CG_DrawATSTHud passes - and again not Outcast's arithmetic,
+		// which divides by the sum of both maxima. Academy's own display
+		// refuses to draw at all without an activator; this reports nothing in
+		// that case, which is the same refusal.
+		if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )
+		{
+			const gentity_t *atst = &g_entities[ps->viewEntity];
+
+			if ( atst->client && atst->activator )
+			{
+				ps->stats[STAT_HUD_VALUE] = G_HudPercent(
+					atst->health + atst->client->ps.stats[STAT_ARMOR],
+					atst->activator->max_health );
+			}
+		}
+
 		return;
 	}
 
@@ -5879,10 +5945,37 @@ static void G_SetHudMode( gentity_t *ent )
 	// display shows the vehicle's row and his own. Academy only - Outcast has
 	// no such branch, and giving it one here would be inventing a state the
 	// game cannot enter.
-	if ( G_IsRidingVehicle( ent ) )
 	{
-		ps->stats[STAT_HUD_MODE] = HUDMODE_VEHICLE;
-		return;
+		Vehicle_t *pVeh = G_IsRidingVehicle( ent );
+
+		if ( pVeh )
+		{
+			ps->stats[STAT_HUD_MODE] = HUDMODE_VEHICLE;
+
+			// A LIVING MOUNT IS NOT A MACHINE, and CG_DrawVehicleSheild says
+			// so: an animal or a flier shows its own health out of a flat
+			// hundred, everything else shows its shield out of the armour its
+			// description declares.
+			if ( pVeh->m_pVehicleInfo )
+			{
+				if ( pVeh->m_pVehicleInfo->type == VH_ANIMAL ||
+					pVeh->m_pVehicleInfo->type == VH_FLIER )
+				{
+					if ( pVeh->m_pParentEntity )
+					{
+						ps->stats[STAT_HUD_VALUE] = G_HudPercent(
+							pVeh->m_pParentEntity->health, 100 );
+					}
+				}
+				else
+				{
+					ps->stats[STAT_HUD_VALUE] = G_HudPercent(
+						pVeh->m_iArmor, pVeh->m_pVehicleInfo->armor );
+				}
+			}
+
+			return;
+		}
 	}
 
 	if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )
@@ -5892,6 +5985,7 @@ static void G_SetHudMode( gentity_t *ent )
 		if ( view->dflags & DAMAGE_CUSTOM_HUD )
 		{
 			ps->stats[STAT_HUD_MODE] = HUDMODE_TURRET;
+			ps->stats[STAT_HUD_VALUE] = G_HudPercent( view->health, view->max_health );
 			return;
 		}
 

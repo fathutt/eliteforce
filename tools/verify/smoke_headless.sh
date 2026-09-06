@@ -13902,6 +13902,27 @@ HUD_TRACE_FOOT=$( grep -c -E 'DF3HUD mode=foot ' "$RUN/run.log" || true )
 # power, and a display that shows none is a display reading an empty wire.
 HUD_TRACE_FORCE=$( grep -c -E 'DF3HUD .*force=[1-9][0-9]*' "$RUN/run.log" || true )
 
+# THE FIFTH ARM ASSERTS AN ABSENCE, and that is not a weaker thing to assert.
+#
+# value= is the health of whatever the player is INSIDE - a gun chair, an ATST,
+# a turret, a vehicle - as a percentage. On this fixture there is nothing to be
+# inside, so the only correct answer is -1, and that is precisely what makes it
+# checkable here: four of the five modes are unreachable in a white room, but
+# "there is no such thing and the display says so" is reachable in every lane.
+#
+# What it catches is the one mistake this design invites. The game sets the
+# value inside the branch that decides the mode, and a branch that sets a mode
+# without setting a value would leave the PREVIOUS frame's number under the
+# CURRENT frame's label - a stale percentage that looks like a real reading. So
+# the value is cleared to -1 before the branches rather than by each of them,
+# and this arm is what proves the clearing happens: delete that one line and
+# the slot reads 0, which is a plausible-looking "the chair is destroyed".
+#
+# Written as "no line carries a value other than -1" rather than "some line
+# carries -1", because the fault is a line that has the wrong value, not a run
+# that lacks the right one.
+HUD_TRACE_VALUE_BAD=$( grep -c -E 'DF3HUD .*value=(-[0-9]*[02-9]|-[0-9]{2,}|[0-9])' "$RUN/run.log" || true )
+
 if [ "$HUD_TRACE_ANY" -lt 1 ]; then
     report "the head-up display printed no trace at all with cg_hudTrace 1, so \
 either it never drew or the trace is no longer wired to whoever draws"
@@ -13919,6 +13940,12 @@ elif [ "$HUD_TRACE_FORCE" -lt 1 ]; then
 $HUD_TRACE_ANY line(s); the fixture player has force power, so a display \
 showing none is one reading a field that never crossed the wire: \
 $( grep -E 'DF3HUD ' "$RUN/run.log" | tail -1 )"
+elif [ "$HUD_TRACE_VALUE_BAD" -gt 0 ]; then
+    report "the head-up display traced a value= other than -1 in \
+$HUD_TRACE_VALUE_BAD line(s); the fixture player is on foot and is inside \
+nothing, so there is no vehicle, chair or turret health to show, and a number \
+there is a stale one left over from a branch that set a mode without setting a \
+value: $( grep -E 'DF3HUD .*value=' "$RUN/run.log" | tail -1 )"
 fi
 
 # AND THE DOCUMENT ITSELF ARRIVED. The trace above says numbers were drawn; this

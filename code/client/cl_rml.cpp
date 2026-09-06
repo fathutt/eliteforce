@@ -5480,6 +5480,7 @@ typedef struct hudTrace_s
 	int		armor;
 	int		ammo;
 	int		force;
+	int		value;
 } hudTrace_t;
 
 static hudTrace_t	s_hudTrace;
@@ -5516,7 +5517,8 @@ static void CL_RmlHudTrace( void )
 		&& s_hudTrace.health == s_hudTraceLast.health
 		&& s_hudTrace.armor == s_hudTraceLast.armor
 		&& s_hudTrace.ammo == s_hudTraceLast.ammo
-		&& s_hudTrace.force == s_hudTraceLast.force )
+		&& s_hudTrace.force == s_hudTraceLast.force
+		&& s_hudTrace.value == s_hudTraceLast.value )
 	{
 		return;
 	}
@@ -5524,9 +5526,10 @@ static void CL_RmlHudTrace( void )
 	s_hudTraceLast = s_hudTrace;
 	s_hudTraceSeen = qtrue;
 
-	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d\n",
+	Com_Printf( "DF3HUD mode=%s health=%d armor=%d ammo=%d force=%d value=%d\n",
 		s_hudTrace.mode,
-		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force );
+		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
+		s_hudTrace.value );
 }
 
 static void CL_RmlHud( void )
@@ -5598,6 +5601,42 @@ static void CL_RmlHud( void )
 		}
 	}
 
+	// THE NUMBER BELONGING TO WHATEVER THE PLAYER IS INSIDE, into whichever of
+	// the four elements this mode owns.
+	//
+	// ONE STAT AND FOUR ELEMENTS rather than four stats: only one of the four
+	// is ever on screen, because the document shows one mode at a time, so
+	// four slots would be three zeroes and a number every frame. The element
+	// is chosen by the mode that is already decided rather than by asking the
+	// state again.
+	{
+		static const struct { int mode; const char *id; } slots[] = {
+			{ HUDMODE_EMPLACED,	"hud-emplaced" },
+			{ HUDMODE_ATST,		"hud-atst" },
+			{ HUDMODE_TURRET,	"hud-turret" },
+			{ HUDMODE_VEHICLE,	"hud-vehicle" },
+		};
+
+		size_t i;
+
+		for ( i = 0; i < ARRAY_LEN( slots ); i++ ) {
+			if ( slots[i].mode != ps->stats[STAT_HUD_MODE] ) {
+				continue;
+			}
+
+			// MINUS ONE IS NOT A NUMBER TO PRINT. The game says -1 when it
+			// could not work the value out - a chair with no owner, an ATST
+			// with no activator, a maximum left at zero in the map - and the
+			// display has to say the same thing rather than show "-1", which
+			// reads as a quantity.
+			if ( ps->stats[STAT_HUD_VALUE] < 0 ) {
+				CL_RmlSetText( rml_hud, slots[i].id, "--" );
+			} else {
+				CL_RmlHudNumber( rml_hud, slots[i].id, ps->stats[STAT_HUD_VALUE] );
+			}
+		}
+	}
+
 	// WHAT WAS DRAWN, not what was available, and the difference is the whole
 	// reason the trace exists. A number the document has no element for is a
 	// number nobody saw, so it is reported as -1 exactly as cgame reported it.
@@ -5606,6 +5645,14 @@ static void CL_RmlHud( void )
 	s_hudTrace.armor	= rml_hud->GetElementById( "hud-armor" ) ? ps->stats[STAT_ARMOR] : -1;
 	s_hudTrace.ammo		= ps->stats[STAT_HUD_AMMO];
 	s_hudTrace.force	= ps->forcePowersKnown ? ps->forcePower : -1;
+	// AND value IS THE STAT ITSELF, deliberately, where the three above ask
+	// whether the document had an element. There is nothing to ask: on foot
+	// there IS no element for it and the game answers -1, so the two agree by
+	// construction. Reporting the stat means a game that leaves a stale value
+	// under a mode that has no element shows up in the line - which is the
+	// fault this field exists to catch, and it would be hidden by an element
+	// test that returned -1 for exactly that case.
+	s_hudTrace.value	= ps->stats[STAT_HUD_VALUE];
 
 	CL_RmlHudTrace();
 }
