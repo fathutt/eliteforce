@@ -64,42 +64,16 @@ typedef enum {
 #define ICON_FORCE		1
 #define ICON_INVENTORY	2
 
-#define MAX_HUD_TICS	4
-
-
-typedef struct HUDMenuItem_s
-{
-	const char		*menuName;
-	const char		*itemName;
-	int				xPos;
-	int				yPos;
-	int				width;
-	int				height;
-	vec4_t			color;
-	qhandle_t		background;
-} HUDMenuItem_t;
-extern HUDMenuItem_t healthTics[];
-extern HUDMenuItem_t armorTics[];
-extern HUDMenuItem_t ammoTics[];
-extern HUDMenuItem_t forceTics[];
-extern HUDMenuItem_t otherHUDBits[];
-
-
-typedef enum
-{
-	OHB_HEALTHAMOUNT = 0,
-	OHB_ARMORAMOUNT,
-	OHB_FORCEAMOUNT,
-	OHB_AMMOAMOUNT,
-	OHB_SABERSTYLE_STRONG,
-	OHB_SABERSTYLE_MEDIUM,
-	OHB_SABERSTYLE_FAST,
-	OHB_SCANLINE_LEFT,
-	OHB_SCANLINE_RIGHT,
-	OHB_FRAME_LEFT,
-	OHB_FRAME_RIGHT,
-	OHB_MAX
-} otherhudbits_t;
+// THE LAYOUT-FED TABLES STOOD HERE: MAX_HUD_TICS, HUDMenuItem_t, the four tic
+// arrays, otherHUDBits[] and the OHB_* enumeration that indexed it.
+//
+// This was Academy's whole approach to the foot display: forty-one questions
+// to the .menu layout, one per element, each answer stored in a row of one of
+// these tables and read back at draw time. It is the reason Academy had 57 of
+// the 77 cgi_UI_* call sites in the tree while drawing the same four numbers
+// Outcast drew with 20.
+//
+// rml/hud.rml asks nothing. A stylesheet is where an element's position lives.
 
 #define NUM_CHUNK_MODELS	4
 
@@ -240,7 +214,6 @@ typedef struct {
 	qhandle_t	bdecal_saberglowmark;
 
 	qhandle_t	messageLitOn;
-	qhandle_t	messageLitOff;
 	qhandle_t	messageObjCircle;
 
 	qhandle_t	batteryChargeShader;

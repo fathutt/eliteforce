@@ -159,7 +159,6 @@ const char *CG_InventoryIcon( int slot )
 
 
 
-void CG_DrawDataPadHUD( centity_t *cent );
 void CG_DrawDataPadObjectives(const centity_t *cent );
 void CG_DrawDataPadIconBackground(const int backgroundType);
 void CG_DrawDataPadWeaponSelect( void );
@@ -216,13 +215,12 @@ Ghoul2 Insert Start
 /*
 Ghoul2 Insert End
 */
-	case CG_DRAW_DATAPAD_HUD:
-		if (cg.snap)
-		{
-			cent = &cg_entities[cg.snap->ps.clientNum];
-			CG_DrawDataPadHUD(cent);
-		}
-		return 0;
+	// CG_DRAW_DATAPAD_HUD is retired, for the same reason and with the same
+	// evidence as Outcast's: it drew the foot display a second time inside the
+	// datapad's frame, and nothing in the client has sent it since the datapad
+	// became a document. The ordinal stays in vmachine.h - the interface is
+	// positional - and the other four datapad draws stay too, in exactly this
+	// condition, as their own piece of work.
 
 	case CG_DRAW_DATAPAD_OBJECTIVES:
 		if (cg.snap)
@@ -1372,53 +1370,11 @@ void CG_RegisterClientModels (int entityNum)
 //===================================================================================
 
 
-HUDMenuItem_t forceTics[] =
-{
-	 { "rightHUD", "force_tic1", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	 { "rightHUD", "force_tic2", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	 { "rightHUD", "force_tic3", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	 { "rightHUD", "force_tic4", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-};
+// forceTics[], ammoTics[], armorTics[], healthTics[] and otherHUDBits[] stood
+// here, with the loops below that filled them from the layout file. Every
+// reader of all five went with the six drawing functions in cg_draw.cpp; see
+// the note in cg_media.h for what the whole arrangement was.
 
-HUDMenuItem_t ammoTics[] =
-{
-	{ "rightHUD", "ammo_tic1", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	{ "rightHUD", "ammo_tic2", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	{ "rightHUD", "ammo_tic3", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	{ "rightHUD", "ammo_tic4", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-};
-
-HUDMenuItem_t armorTics[] =
-{
-	{ "leftHUD", "armor_tic1", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	{ "leftHUD", "armor_tic2", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },
-	{ "leftHUD", "armor_tic3", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },
-	{ "leftHUD", "armor_tic4", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },
-};
-
-HUDMenuItem_t healthTics[] =
-{
-	{ "leftHUD", "health_tic1", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE }, 	// Top
-	{ "leftHUD", "health_tic2", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	//
-	{ "leftHUD", "health_tic3", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	//
-	{ "leftHUD", "health_tic4", 0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// Bottom
-};
-
-
-HUDMenuItem_t otherHUDBits[] =
-{
-	{ "lefthud", "healthamount",			0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_HEALTHAMOUNT
-	{ "lefthud", "armoramount",			0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_ARMORAMOUNT
-	{ "righthud", "forceamount",			0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_FORCEAMOUNT
-	{ "righthud", "ammoamount",			0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_AMMOAMOUNT
-	{ "righthud", "saberstyle_strong",	0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_SABERSTYLE_STRONG
-	{ "righthud", "saberstyle_medium",	0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_SABERSTYLE_MEDIUM
-	{ "righthud", "saberstyle_fast",		0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_SABERSTYLE_FAST
-	{ "lefthud",	"scanline",				0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_SCANLINE_LEFT
-	{ "righthud",	"scanline",				0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_SCANLINE_RIGHT
-	{ "lefthud",	"frame",				0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_FRAME_LEFT
-	{ "righthud",	"frame",				0,  0,  0,  0, { 0.0f, 0.0f, 0.0f, 0.0f }, NULL_HANDLE },	// OHB_FRAME_RIGHT
-};
 
 /*const char *HolocronIcons[] = {
 	"gfx/mp/f_icon_lt_heal",		//FP_HEAL,
@@ -1656,7 +1612,6 @@ static void CG_RegisterGraphics( void ) {
 	cg.loadLCARSStage = 6;
 
 	cgs.media.messageLitOn = cgi_R_RegisterShaderNoMip( "gfx/hud/message_on" );
-	cgs.media.messageLitOff = cgi_R_RegisterShaderNoMip( "gfx/hud/message_off" );
 	cgs.media.messageObjCircle = cgi_R_RegisterShaderNoMip( "gfx/hud/objective_circle" );
 
 	cgs.media.DPForcePowerOverlay = cgi_R_RegisterShader( "gfx/hud/force_swirl" );
@@ -1668,65 +1623,6 @@ static void CG_RegisterGraphics( void ) {
 	cgs.media.batteryChargeShader = cgi_R_RegisterShader( "gfx/2d/battery" );
 	cgi_R_RegisterShader( "gfx/2d/droid_view" );
 	cgs.media.useableHint = cgi_R_RegisterShader("gfx/hud/useableHint");
-
-	// Load up other HUD bits
-	for (i=0;i<OHB_MAX;i++)
-	{
-		cgi_UI_GetMenuItemInfo(
-			otherHUDBits[i].menuName,
-			otherHUDBits[i].itemName,
-			&otherHUDBits[i].xPos,
-			&otherHUDBits[i].yPos,
-			&otherHUDBits[i].width,
-			&otherHUDBits[i].height,
-			otherHUDBits[i].color,
-			&otherHUDBits[i].background);
-	}
-
-	// Get all the info for each HUD piece
-	for (i=0;i<MAX_HUD_TICS;i++)
-	{
-		cgi_UI_GetMenuItemInfo(
-			healthTics[i].menuName,
-			healthTics[i].itemName,
-			&healthTics[i].xPos,
-			&healthTics[i].yPos,
-			&healthTics[i].width,
-			&healthTics[i].height,
-			healthTics[i].color,
-			&healthTics[i].background);
-
-		cgi_UI_GetMenuItemInfo(
-			armorTics[i].menuName,
-			armorTics[i].itemName,
-			&armorTics[i].xPos,
-			&armorTics[i].yPos,
-			&armorTics[i].width,
-			&armorTics[i].height,
-			armorTics[i].color,
-			&armorTics[i].background);
-
-		cgi_UI_GetMenuItemInfo(
-			forceTics[i].menuName,
-			forceTics[i].itemName,
-			&forceTics[i].xPos,
-			&forceTics[i].yPos,
-			&forceTics[i].width,
-			&forceTics[i].height,
-			forceTics[i].color,
-			&forceTics[i].background);
-
-		cgi_UI_GetMenuItemInfo(
-			ammoTics[i].menuName,
-			ammoTics[i].itemName,
-			&ammoTics[i].xPos,
-			&ammoTics[i].yPos,
-			&ammoTics[i].width,
-			&ammoTics[i].height,
-			ammoTics[i].color,
-			&ammoTics[i].background);
-
-	}
 
 
 	memset( cg_items, 0, sizeof( cg_items ) );
