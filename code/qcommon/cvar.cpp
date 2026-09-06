@@ -191,10 +191,15 @@ Cvar_CheatsOn
 Whether CVAR_CHEAT cvars can be set at all.
 
 Here rather than at every caller because the NAME is the trap: the switch is
-called helpUsObi in this engine and sv_cheats everywhere else, and a caller that
+called devMode in this engine and sv_cheats everywhere else, and a caller that
 guessed the second would read nought forever and lock a menu row that was never
 locked. That is not hypothetical - it is the defect that put this function here,
 found by somebody asking which cvars are cheats.
+
+The name has moved once already - it was helpUsObi, id's own joke, until it was
+brought into line with the other two projects - which is the second half of the
+same argument: a caller that spells the cvar out is a caller that breaks on a
+rename, and there have now been two names for one switch.
 ============
 */
 qboolean Cvar_CheatsOn( void ) {
@@ -1383,7 +1388,7 @@ void Cvar_Init (void) {
 	memset( cvar_indexes, 0, sizeof( cvar_indexes ) );
 	memset( hashTable, 0, sizeof( hashTable ) );
 
-	cvar_cheats = Cvar_Get("helpUsObi", "0", CVAR_SYSTEMINFO );
+	cvar_cheats = Cvar_Get("devMode", "0", CVAR_SYSTEMINFO );
 
 	Cmd_AddCommand( "print", Cvar_Print_f );
 	Cmd_SetCommandCompletionFunc( "print", Cvar_CompleteCvarName );

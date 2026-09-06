@@ -214,7 +214,7 @@ engine_run() {
           +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
           +set s_initsound 0 +set com_errorDialog 0 +set con_notifytime 0 \
           +set cg_hudFiles ui/df3_hud.txt +set g_char_model df3 \
-          +set helpUsObi 1 +set r_drawfog 0 +set r_ext_multisample 0 \
+          +set devMode 1 +set r_drawfog 0 +set r_ext_multisample 0 \
           +wait 20 +map df3_bad +wait 100 +viewpos +wait 5 +quit ) > "$log" 2>&1
     return $?
 } 2>/dev/null

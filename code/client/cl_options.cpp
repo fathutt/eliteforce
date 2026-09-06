@@ -169,9 +169,11 @@ static const uiOption_t ui_options[] = {
 	// DEVELOPER MODE, and it is the engine's cheat switch under the name it
 	// actually deserves.
 	//
-	// helpUsObi is what Quake III called sv_cheats and what every CVAR_CHEAT in
-	// this tree is gated on - eighty-five of them: the renderer's thirty-one
-	// debug switches, the gamecode's AI and saber dials, the console's graphs.
+	// devMode is what Quake III called sv_cheats, what this engine called
+	// helpUsObi until the three projects agreed on one name, and what every
+	// CVAR_CHEAT in this tree is gated on - eighty-five of them: the renderer's
+	// thirty-one debug switches, the gamecode's AI and saber dials, the
+	// console's graphs.
 	// A person who wants any of that has had to know the word; a person who
 	// does not want it has had no way to be sure it was off.
 	//
@@ -182,7 +184,7 @@ static const uiOption_t ui_options[] = {
 	//
 	// LAST IN THE TABLE and in a group of its own, so that a person scrolling
 	// the settings screen for a picture setting never lands on it by accident.
-	{ "helpUsObi",			"developer mode",	"0 1",			"off on",
+	{ "devMode",			"developer mode",	"0 1",			"off on",
 		"Developer",	qfalse },
 };
 

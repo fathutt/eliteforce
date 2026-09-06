@@ -334,7 +334,7 @@ void CL_SystemInfoChanged( void ) {
 	systemInfo = cl.gameState.stringData + cl.gameState.stringOffsets[ CS_SYSTEMINFO ];
 	cl.serverId = atoi( Info_ValueForKey( systemInfo, "sv_serverid" ) );
 
-	s = Info_ValueForKey( systemInfo, "helpUsObi" );
+	s = Info_ValueForKey( systemInfo, "devMode" );
 	cl_connectedToCheatServer = atoi( s );
 	if ( !cl_connectedToCheatServer )
 	{

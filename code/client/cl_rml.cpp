@@ -2396,7 +2396,7 @@ static qboolean CL_RmlActivate( const char *id )
 				// closed door - so the door is named.
 				if ( UI_OptionLocked( opt ) ) {
 					Com_Printf( S_COLOR_YELLOW "%s needs cheats: type "
-						"helpUsObi 1\n", opt->cvar );	// the switch's real name
+						"devMode 1\n", opt->cvar );	// the switch's real name
 					return qtrue;
 				}
 

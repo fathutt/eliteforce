@@ -406,7 +406,7 @@ void SV_Init (void) {
 		"written by the engine with the map that is loaded" );
 
 	// systeminfo
-	Cvar_Get ("helpUsObi", "0", CVAR_SYSTEMINFO ,
+	Cvar_Get ("devMode", "0", CVAR_SYSTEMINFO ,
 		"1 lets cheat cvars and cheat commands work at all" );
 	sv_serverid = Cvar_Get ("sv_serverid", "0", CVAR_SYSTEMINFO | CVAR_ROM,
 		"written by the engine: an id that changes every time the map does" );

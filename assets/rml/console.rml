@@ -245,7 +245,7 @@
 		     offers is code; how a row looks is style. -->
 		<div id="options"></div>
 
-		<div id="footnote">* needs vid_restart &nbsp; grey needs cheats: helpUsObi 1</div>
+		<div id="footnote">* needs vid_restart &nbsp; grey needs cheats: devMode 1</div>
 	</div>
 </body>
 </rml>

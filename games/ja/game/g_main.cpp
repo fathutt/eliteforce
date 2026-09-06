@@ -627,7 +627,7 @@ G_InitCvars
 */
 void G_InitCvars( void ) {
 	// don't override the cheat state set by the system
-	g_cheats = gi.cvar ("helpUsObi", "", 0,
+	g_cheats = gi.cvar ("devMode", "", 0,
 		"1 lets cheat cvars and cheat commands work at all" );
 	g_developer = gi.cvar ("developer", "", 0, NULL );
 

@@ -391,9 +391,9 @@ char	*Cvar_VariableString( const char *var_name );
 void	Cvar_VariableStringBuffer( const char *var_name, char *buffer, int bufsize );
 // returns an empty string if not defined
 
-// Whether CVAR_CHEAT cvars can be set. The switch is called helpUsObi here and
-// sv_cheats everywhere else, which is exactly why the name is not a caller's
-// business.
+// Whether CVAR_CHEAT cvars can be set. The switch is called devMode here and
+// sv_cheats everywhere else - and was called helpUsObi here until it was
+// renamed - which is exactly why the name is not a caller's business.
 qboolean Cvar_CheatsOn( void );
 
 int	Cvar_Flags(const char *var_name);

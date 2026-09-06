@@ -143,7 +143,7 @@ trap 'kill $XVFB 2>/dev/null; [ "${DF3_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"
   timeout -k 10 "${DF3_RETAIL_TIMEOUT:-900}" "./$( basename "$ENGINE" )" \
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home" \
       +set com_errorDialog 0 +set con_notifytime 0 +set s_initsound 0 \
-      +set com_game academy +set helpUsObi 1 \
+      +set com_game academy +set devMode 1 \
       +set com_maxfps "${DF3_RETAIL_MAXFPS:-15}" \
       +set r_mode -1 +set r_customwidth 1280 +set r_customheight 720 \
       +set cl_hudLayout 1 \

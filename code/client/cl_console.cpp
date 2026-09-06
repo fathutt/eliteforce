@@ -323,7 +323,7 @@ void Con_ToggleConsole_f (void) {
 	// controls. Hiding half of it and greying the rest was a half measure -
 	// either the tool is offered or it is not.
 	//
-	// helpUsObi is the switch, it has a row on the settings screen labelled
+	// devMode is the switch, it has a row on the settings screen labelled
 	// "developer mode", and it can also be set on the command line - so nobody
 	// is locked out by the console being the only way to reach the thing that
 	// opens the console.
@@ -333,7 +333,7 @@ void Con_ToggleConsole_f (void) {
 	// the same defect this function's older note is about.
 	if ( !Cvar_CheatsOn() && !( Key_GetCatcher() & KEYCATCH_CONSOLE ) ) {
 		Com_Printf( "the console is part of developer mode - turn it on in "
-			"Settings, or start with +set helpUsObi 1\n" );
+			"Settings, or start with +set devMode 1\n" );
 		return;
 	}
 

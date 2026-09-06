@@ -117,7 +117,7 @@ for m in "${MAPS[@]}"; do
     timeout -k 10 "$TIMEOUT" "$DIST/df3.$ARCH" \
         +set fs_basepath "$DIST" +set fs_homepath "$HOME_DIR" \
         +set fs_cdpath "$RETAIL" +set com_game academy \
-        +set com_errorDialog 0 +set con_notifytime 0 +set helpUsObi 1 \
+        +set com_errorDialog 0 +set con_notifytime 0 +set devMode 1 \
         +set com_maxfps 30 +set r_drawfog 0 \
         +wait 40 +map "$m" +wait "$INMAP_WAIT" +quit \
         > "$LOG" 2>&1

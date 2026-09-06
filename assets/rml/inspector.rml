@@ -120,7 +120,7 @@
 		     what an asset is for. -->
 		<div id="options"></div>
 
-		<div id="footnote">* needs vid_restart &nbsp; grey needs cheats: helpUsObi 1</div>
+		<div id="footnote">* needs vid_restart &nbsp; grey needs cheats: devMode 1</div>
 	</div>
 </body>
 </rml>

@@ -4390,7 +4390,7 @@ else
     # six faces were rotated or mirrored, and it took a pixel comparison against
     # the box path to see it.
     #
-    # setviewpos needs cheats, which in this engine is a cvar called helpUsObi,
+    # setviewpos needs cheats, which in this engine is a cvar called devMode,
     # and it subtracts 25 for eye height - so z is 25 to stand where the spawn is.
     # It takes a yaw and no pitch, so up and down are still not covered here;
     # tests/sky_projection_test.cpp covers all six, without a renderer.
@@ -7915,7 +7915,7 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
         # AND A CHEAT ROW, which is the half r_showtris cannot see.
         #
         # Most of the debug list is CVAR_CHEAT and UI_OptionLocked draws those
-        # locked while cheats are off; this bench runs with helpUsObi 1, so
+        # locked while cheats are off; this bench runs with devMode 1, so
         # r_nocull has to MOVE. It did not, and nothing here noticed: the lock
         # was reading a cvar called sv_cheats, which this engine does not have,
         # so every cheat row was locked forever on a machine with cheats on.
@@ -8162,12 +8162,12 @@ fi
     # which must find no document at all.
     #
     # Put back on afterwards: everything else on this bench runs with cheats.
-    echo "set helpUsObi 0"
+    echo "set devMode 0"
     echo "wait 10"
     echo "toggleconsole"
     echo "wait 20"
     echo "inspector_rect input"
-    echo "set helpUsObi 1"
+    echo "set devMode 1"
     echo "wait 10"
 } > "$RUN/base/df3_console.cfg"
 
@@ -8704,7 +8704,7 @@ ENGINE_ARGS=(
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0
       +set cg_hudFiles ui/df3_hud.txt "${CHAR_STEP[@]}"
       +set com_game "$COM_GAME"
-      +set helpUsObi 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-30}"
+      +set devMode 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-30}"
       # THE EYE IS PINNED OFF, and it is the same principle as fixedtime.
       #
       # r_autoExposure defaults to 1 in the game from 30 August (PBR-50): the
@@ -10800,7 +10800,7 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     require 'inspector: r_showtris 1 -> 0'
 
     # AND THE CHEAT ROW MOVED. r_nocull is CVAR_CHEAT and this bench runs with
-    # helpUsObi 1, so a locked row here means the lock is reading the wrong
+    # devMode 1, so a locked row here means the lock is reading the wrong
     # switch - which is exactly what it was doing, under the name sv_cheats
     # that this engine does not have.
     require 'inspector: r_nocull 0 -> 1'

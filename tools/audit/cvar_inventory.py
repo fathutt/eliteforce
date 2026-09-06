@@ -132,7 +132,7 @@ OVERRIDE = {
     "handicap":            "gameplay",
     "broadsword":          "gameplay",
     "debug_subdivision":   "gameplay",
-    "helpUsObi":           "gameplay",
+    "devMode":           "gameplay",
     "spawntarget":         "state",
     "mapname":             "state",
     "nextmap":             "state",
