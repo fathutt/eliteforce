@@ -805,7 +805,23 @@ int ICARUS_Instance::Run( int icarusID, char *buffer, long length )
 	CSequencer *sequencer = FindSequencer( icarusID );
 
 	if ( sequencer == NULL )
-		return ICARUS_INVALID;
+	{
+		// SEQ_FAILED AND NOT ICARUS_INVALID, AND THE DIFFERENCE IS THE WHOLE
+		// COMMENT. Two conventions meet in this one return and they disagree
+		// about which value means trouble:
+		//
+		//   SEQ_OK is the first enumerator, so success is ZERO, and this
+		//   game's only caller asks S_FAILED(a), which is (a != SEQ_OK).
+		//   ICARUS_INVALID is also ZERO.
+		//
+		// So returning ICARUS_INVALID for "there is no sequencer behind this
+		// number" told the caller the script had run. Not a crash and not a
+		// message - a script silently not running and the engine saying it
+		// did, which is the quietest failure this interface could produce.
+		// Found by asking what a mutation of FindSequencer would do, before
+		// writing the mutation.
+		return SEQ_FAILED;
+	}
 
 	return sequencer->Run( buffer, length );
 }
