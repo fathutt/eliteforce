@@ -7822,12 +7822,6 @@ void CQuake3GameInterface::Svcmd( void )
 	}
 }
 
-// Get the current Game flavor.
-int		CQuake3GameInterface::GetFlavor()
-{
-	return 0;
-}
-
 // Reads in a file and attaches the script directory properly.
 int		CQuake3GameInterface::LoadFile( const char *name, void **buf )
 {
@@ -9652,16 +9646,6 @@ void	CQuake3GameInterface::Use( int entID, const char *name )
 	}
 	*/
 	G_UseTargets2( ent, ent, name );
-}
-
-void	CQuake3GameInterface::Activate( int entID, const char *name )
-{
-	Q3_SetInactive( entID, qtrue );
-}
-
-void	CQuake3GameInterface::Deactivate( int entID, const char *name )
-{
-	Q3_SetInactive( entID, qfalse );
 }
 
 // Kill an entity.

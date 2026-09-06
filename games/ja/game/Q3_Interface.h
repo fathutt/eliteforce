@@ -676,7 +676,6 @@ public:
     // Overiddables.
 
 	// Get the current Game flavor.
-	int GetFlavor() OVERRIDE;
 
 	//General
 	int		LoadFile( const char *name, void **buf ) OVERRIDE;
@@ -690,8 +689,6 @@ public:
 	int		GetTag( int entID, const char *name, int lookup, vec3_t info ) OVERRIDE;
 	void	Set( int taskID, int entID, const char *type_name, const char *data ) OVERRIDE;
 	void	Use( int entID, const char *name ) OVERRIDE;
-	void	Activate( int entID, const char *name ) OVERRIDE;
-	void	Deactivate( int entID, const char *name ) OVERRIDE;
 	void	Kill( int entID, const char *name ) OVERRIDE;
 	void	Remove( int entID, const char *name ) OVERRIDE;
 	float	Random( float min, float max ) OVERRIDE;

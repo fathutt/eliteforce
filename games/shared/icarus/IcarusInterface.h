@@ -51,8 +51,6 @@ public:
 	static IIcarusInterface* GetIcarus(int flavor = 0,bool constructIfNecessary=true);		// must be implemented along with concrete class
 	static void DestroyIcarus();		// Destroy the static singleton instance.
 
-	virtual int GetFlavor() = 0;
-
 	virtual int Save() = 0;				// Save all Icarus states.
 	virtual int Load() = 0;				// Load all Icarus states.
 
@@ -99,8 +97,6 @@ public:
 		return ICARUS_GetScript( va( "%s/%s", Q3_SCRIPT_DIR, name ), (char**)buf );	//get a (hopefully) cached file
 	}
 	*/
-	virtual int		GetFlavor() = 0;
-
 	virtual int		LoadFile( const char *name, void **buf ) = 0;
 	virtual void	CenterPrint( const char *format, ... ) = 0;
 	virtual void	DebugPrint( e_DebugPrintLevel, const char *, ... ) = 0;
@@ -111,8 +107,6 @@ public:
 	virtual int		GetTag( int gameID, const char *name, int lookup, float info[3] ) = 0;
 	virtual void	Set( int taskID, int gameID, const char *type_name, const char *data ) = 0;
 	virtual void	Use( int gameID, const char *name ) = 0;
-	virtual void	Activate( int gameID, const char *name ) = 0;
-	virtual void	Deactivate( int gameID, const char *name ) = 0;
 	virtual void	Kill( int gameID, const char *name ) = 0;
 	virtual void	Remove( int gameID, const char *name )  = 0;
 	virtual float	Random( float min, float max ) = 0;

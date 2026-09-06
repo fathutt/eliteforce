@@ -527,12 +527,6 @@ int CIcarus::SaveSignals()
 	return true;
 }
 
-// Get the current Game flavor.
-int CIcarus::GetFlavor()
-{
-	return m_flavor;
-}
-
 int CIcarus::Save()
 {
 	// Allocate the temporary buffer.

@@ -90,9 +90,6 @@ public:
 	static CIcarus**		s_instances;
 
 	// mandatory overrides
-	// Get the current Game flavor.
-	int GetFlavor();
-
 	int Save();
 	int Load();
 	int Run(int icarusID, char* buffer, long length);
