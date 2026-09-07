@@ -662,6 +662,12 @@ stage_policy() {
     # September and neither change left a mark.
     python3 "$ROOT/tools/ci/check_saveformat.py" &&
 
+    # And that no reader in the bench can go blind by capturing nothing. Three
+    # checks failed that way on one day: a capture that can match the empty
+    # string, with a greedy .* in front of it, silently hands back "" and the
+    # script decides the line was absent.
+    python3 "$ROOT/tools/ci/check_capture.py" &&
+
     python3 "$ROOT/tools/ci/check_guards.py" "$ROOT" &&
 
     python3 "$ROOT/tools/ci/check_lanes.py" &&

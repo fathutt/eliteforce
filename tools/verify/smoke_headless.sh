@@ -9311,7 +9311,7 @@ that does not rebuild it changes nothing for the player"
 # there is no offset left to get wrong: the context covers the window.
 doc_box() {
     python3 - "$1" "$2" "$3" "$4" "${5:-2}" "$(
-        sed -n 's/.*RmlUi: context \([0-9]*\)x\([0-9]*\), window \([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p' \
+        sed -n 's/.*RmlUi: context \([0-9][0-9]*\)x\([0-9][0-9]*\), window \([0-9][0-9]*\)x\([0-9][0-9]*\).*/\1 \2 \3 \4/p' \
             "$RUN/run.log" | tail -1 )" <<'PYEOF'
 import sys
 
@@ -9342,7 +9342,7 @@ PYEOF
 doc_rect() {
     grep -o "inspector_rect: $1 at [0-9-]*,[0-9-]* [0-9]*x[0-9]*" "$RUN/run.log" \
         | tail -1 \
-        | sed 's/.* at \([0-9-]*\),\([0-9-]*\) \([0-9]*\)x\([0-9]*\)$/\1 \2 \3 \4/'
+        | sed 's/.* at \([0-9-][0-9-]*\),\([0-9-][0-9-]*\) \([0-9][0-9]*\)x\([0-9][0-9]*\)$/\1 \2 \3 \4/'
 }
 
 forbid() {
@@ -10640,7 +10640,7 @@ made the console look as though it had stopped taking the mouse"
     # the day the context became the shape of the window: on the bench it is 853
     # now, and every tab of a full-width console panel was reported as having
     # overshot a screen it was comfortably inside.
-    CTXW=$(sed -n 's/.*RmlUi: context \([0-9]*\)x[0-9]*,.*/\1/p' "$RUN/run.log" | tail -1)
+    CTXW=$(sed -n 's/.*RmlUi: context \([0-9][0-9]*\)x[0-9]*,.*/\1/p' "$RUN/run.log" | tail -1)
 
     if [ -z "$CTXW" ]; then
         report "the engine never said how wide its RmlUi context is, so nothing \
@@ -10655,7 +10655,7 @@ was checked about whether the settings drawer fits on the screen"
             report "a tab of the settings drawer sits at $x and is $w wide, which ends past the $CTXW the interface is laid out in - the drawer has not come all the way in"
         fi
     done <<EOF
-$(sed -n 's/.*inspector_rect: tab_[0-9]* at \([0-9]*\),[0-9]* \([0-9]*\)x[0-9]*.*/\1 \2/p' "$RUN/run.log")
+$(sed -n 's/.*inspector_rect: tab_[0-9]* at \([0-9][0-9]*\),[0-9]* \([0-9][0-9]*\)x[0-9]*.*/\1 \2/p' "$RUN/run.log")
 EOF
 
     # All four tabs answered. A drawer that lost one to a layout mistake would
@@ -11173,9 +11173,9 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
     # either way, and it holds on any screen of any shape.
     require 'pointer wanted: yes (onrow), pointer at '
 
-    aimed=$( sed -n 's/.*inspector_point: goto_settings centre \([0-9]*\),\([0-9]*\),.*/\1 \2/p' \
+    aimed=$( sed -n 's/.*inspector_point: goto_settings centre \([0-9][0-9]*\),\([0-9][0-9]*\),.*/\1 \2/p' \
         "$RUN/run.log" | head -1 )
-    landed=$( sed -n 's/.*(onrow), pointer at \([0-9]*\) \([0-9]*\).*/\1 \2/p' \
+    landed=$( sed -n 's/.*(onrow), pointer at \([0-9][0-9]*\) \([0-9][0-9]*\).*/\1 \2/p' \
         "$RUN/run.log" | head -1 )
 
     if [ -z "$aimed" ]; then
@@ -11211,7 +11211,7 @@ where it was sent"
     # The number can: the row is asked how wide it is, and it has to fill the
     # frame it is in.
     ROW=$( grep -o 'inspector_click: opt_r_shadowMap at [0-9-]*,[0-9-]* [0-9]*x[0-9]*' \
-        "$RUN/run.log" | head -1 | sed 's/.* \([0-9]*\)x[0-9]*$/\1/' )
+        "$RUN/run.log" | head -1 | sed 's/.* \([0-9][0-9]*\)x[0-9]*$/\1/' )
 
     if [ -z "$ROW" ]; then
         report "the settings screen never said where its rows are"
@@ -11488,7 +11488,7 @@ the preview is drawn from something other than the setting the row writes"
     # made - that a close CAN be held open for the whole fade - and a close
     # that destroys the document on the spot still fails it, because then every
     # number is small.
-    LEFT=$(sed -n 's/.*RmlUi: rml\/main.rml closed after \([0-9]*\) ms.*/\1/p' \
+    LEFT=$(sed -n 's/.*RmlUi: rml\/main.rml closed after \([0-9][0-9]*\) ms.*/\1/p' \
         "$RUN/run.log" | sort -n | tail -1)
 
     if [ -z "$LEFT" ]; then
@@ -11675,9 +11675,9 @@ looks like a control that has broken"
     # The settled one has to be exactly 1. A fade that ended early, or an
     # animation with the wrong fill, leaves a screen permanently dimmer than it
     # should be, and nothing else here would notice.
-    FADE_MID=$(sed -n 's/.*inspector_style: body opacity is \([0-9.]*\).*/\1/p' \
+    FADE_MID=$(sed -n 's/.*inspector_style: body opacity is \([0-9.][0-9.]*\).*/\1/p' \
         "$RUN/run.log" | head -1)
-    FADE_END=$(sed -n 's/.*inspector_style: body opacity is \([0-9.]*\).*/\1/p' \
+    FADE_END=$(sed -n 's/.*inspector_style: body opacity is \([0-9.][0-9.]*\).*/\1/p' \
         "$RUN/run.log" | sed -n '2p')
 
     if [ -z "$FADE_MID" ] || [ -z "$FADE_END" ]; then
@@ -12385,10 +12385,10 @@ $TURN_MOVED of 5 frames - the turn animation is not reaching the hips bone"
     for shot in 1 2 3 4 5; do
         MODE0_X=$( python3 "$HERE/tga_colour_where.py" \
             "$TURN_DIR/df3_turn_0_$shot.tga" "$TURN_GREEN" 2>/dev/null \
-            | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
+            | sed -n 's/.*centre \([0-9.][0-9.]*\),.*/\1/p' )
         MODE1_X=$( python3 "$HERE/tga_colour_where.py" \
             "$TURN_DIR/df3_turn_1_$shot.tga" "$TURN_GREEN" 2>/dev/null \
-            | sed -n 's/.*centre \([0-9.]*\),.*/\1/p' )
+            | sed -n 's/.*centre \([0-9.][0-9.]*\),.*/\1/p' )
 
         [ -z "$MODE0_X" ] && continue
         [ -z "$MODE1_X" ] && continue
@@ -12590,10 +12590,10 @@ if [ "${DF3_SMOKE_BACKDROP:-0}" = "1" ]; then
         # path answer "what colour is this direction" the same way.
         bd_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/df3_bd_a.tga" \
             --box 0.3,0.15,0.7,0.5 \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p')
         sky_seen=$(python3 "$HERE/tga_dominant.py" "$SHOT_DIR/df3_sky.tga" \
             --box 0.3,0.2,0.7,0.8 \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p')
 
         if [ -z "$bd_seen" ]; then
             report "the backdrop wall has no dominant colour at all - nothing was drawn on it"
@@ -12846,7 +12846,7 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     # different lines because they are two different events, and the second is
     # the one that must exist: it is printed only by R_ReTessellateWorld, so a
     # build that went back to needing a map reload has no second line at all.
-    PATCH_COARSE=$(sed -n 's/.*world patches: [1-9][0-9]* surface(s), \([0-9]*\) vertex(es).*/\1/p' \
+    PATCH_COARSE=$(sed -n 's/.*world patches: [1-9][0-9]* surface(s), \([0-9][0-9]*\) vertex(es).*/\1/p' \
         "$RUN/run.log" | head -1)
     # THE RETESSELLATION AT r_subdivisions 1, named by the value in the line
     # rather than by its position among the lines.
@@ -12855,7 +12855,7 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     # retessellation and another line, so "the last one" is the restore. Taken
     # that way the lane read 18 vertices - which is what 4 produces - and would
     # have gone on doing so however the setting behaved at 1.
-    PATCH_FINE=$(sed -n 's/.*retessellated [0-9]* surface(s), [0-9]* vertex(es) -> \([0-9]*\) at r_subdivisions 1$/\1/p' \
+    PATCH_FINE=$(sed -n 's/.*retessellated [0-9]* surface(s), [0-9]* vertex(es) -> \([0-9][0-9]*\) at r_subdivisions 1$/\1/p' \
         "$RUN/run.log" | head -1)
 
     if [ -z "$PATCH_COARSE" ]; then
@@ -12897,11 +12897,22 @@ fi
 # the map's name is in the pattern. df3_room2 is loaded afterwards and prints a
 # line of its own with a nought in it.
 if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
-    # Not anchored at the start of the line: the same message is printed with a
-    # colour escape in front of it when stitching hit the ceiling, and a pattern
-    # that only matched the plain form would report "no count at all" for the
-    # one case that most needs reading.
-    STITCHED=$(sed -n 's/.*df3_patchstitch: \([0-9]*\) LoD crack(s) stitched.*/\1/p' \
+    # THE PATTERN HAS TO SURVIVE THE MESSAGE GROWING, and it did not.
+    #
+    # It was anchored on the map name being followed straight away by the count,
+    # which was true of the first version of that line and stopped being true
+    # the moment the grid shapes were added to it - so the lane reported "no
+    # count at all" about a run that had printed a perfectly good one. Two other
+    # patterns written the same day had the same second fault as well: [0-9]*
+    # matches ZERO digits, so a greedy .* in front of it walks past the number
+    # and captures nothing at all. Both halves are fixed here - the number is
+    # anchored on the words that FOLLOW it, and it has to have a digit in it.
+    #
+    # Not anchored at the start of the line either: the same message is printed
+    # with a colour escape in front of it when stitching hit the ceiling, and a
+    # pattern that only matched the plain form would go blind on the one case
+    # that most needs reading.
+    STITCHED=$(sed -n 's/.*df3_patchstitch: .* \([0-9][0-9]*\) LoD crack(s) stitched.*/\1/p' \
         "$RUN/run.log" | head -1)
 
     if [ -z "$STITCHED" ]; then
@@ -13389,9 +13400,9 @@ any other number means the iteration count came out of the wrong member"
         # and not the prop, and it has to be the same colour in both. A dropped
         # server, a failed load, a black frame - none of them keep it.
         RM_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$RM_BEFORE" \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
         RM_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$RM_AFTER" \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
         echo "remove: room rgb($RM_ROOM_BEFORE) before, rgb($RM_ROOM_AFTER) after"
 
         if [ "$RM_CYAN_BEFORE" -lt 5000 ]; then
@@ -13423,9 +13434,9 @@ and the game did nothing with it; if it is missing, the script never ran it"
         # lane above: an empty frame and a frame that is not the map look
         # identical to a colour count.
         KL_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$KL_BEFORE" \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
         KL_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$KL_AFTER" \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
         echo "kill: room rgb($KL_ROOM_BEFORE) before, rgb($KL_ROOM_AFTER) after"
 
         if [ "$KL_CYAN_BEFORE" -lt 5000 ]; then
@@ -13836,9 +13847,9 @@ everything means g_ICARUSDebug is off and this is measuring nothing"
         # one also cleared move() and play(), which ask for the prop to be
         # somewhere rather than nowhere and cannot be fooled the same way.
         USE_ROOM_BEFORE=$( python3 "$HERE/tga_dominant.py" "$USE_BEFORE" \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
         USE_ROOM_AFTER=$( python3 "$HERE/tga_dominant.py" "$USE_AFTER" \
-            | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p' )
+            | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p' )
         echo "use: room rgb($USE_ROOM_BEFORE) before, rgb($USE_ROOM_AFTER) after"
 
         if [ "$USE_CYAN_BEFORE" -lt 5000 ]; then
@@ -15144,7 +15155,7 @@ if [ "${DF3_SMOKE_WEATHER:-0}" = "1" ]; then
             report "r_we rain did not leave a cloud behind - r_we stats never reported one. Either the command did not reach the renderer or the cloud vector was full"
         fi
 
-        drawn=$( sed -n 's/.*alive, \([0-9]*\) drawn on the last frame.*/\1/p'                  "$RUN/run.log" | head -1 )
+        drawn=$( sed -n 's/.*alive, \([0-9][0-9]*\) drawn on the last frame.*/\1/p'                  "$RUN/run.log" | head -1 )
         if [ -z "$drawn" ] || [ "$drawn" -lt 1 ]; then
             report "the rain cloud exists but drew ${drawn:-no} particle(s). Particles are only placed where the outside cache says outside, so a fixture the cache calls indoors gives exactly this - and so does a spawn box that never intersects the camera"
         fi
@@ -15296,7 +15307,7 @@ if [ "${DF3_SMOKE_SHADOWMAP:-0}" = "1" ]; then
     #
     # The count is asked for rather than the line, because zero casters is
     # exactly what the defect produced and the line was there for it.
-    CASTERS=$( sed -n 's/.*shadow lists: \([0-9]*\) caster(s).*/\1/p' \
+    CASTERS=$( sed -n 's/.*shadow lists: \([0-9][0-9]*\) caster(s).*/\1/p' \
         "$RUN/run.log" | head -1 )
 
     if [ -z "$CASTERS" ]; then
@@ -15946,7 +15957,7 @@ if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then
     # WEAPONS AND ITEMS, not objectives: this fixture has no campaign, so it has
     # no objectives at all and never will. What "give all" hands out is weapons
     # and inventory, and those are what can be counted here.
-    DP=$(sed -n 's/.*RmlUi: datapad \([a-z]*\), \([0-9]*\) objective(s), \([0-9]*\) weapon(s), \([0-9]*\) power(s), \([0-9]*\) item(s).*/\3 \5/p' \
+    DP=$(sed -n 's/.*RmlUi: datapad \([a-z][a-z]*\), \([0-9][0-9]*\) objective(s), \([0-9][0-9]*\) weapon(s), \([0-9][0-9]*\) power(s), \([0-9][0-9]*\) item(s).*/\3 \5/p' \
         "$RUN/run.log" | tail -1)
 
     if [ -z "$DP" ]; then
@@ -16048,14 +16059,14 @@ if [ "${DF3_SMOKE_UILOC:-0}" = "1" ]; then
     # All four rows are TOGGLES, including the untouched one, because a switch
     # is taller than a line of text - so a stepper compared against a toggle
     # measures the control rather than the label.
-    plain=$(sed -n 's/.*inspector_rect: opt_r_bloom at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
+    plain=$(sed -n 's/.*inspector_rect: opt_r_bloom at [0-9-]*,[0-9-]* [0-9]*x\([0-9][0-9]*\).*/\1/p' "$RUN/run.log" | tail -1)
 
     fits=0
     missing=0
 
     for pair in "16 opt_r_shadowMap" "19 opt_r_autoExposure" "22 opt_r_softParticles"; do
         set -- $pair
-        got=$(sed -n "s/.*inspector_rect: $2 at [0-9-]*,[0-9-]* [0-9]*x\([0-9]*\).*/\1/p" "$RUN/run.log" | tail -1)
+        got=$(sed -n "s/.*inspector_rect: $2 at [0-9-]*,[0-9-]* [0-9]*x\([0-9][0-9]*\).*/\1/p" "$RUN/run.log" | tail -1)
 
         if [ -z "$got" ]; then
             missing=1
@@ -16719,7 +16730,7 @@ if [ "${DF3_SMOKE_MAPENT:-0}" = "1" ]; then
 
         count() {
             python3 "$HERE/tga_has_colour.py" "$1" "$CYAN:1" 2>/dev/null \
-                | sed -n 's/.*x\([0-9]*\)$/\1/p'
+                | sed -n 's/.*x\([0-9][0-9]*\)$/\1/p'
         }
         a="$(count "$early")"
         b="$(count "$late")"
@@ -17263,7 +17274,7 @@ if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screens
         [ -f "$shot" ] || continue
         sky_faces="$sky_faces
 $(python3 "$HERE/tga_dominant.py" "$shot" --box 0.3,0.2,0.7,0.8 \
-    | sed -n 's/.*dominant rgb(\([0-9, ]*\)).*/\1/p')"
+    | sed -n 's/.*dominant rgb(\([0-9, ][0-9, ]*\)).*/\1/p')"
     done
     sky_distinct=$(printf '%s\n' "$sky_faces" | sed '/^$/d' | sort -u | wc -l)
     sky_total=$(printf '%s\n' "$sky_faces" | sed '/^$/d' | wc -l)
@@ -18008,7 +18019,7 @@ fi
 # the four numbers, which is how the number stops being a guess. That is the
 # same way the two-patch lane taught its own fixture what it was doing wrong.
 if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
-    ZONES=$(sed -n 's/.*The zone is using \([0-9]*\) bytes.*/\1/p' "$RUN/run.log")
+    ZONES=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' "$RUN/run.log")
     ZONE_COUNT=$(printf '%s\n' "$ZONES" | grep -c '[0-9]' || true)
 
     if [ "$ZONE_COUNT" -lt 4 ]; then
