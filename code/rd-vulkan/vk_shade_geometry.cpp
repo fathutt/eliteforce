@@ -2596,28 +2596,34 @@ static void vk_compute_tex_mods( const textureBundle_t *bundle, float *outMatrix
 	}
 }
 
-#ifdef USE_VBO_GHOUL2
-#if 0 // skip ghoul2 vbo glsl in_colors for now
-static void vk_set_attr_color( color4ub_t *dest, const qboolean skip ){
-	uint32_t i;
-	int numVerts;
-
-	numVerts = ( tess.vbo_world_index && tess.surfType == SF_MDX ) ? 
-		tess.mesh_ptr->numVertexes : tess.numVertexes;
-
-	if ( skip ) {
-		Com_Memset( dest, 0, numVerts * sizeof(color4ub_t) );
-		return;
-	}
-
-	for ( i = 0; i < numVerts; i++ ) {
-		dest[i][0] = tess.vertexColors[i][0];
-		dest[i][1] = tess.vertexColors[i][1];
-		dest[i][2] = tess.vertexColors[i][2];
-		dest[i][3] = tess.vertexColors[i][3];
-	}
-}
-#endif
+// vk_set_attr_color used to sit here under "#if 0 // skip ghoul2 vbo glsl
+// in_colors for now", copying tess.vertexColors into a vertex attribute for the
+// Ghoul2 VBO path. It is gone, and it is not a thing to come back to: there is
+// nothing to copy. Neither the Ghoul2 mesh nor MD3 carries a colour per vertex,
+// which is exactly why gen_vert.tmpl declares no in_color0 under USE_VBO_MODEL
+// and why CalcColor has to supply the missing factor itself. See RG-14 and the
+// comment in shaders/glsl/common/color.glsl.
+//
+// AND IT TOOK THE #endif OF THE GUARD ABOVE IT WITH IT. The dead block opened
+// with
+//
+//     #ifdef USE_VBO_GHOUL2
+//     #if 0 // skip ghoul2 vbo glsl in_colors for now
+//
+// and the #endif twenty lines later closed the INNER one, so the #ifdef ran on
+// to line 2911 and swallowed the three functions below - vk_compute_tex_coords,
+// vk_compute_colors and vk_compute_deform. Their callers are not guarded at
+// all: vk_bind_pipeline_shader calls all three behind a run-time
+// "if ( tess.vbo_model )". So USE_VBO, which reads like a switch and turns
+// USE_VBO_GHOUL2 off with it, cannot be turned off - the build loses the
+// definitions and keeps the calls.
+//
+// The guard is removed rather than moved, because it was wrong in intent as
+// well as in extent: this block is the uniform-driven shading path for EVERY
+// VBO model, and USE_VBO_MDV would reach it with USE_VBO_GHOUL2 off. Whether
+// this tree can build without USE_VBO at all is a separate question and has a
+// backlog row of its own; what is fixed here is that the answer no longer
+// depends on a stray #endif.
 
 static void vk_compute_tex_coords( const textureBundle_t *bundle, vktcMod_t *tcMod, vktcGen_t *tcGen ) {
 	vk_compute_tex_mods( bundle, tcMod->matrix, tcMod->offTurb ); 
@@ -2908,7 +2914,6 @@ static void vk_compute_disintegration( int *forceRGBGen )
 	info->threshold = ( backEnd.refdef.time - backEnd.currentEntity->e.endTime ) * 0.045f;
 	info->threshold *= info->threshold;
 }
-#endif
 
 #ifdef USE_PMLIGHT
 void vk_lighting_pass( void )

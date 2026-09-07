@@ -1,0 +1,24 @@
+# Functions defined inside a #ifdef and called outside it.
+# See check_guards.py. THIS LIST MAY SHRINK AND MAY NEVER
+# GROW: every line is a preprocessor symbol that cannot be
+# turned off without breaking the build.
+#
+# file  function  guard-of-the-definition  guard-of-a-caller
+code/qcommon/cm_load.cpp SetPlaneSignbits BSPC -
+code/qcommon/z_memman_pc.cpp S_Malloc DEBUG_ZONE_ALLOCS -
+code/qcommon/z_memman_pc.cpp Z_Label DEBUG_ZONE_ALLOCS -
+code/qcommon/z_memman_pc.cpp Z_Malloc DEBUG_ZONE_ALLOCS -
+code/rd-vulkan/vk_shade_geometry.cpp vk_update_pbr_descriptor USE_VK_PBR -
+code/rd-vulkan/vk_shade_geometry.cpp vk_update_pbr_descriptor_raw USE_VK_PBR -
+code/rd-vulkan/vk_shade_geometry.cpp vk_vbo_bind_geometry_surface_sprites USE_VBO_SS USE_VBO
+code/rd-vulkan/vk_vbo.cpp R_CreateDynamicIBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
+code/rd-vulkan/vk_vbo.cpp R_CreateDynamicVBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
+code/rd-vulkan/vk_vbo.cpp R_CreateIBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
+code/rd-vulkan/vk_vbo.cpp R_CreateVBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
+code/rd-vulkan/vk_vbo.cpp R_UpdateDynamicBuffer USE_VBO,USE_VBO_GHOUL2 USE_VBO
+games/ja/game/AI_BobaFett.cpp Boba_Printf FINAL_BUILD -
+games/ja/game/SpeederNPC.cpp PM_AnimLength QAGAME -
+games/ja/game/bg_vehicleLoad.cpp G_ModelIndex QAGAME -
+games/ja/game/bg_vehicleLoad.cpp G_SoundIndex QAGAME -
+games/ja/game/bg_vehicleLoad.cpp trap_R_RegisterShader QAGAME WE_ARE_IN_THE_UI
+games/ja/game/bg_vehicleLoad.cpp trap_R_RegisterShaderNoMip QAGAME WE_ARE_IN_THE_UI

@@ -101,6 +101,13 @@ jobs:
       - name: A save is a promise about a set of cvar names
         run: python3 tools/ci/check_savegame_cvars.py
 
+      # A dead "#if 0" swallowed the #endif of the #ifdef above it and pulled
+      # four functions of the model shading path inside a switch their callers
+      # are not under. Nothing showed: the symbol is defined unconditionally.
+      # What it cost is that the symbol can no longer be turned off.
+      - name: A function defined inside a #ifdef is called inside it
+        run: python3 tools/ci/check_guards.py .
+
       - name: Every local lane runs in CI too
         run: python3 tools/ci/check_lanes.py
 

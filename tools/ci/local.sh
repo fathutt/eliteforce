@@ -641,6 +641,14 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_diagnostics.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_cvar_strings.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_savegame_cvars.py" &&
+    # And that a function defined inside a #ifdef is not called outside it -
+    # RG-14 found four of those in one #ifdef that a dead "#if 0" had stolen
+    # the #endif from. Nothing showed, because the symbol is defined
+    # unconditionally; what it cost was the switch, since USE_VBO turns
+    # USE_VBO_GHOUL2 off with it and the build then loses definitions it keeps
+    # the calls to. Baselined, because eighteen of these were already here.
+    python3 "$ROOT/tools/ci/check_guards.py" "$ROOT" &&
+
     python3 "$ROOT/tools/ci/check_lanes.py" &&
     python3 "$ROOT/tools/ci/check_shell_dead_continuation.py" &&
 
