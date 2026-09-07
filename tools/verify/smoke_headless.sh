@@ -18169,8 +18169,16 @@ if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
         python3 "$HERE/zone_bounds.py" --check > /dev/null \
             || report "the zone bounds no longer do what their own recorded cases say they do, so nothing this lane concludes about the zone is worth acting on"
 
-        ZOUT=$(python3 "$HERE/zone_bounds.py" "$Z_BEFORE" "$Z_ONE" "$Z_TWO" "$Z_THREE")
-        ZRC=$?
+        # ZRC=0 FIRST, AND THE || IS NOT DECORATION - line 42 of this file is
+        # set -euo pipefail, so a command substitution that exits non-zero
+        # KILLS THE WHOLE BENCH. Which is what it did: zone_bounds.py exits 1
+        # when a bound is exceeded, gate c26 and gate c31 both ran mutation U,
+        # both times the tool saw the megabyte and exited 1, and both times the
+        # script died on this line before the message could become a report.
+        # The lane went red - the right colour, for a reason nobody could read,
+        # with every check after this point silently skipped.
+        ZRC=0
+        ZOUT=$(python3 "$HERE/zone_bounds.py" "$Z_BEFORE" "$Z_ONE" "$Z_TWO" "$Z_THREE") || ZRC=$?
         printf '%s\n' "$ZOUT" | grep -v '^REPORT: ' || true
         if [ "$ZRC" != "0" ]; then
             while IFS= read -r ZMSG; do
