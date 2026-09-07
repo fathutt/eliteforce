@@ -81,7 +81,7 @@ Delete
 -------------------------
 */
 
-void CSequence::Delete( CIcarus* icarus )
+void CSequence::Delete()
 {
 	block_l::iterator	bi;
 	sequence_l::iterator si;
@@ -111,7 +111,7 @@ void CSequence::Delete( CIcarus* icarus )
 	//Clear all held commands
 	for ( bi = m_commands.begin(); bi != m_commands.end(); ++bi )
 	{
-		(*bi)->Free(icarus);
+		(*bi)->Free();
 		delete (*bi);	//Free() handled internally -- not any more!!
 	}
 
@@ -452,8 +452,9 @@ int CSequence::SaveCommand( CBlock *block )
 	return true;
 }
 
-int CSequence::LoadCommand( CBlock *block, CIcarus *icarus )
+int CSequence::LoadCommand( CBlock *block)
 {
+	CIcarus *icarus = (CIcarus *)IIcarusInterface::GetIcarus();
 	IGameInterface* game = IGameInterface::GetGame();
 	int				bID, bSize;
 	void			*bData;
@@ -502,42 +503,42 @@ int CSequence::LoadCommand( CBlock *block, CIcarus *icarus )
 			{
 				assert(0);
 				int data = *(int *) bData;
-				block->Write( CIcarus::TK_FLOAT, (float) data, icarus );
+				block->Write( CIcarus::TK_FLOAT, (float) data);
 			}
 			break;
 
 		case CIcarus::TK_FLOAT:
-			block->Write( CIcarus::TK_FLOAT, *(float *) bData, icarus );
+			block->Write( CIcarus::TK_FLOAT, *(float *) bData);
 			break;
 
 		case CIcarus::TK_STRING:
 		case CIcarus::TK_IDENTIFIER:
 		case CIcarus::TK_CHAR:
-			block->Write( CIcarus::TK_STRING, (char *) bData, icarus );
+			block->Write( CIcarus::TK_STRING, (char *) bData);
 			break;
 
 		case CIcarus::TK_VECTOR:
 		case CIcarus::TK_VECTOR_START:
-			block->Write( CIcarus::TK_VECTOR, *(vec3_t *) bData, icarus );
+			block->Write( CIcarus::TK_VECTOR, *(vec3_t *) bData);
 			break;
 
 		case CIcarus::ID_TAG:
-			block->Write( CIcarus::ID_TAG, (float) CIcarus::ID_TAG, icarus );
+			block->Write( CIcarus::ID_TAG, (float) CIcarus::ID_TAG);
 			break;
 
 		case CIcarus::ID_GET:
-			block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET, icarus );
+			block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET);
 			break;
 
 		case CIcarus::ID_RANDOM:
-			block->Write( CIcarus::ID_RANDOM, *(float *) bData, icarus );//(float) ID_RANDOM );
+			block->Write( CIcarus::ID_RANDOM, *(float *) bData);//(float) ID_RANDOM );
 			break;
 
 		case CIcarus::TK_EQUALS:
 		case CIcarus::TK_GREATER_THAN:
 		case CIcarus::TK_LESS_THAN:
 		case CIcarus::TK_NOT:
-			block->Write( bID, 0, icarus );
+			block->Write( bID, 0);
 			break;
 
 		default:
@@ -626,8 +627,9 @@ Load
 -------------------------
 */
 
-int CSequence::Load( CIcarus* icarus )
+int CSequence::Load()
 {
+	CIcarus *icarus = (CIcarus *)IIcarusInterface::GetIcarus();
 	CSequence		*sequence;
 	CBlock			*block;
 	int				id;
@@ -688,7 +690,7 @@ int CSequence::Load( CIcarus* icarus )
 	for ( int i = 0; i < numCommands; i++ )
 	{
 		block = new CBlock;
-		LoadCommand( block, icarus );
+		LoadCommand( block);
 
 		//Save the block
 		//STL_INSERT( m_commands, block );

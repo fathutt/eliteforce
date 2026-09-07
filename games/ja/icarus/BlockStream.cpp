@@ -92,17 +92,17 @@ SetData overloads
 -------------------------
 */
 
-void CBlockMember::SetData( const char *data , CIcarus* icarus)
+void CBlockMember::SetData( const char *data )
 {
-	WriteDataPointer( data, strlen(data)+1, icarus );
+	WriteDataPointer( data, strlen(data)+1);
 }
 
-void CBlockMember::SetData( vec3_t data , CIcarus* icarus)
+void CBlockMember::SetData( vec3_t data )
 {
-	WriteDataPointer( data, 3 , icarus);
+	WriteDataPointer( data, 3 );
 }
 
-void CBlockMember::SetData( void *data, int size, CIcarus* icarus)
+void CBlockMember::SetData( void *data, int size)
 {
 	IGameInterface* game = IGameInterface::GetGame();
 	if ( m_data )
@@ -162,7 +162,7 @@ static float stream_float( const char *at )
 	return value;
 }
 
-int CBlockMember::ReadMember( char **stream, long *streamPos, CIcarus* icarus )
+int CBlockMember::ReadMember( char **stream, long *streamPos)
 {
 	IGameInterface* game = IGameInterface::GetGame();
 	m_id = LittleLong( stream_int( *stream + *streamPos ) );
@@ -214,14 +214,14 @@ Duplicate
 -------------------------
 */
 
-CBlockMember *CBlockMember::Duplicate( CIcarus* icarus )
+CBlockMember *CBlockMember::Duplicate()
 {
 	CBlockMember	*newblock = new CBlockMember;
 
 	if ( newblock == NULL )
 		return NULL;
 
-	newblock->SetData( m_data, m_size, icarus );
+	newblock->SetData( m_data, m_size);
 	newblock->SetSize( m_size );
 	newblock->SetID( m_id );
 
@@ -272,7 +272,7 @@ Free
 -------------------------
 */
 
-int CBlock::Free( CIcarus* icarus )
+int CBlock::Free()
 {
 	IGameInterface* game = IGameInterface::GetGame();
 	int	numMembers = GetNumMembers();
@@ -301,13 +301,13 @@ Write
 -------------------------
 */
 
-int CBlock::Write( int member_id, const char *member_data, CIcarus* icarus )
+int CBlock::Write( int member_id, const char *member_data)
 {
 	CBlockMember *bMember = new CBlockMember;
 
 	bMember->SetID( member_id );
 
-	bMember->SetData( member_data, icarus );
+	bMember->SetData( member_data);
 	bMember->SetSize( strlen(member_data) + 1 );
 
 	AddMember( bMember );
@@ -315,14 +315,14 @@ int CBlock::Write( int member_id, const char *member_data, CIcarus* icarus )
 	return true;
 }
 
-int CBlock::Write( int member_id, vec3_t member_data, CIcarus* icarus )
+int CBlock::Write( int member_id, vec3_t member_data)
 {
 	CBlockMember *bMember;
 
 	bMember = new CBlockMember;
 
 	bMember->SetID( member_id );
-	bMember->SetData( member_data, icarus );
+	bMember->SetData( member_data);
 	bMember->SetSize( sizeof(vec3_t) );
 
 	AddMember( bMember );
@@ -330,12 +330,12 @@ int CBlock::Write( int member_id, vec3_t member_data, CIcarus* icarus )
 	return true;
 }
 
-int CBlock::Write( int member_id, float member_data, CIcarus* icarus )
+int CBlock::Write( int member_id, float member_data)
 {
 	CBlockMember *bMember = new CBlockMember;
 
 	bMember->SetID( member_id );
-	bMember->WriteData( member_data, icarus );
+	bMember->WriteData( member_data);
 	bMember->SetSize( sizeof(member_data) );
 
 	AddMember( bMember );
@@ -343,12 +343,12 @@ int CBlock::Write( int member_id, float member_data, CIcarus* icarus )
 	return true;
 }
 
-int CBlock::Write( int member_id, int member_data, CIcarus* icarus )
+int CBlock::Write( int member_id, int member_data)
 {
 	CBlockMember *bMember = new CBlockMember;
 
 	bMember->SetID( member_id );
-	bMember->WriteData( member_data , icarus);
+	bMember->WriteData( member_data );
 	bMember->SetSize( sizeof(member_data) );
 
 	AddMember( bMember );
@@ -357,7 +357,7 @@ int CBlock::Write( int member_id, int member_data, CIcarus* icarus )
 }
 
 
-int CBlock::Write( CBlockMember *bMember, CIcarus* )
+int CBlock::Write( CBlockMember *bMember)
 {
 // findme: this is wrong:	bMember->SetSize( sizeof(bMember->GetData()) );
 
@@ -416,7 +416,7 @@ Duplicate
 -------------------------
 */
 
-CBlock *CBlock::Duplicate( CIcarus* icarus )
+CBlock *CBlock::Duplicate()
 {
 	blockMember_v::iterator	mi;
 	CBlock					*newblock;
@@ -431,7 +431,7 @@ CBlock *CBlock::Duplicate( CIcarus* icarus )
 	//Duplicate entire block and return the cc
 	for ( mi = m_members.begin(); mi != m_members.end(); ++mi )
 	{
-		newblock->AddMember( (*mi)->Duplicate(icarus) );
+		newblock->AddMember( (*mi)->Duplicate() );
 	}
 
 	return newblock;
@@ -521,7 +521,7 @@ WriteBlock
 -------------------------
 */
 
-int CBlockStream::WriteBlock( CBlock *block, CIcarus* icarus )
+int CBlockStream::WriteBlock( CBlock *block)
 {
 	CBlockMember	*bMember;
 	int				id = block->GetBlockID();
@@ -538,7 +538,7 @@ int CBlockStream::WriteBlock( CBlock *block, CIcarus* icarus )
 		bMember->WriteMember( m_fileHandle );
 	}
 
-	block->Free(icarus);
+	block->Free();
 
 	return true;
 }
@@ -563,7 +563,7 @@ ReadBlock
 -------------------------
 */
 
-int CBlockStream::ReadBlock( CBlock *get, CIcarus* icarus )
+int CBlockStream::ReadBlock( CBlock *get)
 {
 	CBlockMember	*bMember;
 	int				b_id, numMembers;
@@ -590,7 +590,7 @@ int CBlockStream::ReadBlock( CBlock *get, CIcarus* icarus )
 	while ( numMembers-- > 0)
 	{
 		bMember = new CBlockMember;
-		bMember->ReadMember( &m_stream, &m_streamPos, icarus );
+		bMember->ReadMember( &m_stream, &m_streamPos);
 		get->AddMember( bMember );
 	}
 

@@ -76,10 +76,10 @@ public:
 
 	int Init( int ownerID, CTaskManager *taskManager);
 	static CSequencer *Create ( void );
-	void Free( CIcarus* icarus );
+	void Free();
 
-	int Run( char *buffer, long size, CIcarus* icarus);
-	int Callback( CTaskManager *taskManager, CBlock *block, int returnCode, CIcarus* icarus );
+	int Run( char *buffer, long size);
+	int Callback( CTaskManager *taskManager, CBlock *block, int returnCode);
 
 	void SetOwnerID( int owner )	{	m_ownerID = owner;}
 
@@ -90,7 +90,7 @@ public:
 	void SetTaskManager( CTaskManager *tm)	{	if ( tm )	m_taskManager = tm;	}
 
 	int Save();
-	int Load( CIcarus* icarus, IGameInterface* game );
+	int Load( void );
 
 	// Overloaded new operator.
 	inline void *operator new( size_t size )
@@ -105,53 +105,53 @@ public:
 	}
 
 // moved to public on 2/12/2 to allow calling during shutdown
-	int Recall( CIcarus* icarus );
+	int Recall();
 protected:
 
-	int EvaluateConditional( CBlock *block, CIcarus* icarus );
+	int EvaluateConditional( CBlock *block);
 
-	int Route( CSequence *sequence, bstream_t *bstream , CIcarus* icarus);
-	int Flush( CSequence *owner, CIcarus* icarus );
+	int Route( CSequence *sequence, bstream_t *bstream );
+	int Flush( CSequence *owner);
 	void Interrupt( void );
 
 	bstream_t *AddStream( void );
 	void DeleteStream( bstream_t *bstream );
 
-	int AddAffect( bstream_t *bstream, int retain, int *id, CIcarus* icarus );
+	int AddAffect( bstream_t *bstream, int retain, int *id);
 
-	CSequence *AddSequence( CIcarus* icarus );
-	CSequence *AddSequence( CSequence *parent, CSequence *returnSeq, int flags, CIcarus* icarus );
+	CSequence *AddSequence();
+	CSequence *AddSequence( CSequence *parent, CSequence *returnSeq, int flags);
 
 	CSequence *GetSequence( int id );
 
 	//NOTENOTE: This only removes references to the sequence, IT DOES NOT FREE THE ALLOCATED MEMORY!
-	int RemoveSequence( CSequence *sequence, CIcarus* icarus);
-	int DestroySequence( CSequence *sequence, CIcarus* icarus);
+	int RemoveSequence( CSequence *sequence);
+	int DestroySequence( CSequence *sequence);
 
 	int PushCommand( CBlock *command, int flag );
 	CBlock *PopCommand( int flag );
 
 	inline CSequence *ReturnSequence( CSequence *sequence );
 
-	void CheckRun( CBlock ** , CIcarus* icarus);
-	void CheckLoop( CBlock ** , CIcarus* icarus);
-	void CheckAffect( CBlock ** , CIcarus* icarus);
-	void CheckIf( CBlock ** , CIcarus* icarus);
-	void CheckDo( CBlock ** , CIcarus* icarus);
-	void CheckFlush( CBlock ** , CIcarus* icarus);
+	void CheckRun( CBlock ** );
+	void CheckLoop( CBlock ** );
+	void CheckAffect( CBlock ** );
+	void CheckIf( CBlock ** );
+	void CheckDo( CBlock ** );
+	void CheckFlush( CBlock ** );
 
-	void Prep( CBlock ** , CIcarus* icarus);
+	void Prep( CBlock ** );
 
-	int Prime( CTaskManager *taskManager, CBlock *command,  CIcarus* icarus);
+	int Prime( CTaskManager *taskManager, CBlock *command);
 
-	int ParseRun( CBlock *block , CIcarus* icarus);
-	int ParseLoop( CBlock *block, bstream_t *bstream , CIcarus* icarus);
-	int ParseAffect( CBlock *block, bstream_t *bstream, CIcarus* icarus );
-	int ParseIf( CBlock *block, bstream_t *bstream, CIcarus* icarus );
-	int ParseElse( CBlock *block, bstream_t *bstream, CIcarus* icarus );
-	int ParseTask( CBlock *block, bstream_t *bstream , CIcarus* icarus);
+	int ParseRun( CBlock *block );
+	int ParseLoop( CBlock *block, bstream_t *bstream );
+	int ParseAffect( CBlock *block, bstream_t *bstream);
+	int ParseIf( CBlock *block, bstream_t *bstream);
+	int ParseElse( CBlock *block, bstream_t *bstream);
+	int ParseTask( CBlock *block, bstream_t *bstream );
 
-	int Affect( int id, int type , CIcarus* icarus);
+	int Affect( int id, int type );
 
 	void AddTaskSequence( CSequence *sequence, CTaskGroup *group );
 	CSequence *GetTaskSequence( CTaskGroup *group );

@@ -40,7 +40,7 @@ public:
 
 	//Creation and deletion
 	static CSequence *Create( void );
-	void Delete( CIcarus* icarus );
+	void Delete();
 
 	//Organization functions
 	void AddChild( CSequence * );
@@ -79,7 +79,7 @@ public:
 	bool HasChild( CSequence *sequence );
 
 	int Save();
-	int Load( CIcarus* icarus );
+	int Load();
 
 	// Overloaded new operator.
 	inline void *operator new( size_t size )
@@ -116,7 +116,7 @@ public:
 protected:
 
 	int SaveCommand( CBlock *block );
-	int LoadCommand( CBlock *block, CIcarus *icarus );
+	int LoadCommand( CBlock *block);
 
 	//Organization information
 	sequence_l				m_children;

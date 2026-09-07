@@ -170,7 +170,7 @@ void CIcarus::Free( void )
 	//Delete any residual sequencers
 	STL_ITERATE( sri, m_sequencers )
 	{
-		(*sri)->Free(this);
+		(*sri)->Free();
 
 #ifdef _DEBUG
 
@@ -188,7 +188,7 @@ void CIcarus::Free( void )
 	//Delete any residual sequences
 	STL_ITERATE( si, m_sequences )
 	{
-		(*si)->Delete(this);
+		(*si)->Delete();
 		delete (*si);
 
 #ifdef _DEBUG
@@ -246,7 +246,7 @@ void CIcarus::DeleteIcarusID( int& icarusID )
 	m_sequencerMap.erase(icarusID);
 
 	// added 2/12/2 to properly delete blocks that were passed to the task manager
-	sequencer->Recall(this);
+	sequencer->Recall();
 
 
 	if ( taskManager )
@@ -257,7 +257,7 @@ void CIcarus::DeleteIcarusID( int& icarusID )
 
 	m_sequencers.remove( sequencer );
 
-	sequencer->Free(this);
+	sequencer->Free();
 
 #ifdef _DEBUG
 
@@ -301,7 +301,7 @@ void CIcarus::DeleteSequence( CSequence *sequence )
 {
 	m_sequences.remove( sequence );
 
-	sequence->Delete(this);
+	sequence->Delete();
 	delete sequence;
 
 #ifdef _DEBUG
@@ -348,7 +348,7 @@ void CIcarus::Precache(char* buffer, long length)
 	while ( stream.BlockAvailable() )
 	{
 		//Get a block
-		if ( stream.ReadBlock( &block, this ) == 0 )
+		if ( stream.ReadBlock( &block ) == 0 )
 			return;
 
 		//Determine what type of block this is
@@ -410,7 +410,7 @@ void CIcarus::Precache(char* buffer, long length)
 		}
 
 		//Clean out the block for the next pass
-		block.Free(this);
+		block.Free();
 	}
 
 	//All done
@@ -432,7 +432,7 @@ int CIcarus::Run(int icarusID, char* buffer, long length)
 	CSequencer* sequencer = FindSequencer(icarusID);
 	if(sequencer)
 	{
-		return sequencer->Run(buffer, length, this);
+		return sequencer->Run(buffer, length);
 	}
 	return ICARUS_INVALID;
 }
@@ -606,7 +606,7 @@ int CIcarus::LoadSequence()
 	CSequence	*sequence = GetSequence();
 
 	//Load the sequence back in
-	sequence->Load(this);
+	sequence->Load();
 
 	//If this sequence had a higher GUID than the current, save it
 	if ( sequence->GetID() > m_GUID )
@@ -643,7 +643,7 @@ int CIcarus::LoadSequences()
 			return false;
 
 		//Load the sequence
-		if ( ( sequence->Load(this) ) == false )
+		if ( ( sequence->Load() ) == false )
 			return false;
 	}
 
@@ -657,7 +657,6 @@ int CIcarus::LoadSequencers()
 {
 	CSequencer	*sequencer;
 	int			numSequencers;
-	IGameInterface* game = IGameInterface::GetGame(m_flavor);
 
 	//Get the number of sequencers to load
 	BufferRead( &numSequencers, sizeof( numSequencers ) );
@@ -670,7 +669,7 @@ int CIcarus::LoadSequencers()
 		if ( ( sequencer = FindSequencer(sequencerID) ) == NULL )
 			return false;
 
-		if ( sequencer->Load(this, game) == false )
+		if ( sequencer->Load() == false )
 			return false;
 	}
 
@@ -759,7 +758,7 @@ int CIcarus::Update(int icarusID)
 	CSequencer* sequencer = FindSequencer(icarusID);
 	if(sequencer)
 	{
-		return sequencer->GetTaskManager()->Update(this);
+		return sequencer->GetTaskManager()->Update();
 	}
 	return -1;
 }

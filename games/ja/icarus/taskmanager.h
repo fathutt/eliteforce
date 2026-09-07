@@ -160,22 +160,22 @@ public:
 
 	int	Flush( void );
 
-	int	SetCommand( CBlock *block, int type, CIcarus* icarus );
+	int	SetCommand( CBlock *block, int type);
 	int Completed( int id );
 
-	int Update( CIcarus* icarus );
+	int Update();
 	int IsRunning( void ) const { return(!m_tasks.empty()); };
 	bool IsResident( void ) const { return m_resident;};
 
-	CTaskGroup *AddTaskGroup( const char *name , CIcarus* icarus);
-	CTaskGroup *GetTaskGroup( const char *name, CIcarus* icarus);
-	CTaskGroup *GetTaskGroup( int id, CIcarus* icarus );
+	CTaskGroup *AddTaskGroup( const char *name );
+	CTaskGroup *GetTaskGroup( const char *name);
+	CTaskGroup *GetTaskGroup( int id);
 
-	int MarkTask( int id, int operation, CIcarus* icarus );
+	int MarkTask( int id, int operation);
 	CBlock *RecallTask( void );
 
 	void Save();
-	void Load( CIcarus* icarus );
+	void Load();
 
 	// Overloaded new operator.
 	inline void* operator new( size_t size )
@@ -191,35 +191,35 @@ public:
 
 protected:
 
-	int	Go( CIcarus* icarus );	//Heartbeat function called once per game frame
-	int CallbackCommand( CTask *task, int returnCode, CIcarus* icarus );
+	int	Go();	//Heartbeat function called once per game frame
+	int CallbackCommand( CTask *task, int returnCode);
 
 	inline bool Check( int targetID, CBlock *block, int memberNum ) const;
 
-	int GetVector( int entID, CBlock *block, int &memberNum, vec3_t &value, CIcarus* icarus );
-	int GetFloat( int entID, CBlock *block, int &memberNum, float &value, CIcarus* icarus );
-	int Get( int entID, CBlock *block, int &memberNum, char **value, CIcarus* icarus );
+	int GetVector( int entID, CBlock *block, int &memberNum, vec3_t &value);
+	int GetFloat( int entID, CBlock *block, int &memberNum, float &value);
+	int Get( int entID, CBlock *block, int &memberNum, char **value);
 
 	int	PushTask( CTask *task, int flag );
 	CTask *PopTask( int flag );
 
 	// Task functions
-	int Rotate( CTask *task, CIcarus* icarus );
-	int Remove( CTask *task , CIcarus* icarus);
-	int Camera( CTask *task, CIcarus* icarus );
-	int Print( CTask *task , CIcarus* icarus);
-	int Sound( CTask *task, CIcarus* icarus );
-	int Move( CTask *task , CIcarus* icarus);
-	int Kill( CTask *task , CIcarus* icarus);
-	int Set( CTask *task, CIcarus* icarus );
-	int Use( CTask *task , CIcarus* icarus);
-	int DeclareVariable( CTask *task , CIcarus* icarus);
-	int FreeVariable( CTask *task, CIcarus* icarus );
-	int Signal( CTask *task , CIcarus* icarus);
-	int Play( CTask *task , CIcarus* icarus);
+	int Rotate( CTask *task);
+	int Remove( CTask *task );
+	int Camera( CTask *task);
+	int Print( CTask *task );
+	int Sound( CTask *task);
+	int Move( CTask *task );
+	int Kill( CTask *task );
+	int Set( CTask *task);
+	int Use( CTask *task );
+	int DeclareVariable( CTask *task );
+	int FreeVariable( CTask *task);
+	int Signal( CTask *task );
+	int Play( CTask *task );
 
-	int Wait( CTask *task, bool &completed, CIcarus* icarus );
-	int WaitSignal( CTask *task, bool &completed, CIcarus* icarus);
+	int Wait( CTask *task, bool &completed);
+	int WaitSignal( CTask *task, bool &completed);
 
 	int	SaveCommand( CBlock *block );
 

@@ -46,7 +46,7 @@ public:
 	void Free(IGameInterface* game);
 
 	int WriteMember ( FILE * );				//Writes the member's data, in block format, to FILE *
-	int	ReadMember( char **, long *, CIcarus* icarus );		//Reads the member's data, in block format, from FILE *
+	int	ReadMember( char **, long *);		//Reads the member's data, in block format, from FILE *
 
 	void SetID( int id )		{	m_id = id;		}	//Set the ID member variable
 	void SetSize( int size )	{	m_size = size;	}	//Set the size member variable
@@ -54,9 +54,9 @@ public:
 	void GetInfo( int *, int *, void **);
 
 	//SetData overloads
-	void SetData( const char * ,CIcarus* icarus);
-	void SetData( vec3_t , CIcarus* icarus);
-	void SetData( void *data, int size, CIcarus* icarus);
+	void SetData( const char * );
+	void SetData( vec3_t );
+	void SetData( void *data, int size);
 
 	int	GetID( void )		const	{	return m_id;	}	//Get ID member variables
 	void *GetData( void )	const	{	return m_data;	}	//Get data member variable
@@ -74,9 +74,9 @@ public:
 		IGameInterface::GetGame()->Free( pRawData );
 	}
 
-	CBlockMember *Duplicate( CIcarus* icarus );
+	CBlockMember *Duplicate();
 
-	template <class T> void WriteData(T &data, CIcarus* icarus)
+	template <class T> void WriteData(T &data)
 	{
 		IGameInterface* game = IGameInterface::GetGame();
 		if ( m_data )
@@ -89,7 +89,7 @@ public:
 		m_size = sizeof(T);
 	}
 
-	template <class T> void WriteDataPointer(const T *data, int num, CIcarus* icarus)
+	template <class T> void WriteDataPointer(const T *data, int num)
 	{
 		IGameInterface* game =IGameInterface::GetGame();
 		if ( m_data )
@@ -128,15 +128,15 @@ public:
 	int Init( void );
 
 	int Create( int );
-	int Free(CIcarus* icarus);
+	int Free();
 
 	//Write Overloads
 
-	int Write( int, vec3_t, CIcarus* icaru );
-	int Write( int, float, CIcarus* icaru );
-	int Write( int, const char *, CIcarus* icaru );
-	int Write( int, int, CIcarus* icaru );
-	int Write( CBlockMember *, CIcarus* icaru );
+	int Write( int, vec3_t);
+	int Write( int, float);
+	int Write( int, const char *);
+	int Write( int, int);
+	int Write( CBlockMember *);
 
 	//Member push / pop functions
 
@@ -145,7 +145,7 @@ public:
 
 	void	*GetMemberData( int memberNum );
 
-	CBlock *Duplicate( CIcarus* icarus );
+	CBlock *Duplicate();
 
 	int	GetBlockID( void )		const	{	return m_id;			}	//Get the ID for the block
 	int	GetNumMembers( void )	const	{	return (int)m_members.size();}	//Get the number of member in the block's list
@@ -202,8 +202,8 @@ public:
 
 	int BlockAvailable( void );
 
-	int WriteBlock( CBlock *, CIcarus* icarus );	//Write the block out
-	int ReadBlock( CBlock *, CIcarus* icarus );	//Read the block in
+	int WriteBlock( CBlock *);	//Write the block out
+	int ReadBlock( CBlock *);	//Read the block in
 
 	int Open( char *, long );	//Open a stream for reading / writing
 
