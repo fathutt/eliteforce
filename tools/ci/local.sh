@@ -1422,6 +1422,19 @@ stage_tests_cxx() {
         "$ROOT/code/launcher/df3_install_find.cpp" || return 1
     "$out/install_find_test" || return 1
 
+    # Q_strncpyz, and the one case the C library will not promise: a buffer
+    # copied onto itself. ADDRESS SANITIZER IS THE CHECK HERE - strncpy is
+    # declared restrict on both pointers, so ASan stops at
+    # "strncpy-param-overlap" the moment the dest == src guard comes out. The
+    # rest of the file is there so the guard cannot be a behaviour change
+    # wearing a bug fix: the padding strncpy leaves behind is asserted too.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -DARCH_STRING='"x86_64"' \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/qstring_test" \
+        "$ROOT/tests/qstring_test.cpp" \
+        "$ROOT/shared/qcommon/q_string.cpp" || return 1
+    "$out/qstring_test" || return 1
+
     # The vector type, against the array it replaces. Layout first - it is
     # checked by writing through one view and reading through the other, not by
     # asking the type about itself - then every operator against the same

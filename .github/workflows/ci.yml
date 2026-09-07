@@ -412,6 +412,18 @@ jobs:
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined \
               -o pak_test tests/shader_pak_test.cpp code/rd-vulkan/vk_shader_pak.cpp
           ./pak_test
+      # Q_strncpyz copying a buffer onto itself. ADDRESS SANITIZER IS THE
+      # CHECK: strncpy is restrict on both pointers, so taking the dest == src
+      # guard out stops the process at "strncpy-param-overlap" rather than
+      # printing a wrong number. Upstream decided this the other way in 2016
+      # (JACoders/OpenJK#785) and is still fixing call sites one at a time.
+      - name: a string copied onto itself
+        run: |
+          c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -DARCH_STRING='"x86_64"' \
+              -fsanitize=address,undefined -fno-sanitize-recover=all \
+              -o qstring_test tests/qstring_test.cpp shared/qcommon/q_string.cpp
+          ./qstring_test
+
       - name: sound codec
         run: |
           c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \

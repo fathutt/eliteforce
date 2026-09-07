@@ -110,6 +110,43 @@ void Q_strncpyz( char *dest, const char *src, int destsize ) {
 	assert(dest);
 	assert(destsize);
 
+	// A BUFFER COPIED ONTO ITSELF, which the engine does ask for.
+	//
+	// strncpy is declared with restrict on both pointers, so copying a buffer
+	// onto itself is undefined - and AddressSanitizer says so out loud,
+	// "strncpy-param-overlap", which is how this is checked (qstring_test).
+	// snd_dma.cpp hands the same global to S_StartBackgroundTrack_Actual as
+	// both the intro and the loop, and the first thing that function does is
+	// copy the loop over that global.
+	//
+	// UPSTREAM DECIDED THIS THE OTHER WAY AND WE ARE NOT FOLLOWING THEM.
+	// JACoders/OpenJK#785 has been open since January 2016 on this exact
+	// question; the maintainer's answer was "Rejecting changes to Q_strncpyz.
+	// It is up to the user to not use it in overlap cases... You fix all areas
+	// where it happens", and ten years later #1334 is still open, fixing one
+	// such area. A rule every one of several hundred call sites has to remember
+	// is not a rule, it is a wait.
+	//
+	// The usual argument against making a primitive forgiving - that it hides
+	// the caller's mistake - does not apply here. When dest and src are the
+	// same buffer the answer the caller wanted IS the buffer it already has,
+	// truncated and terminated; nothing is being papered over. What goes away
+	// is undefined behaviour.
+	//
+	// Byte for byte what strncpy would have produced, padding included: copy
+	// nothing, then zero from the end of the string to the end of the buffer,
+	// which is what strncpy's tail fill does.
+	if ( dest == src ) {
+		int i = 0;
+		while ( i < destsize - 1 && dest[i] != '\0' ) {
+			i++;
+		}
+		while ( i < destsize ) {
+			dest[i++] = '\0';
+		}
+		return;
+	}
+
 	strncpy( dest, src, destsize-1 );
 	dest[destsize-1] = 0;
 }
