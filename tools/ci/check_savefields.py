@@ -32,11 +32,18 @@ template instance (gclient_t = GClientBase<saberInfo_t>).
 A STRUCT THAT CANNOT BE FOUND IS AN ERROR, not a skip. A checker that quietly
 passes over what it fails to parse is a checker that a rename switches off.
 
-WHY A BASELINE. Not every pointer belongs in a save. level_locals_t::clients
-points at an array the server rebuilds; gentity_t::fxFile is set from the
-entity string at spawn. Those are deliberate and are written down in
-savefields-baseline.txt with the reason. The file MAY SHRINK AND MAY NEVER
-GROW, like badbsp-baseline.txt and guards-baseline.txt.
+WHY A BASELINE. Not every pointer belongs in a save: gentity_t::fxFile is set
+from the entity string at spawn and turned into an index there. Those are
+deliberate and are written down in savefields-baseline.txt with the reason. The
+file MAY SHRINK AND MAY NEVER GROW, like badbsp-baseline.txt and
+guards-baseline.txt.
+
+AND IT DID SHRINK. level_locals_t::clients was in it, with "restored by hand
+after the read" as its reason. That was true and it was not enough: the
+omission still put the bottom half of a live heap address into every save file,
+and made one game state saved twice into two different files. It is
+{strLLOFS(clients), F_NULL} in both tables now. A reason that explains why
+nothing BREAKS is not a reason to write an address into a file.
 
     check_savefields.py <root>            check against the baseline
     check_savefields.py <root> --update   rewrite the baseline

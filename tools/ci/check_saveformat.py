@@ -1,0 +1,301 @@
+#!/usr/bin/env python3
+"""The saved-game format changed and the version number did not.
+
+d90718ef put a magic and a version at the front of every save so that a file
+this build cannot read is refused by name instead of being misread in silence.
+Its own commit message said what it was missing:
+
+    What this does NOT have is anything that makes the version get bumped.
+    That is written in the source rather than implied: it is the one part of
+    this that still depends on a person remembering.
+
+This is that thing. A version nobody bumps is worse than no version at all,
+because it is a promise the file makes and the code does not keep.
+
+WHY IT MATTERS TODAY. The layout changed twice on 7 September alone - the
+animation table stopped writing its unused tail, and level.clients stopped
+writing a heap address - and neither left a mark in the file. A save from the
+morning build would have been read by the afternoon one wrongly and quietly.
+
+HOW IT WORKS. It hashes the two things that decide what a save file contains:
+
+  - every sg_export and sg_import body in the tree, which is where the fields
+    and their widths live;
+  - every read_chunk and write_chunk call in the three savegame drivers, which
+    is where the ORDER and the chunk names live. A format can change without a
+    single sg_export moving - swap two chunks and every reader after them is
+    reading the wrong thing - so hashing only the bodies would be a check with
+    a hole in the middle of it.
+
+Comments and whitespace are stripped, so rewording a comment is free and moving
+a field is not.
+
+WHAT IT REFUSES. The digest differing from the baseline, full stop. Then:
+
+  - if DF3_SAVE_FORMAT_VERSION has ALSO changed, it says so and asks for
+    --update, which records the new pair;
+  - if it has not, it says the format moved under a version that did not, and
+    names the files that differ.
+
+And --update refuses to record a changed digest under an UNCHANGED version.
+That is the whole of the teeth: without it this file would be a place to store
+whatever the tree happens to say today.
+
+WHAT IT DOES NOT COVER, said here rather than assumed: the CONTENT of a chunk
+written by hand outside an sg_export (SG_WriteScreenshot, the cvar and
+configstring writers) and the RLE coding itself. Those change the file too. If
+one of them moves, this check will not notice, and the version still has to be
+bumped by hand.
+"""
+
+import hashlib
+import os
+import re
+import sys
+
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
+
+VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
+VERSION_RE = re.compile(
+    r"DF3_SAVE_FORMAT_VERSION\s*=\s*(\d+)\s*;")
+
+DRIVERS = [
+    os.path.join("code", "server", "sv_savegame.cpp"),
+    os.path.join("games", "ja", "game", "g_savegame.cpp"),
+    os.path.join("games", "jo", "game", "g_savegame.cpp"),
+]
+
+SEARCH_DIRS = ["code", "games", "shared"]
+SUFFIXES = (".h", ".cpp", ".hpp", ".c")
+
+BODY_RE = re.compile(r"\bsg_(?:export|import)\s*\(")
+CHUNK_RE = re.compile(r"^.*\b(?:read|write)_chunk\b.*$", re.MULTILINE)
+
+
+def strip_comments(text):
+    """Comments and string literals out, so wording is free and code is not."""
+    out = []
+    i = 0
+    n = len(text)
+
+    while i < n:
+        c = text[i]
+
+        if c == "/" and i + 1 < n and text[i + 1] == "/":
+            while i < n and text[i] != "\n":
+                i += 1
+        elif c == "/" and i + 1 < n and text[i + 1] == "*":
+            i += 2
+            while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
+                i += 1
+            i += 2
+        elif c in "\"'":
+            quote = c
+            out.append(quote)
+            i += 1
+            while i < n and text[i] != quote:
+                if text[i] == "\\":
+                    i += 1
+                i += 1
+            i += 1
+            out.append(quote)
+        else:
+            out.append(c)
+            i += 1
+
+    return "".join(out)
+
+
+def normalise(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def bodies_in(text):
+    """Every sg_export/sg_import body, by matching braces from its signature."""
+    found = []
+
+    for match in BODY_RE.finditer(text):
+        brace = text.find("{", match.end())
+
+        if brace < 0:
+            continue
+
+        depth = 0
+        i = brace
+
+        while i < len(text):
+            if text[i] == "{":
+                depth += 1
+            elif text[i] == "}":
+                depth -= 1
+
+                if depth == 0:
+                    found.append(normalise(text[match.start():i + 1]))
+                    break
+
+            i += 1
+
+    return found
+
+
+def collect():
+    """Returns (digest, per-file digests) - the second is for naming what moved."""
+    per_file = {}
+
+    for base in SEARCH_DIRS:
+        root = os.path.join(ROOT, base)
+
+        if not os.path.isdir(root):
+            continue
+
+        for dirpath, dirnames, filenames in os.walk(root):
+            dirnames[:] = [d for d in dirnames
+                           if d not in ("third_party", "build", ".git")]
+
+            for name in sorted(filenames):
+                if not name.endswith(SUFFIXES):
+                    continue
+
+                path = os.path.join(dirpath, name)
+                rel = os.path.relpath(path, ROOT)
+
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = strip_comments(f.read())
+
+                parts = bodies_in(text)
+
+                if rel in [p.replace("/", os.sep) for p in DRIVERS]:
+                    parts += [normalise(line) for line in CHUNK_RE.findall(text)]
+
+                if parts:
+                    per_file[rel.replace(os.sep, "/")] = hashlib.sha256(
+                        "\n".join(parts).encode("utf-8")).hexdigest()
+
+    whole = hashlib.sha256(
+        "\n".join("%s %s" % (k, per_file[k])
+                  for k in sorted(per_file)).encode("utf-8")).hexdigest()
+
+    return whole, per_file
+
+
+def read_version():
+    path = os.path.join(ROOT, VERSION_FILE)
+
+    with open(path, encoding="utf-8") as f:
+        match = VERSION_RE.search(f.read())
+
+    if not match:
+        print("check_saveformat: DF3_SAVE_FORMAT_VERSION is not in %s any more, "
+              "so this check has nothing to hold the format to" % VERSION_FILE)
+        sys.exit(1)
+
+    return int(match.group(1))
+
+
+def read_baseline():
+    if not os.path.exists(BASELINE):
+        return None, None, {}
+
+    version = None
+    digest = None
+    per_file = {}
+
+    with open(BASELINE, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+
+            if not line or line.startswith("#"):
+                continue
+
+            parts = line.split()
+
+            if parts[0] == "version":
+                version = int(parts[1])
+            elif parts[0] == "digest":
+                digest = parts[1]
+            elif parts[0] == "file" and len(parts) == 3:
+                per_file[parts[1]] = parts[2]
+
+    return version, digest, per_file
+
+
+def write_baseline(version, digest, per_file):
+    with open(BASELINE, "w", encoding="utf-8") as f:
+        f.write("# What the saved-game format hashed to when this version was set.\n")
+        f.write("# Written by tools/ci/check_saveformat.py --update, which refuses\n")
+        f.write("# to record a changed digest under an unchanged version.\n")
+        f.write("#\n")
+        f.write("version %d\n" % version)
+        f.write("digest %s\n" % digest)
+        f.write("#\n")
+        f.write("# Per file, so that a failure can say WHAT moved.\n")
+
+        for name in sorted(per_file):
+            f.write("file %s %s\n" % (name, per_file[name]))
+
+
+def main(argv):
+    update = "--update" in argv
+
+    version = read_version()
+    digest, per_file = collect()
+    old_version, old_digest, old_per_file = read_baseline()
+
+    if old_digest is None:
+        if not update:
+            print("check_saveformat: no baseline yet - run with --update")
+            return 1
+
+        write_baseline(version, digest, per_file)
+        print("check_saveformat: baseline written, format version %d" % version)
+        return 0
+
+    if digest == old_digest:
+        if version != old_version:
+            print("check_saveformat: DF3_SAVE_FORMAT_VERSION went from %d to %d "
+                  "and NOTHING about the format changed" % (old_version, version))
+            print("  A version that moves without the format moving teaches a "
+                  "reader to distrust it. Put it back, or say here why not.")
+            return 1
+
+        print("checked the saved-game format against version %d" % version)
+        print("OK: the format has not moved since the version was set")
+        return 0
+
+    moved = [name for name in sorted(set(per_file) | set(old_per_file))
+             if per_file.get(name) != old_per_file.get(name)]
+
+    if version == old_version:
+        print("check_saveformat: THE SAVED-GAME FORMAT CHANGED AND THE VERSION "
+              "DID NOT (still %d)" % version)
+        print("  A save written by this build would be read by the last one, "
+              "and by the next one, without either noticing.")
+        print("  What moved:")
+
+        for name in moved:
+            print("    %s" % name)
+
+        print("  Bump DF3_SAVE_FORMAT_VERSION in %s and re-run with --update."
+              % VERSION_FILE)
+        return 1
+
+    if not update:
+        print("check_saveformat: the format changed and the version went from "
+              "%d to %d, which is right" % (old_version, version))
+        print("  Now record it: %s --update" % os.path.relpath(__file__, ROOT))
+        print("  What moved:")
+
+        for name in moved:
+            print("    %s" % name)
+
+        return 1
+
+    write_baseline(version, digest, per_file)
+    print("check_saveformat: recorded format version %d" % version)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

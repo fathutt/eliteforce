@@ -655,6 +655,13 @@ stage_policy() {
     # not a check.
     python3 "$ROOT/tools/ci/check_savefields.py" "$ROOT" &&
 
+    # And that the format's VERSION moved when the format did. The version
+    # exists so a file this build cannot read is refused by name; a version
+    # nobody bumps is worse than none, because it is a promise the file makes
+    # and the code does not keep. The layout changed twice on one day in
+    # September and neither change left a mark.
+    python3 "$ROOT/tools/ci/check_saveformat.py" &&
+
     python3 "$ROOT/tools/ci/check_guards.py" "$ROOT" &&
 
     python3 "$ROOT/tools/ci/check_lanes.py" &&
