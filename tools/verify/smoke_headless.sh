@@ -17850,6 +17850,17 @@ nothing"
         report "no savegame was written to $SAVE"
     elif [ "$(stat -c %s "$SAVE")" -lt 4096 ]; then
         report "the savegame is $(stat -c %s "$SAVE") bytes, too small to hold a level"
+    else
+        # The size, said out loud on every run, because it is the only number
+        # this lane produces that a later change can be compared against - and
+        # the run directory is gone by the time anyone would think to look.
+        # LIM-15 needed exactly this: the claim that raising MAX_ANIM_FILES
+        # costs nothing per save file is the claim that this number does not
+        # move when the limit does, and a number in the log can be checked
+        # while a number in a deleted temporary directory cannot.
+        SAVE_BYTES="$(stat -c %s "$SAVE")"
+        SAVE_HASH="$(sha256sum "$SAVE" | cut -d' ' -f1)"
+        echo "df3: savegame $GAME_ID $SAVE_BYTES bytes sha256 $SAVE_HASH"
     fi
 elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
     require 'Server: df3_room2'
