@@ -2682,8 +2682,34 @@ static void R_StitchAllPatches( world_t &worldData ) {
 			if ( grid1->surfaceType != SF_GRID )
 				continue;
 
-			Com_Printf( "%s: patch grid %dx%d\n",
-				worldData.baseName, grid1->width, grid1->height );
+			// AND THE LOD GROUP IT IS IN, which is the thing that decides
+			// whether R_TryStitchingPatch will even LOOK at a pair.
+			//
+			// Gate c22 is why. The fixture came out 9x2 and 5x3 - exactly the
+			// shapes the model predicted, exactly one vertex apart along the
+			// seam - and nothing was stitched. Reading the code says it should
+			// have been: R_StitchPatches walks grid1's height edge, finds
+			// grid1's k and k+2 in grid2 as adjacent vertices, and inserts.
+			// Every premise of that reading is verified except one - that the
+			// two grids are in the SAME GROUP - and that one is not visible
+			// anywhere in the output.
+			//
+			// R_TryStitchingPatch compares lodRadius and all three components
+			// of lodOrigin with ==, exact float equality, and skips the whole
+			// pair on any difference. Both come from ds->lightmapVecs[0..1] of
+			// the surface, which for a hand-written map is whatever the tool
+			// put there. A fixture that writes them to the wrong place produces
+			// exactly what we see: two grids, a real crack, and a count of
+			// nought - AND a mutation that gives the two patches their own
+			// bounds "passes", because it changes nothing that was working.
+			//
+			// So the numbers go in the line. A guess about them costs another
+			// forty-minute gate; printing them costs nothing.
+			Com_Printf( "%s: patch grid %dx%d, lod group at %.1f %.1f %.1f "
+				"radius %.1f\n",
+				worldData.baseName, grid1->width, grid1->height,
+				grid1->lodOrigin[0], grid1->lodOrigin[1], grid1->lodOrigin[2],
+				grid1->lodRadius );
 		}
 	}
 
