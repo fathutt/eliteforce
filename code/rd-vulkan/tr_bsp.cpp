@@ -2639,6 +2639,10 @@ static void R_StitchAllPatches( world_t &worldData ) {
 	int grids = 0;
 	int wMin = 0, wMax = 0, hMin = 0, hMax = 0;
 
+	// How many grids a map may have before the per-grid list below is dropped
+	// in favour of the range alone.
+	const int DF3_STITCH_LIST_MAX = 8;
+
 	for ( i = 0; i < worldData.numsurfaces; i++ ) {
 		grid1 = (srfGridMesh_t *) worldData.surfaces[i].data;
 
@@ -2656,6 +2660,31 @@ static void R_StitchAllPatches( world_t &worldData ) {
 		}
 
 		grids++;
+	}
+
+	// AND EACH GRID'S SHAPE, WHEN THERE ARE FEW ENOUGH TO NAME THEM ALL.
+	//
+	// A RANGE DOES NOT SAY WHICH GRID IS WHICH, and gate c21 spent two runs
+	// finding that out. The fixture reported "5..9 wide and 2..5 high" with
+	// nought cracks closed, and from that line it is impossible to tell
+	// whether the seam runs down the side that differs by ONE vertex - which
+	// R_TryStitchingPatch closes, and says so in its own header - or the side
+	// that differs by three, which it cannot close at all. Same line, two
+	// opposite diagnoses: fix the engine, or fix the fixture.
+	//
+	// A retail map has hundreds of grids and naming each would be noise, so
+	// the list stops at DF3_STITCH_LIST_MAX and the range above carries the
+	// rest. The fixtures this exists for have two.
+	if ( grids > 0 && grids <= DF3_STITCH_LIST_MAX ) {
+		for ( i = 0; i < worldData.numsurfaces; i++ ) {
+			grid1 = (srfGridMesh_t *) worldData.surfaces[i].data;
+
+			if ( grid1->surfaceType != SF_GRID )
+				continue;
+
+			Com_Printf( "%s: patch grid %dx%d\n",
+				worldData.baseName, grid1->width, grid1->height );
+		}
 	}
 
 	if ( s_stitchAbandoned ) {
