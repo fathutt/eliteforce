@@ -578,6 +578,11 @@ configure() {
 }
 
 stage_policy() {
+    # The self-test of the damaged-file check first, because a build tree it
+    # cannot judge is worse than no check: it prints a zero and the zero is
+    # believed. --check damages a real object on purpose and refuses to pass
+    # unless both judges go red on it.
+    python3 "$ROOT/tools/verify/check_toolchain_noise.py" --check &&
     python3 "$ROOT/tools/ci/check_ascii.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
@@ -736,7 +741,21 @@ stage_workflows() {
 
 stage_release() {
     configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release &&
-    deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS"
+    deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS" &&
+
+    # AND THAT WHAT WAS JUST BUILT IS STILL THERE.
+    #
+    # On 07.09 the rig linked against an object file that was 74% NUL bytes at
+    # the correct length: the compiler had written it, the disk had lost most
+    # of it, and ar put it in the archive anyway with a warning nobody was
+    # reading. The link then failed with 45 undefined references, all naming
+    # SOURCE symbols, and two gates went on the theory that the source was
+    # wrong. It was not. The object was.
+    #
+    # 0.04 seconds for 425 objects - it reads each ELF header rather than
+    # spawning nm - so this is free on every lane that builds.
+    python3 "$ROOT/tools/verify/check_toolchain_noise.py" \
+        --objects "$BUILD_ROOT/release"
 }
 
 # EVERY CMakeLists IN THE TREE, CONFIGURED BY A CURRENT CMake.
