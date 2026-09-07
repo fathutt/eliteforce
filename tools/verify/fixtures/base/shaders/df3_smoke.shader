@@ -1030,3 +1030,109 @@ gfx/effects/sabers/purple_line
 		rgbGen const ( 1.0 0.0 1.0 )
 	}
 }
+
+// RG-14. The vertex colour of a model, which was black.
+//
+// vk_compute_colors turns every rgbGen and alphaGen into a pair of numbers -
+// baseColor and vertColor - and the shader evaluates
+// vertColor * <vertex colour> + baseColor. On the VBO model path there is no
+// vertex-colour attribute at all, because no model format here carries one, so
+// the shader has to supply the missing factor itself. It supplied ZERO, and
+// every gen whose answer lives entirely in vertColor came out black or with an
+// alpha of nought.
+//
+// Five squares in front of a backdrop, four of them measuring one gen each.
+// Every level below is arithmetic and is asserted in smoke_headless.sh; what
+// makes the set a check rather than a picture is that the four move in
+// DIFFERENT DIRECTIONS when the factor is wrong:
+//
+//                       vertex colour 1        vertex colour 0
+//   vc_ident   const     229                    229    (unchanged - control)
+//   vc_vertex  vertex    191                      0    (goes dark)
+//   vc_oneminus 1-vertex  51                    255    (goes BRIGHT)
+//   vc_alpha   alphaGen   178                     89    (vanishes: backdrop)
+//
+// so no single mistake - everything black, everything white, nothing drawn -
+// can satisfy them all. The control is there because a frame with no model in
+// it would otherwise answer three of the four "correctly" by being absent.
+//
+// --flat squares, one frame, no shift: a composite is only an exact number if
+// both surfaces are in the same place in every frame.
+
+// The thing behind, and the level vc_alpha falls back to when its alpha is
+// zero. Opaque, and large enough that all four squares are inside it on screen.
+df3/vc_back
+{
+	{
+		map $whiteimage
+		rgbGen const ( 0.35 0.35 0.35 )
+	}
+}
+
+// The control. CGEN_CONST puts its answer in baseColor and nothing in
+// vertColor, so this square is the one thing here that the defect cannot move -
+// which is exactly what makes it worth having. It says the model was drawn, the
+// camera is pointing at it, and CalcColor ran.
+df3/vc_ident
+{
+	{
+		map $whiteimage
+		rgbGen const ( 0.9 0.9 0.9 )
+	}
+}
+
+// rgbGen vertex: baseColor 0, vertColor identityLight. Scaled by
+// 1 << overbrightBits it is exactly one, so the first stage is white and the
+// second stage takes three quarters of it.
+//
+// The second stage exists so that the answer is not 255. A square at the top of
+// the range cannot be told from a square that saturated for some other reason,
+// and this file already has white in it.
+df3/vc_vertex
+{
+	{
+		map $whiteimage
+		rgbGen vertex
+	}
+	{
+		map $whiteimage
+		blendFunc GL_DST_COLOR GL_ZERO
+		rgbGen const ( 0.75 0.75 0.75 )
+	}
+}
+
+// rgbGen oneMinusVertex: baseColor identityLight, vertColor -identityLight. One
+// minus one is nought, so the first stage is BLACK when the factor is right and
+// white when it is wrong - the opposite direction to the square above.
+//
+// The additive second stage exists because tga_grey_levels.py drops pure black
+// with the frame's own margins, so a square whose correct answer is zero could
+// not be counted. A fifth of full light lifts it to a level that can be.
+df3/vc_oneminus
+{
+	{
+		map $whiteimage
+		rgbGen oneMinusVertex
+	}
+	{
+		map $whiteimage
+		blendFunc GL_ONE GL_ONE
+		rgbGen const ( 0.2 0.2 0.2 )
+	}
+}
+
+// alphaGen vertex under an alphaFunc, which is the shape the defect was
+// reported in: baseColor.a 0, vertColor.a 1, so the alpha is nought and GE128
+// discards every fragment of the surface. The model does not go dark, it goes
+// AWAY, and what the check sees in its place is the backdrop.
+//
+// The colour is a const so that only the alpha is on trial here.
+df3/vc_alpha
+{
+	{
+		map $whiteimage
+		alphaFunc GE128
+		rgbGen const ( 0.7 0.7 0.7 )
+		alphaGen vertex
+	}
+}

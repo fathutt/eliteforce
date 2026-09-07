@@ -1291,6 +1291,27 @@ jobs:
           DF3_SMOKE_DISPLAY: ':109'
         run: bash tools/verify/smoke_headless.sh build
 
+      # RG-14: a model stage whose colour comes from the vertex colour.
+      #
+      # No model format here carries a colour per vertex, so the VBO model path
+      # binds no colour attribute and the shader supplies the missing factor
+      # itself. It supplied ZERO, which is not a neutral choice: rgbGen vertex
+      # and rgbGen exactVertex came out black, alphaGen vertex came out with an
+      # alpha of nought - invisible through a blend and discarded outright under
+      # an alphaFunc - and rgbGen oneMinusVertex came out white where it should
+      # have been black. r_vbo defaults to 1 here and fans out to all three
+      # model paths, so it was on for everybody.
+      #
+      # Four squares, four gens, and they move in different directions when the
+      # factor is wrong, so no single mistake satisfies them all. The fifth is a
+      # control the defect cannot touch, because a frame with no model in it
+      # would otherwise answer most of the others by being empty.
+      - name: A model stage coloured by the vertex colour it has not got
+        env:
+          DF3_SMOKE_VERTCOLOR: '1'
+          DF3_SMOKE_DISPLAY: ':110'
+        run: bash tools/verify/smoke_headless.sh build
+
       # An install that has some of what the build produced and not the rest.
       #
       # This is the failure it was written for, reproduced rather than

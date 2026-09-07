@@ -4852,6 +4852,45 @@ elif [ "${DF3_SMOKE_TCMOD:-0}" = "1" ]; then
         --prop models/df3/tc_rotate.md3:200:0 \
         --prop models/df3/tc_stretch.md3:200:-30 \
         --prop models/df3/tc_scale.md3:200:-60 >/dev/null
+elif [ "${DF3_SMOKE_VERTCOLOR:-0}" = "1" ]; then
+    # RG-14. Four model stages whose colour lives in the VERTEX COLOUR, in front
+    # of a backdrop, and one control that does not.
+    #
+    # The materials and what each level is are in df3_smoke.shader; the check is
+    # at the bottom of this file. The geometry is arithmetic, and it is the same
+    # arithmetic the transparency lane sets out: the player stands at y 0 with
+    # his eye near z -14 and looks down +Y, so a thing at height z and distance y
+    # sits at ( z + 14 ) / y of the view from the centre.
+    #
+    # Backdrop: half 110 at y 240, so it reaches 0.52 up and 0.46 across. Squares:
+    # half 11 at y 180 and 26 apart, at z -33 -7 19 45, so the highest reaches
+    # 0.39 and the lowest stops at -0.17 - inside the backdrop on every side,
+    # which is the point. A square blended or discarded against the floor or the
+    # sky would be measuring where it is rather than what its colour did.
+    #
+    # 0.39 is known to be inside the vertical field rather than assumed: the
+    # tcMod lane's top square reaches 0.44 and is measured every run.
+    #
+    # 26 apart with a half of 11 leaves four units of backdrop between
+    # neighbours, about 17 pixels at 1280x720, so no two squares touch and a
+    # level belongs to exactly one of them.
+    #
+    # --flat: one frame, no shift, no seam. A level is only an exact number if
+    # the square is in the same place in every frame.
+    for pair in "back:110" "ident:11" "vertex:11" "oneminus:11" "alpha:11"; do
+        name="${pair%%:*}"
+        half="${pair##*:}"
+        python3 "$HERE/make_test_md3.py" \
+            "$RUN/base/models/df3/vc_$name.md3" \
+            --flat --size "$half" --shader "df3/vc_$name" >/dev/null
+    done
+
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_room.bsp" \
+        --prop models/df3/vc_back.md3:240:0 \
+        --prop models/df3/vc_ident.md3:180:-33 \
+        --prop models/df3/vc_vertex.md3:180:-7 \
+        --prop models/df3/vc_oneminus.md3:180:19 \
+        --prop models/df3/vc_alpha.md3:180:45 >/dev/null
 elif [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     # A backdrop of a known colour with three translucent squares in front of
     # it, each at a different height so no two overlap each other.
@@ -14674,6 +14713,50 @@ fi
 # a level that is present at the wrong value is the blend being computed against
 # the wrong thing - the sky or the floor instead of the backdrop, which is what
 # a sorting defect looks like from here.
+# RG-14: the vertex colour of a model, read back off the screen.
+#
+# Five levels, four of which the defect moves and in different directions. The
+# table is in df3_smoke.shader beside the materials; in short, with the vertex
+# colour supplied as ONE the squares read
+#
+#     89   the backdrop, rgbGen const 0.35
+#    229   the control, rgbGen const 0.9 - the defect cannot touch this one
+#    191   rgbGen vertex, three quarters of white
+#     51   rgbGen oneMinusVertex, a fifth of full light added to black
+#    178   alphaGen vertex under alphaFunc GE128, drawn at 0.7
+#
+# and with it supplied as ZERO they read 229, nothing (black, which this tool
+# drops), 255 and 89. So the check cannot be satisfied by any single wrong
+# answer: a frame that has gone dark loses 191 and 178, a frame that has gone
+# bright loses 51, and a frame with no model in it loses the control as well.
+#
+# --light rather than levels on the screen, for the same reason the transparency
+# lane uses it: every number above is a quantity of light that arithmetic
+# predicted before the frame was taken, and it stays predictable if a tone curve
+# later moves where that light lands.
+#
+# The floors are an eighth of the area each square covers - a half-11 square at
+# y 180 is about 8700 pixels at 1280x720 - because the question is whether the
+# square is THERE, not how much of it the player model is standing in front of.
+# The transparency lane, whose squares are in the same place, keeps its floor at
+# about a sixth for the same reason.
+if [ "${DF3_SMOKE_VERTCOLOR:-0}" = "1" ]; then
+    vc_shot="$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga"
+
+    if [ ! -f "$vc_shot" ]; then
+        report "the vertex-colour scene was never photographed, so nothing here \
+was checked"
+    elif ! python3 "$HERE/tga_grey_levels.py" "$vc_shot" \
+        --light --expect 89:20000 --expect 229:1000 \
+        --expect 191:1000 --expect 51:1000 --expect 178:1000; then
+        report "a model stage whose colour comes from the vertex colour is not \
+the level the arithmetic says it should be. 229 missing means the models were \
+not drawn at all and the rest of this check means nothing; 191 and 178 missing \
+together means the vertex colour reached the shader as zero, which is RG-14; 51 \
+missing on its own means it reached as something other than one"
+    fi
+fi
+
 if [ "${DF3_SMOKE_TRANSPARENCY:-0}" = "1" ]; then
     if ! python3 "$HERE/tga_grey_levels.py" \
         "$RUN/home/$HOME_DATA_NAME/screenshots/df3_inmap.tga" \

@@ -81,7 +81,7 @@
 1668 tools/verify/fixtures/base/models/players/kyle/animation.cfg
 2188 tools/verify/fixtures/base/models/players/kyle/model.glm
 68 tools/verify/fixtures/base/models/players/kyle/model_default.skin
-37347 tools/verify/fixtures/base/shaders/df3_smoke.shader
+41112 tools/verify/fixtures/base/shaders/df3_smoke.shader
 353 tools/verify/fixtures/base/strings/english/df3_test.str
 68 tools/verify/fixtures/base/strip/CON_TEXT.sp
 386 tools/verify/fixtures/base/strip/DF3_TEST.sp

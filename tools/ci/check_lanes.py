@@ -91,6 +91,7 @@ PAIRS = {
     "smokemanifest":        "An install missing three of the five things we ship",
     "smokepatch":           "A curved surface, tessellated two ways",
     "smokebigface":         "A planar face with more corners than the engine used to accept",
+    "smokevertcolor":       "A model stage coloured by the vertex colour it has not got",
     "smokenomanifest":      "An install missing all of them",
     "smokesdlkey":          "A key that reached the engine through SDL",
     "smokeconfig":          "The settings file survives being renamed",
