@@ -21,28 +21,51 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// Sunny: known issues/notes that I havent really looked into yet 
-/*
-	known issues:
--	broken capturebuffer on stopvideo avi recording
--	no surfacesprites with vbo enabled
-
-	notes:
--	optimizations for worldeffects
--	optimizations for surfacesprites
--	glow & distortion?
--	using USE_REVERSED_DEPTH results in missing decals
--	attachments[MAX_ATTACHMENTS_IN_POOL + 1]; // +1 for SSAA? Need to disable MSAA when SSAA enabled?
--	SSAA enabled: console font scaling. need to change clientgame files. which is not an option rn
--	look into empty descriptorset bindings: descriptorBindingPartiallyBound / VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT
--	default tr.projectionShadowShader->sort results in artifacts with saber & shadow sort.
-
-	sources:
--	https://github.com/eternalcodes/EternalJK
--	https://github.com/ec-/Quake3e
--	https://github.com/kennyalive/Quake-III-Arena-Kenny-Edition
--	https://github.com/suijingfeng/vkQuake3
-*/
+// WHAT USED TO BE HERE WAS SOMEBODY ELSE'S TO-DO LIST - RG-18.
+//
+// A block headed "Sunny: known issues/notes that I havent really looked into
+// yet", inherited from JKSunny along with the code: ten lines of other people's
+// unexamined problems, kept as prose at the top of a header. A list nobody owns
+// is not a task list, and prose in a header is where a task goes to be read
+// past. Each line was checked against this tree and then put where it belongs.
+//
+// Already answered, and the entry had gone stale where it stood:
+//
+//   attachments[MAX_ATTACHMENTS_IN_POOL + 1] and the SSAA question - answered
+//   below, at the macro. The unparenthesised version really did overrun, in two
+//   places by different amounts, the first time bloom and dynamic glow were
+//   turned on together.
+//
+//   glow and distortion - both are here: r_DynamicGlow has its own blur chain
+//   in the attachment pool, and refraction has its own render pass and shader
+//   pair (vk.render_pass.refraction, vk.shaders.refraction_vs/fs).
+//
+//   USE_REVERSED_DEPTH losing decals - RG-15, with the decals named as the
+//   blocker rather than as a note.
+//
+// Live, and now rows rather than lines:
+//
+//   RG-22  the capture buffer on stopvideo during avi recording
+//   RG-23  every surface-sprite group copies the whole of tess and says so
+//   RG-24  empty descriptor-set bindings / descriptorBindingPartiallyBound
+//   RG-25  tr.projectionShadowShader->sort forced to SS_BANNER because the
+//          default fights the saber sort, with no explanation of why
+//
+// Dropped, because they were never tasks: "optimizations for worldeffects" and
+// "optimizations for surfacesprites" name a file, not a defect and not a
+// measurement. If either is worth doing there will be a number first.
+//
+// The console-font-scaling line under SSAA is inside RG-24's neighbourhood but
+// is really a client-side question; it is written into RG-24's note rather than
+// given a row of its own, so that it is not lost and not double-counted.
+//
+// The sources this renderer was assembled from, which is the one part of the
+// block worth keeping where it is:
+//
+//   https://github.com/eternalcodes/EternalJK
+//   https://github.com/ec-/Quake3e
+//   https://github.com/kennyalive/Quake-III-Arena-Kenny-Edition
+//   https://github.com/suijingfeng/vkQuake3
 
 #pragma once
 
