@@ -1517,12 +1517,29 @@ static void ParseFace( const dsurface_t *ds, const drawVert_t *verts, int numVer
 	// Both counts were read from the surface record here and used unchecked.
 	// They now arrive from R_LoadSurfaces, which is the only place that can
 	// compare them against the size of the lumps they index into.
+	// MAX_FACE_POINTS IS GONE, AND IT WAS WORSE THAN A LIMIT.
+	//
+	// It used to clamp numPoints to sixty-four here and swap in the default
+	// shader. It guarded nothing: sfaceSize below is computed FROM numPoints,
+	// so the array is exactly as large as the face needs and always was. What
+	// the clamp actually did was shrink the array while leaving the face's
+	// index list untouched - so a legal sixty-five corner face came out with
+	// indices naming a point past the end of its own allocation. Before the
+	// range check below existed, that was a read past the end of a hunk block.
+	// With it, the map is dropped, blaming indices that were correct.
+	//
+	// Nothing else in this tree ever named the constant: one use, this one.
+	// The batcher guards its own overflow dynamically (RB_CHECKOVERFLOW in
+	// RB_SurfaceFace, against SHADER_MAX_VERTEXES) and the decal path walks
+	// faces a triangle at a time and never copies the point list anywhere.
+	//
+	// MEASURED, because a compiler and an engine keeping the same bargain is
+	// not a reason to keep enforcing it twice: across the 167 shipped maps of
+	// both games, ninety-two have a face at EXACTLY sixty-four corners and not
+	// one goes over. q3map2 subdivides there. Nothing retail can reach this
+	// code path - only a tool that writes surfaces without a compiler, which
+	// is a road this project intends to take.
 	numPoints = numVerts;
-	if (numPoints > MAX_FACE_POINTS) {
-		CL_RefPrintf( PRINT_WARNING, "WARNING: MAX_FACE_POINTS exceeded: %i\n", numPoints);
-		numPoints = MAX_FACE_POINTS;
-		surf->shader = tr.defaultShader;
-	}
 
 	// create the srfSurfaceFace_t
 	sfaceSize = ( size_t ) &((srfSurfaceFace_t *)0)->points[numPoints];

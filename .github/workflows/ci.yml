@@ -1276,6 +1276,21 @@ jobs:
           DF3_SMOKE_DISPLAY: ':65'
         run: bash tools/verify/smoke_headless.sh build
 
+      # A map no compiler will write: a planar face with sixty-five corners.
+      # Legal by the format and refused by this engine until the cap in
+      # ParseFace came out - the clamp shrank the point array and left the
+      # index list alone, so the face named a point past its own allocation
+      # and the map was dropped on an index that was correct.
+      #
+      # Ninety-two of the 167 shipped maps of both games sit at exactly
+      # sixty-four corners and none goes over, so nothing retail reaches this.
+      # Only a tool writing surfaces without a compiler does.
+      - name: A planar face with more corners than the engine used to accept
+        env:
+          DF3_SMOKE_BIGFACE: '1'
+          DF3_SMOKE_DISPLAY: ':109'
+        run: bash tools/verify/smoke_headless.sh build
+
       # An install that has some of what the build produced and not the rest.
       #
       # This is the failure it was written for, reproduced rather than

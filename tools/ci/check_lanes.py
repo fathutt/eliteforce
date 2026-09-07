@@ -90,6 +90,7 @@ PAIRS = {
     "smokebackdrop":        "A surface shaded by view direction, and still",
     "smokemanifest":        "An install missing three of the five things we ship",
     "smokepatch":           "A curved surface, tessellated two ways",
+    "smokebigface":         "A planar face with more corners than the engine used to accept",
     "smokenomanifest":      "An install missing all of them",
     "smokesdlkey":          "A key that reached the engine through SDL",
     "smokeconfig":          "The settings file survives being renamed",

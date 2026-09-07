@@ -960,6 +960,24 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
         --shader textures/df3/wide --patch >/dev/null
 fi
 
+# A planar face with more corners than the engine used to accept.
+#
+# It is not a broken map, which is why it is here and not in bad_bsp.sh: every
+# field is in range, every index is inside the face's own vertices, and
+# make_test_bsp.py --check validates it. What makes it interesting is that no
+# compiler will ever write one - q3map2 subdivides a planar face at sixty-four
+# corners, and across the 167 shipped maps of both games ninety-two sit at
+# exactly sixty-four with none above. So this is the map that only a tool
+# writing surfaces directly can produce, and that is a road this project
+# intends to take (backlog GEO-07).
+#
+# Sixty-five is one past the old cap on purpose. A number far above it would
+# pass this lane while a face of exactly sixty-five failed.
+if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_bigface.bsp" \
+        --bigface 65 >/dev/null
+fi
+
 # Who the story is going to want back in one piece.
 #
 # Cut Tavion's head off with g_saberRealisticCombat on and the cutscene that
@@ -7327,6 +7345,26 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     INMAP_STEP+=( +exec df3_patch.cfg +wait 900 )
 fi
 
+if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        echo "map df3_bigface"
+        echo "wait 90"
+        # THE MARKER IS AN ANSWER, NOT A MESSAGE, and the first draft of this
+        # lane asked for the answer without asking the question. "viewpos" is
+        # registered by cgame when the client ENTERS the world and replies with
+        # the map name; it is an unknown command when there is no world. That
+        # is why bad_bsp.sh settled on it over the loaders' own progress lines,
+        # which are printed part-way through a load that then fails.
+        echo "viewpos"
+        echo "wait 20"
+        echo "map df3_room2"
+        echo "wait 60"
+    } > "$RUN/base/df3_bigface.cfg"
+
+    INMAP_STEP+=( +exec df3_bigface.cfg +wait 900 )
+fi
+
 if [ "${DF3_SMOKE_SKYCLOUDS:-0}" = "1" ]; then
     # TWO FRAMES A KNOWN TIME APART, facing the sky wall. The fixture's sky is a
     # wall across the end of the room, so nothing has to look up - which is just
@@ -12740,6 +12778,34 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
             report "$SHOT was not taken"
         fi
     done
+fi
+
+# The map with a sixty-five corner face came up.
+#
+# Until the cap was removed, ParseFace clamped numPoints to sixty-four and left
+# the face's index list alone, so an index naming corner sixty-four pointed past
+# the end of the array that had just been allocated one short. The range check
+# further down that same function turns that into a DROP rather than a read -
+# so the map did not fail to draw, it failed to LOAD, blaming indices that were
+# correct all along.
+#
+# THE POSITIVE HALF IS THE ONE THAT MATTERS. "No error in the log" is satisfied
+# by a run where nothing was loaded at all, and this cfg goes on to load a
+# second map afterwards, so the process still reaches +quit and still exits
+# zero. So the cfg ASKS: "viewpos" is a cgame command that only exists once the
+# client is in the world, and it answers with the map's name. The answer is the
+# marker - the same one bad_bsp.sh classifies on, and for the same reason.
+#
+# WHAT IS DELIBERATELY NOT ASSERTED, AND WHY: that the face is in the frame.
+# The ring carries the same shader as the floor it sits on, so a photograph of
+# it is a photograph of one colour whichever way the check went - and the
+# fixture's player model, baked white, is under the camera and would make
+# "more than one colour" true even with the face missing entirely. A check that
+# cannot fail is worse than no check, because it is counted.
+if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
+    require 'maps/df3_bigface.bsp ('
+    forbid 'MAX_FACE_POINTS exceeded'
+    forbid 'ParseFace: index'
 fi
 
 # The cutscene ended because a key was HELD.
