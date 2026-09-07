@@ -145,7 +145,7 @@ int CSequencer::Flush( CSequence *owner )
 	//Flush the sequences
 	for ( sli = m_sequences.begin(); sli != m_sequences.end(); )
 	{
-		if ( ( (*sli) == owner ) || ( owner->HasChild( (*sli) ) ) || ( (*sli)->HasFlag( SQ_PENDING ) ) || ( (*sli)->HasFlag( SQ_TASK ) ) )
+		if ( ( (*sli) == owner ) || ( owner->HasChild( (*sli) ) ) || ( (*sli)->HasFlag( CSequence::SQ_PENDING ) ) || ( (*sli)->HasFlag( CSequence::SQ_TASK ) ) )
 		{
 			++sli;
 			continue;
@@ -265,7 +265,7 @@ CSequence *CSequencer::AddSequence( void )
 	m_sequences.insert( m_sequences.end(), sequence );
 
 	//FIXME: Temp fix
-	sequence->SetFlag( SQ_PENDING );
+	sequence->SetFlag( CSequence::SQ_PENDING );
 
 	return sequence;
 }
@@ -325,7 +325,7 @@ void CSequencer::Interrupt( void )
 		return;
 
 	//Save it
-	PushCommand( command, PUSH_BACK );
+	PushCommand( command, CSequence::PUSH_BACK );
 }
 
 /*
@@ -351,7 +351,7 @@ int CSequencer::Run( char *buffer, long size )
 		return SEQ_FAILED;
 	}
 
-	CSequence *sequence = AddSequence( NULL, m_curSequence, SQ_COMMON );
+	CSequence *sequence = AddSequence( NULL, m_curSequence, CSequence::SQ_COMMON );
 
 	// Interpret the command blocks and route them properly
 	if ( S_FAILED( Route( sequence, blockStream )) )
@@ -406,7 +406,7 @@ int CSequencer::ParseRun( CBlock *block )
 	}
 
 	//Create a new sequence
-	new_sequence = AddSequence( m_curSequence, m_curSequence, ( SQ_RUN | SQ_PENDING ) );
+	new_sequence = AddSequence( m_curSequence, m_curSequence, ( CSequence::SQ_RUN | CSequence::SQ_PENDING ) );
 
 	m_curSequence->AddChild( new_sequence );
 
@@ -424,7 +424,7 @@ int CSequencer::ParseRun( CBlock *block )
 	assert( m_curSequence );
 
 	block->Write( TK_FLOAT, (float) new_sequence->GetID() );
-	PushCommand( block, PUSH_FRONT );
+	PushCommand( block, CSequence::PUSH_FRONT );
 
 	return SEQ_OK;
 }
@@ -442,7 +442,7 @@ int CSequencer::ParseIf( CBlock *block, bstream_t *bstream )
 	CSequence	*sequence;
 
 	//Create the container sequence
-	sequence = AddSequence( m_curSequence, m_curSequence, SQ_CONDITIONAL );
+	sequence = AddSequence( m_curSequence, m_curSequence, CSequence::SQ_CONDITIONAL );
 
 	assert( sequence );
 	if ( sequence == NULL )
@@ -459,7 +459,7 @@ int CSequencer::ParseIf( CBlock *block, bstream_t *bstream )
 	block->Write( TK_FLOAT, (float) sequence->GetID() );
 
 	//Push this onto the stack to mark the conditional entrance
-	PushCommand( block, PUSH_FRONT );
+	PushCommand( block, CSequence::PUSH_FRONT );
 
 	//Recursively obtain the conditional body
 	Route( sequence, bstream );
@@ -487,7 +487,7 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream )
 	CSequence	*sequence;
 
 	//Create the container sequence
-	sequence = AddSequence( m_curSequence, m_curSequence, SQ_CONDITIONAL );
+	sequence = AddSequence( m_curSequence, m_curSequence, CSequence::SQ_CONDITIONAL );
 
 	assert( sequence );
 	if ( sequence == NULL )
@@ -535,7 +535,7 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 	int				memberNum = 0;
 
 	//Set the parent
-	sequence = AddSequence( m_curSequence, m_curSequence, ( SQ_LOOP | SQ_RETAIN ) );
+	sequence = AddSequence( m_curSequence, m_curSequence, ( CSequence::SQ_LOOP | CSequence::SQ_RETAIN ) );
 
 	assert( sequence );
 	if ( sequence == NULL )
@@ -570,7 +570,7 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 	block->Write( TK_FLOAT, (float) sequence->GetID() );
 
 	//Push this onto the stack to mark the loop entrance
-	PushCommand( block, PUSH_FRONT );
+	PushCommand( block, CSequence::PUSH_FRONT );
 
 	//Recursively obtain the loop
 	Route( sequence, bstream );
@@ -591,10 +591,10 @@ int CSequencer::AddAffect( bstream_t *bstream, int retain, int *id )
 	CSequence	*sequence = AddSequence();
 	bstream_t	new_stream;
 
-	sequence->SetFlag( SQ_AFFECT | SQ_PENDING );
+	sequence->SetFlag( CSequence::SQ_AFFECT | CSequence::SQ_PENDING );
 
 	if ( retain )
-		sequence->SetFlag( SQ_RETAIN );
+		sequence->SetFlag( CSequence::SQ_RETAIN );
 
 	//This will be replaced once it's actually used, but this will restore the route state properly
 	sequence->SetReturn( m_curSequence );
@@ -731,7 +731,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 		return SEQ_OK;
 	}
 
-	if S_FAILED ( stream_sequencer->AddAffect( bstream, (int) m_curSequence->HasFlag( SQ_RETAIN ), &ret ) )
+	if S_FAILED ( stream_sequencer->AddAffect( bstream, (int) m_curSequence->HasFlag( CSequence::SQ_RETAIN ), &ret ) )
 	{
 		delete block;
 		block = NULL;
@@ -743,7 +743,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 
 	block->Write( TK_FLOAT, (float) ret );
 
-	PushCommand( block, PUSH_FRONT );
+	PushCommand( block, CSequence::PUSH_FRONT );
 	// Raven left the "ents need to update upon being affected" pair here
 	// commented out, with the note that this pass is only parsing. The code
 	// inside it named ent->taskManager, a field that no longer exists, so the
@@ -767,7 +767,7 @@ int CSequencer::ParseTask( CBlock *block, bstream_t *bstream )
 	const char	*taskName;
 
 	//Setup the container sequence
-	sequence = AddSequence( m_curSequence, m_curSequence, SQ_TASK | SQ_RETAIN );
+	sequence = AddSequence( m_curSequence, m_curSequence, CSequence::SQ_TASK | CSequence::SQ_RETAIN );
 	m_curSequence->AddChild( sequence );
 
 	//Get the name of this task for reference later
@@ -791,7 +791,7 @@ int CSequencer::ParseTask( CBlock *block, bstream_t *bstream )
 	//Keep an association between this task and the container sequence
 	AddTaskSequence( sequence, group );
 
-	//PushCommand( block, PUSH_FRONT );
+	//PushCommand( block, CSequence::PUSH_FRONT );
 	delete block;
 	block = NULL;
 
@@ -840,15 +840,15 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 		case ID_BLOCK_END:
 
 			//Save this as a pre-process marker
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 
-			if ( m_curSequence->HasFlag( SQ_RUN ) || m_curSequence->HasFlag( SQ_AFFECT ) )
+			if ( m_curSequence->HasFlag( CSequence::SQ_RUN ) || m_curSequence->HasFlag( CSequence::SQ_AFFECT ) )
 			{
 				//Go back to the last stream
 				m_curStream = bstream->last;
 			}
 
-			if ( m_curSequence->HasFlag( SQ_TASK ) )
+			if ( m_curSequence->HasFlag( CSequence::SQ_TASK ) )
 			{
 				//Go back to the last stream
 				m_curStream = bstream->last;
@@ -932,7 +932,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 		case ID_PLAY:
 
 			//Commands go directly into the sequence without pre-process
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 			break;
 
 		//Error
@@ -946,11 +946,11 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 	}
 
 	//Check for a run sequence, it must be marked
-	if ( m_curSequence->HasFlag( SQ_RUN ) )
+	if ( m_curSequence->HasFlag( CSequence::SQ_RUN ) )
 	{
 		block = new CBlock;
 		block->Create( ID_BLOCK_END );
-		PushCommand( block, PUSH_FRONT );	//mark the end of the run
+		PushCommand( block, CSequence::PUSH_FRONT );	//mark the end of the run
 
 		/*
 		//Free the stream
@@ -965,7 +965,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 	if ( ( bstream->last == NULL ) && ( m_numCommands > 0 ) )
 	{
 		//Everything is routed, so get it all rolling
-		Prime( m_taskManager, PopCommand( POP_BACK ) );
+		Prime( m_taskManager, PopCommand( CSequence::POP_BACK ) );
 	}
 
 	m_curStream = bstream->last;
@@ -1000,9 +1000,9 @@ void CSequencer::CheckRun( CBlock **command )
 
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d run( \"%s\" ); [%d]", m_ownerID, (char *) block->GetMemberData(0), IGameInterface::GetGame()->GetTime() );
 
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1024,7 +1024,7 @@ void CSequencer::CheckRun( CBlock **command )
 
 		if ( m_curSequence->GetNumCommands() > 0 )
 		{
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 
 			Prep( command );	//Account for any other pre-processes
 			return;
@@ -1034,11 +1034,11 @@ void CSequencer::CheckRun( CBlock **command )
 	}
 
 	//Check for the end of a run
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( SQ_RUN ) ) )
+	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_RUN ) ) )
 	{
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1051,7 +1051,7 @@ void CSequencer::CheckRun( CBlock **command )
 
 		if ( m_curSequence && m_curSequence->GetNumCommands() > 0 )
 		{
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 
 			Prep( command );	//Account for any other pre-processes
 			return;
@@ -1442,9 +1442,9 @@ void CSequencer::CheckIf( CBlock **command )
 			}
 
 			//Only save the conditional statement if the calling sequence is retained
-			if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+			if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 			{
-				PushCommand( block, PUSH_FRONT );
+				PushCommand( block, CSequence::PUSH_FRONT );
 			}
 			else
 			{
@@ -1456,7 +1456,7 @@ void CSequencer::CheckIf( CBlock **command )
 			m_curSequence = successSeq;
 
 			//Recursively work out any other pre-processors
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 			Prep( command );
 
 			return;
@@ -1476,9 +1476,9 @@ void CSequencer::CheckIf( CBlock **command )
 			}
 
 			//Only save the conditional statement if the calling sequence is retained
-			if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+			if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 			{
-				PushCommand( block, PUSH_FRONT );
+				PushCommand( block, CSequence::PUSH_FRONT );
 			}
 			else
 			{
@@ -1490,16 +1490,16 @@ void CSequencer::CheckIf( CBlock **command )
 			m_curSequence = failureSeq;
 
 			//Recursively work out any other pre-processors
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 			Prep( command );
 
 			return;
 		}
 
 		//Only save the conditional statement if the calling sequence is retained
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1509,13 +1509,13 @@ void CSequencer::CheckIf( CBlock **command )
 		}
 
 		//Conditional failed, just move on to the next command
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 
 		return;
 	}
 
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( SQ_CONDITIONAL ) ) )
+	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_CONDITIONAL ) ) )
 	{
 		assert( m_curSequence->GetReturn() );
 		if ( m_curSequence->GetReturn() == NULL )
@@ -1525,9 +1525,9 @@ void CSequencer::CheckIf( CBlock **command )
 		}
 
 		//Check to retain it
-		if ( m_curSequence->GetParent()->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->GetParent()->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1546,7 +1546,7 @@ void CSequencer::CheckIf( CBlock **command )
 			return;
 		}
 
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 	}
 }
@@ -1613,9 +1613,9 @@ void CSequencer::CheckLoop( CBlock **command )
 		loop->SetIterations( iterations );
 
 		//Only save the loop command if the calling sequence is retained
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1627,14 +1627,14 @@ void CSequencer::CheckLoop( CBlock **command )
 		m_curSequence = loop;
 
 		//Recursively work out any other pre-processors
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 
 		return;
 	}
 
 	//Check for the end of the loop
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( SQ_LOOP ) ) )
+	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_LOOP ) ) )
 	{
 		//We don't want to decrement -1
 		if ( m_curSequence->GetIterations() > 0 )
@@ -1644,9 +1644,9 @@ void CSequencer::CheckLoop( CBlock **command )
 		if ( m_curSequence->GetIterations() != 0 )
 		{
 			//Another iteration is going to happen, so this will need to be considered again
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 			Prep( command );
 
 			return;
@@ -1661,9 +1661,9 @@ void CSequencer::CheckLoop( CBlock **command )
 			}
 
 			//Check to retain it
-			if ( m_curSequence->GetParent()->HasFlag( SQ_RETAIN ) )
+			if ( m_curSequence->GetParent()->HasFlag( CSequence::SQ_RETAIN ) )
 			{
-				PushCommand( block, PUSH_FRONT );
+				PushCommand( block, CSequence::PUSH_FRONT );
 			}
 			else
 			{
@@ -1682,7 +1682,7 @@ void CSequencer::CheckLoop( CBlock **command )
 				return;
 			}
 
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 			Prep( command );
 		}
 	}
@@ -1710,9 +1710,9 @@ void CSequencer::CheckFlush( CBlock **command )
 		Flush( m_curSequence );
 
 		//Check to retain it
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1721,7 +1721,7 @@ void CSequencer::CheckFlush( CBlock **command )
 			*command = NULL;
 		}
 
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 
 		return;
@@ -1839,9 +1839,9 @@ void CSequencer::CheckAffect( CBlock **command )
 		int	type	= (int) (*(float *) block->GetMemberData( memberNum ));
 		int	id		= (int) (*(float *) block->GetMemberData( memberNum+1 ));
 
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1853,14 +1853,14 @@ void CSequencer::CheckAffect( CBlock **command )
 		//NOTENOTE: If this isn't found, continue on to the next command
 		if ( sequencer == NULL )
 		{
-			*command = PopCommand( POP_BACK );
+			*command = PopCommand( CSequence::POP_BACK );
 			Prep( command );
 			return;
 		}
 
 		sequencer->Affect( id, type );
 
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 		if( ent >= 0 )
 		{	// ents need to update upon being affected
@@ -1871,11 +1871,11 @@ void CSequencer::CheckAffect( CBlock **command )
 		return;
 	}
 
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( SQ_AFFECT ) ) )
+	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_AFFECT ) ) )
 	{
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1892,7 +1892,7 @@ void CSequencer::CheckAffect( CBlock **command )
 			return;
 		}
 
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 		if( ent >= 0 )
 		{	// ents need to update upon being affected
@@ -1947,9 +1947,9 @@ void CSequencer::CheckDo( CBlock **command )
 		}
 
 		//Only save the loop command if the calling sequence is retained
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -1969,17 +1969,17 @@ void CSequencer::CheckDo( CBlock **command )
 		m_taskManager->MarkTask( group->GetGUID(), TASK_START );
 
 		//Recursively work out any other pre-processors
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 
 		return;
 	}
 
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( SQ_TASK ) ) )
+	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_TASK ) ) )
 	{
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -2001,7 +2001,7 @@ void CSequencer::CheckDo( CBlock **command )
 			return;
 		}
 
-		*command = PopCommand( POP_BACK );
+		*command = PopCommand( CSequence::POP_BACK );
 		Prep( command );
 	}
 }
@@ -2039,7 +2039,7 @@ int CSequencer::Prime( CTaskManager *taskManager, CBlock *command )
 
 	if ( command )
 	{
-		taskManager->SetCommand( command, PUSH_BACK );
+		taskManager->SetCommand( command, CSequence::PUSH_BACK );
 	}
 
 	return SEQ_OK;
@@ -2068,9 +2068,9 @@ int CSequencer::Callback( CTaskManager *taskManager, CBlock *block, int returnCo
 		}
 
 		//Check to retain the command
-		if ( m_curSequence->HasFlag( SQ_RETAIN ) )	//This isn't true for affect sequences...?
+		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )	//This isn't true for affect sequences...?
 		{
-			PushCommand( block, PUSH_FRONT );
+			PushCommand( block, CSequence::PUSH_FRONT );
 		}
 		else
 		{
@@ -2087,11 +2087,11 @@ int CSequencer::Callback( CTaskManager *taskManager, CBlock *block, int returnCo
 			m_curSequence = m_curSequence->GetReturn();
 		}
 
-		command = PopCommand( POP_BACK );
+		command = PopCommand( CSequence::POP_BACK );
 		Prep( &command );
 
 		if ( command )
-			taskManager->SetCommand( command, PUSH_FRONT );
+			taskManager->SetCommand( command, CSequence::PUSH_FRONT );
 
 		return SEQ_OK;
 	}
@@ -2117,7 +2117,7 @@ int CSequencer::Recall( void )
 	{
 		if (m_curSequence)
 		{
-			PushCommand( block, PUSH_BACK );
+			PushCommand( block, CSequence::PUSH_BACK );
 		}
 		else
 		{
@@ -2152,11 +2152,11 @@ int CSequencer::Affect( int id, int type )
 		//Get rid of all old code
 		Flush( sequence );
 
-		sequence->RemoveFlag( SQ_PENDING, true );
+		sequence->RemoveFlag( CSequence::SQ_PENDING, true );
 
 		m_curSequence = sequence;
 
-		Prime( m_taskManager, PopCommand( POP_BACK ) );
+		Prime( m_taskManager, PopCommand( CSequence::POP_BACK ) );
 
 		break;
 
@@ -2166,11 +2166,11 @@ int CSequencer::Affect( int id, int type )
 
 		sequence->SetReturn( m_curSequence );
 
-		sequence->RemoveFlag( SQ_PENDING, true );
+		sequence->RemoveFlag( CSequence::SQ_PENDING, true );
 
 		m_curSequence = sequence;
 
-		Prime( m_taskManager, PopCommand( POP_BACK ) );
+		Prime( m_taskManager, PopCommand( CSequence::POP_BACK ) );
 
 		break;
 
@@ -2245,7 +2245,7 @@ int CSequencer::RemoveSequence( CSequence *sequence )
 	//Add all the children
 	for ( int i = 0; i < numChildren; i++ )
 	{
-		temp = sequence->GetChild( i );
+		temp = sequence->GetChildByIndex( i );
 
 		assert( temp );
 		if ( temp == NULL )
@@ -2292,7 +2292,7 @@ int CSequencer::DestroySequence( CSequence *sequence )
 	while(curChild)
 	{
 		curChild--;
-		DestroySequence(sequence->GetChild( curChild ));
+		DestroySequence(sequence->GetChildByIndex( curChild ));
 	}
 
 	m_owner->DeleteSequence( sequence );

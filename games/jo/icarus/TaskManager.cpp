@@ -735,7 +735,7 @@ int	CTaskManager::Go( void )
 	if ( m_tasks.empty() == false )
 	{
 		//Get the next task
-		task = PopTask( POP_BACK );
+		task = PopTask( CSequence::POP_BACK );
 
 		assert( task );
 		if ( task == NULL )
@@ -758,7 +758,7 @@ int	CTaskManager::Go( void )
 			//Push it to consider it again on the next frame if not complete
 			if ( completed == false )
 			{
-				PushTask( task, PUSH_BACK );
+				PushTask( task, CSequence::PUSH_BACK );
 				return TASK_OK;
 			}
 
@@ -773,7 +773,7 @@ int	CTaskManager::Go( void )
 			//Push it to consider it again on the next frame if not complete
 			if ( completed == false )
 			{
-				PushTask( task, PUSH_BACK );
+				PushTask( task, CSequence::PUSH_BACK );
 				return TASK_OK;
 			}
 
@@ -971,7 +971,7 @@ CBlock *CTaskManager::RecallTask( void )
 {
 	CTask	*task;
 
-	task = PopTask( POP_BACK );
+	task = PopTask( CSequence::POP_BACK );
 
 	if ( task )
 	{
@@ -994,17 +994,17 @@ PushTask
 
 int	CTaskManager::PushTask( CTask *task, int flag )
 {
-	assert( (flag == PUSH_FRONT) || (flag == PUSH_BACK) );
+	assert( (flag == CSequence::PUSH_FRONT) || (flag == CSequence::PUSH_BACK) );
 
 	switch ( flag )
 	{
-	case PUSH_FRONT:
+	case CSequence::PUSH_FRONT:
 		m_tasks.insert(m_tasks.begin(), task);
 
 		return TASK_OK;
 		break;
 
-	case PUSH_BACK:
+	case CSequence::PUSH_BACK:
 		m_tasks.insert(m_tasks.end(), task);
 
 		return TASK_OK;
@@ -1025,21 +1025,21 @@ CTask *CTaskManager::PopTask( int flag )
 {
 	CTask	*task;
 
-	assert( (flag == POP_FRONT) || (flag == POP_BACK) );
+	assert( (flag == CSequence::POP_FRONT) || (flag == CSequence::POP_BACK) );
 
 	if ( m_tasks.empty() )
 		return NULL;
 
 	switch ( flag )
 	{
-	case POP_FRONT:
+	case CSequence::POP_FRONT:
 		task = m_tasks.front();
 		m_tasks.pop_front();
 
 		return task;
 		break;
 
-	case POP_BACK:
+	case CSequence::POP_BACK:
 		task = m_tasks.back();
 		m_tasks.pop_back();
 
@@ -1059,7 +1059,7 @@ GetCurrentTask
 
 CBlock *CTaskManager::GetCurrentTask( void )
 {
-	CTask *task = PopTask( POP_BACK );
+	CTask *task = PopTask( CSequence::POP_BACK );
 
 	if ( task == NULL )
 		return NULL;

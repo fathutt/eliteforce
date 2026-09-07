@@ -34,7 +34,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 CSequence::CSequence( void )
 {
 	m_numCommands	= 0;
-	m_numChildren	= 0;
 	m_flags			= 0;
 	m_iterations	= 1;
 
@@ -65,7 +64,7 @@ CSequence *CSequence::Create( void )
 	if ( seq == NULL )
 		return NULL;
 
-	seq->SetFlag( SQ_COMMON );
+	seq->SetFlag( CSequence::SQ_COMMON );
 
 	return seq;
 }
@@ -88,7 +87,7 @@ void CSequence::Delete( void )
 	}
 
 	//Clear all children
-	if ( m_numChildren > 0 )
+	if ( !m_children.empty() )
 	{
 		for ( si = m_children.begin(); si != m_children.end(); ++si )
 		{
@@ -120,8 +119,6 @@ void CSequence::AddChild( CSequence *child )
 		return;
 
 	m_children.insert( m_children.end(), child );
-	m_childrenMap[ m_numChildren ] = child;
-	m_numChildren++;
 }
 
 /*
@@ -138,7 +135,6 @@ void CSequence::RemoveChild( CSequence *child )
 
 	//Remove the child
 	m_children.remove( child );
-	m_numChildren--;
 }
 
 /*
@@ -177,11 +173,11 @@ void CSequence::SetParent( CSequence *parent )
 		return;
 
 	//Inherit the parent's properties (this avoids messy tree walks later on)
-	if ( parent->m_flags & SQ_RETAIN )
-		m_flags |= SQ_RETAIN;
+	if ( parent->m_flags & CSequence::SQ_RETAIN )
+		m_flags |= CSequence::SQ_RETAIN;
 
-	if ( parent->m_flags & SQ_PENDING )
-		m_flags |= SQ_PENDING;
+	if ( parent->m_flags & CSequence::SQ_PENDING )
+		m_flags |= CSequence::SQ_PENDING;
 }
 
 /*
@@ -195,14 +191,14 @@ CBlock *CSequence::PopCommand( int type )
 	CBlock	*command = NULL;
 
 	//Make sure everything is ok
-	assert( (type == POP_FRONT) || (type == POP_BACK) );
+	assert( (type == CSequence::POP_FRONT) || (type == CSequence::POP_BACK) );
 
 	if ( m_commands.empty() )
 		return NULL;
 
 	switch ( type )
 	{
-	case POP_FRONT:
+	case CSequence::POP_FRONT:
 
 		command = m_commands.front();
 		m_commands.pop_front();
@@ -211,7 +207,7 @@ CBlock *CSequence::PopCommand( int type )
 		return command;
 		break;
 
-	case POP_BACK:
+	case CSequence::POP_BACK:
 
 		command = m_commands.back();
 		m_commands.pop_back();
@@ -234,12 +230,12 @@ PushCommand
 int CSequence::PushCommand( CBlock *block, int type )
 {
 	//Make sure everything is ok
-	assert( (type == PUSH_FRONT) || (type == PUSH_BACK) );
+	assert( (type == CSequence::PUSH_FRONT) || (type == CSequence::PUSH_BACK) );
 	assert( block );
 
 	switch ( type )
 	{
-	case PUSH_FRONT:
+	case CSequence::PUSH_FRONT:
 
 		m_commands.push_front( block );
 		m_numCommands++;
@@ -247,7 +243,7 @@ int CSequence::PushCommand( CBlock *block, int type )
 		return true;
 		break;
 
-	case PUSH_BACK:
+	case CSequence::PUSH_BACK:
 
 		m_commands.push_back( block );
 		m_numCommands++;
@@ -317,22 +313,21 @@ void CSequence::SetReturn ( CSequence *sequence )
 
 /*
 -------------------------
-GetChild
+GetChildByIndex
 -------------------------
 */
 
-CSequence *CSequence::GetChild( int id )
+CSequence *CSequence::GetChildByIndex( int iIndex )
 {
-	if ( id < 0 )
+	if ( iIndex < 0 || iIndex >= (int) m_children.size() )
 		return NULL;
 
-	//NOTENOTE: Done for safety reasons, I don't know what this template will return on underflow ( sigh... )
-	sequenceID_m::iterator mi = m_childrenMap.find( id );
-
-	if ( mi == m_childrenMap.end() )
-		return NULL;
-
-	return (*mi).second;
+	sequence_l::iterator iterSeq = m_children.begin();
+	for ( int i = 0; i < iIndex; i++ )
+	{
+		++iterSeq;
+	}
+	return (*iterSeq);
 }
 
 /*
@@ -431,9 +426,10 @@ int CSequence::Save( void )
 		id);
 
 	//Save the number of children
+	int iNumChildren = m_children.size();
 	saved_game.write_chunk<int32_t>(
 		INT_ID('S', 'N', 'C', 'H'),
-		m_numChildren);
+		iNumChildren);
 
 	//Save out the children (only by GUID)
 	STL_ITERATE( ci, m_children )
@@ -504,12 +500,13 @@ int CSequence::Load( void )
 	m_return = ( id != -1 ) ? m_owner->GetSequence( id ) : NULL;
 
 	//Get the number of children
+	int iNumChildren = 0;
 	saved_game.read_chunk<int32_t>(
 		INT_ID('S', 'N', 'C', 'H'),
-		m_numChildren);
+		iNumChildren);
 
 	//Reload all children
-	for ( i = 0; i < m_numChildren; i++ )
+	for ( i = 0; i < iNumChildren; i++ )
 	{
 		//Get the child sequence ID
 		saved_game.read_chunk<int32_t>(
@@ -522,9 +519,6 @@ int CSequence::Load( void )
 
 		//Insert this into the list
 		STL_INSERT( m_children, sequence );
-
-		//Restore the connection in the child / ID map
-		m_childrenMap[ i ] = sequence;
 	}
 
 
@@ -654,7 +648,7 @@ int CSequence::Load( void )
 
 		//Save the block
 		//STL_INSERT( m_commands, block );
-		PushCommand( block, PUSH_BACK );
+		PushCommand( block, CSequence::PUSH_BACK );
 	}
 
 	return true;

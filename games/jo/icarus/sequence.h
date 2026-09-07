@@ -35,7 +35,6 @@ class CSequence
 {
 
 	typedef std::list < CSequence * >	sequence_l;
-	typedef	std::map	< int, CSequence *> sequenceID_m;
 	typedef std::list < CBlock * >		block_l;
 
 public:
@@ -78,15 +77,35 @@ public:
 	void SetReturn ( CSequence *sequence );
 
 	int GetNumCommands( void )	const	{	return m_numCommands;	}
-	int GetNumChildren( void )	const	{	return m_numChildren;	}
+	int GetNumChildren( void )	const	{	return (int) m_children.size();	}
 
-	CSequence *GetChild( int id );
+	CSequence *GetChildByIndex( int iIndex );
 	bool HasChild( CSequence *sequence );
 
 	void SetOwner( CIcarus *owner )	{	m_owner = owner;	}
 
 	int Save( void );
 	int Load( void );
+
+	enum
+	{
+		SQ_COMMON		= 0x00000000, 	//Common one-pass sequence
+		SQ_LOOP			= 0x00000001, 	//Looping sequence
+		SQ_RETAIN		= 0x00000002, 	//Inside a looping sequence list, retain the information
+		SQ_AFFECT		= 0x00000004, 	//Affect sequence
+		SQ_RUN			= 0x00000008,	//A run block
+		SQ_PENDING		= 0x00000010,	//Pending use, don't free when flushing the sequences
+		SQ_CONDITIONAL	= 0x00000020,	//Conditional statement
+		SQ_TASK			= 0x00000040,	//Task block
+	};
+
+	enum
+	{
+		POP_FRONT,
+		POP_BACK,
+		PUSH_FRONT,
+		PUSH_BACK
+	};
 
 protected:
 
@@ -96,9 +115,7 @@ protected:
 
 	//Organization information
 	sequence_l				m_children;
-	sequenceID_m			m_childrenMap;
 
-	int						m_numChildren;
 	CSequence				*m_parent;
 	CSequence				*m_return;
 

@@ -45,13 +45,7 @@ const	int		MAX_FILENAME_LENGTH = 1024;
 
 typedef	float	vec3_t[3];
 
-enum
-{
-	POP_FRONT,
-	POP_BACK,
-	PUSH_FRONT,
-	PUSH_BACK
-};
+// The four ends of a list moved into CSequence itself - see sequence.h.
 
 // Templates
 
