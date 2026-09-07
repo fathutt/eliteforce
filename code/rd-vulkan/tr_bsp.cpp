@@ -2082,6 +2082,25 @@ static void R_FixSharedVertexLodError( world_t &worldData ) {
 	}
 }
 
+// HOW OFTEN STITCHING GAVE UP, WHICH USED TO BE NOBODY'S BUSINESS - LIM-09.
+//
+// Eight places in R_StitchPatches stop when the grid they would have to grow
+// has reached MAX_GRID_SIZE, and every one of them does it with a bare break.
+// The seam is then left open, and nothing anywhere says so: the player gets a
+// gap between two patches and the log gets silence.
+//
+// The renderer's ceiling is 65 and the collision code's is 129 (CM_MAX_GRID_SIZE
+// in cm_patch.h), so a patch pair that collision serves whole is a pair the
+// renderer may decline to close - a hole you can see and cannot walk through.
+//
+// This counts the times it happened rather than fixing it, because raising the
+// renderer's number is not the one-line change it looks like: MAX_GRID_SIZE is
+// the size of a stack array. Measured with -fstack-usage rather than on paper,
+// R_SubdividePatchToGrid stands at 474960 bytes of stack today and at 1866592
+// with the ceiling at 129 - 1.78 MiB in one frame, on a build that sets no
+// stack reserve of its own. The array has to leave the stack first.
+static int s_stitchAbandoned;
+
 /*
 ===============
 R_StitchPatches
@@ -2104,8 +2123,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 
 			for (m = 0; m < 2; m++) {
 
-				if ( grid2->width >= MAX_GRID_SIZE )
+				if ( grid2->width >= MAX_GRID_SIZE ) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = (grid2->height-1) * grid2->width;
 				else offset2 = 0;
 				//if (R_MergedWidthPoints(grid2, offset2))
@@ -2150,8 +2171,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 			}
 			for (m = 0; m < 2; m++) {
 
-				if (grid2->height >= MAX_GRID_SIZE)
+				if (grid2->height >= MAX_GRID_SIZE) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = grid2->width-1;
 				else offset2 = 0;
 				//if (R_MergedHeightPoints(grid2, offset2))
@@ -2205,8 +2228,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 		for (k = 0; k < grid1->height-2; k += 2) {
 			for (m = 0; m < 2; m++) {
 
-				if ( grid2->width >= MAX_GRID_SIZE )
+				if ( grid2->width >= MAX_GRID_SIZE ) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = (grid2->height-1) * grid2->width;
 				else offset2 = 0;
 				//if (R_MergedWidthPoints(grid2, offset2))
@@ -2251,8 +2276,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 			}
 			for (m = 0; m < 2; m++) {
 
-				if (grid2->height >= MAX_GRID_SIZE)
+				if (grid2->height >= MAX_GRID_SIZE) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = grid2->width-1;
 				else offset2 = 0;
 				//if (R_MergedHeightPoints(grid2, offset2))
@@ -2307,8 +2334,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 
 			for (m = 0; m < 2; m++) {
 
-				if ( grid2->width >= MAX_GRID_SIZE )
+				if ( grid2->width >= MAX_GRID_SIZE ) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = (grid2->height-1) * grid2->width;
 				else offset2 = 0;
 				//if (R_MergedWidthPoints(grid2, offset2))
@@ -2353,8 +2382,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 			}
 			for (m = 0; m < 2; m++) {
 
-				if (grid2->height >= MAX_GRID_SIZE)
+				if (grid2->height >= MAX_GRID_SIZE) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = grid2->width-1;
 				else offset2 = 0;
 				//if (R_MergedHeightPoints(grid2, offset2))
@@ -2410,8 +2441,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 		for (k = grid1->height-1; k > 1; k -= 2) {
 			for (m = 0; m < 2; m++) {
 
-				if ( grid2->width >= MAX_GRID_SIZE )
+				if ( grid2->width >= MAX_GRID_SIZE ) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = (grid2->height-1) * grid2->width;
 				else offset2 = 0;
 				//if (R_MergedWidthPoints(grid2, offset2))
@@ -2456,8 +2489,10 @@ static int R_StitchPatches( int grid1num, int grid2num, world_t &worldData ) {
 			}
 			for (m = 0; m < 2; m++) {
 
-				if (grid2->height >= MAX_GRID_SIZE)
+				if (grid2->height >= MAX_GRID_SIZE) {
+					s_stitchAbandoned++;
 					break;
+				}
 				if (m) offset2 = grid2->width-1;
 				else offset2 = 0;
 				//if (R_MergedHeightPoints(grid2, offset2))
@@ -2554,6 +2589,7 @@ static void R_StitchAllPatches( world_t &worldData ) {
 	srfGridMesh_t *grid1;
 
 	numstitches = 0;
+	s_stitchAbandoned = 0;
 	do
 	{
 		stitched = qfalse;
@@ -2574,7 +2610,21 @@ static void R_StitchAllPatches( world_t &worldData ) {
 		}
 	}
 	while (stitched);
-//	vk_debug("stitched %d LoD cracks\n", numstitches );
+
+	// SAID OUT LOUD, on every map, and not behind a developer cvar.
+	//
+	// The line this replaces was commented out, which is the same as not
+	// having it. Two numbers: how many cracks were closed, and how many times
+	// the closing stopped at the ceiling. The second is a defect in the map or
+	// in this ceiling, and it has never once been reported to anybody.
+	if ( s_stitchAbandoned ) {
+		Com_Printf( S_COLOR_YELLOW "%s: %d LoD crack(s) stitched, and stitching "
+			"stopped %d time(s) at MAX_GRID_SIZE %d, leaving seams open\n",
+			worldData.baseName, numstitches, s_stitchAbandoned, MAX_GRID_SIZE );
+	} else {
+		Com_Printf( "%s: %d LoD crack(s) stitched\n",
+			worldData.baseName, numstitches );
+	}
 }
 
 /*
