@@ -104,7 +104,7 @@ void CBlockMember::SetData( vec3_t data , CIcarus* icarus)
 
 void CBlockMember::SetData( void *data, int size, CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	if ( m_data )
 		game->Free( m_data );
 
@@ -164,7 +164,7 @@ static float stream_float( const char *at )
 
 int CBlockMember::ReadMember( char **stream, long *streamPos, CIcarus* icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	m_id = LittleLong( stream_int( *stream + *streamPos ) );
 	*streamPos += sizeof( int );
 
@@ -274,7 +274,7 @@ Free
 
 int CBlock::Free( CIcarus* icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	int	numMembers = GetNumMembers();
 	CBlockMember	*bMember;
 

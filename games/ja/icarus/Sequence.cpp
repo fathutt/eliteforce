@@ -454,7 +454,7 @@ int CSequence::SaveCommand( CBlock *block )
 
 int CSequence::LoadCommand( CBlock *block, CIcarus *icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	int				bID, bSize;
 	void			*bData;
 	unsigned char	flags;

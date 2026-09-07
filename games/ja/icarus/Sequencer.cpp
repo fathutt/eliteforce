@@ -384,7 +384,7 @@ int CSequencer::Run( char *buffer, long size, CIcarus* icarus )
 {
 	bstream_t		*blockStream;
 
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 
 	Recall(icarus);
 
@@ -420,7 +420,7 @@ Parses a user triggered run command
 
 int CSequencer::ParseRun( CBlock *block , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequence	*new_sequence;
 	bstream_t	*new_stream;
 	char		*buffer;
@@ -490,7 +490,7 @@ Parses an if statement
 
 int CSequencer::ParseIf( CBlock *block, bstream_t *bstream , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequence	*sequence;
 
 	//Create the container sequence
@@ -533,7 +533,7 @@ Parses an else statement
 
 int CSequencer::ParseElse( CBlock *block, bstream_t *bstream , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	//The else is not retained
 	block->Free(icarus);
 	delete block;
@@ -583,7 +583,7 @@ Parses a loop command
 
 int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequence		*sequence;
 	CBlockMember	*bm;
 	float			min, max;
@@ -682,7 +682,7 @@ Parses an affect command
 
 int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream, CIcarus* icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequencer	*stream_sequencer = NULL;
 	char		*entname = NULL;
 	int			ret;
@@ -826,7 +826,7 @@ ParseTask
 
 int CSequencer::ParseTask( CBlock *block, bstream_t *bstream , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequence	*sequence;
 	CTaskGroup	*group;
 	const char	*taskName;
@@ -882,7 +882,7 @@ Properly handles and routes commands to the sequencer
 
 int CSequencer::Route( CSequence *sequence, bstream_t *bstream , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlockStream	*stream;
 	CBlock			*block;
 
@@ -1056,7 +1056,7 @@ Checks for run command pre-processing
 
 void CSequencer::CheckRun( CBlock **command , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlock	*block = *command;
 
 	if ( block == NULL )
@@ -1142,7 +1142,7 @@ EvaluateConditional
 
 int CSequencer::EvaluateConditional( CBlock *block , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlockMember	*bm;
 	char			tempString1[128], tempString2[128];
 	vec3_t			vec;
@@ -1481,7 +1481,7 @@ Checks for if statement pre-processing
 
 void CSequencer::CheckIf( CBlock **command , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlock		*block = *command;
 	int			successID, failureID;
 	CSequence	*successSeq, *failureSeq;
@@ -1638,7 +1638,7 @@ Checks for loop command pre-processing
 
 void CSequencer::CheckLoop( CBlock **command , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlockMember	*bm;
 	CBlock			*block = *command;
 	float			min, max;
@@ -1818,7 +1818,7 @@ Checks for affect command pre-processing
 
 void CSequencer::CheckAffect( CBlock **command , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlock *block = *command;
 	int			ent = -1;
 	char		*entname = NULL;
@@ -2000,7 +2000,7 @@ CheckDo
 
 void CSequencer::CheckDo( CBlock **command , CIcarus* icarus)
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlock *block = *command;
 
 	if ( block == NULL )
@@ -2147,7 +2147,7 @@ Handles a completed task and returns a new task to be completed
 
 int CSequencer::Callback( CTaskManager *taskManager, CBlock *block, int returnCode, CIcarus* icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CBlock	*command;
 
 	if (returnCode == TASK_RETURN_COMPLETE)
@@ -2233,7 +2233,7 @@ Affect
 
 int CSequencer::Affect( int id, int type, CIcarus* icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequence	*sequence = GetSequence( id );
 
 	if ( sequence == NULL )
@@ -2334,7 +2334,7 @@ RemoveSequence
 
 int CSequencer::RemoveSequence( CSequence *sequence, CIcarus* icarus )
 {
-	IGameInterface* game = icarus->GetGame();
+	IGameInterface* game = IGameInterface::GetGame();
 	CSequence *temp;
 
 	int numChildren = sequence->GetNumChildren();

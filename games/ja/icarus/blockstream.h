@@ -78,7 +78,7 @@ public:
 
 	template <class T> void WriteData(T &data, CIcarus* icarus)
 	{
-		IGameInterface* game = icarus->GetGame();
+		IGameInterface* game = IGameInterface::GetGame();
 		if ( m_data )
 		{
 			game->Free( m_data );
@@ -91,7 +91,7 @@ public:
 
 	template <class T> void WriteDataPointer(const T *data, int num, CIcarus* icarus)
 	{
-		IGameInterface* game =icarus->GetGame();
+		IGameInterface* game =IGameInterface::GetGame();
 		if ( m_data )
 		{
 			game->Free( m_data );

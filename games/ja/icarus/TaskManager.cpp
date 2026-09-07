@@ -292,7 +292,7 @@ CTaskGroup *CTaskManager::AddTaskGroup( const char *name, CIcarus* icarus )
 	assert( group );
 	if ( group == NULL )
 	{
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to allocate task group \"%s\"\n", name );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to allocate task group \"%s\"\n", name );
 		return NULL;
 	}
 
@@ -321,7 +321,7 @@ CTaskGroup *CTaskManager::GetTaskGroup( const char *name, CIcarus* icarus )
 
 	if ( tgi == m_taskGroupNameMap.end() )
 	{
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Could not find task group \"%s\"\n", name );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Could not find task group \"%s\"\n", name );
 		return NULL;
 	}
 
@@ -336,7 +336,7 @@ CTaskGroup *CTaskManager::GetTaskGroup( int id, CIcarus* icarus )
 
 	if ( tgi == m_taskGroupIDMap.end() )
 	{
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Could not find task group \"%d\"\n", id );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Could not find task group \"%d\"\n", id );
 		return NULL;
 	}
 
@@ -351,7 +351,7 @@ Update
 
 int CTaskManager::Update( CIcarus* icarus )
 {
-	if ( icarus->GetGame()->IsFrozen(m_ownerID) )
+	if ( IGameInterface::GetGame()->IsFrozen(m_ownerID) )
 	{
 		return TASK_FAILED;
 	}
@@ -402,11 +402,11 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 
 		if ( type != CIcarus::TK_FLOAT )
 		{
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() call tried to return a non-FLOAT parameter!\n" );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() call tried to return a non-FLOAT parameter!\n" );
 			return false;
 		}
 
-		return icarus->GetGame()->GetFloat( entID, name, &value );
+		return IGameInterface::GetGame()->GetFloat( entID, name, &value );
 	}
 
 	//Look for a Q_flrand(0.0f, 1.0f) inline call
@@ -419,7 +419,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 		min	= *(float *) block->GetMemberData( memberNum++ );
 		max	= *(float *) block->GetMemberData( memberNum++ );
 
-		value = icarus->GetGame()->Random( min, max );
+		value = IGameInterface::GetGame()->Random( min, max );
 
 		return true;
 	}
@@ -427,7 +427,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 	//Look for a tag() inline call
 	if ( Check( CIcarus::ID_TAG, block, memberNum ) )
 	{
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Invalid use of \"tag\" inline.  Not a valid replacement for type FLOAT\n" );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Invalid use of \"tag\" inline.  Not a valid replacement for type FLOAT\n" );
 		return false;
 	}
 
@@ -444,7 +444,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 	else
 	{
 		assert(0);
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Unexpected value; expected type FLOAT\n" );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Unexpected value; expected type FLOAT\n" );
 		return false;
 	}
 
@@ -474,10 +474,10 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 
 		if ( type != CIcarus::TK_VECTOR )
 		{
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() call tried to return a non-VECTOR parameter!\n" );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() call tried to return a non-VECTOR parameter!\n" );
 		}
 
-		return icarus->GetGame()->GetVector( entID, name, value );
+		return IGameInterface::GetGame()->GetVector( entID, name, value );
 	}
 
 	//Look for a Q_flrand(0.0f, 1.0f) inline call
@@ -492,7 +492,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 
 		for ( i = 0; i < 3; i++ )
 		{
-			value[i] = (float) icarus->GetGame()->Random( min, max );	//FIXME: Just truncating it for now.. should be fine though
+			value[i] = (float) IGameInterface::GetGame()->Random( min, max );	//FIXME: Just truncating it for now.. should be fine though
 		}
 
 		return true;
@@ -508,9 +508,9 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 		ICARUS_VALIDATE ( Get( entID, block, memberNum, &tagName, icarus ) );
 		ICARUS_VALIDATE ( GetFloat( entID, block, memberNum, tagLookup, icarus ) );
 
-		if ( icarus->GetGame()->GetTag( entID, tagName, (int) tagLookup, value ) == false)
+		if ( IGameInterface::GetGame()->GetTag( entID, tagName, (int) tagLookup, value ) == false)
 		{
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
 			assert(0&&"Unable to find tag");
 			return TASK_FAILED;
 		}
@@ -523,7 +523,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 
 	if ( type != CIcarus::TK_VECTOR )
 	{
-//		icarus->GetGame()->DPrintf( WL_WARNING, "Unexpected value; expected type VECTOR\n" );
+//		IGameInterface::GetGame()->DPrintf( WL_WARNING, "Unexpected value; expected type VECTOR\n" );
 		return false;
 	}
 
@@ -573,9 +573,9 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 		switch ( type )
 		{
 		case CIcarus::TK_STRING:
-			if ( icarus->GetGame()->GetString( entID, name, value ) == false )
+			if ( IGameInterface::GetGame()->GetString( entID, name, value ) == false )
 			{
-				icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
+				IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
 				return false;
 			}
 
@@ -586,9 +586,9 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 			{
 				float	temp;
 
-				if ( icarus->GetGame()->GetFloat( entID, name, &temp ) == false )
+				if ( IGameInterface::GetGame()->GetFloat( entID, name, &temp ) == false )
 				{
-					icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
+					IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
 					return false;
 				}
 
@@ -603,9 +603,9 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 			{
 				vec3_t	vval;
 
-				if ( icarus->GetGame()->GetVector( entID, name, vval )  == false )
+				if ( IGameInterface::GetGame()->GetVector( entID, name, vval )  == false )
 				{
-					icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
+					IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
 					return false;
 				}
 
@@ -617,7 +617,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 			break;
 
 		default:
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() call tried to return an unknown type!\n" );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Get() call tried to return an unknown type!\n" );
 			return false;
 			break;
 		}
@@ -633,7 +633,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 		min	= *(float *) block->GetMemberData( memberNum++ );
 		max	= *(float *) block->GetMemberData( memberNum++ );
 
-		ret = icarus->GetGame()->Random( min, max );
+		ret = IGameInterface::GetGame()->Random( min, max );
 
 		Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f", ret );
 		*value = (char *) tempBuffer;
@@ -648,9 +648,9 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 		ICARUS_VALIDATE ( Get( entID, block, memberNum, &tagName, icarus ) );
 		ICARUS_VALIDATE ( GetFloat( entID, block, memberNum, tagLookup, icarus ) );
 
-		if (icarus->GetGame()->GetTag( entID, tagName, (int) tagLookup, vector ) == false)
+		if (IGameInterface::GetGame()->GetTag( entID, tagName, (int) tagLookup, vector ) == false)
 		{
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
 			assert(0 && "Unable to find tag");
 			return false;
 		}
@@ -706,7 +706,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value, C
 	}
 
 	assert( 0 );
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Unexpected value; expected type STRING\n" );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_WARNING, "Unexpected value; expected type STRING\n" );
 
 	return false;
 }
@@ -726,7 +726,7 @@ int	CTaskManager::Go( CIcarus* icarus )
 	if ( m_count++ > RUNAWAY_LIMIT )
 	{
 		assert(0);
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Runaway loop detected!\n" );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Runaway loop detected!\n" );
 		return TASK_FAILED;
 	}
 
@@ -739,13 +739,13 @@ int	CTaskManager::Go( CIcarus* icarus )
 		assert( task );
 		if ( task == NULL )
 		{
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Invalid task found in Go()!\n" );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Invalid task found in Go()!\n" );
 			return TASK_FAILED;
 		}
 
 		//If this hasn't been stamped, do so
 		if ( task->GetTimeStamp() == 0 )
-			task->SetTimeStamp( icarus->GetGame()->GetTime() );
+			task->SetTimeStamp( IGameInterface::GetGame()->GetTime() );
 
 		//Switch and call the proper function
 		switch( task->GetID() )
@@ -835,7 +835,7 @@ int	CTaskManager::Go( CIcarus* icarus )
 		default:
 			assert(0);
 			task->Free();
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Found unknown task type!\n" );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Found unknown task type!\n" );
 			return TASK_FAILED;
 			break;
 		}
@@ -870,7 +870,7 @@ int	CTaskManager::SetCommand( CBlock *command, int type, CIcarus* icarus )
 	assert( task );
 	if ( task == NULL )
 	{
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to allocate new task!\n" );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to allocate new task!\n" );
 		return TASK_FAILED;
 	}
 
@@ -955,7 +955,7 @@ int	CTaskManager::CallbackCommand( CTask *task, int returnCode, CIcarus* icarus 
 
 	assert(0);
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Command callback failure!\n" );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Command callback failure!\n" );
 	return TASK_FAILED;
 }
 
@@ -1094,10 +1094,10 @@ int CTaskManager::Wait( CTask *task, bool &completed , CIcarus* icarus )
 	{
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-		if ( task->GetTimeStamp() == icarus->GetGame()->GetTime() )
+		if ( task->GetTimeStamp() == IGameInterface::GetGame()->GetTime() )
 		{
 			//Print out the debug info
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d wait(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d wait(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
 		}
 
 		CTaskGroup	*group = GetTaskGroup( sVal , icarus);
@@ -1121,9 +1121,9 @@ int CTaskManager::Wait( CTask *task, bool &completed , CIcarus* icarus )
 			// real level's log with one line repeated. The timestamp test is
 			// the same one the debug line above uses for the same reason: it
 			// is true on the frame the statement started and on no other.
-			if ( task->GetTimeStamp() == icarus->GetGame()->GetTime() )
+			if ( task->GetTimeStamp() == IGameInterface::GetGame()->GetTime() )
 			{
-				icarus->GetGame()->DebugPrint( IGameInterface::WL_ERROR,
+				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR,
 					"ICARUS entity %d waited on task group \"%s\", which was never declared\n",
 					m_ownerID, sVal );
 			}
@@ -1141,12 +1141,12 @@ int CTaskManager::Wait( CTask *task, bool &completed , CIcarus* icarus )
 			float	min, max;
 
 			dwtime = *(float *) block->GetMemberData( memberNum++ );
-			if ( dwtime == icarus->GetGame()->MaxFloat() )
+			if ( dwtime == IGameInterface::GetGame()->MaxFloat() )
 			{//we have not evaluated this random yet
 				min	= *(float *) block->GetMemberData( memberNum++ );
 				max	= *(float *) block->GetMemberData( memberNum++ );
 
-				dwtime = icarus->GetGame()->Random( min, max );
+				dwtime = IGameInterface::GetGame()->Random( min, max );
 
 				//store the result in the first member
 				bm->SetData( &dwtime, sizeof( dwtime ) , icarus);
@@ -1157,19 +1157,19 @@ int CTaskManager::Wait( CTask *task, bool &completed , CIcarus* icarus )
 			ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, dwtime, icarus ) );
 		}
 
-		if ( task->GetTimeStamp() == icarus->GetGame()->GetTime() )
+		if ( task->GetTimeStamp() == IGameInterface::GetGame()->GetTime() )
 		{
 			//Print out the debug info
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d wait( %d ); [%d]", m_ownerID, (int) dwtime, task->GetTimeStamp() );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d wait( %d ); [%d]", m_ownerID, (int) dwtime, task->GetTimeStamp() );
 		}
 
-		if ( (task->GetTimeStamp() + dwtime) < (icarus->GetGame()->GetTime()) )
+		if ( (task->GetTimeStamp() + dwtime) < (IGameInterface::GetGame()->GetTime()) )
 		{
 			completed = true;
 			memberNum = 0;
 			if ( Check( CIcarus::ID_RANDOM, block, memberNum ) )
 			{//set the data back to 0 so it will be re-randomized next time
-				dwtime = icarus->GetGame()->MaxFloat();
+				dwtime = IGameInterface::GetGame()->MaxFloat();
 				bm->SetData( &dwtime, sizeof( dwtime ), icarus );
 			}
 		}
@@ -1194,10 +1194,10 @@ int CTaskManager::WaitSignal( CTask *task, bool &completed , CIcarus* icarus )
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal , icarus) );
 
-	if ( task->GetTimeStamp() == icarus->GetGame()->GetTime() )
+	if ( task->GetTimeStamp() == IGameInterface::GetGame()->GetTime() )
 	{
 		//Print out the debug info
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d waitsignal(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d waitsignal(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
 	}
 
 	if ( icarus->CheckSignal( sVal ) )
@@ -1223,9 +1223,9 @@ int CTaskManager::Print( CTask *task , CIcarus* icarus)
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d print(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d print(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
 
-	icarus->GetGame()->CenterPrint( sVal );
+	IGameInterface::GetGame()->CenterPrint( sVal );
 
 	Completed( task->GetGUID() );
 
@@ -1247,10 +1247,10 @@ int CTaskManager::Sound( CTask *task, CIcarus* icarus )
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal2, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d sound(\"%s\", \"%s\"); [%d]", m_ownerID, sVal, sVal2, task->GetTimeStamp() );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d sound(\"%s\", \"%s\"); [%d]", m_ownerID, sVal, sVal2, task->GetTimeStamp() );
 
 	//Only instantly complete if the user has requested it
-	if( icarus->GetGame()->PlayIcarusSound( task->GetGUID(), m_ownerID, sVal2, sVal ) )
+	if( IGameInterface::GetGame()->PlayIcarusSound( task->GetGUID(), m_ownerID, sVal2, sVal ) )
 		Completed( task->GetGUID() );
 
 	return TASK_OK;
@@ -1278,9 +1278,9 @@ int CTaskManager::Rotate( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &tagName, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, tagLookup, icarus ) );
 
-		if ( icarus->GetGame()->GetTag( m_ownerID, tagName, (int) tagLookup, vector ) == false )
+		if ( IGameInterface::GetGame()->GetTag( m_ownerID, tagName, (int) tagLookup, vector ) == false )
 		{
-			icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
+			IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Unable to find tag \"%s\"!\n", tagName );
 			assert(0);
 			return TASK_FAILED;
 		}
@@ -1294,8 +1294,8 @@ int CTaskManager::Rotate( CTask *task , CIcarus* icarus)
 	//Find the duration
 	ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, duration, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d rotate( <%f,%f,%f>, %d); [%d]", m_ownerID, vector[0], vector[1], vector[2], (int) duration, task->GetTimeStamp() );
-	icarus->GetGame()->Lerp2Angles( task->GetGUID(), m_ownerID, vector, duration );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d rotate( <%f,%f,%f>, %d); [%d]", m_ownerID, vector[0], vector[1], vector[2], (int) duration, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Lerp2Angles( task->GetGUID(), m_ownerID, vector, duration );
 
 	return TASK_OK;
 }
@@ -1314,8 +1314,8 @@ int CTaskManager::Remove( CTask *task, CIcarus* icarus )
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d remove(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-	icarus->GetGame()->Remove( m_ownerID, sVal );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d remove(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Remove( m_ownerID, sVal );
 
 	Completed( task->GetGUID() );
 
@@ -1348,8 +1348,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( PAN, <%f %f %f>, <%f %f %f>, %f); [%d]", m_ownerID, vector[0], vector[1], vector[2], vector2[0], vector2[1], vector2[2], fVal, task->GetTimeStamp() );
-		icarus->GetGame()->CameraPan( vector, vector2, fVal );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( PAN, <%f %f %f>, <%f %f %f>, %f); [%d]", m_ownerID, vector[0], vector[1], vector[2], vector2[0], vector2[1], vector2[2], fVal, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraPan( vector, vector2, fVal );
 		break;
 
 	case CIcarus::TYPE_ZOOM:
@@ -1357,8 +1357,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( ZOOM, %f, %f); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
-		icarus->GetGame()->CameraZoom( fVal, fVal2 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( ZOOM, %f, %f); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraZoom( fVal, fVal2 );
 		break;
 
 	case CIcarus::TYPE_MOVE:
@@ -1366,8 +1366,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( GetVector( m_ownerID, block, memberNum, vector, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( MOVE, <%f %f %f>, %f); [%d]", m_ownerID, vector[0], vector[1], vector[2], fVal, task->GetTimeStamp() );
-		icarus->GetGame()->CameraMove( vector, fVal );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( MOVE, <%f %f %f>, %f); [%d]", m_ownerID, vector[0], vector[1], vector[2], fVal, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraMove( vector, fVal );
 		break;
 
 	case CIcarus::TYPE_ROLL:
@@ -1375,8 +1375,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( ROLL, %f, %f); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
-		icarus->GetGame()->CameraRoll( fVal, fVal2 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( ROLL, %f, %f); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraRoll( fVal, fVal2 );
 
 		break;
 
@@ -1386,8 +1386,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( FOLLOW, \"%s\", %f, %f); [%d]", m_ownerID, sVal, fVal, fVal2, task->GetTimeStamp() );
-		icarus->GetGame()->CameraFollow( (const char *) sVal, fVal, fVal2 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( FOLLOW, \"%s\", %f, %f); [%d]", m_ownerID, sVal, fVal, fVal2, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraFollow( (const char *) sVal, fVal, fVal2 );
 
 		break;
 
@@ -1397,8 +1397,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( TRACK, \"%s\", %f, %f); [%d]", m_ownerID, sVal, fVal, fVal2, task->GetTimeStamp() );
-		icarus->GetGame()->CameraTrack( (const char *) sVal, fVal, fVal2 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( TRACK, \"%s\", %f, %f); [%d]", m_ownerID, sVal, fVal, fVal2, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraTrack( (const char *) sVal, fVal, fVal2 );
 		break;
 
 	case CIcarus::TYPE_DISTANCE:
@@ -1406,8 +1406,8 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( DISTANCE, %f, %f); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
-		icarus->GetGame()->CameraDistance( fVal, fVal2 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( DISTANCE, %f, %f); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraDistance( fVal, fVal2 );
 		break;
 
 	case CIcarus::TYPE_FADE:
@@ -1420,33 +1420,33 @@ int CTaskManager::Camera( CTask *task , CIcarus* icarus)
 
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal3, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( FADE, <%f %f %f>, %f, <%f %f %f>, %f, %f); [%d]", m_ownerID, vector[0], vector[1], vector[2], fVal, vector2[0], vector2[1], vector2[2], fVal2, fVal3, task->GetTimeStamp() );
-		icarus->GetGame()->CameraFade( vector[0], vector[1], vector[2], fVal, vector2[0], vector2[1], vector2[2], fVal2, fVal3 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( FADE, <%f %f %f>, %f, <%f %f %f>, %f, %f); [%d]", m_ownerID, vector[0], vector[1], vector[2], fVal, vector2[0], vector2[1], vector2[2], fVal2, fVal3, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraFade( vector[0], vector[1], vector[2], fVal, vector2[0], vector2[1], vector2[2], fVal2, fVal3 );
 		break;
 
 	case CIcarus::TYPE_PATH:
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( PATH, \"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-		icarus->GetGame()->CameraPath( sVal );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( PATH, \"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraPath( sVal );
 		break;
 
 	case CIcarus::TYPE_ENABLE:
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( ENABLE ); [%d]", m_ownerID, task->GetTimeStamp() );
-		icarus->GetGame()->CameraEnable();
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( ENABLE ); [%d]", m_ownerID, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraEnable();
 		break;
 
 	case CIcarus::TYPE_DISABLE:
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( DISABLE ); [%d]", m_ownerID, task->GetTimeStamp() );
-		icarus->GetGame()->CameraDisable();
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( DISABLE ); [%d]", m_ownerID, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraDisable();
 		break;
 
 	case CIcarus::TYPE_SHAKE:
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2, icarus ) );
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( SHAKE, %f, %f ); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
-		icarus->GetGame()->CameraShake( fVal, (int) fVal2 );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d camera( SHAKE, %f, %f ); [%d]", m_ownerID, fVal, fVal2, task->GetTimeStamp() );
+		IGameInterface::GetGame()->CameraShake( fVal, (int) fVal2 );
 		break;
 	}
 
@@ -1477,8 +1477,8 @@ int CTaskManager::Move( CTask *task, CIcarus* icarus )
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, duration, icarus ) );
 
 
-		icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d move( <%f %f %f>, %f ); [%d]", m_ownerID, vector[0], vector[1], vector[2], duration, task->GetTimeStamp() );
-		icarus->GetGame()->Lerp2Pos( task->GetGUID(), m_ownerID, vector, NULL, duration );
+		IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d move( <%f %f %f>, %f ); [%d]", m_ownerID, vector[0], vector[1], vector[2], duration, task->GetTimeStamp() );
+		IGameInterface::GetGame()->Lerp2Pos( task->GetGUID(), m_ownerID, vector, NULL, duration );
 
 		return TASK_OK;
 	}
@@ -1486,8 +1486,8 @@ int CTaskManager::Move( CTask *task, CIcarus* icarus )
 	//Get the duration and make the call
 	ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, duration, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d move( <%f %f %f>, <%f %f %f>, %f ); [%d]", m_ownerID, vector[0], vector[1], vector[2], vector2[0], vector2[1], vector2[2], duration, task->GetTimeStamp() );
-	icarus->GetGame()->Lerp2Pos( task->GetGUID(), m_ownerID, vector, vector2, duration );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d move( <%f %f %f>, <%f %f %f>, %f ); [%d]", m_ownerID, vector[0], vector[1], vector[2], vector2[0], vector2[1], vector2[2], duration, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Lerp2Pos( task->GetGUID(), m_ownerID, vector, vector2, duration );
 
 	return TASK_OK;
 }
@@ -1506,8 +1506,8 @@ int CTaskManager::Kill( CTask *task, CIcarus* icarus )
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d kill( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-	icarus->GetGame()->Kill( m_ownerID, sVal );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d kill( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Kill( m_ownerID, sVal );
 
 	Completed( task->GetGUID() );
 
@@ -1529,8 +1529,8 @@ int CTaskManager::Set( CTask *task, CIcarus* icarus )
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal2, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d set( \"%s\", \"%s\" ); [%d]", m_ownerID, sVal, sVal2, task->GetTimeStamp() );
-	icarus->GetGame()->Set( task->GetGUID(), m_ownerID, sVal, sVal2 );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d set( \"%s\", \"%s\" ); [%d]", m_ownerID, sVal, sVal2, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Set( task->GetGUID(), m_ownerID, sVal, sVal2 );
 
 	return TASK_OK;
 }
@@ -1549,8 +1549,8 @@ int CTaskManager::Use( CTask *task , CIcarus* icarus)
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d use( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-	icarus->GetGame()->Use( m_ownerID, sVal );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d use( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Use( m_ownerID, sVal );
 
 	Completed( task->GetGUID() );
 
@@ -1573,8 +1573,8 @@ int CTaskManager::DeclareVariable( CTask *task , CIcarus* icarus)
 	ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal, icarus ) );
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d declare( %d, \"%s\" ); [%d]", m_ownerID, (int) fVal, sVal, task->GetTimeStamp() );
-	icarus->GetGame()->DeclareVariable( (int) fVal, sVal );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d declare( %d, \"%s\" ); [%d]", m_ownerID, (int) fVal, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->DeclareVariable( (int) fVal, sVal );
 
 	Completed( task->GetGUID() );
 
@@ -1596,8 +1596,8 @@ int CTaskManager::FreeVariable( CTask *task, CIcarus* icarus )
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d free( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-	icarus->GetGame()->FreeVariable( sVal );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d free( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->FreeVariable( sVal );
 
 	Completed( task->GetGUID() );
 
@@ -1619,7 +1619,7 @@ int CTaskManager::Signal( CTask *task, CIcarus* icarus )
 
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d signal( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d signal( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
 	icarus->Signal( (const char *) sVal );
 
 	Completed( task->GetGUID() );
@@ -1642,8 +1642,8 @@ int CTaskManager::Play( CTask *task, CIcarus* icarus )
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal, icarus ) );
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal2, icarus ) );
 
-	icarus->GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d play( \"%s\", \"%s\" ); [%d]", m_ownerID, sVal, sVal2, task->GetTimeStamp() );
-	icarus->GetGame()->Play( task->GetGUID(), m_ownerID, (const char *) sVal, (const char *) sVal2 );
+	IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_DEBUG, "%4d play( \"%s\", \"%s\" ); [%d]", m_ownerID, sVal, sVal2, task->GetTimeStamp() );
+	IGameInterface::GetGame()->Play( task->GetGUID(), m_ownerID, (const char *) sVal, (const char *) sVal2 );
 
 	return TASK_OK;
 }
@@ -1829,7 +1829,7 @@ void CTaskManager::Save()
 		int length = strlen( name ) + 1;
 
 		//Save out the string size
-		//icarus->GetGame()->WriteSaveData( 'TGNL', &length, sizeof ( length ) );
+		//IGameInterface::GetGame()->WriteSaveData( 'TGNL', &length, sizeof ( length ) );
 		pIcarus->BufferWrite( &length, sizeof( length ) );
 
 		//Write out the string
@@ -1935,7 +1935,7 @@ void CTaskManager::Load( CIcarus* icarus )
 			pIcarus->BufferRead( &bSize, sizeof( bSize ) );
 
 			//Get the member's data
-			if ( ( bData = icarus->GetGame()->Malloc( bSize ) ) == NULL )
+			if ( ( bData = IGameInterface::GetGame()->Malloc( bSize ) ) == NULL )
 			{
 				assert( 0 );
 				return;
@@ -1976,13 +1976,13 @@ void CTaskManager::Load( CIcarus* icarus )
 				break;
 
 			default:
-				icarus->GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Invalid Block id %d\n", bID);
+				IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Invalid Block id %d\n", bID);
 				assert( 0 );
 				break;
 			}
 
 			//Get rid of the temp memory
-			icarus->GetGame()->Free( bData );
+			IGameInterface::GetGame()->Free( bData );
 		}
 
 		task->SetBlock( block );
@@ -1993,7 +1993,7 @@ void CTaskManager::Load( CIcarus* icarus )
 	//Load the task groups
 	int numTaskGroups;
 
-	//icarus->GetGame()->ReadSaveData( 'TG#G', &numTaskGroups, sizeof( numTaskGroups ) );
+	//IGameInterface::GetGame()->ReadSaveData( 'TG#G', &numTaskGroups, sizeof( numTaskGroups ) );
 	pIcarus->BufferRead( &numTaskGroups, sizeof( numTaskGroups ) );
 
 	if ( numTaskGroups == 0 )
