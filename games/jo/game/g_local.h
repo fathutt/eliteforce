@@ -189,6 +189,11 @@ typedef struct
 #define	WF_SNOWING	0x00000002	//snowing
 
 // !!!!!!!!!! LOADSAVE-affecting structure !!!!!!!!!!
+// Declared in full further down, next to the rest of g_main.  It is needed
+// here because level_locals_t::sg_import range-checks a count it reads out
+// of the save file.
+void QDECL G_Error( const char *fmt, ... );
+
 class level_locals_t
 {
 public:
@@ -260,8 +265,17 @@ public:
 		saved_game.write<int32_t>(numAlertEvents);
 		saved_game.write<int32_t>(curAlertID);
 		saved_game.write<>(groups);
-		saved_game.write<>(knownAnimFileSets);
+
+		// LIM-15.  knownAnimFileSets is MAX_ANIM_FILES long, but only its
+		// first numKnownAnimFileSets entries are ever filled in: a level
+		// registers one set per distinct animation.cfg it loads, and no
+		// retail level comes close to the ceiling.  Writing the whole array
+		// put the empty tail into every save file, which made the price of
+		// raising MAX_ANIM_FILES a price paid per save file rather than one
+		// paid once in resident memory.  The count is written first so the
+		// reader knows how many sets follow it.
 		saved_game.write<int32_t>(numKnownAnimFileSets);
+		saved_game.write<>(knownAnimFileSets, numKnownAnimFileSets);
 		saved_game.write<int32_t>(worldFlags);
 		saved_game.write<int32_t>(dmState);
 	}
@@ -282,8 +296,21 @@ public:
 		saved_game.read<int32_t>(numAlertEvents);
 		saved_game.read<int32_t>(curAlertID);
 		saved_game.read<>(groups);
-		saved_game.read<>(knownAnimFileSets);
+
+		// See the note in sg_export.  The count comes off the file and is
+		// then used as a length, so it has to be range-checked before it is
+		// used: a count out of range would walk the reader off the end of
+		// the array.
 		saved_game.read<int32_t>(numKnownAnimFileSets);
+
+		if (numKnownAnimFileSets < 0 || numKnownAnimFileSets > MAX_ANIM_FILES)
+		{
+			G_Error("level_locals_t: numKnownAnimFileSets is %d, "
+				"which is outside 0..%d", numKnownAnimFileSets,
+				MAX_ANIM_FILES);
+		}
+
+		saved_game.read<>(knownAnimFileSets, numKnownAnimFileSets);
 		saved_game.read<int32_t>(worldFlags);
 		saved_game.read<int32_t>(dmState);
 	}

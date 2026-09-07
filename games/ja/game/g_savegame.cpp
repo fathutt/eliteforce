@@ -500,9 +500,18 @@ static void EnumerateField(const save_field_t *pField, const byte *pbBase)
 
 	case F_ANIMFILESETS:
 		{
+			// LIM-15.  Only the first numKnownAnimFileSets entries go into
+			// the file, so only those may be converted here.  Each non-NULL
+			// stringData becomes a STRG chunk, and a converted tail entry
+			// would emit a chunk the reader never asks for.  F_ANIMFILESETS
+			// names exactly one field - level_locals_t::knownAnimFileSets -
+			// so the count can be taken off the instance being enumerated.
+			const level_locals_t* pLevel = (const level_locals_t *) pbBase;
+			const int numSets = pLevel->numKnownAnimFileSets;
+
 			animFileSet_t* p = (animFileSet_t *) pv;
 
-			for ( int i = 0; i < MAX_ANIM_FILES; i++ ) {
+			for ( int i = 0; i < numSets; i++ ) {
 				for ( int j = 0; j < MAX_ANIM_EVENTS; j++ ) {
 					byteAlias_t *baTorso = (byteAlias_t *)&p[i].torsoAnimEvents[j].stringData,
 						*baLegs = (byteAlias_t *)&p[i].legsAnimEvents[j].stringData;
@@ -660,9 +669,18 @@ static void EvaluateField(const save_field_t *pField, byte *pbBase, byte *pbOrig
 
 	case F_ANIMFILESETS:
 		{
+			// LIM-15, the reading half.  The count has already been read out
+			// of the file into this instance, and only that many sets follow
+			// it.  Converting a tail entry would read a STRG chunk that was
+			// never written - the encoded value there is not an index but a
+			// string length, so a stale pointer in the tail would demand a
+			// chunk of its own and desynchronise the whole stream.
+			const level_locals_t* pLevel = (const level_locals_t *) pbBase;
+			const int numSets = pLevel->numKnownAnimFileSets;
+
 			animFileSet_t* p = (animFileSet_t *) pv;
 			char *pO;
-			for (int i=0; i<MAX_ANIM_FILES; i++)
+			for (int i=0; i<numSets; i++)
 			{
 				for ( int j=0; j<MAX_ANIM_EVENTS; j++ )
 				{
