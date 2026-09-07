@@ -9273,16 +9273,41 @@ answers in one file (see the note in TaskManager.cpp about the local copy).
 
 // leave these two as standard mallocs for the moment, there's something weird happening in ICARUS...
 //
+// THE INTERPRETER'S MEMORY GOES BACK INTO THE ZONE, WHICH IS WHERE THIS FILE
+// ALREADY SAID IT BELONGED - ARC-25.
+//
+// The two lines that stood here were malloc and free, with the zone call
+// commented out directly above each of them. That is the third fossil of the
+// same kind found in this merge: Academy's sequence.h still carries
+// //sequenceID_m m_childrenMap; beside the live member it replaced, and its
+// IcarusImplementation.cpp still carries three //game->WriteSaveData calls
+// where BufferWrite now stands. Somebody changed their mind and left the
+// intention in the file.
+//
+// Three things follow from putting it back, and the middle one is the reason:
+//
+//   * Academy already does exactly this - CQuake3GameInterface::Malloc is
+//     gi.Malloc( size, TAG_ICARUS, qtrue ) - so the two trees stop differing
+//     on where the interpreter's memory comes from;
+//   * ZONE_STATS CAN SEE IT NOW. The save-leak lane measures the zone, and
+//     everything Outcast's interpreter allocated was outside the zone, so the
+//     lane was blind to the whole of ICARUS on the jo side - the one subsystem
+//     this project is currently rewriting. A leak there could not have shown
+//     up in any number this bench prints;
+//   * TAG_ICARUS is already in use in this game: g_ICARUS.cpp:334 puts every
+//     compiled script buffer under it. This is not a new tag, it is the rest
+//     of the allocations joining the ones already there.
+//
+// The zeroing is deliberate and matches Academy: qtrue, where malloc handed
+// back whatever was in the block. Nothing here relied on the rubbish.
 void *ICARUS_Malloc(int iSize)
 {
-	//return gi.Malloc(iSize, TAG_ICARUS);
-	return malloc(iSize);
+	return gi.Malloc(iSize, TAG_ICARUS, qtrue);
 }
 
 void ICARUS_Free(void *pMem)
 {
-	//gi.Free(pMem);
-	free(pMem);
+	gi.Free(pMem);
 }
 
 /*

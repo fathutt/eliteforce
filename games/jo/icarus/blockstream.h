@@ -31,6 +31,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <list>
 #include <vector>
 
+// For IGameInterface::GetGame()->Malloc and ->Free, which is where a block
+// member's data comes from and goes back to. See the note on the two templates
+// below: it used to be raw malloc and free, and that stopped being safe the
+// moment ICARUS_Malloc became the zone.
+#include "icarus/IcarusInterface.h"
+
 #define IBI_HEADER_ID_LENGTH 4 // Length of IBI_HEADER_ID + 1 for the null terminating byte.
 // Lower case. See the long note on the same define in
 // games/ja/game/Q3_Interface.h: this string is appended to a script name and
@@ -79,26 +85,38 @@ public:
 
 	CBlockMember *Duplicate( void );
 
+	// ONE MEMBER, ONE ALLOCATOR - AND IT WAS TWO.
+	//
+	// m_data is allocated here by malloc and freed here by free, and it is
+	// allocated in BlockStream.cpp by ICARUS_Malloc and freed there by
+	// ICARUS_Free. While ICARUS_Malloc was itself malloc, the two agreed by
+	// accident and nothing could go wrong. It is the zone now, so they must
+	// agree on purpose: a block written through WriteData and freed through
+	// CBlockMember::Free would otherwise hand a heap pointer to the zone.
+	//
+	// Written the way Academy writes it, character for character.
 	template <class T> void WriteData(T &data)
 	{
+		IGameInterface* game = IGameInterface::GetGame();
 		if ( m_data )
 		{
-			free( m_data );
+			game->Free( m_data );
 		}
 
-		m_data = malloc( sizeof(T) );
+		m_data = game->Malloc( sizeof(T) );
 		*((T *) m_data) = data;
 		m_size = sizeof(T);
 	}
 
 	template <class T> void WriteDataPointer(const T *data, int num)
 	{
+		IGameInterface* game = IGameInterface::GetGame();
 		if ( m_data )
 		{
-			free( m_data );
+			game->Free( m_data );
 		}
 
-		m_data = malloc( num*sizeof(T) );
+		m_data = game->Malloc( num*sizeof(T) );
 		memcpy( m_data, data, num*sizeof(T) );
 		m_size = num*sizeof(T);
 	}
