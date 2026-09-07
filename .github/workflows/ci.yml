@@ -1313,6 +1313,16 @@ jobs:
           DF3_SMOKE_DISPLAY: ':111'
         run: bash tools/verify/smoke_headless.sh build
 
+      # Upstream has said since 2014 that the save/load path leaks and that
+      # later loads run out of memory - JACoders/OpenJK#556, eleven comments,
+      # and not one number in any of them. Three loads of one save file, and
+      # the engine's own zone_stats after each. SAV-14.
+      - name: One save loaded three times, and the zone after each
+        env:
+          DF3_SMOKE_SAVELEAK: '1'
+          DF3_SMOKE_DISPLAY: ':112'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A map no compiler will write: a planar face with sixty-five corners.
       # Legal by the format and refused by this engine until the cap in
       # ParseFace came out - the clamp shrank the point array and left the

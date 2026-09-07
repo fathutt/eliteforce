@@ -7018,6 +7018,34 @@ RMLEOF
                   +exec df3_rmlload.cfg +wait 120 )
 fi
 
+# THE SAME SAVE LOADED THREE TIMES, AND THE ZONE ASKED AFTER EACH - SAV-14.
+#
+# JACoders/OpenJK#556, eleven comments, open since 2014: "There's a memory leak
+# in the save/load game code which causes subsequent loads to produce allocation
+# failure." Nobody there measured it, and neither had we.
+#
+# LeakSanitizer is the wrong tool and the sanitizers stage already says why: the
+# engine frees its zone in one go at exit and reports what it freed, which is a
+# different accounting, and the noise would bury the errors worth reading. The
+# right tool is the engine's own, and it has been there all along - zone_stats
+# prints "The zone is using N bytes ... in M memory blocks" out of Z_Stats_f.
+# A leak in the load path is a number that goes up once per load and never comes
+# down, which three loads of ONE save file will show and one load cannot.
+#
+# THE STEPS GO ON THE COMMAND LINE AND NOT IN A CONFIG. That is not a style
+# choice: the save-and-load lane above has a long note about a first draft where
+# the load silently never happened because it was in a config, and the lane read
+# the same numbers whether or not the serialiser had written anything. Anything
+# that has to actually load goes here, beside the ones already proved to work.
+if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
+    INMAP_STEP+=( +give health +wait 20
+                  +zone_stats +wait 10
+                  +save df3_leak +wait 60
+                  +load df3_leak +wait $SETTLE +zone_stats +wait 10
+                  +load df3_leak +wait $SETTLE +zone_stats +wait 10
+                  +load df3_leak +wait $SETTLE +zone_stats +wait 10 )
+fi
+
 # Ending a cutscene by holding a key rather than by tapping one.
 #
 # THE CUTSCENE IS REAL, not simulated. cam_enable is a cgame console command
@@ -17964,6 +17992,46 @@ nothing"
     fi
 elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
     require 'Server: df3_room2'
+fi
+
+# THE ZONE AFTER EACH OF THREE LOADS OF ONE SAVE - SAV-14.
+#
+# Four readings: one before the save, and one after each load. The first is
+# written down and not judged - a save allocates, and the level it saved from is
+# still up - and the three after the loads are the measurement. A leak in the
+# load path adds the same amount every time, so what is asserted is that the
+# three do not DRIFT: reading four must be within a tolerance of reading two.
+#
+# The tolerance is 65536 bytes and it is a guess the first time this runs, said
+# so here rather than dressed up. If the engine legitimately moves more than
+# that between identical loads, this lane goes red on its first run and prints
+# the four numbers, which is how the number stops being a guess. That is the
+# same way the two-patch lane taught its own fixture what it was doing wrong.
+if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
+    ZONES=$(sed -n 's/.*The zone is using \([0-9]*\) bytes.*/\1/p' "$RUN/run.log")
+    ZONE_COUNT=$(printf '%s\n' "$ZONES" | grep -c '[0-9]' || true)
+
+    if [ "$ZONE_COUNT" -lt 4 ]; then
+        report "asked the zone four times and got $ZONE_COUNT answer(s), so either zone_stats is not a command any more or one of the three loads did not happen - and a load that silently does not happen is exactly what this lane was written around"
+        printf '%s\n' "$ZONES" | head -5
+    else
+        Z_BEFORE=$(printf '%s\n' "$ZONES" | sed -n '1p')
+        Z_ONE=$(printf '%s\n' "$ZONES" | sed -n '2p')
+        Z_TWO=$(printf '%s\n' "$ZONES" | sed -n '3p')
+        Z_THREE=$(printf '%s\n' "$ZONES" | sed -n '4p')
+
+        echo "df3: zone before the save $Z_BEFORE, after load 1 $Z_ONE, after load 2 $Z_TWO, after load 3 $Z_THREE bytes"
+
+        DRIFT=$(( Z_THREE - Z_ONE ))
+
+        if [ "$DRIFT" -lt 0 ]; then
+            DRIFT=$(( -DRIFT ))
+        fi
+
+        if [ "$DRIFT" -gt 65536 ]; then
+            report "the zone moved $DRIFT bytes between the first load and the third of the SAME save file, which is what a leak in the load path looks like: $Z_ONE then $Z_TWO then $Z_THREE"
+        fi
+    fi
 fi
 # A world view with a head-up display over it has hundreds of distinct colours;
 # two would mean the renderer presented the clear colour and cgame drew nothing,

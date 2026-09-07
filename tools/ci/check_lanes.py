@@ -91,6 +91,7 @@ PAIRS = {
     "smokemanifest":        "An install missing three of the five things we ship",
     "smokepatch":           "A curved surface, tessellated two ways",
     "smokepatchstitch":     "Two patches, and the crack between them closed",
+    "smokesaveleak":        "One save loaded three times, and the zone after each",
     "smokebigface":         "A planar face with more corners than the engine used to accept",
     "smokevertcolor":       "A model stage coloured by the vertex colour it has not got",
     "smokenomanifest":      "An install missing all of them",
