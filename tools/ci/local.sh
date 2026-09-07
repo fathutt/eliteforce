@@ -740,8 +740,10 @@ stage_workflows() {
 }
 
 stage_release() {
-    configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release &&
-    deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS" &&
+    configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release || return 1
+
+    local rc=0
+    deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS" || rc=$?
 
     # AND THAT WHAT WAS JUST BUILT IS STILL THERE.
     #
@@ -752,10 +754,18 @@ stage_release() {
     # SOURCE symbols, and two gates went on the theory that the source was
     # wrong. It was not. The object was.
     #
+    # THE CHECK RUNS WHETHER OR NOT THE BUILD SUCCEEDED, and that is the whole
+    # point. The first version of this line was chained to the build with &&,
+    # so a build that FAILED skipped it - which is precisely the case it
+    # exists for. A green build does not need to be told its objects parse;
+    # a red one does, because the error it prints names the source.
+    #
     # 0.04 seconds for 425 objects - it reads each ELF header rather than
     # spawning nm - so this is free on every lane that builds.
     python3 "$ROOT/tools/verify/check_toolchain_noise.py" \
-        --objects "$BUILD_ROOT/release"
+        --objects "$BUILD_ROOT/release" || rc=1
+
+    return $rc
 }
 
 # EVERY CMakeLists IN THE TREE, CONFIGURED BY A CURRENT CMake.
