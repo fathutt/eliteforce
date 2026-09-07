@@ -531,6 +531,22 @@ static inline float G2_GetVertBoneWeightNotSlow( const mdxmVertex_t *vert, const
 	return fG2_BONEWEIGHT_RECIPROCAL_MULT * weight;
 }
 
+#endif // USE_VBO_GHOUL2
+
+// NOTHING FROM HERE TO THE MDXM ATTRIBUTES BELOW IS GHOUL2'S, and all of it
+// used to be declared as if it were.
+//
+// It sat inside the "#ifdef USE_VBO_GHOUL2" that closes above, and its callers
+// do not: R_BuildMDV asks for a vertex and an index buffer under plain USE_VBO,
+// the gore buffers ask under _G2_GORE, and vk_release_model_vbo is the shutdown
+// sweep. So turning the Ghoul2 switch off deleted the definitions and kept the
+// calls - the switch could not be turned off at all, which is the RG-14 shape
+// and is what tools/ci/check_guards.py was written to see.
+//
+// Nothing here is about Ghoul2, or about models. It allocates a device buffer,
+// allocates memory for it, copies bytes in, and frees the lot at shutdown.
+// USE_VBO is the condition it actually has.
+
 static void vk_release_model_vbo( uint32_t index )
 {
 	if ( !tr.vbos[index] )
@@ -849,6 +865,8 @@ void R_UpdateDynamicBuffer(VkBuffer dstBuffer, VkBuffer srcBuffer, VkDeviceSize 
 
 	vk_end_command_buffer( cmd, __func__ );
 }
+
+#ifdef USE_VBO_GHOUL2
 
 typedef struct mdxm_attributes_s {
 	vec4_t	*verts;

@@ -3919,7 +3919,23 @@ void RB_StageIteratorGeneric( void )
 			}
 		}
 
+		// THE PHYSICAL DESCRIPTORS ARE BOUND ONLY WHERE THERE ARE ANY.
+		//
+		// This block was not guarded and everything it calls is: the two
+		// vk_update_pbr_descriptor entries are defined under USE_VK_PBR, and so
+		// are tr.cubemaps and the VK_DESC_PBR_* bindings. So USE_VK_PBR could
+		// not be turned off - the build lost the definitions and kept the
+		// calls. Same shape as RG-14, found by tools/ci/check_guards.py.
+		//
+		// The guard goes on the CALLS rather than on the definitions, which is
+		// the opposite of the fix in vk_vbo.cpp beside it, and the reason is
+		// what the code is: a buffer builder has nothing to do with Ghoul2 and
+		// belongs outside that switch, while binding a normal map to a physical
+		// pipeline is exactly what USE_VK_PBR means. Move THIS out and it would
+		// not compile - the types it names do not exist without it.
+		//
 		// removed glow handling statement, this results in unnecessary glow pass binds?
+#ifdef USE_VK_PBR
 		{
 			qboolean has_cubemap = ( !vk.useFastLight && tr.numCubemaps && tess.cubemapIndex > 0) ? qtrue : qfalse;
 
@@ -3951,6 +3967,7 @@ void RB_StageIteratorGeneric( void )
 			else
 				vk_update_pbr_descriptor( VK_DESC_PBR_DELUXE_BINDING, tr.whiteImage );
 		}
+#endif // USE_VK_PBR
 
 		Vk_Depth_Range depthRange = tess.depthRange;
 

@@ -434,73 +434,47 @@ static void RE_AddDynamicLightToScene( const vec3_t org, float intensity, float 
 	dl->linear = qfalse;
 }
 
-/*
-=====================
-RE_AddLinearLightToScene
-=====================
-*/
-void RE_AddLinearLightToScene( const vec3_t start, const vec3_t end, float intensity, float r, float g, float b ) {
-	dlight_t	*dl;
-	if (VectorCompare(start, end)) {
-		RE_AddDynamicLightToScene(start, intensity, r, g, b, 0);
-		return;
-	}
-	if (!tr.registered) {
-		return;
-	}
-	if (r_numdlights >= ARRAY_LEN(backEndData->dlights)) {
-		return;
-	}
-	if (intensity <= 0) {
-		return;
-	}
-#ifdef USE_PMLIGHT
-	{
-		r *= r_dlightIntensity->value;
-		g *= r_dlightIntensity->value;
-		b *= r_dlightIntensity->value;
-		intensity *= r_dlightScale->value;
-	}
-#endif
-
-	if (r_dlightSaturation->value != 1.0)
-	{
-		float luminance = LUMA(r, g, b);
-		r = LERP(luminance, r, r_mapGreyScale->value);
-		g = LERP(luminance, g, r_mapGreyScale->value);
-		b = LERP(luminance, b, r_mapGreyScale->value);
-	}
-
-	dl = &backEndData->dlights[r_numdlights++];
-	VectorCopy(start, dl->origin);
-	VectorCopy(end, dl->origin2);
-	dl->radius = intensity;
-	dl->color[0] = r;
-	dl->color[1] = g;
-	dl->color[2] = b;
-	dl->additive = 0;
-	dl->linear = qtrue;
-}
+// RE_AddLinearLightToScene USED TO BE HERE, and it had the wrong cvar in it.
+//
+// A light with a start and an end rather than a point - Quake3e's, inherited by
+// the import from EternalJK (7f74e5b5). Nothing in this tree called it: it is
+// not in refexport_t, so no game module could reach it, and no engine file
+// named it. Neither did RE_AddAdditiveLightToScene below.
+//
+// And the dead one carried a defect worth writing down rather than deleting in
+// silence. Its desaturation read
+//
+//     if ( r_dlightSaturation->value != 1.0 ) {
+//         float luminance = LUMA( r, g, b );
+//         r = LERP( luminance, r, r_mapGreyScale->value );
+//
+// - the condition asks one cvar and the interpolation uses another. Beside it,
+// RE_AddDynamicLightToScene has r_dlightSaturation in both places, which is
+// what says this is a slip rather than an intention. r_mapGreyScale defaults to
+// 0, so the moment anybody moved r_dlightSaturation off 1 every linear light
+// would have gone fully grey whatever value was asked for. It is also latched
+// and documented as desaturating the map's textures AT LOAD, so reading it per
+// light per frame is wrong in kind as well as in effect.
+//
+// Deleted rather than repaired: repairing a cvar in a function nobody calls
+// buys nothing and leaves the reader to wonder which of the two is right. If a
+// linear light is ever wanted, it comes back with the right cvar and with a
+// lane. The defect belongs upstream too - see RG-20.
 
 /*
 =====================
 RE_AddLightToScene
-
 =====================
 */
 void RE_AddLightToScene( const vec3_t org, float intensity, float r, float g, float b ) {
 	RE_AddDynamicLightToScene( org, intensity, r, g, b, qfalse );
 }
 
-/*
-=====================
-RE_AddAdditiveLightToScene
-
-=====================
-*/
-void RE_AddAdditiveLightToScene( const vec3_t org, float intensity, float r, float g, float b ) {
-	RE_AddDynamicLightToScene( org, intensity, r, g, b, qtrue );
-}
+// RE_AddAdditiveLightToScene used to be here: the same entry with the additive
+// flag set. Also unreferenced, also from the import. The flag it passed is
+// still carried on dlight_t and set by RE_AddDynamicLightToScene's argument,
+// so nothing about additive lights is lost - what is gone is a second name for
+// a call nobody made.
 
 void RE_BeginScene( const refdef_t *fd ) {
 	static	int		lastTime = 0;

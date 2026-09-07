@@ -8,14 +8,7 @@ code/qcommon/cm_load.cpp SetPlaneSignbits BSPC -
 code/qcommon/z_memman_pc.cpp S_Malloc DEBUG_ZONE_ALLOCS -
 code/qcommon/z_memman_pc.cpp Z_Label DEBUG_ZONE_ALLOCS -
 code/qcommon/z_memman_pc.cpp Z_Malloc DEBUG_ZONE_ALLOCS -
-code/rd-vulkan/vk_shade_geometry.cpp vk_update_pbr_descriptor USE_VK_PBR -
-code/rd-vulkan/vk_shade_geometry.cpp vk_update_pbr_descriptor_raw USE_VK_PBR -
 code/rd-vulkan/vk_shade_geometry.cpp vk_vbo_bind_geometry_surface_sprites USE_VBO_SS USE_VBO
-code/rd-vulkan/vk_vbo.cpp R_CreateDynamicIBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
-code/rd-vulkan/vk_vbo.cpp R_CreateDynamicVBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
-code/rd-vulkan/vk_vbo.cpp R_CreateIBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
-code/rd-vulkan/vk_vbo.cpp R_CreateVBO USE_VBO,USE_VBO_GHOUL2 USE_VBO
-code/rd-vulkan/vk_vbo.cpp R_UpdateDynamicBuffer USE_VBO,USE_VBO_GHOUL2 USE_VBO
 games/ja/game/AI_BobaFett.cpp Boba_Printf FINAL_BUILD -
 games/ja/game/SpeederNPC.cpp PM_AnimLength QAGAME -
 games/ja/game/bg_vehicleLoad.cpp G_ModelIndex QAGAME -
