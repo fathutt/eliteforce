@@ -554,6 +554,39 @@ fails the build on one.
 - **Do not stop to ask when the next task is known.** Work on.
 - Working documents live in the claude.ai project, not in this repository.
 
+- **THE JOURNAL LIVES IN THE COMMIT. The project keeps only what is live.**
+  Adopted 7 September from DF1, on the owner's word - "давай сделаем так же" -
+  when the shared project's knowledge base hit its ceiling.
+
+  The store is 2 000 000 bytes for THREE lines at once, and on 7 September it
+  stood at 1 968 071 of them: 98.4%, room for about four more documents of
+  average size. What filled it was not findings, it was chronology. DF1 alone
+  had 26 session-log files; this line had eight.
+
+  So there are no session-log documents any more. **A commit message is the
+  journal entry** - it is versioned, it is pushed, it costs the project
+  nothing, and it sits next to the change it describes instead of a day's
+  worth of unrelated ones. What stays in the project is the live surface: the
+  state of the work and the measurements a future session would otherwise
+  re-derive.
+
+  **And the test for whether a document belongs in the project is not its age
+  but its kind.** A LOG says what happened on a day and is worthless the next
+  one. A MEASUREMENT says how big something actually is, and a RULE says what
+  not to do; neither expires. Keep the second and third, and never write the
+  first here again.
+
+  **What that test does NOT license is deleting a log unread.** The eight
+  removed on 7 September were read first, and the first one opened held four
+  rules that existed nowhere else - including the measured fact that
+  `project_read` never spills a document to disk, at 142 488, 113 030 and
+  ~20 000 bytes alike, so there is no cheap way to pull one back out. Read,
+  extract, then delete. The extract is `claude/DF3-Lessons-From-Session-Logs.md`.
+
+  **`project_write` replaces a document whole**, and three lines share this
+  store: read immediately before writing, and if `created_at` moved, merge
+  rather than replace. Two documents were overwritten that way on 30 August.
+
 ## Where the code is
 
 `C:\projects\jkx` is the user's own working copy. **Do not edit it.** It is a
