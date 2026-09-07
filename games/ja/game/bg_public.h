@@ -492,10 +492,15 @@ public:
 // animation.cfg it loads, so sixteen is a ceiling on how many kinds of
 // skeleton a level may hold, and G_ParseAnimFileSet stops the game dead when
 // it is reached.  The cost of raising it is now paid once, in resident
-// memory, and not per save file: sizeof(animFileSet_t) is 36424 bytes here,
+// memory rather than per save file: sizeof(animFileSet_t) is 36424 bytes here,
 // so the array goes from 582784 to 2331136 - 1.67 MiB more in level - while
 // the save file carries only the sets a level actually filled in.  Outcast
-// has been paying its own 1.85 MiB since 2002.
+// has been paying its own 1.85 MiB of memory since 2002.
+//
+// The per-save figure that first stood here was 1.67 MiB as well, and that was
+// the memory number repeated without checking: savegame chunks are run-length
+// coded on the way out.  What the tail actually cost the FILE, measured before
+// and after: Academy 162099 bytes down to 33459, Outcast 679358 down to 63472.
 #define MAX_ANIM_FILES	64
 #define MAX_ANIM_EVENTS 300
 

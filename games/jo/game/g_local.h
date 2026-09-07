@@ -270,10 +270,26 @@ public:
 		// first numKnownAnimFileSets entries are ever filled in: a level
 		// registers one set per distinct animation.cfg it loads, and no
 		// retail level comes close to the ceiling.  Writing the whole array
-		// put the empty tail into every save file, which made the price of
-		// raising MAX_ANIM_FILES a price paid per save file rather than one
-		// paid once in resident memory.  The count is written first so the
-		// reader knows how many sets follow it.
+		// put the unused tail into every save file.  The count is written
+		// first so the reader knows how many sets follow it.
+		//
+		// AND THE NUMBERS THIS WAS FIRST WRITTEN WITH WERE THE WRONG ONES.
+		// It said the tail cost 582784 bytes per save in Academy and 1941760
+		// in Outcast, which is the size of the array in memory - said without
+		// checking what reaches the file.  Savegame chunks are run-length
+		// coded on the way out and sv_compress_saved_games defaults to 1, so
+		// the file was never going to carry the array at its uncompressed
+		// size.  Measured properly afterwards, same fixture, same lane, the
+		// commit before this one against this one:
+		//
+		//   Academy  162099 bytes -> 33459    79% smaller
+		//   Outcast  679358 bytes -> 63472    91% smaller
+		//
+		// So the tail really did cost about 129 KB and 616 KB of every save,
+		// because it is not zeroes: NPC.cpp fills every entry's animations
+		// with frameLerp 100 and loopFrames -1 before a level starts, and a
+		// byte-wise run coder cannot collapse a repeating four-field pattern.
+		// The direction was right and the magnitude was invented.
 		saved_game.write<int32_t>(numKnownAnimFileSets);
 		saved_game.write<>(knownAnimFileSets, numKnownAnimFileSets);
 
