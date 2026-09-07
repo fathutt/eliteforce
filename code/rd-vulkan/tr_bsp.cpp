@@ -2082,6 +2082,19 @@ static void R_FixSharedVertexLodError( world_t &worldData ) {
 	}
 }
 
+// AND WHAT IT CANNOT CLOSE AT ALL, which is worth knowing before reading the
+// count below. R_TryStitchingPatch says it in its own header - "Only single
+// missing vertice cracks will be fixed" - and the code means it: it steps along
+// the finer grid TWO vertices at a time and requires the coarser one to carry
+// both ends of that step as ADJACENT vertices. So a seam where one patch has
+// three points the other lacks between each pair is not stitched, not reported
+// as unstitched, and not visible from anywhere except the picture.
+//
+// That is a real limitation of two neighbouring patches whose curvature differs
+// by more than one subdivision step, and it is a map problem the map cannot be
+// told about. Backlog LIM-09; the count below is the first thing in this engine
+// that would let anybody notice.
+//
 // HOW OFTEN STITCHING GAVE UP, WHICH USED TO BE NOBODY'S BUSINESS - LIM-09.
 //
 // Eight places in R_StitchPatches stop when the grid they would have to grow

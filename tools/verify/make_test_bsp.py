@@ -115,10 +115,30 @@ PATCH_Z1 = 64.0
 #   rows, and its edge arrives with more vertices than the first patch has.
 #   That extra vertex, sitting on a line the other patch has no point on, is a
 #   LoD crack, and closing it is the whole of R_StitchPatches.
+#   AND A CRACK EXACTLY ONE VERTEX DEEP.  This is the part the first version of
+#   this fixture got wrong, and the engine was right: R_TryStitchingPatch says
+#   so in its own header - "Only single missing vertice cracks will be fixed".
+#   The code steps along the finer grid TWO at a time and requires the coarser
+#   one to have both ends of that step as ADJACENT vertices, so it can only ever
+#   close a seam where one patch has exactly one point the other lacks between
+#   each pair.  The first bulge here was 280, which made the neighbour subdivide
+#   three steps to the first patch's none: nine points against three, three
+#   missing vertices per gap, and nothing stitched.  The lane reported zero and
+#   said the fixture was at fault, which it was.
+#
+#   The bulge therefore has to land the neighbour at FIVE points along the seam
+#   against the first patch's three.  Working the subdivision by hand from
+#   tr_curve.cpp: the error it measures is half the bulge's departure from the
+#   chord, so maxLen = (PATCH2_Y_BULGE - PATCH_Y_EDGE) / 2, one step happens
+#   while maxLen > r_subdivisions and a second while maxLen/4 still is.  At the
+#   default r_subdivisions of 4 that puts the whole of the useful window at
+#   PATCH2_Y_BULGE between 208 and 232, and 220 sits in the middle of it.
+#   Anything at or above 240 goes back to a nine-point edge and a lane that
+#   passes nothing.
 PATCH2_X0 = PATCH_X                 # the shared edge
 PATCH2_X1 = PATCH_X + 128.0
 PATCH2_X2 = PATCH_X + 256.0
-PATCH2_Y_BULGE = 280.0              # the far column, at the middle row only
+PATCH2_Y_BULGE = 220.0              # the far column, at the middle row only
 
 # The bounds of the group both patches belong to, written into both surfaces
 # unchanged.  The loader reads the second as a MAXIMUM, adds the two and halves
@@ -643,7 +663,8 @@ def patch2_control_points():
 
     Column 0 is the seam and is a straight line the first patch also has.
     Column 2 bows towards the camera at the middle row, which is the only
-    reason this patch subdivides in z and the other does not.
+    reason this patch subdivides in z and the other does not - and it bows by
+    exactly as much as leaves a one-vertex crack.  See PATCH2_Y_BULGE.
     """
     return [
         [(PATCH2_X0, PATCH_Y_EDGE, PATCH_Z0),
