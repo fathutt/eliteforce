@@ -12923,11 +12923,13 @@ if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
         # AND THE SHAPE OF EACH GRID, not just the range across them. The range
         # cannot say which grid is which, and which side of the seam differs by
         # how much is the whole question when the count comes back nought.
-        grep -h 'df3_patchstitch: patch grid ' "$RUN/run.log" | head -4 || true
+        grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
+            "$RUN/run.log" | head -8 || true
     else
         echo "  patch stitching: $STITCHED LoD crack(s) closed between two patches"
         grep -h 'df3_patchstitch: .* patch grid(s)' "$RUN/run.log" | head -1 || true
-        grep -h 'df3_patchstitch: patch grid ' "$RUN/run.log" | head -4 || true
+        grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
+            "$RUN/run.log" | head -8 || true
     fi
 
     # NOT AT THE CEILING. The same line turns yellow and carries a second number

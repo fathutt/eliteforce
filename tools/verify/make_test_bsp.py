@@ -992,10 +992,31 @@ def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num
             out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
             out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
             out += struct.pack("<2i", 0, 0)
-            out += struct.pack("<3f", *PATCH_GROUP_MIN)  # bounds[0]
-            out += struct.pack("<3f", *PATCH_GROUP_MAX)  # bounds[1]
-            out += struct.pack("<3f", 0.0, 0.0, 0.0)
-            out += struct.pack("<3f", 0.0, -1.0, 0.0)
+            # OFF BY ONE VECTOR, AND IT WAS OFF FROM THE FIRST DRAFT.
+            #
+            # dsurface_t is lightmapOrigin FIRST and lightmapVecs[3] after it
+            # (qfiles.h:422-423), so the first of these four vectors is the
+            # ORIGIN, not lightmapVecs[0]. The two lines below used to be
+            # labelled "bounds[0]" and "bounds[1]" and were neither: the loader
+            # reads bounds from lightmapVecs[0] and [1], which were the third
+            # and fourth vectors, so it was taking PATCH_GROUP_MAX and
+            # (0,0,0).
+            #
+            # Both patches wrote the same wrong numbers, so they still landed
+            # in the same LoD group and nothing LOOKED broken. What it did
+            # break is the mutation: gate c21's mutation Q gives the second
+            # patch its own bounds by rewriting the FIRST vector - the origin -
+            # which the loader does not read for level of detail at all. Q was
+            # a no-op that reported success, and it reported success because
+            # the baseline it was compared against was already nought.
+            #
+            # Written out one per line with the field named, because that is
+            # the whole lesson: a packed struct written by hand needs the field
+            # name beside every value, not a comment two lines away.
+            out += struct.pack("<3f", 0.0, 0.0, 0.0)     # lightmapOrigin
+            out += struct.pack("<3f", *PATCH_GROUP_MIN)  # lightmapVecs[0] = bounds[0]
+            out += struct.pack("<3f", *PATCH_GROUP_MAX)  # lightmapVecs[1] = bounds[1]
+            out += struct.pack("<3f", 0.0, -1.0, 0.0)    # lightmapVecs[2] = normal
             out += struct.pack("<2i", 3, 3)             # patchWidth, patchHeight
 
 

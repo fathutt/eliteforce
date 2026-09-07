@@ -2113,6 +2113,7 @@ static void R_FixSharedVertexLodError( world_t &worldData ) {
 // with the ceiling at 129 - 1.78 MiB in one frame, on a build that sets no
 // stack reserve of its own. The array has to leave the stack first.
 static int s_stitchAbandoned;
+static int s_stitchPairs;
 
 /*
 ===============
@@ -2584,6 +2585,14 @@ static int R_TryStitchingPatch( int grid1num, world_t &worldData ) {
 		if ( grid1->lodOrigin[1] != grid2->lodOrigin[1] ) continue;
 		if ( grid1->lodOrigin[2] != grid2->lodOrigin[2] ) continue;
 		//
+		// THE PAIR GOT PAST THE GROUP FILTER, and that is counted. A count of
+		// nought stitches means two entirely different things depending on
+		// whether any pair was ever looked at, and the message could not tell
+		// them apart. Nought pairs means the fixture's group bounds are wrong;
+		// pairs without stitches means the edges do not match, and the corners
+		// printed by R_StitchAllPatches say why.
+		s_stitchPairs++;
+
 		while (R_StitchPatches(grid1num, j, worldData))
 		{
 			numstitches++;
@@ -2603,6 +2612,7 @@ static void R_StitchAllPatches( world_t &worldData ) {
 
 	numstitches = 0;
 	s_stitchAbandoned = 0;
+	s_stitchPairs = 0;
 	do
 	{
 		stitched = qfalse;
@@ -2710,19 +2720,48 @@ static void R_StitchAllPatches( world_t &worldData ) {
 				worldData.baseName, grid1->width, grid1->height,
 				grid1->lodOrigin[0], grid1->lodOrigin[1], grid1->lodOrigin[2],
 				grid1->lodRadius );
+
+			// AND ITS FOUR CORNERS, because after the group the remaining
+			// question is whether the two grids touch AT ALL where I think
+			// they do. R_StitchPatches compares vertex positions with a
+			// tolerance of a tenth of a unit; a seam out by more than that is
+			// two patches NEAR each other rather than two sharing an edge, and
+			// from the outside that looks exactly like this: right shapes,
+			// right group, nought stitched.
+			//
+			// Four corners settle it, and they cost one line on a fixture map.
+			// Behind the same eight-grid limit as the line above, so a retail
+			// map prints none of this.
+			{
+				const srfVert_t *c0 = &grid1->verts[0];
+				const srfVert_t *c1 = &grid1->verts[grid1->width - 1];
+				const srfVert_t *c2 =
+					&grid1->verts[grid1->width * ( grid1->height - 1 )];
+				const srfVert_t *c3 =
+					&grid1->verts[grid1->width * grid1->height - 1];
+
+				Com_Printf( "%s:   corners %.1f %.1f %.1f | %.1f %.1f %.1f | "
+					"%.1f %.1f %.1f | %.1f %.1f %.1f\n", worldData.baseName,
+					c0->xyz[0], c0->xyz[1], c0->xyz[2],
+					c1->xyz[0], c1->xyz[1], c1->xyz[2],
+					c2->xyz[0], c2->xyz[1], c2->xyz[2],
+					c3->xyz[0], c3->xyz[1], c3->xyz[2] );
+			}
 		}
 	}
 
 	if ( s_stitchAbandoned ) {
 		Com_Printf( S_COLOR_YELLOW "%s: %d patch grid(s), %d..%d wide and "
-			"%d..%d high, %d LoD crack(s) stitched, and stitching stopped %d "
+			"%d..%d high, %d LoD crack(s) stitched over %d pair(s) in one "
+			"group, and stitching stopped %d "
 			"time(s) at MAX_GRID_SIZE %d, leaving seams open\n",
 			worldData.baseName, grids, wMin, wMax, hMin, hMax, numstitches,
-			s_stitchAbandoned, MAX_GRID_SIZE );
+			s_stitchPairs, s_stitchAbandoned, MAX_GRID_SIZE );
 	} else {
 		Com_Printf( "%s: %d patch grid(s), %d..%d wide and %d..%d high, "
-			"%d LoD crack(s) stitched\n",
-			worldData.baseName, grids, wMin, wMax, hMin, hMax, numstitches );
+			"%d LoD crack(s) stitched over %d pair(s) in one group\n",
+			worldData.baseName, grids, wMin, wMax, hMin, hMax, numstitches,
+			s_stitchPairs );
 	}
 }
 
