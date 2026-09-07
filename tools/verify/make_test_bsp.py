@@ -90,6 +90,43 @@ PATCH_Y_MID = 120.0         # the middle, nearer - this is the curvature
 PATCH_Z0 = -64.0
 PATCH_Z1 = 64.0
 
+# THE NEIGHBOUR, and why it is shaped the way it is - LIM-09.
+#
+# One patch cannot exercise stitching: R_StitchPatches closes the crack between
+# a PAIR of them, and until this existed the only patch fixture in the bench
+# made one, so R_TryStitchingPatch and all eight of its MAX_GRID_SIZE breaks had
+# never run at all.
+#
+# A crack needs three things at once and every one of them is a decision here:
+#
+#   THE SAME LOD GROUP.  R_TryStitchingPatch refuses a pair whose lodRadius or
+#   lodOrigin differ, and both come from lightmapVecs[0..1] in the surface. So
+#   the two surfaces write IDENTICAL group bounds - PATCH_GROUP_* below - rather
+#   than each describing itself.
+#
+#   A SHARED EDGE, to within a tenth of a unit.  The neighbour's near column is
+#   x = PATCH_X with y = PATCH_Y_EDGE at every row, which is exactly the far
+#   column of the first patch: a straight vertical line the two agree on.
+#
+#   DIFFERENT SUBDIVISION ALONG THAT EDGE.  The first patch is curved across x
+#   and dead straight up z, so it subdivides in one direction only and its edge
+#   keeps three vertices.  The neighbour is bowed in y as z changes - but only
+#   at its FAR column, away from the seam - so its z error is non-zero, it gains
+#   rows, and its edge arrives with more vertices than the first patch has.
+#   That extra vertex, sitting on a line the other patch has no point on, is a
+#   LoD crack, and closing it is the whole of R_StitchPatches.
+PATCH2_X0 = PATCH_X                 # the shared edge
+PATCH2_X1 = PATCH_X + 128.0
+PATCH2_X2 = PATCH_X + 256.0
+PATCH2_Y_BULGE = 280.0              # the far column, at the middle row only
+
+# The bounds of the group both patches belong to, written into both surfaces
+# unchanged.  The loader reads the second as a MAXIMUM, adds the two and halves
+# them for lodOrigin, so this pair has to cover both patches or the level of
+# detail is chosen from a point outside the thing it is choosing for.
+PATCH_GROUP_MIN = (-PATCH_X, PATCH_Y_MID, PATCH_Z0)
+PATCH_GROUP_MAX = (PATCH2_X2, PATCH2_Y_BULGE, PATCH_Z1)
+
 CONTENTS_SOLID = 1
 CONTENTS_WATER = 32
 SURF_NODAMAGE = 0x1
@@ -601,6 +638,26 @@ def patch_control_points():
     return rows
 
 
+def patch2_control_points():
+    """The neighbour's nine control points, rows bottom to top.
+
+    Column 0 is the seam and is a straight line the first patch also has.
+    Column 2 bows towards the camera at the middle row, which is the only
+    reason this patch subdivides in z and the other does not.
+    """
+    return [
+        [(PATCH2_X0, PATCH_Y_EDGE, PATCH_Z0),
+         (PATCH2_X1, PATCH_Y_EDGE, PATCH_Z0),
+         (PATCH2_X2, PATCH_Y_EDGE, PATCH_Z0)],
+        [(PATCH2_X0, PATCH_Y_EDGE, 0.0),
+         (PATCH2_X1, PATCH_Y_EDGE, 0.0),
+         (PATCH2_X2, PATCH2_Y_BULGE, 0.0)],
+        [(PATCH2_X0, PATCH_Y_EDGE, PATCH_Z1),
+         (PATCH2_X1, PATCH_Y_EDGE, PATCH_Z1),
+         (PATCH2_X2, PATCH_Y_EDGE, PATCH_Z1)],
+    ]
+
+
 def bigface_ring(n):
     """The corners of a regular n-gon on the floor plane, anticlockwise.
 
@@ -704,8 +761,8 @@ def drawverts(sky=False, water=False, patch=False, bigface=0):
             out += struct.pack("<3f", nx, ny, nz)
             out += bytes([255, 255, 255, 255] * MAXLIGHTMAPS)
 
-    if patch:
-        rows = patch_control_points()
+    for rows in ([patch_control_points()] if patch else []) + \
+                ([patch2_control_points()] if patch and patch > 1 else []):
         for row, points in enumerate(rows):
             t = row / float(len(rows) - 1)
             for column, (x, y, z) in enumerate(points):
@@ -878,20 +935,28 @@ def surfaces(sky=False, fog=False, lightmap=False, water=False, water_shader_num
         # subdivide together, and works the level of detail origin and radius
         # out of them. Left at a plane's values it is not an error - it is a
         # patch whose detail is chosen from the wrong place.
-        out += struct.pack("<3i", 1, -1, MST_PATCH)
-        out += struct.pack("<2i", first_vert, 9)
-        out += struct.pack("<2i", 0, 0)                 # no indices at all
-        out += bytes([LS_NORMAL] + [LS_NONE] * 3)
-        out += bytes([LS_NORMAL] + [LS_NONE] * 3)
-        out += struct.pack("<4i", *([LIGHTMAP_BY_VERTEX] * MAXLIGHTMAPS))
-        out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
-        out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
-        out += struct.pack("<2i", 0, 0)
-        out += struct.pack("<3f", -PATCH_X, PATCH_Y_MID, PATCH_Z0)   # bounds[0]
-        out += struct.pack("<3f", PATCH_X, PATCH_Y_EDGE, PATCH_Z1)   # bounds[1]
-        out += struct.pack("<3f", 0.0, 0.0, 0.0)
-        out += struct.pack("<3f", 0.0, -1.0, 0.0)
-        out += struct.pack("<2i", 3, 3)                 # patchWidth, patchHeight
+        #
+        # ONE ITERATION PER PATCH, AND THE TWO CARRY THE SAME GROUP BOUNDS.
+        # R_TryStitchingPatch refuses a pair whose lodRadius or lodOrigin
+        # differ, and both are worked out of these two vectors alone. Two
+        # patches each describing only itself are two LoD groups of one, and
+        # the stitching between them never runs - a fixture that passes while
+        # checking nothing. See PATCH2_X0 for the rest of the shape.
+        for which in range(patch):
+            out += struct.pack("<3i", 1, -1, MST_PATCH)
+            out += struct.pack("<2i", first_vert + which * 9, 9)
+            out += struct.pack("<2i", 0, 0)             # no indices at all
+            out += bytes([LS_NORMAL] + [LS_NONE] * 3)
+            out += bytes([LS_NORMAL] + [LS_NONE] * 3)
+            out += struct.pack("<4i", *([LIGHTMAP_BY_VERTEX] * MAXLIGHTMAPS))
+            out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
+            out += struct.pack("<4i", *([0] * MAXLIGHTMAPS))
+            out += struct.pack("<2i", 0, 0)
+            out += struct.pack("<3f", *PATCH_GROUP_MIN)  # bounds[0]
+            out += struct.pack("<3f", *PATCH_GROUP_MAX)  # bounds[1]
+            out += struct.pack("<3f", 0.0, 0.0, 0.0)
+            out += struct.pack("<3f", 0.0, -1.0, 0.0)
+            out += struct.pack("<2i", 3, 3)             # patchWidth, patchHeight
 
 
     if bigface:
@@ -1365,8 +1430,7 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
     count = 1 + len(SKY_WALLS) if sky else 1
     if water:
         count += 1
-    if patch:
-        count += 1
+    count += int(patch)
     if bigface:
         count += 1
     # The shader lump is written in this order, so the water entry lands after
@@ -2245,7 +2309,7 @@ def main(argv):
     script = None
     water = None
     water_contents = CONTENTS_WATER
-    patch = False
+    patch = 0
     bigface = 0
     damage = None
     path = None
@@ -2275,7 +2339,12 @@ def main(argv):
             continue
         elif args[i] == "--patch":
             # A curved surface. See the note beside PATCH_X.
-            patch = True
+            patch = 1
+            i += 1
+        elif args[i] == "--patch2":
+            # Two of them, sharing an edge and subdividing differently, which
+            # is the only shape that reaches R_StitchPatches. See PATCH2_X0.
+            patch = 2
             i += 1
         elif args[i] == "--gridsplit":
             grid_split = True
@@ -2350,7 +2419,7 @@ def main(argv):
           "[--gridhot] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] [--fall NAME] "
               "[--prop MODEL[:Y[:Z[:NAME[:HEALTH]]]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
-              "[--script NAME] [--patch] "
+              "[--script NAME] [--patch] [--patch2] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"
               % (argv[0], argv[0]),

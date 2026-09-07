@@ -1302,6 +1302,17 @@ jobs:
           DF3_SMOKE_DISPLAY: ':65'
         run: bash tools/verify/smoke_headless.sh build
 
+      # And the sentence above this one was wrong for as long as it stood: one
+      # patch does NOT make the stitching run. R_StitchPatches closes the crack
+      # between a PAIR, so with a single patch in the map R_TryStitchingPatch
+      # has nothing to pair it with and all eight of its MAX_GRID_SIZE breaks
+      # sat unexecuted. This is the map with two of them - LIM-09.
+      - name: Two patches, and the crack between them closed
+        env:
+          DF3_SMOKE_PATCHSTITCH: '1'
+          DF3_SMOKE_DISPLAY: ':111'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A map no compiler will write: a planar face with sixty-five corners.
       # Legal by the format and refused by this engine until the cap in
       # ParseFace came out - the clamp shrank the point array and left the

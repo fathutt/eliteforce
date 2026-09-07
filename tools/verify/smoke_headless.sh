@@ -960,6 +960,24 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
         --shader textures/df3/wide --patch >/dev/null
 fi
 
+# TWO curved surfaces sharing an edge, which is the only shape that reaches the
+# code that closes the crack between them.
+#
+# The lane above has drawn a patch since the day it was written, and the note
+# beside its CI step claims it made "the patch stitching" run. It did not.
+# R_StitchPatches works on a PAIR: it walks one grid's edge looking for a vertex
+# the other grid has and it does not, and with one patch in the map there is no
+# other grid. R_TryStitchingPatch and all eight of its MAX_GRID_SIZE breaks had
+# never executed on this bench at all.
+#
+# What the fixture has to arrange is in make_test_bsp.py beside PATCH2_X0: the
+# same LoD group, an edge the two agree on to within a tenth of a unit, and a
+# different subdivision along it.
+if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_patchstitch.bsp" \
+        --shader textures/df3/wide --patch2 >/dev/null
+fi
+
 # A planar face with more corners than the engine used to accept.
 #
 # It is not a broken map, which is why it is here and not in bad_bsp.sh: every
@@ -7384,6 +7402,28 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
     INMAP_STEP+=( +exec df3_patch.cfg +wait 900 )
 fi
 
+if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
+    {
+        echo "wait 20"
+        # AT THE DEFAULT SUBDIVISION, deliberately. The crack this lane is about
+        # comes from the two patches disagreeing about how much to subdivide in
+        # one direction, and that disagreement is a property of their SHAPES.
+        # Forcing r_subdivisions to an extreme could make both of them subdivide
+        # to the same density and take the crack away, which would be a lane
+        # that passes because there was nothing to close.
+        echo "map df3_patchstitch"
+        echo "wait 90"
+        echo "setviewpos 0 -160 -15 90"
+        echo "wait 40"
+        echo "screenshot_tga df3_patchstitch"
+        echo "wait 20"
+        echo "map df3_room2"
+        echo "wait 60"
+    } > "$RUN/base/df3_patchstitch.cfg"
+
+    INMAP_STEP+=( +exec df3_patchstitch.cfg +wait 900 )
+fi
+
 if [ "${DF3_SMOKE_BIGFACE:-0}" = "1" ]; then
     {
         echo "wait 20"
@@ -12817,6 +12857,48 @@ if [ "${DF3_SMOKE_PATCH:-0}" = "1" ]; then
             report "$SHOT was not taken"
         fi
     done
+fi
+
+# THE CRACK BETWEEN TWO PATCHES, CLOSED - and the number that says it was.
+#
+# R_StitchAllPatches reports what it did on every map now, so this reads the
+# engine's own count rather than a picture. A picture cannot tell a closed seam
+# from a seam that was never open: both are a wall.
+#
+# The number has to be ABOVE ZERO and it has to belong to this map, which is why
+# the map's name is in the pattern. df3_room2 is loaded afterwards and prints a
+# line of its own with a nought in it.
+if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
+    # Not anchored at the start of the line: the same message is printed with a
+    # colour escape in front of it when stitching hit the ceiling, and a pattern
+    # that only matched the plain form would report "no count at all" for the
+    # one case that most needs reading.
+    STITCHED=$(sed -n 's/.*df3_patchstitch: \([0-9]*\) LoD crack(s) stitched.*/\1/p' \
+        "$RUN/run.log" | head -1)
+
+    if [ -z "$STITCHED" ]; then
+        report "the map with two patches in it never reported a stitch count, so either it did not load or R_StitchAllPatches stopped saying what it did"
+    elif [ "$STITCHED" -eq 0 ]; then
+        report "the two patches produced no LoD cracks at all, so this lane walked past R_StitchPatches without entering it - the fixture's two patches are subdividing the same, and the fixture is what needs fixing, not the engine"
+    else
+        echo "  patch stitching: $STITCHED LoD crack(s) closed between two patches"
+    fi
+
+    # NOT AT THE CEILING. The same line turns yellow and carries a second number
+    # when stitching gave up at MAX_GRID_SIZE, and a fixture that hits the
+    # ceiling is measuring the ceiling instead of the stitching.
+    if grep -q 'stopped [0-9]* time(s) at MAX_GRID_SIZE' "$RUN/run.log"; then
+        report "stitching ran into MAX_GRID_SIZE on the fixture, which is far too small a map to reach it:"
+        grep -h 'MAX_GRID_SIZE' "$RUN/run.log" | head -2 || true
+    fi
+
+    if [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" ]; then
+        python3 "$HERE/tga_is_a_picture.py" \
+            "$RUN/home/$HOME_DATA_NAME/screenshots/df3_patchstitch.tga" 2 \
+            || report "df3_patchstitch is one flat colour, so neither patch is in the frame"
+    else
+        report "df3_patchstitch was not taken"
+    fi
 fi
 
 # The map with a sixty-five corner face came up.
