@@ -247,7 +247,7 @@ set(JOGameIcarusFiles
 	"${JODir}/icarus/Sequence.cpp"
 	"${JODir}/icarus/Sequencer.cpp"
 	"${JODir}/icarus/TaskManager.cpp"
-	"${JODir}/icarus/Instance.cpp"
+	"${JODir}/icarus/IcarusImplementation.cpp"
 	"${JODir}/icarus/blockstream.h"
 	"${JODir}/icarus/icarus.h"
 	"${JODir}/icarus/interface.h"
@@ -255,7 +255,7 @@ set(JOGameIcarusFiles
 	"${JODir}/icarus/sequence.h"
 	"${JODir}/icarus/sequencer.h"
 	"${JODir}/icarus/taskmanager.h"
-	"${JODir}/icarus/instance.h"
+	"${JODir}/icarus/IcarusImplementation.h"
 	"${JODir}/icarus/tokenizer.h"
 	)
 source_group("icarus" FILES ${JOGameIcarusFiles})

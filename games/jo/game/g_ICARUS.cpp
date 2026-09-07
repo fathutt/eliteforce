@@ -24,13 +24,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_headers.h"
 
-#include "../icarus/instance.h"
+#include "../icarus/IcarusImplementation.h"
 #include "g_local.h"
 #include "Q3_Interface.h"
 #include "g_roff.h"
 #include "g_icarus.h"
 
-ICARUS_Instance		*iICARUS;
+CIcarus		*iICARUS;
 bufferlist_t		ICARUS_BufferList;
 entlist_t			ICARUS_EntList;
 
@@ -130,7 +130,7 @@ void ICARUS_Init( void )
 	//Link all interface functions
 
 	//Create the ICARUS instance for this session
-	iICARUS = ICARUS_Instance::Create();
+	iICARUS = CIcarus::Create();
 
 	if ( iICARUS == NULL )
 	{

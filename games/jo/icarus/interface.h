@@ -35,7 +35,7 @@ class CTaskManager;
 
 // interface_export_t STOOD HERE: about forty function pointers through which
 // ICARUS reached the game, filled by Interface_Init and handed to
-// ICARUS_Instance::Create.
+// CIcarus::Create.
 //
 // Every call site has moved to IGameInterface::GetGame()->X, which is the way
 // Academy has always done it, and the last field anyone still read - saved_game

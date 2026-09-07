@@ -26,21 +26,21 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // this include must remain at the top of every Icarus CPP file
 #include "icarus.h"
-#include "instance.h"
+#include "IcarusImplementation.h"
 
 #include <assert.h>
 #include "qcommon/df3_saved_game_helper.h"
 #include "icarus/IcarusInterface.h"
 
 // The one instance in this process. Outcast builds it through
-// ICARUS_Instance::Create and hands it around as the global iICARUS in
+// CIcarus::Create and hands it around as the global iICARUS in
 // g_ICARUS.cpp; this pointer is that same object, remembered so that the
 // interface's static getter can answer without inventing a second
 // construction path. GetIcarus therefore NEVER constructs in this game - it
 // answers with what Create made, or with nothing - which is enough for both
 // callers: the game asks with constructIfNecessary false exactly where the
 // other game does, to avoid building an interpreter just to tear one down.
-static ICARUS_Instance *s_instance = NULL;
+static CIcarus *s_instance = NULL;
 
 IIcarusInterface *IIcarusInterface::GetIcarus( int flavor, bool constructIfNecessary )
 {
@@ -65,7 +65,7 @@ IIcarusInterface::~IIcarusInterface()
 
 // Instance
 
-ICARUS_Instance::ICARUS_Instance( void )
+CIcarus::CIcarus( void )
 {
 	m_GUID = 0;
 
@@ -83,7 +83,7 @@ ICARUS_Instance::ICARUS_Instance( void )
 
 }
 
-ICARUS_Instance::~ICARUS_Instance( void )
+CIcarus::~CIcarus( void )
 {
 }
 
@@ -93,9 +93,9 @@ Create
 -------------------------
 */
 
-ICARUS_Instance *ICARUS_Instance::Create( void )
+CIcarus *CIcarus::Create( void )
 {
-	ICARUS_Instance *instance = new ICARUS_Instance;
+	CIcarus *instance = new CIcarus;
 
 	s_instance = instance;
 
@@ -112,7 +112,7 @@ Free
 -------------------------
 */
 
-int ICARUS_Instance::Free( void )
+int CIcarus::Free( void )
 {
 	sequencer_l::iterator	sri;
 
@@ -159,7 +159,7 @@ Delete
 -------------------------
 */
 
-int ICARUS_Instance::Delete( void )
+int CIcarus::Delete( void )
 {
 
 	Free();
@@ -191,7 +191,7 @@ GetSequencer
 -------------------------
 */
 
-CSequencer *ICARUS_Instance::GetSequencer( int ownerID )
+CSequencer *CIcarus::GetSequencer( int ownerID )
 {
 	CSequencer		*sequencer = CSequencer::Create();
 	CTaskManager	*taskManager = CTaskManager::Create();
@@ -219,7 +219,7 @@ DeleteSequencer
 -------------------------
 */
 
-void ICARUS_Instance::DeleteSequencer( CSequencer *sequencer )
+void CIcarus::DeleteSequencer( CSequencer *sequencer )
 {
 	// added 2/12/2 to properly delete blocks that were passed to the task manager
 	sequencer->Recall();
@@ -252,7 +252,7 @@ GetSequence
 -------------------------
 */
 
-CSequence *ICARUS_Instance::GetSequence( void )
+CSequence *CIcarus::GetSequence( void )
 {
 	CSequence	*sequence = CSequence::Create();
 
@@ -277,7 +277,7 @@ GetSequence
 -------------------------
 */
 
-CSequence *ICARUS_Instance::GetSequence( int id )
+CSequence *CIcarus::GetSequence( int id )
 {
 	sequence_l::iterator	si;
 	STL_ITERATE( si, m_sequences )
@@ -295,7 +295,7 @@ DeleteSequence
 -------------------------
 */
 
-void ICARUS_Instance::DeleteSequence( CSequence *sequence )
+void CIcarus::DeleteSequence( CSequence *sequence )
 {
 	m_sequences.remove( sequence );
 
@@ -314,7 +314,7 @@ AllocateSequences
 -------------------------
 */
 
-int ICARUS_Instance::AllocateSequences( int numSequences, int *idTable )
+int CIcarus::AllocateSequences( int numSequences, int *idTable )
 {
 	CSequence	*sequence;
 
@@ -341,7 +341,7 @@ SaveSequenceIDTable
 -------------------------
 */
 
-int ICARUS_Instance::SaveSequenceIDTable( void )
+int CIcarus::SaveSequenceIDTable( void )
 {
 	//Save out the number of sequences to follow
 	int		numSequences = m_sequences.size();
@@ -384,7 +384,7 @@ SaveSequences
 -------------------------
 */
 
-int ICARUS_Instance::SaveSequences( void )
+int CIcarus::SaveSequences( void )
 {
 	//Save out a listing of all the used sequences by ID
 	SaveSequenceIDTable();
@@ -405,7 +405,7 @@ SaveSequencers
 -------------------------
 */
 
-int ICARUS_Instance::SaveSequencers( void )
+int CIcarus::SaveSequencers( void )
 {
 	//Save out the number of sequences to follow
 	int		numSequencers = m_sequencers.size();
@@ -433,7 +433,7 @@ SaveSignals
 -------------------------
 */
 
-int ICARUS_Instance::SaveSignals( void )
+int CIcarus::SaveSignals( void )
 {
 	int	numSignals = m_signals.size();
 
@@ -475,7 +475,7 @@ Save
 -------------------------
 */
 
-int ICARUS_Instance::Save( void )
+int CIcarus::Save( void )
 {
 	//Save out a ICARUS save block header with the ICARUS version
 	double	version = ICARUS_VERSION;
@@ -512,7 +512,7 @@ LoadSignals
 -------------------------
 */
 
-int ICARUS_Instance::LoadSignals( void )
+int CIcarus::LoadSignals( void )
 {
 	int numSignals = 0;
 
@@ -554,7 +554,7 @@ LoadSequence
 -------------------------
 */
 
-int ICARUS_Instance::LoadSequence( void )
+int CIcarus::LoadSequence( void )
 {
 	CSequence	*sequence = GetSequence();
 
@@ -574,7 +574,7 @@ LoadSequence
 -------------------------
 */
 
-int ICARUS_Instance::LoadSequences( void )
+int CIcarus::LoadSequences( void )
 {
 	CSequence	*sequence;
 	int			numSequences = 0;
@@ -626,7 +626,7 @@ LoadSequencers
 -------------------------
 */
 
-int ICARUS_Instance::LoadSequencers( void )
+int CIcarus::LoadSequencers( void )
 {
 	CSequencer	*sequencer;
 	int			numSequencers = 0;
@@ -659,7 +659,7 @@ Load
 -------------------------
 */
 
-int ICARUS_Instance::Load( void )
+int CIcarus::Load( void )
 {
 	//Clear out any old information
 	Free();
@@ -715,7 +715,7 @@ Signal
 -------------------------
 */
 
-void ICARUS_Instance::Signal( const char *identifier )
+void CIcarus::Signal( const char *identifier )
 {
 	m_signals[ identifier ] = 1;
 }
@@ -726,7 +726,7 @@ CheckSignal
 -------------------------
 */
 
-bool ICARUS_Instance::CheckSignal( const char *identifier )
+bool CIcarus::CheckSignal( const char *identifier )
 {
 	signal_m::iterator	smi;
 
@@ -744,7 +744,7 @@ ClearSignal
 -------------------------
 */
 
-void ICARUS_Instance::ClearSignal( const char *identifier )
+void CIcarus::ClearSignal( const char *identifier )
 {
 	m_signals.erase( identifier );
 }
@@ -764,7 +764,7 @@ because Outcast's classes never took it.
 -------------------------
 */
 
-CSequencer *ICARUS_Instance::FindSequencer( int icarusID )
+CSequencer *CIcarus::FindSequencer( int icarusID )
 {
 	sequencer_m::iterator it = m_sequencerMap.find( icarusID );
 
@@ -774,7 +774,7 @@ CSequencer *ICARUS_Instance::FindSequencer( int icarusID )
 	return (*it).second;
 }
 
-int ICARUS_Instance::GetIcarusID( int gameID )
+int CIcarus::GetIcarusID( int gameID )
 {
 	CSequencer *sequencer = GetSequencer( gameID );
 
@@ -784,7 +784,7 @@ int ICARUS_Instance::GetIcarusID( int gameID )
 	return sequencer->GetID();
 }
 
-void ICARUS_Instance::DeleteIcarusID( int &icarusID )
+void CIcarus::DeleteIcarusID( int &icarusID )
 {
 	CSequencer *sequencer = FindSequencer( icarusID );
 
@@ -798,7 +798,7 @@ void ICARUS_Instance::DeleteIcarusID( int &icarusID )
 	icarusID = ICARUS_INVALID;
 }
 
-int ICARUS_Instance::Run( int icarusID, char *buffer, long length )
+int CIcarus::Run( int icarusID, char *buffer, long length )
 {
 	CSequencer *sequencer = FindSequencer( icarusID );
 
@@ -824,7 +824,7 @@ int ICARUS_Instance::Run( int icarusID, char *buffer, long length )
 	return sequencer->Run( buffer, length );
 }
 
-int ICARUS_Instance::Update( int icarusID )
+int CIcarus::Update( int icarusID )
 {
 	CSequencer *sequencer = FindSequencer( icarusID );
 
@@ -834,7 +834,7 @@ int ICARUS_Instance::Update( int icarusID )
 	return sequencer->GetTaskManager()->Update();
 }
 
-int ICARUS_Instance::IsRunning( int icarusID )
+int CIcarus::IsRunning( int icarusID )
 {
 	CSequencer *sequencer = FindSequencer( icarusID );
 
@@ -848,7 +848,7 @@ int ICARUS_Instance::IsRunning( int icarusID )
 	return sequencer->GetTaskManager()->IsRunning();
 }
 
-void ICARUS_Instance::Completed( int icarusID, int taskID )
+void CIcarus::Completed( int icarusID, int taskID )
 {
 	CSequencer *sequencer = FindSequencer( icarusID );
 
@@ -858,7 +858,7 @@ void ICARUS_Instance::Completed( int icarusID, int taskID )
 	sequencer->GetTaskManager()->Completed( taskID );
 }
 
-void ICARUS_Instance::Precache( char *buffer, long length )
+void CIcarus::Precache( char *buffer, long length )
 {
 	// A LOUD REFUSAL, AND IT IS UNREACHABLE, WHICH IS WHY IT CAN BE LOUD.
 	//
@@ -875,7 +875,7 @@ void ICARUS_Instance::Precache( char *buffer, long length )
 	// Nothing in this game calls it. If that ever stops being true, this line
 	// is how the run says so, instead of a level quietly missing its sounds.
 	Com_Error( ERR_FATAL,
-			   "ICARUS_Instance::Precache was reached. Outcast has no precache "
+			   "CIcarus::Precache was reached. Outcast has no precache "
 			   "walk yet, and turning one on is a decision with a measured "
 			   "cost - see section 11 of the merge document. This is not a "
 			   "crash to work around: something new is calling Precache." );

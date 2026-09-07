@@ -9,7 +9,7 @@ a savegame was a statement about C++ read by eye. This module is the first
 third of a reader that can be pointed at a file.
 
 The immediate errand is smaller and concrete: the four WL_ERROR lines in
-ICARUS_Instance::Load - "outdated ICARUS version information" and three
+CIcarus::Load - "outdated ICARUS version information" and three
 siblings - have never been executed by any lane, because the bench never makes
 a load fail. Making one fail means writing a savegame that is wrong in a
 CHOSEN way, and that cannot be done by poking bytes: each chunk carries a

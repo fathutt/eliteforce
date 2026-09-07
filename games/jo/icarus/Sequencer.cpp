@@ -83,7 +83,7 @@ Init
 Initializes the sequencer
 ========================
 */
-int CSequencer::Init( int ownerID, CTaskManager *taskManager, ICARUS_Instance *iICARUS )
+int CSequencer::Init( int ownerID, CTaskManager *taskManager, CIcarus *iICARUS )
 {
 	m_ownerID		= ownerID;
 	m_owner			= iICARUS;

@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern	int ICARUS_RunScript( gentity_t *ent, const char *name );
 extern	bool ICARUS_RegisterScript( const char *name, bool bCalledDuringInterrogate = false);
-extern ICARUS_Instance	*iICARUS;
+extern CIcarus	*iICARUS;
 extern bufferlist_t		ICARUS_BufferList;
 extern entlist_t		ICARUS_EntList;
 extern cvarlist_t       ICARUS_CvarList;

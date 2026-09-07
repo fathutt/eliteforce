@@ -70,7 +70,7 @@ enum
 
 // Sequencer
 
-class ICARUS_Instance;
+class CIcarus;
 
 /*
 ==================================================================================================
@@ -91,14 +91,14 @@ public:
 	CSequencer();
 	~CSequencer();
 
-	int Init( int ownerID, CTaskManager *taskManager, ICARUS_Instance *iCARUS );
+	int Init( int ownerID, CTaskManager *taskManager, CIcarus *iCARUS );
 	static CSequencer *Create ( void );
 	int Free( void );
 
 	int Run( char *buffer, long size );
 	int Callback( CTaskManager *taskManager, CBlock *block, int returnCode );
 
-	ICARUS_Instance	*GetOwner( void )	{	return m_owner;	}
+	CIcarus	*GetOwner( void )	{	return m_owner;	}
 
 	// The ICARUS ID of this sequencer, and the reason it exists is worth a
 	// line: the game is about to stop holding a pointer to the interpreter
@@ -110,7 +110,7 @@ public:
 	void SetOwnerID( int owner )	{	m_ownerID = owner;}
 
 	int	GetOwnerID( void )						const	{	return m_ownerID;	}
-	// GetInterface stood here; see the note in instance.h.
+	// GetInterface stood here; see the note in IcarusImplementation.h.
 	CTaskManager *GetTaskManager( void )		const	{	return m_taskManager;	}
 
 	void SetTaskManager( CTaskManager *tm)	{	if ( tm )	m_taskManager = tm;	}
@@ -172,7 +172,7 @@ protected:
 
 	//Member variables
 
-	ICARUS_Instance		*m_owner;
+	CIcarus		*m_owner;
 	int					m_ownerID;
 	int					m_id;				//Handed out by the instance, unique for the life of the process
 

@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "interface.h"
 #include "taskmanager.h"
 
-class ICARUS_Instance;
+class CIcarus;
 
 class CSequence
 {
@@ -83,7 +83,7 @@ public:
 	CSequence *GetChild( int id );
 	bool HasChild( CSequence *sequence );
 
-	void SetOwner( ICARUS_Instance *owner )	{	m_owner = owner;	}
+	void SetOwner( CIcarus *owner )	{	m_owner = owner;	}
 
 	int Save( void );
 	int Load( void );
@@ -92,7 +92,7 @@ protected:
 
 	int SaveCommand( CBlock *block );
 
-	ICARUS_Instance			*m_owner;
+	CIcarus			*m_owner;
 
 	//Organization information
 	sequence_l				m_children;

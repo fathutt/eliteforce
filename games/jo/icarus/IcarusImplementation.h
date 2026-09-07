@@ -20,10 +20,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// ICARUS Intance header
+// Outcast's CIcarus - the interpreter instance. See IcarusInterface.h.
 
-#ifndef __INSTANCE__
-#define __INSTANCE__
+#ifndef ICARUSIMPLEMENTATION_DEFINED
+#define ICARUSIMPLEMENTATION_DEFINED
 
 #include "blockstream.h"
 #include "interface.h"
@@ -32,14 +32,22 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "sequencer.h"
 #include "icarus/IcarusInterface.h"
 
-// Outcast's interpreter instance is Academy's CIcarus under another name, and
-// from here on it says so: it implements the same IIcarusInterface, so that the
-// game can hold a number instead of two raw pointers to the interpreter's
-// internals. Nothing in the game changes with this - it still holds the
-// pointers - which is what makes this step checkable: every lane of the bench
+// Outcast's interpreter instance IS Academy's CIcarus, and from here on it
+// carries the name as well as the interface.
+//
+// Both implement IIcarusInterface, both hand the game a number instead of two
+// raw pointers to the interpreter's internals, and both answer the same eight
+// verbs by looking a sequencer up in a map. What was left was the name and the
+// file it lives in, and a name is not nothing: the two trees are being brought
+// to ONE copy of these sources, and the last step before that is that the same
+// thing is called the same thing on both sides.
+//
+// This step changes no behaviour at all - it is a rename and a file move - so
+// its oracle is the strongest one this project has: every lane of the bench
 // has to stay green without a single edit to the bench.
-// See claude/DF3-Icarus-Merge-Measured.md, section 12.
-class ICARUS_Instance : public IIcarusInterface
+//
+// See claude/DF3-Icarus-Merge-Measured.md, section 12, and ARC-25.
+class CIcarus : public IIcarusInterface
 {
 public:
 
@@ -48,10 +56,10 @@ public:
 	typedef std::map < int, CSequencer * >		sequencer_m;
 	typedef std::map < std::string, unsigned char >	signal_m;
 
-	ICARUS_Instance( void );
-	virtual ~ICARUS_Instance( void );
+	CIcarus( void );
+	virtual ~CIcarus( void );
 
-	static	ICARUS_Instance *Create( void );
+	static	CIcarus *Create( void );
 	int Delete( void );
 
 	CSequencer *GetSequencer( int );
@@ -127,4 +135,4 @@ protected:
 
 };
 
-#endif	//__INSTANCE__
+#endif	//ICARUSIMPLEMENTATION_DEFINED

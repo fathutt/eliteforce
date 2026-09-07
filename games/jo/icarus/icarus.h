@@ -41,7 +41,7 @@ enum WL_e {
 #include "interpreter.h"
 #include "sequencer.h"
 #include "taskmanager.h"
-#include "instance.h"
+#include "IcarusImplementation.h"
 
 extern void *ICARUS_Malloc(int iSize);
 extern void  ICARUS_Free(void *pMem);
