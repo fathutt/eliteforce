@@ -363,21 +363,11 @@ int CTaskManager::Update( void )
 
 /*
 -------------------------
-IsRunning
--------------------------
-*/
-
-qboolean CTaskManager::IsRunning( void )
-{
-	return (qboolean)!m_tasks.empty();
-}
-/*
--------------------------
 Check
 -------------------------
 */
 
-inline bool CTaskManager::Check( int targetID, CBlock *block, int memberNum )
+inline bool CTaskManager::Check( int targetID, CBlock *block, int memberNum ) const
 {
 	if ( (block->GetMember( memberNum ))->GetID() == targetID )
 		return true;

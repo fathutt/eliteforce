@@ -58,12 +58,12 @@ public:
 
 	void	Free( void );
 
-	unsigned int	GetTimeStamp( void )	const	{	return m_timeStamp;				}
+	uint32_t GetTimeStamp( void )	const	{	return m_timeStamp;				}
 	CBlock	*GetBlock( void )		const	{	return m_block;					}
 	int		GetGUID( void)			const	{	return m_id;					}
 	int		GetID( void )			const	{	return m_block->GetBlockID();	}
 
-	void	SetTimeStamp( unsigned int	timeStamp )		{	m_timeStamp = timeStamp;	}
+	void	SetTimeStamp( uint32_t timeStamp )	{	m_timeStamp = timeStamp;	}
 	void	SetBlock( CBlock *block )			{	m_block = block;			}
 	void	SetGUID( int id )					{	m_id = id;					}
 
@@ -82,7 +82,7 @@ public:
 protected:
 
 	int		m_id;
-	unsigned int	m_timeStamp;
+	uint32_t	m_timeStamp;
 	CBlock	*m_block;
 };
 
