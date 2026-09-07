@@ -736,6 +736,75 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // Test to see if the given file name is in the save game directory
 // then grab the comment if it's there
 //
+// WHAT GAME WROTE THIS FILE, AND WHICH VERSION OF IT - SAV-13.
+//
+// Until this chunk existed there was nothing in a save that said either.  A
+// retail Jedi Outcast save passed the only guard there was, because that guard
+// is get_outcast_magic_value() and it still answers with RETAIL's own number;
+// an Academy chunk has no magic at all, only a checksum of its own data, which
+// a well-formed retail file satisfies.  So both engines would open somebody
+// else's file and read it into structures that have moved - and upstream issue
+// #709, "EvaluateFields(): variable-sized chunk 'GCLI' without handler!", is
+// what that refusal looks like when nobody designed one.
+//
+// OUR OWN OLD SAVES ARE THE WORSE HALF OF THIS.  The layout changed twice on
+// 7 September alone - the animation table stopped writing its unused tail, and
+// level.clients stopped writing a heap address - and neither left a mark in the
+// file.  A save from the morning build would have been read by the afternoon
+// one in silence and wrongly, which is more dangerous than a foreign file
+// because nothing about it looks foreign.
+//
+// So: our own magic, our own version, first chunk in the file, and a refusal
+// that says which version it found and which it wanted.  AST-15 is what makes
+// this cheap - we owe no compatibility to anybody, including to ourselves last
+// week - and it is what makes it necessary, because a format nobody promises
+// to keep is a format that WILL change again.
+//
+// BUMP DF3_SAVE_FORMAT_VERSION WHENEVER ANY sg_export CHANGES WHAT IT WRITES.
+// There is no check that enforces this yet and that is written down rather than
+// implied: it is the one part of this that still depends on a person
+// remembering, which is the shape check_savefields.py exists to argue against.
+static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 1;
+
+// Returns true when the file in hand is one of ours and one we can read.  Says
+// why when it is not, ONCE, naming both numbers - a loader that refuses without
+// saying what it found is a loader people file bugs about.
+static bool SG_ReadFormatVersion(
+	df3::SavedGameHelper& sgh,
+	const char* psPathlessBaseName,
+	bool bComplain)
+{
+	uint32_t version = 0;
+
+	if (!sgh.try_read_chunk<uint32_t>(DF3_SAVE_MAGIC, version))
+	{
+		if (bComplain)
+		{
+			Com_Printf(S_COLOR_RED "%s is not a DF3 saved game - it carries no "
+				"format marker at all, so it was written by the retail game or "
+				"by something else entirely\n", psPathlessBaseName);
+		}
+
+		return false;
+	}
+
+	if (version != DF3_SAVE_FORMAT_VERSION)
+	{
+		if (bComplain)
+		{
+			Com_Printf(S_COLOR_RED "%s is a DF3 saved game of format version "
+				"%u, and this build reads version %u\n",
+				psPathlessBaseName, version, DF3_SAVE_FORMAT_VERSION);
+		}
+
+		return false;
+	}
+
+	return true;
+}
+
+
 int SG_GetSaveGameComment(
 	const char* psPathlessBaseName,
 	char* sComment,
@@ -751,6 +820,16 @@ int SG_GetSaveGameComment(
 	if (!saved_game.open(
 		psPathlessBaseName))
 	{
+		return 0;
+	}
+
+	// The format marker comes first in the file, so it has to be read first
+	// here as well - the chunks are a sequence, not a directory. A save this
+	// build cannot read is not listed, which is the right answer for a menu:
+	// an entry that cannot be loaded is worse than no entry.
+	if (!SG_ReadFormatVersion(sgh, psPathlessBaseName, false))
+	{
+		saved_game.close();
 		return 0;
 	}
 
@@ -1192,6 +1271,12 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 	char   sMapCmd[iSG_MAPCMD_SIZE]={0};
 	Q_strncpyz( sMapCmd,psMapName, sizeof(sMapCmd));	// need as array rather than ptr because const strlen needed for MPCM chunk
 
+	// FIRST IN THE FILE, before anything a reader would have to understand to
+	// get to it. See SG_ReadFormatVersion.
+	sgh.write_chunk<uint32_t>(
+		DF3_SAVE_MAGIC,
+		DF3_SAVE_FORMAT_VERSION);
+
 	SG_WriteComment(qbAutosave, sMapCmd);
 	if ( Com_IsOutcast() ) {
 		SG_WriteScreenshot(qbAutosave, sMapCmd);
@@ -1295,6 +1380,11 @@ qboolean SG_ReadSavegame(
 			::sLastSaveFileLoaded,
 			psPathlessBaseName,
 			sizeof(sLastSaveFileLoaded));
+	}
+
+	if (!SG_ReadFormatVersion(sgh, psPathlessBaseName, true))
+	{
+		return qfalse;
 	}
 
 	// Read in all the server data...
