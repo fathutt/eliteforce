@@ -152,6 +152,17 @@ every load number from before 3 September is about six per cent low.
 **A LOAD MEASUREMENT GOES AGAINST `retailpk3`.** The flat copy is for reading
 retail files, not for timing the engine against them.
 
+**6 сентября, и это уже пятый раз.** `retailflat/base` - это Academy И ТОЛЬКО
+Academy: 34 карты в `maps/` плюс 23 в `maps/mp`, всего 57. Outcast лежит
+отдельно, в `retail/jk2/GameData/base/assets0` и `assets2`, и это ещё 45 карт.
+Две кампании вместе - 106 карт. Два опубликованных замера были подписаны «все
+57 карт обеих игр», и обе подписи были неверны; у одного из них вывод от этого
+поменялся по существу. Нашлось одной командой `ls`.
+
+**Имя каталога с данными не говорит, чьи это данные.** Прежде чем подписать
+число словами «обе игры», надо посчитать, сколько игр в том каталоге, из
+которого оно взято.
+
 **So: before designing against a number, ask which of the machine it belongs to.
 And a number that decides a day of work is worth a run on the real one.**
 
