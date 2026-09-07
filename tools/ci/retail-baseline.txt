@@ -62,6 +62,7 @@
 124511 shared/win32/icons/df3.ico
 134428 shared/win32/icons/df3_jo.ico
 1702 shared/win32/icons/license.txt
+1013 tools/ci/badbsp-refusals.txt
 25 tools/verify/fixtures/base/default.cfg
 4192 tools/verify/fixtures/base/ext_data/NPCs.cfg
 4200 tools/verify/fixtures/base/ext_data/npcs/df3.npc
