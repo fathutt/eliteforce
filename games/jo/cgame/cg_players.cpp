@@ -756,7 +756,15 @@ void CG_ParseAnimationSndFile( const char *as_filename, int animFileIndex )
 	fileHandle_t	f;
 	int			i, j, upper_i, lower_i;
 
-	assert(animFileIndex < MAX_ANIM_FILES);
+	if ( animFileIndex < 0 || animFileIndex >= MAX_ANIM_FILES )
+	{
+		// Was an assert, which is nothing at all in a release build - the same
+		// shape as RG-21.  Nothing reaches it while G_ParseAnimFileSet holds
+		// the line above, so this is the second lock on the same door, and it
+		// says which door.
+		CG_Error( "CG_ParseAnimationSndFile: %s asks for animation set %d, and MAX_ANIM_FILES is %d",
+			as_filename, animFileIndex, MAX_ANIM_FILES );
+	}
 	animsounds_t	*legsAnimSnds = level.knownAnimFileSets[animFileIndex].legsAnimSnds;
 	animsounds_t	*torsoAnimSnds = level.knownAnimFileSets[animFileIndex].torsoAnimSnds;
 	animation_t		*animations = level.knownAnimFileSets[animFileIndex].animations;

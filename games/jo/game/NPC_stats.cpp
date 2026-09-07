@@ -530,7 +530,10 @@ qboolean G_ParseAnimFileSet( const char *filename, const char *animCFG, int *ani
 
 	if ( level.numKnownAnimFileSets == MAX_ANIM_FILES )
 	{//TOO MANY!
-		G_Error( "G_ParseAnimFileSet: MAX_ANIM_FILES" );
+		// The limit, the value and the object that ran into it.  "MAX_ANIM_FILES"
+		// on its own told whoever hit this neither which level nor which model.
+		G_Error( "G_ParseAnimFileSet: %s needs animation set %d, and MAX_ANIM_FILES is %d",
+			strippedName, level.numKnownAnimFileSets + 1, MAX_ANIM_FILES );
 	}
 
 	//Okay, time to parse in a new one

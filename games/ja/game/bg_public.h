@@ -487,7 +487,16 @@ public:
 	}
 }; // animation_t
 
-#define MAX_ANIM_FILES	16
+// LIM-15.  Sixteen was Academy's number and sixty-four was Outcast's, for no
+// reason either tree records.  A level registers one set per distinct
+// animation.cfg it loads, so sixteen is a ceiling on how many kinds of
+// skeleton a level may hold, and G_ParseAnimFileSet stops the game dead when
+// it is reached.  The cost of raising it is now paid once, in resident
+// memory, and not per save file: sizeof(animFileSet_t) is 36424 bytes here,
+// so the array goes from 582784 to 2331136 - 1.67 MiB more in level - while
+// the save file carries only the sets a level actually filled in.  Outcast
+// has been paying its own 1.85 MiB since 2002.
+#define MAX_ANIM_FILES	64
 #define MAX_ANIM_EVENTS 300
 
 //size of Anim eventData array...

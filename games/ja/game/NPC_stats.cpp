@@ -795,7 +795,12 @@ void G_ParseAnimationEvtFile(int glaIndex, const char* eventsDirectory, int file
 	char			eventsPath[MAX_QPATH];
 	int				modelIndex = 0;
 
-	assert(fileIndex>=0 && fileIndex<MAX_ANIM_FILES);
+	if ( fileIndex < 0 || fileIndex >= MAX_ANIM_FILES )
+	{
+		// Was an assert, which is nothing at all in a release build.
+		G_Error( "G_ParseAnimationEvtFile: %s asks for animation set %d, and MAX_ANIM_FILES is %d",
+			eventsDirectory, fileIndex, MAX_ANIM_FILES );
+	}
 
 	const char *psAnimFileInternalName = (iRealGLAIndex == -1 ? NULL : gi.G2API_GetAnimFileInternalNameIndex( iRealGLAIndex ));
 	bool bIsFrameSkipped = (psAnimFileInternalName && strlen(psAnimFileInternalName)>5 && !Q_stricmp(&psAnimFileInternalName[strlen(psAnimFileInternalName)-5],"_skip"));
@@ -1053,7 +1058,9 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName=0)
 	{
 		if (level.numKnownAnimFileSets==MAX_ANIM_FILES)
 		{
-			G_Error( "G_ParseAnimFileSet: MAX_ANIM_FILES" );
+			// The limit, the value and the object that ran into it.
+			G_Error( "G_ParseAnimFileSet: %s needs animation set %d, and MAX_ANIM_FILES is %d",
+				skeletonName, level.numKnownAnimFileSets + 1, MAX_ANIM_FILES );
 			return -1;
 		}
 
