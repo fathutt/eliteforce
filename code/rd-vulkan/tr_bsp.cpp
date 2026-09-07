@@ -2617,13 +2617,44 @@ static void R_StitchAllPatches( world_t &worldData ) {
 	// having it. Two numbers: how many cracks were closed, and how many times
 	// the closing stopped at the ceiling. The second is a defect in the map or
 	// in this ceiling, and it has never once been reported to anybody.
+	//
+	// AND THE SHAPE OF THE GRIDS, which is here because a zero on its own does
+	// not say whose fault it is. Two patches that came out the same size have
+	// no crack between them to close, and that is a FIXTURE that proved
+	// nothing rather than an engine that failed - the first thing anyone
+	// reading a zero needs to know is whether the grids differ at all.
+	int grids = 0;
+	int wMin = 0, wMax = 0, hMin = 0, hMax = 0;
+
+	for ( i = 0; i < worldData.numsurfaces; i++ ) {
+		grid1 = (srfGridMesh_t *) worldData.surfaces[i].data;
+
+		if ( grid1->surfaceType != SF_GRID )
+			continue;
+
+		if ( grids == 0 ) {
+			wMin = wMax = grid1->width;
+			hMin = hMax = grid1->height;
+		} else {
+			if ( grid1->width < wMin )   wMin = grid1->width;
+			if ( grid1->width > wMax )   wMax = grid1->width;
+			if ( grid1->height < hMin )  hMin = grid1->height;
+			if ( grid1->height > hMax )  hMax = grid1->height;
+		}
+
+		grids++;
+	}
+
 	if ( s_stitchAbandoned ) {
-		Com_Printf( S_COLOR_YELLOW "%s: %d LoD crack(s) stitched, and stitching "
-			"stopped %d time(s) at MAX_GRID_SIZE %d, leaving seams open\n",
-			worldData.baseName, numstitches, s_stitchAbandoned, MAX_GRID_SIZE );
+		Com_Printf( S_COLOR_YELLOW "%s: %d patch grid(s), %d..%d wide and "
+			"%d..%d high, %d LoD crack(s) stitched, and stitching stopped %d "
+			"time(s) at MAX_GRID_SIZE %d, leaving seams open\n",
+			worldData.baseName, grids, wMin, wMax, hMin, hMax, numstitches,
+			s_stitchAbandoned, MAX_GRID_SIZE );
 	} else {
-		Com_Printf( "%s: %d LoD crack(s) stitched\n",
-			worldData.baseName, numstitches );
+		Com_Printf( "%s: %d patch grid(s), %d..%d wide and %d..%d high, "
+			"%d LoD crack(s) stitched\n",
+			worldData.baseName, grids, wMin, wMax, hMin, hMax, numstitches );
 	}
 }
 
