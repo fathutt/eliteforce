@@ -400,10 +400,15 @@ static void VarInfo( void )
     if ( tr.world )
         CL_RefPrintf( PRINT_ALL, "Light Grid size set to (%.2f %.2f %.2f)\n", tr.world->lightGridSize[0], tr.world->lightGridSize[1], tr.world->lightGridSize[2] );
 
-    if ( glConfig.deviceSupportsGamma)
-        CL_RefPrintf( PRINT_ALL, "GAMMA: hardware w/ %d overbright bits\n", tr.overbrightBits );
-    else
-        CL_RefPrintf( PRINT_ALL, "GAMMA: software w/ %d overbright bits\n", tr.overbrightBits );
+    // "hardware" and "software" were the two renderers this line was written
+    // for, and neither of them is this one: the correction is in gamma.frag
+    // either way, and a hardware ramp, when there is one, is set to the
+    // identity so that it cannot apply a second time. What is worth reporting
+    // is therefore whether a ramp exists to be neutralised, not which of two
+    // paths the correction took - there is only one.
+    CL_RefPrintf( PRINT_ALL, "GAMMA: in the shader, %d overbright bits, "
+        "hardware ramp %s\n", tr.overbrightBits,
+        glConfig.deviceSupportsGamma ? "present and set to identity" : "absent" );
 
     CL_RefPrintf( PRINT_ALL, "texturemode: %s\n", r_textureMode->string );
     CL_RefPrintf( PRINT_ALL, "texture bits: %d\n", r_texturebits->integer ? r_texturebits->integer : 32 );

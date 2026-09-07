@@ -2154,7 +2154,21 @@ typedef struct trGlobals_s {
 
 	float					identityLight;		// 1.0 / ( 1 << overbrightBits )
 	int						identityLightByte;	// identityLight * 255
-	int						overbrightBits;		// r_overbrightBits->integer, but set to 0 if no hw gamma
+	// abs( r_overBrightBits ), clamped by the colour depth, AND NOTHING ELSE.
+	//
+	// The second half of the old comment - "but set to 0 if no hw gamma" -
+	// stopped being true when PBR-40 took out s_gammatable and the dead
+	// !deviceSupportsGamma branch with it. Nothing reads deviceSupportsGamma
+	// on the way to this field any more; the gamma correction lives in
+	// gamma.frag and the hardware ramp is only ever set to the identity, so
+	// there is no longer a case where the ramp is the only tool and the
+	// overbright has to be given up.
+	//
+	// Worth writing down because upstream is arriving at the same place from
+	// the other side: JACoders/OpenJK PR #1349 (August 2026) adds overbright
+	// EMULATION for devices with no hardware ramp. We do not need it - there
+	// is no hardware-ramp path left to emulate.
+	int						overbrightBits;
 
 	orientationr_t			ori;				// for current entity
 
