@@ -1386,7 +1386,7 @@ df3_xvfb_own "$DISPLAY_NUM" "${DF3_SMOKE_SCREEN:-1280x720}" || exit 2
 SETTLE=200
 
 INMAP_STEP=( +wait 20 +map df3_room +wait $SETTLE
-             +screenshot_tga df3_inmap )
+             +screenshot_tga df3_inmap +zone_stats +wait 5 )
 
 # EXCEPT ON A MAP SOMEBODY ELSE MADE, where the second map is the whole problem.
 #
@@ -18038,6 +18038,29 @@ elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
     require 'Server: df3_room2'
 fi
 
+# THE ZONE, ONCE, IN A MAP - AND FOR THE OTHER GAME IT IS THE FIRST TIME.
+#
+# Until 7 September nothing on this bench asked Outcast how much of the zone it
+# was using. zone_stats appeared in exactly one place, the save-leak lane, and
+# that lane runs Academy. So the whole of the jo side was unmeasured - which
+# would have been merely a gap, except that Outcast's interpreter allocated
+# with malloc rather than from the zone (ICARUS_Malloc, with the zone call
+# commented out above it), so the number would not have shown ICARUS even if
+# somebody had asked.
+#
+# Both are fixed now, and this is the second half: one reading, every lane,
+# both games, printed and not judged. It is not a bound. A bound needs a
+# measurement first, and this is the measurement - the first the jo side has.
+if [ -f "$RUN/run.log" ]; then
+    ZONE_INMAP=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' \
+        "$RUN/run.log" | head -1)
+    if [ -n "$ZONE_INMAP" ]; then
+        echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes"
+    else
+        report "nothing answered zone_stats, so either the command is gone or the run never reached a map"
+    fi
+fi
+
 # THE ZONE AFTER EACH OF THREE LOADS OF ONE SAVE - SAV-14.
 #
 # Four readings: one before the save, and one after each load. TWO things are
@@ -18097,7 +18120,14 @@ fi
 # fail this lane and too regular to be anything else. Printing it is how the
 # next person finds it without re-running anything.
 if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
-    ZONES=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' "$RUN/run.log")
+    # THE LAST FOUR, NOT THE FIRST FOUR.
+    #
+    # Every lane now asks the zone once as soon as it is in a map - see the note
+    # beside INMAP_STEP - and that reading arrives BEFORE this lane's own four.
+    # Taking the first four would have quietly shifted every number here by one
+    # and compared the in-map reading against the first load.
+    ZONES=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' "$RUN/run.log" \
+        | tail -4)
     ZONE_COUNT=$(printf '%s\n' "$ZONES" | grep -c '[0-9]' || true)
 
     if [ "$ZONE_COUNT" -lt 4 ]; then
