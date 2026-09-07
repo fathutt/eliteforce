@@ -522,6 +522,27 @@ fails the build on one.
     what is safest at run time but what becomes unprovable.** A default that
     coincides with the correct answer blinds every check that asserts the
     answer.
+
+  **AND A MUTATION IS EVIDENCE ONLY IF THE BASELINE IS GREEN.** Added
+  7 September, after three of them in one gate were read as proof and were
+  not.
+
+  `smokepatchstitch` was red as committed - the fixture made no crack the
+  engine could close - and mutations O, P and Q were run against it anyway.
+  All three "passed": each said the count came back nought, and each was
+  right, because the count was nought before the mutation was applied.
+  **Red against red prints the same sentence as red against green.**
+
+  Q was the expensive one. It gives the two patches their own LoD group
+  bounds and expects the stitching to stop, and it had been a no-op since the
+  day it was written: it rewrote the wrong vector of `dsurface_t` - the
+  fixture wrote the group bounds one vector late, so Q was changing
+  `lightmapOrigin`, which the loader does not read for level of detail at
+  all. Two gates were spent believing the group was proved.
+
+  So: **a runner must refuse to draw a conclusion from a mutation whose
+  baseline lane did not pass.** Not print it and let the reader notice - the
+  reader was me, three times.
 - **A wide bound needs a control in the same run.** `tools/ci/margins.py` ranks
   every bounded measurement by how far it sits from its bound, in widths of the
   bound. A wide slack is not a verdict: the `scene` lane sits at 71 and is
