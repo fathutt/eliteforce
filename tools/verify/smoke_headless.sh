@@ -18018,11 +18018,28 @@ fi
 # load path adds the same amount every time, so what is asserted is that the
 # three do not DRIFT: reading four must be within a tolerance of reading two.
 #
-# The tolerance is 65536 bytes and it is a guess the first time this runs, said
-# so here rather than dressed up. If the engine legitimately moves more than
-# that between identical loads, this lane goes red on its first run and prints
-# the four numbers, which is how the number stops being a guess. That is the
-# same way the two-patch lane taught its own fixture what it was doing wrong.
+# THE TOLERANCE IS NO LONGER A GUESS. It was 65536 bytes, said out loud here to
+# be a guess, and the first run of this lane - gate c21, third attempt - printed
+# the four numbers that replace it:
+#
+#     zone before the save 109510230,
+#     after load 1 109512704, after load 2 109514558, after load 3 109516411
+#
+# So the drift this lane actually measures is 3707 bytes across two loads, and
+# the per-load increments are 1854 and 1853. The old number was eighteen times
+# wider than the thing it was watching.
+#
+# It is 8192 now, and both ends of that are named rather than felt: it is 2.2
+# times the measured drift, so ordinary variation between two loads does not
+# turn it red, and it is 128 times SMALLER than the deliberate one-megabyte leak
+# the mutation puts in ReadLevelLocals, so the case it exists for is caught with
+# room to spare. A bound with a ruler on each side is a bound; a bound with a
+# ruler on neither is a wish.
+#
+# AND THE INCREMENTS ARE PRINTED, not only the total. 1854 then 1853 is not
+# noise - noise does not repeat to within one byte - it is a leak too small to
+# fail this lane and too regular to be anything else. Printing it is how the
+# next person finds it without re-running anything.
 if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
     ZONES=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' "$RUN/run.log")
     ZONE_COUNT=$(printf '%s\n' "$ZONES" | grep -c '[0-9]' || true)
@@ -18037,6 +18054,7 @@ if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
         Z_THREE=$(printf '%s\n' "$ZONES" | sed -n '4p')
 
         echo "df3: zone before the save $Z_BEFORE, after load 1 $Z_ONE, after load 2 $Z_TWO, after load 3 $Z_THREE bytes"
+        echo "df3: zone grew $(( Z_TWO - Z_ONE )) then $(( Z_THREE - Z_TWO )) byte(s) per load"
 
         DRIFT=$(( Z_THREE - Z_ONE ))
 
@@ -18044,7 +18062,7 @@ if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
             DRIFT=$(( -DRIFT ))
         fi
 
-        if [ "$DRIFT" -gt 65536 ]; then
+        if [ "$DRIFT" -gt 8192 ]; then
             report "the zone moved $DRIFT bytes between the first load and the third of the SAME save file, which is what a leak in the load path looks like: $Z_ONE then $Z_TWO then $Z_THREE"
         fi
     fi
