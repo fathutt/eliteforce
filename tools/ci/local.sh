@@ -647,6 +647,14 @@ stage_policy() {
     # unconditionally; what it cost was the switch, since USE_VBO turns
     # USE_VBO_GHOUL2 off with it and the build then loses definitions it keeps
     # the calls to. Baselined, because eighteen of these were already here.
+    # And that every pointer in a saved struct is converted by its save table.
+    # The source ASKS for this in a comment over gNPC_t - "if you add any ptr
+    # fields could you please tell me so I can update the load/save code" -
+    # and somebody did not: watchTarget went through a 32-bit slot and came
+    # back as garbage on a 64-bit build. A note asking a human to remember is
+    # not a check.
+    python3 "$ROOT/tools/ci/check_savefields.py" "$ROOT" &&
+
     python3 "$ROOT/tools/ci/check_guards.py" "$ROOT" &&
 
     python3 "$ROOT/tools/ci/check_lanes.py" &&

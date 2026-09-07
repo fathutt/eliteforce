@@ -108,6 +108,18 @@ static const field_t savefields_gNPC[] =
 	{strNPCOFS(captureGoal),		F_GENTITY},
 	{strNPCOFS(defendEnt),			F_GENTITY},
 	{strNPCOFS(greetEnt),			F_GENTITY},
+	// watchTarget was missing, and the note above gNPC_t is why: it asks
+	// whoever adds a pointer to tell the save code, and whoever added this one
+	// did not. It is written through a 32-bit slot (b_public.h), so on a 64-bit
+	// build the pointer was truncated on save and read back as garbage. Academy
+	// has had the entry all along; only the Outcast table lacked it.
+	//
+	// It is not a rare field: SET_WATCHTARGET sets it from script
+	// (Q3_Interface.cpp), and NPC_move and NPC_behavior read it, so every
+	// cinematic where a character keeps facing something put a bad pointer in
+	// the save. See SAV-10, and JACoders/OpenJK#1309 for the same finding
+	// upstream.
+	{strNPCOFS(watchTarget),		F_GENTITY},
 	{strNPCOFS(group),				F_GROUP},
 
 	{NULL, 0, F_IGNORE}

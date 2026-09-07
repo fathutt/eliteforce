@@ -101,6 +101,13 @@ jobs:
       - name: A save is a promise about a set of cvar names
         run: python3 tools/ci/check_savegame_cvars.py
 
+      # gNPC_t carries a note asking whoever adds a pointer to tell the save
+      # code about it. Somebody added watchTarget and did not: it went through
+      # a 32-bit slot, so on a 64-bit build it was truncated on save and
+      # garbage on load. A note is not a check.
+      - name: Every pointer in a saved struct is converted
+        run: python3 tools/ci/check_savefields.py .
+
       # A dead "#if 0" swallowed the #endif of the #ifdef above it and pulled
       # four functions of the model shading path inside a switch their callers
       # are not under. Nothing showed: the symbol is defined unconditionally.
