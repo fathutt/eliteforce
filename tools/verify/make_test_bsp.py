@@ -110,11 +110,12 @@ PATCH_Z1 = 64.0
 #
 #   DIFFERENT SUBDIVISION ALONG THAT EDGE.  The first patch is curved across x
 #   and dead straight up z, so it subdivides in one direction only and its edge
-#   keeps three vertices.  The neighbour is bowed in y as z changes - but only
-#   at its FAR column, away from the seam - so its z error is non-zero, it gains
-#   rows, and its edge arrives with more vertices than the first patch has.
-#   That extra vertex, sitting on a line the other patch has no point on, is a
-#   LoD crack, and closing it is the whole of R_StitchPatches.
+#   keeps TWO vertices - the flat middle row is not left alone, it is deleted.
+#   The neighbour is bowed in y as z changes - but only at its FAR column, away
+#   from the seam - so its z error is non-zero, it keeps its middle row, and its
+#   edge arrives with one more vertex than the first patch has.  That extra
+#   vertex, sitting on a line the other patch has no point on, is a LoD crack,
+#   and closing it is the whole of R_StitchPatches.
 #   AND A CRACK EXACTLY ONE VERTEX DEEP.  This is the part the first version of
 #   this fixture got wrong, and the engine was right: R_TryStitchingPatch says
 #   so in its own header - "Only single missing vertice cracks will be fixed".
@@ -126,45 +127,56 @@ PATCH_Z1 = 64.0
 #   missing vertices per gap, and nothing stitched.  The lane reported zero and
 #   said the fixture was at fault, which it was.
 #
-#   AND THE BULGE IS NOW COMPUTED, NOT REASONED ABOUT.  The paragraph that
-#   used to stand here worked the subdivision out by hand and got 208..232
-#   with 220 in the middle.  It was wrong, and wrong in a way no amount of
-#   reading catches, because it rested on one sentence that is simply untrue:
-#   "the first patch's three".  The first patch does NOT keep three vertices
-#   along the seam.  Its column up z is dead straight, so the error there
-#   measures zero, the error table marks it 999, and the cull at the end of
-#   R_SubdividePatchToGrid DELETES the middle row.  A perfectly flat row is
-#   not left alone - it is removed.  The first patch arrives at the seam with
-#   TWO vertices.
+#   AND THE SAME DIRECTION ALONG IT.  R_StitchPatches matches grid1's vertices
+#   k and k+2 against grid2's ADJACENT vertices l and l+1, in that order and no
+#   other, so two edges walked in opposite directions never match however many
+#   vertices they have.  The fixture cannot ignore this, because
+#   R_SubdividePatchToGrid ends with a step called "flip for longest tristrips"
+#   whose own comment promises the result is "visually identical": when a grid
+#   comes out taller than it is wide the engine transposes it AND calls
+#   InvertCtrl, which REVERSES every row.  Gate c23's neighbour came out 3 wide
+#   and 5 high, was flipped, and arrived at the seam running from z=+64 down to
+#   z=-64 while the first patch ran from z=-64 up.  Four pairs got past the LoD
+#   group filter and nought was stitched, and the corner lines that gate printed
+#   are the only reason anybody could tell which of the two it was.
 #
-#   The engine said so out loud in gate c21 run 3: "2 patch grid(s), 5..9 wide
-#   and 2..5 high, 0 LoD crack(s) stitched" - nine by two against five by
-#   five, a seam three vertices deep, and nothing to stitch.
+#   So the neighbour is bowed in BOTH directions now.  Hard across x, at
+#   PATCH2_Y_MID, exactly as the first patch is: that makes it nine wide, and
+#   nine wide against three high is what keeps the tristrip flip from firing.
+#   And gently up z at its far column only, at PATCH2_Y_FAR, by an amount that
+#   measures MORE than 0.1 - so the middle row is not culled - and LESS than
+#   r_subdivisions, which is 4 - so the row is not split either.  Three vertices
+#   up z against the first patch's two, in the same order: one missing vertex,
+#   one stitch, and the count is 1 rather than "more than nought".
 #
-#   So the arithmetic moved out of this comment and into
-#   tools/verify/patch_subdiv_model.py, which is R_SubdividePatchToGrid ported
-#   to python.  `--check` makes it reproduce that engine line before it is
-#   believed about anything else; `--window` prints the answer:
+#   AND THE SHAPE IS COMPUTED, NOT REASONED ABOUT.  Three times the shape was
+#   worked out by hand in this comment and three times it was wrong, so the
+#   arithmetic moved to tools/verify/patch_subdiv_model.py - which is
+#   R_SubdividePatchToGrid and the matching half of R_StitchPatches ported to
+#   python, and which is checked against the engine before it is believed:
 #
-#       a one-vertex seam crack for bulge 200.5 .. 216.0
-#         from  200.5 : patch1 9x2, patch2 3x3
-#         from  208.1 : patch1 9x2, patch2 5x3
+#     --check      reproduces all eight corner coordinates gate c23 printed,
+#                  the tristrip flip included;
+#     --constants  fails if the numbers below drift away from it.  The previous
+#                  copy of the model had PATCH_X at 256 while this file had 128
+#                  and nothing noticed for two gates;
+#     --fixture    prints the two seam edges and the stitch they produce:
 #
-#   212 is chosen out of the upper half, because there the two grids differ in
-#   BOTH directions - nine against five wide, two against three high - so the
-#   fixture is not accidentally testing a pair that happens to agree in one of
-#   them.  It sits four units clear of each end of its sub-window.
+#         patch1 9x2  seam column last: 128 200 -64, 128 200 64
+#         patch2 9x3  seam column 0:    128 200 -64, 128 200 0, 128 200 64
+#         STITCH: patch2 column 0[0..2] fills patch1 column last with 128 200 0
 PATCH2_X0 = PATCH_X                 # the shared edge
 PATCH2_X1 = PATCH_X + 128.0
 PATCH2_X2 = PATCH_X + 256.0
-PATCH2_Y_BULGE = 212.0              # the far column, at the middle row only
+PATCH2_Y_MID = 160.0                # the middle column, bowing across x
+PATCH2_Y_FAR = 204.0                # the far column, at the middle row only
 
 # The bounds of the group both patches belong to, written into both surfaces
 # unchanged.  The loader reads the second as a MAXIMUM, adds the two and halves
 # them for lodOrigin, so this pair has to cover both patches or the level of
 # detail is chosen from a point outside the thing it is choosing for.
 PATCH_GROUP_MIN = (-PATCH_X, PATCH_Y_MID, PATCH_Z0)
-PATCH_GROUP_MAX = (PATCH2_X2, PATCH2_Y_BULGE, PATCH_Z1)
+PATCH_GROUP_MAX = (PATCH2_X2, PATCH2_Y_FAR, PATCH_Z1)
 
 CONTENTS_SOLID = 1
 CONTENTS_WATER = 32
@@ -680,20 +692,24 @@ def patch_control_points():
 def patch2_control_points():
     """The neighbour's nine control points, rows bottom to top.
 
-    Column 0 is the seam and is a straight line the first patch also has.
-    Column 2 bows towards the camera at the middle row, which is the only
-    reason this patch subdivides in z and the other does not - and it bows by
-    exactly as much as leaves a one-vertex crack.  See PATCH2_Y_BULGE.
+    Column 0 is the seam and is a straight line the first patch also has, and
+    it is straight on BOTH sides on purpose: a shared edge that bows on one
+    side only is a fixture describing two different maps.
+    Column 1 bows towards the camera at every row, which is what makes this
+    patch nine wide - and being wider than it is high is what keeps the
+    tristrip flip at the end of R_SubdividePatchToGrid from reversing its seam.
+    Column 2 bows a little at the middle row only, which is what keeps that row
+    from being culled without splitting it.  See PATCH2_Y_MID and PATCH2_Y_FAR.
     """
     return [
         [(PATCH2_X0, PATCH_Y_EDGE, PATCH_Z0),
-         (PATCH2_X1, PATCH_Y_EDGE, PATCH_Z0),
+         (PATCH2_X1, PATCH2_Y_MID, PATCH_Z0),
          (PATCH2_X2, PATCH_Y_EDGE, PATCH_Z0)],
         [(PATCH2_X0, PATCH_Y_EDGE, 0.0),
-         (PATCH2_X1, PATCH_Y_EDGE, 0.0),
-         (PATCH2_X2, PATCH2_Y_BULGE, 0.0)],
+         (PATCH2_X1, PATCH2_Y_MID, 0.0),
+         (PATCH2_X2, PATCH2_Y_FAR, 0.0)],
         [(PATCH2_X0, PATCH_Y_EDGE, PATCH_Z1),
-         (PATCH2_X1, PATCH_Y_EDGE, PATCH_Z1),
+         (PATCH2_X1, PATCH2_Y_MID, PATCH_Z1),
          (PATCH2_X2, PATCH_Y_EDGE, PATCH_Z1)],
     ]
 

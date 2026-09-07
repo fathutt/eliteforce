@@ -12915,6 +12915,23 @@ if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
     STITCHED=$(sed -n 's/.*df3_patchstitch: .* \([0-9][0-9]*\) LoD crack(s) stitched.*/\1/p' \
         "$RUN/run.log" | head -1)
 
+    # THE MODEL RUNS HERE TOO, and not only by hand.
+    #
+    # patch_subdiv_model.py is R_SubdividePatchToGrid and the matching half of
+    # R_StitchPatches in python. Its whole worth is that it can be checked, so
+    # the lane checks it: --constants fails if the fixture's numbers drift away
+    # from the model's copy of them, --check fails if the model stops
+    # reproducing the eight corner coordinates gate c23 measured, and --fixture
+    # fails if the shape the fixture now describes would not stitch. All three
+    # are pure arithmetic and cost milliseconds, and between them they turn "the
+    # count came back nought" from a forty-minute gate into a local run.
+    python3 "$HERE/patch_subdiv_model.py" --constants \
+        || report "the patch fixture and its model disagree about their own numbers"
+    python3 "$HERE/patch_subdiv_model.py" --check \
+        || report "the patch subdivision model no longer reproduces the engine, so nothing it says about the fixture is worth acting on"
+    python3 "$HERE/patch_subdiv_model.py" --fixture \
+        || report "the model says the shape this fixture builds cannot stitch"
+
     if [ -z "$STITCHED" ]; then
         report "the map with two patches in it never reported a stitch count, so either it did not load or R_StitchAllPatches stopped saying what it did"
     elif [ "$STITCHED" -eq 0 ]; then
@@ -12923,6 +12940,15 @@ if [ "${DF3_SMOKE_PATCHSTITCH:-0}" = "1" ]; then
         # AND THE SHAPE OF EACH GRID, not just the range across them. The range
         # cannot say which grid is which, and which side of the seam differs by
         # how much is the whole question when the count comes back nought.
+        grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
+            "$RUN/run.log" | head -8 || true
+    elif [ "$STITCHED" -ne 1 ]; then
+        # EXACTLY ONE, not "more than nought". The fixture is built to leave a
+        # crack one vertex deep in one place, and the model says so before the
+        # engine is asked. A count of two or more means the shape has drifted
+        # into something else that also happens to stitch, and a lane that
+        # accepts any positive number would never say so.
+        report "the two patches stitched $STITCHED time(s) and this fixture is built for exactly one, so the shape it now describes is not the shape it documents:"
         grep -h -e 'df3_patchstitch: patch grid ' -e 'df3_patchstitch:   corners' \
             "$RUN/run.log" | head -8 || true
     else
