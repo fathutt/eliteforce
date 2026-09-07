@@ -111,6 +111,25 @@ static const save_field_t savefields_gNPC[] =
 
 static const save_field_t savefields_LevelLocals[] =
 {
+	// A LIVE HEAP POINTER, TRUNCATED TO THIRTY-TWO BITS, WAS GOING INTO THE FILE.
+	//
+	// level.clients is written by sg_export as an int32 and was in no table, so
+	// what reached every save was the bottom half of an address. It is put back
+	// by hand after the read - "level.clients = pClients" in ReadLevelLocals -
+	// so nothing depended on the value, and that is exactly why nobody looked
+	// at it for twenty years.
+	//
+	// Two things were wrong with leaving it. It is an address, in a file players
+	// send each other. And it made a save file UNREPRODUCIBLE: the same game
+	// state saved twice gives two different files, so no check can ever compare
+	// one save against another. That was not a theory - it is how this was
+	// found. Three runs of one build gave one size and three of another gave a
+	// size twelve bytes different, and the run-length coder was reacting to an
+	// address that moved when the size of a global changed.
+	//
+	// F_NULL is the type for exactly this: the writer stores NULL over it and
+	// the reader leaves it alone for the hand restore to fix.
+	{strLLOFS(clients),			F_NULL},
 	{strLLOFS(locationHead),	F_GENTITY},
 	{strLLOFS(alertEvents),		F_ALERTEVENT},
 	{strLLOFS(groups),			F_AIGROUPS},

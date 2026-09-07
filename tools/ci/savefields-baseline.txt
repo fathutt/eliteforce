@@ -4,12 +4,12 @@
 #
 # game  table  struct  field  type
 #
-# level_locals_t::clients is restored BY HAND rather than through the table -
-# g_savegame.cpp does "level.clients = pClients; // restore clients" after
-# reading, because the array itself is reallocated at load
-# (G_Alloc in g_main.cpp) and only its address has to be put back.
-ja savefields_LevelLocals level_locals_t clients gclient_t*
-jo savefields_LevelLocals level_locals_t clients gclient_t*
+# level_locals_t::clients WAS here, with the reason "it is restored by hand
+# after the read". That was true and it was not enough: the omission still put
+# the bottom half of a live heap address into every save file, and made two
+# saves of one game state two different files. It is {strLLOFS(clients), F_NULL}
+# in both tables now, which nulls it on the way out and leaves the hand restore
+# to do its job on the way in. The list shrank, as it is supposed to.
 #
 # level_locals_t::mTargetAdjust points at a STACK buffer inside SP_misc_bsp
 # (g_misc.cpp:623) and is read only by the sub-BSP entity parse that call makes.

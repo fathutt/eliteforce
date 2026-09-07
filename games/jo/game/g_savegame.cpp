@@ -127,6 +127,10 @@ static const field_t savefields_gNPC[] =
 
 static const field_t savefields_LevelLocals[] =
 {
+	// See the note in the Academy table: level.clients went into every save as
+	// the bottom half of a live heap address, which is both a leak and the
+	// reason a save file could not be compared with another save file.
+	{strLLOFS(clients),			F_NULL},
 	{strLLOFS(locationHead),	F_GENTITY},
 	{strLLOFS(alertEvents),		F_ALERTEVENT},
 	{strLLOFS(groups),			F_AIGROUPS},
