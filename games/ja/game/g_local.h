@@ -328,6 +328,24 @@ public:
 		// reader knows how many sets follow it.
 		saved_game.write<int32_t>(numKnownAnimFileSets);
 		saved_game.write<>(knownAnimFileSets, numKnownAnimFileSets);
+
+		// WHAT THE FILE ACTUALLY CARRIES, SAID OUT LOUD.
+		//
+		// The size of the finished save file cannot answer this question. Two
+		// runs of one build gave 33459 and 33461 bytes, and two more gave the
+		// same size with different sha256s: there is a couple of bytes of
+		// wobble in it from somewhere else entirely. A gate that asked "did
+		// raising MAX_ANIM_FILES change the file size" got fourteen bytes of
+		// difference and could not tell that from the noise - when the thing it
+		// was afraid of would have been 1748352 bytes.
+		//
+		// These three numbers do not move: the sets written, the ceiling they
+		// were written under, and what one costs. If the first and the third
+		// are the same at two different ceilings, the ceiling does not reach
+		// the file, and that is the whole of the claim.
+		Com_Printf( "savegame: %d of %d animation set(s), %d bytes each\n",
+			numKnownAnimFileSets, MAX_ANIM_FILES,
+			(int)sizeof( animFileSet_t ) );
 		saved_game.write<int32_t>(worldFlags);
 		saved_game.write<int32_t>(dmState);
 	}

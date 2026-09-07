@@ -17943,6 +17943,22 @@ nothing"
         SAVE_BYTES="$(stat -c %s "$SAVE")"
         SAVE_HASH="$(sha256sum "$SAVE" | cut -d' ' -f1)"
         echo "df3: savegame $GAME_ID $SAVE_BYTES bytes sha256 $SAVE_HASH"
+
+        # AND THE PART OF IT THAT CAN BE COMPARED BETWEEN RUNS.
+        #
+        # The size above wobbles: two runs of one build have given 33459 and
+        # 33461, and two more gave one size with two different hashes. So it is
+        # worth writing down and worth nothing as a check. The engine's own line
+        # is deterministic - how many animation sets went into the file, under
+        # what ceiling, and what one costs - and that is the number LIM-15 is
+        # about.
+        SAVE_SETS=$(sed -n 's/.*savegame: \([0-9]* of [0-9]* animation set(s), [0-9]* bytes each\).*/\1/p' \
+            "$RUN/run.log" | tail -1)
+        if [ -z "$SAVE_SETS" ]; then
+            report "the save was written without saying how many animation sets went into it, so the one number in here that does not wobble is missing"
+        else
+            echo "df3: savegame $GAME_ID sets: $SAVE_SETS"
+        fi
     fi
 elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
     require 'Server: df3_room2'
