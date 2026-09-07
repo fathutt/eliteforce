@@ -18040,11 +18040,34 @@ fi
 
 # THE ZONE AFTER EACH OF THREE LOADS OF ONE SAVE - SAV-14.
 #
-# Four readings: one before the save, and one after each load. The first is
-# written down and not judged - a save allocates, and the level it saved from is
-# still up - and the three after the loads are the measurement. A leak in the
-# load path adds the same amount every time, so what is asserted is that the
-# three do not DRIFT: reading four must be within a tolerance of reading two.
+# Four readings: one before the save, and one after each load. TWO things are
+# asserted about them, and the second one is here because the first one alone
+# let a deliberate megabyte through.
+#
+#   THE DRIFT: reading four minus reading two. A leak that SURVIVES the level
+#   being torn down adds the same amount every load, so the three readings after
+#   the loads walk upwards.
+#
+#   THE STEP: reading two minus reading one. A leak that does NOT survive the
+#   teardown does not walk anywhere - it PLATEAUS, because the previous load's
+#   copy is freed as the next load's is made, and exactly one is outstanding at
+#   any moment. The drift stays flat and the whole leak sits in this one step.
+#
+# GATE c23 IS WHY THE SECOND ONE EXISTS. Mutation U puts a deliberate
+# gi.Malloc( 1 MiB, TAG_G_ALLOC ) in ReadLevelLocals, and the paragraph that
+# used to stand here said the tolerance was "128 times SMALLER than the
+# deliberate one-megabyte leak", so "the case it exists for is caught with room
+# to spare". It was not caught at all. The lane came back GREEN:
+#
+#     before 109510266, after load 1 110561316, load 2 110563170, load 3 110565023
+#     grew 1854 then 1853 byte(s) per load        <- identical to the baseline
+#
+# The megabyte is entirely in the first step and the per-load increments do not
+# move by a byte, because TAG_G_ALLOC is released wholesale when the level goes
+# down. The lane was watching the one span the leak could not be in.
+#
+# THE ASSUMPTION THAT FAILED, NAMED: "a leak in the load path adds the same
+# amount every time". A tagged allocation freed by tag on teardown does not.
 #
 # THE TOLERANCE IS NO LONGER A GUESS. It was 65536 bytes, said out loud here to
 # be a guess, and the first run of this lane - gate c21, third attempt - printed
@@ -18059,10 +18082,15 @@ fi
 #
 # It is 8192 now, and both ends of that are named rather than felt: it is 2.2
 # times the measured drift, so ordinary variation between two loads does not
-# turn it red, and it is 128 times SMALLER than the deliberate one-megabyte leak
-# the mutation puts in ReadLevelLocals, so the case it exists for is caught with
-# room to spare. A bound with a ruler on each side is a bound; a bound with a
-# ruler on neither is a wish.
+# turn it red, and anything that walks upwards faster than that is not
+# variation. A bound with a ruler on each side is a bound; a bound with a ruler
+# on neither is a wish.
+#
+# THE STEP HAS ITS OWN RULER, and it is a better one than the drift's: the step
+# from before the save to the first load measured 2474 bytes in gate c21 and
+# 2474 bytes again in gate c23 - the SAME NUMBER TO THE BYTE, on two runs a day
+# apart. It is bounded at 8192 as well, 3.3 times the measurement, and the
+# megabyte the mutation puts in is 128 times over it.
 #
 # AND THE INCREMENTS ARE PRINTED, not only the total. 1854 then 1853 is not
 # noise - noise does not repeat to within one byte - it is a leak too small to
@@ -18081,17 +18109,26 @@ if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
         Z_TWO=$(printf '%s\n' "$ZONES" | sed -n '3p')
         Z_THREE=$(printf '%s\n' "$ZONES" | sed -n '4p')
 
-        echo "df3: zone before the save $Z_BEFORE, after load 1 $Z_ONE, after load 2 $Z_TWO, after load 3 $Z_THREE bytes"
-        echo "df3: zone grew $(( Z_TWO - Z_ONE )) then $(( Z_THREE - Z_TWO )) byte(s) per load"
+        # THE ARITHMETIC LIVES IN A FILE THAT CAN BE RUN.
+        #
+        # Both bounds and both sentences are in zone_bounds.py, which carries
+        # the four numbers of every gate that ever printed them - the baseline,
+        # and mutation U's, the set that walked past the old single bound. Its
+        # --check turns that history into a test costing milliseconds, so the
+        # next person who touches a threshold finds out here rather than four
+        # minutes into a lane.
+        python3 "$HERE/zone_bounds.py" --check > /dev/null \
+            || report "the zone bounds no longer do what their own recorded cases say they do, so nothing this lane concludes about the zone is worth acting on"
 
-        DRIFT=$(( Z_THREE - Z_ONE ))
-
-        if [ "$DRIFT" -lt 0 ]; then
-            DRIFT=$(( -DRIFT ))
-        fi
-
-        if [ "$DRIFT" -gt 8192 ]; then
-            report "the zone moved $DRIFT bytes between the first load and the third of the SAME save file, which is what a leak in the load path looks like: $Z_ONE then $Z_TWO then $Z_THREE"
+        ZOUT=$(python3 "$HERE/zone_bounds.py" "$Z_BEFORE" "$Z_ONE" "$Z_TWO" "$Z_THREE")
+        ZRC=$?
+        printf '%s\n' "$ZOUT" | grep -v '^REPORT: ' || true
+        if [ "$ZRC" != "0" ]; then
+            while IFS= read -r ZMSG; do
+                [ -n "$ZMSG" ] && report "$ZMSG"
+            done <<ZEOF
+$(printf '%s\n' "$ZOUT" | sed -n 's/^REPORT: //p')
+ZEOF
         fi
     fi
 fi
