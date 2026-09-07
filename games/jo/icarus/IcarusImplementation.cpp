@@ -809,7 +809,7 @@ int CIcarus::Run( int icarusID, char *buffer, long length )
 		// about which value means trouble:
 		//
 		//   SEQ_OK is the first enumerator, so success is ZERO, and this
-		//   game's only caller asks S_FAILED(a), which is (a != SEQ_OK).
+		//   game's only caller tests against SEQ_OK, which is zero.
 		//   ICARUS_INVALID is also ZERO.
 		//
 		// So returning ICARUS_INVALID for "there is no sequencer behind this
@@ -818,7 +818,7 @@ int CIcarus::Run( int icarusID, char *buffer, long length )
 		// did, which is the quietest failure this interface could produce.
 		// Found by asking what a mutation of FindSequencer would do, before
 		// writing the mutation.
-		return SEQ_FAILED;
+		return CSequencer::SEQ_FAILED;
 	}
 
 	return sequencer->Run( buffer, length );

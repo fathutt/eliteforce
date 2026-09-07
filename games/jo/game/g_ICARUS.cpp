@@ -106,7 +106,11 @@ int ICARUS_RunScript( gentity_t *ent, const char *name )
 	}
 
 	//Attempt to run the script
-	if S_FAILED(IIcarusInterface::GetIcarus()->Run( ent->m_iIcarusID, buf, len ))
+	// S_FAILED lives in Sequencer.cpp now, with the codes it tests. Written
+	// out here, which is clearer anyway: the game is asking the interpreter
+	// whether it started, and CSequencer::SEQ_OK is the only yes.
+	if ( IIcarusInterface::GetIcarus()->Run( ent->m_iIcarusID, buf, len )
+			!= CSequencer::SEQ_OK )
 		return false;
 
 	if ( ( ICARUS_entFilter == -1 ) || ( ICARUS_entFilter == ent->s.number ) )

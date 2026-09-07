@@ -38,10 +38,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //Defines
 
 // The sequence flags moved into CSequence itself - see sequence.h.
-
-#define	BF_ELSE			0x00000001	//Block has an else id	//FIXME: This was a sloppy fix for a problem that arose from conditionals
-
-#define S_FAILED(a) (a!=SEQ_OK)
+// BF_ELSE and the two return codes moved into CSequencer, below.
+// S_FAILED moved with them, to the top of Sequencer.cpp.
 
 //const int MAX_ERROR_LENGTH	= 256;
 
@@ -52,14 +50,6 @@ typedef struct bstream_s
 	CBlockStream *stream;
 	bstream_s	 *last;
 } bstream_t;
-
-//Enumerations
-
-enum
-{
-	SEQ_OK,				//Command was successfully added
-	SEQ_FAILED,			//An error occured while trying to insert the command
-};
 
 // Sequencer
 
@@ -80,6 +70,16 @@ class CSequencer
 	typedef std::map < CTaskGroup *, CSequence * >	taskSequence_m;
 
 public:
+	enum
+	{
+		BF_ELSE			= 0x00000001,	//Block has an else id	//FIXME: This was a sloppy fix for a problem that arose from conditionals
+	};
+
+	enum
+	{
+		SEQ_OK,				//Command was successfully added
+		SEQ_FAILED,			//An error occured while trying to insert the command
+	};
 
 	CSequencer();
 	~CSequencer();

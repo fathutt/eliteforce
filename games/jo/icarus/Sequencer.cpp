@@ -26,6 +26,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // this include must remain at the top of every Icarus CPP file
 #include "icarus.h"
+
+// Moved here from sequencer.h with the two return codes it tests against.
+// Unqualified SEQ_OK finds CSequencer::SEQ_OK inside this class's own
+// members, which is where every use of this macro is - the other tree
+// keeps it in exactly the same place for exactly that reason.
+#define S_FAILED(a) (a!=SEQ_OK)
 #include "g_headers.h"
 #include "g_shared.h"
 

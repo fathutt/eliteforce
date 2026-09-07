@@ -942,7 +942,7 @@ CallbackCommand
 
 int	CTaskManager::CallbackCommand( CTask *task, int returnCode )
 {
-	if ( m_owner->Callback( this, task->GetBlock(), returnCode ) == SEQ_OK )
+	if ( m_owner->Callback( this, task->GetBlock(), returnCode ) == CSequencer::SEQ_OK )
 		return Go( );
 
 	assert(0);
@@ -1002,7 +1002,7 @@ int	CTaskManager::PushTask( CTask *task, int flag )
 	}
 
 	//Invalid flag
-	return SEQ_FAILED;
+	return CSequencer::SEQ_FAILED;
 }
 
 /*
