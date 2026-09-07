@@ -126,19 +126,38 @@ PATCH_Z1 = 64.0
 #   missing vertices per gap, and nothing stitched.  The lane reported zero and
 #   said the fixture was at fault, which it was.
 #
-#   The bulge therefore has to land the neighbour at FIVE points along the seam
-#   against the first patch's three.  Working the subdivision by hand from
-#   tr_curve.cpp: the error it measures is half the bulge's departure from the
-#   chord, so maxLen = (PATCH2_Y_BULGE - PATCH_Y_EDGE) / 2, one step happens
-#   while maxLen > r_subdivisions and a second while maxLen/4 still is.  At the
-#   default r_subdivisions of 4 that puts the whole of the useful window at
-#   PATCH2_Y_BULGE between 208 and 232, and 220 sits in the middle of it.
-#   Anything at or above 240 goes back to a nine-point edge and a lane that
-#   passes nothing.
+#   AND THE BULGE IS NOW COMPUTED, NOT REASONED ABOUT.  The paragraph that
+#   used to stand here worked the subdivision out by hand and got 208..232
+#   with 220 in the middle.  It was wrong, and wrong in a way no amount of
+#   reading catches, because it rested on one sentence that is simply untrue:
+#   "the first patch's three".  The first patch does NOT keep three vertices
+#   along the seam.  Its column up z is dead straight, so the error there
+#   measures zero, the error table marks it 999, and the cull at the end of
+#   R_SubdividePatchToGrid DELETES the middle row.  A perfectly flat row is
+#   not left alone - it is removed.  The first patch arrives at the seam with
+#   TWO vertices.
+#
+#   The engine said so out loud in gate c21 run 3: "2 patch grid(s), 5..9 wide
+#   and 2..5 high, 0 LoD crack(s) stitched" - nine by two against five by
+#   five, a seam three vertices deep, and nothing to stitch.
+#
+#   So the arithmetic moved out of this comment and into
+#   tools/verify/patch_subdiv_model.py, which is R_SubdividePatchToGrid ported
+#   to python.  `--check` makes it reproduce that engine line before it is
+#   believed about anything else; `--window` prints the answer:
+#
+#       a one-vertex seam crack for bulge 200.5 .. 216.0
+#         from  200.5 : patch1 9x2, patch2 3x3
+#         from  208.1 : patch1 9x2, patch2 5x3
+#
+#   212 is chosen out of the upper half, because there the two grids differ in
+#   BOTH directions - nine against five wide, two against three high - so the
+#   fixture is not accidentally testing a pair that happens to agree in one of
+#   them.  It sits four units clear of each end of its sub-window.
 PATCH2_X0 = PATCH_X                 # the shared edge
 PATCH2_X1 = PATCH_X + 128.0
 PATCH2_X2 = PATCH_X + 256.0
-PATCH2_Y_BULGE = 220.0              # the far column, at the middle row only
+PATCH2_Y_BULGE = 212.0              # the far column, at the middle row only
 
 # The bounds of the group both patches belong to, written into both surfaces
 # unchanged.  The loader reads the second as a MAXIMUM, adds the two and halves
