@@ -1386,7 +1386,7 @@ df3_xvfb_own "$DISPLAY_NUM" "${DF3_SMOKE_SCREEN:-1280x720}" || exit 2
 SETTLE=200
 
 INMAP_STEP=( +wait 20 +map df3_room +wait $SETTLE
-             +screenshot_tga df3_inmap +zone_stats +wait 5 )
+             +screenshot_tga df3_inmap +zone_details +wait 5 )
 
 # EXCEPT ON A MAP SOMEBODY ELSE MADE, where the second map is the whole problem.
 #
@@ -18038,7 +18038,7 @@ elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
     require 'Server: df3_room2'
 fi
 
-# THE ZONE, ONCE, IN A MAP - AND FOR THE OTHER GAME IT IS THE FIRST TIME.
+# THE ZONE, ONCE, IN A MAP - AND THE TAG, WHICH IS THE PART THAT MATTERS.
 #
 # Until 7 September nothing on this bench asked Outcast how much of the zone it
 # was using. zone_stats appeared in exactly one place, the save-leak lane, and
@@ -18051,13 +18051,32 @@ fi
 # Both are fixed now, and this is the second half: one reading, every lane,
 # both games, printed and not judged. It is not a bound. A bound needs a
 # measurement first, and this is the measurement - the first the jo side has.
+#
+# AND THE TOTAL WAS THE WRONG NUMBER TO ASK FOR - gate c31 said so.
+#
+# The first version of this asked zone_stats, which prints one figure: the
+# whole zone, about 109 MB. Mutation W then took the interpreter's allocator
+# back out of the zone and the figure did not move - by 36 bytes, on 109
+# million. The gate concluded "the allocations are not coming from the zone",
+# and that conclusion was too strong: the fixture map runs NO icarus script at
+# all (grep -c icarus on the lane's log: 0), so there was nothing of ICARUS in
+# either reading. The mutation could not tell "not in the zone" from "nothing
+# allocated", and a mutation that cannot tell those apart has no verdict to
+# give.
+#
+# zone_details has been in the engine all along and prints a line per TAG. So
+# the tag is what gets read, and the total comes with it because Z_Details_f
+# calls Z_Stats_f at the end - which is also why the save-leak lane below is
+# unaffected: still exactly one "The zone is using" line per ask.
 if [ -f "$RUN/run.log" ]; then
     ZONE_INMAP=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' \
         "$RUN/run.log" | head -1)
+    ZONE_ICARUS=$(sed -n 's/^ *ICARUS  *\([0-9][0-9]*\) .*/\1/p' \
+        "$RUN/run.log" | head -1)
     if [ -n "$ZONE_INMAP" ]; then
-        echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes"
+        echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes total, ICARUS ${ZONE_ICARUS:-0}"
     else
-        report "nothing answered zone_stats, so either the command is gone or the run never reached a map"
+        report "nothing answered zone_details, so either the command is gone or the run never reached a map"
     fi
 fi
 
