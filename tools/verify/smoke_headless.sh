@@ -18287,6 +18287,26 @@ fi
 
 if [ "$fail" -ne 0 ]; then
     echo
+
+    # EVERY ERR_DROP, FROM ANYWHERE IN THE LOG, AND NOT JUST FROM THE TAIL.
+    #
+    # Com_Error with ERR_DROP prints "ERROR: <message>" between two rows of
+    # asterisks and then the engine CARRIES ON: it drops to the console, the
+    # config's next command runs, a map loads, and forty lines later the reason
+    # has scrolled out of reach. The tail below then shows a healthy-looking
+    # run that happens to be missing something.
+    #
+    # Not a hypothetical. Gate c20 had a mutation whose whole point was that the
+    # load must stop by NAMING a field it had range-checked; the check read the
+    # lane's output, the lane printed the tail, and the tail was the run that
+    # came afterwards. The mutation was seen to fail and the reason was not, so
+    # it proved less than it was written to prove.
+    if grep -q '^ERROR: ' "$RUN/run.log"; then
+        echo "--- every ERR_DROP in this run, wherever it happened ---"
+        grep -n '^ERROR: ' "$RUN/run.log" | head -10
+        echo
+    fi
+
     echo "--- last 40 lines ---"
     tail -40 "$RUN/run.log"
     exit 1
