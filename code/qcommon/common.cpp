@@ -1133,6 +1133,19 @@ Com_ExecuteCfg
 
 void Com_ExecuteCfg(void)
 {
+	// default.cfg IS NO LONGER REQUIRED, AND THIS IS THE ONLY PLACE IT IS
+	// STILL WANTED - AST-27. The two probes in files.cpp used to demand it and
+	// now look for base/df3_manifest.txt instead, so a folder with our data and
+	// no retail installation starts. Here it is still worth execing, because a
+	// player who HAS one gets his bindings from it; exec on a file that is not
+	// there prints one line and carries on.
+	//
+	// WHAT THAT LEAVES OPEN: on a folder with no default.cfg anywhere, a fresh
+	// profile has no key bindings at all. The vocabulary is already in code -
+	// cl_binds.cpp lists every bindable command with its label and heading -
+	// but not a default KEY for each. Giving it one is a decision about which
+	// layout we ship, not a mechanical change, so it is filed rather than
+	// guessed at here.
 	Cbuf_ExecuteText(EXEC_NOW, "exec default.cfg\n");
 	Cbuf_Execute(); // Always execute after exec to prevent text buffer overflowing
 

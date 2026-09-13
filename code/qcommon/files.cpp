@@ -4365,13 +4365,29 @@ void FS_InitFilesystem( void ) {
 	// message says so, because "Couldn't load default.cfg" told a player
 	// neither what the file is nor where it was looked for, and the answer is
 	// almost always that fs_basepath points somewhere else.
-	if ( FS_ReadFile( "default.cfg", NULL ) <= 0 ) {
+	//
+	// THE PROBE IS OUR FILE NOW, NOT RETAIL'S - AST-27. It used to be
+	// default.cfg, which is a retail file: it lives in the root of assets0.pk3
+	// for Outcast and assets2.pk3 for Academy, it is 147 lines of key bindings
+	// and not one cvar, and nothing in this engine reads it here. Probing for
+	// it meant the engine refused to start at all without an installation of a
+	// 2002 game unpacked in the right place, which is a dependency we are
+	// removing rather than a check we wanted.
+	//
+	// df3_manifest.txt is written by every build into base/ and is described by
+	// cmake/Manifest.cmake as part of the payload, for exactly this reason: if
+	// the manifest did not arrive then none of our data did. That makes it the
+	// honest probe. Com_ReportShippedData reads the same file a moment later
+	// and says which of the seven things under base/ are missing; this only
+	// asks whether any of it is there.
+	if ( FS_ReadFile( "df3_manifest.txt", NULL ) <= 0 ) {
 		Com_Error( ERR_FATAL,
 				   "No game data found.\n\n"
-				   "Looked for base/default.cfg under:\n"
+				   "Looked for base/df3_manifest.txt under:\n"
 				   "  fs_basepath  %s\n"
 				   "  fs_homepath  %s\n\n"
-				   "That file ships with the game. If you have it installed "
+				   "That file ships with this engine, in base/, beside "
+				   "shaders.pak and fonts/. If you have it installed "
 				   "elsewhere, start with\n  +set fs_basepath <path to the "
 				   "folder containing base/>",
 				   fs_basepath->string, fs_homepath->string );
@@ -4437,10 +4453,14 @@ void FS_Restart( qboolean inPlace ) {
 	// try to start up normally
 	FS_Startup( BASEGAME );
 
-	// if we can't find default.cfg, assume that the paths are
+	// if we can't find our own data, assume that the paths are
 	// busted and error out now, rather than getting an unreadable
-	// graphics screen when the font fails to load
-	if ( FS_ReadFile( "default.cfg", NULL ) <= 0 ) {
+	// graphics screen when the font fails to load.
+	//
+	// Same probe as FS_Startup's, and for the same reason - AST-27. This one
+	// fires on a game folder change, so it is the one that catches a player
+	// pointing fs_game at a directory that has nothing in it.
+	if ( FS_ReadFile( "df3_manifest.txt", NULL ) <= 0 ) {
 		// this might happen when connecting to a pure server not using BASEGAME/pak0.pk3
 		// (for instance a TA demo server)
 		if (lastValidBase[0]) {
@@ -4452,7 +4472,7 @@ void FS_Restart( qboolean inPlace ) {
 			Com_Error( ERR_DROP, "Invalid game folder" );
 			return;
 		}
-		Com_Error( ERR_FATAL, "Couldn't load default.cfg" );
+		Com_Error( ERR_FATAL, "No game data found: base/df3_manifest.txt is missing" );
 	}
 
 	if ( Q_stricmp(fs_gamedirvar->string, lastValidGame) ) {
