@@ -222,7 +222,7 @@ static void Svcmd_SaberBlade_f()
 		gi.Printf( "USAGE: saberblade <sabernum> <bladenum> [0 = off, 1 = on, no arg = toggle]\n" );
 		return;
 	}
-	if ( &g_entities[0] == NULL || g_entities[0].client == NULL )
+	if ( g_entities[0].client == NULL )
 	{
 		return;
 	}
