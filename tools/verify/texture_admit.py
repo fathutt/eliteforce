@@ -136,6 +136,16 @@ CORNER_RATIO_MAX = 2.20
 # re-anchored on THEM rather than on the paintings. The first accepted one, on
 # 13.09, measures 70.2 - which is the floor, exactly, and which is also how the
 # owner described it: closer to right, not right.
+#
+# AND IT APPLIES TO MANUFACTURED SURFACES ONLY. A door, a bulkhead, a console:
+# things that were machined, and whose surface is therefore meant to be calm.
+# Rock, sand, snow, foliage, rust and dirt carry small-scale structure because
+# the material does, and refusing them for it would be the blanket seam check
+# all over again. This is not a corner case: of the 3370 textures under
+# base/textures, the plainly natural groups alone - yavin, desert, hoth,
+# rocky_ruins, rift, korriban, skies - come to 796, and that is before decals
+# and effects. Pass --organic for those and the wavelength is printed, not
+# judged.
 LAMBDA_MIN = 70.0
 
 # THE SEAM IS NOT PART OF THE VERDICT, AND THAT IS A MEASUREMENT, NOT A MERCY.
@@ -147,6 +157,7 @@ LAMBDA_MIN = 70.0
 
 
 def main(argv):
+    organic = "--organic" in argv
     paths = [p for p in argv[1:] if not p.startswith("-")]
     bad = 0
     for p in paths:
@@ -156,9 +167,11 @@ def main(argv):
             fails.append("light %.2f > %.2f" % (m["light_share"], LIGHT_SHARE_MAX))
         if m["corner_ratio"] > CORNER_RATIO_MAX:
             fails.append("corners %.2fx > %.2fx" % (m["corner_ratio"], CORNER_RATIO_MAX))
-        if m["lam"] < LAMBDA_MIN:
+        if m["lam"] < LAMBDA_MIN and not organic:
             fails.append("marks too small, lambda %.0f < %.0f" % (m["lam"], LAMBDA_MIN))
         verdict = "FAIL  " + "; ".join(fails) if fails else "ok"
+        if organic and m["lam"] < LAMBDA_MIN:
+            verdict += "   (lambda %.0f not judged: --organic)" % m["lam"]
         print("%-46s %4dx%-4d light %.2f  corners %.2fx  lambda %5.1f  seam %.1f/%.1f  %s"
               % (p.split("/")[-1][:46], m["size"][0], m["size"][1], m["light_share"],
                  m["corner_ratio"], m["lam"], m["seam_h"], m["seam_v"], verdict))
