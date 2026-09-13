@@ -2010,7 +2010,23 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 
 		qbPlayingInGameCinematic = qbInGame;
 
-		if ((s && s[0] == '1') || Q_stricmp(arg,"video/end.roq")==0) {
+		// THE NAME WITHOUT ITS EXTENSION, because four decisions below hang on
+		// WHICH film this is and none of them cares what it is stored in.
+		//
+		// They used to compare the argument whole - "video/end.roq" and three
+		// like it - so the same film under any other extension lost the
+		// behaviour attached to it WITHOUT A WORD IN THE CONSOLE: the ending
+		// stopped holding its last frame, the opening crawl lost its shader and
+		// its per-language audio, and two cinematics stopped having their
+		// foreign tracks swapped in. AST-20 makes that certain rather than
+		// hypothetical: video comes out of our own pack in our own format, so
+		// ".roq" is the one extension these names will NOT have.
+		//
+		// VID-01.
+		char	sBaseName[ MAX_QPATH ];
+		COM_StripExtension( arg, sBaseName, sizeof( sBaseName ) );
+
+		if ((s && s[0] == '1') || Q_stricmp(sBaseName,"video/end")==0) {
 			bits |= CIN_hold;
 		}
 		if (s && s[0] == '2') {
@@ -2028,7 +2044,7 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		qboolean	bIsForeign	= (qboolean)(s_language && Q_stricmp(s_language->string,"english") && Q_stricmp(s_language->string,""));
 		const char *psAudioFile	= NULL;
 		qhandle_t	hCrawl = 0;
-		if (!Q_stricmp(arg,"video/jk0101_sw.roq"))
+		if (!Q_stricmp(sBaseName,"video/jk0101_sw"))
 		{
 			psAudioFile = "music/cinematic_1";
 			// The opening crawl is a shader per language, and the two games
@@ -2061,13 +2077,13 @@ static void PlayCinematic(const char *arg, const char *s, qboolean qbInGame)
 		else
 		if (bIsForeign)
 		{
-			if (!Q_stricmp(arg,"video/jk05.roq"))
+			if (!Q_stricmp(sBaseName,"video/jk05"))
 			{
 				psAudioFile = "sound/chars/video/cinematic_5";
 				bits |= CIN_silent;	// knock out existing english track
 			}
 			else
-			if (!Q_stricmp(arg,"video/jk06.roq"))
+			if (!Q_stricmp(sBaseName,"video/jk06"))
 			{
 				psAudioFile = "sound/chars/video/cinematic_6";
 				bits |= CIN_silent;	// knock out existing english track

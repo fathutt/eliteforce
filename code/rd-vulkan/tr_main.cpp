@@ -68,7 +68,15 @@ int R_CullLocalBox( const vec3_t bounds[2] ) {
 	int			anyBack;
 	int			front, back;
 
-	if (r_nocull->integer == 1) {
+	// ANY NON-ZERO VALUE, not exactly one. This cvar was tested four different
+	// ways in one renderer - "== 1" here and at :141, plain truthiness at :179,
+	// in tr_sky.cpp and in tr_world.cpp:124, and "!= 1" twice more - so
+	// "r_nocull 2" switched culling off in some places and left it on in
+	// others, which is the most confusing answer a control can give. Nothing in
+	// either game assigns a meaning to 2; the help string says "skip frustum
+	// culling and draw everything" and the settings panel offers on and off.
+	// Quake3e treats it as a flag, and so does this now. FIX-07.
+	if (r_nocull->integer) {
 		return CULL_CLIP;
 	}
 
@@ -138,7 +146,7 @@ int R_CullPointAndRadius( const vec3_t pt, float radius )
 	const cplane_t	*frust;
 	qboolean		mightBeClipped = qfalse;
 
-	if (r_nocull->integer == 1) {
+	if (r_nocull->integer) {
 		return CULL_CLIP;
 	}
 

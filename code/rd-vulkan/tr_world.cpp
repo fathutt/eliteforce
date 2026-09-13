@@ -1424,9 +1424,9 @@ static void R_RecursiveWorldNode( mnode_t *node, int planeBits ) {
 		// inside can be visible OPTIMIZE: don't do this all the way to leafs?
 
 #ifdef _ALT_AUTOMAP_METHOD
-		if ( r_nocull->integer!=1 && !tr_drawingAutoMap )
+		if ( !r_nocull->integer && !tr_drawingAutoMap )
 #else
-		if (r_nocull->integer!=1)
+		if (!r_nocull->integer)
 #endif
 		{
 			int		r;
