@@ -164,7 +164,7 @@ int CBlockMember::ReadMember( char **stream, int *streamPos )
 	m_id = LittleLong( stream_int( *stream + *streamPos ) );
 	*streamPos += sizeof( int );
 
-	if ( m_id == ID_RANDOM )
+	if ( m_id == CIcarus::ID_RANDOM )
 	{//special case, need to initialize this member's data to Q3_INFINITE so we can randomize the number only the first time random is checked when inside a wait
 		m_size = sizeof( float );
 		*streamPos += sizeof( int );
@@ -179,7 +179,7 @@ int CBlockMember::ReadMember( char **stream, int *streamPos )
 		m_data = ICARUS_Malloc( m_size );
 		memcpy( m_data, (*stream + *streamPos), m_size );
 #ifdef Q3_BIG_ENDIAN
-		// only TK_INT, TK_VECTOR and TK_FLOAT has to be swapped, but just in case
+		// only TK_INT, CIcarus::TK_VECTOR and TK_FLOAT has to be swapped, but just in case
 		if (m_size == 4 && m_id != TK_STRING && m_id != TK_IDENTIFIER && m_id != TK_CHAR)
 			*(int *)m_data = LittleLong(*(int *)m_data);
 #endif

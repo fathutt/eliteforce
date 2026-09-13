@@ -1920,12 +1920,12 @@ static int	Q3_GetTag( int entID, const char *name, int lookup, vec3_t info )
 
 	switch ( lookup )
 	{
-	case TYPE_ORIGIN:
+	case CIcarus::TYPE_ORIGIN:
 		//return TAG_GetOrigin( ent->targetname, name, info );
 		return TAG_GetOrigin( ent->ownername, name, info );
 		break;
 
-	case TYPE_ANGLES:
+	case CIcarus::TYPE_ANGLES:
 		//return TAG_GetAngles( ent->targetname, name, info );
 		return TAG_GetAngles( ent->ownername, name, info );
 		break;
@@ -8970,7 +8970,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 		sscanf( p2, "%d", &i2 );
 		break;
 
-	case TK_VECTOR:
+	case CIcarus::TK_VECTOR:
 		sscanf( p1, "%f %f %f", &v1[0], &v1[1], &v1[2] );
 		sscanf( p2, "%f %f %f", &v2[0], &v2[1], &v2[2] );
 		break;
@@ -8997,7 +8997,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	//	EQUAL TO
 	//
 
-	case TK_EQUALS:
+	case CIcarus::TK_EQUALS:
 
 		switch ( p1Type )
 		{
@@ -9009,7 +9009,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return (int) ( i1 == i2 );
 			break;
 
-		case TK_VECTOR:
+		case CIcarus::TK_VECTOR:
 			return (int) VectorCompare( v1, v2 );
 			break;
 
@@ -9029,7 +9029,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	//	GREATER THAN
 	//
 
-	case TK_GREATER_THAN:
+	case CIcarus::TK_GREATER_THAN:
 
 		switch ( p1Type )
 		{
@@ -9041,7 +9041,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return (int) ( i1 > i2 );
 			break;
 
-		case TK_VECTOR:
+		case CIcarus::TK_VECTOR:
 			Q3_DebugPrint( WL_ERROR, "Q3_Evaluate vector comparisons of type GREATER THAN cannot be performed!");
 			return false;
 			break;
@@ -9063,7 +9063,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	//	LESS THAN
 	//
 
-	case TK_LESS_THAN:
+	case CIcarus::TK_LESS_THAN:
 
 		switch ( p1Type )
 		{
@@ -9075,7 +9075,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return (int) ( i1 < i2 );
 			break;
 
-		case TK_VECTOR:
+		case CIcarus::TK_VECTOR:
 			Q3_DebugPrint( WL_ERROR, "Q3_Evaluate vector comparisons of type LESS THAN cannot be performed!");
 			return false;
 			break;
@@ -9097,7 +9097,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	//	NOT
 	//
 
-	case TK_NOT:	//NOTENOTE: Implied "NOT EQUAL TO"
+	case CIcarus::TK_NOT:	//NOTENOTE: Implied "NOT EQUAL TO"
 
 		switch ( p1Type )
 		{
@@ -9109,7 +9109,7 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return (int) ( i1 != i2 );
 			break;
 
-		case TK_VECTOR:
+		case CIcarus::TK_VECTOR:
 			return (int) !VectorCompare( v1, v2 );
 			break;
 
@@ -9557,7 +9557,7 @@ int		COutcastGameInterface::GetFloat( int gameID, const char *name, float *value
 
 int		COutcastGameInterface::GetVector( int gameID, const char *name, float value[3] )
 {
-	return Q3_GetVector( gameID, TK_VECTOR, name, value );
+	return Q3_GetVector( gameID, CIcarus::TK_VECTOR, name, value );
 }
 
 int		COutcastGameInterface::GetString( int gameID, const char *name, char **value )

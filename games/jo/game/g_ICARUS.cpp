@@ -410,11 +410,11 @@ void ICARUS_InterrogateScript( const char *filename )
 		//Determine what type of block this is
 		switch( block.GetBlockID() )
 		{
-		case ID_CAMERA:	// to cache ROFF files
+		case CIcarus::ID_CAMERA:	// to cache ROFF files
 			{
 				float f = *(float *) block.GetMemberData( 0 );
 
-				if (f == TYPE_PATH)
+				if (f == CIcarus::TYPE_PATH)
 				{
 					sVal1 = (const char *) block.GetMemberData( 1 );
 
@@ -423,7 +423,7 @@ void ICARUS_InterrogateScript( const char *filename )
 			}
 			break;
 
-		case ID_PLAY:	// to cache ROFF files
+		case CIcarus::ID_PLAY:	// to cache ROFF files
 
 			sVal1 = (const char *) block.GetMemberData( 0 );
 
@@ -436,7 +436,7 @@ void ICARUS_InterrogateScript( const char *filename )
 			break;
 
 		//Run commands
-		case ID_RUN:
+		case CIcarus::ID_RUN:
 
 			sVal1 = (const char *) block.GetMemberData( 0 );
 
@@ -445,12 +445,12 @@ void ICARUS_InterrogateScript( const char *filename )
 
 			break;
 
-		case ID_SOUND:
+		case CIcarus::ID_SOUND:
 			sVal1 = (const char *) block.GetMemberData( 1 );	//0 is channel, 1 is filename
 			G_SoundIndex(sVal1);
 			break;
 
-		case ID_SET:
+		case CIcarus::ID_SET:
 			blockMember = block.GetMember( 0 );
 
 			//NOTENOTE: This will not catch special case get() inlines! (There's not really a good way to do that)
@@ -486,7 +486,7 @@ void ICARUS_InterrogateScript( const char *filename )
 					//Recursively obtain all embedded scripts
 					ICARUS_InterrogateScript( sVal2 );
 					break;
-				case SET_LOOPSOUND:		//like ID_SOUND, but set's looping
+				case SET_LOOPSOUND:		//like CIcarus::ID_SOUND, but set's looping
 					G_SoundIndex(sVal2);
 					break;
 				case SET_VIDEO_PLAY:	//in game cinematic

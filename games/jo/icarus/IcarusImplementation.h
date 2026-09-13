@@ -51,6 +51,119 @@ class CIcarus : public IIcarusInterface
 {
 public:
 
+	// THE SCRIPT VOCABULARY, MOVED IN FROM interpreter.h - ARC-07.
+	//
+	// Academy has always kept these inside the class; Outcast had them as four
+	// global enums next door. The difference is not cosmetic: a file shared by
+	// both games cannot name one of these constants at all while the two
+	// disagree about the scope, which is what stopped the first attempt at
+	// ARC-25 dead on BlockStream.
+	//
+	// The values are unchanged. TK_BLOCK_START still starts at TK_USERDEF, the
+	// ID block still continues from NUM_USER_TOKENS and the type block from
+	// NUM_IDS, so a compiled .ibi written before this commit reads back the
+	// same afterwards.
+
+	//Token defines
+	enum
+	{
+		TK_BLOCK_START = TK_USERDEF,
+		TK_BLOCK_END,
+		TK_VECTOR_START,
+		TK_VECTOR_END,
+		TK_OPEN_PARENTHESIS,
+		TK_CLOSED_PARENTHESIS,
+		TK_VECTOR,
+		TK_GREATER_THAN,
+		TK_LESS_THAN,
+		TK_EQUALS,
+		TK_NOT,
+
+		NUM_USER_TOKENS
+	};
+
+	//ID defines
+	enum
+	{
+		ID_AFFECT = NUM_USER_TOKENS,
+		ID_SOUND,
+		ID_MOVE,
+		ID_ROTATE,
+		ID_WAIT,
+		ID_BLOCK_START,
+		ID_BLOCK_END,
+		ID_SET,
+		ID_LOOP,
+		ID_LOOPEND,
+		ID_PRINT,
+		ID_USE,
+		ID_FLUSH,
+		ID_RUN,
+		ID_KILL,
+		ID_REMOVE,
+		ID_CAMERA,
+		ID_GET,
+		ID_RANDOM,
+		ID_IF,
+		ID_ELSE,
+		ID_REM,
+		ID_TASK,
+		ID_DO,
+		ID_DECLARE,
+		ID_FREE,
+		ID_DOWAIT,
+		ID_SIGNAL,
+		ID_WAITSIGNAL,
+		ID_PLAY,
+
+		ID_TAG,
+		ID_EOF,
+		NUM_IDS
+	};
+
+	//Type defines
+	enum
+	{
+		//Wait types
+		TYPE_WAIT_COMPLETE	 = NUM_IDS,
+		TYPE_WAIT_TRIGGERED,
+
+		//Set types
+		TYPE_ANGLES,
+		TYPE_ORIGIN,
+
+		//Affect types
+		TYPE_INSERT,
+		TYPE_FLUSH,
+
+		//Camera types
+		TYPE_PAN,
+		TYPE_ZOOM,
+		TYPE_MOVE,
+		TYPE_FADE,
+		TYPE_PATH,
+		TYPE_ENABLE,
+		TYPE_DISABLE,
+		TYPE_SHAKE,
+		TYPE_ROLL,
+		TYPE_TRACK,
+		TYPE_DISTANCE,
+		TYPE_FOLLOW,
+
+		//Variable type
+		TYPE_VARIABLE,
+
+		TYPE_EOF,
+		NUM_TYPES
+	};
+
+	enum
+	{
+		MSG_COMPLETED,
+		MSG_EOF,
+		NUM_MESSAGES,
+	};
+
 	typedef std::list< CSequence * >				sequence_l;
 	typedef std::list< CSequencer * >			sequencer_l;
 	typedef std::map < int, CSequencer * >		sequencer_m;

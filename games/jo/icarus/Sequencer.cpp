@@ -558,7 +558,7 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 
 	bm = block->GetMember( memberNum++ );
 
-	if ( bm->GetID() == ID_RANDOM )
+	if ( bm->GetID() == CIcarus::ID_RANDOM )
 	{
 		//Parse out the random number
 		min = *(float *) block->GetMemberData( memberNum++ );
@@ -662,7 +662,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 				p1 = (char *) bm->GetData();
 			break;
 
-			case ID_GET:
+			case CIcarus::ID_GET:
 			{
 				int		type;
 
@@ -843,7 +843,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 		switch( block->GetBlockID() )
 		{
 		//Marks the end of a blocked section
-		case ID_BLOCK_END:
+		case CIcarus::ID_BLOCK_END:
 
 			//Save this as a pre-process marker
 			PushCommand( block, CSequence::PUSH_FRONT );
@@ -867,7 +867,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 			break;
 
 		//Affect pre-processor
-		case ID_AFFECT:
+		case CIcarus::ID_AFFECT:
 
 			if S_FAILED( ParseAffect( block, bstream ) )
 				return SEQ_FAILED;
@@ -875,7 +875,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 			break;
 
 		//Run pre-processor
-		case ID_RUN:
+		case CIcarus::ID_RUN:
 
 			if S_FAILED( ParseRun( block ) )
 				return SEQ_FAILED;
@@ -883,7 +883,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 			break;
 
 		//Loop pre-processor
-		case ID_LOOP:
+		case CIcarus::ID_LOOP:
 
 			if S_FAILED( ParseLoop( block, bstream ) )
 				return SEQ_FAILED;
@@ -891,14 +891,14 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 			break;
 
 		//Conditional pre-processor
-		case ID_IF:
+		case CIcarus::ID_IF:
 
 			if S_FAILED( ParseIf( block, bstream ) )
 				return SEQ_FAILED;
 
 			break;
 
-		case ID_ELSE:
+		case CIcarus::ID_ELSE:
 
 			if ( m_elseValid == 0 )
 			{
@@ -911,7 +911,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 
 			break;
 
-		case ID_TASK:
+		case CIcarus::ID_TASK:
 
 			if S_FAILED( ParseTask( block, bstream ) )
 				return SEQ_FAILED;
@@ -919,23 +919,23 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 			break;
 
 		//FIXME: For now this is to catch problems, but can ultimately be removed
-		case ID_WAIT:
-		case ID_PRINT:
-		case ID_SOUND:
-		case ID_MOVE:
-		case ID_ROTATE:
-		case ID_SET:
-		case ID_USE:
-		case ID_REMOVE:
-		case ID_KILL:
-		case ID_FLUSH:
-		case ID_CAMERA:
-		case ID_DO:
-		case ID_DECLARE:
-		case ID_FREE:
-		case ID_SIGNAL:
-		case ID_WAITSIGNAL:
-		case ID_PLAY:
+		case CIcarus::ID_WAIT:
+		case CIcarus::ID_PRINT:
+		case CIcarus::ID_SOUND:
+		case CIcarus::ID_MOVE:
+		case CIcarus::ID_ROTATE:
+		case CIcarus::ID_SET:
+		case CIcarus::ID_USE:
+		case CIcarus::ID_REMOVE:
+		case CIcarus::ID_KILL:
+		case CIcarus::ID_FLUSH:
+		case CIcarus::ID_CAMERA:
+		case CIcarus::ID_DO:
+		case CIcarus::ID_DECLARE:
+		case CIcarus::ID_FREE:
+		case CIcarus::ID_SIGNAL:
+		case CIcarus::ID_WAITSIGNAL:
+		case CIcarus::ID_PLAY:
 
 			//Commands go directly into the sequence without pre-process
 			PushCommand( block, CSequence::PUSH_FRONT );
@@ -955,7 +955,7 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 	if ( m_curSequence->HasFlag( CSequence::SQ_RUN ) )
 	{
 		block = new CBlock;
-		block->Create( ID_BLOCK_END );
+		block->Create( CIcarus::ID_BLOCK_END );
 		PushCommand( block, CSequence::PUSH_FRONT );	//mark the end of the run
 
 		/*
@@ -1000,7 +1000,7 @@ void CSequencer::CheckRun( CBlock **command )
 		return;
 
 	//Check for a run command
-	if ( block->GetBlockID() == ID_RUN )
+	if ( block->GetBlockID() == CIcarus::ID_RUN )
 	{
 		int id = (int) (*(float *) block->GetMemberData( 1 ));
 
@@ -1040,7 +1040,7 @@ void CSequencer::CheckRun( CBlock **command )
 	}
 
 	//Check for the end of a run
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_RUN ) ) )
+	if ( ( block->GetBlockID() == CIcarus::ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_RUN ) ) )
 	{
 		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
@@ -1100,7 +1100,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		p1 = (char *) tempString1;
 		break;
 
-	case TK_VECTOR:
+	case CIcarus::TK_VECTOR:
 
 		tempString1[0] = '\0';
 
@@ -1122,7 +1122,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		p1 = (char *) bm->GetData();
 		break;
 
-	case ID_GET:
+	case CIcarus::ID_GET:
 	{
 			int		type;
 			char	*name;
@@ -1168,7 +1168,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 				break;
 
-			case TK_VECTOR:
+			case CIcarus::TK_VECTOR:
 				{
 					vec3_t	vVal;
 
@@ -1185,7 +1185,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		break;
 	}
 
-	case ID_RANDOM:
+	case CIcarus::ID_RANDOM:
 		{
 			float	min, max;
 			//FIXME: This will not account for nested Q_flrand(0.0f, 1.0f) statements
@@ -1202,7 +1202,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 		break;
 
-	case ID_TAG:
+	case CIcarus::ID_TAG:
 		{
 			char	*name;
 			float	type;
@@ -1210,7 +1210,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 			name = (char *) block->GetMemberData( memberNum++ );
 			type = *(float *) block->GetMemberData( memberNum++ );
 
-			t1 = TK_VECTOR;
+			t1 = CIcarus::TK_VECTOR;
 
 			if ( IGameInterface::GetGame()->GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
@@ -1240,10 +1240,10 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 	switch ( id )
 	{
-	case TK_EQUALS:
-	case TK_GREATER_THAN:
-	case TK_LESS_THAN:
-	case TK_NOT:
+	case CIcarus::TK_EQUALS:
+	case CIcarus::TK_GREATER_THAN:
+	case CIcarus::TK_LESS_THAN:
+	case CIcarus::TK_NOT:
 		oper = id;
 		break;
 
@@ -1269,7 +1269,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		p2 = (char *) tempString2;
 		break;
 
-	case TK_VECTOR:
+	case CIcarus::TK_VECTOR:
 
 		tempString2[0] = '\0';
 
@@ -1291,7 +1291,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		p2 = (char *) bm->GetData();
 		break;
 
-	case ID_GET:
+	case CIcarus::ID_GET:
 	{
 			int		type;
 			char	*name;
@@ -1337,7 +1337,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 				break;
 
-			case TK_VECTOR:
+			case CIcarus::TK_VECTOR:
 				{
 					vec3_t	vVal;
 
@@ -1354,7 +1354,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 		break;
 	}
 
-	case ID_RANDOM:
+	case CIcarus::ID_RANDOM:
 
 		{
 			float	min, max;
@@ -1372,7 +1372,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 		break;
 
-	case ID_TAG:
+	case CIcarus::ID_TAG:
 
 		{
 			char	*name;
@@ -1381,7 +1381,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 			name = (char *) block->GetMemberData( memberNum++ );
 			type = *(float *) block->GetMemberData( memberNum++ );
 
-			t2 = TK_VECTOR;
+			t2 = CIcarus::TK_VECTOR;
 
 			if ( IGameInterface::GetGame()->GetTag( m_ownerID, name, (int) type, vec ) == false)
 			{
@@ -1422,7 +1422,7 @@ void CSequencer::CheckIf( CBlock **command )
 	if ( block == NULL )
 		return;
 
-	if ( block->GetBlockID() == ID_IF )
+	if ( block->GetBlockID() == CIcarus::ID_IF )
 	{
 		int ret = EvaluateConditional( block );
 
@@ -1521,7 +1521,7 @@ void CSequencer::CheckIf( CBlock **command )
 		return;
 	}
 
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_CONDITIONAL ) ) )
+	if ( ( block->GetBlockID() == CIcarus::ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_CONDITIONAL ) ) )
 	{
 		assert( m_curSequence->GetReturn() );
 		if ( m_curSequence->GetReturn() == NULL )
@@ -1578,12 +1578,12 @@ void CSequencer::CheckLoop( CBlock **command )
 		return;
 
 	//Check for a loop
-	if ( block->GetBlockID() == ID_LOOP )
+	if ( block->GetBlockID() == CIcarus::ID_LOOP )
 	{
 		//Get the loop ID
 		bm = block->GetMember( memberNum++ );
 
-		if ( bm->GetID() == ID_RANDOM )
+		if ( bm->GetID() == CIcarus::ID_RANDOM )
 		{
 			//Parse out the random number
 			min = *(float *) block->GetMemberData( memberNum++ );
@@ -1640,7 +1640,7 @@ void CSequencer::CheckLoop( CBlock **command )
 	}
 
 	//Check for the end of the loop
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_LOOP ) ) )
+	if ( ( block->GetBlockID() == CIcarus::ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_LOOP ) ) )
 	{
 		//We don't want to decrement -1
 		if ( m_curSequence->GetIterations() > 0 )
@@ -1710,7 +1710,7 @@ void CSequencer::CheckFlush( CBlock **command )
 	if ( block == NULL )
 		return;
 
-	if ( block->GetBlockID() == ID_FLUSH )
+	if ( block->GetBlockID() == CIcarus::ID_FLUSH )
 	{
 		//Flush the sequence
 		Flush( m_curSequence );
@@ -1754,7 +1754,7 @@ void CSequencer::CheckAffect( CBlock **command )
 		return;
 	}
 
-	if ( block->GetBlockID() == ID_AFFECT )
+	if ( block->GetBlockID() == CIcarus::ID_AFFECT )
 	{
 		CSequencer *sequencer	= NULL;
 		entname = (char*) block->GetMemberData( memberNum++ );
@@ -1783,7 +1783,7 @@ void CSequencer::CheckAffect( CBlock **command )
 					p1 = (char *) bm->GetData();
 				break;
 
-				case ID_GET:
+				case CIcarus::ID_GET:
 				{
 					int		type;
 
@@ -1877,7 +1877,7 @@ void CSequencer::CheckAffect( CBlock **command )
 		return;
 	}
 
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_AFFECT ) ) )
+	if ( ( block->GetBlockID() == CIcarus::ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_AFFECT ) ) )
 	{
 		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
@@ -1922,7 +1922,7 @@ void CSequencer::CheckDo( CBlock **command )
 	if ( block == NULL )
 		return;
 
-	if ( block->GetBlockID() == ID_DO )
+	if ( block->GetBlockID() == CIcarus::ID_DO )
 	{
 		//Get the sequence
 		const char	*groupName = (const char *) block->GetMemberData( 0 );
@@ -1981,7 +1981,7 @@ void CSequencer::CheckDo( CBlock **command )
 		return;
 	}
 
-	if ( ( block->GetBlockID() == ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_TASK ) ) )
+	if ( ( block->GetBlockID() == CIcarus::ID_BLOCK_END ) && ( m_curSequence->HasFlag( CSequence::SQ_TASK ) ) )
 	{
 		if ( m_curSequence->HasFlag( CSequence::SQ_RETAIN ) )
 		{
@@ -2153,7 +2153,7 @@ int CSequencer::Affect( int id, int type )
 	switch ( type )
 	{
 
-	case TYPE_FLUSH:
+	case CIcarus::TYPE_FLUSH:
 
 		//Get rid of all old code
 		Flush( sequence );
@@ -2166,7 +2166,7 @@ int CSequencer::Affect( int id, int type )
 
 		break;
 
-	case TYPE_INSERT:
+	case CIcarus::TYPE_INSERT:
 
 		Recall();
 

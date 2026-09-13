@@ -387,7 +387,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 	int		type;
 
 	//See if this is a get() command replacement
-	if ( Check( ID_GET, block, memberNum ) )
+	if ( Check( CIcarus::ID_GET, block, memberNum ) )
 	{
 		//Update the member past the header id
 		memberNum++;
@@ -406,7 +406,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 	}
 
 	//Look for a Q_flrand(0.0f, 1.0f) inline call
-	if ( Check( ID_RANDOM, block, memberNum ) )
+	if ( Check( CIcarus::ID_RANDOM, block, memberNum ) )
 	{
 		float	min, max;
 
@@ -421,7 +421,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 	}
 
 	//Look for a tag() inline call
-	if ( Check( ID_TAG, block, memberNum ) )
+	if ( Check( CIcarus::ID_TAG, block, memberNum ) )
 	{
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "Invalid use of \"tag\" inline.  Not a valid replacement for type FLOAT\n" );
 		return false;
@@ -459,7 +459,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 	int		type, i;
 
 	//See if this is a get() command replacement
-	if ( Check( ID_GET, block, memberNum ) )
+	if ( Check( CIcarus::ID_GET, block, memberNum ) )
 	{
 		//Update the member past the header id
 		memberNum++;
@@ -468,7 +468,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 		type = (int) (*(float *) block->GetMemberData( memberNum++ ));
 		name = (char *) block->GetMemberData( memberNum++ );
 
-		if ( type != TK_VECTOR )
+		if ( type != CIcarus::TK_VECTOR )
 		{
 			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Get() call tried to return a non-VECTOR parameter!\n" );
 		}
@@ -477,7 +477,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 	}
 
 	//Look for a Q_flrand(0.0f, 1.0f) inline call
-	if ( Check( ID_RANDOM, block, memberNum ) )
+	if ( Check( CIcarus::ID_RANDOM, block, memberNum ) )
 	{
 		float	min, max;
 
@@ -495,7 +495,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 	}
 
 	//Look for a tag() inline call
-	if ( Check( ID_TAG, block, memberNum ) )
+	if ( Check( CIcarus::ID_TAG, block, memberNum ) )
 	{
 		char	*tagName;
 		float	tagLookup;
@@ -517,7 +517,7 @@ int CTaskManager::GetVector( int entID, CBlock *block, int &memberNum, vec3_t &v
 	//Check for a real vector here
 	type = (int) (*(float *) block->GetMemberData( memberNum ));
 
-	if ( type != TK_VECTOR )
+	if ( type != CIcarus::TK_VECTOR )
 	{
 //		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_WARNING, "Unexpected value; expected type VECTOR\n" );
 		return false;
@@ -549,7 +549,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 	int				type;
 
 	//Look for a get() inline call
-	if ( Check( ID_GET, block, memberNum ) )
+	if ( Check( CIcarus::ID_GET, block, memberNum ) )
 	{
 		//Update the member past the header id
 		memberNum++;
@@ -590,7 +590,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 			return true;
 			break;
 
-		case TK_VECTOR:
+		case CIcarus::TK_VECTOR:
 			{
 				vec3_t	vval;
 
@@ -615,7 +615,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 	}
 
 	//Look for a Q_flrand(0.0f, 1.0f) inline call
-	if ( Check( ID_RANDOM, block, memberNum ) )
+	if ( Check( CIcarus::ID_RANDOM, block, memberNum ) )
 	{
 		float	min, max, ret;
 
@@ -633,7 +633,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 	}
 
 	//Look for a tag() inline call
-	if ( Check( ID_TAG, block, memberNum ) )
+	if ( Check( CIcarus::ID_TAG, block, memberNum ) )
 	{
 		memberNum++;
 		ICARUS_VALIDATE ( Get( entID, block, memberNum, &tagName ) );
@@ -672,7 +672,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 
 		return true;
 	}
-	else if ( bm->GetID() == TK_VECTOR )
+	else if ( bm->GetID() == CIcarus::TK_VECTOR )
 	{
 		vec3_t	vval;
 
@@ -741,7 +741,7 @@ int	CTaskManager::Go( void )
 		//Switch and call the proper function
 		switch( task->GetID() )
 		{
-		case ID_WAIT:
+		case CIcarus::ID_WAIT:
 
 			Wait( task, completed );
 
@@ -756,7 +756,7 @@ int	CTaskManager::Go( void )
 
 			break;
 
-		case ID_WAITSIGNAL:
+		case CIcarus::ID_WAITSIGNAL:
 
 			WaitSignal( task, completed );
 
@@ -771,55 +771,55 @@ int	CTaskManager::Go( void )
 
 			break;
 
-		case ID_PRINT:	//print( STRING )
+		case CIcarus::ID_PRINT:	//print( STRING )
 			Print( task );
 			break;
 
-		case ID_SOUND:	//sound( name )
+		case CIcarus::ID_SOUND:	//sound( name )
 			Sound( task );
 			break;
 
-		case ID_MOVE:	//move ( ORIGIN, ANGLES, DURATION )
+		case CIcarus::ID_MOVE:	//move ( ORIGIN, ANGLES, DURATION )
 			Move( task );
 			break;
 
-		case ID_ROTATE:	//rotate( ANGLES, DURATION )
+		case CIcarus::ID_ROTATE:	//rotate( ANGLES, DURATION )
 			Rotate( task );
 			break;
 
-		case ID_KILL:	//kill( NAME )
+		case CIcarus::ID_KILL:	//kill( NAME )
 			Kill( task );
 			break;
 
-		case ID_REMOVE:	//remove( NAME )
+		case CIcarus::ID_REMOVE:	//remove( NAME )
 			Remove( task );
 			break;
 
-		case ID_CAMERA:	//camera( ? )
+		case CIcarus::ID_CAMERA:	//camera( ? )
 			Camera( task );
 			break;
 
-		case ID_SET:	//set( NAME, ? )
+		case CIcarus::ID_SET:	//set( NAME, ? )
 			Set( task );
 			break;
 
-		case ID_USE:	//use( NAME )
+		case CIcarus::ID_USE:	//use( NAME )
 			Use( task );
 			break;
 
-		case ID_DECLARE://declare( TYPE, NAME )
+		case CIcarus::ID_DECLARE://declare( TYPE, NAME )
 			DeclareVariable( task );
 			break;
 
-		case ID_FREE:	//free( NAME )
+		case CIcarus::ID_FREE:	//free( NAME )
 			FreeVariable( task );
 			break;
 
-		case ID_SIGNAL:	//signal( NAME )
+		case CIcarus::ID_SIGNAL:	//signal( NAME )
 			Signal( task );
 			break;
 
-		case ID_PLAY:	//play ( NAME )
+		case CIcarus::ID_PLAY:	//play ( NAME )
 			Play( task );
 			break;
 
@@ -1128,7 +1128,7 @@ int CTaskManager::Wait( CTask *task, bool &completed  )
 	}
 	else	//Otherwise it's a time completion wait
 	{
-		if ( Check( ID_RANDOM, block, memberNum ) )
+		if ( Check( CIcarus::ID_RANDOM, block, memberNum ) )
 		{//get it random only the first time
 			float	min, max;
 
@@ -1159,7 +1159,7 @@ int CTaskManager::Wait( CTask *task, bool &completed  )
 		{
 			completed = true;
 			memberNum = 0;
-			if ( Check( ID_RANDOM, block, memberNum ) )
+			if ( Check( CIcarus::ID_RANDOM, block, memberNum ) )
 			{//set the data back to 0 so it will be re-randomized next time
 				dwtime = Q3_INFINITE;
 				bm->SetData( &dwtime, sizeof( dwtime ) );
@@ -1263,7 +1263,7 @@ int CTaskManager::Rotate( CTask *task )
 	int			memberNum = 0;
 
 	//Check for a tag reference
-	if ( Check( ID_TAG, block, memberNum ) )
+	if ( Check( CIcarus::ID_TAG, block, memberNum ) )
 	{
 		memberNum++;
 
@@ -1340,7 +1340,7 @@ int CTaskManager::Camera( CTask *task )
 
 	switch ( (int) type )
 	{
-	case TYPE_PAN:
+	case CIcarus::TYPE_PAN:
 
 		ICARUS_VALIDATE( GetVector( m_ownerID, block, memberNum, vector ) );
 		ICARUS_VALIDATE( GetVector( m_ownerID, block, memberNum, vector2 ) );
@@ -1351,7 +1351,7 @@ int CTaskManager::Camera( CTask *task )
 		IGameInterface::GetGame()->CameraPan( vector, vector2, fVal );
 		break;
 
-	case TYPE_ZOOM:
+	case CIcarus::TYPE_ZOOM:
 
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2 ) );
@@ -1360,7 +1360,7 @@ int CTaskManager::Camera( CTask *task )
 		IGameInterface::GetGame()->CameraZoom( fVal, fVal2 );
 		break;
 
-	case TYPE_MOVE:
+	case CIcarus::TYPE_MOVE:
 
 		ICARUS_VALIDATE( GetVector( m_ownerID, block, memberNum, vector ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
@@ -1369,7 +1369,7 @@ int CTaskManager::Camera( CTask *task )
 		IGameInterface::GetGame()->CameraMove( vector, fVal );
 		break;
 
-	case TYPE_ROLL:
+	case CIcarus::TYPE_ROLL:
 
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2 ) );
@@ -1379,7 +1379,7 @@ int CTaskManager::Camera( CTask *task )
 
 		break;
 
-	case TYPE_FOLLOW:
+	case CIcarus::TYPE_FOLLOW:
 
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
@@ -1390,7 +1390,7 @@ int CTaskManager::Camera( CTask *task )
 
 		break;
 
-	case TYPE_TRACK:
+	case CIcarus::TYPE_TRACK:
 
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
@@ -1400,7 +1400,7 @@ int CTaskManager::Camera( CTask *task )
 		IGameInterface::GetGame()->CameraTrack( (const char *) sVal, fVal, fVal2 );
 		break;
 
-	case TYPE_DISTANCE:
+	case CIcarus::TYPE_DISTANCE:
 
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2 ) );
@@ -1409,7 +1409,7 @@ int CTaskManager::Camera( CTask *task )
 		IGameInterface::GetGame()->CameraDistance( fVal, fVal2 );
 		break;
 
-	case TYPE_FADE:
+	case CIcarus::TYPE_FADE:
 
 		ICARUS_VALIDATE( GetVector( m_ownerID, block, memberNum, vector ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
@@ -1423,24 +1423,24 @@ int CTaskManager::Camera( CTask *task )
 		IGameInterface::GetGame()->CameraFade( vector[0], vector[1], vector[2], fVal, vector2[0], vector2[1], vector2[2], fVal2, fVal3 );
 		break;
 
-	case TYPE_PATH:
+	case CIcarus::TYPE_PATH:
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal ) );
 
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d camera( PATH, \"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
 		IGameInterface::GetGame()->CameraPath( sVal );
 		break;
 
-	case TYPE_ENABLE:
+	case CIcarus::TYPE_ENABLE:
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d camera( ENABLE ); [%d]", m_ownerID, task->GetTimeStamp() );
 		IGameInterface::GetGame()->CameraEnable();
 		break;
 
-	case TYPE_DISABLE:
+	case CIcarus::TYPE_DISABLE:
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d camera( DISABLE ); [%d]", m_ownerID, task->GetTimeStamp() );
 		IGameInterface::GetGame()->CameraDisable();
 		break;
 
-	case TYPE_SHAKE:
+	case CIcarus::TYPE_SHAKE:
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal ) );
 		ICARUS_VALIDATE( GetFloat( m_ownerID, block, memberNum, fVal2 ) );
 
@@ -1939,20 +1939,20 @@ void CTaskManager::Load( void )
 				block->Write( TK_STRING, (char *) bData );
 				break;
 
-			case TK_VECTOR:
-				block->Write( TK_VECTOR, *(vec3_t *) bData );
+			case CIcarus::TK_VECTOR:
+				block->Write( CIcarus::TK_VECTOR, *(vec3_t *) bData );
 				break;
 
-			case ID_RANDOM:
-				block->Write( ID_RANDOM, *(float *) bData );//ID_RANDOM );
+			case CIcarus::ID_RANDOM:
+				block->Write( CIcarus::ID_RANDOM, *(float *) bData );//CIcarus::ID_RANDOM );
 				break;
 
-			case ID_TAG:
-				block->Write( ID_TAG, (float) ID_TAG );
+			case CIcarus::ID_TAG:
+				block->Write( CIcarus::ID_TAG, (float) CIcarus::ID_TAG );
 				break;
 
-			case ID_GET:
-				block->Write( ID_GET, (float) ID_GET );
+			case CIcarus::ID_GET:
+				block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET );
 				break;
 
 			default:

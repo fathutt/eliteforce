@@ -555,27 +555,27 @@ int CSequence::Load( void )
 				block->Write( TK_STRING, (char *) bData );
 				break;
 
-			case TK_VECTOR:
-			case TK_VECTOR_START:
-				block->Write( TK_VECTOR, *(vec3_t *) bData );
+			case CIcarus::TK_VECTOR:
+			case CIcarus::TK_VECTOR_START:
+				block->Write( CIcarus::TK_VECTOR, *(vec3_t *) bData );
 				break;
 
-			case ID_TAG:
-				block->Write( ID_TAG, (float) ID_TAG );
+			case CIcarus::ID_TAG:
+				block->Write( CIcarus::ID_TAG, (float) CIcarus::ID_TAG );
 				break;
 
-			case ID_GET:
-				block->Write( ID_GET, (float) ID_GET );
+			case CIcarus::ID_GET:
+				block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET );
 				break;
 
-			case ID_RANDOM:
-				block->Write( ID_RANDOM, *(float *) bData );//(float) ID_RANDOM );
+			case CIcarus::ID_RANDOM:
+				block->Write( CIcarus::ID_RANDOM, *(float *) bData );//(float) CIcarus::ID_RANDOM );
 				break;
 
-			case TK_EQUALS:
-			case TK_GREATER_THAN:
-			case TK_LESS_THAN:
-			case TK_NOT:
+			case CIcarus::TK_EQUALS:
+			case CIcarus::TK_GREATER_THAN:
+			case CIcarus::TK_LESS_THAN:
+			case CIcarus::TK_NOT:
 				block->Write( bID, 0 );
 				break;
 
