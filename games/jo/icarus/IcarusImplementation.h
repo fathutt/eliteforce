@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef ICARUSIMPLEMENTATION_DEFINED
 #define ICARUSIMPLEMENTATION_DEFINED
 
-#include "blockstream.h"
+#include "icarus/blockstream.h"
 #include "interface.h"
 #include "taskmanager.h"
 #include "sequence.h"

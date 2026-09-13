@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "StdAfx.h"
 #include "IcarusImplementation.h"
 
-#include "blockstream.h"
+#include "icarus/blockstream.h"
 #include "sequence.h"
 
 #define STL_ITERATE( a, b )		for ( a = b.begin(); a != b.end(); ++a )

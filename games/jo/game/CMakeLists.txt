@@ -243,12 +243,10 @@ source_group("common/safe" FILES ${JOGameCommonSafeFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCommonSafeFiles})
 
 set(JOGameIcarusFiles
-	"${JODir}/icarus/BlockStream.cpp"
 	"${JODir}/icarus/Sequence.cpp"
 	"${JODir}/icarus/Sequencer.cpp"
 	"${JODir}/icarus/TaskManager.cpp"
 	"${JODir}/icarus/IcarusImplementation.cpp"
-	"${JODir}/icarus/blockstream.h"
 	"${JODir}/icarus/icarus.h"
 	"${JODir}/icarus/interface.h"
 	"${JODir}/icarus/interpreter.h"

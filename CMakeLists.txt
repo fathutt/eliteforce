@@ -354,6 +354,8 @@ set(GameSharedCGameFiles
 # four sources follow once Outcast has a class that implements this interface.
 set(GameSharedIcarusFiles
 	"${GameSharedDir}/icarus/IcarusInterface.h"
+	"${GameSharedDir}/icarus/blockstream.h"
+	"${GameSharedDir}/icarus/BlockStream.cpp"
 	)
 
 set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")

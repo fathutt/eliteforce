@@ -281,12 +281,10 @@ source_group("common/safe" FILES ${JAGameCommonSafeFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCommonSafeFiles})
 
 set(JAGameIcarusFiles
-	"${JADir}/icarus/BlockStream.cpp"
 	"${JADir}/icarus/IcarusImplementation.cpp"
 	"${JADir}/icarus/Sequence.cpp"
 	"${JADir}/icarus/Sequencer.cpp"
 	"${JADir}/icarus/TaskManager.cpp"
-	"${JADir}/icarus/blockstream.h"
 	"${JADir}/icarus/IcarusImplementation.h"
 	"${JADir}/icarus/sequence.h"
 	"${JADir}/icarus/sequencer.h"

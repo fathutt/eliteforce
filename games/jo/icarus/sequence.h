@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __SEQUENCE__
 #define __SEQUENCE__
 
-#include "blockstream.h"
+#include "icarus/blockstream.h"
 #include "interface.h"
 #include "taskmanager.h"
 

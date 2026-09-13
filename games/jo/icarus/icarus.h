@@ -37,7 +37,7 @@ enum WL_e {
 #define STL_INSERT( a, b )		a.insert( a.end(), b );
 
 #include "tokenizer.h"
-#include "blockstream.h"
+#include "icarus/blockstream.h"
 #include "interpreter.h"
 #include "sequencer.h"
 #include "taskmanager.h"

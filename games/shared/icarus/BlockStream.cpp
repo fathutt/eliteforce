@@ -25,11 +25,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	-- jweier
 
 // this include must remain at the top of every Icarus CPP file
-#include "icarus.h"
+#include "icarus/IcarusImplementation.h"
 
 #include <string.h>
-#include "blockstream.h"
-#include "g_local.h"
+#include "icarus/blockstream.h"
 
 /*
 ===================================================================================================
@@ -59,9 +58,10 @@ Free
 
 void CBlockMember::Free( void )
 {
+	IGameInterface* game = IGameInterface::GetGame();
 	if ( m_data != NULL )
 	{
-		ICARUS_Free ( m_data );
+		game->Free( m_data );
 		m_data = NULL;
 
 		m_id = m_size = -1;
@@ -99,10 +99,11 @@ void CBlockMember::SetData( vec3_t data )
 
 void CBlockMember::SetData( void *data, int size )
 {
+	IGameInterface* game = IGameInterface::GetGame();
 	if ( m_data )
-		ICARUS_Free( m_data );
+		game->Free( m_data );
 
-	m_data = ICARUS_Malloc( size );
+	m_data = game->Malloc( size );
 	memcpy( m_data, data, size );
 	m_size = size;
 }
@@ -157,6 +158,7 @@ static float stream_float( const char *at )
 
 int CBlockMember::ReadMember( char **stream, int *streamPos )
 {
+	IGameInterface* game = IGameInterface::GetGame();
 	// *streamPos, not *(int *)streamPos. The position is already an int; the
 	// extra cast reads it through a second pointer for no reason, and on a
 	// big-endian machine it would read the wrong half of it. It has been
@@ -165,18 +167,18 @@ int CBlockMember::ReadMember( char **stream, int *streamPos )
 	*streamPos += sizeof( int );
 
 	if ( m_id == CIcarus::ID_RANDOM )
-	{//special case, need to initialize this member's data to Q3_INFINITE so we can randomize the number only the first time random is checked when inside a wait
+	{//special case, need to initialize this member's data to the game's own infinity so we can randomize the number only the first time random is checked when inside a wait
 		m_size = sizeof( float );
 		*streamPos += sizeof( int );
-		m_data = ICARUS_Malloc( m_size );
-		float infinite = Q3_INFINITE;
+		m_data = game->Malloc( m_size );
+		float infinite = game->MaxFloat();
 		memcpy( m_data, &infinite, m_size );
 	}
 	else
 	{
 		m_size = LittleLong( stream_int( *stream + *streamPos ) );
 		*streamPos += sizeof( int );
-		m_data = ICARUS_Malloc( m_size );
+		m_data = game->Malloc( m_size );
 		memcpy( m_data, (*stream + *streamPos), m_size );
 #ifdef Q3_BIG_ENDIAN
 		// only TK_INT, CIcarus::TK_VECTOR and TK_FLOAT has to be swapped, but just in case
