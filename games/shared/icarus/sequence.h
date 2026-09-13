@@ -91,13 +91,18 @@ public:
 	// ALLOCATED IN THE ZONE, NOT ON THE HEAP, and for Outcast that is a change.
 	//
 	// Academy has always overloaded these; Outcast's CSequence went through the
-	// global new and was therefore invisible to everything that counts the
-	// interpreter's memory. It shows: zone_stats on an Outcast map prints
-	// "ICARUS 0" while sequences plainly exist. The leak lane (SAV-14) watches
-	// that number, so what it was watching in this game was a number that could
-	// not move.
+	// global new. One text for two games means one of them moves, and the
+	// direction is the one that adds accounting rather than removes it.
 	//
-	// Now both games allocate a sequence the same way and both can see it.
+	// ⚠ THE COMMIT THAT BROUGHT THIS FILE HERE JUSTIFIED IT WRONGLY, and the
+	// correction belongs next to the code rather than only in a message nobody
+	// will re-read. It said the change made Outcast's interpreter memory visible
+	// where it had been invisible, citing "zone in the map, jo: ... ICARUS 0".
+	// That zero is measured on df3_room, which the bench itself calls "a map
+	// with no script on it" (smoke_headless.sh:4354): no sequences exist there,
+	// no tag line is printed, and the lane's ${ZONE_ICARUS:-0} turns an absent
+	// line into a zero. Academy prints the same zero on the same map. The
+	// allocator change stands; the reason it was given does not.
 	inline void *operator new( size_t size )
 	{	// Allocate the memory.
 		return IGameInterface::GetGame()->Malloc( size );

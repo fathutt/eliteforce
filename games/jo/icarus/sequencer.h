@@ -70,6 +70,38 @@ class CSequencer
 	typedef std::map < CTaskGroup *, CSequence * >	taskSequence_m;
 
 public:
+
+	// ALLOCATED IN THE ZONE, NOT ON THE HEAP, and this is a unification rather
+	// than a fix.
+	//
+	// Academy overloads these on every one of its interpreter classes and
+	// Outcast overloaded them on none. ARC-25 needs one text, so one of the two
+	// has to move, and the direction is the one that adds accounting rather than
+	// removes it: Outcast gains what Academy has had for twenty years.
+	//
+	// It also settles a mismatch ARC-24 opened. A block member's data already
+	// goes through the game's allocator in both games; leaving the object that
+	// owns it on the global heap is the two-allocators arrangement the note in
+	// blockstream.h warns about, one level up.
+	//
+	// WHAT IT IS NOT: it does not make the interpreter's memory visible to
+	// anything that was blind to it. I claimed that from "zone in the map, jo:
+	// ... ICARUS 0" without asking what the zero was measured on, and the answer
+	// is on the bench's own line: df3_room is "a map with no script on it"
+	// (smoke_headless.sh:4354). No sequences exist there, so no tag line is
+	// printed, so the lane's ${ZONE_ICARUS:-0} prints a zero that means "absent".
+	// Academy would print the same zero. See REF-31, corrected.
+	inline void *operator new( size_t size )
+	{	// Allocate the memory.
+		return IGameInterface::GetGame()->Malloc( size );
+	}
+
+	// Overloaded delete operator.
+	inline void operator delete( void *pRawData )
+	{	// Free the Memory.
+		IGameInterface::GetGame()->Free( pRawData );
+	}
+
 	enum
 	{
 		BF_ELSE			= 0x00000001,	//Block has an else id	//FIXME: This was a sloppy fix for a problem that arose from conditionals
