@@ -3413,8 +3413,30 @@ static	void R_LoadFogs( const lump_t *l, const lump_t *brushesLump, lump_t *side
 		sideNum = LittleLong( fogs->visibleSide );
 
 		if ( sideNum == -1 ) {
-			//rww - we need to set this to qtrue for global fog as well
-			out->hasSurface = qtrue;
+			// GLOBAL FOG HAS NO SURFACE, and saying it has one is what made the
+			// plane a zero vector that everything downstream then divided by.
+			//
+			// The line here used to be "out->hasSurface = qtrue" with rww's
+			// comment that global fog needs it too. out->surface is left at
+			// zero in this branch, so both readers of the flag were handed a
+			// plane of (0,0,0,0): the shader computes
+			// -(w + dot(o,-n)) / dot(V,-n), which is 0/0, and the CPU path
+			// builds a depth vector out of it.
+			//
+			// Both of them already have the branch this wants. RB_CalcFogTexCoords
+			// answers eyeT = 1 - "non-surface fog always has eye inside" - and
+			// common/fog.glsl reads fog.hasPlane == 0 as "inside, always". Those
+			// two branches have been unreachable since the flag was forced true.
+			//
+			// Measured rather than assumed, because this looks like a behaviour
+			// change and is not: with the zero plane the CPU path produced
+			// fogDepthVector = (0,0,0,0), so t = 0 at every vertex, eyeOutside
+			// false, and the "t < 0" test picked 31/32 - fully fogged. Through
+			// the honest branch the vector is (0,0,0,1), t = 1 at every vertex,
+			// eyeT = 1, eyeOutside false, and the same test picks the same
+			// 31/32. Same texture coordinate, by two different routes, and only
+			// one of them survives somebody reading it. FOG-01.
+			out->hasSurface = qfalse;
 		} else {
 			out->hasSurface = qtrue;
 			planeNum = LittleLong( sides[ firstSide + sideNum ].planeNum );

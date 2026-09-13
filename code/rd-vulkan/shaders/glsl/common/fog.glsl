@@ -34,7 +34,16 @@
 		vec3 V = position - viewOrigin;
 
 		// fogPlane is inverted in tr_bsp for some reason.
-		float t = -(fog.plane.w + dot(viewOrigin, -fog.plane.xyz)) / dot(V, -fog.plane.xyz);
+		//
+		// Global fog has no plane at all, and the denominator is then exactly
+		// zero: this was 0/0 on every fragment of every map with global fog.
+		// The NaN was harmless only because inFog is true in that case and t is
+		// dropped two lines later - which is a load-bearing accident, not a
+		// design. FOG-01.
+		float denom = dot(V, -fog.plane.xyz);
+		float t = (fog.hasPlane == 0 || denom == 0.0)
+			? 0.0
+			: -(fog.plane.w + dot(viewOrigin, -fog.plane.xyz)) / denom;
 
 		// only use this for objects with potentially two contibuting fogs
 		#if defined(USE_FALLBACK_GLOBAL_FOG)
@@ -112,7 +121,12 @@
 		vec3 dir = V / distToVertex;
 
 		bool inFog = dot(viewOrigin, fog.plane.xyz) - fog.plane.w >= 0.0 || (fog.hasPlane == 0);
-		float t = -(fog.plane.w + dot(viewOrigin, -fog.plane.xyz)) / dot(V, -fog.plane.xyz);
+
+		// Same guard as in CalcFog, same reason - FOG-01.
+		float denom = dot(V, -fog.plane.xyz);
+		float t = (fog.hasPlane == 0 || denom == 0.0)
+			? 0.0
+			: -(fog.plane.w + dot(viewOrigin, -fog.plane.xyz)) / denom;
 		float distToIntersection = t * distToVertex;
 
 		// Where the segment inside the brush begins: at the eye when the eye is
