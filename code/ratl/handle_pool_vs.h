@@ -154,9 +154,30 @@ public:
 
 	bool				is_used(int i) const
 	{
-		if (mHandles[i&mMASK_HANDLE_TO_INDEX]==i)
+		// THE MASK IS WIDER THAN THE ARRAY, and this is the line where that
+		// was a read past the end.
+		//
+		// The constructor builds mMASK_HANDLE_TO_INDEX by rounding CAPACITY-1
+		// UP to a power of two minus one, while mHandles is declared
+		// mHandles[CAPACITY]. The two agree only when CAPACITY is itself a
+		// power of two, and neither live pool is: MAX_OPEN_FILES is 20 and the
+		// mask is 31, MAX_TROOPS is 100 and the mask is 127. So any handle
+		// that did not come from this pool - a stale one, one from another
+		// pool, a zero - indexed mHandles up to twenty-seven ints past its end
+		// and compared the garbage it found.
+		//
+		// is_used is the right place for the guard because every other
+		// accessor asserts it first. A handle whose index field is outside the
+		// pool is not this pool's handle, which is exactly what false means
+		// here.
+		const int index = i & mMASK_HANDLE_TO_INDEX;
+		if (index >= CAPACITY)
 		{
-			return pool_root<T>::is_used_index(i&mMASK_HANDLE_TO_INDEX);
+			return false;
+		}
+		if (mHandles[index]==i)
+		{
+			return pool_root<T>::is_used_index(index);
 		}
 		return false;
 	}
@@ -220,6 +241,9 @@ public:
 	int			handle_to_index(int handle) const
 	{
 		assert(is_used(handle));
+		// Same mask, same reason as is_used: the index it yields has to be
+		// inside the pool before anybody indexes with it.
+		assert((handle&mMASK_HANDLE_TO_INDEX) < CAPACITY);
 		return (handle&mMASK_HANDLE_TO_INDEX);
 	}
 

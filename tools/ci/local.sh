@@ -1069,6 +1069,23 @@ stage_tests_cxx() {
         "$ROOT/tests/hstring_handle_test.cpp" || return 1
     "$out/hstring_handle_test" || return 1
 
+    # RATL-03: handle_pool's index mask is CAPACITY-1 rounded UP to a power of
+    # two, and the table it indexes has CAPACITY entries. The two agree only
+    # when CAPACITY is a power of two, and neither live pool is - 20 open files
+    # against a mask of 31, 100 troopers against a mask of 127. Any handle from
+    # outside the pool read past the end of the table.
+    #
+    # The sanitiser IS the assertion here: against the header as it was this
+    # prints
+    #   handle_pool_vs.h:157: runtime error: index 100 out of bounds for
+    #   type 'int [100]'
+    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
+        -Wno-unused-parameter -Wno-reorder \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/handle_pool_bounds_test" \
+        "$ROOT/tests/handle_pool_bounds_test.cpp" || return 1
+    "$out/handle_pool_bounds_test" || return 1
+
     # The sun's shadow volume: a basis, an orthographic projection and a fit to
     # eight points. Five claims about a matrix, none of which needs a renderer,
     # a window or a map - the same argument tr_sky_projection.h is here for.
