@@ -349,6 +349,23 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/cg_playerstate.cpp"
 	)
 
+# The same destination again, for three headers of the game library. They were
+# BYTE-identical in the two trees - not "identical apart from an include line",
+# byte-identical, cmp says so - and there is nothing in them to decide. They are
+# listed here for the same reason the sources are: so the two games cannot drift
+# apart in what they believe is shared.
+#
+# The include spellings had to change, and that is the whole mechanism. Each was
+# reached as an unqualified "bset.h" from a file sitting beside it, which finds
+# the copy in its own tree and can find nothing else. Qualified as "game/bset.h"
+# it misses ${JODir}/game (the copy is gone) and lands on ${GameSharedDir}. Six
+# include lines, three in each game.
+set(GameSharedGameHeaders
+	"${GameSharedDir}/game/bset.h"
+	"${GameSharedDir}/game/dmstates.h"
+	"${GameSharedDir}/game/events.h"
+	)
+
 # The same destination, for the script interpreter. The header comes first and
 # alone on purpose: it is the declaration both games have to agree on before
 # either can be moved onto it, and moving a header that nothing new includes

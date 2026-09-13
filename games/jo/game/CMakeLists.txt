@@ -144,10 +144,7 @@ set(JOGameGameFiles
 	"${JODir}/game/b_public.h"
 	"${JODir}/game/bg_local.h"
 	"${JODir}/game/bg_public.h"
-	"${JODir}/game/bset.h"
 	"${JODir}/game/bstate.h"
-	"${JODir}/game/dmstates.h"
-	"${JODir}/game/events.h"
 	"${JODir}/game/fields.h"
 	"${JODir}/game/g_functions.h"
 	"${JODir}/game/g_headers.h"
@@ -210,7 +207,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
-set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders})
 
 set(JOGameUIFiles
 	)

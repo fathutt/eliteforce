@@ -65,7 +65,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 // Also, that file had no include guard.
 #include "api/cg_public.h"
-#include "bset.h"
+#include "game/bset.h"
 
 #define	FOFS(x) offsetof(gentity_t, x)
 

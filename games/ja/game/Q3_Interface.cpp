@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "Q3_Interface.h"
 #include "anims.h"
 #include "b_local.h"
-#include "events.h"
+#include "game/events.h"
 #include "g_nav.h"
 #include "../cgame/cg_camera.h"
 #include "icarus/sequencer.h"	// CSequencer::SEQ_OK, for the test in RunScript

@@ -172,11 +172,8 @@ set(JAGameGameFiles
 	"${JADir}/game/b_public.h"
 	"${JADir}/game/bg_local.h"
 	"${JADir}/game/bg_public.h"
-	"${JADir}/game/bset.h"
 	"${JADir}/game/bstate.h"
 	"${JADir}/game/common_headers.h"
-	"${JADir}/game/dmstates.h"
-	"${JADir}/game/events.h"
 	"${JADir}/game/fields.h"
 	"${JADir}/game/g_functions.h"
 	"${JADir}/game/g_items.h"
@@ -244,7 +241,7 @@ set(JAGameCGameFiles
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
-set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders})
 
 set(JAGameUIFiles
 	)

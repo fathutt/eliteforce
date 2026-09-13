@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	GAME_INCLUDE
 #include "g_shared.h"
 #include "anims.h"
-#include "dmstates.h"
+#include "game/dmstates.h"
 
 //==================================================================
 
