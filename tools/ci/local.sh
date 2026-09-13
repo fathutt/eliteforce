@@ -548,6 +548,49 @@ configure() {
         fi
     fi
 
+    # HOW OLD IS THIS TREE - three dates in the log header, and nothing else.
+    #
+    # The rig has been building into /root/jkx-build since 4 September, which is
+    # the point of it: an incremental tree is why a lane is a minute and not
+    # twenty. But when gate c35 died with "'CBlockStream' was not declared", the
+    # first suspect was a stale object file, and the only way to rule it out was
+    # to delete 102 MB and build it all again. It was not the cause - BEN-86
+    # was - and the gate paid for a full cycle to find that out.
+    #
+    # BEN-85 asked for "the number of objects older than HEAD", and that ruler
+    # was tried and thrown away rather than shipped: on a healthy tree it reads
+    # 490 of 490. HEAD is made AFTER the build that proves it, so every object
+    # predates the commit it belongs to, and a number that says the same thing
+    # about a healthy tree and a rotten one is not a measurement. Objects older
+    # than the newest source file is no better - 341 of 490, because ninja
+    # rebuilds what depends on a file and not the rest, which is its whole job.
+    #
+    # What does separate them is the SPREAD. A tree whose oldest object is from
+    # this morning cannot be holding anything from last week; one whose oldest
+    # object is nine days old is exactly the tree c35 was afraid of. Three
+    # dates, no verdict.
+    #
+    # DELIBERATELY NOT A RULE THAT DELETES. Wiping before every gate would
+    # double the gate to insure against a case that has come up once in a month
+    # and was a false alarm when it did. This prints; the reader decides.
+    if [ -f "$dir/CMakeCache.txt" ]; then
+        local cache_when objects_all oldest newest
+        cache_when=$( date -u -r "$dir/CMakeCache.txt" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "unknown" )
+        objects_all=$( find "$dir" -name '*.o' 2>/dev/null | wc -l )
+
+        if [ "$objects_all" -gt 0 ]; then
+            oldest=$( find "$dir" -name '*.o' -printf '%T@\n' 2>/dev/null | sort -n | head -1 | cut -d. -f1 )
+            newest=$( find "$dir" -name '*.o' -printf '%T@\n' 2>/dev/null | sort -n | tail -1 | cut -d. -f1 )
+            oldest=$( date -u -d "@$oldest" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "unknown" )
+            newest=$( date -u -d "@$newest" '+%Y-%m-%d %H:%M' 2>/dev/null || echo "unknown" )
+            echo "  build tree: configured $cache_when UTC, $objects_all object(s), oldest $oldest, newest $newest"
+        else
+            echo "  build tree: configured $cache_when UTC, no objects yet"
+        fi
+    else
+        echo "  build tree: none yet, this one is cold"
+    fi
+
     # ONE CONFIGURE AT A TIME, AND THE REASON IS A DIRECTORY THEY ALL SHARE.
     #
     # The build trees are separate; the dependency tree is not. FetchContent
