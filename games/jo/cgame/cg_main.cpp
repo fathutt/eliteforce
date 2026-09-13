@@ -1333,7 +1333,7 @@ This function may execute for a couple of minutes with a slow disk.
 static void CG_RegisterGraphics( void ) {
 	int			i;
 	char		items[MAX_ITEMS+1];
-	static char		*sb_nums[11] = {
+	static const char		*sb_nums[11] = {
 		"gfx/2d/numbers/zero",
 		"gfx/2d/numbers/one",
 		"gfx/2d/numbers/two",
@@ -1347,7 +1347,7 @@ static void CG_RegisterGraphics( void ) {
 		"gfx/2d/numbers/minus",
 	};
 
-	static char		*sb_t_nums[11] = {
+	static const char		*sb_t_nums[11] = {
 		"gfx/2d/numbers/t_zero",
 		"gfx/2d/numbers/t_one",
 		"gfx/2d/numbers/t_two",
@@ -1361,7 +1361,7 @@ static void CG_RegisterGraphics( void ) {
 		"gfx/2d/numbers/t_minus",
 	};
 
-	static char		*sb_c_nums[11] = {
+	static const char		*sb_c_nums[11] = {
 		"gfx/2d/numbers/c_zero",
 		"gfx/2d/numbers/c_one",
 		"gfx/2d/numbers/c_two",
@@ -3147,7 +3147,7 @@ int showPowers[MAX_SHOWPOWERS] =
 	FP_GRIP,
 	FP_LIGHTNING
 };
-char *showPowersName[MAX_SHOWPOWERS] =
+const char *showPowersName[MAX_SHOWPOWERS] =
 {
 	"HEAL2",
 	"SPEED2",

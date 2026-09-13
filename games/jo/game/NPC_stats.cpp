@@ -33,7 +33,7 @@ extern qboolean NPCsPrecached;
 extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 
-char	*TeamNames[TEAM_NUM_TEAMS] =
+const char	*TeamNames[TEAM_NUM_TEAMS] =
 {
 	"",
 	"player",
@@ -50,7 +50,7 @@ char	*TeamNames[TEAM_NUM_TEAMS] =
 // pointers and TranslateClassName walked into Q_stricmp( NULL, name ). The size
 // is dropped so the initialiser decides it, and the assertion below turns the
 // comment into something the compiler checks.
-char	*ClassNames[] =
+const char	*ClassNames[] =
 {
 	"",				// class none
 	"atst",
