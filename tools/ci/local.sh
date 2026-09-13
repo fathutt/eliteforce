@@ -1101,6 +1101,24 @@ stage_tests_cxx() {
         "$ROOT/tests/grid_bounds_test.cpp" || return 1
     "$out/grid_bounds_test" || return 1
 
+    # RATL-10: one pool slot lost for good per duplicate insert. alloc_key
+    # takes a slot, insert_internal returns on an exact match without linking
+    # it, and only clear() could ever reclaim it.
+    #
+    # -DNDEBUG ON PURPOSE, and it is not a way around a check. 13d1c40 made the
+    # duplicate-key assert live, so a Debug build now stops before this path is
+    # reached - the assert is the development signal and the leak is what the
+    # shipped build does. This measures the shipped build.
+    #
+    # SEEN RED against the header as it was: size grows from 2 to 7 across five
+    # duplicate inserts of one key while the walk still sees 2.
+    c++ -O1 -g -std=c++20 -DNDEBUG -Wall -Wextra -Werror \
+        -Wno-unused-parameter -Wno-reorder \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/map_duplicate_slot_test" \
+        "$ROOT/tests/map_duplicate_slot_test.cpp" || return 1
+    "$out/map_duplicate_slot_test" || return 1
+
     # The sun's shadow volume: a basis, an orthographic projection and a fit to
     # eight points. Five claims about a matrix, none of which needs a renderer,
     # a window or a map - the same argument tr_sky_projection.h is here for.

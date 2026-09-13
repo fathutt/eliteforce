@@ -280,6 +280,24 @@ private:
 		//-------------
 		else
 		{
+			// THE SLOT GOES BACK. alloc_key took one from the pool before this
+			// walk started, and this branch links it to nothing - so it used to
+			// be marked used, absent from the tree, counted by size(), and
+			// reclaimable by nothing short of clear(). One leaked slot per
+			// duplicate insert, for the life of the container.
+			//
+			// Returning it here is safe by construction: insert_internal does
+			// not return a LINK, it returns the excess red child that the
+			// caller may have to rebalance, and NULL_NODE means there is none.
+			// No edge of the tree is created or destroyed on this path, so
+			// freeing the orphan cannot disturb one.
+			//
+			// mLastAdd is left pointing at the freed slot deliberately:
+			// index_of_alloced_key() asserts on its range and not on its
+			// liveness, and every caller that uses it does so after an insert
+			// that linked. A duplicate insert has nothing to hand back.
+			mPool.free_index(mLastAdd);
+
 			// the node of interest is at
 			return tree_node::NULL_NODE;
 		}
