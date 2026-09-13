@@ -25,7 +25,21 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __TASK_MANAGER__
 #define __TASK_MANAGER__
 
-#include "sequencer.h"
+// NOT #include "sequencer.h", AND THAT IS THE WHOLE POINT.
+//
+// sequencer.h includes this file and this file included sequencer.h, so
+// which of the two is entered first decided whether CSequencer was declared
+// by the time the declarations below needed it. Enter through taskmanager.h
+// and sequencer.h finishes first and all is well; enter through sequencer.h
+// and its include guard is already set when it reaches this file, so
+// CSequencer is a name nobody has said yet. It built only because nothing
+// happened to enter from that side - and the first attempt at sharing
+// BlockStream changed the include order enough to enter from that side.
+//
+// A pointer and a parameter need a name, not a definition. Academy has
+// always done it this way (its taskmanager.h forward-declares and does not
+// include), which is one more reason to.
+class CSequencer;
 #include "qcommon/q_shared.h"
 
 #define MAX_TASK_NAME	64
