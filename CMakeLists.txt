@@ -327,7 +327,7 @@ set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
 
 # ARC-03: the gamecode both games compile, out of games/shared rather than twice.
 #
-# These nine files were byte-identical in the two trees apart from one include
+# The first of these were byte-identical in the two trees apart from one include
 # line, so there was nothing to decide and nothing to lose - which is exactly why
 # they go first: they prove the mechanics of sharing before the mechanics meet a
 # file where the two versions actually disagree. The list is in the root
@@ -338,6 +338,7 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"
 	"${GameSharedDir}/cgame/FX_BryarPistol.cpp"
 	"${GameSharedDir}/cgame/FX_DEMP2.cpp"
+	"${GameSharedDir}/cgame/FX_Emplaced.cpp"
 	"${GameSharedDir}/cgame/FX_Flechette.cpp"
 	"${GameSharedDir}/cgame/FX_HeavyRepeater.cpp"
 	"${GameSharedDir}/cgame/FX_RocketLauncher.cpp"

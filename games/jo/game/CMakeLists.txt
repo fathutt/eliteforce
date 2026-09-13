@@ -173,7 +173,6 @@ set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 set(JOGameCGameFiles
 	"${JODir}/cgame/FX_Blaster.cpp"
 	"${JODir}/cgame/FX_Disruptor.cpp"
-	"${JODir}/cgame/FX_Emplaced.cpp"
 	"${JODir}/cgame/FxPrimitives.cpp"
 	"${JODir}/cgame/FxPrimitives.h"
 	"${JODir}/cgame/FxScheduler.cpp"

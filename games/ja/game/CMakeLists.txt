@@ -224,7 +224,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/FX_Blaster.cpp"
 	"${JADir}/cgame/FX_Concussion.cpp"
 	"${JADir}/cgame/FX_Disruptor.cpp"
-	"${JADir}/cgame/FX_Emplaced.cpp"
 	"${JADir}/cgame/FX_NoghriShot.cpp"
 	"${JADir}/cgame/FX_TuskenShot.cpp"
 	"${JADir}/cgame/FxPrimitives.cpp"

@@ -1136,7 +1136,8 @@ void FX_FlechetteWeaponHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoi
 void FX_RocketHitWall( vec3_t origin, vec3_t normal );
 void FX_RocketHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoid );
 
-void FX_EmplacedHitWall( vec3_t origin, vec3_t normal );
+void FX_EmplacedHitWall( vec3_t origin, vec3_t normal, qboolean eweb );
+void FX_EmplacedHitPlayer( vec3_t origin, vec3_t normal, qboolean eweb );
 void FX_EmplacedProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
 
 void FX_ATSTMainHitWall( vec3_t origin, vec3_t normal );
