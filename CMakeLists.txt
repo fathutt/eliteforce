@@ -372,6 +372,7 @@ set(GameSharedCGameFiles
 # like it had diverged when it had not.
 set(GameSharedGameFiles
 	"${GameSharedDir}/game/NPC_misc.cpp"
+	"${GameSharedDir}/game/g_inventory.cpp"
 	"${GameSharedDir}/game/g_objectives.cpp"
 	)
 
@@ -380,6 +381,7 @@ set(GameSharedGameHeaders
 	"${GameSharedDir}/game/bset.h"
 	"${GameSharedDir}/game/dmstates.h"
 	"${GameSharedDir}/game/events.h"
+	"${GameSharedDir}/game/g_roff.h"
 	"${GameSharedDir}/game/say.h"
 	)
 

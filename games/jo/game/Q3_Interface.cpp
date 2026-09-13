@@ -40,7 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_nav.h"
 #include "../cgame/cg_camera.h"
 #include "../game/objectives.h"
-#include "g_roff.h"
+#include "game/g_roff.h"
 #include "../cgame/cg_local.h"
 #include "g_icarus.h"
 #include "wp_saber.h"

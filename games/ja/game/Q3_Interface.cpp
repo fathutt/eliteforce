@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_camera.h"
 #include "icarus/sequencer.h"	// CSequencer::SEQ_OK, for the test in RunScript
 #include "../game/objectives.h"
-#include "g_roff.h"
+#include "game/g_roff.h"
 #include "../cgame/cg_local.h"
 #include "wp_saber.h"
 #include "g_vehicles.h"

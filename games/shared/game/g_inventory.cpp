@@ -20,11 +20,26 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-// g_inventory.cpp
+//g_inventory.cpp
 
-#include "g_headers.h"
-
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Two lines separated the versions. One was Outcast's precompiled-header
+// include, g_headers.h, which Academy has no equivalent of. The other was how
+// the security-key message is bounded, and there OUTCAST had the better
+// spelling, so this file is not simply Academy's text:
+//
+//   Outcast   Q_strncpyz( ..., sizeof( ...security_key_message[i] ) )
+//   Academy   Q_strncpyz( ..., MAX_SECURITY_KEY_MESSSAGE )
+//
+// The two are the same number - the array is declared
+// security_key_message[MAX_SECURITY_KEYS][MAX_SECURITY_KEY_MESSSAGE] in
+// code/qcommon/q_shared.h, which both games share, so this is not a judgement
+// call about which is safer today. It is about which stays right if that
+// declaration changes: sizeof follows the array, the constant has to be
+// remembered. Outcast's line is kept.
+#include "game/g_local.h"
 
 /*
 ================
