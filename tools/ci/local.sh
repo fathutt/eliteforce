@@ -313,6 +313,33 @@ elif [ "${#STAGES[@]}" -eq 1 ] && [ "${STAGES[0]}" = "full" ]; then
     STAGES=( "${LANE_STAGES[@]}" "${BUILD_STAGES[@]}" )
 fi
 
+# THE BENCH IS SHARED, AND ONLY A RUN THAT USES IT TAKES THE LOCK.
+#
+# Two projects build and run on this machine. xvfb_own.sh already keeps two
+# runs off one display; this keeps two runs off one MACHINE, which is a
+# different failure - they do not collide on the screen, they collide on the
+# processor, and what comes out is not an error but lanes whose timings and
+# frames disagree with the reference. See tools/ci/bench_lock.sh and
+# claude/DF-Shared-Bench-Lock.md.
+#
+# A compile does not take it. "local.sh debug" is a build, it finishes in
+# seconds, and making it queue behind somebody's sweep would be a rule that
+# costs more than the thing it prevents. The lock is taken when the selected
+# stages include one that starts an engine.
+_bench_note=""
+for stage in "${STAGES[@]}"; do
+    case "$stage" in
+        smoke*|badbsp|noassets|fog|move|prepass|internalpak|internalimages)
+            _bench_note="${#STAGES[@]} stage(s), first $stage"
+            break
+            ;;
+    esac
+done
+if [ -n "$_bench_note" ]; then
+    . "$ROOT/tools/ci/bench_lock.sh"
+    df3_bench_lock "$_bench_note" || exit 2
+fi
+
 if [ -n "$SHARD_COUNT" ]; then
     SHARD_STAGES=()
     n=0
