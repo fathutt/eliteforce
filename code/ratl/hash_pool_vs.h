@@ -194,7 +194,25 @@ public:
 			mHandles[handle] = mDataAlloc;				// Mark Memory In Hash Tbl
 			mDataAlloc += datasize;						// Adjust Next Alloc Location
 		}
-		return handle;									// Return The Hash Tbl handleess
+		// PLUS ONE, AND IT IS THE WHOLE FIX FOR RATL-01.
+		//
+		// This used to hand back the SLOT INDEX, and hash() ends with
+		// "h &= SIZE_HANDLES - 1", so slot zero is a perfectly ordinary answer
+		// for a perfectly ordinary string. Its one caller, hstring, spells
+		// zero "no string": c_str() returns "" for it, operator! is true for
+		// it, and operator== compares handles alone, so every string that
+		// landed in slot zero was silently empty AND equal to every other one.
+		// Measured by exhaustion over the real parameters - MAX_HASH 16384,
+		// this hash, length strlen+1 - it is about one string in 16384, and
+		// the short examples are ordinary-looking: "h9p", "i7q", "csaa",
+		// "bsd_", "aw_a". A model name, an NPC_type or an animation name.
+		//
+		// Two zeroes were being confused and only one of them was reserved.
+		// The DATA offset zero is reserved properly - clear() writes mData[0]
+		// and starts allocating at 1 - and the SLOT zero was not. Biasing here
+		// rather than in hstring puts the invariant where the word "handle"
+		// is: a handle of zero is no handle, in this class, for every caller.
+		return handle + 1;								// Return The Hash Tbl handleess
 	}
 
 	////////////////////////////////////////////////////////////////////////////////////
@@ -202,9 +220,11 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	const void*	operator[](int handle) const
 	{
-		assert(handle>=0 && handle<SIZE_HANDLES);
+		// One-based, to match get_handle. Zero is not a handle and never
+		// reaches here: it is the value a caller uses for "nothing".
+		assert(handle>=1 && handle<=SIZE_HANDLES);
 
-		return &(mData[mHandles[handle]]);
+		return &(mData[mHandles[handle - 1]]);
 	}
 
 

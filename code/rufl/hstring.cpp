@@ -181,7 +181,10 @@ void		hstring::init(const char *str)
 		mHandle = Pool().get_handle(str, strlen(str)+1);		// +1 for null character
 	}
 	#ifdef _DEBUG
-	mStr	= (char*)Pool()[mHandle];
+	// Guarded now that a handle is one-based: mHandle is zero exactly when
+	// there is no string, and the pool asserts on a zero handle rather than
+	// indexing slot zero as if it were one.
+	mStr	= mHandle ? (char*)Pool()[mHandle] : NULL;
 	#endif
 }
 

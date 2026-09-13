@@ -1052,6 +1052,23 @@ stage_tests_cxx() {
         "$ROOT/tests/ratl_containers_test.cpp" || return 1
     "$out/ratl_containers_test" || return 1
 
+    # RATL-01, and this one was a live defect rather than dead code: the string
+    # pool handed out the hash SLOT INDEX as a handle, zero included, while its
+    # only caller spells zero "no string". About one string in SIZE_HANDLES was
+    # therefore silently empty and equal to every other such string. The test
+    # searches the same three-letter space the defect was measured over, finds
+    # the string that lands in slot zero - "tkw" - and asserts its handle is
+    # not the value that means nothing.
+    #
+    # SEEN RED against the header as it was, by compiling this same file
+    # against git show HEAD:code/ratl/hash_pool_vs.h.
+    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
+        -Wno-unused-parameter -Wno-reorder \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/hstring_handle_test" \
+        "$ROOT/tests/hstring_handle_test.cpp" || return 1
+    "$out/hstring_handle_test" || return 1
+
     # The sun's shadow volume: a basis, an orthographic projection and a fit to
     # eight points. Five claims about a matrix, none of which needs a renderer,
     # a window or a map - the same argument tr_sky_projection.h is here for.
