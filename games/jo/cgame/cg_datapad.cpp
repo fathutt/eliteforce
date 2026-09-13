@@ -40,14 +40,20 @@ Foundation.
 // The guard is in the link now (-Wl,--no-undefined on the game modules), so
 // the next one of these fails here rather than in somebody's hands.
 //
-// Outcast spells them without the const and Academy with it, which is the sort
-// of difference between the two trees that only a linker ever notices.
-extern char *weaponDesc[13];
-extern char *inventoryDesc[15];
-extern char *forcepowerDesc[NUM_FORCE_POWERS];
-extern char *forcepowerLvl1Desc[NUM_FORCE_POWERS];
-extern char *forcepowerLvl2Desc[NUM_FORCE_POWERS];
-extern char *forcepowerLvl3Desc[NUM_FORCE_POWERS];
+// THEY ARE const IN BOTH GAMES NOW. Outcast spelled them without it, on both
+// sides - definition and declaration - so nothing was lying and nothing was
+// broken; the two trees simply disagreed. Academy's spelling wins because it
+// is the correct one: every one of these arrays is initialised from string
+// literals and not one of them is ever written through, so a non-const pointer
+// to a literal is a promise the code does not keep. It is also what C++11
+// stopped allowing, which matters here rather than in the abstract - ARC-19
+// takes this tree to C++20.
+extern const char *weaponDesc[13];
+extern const char *inventoryDesc[15];
+extern const char *forcepowerDesc[NUM_FORCE_POWERS];
+extern const char *forcepowerLvl1Desc[NUM_FORCE_POWERS];
+extern const char *forcepowerLvl2Desc[NUM_FORCE_POWERS];
+extern const char *forcepowerLvl3Desc[NUM_FORCE_POWERS];
 extern int	showDataPadPowers[MAX_DPSHOWPOWERS];
 extern const char *CG_ForcePowerIcon( int power );
 extern const char *CG_InventoryIcon( int slot );

@@ -2916,7 +2916,7 @@ void CG_DrawInventorySelect( void )
 
 int cgi_UI_GetItemText(char *menuFile,char *itemName, char *text);
 
-char *inventoryDesc[15] =
+const char *inventoryDesc[15] =
 {
 "NEURO_SAAV_DESC",
 "BACTA_DESC",
@@ -3541,7 +3541,7 @@ void CG_DPPrevForcePower_f( void )
 	cg.DataPadforcepowerSelect = original;
 }
 
-char *forcepowerDesc[NUM_FORCE_POWERS] =
+const char *forcepowerDesc[NUM_FORCE_POWERS] =
 {
 "FORCE_HEAL_DESC",
 "FORCE_JUMP_DESC",
@@ -3556,7 +3556,7 @@ char *forcepowerDesc[NUM_FORCE_POWERS] =
 "FORCE_SABER_OFFENSE_DESC",
 };
 
-char *forcepowerLvl1Desc[NUM_FORCE_POWERS] =
+const char *forcepowerLvl1Desc[NUM_FORCE_POWERS] =
 {
 "FORCE_HEAL_LVL1_DESC",
 "FORCE_JUMP_LVL1_DESC",
@@ -3571,7 +3571,7 @@ char *forcepowerLvl1Desc[NUM_FORCE_POWERS] =
 "FORCE_SABER_OFFENSE_LVL1_DESC",
 };
 
-char *forcepowerLvl2Desc[NUM_FORCE_POWERS] =
+const char *forcepowerLvl2Desc[NUM_FORCE_POWERS] =
 {
 "FORCE_HEAL_LVL2_DESC",
 "FORCE_JUMP_LVL2_DESC",
@@ -3586,7 +3586,7 @@ char *forcepowerLvl2Desc[NUM_FORCE_POWERS] =
 "FORCE_SABER_OFFENSE_LVL2_DESC",
 };
 
-char *forcepowerLvl3Desc[NUM_FORCE_POWERS] =
+const char *forcepowerLvl3Desc[NUM_FORCE_POWERS] =
 {
 "FORCE_HEAL_LVL3_DESC",
 "FORCE_JUMP_LVL3_DESC",

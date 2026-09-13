@@ -1413,7 +1413,7 @@ void CG_DrawIconBackground(void)
 
 int cgi_UI_GetItemText(char *menuFile,char *itemName, char *text);
 
-char *weaponDesc[13] =
+const char *weaponDesc[13] =
 {
 "SABER_DESC",
 "BLASTER_PISTOL_DESC",
