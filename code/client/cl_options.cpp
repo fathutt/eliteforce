@@ -75,7 +75,7 @@ static const uiOption_t ui_options[] = {
 		"Effects",		qfalse },
 	{ "r_ext_multisample",	"msaa",				"0 2 4 8",		"off 2x 4x 8x",
 		"Display",		qfalse },
-	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on half third",
+	{ "r_swapInterval",		"vsync",			"0 1 2 3",		"off on adaptive mailbox",
 		"Display",		qfalse },
 	{ "r_subdivisions",		"patch detail",		"1 2 4 8 16",	NULL,
 		"Display",		qtrue },

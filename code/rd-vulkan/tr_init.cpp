@@ -1451,7 +1451,7 @@ void R_Register( void )
 		{ &r_colorMipLevels, "r_colorMipLevels", "0", CVAR_NONE, "tints each generated mip level to show which one a surface is using" },
 		{ &r_detailTextures, "r_detailtextures", "1", CVAR_ARCHIVE_ND|CVAR_LATCH, "0 drops stages marked detail when a material finishes parsing" },
 		{ &r_texturebits, "r_texturebits", "0", CVAR_ARCHIVE_ND, "texture depth at upload: 16 or less packs to 16-bit, anything else is 32" },
-		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "overbright shift in bits, 0 to 2" },
+		{ &r_overBrightBits, "r_overBrightBits", "0", CVAR_ARCHIVE_ND|CVAR_LATCH, "overbright shift in bits; 0 is the only value this renderer can honour" },
 		// Two, which is what the maps were lit for.
 		//
 		// This scales the lightmap as it is read - R_ColorShiftLightingBytes

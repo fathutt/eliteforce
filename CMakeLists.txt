@@ -627,7 +627,7 @@ configure_file(shared/qcommon/q_version.h.in shared/qcommon/q_version.h @ONLY)
 #=============================================================================
 set(SharedCommonFiles
 	"${SharedDir}/qcommon/q_color.h"
-	"${SharedDir}/qcommon/q_color.c"
+	"${SharedDir}/qcommon/q_color.cpp"
 	"${SharedDir}/qcommon/q_math.h"
 	"${SharedDir}/qcommon/q_math.cpp"
 	"${SharedDir}/qcommon/q_string.h"
