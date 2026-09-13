@@ -354,7 +354,23 @@ void RE_AddRefEntityToScene( const refEntity_t *ent ) {
 		// failed to load - two different bugs that produced one message.
 		//
 		// Rate-limited to once a second, because this is per entity per frame.
-		if (!ghoul2[0].mModel)
+		//
+		// AND THE SIZE IS CHECKED, because "ent->ghoul2" is a POINTER TO the
+		// vector and says nothing about what is in it. A CGhoul2Info_v holds an
+		// int handle, mItem, and zero means no array was ever allocated; the
+		// pointer to such a vector is perfectly good. So an entity carrying an
+		// EMPTY instance walked straight into ghoul2[0].
+		//
+		// That is the exact case this message was written to describe - an
+		// instance that was never given a model at all - so the code reporting
+		// the empty case was the code that could not survive it. In a debug
+		// build it is "Assertion `mItem' failed" and an abort; in a release one
+		// the assert is gone and Array() dereferences a handle the array does
+		// not own.
+		//
+		// size() already answers correctly for an unallocated vector - it tests
+		// IsValid() and returns 0 - so the guard costs one comparison. FIX-40.
+		if (ghoul2.size() > 0 && !ghoul2[0].mModel)
 		{
 			static int lastComplaint = -10000;
 
