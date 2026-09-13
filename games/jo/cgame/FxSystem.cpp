@@ -34,8 +34,6 @@ extern void CG_ExplosionEffects( vec3_t origin, float intensity, int radius, int
 void SFxHelper::Init()
 {
 	mTime = 0;
-	mOldTime = 0;
-	mTimeFrozen = false;
 }
 
 //------------------------------------------------------

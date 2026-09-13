@@ -41,10 +41,8 @@ extern void	CG_CalcEntityLerpPositions( centity_t * );
 struct SFxHelper
 {
 	int		mTime;
-	int		mOldTime;
 	int		mFrameTime;
 	float	mFloatFrameTime;
-	bool	mTimeFrozen;
 
 	void	Init();
 	void	AdjustTime( int time );
