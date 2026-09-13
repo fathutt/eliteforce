@@ -31,6 +31,12 @@ static void Q_strncpyz( char *d, const char *s, int n )
 
 #include "../code/ratl/handle_pool_vs.h"
 
+// HandleSaltValue is declared extern in ratl_common.h and defined in
+// code/ratl/ratl.cpp, which drags in the whole engine. The test supplies its
+// own, the same way it supplies the two string functions above, and starts it
+// where ratl.cpp does.
+namespace ratl { int HandleSaltValue = 1027; }
+
 static int failures = 0;
 
 static void check( bool ok, const char *what )
@@ -68,6 +74,19 @@ int main( void )
 	const int foreign = other.alloc();
 	other[foreign] = 9;
 	(void)pool.is_used( foreign );		// must not read out of bounds
+
+	// AND FROM A POOL OF THE SAME SIZE, which is the harder case and the
+	// second half of RATL-03. The salt is what separates them, and it used to
+	// exist only under _DEBUG - so in the build people run, two pools of one
+	// capacity handed out byte-identical handles and each took the other's for
+	// its own.
+	ratl::handle_pool_vs<int, 100> twin;
+	const int twinHandle = twin.alloc();
+	twin[twinHandle] = 11;
+	check( twin.is_used( twinHandle ), "the twin pool knows its own handle" );
+	check( !pool.is_used( twinHandle ),
+		"and a handle from a pool of the SAME size is not ours" );
+	check( !twin.is_used( h ), "nor is ours theirs" );
 
 	// And the degenerate ones.
 	(void)pool.is_used( 0 );

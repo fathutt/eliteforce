@@ -55,8 +55,9 @@ void (*ratl::ratl_base::OutputPrint)(const char*) = 0;
 namespace ratl
 {
 
+	int HandleSaltValue=1027; //global uniqueness of handles, in every build
+
 #ifdef _DEBUG
-	int HandleSaltValue=1027; //this is used in debug for global uniqueness of handles
 	int FoolTheOptimizer=5;		//this is used to make sure certain things aren't optimized out
 #endif
 

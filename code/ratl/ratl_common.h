@@ -111,8 +111,18 @@ namespace ratl
 
 
 
+// THE SALT IS NOT A DEBUG FEATURE, AND CALLING IT ONE WAS THE BUG.
+//
+// It is what makes a handle identify the pool it came from. Under _DEBUG only,
+// a Release build gave two pools of the same capacity byte-identical handles,
+// so a handle from one passed is_used() on the other and indexed it - the
+// second half of RATL-03. A handle that silently means something else in the
+// build people run is not a handle.
+//
+// FoolTheOptimizer stays where it was: it really is a debugging device.
+extern int HandleSaltValue; //global uniqueness of handles, in every build
+
 #ifdef _DEBUG
-extern int HandleSaltValue; //this is used in debug for global uniqueness of handles
 extern int FoolTheOptimizer; //this is used to make sure certain things aren't optimized out
 #endif
 

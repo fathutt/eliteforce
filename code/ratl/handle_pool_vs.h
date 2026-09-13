@@ -109,15 +109,24 @@ public:
 			mMASK_HANDLE_TO_INDEX |= 1;
 			mMASK_NUM_BITS++;
 		}
+		// ONE PATH, NOT TWO. Release used to write a constant 1 where Debug
+		// wrote a running salt, so two pools of the same capacity handed out
+		// byte-identical handles and each accepted the other's as its own.
+		//
+		// The salt is bounded so it can never reach the sign bit: it lives in
+		// the bits above the index, and IncHandle's rollover test - "if
+		// (mHandles[index]<0)" - is what would otherwise be tripped by an
+		// initial value that was already negative. It is never zero, because a
+		// zero salt is the same thing as no salt.
+		const int	saltBits = 31 - mMASK_NUM_BITS;
+		const int	saltMax  = (saltBits >= 1 && saltBits < 31) ? ((1<<saltBits) - 1) : 1;
+
 		for (int i=0; i<CAPACITY; i++)
 		{
-#ifdef _DEBUG
+			const int	salt = 1 + (HandleSaltValue++ % saltMax);
+
 			mHandles[i] = i;			// Reset The ID Counter
-			mHandles[i] |= ((++HandleSaltValue)<<mMASK_NUM_BITS);
-#else
-			mHandles[i] = i;			// Reset The ID Counter
-			mHandles[i] |= (1<<mMASK_NUM_BITS);
-#endif
+			mHandles[i] |= (salt<<mMASK_NUM_BITS);
 		}
 	}
 
