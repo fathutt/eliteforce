@@ -263,7 +263,6 @@ CSequence *CIcarus::GetSequence( void )
 
 	//Assign the GUID
 	sequence->SetID( m_GUID++ );
-	sequence->SetOwner( this );
 
 	STL_INSERT( m_sequences, sequence );
 

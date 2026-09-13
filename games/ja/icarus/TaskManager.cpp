@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "IcarusImplementation.h"
 
 #include "icarus/blockstream.h"
-#include "sequence.h"
+#include "icarus/sequence.h"
 #include "taskmanager.h"
 #include "sequencer.h"
 

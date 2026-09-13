@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "IcarusImplementation.h"
 
 #include "icarus/blockstream.h"
-#include "sequence.h"
+#include "icarus/sequence.h"
 
 #define STL_ITERATE( a, b )		for ( a = b.begin(); a != b.end(); ++a )
 #define STL_INSERT( a, b )		a.insert( a.end(), b );
@@ -350,34 +350,6 @@ void CSequence::SetReturn ( CSequence *sequence )
 	m_return = sequence;
 }
 
-/*
--------------------------
-GetChildByID
--------------------------
-*/
-
-CSequence *CSequence::GetChildByID( int id )
-{
-	if ( id < 0 )
-		return NULL;
-
-	//NOTENOTE: Done for safety reasons, I don't know what this template will return on underflow ( sigh... )
-/*	sequenceID_m::iterator mi = m_childrenMap.find( id );
-
-	if ( mi == m_childrenMap.end() )
-		return NULL;
-
-	return (*mi).second;*/
-
-	sequence_l::iterator iterSeq;
-	STL_ITERATE( iterSeq, m_children )
-	{
-		if ( (*iterSeq)->GetID() == id )
-			return (*iterSeq);
-	}
-
-	return NULL;
-}
 
 /*
 -------------------------

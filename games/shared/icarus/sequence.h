@@ -26,8 +26,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __SEQUENCE__
 
 #include "icarus/blockstream.h"
-#include "interface.h"
-#include "taskmanager.h"
+
+// NOT interface.h: it reaches g_shared.h, which is one game's own header,
+// and this file is about to belong to both. What it was wanted for is two
+// forward declarations and vec3_t, and blockstream.h already carries vec3_t.
+class CSequencer;
+class CTaskManager;
 
 class CIcarus;
 
@@ -82,7 +86,30 @@ public:
 	CSequence *GetChildByIndex( int iIndex );
 	bool HasChild( CSequence *sequence );
 
-	void SetOwner( CIcarus *owner )	{	m_owner = owner;	}
+
+
+	// ALLOCATED IN THE ZONE, NOT ON THE HEAP, and for Outcast that is a change.
+	//
+	// Academy has always overloaded these; Outcast's CSequence went through the
+	// global new and was therefore invisible to everything that counts the
+	// interpreter's memory. It shows: zone_stats on an Outcast map prints
+	// "ICARUS 0" while sequences plainly exist. The leak lane (SAV-14) watches
+	// that number, so what it was watching in this game was a number that could
+	// not move.
+	//
+	// Now both games allocate a sequence the same way and both can see it.
+	inline void *operator new( size_t size )
+	{	// Allocate the memory.
+		return IGameInterface::GetGame()->Malloc( size );
+	}
+
+	// Overloaded delete operator.
+	inline void operator delete( void *pRawData )
+	{	// Free the Memory.
+		IGameInterface::GetGame()->Free( pRawData );
+	}
+
+	int LoadCommand( CBlock *block );
 
 	int Save( void );
 	int Load( void );
@@ -111,7 +138,6 @@ protected:
 
 	int SaveCommand( CBlock *block );
 
-	CIcarus			*m_owner;
 
 	//Organization information
 	sequence_l				m_children;

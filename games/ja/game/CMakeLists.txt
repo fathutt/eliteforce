@@ -286,7 +286,6 @@ set(JAGameIcarusFiles
 	"${JADir}/icarus/Sequencer.cpp"
 	"${JADir}/icarus/TaskManager.cpp"
 	"${JADir}/icarus/IcarusImplementation.h"
-	"${JADir}/icarus/sequence.h"
 	"${JADir}/icarus/sequencer.h"
 	"${JADir}/icarus/StdAfx.h"
 	"${JADir}/icarus/taskmanager.h"

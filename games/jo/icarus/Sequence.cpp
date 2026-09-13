@@ -458,12 +458,12 @@ int CSequence::Load( void )
 	//Get the parent sequence
 	pIcarus->BufferRead( &id, sizeof( id ) );
 
-	m_parent = ( id != -1 ) ? m_owner->GetSequence( id ) : NULL;
+	m_parent = ( id != -1 ) ? pIcarus->GetSequence( id ) : NULL;
 
 	//Get the return sequence
 	pIcarus->BufferRead( &id, sizeof( id ) );
 
-	m_return = ( id != -1 ) ? m_owner->GetSequence( id ) : NULL;
+	m_return = ( id != -1 ) ? pIcarus->GetSequence( id ) : NULL;
 
 	//Get the number of children
 	int iNumChildren = 0;
@@ -476,7 +476,7 @@ int CSequence::Load( void )
 		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		//Get the desired sequence
-		if ( ( sequence = m_owner->GetSequence( id ) ) == NULL )
+		if ( ( sequence = pIcarus->GetSequence( id ) ) == NULL )
 			return false;
 
 		//Insert this into the list

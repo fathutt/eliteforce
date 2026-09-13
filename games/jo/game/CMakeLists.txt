@@ -250,7 +250,6 @@ set(JOGameIcarusFiles
 	"${JODir}/icarus/icarus.h"
 	"${JODir}/icarus/interface.h"
 	"${JODir}/icarus/interpreter.h"
-	"${JODir}/icarus/sequence.h"
 	"${JODir}/icarus/sequencer.h"
 	"${JODir}/icarus/taskmanager.h"
 	"${JODir}/icarus/IcarusImplementation.h"
