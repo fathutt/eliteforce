@@ -4210,6 +4210,44 @@ void FS_Startup( const char *gameName ) {
 	}
 #endif
 
+	// THE GAME'S OWN LAYER, ABOVE THE SHARED ONE - AST-24.
+	//
+	// One installation now holds the assets of BOTH games, merged: what the two
+	// have in common lives once, under base/. Most of it can, because most of
+	// Academy's art is Outcast's art unchanged.
+	//
+	// What cannot be shared is not a matter of taste, and the measurement says
+	// where the line is. models/players/_humanoid/_humanoid.gla - the skeleton
+	// every humanoid is animated by - is 72 bones in Outcast and 53 in Academy.
+	// A .glm refers to its bones by INDEX into that file, so a model built
+	// against one skeleton cannot be posed by the other, and the frame ranges
+	// in animation.cfg move with it. The same holds for the tables in
+	// ext_data: a weapon is addressed by its position in weapons.dat, which has
+	// 33 entries in one game and 39 in the other.
+	//
+	// And two directories are read WHOLE rather than by name - shaders/ by
+	// FS_ListFiles in the renderer, ext_data/ by FS_GetFileList in the game -
+	// so for those it is not enough that the colliding files be separated: the
+	// whole directory has to be, or each game parses the other's.
+	//
+	// Hence one more search path, "base_jo" or "base_ja", added AFTER base so
+	// that it wins - the list is built in reverse priority order, and the
+	// comment above the first block says so. It is added before the home path,
+	// which therefore still owns writes.
+	//
+	// This is a layer, not a fork: the aim is to keep shrinking it. Bringing
+	// the two skeletons to one is the work that would empty most of it.
+	{
+		const char *gameLayer = Com_IsOutcast() ? BASEGAME "_jo" : BASEGAME "_ja";
+
+		if ( fs_cdpath->string[0] ) {
+			FS_AddGameDirectory( fs_cdpath->string, gameLayer );
+		}
+		if ( fs_basepath->string[0] ) {
+			FS_AddGameDirectory( fs_basepath->string, gameLayer );
+		}
+	}
+
 	// fs_homepath is somewhat particular to *nix systems, only add if relevant
 	// NOTE: same filtering below for mods and basegame
 	// TODO Sys_PathCmp see previous comment for why
