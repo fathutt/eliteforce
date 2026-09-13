@@ -242,7 +242,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/FxScheduler.h"
 	"${JADir}/cgame/FxSystem.h"
 	"${JADir}/cgame/FxUtil.h"
-	"${JADir}/cgame/strip_objectives.h"
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})

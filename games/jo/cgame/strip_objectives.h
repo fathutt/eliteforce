@@ -23,6 +23,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __strip_objectives_h
 #define __strip_objectives_h
 
+// OUTCAST ONLY, AND MEASURED RATHER THAN ASSUMED. Academy carried a
+// byte-identical copy of this file and its CMakeLists listed it, but nothing
+// in games/ja included it and not one of the names below appeared anywhere in
+// that tree. That copy is gone.
+//
+// WHAT IS ACTUALLY LIVE HERE IS ONE LINE. PACKAGE_OBJECTIVES is used twice, in
+// cg_info.cpp and cg_datapad.cpp, as the high byte of a STRIPED string id. The
+// enum beneath it is used by NEITHER game - not a single one of its
+// sixty-two names is referenced in games/jo either.
+//
+// It stays anyway, and on purpose: the indices it names are the mapping
+// between a number the game passes to cgi_SP_GetStringText and the objective
+// that number means. That mapping lives nowhere else in the tree, so deleting
+// the enum would not remove dead code, it would remove the only written record
+// of what the data means. See ARC-05 - if it goes, it goes with the mapping
+// written down somewhere first.
+
 
 /********************************************************************************
 
