@@ -197,7 +197,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_info.cpp"
 	"${JODir}/cgame/cg_local.h"
 	"${JODir}/cgame/cg_main.cpp"
-	"${JODir}/cgame/cg_marks.cpp"
 	"${JODir}/cgame/cg_media.h"
 	"${JODir}/cgame/cg_players.cpp"
 	"${JODir}/cgame/cg_predict.cpp"

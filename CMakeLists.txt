@@ -342,6 +342,7 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FX_HeavyRepeater.cpp"
 	"${GameSharedDir}/cgame/FX_RocketLauncher.cpp"
 	"${GameSharedDir}/cgame/cg_loadout.cpp"
+	"${GameSharedDir}/cgame/cg_marks.cpp"
 	"${GameSharedDir}/cgame/cg_localents.cpp"
 	"${GameSharedDir}/cgame/cg_lights.cpp"
 	"${GameSharedDir}/cgame/cg_playerstate.cpp"

@@ -212,7 +212,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_headers.cpp"
 	"${JADir}/cgame/cg_info.cpp"
 	"${JADir}/cgame/cg_main.cpp"
-	"${JADir}/cgame/cg_marks.cpp"
 	"${JADir}/cgame/cg_players.cpp"
 	"${JADir}/cgame/cg_predict.cpp"
 	"${JADir}/cgame/cg_scoreboard.cpp"
