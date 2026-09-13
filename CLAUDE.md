@@ -78,6 +78,24 @@ minutes on twenty-four cores. The bridge was up the whole time. There is nothing
 to weigh up here - a bundle and one `wsl` call is less work than the waiting it
 replaces.
 
+**A LANE CANNOT FINISH IN THE SANDBOX AT ALL, and the reason is not two cores.**
+Measured three times on 13 September and then stopped, per the rule below. A
+`smokescript` run was started detached, twice, and both times the log stopped
+mid-lane with no exit line and no process left; a third attempt under `timeout`
+was cut at its limit.
+
+The distinguishing measurement is that a detached BUILD started the same day
+ran to completion and wrote its own `EXIT 0`, in 380 seconds. A build is
+processor-bound and finishes inside one active turn. A lane WAITS ON FRAMES IN
+REAL TIME and wants forty minutes of wall clock, and a cloud container has no
+wall clock between turns - it sleeps. So the question is never "is it
+detached", it is "how much REAL time does this need".
+
+The consequence, and it is narrower than it sounds: **the oracle for a C++
+change here is a clean build from an empty directory**, which fits. Everything
+that needs an engine actually running waits for the rig, where the same lane is
+forty seconds. See BEN-92.
+
 **Bounds are checked offline, against frames already on disk.** Eight bounds were
 proved to bite in one command with no engine run at all, after a day of proving
 them one lane at a time. If the question is "can this check fail", the answer is
