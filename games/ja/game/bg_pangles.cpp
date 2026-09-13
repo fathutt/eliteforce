@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define GAME_INCLUDE
 #include "qcommon/q_shared.h"
 #include "g_shared.h"
-#include "bg_local.h"
+#include "game/bg_local.h"
 #include "anims.h"
 #include "wp_saber.h"
 #include "g_vehicles.h"

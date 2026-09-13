@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/q_shared.h"
 #include "bg_public.h"
-#include "bg_local.h"
+#include "game/bg_local.h"
 #include "g_vehicles.h"
 
 extern qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf );

@@ -361,9 +361,11 @@ set(GameSharedCGameFiles
 # it misses ${JODir}/game (the copy is gone) and lands on ${GameSharedDir}. Six
 # include lines, three in each game.
 set(GameSharedGameHeaders
+	"${GameSharedDir}/game/bg_local.h"
 	"${GameSharedDir}/game/bset.h"
 	"${GameSharedDir}/game/dmstates.h"
 	"${GameSharedDir}/game/events.h"
+	"${GameSharedDir}/game/say.h"
 	)
 
 # The same destination, for the script interpreter. The header comes first and

@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/q_shared.h"
 #include "g_shared.h"
-#include "bg_local.h"
+#include "game/bg_local.h"
 #include "../cgame/cg_local.h"
 #include "anims.h"
 #include "Q3_Interface.h"

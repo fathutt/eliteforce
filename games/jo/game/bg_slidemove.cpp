@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/q_shared.h"
 #include "../cgame/cg_local.h"
 #include "bg_public.h"
-#include "bg_local.h"
+#include "game/bg_local.h"
 
 extern qboolean PM_ClientImpact( int otherEntityNum, qboolean damageSelf );
 /*

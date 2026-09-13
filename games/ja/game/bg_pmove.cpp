@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	GAME_INCLUDE
 #include "qcommon/q_shared.h"
 #include "g_shared.h"
-#include "bg_local.h"
+#include "game/bg_local.h"
 #include "g_local.h"
 #include "g_functions.h"
 #include "anims.h"
