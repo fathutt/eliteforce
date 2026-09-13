@@ -80,6 +80,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define STRING_H_INC
 #endif
 
+// intptr_t is used below, in value_semantics_node::node, and was never named
+// here: it arrived through whatever q_shared.h happened to pull in first. A
+// header that says what it uses can be compiled on its own, which is what
+// tests/ratl_containers_test.cpp needs in order to exist at all.
+#include <stdint.h>
+
 
 ////////////////////////////////////////////////////////////////////////////////////////
 // Forward Dec.

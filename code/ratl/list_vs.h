@@ -73,7 +73,10 @@ template <class T>
 class list_base : public ratl_base
 {
 public:
-	typedef typename T TStorageTraits;
+	// "typedef typename T" is not C++ - typename belongs before a DEPENDENT
+	// name, and T is the template parameter itself. MSVC used to accept it and
+	// nothing here ever compiled this file, so it survived.
+	typedef T TStorageTraits;
 	typedef typename T::TValue TTValue;
     ////////////////////////////////////////////////////////////////////////////////////
 	// Capacity Enum
@@ -453,11 +456,15 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	// Iterator Insert (BEFORE POINTED ELEMENT)
     ////////////////////////////////////////////////////////////////////////////////////
-	T&			insert(const iterator& it)
+	// TTValue&, not T&. T is the STORAGE TRAITS here - list_base<T> is
+	// parameterised by value_semantics_node, not by the user's type - so
+	// "T&" promised a reference to the traits class and the body returns
+	// mPool[...], which is the value. Four declarations, one meaning.
+	TTValue&			insert(const iterator& it)
 	{
 		int nNew= mPool.alloc();
 		insert_low(it,nNew);
-		return mPool[mNew];
+		return mPool[nNew];
 	}
 	////////////////////////////////////////////////////////////////////////////////////
 	// Iterator Insert Value(BEFORE POINTED ELEMENT)
@@ -480,12 +487,16 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	// Iterator Insert (AFTER POINTED ELEMENT) (ALSO - NOT CONSTANT, WILL CHANGE it)
     ////////////////////////////////////////////////////////////////////////////////////
-	T&			insert_after(iterator& it)
+	// TTValue&, not T&. T is the STORAGE TRAITS here - list_base<T> is
+	// parameterised by value_semantics_node, not by the user's type - so
+	// "T&" promised a reference to the traits class and the body returns
+	// mPool[...], which is the value. Four declarations, one meaning.
+	TTValue&			insert_after(iterator& it)
 	{
 		int nNew= mPool.alloc();
 		insert_low_after(it,nNew);
 		it = iterator(this, nNew);
-		return mPool[mNew];
+		return mPool[nNew];
 	}
 	////////////////////////////////////////////////////////////////////////////////////
 	// Iterator Insert Value(AFTER POINTED ELEMENT) (ALSO - NOT CONSTANT, WILL CHANGE it)
@@ -513,11 +524,15 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	// Front Insert (BEFORE POINTED ELEMENT)
     ////////////////////////////////////////////////////////////////////////////////////
-	T&			push_front()
+	// TTValue&, not T&. T is the STORAGE TRAITS here - list_base<T> is
+	// parameterised by value_semantics_node, not by the user's type - so
+	// "T&" promised a reference to the traits class and the body returns
+	// mPool[...], which is the value. Four declarations, one meaning.
+	TTValue&			push_front()
 	{
 		int nNew= mPool.alloc();
 		insert_low(begin(),nNew);
-		return mPool[mNew];
+		return mPool[nNew];
 	}
 	////////////////////////////////////////////////////////////////////////////////////
 	// Front Insert Value(BEFORE POINTED ELEMENT)
@@ -540,11 +555,15 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////
 	// Front Insert (BEFORE POINTED ELEMENT)
     ////////////////////////////////////////////////////////////////////////////////////
-	T&			push_back()
+	// TTValue&, not T&. T is the STORAGE TRAITS here - list_base<T> is
+	// parameterised by value_semantics_node, not by the user's type - so
+	// "T&" promised a reference to the traits class and the body returns
+	// mPool[...], which is the value. Four declarations, one meaning.
+	TTValue&			push_back()
 	{
 		int nNew= mPool.alloc();
 		insert_low(end(),nNew);
-		return mPool[mNew];
+		return mPool[nNew];
 	}
 	////////////////////////////////////////////////////////////////////////////////////
 	// Front Insert Value(BEFORE POINTED ELEMENT)

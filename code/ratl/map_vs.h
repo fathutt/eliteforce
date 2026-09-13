@@ -690,16 +690,26 @@ protected:
 	int			previous(int at) const
 	{
 		assert(at!=tree_node::NULL_NODE);
+		// kAt IS THE VALUE AND nAt IS THE NODE, and previous() had them the
+		// wrong way round in three places. next(), four lines above this one,
+		// is the same function mirrored and has them right: it asks nAt for a
+		// child and hands kAt to find_internal. This one asked the VALUE for a
+		// child - which for a set of int means asking an int for .left() - and
+		// handed the NODE to a search that takes a value.
+		//
+		// It never failed because it was never instantiated. A member of a
+		// class template is not compiled until somebody names it, and in
+		// twenty years nobody walked one of these trees backwards.
 		const TTValue&	kAt = mPool[at];
 		const tree_node&		nAt = T::node(mPool[at]);
-		if (kAt.left()!=tree_node::NULL_NODE)
+		if (nAt.left()!=tree_node::NULL_NODE)
 		{
-			return back(kAt.left());
+			return back(nAt.left());
 		}
 
 		int		child	= at;
 		int		parent	= tree_node::NULL_NODE;
-		find_internal(nAt, at, mRoot, parent);
+		find_internal(kAt, at, mRoot, parent);
 
 		while(parent!=tree_node::NULL_NODE && (child==T::node(mPool[parent]).left()))
 		{
@@ -864,9 +874,13 @@ public:
 	void insert(const TTValue &key)
 	{
 
-		assert(!IS_MULTI || find_index(key)==tree_node::NULL_NODE); //fixme handle duplicates more sensibly?
+		// this-> on both, and it is not decoration: find_index and alloc_key
+		// are members of the dependent base, so an unqualified call is looked
+		// up at definition time, finds nothing, and is an error the moment
+		// anybody instantiates insert(). Nobody had.
+		assert(!IS_MULTI || this->find_index(key)==tree_node::NULL_NODE); //fixme handle duplicates more sensibly?
 
-		alloc_key(key);
+		this->alloc_key(key);
 		tree_base<T, IS_MULTI>::insert_alloced_key();
 
 	}

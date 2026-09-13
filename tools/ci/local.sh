@@ -1026,6 +1026,32 @@ stage_tests_cxx() {
         "$ROOT/tests/sky_projection_test.cpp" || return 1
     "$out/sky_projection_test" || return 1
 
+    # RATL'S NEVER-INSTANTIATED MEMBERS. A member of a class template is not
+    # compiled until somebody names it, and ten members of list_vs and map_vs
+    # had never been named in twenty years - so ten members had never been
+    # compiled, and four of them could not be. This file names them.
+    #
+    # It is the only proof available for that kind of fix: the release build
+    # cannot go red over a template nobody instantiates, so "it still builds"
+    # says nothing at all. Before the repair this compilation failed with the
+    # defects at their own line numbers - list_vs.h returning mPool[mNew] where
+    # the local is nNew, map_vs.h's previous() asking the VALUE for a child
+    # where next() asks the node.
+    #
+    # C++20, the standard the engine is built with, because one of the four
+    # defects is "typedef typename T", which older compilers accepted.
+    # The two -Wno- are the ones the root CMakeLists already grants this code
+    # (see the "Legacy noise we accept for now" block): RATL is Raven's and is
+    # full of unused parameters and members initialised out of declaration
+    # order. Granting them here and nothing more keeps the test honest without
+    # turning it into a style sweep of a library this commit is not rewriting.
+    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
+        -Wno-unused-parameter -Wno-reorder \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/ratl_containers_test" \
+        "$ROOT/tests/ratl_containers_test.cpp" || return 1
+    "$out/ratl_containers_test" || return 1
+
     # The sun's shadow volume: a basis, an orthographic projection and a fit to
     # eight points. Five claims about a matrix, none of which needs a renderer,
     # a window or a map - the same argument tr_sky_projection.h is here for.
