@@ -94,7 +94,7 @@ public:
 	// global new. One text for two games means one of them moves, and the
 	// direction is the one that adds accounting rather than removes it.
 	//
-	// ⚠ THE COMMIT THAT BROUGHT THIS FILE HERE JUSTIFIED IT WRONGLY, and the
+	// THE COMMIT THAT BROUGHT THIS FILE HERE JUSTIFIED IT WRONGLY, and the
 	// correction belongs next to the code rather than only in a message nobody
 	// will re-read. It said the change made Outcast's interpreter memory visible
 	// where it had been invisible, citing "zone in the map, jo: ... ICARUS 0".
