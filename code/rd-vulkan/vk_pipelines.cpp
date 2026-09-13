@@ -358,10 +358,18 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
 #ifdef USE_VBO_SS
     if ( def->surface_sprite_flags )
     {
-        // quad mesh
-        vk_push_bind( 0, sizeof( uint32_t ) );					    // xyz array
-        vk_push_attr( 0, 0, VK_FORMAT_R32_UINT );
-        
+        // THE QUAD MESH IS NOT READ. Binding 0 used to describe a four-entry
+        // uint buffer holding 0,1,2,3, and attribute 0 handed it to the vertex
+        // shader as in_vertex_id. The shader never named it: the corner comes
+        // from "gl_VertexIndex & 3", and gl_VertexIndex is fed by the index
+        // buffer of the indexed indirect draw, which is where 0,1,2,3 actually
+        // live. So the binding, the attribute, the buffer and the shader input
+        // were four statements of one fact and none of them was the one being
+        // used. See FIX-24.
+        //
+        // Bindings 1..5 keep their numbers: renumbering them would move every
+        // instance attribute in the shader as well, for nothing.
+
         // instance
         const size_t stride = sizeof( sprite_t );
         vk_push_bind_instance( 1, stride );                         // xyz array

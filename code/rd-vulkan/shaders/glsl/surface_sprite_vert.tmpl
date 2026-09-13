@@ -45,7 +45,10 @@ layout(set = 1, binding = 0) buffer SurfaceSprite
 	SurfaceSpriteBlock u_ss;
 };
 
-layout(location = 0) in uint in_vertex_id;	// unused
+// location 0 was a uint per-vertex "vertex id" that nothing ever read. The
+// corner is picked from gl_VertexIndex below, which comes from the index
+// buffer, not from a vertex attribute - so the quad vertex buffer, its
+// binding and this declaration were three copies of the same dead thing.
 layout(location = 1) in vec4 in_position;
 layout(location = 2) in vec3 in_normal;
 layout(location = 3) in vec4 in_color;

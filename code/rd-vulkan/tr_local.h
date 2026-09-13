@@ -2221,8 +2221,7 @@ typedef struct trGlobals_s {
 	struct {
 		vk_ss_group_t			groups[SS_MAX_GROUP];
 		uint32_t				groups_count;
-		VBO_t					*vbo;
-		IBO_t					*ibo;
+		IBO_t					*ibo;		// the quad; there is no vertex buffer - FIX-24
 	} ss;
 #endif
 

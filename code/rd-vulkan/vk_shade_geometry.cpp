@@ -382,20 +382,23 @@ static void vk_vbo_bind_geometry_surface_sprites ( uint32_t flags )
 	VBO_t *vbo = tess.vbo_model;
 	shade_bufs[0] = shade_bufs[1] = shade_bufs[2] = shade_bufs[3] = shade_bufs[4] = shade_bufs[5] = vbo->buffer;
 
-
-	shade_bufs[0] = tr.ss.vbo->buffer;
-	
-	vk.cmd->vbo_offset[0] = 0;	// xyz
+	// Binding 0 held the quad mesh and nothing read it - see the note in
+	// vk_pipelines.cpp beside the vertex input description. The instance
+	// stream starts at binding 1 and keeps its numbers.
 	vk.cmd->vbo_offset[1] = vbo->offsets[0];	// xyz
 	vk.cmd->vbo_offset[2] = vbo->offsets[1];	// normal
 	vk.cmd->vbo_offset[3] = vbo->offsets[2];	// color
 	vk.cmd->vbo_offset[4] = vbo->offsets[3];	// width height
 	vk.cmd->vbo_offset[5] = vbo->offsets[4];	// skew
-	
-	bind_count = 6;
-	bind_base = 0;
 
-	vkCmdBindVertexBuffers(vk.cmd->command_buffer, bind_base, bind_count, shade_bufs, vk.cmd->vbo_offset + bind_base);
+	bind_base = 1;
+	bind_count = 5;
+
+	// Every entry of shade_bufs is the same buffer here, which matters:
+	// RB_AddDrawItemVertexBinding copies the whole array and the backend then
+	// binds it from index 0 while taking the offsets from bind_base. That
+	// asymmetry is harmless only while the buffers are uniform. FIX-39.
+	vkCmdBindVertexBuffers(vk.cmd->command_buffer, bind_base, bind_count, shade_bufs + bind_base, vk.cmd->vbo_offset + bind_base);
 }
 #endif
 

@@ -27,12 +27,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include <cmath>
 
+// The quad is the index buffer and nothing else. There was a vertex buffer
+// beside it holding 0,1,2,3 - the same four numbers - bound at binding 0 and
+// declared in the vertex shader, and no stage ever read it: the corner comes
+// from gl_VertexIndex, which the indexed draw takes from these indices. FIX-24.
 static void vk_create_surface_sprite_quad( void ) {
-	uint32_t vertices[] = { 0, 1, 2, 3 };
 	uint16_t indices[] = { 0, 1, 2, 2, 3, 0 };
-
-	if ( !tr.ss.vbo )
-		tr.ss.vbo = R_CreateVBO( "surface sprite quad", (byte*)vertices, sizeof(vertices) );
 
 	if ( !tr.ss.ibo )
 		tr.ss.ibo = R_CreateIBO( "surface sprite quad", (byte*)indices, sizeof(indices) );
@@ -826,7 +826,6 @@ void vk_clean_surface_sprites( void )
 	vk_destroy_surface_sprites_ssbos();
 	
 	// instance quad mesh
-	tr.ss.vbo = nullptr;	
 	tr.ss.ibo = nullptr;
 
 	tr.ss.groups_count = 0;
