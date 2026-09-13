@@ -1718,6 +1718,40 @@ void vk_staging_report( void )
 	}
 }
 
+// THE FENCE HAS ONE OWNER AT A TIME, and this is the only place that says so.
+//
+// vkQueueSubmit requires the fence it is handed to be unsignalled and not
+// already in use by an outstanding submission. vk.aux_fence is handed to every
+// staging submission, and the only thing that ever cleared it was
+// vk_wait_staging_buffer below - which the ordinary upload path calls at the top
+// of vk_upload_image, and which R_ReloadImages and the VBO path do not.
+//
+// This waits for an outstanding submission and nothing else. It deliberately
+// does NOT reset the staging command buffer or the offset the way
+// vk_wait_staging_buffer does: it is called from inside vk_flush_staging_buffer,
+// where the command buffer holds the copies that are about to be submitted, and
+// resetting it there would submit an empty batch and lose the upload.
+//
+// FIX-25.
+static void vk_wait_aux_fence( void )
+{
+	VkResult res;
+
+	if ( !vk.aux_fence_wait ) {
+		return;
+	}
+
+	res = vkWaitForFences( vk.device, 1, &vk.aux_fence, VK_TRUE, 5 * 1000000000ULL );
+
+	if ( res != VK_SUCCESS ) {
+		vk_staging_report();
+		Com_Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
+	}
+
+	vkResetFences( vk.device, 1, &vk.aux_fence );
+	vk.aux_fence_wait = qfalse;
+}
+
 static qboolean vk_wait_staging_buffer( void )
 {
 	if ( vk.aux_fence_wait ) {
@@ -1859,6 +1893,12 @@ void vk_flush_staging_buffer( qboolean final )
 	submit_info.commandBufferCount = 1;
 	submit_info.pCommandBuffers = &vk.staging_command_buffer;
 
+	// Both branches below submit with vk.aux_fence, so both need it free first.
+	// On the ordinary path this is a no-op - vk_upload_image has already waited
+	// through vk_wait_staging_buffer - and on the paths that had no such
+	// guarantee it is the fix. FIX-25.
+	vk_wait_aux_fence();
+
 	if ( final ) {
 		// final submission before recording
 		submit_info.signalSemaphoreCount = 1;
@@ -1877,6 +1917,13 @@ void vk_flush_staging_buffer( qboolean final )
 			Com_Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
 		}
 		vkResetFences( vk.device, 1, &vk.aux_fence );
+		// AND SAY SO. This branch has waited for its own submission and reset
+		// the fence, so nothing is outstanding - but the flag was left as it
+		// was found, so a true carried in from an earlier final submission
+		// survived a reset it had already been paid for. The next
+		// vk_wait_staging_buffer then waited five seconds on a fence nobody was
+		// going to signal and called it fatal. FIX-25.
+		vk.aux_fence_wait = qfalse;
 		VK_CHECK( vkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
 	}
 	vk_stagingFlushNs += Sys_Nanoseconds() - flushStarted;
