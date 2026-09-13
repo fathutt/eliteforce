@@ -696,7 +696,12 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 		}
 		else
 		{
-			animSounds->soundIndex[0] = G_SoundIndex( va( soundString ) );//cgi_S_RegisterSound
+			// soundString COMES OUT OF animsound.cfg, AND WAS BEING USED AS A FORMAT.
+			// A percent sign anywhere in that file - a legal character in a path -
+			// made va() read arguments that were never passed. va() itself adds
+			// nothing here, so it goes rather than gaining a "%s".
+			// Academy has no counterpart: this parser exists only in Outcast.
+			animSounds->soundIndex[0] = G_SoundIndex( soundString );//cgi_S_RegisterSound
 #ifndef FINAL_BUILD
 			if ( !animSounds->soundIndex[0] )
 			{//couldn't register it - file not found

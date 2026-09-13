@@ -1191,7 +1191,7 @@ bool			NAV::LoadFromFile(const char *filename, int checksum)
 
 	if (SAVE_LOAD)
 	{
-		hfile	navFile(va("maps/%s.navNEW"));
+		hfile	navFile(va("maps/%s.navNEW", level.mapname));
 		if (!navFile.open_read(NAV_VERSION, checksum))
 		{
 			return false;
@@ -2138,7 +2138,7 @@ bool			NAV::LoadFromEntitiesAndSaveToFile(const char *filename, int checksum)
 	//========================
 	if (SAVE_LOAD)
 	{
-		hfile	navFile(va("maps/%s.navNEW"));
+		hfile	navFile(va("maps/%s.navNEW", level.mapname));
 		if (!navFile.open_write(NAV_VERSION, checksum))
 		{
 			return false;

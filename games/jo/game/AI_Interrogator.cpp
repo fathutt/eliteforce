@@ -401,7 +401,19 @@ void Interrogator_Attack( void )
 	{
 		if (TIMER_Done(NPC,"angerNoise"))
 		{
-			G_SoundOnEnt( NPC, CHAN_AUTO, va("sound/chars/probe/misc/talk.wav",	Q_irand(1, 3)) );
+			// THE RANDOM NUMBER WAS COMPUTED AND THROWN AWAY.
+			//
+			// The format holds no conversion, so Q_irand(1, 3) went nowhere and
+			// the probe droid has played one sound where three were meant, since
+			// 2002. -Wformat-extra-args found it the first time va() was given a
+			// format attribute; grep could not, because the line looks fine.
+			//
+			// NOT "repaired" to talk%d.wav here. That is a guess about file names
+			// in data this tree does not contain, and a wrong guess is a silent
+			// missing sound rather than a warning. The undefined behaviour goes
+			// now; the variation the author wanted is SND-07, settled against
+			// retail.
+			G_SoundOnEnt( NPC, CHAN_AUTO, "sound/chars/probe/misc/talk.wav" );
 
 			TIMER_Set( NPC, "patrolNoise", Q_irand( 4000, 10000 ) );
 		}
