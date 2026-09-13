@@ -4407,17 +4407,47 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # the mechanism is the one already proved in this lane, three lines further
     # up.
     #
-    # The clock is wall-clock again as a result, and the numbers are chosen so
-    # that it does not matter. The script waits thirty seconds; the map takes
-    # about thirteen to become ready, so the save lands well inside the wait on
-    # anything slower or faster than this machine. A wait burns two units a
-    # frame, so 2000 units is a thousand frames - about thirty-three seconds at
-    # the thirty frames a second this bench asks for, and longer on a slower
-    # machine, which is the safe direction.
-    INMAP_STEP+=( +map df3_saved +wait $SETTLE
+    # THE CLOCK IS GAME TIME HERE, AND THAT IS BEN-91.
+    #
+    # This used to run on the wall clock with a margin instead: the script waits
+    # thirty seconds, the map took about thirteen to become ready, and thirteen
+    # against thirty was called enough to be safe on any machine. It is not. On
+    # a machine that was building in parallel the map took thirty-two seconds to
+    # come up, the script's wait had already run out, and the save was taken
+    # AFTER the second print instead of during the pending statement. The lane
+    # then reported "BEFORE printed 2, AFTER 2" against the "twice and once" its
+    # own message calls correct - and reported it for a commit and its parent
+    # alike, on a binary that had answered correctly twice the same day.
+    #
+    # So the lane changed its answer with the load on the machine rather than
+    # with the code, which makes it no check at all: a mutation that breaks
+    # CTaskManager::Save would pass on a busy machine.
+    #
+    # fixedtime hands every frame the same number of milliseconds of game time
+    # whatever the frame really cost, so the script's thirty seconds are now
+    # counted in the same clock as the waits below.
+    #
+    # AND THE ARITHMETIC IS IN FRAMES, NOT IN UNITS, which cost a run to get
+    # right. A wait burns TWO units a frame - the note three paragraphs up said
+    # so and the first version of this change read past it. So 200 units to
+    # settle plus 20 plus 120 is 170 frames, which at 33 ms is 5.6 seconds of
+    # game time: the save lands well inside the pending statement.
+    #
+    # After the load the script starts over and wants its whole thirty seconds,
+    # which is 909 frames. The first attempt asked for 1400 units - 700 frames,
+    # 23 seconds - and the second line never came at all: the lane said "BEFORE
+    # 2, AFTER 0", which is the shape of a wait that was cut off rather than a
+    # serialiser that lost it. 2400 units is 1200 frames, 39.6 seconds, which
+    # clears thirty with a third to spare.
+    #
+    # The same instrument the move and script lanes already use (BEN-52); it
+    # simply never reached this one.
+    INMAP_STEP+=( +fixedtime 33
+                  +map df3_saved +wait $SETTLE
                   +give health +wait 20
                   +save df3_sav2 +wait 120
-                  +load df3_sav2 +wait 1400 )
+                  +load df3_sav2 +wait 2400
+                  +fixedtime 0 )
 else
     # Then turn around. This is not padding: for as long as this step existed it
     # only ever looked along +Y, and +Y is the one face out of six where the sky
