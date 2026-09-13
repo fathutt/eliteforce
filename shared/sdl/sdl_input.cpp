@@ -869,8 +869,16 @@ void IN_Init( void *windowData )
 		"1 opens a joystick and reads it, 0 does not" );
 
 	// mouse variables
+	//
+	// The value 2 is gone. It asked SDL to fake relative motion by warping the
+	// pointer back to the middle of the window after every read - a workaround
+	// for drivers and window managers that got raw input wrong, and SDL3 has no
+	// such hint at all: it decides for itself, per platform, and relative mode
+	// is a property of the window. A value that cannot do what it names is not
+	// a setting, so the help text stops offering it and the branch that
+	// apologised for it is gone with it. MIG-14.
 	in_mouse = Cvar_Get( "in_mouse", "1", CVAR_ARCHIVE ,
-		"0 no mouse, 1 raw relative input, 2 warp-based input" );
+		"0 no mouse, 1 mouse" );
 	in_nograb = Cvar_Get( "in_nograb", "0", CVAR_ARCHIVE_ND ,
 		"1 stops grabbing the mouse in a window, and forbids fullscreen" );
 
@@ -879,20 +887,6 @@ void IN_Init( void *windowData )
 	SDL_StartTextInput( SDL_window );
 
 	mouseAvailable = (qboolean)( in_mouse->value != 0 );
-
-	// WARP-BASED RELATIVE INPUT IS NOT A CHOICE ANY MORE.
-	//
-	// in_mouse 2 asked SDL to fake relative motion by warping the pointer back
-	// to the middle of the window after every read - a workaround for drivers
-	// and window managers that got raw input wrong. SDL3 has no such hint: it
-	// decides for itself, per platform, and relative mode is a property of the
-	// window. So the cvar keeps its meaning as far as it can - nought is still
-	// no mouse - and 2 now says the same thing as 1, out loud, rather than
-	// silently setting a hint nothing reads.
-	if ( in_mouse->integer == 2 ) {
-		Com_Printf( "in_mouse 2 asked for warp-based mouse input, which SDL3 "
-			"chooses for itself; using ordinary relative input\n" );
-	}
 
 	IN_DeactivateMouse( );
 

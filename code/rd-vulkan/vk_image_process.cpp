@@ -45,13 +45,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // r_ext_supersample - see vk_attachments.cpp - because a screenshot now comes
 // out of a pass that has already done the encode.
 //
-// What is left is the intensity table, which is live, and setting the hardware
-// ramp to identity, which is the correct thing to do when the correction is in
-// the shader: it stops a ramp somebody else left behind from applying twice.
+// What is left is the overbright arithmetic and setting the hardware ramp to
+// identity, which is the correct thing to do when the correction is in the
+// shader: it stops a ramp somebody else left behind from applying twice.
+//
+// The intensity table went with r_intensity - see MAT-01 and the note where
+// R_LightScaleTexture used to stand.
 void R_SetColorMappings( void)
 {
-    int		i, j;
-
     if ( !tr.inited ) {
         // it may be called from window handling functions where gamma flags is now yet known/set
         return;
@@ -60,12 +61,6 @@ void R_SetColorMappings( void)
     // setup the overbright lighting
     // negative value will force gamma in windowed mode
     tr.overbrightBits = abs(r_overBrightBits->integer);
-
-    // clear
-    for (i = 0; i < 255; i++)
-    {
-        s_intensitytable[i] = i;
-    }
 
     // allow 2 overbright bits in 24 bit, but only 1 in 16 bit
     if (glConfig.colorBits > 16) {
@@ -82,34 +77,11 @@ void R_SetColorMappings( void)
     tr.identityLight = 1.0f / (1 << tr.overbrightBits);
     tr.identityLightByte = 255 * tr.identityLight;
 
-    if (r_intensity->value < 1.0f) {
-        Cvar_Set("r_intensity", "1");
-    }
-
     if (r_gamma->value < 0.5f) {
         Cvar_Set("r_gamma", "0.5");
     }
     else if (r_gamma->value > 3.0f) {
         Cvar_Set("r_gamma", "3.0");
-    }
-
-    s_intensityIdentity = qtrue;
-
-    for (i = 0; i < ARRAY_LEN(s_intensitytable); i++)
-    {
-        j = i * r_intensity->value;
-        if (j > 255) {
-            j = 255;
-        }
-        s_intensitytable[i] = j;
-
-        // AND WHETHER IT IS THE IDENTITY, which today it always is - see the
-        // note over R_LightScaleTexture. Worked out here, where the table is
-        // built, rather than assumed there: r_intensity is a cvar and this
-        // function runs again when it changes.
-        if ( s_intensitytable[i] != (unsigned char)i ) {
-            s_intensityIdentity = qfalse;
-        }
     }
 
     // An IDENTITY ramp, and it is not a leftover. The gamma correction is in
@@ -120,69 +92,32 @@ void R_SetColorMappings( void)
         WIN_SetGamma(&glConfig, s_gammatable_linear, s_gammatable_linear, s_gammatable_linear);
 }
 
-// Is s_intensitytable its own index everywhere - JOB-04. See R_LightScaleTexture.
-qboolean	s_intensityIdentity = qtrue;
-int			s_intensitySkipped;
+// R_LightScaleTexture AND THE INTENSITY TABLE STOOD HERE, AND r_intensity WITH
+// THEM. MAT-01, decided by the owner as "do what is best and right".
+//
+// The pass multiplied every texel of every texture by r_intensity as it was
+// uploaded, clamping to 255. Four things were wrong with it and only the first
+// was ever noticed:
+//
+//   * IT WAS LOSSY AT THE SOURCE. The multiply was baked into the pixels and
+//     nothing kept the original bytes, so anything it clipped was gone until
+//     the file was read again - which is why r_intensity had to force a full
+//     image reload to change at all.
+//   * IT COULD ONLY BRIGHTEN. The value was clamped to one from below, so it
+//     was not an exposure control; it was a one-way brightener.
+//   * IT IS THE WRONG PLACE. Exposure belongs after lighting, in the HDR path
+//     that already exists, where there is no clip and no reload.
+//   * AND IT BREAKS PBR OUTRIGHT, which is the decisive one here. Albedo above
+//     one is not physical. Scaling albedo at upload does not make a scene
+//     brighter in a physically based renderer, it makes the material wrong -
+//     against PBR-52, where the data decides.
+//
+// What it cost while doing nothing was already measured under JOB-04: on a
+// t1_sour load, 97 ms of a 198 ms image prepare, 116.8 million texels read and
+// written back unchanged, six per cent of a 1630 ms load. That measurement is
+// why the pass was skipped when the table was the identity; this commit
+// removes the reason it existed rather than the symptom.
 
-/*
-================
-R_LightScaleTexture
-
-r_intensity, baked into the pixels.
-
-The only_gamma argument is gone with the gamma table - see above - and so is
-the branch it selected, which did nothing. What is left is one multiply, and
-the caller decides whether a texture gets it: mipmapped textures do, which is
-to say world art, and interface art does not.
-
-Worth writing down and not fixing here: a multiply baked into eight-bit texels
-CLIPS, and what it is multiplying is an ALBEDO - a ratio, not a level. There is
-no such thing as a surface that reflects more light than falls on it, and
-r_intensity above one asks for exactly that, destroying the top of the range on
-the way. It defaults to one and is clamped so it cannot go below, so today it
-does nothing at all. Its own backlog row.
-================
-*/
-void R_LightScaleTexture( byte *in, int inwidth, int inheight )
-{
-    int		i, c;
-    byte    *p;
-
-    if (in == NULL)
-        return;
-
-    /*
-    AND WHEN THE TABLE IS THE IDENTITY THERE IS NOTHING TO DO - JOB-04.
-
-    The note above already said this pass does nothing today: r_intensity
-    defaults to one and is clamped so it cannot go below, so every entry of the
-    table is its own index. What the note did not say is what doing nothing
-    COSTS. Measured on the card, a t1_sour load: "image prepare: 714 picture(s),
-    198 ms" of which "lightscale 97 ms" - 116.8 million texels read and written
-    back unchanged, three bytes at a time, for six per cent of a 1630 ms load.
-
-    It was found while looking for something to move onto worker threads, which
-    is the cheaper lesson: ask whether the work is needed before asking how to
-    make it faster.
-
-    The flag is computed where the table is built, so a player who sets
-    r_intensity above one gets the pass back on the next R_SetColorMappings.
-    */
-    if ( s_intensityIdentity ) {
-        s_intensitySkipped++;
-        return;
-    }
-
-    p = (byte*)in;
-    c = inwidth * inheight;
-
-    for (i = 0; i < c; i++, p += 4)
-    {
-        p[0] = s_intensitytable[p[0]];
-        p[1] = s_intensitytable[p[1]];
-        p[2] = s_intensitytable[p[2]];
-    }
-}
 
 /*
 ==================

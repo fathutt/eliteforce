@@ -175,7 +175,6 @@ cvar_t	*r_customheightRenderer;
 cvar_t	*r_offsetFactor;
 cvar_t	*r_offsetUnits;
 cvar_t	*r_gamma;
-cvar_t	*r_intensity;
 cvar_t	*r_lockpvs;
 cvar_t	*r_noportals;
 cvar_t	*r_portalOnly;
@@ -1475,7 +1474,6 @@ void R_Register( void )
 		{ &r_subdivisions, "r_subdivisions", "4", CVAR_ARCHIVE_ND, "how flat a curved surface may be before it is subdivided, in world units", 0, 80, qfalse },
 
 		{ &r_fullbright, "r_fullbright", "0", CVAR_ARCHIVE_ND, "lightmaps white and the light grid full, so everything is evenly lit" },
-		{ &r_intensity, "r_intensity", "1", CVAR_NONE, "multiplier baked into every texel at upload, never below 1" },
 		{ &r_singleShader, "r_singleShader", "0", CVAR_CHEAT|CVAR_LATCH, "draw the whole world with one material, so a frame shows geometry rather than art; needs a map reload" },
 		{ &r_lodCurveError, "r_lodCurveError", "250", CVAR_ARCHIVE_ND, "how much error a curved surface may have before it is subdivided further" },
 		{ &r_lodbias, "r_lodbias", "0", CVAR_ARCHIVE_ND, "added to the model detail level chosen; higher means coarser models" },
@@ -2114,7 +2112,6 @@ void R_Register( void )
 	r_picmip->modified = qfalse;
 	r_texturebits->modified = qfalse;
 	r_ext_compressed_textures->modified = qfalse;
-	r_intensity->modified = qfalse;
 	r_smartpicmip->modified = qfalse;
 	r_roundImagesDown->modified = qfalse;
 	r_nomip->modified = qfalse;

@@ -180,7 +180,6 @@ cvar_t *(*cvar)( const char *var_name, const char *value, int flags );
 | `r_ext_preferred_tc_method` | `0` | at once |  | **NOTHING READS IT** saved |
 | `r_ext_texture_env_add` | `1` | restart | 0 stops materials collapsing an added stage into one pass | needs vid_restart saved |
 | `r_ext_texture_filter_anisotropic` | `16` | restart | 0 turns anisotropic filtering off, non-zero turns it on | needs vid_restart saved |
-| `r_intensity` | `1` | at once | multiplier baked into every texel at upload, never below 1 |  |
 | `r_nomip` | `0` | at once | Apply picmip only on worldspawn textures | saved |
 | `r_picmip` | `0` | at once | mip levels dropped at load; each one halves both sides of every texture | saved |
 | `r_roundImagesDown` | `1` | at once | 1 rounds a texture down to the lower power of two, 0 rounds it up | saved |
@@ -410,7 +409,7 @@ cvar_t *(*cvar)( const char *var_name, const char *value, int flags );
 |---|---|---|---|---|
 | `cl_freelook` | `1` | at once | 0 makes mouse Y move forward and back and recentres the view, 1 is mouselook | saved |
 | `cl_mouseAccel` | `0` | at once | extra sensitivity added per unit of mouse speed, 0 is no acceleration | saved |
-| `in_mouse` | `1` | at once | 0 no mouse, 1 raw relative input, 2 warp-based input | saved |
+| `in_mouse` | `1` | at once | 0 no mouse, 1 mouse | saved |
 | `m_filter` | `0` | at once | 1 averages this frame's mouse movement with the last one to smooth it | saved |
 | `m_forward` | `0.25` | at once | scale from mouse Y to forward and back movement when mouselook is off | saved |
 | `m_pitch` | `0.022` | at once | degrees of pitch per mouse count, negative inverts vertical look | saved |

@@ -1069,7 +1069,6 @@ static int64_t	tr_upNs;
 static int64_t	tr_upResampleNs;
 static int64_t	tr_upColorShiftNs;
 static int64_t	tr_upMipNs;
-static int64_t	tr_upLightNs;
 static int64_t	tr_upCompressNs;
 static int64_t	tr_upCopyNs;
 static int		tr_upCalls;
@@ -1108,17 +1107,10 @@ void R_ImageUploadCostReport( void )
 	R_UploadCostLine( "resample", tr_upResampleNs );
 	R_UploadCostLine( "colorshift", tr_upColorShiftNs );
 	R_UploadCostLine( "mipmap", tr_upMipNs );
-	R_UploadCostLine( "lightscale", tr_upLightNs );
 
-	// AND HOW OFTEN IT HAD NOTHING TO DO - JOB-04. A pass that is skipped every
-	// time is a pass whose cost was ninety-seven milliseconds of a load and is
-	// now nought; a pass that is never skipped means r_intensity is not one and
-	// the line above is real work.
-	if ( s_intensitySkipped > 0 ) {
-		CL_RefPrintf( PRINT_ALL, "  %-12s %i skipped, the intensity table is the identity\n",
-			"lightscale", s_intensitySkipped );
-		s_intensitySkipped = 0;
-	}
+	// The "lightscale" line stood here and is gone with the pass it timed -
+	// MAT-01. JOB-04 measured it at ninety-seven milliseconds of a t1_sour
+	// load while doing nothing at all; it is now not done rather than skipped.
 	R_UploadCostLine( "compress", tr_upCompressNs );
 	R_UploadCostLine( "copy out", tr_upCopyNs );
 
@@ -1138,7 +1130,6 @@ void R_ImageUploadCostReport( void )
 	tr_upResampleNs = 0;
 	tr_upColorShiftNs = 0;
 	tr_upMipNs = 0;
-	tr_upLightNs = 0;
 	tr_upCompressNs = 0;
 	tr_upCopyNs = 0;
 	tr_upCalls = 0;
@@ -1475,18 +1466,22 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		return;
 	}
 
-	// ResampleTexture, R_MipMap, R_LightScaleTexture and RawImage_HasAlpha all
+	// ResampleTexture, R_MipMap and RawImage_HasAlpha all
 	// walk their buffer as unsigned int per pixel. There is no version of any of
 	// them that knows about eight bytes, so an image that is not four bytes deep
 	// must not reach them - and today none does, because the only such images are
 	// the HDR lightmaps and R_LoadLightmaps hands them over with NOSCALE,
-	// NOLIGHTSCALE and no MIPMAP. Said out loud rather than left to be
-	// rediscovered: what would happen is not a crash, it is a picture quietly
-	// built out of half of each pixel.
+	// Said out loud rather than left to be rediscovered: what would happen is
+	// not a crash, it is a picture quietly built out of half of each pixel.
+	//
+	// The NOLIGHTSCALE arm of this test went with the lightscale pass - MAT-01.
+	// The flag itself stays: it is set in seven places to mean "this is
+	// interface art, not world art", and that distinction is still true and
+	// still worth a name even though nothing scales world art at upload any
+	// more.
 	if ( srcBytesPerPixel != 4 &&
 		( ( scaled_width != width || scaled_height != height ) || mipmap ||
-		  ( image->flags & IMGFLAG_COLORSHIFT ) ||
-		  !( image->flags & IMGFLAG_NOLIGHTSCALE ) ) )
+		  ( image->flags & IMGFLAG_COLORSHIFT ) ) )
 	{
 		CL_RefPrintf( PRINT_WARNING, "%s is %i bytes per pixel and asks for scaling, "
 			"mipmaps or a colour shift; none of those know about anything but four\n",
@@ -1556,16 +1551,6 @@ void vk_generate_image_upload_data(image_t* image, byte* data, Image_Upload_Data
 		height >>= 1;
 		if (height < 1)
 			height = 1;
-	}
-
-	// Mipmapped only, which is the same split it always made and is now
-	// visible: the argument used to be "only_gamma", and passing it for a
-	// texture without mip levels selected a branch that did nothing. World art
-	// is mipmapped and gets r_intensity; interface art is not and does not.
-	if (mipmap && !(image->flags & IMGFLAG_NOLIGHTSCALE)) {
-		DF3_UP_BEGIN( t );
-		R_LightScaleTexture(mip_buffer, scaled_width, scaled_height);
-		DF3_UP_END( t, tr_upLightNs );
 	}
 
 	if (compressed) {
@@ -2836,11 +2821,10 @@ Every texture that came from a file, read from disk again and uploaded with the
 settings in force now. THE TEXTURES RUNG of the ladder that replaces
 vid_restart - see the note in RE_BeginFrame.
 
-Why a rung is needed at all: r_picmip, r_texturebits, texture compression and
-r_intensity are not read when a texture is SAMPLED, they are applied when it is
-UPLOADED. vk_generate_image_upload_data shifts the dimensions by r_picmip,
-chooses the internal format from r_texturebits and the compressed format, and
-R_LightScaleTexture bakes r_intensity into the pixels. Nothing keeps the
+Why a rung is needed at all: r_picmip, r_texturebits and texture compression are
+not read when a texture is SAMPLED, they are applied when it is UPLOADED.
+vk_generate_image_upload_data shifts the dimensions by r_picmip and chooses the
+internal format from r_texturebits and the compressed format. Nothing keeps the
 original bytes afterwards, so the only way to answer a change was to destroy the
 renderer and let the game register everything again - which is what vid_restart
 does and why moving one slider costs a level reload.

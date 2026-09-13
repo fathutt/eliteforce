@@ -2440,7 +2440,6 @@ extern	cvar_t	*r_flares;				// light flares
 //extern cvar_t	*r_flareFade;
 //extern cvar_t	*r_flareCoeff;			// coefficient for the flare intensity falloff function. 
 
-extern	cvar_t	*r_intensity;
 
 extern	cvar_t	*r_lockpvs;
 extern	cvar_t	*r_noportals;
