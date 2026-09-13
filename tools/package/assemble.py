@@ -51,6 +51,55 @@ UNWANTED_SUFFIXES = (".a", ".lib", ".cmake", ".ninja", ".ninja_deps", ".ninja_lo
 UNWANTED_NAMES = ("CMakeCache.txt", "Makefile", "build.ninja")
 
 
+# WHAT THIS BUILD ACTUALLY PRODUCED, ASKED OF THE BUILD SYSTEM - CI-15.
+#
+# Selecting binaries by walking the directory answers "what is lying here",
+# which is not the same question. Found 27.08 assembling a Windows package by
+# hand: beside the two fresh executables lay df3_ja.x86_64.exe,
+# df3_jo.x86_64.exe and jospgamex86_64.dll from a month earlier - leftovers
+# from before the one-binary work, when there were two engines. All three went
+# into the package. The tree builds exactly two targets at the root, so the
+# tool shipped what that build did not make.
+#
+# CI never sees it: the runner always has an empty directory, which is exactly
+# why a person building by hand is the one who gets hurt.
+#
+# ninja knows the answer and writes it down. Every link step is a line
+#     build <output>: CXX_EXECUTABLE_LINKER__... or CXX_SHARED_LIBRARY_LINKER__...
+# and the outputs with no directory separator in them are the root binaries.
+# Where there is no build.ninja - the Makefile generator, an unpacked tree -
+# this returns None and the caller keeps the old behaviour, out loud.
+LINKER_RULES = ("CXX_EXECUTABLE_LINKER", "C_EXECUTABLE_LINKER",
+                "CXX_SHARED_LIBRARY_LINKER", "C_SHARED_LIBRARY_LINKER")
+
+
+def build_outputs(build):
+    ninja = os.path.join(build, "build.ninja")
+    if not os.path.isfile(ninja):
+        return None
+
+    outputs = set()
+    try:
+        with open(ninja, "r", errors="replace") as f:
+            for line in f:
+                if not line.startswith("build "):
+                    continue
+                head, sep, tail = line[6:].partition(": ")
+                if not sep:
+                    continue
+                rule = tail.split(" ", 1)[0]
+                if not rule.startswith(LINKER_RULES):
+                    continue
+                for out_name in head.split():
+                    outputs.add(os.path.basename(out_name))
+    except OSError:
+        return None
+
+    # An empty set means the file was not what we think it is. Refusing to
+    # filter is better than filtering everything away.
+    return outputs or None
+
+
 def wanted_at_root(path, name):
     if name in UNWANTED_NAMES:
         return False
@@ -280,9 +329,18 @@ def main():
     # the Windows package came out with them at the root while the Linux one
     # had them under base/: two layouts from one tool, which is worse than
     # either.
+    produced = build_outputs(build)
+    if produced is None and not args.quiet:
+        print("assemble: no build.ninja here, so the binaries are whatever lies "
+              "in the directory - see CI-15")
+
+    strangers = []
     for name in sorted(os.listdir(build)):
         full = os.path.join(build, name)
         if os.path.isfile(full) and wanted_at_root(full, name):
+            if produced is not None and name not in produced:
+                strangers.append(name)
+                continue
             if name.lower().endswith(MODULE_SUFFIXES) and "game" in name.lower():
                 seen.add(name)
                 copied.append(copy_file(full, out, "base/" + name))
@@ -321,6 +379,10 @@ def main():
     if not args.quiet:
         for rel in copied:
             print("  %s" % rel)
+
+    if strangers and not args.quiet:
+        print("assemble: left behind %d file(s) this build did not produce: %s"
+              % (len(strangers), ", ".join(strangers)))
 
     binaries = [c for c in copied if "/" not in c]
     data = [c for c in copied if c.startswith("base/")]
