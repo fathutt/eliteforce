@@ -1462,7 +1462,13 @@ void vk_initialize( void )
 	// So a report can state which package produced it. A trace build and a
 	// plain release build are otherwise indistinguishable from the outside,
 	// and one of them answers questions the other cannot.
-	CL_RefPrintf( PRINT_ALL, "DF3: trace build, writing vk_log.log next to the executable\n" );
+	// "next to the executable" is what this line used to say and it was not
+	// true: vk_debug.cpp opens "./vk_log.log", which is the WORKING directory.
+	// The two coincide when a player launches the game from its own folder and
+	// part company everywhere else - a lane running out of a temporary tree, a
+	// developer starting the binary from the checkout. A message that names the
+	// wrong place is worse than no message, because it sends the reader looking.
+	CL_RefPrintf( PRINT_ALL, "DF3: trace build, writing vk_log.log into the working directory\n" );
 #endif
 
 	// Say which lighting path is actually running. This used to be silent: on a
