@@ -655,6 +655,28 @@ the day it appeared: 20426 files, 4.14 GB of retail. Nothing about `data/` is
 ever committed to the engine repository, and the rule above it does not change:
 engine data in the tree, game assets in `data/`.
 
+**AND THAT REPOSITORY HOLDS ONLY THE TEXT - 8.3 MB of 4.14 GB.** Decided by
+the owner the same day, after the sizes were measured. Tracked: scripts,
+shaders, effects, ROFF paths, string tables, audio environments - 3711 files,
+largest 0.2 MB. Ignored by name at every depth: `video/ textures/ music/
+sound/ maps/ models/ gfx/`.
+
+**So most of the assets are versioned NOWHERE, and that has to be said out
+loud** rather than discovered by somebody asking why their texture has no
+history. A changed texture, map or model exists in one place, on his disk. If
+a change to one of those has to be reversible, the copy is made by hand before
+it is made.
+
+Part of it was not a choice at all: **seven files already exceed 100 MB** -
+`jk07.mov` is 218 - and 100 MB is GitHub's HARD per-file limit, not a
+guideline. Twenty more are over 50 MB and a single push is capped at 2 GB.
+`video/` could not have gone in under any decision.
+
+The ignore rules carry **no leading slash on purpose**. `_ja/` is temporary -
+the second game's assets, waiting to be merged with the first - and it repeats
+the same names inside. `/models/` would catch only the top level; `models/`
+catches every depth and survives `_ja` going away.
+
 **554 of the 759 loose scripts in `temp/df3` still name the old
 `/mnt/c/Users/ofits/Downloads/jkx` path** and will fail on it. The repository
 itself is clean - this file was the only tracked place that named it - and so is
