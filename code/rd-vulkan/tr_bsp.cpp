@@ -133,15 +133,43 @@ static int	lm_byte_texels;
 static int	lm_byte_over;
 
 void R_ColorShiftLightingBytes( const byte in[4], byte out[4], qboolean hasAlpha ) {
-	int shift, r, g, b;
+	int r, g, b;
 
-	// shift the color data based on overbright range
-	shift = Q_max( 0, r_mapOverBrightBits->integer - tr.overbrightBits );
+	// THE EXPONENT GOES BOTH WAYS, and this function used to take only one of
+	// them. It read
+	//
+	//     shift = Q_max( 0, r_mapOverBrightBits->integer - tr.overbrightBits );
+	//
+	// so a NEGATIVE exponent - the map asking for less overbright than the
+	// hardware ramp is already applying - became no shift at all, and the
+	// lightmap stayed twice or four times brighter than it was asked to be.
+	//
+	// The argument for the clamp cannot be "bytes cannot go down", because the
+	// float path fourteen lines below has always done the whole thing:
+	//
+	//     scale *= pow( 2.0f, r_mapOverBrightBits->integer - tr.overbrightBits );
+	//
+	// Two functions converting the same lightmap to two formats, agreeing for
+	// every non-negative exponent and disagreeing for every negative one. The
+	// negative case is reachable from the console - r_overBrightBits 2 with a
+	// map that sets r_mapOverBrightBits 1 - and whoever reached it saw one
+	// brightness with r_hdr 0 and another with the default. Quake3e shifts
+	// right here and is the precedent. PBR-04.
+	const int exponent = r_mapOverBrightBits->integer - tr.overbrightBits;
 
-	// shift the data based on overbright range
-	r = in[0] << shift;
-	g = in[1] << shift;
-	b = in[2] << shift;
+	if ( exponent >= 0 ) {
+		r = in[0] << exponent;
+		g = in[1] << exponent;
+		b = in[2] << exponent;
+	} else {
+		// A right shift by 31 or more is undefined, and the exponent is built
+		// from two cvars. Neither reaches it today; the bound costs nothing.
+		const int down = Q_min( -exponent, 8 );
+
+		r = in[0] >> down;
+		g = in[1] >> down;
+		b = in[2] >> down;
+	}
 
 	// NORMALISE BY COLOUR INSTEAD OF SATURATING TO WHITE - and what that costs,
 	// measured, because the number is much larger than the words suggest.
