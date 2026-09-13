@@ -461,7 +461,7 @@ typedef enum {
 } fsOrigin_t;
 
 //=============================================
-char	* QDECL va(const char *format, ...);
+char	* QDECL va(const char *format, ...) Q_PRINTF_FORMAT( 1, 2 );
 
 #define TRUNCATE_LENGTH	64
 void Com_TruncateLongString( char *buffer, const char *s );
