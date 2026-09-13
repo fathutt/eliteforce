@@ -1001,7 +1001,7 @@ void NPC_Begin (gentity_t *ent)
 		{
 			if ( ent->wait < 0 )
 			{//remove yourself
-				Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "NPC %s could not spawn, firing target3 (%s) and removing self\n", ent->targetname, ent->target3 );
+				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "NPC %s could not spawn, firing target3 (%s) and removing self\n", ent->targetname, ent->target3 );
 				//Fire off our target3
 				G_UseTargets2( ent, ent, ent->target3 );
 
@@ -1011,7 +1011,7 @@ void NPC_Begin (gentity_t *ent)
 			}
 			else
 			{
-				Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "NPC %s at (%5.0f %5.0f %5.0f) couldn't spawn, waiting %4.2f secs to try again\n",
+				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "NPC %s at (%5.0f %5.0f %5.0f) couldn't spawn, waiting %4.2f secs to try again\n",
 					ent->targetname, ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], ent->wait/1000.0f );
 				ent->e_ThinkFunc = thinkF_NPC_Begin;
 				ent->nextthink = level.time + ent->wait;//try again in half a second
@@ -1243,7 +1243,7 @@ void NPC_Begin (gentity_t *ent)
 	//ICARUS include
 	// NOTE! Does this need to be called here? It seems to be getting called twice...
 	// Once before the level starts, then once again when the entity is spawned!
-	Quake3Game()->InitEntity( ent );
+	Df3Game()->InitEntity( ent );
 
 //==NPC initialization
 	SetNPCGlobals( ent );

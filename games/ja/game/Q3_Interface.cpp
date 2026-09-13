@@ -682,7 +682,7 @@ static char *Q3_GetAnimLower( gentity_t *ent )
 {
 	if ( ent->client == NULL )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimLower: attempted to read animation state off non-client!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimLower: attempted to read animation state off non-client!\n" );
 		return NULL;
 	}
 
@@ -700,7 +700,7 @@ static char *Q3_GetAnimUpper( gentity_t *ent )
 {
 	if ( ent->client == NULL )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimUpper: attempted to read animation state off non-client!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimUpper: attempted to read animation state off non-client!\n" );
 		return NULL;
 	}
 
@@ -723,20 +723,20 @@ static char *Q3_GetAnimBoth( gentity_t *ent )
 
 	if ( VALIDSTRING( lowerName ) == false )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimBoth: NULL legs animation string found!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimBoth: NULL legs animation string found!\n" );
 		return NULL;
 	}
 
 	if ( VALIDSTRING( upperName ) == false )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimBoth: NULL torso animation string found!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimBoth: NULL torso animation string found!\n" );
 		return NULL;
 	}
 
 	if ( Q_stricmp( lowerName, upperName ) )
 	{
 #ifdef _DEBUG	// sigh, cut down on tester reports that aren't important
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimBoth: legs and torso animations did not match : returning legs\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_GetAnimBoth: legs and torso animations did not match : returning legs\n" );
 #endif
 	}
 
@@ -1043,7 +1043,7 @@ static void Q3_SetAngles( int entID, vec3_t angles )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAngles: bad ent %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAngles: bad ent %d\n", entID);
 		return;
 	}
 
@@ -1077,7 +1077,7 @@ static void Q3_SetOrigin( int entID, vec3_t origin )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetOrigin: bad ent %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetOrigin: bad ent %d\n", entID);
 		return;
 	}
 
@@ -1191,7 +1191,7 @@ static void Q3_SetCopyOrigin( int entID, const char *name )
 	}
 	else
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCopyOrigin: ent %s not found!\n", name);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCopyOrigin: ent %s not found!\n", name);
 	}
 }
 
@@ -1208,13 +1208,13 @@ static void Q3_SetVelocity( int entID, int axis, float speed )
 	//FIXME: Not supported
 	if(!found)
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVelocity invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVelocity invalid entID %d\n", entID);
 		return;
 	}
 
 	if(!found->client)
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVelocity: not a client %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVelocity: not a client %d\n", entID);
 		return;
 	}
 
@@ -1240,7 +1240,7 @@ static void Q3_SetAdjustAreaPortals( int entID, qboolean adjust )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAdjustAreaPortals: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAdjustAreaPortals: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -1262,7 +1262,7 @@ static void Q3_SetDmgByHeavyWeapOnly( int entID, qboolean dmg )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDmgByHeavyWeapOnly: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDmgByHeavyWeapOnly: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -1284,7 +1284,7 @@ static void Q3_SetShielded( int entID, qboolean dmg )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShielded: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShielded: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -1306,13 +1306,13 @@ static void Q3_SetNoGroups( int entID, qboolean noGroups )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoGroups: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoGroups: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoGroups: ent %s is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoGroups: ent %s is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -1452,13 +1452,13 @@ Lerps the origin of an entity to its starting position
 
 	if(!ent)
 	{
-		Quake3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2Start: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2Start: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{
-		Quake3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2Start: ent %d is NOT a mover!\n", entID);
+		Df3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2Start: ent %d is NOT a mover!\n", entID);
 		return;
 	}
 
@@ -1501,13 +1501,13 @@ Lerps the origin of an entity to its ending position
 
 	if(!ent)
 	{
-		Quake3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2End: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2End: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{
-		Quake3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2End: ent %d is NOT a mover!\n", entID);
+		Df3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2End: ent %d is NOT a mover!\n", entID);
 		return;
 	}
 
@@ -1560,13 +1560,13 @@ Lerps the origin and angles of an entity to the destination values
 
 	if(!ent)
 	{
-		Quake3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2Pos: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2Pos: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{
-		Quake3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2Pos: ent %d is NOT a mover!\n", entID);
+		Df3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2Pos: ent %d is NOT a mover!\n", entID);
 		return;
 	}
 
@@ -1677,13 +1677,13 @@ static void Q3_Lerp2Origin( int taskID, int entID, vec3_t origin, float duration
 
 	if(!ent)
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Lerp2Origin: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Lerp2Origin: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_Lerp2Origin: ent %d is NOT a mover!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_Lerp2Origin: ent %d is NOT a mover!\n", entID);
 		return;
 	}
 
@@ -1747,13 +1747,13 @@ static void Q3_SetOriginOffset( int entID, int axis, float offset )
 
 	if(!ent)
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetOriginOffset: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetOriginOffset: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetOriginOffset: ent %d is NOT a mover!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetOriginOffset: ent %d is NOT a mover!\n", entID);
 		return;
 	}
 
@@ -1782,13 +1782,13 @@ Lerps the angles to the destination value
 
 	if(!ent)
 	{
-		Quake3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2Angles: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( WL_WARNING, "Q3_Lerp2Angles: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client || ent->NPC || Q_stricmp(ent->classname, "target_scriptrunner") == 0 )
 	{
-		Quake3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2Angles: ent %d is NOT a mover!\n", entID);
+		Df3Game()->DebugPrint( WL_ERROR, "Q3_Lerp2Angles: ent %d is NOT a mover!\n", entID);
 		return;
 	}
 
@@ -1866,22 +1866,22 @@ static qboolean Q3_SetNavGoal( int entID, const char *name )
 
 	if ( !ent->health )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: tried to set a navgoal (\"%s\") on a corpse! \"%s\"\n", name, ent->script_targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: tried to set a navgoal (\"%s\") on a corpse! \"%s\"\n", name, ent->script_targetname );
 		return qfalse;
 	}
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: tried to set a navgoal (\"%s\") on a non-NPC: \"%s\"\n", name, ent->script_targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: tried to set a navgoal (\"%s\") on a non-NPC: \"%s\"\n", name, ent->script_targetname );
 		return qfalse;
 	}
 	if ( !ent->NPC->tempGoal )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: tried to set a navgoal (\"%s\") on a dead NPC: \"%s\"\n", name, ent->script_targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: tried to set a navgoal (\"%s\") on a dead NPC: \"%s\"\n", name, ent->script_targetname );
 		return qfalse;
 	}
 	if ( !ent->NPC->tempGoal->inuse )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: NPC's (\"%s\") navgoal is freed: \"%s\"\n", name, ent->script_targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: NPC's (\"%s\") navgoal is freed: \"%s\"\n", name, ent->script_targetname );
 		return qfalse;
 	}
 	if( Q_stricmp( "null", name) == 0
@@ -1899,7 +1899,7 @@ static qboolean Q3_SetNavGoal( int entID, const char *name )
 			gentity_t	*targ = G_Find(NULL, FOFS(targetname), (char*)name);
 			if ( !targ )
 			{
-				Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: can't find NAVGOAL \"%s\"\n", name );
+				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNavGoal: can't find NAVGOAL \"%s\"\n", name );
 				return qfalse;
 			}
 			else
@@ -1943,13 +1943,13 @@ static void SetLowerAnim( int entID, int animID)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "SetLowerAnim: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "SetLowerAnim: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "SetLowerAnim: ent %d is NOT a player or NPC!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "SetLowerAnim: ent %d is NOT a player or NPC!\n", entID);
 		return;
 	}
 
@@ -1972,13 +1972,13 @@ static void SetUpperAnim ( int entID, int animID)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "SetUpperAnim: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "SetUpperAnim: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "SetLowerAnim: ent %d is NOT a player or NPC!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "SetLowerAnim: ent %d is NOT a player or NPC!\n", entID);
 		return;
 	}
 
@@ -2002,7 +2002,7 @@ static qboolean Q3_SetAnimUpper( int entID, const char *anim_name )
 
 	if( animID == -1 )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimUpper: unknown animation sequence '%s'\n", anim_name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimUpper: unknown animation sequence '%s'\n", anim_name );
 		return qfalse;
 	}
 
@@ -2033,7 +2033,7 @@ static qboolean Q3_SetAnimLower( int entID, const char *anim_name )
 
 	if( animID == -1 )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimLower: unknown animation sequence '%s'\n", anim_name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimLower: unknown animation sequence '%s'\n", anim_name );
 		return qfalse;
 	}
 
@@ -2064,13 +2064,13 @@ static void Q3_SetAnimHoldTime( int entID, int int_data, qboolean lower )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimHoldTime: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimHoldTime: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAnimHoldTime: ent %d is NOT a player or NPC!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAnimHoldTime: ent %d is NOT a player or NPC!\n", entID);
 		return;
 	}
 
@@ -2097,7 +2097,7 @@ static void Q3_SetEnemy( int entID, const char *name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEnemy: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEnemy: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -2118,12 +2118,12 @@ static void Q3_SetEnemy( int entID, const char *name )
 
 		if(enemy == NULL)
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetEnemy: no such enemy: '%s'\n", name );
+			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetEnemy: no such enemy: '%s'\n", name );
 			return;
 		}
 		/*else if(enemy->health <= 0)
 		{
-			//Quake3Game()->DebugPrint( WL_ERROR, "Q3_SetEnemy: ERROR - desired enemy has health %d\n", enemy->health );
+			//Df3Game()->DebugPrint( WL_ERROR, "Q3_SetEnemy: ERROR - desired enemy has health %d\n", enemy->health );
 			return;
 		}*/
 		else
@@ -2155,13 +2155,13 @@ static void Q3_SetLeader( int entID, const char *name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLeader: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLeader: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLeader: ent %d is NOT a player or NPC!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLeader: ent %d is NOT a player or NPC!\n", entID);
 		return;
 	}
 
@@ -2175,12 +2175,12 @@ static void Q3_SetLeader( int entID, const char *name )
 
 		if(leader == NULL)
 		{
-			//Quake3Game()->DebugPrint( WL_ERROR,"Q3_SetEnemy: unable to locate enemy: '%s'\n", name );
+			//Df3Game()->DebugPrint( WL_ERROR,"Q3_SetEnemy: unable to locate enemy: '%s'\n", name );
 			return;
 		}
 		else if(leader->health <= 0)
 		{
-			//Quake3Game()->DebugPrint( WL_ERROR,"Q3_SetEnemy: ERROR - desired enemy has health %d\n", enemy->health );
+			//Df3Game()->DebugPrint( WL_ERROR,"Q3_SetEnemy: ERROR - desired enemy has health %d\n", enemy->health );
 			return;
 		}
 		else
@@ -2216,13 +2216,13 @@ static void Q3_SetPlayerTeam( int entID, const char *teamName )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetPlayerTeam: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetPlayerTeam: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetPlayerTeam: ent %d is NOT a player or NPC!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetPlayerTeam: ent %d is NOT a player or NPC!\n", entID);
 		return;
 	}
 
@@ -2246,13 +2246,13 @@ static void Q3_SetEnemyTeam( int entID, const char *teamName )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEnemyTeam: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEnemyTeam: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetEnemyTeam: ent %d is NOT a player or NPC!\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetEnemyTeam: ent %d is NOT a player or NPC!\n", entID);
 		return;
 	}
 
@@ -2275,7 +2275,7 @@ static void Q3_SetHealth( int entID, int data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetHealth: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetHealth: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -2283,7 +2283,7 @@ static void Q3_SetHealth( int entID, int data )
 	// this close to gold I won't change it, but warn you about it
 	if( ent->health <= 0 )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetHealth: trying to set health on a dead guy! %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetHealth: trying to set health on a dead guy! %d\n", entID);
 	}
 
 	if ( data < 0 )
@@ -2339,7 +2339,7 @@ static void Q3_SetArmor( int entID, int data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetArmor: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetArmor: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -2376,13 +2376,13 @@ static qboolean Q3_SetBState( int entID, const char *bs_name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBState: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBState: invalid entID %d\n", entID);
 		return qtrue;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetBState: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetBState: '%s' is not an NPC\n", ent->targetname );
 		return qtrue;//ok to complete
 	}
 
@@ -2407,7 +2407,7 @@ static qboolean Q3_SetBState( int entID, const char *bs_name )
 				}
 				else
 				{
-					Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetBState: '%s' is not in a valid waypoint to search from!\n", ent->targetname );
+					Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetBState: '%s' is not in a valid waypoint to search from!\n", ent->targetname );
 					return qtrue;
 				}
 			}
@@ -2495,13 +2495,13 @@ static qboolean Q3_SetTempBState( int entID, const char *bs_name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTempBState: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTempBState: invalid entID %d\n", entID);
 		return qtrue;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetTempBState: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetTempBState: '%s' is not an NPC\n", ent->targetname );
 		return qtrue;//ok to complete
 	}
 
@@ -2545,13 +2545,13 @@ static void Q3_SetDefaultBState( int entID, const char *bs_name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDefaultBState: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDefaultBState: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDefaultBState: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDefaultBState: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2578,13 +2578,13 @@ static void Q3_SetDPitch( int entID, float data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDPitch: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDPitch: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC || !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDPitch: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDPitch: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2629,13 +2629,13 @@ static void Q3_SetDYaw( int entID, float data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDYaw: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDYaw: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDYaw: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDYaw: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2645,7 +2645,7 @@ static void Q3_SetDYaw( int entID, float data )
 	}
 	else
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Could not set DYAW: '%s' has an enemy (%s)!\n", ent->targetname, ent->enemy->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Could not set DYAW: '%s' has an enemy (%s)!\n", ent->targetname, ent->enemy->targetname );
 	}
 }
 
@@ -2665,13 +2665,13 @@ static void Q3_SetShootDist( int entID, float data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShootDist: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShootDist: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShootDist: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShootDist: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2694,13 +2694,13 @@ static void Q3_SetVisrange( int entID, float data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVisrange: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVisrange: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetVisrange: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetVisrange: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2723,13 +2723,13 @@ static void Q3_SetEarshot( int entID, float data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEarshot: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEarshot: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetEarshot: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetEarshot: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2752,13 +2752,13 @@ static void Q3_SetVigilance( int entID, float data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVigilance: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVigilance: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetVigilance: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetVigilance: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2781,13 +2781,13 @@ static void Q3_SetVFOV( int entID, int data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVFOV: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVFOV: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetVFOV: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetVFOV: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2810,13 +2810,13 @@ static void Q3_SetHFOV( int entID, int data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetHFOV: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetHFOV: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetHFOV: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetHFOV: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2839,13 +2839,13 @@ static void Q3_SetWidth( int entID, int data )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWidth: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWidth: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWidth: '%s' is not an NPC\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWidth: '%s' is not an NPC\n", ent->targetname );
 		return;
 	}
 
@@ -2905,7 +2905,7 @@ static void Q3_SetInvisible( int entID, qboolean invisible )
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetInvisible: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetInvisible: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -2943,7 +2943,7 @@ static void Q3_SetVampire( int entID, qboolean vampire )
 
 	if ( !self || !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVampire: entID %d not a client\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetVampire: entID %d not a client\n", entID);
 		return;
 	}
 
@@ -2971,13 +2971,13 @@ static void Q3_SetGreetAllies( int entID, qboolean greet )
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetGreetAllies: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetGreetAllies: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetGreetAllies: ent %s is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetGreetAllies: ent %s is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3009,20 +3009,20 @@ static void Q3_SetViewTarget (int entID, const char *name)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewTarget: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewTarget: '%s' is not a player/NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewTarget: '%s' is not a player/NPC!\n", self->targetname );
 		return;
 	}
 
 	//FIXME: Exception handle here
 	if (viewtarget == NULL)
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewTarget: can't find ViewTarget: '%s'\n", name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewTarget: can't find ViewTarget: '%s'\n", name );
 		return;
 	}
 
@@ -3068,13 +3068,13 @@ static void Q3_SetWatchTarget (int entID, const char *name)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWatchTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWatchTarget: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWatchTarget: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWatchTarget: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3086,7 +3086,7 @@ static void Q3_SetWatchTarget (int entID, const char *name)
 	watchTarget = G_Find( NULL, FOFS(targetname), (char *) name);
 	if ( watchTarget == NULL )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWatchTarget: can't find WatchTarget: '%s'\n", name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWatchTarget: can't find WatchTarget: '%s'\n", name );
 		return;
 	}
 
@@ -3119,7 +3119,7 @@ void Q3_SetLoopSound(int entID, const char *name)
 	}
 	else
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopSound: can't find sound file: '%s'\n", name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopSound: can't find sound file: '%s'\n", name );
 	}
 }
 
@@ -3133,7 +3133,7 @@ void Q3_SetICARUSFreeze( int entID, const char *name, qboolean freeze )
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetICARUSFreeze: invalid ent %s\n", name);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetICARUSFreeze: invalid ent %s\n", name);
 		return;
 	}
 
@@ -3165,19 +3165,19 @@ void Q3_SetViewEntity(int entID, const char *name)
 
 	if ( entID != 0 )
 	{//only valid on player
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: only valid on player, not %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: only valid on player, not %d\n", entID);
 		return;
 	}
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: '%s' is not a player!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetViewEntity: '%s' is not a player!\n", self->targetname );
 		return;
 	}
 
@@ -3189,7 +3189,7 @@ void Q3_SetViewEntity(int entID, const char *name)
 
 	if ( viewtarget == NULL )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewEntity: can't find ViewEntity: '%s'\n", name );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetViewEntity: can't find ViewEntity: '%s'\n", name );
 		return;
 	}
 
@@ -3212,7 +3212,7 @@ void G_SetWeapon( gentity_t *self, int wp )
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3282,13 +3282,13 @@ static void Q3_SetWeapon (int entID, const char *wp_name)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWeapon: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWeapon: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3324,13 +3324,13 @@ static void Q3_SetItem (int entID, const char *item_name)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWeapon: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWeapon: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWeapon: '%s' is not a player/NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3374,13 +3374,13 @@ static void Q3_SetWalkSpeed (int entID, int int_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWalkSpeed: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWalkSpeed: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWalkSpeed: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWalkSpeed: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3408,13 +3408,13 @@ static void Q3_SetRunSpeed (int entID, int int_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRunSpeed: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRunSpeed: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRunSpeed: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRunSpeed: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3442,13 +3442,13 @@ static void Q3_SetYawSpeed (int entID, float float_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetYawSpeed: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetYawSpeed: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetYawSpeed: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetYawSpeed: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3472,13 +3472,13 @@ static void Q3_SetAggression(int entID, int int_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAggression: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAggression: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAggression: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAggression: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3504,13 +3504,13 @@ static void Q3_SetAim(int entID, int int_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAim: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAim: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAim: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAim: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3536,13 +3536,13 @@ static void Q3_SetFriction(int entID, int int_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFriction: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFriction: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFriction: '%s' is not an NPC/player!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFriction: '%s' is not an NPC/player!\n", self->targetname );
 		return;
 	}
 
@@ -3565,13 +3565,13 @@ static void Q3_SetGravity(int entID, float float_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetGravity: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetGravity: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetGravity: '%s' is not an NPC/player!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetGravity: '%s' is not an NPC/player!\n", self->targetname );
 		return;
 	}
 
@@ -3596,7 +3596,7 @@ static void Q3_SetWait(int entID, float float_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWait: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWait: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3610,13 +3610,13 @@ static void Q3_SetShotSpacing(int entID, int int_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShotSpacing: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShotSpacing: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShotSpacing: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShotSpacing: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3639,13 +3639,13 @@ static void Q3_SetFollowDist(int entID, float float_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFollowDist: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFollowDist: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client || !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFollowDist: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFollowDist: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3668,7 +3668,7 @@ static void Q3_SetScale(int entID, float float_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetScale: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetScale: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3691,7 +3691,7 @@ static void Q3_SetRenderCullRadius(int entID, float float_data)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRenderCullRadius: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRenderCullRadius: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3716,7 +3716,7 @@ static void Q3_SetCount(int entID, const char *data)
 	//FIXME: use FOFS() stuff here to make a generic entity field setting?
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCount: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCount: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3747,13 +3747,13 @@ static void Q3_SetSquadName (int entID, const char *squadname)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSquadName: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSquadName: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSquadName: '%s' is not an NPC/player!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSquadName: '%s' is not an NPC/player!\n", self->targetname );
 		return;
 	}
 
@@ -3783,7 +3783,7 @@ static void Q3_SetTargetName (int entID, const char *targetname)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTargetName: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTargetName: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3813,7 +3813,7 @@ static void Q3_SetTarget (int entID, const char *target)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTarget: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3842,7 +3842,7 @@ static void Q3_SetTarget2 (int entID, const char *target2)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTarget2: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetTarget2: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3870,13 +3870,13 @@ static void Q3_SetRemoveTarget (int entID, const char *target)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRemoveTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRemoveTarget: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRemoveTarget: '%s' is not an NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRemoveTarget: '%s' is not an NPC!\n", self->targetname );
 		return;
 	}
 
@@ -3906,7 +3906,7 @@ static void Q3_SetPainTarget (int entID, const char *targetname)
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetPainTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetPainTarget: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -3933,7 +3933,7 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 {
 	if ( forcePower < FP_FIRST || forceLevel >= NUM_FORCE_POWERS )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force Power index %d out of range (%d-%d)\n", forcePower, FP_FIRST, (NUM_FORCE_POWERS-1) );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force Power index %d out of range (%d-%d)\n", forcePower, FP_FIRST, (NUM_FORCE_POWERS-1) );
 		return;
 	}
 
@@ -3941,7 +3941,7 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 	{
 		if ( forcePower != FP_SABER_OFFENSE || forceLevel >= SS_NUM_SABER_STYLES )
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force power setting %d out of range (0-3)\n", forceLevel );
+			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: Force power setting %d out of range (0-3)\n", forceLevel );
 			return;
 		}
 	}
@@ -3950,13 +3950,13 @@ static void Q3_SetForcePowerLevel ( int entID, int forcePower, int forceLevel )
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: ent %s is not a player or NPC\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcePowerLevel: ent %s is not a player or NPC\n", self->targetname );
 		return;
 	}
 
@@ -4004,13 +4004,13 @@ static void Q3_GiveSecurityKey( int entID, char *keyname )
 
 	if ( !other )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_GiveSecurityKey: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_GiveSecurityKey: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !other->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_GiveSecurityKey: ent %s is not a player or NPC\n", other->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_GiveSecurityKey: ent %s is not a player or NPC\n", other->targetname );
 		return;
 	}
 
@@ -4066,13 +4066,13 @@ void Q3_SetParm (int entID, int parmNum, const char *parmValue)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetParm: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetParm: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( parmNum < 0 || parmNum >= MAX_PARMS )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "SET_PARM: parmNum %d out of range!\n", parmNum );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "SET_PARM: parmNum %d out of range!\n", parmNum );
 		return;
 	}
 
@@ -4095,7 +4095,7 @@ void Q3_SetParm (int entID, int parmNum, const char *parmValue)
 		if ( ent->parms->parm[parmNum][sizeof(ent->parms->parm[parmNum]) - 1] != 0 )
 		{//Tried to set a string that is too long
 			ent->parms->parm[parmNum][sizeof(ent->parms->parm[parmNum]) - 1] = 0;
-			Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "SET_PARM: parm%d string too long, truncated to '%s'!\n", parmNum, ent->parms->parm[parmNum] );
+			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "SET_PARM: parm%d string too long, truncated to '%s'!\n", parmNum, ent->parms->parm[parmNum] );
 		}
 	}
 }
@@ -4116,20 +4116,20 @@ static void Q3_SetCaptureGoal( int entID, const char *name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCaptureGoal: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCaptureGoal: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCaptureGoal: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCaptureGoal: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
 	//FIXME: Exception handle here
 	if (goal == NULL)
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCaptureGoal: can't find CaptureGoal target: '%s'\n", name );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCaptureGoal: can't find CaptureGoal target: '%s'\n", name );
 		return;
 	}
 
@@ -4157,7 +4157,7 @@ static void Q3_SetEvent( int entID, const char *event_name )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEvent: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEvent: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -4184,7 +4184,7 @@ static void Q3_SetEvent( int entID, const char *event_name )
 */
 	case EV_BAD:
 	default:
-		//Quake3Game()->DebugPrint( IGameInterface::WL_ERROR,"Q3_SetEvent: Invalid Event %d\n", event );
+		//Df3Game()->DebugPrint( IGameInterface::WL_ERROR,"Q3_SetEvent: Invalid Event %d\n", event );
 		return;
 		break;
 	}
@@ -4203,13 +4203,13 @@ Uses an entity
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Use: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Use: invalid entID %d\n", entID);
 		return;
 	}
 
 	if( !target || !target[0] )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Use: string is NULL!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Use: string is NULL!\n" );
 		return;
 	}
 
@@ -4231,7 +4231,7 @@ static qboolean Q3_SetBehaviorSet( int entID, int toSet, const char *scriptname)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBehaviorSet: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBehaviorSet: invalid entID %d\n", entID);
 		return qfalse;
 	}
 
@@ -4330,7 +4330,7 @@ static void Q3_SetDelayScriptTime(int entID, int delayTime)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDelayScriptTime: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDelayScriptTime: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -4351,13 +4351,13 @@ static void Q3_SetIgnorePain( int entID, qboolean data)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetIgnorePain: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetIgnorePain: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetIgnorePain: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetIgnorePain: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4377,13 +4377,13 @@ static void Q3_SetIgnoreEnemies( int entID, qboolean data)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetIgnoreEnemies: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetIgnoreEnemies: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetIgnoreEnemies: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetIgnoreEnemies: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4410,13 +4410,13 @@ static void Q3_SetIgnoreAlerts( int entID, qboolean data)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetIgnoreAlerts: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetIgnoreAlerts: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetIgnoreAlerts: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetIgnoreAlerts: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4444,7 +4444,7 @@ static void Q3_SetNoTarget( int entID, qboolean data)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoTarget: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -4467,7 +4467,7 @@ static void Q3_SetDontShoot( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDontShoot: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDontShoot: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -4494,13 +4494,13 @@ static void Q3_SetDontFire( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDontFire: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDontFire: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDontFire: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDontFire: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4527,13 +4527,13 @@ static void Q3_SetFireWeapon(int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_FireWeapon: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_FireWeapon: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFireWeapon: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFireWeapon: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4560,13 +4560,13 @@ static void Q3_SetFireWeaponNoAnim(int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_FireWeaponNoAnim: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_FireWeaponNoAnim: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFireWeaponNoAnim: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFireWeaponNoAnim: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4593,13 +4593,13 @@ static void Q3_SetSafeRemove(int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSafeRemove: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSafeRemove: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSafeRemove: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSafeRemove: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4626,20 +4626,20 @@ static void Q3_SetBobaJetPack(int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBobaJetPack: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBobaJetPack: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetBobaJetPack: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetBobaJetPack: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
 	// make sure we this is Boba Fett
 	if ( ent->client && ent->client->NPC_class != CLASS_BOBAFETT )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBobaJetPack: '%s' is not Boba Fett!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetBobaJetPack: '%s' is not Boba Fett!\n", ent->targetname );
 		return;
 	}
 
@@ -4687,7 +4687,7 @@ static void Q3_SetInactive(int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetInactive: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetInactive: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -4714,7 +4714,7 @@ static void Q3_SetFuncUsableVisible(int entID, qboolean visible )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFuncUsableVisible: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFuncUsableVisible: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -4746,13 +4746,13 @@ static void Q3_SetLockedEnemy ( int entID, qboolean locked)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLockedEnemy: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLockedEnemy: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLockedEnemy: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLockedEnemy: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4802,13 +4802,13 @@ static void Q3_SetNoMindTrick( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoMindTrick: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoMindTrick: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoMindTrick: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoMindTrick: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4840,13 +4840,13 @@ static void Q3_SetCrouched( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCrouched: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCrouched: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCrouched: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCrouched: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4873,13 +4873,13 @@ static void Q3_SetWalking( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWalking: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetWalking: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWalking: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetWalking: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4906,13 +4906,13 @@ static void Q3_SetRunning( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRunning: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRunning: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRunning: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRunning: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4939,13 +4939,13 @@ static void Q3_SetForcedMarch( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcedMarch: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcedMarch: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcedMarch: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForcedMarch: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -4971,13 +4971,13 @@ static void Q3_SetChaseEnemies( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetChaseEnemies: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetChaseEnemies: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetChaseEnemies: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetChaseEnemies: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5005,13 +5005,13 @@ static void Q3_SetLookForEnemies( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLookForEnemies: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLookForEnemies: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLookForEnemies: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLookForEnemies: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5037,13 +5037,13 @@ static void Q3_SetFaceMoveDir( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFaceMoveDir: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetFaceMoveDir: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFaceMoveDir: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetFaceMoveDir: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5070,13 +5070,13 @@ static void Q3_SetAltFire( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAltFire: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAltFire: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAltFire: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAltFire: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5106,13 +5106,13 @@ static void Q3_SetDontFlee( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDontFlee: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDontFlee: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDontFlee: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDontFlee: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5139,13 +5139,13 @@ static void Q3_SetNoResponse( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoResponse: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoResponse: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoResponse: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoResponse: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5172,13 +5172,13 @@ static void Q3_SetCombatTalk( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCombatTalk: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetCombatTalk: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCombatTalk: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetCombatTalk: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5205,13 +5205,13 @@ static void Q3_SetAlertTalk( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAlertTalk: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAlertTalk: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAlertTalk: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetAlertTalk: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5238,13 +5238,13 @@ static void Q3_SetUseCpNearest( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetUseCpNearest: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetUseCpNearest: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetUseCpNearest: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetUseCpNearest: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5271,13 +5271,13 @@ static void Q3_SetNoForce( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoForce: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoForce: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoForce: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoForce: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5304,13 +5304,13 @@ static void Q3_SetNoAcrobatics( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoAcrobatics: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoAcrobatics: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoAcrobatics: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoAcrobatics: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5337,13 +5337,13 @@ static void Q3_SetUseSubtitles( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetUseSubtitles: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetUseSubtitles: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetUseSubtitles: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetUseSubtitles: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5370,13 +5370,13 @@ static void Q3_SetNoFallToDeath( int entID, qboolean add)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoFallToDeath: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoFallToDeath: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoFallToDeath: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoFallToDeath: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5403,13 +5403,13 @@ static void Q3_SetDismemberable( int entID, qboolean dismemberable)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDismemberable: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDismemberable: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDismemberable: '%s' is not an client!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetDismemberable: '%s' is not an client!\n", ent->targetname );
 		return;
 	}
 
@@ -5433,13 +5433,13 @@ static void Q3_SetMoreLight( int entID, qboolean add )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetMoreLight: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetMoreLight: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetMoreLight: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetMoreLight: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5466,7 +5466,7 @@ static void Q3_SetUndying( int entID, qboolean undying)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetUndying: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetUndying: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -5493,7 +5493,7 @@ static void Q3_SetInvincible( int entID, qboolean invincible)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetInvincible: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetInvincible: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -5534,7 +5534,7 @@ static void Q3_SetForceInvincible( int entID, qboolean forceInv )
 
 	if ( !self || !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForceInvincible: entID %d not a client\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForceInvincible: entID %d not a client\n", entID);
 		return;
 	}
 
@@ -5562,13 +5562,13 @@ static void Q3_SetNoAvoid( int entID, qboolean noAvoid)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoAvoid: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoAvoid: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoAvoid: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetNoAvoid: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5631,7 +5631,7 @@ static qboolean Q3_SetSolid( int entID, qboolean solid)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSolid: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSolid: invalid entID %d\n", entID);
 		return qtrue;
 	}
 
@@ -5689,13 +5689,13 @@ static void Q3_SetLean( int entID, int lean)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLean: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLean: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLean: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLean: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -5729,13 +5729,13 @@ static void Q3_SetForwardMove( int entID, int fmoveVal)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForwardMove: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForwardMove: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForwardMove: '%s' is not an NPC/player!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetForwardMove: '%s' is not an NPC/player!\n", ent->targetname );
 		return;
 	}
 
@@ -5755,13 +5755,13 @@ static void Q3_SetRightMove( int entID, int rmoveVal)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRightMove: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetRightMove: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRightMove: '%s' is not an NPC/player!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetRightMove: '%s' is not an NPC/player!\n", ent->targetname );
 		return;
 	}
 
@@ -5781,13 +5781,13 @@ static void Q3_SetLockAngle( int entID, const char *lockAngle)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLockAngle: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLockAngle: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLockAngle: '%s' is not an NPC/player!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetLockAngle: '%s' is not an NPC/player!\n", ent->targetname );
 		return;
 	}
 
@@ -5839,7 +5839,7 @@ static void Q3_CameraGroup( int entID, char *camG)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_CameraGroup: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_CameraGroup: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -5949,13 +5949,13 @@ static void Q3_LookTarget( int entID, char *targetName)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_LookTarget: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_LookTarget: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_LookTarget: '%s' is not an NPC/player!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_LookTarget: '%s' is not an NPC/player!\n", ent->targetname );
 		return;
 	}
 
@@ -5974,7 +5974,7 @@ static void Q3_LookTarget( int entID, char *targetName)
 			targ  = G_Find(NULL, FOFS(NPC_targetname), targetName);
 			if (!targ)
 			{
-				Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_LookTarget: Can't find ent %s\n", targetName );
+				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_LookTarget: Can't find ent %s\n", targetName );
 				return;
 			}
 		}
@@ -5996,13 +5996,13 @@ static void Q3_Face( int entID,int expression, float holdtime)
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Face: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Face: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_Face: '%s' is not an NPC/player!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_Face: '%s' is not an NPC/player!\n", ent->targetname );
 		return;
 	}
 
@@ -6078,7 +6078,7 @@ static void Q3_SetPlayerUsable( int entID, qboolean usable )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetPlayerUsable: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetPlayerUsable: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -6107,7 +6107,7 @@ static void Q3_SetDisableShaderAnims( int entID, int disabled )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDisableShaderAnims: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetDisableShaderAnims: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -6136,7 +6136,7 @@ static void Q3_SetShaderAnim( int entID, int disabled )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShaderAnim: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShaderAnim: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -6168,12 +6168,12 @@ void Q3_SetForcePower( int entID, int forcePower, qboolean powerOn )
 	gentity_t *ent = &g_entities[entID];
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcePower: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcePower: invalid entID %d\n", entID);
 		return;
 	}
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcePower: ent # %d not a client!\n", entID );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetForcePower: ent # %d not a client!\n", entID );
 		return;
 	}
 	if ( powerOn )
@@ -6201,13 +6201,13 @@ static void Q3_SetStartFrame( int entID, int startFrame )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetStartFrame: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetStartFrame: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopAnim: command not valid on players/NPCs!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopAnim: command not valid on players/NPCs!\n" );
 		return;
 	}
 
@@ -6234,13 +6234,13 @@ static void Q3_SetEndFrame( int entID, int endFrame )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEndFrame: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEndFrame: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEndFrame: command not valid on players/NPCs!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetEndFrame: command not valid on players/NPCs!\n" );
 		return;
 	}
 
@@ -6265,13 +6265,13 @@ static void Q3_SetAnimFrame( int entID, int animFrame )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimFrame: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimFrame: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimFrame: command not valid on players/NPCs!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimFrame: command not valid on players/NPCs!\n" );
 		return;
 	}
 
@@ -6286,7 +6286,7 @@ static void Q3_SetAnimFrame( int entID, int animFrame )
 	else
 	{
 		// FIXME/NOTE: Set s.frame anyway??
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimFrame: value must be valid number between StartFrame and EndFrame.\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetAnimFrame: value must be valid number between StartFrame and EndFrame.\n" );
 		return;
 	}
 }
@@ -6336,13 +6336,13 @@ static void Q3_SetLoopAnim( int entID, qboolean loopAnim )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopAnim: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopAnim: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopAnim: command not valid on players/NPCs!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetLoopAnim: command not valid on players/NPCs!\n" );
 		return;
 	}
 
@@ -6365,13 +6365,13 @@ static void Q3_SetShields( int entID, qboolean shields )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShields: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetShields: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->NPC )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShields: '%s' is not an NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetShields: '%s' is not an NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -6400,13 +6400,13 @@ static void Q3_SetSaberActive( int entID, qboolean active )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSaberActive: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSaberActive: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberActive: '%s' is not an player/NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberActive: '%s' is not an player/NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -6431,7 +6431,7 @@ static void Q3_SetSaberActive( int entID, qboolean active )
 		}
 		else
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberActive: '%s' is not using a saber!\n", ent->targetname );
+			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberActive: '%s' is not using a saber!\n", ent->targetname );
 			return;
 		}
 	}
@@ -6464,13 +6464,13 @@ static void Q3_SetSaberBladeActive( int entID, int iSaber, int iBlade, qboolean 
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSaberBladeActive: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetSaberBladeActive: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !ent->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberBladeActive: '%s' is not an player/NPC!\n", ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberBladeActive: '%s' is not an player/NPC!\n", ent->targetname );
 		return;
 	}
 
@@ -6495,7 +6495,7 @@ static void Q3_SetSaberBladeActive( int entID, int iSaber, int iBlade, qboolean 
 		}
 		else
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberBladeActive: '%s' is not using a saber!\n", ent->targetname );
+			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_SetSaberBladeActive: '%s' is not using a saber!\n", ent->targetname );
 			return;
 		}
 	}
@@ -6519,7 +6519,7 @@ static void Q3_SetNoKnockback( int entID, qboolean noKnockback )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoKnockback: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoKnockback: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -6677,7 +6677,7 @@ static void Q3_SetNoImpactDamage( int entID, qboolean noImp )
 
 	if ( !ent )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoImpactDamage: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_SetNoImpactDamage: invalid entID %d\n", entID);
 		return;
 	}
 
@@ -6741,7 +6741,7 @@ Q3_SetVar
 		return;
 	}
 
-	Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "%s variable or field not found!\n", type_name );
+	Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "%s variable or field not found!\n", type_name );
 }*/
 
 /*
@@ -6863,7 +6863,7 @@ static void Q3_Remove( int entID, const char *name )
 		victim = ent;
 		if ( !victim )
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
+			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
 			return;
 		}
 		Q3_RemoveEnt( victim );
@@ -6873,7 +6873,7 @@ static void Q3_Remove( int entID, const char *name )
 		victim = ent->enemy;
 		if ( !victim )
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
+			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
 			return;
 		}
 		Q3_RemoveEnt( victim );
@@ -6883,7 +6883,7 @@ static void Q3_Remove( int entID, const char *name )
 		victim = G_Find( NULL, FOFS(targetname), (char *) name );
 		if ( !victim )
 		{
-			Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
+			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_Remove: can't find %s\n", name );
 			return;
 		}
 
@@ -6921,25 +6921,25 @@ void Q3_DismemberLimb( int entID, char *hitLocName )
 
 	if ( !self )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_DismemberLimb: invalid entID %d\n", entID);
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "Q3_DismemberLimb: invalid entID %d\n", entID);
 		return;
 	}
 
 	if ( !self->client )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a player/NPC!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a player/NPC!\n", self->targetname );
 		return;
 	}
 
 	if ( !self->ghoul2.size() )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a ghoul model!\n", self->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a ghoul model!\n", self->targetname );
 		return;
 	}
 
 	if ( hitLoc <= HL_NONE || hitLoc >= HL_MAX )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a valid hit location!\n", hitLocName );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "Q3_DismemberLimb: '%s' is not a valid hit location!\n", hitLocName );
 		return;
 	}
 
@@ -6997,7 +6997,7 @@ void Q3_DismemberLimb( int entID, char *hitLocName )
 VariableDeclared
 -------------------------
 */
-int CQuake3GameInterface::VariableDeclared( const char *name )
+int CDf3GameInterface::VariableDeclared( const char *name )
 {
 	//Check the strings
 	varString_m::iterator	vsi = m_varStrings.find( name );
@@ -7026,7 +7026,7 @@ SetVar
 -------------------------
 */
 
-void CQuake3GameInterface::SetVar( int taskID, int entID, const char *type_name, const char *data )
+void CDf3GameInterface::SetVar( int taskID, int entID, const char *type_name, const char *data )
 {
 	int	vret = VariableDeclared( type_name ) ;
 	float	float_data = 0.0f;
@@ -7071,7 +7071,7 @@ GetFloatVariable
 -------------------------
 */
 
-int CQuake3GameInterface::GetFloatVariable( const char *name, float *value )
+int CDf3GameInterface::GetFloatVariable( const char *name, float *value )
 {
 	//Check the floats
 	varFloat_m::iterator	vfi = m_varFloats.find( name );
@@ -7091,7 +7091,7 @@ GetStringVariable
 -------------------------
 */
 
-int CQuake3GameInterface::GetStringVariable( const char *name, const char **value )
+int CDf3GameInterface::GetStringVariable( const char *name, const char **value )
 {
 	//Check the strings
 	varString_m::iterator	vsi = m_varStrings.find( name );
@@ -7111,7 +7111,7 @@ GetVectorVariable
 -------------------------
 */
 
-int CQuake3GameInterface::GetVectorVariable( const char *name, vec3_t value )
+int CDf3GameInterface::GetVectorVariable( const char *name, vec3_t value )
 {
 	//Check the strings
 	varString_m::iterator	vvi = m_varVectors.find( name );
@@ -7133,7 +7133,7 @@ InitVariables
 -------------------------
 */
 
-void CQuake3GameInterface::InitVariables( void )
+void CDf3GameInterface::InitVariables( void )
 {
 	m_varStrings.clear();
 	m_varFloats.clear();
@@ -7151,7 +7151,7 @@ SetVariable_Float
 -------------------------
 */
 
-int CQuake3GameInterface::SetFloatVariable( const char *name, float value )
+int CDf3GameInterface::SetFloatVariable( const char *name, float value )
 {
 	//Check the floats
 	varFloat_m::iterator	vfi = m_varFloats.find( name );
@@ -7170,7 +7170,7 @@ SetVariable_String
 -------------------------
 */
 
-int CQuake3GameInterface::SetStringVariable( const char *name, const char *value )
+int CDf3GameInterface::SetStringVariable( const char *name, const char *value )
 {
 	//Check the strings
 	varString_m::iterator	vsi = m_varStrings.find( name );
@@ -7189,7 +7189,7 @@ SetVariable_Vector
 -------------------------
 */
 
-int CQuake3GameInterface::SetVectorVariable( const char *name, const char *value )
+int CDf3GameInterface::SetVectorVariable( const char *name, const char *value )
 {
 	//Check the strings
 	varString_m::iterator	vvi = m_varVectors.find( name );
@@ -7208,7 +7208,7 @@ VariableSaveFloats
 -------------------------
 */
 
-void CQuake3GameInterface::VariableSaveFloats( varFloat_m &fmap )
+void CDf3GameInterface::VariableSaveFloats( varFloat_m &fmap )
 {
 	int numFloats = fmap.size();
 
@@ -7248,7 +7248,7 @@ VariableSaveStrings
 -------------------------
 */
 
-void CQuake3GameInterface::VariableSaveStrings( varString_m &smap )
+void CDf3GameInterface::VariableSaveStrings( varString_m &smap )
 {
 	int numStrings = smap.size();
 
@@ -7295,7 +7295,7 @@ VariableSave
 -------------------------
 */
 
-int CQuake3GameInterface::VariableSave( void )
+int CDf3GameInterface::VariableSave( void )
 {
 	VariableSaveFloats( m_varFloats );
 	VariableSaveStrings( m_varStrings );
@@ -7310,7 +7310,7 @@ VariableLoadFloats
 -------------------------
 */
 
-void CQuake3GameInterface::VariableLoadFloats( varFloat_m &fmap )
+void CDf3GameInterface::VariableLoadFloats( varFloat_m &fmap )
 {
 	int		numFloats = 0;
 	char	tempBuffer[1024];
@@ -7359,7 +7359,7 @@ VariableLoadStrings
 -------------------------
 */
 
-void CQuake3GameInterface::VariableLoadStrings( int type, varString_m &fmap )
+void CDf3GameInterface::VariableLoadStrings( int type, varString_m &fmap )
 {
 	int		numFloats = 0;
 	char	tempBuffer[1024];
@@ -7429,7 +7429,7 @@ VariableLoad
 -------------------------
 */
 
-int CQuake3GameInterface::VariableLoad( void )
+int CDf3GameInterface::VariableLoad( void )
 {
 	InitVariables();
 
@@ -7443,7 +7443,7 @@ int CQuake3GameInterface::VariableLoad( void )
 }
 
 // Static Singleton Instance.
-CQuake3GameInterface *CQuake3GameInterface::m_pInstance = NULL;
+CDf3GameInterface *CDf3GameInterface::m_pInstance = NULL;
 
 // Destructor.
 IGameInterface::~IGameInterface() {}
@@ -7454,26 +7454,26 @@ int IGameInterface::s_IcarusFlavorsNeeded = 1;
 IGameInterface *IGameInterface::GetGame( int flavor )
 {
 	// If no instance exists, create one...
-	if ( !CQuake3GameInterface::m_pInstance )
+	if ( !CDf3GameInterface::m_pInstance )
 	{
-		CQuake3GameInterface::m_pInstance = new CQuake3GameInterface();
+		CDf3GameInterface::m_pInstance = new CDf3GameInterface();
 	}
 
-	return CQuake3GameInterface::m_pInstance;
+	return CDf3GameInterface::m_pInstance;
 }
 
 // Destroy the game Instance.
 void IGameInterface::Destroy()
 {
-	if ( CQuake3GameInterface::m_pInstance )
+	if ( CDf3GameInterface::m_pInstance )
 	{
-		delete CQuake3GameInterface::m_pInstance;
-		CQuake3GameInterface::m_pInstance = NULL;
+		delete CDf3GameInterface::m_pInstance;
+		CDf3GameInterface::m_pInstance = NULL;
 	}
 }
 
 // Constructor.
-CQuake3GameInterface::CQuake3GameInterface() : IGameInterface()
+CDf3GameInterface::CDf3GameInterface() : IGameInterface()
 {
 	m_ScriptList.clear();
 	m_EntityList.clear();
@@ -7490,7 +7490,7 @@ CQuake3GameInterface::CQuake3GameInterface() : IGameInterface()
 }
 
 // Destructor.
-CQuake3GameInterface::~CQuake3GameInterface()
+CDf3GameInterface::~CDf3GameInterface()
 {
 	scriptlist_t::iterator	iterScript;
 	entitylist_t::iterator	iterEntity;
@@ -7518,7 +7518,7 @@ CQuake3GameInterface::~CQuake3GameInterface()
 }
 
 // Initialize an Entity by ID.
-bool CQuake3GameInterface::InitEntity( gentity_t *pEntity )
+bool CDf3GameInterface::InitEntity( gentity_t *pEntity )
 {
 	//Make sure this is a fresh entity.
 	assert( pEntity->m_iIcarusID == IIcarusInterface::ICARUS_INVALID );
@@ -7542,7 +7542,7 @@ bool CQuake3GameInterface::InitEntity( gentity_t *pEntity )
 }
 
 // Free an Entity by ID.
-void CQuake3GameInterface::FreeEntity( gentity_t *pEntity )
+void CDf3GameInterface::FreeEntity( gentity_t *pEntity )
 {
 	//Make sure the entity is valid
 	if ( pEntity->m_iIcarusID == IIcarusInterface::ICARUS_INVALID )
@@ -7573,7 +7573,7 @@ void CQuake3GameInterface::FreeEntity( gentity_t *pEntity )
 }
 
 // Determines whether or not a Game Element needs ICARUS information.
-bool CQuake3GameInterface::ValidEntity( gentity_t *pEntity )
+bool CDf3GameInterface::ValidEntity( gentity_t *pEntity )
 {
 	int i;
 
@@ -7596,7 +7596,7 @@ bool CQuake3GameInterface::ValidEntity( gentity_t *pEntity )
 }
 
 // Associate the entity's id and name so that it can be referenced later.
-void CQuake3GameInterface::AssociateEntity( gentity_t *pEntity )
+void CDf3GameInterface::AssociateEntity( gentity_t *pEntity )
 {
 	char	temp[1024];
 
@@ -7610,7 +7610,7 @@ void CQuake3GameInterface::AssociateEntity( gentity_t *pEntity )
 }
 
 // Make a valid script name.
-int CQuake3GameInterface::MakeValidScriptName( char **strScriptName )
+int CDf3GameInterface::MakeValidScriptName( char **strScriptName )
 {
 	if ( !Q_stricmp( *strScriptName, "NULL" ) || !Q_stricmp( *strScriptName, "default" ) )
 		return 0;
@@ -7635,7 +7635,7 @@ int CQuake3GameInterface::MakeValidScriptName( char **strScriptName )
 // First looks to see if a script has already been loaded, if so, return SCRIPT_ALREADYREGISTERED. If a script has
 // NOT been already cached, that script is loaded and the return is SCRIPT_REGISTERED. If a script could not
 // be found cached and could not be loaded we return SCRIPT_COULDNOTREGISTER.
-int CQuake3GameInterface::RegisterScript( const char *strFileName, void **ppBuf, int &iLength )
+int CDf3GameInterface::RegisterScript( const char *strFileName, void **ppBuf, int &iLength )
 {
 	// If the file name is invalid, leave.
 	if ( !strFileName || strFileName[0] == '\0' || !Q_stricmp( strFileName, "NULL" ) || !Q_stricmp( strFileName, "default" ) )
@@ -7737,7 +7737,7 @@ int CQuake3GameInterface::RegisterScript( const char *strFileName, void **ppBuf,
 }
 
 // Precache all the resources needed by a Script and it's Entity (or vice-versa).
-int CQuake3GameInterface::PrecacheEntity( gentity_t *pEntity )
+int CDf3GameInterface::PrecacheEntity( gentity_t *pEntity )
 {
 	int		i;
 
@@ -7771,7 +7771,7 @@ int CQuake3GameInterface::PrecacheEntity( gentity_t *pEntity )
 }
 
 // Run the script.
-void CQuake3GameInterface::RunScript( const gentity_t *pEntity, const char *strScriptName )
+void CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScriptName )
 {
 	char *pBuf = NULL;
 	int iLength = 0;
@@ -7804,7 +7804,7 @@ void CQuake3GameInterface::RunScript( const gentity_t *pEntity, const char *strS
 	}
 }
 
-void CQuake3GameInterface::Svcmd( void )
+void CDf3GameInterface::Svcmd( void )
 {
 	char	*cmd = gi.argv( 1 );
 
@@ -7832,7 +7832,7 @@ void CQuake3GameInterface::Svcmd( void )
 }
 
 // Reads in a file and attaches the script directory properly.
-int		CQuake3GameInterface::LoadFile( const char *name, void **buf )
+int		CDf3GameInterface::LoadFile( const char *name, void **buf )
 {
 	int iLength = 0;
 
@@ -7843,7 +7843,7 @@ int		CQuake3GameInterface::LoadFile( const char *name, void **buf )
 }
 
 // Prints a message in the center of the screen.
-void	CQuake3GameInterface::CenterPrint( const char *format, ... )
+void	CDf3GameInterface::CenterPrint( const char *format, ... )
 {
 	va_list		argptr;
 	char		text[1024];
@@ -7870,7 +7870,7 @@ void	CQuake3GameInterface::CenterPrint( const char *format, ... )
 }
 
 // Print a debug message.
-void	CQuake3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format, ... )
+void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format, ... )
 {
 	//Don't print messages they don't want to see
 	if ( g_ICARUSDebug->integer < level )
@@ -7921,17 +7921,17 @@ void	CQuake3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *form
 }
 
 //Gets the current time
-unsigned int CQuake3GameInterface::GetTime( void )
+unsigned int CDf3GameInterface::GetTime( void )
 {
 	return level.time;
 }
 
-//	 DWORD	CQuake3GameInterface::GetTimeScale(void ) {}
+//	 DWORD	CDf3GameInterface::GetTimeScale(void ) {}
 
 // NOTE: This extern does not really fit here, fix later please...
 extern void G_SoundBroadcast( gentity_t *ent, int soundIndex );
 // Plays a sound from an entity.
-int 	CQuake3GameInterface::PlayIcarusSound( int taskID, int entID, const char *name, const char *channel )
+int 	CDf3GameInterface::PlayIcarusSound( int taskID, int entID, const char *name, const char *channel )
 {
 	gentity_t		*ent = &g_entities[entID];
 	char			finalName[MAX_QPATH];
@@ -8041,7 +8041,7 @@ int 	CQuake3GameInterface::PlayIcarusSound( int taskID, int entID, const char *n
 }
 
 // Lerps the origin and angles of an entity to the destination values.
-void	CQuake3GameInterface::Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t angles, float duration )
+void	CDf3GameInterface::Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_t angles, float duration )
 {
 	gentity_t	*ent = &g_entities[entID];
 	vec3_t		ang;
@@ -8152,10 +8152,10 @@ void	CQuake3GameInterface::Lerp2Pos( int taskID, int entID, vec3_t origin, vec3_
 	gi.linkentity( ent );
 }
 
-//	 void	CQuake3GameInterface::Lerp2Origin( int taskID, int entID, vec3_t origin, float duration ) {}
+//	 void	CDf3GameInterface::Lerp2Origin( int taskID, int entID, vec3_t origin, float duration ) {}
 
 // Lerps the angles to the destination value.
-void	CQuake3GameInterface::Lerp2Angles( int taskID, int entID, vec3_t angles, float duration )
+void	CDf3GameInterface::Lerp2Angles( int taskID, int entID, vec3_t angles, float duration )
 {
 	gentity_t	*ent = &g_entities[entID];
 	vec3_t		ang;
@@ -8209,7 +8209,7 @@ void	CQuake3GameInterface::Lerp2Angles( int taskID, int entID, vec3_t angles, fl
 }
 
 // Gets the value of a tag by the give name.
-int		CQuake3GameInterface::GetTag( int entID, const char *name, int lookup, vec3_t info )
+int		CDf3GameInterface::GetTag( int entID, const char *name, int lookup, vec3_t info )
 {
 	gentity_t	*ent = &g_entities[ entID ];
 
@@ -8231,10 +8231,10 @@ int		CQuake3GameInterface::GetTag( int entID, const char *name, int lookup, vec3
 	return false;
 }
 
-//	 void	CQuake3GameInterface::Lerp2Start( int taskID, int entID, float duration ) {}
-//	 void	CQuake3GameInterface::Lerp2End( int taskID, int entID, float duration ) {}
+//	 void	CDf3GameInterface::Lerp2Start( int taskID, int entID, float duration ) {}
+//	 void	CDf3GameInterface::Lerp2End( int taskID, int entID, float duration ) {}
 
-void	CQuake3GameInterface::Set( int taskID, int entID, const char *type_name, const char *data )
+void	CDf3GameInterface::Set( int taskID, int entID, const char *type_name, const char *data )
 {
 	gentity_t	*ent = &g_entities[entID];
 	float		float_data;
@@ -9609,7 +9609,7 @@ extern cvar_t	*g_char_skin_legs;
 	IIcarusInterface::GetIcarus()->Completed( ent->m_iIcarusID, taskID );
 }
 
-void CQuake3GameInterface::PrisonerObjCheck(const char *name,const char *data)
+void CDf3GameInterface::PrisonerObjCheck(const char *name,const char *data)
 {
 	float	float_data = 0.0f;
 	int		holdData;
@@ -9627,7 +9627,7 @@ void CQuake3GameInterface::PrisonerObjCheck(const char *name,const char *data)
 
 }
 // Uses an entity.
-void	CQuake3GameInterface::Use( int entID, const char *name )
+void	CDf3GameInterface::Use( int entID, const char *name )
 {
 	gentity_t	*ent  = &g_entities[entID];
 
@@ -9658,7 +9658,7 @@ void	CQuake3GameInterface::Use( int entID, const char *name )
 }
 
 // Kill an entity.
-void	CQuake3GameInterface::Kill( int entID, const char *name )
+void	CDf3GameInterface::Kill( int entID, const char *name )
 {
 	gentity_t	*ent = &g_entities[entID];
 	gentity_t	*victim = NULL;
@@ -9709,7 +9709,7 @@ void	CQuake3GameInterface::Kill( int entID, const char *name )
 }
 
 // Remove an entity.
-void	CQuake3GameInterface::Remove( int entID, const char *name )
+void	CDf3GameInterface::Remove( int entID, const char *name )
 {
 	gentity_t *ent = &g_entities[entID];
 	gentity_t	*victim = NULL;
@@ -9752,12 +9752,12 @@ void	CQuake3GameInterface::Remove( int entID, const char *name )
 }
 
 // Get a random (float) number.
-float	CQuake3GameInterface::Random( float min, float max )
+float	CDf3GameInterface::Random( float min, float max )
 {
 	return ((rand() * (max - min)) / (float)RAND_MAX) + min;
 }
 
-void	CQuake3GameInterface::Play( int taskID, int entID, const char *type, const char *name )
+void	CDf3GameInterface::Play( int taskID, int entID, const char *type, const char *name )
 {
 	gentity_t *ent = &g_entities[entID];
 
@@ -9786,42 +9786,42 @@ void	CQuake3GameInterface::Play( int taskID, int entID, const char *type, const 
 }
 
 //Camera functions
-void	CQuake3GameInterface::CameraPan( vec3_t angles, vec3_t dir, float duration )
+void	CDf3GameInterface::CameraPan( vec3_t angles, vec3_t dir, float duration )
 {
 	CGCam_Pan( angles, dir, duration );
 }
 
-void	CQuake3GameInterface::CameraMove( vec3_t origin, float duration )
+void	CDf3GameInterface::CameraMove( vec3_t origin, float duration )
 {
 	CGCam_Move( origin, duration );
 }
 
-void	CQuake3GameInterface::CameraZoom( float fov, float duration )
+void	CDf3GameInterface::CameraZoom( float fov, float duration )
 {
 	CGCam_Zoom( fov, duration );
 }
 
-void	CQuake3GameInterface::CameraRoll( float angle, float duration )
+void	CDf3GameInterface::CameraRoll( float angle, float duration )
 {
 	CGCam_Roll( angle, duration );
 }
 
-void	CQuake3GameInterface::CameraFollow( const char *name, float speed, float initLerp )
+void	CDf3GameInterface::CameraFollow( const char *name, float speed, float initLerp )
 {
 	CGCam_Follow( name, speed, initLerp );
 }
 
-void	CQuake3GameInterface::CameraTrack( const char *name, float speed, float initLerp )
+void	CDf3GameInterface::CameraTrack( const char *name, float speed, float initLerp )
 {
 	CGCam_Track( name, speed, initLerp );
 }
 
-void	CQuake3GameInterface::CameraDistance( float dist, float initLerp )
+void	CDf3GameInterface::CameraDistance( float dist, float initLerp )
 {
 	CGCam_Distance( dist, initLerp );
 }
 
-void	CQuake3GameInterface::CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration )
+void	CDf3GameInterface::CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration )
 {
 	vec4_t	src, dst;
 
@@ -9838,27 +9838,27 @@ void	CQuake3GameInterface::CameraFade( float sr, float sg, float sb, float sa, f
 	CGCam_Fade( src, dst, duration );
 }
 
-void	CQuake3GameInterface::CameraPath( const char *name )
+void	CDf3GameInterface::CameraPath( const char *name )
 {
 	CGCam_StartRoff( G_NewString( name ) );
 }
 
-void	CQuake3GameInterface::CameraEnable( void )
+void	CDf3GameInterface::CameraEnable( void )
 {
 	CGCam_Enable();
 }
 
-void	CQuake3GameInterface::CameraDisable( void )
+void	CDf3GameInterface::CameraDisable( void )
 {
 	CGCam_Disable();
 }
 
-void	CQuake3GameInterface::CameraShake( float intensity, int duration )
+void	CDf3GameInterface::CameraShake( float intensity, int duration )
 {
 	CGCam_Shake( intensity, duration );
 }
 
-int		CQuake3GameInterface::GetFloat( int entID, const char *name, float *value )
+int		CDf3GameInterface::GetFloat( int entID, const char *name, float *value )
 {
 	gentity_t	*ent = &g_entities[entID];
 //	gclient_t	*client;
@@ -10503,7 +10503,7 @@ int		CQuake3GameInterface::GetFloat( int entID, const char *name, float *value )
 	return true;
 }
 
-int		CQuake3GameInterface::GetVector( int entID, const char *name, vec3_t value )
+int		CDf3GameInterface::GetVector( int entID, const char *name, vec3_t value )
 {
 	gentity_t	*ent = &g_entities[entID];
 	if ( !ent )
@@ -10560,7 +10560,7 @@ int		CQuake3GameInterface::GetVector( int entID, const char *name, vec3_t value 
 	return true;
 }
 
-int		CQuake3GameInterface::GetString( int entID, const char *name, char **value )
+int		CDf3GameInterface::GetString( int entID, const char *name, char **value )
 {
 	gentity_t	*ent = &g_entities[entID];
 	if ( !ent )
@@ -10853,7 +10853,7 @@ int		CQuake3GameInterface::GetString( int entID, const char *name, char **value 
 	return true;
 }
 
-int		CQuake3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
+int		CDf3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
 {
 	float	f1=0, f2=0;
 	vec3_t	v1, v2;
@@ -11117,7 +11117,7 @@ int		CQuake3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, con
 	return false;
 }
 
-void	CQuake3GameInterface::DeclareVariable( int type, const char *name )
+void	CDf3GameInterface::DeclareVariable( int type, const char *name )
 {
 	//Cannot declare the same variable twice
 	if ( VariableDeclared( name ) != VTYPE_NONE )
@@ -11153,7 +11153,7 @@ void	CQuake3GameInterface::DeclareVariable( int type, const char *name )
 	m_numVariables++;
 }
 
-void	CQuake3GameInterface::FreeVariable( const char *name )
+void	CDf3GameInterface::FreeVariable( const char *name )
 {
 	//Check the strings
 	varString_m::iterator	vsi = m_varStrings.find( name );
@@ -11187,12 +11187,12 @@ void	CQuake3GameInterface::FreeVariable( const char *name )
 }
 
 //Save / Load functions
-df3::ISavedGame* CQuake3GameInterface::get_saved_game_file()
+df3::ISavedGame* CDf3GameInterface::get_saved_game_file()
 {
 	return ::gi.saved_game;
 }
 
-int		CQuake3GameInterface::LinkGame( int entID, int icarusID )
+int		CDf3GameInterface::LinkGame( int entID, int icarusID )
 {
 	gentity_t	*pEntity = &g_entities[entID];
 
@@ -11209,7 +11209,7 @@ int		CQuake3GameInterface::LinkGame( int entID, int icarusID )
 }
 
 // Access functions
-int		CQuake3GameInterface::CreateIcarus( int entID )
+int		CDf3GameInterface::CreateIcarus( int entID )
 {
 	gentity_t	*pEntity = &g_entities[entID];
 
@@ -11221,7 +11221,7 @@ int		CQuake3GameInterface::CreateIcarus( int entID )
 }
 
 //Polls the engine for the sequencer of the entity matching the name passed
-int		CQuake3GameInterface::GetByName( const char *name )
+int		CDf3GameInterface::GetByName( const char *name )
 {
 	gentity_t				*ent;
 	entitylist_t::iterator		ei;
@@ -11250,34 +11250,34 @@ int		CQuake3GameInterface::GetByName( const char *name )
 
 // (g_entities[m_ownerID].svFlags&SVF_ICARUS_FREEZE)
 // return -1 indicates invalid
-int		CQuake3GameInterface::IsFrozen( int entID )
+int		CDf3GameInterface::IsFrozen( int entID )
 {
 	return (g_entities[entID].svFlags & SVF_ICARUS_FREEZE);
 }
 
-void	CQuake3GameInterface::Free(void* data)
+void	CDf3GameInterface::Free(void* data)
 {
 	gi.Free( data );
 }
 
-void*	CQuake3GameInterface::Malloc( int size )
+void*	CDf3GameInterface::Malloc( int size )
 {
 	return gi.Malloc( size, TAG_ICARUS, qtrue );
 }
 
-float	CQuake3GameInterface::MaxFloat(void)
+float	CDf3GameInterface::MaxFloat(void)
 {
 	// CHANGE!
 	return 34000000;
 }
 
 // Script Precache functions.
-void	CQuake3GameInterface::PrecacheRoff( const char *name )
+void	CDf3GameInterface::PrecacheRoff( const char *name )
 {
 	G_LoadRoff( name );
 }
 
-void	CQuake3GameInterface::PrecacheScript( const char *name )
+void	CDf3GameInterface::PrecacheScript( const char *name )
 {
 	char	newname[1024];	//static char newname[1024];
 	// Strip the extension since we want the real name of the script.
@@ -11295,7 +11295,7 @@ void	CQuake3GameInterface::PrecacheScript( const char *name )
 			{//these are not real errors, suppress warning
 				return;
 			}
-			Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "PrecacheScript: Failed to load %s!\n", newname );
+			Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "PrecacheScript: Failed to load %s!\n", newname );
 			// There was an assert(SCRIPT_COULDNOTREGISTER) here. That enumerator is
 			// 2, so the assertion read as a check on the failure it sits inside and
 			// was in fact assert(2) - true in every build that ever ran it.
@@ -11310,7 +11310,7 @@ void	CQuake3GameInterface::PrecacheScript( const char *name )
 	}
 }
 
-void	CQuake3GameInterface::PrecacheSound( const char *name )
+void	CDf3GameInterface::PrecacheSound( const char *name )
 {
 	char finalName[MAX_QPATH];
 
@@ -11325,7 +11325,7 @@ void	CQuake3GameInterface::PrecacheSound( const char *name )
 	G_SoundIndex( finalName );
 }
 
-void	CQuake3GameInterface::PrecacheFromSet( const char *setname, const char *filename )
+void	CDf3GameInterface::PrecacheFromSet( const char *setname, const char *filename )
 {
 	//JW NOTENOTE: This will not catch special case get() inlines! (There's not really a good way to do that)
 

@@ -321,10 +321,18 @@ extern	void		Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT
 Outcast's side of the interface the interpreter calls the game through.
 
 The interpreter existed twice in this tree and is being reduced to once.
-Academy has always called the game through a class - CQuake3GameInterface -
-while Outcast filled a table of function pointers in Interface_Init. This is
-the same forty-odd functions Outcast has always had, reached the other way, so
-that one copy of the interpreter can be compiled into both games.
+Academy has always called the game through a class - it shipped as
+CQuake3GameInterface - while Outcast filled a table of function pointers in
+Interface_Init. This is the same forty-odd functions Outcast has always had,
+reached the other way, so that one copy of the interpreter can be compiled into
+both games.
+
+THE CLASS IS NOW CALLED THE SAME THING IN BOTH GAMES, AND IT IS CALLED NEITHER
+OF THE TWO ORIGINAL NAMES. Outcast's was COutcastGameInterface and Academy's
+was CQuake3GameInterface; both are CDf3GameInterface, reached through Df3Game().
+Taking Academy's name would have been three edits here instead of four hundred,
+but "Quake3" is a name this tree is removing anyway, and doing it now renames
+these call sites once rather than twice.
 
 IT LIVES IN Q3_Interface.cpp AND IT HAS TO. Almost every Q3_* function this
 class forwards to is static in that file, so a wrapper anywhere else could not
@@ -338,14 +346,14 @@ way to reach the game from the interpreter now, which was the point: while
 there were two, "which does this call site use" had three different answers in
 a single file.
 */
-class COutcastGameInterface : public IGameInterface
+class CDf3GameInterface : public IGameInterface
 {
 public:
 	// Static Singleton Instance.
-	static COutcastGameInterface *m_pInstance;
+	static CDf3GameInterface *m_pInstance;
 
-	COutcastGameInterface() {}
-	~COutcastGameInterface() {}
+	CDf3GameInterface() {}
+	~CDf3GameInterface() {}
 
 	int		LoadFile( const char *name, void **buf ) OVERRIDE;
 	void	CenterPrint( const char *format, ... ) OVERRIDE;
@@ -404,6 +412,6 @@ public:
 	void	PrecacheFromSet( const char *setname, const char *filename ) OVERRIDE;
 };
 
-inline COutcastGameInterface *OutcastGame() { return (COutcastGameInterface *)IGameInterface::GetGame(); }
+inline CDf3GameInterface *Df3Game() { return (CDf3GameInterface *)IGameInterface::GetGame(); }
 
 #endif	//__Q3_INTERFACE__

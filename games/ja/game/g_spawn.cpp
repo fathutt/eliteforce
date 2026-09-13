@@ -1111,9 +1111,9 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 	}
 
 	//Tag on the ICARUS scripting information only to valid recipients
-	if ( Quake3Game()->ValidEntity( ent ) )
+	if ( Df3Game()->ValidEntity( ent ) )
 	{
-		Quake3Game()->InitEntity( ent ); //ICARUS_InitEnt( ent );
+		Df3Game()->InitEntity( ent ); //ICARUS_InitEnt( ent );
 
 		if ( ent->classname && ent->classname[0] )
 		{
@@ -1159,10 +1159,10 @@ void G_SpawnSubBSPGEntityFromSpawnVars( vec3_t posOffset, vec3_t angOffset ) {
 	}
 
 	//Tag on the ICARUS scripting information only to valid recipients
-	if ( Quake3Game()->ValidEntity( ent ) )
+	if ( Df3Game()->ValidEntity( ent ) )
 	{
 
-		Quake3Game()->InitEntity( ent ); // ICARUS_InitEnt( ent );
+		Df3Game()->InitEntity( ent ); // ICARUS_InitEnt( ent );
 
 		if ( ent->classname && ent->classname[0] )
 		{
@@ -1668,9 +1668,9 @@ void G_SpawnEntitiesFromString( const char *entityString ) {
 			script_runner->e_ThinkFunc = thinkF_scriptrunner_run;
 			script_runner->nextthink = level.time + 100;
 
-			if ( Quake3Game()->ValidEntity( script_runner ) )
+			if ( Df3Game()->ValidEntity( script_runner ) )
 			{
-				Quake3Game()->InitEntity( script_runner ); //ICARUS_InitEnt( script_runner );
+				Df3Game()->InitEntity( script_runner ); //ICARUS_InitEnt( script_runner );
 			}
 		}
 	}

@@ -309,7 +309,7 @@ defaultoffsetposition:
 	else if (strcmp(type, "USE") == 0)
 	{
 		//try to cache the script
-		Quake3Game()->PrecacheScript(argument);
+		Df3Game()->PrecacheScript(argument);
 
 		if (g_developer->integer)
 		{
@@ -317,7 +317,7 @@ defaultoffsetposition:
 		}
 
 		//run the IBI script
-		Quake3Game()->RunScript(ent, argument);
+		Df3Game()->RunScript(ent, argument);
 	}
 	else if (strcmp(type, "loop") == 0)
 	{

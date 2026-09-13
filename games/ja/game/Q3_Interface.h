@@ -597,7 +597,7 @@ typedef std::map < std::string, std::array< char, MAX_STRING_CHARS > >		varStrin
 
 // The Quake 3 Game Interface Class for Quake3 and Icarus to use.
 // Created: 10/08/02 by Aurelio Reis.
-class CQuake3GameInterface : public IGameInterface
+class CDf3GameInterface : public IGameInterface
 {
 private:
 	// A list of script buffers (to ensure we cache a script only once).
@@ -634,7 +634,7 @@ private:
 
 public:
 	// Static Singleton Instance.
-	static CQuake3GameInterface *m_pInstance;
+	static CDf3GameInterface *m_pInstance;
 
 	// Variable enums
 	enum { VTYPE_NONE = 0, VTYPE_FLOAT, VTYPE_STRING, VTYPE_VECTOR, MAX_VARIABLES = 32 };
@@ -643,10 +643,10 @@ public:
 	enum { SCRIPT_COULDNOTREGISTER = 0, SCRIPT_REGISTERED, SCRIPT_ALREADYREGISTERED };
 
 	// Constructor.
-	CQuake3GameInterface();
+	CDf3GameInterface();
 
 	// Destructor (NOTE: Destroy the Game Interface BEFORE the Icarus Interface).
-	~CQuake3GameInterface();
+	~CDf3GameInterface();
 
 	// Initialize an Entity by ID.
 	bool InitEntity( gentity_t *pEntity );
@@ -753,7 +753,7 @@ public:
 };
 
 // A Quick accessor function for accessing Quake 3 Interface specific functions.
-inline CQuake3GameInterface *Quake3Game() { return (CQuake3GameInterface *)IGameInterface::GetGame(); }
+inline CDf3GameInterface *Df3Game() { return (CDf3GameInterface *)IGameInterface::GetGame(); }
 
 //////////////////////////////////////////////////////////////////////////
 /*					END Quake 3 Game Interface END						*/

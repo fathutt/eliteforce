@@ -9286,7 +9286,7 @@ answers in one file (see the note in TaskManager.cpp about the local copy).
 //
 // Three things follow from putting it back, and the middle one is the reason:
 //
-//   * Academy already does exactly this - CQuake3GameInterface::Malloc is
+//   * Academy already does exactly this - CDf3GameInterface::Malloc is
 //     gi.Malloc( size, TAG_ICARUS, qtrue ) - so the two trees stop differing
 //     on where the interpreter's memory comes from;
 //   * ZONE_STATS CAN SEE IT NOW. The save-leak lane measures the zone, and
@@ -9312,7 +9312,7 @@ void ICARUS_Free(void *pMem)
 
 /*
 ===========================================================================
-COutcastGameInterface
+CDf3GameInterface
 
 The same functions Interface_Init has always wired into interface_export_t,
 reached through a class instead of a table, so that one copy of the interpreter
@@ -9325,7 +9325,7 @@ interpreter uses, with the single exception of remove().
 */
 
 // Static Singleton Instance.
-COutcastGameInterface *COutcastGameInterface::m_pInstance = NULL;
+CDf3GameInterface *CDf3GameInterface::m_pInstance = NULL;
 
 // Destructor.
 IGameInterface::~IGameInterface() {}
@@ -9338,21 +9338,21 @@ int IGameInterface::s_IcarusFlavorsNeeded = 1;
 // process. See claude/DF3-Icarus-Merge-Measured.md.
 IGameInterface *IGameInterface::GetGame( int flavor )
 {
-	if ( !COutcastGameInterface::m_pInstance )
+	if ( !CDf3GameInterface::m_pInstance )
 	{
-		COutcastGameInterface::m_pInstance = new COutcastGameInterface();
+		CDf3GameInterface::m_pInstance = new CDf3GameInterface();
 	}
 
-	return COutcastGameInterface::m_pInstance;
+	return CDf3GameInterface::m_pInstance;
 }
 
 // Destroy the game Instance.
 void IGameInterface::Destroy()
 {
-	if ( COutcastGameInterface::m_pInstance )
+	if ( CDf3GameInterface::m_pInstance )
 	{
-		delete COutcastGameInterface::m_pInstance;
-		COutcastGameInterface::m_pInstance = NULL;
+		delete CDf3GameInterface::m_pInstance;
+		CDf3GameInterface::m_pInstance = NULL;
 	}
 }
 
@@ -9393,17 +9393,17 @@ static void Q3_InterfaceNotReached( const char *what )
 	// So a refusal that is meant to be unmissable has to be the level that ends
 	// the process. Anything softer is a stub with a message.
 	gi.Error( ERR_FATAL,
-			  "COutcastGameInterface::%s was reached, and the merge has not "
+			  "CDf3GameInterface::%s was reached, and the merge has not "
 			  "implemented it yet. This is not a stub that quietly does nothing "
 			  "- see the note above it in Q3_Interface.cpp.", what );
 }
 
-int		COutcastGameInterface::LoadFile( const char *name, void **buf )
+int		CDf3GameInterface::LoadFile( const char *name, void **buf )
 {
 	return Q3_ReadScript( name, buf );
 }
 
-void	COutcastGameInterface::CenterPrint( const char *format, ... )
+void	CDf3GameInterface::CenterPrint( const char *format, ... )
 {
 	va_list		argptr;
 	char		text[1024];
@@ -9418,7 +9418,7 @@ void	COutcastGameInterface::CenterPrint( const char *format, ... )
 	Q3_CenterPrint( "%s", text );
 }
 
-void	COutcastGameInterface::DebugPrint( e_DebugPrintLevel level, const char *format, ... )
+void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format, ... )
 {
 	va_list		argptr;
 	char		text[1024];
@@ -9431,117 +9431,117 @@ void	COutcastGameInterface::DebugPrint( e_DebugPrintLevel level, const char *for
 	Q3_DebugPrint( (int) level, "%s", text );
 }
 
-unsigned int COutcastGameInterface::GetTime( void )
+unsigned int CDf3GameInterface::GetTime( void )
 {
 	return Q3_GetTime();
 }
 
-int		COutcastGameInterface::PlayIcarusSound( int taskID, int gameID, const char *name, const char *channel )
+int		CDf3GameInterface::PlayIcarusSound( int taskID, int gameID, const char *name, const char *channel )
 {
 	return Q3_PlaySound( taskID, gameID, name, channel );
 }
 
-void	COutcastGameInterface::Lerp2Pos( int taskID, int gameID, float origin[3], float angles[3], float duration )
+void	CDf3GameInterface::Lerp2Pos( int taskID, int gameID, float origin[3], float angles[3], float duration )
 {
 	Q3_Lerp2Pos( taskID, gameID, origin, angles, duration );
 }
 
-void	COutcastGameInterface::Lerp2Angles( int taskID, int gameID, float angles[3], float duration )
+void	CDf3GameInterface::Lerp2Angles( int taskID, int gameID, float angles[3], float duration )
 {
 	Q3_Lerp2Angles( taskID, gameID, angles, duration );
 }
 
-int		COutcastGameInterface::GetTag( int gameID, const char *name, int lookup, float info[3] )
+int		CDf3GameInterface::GetTag( int gameID, const char *name, int lookup, float info[3] )
 {
 	return Q3_GetTag( gameID, name, lookup, info );
 }
 
-void	COutcastGameInterface::Set( int taskID, int gameID, const char *type_name, const char *data )
+void	CDf3GameInterface::Set( int taskID, int gameID, const char *type_name, const char *data )
 {
 	Q3_Set( taskID, gameID, type_name, data );
 }
 
-void	COutcastGameInterface::Use( int gameID, const char *name )
+void	CDf3GameInterface::Use( int gameID, const char *name )
 {
 	Q3_Use( gameID, name );
 }
 
-void	COutcastGameInterface::Kill( int gameID, const char *name )
+void	CDf3GameInterface::Kill( int gameID, const char *name )
 {
 	Q3_Kill( gameID, name );
 }
 
-void	COutcastGameInterface::Remove( int gameID, const char *name )
+void	CDf3GameInterface::Remove( int gameID, const char *name )
 {
 	Q3_Remove( gameID, name );
 }
 
-float	COutcastGameInterface::Random( float min, float max )
+float	CDf3GameInterface::Random( float min, float max )
 {
 	return Q_flrand( min, max );
 }
 
-void	COutcastGameInterface::Play( int taskID, int gameID, const char *type, const char *name )
+void	CDf3GameInterface::Play( int taskID, int gameID, const char *type, const char *name )
 {
 	Q3_Play( taskID, gameID, type, name );
 }
 
-void	COutcastGameInterface::CameraPan( float angles[3], float dir[3], float duration )
+void	CDf3GameInterface::CameraPan( float angles[3], float dir[3], float duration )
 {
 	CGCam_Pan( angles, dir, duration );
 }
 
-void	COutcastGameInterface::CameraMove( float origin[3], float duration )
+void	CDf3GameInterface::CameraMove( float origin[3], float duration )
 {
 	CGCam_Move( origin, duration );
 }
 
-void	COutcastGameInterface::CameraZoom( float fov, float duration )
+void	CDf3GameInterface::CameraZoom( float fov, float duration )
 {
 	CGCam_Zoom( fov, duration );
 }
 
-void	COutcastGameInterface::CameraRoll( float angle, float duration )
+void	CDf3GameInterface::CameraRoll( float angle, float duration )
 {
 	CGCam_Roll( angle, duration );
 }
 
-void	COutcastGameInterface::CameraFollow( const char *name, float speed, float initLerp )
+void	CDf3GameInterface::CameraFollow( const char *name, float speed, float initLerp )
 {
 	CGCam_Follow( name, speed, initLerp );
 }
 
-void	COutcastGameInterface::CameraTrack( const char *name, float speed, float initLerp )
+void	CDf3GameInterface::CameraTrack( const char *name, float speed, float initLerp )
 {
 	CGCam_Track( name, speed, initLerp );
 }
 
-void	COutcastGameInterface::CameraDistance( float dist, float initLerp )
+void	CDf3GameInterface::CameraDistance( float dist, float initLerp )
 {
 	CGCam_Distance( dist, initLerp );
 }
 
-void	COutcastGameInterface::CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration )
+void	CDf3GameInterface::CameraFade( float sr, float sg, float sb, float sa, float dr, float dg, float db, float da, float duration )
 {
 	Q3_CameraFade( sr, sg, sb, sa, dr, dg, db, da, duration );
 }
 
-void	COutcastGameInterface::CameraPath( const char *name )
+void	CDf3GameInterface::CameraPath( const char *name )
 {
 	Q3_CameraPath( name );
 }
 
-void	COutcastGameInterface::CameraEnable( void )
+void	CDf3GameInterface::CameraEnable( void )
 {
 	CGCam_Enable();
 }
 
-void	COutcastGameInterface::CameraDisable( void )
+void	CDf3GameInterface::CameraDisable( void )
 {
 	CGCam_Disable();
 }
 
-void	COutcastGameInterface::CameraShake( float intensity, int duration )
+void	CDf3GameInterface::CameraShake( float intensity, int duration )
 {
 	CGCam_Shake( intensity, duration );
 }
@@ -9550,51 +9550,51 @@ void	COutcastGameInterface::CameraShake( float intensity, int duration )
 // the three Q3_Get* functions reads it, and the interpreter has already refused
 // anything else before calling. Academy dropped the parameter; this passes what
 // the caller had checked for, so the two spellings say the same thing.
-int		COutcastGameInterface::GetFloat( int gameID, const char *name, float *value )
+int		CDf3GameInterface::GetFloat( int gameID, const char *name, float *value )
 {
 	return Q3_GetFloat( gameID, CIcarus::TK_FLOAT, name, value );
 }
 
-int		COutcastGameInterface::GetVector( int gameID, const char *name, float value[3] )
+int		CDf3GameInterface::GetVector( int gameID, const char *name, float value[3] )
 {
 	return Q3_GetVector( gameID, CIcarus::TK_VECTOR, name, value );
 }
 
-int		COutcastGameInterface::GetString( int gameID, const char *name, char **value )
+int		CDf3GameInterface::GetString( int gameID, const char *name, char **value )
 {
 	return Q3_GetString( gameID, CIcarus::TK_STRING, name, value );
 }
 
-int		COutcastGameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
+int		CDf3GameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
 {
 	return Q3_Evaluate( p1Type, p1, p2Type, p2, operatorType );
 }
 
-void	COutcastGameInterface::DeclareVariable( int type, const char *name )
+void	CDf3GameInterface::DeclareVariable( int type, const char *name )
 {
 	Q3_DeclareVariable( type, name );
 }
 
-void	COutcastGameInterface::FreeVariable( const char *name )
+void	CDf3GameInterface::FreeVariable( const char *name )
 {
 	Q3_FreeVariable( name );
 }
 
-int		COutcastGameInterface::LinkGame( int gameID, int icarusID )
+int		CDf3GameInterface::LinkGame( int gameID, int icarusID )
 {
 	// The refusal here was honest for exactly as long as the entity had
 	// nowhere to put a number. It has one now.
 	return ICARUS_LinkEntity( gameID, icarusID );
 }
 
-df3::ISavedGame* COutcastGameInterface::get_saved_game_file()
+df3::ISavedGame* CDf3GameInterface::get_saved_game_file()
 {
 	// The same object the table hands out, and the same one Academy returns
 	// from this method: both games already write through df3::SavedGameHelper.
 	return gi.saved_game;
 }
 
-int		COutcastGameInterface::CreateIcarus( int gameID )
+int		CDf3GameInterface::CreateIcarus( int gameID )
 {
 	gentity_t *ent = &g_entities[ gameID ];
 
@@ -9611,24 +9611,24 @@ int		COutcastGameInterface::CreateIcarus( int gameID )
 
 // Academy's returns the entity number and -1 for nothing; Outcast's returns the
 // entity and NULL. The bodies are otherwise the same lookup line for line.
-int		COutcastGameInterface::GetByName( const char *name )
+int		CDf3GameInterface::GetByName( const char *name )
 {
 	gentity_t	*ent = Q3_GetEntityByName( name );
 
 	return ( ent != NULL ) ? ent->s.number : -1;
 }
 
-int		COutcastGameInterface::IsFrozen( int gameID )
+int		CDf3GameInterface::IsFrozen( int gameID )
 {
 	return ( g_entities[gameID].svFlags & SVF_ICARUS_FREEZE ) != 0;
 }
 
-void	COutcastGameInterface::Free( void *data )
+void	CDf3GameInterface::Free( void *data )
 {
 	ICARUS_Free( data );
 }
 
-void	*COutcastGameInterface::Malloc( int size )
+void	*CDf3GameInterface::Malloc( int size )
 {
 	return ICARUS_Malloc( size );
 }
@@ -9641,27 +9641,27 @@ void	*COutcastGameInterface::Malloc( int size )
 // and Academy asks its game and gets 34000000. Each game is internally
 // consistent and the two numbers must not be crossed - the fixture df3_wrand
 // asserts exactly that, and the mutation that crosses them has been seen red.
-float	COutcastGameInterface::MaxFloat( void )
+float	CDf3GameInterface::MaxFloat( void )
 {
 	return Q3_INFINITE;
 }
 
-void	COutcastGameInterface::PrecacheRoff( const char *name )
+void	CDf3GameInterface::PrecacheRoff( const char *name )
 {
 	Q3_InterfaceNotReached( "PrecacheRoff" );
 }
 
-void	COutcastGameInterface::PrecacheScript( const char *name )
+void	CDf3GameInterface::PrecacheScript( const char *name )
 {
 	Q3_InterfaceNotReached( "PrecacheScript" );
 }
 
-void	COutcastGameInterface::PrecacheSound( const char *name )
+void	CDf3GameInterface::PrecacheSound( const char *name )
 {
 	Q3_InterfaceNotReached( "PrecacheSound" );
 }
 
-void	COutcastGameInterface::PrecacheFromSet( const char *setname, const char *filename )
+void	CDf3GameInterface::PrecacheFromSet( const char *setname, const char *filename )
 {
 	Q3_InterfaceNotReached( "PrecacheFromSet" );
 }

@@ -1098,7 +1098,7 @@ static void ReadGEntities(qboolean qbAutosave)
 
 		pEntOriginal->ghoul2.kill();
 		gi.unlinkentity(pEnt);
-		Quake3Game()->FreeEntity( pEnt );
+		Df3Game()->FreeEntity( pEnt );
 
 		//
 		// sneaky:  destroy the ghoul2 object within this struct before binary-loading over the top of it...
@@ -1295,7 +1295,7 @@ static void ReadGEntities(qboolean qbAutosave)
 		}
 
 		//Load ICARUS information
-		Quake3Game()->ClearEntityList();
+		Df3Game()->ClearEntityList();
 
 		IIcarusInterface::GetIcarus()->Load();
 
@@ -1331,7 +1331,7 @@ void WriteLevel(qboolean qbAutosave)
 
 	/////////////
 	WriteGEntities(qbAutosave);
-	Quake3Game()->VariableSave();
+	Df3Game()->VariableSave();
 	G_LoadSave_WriteMiscData();
 
 	extern void CG_WriteTheEvilCGHackStuff(void);
@@ -1405,7 +1405,7 @@ void ReadLevel(qboolean qbAutosave, qboolean qbLoadTransition)
 	/////////////
 
 	ReadGEntities(qbAutosave);
-	Quake3Game()->VariableLoad();
+	Df3Game()->VariableLoad();
 	G_LoadSave_ReadMiscData();
 
 	extern void CG_ReadTheEvilCGHackStuff(void);

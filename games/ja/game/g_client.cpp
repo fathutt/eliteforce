@@ -2556,8 +2556,8 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		PlayerStateToEntityState( &client->ps, &ent->s );
 
 		//ICARUS include
-		Quake3Game()->FreeEntity( ent );
-		Quake3Game()->InitEntity( ent );
+		Df3Game()->FreeEntity( ent );
+		Df3Game()->InitEntity( ent );
 
 		// Make sure no Sequencer exists then Get a new one.
 		IIcarusInterface::GetIcarus()->DeleteIcarusID( ent->m_iIcarusID );

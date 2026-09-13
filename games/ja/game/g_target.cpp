@@ -588,7 +588,7 @@ void target_counter_use( gentity_t *self, gentity_t *other, gentity_t *activator
 
 	if ( activator )
 	{
-		Quake3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_counter %s used by %s (%d/%d)\n", self->targetname, activator->targetname, (self->max_health-self->count), self->max_health );
+		Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_counter %s used by %s (%d/%d)\n", self->targetname, activator->targetname, (self->max_health-self->count), self->max_health );
 	}
 
 	if ( self->count )
@@ -752,7 +752,7 @@ void scriptrunner_run (gentity_t *self)
 		{
 			if ( !self->activator )
 			{
-				Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "target_scriptrunner tried to run on invalid entity!\n");
+				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "target_scriptrunner tried to run on invalid entity!\n");
 				return;
 			}
 
@@ -764,26 +764,26 @@ void scriptrunner_run (gentity_t *self)
 					self->activator->script_targetname = va( "newICARUSEnt%d", numNewICARUSEnts++ );
 				}
 
-				if ( Quake3Game()->ValidEntity( self->activator ) )
+				if ( Df3Game()->ValidEntity( self->activator ) )
 				{
-					Quake3Game()->InitEntity( self->activator );
+					Df3Game()->InitEntity( self->activator );
 				}
 				else
 				{
-					Quake3Game()->DebugPrint( IGameInterface::WL_ERROR, "target_scriptrunner tried to run on invalid ICARUS activator!\n");
+					Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "target_scriptrunner tried to run on invalid ICARUS activator!\n");
 					return;
 				}
 			}
 
-			Quake3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner running %s on activator %s\n", self->behaviorSet[BSET_USE], self->activator->targetname );
+			Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner running %s on activator %s\n", self->behaviorSet[BSET_USE], self->activator->targetname );
 
-			Quake3Game()->RunScript( self->activator, self->behaviorSet[BSET_USE] );
+			Df3Game()->RunScript( self->activator, self->behaviorSet[BSET_USE] );
 		}
 		else
 		{
 			if ( self->activator )
 			{
-				Quake3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner %s used by %s\n", self->targetname, self->activator->targetname );
+				Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner %s used by %s\n", self->targetname, self->activator->targetname );
 			}
 			G_ActivateBehavior( self, BSET_USE );
 		}

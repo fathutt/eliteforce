@@ -619,7 +619,7 @@ void G_GrabEntity( gentity_t *grabber, const char *target )
 
 static void Svcmd_ICARUS_f( void )
 {
-	Quake3Game()->Svcmd();
+	Df3Game()->Svcmd();
 }
 
 template <int32_t power>
@@ -667,7 +667,7 @@ static void Svcmd_RunScript_f(void)
 			gentity_t *found = NULL;
 			if ( (found = G_Find(NULL, FOFS(targetname), cmd2 ) ) != NULL )
 			{
-				Quake3Game()->RunScript( found, cmd3 );
+				Df3Game()->RunScript( found, cmd3 );
 			}
 			else
 			{
@@ -677,7 +677,7 @@ static void Svcmd_RunScript_f(void)
 		}
 		else
 		{
-			Quake3Game()->RunScript( &g_entities[0], cmd2 );
+			Df3Game()->RunScript( &g_entities[0], cmd2 );
 		}
 	}
 	else

@@ -519,7 +519,7 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 	}
 
 	// inflictor IS NULL when a SCRIPT did the killing, and that is not an
-	// exotic case: CQuake3GameInterface::Kill - the game side of ICARUS's
+	// exotic case: CDf3GameInterface::Kill - the game side of ICARUS's
 	// kill() - calls GEntity_DieFunc( victim, NULL, NULL, ... ), because
 	// nothing hit the thing and there is nothing honest to pass. Every die
 	// function in this game was written against G_Damage's contract, where
@@ -528,7 +528,7 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 	//
 	// Measured, not deduced: a fixture map whose script says kill("df3_dead")
 	// on a misc_model_breakable segfaults the engine, and the stack is
-	// misc_model_breakable_die <- CQuake3GameInterface::Kill <-
+	// misc_model_breakable_die <- CDf3GameInterface::Kill <-
 	// CTaskManager::Kill <- CTaskManager::Go. Retail scripts call kill() a
 	// thousand times over; they simply rarely aim it at a breakable model.
 	//

@@ -866,7 +866,7 @@ void G_FreeEntity( gentity_t *ed ) {
 	gi.unlinkentity (ed);		// unlink from world
 
 	// Free the Game Element (the entity) and delete the Icarus ID.
-	Quake3Game()->FreeEntity( ed );
+	Df3Game()->FreeEntity( ed );
 
 	/*if ( ed->neverFree ) {
 		return;
