@@ -9,6 +9,10 @@ first file and wrote the English text over the Russian one, so `git status`
 reported a modification nobody had made, the working tree could not be made
 clean, and one of the two documents was unreachable there.
 
+(The pair no longer exists: the owner chose the Russian text and the English
+one was deleted, so docs/DF3/Coding-Standards.md is now one document. The
+check stays, because what it guards against is the next pair, not that one.)
+
 Nothing failed loudly. That is the shape of the defect: the repository is
 correct, the checkout is wrong, and only the person on the other platform sees
 it. The same trap takes source files, where the loser is a translation unit
