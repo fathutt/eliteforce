@@ -807,7 +807,24 @@ public:
 	void insert_alloced_key()
 	{
 		assert(mLastAdd>=0&&mLastAdd<CAPACITY);
-		assert(!IS_MULTI || find_index(mPool[mLastAdd])!=tree_node::NULL_NODE); //fixme handle duplicates more sensibly?
+		// IS_MULTI and ==, and BOTH halves were wrong here.
+		//
+		// This assert stands BEFORE insert_internal, so it is a check on the
+		// key about to be added, not on the result - the same check as the one
+		// in set_base::insert. It was written "!IS_MULTI || find(...)!=NULL",
+		// which reads "if duplicates are allowed, the key must already be
+		// present": the negation of the intent, twice over.
+		//
+		// Neither error had ever been seen, because "!IS_MULTI" is true in
+		// every container this library defines - set_vs and map_vs pass 0 and
+		// there is no multi variant at all - so the || short-circuited and
+		// find_index was never called.
+		//
+		// The first attempt at this fix dropped the guard and kept "!=", on a
+		// misreading of where the line stands. tests/ratl_containers_test.cpp
+		// aborted on the first ordinary insert into an empty set, which is
+		// exactly what a check is for.
+		assert(IS_MULTI || find_index(mPool[mLastAdd])==tree_node::NULL_NODE);
 
 		insert_internal(mPool[mLastAdd],mRoot);
 		assert(mRoot!=tree_node::NULL_NODE);
@@ -878,7 +895,12 @@ public:
 		// are members of the dependent base, so an unqualified call is looked
 		// up at definition time, finds nothing, and is an error the moment
 		// anybody instantiates insert(). Nobody had.
-		assert(!IS_MULTI || this->find_index(key)==tree_node::NULL_NODE); //fixme handle duplicates more sensibly?
+		// IS_MULTI, not !IS_MULTI: the claim is "either duplicates are
+		// allowed here, or this key is not already present". Negated, it said
+		// the opposite - and said it only for a container that permits
+		// duplicates, which is the one place it must not hold. It never ran
+		// either way, because no multi variant is defined.
+		assert(IS_MULTI || this->find_index(key)==tree_node::NULL_NODE); //fixme handle duplicates more sensibly?
 
 		this->alloc_key(key);
 		tree_base<T, IS_MULTI>::insert_alloced_key();
@@ -1223,7 +1245,7 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	void insert(const TKTValue &key,const TVTValue &value)
 	{
-		assert(!IS_MULTI || (tree_base<K,IS_MULTI>::find_index(key)==tree_node::NULL_NODE)); //fixme handle duplicates more sensibly?
+		assert(IS_MULTI || (tree_base<K,IS_MULTI>::find_index(key)==tree_node::NULL_NODE)); //fixme handle duplicates more sensibly?
 
 		tree_base<K,IS_MULTI>::alloc_key(key);
 		tree_base<K,IS_MULTI>::insert_alloced_key();
@@ -1237,7 +1259,7 @@ public:
 	TVTValue &insert(const TKTValue &key)
 	{
 
-		assert(!IS_MULTI || (tree_base<K,IS_MULTI>::find_index(key)==tree_node::NULL_NODE)); //fixme handle duplicates more sensibly?
+		assert(IS_MULTI || (tree_base<K,IS_MULTI>::find_index(key)==tree_node::NULL_NODE)); //fixme handle duplicates more sensibly?
 
 		tree_base<K,IS_MULTI>::alloc_key(key);
 		tree_base<K,IS_MULTI>::insert_alloced_key();
@@ -1253,7 +1275,7 @@ public:
 	TRatlNew *insert_raw(const TKTValue &key)
 	{
 
-		assert(!IS_MULTI || (tree_base<K,IS_MULTI>::find_index(key)==tree_node::NULL_NODE)); //fixme handle duplicates more sensibly?
+		assert(IS_MULTI || (tree_base<K,IS_MULTI>::find_index(key)==tree_node::NULL_NODE)); //fixme handle duplicates more sensibly?
 
 		tree_base<K,IS_MULTI>::alloc_key(key);
 		tree_base<K,IS_MULTI>::insert_alloced_key();
