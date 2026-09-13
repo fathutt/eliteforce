@@ -1805,6 +1805,18 @@ compared quickly during the qsorting process
 	#error "Sort field needs to be expanded"
 #endif
 
+// HOW MANY PROBES THE SORT KEY CAN NAME, which is a smaller number than the
+// loader used to accept. The key is full - 6 + 11 + 14 + 1 is exactly 32 bits -
+// so the cubemap field cannot be widened without taking a bit from the entity
+// or the shader, and neither has one to give.
+//
+// Index 0 in the field means "no cubemap": R_CubemapForPoint answers i + 1, and
+// vk_shade_geometry reads tr.cubemaps[tess.cubemapIndex - 1]. So the field names
+// at most QSORT_CUBEMAP_MASK real probes, and the sixty-fourth wraps to 0 -
+// which does not read out of bounds, it reads somebody else's environment and
+// looks like a lighting bug. See IBL-03.
+#define MAX_CUBEMAPS			QSORT_CUBEMAP_MASK
+
 /*
 ** performanceCounters_t
 */

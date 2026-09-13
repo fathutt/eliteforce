@@ -4011,6 +4011,17 @@ static void R_LoadEnvironmentJson( const char *baseName )
 	}
 
 	tr.numCubemaps = JSON_ArrayGetIndex( environmentArrayJson, bufferEnd, NULL, 0 );
+
+	// The sort key holds MAX_CUBEMAPS of them and no more - see the note beside
+	// the definition. Refusing the extras loudly is the whole fix: silently they
+	// wrapped to index 0 and lit their surfaces from another room. IBL-03.
+	if ( tr.numCubemaps > MAX_CUBEMAPS )
+	{
+		CL_RefPrintf( PRINT_WARNING, "%s: %d cubemaps, only %d fit the sort key - the rest are ignored\n",
+			filename, tr.numCubemaps, MAX_CUBEMAPS );
+		tr.numCubemaps = MAX_CUBEMAPS;
+	}
+
 	tr.cubemaps = (cubemap_t *)R_Hunk_Alloc( tr.numCubemaps * sizeof(*tr.cubemaps), h_low );
 
 	for ( i = 0; i < tr.numCubemaps; i++ )
@@ -4062,6 +4073,15 @@ static void R_LoadCubemapEntities( const char *cubemapEntityName )
 	if ( !numCubemaps )
 		return;
 
+	// Same cap, same reason - IBL-03. The entity path is the one that can
+	// actually reach it: a mapper places these by hand.
+	if ( numCubemaps > MAX_CUBEMAPS )
+	{
+		CL_RefPrintf( PRINT_WARNING, "%s: %d cubemap entities, only %d fit the sort key - the rest are ignored\n",
+			cubemapEntityName, numCubemaps, MAX_CUBEMAPS );
+		numCubemaps = MAX_CUBEMAPS;
+	}
+
 	tr.numCubemaps = numCubemaps;
 	tr.cubemaps = (cubemap_t *)R_Hunk_Alloc( tr.numCubemaps * sizeof(*tr.cubemaps), h_low );
 
@@ -4095,6 +4115,11 @@ static void R_LoadCubemapEntities( const char *cubemapEntityName )
 
 		if ( isCubemap && originSet )
 		{
+			// The count above was capped after it was taken, so the second pass
+			// can still walk past the array it just allocated.
+			if ( numCubemaps >= tr.numCubemaps )
+				break;
+
 			cubemap_t *cubemap = &tr.cubemaps[numCubemaps];
 			Q_strncpyz( cubemap->name, name, MAX_QPATH );
 			VectorCopy( origin, cubemap->origin );
@@ -4226,11 +4251,13 @@ static void R_RenderCubemapSide( int cubemapIndex, int cubemapSide, qboolean sub
 
 static void R_RenderAllCubemaps( void )
 {
-	int maxCubemaps, frontEndMsec, backEndMsec;
+	int frontEndMsec, backEndMsec;
 	uint32_t i, j;
 
-	// Limit number of Cubemaps per map
-	maxCubemaps = MIN( tr.numCubemaps, 128 );
+	// The 128 that stood here named nothing: the loader caps the count at
+	// MAX_CUBEMAPS, which is what the sort key can address, so a second and
+	// larger limit could only ever disagree with the first. IBL-03.
+	const uint32_t maxCubemaps = (uint32_t)tr.numCubemaps;
 
 	for ( i = 0; i < maxCubemaps; i++ ) 
 	{
