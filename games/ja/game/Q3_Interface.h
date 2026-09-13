@@ -680,7 +680,7 @@ public:
 	//General
 	int		LoadFile( const char *name, void **buf ) OVERRIDE;
 	void	CenterPrint( const char *format, ... ) OVERRIDE;
-	void	DebugPrint( e_DebugPrintLevel, const char *, ... ) OVERRIDE;
+	void	DebugPrint( e_DebugPrintLevel, const char *, ... ) OVERRIDE Q_PRINTF_FORMAT( 3, 4 );
 	unsigned int GetTime( void ) OVERRIDE;							//Gets the current time
 	//DWORD	GetTimeScale(void );
 	int 	PlayIcarusSound( int taskID, int entID, const char *name, const char *channel ) OVERRIDE;

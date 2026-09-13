@@ -46,8 +46,7 @@ extern team_t TranslateTeamName( const char *name );
 extern char	*TeamNames[TEAM_NUM_TEAMS];
 
 //extern void CG_ShimmeryThing_Spawner( vec3_t start, vec3_t end, float radius, qboolean taper, int duration );
-extern void Q3_DebugPrint( int level, const char *format, ... );
-
+extern void Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
 //extern void NPC_StasisSpawnEffect( gentity_t *ent );
 
 extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
@@ -793,7 +792,9 @@ void NPC_Begin (gentity_t *ent)
 			}
 			else
 			{
-				Q3_DebugPrint( WL_DEBUG, "NPC %s could not spawn, waiting %4.2 secs to try again\n", ent->targetname, ent->wait/1000.0f );
+				// "%4.2" has no conversion character, so this line has never printed the
+				// wait and stopped dead at the bad conversion. One letter.
+				Q3_DebugPrint( WL_DEBUG, "NPC %s could not spawn, waiting %4.2f secs to try again\n", ent->targetname, ent->wait/1000.0f );
 				ent->e_ThinkFunc = thinkF_NPC_Begin;
 				ent->nextthink = level.time + ent->wait;//try again in half a second
 			}

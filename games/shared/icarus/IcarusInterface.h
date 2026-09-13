@@ -99,7 +99,11 @@ public:
 	*/
 	virtual int		LoadFile( const char *name, void **buf ) = 0;
 	virtual void	CenterPrint( const char *format, ... ) = 0;
-	virtual void	DebugPrint( e_DebugPrintLevel, const char *, ... ) = 0;
+	// 3 and 4, not 1 and 2: this is a non-static member function, so the
+	// implicit "this" counts as parameter one and the format is the third.
+	// Getting that wrong does not fail loudly - it just checks the wrong
+	// argument against the wrong conversion.
+	virtual void	DebugPrint( e_DebugPrintLevel, const char *, ... ) Q_PRINTF_FORMAT( 3, 4 ) = 0;
 	virtual unsigned int GetTime( void ) = 0;							//Gets the current time
 	virtual int 	PlayIcarusSound( int taskID, int gameID, const char *name, const char *channel ) = 0;
 	virtual void	Lerp2Pos( int taskID, int gameID, float origin[3], float angles[3], float duration ) = 0;

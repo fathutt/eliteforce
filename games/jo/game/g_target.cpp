@@ -26,7 +26,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "g_icarus.h"
 //#include "Q3_Interface.h"
-extern void Q3_DebugPrint( int level, const char *format, ... );
+// The include of Q3_Interface.h above is COMMENTED OUT, so this declaration
+// stays and carries the attribute itself. Deleting it on the strength of a
+// grep for the include was wrong: a commented include is not an include.
+extern void Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 
 //==========================================================

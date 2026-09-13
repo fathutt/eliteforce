@@ -3272,7 +3272,7 @@ void Q3_SetViewEntity(int entID, const char *name)
 
 	if ( entID != 0 )
 	{//only valid on player
-		Q3_DebugPrint( WL_ERROR, "Q3_SetViewEntity: only valid on player\n", entID);
+		Q3_DebugPrint( WL_ERROR, "Q3_SetViewEntity: only valid on player, not %d\n", entID);
 		return;
 	}
 
@@ -6979,7 +6979,7 @@ static void Q3_Set( int taskID, int entID, const char *type_name, const char *da
 		break;
 
 	case SET_DEFEND_TARGET:
-		Q3_DebugPrint( WL_WARNING, "Q3_SetDefendTarget unimplemented\n", entID );
+		Q3_DebugPrint( WL_WARNING, "Q3_SetDefendTarget unimplemented, ent %d\n", entID );
 		//Q3_SetEnemy( entID, (char *) data);
 		break;
 

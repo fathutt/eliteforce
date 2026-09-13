@@ -315,7 +315,7 @@ extern	void		Q3_SetVelocity( int entID, vec3_t angles );
 extern	void		Q3_DeclareVariable ( int type, const char *name );
 extern	void		Q3_FreeVariable( const char *name );
 
-extern	void		Q3_DebugPrint( int level, const char *format, ... );
+extern	void		Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
 
 /*
 Outcast's side of the interface the interpreter calls the game through.
@@ -349,7 +349,7 @@ public:
 
 	int		LoadFile( const char *name, void **buf ) OVERRIDE;
 	void	CenterPrint( const char *format, ... ) OVERRIDE;
-	void	DebugPrint( e_DebugPrintLevel level, const char *format, ... ) OVERRIDE;
+	void	DebugPrint( e_DebugPrintLevel level, const char *format, ... ) OVERRIDE Q_PRINTF_FORMAT( 3, 4 );
 	unsigned int GetTime( void ) OVERRIDE;
 	int		PlayIcarusSound( int taskID, int gameID, const char *name, const char *channel ) OVERRIDE;
 	void	Lerp2Pos( int taskID, int gameID, float origin[3], float angles[3], float duration ) OVERRIDE;

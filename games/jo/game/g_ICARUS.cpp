@@ -37,8 +37,9 @@ entlist_t			ICARUS_EntList;
 cvarlist_t			ICARUS_CvarList;
 
 extern uint32_t Com_BlockChecksum (const void *buffer, int length);
-extern	void	Q3_DebugPrint( int level, const char *format, ... );
-
+// Q3_DebugPrint is declared in Q3_Interface.h, which this file includes.
+// The local copy stood here unannotated and made this translation unit
+// invisible to -Wformat.
 int			ICARUS_entFilter = -1;
 
 extern	stringID_table_t setTable[];

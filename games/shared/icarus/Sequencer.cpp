@@ -790,7 +790,14 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream)
 		}
 		if(ent < 0)
 		{	// a valid entity name was not returned from the get command
-			game->DebugPrint(IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n");
+			//
+			// The argument was missing entirely until DebugPrint was given a
+			// format attribute: the message has always promised a name and
+			// never printed one. p1 can still be NULL here - the test above
+			// is "if(p1)" and this one is not inside it - so the name is
+			// guarded rather than passed raw.
+			game->DebugPrint(IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n",
+				p1 ? p1 : "<no name>");
 		}
 
 	} // end if(!ent)
@@ -1913,7 +1920,10 @@ void CSequencer::CheckAffect( CBlock **command )
 			}
 			if(ent < 0)
 			{	// a valid entity name was not returned from the get command
-				game->DebugPrint(IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n");
+				// Same as its twin above: the name was never passed, and p1
+				// can be NULL here.
+				game->DebugPrint(IGameInterface::WL_WARNING, "'%s' : invalid affect() target\n",
+					p1 ? p1 : "<no name>");
 			}
 
 		} // end if(!ent)

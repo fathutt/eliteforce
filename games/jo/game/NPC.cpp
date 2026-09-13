@@ -920,7 +920,9 @@ void NPC_ApplyScriptFlags (void)
 	}
 }
 
-void Q3_DebugPrint( int level, const char *format, ... );
+// Q3_DebugPrint is declared in Q3_Interface.h, which this file includes.
+// The local copy stood here unannotated and made this translation unit
+// invisible to -Wformat.
 void NPC_HandleAIFlags (void)
 {
 	//FIXME: make these flags checks a function call like NPC_CheckAIFlagsAndTimers

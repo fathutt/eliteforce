@@ -35,8 +35,9 @@ int	teamCounter[TEAM_NUM_TEAMS];
 
 #define	VALID_ATTACK_CONE	2.0f	//Degrees
 void GetAnglesForDirection( const vec3_t p1, const vec3_t p2, vec3_t out );
-extern void Q3_DebugPrint( int level, const char *format, ... );
-
+// Q3_DebugPrint is declared in Q3_Interface.h, which this file includes.
+// The local copy stood here unannotated and made this translation unit
+// invisible to -Wformat.
 /*
 void CalcEntitySpot ( gentity_t *ent, spot_t spot, vec3_t point )
 
