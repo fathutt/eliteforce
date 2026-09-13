@@ -1200,7 +1200,6 @@ void CG_AddViewWeapon( playerState_t *ps )
 						cent->gent->client->ps.saber[0].blade[0].length = cent->gent->client->ps.saber[0].blade[0].lengthMax;
 					}
 				}
-		//		FX_Saber( org_, axis_[0], cent->gent->client->ps.saberLength, 2.0 + Q_flrand(-1.0f, 1.0f) * 0.2f, cent->gent->client->ps.saberColor );
 				if ( saberNum == 0 && bladeNum == 0 )
 				{
 					VectorCopy( axis_[0], cent->gent->client->renderInfo.muzzleDir );

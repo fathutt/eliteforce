@@ -1102,7 +1102,6 @@ sfxHandle_t	cgi_AS_GetBModelSound( const char *name, int stage );
 //-----------------------------
 
 // Weapon prototypes
-void FX_Saber( vec3_t start, vec3_t normal, float height, float radius, saber_colors_t color );
 
 void FX_BryarHitWall( vec3_t origin, vec3_t normal );
 void FX_BryarAltHitWall( vec3_t origin, vec3_t normal, int power );
@@ -1138,7 +1137,6 @@ void FX_RocketHitWall( vec3_t origin, vec3_t normal );
 void FX_RocketHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoid );
 
 void FX_EmplacedHitWall( vec3_t origin, vec3_t normal );
-void FX_EmplacedHitPlayer( vec3_t origin, vec3_t normal, qboolean humanoid );
 void FX_EmplacedProjectileThink( centity_t *cent, const struct weaponInfo_s *weapon );
 
 void FX_ATSTMainHitWall( vec3_t origin, vec3_t normal );

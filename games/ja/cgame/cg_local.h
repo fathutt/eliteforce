@@ -1148,7 +1148,6 @@ void CG_DrawMiscEnts(void);
 //-----------------------------
 
 // Weapon prototypes
-void FX_Saber( vec3_t start, vec3_t normal, float height, float radius, saber_colors_t color );
 
 void FX_BryarHitWall( vec3_t origin, vec3_t normal );
 void FX_BryarAltHitWall( vec3_t origin, vec3_t normal, int power );
