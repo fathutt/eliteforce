@@ -3,7 +3,7 @@
 **Состояние на:** 9 августа 2026, 59 коммитов в `main`
 **Проверено:** всё дерево собирается (GCC 13, C++20, `-Wall -Wextra`), рендерер собирается через харнесс и через CI-пакет для Windows, гейты зелёные
 
-Документ фиксирует фактическое состояние репозитория, чтобы следующий заход начинался с работы. План целиком — в [Engine-Design-Roadmap.md](Engine-Design-Roadmap.md), правила — в [CODING-STANDARDS.md](CODING-STANDARDS.md).
+Документ фиксирует фактическое состояние репозитория, чтобы следующий заход начинался с работы. План целиком — в [Engine-Design-Roadmap.md](Engine-Design-Roadmap.md), правила — в [Coding-Standards-ru.md](Coding-Standards-ru.md).
 
 ---
 

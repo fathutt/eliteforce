@@ -125,12 +125,16 @@ comments are Latin-only, and Cyrillic belongs in documentation. The reasoning is
 | [`tools/verify/README.md`](tools/verify/README.md) | The headless bench: what it covers and what it has caught |
 | [`third_party/README.md`](third_party/README.md) | Every vendored dependency, its version, and what was changed |
 
-The working documents - the backlog, the roadmaps, the phase reports, the coding
-standards and the upstream survey - are not in this repository, and they are not
-in English either. They were here once, and a copy of a document is a second
-source of truth that drifts silently: the committed backlog ended up forty
-kilobytes behind the live one, and the copy in the tree was the one nobody was
-editing. They live in one place now and this file no longer pretends otherwise.
+The working documents - the roadmaps, the phase reports, the coding standards,
+the upstream survey and the measurements - are in `docs/DF3/`, and most of them
+are in Russian. They were out of the tree for a while, on the argument that a
+copy of a document is a second source of truth that drifts silently, and the
+committed backlog did end up forty kilobytes behind the live one. What settled
+it the other way is that a document outside version control has no history at
+all: nothing says when a measurement was taken or which commit it describes.
+
+The BACKLOG is the exception and stays out, because it is the one document that
+is edited every session and would be a merge conflict in every branch.
 
 Everything that has to be true for the code to build or the gates to pass is in
 the repository. Everything else is planning, and planning is private.

@@ -633,6 +633,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_weapon_tables.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_case_collisions.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_strings.py" "$ROOT" &&
 
     # The four .dat loaders, where a bound written as a number guarded nothing
