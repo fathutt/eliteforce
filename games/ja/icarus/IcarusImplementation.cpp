@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "icarus/blockstream.h"
 #include "icarus/sequence.h"
 #include "taskmanager.h"
-#include "sequencer.h"
+#include "icarus/sequencer.h"
 
 #include "qcommon/q_shared.h"
 #include "qcommon/qcommon.h"

@@ -124,7 +124,10 @@ int CIcarus::Free( void )
 	//Delete any residual sequencers
 	STL_ITERATE( sri, m_sequencers )
 	{
-		delete (*sri);
+		// Free(), not delete. CSequencer's destructor is protected and Free()
+		// ends in "delete this" - Academy's shape, and now the only shape,
+		// because there is one CSequencer text for both games.
+		(*sri)->Free();
 
 #ifdef _DEBUG
 
@@ -201,7 +204,7 @@ CSequencer *CIcarus::GetSequencer( int ownerID )
 	CSequencer		*sequencer = CSequencer::Create();
 	CTaskManager	*taskManager = CTaskManager::Create();
 
-	sequencer->Init( ownerID, taskManager, this );
+	sequencer->Init( ownerID, taskManager );
 
 	taskManager->Init( sequencer );
 
@@ -240,8 +243,12 @@ void CIcarus::DeleteSequencer( CSequencer *sequencer )
 	m_sequencers.remove( sequencer );
 	m_sequencerMap.erase( sequencer->GetID() );
 
+	// Free() DESTROYS IT. The "delete sequencer;" that stood here was a second
+	// destruction of the same object, and it only ever compiled because
+	// Outcast's own CSequencer had a public destructor and a Free() that did
+	// not delete. Sharing the class exposed it: the merged Free() is Academy's
+	// and ends in "delete this".
 	sequencer->Free();
-	delete sequencer;
 
 #ifdef _DEBUG
 

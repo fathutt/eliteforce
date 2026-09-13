@@ -356,7 +356,9 @@ set(GameSharedIcarusFiles
 	"${GameSharedDir}/icarus/IcarusInterface.h"
 	"${GameSharedDir}/icarus/blockstream.h"
 	"${GameSharedDir}/icarus/sequence.h"
+	"${GameSharedDir}/icarus/sequencer.h"
 	"${GameSharedDir}/icarus/Sequence.cpp"
+	"${GameSharedDir}/icarus/Sequencer.cpp"
 	"${GameSharedDir}/icarus/BlockStream.cpp"
 	)
 

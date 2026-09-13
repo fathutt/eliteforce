@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "interface.h"
 #include "taskmanager.h"
 #include "icarus/sequence.h"
-#include "sequencer.h"
+#include "icarus/sequencer.h"
 #include "icarus/IcarusInterface.h"
 
 // Outcast's interpreter instance IS Academy's CIcarus, and from here on it
@@ -47,11 +47,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // has to stay green without a single edit to the bench.
 //
 // See claude/DF3-Icarus-Merge-Measured.md, section 12, and ARC-25.
-// Two sizes that were in interpreter.h and are used outside it. vec3_t is not
-// brought across: blockstream.h already defines it and two definitions of the
-// same typedef in one translation unit is not worth the risk.
-#define MAX_STRING_SIZE	256
-#define	MAX_VAR_NAME	64
+// The sizes that were in interpreter.h are now members of the class, where
+// Academy has always kept them - see the enum in CIcarus below. They arrived
+// here as #define and that was wrong in a way only the shared file could
+// show: the moment Sequencer.cpp became one text it wrote
+// CIcarus::MAX_STRING_SIZE, which a macro turns into CIcarus::256. A constant
+// that cannot be qualified is not the same constant.
+//
+// MAX_VAR_NAME went with the macros rather than into the enum: nothing in
+// either tree has ever used it. vec3_t is still not brought across -
+// blockstream.h already defines it.
 
 // THE SAVE-FORMAT VERSION OF THE INTERPRETER, and the two games do not agree:
 // Outcast writes 1.33 and Academy writes 1.40 (a static member of CIcarus
@@ -290,7 +295,11 @@ public:
 	// Used by the new Icarus Save code.
 	// PUBLIC because the buffer is written from CSequence, CSequencer and
 	// CTaskManager as well, the same way Academy does it.
-	enum { MAX_BUFFER_SIZE = 100000 };
+	enum
+	{
+		MAX_BUFFER_SIZE			= 100000,
+		MAX_STRING_SIZE			= 256,
+	};
 	unsigned long m_ulBufferCurPos;
 	unsigned long m_ulBytesRead;
 	unsigned char *m_byBuffer;

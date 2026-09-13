@@ -25,21 +25,25 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __SEQUENCER__
 #define __SEQUENCER__
 
+// A SHARED HEADER NAMES WHAT IT NEEDS, because it has no game's include order
+// to lean on. Academy's copy included nothing at all and compiled only because
+// every file that reached it had already included the rest; Outcast's named
+// its own game's interface.h, which does not exist on the other side. Both
+// answers were local, and neither survives being compiled twice.
+#include "icarus/IcarusInterface.h"
 #include "icarus/blockstream.h"
-#include "interface.h"
-#include "taskmanager.h"
 #include "icarus/sequence.h"
 
 #include <list>
-#include <vector>
 #include <map>
-#include <algorithm>
+#include <vector>
+
+class CIcarus;
+class CTaskManager;
+class CTaskGroup;
 
 //Defines
 
-// The sequence flags moved into CSequence itself - see sequence.h.
-// BF_ELSE and the two return codes moved into CSequencer, below.
-// S_FAILED moved with them, to the top of Sequencer.cpp.
 
 //const int MAX_ERROR_LENGTH	= 256;
 
@@ -53,8 +57,6 @@ typedef struct bstream_s
 
 // Sequencer
 
-class CIcarus;
-
 /*
 ==================================================================================================
 
@@ -65,43 +67,25 @@ class CIcarus;
 
 class CSequencer
 {
-	typedef	std::map < int, CSequence * >			sequenceID_m;
+	// THE MAP FROM SEQUENCE ID TO SEQUENCE IS GONE, AND THE ARGUMENT IS NOT
+	// THE ONE THAT RETIRED THE CHILDREN MAP.
+	//
+	// c943d9a removed CSequence's m_childrenMap because it went stale: the
+	// removal path never touched it. This map does not have that defect -
+	// Outcast maintained it at all six places (cleared in Recall, erased in
+	// Flush and DestroySequence, written by both AddSequence overloads, and
+	// rebuilt in Load beside the list). It was correct.
+	//
+	// It goes anyway, and the evidence is one level up: CIcarus::GetSequence(
+	// int ) walks a list linearly in BOTH games, and that list holds every
+	// sequence in the game rather than one sequencer's handful. Keeping an
+	// index over the small collection while the large one next door is a scan
+	// is not a performance design; it is two representations of one truth, for
+	// no gain that anybody measured. One object cannot disagree with itself.
 	typedef std::list < CSequence * >				sequence_l;
 	typedef std::map < CTaskGroup *, CSequence * >	taskSequence_m;
 
 public:
-
-	// ALLOCATED IN THE ZONE, NOT ON THE HEAP, and this is a unification rather
-	// than a fix.
-	//
-	// Academy overloads these on every one of its interpreter classes and
-	// Outcast overloaded them on none. ARC-25 needs one text, so one of the two
-	// has to move, and the direction is the one that adds accounting rather than
-	// removes it: Outcast gains what Academy has had for twenty years.
-	//
-	// It also settles a mismatch ARC-24 opened. A block member's data already
-	// goes through the game's allocator in both games; leaving the object that
-	// owns it on the global heap is the two-allocators arrangement the note in
-	// blockstream.h warns about, one level up.
-	//
-	// WHAT IT IS NOT: it does not make the interpreter's memory visible to
-	// anything that was blind to it. I claimed that from "zone in the map, jo:
-	// ... ICARUS 0" without asking what the zero was measured on, and the answer
-	// is on the bench's own line: df3_room is "a map with no script on it"
-	// (smoke_headless.sh:4354). No sequences exist there, so no tag line is
-	// printed, so the lane's ${ZONE_ICARUS:-0} prints a zero that means "absent".
-	// Academy would print the same zero. See REF-31, corrected.
-	inline void *operator new( size_t size )
-	{	// Allocate the memory.
-		return IGameInterface::GetGame()->Malloc( size );
-	}
-
-	// Overloaded delete operator.
-	inline void operator delete( void *pRawData )
-	{	// Free the Memory.
-		IGameInterface::GetGame()->Free( pRawData );
-	}
-
 	enum
 	{
 		BF_ELSE			= 0x00000001,	//Block has an else id	//FIXME: This was a sloppy fix for a problem that arose from conditionals
@@ -114,52 +98,60 @@ public:
 	};
 
 	CSequencer();
+
+protected:
 	~CSequencer();
 
-	int Init( int ownerID, CTaskManager *taskManager, CIcarus *iCARUS );
+public:
+	int GetID() { return m_id;};
+
+	int Init( int ownerID, CTaskManager *taskManager);
 	static CSequencer *Create ( void );
-	int Free( void );
+	void Free();
 
-	int Run( char *buffer, long size );
-	int Callback( CTaskManager *taskManager, CBlock *block, int returnCode );
-
-	CIcarus	*GetOwner( void )	{	return m_owner;	}
-
-	// The ICARUS ID of this sequencer, and the reason it exists is worth a
-	// line: the game is about to stop holding a pointer to the interpreter
-	// and hold this number instead. Academy's sequencer has carried one for
-	// twenty years; Outcast's never has, which is why the entity there still
-	// keeps two raw pointers. See claude/DF3-Icarus-Merge-Measured.md, 12a.
-	int GetID( void ) const { return m_id; }
+	int Run( char *buffer, long size);
+	int Callback( CTaskManager *taskManager, CBlock *block, int returnCode);
 
 	void SetOwnerID( int owner )	{	m_ownerID = owner;}
 
 	int	GetOwnerID( void )						const	{	return m_ownerID;	}
-	// GetInterface stood here; see the note in IcarusImplementation.h.
+
 	CTaskManager *GetTaskManager( void )		const	{	return m_taskManager;	}
 
 	void SetTaskManager( CTaskManager *tm)	{	if ( tm )	m_taskManager = tm;	}
 
-	int Save( void );
+	int Save();
 	int Load( void );
 
+	// Overloaded new operator.
+	inline void *operator new( size_t size )
+	{	// Allocate the memory.
+		return IGameInterface::GetGame()->Malloc( size );
+	}
+
+	// Overloaded delete operator.
+	inline void operator delete( void *pRawData )
+	{	// Free the Memory.
+		IGameInterface::GetGame()->Free( pRawData );
+	}
+
 // moved to public on 2/12/2 to allow calling during shutdown
-	int Recall( void );
+	int Recall();
 protected:
 
-	int EvaluateConditional( CBlock *block );
+	int EvaluateConditional( CBlock *block);
 
 	int Route( CSequence *sequence, bstream_t *bstream );
-	int Flush( CSequence *owner );
+	int Flush( CSequence *owner);
 	void Interrupt( void );
 
 	bstream_t *AddStream( void );
 	void DeleteStream( bstream_t *bstream );
 
-	int AddAffect( bstream_t *bstream, int retain, int *id );
+	int AddAffect( bstream_t *bstream, int retain, int *id);
 
-	CSequence *AddSequence( void );
-	CSequence *AddSequence( CSequence *parent, CSequence *returnSeq, int flags );
+	CSequence *AddSequence();
+	CSequence *AddSequence( CSequence *parent, CSequence *returnSeq, int flags);
 
 	CSequence *GetSequence( int id );
 
@@ -181,13 +173,13 @@ protected:
 
 	void Prep( CBlock ** );
 
-	int Prime( CTaskManager *taskManager, CBlock *command );
+	int Prime( CTaskManager *taskManager, CBlock *command);
 
 	int ParseRun( CBlock *block );
 	int ParseLoop( CBlock *block, bstream_t *bstream );
-	int ParseAffect( CBlock *block, bstream_t *bstream );
-	int ParseIf( CBlock *block, bstream_t *bstream );
-	int ParseElse( CBlock *block, bstream_t *bstream );
+	int ParseAffect( CBlock *block, bstream_t *bstream);
+	int ParseIf( CBlock *block, bstream_t *bstream);
+	int ParseElse( CBlock *block, bstream_t *bstream);
 	int ParseTask( CBlock *block, bstream_t *bstream );
 
 	int Affect( int id, int type );
@@ -197,16 +189,12 @@ protected:
 
 	//Member variables
 
-	CIcarus		*m_owner;
 	int					m_ownerID;
-	int					m_id;				//Handed out by the instance, unique for the life of the process
 
 	CTaskManager		*m_taskManager;
-											//operate under different interfaces (for client side scripting)
 
 	int					m_numCommands;		//Total number of commands for the sequencer (including all child sequences)
 
-	sequenceID_m		m_sequenceMap;
 	sequence_l			m_sequences;
 	taskSequence_m		m_taskSequences;
 
@@ -218,6 +206,8 @@ protected:
 	int					m_elseValid;
 	CBlock				*m_elseOwner;
 	std::vector<bstream_t*>  m_streamsCreated;
+
+	int					m_id;
 };
 
 #endif	//__SEQUENCER__

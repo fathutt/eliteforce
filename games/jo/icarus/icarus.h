@@ -37,7 +37,7 @@ enum WL_e {
 #define STL_INSERT( a, b )		a.insert( a.end(), b );
 
 #include "icarus/blockstream.h"
-#include "sequencer.h"
+#include "icarus/sequencer.h"
 #include "taskmanager.h"
 #include "IcarusImplementation.h"
 

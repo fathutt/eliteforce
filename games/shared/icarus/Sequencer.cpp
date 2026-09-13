@@ -25,13 +25,43 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	-- jweier
 
 // this include must remain at the top of every Icarus CPP file
-#include "StdAfx.h"
-#include "IcarusImplementation.h"
+//
+// Each of these resolves to the including GAME's copy where one exists and to
+// the shared copy where it does not, which is what lets one text compile into
+// both modules. StdAfx.h is gone rather than qualified: it exists only in
+// Academy's tree, and everything it pulled in arrives through the four below.
+#include "icarus/IcarusImplementation.h"
 
 #include "icarus/blockstream.h"
 #include "icarus/sequence.h"
-#include "taskmanager.h"
-#include "sequencer.h"
+#include "icarus/taskmanager.h"
+#include "icarus/sequencer.h"
+
+#include <algorithm>	// std::find, used in AddAffect; Academy got it from StdAfx.h
+
+// TWENTY-NINE "block->Free();" LINES ARE GONE FROM THIS FILE, AND NOTHING LEAKS.
+//
+// The two games disagreed about who empties a block, and the disagreement was
+// in the destructor rather than here:
+//
+//     Outcast:  ~CBlock() { Free(); }                  - the block cleans itself
+//     Academy:  ~CBlock() { assert(!GetNumMembers()); } - the block checks that
+//                                                        somebody else did
+//
+// Academy's destructor frees nothing, so its every error path had to write
+// "block->Free(); delete block;" and every one of those twenty-nine sites had
+// to be right. Its only safety net was an assert, and NDEBUG is defined in
+// every configuration but Debug - so a missed call leaked silently in exactly
+// the builds people run. See RATL-02 for the same shape elsewhere.
+//
+// a505364 made BlockStream.cpp shared and Outcast's self-cleaning destructor
+// won, which is what makes the explicit calls redundant TODAY: Free() on an
+// already-empty member list is a loop that runs zero times. They are removed
+// rather than left because twenty-nine redundant calls read as necessary ones,
+// and the next person to add an error path would have copied them.
+//
+// The one Free() that stays is bstream->stream->Free() in DeleteStream: that is
+// a CBlockStream, a different object with a different destructor.
 
 #define S_FAILED(a) (a!=SEQ_OK)
 
@@ -440,7 +470,6 @@ int CSequencer::ParseRun( CBlock *block )
 	if ( buffer_size <= 0 )
 	{
 		game->DebugPrint(IGameInterface::WL_ERROR, "'%s' : could not open file\n", (char*) block->GetMemberData( 0 ));
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -453,7 +482,6 @@ int CSequencer::ParseRun( CBlock *block )
 	if (!new_stream->stream->Open( buffer, buffer_size ))
 	{
 		game->DebugPrint(IGameInterface::WL_ERROR, "invalid stream" );
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -468,7 +496,6 @@ int CSequencer::ParseRun( CBlock *block )
 	if ( S_FAILED( Route( new_sequence, new_stream)) )
 	{
 		//Error code is set inside of Route()
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -504,7 +531,6 @@ int CSequencer::ParseIf( CBlock *block, bstream_t *bstream )
 	if ( sequence == NULL )
 	{
 		game->DebugPrint(IGameInterface::WL_ERROR, "ParseIf: failed to allocate container sequence" );
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -539,7 +565,6 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream )
 {
 	IGameInterface* game = IGameInterface::GetGame();
 	//The else is not retained
-	block->Free();
 	delete block;
 	block = NULL;
 
@@ -601,7 +626,6 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 	if ( sequence == NULL )
 	{
 		game->DebugPrint(IGameInterface::WL_ERROR, "ParseLoop : failed to allocate container sequence" );
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -734,7 +758,6 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream)
 						//only string is acceptable for affect, store result in p1
 						if ( game->GetString( m_ownerID, name, &p1 ) == false)
 						{
-							block->Free();
 							delete block;
 							block = NULL;
 							return false;
@@ -743,7 +766,6 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream)
 					default:
 						//FIXME: Make an enum id for the error...
 						game->DebugPrint(IGameInterface::WL_ERROR, "Invalid parameter type on affect _1" );
-						block->Free();
 						delete block;
 						block = NULL;
 						return false;
@@ -756,7 +778,6 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream)
 			default:
 			//FIXME: Make an enum id for the error...
 				game->DebugPrint(IGameInterface::WL_ERROR, "Invalid parameter type on affect _2" );
-				block->Free();
 				delete block;
 				block = NULL;
 				return false;
@@ -792,7 +813,6 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream)
 		Recall();
 		DestroySequence( trashSeq);
 		m_curSequence = backSeq;
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_OK;
@@ -800,7 +820,6 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream)
 
 	if S_FAILED ( stream_sequencer->AddAffect( bstream, (int) m_curSequence->HasFlag( CSequence::SQ_RETAIN ), &ret) )
 	{
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -849,7 +868,6 @@ int CSequencer::ParseTask( CBlock *block, bstream_t *bstream )
 	if ( group == NULL )
 	{
 		game->DebugPrint(IGameInterface::WL_ERROR, "error : unable to allocate a new task group" );
-		block->Free();
 		delete block;
 		block = NULL;
 		return SEQ_FAILED;
@@ -863,7 +881,6 @@ int CSequencer::ParseTask( CBlock *block, bstream_t *bstream )
 	AddTaskSequence( sequence, group );
 
 	//PushCommand( block, PUSH_FRONT );
-	block->Free();
 	delete block;
 	block = NULL;
 
@@ -1080,7 +1097,6 @@ void CSequencer::CheckRun( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 
@@ -1117,7 +1133,6 @@ void CSequencer::CheckRun( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -1526,7 +1541,6 @@ void CSequencer::CheckIf( CBlock **command )
 			}
 			else
 			{
-				block->Free();
 				delete block;
 				block = NULL;
 				*command = NULL;
@@ -1561,7 +1575,6 @@ void CSequencer::CheckIf( CBlock **command )
 			}
 			else
 			{
-				block->Free();
 				delete block;
 				block = NULL;
 				*command = NULL;
@@ -1583,7 +1596,6 @@ void CSequencer::CheckIf( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -1612,7 +1624,6 @@ void CSequencer::CheckIf( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -1702,7 +1713,6 @@ void CSequencer::CheckLoop( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -1751,7 +1761,6 @@ void CSequencer::CheckLoop( CBlock **command )
 			}
 			else
 			{
-				block->Free();
 				delete block;
 				block = NULL;
 				*command = NULL;
@@ -1800,7 +1809,6 @@ void CSequencer::CheckFlush( CBlock **command)
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -1928,7 +1936,6 @@ void CSequencer::CheckAffect( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -1968,7 +1975,6 @@ void CSequencer::CheckAffect( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -2049,7 +2055,6 @@ void CSequencer::CheckDo( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -2080,7 +2085,6 @@ void CSequencer::CheckDo( CBlock **command )
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			*command = NULL;
@@ -2161,7 +2165,6 @@ int CSequencer::Callback( CTaskManager *taskManager, CBlock *block, int returnCo
 		//There are no more pending commands
 		if ( m_curSequence == NULL )
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 			return SEQ_OK;
@@ -2174,7 +2177,6 @@ int CSequencer::Callback( CTaskManager *taskManager, CBlock *block, int returnCo
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 		}
@@ -2222,7 +2224,6 @@ int CSequencer::Recall()
 		}
 		else
 		{
-			block->Free();
 			delete block;
 			block = NULL;
 		}

@@ -23,3 +23,17 @@ __pycache__/
 # Delivery archives and patches, which are made here and are not sources.
 *.tar.gz
 *.patch
+
+# THE WORKING DATA FOLDER, AND IT IS NOT A CONTRADICTION OF THE ASSET RULE.
+#
+# /data/ is where retail and work-in-progress content lives while it is being
+# looked at, converted or authored: maps, scripts, models, textures. The rule
+# it appears to break - retail assets never enter the repository - is about
+# what gets COMMITTED and shipped, and this directory is committed by nothing.
+# Keeping it inside the checkout rather than beside it is what lets a path in a
+# script, a bench lane or a CMake rule be written once and mean the same thing
+# on every machine.
+#
+# Anchored, like /build*/ above, so a "data" directory belonging to some
+# third-party source under third_party/ is not silently swallowed with it.
+/data/

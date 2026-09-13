@@ -27,6 +27,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_local.h"
 #include "cg_media.h"
 
+// std::find_if and std::sort are used below and were never named here: they
+// arrived through cg_local.h -> icarus.h -> sequencer.h, which listed
+// <algorithm> for its own sake. Making the sequencer shared removed that
+// chain and this file stopped compiling, which is the whole argument for a
+// header naming what it uses rather than what it happens to receive.
+#include <algorithm>
+
 
 #define fCARD_FADESECONDS		1.0f	// fade up time, also fade down time
 #define fCARD_SUSTAINSECONDS	2.0f	// hold time before fade down

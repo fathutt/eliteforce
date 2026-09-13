@@ -1192,10 +1192,10 @@ int CTaskManager::WaitSignal( CTask *task, bool &completed  )
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d waitsignal(\"%s\"); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
 	}
 
-	if ( (m_owner->GetOwner())->CheckSignal( sVal ) )
+	if ( ((CIcarus *)IIcarusInterface::GetIcarus())->CheckSignal( sVal ) )
 	{
 		completed = true;
-		(m_owner->GetOwner())->ClearSignal( sVal );
+		((CIcarus *)IIcarusInterface::GetIcarus())->ClearSignal( sVal );
 	}
 
 	return TASK_OK;
@@ -1619,7 +1619,7 @@ int CTaskManager::Signal( CTask *task )
 	ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal ) );
 
 	IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_DEBUG, "%4d signal( \"%s\" ); [%d]", m_ownerID, sVal, task->GetTimeStamp() );
-	m_owner->GetOwner()->Signal( (const char *) sVal );
+	((CIcarus *)IIcarusInterface::GetIcarus())->Signal( (const char *) sVal );
 
 	Completed( task->GetGUID() );
 
