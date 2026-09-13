@@ -416,7 +416,13 @@ void Parse2DMatrix (const char **buf_p, int y, int x, float *m);
 void Parse3DMatrix (const char **buf_p, int z, int y, int x, float *m);
 int Com_HexStrToInt( const char *str );
 
-int	QDECL Com_sprintf (char *dest, int size, const char *fmt, ...);
+// RATL-08, first function after va(). The numbering differs between the two
+// overloads and that is the whole trap: here the format is the THIRD parameter
+// and the variables start at the fourth, while in the array-bound overload
+// below there is no size argument, so the format is second and the variables
+// start at the third. Giving both the same numbers is how an attribute becomes
+// noise instead of a check.
+int	QDECL Com_sprintf (char *dest, int size, const char *fmt, ...) Q_PRINTF_FORMAT( 3, 4 );
 
 #if defined(__cplusplus)
 // The same, with the size taken from the type instead of from the caller - the
@@ -431,6 +437,24 @@ int	QDECL Com_sprintf (char *dest, int size, const char *fmt, ...);
 // bound; where it is a pointer there is no overload to match, and the size has
 // to be stated - which is the point, because that is exactly where somebody has
 // to look at the code.
+// NO Q_PRINTF_FORMAT ON THIS ONE, AND THE REASON IS MEASURED RATHER THAN
+// ASSUMED: GCC SILENTLY IGNORES format ON A FUNCTION TEMPLATE.
+//
+// The attribute was written here first and the mutation that was supposed to
+// prove it came back green. A minimal case settles it - one template and one
+// plain function, the same wrong argument passed to each, gcc 13.3: the plain
+// one warns and the template does not. So an attribute here would be a check
+// that cannot fail, which this project does not keep.
+//
+// The consequence is worth stating plainly, because it runs against the grain
+// of everything else in this comment block: the SAFER overload - the one that
+// cannot overrun because the bound comes from the type - is the one whose
+// format string nobody checks. The sized overload above is checked. Passing an
+// array therefore buys memory safety and gives up format checking.
+//
+// RATL-08 carries the open question of what to do about that. A macro that
+// expands to the sized call would be checked and would keep the bound, at the
+// cost of a macro; no other shape has been tried yet.
 template<size_t N>
 inline int Com_sprintf( char (&dest)[N], const char *fmt, ... ) {
 	va_list argptr;
