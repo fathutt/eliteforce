@@ -18103,8 +18103,35 @@ if [ -f "$RUN/run.log" ]; then
         "$RUN/run.log" | head -1)
     ZONE_ICARUS=$(sed -n 's/^ *ICARUS  *\([0-9][0-9]*\) .*/\1/p' \
         "$RUN/run.log" | head -1)
+
+    # ABSENT IS NOT ZERO, and printing them as the same character cost a
+    # published finding - REF-31, written into commit a401770 and wrong.
+    #
+    # Z_Details_f prints a line for a tag only when its block count is not
+    # zero (z_memman_pc.cpp, "if (iThisCount)"). So a tag that allocated
+    # nothing has NO LINE, sed returns the empty string, and "${ZONE_ICARUS:-0}"
+    # turned that into the digit 0 - the same digit a real measured zero would
+    # print. Every reader downstream, human and mutation alike, then had a
+    # number it could not have.
+    #
+    # The word is "absent", and the tag count beside it says whether the block
+    # itself was there: "absent" with twenty tags means ICARUS allocated
+    # nothing, "absent" with none means zone_details never printed a breakdown.
+    # Those are different failures and used to look identical.
+    #
+    # The second half of BEN-88 is not here and is not forgotten: this figure
+    # is only worth reading on a map that RUNS a script. df3_room does not, so
+    # "absent" is the correct answer there and no verdict may rest on it.
+    ZONE_TAG_LINES=$(grep -c 'MB) in .* blocks (' "$RUN/run.log" || true)
+
+    if [ -n "$ZONE_ICARUS" ]; then
+        ZONE_ICARUS_TEXT="$ZONE_ICARUS"
+    else
+        ZONE_ICARUS_TEXT="absent"
+    fi
+
     if [ -n "$ZONE_INMAP" ]; then
-        echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes total, ICARUS ${ZONE_ICARUS:-0}"
+        echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes total, ICARUS $ZONE_ICARUS_TEXT, $ZONE_TAG_LINES tag line(s)"
     else
         report "nothing answered zone_details, so either the command is gone or the run never reached a map"
     fi

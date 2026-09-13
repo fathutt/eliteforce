@@ -100,9 +100,14 @@ public:
 	// where it had been invisible, citing "zone in the map, jo: ... ICARUS 0".
 	// That zero is measured on df3_room, which the bench itself calls "a map
 	// with no script on it" (smoke_headless.sh:4354): no sequences exist there,
-	// no tag line is printed, and the lane's ${ZONE_ICARUS:-0} turns an absent
-	// line into a zero. Academy prints the same zero on the same map. The
+	// no tag line is printed, and the lane's ${ZONE_ICARUS:-0} turned an absent
+	// line into a zero. Academy printed the same zero on the same map. The
 	// allocator change stands; the reason it was given does not.
+	//
+	// The lane no longer prints that zero: it says "ICARUS absent" and the
+	// number of tag lines beside it - BEN-88. So this paragraph is history
+	// rather than a warning, and the figure is readable again, on a map that
+	// actually runs a script.
 	inline void *operator new( size_t size )
 	{	// Allocate the memory.
 		return IGameInterface::GetGame()->Malloc( size );
