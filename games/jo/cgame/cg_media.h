@@ -152,7 +152,6 @@ typedef struct {
 	qhandle_t	laGogglesArrow;
 
 	// wall mark shaders
-	qhandle_t	phaserMarkShader;
 	qhandle_t	scavMarkShader;
 	qhandle_t	bulletmarksShader;
 	qhandle_t	rivetMarkShader;

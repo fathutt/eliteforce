@@ -1504,7 +1504,6 @@ static void CG_RegisterGraphics( void ) {
 	cgi_R_RegisterShader( "gfx/misc/test_crackle" );
 
 	// wall marks
-	cgs.media.phaserMarkShader				= cgi_R_RegisterShader( "gfx/damage/burnmark3" );
 	cgs.media.scavMarkShader				= cgi_R_RegisterShader( "gfx/damage/burnmark4" );
 //	cgs.media.bulletmarksShader				= cgi_R_RegisterShader( "textures/decals/bulletmark4" );
 	cgs.media.rivetMarkShader				= cgi_R_RegisterShader( "gfx/damage/rivetmark" );
