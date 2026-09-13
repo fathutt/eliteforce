@@ -1,15 +1,19 @@
-// RATL's never-instantiated members, and the four of them that do not compile.
+// RATL's never-instantiated members, and the ones that did not compile.
 //
 // Every container in code/ratl is a template, and a member of a class template
-// is not compiled until somebody instantiates it. Ten members in list_vs and
-// map_vs have never been instantiated in twenty years, so ten members have
-// never been compiled - and four of them cannot be:
+// is not compiled until somebody instantiates it. Members of map_vs had never
+// been instantiated in twenty years, so they had never been compiled:
 //
-//     list_vs.h  insert(), insert_after(), push_front(), push_back()
-//                all four "return mPool[mNew];" where the local is nNew
 //     map_vs.h   previous() reads kAt where it means nAt and passes nAt
 //                where it means kAt - it is the mirror of next(), which is
 //                four lines above it and correct
+//     map_vs.h   insert() calls find_index and alloc_key unqualified, on a
+//                dependent base, so the names are never found
+//
+// list_vs was tested here too, and went with graph_triangulate.h under
+// RATL-09: its only path into the build was that file, nothing included it,
+// and a navigation mesh is Recast/Detour's job now (NAV-01). Its four broken
+// members and the section that proved them were deleted together.
 //
 // This file exists to instantiate them. A build cannot prove a fix to a
 // template nobody names, so the fix needed a namer first; that is the whole
@@ -31,7 +35,6 @@ static void Q_strncpyz( char *dest, const char *src, int destsize )
 	dest[destsize - 1] = '\0';
 }
 
-#include "../code/ratl/list_vs.h"
 #include "../code/ratl/map_vs.h"
 
 static int failures = 0;
@@ -47,40 +50,6 @@ int main( void )
 	// buffered stdout loses every FAIL printed before it - which is exactly
 	// the output that says how far the run got.
 	setvbuf( stdout, NULL, _IONBF, 0 );
-
-	// ---- list_vs: the four members that returned the wrong variable --------
-	{
-		ratl::list_vs<int, 8> l;
-
-		int &a = l.push_back();
-		a = 11;
-		int &b = l.push_front();
-		b = 22;
-
-		check( l.size() == 2, "list size after push_back + push_front" );
-		check( *l.begin() == 22, "push_front put its element at the front" );
-
-		// The reference each of these hands back has to name the element that
-		// was just linked in, which is the thing "return mPool[mNew]" got
-		// wrong by naming a variable that does not exist.
-		ratl::list_vs<int, 8>::iterator it = l.begin();
-		int &c = l.insert( it );
-		c = 33;
-		check( l.size() == 3, "list size after insert" );
-		check( *l.begin() == 33, "insert(begin) put its element at the front" );
-
-		ratl::list_vs<int, 8>::iterator it2 = l.begin();
-		int &d = l.insert_after( it2 );
-		d = 44;
-		check( l.size() == 4, "list size after insert_after" );
-
-		int seen = 0;
-		for ( ratl::list_vs<int, 8>::iterator i = l.begin(); i != l.end(); ++i )
-		{
-			seen++;
-		}
-		check( seen == 4, "walking the list visits every element once" );
-	}
 
 	// ---- map_vs: previous(), reached through operator-- --------------------
 	{

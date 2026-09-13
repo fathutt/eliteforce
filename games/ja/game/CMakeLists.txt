@@ -295,7 +295,6 @@ set(JAGameRatlFiles
 	"${CodeDir}/ratl/grid_vs.h"
 	"${CodeDir}/ratl/handle_pool_vs.h"
 	"${CodeDir}/ratl/hash_pool_vs.h"
-	"${CodeDir}/ratl/list_vs.h"
 	"${CodeDir}/ratl/map_vs.h"
 	"${CodeDir}/ratl/pool_vs.h"
 	"${CodeDir}/ratl/queue_vs.h"
@@ -328,7 +327,6 @@ set(JAGameFiles ${JAGameFiles} ${JAGameRuflFiles})
 
 set(JAGameRaglFiles
 	"${CodeDir}/ragl/graph_region.h"
-	"${CodeDir}/ragl/graph_triangulate.h"
 	"${CodeDir}/ragl/graph_vs.h"
 	"${CodeDir}/ragl/kdtree_vs.h"
 	"${CodeDir}/ragl/ragl_common.h"
