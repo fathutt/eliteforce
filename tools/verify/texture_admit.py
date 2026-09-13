@@ -123,6 +123,19 @@ CORNER_RATIO_MAX = 2.20
 # three in the right order. The image he described as having soft, almost
 # invisible strokes measures 87 - inside the reference band. The two he refused
 # as too visibly brushed measure 52 and 66 - below it.
+#
+# THE BAND IS BIASED UPWARD AND THE BIAS IS KNOWN. In a painting the mid-scale
+# variation includes the painted FORMS - a hull, a cast shadow, a figure. In a
+# texture map the forms are drawn lines, and this measure clips those away, so
+# what is left is mostly the surface itself. The two numbers are therefore not
+# quite the same quantity, and the reference band sits higher than a texture
+# needs to reach. Treat 70 as a floor that catches a field of small marks, not
+# as a target to chase toward 95.
+#
+# WHAT REPLACES IT: as accepted textures accumulate, the band should be
+# re-anchored on THEM rather than on the paintings. The first accepted one, on
+# 13.09, measures 70.2 - which is the floor, exactly, and which is also how the
+# owner described it: closer to right, not right.
 LAMBDA_MIN = 70.0
 
 # THE SEAM IS NOT PART OF THE VERDICT, AND THAT IS A MEASUREMENT, NOT A MERCY.
