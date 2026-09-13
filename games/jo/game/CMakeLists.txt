@@ -67,7 +67,6 @@ set(JOGameGameFiles
 	"${JODir}/game/NPC_behavior.cpp"
 	"${JODir}/game/NPC_combat.cpp"
 	"${JODir}/game/NPC_goal.cpp"
-	"${JODir}/game/NPC_misc.cpp"
 	"${JODir}/game/NPC_move.cpp"
 	"${JODir}/game/NPC_reactions.cpp"
 	"${JODir}/game/NPC_senses.cpp"
@@ -104,7 +103,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_navnew.cpp"
 	"${JODir}/game/g_navigator.cpp"
 	"${JODir}/game/g_object.cpp"
-	"${JODir}/game/g_objectives.cpp"
 	"${JODir}/game/g_ref.cpp"
 	"${JODir}/game/g_roff.cpp"
 	"${JODir}/game/g_savegame.cpp"
@@ -204,7 +202,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
-set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JOGameUIFiles
 	)

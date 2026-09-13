@@ -20,13 +20,25 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
 //g_objectives.cpp
 //reads in ext_data\objectives.dat to objectives[]
 
-#include "g_local.h"
-#include "g_items.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// WHAT KEPT IT APART WAS ONE INCLUDE LINE, and the line was Outcast's
+// precompiled-header organiser, g_headers.h - a file Academy does not have at
+// all. Once that line is set aside the two versions are identical, every line
+// of them. The organiser pulls in g_local.h, teams.h, b_local.h, g_functions.h,
+// g_nav.h, g_navigator.h and two cgame headers; Academy compiles this same code
+// with only what is named below, so nothing here needed the rest.
+//
+// The includes are written with their directory, which is what lets one file
+// serve two trees: ${JADir} and ${JODir} each come first on their own build's
+// include path, so "game/b_local.h" resolves into whichever game is being
+// compiled.
+#include "game/g_local.h"
+#include "game/g_items.h"
 
 #define	G_OBJECTIVES_CPP
 

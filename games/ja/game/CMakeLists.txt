@@ -103,7 +103,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_navigator.cpp"
 	"${JADir}/game/g_navnew.cpp"
 	"${JADir}/game/g_object.cpp"
-	"${JADir}/game/g_objectives.cpp"
 	"${JADir}/game/g_rail.cpp"
 	"${JADir}/game/g_ref.cpp"
 	"${JADir}/game/g_roff.cpp"
@@ -124,7 +123,6 @@ set(JAGameGameFiles
 	"${JADir}/game/NPC_behavior.cpp"
 	"${JADir}/game/NPC_combat.cpp"
 	"${JADir}/game/NPC_goal.cpp"
-	"${JADir}/game/NPC_misc.cpp"
 	"${JADir}/game/NPC_move.cpp"
 	"${JADir}/game/NPC_reactions.cpp"
 	"${JADir}/game/NPC_senses.cpp"
@@ -238,7 +236,7 @@ set(JAGameCGameFiles
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
-set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JAGameUIFiles
 	)

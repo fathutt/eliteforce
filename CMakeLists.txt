@@ -360,6 +360,21 @@ set(GameSharedCGameFiles
 # the copy in its own tree and can find nothing else. Qualified as "game/bset.h"
 # it misses ${JODir}/game (the copy is gone) and lands on ${GameSharedDir}. Six
 # include lines, three in each game.
+# And the first two SOURCES of the game library to be shared. What kept each of
+# them in two copies was a single include line - Outcast's precompiled-header
+# organiser g_headers.h, which Academy has no equivalent of. Set that one line
+# aside and the two versions are identical, every line.
+#
+# That line was hiding more than these two: normalising it away across all 151
+# same-path pairs moved eight more files out of "both sides diverge" and into
+# "Outcast loses five lines or fewer", where the method that merged
+# FX_Emplaced.cpp applies. A build artefact of the MSVC era was making code look
+# like it had diverged when it had not.
+set(GameSharedGameFiles
+	"${GameSharedDir}/game/NPC_misc.cpp"
+	"${GameSharedDir}/game/g_objectives.cpp"
+	)
+
 set(GameSharedGameHeaders
 	"${GameSharedDir}/game/bg_local.h"
 	"${GameSharedDir}/game/bset.h"
