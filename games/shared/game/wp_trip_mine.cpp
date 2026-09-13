@@ -20,13 +20,24 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
-#include "b_local.h"
-#include "g_local.h"
-#include "wp_saber.h"
-#include "w_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// WHAT KEPT IT APART, after Outcast's g_headers.h include and the order of the
+// five includes below, was a line break. One call to gi.G2API_InitGhoul2Model
+// was on one long line in Outcast and wrapped after the third argument in
+// Academy. That is the whole of it - the arguments are the same arguments in
+// the same order. Academy's wrap is kept because a line that wide has to be
+// scrolled to be read.
+//
+// The includes are written with their directory, which is what lets one file
+// serve two trees: ${JADir} and ${JODir} each come first on their own build's
+// include path, so "game/g_local.h" resolves into whichever game is compiling.
+#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
+#include "game/wp_saber.h"
+#include "game/w_local.h"
 
 //-----------------------
 //	Laser Trip Mine
@@ -213,7 +224,8 @@ void CreateLaserTrap( gentity_t *laserTrap, vec3_t start, gentity_t *owner )
 
 	laserTrap->s.radius = 60;
 	VectorSet( laserTrap->s.modelScale, 1.0f, 1.0f, 1.0f );
-	gi.G2API_InitGhoul2Model( laserTrap->ghoul2, weaponData[WP_TRIP_MINE].missileMdl, G_ModelIndex( weaponData[WP_TRIP_MINE].missileMdl ), NULL_HANDLE, NULL_HANDLE, 0, 0);
+	gi.G2API_InitGhoul2Model( laserTrap->ghoul2, weaponData[WP_TRIP_MINE].missileMdl, G_ModelIndex( weaponData[WP_TRIP_MINE].missileMdl ),
+		NULL_HANDLE, NULL_HANDLE, 0, 0);
 }
 
 //---------------------------------------------------------
