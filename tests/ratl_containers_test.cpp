@@ -43,6 +43,11 @@ static void check( bool ok, const char *what )
 
 int main( void )
 {
+	// Unbuffered: an assert inside the library aborts the process, and a
+	// buffered stdout loses every FAIL printed before it - which is exactly
+	// the output that says how far the run got.
+	setvbuf( stdout, NULL, _IONBF, 0 );
+
 	// ---- list_vs: the four members that returned the wrong variable --------
 	{
 		ratl::list_vs<int, 8> l;

@@ -40,6 +40,11 @@ static void check( bool ok, const char *what )
 
 int main( void )
 {
+	// Unbuffered: an assert inside the library aborts the process, and a
+	// buffered stdout loses every FAIL printed before it - which is exactly
+	// the output that says how far the run got.
+	setvbuf( stdout, NULL, _IONBF, 0 );
+
 	// 100, the Hazard Trooper pool's capacity, and not a power of two: the
 	// mask is 127 and the table has 100 entries.
 	ratl::handle_pool_vs<int, 100> pool;

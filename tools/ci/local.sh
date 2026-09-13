@@ -1086,6 +1086,21 @@ stage_tests_cxx() {
         "$ROOT/tests/handle_pool_bounds_test.cpp" || return 1
     "$out/handle_pool_bounds_test" || return 1
 
+    # RATL-06: grid2_vs stepped a row by YSIZE_MAX where the layout is
+    # x + y*XSIZE_MAX, and rangeBegin took its copy of the coordinates BEFORE
+    # truncating them to the grid's bounds, so the truncation was thrown away.
+    # The grid in the test is 8 by 5 on purpose: a square one cannot tell the
+    # two dimensions apart, which is how the row step stayed wrong.
+    #
+    # SEEN RED against the header as it was - "FAIL: one row down is the same
+    # column, one row on", then an abort inside rangeBegin's own assert.
+    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
+        -Wno-unused-parameter -Wno-reorder \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/grid_bounds_test" \
+        "$ROOT/tests/grid_bounds_test.cpp" || return 1
+    "$out/grid_bounds_test" || return 1
+
     # The sun's shadow volume: a basis, an orthographic projection and a fit to
     # eight points. Five claims about a matrix, none of which needs a renderer,
     # a window or a map - the same argument tr_sky_projection.h is here for.

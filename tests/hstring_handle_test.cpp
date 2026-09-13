@@ -47,6 +47,11 @@ static void check( bool ok, const char *what )
 
 int main( void )
 {
+	// Unbuffered: an assert inside the library aborts the process, and a
+	// buffered stdout loses every FAIL printed before it - which is exactly
+	// the output that says how far the run got.
+	setvbuf( stdout, NULL, _IONBF, 0 );
+
 	// A handle of zero is reserved for "no string" and must never be handed
 	// out. Walk aaa..zzz - the defect was measured over exactly this space -
 	// and look for the one that lands in slot zero.

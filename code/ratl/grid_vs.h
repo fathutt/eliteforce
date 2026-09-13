@@ -107,6 +107,18 @@ public:
 		}
 	}
 
+	// NOT CALLED BY ANYTHING, and it is left that way deliberately rather
+	// than repaired, because what it should do is a question and not a typo.
+	//
+	// As written it truncates towards zero, so the snapped scale is always
+	// SMALLER than the real one - and every index in this class is
+	// (coord - mMins) / mScale, which a smaller divisor makes LARGER. At the
+	// far edge that reaches mSize exactly, and on the last row it walks off
+	// the end of mData. Rounding up would be safe in that direction and wrong
+	// in another: it would place points outside the grid they belong to.
+	//
+	// Whoever gives this a caller has to decide which, and prove it. Until
+	// then it is a loaded gun that has never been picked up - see RATL-06.
 	void		snap_scale()
 	{
 		mScale[0] = (float)((int)(mScale[0]));
@@ -211,11 +223,20 @@ public:
 		float	point[2] = {xReal, yReal};
 		for (int i=0; i<2; i++)
 		{
-			if (point[i]<mMins[i] || mMins[i]==RANGE_NULL)
+			// (float)RANGE_NULL: it is an enumerator and these are floats, and
+			// C++20 deprecates comparing the two. It never came up because
+			// expand_bounds is another member nobody has instantiated.
+			//
+			// Worth knowing what the sentinel is, while we are here: 12345,
+			// an ordinary coordinate in a Quake unit world. A grid whose real
+			// bounds happen to touch it reads as "not set yet".  Not changed
+			// here - it is the same kind of decision as snap_scale - but it is
+			// written down now rather than being a surprise later.
+			if (point[i]<mMins[i] || mMins[i]==(float)RANGE_NULL)
 			{
 				mMins[i] = point[i];
 			}
-			if (point[i]>mMaxs[i] || mMaxs[i]==RANGE_NULL)
+			if (point[i]>mMaxs[i] || mMaxs[i]==(float)RANGE_NULL)
 			{
 				mMaxs[i] = point[i];
 			}
@@ -344,7 +365,12 @@ public:
 
 		// Row & Col Offsets
 		//-------------------
-		void		offsetRows(int num)									{mLoc += (YSIZE_MAX*num);}
+		// XSIZE_MAX, not YSIZE_MAX. The layout is x + y*XSIZE_MAX - rawGet says
+		// so at line 172, and this same class divides by XSIZE_MAX three lines
+		// below to recover a row - so stepping one row is XSIZE_MAX elements.
+		// Nothing has ever called offsetRows, which is why the two spellings
+		// were free to disagree.
+		void		offsetRows(int num)									{mLoc += (XSIZE_MAX*num);}
 		void		offsetCols(int num)									{mLoc += (num);}
 
 
@@ -530,9 +556,15 @@ public:
     ////////////////////////////////////////////////////////////////////////////////////
 	riterator	rangeBegin(int range, float xReal, float yReal)
 	{
-		float	position[2] = {xReal, yReal};
+		// THE COPY USED TO BE TAKEN BEFORE THE TRUNCATION, so the truncation
+		// was computed and thrown away and the index came from the raw
+		// coordinate. A position outside the grid therefore produced an index
+		// outside the grid, and the assert below - which has been right all
+		// along - would have caught it in Debug and nothing would have caught
+		// it in Release. Truncate first, then read.
 		assert(mScale[0]!=0.0f && mScale[1]!=0.0f);
 		truncate_position_to_bounds(xReal, yReal);
+		const float	position[2] = {xReal, yReal};
 		int x = ( (position[0]-mMins[0]) / mScale[0] );
 		int y = ( (position[1]-mMins[1]) / mScale[1] );
 
