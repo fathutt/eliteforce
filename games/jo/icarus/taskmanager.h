@@ -42,6 +42,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 class CSequencer;
 #include "qcommon/q_shared.h"
 
+// <string> and <map> came in through tokenizer.h until it was deleted as dead;
+// named here because this file is the one that uses them.
+#include <string>
+#include <map>
+#include <list>
+#include <vector>
+
 // For IGameInterface::GetGame()->Malloc, which is where these classes come
 // from now. See the note on CTask below.
 #include "icarus/IcarusInterface.h"

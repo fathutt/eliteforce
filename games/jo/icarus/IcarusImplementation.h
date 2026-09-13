@@ -47,10 +47,49 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // has to stay green without a single edit to the bench.
 //
 // See claude/DF3-Icarus-Merge-Measured.md, section 12, and ARC-25.
+// Two sizes that were in interpreter.h and are used outside it. vec3_t is not
+// brought across: blockstream.h already defines it and two definitions of the
+// same typedef in one translation unit is not worth the risk.
+#define MAX_STRING_SIZE	256
+#define	MAX_VAR_NAME	64
+
+// THE SAVE-FORMAT VERSION OF THE INTERPRETER, and the two games do not agree:
+// Outcast writes 1.33 and Academy writes 1.40 (a static member of CIcarus
+// there, IcarusImplementation.cpp:91). Both are written into the save and
+// compared on load, so they are per-game values and not a spelling to be
+// unified by accident. Unifying them is allowed - AST-15 keeps no save
+// compatibility - but it is a decision, not a merge, and it is not taken
+// here. Moved out of interpreter.h when that file went as dead code.
+#define ICARUS_VERSION	1.33
+
 class CIcarus : public IIcarusInterface
 {
 public:
 
+
+	// THE TOKEN VOCABULARY, MOVED IN FROM tokenizer.h - ARC-07, second half.
+	//
+	// Same reason as the block below it and found the same way: the shared
+	// Sequence.cpp names TK_INT and TK_STRING, Academy has them inside the
+	// class (IcarusImplementation.h:153) and Outcast had them global next
+	// door, so the one file could not name them at all.
+	//
+	// It goes ABOVE the interpreter block because that block starts at
+	// TK_USERDEF and would not find it otherwise.
+	enum
+	{
+		TK_EOF = -1,
+		TK_UNDEFINED,
+		TK_COMMENT,
+		TK_EOL,
+		TK_CHAR,
+		TK_STRING,
+		TK_INT,
+		TK_INTEGER = TK_INT,
+		TK_FLOAT,
+		TK_IDENTIFIER,
+		TK_USERDEF,
+	};
 	// THE SCRIPT VOCABULARY, MOVED IN FROM interpreter.h - ARC-07.
 	//
 	// Academy has always kept these inside the class; Outcast had them as four

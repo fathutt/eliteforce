@@ -456,7 +456,7 @@ void ICARUS_InterrogateScript( const char *filename )
 			//NOTENOTE: This will not catch special case get() inlines! (There's not really a good way to do that)
 
 			//Make sure we're testing against strings
-			if ( blockMember->GetID() == TK_STRING )
+			if ( blockMember->GetID() == CIcarus::TK_STRING )
 			{
 				sVal1 = (const char *) block.GetMemberData( 0 );
 				sVal2 = (const char *) block.GetMemberData( 1 );

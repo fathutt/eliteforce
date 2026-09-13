@@ -282,7 +282,6 @@ set(JAGameFiles ${JAGameFiles} ${JAGameCommonSafeFiles})
 
 set(JAGameIcarusFiles
 	"${JADir}/icarus/IcarusImplementation.cpp"
-	"${JADir}/icarus/Sequence.cpp"
 	"${JADir}/icarus/Sequencer.cpp"
 	"${JADir}/icarus/TaskManager.cpp"
 	"${JADir}/icarus/IcarusImplementation.h"

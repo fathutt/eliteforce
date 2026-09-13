@@ -83,11 +83,11 @@ void Q3_DeclareVariable( int type, const char *name )
 
 	switch( type )
 	{
-	case TK_FLOAT:
+	case CIcarus::TK_FLOAT:
 		varFloats[ name ] = 0.0f;
 		break;
 
-	case TK_STRING:
+	case CIcarus::TK_STRING:
 		varStrings[ name ] = "NULL";
 		break;
 
@@ -426,7 +426,7 @@ void Q3_VariableLoadFloats( varFloat_m &fmap )
 			INT_ID('F', 'V', 'A', 'L'),
 			val);
 
-		Q3_DeclareVariable( TK_FLOAT, (const char *) &tempBuffer );
+		Q3_DeclareVariable( CIcarus::TK_FLOAT, (const char *) &tempBuffer );
 		Q3_SetFloatVariable( (const char *) &tempBuffer, val );
 	}
 }
@@ -488,8 +488,8 @@ void Q3_VariableLoadStrings( int type, varString_m &fmap )
 
 		switch ( type )
 		{
-		case TK_STRING:
-			Q3_DeclareVariable( TK_STRING, (const char *) &tempBuffer );
+		case CIcarus::TK_STRING:
+			Q3_DeclareVariable( CIcarus::TK_STRING, (const char *) &tempBuffer );
 			Q3_SetStringVariable( (const char *) &tempBuffer, (const char *) &tempBuffer2 );
 			break;
 
@@ -512,7 +512,7 @@ int Q3_VariableLoad( void )
 	Q3_InitVariables();
 
 	Q3_VariableLoadFloats( varFloats );
-	Q3_VariableLoadStrings( TK_STRING, varStrings );
+	Q3_VariableLoadStrings( CIcarus::TK_STRING, varStrings );
 	Q3_VariableLoadStrings( CIcarus::TK_VECTOR, varVectors);
 
 	return qfalse;

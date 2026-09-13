@@ -429,7 +429,7 @@ int CSequencer::ParseRun( CBlock *block )
 
 	assert( m_curSequence );
 
-	block->Write( TK_FLOAT, (float) new_sequence->GetID() );
+	block->Write( CIcarus::TK_FLOAT, (float) new_sequence->GetID() );
 	PushCommand( block, CSequence::PUSH_FRONT );
 
 	return SEQ_OK;
@@ -462,7 +462,7 @@ int CSequencer::ParseIf( CBlock *block, bstream_t *bstream )
 	m_curSequence->AddChild( sequence );
 
 	//Add a unique conditional identifier to the block for reference later
-	block->Write( TK_FLOAT, (float) sequence->GetID() );
+	block->Write( CIcarus::TK_FLOAT, (float) sequence->GetID() );
 
 	//Push this onto the stack to mark the conditional entrance
 	PushCommand( block, CSequence::PUSH_FRONT );
@@ -511,7 +511,7 @@ int CSequencer::ParseElse( CBlock *block, bstream_t *bstream )
 		return SEQ_FAILED;
 	}
 
-	m_elseOwner->Write( TK_FLOAT, (float) sequence->GetID() );
+	m_elseOwner->Write( CIcarus::TK_FLOAT, (float) sequence->GetID() );
 
 	m_elseOwner->SetFlag( BF_ELSE );
 
@@ -573,7 +573,7 @@ int CSequencer::ParseLoop( CBlock *block, bstream_t *bstream )
 	}
 
 	//Add a unique loop identifier to the block for reference later
-	block->Write( TK_FLOAT, (float) sequence->GetID() );
+	block->Write( CIcarus::TK_FLOAT, (float) sequence->GetID() );
 
 	//Push this onto the stack to mark the loop entrance
 	PushCommand( block, CSequence::PUSH_FRONT );
@@ -656,9 +656,9 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 		switch ( id )
 		{
 			// these 3 cases probably aren't necessary
-			case TK_STRING:
-			case TK_IDENTIFIER:
-			case TK_CHAR:
+			case CIcarus::TK_STRING:
+			case CIcarus::TK_IDENTIFIER:
+			case CIcarus::TK_CHAR:
 				p1 = (char *) bm->GetData();
 			break;
 
@@ -673,7 +673,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 				switch ( type ) // what type are they attempting to get
 				{
 
-					case TK_STRING:
+					case CIcarus::TK_STRING:
 						//only string is acceptable for affect, store result in p1
 						if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p1 ) == false)
 						{
@@ -747,7 +747,7 @@ int CSequencer::ParseAffect( CBlock *block, bstream_t *bstream )
 	//Hold onto the id for later use
 	//FIXME: If the target sequence is freed, what then?		(!suspect!)
 
-	block->Write( TK_FLOAT, (float) ret );
+	block->Write( CIcarus::TK_FLOAT, (float) ret );
 
 	PushCommand( block, CSequence::PUSH_FRONT );
 	// Raven left the "ents need to update upon being affected" pair here
@@ -1095,7 +1095,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 	switch ( id )
 	{
-	case TK_FLOAT:
+	case CIcarus::TK_FLOAT:
 		Com_sprintf( tempString1, "%.3f", *(float *) bm->GetData() );
 		p1 = (char *) tempString1;
 		break;
@@ -1115,9 +1115,9 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 		break;
 
-	case TK_STRING:
-	case TK_IDENTIFIER:
-	case TK_CHAR:
+	case CIcarus::TK_STRING:
+	case CIcarus::TK_IDENTIFIER:
+	case CIcarus::TK_CHAR:
 
 		p1 = (char *) bm->GetData();
 		break;
@@ -1136,7 +1136,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			switch ( type )
 			{
-			case TK_FLOAT:
+			case CIcarus::TK_FLOAT:
 				{
 					float	fVal;
 
@@ -1149,7 +1149,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 				break;
 
-			case TK_INT:
+			case CIcarus::TK_INT:
 				{
 					float	fVal;
 
@@ -1161,7 +1161,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				}
 				break;
 
-			case TK_STRING:
+			case CIcarus::TK_STRING:
 
 				if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p1 ) == false)
 					return false;
@@ -1194,7 +1194,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 			max	= *(float *) block->GetMemberData( memberNum++ );
 
 			//A float value is returned from the function
-			t1 = TK_FLOAT;
+			t1 = CIcarus::TK_FLOAT;
 
 			Com_sprintf( tempString1, "%.3f", IGameInterface::GetGame()->Random( min, max ) );
 			p1 = (char *) tempString1;
@@ -1264,7 +1264,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 	switch ( id )
 	{
-	case TK_FLOAT:
+	case CIcarus::TK_FLOAT:
 		Com_sprintf( tempString2, "%.3f", *(float *) bm->GetData() );
 		p2 = (char *) tempString2;
 		break;
@@ -1284,9 +1284,9 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 		break;
 
-	case TK_STRING:
-	case TK_IDENTIFIER:
-	case TK_CHAR:
+	case CIcarus::TK_STRING:
+	case CIcarus::TK_IDENTIFIER:
+	case CIcarus::TK_CHAR:
 
 		p2 = (char *) bm->GetData();
 		break;
@@ -1305,7 +1305,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 			switch ( type )
 			{
-			case TK_FLOAT:
+			case CIcarus::TK_FLOAT:
 				{
 					float	fVal;
 
@@ -1318,7 +1318,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 
 				break;
 
-			case TK_INT:
+			case CIcarus::TK_INT:
 				{
 					float	fVal;
 
@@ -1330,7 +1330,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 				}
 				break;
 
-			case TK_STRING:
+			case CIcarus::TK_STRING:
 
 				if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p2 ) == false)
 					return false;
@@ -1364,7 +1364,7 @@ int CSequencer::EvaluateConditional( CBlock *block )
 			max	= *(float *) block->GetMemberData( memberNum++ );
 
 			//A float value is returned from the function
-			t2 = TK_FLOAT;
+			t2 = CIcarus::TK_FLOAT;
 
 			Com_sprintf( tempString2, "%.3f", IGameInterface::GetGame()->Random( min, max ) );
 			p2 = (char *) tempString2;
@@ -1777,9 +1777,9 @@ void CSequencer::CheckAffect( CBlock **command )
 			switch ( id )
 			{
 				// these 3 cases probably aren't necessary
-				case TK_STRING:
-				case TK_IDENTIFIER:
-				case TK_CHAR:
+				case CIcarus::TK_STRING:
+				case CIcarus::TK_IDENTIFIER:
+				case CIcarus::TK_CHAR:
 					p1 = (char *) bm->GetData();
 				break;
 
@@ -1794,7 +1794,7 @@ void CSequencer::CheckAffect( CBlock **command )
 					switch ( type ) // what type are they attempting to get
 					{
 
-						case TK_STRING:
+						case CIcarus::TK_STRING:
 							//only string is acceptable for affect, store result in p1
 							if ( IGameInterface::GetGame()->GetString( m_ownerID, name, &p1 ) == false)
 							{

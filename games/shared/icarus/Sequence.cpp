@@ -25,20 +25,22 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //	-- jweier
 
 // this include must remain at the top of every Icarus CPP file
-#include "StdAfx.h"
-#include "IcarusImplementation.h"
-
-#include "icarus/blockstream.h"
+#include "icarus/IcarusImplementation.h"
 #include "icarus/sequence.h"
 
+// The two iteration macros, spelled here because a shared file cannot include
+// one game's icarus.h to get them. Academy already writes them out per file;
+// when the last of these becomes shared they collapse into one place.
 #define STL_ITERATE( a, b )		for ( a = b.begin(); a != b.end(); ++a )
 #define STL_INSERT( a, b )		a.insert( a.end(), b );
 
+#include <assert.h>
+#include "qcommon/df3_saved_game_helper.h"
+#include "icarus/IcarusInterface.h"
 
-inline CSequence::CSequence( void )
+CSequence::CSequence( void )
 {
 	m_numCommands	= 0;
-//	m_numChildren	= 0;
 	m_flags			= 0;
 	m_iterations	= 1;
 
@@ -48,8 +50,7 @@ inline CSequence::CSequence( void )
 
 CSequence::~CSequence( void )
 {
-	assert(!m_commands.size());
-	//assert(!m_numChildren);
+	Delete();
 }
 
 /*
@@ -70,7 +71,7 @@ CSequence *CSequence::Create( void )
 	if ( seq == NULL )
 		return NULL;
 
-	seq->SetFlag( SQ_COMMON );
+	seq->SetFlag( CSequence::SQ_COMMON );
 
 	return seq;
 }
@@ -81,7 +82,7 @@ Delete
 -------------------------
 */
 
-void CSequence::Delete()
+void CSequence::Delete( void )
 {
 	block_l::iterator	bi;
 	sequence_l::iterator si;
@@ -93,30 +94,22 @@ void CSequence::Delete()
 	}
 
 	//Clear all children
-	if ( m_children.size() > 0 )
+	if ( !m_children.empty() )
 	{
-		/*for ( iterSeq = m_childrenMap.begin(); iterSeq != m_childrenMap.end(); iterSeq++ )
-		{
-			(*iterSeq).second->SetParent( NULL );
-		}*/
-
 		for ( si = m_children.begin(); si != m_children.end(); ++si )
 		{
 			(*si)->SetParent( NULL );
 		}
 	}
-	m_children.clear();
-	//m_childrenMap.clear();
 
 	//Clear all held commands
 	for ( bi = m_commands.begin(); bi != m_commands.end(); ++bi )
 	{
-		(*bi)->Free();
-		delete (*bi);	//Free() handled internally -- not any more!!
+		delete (*bi);	//Free() handled internally
 	}
 
 	m_commands.clear();
-
+	m_children.clear();
 }
 
 
@@ -133,8 +126,6 @@ void CSequence::AddChild( CSequence *child )
 		return;
 
 	m_children.insert( m_children.end(), child );
-//	m_childrenMap[ m_numChildren ] = child;
-//	m_numChildren++;
 }
 
 /*
@@ -149,16 +140,8 @@ void CSequence::RemoveChild( CSequence *child )
 	if ( child == NULL )
 		return;
 
-	m_children.remove( child );
-
 	//Remove the child
-/*	sequenceID_m::iterator iterSeq = m_childrenMap.find( child->GetID() );
-	if ( iterSeq != m_childrenMap.end() )
-	{
-		m_childrenMap.erase( iterSeq );
-	}
-
-	m_numChildren--;*/
+	m_children.remove( child );
 }
 
 /*
@@ -171,7 +154,7 @@ bool CSequence::HasChild( CSequence *sequence )
 {
 	sequence_l::iterator	ci;
 
-	for ( ci = m_children.begin(); ci != m_children.end(); ci++ )
+	for ( ci = m_children.begin(); ci != m_children.end(); ++ci )
 	{
 		if ( (*ci) == sequence )
 			return true;
@@ -179,16 +162,6 @@ bool CSequence::HasChild( CSequence *sequence )
 		if ( (*ci)->HasChild( sequence ) )
 			return true;
 	}
-
-/*	sequenceID_m::iterator iterSeq = NULL;
-	for ( iterSeq = m_childrenMap.begin(); iterSeq != m_childrenMap.end(); iterSeq++ )
-	{
-		if ( ((*iterSeq).second) == sequence )
-			return true;
-
-		if ( (*iterSeq).second->HasChild( sequence ) )
-			return true;
-	}*/
 
 	return false;
 }
@@ -207,11 +180,11 @@ void CSequence::SetParent( CSequence *parent )
 		return;
 
 	//Inherit the parent's properties (this avoids messy tree walks later on)
-	if ( parent->m_flags & SQ_RETAIN )
-		m_flags |= SQ_RETAIN;
+	if ( parent->m_flags & CSequence::SQ_RETAIN )
+		m_flags |= CSequence::SQ_RETAIN;
 
-	if ( parent->m_flags & SQ_PENDING )
-		m_flags |= SQ_PENDING;
+	if ( parent->m_flags & CSequence::SQ_PENDING )
+		m_flags |= CSequence::SQ_PENDING;
 }
 
 /*
@@ -225,14 +198,14 @@ CBlock *CSequence::PopCommand( int type )
 	CBlock	*command = NULL;
 
 	//Make sure everything is ok
-	assert( (type == POP_FRONT) || (type == POP_BACK) );
+	assert( (type == CSequence::POP_FRONT) || (type == CSequence::POP_BACK) );
 
 	if ( m_commands.empty() )
 		return NULL;
 
 	switch ( type )
 	{
-	case POP_FRONT:
+	case CSequence::POP_FRONT:
 
 		command = m_commands.front();
 		m_commands.pop_front();
@@ -241,7 +214,7 @@ CBlock *CSequence::PopCommand( int type )
 		return command;
 		break;
 
-	case POP_BACK:
+	case CSequence::POP_BACK:
 
 		command = m_commands.back();
 		m_commands.pop_back();
@@ -264,12 +237,12 @@ PushCommand
 int CSequence::PushCommand( CBlock *block, int type )
 {
 	//Make sure everything is ok
-	assert( (type == PUSH_FRONT) || (type == PUSH_BACK) );
+	assert( (type == CSequence::PUSH_FRONT) || (type == CSequence::PUSH_BACK) );
 	assert( block );
 
 	switch ( type )
 	{
-	case PUSH_FRONT:
+	case CSequence::PUSH_FRONT:
 
 		m_commands.push_front( block );
 		m_numCommands++;
@@ -277,7 +250,7 @@ int CSequence::PushCommand( CBlock *block, int type )
 		return true;
 		break;
 
-	case PUSH_BACK:
+	case CSequence::PUSH_BACK:
 
 		m_commands.push_back( block );
 		m_numCommands++;
@@ -313,13 +286,8 @@ void CSequence::RemoveFlag( int flag, bool children )
 
 	if ( children )
 	{
-/*		sequenceID_m::iterator iterSeq = NULL;
-		for ( iterSeq = m_childrenMap.begin(); iterSeq != m_childrenMap.end(); iterSeq++ )
-		{
-			(*iterSeq).second->RemoveFlag( flag, true );
-		}*/
-
 		sequence_l::iterator	si;
+
 		for ( si = m_children.begin(); si != m_children.end(); ++si )
 		{
 			(*si)->RemoveFlag( flag, true );
@@ -350,7 +318,6 @@ void CSequence::SetReturn ( CSequence *sequence )
 	m_return = sequence;
 }
 
-
 /*
 -------------------------
 GetChildByIndex
@@ -359,11 +326,11 @@ GetChildByIndex
 
 CSequence *CSequence::GetChildByIndex( int iIndex )
 {
-	if ( iIndex < 0 || iIndex >= (int)m_children.size() )
+	if ( iIndex < 0 || iIndex >= (int) m_children.size() )
 		return NULL;
 
 	sequence_l::iterator iterSeq = m_children.begin();
-	for ( int i = 0; i < iIndex; i++  )
+	for ( int i = 0; i < iIndex; i++ )
 	{
 		++iterSeq;
 	}
@@ -384,26 +351,20 @@ int CSequence::SaveCommand( CBlock *block )
 	int				numMembers, bID, size;
 	CBlockMember	*bm;
 
-	// Data saved here (IBLK):
-	//	Block ID.
-	//	Block Flags.
-	//	Number of Block Members.
-	//	Block Members:
-	//				- Block Member ID.
-	//				- Block Data Size.
-	//				- Block (Raw) Data.
-
 	//Save out the block ID
 	bID = block->GetBlockID();
-	pIcarus->BufferWrite( &bID, sizeof ( bID ) );
+
+	pIcarus->BufferWrite( &bID, sizeof( bID ) );
 
 	//Save out the block's flags
 	flags = block->GetFlags();
-	pIcarus->BufferWrite( &flags, sizeof ( flags ) );
+
+	pIcarus->BufferWrite( &flags, sizeof( flags ) );
 
 	//Save out the number of members to read
 	numMembers = block->GetNumMembers();
-	pIcarus->BufferWrite( &numMembers, sizeof ( numMembers ) );
+
+	pIcarus->BufferWrite( &numMembers, sizeof( numMembers ) );
 
 	for ( int i = 0; i < numMembers; i++ )
 	{
@@ -411,116 +372,18 @@ int CSequence::SaveCommand( CBlock *block )
 
 		//Save the block id
 		bID = bm->GetID();
-		pIcarus->BufferWrite( &bID, sizeof ( bID ) );
+
+		pIcarus->BufferWrite( &bID, sizeof( bID ) );
 
 		//Save out the data size
 		size = bm->GetSize();
-		pIcarus->BufferWrite( &size, sizeof ( size ) );
+
+		pIcarus->BufferWrite( &size, sizeof( size ) );
 
 		//Save out the raw data
-		pIcarus->BufferWrite( bm->GetData(), size );
-	}
+        const uint8_t* raw_data = static_cast<const uint8_t*>(bm->GetData());
 
-	return true;
-}
-
-int CSequence::LoadCommand( CBlock *block)
-{
-	CIcarus *icarus = (CIcarus *)IIcarusInterface::GetIcarus();
-	IGameInterface* game = IGameInterface::GetGame();
-	int				bID, bSize;
-	void			*bData;
-	unsigned char	flags;
-	int				id, numMembers;
-
-	// Data expected/loaded here (IBLK) (with the size as : 'IBSZ' ).
-	//	Block ID.
-	//	Block Flags.
-	//	Number of Block Members.
-	//	Block Members:
-	//				- Block Member ID.
-	//				- Block Data Size.
-	//				- Block (Raw) Data.
-
-	//Get the block ID.
-	icarus->BufferRead( &id, sizeof( id ) );
-	block->Create( id );
-
-	//Read the block's flags
-	icarus->BufferRead( &flags, sizeof( flags ) );
-	block->SetFlags( flags );
-
-	//Get the number of block members
-	icarus->BufferRead( &numMembers, sizeof( numMembers ) );
-
-	for ( int j = 0; j < numMembers; j++ )
-	{
-		//Get the member ID
-		icarus->BufferRead( &bID, sizeof( bID ) );
-
-		//Get the member size
-		icarus->BufferRead( &bSize, sizeof( bSize ) );
-
-		//Get the member's data
-		if ( ( bData = game->Malloc( bSize ) ) == NULL )
-			return false;
-
-		//Get the actual raw data
-		icarus->BufferRead( bData, bSize );
-
-		//Write out the correct type
-		switch ( bID )
-		{
-		case CIcarus::TK_INT:
-			{
-				assert(0);
-				int data = *(int *) bData;
-				block->Write( CIcarus::TK_FLOAT, (float) data);
-			}
-			break;
-
-		case CIcarus::TK_FLOAT:
-			block->Write( CIcarus::TK_FLOAT, *(float *) bData);
-			break;
-
-		case CIcarus::TK_STRING:
-		case CIcarus::TK_IDENTIFIER:
-		case CIcarus::TK_CHAR:
-			block->Write( CIcarus::TK_STRING, (char *) bData);
-			break;
-
-		case CIcarus::TK_VECTOR:
-		case CIcarus::TK_VECTOR_START:
-			block->Write( CIcarus::TK_VECTOR, *(vec3_t *) bData);
-			break;
-
-		case CIcarus::ID_TAG:
-			block->Write( CIcarus::ID_TAG, (float) CIcarus::ID_TAG);
-			break;
-
-		case CIcarus::ID_GET:
-			block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET);
-			break;
-
-		case CIcarus::ID_RANDOM:
-			block->Write( CIcarus::ID_RANDOM, *(float *) bData);//(float) ID_RANDOM );
-			break;
-
-		case CIcarus::TK_EQUALS:
-		case CIcarus::TK_GREATER_THAN:
-		case CIcarus::TK_LESS_THAN:
-		case CIcarus::TK_NOT:
-			block->Write( bID, 0);
-			break;
-
-		default:
-			assert(0);
-			return false;
-			break;
-		}
-
-		//Get rid of the temp memory
-		game->Free( bData );
+		pIcarus->BufferWrite( (void *) raw_data, size );
 	}
 
 	return true;
@@ -532,30 +395,22 @@ Save
 -------------------------
 */
 
-int CSequence::Save()
+int CSequence::Save( void )
 {
-	// Data saved here.
-	//	Parent ID.
-	//	Return ID.
-	//	Number of Children.
-	//	Children.
-	//			- Child ID
-	//	Save Flags.
-	//	Save Iterations.
-	//	Number of Commands
-	//			- Commands (raw) data.
-
 	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
 
+	sequence_l::iterator	ci;
 	block_l::iterator		bi;
 	int						id;
 
-	// Save the parent (by GUID).
+	//Save the parent (by GUID)
 	id = ( m_parent != NULL ) ? m_parent->GetID() : -1;
+
 	pIcarus->BufferWrite( &id, sizeof( id ) );
 
 	//Save the return (by GUID)
 	id = ( m_return != NULL ) ? m_return->GetID() : -1;
+
 	pIcarus->BufferWrite( &id, sizeof( id ) );
 
 	//Save the number of children
@@ -563,15 +418,10 @@ int CSequence::Save()
 	pIcarus->BufferWrite( &iNumChildren, sizeof( iNumChildren ) );
 
 	//Save out the children (only by GUID)
-	/*STL_ITERATE( iterSeq, m_childrenMap )
+	STL_ITERATE( ci, m_children )
 	{
-		id = (*iterSeq).second->GetID();
-		pIcarus->BufferWrite( &id, sizeof( id ) );
-	}*/
-	sequence_l::iterator iterSeq;
-	STL_ITERATE( iterSeq, m_children )
-	{
-		id = (*iterSeq)->GetID();
+		id = (*ci)->GetID();
+
 		pIcarus->BufferWrite( &id, sizeof( id ) );
 	}
 
@@ -593,80 +443,193 @@ int CSequence::Save()
 	return true;
 }
 
+
+/*
+-------------------------
+LoadCommand
+
+One command out of the buffer and into the block the caller made.
+
+SPLIT OUT OF Load() TO MATCH ACADEMY, which has had it as a method of its
+own for twenty years while Outcast kept it inline. Nothing about what it
+does changes - it is the same reads in the same order - but a shared file
+cannot be two shapes, and of the two this is the one that names what the
+loop body is.
+-------------------------
+*/
+
+int CSequence::LoadCommand( CBlock *block )
+{
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+	IGameInterface* game = IGameInterface::GetGame();
+
+	int				bID, bSize;
+	void			*bData;
+	unsigned char	flags;
+	int				id, numMembers;
+
+	//Get the block ID and create a new container
+	pIcarus->BufferRead( &id, sizeof( id ) );
+
+
+	block->Create( id );
+
+	//Read the block's flags
+	pIcarus->BufferRead( &flags, sizeof( flags ) );
+
+	block->SetFlags( flags );
+
+	numMembers = 0;
+
+	//Get the number of block members
+	pIcarus->BufferRead( &numMembers, sizeof( numMembers ) );
+
+	for ( int j = 0; j < numMembers; j++ )
+	{
+		bID = 0;
+
+		//Get the member ID
+		pIcarus->BufferRead( &bID, sizeof( bID ) );
+
+		bSize = 0;
+
+		//Get the member size
+		pIcarus->BufferRead( &bSize, sizeof( bSize ) );
+
+		//Get the member's data
+		if ( ( bData = game->Malloc( bSize ) ) == NULL )
+			return false;
+
+		//Get the actual raw data
+		pIcarus->BufferRead( (void *) static_cast<uint8_t*>(bData), bSize );
+
+		//Write out the correct type
+		switch ( bID )
+		{
+		case CIcarus::TK_INT:
+			{
+				assert(0);
+				int data = *(int *) bData;
+				block->Write( CIcarus::TK_FLOAT, (float) data );
+			}
+			break;
+
+		case CIcarus::TK_FLOAT:
+			block->Write( CIcarus::TK_FLOAT, *(float *) bData );
+			break;
+
+		case CIcarus::TK_STRING:
+		case CIcarus::TK_IDENTIFIER:
+		case CIcarus::TK_CHAR:
+			block->Write( CIcarus::TK_STRING, (char *) bData );
+			break;
+
+		case CIcarus::TK_VECTOR:
+		case CIcarus::TK_VECTOR_START:
+			block->Write( CIcarus::TK_VECTOR, *(vec3_t *) bData );
+			break;
+
+		case CIcarus::ID_TAG:
+			block->Write( CIcarus::ID_TAG, (float) CIcarus::ID_TAG );
+			break;
+
+		case CIcarus::ID_GET:
+			block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET );
+			break;
+
+		case CIcarus::ID_RANDOM:
+			block->Write( CIcarus::ID_RANDOM, *(float *) bData );//(float) CIcarus::ID_RANDOM );
+			break;
+
+		case CIcarus::TK_EQUALS:
+		case CIcarus::TK_GREATER_THAN:
+		case CIcarus::TK_LESS_THAN:
+		case CIcarus::TK_NOT:
+			block->Write( bID, 0 );
+			break;
+
+		default:
+			assert(0);
+			return false;
+			break;
+		}
+
+		//Get rid of the temp memory
+		game->Free( bData );
+	}
+
+
+	return true;
+}
+
 /*
 -------------------------
 Load
 -------------------------
 */
 
-int CSequence::Load()
+int CSequence::Load( void )
 {
-	CIcarus *icarus = (CIcarus *)IIcarusInterface::GetIcarus();
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
+	unsigned char	flags = 0;
 	CSequence		*sequence;
 	CBlock			*block;
-	int				id;
+	int				id = 0, numMembers = 0;
+	int				i;
 
-	// Data expected/loaded here (ISEQ) (with the size as : 'ISSZ' ).
-	//	Parent ID.
-	//	Return ID.
-	//	Number of Children.
-	//	Children.
-	//			- Child ID
-	//	Save Flags.
-	//	Save Iterations.
-	//	Number of Commands
-	//			- Commands (raw) data.
+	int				bID, bSize;
+	void			*bData;
 
 	//Get the parent sequence
-	icarus->BufferRead( &id, sizeof( id ) );
-	m_parent = ( id != -1 ) ? icarus->GetSequence( id ) : NULL;
+	pIcarus->BufferRead( &id, sizeof( id ) );
+
+	m_parent = ( id != -1 ) ? pIcarus->GetSequence( id ) : NULL;
 
 	//Get the return sequence
-	icarus->BufferRead( &id, sizeof( id ) );
-	m_return = ( id != -1 ) ? icarus->GetSequence( id ) : NULL;
+	pIcarus->BufferRead( &id, sizeof( id ) );
+
+	m_return = ( id != -1 ) ? pIcarus->GetSequence( id ) : NULL;
 
 	//Get the number of children
 	int iNumChildren = 0;
-	icarus->BufferRead( &iNumChildren, sizeof( iNumChildren ) );
+	pIcarus->BufferRead( &iNumChildren, sizeof( iNumChildren ) );
 
 	//Reload all children
-	for ( int i = 0; i < iNumChildren; i++ )
+	for ( i = 0; i < iNumChildren; i++ )
 	{
 		//Get the child sequence ID
-		icarus->BufferRead( &id, sizeof( id ) );
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		//Get the desired sequence
-		if ( ( sequence = icarus->GetSequence( id ) ) == NULL )
+		if ( ( sequence = pIcarus->GetSequence( id ) ) == NULL )
 			return false;
 
 		//Insert this into the list
 		STL_INSERT( m_children, sequence );
-
-		//Restore the connection in the child / ID map
-//		m_childrenMap[ i ] = sequence;
 	}
 
 
 	//Get the sequence flags
-	icarus->BufferRead( &m_flags, sizeof( m_flags ) );
+	pIcarus->BufferRead( &m_flags, sizeof( m_flags ) );
 
 	//Get the number of iterations
-	icarus->BufferRead( &m_iterations, sizeof( m_iterations ) );
+	pIcarus->BufferRead( &m_iterations, sizeof( m_iterations ) );
 
-	int	numCommands;
+	int	numCommands = 0;
 
 	//Get the number of commands
-	icarus->BufferRead( &numCommands, sizeof( numCommands ) );
+	pIcarus->BufferRead( &numCommands, sizeof( numCommands ) );
 
 	//Get all the commands
-	for ( int i = 0; i < numCommands; i++ )
+	for ( i = 0; i < numCommands; i++ )
 	{
 		block = new CBlock;
-		LoadCommand( block);
+		LoadCommand( block );
 
 		//Save the block
 		//STL_INSERT( m_commands, block );
-		PushCommand( block, PUSH_BACK );
+		PushCommand( block, CSequence::PUSH_BACK );
 	}
 
 	return true;

@@ -36,9 +36,7 @@ enum WL_e {
 #define STL_ITERATE( a, b )		for ( a = b.begin(); a != b.end(); ++a )
 #define STL_INSERT( a, b )		a.insert( a.end(), b );
 
-#include "tokenizer.h"
 #include "icarus/blockstream.h"
-#include "interpreter.h"
 #include "sequencer.h"
 #include "taskmanager.h"
 #include "IcarusImplementation.h"

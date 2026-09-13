@@ -396,7 +396,7 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 		type = (int) (*(float *) block->GetMemberData( memberNum++ ));
 		name = (char *) block->GetMemberData( memberNum++ );
 
-		if ( type != TK_FLOAT )
+		if ( type != CIcarus::TK_FLOAT )
 		{
 			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Get() call tried to return a non-FLOAT parameter!\n" );
 			return false;
@@ -429,11 +429,11 @@ int CTaskManager::GetFloat( int entID, CBlock *block, int &memberNum, float &val
 
 	CBlockMember	*bm	= block->GetMember( memberNum );
 
-	if ( bm->GetID() == TK_INT )
+	if ( bm->GetID() == CIcarus::TK_INT )
 	{
 		value = (float) (*(int *) block->GetMemberData( memberNum++ ));
 	}
-	else if ( bm->GetID() == TK_FLOAT )
+	else if ( bm->GetID() == CIcarus::TK_FLOAT )
 	{
 		value = *(float *) block->GetMemberData( memberNum++ );
 	}
@@ -563,7 +563,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 		//FIXME: STRING MANAGEMENT NEEDS TO BE IMPLEMENTED, MY CURRENT SOLUTION IS NOT ACCEPTABLE!!
 		switch ( type )
 		{
-		case TK_STRING:
+		case CIcarus::TK_STRING:
 			if ( IGameInterface::GetGame()->GetString( entID, name, value ) == false )
 			{
 				IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Get() parameter \"%s\" could not be found!\n", name );
@@ -573,7 +573,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 			return true;
 			break;
 
-		case TK_FLOAT:
+		case CIcarus::TK_FLOAT:
 			{
 				float	temp;
 
@@ -656,7 +656,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 
 	CBlockMember	*bm	= block->GetMember( memberNum );
 
-	if ( bm->GetID() == TK_INT )
+	if ( bm->GetID() == CIcarus::TK_INT )
 	{
 		float fval = (float) (*(int *) block->GetMemberData( memberNum++ ));
 		Com_sprintf( tempBuffer, "%f", fval );
@@ -664,7 +664,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 
 		return true;
 	}
-	else if ( bm->GetID() == TK_FLOAT )
+	else if ( bm->GetID() == CIcarus::TK_FLOAT )
 	{
 		float fval = *(float *) block->GetMemberData( memberNum++ );
 		Com_sprintf( tempBuffer, "%f", fval );
@@ -689,7 +689,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value )
 
 		return true;
 	}
-	else if ( ( bm->GetID() == TK_STRING ) || ( bm->GetID() == TK_IDENTIFIER ) )
+	else if ( ( bm->GetID() == CIcarus::TK_STRING ) || ( bm->GetID() == CIcarus::TK_IDENTIFIER ) )
 	{
 		*value = (char *) block->GetMemberData( memberNum++ );
 
@@ -1082,7 +1082,7 @@ int CTaskManager::Wait( CTask *task, bool &completed  )
 	bm = block->GetMember( 0 );
 
 	//Check if this is a task completion wait
-	if ( bm->GetID() == TK_STRING )
+	if ( bm->GetID() == CIcarus::TK_STRING )
 	{
 		ICARUS_VALIDATE( Get( m_ownerID, block, memberNum, &sVal ) );
 
@@ -1927,16 +1927,16 @@ void CTaskManager::Load( void )
 			//Write out the correct type
 			switch ( bID )
 			{
-			case TK_FLOAT:
-				block->Write( TK_FLOAT, *(float *) bData );
+			case CIcarus::TK_FLOAT:
+				block->Write( CIcarus::TK_FLOAT, *(float *) bData );
 				break;
 
-			case TK_IDENTIFIER:
-				block->Write( TK_IDENTIFIER, (char *) bData );
+			case CIcarus::TK_IDENTIFIER:
+				block->Write( CIcarus::TK_IDENTIFIER, (char *) bData );
 				break;
 
-			case TK_STRING:
-				block->Write( TK_STRING, (char *) bData );
+			case CIcarus::TK_STRING:
+				block->Write( CIcarus::TK_STRING, (char *) bData );
 				break;
 
 			case CIcarus::TK_VECTOR:

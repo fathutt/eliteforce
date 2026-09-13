@@ -8944,10 +8944,10 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	int		i1=0, i2=0;
 
 	//Always demote to int on float to integer comparisons
-	if ( ( ( p1Type == TK_FLOAT ) && ( p2Type == TK_INT ) ) || ( ( p1Type == TK_INT ) && ( p2Type == TK_FLOAT ) ) )
+	if ( ( ( p1Type == CIcarus::TK_FLOAT ) && ( p2Type == CIcarus::TK_INT ) ) || ( ( p1Type == CIcarus::TK_INT ) && ( p2Type == CIcarus::TK_FLOAT ) ) )
 	{
-		p1Type = TK_INT;
-		p2Type = TK_INT;
+		p1Type = CIcarus::TK_INT;
+		p2Type = CIcarus::TK_INT;
 	}
 
 	//Cannot compare two disimilar types
@@ -8960,12 +8960,12 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 	//Format the parameters
 	switch ( p1Type )
 	{
-	case TK_FLOAT:
+	case CIcarus::TK_FLOAT:
 		sscanf( p1, "%f", &f1 );
 		sscanf( p2, "%f", &f2 );
 		break;
 
-	case TK_INT:
+	case CIcarus::TK_INT:
 		sscanf( p1, "%d", &i1 );
 		sscanf( p2, "%d", &i2 );
 		break;
@@ -8975,8 +8975,8 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 		sscanf( p2, "%f %f %f", &v2[0], &v2[1], &v2[2] );
 		break;
 
-	case TK_STRING:
-	case TK_IDENTIFIER:
+	case CIcarus::TK_STRING:
+	case CIcarus::TK_IDENTIFIER:
 		c1 = (char *) p1;
 		c2 = (char *) p2;
 		break;
@@ -9001,11 +9001,11 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 
 		switch ( p1Type )
 		{
-		case TK_FLOAT:
+		case CIcarus::TK_FLOAT:
 			return (int) ( f1 == f2 );
 			break;
 
-		case TK_INT:
+		case CIcarus::TK_INT:
 			return (int) ( i1 == i2 );
 			break;
 
@@ -9013,8 +9013,8 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return (int) VectorCompare( v1, v2 );
 			break;
 
-		case TK_STRING:
-		case TK_IDENTIFIER:
+		case CIcarus::TK_STRING:
+		case CIcarus::TK_IDENTIFIER:
 			return (int) !Q_stricmp( c1, c2 );	//NOTENOTE: The script uses proper string comparison logic (ex. ( a == a ) == true )
 			break;
 
@@ -9033,11 +9033,11 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 
 		switch ( p1Type )
 		{
-		case TK_FLOAT:
+		case CIcarus::TK_FLOAT:
 			return (int) ( f1 > f2 );
 			break;
 
-		case TK_INT:
+		case CIcarus::TK_INT:
 			return (int) ( i1 > i2 );
 			break;
 
@@ -9046,8 +9046,8 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return false;
 			break;
 
-		case TK_STRING:
-		case TK_IDENTIFIER:
+		case CIcarus::TK_STRING:
+		case CIcarus::TK_IDENTIFIER:
 			Q3_DebugPrint( WL_ERROR, "Q3_Evaluate string comparisons of type GREATER THAN cannot be performed!");
 			return false;
 			break;
@@ -9067,11 +9067,11 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 
 		switch ( p1Type )
 		{
-		case TK_FLOAT:
+		case CIcarus::TK_FLOAT:
 			return (int) ( f1 < f2 );
 			break;
 
-		case TK_INT:
+		case CIcarus::TK_INT:
 			return (int) ( i1 < i2 );
 			break;
 
@@ -9080,8 +9080,8 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return false;
 			break;
 
-		case TK_STRING:
-		case TK_IDENTIFIER:
+		case CIcarus::TK_STRING:
+		case CIcarus::TK_IDENTIFIER:
 			Q3_DebugPrint( WL_ERROR, "Q3_Evaluate string comparisons of type LESS THAN cannot be performed!");
 			return false;
 			break;
@@ -9101,11 +9101,11 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 
 		switch ( p1Type )
 		{
-		case TK_FLOAT:
+		case CIcarus::TK_FLOAT:
 			return (int) ( f1 != f2 );
 			break;
 
-		case TK_INT:
+		case CIcarus::TK_INT:
 			return (int) ( i1 != i2 );
 			break;
 
@@ -9113,8 +9113,8 @@ static int Q3_Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, 
 			return (int) !VectorCompare( v1, v2 );
 			break;
 
-		case TK_STRING:
-		case TK_IDENTIFIER:
+		case CIcarus::TK_STRING:
+		case CIcarus::TK_IDENTIFIER:
 			return (int) Q_stricmp( c1, c2 );
 			break;
 
@@ -9552,7 +9552,7 @@ void	COutcastGameInterface::CameraShake( float intensity, int duration )
 // the caller had checked for, so the two spellings say the same thing.
 int		COutcastGameInterface::GetFloat( int gameID, const char *name, float *value )
 {
-	return Q3_GetFloat( gameID, TK_FLOAT, name, value );
+	return Q3_GetFloat( gameID, CIcarus::TK_FLOAT, name, value );
 }
 
 int		COutcastGameInterface::GetVector( int gameID, const char *name, float value[3] )
@@ -9562,7 +9562,7 @@ int		COutcastGameInterface::GetVector( int gameID, const char *name, float value
 
 int		COutcastGameInterface::GetString( int gameID, const char *name, char **value )
 {
-	return Q3_GetString( gameID, TK_STRING, name, value );
+	return Q3_GetString( gameID, CIcarus::TK_STRING, name, value );
 }
 
 int		COutcastGameInterface::Evaluate( int p1Type, const char *p1, int p2Type, const char *p2, int operatorType )
