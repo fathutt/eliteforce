@@ -58,14 +58,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // either tree has ever used it. vec3_t is still not brought across -
 // blockstream.h already defines it.
 
-// THE SAVE-FORMAT VERSION OF THE INTERPRETER, and the two games do not agree:
-// Outcast writes 1.33 and Academy writes 1.40 (a static member of CIcarus
-// there, IcarusImplementation.cpp:91). Both are written into the save and
-// compared on load, so they are per-game values and not a spelling to be
-// unified by accident. Unifying them is allowed - AST-15 keeps no save
-// compatibility - but it is a decision, not a merge, and it is not taken
-// here. Moved out of interpreter.h when that file went as dead code.
-#define ICARUS_VERSION	1.33
+// ICARUS_VERSION lives in games/shared/icarus/IcarusInterface.h now, as one
+// number for both games - FMT-07, decided by the owner. It stood here as a
+// #define after interpreter.h was deleted as dead code.
 
 class CIcarus : public IIcarusInterface
 {

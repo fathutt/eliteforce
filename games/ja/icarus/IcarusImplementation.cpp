@@ -88,7 +88,6 @@ IIcarusInterface::~IIcarusInterface()
 //
 // CIcarus
 
-double CIcarus::ICARUS_VERSION = 1.40;
 
 int CIcarus::s_flavorsAvailable = 0;
 

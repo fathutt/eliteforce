@@ -41,6 +41,31 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 // The basic Icarus Interface ABC.
+// THE SAVE-FORMAT VERSION OF THE INTERPRETER, ONE NUMBER FOR BOTH GAMES.
+//
+// It used to be two: Outcast wrote 1.33 from a #define and Academy wrote 1.40
+// from a static member. The number goes into every save and is compared on
+// load, so the disagreement was a real difference in the format, not a
+// spelling - which is why the ARC-25 merge preserved it and left the question
+// open as FMT-07.
+//
+// Answered by the owner: unify. The value is 2.00 rather than either of the
+// old ones, and that is the part worth arguing:
+//
+//   * AST-15 gives up compatibility with retail saves in both directions, and
+//     says that refusing it means refusing it LOUDLY. Keeping 1.40 would let
+//     the ICARUS chunk of an Academy retail save pass this check quietly and
+//     be read into structures that have moved since.
+//   * The format is no longer either game's. The interpreter is one text now -
+//     six files in games/shared/icarus - so a version that names one of the
+//     two would be a lie about which code wrote the file.
+//
+// A constant rather than a #define: CIcarus::MAX_STRING_SIZE was a #define in
+// one tree and a class member in the other, and the day a shared file wrote
+// CIcarus::MAX_STRING_SIZE the macro turned it into CIcarus::256. A constant
+// can be qualified, scoped and looked at in a debugger; a macro cannot.
+const double ICARUS_VERSION = 2.00;
+
 class IIcarusInterface
 {
 public:

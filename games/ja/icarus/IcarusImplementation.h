@@ -71,7 +71,6 @@ protected:
 	typedef std::map < std::string, unsigned char >	signal_m;
 	signal_m				m_signals;
 
-	static double ICARUS_VERSION;
 
 #ifdef _DEBUG
 
