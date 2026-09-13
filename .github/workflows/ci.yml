@@ -847,6 +847,25 @@ jobs:
           DF3_SMOKE_KEEP_SHOT="$PWD/df3_smoke.tga" \
             bash tools/verify/smoke_headless.sh build
 
+      # THE SAME RUN WITH THE ASSERTS IN IT, which until today nothing did.
+      #
+      # The debug configuration was built and never executed - here and
+      # locally both - so every assert in the engine was compiled by one
+      # configuration and deleted by the other, and run by neither. A green
+      # debug build reads like coverage and is not.
+      #
+      # It is its own build tree because -DNDEBUG is a compile-time decision,
+      # and it borrows the release tree's shaders.pak rather than spending
+      # four hundred glslc runs on an identical artefact.
+      - name: The same frames with the asserts compiled in
+        run: |
+          cmake -B build-assert -G Ninja -DCMAKE_BUILD_TYPE=Debug \
+            -DDF3_BUILD_SHADERS=OFF
+          cmake --build build-assert --parallel
+          mkdir -p build-assert/base
+          cp build/base/shaders.pak build-assert/base/shaders.pak
+          bash tools/verify/smoke_headless.sh build-assert
+
       # The frame the run ended on, so a change of appearance can be looked at
       # rather than argued about.
       - name: Keep the frame

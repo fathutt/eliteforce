@@ -44,6 +44,7 @@ PAIRS = {
     "sanitizers":           "Build with sanitizers",
     "tests":                "shader pak reader",
     "smoke":                "The engine draws on the Vulkan renderer",
+    "smokedebug":           "The same frames with the asserts compiled in",
     "smokewide":            "The same frames, at 32:9",
     "smokeminlight":        "The light a model gets when the map gives it none",
     "smokegridhot":         "The light grid past the overbright break",

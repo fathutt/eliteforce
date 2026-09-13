@@ -231,7 +231,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -1726,6 +1726,48 @@ stage_tests_cxx() {
 # timeout as they stand. No lane needed its timeout raised.
 stage_smoke() {
     bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# THE DEBUG BUILD WAS COMPILED AND NEVER RUN, for as long as there has been a
+# debug stage. stage_debug configures and builds and stops; every smoke stage
+# above and below runs "$BUILD_ROOT/release". So everything that exists ONLY in
+# a debug build - which is to say every assert in the engine - had never once
+# been executed by the bench.
+#
+# It went unnoticed because a green debug build reads like coverage. It is not:
+# NDEBUG deletes the assert, so release proves the code compiles without it and
+# debug proves it compiles with it, and neither runs it.
+#
+# What made this worth a stage rather than a note: 13d1c40 revived the
+# duplicate-key refusal in ratl's set_vs and map_vs, dead for twenty years
+# because nobody instantiated the member that carried it. Its only live
+# consumer is ragl's navigation graph. "Does it fire" is a question about a
+# RUN, and there was nothing to ask.
+#
+# The fixture has no navigation graph, so this lane does not answer that
+# question either - it makes the question askable, and every other assert in
+# the engine gets executed on the way past. The retail map with the graph on it
+# is a separate lane and needs retail on a Linux disk.
+#
+# The debug tree is configured DF3_BUILD_SHADERS=OFF, so it has no shaders.pak
+# of its own. The release one is the same artefact from the same sources
+# through the same glslc - copied, not rebuilt, because building them twice
+# would put four hundred glslc runs into a lane that is about asserts.
+#
+# It BUILDS the debug tree itself rather than assuming one is lying about.
+# "debug" is not in LANE_STAGES - it never was - so a lane that only ran the
+# binary would be running whatever the last person left there, which is the
+# stale-object trap BEN-85 is about, with nobody watching.
+stage_smokedebug() {
+    if [ ! -f "$BUILD_ROOT/release/base/shaders.pak" ]; then
+        echo "  no shaders.pak in the release tree - the release stage builds it"
+        return 1
+    fi
+
+    stage_debug &&
+    mkdir -p "$BUILD_ROOT/debug/base" &&
+    cp "$BUILD_ROOT/release/base/shaders.pak" "$BUILD_ROOT/debug/base/shaders.pak" &&
+    bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/debug"
 }
 
 # The depth pre-pass, checked the only way it can honestly be checked: it is a
