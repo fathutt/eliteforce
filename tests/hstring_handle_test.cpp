@@ -73,7 +73,7 @@ int main( void )
 			printf( "FAIL: \"%s\" was given handle 0, which means 'no string'\n", buf );
 			failures++;
 			found = true;
-			strcpy( slot_zero, buf );
+			Q_strncpyz( slot_zero, buf, (int)sizeof( slot_zero ) );
 			break;
 		}
 
@@ -82,7 +82,7 @@ int main( void )
 		if ( handle == 1 && !found )
 		{
 			found = true;
-			strcpy( slot_zero, buf );
+			Q_strncpyz( slot_zero, buf, (int)sizeof( slot_zero ) );
 		}
 	}
 
