@@ -38,7 +38,7 @@ enum WL_e {
 
 #include "icarus/blockstream.h"
 #include "icarus/sequencer.h"
-#include "taskmanager.h"
+#include "icarus/taskmanager.h"
 #include "IcarusImplementation.h"
 
 extern void *ICARUS_Malloc(int iSize);

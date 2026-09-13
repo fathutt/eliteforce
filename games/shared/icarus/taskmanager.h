@@ -25,7 +25,35 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __TASK_MANAGER__
 #define __TASK_MANAGER__
 
+// NOT #include "sequencer.h", AND THAT IS THE WHOLE POINT.
+//
+// sequencer.h includes this file and Outcast's copy of this file included
+// sequencer.h, so which of the two was entered first decided whether
+// CSequencer had been declared by the time the declarations below needed it.
+// Enter through taskmanager.h and sequencer.h finishes first and all is well;
+// enter through sequencer.h and its include guard is already set when it
+// reaches this file, so CSequencer is a name nobody has said yet. It built
+// only because nothing happened to enter from that side - and the first
+// attempt at sharing BlockStream changed the include order enough to do it.
+//
+// A pointer and a parameter need a name, not a definition. Academy has always
+// done it this way, and this file is now Academy's.
+class CSequencer;
+
 #include "qcommon/q_shared.h"
+
+// A SHARED HEADER NAMES WHAT IT USES. These arrived here through tokenizer.h
+// until that file was deleted as dead (c2843af), and through each game's own
+// include order before that. Neither is a thing a file compiled twice can
+// lean on.
+#include <string>
+#include <map>
+#include <list>
+#include <vector>
+
+// For IGameInterface::GetGame()->Malloc, which is where these classes come
+// from now.
+#include "icarus/IcarusInterface.h"
 
 #define MAX_TASK_NAME	64
 #define TASKFLAG_NORMAL	0x00000000
@@ -112,12 +140,12 @@ public:
 	int	GetGUID( void )				const	{	return m_GUID;		}
 
 	// Overloaded new operator.
-	static void *operator new( size_t size )
+	inline void *operator new( size_t size )
 	{	// Allocate the memory.
 		return IGameInterface::GetGame()->Malloc( size );
 	}
 	// Overloaded delete operator.
-	static void operator delete( void *pRawData )
+	inline void operator delete( void *pRawData )
 	{	// Free the Memory.
 		IGameInterface::GetGame()->Free( pRawData );
 	}
@@ -133,7 +161,7 @@ public:
 };
 
 // CTaskManager
-class CSequencer;
+// (CSequencer is forward-declared at the top of this file, with the reason.)
 
 class CTaskManager
 {

@@ -26,12 +26,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 // this include must remain at the top of every Icarus CPP file
-#include "StdAfx.h"
-#include "IcarusImplementation.h"
+#include "icarus/IcarusImplementation.h"
 
 #include "icarus/blockstream.h"
 #include "icarus/sequence.h"
-#include "taskmanager.h"
+#include "icarus/taskmanager.h"
 #include "icarus/sequencer.h"
 
 #define ICARUS_VALIDATE(a) if ( a == false ) return TASK_FAILED;
@@ -592,7 +591,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 					return false;
 				}
 
-				Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f", temp );
+				Com_sprintf( tempBuffer, "%f", temp );
 				*value = (char *) tempBuffer;
 			}
 
@@ -609,7 +608,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 					return false;
 				}
 
-				Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f %f %f", vval[0], vval[1], vval[2] );
+				Com_sprintf( tempBuffer, "%f %f %f", vval[0], vval[1], vval[2] );
 				*value = (char *) tempBuffer;
 			}
 
@@ -635,7 +634,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 
 		ret = IGameInterface::GetGame()->Random( min, max );
 
-		Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f", ret );
+		Com_sprintf( tempBuffer, "%f", ret );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -655,7 +654,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 			return false;
 		}
 
-		Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f %f %f", vector[0], vector[1], vector[2] );
+		Com_sprintf( tempBuffer, "%f %f %f", vector[0], vector[1], vector[2] );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -668,7 +667,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 	if ( bm->GetID() == CIcarus::TK_INT )
 	{
 		float fval = (float) (*(int *) block->GetMemberData( memberNum++ ));
-		Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f", fval );
+		Com_sprintf( tempBuffer, "%f", fval );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -676,7 +675,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 	else if ( bm->GetID() == CIcarus::TK_FLOAT )
 	{
 		float fval = *(float *) block->GetMemberData( memberNum++ );
-		Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f", fval );
+		Com_sprintf( tempBuffer, "%f", fval );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -693,7 +692,7 @@ int CTaskManager::Get( int entID, CBlock *block, int &memberNum, char **value)
 				return false;
 		}
 
-		Com_sprintf( tempBuffer, sizeof(tempBuffer), "%f %f %f", vval[0], vval[1], vval[2] );
+		Com_sprintf( tempBuffer, "%f %f %f", vval[0], vval[1], vval[2] );
 		*value = (char *) tempBuffer;
 
 		return true;
@@ -1662,7 +1661,7 @@ int CTaskManager::SaveCommand( CBlock *block )
 {
 	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
 
-	unsigned char	flags;
+	unsigned char	flags = 0;
 	int				numMembers, bID, size;
 	CBlockMember	*bm;
 
@@ -1708,8 +1707,8 @@ void CTaskManager::Save()
 	CTaskGroup	*taskGroup;
 	const char	*name;
 	CBlock		*block;
-	unsigned int		timeStamp;
-	bool		completed;
+	uint32_t			timeStamp = 0;
+	bool		completed = false;
 	int			id, numCommands;
 	int			numWritten;
 
@@ -1856,15 +1855,15 @@ Load
 
 void CTaskManager::Load()
 {
-	unsigned char	flags;
+	unsigned char	flags = 0;
 	CTaskGroup		*taskGroup;
 	CBlock			*block;
 	CTask			*task;
-	unsigned int			timeStamp;
-	bool			completed;
+	uint32_t				timeStamp = 0;
+	bool			completed = false;
 	void			*bData;
-	int				id, numTasks, numMembers;
-	int				bID, bSize;
+	int				id = 0, numTasks = 0, numMembers = 0;
+	int				bID = 0, bSize = 0;
 
 	// Data expected/loaded here.
 	//	Taskmanager GUID.
@@ -1993,7 +1992,7 @@ void CTaskManager::Load()
 	}
 
 	//Load the task groups
-	int numTaskGroups;
+	int numTaskGroups = 0;
 
 	//IGameInterface::GetGame()->ReadSaveData( 'TG#G', &numTaskGroups, sizeof( numTaskGroups ) );
 	pIcarus->BufferRead( &numTaskGroups, sizeof( numTaskGroups ) );
@@ -2060,7 +2059,7 @@ void CTaskManager::Load()
 	for ( int i = 0; i < numTaskGroups; i++ )
 	{
 		char	name[1024];
-		int		length;
+		int		length = 0;
 
 		//Get the size of the string
 		pIcarus->BufferRead( &length, sizeof( length ) );

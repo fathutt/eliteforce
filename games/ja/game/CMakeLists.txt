@@ -282,10 +282,8 @@ set(JAGameFiles ${JAGameFiles} ${JAGameCommonSafeFiles})
 
 set(JAGameIcarusFiles
 	"${JADir}/icarus/IcarusImplementation.cpp"
-	"${JADir}/icarus/TaskManager.cpp"
 	"${JADir}/icarus/IcarusImplementation.h"
 	"${JADir}/icarus/StdAfx.h"
-	"${JADir}/icarus/taskmanager.h"
 	)
 source_group("icarus" FILES ${JAGameIcarusFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameIcarusFiles})

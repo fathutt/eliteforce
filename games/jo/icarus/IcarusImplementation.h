@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "icarus/blockstream.h"
 #include "interface.h"
-#include "taskmanager.h"
+#include "icarus/taskmanager.h"
 #include "icarus/sequence.h"
 #include "icarus/sequencer.h"
 #include "icarus/IcarusInterface.h"

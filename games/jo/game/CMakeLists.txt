@@ -243,11 +243,9 @@ source_group("common/safe" FILES ${JOGameCommonSafeFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCommonSafeFiles})
 
 set(JOGameIcarusFiles
-	"${JODir}/icarus/TaskManager.cpp"
 	"${JODir}/icarus/IcarusImplementation.cpp"
 	"${JODir}/icarus/icarus.h"
 	"${JODir}/icarus/interface.h"
-	"${JODir}/icarus/taskmanager.h"
 	"${JODir}/icarus/IcarusImplementation.h"
 	)
 source_group("icarus" FILES ${JOGameIcarusFiles})

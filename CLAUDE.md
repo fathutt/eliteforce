@@ -243,8 +243,27 @@ not exist, which is worse than no report.
 
 ## What must never enter the repository
 
-- **Retail assets, in any form.** They are for local diagnosis only. Looking is
-  allowed; copying into the tree is not.
+- **Game assets, in any form.** Reworded 13 September on the owner's word, and
+  the rewording is the point: there is no line between "ours" and "retail".
+  That distinction was an abstraction this project invented and did not need -
+  it made the answer depend on who authored a file, which is not a question the
+  build, the packager or anybody reading a path can answer.
+
+  There are two kinds of content and the question is which kind a thing is:
+
+  - **ENGINE DATA goes in the repository.** What the engine needs to run at
+    all, authored here, small, and present in every installation: the vector
+    atlas and the MSDF text behind the opening titles (UI-12), shaders, fonts,
+    generated tables. This is why UI-12 was decided the way it was.
+  - **GAME ASSETS NEVER GO IN THE REPOSITORY.** Maps, models, textures, sounds,
+    scripts - whether they shipped with a game twenty years ago or were
+    authored here last week for the patch. They live in `/data/`, which sits
+    inside the checkout and is ignored by git, and they ship as data.
+
+  Looking at game assets is allowed and always was; copying them into the tree
+  is not. `/data/` is what makes that easy rather than awkward: a path in a
+  script, a bench lane or a CMake rule can be written once and mean the same
+  thing on every machine, without anything being committed.
 - **id Tech 5 code, dhewm3, Doom 3 BFG.** GPLv3 against our GPLv2-without-"or
   later". Read for ideas, never copy. Quake3e and SomaZ/OpenJK are GPLv2 and
   safe. Jolt, RmlUi, lunasvg, plutovg are MIT; SDL3 is zlib; all compatible.
