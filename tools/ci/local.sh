@@ -124,6 +124,27 @@ if [ -z "${DF3_LOCAL_SELFCOPY:-}" ]; then
     exit "$_rc"
 fi
 BUILD_ROOT="${DF3_LOCAL_BUILD_ROOT:-/tmp/df3-local}"
+
+# /tmp IS NOT STORAGE ON A SHARED MACHINE, AND THE DEFAULT LANDS THERE.
+#
+# Every run script on the rig sets DF3_LOCAL_BUILD_ROOT, which is why the build
+# tree there survives - convention, not construction. One script written without
+# it puts the whole tree, and the shared dependency clones with it, in a
+# directory whose whole purpose is being cleared. The other project on this
+# machine lost an evening to exactly that on 13 September, and CLAUDE.md has
+# carried the measurement since 3 September: a cold release lane is 1308 s and
+# can fail on the network, against 97 s with a build root that persists.
+#
+# The default is NOT changed here. In the sandbox and on CI, /tmp is private,
+# correct, and what everything expects. What is added is that the one dangerous
+# combination says so: defaulting into /tmp on a machine that has the shared
+# bench directory means this is the shared machine and nobody set the variable.
+if [ -z "${DF3_LOCAL_BUILD_ROOT:-}" ] && [ -d "$( dirname "${DF3_BENCH_LOCK:-/mnt/d/df_remake/temp/bench.lock}" )" ]; then
+    echo "WARNING: building into $BUILD_ROOT on a machine that is shared." >&2
+    echo "  /tmp is cleared when the distro restarts, and it takes the" >&2
+    echo "  dependency clones with it - a cold lane is 1308 s against 97." >&2
+    echo "  Set DF3_LOCAL_BUILD_ROOT=/root/jkx-build before running here." >&2
+fi
 JOBS="${JOBS:-$(nproc)}"
 
 # One place for what CMake fetches, shared by every build tree here.

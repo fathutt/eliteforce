@@ -106,7 +106,14 @@ RENDERER="$BUILD/code/rd-vulkan/rdsp-vulkan_$ARCH.so"
 # the log below.
 [ -f "$RENDERER" ] || RENDERER=""
 
-RUN="$(mktemp -d)"
+# WHERE THE RUN DIRECTORY GOES, and it is a knob now because /tmp is not
+# storage on a shared machine - see tools/ci/bench_lock.sh for what that cost
+# the other project. mktemp still decides the NAME; DF3_SMOKE_RUN_ROOT decides
+# the place, and defaults to where mktemp would have put it anyway, so nothing
+# on CI or in the sandbox changes.
+RUN_ROOT="${DF3_SMOKE_RUN_ROOT:-${TMPDIR:-/tmp}}"
+mkdir -p "$RUN_ROOT" 2>/dev/null || true
+RUN="$(mktemp -d "$RUN_ROOT/df3-run-XXXXXX")"
 
 # WHERE THE ENGINE WRITES, which is no longer <homepath>/base.
 #
