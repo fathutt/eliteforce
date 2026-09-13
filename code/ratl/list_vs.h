@@ -733,26 +733,5 @@ public:
 	list_vs() {}
 };
 
-template<class T, int ARG_CAPACITY>
-class list_os : public list_base<storage::object_semantics_node<T,ARG_CAPACITY,list_node> >
-{
-public:
-	typedef typename storage::object_semantics_node<T,ARG_CAPACITY,list_node> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY		= ARG_CAPACITY;
-	list_os() {}
-};
-
-template<class T, int ARG_CAPACITY, int ARG_MAX_CLASS_SIZE>
-class list_is : public list_base<storage::virtual_semantics_node<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE,list_node> >
-{
-public:
-	typedef typename storage::virtual_semantics_node<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE,list_node> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY		= ARG_CAPACITY;
-	static const int MAX_CLASS_SIZE	= ARG_MAX_CLASS_SIZE;
-	list_is() {}
-};
-
 }
 #endif

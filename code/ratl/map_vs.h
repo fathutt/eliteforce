@@ -1177,27 +1177,6 @@ public:
 	set_vs() {}
 };
 
-template<class T, int ARG_CAPACITY>
-class set_os : public set_base<storage::object_semantics_node<T,ARG_CAPACITY,tree_node>,0 >
-{
-public:
-	typedef typename storage::object_semantics_node<T,ARG_CAPACITY,tree_node> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY = ARG_CAPACITY;
-	set_os() {}
-};
-
-template<class T, int ARG_CAPACITY, int ARG_MAX_CLASS_SIZE>
-class set_is : public set_base<storage::virtual_semantics_node<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE,tree_node>,0 >
-{
-public:
-	typedef typename storage::virtual_semantics_node<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE,tree_node> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY = ARG_CAPACITY;
-	static const int MAX_CLASS_SIZE	= ARG_MAX_CLASS_SIZE;
-	set_is() {}
-};
-
 
 template<class K,class V,int IS_MULTI>
 class map_base : public tree_base<K,IS_MULTI>
@@ -1592,33 +1571,6 @@ public:
 	typedef typename VStorageTraits::TValue TTValue;
 	static const int CAPACITY = ARG_CAPACITY;
 	map_vs() {}
-};
-
-template<class K,class V, int ARG_CAPACITY>
-class map_os : public map_base<
-	storage::value_semantics_node<K,ARG_CAPACITY,tree_node>,
-	storage::object_semantics<V,ARG_CAPACITY>,
-	0 >
-{
-public:
-	typedef typename storage::object_semantics<V,ARG_CAPACITY> VStorageTraits;
-	typedef typename VStorageTraits::TValue TTValue;
-	static const int CAPACITY = ARG_CAPACITY;
-	map_os() {}
-};
-
-template<class K,class V, int ARG_CAPACITY,int ARG_MAX_CLASS_SIZE>
-class map_is : public map_base<
-	storage::value_semantics_node<K,ARG_CAPACITY,tree_node>,
-	storage::virtual_semantics<V,ARG_CAPACITY,ARG_MAX_CLASS_SIZE>,
-	0 >
-{
-public:
-	typedef typename storage::virtual_semantics<V,ARG_CAPACITY,ARG_MAX_CLASS_SIZE> VStorageTraits;
-	typedef typename VStorageTraits::TValue TTValue;
-	static const int CAPACITY = ARG_CAPACITY;
-	static const int MAX_CLASS_SIZE = ARG_MAX_CLASS_SIZE;
-	map_is() {}
 };
 
 }

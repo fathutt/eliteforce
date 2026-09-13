@@ -61,26 +61,5 @@ public:
 	array_vs() {}
 };
 
-template<class T, int ARG_CAPACITY>
-class array_os : public array_base<storage::object_semantics<T,ARG_CAPACITY> >
-{
-public:
-	typedef typename storage::object_semantics<T,ARG_CAPACITY> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY		= ARG_CAPACITY;
-	array_os() {}
-};
-
-template<class T, int ARG_CAPACITY, int ARG_MAX_CLASS_SIZE>
-class array_is : public array_base<storage::virtual_semantics<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE> >
-{
-public:
-	typedef typename storage::virtual_semantics<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY		= ARG_CAPACITY;
-	static const int MAX_CLASS_SIZE	= ARG_MAX_CLASS_SIZE;
-	array_is() {}
-};
-
 }
 #endif

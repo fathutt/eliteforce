@@ -742,26 +742,5 @@ public:
 	vector_vs() {}
 };
 
-template<class T, int ARG_CAPACITY>
-class vector_os : public vector_base<storage::object_semantics<T,ARG_CAPACITY> >
-{
-public:
-	typedef typename storage::object_semantics<T,ARG_CAPACITY> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY		= ARG_CAPACITY;
-	vector_os() {}
-};
-
-template<class T, int ARG_CAPACITY, int ARG_MAX_CLASS_SIZE>
-class vector_is : public vector_base<storage::virtual_semantics<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE> >
-{
-public:
-	typedef typename storage::virtual_semantics<T,ARG_CAPACITY,ARG_MAX_CLASS_SIZE> TStorageTraits;
-	typedef typename TStorageTraits::TValue TTValue;
-	static const int CAPACITY		= ARG_CAPACITY;
-	static const int MAX_CLASS_SIZE	= ARG_MAX_CLASS_SIZE;
-	vector_is() {}
-};
-
 }
 #endif
