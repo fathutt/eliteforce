@@ -29,6 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "IcarusImplementation.h"
 
 #include <assert.h>
+#include <memory>
 #include "qcommon/df3_saved_game_helper.h"
 #include "icarus/IcarusInterface.h"
 
@@ -68,6 +69,10 @@ IIcarusInterface::~IIcarusInterface()
 CIcarus::CIcarus( void )
 {
 	m_GUID = 0;
+
+	m_ulBufferCurPos = 0;
+	m_ulBytesRead = 0;
+	m_byBuffer = NULL;
 
 #ifdef _DEBUG
 
@@ -346,12 +351,7 @@ int CIcarus::SaveSequenceIDTable( void )
 	//Save out the number of sequences to follow
 	int		numSequences = m_sequences.size();
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
-	saved_game.write_chunk<int32_t>(
-		INT_ID('#', 'S', 'E', 'Q'),
-		numSequences);
+	BufferWrite( &numSequences, sizeof( numSequences ) );
 
 	//Sequences are saved first, by ID and information
 	sequence_l::iterator	sqi;
@@ -368,10 +368,7 @@ int CIcarus::SaveSequenceIDTable( void )
 		idTable[itr++] = (*sqi)->GetID();
 	}
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', 'T', 'B'),
-		idTable,
-		numSequences);
+	BufferWrite( idTable, sizeof( int32_t ) * numSequences );
 
 	delete[] idTable;
 
@@ -410,12 +407,7 @@ int CIcarus::SaveSequencers( void )
 	//Save out the number of sequences to follow
 	int		numSequencers = m_sequencers.size();
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
-	saved_game.write_chunk<int32_t>(
-		INT_ID('#', 'S', 'Q', 'R'),
-		numSequencers);
+	BufferWrite( &numSequencers, sizeof( numSequencers ) );
 
 	//The sequencers are then saved
 	sequencer_l::iterator	si;
@@ -437,12 +429,7 @@ int CIcarus::SaveSignals( void )
 {
 	int	numSignals = m_signals.size();
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
-	saved_game.write_chunk<int32_t>(
-		INT_ID('I', 'S', 'I', 'G'),
-		numSignals);
+	BufferWrite( &numSignals, sizeof( numSignals ) );
 
 	signal_m::iterator	si;
 	STL_ITERATE( si, m_signals )
@@ -455,18 +442,128 @@ int CIcarus::SaveSignals( void )
 		int length = strlen( name ) + 1;
 
 		//Save out the string size
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'I', 'G', '#'),
-			length);
+		BufferWrite( &length, sizeof( length ) );
 
 		//Write out the string
-		saved_game.write_chunk(
-			INT_ID('S', 'I', 'G', 'N'),
-			name,
-			length);
+		BufferWrite( (void *) name, length );
 	}
 
 	return true;
+}
+
+/*
+-------------------------
+The buffer the whole of ICARUS is written into and read out of
+
+ONE CHUNK INSTEAD OF FORTY-FIVE, and the reason is not tidiness. Academy
+already worked this way; Outcast wrote a separately identified chunk per
+object, and while those identifiers look like they would help a corrupt save
+name its own fault, nothing ever read them for that - the reader asked for the
+identifier it expected next and got an error if it was absent, which a linear
+buffer reports just as well by running out.
+
+What the identifiers did cost is real: forty-five of them across a hundred and
+two call sites, all of which had to agree between the two games before the four
+files could become one copy. See ARC-24.
+
+THE FLUSH PATH IS THE ONLY SUBTLETY. A buffer that fills mid-write is written
+out as a further ISEQ chunk and reset, and the reader pulls the next ISEQ when
+it runs past the end of the one it has. So the format is "one or more ISEQ
+chunks, read in order", not "exactly one".
+-------------------------
+*/
+
+void CIcarus::DestroyBuffer()
+{
+	if ( m_byBuffer )
+	{
+		IGameInterface::GetGame()->Free( m_byBuffer );
+		m_byBuffer = NULL;
+	}
+}
+
+void CIcarus::CreateBuffer()
+{
+	DestroyBuffer();
+	m_byBuffer = (unsigned char *)IGameInterface::GetGame()->Malloc( MAX_BUFFER_SIZE );
+	m_ulBufferCurPos = 0;
+
+	// AND THE READ CURSOR TOO, which Academy's copy does only in its
+	// constructor. A second load in one session therefore started reading at
+	// wherever the first one stopped. The same line goes into Academy in this
+	// commit, so that the two copies stay identical.
+	m_ulBytesRead = 0;
+}
+
+void CIcarus::BufferWrite( void *pSrcData, unsigned long ulNumBytesToWrite )
+{
+	if ( !pSrcData )
+		return;
+
+	// Make sure we have enough space in the buffer to write to.
+	if ( MAX_BUFFER_SIZE - m_ulBufferCurPos < ulNumBytesToWrite )
+	{	// Write out the buffer with all our collected data so far...
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferWrite: Out of buffer space, Flushing." );
+
+		df3::SavedGameHelper saved_game(
+			IGameInterface::GetGame()->get_saved_game_file());
+
+		saved_game.write_chunk(
+			INT_ID('I', 'S', 'E', 'Q'),
+			m_byBuffer,
+			static_cast<int>(m_ulBufferCurPos));
+
+		m_ulBufferCurPos = 0;	//reset buffer
+	}
+
+	assert( MAX_BUFFER_SIZE - m_ulBufferCurPos >= ulNumBytesToWrite );
+	{
+		memcpy( m_byBuffer + m_ulBufferCurPos, pSrcData, ulNumBytesToWrite );
+		m_ulBufferCurPos += ulNumBytesToWrite;
+	}
+}
+
+void CIcarus::BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead )
+{
+	if ( !pDstBuff )
+		return;
+
+	// If we can read this data...
+	if ( m_ulBytesRead + ulNumBytesToRead > MAX_BUFFER_SIZE )
+	{// We've tried to read past the buffer...
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferRead: Buffer underflow, Looking for new block." );
+		// Read in the next block.
+
+		df3::SavedGameHelper saved_game(
+			IGameInterface::GetGame()->get_saved_game_file());
+
+		saved_game.read_chunk(
+			INT_ID('I', 'S', 'E', 'Q'));
+
+		const unsigned char* sg_buffer_data = static_cast<const unsigned char*>(
+			saved_game.get_buffer_data());
+
+		int sg_buffer_size = saved_game.get_buffer_size();
+
+		if (sg_buffer_size < 0 || static_cast<size_t>(sg_buffer_size) > MAX_BUFFER_SIZE)
+		{
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "invalid ISEQ length: %d bytes\n", sg_buffer_size);
+			return;
+		}
+
+		std::uninitialized_copy_n(
+			sg_buffer_data,
+			sg_buffer_size,
+			m_byBuffer);
+
+		m_ulBytesRead = 0;	//reset buffer
+	}
+
+	assert(m_ulBytesRead + ulNumBytesToRead <= MAX_BUFFER_SIZE);
+	{
+		memcpy( pDstBuff, m_byBuffer + m_ulBytesRead, ulNumBytesToRead );
+		m_ulBytesRead += ulNumBytesToRead;
+	}
 }
 
 /*
@@ -477,11 +574,14 @@ Save
 
 int CIcarus::Save( void )
 {
-	//Save out a ICARUS save block header with the ICARUS version
-	double	version = ICARUS_VERSION;
+	// Allocate the temporary buffer.
+	CreateBuffer();
 
 	df3::SavedGameHelper saved_game(
 		IGameInterface::GetGame()->get_saved_game_file());
+
+	//Save out a ICARUS save block header with the ICARUS version
+	double	version = ICARUS_VERSION;
 
 	saved_game.write_chunk<double>(
 		INT_ID('I', 'C', 'A', 'R'),
@@ -489,19 +589,33 @@ int CIcarus::Save( void )
 
 	//Save out the signals
 	if ( SaveSignals() == false )
+	{
+		DestroyBuffer();
 		return false;
+	}
 
 	//Save out the sequences
 	if ( SaveSequences() == false )
+	{
+		DestroyBuffer();
 		return false;
+	}
 
 	//Save out the sequencers
 	if ( SaveSequencers() == false )
+	{
+		DestroyBuffer();
 		return false;
+	}
 
-	saved_game.write_chunk<double>(
-		INT_ID('I', 'E', 'N', 'D'),
-		version);
+	// Write out the buffer with all our collected data.
+	saved_game.write_chunk(
+		INT_ID('I', 'S', 'E', 'Q'),
+		m_byBuffer,
+		static_cast<int>(m_ulBufferCurPos));
+
+	// De-allocate the temporary buffer.
+	DestroyBuffer();
 
 	return true;
 }
@@ -516,12 +630,7 @@ int CIcarus::LoadSignals( void )
 {
 	int numSignals = 0;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
-	saved_game.read_chunk<int32_t>(
-		INT_ID('I', 'S', 'I', 'G'),
-		numSignals);
+	BufferRead( &numSignals, sizeof( numSignals ) );
 
 	for ( int i = 0; i < numSignals; i++ )
 	{
@@ -529,17 +638,12 @@ int CIcarus::LoadSignals( void )
 		int		length = 0;
 
 		//Get the size of the string
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'I', 'G', '#'),
-			length);
+		BufferRead( &length, sizeof( length ) );
 
 		assert( length < (int)sizeof( buffer ) );
 
 		//Get the string
-		saved_game.read_chunk(
-			INT_ID('S', 'I', 'G', 'N'),
-			buffer,
-			length);
+		BufferRead( (void *) buffer, length );
 
 		//Turn it on and add it to the system
 		Signal( (const char *) &buffer );
@@ -579,13 +683,8 @@ int CIcarus::LoadSequences( void )
 	CSequence	*sequence;
 	int			numSequences = 0;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Get the number of sequences to read in
-	saved_game.read_chunk<int32_t>(
-		INT_ID('#', 'S', 'E', 'Q'),
-		numSequences);
+	BufferRead( &numSequences, sizeof( numSequences ) );
 
 	int	*idTable = new int[ numSequences ];
 
@@ -593,10 +692,7 @@ int CIcarus::LoadSequences( void )
 		return false;
 
 	//Load the sequencer ID table
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', 'T', 'B'),
-		idTable,
-		numSequences);
+	BufferRead( idTable, sizeof( int32_t ) * numSequences );
 
 	//First pass, allocate all container sequences and give them their proper IDs
 	if ( AllocateSequences( numSequences, idTable ) == false )
@@ -631,13 +727,8 @@ int CIcarus::LoadSequencers( void )
 	CSequencer	*sequencer;
 	int			numSequencers = 0;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Get the number of sequencers to load
-	saved_game.read_chunk<int32_t>(
-		INT_ID('#', 'S', 'Q', 'R'),
-		numSequencers);
+	BufferRead( &numSequencers, sizeof( numSequencers ) );
 
 	//Load all sequencers
 	for ( int i = 0; i < numSequencers; i++ )
@@ -661,14 +752,16 @@ Load
 
 int CIcarus::Load( void )
 {
+	CreateBuffer();
+
+	df3::SavedGameHelper saved_game(
+		IGameInterface::GetGame()->get_saved_game_file());
+
 	//Clear out any old information
 	Free();
 
 	//Check to make sure we're at the ICARUS save block
 	double	version = 0.0;
-
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
 
 	saved_game.read_chunk<double>(
 		INT_ID('I', 'C', 'A', 'R'),
@@ -677,13 +770,36 @@ int CIcarus::Load( void )
 	//Versions must match!
 	if ( version != ICARUS_VERSION )
 	{
+		DestroyBuffer();
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "save game data contains outdated ICARUS version information!\n");
 		return false;
 	}
 
+	// Read into the buffer all our data.
+	saved_game.read_chunk(
+		INT_ID('I','S','E','Q'));
+
+	const unsigned char* sg_buffer_data = static_cast<const unsigned char*>(
+		saved_game.get_buffer_data());
+
+	int sg_buffer_size = saved_game.get_buffer_size();
+
+	if (sg_buffer_size < 0 || static_cast<size_t>(sg_buffer_size) > MAX_BUFFER_SIZE)
+	{
+		DestroyBuffer();
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "invalid ISEQ length: %d bytes\n", sg_buffer_size);
+		return false;
+	}
+
+	std::uninitialized_copy_n(
+		sg_buffer_data,
+		sg_buffer_size,
+		m_byBuffer);
+
 	//Load all signals
 	if ( LoadSignals() == false )
 	{
+		DestroyBuffer();
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "failed to load signals from save game!\n");
 		return false;
 	}
@@ -691,6 +807,7 @@ int CIcarus::Load( void )
 	//Load in all sequences
 	if ( LoadSequences() == false )
 	{
+		DestroyBuffer();
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "failed to load sequences from save game!\n");
 		return false;
 	}
@@ -698,13 +815,13 @@ int CIcarus::Load( void )
 	//Load in all sequencers
 	if ( LoadSequencers() == false )
 	{
+		DestroyBuffer();
 		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "failed to load sequencers from save game!\n");
 		return false;
 	}
 
-	saved_game.read_chunk<double>(
-		INT_ID('I', 'E', 'N', 'D'),
-		version);
+	// De-allocate the temporary buffer.
+	DestroyBuffer();
 
 	return true;
 }

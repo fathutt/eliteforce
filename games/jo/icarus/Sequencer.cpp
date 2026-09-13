@@ -2338,6 +2338,8 @@ Save
 
 int	CSequencer::Save( void )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	sequence_l::iterator		si;
 	taskSequence_m::iterator	ti;
 	int							numSequences = 0, id, numTasks;
@@ -2345,27 +2347,18 @@ int	CSequencer::Save( void )
 	//Get the number of sequences to save out
 	numSequences = m_sequences.size();
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Save out the owner sequence
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', 'R', 'E'),
-		m_ownerID);
+	pIcarus->BufferWrite( &m_ownerID, sizeof( m_ownerID ) );
 
 	//Write out the number of sequences we need to read
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', 'R', '#'),
-		numSequences);
+	pIcarus->BufferWrite( &numSequences, sizeof( numSequences ) );
 
 	//Second pass, save out all sequences, in order
 	STL_ITERATE( si, m_sequences )
 	{
 		id = (*si)->GetID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'Q', 'R', 'I'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 	}
 
 	//Save out the taskManager
@@ -2374,44 +2367,32 @@ int	CSequencer::Save( void )
 	//Save out the task sequences mapping the name to the GUIDs
 	numTasks = m_taskSequences.size();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', 'T', '#'),
-		numTasks);
+	pIcarus->BufferWrite( &numTasks, sizeof( numTasks ) );
 
 	STL_ITERATE( ti, m_taskSequences )
 	{
 		//Save the task group's ID
 		id = ((*ti).first)->GetGUID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'T', 'I', 'D'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 
 		//Save the sequence's ID
 		id = ((*ti).second)->GetID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'S', 'I', 'D'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 	}
 
 	int	curGroupID = ( m_curGroup == NULL ) ? -1 : m_curGroup->GetGUID();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', 'C', 'T'),
-		curGroupID);
+	pIcarus->BufferWrite( &curGroupID, sizeof( curGroupID ) );
 
 	//Output the number of commands
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', '#', 'C'),
-		m_numCommands);	//FIXME: This can be reconstructed
+	pIcarus->BufferWrite( &m_numCommands, sizeof( m_numCommands ) );	//FIXME: This can be reconstructed
 
 	//Output the ID of the current sequence
 	id = ( m_curSequence != NULL ) ? m_curSequence->GetID() : -1;
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'Q', 'C', 'S'),
-		id);
+	pIcarus->BufferWrite( &id, sizeof( id ) );
 
 	return true;
 }
@@ -2424,15 +2405,12 @@ Load
 
 int	CSequencer::Load( void )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	int i;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Get the owner of this sequencer
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', 'R', 'E'),
-		m_ownerID);
+	pIcarus->BufferRead( &m_ownerID, sizeof( m_ownerID ) );
 
 	//Link the entity back to the sequencer
 	// THE NUMBER GOES BACK INTO THE ENTITY, and it is a FRESH one: this
@@ -2446,16 +2424,12 @@ int	CSequencer::Load( void )
 	int			numSequences = 0, seqID = 0, taskID = 0, numTasks = 0;
 
 	//Get the number of sequences to read
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', 'R', '#'),
-		numSequences);
+	pIcarus->BufferRead( &numSequences, sizeof( numSequences ) );
 
 	//Read in all the sequences
 	for ( i = 0; i < numSequences; i++ )
 	{
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'Q', 'R', 'I'),
-			seqID);
+		pIcarus->BufferRead( &seqID, sizeof( seqID ) );
 
 		seq = m_owner->GetSequence( seqID );
 
@@ -2472,22 +2446,16 @@ int	CSequencer::Load( void )
 	m_taskManager->Load();
 
 	//Get the number of tasks in the map
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', 'T', '#'),
-		numTasks);
+	pIcarus->BufferRead( &numTasks, sizeof( numTasks ) );
 
 	//Read in, and reassociate the tasks to the sequences
 	for ( i = 0; i < numTasks; i++ )
 	{
 		//Read in the task's ID
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'T', 'I', 'D'),
-			taskID);
+		pIcarus->BufferRead( &taskID, sizeof( taskID ) );
 
 		//Read in the sequence's ID
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'S', 'I', 'D'),
-			seqID);
+		pIcarus->BufferRead( &seqID, sizeof( seqID ) );
 
 		taskGroup = m_taskManager->GetTaskGroup( taskID );
 
@@ -2504,21 +2472,15 @@ int	CSequencer::Load( void )
 	int	curGroupID = 0;
 
 	//Get the current task group
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', 'C', 'T'),
-		curGroupID);
+	pIcarus->BufferRead( &curGroupID, sizeof( curGroupID ) );
 
 	m_curGroup = ( curGroupID == -1 ) ? NULL : m_taskManager->GetTaskGroup( curGroupID );
 
 	//Get the number of commands
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', '#', 'C'),
-		m_numCommands);
+	pIcarus->BufferRead( &m_numCommands, sizeof( m_numCommands ) );
 
 	//Get the current sequence
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'Q', 'C', 'S'),
-		seqID);
+	pIcarus->BufferRead( &seqID, sizeof( seqID ) );
 
 	m_curSequence = ( seqID != -1 ) ? m_owner->GetSequence( seqID ) : NULL;
 

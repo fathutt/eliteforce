@@ -1657,33 +1657,26 @@ SaveCommand
 
 int CTaskManager::SaveCommand( CBlock *block )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	unsigned char	flags;
 	int				numMembers, bID, size;
 	CBlockMember	*bm;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Save out the block ID
 	bID = block->GetBlockID();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('B', 'L', 'I', 'D'),
-		bID);
+	pIcarus->BufferWrite( &bID, sizeof( bID ) );
 
 	//Save out the block's flags
 	flags = block->GetFlags();
 
-	saved_game.write_chunk<uint8_t>(
-		INT_ID('B', 'F', 'L', 'G'),
-		flags);
+	pIcarus->BufferWrite( &flags, sizeof( flags ) );
 
 	//Save out the number of members to read
 	numMembers = block->GetNumMembers();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('B', 'N', 'U', 'M'),
-		numMembers);
+	pIcarus->BufferWrite( &numMembers, sizeof( numMembers ) );
 
 	for ( int i = 0; i < numMembers; i++ )
 	{
@@ -1692,24 +1685,17 @@ int CTaskManager::SaveCommand( CBlock *block )
 		//Save the block id
 		bID = bm->GetID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('B', 'M', 'I', 'D'),
-			bID);
+		pIcarus->BufferWrite( &bID, sizeof( bID ) );
 
 		//Save out the data size
 		size = bm->GetSize();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('B', 'S', 'I', 'Z'),
-			size);
+		pIcarus->BufferWrite( &size, sizeof( size ) );
 
 		//Save out the raw data
 		const uint8_t* raw_data = static_cast<const uint8_t*>(bm->GetData());
 
-		saved_game.write_chunk(
-			INT_ID('B', 'M', 'E', 'M'),
-			raw_data,
-			size);
+		pIcarus->BufferWrite( (void *) raw_data, size );
 	}
 
 	return true;
@@ -1723,6 +1709,8 @@ Save
 
 void CTaskManager::Save( void )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	CTaskGroup	*taskGroup;
 	const char	*name;
 	CBlock		*block;
@@ -1731,20 +1719,13 @@ void CTaskManager::Save( void )
 	int			id, numCommands;
 	int			numWritten;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Save the taskmanager's GUID
-	saved_game.write_chunk<int32_t>(
-		INT_ID('T', 'M', 'I', 'D'),
-		m_GUID); //FIXME: This can be reconstructed
+	pIcarus->BufferWrite( &m_GUID, sizeof( m_GUID ) ); //FIXME: This can be reconstructed
 
 	//Save out the number of tasks that will follow
 	int iNumTasks = m_tasks.size();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('T', 'S', 'K', '#'),
-		iNumTasks);
+	pIcarus->BufferWrite( &iNumTasks, sizeof( iNumTasks ) );
 
 	//Save out all the tasks
 	tasks_l::iterator	ti;
@@ -1754,16 +1735,12 @@ void CTaskManager::Save( void )
 		//Save the GUID
 		id = (*ti)->GetGUID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'K', 'I', 'D'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 
 		//Save the timeStamp (FIXME: Although, this is going to be worthless if time is not consistent...)
 		timeStamp = (*ti)->GetTimeStamp();
 
-		saved_game.write_chunk<uint32_t>(
-			INT_ID('T', 'K', 'T', 'S'),
-			timeStamp);
+		pIcarus->BufferWrite( &timeStamp, sizeof( timeStamp ) );
 
 		//Save out the block
 		block = (*ti)->GetBlock();
@@ -1773,9 +1750,7 @@ void CTaskManager::Save( void )
 	//Save out the number of task groups
 	int numTaskGroups = m_taskGroups.size();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('T', 'G', '#', 'G'),
-		numTaskGroups);
+	pIcarus->BufferWrite( &numTaskGroups, sizeof( numTaskGroups ) );
 
 	//Save out the IDs of all the task groups
 	numWritten = 0;
@@ -1784,9 +1759,7 @@ void CTaskManager::Save( void )
 	{
 		id = (*tgi)->GetGUID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'K', 'G', '#'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 
 		numWritten++;
 	}
@@ -1799,16 +1772,12 @@ void CTaskManager::Save( void )
 		//Save out the parent
 		id = ( (*tgi)->GetParent() == NULL ) ? -1 : ((*tgi)->GetParent())->GetGUID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'K', 'G', 'P'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 
 		//Save out the number of commands
 		numCommands = (*tgi)->m_completedTasks.size();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'G', 'N', 'C'),
-			numCommands);
+		pIcarus->BufferWrite( &numCommands, sizeof( numCommands ) );
 
 		//Save out the command map
 		CTaskGroup::taskCallback_m::iterator	tci;
@@ -1818,24 +1787,18 @@ void CTaskManager::Save( void )
 			//Write out the ID
 			id = (*tci).first;
 
-			saved_game.write_chunk<int32_t>(
-				INT_ID('G', 'M', 'I', 'D'),
-				id);
+			pIcarus->BufferWrite( &id, sizeof( id ) );
 
 			//Write out the state of completion
 			completed = (*tci).second;
 
-			saved_game.write_chunk<uint8_t>(
-				INT_ID('G', 'M', 'D', 'N'),
-				completed);
+			pIcarus->BufferWrite( &completed, sizeof( completed ) );
 		}
 
 		//Save out the number of completed commands
 		id = (*tgi)->m_numCompleted;
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'G', 'D', 'N'),
-			id); //FIXME: This can be reconstructed
+		pIcarus->BufferWrite( &id, sizeof( id ) ); //FIXME: This can be reconstructed
 
 		numWritten++;
 	}
@@ -1847,9 +1810,7 @@ void CTaskManager::Save( void )
 		//Save out the currently active group
 		int	curGroupID = ( m_curGroup == NULL ) ? -1 : m_curGroup->GetGUID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'G', 'C', 'G'),
-			curGroupID);
+		pIcarus->BufferWrite( &curGroupID, sizeof( curGroupID ) );
 	}
 
 	//Save out the task group name maps
@@ -1865,24 +1826,17 @@ void CTaskManager::Save( void )
 		int length = strlen( name ) + 1;
 
 		//Save out the string size
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'G', 'N', 'L'),
-			length);
+		pIcarus->BufferWrite( &length, sizeof( length ) );
 
 		//Write out the string
-		saved_game.write_chunk(
-			INT_ID('T', 'G', 'N', 'S'),
-			name,
-			length);
+		pIcarus->BufferWrite( (void *) name, length );
 
 		taskGroup = (*tmi).second;
 
 		id = taskGroup->GetGUID();
 
 		//Write out the ID
-		saved_game.write_chunk<int32_t>(
-			INT_ID('T', 'G', 'N', 'I'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 
 		numWritten++;
 	}
@@ -1897,6 +1851,8 @@ Load
 
 void CTaskManager::Load( void )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	unsigned char	flags = 0;
 	CTaskGroup		*taskGroup;
 	CBlock			*block;
@@ -1908,18 +1864,11 @@ void CTaskManager::Load( void )
 	int				bID = 0, bSize = 0;
 	int				i;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Get the GUID
-	saved_game.read_chunk<int32_t>(
-		INT_ID('T', 'M', 'I', 'D'),
-		m_GUID);
+	pIcarus->BufferRead( &m_GUID, sizeof( m_GUID ) );
 
 	//Get the number of tasks to follow
-	saved_game.read_chunk<int32_t>(
-		INT_ID('T', 'S', 'K', '#'),
-		numTasks);
+	pIcarus->BufferRead( &numTasks, sizeof( numTasks ) );
 
 	//Reload all the tasks
 	for ( i = 0; i < numTasks; i++ )
@@ -1929,16 +1878,12 @@ void CTaskManager::Load( void )
 		assert( task );
 
 		//Get the GUID
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'K', 'I', 'D'),
-			id);
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		task->SetGUID( id );
 
 		//Get the time stamp
-		saved_game.read_chunk<uint32_t>(
-			INT_ID('T', 'K', 'T', 'S'),
-			timeStamp);
+		pIcarus->BufferRead( &timeStamp, sizeof( timeStamp ) );
 
 		task->SetTimeStamp( timeStamp );
 
@@ -1947,37 +1892,27 @@ void CTaskManager::Load( void )
 		//
 
 		//Get the block ID and create a new container
-		saved_game.read_chunk<int32_t>(
-			INT_ID('B', 'L', 'I', 'D'),
-			id);
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		block = new CBlock;
 
 		block->Create( id );
 
 		//Read the block's flags
-		saved_game.read_chunk<uint8_t>(
-			INT_ID('B', 'F', 'L', 'G'),
-			flags);
+		pIcarus->BufferRead( &flags, sizeof( flags ) );
 
 		block->SetFlags( flags );
 
 		//Get the number of block members
-		saved_game.read_chunk<int32_t>(
-			INT_ID('B', 'N', 'U', 'M'),
-			numMembers);
+		pIcarus->BufferRead( &numMembers, sizeof( numMembers ) );
 
 		for ( int j = 0; j < numMembers; j++ )
 		{
 			//Get the member ID
-			saved_game.read_chunk<int32_t>(
-				INT_ID('B', 'M', 'I', 'D'),
-				bID);
+			pIcarus->BufferRead( &bID, sizeof( bID ) );
 
 			//Get the member size
-			saved_game.read_chunk<int32_t>(
-				INT_ID('B', 'S', 'I', 'Z'),
-				bSize);
+			pIcarus->BufferRead( &bSize, sizeof( bSize ) );
 
 			//Get the member's data
 			if ( ( bData = ICARUS_Malloc( bSize ) ) == NULL )
@@ -1987,10 +1922,7 @@ void CTaskManager::Load( void )
 			}
 
 			//Get the actual raw data
-			saved_game.read_chunk(
-				INT_ID('B', 'M', 'E', 'M'),
-				static_cast<uint8_t*>(bData),
-				bSize);
+			pIcarus->BufferRead( (void *) static_cast<uint8_t*>(bData), bSize );
 
 			//Write out the correct type
 			switch ( bID )
@@ -2041,9 +1973,7 @@ void CTaskManager::Load( void )
 	//Load the task groups
 	int numTaskGroups = 0;
 
-	saved_game.read_chunk<int32_t>(
-		INT_ID('T', 'G', '#', 'G'),
-		numTaskGroups);
+	pIcarus->BufferRead( &numTaskGroups, sizeof( numTaskGroups ) );
 
 	if ( numTaskGroups == 0 )
 		return;
@@ -2058,9 +1988,7 @@ void CTaskManager::Load( void )
 		assert( taskGroup );
 
 		//Get this task group's ID
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'K', 'G', '#'),
-			taskIDs[i]);
+		pIcarus->BufferRead( &taskIDs[i], sizeof( taskIDs[i] ) );
 
 		taskGroup->m_GUID = taskIDs[i];
 
@@ -2076,47 +2004,35 @@ void CTaskManager::Load( void )
 		assert( taskGroup );
 
 		//Load the parent ID
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'K', 'G', 'P'),
-			id);
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		if ( id != -1 )
 			taskGroup->m_parent = ( GetTaskGroup( id ) != NULL ) ? GetTaskGroup( id ) : NULL;
 
 		//Get the number of commands in this group
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'G', 'N', 'C'),
-			numMembers);
+		pIcarus->BufferRead( &numMembers, sizeof( numMembers ) );
 
 		//Get each command and its completion state
 		for ( int j = 0; j < numMembers; j++ )
 		{
 			//Get the ID
-			saved_game.read_chunk<int32_t>(
-				INT_ID('G', 'M', 'I', 'D'),
-				id);
+			pIcarus->BufferRead( &id, sizeof( id ) );
 
 			//Write out the state of completion
-			saved_game.read_chunk<uint8_t>(
-				INT_ID('G', 'M', 'D', 'N'),
-				completed);
+			pIcarus->BufferRead( &completed, sizeof( completed ) );
 
 			//Save it out
 			taskGroup->m_completedTasks[ id ] = completed;
 		}
 
 		//Get the number of completed tasks
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'G', 'D', 'N'),
-			taskGroup->m_numCompleted);
+		pIcarus->BufferRead( &taskGroup->m_numCompleted, sizeof( taskGroup->m_numCompleted ) );
 	}
 
 	//Reload the currently active group
 	int curGroupID;
 
-	saved_game.read_chunk<int32_t>(
-		INT_ID('T', 'G', 'C', 'G'),
-		curGroupID);
+	pIcarus->BufferRead( &curGroupID, sizeof( curGroupID ) );
 
 	//Reload the map entries
 	for ( i = 0; i < numTaskGroups; i++ )
@@ -2125,20 +2041,13 @@ void CTaskManager::Load( void )
 		int		length = 0;
 
 		//Get the size of the string
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'G', 'N', 'L'),
-			length);
+		pIcarus->BufferRead( &length, sizeof( length ) );
 
 		//Get the string
-		saved_game.read_chunk(
-			INT_ID('T', 'G', 'N', 'S'),
-			name,
-			length);
+		pIcarus->BufferRead( (void *) name, length );
 
 		//Get the id
-		saved_game.read_chunk<int32_t>(
-			INT_ID('T', 'G', 'N', 'I'),
-			id);
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		taskGroup = GetTaskGroup( id );
 		assert( taskGroup );

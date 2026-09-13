@@ -133,6 +133,23 @@ protected:
 
 #endif
 
+public:
+
+	// Used by the new Icarus Save code.
+	// PUBLIC because the buffer is written from CSequence, CSequencer and
+	// CTaskManager as well, the same way Academy does it.
+	enum { MAX_BUFFER_SIZE = 100000 };
+	unsigned long m_ulBufferCurPos;
+	unsigned long m_ulBytesRead;
+	unsigned char *m_byBuffer;
+	// Destroy the File Buffer.
+	void DestroyBuffer();
+	// Create the File Buffer.
+	void CreateBuffer();
+	// Write to a buffer.
+	void BufferWrite( void *pSrcData, unsigned long ulNumBytesToWrite );
+	// Read from a buffer.
+	void BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead );
 };
 
 #endif	//ICARUSIMPLEMENTATION_DEFINED

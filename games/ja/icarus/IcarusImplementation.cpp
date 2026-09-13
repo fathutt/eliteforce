@@ -798,6 +798,11 @@ void CIcarus::CreateBuffer()
 	DestroyBuffer();
 	m_byBuffer = (unsigned char *)IGameInterface::GetGame()->Malloc( MAX_BUFFER_SIZE );
 	m_ulBufferCurPos = 0;
+
+	// AND THE READ CURSOR TOO, which was only ever zeroed in the constructor.
+	// A second load in one session therefore started reading at wherever the
+	// first one stopped.
+	m_ulBytesRead = 0;
 }
 
 // Write to a buffer.

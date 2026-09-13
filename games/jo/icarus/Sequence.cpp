@@ -338,33 +338,26 @@ SaveCommand
 
 int CSequence::SaveCommand( CBlock *block )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	unsigned char	flags;
 	int				numMembers, bID, size;
 	CBlockMember	*bm;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Save out the block ID
 	bID = block->GetBlockID();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('B', 'L', 'I', 'D'),
-		bID);
+	pIcarus->BufferWrite( &bID, sizeof( bID ) );
 
 	//Save out the block's flags
 	flags = block->GetFlags();
 
-	saved_game.write_chunk<uint8_t>(
-		INT_ID('B', 'F', 'L', 'G'),
-		flags);
+	pIcarus->BufferWrite( &flags, sizeof( flags ) );
 
 	//Save out the number of members to read
 	numMembers = block->GetNumMembers();
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('B', 'N', 'U', 'M'),
-		numMembers);
+	pIcarus->BufferWrite( &numMembers, sizeof( numMembers ) );
 
 	for ( int i = 0; i < numMembers; i++ )
 	{
@@ -373,24 +366,17 @@ int CSequence::SaveCommand( CBlock *block )
 		//Save the block id
 		bID = bm->GetID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('B', 'M', 'I', 'D'),
-			bID);
+		pIcarus->BufferWrite( &bID, sizeof( bID ) );
 
 		//Save out the data size
 		size = bm->GetSize();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('B', 'S', 'I', 'Z'),
-			size);
+		pIcarus->BufferWrite( &size, sizeof( size ) );
 
 		//Save out the raw data
         const uint8_t* raw_data = static_cast<const uint8_t*>(bm->GetData());
 
-		saved_game.write_chunk(
-			INT_ID('B', 'M', 'E', 'M'),
-			raw_data,
-			size);
+		pIcarus->BufferWrite( (void *) raw_data, size );
 	}
 
 	return true;
@@ -404,57 +390,42 @@ Save
 
 int CSequence::Save( void )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	sequence_l::iterator	ci;
 	block_l::iterator		bi;
 	int						id;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Save the parent (by GUID)
 	id = ( m_parent != NULL ) ? m_parent->GetID() : -1;
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'P', 'I', 'D'),
-		id);
+	pIcarus->BufferWrite( &id, sizeof( id ) );
 
 	//Save the return (by GUID)
 	id = ( m_return != NULL ) ? m_return->GetID() : -1;
 
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'R', 'I', 'D'),
-		id);
+	pIcarus->BufferWrite( &id, sizeof( id ) );
 
 	//Save the number of children
 	int iNumChildren = m_children.size();
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'N', 'C', 'H'),
-		iNumChildren);
+	pIcarus->BufferWrite( &iNumChildren, sizeof( iNumChildren ) );
 
 	//Save out the children (only by GUID)
 	STL_ITERATE( ci, m_children )
 	{
 		id = (*ci)->GetID();
 
-		saved_game.write_chunk<int32_t>(
-			INT_ID('S', 'C', 'H', 'D'),
-			id);
+		pIcarus->BufferWrite( &id, sizeof( id ) );
 	}
 
 	//Save flags
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'F', 'L', 'G'),
-		m_flags);
+	pIcarus->BufferWrite( &m_flags, sizeof( m_flags ) );
 
 	//Save iterations
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'I', 'T', 'R'),
-		m_iterations);
+	pIcarus->BufferWrite( &m_iterations, sizeof( m_iterations ) );
 
 	//Save the number of commands
-	saved_game.write_chunk<int32_t>(
-		INT_ID('S', 'N', 'M', 'C'),
-		m_numCommands);
+	pIcarus->BufferWrite( &m_numCommands, sizeof( m_numCommands ) );
 
 	//Save the commands
 	STL_ITERATE( bi, m_commands )
@@ -473,6 +444,8 @@ Load
 
 int CSequence::Load( void )
 {
+	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
+
 	unsigned char	flags = 0;
 	CSequence		*sequence;
 	CBlock			*block;
@@ -482,36 +455,25 @@ int CSequence::Load( void )
 	int				bID, bSize;
 	void			*bData;
 
-	df3::SavedGameHelper saved_game(
-		IGameInterface::GetGame()->get_saved_game_file());
-
 	//Get the parent sequence
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'P', 'I', 'D'),
-		id);
+	pIcarus->BufferRead( &id, sizeof( id ) );
 
 	m_parent = ( id != -1 ) ? m_owner->GetSequence( id ) : NULL;
 
 	//Get the return sequence
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'R', 'I', 'D'),
-		id);
+	pIcarus->BufferRead( &id, sizeof( id ) );
 
 	m_return = ( id != -1 ) ? m_owner->GetSequence( id ) : NULL;
 
 	//Get the number of children
 	int iNumChildren = 0;
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'N', 'C', 'H'),
-		iNumChildren);
+	pIcarus->BufferRead( &iNumChildren, sizeof( iNumChildren ) );
 
 	//Reload all children
 	for ( i = 0; i < iNumChildren; i++ )
 	{
 		//Get the child sequence ID
-		saved_game.read_chunk<int32_t>(
-			INT_ID('S', 'C', 'H', 'D'),
-			id);
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		//Get the desired sequence
 		if ( ( sequence = m_owner->GetSequence( id ) ) == NULL )
@@ -523,73 +485,54 @@ int CSequence::Load( void )
 
 
 	//Get the sequence flags
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'F', 'L', 'G'),
-		m_flags);
+	pIcarus->BufferRead( &m_flags, sizeof( m_flags ) );
 
 	//Get the number of iterations
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'I', 'T', 'R'),
-		m_iterations);
+	pIcarus->BufferRead( &m_iterations, sizeof( m_iterations ) );
 
 	int	numCommands = 0;
 
 	//Get the number of commands
-	saved_game.read_chunk<int32_t>(
-		INT_ID('S', 'N', 'M', 'C'),
-		numCommands);
+	pIcarus->BufferRead( &numCommands, sizeof( numCommands ) );
 
 	//Get all the commands
 	for ( i = 0; i < numCommands; i++ )
 	{
 		//Get the block ID and create a new container
-		saved_game.read_chunk<int32_t>(
-			INT_ID('B', 'L', 'I', 'D'),
-			id);
+		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		block = new CBlock;
 
 		block->Create( id );
 
 		//Read the block's flags
-		saved_game.read_chunk<uint8_t>(
-			INT_ID('B', 'F', 'L', 'G'),
-			flags);
+		pIcarus->BufferRead( &flags, sizeof( flags ) );
 
 		block->SetFlags( flags );
 
 		numMembers = 0;
 
 		//Get the number of block members
-		saved_game.read_chunk<int32_t>(
-			INT_ID('B', 'N', 'U', 'M'),
-			numMembers);
+		pIcarus->BufferRead( &numMembers, sizeof( numMembers ) );
 
 		for ( int j = 0; j < numMembers; j++ )
 		{
 			bID = 0;
 
 			//Get the member ID
-			saved_game.read_chunk<int32_t>(
-				INT_ID('B', 'M', 'I', 'D'),
-				bID);
+			pIcarus->BufferRead( &bID, sizeof( bID ) );
 
 			bSize = 0;
 
 			//Get the member size
-			saved_game.read_chunk<int32_t>(
-				INT_ID('B', 'S', 'I', 'Z'),
-				bSize);
+			pIcarus->BufferRead( &bSize, sizeof( bSize ) );
 
 			//Get the member's data
 			if ( ( bData = ICARUS_Malloc( bSize ) ) == NULL )
 				return false;
 
 			//Get the actual raw data
-			saved_game.read_chunk(
-				INT_ID('B', 'M', 'E', 'M'),
-				static_cast<uint8_t*>(bData),
-				bSize);
+			pIcarus->BufferRead( (void *) static_cast<uint8_t*>(bData), bSize );
 
 			//Write out the correct type
 			switch ( bID )
