@@ -656,8 +656,8 @@ void		Info_Print( const char *s );
 
 void		Com_BeginRedirect (char *buffer, int buffersize, void (*flush)(char *));
 void		Com_EndRedirect( void );
-void 		QDECL Com_Printf( const char *fmt, ... );
-void 		QDECL Com_DPrintf( const char *fmt, ... );
+void 		QDECL Com_Printf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
+void 		QDECL Com_DPrintf( const char *fmt, ... ) Q_PRINTF_FORMAT( 1, 2 );
 
 // DEFINED IN code/rd-vulkan/tr_subs.cpp AND DECLARED NOWHERE UNTIL NOW.
 //
@@ -675,7 +675,7 @@ void 		QDECL Com_DPrintf( const char *fmt, ... );
 // tr_ghoul2.cpp includes this header directly. A declaration whose removal
 // changes nothing is the same shape as the block it was added for.
 void 		QDECL Com_OPrintf( const char *msg, ... );
-void 		NORETURN QDECL Com_Error( int code, const char *fmt, ... );
+void 		NORETURN QDECL Com_Error( int code, const char *fmt, ... ) Q_PRINTF_FORMAT( 2, 3 );
 void 		NORETURN Com_Quit_f( void );
 int			Com_EventLoop( void );
 int			Com_Milliseconds( void );	// will be journaled properly

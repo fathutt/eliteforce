@@ -502,8 +502,8 @@ qboolean Info_Validate( const char *s );
 void Info_NextPair( const char **s, char key[MAX_INFO_KEY], char value[MAX_INFO_VALUE] );
 
 // this is only here so the functions in q_shared.c and bg_*.c can link
-void	NORETURN QDECL Com_Error( int level, const char *error, ... );
-void	QDECL Com_Printf( const char *msg, ... );
+void	NORETURN QDECL Com_Error( int level, const char *error, ... ) Q_PRINTF_FORMAT( 2, 3 );
+void	QDECL Com_Printf( const char *msg, ... ) Q_PRINTF_FORMAT( 1, 2 );
 
 
 /*

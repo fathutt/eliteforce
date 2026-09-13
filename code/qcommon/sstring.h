@@ -65,7 +65,8 @@ public:
 	{
 		if( v.size() + 1 > sizeof( mStorage.data ) )
 		{
-			Com_Error( ERR_FATAL, "String dest buffer too small (%d) to hold string of length %d", sizeof( mStorage.data ), v.size() );
+			Com_Error( ERR_FATAL, "String dest buffer too small (%zu) to hold string of length %zu",
+				(size_t)sizeof( mStorage.data ), (size_t)v.size() );
 		}
 		std::copy( v.begin(), v.end(), mStorage.data );
 		mStorage.data[ v.size() ] = '\0';

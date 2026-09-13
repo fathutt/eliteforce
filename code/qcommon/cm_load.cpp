@@ -24,6 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cmodel.c -- model loading
 
 #include "cm_local.h"
+
+// PRIdPTR, for the two bounds messages that print a ptrdiff_t.
+#include <cinttypes>
 #include "cm_bsp_check.h"
 #include "qcommon/df3_saved_game.h"
 #include "qcommon/df3_saved_game_helper.h"
@@ -781,14 +784,18 @@ static void CMod_ValidateReferences( clipMap_t &cm )
 
 		if ( leaf->firstLeafBrush < 0 || leaf->numLeafBrushes < 0 ||
 			(int64_t)leaf->firstLeafBrush + leaf->numLeafBrushes > cm.numLeafBrushes ) {
-			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i wants leafbrushes %i..%i of %i",
+			// firstLeafBrush is a ptrdiff_t, not an int - see cm_local.h:47 -
+			// and this message prints the value that FAILED the bounds test
+			// above, so it is exactly the case where the number can be too
+			// large for %i to say truthfully.
+			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i wants leafbrushes %" PRIdPTR "..%" PRIdPTR " of %i",
 				i, leaf->firstLeafBrush, leaf->firstLeafBrush + leaf->numLeafBrushes,
 				cm.numLeafBrushes );
 		}
 
 		if ( leaf->firstLeafSurface < 0 || leaf->numLeafSurfaces < 0 ||
 			(int64_t)leaf->firstLeafSurface + leaf->numLeafSurfaces > cm.numLeafSurfaces ) {
-			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i wants leafsurfaces %i..%i of %i",
+			Com_Error( ERR_DROP, "CM_LoadMap: leaf %i wants leafsurfaces %" PRIdPTR "..%" PRIdPTR " of %i",
 				i, leaf->firstLeafSurface, leaf->firstLeafSurface + leaf->numLeafSurfaces,
 				cm.numLeafSurfaces );
 		}

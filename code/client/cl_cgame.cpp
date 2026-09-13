@@ -701,10 +701,10 @@ static intptr_t CL_CgameSystemCallsInner( intptr_t *args ) {
 	// translated on the way in. See the note in cg_public.h.
 	switch( args[0] ) {
 	case CG_PRINT:
-		Com_Printf( "%s", VMA(1) );
+		Com_Printf( "%s", (const char *)VMA(1) );
 		return 0;
 	case CG_ERROR:
-		Com_Error( ERR_DROP, S_COLOR_RED"%s", VMA(1) );
+		Com_Error( ERR_DROP, S_COLOR_RED"%s", (const char *)VMA(1) );
 		return 0;
 	case CG_MILLISECONDS:
 		return Sys_Milliseconds();

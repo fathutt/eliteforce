@@ -573,7 +573,10 @@ qboolean Z_IsFromZone(const void *pvAddress, memtag_t eTag)
 #if 1	//debugging double free
 	if (pMemory->iMagic == INT_ID('F','R','E','E'))
 	{
-		Com_Printf("Z_IsFromZone(%x): Ptr has been freed already!(%9s)\n",pvAddress,pvAddress);
+				// %p for an address. The second conversion used to be %9s on the SAME
+		// pointer - printing freed memory as text, which is the thing this line
+		// exists to complain about.
+		Com_Printf("Z_IsFromZone(%p): Ptr has been freed already!\n",pvAddress);
 		return qfalse;
 	}
 #endif
@@ -641,7 +644,7 @@ int Z_Free(void *pvAddress)
 	if (!TheZone.Stats.iCount)
 	{
 		//Com_Error(ERR_FATAL, "Z_Free(): Zone has been cleard already!");
-		Com_Printf("Z_Free(%x): Zone has been cleard already!\n",pvAddress);
+		Com_Printf("Z_Free(%p): Zone has been cleard already!\n",pvAddress);
 		return -1;
 	}
 
@@ -650,7 +653,7 @@ int Z_Free(void *pvAddress)
 #if 1	//debugging double free
 	if (pMemory->iMagic == INT_ID('F','R','E','E'))
 	{
-		Com_Error(ERR_FATAL, "Z_Free(%s): Block already-freed, or not allocated through Z_Malloc!",pvAddress);
+		Com_Error(ERR_FATAL, "Z_Free(%p): Block already-freed, or not allocated through Z_Malloc!",pvAddress);
 		return -1;
 	}
 #endif

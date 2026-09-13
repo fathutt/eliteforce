@@ -314,7 +314,7 @@ void S_SoundInfo_f(void) {
 			Com_Printf("%5d samplebits\n", dma.samplebits);
 			Com_Printf("%5d submission_chunk\n", dma.submission_chunk);
 			Com_Printf("%5d speed\n", dma.speed);
-			Com_Printf( "0x%" PRIxPTR " dma buffer\n", dma.buffer );
+			Com_Printf( "0x%" PRIxPTR " dma buffer\n", (uintptr_t)dma.buffer );
 
 		if (bMusic_IsDynamic)
 		{
@@ -325,7 +325,7 @@ void S_SoundInfo_f(void) {
 		{
 			if (!s_allowDynamicMusic->integer)
 			{
-				Com_Printf("( Dynamic music inhibited (s_allowDynamicMusic == 0) )\n", sMusic_BackgroundLoop );
+				Com_Printf("( Dynamic music inhibited (s_allowDynamicMusic == 0) )\n" );
 			}
 			if ( tMusic_Info[eBGRNDTRACK_NONDYNAMIC].s_backgroundFile )
 			{

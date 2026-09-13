@@ -1258,7 +1258,7 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 
 	if(!saved_game.create( "current" ))
 	{
-		Com_Printf (GetString_FailedToOpenSaveGame("current",qfalse));//S_COLOR_RED "Failed to create savegame\n");
+		Com_Printf ("%s", GetString_FailedToOpenSaveGame("current",qfalse));//S_COLOR_RED "Failed to create savegame\n");
 		SG_WipeSavegame( "current" );
 		sv_testsave->integer = iPrevTestSave;
 		return qfalse;
@@ -1313,7 +1313,7 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 
 	if (is_write_failed)
 	{
-		Com_Printf (GetString_FailedToOpenSaveGame("current",qfalse));//S_COLOR_RED "Failed to write savegame!\n");
+		Com_Printf ("%s", GetString_FailedToOpenSaveGame("current",qfalse));//S_COLOR_RED "Failed to write savegame!\n");
 		SG_WipeSavegame( "current" );
 		sv_testsave->integer = iPrevTestSave;
 		return qfalse;
@@ -1364,7 +1364,9 @@ qboolean SG_ReadSavegame(
 	if (!saved_game.open(psPathlessBaseName))
 	{
 		//S_COLOR_RED "Failed to open savegame \"%s\"\n", psPathlessBaseName);
+		// "%s": the string is assembled from a save game's own name.
 		::Com_Printf(
+			"%s",
 			::GetString_FailedToOpenSaveGame(
 				psPathlessBaseName,
 				qtrue));

@@ -1400,7 +1400,8 @@ void SE_CheckForLanguageUpdates(void)
 		const char *psErrorMessage = SE_LoadLanguage( se_language->string, SE_TRUE );
 		if ( psErrorMessage )
 		{
-			Com_Error( ERR_DROP, psErrorMessage );
+			// The message comes out of a .str file, so it is data, not a format.
+			Com_Error( ERR_DROP, "%s", psErrorMessage );
 		}
 		se_language->modified = SE_FALSE;
 	}

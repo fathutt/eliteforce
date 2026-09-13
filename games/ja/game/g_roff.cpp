@@ -669,7 +669,9 @@ int G_LoadRoff( const char *fileName )
 
 	if ( roffResult != DF3_ROFF_OK )
 	{
-		Com_Printf( S_COLOR_RED"Invalid .ROF file '%%s': %%s\n",
+		// %%s printed a literal "%s" and threw both arguments away, so this
+		// error has never named the file or the reason. One doubled per cent.
+		Com_Printf( S_COLOR_RED"Invalid .ROF file '%s': %s\n",
 			fileName, DF3_RoffReason( roffResult ) );
 	}
 	else
