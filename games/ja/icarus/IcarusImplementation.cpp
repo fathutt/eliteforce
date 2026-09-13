@@ -433,7 +433,14 @@ int CIcarus::Run(int icarusID, char* buffer, long length)
 	{
 		return sequencer->Run(buffer, length);
 	}
-	return ICARUS_INVALID;
+
+	// SEQ_FAILED AND NOT ICARUS_INVALID - Outcast's copy of this function
+	// already says why at length, and this is the same defect on the other
+	// side. Two conventions meet in one return and disagree about which value
+	// means trouble: SEQ_OK is the first enumerator, so success is ZERO, and
+	// ICARUS_INVALID is also ZERO. Returning ICARUS_INVALID for "there is no
+	// sequencer behind this number" told the caller the script had run.
+	return CSequencer::SEQ_FAILED;
 }
 
 int CIcarus::SaveSequenceIDTable()

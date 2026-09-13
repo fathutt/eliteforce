@@ -34,6 +34,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "events.h"
 #include "g_nav.h"
 #include "../cgame/cg_camera.h"
+#include "icarus/sequencer.h"	// CSequencer::SEQ_OK, for the test in RunScript
 #include "../game/objectives.h"
 #include "g_roff.h"
 #include "../cgame/cg_local.h"
@@ -7615,7 +7616,8 @@ int CQuake3GameInterface::MakeValidScriptName( char **strScriptName )
 		return 0;
 
 	// ensure "scripts" (Q3_SCRIPT_DIR), which will be missing if this was called recursively...
-	// MAX_FILENAME_LENGTH should really be MAX_QPATH (and 64 bytes instead of 1024), but this fits the rest of the code
+	// MAX_FILENAME_LENGTH should really be MAX_QPATH (and 64 bytes instead of 1024), but this fits the rest of the code.
+	// It IS 1024 now: the local macro that quietly made it 256 here is gone.
 	char sFilename[MAX_FILENAME_LENGTH];
 
 	if ( !Q_stricmpn( *strScriptName, Q3_SCRIPT_DIR, strlen( Q3_SCRIPT_DIR ) ) )
@@ -7640,7 +7642,8 @@ int CQuake3GameInterface::RegisterScript( const char *strFileName, void **ppBuf,
 		return SCRIPT_COULDNOTREGISTER;
 
 	// Ensure "scripts" (Q3_SCRIPT_DIR), which will be missing if this was called recursively...
-	// MAX_FILENAME_LENGTH should really be MAX_QPATH (and 64 bytes instead of 1024), but this fits the rest of the code
+	// MAX_FILENAME_LENGTH should really be MAX_QPATH (and 64 bytes instead of 1024), but this fits the rest of the code.
+	// It IS 1024 now: the local macro that quietly made it 256 here is gone.
 	char sFilename[MAX_FILENAME_LENGTH];
 
 	if ( !Q_stricmpn( strFileName, Q3_SCRIPT_DIR, strlen( Q3_SCRIPT_DIR ) ) )
@@ -7789,7 +7792,13 @@ void CQuake3GameInterface::RunScript( const gentity_t *pEntity, const char *strS
 		case SCRIPT_ALREADYREGISTERED:
 			assert( pBuf );
 			assert( iLength );
-			if ( IIcarusInterface::GetIcarus()->Run( pEntity->m_iIcarusID, pBuf, iLength ) != IIcarusInterface::ICARUS_INVALID )
+			// == SEQ_OK, AND IT USED TO BE != ICARUS_INVALID, WHICH IS THE
+			// EXACT OPPOSITE. Both constants are zero and CSequencer::Run
+			// answers SEQ_OK - zero - on success, so this line printed
+			// "Script executed" precisely when the script had NOT run, and
+			// said nothing when it had. FIX-37; Outcast's twin was corrected
+			// first and this is the same two conventions meeting again.
+			if ( IIcarusInterface::GetIcarus()->Run( pEntity->m_iIcarusID, pBuf, iLength ) == CSequencer::SEQ_OK )
 				DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", level.time, (char *) strScriptName, pEntity->classname, pEntity->targetname );
 			return;
 	}

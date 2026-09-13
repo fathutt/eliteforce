@@ -379,6 +379,15 @@ protected:
 
 	bool	mInit;
 
+	// THE SEAM OF THE PREVIOUS SEGMENT, AND IT USED TO BE A STATIC LOCAL.
+	//
+	// DrawSegment declared "static vec3_t lastEnd[2]" in its own body, so ONE
+	// pair of points was shared by every CBezier alive. Two beziers drawing in
+	// the same frame - two force lightnings, two ropes - each read the other's
+	// seam and welded their quads to it. It is a member now, beside mInit,
+	// which is the flag that says whether it holds anything yet. GPU-04.
+	vec3_t	mLastEnd[2];
+
 	void Draw();
 
 public:

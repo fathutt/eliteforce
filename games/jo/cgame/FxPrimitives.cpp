@@ -1844,7 +1844,6 @@ bool CBezier::Update( void )
 inline void CBezier::DrawSegment( vec3_t start, vec3_t end, float texcoord1, float texcoord2 )
 {
 	vec3_t			lineDir, cross, viewDir;
-	static vec3_t	lastEnd[2];
 	polyVert_t		verts[4];
 	float			scale;
 
@@ -1858,8 +1857,8 @@ inline void CBezier::DrawSegment( vec3_t start, vec3_t end, float texcoord1, flo
 	//Construct the oriented quad
 	if ( mInit )
 	{
-		VectorCopy( lastEnd[0], verts[0].xyz );
-		VectorCopy( lastEnd[1], verts[1].xyz );
+		VectorCopy( mLastEnd[0], verts[0].xyz );
+		VectorCopy( mLastEnd[1], verts[1].xyz );
 	}
 	else
 	{
@@ -1912,8 +1911,8 @@ inline void CBezier::DrawSegment( vec3_t start, vec3_t end, float texcoord1, flo
 
 	cgi_R_AddPolyToScene( mRefEnt.customShader, 4, verts );
 
-	VectorCopy( verts[2].xyz, lastEnd[1] );
-	VectorCopy( verts[3].xyz, lastEnd[0] );
+	VectorCopy( verts[2].xyz, mLastEnd[1] );
+	VectorCopy( verts[3].xyz, mLastEnd[0] );
 
 	mInit = true;
 }

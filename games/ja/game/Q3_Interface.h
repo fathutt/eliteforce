@@ -536,7 +536,20 @@ enum
 // NOTE! A '/' (forward slash) should be checked for along with the script dir.
 #define Q3_SCRIPT_DIR	"scripts"
 
-#define MAX_FILENAME_LENGTH	256
+// MAX_FILENAME_LENGTH IS NOT DEFINED HERE ANY MORE, AND IT WAS A TRAP.
+//
+// This said 256. games/shared/icarus/blockstream.h says
+// "const int MAX_FILENAME_LENGTH = 1024;" and CIcarus has an enumerator of the
+// same name, also 1024. Three spellings of one identifier, and the MACRO wins
+// wherever it is seen first - so which value a buffer got depended on include
+// order, and the two games did not agree: Outcast has no such macro and got
+// 1024 everywhere, Academy got 256 in the files that reached this header
+// first. The comment beside two of those buffers in Q3_Interface.cpp even says
+// "instead of 1024", describing a size they did not have.
+//
+// A macro with the same name as a constant is also why "CIcarus::256" appeared
+// twice today - see fb16501 and the include in Q3_Interface.cpp. The macro
+// goes; the shared constant stays and is the only one left.
 
 // Lower case, and the case is the whole point.
 //
