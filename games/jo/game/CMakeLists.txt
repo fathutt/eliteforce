@@ -127,7 +127,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_shared.h"
 	"${JODir}/game/genericparser2.h"
 	"${JODir}/game/objectives.h"
-	"${JODir}/game/teams.h"
 	"${JODir}/game/weapons.h"
 	"${JODir}/game/w_local.h"
 	)

@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //#endif
 
 #if !defined(TEAMS_H_INC)
-	#include "../game/teams.h"
+	#include "game/teams.h"
 #endif
 
 //#if !defined(IGINTERFACE_H_INC)
