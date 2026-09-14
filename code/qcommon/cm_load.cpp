@@ -76,6 +76,29 @@ static_assert( sizeof( drawVert_t ) == BSP_ELEM_DRAWVERTS, "drawvert lump elemen
 static_assert( sizeof( dfog_t ) == BSP_ELEM_FOGS, "fog lump element" );
 static_assert( sizeof( dsurface_t ) == BSP_ELEM_SURFACES, "surface lump element" );
 
+// AND THE ONE THING IN qfiles.h THAT ASKS TO BE CHECKED AND WAS NOT. The line
+// there reads
+//
+//     #define MAX_MAP_AREAS  0x100  // MAX_MAP_AREA_BYTES in q_shared must match!
+//
+// and nothing made it match. They are in two different headers and the only
+// thing joining them was that sentence.
+//
+// What depends on it is a write, not a read. CMod_LoadLeafs below refuses a
+// leaf whose area is at or past MAX_MAP_AREAS, so that is the widest index any
+// map can produce; CM_WriteAreaBits then sets buffer[i>>3] for every area up
+// to that, into a byte[MAX_MAP_AREA_BYTES]. Raise MAX_MAP_AREAS to 0x200 for
+// larger maps - which is an obvious thing to want here - and the loader starts
+// accepting area 400, the writer starts writing buffer[50], and the vector is
+// 32 bytes long. Every areamask in the tree overflows: clientSnapshot_t, the
+// client's own copy, the cgame snapshot and two renderer structures, all of
+// them sized from the OTHER constant.
+//
+// The two agree today, 0x100 areas in 32 bytes exactly. This makes the build
+// say so rather than the comment.
+static_assert( MAX_MAP_AREA_BYTES * 8 >= MAX_MAP_AREAS,
+	"MAX_MAP_AREA_BYTES must hold one bit per area: see MAX_MAP_AREAS in qfiles.h" );
+
 
 clipMap_t	cmg;
 int			c_pointcontents;
