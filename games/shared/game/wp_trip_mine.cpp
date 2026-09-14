@@ -271,15 +271,12 @@ static void WP_RemoveOldTraps( gentity_t *ent )
 		}
 		if ( removeMe != -1 )
 		{
-			//remove it... or blow it?
-			if ( &g_entities[foundLaserTraps[removeMe]] == NULL )
-			{
-				break;
-			}
-			else
-			{
-				G_FreeEntity( &g_entities[foundLaserTraps[removeMe]] );
-			}
+			// Remove it. The retail code asked first whether
+			// &g_entities[foundLaserTraps[removeMe]] was NULL and broke out of
+			// the loop if it was - but that is the address of an element of an
+			// array with static storage, so it is never NULL and the break was
+			// unreachable. What is left is the branch that always ran.
+			G_FreeEntity( &g_entities[foundLaserTraps[removeMe]] );
 			foundLaserTraps[removeMe] = ENTITYNUM_NONE;
 			trapcount--;
 		}
