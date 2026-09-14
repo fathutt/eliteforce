@@ -1042,7 +1042,14 @@ int			cgi_R_Font_HeightPixels(const int iFontIndex, const float scale = 1.0f);
 void		cgi_R_Font_DrawString(int ox, int oy, const char *text, const float *rgba, const int setIndex, int iMaxPixelWidth, const float scale = 1.0f);
 qboolean	cgi_Language_IsAsian(void);
 qboolean	cgi_Language_UsesSpaces(void);
-unsigned	cgi_AnyLanguage_ReadCharFromString( const char *psText, int *iAdvanceCount, qboolean *pbIsTrailingPunctuation = NULL );
+// BOTH overloads are declared in both games since 14 September, because the
+// trap table that defines them is one file now (games/shared/cgame/
+// cg_syscalls.cpp) and a shared cgame source has to be able to name one of
+// them. They are not two spellings of one call: this one advances the caller's
+// pointer and traps to CG_ANYLANGUAGE_READFROMSTRING2, the other hands back an
+// advance count and traps to CG_ANYLANGUAGE_READFROMSTRING.
+unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char *psText, int *iAdvanceCount, qboolean *pbIsTrailingPunctuation = NULL );
+unsigned int 	cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation = NULL );
 
 void	cgi_R_SetRefractProp(float alpha, float stretch, qboolean prepost, qboolean negate);
 
