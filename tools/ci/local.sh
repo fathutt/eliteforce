@@ -505,6 +505,13 @@ if [ -n "$LOCAL_JOBS" ]; then
 fi
 
 failed=()
+# A stage that RETURNS ZERO WITHOUT CHECKING ANYTHING appends here, and the
+# last line of the run names them. Printing it mid-lane is not enough: the
+# workflows skip has now been skimmed past twice, once by CI going red on two
+# shellcheck findings nothing local had read, and once by me, in a 4067-line
+# log whose final line said "all stages passed". That sentence is the one
+# people act on, so that sentence is where the hole has to appear.
+unchecked=()
 stage_seconds=()
 RUN_STARTED=$( date +%s )
 # Every stage says how long it took, and there is a table at the end.
@@ -810,6 +817,7 @@ stage_workflows() {
         echo "           the workflow files. CI will, and it can go red on shell"
         echo "           inside them. Install it with:"
         echo "             curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.7/actionlint_1.7.7_linux_amd64.tar.gz | tar xz actionlint"
+        unchecked+=( "workflows (no actionlint: the workflow files were not read at all)" )
         return 0
     fi
     # actionlint without shellcheck is not a smaller check, it is a different
@@ -827,6 +835,7 @@ stage_workflows() {
         echo "           YAML and skipped every run: block in it. That is where"
         echo "           the last two workflow failures were. Install it with:"
         echo "             apt-get install -y shellcheck"
+        unchecked+=( "workflows (no shellcheck: the YAML was read, every run: block was not)" )
     fi
     ( cd "$ROOT" && "$lint" -no-color )
 }
@@ -3816,5 +3825,11 @@ printf '\n'
 if [ "${#failed[@]}" -ne 0 ]; then
     printf 'FAILED: %s\n' "${failed[*]}"
     exit 1
+fi
+if [ "${#unchecked[@]}" -ne 0 ]; then
+    printf 'all stages passed, BUT %d CHECKED NOTHING:\n' "${#unchecked[@]}"
+    printf '  %s\n' "${unchecked[@]}"
+    printf 'A green run that skipped a check is not the same as a green run.\n'
+    exit 0
 fi
 printf 'all stages passed (MSVC itself is not among them - see the note at the top)\n'
