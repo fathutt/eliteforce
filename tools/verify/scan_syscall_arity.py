@@ -47,6 +47,7 @@ and any call whose argument count is computed rather than written out.
 
 Exit 1 when anything is found.
 """
+import os
 import re
 import sys
 
@@ -93,11 +94,27 @@ def passed(rest):
     return n
 
 
+
+def game_source(game, name):
+    """This game's copy of a source file, or the shared one if it has moved.
+
+    A file merged into games/shared is invisible to a tool that spells the
+    per-game path, and the compiler cannot see the breakage because a tool is
+    not compiled. cg_syscalls.cpp moved on 14 September and these two scans
+    stopped running at all - they are in no lane, so nothing said so. Checked
+    now by tools/ci/check_tool_paths.py.
+    """
+    per_game = os.path.join('games', game, name)
+    if os.path.exists(per_game):
+        return per_game
+    return os.path.join('games', 'shared', name)
+
+
 def main():
     eng = engine_reads()
     found = 0
     for game in ('jo', 'ja'):
-        p = 'games/%s/cgame/cg_syscalls.cpp' % game
+        p = game_source(game, 'cgame/cg_syscalls.cpp')
         t = re.sub(r'//[^\n]*', '', open(p, errors='replace').read())
         for m in re.finditer(r'Q_syscall\s*\(\s*(CG_\w+)\s*((?:,[^;]*?)?)\)\s*;', t):
             sid = m.group(1)
