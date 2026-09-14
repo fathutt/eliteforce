@@ -1853,19 +1853,8 @@ qboolean WP_SaberDamageForTrace( int ignore, vec3_t start, vec3_t end, float dmg
 	return qfalse;
 }
 
-typedef enum
-{
-	LOCK_FIRST = 0,
-	LOCK_TOP = LOCK_FIRST,
-	LOCK_DIAG_TR,
-	LOCK_DIAG_TL,
-	LOCK_DIAG_BR,
-	LOCK_DIAG_BL,
-	LOCK_R,
-	LOCK_L,
-	LOCK_RANDOM
-} sabersLockMode_t;
-
+// sabersLockMode_t was declared here AND in the shared wp_saber.h, which this
+// file includes. The header is where it belongs and the copy is gone.
 #define LOCK_IDEAL_DIST_TOP 32.0f
 #define LOCK_IDEAL_DIST_CIRCLE 48.0f
 extern void PM_SetAnimFrame( gentity_t *gent, int frame, qboolean torso, qboolean legs );

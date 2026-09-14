@@ -1584,10 +1584,10 @@ void FX_AddLine( vec3_t start, vec3_t end, float stScale,
 							float sAlpha, float eAlpha,
 							int life, qhandle_t shader, int flags )
 {
-	FX_AddLine( start, end, width, width, 0,
+	FX_AddLine( -1, start, end, width, width, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
 							WHITE, WHITE, 0,
-							life, shader, 0 );
+							life, shader, 0, 0 );
 }
 
 //---------------------------------------------------
@@ -1597,10 +1597,10 @@ void FX_AddLine( vec3_t start, vec3_t end, float stScale,
 							vec3_t sRGB, vec3_t eRGB,
 							int life, qhandle_t shader, int flags )
 {
-	FX_AddLine( start, end, width, width, 0,
+	FX_AddLine( -1, start, end, width, width, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
 							sRGB, eRGB, 0,
-							life, shader, 0 );
+							life, shader, 0, 0 );
 }
 
 //---------------------------------------------------
