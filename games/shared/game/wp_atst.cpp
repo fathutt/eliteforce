@@ -23,29 +23,28 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
 //
-// Academy's copy is the base, and two owner decisions of 14 September are
-// already in it: the alternate shot carries MASK_SHOT without
-// CONTENTS_LIGHTSABER, and the main gun reads WP_ATST_SIDE for its splash
-// rather than the repeater's row, which was zero and left the gun with no area
-// damage at all.
+// Academy's copy is the base, with two owner decisions of 14 September in it:
+// the main gun reads WP_ATST_SIDE for its splash rather than the repeater's
+// row, which was zero and left the gun with no area damage at all; and the
+// alternate shot keeps CONTENTS_LIGHTSABER - Outcast's line, restored after
+// the flag was measured.
 //
-// THE REASON GIVEN FOR THE FIRST OF THOSE WAS WRONG and is corrected here
-// rather than quietly dropped. It was written as "a blade turns aside a
-// blaster bolt and not a rocket". CONTENTS_LIGHTSABER in a missile's CLIPMASK
-// does not mean deflection at all - it means the missile COLLIDES with the
-// blade's brush, so it detonates on a raised saber instead of passing through.
+// WHAT THAT FLAG ACTUALLY DOES, because this file said otherwise for half a
+// day. CONTENTS_LIGHTSABER in a missile's CLIPMASK is not deflection. It means
+// the missile COLLIDES with the blade's brush: it detonates on a raised saber
+// instead of flying through it.
 //
 // Deflection is decided in G_MissileImpact, and that branch requires
 // !splashDamage || !splashRadius, with Raven's own note beside it: "this would
 // be cool, though, to bat the thermal det away...". A rocket has both, so a
-// rocket is ALREADY not saber-deflected in either game and never was. The
-// Force is the only thing that turns one aside - the push and pull lists in
-// wp_saber.cpp call G_ReflectMissile without that condition.
+// rocket is not saber-deflected in either game and never was; the Force is the
+// only thing that turns one aside, and the push and pull lists in wp_saber.cpp
+// call G_ReflectMissile without that condition.
 //
-// So the difference between the two games is narrower than it looked: with the
-// flag this rocket exploded against a raised blade, without it it passes
-// through. Academy's line stands because that is what the merge took; the
-// owner has been asked again on the corrected facts.
+// So the question the owner actually answered was whether an AT-ST rocket
+// explodes against a raised blade or passes through it, and the answer is that
+// it explodes. ACADEMY CHANGES WITH IT: its rocket flew through before, and
+// this file is now compiled into both games.
 #include "game/g_local.h"
 #include "game/b_local.h"
 #include "game/wp_saber.h"
@@ -133,10 +132,12 @@ void WP_ATSTSideAltFire( gentity_t *ent )
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_HEAVY_WEAP_CLASS;
 	missile->methodOfDeath = MOD_EXPLOSIVE;
 	missile->splashMethodOfDeath = MOD_EXPLOSIVE_SPLASH;
-	// No CONTENTS_LIGHTSABER: this rocket passes through a raised blade rather
-	// than detonating on it. See the note at the top of this file - the flag is
-	// about collision, not about deflection.
-	missile->clipmask = MASK_SHOT;
+	// CONTENTS_LIGHTSABER: this rocket DETONATES against a raised blade rather
+	// than flying through it. Owner's decision of 14 September, taken once the
+	// flag's real meaning was measured - see the note at the top of this file.
+	// It is collision, not deflection: a rocket cannot be deflected by a saber
+	// in either game and never could.
+	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 
 	// Scale damage down a bit if it is coming from an NPC
 	missile->splashDamage = weaponData[WP_ATST_SIDE].altSplashDamage * ( ent->s.number == 0 ? 1.0f : ATST_SIDE_ALT_ROCKET_SPLASH_SCALE );
