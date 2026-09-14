@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //reads in ext_data\items.dat to bg_itemlist[]
 
 #include "g_local.h"
-#include "g_items.h"
+#include "game/g_items.h"
 
 #define PICKUPSOUND "sound/weapons/w_pkup.wav"
 

@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __BG_PUBLIC_H__
 // bg_public.h -- definitions shared by both the server game and client game modules
 #include "weapons.h"
-#include "g_items.h"
+#include "game/g_items.h"
 #include "teams.h"
 #include "qcommon/statindex.h"
 // EF_PERMANENT and EF_FORCE_VISIBLE are in g_public.h, which this file must not

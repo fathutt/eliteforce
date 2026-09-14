@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "g_functions.h"
-#include "g_items.h"
+#include "game/g_items.h"
 #include "wp_saber.h"
 
 extern qboolean	missionInfo_Updated;

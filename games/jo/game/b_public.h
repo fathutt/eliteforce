@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __B_PUBLIC_H__
 #define __B_PUBLIC_H__
 
-#include "bstate.h"
+#include "game/bstate.h"
 #include "ai.h"
 
 #define NPCAI_CHECK_WEAPON		0x00000001

@@ -383,8 +383,10 @@ set(GameSharedGameFiles
 set(GameSharedGameHeaders
 	"${GameSharedDir}/game/bg_local.h"
 	"${GameSharedDir}/game/bset.h"
+	"${GameSharedDir}/game/bstate.h"
 	"${GameSharedDir}/game/dmstates.h"
 	"${GameSharedDir}/game/events.h"
+	"${GameSharedDir}/game/g_items.h"
 	"${GameSharedDir}/game/g_roff.h"
 	"${GameSharedDir}/game/say.h"
 	)
