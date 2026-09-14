@@ -54,6 +54,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // with a double-byte CODEPAGE and not with UTF-8. That is an inherited defect
 // of the credits, it belongs to neither game in particular, and it is filed
 // rather than fixed in a merge commit.
+// std::find_if and std::sort are used below and were never named here: they
+// arrived through cg_headers.h in Academy and, before the sequencer moved, down
+// a chain of game headers in Outcast. Neither is a promise; a file that uses
+// them names the header that declares them.
+#include <algorithm>
+
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"
 

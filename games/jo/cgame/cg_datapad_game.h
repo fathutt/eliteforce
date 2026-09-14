@@ -19,7 +19,12 @@ Foundation.
 
 #pragma once
 
+// Both, and for different halves of the file: strip_objectives.h carries
+// PACKAGE_OBJECTIVES, which is how Outcast addresses the text, and
+// game/objectives.h carries MAX_OBJECTIVES and the OBJECTIVE_STAT_ values,
+// which the shared source needs whichever game it is.
 #include "strip_objectives.h"
+#include "game/objectives.h"
 
 // The string table's prefix for weapon, inventory and force-power descriptions.
 // Outcast says INGAME_ and Academy says SP_INGAME_. It is a string literal so
