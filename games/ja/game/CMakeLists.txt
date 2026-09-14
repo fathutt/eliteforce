@@ -223,12 +223,11 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/common_headers.h"
 	"${JADir}/cgame/FxPrimitives.h"
 	"${JADir}/cgame/FxScheduler.h"
-	"${JADir}/cgame/FxSystem.h"
 	"${JADir}/cgame/FxUtil.h"
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})
-set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
+set(JAGameFiles ${JAGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JAGameUIFiles
 	)

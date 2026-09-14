@@ -162,7 +162,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/FxScheduler.cpp"
 	"${JODir}/cgame/FxScheduler.h"
 	"${JODir}/cgame/FxSystem.cpp"
-	"${JODir}/cgame/FxSystem.h"
 	"${JODir}/cgame/FxTemplate.cpp"
 	"${JODir}/cgame/FxUtil.cpp"
 	"${JODir}/cgame/FxUtil.h"
@@ -194,7 +193,7 @@ set(JOGameCGameFiles
 	)
 source_group("cgame" FILES ${JOGameCGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameCGameFiles})
-set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
+set(JOGameFiles ${JOGameFiles} ${GameSharedCGameFiles} ${GameSharedCGameHeaders} ${GameSharedIcarusFiles} ${GameSharedGameHeaders} ${GameSharedGameFiles})
 
 set(JOGameUIFiles
 	)

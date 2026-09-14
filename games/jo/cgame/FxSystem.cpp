@@ -108,10 +108,26 @@ void SFxHelper::PlaySound( const vec3_t org, int entityNum, int entchannel, int 
 }
 
 //------------------------------------------------------
+void SFxHelper::PlayLocalSound( int sfxHandle, int channelNum )
+{
+	cgi_S_StartLocalSound( sfxHandle, channelNum );
+}
+
+//------------------------------------------------------
 void SFxHelper::Trace( trace_t *tr, vec3_t start, vec3_t min, vec3_t max,
 						vec3_t end, int skipEntNum, int flags )
 {
 	CG_Trace( tr, start, min, max, end, skipEntNum, flags );
+}
+
+//------------------------------------------------------
+// A trace that collides with ghoul2 surfaces rather than with the bounding box.
+// CG_Trace cannot ask for it - the cgame trap fixes G2_NOCOLLIDE - so this goes
+// straight to gi.trace, which is what Academy does for the same reason.
+void SFxHelper::G2Trace( trace_t *tr, vec3_t start, vec3_t min, vec3_t max,
+						vec3_t end, int skipEntNum, int flags )
+{
+	gi.trace( tr, start, NULL, NULL, end, skipEntNum, flags, G2_COLLIDE, 0 );
 }
 
 //------------------------------------------------------

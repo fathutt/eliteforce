@@ -349,6 +349,19 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/cg_playerstate.cpp"
 	)
 
+# And the first HEADER of the client game. The two copies differed by two lines,
+# both of them Academy declaring a wrapper Outcast had never needed: a local
+# sound and a trace that collides with ghoul2 surfaces. Neither is Academy-only
+# in substance - Outcast exports both traps - so rather than fork the header the
+# two wrappers were written for Outcast as well, and the declaration is one file.
+#
+# The include spelling changed for the same reason the game headers' did: an
+# unqualified "FxSystem.h" from FxPrimitives.h beside it finds its own tree and
+# nothing else; "cgame/FxSystem.h" misses both game directories and lands here.
+set(GameSharedCGameHeaders
+	"${GameSharedDir}/cgame/FxSystem.h"
+	)
+
 # The same destination again, for three headers of the game library. They were
 # BYTE-identical in the two trees - not "identical apart from an include line",
 # byte-identical, cmp says so - and there is nothing in them to decide. They are

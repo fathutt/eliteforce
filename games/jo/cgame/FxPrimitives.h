@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #if !defined(FX_SYSTEM_H_INC)
-	#include "FxSystem.h"
+	#include "cgame/FxSystem.h"
 #endif
 
 #ifndef FX_PRIMITIVES_H_INC
