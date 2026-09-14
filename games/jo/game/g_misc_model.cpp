@@ -71,7 +71,7 @@ void SetMiscModelModels( char *modelNameString, gentity_t *ent, qboolean damage_
 }
 
 //------------------------------------------------------------
-void SetMiscModelDefaults( gentity_t *ent, useFunc_t use_func, char *material, int solid_mask,int animFlag,
+void SetMiscModelDefaults( gentity_t *ent, useFunc_t use_func, const char *material, int solid_mask,int animFlag,
 									qboolean take_damage, qboolean damage_model = qfalse )
 {
 	// Apply damage and chunk models if they exist
@@ -297,7 +297,7 @@ void SP_misc_model_ghoul( gentity_t *ent )
 #define RACK_ROCKET		4
 
 /*QUAKED misc_model_gun_rack (1 0 0.25) (-14 -14 -4) (14 14 30) BLASTER REPEATER ROCKET
-#MODELNAME="models/map_objects/kejim/weaponsrack.md3"
+model="models/map_objects/kejim/weaponsrack.md3"
 
 NOTE: can mix and match these spawnflags to get multi-weapon racks.  If only one type is checked the rack will be full of those weapons
 BLASTER - Puts one or more blaster guns on the rack.
@@ -344,7 +344,11 @@ void GunRackAddItem( gitem_t *gun, vec3_t org, vec3_t angs, float ffwd, float fr
 		}
 
 		it_ent->spawnflags |= 1;// ITMSF_SUSPEND
-		it_ent->classname = gun->classname;
+		// A COPY, not the pointer. gun->classname belongs to the rack entity
+		// that is about to be freed, and the item outlives it; Academy's own
+		// note beside this line says "copy it so it can be freed safely".
+		// Taken 14 September on the owner's word to fix what looks wrong.
+		it_ent->classname = G_NewString( gun->classname );
 		G_SpawnItem( it_ent, gun );
 
 		// FinishSpawningItem handles everything, so clear the thinkFunc that was set in G_SpawnItem
@@ -496,7 +500,7 @@ void SP_misc_model_gun_rack( gentity_t *ent )
 #define RACK_NO_FILL		64
 
 /*QUAKED misc_model_ammo_rack (1 0 0.25) (-14 -14 -4) (14 14 30) BLASTER METAL_BOLTS ROCKETS WEAPON HEALTH PWR_CELL NO_FILL
-#MODELNAME="models/map_objects/kejim/weaponsrung.md3"
+model="models/map_objects/kejim/weaponsrung.md3"
 
 NOTE: can mix and match these spawnflags to get multi-ammo racks.  If only one type is checked the rack will be full of that ammo.  Only three ammo packs max can be displayed.
 
@@ -722,7 +726,7 @@ void spawn_rack_goods( gentity_t *ent )
 #define DROP_BATTERIES	8
 
 /*QUAKED misc_model_cargo_small (1 0 0.25) (-14 -14 -4) (14 14 30) MEDPACK SHIELDS BACTA BATTERIES
-#MODELNAME="models/map_objects/kejim/cargo_small.md3"
+model="models/map_objects/kejim/cargo_small.md3"
 
   Cargo crate that can only be destroyed by heavy class weapons ( turrets, emplaced guns, at-st )  Can spawn useful things when it breaks
 
@@ -736,7 +740,7 @@ BATTERIES -
 "splashDamage" - damage to do within explode range ( default 1 )
 
 */
-extern gentity_t *LaunchItem( gitem_t *item, vec3_t origin, vec3_t velocity, char *target );
+extern gentity_t *LaunchItem( gitem_t *item, const vec3_t origin, const vec3_t velocity, char *target );
 
 void misc_model_cargo_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod, int dFlags, int hitLoc )
 {
@@ -767,7 +771,7 @@ void misc_model_cargo_die( gentity_t *self, gentity_t *inflictor, gentity_t *att
 			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
 			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
 
-			LaunchItem( health, temp, (float *)vec3_origin, NULL );
+			LaunchItem( health, temp, vec3_origin, NULL );
 		}
 	}
 	if (( flags & DROP_SHIELDS ))
@@ -779,7 +783,7 @@ void misc_model_cargo_die( gentity_t *self, gentity_t *inflictor, gentity_t *att
 			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
 			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
 
-			LaunchItem( shields, temp, (float *)vec3_origin, NULL );
+			LaunchItem( shields, temp, vec3_origin, NULL );
 		}
 	}
 
@@ -792,7 +796,7 @@ void misc_model_cargo_die( gentity_t *self, gentity_t *inflictor, gentity_t *att
 			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
 			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
 
-			LaunchItem( bacta, temp, (float *)vec3_origin, NULL );
+			LaunchItem( bacta, temp, vec3_origin, NULL );
 		}
 	}
 
@@ -805,7 +809,7 @@ void misc_model_cargo_die( gentity_t *self, gentity_t *inflictor, gentity_t *att
 			temp[0] = org[0] + Q_flrand(-1.0f, 1.0f) * 8 + 16;
 			temp[1] = org[1] + Q_flrand(-1.0f, 1.0f) * 8 - 16;
 
-			LaunchItem( batteries, temp, (float *)vec3_origin, NULL );
+			LaunchItem( batteries, temp, vec3_origin, NULL );
 		}
 	}
 }

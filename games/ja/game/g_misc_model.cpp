@@ -826,7 +826,12 @@ void SP_misc_model_cargo_small( gentity_t *ent )
 
 	if (( ent->spawnflags & DROP_BACTA ))
 	{
-//		RegisterItem( FindItem( "item_bacta" ));
+		// UNCOMMENTED 14 September, on the owner's word to fix what looks
+		// wrong. misc_model_cargo_die still calls FindItem( "item_bacta" ) and
+		// launches it when the crate breaks, so the item is spawned either way;
+		// what the commented line cost was its PRECACHE, which is what this
+		// whole function is for. Outcast registers it and always has.
+		RegisterItem( FindItem( "item_bacta" ));
 	}
 
 	if (( ent->spawnflags & DROP_BATTERIES ))
