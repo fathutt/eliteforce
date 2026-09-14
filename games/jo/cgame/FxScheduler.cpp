@@ -1472,11 +1472,18 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 		}
 		else
 		{
-			FX_AddLine( org, org2,
+			// The nought is impactFX_id, and it is NOT what Academy passes here:
+			// Academy hands this call fx->mImpactFxHandles.GetHandle(), so a Line
+			// in an .efx that names an impact effect gets one. Outcast honours
+			// that handle in the branch ABOVE - the bolt-relative one - and drops
+			// it here, which looks like a defect of Outcast's rather than a
+			// decision. Passing it would change what Outcast draws, so it waits
+			// for the owner: ARC-46. Nought is what this call has always meant.
+			FX_AddLine( -1, org, org2,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
+						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), 0, fx->mFlags );
 		}
 		break;
 

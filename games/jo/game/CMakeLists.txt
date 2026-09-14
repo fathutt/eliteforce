@@ -133,7 +133,6 @@ source_group("game" FILES ${JOGameGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 
 set(JOGameCGameFiles
-	"${JODir}/cgame/FX_Disruptor.cpp"
 	"${JODir}/cgame/FxPrimitives.cpp"
 	"${JODir}/cgame/FxPrimitives.h"
 	"${JODir}/cgame/FxScheduler.cpp"

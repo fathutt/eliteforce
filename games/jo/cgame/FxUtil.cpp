@@ -553,10 +553,21 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 //-------------------------
 //  FX_AddLine
 //-------------------------
-CLine *FX_AddLine( vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
+// Academy's signature, taken whole on 14 September so that the callers can be
+// one text in both games. The two parameters Outcast never had are clientID and
+// impactFX_id, and they were not decoration: without the first this overload
+// could not place a line RELATIVE TO A BOLT, so Outcast needed a second, almost
+// identical function to do it, and without the second a line could not carry an
+// impact effect at all.
+//
+// Nothing in Outcast changes by taking them. Every existing caller passes -1 and
+// 0, which is exactly what the function did before: clientID of -1 fails the
+// FX_RELATIVE test and falls into the absolute branch, and an impact id of 0 is
+// the same nothing CLine starts with.
+CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
 									float alpha1, float alpha2, float alphaParm,
 									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									int killTime, qhandle_t shader, int flags = 0 )
+									int killTime, qhandle_t shader, int impactFX_id, int flags, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding new effects when the system is paused
@@ -567,8 +578,18 @@ CLine *FX_AddLine( vec3_t start, vec3_t end, float size1, float size2, float siz
 
 	if ( fx )
 	{
-		fx->SetOrigin1( start );
-		fx->SetOrigin2( end );
+		if ( flags & FX_RELATIVE && clientID >= 0 )
+		{
+			fx->SetOrigin1( NULL );
+			fx->SetOrgOffset( start ); //offset from bolt pos
+			fx->SetVel( end );	//vel is the vector offset from bolt+orgOffset
+			fx->SetClient( clientID, modelNum, boltNum );
+		}
+		else
+		{
+			fx->SetOrigin1( start );
+			fx->SetOrigin2( end );
+		}
 
 		// RGB----------------
 		fx->SetRGBStart( sRGB );
@@ -614,6 +635,7 @@ CLine *FX_AddLine( vec3_t start, vec3_t end, float size1, float size2, float siz
 		fx->SetFlags( flags );
 
 		fx->SetSTScale( 1.0f, 1.0f );
+		fx->SetImpactFxID( impactFX_id );
 
 		FX_AddPrimitive( fx, killTime );
 		// in the editor, fx may now be NULL

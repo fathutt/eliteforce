@@ -339,6 +339,7 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"
 	"${GameSharedDir}/cgame/FX_BryarPistol.cpp"
 	"${GameSharedDir}/cgame/FX_DEMP2.cpp"
+	"${GameSharedDir}/cgame/FX_Disruptor.cpp"
 	"${GameSharedDir}/cgame/FX_Emplaced.cpp"
 	"${GameSharedDir}/cgame/FX_Flechette.cpp"
 	"${GameSharedDir}/cgame/FX_HeavyRepeater.cpp"
