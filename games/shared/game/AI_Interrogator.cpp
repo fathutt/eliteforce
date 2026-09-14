@@ -20,11 +20,25 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "b_local.h"
-#include "g_nav.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// OUTCAST'S copy is the base, for the same reason as AI_ImperialProbe.cpp:
+// Interrogator_Hunt carries the owner's combination of Academy's routing and
+// Outcast's propulsion.
+//
+// From Academy: the effect path explosions/droidexplosion1, const vec3_t where
+// it applies, and discarding the return of VectorNormalize that Outcast stored
+// in a distance it no longer reads. G2_NOCOLLIDE stays Outcast's.
+//
+// Like the probe, this file was unmergeable until ARC-42 moved moveType onto
+// the client - it sets MT_WALK when the interrogator lands.
+#include "game/b_local.h"
+#include "game/g_nav.h"
 
 void Interrogator_Idle( void );
 void DeathFX( gentity_t *ent );
+extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 
 enum
 {
@@ -264,7 +278,7 @@ void Interrogator_Strafe( void )
 	dir = ( rand() & 1 ) ? -1 : 1;
 	VectorMA( NPC->currentOrigin, HUNTER_STRAFE_DIS * dir, right, end );
 
-	gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
+	gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 	// Close enough
 	if ( tr.fraction > 0.9f )
@@ -304,8 +318,8 @@ Interrogator_Hunt
 
 void Interrogator_Hunt( qboolean visible, qboolean advance )
 {
-	float speed;
-	vec3_t forward;
+	float	speed;
+	vec3_t	forward;
 
 	Interrogator_PartsMove();
 
@@ -336,9 +350,22 @@ void Interrogator_Hunt( qboolean visible, qboolean advance )
 		NPCInfo->goalEntity = NPC->enemy;
 		NPCInfo->goalRadius = 12;
 
-		NPC_MoveToGoal(qtrue);
-		return;
+		// ACADEMY'S PATHING, OUTCAST'S PROPULSION - the same combination the owner
+		// asked for in the sentry and the remote on 14 September, and the same
+		// reasoning: NPC_MoveToGoal buys alternative routes, a knockdown guard,
+		// an emplaced-gun guard and a facing, but moves the drone by asking
+		// pmove to walk it at the NPC file's runSpeed, which stops the chase
+		// caring about difficulty. Outcast's push is an acceleration, not a
+		// speed, so the two cannot simply be swapped. So: let NPC_MoveToGoal
+		// decide the route, take the direction it settled on, cancel the walk
+		// it asked for, and push as Outcast did.
+		//
+		// NEITHER GAME HAS EVER RUN THIS. Worth watching in motion.
+		if ( NPC_MoveToGoal( qtrue ) == qfalse )
+			return;
 
+		ucmd.forwardmove = 0;
+		AngleVectors( NPCInfo->lastPathAngles, forward, NULL, NULL );
 	}
 	else
 	{

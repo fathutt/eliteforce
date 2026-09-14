@@ -388,6 +388,9 @@ set(GameSharedCGameHeaders
 set(GameSharedGameFiles
 	"${GameSharedDir}/game/AI_Atst.cpp"
 	"${GameSharedDir}/game/AI_Droid.cpp"
+	"${GameSharedDir}/game/AI_ImperialProbe.cpp"
+	"${GameSharedDir}/game/AI_Interrogator.cpp"
+	"${GameSharedDir}/game/AI_MineMonster.cpp"
 	"${GameSharedDir}/game/AI_Mark1.cpp"
 	"${GameSharedDir}/game/AI_Mark2.cpp"
 	"${GameSharedDir}/game/AI_Remote.cpp"

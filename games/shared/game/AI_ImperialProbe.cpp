@@ -20,13 +20,27 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "b_local.h"
-#include "g_nav.h"
-#include "../cgame/cg_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// OUTCAST'S copy is the base, because Probe_Hunt carries the routing-plus-
+// propulsion combination the owner asked for - Academy's NPC_MoveToGoal decides
+// the way, Outcast's push moves the drone. Taking Academy's text would have
+// thrown it away, exactly as in AI_Sentry.cpp and AI_Remote.cpp.
+//
+// From Academy, all of them decisions the owner made for the droid family on
+// 14 September: the effect paths (chunks/probehead, explosions/probeexplosion1),
+// WP_BRYAR_PISTOL, and const vec3_t on the pain callback. G2_NOCOLLIDE stays
+// Outcast's.
+//
+// This file could not be merged at all until ARC-42 moved moveType onto the
+// client - it sets MT_RUNJUMP when the probe's head comes off.
+#include "game/b_local.h"
+#include "game/g_nav.h"
 
 gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire = qfalse );
 extern gitem_t	*FindItemForAmmo( ammo_t ammo );
+extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 
 //Local state enums
 enum
@@ -212,7 +226,7 @@ void ImperialProbe_Strafe( void )
 	dir = ( rand() & 1 ) ? -1 : 1;
 	VectorMA( NPC->currentOrigin, HUNTER_STRAFE_DIS * dir, right, end );
 
-	gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
+	gi.trace( &tr, NPC->currentOrigin, NULL, NULL, end, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 	// Close enough
 	if ( tr.fraction > 0.9f )
@@ -266,8 +280,22 @@ void ImperialProbe_Hunt( qboolean visible, qboolean advance )
 		NPCInfo->goalEntity = NPC->enemy;
 		NPCInfo->goalRadius = 12;
 
-		NPC_MoveToGoal(qtrue);
-		return;
+		// ACADEMY'S PATHING, OUTCAST'S PROPULSION - the same combination the owner
+		// asked for in the sentry and the remote on 14 September, and the same
+		// reasoning: NPC_MoveToGoal buys alternative routes, a knockdown guard,
+		// an emplaced-gun guard and a facing, but moves the drone by asking
+		// pmove to walk it at the NPC file's runSpeed, which stops the chase
+		// caring about difficulty. Outcast's push is an acceleration, not a
+		// speed, so the two cannot simply be swapped. So: let NPC_MoveToGoal
+		// decide the route, take the direction it settled on, cancel the walk
+		// it asked for, and push as Outcast did.
+		//
+		// NEITHER GAME HAS EVER RUN THIS. Worth watching in motion.
+		if ( NPC_MoveToGoal( qtrue ) == qfalse )
+			return;
+
+		ucmd.forwardmove = 0;
+		AngleVectors( NPCInfo->lastPathAngles, forward, NULL, NULL );
 	}
 	else
 	{
@@ -454,7 +482,7 @@ void NPC_Probe_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, co
 		trace_t	trace;
 
 		VectorSet( endPos, self->currentOrigin[0], self->currentOrigin[1], self->currentOrigin[2] - 128 );
-		gi.trace( &trace, self->currentOrigin, NULL, NULL, endPos, self->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
+		gi.trace( &trace, self->currentOrigin, NULL, NULL, endPos, self->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 		if ( trace.fraction == 1.0f || mod == MOD_DEMP2 ) // demp2 always does this
 		{
@@ -577,7 +605,7 @@ void ImperialProbe_Wait(void)
 		NPCInfo->desiredYaw = AngleNormalize360( NPCInfo->desiredYaw + 25 );
 
 		VectorSet( endPos, NPC->currentOrigin[0], NPC->currentOrigin[1], NPC->currentOrigin[2] - 32 );
-		gi.trace( &trace, NPC->currentOrigin, NULL, NULL, endPos, NPC->s.number, MASK_SOLID, (EG2_Collision)0, 0 );
+		gi.trace( &trace, NPC->currentOrigin, NULL, NULL, endPos, NPC->s.number, MASK_SOLID, G2_NOCOLLIDE, 0 );
 
 		if ( trace.fraction != 1.0f )
 		{

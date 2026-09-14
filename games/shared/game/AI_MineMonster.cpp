@@ -20,9 +20,20 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "b_local.h"
-#include "../cgame/cg_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// OUTCAST'S copy is the base, on the owner's decision of 14 September: its
+// NPC_MineMonster_Move keeps the else-branch that winds the patrolTime timer
+// when the monster is not walking to a goal. Academy dropped that branch; the
+// owner said keep it, so Academy gains an idle timer it did not have.
+//
+// From Academy: const vec3_t on the pain callback, and the two includes that
+// replace Outcast's precompiled-header g_headers.h. G2_NOCOLLIDE stays
+// Outcast's spelling against (EG2_Collision)0.
+#include "game/b_local.h"
+
+extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 
 // These define the working combat range for these suckers
 #define MIN_DISTANCE		54
@@ -79,8 +90,16 @@ void MineMonster_Patrol( void )
 		ucmd.buttons &= ~BUTTON_WALKING;
 		NPC_MoveToGoal( qtrue );
 	}
+	else
+	{
+		if ( TIMER_Done( NPC, "patrolTime" ))
+		{
+			TIMER_Set( NPC, "patrolTime", Q_flrand(-1.0f, 1.0f) * 5000 + 5000 );
+		}
+	}
 
 	vec3_t dif;
+
 	VectorSubtract( g_entities[0].currentOrigin, NPC->currentOrigin, dif );
 
 	if ( VectorLengthSquared( dif ) < 256 * 256 )
@@ -125,7 +144,7 @@ void MineMonster_TryDamage( gentity_t *enemy, int damage )
 	VectorMA( NPC->currentOrigin, MIN_DISTANCE, dir, end );
 
 	// Should probably trace from the mouth, but, ah well.
-	gi.trace( &tr, NPC->currentOrigin, vec3_origin, vec3_origin, end, NPC->s.number, MASK_SHOT, (EG2_Collision)0, 0 );
+	gi.trace( &tr, NPC->currentOrigin, vec3_origin, vec3_origin, end, NPC->s.number, MASK_SHOT, G2_NOCOLLIDE, 0 );
 
 	if ( tr.entityNum >= 0 && tr.entityNum < ENTITYNUM_NONE )
 	{
