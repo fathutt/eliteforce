@@ -78,7 +78,15 @@ void CG_RegisterWeapon( int weaponNum ) {
 	}
 	// if we couldn't find which weapon this is, give us an error
 	if ( !item->classname ) {
-		CG_Error( "Couldn't find item for weapon %s\nNeed to update Items.dat!", weaponData[weaponNum].classname);
+		// THE NUMBER FIRST. This message named only weaponData[weaponNum].classname,
+		// which is the empty string in exactly the case it is diagnosing: a weapon
+		// with no item usually has no row in weapons.dat either, and a table that
+		// carries no weaponclass field at all - the smoke fixture is one - leaves it
+		// empty for every weapon. So the engine printed "Couldn't find item for
+		// weapon " and named nothing. The game module's own copy of this error in
+		// bg_misc.cpp has always printed the number; now both do.
+		CG_Error( "Couldn't find item for weapon %i (\"%s\")\nNeed to update Items.dat!",
+			weaponNum, weaponData[weaponNum].classname );
 	}
 	CG_RegisterItemVisuals( item - bg_itemlist );
 
@@ -103,7 +111,8 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	if ( weaponInfo->weaponModel == NULL_HANDLE )
 	{
-		CG_Error( "Couldn't find weapon model %s\n", weaponData[weaponNum].classname);
+		CG_Error( "Couldn't find weapon model %s for weapon %i (\"%s\")\n",
+			weaponData[weaponNum].weaponMdl, weaponNum, weaponData[weaponNum].classname );
 		return;
 	}
 
