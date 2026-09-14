@@ -65,6 +65,15 @@ def split_params(s):
 
 
 def engine_decls():
+    """Free functions from the engine's headers, PLUS the renderer's table.
+
+    Half the dispatcher does not call a free function at all - it calls through
+    re, the refexport_t of function pointers the renderer hands over. Those
+    fields carry full signatures, so they are declarations like any other and
+    are read here as such. Without them the pairing reached 45 of 91
+    trampolines in Outcast; with them it reaches nearly all of the ones that
+    have an engine side to compare against.
+    """
     out = {}
     for p in glob.glob('code/**/*.h', recursive=True) + glob.glob('shared/**/*.h', recursive=True):
         if 'third_party' in p:
@@ -75,6 +84,16 @@ def engine_decls():
             continue
         for m in re.finditer(r'^\s*(?:extern\s+)?[\w:]+[\s\*&]+(\w+)\s*\(([^;{)]*)\)\s*[;{]', s, re.M):
             out.setdefault(m.group(1), set()).add((p, ' '.join(m.group(2).split())))
+
+    rp = 'code/rd-common/tr_public.h'
+    try:
+        s = re.sub(r'//[^\n]*', '', open(rp, errors='replace').read())
+        end = s.index('} refexport_t;')
+        start = s.rindex('typedef struct {', 0, end)
+        for m in re.finditer(r'\(\s*\*\s*(\w+)\s*\)\s*\(([^;]*)\)\s*;', s[start:end], re.S):
+            out.setdefault(m.group(1), set()).add((rp + ' (refexport_t)', ' '.join(m.group(2).split())))
+    except (OSError, ValueError):
+        pass
     return out
 
 
