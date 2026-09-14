@@ -153,7 +153,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_scoreboard.cpp"
 	"${JODir}/cgame/cg_servercmds.cpp"
 	"${JODir}/cgame/cg_snapshot.cpp"
-	"${JODir}/cgame/cg_text.cpp"
 	"${JODir}/cgame/cg_view.cpp"
 	"${JODir}/cgame/cg_weapons.cpp"
 	"${JODir}/cgame/strip_objectives.h"

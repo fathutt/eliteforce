@@ -21,11 +21,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // cg_text.c --
-
-// this line must stay at top so the whole PCH thing works...
-#include "cg_headers.h"
-
-#include "cg_media.h"
+// Named with their directory, because a shared file is compiled into both
+// game modules and a bare name asks for a copy that sits beside it. CI-27.
+#include "cgame/cg_local.h"
+#include "cgame/cg_media.h"
 
 
 //int precacheWav_i;	// Current high index of precacheWav array
@@ -48,11 +47,15 @@ extern vec4_t textcolor_scroll;
 //
 // ( if you get the same char * returned as what you passed in, then none of it fitted at all (box too small) )
 //
-		// this is execrable, and should NOT have had to've been done now, but...
-		//
-		float gfAdvanceHack = 0.0f;	// MUST default to this
-		int giLinesOutput;		// hack-city after release, only used by one function
-//
+// THE TWO GLOBALS BELOW ARE ACADEMY'S AND STAY GLOBAL. cg_info.cpp sets
+// gfAdvanceHack to 1.0f around one call, to pack the mission briefing tighter
+// than the 1.5 line spacing every other caller wants, and reads giLinesOutput
+// afterwards to know how far down the page it got. Outcast has no such caller,
+// so gfAdvanceHack stays 0.0f there and the spacing is the 1.5 it always was -
+// the shared file behaves identically in Outcast without a branch.
+float	gfAdvanceHack = 0.0f;	// MUST default to this
+int		giLinesOutput;			// only read by CG_DrawMissionInformation
+
 const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHeight,
 								const char *psText, int iFontHandle, float fScale,
 								const vec4_t v4Color)
@@ -66,219 +69,7 @@ const char *CG_DisplayBoxedText(int iBoxX, int iBoxY, int iBoxWidth, int iBoxHei
 	const int iFontHeightAdvance = (int) ( ((gfAdvanceHack == 0.0f) ? 1.5f : gfAdvanceHack) * (float) iFontHeight);
 	int iYpos = iBoxY;	// start print pos
 
-	// this could probably be simplified now, but it was converted from something else I didn't originally write,
-	//	and it works anyway so wtf...
-	//
-	const char *psCurrentTextReadPos = psText;
-	const char *psReadPosAtLineStart = psCurrentTextReadPos;
-	const char *psBestLineBreakSrcPos = psCurrentTextReadPos;
-	const char *psLastGood_s;	// needed if we get a full screen of chars with no punctuation or space (see usage notes)
-	while( *psCurrentTextReadPos && (iYpos + iFontHeight < (iBoxY + iBoxHeight)) )
-	{
-		char sLineForDisplay[2048];	// ott
-
-		// construct a line...
-		//
-		psCurrentTextReadPos = psReadPosAtLineStart;
-		sLineForDisplay[0] = '\0';
-		while ( *psCurrentTextReadPos )
-		{
-			psLastGood_s = psCurrentTextReadPos;
-
-			// read letter...
-			//
-			qboolean bIsTrailingPunctuation;
-			int iAdvanceCount;
-			unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(psCurrentTextReadPos, &iAdvanceCount, &bIsTrailingPunctuation);
-			psCurrentTextReadPos += iAdvanceCount;
-
-			// concat onto string so far...
-			//
-			if (uiLetter == 32 && sLineForDisplay[0] == '\0')
-			{
-				psReadPosAtLineStart++;
-				continue;	// unless it's a space at the start of a line, in which case ignore it.
-			}
-
-			if (uiLetter > 255)
-			{
-				Q_strcat(sLineForDisplay, sizeof(sLineForDisplay),va("%c%c",uiLetter >> 8, uiLetter & 0xFF));
-			}
-			else
-			{
-				Q_strcat(sLineForDisplay, sizeof(sLineForDisplay),va("%c",uiLetter & 0xFF));
-			}
-
-			if (uiLetter == '\n')
-			{
-				// explicit new line...
-				//
-				sLineForDisplay[ strlen(sLineForDisplay)-1 ] = '\0';	// kill the CR
-				psReadPosAtLineStart = psCurrentTextReadPos;
-				psBestLineBreakSrcPos = psCurrentTextReadPos;
-				break;	// print this line
-			}
-			else
-			if ( cgi_R_Font_StrLenPixels(sLineForDisplay, iFontHandle, fScale) >= iBoxWidth )
-			{
-				// reached screen edge, so cap off string at bytepos after last good position...
-				//
-				if (uiLetter > 255 && bIsTrailingPunctuation && !cgi_Language_UsesSpaces())
-				{
-					// Special case, don't consider line breaking if you're on an asian punctuation char of
-					//	a language that doesn't use spaces...
-					//
-				}
-				else
-				{
-					if (psBestLineBreakSrcPos == psReadPosAtLineStart)
-					{
-						//  aarrrggh!!!!!   we'll only get here is someone has fed in a (probably) garbage string,
-						//		since it doesn't have a single space or punctuation mark right the way across one line
-						//		of the screen.  So far, this has only happened in testing when I hardwired a taiwanese
-						//		string into this function while the game was running in english (which should NEVER happen
-						//		normally).  On the other hand I suppose it'psCurrentTextReadPos entirely possible that some taiwanese string
-						//		might have no punctuation at all, so...
-						//
-						psBestLineBreakSrcPos = psLastGood_s;	// force a break after last good letter
-					}
-
-					sLineForDisplay[ psBestLineBreakSrcPos - psReadPosAtLineStart ] = '\0';
-					psReadPosAtLineStart = psCurrentTextReadPos = psBestLineBreakSrcPos;
-					break;	// print this line
-				}
-			}
-
-			// record last-good linebreak pos...  (ie if we've just concat'd a punctuation point (western or asian) or space)
-			//
-			if (bIsTrailingPunctuation || uiLetter == ' ' || (uiLetter > 255 && !cgi_Language_UsesSpaces()))
-			{
-				psBestLineBreakSrcPos = psCurrentTextReadPos;
-			}
-		}
-
-		// ... and print it...
-		//
-		cgi_R_Font_DrawString(iBoxX, iYpos, sLineForDisplay, v4Color, iFontHandle, -1, fScale);
-		iYpos += iFontHeightAdvance;
-		giLinesOutput++;
-
-		// and echo to console in dev mode...
-		//
-		if ( cg_developer.integer )
-		{
-//			Com_Printf( "%psCurrentTextReadPos\n", sLineForDisplay );
-		}
-	}
-	return psReadPosAtLineStart;
-}
-
-
-
-/*
-===============================================================================
-
-CAPTION TEXT
-
-===============================================================================
-*/
-void CG_CaptionTextStop(void)
-{
-	cg.captionTextTime = 0;
-}
-
-// try and get the correct StripEd text (with retry) for a given reference...
-//
-// returns 0 if failed, else strlen...
-//
-static int cg_SP_GetStringTextStringWithRetry( const char *psReference, char *psDest, int iSizeofDest)
-{
-	int iReturn;
-
-	if (psReference[0] == '#')
-	{
-		// then we know the striped package name is already built in, so do NOT try prepending anything else...
-		//
-		return cgi_SP_GetStringTextString( va("%s",psReference+1), psDest, iSizeofDest );
-	}
-
-	for (int i=0; i<STRIPED_LEVELNAME_VARIATIONS; i++)
-	{
-		if (cgs.stripLevelName[i][0])	// entry present?
-		{
-			iReturn = cgi_SP_GetStringTextString( va("%s_%s",cgs.stripLevelName[i],psReference), psDest, iSizeofDest );
-			if (iReturn)
-			{
-				return iReturn;
-			}
-		}
-	}
-
-	return 0;
-}
-
-// slightly confusingly, the char arg for this function is an audio filename of the form "path/path/filename",
-//	the "filename" part of which should be the same as the StripEd reference we're looking for in the current
-//	level's string package...
-//
-void CG_CaptionText( const char *str, int sound)
-{
-	const char	*s, *holds;
-	int i;
-	int	holdTime;
-	char text[8192]={0};
-
-	const float fFontScale = cgi_Language_IsAsian() ? 0.8f : 1.0f;
-
-	holds = strrchr(str,'/');
-	if (!holds)
-	{
-#ifndef FINAL_BUILD
-		Com_Printf("WARNING: CG_CaptionText given audio filename with no '/':'%s'\n",str);
-#endif
-		return;
-	}
-	i = cg_SP_GetStringTextStringWithRetry( holds+1, text, sizeof(text) );
-	//ensure we found a match
-	if (!i)
-	{
-#ifndef FINAL_BUILD
-		// we only care about some sound dirs...
-		if (!Q_stricmpn(str,"sound/chars/",12))	// whichever language it is, it'll be pathed as english at this point
-		{
-			Com_Printf("WARNING: CG_CaptionText given invalid text key: '%s'\n", str);
-		}
-		else
-		{
-			// anything else is probably stuff we don't care about. It certainly shouldn't be speech, anyway
-		}
-#endif
-		return;
-	}
-
-	const int fontHeight = (int) ((cgi_Language_IsAsian() ? 1.4f : 1.0f) * (float) cgi_R_Font_HeightPixels(cgs.media.qhFontMedium, fFontScale));	// taiwanese & japanese need 1.5 fontheight spacing
-
-	cg.captionTextTime = cg.time;
-	if (in_camera) {
-		cg.captionTextY = SCREEN_HEIGHT - (client_camera.bar_height_dest/2);	// ths is now a centre'd Y, not a start Y
-	} else {	//get above the hud
-		cg.captionTextY = (int) (0.88f*((float)SCREEN_HEIGHT - (float)fontHeight * 1.5f));	// do NOT move this, it has to fit in between the weapon HUD and the datapad update.
-	}
-	cg.captionTextCurrentLine = 0;
-
-	// count the number of lines for centering
-	cg.scrollTextLines = 1;
-
-	memset (cg.captionText, 0, sizeof(cg.captionText));
-
-	// Break into individual lines
-	i = 0;	// this could be completely removed and replace by "cg.scrollTextLines-1", but wtf?
-
 	s=(const char*)&text;
-	// tai...
-//	s="\xC1\xC9\xA8\xF4\xAD\xF4\xBA\xB8\xB3\xD5\xA4h\xA4w\xB8g\xA6w\xA5\xFE\xA4F\xA1A\xA7\xDA\xA4]\xA7\xE2\xA9\xD2\xA6\xB3\xB5o\xB2{\xB3\xF8\xA7i\xB5\xB9\xA1u\xB0\xD3\xA9\xB1\xA1v\xA1C\xAB\xDC\xA4\xA3\xA9\xAF\xA6a\xA1A\xB7\xE7\xA4h\xC4\xB5\xA7\xBD\xA6\xB3\xA8\xC7\xA5\xD5\xC3\xA8\xB5o\xB2{\xA4F\xA4@\xA8\xC7\xAA\xAC\xAAp\xA1A\xB7\xC7\xB3\xC6\xA6b\xBE\xF7\xB3\xF5\xB6e\xAE\xB7\xA8\xC8\xBE\xFA\xA6\xE8\xA1E\xAF\xC7\xA7J\xB7\xE7\xB1o\xA1C\xA5L\xB0\xB0\xB8\xCB\xA6\xA8\xA5~\xA5\xE6\xA8\xCF\xB8`\xA1A\xAC\xEF\xB9L\xA4F\xBCh\xBCh\xA8\xBE\xB3\xC6\xA1C\xB2{\xA6b\xA5L\xB4\xA4\xA6\xB3\xA4H\xBD\xE8\xA1A\xA8\xC3\xA5B\xAB\xC2\xAF\xD9\xADn\xB4\xB2\xBC\xBD\xAFf\xACr\xA1C\xAE\xDA\xBE\xDA\xB3\xCC\xB7s\xAA\xBA\xB3\xF8\xA7i\xA1A\xAF\xC7\xA7J\xB7\xE7\xB1o\xA5H\xA4\xCE\xA5L\xAA\xBA\xC4\xD2\xA6\xD0\xA4w\xB8g\xA7\xB9\xA5\xFE\xA6\xFB\xBE\xDA\xA4F\xBE\xF7\xB3\xF5\xA1C\xA7\xDA\xA8\xFC\xA9R\xA8\xD3\xB0l\xAE\xB7\xAF\xC7\xA7J\xB7\xE7\xB1o\xA5H\xA4\xCE\xB1\xCF\xA5X\xA9\xD2\xA6\xB3\xA4H\xBD\xE8\xA1C\xB3o\xA8\xC3\xA4\xA3\xAEe\xA9\xF6\xA1C";
-	// kor...
-//	s="Wp:\xBC\xEE\xC5\xB8\xC0\xD3\xC0\xCC\xB4\xD9 \xB8\xD6\xB8\xB0. \xB1\xD7\xB5\xE9\xC0\xCC \xB8\xBB\xC7\xD1\xB4\xEB\xB7\xCE \xB3\xD7\xB0\xA1 \xC0\xDF\xC7\xD2\xC1\xF6 \xB1\xE2\xB4\xEB\xC7\xCF\xB0\xDA\xB4\xD9.\xBC\xEE\xC5\xB8\xC0\xD3\xC0\xCC\xB4\xD9 \xB8\xD6\xB8\xB0. \xB1\xD7\xB5\xE9\xC0\xCC \xB8\xBB\xC7\xD1\xB4\xEB\xB7\xCE \xB3\xD7\xB0\xA1 \xC0\xDF\xC7\xD2\xC1\xF6 \xB1\xE2\xB4\xEB\xC7\xCF\xB0\xDA\xB4\xD9.";
 	holds = s;
 
 	int iPlayingTimeMS	= cgi_S_GetSampleLength(sound);
@@ -298,9 +89,7 @@ void CG_CaptionText( const char *str, int sound)
 		// read letter...
 		//
 		qboolean bIsTrailingPunctuation;
-		int iAdvanceCount;
-		unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(s, &iAdvanceCount, &bIsTrailingPunctuation);
-		s += iAdvanceCount;
+		unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(&s, &bIsTrailingPunctuation);
 
 		// concat onto string so far...
 		//
@@ -529,9 +318,7 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 		// read letter...
 		//
 		qboolean bIsTrailingPunctuation;
-		int iAdvanceCount;
-		unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(s, &iAdvanceCount, &bIsTrailingPunctuation);
-		s += iAdvanceCount;
+		unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(&s, &bIsTrailingPunctuation);
 
 		// concat onto string so far...
 		//
@@ -563,8 +350,8 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 			//
 			cg.printText[i][ strlen(cg.printText[i])-1 ] = '\0';	// kill the CR
 			i++;
-			assert (i < (int)(sizeof(cg.printText)/sizeof(cg.printText[0])) );
-			if (i >= (int)(sizeof(cg.printText)/sizeof(cg.printText[0])) )
+			assert (i < (int)ARRAY_LEN( cg.printText ) );
+			if (i >= (int)ARRAY_LEN( cg.printText ) )
 			{
 				break;
 			}
@@ -591,7 +378,7 @@ void CG_ScrollText( const char *str, int iPixelWidth )
 			cg.printText[i][ psBestLineBreakSrcPos - holds ] = '\0';
 			holds = s = psBestLineBreakSrcPos;
 			i++;
-			assert (i < (int)(sizeof(cg.printText)/sizeof(cg.printText[0])) );
+			assert( i < (int)ARRAY_LEN( cg.printText ) );
 			cg.scrollTextLines++;
 		}
 	}
@@ -717,7 +504,7 @@ CG_DrawCenterString
 void CG_DrawCenterString( void )
 {
 	char	*start;
-	unsigned int l;
+	int		l;
 	int		x, y, w;
 	float	*color;
 
@@ -725,7 +512,7 @@ void CG_DrawCenterString( void )
 		return;
 	}
 
-	color = CG_FadeColor( cg.centerPrintTime, 1000 * 3 );
+	color = CG_FadeColor( cg.centerPrintTime, 1000 * cg_centertime.value );
 	if ( !color ) {
 		return;
 	}
@@ -748,10 +535,8 @@ void CG_DrawCenterString( void )
 		//
 		const char *psString = start;
 		int iOutIndex = 0;
-		for ( l = 0; l < sizeof(linebuffer)-1; l++ ) {
-			int iAdvanceCount;
-			unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(psString, &iAdvanceCount);
-			psString += iAdvanceCount;
+		for ( l = 0; l < (int)sizeof(linebuffer)-1; l++ ) {
+			unsigned int uiLetter = cgi_AnyLanguage_ReadCharFromString(&psString, 0);
 			if (!uiLetter || uiLetter == '\n'){
 				break;
 			}

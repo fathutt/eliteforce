@@ -359,6 +359,12 @@ vmCvar_t	cg_gun_frame;
 vmCvar_t	cg_gun_x;
 vmCvar_t	cg_gun_y;
 vmCvar_t	cg_gun_z;
+// HOW LONG CENTRE-SCREEN TEXT STAYS UP. Academy spelled the three seconds
+// into CG_DrawCenterString as a literal and Outcast read this cvar; the two
+// copies of cg_text.cpp are one file now, so one of the two had to go. The
+// cvar is the one that survived - it is a cheat cvar with a default of 3, so
+// nothing about Academy moves unless somebody asks it to.
+vmCvar_t	cg_centertime;
 vmCvar_t	cg_debugSaber;
 vmCvar_t	cg_debugEvents;
 vmCvar_t	cg_errorDecay;
@@ -531,6 +537,7 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_gun_x, "cg_gunX", "0", CVAR_ARCHIVE },
 	{ &cg_gun_y, "cg_gunY", "0", CVAR_ARCHIVE },
 	{ &cg_gun_z, "cg_gunZ", "0", CVAR_ARCHIVE },
+	{ &cg_centertime, "cg_centertime", "3", CVAR_CHEAT },
 	{ &cg_debugSaber, "cg_debugsaber", "0", CVAR_CHEAT },
 	{ &cg_debugEvents, "cg_debugevents", "0", CVAR_CHEAT },
 	{ &cg_errorDecay, "cg_errordecay", "100", 0 },
