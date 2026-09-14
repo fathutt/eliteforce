@@ -29,7 +29,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern	bool		in_camera;
 
-extern void ForceThrow( gentity_t *self, qboolean pull );
 extern void ForceLevitation( gentity_t *self );
 extern void ForceLightning( gentity_t *self );
 extern void ForceHeal( gentity_t *self );

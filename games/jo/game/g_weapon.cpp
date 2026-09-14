@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_headers.h"
 
 #include "g_local.h"
+#include "game/wp_saber.h"
 #include "g_functions.h"
 #include "anims.h"
 #include "b_local.h"
@@ -195,7 +196,6 @@ void WP_ExplosiveDie( gentity_t *self, gentity_t *inflictor, gentity_t *attacker
 // MOVED HERE from wp_disruptor.cpp on 14 September, where Academy has always
 // kept it, so that wp_disruptor.cpp can be one file (ARC-55). The body did not
 // change by a character - the two games had the same function in two places.
-extern qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hitLoc, vec3_t point, vec3_t dir, vec3_t bladeDir, int mod );
 int G_GetHitLocFromTrace( trace_t *trace, int mod )
 {
 	int hitLoc = HL_NONE;

@@ -808,7 +808,12 @@ qboolean G_JediInRoom( vec3_t from )
 	return qfalse;
 }
 
-qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hitLoc, vec3_t point, vec3_t dir, vec3_t bladeDir, int mod )
+// The eighth parameter is Academy's and is UNUSED here, with its name commented
+// out so the compiler knows that is deliberate. Academy reads the saber's type
+// to decide where a staff's second blade landed; Outcast has one saber type and
+// every caller in this tree passes seven arguments, so it arrives as SABER_NONE.
+// It is in the signature because the shared wp_saber.h declares it that way.
+qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hitLoc, vec3_t point, vec3_t dir, vec3_t bladeDir, int mod, saberType_t /*saberType*/ )
 {
 	qboolean dismember = qfalse;
 
@@ -1414,7 +1419,7 @@ int G_GetHitLocation ( gentity_t *target, vec3_t ppoint )
 	//return HL_NONE;
 }
 
-int G_PickPainAnim( gentity_t *self, vec3_t point, int damage, int hitLoc = HL_NONE )
+int G_PickPainAnim( gentity_t *self, const vec3_t point, int damage, int hitLoc = HL_NONE )
 {
 	if ( hitLoc == HL_NONE )
 	{

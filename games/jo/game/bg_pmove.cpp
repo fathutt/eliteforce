@@ -8378,7 +8378,6 @@ static void PM_Inventory(void)
 */
 }
 
-extern void ForceThrow( gentity_t *self, qboolean pull );
 extern void ForceHeal( gentity_t *self );
 extern void ForceTelepathy( gentity_t *self );
 void PM_CheckForceUseButton( gentity_t *ent, usercmd_t *ucmd  )
