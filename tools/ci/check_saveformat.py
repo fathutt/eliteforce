@@ -21,11 +21,41 @@ HOW IT WORKS. It hashes the two things that decide what a save file contains:
 
   - every sg_export and sg_import body in the tree, which is where the fields
     and their widths live;
-  - every read_chunk and write_chunk call in the three savegame drivers, which
-    is where the ORDER and the chunk names live. A format can change without a
-    single sg_export moving - swap two chunks and every reader after them is
-    reading the wrong thing - so hashing only the bodies would be a check with
-    a hole in the middle of it.
+  - every read_chunk and write_chunk CALL, whole, in every file that has one,
+    which is where the ORDER and the chunk names live. A format can change
+    without a single sg_export moving - swap two chunks and every reader after
+    them is reading the wrong thing - so hashing only the bodies would be a
+    check with a hole in the middle of it.
+
+WHAT WAS WRONG WITH THAT UNTIL 14 SEPTEMBER, in three places at once, and the
+sentence above described what this file INTENDED rather than what it did. All
+three were found together when the timer chunks changed shape (ARC-50) and this
+check said the format had not moved. CI-25.
+
+  - THE DRIVERS WERE A LIST OF THREE FILES, by hand. G_Timer.cpp writes a chunk
+    for every timer and names those chunks itself, and it was not on the list,
+    so its whole format was outside the check. The drivers are now DISCOVERED:
+    any watched file containing a chunk call is one. A list is a thing somebody
+    has to remember; a property is not. The three known names are kept only as
+    a tripwire - if one of them stops having chunk calls, this check says so
+    and fails, because that means it has lost its grip on the tree.
+
+  - IT TOOK THE LINE, NOT THE CALL. Every chunk call in this tree is written
+    across several lines, with the chunk's name on the line AFTER the one that
+    says write_chunk. So "the chunk names live here" was never true: renaming
+    TSNM to TMID moved nothing. Calls are now taken whole, by balancing
+    parentheses, the same way the sg_export bodies are taken by braces.
+
+  - strip_comments ERASED CHARACTER LITERALS along with the strings. Even with
+    the whole call in hand, INT_ID('T','M','I','D') and INT_ID('T','S','N','M')
+    normalised to the same text. String literals still go, because their
+    contents are wording - an error message, a cvar name. Character literals
+    are never wording; in this tree they are how every chunk is named.
+
+Each of the three was proved by a mutation that had to fail and did: a chunk
+renamed in G_Timer.cpp, a chunk renamed in a driver, and a driver with its
+chunk calls removed. A fourth, reordering, confirmed the arm that already
+worked still does.
 
 Comments and whitespace are stripped, so rewording a comment is free and moving
 a field is not.
@@ -84,13 +114,16 @@ BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
 # Which recipe computed the digest in the baseline. It is written into the file
 # so that changing the recipe is a visible, deliberate act rather than a silent
 # one - see --algorithm-change in main().
-ALGORITHM = "set-v1"
+ALGORITHM = "set-v2"
 
 VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(
     r"DF3_SAVE_FORMAT_VERSION\s*=\s*(\d+)\s*;")
 
-DRIVERS = [
+# The three files this list used to name by hand. They are kept only so that a
+# tree which somehow has none of them still fails loudly rather than passing on
+# an empty set; the drivers actually hashed are DISCOVERED - see drivers_in().
+DRIVERS_EXPECTED = [
     os.path.join("code", "server", "sv_savegame.cpp"),
     os.path.join("games", "ja", "game", "g_savegame.cpp"),
     os.path.join("games", "jo", "game", "g_savegame.cpp"),
@@ -100,7 +133,10 @@ SEARCH_DIRS = ["code", "games", "shared"]
 SUFFIXES = (".h", ".cpp", ".hpp", ".c")
 
 BODY_RE = re.compile(r"\bsg_(?:export|import)\s*\(")
-CHUNK_RE = re.compile(r"^.*\b(?:read|write)_chunk\b.*$", re.MULTILINE)
+
+# The START of a chunk call. What follows is taken by balancing parentheses,
+# NOT by taking the rest of the line - see chunk_calls_in().
+CHUNK_RE = re.compile(r"\b(?:read|write)_chunk\b")
 
 
 def strip_comments(text):
@@ -120,16 +156,34 @@ def strip_comments(text):
             while i + 1 < n and not (text[i] == "*" and text[i + 1] == "/"):
                 i += 1
             i += 2
-        elif c in "\"'":
-            quote = c
-            out.append(quote)
+        elif c == "\"":
+            # A string literal's CONTENTS are wording - an error message, a
+            # cvar name - so they go, the same as a comment.
+            out.append(c)
             i += 1
-            while i < n and text[i] != quote:
+            while i < n and text[i] != "\"":
                 if text[i] == "\\":
                     i += 1
                 i += 1
             i += 1
-            out.append(quote)
+            out.append("\"")
+        elif c == "'":
+            # A CHARACTER literal is never wording. It is how every chunk name
+            # in this tree is spelled - INT_ID('T','M','I','D') - and until
+            # 14 September this function erased it along with the strings, so
+            # the check that says it hashes "where the chunk names live" could
+            # not tell TSLN from TMID. Kept now, contents and all. CI-25.
+            out.append(c)
+            i += 1
+            while i < n and text[i] != "'":
+                if text[i] == "\\":
+                    out.append(text[i])
+                    i += 1
+                if i < n:
+                    out.append(text[i])
+                    i += 1
+            i += 1
+            out.append("'")
         else:
             out.append(c)
             i += 1
@@ -139,6 +193,53 @@ def strip_comments(text):
 
 def normalise(text):
     return re.sub(r"\s+", " ", text).strip()
+
+
+def chunk_calls_in(text):
+    """Every read_chunk/write_chunk CALL, whole, by balancing parentheses.
+
+    It used to be "every line containing read_chunk or write_chunk", and that
+    was the hole this check had all along. Every one of these calls in this
+    tree is written across several lines:
+
+        saved_game.write_chunk(
+            INT_ID('T', 'M', 'I', 'D'),
+            timerID,
+            length);
+
+    so the line that holds the name of the call does not hold the NAME OF THE
+    CHUNK, and renaming a chunk moved nothing. The docstring at the top of this
+    file has claimed since the day it was written that it hashes "where the
+    ORDER and the chunk names live". It hashed the order. CI-25.
+    """
+    found = []
+
+    for match in CHUNK_RE.finditer(text):
+        open_paren = text.find("(", match.end())
+
+        if open_paren < 0:
+            continue
+
+        depth = 0
+        i = open_paren
+
+        while i < len(text):
+            if text[i] == "(":
+                depth += 1
+            elif text[i] == ")":
+                depth -= 1
+
+                if depth == 0:
+                    break
+
+            i += 1
+
+        if depth != 0:
+            continue
+
+        found.append(normalise(text[match.start():i + 1]))
+
+    return found
 
 
 def bodies_in(text):
@@ -172,6 +273,7 @@ def bodies_in(text):
 def collect():
     """Returns (digest, per-file digests) - the second is for naming what moved."""
     per_file = {}
+    drivers_seen = set()
 
     for base in SEARCH_DIRS:
         root = os.path.join(ROOT, base)
@@ -195,12 +297,32 @@ def collect():
 
                 parts = bodies_in(text)
 
-                if rel in [p.replace("/", os.sep) for p in DRIVERS]:
-                    parts += [normalise(line) for line in CHUNK_RE.findall(text)]
+                # ANY file that reads or writes a chunk is a driver. It used
+                # to be three named by hand, and G_Timer.cpp - which writes a
+                # chunk per timer and named those chunks itself - was not among
+                # them, so its format could move without a mark. A list of
+                # files is a thing somebody has to remember; a property is not.
+                # CI-25.
+                chunk_lines = chunk_calls_in(text)
+
+                if chunk_lines:
+                    drivers_seen.add(rel.replace(os.sep, "/"))
+                    parts += chunk_lines
 
                 if parts:
                     per_file[rel.replace(os.sep, "/")] = hashlib.sha256(
                         "\n".join(parts).encode("utf-8")).hexdigest()
+
+    # A tree with none of the three known drivers in it is a tree this check
+    # has lost its grip on - a rename, a move, a deleted file - and it must say
+    # so rather than pass on whatever is left.
+    for expected in DRIVERS_EXPECTED:
+        if expected.replace(os.sep, "/") not in drivers_seen:
+            print("check_saveformat: %s reads or writes no chunks any more. "
+                  "Either it moved, or this check is looking at the wrong tree; "
+                  "either way it is not measuring what it says it measures."
+                  % expected.replace(os.sep, "/"))
+            sys.exit(1)
 
     # Over the sorted UNIQUE SET of the per-file hashes, not over "path hash"
     # pairs. See ALGORITHM at the top of this file: a file that moves does not

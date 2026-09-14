@@ -44,7 +44,6 @@ if(WIN32)
 endif(WIN32)
 
 set(JOGameGameFiles
-	"${JODir}/game/AI_Default.cpp"
 	"${JODir}/game/AI_GalakMech.cpp"
 	"${JODir}/game/AI_Grenadier.cpp"
 	"${JODir}/game/AI_Howler.cpp"
@@ -53,7 +52,6 @@ set(JOGameGameFiles
 	"${JODir}/game/AI_Sniper.cpp"
 	"${JODir}/game/AI_Stormtrooper.cpp"
 	"${JODir}/game/AI_Utils.cpp"
-	"${JODir}/game/G_Timer.cpp"
 	"${JODir}/game/NPC.cpp"
 	"${JODir}/game/NPC_behavior.cpp"
 	"${JODir}/game/NPC_combat.cpp"
@@ -91,7 +89,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_navigator.cpp"
 	"${JODir}/game/g_roff.cpp"
 	"${JODir}/game/g_savegame.cpp"
-	"${JODir}/game/g_session.cpp"
 	"${JODir}/game/g_spawn.cpp"
 	"${JODir}/game/g_svcmds.cpp"
 	"${JODir}/game/g_target.cpp"
@@ -103,7 +100,6 @@ set(JOGameGameFiles
 	"${JODir}/game/genericparser2.cpp"
 	"${JODir}/game/wp_blaster_rifle.cpp"
 	"${JODir}/game/wp_bryar_pistol.cpp"
-	"${JODir}/game/wp_disruptor.cpp"
 	"${JODir}/game/wp_emplaced_gun.cpp"
 	"${JODir}/game/wp_melee.cpp"
 	"${JODir}/game/wp_rocket_launcher.cpp"

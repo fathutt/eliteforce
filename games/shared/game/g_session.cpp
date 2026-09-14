@@ -21,9 +21,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_local.h"
-#include "objectives.h"
-
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// OUTCAST'S COPY, by the owner's decision of 14 September, and the decision was
+// about what survives a level change. Outcast carries EVERY mission objective
+// across in the session cvar. Academy commented that out and carries exactly
+// one, LIGHTSIDE_OBJ, clearing the rest on the way in, with its own note saying
+// that is the only cross-level objective. ACADEMY CHANGES WITH THIS: all of its
+// objectives now travel, as Outcast's always have.
+//
+// MAX_OBJECTIVES is each game's own - objectives.h is per game - and both fit:
+// 61 against MAX_MISSION_OBJ of 80 in Outcast, 96 against 100 in Academy. The
+// loop is therefore correct in both without either number being shared, which
+// matters because objectives.h says in its own first lines that MAX_MISSION_OBJ
+// is part of the saved-game structure.
+#include "game/g_local.h"
+#include "game/objectives.h"
 
 /*
 =======================================================================
@@ -54,14 +68,10 @@ void G_WriteClientSessionData( gclient_t *client ) {
 
 	s2 = "";
 	// Throw all status info into a string
-//	for (i=0;i< MAX_OBJECTIVES; i++)
-//	{
-//		s2 = va("%s %i %i",	s2, client->sess.mission_objectives[i].display,	client->sess.mission_objectives[i].status);
-//	}
-
-	// We're saving only one objective
-	s2 = va("%i %i", client->sess.mission_objectives[LIGHTSIDE_OBJ].display,	client->sess.mission_objectives[LIGHTSIDE_OBJ].status);
-
+	for (i=0;i< MAX_OBJECTIVES; i++)
+	{
+		s2 = va("%s %i %i",	s2, client->sess.mission_objectives[i].display,	client->sess.mission_objectives[i].status);
+	}
 	var = va( "sessionobj%i", (int)(client - level.clients) );
 	gi.cvar_set( var, s2 );
 
@@ -116,39 +126,49 @@ void G_ReadSessionData( gclient_t *client ) {
 	char	s[MAX_STRING_CHARS];
 	const char	*var;
 	int		i;
-	int		lightsideDisplay;
 
 	var = va( "session%i", (int)(client - level.clients) );
 	gi.Cvar_VariableStringBuffer( var, s, sizeof(s) );
 
-	sscanf( s, "%i", &i );
-	client->sess.sessionTeam = (team_t)i;
+	int tmp;
+	sscanf( s, "%i", &tmp );
+	client->sess.sessionTeam = (team_t)tmp;
 
 	var = va( "sessionobj%i", (int)(client - level.clients) );
 	gi.Cvar_VariableStringBuffer( var, s, sizeof(s) );
 
-	var = s;
-//	var++;
-
-//	for (i=0;i< MAX_OBJECTIVES; i++)
-//	{
-//		sscanf( var, "%i %i",
-//			&client->sess.mission_objectives[i].display,
-//			&client->sess.mission_objectives[i].status);
-//			var+=4;
-//	}
-	// Clear the objectives out
-	for (i=0;i< MAX_OBJECTIVES; i++)
+	// Clear first, then read what the string actually holds. Outcast read
+	// straight over the array and left whatever was there if the cvar was
+	// short; Academy clears, and clearing is right whoever writes the string.
+	for ( i = 0; i < MAX_OBJECTIVES; i++ )
 	{
 		client->sess.mission_objectives[i].display = qfalse;
 		client->sess.mission_objectives[i].status = OBJECTIVE_STAT_PENDING;
 	}
 
-	// Now load the LIGHTSIDE objective. That's the only cross level objective.
-	sscanf( var, "%i %i",
-		&lightsideDisplay,
-		&client->sess.mission_objectives[LIGHTSIDE_OBJ].status);
-	client->sess.mission_objectives[LIGHTSIDE_OBJ].display = lightsideDisplay ? qtrue : qfalse;
+	// WALK THE STRING BY WHAT sscanf CONSUMED, not by a fixed four characters.
+	//
+	// The old "var += 4" was not broken, and saying it was would be wrong: the
+	// writer emits " %i %i" per objective and both fields are single digits by
+	// construction - display is a qboolean, status is one of three values - so
+	// four characters is exactly one pair today. It is a landmine rather than a
+	// defect: the day a fourth status is added, or display is ever set to
+	// anything but 0 or 1, every objective after the first reads the wrong
+	// number and nothing says so. %n costs nothing and removes it.
+	var = s;
+	for ( i = 0; i < MAX_OBJECTIVES; i++ )
+	{
+		int	display = 0, status = 0, consumed = 0;
+
+		if ( sscanf( var, "%i %i%n", &display, &status, &consumed ) != 2 )
+		{//the string ran out - the rest keep the cleared values above
+			break;
+		}
+
+		client->sess.mission_objectives[i].display = display ? qtrue : qfalse;
+		client->sess.mission_objectives[i].status = status;
+		var += consumed;
+	}
 
 	var = va( "missionstats%i", (int)(client - level.clients) );
 	gi.Cvar_VariableStringBuffer( var, s, sizeof(s) );

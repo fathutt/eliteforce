@@ -389,6 +389,7 @@ set(GameSharedCGameHeaders
 # like it had diverged when it had not.
 set(GameSharedGameFiles
 	"${GameSharedDir}/game/AI_Atst.cpp"
+	"${GameSharedDir}/game/AI_Default.cpp"
 	"${GameSharedDir}/game/AI_Droid.cpp"
 	"${GameSharedDir}/game/AI_ImperialProbe.cpp"
 	"${GameSharedDir}/game/AI_Interrogator.cpp"
@@ -398,12 +399,15 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/AI_Remote.cpp"
 	"${GameSharedDir}/game/AI_Sentry.cpp"
 	"${GameSharedDir}/game/NPC_misc.cpp"
+	"${GameSharedDir}/game/G_Timer.cpp"
 	"${GameSharedDir}/game/g_camera.cpp"
 	"${GameSharedDir}/game/g_object.cpp"
 	"${GameSharedDir}/game/g_ref.cpp"
+	"${GameSharedDir}/game/g_session.cpp"
 	"${GameSharedDir}/game/g_usable.cpp"
 	"${GameSharedDir}/game/wp_flechette.cpp"
 	"${GameSharedDir}/game/wp_demp2.cpp"
+	"${GameSharedDir}/game/wp_disruptor.cpp"
 	"${GameSharedDir}/game/wp_det_pack.cpp"
 	"${GameSharedDir}/game/wp_atst.cpp"
 	"${GameSharedDir}/game/wp_bot_laser.cpp"

@@ -19,11 +19,42 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-
-#include <memory>
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// The two copies disagreed about how a timer is written to a saved game, and
+// the owner left the choice here. It is not Academy's and it is not Outcast's;
+// it is one of each, and each half was chosen against a way the other one can
+// go wrong quietly. SAVED-GAME FORMAT 3 -> 4.
+//
+// THE STRING IS ACADEMY'S, one chunk. Outcast wrote TWO - TSLN carrying the
+// length and TSNM carrying the bytes - and the length was duplicated truth: the
+// chunk format already records its own size, which is what Academy reads with
+// get_buffer_size(). Duplicated truth is only ever as good as the day the two
+// copies agree.
+//
+// It matters more on the way in. Outcast read TSLN, and on a length it did not
+// like did assert(0) and continue - so in a release build it skipped the two
+// chunks it had not read, and every chunk after that in the file belonged to
+// something else. A corrupt length quietly corrupted the rest of the load.
+// Academy calls G_Error and stops. Stopping is right.
+//
+// THE COUNT IS OUTCAST'S, int32. Academy narrowed it to a byte, and there is no
+// per-entity cap anywhere to make that safe: the pool is 16384 timers shared
+// across all entities and nothing limits how many one of them holds. Over 255
+// the count truncates with no diagnostic, the reader then reads too few timers,
+// and the file desynchronises exactly as above. What the byte buys is at most
+// three bytes per entity - some three kilobytes in a file of tens - which is
+// not a trade for a silent corruption path.
+//
+// TIMER_Clear( gentity_t * ) stays. Outcast's g_combat.cpp calls it; Academy
+// spells the same thing TIMER_Clear( self->s.number ). Academy gains an
+// overload it does not call, which costs nothing.
+#include "game/g_local.h"
 #include "rufl/hstring.h"
 #include "qcommon/df3_saved_game_helper.h"
+
+#include <memory>
 
 #define MAX_GTIMERS	16384
 
@@ -147,6 +178,11 @@ void TIMER_Clear( int idx )
 		return;
 	}
 }
+void TIMER_Clear( gentity_t *ent )
+{
+	if ( ent )
+		TIMER_Clear( ent->s.number );
+}
 
 
 /*
@@ -165,7 +201,7 @@ void TIMER_Save( void )
 
 	for ( j = 0, ent = &g_entities[0]; j < MAX_GENTITIES; j++, ent++ )
 	{
-		unsigned char numTimers = TIMER_GetCount(j);
+		int numTimers = TIMER_GetCount(j);
 
 		if ( !ent->inuse && numTimers)
 		{
@@ -176,7 +212,7 @@ void TIMER_Save( void )
 		}
 
 		//Write out the timer information
-		saved_game.write_chunk<uint8_t>(
+		saved_game.write_chunk<int32_t>(
 			INT_ID('T', 'I', 'M', 'E'),
 			numTimers);
 
@@ -191,7 +227,8 @@ void TIMER_Save( void )
 
 			assert( length < 1024 );//This will cause problems when loading the timer if longer
 
-			//Write out the id string
+			//Write out the id string. The chunk carries its own size, so there
+			//is no separate length chunk - see the note at the top of the file.
 			saved_game.write_chunk(
 				INT_ID('T', 'M', 'I', 'D'),
 				timerID,
@@ -223,9 +260,9 @@ void TIMER_Load( void )
 
 	for ( j = 0, ent = &g_entities[0]; j < MAX_GENTITIES; j++, ent++ )
 	{
-		unsigned char numTimers = 0;
+		int numTimers = 0;
 
-		saved_game.read_chunk<uint8_t>(
+		saved_game.read_chunk<int32_t>(
 			INT_ID('T', 'I', 'M', 'E'),
 			numTimers);
 
@@ -237,18 +274,20 @@ void TIMER_Load( void )
 
 			assert (sizeof(g_timers[0]->time) == sizeof(time) );//make sure we're reading the same size as we wrote
 
-			//Read the id string and time
+			//Read the id string. Its length is the chunk's own length, and a
+			//length this buffer cannot hold STOPS the load rather than skipping
+			//two chunks and desynchronising everything after them.
 			saved_game.read_chunk(
 				INT_ID('T', 'M', 'I', 'D'));
 
 			const char* sg_buffer_data = static_cast<const char*>(
 				saved_game.get_buffer_data());
 
-			int sg_buffer_size = saved_game.get_buffer_size();
+			const int sg_buffer_size = saved_game.get_buffer_size();
 
-			if (sg_buffer_size < 0 || static_cast<size_t>(sg_buffer_size) >= sizeof(tempBuffer))
+			if ( sg_buffer_size < 0 || static_cast<size_t>( sg_buffer_size ) >= sizeof( tempBuffer ) )
 			{
-				::G_Error("invalid length for TMID string in saved game: %d\n", sg_buffer_size);
+				::G_Error( "invalid length for TMID string in saved game: %d\n", sg_buffer_size );
 			}
 
 			std::uninitialized_copy_n(

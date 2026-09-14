@@ -775,8 +775,15 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // written to the save, so both layouts changed. ARC-42 - and the reason it was
 // worth a second bump in one day is that fifteen pairs of files could not
 // become one each while that field lived in two different places.
+// Version 4, still the same day: the timer chunks changed shape. The pair of
+// chunks Outcast wrote for every timer - TSLN with the length, TSNM with the
+// bytes - became one, TMID, which is what Academy has always written, because
+// the chunk format already records its own size and TSLN was the same fact
+// written twice. The count stayed int32 rather than Academy's byte; the
+// reasoning for both halves is at the top of games/shared/game/G_Timer.cpp.
+// ARC-50, and the owner left the choice to this side.
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 3;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 4;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

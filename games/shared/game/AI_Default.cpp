@@ -20,10 +20,35 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "../cgame/cg_local.h"
-#include "b_local.h"
-#include "g_nav.h"
-#include "Q3_Interface.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Academy's copy, by the owner's decision of 14 September, and two of the
+// twenty-five differing lines were the reason it needed a decision at all.
+// Both are in one if inside NPC_BSDefault, where an NPC with no enemy looks at
+// what it has just heard or seen.
+//
+// ONE. Outcast tested the alert's ID against NPCInfo->lastAlertID and ignored
+// an event it had already answered. Academy commented that half out, so the
+// event is answered for as long as it is in the list. OUTCAST CHANGES WITH
+// THIS: its NPCs will react to a standing alert more than once.
+//
+// TWO. Academy added "owner != NPC", so an NPC cannot make an enemy of itself
+// out of an alert it raised. Outcast had no such test.
+//
+// The rest needed no decision. case WP_TUSKEN_STAFF joins WP_NONE, WP_MELEE
+// and WP_SABER in the list of weapons that suppress the pitch change: the
+// enumerator is in Outcast's build after ARC-12 but Outcast never gives that
+// weapon out, so the case is unreachable there. The (qboolean)(x != 0) cast
+// spells out what the implicit conversion did. And Outcast's precompiled
+// -header include is gone, which is what put these four in its place.
+//
+// g_nav.h is included per game and stays that way - the two games have
+// different navigation systems, which is ARC-44 and is not small.
+#include "cgame/cg_local.h"
+#include "game/b_local.h"
+#include "game/g_nav.h"
+#include "game/Q3_Interface.h"
 
 extern int g_crosshairEntNum;
 

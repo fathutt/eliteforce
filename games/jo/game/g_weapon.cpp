@@ -192,6 +192,31 @@ void WP_ExplosiveDie( gentity_t *self, gentity_t *inflictor, gentity_t *attacker
 	WP_Explode( self );
 }
 
+// MOVED HERE from wp_disruptor.cpp on 14 September, where Academy has always
+// kept it, so that wp_disruptor.cpp can be one file (ARC-55). The body did not
+// change by a character - the two games had the same function in two places.
+extern qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hitLoc, vec3_t point, vec3_t dir, vec3_t bladeDir, int mod );
+int G_GetHitLocFromTrace( trace_t *trace, int mod )
+{
+	int hitLoc = HL_NONE;
+	for (int i=0; i < MAX_G2_COLLISIONS; i++)
+	{
+		if ( trace->G2CollisionMap[i].mEntityNum == -1 )
+		{
+			break;
+		}
+
+		CCollisionRecord &coll = trace->G2CollisionMap[i];
+		if ( (coll.mFlags & G2_FRONTFACE) )
+		{
+			G_GetHitLocFromSurfName( &g_entities[coll.mEntityNum], gi.G2API_GetSurfaceName( &g_entities[coll.mEntityNum].ghoul2[coll.mModelIndex], coll.mSurfaceIndex ), &hitLoc, coll.mCollisionPosition, NULL, NULL, mod );
+			//we only want the first "entrance wound", so break
+			break;
+		}
+	}
+	return hitLoc;
+}
+
 //---------------------------------------------------------
 void AddLeanOfs(const gentity_t *const ent, vec3_t point)
 //---------------------------------------------------------
