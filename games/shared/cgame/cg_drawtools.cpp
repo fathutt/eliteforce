@@ -21,9 +21,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_headers.h"
-
-#include "cg_media.h"
+// Named with their directory, because a shared file is compiled into both
+// game modules and a bare name asks for a copy that sits beside it. CI-27.
+#include "cgame/cg_local.h"
+#include "cgame/cg_media.h"
 
 /*
 ================

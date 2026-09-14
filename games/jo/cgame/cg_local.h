@@ -722,11 +722,30 @@ Ghoul2 Insert End
 
 
 void CG_FillRect( float x, float y, float width, float height, const float *color );
+void CG_DrawRect( float x, float y, float width, float height, float size, const float *color );
+void CG_DrawSides( float x, float y, float w, float h, float size );
+void CG_DrawTopBottom( float x, float y, float w, float h, float size );
 void	CG_DrawCrosshairDot( float x, float y, float size, const vec4_t colour );
+
+// Which edge an element belongs to when the window is wider than the interface
+// was drawn for. See the note in cg_drawtools.cpp.
+//
+// Declared in BOTH games because cg_drawtools.cpp is one file now. Nothing in
+// Outcast's own drawing asks for an anchor yet - the right-hand block of its
+// head-up display is still pinned to x=640, which is UI-02 - so this is a name
+// the game can now spell rather than a change to what it draws.
+typedef enum {
+	HUD_LEFT = 0,
+	HUD_CENTRE,
+	HUD_RIGHT
+} hudAnchor_t;
+
 float	CG_UIScale( void );
 float	CG_ScreenWidth( void );
 float	CG_ScreenHeight( void );
+float	CG_AnchorX( float x, hudAnchor_t anchor );
 void	CG_HudSpace( void );
+void	CG_HudAnchorRight( void );
 void	CG_FrameSpace( void );
 void CG_Scissor( float x, float y, float width, float height);
 void CG_DrawPic( float x, float y, float width, float height, qhandle_t hShader );
