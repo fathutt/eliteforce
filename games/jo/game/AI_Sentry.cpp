@@ -388,7 +388,7 @@ Sentry_Hunt
 */
 void Sentry_Hunt( qboolean visible, qboolean advance )
 {
-	float	distance, speed;
+	float	speed;
 	vec3_t	forward;
 
 	//If we're not supposed to stand still, pursue the player
@@ -413,9 +413,36 @@ void Sentry_Hunt( qboolean visible, qboolean advance )
 		NPCInfo->goalEntity = NPC->enemy;
 		NPCInfo->goalRadius = 12;
 
-		//Get our direction from the navigator if we can't see our target
-		if ( NPC_GetMoveDirection( forward, &distance ) == qfalse )
+		// ACADEMY'S PATHING, OUTCAST'S PROPULSION. Owner's decision, 14 September,
+		// and the two halves are not interchangeable numbers - they are
+		// different kinds of quantity, which is why this is a combination and
+		// not a choice between two lines.
+		//
+		// Academy called NPC_MoveToGoal and returned. That buys the things a
+		// hand-rolled move does not have: alternative routes when the direct
+		// one is blocked (NPC_GetMoveDirectionAltRoute), a guard against moving
+		// while knocked down, a guard against navigating while locked to an
+		// emplaced gun, and a proper facing. But it moves the drone by asking
+		// pmove to WALK it at the NPC file's runSpeed - a flat 400 for the
+		// sentry, 500 for the remote - so the chase speed stops caring about
+		// difficulty.
+		//
+		// Outcast pushed velocity itself, by BASE + MULTIPLIER * difficulty
+		// every frame. That is an acceleration, not a speed, so it cannot
+		// simply be handed to pmove.
+		//
+		// So: let NPC_MoveToGoal do the thinking, then take the direction it
+		// settled on out of lastPathAngles, cancel the walk it asked for, and
+		// push exactly as Outcast did. The vertical it set for a flyswim drone
+		// is left alone - a hovering droid still wants it.
+		//
+		// NEITHER GAME HAS EVER RUN THIS. It is a third variant, and it wants
+		// looking at in motion rather than only compiling.
+		if ( NPC_MoveToGoal( qtrue ) == qfalse )
 			return;
+
+		ucmd.forwardmove = 0;
+		AngleVectors( NPCInfo->lastPathAngles, forward, NULL, NULL );
 	}
 	else
 	{

@@ -154,8 +154,15 @@ void WP_ATSTSideFire( gentity_t *ent )
 	missile->methodOfDeath = MOD_ENERGY;
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 
-	missile->splashDamage = weaponData[WP_REPEATER].splashDamage * ( ent->s.number == 0 ? 1.0f : 0.6f );
-	missile->splashRadius = weaponData[WP_REPEATER].splashRadius;
+	// WP_REPEATER here until 14 September 2026, and it cost this gun its area
+	// damage outright: the repeater's PRIMARY splash is zero and zero in the
+	// weapon table, so Academy's AT-ST side gun had no splash at all. Outcast
+	// reads WP_ATST_SIDE - 10 damage over a radius of 16, small but present,
+	// and the source's own comment beside those numbers says as much. Owner's
+	// decision: take Outcast's in both. Same shape as the DEMP2 slip in
+	// 87b1bac, and the third weapon found reading another weapon's row.
+	missile->splashDamage = weaponData[WP_ATST_SIDE].splashDamage * ( ent->s.number == 0 ? 1.0f : 0.6f );
+	missile->splashRadius = weaponData[WP_ATST_SIDE].splashRadius;
 
 	// we don't want it to bounce
 	missile->bounceCount = 0;

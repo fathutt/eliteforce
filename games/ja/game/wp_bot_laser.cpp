@@ -33,7 +33,12 @@ void WP_BotLaser( gentity_t *ent )
 	missile->classname = "bryar_proj";
 	missile->s.weapon = WP_BRYAR_PISTOL;
 
-	missile->damage = BRYAR_PISTOL_DAMAGE;
+	// BRYAR_PISTOL_DAMAGE here until 14 September 2026. The number does not
+	// change - g_weaponLoad.cpp seeds the WP_BOT_LASER row from that very
+	// constant, so both spellings are 14 today - but the constant stops
+	// following weapons.dat and the table does not. Owner's decision: take
+	// Outcast's in both. Fifth time the better line has been Outcast's.
+	missile->damage = weaponData[WP_BOT_LASER].damage;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_ENERGY;
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
