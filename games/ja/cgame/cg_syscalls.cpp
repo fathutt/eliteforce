@@ -487,52 +487,7 @@ void cgi_UI_SetActive_Menu(const char *name)
 	Q_syscall(CG_UI_SETACTIVE_MENU,name);
 }
 
-void cgi_UI_Menu_OpenByName(const char *buf)
-{
-	Q_syscall(CG_UI_MENU_OPENBYNAME,buf);
-}
-
-void cgi_UI_MenuCloseAll(void)
-{
-	Q_syscall(CG_UI_MENUCLOSE_ALL);
-}
-
-void cgi_UI_MenuPaintAll(void)
-{
-	Q_syscall(CG_UI_MENUPAINT_ALL);
-}
-
-int cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y,int *w,int *h)
-{
-	return(int) Q_syscall(CG_UI_GETMENUINFO,menuFile,x,y,w,h);
-}
-
-int cgi_UI_GetMenuItemInfo(const char *menuFile,const char *itemName, int *x,int *y,int *w,int *h,vec4_t color,qhandle_t *background)
-{
-	return(int) Q_syscall(CG_UI_GETITEMINFO,menuFile,itemName,x,y,w,h,color,background);
-}
-
-int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char* text)
-{
-	return(int) Q_syscall(CG_UI_GETITEMTEXT,menuFile,itemName,text);
-}
-
 int cgi_SP_GetStringTextString(const char *text, char *buffer, int bufferLength)
 {
 	return Q_syscall( CG_SP_GETSTRINGTEXTSTRING, text, buffer, bufferLength );
-}
-
-/*
-OpenJK Add
-Since the modules are incompatible, might as well break base compat even further amirite?
-*/
-
-void *cgi_UI_GetMenuByName( const char *menu )
-{
-	return (void *)Q_syscall( CG_OPENJK_GETMENU_BYNAME, menu );
-}
-
-void cgi_UI_Menu_Paint( void *menu, qboolean force )
-{
-	Q_syscall( CG_OPENJK_MENU_PAINT, menu, force );
 }

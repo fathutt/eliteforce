@@ -103,10 +103,6 @@ DIFFERENT_ON_PURPOSE = {
     "g_dismemberStoryTypes":
         "names NPC files, and the two games have different casts",
 
-    # Each game's own head-up display file, by name.
-    "cg_hudFiles":
-        "names the game's own hud definition, which is a different file",
-
     # Kyle's blade is blue and has been in every frame of Outcast that has one
     # in it; Academy's player builds their own character and starts yellow.
     # Lining the two up would repaint one game's protagonist.

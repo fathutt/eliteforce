@@ -440,36 +440,39 @@ const int	MAXLOADWEAPONS = 16;
 const int	MAXLOAD_FORCEICONSIZE = 40;	// Size of force power icons
 const int	MAXLOAD_FORCEICONPAD = 12;	// Padding space between icons
 
-static int CG_DrawLoadWeaponsPrintRow( const char *itemName, int weaponsBits,int rowIconCnt, int startIndex)
+// WHERE THE FOUR ROWS SIT, over the bottom third of the level shot. Weapons
+// first because there are more of them, powers under; the second row of each
+// is one icon-height plus its padding below the first.
+const int	LOADSCREEN_WEAPON_ROW1 = 250;
+const int	LOADSCREEN_WEAPON_ROW2 = 250 + 60 + 12;
+const int	LOADSCREEN_FORCE_ROW1 = 394;
+const int	LOADSCREEN_FORCE_ROW2 = 394 + MAXLOAD_FORCEICONSIZE + MAXLOAD_FORCEICONPAD;
+
+// THE ROW IS PLACED HERE INSTEAD OF ASKED FOR.
+//
+// Every one of these rows used to name an item in loadScreen.menu -
+// "weaponicons_row1" and the rest - and take its corner, its width and its
+// colour from whatever that file said. Nothing reads that file any more, and
+// nothing has for some time: the lookup returned false and this function
+// returned zero before drawing a single icon, so the load screen has been
+// showing no weapons and no powers at all.
+//
+// A row is centred across the screen at the y its caller names. That is the
+// whole of what the file was being asked, and it is two constants.
+static int CG_DrawLoadWeaponsPrintRow( int y, int weaponsBits,int rowIconCnt, int startIndex)
 {
 	int		i,endIndex=0, printedIconCnt=0;
 	int		iconSize;
-	int		holdX,x,y,pad;
+	int		holdX,pad;
 	int		yOffset = 0;
-	int		width,height;
-	vec4_t	color;
-	qhandle_t	background;
 
-	if (!cgi_UI_GetMenuItemInfo(
-		"loadScreen",
-		itemName,
-		&x,
-		&y,
-		&width,
-		&height,
-		color,
-		&background))
-	{
-		return(0);
-	}
-
-	cgi_R_SetColor( color );
+	cgi_R_SetColor( colorTable[CT_WHITE] );
 
 	iconSize = 60;
 	pad = 12;
 
 	// calculate placement of weapon icons
-	holdX = x + (width - ((iconSize*rowIconCnt) + (pad * (rowIconCnt-1))))/2;
+	holdX = (SCREEN_WIDTH - ((iconSize*rowIconCnt) + (pad * (rowIconCnt-1))))/2;
 
 	for (i=startIndex;i<MAXLOADWEAPONS;i++)
 	{
@@ -533,49 +536,33 @@ static void CG_DrawLoadWeapons( int weaponBits )
 	// Single line of icons
 	if (iconCnt<=MAXLOADICONSPERROW)
 	{
-		CG_DrawLoadWeaponsPrintRow("weaponicons_singlerow", weaponBits, iconCnt,0);
+		CG_DrawLoadWeaponsPrintRow(LOADSCREEN_WEAPON_ROW1, weaponBits, iconCnt,0);
 	}
 	// Two lines of icons
 	else
 	{
 		// Print top row
-		endIndex = CG_DrawLoadWeaponsPrintRow("weaponicons_row1", weaponBits, MAXLOADICONSPERROW,0);
+		endIndex = CG_DrawLoadWeaponsPrintRow(LOADSCREEN_WEAPON_ROW1, weaponBits, MAXLOADICONSPERROW,0);
 
 		// Print second row
 		rowIconCnt = iconCnt - MAXLOADICONSPERROW;
-		CG_DrawLoadWeaponsPrintRow("weaponicons_row2", weaponBits, rowIconCnt,endIndex+1);
+		CG_DrawLoadWeaponsPrintRow(LOADSCREEN_WEAPON_ROW2, weaponBits, rowIconCnt,endIndex+1);
 	}
 
 	cgi_R_SetColor( NULL );
 }
 
 
-static int CG_DrawLoadForcePrintRow( const char *itemName, int forceBits,int rowIconCnt, int startIndex)
+static int CG_DrawLoadForcePrintRow( int y, int forceBits,int rowIconCnt, int startIndex)
 {
 	int		i,endIndex=0, printedIconCnt=0;
-	int		holdX,x,y;
+	int		holdX;
 	int		yOffset = 0;
-	int		width,height;
-	vec4_t	color;
-	qhandle_t	background;
 
-	if (!cgi_UI_GetMenuItemInfo(
-		"loadScreen",
-		itemName,
-		&x,
-		&y,
-		&width,
-		&height,
-		color,
-		&background))
-	{
-		return(0);
-	}
-
-	cgi_R_SetColor( color );
+	cgi_R_SetColor( colorTable[CT_WHITE] );
 
 	// calculate placement of weapon icons
-	holdX = x + (width - ((MAXLOAD_FORCEICONSIZE*rowIconCnt) + (MAXLOAD_FORCEICONPAD * (rowIconCnt-1))))/2;
+	holdX = (SCREEN_WIDTH - ((MAXLOAD_FORCEICONSIZE*rowIconCnt) + (MAXLOAD_FORCEICONPAD * (rowIconCnt-1))))/2;
 
 	for (i=startIndex;i<MAX_SHOWPOWERS;i++)
 	{
@@ -645,17 +632,17 @@ static void CG_DrawLoadForcePowers( int forceBits )
 	// Single line of icons
 	if (iconCnt<=MAXLOADICONSPERROW)
 	{
-		CG_DrawLoadForcePrintRow("forceicons_singlerow", forceBits, iconCnt,0);
+		CG_DrawLoadForcePrintRow(LOADSCREEN_FORCE_ROW1, forceBits, iconCnt,0);
 	}
 	// Two lines of icons
 	else
 	{
 		// Print top row
-		endIndex = CG_DrawLoadForcePrintRow("forceicons_row1", forceBits, MAXLOADICONSPERROW,0);
+		endIndex = CG_DrawLoadForcePrintRow(LOADSCREEN_FORCE_ROW1, forceBits, MAXLOADICONSPERROW,0);
 
 		// Print second row
 		rowIconCnt = iconCnt - MAXLOADICONSPERROW;
-		CG_DrawLoadForcePrintRow("forceicons_row2", forceBits, rowIconCnt,endIndex+1);
+		CG_DrawLoadForcePrintRow(LOADSCREEN_FORCE_ROW2, forceBits, rowIconCnt,endIndex+1);
 	}
 
 	cgi_R_SetColor( NULL );
@@ -716,9 +703,6 @@ Load screen displays the map pic, the mission briefing and weapons/force powers
 */
 static void CG_DrawLoadingScreen( qhandle_t	levelshot ,const char *mapName)
 {
-	int xPos,yPos,width,height;
-	vec4_t	color;
-	qhandle_t	background;
 	int weapons=0, forcepowers=0;
 
 	// Get mission briefing for load screen
@@ -731,43 +715,15 @@ static void CG_DrawLoadingScreen( qhandle_t	levelshot ,const char *mapName)
 		cgi_Cvar_Set( "ui_missionbriefing", va("@BRIEFINGS_%s",mapName) );
 	}
 
-	// Print background
-	if (cgi_UI_GetMenuItemInfo(
-		"loadScreen",
-		"background",
-		&xPos,
-		&yPos,
-		&width,
-		&height,
-		color,
-		&background))
-	{
-		cgi_R_SetColor( color );
-		CG_DrawPic( xPos, yPos, width, height, background );
-	}
-
-	// Print level pic
-	if (cgi_UI_GetMenuItemInfo(
-		"loadScreen",
-		"mappic",
-		&xPos,
-		&yPos,
-		&width,
-		&height,
-		color,
-		&background))
-	{
-		//if (!levelshot)
-		//{// No level shot so use screenshot.
- 	//		CG_DrawPic( xPos, yPos, 1, 1, 0);	//force the tess to flush
-		//	cgi_R_DrawScreenShot( xPos, yPos+height, width, -height );
-		//}
-		//else
-		{
-			cgi_R_SetColor( color );
-			CG_DrawPic( xPos, yPos, width, height, levelshot );
-		}
-	}
+	// THE LEVEL SHOT FILLS THE SCREEN, and the frame that used to sit behind it
+	// is gone. Both were rectangles named in loadScreen.menu: "background" was
+	// a painted border and "mappic" the hole in it that the shot went into.
+	// Nothing reads that file any more, so both lookups were failing and this
+	// screen has been drawing neither - a load screen with no picture on it.
+	//
+	// The shot is the picture; a border around it is not worth a file.
+	cgi_R_SetColor( colorTable[CT_WHITE] );
+	CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, levelshot );
 
 	// Get player weapons and force power info
 	CG_GetLoadScreenInfo(&weapons,&forcepowers);
@@ -836,8 +792,6 @@ void CG_DrawInformation( void ) {
 	else
 	{
 		CG_DrawLoadingScreen(levelshot, s);
-		cgi_UI_Menu_Paint( cgi_UI_GetMenuByName( "loadscreen" ), qtrue );
-		//cgi_UI_MenuPaintAll();
 	}
 
 	CG_LoadBar();

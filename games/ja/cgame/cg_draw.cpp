@@ -172,9 +172,8 @@ static void CG_DrawBatteryCharge( void )
 // what rml/hud.rml is, with a stylesheet instead of hard-coded coordinates and
 // one document for both games instead of a branch inside one.
 //
-// cg_hudFiles itself stays for now: cl_hudlayout.cpp still reads it. Nothing in
-// the cgame asks it anything any more - the last caller was the carousel frame,
-// which went with the overlays.
+// cg_hudFiles went with them, and so did the reader behind it: nothing in the
+// build opens a layout file any more.
 
 /*
 ================
@@ -545,33 +544,6 @@ static void CG_DrawZoomMask( void )
 		CG_DrawPic( 0, 0, 640, 480, cgs.media.laGogglesMask );
 		CG_HudSpace();
 	}
-}
-
-/*
-================
-CG_DrawStats
-
-================
-*/
-static void CG_DrawStats( void )
-{
-	if ( cg_drawStatus.integer == 0 ) {
-		return;
-	}
-
-	// WHAT IS LEFT OF THIS FUNCTION IS THE OLD MENU SYSTEM'S PAINT, and
-	// nothing else. The head-up display is the client's entirely: it decides
-	// nothing here, draws nothing here and reports nothing here.
-	//
-	// The viewEntity branch went with the rest. It existed to let the thing
-	// being looked THROUGH draw its own display instead of the player's, and
-	// that is now a mode the game names in STAT_HUD_MODE like any other.
-	if ((cg.snap->ps.viewEntity>0&&cg.snap->ps.viewEntity<ENTITYNUM_WORLD))
-	{
-		return;
-	}
-
-	cgi_UI_MenuPaintAll();
 }
 
 
@@ -2316,10 +2288,6 @@ static void CG_Draw2D( void )
 		// The icon background went rather than moving: it is a retail rudiment
 		// and the owner's decision was not to carry it over.
 
-		if ( cg.zoomMode == 0 )
-		{
-			CG_DrawStats();
-		}
 		CG_DrawAmmoWarning();
 
 		//CROSSHAIR is now done from the crosshair ent trace

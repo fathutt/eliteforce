@@ -198,12 +198,14 @@ void CG_ToggleLAGoggles( void )
 
 /*
 =================
-loadhud MOVED TO THE ENGINE.
+loadhud IS GONE.
 
 This command reloaded the head-up display's .menu files, which this module used
-to parse. It does not parse them any more - the engine does, out of the same
-cg_hudFiles - so the command is registered there, in cl_hudlayout.cpp, and it
-works whether or not a map is running. The old one needed one.
+to parse. When the parsing moved to the engine the command moved with it, into
+cl_hudlayout.cpp. Nothing reads a layout file now - rml/hud.rml and
+rml/select.rml carry their own geometry - so there is nothing left for the
+command to reload, and the reader it lived in has gone. "vid_restart" reloads
+the documents.
 =================
 */
 

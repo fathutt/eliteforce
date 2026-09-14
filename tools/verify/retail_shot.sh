@@ -90,19 +90,19 @@ done
 # on screen is meant to be our interface.
 cp -r "$HERE/fixtures/base/ui" "$RUN/base/" 2>/dev/null
 
-# AND UNDER THE NAME THE GAME MODULE FALLS BACK TO.
+# THE FALLBACK NAMES ARE NOT NEEDED ANY MORE, and what they worked around is
+# worth keeping written down.
 #
-# cg_hudFiles is CVAR_ARCHIVE and the retail default.cfg sets it, so a +set on
-# the command line does not survive: the value that reaches cgame is Academy's
-# own ui/jahud.txt, which is not in this data set, and the fallback is the same
-# file again. Both names then miss and the run stops before the map with
-# "default menu file not found: ui/hud.txt" - a message that names a third file
-# nothing ever opens.
+# The fixture's layout used to be copied down under jahud.txt, jk2hud.txt and
+# hud.txt as well as its own name. cg_hudFiles was CVAR_ARCHIVE and the retail
+# default.cfg set it, so a +set on the command line did not survive: what
+# reached cgame was Academy's own ui/jahud.txt, absent from this data set, and
+# the fallback was the same file again. Both names missed and the run stopped
+# before the map with "default menu file not found: ui/hud.txt" - a message
+# naming a third file nothing ever opened.
 #
-# So the fixture's list goes down under every name the module can ask for.
-for n in jahud.txt jk2hud.txt hud.txt; do
-    cp "$HERE/fixtures/base/ui/df3_hud.txt" "$RUN/base/ui/$n" 2>/dev/null
-done
+# UI-90 took the reader, the cvar and the question out. Nothing opens a layout
+# file, so no name has to be satisfied.
 
 cp "$ENGINE" "$RUN/"
 
@@ -146,8 +146,6 @@ trap 'kill $XVFB 2>/dev/null; [ "${DF3_RETAIL_KEEP:-0}" = "1" ] || rm -rf "$RUN"
       +set com_game academy +set devMode 1 \
       +set com_maxfps "${DF3_RETAIL_MAXFPS:-15}" \
       +set r_mode -1 +set r_customwidth 1280 +set r_customheight 720 \
-      +set cl_hudLayout 1 \
-      +set cg_hudFiles ui/df3_hud.txt \
       +exec df3_retail.cfg \
 ) > "$RUN/run.log" 2>&1
 

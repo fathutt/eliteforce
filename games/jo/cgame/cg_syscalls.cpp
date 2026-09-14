@@ -457,32 +457,6 @@ void cgi_Z_Free( void *ptr )
 	Q_syscall(CG_Z_FREE,ptr);
 }
 
-void cgi_UI_MenuPaintAll(void)
-{
-	Q_syscall(CG_UI_MENUPAINT_ALL);
-}
-
-int cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y)
-{
-	// THE ENGINE READS FIVE ARGUMENTS HERE, and Outcast was passing three.
-	// Q_syscall is variadic and no prototype describes any individual syscall,
-	// so nothing said a word: cl_cgame.cpp took VMA(4) and VMA(5) out of
-	// varargs slots that had never been written and handed the results on as
-	// int*. Nothing was corrupted, because HL_GetMenuInfo guards those two
-	// stores with Com_IsOutcast() - but that guard is in another module and
-	// nothing connects it to the argument count in this line. Two locals cost
-	// nothing and make the boundary honest; Outcast still does not ask for the
-	// size, it just no longer lies about how many answers it has room for.
-	int	w = 0, h = 0;
-
-	return(int) Q_syscall(CG_UI_GETMENUINFO,menuFile,x,y,&w,&h);
-}
-
-int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char* text)
-{
-	return(int) Q_syscall(CG_UI_GETITEMTEXT,menuFile,itemName,text);
-}
-
 int cgi_SP_Register(const char *text, qboolean persist )
 {
 	return Q_syscall( CG_SP_REGISTER, text, persist );
@@ -496,19 +470,4 @@ int cgi_SP_GetStringTextString(const char *text, char *buffer, int bufferLength)
 int cgi_SP_GetStringText(int ID, char *buffer, int bufferLength)
 {
 	return Q_syscall( CG_SP_GETSTRINGTEXT, ID, buffer, bufferLength );
-}
-
-/*
-OpenJK Add
-Since the modules are incompatible, might as well break base compat even further amirite?
-*/
-
-void *cgi_UI_GetMenuByName( const char *menu )
-{
-	return (void *)Q_syscall( CG_OPENJK_GETMENU_BYNAME, menu );
-}
-
-void cgi_UI_Menu_Paint( void *menu, qboolean force )
-{
-	Q_syscall( CG_OPENJK_MENU_PAINT, menu, force );
 }

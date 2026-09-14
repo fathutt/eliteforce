@@ -635,7 +635,6 @@ extern	vmCvar_t		fx_debug;
 
 extern	vmCvar_t		cg_missionInfoCentered;
 extern	vmCvar_t		cg_missionInfoFlashTime;
-extern	vmCvar_t		cg_hudFiles;
 extern	vmCvar_t		cg_shieldRefraction;
 
 /*
@@ -1183,7 +1182,6 @@ int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 int		cgi_SP_GetStringText(int ID, char *buffer, int bufferLength);
 
 
-void	cgi_UI_MenuPaintAll(void);
 
 void	SetWeaponSelectTime(void);
 

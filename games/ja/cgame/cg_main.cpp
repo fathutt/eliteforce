@@ -69,7 +69,6 @@ Ghoul2 Insert End
 */
 
 
-void CG_LoadHudMenu(void);
 int inv_icons[INV_MAX];
 const char *inv_names[] =
 {
@@ -425,7 +424,6 @@ vmCvar_t	fx_freeze;
 vmCvar_t	fx_debug;
 
 vmCvar_t	cg_missionInfoFlashTime;
-vmCvar_t	cg_hudFiles;
 vmCvar_t	cl_hud;
 
 vmCvar_t	cg_neverHearThatDumbBeepingSoundAgain;
@@ -608,7 +606,6 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_legsTurnSlack, "cg_legsTurnSlack", "45", CVAR_ARCHIVE },
 	{ &cg_legsTurnSpeed, "cg_legsTurnSpeed", "360", CVAR_ARCHIVE },
 	{ &cg_missionInfoFlashTime, "cg_missionInfoFlashTime", "10000", 0  },
-	{ &cg_hudFiles, "cg_hudFiles", "ui/jahud.txt", CVAR_ARCHIVE},
 	{ &cl_hud, "cl_hud", "0", 0  },
 
 	{ &cg_VariantSoundCap, "cg_VariantSoundCap", "0", 0 },
@@ -2315,9 +2312,6 @@ void CG_Init( int serverCommandSequence ) {
 		}
 	}
 
-	CG_LoadHudMenu();      // load new hud stuff
-
-	cgi_UI_Menu_OpenByName("loadscreen");
 
 	//rww - Moved from CG_GameStateReceived (we don't want to clear perm ents)
 	memset( cg_entities, 0, sizeof(cg_entities) );
@@ -2336,7 +2330,6 @@ void CG_Init( int serverCommandSequence ) {
 	cg.missionStatusShow = qfalse;
 
 	cg.missionFailedScreen = qfalse;	// Screen hasn't been opened.
-	cgi_UI_MenuCloseAll();	// So the loadscreen menu will turn off just after the opening snapshot
 }
 
 /*
@@ -2908,40 +2901,27 @@ qboolean CG_Asset_Parse(const char **p)
 
 /*
 =================
-THE HEAD-UP DISPLAY'S FILES ARE READ BY THE ENGINE NOW.
+THE HEAD-UP DISPLAY'S FILES ARE NOT READ AT ALL ANY MORE.
 
 Three functions stood here - CG_ParseMenu, CG_Load_Menu and CG_LoadMenus - and
 what they did was open ui/jahud.txt, walk the list of .menu files in it, and
 hand each menudef across the trap boundary to the old menu system, which built
 menus out of them so that this module could later ask that system how wide an
-item is.
+item is. When the old menu system went, the engine read the same files itself
+through cl_hudlayout.cpp, which answered the lookups without being a menu
+system.
 
-The old menu system is gone. The engine reads the same files itself, from the
-same cg_hudFiles this module names, through a reader that answers the lookups
-and does not pretend to be a menu system - see code/client/cl_hudlayout.cpp.
-Doing the work twice was not the problem; doing it into something that no longer
-exists was.
+That reader has gone too, and with it the last thing in the build that opened
+ui/jahud.txt. Nothing positions itself from a layout file now: rml/hud.rml and
+rml/select.rml carry their own geometry in a stylesheet, which is the whole
+point of them. cg_hudFiles named which layout file to read and nobody reads
+one, so it goes as well - an archived cvar that selects between two files the
+build never opens is a setting that does nothing.
 
 The traps those functions called are retired rather than removed, because
 cg_public.h is ordinal - see the note beside them in cl_cgame.cpp.
 =================
 */
-
-/*
-=================
-CG_LoadHudMenu();
-
-WHAT IS LEFT OF IT, which is the cvar and nothing else.
-
-The body loaded the head-up display's .menu files into the old menu system. The
-engine loads them now, out of cg_hudFiles - which this module still registers,
-still archives and still names the default of, because it is the GAME that
-decides which head-up display it has. The reading moved; the choosing did not.
-=================
-*/
-void CG_LoadHudMenu(void)
-{
-}
 
 
 /*
@@ -3179,7 +3159,6 @@ gitem_t *FindInventoryItemTag(int tag)
 
 
 
-int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char *text);
 
 const char *inventoryDesc[15] =
 {

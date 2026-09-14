@@ -387,7 +387,6 @@ void CL_Vid_Restart_f( void ) {
 	// renderer, and reading them once it has gone is the same defect a frame
 	// earlier.
 	CL_RmlRendererLost();
-	CL_HudLayoutLost();
 	CL_SaberRendererLost();
 
 	CL_ShutdownRef(qtrue);
@@ -1294,7 +1293,6 @@ void CL_Init( void ) {
 	// belongs to the renderer, and before the screen, because the screen is
 	// the first thing that will ask for a document.
 	CL_RmlInit();
-	CL_HudLayoutInit();
 
 	CL_StartHunkUsers();
 

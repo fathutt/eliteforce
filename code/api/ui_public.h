@@ -44,10 +44,10 @@ lines of it, and reach into menuDef_t from outside. The second was uiimport_t,
 the struct of engine functions the interface was handed on its way up, because
 single-player compiled the interface in rather than loading it as a module.
 
-Both are gone with the menu system. The interface is RmlUi, it is part of the
-client, and it calls what it needs by name; the head-up display's lookups are
-answered by cl_hudlayout.cpp, which reads the same files and is not a menu
-system.
+Both are gone with the menu system, and so is cl_hudlayout.cpp, which answered
+the head-up display's lookups out of the same files for a while without being a
+menu system. The interface is RmlUi, it is part of the client, it calls what it
+needs by name, and its documents carry their own geometry.
 
 The file is KEPT, empty of declarations, because it is one of the four headers
 that describe the boundaries between the parts of this program and the list of

@@ -7078,10 +7078,11 @@ fi
 #
 # UI-89 moved the three overlays to RmlUi, and before it they were drawn by NO
 # PATH AT ALL: the cgame drew them and asked the retail HUD.MENU layout where to
-# put them, that layout is not in the tree - every run prints "hud layout:
-# ui/jahud.txt not found" - so the ask returns false and CG_DrawWeaponSelect
-# returns early. Nothing in this bench had ever looked at that corner of the
-# screen, so the overlay could go on being absent for ever.
+# put them, and that layout has never been in this tree - assets do not live
+# here - so the ask returned false and CG_DrawWeaponSelect returned early.
+# Nothing in this bench had ever looked at that corner of the screen, so the
+# overlay could go on being absent for ever. UI-90 then took the reader out
+# entirely; the documents carry their own geometry.
 #
 # WHY IT GOES IN A CFG. The lane has a ceiling of ninety-six +commands and sits
 # at eighty-five; a cfg is one +command whatever is in it, which is the same
@@ -8956,7 +8957,7 @@ ENGINE_ARGS=(
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
       "${RETAIL_STEP[@]}"
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0
-      +set cg_hudFiles ui/df3_hud.txt "${CHAR_STEP[@]}"
+      "${CHAR_STEP[@]}"
       +set com_game "$COM_GAME"
       +set devMode 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-30}"
 
@@ -14192,25 +14193,23 @@ fi
 # a screen that does not draw. RmlUi is fetched at configure time rather than
 # vendored, so "is it there" is a question about somebody's network as well as
 # about the code.
-# The head-up display's layout was read.
+# THE HEAD-UP DISPLAY'S LAYOUT WAS READ - AND IT IS NOT READ ANY MORE.
 #
-# The game does not draw its head-up display through the interface - it asks for
-# a rectangle, a colour and a shader by name and paints them itself, forty-one
-# times in cg_draw.cpp alone. That lookup used to go to the eleven thousand
-# lines of ui_shared.cpp; it goes to a reader that does nothing else.
+# Three checks stood here over the life of the move off the old menu system: an
+# in-engine comparison of the new reader against the old one, on in every lane
+# of every sweep; a lane of its own comparing the two PAINTERS pixel for pixel;
+# and this line, which said the layout files were found and how much came out of
+# them. The first two went when there was nothing left to compare against, and
+# both had earned themselves - the comparison caught item rectangles in a menu
+# file being written RELATIVE to the menu, which put every element twenty units
+# up and to the left in the reader's first version.
 #
-# There were two more checks beside this one and both were about the move: an
-# in-engine comparison against the old reader, on in every lane of every sweep,
-# and a lane of its own comparing the two PAINTERS pixel for pixel. Neither can
-# run any more, because there is nothing left to compare against - and both had
-# earned themselves while they could. The comparison caught the item rectangles
-# in a menu file being written RELATIVE to the menu, which put every element
-# twenty units up and to the left in the reader's first version.
-#
-# What is left is the line, which says the files were found and how much came
-# out of them. An install whose head-up display quietly does not load says so
-# here rather than in a frame with nothing at the bottom of it.
-require 'hud layout: '
+# The third goes now, with the reader. rml/hud.rml and rml/select.rml carry
+# their geometry in a stylesheet and no layout file is opened by anything, so
+# the line this required is one the engine can no longer print. It stayed one
+# commit too long and took four lanes red with it, which is the check working:
+# an assertion about a thing that has been deleted fails loudly rather than
+# passing on into a sweep that proves nothing.
 forbid 'disagrees for'
 
 # WHAT THE HEAD-UP DISPLAY ACTUALLY DREW, and it is here to survive its own
@@ -14401,31 +14400,19 @@ if ! grep -qE 'load total +[1-9][0-9]* ms' "$RUN/run.log"; then
 fi
 fi
 
-# ONCE PER RENDERER, not once per lookup.
+# ONCE PER RENDERER, not once per lookup - AND THERE IS NO LOOKUP NOW.
 #
-# The head-up display asks forty-one times a frame, and the first version of
-# this reader decided whether to load by asking whether it had any menus - so a
-# file with none in it, or a missing one, was re-read on every single lookup.
-# Measured before the fix: five identical load lines in five consecutive frames.
-# The lower bound catches the opposite mistake, which is not loading at all.
+# This counted the layout reader's load lines against the number of times the
+# renderer came up. It caught a real defect: the reader's first version decided
+# whether to load by asking whether it had any menus, so a file with none in it,
+# or a missing one, was re-read on every one of the forty-one lookups a frame -
+# five identical load lines in five consecutive frames. The ceiling was the
+# renderer's start count because the layout holds shader handles, which
+# vid_restart rebuilds; written as "exactly one" it went red on the vid_restart
+# lane the first time a full run covered both, and the lane was right.
 #
-# The ceiling is the number of times the RENDERER came up, and that is not a
-# loosening to make a lane pass: the layout holds shader handles, which are
-# indices into a table vid_restart rebuilds, so it is thrown away with the
-# renderer on purpose and read again when the game next asks. Written as
-# "exactly one" this check went red on the vid_restart lane the first time a
-# full run covered both, which is the right way round - the lane was correct
-# and the check was describing a run with no restart in it. Not every renderer
-# start is followed by a lookup either, so the bound is a ceiling rather than an
-# equality: a lane that ends in the menu asks nobody.
-HUD_LOADS=$( grep -c 'hud layout: [0-9]* menu' "$RUN/run.log" || true )
-RENDERER_UPS=$( grep -c -- '----- R_Init -----' "$RUN/run.log" || true )
-
-if [ "$HUD_LOADS" -lt 1 ] || [ "$HUD_LOADS" -gt "$RENDERER_UPS" ]; then
-    report "the head-up display's layout was read $HUD_LOADS time(s) in a run \
-that started the renderer $RENDERER_UPS time(s), and it is read once per renderer"
-fi
-
+# The reader is gone and so is the line it counted. What replaces the question
+# is below: the documents are asked for by name and RmlUi says so.
 require 'RmlUi: '
 
 require 'debugview: roughness'

@@ -665,7 +665,6 @@ extern	vmCvar_t		fx_freeze;
 extern	vmCvar_t		fx_debug;
 
 extern	vmCvar_t		cg_missionInfoFlashTime;
-extern	vmCvar_t		cg_hudFiles;
 extern	vmCvar_t		cl_hud;	// the client's, read here only
 
 extern	vmCvar_t		cg_turnAnims;
@@ -1241,14 +1240,7 @@ void	cgi_Z_Free( void *ptr );
 int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 
 
-void	cgi_UI_Menu_OpenByName(const char *buf);
 void	cgi_UI_SetActive_Menu(const char *name);
-void	cgi_UI_MenuPaintAll(void);
-void	cgi_UI_MenuCloseAll(void);
-int		cgi_UI_GetMenuItemInfo(const char *menuFile,const char *itemName,int *x,int *y,int *w,int *h,vec4_t color,qhandle_t *background);
-int		cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y,int *w,int *h);
-void	cgi_UI_Menu_Paint( void *menu, qboolean force );
-void	*cgi_UI_GetMenuByName( const char *menu );
 
 
 void	SetWeaponSelectTime(void);

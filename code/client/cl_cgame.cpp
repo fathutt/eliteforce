@@ -32,7 +32,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cl_rml.h"
 #include "vmachine.h"
 #include "qcommon/stringed_ingame.h"
-#include "cl_hudlayout.h"
 #include "sys/sys_loadlib.h"
 
 vm_t	cgvm;
@@ -437,106 +436,31 @@ The cgame module is making a system call
 void CM_SnapPVS(vec3_t origin,byte *buffer);
 /*
 =================
-The head-up display's layout, from a reader that is not a menu system.
+THE HEAD-UP DISPLAY'S LAYOUT SERVICE IS GONE, and what it read is not in the
+tree.
 
-The game asks for a rectangle, a colour, a shader and a line of text by menu
-name and item name - forty-one times in cg_draw.cpp alone - and it asks for four
-paintings besides. Until the move, the only thing that could answer was the menu
-system; cl_hudlayout.cpp answers the same questions from the same files without
-being one.
+Ten functions stood here. They answered the game module's lookups - where is
+that item, what colour, what shader, what text - and its four paintings, out of
+ui/jahud.txt and ui/menus.txt through cl_hudlayout.cpp. That reader replaced the
+old menu system and was checked against it in every lane of every full sweep
+before the old one was deleted.
 
-THE MOVE IS OVER AND THE SEAM IS GONE. There was a cvar here, cl_hudLayout,
-whose three values chose the old reader, the new one, or both with the old one
-checked against the new: eight of these functions began with a branch to the old
-reader and half of them ended with a comparison against it. In every lane of
-every full sweep the two never disagreed once, the default moved to the new
-reader alone, and the old reader has now been deleted - which is the only event
-that could end the question.
+What was never true is that anything answered. The ui/ directory has never been
+in this repository - assets do not live here - so HL_Ensure found no file and
+every one of those lookups returned false. The game module's own code reads
+"if the lookup worked, draw"; it did not work, so the selection overlays, the
+load screen's picture and its icon rows drew nothing at all. The service was
+answering "don't know" to every question it was asked and the callers were
+silently agreeing to draw nothing.
 
-What is left is what the game actually asks for, answered once.
+The documents replace it rather than the reader. rml/hud.rml and
+rml/select.rml carry their geometry in a stylesheet, which is a file the build
+does ship, and the load screen now places its rows itself.
+
+The traps are retired rather than removed, for the reason given below: cg_public.h
+is ordinal.
 =================
 */
-
-void CL_HudLayoutInit( void )
-{
-	HL_Init();
-}
-
-// The renderer is going away, and the layout holds shader handles.
-void CL_HudLayoutLost( void )
-{
-	HL_Shutdown();
-}
-
-qboolean CL_HudMenuInfo( const char *menuName, int *x, int *y, int *w, int *h )
-{
-	HL_Ensure();
-
-	return HL_GetMenuInfo( menuName, x, y, w, h );
-}
-
-qboolean CL_HudItemInfo( const char *menuName, const char *itemName,
-	int *x, int *y, int *w, int *h, vec4_t *color, qhandle_t *background )
-{
-	HL_Ensure();
-
-	return HL_GetItemInfo( menuName, itemName, x, y, w, h, color, background );
-}
-
-qboolean CL_HudItemText( const char *menuName, const char *itemName,
-	char *dest, int destSize )
-{
-	HL_Ensure();
-
-	return HL_GetItemText( menuName, itemName, dest, destSize );
-}
-
-/*
-=================
-The head-up display's four paintings.
-
-The three lookups above answer questions; these four DRAW. They were the last
-thing the game asked the old menu system for, and the reason twenty thousand
-lines of it stayed linked into a build that had an interface of its own.
-
-Painting was the one part of the move that could not be checked from inside the
-engine. A lookup can be asked twice and the two answers compared - that is what
-cl_hudLayout 2 did - but two painters given the same frame do not produce two
-answers, they produce one picture. So the comparison was the BENCH's: the same
-map, the same frame, once each way, and the two screenshots had to be the same
-file. That lane was smokehudpaint and it went with the painter it compared
-against; what it proved is in the history and cannot be proved again, because
-there is nothing left to compare to.
-=================
-*/
-void CL_HudPaintAll( void )
-{
-	HL_PaintAll();
-}
-
-void CL_HudCloseAll( void )
-{
-	HL_CloseAll();
-}
-
-void CL_HudOpenByName( const char *menuName )
-{
-	HL_OpenMenu( menuName );
-}
-
-intptr_t CL_HudFindMenu( const char *menuName )
-{
-	// One more than the index, so that "not found" is zero the way the game's
-	// own "did I get one" test expects.
-	const int index = HL_MenuIndex( menuName );
-
-	return ( index < 0 ) ? 0 : (intptr_t)( index + 1 );
-}
-
-void CL_HudPaintMenu( intptr_t handle, qboolean force )
-{
-	HL_PaintIndex( (int)handle - 1 );
-}
 
 /*
 WHICH TRAP SPENDS CG_INIT'S TEN SECONDS.
@@ -1077,19 +1001,16 @@ Ghoul2 Insert End
 		CL_RmlSetActiveMenu( (const char *) VMA(1) );
 		return 0;
 
-	case CG_UI_MENU_OPENBYNAME:
-		CL_HudOpenByName( (const char *) VMA(1) );
-		return 0;
-
 	/*
 	=================
-	RETIRED WITH THE OLD MENU SYSTEM, and still here.
+	RETIRED WITH THE OLD MENU SYSTEM AND THE READER THAT REPLACED IT, and
+	still here.
 
-	These nine were the game module's way of feeding the head-up display's
-	.menu files into that system: open a parse session, walk it, hand each
-	menudef over, reset the lot. The engine reads those same files for itself
-	now - cl_hudlayout.cpp, from the same cg_hudFiles the game names - so the
-	game module does not parse them any more and nothing calls these.
+	Nine of these were the game module's way of feeding the head-up display's
+	.menu files into the old menu system: open a parse session, walk it, hand
+	each menudef over, reset the lot. The engine read those same files for
+	itself after that, through cl_hudlayout.cpp. Nothing reads a layout file
+	now, so the eight that reached that reader join them.
 
 	The CASES stay because the ENUM has to. cg_public.h is ordinal: a game
 	module compiled against it calls trap number thirty-one, not
@@ -1111,46 +1032,15 @@ Ghoul2 Insert End
 	case CG_UI_ENDPARSESESSION:
 	case CG_UI_PARSEEXT:
 	case CG_UI_STRING_INIT:
-		return 0;
-
+	case CG_UI_MENU_OPENBYNAME:
 	case CG_UI_MENUCLOSE_ALL:
-		CL_HudCloseAll();
-		return 0;
-
 	case CG_UI_MENUPAINT_ALL:
-		CL_HudPaintAll();
-		return 0;
-
 	case CG_OPENJK_MENU_PAINT:
-		// args[1] RATHER THAN VMA(1), because what the game is handing back is
-		// no longer an address. VMA is the identity here and would give the
-		// same number, which is exactly why it has to go: a cast that says
-		// "pointer" about a thing that is an index is a lie that compiles.
-		CL_HudPaintMenu( args[1], (qboolean)( args[2] != 0 ) );
-		return 0;
-
 	case CG_OPENJK_GETMENU_BYNAME:
-		return CL_HudFindMenu( (const char *)VMA(1) );
-
-	// These three used to be written out here, with menuDef_t and itemDef_t
-	// dereferenced by hand: window rectangles, fore colours, background shader
-	// handles. That was the only reason the client included ui_shared.h at all,
-	// and it was 517 lines of somebody else's private vocabulary to answer "how
-	// wide is that item". The bodies moved next to the structures they read,
-	// and then those structures and that header went with the menu system.
-	// What answers now is cl_hudlayout.cpp, out of the same files.
 	case CG_UI_GETMENUINFO:
-		return CL_HudMenuInfo( (const char *)VMA(1),
-			(int *)VMA(2), (int *)VMA(3), (int *)VMA(4), (int *)VMA(5) );
-
 	case CG_UI_GETITEMTEXT:
-		return CL_HudItemText( (const char *)VMA(1), (const char *)VMA(2),
-			(char *)VMA(3), 256 );
-
 	case CG_UI_GETITEMINFO:
-		return CL_HudItemInfo( (const char *)VMA(1), (const char *)VMA(2),
-			(int *)VMA(3), (int *)VMA(4), (int *)VMA(5), (int *)VMA(6),
-			(vec4_t *)VMA(7), (qhandle_t *)VMA(8) );
+		return 0;
 
 	// Both string systems are compiled in, so both cases exist and the game
 	// decides at the call. Academy's gamecode never asks for the ID form and

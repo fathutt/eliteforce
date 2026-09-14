@@ -577,33 +577,6 @@ static void CG_DrawZoomMask( void )
 	}
 }
 
-/*
-================
-CG_DrawStats
-
-================
-*/
-static void CG_DrawStats( void )
-{
-	if ( cg_drawStatus.integer == 0 ) {
-		return;
-	}
-
-	// WHAT IS LEFT OF THIS FUNCTION IS THE OLD MENU SYSTEM'S PAINT, and
-	// nothing else. The head-up display is the client's entirely: it decides
-	// nothing here, draws nothing here and reports nothing here.
-	//
-	// The viewEntity branch went with the rest. It existed to let the thing
-	// being looked THROUGH draw its own display instead of the player's, and
-	// that is now a mode the game names in STAT_HUD_MODE like any other.
-	if ((cg.snap->ps.viewEntity>0&&cg.snap->ps.viewEntity<ENTITYNUM_WORLD))
-	{
-		return;
-	}
-
-	cgi_UI_MenuPaintAll();
-}
-
 
 /*
 ===================
@@ -1786,10 +1759,6 @@ static void CG_Draw2D( void )
 		// The icon background went rather than moving: it is a retail rudiment
 		// and the owner's decision was not to carry it over.
 
-		if ( cg.zoomMode == 0 )
-		{
-			CG_DrawStats();
-		}
 		CG_DrawAmmoWarning();
 
 		//CROSSHAIR is now done from the crosshair ent trace
