@@ -355,7 +355,7 @@ visibility_t NPC_CheckVisibility ( gentity_t *ent, int flags )
 NPC_CheckSoundEvents
 -------------------------
 */
-static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel )
+static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel, qboolean onGroundOnly )
 {
 	int	bestEvent = -1;
 	int bestAlert = -1;
@@ -377,6 +377,9 @@ static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAle
 			continue;
 		//must have an owner?
 		if ( mustHaveOwner && !level.alertEvents[i].owner )
+			continue;
+		//must be on the ground?
+		if ( onGroundOnly && !level.alertEvents[i].onGround )
 			continue;
 		//Must be within range
 		dist = DistanceSquared( level.alertEvents[i].position, self->currentOrigin );
@@ -495,7 +498,7 @@ NPC_CheckAlertEvents
 -------------------------
 */
 
-int G_CheckAlertEvents( gentity_t *self, qboolean checkSight, qboolean checkSound, float maxSeeDist, float maxHearDist, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel )
+int G_CheckAlertEvents( gentity_t *self, qboolean checkSight, qboolean checkSound, float maxSeeDist, float maxHearDist, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel, qboolean onGroundOnly )
 {
 	if ( g_entities[0].health <= 0 )
 	{
@@ -509,7 +512,7 @@ int G_CheckAlertEvents( gentity_t *self, qboolean checkSight, qboolean checkSoun
 	int bestSightAlert = -1;
 
 	//get sound event
-	bestSoundEvent = G_CheckSoundEvents( self, maxHearDist, ignoreAlert, mustHaveOwner, minAlertLevel );
+	bestSoundEvent = G_CheckSoundEvents( self, maxHearDist, ignoreAlert, mustHaveOwner, minAlertLevel, onGroundOnly );
 	//get sound event alert level
 	if ( bestSoundEvent >= 0 )
 	{
@@ -549,9 +552,9 @@ int G_CheckAlertEvents( gentity_t *self, qboolean checkSight, qboolean checkSoun
 	return bestSoundEvent;
 }
 
-int NPC_CheckAlertEvents( qboolean checkSight, qboolean checkSound, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel )
+int NPC_CheckAlertEvents( qboolean checkSight, qboolean checkSound, int ignoreAlert, qboolean mustHaveOwner, int minAlertLevel, qboolean onGroundOnly )
 {
-	return G_CheckAlertEvents( NPC, checkSight, checkSound, NPCInfo->stats.visrange, NPCInfo->stats.earshot, ignoreAlert, mustHaveOwner, minAlertLevel );
+	return G_CheckAlertEvents( NPC, checkSight, checkSound, NPCInfo->stats.visrange, NPCInfo->stats.earshot, ignoreAlert, mustHaveOwner, minAlertLevel, onGroundOnly );
 }
 
 qboolean G_CheckForDanger( gentity_t *self, int alertEvent )
@@ -596,7 +599,7 @@ AddSoundEvent
 -------------------------
 */
 qboolean RemoveOldestAlert( void );
-void AddSoundEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, qboolean needLOS )
+void AddSoundEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, qboolean needLOS, qboolean onGround )
 {
 	//FIXME: Handle this in another manner?
 	if ( level.numAlertEvents >= MAX_ALERT_EVENTS )
@@ -631,6 +634,8 @@ void AddSoundEvent( gentity_t *owner, vec3_t position, float radius, alertEventL
 	{
 		level.alertEvents[ level.numAlertEvents ].addLight	= 0;	//will force an LOS trace on this sound
 	}
+	level.alertEvents[ level.numAlertEvents ].onGround = onGround;
+
 	level.alertEvents[ level.numAlertEvents ].ID		= level.curAlertID++;
 	level.alertEvents[ level.numAlertEvents ].timestamp	= level.time;
 

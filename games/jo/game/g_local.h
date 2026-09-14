@@ -137,6 +137,7 @@ public:
 	float				addLight;	//additional light- makes it more noticable, even in darkness
 	int					ID;			//unique... if get a ridiculous number, this will repeat, but should not be a problem as it's just comparing it to your lastAlertID
 	int					timestamp;	//when it was created
+	qboolean			onGround;	//alert is on the ground (only used for sounds)
 
 
 	void sg_export(
@@ -151,6 +152,7 @@ public:
 		saved_game.write<float>(addLight);
 		saved_game.write<int32_t>(ID);
 		saved_game.write<int32_t>(timestamp);
+		saved_game.write<int32_t>(onGround);
 	}
 
 	void sg_import(
@@ -165,6 +167,7 @@ public:
 		saved_game.read<float>(addLight);
 		saved_game.read<int32_t>(ID);
 		saved_game.read<int32_t>(timestamp);
+		saved_game.read<int32_t>(onGround);
 	}
 }; // alertEvent_t
 
@@ -642,9 +645,9 @@ void G_WriteSessionData( void );
 // NPC_senses.cpp
 //
 extern void AddSightEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, float addLight=0.0f );
-extern void AddSoundEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, qboolean needLOS = qfalse );
+extern void AddSoundEvent( gentity_t *owner, vec3_t position, float radius, alertEventLevel_e alertLevel, qboolean needLOS = qfalse, qboolean onGround = qfalse );
 extern qboolean G_CheckForDanger( gentity_t *self, int alertEvent );
-extern int G_CheckAlertEvents( gentity_t *self, qboolean checkSight, qboolean checkSound, float maxSeeDist, float maxHearDist, int ignoreAlert = -1, qboolean mustHaveOwner = qfalse, int minAlertLevel = AEL_MINOR );
+extern int G_CheckAlertEvents( gentity_t *self, qboolean checkSight, qboolean checkSound, float maxSeeDist, float maxHearDist, int ignoreAlert = -1, qboolean mustHaveOwner = qfalse, int minAlertLevel = AEL_MINOR, qboolean onGroundOnly = qfalse );
 extern qboolean G_CheckForDanger( gentity_t *self, int alertEvent );
 extern qboolean G_ClearLOS( gentity_t *self, const vec3_t start, const vec3_t end );
 extern qboolean G_ClearLOS( gentity_t *self, gentity_t *ent, const vec3_t end );

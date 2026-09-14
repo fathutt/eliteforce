@@ -304,7 +304,7 @@ qboolean NPC_CheckEnemyExt( qboolean checkAlerts = qfalse );
 qboolean NPC_FindPlayer( void );
 qboolean NPC_CheckCanAttackExt( void );
 
-int NPC_CheckAlertEvents( qboolean checkSight, qboolean checkSound, int ignoreAlert = -1, qboolean mustHaveOwner = qfalse, int minAlertLevel = AEL_MINOR );
+int NPC_CheckAlertEvents( qboolean checkSight, qboolean checkSound, int ignoreAlert = -1, qboolean mustHaveOwner = qfalse, int minAlertLevel = AEL_MINOR, qboolean onGroundOnly = qfalse );
 qboolean NPC_CheckForDanger( int alertEvent );
 void G_AlertTeam( gentity_t *victim, gentity_t *attacker, float radius, float soundDist );
 

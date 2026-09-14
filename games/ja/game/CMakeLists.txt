@@ -132,7 +132,6 @@ set(JAGameGameFiles
 	"${JADir}/game/wp_bot_laser.cpp"
 	"${JADir}/game/wp_bowcaster.cpp"
 	"${JADir}/game/wp_concussion.cpp"
-	"${JADir}/game/wp_det_pack.cpp"
 	"${JADir}/game/wp_disruptor.cpp"
 	"${JADir}/game/wp_emplaced_gun.cpp"
 	"${JADir}/game/wp_melee.cpp"

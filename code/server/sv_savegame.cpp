@@ -761,11 +761,16 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // to keep is a format that WILL change again.
 //
 // BUMP DF3_SAVE_FORMAT_VERSION WHENEVER ANY sg_export CHANGES WHAT IT WRITES.
-// There is no check that enforces this yet and that is written down rather than
-// implied: it is the one part of this that still depends on a person
-// remembering, which is the shape check_savefields.py exists to argue against.
+// tools/ci/check_saveformat.py enforces this now - it hashes every sg_export
+// and sg_import body and every read_chunk and write_chunk line, and refuses a
+// digest that moved under a version that did not. The note that used to stand
+// here, saying nothing enforced it, was written before that check existed.
+//
+// Version 2, 14 September 2026: alertEvent_t gained onGround. Outcast had no
+// such field; Academy did, and bringing the two games onto one alert record is
+// ARC-03. A save written by version 1 is refused by name rather than misread.
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 1;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 2;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
