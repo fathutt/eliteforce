@@ -138,13 +138,24 @@ void CG_RegisterWeapon( int weaponNum ) {
 		weaponInfo->weaponIconNoAmmo = cgi_R_RegisterShaderNoMip( va("%s_na",weaponData[weaponNum].weaponIcon));
 	}
 
-	for ( ammo = bg_itemlist + 1 ; ammo->classname ; ammo++ ) {
-		if ( ammo->giType == IT_AMMO && ammo->giTag == weaponData[weaponNum].ammoIndex) {
+	// The same hole in bg_itemlist as the weapon scan above, with a quieter
+	// consequence: in Outcast every ammo item sits past slot 9, so this loop
+	// ended before it reached any of them and NO ammo model was registered at
+	// all. Nothing crashed - the test just under it lets a missing ammo item
+	// through - which is why it outlived the weapon scan.
+	ammo = NULL;
+	for ( int ammoIndex = 1 ; ammoIndex < bg_numItems ; ammoIndex++ ) {
+		if ( !bg_itemlist[ammoIndex].classname ) {
+			continue;
+		}
+		if ( bg_itemlist[ammoIndex].giType == IT_AMMO
+			&& bg_itemlist[ammoIndex].giTag == weaponData[weaponNum].ammoIndex ) {
+			ammo = &bg_itemlist[ammoIndex];
 			break;
 		}
 	}
 
-	if ( ammo->classname && ammo->world_model ) {
+	if ( ammo && ammo->classname && ammo->world_model ) {
 		weaponInfo->ammoModel = cgi_R_RegisterModel( ammo->world_model );
 	}
 
