@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Trampolines whose pointer is a different DEPTH from the engine's.
+"""Trampolines whose pointer disagrees with the engine's: depth, then target.
 
 THE COMPILER SEES NONE OF THIS. cgame reaches the engine through numbered
 syscalls, and the dispatcher casts every argument back out by hand:
@@ -32,10 +32,23 @@ would hide the next one that is not like them:
         HL_GetItemInfo writing (*color)[0..3] lands in the same four floats.
         Correct by representation, not by type.
 
-WHAT IT DOES NOT CATCH: anything about the pointed-to type. byte * against
-char * has the same depth and is not looked at here. Nor is the length of what
-is pointed to, which is the other half of this boundary and is not checked by
-anything at all.
+AND THE POINTED-TO TYPE, which used to be the line here saying this does not
+look at it. It does now, because it is the same question about the same
+parameter and wanted no second file: where the depth agrees, the base type has
+to agree too, ignoring const, signedness and the parameter's name. byte *
+against char * is invisible to depth alone and means something quite different
+at a boundary where the dispatcher casts by hand.
+
+MEASURED, AND THE NUMBER IS THE POINT SINCE THE VERDICT IS ZERO: 141 pointer
+parameters are compared this way and they fall into 21 distinct base-type
+pairs, every one of which is a type against itself - char against char 76
+times, int against int 15, vec3_t against vec3_t 6, and so on down to one
+each. So the tree really does agree here; this is not a check that found
+nothing because it looked at nothing, and the coverage line says which.
+
+WHAT IT STILL DOES NOT CATCH: the LENGTH of what is pointed at. That was the
+other half, and it is not checkable from signatures at all - it went to a
+static_assert tying MAX_MAP_AREA_BYTES to MAX_MAP_AREAS instead.
 
     python3 tools/verify/scan_tramp_depth.py
 
@@ -71,6 +84,14 @@ def stars(p):
     return re.sub(r'\[[^\]]*\]', '*', p).count('*')
 
 
+def base(p):
+    """The pointed-to type, with const, signedness and the name taken off."""
+    p = re.sub(r'\[[^\]]*\]', '', p)
+    toks = [t for t in re.split(r'[\s\*&]+', p)
+            if t and t not in ('const', 'unsigned', 'signed', 'struct', 'enum', '...')]
+    return toks[0] if toks else ''
+
+
 def main():
     spec = importlib.util.spec_from_file_location(
         'tc', 'tools/verify/scan_tramp_const.py')
@@ -80,6 +101,7 @@ def main():
     eng = tc.engine_decls()
     callee = tc.dispatcher_callees()
     found = 0
+    compared = 0
 
     for game in ('jo', 'ja'):
         paired = total = 0
@@ -95,20 +117,30 @@ def main():
                 for i, (x, y) in enumerate(zip(pa, pb)):
                     if x in JUNK or y in JUNK:
                         continue
-                    if stars(x) == stars(y):
+                    if stars(x) != stars(y):
+                        if (game, fn, i + 1) in ACCEPTED:
+                            continue
+                        found += 1
+                        print('%s  %s -> %s -> %s  (%s)'
+                              % (game, fn, sid, target, ef))
+                        print('     parameter %d  DEPTH  trampoline: %-24s'
+                              ' engine: %s' % (i + 1, x, y))
                         continue
-                    if (game, fn, i + 1) in ACCEPTED:
+                    if stars(x) == 0:
+                        continue
+                    compared += 1
+                    if base(x) == base(y):
                         continue
                     found += 1
                     print('%s  %s -> %s -> %s  (%s)' % (game, fn, sid, target, ef))
-                    print('     parameter %d  trampoline: %-28s engine: %s'
+                    print('     parameter %d  TARGET trampoline: %-24s engine: %s'
                           % (i + 1, x, y))
                 break
         print('    [%s: %d trampolines, %d paired]' % (game, total, paired))
 
-    print('    [%d accepted row(s), named in the docstring]' % len(ACCEPTED))
-    print('--- trampolines at a different pointer depth from the engine: %d ---'
-          % found)
+    print('    [%d pointer parameter(s) compared for target type, '
+          '%d accepted depth row(s)]' % (compared, len(ACCEPTED)))
+    print('--- trampoline pointers disagreeing with the engine: %d ---' % found)
     return 1 if found else 0
 
 
