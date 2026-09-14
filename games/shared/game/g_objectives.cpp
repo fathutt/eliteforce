@@ -43,6 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define	G_OBJECTIVES_CPP
 
 #include "game/objectives.h"
+#include "game/g_functions.h"
 #include "qcommon/df3_saved_game_helper.h"
 
 qboolean	missionInfo_Updated;

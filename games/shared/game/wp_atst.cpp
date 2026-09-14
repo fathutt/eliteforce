@@ -49,6 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/b_local.h"
 #include "game/wp_saber.h"
 #include "game/w_local.h"
+#include "game/g_functions.h"
 
 // ATST Main
 //---------------------------------------------------------

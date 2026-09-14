@@ -54,6 +54,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // include path, so "game/b_local.h" resolves into whichever game is compiling.
 #include "game/b_local.h"
 #include "game/Q3_Interface.h"
+#include "game/g_functions.h"
 
 /*
 void NPC_AngerSound (void)

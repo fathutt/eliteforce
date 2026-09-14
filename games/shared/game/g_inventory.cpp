@@ -40,6 +40,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // declaration changes: sizeof follows the array, the constant has to be
 // remembered. Outcast's line is kept.
 #include "game/g_local.h"
+#include "game/g_functions.h"
 
 /*
 ================

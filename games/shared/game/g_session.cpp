@@ -38,6 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // is part of the saved-game structure.
 #include "game/g_local.h"
 #include "game/objectives.h"
+#include "game/g_functions.h"
 
 /*
 =======================================================================

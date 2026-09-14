@@ -49,6 +49,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/b_local.h"
 #include "game/g_nav.h"
 #include "game/Q3_Interface.h"
+#include "game/g_functions.h"
 
 extern int g_crosshairEntNum;
 

@@ -41,6 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // two trees: ${JADir} and ${JODir} each come first on their own build's include
 // path, so "game/g_local.h" resolves into whichever game is compiling.
 #include "game/g_local.h"
+#include "game/g_functions.h"
 
 
 /*#define POOLSIZE	(2 * 1024 * 1024)

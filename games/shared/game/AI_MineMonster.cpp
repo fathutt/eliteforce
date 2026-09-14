@@ -32,6 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // replace Outcast's precompiled-header g_headers.h. G2_NOCOLLIDE stays
 // Outcast's spelling against (EG2_Collision)0.
 #include "game/b_local.h"
+#include "game/g_functions.h"
 
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 

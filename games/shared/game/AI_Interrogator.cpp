@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // the client - it sets MT_WALK when the interrogator lands.
 #include "game/b_local.h"
 #include "game/g_nav.h"
+#include "game/g_functions.h"
 
 void Interrogator_Idle( void );
 void DeathFX( gentity_t *ent );

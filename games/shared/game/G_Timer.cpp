@@ -51,6 +51,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // spells the same thing TIMER_Clear( self->s.number ). Academy gains an
 // overload it does not call, which costs nothing.
 #include "game/g_local.h"
+#include "game/g_functions.h"
 #include "rufl/hstring.h"
 #include "qcommon/df3_saved_game_helper.h"
 

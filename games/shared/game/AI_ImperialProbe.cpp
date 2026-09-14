@@ -37,6 +37,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // client - it sets MT_RUNJUMP when the probe's head comes off.
 #include "game/b_local.h"
 #include "game/g_nav.h"
+// cg_local.h is here for one thing: the bolt matrix below is asked for at
+// cg.time when there is one. g_headers.h used to pull it in with the comment
+// "Evil? Maybe. Necessary? Absolutely." - it is named here instead.
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
 
 gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire = qfalse );
 extern gitem_t	*FindItemForAmmo( ammo_t ammo );
