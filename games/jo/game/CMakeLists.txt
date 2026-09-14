@@ -101,7 +101,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_target.cpp"
 	"${JODir}/game/g_trigger.cpp"
 	"${JODir}/game/g_turret.cpp"
-	"${JODir}/game/g_usable.cpp"
 	"${JODir}/game/g_utils.cpp"
 	"${JODir}/game/g_weapon.cpp"
 	"${JODir}/game/g_weaponLoad.cpp"

@@ -395,6 +395,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/NPC_misc.cpp"
 	"${GameSharedDir}/game/g_camera.cpp"
 	"${GameSharedDir}/game/g_ref.cpp"
+	"${GameSharedDir}/game/g_usable.cpp"
 	"${GameSharedDir}/game/wp_flechette.cpp"
 	"${GameSharedDir}/game/wp_demp2.cpp"
 	"${GameSharedDir}/game/wp_det_pack.cpp"

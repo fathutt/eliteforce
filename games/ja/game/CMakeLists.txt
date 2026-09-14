@@ -104,7 +104,6 @@ set(JAGameGameFiles
 	"${JADir}/game/G_Timer.cpp"
 	"${JADir}/game/g_trigger.cpp"
 	"${JADir}/game/g_turret.cpp"
-	"${JADir}/game/g_usable.cpp"
 	"${JADir}/game/g_utils.cpp"
 	"${JADir}/game/g_weapon.cpp"
 	"${JADir}/game/g_weaponLoad.cpp"
