@@ -59,20 +59,46 @@ def split_args(rest):
 
 
 def engine_kinds(path='code/client/cl_cgame.cpp'):
-    """case CG_X: -> {position: 'F' float bits | 'A' pointer | 'i' plain int}"""
+    """case CG_X: -> {position: 'F' float bits | 'A' pointer | 'i' plain int}
+
+    TWO THINGS THIS HAS TO GET RIGHT, both of which the first version did not,
+    and both of which cost scan_syscall_arity.py a real blind spot before
+    e6faf18 fixed them there.
+
+    Only the DISPATCHER counts. cl_cgame.cpp also holds a table that turns a
+    syscall id into a name for tracing - `case CG_X: return "some name";` -
+    which reads no arguments at all.
+
+    A FALL-THROUGH GROUP shares one body. CG_SP_GETSTRINGTEXTSTRING falls
+    through to CG_SP_GETSTRINGTEXT; without propagating the body upwards the
+    first of the two is recorded as reading nothing, and a PASSFLOAT misused at
+    one of its positions would have been invisible here. Measured: that is the
+    one and only id whose read-map this correction changes.
+    """
     s = re.sub(r'//[^\n]*', '', open(path, errors='replace').read())
-    out = {}
+    m = re.search(r'\bCL_CgameSystemCalls\s*\([^)]*\)\s*\{', s)
+    if m:
+        s = s[m.end():]
+    out, pending = {}, []
     parts = re.split(r'\bcase\s+(CG_\w+)\s*:', s)
     for i in range(1, len(parts), 2):
-        body = parts[i + 1].split('case ')[0]
+        name, body = parts[i], parts[i + 1]
+        if not body.strip():
+            pending.append(name)
+            continue
+        body = body.split('case ')[0]
         d = {}
-        for m in re.finditer(r'\bVMF\s*\(\s*(\d+)\s*\)', body):
-            d[int(m.group(1))] = 'F'
-        for m in re.finditer(r'\bVMA\s*\(\s*(\d+)\s*\)', body):
-            d.setdefault(int(m.group(1)), 'A')
-        for m in re.finditer(r'\bargs\s*\[\s*(\d+)\s*\]', body):
-            d.setdefault(int(m.group(1)), 'i')
-        out[parts[i]] = d
+        for x in re.finditer(r'\bVMF\s*\(\s*(\d+)\s*\)', body):
+            d[int(x.group(1))] = 'F'
+        for x in re.finditer(r'\bVMA\s*\(\s*(\d+)\s*\)', body):
+            d.setdefault(int(x.group(1)), 'A')
+        for x in re.finditer(r'\bargs\s*\[\s*(\d+)\s*\]', body):
+            d.setdefault(int(x.group(1)), 'i')
+        for label in pending + [name]:
+            out[label] = d
+        pending = []
+    for label in pending:
+        out[label] = {}
     return out
 
 
