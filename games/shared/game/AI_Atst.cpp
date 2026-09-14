@@ -20,9 +20,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
-#include "b_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Academy's copy is the base, by the four owner decisions of 14 September for
+// the droid family: Academy's effect paths, WP_BRYAR_PISTOL, const vec3_t on
+// the pain callback, and Outcast's G2_NOCOLLIDE where that appears.
+#include "game/b_local.h"
+#include "game/g_functions.h"
+#include "cgame/cg_local.h"
 
 
 #define	MIN_MELEE_RANGE		640
@@ -36,7 +42,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define LEFT_ARM_HEALTH 40
 #define RIGHT_ARM_HEALTH 40
 
-extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 /*
 -------------------------
 NPC_ATST_Precache
@@ -54,7 +59,7 @@ void NPC_ATST_Precache(void)
 	G_EffectIndex( "env/med_explode2" );
 //	G_EffectIndex( "smaller_chunks" );
 	G_EffectIndex( "blaster/smoke_bolton" );
-	G_EffectIndex( "droidexplosion1" );
+	G_EffectIndex( "explosions/droidexplosion1" );
 }
 
 //-----------------------------------------------------------------
@@ -85,7 +90,7 @@ Called by NPC's and player in an ATST
 -------------------------
 */
 
-void G_ATSTCheckPain( gentity_t *self, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void G_ATSTCheckPain( gentity_t *self, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	int newBolt;
 
@@ -107,7 +112,7 @@ void G_ATSTCheckPain( gentity_t *self, gentity_t *other, vec3_t point, int damag
 			{
 //				G_PlayEffect( "small_chunks", self->playerModel, self->genericBolt1, self->s.number);
 				ATST_PlayEffect( self, self->genericBolt1, "env/med_explode2" );
-				G_PlayEffect( "blaster/smoke_bolton", self->playerModel, newBolt, self->s.number);
+				G_PlayEffect( G_EffectIndex("blaster/smoke_bolton"), self->playerModel, newBolt, self->s.number, point);
 			}
 
 			gi.G2API_SetSurfaceOnOff( &self->ghoul2[self->playerModel], "head_light_blaster_cann", TURN_OFF );
@@ -122,7 +127,7 @@ void G_ATSTCheckPain( gentity_t *self, gentity_t *other, vec3_t point, int damag
 			{
 //				G_PlayEffect( "small_chunks", self->playerModel, self->genericBolt2, self->s.number);
 				ATST_PlayEffect( self, self->genericBolt2, "env/med_explode2" );
-				G_PlayEffect( "blaster/smoke_bolton", self->playerModel, newBolt, self->s.number);
+				G_PlayEffect( G_EffectIndex("blaster/smoke_bolton"), self->playerModel, newBolt, self->s.number, point);
 			}
 
 			gi.G2API_SetSurfaceOnOff( &self->ghoul2[self->playerModel], "head_concussion_charger", TURN_OFF );
@@ -134,7 +139,7 @@ void G_ATSTCheckPain( gentity_t *self, gentity_t *other, vec3_t point, int damag
 NPC_ATST_Pain
 -------------------------
 */
-void NPC_ATST_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void NPC_ATST_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	G_ATSTCheckPain( self, other, point, damage, mod, hitLoc );
 	NPC_Pain( self, inflictor, other, point, damage, mod );

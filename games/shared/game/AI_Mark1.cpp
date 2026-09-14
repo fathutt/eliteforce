@@ -19,9 +19,14 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
-#include "b_local.h"
-#include "g_nav.h"
+
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md. Academy's copy is the
+// base, by the four owner decisions of 14 September for the droid family.
+#include "game/b_local.h"
+#include "game/g_nav.h"
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
 
 #define	MIN_MELEE_RANGE				320
 #define	MIN_MELEE_RANGE_SQR			( MIN_MELEE_RANGE * MIN_MELEE_RANGE )
@@ -82,15 +87,15 @@ void NPC_Mark1_Precache(void)
 
 //	G_EffectIndex( "small_chunks");
 	G_EffectIndex( "env/med_explode2");
-	G_EffectIndex( "probeexplosion1");
+	G_EffectIndex( "explosions/probeexplosion1");
 	G_EffectIndex( "blaster/smoke_bolton");
 	G_EffectIndex( "bryar/muzzle_flash");
-	G_EffectIndex( "droidexplosion1" );
+	G_EffectIndex( "explosions/droidexplosion1" );
 
 	RegisterItem( FindItemForAmmo( 	AMMO_METAL_BOLTS));
 	RegisterItem( FindItemForAmmo( AMMO_BLASTER ));
 	RegisterItem( FindItemForWeapon( WP_BOWCASTER ));
-	RegisterItem( FindItemForWeapon( WP_BLASTER_PISTOL ));
+	RegisterItem( FindItemForWeapon( WP_BRYAR_PISTOL ));
 }
 
 /*
@@ -114,9 +119,8 @@ void NPC_Mark1_Part_Explode( gentity_t *self, int bolt )
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, dir );
 
 		G_PlayEffect( "env/med_explode2", org, dir );
+		G_PlayEffect( G_EffectIndex("blaster/smoke_bolton"), self->playerModel, bolt, self->s.number, org );
 	}
-
-	G_PlayEffect( "blaster/smoke_bolton", self->playerModel, bolt, self->s.number );
 }
 
 /*
@@ -207,7 +211,7 @@ void Mark1Dead_FireBlaster (void)
 	G_Sound( NPC, G_SoundIndex("sound/chars/mark1/misc/mark1_fire"));
 
 	missile->classname = "bryar_proj";
-	missile->s.weapon = WP_BLASTER_PISTOL;
+	missile->s.weapon = WP_BRYAR_PISTOL;
 
 	missile->damage = 1;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
@@ -332,7 +336,7 @@ NPC_Mark1_Pain
 - look at what was hit and see if it should be removed from the model.
 -------------------------
 */
-void NPC_Mark1_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void NPC_Mark1_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	int newBolt,i,chance;
 
@@ -492,7 +496,7 @@ void Mark1_FireBlaster(void)
 	missile = CreateMissile( muzzle1, forward, 1600, 10000, NPC );
 
 	missile->classname = "bryar_proj";
-	missile->s.weapon = WP_BLASTER_PISTOL;
+	missile->s.weapon = WP_BRYAR_PISTOL;
 
 	missile->damage = 1;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;

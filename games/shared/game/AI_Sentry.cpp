@@ -19,10 +19,22 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
-#include "b_local.h"
-#include "g_nav.h"
+
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// OUTCAST'S copy is the base here, unlike the rest of the droid family, and
+// deliberately: Sentry_Hunt carries the combination the owner asked for on 14
+// September - Academy's NPC_MoveToGoal decides the route, Outcast's push moves
+// the drone - and taking Academy's copy would have thrown it away. The other
+// three decisions were applied to this copy instead: WP_BRYAR_PISTOL, const
+// vec3_t on the pain callback, and Outcast's own G2_NOCOLLIDE kept where
+// Academy wrote (EG2_Collision)0.
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
+#include "game/b_local.h"
+#include "game/g_nav.h"
 
 gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire = qfalse );
 extern gitem_t	*FindItemForAmmo( ammo_t ammo );
@@ -96,7 +108,7 @@ void sentry_use( gentity_t *self, gentity_t *other, gentity_t *activator)
 NPC_Sentry_Pain
 -------------------------
 */
-void NPC_Sentry_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void NPC_Sentry_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	NPC_Pain( self, inflictor, other, point, damage, mod );
 
@@ -196,7 +208,7 @@ void Sentry_Fire (void)
 	missile = CreateMissile( muzzle, forward, 1600, 10000, NPC );
 
 	missile->classname = "bryar_proj";
-	missile->s.weapon = WP_BLASTER_PISTOL;
+	missile->s.weapon = WP_BRYAR_PISTOL;
 
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
 	missile->methodOfDeath = MOD_ENERGY;

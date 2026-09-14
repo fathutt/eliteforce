@@ -63,7 +63,7 @@ extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time 
 extern int PM_PickAnim( gentity_t *self, int minAnim, int maxAnim );
 extern qboolean PM_InOnGroundAnim ( playerState_t *ps );
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
-extern void G_ATSTCheckPain( gentity_t *self, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc );
+extern void G_ATSTCheckPain( gentity_t *self, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc );
 extern qboolean Jedi_WaitingAmbush( gentity_t *self );
 extern qboolean G_ClearViewEntity( gentity_t *ent );
 extern qboolean PM_CrouchAnim( int anim );

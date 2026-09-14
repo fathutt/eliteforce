@@ -19,10 +19,18 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
-#include "b_local.h"
-#include "g_nav.h"
+
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// OUTCAST'S copy is the base here, for the same reason as AI_Sentry.cpp:
+// Remote_Hunt carries the owner's combination of Academy's routing and
+// Outcast's propulsion. The other three decisions were applied to this copy.
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
+#include "game/b_local.h"
+#include "game/g_nav.h"
 
 gentity_t *CreateMissile( vec3_t org, vec3_t dir, float vel, int life, gentity_t *owner, qboolean altFire = qfalse );
 void Remote_Strafe( void );
@@ -50,7 +58,7 @@ void NPC_Remote_Precache(void)
 NPC_Remote_Pain
 -------------------------
 */
-void NPC_Remote_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void NPC_Remote_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	SaveNPCGlobals();
 	SetNPCGlobals( self );
@@ -297,7 +305,7 @@ void Remote_Fire (void)
 	G_PlayEffect( "bryar/muzzle_flash", NPC->currentOrigin, forward );
 
 	missile->classname = "briar";
-	missile->s.weapon = WP_BLASTER_PISTOL;
+	missile->s.weapon = WP_BRYAR_PISTOL;
 
 	missile->damage = 10;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;

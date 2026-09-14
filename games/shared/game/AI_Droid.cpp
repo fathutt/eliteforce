@@ -20,8 +20,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "b_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md. Academy's copy is the
+// base, by the four owner decisions of 14 September for the droid family.
+//
+// Academy also refuses pain while self->NPC->ignorePain is set, which Outcast
+// did not check here although the field is in its own b_public.h and saved
+// with the rest. That comes along with the base.
+#include "game/b_local.h"
+#include "game/g_functions.h"
 
 //static void R5D2_LookAround( void );
 float NPC_GetPainChance( gentity_t *self, int damage );

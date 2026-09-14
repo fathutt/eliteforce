@@ -20,13 +20,18 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
-#include "b_local.h"
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Academy's copy is the base, and two owner decisions of 14 September are
+// already in it: the alternate shot is a ROCKET and carries MASK_SHOT without
+// CONTENTS_LIGHTSABER, because a blade turns aside a blaster bolt and not a
+// rocket; and the main gun reads WP_ATST_SIDE for its splash rather than the
+// repeater's row, which was zero and left the gun with no area damage at all.
+#include "game/g_local.h"
+#include "game/b_local.h"
 #include "game/wp_saber.h"
-#include "w_local.h"
-#include "g_functions.h"
+#include "game/w_local.h"
 
 // ATST Main
 //---------------------------------------------------------
@@ -110,11 +115,6 @@ void WP_ATSTSideAltFire( gentity_t *ent )
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_HEAVY_WEAP_CLASS;
 	missile->methodOfDeath = MOD_EXPLOSIVE;
 	missile->splashMethodOfDeath = MOD_EXPLOSIVE_SPLASH;
-	// No CONTENTS_LIGHTSABER: this one is a ROCKET, and a rocket is not
-	// something a blade turns aside - only a blaster bolt is. Academy has had
-	// MASK_SHOT alone here all along and Outcast's extra flag is the bug.
-	// Owner's decision, 14 September. The gun's MAIN shot, an energy bolt,
-	// keeps the flag in both games a few lines down, which is the difference.
 	missile->clipmask = MASK_SHOT;
 
 	// Scale damage down a bit if it is coming from an NPC
@@ -162,6 +162,13 @@ void WP_ATSTSideFire( gentity_t *ent )
 	missile->methodOfDeath = MOD_ENERGY;
 	missile->clipmask = MASK_SHOT | CONTENTS_LIGHTSABER;
 
+	// WP_REPEATER here until 14 September 2026, and it cost this gun its area
+	// damage outright: the repeater's PRIMARY splash is zero and zero in the
+	// weapon table, so Academy's AT-ST side gun had no splash at all. Outcast
+	// reads WP_ATST_SIDE - 10 damage over a radius of 16, small but present,
+	// and the source's own comment beside those numbers says as much. Owner's
+	// decision: take Outcast's in both. Same shape as the DEMP2 slip in
+	// 87b1bac, and the third weapon found reading another weapon's row.
 	missile->splashDamage = weaponData[WP_ATST_SIDE].splashDamage * ( ent->s.number == 0 ? 1.0f : 0.6f );
 	missile->splashRadius = weaponData[WP_ATST_SIDE].splashRadius;
 

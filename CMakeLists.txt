@@ -386,12 +386,20 @@ set(GameSharedCGameHeaders
 # FX_Emplaced.cpp applies. A build artefact of the MSVC era was making code look
 # like it had diverged when it had not.
 set(GameSharedGameFiles
+	"${GameSharedDir}/game/AI_Atst.cpp"
+	"${GameSharedDir}/game/AI_Droid.cpp"
+	"${GameSharedDir}/game/AI_Mark1.cpp"
+	"${GameSharedDir}/game/AI_Mark2.cpp"
+	"${GameSharedDir}/game/AI_Remote.cpp"
+	"${GameSharedDir}/game/AI_Sentry.cpp"
 	"${GameSharedDir}/game/NPC_misc.cpp"
 	"${GameSharedDir}/game/g_camera.cpp"
 	"${GameSharedDir}/game/g_ref.cpp"
 	"${GameSharedDir}/game/wp_flechette.cpp"
 	"${GameSharedDir}/game/wp_demp2.cpp"
 	"${GameSharedDir}/game/wp_det_pack.cpp"
+	"${GameSharedDir}/game/wp_atst.cpp"
+	"${GameSharedDir}/game/wp_bot_laser.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"
 	"${GameSharedDir}/game/g_mem.cpp"

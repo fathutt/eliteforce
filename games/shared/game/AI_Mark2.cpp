@@ -19,12 +19,27 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
-#include "b_local.h"
-#include "g_nav.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Academy's copy is the base, by four owner decisions of 14 September that
+// cover this whole family of droids: effects are named by Academy's paths,
+// the droid fires WP_BRYAR_PISTOL, the pain callback takes const vec3_t, and
+// G2_NOCOLLIDE is spelled Outcast's way (it does not appear in this file).
+//
+// One difference was neither a path nor a name. Outcast played the smoke
+// effect OUTSIDE the "if ( bolt >= 0 )" that guards the rest of the function,
+// so when it was called with no bolt it attached a ghoul2 effect to bolt -1.
+// Academy has it inside the guard, with the origin it just read. Taking
+// Academy's copy fixes that without anyone deciding anything.
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
 
-//#define AMMO_POD_HEALTH				40
+
+#include "game/b_local.h"
+#include "game/g_nav.h"
+
 #define AMMO_POD_HEALTH				1
 #define TURN_OFF					0x00000100
 
@@ -54,12 +69,12 @@ void NPC_Mark2_Precache( void )
 	G_SoundIndex( "sound/chars/mark2/misc/mark2_fire" );
 	G_SoundIndex( "sound/chars/mark2/misc/mark2_move_lp" );
 
-	G_EffectIndex( "droidexplosion1" );
+	G_EffectIndex( "explosions/droidexplosion1" );
 	G_EffectIndex( "env/med_explode2" );
 	G_EffectIndex( "blaster/smoke_bolton" );
 	G_EffectIndex( "bryar/muzzle_flash" );
 
-	RegisterItem( FindItemForWeapon( WP_BLASTER_PISTOL ));
+	RegisterItem( FindItemForWeapon( WP_BRYAR_PISTOL ));
 	RegisterItem( FindItemForAmmo( 	AMMO_METAL_BOLTS));
 	RegisterItem( FindItemForAmmo( AMMO_POWERCELL ));
 	RegisterItem( FindItemForAmmo( AMMO_BLASTER ));
@@ -86,9 +101,8 @@ void NPC_Mark2_Part_Explode( gentity_t *self, int bolt )
 		gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, dir );
 
 		G_PlayEffect( "env/med_explode2", org, dir );
+		G_PlayEffect( G_EffectIndex("blaster/smoke_bolton"), self->playerModel, bolt, self->s.number, org);
 	}
-
-	G_PlayEffect( "blaster/smoke_bolton", self->playerModel, bolt, self->s.number);
 
 	self->count++;	// Count of pods blown off
 }
@@ -99,7 +113,7 @@ NPC_Mark2_Pain
 - look at what was hit and see if it should be removed from the model.
 -------------------------
 */
-void NPC_Mark2_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void NPC_Mark2_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	int newBolt,i;
 
@@ -188,7 +202,7 @@ void Mark2_FireBlaster(qboolean advance)
 	missile = CreateMissile( muzzle1, forward, 1600, 10000, NPC );
 
 	missile->classname = "bryar_proj";
-	missile->s.weapon = WP_BLASTER_PISTOL;
+	missile->s.weapon = WP_BRYAR_PISTOL;
 
 	missile->damage = 1;
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK;
