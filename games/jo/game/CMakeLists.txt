@@ -117,7 +117,6 @@ set(JOGameGameFiles
 	"${JODir}/game/wp_bot_laser.cpp"
 	"${JODir}/game/wp_bowcaster.cpp"
 	"${JODir}/game/wp_bryar_pistol.cpp"
-	"${JODir}/game/wp_demp2.cpp"
 	"${JODir}/game/wp_det_pack.cpp"
 	"${JODir}/game/wp_disruptor.cpp"
 	"${JODir}/game/wp_emplaced_gun.cpp"

@@ -177,6 +177,11 @@ void Jedi_Cloak( gentity_t *self )
 {
 	if ( self && self->client )
 	{
+		if ( !TIMER_Done( self, "nocloak" ) )
+		{//knocked out of cloak recently and not allowed back in yet
+			return;
+		}
+
 		if ( !self->client->ps.powerups[PW_CLOAKED] )
 		{//cloak
 			self->client->ps.powerups[PW_CLOAKED] = Q3_INFINITE;
@@ -198,6 +203,36 @@ void Jedi_Decloak( gentity_t *self )
 			self->client->ps.powerups[PW_UNCLOAKING] = level.time + 2000;
 			//FIXME: temp sound
 			G_SoundOnEnt( self, CHAN_ITEM, "sound/chars/shadowtrooper/decloak.wav" );
+		}
+	}
+}
+
+//-----------------------------------------------------
+// Saboteur_Decloak
+//
+// Knocked out of cloak by something that was done TO this NPC, and kept out of
+// it for uncloakTime. Academy's shadowtrooper has had this since it shipped;
+// Outcast's has the same body under the name Jedi_Decloak and no timer, so
+// nothing could ever knock it out for longer than the frame it happened in.
+//
+// The name and signature are Academy's because that is what the shared
+// wp_demp2.cpp calls. The body is Outcast's Jedi_Decloak plus the timer, and
+// the "decloakwait" gate is carried over unchanged: nothing in this tree sets
+// that timer, and TIMER_Done answers qtrue for a timer that was never set, so
+// it reads as "not waiting" here and costs nothing.
+//
+// Owner's decision of 14 September: yes, an Outcast shadowtrooper should be
+// shocked out of cloak by a DEMP2 alternate shot, the same as Academy's
+// saboteur. Jedi_Cloak above had to learn about "nocloak" for that to last.
+//-----------------------------------------------------
+void Saboteur_Decloak( gentity_t *self, int uncloakTime )
+{
+	if ( self && self->client )
+	{
+		if ( self->client->ps.powerups[PW_CLOAKED] && TIMER_Done( self, "decloakwait" ) )
+		{//Uncloak
+			Jedi_Decloak( self );
+			TIMER_Set( self, "nocloak", uncloakTime );
 		}
 	}
 }

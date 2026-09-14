@@ -389,6 +389,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/g_camera.cpp"
 	"${GameSharedDir}/game/g_ref.cpp"
 	"${GameSharedDir}/game/wp_flechette.cpp"
+	"${GameSharedDir}/game/wp_demp2.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"
 	"${GameSharedDir}/game/g_mem.cpp"

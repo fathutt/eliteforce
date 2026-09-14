@@ -20,13 +20,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
-#include "b_local.h"
-#include "g_local.h"
-#include "wp_saber.h"
-#include "w_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
+// equivalent of it.
+//
+// What kept this file in two copies was one call: the alternate shot knocks a
+// cloaked NPC out of cloak through Saboteur_Decloak, and Outcast had no
+// function of that name. It had the behaviour - Jedi_Decloak in AI_Jedi.cpp,
+// the same body without a timer - so the question was not technical but about
+// the game, and the owner answered it on 14 September: yes, an Outcast
+// shadowtrooper should be shocked out of cloak the same way. Outcast now has
+// Saboteur_Decloak beside Jedi_Decloak, and Jedi_Cloak honours the "nocloak"
+// timer it sets, without which the NPC would recloak on the very next frame.
+//
+// The other difference, WP_DEMP2_AltFire reading the REPEATER's alternate
+// damage, was Academy's alone and is fixed in place below rather than merged
+// away - see the comment on that line.
+#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
+#include "game/wp_saber.h"
+#include "game/w_local.h"
 
 //-------------------
 //	DEMP2
@@ -161,6 +177,7 @@ void DEMP2_AltRadiusDamage( gentity_t *ent )
 		{
 			gent->s.powerups |= ( 1 << PW_SHOCKED );
 			gent->client->ps.powerups[PW_SHOCKED] = level.time + 2000;
+			Saboteur_Decloak( gent, Q_irand( 3000, 10000 ) );
 		}
 	}
 
@@ -196,6 +213,11 @@ void DEMP2_AltDetonate( gentity_t *ent )
 static void WP_DEMP2_AltFire( gentity_t *ent )
 //---------------------------------------------------------
 {
+	// WP_REPEATER here until 14 September 2026. Every other number in this
+	// function is DEMP2's - the shot two lines down is WP_DEMP2, so is the
+	// splash radius below - and the function is named WP_DEMP2_AltFire. It
+	// read the repeater's alternate damage by a slip of the hand, and Outcast
+	// has always had WP_DEMP2 in this line. Owner's decision: fix it in both.
 	int		damage	= weaponData[WP_DEMP2].altDamage;
 	int		count;
 	vec3_t	start;
@@ -218,7 +240,6 @@ static void WP_DEMP2_AltFire( gentity_t *ent )
 	damage *= ( 1 + ( count * ( count - 1 )));// yields damage of 12,36,84...gives a higher bonus for longer charge
 
 	// the shot can travel a whopping 4096 units in 1 second. Note that the shot will auto-detonate at 4096 units...we'll see if this looks cool or not
-
 	gentity_t *missile = CreateMissile( start, forwardVec, DEMP2_ALT_RANGE, 1000, ent, qtrue );
 
 	// letting it know what the charge size is.
