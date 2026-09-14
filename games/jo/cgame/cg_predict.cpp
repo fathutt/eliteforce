@@ -203,11 +203,20 @@ void CG_SetClientViewAngles( vec3_t angles, qboolean overrideViewEnt )
 {
 	if ( cg.snap->ps.viewEntity <= 0 || cg.snap->ps.viewEntity >= ENTITYNUM_WORLD || overrideViewEnt )
 	{//don't clamp angles when looking through a viewEntity
+		// [i] AND NOT [PITCH]. The loop indexes the other three writes by i and
+		// these two by a constant, so all three passes wrote the pitch slot and
+		// the yaw and roll slots were never written at all: on the way out
+		// viewangles[PITCH] held angles[ROLL], because the last pass won, and
+		// the other two components kept whatever was in them before.
+		//
+		// delta_angles and cmd_angles beside them were always indexed by i, and
+		// so is Academy's copy of this function throughout, which is what says
+		// this is a typo rather than an intention.
 		for( int i = 0; i < 3; i++ )
 		{
-			cg.predicted_player_state.viewangles[PITCH] = angles[i];
+			cg.predicted_player_state.viewangles[i] = angles[i];
 			cg.predicted_player_state.delta_angles[i] = 0;
-			cg.snap->ps.viewangles[PITCH] = angles[i];
+			cg.snap->ps.viewangles[i] = angles[i];
 			cg.snap->ps.delta_angles[i] = 0;
 			g_entities[0].client->pers.cmd_angles[i] = ANGLE2SHORT(angles[i]);
 		}
