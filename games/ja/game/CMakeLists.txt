@@ -93,7 +93,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_nav.cpp"
 	"${JADir}/game/g_navigator.cpp"
 	"${JADir}/game/g_navnew.cpp"
-	"${JADir}/game/g_object.cpp"
 	"${JADir}/game/g_rail.cpp"
 	"${JADir}/game/g_roff.cpp"
 	"${JADir}/game/g_savegame.cpp"

@@ -135,7 +135,7 @@ extern qboolean PM_InOnGroundAnim ( playerState_t *ps );
 extern	weaponInfo_t	cg_weapons[MAX_WEAPONS];
 extern int PM_PickAnim( gentity_t *self, int minAnim, int maxAnim );
 
-extern void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf );
+extern void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *trace );
 
 #define	PHASER_RECHARGE_TIME	100
 extern saberMoveName_t transitionMove[Q_NUM_QUADS][Q_NUM_QUADS];
@@ -158,13 +158,18 @@ void PM_AddEvent( int newEvent )
 
 /*
 ===============
-qboolean PM_ClientImpact( int otherEntityNum, qboolean damageSelf )
+qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf )
 
 ===============
 */
-qboolean PM_ClientImpact( int otherEntityNum, qboolean damageSelf )
+qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf )
 {
 	gentity_t	*traceEnt;
+	// Academy's signature, taken 14 September so that DoImpact can have the
+	// trace it wants. The entity number used to be the argument and now comes
+	// out of the trace, exactly as Academy does it. Nothing live moves: the one
+	// call to this function is commented out in BOTH games.
+	int			otherEntityNum = trace->entityNum;
 
 	if ( !pm->gent )
 	{
@@ -173,7 +178,7 @@ qboolean PM_ClientImpact( int otherEntityNum, qboolean damageSelf )
 
 	if( (VectorLength( pm->ps->velocity )*(pm->gent->mass/10)) >= 100 && pm->ps->lastOnGround+100<level.time )//was 300 ||(other->material>=MAT_GLASS&&pm->gent->lastImpact+100<=level.time))
 	{
-		DoImpact( pm->gent, &g_entities[otherEntityNum], damageSelf );
+		DoImpact( pm->gent, &g_entities[otherEntityNum], damageSelf, trace );
 	}
 
 	if ( otherEntityNum >= ENTITYNUM_WORLD )

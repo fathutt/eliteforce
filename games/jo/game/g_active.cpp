@@ -585,7 +585,7 @@ void G_SetClientSound( gentity_t *ent ) {
 
 
 //==============================================================
-void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf )
+void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *trace )
 {
 	float magnitude, my_mass;
 	vec3_t	velocity;

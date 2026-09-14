@@ -20,10 +20,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
-#include "g_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Academy's copy is the base, by the owner's decision of 14 September. What a
+// moving object does when it hits something now sounds and looks the same in
+// both games: an impact effect - melee/kick_impact, or the silent one when the
+// surface takes no damage - and a heavy or light impact sound chosen by the
+// object's mass, where Outcast played one sound for everything. The three
+// melee/*.efx are in data/base, checked before this was written.
+//
+// G2_NOCOLLIDE is Outcast's spelling, kept against Academy's
+// (EG2_Collision)0 - the fifth time that line has been Outcast's.
+//
+// DoImpact takes a trace_t* here, which is Academy's signature. Almost
+// everything Academy does with it is vehicles, which Outcast has none of, but
+// the argument has to exist for this file to be one file. It reached three
+// places in Outcast: the definition in g_active.cpp, the extern and call in
+// bg_pmove.cpp, and PM_ClientImpact, which took Academy's signature with it -
+// the entity number now comes out of the trace. Nothing live moved: the only
+// call to PM_ClientImpact is commented out in both games.
+#include "game/g_local.h"
+#include "game/g_functions.h"
+#include "game/b_local.h"
 
 extern void G_MoverTouchPushTriggers( gentity_t *ent, vec3_t oldOrg );
 void G_StopObjectMoving( gentity_t *object );
@@ -88,8 +107,7 @@ G_RunObject
   TODO:  When free-floating in air, apply some friction to your trDelta (based on mass?)
 ================
 */
-extern void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf );
-extern void pitch_roll_for_slope( gentity_t *forwhom, vec3_t pass_slope );
+extern void DoImpact( gentity_t *self, gentity_t *other, qboolean damageSelf, trace_t *trace );
 void G_RunObject( gentity_t *ent )
 {
 	vec3_t		origin, oldOrg;
@@ -193,11 +211,26 @@ void G_RunObject( gentity_t *ent )
 		{//moved and impacted
 			if ( (traceEnt && traceEnt->takedamage) )
 			{//hurt someone
-				G_Sound( ent, G_SoundIndex( "sound/movers/objects/objectHurt.wav" ) );
+				vec3_t fxDir;
+				VectorNormalize2( ent->s.pos.trDelta, fxDir );
+				VectorScale( fxDir, -1, fxDir );
+				G_PlayEffect( G_EffectIndex( "melee/kick_impact" ), tr.endpos, fxDir );
+				//G_Sound( ent, G_SoundIndex( va( "sound/weapons/melee/punch%d", Q_irand( 1, 4 ) ) ) );
 			}
-			G_Sound( ent, G_SoundIndex( "sound/movers/objects/objectHit.wav" ) );
+			else
+			{
+				G_PlayEffect( G_EffectIndex( "melee/kick_impact_silent" ), tr.endpos, tr.plane.normal );
+			}
+			if ( ent->mass > 100 )
+			{
+				G_Sound( ent, G_SoundIndex( "sound/movers/objects/objectHitHeavy.wav" ) );
+			}
+			else
+			{
+				G_Sound( ent, G_SoundIndex( "sound/movers/objects/objectHit.wav" ) );
+			}
 		}
-		DoImpact( ent, traceEnt, (qboolean)(!(tr.surfaceFlags & SURF_NODAMAGE)) );
+		DoImpact( ent, traceEnt, (qboolean)!(tr.surfaceFlags&SURF_NODAMAGE), &tr );
 	}
 
 	if ( !ent || (ent->takedamage&&ent->health <= 0) )
@@ -253,7 +286,6 @@ void G_RunObject( gentity_t *ent )
 		VectorCopy( ent->currentAngles, ent->s.apos.trBase );
 	}
 
-
 	//call touch func
 	GEntity_TouchFunc( ent, &g_entities[tr.entityNum], &tr );
 }
@@ -303,7 +335,7 @@ void G_StartObjectMoving( gentity_t *object, vec3_t dir, float speed, trType_t t
 	}
 }
 
-gentity_t *G_CreateObject ( gentity_t *owner, vec3_t origin, vec3_t angles, int modelIndex, int frame, trType_t trType )
+gentity_t *G_CreateObject ( gentity_t *owner, vec3_t origin, vec3_t angles, int modelIndex, int frame, trType_t trType, int effectID = 0  )
 {
 	gentity_t	*object;
 
@@ -330,6 +362,9 @@ gentity_t *G_CreateObject ( gentity_t *owner, vec3_t origin, vec3_t angles, int 
 	//object->splashMethodOfDeath = MOD_EXPLOSIVE_SPLASH;
 	object->clipmask = MASK_SOLID;//?
 	//object->e_TouchFunc = touchF_charge_stick;
+
+	// The effect to play.
+	object->count = effectID;
 
 	//Give it SOME size for now
 	VectorSet( object->mins, -4, -4, -4 );

@@ -394,6 +394,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/AI_Sentry.cpp"
 	"${GameSharedDir}/game/NPC_misc.cpp"
 	"${GameSharedDir}/game/g_camera.cpp"
+	"${GameSharedDir}/game/g_object.cpp"
 	"${GameSharedDir}/game/g_ref.cpp"
 	"${GameSharedDir}/game/g_usable.cpp"
 	"${GameSharedDir}/game/wp_flechette.cpp"
