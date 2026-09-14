@@ -24,6 +24,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "FxScheduler.h"
 #endif
 
+#include "cg_media.h"	//for cgs.model_draw for G2
+
 extern vmCvar_t	fx_debug;
 extern vmCvar_t	fx_freeze;
 
@@ -113,6 +115,65 @@ void SFxHelper::Trace( trace_t *tr, vec3_t start, vec3_t min, vec3_t max,
 }
 
 //------------------------------------------------------
+//-------------------------------------------------------
+// GetOriginAxisFromBolt
+//
+// Where a ghoul2 bolt is THIS FRAME, as an origin and an axis.
+//
+// THIS BODY WAS ALREADY HERE, inline in CFxScheduler::AddScheduledEffects,
+// which is the only thing that has ever asked the question. It is lifted out
+// unchanged so that a primitive can ask it too - which is what the next step
+// needs, because a primitive that remembers its bolt has to re-read it every
+// frame rather than be placed once when it spawns.
+//
+// IT IS NOT ACADEMY'S. Academy has a function of this name and signature and
+// its body differs in three ways, none of which can simply be copied here:
+//
+//   it returns 0 when cg.time - cent.snapShotTime > 200, and Outcast's
+//   centity_t has no snapShotTime;
+//
+//   it passes cent.renderAngles rather than lerpAngles for a player, and
+//   zeroes pitch and roll for one riding a vehicle that is neither a fighter
+//   nor a speeder - Outcast has no renderAngles and no vehicles at all;
+//
+//   it fills axis[1] from the matrix's first column and axis[0] from its
+//   second, where this fills them the other way round. That is a ninety
+//   degree difference in the frame every bolted effect is spawned in, and
+//   Academy's effects are authored against Academy's order. Changing it here
+//   would turn every existing Outcast effect on a bolt, so it stays as it is
+//   and the difference is written down instead of swapped.
+//-------------------------------------------------------
+int SFxHelper::GetOriginAxisFromBolt(const centity_t &cent, int modelNum, int boltNum, vec3_t /*out*/origin, vec3_t /*out*/axis[3])
+{
+	mdxaBone_t	boltMatrix;
+	int			doesBoltExist;
+
+	// go away and get me the bolt position for this frame please
+	doesBoltExist = gi.G2API_GetBoltMatrix( cent.gent->ghoul2, modelNum,
+		boltNum, &boltMatrix, cent.lerpAngles,
+		cent.lerpOrigin, cg.time, cgs.model_draw,
+		cent.currentState.modelScale );
+
+	// set up the axis and origin we need for the actual effect spawning
+	origin[0] = boltMatrix.matrix[0][3];
+	origin[1] = boltMatrix.matrix[1][3];
+	origin[2] = boltMatrix.matrix[2][3];
+
+	axis[0][0] = boltMatrix.matrix[0][0];
+	axis[0][1] = boltMatrix.matrix[1][0];
+	axis[0][2] = boltMatrix.matrix[2][0];
+
+	axis[1][0] = boltMatrix.matrix[0][1];
+	axis[1][1] = boltMatrix.matrix[1][1];
+	axis[1][2] = boltMatrix.matrix[2][1];
+
+	axis[2][0] = boltMatrix.matrix[0][2];
+	axis[2][1] = boltMatrix.matrix[1][2];
+	axis[2][2] = boltMatrix.matrix[2][2];
+
+	return doesBoltExist;
+}
+
 void SFxHelper::AddFxToScene( refEntity_t *ent )
 {
 	cgi_R_AddRefEntityToScene( ent );

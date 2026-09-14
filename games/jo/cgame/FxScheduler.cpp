@@ -1104,38 +1104,19 @@ void CFxScheduler::AddScheduledEffects( void )
 			}
 			else
 			{
-
-				mdxaBone_t 		boltMatrix;
+				const centity_t &cent = cg_entities[effect->mEntNum];
 
 				doesBoltExist=qfalse;
 				// do we need to go and re-get the bolt matrix again? Since it takes time lets try and do it only once
 				if ((effect->mModelNum != oldModelNum) || (effect->mEntNum != oldEntNum) || (effect->mBoltNum != oldBoltIndex))
 				{
-					if (cg_entities[effect->mEntNum].gent->ghoul2.IsValid())
+					if (cent.gent->ghoul2.IsValid())
 					{
-						if (effect->mModelNum>=0&&effect->mModelNum<cg_entities[effect->mEntNum].gent->ghoul2.size())
+						if (effect->mModelNum>=0&&effect->mModelNum<cent.gent->ghoul2.size())
 						{
-							if (cg_entities[effect->mEntNum].gent->ghoul2[effect->mModelNum].mModelindex>=0)
+							if (cent.gent->ghoul2[effect->mModelNum].mModelindex>=0)
 							{
-
-								// go away and get me the bolt position for this frame please
-								doesBoltExist = gi.G2API_GetBoltMatrix(cg_entities[effect->mEntNum].gent->ghoul2, effect->mModelNum, effect->mBoltNum, &boltMatrix, cg_entities[effect->mEntNum].lerpAngles, cg_entities[effect->mEntNum].lerpOrigin, cg.time, cgs.model_draw, cg_entities[effect->mEntNum].currentState.modelScale);
-								// set up the axis and origin we need for the actual effect spawning
-	   							origin[0] = boltMatrix.matrix[0][3];
-								origin[1] = boltMatrix.matrix[1][3];
-								origin[2] = boltMatrix.matrix[2][3];
-
-								axis[0][0] = boltMatrix.matrix[0][0];
-								axis[0][1] = boltMatrix.matrix[1][0];
-								axis[0][2] = boltMatrix.matrix[2][0];
-
-								axis[1][0] = boltMatrix.matrix[0][1];
-								axis[1][1] = boltMatrix.matrix[1][1];
-								axis[1][2] = boltMatrix.matrix[2][1];
-
-								axis[2][0] = boltMatrix.matrix[0][2];
-								axis[2][1] = boltMatrix.matrix[1][2];
-								axis[2][2] = boltMatrix.matrix[2][2];
+								doesBoltExist = (qboolean)(theFxHelper.GetOriginAxisFromBolt(cent, effect->mModelNum, effect->mBoltNum, origin, axis) != 0);
 							}
 						}
 					}
