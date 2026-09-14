@@ -8,10 +8,9 @@
    2 code/qcommon/stringed_ingame.cpp
    2 code/qcommon/stringed_interface.cpp
    1 games/ja/cgame/cg_players.cpp
-   3 games/ja/cgame/cg_text.cpp
    1 games/ja/game/NPC_stats.cpp
    1 games/jo/cgame/cg_players.cpp
-   3 games/jo/cgame/cg_text.cpp
+   3 games/shared/cgame/cg_text.cpp
    1 shared/sdl/sdl_window.cpp
    1 shared/sys/con_tty.cpp
    3 shared/sys/sys_win32.cpp
