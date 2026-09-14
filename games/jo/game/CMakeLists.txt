@@ -102,7 +102,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_weaponLoad.cpp"
 	"${JODir}/game/genericparser2.cpp"
 	"${JODir}/game/wp_blaster_rifle.cpp"
-	"${JODir}/game/wp_bowcaster.cpp"
 	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_disruptor.cpp"
 	"${JODir}/game/wp_emplaced_gun.cpp"

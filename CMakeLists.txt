@@ -405,6 +405,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/wp_det_pack.cpp"
 	"${GameSharedDir}/game/wp_atst.cpp"
 	"${GameSharedDir}/game/wp_bot_laser.cpp"
+	"${GameSharedDir}/game/wp_bowcaster.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"
 	"${GameSharedDir}/game/g_mem.cpp"

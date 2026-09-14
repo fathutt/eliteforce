@@ -117,7 +117,6 @@ set(JAGameGameFiles
 	"${JADir}/game/Q3_Interface.h"
 	"${JADir}/game/wp_blaster_pistol.cpp"
 	"${JADir}/game/wp_blaster_rifle.cpp"
-	"${JADir}/game/wp_bowcaster.cpp"
 	"${JADir}/game/wp_concussion.cpp"
 	"${JADir}/game/wp_disruptor.cpp"
 	"${JADir}/game/wp_emplaced_gun.cpp"
