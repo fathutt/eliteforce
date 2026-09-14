@@ -101,6 +101,7 @@ stringID_table_t BSTable[] =
 	ENUM2STRING(BS_NOCLIP),//# Moves through walls), etc.
 	ENUM2STRING(BS_REMOVE),//# Waits for player to leave PVS then removes itself
 	ENUM2STRING(BS_CINEMATIC),//# Does nothing but face it's angles and move to a goal if it has one
+	ENUM2STRING(BS_FLEE),//# Run away!
 	//the rest are internal only
 	{"",				-1},
 };

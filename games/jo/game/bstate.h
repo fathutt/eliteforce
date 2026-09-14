@@ -36,6 +36,7 @@ typedef enum //# bState_e
 	BS_NOCLIP,//# Moves through walls, etc.
 	BS_REMOVE,//# Waits for player to leave PVS then removes itself
 	BS_CINEMATIC,//# Does nothing but face it's angles and move to a goal if it has one
+	BS_FLEE,//# Run away!
 	//# #eol
 	//internal bStates only
 	BS_WAIT,//# Does nothing but face it's angles
@@ -44,7 +45,6 @@ typedef enum //# bState_e
 	BS_INVESTIGATE,//# head towards temp goal and look for enemies and listen for sounds
 	BS_STAND_AND_SHOOT,
 	BS_HUNT_AND_KILL,
-	BS_FLEE,//# Run away!
 	NUM_BSTATES
 } bState_t;
 
