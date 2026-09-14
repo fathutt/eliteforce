@@ -35,7 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_functions.h"
 #include "g_vehicles.h"
-#include "../game/wp_saber.h"
+#include "game/wp_saber.h"
 #include "../cgame/cg_local.h"
 
 #define bgEntity_t gentity_t

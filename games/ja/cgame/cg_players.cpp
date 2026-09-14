@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "FxScheduler.h"
 #include "ghoul2/ghoul2_shared.h"
 #include "../game/anims.h"
-#include "../game/wp_saber.h"
+#include "game/wp_saber.h"
 #include "../game/g_vehicles.h"
 #include "rufl/hstring.h"
 

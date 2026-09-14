@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_media.h"
 #include "FxScheduler.h"
 #include "../game/anims.h"
-#include "../game/wp_saber.h"
+#include "game/wp_saber.h"
 
 #define	LOOK_SWING_SCALE	0.5
 
