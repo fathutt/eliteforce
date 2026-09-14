@@ -462,54 +462,9 @@ void cgi_Z_Free( void *ptr )
 	Q_syscall(CG_Z_FREE,ptr);
 }
 
-void cgi_UI_Menu_Reset(void)
-{
-	Q_syscall(CG_UI_MENU_RESET);
-}
-
-void cgi_UI_Menu_New(char *buf)
-{
-	Q_syscall(CG_UI_MENU_NEW,buf);
-}
-
-void cgi_UI_Parse_Int(int *value)
-{
-	Q_syscall(CG_UI_PARSE_INT,value);
-}
-
-void cgi_UI_Parse_String(char *buf)
-{
-	Q_syscall(CG_UI_PARSE_STRING,buf);
-}
-
-void cgi_UI_Parse_Float(float *value)
-{
-	Q_syscall(CG_UI_PARSE_FLOAT,value);
-}
-
-int cgi_UI_StartParseSession(char *menuFile,char **buf)
-{
-	return(int) Q_syscall(CG_UI_STARTPARSESESSION,menuFile,buf);
-}
-
-void cgi_UI_EndParseSession(char *buf)
-{
-	Q_syscall(CG_UI_ENDPARSESESSION,buf);
-}
-
-void cgi_UI_ParseExt(char **token)
-{
-	Q_syscall(CG_UI_PARSEEXT,token);
-}
-
 void cgi_UI_MenuPaintAll(void)
 {
 	Q_syscall(CG_UI_MENUPAINT_ALL);
-}
-
-void cgi_UI_String_Init(void)
-{
-	Q_syscall(CG_UI_STRING_INIT);
 }
 
 int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y)

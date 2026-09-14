@@ -1185,15 +1185,7 @@ int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 int		cgi_SP_GetStringText(int ID, char *buffer, int bufferLength);
 
 
-void	cgi_UI_Menu_Reset( void );
-void	cgi_UI_Menu_New(char *buf );
-void	cgi_UI_Parse_Int(int *value);
-void	cgi_UI_Parse_String(char *buf);
-void	cgi_UI_Parse_Float(float *value);
-int		cgi_UI_StartParseSession(char *menuFile,char **buf);
-void	cgi_UI_ParseExt(char **token);
 void	cgi_UI_MenuPaintAll(void);
-void	cgi_UI_String_Init(void);
 
 void	SetWeaponSelectTime(void);
 
