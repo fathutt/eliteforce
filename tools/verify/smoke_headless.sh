@@ -10846,7 +10846,6 @@ SHOTS=( "df3_smoke 2" "df3_console 200" "df3_wiped 2" )
 if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
     SHOTS=( "df3_smoke 2" "df3_wiped 2" )
 fi
-HUD_SHOTS=()
 # EXCEPT ON A MAP SOMEBODY ELSE MADE. These two are about the fixture's second
 # room, and a retail run does not load it: everything after the named map stays
 # on the named map, which is the point of that run. See the note over
@@ -18470,14 +18469,6 @@ if [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
 else
     SHOTS+=( "df3_wiped 20" )
 fi
-# The colour check is Jedi Academy's. JK2's cgame draws its head-up display
-# itself out of gfx/hud/* rather than through the two menus this fixture
-# provides, so those two fills are not in its frame and their absence says
-# nothing.
-if [ "$GAME_ID" = "ja" ] && [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
-    HUD_SHOTS=( df3_inmap )
-fi
-
 # THE PLAYER'S BLADE IS THE COLOUR THE SETTING NAMES.
 #
 # Outcast has had a saberColor field, a reader that turns six names into it and
@@ -18506,9 +18497,6 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # Backlog section 21. Raise this to 100 when that is fixed; it sits here so
     # that a blank frame or a crash still fails.
     SHOTS+=( "df3_loaded 20" )
-    if [ "$GAME_ID" = "ja" ]; then
-        HUD_SHOTS+=( df3_loaded )
-    fi
 fi
 
 # The map has to have been attempted and rejected. If SV_Map_f starts refusing
@@ -18641,34 +18629,33 @@ fi
 # and the same frame has 51. A count alone would have gone on passing with the
 # head-up display drawing nothing.
 #
-# These two are the fixture's own head-up display: lefthud is a flat 0.8 0.2 0.2
-# fill and righthud a flat 0.2 0.4 0.8 one, and nothing else in the run is that
-# colour. lefthud gets the smaller floor because its rectangle is anchored at
-# x=0 in a 640-wide space and most of it lands off the fitted frame - which is
-# backlog section 1.2, and this check will notice when that is fixed.
+# THESE TWO RECTANGLES WERE NEVER THE HEAD-UP DISPLAY, and that is why the
+# check goes rather than being repointed at a new colour.
 #
-# Through tone_ui() and not tone(), because these are drawn over the world and
-# not in it - and the difference is visible: 0.2 0.4 0.8 is (124, 170, 231)
-# here where the same numbers on a world surface are (149, 194, 225).
+# What it counted was the FIXTURE's ui/df3_hud.menu: lefthud, a flat 0.8 0.2 0.2
+# fill, and righthud, a flat 0.2 0.4 0.8 one - two boxes that existed to make
+# the game's lookup path run, painted by the layout service out of a menu file.
+# The note in that fixture says so in its first line. It was a good check while
+# the display was the game asking a menu file where to put things.
 #
-# What this does NOT settle, and it is worth writing down: whether a flat
-# interface colour SHOULD meet the sRGB encode at all. Art in a texture round
-# trips - the sampler decodes it, the encode puts it back, and the picture is
-# the one the artist drew. A number typed into a document does not: 0.8 was
-# written by somebody looking at a screen, which makes it a display value, and
-# encoding a display value makes it brighter than the thing it was matched
-# against. The check follows the pipeline here rather than asserting an opinion
-# about it; the opinion has its own backlog row.
-for name in "${HUD_SHOTS[@]}"; do
-    [ "${DF3_SMOKE_PLAIN:-0}" = "1" ] && break
-    SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
-    if [ -f "$SHOT" ]; then
-        if ! python3 "$HERE/tga_has_colour.py" "$SHOT" \
-            "$( tone_ui 0.2,0.4,0.8 ):500" "$( tone_ui 0.8,0.2,0.2 ):20"; then
-            report "$name.tga is missing the head-up display"
-        fi
-    fi
-done
+# UI-90 deleted the service and the file it read. Nothing paints those boxes any
+# more, so this went red on every lane that loads a map - and the display it was
+# named after was in the frame the whole time: HEALTH 100, ARMOR 100, the sabre
+# style and the force count, drawn by rml/hud.rml out of the player state. The
+# check was measuring the scaffolding and reporting the building missing.
+#
+# ITS REPLACEMENT IS ALREADY ABOVE and was written for exactly this moment: the
+# DF3HUD trace, in three arms, which reads what the display COMMITTED TO DRAWING
+# rather than what colour it came out. The note beside it says why - "pixels are
+# exactly what a redesign is allowed to change. So the whole instrument would
+# have gone out with the art it was measuring, on the commit where it was needed
+# most." This is that commit, and the instrument is still here.
+#
+# THE LIST GOES WITH IT. HUD_SHOTS existed only to feed this loop, and it
+# carried a branch of its own - the colour check was Academy's, because Outcast
+# drew its display out of gfx/hud/* rather than through the two menus this
+# fixture provided, so the fills were never in its frame. Both games draw the
+# same document now, and the trace above asks both the same question.
 
 # WHERE THE PICTURE IS, and this check lost its subject with the old interface.
 #
