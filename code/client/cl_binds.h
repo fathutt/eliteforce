@@ -36,6 +36,18 @@ typedef struct {
 	const char	*label;		// what a person reads instead; the English fallback
 	const char	*group;		// the heading it sits under
 	int			games;		// UI_BIND_*
+
+	// The keys this command starts with on a profile that has none. Two of
+	// them, because two is what the screen shows and what a person uses - a
+	// key and a mouse button for the same thing. NULL for neither.
+	//
+	// THE DEFAULTS LIVE HERE AND NOWHERE ELSE, by the owner's decision of
+	// 14 September. They used to come from default.cfg, a text file inside a
+	// retail pak, which meant the engine could not give a fresh profile a
+	// single binding unless somebody had installed a twenty-year-old game -
+	// and that the truth about the layout lived in data we do not ship.
+	const char	*key1;
+	const char	*key2;
 } uiBind_t;
 
 // The list, filtered to the game that is running. The count and the order are
@@ -63,6 +75,12 @@ qboolean			UI_BindSet( const uiBind_t *bind, int key );
 
 // Take every key away from a command.
 void				UI_BindClear( const uiBind_t *bind );
+
+// Put the table's own keys on, for a profile that has none of its own. Called
+// where "exec default.cfg" used to be, and the user's config - which begins
+// with unbindall and then lists everything - still runs after it and still
+// wins, so a person who has ever changed a binding is untouched by this.
+void				UI_BindApplyDefaults( void );
 
 // The groups, in the order the table names them, without repeats.
 int					UI_BindGroupCount( void );

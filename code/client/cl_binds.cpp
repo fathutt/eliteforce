@@ -17,6 +17,7 @@ Foundation.
 // The key table lives in cl_keys.cpp and its header has no include guard, so it
 // is declared rather than included: including it twice in one translation unit
 // redefines every type in it.
+int		Key_StringToKeynum( char *str );
 void		Key_SetBinding( int keynum, const char *binding );
 const char	*Key_GetBinding( int keynum );
 #include "../qcommon/stringed_ingame.h"
@@ -37,74 +38,74 @@ const char	*Key_GetBinding( int keynum );
 // config carried since then contains, and correcting them here would silently
 // unbind two keys on every existing install.
 static const uiBind_t ui_binds[] = {
-	{ "+forward",                  "forward",               "Movement",    UI_BIND_BOTH },
-	{ "+back",                     "back",                  "Movement",    UI_BIND_BOTH },
-	{ "+moveleft",                 "step left",             "Movement",    UI_BIND_BOTH },
-	{ "+moveright",                "step right",            "Movement",    UI_BIND_BOTH },
-	{ "+left",                     "turn left",             "Movement",    UI_BIND_BOTH },
-	{ "+right",                    "turn right",            "Movement",    UI_BIND_BOTH },
-	{ "+moveup",                   "jump",                  "Movement",    UI_BIND_BOTH },
-	{ "+movedown",                 "crouch",                "Movement",    UI_BIND_BOTH },
-	{ "+speed",                    "walk",                  "Movement",    UI_BIND_BOTH },
-	{ "+strafe",                   "strafe",                "Movement",    UI_BIND_BOTH },
-	{ "+mlook",                    "mouse look",            "Movement",    UI_BIND_BOTH },
-	{ "+lookup",                   "look up",               "Movement",    UI_BIND_BOTH },
-	{ "+lookdown",                 "look down",             "Movement",    UI_BIND_BOTH },
-	{ "centerview",                "centre view",           "Movement",    UI_BIND_BOTH },
-	{ "+attack",                   "attack",                "Attack",      UI_BIND_BOTH },
-	{ "+altattack",                "alternate attack",      "Attack",      UI_BIND_BOTH },
-	{ "saberAttackCycle",          "saber style",           "Attack",      UI_BIND_BOTH },
-	{ "+use",                      "use",                   "Attack",      UI_BIND_BOTH },
-	{ "zoom",                      "zoom",                  "Attack",      UI_BIND_BOTH },
-	{ "+useforce",                 "use the Force",         "Force",       UI_BIND_BOTH },
-	{ "forcenext",                 "next power",            "Force",       UI_BIND_BOTH },
-	{ "forceprev",                 "previous power",        "Force",       UI_BIND_BOTH },
-	{ "force_heal",                "heal",                  "Force",       UI_BIND_BOTH },
-	{ "force_speed",               "speed",                 "Force",       UI_BIND_BOTH },
-	{ "force_pull",                "pull",                  "Force",       UI_BIND_BOTH },
-	{ "force_throw",               "push",                  "Force",       UI_BIND_BOTH },
-	{ "force_distract",            "mind trick",            "Force",       UI_BIND_BOTH },
-	{ "+force_grip",               "grip",                  "Force",       UI_BIND_BOTH },
-	{ "+force_lightning",          "lightning",             "Force",       UI_BIND_BOTH },
-	{ "+force_drain",              "drain",                 "Force",       UI_BIND_ACADEMY },
-	{ "force_absorb",              "absorb",                "Force",       UI_BIND_ACADEMY },
-	{ "force_protect",             "protect",               "Force",       UI_BIND_ACADEMY },
-	{ "force_rage",                "rage",                  "Force",       UI_BIND_ACADEMY },
-	{ "force_sight",               "sight",                 "Force",       UI_BIND_ACADEMY },
-	{ "weapnext",                  "next weapon",           "Weapons",     UI_BIND_BOTH },
-	{ "weapprev",                  "previous weapon",       "Weapons",     UI_BIND_BOTH },
-	{ "weapon 0",                  "weapon 0",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 1",                  "weapon 1",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 2",                  "weapon 2",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 3",                  "weapon 3",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 4",                  "weapon 4",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 5",                  "weapon 5",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 6",                  "weapon 6",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 7",                  "weapon 7",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 8",                  "weapon 8",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 9",                  "weapon 9",              "Weapons",     UI_BIND_BOTH },
-	{ "weapon 10",                 "weapon 10",             "Weapons",     UI_BIND_BOTH },
-	{ "weapon 11",                 "weapon 11",             "Weapons",     UI_BIND_BOTH },
-	{ "weapon 12",                 "weapon 12",             "Weapons",     UI_BIND_BOTH },
-	{ "weapon 13",                 "weapon 13",             "Weapons",     UI_BIND_BOTH },
-	{ "invnext",                   "next item",             "Inventory",   UI_BIND_BOTH },
-	{ "invprev",                   "previous item",         "Inventory",   UI_BIND_BOTH },
-	{ "invuse",                    "use item",              "Inventory",   UI_BIND_BOTH },
-	{ "use_bacta",                 "bacta canister",        "Inventory",   UI_BIND_BOTH },
-	{ "use_electrobinoculars",     "binoculars",            "Inventory",   UI_BIND_BOTH },
-	{ "use_lightamp_goggles",      "night vision",          "Inventory",   UI_BIND_BOTH },
-	{ "use_seeker",                "seeker drone",          "Inventory",   UI_BIND_BOTH },
-	{ "use_sentry",                "sentry gun",            "Inventory",   UI_BIND_BOTH },
-	{ "datapad",                   "datapad",               "Game",        UI_BIND_BOTH },
-	{ "cg_thirdperson !",          "third person",          "Game",        UI_BIND_BOTH },
-	{ "exitview",                  "exit view",             "Game",        UI_BIND_BOTH },
-	{ "taunt",                     "taunt",                 "Game",        UI_BIND_BOTH },
-	{ "save quick",                "quick save",            "Game",        UI_BIND_ACADEMY },
-	{ "load quick",                "quick load",            "Game",        UI_BIND_ACADEMY },
-	{ "save quik*",                "quick save",            "Game",        UI_BIND_OUTCAST },
-	{ "load quik",                 "quick load",            "Game",        UI_BIND_OUTCAST },
-	{ "uimenu ingamesavemenu",     "save game",             "Game",        UI_BIND_BOTH },
-	{ "uimenu ingameloadmenu",     "load game",             "Game",        UI_BIND_BOTH },
+	{ "+forward",                    "forward",               "Movement",    UI_BIND_BOTH,      "w",             "UPARROW" },
+	{ "+back",                       "back",                  "Movement",    UI_BIND_BOTH,      "s",             "DOWNARROW" },
+	{ "+moveleft",                   "step left",             "Movement",    UI_BIND_BOTH,      "a",             NULL },
+	{ "+moveright",                  "step right",            "Movement",    UI_BIND_BOTH,      "d",             NULL },
+	{ "+left",                       "turn left",             "Movement",    UI_BIND_BOTH,      "LEFTARROW",     NULL },
+	{ "+right",                      "turn right",            "Movement",    UI_BIND_BOTH,      "RIGHTARROW",    NULL },
+	{ "+moveup",                     "jump",                  "Movement",    UI_BIND_BOTH,      "SPACE",         NULL },
+	{ "+movedown",                   "crouch",                "Movement",    UI_BIND_BOTH,      "c",             NULL },
+	{ "+speed",                      "walk",                  "Movement",    UI_BIND_BOTH,      "SHIFT",         NULL },
+	{ "+strafe",                     "strafe",                "Movement",    UI_BIND_BOTH,      "v",             NULL },
+	{ "+mlook",                      "mouse look",            "Movement",    UI_BIND_BOTH,      "/",             NULL },
+	{ "+lookup",                     "look up",               "Movement",    UI_BIND_BOTH,      "PGUP",          NULL },
+	{ "+lookdown",                   "look down",             "Movement",    UI_BIND_BOTH,      "PGDN",          NULL },
+	{ "centerview",                  "centre view",           "Movement",    UI_BIND_BOTH,      "END",           NULL },
+	{ "+attack",                     "attack",                "Attack",      UI_BIND_BOTH,      "MOUSE1",        NULL },
+	{ "+altattack",                  "alternate attack",      "Attack",      UI_BIND_BOTH,      "MOUSE2",        "ALT" },
+	{ "saberAttackCycle",            "saber style",           "Attack",      UI_BIND_BOTH,      "l",             NULL },
+	{ "+use",                        "use",                   "Attack",      UI_BIND_BOTH,      "e",             "CTRL" },
+	{ "zoom",                        "zoom",                  "Attack",      UI_BIND_BOTH,      "g",             "MOUSE3" },
+	{ "+useforce",                   "use the Force",         "Force",       UI_BIND_BOTH,      "f",             NULL },
+	{ "forcenext",                   "next power",            "Force",       UI_BIND_BOTH,      "x",             NULL },
+	{ "forceprev",                   "previous power",        "Force",       UI_BIND_BOTH,      "z",             NULL },
+	{ "force_heal",                  "heal",                  "Force",       UI_BIND_BOTH,      "F5",            NULL },
+	{ "force_speed",                 "speed",                 "Force",       UI_BIND_BOTH,      "F3",            NULL },
+	{ "force_pull",                  "pull",                  "Force",       UI_BIND_BOTH,      "F2",            NULL },
+	{ "force_throw",                 "push",                  "Force",       UI_BIND_BOTH,      "F1",            NULL },
+	{ "force_distract",              "mind trick",            "Force",       UI_BIND_BOTH,      "F4",            NULL },
+	{ "+force_grip",                 "grip",                  "Force",       UI_BIND_BOTH,      "F6",            NULL },
+	{ "+force_lightning",            "lightning",             "Force",       UI_BIND_BOTH,      "F7",            NULL },
+	{ "+force_drain",                "drain",                 "Force",       UI_BIND_ACADEMY,   "F8",            NULL },
+	{ "force_absorb",                "absorb",                "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
+	{ "force_protect",               "protect",               "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
+	{ "force_rage",                  "rage",                  "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
+	{ "force_sight",                 "sight",                 "Force",       UI_BIND_ACADEMY,   NULL,            NULL },
+	{ "weapnext",                    "next weapon",           "Weapons",     UI_BIND_BOTH,      "r",             "MWHEELDOWN" },
+	{ "weapprev",                    "previous weapon",       "Weapons",     UI_BIND_BOTH,      "q",             "MWHEELUP" },
+	{ "weapon 0",                    "weapon 0",              "Weapons",     UI_BIND_BOTH,      "-",             NULL },
+	{ "weapon 1",                    "weapon 1",              "Weapons",     UI_BIND_BOTH,      "1",             NULL },
+	{ "weapon 2",                    "weapon 2",              "Weapons",     UI_BIND_BOTH,      "2",             NULL },
+	{ "weapon 3",                    "weapon 3",              "Weapons",     UI_BIND_BOTH,      "3",             NULL },
+	{ "weapon 4",                    "weapon 4",              "Weapons",     UI_BIND_BOTH,      "4",             NULL },
+	{ "weapon 5",                    "weapon 5",              "Weapons",     UI_BIND_BOTH,      "5",             NULL },
+	{ "weapon 6",                    "weapon 6",              "Weapons",     UI_BIND_BOTH,      "6",             NULL },
+	{ "weapon 7",                    "weapon 7",              "Weapons",     UI_BIND_BOTH,      "7",             NULL },
+	{ "weapon 8",                    "weapon 8",              "Weapons",     UI_BIND_BOTH,      "8",             NULL },
+	{ "weapon 9",                    "weapon 9",              "Weapons",     UI_BIND_BOTH,      "9",             NULL },
+	{ "weapon 10",                   "weapon 10",             "Weapons",     UI_BIND_BOTH,      "0",             NULL },
+	{ "weapon 11",                   "weapon 11",             "Weapons",     UI_BIND_BOTH,      NULL,            NULL },
+	{ "weapon 12",                   "weapon 12",             "Weapons",     UI_BIND_BOTH,      NULL,            NULL },
+	{ "weapon 13",                   "weapon 13",             "Weapons",     UI_BIND_BOTH,      NULL,            NULL },
+	{ "invnext",                     "next item",             "Inventory",   UI_BIND_BOTH,      "]",             NULL },
+	{ "invprev",                     "previous item",         "Inventory",   UI_BIND_BOTH,      "[",             NULL },
+	{ "invuse",                      "use item",              "Inventory",   UI_BIND_BOTH,      "ENTER",         NULL },
+	{ "use_bacta",                   "bacta canister",        "Inventory",   UI_BIND_BOTH,      "b",             NULL },
+	{ "use_electrobinoculars",       "binoculars",            "Inventory",   UI_BIND_BOTH,      NULL,            NULL },
+	{ "use_lightamp_goggles",        "night vision",          "Inventory",   UI_BIND_BOTH,      "KP_LEFTARROW",  NULL },
+	{ "use_seeker",                  "seeker drone",          "Inventory",   UI_BIND_BOTH,      "KP_PGDN",       NULL },
+	{ "use_sentry",                  "sentry gun",            "Inventory",   UI_BIND_BOTH,      "KP_5",          NULL },
+	{ "datapad",                     "datapad",               "Game",        UI_BIND_BOTH,      "TAB",           "m" },
+	{ "cg_thirdperson !",            "third person",          "Game",        UI_BIND_BOTH,      "p",             NULL },
+	{ "exitview",                    "exit view",             "Game",        UI_BIND_BOTH,      NULL,            NULL },
+	{ "taunt",                       "taunt",                 "Game",        UI_BIND_BOTH,      NULL,            NULL },
+	{ "save quick",                  "quick save",            "Game",        UI_BIND_ACADEMY,   "F12",           NULL },
+	{ "load quick",                  "quick load",            "Game",        UI_BIND_ACADEMY,   "F9",            NULL },
+	{ "save quik*",                  "quick save",            "Game",        UI_BIND_OUTCAST,   "F12",           NULL },
+	{ "load quik",                   "quick load",            "Game",        UI_BIND_OUTCAST,   "F9",            NULL },
+	{ "uimenu ingamesavemenu",       "save game",             "Game",        UI_BIND_BOTH,      "F11",           NULL },
+	{ "uimenu ingameloadmenu",       "load game",             "Game",        UI_BIND_BOTH,      "F10",           NULL },
 };
 
 
@@ -365,4 +366,69 @@ int UI_BindGroupOf( const uiBind_t *bind )
 	}
 
 	return -1;
+}
+
+
+/*
+=================
+UI_BindApplyDefaults
+
+The table's own keys, for a profile that has none.
+
+WHY THIS EXISTS AT ALL, and it replaces a file rather than adding to one. The
+defaults used to live in default.cfg, a text file inside a retail pak, exec'd
+before the user's config. Two things were wrong with that and only one of them
+was obvious.
+
+The obvious one: AST-27 made default.cfg optional so that a folder with our own
+data and no twenty-year-old installation would start - and it does start, with
+not one key bound to anything. A game nobody can walk in is not a game that
+starts.
+
+The other one: the layout is a DECISION OF THIS PROJECT, and it was living in
+data we do not ship and cannot change. Settings never worked that way - every
+cvar's default is its third column where the cvar is declared, and the user's
+config is a sparse overlay of what he has touched. Bindings were the exception
+for no reason except that Quake did it that way in 1996, when shipping the
+layout as text let a modder change it without a compiler.
+
+Owner's decision of 14 September: no looking back at mods and no config
+versioning. The file goes, the table stays here.
+
+WHAT STILL WINS OVER THIS. The user's config, which Com_ExecuteCfg runs next and
+which begins with unbindall before listing everything it knows - so a person who
+has ever changed a binding gets his own layout entire, and this function's work
+is thrown away before he sees it. That is the intended order and it is why a
+changed default does not reach an existing profile.
+=================
+*/
+void UI_BindApplyDefaults( void )
+{
+	for ( size_t i = 0; i < ARRAY_LEN( ui_binds ); i++ ) {
+		const uiBind_t *bind = &ui_binds[i];
+
+		if ( !UI_BindInGame( bind ) ) {
+			continue;
+		}
+
+		const char *wanted[2] = { bind->key1, bind->key2 };
+
+		for ( int which = 0; which < 2; which++ ) {
+			if ( !wanted[which] || !wanted[which][0] ) {
+				continue;
+			}
+
+			const int key = Key_StringToKeynum( (char *)wanted[which] );
+
+			if ( key < 0 || key >= MAX_KEYS ) {
+				// A name this build has no key for. Worth a line rather than a
+				// silent skip: it means the table and the key names have drifted.
+				Com_Printf( S_COLOR_YELLOW "bind defaults: no key named \"%s\" (for %s)\n",
+					wanted[which], bind->command );
+				continue;
+			}
+
+			Key_SetBinding( key, bind->command );
+		}
+	}
 }

@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // common.c -- misc functions used in client and server
 
 #include "q_shared.h"
+#include "client/cl_binds.h"
 #include "qcommon.h"
 #include "sstring.h"	// to get Gil's string class, because MS's doesn't compile properly in here
 #include "stringed_ingame.h"
@@ -1133,21 +1134,26 @@ Com_ExecuteCfg
 
 void Com_ExecuteCfg(void)
 {
-	// default.cfg IS NO LONGER REQUIRED, AND THIS IS THE ONLY PLACE IT IS
-	// STILL WANTED - AST-27. The two probes in files.cpp used to demand it and
-	// now look for base/df3_manifest.txt instead, so a folder with our data and
-	// no retail installation starts. Here it is still worth execing, because a
-	// player who HAS one gets his bindings from it; exec on a file that is not
-	// there prints one line and carries on.
+	// THE DEFAULT BINDINGS COME FROM THE TABLE IN cl_binds.cpp, and default.cfg
+	// is not read at all any more. Owner's decision of 14 September: no looking
+	// back at mods, no config versioning, the file goes.
 	//
-	// WHAT THAT LEAVES OPEN: on a folder with no default.cfg anywhere, a fresh
-	// profile has no key bindings at all. The vocabulary is already in code -
-	// cl_binds.cpp lists every bindable command with its label and heading -
-	// but not a default KEY for each. Giving it one is a decision about which
-	// layout we ship, not a mechanical change, so it is filed rather than
-	// guessed at here.
-	Cbuf_ExecuteText(EXEC_NOW, "exec default.cfg\n");
-	Cbuf_Execute(); // Always execute after exec to prevent text buffer overflowing
+	// What it used to be: default.cfg, a text file inside a retail pak, exec'd
+	// here before the user's config. AST-27 had already made it optional so a
+	// folder with our own data and no twenty-year-old installation would start -
+	// and it did start, with not one key bound to anything.
+	//
+	// The deeper reason is that the layout is a decision of this project and it
+	// was living in data we do not ship. Settings never worked that way: a
+	// cvar's default is written where the cvar is declared, and the user's
+	// config is a sparse overlay of what he has touched. Bindings were the
+	// exception only because Quake shipped them as text in 1996, so that a
+	// modder could change the layout without a compiler.
+	//
+	// The order below is unchanged and still matters: this puts the table's
+	// keys on, and the user's config - which begins with unbindall and then
+	// lists everything - runs next and wins entire.
+	UI_BindApplyDefaults();
 
 	if(!Com_SafeMode())
 	{

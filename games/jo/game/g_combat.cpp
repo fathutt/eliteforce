@@ -1235,7 +1235,7 @@ qboolean G_GetHitLocFromSurfName( gentity_t *ent, const char *surfName, int *hit
 	return dismember;
 }
 
-int G_GetHitLocation ( gentity_t *target, vec3_t ppoint )
+int G_GetHitLocation ( gentity_t *target, const vec3_t ppoint )
 {
 	vec3_t			point, point_dir;
 	vec3_t			forward, right, up;
