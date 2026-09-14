@@ -717,6 +717,7 @@ extern ammoData_t ammoData[AMMO_MAX];
 //==============================================================================
 
 gitem_t	*FindItem( const char *className );
+qboolean	BG_WeaponHasItem( int weapon );
 gitem_t	*FindItemForWeapon( weapon_t weapon );
 gitem_t	*FindItemForInventory( int inv );
 

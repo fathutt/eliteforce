@@ -206,20 +206,70 @@ void G_Give( gentity_t *ent, const char *name, const char *args, int argc )
 
 	if ( give_all || !Q_stricmp( name, "weapons" ) )
 	{
-		ent->client->ps.stats[STAT_WEAPONS] = (1 << (WP_MELEE)) - ( 1 << WP_NONE );
+		ent->client->ps.stats[STAT_WEAPONS] = 0;
+		// BY WHAT THE GAME HAS, AND NOT BY WHERE THE ENUMERATION ENDS.
+		//
+		// The WP_ enumeration is shared now and is the union of both games, so
+		// in Outcast six of its names have no item and no row in weapons.dat -
+		// in retail data, not only on the bench. One of them, WP_CONCUSSION, is
+		// 13, which is inside the range this hands out; and a weapon with no
+		// item cannot be drawn, because CG_RegisterWeapon looks the item up and
+		// stops the level when it is not there.
+		//
+		// Measured before this was written: "give all" then "weapon 13" in
+		// Outcast ends the level on
+		//     ERROR: Couldn't find item for weapon 13 ("")
+		//
+		// THE RANGE IS UNCHANGED. Each game still hands out exactly the span it
+		// handed out before - the two spans differ and which one is right is a
+		// question for the owner, not for this fix. All that changes is that a
+		// weapon this game has no data for is skipped.
+		for ( i = FIRST_WEAPON ; i < WP_MELEE ; i++ )
+		{
+			if ( BG_WeaponHasItem( i ) )
+			{
+				ent->client->ps.stats[STAT_WEAPONS] |= ( 1 << i );
+			}
+		}
 		if ( !give_all )
 			return;
 	}
 
 	if ( !give_all && !Q_stricmp( name, "weaponnum" ) )
 	{
-		ent->client->ps.stats[STAT_WEAPONS] |= (1 << atoi( args ));
+		// A number typed at the console reaches the same dead end as "all"
+		// did, and silently: the weapon appears in the list and the level
+		// ends the moment it is drawn. Say so instead.
+		int wpn = atoi( args );
+		if ( wpn <= WP_NONE || wpn >= WP_NUM_WEAPONS )
+		{
+			gi.Printf( "give weaponnum: %i is not a weapon number (1 to %i)\n",
+				wpn, WP_NUM_WEAPONS - 1 );
+			return;
+		}
+		if ( !BG_WeaponHasItem( wpn ) )
+		{
+			gi.Printf( "give weaponnum: this game has no item for weapon %i, "
+				"so it could not be drawn\n", wpn );
+			return;
+		}
+		ent->client->ps.stats[STAT_WEAPONS] |= ( 1 << wpn );
 		return;
 	}
 
 	if ( !give_all && !Q_stricmp( name, "eweaps" ) )	//for developing, gives you all the weapons, including enemy
 	{
-		ent->client->ps.stats[STAT_WEAPONS] = (unsigned)(1 << WP_NUM_WEAPONS) - ( 1 << WP_NONE ); // NOTE: this wasn't giving the last weapon in the list
+		// Every weapon the game has data for, which is what "all the weapons,
+		// including enemy" meant when the enumeration was this game's own.
+		// See the note above "weapons".
+		ent->client->ps.stats[STAT_WEAPONS] = 0;
+		for ( i = FIRST_WEAPON ; i < WP_NUM_WEAPONS ; i++ )
+		{
+			if ( BG_WeaponHasItem( i ) )
+			{
+				ent->client->ps.stats[STAT_WEAPONS] |= ( 1 << i );
+			}
+		}
 		return;
 	}
 

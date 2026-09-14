@@ -197,6 +197,42 @@ const int		bg_numItems = ITM_NUM_ITEMS;
 
 /*
 ===============
+BG_WeaponHasItem
+
+Does THIS game's items.dat name an item for this weapon?
+
+The WP_ enumeration is shared and is the union of both games, so in Jedi
+Outcast six of its names - the concussion rifle, the jawa gun, the tusken rifle
+and staff, the scepter and the noghri stick - have no item and no row in
+weapons.dat. That is true of retail Outcast's own data, not just the bench
+fixture: its weapons.dat carries 22 weapontype blocks and items.dat 54
+itemnames, and neither names any of the six.
+
+A weapon like that cannot be drawn: CG_RegisterWeapon looks its item up and
+stops the level when it is not there. So anything that hands weapons out in
+bulk has to ask what the game HAS rather than where the enumeration ends.
+
+FindItemForWeapon cannot answer this - it stops the level itself when the
+answer is no.
+===============
+*/
+qboolean BG_WeaponHasItem( int weapon ) {
+	int		i;
+
+	for ( i = 1 ; i < bg_numItems ; i++ ) {
+		if ( !bg_itemlist[i].classname ) {
+			continue;
+		}
+		if ( bg_itemlist[i].giType == IT_WEAPON && bg_itemlist[i].giTag == weapon ) {
+			return qtrue;
+		}
+	}
+
+	return qfalse;
+}
+
+/*
+===============
 FindItemForWeapon
 
 ===============

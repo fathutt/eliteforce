@@ -1821,6 +1821,19 @@ qboolean CG_WeaponSelectable( int i, int original, qboolean dpMode )
 		}
 	}
 
+	// A WEAPON THIS GAME HAS NO ITEM FOR CANNOT BE SELECTED.
+	//
+	// The WP_ enumeration is the union of both games, so in Outcast six of its
+	// names have no item and no row in weapons.dat, and one of them sits inside
+	// the range the weapon wheel cycles through. Drawing such a weapon ends the
+	// level: CG_RegisterWeapon looks the item up and stops when it is not there.
+	// Cmd_Give_f no longer hands them out, but a save, a script or a console
+	// line can still set the bit, and this is the last place before the draw.
+	if ( !BG_WeaponHasItem( i ) )
+	{
+		return qfalse;
+	}
+
 	if (( weaponData[i].ammoIndex != AMMO_NONE ) && !dpMode )
 	{//weapon uses ammo, see if we have any
 		usage_for_weap = weaponData[i].energyPerShot < weaponData[i].altEnergyPerShot
