@@ -1342,6 +1342,19 @@ jobs:
           DF3_SMOKE_DISPLAY: ':112'
         run: bash tools/verify/smoke_headless.sh build
 
+      # The three selection overlays, which before UI-89 were drawn by no path
+      # at all: the cgame asked the retail HUD.MENU layout where to put them,
+      # that layout is not in the tree, and the ask returning false made
+      # CG_DrawWeaponSelect return early. give all, weapnext, and a photograph.
+      # Under fixedtime, because the overlay lives 1400 ms of game time and a
+      # wait unit is only 12.5 ms of it when the clock is fixed - measured the
+      # hard way, one green run and one red on the same commit.
+      - name: The weapon picker, opened and photographed
+        env:
+          DF3_SMOKE_SELECT: '1'
+          DF3_SMOKE_DISPLAY: ':113'
+        run: bash tools/verify/smoke_headless.sh build
+
       # A map no compiler will write: a planar face with sixty-five corners.
       # Legal by the format and refused by this engine until the cap in
       # ParseFace came out - the clamp shrank the point array and left the

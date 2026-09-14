@@ -56,6 +56,18 @@ Foundation.
 // playing. Declared rather than included - the server header is not the
 // client's to reach for, and this is one function.
 extern qboolean SG_GameAllowedToSaveHere( qboolean inCamera );
+
+// STAT_HUD_SELECT was the thirteenth slot of sixteen, and nothing anywhere
+// stopped the fourteenth from being the seventeenth. statIndex_t lives in
+// shared/qcommon/statindex.h and MAX_STATS is a define in q_shared.h, so the
+// two have never been in the same sentence; the array is written and read by
+// index in msg.cpp, saved whole, and an index past the end would be a silent
+// overrun of playerState_t rather than anything that fails to build.
+//
+// This is the first file that sees both, which is why it is here rather than
+// beside either of them.
+static_assert( STAT_HUD_SELECT < MAX_STATS,
+	"statIndex_t has outgrown stats[MAX_STATS] in playerState_t" );
 // Where every icon sits on its sheet, written by tools/iconsgen/icons.py in the
 // same run that writes the style sheet RmlUi reads.
 #include "cl_icons.h"
@@ -3793,6 +3805,10 @@ over everything, because the console is what is read when the rest has failed.
 // a display that is part of the world has to be beneath a screen that is over
 // it. The pause menu covering the head-up display is the correct picture.
 #define RML_Z_HUD		"-100"
+// ABOVE the head-up display and below everything else. The overlay is a
+// momentary thing the player has asked for; it may cover a corner of the
+// display while it is up, and it must not cover the menu or the console.
+#define RML_Z_SELECT	"-90"
 
 /*
 =================
@@ -5493,6 +5509,8 @@ not get rewritten in the middle of the change it is guarding.
 */
 static Rml::ElementDocument	*rml_hud;
 static qboolean				rml_hud_tried;
+static Rml::ElementDocument	*rml_select;
+static qboolean				rml_select_tried;
 
 typedef struct hudTrace_s
 {
@@ -5599,6 +5617,107 @@ static void CL_RmlHudTrace( void )
 		s_hudTrace.mode,
 		s_hudTrace.health, s_hudTrace.armor, s_hudTrace.ammo, s_hudTrace.force,
 		s_hudTrace.value, s_hudTrace.veh, s_hudTrace.guns );
+}
+
+/*
+=================
+CL_RmlSelect
+
+THE SELECTION OVERLAY, drawn from the player state like everything else here.
+
+WHY THE CLIENT DRAWS IT AT ALL. It used to be drawn by the cgame, which asked
+the engine where to put it - cgi_UI_GetMenuInfo("weaponselecthud") - and that
+answer came out of the retail HUD.MENU layout. That layout is not loaded, the
+call returns false, and CG_DrawWeaponSelect has been returning early ever
+since: the three overlays are not drawn by any path today. Moving them here is
+what lets the retail layout service go (UI-90) rather than being propped up.
+
+WHAT ARRIVES AND WHAT DOES NOT. stats[STAT_HUD_SELECT] carries the kind and the
+item; stats[STAT_WEAPONS] carries which weapons are in the pack and has since
+1999. What does not arrive is what any of them is CALLED - the names are game
+tables, in two games that number their weapons differently - so this draws
+numbers, exactly as the head-up display draws numbers, and the document says so
+at the top.
+=================
+*/
+static void CL_RmlSelect( void )
+{
+	const playerState_t	*ps = &cl.frame.ps;
+	const int			packed = ps->stats[STAT_HUD_SELECT];
+	const int			kind = HUD_UNPACK_HI( packed );
+	const int			item = HUD_UNPACK_LO( packed );
+	const char			*kindName;
+
+	if ( !rml_select && !rml_select_tried ) {
+		const char *path = CL_RmlDocumentFor( "rml/select.rml" );
+
+		rml_select_tried = qtrue;
+
+		if ( FS_ReadFile( path, NULL ) > 0 ) {
+			rml_select = rml_context->LoadDocument( path );
+		}
+
+		if ( !rml_select ) {
+			Com_Printf( S_COLOR_YELLOW "RmlUi: no selection overlay at %s\n", path );
+			return;
+		}
+
+		rml_select->SetProperty( "z-index", RML_Z_SELECT );
+		rml_select->Show();
+		Com_Printf( "RmlUi: showing %s\n", path );
+	}
+
+	if ( !rml_select ) {
+		return;
+	}
+
+	switch ( kind ) {
+	case HUDSEL_WEAPON:		kindName = "weapon";	break;
+	case HUDSEL_FORCE:		kindName = "force";		break;
+	case HUDSEL_INVENTORY:	kindName = "inventory";	break;
+	default:				kindName = NULL;		break;
+	}
+
+	// Every class cleared and one set, for the reason the head-up display
+	// gives: a class left behind would show two overlays at once, and no class
+	// at all is the document's own way of showing nothing.
+	rml_select->SetClass( "sel-weapon", kindName && !strcmp( kindName, "weapon" ) );
+	rml_select->SetClass( "sel-force", kindName && !strcmp( kindName, "force" ) );
+	rml_select->SetClass( "sel-inventory", kindName && !strcmp( kindName, "inventory" ) );
+
+	if ( !kindName ) {
+		return;
+	}
+
+	CL_RmlSetText( rml_select, "kind", kindName );
+	CL_RmlHudNumber( rml_select, "item", item );
+
+	// THE PACK, weapons only - see the note in the document. Rebuilt rather
+	// than kept, because it changes when the player picks a weapon up and
+	// there is no event here saying so; sixteen elements once a frame while an
+	// overlay is up is not a cost worth a cache that can go stale.
+	if ( kind == HUDSEL_WEAPON ) {
+		Rml::Element *owned = rml_select->GetElementById( "owned" );
+
+		if ( owned ) {
+			const int mask = ps->stats[STAT_WEAPONS];
+			Rml::String html;
+			int i;
+
+			for ( i = 1; i < 16; i++ ) {
+				const qboolean has = (qboolean)( ( mask & ( 1 << i ) ) != 0 );
+
+				if ( !has && i != item ) {
+					continue;
+				}
+
+				html += Rml::CreateString( "<div class=\"slot%s%s\">%i</div>",
+					has ? " has" : "", i == item ? " cur" : "", i );
+			}
+
+			owned->SetInnerRML( html );
+		}
+	}
 }
 
 static void CL_RmlHud( void )
@@ -5877,6 +5996,10 @@ void CL_RmlFrame( void )
 	// more strongly; the order is belt as well as braces, and it costs nothing.
 	if ( wantHud ) {
 		CL_RmlHud();
+		// Beside the display and governed by the same switch: the overlay is
+		// part of it, and a player who has turned the display off has not
+		// asked to keep one corner of it.
+		CL_RmlSelect();
 	}
 
 	if ( wantInspector ) {

@@ -2550,6 +2550,78 @@ CG_DrawActive
 Perform all drawing needed to completely fill the screen
 =====================
 */
+/*
+=================
+CG_ReportSelectCursor
+
+TELL THE GAME WHERE THE SELECTION CURSOR IS, so that the client can draw the
+overlay from the player state the way it draws the head-up display.
+
+REPORTED FROM ONE PLACE ONCE A FRAME, and not from the ten places that move a
+cursor. Those ten are spread over cg_consolecmds.cpp, cg_event.cpp and
+cg_main.cpp, they are not all obviously cursor moves when you are looking at
+them, and an eleventh will be added one day by somebody who has never read
+this comment. Comparing against what was last sent cannot be forgotten by that
+person; a call he has to remember to add can.
+
+NOTHING IS DECIDED HERE. Every condition that governs the cursor - the zoom,
+a sabre in flight, a camera, a dead player - stays where it already is, in the
+code that moves the cursor. This only says what the answer came out as.
+
+ONE COMMAND PER CHANGE, not one per frame: the compare is what makes that
+true, and a cursor that has not moved sends nothing.
+=================
+*/
+static void CG_ReportSelectCursor( void )
+{
+	static int	sentKind = -1;
+	static int	sentItem = -1;
+	static int	sentTime = -1;
+
+	int			kind = HUDSEL_NONE;
+	int			item = 0;
+	int			when = 0;
+
+	// The most recent of the three wins, because that is the one the player
+	// is working: they share a corner of the screen and only one is ever up.
+	if ( cg.weaponSelectTime >= when ) {
+		when = cg.weaponSelectTime;
+		kind = HUDSEL_WEAPON;
+		item = cg.weaponSelect;
+	}
+	if ( cg.forcepowerSelectTime >= when && cg.forcepowerSelectTime ) {
+		when = cg.forcepowerSelectTime;
+		kind = HUDSEL_FORCE;
+		item = cg.forcepowerSelect;
+	}
+	if ( cg.inventorySelectTime >= when && cg.inventorySelectTime ) {
+		when = cg.inventorySelectTime;
+		kind = HUDSEL_INVENTORY;
+		item = cg.inventorySelect;
+	}
+
+	if ( !when ) {
+		return;
+	}
+
+	if ( kind == sentKind && item == sentItem && when == sentTime ) {
+		return;
+	}
+
+	sentKind = kind;
+	sentItem = item;
+	sentTime = when;
+
+	// Clamped to what the slot holds. A cursor outside a byte is a defect
+	// somewhere else, and sending it would make the overlay show the wrong
+	// item rather than say so.
+	if ( item < 0 || item > 255 ) {
+		return;
+	}
+
+	cgi_SendClientCommand( va( "selcursor %i %i", kind, item ) );
+}
+
 void CG_DrawActive( stereoFrame_t stereoView ) {
 	float		separation;
 	vec3_t		baseOrg;
@@ -2559,6 +2631,8 @@ void CG_DrawActive( stereoFrame_t stereoView ) {
 		CG_DrawInformation();
 		return;
 	}
+
+	CG_ReportSelectCursor();
 
 	//FIXME: these globals done once at start of frame for various funcs
 	AngleVectors (cg.refdefViewAngles, vfwd, vright, vup);

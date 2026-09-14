@@ -3299,6 +3299,38 @@ instead of a number. A weapon with zero rounds still reports 0, because zero IS
 the number and a player needs to see it.
 =================
 */
+/*
+=================
+G_SetHudSelect
+
+WHICH ITEM THE SELECTION OVERLAY IS SITTING ON, published for the client.
+
+THE GAME DOES NOT DECIDE IT. The cursor belongs to the cgame - it is what the
+player is scrolling past, not what he is holding - and every condition that
+stops it moving lives there too: a zoom, a sabre in flight, a camera, a dead
+player. The cgame decides and sends "selcursor <kind> <item>"; this publishes
+what arrived and takes it down again when the player stops scrolling.
+
+TAKING IT DOWN IS THE ONLY JUDGEMENT HERE, and it is here rather than in the
+client so that the timeout exists once. The client would otherwise need its own
+copy of HUD_SELECT_TIME and its own idea of when the value last moved, and a
+duration written in two places is a duration that disagrees in one of them.
+=================
+*/
+static void G_SetHudSelect( gentity_t *ent )
+{
+	playerState_t	*ps = &ent->client->ps;
+
+	if ( !ent->client->hudSelectTime
+		|| level.time - ent->client->hudSelectTime >= HUD_SELECT_TIME )
+	{
+		// Zero is "no overlay", which is also what a cleared player state
+		// says - see the note on STAT_HUD_SELECT.
+		ps->stats[STAT_HUD_SELECT] = 0;
+		ent->client->hudSelectTime = 0;
+	}
+}
+
 static void G_SetHudAmmo( gentity_t *ent )
 {
 	playerState_t	*ps = &ent->client->ps;
@@ -3351,6 +3383,7 @@ void ClientEndFrame( gentity_t *ent )
 	// After the health above, because the mode reads it.
 	G_SetHudMode( ent );
 	G_SetHudAmmo( ent );
+	G_SetHudSelect( ent );
 
 //	G_SetClientSound (ent);
 }

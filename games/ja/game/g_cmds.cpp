@@ -1490,6 +1490,35 @@ void ClientCommand( int clientNum ) {
 		return;
 	}
 
+	// THE SELECTION CURSOR, sent by the cgame when the player scrolls.
+	//
+	// Two numbers and no judgement: the cgame has already applied every
+	// condition it has, and this stores what it decided. The kind is a
+	// hudSelectKind_t and the item is an index within that kind; both are
+	// clamped to a byte because that is what the slot holds, and a kind
+	// outside the enumeration takes the overlay down rather than showing a
+	// fourth thing nobody has drawn.
+	//
+	// Answered here, beside "give" and "god", because ClientCommand is the
+	// channel the cgame already has. The alternative was a syscall, and a
+	// syscall added here is a syscall UI-90 could not then remove.
+	if ( Q_stricmp( cmd, "selcursor" ) == 0 )
+	{
+		const int kind = atoi( gi.argv(1) );
+		const int item = atoi( gi.argv(2) );
+
+		if ( kind <= HUDSEL_NONE || kind > HUDSEL_INVENTORY || item < 0 || item > 255 )
+		{
+			ent->client->ps.stats[STAT_HUD_SELECT] = 0;
+			ent->client->hudSelectTime = 0;
+			return;
+		}
+
+		ent->client->ps.stats[STAT_HUD_SELECT] = HUD_PACK2( item, kind );
+		ent->client->hudSelectTime = level.time;
+		return;
+	}
+
 	if (Q_stricmp (cmd, "give") == 0)
 		Cmd_Give_f (ent);
 	else if (Q_stricmp (cmd, "hurtme") == 0)

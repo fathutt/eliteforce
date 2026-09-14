@@ -1,0 +1,103 @@
+<!-- The selection overlay: what the player is scrolling past.
+
+     THREE OVERLAYS IN ONE DOCUMENT, because only one of them is ever up. They
+     share a corner of the screen and the game reports the most recent of the
+     three, so a second document would exist to be hidden. Which one is showing
+     is a class on the body, the same mechanism hud.rml uses for its modes.
+
+     NUMBERS AND TEXT, deliberately and for now, exactly as the head-up display
+     is. The instruction was functionality first: this says which list is open
+     and where the cursor is in it, and it does not yet say what the item is
+     called or draw its picture. Nothing here depends on a retail asset, which
+     is the other half of the point - the overlay this replaces could not exist
+     without the retail HUD.MENU layout, and that is precisely why it has been
+     drawing nothing at all.
+
+     ONE DOCUMENT FOR BOTH GAMES. The cursor arrives as a number in the player
+     state and a number is what is drawn, so there is nothing here for Outcast
+     and Academy to disagree about. A per-game override would be picked up by
+     CL_RmlDocumentFor without a line of code if that ever changes.
+
+     THE OWNED ROW IS WEAPONS ONLY. stats[STAT_WEAPONS] is a bitmask the client
+     already receives, so the weapon list can show what is in the pack. The
+     force powers and the inventory have no such mask in the player state, and
+     inventing one to make the three look alike would be a change to the wire
+     for a row of boxes. They show the cursor alone until there is a reason.
+-->
+<rml>
+<head>
+	<link type="text/rcss" href="df3.rcss"/>
+	<title>DF3 selection overlay</title>
+	<style>
+		/* No ground of its own: the world is behind this, as with hud.rml. */
+		body
+		{
+			width: 100%;
+			height: 100%;
+
+			background-color: transparent;
+			color: #e8e8e8;
+			font-size: 18dp;
+		}
+
+		/* NOTHING IS SHOWN UNTIL A KIND IS SET, and that is the safe default:
+		 * a cleared player state carries kind zero, which is no overlay, so an
+		 * engine that has stopped updating this document leaves the screen
+		 * clean rather than freezing an overlay onto it. */
+		#panel { display: none; }
+
+		body.sel-weapon #panel,
+		body.sel-force #panel,
+		body.sel-inventory #panel { display: block; }
+
+		#panel
+		{
+			position: absolute;
+			left: 50%;
+			bottom: 14%;
+			width: 420dp;
+			margin-left: -210dp;
+
+			padding: 10dp;
+			background-color: #000000a0;
+			text-align: center;
+		}
+
+		#kind
+		{
+			font-size: 14dp;
+			color: #9fc7ff;
+		}
+
+		#item
+		{
+			font-size: 30dp;
+		}
+
+		/* The owned row, weapons only. */
+		#owned { display: none; margin-top: 8dp; }
+		body.sel-weapon #owned { display: block; }
+
+		.slot
+		{
+			display: inline-block;
+			width: 22dp;
+			height: 22dp;
+			margin: 2dp;
+			background-color: #ffffff28;
+			text-align: center;
+			font-size: 12dp;
+		}
+
+		.slot.has { background-color: #ffffff60; }
+		.slot.cur { background-color: #9fc7ff; color: #101010; }
+	</style>
+</head>
+<body>
+	<div id="panel">
+		<div id="kind">-</div>
+		<div id="item">-</div>
+		<div id="owned"/>
+	</div>
+</body>
+</rml>

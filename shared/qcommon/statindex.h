@@ -93,7 +93,40 @@ typedef enum {
 	STAT_HUD_AMMO,
 	STAT_HUD_VALUE,
 	STAT_HUD_VEHICLE,
-	STAT_HUD_VEHICLE_AMMO
+	STAT_HUD_VEHICLE_AMMO,
+
+	// WHICH ITEM THE SELECTION OVERLAY IS SITTING ON, and it is here for the
+	// same reason as everything above it: the client draws the overlay and
+	// cannot work the answer out.
+	//
+	// The cursor is not the weapon in hand. ps->weapon is what the player is
+	// holding; this is what he is scrolling PAST on his way to choosing, and
+	// until he commits nothing about the world has changed. It lives in the
+	// cgame as cg.weaponSelect, cg.forcepowerSelect and cg.inventorySelect,
+	// and it has never crossed to the server, because until now nobody outside
+	// the cgame drew it.
+	//
+	// WHY IT CROSSES NOW. The three overlays move to RmlUi (UI-89), which is
+	// drawn by the client from the player state - exactly as hud.rml is. The
+	// alternative was a syscall per overlay, and that would have made UI-90
+	// stop being a deletion: three calls removed and three added is not a
+	// smaller boundary, it is the same boundary rearranged.
+	//
+	// HOW IT GETS HERE, since the cgame cannot write the player state. The
+	// cgame keeps every condition it already has - zoom mode, a sabre in
+	// flight, being in a camera, a dead player - decides the new cursor, and
+	// sends one client command. The game stores it and publishes it here. No
+	// new syscall in either direction: cgi_SendClientCommand and ClientCommand
+	// have both been there since 1999.
+	//
+	// PACKED, on the precedent two slots above: the kind in the high byte and
+	// the item in the low one. Both fit a byte - the weapon and inventory
+	// enumerations are nowhere near 255 and the force powers are eighteen - and
+	// a whole word of zero means no overlay is up, which is also what a
+	// freshly cleared player state says. That last part is deliberate: a zeroed
+	// state must read as "nothing to show" rather than as "the cursor is on
+	// item zero", which is the mistake HUDMODE_FOOT made and was fixed for.
+	STAT_HUD_SELECT
 } statIndex_t;
 
 
@@ -120,6 +153,26 @@ typedef enum {
 // needs to see it.
 #define HUD_AMMO_NONE	(-1)
 #define HUD_AMMO_SABER	(-2)
+
+
+// The kinds STAT_HUD_SELECT can be carrying, in its high byte.
+//
+// HUDSEL_NONE is zero so that a cleared player state means no overlay. The
+// item in the low byte is meaningless when the kind is none, and the client
+// must not read it.
+typedef enum {
+	HUDSEL_NONE = 0,
+	HUDSEL_WEAPON,
+	HUDSEL_FORCE,
+	HUDSEL_INVENTORY
+} hudSelectKind_t;
+
+// How long an overlay stays up after the last time the cursor moved. The
+// cgame's own WEAPON_SELECT_TIME, which both games define as 1400 and which
+// the client cannot see - it is in cg_local.h. The GAME clears the slot when
+// this expires, so the client needs no timer and no second command arrives to
+// say "now hide it".
+#define HUD_SELECT_TIME		1400
 
 
 

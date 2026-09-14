@@ -7074,6 +7074,57 @@ fi
 # the load silently never happened because it was in a config, and the lane read
 # the same numbers whether or not the serialiser had written anything. Anything
 # that has to actually load goes here, beside the ones already proved to work.
+# THE SELECTION OVERLAY, opened on purpose so that a frame has one in it.
+#
+# UI-89 moved the three overlays to RmlUi, and before it they were drawn by NO
+# PATH AT ALL: the cgame drew them and asked the retail HUD.MENU layout where to
+# put them, that layout is not in the tree - every run prints "hud layout:
+# ui/jahud.txt not found" - so the ask returns false and CG_DrawWeaponSelect
+# returns early. Nothing in this bench had ever looked at that corner of the
+# screen, so the overlay could go on being absent for ever.
+#
+# WHY IT GOES IN A CFG. The lane has a ceiling of ninety-six +commands and sits
+# at eighty-five; a cfg is one +command whatever is in it, which is the same
+# reason df3_script.cfg exists.
+#
+# "give all" FIRST, because a picker with one weapon in it cannot be scrolled
+# and the fixture map hands out nothing. Then weapnext moves the cursor, which
+# is what the cgame reports and what puts the overlay up.
+#
+# AND fixedtime, WHICH IS THE WHOLE REASON THIS IS RELIABLE.
+#
+# The overlay lives HUD_SELECT_TIME - 1400 ms of GAME time - and the first
+# version of this block waited twenty units for the shot on the arithmetic that
+# a unit is 12.5 ms, which would have been a margin of five to one. That
+# arithmetic is only true UNDER fixedtime, which this block did not set. Without
+# it a wait unit is one real frame, so how much game time twenty of them spend
+# depends on how fast the machine is drawing, and the overlay can be down before
+# the shutter opens.
+#
+# MEASURED, and it is why this note exists: the same commit, the same lane, run
+# twice - 1056 pixels of highlight the first time and zero the second. A single
+# green run of a timing-dependent check is not evidence, it is a coin that came
+# up heads.
+#
+# With fixedtime 25 every frame is worth exactly 25 ms of game time and a wait
+# unit is exactly 12.5 of them, so four units is 50 ms against a window of 1400.
+# The clock is put back afterwards because everything later in the run compares
+# frames that were measured without it.
+if [ "${DF3_SMOKE_SELECT:-0}" = "1" ]; then
+    {
+        echo "fixedtime 25"
+        echo "give all"
+        echo "wait 8"
+        echo "weapnext"
+        echo "wait 4"
+        echo "screenshot_tga df3_select"
+        echo "wait 4"
+        echo "fixedtime 0"
+    } > "$RUN/base/df3_select.cfg"
+
+    INMAP_STEP+=( +exec df3_select.cfg +wait 80 )
+fi
+
 if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
     INMAP_STEP+=( +give health +wait 20
                   +zone_stats +wait 10
@@ -18314,6 +18365,41 @@ fi
 # noise - noise does not repeat to within one byte - it is a leak too small to
 # fail this lane and too regular to be anything else. Printing it is how the
 # next person finds it without re-running anything.
+# THE OVERLAY IS ON SCREEN, and this is the check UI-89 was written against.
+#
+# WHAT IS LOOKED FOR. The highlight under the cursor is one flat colour that
+# nothing else in this fixture paints - the same bargain the RmlUi document
+# lane makes two thousand lines up, and for the same reason: a flat fill at an
+# exact value is easy to demand and impossible to satisfy by accident. It is
+# asked for through tone_ui because everything the interface paints goes
+# through the tone mapping before it reaches a Targa, and asking for the
+# authored value would be asking for a colour that is never written.
+#
+# AND WHERE IT IS, separately. A highlight somewhere in the frame proves the
+# document drew; a highlight in the bottom middle proves it drew where the
+# overlay lives. The first without the second passed once in this bench's
+# history with a box at the wrong scale, which is why they are two checks.
+if [ "${DF3_SMOKE_SELECT:-0}" = "1" ]; then
+    SELSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_select.tga"
+
+    if [ ! -f "$SELSHOT" ]; then
+        report "no frame to look for the selection overlay in - the run never reached the map or the screenshot did not happen"
+    else
+        # 22dp of cell at the interface's 1.5 scale is 33 pixels square, so one
+        # highlighted cell is about 1089 of them and the digit on top takes a
+        # little back. The kind label is painted in the same colour and adds
+        # its own glyphs. Four hundred is a floor well under one cell, not an
+        # estimate of the total.
+        if ! python3 "$HERE/tga_has_colour.py" "$SELSHOT" "$( tone_ui 159,199,255 ):400"; then
+            report "the selection overlay's highlight is not in the frame at all, so the weapon picker drew nothing - which is what it did before UI-89 and what this lane exists to catch"
+        fi
+
+        if ! python3 "$HERE/tga_colour_where.py" "$SELSHOT" "$( tone_ui 159,199,255 )@0.30,0.75,0.70,0.95"; then
+            report "the selection overlay's highlight is in the frame but not in the bottom middle where the overlay lives"
+        fi
+    fi
+fi
+
 if [ "${DF3_SMOKE_SAVELEAK:-0}" = "1" ]; then
     # THE LAST FOUR, NOT THE FIRST FOUR.
     #
