@@ -857,7 +857,6 @@ void CG_RegisterItemSounds( int itemNum );
 void CG_FireWeapon( centity_t *cent, qboolean alt_fire );
 
 void CG_AddViewWeapon (playerState_t *ps);
-void CG_DrawWeaponSelect( void );
 
 void CG_OutOfAmmoChange( void );	// should this be in pmove?
 

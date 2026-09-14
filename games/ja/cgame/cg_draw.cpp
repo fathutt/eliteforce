@@ -34,10 +34,7 @@ extern vmCvar_t	cg_debugHealthBars;
 
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 
-void CG_DrawIconBackground(void);
 void CG_DrawMissionInformation( void );
-void CG_DrawInventorySelect( void );
-void CG_DrawForceSelect( void );
 qboolean CG_WorldCoordToScreenCoord(vec3_t worldCoord, int *x, int *y);
 qboolean CG_WorldCoordToScreenCoordFloat(vec3_t worldCoord, float *x, float *y);
 
@@ -175,8 +172,9 @@ static void CG_DrawBatteryCharge( void )
 // what rml/hud.rml is, with a stylesheet instead of hard-coded coordinates and
 // one document for both games instead of a branch inside one.
 //
-// cg_hudFiles itself stays: cl_hudlayout.cpp reads it, and CG_DrawIconBackground
-// still asks it whether the carousel should draw its retail frame.
+// cg_hudFiles itself stays for now: cl_hudlayout.cpp still reads it. Nothing in
+// the cgame asks it anything any more - the last caller was the carousel frame,
+// which went with the overlays.
 
 /*
 ================
@@ -2309,12 +2307,14 @@ static void CG_Draw2D( void )
 	// don't draw any status if dead
 	if ( cg.snap->ps.stats[STAT_HEALTH] > 0 )
 	{
-		if ( !(cent->gent && cent->gent->s.eFlags & (EF_LOCKED_TO_WEAPON )))//|EF_IN_ATST
-		{
-			//CG_DrawIconBackground();
-		}
-
-		CG_DrawWeaponSelect();
+		// THE THREE SELECTION OVERLAYS ARE THE CLIENT'S NOW - UI-89. They were
+		// drawn here and positioned out of the retail HUD.MENU layout, which is
+		// not in the tree, so they had not been on screen by any path at all.
+		// rml/select.rml draws them from the player state; the cgame's part is
+		// reporting the cursor, which CG_ReportSelectCursor does once a frame.
+		//
+		// The icon background went rather than moving: it is a retail rudiment
+		// and the owner's decision was not to carry it over.
 
 		if ( cg.zoomMode == 0 )
 		{
@@ -2332,10 +2332,6 @@ static void CG_Draw2D( void )
 		CG_DrawCrosshairNames();
 
 		CG_RunRocketLocking();
-
-		CG_DrawInventorySelect();
-
-		CG_DrawForceSelect();
 
 		CG_DrawPickupItem();
 
@@ -2422,126 +2418,6 @@ static void CG_Draw2D( void )
 	CG_FrameSpace();
 }
 
-/*
-===================
-CG_DrawIconBackground
-
-Choose the proper background for the icons, scale it depending on if your opening or
-closing the icon section of the HU
-===================
-*/
-void CG_DrawIconBackground(void)
-{
-	int				backgroundXPos,backgroundYPos;
-	int				backgroundWidth,backgroundHeight;
-	qhandle_t		background;
-	const float		shutdownTime = 130.0f;
-
-	if ( cg_hudFiles.integer )
-	{ //simple hud
-		return;
-	}
-
-	// Are we in zoom mode or the HUD is turned off?
-	if (( cg.zoomMode != 0 ) || !( cg_drawHUD.integer ))
-	{
-		return;
-	}
-
-	if ((cg.snap->ps.viewEntity>0 && cg.snap->ps.viewEntity<ENTITYNUM_WORLD))
-	{
-		return;
-	}
-
-	// Get size and location of bakcround specified in the HUD.MENU file
-	if (!cgi_UI_GetMenuInfo("iconbackground",&backgroundXPos,&backgroundYPos,&backgroundWidth,&backgroundHeight))
-	{
-		return;
-	}
-
-	// Use inventory background?
-	if (((cg.inventorySelectTime+WEAPON_SELECT_TIME)>cg.time) || (cgs.media.currentBackground == ICON_INVENTORY))
-	{
-		background = cgs.media.inventoryIconBackground;
-	}
-	// Use weapon background?
-	else if (((cg.weaponSelectTime+WEAPON_SELECT_TIME)>cg.time) || (cgs.media.currentBackground == ICON_WEAPONS))
-	{
-		background = 0;
-		//background = cgs.media.weaponIconBackground;
-	}
-	// Use force background?
-	else
-	{
-		background = cgs.media.forceIconBackground;
-	}
-
-	// Time is up, shutdown the icon section of the HUD
-	if ((cg.iconSelectTime+WEAPON_SELECT_TIME)<cg.time)
-	{
-		// Scale background down as it goes away
-		if (background && cg.iconHUDActive)
-		{
-			cg.iconHUDPercent = (cg.time - (cg.iconSelectTime+WEAPON_SELECT_TIME))/ shutdownTime;
-			cg.iconHUDPercent = 1.0f - cg.iconHUDPercent;
-
-			if (cg.iconHUDPercent<0.0f)
-			{
-				cg.iconHUDActive = qfalse;
-				cg.iconHUDPercent=0.f;
-			}
-
-			float holdFloat = (float) backgroundHeight;
-			backgroundHeight = (int) (holdFloat*cg.iconHUDPercent);
-			CG_DrawPic( backgroundXPos, backgroundYPos, backgroundWidth, -backgroundHeight, background);	// Top half
-			CG_DrawPic( backgroundXPos, backgroundYPos,backgroundWidth, backgroundHeight, background);	// Bottom half
-		}
-		return;
-	}
-
-	// Scale background up as it comes up
-	if (!cg.iconHUDActive)
-	{
-		cg.iconHUDPercent = (cg.time - cg.iconSelectTime)/ shutdownTime;
-
-		// Calc how far into opening sequence we are
-		if (cg.iconHUDPercent>1.0f)
-		{
-			cg.iconHUDActive = qtrue;
-			cg.iconHUDPercent=1.0f;
-		}
-		else if (cg.iconHUDPercent<0.0f)
-		{
-			cg.iconHUDPercent=0.0f;
-		}
-	}
-	else
-	{
-		cg.iconHUDPercent=1.0f;
-	}
-
-	// Print the background
-	if (background)
-	{
-		cgi_R_SetColor( colorTable[CT_WHITE] );
-		float holdFloat = (float) backgroundHeight;
-		backgroundHeight = (int) (holdFloat*cg.iconHUDPercent);
-		CG_DrawPic( backgroundXPos, backgroundYPos, backgroundWidth, -backgroundHeight, background);	// Top half
-		CG_DrawPic( backgroundXPos, backgroundYPos,backgroundWidth, backgroundHeight, background);	// Bottom half
-	}
-	if ((cg.inventorySelectTime+WEAPON_SELECT_TIME)>cg.time)
-	{
-		cgs.media.currentBackground = ICON_INVENTORY;
-	}
-	else if ((cg.weaponSelectTime+WEAPON_SELECT_TIME)>cg.time)
-	{
-		cgs.media.currentBackground = ICON_WEAPONS;
-	}
-	else
-	{
-		cgs.media.currentBackground = ICON_FORCE;
-	}
-}
 
 /*
 =====================

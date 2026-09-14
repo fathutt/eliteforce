@@ -29,10 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_media.h"
 #include "../game/objectives.h"
 
-void CG_DrawIconBackground(void);
 void CG_DrawMissionInformation( void );
-void CG_DrawInventorySelect( void );
-void CG_DrawForceSelect( void );
 qboolean CG_WorldCoordToScreenCoord(vec3_t worldCoord, int *x, int *y);
 qboolean CG_WorldCoordToScreenCoordFloat(vec3_t worldCoord, float *x, float *y);
 extern float g_crosshairEntDist;
@@ -1780,12 +1777,14 @@ static void CG_Draw2D( void )
 	// don't draw any status if dead
 	if ( cg.snap->ps.stats[STAT_HEALTH] > 0 )
 	{
-		if ( !(cent->gent && cent->gent->s.eFlags & (EF_LOCKED_TO_WEAPON |EF_IN_ATST)))
-		{
-			CG_DrawIconBackground();
-		}
-
-		CG_DrawWeaponSelect();
+		// THE THREE SELECTION OVERLAYS ARE THE CLIENT'S NOW - UI-89. They were
+		// drawn here and positioned out of the retail HUD.MENU layout, which is
+		// not in the tree, so they had not been on screen by any path at all.
+		// rml/select.rml draws them from the player state; the cgame's part is
+		// reporting the cursor, which CG_ReportSelectCursor does once a frame.
+		//
+		// The icon background went rather than moving: it is a retail rudiment
+		// and the owner's decision was not to carry it over.
 
 		if ( cg.zoomMode == 0 )
 		{
@@ -1803,10 +1802,6 @@ static void CG_Draw2D( void )
 		CG_DrawCrosshairNames();
 
 		CG_RunRocketLocking();
-
-		CG_DrawInventorySelect();
-
-		CG_DrawForceSelect();
 
 		CG_DrawPickupItem();
 	}
