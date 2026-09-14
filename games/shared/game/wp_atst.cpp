@@ -24,10 +24,28 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
 //
 // Academy's copy is the base, and two owner decisions of 14 September are
-// already in it: the alternate shot is a ROCKET and carries MASK_SHOT without
-// CONTENTS_LIGHTSABER, because a blade turns aside a blaster bolt and not a
-// rocket; and the main gun reads WP_ATST_SIDE for its splash rather than the
-// repeater's row, which was zero and left the gun with no area damage at all.
+// already in it: the alternate shot carries MASK_SHOT without
+// CONTENTS_LIGHTSABER, and the main gun reads WP_ATST_SIDE for its splash
+// rather than the repeater's row, which was zero and left the gun with no area
+// damage at all.
+//
+// THE REASON GIVEN FOR THE FIRST OF THOSE WAS WRONG and is corrected here
+// rather than quietly dropped. It was written as "a blade turns aside a
+// blaster bolt and not a rocket". CONTENTS_LIGHTSABER in a missile's CLIPMASK
+// does not mean deflection at all - it means the missile COLLIDES with the
+// blade's brush, so it detonates on a raised saber instead of passing through.
+//
+// Deflection is decided in G_MissileImpact, and that branch requires
+// !splashDamage || !splashRadius, with Raven's own note beside it: "this would
+// be cool, though, to bat the thermal det away...". A rocket has both, so a
+// rocket is ALREADY not saber-deflected in either game and never was. The
+// Force is the only thing that turns one aside - the push and pull lists in
+// wp_saber.cpp call G_ReflectMissile without that condition.
+//
+// So the difference between the two games is narrower than it looked: with the
+// flag this rocket exploded against a raised blade, without it it passes
+// through. Academy's line stands because that is what the merge took; the
+// owner has been asked again on the corrected facts.
 #include "game/g_local.h"
 #include "game/b_local.h"
 #include "game/wp_saber.h"
@@ -115,6 +133,9 @@ void WP_ATSTSideAltFire( gentity_t *ent )
 	missile->dflags = DAMAGE_DEATH_KNOCKBACK | DAMAGE_HEAVY_WEAP_CLASS;
 	missile->methodOfDeath = MOD_EXPLOSIVE;
 	missile->splashMethodOfDeath = MOD_EXPLOSIVE_SPLASH;
+	// No CONTENTS_LIGHTSABER: this rocket passes through a raised blade rather
+	// than detonating on it. See the note at the top of this file - the flag is
+	// about collision, not about deflection.
 	missile->clipmask = MASK_SHOT;
 
 	// Scale damage down a bit if it is coming from an NPC
