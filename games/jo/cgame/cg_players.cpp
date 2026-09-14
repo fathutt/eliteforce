@@ -4856,6 +4856,92 @@ CG_Player
 ===============
 */
 extern qboolean G_ControlledByPlayer( gentity_t *self );
+/*
+-------------------------
+CG_AddGhoul2Mark
+
+A burn, scorch or blood mark painted onto a ghoul2 model's skin rather than
+onto the world. Taken from Academy verbatim, by the owner's decision of 14
+September, so that FX_Blaster.cpp can be one file rather than two.
+
+Nothing here is Academy-only underneath: SSkinGoreData is declared in
+code/qcommon/q_shared.h and G2API_AddSkinGore is exported by the renderer to
+both games. Outcast simply never had the cgame half, so it had no way to ask.
+-------------------------
+*/
+void CG_AddGhoul2Mark(int type, float size, vec3_t hitloc, vec3_t hitdirection,
+				int entnum, vec3_t entposition, float entangle, CGhoul2Info_v &ghoul2, vec3_t modelScale, int lifeTime, int firstModel, vec3_t uaxis )
+{
+	if ( !cg_g2Marks.integer )
+	{//don't want these
+		return;
+	}
+
+	static SSkinGoreData goreSkin;
+
+	memset ( &goreSkin, 0, sizeof(goreSkin) );
+
+	goreSkin.growDuration = -1; // do not grow
+	goreSkin.goreScaleStartFraction = 1.0; // default start scale
+	goreSkin.frontFaces = true; // yes front
+	goreSkin.backFaces = false; // no back
+	goreSkin.lifeTime = lifeTime;
+	goreSkin.firstModel = firstModel;
+	/*
+	//NOTE: sorry, have to disable fade-out of marks, causes sorting issues
+	if (lifeTime > 0)
+	{
+		goreSkin.fadeOutTime = lifeTime*0.1; //use whatever you want here -rww
+	}
+	goreSkin.fadeRGB = true; //fade on RGB and alpha instead of just alpha (not needed for all shaders, but whatever)
+	*/
+
+	goreSkin.currentTime = cg.time;
+	goreSkin.entNum      = entnum;
+	goreSkin.SSize		 = size;
+	goreSkin.TSize		 = size;
+	goreSkin.shader		 = type;
+	goreSkin.theta		 = flrand(0.0f,6.28f);
+
+	if (uaxis)
+	{
+		goreSkin.backFaces = true;
+		goreSkin.SSize		 = 6;
+		goreSkin.TSize		 = 3;
+		goreSkin.depthStart = -10;	//arbitrary depths, just limiting marks to near hit loc
+		goreSkin.depthEnd	= 15;
+		goreSkin.useTheta = false;
+		VectorCopy(uaxis, goreSkin.uaxis);
+		if(	VectorNormalize(goreSkin.uaxis) < 0.001f )
+		{//too short to make a mark
+			return;
+		}
+	}
+	else
+	{
+		goreSkin.depthStart = -1000;
+		goreSkin.depthEnd	= 1000;
+		goreSkin.useTheta = true;
+	}
+	VectorCopy(modelScale, goreSkin.scale);
+
+	if ( VectorCompare( hitdirection, vec3_origin ) )
+	{//wtf, no dir?  Make one up
+		VectorSubtract( entposition, hitloc, goreSkin.rayDirection);
+		VectorNormalize( goreSkin.rayDirection );
+	}
+	else
+	{//use passed in value
+		VectorCopy ( hitdirection, goreSkin.rayDirection);
+	}
+
+	VectorCopy ( hitloc, goreSkin.hitLocation );
+	VectorCopy ( entposition, goreSkin.position );
+	goreSkin.angles[YAW] = entangle;
+
+	gi.G2API_AddSkinGore(ghoul2,goreSkin);
+}
+
 void CG_Player( centity_t *cent ) {
 	clientInfo_t	*ci;
 	qboolean		shadow, staticScale = qfalse;

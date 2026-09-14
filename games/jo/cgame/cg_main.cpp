@@ -358,6 +358,7 @@ vmCvar_t	cg_errorDecay;
 vmCvar_t	cg_noPlayerAnims;
 vmCvar_t	cg_footsteps;
 vmCvar_t	cg_addMarks;
+vmCvar_t	cg_g2Marks;
 vmCvar_t	cg_drawGun;
 vmCvar_t	cg_gun_frame;
 vmCvar_t	cg_gun_x;
@@ -497,6 +498,8 @@ static cvarTable_t cvarTable[] = {
 	{ &cg_simpleItems, "cg_simpleItems", "0", CVAR_ARCHIVE },
 	{ &cg_addMarks, "cg_marks", "1", CVAR_ARCHIVE,
 		"leave impact marks on surfaces" },
+	{ &cg_g2Marks, "cg_g2Marks", "1", CVAR_ARCHIVE,
+		"leave impact marks on characters, not just on surfaces" },
 
 	{ &cg_gun_frame, "gun_frame", "0", CVAR_CHEAT },
 	{ &cg_gun_x, "cg_gunX", "0", CVAR_CHEAT },
@@ -1499,6 +1502,7 @@ static void CG_RegisterGraphics( void ) {
 	cgi_R_RegisterShader( "gfx/misc/test_crackle" );
 
 	// wall marks
+	cgs.media.bdecal_burnmark1				= cgi_R_RegisterShader( "gfx/damage/burnmark1" );
 	cgs.media.scavMarkShader				= cgi_R_RegisterShader( "gfx/damage/burnmark4" );
 //	cgs.media.bulletmarksShader				= cgi_R_RegisterShader( "textures/decals/bulletmark4" );
 	cgs.media.rivetMarkShader				= cgi_R_RegisterShader( "gfx/damage/rivetmark" );

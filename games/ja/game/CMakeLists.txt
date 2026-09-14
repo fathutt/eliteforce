@@ -199,7 +199,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_text.cpp"
 	"${JADir}/cgame/cg_view.cpp"
 	"${JADir}/cgame/cg_weapons.cpp"
-	"${JADir}/cgame/FX_Blaster.cpp"
 	"${JADir}/cgame/FX_Concussion.cpp"
 	"${JADir}/cgame/FX_Disruptor.cpp"
 	"${JADir}/cgame/FX_NoghriShot.cpp"

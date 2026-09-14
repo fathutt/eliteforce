@@ -335,6 +335,7 @@ set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
 # shared. See claude/DF3-ARC03-Rule.md.
 set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FX_ATSTMain.cpp"
+	"${GameSharedDir}/cgame/FX_Blaster.cpp"
 	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"
 	"${GameSharedDir}/cgame/FX_BryarPistol.cpp"
 	"${GameSharedDir}/cgame/FX_DEMP2.cpp"
