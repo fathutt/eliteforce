@@ -700,6 +700,11 @@ typedef std::map < std::string, std::array<char, MAX_STRING_CHARS> >		cvarlist_t
 
 
 extern char *G_NewString( const char *string );
+// Declared here since 14 September, where Academy's g_local.h has always had
+// it. It is defined in g_utils.cpp and was reached by an "extern" written out
+// again in each of six files - which worked until a SHARED file needed it and
+// had no per-game place to write that line.
+extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 
 // some stuff for savegames...
 //

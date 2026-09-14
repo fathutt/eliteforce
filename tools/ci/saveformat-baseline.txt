@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 4
-digest 11e3379985086cfd8139d7e508458f58c3c764a40ccbfd18a2c63ed317417489
+version 5
+digest 16c6cc8d9e478b1512946164013d6215452e69a44f1934c7a57928c26a2af8b8
 algorithm set-v2
 #
 # Per file, so that a failure can say WHAT moved.
@@ -44,7 +44,7 @@ file games/jo/game/g_local.h 0ed118bc211cdb85b67ef9502bf0ef81af89f935265c9888427
 file games/jo/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file games/jo/game/g_roff.cpp de5f1bc3ba44b0289eaaf0995c5371d98b70867aeb0d3eb812735f59ebd41b6b
 file games/jo/game/g_savegame.cpp 47f6c300f117883a2c3e724476eedb483d40872abf2c002f3925729b9298c39a
-file games/jo/game/g_shared.h 6e027d0a7fdbeb2a70206d90e90768bf78674b3928b29b51723326914215696a
+file games/jo/game/g_shared.h 0624d27ea4ab6f1517880716ad99be9224c236bc682efb66fef484c3f62c6e71
 file games/jo/icarus/IcarusImplementation.cpp 89bc3c575d8aa93ed0cbe2aa39019591a953ce186d7f1c30d9ebb3a746cc8c79
 file games/shared/game/G_Timer.cpp b15092a9e59831d3c0285b0384f03b86b882c0205c3d86412956339ad6e08318
 file games/shared/game/ai.h 118a6f734b78c2f5ffd29c5a881260d2c30dfd53e7c7da5aa94d66e28acb023e

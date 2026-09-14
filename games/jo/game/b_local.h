@@ -62,6 +62,12 @@ extern cvar_t		*debugNPCName;
 extern cvar_t		*d_JediAI;
 extern cvar_t		*d_saberCombat;
 extern void NPC_Think ( gentity_t *self);
+// Academy declares this in its own b_local.h and Outcast did not, so a shared
+// file could name it in one game and not the other. Outcast's DEFINITION takes
+// the first two parameters only - NPC.cpp - and Academy's takes two more, both
+// defaulted, so a two-argument call is what both games compile and every call
+// in this tree is a two-argument one.
+extern void pitch_roll_for_slope( gentity_t *forwhom, vec3_t pass_slope = NULL );
 
 //NPC_reactions.cpp
 extern void NPC_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod ,int hitLoc);

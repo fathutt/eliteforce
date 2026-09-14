@@ -783,7 +783,12 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // reasoning for both halves is at the top of games/shared/game/G_Timer.cpp.
 // ARC-50, and the owner left the choice to this side.
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 4;
+// Version 5, still 14 September: gentity_t gained spawnContents in Outcast. It
+// is Academy's field and it arrived with Academy's g_usable.cpp, which the owner
+// chose - a usable that spawns switched off stows its contents there so the
+// navigation system can put them back. Outcast had neither the field nor the
+// behaviour.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 5;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

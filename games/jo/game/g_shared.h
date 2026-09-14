@@ -1181,6 +1181,11 @@ Ghoul2 Insert End
 	};
 
 //Navigation
+	// spawnContents arrives with Academy's g_usable.cpp, which the owner chose on
+	// 14 September: a usable that spawns switched off stows its contents here so
+	// the navigation system can turn it back on. Outcast had the behaviour in
+	// neither file and so had nowhere to stow it. SAVED-GAME FORMAT 4 -> 5.
+	int			spawnContents;		// store contents of ents on spawn so nav system can restore them
 	int			waypoint;			//Set once per frame, if you've moved, and if someone asks
 	int			lastWaypoint;		//To make sure you don't double-back
 	int			lastValidWaypoint;	//ALWAYS valid -used for tracking someone you lost
@@ -1415,6 +1420,7 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(aimDebounceTime);
 		saved_game.write<int32_t>(useDebounceTime);
 		saved_game.write<int32_t>(trigger_formation);
+		saved_game.write<int32_t>(spawnContents);
 		saved_game.write<int32_t>(waypoint);
 		saved_game.write<int32_t>(lastWaypoint);
 		saved_game.write<int32_t>(lastValidWaypoint);
@@ -1595,6 +1601,7 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(aimDebounceTime);
 		saved_game.read<int32_t>(useDebounceTime);
 		saved_game.read<int32_t>(trigger_formation);
+		saved_game.read<int32_t>(spawnContents);
 		saved_game.read<int32_t>(waypoint);
 		saved_game.read<int32_t>(lastWaypoint);
 		saved_game.read<int32_t>(lastValidWaypoint);
