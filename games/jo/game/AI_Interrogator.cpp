@@ -68,7 +68,7 @@ void Interrogator_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacke
 	else
 	*/
 	{
-		self->NPC->stats.moveType = MT_WALK;
+		self->client->moveType = MT_WALK;
 		self->client->ps.velocity[0] = Q_irand( -20, -10 );
 		self->client->ps.velocity[1] = Q_irand( -20, -10 );
 		self->client->ps.velocity[2] = -100;

@@ -1656,7 +1656,7 @@ static void PM_FlyMove( void )
 	// normal slowdown
 	PM_Friction ();
 
-	if ( pm->ps->gravity <= 0 && (!pm->ps->clientNum || (pm->gent&&pm->gent->NPC&&pm->gent->NPC->stats.moveType == MT_RUNJUMP)) )
+	if ( pm->ps->gravity <= 0 && (!pm->ps->clientNum || (pm->gent&&pm->gent->client&&pm->gent->client->moveType == MT_RUNJUMP)) )
 	{
 		PM_CheckJump();
 		accel = 1.0f;
@@ -8497,7 +8497,7 @@ void PM_SetSpecialMoveValues (void )
 	{
 		if ( pm->gent->NPC )
 		{
-			if ( pm->gent->NPC->stats.moveType == MT_FLYSWIM )
+			if ( pm->gent->client->moveType == MT_FLYSWIM )
 			{
 				Flying = FLY_NORMAL;
 			}

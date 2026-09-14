@@ -2456,7 +2456,7 @@ extern cvar_t	*g_skippingcin;
 		{
 			if ( !(ucmd->buttons & BUTTON_USE) )
 			{//Not leaning
-				qboolean Flying = (qboolean)(ucmd->upmove && ent->NPC->stats.moveType == MT_FLYSWIM);
+				qboolean Flying = (qboolean)(ucmd->upmove && ent->client->moveType == MT_FLYSWIM);
 				qboolean Climbing = (qboolean)(ucmd->upmove && (ent->watertype & CONTENTS_LADDER));
 
 				client->ps.friction = 6;
@@ -3034,7 +3034,7 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 			}
 			else if ( controlled->NPC //an NPC
 				&& PM_GentCantJump( controlled ) //that cannot jump
-				&& controlled->NPC->stats.moveType != MT_FLYSWIM ) //and does not use upmove to fly
+				&& controlled->client->moveType != MT_FLYSWIM ) //and does not use upmove to fly
 			{//these types use jump to get out
 				if ( ucmd->upmove > 0 )
 				{//jumping gets you out of it FIXME: check some other button instead... like ESCAPE... so you could even have total control over an NPC?

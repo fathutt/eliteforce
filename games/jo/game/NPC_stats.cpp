@@ -1151,7 +1151,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 		stats->health		= 0;
 
-		stats->moveType		= MT_RUNJUMP;
+		NPC->client->moveType		= MT_RUNJUMP;
 		stats->yawSpeed		= 90;
 		stats->walkSpeed	= 90;
 		stats->runSpeed		= 300;
@@ -2054,7 +2054,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 
 				if ( NPC->NPC )
 				{
-					stats->moveType = (movetype_t)MoveTypeNameToEnum(value);
+					NPC->client->moveType = (movetype_t)MoveTypeNameToEnum(value);
 				}
 				continue;
 			}

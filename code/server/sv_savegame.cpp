@@ -769,8 +769,14 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // Version 2, 14 September 2026: alertEvent_t gained onGround. Outcast had no
 // such field; Academy did, and bringing the two games onto one alert record is
 // ARC-03. A save written by version 1 is refused by name rather than misread.
+//
+// Version 3, the same day: Outcast's moveType moved off the NPC stat block and
+// onto the client, where Academy has always kept it. Both structures are
+// written to the save, so both layouts changed. ARC-42 - and the reason it was
+// worth a second bump in one day is that fifteen pairs of files could not
+// become one each while that field lived in two different places.
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 2;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 3;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

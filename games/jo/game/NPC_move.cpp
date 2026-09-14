@@ -445,7 +445,7 @@ qboolean NPC_MoveToGoal( qboolean tryStraight )
 		NPCInfo->desiredYaw		= AngleNormalize360( NPCInfo->lastPathAngles[YAW] );
 
 		//Pitch towards the goal and also update if flying or swimming
-		if ( NPCInfo->stats.moveType == MT_FLYSWIM )
+		if ( NPC->client->moveType == MT_FLYSWIM )
 		{
 			NPCInfo->desiredPitch = AngleNormalize360( NPCInfo->lastPathAngles[PITCH] );
 

@@ -2547,13 +2547,13 @@ static qboolean Q3_SetBState( int entID, const char *bs_name )
 
 //	if ( bSID == BS_FLY )
 //	{//FIXME: need a set bState wrapper
-//		ent->NPC->stats.moveType = MT_FLYSWIM;
+//		ent->client->moveType = MT_FLYSWIM;
 //	}
 //	else
 	{
 		//FIXME: these are presumptions!
 		//Q3_SetGravity( entID, g_gravity->value );
-		//ent->NPC->stats.moveType = MT_RUNJUMP;
+		//ent->client->moveType = MT_RUNJUMP;
 	}
 
 	if ( bSID == BS_NOCLIP )

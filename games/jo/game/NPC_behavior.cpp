@@ -1087,7 +1087,7 @@ void NPC_BSSearch (void)
 					//pick an angle +-45 degrees off of the dir of a random branch
 					//from NPCInfo->tempGoal->waypoint
 					//int branch = Q_irand( 0, (waypoints[NPCInfo->tempGoal->waypoint].numNeighbors - 1) );
-					//int	nextWp = waypoints[NPCInfo->tempGoal->waypoint].nextWaypoint[branch][NPCInfo->stats.moveType];
+					//int	nextWp = waypoints[NPCInfo->tempGoal->waypoint].nextWaypoint[branch][NPC->client->moveType];
 					//vec3_t	lookDir;
 
 					//VectorSubtract( waypoints[nextWp].origin, NPCInfo->tempGoal->currentOrigin, lookDir );
@@ -1117,11 +1117,11 @@ void NPC_BSSearch (void)
 				/*
 				//Pick a random branch
 				int branch = Q_irand( 0, (waypoints[NPCInfo->homeWp].numNeighbors - 1) );
-				int	nextWp = waypoints[NPCInfo->homeWp].nextWaypoint[branch][NPCInfo->stats.moveType];
+				int	nextWp = waypoints[NPCInfo->homeWp].nextWaypoint[branch][NPC->client->moveType];
 
 				VectorCopy( waypoints[nextWp].origin, NPCInfo->tempGoal->currentOrigin );
 				NPCInfo->tempGoal->waypoint = nextWp;
-				//gi.Printf("\nHeading for wp %d...\n", waypoints[NPCInfo->homeWp].nextWaypoint[branch][NPCInfo->stats.moveType]);
+				//gi.Printf("\nHeading for wp %d...\n", waypoints[NPCInfo->homeWp].nextWaypoint[branch][NPC->client->moveType]);
 				*/
 			}
 			else

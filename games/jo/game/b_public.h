@@ -131,7 +131,6 @@ public:
 	float	vigilance;			//			"
 	float	visrange;			//			"
 	//Movement
-	movetype_t	moveType;
 	int		runSpeed;
 	int		walkSpeed;
 	float	yawSpeed;			// 1 - whatever, default is 50
@@ -154,7 +153,6 @@ public:
 		saved_game.write<int32_t>(vfov);
 		saved_game.write<float>(vigilance);
 		saved_game.write<float>(visrange);
-		saved_game.write<int32_t>(moveType);
 		saved_game.write<int32_t>(runSpeed);
 		saved_game.write<int32_t>(walkSpeed);
 		saved_game.write<float>(yawSpeed);
@@ -177,7 +175,6 @@ public:
 		saved_game.read<int32_t>(vfov);
 		saved_game.read<float>(vigilance);
 		saved_game.read<float>(visrange);
-		saved_game.read<int32_t>(moveType);
 		saved_game.read<int32_t>(runSpeed);
 		saved_game.read<int32_t>(walkSpeed);
 		saved_game.read<float>(yawSpeed);

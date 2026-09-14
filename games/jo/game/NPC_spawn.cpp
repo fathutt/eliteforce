@@ -203,7 +203,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 			ent->NPC->defaultBehavior = BS_DEFAULT;
 			ent->client->ps.gravity = 0;
 			ent->svFlags |= SVF_CUSTOM_GRAVITY;
-			ent->NPC->stats.moveType = MT_FLYSWIM;
+			ent->client->moveType = MT_FLYSWIM;
 			ent->count = 30; // SEEKER shot ammo count
 			return;
 		}
@@ -320,7 +320,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				ent->NPC->defaultBehavior = BS_DEFAULT;
 				ent->client->ps.gravity = 0;
 				ent->svFlags |= SVF_CUSTOM_GRAVITY;
-				ent->NPC->stats.moveType = MT_FLYSWIM;
+				ent->client->moveType = MT_FLYSWIM;
 			}
 			else
 			{
@@ -922,9 +922,9 @@ void NPC_Begin (gentity_t *ent)
 		ent->contents = 0;
 		ent->clipmask = MASK_NPCSOLID&~CONTENTS_BODY;
 	}
-	if(!ent->NPC->stats.moveType)//Static?
+	if(!ent->client->moveType)//Static?
 	{
-		ent->NPC->stats.moveType = MT_RUNJUMP;
+		ent->client->moveType = MT_RUNJUMP;
 	}
 	ent->e_DieFunc = dieF_player_die;
 	ent->waterlevel = 0;

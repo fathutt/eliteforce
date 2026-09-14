@@ -798,6 +798,12 @@ public:
 
 	//Client info - updated when ClientInfoChanged is called, instead of using configstrings
 	clientInfo_t	clientInfo;
+	// ARC-42: the move type is a property of the CLIENT and not of an NPC's stat
+	// block. Academy has always had it here; Outcast kept it in gNPCstats_t, and
+	// that one difference was enough to stop fifteen pairs of files from becoming
+	// one each. Moved 14 September by the owner's decision, and the saved-game
+	// format went to 3 with it.
+	movetype_t		moveType;
 	signed char		forced_forwardmove;
 	signed char		forced_rightmove;
 	int				fireDelay;		//msec to delay calling G_FireWeapon after EV_FIREWEAPON event is called
@@ -881,6 +887,7 @@ public:
 		saved_game.write<float>(facial_frown);
 		saved_game.write<float>(facial_aux);
 		saved_game.write<>(clientInfo);
+		saved_game.write<int32_t>(moveType);
 		saved_game.write<int8_t>(forced_forwardmove);
 		saved_game.write<int8_t>(forced_rightmove);
 		saved_game.skip(2);
@@ -944,6 +951,7 @@ public:
 		saved_game.read<float>(facial_frown);
 		saved_game.read<float>(facial_aux);
 		saved_game.read<>(clientInfo);
+		saved_game.read<int32_t>(moveType);
 		saved_game.read<int8_t>(forced_forwardmove);
 		saved_game.read<int8_t>(forced_rightmove);
 		saved_game.skip(2);
