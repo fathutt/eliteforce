@@ -347,6 +347,7 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/cg_datapad.cpp"
 	"${GameSharedDir}/cgame/cg_loadout.cpp"
 	"${GameSharedDir}/cgame/cg_marks.cpp"
+	"${GameSharedDir}/cgame/cg_syscalls.cpp"
 	"${GameSharedDir}/cgame/cg_localents.cpp"
 	"${GameSharedDir}/cgame/cg_lights.cpp"
 	"${GameSharedDir}/cgame/cg_playerstate.cpp"

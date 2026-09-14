@@ -21,7 +21,37 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "cg_headers.h"
+// Shared cgame: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// It is the trap table - one thin wrapper per engine call - and it merges for a
+// reason worth stating, because the file NEXT to it in spirit does not. The
+// game module's g_functions.cpp cannot be shared (ARC-56): every case there
+// CALLS a function, and half of Academy's do not exist in Outcast. Here nothing
+// is called that is not answered, because:
+//
+//   - the syscall enum is ALREADY ONE FILE, code/api/cg_public.h, holding the
+//     union of what both games ask for, and
+//   - there is ONE engine behind it. cl_cgame.cpp's switch answers all twelve
+//     of the calls that only one game makes - checked, one by one.
+//
+// So the union is what this file is now. Each game gets some wrappers it never
+// calls, and a wrapper nothing calls is a handful of instructions no path
+// reaches. The declarations stay per game in each cg_local.h, which is why
+// calling one of the other game's wrappers is still a compile error rather than
+// something that quietly works.
+//
+// TWO OVERLOADS OF cgi_AnyLanguage_ReadCharFromString, on purpose. They are not
+// two spellings of one call: Outcast's advances the caller's pointer and goes
+// to CG_ANYLANGUAGE_READFROMSTRING2, Academy's hands back an advance count and
+// goes to CG_ANYLANGUAGE_READFROMSTRING. Both trap numbers are in the shared
+// enum and both are answered by the engine.
+//
+// And the casts are Academy's: (qboolean)(x != 0) rather than (qboolean)x. The
+// syscalls return 0 or 1 today, so nothing moves, but casting an arbitrary int
+// straight onto a two-valued enum is a promise about a value this side does not
+// make.
+#include "cgame/cg_local.h"
 
 // this file is only included when building a dll
 
@@ -275,6 +305,14 @@ unsigned int cgi_AnyLanguage_ReadCharFromString( const char *psText, int *piAdva
 	return Q_syscall( CG_ANYLANGUAGE_READFROMSTRING, psText, piAdvanceCount, pbIsTrailingPunctuation );
 }
 
+// The other one, and a different trap number - see the note at the top. This
+// one advances the caller's own pointer and throws the count away.
+unsigned int cgi_AnyLanguage_ReadCharFromString( const char **ppText, qboolean *pbIsTrailingPunctuation /* = NULL */ )
+{
+	int dummy;
+	return Q_syscall( CG_ANYLANGUAGE_READFROMSTRING2, ppText, &dummy, pbIsTrailingPunctuation );
+}
+
 void cgi_R_Font_DrawString(int ox, int oy, const char *text, const float *rgba, const int setIndex, int iMaxPixelWidth, const float scale /*= 1.0f*/) {
 	Q_syscall (CG_R_FONTDRAWSTRING, ox, oy, text, rgba, setIndex, iMaxPixelWidth, PASSFLOAT(scale) );
 }
@@ -322,6 +360,10 @@ void	cgi_R_SetColor( const float *rgba ) {
 void	cgi_R_DrawStretchPic( float x, float y, float w, float h,
 							   float s1, float t1, float s2, float t2, qhandle_t hShader ) {
 	Q_syscall( CG_R_DRAWSTRETCHPIC, PASSFLOAT(x), PASSFLOAT(y), PASSFLOAT(w), PASSFLOAT(h), PASSFLOAT(s1), PASSFLOAT(t1), PASSFLOAT(s2), PASSFLOAT(t2), hShader );
+}
+
+void	cgi_R_DrawScreenShot( float x, float y, float w, float h){
+	Q_syscall( CG_R_DRAWSCREENSHOT, PASSFLOAT(x), PASSFLOAT(y), PASSFLOAT(w), PASSFLOAT(h) );
 }
 
 void	cgi_R_ModelBounds( qhandle_t model, vec3_t mins, vec3_t maxs ) {
@@ -490,4 +532,14 @@ void cgi_UI_SetActive_Menu(const char *name)
 int cgi_SP_GetStringTextString(const char *text, char *buffer, int bufferLength)
 {
 	return Q_syscall( CG_SP_GETSTRINGTEXTSTRING, text, buffer, bufferLength );
+}
+
+int cgi_SP_Register(const char *text, qboolean persist )
+{
+	return Q_syscall( CG_SP_REGISTER, text, persist );
+}
+
+int cgi_SP_GetStringText(int ID, char *buffer, int bufferLength)
+{
+	return Q_syscall( CG_SP_GETSTRINGTEXT, ID, buffer, bufferLength );
 }

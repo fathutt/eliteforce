@@ -172,7 +172,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_scoreboard.cpp"
 	"${JADir}/cgame/cg_servercmds.cpp"
 	"${JADir}/cgame/cg_snapshot.cpp"
-	"${JADir}/cgame/cg_syscalls.cpp"
 	"${JADir}/cgame/cg_text.cpp"
 	"${JADir}/cgame/cg_view.cpp"
 	"${JADir}/cgame/cg_weapons.cpp"
