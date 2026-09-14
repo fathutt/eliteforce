@@ -395,6 +395,7 @@ set(GameSharedGameFiles
 	)
 
 set(GameSharedGameHeaders
+	"${GameSharedDir}/game/ai.h"
 	"${GameSharedDir}/game/bg_local.h"
 	"${GameSharedDir}/game/bset.h"
 	"${GameSharedDir}/game/bstate.h"

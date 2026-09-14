@@ -131,7 +131,6 @@ set(JOGameGameFiles
 	"${JODir}/game/wp_thermal.cpp"
 	"${JODir}/game/Q3_Interface.h"
 	"${JODir}/game/Q3_Registers.h"
-	"${JODir}/game/ai.h"
 	"${JODir}/game/anims.h"
 	"${JODir}/game/b_local.h"
 	"${JODir}/game/b_public.h"

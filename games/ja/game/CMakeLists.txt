@@ -159,7 +159,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_vehicles.cpp"
 	"${JADir}/game/SpeederNPC.cpp"
 	"${JADir}/game/WalkerNPC.cpp"
-	"${JADir}/game/ai.h"
 	"${JADir}/game/anims.h"
 	"${JADir}/game/b_local.h"
 	"${JADir}/game/b_public.h"

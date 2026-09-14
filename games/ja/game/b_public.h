@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __B_PUBLIC_H__
 
 #include "game/bstate.h"
-#include "ai.h"
+#include "game/ai.h"
 
 #define NPCAI_CHECK_WEAPON		0x00000001
 #define NPCAI_BURST_WEAPON		0x00000002

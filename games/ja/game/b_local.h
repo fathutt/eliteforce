@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "game/say.h"
 
-#include "ai.h"
+#include "game/ai.h"
 
 #define	AI_TIMERS 0//turn on to see print-outs of AI/nav timing
 //

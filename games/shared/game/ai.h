@@ -67,10 +67,14 @@ qboolean NPC_CheckPlayerTeamStealth( void );
 //AI_GRENADIER
 void NPC_BSGrenadier_Default( void );
 
+//AI_TUSKEN
+void NPC_BSTusken_Default( void );
+
 //AI_SNIPER
 void NPC_BSSniper_Default( void );
 
 //AI_STORMTROOPER
+void Saboteur_Decloak( gentity_t *self, int uncloakTime = 2000 );
 void NPC_BSST_Investigate( void );
 void NPC_BSST_Default( void );
 void NPC_BSST_Sleep( void );
@@ -97,9 +101,15 @@ void NPC_BSMark1_Default( void );
 // AI Mark 2
 void NPC_BSMark2_Default( void );
 
-
+//monsters
 void NPC_BSMineMonster_Default( void );
 void NPC_BSHowler_Default( void );
+void NPC_BSRancor_Default( void );
+void NPC_BSWampa_Default( void );
+void NPC_BSSandCreature_Default( void );
+
+// animals
+void NPC_BSAnimal_Default( void );
 
 //Utilities
 //Group AI
@@ -201,6 +211,7 @@ public:
 		saved_game.read<>(member);
 	}
 }; // AIGroupInfo_t
+
 
 int	AI_GetGroupSize( vec3_t origin, int radius, team_t playerTeam, gentity_t *avoid = NULL );
 int AI_GetGroupSize( gentity_t *ent, int radius );
