@@ -49,8 +49,6 @@ void WP_FireNoghriStick( gentity_t *ent )
 
 	WP_TraceSetStart( ent, muzzle, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
-	WP_MissileTargetHint(ent, muzzle, dir);
-
 	gentity_t *missile = CreateMissile( muzzle, dir, velocity, 10000, ent, qfalse );
 
 	missile->classname = "noghri_proj";

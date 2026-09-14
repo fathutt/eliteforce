@@ -40,8 +40,6 @@ static void WP_RepeaterMainFire( gentity_t *ent, vec3_t dir )
 	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
 
-	WP_MissileTargetHint(ent, start, dir);
-
 	gentity_t *missile = CreateMissile( start, dir, REPEATER_VELOCITY, 10000, ent );
 
 	missile->classname = "repeater_proj";
@@ -97,7 +95,6 @@ static void WP_RepeaterAltFire( gentity_t *ent )
 	}
 	else
 	{
-		WP_MissileTargetHint(ent, start, forwardVec);
 		missile = CreateMissile( start, forwardVec, REPEATER_ALT_VELOCITY, 10000, ent, qtrue );
 	}
 

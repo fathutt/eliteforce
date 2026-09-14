@@ -70,8 +70,6 @@ static void WP_FlechetteMainFire( gentity_t *ent )
 
 		AngleVectors( angs, fwd, NULL, NULL );
 
-		WP_MissileTargetHint(ent, start, fwd);
-
 		missile = CreateMissile( start, fwd, vel, 10000, ent );
 
 		missile->classname = "flech_proj";

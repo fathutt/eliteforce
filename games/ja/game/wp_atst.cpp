@@ -43,8 +43,6 @@ void WP_ATSTMainFire( gentity_t *ent )
 		vel *= 1.6f;
 	}
 
-	WP_MissileTargetHint(ent, muzzle, forwardVec);
-
 	gentity_t	*missile = CreateMissile( muzzle, forwardVec, vel, 10000, ent );
 
 	missile->classname = "atst_main_proj";

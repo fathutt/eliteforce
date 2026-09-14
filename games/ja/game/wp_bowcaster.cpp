@@ -82,7 +82,6 @@ static void WP_BowcasterMainFire( gentity_t *ent )
 //		damage *= 2;
 //	}
 
-	WP_MissileTargetHint(ent, start, forwardVec);
 	for ( int i = 0; i < count; i++ )
 	{
 		// create a range of different velocities
@@ -141,8 +140,6 @@ static void WP_BowcasterAltFire( gentity_t *ent )
 
 	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );//make sure our start point isn't on the other side of a wall
-
-	WP_MissileTargetHint(ent, start, forwardVec);
 
 	gentity_t *missile = CreateMissile( start, forwardVec, BOWCASTER_VELOCITY, 10000, ent, qtrue );
 

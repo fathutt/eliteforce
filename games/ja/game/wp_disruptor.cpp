@@ -67,7 +67,6 @@ static void WP_DisruptorMainFire( gentity_t *ent )
 //		damage *= 2;
 //	}
 
-	WP_MissileTargetHint(ent, start, forwardVec);
 	VectorMA( start, shotRange, forwardVec, end );
 
 	int ignore = ent->s.number;

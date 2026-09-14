@@ -70,8 +70,6 @@ void WP_EmplacedFire( gentity_t *ent )
 	float damage = weaponData[WP_EMPLACED_GUN].damage * ( ent->NPC ? 0.1f : 1.0f );
 	float vel = EMPLACED_VEL * ( ent->NPC ? 0.4f : 1.0f );
 
-	WP_MissileTargetHint(ent, muzzle, forwardVec);
-
 	gentity_t	*missile = CreateMissile( muzzle, forwardVec, vel, 10000, ent );
 
 	missile->classname = "emplaced_proj";

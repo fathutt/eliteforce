@@ -248,11 +248,6 @@ void WP_ExplosiveDie( gentity_t *self, gentity_t *inflictor, gentity_t *attacker
 	WP_Explode( self );
 }
 
-bool WP_MissileTargetHint(gentity_t* shooter, vec3_t start, vec3_t out)
-{
-	return false;
-}
-
 int G_GetHitLocFromTrace( trace_t *trace, int mod )
 {
 	int hitLoc = HL_NONE;
@@ -1136,7 +1131,6 @@ void WP_FireScepter( gentity_t *ent, qboolean alt_fire )
 	VectorCopy( muzzle, start );
 	WP_TraceSetStart( ent, start, vec3_origin, vec3_origin );
 
-	WP_MissileTargetHint(ent, start, forwardVec);
 	VectorMA( start, shotRange, forwardVec, end );
 
 	gi.trace( &tr, start, NULL, NULL, end, ent->s.number, MASK_SHOT, G2_RETURNONHIT, 10 );
