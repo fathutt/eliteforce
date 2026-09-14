@@ -20,13 +20,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
-
-#include "b_local.h"
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// The bowcaster's case exactly, and settled the same way. Outcast's
+// precompiled-header include goes; Academy's copy is the base; and the one
+// thing in it Outcast did not have is the Force Sight branch, which at level 2
+// or better drops the spread so the alternate fire goes where it is aimed.
+//
+// That branch is DEAD in Outcast and was measured to be before it was taken:
+// FP_SEE exists in Outcast's build only because playerState_t has to be one
+// shape in both games, and nothing in games/jo names it - zero occurrences. So
+// Outcast always takes the slop path, which is its old behaviour line for line,
+// trooper aim values and all.
+//
+// Academy's outer test reads ent->client->ps without a guard while the trooper
+// test below it still checks ent->client. That is safe rather than sloppy:
+// FireWeapon dereferences ent->client on its first statement, so nothing
+// without a client reaches any WP_Fire function in either game.
+#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/w_local.h"
-#include "g_functions.h"
 
 //-------------------
 //	Heavy Repeater
@@ -159,21 +175,26 @@ void WP_FireRepeater( gentity_t *ent, qboolean alt_fire )
 	}
 	else
 	{
-		// Troopers use their aim values as well as the gun's inherent inaccuracy
-		// so check for all classes of stormtroopers and anyone else that has aim error
-		if ( ent->client && ent->NPC &&
-			( ent->client->NPC_class == CLASS_STORMTROOPER ||
-			  ent->client->NPC_class == CLASS_SWAMPTROOPER ||
-			  ent->client->NPC_class == CLASS_SHADOWTROOPER ) )
-		{
-			angs[PITCH] += ( Q_flrand(-1.0f, 1.0f) * (REPEATER_NPC_SPREAD+(6-ent->NPC->currentAim)*0.25f) );
-			angs[YAW]	+= ( Q_flrand(-1.0f, 1.0f) * (REPEATER_NPC_SPREAD+(6-ent->NPC->currentAim)*0.25f) );
-		}
-		else
-		{
-			// add some slop to the alt-fire direction
-			angs[PITCH] += Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
-			angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
+		if ( !(ent->client->ps.forcePowersActive&(1<<FP_SEE))
+			|| ent->client->ps.forcePowerLevel[FP_SEE] < FORCE_LEVEL_2 )
+		{//force sight 2+ gives perfect aim
+			//FIXME: maybe force sight level 3 autoaims some?
+			// Troopers use their aim values as well as the gun's inherent inaccuracy
+			// so check for all classes of stormtroopers and anyone else that has aim error
+			if ( ent->client && ent->NPC &&
+				( ent->client->NPC_class == CLASS_STORMTROOPER ||
+				  ent->client->NPC_class == CLASS_SWAMPTROOPER ||
+				  ent->client->NPC_class == CLASS_SHADOWTROOPER ) )
+			{
+				angs[PITCH] += ( Q_flrand(-1.0f, 1.0f) * (REPEATER_NPC_SPREAD+(6-ent->NPC->currentAim)*0.25f) );
+				angs[YAW]	+= ( Q_flrand(-1.0f, 1.0f) * (REPEATER_NPC_SPREAD+(6-ent->NPC->currentAim)*0.25f) );
+			}
+			else
+			{
+				// add some slop to the alt-fire direction
+				angs[PITCH] += Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
+				angs[YAW]	+= Q_flrand(-1.0f, 1.0f) * REPEATER_SPREAD;
+			}
 		}
 
 		AngleVectors( angs, dir, NULL, NULL );

@@ -106,7 +106,6 @@ set(JOGameGameFiles
 	"${JODir}/game/wp_disruptor.cpp"
 	"${JODir}/game/wp_emplaced_gun.cpp"
 	"${JODir}/game/wp_melee.cpp"
-	"${JODir}/game/wp_repeater.cpp"
 	"${JODir}/game/wp_rocket_launcher.cpp"
 	"${JODir}/game/wp_saber.cpp"
 	"${JODir}/game/wp_thermal.cpp"

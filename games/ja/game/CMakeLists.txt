@@ -122,7 +122,6 @@ set(JAGameGameFiles
 	"${JADir}/game/wp_emplaced_gun.cpp"
 	"${JADir}/game/wp_melee.cpp"
 	"${JADir}/game/wp_noghri_stick.cpp"
-	"${JADir}/game/wp_repeater.cpp"
 	"${JADir}/game/wp_rocket_launcher.cpp"
 	"${JADir}/game/wp_saber.cpp"
 	"${JADir}/game/wp_saberLoad.cpp"
