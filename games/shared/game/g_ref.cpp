@@ -21,9 +21,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 // Reference tag utility functions
-#include "g_local.h"
-#include "g_functions.h"
-#include "g_nav.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
+// equivalent of it.
+//
+// The real disagreement was how loudly a broken map fails. On a duplicate tag
+// name, and on the tag table overflowing, Academy sets delayedShutDown and the
+// level ends a tenth of a second later; Outcast prints in red and carries on
+// with a table that no longer says what the mapper meant. Academy's is kept,
+// by the owner's decision of 14 September: a duplicate tag is the map author's
+// mistake, and it is better caught loudly than left to break scripts quietly.
+// delayedShutDown exists in both games - g_spawn.cpp defines it, g_main.cpp
+// acts on it - so nothing new was needed to make Outcast able to do this.
+#include "game/g_local.h"
+#include "game/g_functions.h"
+#include "game/g_nav.h"
 
 extern int delayedShutDown;
 

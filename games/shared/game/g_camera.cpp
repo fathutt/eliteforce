@@ -21,9 +21,24 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 //g_camera.cpp
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
+// equivalent of it and that line alone kept a good many files in two copies.
+//
+// The one real disagreement was string ownership, in two places:
+//
+//   Outcast   self->script_targetname = self->targetname;
+//   Academy   self->script_targetname = G_NewString( self->targetname );
+//
+// Academy's is kept, by the owner's decision of 14 September. Outcast's line
+// aliases a string it does not own, so script_targetname outlives targetname
+// if the entity's own string is ever freed or rewritten. That is a fixed bug,
+// not a difference in what the games do.
+#include "game/g_local.h"
 #include "cgame/cg_camera.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 
 /*
 #define MAX_CAMERA_GROUP_SUBJECTS	16

@@ -386,6 +386,9 @@ set(GameSharedCGameHeaders
 # like it had diverged when it had not.
 set(GameSharedGameFiles
 	"${GameSharedDir}/game/NPC_misc.cpp"
+	"${GameSharedDir}/game/g_camera.cpp"
+	"${GameSharedDir}/game/g_ref.cpp"
+	"${GameSharedDir}/game/wp_flechette.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"
 	"${GameSharedDir}/game/g_mem.cpp"

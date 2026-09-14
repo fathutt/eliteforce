@@ -20,11 +20,27 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_local.h"
-#include "b_local.h"
-#include "g_functions.h"
-#include "wp_saber.h"
-#include "w_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
+// equivalent of it.
+//
+// The real disagreement was in the ALTERNATE fire, which reads the splash
+// numbers out of the weapon table:
+//
+//   Outcast   splashDamage    / splashRadius
+//   Academy   altSplashDamage / altSplashRadius
+//
+// Academy's is kept, by the owner's decision of 14 September. The alternate
+// fire reading the alternate numbers is what those table entries are for;
+// Outcast's alternate flechette was quietly using the primary ones, so its
+// alt-fire splash changes with this.
+#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
+#include "game/wp_saber.h"
+#include "game/w_local.h"
 
 //-----------------------
 //	Golan Arms Flechette

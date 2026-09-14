@@ -195,7 +195,12 @@ void DEMP2_AltDetonate( gentity_t *ent )
 static void WP_DEMP2_AltFire( gentity_t *ent )
 //---------------------------------------------------------
 {
-	int		damage	= weaponData[WP_REPEATER].altDamage;
+	// WP_REPEATER here until 14 September 2026. Every other number in this
+	// function is DEMP2's - the shot two lines down is WP_DEMP2, so is the
+	// splash radius below - and the function is named WP_DEMP2_AltFire. It
+	// read the repeater's alternate damage by a slip of the hand, and Outcast
+	// has always had WP_DEMP2 in this line. Owner's decision: fix it in both.
+	int		damage	= weaponData[WP_DEMP2].altDamage;
 	int		count;
 	vec3_t	start;
 	trace_t	tr;
