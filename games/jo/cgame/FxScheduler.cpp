@@ -535,7 +535,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum )
+void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isRelative )
 {
 	char	sfile[MAX_QPATH];
 
@@ -557,7 +557,7 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], 
 	}
 #endif
 
-	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum );
+	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum, isRelative );
 }
 
 //------------------------------------------------------
@@ -837,7 +837,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum )
+void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isRelative )
 {
 	SEffectTemplate			*fx;
 	CPrimitiveTemplate		*prim;
@@ -942,6 +942,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 				sfx->mStartTime = theFxHelper.mTime + delay;
 				sfx->mpTemplate = prim;
 				sfx->mClientID = -1;
+				sfx->mIsRelative = isRelative;
 
 				if ( boltInfo == -1 )
 				{
@@ -1129,9 +1130,29 @@ void CFxScheduler::AddScheduledEffects( void )
 				// only do this if we found the bolt
 				if (doesBoltExist)
 				{
-					CreateEffect( effect->mpTemplate,
-									origin, axis,
-									theFxHelper.mTime - effect->mStartTime );
+					if ( effect->mIsRelative )
+					{
+						// VEC3_ORIGIN AND NOT THE BOLT'S POSITION, and getting
+						// this wrong is the whole difference between an effect
+						// that follows and one that flies away.
+						//
+						// CreateEffect adds the origin it is handed to the
+						// offset it computes from the template, and for a
+						// following effect that sum IS the offset - it is added
+						// to the bolt again on every frame. Hand it the bolt's
+						// world position and the effect moves a bolt's distance
+						// away from the bolt every time it is drawn.
+						CreateEffect( effect->mpTemplate,
+										vec3_origin, axis,
+										0, effect->mEntNum,
+										effect->mModelNum, effect->mBoltNum );
+					}
+					else
+					{
+						CreateEffect( effect->mpTemplate,
+										origin, axis,
+										theFxHelper.mTime - effect->mStartTime );
+					}
 				}
 			}
 
@@ -1161,7 +1182,8 @@ void CFxScheduler::AddScheduledEffects( void )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int lateTime )
+void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int lateTime,
+								int clientID, int modelNum, int boltNum )
 {
 	vec3_t	org, org2, temp,
 				vel, accel,
@@ -1174,6 +1196,27 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	// We may modify the axis, so make a work copy
 	AxisCopy( axis, ax );
 
+	// FOLLOWING A BOLT CHANGES WHAT EVERY NUMBER IN THE TEMPLATE MEANS.
+	//
+	// An ordinary effect is placed in the world: its origin, velocity and
+	// acceleration are turned into world vectors here, once, and the primitive
+	// draws itself wherever that put it. One that follows a bolt is placed
+	// RELATIVE to the bolt, and the primitive re-reads the bolt every frame -
+	// so the same three numbers have to stay in the bolt's own frame instead of
+	// being resolved against the axis we were handed.
+	//
+	// That is five separate places below and not one, which is worth saying
+	// because missing any of them gives an effect that is attached correctly
+	// and moves wrongly: the origin, the second origin, the velocity, the
+	// acceleration, and the flag itself.
+	const bool	bolted = ( clientID >= 0 && modelNum >= 0 && boltNum >= 0 );
+	int			flags = fx->mFlags;
+
+	if ( bolted )
+	{
+		flags |= FX_RELATIVE;
+	}
+
 	if( fx->mSpawnFlags & FX_RAND_ROT_AROUND_FWD )
 	{
 		RotatePointAroundVector( ax[1], ax[0], axis[1], Q_flrand(0.0f, 1.0f)*360.0f );
@@ -1182,7 +1225,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 	// Origin calculations
 	//-------------------------------------
-	if ( fx->mSpawnFlags & FX_CHEAP_ORG_CALC )
+	if ( fx->mSpawnFlags & FX_CHEAP_ORG_CALC || flags & FX_RELATIVE )
 	{ // let's take the easy way out
 		VectorSet( org, fx->mOrigin1X.GetVal(), fx->mOrigin1Y.GetVal(), fx->mOrigin1Z.GetVal() );
 	}
@@ -1255,7 +1298,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	{
 		// Velocity calculations
 		//-------------------------------------
-		if ( fx->mSpawnFlags & FX_VEL_IS_ABSOLUTE )
+		if ( fx->mSpawnFlags & FX_VEL_IS_ABSOLUTE || flags & FX_RELATIVE )
 		{
 			VectorSet( vel, fx->mVelX.GetVal(), fx->mVelY.GetVal(), fx->mVelZ.GetVal() );
 		}
@@ -1268,7 +1311,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 		// Acceleration calculations
 		//-------------------------------------
-		if ( fx->mSpawnFlags & FX_ACCEL_IS_ABSOLUTE )
+		if ( fx->mSpawnFlags & FX_ACCEL_IS_ABSOLUTE || flags & FX_RELATIVE )
 		{
 			VectorSet( accel, fx->mAccelX.GetVal(), fx->mAccelY.GetVal(), fx->mAccelZ.GetVal() );
 		}
@@ -1314,7 +1357,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 			{ // add a random flair to the endpoint...note: org2 will have to be pretty large to affect this much
 				// we also do this pre-trace as opposed to post trace since we may have to render an impact effect
 				//	and we will want the normal at the exact endpos...
-				if ( fx->mSpawnFlags & FX_CHEAP_ORG2_CALC )
+				if ( fx->mSpawnFlags & FX_CHEAP_ORG2_CALC || flags & FX_RELATIVE )
 				{
 					VectorSet( org2, fx->mOrigin2X.GetVal(), fx->mOrigin2Y.GetVal(), fx->mOrigin2Z.GetVal() );
 					VectorAdd( org2, temp, temp );
@@ -1345,7 +1388,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 		}
 		else
 		{
-			if ( fx->mSpawnFlags & FX_CHEAP_ORG2_CALC )
+			if ( fx->mSpawnFlags & FX_CHEAP_ORG2_CALC || flags & FX_RELATIVE )
 			{
 				VectorSet( org2, fx->mOrigin2X.GetVal(), fx->mOrigin2Y.GetVal(), fx->mOrigin2Z.GetVal() );
 			}
@@ -1387,7 +1430,20 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	case Particle:
 	//---------
 
-		FX_AddParticle( org, vel, accel,
+		if ( bolted )
+		{
+			FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
+						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
+						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
+						sRGB, eRGB, fx->mRGBParm.GetVal(),
+						fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
+						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum,
+						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
+						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle() );
+		}
+		else
+		{
+			FX_AddParticle( org, vel, accel,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
@@ -1395,24 +1451,53 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
+		}
 		break;
 
 	//---------
 	case Line:
 	//---------
 
-		FX_AddLine( org, org2,
+		if ( bolted )
+		{
+			// The bolt-taking form takes a START and a LENGTH rather than two
+			// points: a following line is drawn along the bolt's own forward,
+			// which is not known until the frame it is drawn in.
+			FX_AddLine( clientID, org,
+						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
+						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
+						sRGB, eRGB, fx->mRGBParm.GetVal(),
+						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(),
+						fx->mImpactFxHandles.GetHandle(), flags, modelNum, boltNum );
+		}
+		else
+		{
+			FX_AddLine( org, org2,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
 						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
+		}
 		break;
 
 	//---------
 	case Tail:
 	//---------
 
-		FX_AddTail( org, vel, accel,
+		if ( bolted )
+		{
+			FX_AddTail( clientID, org, vel, accel,
+						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
+						fx->mLengthStart.GetVal(), fx->mLengthEnd.GetVal(), fx->mLengthParm.GetVal(),
+						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
+						sRGB, eRGB, fx->mRGBParm.GetVal(),
+						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
+						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
+						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+		}
+		else
+		{
+			FX_AddTail( org, vel, accel,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mLengthStart.GetVal(), fx->mLengthEnd.GetVal(), fx->mLengthParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
@@ -1420,6 +1505,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
+		}
 		break;
 
 	//----------------

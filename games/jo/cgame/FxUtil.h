@@ -50,7 +50,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 							float alpha1, float alpha2, float alphaParm,
 							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
-							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
+							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1, const vec3_t min = NULL, const vec3_t max = NULL, float elasticity = 0.0f, int deathID = -1, int impactID = -1 );
 
 CLine *FX_AddLine( vec3_t start, vec3_t end,
 							float size1, float size2, float sizeParm,

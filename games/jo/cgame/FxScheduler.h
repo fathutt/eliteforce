@@ -581,6 +581,20 @@ private:
 		int		mBoltNum;		// used to determine which bolt on the ghoul2 model we should be attaching this effect to
 		int		mEntNum;		// used to determine which entity this ghoul model is attached to.
 		int		mClientID;		// FIXME: redundant??
+
+		// FOLLOW THE BOLT, or just start at it.
+		//
+		// mBoltNum says WHERE the effect begins; this says whether it stays
+		// with the bolt afterwards. They are different questions and the
+		// answer to the second is the effect's, not the engine's: a muzzle
+		// flash belongs on the muzzle for its whole life, and a spark struck
+		// off a hand belongs where the hand was when it was struck.
+		//
+		// Not saved. Academy's copy of this struct is serialised and writes
+		// the flag as an int8_t; Outcast's schedule is not written to a save
+		// at all, so this costs nothing in the format.
+		bool	mIsRelative;
+
 		vec3_t	mOrigin;
 		vec3_t	mAxis[3];
 	};
@@ -605,7 +619,7 @@ private:
 	void	AddPrimitiveToEffect( SEffectTemplate *fx, CPrimitiveTemplate *prim );
 	int		ParseEffect( const char *file, const CGPGroup& base );
 
-	void	CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int lateTime );
+	void	CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, vec3_t axis[3], int lateTime, int clientID = -1, int modelNum = -1, int boltNum = -1 );
 	void	CreateEffect( CPrimitiveTemplate *fx, int clientID, int lateTime );
 
 public:
@@ -618,11 +632,11 @@ public:
 	// Nasty overloaded madness
 	void	PlayEffect( int id, vec3_t org );							// uses a default up axis
 	void	PlayEffect( int id, vec3_t org, vec3_t fwd );				// builds arbitrary perp. right vector, does a cross product to define up
-	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1 );
+	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, bool isRelative = false );
 	void	PlayEffect( const char *file, vec3_t org );					// uses a default up axis
 	void	PlayEffect( const char *file, vec3_t org, vec3_t fwd );		// builds arbitrary perp. right vector, does a cross product to define up
 	void	PlayEffect( const char *file, vec3_t origin,
-				vec3_t axis[3], const int boltInfo, const int entNum );
+				vec3_t axis[3], const int boltInfo, const int entNum, bool isRelative = false );
 
 	void	PlayEffect( const char *file, int clientID );
 

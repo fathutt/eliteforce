@@ -471,7 +471,8 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 							float alpha1, float alpha2, float alphaParm,
 							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
-							int killTime, qhandle_t shader, int flags = 0, int modelNum, int boltNum )
+							int killTime, qhandle_t shader, int flags = 0, int modelNum, int boltNum,
+							const vec3_t min, const vec3_t max, float elasticity, int deathID, int impactID )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -532,9 +533,15 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		fx->SetShader( shader );
 		fx->SetRotation( rotation );
 		fx->SetRotationDelta( rotationDelta );
-		fx->SetElasticity( 0.0f );
-		fx->SetMin( NULL );
-		fx->SetMax( NULL );
+		// NO LONGER HARD ZEROES. These three were fixed because the only
+		// caller was the entity-relative path, which never bounced anything;
+		// a bolted effect comes from the same templates as a placed one and
+		// its bounce, death and impact behaviour has to survive the trip.
+		fx->SetElasticity( elasticity );
+		fx->SetMin( min );
+		fx->SetMax( max );
+		fx->SetDeathFxID( deathID );
+		fx->SetImpactFxID( impactID );
 		fx->SetClient( clientID, modelNum, boltNum );
 
 		FX_AddPrimitive( fx, killTime );
