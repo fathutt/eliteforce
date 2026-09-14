@@ -514,7 +514,18 @@ void cgi_UI_String_Init(void)
 
 int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y)
 {
-	return(int) Q_syscall(CG_UI_GETMENUINFO,menuFile,x,y);
+	// THE ENGINE READS FIVE ARGUMENTS HERE, and Outcast was passing three.
+	// Q_syscall is variadic and no prototype describes any individual syscall,
+	// so nothing said a word: cl_cgame.cpp took VMA(4) and VMA(5) out of
+	// varargs slots that had never been written and handed the results on as
+	// int*. Nothing was corrupted, because HL_GetMenuInfo guards those two
+	// stores with Com_IsOutcast() - but that guard is in another module and
+	// nothing connects it to the argument count in this line. Two locals cost
+	// nothing and make the boundary honest; Outcast still does not ask for the
+	// size, it just no longer lies about how many answers it has room for.
+	int	w = 0, h = 0;
+
+	return(int) Q_syscall(CG_UI_GETMENUINFO,menuFile,x,y,&w,&h);
 }
 
 int cgi_UI_GetItemText(char *menuFile,char *itemName, char* text)
