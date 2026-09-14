@@ -1516,183 +1516,83 @@ qboolean WP_SaberDamageForTrace( int ignore, vec3_t start, vec3_t end, float dmg
 		return qtrue;
 	}
 
-	if ( &g_entities[tr.entityNum] )
+	gentity_t *hitEnt = &g_entities[tr.entityNum];
+	gentity_t *owner = g_entities[tr.entityNum].owner;
+	if ( hitEnt->contents & CONTENTS_LIGHTSABER )
 	{
-		gentity_t *hitEnt = &g_entities[tr.entityNum];
-		gentity_t *owner = g_entities[tr.entityNum].owner;
-		if ( hitEnt->contents & CONTENTS_LIGHTSABER )
-		{
+		if ( attacker && attacker->client && attacker->client->ps.saberInFlight )
+		{//thrown saber hit something
+			 if ( owner
+				 && owner->s.number
+				 && owner->client
+				 && owner->NPC
+				 && owner->health > 0
+				 && ( owner->client->NPC_class == CLASS_TAVION
+						/*|| (owner->client->NPC_class == CLASS_SHADOWTROOPER && !Q_irand( 0, g_spskill->integer*3 ))
+						|| (Q_irand( -5, owner->NPC->rank ) > RANK_CIVILIAN && !Q_irand( 0, g_spskill->integer*3 ))*/ )
+				 )
+			 {//Tavion can toss a blocked thrown saber aside
+				WP_SaberKnockaway( attacker, &tr );
+				Jedi_PlayDeflectSound( owner );
+				return qfalse;
+			 }
+		}
+		//FIXME: take target FP_SABER_DEFENSE and attacker FP_SABER_OFFENSE into account here somehow?
+		qboolean sabersIntersect = WP_SabersIntersect( attacker, owner, qfalse );//qtrue );
+		float sabersDist;
+		if ( attacker && attacker->client && attacker->client->ps.saberInFlight
+			&& owner && owner->s.number == 0 && (g_saberAutoBlocking->integer||attacker->client->ps.saberBlockingTime>level.time) )//NPC flying saber hit player's saber bounding box
+		{//players have g_saberAutoBlocking, do the more generous check against flying sabers
+			//FIXME: instead of hitting the player's saber bounding box
+			//and picking an anim afterwards, have him use AI similar
+			//to the AI the jedi use for picking a saber melee block...?
+			sabersDist = 0;
+		}
+		else
+		{//sabers must actually collide with the attacking saber
+			sabersDist = WP_SabersDistance( attacker, owner );
 			if ( attacker && attacker->client && attacker->client->ps.saberInFlight )
-			{//thrown saber hit something
-				 if ( owner
-					 && owner->s.number
-					 && owner->client
-					 && owner->NPC
-					 && owner->health > 0
-					 && ( owner->client->NPC_class == CLASS_TAVION
-							/*|| (owner->client->NPC_class == CLASS_SHADOWTROOPER && !Q_irand( 0, g_spskill->integer*3 ))
-							|| (Q_irand( -5, owner->NPC->rank ) > RANK_CIVILIAN && !Q_irand( 0, g_spskill->integer*3 ))*/ )
-					 )
-				 {//Tavion can toss a blocked thrown saber aside
-					WP_SaberKnockaway( attacker, &tr );
-					Jedi_PlayDeflectSound( owner );
-					return qfalse;
-				 }
-			}
-			//FIXME: take target FP_SABER_DEFENSE and attacker FP_SABER_OFFENSE into account here somehow?
-			qboolean sabersIntersect = WP_SabersIntersect( attacker, owner, qfalse );//qtrue );
-			float sabersDist;
-			if ( attacker && attacker->client && attacker->client->ps.saberInFlight
-				&& owner && owner->s.number == 0 && (g_saberAutoBlocking->integer||attacker->client->ps.saberBlockingTime>level.time) )//NPC flying saber hit player's saber bounding box
-			{//players have g_saberAutoBlocking, do the more generous check against flying sabers
-				//FIXME: instead of hitting the player's saber bounding box
-				//and picking an anim afterwards, have him use AI similar
-				//to the AI the jedi use for picking a saber melee block...?
-				sabersDist = 0;
-			}
-			else
-			{//sabers must actually collide with the attacking saber
-				sabersDist = WP_SabersDistance( attacker, owner );
-				if ( attacker && attacker->client && attacker->client->ps.saberInFlight )
-				{
-					sabersDist /= 2.0f;
-					if ( sabersDist <= 16.0f )
-					{
-						sabersIntersect = qtrue;
-					}
-				}
-#ifndef FINAL_BUILD
-				if ( d_saberCombat->integer > 1 )
-				{
-					gi.Printf( "sabersDist: %4.2f\n", sabersDist );
-				}
-#endif//FINAL_BUILD
-			}
-			if ( sabersCrossed == -1 || sabersCrossed > sabersDist )
 			{
-				sabersCrossed = sabersDist;
-			}
-			float	collisionDist;
-			if ( g_saberRealisticCombat->integer )
-			{
-				collisionDist = SABER_COLLISION_DIST;
-			}
-			else
-			{
-				collisionDist = SABER_COLLISION_DIST+6+g_spskill->integer*4;
-			}
-			if ( owner && owner->client && (attacker != NULL)
-				&& (sabersDist > collisionDist )//|| !InFront( attacker->currentOrigin, owner->currentOrigin, owner->client->ps.viewangles, 0.35f ))
-				&& !sabersIntersect )//was qtrue, but missed too much?
-			{//swing came from behind and/or was not stopped by a lightsaber
-				//re-try the trace without checking for lightsabers
-				gi.trace ( &tr, start, NULL, NULL, end2, ignore, mask&~CONTENTS_LIGHTSABER, G2_NOCOLLIDE, 10 );
-				if ( tr.entityNum == ENTITYNUM_WORLD )
+				sabersDist /= 2.0f;
+				if ( sabersDist <= 16.0f )
 				{
- 					return qtrue;
+					sabersIntersect = qtrue;
 				}
-				if ( tr.entityNum == ENTITYNUM_NONE )
-				{//didn't hit the owner
-					/*
-					if ( attacker
-						&& attacker->client
-						&& (PM_SaberInAttack( attacker->client->ps.saberMove ) || PM_SaberInStart( attacker->client->ps.saberMove ))
-						&& DistanceSquared( tr.endpos, owner->currentOrigin ) < 10000 )
-					{
-						if ( owner->NPC
-							&& !owner->client->ps.saberInFlight
-							&& owner->client->ps.saberBlocked != BLOCKED_PARRY_BROKEN
-							&& !Jedi_SaberBusy( owner ) )
-						{//owner parried, just make sure they're saber is in the right spot - only does this if they're not already doing something with saber
-							if ( g_spskill->integer && (g_spskill->integer > 1 || Q_irand( 0, 1 )))
-							{//if on easy, they don't cheat like this, if on medium, they cheat 50% of the time, if on hard, they always cheat
-								//FIXME: also take into account the owner's FP_DEFENSE?
-								if ( Q_irand( 0, owner->NPC->rank ) >= RANK_CIVILIAN )
-								{//lower-rank Jedi aren't as good blockers
-									vec3_t attDir;
-									VectorSubtract( end2, start, attDir );
-									VectorNormalize( attDir );
-									Jedi_SaberBlockGo( owner, owner->NPC->last_ucmd, start, attDir, NULL );
-								}
-							}
-						}
-					}
-					*/
-  					return qfalse;	// Exit, but we didn't hit the wall.
-				}
-#ifndef FINAL_BUILD
-				if ( d_saberCombat->integer > 1 )
-				{
-					if ( !attacker->s.number )
-					{
-						gi.Printf( S_COLOR_MAGENTA"%d saber hit owner through saber %4.2f, dist = %4.2f\n", level.time, saberHitFraction, sabersDist );
-					}
-				}
-#endif//FINAL_BUILD
-				hitEnt = &g_entities[tr.entityNum];
-				owner = g_entities[tr.entityNum].owner;
 			}
-			else
-			{//hit a lightsaber
-				if ( (tr.fraction < saberHitFraction || tr.startsolid)
-					&& sabersDist < (8.0f+g_spskill->value)*4.0f// 50.0f//16.0f
-					&& (sabersIntersect || sabersDist < (4.0f+g_spskill->value)*2.0f) )//32.0f) )
-				{	// This saber hit closer than the last one.
-					if ( (tr.allsolid || tr.startsolid) && owner && owner->client )
-					{//tr.fraction will be 0, unreliable... so calculate actual
-						float dist = Distance( start, end2 );
-						if ( dist )
-						{
-							float hitFrac = WP_SabersDistance( attacker, owner )/dist;
-							if ( hitFrac > 1.0f )
-							{//umm... minimum distance between sabers was longer than trace...?
-								hitFrac = 1.0f;
-							}
-							if ( hitFrac < saberHitFraction )
-							{
-								saberHitFraction = hitFrac;
-							}
-						}
-						else
-						{
-							saberHitFraction = 0.0f;
-						}
 #ifndef FINAL_BUILD
-						if ( d_saberCombat->integer > 1 )
-						{
-							if ( !attacker->s.number )
-							{
-								gi.Printf( S_COLOR_GREEN"%d saber hit saber dist %4.2f allsolid %4.2f\n", level.time, sabersDist, saberHitFraction );
-							}
-						}
+			if ( d_saberCombat->integer > 1 )
+			{
+				gi.Printf( "sabersDist: %4.2f\n", sabersDist );
+			}
 #endif//FINAL_BUILD
-					}
-					else
-					{
-#ifndef FINAL_BUILD
-						if ( d_saberCombat->integer > 1 )
-						{
-							if ( !attacker->s.number )
-							{
-								gi.Printf( S_COLOR_BLUE"%d saber hit saber dist %4.2f, frac %4.2f\n", level.time, sabersDist, saberHitFraction );
-							}
-							saberHitFraction = tr.fraction;
-						}
-#endif//FINAL_BUILD
-					}
-#ifndef FINAL_BUILD
-					if ( d_saberCombat->integer )
-					{
-						gi.Printf( S_COLOR_MAGENTA"hit saber: saberHitFraction %4.2f, allsolid %d, startsolid %d\n", saberHitFraction, tr.allsolid, tr.startsolid );
-					}
-#endif//FINAL_BUILD
-					VectorCopy(tr.endpos, saberHitLocation);
-					saberHitEntity = tr.entityNum;
-				}
+		}
+		if ( sabersCrossed == -1 || sabersCrossed > sabersDist )
+		{
+			sabersCrossed = sabersDist;
+		}
+		float	collisionDist;
+		if ( g_saberRealisticCombat->integer )
+		{
+			collisionDist = SABER_COLLISION_DIST;
+		}
+		else
+		{
+			collisionDist = SABER_COLLISION_DIST+6+g_spskill->integer*4;
+		}
+		if ( owner && owner->client && (attacker != NULL)
+			&& (sabersDist > collisionDist )//|| !InFront( attacker->currentOrigin, owner->currentOrigin, owner->client->ps.viewangles, 0.35f ))
+			&& !sabersIntersect )//was qtrue, but missed too much?
+		{//swing came from behind and/or was not stopped by a lightsaber
+			//re-try the trace without checking for lightsabers
+			gi.trace ( &tr, start, NULL, NULL, end2, ignore, mask&~CONTENTS_LIGHTSABER, G2_NOCOLLIDE, 10 );
+			if ( tr.entityNum == ENTITYNUM_WORLD )
+			{
+				return qtrue;
+			}
+			if ( tr.entityNum == ENTITYNUM_NONE )
+			{//didn't hit the owner
 				/*
-				if ( owner
-					&& owner->client
-					&& attacker
+				if ( attacker
 					&& attacker->client
 					&& (PM_SaberInAttack( attacker->client->ps.saberMove ) || PM_SaberInStart( attacker->client->ps.saberMove ))
 					&& DistanceSquared( tr.endpos, owner->currentOrigin ) < 10000 )
@@ -1716,125 +1616,222 @@ qboolean WP_SaberDamageForTrace( int ignore, vec3_t start, vec3_t end, float dmg
 					}
 				}
 				*/
-  				return qfalse;	// Exit, but we didn't hit the wall.
+				return qfalse;	// Exit, but we didn't hit the wall.
 			}
-		}
-		else
-		{
 #ifndef FINAL_BUILD
 			if ( d_saberCombat->integer > 1 )
 			{
 				if ( !attacker->s.number )
 				{
-					gi.Printf( S_COLOR_RED"%d saber hit owner directly %4.2f\n", level.time, saberHitFraction );
+					gi.Printf( S_COLOR_MAGENTA"%d saber hit owner through saber %4.2f, dist = %4.2f\n", level.time, saberHitFraction, sabersDist );
 				}
 			}
 #endif//FINAL_BUILD
+			hitEnt = &g_entities[tr.entityNum];
+			owner = g_entities[tr.entityNum].owner;
 		}
-
-		if ( attacker && attacker->client && attacker->client->ps.saberInFlight )
-		{//thrown saber hit something
-			if ( ( hitEnt && hitEnt->client && hitEnt->health > 0 && ( hitEnt->client->NPC_class == CLASS_DESANN || hitEnt->client->NPC_class == CLASS_LUKE || (hitEnt->client->NPC_class == CLASS_GALAKMECH&&hitEnt->client->ps.powerups[PW_GALAK_SHIELD] > 0) ) ) ||
-				 ( owner && owner->client && owner->health > 0 && ( owner->client->NPC_class == CLASS_DESANN || owner->client->NPC_class == CLASS_LUKE || (owner->client->NPC_class==CLASS_GALAKMECH&&owner->client->ps.powerups[PW_GALAK_SHIELD] > 0) ) ) )
-			{//Luke and Desann slap thrown sabers aside
-				//FIXME: control the direction of the thrown saber... if hit Galak's shield, bounce directly away from his origin?
-				WP_SaberKnockaway( attacker, &tr );
-				if ( hitEnt->client )
-				{
-					Jedi_PlayDeflectSound( hitEnt );
-				}
-				else
-				{
-					Jedi_PlayDeflectSound( owner );
-				}
-  				return qfalse;	// Exit, but we didn't hit the wall.
-			}
-		}
-
-		if ( hitEnt->takedamage )
-		{
-			//no team damage: if ( !hitEnt->client || attacker == NULL || !attacker->client || (hitEnt->client->playerTeam != attacker->client->playerTeam) )
-			{
-				//multiply the damage by the total distance of the swipe
-				VectorSubtract( end2, start, dir );
-				float len = VectorNormalize( dir );//VectorLength( dir );
-				if ( noGhoul || !hitEnt->ghoul2.size() )
-				{//we weren't doing a ghoul trace
-					char	*hitEffect;
-					if ( dmg >= 1.0 && hitEnt->bmodel )
+		else
+		{//hit a lightsaber
+			if ( (tr.fraction < saberHitFraction || tr.startsolid)
+				&& sabersDist < (8.0f+g_spskill->value)*4.0f// 50.0f//16.0f
+				&& (sabersIntersect || sabersDist < (4.0f+g_spskill->value)*2.0f) )//32.0f) )
+			{	// This saber hit closer than the last one.
+				if ( (tr.allsolid || tr.startsolid) && owner && owner->client )
+				{//tr.fraction will be 0, unreliable... so calculate actual
+					float dist = Distance( start, end2 );
+					if ( dist )
 					{
-						dmg = 1.0;
+						float hitFrac = WP_SabersDistance( attacker, owner )/dist;
+						if ( hitFrac > 1.0f )
+						{//umm... minimum distance between sabers was longer than trace...?
+							hitFrac = 1.0f;
+						}
+						if ( hitFrac < saberHitFraction )
+						{
+							saberHitFraction = hitFrac;
+						}
 					}
-					if ( len > 1 )
+					else
 					{
-						dmg *= len;
+						saberHitFraction = 0.0f;
 					}
 #ifndef FINAL_BUILD
 					if ( d_saberCombat->integer > 1 )
 					{
-						if ( !(hitEnt->contents & CONTENTS_LIGHTSABER) )
+						if ( !attacker->s.number )
 						{
-							gi.Printf( S_COLOR_GREEN"Hit ent, but no ghoul collisions\n" );
+							gi.Printf( S_COLOR_GREEN"%d saber hit saber dist %4.2f allsolid %4.2f\n", level.time, sabersDist, saberHitFraction );
 						}
 					}
+#endif//FINAL_BUILD
+				}
+				else
+				{
+#ifndef FINAL_BUILD
+					if ( d_saberCombat->integer > 1 )
+					{
+						if ( !attacker->s.number )
+						{
+							gi.Printf( S_COLOR_BLUE"%d saber hit saber dist %4.2f, frac %4.2f\n", level.time, sabersDist, saberHitFraction );
+						}
+						saberHitFraction = tr.fraction;
+					}
+#endif//FINAL_BUILD
+				}
+#ifndef FINAL_BUILD
+				if ( d_saberCombat->integer )
+				{
+					gi.Printf( S_COLOR_MAGENTA"hit saber: saberHitFraction %4.2f, allsolid %d, startsolid %d\n", saberHitFraction, tr.allsolid, tr.startsolid );
+				}
+#endif//FINAL_BUILD
+				VectorCopy(tr.endpos, saberHitLocation);
+				saberHitEntity = tr.entityNum;
+			}
+			/*
+			if ( owner
+				&& owner->client
+				&& attacker
+				&& attacker->client
+				&& (PM_SaberInAttack( attacker->client->ps.saberMove ) || PM_SaberInStart( attacker->client->ps.saberMove ))
+				&& DistanceSquared( tr.endpos, owner->currentOrigin ) < 10000 )
+			{
+				if ( owner->NPC
+					&& !owner->client->ps.saberInFlight
+					&& owner->client->ps.saberBlocked != BLOCKED_PARRY_BROKEN
+					&& !Jedi_SaberBusy( owner ) )
+				{//owner parried, just make sure they're saber is in the right spot - only does this if they're not already doing something with saber
+					if ( g_spskill->integer && (g_spskill->integer > 1 || Q_irand( 0, 1 )))
+					{//if on easy, they don't cheat like this, if on medium, they cheat 50% of the time, if on hard, they always cheat
+						//FIXME: also take into account the owner's FP_DEFENSE?
+						if ( Q_irand( 0, owner->NPC->rank ) >= RANK_CIVILIAN )
+						{//lower-rank Jedi aren't as good blockers
+							vec3_t attDir;
+							VectorSubtract( end2, start, attDir );
+							VectorNormalize( attDir );
+							Jedi_SaberBlockGo( owner, owner->NPC->last_ucmd, start, attDir, NULL );
+						}
+					}
+				}
+			}
+			*/
+			return qfalse;	// Exit, but we didn't hit the wall.
+		}
+	}
+	else
+	{
+#ifndef FINAL_BUILD
+		if ( d_saberCombat->integer > 1 )
+		{
+			if ( !attacker->s.number )
+			{
+				gi.Printf( S_COLOR_RED"%d saber hit owner directly %4.2f\n", level.time, saberHitFraction );
+			}
+		}
+#endif//FINAL_BUILD
+	}
+
+	if ( attacker && attacker->client && attacker->client->ps.saberInFlight )
+	{//thrown saber hit something
+		if ( ( hitEnt && hitEnt->client && hitEnt->health > 0 && ( hitEnt->client->NPC_class == CLASS_DESANN || hitEnt->client->NPC_class == CLASS_LUKE || (hitEnt->client->NPC_class == CLASS_GALAKMECH&&hitEnt->client->ps.powerups[PW_GALAK_SHIELD] > 0) ) ) ||
+			 ( owner && owner->client && owner->health > 0 && ( owner->client->NPC_class == CLASS_DESANN || owner->client->NPC_class == CLASS_LUKE || (owner->client->NPC_class==CLASS_GALAKMECH&&owner->client->ps.powerups[PW_GALAK_SHIELD] > 0) ) ) )
+		{//Luke and Desann slap thrown sabers aside
+			//FIXME: control the direction of the thrown saber... if hit Galak's shield, bounce directly away from his origin?
+			WP_SaberKnockaway( attacker, &tr );
+			if ( hitEnt->client )
+			{
+				Jedi_PlayDeflectSound( hitEnt );
+			}
+			else
+			{
+				Jedi_PlayDeflectSound( owner );
+			}
+			return qfalse;	// Exit, but we didn't hit the wall.
+		}
+	}
+
+	if ( hitEnt->takedamage )
+	{
+		//no team damage: if ( !hitEnt->client || attacker == NULL || !attacker->client || (hitEnt->client->playerTeam != attacker->client->playerTeam) )
+		{
+			//multiply the damage by the total distance of the swipe
+			VectorSubtract( end2, start, dir );
+			float len = VectorNormalize( dir );//VectorLength( dir );
+			if ( noGhoul || !hitEnt->ghoul2.size() )
+			{//we weren't doing a ghoul trace
+				char	*hitEffect;
+				if ( dmg >= 1.0 && hitEnt->bmodel )
+				{
+					dmg = 1.0;
+				}
+				if ( len > 1 )
+				{
+					dmg *= len;
+				}
+#ifndef FINAL_BUILD
+				if ( d_saberCombat->integer > 1 )
+				{
+					if ( !(hitEnt->contents & CONTENTS_LIGHTSABER) )
+					{
+						gi.Printf( S_COLOR_GREEN"Hit ent, but no ghoul collisions\n" );
+					}
+				}
 #endif
-					float	trFrac, dmgFrac;
-					if ( tr.allsolid )
-					{//totally inside them
-						trFrac = 1.0;
-						dmgFrac = 0.0;
-					}
-					else if ( tr.startsolid )
-					{//started inside them
-						//we don't know how much was inside, we know it's less than all, so use half?
-						trFrac = 0.5;
-						dmgFrac = 0.0;
-					}
-					else
-					{//started outside them and hit them
-						//yeah. this doesn't account for coming out the other wide, but we can worry about that later (use ghoul2)
-						trFrac = (1.0f - tr.fraction);
-						dmgFrac = tr.fraction;
-					}
-					WP_SaberDamageAdd( trFrac, tr.entityNum, dir, tr.endpos, dmg, dmgFrac, HL_NONE, qfalse, HL_NONE );
-					if ( !tr.allsolid && !tr.startsolid )
+				float	trFrac, dmgFrac;
+				if ( tr.allsolid )
+				{//totally inside them
+					trFrac = 1.0;
+					dmgFrac = 0.0;
+				}
+				else if ( tr.startsolid )
+				{//started inside them
+					//we don't know how much was inside, we know it's less than all, so use half?
+					trFrac = 0.5;
+					dmgFrac = 0.0;
+				}
+				else
+				{//started outside them and hit them
+					//yeah. this doesn't account for coming out the other wide, but we can worry about that later (use ghoul2)
+					trFrac = (1.0f - tr.fraction);
+					dmgFrac = tr.fraction;
+				}
+				WP_SaberDamageAdd( trFrac, tr.entityNum, dir, tr.endpos, dmg, dmgFrac, HL_NONE, qfalse, HL_NONE );
+				if ( !tr.allsolid && !tr.startsolid )
+				{
+					VectorScale( dir, -1, dir );
+				}
+				//FIXME: don't do blood sparks on non-living things
+				hitEffect = hit_blood_sparks;
+				if ( hitEnt != NULL )
+				{
+					if ( hitEnt->client )
 					{
-						VectorScale( dir, -1, dir );
-					}
-					//FIXME: don't do blood sparks on non-living things
-					hitEffect = hit_blood_sparks;
-					if ( hitEnt != NULL )
-					{
-						if ( hitEnt->client )
-						{
-							class_t npc_class = hitEnt->client->NPC_class;
-							if ( npc_class == CLASS_SEEKER || npc_class == CLASS_PROBE || npc_class == CLASS_MOUSE ||
-								 npc_class == CLASS_GONK || npc_class == CLASS_R2D2 || npc_class == CLASS_R5D2 || npc_class == CLASS_REMOTE ||
-								 npc_class == CLASS_PROTOCOL || npc_class == CLASS_MARK1 || npc_class == CLASS_MARK2 ||
-							     npc_class == CLASS_INTERROGATOR || npc_class == CLASS_ATST || npc_class == CLASS_SENTRY )
-							{
-								hitEffect = hit_sparks;
-							}
-						}
-						else
+						class_t npc_class = hitEnt->client->NPC_class;
+						if ( npc_class == CLASS_SEEKER || npc_class == CLASS_PROBE || npc_class == CLASS_MOUSE ||
+							 npc_class == CLASS_GONK || npc_class == CLASS_R2D2 || npc_class == CLASS_R5D2 || npc_class == CLASS_REMOTE ||
+							 npc_class == CLASS_PROTOCOL || npc_class == CLASS_MARK1 || npc_class == CLASS_MARK2 ||
+						     npc_class == CLASS_INTERROGATOR || npc_class == CLASS_ATST || npc_class == CLASS_SENTRY )
 						{
 							hitEffect = hit_sparks;
 						}
 					}
-
-					G_PlayEffect( hitEffect, tr.endpos, dir );//"saber_cut"
-				}
-				else
-				{//we were doing a ghoul trace
-					if ( !WP_SaberDamageEffects( &tr, start, len, dmg, dir, bladeDir, attacker->client->enemyTeam ) )
-					{//didn't hit a ghoul ent
-						/*
-						if ( && hitEnt->ghoul2.size() )
-						{//it was a ghoul2 model so we should have hit it
-							return qfalse;
-						}
-						*/
+					else
+					{
+						hitEffect = hit_sparks;
 					}
+				}
+
+				G_PlayEffect( hitEffect, tr.endpos, dir );//"saber_cut"
+			}
+			else
+			{//we were doing a ghoul trace
+				if ( !WP_SaberDamageEffects( &tr, start, len, dmg, dir, bladeDir, attacker->client->enemyTeam ) )
+				{//didn't hit a ghoul ent
+					/*
+					if ( && hitEnt->ghoul2.size() )
+					{//it was a ghoul2 model so we should have hit it
+						return qfalse;
+					}
+					*/
 				}
 			}
 		}
