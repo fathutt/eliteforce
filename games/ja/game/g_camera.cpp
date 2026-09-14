@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //g_camera.cpp
 #include "g_local.h"
-#include "../cgame/cg_camera.h"
+#include "cgame/cg_camera.h"
 #include "g_functions.h"
 
 /*

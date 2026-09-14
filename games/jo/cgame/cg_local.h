@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // because we define the full size ones in this file
 #define	GAME_INCLUDE
 #include "../game/g_shared.h"
-#include "cg_camera.h"
+#include "cgame/cg_camera.h"
 
 // The entire cgame module is unloaded and reloaded on each level change,
 // so there is NO persistant data between levels on the client side.

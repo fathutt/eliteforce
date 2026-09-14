@@ -360,6 +360,7 @@ set(GameSharedCGameFiles
 # nothing else; "cgame/FxSystem.h" misses both game directories and lands here.
 set(GameSharedCGameHeaders
 	"${GameSharedDir}/cgame/FxSystem.h"
+	"${GameSharedDir}/cgame/cg_camera.h"
 	)
 
 # The same destination again, for three headers of the game library. They were

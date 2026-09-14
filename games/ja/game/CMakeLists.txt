@@ -215,7 +215,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/FxSystem.cpp"
 	"${JADir}/cgame/FxTemplate.cpp"
 	"${JADir}/cgame/FxUtil.cpp"
-	"${JADir}/cgame/cg_camera.h"
 	"${JADir}/cgame/animtable.cpp"
 	"${JADir}/cgame/cg_headers.h"
 	"${JADir}/cgame/cg_local.h"

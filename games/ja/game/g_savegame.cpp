@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "fields.h"
 #include "objectives.h"
-#include "../cgame/cg_camera.h"
+#include "cgame/cg_camera.h"
 #include "qcommon/sstring.h"
 #include "qcommon/df3_saved_game_helper.h"
 

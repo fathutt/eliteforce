@@ -167,7 +167,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/FxUtil.h"
 	"${JODir}/cgame/animtable.cpp"
 	"${JODir}/cgame/cg_camera.cpp"
-	"${JODir}/cgame/cg_camera.h"
 	"${JODir}/cgame/cg_consolecmds.cpp"
 	"${JODir}/cgame/cg_credits.cpp"
 	"${JODir}/cgame/cg_datapad.cpp"

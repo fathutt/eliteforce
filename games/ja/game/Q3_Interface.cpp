@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "game/events.h"
 #include "g_nav.h"
-#include "../cgame/cg_camera.h"
+#include "cgame/cg_camera.h"
 #include "icarus/sequencer.h"	// CSequencer::SEQ_OK, for the test in RunScript
 #include "../game/objectives.h"
 #include "game/g_roff.h"
