@@ -1318,7 +1318,16 @@ static qboolean PM_CheckJump( void )
 								&& DistanceSquared( pm->gent->currentOrigin, pm->gent->enemy->currentOrigin ) < 10000
 								&& InFront( pm->gent->enemy->currentOrigin, pm->gent->currentOrigin, fwdAngles, 0.3f ) )
 							{//enemy must be alive, not low to ground, close and in front
-								PM_SetSaberMove( PM_SaberFlipOverAttackMove() );
+								// The casts on every PM_SetSaberMove call in this file say "this int is a saber
+								// move", which is true: the values are LS_ enumerators throughout, and Outcast
+								// simply keeps them in ints and shorts. saberBounceMove is a short in the SHARED
+								// playerState_t and cannot change here.
+								//
+								// Academy needs none of them, because its PM_SaberFlipOverAttackMove and the
+								// rest already return saberMoveName_t. Bringing Outcast's helpers to that is
+								// worth doing and is not worth doing in a commit about a build: it belongs with
+								// bg_panimate.cpp, which is 5109 differing lines away from merging anyway.
+								PM_SetSaberMove( (saberMoveName_t)PM_SaberFlipOverAttackMove() );
 							}
 						}
 					}
@@ -1337,7 +1346,7 @@ static qboolean PM_CheckJump( void )
 						if ( (!pm->ps->clientNum||PM_ControlledByPlayer()) ||
 							(pm->gent && pm->gent->NPC && (pm->gent->NPC->rank==RANK_CREWMAN||pm->gent->NPC->rank>=RANK_LT) ) )
 						{//only player or acrobat or boss and higher can do this
-							PM_SetSaberMove( PM_SaberJumpAttackMove() );
+							PM_SetSaberMove( (saberMoveName_t)PM_SaberJumpAttackMove() );
 						}
 					}
 				}
@@ -6908,7 +6917,7 @@ void PM_WeaponLightsaber(void)
 					}
 					if ( nextMove != LS_NONE )
 					{
-						PM_SetSaberMove( nextMove );
+						PM_SetSaberMove( (saberMoveName_t)nextMove );
 						pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 					}
 					else
@@ -6968,7 +6977,7 @@ void PM_WeaponLightsaber(void)
 							}
 						}
 					}
-					PM_SetSaberMove( nextMove );
+					PM_SetSaberMove( (saberMoveName_t)nextMove );
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
 				else
@@ -6982,7 +6991,7 @@ void PM_WeaponLightsaber(void)
 					{
 						bounceMove = PM_SaberBounceForAttack( pm->ps->saberMove );
 					}
-					PM_SetSaberMove( bounceMove );
+					PM_SetSaberMove( (saberMoveName_t)bounceMove );
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
 				//clear the saberBounceMove
@@ -6996,7 +7005,7 @@ void PM_WeaponLightsaber(void)
 			case BLOCKED_UPPER_RIGHT:
 				if ( pm->ps->saberBounceMove != LS_NONE )
 				{
-					PM_SetSaberMove( pm->ps->saberBounceMove );
+					PM_SetSaberMove( (saberMoveName_t)pm->ps->saberBounceMove );
 					//pm->ps->saberBounceMove = LS_NONE;
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
@@ -7021,7 +7030,7 @@ void PM_WeaponLightsaber(void)
 			case BLOCKED_UPPER_LEFT:
 				if ( pm->ps->saberBounceMove != LS_NONE )
 				{
-					PM_SetSaberMove( pm->ps->saberBounceMove );
+					PM_SetSaberMove( (saberMoveName_t)pm->ps->saberBounceMove );
 					//pm->ps->saberBounceMove = LS_NONE;
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
@@ -7046,7 +7055,7 @@ void PM_WeaponLightsaber(void)
 			case BLOCKED_LOWER_RIGHT:
 				if ( pm->ps->saberBounceMove != LS_NONE )
 				{
-					PM_SetSaberMove( pm->ps->saberBounceMove );
+					PM_SetSaberMove( (saberMoveName_t)pm->ps->saberBounceMove );
 					//pm->ps->saberBounceMove = LS_NONE;
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
@@ -7071,7 +7080,7 @@ void PM_WeaponLightsaber(void)
 			case BLOCKED_LOWER_LEFT:
 				if ( pm->ps->saberBounceMove != LS_NONE )
 				{
-					PM_SetSaberMove( pm->ps->saberBounceMove );
+					PM_SetSaberMove( (saberMoveName_t)pm->ps->saberBounceMove );
 					//pm->ps->saberBounceMove = LS_NONE;
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
@@ -7096,7 +7105,7 @@ void PM_WeaponLightsaber(void)
 			case BLOCKED_TOP:
 				if ( pm->ps->saberBounceMove != LS_NONE )
 				{
-					PM_SetSaberMove( pm->ps->saberBounceMove );
+					PM_SetSaberMove( (saberMoveName_t)pm->ps->saberBounceMove );
 					//pm->ps->saberBounceMove = LS_NONE;
 					pm->ps->weaponTime = pm->ps->torsoAnimTimer;
 				}
@@ -7473,7 +7482,7 @@ void PM_WeaponLightsaber(void)
 				pm->ps->saberActive = qtrue;
 			}
 
-			PM_SetSaberMove( newmove );
+			PM_SetSaberMove( (saberMoveName_t)newmove );
 
 			if ( both )
 			{
