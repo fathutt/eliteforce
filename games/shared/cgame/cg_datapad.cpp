@@ -10,8 +10,18 @@ Foundation.
 ===========================================================================
 */
 
-// The datapad, answered as data. The Outcast half; see the Academy one beside
-// it for the shape, and the three notes below for where the two differ.
+// The datapad, answered as data.
+//
+// Shared cgame: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// It was two until 14 September, and what kept it apart was not logic but
+// DATA: the two games spell their string-table keys differently and address an
+// objective's text differently. The owner's answer was to merge it, and the
+// two differences live in cg_datapad_game.h, of which each game has its own -
+// a prefix that is a string literal and one small function. There is no #ifdef
+// on the game here; the include is spelled "cgame/..." and each game's
+// directory is an include root, exactly as cg_local.h already works.
 //
 // One function, and what it replaces is five that each painted a page. See
 // code/api/datapad.h for the shape of the answer and why it is a pull.
@@ -21,11 +31,10 @@ Foundation.
 // the string table names it, and where the numbers live is the one thing only
 // this side knows.
 
-#include "cg_local.h"
-#include "cg_media.h"
+#include "cgame/cg_local.h"
+#include "cgame/cg_media.h"
 #include "api/datapad.h"
-#include "../game/objectives.h"
-#include "strip_objectives.h"
+#include "cgame/cg_datapad_game.h"
 
 // DECLARED THE WAY THEY ARE DEFINED, and the two disagreed.
 //
@@ -162,13 +171,9 @@ void CG_GetDatapadState( datapadState_t *out )
 				break;
 			}
 
-			// BY NUMBER, and this is the half of the two games that has no key
-			// at all: an objective's text is addressed as a package and an
-			// index packed into one string ID. Academy addresses the same thing
-			// by the name of its enum entry. Neither is something the engine
-			// could look up, which is why the answer carries words.
-			cgi_SP_GetStringText( PACKAGE_OBJECTIVES << 8 | i,
-				obj->text, sizeof( obj->text ) );
+			// One of the two game-specific pieces: Outcast addresses this text
+			// by a package and an index, Academy by the name of the enum entry.
+			CG_DatapadObjectiveText( i, obj->text, sizeof( obj->text ) );
 		}
 	}
 
@@ -198,7 +203,7 @@ void CG_GetDatapadState( datapadState_t *out )
 			// this weapon be used", and anything other than nought is yes.
 			CG_WeaponCheck( i ) ? qtrue : qfalse,
 			weaponData[i].weaponIcon,
-			( i - 1 < 13 ) ? va( "INGAME_%s", weaponDesc[i - 1] ) : NULL,
+			( i - 1 < 13 ) ? va( DF3_DATAPAD_SP_PREFIX "%s", weaponDesc[i - 1] ) : NULL,
 			NULL );
 	}
 
@@ -229,8 +234,8 @@ void CG_GetDatapadState( datapadState_t *out )
 
 			CG_DatapadEntry( &out->force_powers[out->forceCount++], power, level, -1,
 				qtrue, CG_ForcePowerIcon( power ),
-				va( "INGAME_%s", forcepowerDesc[power] ),
-				va( "INGAME_%s", lvl ) );
+				va( DF3_DATAPAD_SP_PREFIX "%s", forcepowerDesc[power] ),
+				va( DF3_DATAPAD_SP_PREFIX "%s", lvl ) );
 		}
 	}
 
@@ -247,7 +252,7 @@ void CG_GetDatapadState( datapadState_t *out )
 		CG_DatapadEntry( &out->inventory[out->inventoryCount++], i,
 			cg.snap->ps.inventory[i], -1, qtrue,
 			CG_InventoryIcon( i ),
-			( i < 15 ) ? va( "INGAME_%s", inventoryDesc[i] ) : NULL,
+			( i < 15 ) ? va( DF3_DATAPAD_SP_PREFIX "%s", inventoryDesc[i] ) : NULL,
 			NULL );
 	}
 }
