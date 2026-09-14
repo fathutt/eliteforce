@@ -32,6 +32,28 @@ matching because the MESSAGE changed. Nothing here can know that. What it can do
 is take away the way that failure hides - an empty capture that reads as
 "absent" - so the next one shows up as a pattern that matches nothing at all,
 which is loud.
+
+HOW MUCH IT LOOKS AT, because it used to end by saying it had "checked every
+capturing group in tools/" and that was a claim with no number behind it. It
+judges SHELL FILES ONLY, and it now prints how many files and how many groups
+that came to, so the sentence can be checked rather than believed.
+
+THE SHELL-ONLY RESTRICTION IS REAL AND IT IS NOT FREE. In python's re a "\\("
+is a LITERAL parenthesis, so this pattern means something entirely different
+there: let loose on tools/*.py it currently marks seven perfectly honest
+regexes, all of them the "one level of nesting" idiom (?:[^()]|\\([^()]*\\))*.
+The note that used to be here said four. It was four, and three of my own scans
+have been added since, which is the point - an exclusion nobody measures drifts.
+
+So the exclusion is now WATCHED rather than assumed. A non-shell file is
+reported if it carries the empty-capture shape AND shells out - mentions sed,
+awk, subprocess, os.system or popen - because that combination is a sed pattern
+living in a python file, which is exactly the case the restriction would
+silently skip. Measured today: the sed-substitution-with-a-backreference shape
+(s/.../\\1/) appears in three shell files and in this file's own prose, and in
+no python file at all, and none of the seven honest regexes above sits in a
+file that shells out. So the watch is quiet today and will not be quiet the day
+somebody writes the thing it is watching for.
 """
 
 import os
@@ -46,28 +68,52 @@ SCAN = os.path.join(ROOT, "tools")
 # star - the cases that can match the empty string.
 EMPTY_CAPTURE = re.compile(r"\\\((?:\[[^\]]*\]|\\?.)\*\\\)")
 
+# Every shell capture, empty-matching or not - only so the coverage line can
+# say how many were looked at.
+ANY_CAPTURE = re.compile(r"\\\(.*?\\\)")
+
+
+# A file that hands a pattern to a shell. The empty-capture shape means one
+# thing in a shell and another in python, so what makes it dangerous outside a
+# .sh file is not the shape alone - it is the shape in a file that shells out.
+SHELLS_OUT = re.compile(r"\b(?:sed|awk|subprocess|os\.system|popen)\b")
+
 
 def main():
     bad = []
+    smuggled = []
+    shell_files = 0
+    groups = 0
+    skipped = 0
 
     for dirpath, dirnames, filenames in os.walk(SCAN):
         dirnames[:] = [d for d in dirnames
                        if d not in (".git", "__pycache__", "fixtures")]
 
         for name in sorted(filenames):
-            # SHELL ONLY. In python's re a "\\(" is a LITERAL parenthesis and
-            # the groups are bare "(...)", so this pattern means nothing there
-            # and matches four honest regexes if it is let loose on them.
-            if not name.endswith(".sh"):
-                continue
-
             path = os.path.join(dirpath, name)
 
             if os.path.abspath(path) == os.path.abspath(__file__):
                 continue
 
+            if not name.endswith(".sh"):
+                # Not judged - but watched. See the note at the top.
+                skipped += 1
+                with open(path, encoding="utf-8", errors="replace") as f:
+                    text = f.read()
+                if SHELLS_OUT.search(text):
+                    for number, line in enumerate(text.split("\n"), 1):
+                        for match in EMPTY_CAPTURE.finditer(line):
+                            smuggled.append((os.path.relpath(path, ROOT),
+                                             number, match.group(0),
+                                             line.strip()))
+                continue
+
+            shell_files += 1
+
             with open(path, encoding="utf-8", errors="replace") as f:
                 for number, line in enumerate(f, 1):
+                    groups += len(ANY_CAPTURE.findall(line))
                     for match in EMPTY_CAPTURE.finditer(line):
                         bad.append((os.path.relpath(path, ROOT), number,
                                     match.group(0), line.strip()))
@@ -84,7 +130,20 @@ def main():
         print("  failure mode. See the note at the top of this file.")
         return 1
 
-    print("checked every capturing group in tools/")
+    if smuggled:
+        print("check_capture: a shell capture that can match NOTHING, in a file")
+        print("               this check does not judge but does watch - a sed")
+        print("               pattern in a script that shells out:")
+
+        for path, number, what, line in smuggled:
+            print("  %s:%d  %s" % (path, number, what))
+            print("      %s" % line[:120])
+
+        return 1
+
+    print("checked %d capturing group(s) in %d shell file(s); %d non-shell "
+          "file(s) not judged, none of them smuggling one out to a shell"
+          % (groups, shell_files, skipped))
     print("OK: none of them can match the empty string")
     return 0
 
