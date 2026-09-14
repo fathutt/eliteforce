@@ -374,6 +374,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/NPC_misc.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"
+	"${GameSharedDir}/game/g_mem.cpp"
 	"${GameSharedDir}/game/g_objectives.cpp"
 	"${GameSharedDir}/game/wp_stun_baton.cpp"
 	"${GameSharedDir}/game/wp_trip_mine.cpp"

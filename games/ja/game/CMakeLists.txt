@@ -93,7 +93,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_itemLoad.cpp"
 	"${JADir}/game/g_items.cpp"
 	"${JADir}/game/g_main.cpp"
-	"${JADir}/game/g_mem.cpp"
 	"${JADir}/game/g_misc.cpp"
 	"${JADir}/game/g_misc_model.cpp"
 	"${JADir}/game/g_missile.cpp"
