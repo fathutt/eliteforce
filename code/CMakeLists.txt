@@ -47,11 +47,20 @@ if(BuildEngine)
 	# places where a reader has every reason to take "JK2" at face value.
 	set(EngineDefines ${SharedDefines} "DF3_ENGINE")
 
+	# ${GameSharedDir} is on this list because the engine compiles two files out
+	# of the game trees - both animtable.cpp, see add_engine_project below - and
+	# those reach bg_public.h, which since ARC-03 includes "game/g_items.h" from
+	# games/shared. Without it the engine target stops with "game/g_items.h: No
+	# such file or directory" on a file nobody thinks of as game code.
+	#
+	# It was missing from the day g_items.h moved, and nothing said so for a
+	# whole day of green lanes, because lane.sh never built anything - CI-26.
 	set(EngineIncludeDirectories
 		${EngineIncludeDirectories}
 		${SharedDir}
 		${CMAKE_BINARY_DIR}/shared
 		${CodeDir}
+		${GameSharedDir}
 		"${ThirdPartyDir}"
 		"${GSLIncludeDirectory}")
 
