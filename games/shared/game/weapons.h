@@ -99,7 +99,7 @@ typedef enum //# weapon_e
 } weapon_t;
 
 #define FIRST_WEAPON		WP_SABER		// this is the first weapon for next and prev weapon switching
-#define MAX_PLAYER_WEAPONS	WP_STUN_BATON	// this is the max you can switch to and get with the give all.
+#define MAX_PLAYER_WEAPONS	WP_STUN_BATON	// this is the max you can switch to and get with the give all. - FIXME: it's actually this one *minus* one... why?
 
 // AMMO_NONE must be first and AMMO_MAX must be last, cause weapon load validates based off of these vals
 typedef enum //# ammo_e
@@ -293,6 +293,7 @@ typedef struct ammoData_s
 #define ROCKET_NPC_DAMAGE_HARD		60
 #define ROCKET_SIZE					3
 
+#define	ROCKET_ALT_VELOCITY			(ROCKET_VELOCITY*0.5)	// Academy only; nothing in Outcast names it
 #define ROCKET_ALT_THINK_TIME		100
 
 // Emplaced Gun
@@ -363,6 +364,14 @@ typedef struct ammoData_s
 #define TD_MIN_CHARGE		0.15f
 #define TD_TIME				4000
 #define TD_THINK_TIME		300		// don't think too often?
+// ! THE TABLE AND NOT THE CONSTANT, and the two are the same number today.
+// Outcast wrote weaponData[WP_THERMAL].splashRadius here and Academy wrote
+// TD_SPLASH_RAD. Measured before choosing: defaultSplashRadius[WP_THERMAL] IS
+// TD_SPLASH_RAD in both games, and retail's weapons.dat sets no splash radius
+// for any weapon, so both spellings are 128 at run time and no behaviour moves.
+// The table version survives because it FOLLOWS THE DATA: a weapons.dat that
+// ever gives the thermal detonator a different splash radius moves the radius
+// at which it decides to go off early, which is what the line is for.
 #define TD_TEST_RAD			(weaponData[WP_THERMAL].splashRadius * 0.8f) // no sense in auto-blowing up if exactly on the radius edge--it would hardly do any damage
 #define TD_ALT_TIME			3000
 

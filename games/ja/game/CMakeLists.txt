@@ -149,7 +149,6 @@ set(JAGameGameFiles
 	"${CodeDir}/qcommon/GenericParser2.h"
 	"${JADir}/game/hitlocs.h"
 	"${JADir}/game/objectives.h"
-	"${JADir}/game/weapons.h"
 	"${JADir}/game/g_vehicles.h"
 	)
 source_group("game" FILES ${JAGameGameFiles})

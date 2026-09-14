@@ -121,7 +121,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_shared.h"
 	"${JODir}/game/genericparser2.h"
 	"${JODir}/game/objectives.h"
-	"${JODir}/game/weapons.h"
 	)
 source_group("game" FILES ${JOGameGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
