@@ -5648,6 +5648,27 @@ static void CL_RmlSelect( void )
 	const int			item = HUD_UNPACK_LO( packed );
 	const char			*kindName;
 
+	// LOAD ON DEMAND MEANS ON DEMAND, and the first version of this did not.
+	//
+	// The load sat above this test, so the document was read and shown on the
+	// first frame of every map whether or not anything had been selected. It
+	// showed nothing - #panel is hidden until a sel-* class is set - so no
+	// lane could tell, and it cost a file read, a document and a place in the
+	// shared glyph atlas on every map for the whole session.
+	//
+	// IT IS NOT WHY smokerml IS RED. That lane counts the pixels that are
+	// exactly its own test page's text colour and gets 189 where it wants 200.
+	// The atlas was the obvious suspect, because a document that is loaded is
+	// a document whose font sizes go into the shared one and every other
+	// document's text is rasterised around them. It was measured and it is
+	// wrong: with this early return in place, and the document therefore never
+	// loaded in that lane, the count is 189 to the pixel with the same centre
+	// and the same spans. The cause of that number is elsewhere and is still
+	// being looked for. This return earns its place on its own.
+	if ( !rml_select && !packed ) {
+		return;
+	}
+
 	if ( !rml_select && !rml_select_tried ) {
 		const char *path = CL_RmlDocumentFor( "rml/select.rml" );
 
