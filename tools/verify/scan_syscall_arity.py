@@ -14,17 +14,34 @@ engine read varargs slots that were never written, and then use whatever was in
 them. That is the check this file performs, and it is the only thing performing
 it.
 
-HOW. For each `case CG_X:` in code/client/cl_cgame.cpp, the highest VMA(n) or
-VMF(n) in that block is what the engine reads. For each Q_syscall( CG_X, ... )
-in a game's cg_syscalls.cpp, the number of top-level commas after the id is
-what the game passes. Fewer passed than read is a finding. More passed than
-read is not: extra arguments are simply ignored, which is how several of these
-were left when a syscall lost a parameter.
+HOW. For each `case CG_X:` in the DISPATCHER in code/client/cl_cgame.cpp, the
+highest VMA(n) or VMF(n) in that block is what the engine reads. For each
+Q_syscall( CG_X, ... ) in a game's cg_syscalls.cpp, the number of top-level
+commas after the id is what the game passes. Fewer passed than read is a
+finding. More passed than read is not: extra arguments are simply ignored,
+which is how several of these were left when a syscall lost a parameter.
 
-WHAT IT WILL NOT CATCH, so a clean run is not read as more than it is: the
-TYPES at each position (the engine casts whatever it finds), a mismatch in a
-syscall dispatched somewhere other than cl_cgame.cpp, and any case where the
-argument count is computed rather than written out.
+TWO THINGS THE FIRST VERSION OF THIS FILE GOT WRONG, both found by measuring it
+rather than by it failing - it had reported one real fault and looked fine.
+
+  * It split the WHOLE FILE on `case CG_X:`. cl_cgame.cpp has 149 of those and
+    only 121 are in the dispatcher; the other 28 are a table that turns a
+    syscall id into a name for tracing, `case CG_X: return "some name";`. Those
+    read no arguments at all, so any syscall appearing ONLY there was recorded
+    as reading zero - a blind spot in one direction and noise in the other.
+    The dispatcher's body is located first now, and nothing outside it counts.
+
+  * It gave every case its own block, so in a FALL-THROUGH GROUP - several case
+    labels stacked above one body - all but the last were recorded as reading
+    nothing. There are two such groups here, and one of them is real:
+    CG_SP_GETSTRINGTEXTSTRING falls through to CG_SP_GETSTRINGTEXT, whose body
+    reads arguments. A game passing that one too few would have gone unseen.
+    The body is now propagated to every label above it.
+
+WHAT IT STILL WILL NOT CATCH, so a clean run is not read as more than it is:
+the TYPES at each position (scan_syscall_floats.py covers the float half of
+that), a mismatch in a syscall dispatched somewhere other than cl_cgame.cpp,
+and any call whose argument count is computed rather than written out.
 
     python3 tools/verify/scan_syscall_arity.py
 
@@ -35,14 +52,31 @@ import sys
 
 
 def engine_reads(path='code/client/cl_cgame.cpp'):
-    """case CG_X: -> highest VMA(n)/VMF(n) in that block."""
+    """case CG_X: -> highest VMA(n)/VMF(n) the engine reads for it.
+
+    Only the dispatcher counts, and a fall-through group shares one body.
+    """
     s = re.sub(r'//[^\n]*', '', open(path, errors='replace').read())
+    m = re.search(r'\bCL_CgameSystemCalls\s*\([^)]*\)\s*\{', s)
+    if m:
+        s = s[m.end():]
     out = {}
+    pending = []
     parts = re.split(r'\bcase\s+(CG_\w+)\s*:', s)
     for i in range(1, len(parts), 2):
-        body = parts[i + 1].split('case ')[0]
-        vmas = [int(m.group(1)) for m in re.finditer(r'VM[AF]\s*\(\s*(\d+)\s*\)', body)]
-        out[parts[i]] = max(vmas) if vmas else 0
+        name = parts[i]
+        body = parts[i + 1]
+        if not body.strip():
+            pending.append(name)        # a bare label above the next one
+            continue
+        body = body.split('case ')[0]
+        vmas = [int(x.group(1)) for x in re.finditer(r'VM[AF]\s*\(\s*(\d+)\s*\)', body)]
+        n = max(vmas) if vmas else 0
+        for label in pending + [name]:
+            out[label] = n
+        pending = []
+    for label in pending:
+        out[label] = 0
     return out
 
 
