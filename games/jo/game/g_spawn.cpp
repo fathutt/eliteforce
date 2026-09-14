@@ -1349,9 +1349,11 @@ Parses textual entity definitions out of an entstring and spawns gentities.
 extern int num_waypoints;
 extern void	RG_RouteGen(void);
 extern qboolean NPCsPrecached;
-#ifndef FINAL_BUILD
+// NOT under #ifndef FINAL_BUILD any more. Academy defines it unconditionally,
+// and the shared g_ref.cpp names it unconditionally, so on a release build -
+// which is the one that defines FINAL_BUILD - Outcast had a reference to a
+// variable that did not exist. It costs four bytes.
 int delayedShutDown = 0;
-#endif
 void G_SpawnEntitiesFromString( const char *entityString ) {
 	const char		*entities;
 

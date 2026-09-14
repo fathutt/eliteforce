@@ -167,8 +167,14 @@ qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf )
 	gentity_t	*traceEnt;
 	// Academy's signature, taken 14 September so that DoImpact can have the
 	// trace it wants. The entity number used to be the argument and now comes
-	// out of the trace, exactly as Academy does it. Nothing live moves: the one
-	// call to this function is commented out in BOTH games.
+	// out of the trace, exactly as Academy does it.
+	//
+	// THE NOTE THAT USED TO BE HERE SAID THE ONE CALL TO THIS FUNCTION IS
+	// COMMENTED OUT IN BOTH GAMES. THAT WAS WRONG. bg_slidemove.cpp calls it in
+	// both, live, and the caller in Outcast was still passing an entity number -
+	// which the linker found the moment anything was actually built. Corrected
+	// 14 September; the commented-out call that claim came from is a DIFFERENT
+	// one, elsewhere in this file.
 	int			otherEntityNum = trace->entityNum;
 
 	if ( !pm->gent )
@@ -5704,7 +5710,7 @@ static void PM_FinishWeaponChange( void ) {
 	}
 }
 
-void PM_SetSaberMove(short newMove)
+void PM_SetSaberMove(saberMoveName_t newMove)
 {
 	unsigned int setflags = saberMoveData[newMove].animSetFlags;
 	int	anim = saberMoveData[newMove].animToUse;

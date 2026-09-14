@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "bg_public.h"
 #include "game/bg_local.h"
 
-extern qboolean PM_ClientImpact( int otherEntityNum, qboolean damageSelf );
+extern qboolean PM_ClientImpact( trace_t *trace, qboolean damageSelf );
 /*
 
 input: origin, velocity, bounds, groundPlane, trace function
@@ -149,7 +149,7 @@ qboolean	PM_SlideMove( float gravMod ) {
 			damageSelf = qtrue;
 		}
 
-		if ( PM_ClientImpact( trace.entityNum, damageSelf ) )
+		if ( PM_ClientImpact( &trace, damageSelf ) )
 		{
 			continue;
 		}

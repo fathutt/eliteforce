@@ -180,7 +180,9 @@ void Pmove( pmove_t *pmove );
 
 void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime=100);
 void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority,int *torsoAnimTimer,int *legsAnimTimer,gentity_t *gent,int blendTime=100);
-void PM_SetSaberMove(short newMove);
+// saberMoveName_t, not short: the shared wp_saber.h declares it that way and
+// Academy defines it that way. Two spellings of one function are two functions.
+void PM_SetSaberMove(saberMoveName_t newMove);
 
 //===================================================================================
 
