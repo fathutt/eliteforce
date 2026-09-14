@@ -287,6 +287,23 @@ protected:
 
 	int			mClientID;
 
+	// WHICH GHOUL2 BOLT THIS PRIMITIVE IS ON, and -1 for neither.
+	//
+	// mClientID on its own says "follow that entity"; these two say "follow
+	// that bolt on that entity's model", which is a different thing. The
+	// scheduler already knows the bolt - it reads the matrix to decide WHERE
+	// to spawn - but until now it threw the knowledge away, so the effect was
+	// placed once and stayed where it was put while the bolt moved off.
+	//
+	// INT AND NOT CHAR, which is where Academy's copy of this is wrong. It
+	// declares them char and initialises them to -1, then tests mBoltNum >= 0.
+	// Plain char has implementation-defined signedness: on every compiler this
+	// project uses today it is signed and the test works, but on an ARM build
+	// -1 becomes 255 and the test is true for a primitive that was never
+	// bolted at all. Two ints per primitive are not worth that.
+	int			mModelNum;
+	int			mBoltNum;
+
 	bool		UpdateOrigin();
 	void		UpdateVelocity() {VectorMA( mVel, theFxHelper.mFloatFrameTime, mAccel, mVel ); }
 
@@ -300,7 +317,7 @@ protected:
 
 public:
 
-	inline CParticle() { mRefEnt.reType = RT_SPRITE; mClientID = -1; }
+	inline CParticle() { mRefEnt.reType = RT_SPRITE; mClientID = -1; mModelNum = -1; mBoltNum = -1; }
 	virtual ~CParticle() {}
 
 	virtual void Die();
@@ -329,7 +346,10 @@ public:
 	inline void SetRotationDelta( float rot )	{ mRotationDelta = rot;		}
 	inline void SetElasticity( float el )		{ mElasticity = el;			}
 
-	inline void SetClient( int clientID )	{ mClientID = clientID;				}
+	// The two defaults are what keeps every existing caller correct: a
+	// primitive nobody bolted asks for no bolt.
+	inline void SetClient( int clientID, int modelNum = -1, int boltNum = -1 )
+		{ mClientID = clientID; mModelNum = modelNum; mBoltNum = boltNum;	}
 };
 
 

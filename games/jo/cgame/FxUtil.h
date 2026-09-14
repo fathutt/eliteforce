@@ -50,7 +50,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 							float alpha1, float alpha2, float alphaParm,
 							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
-							int killTime, qhandle_t shader, int flags );
+							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
 
 CLine *FX_AddLine( vec3_t start, vec3_t end,
 							float size1, float size2, float sizeParm,
@@ -61,7 +61,7 @@ CLine *FX_AddLine( vec3_t start, vec3_t end,
 CLine *FX_AddLine( int clientID, vec3_t start, float size1, float size2, float sizeParm,
 									float alpha1, float alpha2, float alphaParm,
 									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									int killTime, qhandle_t shader, int impactFX_id, int flags );
+									int killTime, qhandle_t shader, int impactFX_id, int flags, int modelNum = -1, int boltNum = -1 );
 
 CElectricity *FX_AddElectricity( vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
 							float alpha1, float alpha2, float alphaParm,
@@ -84,7 +84,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 							vec3_t sRGB, vec3_t eRGB, float rgbParm,
 							vec3_t min, vec3_t max, float elasticity,
 							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags );
+							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
 
 CCylinder *FX_AddCylinder( vec3_t start, vec3_t normal,
 							float size1s, float size1e, float size1Parm,

@@ -471,7 +471,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 							float alpha1, float alpha2, float alphaParm,
 							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
-							int killTime, qhandle_t shader, int flags = 0 )
+							int killTime, qhandle_t shader, int flags = 0, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -535,7 +535,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		fx->SetElasticity( 0.0f );
 		fx->SetMin( NULL );
 		fx->SetMax( NULL );
-		fx->SetClient( clientID );
+		fx->SetClient( clientID, modelNum, boltNum );
 
 		FX_AddPrimitive( fx, killTime );
 	}
@@ -622,7 +622,7 @@ CLine *FX_AddLine( vec3_t start, vec3_t end, float size1, float size2, float siz
 CLine *FX_AddLine( int clientID, vec3_t start, float size1, float size2, float sizeParm,
 									float alpha1, float alpha2, float alphaParm,
 									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									int killTime, qhandle_t shader, int impactFX_id, int flags = 0 )
+									int killTime, qhandle_t shader, int impactFX_id, int flags = 0, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding new effects when the system is paused
@@ -680,7 +680,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, float size1, float size2, float s
 		fx->SetFlags( flags );
 
 		fx->SetSTScale( 1.0f, 1.0f );
-		fx->SetClient( clientID );
+		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetImpactFxID( impactFX_id );
 
 		FX_AddPrimitive( fx, killTime );
@@ -872,7 +872,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 							vec3_t sRGB, vec3_t eRGB, float rgbParm,
 							vec3_t min, vec3_t max, float elasticity,
 							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags = 0 )
+							int killTime, qhandle_t shader, int flags = 0, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -949,7 +949,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		fx->SetSTScale( 1.0f, 1.0f );
 		fx->SetDeathFxID( deathID );
 		fx->SetImpactFxID( impactID );
-		fx->SetClient( clientID );
+		fx->SetClient( clientID, modelNum, boltNum );
 
 		FX_AddPrimitive( fx, killTime );
 		// in the editor, fx may now be NULL

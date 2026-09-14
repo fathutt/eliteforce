@@ -175,18 +175,42 @@ bool CParticle::Update()
 		float	time = (theFxHelper.mTime - mTimeStart) * 0.001f;
 
 		// Get our current position and direction
-		GetOrigin( mClientID, org );
-		GetDir( mClientID, dir );
-
 		vec3_t ang, ax[3];
 
-		vectoangles( dir, ang );
-		AngleVectors( ang, ax[0], ax[1], ax[2] );
-//		VectorCopy( dir, ax[0] );
+		// THE BOLT, IF THERE IS ONE, IS RE-READ EVERY FRAME.
+		//
+		// mClientID alone means "follow that entity", and the entity's origin
+		// is the middle of it. A bolt is a place on its ghoul2 model - a hand,
+		// a muzzle, a wing - and it moves as the model animates. The scheduler
+		// reads the bolt matrix when it decides where to spawn the effect;
+		// asking again here is what makes the effect FOLLOW the bolt instead
+		// of being left where the bolt was at spawn.
+		//
+		// A bolt that cannot be read kills the primitive rather than dropping
+		// it at the entity's middle: the model has changed under it, and an
+		// effect drawn in the wrong place is worse than one that ended.
+		if ( mModelNum >= 0 && mBoltNum >= 0 )
+		{
+			const centity_t &cent = cg_entities[mClientID];
 
-//		CrossProduct( up, ax[0], ax[1] );
-//		VectorNormalize( ax[1] );
-//		CrossProduct( ax[0], ax[1], ax[2] );
+			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
+			{
+				return false;
+			}
+
+			if ( !theFxHelper.GetOriginAxisFromBolt( cent, mModelNum, mBoltNum, org, ax ) )
+			{
+				return false;
+			}
+		}
+		else
+		{
+			GetOrigin( mClientID, org );
+			GetDir( mClientID, dir );
+
+			vectoangles( dir, ang );
+			AngleVectors( ang, ax[0], ax[1], ax[2] );
+		}
 
 		VectorMA( org, mOrgOffset[0], ax[0], org );
 		VectorMA( org, mOrgOffset[1], ax[1], org );
@@ -728,9 +752,32 @@ bool CLine::Update()
 		vec3_t	dir = { 0.0f }, end;
 		trace_t	trace;
 
-		// Get our current position and direction
-		GetOrigin( mClientID, mOrigin1 );
-		GetDir( mClientID, dir );
+		// The bolt, if there is one, re-read every frame - see the note in
+		// CParticle::Update. A line takes only its direction from the axis,
+		// which is the bolt's forward.
+		if ( mModelNum >= 0 && mBoltNum >= 0 )
+		{
+			const centity_t &cent = cg_entities[mClientID];
+			vec3_t			ax[3];
+
+			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
+			{
+				return false;
+			}
+
+			if ( !theFxHelper.GetOriginAxisFromBolt( cent, mModelNum, mBoltNum, mOrigin1, ax ) )
+			{
+				return false;
+			}
+
+			VectorCopy( ax[0], dir );
+		}
+		else
+		{
+			// Get our current position and direction
+			GetOrigin( mClientID, mOrigin1 );
+			GetDir( mClientID, dir );
+		}
 
 		if ( mFlags & FX_APPLY_PHYSICS )
 		{
@@ -890,13 +937,42 @@ bool CTail::Update()
 		vec3_t 	realVel, realAccel;
 
 		// Get our current position and direction
-		GetOrigin( mClientID, org );
-		GetDir( mClientID, dir );
-
 		vec3_t ang, ax[3];
 
-		vectoangles( dir, ang );
-		AngleVectors( ang, ax[0], ax[1], ax[2] );
+		// THE BOLT, IF THERE IS ONE, IS RE-READ EVERY FRAME.
+		//
+		// mClientID alone means "follow that entity", and the entity's origin
+		// is the middle of it. A bolt is a place on its ghoul2 model - a hand,
+		// a muzzle, a wing - and it moves as the model animates. The scheduler
+		// reads the bolt matrix when it decides where to spawn the effect;
+		// asking again here is what makes the effect FOLLOW the bolt instead
+		// of being left where the bolt was at spawn.
+		//
+		// A bolt that cannot be read kills the primitive rather than dropping
+		// it at the entity's middle: the model has changed under it, and an
+		// effect drawn in the wrong place is worse than one that ended.
+		if ( mModelNum >= 0 && mBoltNum >= 0 )
+		{
+			const centity_t &cent = cg_entities[mClientID];
+
+			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
+			{
+				return false;
+			}
+
+			if ( !theFxHelper.GetOriginAxisFromBolt( cent, mModelNum, mBoltNum, org, ax ) )
+			{
+				return false;
+			}
+		}
+		else
+		{
+			GetOrigin( mClientID, org );
+			GetDir( mClientID, dir );
+
+			vectoangles( dir, ang );
+			AngleVectors( ang, ax[0], ax[1], ax[2] );
+		}
 
 		VectorMA( org, mOrgOffset[0], ax[0], org );
 		VectorMA( org, mOrgOffset[1], ax[1], org );
