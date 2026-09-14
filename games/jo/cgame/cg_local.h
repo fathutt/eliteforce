@@ -994,7 +994,7 @@ int		cgi_CM_MarkFragments( int numPoints, const vec3_t *points,
 
 // normal sounds will have their volume dynamically changed as their entity
 // moves and the listener moves
-void	cgi_S_StartSound( vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );
+void	cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );
 
 // a local sound is always played full volume
 void	cgi_S_StartLocalSound( sfxHandle_t sfx, int channelNum );

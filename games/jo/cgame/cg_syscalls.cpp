@@ -161,7 +161,7 @@ void cgi_CM_SnapPVS(vec3_t origin,byte *buffer)
 	Q_syscall(CG_CM_SNAPPVS,origin,buffer);
 }
 
-void	cgi_S_StartSound( vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx ) {
+void	cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx ) {
 	Q_syscall( CG_S_STARTSOUND, origin, entityNum, entchannel, sfx );
 }
 
