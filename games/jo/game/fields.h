@@ -85,15 +85,27 @@ typedef enum
 	F_IGNORE
 } fieldtypeSAVE_t;
 
+// save_field_t, and NOT field_t, which is what Outcast called it until now.
+//
+// g_spawn.cpp declares its OWN struct named field_t - the table Radiant reads,
+// four members that happen to lay out the same way - and this header used to
+// declare a second, unrelated field_t plus "extern field_t fields[]", naming
+// g_spawn's array with this file's type. Two different structs of one name in
+// two translation units is a one-definition-rule violation; it was dormant only
+// because the layouts coincide and because nothing ever touched fields[] through
+// this header. Academy's names are taken, so the two tables can no longer be
+// confused for each other.
+//
+// The fourth member went with it. iFlags was never written by a single entry in
+// any of the four save tables and never read by anything; the tables describe
+// what the save contains rather than travelling in it, so dropping it moves no
+// byte on disk.
 typedef struct
 {
 	const char	*psName;
 	size_t		iOffset;
 	fieldtypeSAVE_t	eFieldType;
-	int		iFlags;
-} field_t;
-
-extern field_t fields[];
+} save_field_t;
 
 
 #endif	// #ifndef FIELDS_H

@@ -44,7 +44,7 @@ extern void G_LoadSave_WriteMiscData(void);
 extern void G_LoadSave_ReadMiscData(void);
 
 
-static const field_t savefields_gEntity[] =
+static const save_field_t savefields_gEntity[] =
 {
 	{strFOFS(client),			F_GCLIENT},
 	{strFOFS(owner),			F_GENTITY},
@@ -94,7 +94,7 @@ static const field_t savefields_gEntity[] =
 	{NULL, 0, F_IGNORE}
 };
 
-static const field_t savefields_gNPC[] =
+static const save_field_t savefields_gNPC[] =
 {
 //	{strNPCOFS(pendingEnemy),		F_GENTITY},
 	{strNPCOFS(touchedByPlayer),	F_GENTITY},
@@ -125,7 +125,7 @@ static const field_t savefields_gNPC[] =
 	{NULL, 0, F_IGNORE}
 };
 
-static const field_t savefields_LevelLocals[] =
+static const save_field_t savefields_LevelLocals[] =
 {
 	// See the note in the Academy table: level.clients went into every save as
 	// the bottom half of a live heap address, which is both a leak and the
@@ -155,7 +155,7 @@ ok	renderInfo_t	renderInfo;
 */
 // I'll keep a blank one for now in case I need to add anything...
 //
-static const field_t savefields_gClient[] =
+static const save_field_t savefields_gClient[] =
 {
 	{strCLOFS(ps.saberModel),	F_STRING},
 	{strCLOFS(squadname),		F_STRING},
@@ -357,7 +357,7 @@ gitem_t *GetGItemPtr(int iItem)
 ////////////////////////////////
 
 
-void EnumerateField(const field_t *pField, byte *pbBase)
+void EnumerateField(const save_field_t *pField, byte *pbBase)
 {
 	void *pv = (void *)(pbBase + pField->iOffset);
 
@@ -469,7 +469,7 @@ void EnumerateField(const field_t *pField, byte *pbBase)
 
 template<typename T>
 static void EnumerateFields(
-	const field_t* pFields,
+	const save_field_t* pFields,
 	T* src_instance,
 	unsigned int ulChid)
 {
@@ -513,7 +513,7 @@ static void EnumerateFields(
 	}
 }
 
-static void EvaluateField(const field_t *pField, byte *pbBase, byte *pbOriginalRefData/* may be NULL*/)
+static void EvaluateField(const save_field_t *pField, byte *pbBase, byte *pbOriginalRefData/* may be NULL*/)
 {
 	void *pv		 = (void *)(pbBase			  + pField->iOffset);
 	void *pvOriginal = (void *)(pbOriginalRefData + pField->iOffset);
@@ -615,7 +615,7 @@ static const char *SG_GetChidText(unsigned int chid)
 
 template<typename T>
 static void EvaluateFields(
-	const field_t* pFields,
+	const save_field_t* pFields,
 	T* pbData,
 	T* pbOriginalRefData,
 	unsigned int ulChid)
