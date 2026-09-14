@@ -217,7 +217,26 @@ void PM_SetSaberMove(short newMove);
 #define EF_PROX_TRIP			0x00020000	// Proximity trip mine has been activated
 #define EF_LOCKED_TO_WEAPON		0x00040000	// When we use an emplaced weapon, we turn this on to lock us to that weapon
 // 0x00080000 is EF_PERMANENT in g_public.h. Unused here, and reserved.
-//#define EF_use_me				0x00100000	// Not used
+// EF_USE_ANGLEDELTA, and OUTCAST NEVER SETS IT. Owner's decision of
+// 14 September: give the name a free bit here so the shared FX_Blaster.cpp
+// compiles, and settle the five bits the two games really disagree about later.
+//
+// WARNING: THIS IS NOT ACADEMY'S VALUE. Academy spends 0x00002000 on this flag and
+// Outcast spends that same bit on EF_CONNECTION, which is the whole of the
+// problem: giving the name Academy's number here would mean a blaster bolt
+// reads its direction from the entity's angles whenever the connection-trouble
+// sprite is up. A name on a bit nobody sets cannot do that.
+//
+// The five that disagree, measured 4 September and again today (ARC-09):
+//   0x00000001  EF_DEAD            / EF_HELD_BY_SAND_CREATURE
+//   0x00000002  EF_NPC             / EF_HELD_BY_RANCOR
+//   0x00000400  EF_NO_TED          / EF_VEH_BOARDING
+//   0x00002000  EF_CONNECTION      / EF_USE_ANGLEDELTA
+//   0x00010000  EF_PLANTED_CHARGE  / EF_HELD_BY_WAMPA
+// Bringing them into line is ARC-09 and is not one sitting: Academy has two
+// free bits left, so some of Outcast's flags have to be packed rather than
+// moved.
+#define EF_USE_ANGLEDELTA		0x00100000	// never set in Outcast - see above
 //#define EF_use_me				0x00200000	// Not used
 //#define EF_use_me				0x00400000	// Not used
 // 0x00800000 is EF_FORCE_VISIBLE in g_public.h. Unused here, and reserved.
