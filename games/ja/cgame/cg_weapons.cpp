@@ -1401,7 +1401,7 @@ int CG_WeaponCheck( int weaponIndex )
 	return value;
 }
 
-int cgi_UI_GetItemText(char *menuFile,char *itemName, char *text);
+int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char *text);
 
 const char *weaponDesc[13] =
 {

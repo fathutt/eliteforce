@@ -154,7 +154,7 @@ const char *CG_InventoryIcon( int slot )
 
 
 
-int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y);
+int cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y);
 void MissionInformation_Draw( centity_t *cent );
 void CG_DrawIconBackground(void);
 void CG_DrawDataPadIconBackground(int backgroundType);
@@ -2903,7 +2903,7 @@ void CG_DrawInventorySelect( void )
 	}
 }
 
-int cgi_UI_GetItemText(char *menuFile,char *itemName, char *text);
+int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char *text);
 
 const char *inventoryDesc[15] =
 {

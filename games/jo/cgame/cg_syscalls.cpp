@@ -467,7 +467,7 @@ void cgi_UI_MenuPaintAll(void)
 	Q_syscall(CG_UI_MENUPAINT_ALL);
 }
 
-int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y)
+int cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y)
 {
 	// THE ENGINE READS FIVE ARGUMENTS HERE, and Outcast was passing three.
 	// Q_syscall is variadic and no prototype describes any individual syscall,
@@ -483,7 +483,7 @@ int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y)
 	return(int) Q_syscall(CG_UI_GETMENUINFO,menuFile,x,y,&w,&h);
 }
 
-int cgi_UI_GetItemText(char *menuFile,char *itemName, char* text)
+int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char* text)
 {
 	return(int) Q_syscall(CG_UI_GETITEMTEXT,menuFile,itemName,text);
 }

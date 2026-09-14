@@ -1055,7 +1055,7 @@ void	cgi_R_AddRefEntityToScene( const refEntity_t *re );
 void	cgi_R_GetLighting( const vec3_t origin, vec3_t ambientLight, vec3_t directedLight, vec3_t ligthDir );
 
 //used by miscents
-qboolean	cgi_R_inPVS( vec3_t p1, vec3_t p2 );
+qboolean	cgi_R_inPVS( const vec3_t p1, const vec3_t p2 );
 
 // polys are intended for simple wall marks, not really for doing
 // significant construction
@@ -1243,11 +1243,11 @@ int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 
 
 void	cgi_UI_Menu_OpenByName(char *buf);
-void	cgi_UI_SetActive_Menu(char *name);
+void	cgi_UI_SetActive_Menu(const char *name);
 void	cgi_UI_MenuPaintAll(void);
 void	cgi_UI_MenuCloseAll(void);
 int		cgi_UI_GetMenuItemInfo(const char *menuFile,const char *itemName,int *x,int *y,int *w,int *h,vec4_t color,qhandle_t *background);
-int		cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y,int *w,int *h);
+int		cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y,int *w,int *h);
 void	cgi_UI_Menu_Paint( void *menu, qboolean force );
 void	*cgi_UI_GetMenuByName( const char *menu );
 

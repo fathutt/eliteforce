@@ -293,7 +293,7 @@ void	cgi_R_AddRefEntityToScene( const refEntity_t *re ) {
 	Q_syscall( CG_R_ADDREFENTITYTOSCENE, re );
 }
 
-qboolean	cgi_R_inPVS( vec3_t p1, vec3_t p2 )
+qboolean	cgi_R_inPVS( const vec3_t p1, const vec3_t p2 )
 {
 	return (qboolean)(Q_syscall( CG_R_INPVS, p1, p2 ) != 0);
 }
@@ -482,7 +482,7 @@ void cgi_Z_Free( void *ptr )
 	Q_syscall(CG_Z_FREE,ptr);
 }
 
-void cgi_UI_SetActive_Menu(char *name)
+void cgi_UI_SetActive_Menu(const char *name)
 {
 	Q_syscall(CG_UI_SETACTIVE_MENU,name);
 }
@@ -502,7 +502,7 @@ void cgi_UI_MenuPaintAll(void)
 	Q_syscall(CG_UI_MENUPAINT_ALL);
 }
 
-int cgi_UI_GetMenuInfo(char *menuFile,int *x,int *y,int *w,int *h)
+int cgi_UI_GetMenuInfo(const char *menuFile,int *x,int *y,int *w,int *h)
 {
 	return(int) Q_syscall(CG_UI_GETMENUINFO,menuFile,x,y,w,h);
 }
@@ -512,7 +512,7 @@ int cgi_UI_GetMenuItemInfo(const char *menuFile,const char *itemName, int *x,int
 	return(int) Q_syscall(CG_UI_GETITEMINFO,menuFile,itemName,x,y,w,h,color,background);
 }
 
-int cgi_UI_GetItemText(char *menuFile,char *itemName, char* text)
+int cgi_UI_GetItemText(const char *menuFile,const char *itemName, char* text)
 {
 	return(int) Q_syscall(CG_UI_GETITEMTEXT,menuFile,itemName,text);
 }
