@@ -1242,7 +1242,7 @@ void	cgi_Z_Free( void *ptr );
 int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 
 
-void	cgi_UI_Menu_OpenByName(char *buf);
+void	cgi_UI_Menu_OpenByName(const char *buf);
 void	cgi_UI_SetActive_Menu(const char *name);
 void	cgi_UI_MenuPaintAll(void);
 void	cgi_UI_MenuCloseAll(void);

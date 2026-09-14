@@ -45,6 +45,9 @@ import re
 import glob
 import sys
 
+RX_DECL = re.compile(
+    r'^\s*(?:extern\s+)?(?:[\w:]+[\s\*&]+){1,3}(\w+)\s*\(([^;{)]*)\)\s*[;{]', re.M)
+
 SKIP = ('VMA', 'VMF', 'if', 'for', 'while', 'switch', 'return', 'sizeof', 'case')
 
 
@@ -65,14 +68,32 @@ def split_params(s):
 
 
 def engine_decls():
-    """Free functions from the engine's headers, PLUS the renderer's table.
+    """Engine headers, the renderer's table, and the dispatcher's own file.
 
     Half the dispatcher does not call a free function at all - it calls through
     re, the refexport_t of function pointers the renderer hands over. Those
     fields carry full signatures, so they are declarations like any other and
     are read here as such. Without them the pairing reached 45 of 91
-    trampolines in Outcast; with them it reaches nearly all of the ones that
-    have an engine side to compare against.
+    trampolines in Outcast.
+
+    The rest of what was unpaired turned out not to be unpairable at all. Every
+    one of the seventeen leftovers in Outcast and twenty in Academy names a
+    real engine function in its case body - CL_GetSnapshot, CL_AddCgameCommand,
+    CL_HudOpenByName - and all of them are defined IN cl_cgame.cpp, the very
+    file the dispatcher lives in, and declared in no header anywhere. Reading
+    only headers could never reach them. So that file is read too, and only for
+    names no header already declares, which keeps headers authoritative and
+    lets the file fill nothing but the genuine gaps.
+
+    ONE HOLE IS LEFT OPEN DELIBERATELY. Com_Printf and Com_Error are declared
+    in qcommon.h, and this does not see them, because a declaration decorated
+    on BOTH ends - void NORETURN QDECL Com_Error( int, const char *, ... )
+    Q_PRINTF_FORMAT( 2, 3 ); - ends in an attribute rather than the semicolon
+    the pattern wants. Allowing leading decorations is cheap and is done here
+    (1916 names to 2410). Allowing trailing ones is not: the obvious pattern
+    for it backtracks so badly that the scan did not finish in two minutes.
+    Both trampolines already pass their string const through, so what is bought
+    by that risk is two pairings and no findings. Left out on purpose.
     """
     out = {}
     for p in glob.glob('code/**/*.h', recursive=True) + glob.glob('shared/**/*.h', recursive=True):
@@ -82,7 +103,7 @@ def engine_decls():
             s = re.sub(r'//[^\n]*', '', open(p, errors='replace').read())
         except OSError:
             continue
-        for m in re.finditer(r'^\s*(?:extern\s+)?[\w:]+[\s\*&]+(\w+)\s*\(([^;{)]*)\)\s*[;{]', s, re.M):
+        for m in RX_DECL.finditer(s):
             out.setdefault(m.group(1), set()).add((p, ' '.join(m.group(2).split())))
 
     rp = 'code/rd-common/tr_public.h'
@@ -93,6 +114,15 @@ def engine_decls():
         for m in re.finditer(r'\(\s*\*\s*(\w+)\s*\)\s*\(([^;]*)\)\s*;', s[start:end], re.S):
             out.setdefault(m.group(1), set()).add((rp + ' (refexport_t)', ' '.join(m.group(2).split())))
     except (OSError, ValueError):
+        pass
+
+    dp = 'code/client/cl_cgame.cpp'
+    try:
+        s = re.sub(r'//[^\n]*', '', open(dp, errors='replace').read())
+        for m in RX_DECL.finditer(s):
+            if m.group(1) not in out:
+                out[m.group(1)] = {(dp, ' '.join(m.group(2).split()))}
+    except OSError:
         pass
     return out
 

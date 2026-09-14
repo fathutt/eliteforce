@@ -487,7 +487,7 @@ void cgi_UI_SetActive_Menu(const char *name)
 	Q_syscall(CG_UI_SETACTIVE_MENU,name);
 }
 
-void cgi_UI_Menu_OpenByName(char *buf)
+void cgi_UI_Menu_OpenByName(const char *buf)
 {
 	Q_syscall(CG_UI_MENU_OPENBYNAME,buf);
 }
