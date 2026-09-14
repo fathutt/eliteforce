@@ -319,6 +319,11 @@ gitem_t	*FindItem( const char *className ) {
 	int		i;
 
 	for ( i = 1 ; i < bg_numItems ; i++ ) {
+		// A slot this game's items.dat does not fill has no classname at all,
+		// and Q_stricmp dereferences both of its arguments.
+		if ( !bg_itemlist[i].classname ) {
+			continue;
+		}
 		if ( !Q_stricmp( bg_itemlist[i].classname, className ) )
 			return &bg_itemlist[i];
 	}

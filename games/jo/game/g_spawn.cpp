@@ -711,7 +711,18 @@ qboolean G_CallSpawn( gentity_t *ent ) {
 	}
 
 	// check item spawn functions
-	for ( item=bg_itemlist+1 ; item->classname ; item++ ) {
+	// BY INDEX, AND STEPPING OVER THE HOLES. bg_itemlist is indexed by the ITM_
+	// enum; that enum is shared by the two games and is the union of both; and
+	// items.dat names only the items its own game has. So the array has empty
+	// slots in the MIDDLE of it, not just a terminator at the end, and a scan
+	// that stops at the first item with no classname stops in the middle of the
+	// list. In Outcast the first hole is ITM_CONCUSSION_RIFLE_PICKUP at slot 9
+	// and nothing past it was ever found.
+	for ( int itemIndex = 1 ; itemIndex < bg_numItems ; itemIndex++ ) {
+		item = &bg_itemlist[itemIndex];
+		if ( !item->classname ) {
+			continue;
+		}
 		if ( !strcmp(item->classname, ent->classname) ) {
 			// found it
 			G_SpawnItem( ent, item );

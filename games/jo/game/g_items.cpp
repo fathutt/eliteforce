@@ -810,14 +810,33 @@ void FinishSpawningItem( gentity_t *ent ) {
 	gitem_t		*item;
 	int			itemNum;
 
-	itemNum=1;
-	for ( item = bg_itemlist + 1 ; item->classname ; item++,itemNum++)
+	// BY INDEX, AND STEPPING OVER THE HOLES. bg_itemlist is indexed by the ITM_
+	// enum; that enum is shared by the two games and is the union of both; and
+	// items.dat names only the items its own game has. So the array has empty
+	// slots in the MIDDLE of it, not just a terminator at the end, and a scan
+	// that stops at the first item with no classname stops in the middle of the
+	// list. In Outcast the first hole is ITM_CONCUSSION_RIFLE_PICKUP at slot 9
+	// and nothing past it was ever found.
+	// The zeroed stand-in is what the terminator used to be: when the name is
+	// not in the list at all, the bounds read below come out as nothing and the
+	// defaults just under them are used.
+	static gitem_t noSuchItem;
+	item = &noSuchItem;
+	itemNum = 0;
+	for ( int itemIndex = 1 ; itemIndex < bg_numItems ; itemIndex++ )
 	{
-		if (!strcmp(item->classname,ent->classname))
+		if ( !bg_itemlist[itemIndex].classname )
 		{
+			continue;
+		}
+		if (!strcmp(bg_itemlist[itemIndex].classname,ent->classname))
+		{
+			item = &bg_itemlist[itemIndex];
+			itemNum = itemIndex;
 			break;
 		}
 	}
+	(void)itemNum;
 
 	// Set bounding box for item
 	VectorSet( ent->mins, item->mins[0],item->mins[1] ,item->mins[2]);

@@ -68,14 +68,25 @@ void CG_RegisterWeapon( int weaponNum ) {
 	weaponInfo->registered = qtrue;
 
 	// find the weapon in the item list
-	for ( item = bg_itemlist + 1 ; item->classname ; item++ ) {
+	// BY INDEX, AND STEPPING OVER THE HOLES. bg_itemlist is indexed by the ITM_
+	// enum; that enum is shared by the two games and is the union of both; and
+	// items.dat names only the items its own game has. So the array has empty
+	// slots in the MIDDLE of it, not just a terminator at the end, and a scan
+	// that stops at the first item with no classname stops in the middle of the
+	// list. In Outcast the first hole is ITM_CONCUSSION_RIFLE_PICKUP at slot 9
+	// and nothing past it was ever found.
+	for ( int itemIndex = 1 ; itemIndex < bg_numItems ; itemIndex++ ) {
+		item = &bg_itemlist[itemIndex];
+		if ( !item->classname ) {
+			continue;
+		}
 		if ( item->giType == IT_WEAPON && item->giTag == weaponNum ) {
 			weaponInfo->item = item;
 			break;
 		}
 	}
 	// if we couldn't find which weapon this is, give us an error
-	if ( !item->classname ) {
+	if ( !weaponInfo->item ) {
 		// THE NUMBER FIRST. This message named only weaponData[weaponNum].classname,
 		// which is the empty string in exactly the case it is diagnosing: a weapon
 		// with no item usually has no row in weapons.dat either, and a table that
@@ -86,6 +97,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 		CG_Error( "Couldn't find item for weapon %i (\"%s\")\nNeed to update Items.dat!",
 			weaponNum, weaponData[weaponNum].classname );
 	}
+	item = weaponInfo->item;
 	CG_RegisterItemVisuals( item - bg_itemlist );
 
 	// set up in view weapon model
