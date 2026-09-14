@@ -33,7 +33,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //---------------
 
 //---------------------------------------------------------
-static void WP_FireBlasterMissile( gentity_t *ent, vec3_t start, vec3_t dir, qboolean altFire )
+// NOT static. The shared w_local.h declares this function for both games, as
+// Academy's copy of that header always did, and a definition that contradicts a
+// declaration it can see is an error rather than a second function.
+void WP_FireBlasterMissile( gentity_t *ent, vec3_t start, vec3_t dir, qboolean altFire )
 //---------------------------------------------------------
 {
 	int velocity	= BLASTER_VELOCITY;

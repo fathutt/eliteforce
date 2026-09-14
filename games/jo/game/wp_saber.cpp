@@ -535,13 +535,12 @@ Ghoul2 Insert End
 			//FIXME: need a think function to create alerts when turned on or is on, etc.
 		}
 	}
-	else
-	{
-		ent->client->ps.saberEntityNum = ENTITYNUM_NONE;
-		ent->client->ps.saberInFlight = qfalse;
-		ent->client->ps.saberEntityDist = 0;
-		ent->client->ps.saberEntityState = SES_LEAVING;
-	}
+
+	// THE else THAT USED TO BE HERE COULD ONLY RUN WITH NO CLIENT, AND ITS
+	// FIRST LINE WAS ent->client->ps.saberEntityNum. A null dereference, dead
+	// for twenty years because every caller passes a client - and it is gone
+	// now rather than kept, because the early return above already answers the
+	// no-client case the way Academy's copy does.
 
 	return 1;
 }
