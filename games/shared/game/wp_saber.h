@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #ifndef __WP_SABER_H
 #define __WP_SABER_H
 
-#include "b_public.h"
+#include "game/b_public.h"
 
 #define ARMOR_EFFECT_TIME	500
 

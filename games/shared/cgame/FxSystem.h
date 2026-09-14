@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #if !defined(CG_LOCAL_H_INC)
-	#include "cg_local.h"
+	#include "cgame/cg_local.h"
 #endif
 
 #ifndef FX_SYSTEM_H_INC
