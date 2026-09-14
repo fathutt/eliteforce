@@ -59,14 +59,27 @@ df3_bench_lock_release() {
 df3_bench_lock_holder_state() {
     local line="$1"
     local pid host
-    pid="$( printf '%s' "$line" | sed -n 's/.*pid=\([0-9]*\).*/\1/p' )"
-    host="$( printf '%s' "$line" | sed -n 's/.*host=\([^ ]*\).*/\1/p' )"
+    # [0-9][0-9]* and not [0-9]*, and this is not style. A capture that can
+    # match the empty string SUCCEEDS on a line that has pid= followed by
+    # nothing, or by letters, and hands back an empty answer that is
+    # indistinguishable from "there was no pid field at all". check_capture.py
+    # exists to find exactly that shape and it was finding this one.
+    pid="$( printf '%s' "$line" | sed -n 's/.*pid=\([0-9][0-9]*\).*/\1/p' )"
+    host="$( printf '%s' "$line" | sed -n 's/.*host=\([^ ][^ ]*\).*/\1/p' )"
 
     if [ -z "$pid" ]; then
         echo "unknown"
         return
     fi
-    if [ -n "$host" ] && [ "$host" != "$( hostname )" ]; then
+    # AN UNREADABLE HOST IS AN UNKNOWN HOST, NOT THIS ONE. The rule at the top
+    # of this file is that a lock is stolen only when the pid is dead AND the
+    # host is ours, because pid numbers do not compare across machines. The
+    # test used to be skipped entirely when host came back empty, which let a
+    # lock line with no readable host fall through to kill -0 against THIS
+    # machine's process table - so somebody else's live lock, whose pid happens
+    # to be dead here, would read as dead and be stolen. That is the evening
+    # the other project lost, arrived at from the other end.
+    if [ -z "$host" ] || [ "$host" != "$( hostname )" ]; then
         echo "unknown"
         return
     fi
