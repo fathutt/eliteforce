@@ -7704,6 +7704,25 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         # frames of other things and a slowed clock is not what they were
         # measured against.
         echo "fixedtime 0"
+
+        # THE SECOND HALF OF BEN-88: ask the zone WHERE A SCRIPT HAS RUN.
+        #
+        # The in-map ask beside INMAP_STEP happens on df3_room, which runs no
+        # script at all, so "ICARUS absent" is the correct answer there and no
+        # verdict may rest on it. Here the interpreter has just run ten seconds
+        # of statements, so absent means something.
+        #
+        # ANCHORED ON ITS OWN MARKER rather than on being first or last. There
+        # are other zone asks in other lanes and their number and order is not
+        # this block's business - the save-leak lane already had to move from
+        # head -4 to tail -4 once when the in-map ask appeared in front of it.
+        # A marker cannot be shifted by somebody adding a fifth ask.
+        #
+        # Costs nothing against the +command ceiling: a cfg is one +command
+        # whatever is in it, which is the whole reason this file exists.
+        echo "echo DF3_ZONE_AFTER_SCRIPT"
+        echo "zone_details"
+        echo "wait 10"
     } > "$RUN/base/df3_script.cfg"
 
     # LAST, like the shield lane and for the same reason: this loads a second
@@ -18108,9 +18127,28 @@ fi
 if [ -f "$RUN/run.log" ]; then
     ZONE_INMAP=$(sed -n 's/.*The zone is using \([0-9][0-9]*\) bytes.*/\1/p' \
         "$RUN/run.log" | head -1)
-    ZONE_ICARUS=$(sed -n 's/^ *ICARUS  *\([0-9][0-9]*\) .*/\1/p' \
+    ZONE_ICARUS=$(sed -n 's/^.*[[:space:]]ICARUS[[:space:]][[:space:]]*\([0-9][0-9]*\)[[:space:]]*([[:space:]]*[0-9][0-9]*\.[0-9][0-9]MB) in .*/\1/p' \
         "$RUN/run.log" | head -1)
 
+    # AND IT WAS NEVER ABSENT. THE READER NEVER MATCHED.
+    #
+    # This line used to be anchored "^ *ICARUS", and run.log puts a date and a
+    # time in front of every line it holds, so it has never matched a real one
+    # - not on df3_room, not anywhere. Every "ICARUS absent" this lane has ever
+    # printed, and every "ICARUS 0" before that, was this pattern failing, not
+    # the engine saying anything.
+    #
+    # It was found by making the check name the tags it could see, which it did
+    # not use to do: the list came back holding ICARUS while the figure beside
+    # it said absent, and the two cannot both be true. The count was right the
+    # whole time because grep -c needs no anchor - which is exactly how the
+    # blind half stayed invisible next to a working half.
+    #
+    # The pattern below assumes no prefix and tolerates any: the leading .* is
+    # greedy and backtracks. Checked on four shapes and against five lines that
+    # must not match, including a tag called MY_ICARUS and the interpreter's
+    # own "ICARUS: set(...)" debug line.
+    #
     # ABSENT IS NOT ZERO, and printing them as the same character cost a
     # published finding - REF-31, written into commit a401770 and wrong.
     #
@@ -18129,7 +18167,14 @@ if [ -f "$RUN/run.log" ]; then
     # The second half of BEN-88 is not here and is not forgotten: this figure
     # is only worth reading on a map that RUNS a script. df3_room does not, so
     # "absent" is the correct answer there and no verdict may rest on it.
-    ZONE_TAG_LINES=$(grep -c 'MB) in .* blocks (' "$RUN/run.log" || true)
+    # COUNTED UP TO THE SECOND ASK, not over the whole log. The block below
+    # adds a second zone_details after the script lane, and counting the file
+    # end to end would have silently doubled this figure - fifteen became
+    # thirty the first time it ran - while the sentence around it still said
+    # "the breakdown". A number whose meaning changes because somebody else
+    # asked the same question twice is not a measurement.
+    ZONE_TAG_LINES=$(sed -n '1,/DF3_ZONE_AFTER_SCRIPT/p' "$RUN/run.log" \
+        | grep -c 'MB) in .* blocks (' || true)
 
     if [ -n "$ZONE_ICARUS" ]; then
         ZONE_ICARUS_TEXT="$ZONE_ICARUS"
@@ -18141,6 +18186,73 @@ if [ -f "$RUN/run.log" ]; then
         echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes total, ICARUS $ZONE_ICARUS_TEXT, $ZONE_TAG_LINES tag line(s)"
     else
         report "nothing answered zone_details, so either the command is gone or the run never reached a map"
+    fi
+fi
+
+# AND THE ASK THAT HAS A VERDICT IN IT, which the one above does not.
+#
+# Everything above is a reading taken on df3_room, a map with no script, where
+# "absent" is the right answer. This is the same reading taken after the script
+# lane has run ten seconds of statements, and there "absent" is a fault: either
+# the interpreter allocated nothing, which contradicts the lane's own screens,
+# or zone_details did not answer, which means the figure the gate would have
+# read is not a figure at all.
+#
+# THIS IS THE POINT OF BEN-88. The old line printed "${ZONE_ICARUS:-0}" and a
+# missing tag came out as the digit 0 - the same digit a measured zero prints.
+# A published finding was built on that and was wrong. Telling them apart is
+# only half of it; the other half is asking somewhere the answer can differ.
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ] && [ -f "$RUN/run.log" ]; then
+    AFTER=$(sed -n '/DF3_ZONE_AFTER_SCRIPT/,$p' "$RUN/run.log")
+    SCRIPT_ICARUS=$(printf '%s\n' "$AFTER" \
+        | sed -n 's/^.*[[:space:]]ICARUS[[:space:]][[:space:]]*\([0-9][0-9]*\)[[:space:]]*([[:space:]]*[0-9][0-9]*\.[0-9][0-9]MB) in .*/\1/p' | head -1)
+    SCRIPT_TAGS=$(printf '%s\n' "$AFTER" | grep -c 'MB) in .* blocks (' || true)
+
+    if [ -z "$AFTER" ]; then
+        report "the script lane never printed DF3_ZONE_AFTER_SCRIPT, so the zone was never asked where a script had run - and the reading above is from a map with no script in it"
+    elif [ -n "$SCRIPT_ICARUS" ]; then
+        echo "df3: zone after the script, $GAME_ID: ICARUS $SCRIPT_ICARUS bytes, $SCRIPT_TAGS tag line(s)"
+    else
+        # NOT A FAULT, AND THE FIRST DRAFT OF THIS MADE IT ONE.
+        #
+        # It failed the lane on absent, the lane went red, and the only thing
+        # red about it was this line: smokescript is otherwise green on the
+        # same tree. That is the wrong shape. BEN-88 asks for a REFUSED
+        # VERDICT, not a failure - absent here is a fact about the engine, and
+        # what must not happen is a gate quietly reading it as a number.
+        #
+        # THE TAG NAMES ARE PRINTED BESIDE IT, and that is not a convenience.
+        #
+        # The first run of this branch said ICARUS was absent after the script,
+        # and I wrote that down as a fact about the engine - the interpreter
+        # does not allocate from the zone. It was not a fact. The list printed
+        # underneath it held ICARUS, and a figure that is absent from a tag
+        # that is present is not a measurement, it is a broken reader. Which
+        # it was: see the note above about the anchor.
+        #
+        # So the names stay, permanently and beside the figure, because they
+        # are what contradicted it. A number with nothing next to it cannot be
+        # caught being wrong.
+        echo "df3: zone after the script, $GAME_ID: ICARUS ABSENT, $SCRIPT_TAGS tag line(s) - NO VERDICT MAY REST ON THIS FIGURE"
+        # NOT ANCHORED AT THE START OF THE LINE, and the first version was.
+        #
+        # Z_Details_f's format is "%20s %9d (%2d.%02dMB) in %6d blocks", and a
+        # pattern built from that string alone matches a line built from that
+        # string alone - which is exactly what I tested it against, and it
+        # passed, and it then printed nothing at all on the rig. run.log puts a
+        # date and a time in front of every line, so "^ *" never matched. The
+        # count beside it was right the whole time because grep -c needs no
+        # anchor, so the lane said "15 tag line(s)" and named none of them.
+        #
+        # A FIXTURE BUILT FROM THE FORMAT STRING IS NOT THE ARTEFACT. The
+        # leading .* is greedy and backtracks to the last identifier before the
+        # size, so any prefix is tolerated and none is assumed. Checked against
+        # four shapes - with and without the timestamp, a short tag and one of
+        # the full twenty characters - and against three lines that must not
+        # match: the zone total, the peak, and the rule of dashes.
+        printf '%s\n' "$AFTER" \
+            | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z_0-9]*\)[[:space:]][[:space:]]*[0-9][0-9]*[[:space:]]*([[:space:]]*[0-9][0-9]*\.[0-9][0-9]MB) in .*/    tag present: \1/p' \
+            | sort -u
     fi
 fi
 
