@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "g_functions.h"
 #include "g_icarus.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 
 extern cvar_t *g_sex;
 

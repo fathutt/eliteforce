@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "anims.h"
 #include "g_icarus.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 
 // The six colour names, from the reader every .npc file goes through, and the
 // setting that names one of them. Declared rather than moved: it is one

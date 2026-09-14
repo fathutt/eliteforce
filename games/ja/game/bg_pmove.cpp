@@ -42,7 +42,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "../cgame/cg_local.h"	// yeah I know this is naughty, but we're shipping soon...
 
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_vehicles.h"
 #include <float.h>
 

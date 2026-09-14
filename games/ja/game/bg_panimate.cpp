@@ -35,7 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "Q3_Interface.h"
 #include "g_local.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_vehicles.h"
 
 extern pmove_t	*pm;

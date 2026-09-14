@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "../cgame/cg_local.h"
 #include "Q3_Interface.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_icarus.h"
 
 #ifdef _DEBUG

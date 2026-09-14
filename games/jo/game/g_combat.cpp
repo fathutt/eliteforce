@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "objectives.h"
 #include "../cgame/cg_local.h"
 #include "g_icarus.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "Q3_Interface.h"
 
 extern	cvar_t	*g_debugDamage;

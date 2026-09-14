@@ -143,7 +143,6 @@ set(JOGameGameFiles
 	"${JODir}/game/teams.h"
 	"${JODir}/game/weapons.h"
 	"${JODir}/game/w_local.h"
-	"${JODir}/game/wp_saber.h"
 	)
 source_group("game" FILES ${JOGameGameFiles})
 set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})

@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_nav.h"
 #include "anims.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 
 extern qboolean G_StandardHumanoid( const char *modelName );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );

@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "b_public.h"
 #include "anims.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_vehicles.h"
 #include "../cgame/cg_local.h"
 #if !defined(RUFL_HSTRING_INC)

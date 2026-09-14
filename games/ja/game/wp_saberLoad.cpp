@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "qcommon/q_shared.h"
 #include "qcommon/df3_ext_data.h"
 #include "g_local.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "../cgame/cg_local.h"
 
 extern qboolean G_ParseLiteral( const char **data, const char *string );

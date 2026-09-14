@@ -104,6 +104,11 @@ enum
 #define FORCE_LIGHTSIDE			1
 #define FORCE_DARKSIDE			2
 
+// Outcast's one cap, and it has no equivalent in Academy: Academy asks
+// FP_MaxForceHeal, which picks between the three below by difficulty. Academy
+// does name MAX_FORCE_HEAL in wp_saber.cpp, but only INSIDE a commented-out
+// block, so nothing there reads this and nothing there is changed by it.
+#define	MAX_FORCE_HEAL	25
 #define	MAX_FORCE_HEAL_HARD		25
 #define	MAX_FORCE_HEAL_MEDIUM	50
 #define	MAX_FORCE_HEAL_EASY		75

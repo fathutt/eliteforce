@@ -410,6 +410,7 @@ set(GameSharedGameHeaders
 	"${GameSharedDir}/game/g_items.h"
 	"${GameSharedDir}/game/g_roff.h"
 	"${GameSharedDir}/game/say.h"
+	"${GameSharedDir}/game/wp_saber.h"
 	)
 
 # The same destination, for the script interpreter. The header comes first and

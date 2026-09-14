@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "g_nav.h"
 #include "g_navigator.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_functions.h"
 
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );

@@ -38,7 +38,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../game/objectives.h"
 #include "game/g_roff.h"
 #include "../cgame/cg_local.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_vehicles.h"
 #include "g_navigator.h"
 #include "qcommon/df3_saved_game_helper.h"

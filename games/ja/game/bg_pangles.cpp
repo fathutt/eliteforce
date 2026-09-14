@@ -31,7 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_shared.h"
 #include "game/bg_local.h"
 #include "anims.h"
-#include "wp_saber.h"
+#include "game/wp_saber.h"
 #include "g_vehicles.h"
 #include "ghoul2/ghoul2_gore.h"
 
