@@ -20,6 +20,28 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// A header of nothing but declarations, so the merge costs nothing at run time
+// and the reasoning is the same as teams.h: a declaration with no reference
+// reaches no linker. Academy's copy is the base, and most of the diff between
+// the two was the order the lines were written in.
+//
+// WHAT OUTCAST GAINS, and none of it is code: WP_Concussion, WP_FireNoghriStick,
+// WP_FireTuskenRifle and WP_FireTurboLaserMissile are Academy's weapons, and
+// G_HasKnockdownAnims lives in Academy's bg_panimate.cpp. Outcast now names five
+// functions it does not define, which is legal and emits nothing; the link guard
+// (-Wl,--no-undefined) fires on a symbol that is REFERENCED, and nothing in
+// Outcast references these.
+//
+// WHAT BOTH LOSE: WP_prox_mine_think and laserTrapThink were declared in
+// Outcast's copy and defined in NEITHER game - dead declarations Academy had
+// already dropped.
+//
+// AND ONE OUTCAST GAINS FOR REAL: charge_stick. It is defined in
+// games/shared/game/wp_det_pack.cpp, and Outcast's g_functions.cpp names it in a
+// TOUCHCASE, so Outcast was reaching it without a declaration in this header.
 extern vec3_t	forwardVec, vrightVec, up;
 extern vec3_t	muzzle;
 

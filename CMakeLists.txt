@@ -426,6 +426,7 @@ set(GameSharedGameHeaders
 	"${GameSharedDir}/game/g_roff.h"
 	"${GameSharedDir}/game/say.h"
 	"${GameSharedDir}/game/teams.h"
+	"${GameSharedDir}/game/w_local.h"
 	"${GameSharedDir}/game/wp_saber.h"
 	)
 

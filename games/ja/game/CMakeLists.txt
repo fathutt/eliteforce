@@ -155,7 +155,6 @@ set(JAGameGameFiles
 	"${JADir}/game/hitlocs.h"
 	"${JADir}/game/objectives.h"
 	"${JADir}/game/weapons.h"
-	"${JADir}/game/w_local.h"
 	"${JADir}/game/g_vehicles.h"
 	)
 source_group("game" FILES ${JAGameGameFiles})

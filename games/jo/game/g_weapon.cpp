@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "anims.h"
 #include "b_local.h"
-#include "w_local.h"
+#include "game/w_local.h"
 
 vec3_t	forwardVec, vrightVec, up;
 vec3_t	muzzle;
