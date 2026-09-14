@@ -187,14 +187,35 @@ void G_PlayEffect( int fxID, vec3_t origin, vec3_t axis[3] )
 }
 
 // Effect playing utilities	- bolt an effect to a ghoul2 models bolton point
+//
+// The last three arguments are Academy's and were added here on 14 September so
+// that the gamecode both games compile can call one function. What each does:
+//
+//   origin      where the temporary entity is placed. Outcast passed the world
+//               origin and let the bolt decide everything; Academy passes the
+//               point the effect was asked for, which is what a caller that
+//               knows the impact point wants.
+//
+//   isRelative  travels as s.weapon and comes out in cg_event.cpp, where it
+//               turns into the FX_RELATIVE the scheduler already understands -
+//               ARC-33 built that half. An effect spawned this way FOLLOWS its
+//               bolt instead of being placed once.
+//
+//   iLoopTime   travels as s.loopSound, and NOTHING IN OUTCAST'S CGAME READS IT
+//               YET. Academy's scheduler can keep an effect alive for a
+//               duration; Outcast's cannot, and teaching it to is the rest of
+//               ARC-33, not this. The value is carried rather than dropped so
+//               that the day the reader exists, the writer is already right.
 //-----------------------------
-void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum)
+void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime, qboolean isRelative )
 {
 	gentity_t	*tent;
-	vec3_t	origin = {0,0,0};
 
 	tent = G_TempEntity( origin, EV_PLAY_EFFECT );
 	tent->s.eventParm = fxID;
+
+	tent->s.loopSound = iLoopTime;
+	tent->s.weapon = isRelative;
 
 	tent->svFlags |=SVF_BROADCAST;
 	gi.G2API_AttachEnt(&tent->s.boltInfo, &g_entities[entNum].ghoul2[modelIndex], boltIndex, entNum, modelIndex);
@@ -223,7 +244,7 @@ void G_PlayEffect( const char *name, vec3_t origin, vec3_t axis[3] )
 //-----------------------------
 void G_PlayEffect( const char *name,  const int modelIndex, const int boltIndex, const int entNum )
 {
-	G_PlayEffect( G_EffectIndex( name ), modelIndex, boltIndex, entNum );
+	G_PlayEffect( G_EffectIndex( name ), modelIndex, boltIndex, entNum, vec3_origin );
 }
 
 //===Bypass network for sounds on specific channels====================

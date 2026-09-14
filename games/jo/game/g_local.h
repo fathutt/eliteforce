@@ -429,7 +429,7 @@ void G_PlayEffect( const char *name, vec3_t origin, vec3_t axis[3] );
 void G_PlayEffect( const char *name, const int modelIndex, const int boltIndex, const int entNum);
 void G_PlayEffect( int fxID, vec3_t origin, vec3_t fwd );
 void G_PlayEffect( int fxID, vec3_t origin, vec3_t axis[3] );
-void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum);
+void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime = 0, qboolean isRelative = qfalse );//iLoopTime 0 = not looping, 1 for infinite, else duration
 void G_PlayEffect( int fxID, int entNum, vec3_t fwd );
 
 void	G_KillBox (gentity_t *ent);

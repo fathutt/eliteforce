@@ -776,7 +776,12 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 // Ghoul2 Insert Start
 		if (es->boltInfo != 0)
 		{
-			theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1 );
+			// s.weapon carries isRelative from G_PlayEffect - see g_utils.cpp.
+			// An effect spawned relative follows its bolt for its whole life
+			// rather than being placed once when it spawns (ARC-33).
+			const bool isRelative = !!es->weapon;
+
+			theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, isRelative );
 		}
 		else
 		{
