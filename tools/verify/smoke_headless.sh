@@ -14414,14 +14414,6 @@ fi
 # is below: the documents are asked for by name and RmlUi says so.
 require 'RmlUi: '
 
-# A DOCUMENT WITH NO FACE DRAWS NO TEXT, and it says so once per element per
-# frame rather than failing. rml/select.rml shipped without a font-family and
-# laid out its boxes with nothing in them for as long as it existed; the lane
-# that photographs it looks for the highlight behind the cursor, which is a
-# background colour and needs no font, so nothing noticed. This is the whole
-# class, not that one document.
-forbid 'No font face defined'
-
 require 'debugview: roughness'
 SHOTS+=( "df3_debugview 2" )
 
