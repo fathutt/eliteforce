@@ -125,7 +125,6 @@ set(JAGameGameFiles
 	"${JADir}/game/NPC_move.cpp"
 	"${JADir}/game/NPC_reactions.cpp"
 	"${JADir}/game/NPC_senses.cpp"
-	"${JADir}/game/NPC_sounds.cpp"
 	"${JADir}/game/NPC_spawn.cpp"
 	"${JADir}/game/NPC_stats.cpp"
 	"${JADir}/game/NPC_utils.cpp"

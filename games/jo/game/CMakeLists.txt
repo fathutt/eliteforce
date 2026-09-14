@@ -70,7 +70,6 @@ set(JOGameGameFiles
 	"${JODir}/game/NPC_move.cpp"
 	"${JODir}/game/NPC_reactions.cpp"
 	"${JODir}/game/NPC_senses.cpp"
-	"${JODir}/game/NPC_sounds.cpp"
 	"${JODir}/game/NPC_spawn.cpp"
 	"${JODir}/game/NPC_stats.cpp"
 	"${JODir}/game/NPC_utils.cpp"

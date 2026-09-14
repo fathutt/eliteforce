@@ -22,8 +22,38 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //NPC_sounds.cpp
 
-#include "b_local.h"
-#include "Q3_Interface.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ACADEMY'S TEXT. Two things separated the versions: Outcast's g_headers.h
+// include, and one block Academy added to NPC_Sound - a cloaked Saboteur does
+// not make combat noises, because shouting is how you tell the player where you
+// are. Pain and death sounds still play.
+//
+// IT COMPILES IN OUTCAST because every identifier the block needs already
+// exists there: CLASS_SABOTEUR in game/teams.h, PW_CLOAKED and PW_UNCLOAKING in
+// game/bg_public.h, and the EV_ANGER1..EV_SUSPICIOUS5 event range in
+// game/g_utils.cpp. None of it is Academy-only.
+//
+// IT DOES NOT FIRE IN OUTCAST, and the reason is narrower than usual so it is
+// worth stating exactly. CLASS_SABOTEUR appears in games/jo in ONE place - the
+// enumerator in teams.h, with its matching "saboteur" string in ClassNames - and
+// no Outcast code path ever assigns it to an NPC. Outcast does have cloaking,
+// but it belongs to the jedi behaviour in AI_Jedi.cpp and those NPCs are not
+// this class.
+//
+// So this is not the usual "the branch is dead, merging is free". A designer
+// could name that class in a script, because the name is in the table. If one
+// ever does, the merged file makes that NPC stop announcing itself while
+// invisible - which is the behaviour anyone would want and the reason Raven
+// wrote the block. Merging it is a small improvement to a path Outcast does not
+// currently walk, not a change to one it does.
+//
+// The includes are written with their directory, which is what lets one file
+// serve two trees: ${JADir} and ${JODir} each come first on their own build's
+// include path, so "game/b_local.h" resolves into whichever game is compiling.
+#include "game/b_local.h"
+#include "game/Q3_Interface.h"
 
 /*
 void NPC_AngerSound (void)
