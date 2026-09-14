@@ -43,6 +43,11 @@ function(df3_add_textures TARGET_NAME)
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS ${COPIED})
 
+    # A file renamed or deleted in the tree used to stay here for ever.
+    # See cmake/Prune.cmake - both halves, the watch and the prune.
+    df3_watch_assets("${TEX_SRC}")
+    df3_prune_stale(${TARGET_NAME} "${TEX_DST}" "${COPIED}")
+
     list(LENGTH TEX_FILES TEX_COUNT)
     message(STATUS "Textures: ${TEX_COUNT} file(s) from assets/textures")
 endfunction()

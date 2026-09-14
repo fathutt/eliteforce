@@ -47,6 +47,11 @@ function(df3_add_rml TARGET_NAME)
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS ${COPIED})
 
+    # A file renamed or deleted in the tree used to stay here for ever.
+    # See cmake/Prune.cmake - both halves, the watch and the prune.
+    df3_watch_assets("${RML_SRC}")
+    df3_prune_stale(${TARGET_NAME} "${RML_DST}" "${COPIED}")
+
     list(LENGTH RML_FILES RML_COUNT)
     message(STATUS "RmlUi: ${RML_COUNT} document(s) from assets/rml")
 endfunction()

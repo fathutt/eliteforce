@@ -41,6 +41,11 @@ function(df3_add_fonts TARGET_NAME)
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS ${COPIED})
 
+    # A file renamed or deleted in the tree used to stay here for ever.
+    # See cmake/Prune.cmake - both halves, the watch and the prune.
+    df3_watch_assets("${FONT_SRC}")
+    df3_prune_stale(${TARGET_NAME} "${FONT_DST}" "${COPIED}")
+
     list(LENGTH FONT_FILES FONT_COUNT)
     message(STATUS "Fonts: ${FONT_COUNT} file(s) from assets/fonts")
 endfunction()

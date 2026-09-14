@@ -749,6 +749,11 @@ else()
         "the shaderc package (or the Vulkan SDK) to build base/shaders.pak.")
 endif()
 
+# Deleting what the build no longer produces, and noticing that it no longer
+# produces it. Included before the six data targets because each of them calls
+# into it. See cmake/Prune.cmake.
+include(Prune)
+
 # The generated font atlases, copied into base/fonts. See cmake/Fonts.cmake for
 # why they are checked in rather than built here.
 include(Fonts)

@@ -41,4 +41,9 @@ function(df3_add_materials TARGET_NAME)
     endforeach()
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS ${COPIED})
+
+    # A file renamed or deleted in the tree used to stay here for ever.
+    # See cmake/Prune.cmake - both halves, the watch and the prune.
+    df3_watch_assets("${MAT_SRC}")
+    df3_prune_stale(${TARGET_NAME} "${MAT_DST}" "${COPIED}")
 endfunction()

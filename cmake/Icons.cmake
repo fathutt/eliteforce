@@ -46,6 +46,11 @@ function(df3_add_icons TARGET_NAME)
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS ${COPIED})
 
+    # A file renamed or deleted in the tree used to stay here for ever.
+    # See cmake/Prune.cmake - both halves, the watch and the prune.
+    df3_watch_assets("${ICON_SRC}")
+    df3_prune_stale(${TARGET_NAME} "${ICON_DST}" "${COPIED}")
+
     list(LENGTH ICON_FILES ICON_COUNT)
     message(STATUS "Icons: ${ICON_COUNT} sheet(s) from assets/icons")
 endfunction()

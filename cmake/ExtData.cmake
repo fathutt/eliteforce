@@ -42,6 +42,11 @@ function(df3_add_ext_data TARGET_NAME)
 
     add_custom_target(${TARGET_NAME} ALL DEPENDS ${COPIED})
 
+    # A file renamed or deleted in the tree used to stay here for ever.
+    # See cmake/Prune.cmake - both halves, the watch and the prune.
+    df3_watch_assets("${EXT_SRC}")
+    df3_prune_stale(${TARGET_NAME} "${EXT_DST}" "${COPIED}")
+
     list(LENGTH EXT_FILES EXT_COUNT)
     message(STATUS "ext_data: ${EXT_COUNT} file(s) from assets/ext_data")
 endfunction()
