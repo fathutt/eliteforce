@@ -1,9 +1,12 @@
 # What the saved-game format hashed to when this version was set.
 # Written by tools/ci/check_saveformat.py --update, which refuses
-# to record a changed digest under an unchanged version.
+# to record a changed digest under an unchanged version - unless
+# the recipe that computes the digest changed and --algorithm-change
+# says so. See ALGORITHM in that file.
 #
 version 1
-digest 4701eb312145d63b0cccf867c8dfc1b585ed25b0e866a7de4c3eea8cf575c05a
+digest dcb9bcd321ac10a66dda8959f3d0907537419ae67de08c36cc36e09385847c05
+algorithm set-v1
 #
 # Per file, so that a failure can say WHAT moved.
 file code/ghoul2/ghoul2_shared.h 4151de35fe682b3ec0ddd5b2dc3bc744e4aad6109a3a0d022c0ea3c4dd4cdcfc

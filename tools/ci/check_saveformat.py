@@ -41,6 +41,30 @@ And --update refuses to record a changed digest under an UNCHANGED version.
 That is the whole of the teeth: without it this file would be a place to store
 whatever the tree happens to say today.
 
+ALGORITHM: WHY THE DIGEST IS OVER A SET AND NOT OVER PATHS. Until 14 September
+the digest was a hash of "path hash" lines, one per file. That made a file that
+MOVED look exactly like a file whose format had changed, and ARC-03 moves files
+for a living: games/shared exists so that two byte-identical copies become one.
+The first move of a file this check watches - games/{ja,jo}/game/ai.h into
+games/shared/game - demanded a bump of DF3_SAVE_FORMAT_VERSION for a rename,
+which would have told every player their saves were stale over nothing.
+
+So the digest is now over the sorted UNIQUE SET of the per-file hashes. What a
+save contains is decided by bytes, not by which directory they sit in:
+
+  - a file moving from games/ja to games/shared: the same hash, a set of the
+    same size. The digest does not move, and it should not.
+  - two byte-identical copies merged into one: both were the same hash, and a
+    set already held it once. The digest does not move, and it should not.
+  - any sg_export, sg_import or chunk line changing anywhere: a hash that was
+    in the set is not in it any more. The digest moves. That is the whole job.
+  - one of two DIFFERENT copies being brought into line with the other: the set
+    loses an entry. The digest moves - correctly, because that game's format
+    really did change.
+
+The per-file lines stay as they were, so a failure can still name what moved.
+They are diagnostics; the digest is the judgement.
+
 WHAT IT DOES NOT COVER, said here rather than assumed: the CONTENT of a chunk
 written by hand outside an sg_export (SG_WriteScreenshot, the cvar and
 configstring writers) and the RLE coding itself. Those change the file too. If
@@ -56,6 +80,11 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
+
+# Which recipe computed the digest in the baseline. It is written into the file
+# so that changing the recipe is a visible, deliberate act rather than a silent
+# one - see --algorithm-change in main().
+ALGORITHM = "set-v1"
 
 VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(
@@ -173,9 +202,12 @@ def collect():
                     per_file[rel.replace(os.sep, "/")] = hashlib.sha256(
                         "\n".join(parts).encode("utf-8")).hexdigest()
 
+    # Over the sorted UNIQUE SET of the per-file hashes, not over "path hash"
+    # pairs. See ALGORITHM at the top of this file: a file that moves does not
+    # change what a save contains, and two byte-identical copies becoming one
+    # is the whole of what games/shared does.
     whole = hashlib.sha256(
-        "\n".join("%s %s" % (k, per_file[k])
-                  for k in sorted(per_file)).encode("utf-8")).hexdigest()
+        "\n".join(sorted(set(per_file.values()))).encode("utf-8")).hexdigest()
 
     return whole, per_file
 
@@ -200,6 +232,7 @@ def read_baseline():
 
     version = None
     digest = None
+    algorithm = "paths-v1"          # what a baseline written before ALGORITHM said
     per_file = {}
 
     with open(BASELINE, encoding="utf-8") as f:
@@ -215,20 +248,25 @@ def read_baseline():
                 version = int(parts[1])
             elif parts[0] == "digest":
                 digest = parts[1]
+            elif parts[0] == "algorithm":
+                algorithm = parts[1]
             elif parts[0] == "file" and len(parts) == 3:
                 per_file[parts[1]] = parts[2]
 
-    return version, digest, per_file
+    return version, digest, algorithm, per_file
 
 
 def write_baseline(version, digest, per_file):
     with open(BASELINE, "w", encoding="utf-8") as f:
         f.write("# What the saved-game format hashed to when this version was set.\n")
         f.write("# Written by tools/ci/check_saveformat.py --update, which refuses\n")
-        f.write("# to record a changed digest under an unchanged version.\n")
+        f.write("# to record a changed digest under an unchanged version - unless\n")
+        f.write("# the recipe that computes the digest changed and --algorithm-change\n")
+        f.write("# says so. See ALGORITHM in that file.\n")
         f.write("#\n")
         f.write("version %d\n" % version)
         f.write("digest %s\n" % digest)
+        f.write("algorithm %s\n" % ALGORITHM)
         f.write("#\n")
         f.write("# Per file, so that a failure can say WHAT moved.\n")
 
@@ -238,10 +276,11 @@ def write_baseline(version, digest, per_file):
 
 def main(argv):
     update = "--update" in argv
+    algorithm_change = "--algorithm-change" in argv
 
     version = read_version()
     digest, per_file = collect()
-    old_version, old_digest, old_per_file = read_baseline()
+    old_version, old_digest, old_algorithm, old_per_file = read_baseline()
 
     if old_digest is None:
         if not update:
@@ -250,6 +289,28 @@ def main(argv):
 
         write_baseline(version, digest, per_file)
         print("check_saveformat: baseline written, format version %d" % version)
+        return 0
+
+    # The ONE case where a changed digest may be recorded under an unchanged
+    # version: the recipe that computes it changed, and the caller said so. The
+    # digest is then a different number about the same thing, and refusing it
+    # would mean the recipe could never be improved. It is narrow on purpose -
+    # it needs its own flag, and it stops applying the moment the baseline says
+    # the current algorithm.
+    if old_algorithm != ALGORITHM:
+        if not (update and algorithm_change):
+            print("check_saveformat: the baseline was written by algorithm %s "
+                  "and this is %s" % (old_algorithm, ALGORITHM))
+            print("  The digest is not comparable across recipes. Re-record it "
+                  "with: %s --update --algorithm-change"
+                  % os.path.relpath(__file__, ROOT))
+            print("  Do this ONLY together with the change of recipe itself, "
+                  "and never to get past a format that really moved.")
+            return 1
+
+        write_baseline(version, digest, per_file)
+        print("check_saveformat: re-recorded under algorithm %s, format "
+              "version %d unchanged" % (ALGORITHM, version))
         return 0
 
     if digest == old_digest:
