@@ -7114,7 +7114,9 @@ if [ "${DF3_SMOKE_SELECT:-0}" = "1" ]; then
     {
         echo "fixedtime 25"
         echo "give all"
-        echo "wait 8"
+        echo "wait 20"
+        echo "weapnext"
+        echo "wait 4"
         echo "weapnext"
         echo "wait 4"
         echo "screenshot_tga df3_select"
@@ -18381,6 +18383,16 @@ fi
 # history with a box at the wrong scale, which is why they are two checks.
 if [ "${DF3_SMOKE_SELECT:-0}" = "1" ]; then
     SELSHOT="$RUN/home/$HOME_DATA_NAME/screenshots/df3_select.tga"
+
+    # WHICH HALF FAILED, and this is here because the first version could not
+    # say. A missing highlight has two causes with nothing in common: the cgame
+    # never reported a cursor, so the slot is zero and there is nothing to draw;
+    # or it reported one and the document did not draw it. The engine prints
+    # DF3SEL when the slot changes, so the absence of that line answers the
+    # question before anybody opens a screenshot.
+    if ! grep -q 'DF3SEL kind=[123]' "$RUN/run.log"; then
+        report "the client never saw a selection cursor at all - stats[STAT_HUD_SELECT] stayed empty, so the cgame did not report one and the overlay had nothing to draw. This is upstream of the document."
+    fi
 
     if [ ! -f "$SELSHOT" ]; then
         report "no frame to look for the selection overlay in - the run never reached the map or the screenshot did not happen"

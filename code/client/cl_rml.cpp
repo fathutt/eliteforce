@@ -5671,6 +5671,25 @@ static void CL_RmlSelect( void )
 		return;
 	}
 
+	// A TRACE, AND IT EXISTS BECAUSE THE LANE COULD NOT TELL TWO FAILURES APART.
+	//
+	// "The highlight is not in the frame" has two quite different causes: the
+	// cgame never reported a cursor, so the slot is zero and there is nothing
+	// to draw; or the cursor arrived and the document did not draw it. The lane
+	// said the same sentence for both, which sent me looking at the renderer
+	// when the answer was upstream of it.
+	//
+	// Printed on CHANGE rather than every frame, and printed under the same
+	// cvar as the head-up display's trace, which is already set by the bench.
+	{
+		static int last = -1;
+
+		if ( cl_hudTrace && cl_hudTrace->integer && packed != last ) {
+			last = packed;
+			Com_Printf( "DF3SEL kind=%d item=%d\n", kind, item );
+		}
+	}
+
 	switch ( kind ) {
 	case HUDSEL_WEAPON:		kindName = "weapon";	break;
 	case HUDSEL_FORCE:		kindName = "force";		break;
