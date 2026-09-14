@@ -45,7 +45,7 @@ extern qboolean G_EntIsDoor( int entityNum );
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
 extern void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime );
 extern	qboolean	Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
-extern void WP_SaberInitBladeData( gentity_t *ent );
+extern int WP_SaberInitBladeData( gentity_t *ent );
 extern qboolean WP_SaberLose( gentity_t *self, vec3_t throwDir );
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 extern int Jedi_ReCalcParryTime( gentity_t *self, evasionType_t evasionType );

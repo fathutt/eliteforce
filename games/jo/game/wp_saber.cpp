@@ -112,7 +112,7 @@ qboolean WP_SaberLose( gentity_t *self, vec3_t throwDir );
 void WP_SaberReturn( gentity_t *self, gentity_t *saber );
 void WP_SaberBlock( gentity_t *saber, vec3_t hitloc, qboolean missleBlock );
 void WP_SaberBlockNonRandom( gentity_t *self, vec3_t hitloc, qboolean missileBlock );
-void ForceThrow( gentity_t *self, qboolean pull );
+void ForceThrow( gentity_t *self, qboolean pull, qboolean fake = qfalse );
 qboolean WP_ForcePowerAvailable( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
 void WP_ForcePowerDrain( gentity_t *self, forcePowers_t forcePower, int overrideAmt );
 
@@ -403,11 +403,24 @@ int WP_SetSaberModel( gclient_t *client, class_t npcClass )
 	}
 }
 
-void WP_SaberInitBladeData( gentity_t *ent )
+// int, not void, since 14 September. The shared wp_saber.h declares Academy's
+// signature and Outcast's definition disagreed with it - a return type is not
+// part of a function's identity, so the two were an "ambiguating declaration"
+// rather than an overload, and six files in this tree declared the old one.
+//
+// Academy's contract: nought when there is no client, two for dual sabers, one
+// otherwise. Outcast has no dual sabers, so it answers nought or one. Nothing in
+// Outcast reads the result - Academy's g_active.cpp is the only caller that does
+// - so this moves nothing; it makes the shared header true.
+int WP_SaberInitBladeData( gentity_t *ent )
 {
 	gentity_t *saberent;
 
-	if ( ent->client )
+	if ( !ent->client )
+	{
+		return 0;
+	}
+
 	{
 		VectorClear( ent->client->renderInfo.muzzlePoint );
 		VectorClear( ent->client->renderInfo.muzzlePointOld );
@@ -530,6 +543,8 @@ Ghoul2 Insert End
 		ent->client->ps.saberEntityDist = 0;
 		ent->client->ps.saberEntityState = SES_LEAVING;
 	}
+
+	return 1;
 }
 
 void WP_SaberUpdateOldBladeData( gentity_t *ent )
@@ -5575,7 +5590,13 @@ void WP_ForceKnockdown( gentity_t *self, gentity_t *pusher, qboolean pull, qbool
 	self->forcePushTime = level.time + 600; // let the push effect last for 600 ms
 }
 
-void ForceThrow( gentity_t *self, qboolean pull )
+// The third parameter is Academy's and is UNUSED here, on purpose. Academy
+// spends it on a scripted "fake" push or pull - Q3_Interface.cpp raises one from
+// a script command Outcast does not have - and every caller in this tree passes
+// two arguments, so it arrives as qfalse and changes nothing. It is in the
+// signature because the shared wp_saber.h declares it, and a declaration that
+// does not match its definition is not a declaration.
+void ForceThrow( gentity_t *self, qboolean pull, qboolean /*fake*/ )
 {//FIXME: pass in a target ent so we (an NPC) can push/pull just one targeted ent.
 	//shove things in front of you away
 	float		dist;

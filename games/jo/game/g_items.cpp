@@ -247,7 +247,7 @@ int Pickup_Battery( gentity_t *ent, gentity_t *other )
 //======================================================================
 
 
-extern void WP_SaberInitBladeData( gentity_t *ent );
+extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void CG_ChangeWeapon( int num );
 int Pickup_Weapon (gentity_t *ent, gentity_t *other)
 {

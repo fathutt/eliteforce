@@ -52,7 +52,7 @@ extern void Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT(
 extern void PM_SetTorsoAnimTimer( gentity_t *ent, int *torsoAnimTimer, int time );
 extern void PM_SetLegsAnimTimer( gentity_t *ent, int *legsAnimTimer, int time );
 
-extern void WP_SaberInitBladeData( gentity_t *ent );
+extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void ST_ClearTimers( gentity_t *ent );
 extern void Jedi_ClearTimers( gentity_t *ent );
 extern void NPC_ShadowTrooper_Precache( void );

@@ -3315,7 +3315,7 @@ Q3_SetWeapon
 */
 extern gentity_t *TossClientItems( gentity_t *self );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
-extern void WP_SaberInitBladeData( gentity_t *ent );
+extern int WP_SaberInitBladeData( gentity_t *ent );
 static void Q3_SetWeapon (int entID, const char *wp_name)
 {
 	gentity_t	*self  = &g_entities[entID];

@@ -36,7 +36,7 @@ extern saber_colors_t TranslateSaberColor( const char *name );
 extern cvar_t *g_saber_color;
 
 extern void Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
-extern void WP_SaberInitBladeData( gentity_t *ent );
+extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
 extern qboolean	CheatsOk( gentity_t *ent );
 extern vmCvar_t	cg_thirdPersonAlpha;
