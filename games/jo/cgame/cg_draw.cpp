@@ -1934,9 +1934,29 @@ static void CG_ReportSelectCursor( void )
 		return;
 	}
 
-	sentKind = kind;
-	sentItem = item;
-	sentTime = when;
+	// THE FIRST VALUE SEEN IS NOT AN EVENT, and leaving that out put the
+	// overlay on screen at the start of every map.
+	//
+	// cg.weaponSelectTime is set when the player is given a weapon, which
+	// happens as he spawns, so the first frame of a map already carries a
+	// fresh timestamp and a valid cursor. Reporting it raised the overlay over
+	// the head-up display for its whole lifetime on a map nobody had touched -
+	// which is what smoke, smokeselect and smokermlmenu were reporting as a
+	// missing display.
+	//
+	// What this reports is the cursor MOVING. The first observation seeds the
+	// state and says nothing; the player has not scrolled anywhere yet.
+	{
+		const qboolean first = ( sentTime < 0 ) ? qtrue : qfalse;
+
+		sentKind = kind;
+		sentItem = item;
+		sentTime = when;
+
+		if ( first ) {
+			return;
+		}
+	}
 
 	// Clamped to what the slot holds. A cursor outside a byte is a defect
 	// somewhere else, and sending it would make the overlay show the wrong

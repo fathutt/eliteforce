@@ -37,6 +37,15 @@
 
 			background-color: transparent;
 			color: #e8e8e8;
+
+			/* WITHOUT THIS THE DOCUMENT DRAWS NO TEXT AT ALL. RmlUi has no
+			 * default face: every run printed "No font face defined. Missing
+			 * 'font-family' property" once per element per frame and laid out
+			 * the boxes with nothing in them. The lane did not catch it
+			 * because it looks for the highlight behind the cursor, which is
+			 * a background colour and needs no font. hud.rml names the same
+			 * face. */
+			font-family: franklin-medium;
 			font-size: 18dp;
 		}
 
