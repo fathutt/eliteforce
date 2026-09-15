@@ -49,10 +49,10 @@ void TurretPain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec
 	{
 		// DEMP2 makes the turret stop shooting for a bit..and does extra feedback
 		self->attackDebounceTime = level.time + 800 + Q_flrand(0.0f, 1.0f) * 500;
-		G_PlayEffect( "spark_exp_nosnd", point, dir );
+		G_PlayEffect( DF3_FX_SPARK_EXP_NOSND, point, dir );
 	}
 
-	G_PlayEffect( "spark_exp_nosnd", point, dir );
+	G_PlayEffect( DF3_FX_SPARK_EXP_NOSND, point, dir );
 }
 
 //------------------------------------------------------------------------------------------------------------

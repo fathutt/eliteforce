@@ -566,7 +566,7 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 
 			if ( self->model && Q_stricmp( "models/map_objects/ships/tie_fighter.md3", self->model ) == 0 )
 			{//TEMP HACK for Tie Fighters- they're HUGE
-				G_PlayEffect( "fighter_explosion2", self->currentOrigin );
+				G_PlayEffect( DF3_FX_FIGHTER_EXPLOSION, self->currentOrigin );
 				G_Sound( self, G_SoundIndex( "sound/weapons/tie_fighter/TIEexplode.wav" ) );
 			}
 			else

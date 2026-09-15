@@ -2055,7 +2055,7 @@ void func_train_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker,
 	}
 
 	//HACKHACKHACKHACK
-	G_PlayEffect( "fighter_explosion2", self->currentOrigin );
+	G_PlayEffect( DF3_FX_FIGHTER_EXPLOSION, self->currentOrigin );
 	G_FreeEntity( self );
 	//HACKHACKHACKHACK
 }

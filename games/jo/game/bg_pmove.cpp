@@ -5468,7 +5468,7 @@ static void PM_WaterEvents( void ) {		// FIXME?
 
 		if ( tr.fraction < 1.0f )
 		{
-			G_PlayEffect( "water_impact", tr.endpos, axis );
+			G_PlayEffect( DF3_FX_WATER_IMPACT, tr.endpos, axis );
 		}
 	}
 

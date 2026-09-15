@@ -913,7 +913,7 @@ static void CG_RegisterSounds( void ) {
 	cgi_S_RegisterSound( "sound/player/use_sentry" );
 	cgi_R_RegisterModel( "models/items/psgun.glm" );
 	theFxScheduler.RegisterEffect( "turret/explode" );
-	theFxScheduler.RegisterEffect( "sparks/spark_exp_nosnd" );
+	theFxScheduler.RegisterEffect( DF3_FX_SPARK_EXP_NOSND );
 
 	for (i=0 ; i<4 ; i++) {
 		Com_sprintf (name, sizeof(name), "sound/player/footsteps/stone_step%i.wav", i+1);
@@ -1317,7 +1317,7 @@ static void CG_RegisterEffects( void )
 	//splashes
 	if ( (gi.totalMapContents()&CONTENTS_WATER) )
 	{
-		theFxScheduler.RegisterEffect( "env/water_impact" );
+		theFxScheduler.RegisterEffect( DF3_FX_WATER_IMPACT );
 		theFxScheduler.RegisterEffect( "misc/waterbreath" );
 	}
 	if ( (gi.totalMapContents()&CONTENTS_LAVA) )

@@ -702,7 +702,7 @@ static void CG_DoGlassQuad( vec3_t p[4], vec2_t uv[4], bool stick, int time, vec
 	if ( Q_flrand(0.0f, 1.0f) > 0.95f && pol )
 	{
 		pol->AddFlags( FX_IMPACT_RUNS_FX | FX_KILL_ON_IMPACT );
-		pol->SetImpactFxID( theFxScheduler.RegisterEffect( "misc/glass_impact" ));
+		pol->SetImpactFxID( theFxScheduler.RegisterEffect( DF3_FX_GLASS_IMPACT ));
 	}
 }
 

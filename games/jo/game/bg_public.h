@@ -41,6 +41,33 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // ARC-47's, widened from the datapad to the whole project (ARC-65).
 #define DF3_SP_PREFIX		"INGAME_"
 
+// TEN EFFECTS RAVEN RE-FOLDERED BETWEEN THE TWO GAMES. The same effect, the
+// same basename, a different path: Outcast names it flat, Academy under a
+// folder. This is DATA - which .efx file the shipped package holds - so it
+// belongs in a per-game header and not in an #ifdef, exactly as DF3_SP_PREFIX
+// above (ARC-47, widened in ARC-65). A file that writes DF3_FX_GLASS_IMPACT
+// instead of the literal can be shared between the games at no run-time cost.
+//
+// TEN IS A MEASURED NUMBER, NOT A SAMPLE. Every literal passed to
+// RegisterEffect or PlayEffect in both trees was collected (comments stripped),
+// and a rename is a pair that is one-sided in BOTH directions and whose
+// basename has exactly one candidate on each side. Matching on the basename
+// alone gives 305 "renames" and they are nonsense: "shot" is the basename of
+// eleven different weapons' effects in each tree, so the basename relation is
+// many-to-many and its product is not a matching. The remaining one-sided
+// names - ten in Outcast, fifty-three in Academy - have no counterpart at all
+// and are genuinely one game's own effects.
+#define DF3_FX_BLUE_WELD_SPARKS   "blueWeldSparks"
+#define DF3_FX_DROID_EXPLOSION    "droidexplosion1"
+#define DF3_FX_FIGHTER_EXPLOSION  "fighter_explosion2"
+#define DF3_FX_FORCE_TOUCH        "force_touch"
+#define DF3_FX_GLASS_IMPACT       "glass_impact"
+#define DF3_FX_PROBE_EXPLOSION    "probeexplosion1"
+#define DF3_FX_SABER_BLOCK        "saber_block"
+#define DF3_FX_SABER_CUT          "saber_cut"
+#define DF3_FX_SPARK_EXP_NOSND    "spark_exp_nosnd"
+#define DF3_FX_WATER_IMPACT       "water_impact"
+
 #define	DEFAULT_GRAVITY		800
 #define	GIB_HEALTH			-40
 #define	ARMOR_PROTECTION	0.40
