@@ -231,10 +231,10 @@ void Boba_Precache( void )
 	G_SoundIndex( "sound/player/footsteps/boot2" );
 	G_SoundIndex( "sound/player/footsteps/boot3" );
 	G_SoundIndex( "sound/player/footsteps/boot4" );
-	G_EffectIndex( "boba/jetSP" );
+	G_EffectIndex( "boba/jetsp" );
 	G_EffectIndex( "boba/fthrw" );
 	G_EffectIndex( "volumetric/black_smoke" );
-	G_EffectIndex( "chunks/dustFall" );
+	G_EffectIndex( "chunks/dustfall" );
 
 	AverageEnemyDirectionSamples = 0;
 	VectorClear(AverageEnemyDirection);
@@ -273,7 +273,7 @@ void	Boba_DustFallNear(const vec3_t origin, int dustcount)
 			testTrace.fraction>0.1f &&
 			testTrace.fraction<0.9f)
 		{
-			G_PlayEffect( "chunks/dustFall", testTrace.endpos, testTrace.plane.normal );
+			G_PlayEffect( "chunks/dustfall", testTrace.endpos, testTrace.plane.normal );
 		}
 	}
 }
@@ -413,11 +413,11 @@ void Boba_FlyStart( gentity_t *self )
 		self->client->jetPackTime = level.time + Q_irand( 3000, 10000 );
 		if ( self->genericBolt1 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetSP" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, qtrue, qtrue );
 		}
 		if ( self->genericBolt2 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetSP" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, qtrue, qtrue );
 		}
 
 		//take-off sound
@@ -443,11 +443,11 @@ void Boba_FlyStop( gentity_t *self )
 	self->client->jetPackTime = 0;
 	if ( self->genericBolt1 != -1 )
 	{
-		G_StopEffect( "boba/jetSP", self->playerModel, self->genericBolt1, self->s.number );
+		G_StopEffect( "boba/jetsp", self->playerModel, self->genericBolt1, self->s.number );
 	}
 	if ( self->genericBolt2 != -1 )
 	{
-		G_StopEffect( "boba/jetSP", self->playerModel, self->genericBolt2, self->s.number );
+		G_StopEffect( "boba/jetsp", self->playerModel, self->genericBolt2, self->s.number );
 	}
 
 	//stop jet loop sound

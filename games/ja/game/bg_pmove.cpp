@@ -4395,7 +4395,7 @@ qboolean PM_RocketeersAvoidDangerousFalls( void )
 			{
 				pm->gent->client->jetPackTime = level.time + 2000;
 				//Wait, what if the effect is already playing, how do we know???
-				//G_PlayEffect( G_EffectIndex( "boba/jetSP" ), pm->gent->playerModel, pm->gent->genericBolt1, pm->gent->s.number, pm->gent->currentOrigin, pm->gent->client->jetPackTime-level.time );
+				//G_PlayEffect( G_EffectIndex( "boba/jetsp" ), pm->gent->playerModel, pm->gent->genericBolt1, pm->gent->s.number, pm->gent->currentOrigin, pm->gent->client->jetPackTime-level.time );
 			}
 			else
 			{

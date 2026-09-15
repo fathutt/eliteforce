@@ -199,7 +199,7 @@ void DEMP2_AltDetonate( gentity_t *ent )
 	G_SetOrigin( ent, ent->currentOrigin );
 
 	// start the effects, unfortunately, I wanted to do some custom things that I couldn't easily do with the fx system, so part of it uses an event and localEntities
-	G_PlayEffect( "demp2/altDetonate", ent->currentOrigin, ent->pos1 );
+	G_PlayEffect( "demp2/altdetonate", ent->currentOrigin, ent->pos1 );
 	G_AddEvent( ent, EV_DEMP2_ALT_IMPACT, ent->count * 2 );
 
 	ent->fx_time = level.time;

@@ -115,11 +115,11 @@ void FX_EmplacedProjectileThink( centity_t *cent, const struct weaponInfo_s *wea
 			// NPC's do short shot
 			if ( cent->gent->alt_fire )
 			{
-				theFxScheduler.PlayEffect( "eweb/shotNPC", cent->lerpOrigin, forward );
+				theFxScheduler.PlayEffect( "eweb/shotnpc", cent->lerpOrigin, forward );
 			}
 			else
 			{
-				theFxScheduler.PlayEffect( "emplaced/shotNPC", cent->lerpOrigin, forward );
+				theFxScheduler.PlayEffect( "emplaced/shotnpc", cent->lerpOrigin, forward );
 			}
 		}
 		else
@@ -127,7 +127,7 @@ void FX_EmplacedProjectileThink( centity_t *cent, const struct weaponInfo_s *wea
 			// players do long shot
 			if ( cent->gent && cent->gent->alt_fire )
 			{
-				theFxScheduler.PlayEffect( "eweb/shotNPC", cent->lerpOrigin, forward );
+				theFxScheduler.PlayEffect( "eweb/shotnpc", cent->lerpOrigin, forward );
 			}
 			else
 			{

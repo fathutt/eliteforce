@@ -675,7 +675,7 @@ Ghoul2 Insert End
 		VectorMA( ent.origin, 6.6f, ent.axis[0], beamOrg );// forward
 
 		// overriding the effect, so give us a copy first
-		temp = theFxScheduler.GetEffectCopy( "tripMine/laser", &handle );
+		temp = theFxScheduler.GetEffectCopy( "tripmine/laser", &handle );
 
 		if ( temp )
 		{
@@ -705,7 +705,7 @@ Ghoul2 Insert End
 			}
 		}
 
-		theFxScheduler.PlayEffect( "tripMine/laserImpactGlow", cent->gent->pos4, ent.axis[0] );
+		theFxScheduler.PlayEffect( "tripmine/laserimpactglow", cent->gent->pos4, ent.axis[0] );
 	}
 
 
@@ -715,7 +715,7 @@ Ghoul2 Insert End
 		vec3_t	beamOrg;
 
 		VectorMA( ent.origin, 6.6f, ent.axis[0], beamOrg );// forward
-		theFxScheduler.PlayEffect( "tripMine/glowBit", beamOrg, ent.axis[0] );
+		theFxScheduler.PlayEffect( "tripmine/glowbit", beamOrg, ent.axis[0] );
 	}
 
 	if ( s1->eFlags & EF_ALT_FIRING )

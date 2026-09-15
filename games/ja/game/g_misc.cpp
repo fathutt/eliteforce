@@ -2567,7 +2567,7 @@ void welder_think( gentity_t *self )
 	if ( newBolt != -1 )
 	{
 		G_Sound( self, self->noise_index );
-	//	G_PlayEffect( "blueWeldSparks", self->playerModel, newBolt, self->s.number);
+	//	G_PlayEffect( "blueweldsparks", self->playerModel, newBolt, self->s.number);
 		// The welder gets rotated around a lot, and since the origin is offset by 352 I have to make this super expensive call to position the hurt...
 		gi.G2API_GetBoltMatrix( self->ghoul2, self->playerModel, newBolt,
 					&boltMatrix, self->currentAngles, self->currentOrigin, (cg.time?cg.time:level.time),
@@ -2577,7 +2577,7 @@ void welder_think( gentity_t *self )
 		VectorSubtract( self->currentOrigin, org, dir );
 		VectorNormalize( dir );
 		// we want the  welder effect to face inwards....
-		G_PlayEffect( "blueWeldSparks", org, dir );
+		G_PlayEffect( "blueweldsparks", org, dir );
 		G_RadiusDamage( org, self, 10, 45, self, MOD_UNKNOWN );
 	}
 
@@ -2620,7 +2620,7 @@ void SP_misc_model_welder( gentity_t *ent )
 
 	ent->takedamage = qfalse;
 	ent->contents = 0;
-	G_EffectIndex( "blueWeldSparks" );
+	G_EffectIndex( "blueweldsparks" );
 	ent->noise_index = G_SoundIndex( "sound/movers/objects/welding.wav" );
 
 	ent->s.modelindex = G_ModelIndex( "models/map_objects/cairn/welder.glm" );

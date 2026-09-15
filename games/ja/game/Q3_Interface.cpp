@@ -4647,11 +4647,11 @@ static void Q3_SetBobaJetPack(int entID, qboolean add)
 	{
 		if ( ent->genericBolt1 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetSP" ), ent->playerModel, ent->genericBolt1, ent->s.number, ent->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), ent->playerModel, ent->genericBolt1, ent->s.number, ent->currentOrigin, qtrue, qtrue );
 		}
 		if ( ent->genericBolt2 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "boba/jetSP" ), ent->playerModel, ent->genericBolt2, ent->s.number, ent->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "boba/jetsp" ), ent->playerModel, ent->genericBolt2, ent->s.number, ent->currentOrigin, qtrue, qtrue );
 		}
 		//take-off sound
 		G_SoundOnEnt( ent, CHAN_ITEM, "sound/chars/boba/bf_blast-off.wav" );
@@ -4662,11 +4662,11 @@ static void Q3_SetBobaJetPack(int entID, qboolean add)
 	{
 		if ( ent->genericBolt1 != -1 )
 		{
-			G_StopEffect( "boba/jetSP", ent->playerModel, ent->genericBolt1, ent->s.number );
+			G_StopEffect( "boba/jetsp", ent->playerModel, ent->genericBolt1, ent->s.number );
 		}
 		if ( ent->genericBolt2 != -1 )
 		{
-			G_StopEffect( "boba/jetSP", ent->playerModel, ent->genericBolt2, ent->s.number );
+			G_StopEffect( "boba/jetsp", ent->playerModel, ent->genericBolt2, ent->s.number );
 		}
 		//stop jet loop sound
 		ent->s.loopSound = 0;

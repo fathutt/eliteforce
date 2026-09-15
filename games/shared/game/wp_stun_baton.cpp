@@ -74,7 +74,7 @@ void WP_FireStunBaton( gentity_t *ent, qboolean alt_fire )
 
 	if ( tr_ent && tr_ent->takedamage && tr_ent->client )
 	{
-		G_PlayEffect( "stunBaton/flesh_impact", tr.endpos, tr.plane.normal );
+		G_PlayEffect( "stunbaton/flesh_impact", tr.endpos, tr.plane.normal );
 
 		// TEMP!
 //		G_Sound( tr_ent, G_SoundIndex( va("sound/weapons/melee/punch%d", Q_irand(1, 4)) ) );

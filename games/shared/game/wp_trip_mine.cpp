@@ -218,7 +218,7 @@ void CreateLaserTrap( gentity_t *laserTrap, vec3_t start, gentity_t *owner )
 
 	VectorCopy( start, laserTrap->pos2 ); // ?? wtf ?
 
-	laserTrap->fxID = G_EffectIndex( "tripMine/explosion" );
+	laserTrap->fxID = G_EffectIndex( "tripmine/explosion" );
 
 	laserTrap->e_TouchFunc = touchF_touchLaserTrap;
 

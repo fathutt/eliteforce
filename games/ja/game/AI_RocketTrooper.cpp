@@ -41,7 +41,7 @@ void RT_Precache( void )
 	G_SoundIndex( "sound/chars/boba/bf_blast-off.wav" );
 	G_SoundIndex( "sound/chars/boba/bf_jetpack_lp.wav" );
 	G_SoundIndex( "sound/chars/boba/bf_land.wav" );
-	G_EffectIndex( "rockettrooper/flameNEW" );
+	G_EffectIndex( "rockettrooper/flamenew" );
 	G_EffectIndex( "rockettrooper/light_cone" );//extern this?  At least use a different one
 }
 
@@ -378,11 +378,11 @@ void RT_FlyStart( gentity_t *self )
 		self->client->jetPackTime = Q3_INFINITE;
 		if ( self->genericBolt1 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "rockettrooper/flameNEW" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), self->playerModel, self->genericBolt1, self->s.number, self->currentOrigin, qtrue, qtrue );
 		}
 		if ( self->genericBolt2 != -1 )
 		{
-			G_PlayEffect( G_EffectIndex( "rockettrooper/flameNEW" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, qtrue, qtrue );
+			G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), self->playerModel, self->genericBolt2, self->s.number, self->currentOrigin, qtrue, qtrue );
 		}
 
 		//take-off sound
@@ -405,11 +405,11 @@ void RT_FlyStop( gentity_t *self )
 	self->client->jetPackTime = 0;
 	if ( self->genericBolt1 != -1 )
 	{
-		G_StopEffect("rockettrooper/flameNEW", self->playerModel, self->genericBolt1, self->s.number );
+		G_StopEffect("rockettrooper/flamenew", self->playerModel, self->genericBolt1, self->s.number );
 	}
 	if ( self->genericBolt2 != -1 )
 	{
-		G_StopEffect("rockettrooper/flameNEW", self->playerModel, self->genericBolt2, self->s.number );
+		G_StopEffect("rockettrooper/flamenew", self->playerModel, self->genericBolt2, self->s.number );
 	}
 	//stop jet loop sound
 	self->s.loopSound = 0;
@@ -427,11 +427,11 @@ void RT_JetPackEffect( int duration )
 {
 	if ( NPC->genericBolt1 != -1 )
 	{
-		G_PlayEffect( G_EffectIndex( "rockettrooper/flameNEW" ), NPC->playerModel, NPC->genericBolt1, NPC->s.number, NPC->currentOrigin, duration, qtrue );
+		G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), NPC->playerModel, NPC->genericBolt1, NPC->s.number, NPC->currentOrigin, duration, qtrue );
 	}
 	if ( NPC->genericBolt2 != -1 )
 	{
-		G_PlayEffect( G_EffectIndex( "rockettrooper/flameNEW" ), NPC->playerModel, NPC->genericBolt2, NPC->s.number, NPC->currentOrigin, duration, qtrue );
+		G_PlayEffect( G_EffectIndex( "rockettrooper/flamenew" ), NPC->playerModel, NPC->genericBolt2, NPC->s.number, NPC->currentOrigin, duration, qtrue );
 	}
 
 	//take-off sound

@@ -416,8 +416,8 @@ void CG_RegisterWeapon( int weaponNum ) {
 	case WP_BLASTER_PISTOL: // enemy version
 	case WP_JAWA:
 		cgs.effects.bryarShotEffect			= theFxScheduler.RegisterEffect( "bryar/shot" );
-											theFxScheduler.RegisterEffect( "bryar/NPCshot" );
-		cgs.effects.bryarPowerupShotEffect	= theFxScheduler.RegisterEffect( "bryar/crackleShot" );
+											theFxScheduler.RegisterEffect( "bryar/npcshot" );
+		cgs.effects.bryarPowerupShotEffect	= theFxScheduler.RegisterEffect( "bryar/crackleshot" );
 		cgs.effects.bryarWallImpactEffect	= theFxScheduler.RegisterEffect( "bryar/wall_impact" );
 		cgs.effects.bryarWallImpactEffect2	= theFxScheduler.RegisterEffect( "bryar/wall_impact2" );
 		cgs.effects.bryarWallImpactEffect3	= theFxScheduler.RegisterEffect( "bryar/wall_impact3" );
@@ -430,7 +430,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	case WP_BLASTER:
 		cgs.effects.blasterShotEffect			= theFxScheduler.RegisterEffect( "blaster/shot" );
-													theFxScheduler.RegisterEffect( "blaster/NPCshot" );
+													theFxScheduler.RegisterEffect( "blaster/npcshot" );
 //		cgs.effects.blasterOverchargeEffect		= theFxScheduler.RegisterEffect( "blaster/overcharge" );
 		cgs.effects.blasterWallImpactEffect		= theFxScheduler.RegisterEffect( "blaster/wall_impact" );
 		cgs.effects.blasterFleshImpactEffect	= theFxScheduler.RegisterEffect( "blaster/flesh_impact" );
@@ -486,7 +486,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 		theFxScheduler.RegisterEffect( "demp2/projectile" );
 		theFxScheduler.RegisterEffect( "demp2/wall_impact" );
 		theFxScheduler.RegisterEffect( "demp2/flesh_impact" );
-		theFxScheduler.RegisterEffect( "demp2/altDetonate" );
+		theFxScheduler.RegisterEffect( "demp2/altdetonate" );
 		cgi_R_RegisterModel( "models/items/sphere.md3" );
 		cgi_R_RegisterShader( "gfx/effects/demp2shell" );
 		break;
@@ -554,10 +554,10 @@ void CG_RegisterWeapon( int weaponNum ) {
 		break;
 
 	case WP_TRIP_MINE:
-		theFxScheduler.RegisterEffect( "tripMine/explosion" );
-		theFxScheduler.RegisterEffect( "tripMine/laser" );
-		theFxScheduler.RegisterEffect( "tripMine/laserImpactGlow" );
-		theFxScheduler.RegisterEffect( "tripMine/glowBit" );
+		theFxScheduler.RegisterEffect( "tripmine/explosion" );
+		theFxScheduler.RegisterEffect( "tripmine/laser" );
+		theFxScheduler.RegisterEffect( "tripmine/laserimpactglow" );
+		theFxScheduler.RegisterEffect( "tripmine/glowbit" );
 
 		cgs.media.tripMineStickSound = cgi_S_RegisterSound( "sound/weapons/laser_trap/stick.wav" );
 		cgi_S_RegisterSound( "sound/weapons/laser_trap/warning.wav" );
@@ -575,11 +575,11 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	case WP_EMPLACED_GUN:
 		theFxScheduler.RegisterEffect( "emplaced/shot" );
-		theFxScheduler.RegisterEffect( "emplaced/shotNPC" );
+		theFxScheduler.RegisterEffect( "emplaced/shotnpc" );
 		theFxScheduler.RegisterEffect( "emplaced/wall_impact" );
 		//E-Web, too, can't tell here which one you wanted, so...
 		theFxScheduler.RegisterEffect( "eweb/shot" );
-		theFxScheduler.RegisterEffect( "eweb/shotNPC" );
+		theFxScheduler.RegisterEffect( "eweb/shotnpc" );
 		theFxScheduler.RegisterEffect( "eweb/wall_impact" );
 		theFxScheduler.RegisterEffect( "eweb/flesh_impact" );
 
@@ -603,7 +603,7 @@ void CG_RegisterWeapon( int weaponNum ) {
 
 	case WP_STUN_BATON:
 		cgi_R_RegisterShader( "gfx/effects/stunPass" );
-		theFxScheduler.RegisterEffect( "stunBaton/flesh_impact" );
+		theFxScheduler.RegisterEffect( "stunbaton/flesh_impact" );
 		//TEMP
 		cgi_S_RegisterSound( "sound/weapons/melee/punch1.mp3" );
 		cgi_S_RegisterSound( "sound/weapons/melee/punch2.mp3" );
