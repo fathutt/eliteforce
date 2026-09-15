@@ -132,7 +132,6 @@ set(JAGameGameFiles
 	"${JADir}/game/b_public.h"
 	"${JADir}/game/bg_public.h"
 	"${JADir}/game/common_headers.h"
-	"${JADir}/game/fields.h"
 	"${JADir}/game/g_functions_table.h"
 	"${JADir}/game/g_local.h"
 	"${JADir}/game/g_nav.h"

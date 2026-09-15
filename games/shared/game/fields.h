@@ -33,19 +33,43 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define FFL_SPAWNTEMP		1
 #define MAX_GHOULINST_SIZE	16384
 
+// Shared gamecode: this header is included by BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-96. 45 disagreeing lines of 115 against 86, and none of them was a
+// decision. Academy has two more field types and one more offset macro, all
+// three belonging to the vehicle subsystem and the animation sets; Outcast
+// keeps a dozen commented-out enumerators that Academy pruned, and those STAY,
+// because a commented-out enumerator is an unfinished feature and this project
+// does not delete those. The rest was the note below, which is ours.
+//
+// THE ENUMERATORS MAY BE RENUMBERED AND ARE. F_ANIMFILESETS lands in the middle
+// of the list, which moves F_GROUP and F_IGNORE. That is safe for a reason
+// worth stating rather than assuming: these values describe what a save
+// CONTAINS, they do not travel in it. The four tables in g_savegame.cpp are
+// read at run time by the code that writes the file; no number from this enum
+// is ever written to disk. check_saveformat agrees - it hashes the archived
+// fields, and not one of them is a fieldtypeSAVE_t.
+
 #ifndef FOFS
 #define	FOFS(x) offsetof(gentity_t, x)	// usually already defined in qshared.h
 #endif
-#define STOFS(x) offsetof(spawn_temp_t, x)
-#define LLOFS(x) offsetof(level_locals_t, x)
-#define CLOFS(x) offsetof(gclient_t, x)
+#define	STOFS(x) offsetof(spawn_temp_t, x)
+#define	LLOFS(x) offsetof(level_locals_t, x)
+#define	CLOFS(x) offsetof(gclient_t, x)
 #define NPCOFS(x) offsetof(gNPC_t, x)
+// Vehicle_t exists only in Academy. A macro is not type-checked until it is
+// expanded, and Outcast expands neither of these, so both games can carry the
+// same header while only one has the type. This is the cheap half of ARC-10;
+// the expensive half is the vehicle subsystem itself.
+#define VHOFS(x) offsetof(Vehicle_t, x)
 //
 #define strFOFS(x)	 #x,FOFS(x)
 #define	strSTOFS(x)  #x,STOFS(x)
 #define	strLLOFS(x)	 #x,LLOFS(x)
 #define	strCLOFS(x)  #x,CLOFS(x)
 #define strNPCOFS(x) #x,NPCOFS(x)
+#define strVHICOFS(x) #x,VHOFS(x)
 
 typedef enum
 {
@@ -68,6 +92,7 @@ typedef enum
 	F_BEHAVIORSET,		// special scripting string ptr array handler
 	F_ALERTEVENT,		// special handler for alertevent struct in level_locals_t
 	F_AIGROUPS,			// some AI grouping stuff of Mike's
+	F_ANIMFILESETS,		// animfileset animevent strings
 
 //	F_BODYQUEUE,		// special handler for dead body ptr array - MCG
 
@@ -82,6 +107,7 @@ typedef enum
 	F_RESPAWN_F,
 */
 	F_GROUP,
+	F_VEHINFO,
 	F_IGNORE
 } fieldtypeSAVE_t;
 

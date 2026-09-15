@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_local.h"
 #include "Q3_Interface.h"
 #include "g_local.h"
-#include "fields.h"
+#include "game/fields.h"
 #include "objectives.h"
 #include "cgame/cg_camera.h"
 #include "qcommon/sstring.h"

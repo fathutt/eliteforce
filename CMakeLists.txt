@@ -442,6 +442,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/g_target.h"
 	"${GameSharedDir}/game/g_anims.h"
 	"${GameSharedDir}/game/g_functions.h"
+	"${GameSharedDir}/game/fields.h"
 	"${GameSharedDir}/game/wp_repeater.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"

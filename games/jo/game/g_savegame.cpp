@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <unistd.h>
 #endif
 #include "g_local.h"
-#include "fields.h"
+#include "game/fields.h"
 #include "objectives.h"
 #include "cgame/cg_camera.h"
 #include "g_icarus.h"

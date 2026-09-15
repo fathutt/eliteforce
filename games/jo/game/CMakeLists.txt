@@ -104,7 +104,6 @@ set(JOGameGameFiles
 	"${JODir}/game/b_local.h"
 	"${JODir}/game/b_public.h"
 	"${JODir}/game/bg_public.h"
-	"${JODir}/game/fields.h"
 	"${JODir}/game/g_functions_table.h"
 	"${JODir}/game/g_headers.h"
 	"${JODir}/game/g_icarus.h"
