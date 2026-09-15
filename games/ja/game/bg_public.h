@@ -33,6 +33,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // pulling it in from here would beat it to that and give the game module the
 // server's gentity_s. Every file that needs the two bits already has g_local.h.
 
+// The string table's prefix. Outcast ships its keys as INGAME_SOMETHING and
+// Academy as SP_INGAME_SOMETHING: the same text at a different address, because
+// the two games ship different .str packages. A string literal, so that a file
+// can write DF3_SP_PREFIX "SOMETHING" and let the compiler join the two at no
+// run-time cost - which is what lets such a file be shared. The pattern is
+// ARC-47's, widened from the datapad to the whole project (ARC-65).
+#define DF3_SP_PREFIX		"SP_INGAME_"
+
 #define	DEFAULT_GRAVITY		800
 #define	GIB_HEALTH			-40
 #define	ARMOR_PROTECTION	0.40

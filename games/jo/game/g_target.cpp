@@ -1055,8 +1055,8 @@ extern	cvar_t	*com_buildScript;
 void target_autosave_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
 	G_ActivateBehavior(self,BSET_USE);
-	//gi.SendServerCommand( 0, "cp @INGAME_CHECKPOINT" );
-	CG_CenterPrint( "@INGAME_CHECKPOINT", SCREEN_HEIGHT * 0.25 );	//jump the network
+	//gi.SendServerCommand( 0, "cp @" DF3_SP_PREFIX "CHECKPOINT" );
+	CG_CenterPrint( "@" DF3_SP_PREFIX "CHECKPOINT", SCREEN_HEIGHT * 0.25 );	//jump the network
 
 //	if (self->spawnflags & 1)
 		gi.SendConsoleCommand( "wait 2;save auto\n" );
@@ -1085,7 +1085,7 @@ void target_secret_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 	{
 		G_Sound( self, self->noise_index );
 	}
-	gi.SendServerCommand( 0, "cp @INGAME_SECRET_AREA" );
+	gi.SendServerCommand( 0, "cp @" DF3_SP_PREFIX "SECRET_AREA" );
 	assert(client->sess.missionStats.totalSecrets);
 }
 

@@ -26,11 +26,10 @@ Foundation.
 #include "strip_objectives.h"
 #include "game/objectives.h"
 
-// The string table's prefix for weapon, inventory and force-power descriptions.
-// Outcast says INGAME_ and Academy says SP_INGAME_. It is a string literal so
-// that the shared source can write DF3_DATAPAD_SP_PREFIX "%s" and let the
-// compiler join them, which costs nothing at run time.
-#define DF3_DATAPAD_SP_PREFIX	"INGAME_"
+// The string table's prefix used to be declared here, under a second name, for
+// the datapad alone. The same difference turned up in thirty more files, so the
+// macro moved to game/bg_public.h as DF3_SP_PREFIX and this one is gone
+// (ARC-65). cg_local.h reaches bg_public.h through g_shared.h.
 
 // An objective's text, and this is the half of the two games that has no key at
 // all: the text is addressed as a package and an index packed into one string

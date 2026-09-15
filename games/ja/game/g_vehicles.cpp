@@ -575,7 +575,7 @@ bool Board( Vehicle_t *pVeh, bgEntity_t *pEnt )
 #endif
 
 		gi.cvar_set( "cg_thirdperson", "1" );								//go to third person
-		CG_CenterPrint( "@SP_INGAME_EXIT_VIEW", SCREEN_HEIGHT * 0.86 );		//tell them how to get out!
+		CG_CenterPrint( "@" DF3_SP_PREFIX "EXIT_VIEW", SCREEN_HEIGHT * 0.86 );		//tell them how to get out!
 
 		//FIXME: rider needs to look in vehicle's direction when he gets in
 		// Clear these since they're used to turn the vehicle now.

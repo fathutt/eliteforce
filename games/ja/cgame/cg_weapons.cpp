@@ -1690,7 +1690,7 @@ void CG_DrawDataPadWeaponSelect( void )
 	}
 
 	// Print the weapon description
-	cgi_SP_GetStringTextString( va("SP_INGAME_%s",weaponDesc[cg.DataPadWeaponSelect-1]), text, sizeof(text) );
+	cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",weaponDesc[cg.DataPadWeaponSelect-1]), text, sizeof(text) );
 
 	if (text[0])
 	{

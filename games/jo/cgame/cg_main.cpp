@@ -2731,7 +2731,7 @@ void CG_DrawDataPadInventorySelect( void )
 
 	if (!count)
 	{
-		cgi_SP_GetStringTextString("INGAME_EMPTY_INV",text, sizeof(text) );
+		cgi_SP_GetStringTextString(DF3_SP_PREFIX "EMPTY_INV",text, sizeof(text) );
 		int w = cgi_R_Font_StrLenPixels( text, cgs.media.qhFontSmall, 1.0f );
 		x = ( SCREEN_WIDTH - w ) / 2;
 		CG_DrawProportionalString(x, 300 + 22, text, CG_CENTER | CG_SMALLFONT, colorTable[CT_ICON_BLUE]);
@@ -2875,7 +2875,7 @@ void CG_DrawDataPadInventorySelect( void )
 
 	if ((cg.DataPadInventorySelect>=0) && (cg.DataPadInventorySelect<13))
 	{
-		cgi_SP_GetStringTextString( va("INGAME_%s",inventoryDesc[cg.DataPadInventorySelect]), text, sizeof(text) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",inventoryDesc[cg.DataPadInventorySelect]), text, sizeof(text) );
 
 		if (text[0])
 		{
@@ -3382,19 +3382,19 @@ void CG_DrawDataPadForceSelect( void )
 		}
 	}
 
-	cgi_SP_GetStringTextString( va("INGAME_%s",forcepowerDesc[cg.DataPadforcepowerSelect]), text, sizeof(text) );
+	cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerDesc[cg.DataPadforcepowerSelect]), text, sizeof(text) );
 
 	if (player->client->ps.forcePowerLevel[cg.DataPadforcepowerSelect]==1)
 	{
-		cgi_SP_GetStringTextString( va("INGAME_%s",forcepowerLvl1Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl1Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
 	}
 	else if (player->client->ps.forcePowerLevel[cg.DataPadforcepowerSelect]==2)
 	{
-		cgi_SP_GetStringTextString( va("INGAME_%s",forcepowerLvl2Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl2Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
 	}
 	else
 	{
-		cgi_SP_GetStringTextString( va("INGAME_%s",forcepowerLvl3Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl3Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
 	}
 
 	if (text[0])

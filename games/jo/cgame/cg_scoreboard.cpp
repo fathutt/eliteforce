@@ -95,7 +95,7 @@ void CG_MissionFailed(void)
 	int w;
 	int y = 230;
 
-		cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED", text, sizeof(text) );
 
 	w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontMedium, 1.2f);
 		cgi_R_Font_DrawString(320 - w/2, y, text, colorTable[CT_HUD_RED], cgs.media.qhFontMedium, -1, 1.2f);
@@ -103,47 +103,47 @@ void CG_MissionFailed(void)
 	switch (statusTextIndex)
 	{
 		case -1:	//Our HERO DIED!!!
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_KYLE", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_KYLE", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_JAN:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_JAN", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_JAN", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_LUKE:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_LUKE", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_LUKE", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_LANDO:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_LANDO", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_LANDO", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_R5D2:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_R5D2", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_R5D2", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_WARDEN:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_WARDEN", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_WARDEN", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_PRISONERS:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_PRISONERS", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_PRISONERS", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_EMPLACEDGUNS:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_EMPLACEDGUNS", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_EMPLACEDGUNS", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_LADYLUCK:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_LADYLUCK", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_LADYLUCK", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_KYLECAPTURE:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_KYLECAPTURE", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_KYLECAPTURE", text, sizeof(text) );
 			break;
 		case MISSIONFAILED_TOOMANYALLIESDIED:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_TOOMANYALLIESDIED", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_TOOMANYALLIESDIED", text, sizeof(text) );
 			break;
 		default:
-			cgi_SP_GetStringTextString( "INGAME_MISSIONFAILED_UNKNOWN", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONFAILED_UNKNOWN", text, sizeof(text) );
 			break;
 	}
 
 	w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontMedium, 1.2f);
 		cgi_R_Font_DrawString(320 - w/2, y+30, text, colorTable[CT_HUD_RED], cgs.media.qhFontMedium, -1, 1.2f);
 
-		cgi_SP_GetStringTextString( "INGAME_RELOADMISSION", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "RELOADMISSION", text, sizeof(text) );
 	w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 1.0f);
 		cgi_R_Font_DrawString(320 - w/2, 450, text, colorTable[CT_CYAN], cgs.media.qhFontSmall, -1, 1.0f);
 
@@ -161,16 +161,16 @@ void CG_MissionCompletion(void)
 	int w,x,y;
 	const int pad = 18;
 
-	cgi_SP_GetStringTextString( "INGAME_MISSIONCOMPLETION", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "MISSIONCOMPLETION", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontMedium, 1.2f);
 	cgi_R_Font_DrawString(320 - w/2, 53, text, colorTable[CT_LTGOLD1], cgs.media.qhFontMedium, -1, 1.2f);
 
 	x = 75;
 	y =86;
-	cgi_SP_GetStringTextString( "INGAME_SECRETAREAS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "SECRETAREAS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,    y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
-	cgi_SP_GetStringTextString( "INGAME_SECRETAREAS_OF", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "SECRETAREAS_OF", text, sizeof(text) );
 	cgi_R_Font_DrawString(x+w,  y, va("%d %s %d",
 										cg_entities[0].gent->client->sess.missionStats.secretsFound,
 										text,
@@ -179,12 +179,12 @@ w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 							colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_ENEMIESKILLED", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "ENEMIESKILLED", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w,y, va("%d",cg_entities[0].gent->client->sess.missionStats.enemiesKilled), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 	/*
-	cgi_SP_GetStringTextString( "INGAME_SECRETAREAS_OF", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "SECRETAREAS_OF", text, sizeof(text) );
 	cgi_R_Font_DrawString(x+w,y, va("%d %s %d",
 										cg_entities[0].gent->client->sess.missionStats.enemiesKilled,
 										text,
@@ -195,7 +195,7 @@ w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 
 	y +=pad;
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_FAVORITEWEAPON", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "FAVORITEWEAPON", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 
@@ -213,28 +213,28 @@ w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	if ( wpn )
 	{
 		gitem_t	*wItem= FindItemForWeapon( (weapon_t)wpn);
-		cgi_SP_GetStringTextString( va("INGAME_%s",wItem->classname ), text, sizeof( text ));
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",wItem->classname ), text, sizeof( text ));
 	//	cgi_R_Font_DrawString(x+w, y, va("%d",wpn), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 		cgi_R_Font_DrawString(x+w, y, text, colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 	}
 
 	x = 334+70;
 	y = 86;
-	cgi_SP_GetStringTextString( "INGAME_SHOTSFIRED", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "SHOTSFIRED", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.shotsFired), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_HITS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "HITS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.hits), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_ACCURACY", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "ACCURACY", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	const float percent = cg_entities[0].gent->client->sess.missionStats.shotsFired? 100.0f * (float)cg_entities[0].gent->client->sess.missionStats.hits / cg_entities[0].gent->client->sess.missionStats.shotsFired : 0;
@@ -246,47 +246,47 @@ w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	}
 //first column, FORCE POWERS
 	y =180;
-	cgi_SP_GetStringTextString( "INGAME_FORCEUSE", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "FORCEUSE", text, sizeof(text) );
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_HEAL", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "HEAL", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_HEAL]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_SPEED", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "SPEED", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_SPEED]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_PULL", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "PULL", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_PULL]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_PUSH", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "PUSH", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_PUSH]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString("INGAME_MINDTRICK", text, sizeof(text) );
+	cgi_SP_GetStringTextString(DF3_SP_PREFIX "MINDTRICK", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_TELEPATHY]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_GRIP", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "GRIP", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_GRIP]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_LIGHTNING", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "LIGHTNING", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.forceUsed[FP_LIGHTNING]), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
@@ -294,41 +294,41 @@ w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 //second column, LIGHT SABER
 	y = 180;
 	x = 140;
-	cgi_SP_GetStringTextString( "INGAME_LIGHTSABERUSE", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "LIGHTSABERUSE", text, sizeof(text) );
 	cgi_R_Font_DrawString(x, y, text, colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_THROWN", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "THROWN", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.saberThrownCnt), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_BLOCKS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "BLOCKS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.saberBlocksCnt), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_LEGATTACKS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "LEGATTACKS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.legAttacksCnt), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_ARMATTACKS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "ARMATTACKS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.armAttacksCnt), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_BODYATTACKS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "BODYATTACKS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.torsoAttacksCnt), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);
 
 	y +=pad;
-	cgi_SP_GetStringTextString( "INGAME_OTHERATTACKS", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "OTHERATTACKS", text, sizeof(text) );
 w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 0.8f);
 	cgi_R_Font_DrawString(x,   y, text, colorTable[CT_LTGOLD1], cgs.media.qhFontSmall, -1, 0.8f);
 	cgi_R_Font_DrawString(x+w, y, va("%d",cg_entities[0].gent->client->sess.missionStats.otherAttacksCnt), colorTable[CT_WHITE], cgs.media.qhFontSmall, -1, 0.8f);

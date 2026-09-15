@@ -203,7 +203,7 @@ void CG_GetDatapadState( datapadState_t *out )
 			// this weapon be used", and anything other than nought is yes.
 			CG_WeaponCheck( i ) ? qtrue : qfalse,
 			weaponData[i].weaponIcon,
-			( i - 1 < 13 ) ? va( DF3_DATAPAD_SP_PREFIX "%s", weaponDesc[i - 1] ) : NULL,
+			( i - 1 < 13 ) ? va( DF3_SP_PREFIX "%s", weaponDesc[i - 1] ) : NULL,
 			NULL );
 	}
 
@@ -234,8 +234,8 @@ void CG_GetDatapadState( datapadState_t *out )
 
 			CG_DatapadEntry( &out->force_powers[out->forceCount++], power, level, -1,
 				qtrue, CG_ForcePowerIcon( power ),
-				va( DF3_DATAPAD_SP_PREFIX "%s", forcepowerDesc[power] ),
-				va( DF3_DATAPAD_SP_PREFIX "%s", lvl ) );
+				va( DF3_SP_PREFIX "%s", forcepowerDesc[power] ),
+				va( DF3_SP_PREFIX "%s", lvl ) );
 		}
 	}
 
@@ -252,7 +252,7 @@ void CG_GetDatapadState( datapadState_t *out )
 		CG_DatapadEntry( &out->inventory[out->inventoryCount++], i,
 			cg.snap->ps.inventory[i], -1, qtrue,
 			CG_InventoryIcon( i ),
-			( i < 15 ) ? va( DF3_DATAPAD_SP_PREFIX "%s", inventoryDesc[i] ) : NULL,
+			( i < 15 ) ? va( DF3_SP_PREFIX "%s", inventoryDesc[i] ) : NULL,
 			NULL );
 	}
 }

@@ -102,61 +102,61 @@ void CG_MissionFailed(void)
 		switch (statusTextIndex)
 		{
 			case -1:	//Our HERO DIED!!!
-				text = "@SP_INGAME_MISSIONFAILED_PLAYER";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_PLAYER";
 				break;
 			case MISSIONFAILED_JAN:
-				text = "@SP_INGAME_MISSIONFAILED_JAN";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_JAN";
 					break;
 			case MISSIONFAILED_LUKE:
-				text = "@SP_INGAME_MISSIONFAILED_LUKE";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_LUKE";
 					break;
 			case MISSIONFAILED_LANDO:
-				text = "@SP_INGAME_MISSIONFAILED_LANDO";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_LANDO";
 					break;
 			case MISSIONFAILED_R5D2:
-				text = "@SP_INGAME_MISSIONFAILED_R5D2";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_R5D2";
 					break;
 			case MISSIONFAILED_WARDEN:
-				text = "@SP_INGAME_MISSIONFAILED_WARDEN";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_WARDEN";
 					break;
 			case MISSIONFAILED_PRISONERS:
-				text = "@SP_INGAME_MISSIONFAILED_PRISONERS";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_PRISONERS";
 					break;
 			case MISSIONFAILED_EMPLACEDGUNS:
-				text = "@SP_INGAME_MISSIONFAILED_EMPLACEDGUNS";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_EMPLACEDGUNS";
 					break;
 			case MISSIONFAILED_LADYLUCK:
-				text = "@SP_INGAME_MISSIONFAILED_LADYLUCK";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_LADYLUCK";
 					break;
 			case MISSIONFAILED_KYLECAPTURE:
-				text = "@SP_INGAME_MISSIONFAILED_KYLECAPTURE";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLECAPTURE";
 					break;
 			case MISSIONFAILED_TOOMANYALLIESDIED:
-				text = "@SP_INGAME_MISSIONFAILED_TOOMANYALLIESDIED";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_TOOMANYALLIESDIED";
 					break;
 
 			case MISSIONFAILED_CHEWIE:
-				text = "@SP_INGAME_MISSIONFAILED_CHEWIE";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_CHEWIE";
 					break;
 
 			case MISSIONFAILED_KYLE:
-				text = "@SP_INGAME_MISSIONFAILED_KYLE";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_KYLE";
 					break;
 
 			case MISSIONFAILED_ROSH:
-				text = "@SP_INGAME_MISSIONFAILED_ROSH";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_ROSH";
 					break;
 
 			case MISSIONFAILED_WEDGE:
-				text = "@SP_INGAME_MISSIONFAILED_WEDGE";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_WEDGE";
 					break;
 
 			case MISSIONFAILED_TURNED:
-				text = "@SP_INGAME_MISSIONFAILED_TURNED";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_TURNED";
 					break;
 
 			default:
-				text = "@SP_INGAME_MISSIONFAILED_UNKNOWN";
+				text = "@" DF3_SP_PREFIX "MISSIONFAILED_UNKNOWN";
 					break;
 		}
 
@@ -165,7 +165,7 @@ void CG_MissionFailed(void)
 //	w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontMedium, 1.2f);
 //		cgi_R_Font_DrawString(320 - w/2, y+30, text, colorTable[CT_HUD_RED], cgs.media.qhFontMedium, -1, 1.2f);
 
-//		cgi_SP_GetStringTextString( "SP_INGAME_RELOADMISSION", text, sizeof(text) );
+//		cgi_SP_GetStringTextString( DF3_SP_PREFIX "RELOADMISSION", text, sizeof(text) );
 //	w = cgi_R_Font_StrLenPixels(text, cgs.media.qhFontSmall, 1.0f);
 //		cgi_R_Font_DrawString(320 - w/2, 450, text, colorTable[CT_CYAN], cgs.media.qhFontSmall, -1, 1.0f);
 

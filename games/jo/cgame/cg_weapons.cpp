@@ -1527,7 +1527,7 @@ void CG_DrawDataPadWeaponSelect( void )
 	x= 40;
 	y= 70;
 
-	cgi_SP_GetStringTextString( va("INGAME_%s",weaponDesc[cg.DataPadWeaponSelect-1]), text, sizeof(text) );
+	cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",weaponDesc[cg.DataPadWeaponSelect-1]), text, sizeof(text) );
 
 	if (text[0])
 	{

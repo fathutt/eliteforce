@@ -35,17 +35,17 @@ static const int objectiveTextBoxHeight = 300;		// Height (in pixels) of text bo
 
 const char *showLoadPowersName[] =
 {
-	"SP_INGAME_HEAL2",
-	"SP_INGAME_JUMP2",
-	"SP_INGAME_SPEED2",
-	"SP_INGAME_PUSH2",
-	"SP_INGAME_PULL2",
-	"SP_INGAME_MINDTRICK2",
-	"SP_INGAME_GRIP2",
-	"SP_INGAME_LIGHTNING2",
-	"SP_INGAME_SABER_THROW2",
-	"SP_INGAME_SABER_OFFENSE2",
-	"SP_INGAME_SABER_DEFENSE2",
+	DF3_SP_PREFIX "HEAL2",
+	DF3_SP_PREFIX "JUMP2",
+	DF3_SP_PREFIX "SPEED2",
+	DF3_SP_PREFIX "PUSH2",
+	DF3_SP_PREFIX "PULL2",
+	DF3_SP_PREFIX "MINDTRICK2",
+	DF3_SP_PREFIX "GRIP2",
+	DF3_SP_PREFIX "LIGHTNING2",
+	DF3_SP_PREFIX "SABER_THROW2",
+	DF3_SP_PREFIX "SABER_OFFENSE2",
+	DF3_SP_PREFIX "SABER_DEFENSE2",
 	NULL,
 };
 
@@ -270,7 +270,7 @@ void CG_DrawDataPadObjectives(const centity_t *cent )
 
 	// Title Text at the top
 	char text[1024]={0};
-	cgi_SP_GetStringTextString( "SP_INGAME_OBJECTIVES", text, sizeof(text) );
+	cgi_SP_GetStringTextString( DF3_SP_PREFIX "OBJECTIVES", text, sizeof(text) );
 	cgi_R_Font_DrawString (titleXPos, titleYPos, text, colorTable[CT_TITLE], cgs.media.qhFontMedium, -1, 1.0f);
 
 	int missionYcnt = 0;
@@ -303,7 +303,7 @@ void CG_DrawDataPadObjectives(const centity_t *cent )
 		// Set the message a quarter of the way down and in the center of the text box
 		int messageYPosition = objectiveStartingYpos + (objectiveTextBoxHeight / 4);
 
-		cgi_SP_GetStringTextString( "SP_INGAME_OBJNONE", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "OBJNONE", text, sizeof(text) );
 		int messageXPosition = objectiveStartingXpos + (objectiveTextBoxWidth/2) -  (cgi_R_Font_StrLenPixels(text, cgs.media.qhFontMedium, 1.0f) /2);
 
 		cgi_R_Font_DrawString (
@@ -394,14 +394,14 @@ static void CG_LoadScreen_PersonalInfo(void)
 
 	if (hasForcePowers)
 	{
-		cgi_SP_GetStringTextString( "SP_INGAME_CURRENTFORCEPOWERS", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "CURRENTFORCEPOWERS", text, sizeof(text) );
 		CG_DrawProportionalString( 200, 65, text, CG_CENTER | CG_BIGFONT, colorTable[CT_WHITE] );
 	}
 	else
 	{	//you are only totally empty on the very first map?
-//		cgi_SP_GetStringTextString( "SP_INGAME_NONE", text, sizeof(text) );
+//		cgi_SP_GetStringTextString( DF3_SP_PREFIX "NONE", text, sizeof(text) );
 //		CG_DrawProportionalString( 320, y+30, text, CG_CENTER | CG_BIGFONT, colorTable[CT_ICON_BLUE] );
-		cgi_SP_GetStringTextString( "SP_INGAME_ALONGTIME", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "ALONGTIME", text, sizeof(text) );
 		int w = cgi_R_Font_StrLenPixels(text,cgs.media.qhFontMedium, 1.5f);
 		cgi_R_Font_DrawString((320)-(w/2), y+40, text,  colorTable[CT_ICON_BLUE], cgs.media.qhFontMedium, -1, 1.5f);
 	}
@@ -784,7 +784,7 @@ void CG_DrawInformation( void ) {
 		cgi_R_SetColor( colorTable[CT_BLACK] );
 		CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, cgs.media.whiteShader );
 
-		cgi_SP_GetStringTextString( "SP_INGAME_ALONGTIME", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "ALONGTIME", text, sizeof(text) );
 
 		int w = cgi_R_Font_StrLenPixels(text,cgs.media.qhFontMedium, 1.0f);
 		cgi_R_Font_DrawString((320)-(w/2), 140, text,  colorTable[CT_ICON_BLUE], cgs.media.qhFontMedium, -1, 1.0f);

@@ -3210,7 +3210,7 @@ void CG_DrawDataPadInventorySelect( void )
 
 	if (!count)
 	{
-		cgi_SP_GetStringTextString("SP_INGAME_EMPTY_INV",text, sizeof(text) );
+		cgi_SP_GetStringTextString(DF3_SP_PREFIX "EMPTY_INV",text, sizeof(text) );
 		int w = cgi_R_Font_StrLenPixels( text, cgs.media.qhFontSmall, 1.0f );
 		int x = ( SCREEN_WIDTH - w ) / 2;
 		CG_DrawProportionalString(x, 300 + 22, text, CG_CENTER | CG_SMALLFONT, colorTable[CT_ICON_BLUE]);
@@ -3340,7 +3340,7 @@ void CG_DrawDataPadInventorySelect( void )
 	// draw the weapon description
 	if ((cg.DataPadInventorySelect>=0) && (cg.DataPadInventorySelect<13))
 	{
-		cgi_SP_GetStringTextString( va("SP_INGAME_%s",inventoryDesc[cg.DataPadInventorySelect]), text, sizeof(text) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",inventoryDesc[cg.DataPadInventorySelect]), text, sizeof(text) );
 
 		if (text[0])
 		{
@@ -3393,20 +3393,20 @@ int showPowers[MAX_SHOWPOWERS] =
 
 const char *showPowersName[MAX_SHOWPOWERS] =
 {
-	"SP_INGAME_ABSORB2",
-	"SP_INGAME_HEAL2",
-	"SP_INGAME_PROTECT2",
-	"SP_INGAME_MINDTRICK2",
+	DF3_SP_PREFIX "ABSORB2",
+	DF3_SP_PREFIX "HEAL2",
+	DF3_SP_PREFIX "PROTECT2",
+	DF3_SP_PREFIX "MINDTRICK2",
 
-	"SP_INGAME_SPEED2",
-	"SP_INGAME_PUSH2",
-	"SP_INGAME_PULL2",
-	"SP_INGAME_SEEING2",
+	DF3_SP_PREFIX "SPEED2",
+	DF3_SP_PREFIX "PUSH2",
+	DF3_SP_PREFIX "PULL2",
+	DF3_SP_PREFIX "SEEING2",
 
-	"SP_INGAME_DRAIN2",
-	"SP_INGAME_LIGHTNING2",
-	"SP_INGAME_DARK_RAGE2",
-	"SP_INGAME_GRIP2",
+	DF3_SP_PREFIX "DRAIN2",
+	DF3_SP_PREFIX "LIGHTNING2",
+	DF3_SP_PREFIX "DARK_RAGE2",
+	DF3_SP_PREFIX "GRIP2",
 };
 
 // Keep these with groups light side, core, and dark side
@@ -3890,19 +3890,19 @@ void CG_DrawDataPadForceSelect( void )
 		}
 	}
 
-	cgi_SP_GetStringTextString( va("SP_INGAME_%s",forcepowerDesc[cg.DataPadforcepowerSelect]), text, sizeof(text) );
+	cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerDesc[cg.DataPadforcepowerSelect]), text, sizeof(text) );
 
 	if (player->client->ps.forcePowerLevel[showDataPadPowers[cg.DataPadforcepowerSelect]]==1)
 	{
-		cgi_SP_GetStringTextString( va("SP_INGAME_%s",forcepowerLvl1Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl1Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
 	}
 	else if (player->client->ps.forcePowerLevel[showDataPadPowers[cg.DataPadforcepowerSelect]]==2)
 	{
-		cgi_SP_GetStringTextString( va("SP_INGAME_%s",forcepowerLvl2Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl2Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
 	}
 	else
 	{
-		cgi_SP_GetStringTextString( va("SP_INGAME_%s",forcepowerLvl3Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl3Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
 	}
 
 	if (text[0])

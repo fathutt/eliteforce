@@ -4026,7 +4026,7 @@ static void Q3_GiveSecurityKey( int entID, char *keyname )
 	other->client->ps.stats[STAT_ITEMS] |= (1<<INV_SECURITY_KEY);
 
 	//give the key
-	gi.SendServerCommand( 0, "cp @SP_INGAME_YOU_TOOK_SECURITY_KEY" );
+	gi.SendServerCommand( 0, "cp @" DF3_SP_PREFIX "YOU_TOOK_SECURITY_KEY" );
 	INV_SecurityKeyGive( other, keyname );
 	// Got a security key
 

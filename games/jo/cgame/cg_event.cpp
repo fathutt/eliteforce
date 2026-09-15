@@ -95,9 +95,9 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 	if (bg_itemlist[itemNum].classname && bg_itemlist[itemNum].classname[0])
 	{
 		char text[1024], data[1024];
-		if (cgi_SP_GetStringTextString("INGAME_PICKUPLINE",text, sizeof(text)) )
+		if (cgi_SP_GetStringTextString(DF3_SP_PREFIX "PICKUPLINE",text, sizeof(text)) )
 		{
-			if ( cgi_SP_GetStringTextString( va("INGAME_%s",bg_itemlist[itemNum].classname ), data, sizeof( data )))
+			if ( cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",bg_itemlist[itemNum].classname ), data, sizeof( data )))
 			{
 				// The pickup line is drawn on the screen for five seconds rather
 				// than printed to the console, which is where Outcast put it and

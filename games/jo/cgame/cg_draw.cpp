@@ -1630,7 +1630,7 @@ static void CG_DrawAmmoWarning( void ) {
 	}
 
 	if ( cg.lowAmmoWarning == 2 ) {
-		cgi_SP_GetStringTextString( "INGAME_INSUFFICIENTENERGY", text, sizeof(text) );
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "INSUFFICIENTENERGY", text, sizeof(text) );
 	} else {
 		return;
 		//s = "LOW AMMO WARNING";
@@ -1824,7 +1824,7 @@ static void CG_Draw2D( void )
 				CG_ClearDataPadCvars();
 			}
 
-			cgi_SP_GetStringTextString( "INGAME_DATAPAD_UPDATED", text, sizeof(text) );
+			cgi_SP_GetStringTextString( DF3_SP_PREFIX "DATAPAD_UPDATED", text, sizeof(text) );
 
 			int x_pos = 0;
 			y_pos = (SCREEN_HEIGHT/2)+80;
@@ -1838,7 +1838,7 @@ static void CG_Draw2D( void )
 			if (cg_updatedDataPadForcePower1.integer)
 			{
 				y_pos += 25;
-				cgi_SP_GetStringTextString("INGAME_NEW_FORCE_POWER_INFO", text, sizeof(text) );
+				cgi_SP_GetStringTextString(DF3_SP_PREFIX "NEW_FORCE_POWER_INFO", text, sizeof(text) );
 				if ( cg_missionInfoCentered.integer )
 				{
 					w = cgi_R_Font_StrLenPixels(text,cgs.media.qhFontSmall, 1.0f);
@@ -1850,7 +1850,7 @@ static void CG_Draw2D( void )
 			if (cg_updatedDataPadObjective.integer)
 			{
 				y_pos += 25;
-				cgi_SP_GetStringTextString( "INGAME_NEW_OBJECTIVE_INFO", text, sizeof(text) );
+				cgi_SP_GetStringTextString( DF3_SP_PREFIX "NEW_OBJECTIVE_INFO", text, sizeof(text) );
 				if ( cg_missionInfoCentered.integer )
 				{
 					w = cgi_R_Font_StrLenPixels(text,cgs.media.qhFontSmall, 1.0f);
