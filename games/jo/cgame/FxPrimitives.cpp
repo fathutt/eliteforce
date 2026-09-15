@@ -749,16 +749,30 @@ bool CLine::Update()
 			return false;
 		}
 
-		vec3_t	dir = { 0.0f }, end;
+		// THE WHOLE AXIS, NOT JUST THE FORWARD, and mOrgOffset as a point
+		// rather than a length. What stood here read the line's length out of
+		// mOrgOffset[0] - that is, out of origin1's x - and never looked at
+		// origin2 at all.
+		//
+		// Measured against Outcast's OWN shipped effects, in its own pk3:
+		// of its 22 muzzle flashes, origin1 appears in NOT ONE, and origin2
+		// appears in every one of the fifteen that have a Line at all. So the
+		// length was read from a field nobody wrote, which is zero, and every
+		// muzzle line in the game was drawn from a point to that same point.
+		// effects/blaster/muzzle_flash.efx says "origin2 24 0 0  30 0 0" and
+		// nothing else about where it goes.
+		//
+		// Academy reads the same files correctly: the offset is added to the
+		// bolt point and origin2 is a vector in the bolt's own frame, so a
+		// muzzle flash can point anywhere and not only straight ahead.
+		vec3_t	ax[3] = {}, end;
 		trace_t	trace;
 
 		// The bolt, if there is one, re-read every frame - see the note in
-		// CParticle::Update. A line takes only its direction from the axis,
-		// which is the bolt's forward.
+		// CParticle::Update.
 		if ( mModelNum >= 0 && mBoltNum >= 0 )
 		{
 			const centity_t &cent = cg_entities[mClientID];
-			vec3_t			ax[3];
 
 			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
 			{
@@ -769,19 +783,21 @@ bool CLine::Update()
 			{
 				return false;
 			}
-
-			VectorCopy( ax[0], dir );
 		}
 		else
 		{
-			// Get our current position and direction
+			// Get our current position and direction. There is no right or up
+			// on this path, and ax is zeroed above, so the two extra terms
+			// below contribute nothing - which is what it did before.
 			GetOrigin( mClientID, mOrigin1 );
-			GetDir( mClientID, dir );
+			GetDir( mClientID, ax[0] );
 		}
+
+		VectorAdd( mOrigin1, mOrgOffset, mOrigin1 );	// the offset is from the bolt point
 
 		if ( mFlags & FX_APPLY_PHYSICS )
 		{
-			VectorMA( mOrigin1, 2048, dir, end );
+			VectorMA( mOrigin1, 2048, ax[0], end );
 
 			theFxHelper.Trace( &trace, mOrigin1, NULL, NULL, end, mClientID, MASK_SHOT );
 
@@ -794,7 +810,9 @@ bool CLine::Update()
 		}
 		else
 		{
-			VectorMA( mOrigin1, mOrgOffset[0], dir, mOrigin2 );
+			VectorMA( mOrigin1, mVel[0], ax[0], mOrigin2 );
+			VectorMA( mOrigin2, mVel[1], ax[1], mOrigin2 );
+			VectorMA( mOrigin2, mVel[2], ax[2], mOrigin2 );
 		}
 	}
 

@@ -58,11 +58,6 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end,
 							vec3_t rgb1, vec3_t rgb2, float rgbParm,
 							int killTime, qhandle_t shader, int impactFX_id, int flags, int modelNum = -1, int boltNum = -1 );
 
-CLine *FX_AddLine( int clientID, vec3_t start, float size1, float size2, float sizeParm,
-									float alpha1, float alpha2, float alphaParm,
-									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									int killTime, qhandle_t shader, int impactFX_id, int flags, int modelNum = -1, int boltNum = -1 );
-
 CElectricity *FX_AddElectricity( vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
 							float alpha1, float alpha2, float alphaParm,
 							vec3_t sRGB, vec3_t eRGB, float rgbParm,

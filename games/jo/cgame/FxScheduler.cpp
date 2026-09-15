@@ -687,12 +687,13 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 {
 	vec3_t	sRGB, eRGB;
 	vec3_t	vel, accel;
-	vec3_t	org;
+	vec3_t	org, org2;
 	int		flags = 0;
 
 	// Origin calculations -- completely ignores most things
 	//-------------------------------------
-	VectorSet( org, fx->mOrigin1X.GetVal(), fx->mOrigin1Y.GetVal(), fx->mOrigin1Z.GetVal() );
+	VectorSet( org,  fx->mOrigin1X.GetVal(), fx->mOrigin1Y.GetVal(), fx->mOrigin1Z.GetVal() );
+	VectorSet( org2, fx->mOrigin2X.GetVal(), fx->mOrigin2Y.GetVal(), fx->mOrigin2Z.GetVal() );
 
 	// handle RGB color
 	if ( fx->mSpawnFlags & FX_RGB_COMPONENT_INTERP )
@@ -743,7 +744,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 	case Line:
 	//---------
 
-		FX_AddLine( clientID, org,
+		FX_AddLine( clientID, org, org2,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
@@ -1460,10 +1461,12 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 		if ( bolted )
 		{
-			// The bolt-taking form takes a START and a LENGTH rather than two
-			// points: a following line is drawn along the bolt's own forward,
-			// which is not known until the frame it is drawn in.
-			FX_AddLine( clientID, org,
+			// origin1 is the offset FROM the bolt and origin2 is a vector in
+			// the bolt's own frame - the same two fields as the branch below,
+			// read the same way. The comment that stood here said this form
+			// took a start and a LENGTH; it did, and that was the defect. See
+			// CLine::Update.
+			FX_AddLine( clientID, org, org2,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
