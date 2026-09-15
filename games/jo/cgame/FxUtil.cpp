@@ -421,8 +421,31 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 
 	if ( fx )
 	{
-		fx->SetOrigin1( NULL );
-		fx->SetOrgOffset( org );
+		// THE GUARD, NOT THE UNCONDITIONAL RELATIVE SETUP. See FIX-50: this
+		// factory spent part of 15 September putting EVERY particle's position
+		// into mOrgOffset and zeroing mOrigin1, which only CParticle::Update's
+		// FX_RELATIVE branch reads. A particle that is not following anything
+		// therefore drew at the world origin.
+		if ( flags & FX_RELATIVE && clientID >= 0 )
+		{
+			fx->SetOrigin1( NULL );
+			fx->SetOrgOffset( org );
+		}
+		else
+		{
+			fx->SetOrigin1( org );
+		}
+
+		// SetClient OUTSIDE the guard, unlike Academy and unlike the other five
+		// factories. CEffect's constructor memsets only mRefEnt, so mClientID,
+		// mModelNum and mBoltNum are uninitialised until something sets them -
+		// and Update reads them whenever the FLAGS carry FX_RELATIVE, which is
+		// a separate condition from clientID >= 0. No .efx can set that flag
+		// (no parse key maps to it), but CreateEffect's muzzle path ORs it in
+		// unconditionally, so a muzzle effect played with clientID < 0 would
+		// read three uninitialised ints. One line, and the window closes.
+		// The other five factories still have Academy's shape - see FIX-51.
+		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
 		fx->SetGravity( gravity );
@@ -480,7 +503,6 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		fx->SetMax( max );
 		fx->SetDeathFxID( deathID );
 		fx->SetImpactFxID( impactID );
-		fx->SetClient( clientID, modelNum, boltNum );
 
 		FX_AddPrimitive( fx, killTime );
 	}
@@ -696,8 +718,30 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 
 	if ( fx )
 	{
-		fx->SetOrigin1( NULL );
-		fx->SetOrgOffset( org );
+		// THE GUARD, NOT THE UNCONDITIONAL RELATIVE SETUP. See FIX-50: this
+		// factory spent part of 15 September putting EVERY tail's position into
+		// mOrgOffset and zeroing mOrigin1, which only the FX_RELATIVE branch
+		// reads. A tail that is not following anything drew at the world origin.
+		if ( flags & FX_RELATIVE && clientID >= 0 )
+		{
+			fx->SetOrigin1( NULL );
+			fx->SetOrgOffset( org );
+		}
+		else
+		{
+			fx->SetOrigin1( org );
+		}
+
+		// SetClient OUTSIDE the guard, unlike Academy and unlike the other five
+		// factories. CEffect's constructor memsets only mRefEnt, so mClientID,
+		// mModelNum and mBoltNum are uninitialised until something sets them -
+		// and Update reads them whenever the FLAGS carry FX_RELATIVE, which is
+		// a separate condition from clientID >= 0. No .efx can set that flag
+		// (no parse key maps to it), but CreateEffect's muzzle path ORs it in
+		// unconditionally, so a muzzle effect played with clientID < 0 would
+		// read three uninitialised ints. One line, and the window closes.
+		// The other five factories still have Academy's shape - see FIX-51.
+		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
 
@@ -762,7 +806,6 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		fx->SetSTScale( 1.0f, 1.0f );
 		fx->SetDeathFxID( deathID );
 		fx->SetImpactFxID( impactID );
-		fx->SetClient( clientID, modelNum, boltNum );
 
 		FX_AddPrimitive( fx, killTime );
 		// in the editor, fx may now be NULL
