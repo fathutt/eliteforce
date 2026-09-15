@@ -641,6 +641,13 @@ private:
 		// at all, so this costs nothing in the format.
 		bool	mIsRelative;
 
+		// WHICH SCENE THIS ONE BELONGS TO. Without it the portal pass would
+		// walk the whole schedule and draw the world's effects inside the sky,
+		// because the pass has no other way to tell them apart - the global
+		// gEffectsInPortal only covers what is created DURING a pass, and an
+		// effect with a delay was created in an earlier one.
+		bool	mPortalEffect;	// rww - render this before skyportals, and not in the normal world view.
+
 		vec3_t	mOrigin;
 		vec3_t	mAxis[3];
 	};
@@ -692,11 +699,11 @@ public:
 	// Nasty overloaded madness
 	void	PlayEffect( int id, vec3_t org );							// uses a default up axis
 	void	PlayEffect( int id, vec3_t org, vec3_t fwd );				// builds arbitrary perp. right vector, does a cross product to define up
-	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, int iLoopTime = 0, bool isRelative = false );
+	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, bool isPortal = false, int iLoopTime = 0, bool isRelative = false );
 	void	PlayEffect( const char *file, vec3_t org );					// uses a default up axis
 	void	PlayEffect( const char *file, vec3_t org, vec3_t fwd );		// builds arbitrary perp. right vector, does a cross product to define up
 	void	PlayEffect( const char *file, vec3_t origin,
-				vec3_t axis[3], const int boltInfo, const int entNum, int iLoopTime = 0, bool isRelative = false );
+				vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal = false, int iLoopTime = 0, bool isRelative = false );
 
 	void	StopEffect( const char *file, const int boltInfo );	//find a scheduled Looping effect with these parms and kill it
 

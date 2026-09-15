@@ -785,7 +785,10 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			// rather than being placed once when it spawns (ARC-33).
 			const bool isRelative = !!es->weapon;
 
-			theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, es->loopSound, isRelative );	//loopSound 0 = not looping, 1 for infinite, else duration
+			// the fxrunner spawning this effect is within a skyportal, so only render this effect within that portal.
+			const bool portalEnt = !!es->isPortalEnt;
+
+			theFxScheduler.PlayEffect( s, cent->lerpOrigin, axis, es->boltInfo, -1, portalEnt, es->loopSound, isRelative );	//loopSound 0 = not looping, 1 for infinite, else duration
 		}
 		else
 		{

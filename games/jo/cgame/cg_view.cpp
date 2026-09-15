@@ -1801,6 +1801,113 @@ CG_DrawActiveFrame
 Generates and draws a game scene and status information at the given time.
 =================
 */
+extern void cgi_CM_SnapPVS(vec3_t origin,byte *buffer);
+
+/*
+==============
+CG_DrawSkyBoxPortal
+
+The sky is a second scene, rendered from wherever the map's misc_skyportal
+stands, with RDF_SKYBOXPORTAL set so the renderer knows what it is looking at.
+Academy's, and the engine has been able to do this all along - rd-vulkan reads
+RDF_SKYBOXPORTAL in six places - it was the game half that Outcast never had.
+
+Everything it needs is in the CS_SKYBOXORG configstring that SP_misc_skyportal
+writes: the origin to look from, and a fog description that is parsed and
+deliberately thrown away, because Raven's own note says fog does not work this
+way and a fog brush should be used instead. The parse stays so that the string
+is consumed in full and a malformed one is caught rather than half-read.
+==============
+*/
+static void CG_DrawSkyBoxPortal(void)
+{
+	refdef_t backuprefdef;
+	const char *cstr;
+	char *token;
+
+	cstr = CG_ConfigString(CS_SKYBOXORG);
+
+	if (!cstr || !strlen(cstr))
+	{
+		// no skybox in this map
+		return;
+	}
+
+	backuprefdef = cg.refdef;
+
+	COM_BeginParseSession();
+	token = COM_ParseExt(&cstr, qfalse);
+	if (!token || !token[0])
+	{
+		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring\n");
+	}
+	cg.refdef.vieworg[0] = atof(token);
+
+	token = COM_ParseExt(&cstr, qfalse);
+	if (!token || !token[0])
+	{
+		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring\n");
+	}
+	cg.refdef.vieworg[1] = atof(token);
+
+	token = COM_ParseExt(&cstr, qfalse);
+	if (!token || !token[0])
+	{
+		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring\n");
+	}
+	cg.refdef.vieworg[2] = atof(token);
+
+	// setup fog the first time, ignore this part of the configstring after that
+	token = COM_ParseExt(&cstr, qfalse);
+	if (!token || !token[0])
+	{
+		CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring.  No fog state\n");
+	}
+	else
+	{
+		if ( atoi( token ) ) {
+			// this camera has fog
+			token = COM_ParseExt( &cstr, qfalse );
+			if ( !VALIDSTRING( token ) ) {
+				CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring.  No fog[0]\n");
+			}
+
+			token = COM_ParseExt(&cstr, qfalse);
+			if ( !VALIDSTRING( token ) ) {
+				CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring.  No fog[1]\n");
+			}
+
+			token = COM_ParseExt(&cstr, qfalse);
+			if ( !VALIDSTRING( token ) ) {
+				CG_Error( "CG_DrawSkyBoxPortal: error parsing skybox configstring.  No fog[2]\n");
+			}
+
+			COM_ParseExt( &cstr, qfalse );
+			COM_ParseExt( &cstr, qfalse );
+		}
+	}
+
+	COM_EndParseSession();
+
+	//inherit fov and axis from whatever the player is doing (regular, camera overrides or zoomed, whatever)
+	if ( !cg.hyperspace )
+	{
+		CG_AddPacketEntities( qtrue );	//rww - There was no proper way to put real entities inside the portal view before.
+										//This will put specially flagged entities in the render.
+		//Add effects flagged to play only in portals
+		theFxScheduler.AddScheduledEffects( true );
+	}
+
+	cg.refdef.rdflags |= RDF_SKYBOXPORTAL;	//mark portal scene specialness
+	cg.refdef.rdflags |= RDF_DRAWSKYBOX;	//drawk portal skies
+
+	cgi_CM_SnapPVS( cg.refdef.vieworg, cg.refdef.areamask );	//fill in my areamask for this view origin
+	// draw the skybox
+	cgi_R_RenderScene( &cg.refdef );
+
+	cg.refdef = backuprefdef;
+}
+
 extern void CG_BuildSolidList( void );
 void cgi_CM_SnapPVS(vec3_t origin,byte *buffer);
 extern vec3_t	serverViewOrg;
@@ -1921,7 +2028,7 @@ wasForceSpeed=isForceSpeed;
 
 	// build the render lists
 	if ( !cg.hyperspace ) {
-		CG_AddPacketEntities();			// adter calcViewValues, so predicted player state is correct
+		CG_AddPacketEntities( qfalse );			// adter calcViewValues, so predicted player state is correct
 		CG_AddMarks();
 	}
 
@@ -1994,6 +2101,8 @@ wasForceSpeed=isForceSpeed;
 
 	cg.refdef.time = cg.time;
 	memcpy( cg.refdef.areamask, cg.snap->areamask, sizeof( cg.refdef.areamask ) );
+
+	CG_DrawSkyBoxPortal();
 
 	// update audio positions
 	//This is done from the vieworg to get origin for non-attenuated sounds

@@ -2101,10 +2101,24 @@ CG_AddPacketEntities
 
 ===============
 */
-void CG_AddPacketEntities( void ) {
+void CG_AddPacketEntities( qboolean isPortal ) {
 	int					num;
 	centity_t			*cent;
 	playerState_t		*ps;
+
+	if (isPortal)
+	{
+		for ( num = 0 ; num < cg.snap->numEntities ; num++ )
+		{
+			cent = &cg_entities[ cg.snap->entities[ num ].number ];
+
+			if (cent->currentState.isPortalEnt)
+			{
+				CG_AddCEntity( cent );
+			}
+		}
+		return;
+	}
 
 	// set cg.frameInterpolation
 	if ( cg.nextSnap )

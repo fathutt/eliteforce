@@ -283,7 +283,7 @@ void CFxScheduler::AddLoopedEffects()
 			if ( cg_entities[entNum].gent && cg_entities[entNum].gent->inuse )
 			{// only play the looped effect when the ent is still inUse....
 				//very important to send a zero looptime so as not to recursively add me
-				PlayEffect( mLoopedEffectArray[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffectArray[i].mBoltInfo, -1, 0, mLoopedEffectArray[i].mIsRelative );
+				PlayEffect( mLoopedEffectArray[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffectArray[i].mBoltInfo, -1, mLoopedEffectArray[i].mPortalEffect, 0, mLoopedEffectArray[i].mIsRelative );
 				mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[mLoopedEffectArray[i].mId].mRepeatDelay;
 			}
 			else
@@ -784,7 +784,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, int iLoopTime, bool isRelative )
+void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int iLoopTime, bool isRelative )
 {
 	char	sfile[MAX_QPATH];
 
@@ -806,7 +806,7 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], 
 	}
 #endif
 
-	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum, iLoopTime, isRelative );
+	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum, isPortal, iLoopTime, isRelative );
 }
 
 //------------------------------------------------------
@@ -1089,7 +1089,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, int iLoopTime, bool isRelative )
+void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal, int iLoopTime, bool isRelative )
 {
 	SEffectTemplate			*fx;
 	CPrimitiveTemplate		*prim;
@@ -1126,7 +1126,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 
 		if (iLoopTime)//0 = not looping, 1 for infinite, else duration
 		{//store off the id to reschedule every frame
-			ScheduleLoopedEffect(id, boltInfo, false, iLoopTime, isRelative);
+			ScheduleLoopedEffect(id, boltInfo, isPortal, iLoopTime, isRelative);
 		}
 	}
 
@@ -1200,6 +1200,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 				sfx->mpTemplate = prim;
 				sfx->mClientID = -1;
 				sfx->mIsRelative = isRelative;
+				sfx->mPortalEffect = isPortal;
 
 				if ( boltInfo == -1 )
 				{
@@ -1346,7 +1347,7 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 	{
 		SScheduledEffect *effect = *itr;
 
-		if ( effect->mStartTime <= theFxHelper.mTime )
+		if ( portal == effect->mPortalEffect && effect->mStartTime <= theFxHelper.mTime )
 		{
 			if ( effect->mClientID >= 0 )
 			{
