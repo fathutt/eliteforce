@@ -665,7 +665,79 @@ bool COrientedParticle::Update()
 		return false;
 	}
 
-	if (( mTimeStart < theFxHelper.mTime ) && UpdateOrigin() == false )
+	// The reader for the bolt the factory now stores. Academy's, and it
+	// REPLACES UpdateOrigin rather than running beside it: a bolted particle
+	// integrates its own velocity in the bolt's frame, which is not what the
+	// world-space path does.
+	if ( mFlags & FX_RELATIVE )
+	{
+		if ( mClientID < 0 || mClientID >= ENTITYNUM_WORLD )
+		{	// we are somehow not bolted even though the flag is on?
+			return false;
+		}
+
+		vec3_t	org;
+		vec3_t	ax[3];
+
+		// Get our current position and direction
+		if ( mModelNum >= 0 && mBoltNum >= 0 )	//bolt style
+		{
+			const centity_t &cent = cg_entities[mClientID];
+
+			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
+			{
+				return false;
+			}
+
+			if ( !theFxHelper.GetOriginAxisFromBolt( cent, mModelNum, mBoltNum, org, ax ) )
+			{	//could not get bolt
+				return false;
+			}
+		}
+		else
+		{//fixme change this to bolt style...
+			vec3_t dir, ang;
+
+			GetOrigin( mClientID, org );
+			GetDir( mClientID, dir );
+
+			vectoangles( dir, ang );
+			AngleVectors( ang, ax[0], ax[1], ax[2] );
+		}
+
+		vec3_t 	realVel, realAccel;
+
+		VectorMA( org, mOrgOffset[0], ax[0], org );
+		VectorMA( org, mOrgOffset[1], ax[1], org );
+		VectorMA( org, mOrgOffset[2], ax[2], org );
+
+		const float	time = (theFxHelper.mTime - mTimeStart) * 0.001f;
+		// calc the real velocity and accel vectors
+		VectorScale( ax[0], mVel[0], realVel );
+		VectorMA( realVel, mVel[1], ax[1], realVel );
+		VectorMA( realVel, mVel[2], ax[2], realVel );
+		realVel[2] += 0.5f * mGravity * time;
+
+		VectorScale( ax[0], mAccel[0], realAccel );
+		VectorMA( realAccel, mAccel[1], ax[1], realAccel );
+		VectorMA( realAccel, mAccel[2], ax[2], realAccel );
+
+		// Get our real velocity at the current time, taking into account the effects of acceleration.
+		VectorMA( realVel, time, realAccel, realVel );
+
+		// Now move us to where we should be at the given time
+		VectorMA( org, time, realVel, mOrigin1 );
+
+		// Use the normal offset and add that to the actual normal of the bolt.
+		// Academy's own comment here is "NOTE: not tested!!!" and it is kept,
+		// because nothing in either game sets a normal offset yet.
+		vec3_t	boltAngles, offsetAngles, transformedAngles;
+		vectoangles( ax[0], boltAngles );
+		vectoangles( mNormalOffset, offsetAngles );
+		VectorAdd( boltAngles, offsetAngles, transformedAngles );
+		AngleVectors( transformedAngles, mNormal, NULL, NULL );
+	}
+	else if (( mTimeStart < theFxHelper.mTime ) && UpdateOrigin() == false )
 	{
 		// we are marked for death
 		return false;

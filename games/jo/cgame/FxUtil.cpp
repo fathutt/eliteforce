@@ -1183,14 +1183,14 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
 //-------------------------
 //  FX_AddOrientedParticle
 //-------------------------
-COrientedParticle *FX_AddOrientedParticle( vec3_t org, vec3_t norm, vec3_t vel, vec3_t accel,
+COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm, vec3_t vel, vec3_t accel,
 						float size1, float size2, float sizeParm,
 						float alpha1, float alpha2, float alphaParm,
 						vec3_t rgb1, vec3_t rgb2, float rgbParm,
 						float rotation, float rotationDelta,
 						vec3_t min, vec3_t max, float bounce,
 						int deathID, int impactID,
-						int killTime, qhandle_t shader, int flags = 0 )
+						int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -1201,8 +1201,18 @@ COrientedParticle *FX_AddOrientedParticle( vec3_t org, vec3_t norm, vec3_t vel, 
 
 	if ( fx )
 	{
-		fx->SetOrigin1( org );
-		fx->SetNormal( norm );
+		if ( flags & FX_RELATIVE && clientID >= 0 )
+		{
+			fx->SetOrigin1( NULL );
+			fx->SetOrgOffset( org );	// offset from the bolt point
+			fx->SetNormalOffset( norm );
+			fx->SetClient( clientID, modelNum, boltNum );
+		}
+		else
+		{
+			fx->SetOrigin1( org );
+			fx->SetNormal( norm );
+		}
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
 
@@ -1560,7 +1570,7 @@ void FX_AddQuad( vec3_t origin, vec3_t normal,
 							vec3_t sRGB, vec3_t eRGB,
 							float rotation, int life, qhandle_t shader, int flags )
 {
-	FX_AddOrientedParticle( origin, normal, vel, accel,
+	FX_AddOrientedParticle( -1, origin, normal, vel, accel,
 							sradius, eradius, 0.0f,
 							salpha, ealpha, 0.0f,
 							sRGB, eRGB, 0.0f,

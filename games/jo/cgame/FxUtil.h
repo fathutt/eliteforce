@@ -103,14 +103,14 @@ CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
 							vec3_t rgb1, vec3_t rgb2, float rgbParm,
 							int killTime, int flags );
 
-COrientedParticle *FX_AddOrientedParticle( vec3_t org, vec3_t norm, vec3_t vel, vec3_t accel,
+COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm, vec3_t vel, vec3_t accel,
 							float size1, float size2, float sizeParm,
 							float alpha1, float alpha2, float alphaParm,
 							vec3_t rgb1, vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
 							vec3_t min, vec3_t max, float bounce,
 							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags );
+							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
 
 CPoly *FX_AddPoly( vec3_t *verts, vec2_t *st, int numVerts,
 							vec3_t vel, vec3_t accel,

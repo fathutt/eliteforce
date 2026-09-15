@@ -3057,7 +3057,7 @@ void _PlayerSplash( const vec3_t origin, const vec3_t velocity, const float radi
 
 	float alpha = ( t / 8192.0f ) * 0.6f + 0.2f;
 
-	FX_AddOrientedParticle( end, trace.plane.normal, NULL, NULL,
+	FX_AddOrientedParticle( -1, end, trace.plane.normal, NULL, NULL,
 								6.0f, radius + Q_flrand(0.0f, 1.0f) * 48.0f, 0,
 								alpha, 0.0f, 0.0f,
 								WHITE, WHITE, 0.0f,
