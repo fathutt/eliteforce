@@ -29,8 +29,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern void Q3_SetViewEntity(int entID, const char *name);
 extern qboolean G_ClearViewEntity( gentity_t *ent );
 
-extern team_t TranslateTeamName( const char *name );
-extern const char	*TeamNames[TEAM_NUM_TEAMS];
 
 /*
 ===================
@@ -432,25 +430,28 @@ static void Svcmd_PlayerTeam_f(void)
 	if ( !*cmd2 || !cmd2[0] )
 	{
 		gi.Printf( S_COLOR_RED "'playerteam' - change player team, requires a team name!\n" );
-		gi.Printf( S_COLOR_RED "Current team is: %s\n", TeamNames[g_entities[0].client->playerTeam] );
+		gi.Printf( S_COLOR_RED "Current team is: %s\n", GetStringForID( TeamTable, g_entities[0].client->playerTeam ) );
 		gi.Printf( S_COLOR_RED "Valid team names are:\n");
 		for ( int n = (TEAM_FREE + 1); n < TEAM_NUM_TEAMS; n++ )
 		{
-			gi.Printf( S_COLOR_RED "%s\n", TeamNames[n] );
+			gi.Printf( S_COLOR_RED "%s\n", GetStringForID( TeamTable, n ) );
 		}
 	}
 	else
 	{
-		team_t team = TranslateTeamName( cmd2 );
+		team_t team = (team_t)GetIDForString( TeamTable, cmd2 );
 
-		if ( team == TEAM_FREE )
+		// ARC-87: not TEAM_FREE any more. GetIDForString says "no such name"
+		// with -1, and TEAM_FREE is now a name the table knows ("free"), so
+		// testing against it would reject a valid answer and accept a bad one.
+		if ( team == (team_t)-1 )
 		{
 			gi.Printf( S_COLOR_RED "'playerteam' unrecognized team name %s!\n", cmd2 );
-			gi.Printf( S_COLOR_RED "Current team is: %s\n", TeamNames[g_entities[0].client->playerTeam] );
+			gi.Printf( S_COLOR_RED "Current team is: %s\n", GetStringForID( TeamTable, g_entities[0].client->playerTeam ) );
 			gi.Printf( S_COLOR_RED "Valid team names are:\n");
 			for ( int n = TEAM_FREE; n < TEAM_NUM_TEAMS; n++ )
 			{
-				gi.Printf( S_COLOR_RED "%s\n", TeamNames[n] );
+				gi.Printf( S_COLOR_RED "%s\n", GetStringForID( TeamTable, n ) );
 			}
 		}
 		else

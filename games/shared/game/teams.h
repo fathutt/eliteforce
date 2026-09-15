@@ -27,17 +27,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // Shared gamecode: this file is compiled into BOTH games, and it is one file
 // rather than two copies. See claude/DF3-ARC03-Rule.md.
 //
-// The two lists were made identical by ARC-06. All that was left between the
-// copies was the pair of extern lines below, and they are Academy's: Outcast
-// has no TeamTable and no ClassTable at all. It names its teams and classes
-// with plain const char * arrays in NPC_stats.cpp and searches them with a
-// loop, where Academy carries stringID_table_t and calls GetIDForString.
-//
-// So Outcast gets two declarations of arrays it never defines. That is legal
-// and it costs nothing - a declaration with no reference emits no symbol - and
-// it is better than an #ifdef on the game, which is what this merge is for
-// getting rid of. The day Outcast's own lookups are brought to Academy's, the
-// declarations are already here.
+// The two lists were made identical by ARC-06, and ARC-87 closed what was left.
+// Until then these were two declarations Outcast never defined: it named its
+// teams and classes with plain const char * arrays in its own NPC_stats.cpp and
+// searched them with a loop, where Academy carried stringID_table_t and called
+// GetIDForString. Both tables now live in games/shared/game/nametables.cpp,
+// defined once, and BOTH games' spellings are in them - base_ja writes
+// "class CLASS_ATST" and base_jo writes "class atst", so the table carries both
+// and no data file was edited.
 
 
 typedef enum //# team_e
@@ -53,7 +50,10 @@ typedef enum //# team_e
 
 extern stringID_table_t TeamTable[];
 
-// This list is made up from the model directories, this MUST be in the same order as the ClassNames array in NPC_stats.cpp
+// This list is made up from the model directories, and ClassTable in
+// games/shared/game/nametables.cpp MUST name every one of them - the assertions
+// at the foot of that file are what now check the count, and they replace the
+// one that sat beside Outcast's ClassNames array before ARC-87 deleted it.
 // ARC-06: this list is Academy's, value for value.
 //
 // It used to be Academy's list minus fifteen entries, so every class after

@@ -33,102 +33,12 @@ extern qboolean NPCsPrecached;
 extern vec3_t playerMins;
 extern vec3_t playerMaxs;
 
-const char	*TeamNames[TEAM_NUM_TEAMS] =
-{
-	"",
-	"player",
-	"enemy",
-	"neutral"
-};
+// ARC-87: TeamNames[], ClassNames[], TranslateTeamName and TranslateClassName
+// are gone. Both games now read these two fields with GetIDForString on the
+// shared TeamTable and ClassTable in games/shared/game/nametables.cpp, which
+// carry BOTH spellings - "atst" and CLASS_ATST - so neither game's data files
+// were touched.
 
-// this list was made using the model directories, this MUST be in the same order as the CLASS_ enum in teams.h
-// ARC-06: no explicit size any more, and an assertion instead of a comment.
-//
-// teams.h says this array "MUST be in the same order as" class_t, and until now
-// that was all it said. An entry too MANY is a compile error already, because the
-// size was written out; an entry too FEW was silent - the tail filled with null
-// pointers and TranslateClassName walked into Q_stricmp( NULL, name ). The size
-// is dropped so the initialiser decides it, and the assertion below turns the
-// comment into something the compiler checks.
-const char	*ClassNames[] =
-{
-	"",				// class none
-	"atst",
-	"bartender",
-	"bespin_cop",
-	"claw",
-	"commando",
-	"desann",
-	"fish",
-	"flier2",
-	"galak",
-	"glider",
-	"gonk",
-	"gran",
-	"howler",
-	"rancor",
-	"sand_creature",
-	"wampa",
-	"imperial",
-	"impworker",
-	"interrogator",
-	"jan",
-	"jedi",
-	"kyle",
-	"lando",
-	"lizard",
-	"luke",
-	"mark1",
-	"mark2",
-	"galak_mech",
-	"minemonster",
-	"monmotha",
-	"morgankatarn",
-	"mouse",
-	"murjj",
-	"prisoner",
-	"probe",
-	"protocol",
-	"r2d2",
-	"r5d2",
-	"rebel",
-	"reborn",
-	"reelo",
-	"remote",
-	"rodian",
-	"seeker",
-	"sentry",
-	"shadowtrooper",
-	"saboteur",
-	"stormtrooper",
-	"swamp",
-	"swamptrooper",
-	"noghri",
-	"tavion",
-	"alora",
-	"trandoshan",
-	"ugnaught",
-	"jawa",
-	"weequay",
-	"tusken",
-	"bobafett",
-	"rockettrooper",
-	"saber_droid",
-	"assassin_droid",
-	"hazard_trooper",
-	"player",
-	"vehicle",
-};
-
-// The names above are Academy's classes spelled the way this array spells the
-// ones Outcast already had - lower case, underscores. Nothing in Outcast's NPC
-// files names them, and nothing is expected to: they are here so that index and
-// enumerator stay the same number, which is the whole point of ARC-06.
-//
-// This is the assertion the comment in teams.h has been asking for since 2002.
-static_assert( sizeof( ClassNames ) / sizeof( ClassNames[0] ) == CLASS_NUM_CLASSES,
-	"ClassNames and class_t have drifted apart: TranslateClassName indexes one "
-	"by the other, so a missing entry is a null pointer handed to Q_stricmp" );
 
 
 /*
@@ -169,33 +79,6 @@ qboolean G_ParseLiteral( const char **data, const char *string )
 //
 #define MAX_NPC_DATA_SIZE 0x40000
 char	NPCParms[MAX_NPC_DATA_SIZE];
-
-team_t TranslateTeamName( const char *name )
-{
-	for ( int n = (TEAM_FREE + 1); n < TEAM_NUM_TEAMS; n++ )
-	{
-		if ( Q_stricmp( TeamNames[n], name ) == 0 )
-		{
-			return ((team_t) n);
-		}
-	}
-
-	return TEAM_FREE;
-}
-
-
-class_t TranslateClassName( const char *name )
-{
-	for ( int n = (CLASS_NONE + 1); n < CLASS_NUM_CLASSES; n++ )
-	{
-		if ( Q_stricmp( ClassNames[n], name ) == 0 )
-		{
-			return ((class_t) n);
-		}
-	}
-
-	return CLASS_NONE;  // I hope this never happens, maybe print a warning
-}
 
 /*
 static rank_t TranslateRankName( const char *name )
@@ -908,7 +791,7 @@ void NPC_Precache ( gentity_t *spawner )
 			{
 				continue;
 			}
-			playerTeam = TranslateTeamName(value);
+			playerTeam = (team_t)GetIDForString( TeamTable, value );
 			continue;
 		}
 
@@ -1904,7 +1787,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				{
 					continue;
 				}
-				NPC->client->playerTeam = TranslateTeamName(value);
+				NPC->client->playerTeam = (team_t)GetIDForString( TeamTable, value );
 				continue;
 			}
 
@@ -1915,7 +1798,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				{
 					continue;
 				}
-				NPC->client->enemyTeam = TranslateTeamName(value);
+				NPC->client->enemyTeam = (team_t)GetIDForString( TeamTable, value );
 				continue;
 			}
 
@@ -1926,7 +1809,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				{
 					continue;
 				}
-				NPC->client->NPC_class = TranslateClassName(value);
+				NPC->client->NPC_class = (class_t)GetIDForString( ClassTable, value );
 				continue;
 			}
 

@@ -405,7 +405,6 @@ so, the basic time between firing is a random time between
 
 "soundSet"	Ambient sound set to play when this trigger is activated
 */
-team_t TranslateTeamName( const char *name );
 void SP_trigger_multiple( gentity_t *ent )
 {
 	char	buffer[MAX_QPATH];
@@ -441,7 +440,7 @@ void SP_trigger_multiple( gentity_t *ent )
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = TranslateTeamName( ent->team );
+		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
 		ent->team = NULL;
 	}
 
@@ -491,7 +490,7 @@ void SP_trigger_once( gentity_t *ent )
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = TranslateTeamName( ent->team );
+		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
 		ent->team = NULL;
 	}
 

@@ -25,7 +25,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "b_local.h"
 
-extern team_t TranslateTeamName( const char *name );
 extern	cvar_t	*g_spskill;
 
 void G_SetEnemy( gentity_t *self, gentity_t *enemy );
@@ -612,7 +611,7 @@ void finish_spawning_turret( gentity_t *base )
 
 	if ( base->team && base->team[0] )
 	{
-		base->noDamageTeam = TranslateTeamName( base->team );
+		base->noDamageTeam = (team_t)GetIDForString( TeamTable, base->team );
 		base->team = NULL;
 	}
 
@@ -1470,7 +1469,7 @@ void SP_PAS( gentity_t *base )
 	base->noDamageTeam = TEAM_NEUTRAL;
 	if ( base->team && base->team[0] )
 	{
-		base->noDamageTeam = TranslateTeamName( base->team );
+		base->noDamageTeam = (team_t)GetIDForString( TeamTable, base->team );
 		base->team = NULL;
 	}
 

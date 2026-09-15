@@ -70,95 +70,9 @@ stringID_table_t footstepTypeTable[] =
 	{ NULL,-1 }
 };
 
-// FPTable moved to games/shared/game/nametables.cpp at ARC-86.
+// FPTable moved to games/shared/game/nametables.cpp at ARC-86; TeamTable and
+// ClassTable followed it at ARC-87, and both are declared in shared teams.h.
 extern stringID_table_t FPTable[];
-
-
-stringID_table_t TeamTable[] =
-{
-	{ "free", TEAM_FREE },			// caution, some code checks a team_t via "if (!team_t_varname)" so I guess this should stay as entry 0, great or what? -slc
-	ENUM2STRING(TEAM_FREE),			// caution, some code checks a team_t via "if (!team_t_varname)" so I guess this should stay as entry 0, great or what? -slc
-	{ "player", TEAM_PLAYER },
-	ENUM2STRING(TEAM_PLAYER),
-	{ "enemy", TEAM_ENEMY },
-	ENUM2STRING(TEAM_ENEMY),
-	{ "neutral", TEAM_NEUTRAL },	// most droids are team_neutral, there are some exceptions like Probe,Seeker,Interrogator
-	ENUM2STRING(TEAM_NEUTRAL),	// most droids are team_neutral, there are some exceptions like Probe,Seeker,Interrogator
-	{ "",	-1 }
-};
-
-
-// this list was made using the model directories, this MUST be in the same order as the CLASS_ enum in teams.h
-stringID_table_t ClassTable[] =
-{
-	ENUM2STRING(CLASS_NONE),				// hopefully this will never be used by an npc), just covering all bases
-	ENUM2STRING(CLASS_ATST),				// technically droid...
-	ENUM2STRING(CLASS_BARTENDER),
-	ENUM2STRING(CLASS_BESPIN_COP),
-	ENUM2STRING(CLASS_CLAW),
-	ENUM2STRING(CLASS_COMMANDO),
-	ENUM2STRING(CLASS_DESANN),
-	ENUM2STRING(CLASS_FISH),
-	ENUM2STRING(CLASS_FLIER2),
-	ENUM2STRING(CLASS_GALAK),
-	ENUM2STRING(CLASS_GLIDER),
-	ENUM2STRING(CLASS_GONK),				// droid
-	ENUM2STRING(CLASS_GRAN),
-	ENUM2STRING(CLASS_HOWLER),
-	ENUM2STRING(CLASS_RANCOR),
-	ENUM2STRING(CLASS_SAND_CREATURE),
-	ENUM2STRING(CLASS_WAMPA),
-	ENUM2STRING(CLASS_IMPERIAL),
-	ENUM2STRING(CLASS_IMPWORKER),
-	ENUM2STRING(CLASS_INTERROGATOR),		// droid
-	ENUM2STRING(CLASS_JAN),
-	ENUM2STRING(CLASS_JEDI),
-	ENUM2STRING(CLASS_KYLE),
-	ENUM2STRING(CLASS_LANDO),
-	ENUM2STRING(CLASS_LIZARD),
-	ENUM2STRING(CLASS_LUKE),
-	ENUM2STRING(CLASS_MARK1),			// droid
-	ENUM2STRING(CLASS_MARK2),			// droid
-	ENUM2STRING(CLASS_GALAKMECH),		// droid
-	ENUM2STRING(CLASS_MINEMONSTER),
-	ENUM2STRING(CLASS_MONMOTHA),
-	ENUM2STRING(CLASS_MORGANKATARN),
-	ENUM2STRING(CLASS_MOUSE),			// droid
-	ENUM2STRING(CLASS_MURJJ),
-	ENUM2STRING(CLASS_PRISONER),
-	ENUM2STRING(CLASS_PROBE),			// droid
-	ENUM2STRING(CLASS_PROTOCOL),			// droid
-	ENUM2STRING(CLASS_R2D2),				// droid
-	ENUM2STRING(CLASS_R5D2),				// droid
-	ENUM2STRING(CLASS_REBEL),
-	ENUM2STRING(CLASS_REBORN),
-	ENUM2STRING(CLASS_REELO),
-	ENUM2STRING(CLASS_REMOTE),
-	ENUM2STRING(CLASS_RODIAN),
-	ENUM2STRING(CLASS_SEEKER),			// droid
-	ENUM2STRING(CLASS_SENTRY),
-	ENUM2STRING(CLASS_SHADOWTROOPER),
-	ENUM2STRING(CLASS_SABOTEUR),
-	ENUM2STRING(CLASS_STORMTROOPER),
-	ENUM2STRING(CLASS_SWAMP),
-	ENUM2STRING(CLASS_SWAMPTROOPER),
-	ENUM2STRING(CLASS_NOGHRI),
-	ENUM2STRING(CLASS_TAVION),
-	ENUM2STRING(CLASS_ALORA),
-	ENUM2STRING(CLASS_TRANDOSHAN),
-	ENUM2STRING(CLASS_UGNAUGHT),
-	ENUM2STRING(CLASS_JAWA),
-	ENUM2STRING(CLASS_WEEQUAY),
-	ENUM2STRING(CLASS_TUSKEN),
-	ENUM2STRING(CLASS_BOBAFETT),
-	ENUM2STRING(CLASS_ROCKETTROOPER),
-	ENUM2STRING(CLASS_SABER_DROID),
-	ENUM2STRING(CLASS_PLAYER),
-	ENUM2STRING(CLASS_ASSASSIN_DROID),
-	ENUM2STRING(CLASS_HAZARD_TROOPER),
-	ENUM2STRING(CLASS_VEHICLE),
-	{ "",	-1 }
-};
 
 /*
 NPC_ReactionTime

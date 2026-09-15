@@ -27,7 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_media.h"
 #include "../../../code/qcommon/df3_strip_ext.h"
 
-extern team_t TranslateTeamName( const char *name );
 
 //client side shortcut hacks from cg_local.h
 //extern void CG_SurfaceExplosion( vec3_t origin, vec3_t normal, float radius, float shake_speed, qboolean smoke );
@@ -420,7 +419,7 @@ void SP_func_breakable( gentity_t *self )
 
 	if ( self->team && self->team[0] )
 	{
-		self->noDamageTeam = TranslateTeamName( self->team );
+		self->noDamageTeam = (team_t)GetIDForString( TeamTable, self->team );
 		if(self->noDamageTeam == TEAM_FREE)
 		{
 			G_Error("team name %s not recognized", self->team);
@@ -979,7 +978,7 @@ void SP_misc_model_breakable( gentity_t *ent )
 
 	if ( ent->team && ent->team[0] )
 	{
-		ent->noDamageTeam = TranslateTeamName( ent->team );
+		ent->noDamageTeam = (team_t)GetIDForString( TeamTable, ent->team );
 		if ( ent->noDamageTeam == TEAM_FREE )
 		{
 			G_Error("team name %s not recognized", ent->team);

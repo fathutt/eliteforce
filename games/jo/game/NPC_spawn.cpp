@@ -43,8 +43,6 @@ extern void Jedi_Cloak( gentity_t *self );
 
 extern void G_MatchPlayerWeapon( gentity_t *ent );
 extern void Q3_SetParm (int entID, int parmNum, const char *parmValue);
-extern team_t TranslateTeamName( const char *name );
-extern const char	*TeamNames[TEAM_NUM_TEAMS];
 
 //extern void CG_ShimmeryThing_Spawner( vec3_t start, vec3_t end, float radius, qboolean taper, int duration );
 //extern void NPC_StasisSpawnEffect( gentity_t *ent );
@@ -2949,7 +2947,7 @@ void NPC_Kill_f( void )
 			gi.Printf( S_COLOR_RED"Valid team names are:\n");
 			for ( n = (TEAM_FREE + 1); n < TEAM_NUM_TEAMS; n++ )
 			{
-				gi.Printf( S_COLOR_RED"%s\n", TeamNames[n] );
+				gi.Printf( S_COLOR_RED"%s\n", GetStringForID( TeamTable, n ) );
 			}
 			gi.Printf( S_COLOR_RED"nonally - kills all but your teammates\n" );
 			return;
@@ -2961,15 +2959,16 @@ void NPC_Kill_f( void )
 		}
 		else
 		{
-			killTeam = TranslateTeamName( name );
+			killTeam = (team_t)GetIDForString( TeamTable, name );
 
-			if ( killTeam == TEAM_FREE )
+			// ARC-87: -1 is "no such name", see Svcmd_PlayerTeam_f.
+			if ( killTeam == (team_t)-1 )
 			{
 				gi.Printf( S_COLOR_RED"NPC_Kill Error: team '%s' not recognized\n", name );
 				gi.Printf( S_COLOR_RED"Valid team names are:\n");
 				for ( n = (TEAM_FREE + 1); n < TEAM_NUM_TEAMS; n++ )
 				{
-					gi.Printf( S_COLOR_RED"%s\n", TeamNames[n] );
+					gi.Printf( S_COLOR_RED"%s\n", GetStringForID( TeamTable, n ) );
 				}
 				gi.Printf( S_COLOR_RED"nonally - kills all but your teammates\n" );
 				return;
