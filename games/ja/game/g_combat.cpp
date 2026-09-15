@@ -654,16 +654,16 @@ void DeathFX( gentity_t *ent )
 	case CLASS_PROBE:
 		VectorCopy( ent->currentOrigin, effectPos );
 		effectPos[2] += 50;
-		G_PlayEffect( DF3_FX_PROBE_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/probeexplosion1", effectPos );
 		break;
 
 	case CLASS_ATST:
 		AngleVectors( ent->currentAngles, NULL, right, NULL );
 		VectorMA( ent->currentOrigin, 20, right, effectPos );
 		effectPos[2] += 180;
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		VectorMA( effectPos, -40, right, effectPos );
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		break;
 
 	case CLASS_SEEKER:
@@ -698,14 +698,14 @@ void DeathFX( gentity_t *ent )
 	case CLASS_MARK2:
 		VectorCopy( ent->currentOrigin, effectPos );
 		effectPos[2] -= 15;
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		G_SoundOnEnt( ent, CHAN_AUTO, "sound/chars/mark2/misc/mark2_explo" );
 		break;
 
 	case CLASS_INTERROGATOR:
 		VectorCopy( ent->currentOrigin, effectPos );
 		effectPos[2] -= 15;
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		G_SoundOnEnt( ent, CHAN_AUTO, "sound/chars/interrogator/misc/int_droid_explo" );
 		break;
 
@@ -713,11 +713,11 @@ void DeathFX( gentity_t *ent )
 		AngleVectors( ent->currentAngles, NULL, right, NULL );
 		VectorMA( ent->currentOrigin, 10, right, effectPos );
 		effectPos[2] -= 15;
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		VectorMA( effectPos, -20, right, effectPos );
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		VectorMA( effectPos, -20, right, effectPos );
-		G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+		G_PlayEffect( "explosions/droidexplosion1", effectPos );
 		G_SoundOnEnt( ent, CHAN_AUTO, "sound/chars/mark1/misc/mark1_explo" );
 		break;
 

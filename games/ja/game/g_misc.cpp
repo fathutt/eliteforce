@@ -2577,7 +2577,7 @@ void welder_think( gentity_t *self )
 		VectorSubtract( self->currentOrigin, org, dir );
 		VectorNormalize( dir );
 		// we want the  welder effect to face inwards....
-		G_PlayEffect( DF3_FX_BLUE_WELD_SPARKS, org, dir );
+		G_PlayEffect( "blueWeldSparks", org, dir );
 		G_RadiusDamage( org, self, 10, 45, self, MOD_UNKNOWN );
 	}
 
@@ -2620,7 +2620,7 @@ void SP_misc_model_welder( gentity_t *ent )
 
 	ent->takedamage = qfalse;
 	ent->contents = 0;
-	G_EffectIndex( DF3_FX_BLUE_WELD_SPARKS );
+	G_EffectIndex( "blueWeldSparks" );
 	ent->noise_index = G_SoundIndex( "sound/movers/objects/welding.wav" );
 
 	ent->s.modelindex = G_ModelIndex( "models/map_objects/cairn/welder.glm" );
@@ -2959,7 +2959,7 @@ void misc_atst_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, 
 	vec3_t effectPos;
 	VectorCopy( self->currentOrigin, effectPos );
 	effectPos[2] -= 15;
-	G_PlayEffect( DF3_FX_DROID_EXPLOSION, effectPos );
+	G_PlayEffect( "explosions/droidexplosion1", effectPos );
 //	G_PlayEffect( "small_chunks", effectPos );
 	//set these to defaults that work in a worst-case scenario (according to current animation.cfg)
 	gi.G2API_StopBoneAnimIndex( &self->ghoul2[self->playerModel], self->craniumBone );

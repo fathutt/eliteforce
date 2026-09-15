@@ -41,37 +41,30 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // ARC-47's, widened from the datapad to the whole project (ARC-65).
 #define DF3_SP_PREFIX		"SP_INGAME_"
 
-// THREE EFFECT NAMES STILL WAIT ON A DECISION, AND SEVEN NO LONGER DO.
+// THE TEN RE-FOLDERED EFFECTS ARE ONE NAME EACH NOW, AND THE MACROS ARE GONE.
 //
-// Raven re-foldered ten effects between the games. Measured in
-// data/base/effects, the ten split three ways:
+// Raven re-foldered ten effects between the games and this file carried a
+// per-game #define for each while the question was open. It is closed: the
+// owner chose one name per effect, Academy preferred. Seven were never a
+// question - five pairs are the same file byte for byte, and saber_block and
+// saber_cut differ only in how they spell a sub-effect that is itself the same
+// file. Two were a real choice and went Academy's way: explosions/
+// droidexplosion1 and explosions/probeexplosion1 add "repeatDelay 300", use
+// explosion_huge3.mp3 where the flat pair used a PROBE death sound in a droid
+// explosion, and drop a "height 10".
 //
-//   SEVEN ARE THE SAME EFFECT under both names, so the spelling was never a
-//   decision and they are gone from here - the call sites write Academy's path
-//   directly. Five are byte-identical files; saber_block and saber_cut differ
-//   ONLY by how they spell a sub-effect ("smoke" against "volumetric/smoke"),
-//   and those two are themselves the same file, checked one level down.
+// THE TENTH WENT THE OTHER WAY, AND NOT AS AN EXCEPTION TO THE PREFERENCE.
+// Academy names "sparks/blueWeldSparks" and Raven never shipped it: its
+// assets1.pk3 carries nine .efx under effects/sparks/ and that is not one of
+// them, no pk3 on the disk has it under any casing, and neither does either
+// retail install. The effect exists once, as Outcast's effects/blueweldsparks
+// .efx from 2002. So "prefer Academy" had nothing to prefer, and both games now
+// name the file that exists - which means Academy's weld sparks play for the
+// first time since 2003.
 //
-//   TWO ARE GENUINELY DIFFERENT FILES. explosions/droidexplosion1 adds
-//   "repeatDelay 300", swaps sound/chars/probe/misc/death1.mp3 - a PROBE sound
-//   in a droid explosion - for explosion_huge3.mp3, and drops a "height 10".
-//   explosions/probeexplosion1 does the same and drops a second "height 10".
-//   The owner already chose Academy's paths for these two at 147973e, where
-//   they went into games/shared - so Outcast ALREADY plays the Academy version
-//   from AI_Mark1, AI_Mark2, AI_Atst, AI_Interrogator and AI_ImperialProbe,
-//   and only g_combat.cpp and g_misc.cpp still play its own. The two spellings
-//   disagreeing INSIDE one game is the thing to fix; which one wins is his.
-//
-//   ONE HAS NO FOLDERED FILE AT ALL. sparks/blueWeldSparks does not exist;
-//   only blueWeldSparks does. So Academy names an effect that is not there and
-//   its weld sparks cannot be playing. Outcast's spelling is the working one.
-//
-// Until those three are answered the macro keeps each game where it was, which
-// changes nothing while the question is open. The pattern itself is
-// DF3_SP_PREFIX's (ARC-47, widened in ARC-65).
-#define DF3_FX_BLUE_WELD_SPARKS   "sparks/blueWeldSparks"
-#define DF3_FX_DROID_EXPLOSION    "explosions/droidexplosion1"
-#define DF3_FX_PROBE_EXPLOSION    "explosions/probeexplosion1"
+// The pattern this used - per-game DATA in a per-game header, never an #ifdef -
+// is DF3_SP_PREFIX's above (ARC-47, widened in ARC-65). It was the right shape
+// for a question and the wrong shape for an answer.
 
 #define	DEFAULT_GRAVITY		800
 #define	GIB_HEALTH			-40
