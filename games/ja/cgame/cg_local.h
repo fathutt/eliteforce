@@ -1253,6 +1253,22 @@ void	cgi_UI_SetActive_Menu(const char *name);
 
 void	SetWeaponSelectTime(void);
 
+// NO DEFAULT ARGUMENT HERE, AND THE REASON IS ACADEMY'S INCLUDE GRAPH. Both
+// games' g_breakable.cpp declares this function itself, with the default, and
+// that is the only translation unit that calls it with nine arguments. Academy's
+// cg_media.h - which g_breakable.cpp includes - pulls in cg_local.h, so for
+// Academy BOTH declarations land in one translation unit, and a default argument
+// may be given only once there. Outcast's cg_media.h does not, which is why the
+// red build named only Academy. Keeping the default on the extern and off this
+// declaration makes the two games' text identical again.
+void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins, const vec3_t maxs,
+					float speed, int numChunks, material_t chunkType, int customChunk, float baseScale, int customSound );
+
+// The six effect helpers below came with Academy and Outcast never had them;
+// they are defined in games/shared/cgame/cg_effects.cpp, so both games declare
+// them the same way. The default arguments live HERE and not on the definition:
+// a default argument may be given once per translation unit, and the shared
+// definition is compiled into both.
 void CG_PlayEffectBolted( const char *fxName, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
 void CG_PlayEffectIDBolted( const int fxID, const int modelIndex, const int boltIndex, const int entNum, vec3_t origin, int iLoopTime=0, const bool isRelative=false );
 void CG_PlayEffectOnEnt( const char *fxName, const int clientNum, vec3_t origin, const vec3_t fwd );

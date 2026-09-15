@@ -23,9 +23,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_effects.c -- these functions generate localentities
 
-#include "cg_headers.h"
+// ARC-60. One copy for both games. The include names its directory, which is
+// what makes it findable from either game's build without an #ifdef (CI-27,
+// CI-33): each game's cgame directory is an include root and carries its own
+// common_headers.h. Outcast's names cg_local.h, g_local.h, g_functions.h and
+// b_local.h directly; Academy's reaches the same four through its cg_headers.h.
+#include "cgame/common_headers.h"
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
@@ -399,7 +404,7 @@ Fun chunk spewer
 */
 
 void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins, const vec3_t maxs,
-						float speed, int numChunks, material_t chunkType, int customChunk, float baseScale, int customSound = 0 )
+						float speed, int numChunks, material_t chunkType, int customChunk, float baseScale, int customSound )
 {
 	localEntity_t	*le;
 	refEntity_t		*re;
@@ -423,6 +428,21 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 			cgi_S_StartSound( NULL, owner, CHAN_BODY, cgs.sound_precache[customSound] );
 		}
 	}
+	// ACADEMY'S FORM IS KEPT HERE WORD FOR WORD, INCLUDING WHERE IT PUTS bounce.
+	// Outcast never passes customSound - its three calls in g_breakable.cpp stop
+	// at baseScale and take the default zero - so for Outcast every !customSound
+	// below is always true and this whole parameter is transparent. Merging
+	// therefore changes neither game.
+	//
+	// It is kept word for word ON PURPOSE, because in two of these cases the
+	// guard also swallows "bounce = LEBS_ROCK" and "bounce = LEBS_METAL", which
+	// are not sounds at all: they pick how the chunk behaves when it lands.
+	// Academy's g_breakable.cpp:179 really does pass self->noise_index, so a
+	// breakable that brings its own break sound also loses its chunks' bounce
+	// type. That is FIX-52 and it is a row in the registry, not a fix here:
+	// changing what Academy does on screen is the owner's call, and a merge that
+	// quietly repairs behaviour is a merge nobody can check.
+	//
 	// Set up our chunk sound info...breaking sounds are done here so they are done once on breaking..some return instantly because the chunks are done with effects instead of models
 	switch( chunkType )
 	{
