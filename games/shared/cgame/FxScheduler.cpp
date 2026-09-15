@@ -1138,7 +1138,15 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 		return;
 	}
 
-	int	modelNum = 0, boltNum = 0;
+	// boltNum STARTS AT -1, NOT 0, because 0 is a real bolt. The guard below
+	// is "boltInfo > 0" and the encoder packs bolt, model and entity into one
+	// int with the bolt at shift 0 (G2API_AttachEnt), so bolt 0 of model 0 on
+	// entity 0 encodes as exactly 0 and reads here as "no bolt at all". With
+	// this initialised to 0 that case stores mBoltNum = 0, which the reader
+	// takes for a real bolt; with -1 it stores "not bolted" and the effect
+	// plays at the origin. The guard itself is wrong in both games - see
+	// FIX-49 - and this is not the place to change it.
+	int	modelNum = 0, boltNum = -1;
 	int	entityNum = entNum;
 
 	if ( boltInfo > 0 )
@@ -1201,7 +1209,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 			}
 
 			// if the delay is so small, we may as well just create this bit right now
-			if ( delay < 1 && !forceScheduling )
+			if ( delay < 1 && !forceScheduling && !isPortal )
 			{
 				if ( boltInfo == -1 && entNum != -1 )
 				{
@@ -1227,6 +1235,8 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 				sfx->mpTemplate = prim;
 				sfx->mClientID = -1;
 				sfx->mIsRelative = isRelative;
+				sfx->mEntNum = entityNum;	//ent if bolted, else -1 for none, or -2 for _Immersion client 0
+
 				sfx->mPortalEffect = isPortal;
 
 				if ( boltInfo == -1 )
@@ -1235,7 +1245,6 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 					{
 						// we aren't bolting, so make sure the spawn system knows this by putting -1's in these fields
 						sfx->mBoltNum = -1;
-						sfx->mEntNum = -1;
 						sfx->mModelNum = 0;
 
 						if ( origin )
@@ -1253,7 +1262,6 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 					{
 						// we are doing bolting onto the origin of the entity, so use a cheaper method
 						sfx->mBoltNum = -1;
-						sfx->mEntNum = entityNum;
 						sfx->mModelNum = 0;
 
 						AxisCopy( axis, sfx->mAxis );
@@ -1263,7 +1271,6 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 				{
 					// we are bolting, so store the extra info
 					sfx->mBoltNum = boltNum;
-					sfx->mEntNum = entityNum;
 					sfx->mModelNum = modelNum;
 
 					// Also, the ghoul bolt may not be around yet, so delay the creation one frame
@@ -1348,14 +1355,20 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward, 
 //	the template effect into a real one.
 //
 // Input:
-//	none
+//	boolean portal (true when adding effects to be drawn in the skyportal)
 //
 // Return:
 //	none
 //------------------------------------------------------
 void CFxScheduler::AddScheduledEffects( bool portal )
 {
-	if ( portal )
+	TScheduledEffect::iterator	itr, next;
+	vec3_t						origin;
+	vec3_t						axis[3];
+	int							oldEntNum = -1, oldBoltIndex = -1, oldModelNum = -1;
+	qboolean					doesBoltExist  = qfalse;
+
+	if (portal)
 	{
 		gEffectsInPortal = true;
 	}
@@ -1363,12 +1376,6 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 	{
 		AddLoopedEffects();
 	}
-
-	TScheduledEffect::iterator	itr, next;
-	vec3_t						origin;
-	vec3_t						axis[3];
-	int							oldEntNum = -1, oldBoltIndex = -1, oldModelNum = -1;
-	qboolean					doesBoltExist  = qfalse;
 
 	for ( itr = mFxSchedule.begin(); itr != mFxSchedule.end(); /* do nothing */ )
 	{
@@ -1399,12 +1406,18 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 			}
 			else
 			{
-				const centity_t &cent = cg_entities[effect->mEntNum];
-
-				doesBoltExist=qfalse;
+				// NO "doesBoltExist = qfalse" HERE, and that line was a defect.
+				// The three old* variables cache the last bolt looked up, so
+				// the block below runs only when the bolt CHANGES. Clearing the
+				// answer first meant that the second and every later effect
+				// sharing one bolt took the cached path, found the flag false
+				// because it had just been cleared, and was silently dropped.
+				// One .efx with two delayed primitives on the same bolt drew
+				// one of them.
 				// do we need to go and re-get the bolt matrix again? Since it takes time lets try and do it only once
 				if ((effect->mModelNum != oldModelNum) || (effect->mEntNum != oldEntNum) || (effect->mBoltNum != oldBoltIndex))
 				{
+					const centity_t &cent = cg_entities[effect->mEntNum];
 					if (cent.gent->ghoul2.IsValid())
 					{
 						if (effect->mModelNum>=0&&effect->mModelNum<cent.gent->ghoul2.size())
@@ -1726,9 +1739,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	case Particle:
 	//---------
 
-		if ( bolted )
-		{
-			FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
+		FX_AddParticle( clientID, org, vel, accel, fx->mGravity.GetVal(),
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
@@ -1736,61 +1747,24 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
-		}
-		else
-		{
-			FX_AddParticle( -1, org, vel, accel, fx->mGravity.GetVal(),
-						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
-						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
-						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
-						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
-						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
-		}
 		break;
 
 	//---------
 	case Line:
 	//---------
 
-		if ( bolted )
-		{
-			// origin1 is the offset FROM the bolt and origin2 is a vector in
-			// the bolt's own frame - the same two fields as the branch below,
-			// read the same way. The comment that stood here said this form
-			// took a start and a LENGTH; it did, and that was the defect. See
-			// CLine::Update.
-			FX_AddLine( clientID, org, org2,
+		FX_AddLine( clientID, org, org2,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(),
-						fx->mImpactFxHandles.GetHandle(), flags, modelNum, boltNum );
-		}
-		else
-		{
-			// The impact handle, as Academy passes it - owner's decision of
-			// 14 September, ARC-46. A Line in an .efx that names an impact
-			// effect now gets one on this path too. Outcast passed nought here
-			// and the handle in the bolt-relative branch directly above, which
-			// was not a decision: its old overload had nowhere to put it.
-			FX_AddLine( -1, org, org2,
-						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
-						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
-						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(),
-						fx->mImpactFxHandles.GetHandle(), fx->mFlags );
-		}
+						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//---------
 	case Tail:
 	//---------
 
-		if ( bolted )
-		{
-			FX_AddTail( clientID, org, vel, accel,
+		FX_AddTail( clientID, org, vel, accel,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mLengthStart.GetVal(), fx->mLengthEnd.GetVal(), fx->mLengthParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
@@ -1798,18 +1772,6 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
-		}
-		else
-		{
-			FX_AddTail( -1, org, vel, accel,
-						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
-						fx->mLengthStart.GetVal(), fx->mLengthEnd.GetVal(), fx->mLengthParm.GetVal(),
-						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
-						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
-						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
-		}
 		break;
 
 	//----------------
@@ -1865,7 +1827,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 						fx->mEmitterFxHandles.GetHandle(),
 						fx->mDensity.GetVal(), fx->mVariance.GetVal(),
-						fx->mLife.GetVal(), emitterModel, fx->mFlags );
+						fx->mLife.GetVal(), emitterModel, flags );
 		break;
 
 	//---------
@@ -1878,6 +1840,62 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 		CG_ImpactMark( fx->mMediaHandles.GetHandle(), org, ax[0], fx->mRotation.GetVal(),
 			sRGB[0], sRGB[1], sRGB[2], fx->mAlphaStart.GetVal(),
 			qtrue, fx->mSizeStart.GetVal(), qfalse );
+
+		if (fx->mFlags & FX_GHOUL2_DECALS)
+		{
+			trace_t	tr;
+			vec3_t	end;
+
+			VectorMA(org, 64, ax[0], end);
+
+			theFxHelper.G2Trace(&tr, org, NULL, NULL, end, ENTITYNUM_NONE, MASK_PLAYERSOLID);
+
+			if (tr.entityNum < ENTITYNUM_WORLD &&
+				g_entities[tr.entityNum].ghoul2.size())
+			{
+				gentity_t *ent = &g_entities[tr.entityNum];
+
+				if ( ent != NULL )
+				{
+					vec3_t entOrg, hitDir;
+					float entYaw;
+					float firstModel = 0;
+					if ( !(ent->s.eFlags&EF_NODRAW) )
+					{//not drawn, no marks
+						if ( ent->client )
+						{
+							VectorCopy( ent->client->ps.origin, entOrg );
+						}
+						else
+						{
+							VectorCopy( ent->currentOrigin, entOrg );
+						}
+						if ( ent->client )
+						{
+							entYaw = ent->client->ps.viewangles[YAW];
+						}
+						else
+						{
+							entYaw = ent->currentAngles[YAW];
+						}
+						//if ( VectorCompare( tr.plane.normal, vec3_origin ) )
+						{//hunh, no plane?  Use trace dir
+							VectorCopy( ax[0], hitDir );
+						}
+						/*
+						else
+						{
+							VectorCopy( tr.plane.normal, hitDir );
+						}
+						*/
+
+						CG_AddGhoul2Mark(fx->mMediaHandles.GetHandle(), fx->mSizeStart.GetVal(), tr.endpos, tr.plane.normal,
+							tr.entityNum, entOrg, entYaw,
+							ent->ghoul2, ent->s.modelScale, Q_irand(40000, 60000), firstModel);
+					}
+				}
+			}
+		}
 		break;
 
 	//-------------------
@@ -1897,8 +1915,11 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	//---------
 	case Sound:
 	//---------
-
-		if ( fx->mSpawnFlags & FX_SND_LESS_ATTENUATION )
+		if (gEffectsInPortal)
+		{ //could orient this anyway for panning, but eh. It's going to appear to the player in the sky the same place no matter what, so just make it a local sound.
+			theFxHelper.PlayLocalSound( fx->mMediaHandles.GetHandle(), CHAN_AUTO );
+		}
+		else if ( fx->mSpawnFlags & FX_SND_LESS_ATTENUATION )
 		{
 			theFxHelper.PlaySound( org, ENTITYNUM_NONE, CHAN_LESS_ATTEN, fx->mMediaHandles.GetHandle() );
 		}
@@ -1907,7 +1928,6 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 			theFxHelper.PlaySound( org, ENTITYNUM_NONE, CHAN_AUTO, fx->mMediaHandles.GetHandle() );
 		}
 		break;
-
 	//---------
 	case FxRunner:
 	//---------
