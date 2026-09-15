@@ -1524,6 +1524,13 @@ bool CEmitter::Update()
 		return false;
 	}
 
+	// THIS PRIMITIVE CANNOT FOLLOW A BOLT, in either game. Raven left a FIXME
+	// here and an empty if-body inside a comment; the note is worth keeping and
+	// the dead code is not. Six of the eleven primitives have a real FX_RELATIVE
+	// branch - particle, oriented particle, line, electricity, tail, cylinder -
+	// and these five do not. Adding one is three pieces: the factory's clientID,
+	// the reader here, and the scheduler's bolted case (ARC-60).
+
 	// Use this to track if we've stopped moving
 	VectorCopy( mOrigin1, mOldOrigin );
 	VectorCopy( mVel, mOldVelocity );
@@ -1574,6 +1581,13 @@ bool CLight::Update()
 	{
 		return false;
 	}
+
+	// THIS PRIMITIVE CANNOT FOLLOW A BOLT, in either game. Raven left a FIXME
+	// here and an empty if-body inside a comment; the note is worth keeping and
+	// the dead code is not. Six of the eleven primitives have a real FX_RELATIVE
+	// branch - particle, oriented particle, line, electricity, tail, cylinder -
+	// and these five do not. Adding one is three pieces: the factory's clientID,
+	// the reader here, and the scheduler's bolted case (ARC-60).
 
 	UpdateSize();
 	UpdateRGB();
@@ -1838,6 +1852,13 @@ bool CTrail::Update()
 		return false;
 	}
 
+	// THIS PRIMITIVE CANNOT FOLLOW A BOLT, in either game. Raven left a FIXME
+	// here and an empty if-body inside a comment; the note is worth keeping and
+	// the dead code is not. Six of the eleven primitives have a real FX_RELATIVE
+	// branch - particle, oriented particle, line, electricity, tail, cylinder -
+	// and these five do not. Adding one is three pieces: the factory's clientID,
+	// the reader here, and the scheduler's bolted case (ARC-60).
+
 	float perc = (float)(mTimeEnd - theFxHelper.mTime) / (float)(mTimeEnd - mTimeStart);
 
 	for ( int t = 0; t < 4; t++ )
@@ -1987,6 +2008,12 @@ bool CPoly::Update()
 {
 	vec3_t mOldOrigin = { 0.0f };
 
+	// THIS PRIMITIVE CANNOT FOLLOW A BOLT, in either game. Raven left a FIXME
+	// here and an empty if-body inside a comment; the note is worth keeping and
+	// the dead code is not. Six of the eleven primitives have a real FX_RELATIVE
+	// branch - particle, oriented particle, line, electricity, tail, cylinder -
+	// and these five do not. Adding one is three pieces: the factory's clientID,
+	// the reader here, and the scheduler's bolted case (ARC-60).
 	// Game pausing can cause dumb time things to happen, so kill the effect in this instance
 	if ( mTimeStart > theFxHelper.mTime )
 	{
@@ -2070,6 +2097,12 @@ bool CBezier::Update( void )
 {
 	float	ftime, time2;
 
+	// THIS PRIMITIVE CANNOT FOLLOW A BOLT, in either game. Raven left a FIXME
+	// here and an empty if-body inside a comment; the note is worth keeping and
+	// the dead code is not. Six of the eleven primitives have a real FX_RELATIVE
+	// branch - particle, oriented particle, line, electricity, tail, cylinder -
+	// and these five do not. Adding one is three pieces: the factory's clientID,
+	// the reader here, and the scheduler's bolted case (ARC-60).
 	ftime = cg.frametime * 0.001f;
 	time2 = ftime * ftime * 0.5f;
 
