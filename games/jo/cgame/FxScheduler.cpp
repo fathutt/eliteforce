@@ -20,11 +20,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+#include "cgame/common_headers.h"
+
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
 #endif
 
 #if !defined(GHOUL2_SHARED_H_INC)
+	#include "ghoul2/ghoul2_shared.h"	//for CGhoul2Info_v
 #endif
 
 #if !defined(G2_H_INC)
@@ -32,15 +35,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 
 #if !defined(__Q_SHARED_H)
-	#include "../game/q_shared.h"
+	#include "qcommon/q_shared.h"
 #endif
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 
 #include "qcommon/safe/string.h"
 #include <cmath>
 #include "qcommon/df3_saved_game_helper.h"
-
 
 CFxScheduler	theFxScheduler;
 
@@ -150,6 +152,9 @@ void CFxScheduler::LoadSave_Write()
 	//	necessarily point at the same thing when reloading, so save out the actual fx filename strings they
 	//	need for re-registration...
 	//
+	// since this is only for savegames, and I've got < 2 hours to finish this and test it I'm going to be lazy
+	//	with the ondisk data... (besides, the RLE compression will kill most of this anyway)
+	//
 	for (int iFX = 0; iFX < MAX_LOOPED_FX; iFX++)
 	{
 		char sFX_Filename[MAX_QPATH];
@@ -231,7 +236,8 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 	if(i==MAX_LOOPED_FX)
 	{//bad
 		assert(i!=MAX_LOOPED_FX);
-		theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- no free slots!\n");
+		theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- no free slots for %s\n",
+			mEffectTemplates[id].mEffectName );
 		return -1;
 	}
 	mLoopedEffectArray[i].mId = id;
@@ -270,6 +276,9 @@ void CFxScheduler::StopEffect( const char *file, const int boltInfo, bool isPort
 			return;
 		}
 	}
+#ifdef _DEBUG_FX
+	theFxHelper.Print( "CFxScheduler::StopEffect- (%s) is not looping!\n", file);
+#endif
 }
 
 void CFxScheduler::AddLoopedEffects()
@@ -795,7 +804,7 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], 
 	// This is a horribly dumb thing to have to do, but QuakeIII might not have calc'd the lerpOrigin
 	//	for the entity we may be trying to bolt onto.  We like having the correct origin, so we are
 	//	forced to call this function....
-	if ( entNum != -1 )
+	if ( entNum > -1 )
 	{
 		CG_CalcEntityLerpPositions( &cg_entities[entNum] );
 	}

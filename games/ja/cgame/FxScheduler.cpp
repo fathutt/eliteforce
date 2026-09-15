@@ -20,8 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "common_headers.h"
-
+#include "cgame/common_headers.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
@@ -39,11 +38,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "qcommon/q_shared.h"
 #endif
 
+#include "cgame/cg_media.h"
+
 #include "qcommon/safe/string.h"
 #include <cmath>
 #include "qcommon/df3_saved_game_helper.h"
 
 CFxScheduler	theFxScheduler;
+
+//this is just because I don't want to have to add an mPortalEffect field to every actual effect.
+bool gEffectsInPortal = false;
 
 // don't even ask,. it's to do with loadsave...
 //
@@ -204,7 +208,7 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 	int i;
 
 	assert(id);
-	assert(boltInfo!=-1);
+	assert(boltInfo != -1);
 
 	for (i=0;i<MAX_LOOPED_FX;i++)	//see if it's already playing so we can just update it
 	{
@@ -213,9 +217,7 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 			mLoopedEffectArray[i].mPortalEffect == isPortal
 			)
 		{
-#ifdef _DEBUG
 //			theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- updating %s\n", mEffectTemplates[id].mEffectName);
-#endif
 			break;
 		}
 	}
@@ -234,7 +236,8 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 	if(i==MAX_LOOPED_FX)
 	{//bad
 		assert(i!=MAX_LOOPED_FX);
-		theFxHelper.Print( "CFxScheduler::AddLoopedEffect- No Free Slots available for %d\n", mEffectTemplates[id].mEffectName);
+		theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- no free slots for %s\n",
+			mEffectTemplates[id].mEffectName );
 		return -1;
 	}
 	mLoopedEffectArray[i].mId = id;
@@ -246,7 +249,7 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 	return i;
 }
 
-void CFxScheduler::StopEffect( const char *file, int boltInfo, bool isPortal )
+void CFxScheduler::StopEffect( const char *file, const int boltInfo, bool isPortal )
 {
 	int i;
 	char	sfile[MAX_QPATH];
@@ -287,9 +290,10 @@ void CFxScheduler::AddLoopedEffects()
 		if (mLoopedEffectArray[i].mId && mLoopedEffectArray[i].mNextTime < theFxHelper.mTime )
 		{
 			const int entNum = ( mLoopedEffectArray[i].mBoltInfo >> ENTITY_SHIFT )	& ENTITY_AND;
-			if ( cg_entities[entNum].gent->inuse )
+			if ( cg_entities[entNum].gent && cg_entities[entNum].gent->inuse )
 			{// only play the looped effect when the ent is still inUse....
-				PlayEffect( mLoopedEffectArray[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffectArray[i].mBoltInfo, -1, mLoopedEffectArray[i].mPortalEffect, false,  mLoopedEffectArray[i].mIsRelative );	//very important to send FALSE looptime to not recursively add me!
+				//very important to send a zero looptime so as not to recursively add me
+				PlayEffect( mLoopedEffectArray[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffectArray[i].mBoltInfo, -1, mLoopedEffectArray[i].mPortalEffect, 0, mLoopedEffectArray[i].mIsRelative );
 				mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[mLoopedEffectArray[i].mId].mRepeatDelay;
 			}
 			else
@@ -304,7 +308,6 @@ void CFxScheduler::AddLoopedEffects()
 			}
 		}
 	}
-
 }
 
 //-----------------------------------------------------------
@@ -312,7 +315,7 @@ void SEffectTemplate::operator=(const SEffectTemplate &that)
 {
 	mCopy = true;
 
-	Q_strncpyz( mEffectName, that.mEffectName );
+	Q_strncpyz( mEffectName, that.mEffectName, sizeof(mEffectName) );
 
 	mPrimitiveCount = that.mPrimitiveCount;
 
@@ -612,7 +615,7 @@ SEffectTemplate *CFxScheduler::GetNewEffectTemplate( int *id, const char *file )
 			if ( file )
 			{
 				mEffectIDs[file] = i;
-				Q_strncpyz( effect->mEffectName, file );
+				Q_strncpyz( effect->mEffectName, file, sizeof(effect->mEffectName) );
 			}
 
 			effect->mInUse = true;
@@ -895,6 +898,11 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 			}
 
 			// if the delay is so small, we may as well just create this bit right now
+			//
+			// ...unless this is the sky's pass. An effect made HERE is made
+			// outside the portal pass, so it would be drawn in the world; the
+			// portal ones have to go on the schedule and be picked up by the
+			// pass that gates on mPortalEffect.
 			if ( delay < 1 && !isPortal )
 			{
 				CreateEffect( prim, clientID, -delay );
@@ -911,16 +919,8 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 
 				sfx->mStartTime = theFxHelper.mTime + delay;
 				sfx->mpTemplate = prim;
-				sfx->mClientID	= clientID;
-
-				if (isPortal)
-				{
-					sfx->mPortalEffect = true;
-				}
-				else
-				{
-					sfx->mPortalEffect = false;
-				}
+				sfx->mClientID = clientID;
+				sfx->mPortalEffect = isPortal;
 
 				mFxSchedule.push_front( sfx );
 			}
@@ -934,8 +934,6 @@ void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 		fx->mInUse = false;
 	}
 }
-
-bool gEffectsInPortal = false; //this is just because I don't want to have to add an mPortalEffect field to every actual effect.
 
 //------------------------------------------------------
 // CreateEffect
@@ -954,7 +952,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 {
 	vec3_t	sRGB, eRGB;
 	vec3_t	vel, accel;
-	vec3_t	org,org2;
+	vec3_t	org, org2;
 	int		flags = 0;
 
 	// Origin calculations -- completely ignores most things
@@ -1039,8 +1037,12 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 	case Sound:
 	//---------
 
-		if (gEffectsInPortal)
-		{ //could orient this anyway for panning, but eh. It's going to appear to the player in the sky the same place no matter what, so just make it a local sound.
+		if ( gEffectsInPortal )
+		{
+			// A bolted sound is positional, and a position inside the sky box
+			// is not a position in the world - the sky is drawn at a fixed
+			// place relative to the viewer whatever the viewer does, so the
+			// sound would pan against a scene that never moves. Play it flat.
 			theFxHelper.PlayLocalSound( fx->mMediaHandles.GetHandle(), CHAN_AUTO );
 		}
 		else
@@ -1049,6 +1051,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 			theFxHelper.PlaySound( NULL, clientID, CHAN_WEAPON, fx->mMediaHandles.GetHandle() );
 		}
 		break;
+
 	//---------
 	case Light:
 	//---------
