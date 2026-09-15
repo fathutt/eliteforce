@@ -38,11 +38,40 @@ import os
 import re
 import sys
 
-FILES = [
-    "games/%s/game/g_%sLoad.cpp" % (game, kind)
-    for game in ("ja", "jo")
-    for kind in ("item", "weapon")
-]
+# THE PARSERS ARE FOUND, NOT LISTED, AND THAT IS THE POINT.
+#
+# This used to build four paths out of a format string - games/<game>/game/
+# g_<kind>Load.cpp for two games and two kinds - and when g_itemLoad.cpp moved
+# into games/shared at ARC-03 this file did not fail, it CRASHED, with a
+# FileNotFoundError out of open(). Worse, CI-30 did not see it coming:
+# check_tool_paths.py looks for LITERAL source paths inside tools, and a path
+# assembled by a format string is not a literal. A gate that guards spelled-out
+# paths cannot guard computed ones.
+#
+# So this asks a property instead of remembering a list: every parser of an
+# ext_data .dat file under games/, wherever it lives. CI-25's lesson, applied
+# to a checker rather than to the code it checks.
+NAMES = ("g_itemLoad.cpp", "g_weaponLoad.cpp")
+
+
+def find_files(root):
+    found = []
+
+    for dirpath, dirnames, filenames in os.walk(os.path.join(root, "games")):
+        dirnames[:] = [d for d in dirnames if d not in ("build", ".git")]
+
+        for name in sorted(filenames):
+            if name in NAMES:
+                found.append(os.path.relpath(os.path.join(dirpath, name), root)
+                             .replace(os.sep, "/"))
+
+    if not found:
+        print("check_dat_bounds: no .dat parser found under games/ at all - "
+              "either they were renamed or this check is looking at the wrong "
+              "tree; either way it is not measuring what it says it measures")
+        sys.exit(1)
+
+    return sorted(found)
 
 
 def split_args(text, start):
@@ -86,8 +115,9 @@ def check(root):
     bad = []
     copies = 0
     warnings = 0
+    files = find_files(root)
 
-    for rel in FILES:
+    for rel in files:
         path = os.path.join(root, rel)
         text = open(path, encoding="latin-1").read()
 
@@ -145,7 +175,7 @@ def check(root):
                     % (rel, ln, dst, squeeze(cargs[0])))
 
     print("checked %d Q_strncpyz call(s) and %d length warning(s) in %d file(s)"
-          % (copies, warnings, len(FILES)))
+          % (copies, warnings, len(files)))
     if bad:
         for b in bad:
             print("  " + b)
