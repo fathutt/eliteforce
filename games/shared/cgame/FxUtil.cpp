@@ -20,7 +20,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "common_headers.h"
+#include "cgame/common_headers.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
@@ -121,7 +121,9 @@ int	FX_Init( void )
 	nextValidEffect = &effectList[0];
 	theFxHelper.Init();
 
-	// ( nothing to see here, go away )
+	// A loaded save left the looped-effect array full of ids that belonged to
+	// the PREVIOUS registration pass; this is where they are re-registered,
+	// because by now the templates exist again.
 	//
 	extern void FX_CopeWithAnyLoadedSaveGames();
 	FX_CopeWithAnyLoadedSaveGames();
@@ -181,7 +183,10 @@ static SEffectList *FX_GetValidEffect()
 	// Hmmm.. just trashing the first effect in the list is a poor approach
 	FX_FreeMember( &effectList[0] );
 
-	// Recursive call
+	// FX_FreeMember has just set nextValidEffect to the slot it freed and
+	// zeroed that slot's mEffect, so this is what a recursive call would
+	// return on its very first test. Outcast made the call and Academy did
+	// not; same pointer, one frame less stack.
 	return nextValidEffect;
 }
 
@@ -213,13 +218,16 @@ void FX_Add( bool portal )
 	mLines = 0;
 	mTails = 0;
 
-	int numFx = activeFx;	//but stop when there can't be any more left!
+	// Blah....plow through the whole dang list - but stop as soon as every
+	// live effect has been seen. effectList is MAX_EFFECTS long and mostly
+	// empty, and this runs twice a frame now that there is a portal pass.
+	int numFx = activeFx;
 	for ( i = 0, ef = effectList; i < MAX_EFFECTS && numFx; i++, ef++ )
 	{
-		if ( ef->mEffect != 0)
+		if ( ef->mEffect != 0 )
 		{
 			--numFx;
-			if (portal != ef->mPortal)
+			if ( portal != ef->mPortal )
 			{
 				continue;	//this one does not render in this scene
 			}
@@ -242,11 +250,18 @@ void FX_Add( bool portal )
 			}
 		}
 	}
+
 	if ( fx_debug.integer == 2 && !portal )
 	{
-		if (theFxHelper.mFrameTime > 100 || theFxHelper.mFrameTime < 5)
-		theFxHelper.Print( "theFxHelper.mFrameTime = %i\n", theFxHelper.mFrameTime );
+		// A frame that is much longer or much shorter than usual makes every
+		// other number in this report a lie, so level 2 shows the frame time
+		// and nothing else.
+		if ( theFxHelper.mFrameTime > 100 || theFxHelper.mFrameTime < 5 )
+		{
+			theFxHelper.Print( "theFxHelper.mFrameTime = %i\n", theFxHelper.mFrameTime );
+		}
 	}
+
 	if ( fx_debug.integer == 1 && !portal )
 	{
 		if ( theFxHelper.mTime > mMaxTime )
@@ -383,7 +398,8 @@ void FX_Add( bool portal )
 // Note - in the editor, this function may change *pEffect to NULL, indicating that
 // all effects are being stopped.
 //-------------------------
-extern bool gEffectsInPortal;	//from FXScheduler.cpp so i don't have to pass it in on EVERY FX_ADD*
+extern bool gEffectsInPortal;	//from FxScheduler.cpp so i don't have to pass it in on EVERY FX_ADD*
+
 void FX_AddPrimitive( CEffect *pEffect, int killTime )
 {
 	SEffectList *item = FX_GetValidEffect();
@@ -402,11 +418,14 @@ void FX_AddPrimitive( CEffect *pEffect, int killTime )
 
 //-------------------------
 //  FX_AddParticle
+
 //-------------------------
-CParticle *FX_AddParticle(  int clientID, const vec3_t org, const vec3_t vel, const vec3_t accel, float gravity,
+//  FX_AddParticle
+//-------------------------
+CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, const vec3_t accel, float gravity,
 							float size1, float size2, float sizeParm,
 							float alpha1, float alpha2, float alphaParm,
-							const vec3_t sRGB, const vec3_t eRGB, float rgbParm,
+							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
 							const vec3_t min, const vec3_t max, float elasticity,
 							int deathID, int impactID,
@@ -421,23 +440,38 @@ CParticle *FX_AddParticle(  int clientID, const vec3_t org, const vec3_t vel, co
 
 	if ( fx )
 	{
-		if (flags&FX_RELATIVE && clientID>=0)
+		// THE GUARD, NOT THE UNCONDITIONAL RELATIVE SETUP. See FIX-50: this
+		// factory spent part of 15 September putting EVERY particle's position
+		// into mOrgOffset and zeroing mOrigin1, which only CParticle::Update's
+		// FX_RELATIVE branch reads. A particle that is not following anything
+		// therefore drew at the world origin.
+		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
 			fx->SetOrigin1( NULL );
 			fx->SetOrgOffset( org );
-			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
 		{
 			fx->SetOrigin1( org );
 		}
+
+		// SetClient OUTSIDE the guard, unlike Academy and unlike the other five
+		// factories. CEffect's constructor memsets only mRefEnt, so mClientID,
+		// mModelNum and mBoltNum are uninitialised until something sets them -
+		// and Update reads them whenever the FLAGS carry FX_RELATIVE, which is
+		// a separate condition from clientID >= 0. No .efx can set that flag
+		// (no parse key maps to it), but CreateEffect's muzzle path ORs it in
+		// unconditionally, so a muzzle effect played with clientID < 0 would
+		// read three uninitialised ints. One line, and the window closes.
+		// The other five factories still have Academy's shape - see FIX-51.
+		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
 		fx->SetGravity( gravity );
 
 		// RGB----------------
-		fx->SetRGBStart( sRGB );
-		fx->SetRGBEnd( eRGB );
+		fx->SetRGBStart( rgb1 );
+		fx->SetRGBEnd( rgb2 );
 
 		if (( flags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
 		{
@@ -479,6 +513,10 @@ CParticle *FX_AddParticle(  int clientID, const vec3_t org, const vec3_t vel, co
 		fx->SetShader( shader );
 		fx->SetRotation( rotation );
 		fx->SetRotationDelta( rotationDelta );
+		// NO LONGER HARD ZEROES. These three were fixed because the only
+		// caller was the entity-relative path, which never bounced anything;
+		// a bolted effect comes from the same templates as a placed one and
+		// its bounce, death and impact behaviour has to survive the trip.
 		fx->SetElasticity( elasticity );
 		fx->SetMin( min );
 		fx->SetMax( max );
@@ -486,16 +524,25 @@ CParticle *FX_AddParticle(  int clientID, const vec3_t org, const vec3_t vel, co
 		fx->SetImpactFxID( impactID );
 
 		FX_AddPrimitive( fx, killTime );
-		// in the editor, fx may now be NULL
 	}
 
 	return fx;
 }
 
-
 //-------------------------
 //  FX_AddLine
 //-------------------------
+// Academy's signature, taken whole on 14 September so that the callers can be
+// one text in both games. The two parameters Outcast never had are clientID and
+// impactFX_id, and they were not decoration: without the first this overload
+// could not place a line RELATIVE TO A BOLT, so Outcast needed a second, almost
+// identical function to do it, and without the second a line could not carry an
+// impact effect at all.
+//
+// Nothing in Outcast changes by taking them. Every existing caller passes -1 and
+// 0, which is exactly what the function did before: clientID of -1 fails the
+// FX_RELATIVE test and falls into the absolute branch, and an impact id of 0 is
+// the same nothing CLine starts with.
 CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
 									float alpha1, float alpha2, float alphaParm,
 									vec3_t sRGB, vec3_t eRGB, float rgbParm,
@@ -510,7 +557,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 
 	if ( fx )
 	{
-		if (flags&FX_RELATIVE && clientID>=0)
+		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
 			fx->SetOrigin1( NULL );
 			fx->SetOrgOffset( start ); //offset from bolt pos
@@ -522,6 +569,7 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 			fx->SetOrigin1( start );
 			fx->SetOrigin2( end );
 		}
+
 		// RGB----------------
 		fx->SetRGBStart( sRGB );
 		fx->SetRGBEnd( eRGB );
@@ -575,6 +623,8 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 	return fx;
 }
 
+
+
 //-------------------------
 //  FX_AddElectricity
 //-------------------------
@@ -592,11 +642,11 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 
 	if ( fx )
 	{
-		if (flags&FX_RELATIVE && clientID>=0)
+		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
 			fx->SetOrigin1( NULL );
-			fx->SetOrgOffset( start );//offset
-			fx->SetVel( end );	//vel is the vector offset from bolt+orgOffset
+			fx->SetOrgOffset( start );	// offset from the bolt point
+			fx->SetVel( end );			// and end is a vector in the bolt's frame
 			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
@@ -665,6 +715,9 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 
 //-------------------------
 //  FX_AddTail
+
+//-------------------------
+//  FX_AddTail
 //-------------------------
 CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 							float size1, float size2, float sizeParm,
@@ -684,18 +737,33 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 
 	if ( fx )
 	{
-		if (flags&FX_RELATIVE && clientID>=0)
+		// THE GUARD, NOT THE UNCONDITIONAL RELATIVE SETUP. See FIX-50: this
+		// factory spent part of 15 September putting EVERY tail's position into
+		// mOrgOffset and zeroing mOrigin1, which only the FX_RELATIVE branch
+		// reads. A tail that is not following anything drew at the world origin.
+		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
 			fx->SetOrigin1( NULL );
 			fx->SetOrgOffset( org );
-			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
 		{
 			fx->SetOrigin1( org );
 		}
+
+		// SetClient OUTSIDE the guard, unlike Academy and unlike the other five
+		// factories. CEffect's constructor memsets only mRefEnt, so mClientID,
+		// mModelNum and mBoltNum are uninitialised until something sets them -
+		// and Update reads them whenever the FLAGS carry FX_RELATIVE, which is
+		// a separate condition from clientID >= 0. No .efx can set that flag
+		// (no parse key maps to it), but CreateEffect's muzzle path ORs it in
+		// unconditionally, so a muzzle effect played with clientID < 0 would
+		// read three uninitialised ints. One line, and the window closes.
+		// The other five factories still have Academy's shape - see FIX-51.
+		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
+
 		// RGB----------------
 		fx->SetRGBStart( sRGB );
 		fx->SetRGBEnd( eRGB );
@@ -785,12 +853,13 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 
 	if ( fx )
 	{
-		if (flags&FX_RELATIVE && clientID>=0)
+		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
 			fx->SetOrigin1( NULL );
-			fx->SetOrgOffset( start );//offset
-			//NOTE: relative version doesn't ever use normal!
-			//fx->SetNormal( normal );
+			fx->SetOrgOffset( start );	// offset from the bolt point
+			// The relative form never uses the normal: the bolt's own forward
+			// is the axis. Academy leaves its SetNormal commented out here and
+			// says so; the comment is kept rather than the dead call.
 			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
@@ -885,7 +954,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 								vec3_t min, vec3_t max, float elasticity,
 								int deathID, int impactID, int emitterID,
 								float density, float variance,
-								int killTime, qhandle_t model, int flags )
+								int killTime, qhandle_t model, int flags = 0 )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -969,7 +1038,7 @@ CEmitter *FX_AddEmitter( vec3_t org, vec3_t vel, vec3_t accel,
 //-------------------------
 CLight *FX_AddLight( vec3_t org, float size1, float size2, float sizeParm,
 							vec3_t rgb1, vec3_t rgb2, float rgbParm,
-							int killTime, int flags )
+							int killTime, int flags = 0 )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -1041,10 +1110,10 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 
 	if ( fx )
 	{
-		if (flags&FX_RELATIVE && clientID>=0)
+		if ( flags & FX_RELATIVE && clientID >= 0 )
 		{
 			fx->SetOrigin1( NULL );
-			fx->SetOrgOffset( org );//offset
+			fx->SetOrgOffset( org );	// offset from the bolt point
 			fx->SetNormalOffset( norm );
 			fx->SetClient( clientID, modelNum, boltNum );
 		}
@@ -1399,7 +1468,7 @@ void FX_AddLine( vec3_t start, vec3_t end, float stScale,
 	FX_AddLine( -1, start, end, width, width, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
 							sRGB, eRGB, 0,
-							life, shader, 0, flags );
+							life, shader, 0, 0 );
 }
 
 //---------------------------------------------------

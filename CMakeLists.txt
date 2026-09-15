@@ -336,6 +336,7 @@ set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
 set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FX_ATSTMain.cpp"
 	"${GameSharedDir}/cgame/FxScheduler.cpp"
+	"${GameSharedDir}/cgame/FxUtil.cpp"
 	"${GameSharedDir}/cgame/FxTemplate.cpp"
 	"${GameSharedDir}/cgame/FX_Blaster.cpp"
 	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"
