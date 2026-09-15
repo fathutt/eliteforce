@@ -249,6 +249,57 @@ qboolean WP_SaberBladeDoTransitionDamage( saberInfo_t *saber, int bladeNum ) {
 	return qfalse;
 }
 
+// WHICH STYLES THE SABRE-OFFENCE LADDER ITSELF GRANTS - ARC-88, and it exists
+// because the two games answer "how do you come to know a style" differently.
+//
+// Academy hands styles out as DATA: a .sab file's stylesLearned, the
+// g_fighting_style cvar at spawn, the addsaberstyle console command, and a
+// fallback of SS_MEDIUM for anyone holding a sabre with no style at all. It
+// keeps the answer in playerState_t::saberStylesKnown and reads that.
+//
+// Outcast never wrote that field. It gated the styles straight off
+// forcePowerLevel[FP_SABER_OFFENSE] inside the cycle command, and it could do
+// that without saying so because the two enumerations line up exactly:
+// FORCE_LEVEL_1 is 1 and SS_FAST is 1, FORCE_LEVEL_5 is 5 and SS_TAVION is 5.
+// So its "wrap around at your offence level" was reading a force level as a
+// style number.
+//
+// This turns that gate into a mask, so the shared cycle can ask both games the
+// same question. The owner's decision of 15 September; his words on the shape
+// of it were that the ladder is where Outcast's answer comes from.
+//
+// THE LADDER IS REPRODUCED EXACTLY, ODDITIES AND ALL, because the point is that
+// nothing changes on screen:
+//   level 0 - FAST only. Outcast fell into its "level 3" branch here and wrapped
+//             to FORCE_LEVEL_1, so a player with no sabre skill at all got the
+//             fast style. Nobody reaches it holding a sabre; it is kept because
+//             a rewrite that quietly fixes what it was asked to preserve is not
+//             a rewrite anyone can check.
+//   level 1 - MEDIUM only, which is what the first branch forced.
+//   level 2 - FAST and MEDIUM.
+//   level 3 and up - everything from FAST up to the level, which is how the
+//             cheat setSaberOffense 5 reaches Desann and Tavion.
+int WP_SaberStylesFromSaberOffense( const playerState_t *ps )
+{
+	const int level = ps->forcePowerLevel[FP_SABER_OFFENSE];
+
+	if ( level <= FORCE_LEVEL_0 )
+	{
+		return (1<<SS_FAST);
+	}
+	if ( level == FORCE_LEVEL_1 )
+	{
+		return (1<<SS_MEDIUM);
+	}
+
+	int styles = 0;
+	for ( int style = SS_FAST; style <= level && style <= SS_TAVION; style++ )
+	{
+		styles |= (1<<style);
+	}
+	return styles;
+}
+
 qboolean WP_UseFirstValidSaberStyle( gentity_t *ent, int *saberAnimLevel )
 {
 	if ( ent && ent->client )

@@ -41,6 +41,11 @@ struct Vehicle_t;
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 #define DF3_RIDING_VEHICLE( ent )	( G_IsRidingVehicle( ent ) != NULL )
 
+// DF3_STYLES_FROM_SABER_OFFENSE: in this game styles are DATA - a .sab file, the
+// g_fighting_style cvar, addsaberstyle - and the offence level grants none of
+// them on its own. So the ladder adds nothing here. ARC-88.
+#define DF3_STYLES_FROM_SABER_OFFENSE( ps )	( 0 )
+
 
 #define BODY_QUEUE_SIZE		8
 

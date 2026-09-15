@@ -919,6 +919,20 @@ void Cmd_UseElectrobinoculars_f(gentity_t *ent)
 		return;
 	}
 
+	// ARC-88, and this is a FIX rather than a choice of form. Academy has
+	// refused the command without the item since 2003; Outcast fired the event
+	// regardless, and nothing downstream asked either - the event reaches
+	// UseItem, which calls CG_ToggleBinoculars, which has been shared since
+	// ARC-85 and looks at zoomMode and at batteries but never at the inventory.
+	// use_electrobinoculars is in the engine's bind table under "Inventory", so
+	// a bound key zoomed the view with no binoculars in the pack. Owner's
+	// decision of 15 September: add the check.
+	if ( ent->client->ps.inventory[INV_ELECTROBINOCULARS] <= 0 )
+	{
+		// have none to place...play sound?
+		return;
+	}
+
 	G_AddEvent( ent, EV_USE_INV_BINOCULARS, 0 );
 }
 

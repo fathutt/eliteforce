@@ -479,7 +479,12 @@ void Svcmd_SaberAttackCycle_f( void )
 		return;
 	}
 
-	int allowedStyles = self->client->ps.saberStylesKnown;
+	// ARC-88: the same question in both games. Academy keeps the whole answer in
+	// saberStylesKnown and the macro adds nothing; Outcast never wrote that field
+	// and its answer comes off the sabre-offence ladder. Neither game learns about
+	// the other, and neither branch is written twice.
+	int allowedStyles = self->client->ps.saberStylesKnown
+						| DF3_STYLES_FROM_SABER_OFFENSE( &self->client->ps );
 	if ( self->client->ps.dualSabers
 		&& self->client->ps.saber[0].Active()
 		&& self->client->ps.saber[1].Active() )

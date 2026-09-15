@@ -28,6 +28,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern void Q3_SetViewEntity(int entID, const char *name);
 extern qboolean G_ClearViewEntity( gentity_t *ent );
+// ARC-88: the sabre-style cycle is Academy's now, and these three live in
+// games/shared/game/wp_saberLoad.cpp since ARC-86.
+extern qboolean WP_UseFirstValidSaberStyle( gentity_t *ent, int *saberAnimLevel );
+extern qboolean WP_SaberCanTurnOffSomeBlades( saberInfo_t *saber );
+extern qboolean WP_SaberBladeUseSecondBladeStyle( saberInfo_t *saber, int bladeNum );
 
 
 /*
@@ -294,13 +299,154 @@ extern qboolean PM_SaberInTransition( int move );
 extern qboolean PM_SaberInAttack( int move );
 void Svcmd_SaberAttackCycle_f( void )
 {
-	if ( !&g_entities[0] || !g_entities[0].client )
+	if ( !g_entities[0].client )
 	{
 		return;
 	}
 
 	gentity_t *self = G_GetSelfForPlayerCmd();
 	if ( self->s.weapon != WP_SABER )
+	{// saberAttackCycle button also switches to saber
+		gi.SendConsoleCommand("weapon 1" );
+		return;
+	}
+
+	if ( self->client->ps.dualSabers )
+	{//can't cycle styles with dualSabers, so just toggle second saber on/off
+		if ( WP_SaberCanTurnOffSomeBlades( &self->client->ps.saber[1] ) )
+		{//can turn second saber off
+			if ( self->client->ps.saber[1].ActiveManualOnly() )
+			{//turn it off
+				qboolean skipThisBlade;
+				for ( int bladeNum = 0; bladeNum < self->client->ps.saber[1].numBlades; bladeNum++ )
+				{
+					skipThisBlade = qfalse;
+					if ( WP_SaberBladeUseSecondBladeStyle( &self->client->ps.saber[1], bladeNum ) )
+					{//check to see if we should check the secondary style's flags
+						if ( (self->client->ps.saber[1].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE2) )
+						{
+							skipThisBlade = qtrue;
+						}
+					}
+					else
+					{//use the primary style's flags
+						if ( (self->client->ps.saber[1].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE) )
+						{
+							skipThisBlade = qtrue;
+						}
+					}
+					if ( !skipThisBlade )
+					{
+						self->client->ps.saber[1].BladeActivate( bladeNum, qfalse );
+						G_SoundIndexOnEnt( self, CHAN_WEAPON, self->client->ps.saber[1].soundOff );
+					}
+				}
+			}
+			else if ( !self->client->ps.saber[0].ActiveManualOnly() )
+			{//first one is off, too, so just turn that one on
+				if ( !self->client->ps.saberInFlight )
+				{//but only if it's in your hand!
+					self->client->ps.saber[0].Activate();
+				}
+			}
+			else
+			{//turn on the second one
+				self->client->ps.saber[1].Activate();
+			}
+			return;
+		}
+	}
+	else if ( self->client->ps.saber[0].numBlades > 1
+		&& WP_SaberCanTurnOffSomeBlades( &self->client->ps.saber[0] ) )//self->client->ps.saber[0].type == SABER_STAFF )
+	{//can't cycle styles with saberstaff, so just toggles saber blades on/off
+		if ( self->client->ps.saberInFlight )
+		{//can't turn second blade back on if it's in the air, you naughty boy!
+			return;
+		}
+		/*
+		if ( self->client->ps.saber[0].singleBladeStyle == SS_NONE )
+		{//can't use just one blade?
+			return;
+		}
+		*/
+		qboolean playedSound = qfalse;
+		if ( !self->client->ps.saber[0].blade[0].active )
+		{//first one is not even on
+			//turn only it on
+			self->client->ps.SaberBladeActivate( 0, 0, qtrue );
+			return;
+		}
+
+		qboolean skipThisBlade;
+		for ( int bladeNum = 1; bladeNum < self->client->ps.saber[0].numBlades; bladeNum++ )
+		{
+			if ( !self->client->ps.saber[0].blade[bladeNum].active )
+			{//extra is off, turn it on
+				self->client->ps.saber[0].BladeActivate( bladeNum, qtrue );
+			}
+			else
+			{//turn extra off
+				skipThisBlade = qfalse;
+				if ( WP_SaberBladeUseSecondBladeStyle( &self->client->ps.saber[1], bladeNum ) )
+				{//check to see if we should check the secondary style's flags
+					if ( (self->client->ps.saber[1].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE2) )
+					{
+						skipThisBlade = qtrue;
+					}
+				}
+				else
+				{//use the primary style's flags
+					if ( (self->client->ps.saber[1].saberFlags2&SFL2_NO_MANUAL_DEACTIVATE) )
+					{
+						skipThisBlade = qtrue;
+					}
+				}
+				if ( !skipThisBlade )
+				{
+					self->client->ps.saber[0].BladeActivate( bladeNum, qfalse );
+					if ( !playedSound )
+					{
+						G_SoundIndexOnEnt( self, CHAN_WEAPON, self->client->ps.saber[0].soundOff );
+						playedSound = qtrue;
+					}
+				}
+			}
+		}
+		return;
+	}
+
+	// ARC-88: the same question in both games. Academy keeps the whole answer in
+	// saberStylesKnown and the macro adds nothing; Outcast never wrote that field
+	// and its answer comes off the sabre-offence ladder. Neither game learns about
+	// the other, and neither branch is written twice.
+	int allowedStyles = self->client->ps.saberStylesKnown
+						| DF3_STYLES_FROM_SABER_OFFENSE( &self->client->ps );
+	if ( self->client->ps.dualSabers
+		&& self->client->ps.saber[0].Active()
+		&& self->client->ps.saber[1].Active() )
+	{
+		allowedStyles |= (1<<SS_DUAL);
+		for ( int styleNum = SS_NONE+1; styleNum < SS_NUM_SABER_STYLES; styleNum++ )
+		{
+			if ( styleNum == SS_TAVION
+				&& ((self->client->ps.saber[0].stylesLearned&(1<<SS_TAVION))||(self->client->ps.saber[1].stylesLearned&(1<<SS_TAVION)))//was given this style by one of my sabers
+				&& !(self->client->ps.saber[0].stylesForbidden&(1<<SS_TAVION))
+				&& !(self->client->ps.saber[1].stylesForbidden&(1<<SS_TAVION)) )
+			{//if have both sabers on, allow tavion only if one of our sabers specifically wanted to use it... (unless specifically forbidden)
+			}
+			else if ( styleNum == SS_DUAL
+				&& !(self->client->ps.saber[0].stylesForbidden&(1<<SS_DUAL))
+				&& !(self->client->ps.saber[1].stylesForbidden&(1<<SS_DUAL)) )
+			{//if have both sabers on, only dual style is allowed (unless specifically forbidden)
+			}
+			else
+			{
+				allowedStyles &= ~(1<<styleNum);
+			}
+		}
+	}
+
+	if ( !allowedStyles )
 	{
 		return;
 	}
@@ -315,25 +461,25 @@ void Svcmd_SaberAttackCycle_f( void )
 		saberAnimLevel = self->client->ps.saberAnimLevel;
 	}
 	saberAnimLevel++;
-	if ( self->client->ps.forcePowerLevel[FP_SABER_OFFENSE] == FORCE_LEVEL_1 )
+	int sanityCheck = 0;
+	while ( self->client->ps.saberAnimLevel != saberAnimLevel
+		&& !(allowedStyles&(1<<saberAnimLevel))
+		&& sanityCheck < SS_NUM_SABER_STYLES+1 )
 	{
-		saberAnimLevel = FORCE_LEVEL_2;
-	}
-	else if ( self->client->ps.forcePowerLevel[FP_SABER_OFFENSE] == FORCE_LEVEL_2 )
-	{
-		if ( saberAnimLevel > FORCE_LEVEL_2 )
+		saberAnimLevel++;
+		if ( saberAnimLevel > SS_STAFF )
 		{
-			saberAnimLevel = FORCE_LEVEL_1;
+			saberAnimLevel = SS_FAST;
 		}
-	}
-	else
-	{//level 3
-		if ( saberAnimLevel > self->client->ps.forcePowerLevel[FP_SABER_OFFENSE] )
-		{//wrap around
-			saberAnimLevel = FORCE_LEVEL_1;
-		}
+		sanityCheck++;
 	}
 
+	if ( !(allowedStyles&(1<<saberAnimLevel)) )
+	{
+		return;
+	}
+
+	WP_UseFirstValidSaberStyle( self, &saberAnimLevel );
 	if ( !self->s.number )
 	{
 		cg.saberAnimLevelPending = saberAnimLevel;
@@ -346,24 +492,32 @@ void Svcmd_SaberAttackCycle_f( void )
 #ifndef FINAL_BUILD
 	switch ( saberAnimLevel )
 	{
-	case FORCE_LEVEL_1:
+	case SS_FAST:
 		gi.Printf( S_COLOR_BLUE "Lightsaber Combat Style: Fast\n" );
 		//LIGHTSABERCOMBATSTYLE_FAST
 		break;
-	case FORCE_LEVEL_2:
+	case SS_MEDIUM:
 		gi.Printf( S_COLOR_YELLOW "Lightsaber Combat Style: Medium\n" );
 		//LIGHTSABERCOMBATSTYLE_MEDIUM
 		break;
-	case FORCE_LEVEL_3:
+	case SS_STRONG:
 		gi.Printf( S_COLOR_RED "Lightsaber Combat Style: Strong\n" );
 		//LIGHTSABERCOMBATSTYLE_STRONG
 		break;
-	case FORCE_LEVEL_4:
+	case SS_DESANN:
 		gi.Printf( S_COLOR_CYAN "Lightsaber Combat Style: Desann\n" );
 		//LIGHTSABERCOMBATSTYLE_DESANN
 		break;
-	case FORCE_LEVEL_5:
+	case SS_TAVION:
 		gi.Printf( S_COLOR_MAGENTA "Lightsaber Combat Style: Tavion\n" );
+		//LIGHTSABERCOMBATSTYLE_TAVION
+		break;
+	case SS_DUAL:
+		gi.Printf( S_COLOR_MAGENTA "Lightsaber Combat Style: Dual\n" );
+		//LIGHTSABERCOMBATSTYLE_TAVION
+		break;
+	case SS_STAFF:
+		gi.Printf( S_COLOR_MAGENTA "Lightsaber Combat Style: Staff\n" );
 		//LIGHTSABERCOMBATSTYLE_TAVION
 		break;
 	}
@@ -379,9 +533,17 @@ static void Svcmd_ForceSetLevel_f(void)
 
 static void Svcmd_SetForceAll_f(void)
 {
-	for ( int i = FP_HEAL; i <= FP_SABER_OFFENSE; i++ )
+	for ( int i = FP_HEAL; i < NUM_FORCE_POWERS; i++ )
 	{
 		Svcmd_ForceSetLevel_f( i );
+	}
+
+	if( gi.argc() > 1 )
+	{
+		for ( int i = SS_NONE+1; i < SS_NUM_SABER_STYLES; i++ )
+		{
+			g_entities[0].client->ps.saberStylesKnown |= (1<<i);
+		}
 	}
 }
 
@@ -390,6 +552,10 @@ static void Svcmd_SetSaberAll_f(void)
 	Svcmd_ForceSetLevel_f( FP_SABERTHROW );
 	Svcmd_ForceSetLevel_f( FP_SABER_DEFENSE );
 	Svcmd_ForceSetLevel_f( FP_SABER_OFFENSE );
+	for ( int i = SS_NONE+1; i < SS_NUM_SABER_STYLES; i++ )
+	{
+		g_entities[0].client->ps.saberStylesKnown |= (1<<i);
+	}
 }
 
 static void Svcmd_RunScript_f(void)

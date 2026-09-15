@@ -45,6 +45,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // the same and this macro goes. ARC-86.
 #define DF3_RIDING_VEHICLE( ent )	( qfalse )
 
+// DF3_STYLES_FROM_SABER_OFFENSE: in this game the sabre-offence level IS the
+// permission to use a style - see WP_SaberStylesFromSaberOffense. ARC-88.
+#define DF3_STYLES_FROM_SABER_OFFENSE( ps )	WP_SaberStylesFromSaberOffense( ps )
+
 
 #define BODY_QUEUE_SIZE		8
 
@@ -715,6 +719,7 @@ extern char *G_NewString( const char *string );
 // again in each of six files - which worked until a SHARED file needed it and
 // had no per-game place to write that line.
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
+extern void G_SoundIndexOnEnt( gentity_t *ent, soundChannel_t channel, int index );
 
 // some stuff for savegames...
 //

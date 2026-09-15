@@ -253,6 +253,25 @@ extern void cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel
 #include "../cgame/cg_media.h"	//access to cgs
 extern void CG_TryPlayCustomSound( vec3_t origin, int entityNum, soundChannel_t channel, const char *soundName, int customSoundSet );
 //NOTE: Do NOT Try to use this before the cgame DLL is valid, it will NOT work!
+// ARC-88: the same thing G_SoundOnEnt does, given a sound INDEX rather than a
+// path. Academy has had it all along and the shared sabre code calls it with
+// saber->soundOff, which is an index because the sabre loader precached it.
+// Outcast only ever had the path form, and turning an index back into a path to
+// look it up again would be the wrong direction.
+void G_SoundIndexOnEnt( gentity_t *ent, soundChannel_t channel, int index )
+{
+	if ( !ent )
+	{
+		return;
+	}
+
+	cgi_S_UpdateEntityPosition( ent->s.number, ent->currentOrigin );
+	if ( cgs.sound_precache[ index ] )
+	{
+		cgi_S_StartSound( NULL, ent->s.number, channel, cgs.sound_precache[ index ] );
+	}
+}
+
 void G_SoundOnEnt (gentity_t *ent, soundChannel_t channel, const char *soundPath)
 {
 	int	index = G_SoundIndex( (char *)soundPath );

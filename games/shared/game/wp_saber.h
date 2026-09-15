@@ -214,6 +214,9 @@ extern void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum = -1 
 extern void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent );
 // Defined per game, in each wp_saber.cpp. One declaration reaches either.
 extern int WP_SetSaberModel( gclient_t *client, class_t npcClass );
+// ARC-88: the styles a game's sabre-offence ladder grants by itself. Academy
+// grants none this way and says so through DF3_STYLES_FROM_SABER_OFFENSE.
+extern int WP_SaberStylesFromSaberOffense( const playerState_t *ps );
 extern qboolean WP_SaberParseParms( const char *SaberName, saberInfo_t *saber, qboolean setColors = qtrue );
 extern qboolean WP_BreakSaber( gentity_t *ent, const char *surfName, saberType_t saberType = SABER_NONE );
 extern void ForceThrow( gentity_t *self, qboolean pull, qboolean fake = qfalse );
