@@ -133,6 +133,11 @@ typedef enum
 	thinkF_poll_converter,
 	thinkF_spawn_rack_goods,
 
+	//rww - added for sky portals. APPENDED, not inserted: e_ThinkFunc travels
+	//into a saved gentity_t as a number, so anything but the end of this list
+	//renumbers every think function after it.
+	thinkF_G_PortalifyEntities,
+
 } thinkFunc_t;
 
 // THINK functions...
@@ -230,6 +235,7 @@ extern void welder_think			( gentity_t *self );
 extern void gas_random_jet			( gentity_t *self );
 extern void poll_converter			( gentity_t *self );
 extern void spawn_rack_goods		( gentity_t *self );
+extern void G_PortalifyEntities		( gentity_t *ent );
 
 //	void		(*clThink)(centity_s *cent);	//Think func for equivalent centity
 typedef enum

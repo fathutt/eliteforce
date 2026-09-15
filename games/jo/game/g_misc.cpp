@@ -359,6 +359,69 @@ void SP_misc_teleporter_dest( gentity_t *ent ) {
 "model"		arbitrary .md3 or .ase file to display
 turns into map triangles - not solid
 */
+//rww - Called by skyportal entities. This will check through entities and flag them
+//as portal ents if they are in the same pvs as a skyportal entity and pass
+//a direct point trace check between origins. I really wanted to use an eFlag for
+//flagging portal entities, but too many entities like to reset their eFlags.
+//Note that this was not part of the original wolf sky portal stuff.
+//
+// THE eFlag HE WANTED IS THE ONE ARC-09 HAS JUST FINISHED ARGUING OVER, and he
+// is right that it would not survive: entities reset eFlags freely. isPortalEnt
+// is a field of its own in the shared entityState_t, which is why this works in
+// both games without a bit to spare.
+void G_PortalifyEntities(gentity_t *ent)
+{
+	int i = 0;
+	gentity_t *scan = NULL;
+
+	while (i < MAX_GENTITIES)
+	{
+		scan = &g_entities[i];
+
+		if (scan && scan->inuse && scan->s.number != ent->s.number && gi.inPVS(ent->s.origin, scan->currentOrigin))
+		{
+			trace_t tr;
+
+			gi.trace(&tr, ent->s.origin, vec3_origin, vec3_origin, scan->currentOrigin, ent->s.number, CONTENTS_SOLID, G2_NOCOLLIDE, 0);
+
+			if (tr.fraction == 1.0 || (tr.entityNum == scan->s.number && tr.entityNum != ENTITYNUM_NONE && tr.entityNum != ENTITYNUM_WORLD))
+			{
+				scan->s.isPortalEnt = qtrue; //he's flagged now
+			}
+		}
+
+		i++;
+	}
+
+	ent->e_ThinkFunc = thinkF_G_FreeEntity; //the portal entity is no longer needed because its information is stored in a config string.
+	ent->nextthink = level.time;
+}
+
+/*QUAKED misc_skyportal (.6 .7 .7) (-8 -8 0) (8 8 16)
+To have the portal sky fogged, enter any of the following values:
+"fogcolor" (r g b) (values 0.0-1.0)
+"fognear" distance from entity to start fogging
+"fogfar" distance from entity that fog is opaque
+rww - NOTE: fog doesn't work with these currently (at least not in this way).
+Use a fog brush instead.
+*/
+void SP_misc_skyportal (gentity_t *ent)
+{
+	vec3_t	fogv;	//----(SA)
+	int		fogn;	//----(SA)
+	int		fogf;	//----(SA)
+	int		isfog = 0;	// (SA)
+
+	isfog += G_SpawnVector ("fogcolor", "0 0 0", fogv);
+	isfog += G_SpawnInt ("fognear", "0", &fogn);
+	isfog += G_SpawnInt ("fogfar", "300", &fogf);
+
+	gi.SetConfigstring( CS_SKYBOXORG, va("%.2f %.2f %.2f %i %.2f %.2f %.2f %i %i", ent->s.origin[0], ent->s.origin[1], ent->s.origin[2], isfog, fogv[0], fogv[1], fogv[2], fogn, fogf ) );
+
+	ent->e_ThinkFunc = thinkF_G_PortalifyEntities;
+	ent->nextthink = level.time + 1050; //give it some time first so that all other entities are spawned.
+}
+
 void SP_misc_model( gentity_t *ent ) {
 	G_FreeEntity( ent );
 }
