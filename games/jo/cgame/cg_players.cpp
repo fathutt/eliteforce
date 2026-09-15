@@ -3427,7 +3427,7 @@ static void CG_ForceElectrocution( centity_t *cent, const vec3_t origin, vec3_t 
 
 	if ( tr.fraction < 1.0f || Q_flrand(0.0f, 1.0f) > 0.94f )
 	{
-		FX_AddElectricity( fxOrg, tr.endpos,
+		FX_AddElectricity( -1, fxOrg, tr.endpos,
 			1.5f, 4.0f, 0.0f,
 			1.0f, 0.5f, 0.0f,
 			rgb, rgb, 0.0f,

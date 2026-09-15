@@ -880,6 +880,50 @@ bool CElectricity::Update()
 		return false;
 	}
 
+	// THE READER FOR THE CLIENT THE FACTORY NOW STORES. Academy's, line for
+	// line. Without it FX_AddElectricity would keep a bolt it never consults,
+	// which is the mistake that hid FIX-46 for a day.
+	if ( mFlags & FX_RELATIVE )
+	{//add mOrgOffset to bolt position and store in mOrigin1
+		if ( mClientID < 0 || mClientID >= ENTITYNUM_WORLD )
+		{	// we are somehow not bolted even though the flag is on?
+			return false;
+		}
+
+		vec3_t	ax[3] = {};
+		// Get our current position and direction
+		if ( mModelNum >= 0 && mBoltNum >= 0 )	//bolt style
+		{
+			const centity_t &cent = cg_entities[mClientID];
+
+			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
+			{
+				return false;
+			}
+
+			if ( !theFxHelper.GetOriginAxisFromBolt( cent, mModelNum, mBoltNum, mOrigin1, ax ) )
+			{	//could not get bolt
+				return false;
+			}
+		}
+		else
+		{
+			// Get our current position and direction. There is no right or up
+			// on this path and ax is zeroed above, so the two terms below
+			// contribute nothing.
+			GetOrigin( mClientID, mOrigin1 );
+			GetDir( mClientID, ax[0] );
+		}
+
+		VectorAdd( mOrigin1, mOrgOffset, mOrigin1 );	//add the offset to the bolt point
+
+		//add the endpoint offset to the start to get the final offset
+		VectorMA( mOrigin1, mVel[0], ax[0], mOrigin2 );
+		VectorMA( mOrigin2, mVel[1], ax[1], mOrigin2 );
+		VectorMA( mOrigin2, mVel[2], ax[2], mOrigin2 );
+	}
+	//else just uses the static origin1 & origin2 as start and end
+
 	UpdateSize();
 	UpdateRGB();
 	UpdateAlpha();
@@ -1229,6 +1273,44 @@ bool CCylinder::Update()
 	if ( mTimeStart > theFxHelper.mTime )
 	{
 		return false;
+	}
+
+	// The reader, as above.
+	if ( mFlags & FX_RELATIVE )
+	{
+		if ( mClientID < 0 || mClientID >= ENTITYNUM_WORLD )
+		{	// we are somehow not bolted even though the flag is on?
+			return false;
+		}
+
+		vec3_t	ax[3] = {};
+		// Get our current position and direction
+		if ( mModelNum >= 0 && mBoltNum >= 0 )	//bolt style
+		{
+			const centity_t &cent = cg_entities[mClientID];
+
+			if ( !cent.gent || !cent.gent->ghoul2.IsValid() )
+			{
+				return false;
+			}
+
+			if ( !theFxHelper.GetOriginAxisFromBolt( cent, mModelNum, mBoltNum, mOrigin1, ax ) )
+			{	//could not get bolt
+				return false;
+			}
+		}
+		else
+		{
+			GetOrigin( mClientID, mOrigin1 );
+			GetDir( mClientID, ax[0] );
+		}
+
+		VectorAdd( mOrigin1, mOrgOffset, mOrigin1 );	//add the offset to the bolt point
+
+		VectorCopy( ax[0], mRefEnt.axis[0] );
+		// Academy leaves a FIXME here asking whether mNormal should modify the
+		// forward axis, with the three VectorMA lines that would do it
+		// commented out. Carried across as a question, not as code.
 	}
 
 	UpdateSize();

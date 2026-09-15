@@ -649,10 +649,10 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 //-------------------------
 //  FX_AddElectricity
 //-------------------------
-CElectricity *FX_AddElectricity( vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
+CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float size1, float size2, float sizeParm,
 									float alpha1, float alpha2, float alphaParm,
 									vec3_t sRGB, vec3_t eRGB, float rgbParm,
-									float chaos, int killTime, qhandle_t shader, int flags = 0 )
+									float chaos, int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding new effects when the system is paused
@@ -663,8 +663,18 @@ CElectricity *FX_AddElectricity( vec3_t start, vec3_t end, float size1, float si
 
 	if ( fx )
 	{
-		fx->SetOrigin1( start );
-		fx->SetOrigin2( end );
+		if ( flags & FX_RELATIVE && clientID >= 0 )
+		{
+			fx->SetOrigin1( NULL );
+			fx->SetOrgOffset( start );	// offset from the bolt point
+			fx->SetVel( end );			// and end is a vector in the bolt's frame
+			fx->SetClient( clientID, modelNum, boltNum );
+		}
+		else
+		{
+			fx->SetOrigin1( start );
+			fx->SetOrigin2( end );
+		}
 
 		// RGB----------------
 		fx->SetRGBStart( sRGB );
@@ -917,13 +927,13 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 //-------------------------
 //  FX_AddCylinder
 //-------------------------
-CCylinder *FX_AddCylinder( vec3_t start, vec3_t normal,
+CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 							float size1s, float size1e, float sizeParm,
 							float size2s, float size2e, float size2Parm,
 							float length1, float length2, float lengthParm,
 							float alpha1, float alpha2, float alphaParm,
 							vec3_t rgb1, vec3_t rgb2, float rgbParm,
-							int killTime, qhandle_t shader, int flags )
+							int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding new effects when the system is paused
@@ -934,8 +944,20 @@ CCylinder *FX_AddCylinder( vec3_t start, vec3_t normal,
 
 	if ( fx )
 	{
-		fx->SetOrigin1( start );
-		fx->SetNormal( normal );
+		if ( flags & FX_RELATIVE && clientID >= 0 )
+		{
+			fx->SetOrigin1( NULL );
+			fx->SetOrgOffset( start );	// offset from the bolt point
+			// The relative form never uses the normal: the bolt's own forward
+			// is the axis. Academy leaves its SetNormal commented out here and
+			// says so; the comment is kept rather than the dead call.
+			fx->SetClient( clientID, modelNum, boltNum );
+		}
+		else
+		{
+			fx->SetOrigin1( start );
+			fx->SetNormal( normal );
+		}
 
 		// RGB----------------
 		fx->SetRGBStart( rgb1 );
