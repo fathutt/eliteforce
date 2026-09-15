@@ -96,6 +96,31 @@ change here is a clean build from an empty directory**, which fits. Everything
 that needs an engine actually running waits for the rig, where the same lane is
 forty seconds. See BEN-92.
 
+**AND THE CHEAP HALF OF THAT ORACLE IS TWO MINUTES, NOT SEVEN.** Added
+15 September, after two red lanes in a row for compile errors a build would have
+named instantly. `/tmp/df3-local/release` is a build tree already configured
+against this source directory, and
+
+```
+cd /tmp/df3-local/release && nohup make -j2 jogamex86_64 > /tmp/jo.log 2>&1 &
+cd /tmp/df3-local/release && nohup make -j2 jagamex86_64 > /tmp/ja.log 2>&1 &
+```
+
+rebuilds only what changed - about two minutes for the two game modules, which
+between them carry every `games/` source including cgame. **It runs BEFORE the
+bundle is built, every time a `.cpp` or a header moved.** A missed include
+spelling and a missing `const` each cost a seven-minute round trip to the rig
+that a two-minute build in here would have caught, and each of those round trips
+also spends a lane the next piece of work then has to queue behind.
+
+It does not REPLACE the lane: an incremental tree can be stale in ways a clean
+one cannot, and only the lane runs the smoke stages. It is a filter, and the
+thing it filters out - "does this compile at all" - is what red lanes are
+actually made of.
+
+DETACH IT, do not wrap it in `timeout`. A `timeout` that fires is a killed
+build, and the rule below about killed builds is the same rule.
+
 **Bounds are checked offline, against frames already on disk.** Eight bounds were
 proved to bite in one command with no engine run at all, after a day of proving
 them one lane at a time. If the question is "can this check fail", the answer is
