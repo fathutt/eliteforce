@@ -21,12 +21,77 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
+//g_missile.cpp
 
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-98. 302 disagreeing lines of 1424 against 1495, and this one was NOT
+// merged on a reading - five of those lines are visible in play, and the owner
+// answered all five on 15 September with "all five your way". They are, in the
+// order they were put to him:
+//
+// ONE. A bowcaster bolt that bounces off a WALL now plays bowcaster/bounce_wall
+// at the point of impact instead of bowcaster/deflect at the bolt's origin. A
+// bolt deflected by a sabre still plays deflect, which is what that effect is
+// for. G_MissileBounceEffect takes the extra qboolean that tells them apart.
+// The effect file is in base/, so both games have it - checked on disk.
+//
+// TWO. The chance of a sabre deflecting a shot comes from Academy's table -
+// one in two at Defence 1, one in four at 2, one in eleven at 3, improved by
+// the level of Force Speed if it is running - rather than Outcast's pair of
+// Q_irand calls, which deflected almost everything at level one.
+//
+// THREE. No deflection while the deflector is in a forced Force animation
+// (absorb, rage, protect). AND THE GATE IS LIVE HERE, WHICH IT IS NOT IN
+// ACADEMY: Raven passes "other", the sabre's collision entity, whose ->client
+// is null, so the function returns false every time it is called and the check
+// has never once fired since Academy shipped. It is called with other->owner
+// here, which is the Jedi, and that is what the owner approved - "right now
+// Kyle deflects bolts while he is being thrown around". It changes Academy too,
+// and that is said out loud rather than hidden in a merge.
+//
+// FOUR. A thermal detonator alerts NPCs while it is ROLLING and while it is
+// about to go off, not only when it has come to rest - and under half a second
+// it alerts at AEL_DANGER_GREAT.
+//
+// FIVE. AddSoundEvent gains its two trailing arguments at every call site here.
+// This is not an API change: the signatures were ALREADY identical in both
+// games (needLOS = qfalse, onGround = qfalse, both defaulted), so what was
+// being decided was only whether these particular alerts carry them.
+//
+// A SIXTH THING IS VISIBLE AND WAS NOT ON THAT LIST, and it is named here so it
+// can be objected to: Academy also lets a Jedi block a shot from BEHIND, at a
+// chance of one in Defence squared. Outcast never allowed it. It is the other
+// half of decision two - the same deflection model - so it comes with it.
+//
+// WHAT IS INERT IN OUTCAST AND COMES ANYWAY: the Noghri gas cloud (Outcast has
+// no WP_NOGHRI_STICK ammunition and no Noghri), the Saboteur decloak on a DEMP2
+// hit (no CLASS_SABOTEUR spawns in Outcast, though the class and
+// Saboteur_Decloak have both been available there since ARC-83 and the demp2
+// merge), and the sand creature's mouth. Outcast's dispatch table gains
+// NoghriGasCloudThink so that its switch is complete, which is one line.
+//
+// G_ClipVelocity IS NOT IMPORTED. Academy carries a private copy of it in this
+// file that is byte-for-byte PM_ClipVelocity, which bg_local.h already declares
+// for both games and which Outcast was already calling. The duplicate goes; the
+// shared file calls PM_ClipVelocity, and both games behave identically because
+// the two functions were the same function.
+//
+// The commented-out blocks Academy pruned - the G2 collision debug lines, the
+// bolt-on smoke effect, the old rolling-thermal experiment - are Outcast's and
+// they STAY commented out, per the standing rule about dead code.
+
+#include "game/g_local.h"
 #include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/bg_local.h"
+#include "cgame/cg_local.h"
+#include "game/b_local.h"
+
+#ifdef _DEBUG
+	#include <float.h>
+#endif //_DEBUG
 
 extern qboolean InFront( vec3_t spot, vec3_t from, vec3_t fromAngles, float threshHold = 0.0f );
 qboolean LogAccuracyHit( gentity_t *target, gentity_t *attacker );
@@ -38,15 +103,23 @@ extern qboolean PM_SaberInTransitionAny( int move );
 extern qboolean PM_SaberInSpecialAttack( int anim );
 
 //-------------------------------------------------------------------------
-void G_MissileBounceEffect( gentity_t *ent, vec3_t org, vec3_t dir )
+void G_MissileBounceEffect( gentity_t *ent, vec3_t org, vec3_t dir, qboolean hitWorld )
 {
 	//FIXME: have an EV_BOUNCE_MISSILE event that checks the s.weapon and does the appropriate effect
 	switch( ent->s.weapon )
 	{
 	case WP_BOWCASTER:
-		G_PlayEffect( "bowcaster/deflect", ent->currentOrigin, dir );
+		if ( hitWorld )
+		{
+			G_PlayEffect( "bowcaster/bounce_wall", org, dir );
+		}
+		else
+		{
+			G_PlayEffect( "bowcaster/deflect", ent->currentOrigin, dir );
+		}
 		break;
 	case WP_BLASTER:
+	case WP_BRYAR_PISTOL:
 	case WP_BLASTER_PISTOL:
 		G_PlayEffect( "blaster/deflect", ent->currentOrigin, dir );
 		break;
@@ -69,6 +142,7 @@ void G_MissileReflectEffect( gentity_t *ent, vec3_t org, vec3_t dir )
 		G_PlayEffect( "bowcaster/deflect", ent->currentOrigin, dir );
 		break;
 	case WP_BLASTER:
+	case WP_BRYAR_PISTOL:
 	case WP_BLASTER_PISTOL:
 	default:
 		G_PlayEffect( "blaster/deflect", ent->currentOrigin, dir );
@@ -430,7 +504,52 @@ G_MissileImpact
 ================
 */
 
-extern void WP_SaberBlock( gentity_t *saber, vec3_t hitloc, qboolean missleBlock );
+void NoghriGasCloudThink( gentity_t *self )
+{
+	self->nextthink = level.time + FRAMETIME;
+
+	AddSightEvent( self->owner, self->currentOrigin, 200, AEL_DANGER, 50 );
+
+	if ( self->fx_time < level.time )
+	{
+		vec3_t	up = {0,0,1};
+		G_PlayEffect( "noghri_stick/gas_cloud", self->currentOrigin, up );
+		self->fx_time = level.time + 250;
+	}
+
+	if ( level.time - self->s.time <= 2500 )
+	{
+		if ( !Q_irand( 0, 3-g_spskill->integer ) )
+		{
+			G_RadiusDamage( self->currentOrigin, self->owner, Q_irand( 1, 4 ), self->splashRadius,
+				self->owner, self->splashMethodOfDeath );
+		}
+	}
+
+	if ( level.time - self->s.time > 3000 )
+	{
+		G_FreeEntity( self );
+	}
+}
+
+void G_SpawnNoghriGasCloud( gentity_t *ent )
+{//FIXME: force-pushable/dispersable?
+	ent->freeAfterEvent = qfalse;
+	ent->e_TouchFunc = touchF_NULL;
+	//ent->s.loopSound = G_SoundIndex( "sound/weapons/noghri/smoke.wav" );
+	//G_SoundOnEnt( ent, CHAN_AUTO, "sound/weapons/noghri/smoke.wav" );
+
+	G_SetOrigin( ent, ent->currentOrigin );
+	ent->e_ThinkFunc = thinkF_NoghriGasCloudThink;
+	ent->nextthink = level.time + FRAMETIME;
+
+	vec3_t	up = {0,0,1};
+	G_PlayEffect( "noghri_stick/gas_cloud", ent->currentOrigin, up );
+
+	ent->fx_time = level.time + 250;
+	ent->s.time = level.time;
+}
+
 extern void laserTrapStick( gentity_t *ent, vec3_t endpos, vec3_t normal );
 extern qboolean W_AccuracyLoggableWeapon( int weapon, qboolean alt_fire, int mod );
 void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3_t normal, int hitLoc=HL_NONE )
@@ -475,6 +594,21 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 			G_Damage( other, ent, ent->owner, velocity,
 					impactPos, damage,
 					ent->dflags, ent->methodOfDeath, hitLoc);
+
+			if ( ent->s.weapon == WP_DEMP2 )
+			{//a hit with demp2 decloaks saboteurs
+				if ( other && other->client && other->client->NPC_class == CLASS_SABOTEUR )
+				{//FIXME: make this disabled cloak hold for some amount of time?
+					Saboteur_Decloak( other, Q_irand( 3000, 10000 ) );
+					if ( ent->methodOfDeath == MOD_DEMP2_ALT )
+					{//direct hit with alt disabled cloak forever
+						if ( other->NPC )
+						{//permanently disable the saboteur's cloak
+							other->NPC->aiFlags &= ~NPCAI_SHIELDS;
+						}
+					}
+				}
+			}
 		}
 	}
 
@@ -498,7 +632,7 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 	if ( ent->owner )//&& ent->owner->s.number == 0 )
 	{
 		//Add the event
-		AddSoundEvent( ent->owner, ent->currentOrigin, 256, AEL_SUSPICIOUS );
+		AddSoundEvent( ent->owner, ent->currentOrigin, 256, AEL_SUSPICIOUS, qfalse, qtrue );
 		AddSightEvent( ent->owner, ent->currentOrigin, 512, AEL_DISCOVERED, 75 );
 	}
 
@@ -519,6 +653,11 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 			other, ent->splashMethodOfDeath );
 	}
 
+	if ( ent->s.weapon == WP_NOGHRI_STICK )
+	{
+		G_SpawnNoghriGasCloud( ent );
+	}
+
 	gi.linkentity( ent );
 }
 
@@ -526,10 +665,18 @@ void G_MissileImpacted( gentity_t *ent, gentity_t *other, vec3_t impactPos, vec3
 static void G_MissileAddAlerts( gentity_t *ent )
 {
 	//Add the event
-	if ( ent->s.weapon == WP_THERMAL && ent->s.pos.trType == TR_STATIONARY )
-	{
-		AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER );
-		AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, 20 );
+	if ( ent->s.weapon == WP_THERMAL && ((ent->delay-level.time) < 2000 || ent->s.pos.trType == TR_INTERPOLATE) )
+	{//a thermal about to explode or rolling
+		if ( (ent->delay-level.time) < 500 )
+		{//half a second before it explodes!
+			AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER_GREAT, qfalse, qtrue );
+			AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER_GREAT, 20 );
+		}
+		else
+		{//2 seconds until it explodes or it's rolling
+			AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, qfalse, qtrue );
+			AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, 20 );
+		}
 	}
 	else
 	{
@@ -580,11 +727,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 	}
 	// check for bounce
 	//OR: if the surfaceParm is has a reflect property (magnetic shielding) and the missile isn't an exploding missile
-	qboolean bounce = (qboolean)(
-		(!other->takedamage && (ent->s.eFlags & (EF_BOUNCE | EF_BOUNCE_HALF))) ||
-		(((trace->surfaceFlags & SURF_FORCEFIELD) || (other->flags & FL_SHIELDED)) &&
-			!ent->splashDamage &&
-			!ent->splashRadius));
+	qboolean bounce = (qboolean)( (!other->takedamage && (ent->s.eFlags&(EF_BOUNCE|EF_BOUNCE_HALF))) || (((trace->surfaceFlags&SURF_FORCEFIELD)||(other->flags&FL_SHIELDED))&&!ent->splashDamage&&!ent->splashRadius&&ent->s.weapon != WP_NOGHRI_STICK) );
 
 	if ( ent->dflags & DAMAGE_HEAVY_WEAP_CLASS )
 	{
@@ -645,7 +788,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 		{
 			G_MissileAddAlerts( ent );
 		}
-		G_MissileBounceEffect( ent, trace->endpos, trace->plane.normal );
+		G_MissileBounceEffect( ent, trace->endpos, trace->plane.normal, (qboolean)(trace->entityNum==ENTITYNUM_WORLD) );
 
 		return;
 	}
@@ -666,7 +809,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 			{
 				ent->s.eFlags &= ~EF_BOUNCE_SHRAPNEL;
 			}
-			G_MissileBounceEffect( ent, trace->endpos, trace->plane.normal );
+			G_MissileBounceEffect( ent, trace->endpos, trace->plane.normal, (qboolean)(trace->entityNum==ENTITYNUM_WORLD) );
 			return;
 		}
 	}
@@ -692,16 +835,16 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 			//Add the event
 			if ( ent->s.weapon == WP_TRIP_MINE )
 			{
-				AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius/2, AEL_DISCOVERED/*AEL_DANGER*/ );
+				AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius/2, AEL_DISCOVERED/*AEL_DANGER*/, qfalse, qtrue );
 				AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DISCOVERED/*AEL_DANGER*/, 60 );
 				/*
-				AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER );
+				AddSoundEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, qfalse, qtrue );
 				AddSightEvent( ent->owner, ent->currentOrigin, ent->splashRadius*2, AEL_DANGER, 60 );
 				*/
 			}
 			else
 			{
-				AddSoundEvent( ent->owner, ent->currentOrigin, 128, AEL_DISCOVERED );
+				AddSoundEvent( ent->owner, ent->currentOrigin, 128, AEL_DISCOVERED, qfalse, qtrue );
 				AddSightEvent( ent->owner, ent->currentOrigin, 256, AEL_DISCOVERED, 10 );
 			}
 		}
@@ -710,6 +853,7 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 		return;
 	}
 
+extern bool WP_DoingMoronicForcedAnimationForForcePowers(gentity_t *ent);
 	// check for hitting a lightsaber
 	if ( other->contents & CONTENTS_LIGHTSABER )
 	{
@@ -721,19 +865,36 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 				|| (g_spskill->integer == 1 && ent->s.weapon != WP_FLECHETTE && ent->s.weapon != WP_DEMP2 )//on medium it won't reflect flechette or demp shots
 				|| (g_spskill->integer >= 2 && ent->s.weapon != WP_FLECHETTE && ent->s.weapon != WP_DEMP2 && ent->s.weapon != WP_BOWCASTER && ent->s.weapon != WP_REPEATER )//on hard it won't reflect flechette, demp, repeater or bowcaster shots
 			 )
-			&& (!ent->splashDamage || !ent->splashRadius) )//this would be cool, though, to "bat" the thermal det away...
+			&& (!ent->splashDamage || !ent->splashRadius) //this would be cool, though, to "bat" the thermal det away...
+			&& ent->s.weapon != WP_NOGHRI_STICK )//gas bomb, don't reflect
 		{
 			//FIXME: take other's owner's FP_SABER_DEFENSE into account here somehow?
-			if ( !other->owner || !other->owner->client || other->owner->client->ps.saberInFlight || InFront( ent->currentOrigin, other->owner->currentOrigin, other->owner->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE ) )//other->owner->s.number != 0 ||
+			if (  !other->owner || !other->owner->client || other->owner->client->ps.saberInFlight
+				|| (InFront( ent->currentOrigin, other->owner->currentOrigin, other->owner->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE ) &&
+				!WP_DoingMoronicForcedAnimationForForcePowers(other->owner)) )//other->owner->s.number != 0 ||
 			{//Jedi cannot block shots from behind!
-				if ( (other->owner->client->ps.forcePowerLevel[FP_SABER_DEFENSE] > FORCE_LEVEL_1 && Q_irand( 0, 3 ))
-					||(other->owner->client->ps.forcePowerLevel[FP_SABER_DEFENSE] > FORCE_LEVEL_0 && Q_irand( 0, 1 )))
+				int blockChance = 0;
+				switch ( other->owner->client->ps.forcePowerLevel[FP_SABER_DEFENSE] )
 				{//level 1 reflects 50% of the time, level 2 reflects 75% of the time
+				case FORCE_LEVEL_3:
+					blockChance = 10;
+					break;
+				case FORCE_LEVEL_2:
+					blockChance = 3;
+					break;
+				case FORCE_LEVEL_1:
+					blockChance = 1;
+					break;
+				}
+				if ( blockChance && (other->owner->client->ps.forcePowersActive&(1<<FP_SPEED)) )
+				{//in in force speed, better chance of deflecting the shot
+					blockChance += other->owner->client->ps.forcePowerLevel[FP_SPEED]*2;
+				}
+				if ( Q_irand( 0, blockChance ) )
+				{
 					VectorSubtract(ent->currentOrigin, other->currentOrigin, diff);
 					VectorNormalize(diff);
-					//FIXME: take other's owner's FP_SABER_DEFENSE into account here somehow?
 					G_ReflectMissile( other, ent, diff);
-					//WP_SaberBlock( other, ent->currentOrigin, qtrue );
 					if ( other->owner && other->owner->client )
 					{
 						other->owner->client->ps.saberEventFlags |= SEF_DEFLECTED;
@@ -778,7 +939,7 @@ void G_ExplodeMissile( gentity_t *ent )
 	if ( ent->owner )//&& ent->owner->s.number == 0 )
 	{
 		//Add the event
-		AddSoundEvent( ent->owner, ent->currentOrigin, 256, AEL_DISCOVERED );
+		AddSoundEvent( ent->owner, ent->currentOrigin, 256, AEL_DISCOVERED, qfalse, qtrue );//FIXME: are we on ground or not?
 		AddSightEvent( ent->owner, ent->currentOrigin, 512, AEL_DISCOVERED, 100 );
 	}
 /*	ent->s.eType = ET_GENERAL;
@@ -1157,9 +1318,30 @@ G_RunMissile
 void G_MoverTouchPushTriggers( gentity_t *ent, vec3_t oldOrg );
 void G_RunMissile( gentity_t *ent )
 {
-	vec3_t		origin, oldOrg;
+	vec3_t		oldOrg;
 	trace_t		tr;
 	int			trHitLoc=HL_NONE;
+
+	if ( (ent->s.eFlags&EF_HELD_BY_SAND_CREATURE) )
+	{//in a sand creature's mouth
+		if ( ent->activator )
+		{
+			mdxaBone_t	boltMatrix;
+			// Getting the bolt here
+			//in hand
+			vec3_t scAngles = {0};
+			scAngles[YAW] = ent->activator->currentAngles[YAW];
+			gi.G2API_GetBoltMatrix( ent->activator->ghoul2, ent->activator->playerModel, ent->activator->gutBolt,
+					&boltMatrix, scAngles, ent->activator->currentOrigin, (cg.time?cg.time:level.time),
+					NULL, ent->activator->s.modelScale );
+			// Storing ent position, bolt position, and bolt axis
+			gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, ent->currentOrigin );
+			G_SetOrigin( ent, ent->currentOrigin );
+		}
+		// check think function
+		G_RunThink( ent );
+		return;
+	}
 
 	VectorCopy( ent->currentOrigin, oldOrg );
 
@@ -1204,6 +1386,7 @@ void G_RunMissile( gentity_t *ent )
 	}
 	else
 	{
+		vec3_t		origin;
 		EvaluateTrajectory( &ent->s.pos, level.time, origin );
 		// trace a line from the previous position to the current position,
 		// ignoring interactions with the missile owner
@@ -1211,8 +1394,6 @@ void G_RunMissile( gentity_t *ent )
 		gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, origin,
 			ent->owner ? ent->owner->s.number : ENTITYNUM_NONE, ent->clipmask, G2_RETURNONHIT, 10 );
 		*/
-		gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, origin,
-			ent->owner ? ent->owner->s.number : ent->s.number, ent->clipmask, G2_COLLIDE, 10 );
 		/*
 		if ( !VectorCompare( ent->mins, vec3_origin ) || !VectorCompare( ent->maxs, vec3_origin ) )
 		{//don't do ghoul trace if ent has size because g2 just ignores that anyway
@@ -1249,6 +1430,8 @@ void G_RunMissile( gentity_t *ent )
 			}
 		}
 		*/
+		gi.trace( &tr, ent->currentOrigin, ent->mins, ent->maxs, origin,
+			ent->owner ? ent->owner->s.number : ent->s.number, ent->clipmask, G2_COLLIDE, 10 );
 
 		if ( tr.entityNum != ENTITYNUM_NONE )
 		{
@@ -1256,7 +1439,11 @@ void G_RunMissile( gentity_t *ent )
 			// check for hitting a lightsaber
 			if ( other->contents & CONTENTS_LIGHTSABER )
 			{//hit a lightsaber bbox
-				if ( other->owner && other->owner->client && !other->owner->client->ps.saberInFlight && !InFront( ent->currentOrigin, other->owner->currentOrigin, other->owner->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE ) )//other->owner->s.number == 0 &&
+				if ( other->owner
+					&& other->owner->client
+					&& !other->owner->client->ps.saberInFlight
+					&& ( Q_irand( 0, (other->owner->client->ps.forcePowerLevel[FP_SABER_DEFENSE]*other->owner->client->ps.forcePowerLevel[FP_SABER_DEFENSE]) ) == 0
+						|| !InFront( ent->currentOrigin, other->owner->currentOrigin, other->owner->client->ps.viewangles, SABER_REFLECT_MISSILE_CONE ) ) )//other->owner->s.number == 0 &&
 				{//Jedi cannot block shots from behind!
 					//re-trace from here, ignoring the lightsaber
 					gi.trace( &tr, tr.endpos, ent->mins, ent->maxs, origin, tr.entityNum, ent->clipmask, G2_RETURNONHIT, 10 );
@@ -1410,6 +1597,10 @@ void G_RunMissile( gentity_t *ent )
 
 	if ( tr.fraction == 1 )
 	{
+		if ( ent->s.weapon == WP_THERMAL && ent->s.pos.trType == TR_INTERPOLATE )
+		{//a rolling thermal that didn't hit anything
+			G_MissileAddAlerts( ent );
+		}
 		return;
 	}
 

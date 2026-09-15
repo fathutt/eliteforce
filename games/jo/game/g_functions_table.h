@@ -36,7 +36,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // with the CASE macro of that switch already defined. An empty one is a game
 // that adds nothing to that switch, and that is most of them.
 
-#define DF3_THINK_CASES_EXTRA
+// NoghriGasCloudThink is DEFINED in Outcast as of ARC-98 - it lives in the
+// shared g_missile.cpp - and nothing there can ever ask for it, because Outcast
+// has no WP_NOGHRI_STICK ammunition and no Noghri to fire it. The case is here
+// anyway so that the switch covers every enumerator it can be handed; a
+// GEntity_ThinkFunc that can Com_Error on a value its own game defines is a
+// trap waiting for whoever makes that value reachable.
+#define DF3_THINK_CASES_EXTRA \
+	THINKCASE( NoghriGasCloudThink )
 
 #define DF3_TOUCH_CASES_EXTRA
 

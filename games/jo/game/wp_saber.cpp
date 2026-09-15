@@ -8519,3 +8519,26 @@ void WP_InitForcePowers( gentity_t *ent )
 		ent->client->ps.forceGripEntityNum = ENTITYNUM_NONE;
 	}
 }
+
+// ARC-98. Academy's gate on deflecting a shot while the deflector is stuck in
+// one of the forced Force animations, brought to Outcast so that g_missile.cpp
+// can be one file. Academy's own copy sits at the end of its wp_saber.cpp; this
+// is that function, character for character, including Raven's comment.
+//
+// NOTE WHAT IT IS CALLED WITH. Academy passes "other" - the sabre's collision
+// entity, which has no client - so the first line returns false every time and
+// the check has never fired there. The shared caller passes other->owner, the
+// Jedi, which is what it was plainly meant to be and what the owner approved on
+// 15 September. That makes the gate live in BOTH games, Academy included.
+bool WP_DoingMoronicForcedAnimationForForcePowers(gentity_t *ent)
+{
+	// :P --eez
+	if( !ent->client ) return false;
+	if( ent->client->ps.legsAnim == BOTH_FORCE_ABSORB_START ||
+		ent->client->ps.legsAnim == BOTH_FORCE_ABSORB_END ||
+		ent->client->ps.legsAnim == BOTH_FORCE_ABSORB ||
+		ent->client->ps.torsoAnim == BOTH_FORCE_RAGE ||
+		ent->client->ps.legsAnim == BOTH_FORCE_PROTECT )
+		return true;
+	return false;
+}

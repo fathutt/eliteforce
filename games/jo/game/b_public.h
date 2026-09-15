@@ -36,6 +36,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define NPCAI_OFF_PATH			0x00000100
 #define NPCAI_IN_SQUADPOINT		0x00000200
 #define NPCAI_STRAIGHT_TO_DESTPOS	0x00000400
+// ARC-98. Academy's bit, at Academy's number, so that wp_melee.cpp can be one
+// file. Nothing in Outcast sets it - NPC_spawn.cpp raises it for the Rancor and
+// the Wampa, which Outcast does not have - so the four-times damage and the
+// dismemberment behind it are unreachable there until something sets it. Same
+// decision as EF_HELD_BY_SAND_CREATURE at ARC-97.
+#define NPCAI_HEAVY_MELEE		0x00000800	//4x melee damage, dismemberment
 #define NPCAI_NO_SLOWDOWN		0x00001000
 #define NPCAI_LOST				0x00002000	//Can't nav to his goal
 #define NPCAI_SHIELDS			0x00004000	//Has shields, borg can adapt
