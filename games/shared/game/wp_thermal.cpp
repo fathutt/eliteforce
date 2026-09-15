@@ -20,13 +20,36 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
+//wp_thermal.cpp
 
-#include "b_local.h"
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-97. 73 disagreeing lines of 413 against 461, and after reading them there
+// was nothing to decide: every one of Academy's additions is gated on something
+// Outcast does not have.
+//
+// THE SAND CREATURE, which is three blocks - a detonator in its mouth explodes
+// differently, stops touching things, and is ignored by the proximity check
+// that makes a thrown detonator go off near people. Outcast has no sand
+// creature, never sets EF_HELD_BY_SAND_CREATURE and has no NPC of
+// CLASS_SAND_CREATURE, so all three are unreachable there. The class was
+// already shared at ARC-83; the flag is added to Outcast by this commit, at
+// Academy's bit, where bg_public.h had already reserved it by name.
+//
+// MISC_WEAPON_SHOOTER, which is Academy's map entity for firing a weapon from
+// a brush. It is recognised by classname, and no Outcast map spawns one, so the
+// throw speed stays TD_VELOCITY there and the two extra aiming branches never
+// run.
+//
+// The rest was an include order, G2_NOCOLLIDE against a cast, an assert Academy
+// added to the lob solver, a FIXME, and a missing newline at end of file.
+
+#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/w_local.h"
-#include "game/g_functions.h"
 
 //---------------------
 //	Thermal Detonator
@@ -36,7 +59,17 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 void thermalDetonatorExplode( gentity_t *ent )
 //---------------------------------------------------------
 {
-	if ( !ent->count )
+	if ( (ent->s.eFlags&EF_HELD_BY_SAND_CREATURE) )
+	{
+		ent->takedamage = qfalse; // don't allow double deaths!
+
+		G_Damage( ent->activator, ent, ent->owner, vec3_origin, ent->currentOrigin, weaponData[WP_THERMAL].altDamage, 0, MOD_EXPLOSIVE );
+		G_PlayEffect( "thermal/explosion", ent->currentOrigin );
+		G_PlayEffect( "thermal/shockwave", ent->currentOrigin );
+
+		G_FreeEntity( ent );
+	}
+	else if ( !ent->count )
 	{
 		G_Sound( ent, G_SoundIndex( "sound/weapons/thermal/warning.wav" ) );
 		ent->count = 1;
@@ -207,6 +240,7 @@ qboolean WP_LobFire( gentity_t *self, vec3_t start, vec3_t target, vec3_t mins, 
 
 	if ( hitCount >= maxHits )
 	{//NOTE: worst case scenario, use the one that impacted closest to the target (or just use the first try...?)
+		assert( (failCase[0] + failCase[1] + failCase[2]) > 0.0f );
 		VectorCopy( failCase, velocity );
 		return qfalse;
 	}
@@ -223,7 +257,26 @@ void WP_ThermalThink( gentity_t *ent )
 
 	// Thermal detonators for the player do occasional radius checks and blow up if there are entities in the blast radius
 	//	This is done so that the main fire is actually useful as an attack.  We explode anyway after delay expires.
-	if ( ent->delay > level.time )
+
+	if ( (ent->s.eFlags&EF_HELD_BY_SAND_CREATURE) )
+	{//blow once creature is underground (done with anim)
+		//FIXME: chance of being spit out?  Especially if lots of delay left...
+		ent->e_TouchFunc = touchF_NULL;//don't impact on anything
+		if ( !ent->activator
+			|| !ent->activator->client
+			|| !ent->activator->client->ps.legsAnimTimer )
+		{//either something happened to the sand creature or it's done with it's attack anim
+			//blow!
+			ent->e_ThinkFunc = thinkF_thermalDetonatorExplode;
+			ent->nextthink = level.time + Q_irand( 50, 2000 );
+		}
+		else
+		{//keep checking
+			ent->nextthink = level.time + TD_THINK_TIME;
+		}
+		return;
+	}
+	else if ( ent->delay > level.time )
 	{
 		//	Finally, we force it to bounce at least once before doing the special checks, otherwise it's just too easy for the player?
 		if ( ent->has_bounced )
@@ -239,9 +292,11 @@ void WP_ThermalThink( gentity_t *ent )
 					blow = qfalse;
 					break;
 				}
-				else if ( ent_list[i]->client && ent_list[i]->health > 0 )
+				else if ( ent_list[i]->client
+					&& ent_list[i]->client->NPC_class != CLASS_SAND_CREATURE//ignore sand creatures
+					&& ent_list[i]->health > 0 )
 				{
-					// sometimes the ent_list order changes, so we should make sure that the player isn't anywhere in this list
+					//FIXME! sometimes the ent_list order changes, so we should make sure that the player isn't anywhere in this list
 					blow = qtrue;
 				}
 			}
@@ -332,17 +387,30 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 		chargeAmount = TD_MIN_CHARGE;
 	}
 
+	float	thrownSpeed = TD_VELOCITY;
+	const qboolean thisIsAShooter = (qboolean)!Q_stricmp( "misc_weapon_shooter", ent->classname);
+
+	if (thisIsAShooter)
+	{
+		if (ent->delay != 0)
+		{
+			thrownSpeed = ent->delay;
+		}
+	}
+
 	// normal ones bounce, alt ones explode on impact
 	bolt->s.pos.trType = TR_GRAVITY;
 	bolt->owner = ent;
-	VectorScale( dir, TD_VELOCITY * chargeAmount, bolt->s.pos.trDelta );
+	VectorScale( dir, thrownSpeed * chargeAmount, bolt->s.pos.trDelta );
 
 	if ( ent->health > 0 )
 	{
 		bolt->s.pos.trDelta[2] += 120;
 
-		if ( ent->NPC && ent->enemy )
-		{//FIXME: we're assuming he's actually facing this direction...
+		if ( (ent->NPC || (ent->s.number && thisIsAShooter) )
+			&& ent->enemy )
+		{//NPC or misc_weapon_shooter
+			//FIXME: we're assuming he's actually facing this direction...
 			vec3_t	target;
 
 			VectorCopy( ent->enemy->currentOrigin, target );
@@ -359,6 +427,10 @@ gentity_t *WP_FireThermalDetonator( gentity_t *ent, qboolean alt_fire )
 			target[2] += Q_flrand( -5, 5 )+(Q_flrand(-1.0f, 1.0f)*(6-ent->NPC->currentAim)*2);
 
 			WP_LobFire( ent, start, target, bolt->mins, bolt->maxs, bolt->clipmask, bolt->s.pos.trDelta, qtrue, ent->s.number, ent->enemy->s.number );
+		}
+		else if ( thisIsAShooter && ent->target && !VectorCompare( ent->pos1, vec3_origin ) )
+		{//misc_weapon_shooter firing at a position
+			WP_LobFire( ent, start, ent->pos1, bolt->mins, bolt->maxs, bolt->clipmask, bolt->s.pos.trDelta, qtrue, ent->s.number, ent->enemy->s.number );
 		}
 	}
 

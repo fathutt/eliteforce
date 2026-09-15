@@ -97,7 +97,6 @@ set(JOGameGameFiles
 	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_melee.cpp"
 	"${JODir}/game/wp_saber.cpp"
-	"${JODir}/game/wp_thermal.cpp"
 	"${JODir}/game/Q3_Interface.h"
 	"${JODir}/game/Q3_Registers.h"
 	"${JODir}/game/anims.h"

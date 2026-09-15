@@ -451,6 +451,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/g_objectives.cpp"
 	"${GameSharedDir}/game/wp_stun_baton.cpp"
 	"${GameSharedDir}/game/wp_trip_mine.cpp"
+	"${GameSharedDir}/game/wp_thermal.cpp"
 	)
 
 set(GameSharedGameHeaders

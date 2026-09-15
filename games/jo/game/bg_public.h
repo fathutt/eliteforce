@@ -265,8 +265,17 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 //
 // Where Academy spends a bit and Outcast does not, the bit is named free rather
 // than left blank, so that nobody spends it again and re-creates the problem.
-// 0x00000001 is EF_HELD_BY_SAND_CREATURE in Academy. Free here.
 // 0x00000002 is EF_HELD_BY_RANCOR in Academy. Free here.
+//
+// EF_HELD_BY_SAND_CREATURE IS NO LONGER ONE OF THOSE. ARC-97 shares
+// wp_thermal.cpp, and the thermal detonator asks this flag whether it is in a
+// sand creature's mouth. Outcast has no sand creature and never sets the bit,
+// so every branch behind it is unreachable there - but the NAME has to exist
+// for the file to compile, and it has to be Academy's number so that nothing
+// reads the wrong bit. Same decision as ARC-92's seven events Outcast will
+// never fire, and for the same reason: an enumerator costs nothing, a second
+// copy of a file costs forever.
+#define EF_HELD_BY_SAND_CREATURE 0x00000001	// In a sand creature's mouth
 #define	EF_TELEPORT_BIT			0x00000004	// toggled every time the origin abruptly changes
 #define	EF_SHADER_ANIM			0x00000008	// Animating shader (by s.frame)
 #define	EF_BOUNCE				0x00000010	// for missiles
