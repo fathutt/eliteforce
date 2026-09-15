@@ -20,18 +20,45 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_local.h"
-#include "b_local.h"
-#include "g_functions.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ACADEMY'S TEXT, by the owner's decision of 15 September. Academy's copy is the
+// longer one, and everything it carries that Outcast's did not is gated on state
+// no Outcast build can produce. Measured, one gate at a time, so that "it cannot
+// matter" is not taken on trust:
+//
+//   NPC_class == CLASS_VEHICLE - triple damage and ATST_MAIN_VEL muzzle speed.
+//   The enumerator exists in Outcast because ARC-06 made class_t one list for
+//   both games, but nothing in games/jo so much as names CLASS_VEHICLE: Outcast
+//   spawns no vehicle, so no entity can ever carry that class.
+//
+//   NPC_class != CLASS_BOBAFETT - twice, exempting Boba from the NPC velocity
+//   cut and from the NPC damage cut. Same argument: the enumerator is present,
+//   named nowhere in games/jo. Both conditions are therefore always true in
+//   Outcast, which is Outcast's old behaviour line for line.
+//
+//   Force Sight 2+ gives perfect aim. Outcast never grants FP_SEE - the whole of
+//   games/jo does not contain the token - so the slop path is always taken,
+//   exactly as before. The same gate is already in shared wp_bowcaster.cpp and
+//   was measured there first.
+//
+// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
+// equivalent of it.
+#include "game/g_local.h"
+#include "game/b_local.h"
+#include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "game/w_local.h"
-
 
 //---------------
 //	Blaster
 //---------------
 
 //---------------------------------------------------------
+// NOT static. The shared w_local.h declares this function for both games, as
+// Academy's copy of that header always did, and a definition that contradicts a
+// declaration it can see is an error rather than a second function.
 void WP_FireBlasterMissile( gentity_t *ent, vec3_t start, vec3_t dir, qboolean altFire )
 //---------------------------------------------------------
 {
