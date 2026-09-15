@@ -20,17 +20,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+// ARC-60. One copy for both games. The include names its directory so either
+// game's build can answer it from its own include root (CI-27, CI-33).
+#include "cgame/common_headers.h"
+
 #if !defined(FX_SCHEDULER_H_INC)
 	#include "cgame/FxScheduler.h"
 #endif
 
-#include "cg_media.h"
+#include "cgame/cg_media.h"
 
 extern int drawnFx;
 extern int mParticles;
 extern int mOParticles;
 extern int mLines;
 extern int mTails;
+
+// ACADEMY'S SWITCH, AND OUTCAST NOW HAS IT TOO. FX_EXPENSIVE_PHYSICS forces a
+// real trace per frame for the primitives whose .efx asks for it; Academy lets
+// the player turn that off, Outcast's branch was unconditional. The default is
+// "1", which is exactly what Outcast did before, so nothing about Outcast moves
+// unless the player moves it. Sharing the file requires one of the two forms,
+// and an #ifdef is not allowed (ARC-03).
+extern vmCvar_t	fx_expensivePhysics;
 
 // Helper function
 //-------------------------
@@ -277,7 +289,7 @@ bool CParticle::UpdateOrigin()
 	{
 		bool solid;
 
-		if ( mFlags & FX_EXPENSIVE_PHYSICS )
+		if ( ( mFlags & FX_EXPENSIVE_PHYSICS ) && fx_expensivePhysics.integer )
 		{
 			solid = true; // by setting this to true, we force a real trace to happen
 		}
@@ -294,11 +306,32 @@ bool CParticle::UpdateOrigin()
 
 			if ( mFlags & FX_USE_BBOX )
 			{
-				theFxHelper.Trace( &trace, mOrigin1, mMin, mMax, new_origin, -1, ( MASK_SHOT | CONTENTS_WATER ) );
+				// THE READER FOR A FLAG OUR OWN SHARED PARSER ALREADY SETS.
+				// FxTemplate.cpp's key table maps "ghoul2Collision" to
+				// FX_GHOUL2_TRACE | FX_APPLY_PHYSICS | FX_EXPENSIVE_PHYSICS for
+				// BOTH games, and until now Outcast had no branch on the first
+				// of those three - a setter without its reader, and one this
+				// project put there itself at ARC-41. It was harmless only
+				// because it was measured: no Outcast effect names that key.
+				if ( mFlags & FX_GHOUL2_TRACE )
+				{
+					theFxHelper.G2Trace( &trace, mOrigin1, mMin, mMax, new_origin, ENTITYNUM_NONE, ( MASK_SHOT | CONTENTS_WATER ) );
+				}
+				else
+				{
+					theFxHelper.Trace( &trace, mOrigin1, mMin, mMax, new_origin, -1, ( MASK_SHOT | CONTENTS_WATER ) );
+				}
 			}
 			else
 			{
-				theFxHelper.Trace( &trace, mOrigin1, NULL, NULL, new_origin, -1, ( MASK_SHOT | CONTENTS_WATER ) );
+				if ( mFlags & FX_GHOUL2_TRACE )
+				{
+					theFxHelper.G2Trace( &trace, mOrigin1, NULL, NULL, new_origin, ENTITYNUM_NONE, ( MASK_SHOT | CONTENTS_WATER ) );
+				}
+				else
+				{
+					theFxHelper.Trace( &trace, mOrigin1, NULL, NULL, new_origin, -1, ( MASK_SHOT | CONTENTS_WATER ) );
+				}
 			}
 
 			if ( trace.startsolid || trace.allsolid || trace.fraction == 1.0)
@@ -1470,7 +1503,7 @@ void CEmitter::Draw()
 			{
 				bool solid;
 
-				if ( mFlags & FX_EXPENSIVE_PHYSICS )
+				if ( ( mFlags & FX_EXPENSIVE_PHYSICS ) && fx_expensivePhysics.integer )
 				{
 					solid = true; // by setting this to true, we force a real trace to happen
 				}
