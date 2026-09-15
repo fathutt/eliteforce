@@ -83,10 +83,38 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define VALIDSTRING( a )	( ( a != NULL ) && ( a[0] != '\0' ) )
 
 //animations
+// G_Error DECLARED HERE, not further down. This file declares it at the top of
+// the gamecode's own section, well BELOW animFileSet_t, and the range check in
+// sg_import needs it - Outcast's copy of this class lives in anims.h and had
+// the same problem for the same reason.
+void QDECL G_Error( const char *fmt, ... );
+
 class animFileSet_t
 {
 public:
 	char			filename[MAX_QPATH];
+
+	// HOW MANY OF animations[] THIS SET ACTUALLY DEFINES - one past the
+	// highest index its animation.cfg named. The array is still addressed by
+	// the animation enumerator and no read of it changes; this only says where
+	// the meaningful part ends, so the save can stop there.
+	//
+	// Measured over the shipped data before this was added: Academy has 59
+	// animation sets defining 2194 animations between them, in arrays of 1535
+	// each - 90 565 slots for 2194 facts, 97.6% of it nothing. Outcast is 16
+	// sets and 1129 definitions in arrays of 1202, 94%.
+	//
+	// The BYTES differ between the games and the counts do not: Academy's
+	// animation_t is eight bytes and Outcast's is twenty, so the same
+	// percentage is 724 520 bytes here and 384 640 there. Quoting one game's
+	// struct size for both is how the first version of this note got Academy
+	// wrong by a factor of two and a half.
+	//
+	// And the empty part is not zeroes: a fresh table holds firstFrame 0,
+	// numFrames 0, frameLerp 100, and a byte-wise run coder cannot collapse a
+	// repeating multi-field pattern - the measurement LIM-15 already paid for.
+	int				numAnimations;
+
 	animation_t		animations[MAX_ANIMATIONS];
 	animevent_t		torsoAnimEvents[MAX_ANIM_EVENTS];
 	animevent_t		legsAnimEvents[MAX_ANIM_EVENTS];
@@ -98,7 +126,12 @@ public:
 		df3::SavedGameHelper& saved_game) const
 	{
 		saved_game.write<int8_t>(filename);
-		saved_game.write<>(animations);
+
+		// The same move LIM-15 made one level up, where level_locals_t stopped
+		// writing the unused tail of knownAnimFileSets. The count goes first so
+		// the reader knows how many follow.
+		saved_game.write<int32_t>(numAnimations);
+		saved_game.write<>(animations, numAnimations);
 		saved_game.write<>(torsoAnimEvents);
 		saved_game.write<>(legsAnimEvents);
 		saved_game.write<uint8_t>(torsoAnimEventCount);
@@ -110,7 +143,44 @@ public:
 		df3::SavedGameHelper& saved_game)
 	{
 		saved_game.read<int8_t>(filename);
-		saved_game.read<>(animations);
+
+		// The count comes off the file and is then used as a length, so it is
+		// range-checked before use - a count out of range would walk the reader
+		// off the end of the array. Same reasoning as LIM-15's own check.
+		saved_game.read<int32_t>(numAnimations);
+
+		if ( numAnimations < 0 || numAnimations > MAX_ANIMATIONS )
+		{
+			G_Error( "animFileSet_t: numAnimations is %d, which is outside "
+				"0..%d", numAnimations, MAX_ANIMATIONS );
+		}
+
+		saved_game.read<>(animations, numAnimations);
+
+		// AND THE REST TO WHAT A FRESH TABLE HOLDS. A loaded game has to behave
+		// as though the .cfg had just been read; without this the tail would be
+		// whatever the previous level left in the slot.
+		//
+		// Academy's animation_t is NOT Outcast's - eight bytes against twenty,
+		// no initialLerp at all (its comment says the initial lerp is
+		// abs(frameLerp)), and a glaIndex Outcast has no concept of. So this
+		// cannot be the same block as the one in Outcast's anims.h, and the
+		// three fields below are exactly what NPC_InitAnimTable writes.
+		//
+		// loopFrames and glaIndex are NOT written by NPC_InitAnimTable, which
+		// means a freshly initialised table leaves them at whatever was in the
+		// memory - a gap that predates this change. They are set here because
+		// leaving them from a previous level would be worse, not because the
+		// initialiser does it.
+		for ( int i = numAnimations; i < MAX_ANIMATIONS; i++ )
+		{
+			animations[i].firstFrame = 0;
+			animations[i].numFrames = 0;
+			animations[i].frameLerp = 100;
+			animations[i].loopFrames = -1;
+			animations[i].glaIndex = 0;
+		}
+
 		saved_game.read<>(torsoAnimEvents);
 		saved_game.read<>(legsAnimEvents);
 		saved_game.read<uint8_t>(torsoAnimEventCount);

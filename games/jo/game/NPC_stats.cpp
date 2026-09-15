@@ -393,7 +393,13 @@ qboolean G_ParseAnimationFile( const char *af_filename )
 	//int			skip;
 	char		text[40000];
 	int			animNum;
-	animation_t	*animations = level.knownAnimFileSets[level.numKnownAnimFileSets].animations;
+	animFileSet_t	&set = level.knownAnimFileSets[level.numKnownAnimFileSets];
+	animation_t	*animations = set.animations;
+
+	// One past the highest slot this file names. Everything above it keeps the
+	// default written just below and is not worth saving - see numAnimations in
+	// anims.h.
+	int			highestAnim = 0;
 
 	len = gi.RE_GetAnimationCFG(af_filename, NULL, 0);
 	if (len <= 0)
@@ -438,7 +444,7 @@ qboolean G_ParseAnimationFile( const char *af_filename )
 			break;
 		}
 
-		animNum = GetIDForString(animTableOutcast, token);
+		animNum = GetIDForString(DF3_ANIM_TABLE, token);
 		if(animNum == -1)
 		{
 //#ifndef FINAL_BUILD
@@ -453,6 +459,11 @@ qboolean G_ParseAnimationFile( const char *af_filename )
 		{
 			break;
 		}
+		if ( animNum >= highestAnim )
+		{
+			highestAnim = animNum + 1;
+		}
+
 		animations[animNum].firstFrame = atoi( token );
 
 		token = COM_Parse( &text_p );
@@ -491,6 +502,8 @@ qboolean G_ParseAnimationFile( const char *af_filename )
 		animations[animNum].initialLerp = ceil(1000.0f / fabs(fps));
 	}
 	COM_EndParseSession();
+
+	set.numAnimations = highestAnim;
 
 #ifdef CONVENIENT_ANIMATION_FILE_DEBUG_THING
 	if (strstr(af_filename, "humanoid"))

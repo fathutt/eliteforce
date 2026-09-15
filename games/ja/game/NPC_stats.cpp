@@ -884,8 +884,14 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 	float			fps			= 0;
 	const char*		text_p		= text;
 	int				animNum		= 0;
-	animation_t*	animations	= level.knownAnimFileSets[fileIndex].animations;
+	animFileSet_t&	set			= level.knownAnimFileSets[fileIndex];
+	animation_t*	animations	= set.animations;
 	char			skeletonPath[MAX_QPATH];
+
+	// One past the highest slot this file names. Everything above it keeps the
+	// default the initialiser wrote and is not worth saving - see
+	// numAnimations in g_local.h.
+	int				highestAnim	= 0;
 
 
 	// Read In The File To The Text Buffer, Make Sure Everything Is Safe To Continue
@@ -925,7 +931,7 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 
 		// Get The Anim Number Converted From The First Token
 		//----------------------------------------------------
-		animNum = GetIDForString(animTableAcademy, token);
+		animNum = GetIDForString(DF3_ANIM_TABLE, token);
 		if(animNum == -1)
 		{
 #ifndef FINAL_BUILD
@@ -944,6 +950,11 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 
 		// GLAIndex
 		//----------
+		if ( animNum >= highestAnim )
+		{
+			highestAnim = animNum + 1;
+		}
+
 		animations[animNum].glaIndex = glaIndex;	// Passed Into This Func
 
 		// First Frame
@@ -1014,8 +1025,7 @@ qboolean G_ParseAnimationFile(int glaIndex, const char *skeletonName, int fileIn
 	}
 	COM_EndParseSession();
 
-
-
+	set.numAnimations = highestAnim;
 
 #ifdef CONVENIENT_ANIMATION_FILE_DEBUG_THING
 	if (strstr(af_filename, "humanoid"))

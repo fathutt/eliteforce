@@ -2211,6 +2211,11 @@ void NPC_InitAnimTable( void )
 {
 	for ( int i = 0; i < MAX_ANIM_FILES; i++ )
 	{
+		// A set nobody has parsed defines nothing. Without this a slot reused
+		// between levels would keep the previous file's count and the save
+		// would write that many entries of a table that is being zeroed here.
+		level.knownAnimFileSets[i].numAnimations = 0;
+
 		for ( int j = 0; j < MAX_ANIMATIONS; j++ )
 		{
 			level.knownAnimFileSets[i].animations[j].firstFrame = 0;
