@@ -1103,9 +1103,9 @@ void G_MatchPlayerWeapon( gentity_t *ent )
 			{
 				//FIXME: AddSound/Sight Event
 				WP_SaberInitBladeData( ent );
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saberModel );
-				ent->client->ps.saberActive = g_entities[0].client->ps.saberActive;
-				ent->client->ps.saberLength = g_entities[0].client->ps.saberLength;
+				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
+				ent->client->ps.SaberSetActive( g_entities[0].client->ps.SaberActive() );
+				ent->client->ps.SetSaberLength( g_entities[0].client->ps.SaberLength() );
 				ent->client->ps.saberAnimLevel = g_entities[0].client->ps.saberAnimLevel;
 			}
 			else
@@ -1809,7 +1809,7 @@ extern void CG_ChangeWeapon( int num );
 
 	if ( ent->client->ps.weapon == WP_SABER )
 	{
-		 ent->client->ps.saberActive = ent->owner->alt_fire;
+		 ent->client->ps.SaberSetActive( ent->owner->alt_fire );
 	}
 
 	// We'll leave the gun pointed in the direction it was last facing, though we'll cut out the pitch

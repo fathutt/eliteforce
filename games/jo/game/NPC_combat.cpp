@@ -407,7 +407,7 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 		//TEMP HACK: turn on our saber
 		if ( self->health > 0 )
 		{
-			self->client->ps.saberActive = qtrue;
+			self->client->ps.SaberActivate();
 		}
 
 		//FIXME: Have to do this to prevent alert cascading
@@ -830,7 +830,7 @@ void NPC_ChangeWeapon( int newWeapon )
 	{
 		if ( NPC->client->ps.weapon == WP_SABER )
 		{
-			G_CreateG2AttachedWeaponModel( NPC, NPC->client->ps.saberModel );
+			G_CreateG2AttachedWeaponModel( NPC, NPC->client->ps.saber[0].model );
 		}
 		else
 		{
@@ -1269,9 +1269,9 @@ float NPC_MaxDistSquaredForWeapon (void)
 		break;
 */
 	case WP_SABER:
-		if ( NPC->client && NPC->client->ps.saberLength )
+		if ( NPC->client && NPC->client->ps.SaberLength() )
 		{//FIXME: account for whether enemy and I are heading towards each other!
-			return (NPC->client->ps.saberLength + NPC->maxs[0]*1.5)*(NPC->client->ps.saberLength + NPC->maxs[0]*1.5);
+			return (NPC->client->ps.SaberLength() + NPC->maxs[0]*1.5)*(NPC->client->ps.SaberLength() + NPC->maxs[0]*1.5);
 		}
 		else
 		{

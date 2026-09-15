@@ -3549,7 +3549,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	{
 		if ( self->client->ps.saberInFlight )
 		{//just drop it
-			self->client->ps.saberActive = qfalse;
+			self->client->ps.SaberDeactivate();
 		}
 		else
 		{
@@ -3736,9 +3736,9 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 
 	if ( holdingSaber )
 	{//never drop a lightsaber!
-		if ( self->client->ps.saberActive )
+		if ( self->client->ps.SaberActive() )
 		{
-			self->client->ps.saberActive = qfalse;
+			self->client->ps.SaberDeactivate();
 			if ( self->client->playerTeam == TEAM_PLAYER )
 			{
 				G_SoundOnEnt( self, CHAN_AUTO, "sound/weapons/saber/saberoff.wav" );

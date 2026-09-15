@@ -331,7 +331,7 @@ static void G_DynamicMusicUpdate( void )
 			if ( ent->health > 0 )
 			{//alive
 				//FIXME: do I really need this check?
-				if ( ent->s.weapon == WP_SABER && ent->client && !ent->client->ps.saberActive && ent->enemy != player )
+				if ( ent->s.weapon == WP_SABER && ent->client && !ent->client->ps.SaberActive() && ent->enemy != player )
 				{//a Jedi who has not yet gotten made at me
 					continue;
 				}
@@ -1028,7 +1028,7 @@ static void G_CheckSpecialPersistentEvents( gentity_t *ent )
 	{//lightsaber
 		if( ent->owner && ent->owner->client )
 		{
-			if ( ent->owner->client->ps.saberLength > 0 )
+			if ( ent->owner->client->ps.SaberLength() > 0 )
 			{//it's on
 				//sight event
 				AddSightEvent( ent->owner, ent->currentOrigin, 512, AEL_DISCOVERED );
@@ -1263,10 +1263,10 @@ void G_PlayerGuiltDeath( void )
 	{//simulate death
 		player->client->ps.stats[STAT_HEALTH] = 0;
 		//turn off saber
-		if ( player->client->ps.weapon == WP_SABER && player->client->ps.saberActive )
+		if ( player->client->ps.weapon == WP_SABER && player->client->ps.SaberActive() )
 		{
 			G_SoundOnEnt( player, CHAN_WEAPON, "sound/weapons/saber/saberoff.wav" );
-			player->client->ps.saberActive = qfalse;
+			player->client->ps.SaberDeactivate();
 		}
 		//play the "what have I done?!" anim
 		NPC_SetAnim( player, SETANIM_BOTH, BOTH_FORCEHEAL_START, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
@@ -1369,7 +1369,7 @@ void G_RunFrame( int levelTime ) {
 		g_saber_color_seen = g_saber_color->modificationCount;
 
 		if ( g_entities[0].inuse && g_entities[0].client ) {
-			g_entities[0].client->ps.saberColor =
+			g_entities[0].client->ps.saber[0].blade[0].color =
 				TranslateSaberColor( g_saber_color->string );
 
 			// A DIFFERENT SENTENCE FROM THE ONE AT SPAWN, and that is not
@@ -1381,7 +1381,7 @@ void G_RunFrame( int levelTime ) {
 			// lines said different things.
 			Com_Printf( "saber: the blade turned %s (%i)\n",
 				g_saber_color->string,
-				(int)g_entities[0].client->ps.saberColor );
+				(int)g_entities[0].client->ps.saber[0].blade[0].color );
 		}
 	}
 

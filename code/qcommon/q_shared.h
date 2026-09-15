@@ -1779,21 +1779,15 @@ public:
 	vec3_t		serverViewOrg;
 
 	qboolean	saberInFlight;
-	// Both games' saber state, in one layout.
-	//
-	// Outcast keeps the sabre as a handful of scalars on the player; Academy
-	// keeps an array of TSaberInfo further down and reaches it through methods.
-	// Neither is a subset of the other, and neither game reads the other's
-	// fields - so the union of the two is a structure both can be compiled
-	// against, which is what one binary needs. See the note there.
+	// ARC-08 CLOSED. There used to be a union here: Outcast kept the sabre as
+	// six scalars on the player - saberActive, saberColor, saberLength,
+	// saberLengthMax, saberLengthOld, saberModel - and Academy kept saber[] with
+	// its methods, and the structure carried both so that one binary could be
+	// compiled against it. The six are gone; both games now read saber[0].
 	int			viewEntity;		// For overriding player movement controls and vieworg
 	int			forcePowersActive;	//prediction needs to know this
 
-	qboolean	saberActive;	// -- Outcast --
 	int			vehicleModel;	// -- Outcast --
-	saber_colors_t	saberColor; // -- Outcast --
-	float		saberLength;	// -- Outcast --
-	float		saberLengthMax;	// -- Outcast --
 
 	//NEW vehicle stuff
 	// This has been localized to the vehicle stuff (NOTE: We can still use it later, I'm just commenting it to
@@ -1815,13 +1809,9 @@ public:
 	int			lastStationary;	//last time you were on the ground
 	int			weaponShotCount;
 
-	// Academy's sabre state, present in both games now.
-	//
-	// The array and its methods are the other half of the union above: Outcast
-	// never touches them, Academy never touches Outcast's scalars, and one
-	// binary needs a structure both can be compiled against. saberInfo_t itself
-	// is identical in the two builds - the template that parameterises this
-	// class over it was already instantiated with the same type in both.
+	// The sabre, for both games (ARC-08). Outcast fills saber[0] with one blade
+	// in WP_SaberInitSingleBlade and leaves dualSabers false; everything that
+	// used to read a scalar now reads this through the methods below.
 	//
 	//FIXME: maybe allocate all these structures (saber, force powers, vehicles)
 	//			or descend them as classes - so not every client has all this info
@@ -1875,6 +1865,21 @@ public:
 		saber[iSaber].BladeActivate( iBlade, bActive );
 	}
 
+	// ARC-08. Outcast used to write ps.saberActive from an expression in four
+	// places, and an expression cannot be spelled as a choice between
+	// SaberActivate and SaberDeactivate without repeating the expression. This
+	// is that choice, made once.
+	void		SaberSetActive( qboolean active )
+				{
+					if ( active )
+					{
+						SaberActivate();
+					}
+					else
+					{
+						SaberDeactivate();
+					}
+				}
 	void		SaberActivate( void )
 				{
 					saber[0].Activate();
@@ -1957,7 +1962,6 @@ public:
 	short		saberBlocked;
 	short		leanStopDebounceTime;
 
-	float		saberLengthOld;		// -- Outcast --
 	int			saberEntityNum;
 	float		saberEntityDist;
 	int			saberThrowTime;
@@ -1972,8 +1976,6 @@ public:
 	int			saberLockEnemy;
 
 	int			saberStylesKnown;	// -- Academy --
-
-	char		*saberModel;		// -- Outcast --
 
 	int			forcePowersKnown;
 	int			forcePowerDuration[NUM_FORCE_POWERS];	//for effects that have a duration
@@ -2083,17 +2085,10 @@ public:
 		saved_game.write<int32_t>(saberInFlight);
 
 if ( Com_IsOutcast() ) {
-			saved_game.write<int32_t>(saberActive);
 			saved_game.write<int32_t>(vehicleModel);
-			saved_game.write<int32_t>(viewEntity);
-			saved_game.write<int32_t>(saberColor);
-			saved_game.write<float>(saberLength);
-			saved_game.write<float>(saberLengthMax);
-			saved_game.write<int32_t>(forcePowersActive);
-} else {
-			saved_game.write<int32_t>(viewEntity);
-			saved_game.write<int32_t>(forcePowersActive);
 }
+		saved_game.write<int32_t>(viewEntity);
+		saved_game.write<int32_t>(forcePowersActive);
 
 		saved_game.write<int32_t>(useTime);
 		saved_game.write<int32_t>(lastShotTime);
@@ -2102,10 +2097,9 @@ if ( Com_IsOutcast() ) {
 		saved_game.write<int32_t>(lastStationary);
 		saved_game.write<int32_t>(weaponShotCount);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<>(saber);
-			saved_game.write<int32_t>(dualSabers);
-}
+		// ARC-08: both games keep the sabre here now, so both save it.
+		saved_game.write<>(saber);
+		saved_game.write<int32_t>(dualSabers);
 
 		saved_game.write<int16_t>(saberMove);
 
@@ -2117,11 +2111,6 @@ if ( !Com_IsOutcast() ) {
 		saved_game.write<int16_t>(saberBlocking);
 		saved_game.write<int16_t>(saberBlocked);
 		saved_game.write<int16_t>(leanStopDebounceTime);
-
-if ( Com_IsOutcast() ) {
-			saved_game.skip(2);
-			saved_game.write<float>(saberLengthOld);
-}
 
 		saved_game.write<int32_t>(saberEntityNum);
 		saved_game.write<float>(saberEntityDist);
@@ -2138,10 +2127,6 @@ if ( Com_IsOutcast() ) {
 
 if ( !Com_IsOutcast() ) {
 			saved_game.write<int32_t>(saberStylesKnown);
-}
-
-if ( Com_IsOutcast() ) {
-			saved_game.write<int32_t>(saberModel);
 }
 
 		saved_game.write<int32_t>(forcePowersKnown);
@@ -2252,17 +2237,10 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int32_t>(saberInFlight);
 
 if ( Com_IsOutcast() ) {
-			saved_game.read<int32_t>(saberActive);
 			saved_game.read<int32_t>(vehicleModel);
-			saved_game.read<int32_t>(viewEntity);
-			saved_game.read<int32_t>(saberColor);
-			saved_game.read<float>(saberLength);
-			saved_game.read<float>(saberLengthMax);
-			saved_game.read<int32_t>(forcePowersActive);
-} else {
-			saved_game.read<int32_t>(viewEntity);
-			saved_game.read<int32_t>(forcePowersActive);
 }
+		saved_game.read<int32_t>(viewEntity);
+		saved_game.read<int32_t>(forcePowersActive);
 
 		saved_game.read<int32_t>(useTime);
 		saved_game.read<int32_t>(lastShotTime);
@@ -2271,10 +2249,9 @@ if ( Com_IsOutcast() ) {
 		saved_game.read<int32_t>(lastStationary);
 		saved_game.read<int32_t>(weaponShotCount);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<>(saber);
-			saved_game.read<int32_t>(dualSabers);
-}
+		// ARC-08: both games keep the sabre here now, so both read it.
+		saved_game.read<>(saber);
+		saved_game.read<int32_t>(dualSabers);
 
 		saved_game.read<int16_t>(saberMove);
 
@@ -2286,11 +2263,6 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int16_t>(saberBlocking);
 		saved_game.read<int16_t>(saberBlocked);
 		saved_game.read<int16_t>(leanStopDebounceTime);
-
-if ( Com_IsOutcast() ) {
-			saved_game.skip(2);
-			saved_game.read<float>(saberLengthOld);
-}
 
 		saved_game.read<int32_t>(saberEntityNum);
 		saved_game.read<float>(saberEntityDist);
@@ -2307,10 +2279,6 @@ if ( Com_IsOutcast() ) {
 
 if ( !Com_IsOutcast() ) {
 			saved_game.read<int32_t>(saberStylesKnown);
-}
-
-if ( Com_IsOutcast() ) {
-			saved_game.read<int32_t>(saberModel);
 }
 
 		saved_game.read<int32_t>(forcePowersKnown);

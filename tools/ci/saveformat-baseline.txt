@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 11
-digest dcb9d6dd2d6cb933b3881e3da7b945cea2b68449fc9879036b00f440be7a1e53
+version 12
+digest 8104e10409425dcc4e0d42d20e2922466582774b425029834d08723afaafd50d
 algorithm per-game-v4
 #
 # Per file, so that a failure can say WHAT moved.
@@ -17,7 +17,7 @@ file code/qcommon/df3_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8ab
 file code/qcommon/df3_saved_game_class_archivers.h 16a4ccaa9d350316768b531c82a261245b10622debefe50ac536bb6ff52d281c
 file code/qcommon/df3_saved_game_helper.h 3e6e04e3cbf78516295c8295ff16d6a696951d8ea826ff07b5aa147e8023199a
 file code/qcommon/df3_saved_game_helper_fwd.h 8338fc706f63f398a06dfacf65cf637032be4120f8f845295f80ee8c8b04bcb6
-file code/qcommon/q_shared.h ff360384d2cd03458a0cc94675ecbb3ee85d40487cb7d13f7a39106155806c14
+file code/qcommon/q_shared.h ad2fe71bc846273469971b2dd3395441e7169b9c3c689593d056447a3cfeb275
 file code/rd-common/mdx_format.h b64ec4080c25c76285fae31609cb90f6c3e4a87130ec723349bfc1de2b3f8fa5
 file code/rd-vulkan/G2_misc.cpp 3e6de0c3292674b1dfd933edf283a86a438f7e558581d4fd2c79dd9bac749345
 file code/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb

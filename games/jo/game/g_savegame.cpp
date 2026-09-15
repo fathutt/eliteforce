@@ -159,7 +159,7 @@ ok	renderInfo_t	renderInfo;
 //
 static const save_field_t savefields_gClient[] =
 {
-	{strCLOFS(ps.saberModel),	F_STRING},
+	{strCLOFS(ps.saber[0].model),	F_STRING},
 	{strCLOFS(squadname),		F_STRING},
 	{strCLOFS(team_leader),		F_GENTITY},
 	{strCLOFS(leader),			F_GENTITY},

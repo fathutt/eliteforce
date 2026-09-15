@@ -209,10 +209,10 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		}
 		else if ( ent->client->NPC_class == CLASS_JEDI || ent->client->NPC_class == CLASS_LUKE )
 		{//good jedi
-			ent->client->ps.saberActive = qfalse;
-			ent->client->ps.saberLength = 0;
+			ent->client->ps.SaberDeactivate();
+			ent->client->ps.SetSaberLength( 0 );
 			WP_SaberInitBladeData( ent );
-			G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saberModel );
+			G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
 			ent->client->enemyTeam = TEAM_ENEMY;
 			WP_InitForcePowers( ent );
 			Jedi_ClearTimers( ent );
@@ -301,10 +301,10 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				ent->client->NPC_class == CLASS_DESANN ||
 				ent->client->NPC_class == CLASS_SHADOWTROOPER )
 			{
-				ent->client->ps.saberActive = qfalse;
-				ent->client->ps.saberLength = 0;
+				ent->client->ps.SaberDeactivate();
+				ent->client->ps.SetSaberLength( 0 );
 				WP_SaberInitBladeData( ent );
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saberModel );
+				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
 				WP_InitForcePowers( ent );
 				ent->client->enemyTeam = TEAM_PLAYER;
 				Jedi_ClearTimers( ent );

@@ -239,7 +239,7 @@ void Jedi_CheckCloak( void )
 {
 	if ( NPC && NPC->client && NPC->client->NPC_class == CLASS_SHADOWTROOPER )
 	{
-		if ( NPC->client->ps.saberActive ||
+		if ( NPC->client->ps.SaberActive() ||
 			NPC->health <= 0 ||
 			NPC->client->ps.saberInFlight ||
 			(NPC->client->ps.eFlags&EF_FORCE_GRIPPED) ||
@@ -305,9 +305,9 @@ static void Jedi_AggressionErosion( int amt )
 
 	if ( NPCInfo->stats.aggression < 4 || (NPCInfo->stats.aggression < 6&&NPC->client->NPC_class == CLASS_DESANN))
 	{//turn off the saber
-		if ( NPC->client->ps.saberActive )
+		if ( NPC->client->ps.SaberActive() )
 		{
-			NPC->client->ps.saberActive = qfalse;
+			NPC->client->ps.SaberDeactivate();
 			if ( NPC->client->playerTeam == TEAM_PLAYER )
 			{
 				G_SoundOnEnt( NPC, CHAN_WEAPON, "sound/weapons/saber/saberoff.wav" );
@@ -696,7 +696,7 @@ static void Jedi_Advance( void )
 {
 	if ( !NPC->client->ps.saberInFlight )
 	{
-		NPC->client->ps.saberActive = qtrue;
+		NPC->client->ps.SaberActivate();
 	}
 	//gi.Printf( "Advancing\n" );
 	Jedi_Move( NPC->enemy, qfalse );
@@ -834,7 +834,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 			ucmd.buttons |= BUTTON_ATTACK;
 			if ( !NPC->client->ps.saberInFlight )
 			{
-				NPC->client->ps.saberActive = qtrue;
+				NPC->client->ps.SaberActivate();
 			}
 			TIMER_Set( NPC, "taunting", -level.time );
 		}
@@ -843,7 +843,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 			//FIXME: this doesn't always work, for some reason
 			if ( !NPC->client->ps.saberInFlight )
 			{
-				NPC->client->ps.saberActive = qtrue;
+				NPC->client->ps.SaberActivate();
 			}
 		}
 	}
@@ -971,7 +971,7 @@ static void Jedi_CombatDistance( int enemy_dist )
 			}
 		}
 		else if ( NPC->enemy && NPC->enemy->client && //valid enemy
-			NPC->enemy->client->ps.saberInFlight && NPC->enemy->client->ps.saberActive && //enemy throwing saber
+			NPC->enemy->client->ps.saberInFlight && NPC->enemy->client->ps.SaberActive() && //enemy throwing saber
 			!NPC->client->ps.weaponTime && //I'm not busy
 			WP_ForcePowerAvailable( NPC, FP_GRIP, 0 ) && //I can use the power
 			!Q_irand( 0, 10 ) && //don't do it all the time, averages to 1 check a second
@@ -1867,7 +1867,7 @@ evasionType_t Jedi_SaberBlockGo( gentity_t *self, usercmd_t *cmd, vec3_t pHitloc
 	zdiff = hitloc[2] - self->client->renderInfo.eyePoint[2];// + Q_irand(-6,6);
 
 	//see if we can dodge if need-be
-	if ( (dist>16&&(Q_irand( 0, 2 )||saberBusy)) || self->client->ps.saberInFlight || !self->client->ps.saberActive )
+	if ( (dist>16&&(Q_irand( 0, 2 )||saberBusy)) || self->client->ps.saberInFlight || !self->client->ps.SaberActive() )
 	{//either it will miss by a bit (and 25% chance) OR our saber is not in-hand OR saber is off
 		if ( self->NPC && (self->NPC->rank == RANK_CREWMAN || self->NPC->rank >= RANK_LT_JG) )
 		{//acrobat or fencer or above
@@ -2424,10 +2424,10 @@ static qboolean Jedi_SaberBlock( void )
 		return qfalse;
 	}
 	/*
-	//VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
-	//VectorMA( NPC->enemy->client->renderInfo.muzzlePointNext, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirNext, saberTipNext );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePointOld, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirOld, saberTipOld );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
+	//VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.SaberLength(), NPC->enemy->client->renderInfo.muzzleDir, saberTip );
+	//VectorMA( NPC->enemy->client->renderInfo.muzzlePointNext, NPC->enemy->client->ps.SaberLength(), NPC->enemy->client->renderInfo.muzzleDirNext, saberTipNext );
+	VectorMA( NPC->enemy->client->renderInfo.muzzlePointOld, NPC->enemy->client->ps.SaberLength(), NPC->enemy->client->renderInfo.muzzleDirOld, saberTipOld );
+	VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.SaberLength(), NPC->enemy->client->renderInfo.muzzleDir, saberTip );
 
 	VectorSubtract( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->renderInfo.muzzlePointOld, dir );//get the dir
 	VectorAdd( dir, NPC->enemy->client->renderInfo.muzzlePoint, saberBase );//extrapolate
@@ -2467,8 +2467,8 @@ static qboolean Jedi_SaberBlock( void )
 	*/
 	vec3_t pointDir, baseDir, tipDir, saberHitPoint, saberMins={-4,-4,-4}, saberMaxs={4,4,4};
 	float	pointDist, baseDirPerc;
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePointOld, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDirOld, saberTipOld );
-	VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.saberLength, NPC->enemy->client->renderInfo.muzzleDir, saberTip );
+	VectorMA( NPC->enemy->client->renderInfo.muzzlePointOld, NPC->enemy->client->ps.SaberLength(), NPC->enemy->client->renderInfo.muzzleDirOld, saberTipOld );
+	VectorMA( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->ps.SaberLength(), NPC->enemy->client->renderInfo.muzzleDir, saberTip );
 	VectorCopy( NPC->currentOrigin, top );
 	top[2] = NPC->absmax[2];
 	VectorCopy( NPC->currentOrigin, bottom );
@@ -2503,13 +2503,13 @@ static qboolean Jedi_SaberBlock( void )
 	VectorSubtract( saberPoint, NPC->enemy->client->renderInfo.muzzlePoint, pointDir );
 	pointDist = VectorLength( pointDir );
 
-	if ( NPC->enemy->client->ps.saberLength <= 0 )
+	if ( NPC->enemy->client->ps.SaberLength() <= 0 )
 	{
 		baseDirPerc = 0.5f;
 	}
 	else
 	{
-		baseDirPerc = pointDist/NPC->enemy->client->ps.saberLength;
+		baseDirPerc = pointDist/NPC->enemy->client->ps.SaberLength();
 	}
 	VectorSubtract( NPC->enemy->client->renderInfo.muzzlePoint, NPC->enemy->client->renderInfo.muzzlePointOld, baseDir );
 	VectorSubtract( saberTip, saberTipOld, tipDir );
@@ -2555,7 +2555,7 @@ static qboolean Jedi_SaberBlock( void )
 
 	if ( d_JediAI->integer )
 	{
-		G_DebugLine( saberPoint, hitloc, FRAMETIME, WPDEBUG_SaberColor( NPC->enemy->client->ps.saberColor ), qtrue );
+		G_DebugLine( saberPoint, hitloc, FRAMETIME, WPDEBUG_SaberColor( NPC->enemy->client->ps.saber[0].blade[0].color ), qtrue );
 	}
 
 	//FIXME: if saber is off and/or we have force speed and want to be really cocky,
@@ -2565,7 +2565,7 @@ static qboolean Jedi_SaberBlock( void )
 	{//we did block (not dodge)
 		if ( !NPC->client->ps.saberInFlight )
 		{//make sure saber is on
-			NPC->client->ps.saberActive = qtrue;
+			NPC->client->ps.SaberActivate();
 		}
 
 		//debounce our parry recalc time
@@ -2640,7 +2640,7 @@ static void Jedi_EvasionSaber( vec3_t enemy_movedir, float enemy_dist, vec3_t en
 		TIMER_Set( NPC, "taunting", -level.time );
 		if ( !NPC->client->ps.saberInFlight )
 		{
-			NPC->client->ps.saberActive = qtrue;
+			NPC->client->ps.SaberActivate();
 		}
 	}
 
@@ -2997,7 +2997,7 @@ static void Jedi_SetEnemyInfo( vec3_t enemy_dest, vec3_t enemy_dir, float *enemy
 		VectorCopy( NPC->enemy->currentOrigin, enemy_dest );
 		enemy_dest[2] += NPC->enemy->mins[2] + 24;//get it's origin to a height I can work with
 		VectorSubtract( enemy_dest, NPC->currentOrigin, enemy_dir );
-		*enemy_dist = VectorNormalize( enemy_dir );// - (NPC->client->ps.saberLengthMax + NPC->maxs[0]*1.5 + 16);
+		*enemy_dist = VectorNormalize( enemy_dir );// - (NPC->client->ps.SaberLengthMax() + NPC->maxs[0]*1.5 + 16);
 	}
 	else
 	{//see where enemy is headed
@@ -3007,7 +3007,7 @@ static void Jedi_SetEnemyInfo( vec3_t enemy_dest, vec3_t enemy_dir, float *enemy
 		VectorMA( NPC->enemy->currentOrigin, *enemy_movespeed * 0.001 * prediction, enemy_movedir, enemy_dest );
 		//figure out what dir the enemy's estimated position is from me and how far from the tip of my saber he is
 		VectorSubtract( enemy_dest, NPC->currentOrigin, enemy_dir );//NPC->client->renderInfo.muzzlePoint
-		*enemy_dist = VectorNormalize( enemy_dir ) - (NPC->client->ps.saberLengthMax + NPC->maxs[0]*1.5 + 16);
+		*enemy_dist = VectorNormalize( enemy_dir ) - (NPC->client->ps.SaberLengthMax() + NPC->maxs[0]*1.5 + 16);
 		//FIXME: keep a group of enemies around me and use that info to make decisions...
 		//		For instance, if there are multiple enemies, evade more, push them away
 		//		and use medium attacks.  If enemies are using blasters, switch to fast.
@@ -3268,7 +3268,7 @@ static void Jedi_CombatTimersUpdate( int enemy_dist )
 			{
 			case WP_SABER:
 				//If enemy has a lightsaber, always close in
-				if ( !NPC->enemy->client->ps.saberActive )
+				if ( !NPC->enemy->client->ps.SaberActive() )
 				{//fool!  Standing around unarmed, charge!
 					//Com_Printf( "(%d) raise agg - enemy saber off\n", level.time );
 					Jedi_Aggression( NPC, 2 );
@@ -3481,10 +3481,10 @@ static void Jedi_CombatIdle( int enemy_dist )
 			if ( TIMER_Done( NPC, "chatter" ) )
 			{//FIXME: add more taunt behaviors
 				//FIXME: sometimes he turns it off, then turns it right back on again???
-				if ( enemy_dist > 200 && NPC->client->ps.saberActive && !Q_irand( 0, 5 ) )
+				if ( enemy_dist > 200 && NPC->client->ps.SaberActive() && !Q_irand( 0, 5 ) )
 				{//taunt even more, turn off the saber
 					//FIXME: don't do this if health low?
-					NPC->client->ps.saberActive = qfalse;
+					NPC->client->ps.SaberDeactivate();
 					//sound
 					if ( NPC->client->playerTeam == TEAM_PLAYER )
 					{
@@ -4691,7 +4691,7 @@ void Jedi_Ambush( gentity_t *self )
 	self->client->ps.pm_flags |= PMF_JUMPING|PMF_SLOW_MO_FALL;
 	NPC_SetAnim( self, SETANIM_BOTH, BOTH_CEILING_DROP, SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD );
 	self->client->ps.weaponTime = NPC->client->ps.torsoAnimTimer;
-	self->client->ps.saberActive = qtrue;
+	self->client->ps.SaberActivate();
 	Jedi_Decloak( self );
 	G_AddVoiceEvent( self, Q_irand( EV_ANGER1, EV_ANGER3 ), 1000 );
 }
@@ -4744,14 +4744,14 @@ static void Jedi_Patrol( void )
 					{
 						//if the enemy is close enough, or threw his saber, take him as the enemy
 						//FIXME: what if he throws a thermal detonator?
-						if ( enemy_dist < (220*220) || ( NPCInfo->investigateCount>= 3 && NPC->client->ps.saberActive ) )
+						if ( enemy_dist < (220*220) || ( NPCInfo->investigateCount>= 3 && NPC->client->ps.SaberActive() ) )
 						{
 							G_SetEnemy( NPC, enemy );
 							//NPCInfo->behaviorState = BS_HUNT_AND_KILL;//should be auto now
 							NPCInfo->stats.aggression = 3;
 							break;
 						}
-						else if ( enemy->client->ps.saberInFlight && enemy->client->ps.saberActive )
+						else if ( enemy->client->ps.saberInFlight && enemy->client->ps.SaberActive() )
 						{//threw his saber, see if it's heading toward me and close enough to consider a threat
 							float	saberDist;
 							vec3_t	saberDir2Me;
@@ -4823,7 +4823,7 @@ static void Jedi_Patrol( void )
 							{//stage four: turn on the saber
 								if ( !NPC->client->ps.saberInFlight )
 								{
-									NPC->client->ps.saberActive = qtrue;
+									NPC->client->ps.SaberActivate();
 								}
 							}
 						}
@@ -5086,13 +5086,13 @@ static void Jedi_Attack( void )
 				NPC->client->ps.forcePowerDebounce[FP_SABER_DEFENSE] = level.time + 500;
 			}
 			NPC->client->ps.saberBlocked = BLOCKED_NONE;
-			if ( NPC->client->ps.saberActive || NPC->client->ps.saberInFlight )
+			if ( NPC->client->ps.SaberActive() || NPC->client->ps.saberInFlight )
 			{//saber is still on (or we're trying to pull it back), count down erosion and keep facing the enemy
 				//FIXME: need to stop this from happening over and over again when they're blocking their victim's saber
 				//FIXME: turn off saber sooner so we get cool walk anim?
 				//Com_Printf( "(%d) drop agg - enemy dead\n", level.time );
 				Jedi_AggressionErosion(-3);
-				if ( !NPC->client->ps.saberActive && !NPC->client->ps.saberInFlight )
+				if ( !NPC->client->ps.SaberActive() && !NPC->client->ps.saberInFlight )
 				{//turned off saber (in hand), gloat
 					G_AddVoiceEvent( NPC, Q_irand( EV_VICTORY1, EV_VICTORY3 ), 3000 );
 					jediSpeechDebounceTime[NPC->client->playerTeam] = level.time + 3000;
@@ -5101,7 +5101,7 @@ static void Jedi_Attack( void )
 				}
 				TIMER_Set( NPC, "gloatTime", 10000 );
 			}
-			if ( NPC->client->ps.saberActive || NPC->client->ps.saberInFlight || !TIMER_Done( NPC, "gloatTime" ) )
+			if ( NPC->client->ps.SaberActive() || NPC->client->ps.saberInFlight || !TIMER_Done( NPC, "gloatTime" ) )
 			{//keep walking
 				if ( DistanceHorizontalSquared( NPC->client->renderInfo.eyePoint, NPC->enemy->currentOrigin ) > 4096 && (NPCInfo->scriptFlags&SCF_CHASE_ENEMIES) )//64 squared
 				{

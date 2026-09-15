@@ -719,7 +719,7 @@ void Player_RestoreFromPrevLevel(gentity_t *ent)
 								&client->ps.saberLockEnemy,
 								&client->ps.saberLockTime
 					);
-			client->ps.saberActive = (saberActive ? qtrue : qfalse);
+			client->ps.SaberSetActive( (saberActive ? qtrue : qfalse) );
 			ent->health = client->ps.stats[STAT_HEALTH];
 
 // slight issue with ths for the moment in that although it'll correctly restore angles it doesn't take into account
@@ -1734,7 +1734,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		// every .npc file uses, and the same fall-back to blue when the string
 		// is not one of them - so a config with nothing in it, or nonsense in
 		// it, still spawns the blade this line used to hard-code.
-		client->ps.saberColor = TranslateSaberColor( g_saber_color->string );
+		client->ps.saber[0].blade[0].color = TranslateSaberColor( g_saber_color->string );
 
 		// SAID OUT LOUD, and the number as well as the name. The name alone is
 		// the setting read back, which a spawn that ignored it would print just
@@ -1742,9 +1742,9 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		// the two together are the only thing in a headless run that can tell
 		// "the colour was chosen" from "the colour was set".
 		Com_Printf( "saber: blade colour %i from \"%s\"\n",
-			(int)client->ps.saberColor, g_saber_color->string );
-		client->ps.saberActive = qfalse;
-		client->ps.saberLength = 0;
+			(int)client->ps.saber[0].blade[0].color, g_saber_color->string );
+		client->ps.SaberDeactivate();
+		client->ps.SetSaberLength( 0 );
 		//Initialize force powers
 		WP_InitForcePowers( ent );
 		//
@@ -1855,7 +1855,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 			WP_SaberInitBladeData( ent );
 			if ( ent->weaponModel == -1 && ent->client->ps.weapon == WP_SABER )
 			{
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saberModel );
+				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
 			}
 		}
 		if ( ent->weaponModel == -1 && ent->client->ps.weapon != WP_NONE )

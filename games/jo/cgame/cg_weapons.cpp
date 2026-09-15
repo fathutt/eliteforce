@@ -1117,12 +1117,12 @@ void CG_AddViewWeapon( playerState_t *ps )
 		vec3_t org_, axis_[3];
 
 		CG_GetTagWorldPosition( &gun, "tag_flash", org_, axis_ );
-		if ( cent->gent->client->ps.saberActive && cent->gent->client->ps.saberLength < cent->gent->client->ps.saberLengthMax )
+		if ( cent->gent->client->ps.SaberActive() && cent->gent->client->ps.SaberLength() < cent->gent->client->ps.SaberLengthMax() )
 		{
-			cent->gent->client->ps.saberLength += cg.frametime*0.03;
-			if ( cent->gent->client->ps.saberLength > cent->gent->client->ps.saberLengthMax )
+			cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() + cg.frametime*0.03 );
+			if ( cent->gent->client->ps.SaberLength() > cent->gent->client->ps.SaberLengthMax() )
 			{
-				cent->gent->client->ps.saberLength = cent->gent->client->ps.saberLengthMax;
+				cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLengthMax() );
 			}
 		}
 		VectorCopy( axis_[0], cent->gent->client->renderInfo.muzzleDir );
@@ -2133,7 +2133,7 @@ void CG_Weapon_f( void )
 				{//it's either in-hand or it's under telekinetic control
 					if ( cg_entities[0].currentState.saberActive )
 					{
-						cg_entities[0].gent->client->ps.saberActive = qfalse;
+						cg_entities[0].gent->client->ps.SaberDeactivate();
 						if ( cg_entities[0].currentState.saberInFlight )
 						{//play it on the saber
 							cgi_S_UpdateEntityPosition( cg_entities[0].gent->client->ps.saberEntityNum, g_entities[cg_entities[0].gent->client->ps.saberEntityNum].currentOrigin );
@@ -2146,7 +2146,7 @@ void CG_Weapon_f( void )
 					}
 					else
 					{
-						cg_entities[0].gent->client->ps.saberActive = qtrue;
+						cg_entities[0].gent->client->ps.SaberActivate();
 					}
 				}
 			}

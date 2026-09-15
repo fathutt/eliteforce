@@ -361,6 +361,33 @@ void G_Throw( gentity_t *targ, vec3_t newDir, float push )
 	}
 }
 
+/*
+ARC-08. Outcast's sabre state moved out of the six scalars on playerState_t and
+into saber[0], which is where Academy has always kept it and where the shared
+methods look. This is the one piece Outcast did not have: something to make
+saber[0] a real single-bladed sabre rather than the zeroed array it used to be.
+
+It is DELIBERATELY NOT Academy's WP_SaberSetDefaults. That one lives in
+wp_saberLoad.cpp, the whole sabers.cfg machinery, and bringing it here would
+give Outcast selectable hilts and saber types - gameplay Outcast never had.
+This sets exactly the fields Outcast's old scalars implied and nothing else:
+one blade, so that Active(), Length() and LengthMax() - all of which loop
+numBlades - see it at all.
+
+Without numBlades the conversion would be silent and total: every loop runs
+zero times, Active() is always false and SetLength() writes nothing, so the
+sabre would simply never light and no compiler would say a word.
+*/
+static void WP_SaberInitSingleBlade( gclient_t *client )
+{
+	saberInfo_t *saber = &client->ps.saber[0];
+
+	saber->numBlades = 1;
+	saber->type = SABER_SINGLE;
+	saber->blade[0].radius = SABER_RADIUS_STANDARD;
+	client->ps.dualSabers = qfalse;
+}
+
 int WP_SetSaberModel( gclient_t *client, class_t npcClass )
 {
 	if ( client )
@@ -368,19 +395,19 @@ int WP_SetSaberModel( gclient_t *client, class_t npcClass )
 		switch ( npcClass )
 		{
 		case CLASS_DESANN://Desann
-			client->ps.saberModel = "models/weapons2/saber_desann/saber_w.glm";
+			client->ps.saber[0].model = "models/weapons2/saber_desann/saber_w.glm";
 			break;
 		case CLASS_LUKE://Luke
-			client->ps.saberModel = "models/weapons2/saber_luke/saber_w.glm";
+			client->ps.saber[0].model = "models/weapons2/saber_luke/saber_w.glm";
 			break;
 		case CLASS_KYLE://Kyle NPC and player
-			client->ps.saberModel = "models/weapons2/saber/saber_w.glm";
+			client->ps.saber[0].model = "models/weapons2/saber/saber_w.glm";
 			break;
 		default://reborn and tavion and everyone else
-			client->ps.saberModel = "models/weapons2/saber_reborn/saber_w.glm";
+			client->ps.saber[0].model = "models/weapons2/saber_reborn/saber_w.glm";
 			break;
 		}
-		return ( G_ModelIndex( client->ps.saberModel ) );
+		return ( G_ModelIndex( client->ps.saber[0].model ) );
 	}
 	else
 	{
@@ -421,13 +448,17 @@ int WP_SaberInitBladeData( gentity_t *ent )
 	}
 
 	{
+		// ARC-08: make saber[0] a single-bladed sabre before anything reads it.
+		WP_SaberInitSingleBlade( ent->client );
+
 		VectorClear( ent->client->renderInfo.muzzlePoint );
 		VectorClear( ent->client->renderInfo.muzzlePointOld );
 		//VectorClear( ent->client->renderInfo.muzzlePointNext );
 		VectorClear( ent->client->renderInfo.muzzleDir );
 		VectorClear( ent->client->renderInfo.muzzleDirOld );
 		//VectorClear( ent->client->renderInfo.muzzleDirNext );
-		ent->client->ps.saberLengthOld = ent->client->ps.saberLength = 0;
+		ent->client->ps.SetSaberLength( 0 );
+		ent->client->ps.saber[0].blade[0].lengthOld = 0;
 		ent->client->ps.saberLockEnemy = ENTITYNUM_NONE;
 		ent->client->ps.saberLockTime = 0;
 		if ( ent->s.number )
@@ -480,15 +511,15 @@ int WP_SaberInitBladeData( gentity_t *ent )
 		ent->client->ps.saberAttackChainCount = 0;
 		if ( ent->client->NPC_class == CLASS_DESANN )
 		{//longer saber
-			ent->client->ps.saberLengthMax = 48;
+			ent->client->ps.saber[0].blade[0].lengthMax = 48;
 		}
 		else if ( ent->client->NPC_class == CLASS_REBORN )
 		{//shorter saber
-			ent->client->ps.saberLengthMax = 32;
+			ent->client->ps.saber[0].blade[0].lengthMax = 32;
 		}
 		else
 		{//standard saber length
-			ent->client->ps.saberLengthMax = 40;
+			ent->client->ps.saber[0].blade[0].lengthMax = 40;
 		}
 
 		if ( ent->client->ps.saberEntityNum <= 0 || ent->client->ps.saberEntityNum >= ENTITYNUM_WORLD )
@@ -517,7 +548,7 @@ Ghoul2 Insert Start
 */
 			//FIXME: get saberModel from NPCs.cfg for NPCs?
 			saberent->s.modelindex = WP_SetSaberModel( ent->client, ent->client->NPC_class );
-			gi.G2API_InitGhoul2Model( saberent->ghoul2, ent->client->ps.saberModel, saberent->s.modelindex, NULL_HANDLE, NULL_HANDLE, 0, 0 );
+			gi.G2API_InitGhoul2Model( saberent->ghoul2, ent->client->ps.saber[0].model, saberent->s.modelindex, NULL_HANDLE, NULL_HANDLE, 0, 0 );
 			// set up a bolt on the end so we can get where the sabre muzzle is - we can assume this is always bolt 0
 			gi.G2API_AddBolt( &saberent->ghoul2[0], "*flash" );
 			//gi.G2API_SetLodBias( &saberent->ghoul2[0], 0 );
@@ -551,14 +582,14 @@ void WP_SaberUpdateOldBladeData( gentity_t *ent )
 	{
 		VectorCopy( ent->client->renderInfo.muzzlePoint, ent->client->renderInfo.muzzlePointOld );
 		VectorCopy( ent->client->renderInfo.muzzleDir, ent->client->renderInfo.muzzleDirOld );
-		if ( ent->client->ps.saberLengthOld <= 0 && ent->client->ps.saberLength > 0 )
+		if ( ent->client->ps.saber[0].blade[0].lengthOld <= 0 && ent->client->ps.SaberLength() > 0 )
 		{//just turned on
 			//do sound event
 			vec3_t	saberOrg;
 			VectorCopy( g_entities[ent->client->ps.saberEntityNum].currentOrigin, saberOrg );
 			AddSoundEvent( ent, saberOrg, 256, AEL_SUSPICIOUS );
 		}
-		ent->client->ps.saberLengthOld = ent->client->ps.saberLength;
+		ent->client->ps.saber[0].blade[0].lengthOld = ent->client->ps.SaberLength();
 	}
 }
 
@@ -603,11 +634,11 @@ qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity_t *defender )
 	vec3_t	temp, att_SaberBase, att_StartPos, saberMidNext, att_HitDir, att_HitPos, def_BladeDir;
 	float	att_SaberHitLength, hitDot;
 
-	if ( !attacker || !attacker->client || attacker->client->ps.saberInFlight || attacker->client->ps.saberLength <= 0 )
+	if ( !attacker || !attacker->client || attacker->client->ps.saberInFlight || attacker->client->ps.SaberLength() <= 0 )
 	{
 		return qfalse;
 	}
-	if ( !defender || !defender->client || defender->client->ps.saberInFlight || defender->client->ps.saberLength <= 0 )
+	if ( !defender || !defender->client || defender->client->ps.saberInFlight || defender->client->ps.SaberLength() <= 0 )
 	{
 		return qfalse;
 	}
@@ -619,7 +650,7 @@ qboolean WP_GetSaberDeflectionAngle( gentity_t *attacker, gentity_t *defender )
 	VectorMA( attacker->client->renderInfo.muzzlePointOld, saberHitFraction, temp, att_SaberBase );
 
 	//get the position along the length of the blade where the hit occured
-	att_SaberHitLength = Distance( saberHitLocation, att_SaberBase )/attacker->client->ps.saberLength;
+	att_SaberHitLength = Distance( saberHitLocation, att_SaberBase )/attacker->client->ps.SaberLength();
 
 	//now get the start of that midpoint in the swing and the actual impact point in the swing (shouldn't the latter just be saberHitLocation?)
 	VectorMA( attacker->client->renderInfo.muzzlePointOld, att_SaberHitLength, attacker->client->renderInfo.muzzleDirOld, att_StartPos );
@@ -1065,7 +1096,7 @@ qboolean WP_SabersIntersect( gentity_t *ent1, gentity_t *ent2, qboolean checkDir
 	{
 		return qfalse;
 	}
-	if ( ent1->client->ps.saberLength <= 0 || ent2->client->ps.saberLength <= 0 )
+	if ( ent1->client->ps.SaberLength() <= 0 || ent2->client->ps.SaberLength() <= 0 )
 	{
 		return qfalse;
 	}
@@ -1079,8 +1110,8 @@ qboolean WP_SabersIntersect( gentity_t *ent1, gentity_t *ent2, qboolean checkDir
 		VectorNormalize( dir );
 		VectorMA( saberBaseNext1, SABER_EXTRAPOLATE_DIST, dir, saberBaseNext1 );
 
-		VectorMA( saberBase1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDirOld, saberTip1 );
-		VectorMA( saberBaseNext1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDir, saberTipNext1 );
+		VectorMA( saberBase1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDirOld, saberTip1 );
+		VectorMA( saberBaseNext1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDir, saberTipNext1 );
 
 		VectorSubtract( saberTipNext1, saberTip1, dir );
 		VectorNormalize( dir );
@@ -1091,8 +1122,8 @@ qboolean WP_SabersIntersect( gentity_t *ent1, gentity_t *ent2, qboolean checkDir
 	{
 		VectorCopy( ent1->client->renderInfo.muzzlePoint, saberBase1 );
 		VectorCopy( ent1->client->renderInfo.muzzlePointNext, saberBaseNext1 );
-		VectorMA( saberBase1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDir, saberTip1 );
-		VectorMA( saberBaseNext1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDirNext, saberTipNext1 );
+		VectorMA( saberBase1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDir, saberTip1 );
+		VectorMA( saberBaseNext1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDirNext, saberTipNext1 );
 	}
 	*/
 
@@ -1105,8 +1136,8 @@ qboolean WP_SabersIntersect( gentity_t *ent1, gentity_t *ent2, qboolean checkDir
 		VectorNormalize( dir );
 		VectorMA( saberBaseNext2, SABER_EXTRAPOLATE_DIST, dir, saberBaseNext2 );
 
-		VectorMA( saberBase2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDirOld, saberTip2 );
-		VectorMA( saberBaseNext2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDir, saberTipNext2 );
+		VectorMA( saberBase2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDirOld, saberTip2 );
+		VectorMA( saberBaseNext2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDir, saberTipNext2 );
 
 		VectorSubtract( saberTipNext2, saberTip2, dir );
 		VectorNormalize( dir );
@@ -1117,8 +1148,8 @@ qboolean WP_SabersIntersect( gentity_t *ent1, gentity_t *ent2, qboolean checkDir
 	{
 		VectorCopy( ent2->client->renderInfo.muzzlePoint, saberBase2 );
 		VectorCopy( ent2->client->renderInfo.muzzlePointNext, saberBaseNext2 );
-		VectorMA( saberBase2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDir, saberTip2 );
-		VectorMA( saberBaseNext2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDirNext, saberTipNext2 );
+		VectorMA( saberBase2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDir, saberTip2 );
+		VectorMA( saberBaseNext2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDirNext, saberTipNext2 );
 	}
 	*/
 	if ( checkDir )
@@ -1182,7 +1213,7 @@ float WP_SabersDistance( gentity_t *ent1, gentity_t *ent2 )
 	{
 		return qfalse;
 	}
-	if ( ent1->client->ps.saberLength <= 0 || ent2->client->ps.saberLength <= 0 )
+	if ( ent1->client->ps.SaberLength() <= 0 || ent2->client->ps.SaberLength() <= 0 )
 	{
 		return qfalse;
 	}
@@ -1190,26 +1221,26 @@ float WP_SabersDistance( gentity_t *ent1, gentity_t *ent2 )
 	//if ( ent1->client->ps.saberInFlight )
 	{
 		VectorCopy( ent1->client->renderInfo.muzzlePoint, saberBaseNext1 );
-		VectorMA( saberBaseNext1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDir, saberTipNext1 );
+		VectorMA( saberBaseNext1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDir, saberTipNext1 );
 	}
 	/*
 	else
 	{
 		VectorCopy( ent1->client->renderInfo.muzzlePointNext, saberBaseNext1 );
-		VectorMA( saberBaseNext1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDirNext, saberTipNext1 );
+		VectorMA( saberBaseNext1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDirNext, saberTipNext1 );
 	}
 	*/
 
 	//if ( ent2->client->ps.saberInFlight )
 	{
 		VectorCopy( ent2->client->renderInfo.muzzlePoint, saberBaseNext2 );
-		VectorMA( saberBaseNext2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDir, saberTipNext2 );
+		VectorMA( saberBaseNext2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDir, saberTipNext2 );
 	}
 	/*
 	else
 	{
 		VectorCopy( ent2->client->renderInfo.muzzlePointNext, saberBaseNext2 );
-		VectorMA( saberBaseNext2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDirNext, saberTipNext2 );
+		VectorMA( saberBaseNext2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDirNext, saberTipNext2 );
 	}
 	*/
 
@@ -1257,16 +1288,16 @@ qboolean WP_SabersIntersection( gentity_t *ent1, gentity_t *ent2, vec3_t interse
 	{
 		return qfalse;
 	}
-	if ( ent1->client->ps.saberLength <= 0 || ent2->client->ps.saberLength <= 0 )
+	if ( ent1->client->ps.SaberLength() <= 0 || ent2->client->ps.SaberLength() <= 0 )
 	{
 		return qfalse;
 	}
 
 	VectorCopy( ent1->client->renderInfo.muzzlePoint, saberBaseNext1 );
-	VectorMA( saberBaseNext1, ent1->client->ps.saberLength, ent1->client->renderInfo.muzzleDir, saberTipNext1 );
+	VectorMA( saberBaseNext1, ent1->client->ps.SaberLength(), ent1->client->renderInfo.muzzleDir, saberTipNext1 );
 
 	VectorCopy( ent2->client->renderInfo.muzzlePoint, saberBaseNext2 );
-	VectorMA( saberBaseNext2, ent2->client->ps.saberLength, ent2->client->renderInfo.muzzleDir, saberTipNext2 );
+	VectorMA( saberBaseNext2, ent2->client->ps.SaberLength(), ent2->client->renderInfo.muzzleDir, saberTipNext2 );
 
 	ShortestLineSegBewteen2LineSegs( saberBaseNext1, saberTipNext1, saberBaseNext2, saberTipNext2, saberPoint1, saberPoint2 );
 	VectorAdd( saberPoint1, saberPoint2, intersect );
@@ -1513,7 +1544,7 @@ qboolean WP_SaberDamageForTrace( int ignore, vec3_t start, vec3_t end, float dmg
 	{
 		if ( attacker != NULL && attacker->client != NULL )
 		{
-			G_DebugLine(start, end2, FRAMETIME, WPDEBUG_SaberColor( attacker->client->ps.saberColor ), qtrue);
+			G_DebugLine(start, end2, FRAMETIME, WPDEBUG_SaberColor( attacker->client->ps.saber[0].blade[0].color ), qtrue);
 		}
 	}
 #endif
@@ -2549,7 +2580,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 		ent->client->ps.saberEventFlags &= ~SEF_EVENTS;
 	}
 
-	if ( ent->client->ps.saberLength <= 1 )//cen get down to 1 when in a wall
+	if ( ent->client->ps.SaberLength() <= 1 )//cen get down to 1 when in a wall
 	{//saber is not on
 		return;
 	}
@@ -2566,7 +2597,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 		(saberContents&CONTENTS_LAVA) )
 	{//um... turn off?  Or just set length to 1?
 		//FIXME: short-out effect/sound?
-		ent->client->ps.saberActive = qfalse;
+		ent->client->ps.SaberDeactivate();
 		return;
 	}
 	else if ( saberContents&CONTENTS_OUTSIDE )
@@ -2574,10 +2605,10 @@ void WP_SaberDamageTrace( gentity_t *ent )
 		if ( (level.worldFlags&WF_RAINING) )
 		{
 			//add steam in rain
-			if ( Q_flrand( 0, 500 ) < ent->client->ps.saberLength )
+			if ( Q_flrand( 0, 500 ) < ent->client->ps.SaberLength() )
 			{
 				vec3_t	end, normal = {0,0,1};//FIXME: opposite of rain angles?
-				VectorMA( ent->client->renderInfo.muzzlePoint, ent->client->ps.saberLength*Q_flrand(0, 1), ent->client->renderInfo.muzzleDir, end );
+				VectorMA( ent->client->renderInfo.muzzlePoint, ent->client->ps.SaberLength()*Q_flrand(0, 1), ent->client->renderInfo.muzzleDir, end );
 				G_PlayEffect( "saber/fizz", end, normal );
 			}
 		}
@@ -2796,10 +2827,10 @@ void WP_SaberDamageTrace( gentity_t *ent )
 	}
 	// Get the old state of the blade
 	VectorCopy( mp1, baseOld );
-	VectorMA( baseOld, ent->client->ps.saberLength, md1, endOld );
+	VectorMA( baseOld, ent->client->ps.SaberLength(), md1, endOld );
 	// Get the future state of the blade
 	VectorCopy( mp2, baseNew );
-	VectorMA( baseNew, ent->client->ps.saberLength, md2, endNew );
+	VectorMA( baseNew, ent->client->ps.SaberLength(), md2, endNew );
 
 	sabersCrossed = -1;
 	if ( VectorCompare2( baseOld, baseNew ) && VectorCompare2( endOld, endNew ) )
@@ -2829,7 +2860,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 			//shorten the base pos
 			VectorSubtract( mp2, mp1, baseDiff );
 			VectorMA( mp1, saberHitFraction, baseDiff, baseNew );
-			VectorMA( baseNew, ent->client->ps.saberLength, md2, endNew );
+			VectorMA( baseNew, ent->client->ps.SaberLength(), md2, endNew );
 		}
 
 		//If the angle diff in the blade is high, need to do it in chunks of 33 to avoid flattening of the arc
@@ -2887,7 +2918,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 				VectorMA( baseOld, curDirFrac, baseDiff, curBase2 );
 			}
 			// Move up the blade in intervals of stepsize
-			for ( step = stepsize; step < ent->client->ps.saberLength && step < ent->client->ps.saberLengthOld; step+=12 )
+			for ( step = stepsize; step < ent->client->ps.SaberLength() && step < ent->client->ps.saber[0].blade[0].lengthOld; step+=12 )
 			{
 				VectorMA( curBase1, step, curMD1, bladePointOld );
 				VectorMA( curBase2, step, curMD2, bladePointNew );
@@ -2902,7 +2933,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 					//adjust muzzle endpoint
 					VectorSubtract( mp2, mp1, baseDiff );
 					VectorMA( mp1, saberHitFraction, baseDiff, baseNew );
-					VectorMA( baseNew, ent->client->ps.saberLength, curMD2, endNew );
+					VectorMA( baseNew, ent->client->ps.SaberLength(), curMD2, endNew );
 					//adjust muzzleDir...
 					vec3_t curMA1, curMA2;
 					vectoangles( curMD1, curMA1 );
@@ -2943,7 +2974,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 
 		//do the trace at the end last
 		//Special check- adjust for length of blade not being a multiple of 12
-		aveLength = (ent->client->ps.saberLengthOld + ent->client->ps.saberLength)/2;
+		aveLength = (ent->client->ps.saber[0].blade[0].lengthOld + ent->client->ps.SaberLength())/2;
 		if ( step > aveLength )
 		{//less dmg if the last interval was not stepsize
 			tipDmgMod = (stepsize-(step-aveLength))/stepsize;
@@ -2987,7 +3018,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 		//SEF_LOCKED
 
 		if ( ent->client->ps.saberInFlight &&
-			ent->client->ps.saberActive &&
+			ent->client->ps.SaberActive() &&
 			ent->client->ps.saberEntityNum != ENTITYNUM_NONE &&
 			ent->client->ps.saberEntityState != SES_RETURNING )
 		{//saber was blocked, return it
@@ -3547,7 +3578,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 	if ( owner && owner->s.number == 0 && owner->client )
 	{
 		//Add the event
-		if ( owner->client->ps.saberLength > 0 )
+		if ( owner->client->ps.SaberLength() > 0 )
 		{//saber is on, very suspicious
 			AddSoundEvent( owner, saber->currentOrigin, 128, AEL_DISCOVERED );
 			AddSightEvent( owner, saber->currentOrigin, 256, AEL_DISCOVERED, 50 );
@@ -3676,7 +3707,7 @@ void WP_SaberInFlightReflectCheck( gentity_t *self, usercmd_t *ucmd  )
 	{
 		return;
 	}
-	if ( !self->client->ps.saberLength )
+	if ( !self->client->ps.SaberLength() )
 	{
 		return;
 	}
@@ -3744,7 +3775,7 @@ void WP_SaberInFlightReflectCheck( gentity_t *self, usercmd_t *ucmd  )
 		}
 
 		//don't deflect it if it's not within 16 units of the blade
-		VectorMA( self->client->renderInfo.muzzlePoint, self->client->ps.saberLength, self->client->renderInfo.muzzleDir, tip );
+		VectorMA( self->client->renderInfo.muzzlePoint, self->client->ps.SaberLength(), self->client->renderInfo.muzzleDir, tip );
 
 		if( G_PointDistFromLineSegment( self->client->renderInfo.muzzlePoint, tip, ent->currentOrigin ) > 32 )
 		{
@@ -3766,7 +3797,7 @@ void WP_SaberInFlightReflectCheck( gentity_t *self, usercmd_t *ucmd  )
 			{
 				if ( missile_list[x]->s.weapon == WP_SABER )
 				{//just send it back
-					if ( missile_list[x]->owner && missile_list[x]->owner->client && missile_list[x]->owner->client->ps.saberActive && missile_list[x]->s.pos.trType == TR_LINEAR && missile_list[x]->owner->client->ps.saberEntityState != SES_RETURNING )
+					if ( missile_list[x]->owner && missile_list[x]->owner->client && missile_list[x]->owner->client->ps.SaberActive() && missile_list[x]->s.pos.trType == TR_LINEAR && missile_list[x]->owner->client->ps.saberEntityState != SES_RETURNING )
 					{//it's on and being controlled
 						//FIXME: prevent it from damaging me?
 						WP_SaberReturn( missile_list[x]->owner, missile_list[x] );
@@ -3932,7 +3963,7 @@ void WP_RunSaber( gentity_t *self, gentity_t *saber )
 	// trace a line from the previous position to the current position,
 	// ignoring interactions with the missile owner
 	int clipmask = saber->clipmask;
-	if ( !self || !self->client || self->client->ps.saberLength <= 0 )
+	if ( !self || !self->client || self->client->ps.SaberLength() <= 0 )
 	{//don't keep hitting other sabers when turned off
 		clipmask &= ~CONTENTS_LIGHTSABER;
 	}
@@ -3941,13 +3972,13 @@ void WP_RunSaber( gentity_t *self, gentity_t *saber )
 
 	VectorCopy( tr.endpos, saber->currentOrigin );
 
-	if ( self->client->ps.saberActive )
+	if ( self->client->ps.SaberActive() )
 	{
 		if ( self->client->ps.saberInFlight || (self->client->ps.weaponTime&&!Q_irand( 0, 100 )) )
 		{//make enemies run from a lit saber in flight or from me when I'm attacking
 			if ( !Q_irand( 0, 10 ) )
 			{//not so often...
-				AddSightEvent( self, saber->currentOrigin, self->client->ps.saberLength*3, AEL_DANGER, 100 );
+				AddSightEvent( self, saber->currentOrigin, self->client->ps.SaberLength()*3, AEL_DANGER, 100 );
 			}
 		}
 	}
@@ -4170,7 +4201,7 @@ qboolean WP_SaberLaunch( gentity_t *self, gentity_t *saber, qboolean thrown )
 	}
 
 	//if it's not active, turn it on
-	self->client->ps.saberActive = qtrue;
+	self->client->ps.SaberActivate();
 
 	//turn on the saber trail
 	self->client->saberTrail.inAction = qtrue;
@@ -4210,7 +4241,7 @@ qboolean WP_SaberLose( gentity_t *self, vec3_t throwDir )
 			return qfalse;
 		}
 	}
-	if ( self->client->ps.saberActive )
+	if ( self->client->ps.SaberActive() )
 	{//on
 		//drop it instantly
 		WP_SaberDrop( self, dropped );
@@ -4259,7 +4290,7 @@ void WP_SaberCatch( gentity_t *self, gentity_t *saber, qboolean switchToSaber )
 		//if it's not our current weapon, make it our current weapon
 		if ( self->client->ps.weapon == WP_SABER )
 		{
-			G_CreateG2AttachedWeaponModel( self, self->client->ps.saberModel );
+			G_CreateG2AttachedWeaponModel( self, self->client->ps.saber[0].model );
 		}
 		if ( switchToSaber )
 		{
@@ -4269,7 +4300,7 @@ void WP_SaberCatch( gentity_t *self, gentity_t *saber, qboolean switchToSaber )
 			}
 			else
 			{//if it's not active, turn it on
-				self->client->ps.saberActive = qtrue;
+				self->client->ps.SaberActivate();
 			}
 		}
 	}
@@ -4319,7 +4350,7 @@ void WP_SaberDrop( gentity_t *self, gentity_t *saber )
 	self->client->ps.saberEntityDist = 0;
 	self->client->ps.saberEntityState = SES_RETURNING;
 	//turn it off
-	self->client->ps.saberActive = qfalse;
+	self->client->ps.SaberDeactivate();
 	//turn off the saber trail
 	self->client->saberTrail.inAction = qfalse;
 	self->client->saberTrail.duration = 75;
@@ -4495,7 +4526,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		WP_SaberDrop( self, saberent );
 		return;
 	}
-	else if ( !self->client->ps.saberActive && self->client->ps.saberEntityState != SES_RETURNING )
+	else if ( !self->client->ps.SaberActive() && self->client->ps.saberEntityState != SES_RETURNING )
 	{//we turned it off, drop it
 		WP_SaberDrop( self, saberent );
 		return;
@@ -4515,7 +4546,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		{//still holding it out
 			if ( !(ucmd->buttons&BUTTON_ALT_ATTACK) && self->client->ps.forcePowerDebounce[FP_SABERTHROW] < level.time )
 			{//done throwing, return to me
-				if ( self->client->ps.saberActive )
+				if ( self->client->ps.SaberActive() )
 				{//still on
 					WP_SaberReturn( self, saberent );
 				}
@@ -4537,7 +4568,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 		{
 			if ( !(ucmd->buttons&BUTTON_ALT_ATTACK) && self->client->ps.forcePowerDebounce[FP_SABERTHROW] < level.time )
 			{//not holding button and has been out at least 1 second, return to me
-				if ( self->client->ps.saberActive )
+				if ( self->client->ps.SaberActive() )
 				{//still on
 					WP_SaberReturn( self, saberent );
 				}
@@ -4545,7 +4576,7 @@ void WP_SaberThrow( gentity_t *self, usercmd_t *ucmd )
 			else if ( level.time - self->client->ps.saberThrowTime > 3000
 				|| (self->client->ps.forcePowerLevel[FP_SABERTHROW]==FORCE_LEVEL_1&&saberDist>=self->client->ps.saberEntityDist) )
 			{//been out too long, or saber throw 1 went too far, return to me
-				if ( self->client->ps.saberActive )
+				if ( self->client->ps.SaberActive() )
 				{//still on
 					WP_SaberReturn( self, saberent );
 				}
@@ -4868,7 +4899,7 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 		return;
 	}
 
-	if ( !self->client->ps.saberLength )
+	if ( !self->client->ps.SaberLength() )
 	{
 		if ( self->s.number == 0 )
 		{//player doesn't auto-activate
@@ -4944,7 +4975,7 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 			{//not in flight
 				continue;
 			}
-			if ( ent->owner->client->ps.saberLength <= 0 )
+			if ( ent->owner->client->ps.SaberLength() <= 0 )
 			{//not on
 				continue;
 			}
@@ -5106,7 +5137,7 @@ void WP_SaberStartMissileBlockCheck( gentity_t *self, usercmd_t *ucmd  )
 			}
 			if ( Jedi_SaberBlockGo( self, &self->NPC->last_ucmd, NULL, NULL, incoming ) != EVASION_NONE )
 			{//make sure to turn on your saber if it's not on
-				self->client->ps.saberActive = qtrue;
+				self->client->ps.SaberActivate();
 			}
 		}
 		else//player
@@ -5180,7 +5211,7 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
 	//is our saber in flight?
 	if ( !self->client->ps.saberInFlight )
 	{	// It isn't, which means we can update its position as we will.
-		if ( !self->client->ps.saberActive || PM_InKnockDown( &self->client->ps ) )
+		if ( !self->client->ps.SaberActive() || PM_InKnockDown( &self->client->ps ) )
 		{//can't block if saber isn't on
 			VectorClear(saberent->mins);
 			VectorClear(saberent->maxs);
@@ -5209,8 +5240,8 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
 			else
 			{
 				vec3_t	saberTip;
-				VectorMA( self->client->renderInfo.muzzlePoint, self->client->ps.saberLength, self->client->renderInfo.muzzleDir, saberTip );
-				VectorMA( self->client->renderInfo.muzzlePoint, self->client->ps.saberLength*0.5, self->client->renderInfo.muzzleDir, saberOrg );
+				VectorMA( self->client->renderInfo.muzzlePoint, self->client->ps.SaberLength(), self->client->renderInfo.muzzleDir, saberTip );
+				VectorMA( self->client->renderInfo.muzzlePoint, self->client->ps.SaberLength()*0.5, self->client->renderInfo.muzzleDir, saberOrg );
 				for ( int i = 0; i < 3; i++ )
 				{
 					if ( saberTip[i] > self->client->renderInfo.muzzlePoint[i] )
@@ -5260,7 +5291,7 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
 		{	// If the player is swinging, the bbox is around just the saber
 			VectorCopy(self->client->renderInfo.muzzlePoint, sabermins);
 			// Put the limits of the bbox around the saber size.
-			VectorMA(sabermins, self->client->ps.saberLength, self->client->renderInfo.muzzleDir, sabermaxs);
+			VectorMA(sabermins, self->client->ps.SaberLength(), self->client->renderInfo.muzzleDir, sabermaxs);
 
 			// Now make the mins into mins and the maxs into maxs
 			if (sabermins[0] > sabermaxs[0])
@@ -5311,7 +5342,7 @@ void WP_SaberUpdate( gentity_t *self, usercmd_t *ucmd )
 #ifndef FINAL_BUILD
 	if ( d_saberCombat->integer > 2 )
 	{
-		CG_CubeOutline( saberent->absmin, saberent->absmax, 50, WPDEBUG_SaberColor( self->client->ps.saberColor ), 1 );
+		CG_CubeOutline( saberent->absmin, saberent->absmax, 50, WPDEBUG_SaberColor( self->client->ps.saber[0].blade[0].color ), 1 );
 	}
 #endif
 }
@@ -6160,7 +6191,7 @@ void ForceThrow( gentity_t *self, qboolean pull, qboolean /*fake*/ )
 				if ( pull )
 				{//steal it?
 				}
-				else */if ( push_list[x]->owner && push_list[x]->owner->client && push_list[x]->owner->client->ps.saberActive && push_list[x]->s.pos.trType == TR_LINEAR && push_list[x]->owner->client->ps.saberEntityState != SES_RETURNING )
+				else */if ( push_list[x]->owner && push_list[x]->owner->client && push_list[x]->owner->client->ps.SaberActive() && push_list[x]->s.pos.trType == TR_LINEAR && push_list[x]->owner->client->ps.saberEntityState != SES_RETURNING )
 				{//it's on and being controlled
 					//FIXME: prevent it from damaging me?
 					if ( self->s.number == 0 || Q_irand( 0, 2 ) )
@@ -6616,9 +6647,9 @@ void ForceHeal( gentity_t *self )
 			self->client->ps.saberMove = self->client->ps.saberBounceMove = LS_READY;//don't finish whatever saber anim you may have been in
 			self->client->ps.saberBlocked = BLOCKED_NONE;
 			self->client->ps.torsoAnimTimer = self->client->ps.legsAnimTimer = FORCE_HEAL_INTERVAL*MAX_FORCE_HEAL + 2000;//???
-			if ( self->client->ps.saberActive )
+			if ( self->client->ps.SaberActive() )
 			{
-				self->client->ps.saberActive = qfalse;//turn off saber when meditating
+				self->client->ps.SaberDeactivate();//turn off saber when meditating
 				if ( self->client->playerTeam == TEAM_PLAYER )
 				{
 					G_SoundOnEnt( self, CHAN_WEAPON, "sound/weapons/saber/saberoff.wav" );
@@ -7049,7 +7080,7 @@ void ForceGrip( gentity_t *self )
 				else
 				{
 					//turn it off?
-					traceEnt->client->ps.saberActive = qfalse;
+					traceEnt->client->ps.SaberDeactivate();
 					G_SoundOnEnt( traceEnt, CHAN_WEAPON, "sound/weapons/saber/saberoffquick.wav" );
 				}
 			}
@@ -8187,7 +8218,7 @@ static void WP_ForcePowerRun( gentity_t *self, forcePowers_t forcePower, usercmd
 
 					gripEnt->client->ps.eFlags |= EF_FORCE_GRIPPED;
 					//dammit!  Make sure that saber stays off!
-					gripEnt->client->ps.saberActive = qfalse;
+					gripEnt->client->ps.SaberDeactivate();
 				}
 				else
 				{//move

@@ -5092,7 +5092,7 @@ static void PM_Footsteps( void )
 					PM_SetAnim(pm,SETANIM_LEGS,BOTH_SABERPULL,SETANIM_FLAG_NORMAL);
 				}
 			}
-			else if ( (pm->ps->weapon == WP_SABER&&pm->ps->saberLength>0&&!pm->ps->saberInFlight) )
+			else if ( (pm->ps->weapon == WP_SABER&&pm->ps->SaberLength()>0&&!pm->ps->saberInFlight) )
 			{
 				if ( !PM_AdjustStandAnimForSlope() )
 				{
@@ -5239,7 +5239,7 @@ static void PM_Footsteps( void )
 		else if ( !( pm->cmd.buttons & BUTTON_WALKING ) )
 		{
 			bobmove = 0.4F;	// faster speeds bob faster
-			if ( pm->ps->weapon == WP_SABER && pm->ps->saberActive )
+			if ( pm->ps->weapon == WP_SABER && pm->ps->SaberActive() )
 			{
 				PM_SetAnim(pm,SETANIM_LEGS,BOTH_RUN2,setAnimFlags);
 			}
@@ -5273,7 +5273,7 @@ static void PM_Footsteps( void )
 		else
 		{
 			bobmove = 0.3F;	// walking bobs slow
-			if ( pm->ps->clientNum && pm->ps->weapon == WP_SABER && pm->ps->saberActive )
+			if ( pm->ps->clientNum && pm->ps->weapon == WP_SABER && pm->ps->SaberActive() )
 			{
 				PM_SetAnim(pm,SETANIM_LEGS,BOTH_WALK2,setAnimFlags);
 			}
@@ -5588,8 +5588,8 @@ static void PM_BeginWeaponChange( int weapon ) {
 			PM_SetSaberMove(LS_PUTAWAY);
 		}
 		//put this back in because saberActive isn't being set somewhere else anymore
-		pm->ps->saberActive = qfalse;
-		pm->ps->saberLength = 0;
+		pm->ps->SaberDeactivate();
+		pm->ps->SetSaberLength( 0 );
 	}
 }
 
@@ -5653,13 +5653,13 @@ static void PM_FinishWeaponChange( void ) {
 			//FIXME: don't do this if just loaded a game
 			if ( trueSwitch )
 			{//actually did switch weapons, turn it on
-				pm->ps->saberActive = qtrue;
-				pm->ps->saberLength = 0;
+				pm->ps->SaberActivate();
+				pm->ps->SetSaberLength( 0 );
 			}
 
 			if ( pm->gent )
 			{
-				G_CreateG2AttachedWeaponModel( pm->gent, pm->ps->saberModel );
+				G_CreateG2AttachedWeaponModel( pm->gent, pm->ps->saber[0].model );
 			}
 		}
 		else
@@ -5827,7 +5827,7 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 	if ( pm->ps->torsoAnim == anim )
 	{//successfully changed anims
 	//special check for *starting* a saber swing
-		if ( pm->gent && pm->ps->saberLength > 1 )
+		if ( pm->gent && pm->ps->SaberLength() > 1 )
 		{
 			if ( PM_SaberInAttack( newMove ) || PM_SaberInSpecialAttack( anim ) )
 			{//playing an attack
@@ -5876,7 +5876,7 @@ void PM_SetSaberMove(saberMoveName_t newMove)
 				pm->ps->saberBlocked = BLOCKED_NONE;
 			}
 		}
-		else if ( pm->ps->saberBlocked <= BLOCKED_ATK_BOUNCE || !pm->ps->saberActive || (newMove < LS_PARRY_UR || newMove > LS_REFLECT_LL) )
+		else if ( pm->ps->saberBlocked <= BLOCKED_ATK_BOUNCE || !pm->ps->SaberActive() || (newMove < LS_PARRY_UR || newMove > LS_REFLECT_LL) )
 		{//NPCs only clear blocked if not blocking?
 			pm->ps->saberBlocked = BLOCKED_NONE;
 		}
@@ -7477,9 +7477,9 @@ void PM_WeaponLightsaber(void)
 				newmove = LS_READY;
 			}
 
-			if ( !pm->ps->saberActive )
+			if ( !pm->ps->SaberActive() )
 			{//turn on the saber if it's not on
-				pm->ps->saberActive = qtrue;
+				pm->ps->SaberActivate();
 			}
 
 			PM_SetSaberMove( (saberMoveName_t)newmove );
@@ -7967,7 +7967,7 @@ static void PM_Weapon( void )
 	if (pm->ps->weapon == WP_SABER && (cg.zoomMode==3||!cg.zoomMode||pm->ps->clientNum) )		// WP_LIGHTSABER
 	{	// Separate logic for lightsaber, but not for player when zoomed
 		PM_WeaponLightsaber();
-		if ( pm->gent && pm->gent->client && pm->ps->saberActive && pm->ps->saberInFlight )
+		if ( pm->gent && pm->gent->client && pm->ps->SaberActive() && pm->ps->saberInFlight )
 		{//FIXME: put saberTrail in playerState
 			if ( pm->gent->client->ps.saberEntityState == SES_RETURNING )
 			{//turn off the saber trail

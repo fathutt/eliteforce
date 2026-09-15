@@ -297,8 +297,8 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other)
 			ChangeWeapon( other, ent->item->giTag );
 			if ( ent->item->giTag == WP_SABER )
 			{
-				other->client->ps.saberActive = qtrue;
-				G_CreateG2AttachedWeaponModel( other, other->client->ps.saberModel );
+				other->client->ps.SaberActivate();
+				G_CreateG2AttachedWeaponModel( other, other->client->ps.saber[0].model );
 			}
 			else
 			{

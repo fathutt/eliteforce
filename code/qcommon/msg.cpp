@@ -749,13 +749,18 @@ static const netField_t	playerStateFields[] =
 { PSF(damageYaw), 8 },
 { PSF(damagePitch), -8 },
 { PSF(damageCount), 8 },
-// Outcast's sabre scalars and Academy's recovery timer are all in the table
-// now. A field the running game never changes costs one bit in the delta and
-// says nothing, which is cheaper than a table whose shape depends on a define.
-{ PSF(saberColor), 8 },
-{ PSF(saberActive), 8 },
-{ PSF(saberLength), 32 },
-{ PSF(saberLengthMax), 32 },
+// Academy's recovery timer is in the table now. A field the running game never
+// changes costs one bit in the delta and says nothing, which is cheaper than a
+// table whose shape depends on a define.
+//
+// ARC-08 TOOK FOUR LINES OUT OF HERE: saberColor, saberActive, saberLength and
+// saberLengthMax, which no longer exist. The sabre lives in saber[0] now, and
+// that array has NEVER been in this table - Academy has always run without it.
+// Nothing is put back in its place for the same reason Academy needs nothing:
+// the fields this table delta-encodes are for demos and the network, and the
+// cgame reads the sabre from the client's own playerState, not from a decoded
+// snapshot. Adding saber[] here would encode eight hundred bytes per frame to
+// be read by nobody.
 { PSF(forcePowersActive), 32},
 { PSF(saberInFlight), 8 },
 { PSF(vehicleModel), 32 },

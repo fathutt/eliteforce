@@ -103,7 +103,7 @@ void CG_ToggleBinoculars( void )
 
 	if ( cg.zoomMode == 0 || cg.zoomMode >= 2 ) // not zoomed or currently zoomed with the disruptor or LA goggles
 	{
-		if ( (cg.snap->ps.saberActive && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0)
+		if ( (cg.snap->ps.SaberActive() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0)
 		{//can't select binoculars when throwing saber
 			//FIXME: indicate this to the player
 			return;
@@ -151,7 +151,7 @@ void CG_ToggleLAGoggles( void )
 
 	if ( cg.zoomMode == 0 || cg.zoomMode < 3 ) // not zoomed or currently zoomed with the disruptor or regular binoculars
 	{
-		if ( (cg.snap->ps.saberActive && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0 )
+		if ( (cg.snap->ps.SaberActive() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0 )
 		{//can't select binoculars when throwing saber
 			//FIXME: indicate this to the player
 			return;

@@ -507,7 +507,7 @@ const weaponData_t  *wData = NULL;
 			{//limb, just add blade
 				if ( cent->gent->owner->client )
 				{
-					if ( cent->gent->owner->client->ps.saberLength > 0 )
+					if ( cent->gent->owner->client->ps.SaberLength() > 0 )
 					{
 						CG_AddSaberBlade( &cg_entities[cent->gent->owner->s.number],
 							&cg_entities[cent->gent->s.number], NULL, ent.renderfx,
@@ -560,7 +560,7 @@ const weaponData_t  *wData = NULL;
 				}
 				if ( cent->gent->owner->client )
 				{
-					if ( cent->gent->owner->client->ps.saberLength > 0 )
+					if ( cent->gent->owner->client->ps.SaberLength() > 0 )
 					{//only add the blade if it's on
 						CG_AddSaberBlade( &cg_entities[cent->gent->owner->s.number],
 							&cg_entities[cent->gent->s.number], NULL, ent.renderfx,

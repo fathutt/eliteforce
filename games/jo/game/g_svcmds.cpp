@@ -204,27 +204,27 @@ static void Svcmd_SaberColor_f()
 
 	if ( !Q_stricmp( color, "red" ))
 	{
-		self->client->ps.saberColor = SABER_RED;
+		self->client->ps.saber[0].blade[0].color = SABER_RED;
 	}
 	else if ( !Q_stricmp( color, "green" ))
 	{
-		self->client->ps.saberColor = SABER_GREEN;
+		self->client->ps.saber[0].blade[0].color = SABER_GREEN;
 	}
 	else if ( !Q_stricmp( color, "yellow" ))
 	{
-		self->client->ps.saberColor = SABER_YELLOW;
+		self->client->ps.saber[0].blade[0].color = SABER_YELLOW;
 	}
 	else if ( !Q_stricmp( color, "orange" ))
 	{
-		self->client->ps.saberColor = SABER_ORANGE;
+		self->client->ps.saber[0].blade[0].color = SABER_ORANGE;
 	}
 	else if ( !Q_stricmp( color, "purple" ))
 	{
-		self->client->ps.saberColor = SABER_PURPLE;
+		self->client->ps.saber[0].blade[0].color = SABER_PURPLE;
 	}
 	else if ( !Q_stricmp( color, "blue" ))
 	{
-		self->client->ps.saberColor = SABER_BLUE;
+		self->client->ps.saber[0].blade[0].color = SABER_BLUE;
 	}
 	else
 	{

@@ -631,7 +631,7 @@ void PlayerStateToEntityState( playerState_t *ps, entityState_t *s ) {
 	// nothing in the tree. Deleted with the name - see bg_public.h (ARC-09).
 
 	// new sabre stuff
-	s->saberActive = ps->saberActive;
+	s->saberActive = ps->SaberActive();
 	s->saberInFlight = ps->saberInFlight;
 
 	s->vehicleModel = ps->vehicleModel;

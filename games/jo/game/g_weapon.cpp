@@ -851,7 +851,7 @@ void emplaced_gun_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 
 		if ( oldWeapon == WP_SABER )
 		{
-			self->alt_fire = activator->client->ps.saberActive;
+			self->alt_fire = activator->client->ps.SaberActive();
 		}
 
 		// swap the users weapon with the emplaced gun and add the ammo the gun has to the player

@@ -515,7 +515,7 @@ qboolean NPC_CheckEnemyStealth( gentity_t *target )
 		return qfalse;
 	}
 
-	if ( target->client->ps.weapon == WP_SABER && target->client->ps.saberActive && !target->client->ps.saberInFlight )
+	if ( target->client->ps.weapon == WP_SABER && target->client->ps.SaberActive() && !target->client->ps.saberInFlight )
 	{//if target has saber in hand and activated, we wake up even sooner even if not facing him
 		minDist = 100;
 	}
@@ -1969,7 +1969,7 @@ void ST_Commander( void )
 						switch( group->enemy->client->ps.weapon )
 						{
 						case WP_SABER:
-							if ( group->enemy->client->ps.saberLength > 0 )
+							if ( group->enemy->client->ps.SaberLength() > 0 )
 							{
 								if ( DistanceSquared( group->enemy->currentOrigin, NPC->currentOrigin ) < 65536 )
 								{
@@ -2200,7 +2200,7 @@ void ST_Commander( void )
 			}
 			*/
 
-			if ( group->enemy->client->ps.weapon == WP_SABER && group->enemy->client->ps.saberLength > 0 )
+			if ( group->enemy->client->ps.weapon == WP_SABER && group->enemy->client->ps.SaberLength() > 0 )
 			{//we obviously want to avoid the enemy if he has a saber
 				cpFlags |= CP_AVOID_ENEMY;
 				avoidDist = 256;

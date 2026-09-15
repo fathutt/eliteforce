@@ -4147,9 +4147,9 @@ void CG_GetPlayerLightLevel( centity_t *cent )
 	if ( directed[2] > cent->gent->lightLevel )
 		cent->gent->lightLevel = directed[2];
 
-	if ( cent->gent->client->ps.weapon == WP_SABER && cent->gent->client->ps.saberLength > 0 )
+	if ( cent->gent->client->ps.weapon == WP_SABER && cent->gent->client->ps.SaberLength() > 0 )
 	{
-		cent->gent->lightLevel += (cent->gent->client->ps.saberLength/cent->gent->client->ps.saberLengthMax)*200;
+		cent->gent->lightLevel += (cent->gent->client->ps.SaberLength()/cent->gent->client->ps.SaberLengthMax())*200;
 	}
 }
 
@@ -4197,7 +4197,7 @@ void CG_StopWeaponSounds( centity_t *cent )
 
 	if ( cent->currentState.weapon == WP_SABER )
 	{
-		if ( cent->gent && cent->gent->client && ( cent->currentState.saberInFlight || !cent->gent->client->ps.saberActive/*!cent->currentState.saberActive*/ ) )
+		if ( cent->gent && cent->gent->client && ( cent->currentState.saberInFlight || !cent->gent->client->ps.SaberActive()/*!cent->currentState.saberActive*/ ) )
 		{
 			return;
 		}
@@ -4561,20 +4561,20 @@ Ghoul2 Insert End
 	VectorCopy( axis_[0], cent->gent->client->renderInfo.muzzleDir );
 	cent->gent->client->renderInfo.mPCalcTime = cg.time;
 	//length for purposes of rendering and marks trace will be longer than blade so we don't damage past a wall's surface
-	if ( cent->gent->client->ps.saberLength < cent->gent->client->ps.saberLengthMax )
+	if ( cent->gent->client->ps.SaberLength() < cent->gent->client->ps.SaberLengthMax() )
 	{
-		if ( cent->gent->client->ps.saberLength < cent->gent->client->ps.saberLengthMax - 8 )
+		if ( cent->gent->client->ps.SaberLength() < cent->gent->client->ps.SaberLengthMax() - 8 )
 		{
-			length = cent->gent->client->ps.saberLength + 8;
+			length = cent->gent->client->ps.SaberLength() + 8;
 		}
 		else
 		{
-			length = cent->gent->client->ps.saberLengthMax;
+			length = cent->gent->client->ps.SaberLengthMax();
 		}
 	}
 	else
 	{
-		length = cent->gent->client->ps.saberLength;
+		length = cent->gent->client->ps.SaberLength();
 	}
 	VectorMA( org_, length, axis_[0], end );
 
@@ -4597,7 +4597,7 @@ Ghoul2 Insert End
 	if ( trace.fraction < 1.0f )
 	{
 		// Saber is on the other side of a wall
-		cent->gent->client->ps.saberLength = 0.1f;
+		cent->gent->client->ps.SetSaberLength( 0.1f );
 		cent->gent->client->ps.saberEventFlags &= ~SEF_INWATER;
 	}
 	else
@@ -4670,10 +4670,10 @@ Ghoul2 Insert End
 				if ( !i )
 				{
 					//Now that we don't let the blade go through walls, we need to shorten the blade when it hits one
-					cent->gent->client->ps.saberLength = cent->gent->client->ps.saberLength * trace.fraction;//this will stop damage from going through walls
-					if ( cent->gent->client->ps.saberLength <= 0.1f )
+					cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() * trace.fraction );//this will stop damage from going through walls
+					if ( cent->gent->client->ps.SaberLength() <= 0.1f )
 					{//SIGH... hack so it doesn't play the saber turn-on sound that plays when you first turn the saber on (assumed when saber is active but length is zero)
-						cent->gent->client->ps.saberLength = 0.1f;//FIXME: may go through walls still??
+						cent->gent->client->ps.SetSaberLength( 0.1f );//FIXME: may go through walls still??
 					}
 					//FIXME: should probably re-extend instantly, not use the "turning-on" growth rate
 				}
@@ -4715,7 +4715,7 @@ Ghoul2 Insert End
 		{
 			vec3_t	rgb1={255,255,255};
 
-			switch( client->ps.saberColor )
+			switch( client->ps.saber[0].blade[0].color )
 			{
 				case SABER_RED:
 					VectorSet( rgb1, 255.0f, 0.0f, 0.0f );
@@ -4805,7 +4805,7 @@ Ghoul2 Insert End
 
 	// Pass in the renderfx flags attached to the saber weapon model...this is done so that saber glows
 	//	will get rendered properly in a mirror...not sure if this is necessary??
-	CG_DoSaber( org_, axis_[0], length, client->ps.saberLengthMax, client->ps.saberColor, renderfx );
+	CG_DoSaber( org_, axis_[0], length, client->ps.SaberLengthMax(), client->ps.saber[0].blade[0].color, renderfx );
 }
 
 //--------------- END SABER STUFF --------
@@ -5350,25 +5350,25 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 		{//FIXME: somehow saberactive is getting lost over the network
 			if ( cent->gent->client->ps.saberEventFlags&SEF_INWATER )
 			{
-				cent->gent->client->ps.saberActive = qfalse;
+				cent->gent->client->ps.SaberDeactivate();
 			}
-			if ( /*!cent->currentState.saberActive ||*/ !cent->gent->client->ps.saberActive || cent->gent->client->ps.saberLength > cent->gent->client->ps.saberLengthMax )//hack around network lag for now
+			if ( /*!cent->currentState.saberActive ||*/ !cent->gent->client->ps.SaberActive() || cent->gent->client->ps.SaberLength() > cent->gent->client->ps.SaberLengthMax() )//hack around network lag for now
 			{//saber is off
-				if ( cent->gent->client->ps.saberLength > 0 )
+				if ( cent->gent->client->ps.SaberLength() > 0 )
 				{
 					if ( cent->gent->client->ps.stats[STAT_HEALTH] <= 0 )
 					{//dead, didn't actively turn it off
-						cent->gent->client->ps.saberLength -= cent->gent->client->ps.saberLengthMax/10 * cg.frametime/100;
+						cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() - cent->gent->client->ps.SaberLengthMax()/10 * cg.frametime/100 );
 					}
 					else
 					{//actively turned it off, shrink faster
-						cent->gent->client->ps.saberLength -= cent->gent->client->ps.saberLengthMax/10 * cg.frametime/100;
+						cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() - cent->gent->client->ps.SaberLengthMax()/10 * cg.frametime/100 );
 					}
 				}
 			}
-			else if ( cent->gent->client->ps.saberLength < cent->gent->client->ps.saberLengthMax )
+			else if ( cent->gent->client->ps.SaberLength() < cent->gent->client->ps.SaberLengthMax() )
 			{//saber is on
-				if ( !cent->gent->client->ps.saberLength )
+				if ( !cent->gent->client->ps.SaberLength() )
 				{
 					qhandle_t saberOnSound;
 
@@ -5397,15 +5397,15 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 				}
 				if ( cg.frametime > 0 )
 				{
-					cent->gent->client->ps.saberLength += cent->gent->client->ps.saberLengthMax/10 * cg.frametime/100;//= saberLengthMax;
+					cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() + cent->gent->client->ps.SaberLengthMax()/10 * cg.frametime/100 );//= saberLengthMax;
 				}
-				if ( cent->gent->client->ps.saberLength > cent->gent->client->ps.saberLengthMax )
+				if ( cent->gent->client->ps.SaberLength() > cent->gent->client->ps.SaberLengthMax() )
 				{
-					cent->gent->client->ps.saberLength = cent->gent->client->ps.saberLengthMax;
+					cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLengthMax() );
 				}
 			}
 
-			if ( cent->gent->client->ps.saberLength > 0 )
+			if ( cent->gent->client->ps.SaberLength() > 0 )
 			{
 				if ( !cent->currentState.saberInFlight )//&& cent->currentState.saberActive)
 				{//holding the saber in-hand
@@ -5421,16 +5421,16 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 			}
 			else
 			{
-				if ( cent->gent->client->ps.saberLength < 0 )
+				if ( cent->gent->client->ps.SaberLength() < 0 )
 				{
-					cent->gent->client->ps.saberLength = 0;
+					cent->gent->client->ps.SetSaberLength( 0 );
 				}
 				//if ( cent->gent->client->ps.saberEventFlags&SEF_INWATER )
 				{
 					CG_CheckSaberInWater( cent, cent, cent->gent->weaponModel, ent.origin, tempAngles );
 				}
 			}
-			if ( cent->currentState.weapon == WP_SABER && (cent->gent->client->ps.saberLength > 0 || cent->currentState.saberInFlight) )
+			if ( cent->currentState.weapon == WP_SABER && (cent->gent->client->ps.SaberLength() > 0 || cent->currentState.saberInFlight) )
 			{
 				calcedMp = qtrue;
 			}
@@ -5946,27 +5946,27 @@ Ghoul2 Insert End
 
 			if ( cent->gent && cent->gent->client && ( cent->currentState.weapon == WP_SABER || cent->currentState.saberInFlight ) )
 			{
-				if ( !cent->gent->client->ps.saberActive )//!cent->currentState.saberActive )
+				if ( !cent->gent->client->ps.SaberActive() )//!cent->currentState.saberActive )
 				{//saber is off
-					if ( cent->gent->client->ps.saberLength > 0 )
+					if ( cent->gent->client->ps.SaberLength() > 0 )
 					{
 						if ( cent->gent->client->ps.stats[STAT_HEALTH] <= 0 )
 						{//dead, didn't actively turn it off
-							cent->gent->client->ps.saberLength -= cent->gent->client->ps.saberLengthMax/10 * cg.frametime/100;
+							cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() - cent->gent->client->ps.SaberLengthMax()/10 * cg.frametime/100 );
 						}
 						else
 						{//actively turned it off, shrink faster
-							cent->gent->client->ps.saberLength -= cent->gent->client->ps.saberLengthMax/3 * cg.frametime/100;
+							cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() - cent->gent->client->ps.SaberLengthMax()/3 * cg.frametime/100 );
 						}
 					}
-					if ( cent->gent->client->ps.saberLength < 0 )
+					if ( cent->gent->client->ps.SaberLength() < 0 )
 					{
-						cent->gent->client->ps.saberLength = 0;
+						cent->gent->client->ps.SetSaberLength( 0 );
 					}
 				}
-				else if ( cent->gent->client->ps.saberLength < cent->gent->client->ps.saberLengthMax )
+				else if ( cent->gent->client->ps.SaberLength() < cent->gent->client->ps.SaberLengthMax() )
 				{//saber is on
-					if ( !cent->gent->client->ps.saberLength )
+					if ( !cent->gent->client->ps.SaberLength() )
 					{
 						if ( cent->currentState.saberInFlight )
 						{//play it on the saber
@@ -5978,10 +5978,10 @@ Ghoul2 Insert End
 							cgi_S_StartSound (NULL, cent->currentState.number, CHAN_AUTO, cgi_S_RegisterSound( "sound/weapons/saber/saberon.wav" ) );
 						}
 					}
-					cent->gent->client->ps.saberLength += cent->gent->client->ps.saberLengthMax/6 * cg.frametime/100;//= saberLengthMax;
-					if ( cent->gent->client->ps.saberLength > cent->gent->client->ps.saberLengthMax )
+					cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLength() + cent->gent->client->ps.SaberLengthMax()/6 * cg.frametime/100 );//= saberLengthMax;
+					if ( cent->gent->client->ps.SaberLength() > cent->gent->client->ps.SaberLengthMax() )
 					{
-						cent->gent->client->ps.saberLength = cent->gent->client->ps.saberLengthMax;
+						cent->gent->client->ps.SetSaberLength( cent->gent->client->ps.SaberLengthMax() );
 					}
 				}
 
@@ -5989,7 +5989,7 @@ Ghoul2 Insert End
 				{//not holding the saber in-hand
 					drawGun = qfalse;
 				}
-				if ( cent->gent->client->ps.saberLength > 0 )
+				if ( cent->gent->client->ps.SaberLength() > 0 )
 				{
 					if ( !cent->currentState.saberInFlight )
 					{//holding the saber in-hand

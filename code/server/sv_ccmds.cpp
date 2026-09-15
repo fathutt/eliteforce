@@ -123,7 +123,7 @@ void SV_Player_EndOfLevelSave(void)
 							pState->viewangles[2],
 							pState->forcePowersKnown,
 							pState->forcePower,
-							pState->saberActive,
+							pState->SaberActive(),
 							pState->saberAnimLevel,
 							pState->saberLockEnemy,
 							pState->saberLockTime

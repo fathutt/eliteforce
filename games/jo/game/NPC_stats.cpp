@@ -1765,7 +1765,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				}
 				if ( NPC->client )
 				{
-					NPC->client->ps.saberColor = TranslateSaberColor( value );
+					NPC->client->ps.saber[0].blade[0].color = TranslateSaberColor( value );
 				}
 				continue;
 			}

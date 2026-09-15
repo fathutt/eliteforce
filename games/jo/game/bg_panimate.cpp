@@ -2780,15 +2780,15 @@ void PM_TorsoAnimLightsaber()
 		return;
 	}
 
-	if ( pm->ps->saberActive
-		&& pm->ps->saberLength < 3
+	if ( pm->ps->SaberActive()
+		&& pm->ps->SaberLength() < 3
 		&& !(pm->ps->saberEventFlags&SEF_HITWALL)
 		&& pm->ps->weaponstate == WEAPON_RAISING )
 	{
 		PM_SetSaberMove(LS_DRAW);
 		return;
 	}
-	else if ( !pm->ps->saberActive && pm->ps->saberLength )
+	else if ( !pm->ps->SaberActive() && pm->ps->SaberLength() )
 	{
 		PM_SetSaberMove(LS_PUTAWAY);
 		return;
@@ -2803,7 +2803,7 @@ void PM_TorsoAnimLightsaber()
 			pm->ps->weaponstate == WEAPON_CHARGING ||
 			pm->ps->weaponstate == WEAPON_CHARGING_ALT )
 	{
-		if ( pm->ps->weapon == WP_SABER && pm->ps->saberLength )
+		if ( pm->ps->weapon == WP_SABER && pm->ps->SaberLength() )
 		{
 			if ( PM_JumpingAnim( pm->ps->legsAnim )
 				|| PM_LandingAnim( pm->ps->legsAnim )
@@ -3055,7 +3055,7 @@ void PM_TorsoAnimation( void )
 
 	if (pm->ps->weapon == WP_SABER )		// WP_LIGHTSABER
 	{
-		if ( pm->ps->saberLength > 0 && !pm->ps->saberInFlight )
+		if ( pm->ps->SaberLength() > 0 && !pm->ps->saberInFlight )
 		{
 			PM_TorsoAnimLightsaber();
 		}
@@ -3097,7 +3097,7 @@ void PM_TorsoAnimation( void )
 			{
 				if ( PM_InSlopeAnim( pm->ps->legsAnim ) )
 				{//HMM... this probably breaks the saber putaway and select anims
-					if ( pm->ps->saberLength > 0 )
+					if ( pm->ps->SaberLength() > 0 )
 					{
 						PM_SetAnim(pm,SETANIM_TORSO,BOTH_STAND2,SETANIM_FLAG_NORMAL);
 					}
@@ -3163,7 +3163,7 @@ void PM_TorsoAnimation( void )
 			pm->ps->weaponstate == WEAPON_CHARGING ||
 			pm->ps->weaponstate == WEAPON_CHARGING_ALT )
 	{
-		if ( pm->ps->weapon == WP_SABER && pm->ps->saberLength )
+		if ( pm->ps->weapon == WP_SABER && pm->ps->SaberLength() )
 		{
 			PM_SetAnim(pm,SETANIM_TORSO,BOTH_ATTACK1,SETANIM_FLAG_NORMAL);//TORSO_WEAPONREADY1
 		}

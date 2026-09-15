@@ -1137,7 +1137,7 @@ void G_Victory( gentity_t *ent )
 		G_SoundOnEnt( ent, CHAN_VOICE, "sound/chars/kyle/misc/taunt1.wav" );
 		if ( ent->client )
 		{
-			ent->client->ps.saberActive = qfalse;
+			ent->client->ps.SaberDeactivate();
 		}
 	}
 }

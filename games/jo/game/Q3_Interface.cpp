@@ -3401,7 +3401,7 @@ static void Q3_SetWeapon (int entID, const char *wp_name)
 		{
 			WP_SaberInitBladeData( self );
 		}
-		G_CreateG2AttachedWeaponModel( self, self->client->ps.saberModel );
+		G_CreateG2AttachedWeaponModel( self, self->client->ps.saber[0].model );
 	}
 	else
 	{
@@ -6298,7 +6298,7 @@ static void Q3_SetSaberActive( int entID, qboolean active )
 		return;
 	}
 	//FIXME: need an externalized call for the sound and any other internal changes?
-	ent->client->ps.saberActive = active;
+	ent->client->ps.SaberSetActive( active );
 }
 
 /*
