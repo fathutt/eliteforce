@@ -145,6 +145,34 @@ Determines when it's ok to ditch the corpse
 #define REMOVE_DISTANCE		128
 #define REMOVE_DISTANCE_SQR (REMOVE_DISTANCE * REMOVE_DISTANCE)
 
+/*
+----------------------------------------
+G_OkayToRemoveCorpse
+
+Academy's predicate, ported so that a crusher can free a corpse it is stuck on
+instead of damaging it forever (ARC-62). Academy also refuses while the body is
+on a vehicle, held by a Rancor, Wampa or Sand Creature, or being dragged; none
+of those exist in Outcast, so what remains is the pair of conditions Outcast can
+actually express. NPC_RemoveBody below still spells its own weaker test - it
+checks only the key - and bringing the two together is a separate question.
+----------------------------------------
+*/
+qboolean G_OkayToRemoveCorpse( gentity_t *self )
+{
+	if ( self->message )
+	{//I still have a key
+		return qfalse;
+	}
+
+	if ( IIcarusInterface::GetIcarus()->IsRunning( self->m_iIcarusID ) )
+	{//still running a script
+		return qfalse;
+	}
+
+	//okay, well okay to remove us...?
+	return qtrue;
+}
+
 void NPC_RemoveBody( gentity_t *self )
 {
 	CorpsePhysics( self );

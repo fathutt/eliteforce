@@ -104,7 +104,7 @@ void G_PlayDoorSound( gentity_t *ent, int type )
 	CalcTeamDoorCenter( ent, doorcenter );
 	if ( ent->activator && ent->activator->client && ent->activator->client->playerTeam == TEAM_PLAYER )
 	{
-		AddSoundEvent( ent->activator, doorcenter, 128, AEL_MINOR );
+		AddSoundEvent( ent->activator, doorcenter, 128, AEL_MINOR, qfalse, qtrue );
 	}
 
 	G_AddEvent( ent, EV_BMODEL_SOUND, sfx );
@@ -158,6 +158,8 @@ G_TryPushingEntity
 Returns qfalse if the move is blocked
 ==================
 */
+extern qboolean G_OkayToRemoveCorpse( gentity_t *self );
+
 qboolean	G_TryPushingEntity( gentity_t *check, gentity_t *pusher, vec3_t move, vec3_t amove ) {
 	vec3_t		forward, right, up;
 	vec3_t		org, org2, move2;
@@ -249,7 +251,18 @@ qboolean	G_TryPushingEntity( gentity_t *check, gentity_t *pusher, vec3_t move, v
 	// blocked
 	if ( pusher->damage )
 	{//Do damage
-		G_Damage(check, pusher, pusher->activator, move, check->currentOrigin, pusher->damage, 0, MOD_CRUSH );
+		if ( (pusher->spawnflags&MOVER_CRUSHER)//a crusher
+			&& check->s.clientNum >= MAX_CLIENTS//not the player
+			&& check->client //NPC
+			&& check->health <= 0 //dead
+			&& G_OkayToRemoveCorpse( check ) )//okay to remove him
+		{//crusher stuck on a non-player corpse that does not have a key and is not running a script
+			G_FreeEntity( check );
+		}
+		else
+		{
+			G_Damage(check, pusher, pusher->activator, move, check->currentOrigin, pusher->damage, 0, MOD_CRUSH );
+		}
 	}
 
 	return qfalse;
@@ -1159,8 +1172,20 @@ void Blocked_Door( gentity_t *ent, gentity_t *other ) {
 		}
 	}
 
-	if ( ent->damage ) {
-		G_Damage( other, ent, ent, NULL, NULL, ent->damage, 0, MOD_CRUSH );
+	if ( ent->damage )
+	{
+		if ( (ent->spawnflags&MOVER_CRUSHER)//a crusher
+			&& other->s.clientNum >= MAX_CLIENTS//not the player
+			&& other->client //NPC
+			&& other->health <= 0 //dead
+			&& G_OkayToRemoveCorpse( other ) )//okay to remove him
+		{//crusher stuck on a non-player corpse that does not have a key and is not running a script
+			G_FreeEntity( other );
+		}
+		else
+		{
+			G_Damage( other, ent, ent, NULL, NULL, ent->damage, 0, MOD_CRUSH );
+		}
 	}
 	if ( ent->spawnflags & MOVER_CRUSHER ) {
 		return;		// crushers don't reverse
