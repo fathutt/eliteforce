@@ -2258,7 +2258,7 @@ Ghoul2 Insert Start
 */
 	if ( !md3Model )
 	{
-		NPC->weaponModel = -1;
+		NPC->weaponModel[0] = -1;
 		G_SetG2PlayerModel( NPC, playerModel, customSkin, surfOff, surfOn );
 	}
 /*

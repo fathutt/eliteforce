@@ -70,7 +70,7 @@ extern qboolean PM_FlippingAnim( int anim );
 extern qboolean PM_InCartwheel( int anim );
 extern qboolean PM_StandingAnim( int anim );
 extern qboolean PM_InForceGetUp( playerState_t *ps );
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern qboolean FlyingCreature( gentity_t *ent );
 
 extern bool		in_camera;
@@ -1090,9 +1090,9 @@ void G_MatchPlayerWeapon( gentity_t *ent )
 		}
 		if ( newWeap != WP_NONE && ent->client->ps.weapon != newWeap )
 		{
-			if ( ent->weaponModel >= 0 )
+			if ( ent->weaponModel[0] >= 0 )
 			{
-				gi.G2API_RemoveGhoul2Model(ent->ghoul2, ent->weaponModel);
+				gi.G2API_RemoveGhoul2Model(ent->ghoul2, ent->weaponModel[0]);
 			}
 			ent->client->ps.stats[STAT_WEAPONS] = ( 1 << newWeap );
 			ent->client->ps.ammo[weaponData[newWeap].ammoIndex] = 999;
@@ -1103,14 +1103,14 @@ void G_MatchPlayerWeapon( gentity_t *ent )
 			{
 				//FIXME: AddSound/Sight Event
 				WP_SaberInitBladeData( ent );
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
+				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model, ent->handRBolt, 0 );
 				ent->client->ps.SaberSetActive( g_entities[0].client->ps.SaberActive() );
 				ent->client->ps.SetSaberLength( g_entities[0].client->ps.SaberLength() );
 				ent->client->ps.saberAnimLevel = g_entities[0].client->ps.saberAnimLevel;
 			}
 			else
 			{
-				G_CreateG2AttachedWeaponModel( ent, weaponData[newWeap].weaponMdl );
+				G_CreateG2AttachedWeaponModel( ent, weaponData[newWeap].weaponMdl, ent->handRBolt, 0 );
 			}
 		}
 	}
@@ -1794,7 +1794,7 @@ extern void CG_ChangeWeapon( int num );
 		if (weaponData[ent->client->ps.weapon].weaponMdl[0])
 		{
 			//might be NONE, so check if it has a model
-			G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl );
+			G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl, ent->handRBolt, 0 );
 
 			if ( ent->client->ps.weapon == WP_SABER && cg_saberAutoThird.value )
 			{

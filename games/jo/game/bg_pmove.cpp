@@ -5510,7 +5510,7 @@ static void PM_WaterEvents( void ) {		// FIXME?
 PM_BeginWeaponChange
 ===============
 */
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 static void PM_BeginWeaponChange( int weapon ) {
 
 	if ( pm->gent && pm->gent->client && pm->gent->client->pers.enterTime >= level.time - 500 )
@@ -5641,9 +5641,9 @@ static void PM_FinishWeaponChange( void ) {
 		//		back to my hand, I have 2 weaponModels active...?
 		if ( pm->gent )
 		{// remove gun if we had it.
-			if ( pm->gent->weaponModel >= 0 )
+			if ( pm->gent->weaponModel[0] >= 0 )
 			{
-				gi.G2API_RemoveGhoul2Model(pm->gent->ghoul2, pm->gent->weaponModel);
+				gi.G2API_RemoveGhoul2Model(pm->gent->ghoul2, pm->gent->weaponModel[0]);
 			}
 		}
 
@@ -5659,7 +5659,7 @@ static void PM_FinishWeaponChange( void ) {
 
 			if ( pm->gent )
 			{
-				G_CreateG2AttachedWeaponModel( pm->gent, pm->ps->saber[0].model );
+				G_CreateG2AttachedWeaponModel( pm->gent, pm->ps->saber[0].model, pm->gent->handRBolt, 0 );
 			}
 		}
 		else
@@ -5684,13 +5684,13 @@ static void PM_FinishWeaponChange( void ) {
 		if ( pm->gent )
 		{
 			// remove the sabre if we had it.
-			if ( pm->gent->weaponModel >= 0 )
+			if ( pm->gent->weaponModel[0] >= 0 )
 			{
-				gi.G2API_RemoveGhoul2Model(pm->gent->ghoul2, pm->gent->weaponModel);
-				pm->gent->weaponModel = -1;
+				gi.G2API_RemoveGhoul2Model(pm->gent->ghoul2, pm->gent->weaponModel[0]);
+				pm->gent->weaponModel[0] = -1;
 			}
 			if (weaponData[weapon].weaponMdl[0]) {	//might be NONE, so check if it has a model
-				G_CreateG2AttachedWeaponModel( pm->gent, weaponData[weapon].weaponMdl );
+				G_CreateG2AttachedWeaponModel( pm->gent, weaponData[weapon].weaponMdl, pm->gent->handRBolt, 0 );
 			}
 		}
 

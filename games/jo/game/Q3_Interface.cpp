@@ -3314,7 +3314,7 @@ Q3_SetWeapon
 ============
 */
 extern gentity_t *TossClientItems( gentity_t *self );
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern int WP_SaberInitBladeData( gentity_t *ent );
 static void Q3_SetWeapon (int entID, const char *wp_name)
 {
@@ -3343,10 +3343,10 @@ static void Q3_SetWeapon (int entID, const char *wp_name)
 	{//no weapon, drop it
 		TossClientItems( self );
 		self->client->ps.weapon = WP_NONE;
-		if ( self->weaponModel >= 0 )
+		if ( self->weaponModel[0] >= 0 )
 		{
-			gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel );
-			self->weaponModel = -1;
+			gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel[0] );
+			self->weaponModel[0] = -1;
 		}
 		return;
 	}
@@ -3355,10 +3355,10 @@ static void Q3_SetWeapon (int entID, const char *wp_name)
 	if(wp == WP_NONE)
 	{//no weapon
 		self->client->ps.weapon = WP_NONE;
-		if ( self->weaponModel >= 0 )
+		if ( self->weaponModel[0] >= 0 )
 		{
-			gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel );
-			self->weaponModel = -1;
+			gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel[0] );
+			self->weaponModel[0] = -1;
 		}
 		return;
 	}
@@ -3390,9 +3390,9 @@ static void Q3_SetWeapon (int entID, const char *wp_name)
 		CG_ChangeWeapon( wp );
 		G_AddEvent( self, EV_GENERAL_SOUND, G_SoundIndex( "sound/weapons/change.wav" ));
 	}
-	if ( self->weaponModel >= 0 )
+	if ( self->weaponModel[0] >= 0 )
 	{
-		gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel );
+		gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel[0] );
 	}
 
 	if ( wp == WP_SABER )
@@ -3401,11 +3401,11 @@ static void Q3_SetWeapon (int entID, const char *wp_name)
 		{
 			WP_SaberInitBladeData( self );
 		}
-		G_CreateG2AttachedWeaponModel( self, self->client->ps.saber[0].model );
+		G_CreateG2AttachedWeaponModel( self, self->client->ps.saber[0].model, self->handRBolt, 0 );
 	}
 	else
 	{
-		G_CreateG2AttachedWeaponModel( self, weaponData[wp].weaponMdl );
+		G_CreateG2AttachedWeaponModel( self, weaponData[wp].weaponMdl, self->handRBolt, 0 );
 	}
 }
 

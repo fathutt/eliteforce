@@ -186,7 +186,7 @@ NPC_SetMiscDefaultData
 -------------------------
 */
 
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 void NPC_SetMiscDefaultData( gentity_t *ent )
 {
 	if ( ent->spawnflags & SFB_CINEMATIC )
@@ -212,7 +212,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 			ent->client->ps.SaberDeactivate();
 			ent->client->ps.SetSaberLength( 0 );
 			WP_SaberInitBladeData( ent );
-			G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
+			G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model, ent->handRBolt, 0 );
 			ent->client->enemyTeam = TEAM_ENEMY;
 			WP_InitForcePowers( ent );
 			Jedi_ClearTimers( ent );
@@ -226,7 +226,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 		{
 			if (ent->client->ps.weapon != WP_NONE)
 			{
-				G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl );
+				G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl, ent->handRBolt, 0 );
 			}
 			switch ( ent->client->ps.weapon )
 			{
@@ -304,7 +304,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				ent->client->ps.SaberDeactivate();
 				ent->client->ps.SetSaberLength( 0 );
 				WP_SaberInitBladeData( ent );
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
+				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model, ent->handRBolt, 0 );
 				WP_InitForcePowers( ent );
 				ent->client->enemyTeam = TEAM_PLAYER;
 				Jedi_ClearTimers( ent );
@@ -324,7 +324,7 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 			}
 			else
 			{
-				G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl );
+				G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl, ent->handRBolt, 0 );
 				switch ( ent->client->ps.weapon )
 				{
 				case WP_BLASTER_PISTOL:

@@ -511,12 +511,12 @@ const weaponData_t  *wData = NULL;
 					{
 						CG_AddSaberBlade( &cg_entities[cent->gent->owner->s.number],
 							&cg_entities[cent->gent->s.number], NULL, ent.renderfx,
-							cent->gent->weaponModel, cent->lerpOrigin, cent->lerpAngles );
+							cent->gent->weaponModel[0], cent->lerpOrigin, cent->lerpAngles );
 					}
 					else if ( cent->gent->owner->client->ps.saberEventFlags & SEF_INWATER )
 					{
 						CG_CheckSaberInWater( &cg_entities[cent->gent->owner->s.number],
-							&cg_entities[cent->gent->s.number], cent->gent->weaponModel,
+							&cg_entities[cent->gent->s.number], cent->gent->weaponModel[0],
 							cent->lerpOrigin, cent->lerpAngles );
 					}
 				}
@@ -1848,12 +1848,12 @@ extern cvar_t	*g_saberRealisticCombat;
 			{//turn on caps
 				gi.G2API_SetSurfaceOnOff( &owner->ghoul2[owner->playerModel], cent->gent->target3, 0 );
 			}
-			if ( owner->weaponModel >= 0 )
+			if ( owner->weaponModel[0] >= 0 )
 			{//the corpse hasn't dropped their weapon
-				if ( cent->gent->count == BOTH_DISMEMBER_RARM || cent->gent->count == BOTH_DISMEMBER_TORSO1 )//&& ent->s.weapon == WP_SABER && ent->weaponModel != -1 )
+				if ( cent->gent->count == BOTH_DISMEMBER_RARM || cent->gent->count == BOTH_DISMEMBER_TORSO1 )//&& ent->s.weapon == WP_SABER && ent->weaponModel[0] != -1 )
 				{//FIXME: is this first check needed with this lower one?
-					gi.G2API_RemoveGhoul2Model( owner->ghoul2, owner->weaponModel );
-					owner->weaponModel = -1;
+					gi.G2API_RemoveGhoul2Model( owner->ghoul2, owner->weaponModel[0] );
+					owner->weaponModel[0] = -1;
 				}
 			}
 			if ( owner->client->NPC_class == CLASS_PROTOCOL

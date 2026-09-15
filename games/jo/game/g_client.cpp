@@ -37,7 +37,7 @@ extern saber_colors_t TranslateSaberColor( const char *name );
 extern cvar_t *g_saber_color;
 
 extern int WP_SaberInitBladeData( gentity_t *ent );
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern qboolean	CheatsOk( gentity_t *ent );
 extern vmCvar_t	cg_thirdPersonAlpha;
 
@@ -1322,7 +1322,7 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 	}
 
 	// set the weaponmodel to -1 so we don't try and remove it in Pmove before we have it built
-	ent->weaponModel = -1;
+	ent->weaponModel[0] = -1;
 
 	if ( ent->playerModel == -1 )
 	{
@@ -1511,10 +1511,10 @@ void G_DriveATST( gentity_t *ent, gentity_t *atst )
 			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->playerModel );
 			ent->playerModel = -1;
 		}
-		if ( ent->weaponModel >= 0 )
+		if ( ent->weaponModel[0] >= 0 )
 		{
-			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel );
-			ent->weaponModel = -1;
+			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[0] );
+			ent->weaponModel[0] = -1;
 		}
 		if ( !atst )
 		{//no ent to copy from
@@ -1802,7 +1802,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		if (eSavedGameJustLoaded == eNO)
 		{
-			ent->weaponModel = -1;
+			ent->weaponModel[0] = -1;
 			G_SetG2PlayerModel( ent, "kyle", NULL, NULL, NULL );
 		}
 		else
@@ -1853,14 +1853,14 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 		if ( ent->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) )
 		{//set up so has lightsaber
 			WP_SaberInitBladeData( ent );
-			if ( ent->weaponModel == -1 && ent->client->ps.weapon == WP_SABER )
+			if ( ent->weaponModel[0] == -1 && ent->client->ps.weapon == WP_SABER )
 			{
-				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model );
+				G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[0].model, ent->handRBolt, 0 );
 			}
 		}
-		if ( ent->weaponModel == -1 && ent->client->ps.weapon != WP_NONE )
+		if ( ent->weaponModel[0] == -1 && ent->client->ps.weapon != WP_NONE )
 		{
-			G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl );
+			G_CreateG2AttachedWeaponModel( ent, weaponData[ent->client->ps.weapon].weaponMdl, ent->handRBolt, 0 );
 		}
 
 		{

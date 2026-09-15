@@ -56,6 +56,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #define SABER_RADIUS_STANDARD	3.0f
 
+// ARC-86. Declared here so BOTH games see one declaration with one default; the
+// definition in shared wp_saberLoad.cpp carries no default of its own.
+extern void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors = qtrue );
+
 #define	SABER_LOCK_TIME			10000
 #define	SABER_LOCK_DELAYED_TIME 9500
 typedef enum
@@ -206,6 +210,10 @@ extern int WP_GetVelocityForForceJump( gentity_t *self, vec3_t jumpVel, usercmd_
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum = -1 );
+// Defined ONCE, in games/shared/game/wp_saberLoad.cpp - ARC-86.
+extern void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent );
+// Defined per game, in each wp_saber.cpp. One declaration reaches either.
+extern int WP_SetSaberModel( gclient_t *client, class_t npcClass );
 extern qboolean WP_SaberParseParms( const char *SaberName, saberInfo_t *saber, qboolean setColors = qtrue );
 extern qboolean WP_BreakSaber( gentity_t *ent, const char *surfName, saberType_t saberType = SABER_NONE );
 extern void ForceThrow( gentity_t *self, qboolean pull, qboolean fake = qfalse );

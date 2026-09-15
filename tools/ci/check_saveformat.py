@@ -25,7 +25,11 @@ HOW IT WORKS. It hashes the two things that decide what a save file contains:
     which is where the ORDER and the chunk names live. A format can change
     without a single sg_export moving - swap two chunks and every reader after
     them is reading the wrong thing - so hashing only the bodies would be a
-    check with a hole in the middle of it.
+    check with a hole in the middle of it;
+  - the DECLARATION of every field those archivers name, which is where the
+    WIDTH and the ARITY live. "saved_game.write<int32_t>(weaponModel)" is the
+    same line whether weaponModel is one int or two, and the save is not the
+    same file. Added 15 September; see archived_fields_in().
 
 WHAT WAS WRONG WITH THAT UNTIL 14 SEPTEMBER, in three places at once, and the
 sentence above described what this file INTENDED rather than what it did. All
@@ -134,7 +138,7 @@ BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
 # Which recipe computed the digest in the baseline. It is written into the file
 # so that changing the recipe is a visible, deliberate act rather than a silent
 # one - see --algorithm-change in main().
-ALGORITHM = "per-game-v4"
+ALGORITHM = "per-game-v5"
 
 # AN ENUM WHOSE VALUE IS WRITTEN BY AN sg_export. Renumbering one of these
 # changes what every existing save MEANS without touching a single archiver -
@@ -340,6 +344,96 @@ def archived_enums_in(text):
     return parts
 
 
+ARCHIVED_ARG_RE = re.compile(
+    r"\b(?:read|write)\s*<[^>]*>\s*\(\s*([A-Za-z_][A-Za-z0-9_]*)\s*\)")
+
+# A declaration line: a type, then one or more declarators, then a semicolon.
+# The whitespace after the type is required UNLESS a pointer star follows it,
+# because this tree writes both "char *classname;" and "gentity_t* jumpTarget;".
+# Without that exception the second form was invisible - found by measuring the
+# extractor against the names it was supposed to cover, which is rule 24.
+ARCHIVED_DECL_RE = re.compile(
+    r"^(?P<type>(?:(?:const|unsigned|signed|static|mutable|volatile|struct"
+    r"|class|enum)\s+)*[A-Za-z_][A-Za-z0-9_:]*(?:\s*<[^;]*>)?)"
+    r"(?:\s+|\s*(?=[\*&]))(?P<decls>[\*&\s]*[A-Za-z_][^;]*);$")
+
+ARCHIVED_DECLARATOR_RE = re.compile(
+    r"^(?P<ptr>[\*&\s]*)(?P<name>[A-Za-z_][A-Za-z0-9_]*)"
+    r"(?P<arr>(?:\s*\[[^\]]*\])*)$")
+
+# Statement keywords that would otherwise read as a type. "return weaponModel;"
+# has the shape of a declaration and is not one.
+NOT_A_TYPE = frozenset((
+    "return", "delete", "throw", "case", "goto", "using", "typedef",
+    "else", "new", "do", "break", "continue",
+))
+
+
+def archived_fields_in(text):
+    """The DECLARATION of every field an archiver in this file names.
+
+    THE HOLE THIS CLOSES, found 15 September by ARC-86. Outcast's gentity_t
+    carried one weapon model handle and Academy carries an array of two; the
+    shared sabre loader indexes it, so Outcast's scalar became an array. The
+    save grew four bytes per entity. The archiver line did not change by one
+    character - it says saved_game.write<int32_t>(weaponModel) before and
+    after - so hashing archiver bodies could not see it, and this check said
+    the format had not moved while the version had.
+
+    It is the third time this check measured the thing it named instead of the
+    thing it promised: CI-25 (the chunk NAMES were not on the line it hashed),
+    the ARCHIVED_ENUMS hole (the VALUE written lives in the enum), and now the
+    WIDTH and ARITY of the field, which live in its declaration.
+
+    Scope is deliberately the same file: in this tree every struct that
+    archives itself declares its fields beside the archiver - measured, all
+    twenty-one files that hold an sg_export do. Four names remain uncovered
+    tree-wide and are named here rather than assumed away: bolt_count,
+    bone_count, model_count and surface_count in code/rd-vulkan/G2_misc.cpp are
+    local counters inside a function, not fields, and have no declaration to
+    hash.
+
+    What it over-covers, said plainly: a name archived in one struct and reused
+    in another struct in the same file is hashed for both. jo's weaponModel is
+    exactly that - gentity_s has it and the cgame weaponInfo_t has its own. So
+    a change to the second one demands a version bump it does not deserve. The
+    error goes the safe way, and a version bumped for nothing costs a sentence
+    in sv_savegame.cpp; a format changed for nothing costs a player their save.
+    """
+    names = set()
+
+    for body in bodies_in(text):
+        names.update(ARCHIVED_ARG_RE.findall(body))
+
+    if not names:
+        return []
+
+    found = set()
+
+    for raw in text.splitlines():
+        line = raw.strip()
+
+        if not line.endswith(";"):
+            continue
+
+        match = ARCHIVED_DECL_RE.match(line)
+
+        if not match or match.group("type") in NOT_A_TYPE:
+            continue
+
+        for declarator in match.group("decls").split(","):
+            parsed = ARCHIVED_DECLARATOR_RE.match(declarator.strip())
+
+            if not parsed or parsed.group("name") not in names:
+                continue
+
+            found.add(normalise("field %s %s%s%s" % (
+                match.group("type"), parsed.group("ptr").strip(),
+                parsed.group("name"), parsed.group("arr"))))
+
+    return sorted(found)
+
+
 def collect():
     """Returns (digest, per-file digests) - the second is for naming what moved."""
     per_file = {}
@@ -371,6 +465,12 @@ def collect():
                 # ARCHIVED_ENUMS: an archiver can stay byte-identical while
                 # what it writes starts meaning something else.
                 parts += archived_enums_in(text)
+
+                # ...and the DECLARATION of every field those archivers name.
+                # A field going from int to short, or from a scalar to an
+                # array, changes what the save contains without changing one
+                # character of the archiver. ARC-86 walked into that.
+                parts += archived_fields_in(text)
 
                 # ANY file that reads or writes a chunk is a driver. It used
                 # to be three named by hand, and G_Timer.cpp - which writes a

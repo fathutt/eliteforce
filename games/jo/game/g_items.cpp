@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern qboolean	missionInfo_Updated;
 
 extern void CrystalAmmoSettings(gentity_t *ent);
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
 extern qboolean PM_InKnockDown( playerState_t *ps );
@@ -298,11 +298,11 @@ int Pickup_Weapon (gentity_t *ent, gentity_t *other)
 			if ( ent->item->giTag == WP_SABER )
 			{
 				other->client->ps.SaberActivate();
-				G_CreateG2AttachedWeaponModel( other, other->client->ps.saber[0].model );
+				G_CreateG2AttachedWeaponModel( other, other->client->ps.saber[0].model, other->handRBolt, 0 );
 			}
 			else
 			{
-				G_CreateG2AttachedWeaponModel( other, weaponData[ent->item->giTag].weaponMdl );
+				G_CreateG2AttachedWeaponModel( other, weaponData[ent->item->giTag].weaponMdl, other->handRBolt, 0 );
 			}
 		}
 	}

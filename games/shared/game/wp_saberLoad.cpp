@@ -22,11 +22,54 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //wp_saberLoad.cpp
 
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-86, AND IT IS NOT A PAIR MERGE. This file existed only in Academy; there
+// was no Outcast counterpart to reconcile, so nothing here is a choice between
+// two forms. It is a PROMOTION: the sabre loader becomes a capability of the
+// shared gamecode, and which sabres exist stays where the owner put it - in the
+// data. His words on why Outcast takes no dual sabre or staff: "it is not
+// justified by the story". So the refusal lives in base_jo, which ships no
+// .sab file at all, and in not one line of code.
+//
+// NOTHING IN OUTCAST CHANGES ON THE SCREEN. WP_SaberLoadParms reads
+// ext_data/sabers/*.sab; games/jo's data layer has none, so the loader parses
+// nothing and every sabre keeps the defaults. That is the whole of it.
+//
+// What Outcast needed to compile this was three things, and the compiler named
+// all three.
+//
+// ONE. The force-power table FPTable, which parses "forceRestrict" out of a
+// .sab and lived in Academy's NPC_stats.cpp. It is now in
+// games/shared/game/nametables.cpp, defined once.
+//
+// TWO. The animation name table. This file used to say animTableAcademy
+// outright; both games already have DF3_ANIM_TABLE in their own anims.h for
+// exactly this, so it says that.
+//
+// THREE, and it is a lock rather than a name. gentity_t::weaponModel was ONE
+// handle in Outcast and an array of MAX_INHAND_WEAPONS in Academy, because a
+// second sabre is a model in the off hand. The loader indexes it. Wrapping
+// that index in a per-game branch would have put back the thing ARC-08 was
+// spent taking out, so Outcast's scalar became an array of two: same shape,
+// same code, and slot 1 simply never written in a game that ships no second
+// sabre. It costs four bytes an entity in the save and one format bump, 12 to
+// 13.
+//
+// Everything else was already shared - saber_styles_t and the SS_ enumerators
+// in code/qcommon/q_shared.h, and saber[], dualSabers and saberStylesKnown in
+// playerState_t since ARC-08.
+//
+// AND IT SUPERSEDES SOMETHING OF MINE. ARC-08 gave Outcast
+// WP_SaberInitSingleBlade, a dozen lines that set numBlades to 1 so the shared
+// methods could see the blade at all. WP_SaberSetDefaults below does that and
+// the rest properly, for both games, so the stopgap is gone.
 #include "qcommon/q_shared.h"
 #include "qcommon/df3_ext_data.h"
-#include "g_local.h"
+#include "game/g_local.h"
 #include "game/wp_saber.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 
 extern qboolean G_ParseLiteral( const char **data, const char *string );
 extern saber_colors_t TranslateSaberColor( const char *name );
@@ -350,7 +393,10 @@ qboolean WP_SaberCanTurnOffSomeBlades( saberInfo_t *saber )
 	return qtrue;
 }
 
-void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors = qtrue )
+// The default argument lives on the DECLARATION in shared wp_saber.h, not here.
+// Giving it in both places is an error, and it is the error that made lane a50
+// red once - see CG_Chunks.
+void WP_SaberSetDefaults( saberInfo_t *saber, qboolean setColors )
 {
 	//Set defaults so that, if it fails, there's at least something there
 	saber->name = NULL;
@@ -1133,7 +1179,7 @@ static void Saber_ParseReadyAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->readyAnim = anim;
 }
@@ -1142,7 +1188,7 @@ static void Saber_ParseDrawAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->drawAnim = anim;
 }
@@ -1151,7 +1197,7 @@ static void Saber_ParsePutawayAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->putawayAnim = anim;
 }
@@ -1160,7 +1206,7 @@ static void Saber_ParseTauntAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->tauntAnim = anim;
 }
@@ -1170,7 +1216,7 @@ static void Saber_ParseBowAnim( saberInfo_t *saber, const char **p ) {
 	if ( COM_ParseString( p, &value ) )
 		return;
 
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->bowAnim = anim;
 }
@@ -1179,7 +1225,7 @@ static void Saber_ParseMeditateAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->meditateAnim = anim;
 }
@@ -1188,7 +1234,7 @@ static void Saber_ParseFlourishAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->flourishAnim = anim;
 }
@@ -1197,7 +1243,7 @@ static void Saber_ParseGloatAnim( saberInfo_t *saber, const char **p ) {
 	int anim = -1;
 	if ( COM_ParseString( p, &value ) )
 		return;
-	anim = GetIDForString( animTableAcademy, value );
+	anim = GetIDForString( DF3_ANIM_TABLE, value );
 	if ( anim >= 0 && anim < MAX_ANIMATIONS )
 		saber->gloatAnim = anim;
 }
@@ -2063,6 +2109,228 @@ qboolean WP_SaberParseParms( const char *SaberName, saberInfo_t *saber, qboolean
 	return qtrue;
 }
 
+//SABER INITIALIZATION======================================================================
+
+// ARC-86, AND THIS PAIR IS A PAIR MERGE even though the file around it is not.
+// Both games had these two functions in their own wp_saber.cpp. Academy's form
+// wins, for the usual reason: it is the same function with the two things that
+// were hardcoded in Outcast turned into arguments - WHICH BOLT and WHICH SLOT -
+// and a game that only ever passes the right hand and slot 0 loses nothing by
+// saying so out loud. They live here rather than in wp_saber.cpp because the
+// sabre's models are what the .sab file names, and WP_SetSaber below calls
+// straight into them.
+//
+// THREE REAL DIFFERENCES WERE DECIDED RATHER THAN NOTICED:
+//
+// ONE, Academy refuses a boltNum of -1 and a weaponNum outside the array.
+// Outcast had neither guard because it had neither argument. Kept: with the
+// arguments there, the guards are what makes them safe.
+//
+// TWO, Academy asks G_ModelIndex FIRST and does nothing if the model is not
+// there; Outcast registered whatever came back. Kept Academy's, because index
+// 0 is a valid handle and attaching it puts SOME model in the hand.
+//
+// THREE, and this one goes the OTHER way. Outcast matched ".md3", "_w" and
+// "noweap" with Q_stristr, case-insensitively; Academy used strstr. Outcast's
+// is kept for BOTH, and it is the one place here where Academy does not win.
+// The reason is FIX-54: this tree has already been bitten by a name whose case
+// was not what the code expected, and a case-sensitive match here does not
+// fail loudly - it silently skips appending "_w" and ".glm" and then looks for
+// a model nobody will ever ship. Matching more spellings cannot be wrong in a
+// search for a known suffix.
+void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *psWeaponModel, int boltNum, int weaponNum )
+{
+	if (!psWeaponModel)
+	{
+		assert (psWeaponModel);
+		return;
+	}
+	if ( ent->playerModel == -1 )
+	{
+		return;
+	}
+	if ( boltNum == -1 )
+	{
+		return;
+	}
+
+	if ( ent && ent->client && ent->client->NPC_class == CLASS_GALAKMECH )
+	{//hack for galakmech, no weaponmodel
+		ent->weaponModel[0] = ent->weaponModel[1] = -1;
+		return;
+	}
+	if ( weaponNum < 0 || weaponNum >= MAX_INHAND_WEAPONS )
+	{
+		return;
+	}
+	char weaponModel[MAX_QPATH];
+
+	Q_strncpyz(weaponModel, psWeaponModel, sizeof(weaponModel));
+	if (char *spot = (char *)Q_stristr(weaponModel, ".md3") ) {
+		*spot = 0;
+		spot = (char *)Q_stristr(weaponModel, "_w");//i'm using the in view weapon array instead of scanning the item list, so put the _w back on
+		if (!spot&&!Q_stristr(weaponModel, "noweap"))
+		{
+			Q_strcat(weaponModel, sizeof(weaponModel), "_w");
+		}
+		Q_strcat(weaponModel, sizeof(weaponModel), ".glm");	//and change to ghoul2
+	}
+
+	// give us a saber model
+	int wModelIndex = G_ModelIndex( weaponModel );
+	if ( wModelIndex )
+	{
+		ent->weaponModel[weaponNum] = gi.G2API_InitGhoul2Model(ent->ghoul2, weaponModel, wModelIndex, NULL_HANDLE, NULL_HANDLE, 0, 0 );
+		if ( ent->weaponModel[weaponNum] != -1 )
+		{
+			// attach it to the hand
+			gi.G2API_AttachG2Model(&ent->ghoul2[ent->weaponModel[weaponNum]], &ent->ghoul2[ent->playerModel],
+						boltNum, ent->playerModel);
+			// set up a bolt on the end so we can get where the sabre muzzle is - we can assume this is always bolt 0
+			gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel[weaponNum]], "*flash");
+	  		//gi.G2API_SetLodBias( &ent->ghoul2[ent->weaponModel[weaponNum]], 0 );
+		}
+	}
+
+}
+
+// ARC-86, and it is a PROMOTION like the file around it. Only Academy had this
+// function; Outcast does the same work inline in WP_SaberInitBladeData and only
+// ONCE, when the sabre entity is first spawned. Academy's is the same code able
+// to run AGAIN - when a sabre is swapped or a sith sword breaks - which is why
+// it checks whether the model actually changed before rebuilding anything.
+// WP_BreakSaber below calls it, and WP_BreakSaber is shared, so it is shared.
+//
+// WP_SetSaberModel, which it calls, stays PER GAME: both define it, the shared
+// declaration in wp_saber.h is what makes one call reach either. Whether those
+// two bodies agree is not asked here and is not this commit's business.
+void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent )
+{
+	int	saberModel = 0;
+	qboolean	newModel = qfalse;
+	//FIXME: get saberModel from NPCs.cfg
+	if ( !ent->client->ps.saber[0].model )
+	{
+		saberModel = WP_SetSaberModel( ent->client, ent->client->NPC_class );
+	}
+	else
+	{
+		//got saberModel from NPCs.cfg
+		saberModel = G_ModelIndex( ent->client->ps.saber[0].model );
+	}
+	if ( saberModel && saberent->s.modelindex != saberModel )
+	{
+		if ( saberent->playerModel >= 0 )
+		{//remove the old one, if there is one
+			gi.G2API_RemoveGhoul2Model( saberent->ghoul2, saberent->playerModel );
+		}
+		//add the new one
+		saberent->playerModel = gi.G2API_InitGhoul2Model( saberent->ghoul2, ent->client->ps.saber[0].model, saberModel, NULL_HANDLE, NULL_HANDLE, 0, 0);
+		saberent->s.modelindex = saberModel;
+		newModel = qtrue;
+	}
+	// The model may not have loaded, and both of the branches below index the
+	// list unconditionally. saberent->playerModel is the answer to exactly that
+	// question and was stored three lines ago; it just was not read.
+	//
+	// Today the list always has an entry to index, because G2API_InitGhoul2Model
+	// grows it before it discovers the model is missing - so this reads a member
+	// marked invalid rather than reading past the end. That is luck, not design:
+	// G2API_RemoveGhoul2Model can empty the list, and single-player upstream's
+	// InitGhoul2Model does not grow it on failure at all. See the note there.
+	if ( saberent->playerModel < 0 || !saberent->ghoul2.size() )
+	{
+		return;
+	}
+
+	//set skin, too
+	if ( ent->client->ps.saber[0].skin == NULL )
+	{
+		gi.G2API_SetSkin( &saberent->ghoul2[0], -1, 0 );
+	}
+	else
+	{//if this saber has a customSkin, use it
+		// lets see if it's out there
+		int saberSkin = gi.RE_RegisterSkin( ent->client->ps.saber[0].skin );
+		if ( saberSkin && (newModel || saberent->s.modelindex2 != saberSkin) )
+		{
+			// put it in the config strings
+			// and set the ghoul2 model to use it
+			gi.G2API_SetSkin( &saberent->ghoul2[0], G_SkinIndex( ent->client->ps.saber[0].skin ), saberSkin );
+			saberent->s.modelindex2 = saberSkin;
+		}
+	}
+}
+
+// THE ONE QUESTION OUTCAST CANNOT YET ASK is whether the owner is riding a
+// vehicle - Academy answers it with G_IsRidingVehicle, which returns a
+// Vehicle_t, and Outcast has no such type until ARC-10. So the question is put
+// through DF3_RIDING_VEHICLE, defined in each game's g_local.h: Academy asks,
+// Outcast answers qfalse because a game with no vehicles has nobody riding
+// one. When ARC-10 lands, both definitions say the same thing and the macro
+// goes. This is the DF3_ANIM_TABLE pattern: the body is shared, and the one
+// fact that genuinely differs between the games sits in a per-game header
+// instead of an #ifdef in the middle of the code.
+void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum )
+{
+	int saberNum = 0, maxSaber = 1;
+	if ( specificSaberNum != -1 && specificSaberNum <= maxSaber )
+	{
+		saberNum = maxSaber = specificSaberNum;
+	}
+	for ( ; saberNum <= maxSaber; saberNum++ )
+	{
+		if ( ent->weaponModel[saberNum] > 0 )
+		{//we already have a weapon model in this slot
+			//remove it
+			gi.G2API_SetSkin( &ent->ghoul2[ent->weaponModel[saberNum]], -1, 0 );
+			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[saberNum] );
+			ent->weaponModel[saberNum] = -1;
+		}
+		if ( saberNum > 0 )
+		{//second saber
+			if ( !ent->client->ps.dualSabers
+				|| DF3_RIDING_VEHICLE( ent ) )
+			{//only have one saber or riding a vehicle and can only use one saber
+				return;
+			}
+		}
+		else if ( saberNum == 0 )
+		{//first saber
+			if ( ent->client->ps.saberInFlight )
+			{//it's still out there somewhere, don't add it
+				//FIXME: call it back?
+				continue;
+			}
+		}
+		int handBolt = ((saberNum == 0) ? ent->handRBolt : ent->handLBolt);
+		if ( (ent->client->ps.saber[saberNum].saberFlags&SFL_BOLT_TO_WRIST) )
+		{//special case, bolt to forearm
+			if ( saberNum == 0 )
+			{
+				handBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*r_hand_cap_r_arm" );
+			}
+			else
+			{
+				handBolt = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], "*l_hand_cap_l_arm" );
+			}
+		}
+		G_CreateG2AttachedWeaponModel( ent, ent->client->ps.saber[saberNum].model, handBolt, saberNum );
+
+		if ( ent->client->ps.saber[saberNum].skin != NULL )
+		{//if this saber has a customSkin, use it
+			// lets see if it's out there
+			int saberSkin = gi.RE_RegisterSkin( ent->client->ps.saber[saberNum].skin );
+			if ( saberSkin )
+			{
+				// put it in the config strings
+				// and set the ghoul2 model to use it
+				gi.G2API_SetSkin( &ent->ghoul2[ent->weaponModel[saberNum]], G_SkinIndex( ent->client->ps.saber[saberNum].skin ), saberSkin );
+			}
+		}
+	}
+}
+
 void WP_RemoveSaber( gentity_t *ent, int saberNum )
 {
 	if ( !ent || !ent->client )
@@ -2172,7 +2440,6 @@ void WP_SaberSetColor( gentity_t *ent, int saberNum, int bladeNum, char *colorNa
 	ent->client->ps.saber[saberNum].blade[bladeNum].color = TranslateSaberColor( colorName );
 }
 
-extern void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent );
 qboolean WP_BreakSaber( gentity_t *ent, const char *surfName, saberType_t saberType )
 {//Make sure there *is* one specified and not using dualSabers
 	if ( ent == NULL || ent->client == NULL )

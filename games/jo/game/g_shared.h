@@ -1023,6 +1023,12 @@ public:
 #define dieFunc_t int
 
 #define MAX_FAILED_NODES 8
+// ARC-86: Outcast used to carry ONE weapon model handle on the entity; Academy
+// carries two, because a second sabre is a model in the off hand. The shared
+// sabre loader indexes it, so the shape is now the same in both games. Outcast
+// never writes slot 1 - nothing there ships a second sabre - but the slot
+// exists, so the loader needs no per-game branch to say so.
+#define MAX_INHAND_WEAPONS	2
 
 typedef struct centity_s centity_t;
 
@@ -1223,7 +1229,7 @@ Ghoul2 Insert End
 
 // Ghoul2 Animation info
 	int			playerModel;
-	int			weaponModel;
+	int			weaponModel[MAX_INHAND_WEAPONS];
 	int			handRBolt;
 	int			handLBolt;
 	int			headBolt;

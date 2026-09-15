@@ -1162,10 +1162,10 @@ void NPC_BSST_Patrol( void )
 			ChangeWeapon( NPC, WP_NONE );
 			NPC->client->ps.weapon = WP_NONE;
 			NPC->client->ps.weaponstate = WEAPON_READY;
-			if ( NPC->weaponModel >= 0 )
+			if ( NPC->weaponModel[0] >= 0 )
 			{
-				gi.G2API_RemoveGhoul2Model( NPC->ghoul2, NPC->weaponModel );
-				NPC->weaponModel = -1;
+				gi.G2API_RemoveGhoul2Model( NPC->ghoul2, NPC->weaponModel[0] );
+				NPC->weaponModel[0] = -1;
 			}
 		}
 	}

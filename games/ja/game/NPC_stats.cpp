@@ -70,27 +70,8 @@ stringID_table_t footstepTypeTable[] =
 	{ NULL,-1 }
 };
 
-stringID_table_t FPTable[] =
-{
-	ENUM2STRING(FP_HEAL),
-	ENUM2STRING(FP_LEVITATION),
-	ENUM2STRING(FP_SPEED),
-	ENUM2STRING(FP_PUSH),
-	ENUM2STRING(FP_PULL),
-	ENUM2STRING(FP_TELEPATHY),
-	ENUM2STRING(FP_GRIP),
-	ENUM2STRING(FP_LIGHTNING),
-	ENUM2STRING(FP_SABERTHROW),
-	ENUM2STRING(FP_SABER_DEFENSE),
-	ENUM2STRING(FP_SABER_OFFENSE),
-	//new Jedi Academy powers
-	ENUM2STRING(FP_RAGE),
-	ENUM2STRING(FP_PROTECT),
-	ENUM2STRING(FP_ABSORB),
-	ENUM2STRING(FP_DRAIN),
-	ENUM2STRING(FP_SEE),
-	{ "",	-1 }
-};
+// FPTable moved to games/shared/game/nametables.cpp at ARC-86.
+extern stringID_table_t FPTable[];
 
 
 stringID_table_t TeamTable[] =

@@ -5415,7 +5415,7 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 					//FIXME: use an actual surfaceIndex?
 					if ( !gi.G2API_GetSurfaceRenderStatus( &cent->gent->ghoul2[cent->gent->playerModel], "r_hand" ) )//surf is still on
 					{
-						CG_AddSaberBlade( cent, cent, NULL, ent.renderfx, cent->gent->weaponModel, ent.origin, tempAngles);
+						CG_AddSaberBlade( cent, cent, NULL, ent.renderfx, cent->gent->weaponModel[0], ent.origin, tempAngles);
 					}//else, the limb will draw the blade itself
 				}//in-flight saber draws it's own blade
 			}
@@ -5427,7 +5427,7 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 				}
 				//if ( cent->gent->client->ps.saberEventFlags&SEF_INWATER )
 				{
-					CG_CheckSaberInWater( cent, cent, cent->gent->weaponModel, ent.origin, tempAngles );
+					CG_CheckSaberInWater( cent, cent, cent->gent->weaponModel[0], ent.origin, tempAngles );
 				}
 			}
 			if ( cent->currentState.weapon == WP_SABER && (cent->gent->client->ps.SaberLength() > 0 || cent->currentState.saberInFlight) )
@@ -5580,13 +5580,13 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 						gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, cent->gent->client->renderInfo.muzzleDir );
 					}
 				}
-				else if (( cent->gent->weaponModel != -1) &&
-					( cent->gent->ghoul2.size() > cent->gent->weaponModel ) &&
-					( cent->gent->ghoul2[cent->gent->weaponModel].mModelindex != -1))
+				else if (( cent->gent->weaponModel[0] != -1) &&
+					( cent->gent->ghoul2.size() > cent->gent->weaponModel[0] ) &&
+					( cent->gent->ghoul2[cent->gent->weaponModel[0]].mModelindex != -1))
 				{
 					mdxaBone_t	boltMatrix;
 					// figure out where the actual model muzzle is
-					gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->weaponModel, 0, &boltMatrix, tempAngles, ent.origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
+					gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->weaponModel[0], 0, &boltMatrix, tempAngles, ent.origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
 					// work the matrix axis stuff into the original axis and origins used.
 					gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, cent->gent->client->renderInfo.muzzlePoint );
 					gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, cent->gent->client->renderInfo.muzzleDir );

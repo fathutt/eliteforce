@@ -259,50 +259,6 @@ float saberAnimSpeedMod[NUM_FORCE_POWER_LEVELS] =
 	1.0f,
 	2.0f
 };
-//SABER INITIALIZATION======================================================================
-
-void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *psWeaponModel )
-{
-	if (!psWeaponModel)
-	{
-		assert (psWeaponModel);
-		return;
-	}
-	if ( ent && ent->client && ent->client->NPC_class == CLASS_GALAKMECH )
-	{//hack for galakmech, no weaponmodel
-		ent->weaponModel = -1;
-		return;
-	}
-
-	char weaponModel[MAX_QPATH];
-	Q_strncpyz(weaponModel, psWeaponModel, sizeof(weaponModel));
-	if (char *spot = (char*)Q_stristr(weaponModel, ".md3") ) {
-        *spot = 0;
-		spot = (char*)Q_stristr(weaponModel, "_w");//i'm using the in view weapon array instead of scanning the item list, so put the _w back on
-		if (!spot&&!Q_stristr(weaponModel, "noweap"))
-		{
-			Q_strcat (weaponModel, sizeof(weaponModel), "_w");
-		}
-		Q_strcat (weaponModel, sizeof(weaponModel), ".glm");	//and change to ghoul2
-	}
-
-	if ( ent->playerModel == -1 )
-	{
-		return;
-	}
-	// give us a sabre model
-	ent->weaponModel = gi.G2API_InitGhoul2Model(ent->ghoul2, weaponModel, G_ModelIndex( weaponModel ), NULL_HANDLE, NULL_HANDLE, 0, 0);
-	if ( ent->weaponModel != -1 )
-	{
-		// attach it to the hand
-		gi.G2API_AttachG2Model(&ent->ghoul2[ent->weaponModel], &ent->ghoul2[ent->playerModel],
-					ent->handRBolt, ent->playerModel);
-		// set up a bolt on the end so we can get where the sabre muzzle is - we can assume this is always bolt 0
-		gi.G2API_AddBolt(&ent->ghoul2[ent->weaponModel], "*flash");
-	  	//gi.G2API_SetLodBias( &ent->ghoul2[ent->weaponModel], 0 );
-	}
-}
-
 //----------------------------------------------------------
 void G_Throw( gentity_t *targ, vec3_t newDir, float push )
 //----------------------------------------------------------
@@ -359,33 +315,6 @@ void G_Throw( gentity_t *targ, vec3_t newDir, float push )
 		targ->client->ps.pm_time = t;
 		targ->client->ps.pm_flags |= PMF_TIME_KNOCKBACK;
 	}
-}
-
-/*
-ARC-08. Outcast's sabre state moved out of the six scalars on playerState_t and
-into saber[0], which is where Academy has always kept it and where the shared
-methods look. This is the one piece Outcast did not have: something to make
-saber[0] a real single-bladed sabre rather than the zeroed array it used to be.
-
-It is DELIBERATELY NOT Academy's WP_SaberSetDefaults. That one lives in
-wp_saberLoad.cpp, the whole sabers.cfg machinery, and bringing it here would
-give Outcast selectable hilts and saber types - gameplay Outcast never had.
-This sets exactly the fields Outcast's old scalars implied and nothing else:
-one blade, so that Active(), Length() and LengthMax() - all of which loop
-numBlades - see it at all.
-
-Without numBlades the conversion would be silent and total: every loop runs
-zero times, Active() is always false and SetLength() writes nothing, so the
-sabre would simply never light and no compiler would say a word.
-*/
-static void WP_SaberInitSingleBlade( gclient_t *client )
-{
-	saberInfo_t *saber = &client->ps.saber[0];
-
-	saber->numBlades = 1;
-	saber->type = SABER_SINGLE;
-	saber->blade[0].radius = SABER_RADIUS_STANDARD;
-	client->ps.dualSabers = qfalse;
 }
 
 int WP_SetSaberModel( gclient_t *client, class_t npcClass )
@@ -448,8 +377,11 @@ int WP_SaberInitBladeData( gentity_t *ent )
 	}
 
 	{
-		// ARC-08: make saber[0] a single-bladed sabre before anything reads it.
-		WP_SaberInitSingleBlade( ent->client );
+		// ARC-86: saber[0] gets its real defaults from the shared loader now.
+		// This used to call WP_SaberInitSingleBlade, a stopgap that set only
+		// numBlades so the shared methods could see the blade at all.
+		WP_SaberSetDefaults( &ent->client->ps.saber[0] );
+		ent->client->ps.dualSabers = qfalse;
 
 		VectorClear( ent->client->renderInfo.muzzlePoint );
 		VectorClear( ent->client->renderInfo.muzzlePointOld );
@@ -4214,10 +4146,10 @@ qboolean WP_SaberLaunch( gentity_t *self, gentity_t *saber, qboolean thrown )
 	saber->clipmask = MASK_SOLID | CONTENTS_LIGHTSABER;
 
 	// remove the ghoul2 sabre model on the player
-	if ( self->weaponModel >= 0 )
+	if ( self->weaponModel[0] >= 0 )
 	{
-		gi.G2API_RemoveGhoul2Model(self->ghoul2, self->weaponModel);
-		self->weaponModel = -1;
+		gi.G2API_RemoveGhoul2Model(self->ghoul2, self->weaponModel[0]);
+		self->weaponModel[0] = -1;
 	}
 
 	return qtrue;
@@ -4290,7 +4222,7 @@ void WP_SaberCatch( gentity_t *self, gentity_t *saber, qboolean switchToSaber )
 		//if it's not our current weapon, make it our current weapon
 		if ( self->client->ps.weapon == WP_SABER )
 		{
-			G_CreateG2AttachedWeaponModel( self, self->client->ps.saber[0].model );
+			G_CreateG2AttachedWeaponModel( self, self->client->ps.saber[0].model, self->handRBolt, 0 );
 		}
 		if ( switchToSaber )
 		{
@@ -5368,10 +5300,10 @@ void WP_DropWeapon( gentity_t *dropper, vec3_t velocity )
 	{//Hmm, maybe all NPCs should go into melee?  Not too many, though, or they mob you and look silly
 		replaceWeap = WP_MELEE;
 	}
-	if (dropper->ghoul2.IsValid()&& dropper->weaponModel >= 0 )
+	if (dropper->ghoul2.IsValid()&& dropper->weaponModel[0] >= 0 )
 	{
-		gi.G2API_RemoveGhoul2Model( dropper->ghoul2, dropper->weaponModel );
-		dropper->weaponModel = -1;
+		gi.G2API_RemoveGhoul2Model( dropper->ghoul2, dropper->weaponModel[0] );
+		dropper->weaponModel[0] = -1;
 	}
 	//FIXME: does this work on the player?
 	dropper->client->ps.stats[STAT_WEAPONS] |= ( 1 << replaceWeap );

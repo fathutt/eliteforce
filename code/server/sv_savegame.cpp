@@ -790,7 +790,13 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // registration pass that handed it out. Academy wrote them already and Outcast
 // did not, which meant the two games wrote different save layouts; they do not
 // any more. Owner's decision of 15 September (ARC-60).
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 12;
+// Version 13, 15 September: Outcast's gentity_t carried ONE weapon model
+// handle; Academy carries MAX_INHAND_WEAPONS of them, because a second sabre is
+// a model in the off hand. ARC-86 needed the shared sabre loader to index that
+// field, and a per-game branch around an index is exactly the kind of lock
+// ARC-08 was spent removing, so Outcast's scalar became an array of two. The
+// save grew four bytes per entity and Outcast never writes slot 1.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 13;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

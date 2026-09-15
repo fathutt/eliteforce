@@ -36,6 +36,16 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //==================================================================
 
+// DF3_RIDING_VEHICLE: the one question about a sabre's owner that the two games
+// answer differently, and it is a DATA difference rather than a behaviour one.
+// games/shared/game/wp_saberLoad.cpp asks it when deciding whether to put a
+// second sabre in the off hand. Academy answers with G_IsRidingVehicle; Outcast
+// has no vehicles and no Vehicle_t to return, so the answer is no, and saying
+// so here keeps the shared body free of an #ifdef. ARC-10 makes both answers
+// the same and this macro goes. ARC-86.
+#define DF3_RIDING_VEHICLE( ent )	( qfalse )
+
+
 #define BODY_QUEUE_SIZE		8
 
 #define Q3_INFINITE			16777216

@@ -863,21 +863,21 @@ void emplaced_gun_use( gentity_t *self, gentity_t *other, gentity_t *activator )
 		activator->owner = self; // kind of dumb, but when we are locked to the weapon, we are owned by it.
 		self->activator = activator;
 
-		if ( activator->weaponModel >= 0 )
+		if ( activator->weaponModel[0] >= 0 )
 		{
 			// rip that gun out of their hands....
-			gi.G2API_RemoveGhoul2Model( activator->ghoul2, activator->weaponModel );
-			activator->weaponModel = -1;
+			gi.G2API_RemoveGhoul2Model( activator->ghoul2, activator->weaponModel[0] );
+			activator->weaponModel[0] = -1;
 		}
 
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 		if ( activator->NPC )
 		{
-			if ( activator->weaponModel >= 0 )
+			if ( activator->weaponModel[0] >= 0 )
 			{
 				// rip that gun out of their hands....
-				gi.G2API_RemoveGhoul2Model( activator->ghoul2, activator->weaponModel );
-				activator->weaponModel = -1;
+				gi.G2API_RemoveGhoul2Model( activator->ghoul2, activator->weaponModel[0] );
+				activator->weaponModel[0] = -1;
 
 // Doesn't work?
 //				activator->maxs[2] += 35; // make it so you can potentially shoot their head

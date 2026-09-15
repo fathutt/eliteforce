@@ -35,6 +35,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //==================================================================
 
+// DF3_RIDING_VEHICLE: see the note beside Outcast's copy. Academy has vehicles,
+// so it asks. ARC-86.
+struct Vehicle_t;
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
+#define DF3_RIDING_VEHICLE( ent )	( G_IsRidingVehicle( ent ) != NULL )
+
+
 #define BODY_QUEUE_SIZE		8
 
 

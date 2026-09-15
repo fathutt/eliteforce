@@ -128,7 +128,7 @@ gentity_t *TossClientItems( gentity_t *self )
 	weapon = self->s.weapon;
 	if ( weapon == WP_SABER )
 	{
-		if ( self->weaponModel < 0 || WP_SaberLose( self, NULL ) )
+		if ( self->weaponModel[0] < 0 || WP_SaberLose( self, NULL ) )
 		{
 			self->s.weapon = WP_NONE;
 		}
@@ -1942,9 +1942,9 @@ static qboolean G_Dismember( gentity_t *ent, vec3_t point,
 	limb->classname = "limb";
 	limb->owner = ent;
 	limb->enemy = ent->enemy;
-	if ( ent->weaponModel >= 0 && !ent->client->ps.saberInFlight )
+	if ( ent->weaponModel[0] >= 0 && !ent->client->ps.saberInFlight )
 	{//the corpse hasn't dropped their weapon
-		if ( limbAnim == BOTH_DISMEMBER_RARM || limbAnim == BOTH_DISMEMBER_TORSO1 )//&& ent->s.weapon == WP_SABER && ent->weaponModel != -1 )
+		if ( limbAnim == BOTH_DISMEMBER_RARM || limbAnim == BOTH_DISMEMBER_TORSO1 )//&& ent->s.weapon == WP_SABER && ent->weaponModel[0] != -1 )
 		{//FIXME: is this first check needed with this lower one?
 			if ( !gi.G2API_GetSurfaceRenderStatus( &limb->ghoul2[0], "r_hand" ) )
 			{//only copy the weapon over if the right hand is actually on this limb...
@@ -1952,13 +1952,13 @@ static qboolean G_Dismember( gentity_t *ent, vec3_t point,
 				if ( ent->s.weapon != WP_NONE )
 				{//only if they actually still have a weapon
 					limb->s.weapon = ent->s.weapon;
-					limb->weaponModel = ent->weaponModel;
+					limb->weaponModel[0] = ent->weaponModel[0];
 				}//else - weaponModel is not -1 but don't have a weapon?  Oops, somehow G2 model wasn't removed?
 				//remove it on owner
-				if ( ent->weaponModel >= 0 )
+				if ( ent->weaponModel[0] >= 0 )
 				{
-					gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel );
-					ent->weaponModel = -1;
+					gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[0] );
+					ent->weaponModel[0] = -1;
 				}
 				if ( ent->client->ps.saberEntityNum != ENTITYNUM_NONE && ent->client->ps.saberEntityNum > 0 )
 				{//remove the owner ent's saber model and entity
@@ -1971,19 +1971,19 @@ static qboolean G_Dismember( gentity_t *ent, vec3_t point,
 			}
 			else
 			{
-				if ( ent->weaponModel >= 0 )
+				if ( ent->weaponModel[0] >= 0 )
 				{
-					gi.G2API_RemoveGhoul2Model( limb->ghoul2, ent->weaponModel );
-					limb->weaponModel = -1;
+					gi.G2API_RemoveGhoul2Model( limb->ghoul2, ent->weaponModel[0] );
+					limb->weaponModel[0] = -1;
 				}
 			}
 		}
 		else
 		{
-			if ( ent->weaponModel >= 0 )
+			if ( ent->weaponModel[0] >= 0 )
 			{
-				gi.G2API_RemoveGhoul2Model( limb->ghoul2, ent->weaponModel );
-				limb->weaponModel = -1;
+				gi.G2API_RemoveGhoul2Model( limb->ghoul2, ent->weaponModel[0] );
+				limb->weaponModel[0] = -1;
 			}
 		}
 	}
@@ -3752,10 +3752,10 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	else if ( self->s.weapon != WP_BRYAR_PISTOL )
 	{// Sigh...borg shouldn't drop their weapon attachments when they die..
 		self->s.weapon = WP_NONE;
-		if ( self->weaponModel >= 0 && self->ghoul2.size())
+		if ( self->weaponModel[0] >= 0 && self->ghoul2.size())
 		{
-			gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel );
-			self->weaponModel = -1;
+			gi.G2API_RemoveGhoul2Model( self->ghoul2, self->weaponModel[0] );
+			self->weaponModel[0] = -1;
 		}
 	}
 

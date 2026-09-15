@@ -37,7 +37,7 @@ extern void NPC_ClearLookTarget( gentity_t *self );
 extern void NPC_Jedi_RateNewEnemy( gentity_t *self, gentity_t *enemy );
 extern int NAV_FindClosestWaypointForPoint( vec3_t point );
 extern int NAV_GetNearestNode( gentity_t *self, int lastNode );
-extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
+extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel, int boltNum, int weaponNum );
 extern qboolean PM_DroidMelee( int npc_class );
 
 extern	CNavigator	navigator;
@@ -491,14 +491,14 @@ void G_SetEnemy( gentity_t *self, gentity_t *enemy )
 				ChangeWeapon( self, WP_BLASTER );
 				self->client->ps.weapon = WP_BLASTER;
 				self->client->ps.weaponstate = WEAPON_READY;
-				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER].weaponMdl );
+				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BLASTER].weaponMdl, self->handRBolt, 0 );
 			}
 			else if ( self->client->ps.stats[STAT_WEAPONS] & ( 1 << WP_BRYAR_PISTOL ) )
 			{
 				ChangeWeapon( self, WP_BRYAR_PISTOL );
 				self->client->ps.weapon = WP_BRYAR_PISTOL;
 				self->client->ps.weaponstate = WEAPON_READY;
-				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BRYAR_PISTOL].weaponMdl );
+				G_CreateG2AttachedWeaponModel( self, weaponData[WP_BRYAR_PISTOL].weaponMdl, self->handRBolt, 0 );
 			}
 		}
 		return;
@@ -821,20 +821,20 @@ void NPC_ChangeWeapon( int newWeapon )
 	{
 		changing = qtrue;
 	}
-	if ( changing && NPC->weaponModel >= 9 )
+	if ( changing && NPC->weaponModel[0] >= 9 )
 	{
-		gi.G2API_RemoveGhoul2Model( NPC->ghoul2, NPC->weaponModel );
+		gi.G2API_RemoveGhoul2Model( NPC->ghoul2, NPC->weaponModel[0] );
 	}
 	ChangeWeapon( NPC, newWeapon );
 	if ( changing && NPC->client->ps.weapon != WP_NONE )
 	{
 		if ( NPC->client->ps.weapon == WP_SABER )
 		{
-			G_CreateG2AttachedWeaponModel( NPC, NPC->client->ps.saber[0].model );
+			G_CreateG2AttachedWeaponModel( NPC, NPC->client->ps.saber[0].model, NPC->handRBolt, 0 );
 		}
 		else
 		{
-			G_CreateG2AttachedWeaponModel( NPC, weaponData[NPC->client->ps.weapon].weaponMdl );
+			G_CreateG2AttachedWeaponModel( NPC, weaponData[NPC->client->ps.weapon].weaponMdl, NPC->handRBolt, 0 );
 		}
 	}
 }
