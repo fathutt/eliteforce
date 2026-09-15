@@ -154,10 +154,17 @@ ALGORITHM = "per-game-v5"
 # animNumber_t is on this list because ps.torsoAnim and ps.legsAnim are
 # archived as int32, which is what makes the coming anims.h union a format
 # change and not just a rename.
+#
+# entityType_t joined on 15 September, found the same way the others were - by
+# walking into it. entityState_t::eType is written as int32, and ET_EVENTS is
+# not a value but a BASE: every free-standing event goes to disk as
+# ET_EVENTS + eventNum. So inserting an enumerator anywhere before it renumbers
+# every event in every existing save at once, and the archiver line does not
+# move by a character. ARC-90 did exactly that insertion.
 ARCHIVED_ENUMS = (
     "thinkFunc_t", "clThinkFunc_t", "reachedFunc_t", "blockedFunc_t",
     "touchFunc_t", "useFunc_t", "painFunc_t", "dieFunc_t",
-    "animNumber_t",
+    "animNumber_t", "entityType_t",
 )
 
 VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")

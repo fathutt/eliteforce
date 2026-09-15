@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 13
-digest 6a77934d2cbc2f7c6809197722ae528b9ccd857e6aaf1b661d1490b918a4e3e9
+version 14
+digest fc5b5d9b5e1aa5840f1ab420ce236e6d6fcc59f66a2f76b69234d2cf5a107d45
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -25,7 +25,7 @@ file code/server/sv_savegame.cpp adb1e100ba45381037fe8f08f0b1231296a2da40bde5a16
 file games/ja/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file games/ja/game/Q3_Interface.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
 file games/ja/game/b_public.h 718b623fee2fd46ac3f7783ed3717a5a45755445f8effa5c787d31d350a53167
-file games/ja/game/bg_public.h 10c68dce5b0ff99369195fee11f8e0521516146480dd454cec68e5cb39b2f7a9
+file games/ja/game/bg_public.h 7ef4c96f828d8071b72bcb549a5e7c65136f4992d336d5d9e0faddaf918a5db5
 file games/ja/game/g_functions.h 3494aacd7de3e68b7c8fe5b1da0460997a963c026e46422969797e4fa3f1b8d1
 file games/ja/game/g_local.h 21c60995f8d40cefd9baf28f0537781630799132ba8ac06a6430fc60f99b5a33
 file games/ja/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
@@ -37,7 +37,7 @@ file games/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73
 file games/jo/game/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
 file games/jo/game/anims.h 24f20b0e32ef8c92e594a830c16f6238cae783041ff5c979e6687d8ee1ee40eb
 file games/jo/game/b_public.h 589ffefe9cd335f8310e73714dc5dbae59aaabb36b0f7e00c0ac914996a860c0
-file games/jo/game/bg_public.h 869d8451a3b5470cbeb95e584d9776ca34481a28c8eec54d3dae86ae48795236
+file games/jo/game/bg_public.h 5ecb1bfbdfb1f1514ec571ef88f5f8afe95635dd583adb08d3b0e527b4aafb79
 file games/jo/game/g_functions.h 3494aacd7de3e68b7c8fe5b1da0460997a963c026e46422969797e4fa3f1b8d1
 file games/jo/game/g_local.h 2ff13c05a5d8ce6845ab867f062ab534bb2da8715b7097a387318446e559ee07
 file games/jo/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b

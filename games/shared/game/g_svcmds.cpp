@@ -20,11 +20,44 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
-#include "g_local.h"
-#include "g_icarus.h"
+//g_svcmds.cpp
+
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-89. The mechanism is shared and the TABLES are per game, which is the
+// form the owner chose for cg_consolecmds at ARC-85 and the same reasoning: what
+// a command IS is identical, WHICH commands exist is data.
+//
+// 576 disagreeing lines between the two copies when this started. 272 of them
+// went in ARC-87 and ARC-88 and ARC-90, and every one of those was a fact that
+// had to be settled first: the team name table had to exist for both before
+// Svcmd_PlayerTeam_f could be one function, the sabre style question had to be
+// answered before the cycle could be, ET_TERRAIN had to exist in Outcast before
+// Svcmd_EntityList_f would compile there. THE FILE WAS NEVER THE WORK.
+//
+// Three small things kept Outcast's form rather than Academy's, and the third is
+// the only one that matters: Svcmd_PlayerTeam_f declares its team_t where it is
+// assigned instead of at the top, and carries the comment explaining why the
+// "no such name" test is -1 and not TEAM_FREE. That comment is the trap ARC-87
+// walked into; a merge that dropped it would be leaving the next reader to walk
+// into it again.
+
+// CI-27: the include spelling is the sharing mechanism. A bare name here finds
+// nothing, or worse, one game's copy.
+//
+// AND TWO OF OUTCAST'S FOUR INCLUDES ARE GONE RATHER THAN QUALIFIED, because
+// Academy has neither file. g_headers.h is a guard that includes g_local.h and
+// nothing else, so including g_local.h directly is the same thing said once.
+// g_icarus.h declares Outcast's ICARUS free functions, and this file stopped
+// needing them at ARC-90, when Svcmd_RunScript_f took Academy's form and started
+// going through the game interface - which both games declare in Q3_Interface.h.
+#include "game/g_local.h"
+#include "game/Q3_Interface.h"
+#include "game/g_functions.h"
 #include "game/wp_saber.h"
+#include "cgame/cg_local.h"
 
 extern void Q3_SetViewEntity(int entID, const char *name);
 extern qboolean G_ClearViewEntity( gentity_t *ent );
@@ -33,6 +66,8 @@ extern qboolean G_ClearViewEntity( gentity_t *ent );
 extern qboolean WP_UseFirstValidSaberStyle( gentity_t *ent, int *saberAnimLevel );
 extern qboolean WP_SaberCanTurnOffSomeBlades( saberInfo_t *saber );
 extern qboolean WP_SaberBladeUseSecondBladeStyle( saberInfo_t *saber, int bladeNum );
+// ...and the colour name parser Svcmd_SaberColor_f took from Academy at ARC-90.
+extern saber_colors_t TranslateSaberColor( const char *name );
 
 
 /*
@@ -90,6 +125,9 @@ void	Svcmd_EntityList_f (void) {
 		case ET_CLOUD:
 			gi.Printf( "ET_CLOUD            " );
 			break;
+		case ET_TERRAIN:
+			gi.Printf( "ET_TERRAIN          " );
+			break;
 		default:
 			gi.Printf( "%-3i                ", check->s.eType );
 			break;
@@ -100,43 +138,6 @@ void	Svcmd_EntityList_f (void) {
 		}
 		gi.Printf("\n");
 	}
-}
-
-gclient_t	*ClientForString( const char *s ) {
-	gclient_t	*cl;
-	int			i;
-	int			idnum;
-
-	// numeric values are just slot numbers
-	if ( s[0] >= '0' && s[0] <= '9' ) {
-		idnum = atoi( s );
-		if ( idnum < 0 || idnum >= level.maxclients ) {
-			Com_Printf( "Bad client slot: %i\n", idnum );
-			return NULL;
-		}
-
-		cl = &level.clients[idnum];
-		if ( cl->pers.connected == CON_DISCONNECTED ) {
-			gi.Printf( "Client %i is not connected\n", idnum );
-			return NULL;
-		}
-		return cl;
-	}
-
-	// check for a name match
-	for ( i=0 ; i < level.maxclients ; i++ ) {
-		cl = &level.clients[i];
-		if ( cl->pers.connected == CON_DISCONNECTED ) {
-			continue;
-		}
-		if ( !Q_stricmp( cl->pers.netname, s ) ) {
-			return cl;
-		}
-	}
-
-	gi.Printf( "User %s is not on the server\n", s );
-
-	return NULL;
 }
 
 //---------------------------
@@ -193,46 +194,47 @@ gentity_t *G_GetSelfForPlayerCmd( void )
 }
 
 static void Svcmd_SaberColor_f()
-{
-	const char *color = gi.argv(1);
-	if ( !VALIDSTRING( color ))
+{//FIXME: just list the colors, each additional listing sets that blade
+	int saberNum = atoi(gi.argv(1));
+	const char *color[MAX_BLADES];
+	int bladeNum;
+
+	for ( bladeNum = 0; bladeNum < MAX_BLADES; bladeNum++ )
 	{
-		gi.Printf( "Usage:  saberColor <color>\n" );
+		color[bladeNum] = gi.argv(2+bladeNum);
+	}
+
+	if ( saberNum < 1 || saberNum > 2 || gi.argc() < 3 )
+	{
+		gi.Printf( "Usage:  saberColor <saberNum> <blade1 color> <blade2 color> ... <blade8 color>\n" );
+		gi.Printf( "valid saberNums:  1 or 2\n" );
 		gi.Printf( "valid colors:  red, orange, yellow, green, blue, and purple\n" );
 
 		return;
 	}
+	saberNum--;
 
 	gentity_t *self = G_GetSelfForPlayerCmd();
 
-	if ( !Q_stricmp( color, "red" ))
+	for ( bladeNum = 0; bladeNum < MAX_BLADES; bladeNum++ )
 	{
-		self->client->ps.saber[0].blade[0].color = SABER_RED;
+		if ( !color[bladeNum] || !color[bladeNum][0] )
+		{
+			break;
+		}
+		else
+		{
+			self->client->ps.saber[saberNum].blade[bladeNum].color = TranslateSaberColor( color[bladeNum] );
+		}
 	}
-	else if ( !Q_stricmp( color, "green" ))
+
+	if ( saberNum == 0 )
 	{
-		self->client->ps.saber[0].blade[0].color = SABER_GREEN;
+		gi.cvar_set( "g_saber_color", color[0] );
 	}
-	else if ( !Q_stricmp( color, "yellow" ))
+	else if ( saberNum == 1 )
 	{
-		self->client->ps.saber[0].blade[0].color = SABER_YELLOW;
-	}
-	else if ( !Q_stricmp( color, "orange" ))
-	{
-		self->client->ps.saber[0].blade[0].color = SABER_ORANGE;
-	}
-	else if ( !Q_stricmp( color, "purple" ))
-	{
-		self->client->ps.saber[0].blade[0].color = SABER_PURPLE;
-	}
-	else if ( !Q_stricmp( color, "blue" ))
-	{
-		self->client->ps.saber[0].blade[0].color = SABER_BLUE;
-	}
-	else
-	{
-		gi.Printf( "Usage:  saberColor <color>\n" );
-		gi.Printf( "valid colors:  red, orange, yellow, green, blue, and purple\n" );
+		gi.cvar_set( "g_saber2_color", color[0] );
 	}
 }
 
@@ -570,7 +572,7 @@ static void Svcmd_RunScript_f(void)
 			gentity_t *found = NULL;
 			if ( (found = G_Find(NULL, FOFS(targetname), cmd2 ) ) != NULL )
 			{
-				ICARUS_RunScript( found, cmd3 );
+				Df3Game()->RunScript( found, cmd3 );
 			}
 			else
 			{
@@ -580,7 +582,7 @@ static void Svcmd_RunScript_f(void)
 		}
 		else
 		{
-			ICARUS_RunScript( &g_entities[0], cmd2 );
+			Df3Game()->RunScript( &g_entities[0], cmd2 );
 		}
 	}
 	else
@@ -705,64 +707,15 @@ static void Svcmd_Difficulty_f(void)
 	}
 }
 
-#define CMD_NONE				(0x00000000u)
-#define CMD_CHEAT				(0x00000001u)
-#define CMD_ALIVE				(0x00000002u)
-
-typedef struct svcmd_s {
-	const char	*name;
-	void		(*func)(void);
-	uint32_t	flags;
-} svcmd_t;
+#include "game/g_svcmds.h"
 
 static int svcmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((svcmd_t*)b)->name );
 }
 
-// FIXME some of these should be made CMD_ALIVE too!
-static svcmd_t svcmds[] = {
-	{ "entitylist",					Svcmd_EntityList_f,							CMD_NONE },
-	{ "game_memory",				Svcmd_GameMem_f,							CMD_NONE },
-
-	{ "nav",						Svcmd_Nav_f,								CMD_CHEAT },
-	{ "npc",						Svcmd_NPC_f,								CMD_CHEAT },
-	{ "use",						Svcmd_Use_f,								CMD_CHEAT },
-	{ "ICARUS",						Svcmd_ICARUS_f,								CMD_CHEAT },
-
-	{ "saberColor",					Svcmd_SaberColor_f,							CMD_CHEAT },
-
-	{ "setForceJump",				Svcmd_ForceSetLevel_f<FP_LEVITATION>,		CMD_CHEAT },
-	{ "setSaberThrow",				Svcmd_ForceSetLevel_f<FP_SABERTHROW>,		CMD_CHEAT },
-	{ "setForceHeal",				Svcmd_ForceSetLevel_f<FP_HEAL>,				CMD_CHEAT },
-	{ "setForcePush",				Svcmd_ForceSetLevel_f<FP_PUSH>,				CMD_CHEAT },
-	{ "setForcePull",				Svcmd_ForceSetLevel_f<FP_PULL>,				CMD_CHEAT },
-	{ "setForceSpeed",				Svcmd_ForceSetLevel_f<FP_SPEED>,			CMD_CHEAT },
-	{ "setForceGrip",				Svcmd_ForceSetLevel_f<FP_GRIP>,				CMD_CHEAT },
-	{ "setForceLightning",			Svcmd_ForceSetLevel_f<FP_LIGHTNING>,		CMD_CHEAT },
-	{ "setMindTrick",				Svcmd_ForceSetLevel_f<FP_TELEPATHY>,		CMD_CHEAT },
-	{ "setSaberDefense",			Svcmd_ForceSetLevel_f<FP_SABER_DEFENSE>,	CMD_CHEAT },
-	{ "setSaberOffense",			Svcmd_ForceSetLevel_f<FP_SABER_OFFENSE>,	CMD_CHEAT },
-	{ "setForceAll",				Svcmd_SetForceAll_f,						CMD_CHEAT },
-	{ "setSaberAll",				Svcmd_SetSaberAll_f,						CMD_CHEAT },
-
-	{ "saberAttackCycle",			Svcmd_SaberAttackCycle_f,					CMD_NONE },
-
-	{ "runscript",					Svcmd_RunScript_f,							CMD_CHEAT },
-
-	{ "playerTeam",					Svcmd_PlayerTeam_f,							CMD_CHEAT },
-
-	{ "control",					Svcmd_Control_f,							CMD_CHEAT },
-
-	{ "exitview",					Svcmd_ExitView_f,							CMD_NONE },
-
-	{ "secrets",					Svcmd_Secrets_f,							CMD_NONE },
-	{ "difficulty",					Svcmd_Difficulty_f,							CMD_NONE },
-
-	//{ "say",						Svcmd_Say_f,						qtrue },
-	//{ "toggleallowvote",			Svcmd_ToggleAllowVote_f,			qfalse },
-	//{ "toggleuserinfovalidation",	Svcmd_ToggleUserinfoValidation_f,	qfalse },
-};
-static const size_t numsvcmds = ARRAY_LEN( svcmds );
+// The table is DATA and lives per game - see game/g_svcmds_table.h.
+#include "game/g_svcmds_table.h"
+static const size_t numsvcmds = ARRAY_LEN( DF3_SVCMDS );
 
 /*
 =================
@@ -771,7 +724,7 @@ ConsoleCommand
 */
 qboolean	ConsoleCommand( void ) {
 	const char *cmd = gi.argv(0);
-	const svcmd_t *command = (const svcmd_t *)Q_LinearSearch( cmd, svcmds, numsvcmds, sizeof( svcmds[0] ), svcmdcmp );
+	const svcmd_t *command = (const svcmd_t *)Q_LinearSearch( cmd, DF3_SVCMDS, numsvcmds, sizeof( DF3_SVCMDS[0] ), svcmdcmp );
 
 	if ( !command )
 		return qfalse;

@@ -726,6 +726,14 @@ typedef enum {
 	ET_INVISIBLE,
 	ET_THINKER,
 	ET_CLOUD, // dumb
+	// ARC-90: Academy has this and Outcast did not, and the gap was not the
+	// terrain - it was ET_EVENTS. Every free-standing event is written as
+	// ET_EVENTS + eventNum, so a list one entry shorter put every event in this
+	// game one number below Academy's, and no function naming an event could be
+	// shared without asking which game it was compiled into. Outcast has no
+	// terrain and never will; it has the enumerator so that the number after it
+	// agrees. The cost is one unused name and it buys the whole tail.
+	ET_TERRAIN,
 
 	ET_EVENTS				// any of the EV_* events can be added freestanding
 							// by setting eType to ET_EVENTS + eventNum

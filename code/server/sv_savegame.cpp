@@ -796,7 +796,13 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // field, and a per-game branch around an index is exactly the kind of lock
 // ARC-08 was spent removing, so Outcast's scalar became an array of two. The
 // save grew four bytes per entity and Outcast never writes slot 1.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 13;
+// Version 14, 15 September: Outcast's entityType_t gained ET_TERRAIN, which it
+// will never use, so that ET_EVENTS - the BASE every free-standing event is
+// written from, as ET_EVENTS + eventNum - is the same number in both games. It
+// was 13 in Outcast and 14 in Academy. Every event in every Outcast save is one
+// number out under the new build, which is precisely what this version exists
+// to refuse. ARC-90.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 14;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

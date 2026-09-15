@@ -168,7 +168,13 @@ def read_vocabulary(root: Path) -> dict:
             for name in CLIENT_CMD.findall(text):
                 forwarded.add(name.lower())
 
-        if rel.endswith("game/g_svcmds.cpp"):
+        # ARC-89 moved the tables out of g_svcmds.cpp and into a per-game
+        # header, and this gate found out the way gates do: it reported
+        # "entitylist" as a command nothing registers. The path is now a
+        # PROPERTY rather than a name - any file holding a table of this shape -
+        # so the next move does not cost another red lane. CI-25's lesson,
+        # applied to a second gate.
+        if SVCMD_TABLE.search(text):
             for name in SVCMD_TABLE.findall(text):
                 forwarded.add(name.lower())
 
