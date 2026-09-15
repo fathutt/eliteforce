@@ -121,7 +121,7 @@ int G_EffectIndex( const char *name )
 //-----------------------------
 
 //-----------------------------
-void G_PlayEffect( int fxID, vec3_t origin, vec3_t fwd )
+void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t fwd )
 {
 	gentity_t	*tent;
 	vec3_t	temp;
@@ -141,7 +141,7 @@ void G_PlayEffect( int fxID, vec3_t origin, vec3_t fwd )
 
 // Play an effect at the origin of the specified entity
 //----------------------------
-void G_PlayEffect( int fxID, int entNum, vec3_t fwd )
+void G_PlayEffect( int fxID, int entNum, const vec3_t fwd )
 {
 	gentity_t	*tent;
 	vec3_t		temp;
@@ -171,7 +171,7 @@ void G_PlayEffect( const char *name, int clientNum )
 }
 
 //-----------------------------
-void G_PlayEffect( int fxID, vec3_t origin, vec3_t axis[3] )
+void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t axis[3] )
 {
 	gentity_t	*tent;
 
@@ -222,7 +222,7 @@ void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const in
 }
 
 //-----------------------------
-void G_PlayEffect( const char *name, vec3_t origin )
+void G_PlayEffect( const char *name, const vec3_t origin )
 {
 	vec3_t	up = {0, 0, 1};
 
@@ -230,13 +230,13 @@ void G_PlayEffect( const char *name, vec3_t origin )
 }
 
 //-----------------------------
-void G_PlayEffect( const char *name, vec3_t origin, vec3_t fwd )
+void G_PlayEffect( const char *name, const vec3_t origin, const vec3_t fwd )
 {
 	G_PlayEffect( G_EffectIndex( name ), origin, fwd );
 }
 
 //-----------------------------
-void G_PlayEffect( const char *name, vec3_t origin, vec3_t axis[3] )
+void G_PlayEffect( const char *name, const vec3_t origin, const vec3_t axis[3] )
 {
 	G_PlayEffect( G_EffectIndex( name ), origin, axis );
 }
