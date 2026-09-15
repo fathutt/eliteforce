@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 9
-digest 45252404af24a8e620da41c6f20e0b08afa474c7ba0de38df7514dfec19f986f
+version 10
+digest 9127eddaf4fb78f29fc92500551f0013f10da8abe86542f07178420a59811c11
 algorithm per-game-v4
 #
 # Per file, so that a failure can say WHAT moved.
@@ -24,7 +24,6 @@ file code/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c716209481
 file code/server/sv_savegame.cpp adb1e100ba45381037fe8f08f0b1231296a2da40bde5a16b32c3ce005197f254
 file games/ja/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file games/ja/game/Q3_Interface.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
-file games/ja/game/anims.h 83e0fd6b93006fc133b89a81af446d3916bfc23401a57103657d2ea8c5b2f68b
 file games/ja/game/b_public.h 5e8a1f1fe3db7462512c3320a4d00ed7c17329d2eb2658c50b0af572a46ac2e3
 file games/ja/game/bg_public.h 9b722102c4c08525c1155a732089e99ac7ec7a473c377152663bdc97858c1bea
 file games/ja/game/g_functions.h 3494aacd7de3e68b7c8fe5b1da0460997a963c026e46422969797e4fa3f1b8d1
@@ -37,7 +36,7 @@ file games/ja/game/g_vehicles.h 1e12f5d79f5a7a584e95f7b9413df2037f52a7907dfbbbad
 file games/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
 file games/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file games/jo/game/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
-file games/jo/game/anims.h 6f38b78c04c100b641261ab5afa0156f374116c29815659e2064ade926156927
+file games/jo/game/anims.h 5a8934c7d8a6d88f3da394f891ca375e71aa18727fffd7f18c1620f0b55ad423
 file games/jo/game/b_public.h 495542e4a821ed7a59d024841cc481f35934fdca7d6e6abcad6492a2ec405819
 file games/jo/game/bg_public.h 94b8a74166f96793e1b40d4a263bb6104aaff23d62259eefba9aa92e051e1396
 file games/jo/game/g_functions.h 3494aacd7de3e68b7c8fe5b1da0460997a963c026e46422969797e4fa3f1b8d1
@@ -51,4 +50,5 @@ file games/shared/cgame/FxScheduler.cpp 1a82bc47d1afa2d66ce9283f7fd1ced318cff7c2
 file games/shared/cgame/FxScheduler.h 2f48571a796519657d078f3611ec4a836bb20fdd26fc7b461181610cf5f8b8d6
 file games/shared/game/G_Timer.cpp b15092a9e59831d3c0285b0384f03b86b882c0205c3d86412956339ad6e08318
 file games/shared/game/ai.h 118a6f734b78c2f5ffd29c5a881260d2c30dfd53e7c7da5aa94d66e28acb023e
+file games/shared/game/anim_numbers.h 83e0fd6b93006fc133b89a81af446d3916bfc23401a57103657d2ea8c5b2f68b
 file games/shared/game/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eabfa025e5c8d3a042d242b470f74

@@ -48,10 +48,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // HAS the animation, and neither game has the other's.
 
 #include "qcommon/q_shared.h"
-// anims.h declares structures that name types from bg_public.h, so that has to
-// come first. This is the gamecode's own include order, not a new requirement.
-#include "game/bg_public.h"
-#include "game/anims.h"
+// The NUMBERS only. This file needs animNumber_t and MAX_ANIMATIONS and nothing
+// else from either game, and that is the whole reason anim_numbers.h exists:
+// the engine compiles this file and has games/shared on its include path but
+// neither game tree, so "game/anims.h" here had no answer it could give.
+// That is what made the first attempt at this merge a red build.
+#include "game/anim_numbers.h"
 #include "api/anim_names.h"
 
 stringID_table_t animTableOutcast [MAX_ANIMATIONS+1] =
