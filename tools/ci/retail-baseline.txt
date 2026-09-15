@@ -64,8 +64,8 @@
 1702 shared/win32/icons/license.txt
 1013 tools/ci/badbsp-refusals.txt
 25 tools/verify/fixtures/base/default.cfg
-4192 tools/verify/fixtures/base/ext_data/NPCs.cfg
-4200 tools/verify/fixtures/base/ext_data/npcs/df3.npc
+5381 tools/verify/fixtures/base/ext_data/NPCs.cfg
+5395 tools/verify/fixtures/base/ext_data/npcs/df3.npc
 9180 tools/verify/fixtures/base/fonts/franklin-regular.df3font
 284190 tools/verify/fixtures/base/fonts/franklin-regular.png
 151 tools/verify/fixtures/base/maps/df3_smoke.bsp
