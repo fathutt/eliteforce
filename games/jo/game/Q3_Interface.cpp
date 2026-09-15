@@ -9729,9 +9729,42 @@ paths.
 */
 extern int ICARUS_RunScript( gentity_t *ent, const char *name );
 
+/*
+ARC-93 amends the forwarding above, and this is a repair rather than a tidy-up.
+
+Academy's CDf3GameInterface::RunScript goes through RegisterScript, which
+prepends Q3_SCRIPT_DIR when the name given does not already start with it, so
+every Academy caller passes a BARE script name. Outcast's ICARUS_RegisterScript
+prepends nothing at all - it appends IBI_EXT to whatever it is handed - so every
+Outcast caller of the free function passes "scripts/%s" built by hand.
+
+Between those two conventions sits shared code that has to pick one, and it had
+already picked Academy's without anybody noticing: g_svcmds.cpp calls this with
+cmd2/cmd3 straight off the console and g_roff.cpp with a notetrack argument,
+three bare names in two shared files. In Outcast those were looking for
+"foo.IBI" in the root of the search path, which is nowhere.
+
+So the prefix goes HERE, in the interface, which is the boundary ARC-84 created
+for exactly this purpose. The test matches Academy's, including its tolerance
+for a name that already carries the directory - NPC_utils.cpp and g_active.cpp
+still call the free function with the prefix built by hand, and this must not
+double it if they are ever moved onto the interface.
+*/
 void	CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScriptName )
 {
-	ICARUS_RunScript( const_cast<gentity_t *>( pEntity ), strScriptName );
+	if ( !strScriptName || !strScriptName[0] )
+	{
+		return;
+	}
+
+	if ( !Q_stricmpn( strScriptName, Q3_SCRIPT_DIR, strlen( Q3_SCRIPT_DIR ) ) )
+	{
+		ICARUS_RunScript( const_cast<gentity_t *>( pEntity ), strScriptName );
+	}
+	else
+	{
+		ICARUS_RunScript( const_cast<gentity_t *>( pEntity ), va( "%s/%s", Q3_SCRIPT_DIR, strScriptName ) );
+	}
 }
 
 void	CDf3GameInterface::PrecacheRoff( const char *name )

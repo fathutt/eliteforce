@@ -89,7 +89,7 @@ set(JOGameGameFiles
 	"${JODir}/game/g_spawn.cpp"
 	"${JODir}/game/g_svcmds_jo.cpp"
 	"${JODir}/game/g_svcmds_table.h"
-	"${JODir}/game/g_target.cpp"
+	"${JODir}/game/g_target_jo.cpp"
 	"${JODir}/game/g_trigger.cpp"
 	"${JODir}/game/g_turret.cpp"
 	"${JODir}/game/g_utils.cpp"

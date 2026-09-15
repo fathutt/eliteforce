@@ -92,7 +92,7 @@ set(JAGameGameFiles
 	"${JADir}/game/g_spawn.cpp"
 	"${JADir}/game/g_svcmds_ja.cpp"
 	"${JADir}/game/g_svcmds_table.h"
-	"${JADir}/game/g_target.cpp"
+	"${JADir}/game/g_target_ja.cpp"
 	"${JADir}/game/g_trigger.cpp"
 	"${JADir}/game/g_turret.cpp"
 	"${JADir}/game/g_utils.cpp"

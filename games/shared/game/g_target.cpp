@@ -20,12 +20,60 @@ You should have received a copy of the GNU General Public License
 along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
-#include "g_headers.h"
 
-#include "g_local.h"
-#include "g_functions.h"
-#include "g_icarus.h"
-#include "Q3_Interface.h"
+//g_target.cpp
+
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-93. 173 disagreeing lines of 1102 against 1255, and almost all of them
+// were one entity: target_level_change. Everything else in the file is the same
+// entity set doing the same thing.
+//
+// WHAT WAS DECIDED:
+//
+// ONE. target_level_change ends a level DIFFERENTLY in the two games, and the
+// difference is keyed on map data, so it cannot be a merge. Spawnflag 2 is
+// HIDEINFO in Outcast and NO_STORYSOUND in Academy - the SAME BIT, two meanings,
+// and both games' retail maps set it. Outcast then shows its own end-of-level
+// screen, drawn in cgame from missionStats (cg_info.cpp); Academy hands the
+// numbers to a menu through ui_stats_* cvars and plays a story sound. So the
+// mechanism is shared and the tail is per game: G_LevelChangeSpawn reads the
+// keys, G_LevelChangeInfo arranges the screen, and each game answers for itself
+// in g_target_jo.cpp / g_target_ja.cpp. Same form as g_svcmds at ARC-89.
+//
+// TWO. set_mission_stats_cvars is SHARED even though only Academy calls it. It
+// is game-agnostic arithmetic over missionStats_t, and that class is byte-for-
+// byte identical in both games - checked, all fourteen fields and both save
+// hooks. Outcast gets the function and does not call it yet; when its screen is
+// re-authored it will not have to be written again.
+//
+// THREE. The scriptrunner's call becomes Df3Game()->RunScript with a BARE
+// script name, which is Academy's form, and that required a fix in Outcast that
+// was overdue anyway. Academy's RegisterScript prepends Q3_SCRIPT_DIR when the
+// name does not already carry it; Outcast's CDf3GameInterface::RunScript,
+// added at ARC-84, forwarded straight to ICARUS_RunScript, which prepends
+// nothing. Three call sites in games/shared already passed bare names -
+// g_svcmds.cpp twice and g_roff.cpp once - so "runscript" from the console and
+// a ROFF's script notetrack have been looking for "foo.IBI" instead of
+// "scripts/foo.IBI" in Outcast since those files were merged. The prefixing now
+// lives in Outcast's interface, where ARC-84 put the difference.
+//
+// FOUR. target_secret takes Academy's self-healing counter over Outcast's
+// assert. Outcast asserted that totalSecrets was non-zero and did nothing else;
+// in a release build the assert is gone and the screen reads "1 of 0". Academy
+// raises totalSecrets to match instead, which is a better number and cannot
+// crash a debug build on a map whose author forgot the count.
+//
+// FIVE. The commented-out spawnflag test in target_autosave_use is Outcast's
+// and it STAYS commented out, per the standing rule about dead code: it is an
+// unfinished "only autosave if flagged" and may be wanted.
+
+#include "cgame/cg_local.h"
+#include "game/Q3_Interface.h"
+#include "game/g_local.h"
+#include "game/g_functions.h"
+#include "game/g_target.h"
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 
 //==========================================================
@@ -777,7 +825,8 @@ void scriptrunner_run (gentity_t *self)
 			}
 
 			Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner running %s on activator %s\n", self->behaviorSet[BSET_USE], self->activator->targetname );
-			ICARUS_RunScript( self->activator, va( "%s/%s", Q3_SCRIPT_DIR, self->behaviorSet[BSET_USE] ) );
+
+			Df3Game()->RunScript( self->activator, self->behaviorSet[BSET_USE] );
 		}
 		else
 		{
@@ -829,6 +878,10 @@ delay - how long to wait after use to run script
 */
 void SP_target_scriptrunner( gentity_t *self )
 {
+	if (!self->behaviorSet[BSET_USE])
+	{
+		gi.Printf(S_COLOR_RED "SP_target_scriptrunner %s has no USESCRIPT\n", self->targetname );
+	}
 	if ( self->spawnflags & 128 )
 	{
 		self->svFlags |= SVF_INACTIVE;
@@ -916,42 +969,137 @@ void SP_target_friction_change( gentity_t *self )
 	self->e_UseFunc = useF_target_friction_change_use;
 }
 
+void set_mission_stats_cvars( void )
+{
+	char text[1024]={0};
+
+	//we'll assume that the activator is the player
+	gclient_t* const client = &level.clients[0];
+
+	if (!client)
+	{
+		return;
+	}
+
+	gi.cvar_set("ui_stats_enemieskilled", va("%d",client->sess.missionStats.enemiesKilled));	//pass this on to the menu
+
+	if (cg_entities[0].gent->client->sess.missionStats.totalSecrets)
+	{
+		cgi_SP_GetStringTextString( DF3_SP_PREFIX "SECRETAREAS_OF", text, sizeof(text) );
+		gi.cvar_set("ui_stats_secretsfound", va("%d %s %d",
+			cg_entities[0].gent->client->sess.missionStats.secretsFound,
+			text,
+			cg_entities[0].gent->client->sess.missionStats.totalSecrets));
+	}
+	else	// Setting ui_stats_secretsfound to 0 will hide the text on screen
+	{
+		gi.cvar_set("ui_stats_secretsfound", "0");
+	}
+
+	// Find the favorite weapon
+	int wpn=0,i;
+	int max_wpn = cg_entities[0].gent->client->sess.missionStats.weaponUsed[0];
+	for (i = 1; i<WP_NUM_WEAPONS; i++)
+	{
+		if (cg_entities[0].gent->client->sess.missionStats.weaponUsed[i] > max_wpn)
+		{
+			max_wpn = cg_entities[0].gent->client->sess.missionStats.weaponUsed[i];
+			wpn = i;
+		}
+	}
+
+	if ( wpn )
+	{
+		gitem_t	*wItem= FindItemForWeapon( (weapon_t)wpn);
+		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",wItem->classname ), text, sizeof( text ));
+		gi.cvar_set("ui_stats_fave", va("%s",text));	//pass this on to the menu
+	}
+
+	gi.cvar_set("ui_stats_shots", va("%d",client->sess.missionStats.shotsFired));				//pass this on to the menu
+
+	gi.cvar_set("ui_stats_hits", va("%d",client->sess.missionStats.hits));						//pass this on to the menu
+
+	const float percent = cg_entities[0].gent->client->sess.missionStats.shotsFired? 100.0f * (float)cg_entities[0].gent->client->sess.missionStats.hits / cg_entities[0].gent->client->sess.missionStats.shotsFired : 0;
+	gi.cvar_set("ui_stats_accuracy", va("%.2f%%",percent));						//pass this on to the menu
+
+	gi.cvar_set("ui_stats_thrown", va("%d",client->sess.missionStats.saberThrownCnt));						//pass this on to the menu
+
+	gi.cvar_set("ui_stats_blocks", va("%d",client->sess.missionStats.saberBlocksCnt));
+	gi.cvar_set("ui_stats_legattacks", va("%d",client->sess.missionStats.legAttacksCnt));
+	gi.cvar_set("ui_stats_armattacks", va("%d",client->sess.missionStats.armAttacksCnt));
+	gi.cvar_set("ui_stats_bodyattacks", va("%d",client->sess.missionStats.torsoAttacksCnt));
+
+	gi.cvar_set("ui_stats_absorb", va("%d",client->sess.missionStats.forceUsed[FP_ABSORB]));
+	gi.cvar_set("ui_stats_heal", va("%d",client->sess.missionStats.forceUsed[FP_HEAL]));
+	gi.cvar_set("ui_stats_mindtrick", va("%d",client->sess.missionStats.forceUsed[FP_TELEPATHY]));
+	gi.cvar_set("ui_stats_protect", va("%d",client->sess.missionStats.forceUsed[FP_PROTECT]));
+
+	gi.cvar_set("ui_stats_jump", va("%d",client->sess.missionStats.forceUsed[FP_LEVITATION]));
+	gi.cvar_set("ui_stats_pull", va("%d",client->sess.missionStats.forceUsed[FP_PULL]));
+	gi.cvar_set("ui_stats_push", va("%d",client->sess.missionStats.forceUsed[FP_PUSH]));
+	gi.cvar_set("ui_stats_sense", va("%d",client->sess.missionStats.forceUsed[FP_SEE]));
+	gi.cvar_set("ui_stats_speed", va("%d",client->sess.missionStats.forceUsed[FP_SPEED]));
+	gi.cvar_set("ui_stats_defense", va("%d",client->sess.missionStats.forceUsed[FP_SABER_DEFENSE]));
+	gi.cvar_set("ui_stats_offense", va("%d",client->sess.missionStats.forceUsed[FP_SABER_OFFENSE]));
+	gi.cvar_set("ui_stats_throw", va("%d",client->sess.missionStats.forceUsed[FP_SABERTHROW]));
+
+	gi.cvar_set("ui_stats_drain", va("%d",client->sess.missionStats.forceUsed[FP_DRAIN]));
+	gi.cvar_set("ui_stats_grip", va("%d",client->sess.missionStats.forceUsed[FP_GRIP]));
+	gi.cvar_set("ui_stats_lightning", va("%d",client->sess.missionStats.forceUsed[FP_LIGHTNING]));
+	gi.cvar_set("ui_stats_rage", va("%d",client->sess.missionStats.forceUsed[FP_RAGE]));
+
+}
 
 extern void G_ChangeMap (const char *mapname, const char *spawntarget, qboolean hub);	//g_utils
 void target_level_change_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
 	G_ActivateBehavior(self,BSET_USE);
+
 	if( self->message && !Q_stricmp( "disconnect", self->message ) )
 	{
 		gi.SendConsoleCommand( "disconnect\n");
 	}
 	else
 	{
-		G_ChangeMap( self->message, self->target, (qboolean)(self->spawnflags & 1) );
+		G_ChangeMap( self->message, self->target, (qboolean)((self->spawnflags&1) != 0) );
 	}
-	if (self->spawnflags&2)	//HIDEINFO
-	{
-		gi.cvar_set("cg_missionstatusscreen", "0");
-	}
-	else
-	{
-		gi.cvar_set("cg_missionstatusscreen", "1");	//turn it on!
-	}
+
+	// The tail is per game and it is not a style difference. Spawnflag 2 is
+	// HIDEINFO in Outcast and NO_STORYSOUND in Academy, and the screens the two
+	// games put up afterwards are different screens fed from different places.
+	G_LevelChangeInfo( self );
 }
 
-/*QUAKED target_level_change (1 0 0) (-4 -4 -4) (4 4 4) HUB HIDEINFO
+/*QUAKED target_level_change (1 0 0) (-4 -4 -4) (4 4 4) HUB FLAG2
 HUB - Will save the current map's status and load the next map with any saved status it may have
 
 "mapname" - Name of map to change to
 "target" - Name of spawnpoint to start at in the new map
+
+FLAG2 and every spawn key below it are per game. Outcast:
+
+  HIDEINFO - do not show the end-of-level statistics screen
+
+Academy:
+
+  NO_STORYSOUND - will not play storyinfo wav file, even if you '++' or set tier_storyinfo
+
+  "mapname" may also be "+menuname" to launch a menu instead
+  "tier_storyinfo" - integer to set cvar or "++" to just increment
+  "storyhead"  - which head to show on menu [luke, kyle, or prot]
+  "saber_menu" - integer to set cvar for menu
+  "weapon_menu" - integer to set cvar for ingame weapon menu
 */
 void SP_target_level_change( gentity_t *self )
 {
 	if ( !self->message )
 	{
-		G_Error( "target_level_change with no mapname!");
+		G_Error( "target_level_change with no mapname!\n");
 		return;
 	}
+
+	G_LevelChangeSpawn( self );
+
 	G_SetOrigin( self, self->s.origin );
 	self->e_UseFunc = useF_target_level_change_use;
 }
@@ -1051,7 +1199,7 @@ extern	cvar_t	*com_buildScript;
 void target_autosave_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 {
 	G_ActivateBehavior(self,BSET_USE);
-	//gi.SendServerCommand( 0, "cp @" DF3_SP_PREFIX "CHECKPOINT" );
+	//gi.SendServerCommand( NULL, "cp @" DF3_SP_PREFIX "CHECKPOINT" );
 	CG_CenterPrint( "@" DF3_SP_PREFIX "CHECKPOINT", SCREEN_HEIGHT * 0.25 );	//jump the network
 
 //	if (self->spawnflags & 1)
@@ -1059,7 +1207,7 @@ void target_autosave_use(gentity_t *self, gentity_t *other, gentity_t *activator
 }
 
 /*QUAKED target_autosave (1 0 0) (-4 -4 -4) (4 4 4)
-Auto save the game right now.  Might be a slight chug to capture the thumbnail.
+Auto save the game in two frames.
 Make sure it won't trigger during dialogue or cinematic or it will stutter!
 */
 void SP_target_autosave( gentity_t *self )
@@ -1082,7 +1230,9 @@ void target_secret_use(gentity_t *self, gentity_t *other, gentity_t *activator)
 		G_Sound( self, self->noise_index );
 	}
 	gi.SendServerCommand( 0, "cp @" DF3_SP_PREFIX "SECRET_AREA" );
-	assert(client->sess.missionStats.totalSecrets);
+	if( client->sess.missionStats.secretsFound > client->sess.missionStats.totalSecrets )
+		client->sess.missionStats.totalSecrets++;
+	//assert(client->sess.missionStats.totalSecrets);
 }
 
 /*QUAKED target_secret (1 0 1) (-4 -4 -4) (4 4 4)
