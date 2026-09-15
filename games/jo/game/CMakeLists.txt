@@ -97,7 +97,7 @@ set(JOGameGameFiles
 	"${JODir}/game/g_utils.cpp"
 	"${JODir}/game/g_weapon.cpp"
 	"${JODir}/game/g_weaponLoad.cpp"
-	"${JODir}/game/genericparser2.cpp"
+	"${CodeDir}/qcommon/GenericParser2.cpp"
 	"${JODir}/game/wp_blaster_rifle.cpp"
 	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_emplaced_gun.cpp"
@@ -119,7 +119,7 @@ set(JOGameGameFiles
 	"${JODir}/game/g_nav.h"
 	"${JODir}/game/g_navigator.h"
 	"${JODir}/game/g_shared.h"
-	"${JODir}/game/genericparser2.h"
+	"${CodeDir}/qcommon/GenericParser2.h"
 	"${JODir}/game/objectives.h"
 	)
 source_group("game" FILES ${JOGameGameFiles})

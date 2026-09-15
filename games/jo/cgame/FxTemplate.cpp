@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 	#include "FxScheduler.h"
 #endif
 
-#include "../game/genericparser2.h"
+#include "qcommon/GenericParser2.h"
 #include "qcommon/safe/string.h"
 
 #include <array>
