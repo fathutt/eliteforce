@@ -230,35 +230,6 @@ void ICARUS_FreeEnt( gentity_t *ent )
 }
 
 
-/*
-==============
-ICARUS_ValidEnt
-
-Determines whether or not an entity needs ICARUS information
-==============
-*/
-
-bool ICARUS_ValidEnt( gentity_t *ent )
-{
-	int i;
-
-	//Targeted by a script
-	if VALIDSTRING( ent->script_targetname )
-		return true;
-
-	//Potentially able to call a script
-	for ( i = 0; i < NUM_BSETS; i++ )
-	{
-		if VALIDSTRING( ent->behaviorSet[i] )
-		{
-			//Com_Printf( "WARNING: Entity %d (%s) has behaviorSet but no script_targetname -- using targetname\n", ent->s.number, ent->targetname );
-			ent->script_targetname = ent->targetname;
-			return true;
-		}
-	}
-
-	return false;
-}
 
 /*
 ==============
@@ -562,37 +533,6 @@ void ICARUS_PrecacheEnt( gentity_t *ent )
 	}
 }
 
-/*
-==============
-ICARUS_InitEnt
-
-Allocates a sequencer and task manager only if an entity is a potential script user
-==============
-*/
-
-void Q3_TaskIDClear( int *taskID );
-void ICARUS_InitEnt( gentity_t *ent )
-{
-	//Make sure this is a fresh ent
-	assert( iICARUS );
-	assert( ent->m_iIcarusID == IIcarusInterface::ICARUS_INVALID );
-
-	if ( ent->m_iIcarusID != IIcarusInterface::ICARUS_INVALID )
-		return;
-
-	//Ask the instance for a number. It builds the sequencer and its task
-	//manager behind that number; the game never sees either again.
-	ent->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( ent->s.number );
-
-	//Initialize all taskIDs to -1
-	memset( &ent->taskID, -1, sizeof( ent->taskID ) );
-
-	//Add this entity to a map of valid associated ents for quick retrieval later
-	ICARUS_AssociateEnt( ent );
-
-	//Precache all the entity's scripts
-	ICARUS_PrecacheEnt( ent );
-}
 
 /*
 -------------------------

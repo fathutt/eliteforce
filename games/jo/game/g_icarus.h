@@ -39,10 +39,11 @@ extern cvarlist_t       ICARUS_CvarList;
 //	g_ICARUS.cpp
 //
 void ICARUS_Init( void );
-bool ICARUS_ValidEnt( gentity_t *ent );
-void ICARUS_InitEnt( gentity_t *ent );
+// ICARUS_ValidEnt and ICARUS_InitEnt moved into CDf3GameInterface as
+// ValidEntity and InitEntity, where Academy keeps them (ARC-64).
 void ICARUS_FreeEnt( gentity_t *ent );
 void ICARUS_AssociateEnt( gentity_t *ent );
+void ICARUS_PrecacheEnt( gentity_t *ent );
 void ICARUS_Shutdown( void );
 void Svcmd_ICARUS_f( void );
 

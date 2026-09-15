@@ -355,6 +355,12 @@ public:
 	CDf3GameInterface() {}
 	~CDf3GameInterface() {}
 
+	// Initialize an Entity by ID.
+	bool InitEntity( gentity_t *pEntity );
+
+	// Determines whether or not an Entity needs ICARUS information.
+	bool ValidEntity( gentity_t *pEntity );
+
 	int		LoadFile( const char *name, void **buf ) OVERRIDE;
 	void	CenterPrint( const char *format, ... ) OVERRIDE;
 	void	DebugPrint( e_DebugPrintLevel level, const char *format, ... ) OVERRIDE Q_PRINTF_FORMAT( 3, 4 );

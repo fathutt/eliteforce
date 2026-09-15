@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_functions.h"
 #include "g_icarus.h"
+#include "Q3_Interface.h"
 
 extern cvar_t *g_spskill;
 // these vars I moved here out of the level_locals_t struct simply because it's pointless to try saving them,
@@ -951,9 +952,9 @@ void G_SpawnGEntityFromSpawnVars( void ) {
 	}
 
 	//Tag on the ICARUS scripting information only to valid recipients
-	if ( ICARUS_ValidEnt( ent ) )
+	if ( Df3Game()->ValidEntity( ent ) )
 	{
-		ICARUS_InitEnt( ent );
+		Df3Game()->InitEntity( ent );
 
 		if ( ent->classname && ent->classname[0] )
 		{
@@ -1405,9 +1406,9 @@ void G_SpawnEntitiesFromString( const char *entityString ) {
 			script_runner->e_ThinkFunc = thinkF_scriptrunner_run;
 			script_runner->nextthink = level.time + 100;
 
-			if ( ICARUS_ValidEnt( script_runner ) )
+			if ( Df3Game()->ValidEntity( script_runner ) )
 			{
-				ICARUS_InitEnt( script_runner );
+				Df3Game()->InitEntity( script_runner );
 			}
 		}
 	}

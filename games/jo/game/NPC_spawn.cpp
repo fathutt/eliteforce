@@ -987,7 +987,7 @@ void NPC_Begin (gentity_t *ent)
 	}
 
 	//ICARUS include
-	ICARUS_InitEnt( ent );
+	Df3Game()->InitEntity( ent );
 
 //==NPC initialization
 	SetNPCGlobals( ent );

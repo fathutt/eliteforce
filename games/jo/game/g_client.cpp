@@ -1840,7 +1840,7 @@ qboolean ClientSpawn(gentity_t *ent, SavedGameJustLoaded_e eSavedGameJustLoaded 
 
 		//ICARUS include
 		ICARUS_FreeEnt( ent );	//FIXME: This shouldn't need to be done...?
-		ICARUS_InitEnt( ent );
+		Df3Game()->InitEntity( ent );
 
 		if ( spawnPoint->spawnflags & 64 )
 		{//player starts with absolutely no weapons

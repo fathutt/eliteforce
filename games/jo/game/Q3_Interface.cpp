@@ -9432,6 +9432,66 @@ void	CDf3GameInterface::DebugPrint( e_DebugPrintLevel level, const char *format,
 	Q3_DebugPrint( (int) level, "%s", text );
 }
 
+// Determines whether or not a Game Element needs ICARUS information.
+bool CDf3GameInterface::ValidEntity( gentity_t *pEntity )
+{
+	int i;
+
+	// Targeted by a script.
+	if ( pEntity->script_targetname && pEntity->script_targetname[0] )
+		return true;
+
+	// Potentially able to call a script.
+	for ( i = 0; i < NUM_BSETS; i++ )
+	{
+		if VALIDSTRING( pEntity->behaviorSet[i] )
+		{
+			// A COPY, NOT A POINTER, and this is Academy's line. Outcast wrote
+			// script_targetname = targetname, which makes two fields share one
+			// buffer for the rest of the entity's life: whoever frees or
+			// rewrites targetname silently rewrites the script name with it.
+			// Owner's decision of 15 September.
+			pEntity->script_targetname = G_NewString( pEntity->targetname );
+			return true;
+		}
+	}
+
+	return false;
+}
+
+// Initialize an Entity by ID. Allocates a sequencer and task manager only if
+// the entity is a potential script user.
+//
+// THE RETURN IS ACADEMY'S AND SO IS ITS ODDITY: it says bool and answers false
+// on both paths, the refusal and the success alike, so the value carries no
+// information and no caller reads it. Taken as it stands rather than quietly
+// corrected - owner's decision of 15 September - because deciding what true
+// ought to mean here is a change to ICARUS, not a merge.
+bool CDf3GameInterface::InitEntity( gentity_t *pEntity )
+{
+	//Make sure this is a fresh ent
+	assert( iICARUS );
+	assert( pEntity->m_iIcarusID == IIcarusInterface::ICARUS_INVALID );
+
+	if ( pEntity->m_iIcarusID != IIcarusInterface::ICARUS_INVALID )
+		return false;
+
+	//Ask the instance for a number. It builds the sequencer and its task
+	//manager behind that number; the game never sees either again.
+	pEntity->m_iIcarusID = IIcarusInterface::GetIcarus()->GetIcarusID( pEntity->s.number );
+
+	//Initialize all taskIDs to -1
+	memset( &pEntity->taskID, -1, sizeof( pEntity->taskID ) );
+
+	//Add this entity to a map of valid associated ents for quick retrieval later
+	ICARUS_AssociateEnt( pEntity );
+
+	//Precache all the entity's scripts
+	ICARUS_PrecacheEnt( pEntity );
+
+	return false;
+}
+
 unsigned int CDf3GameInterface::GetTime( void )
 {
 	return Q3_GetTime();

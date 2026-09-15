@@ -765,9 +765,9 @@ void scriptrunner_run (gentity_t *self)
 					self->activator->script_targetname = va( "newICARUSEnt%d", numNewICARUSEnts++ );
 				}
 
-				if ( ICARUS_ValidEnt( self->activator ) )
+				if ( Df3Game()->ValidEntity( self->activator ) )
 				{
-					ICARUS_InitEnt( self->activator );
+					Df3Game()->InitEntity( self->activator );
 				}
 				else
 				{
