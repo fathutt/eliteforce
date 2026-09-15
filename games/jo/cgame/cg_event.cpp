@@ -351,8 +351,19 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		{//dead
 			cgi_S_StartSound( NULL, es->number, CHAN_AUTO, cgs.media.landSound  );
 		}
-		else if ( g_entities[es->number].s.weapon == WP_SABER )
-		{//jedi
+		// FIX: the landing grunt was chosen by "is this a Jedi", which Outcast
+		// read as "is he holding a sabre". Somebody who KNOWS Force Jump lands
+		// like a Jedi whether or not a sabre is in his hand, and the reason the
+		// test exists is that the landing did him no damage - so Academy's form
+		// asks about the power instead, and this now asks the same. Taken
+		// 16 September on the owner's word.
+		//
+		// It only changes Outcast: every Academy NPC this catches was already
+		// caught there. In Outcast it catches Kyle between losing the sabre and
+		// picking it back up, and Jan and Luke when they are unarmed.
+		else if ( g_entities[es->number].s.weapon == WP_SABER
+			|| (g_entities[es->number].client && (g_entities[es->number].client->ps.forcePowersKnown&(1<<FP_LEVITATION))) )
+		{//jedi or someone who has force jump (so probably took no damage)
 			CG_TryPlayCustomSound( NULL, es->number, CHAN_BODY, "*land1.wav", CS_BASIC );
 		}
 		else
