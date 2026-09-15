@@ -4679,7 +4679,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 				(cg_debugAnim.integer==4 && gent->s.number!=cg_debugAnimTarget.integer) 	// 4 = specific entnum
 				)
 			{
-				gi.Printf(S_COLOR_RED"PM_SetAnimFinal: Anim %s does not exist in this model (%s)!\n", animTableAcademy[anim].name, gent->NPC_type );
+				gi.Printf(S_COLOR_RED"PM_SetAnimFinal: Anim %s does not exist in this model (%s)!\n", Anim_NameForID( DF3_ANIM_TABLE, anim ), gent->NPC_type );
 			}
 		}
 		LastAnimWarningNum = anim;
@@ -4968,7 +4968,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 				entName,
 				location,
 				anim,
-				animTableAcademy[anim].name );
+				Anim_NameForID( DF3_ANIM_TABLE, anim ) );
 		}
 	}
 #endif

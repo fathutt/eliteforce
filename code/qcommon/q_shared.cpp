@@ -1088,6 +1088,19 @@ const char *GetStringForID( const stringID_table_t *table, int id )
 	return NULL;
 }
 
+/*
+-------------------------
+Anim_NameForID
+-------------------------
+*/
+
+const char *Anim_NameForID( const stringID_table_t *table, int id )
+{
+	const char	*name = GetStringForID( table, id );
+
+	return name ? name : "<unknown anim>";
+}
+
 qboolean Q_InBitflags( const uint32_t *bits, int index, uint32_t bitsPerByte ) {
 	return ( bits[index / bitsPerByte] & (1 << (index % bitsPerByte)) ) ? qtrue : qfalse;
 }

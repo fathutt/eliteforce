@@ -3840,7 +3840,7 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 #ifndef FINAL_BUILD
 	if ( d_saberCombat->integer && attacker && attacker->client )
 	{
-		gi.Printf( S_COLOR_YELLOW"combatant %s died, killer anim = %s\n", self->targetname, animTableAcademy[attacker->client->ps.torsoAnim].name );
+		gi.Printf( S_COLOR_YELLOW"combatant %s died, killer anim = %s\n", self->targetname, Anim_NameForID( DF3_ANIM_TABLE, attacker->client->ps.torsoAnim ) );
 	}
 #endif//FINAL_BUILD
 	if ( self->NPC )

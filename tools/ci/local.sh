@@ -685,6 +685,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_shared.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_anim_table.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_shared_includes.py" &&
     python3 "$ROOT/tools/ci/check_bind_defaults.py" &&
     python3 "$ROOT/tools/ci/check_itemlist_scans.py" &&

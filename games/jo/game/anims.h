@@ -1390,8 +1390,6 @@ typedef enum //# animNumber_e
 
 #ifndef CG_PLAYERS_CPP
 
-extern stringID_table_t animTableOutcast [MAX_ANIMATIONS+1];
-
 #else
 
 // <"animTableOutcast" moved to cgame/animtable.h for PCH reasons>
@@ -1430,6 +1428,18 @@ public:
 	}
 }; // animFileSet_t
 #define MAX_ANIM_FILES	64
+
+// THE ANIMATION TABLE, UNDER ONE NAME IN BOTH GAMES. Same mechanism as
+// DF3_SP_PREFIX in bg_public.h (ARC-65): which of the two tables this game
+// links is DATA, so it belongs in a per-game header and not in an #ifdef, and
+// the code that reads it becomes one text.
+//
+// ALWAYS through Anim_NameForID( DF3_ANIM_TABLE, anim ), never as
+// DF3_ANIM_TABLE[anim].name. Subscripting by the enumerator is correct only
+// while the table is dense AND in enum order - true today, and false the day
+// the two anims.h become one union. Gate CI-34 refuses it.
+#define DF3_ANIM_TABLE		animTableOutcast
+extern stringID_table_t animTableOutcast [MAX_ANIMATIONS+1];
 
 #endif// #ifndef __ANIMS_H__
 

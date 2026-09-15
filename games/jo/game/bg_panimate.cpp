@@ -2297,7 +2297,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,
 
 				if ( cg_debugAnim.integer == 3 || (!gent->s.number && cg_debugAnim.integer == 1) || (gent->s.number && cg_debugAnim.integer == 2) )
 				{
-					Com_Printf("Time=%d: %s TORSO anim %d %s\n", actualTime, gent->targetname, anim, animTableOutcast[anim].name );
+					Com_Printf("Time=%d: %s TORSO anim %d %s\n", actualTime, gent->targetname, anim, Anim_NameForID( DF3_ANIM_TABLE, anim ) );
 				}
 
 
@@ -2543,7 +2543,7 @@ setAnimLegs:
 
 			if ( cg_debugAnim.integer == 3 || (!gent->s.number && cg_debugAnim.integer == 1) || (gent->s.number && cg_debugAnim.integer == 2) )
 			{
-				Com_Printf("Time=%d: %s LEGS anim %d %s\n", actualTime, gent->targetname, anim, animTableOutcast[anim].name );
+				Com_Printf("Time=%d: %s LEGS anim %d %s\n", actualTime, gent->targetname, anim, Anim_NameForID( DF3_ANIM_TABLE, anim ) );
 			}
 
 			int	animFlags = BONE_ANIM_OVERRIDE_FREEZE;

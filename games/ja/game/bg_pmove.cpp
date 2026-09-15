@@ -10238,8 +10238,8 @@ void PM_SaberLockBreak( gentity_t *gent, gentity_t *genemy, saberLockResult_t re
 
 	if ( d_saberCombat->integer )
 	{
-		Com_Printf( "%s won saber lock, anim = %s!\n", gent->NPC_type, animTableAcademy[winAnim].name );
-		Com_Printf( "%s lost saber lock, anim = %s!\n", genemy->NPC_type, animTableAcademy[loseAnim].name );
+		Com_Printf( "%s won saber lock, anim = %s!\n", gent->NPC_type, Anim_NameForID( DF3_ANIM_TABLE, winAnim ) );
+		Com_Printf( "%s lost saber lock, anim = %s!\n", genemy->NPC_type, Anim_NameForID( DF3_ANIM_TABLE, loseAnim ) );
 	}
 
 	pm->ps->saberLockTime = genemy->client->ps.saberLockTime = 0;

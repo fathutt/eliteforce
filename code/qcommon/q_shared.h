@@ -2812,6 +2812,15 @@ typedef struct stringID_table_s
 int GetIDForString ( const stringID_table_t *table, const char *string );
 const char *GetStringForID( const stringID_table_t *table, int id );
 
+// The name of an animation, for a diagnostic print, WITHOUT subscripting the
+// table by the enumerator. animTableOutcast[anim].name is correct only while
+// the table is dense AND in enum order, which is true today and stops being
+// true the moment the two games' anims.h become one union - see CI-34. Every
+// caller of this is inside a Com_Printf or gi.Printf, so it never returns NULL:
+// a null pointer through %s is undefined behaviour, and a wrong animation name
+// in a debug line is not worth a crash.
+const char *Anim_NameForID( const stringID_table_t *table, int id );
+
 // savegame screenshot size stuff...
 //
 #define SG_SCR_WIDTH			512	//256
