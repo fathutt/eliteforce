@@ -185,7 +185,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_datapad_game.h"
 	"${JADir}/cgame/cg_media.h"
 	"${JADir}/cgame/common_headers.h"
-	"${JADir}/cgame/FxPrimitives.h"
 	"${JADir}/cgame/FxScheduler.h"
 	"${JADir}/cgame/FxUtil.h"
 	)

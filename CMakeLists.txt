@@ -366,6 +366,7 @@ set(GameSharedCGameFiles
 # unqualified "FxSystem.h" from FxPrimitives.h beside it finds its own tree and
 # nothing else; "cgame/FxSystem.h" misses both game directories and lands here.
 set(GameSharedCGameHeaders
+	"${GameSharedDir}/cgame/FxPrimitives.h"
 	"${GameSharedDir}/cgame/FxSystem.h"
 	"${GameSharedDir}/cgame/cg_camera.h"
 	)

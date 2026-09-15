@@ -295,9 +295,24 @@ protected:
 	float		mRotationDelta;
 	float		mElasticity;
 
-	short		mClientID;
-	char		mModelNum;
-	char		mBoltNum;
+	int			mClientID;
+
+	// WHICH GHOUL2 BOLT THIS PRIMITIVE IS ON, and -1 for neither.
+	//
+	// mClientID on its own says "follow that entity"; these two say "follow
+	// that bolt on that entity's model", which is a different thing. The
+	// scheduler already knows the bolt - it reads the matrix to decide WHERE
+	// to spawn - but until now it threw the knowledge away, so the effect was
+	// placed once and stayed where it was put while the bolt moved off.
+	//
+	// INT AND NOT CHAR, which is where Academy's copy of this was wrong. It
+	// declared them char and initialised them to -1, then tested mBoltNum >= 0.
+	// Plain char has implementation-defined signedness: on every compiler this
+	// project uses today it is signed and the test works, but on an ARM build
+	// -1 becomes 255 and the test is true for a primitive that was never
+	// bolted at all. Two ints per primitive are not worth that.
+	int			mModelNum;
+	int			mBoltNum;
 
 	bool		UpdateOrigin();
 	void		UpdateVelocity() {VectorMA( mVel, theFxHelper.mFloatFrameTime, mAccel, mVel ); }
@@ -341,7 +356,9 @@ public:
 	inline void SetRotationDelta( float rot )	{ mRotationDelta = rot;		}
 	inline void SetElasticity( float el )		{ mElasticity = el;			}
 
-	inline void SetClient( int clientID,  int modelNum = -1, int boltNum = -1 )	{mClientID = clientID;	mModelNum = modelNum; mBoltNum = boltNum; }
+	// The two defaults are what keeps every existing caller correct: a
+	// primitive nobody bolted asks for no bolt.
+	inline void SetClient( int clientID, int modelNum = -1, int boltNum = -1 )	{mClientID = clientID;	mModelNum = modelNum; mBoltNum = boltNum; }
 };
 
 
@@ -398,7 +415,7 @@ public:
 
 	virtual bool Update();
 
-	inline void DrawSegment( vec3_t start, vec3_t end, float texcoord1, float texcoord2 );
+	void DrawSegment( vec3_t start, vec3_t end, float texcoord1, float texcoord2 );
 
 	inline void SetControlPoints( const vec3_t ctrl1, const vec3_t ctrl2 )	{ VectorCopy( ctrl1, mControl1 ); VectorCopy( ctrl2, mControl2 ); }
 	inline void SetControlVel( const vec3_t ctrl1v, const vec3_t ctrl2v )	{ VectorCopy( ctrl1v, mControl1Vel ); VectorCopy( ctrl2v, mControl2Vel ); }
