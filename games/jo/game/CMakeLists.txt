@@ -127,7 +127,6 @@ set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 
 set(JOGameCGameFiles
 	"${JODir}/cgame/FxSystem.cpp"
-	"${JODir}/cgame/animtable.cpp"
 	"${JODir}/cgame/cg_camera.cpp"
 	"${JODir}/cgame/cg_consolecmds.cpp"
 	"${JODir}/cgame/cg_draw.cpp"

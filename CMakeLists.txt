@@ -338,6 +338,7 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FxScheduler.cpp"
 	"${GameSharedDir}/cgame/FxUtil.cpp"
 	"${GameSharedDir}/cgame/FxPrimitives.cpp"
+	"${GameSharedDir}/cgame/animtable.cpp"
 	"${GameSharedDir}/cgame/FxTemplate.cpp"
 	"${GameSharedDir}/cgame/FX_Blaster.cpp"
 	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"

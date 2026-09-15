@@ -47,8 +47,8 @@ if(BuildEngine)
 	# places where a reader has every reason to take "JK2" at face value.
 	set(EngineDefines ${SharedDefines} "DF3_ENGINE")
 
-	# ${GameSharedDir} is on this list because the engine compiles two files out
-	# of the game trees - both animtable.cpp, see add_engine_project below - and
+	# ${GameSharedDir} is on this list because the engine compiles animtable.cpp
+	# out of games/shared - see add_engine_project below - and
 	# those reach bg_public.h, which since ARC-03 includes "game/g_items.h" from
 	# games/shared. Without it the engine target stops with "game/g_items.h: No
 	# such file or directory" on a file nobody thinks of as game code.
@@ -363,14 +363,16 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 	# is, is com_game, read at startup. GameDirName is where the macOS bundle
 	# resources live and is code/ for historical reasons.
 	#
-	# Both animation tables are compiled in. The engine resolves animation names
-	# - the datapad's moves page does, out of a character's own animation.cfg -
-	# before any game module is loaded, so it cannot be handed the right table;
-	# code/client/cl_animnames.cpp picks between them at runtime.
+	# Both animation tables are compiled in, and since ARC-03 they arrive in ONE
+	# file. The engine resolves animation names - the datapad's moves page does,
+	# out of a character's own animation.cfg - before any game module is loaded,
+	# so it cannot be handed the right table; code/client/cl_animnames.cpp picks
+	# between them at runtime. What changed is only that the two definitions now
+	# sit in games/shared/cgame/animtable.cpp instead of one per game tree,
+	# which the unioned animNumber_t (f7d19d2) is what made legal.
 	function(add_engine_project ProjectName Label GameDirName InstallDir Component)
 		set(EngineCGameFiles
-			"${JADir}/cgame/animtable.cpp"
-			"${JODir}/cgame/animtable.cpp"
+			"${GameSharedDir}/cgame/animtable.cpp"
 			)
 		source_group("cgame" FILES ${EngineCGameFiles})
 		set(EngineFiles ${EngineFiles} ${EngineCGameFiles})

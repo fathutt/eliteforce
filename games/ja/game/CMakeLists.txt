@@ -174,7 +174,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/FX_NoghriShot.cpp"
 	"${JADir}/cgame/FX_TuskenShot.cpp"
 	"${JADir}/cgame/FxSystem.cpp"
-	"${JADir}/cgame/animtable.cpp"
 	"${JADir}/cgame/cg_headers.h"
 	"${JADir}/cgame/cg_local.h"
 	"${JADir}/cgame/cg_datapad_game.h"
