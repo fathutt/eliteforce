@@ -24,8 +24,25 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // cg_consolecmds.c -- text commands typed in at the local console, or
 // executed by a key binding
 
-#include "cg_local.h"
-#include "cg_media.h"	//just for cgs....
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-85, and the first pair freed by ARC-08. What the file DOES is the same in
+// both games; WHICH commands exist is not, and that is data, not a lock. By the
+// owner's decision of 15 September - the same one he made for cg_servercmds -
+// the mechanism is shared and the tables are per-game, in cgame/cg_commands.h.
+//
+// One behaviour of Academy's comes with it, on his word: opening the binoculars
+// takes the weapon selection off the sabre and closing them puts it back. Their
+// own comment on it reads "this is pretty damn ugly but whatever". Outcast left
+// the sabre selected while you looked through them.
+//
+// The sabre test is spelled saber[0].Active() rather than SaberActive(): that is
+// Academy's spelling, and after ARC-08 the two mean the same thing in Outcast,
+// where dualSabers is always false.
+#include "cgame/cg_local.h"
+#include "cgame/cg_media.h"	//just for cgs....
+#include "cgame/cg_commands.h"
 
 void CG_TargetCommand_f( void );
 extern qboolean	player_locked;
@@ -103,7 +120,7 @@ void CG_ToggleBinoculars( void )
 
 	if ( cg.zoomMode == 0 || cg.zoomMode >= 2 ) // not zoomed or currently zoomed with the disruptor or LA goggles
 	{
-		if ( (cg.snap->ps.SaberActive() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0)
+		if ( (cg.snap->ps.saber[0].Active() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0)
 		{//can't select binoculars when throwing saber
 			//FIXME: indicate this to the player
 			return;
@@ -117,6 +134,11 @@ void CG_ToggleBinoculars( void )
 
 		cg.zoomMode = 1;
 		cg.zoomLocked = qfalse;
+
+		if ( cg.weaponSelect == WP_SABER )
+		{
+			cg.weaponSelect = WP_NONE;
+		}
 
 		if ( cg.snap->ps.batteryCharge )
 		{
@@ -139,6 +161,12 @@ void CG_ToggleBinoculars( void )
 		cg.zoomMode = 0;
 		cg.zoomTime = cg.time;
 		cgi_S_StartSound( NULL, cg.snap->ps.clientNum, CHAN_AUTO, cgs.media.zoomEnd );
+
+		if( cg.weaponSelect == WP_NONE && cg.snap->ps.stats[STAT_WEAPONS] & ( 1 << WP_SABER ) )
+		{
+			// FIXME: this is pretty damn ugly but whatever
+			cg.weaponSelect = WP_SABER;
+		}
 	}
 }
 
@@ -151,7 +179,7 @@ void CG_ToggleLAGoggles( void )
 
 	if ( cg.zoomMode == 0 || cg.zoomMode < 3 ) // not zoomed or currently zoomed with the disruptor or regular binoculars
 	{
-		if ( (cg.snap->ps.SaberActive() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0 )
+		if ( (cg.snap->ps.saber[0].Active() && cg.snap->ps.saberInFlight) || cg.snap->ps.stats[STAT_HEALTH] <= 0 )
 		{//can't select binoculars when throwing saber
 			//FIXME: indicate this to the player
 			return;
@@ -197,54 +225,12 @@ the documents.
 =================
 */
 
-typedef struct {
-	const char	*cmd;
-	void		(*func)(void);
-} consoleCommand_t;
-
 int cmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((consoleCommand_t*)b)->cmd );
 }
 
-/* This array MUST be sorted correctly by alphabetical name field */
-static consoleCommand_t	commands[] = {
-	{ "cam_disable", CMD_CGCam_Disable },	//gets out of camera mode for debuggin
-	{ "cam_enable", CGCam_Enable },	//gets into camera mode for precise camera placement
-	{ "dpforcenext", CG_DPNextForcePower_f },
-	{ "dpforceprev", CG_DPPrevForcePower_f },
-	{ "dpinvnext", CG_DPNextInventory_f },
-	{ "dpinvprev", CG_DPPrevInventory_f },
-	{ "dpweapnext", CG_DPNextWeapon_f },
-	{ "dpweapprev", CG_DPPrevWeapon_f },
-	{ "forcenext", CG_NextForcePower_f },
-	{ "forceprev", CG_PrevForcePower_f },
-	{ "invnext", CG_NextInventory_f },
-	{ "invprev", CG_PrevInventory_f },
-	{ "la_zoom", CG_ToggleLAGoggles },
-	{ "lock_disable", Lock_Disable },	//player can move now
-	{ "nextframe", CG_TestModelNextFrame_f },
-	{ "nextskin", CG_TestModelNextSkin_f },
-	{ "prevframe", CG_TestModelPrevFrame_f },
-	{ "prevskin", CG_TestModelPrevSkin_f },
-	{ "tcmd", CG_TargetCommand_f },
-	{ "testG2Model", CG_TestG2Model_f},
-	{ "testanglespost", CG_TestModelSetAnglespost_f},
-	{ "testanglespre", CG_TestModelSetAnglespre_f},
-	{ "testanimate", CG_TestModelAnimate_f},
-	{ "testgun", CG_TestGun_f },
-	{ "testlistbones", CG_ListModelBones_f},
-	{ "testlistsurfaces", CG_ListModelSurfaces_f},
-	{ "testmodel", CG_TestModel_f },
-	{ "testsurface", CG_TestModelSurfaceOnOff_f },
-	{ "viewpos", CG_Viewpos_f },
-	{ "weapnext", CG_NextWeapon_f },
-	{ "weapon", CG_Weapon_f },
-	{ "weapprev", CG_PrevWeapon_f },
-	{ "writecam", CG_WriteCam_f },
-	{ "zoom", CG_ToggleBinoculars },
-};
 
-static const size_t numCommands = ARRAY_LEN( commands );
+static const size_t numCommands = ARRAY_LEN( DF3_CG_COMMANDS );
 
 /*
 =================
@@ -255,9 +241,10 @@ Cmd_Argc() / Cmd_Argv()
 =================
 */
 qboolean CG_ConsoleCommand( void ) {
-	consoleCommand_t	*command = NULL;
+	const consoleCommand_t	*command = NULL;
 
-	command = (consoleCommand_t *)Q_LinearSearch( CG_Argv( 0 ), commands, numCommands, sizeof( commands[0] ), cmdcmp );
+	command = (const consoleCommand_t *)Q_LinearSearch( CG_Argv( 0 ), (void *)DF3_CG_COMMANDS,
+			numCommands, sizeof( DF3_CG_COMMANDS[0] ), cmdcmp );
 
 	if ( !command )
 		return qfalse;
@@ -266,42 +253,7 @@ qboolean CG_ConsoleCommand( void ) {
 	return qtrue;
 }
 
-static const char *gcmds[] = {
-	"entitylist",
-	"difficulty",
-	"force_distract",
-	"force_grip",
-	"force_heal",
-	"force_pull",
-	"force_speed",
-	"force_throw",
-	"give",
-	"god",
-	"invuse",
-	"kill",
-	"nav",
-	"noclip",
-	"notarget",
-	"npc",
-	"playerteam",
-	"runscript",
-	"saberAttackCycle",
-	"saberColor",
-	"secrets",
-	"setForceAll",
-	"setSaberAll",
-	"setobjective",
-	"setviewpos",
-	"taunt",
-	"undying",
-	"use_bacta",
-	"use_electrobinoculars",
-	"use_lightamp_goggles",
-	"use_seeker",
-	"use_sentry",
-	"viewobjective"
-};
-static const size_t numgcmds = ARRAY_LEN( gcmds );
+static const size_t numgcmds = ARRAY_LEN( DF3_GAME_COMMANDS );
 
 /*
 =================
@@ -315,12 +267,12 @@ void CG_InitConsoleCommands( void ) {
 	size_t i;
 
 	for ( i = 0 ; i < numCommands ; i++ )
-		cgi_AddCommand( commands[i].cmd );
+		cgi_AddCommand( DF3_CG_COMMANDS[i].cmd );
 
 	//
 	// the game server will interpret these commands, which will be automatically
 	// forwarded to the server after they are not recognized locally
 	//
 	for( i = 0; i < numgcmds; i++ )
-		cgi_AddCommand( gcmds[i] );
+		cgi_AddCommand( DF3_GAME_COMMANDS[i] );
 }

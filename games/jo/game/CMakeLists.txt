@@ -123,7 +123,6 @@ set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 set(JOGameCGameFiles
 	"${JODir}/cgame/FxSystem.cpp"
 	"${JODir}/cgame/cg_camera.cpp"
-	"${JODir}/cgame/cg_consolecmds.cpp"
 	"${JODir}/cgame/cg_draw.cpp"
 	"${JODir}/cgame/cg_ents.cpp"
 	"${JODir}/cgame/cg_event.cpp"
