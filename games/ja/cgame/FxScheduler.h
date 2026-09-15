@@ -219,7 +219,6 @@ public:
 
 	CFxRange		mRadius;		// spawn on sphere/ellipse/disk stuff.
 	CFxRange		mHeight;
-	CFxRange		mWindModifier;
 
 	CFxRange		mRotation;
 	CFxRange		mRotationDelta;
@@ -299,7 +298,6 @@ private:
 	bool ParseOrigin2( const gsl::cstring_span& val );
 	bool ParseRadius( const gsl::cstring_span& val );
 	bool ParseHeight( const gsl::cstring_span& val );
-	bool ParseWindModifier( const gsl::cstring_span& val );
 	bool ParseRotation( const gsl::cstring_span& val );
 	bool ParseRotationDelta( const gsl::cstring_span& val );
 	bool ParseAngle( const gsl::cstring_span& val );

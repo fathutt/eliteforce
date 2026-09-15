@@ -177,7 +177,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/FxPrimitives.cpp"
 	"${JADir}/cgame/FxScheduler.cpp"
 	"${JADir}/cgame/FxSystem.cpp"
-	"${JADir}/cgame/FxTemplate.cpp"
 	"${JADir}/cgame/FxUtil.cpp"
 	"${JADir}/cgame/animtable.cpp"
 	"${JADir}/cgame/cg_headers.h"

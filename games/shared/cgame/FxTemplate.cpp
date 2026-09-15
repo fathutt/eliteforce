@@ -20,10 +20,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "common_headers.h"
+#include "cgame/common_headers.h"
 
+// "cgame/FxScheduler.h", not "FxScheduler.h": this file used to sit beside that
+// header in each game's own cgame directory, where the unqualified spelling
+// found the copy next to it. From games/shared it finds nothing at all - see
+// claude/DF3-ARC03-Rule.md and gate CI-33, which exists because CI-27's checker
+// described this rule in its own docstring and did not enforce it.
 #if !defined(FX_SCHEDULER_H_INC)
-	#include "FxScheduler.h"
+	#include "cgame/FxScheduler.h"
 #endif
 
 #include "qcommon/GenericParser2.h"
@@ -50,11 +55,29 @@ CPrimitiveTemplate::CPrimitiveTemplate()
 
 	mFlags = mSpawnFlags = 0;
 
+	// ACADEMY'S DEFAULTS, IN BOTH GAMES. Owner's decision of 15 September,
+	// ARC-41: bring every value to Academy's.
+	//
+	// A default here is only ever seen by a block that does not name the key,
+	// and only for a primitive whose CreateEffect case reads the field - Decal,
+	// Sound and FxRunner are passed no life at all, and mRadius/mHeight are
+	// read in exactly three places: the FX_ORG_ON_SPHERE arm, the
+	// FX_ORG_ON_CYLINDER arm, and CameraShake's radius. Counted that way, over
+	// the effects each game ships:
+	//
+	//     on the default life        Outcast  89 of 725   Academy 164 of 1287
+	//     on default radius/height   Outcast  15 of 80    Academy  56 of 177
+	//
+	// so this is visible, and two of the places it is visible are files the two
+	// games ship IDENTICALLY. blaster/muzzle_flash.efx has a Light block with
+	// nothing in it but size and rgb: its dynamic light lived one millisecond
+	// in Outcast and fifty in Academy. env/impact_dust.efx spawns its dust on a
+	// sphere of radius 1 in Outcast and 10 in Academy - tenfold - at the same
+	// three line numbers in both trees.
 	mLife.SetRange( 50.0f, 50.0f );
 	mSpawnCount.SetRange( 1.0f, 1.0f );
 	mRadius.SetRange( 10.0f, 10.0f );
 	mHeight.SetRange( 10.0f, 10.0f );
-	mWindModifier.SetRange( 1.0f, 1.0f );
 
 	VectorSet( mMin, 0.0f, 0.0f, 0.0f );
 	VectorSet( mMax, 0.0f, 0.0f, 0.0f );
@@ -91,7 +114,7 @@ void CPrimitiveTemplate::operator=(const CPrimitiveTemplate &that)
 {
 	// I'm assuming that doing a memcpy wouldn't work here
 	// If you are looking at this and know a better way to do this, please tell me.
-	Q_strncpyz( mName, that.mName );
+	Q_strncpyz( mName, that.mName, sizeof(mName) );
 
 	mType				= that.mType;
 
@@ -122,7 +145,6 @@ void CPrimitiveTemplate::operator=(const CPrimitiveTemplate &that)
 
 	mRadius				= that.mRadius;
 	mHeight				= that.mHeight;
-	mWindModifier		= that.mWindModifier;
 
 	mRotation			= that.mRotation;
 	mRotationDelta		= that.mRotationDelta;
@@ -573,29 +595,6 @@ bool CPrimitiveTemplate::ParseHeight( const gsl::cstring_span& val )
 }
 
 //------------------------------------------------------
-// ParseWindModifier
-//	Reads in a ranged wind modifier value
-//
-// input:
-//	string that contains one or two floats
-//
-// return:
-//	success of parse operation.
-//------------------------------------------------------
-bool CPrimitiveTemplate::ParseWindModifier( const gsl::cstring_span& val )
-{
-	float min, max;
-
-	if ( ParseFloat( val, min, max ) == true )
-	{
-		mWindModifier.SetRange( min, max );
-		return true;
-	}
-
-	return false;
-}
-
-//------------------------------------------------------
 // ParseRotation
 //	Reads in a ranged rotation value
 //
@@ -742,10 +741,23 @@ bool CPrimitiveTemplate::ParseFlags( const gsl::cstring_span& val )
 			{ CSTRING_VIEW( "useBBox" ), FX_USE_BBOX },
 			{ CSTRING_VIEW( "usePhysics" ), FX_APPLY_PHYSICS },
 			{ CSTRING_VIEW( "expensivePhysics" ), FX_EXPENSIVE_PHYSICS },
-			//rww - begin g2 stuff
+			// GHOUL2 COLLISION, IN BOTH TABLES, READ BY ONE GAME SO FAR.
+			// FX_GHOUL2_TRACE and FX_GHOUL2_DECALS already live in the shared
+			// FxPrimitives.h, where they are documented as aliases of
+			// FX_SIZE2_RAND and FX_SIZE2_NONLINEAR - id's own note says the
+			// size2 meaning is used only with cylinders and these only with
+			// particles and decals, so the two readings never meet.
+			//
+			// Their readers are still Academy's alone (CParticle::Update and
+			// the decal arm of CreateEffect) and arrive with FxPrimitives.cpp
+			// and FxScheduler.cpp. Normally that would make this a setter
+			// without a reader, which is the mistake that hid FIX-46 for a day
+			// - it is not one here because NO Outcast effect names either key.
+			// Measured over all 229: ghoul2Collision 0 files, ghoul2Decals 0.
+			// In Academy it is one test effect apiece, mp/test_sparks.efx and
+			// mp/test_wall_impact.efx. So Outcast's behaviour cannot move.
 			{ CSTRING_VIEW( "ghoul2Collision" ), ( FX_GHOUL2_TRACE | FX_APPLY_PHYSICS | FX_EXPENSIVE_PHYSICS ) },
 			{ CSTRING_VIEW( "ghoul2Decals" ), FX_GHOUL2_DECALS },
-			//rww - end
 			{ CSTRING_VIEW( "impactKills" ), FX_KILL_ON_IMPACT },
 			{ CSTRING_VIEW( "impactFx" ), FX_IMPACT_RUNS_FX },
 			{ CSTRING_VIEW( "deathFx" ), FX_DEATH_RUNS_FX },
@@ -1785,7 +1797,6 @@ bool CPrimitiveTemplate::ParsePrimitive( const CGPGroup& grp )
 				{ CSTRING_VIEW( "origin2" ), &CPrimitiveTemplate::ParseOrigin2 },
 				{ CSTRING_VIEW( "radius" ), &CPrimitiveTemplate::ParseRadius },
 				{ CSTRING_VIEW( "height" ), &CPrimitiveTemplate::ParseHeight },
-				{ CSTRING_VIEW( "wind" ), &CPrimitiveTemplate::ParseWindModifier },
 				{ CSTRING_VIEW( "rotation" ), &CPrimitiveTemplate::ParseRotation },
 				{ CSTRING_VIEW( "rotationDelta" ), &CPrimitiveTemplate::ParseRotationDelta },
 				{ CSTRING_VIEW( "flags" ), &CPrimitiveTemplate::ParseFlags },
