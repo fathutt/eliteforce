@@ -25,11 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "g_functions.h"
 #include "g_icarus.h"
-//#include "Q3_Interface.h"
-// The include of Q3_Interface.h above is COMMENTED OUT, so this declaration
-// stays and carries the attribute itself. Deleting it on the strength of a
-// grep for the include was wrong: a commented include is not an include.
-extern void Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
+#include "Q3_Interface.h"
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 
 //==========================================================
@@ -593,7 +589,7 @@ void target_counter_use( gentity_t *self, gentity_t *other, gentity_t *activator
 
 	if ( activator )
 	{
-		Q3_DebugPrint( WL_VERBOSE, "target_counter %s used by %s (%d/%d)\n", self->targetname, activator->targetname, (self->max_health-self->count), self->max_health );
+		Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_counter %s used by %s (%d/%d)\n", self->targetname, activator->targetname, (self->max_health-self->count), self->max_health );
 	}
 
 	if ( self->count )
@@ -757,7 +753,7 @@ void scriptrunner_run (gentity_t *self)
 		{
 			if ( !self->activator )
 			{
-				Q3_DebugPrint( WL_ERROR, "target_scriptrunner tried to run on invalid entity!\n");
+				Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "target_scriptrunner tried to run on invalid entity!\n");
 				return;
 			}
 
@@ -775,19 +771,19 @@ void scriptrunner_run (gentity_t *self)
 				}
 				else
 				{
-					Q3_DebugPrint( WL_ERROR, "target_scriptrunner tried to run on invalid ICARUS activator!\n");
+					Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "target_scriptrunner tried to run on invalid ICARUS activator!\n");
 					return;
 				}
 			}
 
-			Q3_DebugPrint( WL_VERBOSE, "target_scriptrunner running %s on activator %s\n", self->behaviorSet[BSET_USE], self->activator->targetname );
+			Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner running %s on activator %s\n", self->behaviorSet[BSET_USE], self->activator->targetname );
 			ICARUS_RunScript( self->activator, va( "%s/%s", Q3_SCRIPT_DIR, self->behaviorSet[BSET_USE] ) );
 		}
 		else
 		{
 			if ( self->activator )
 			{
-				Q3_DebugPrint( WL_VERBOSE, "target_scriptrunner %s used by %s\n", self->targetname, self->activator->targetname );
+				Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "target_scriptrunner %s used by %s\n", self->targetname, self->activator->targetname );
 			}
 			G_ActivateBehavior( self, BSET_USE );
 		}

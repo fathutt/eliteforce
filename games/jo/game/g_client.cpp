@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_functions.h"
 #include "anims.h"
 #include "g_icarus.h"
+#include "Q3_Interface.h"
 #include "game/wp_saber.h"
 
 // The six colour names, from the reader every .npc file goes through, and the
@@ -35,7 +36,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 extern saber_colors_t TranslateSaberColor( const char *name );
 extern cvar_t *g_saber_color;
 
-extern void Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
 extern int WP_SaberInitBladeData( gentity_t *ent );
 extern void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *weaponModel );
 extern qboolean	CheatsOk( gentity_t *ent );

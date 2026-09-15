@@ -37,9 +37,6 @@ entlist_t			ICARUS_EntList;
 cvarlist_t			ICARUS_CvarList;
 
 extern uint32_t Com_BlockChecksum (const void *buffer, int length);
-// Q3_DebugPrint is declared in Q3_Interface.h, which this file includes.
-// The local copy stood here unannotated and made this translation unit
-// invisible to -Wformat.
 int			ICARUS_entFilter = -1;
 
 extern	stringID_table_t setTable[];
@@ -116,7 +113,7 @@ int ICARUS_RunScript( gentity_t *ent, const char *name )
 
 	if ( ( ICARUS_entFilter == -1 ) || ( ICARUS_entFilter == ent->s.number ) )
 	{
-		Q3_DebugPrint( WL_VERBOSE, "%d Script %s executed by %s %s\n", level.time, (char *) name, ent->classname, ent->targetname );
+		Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "%d Script %s executed by %s %s\n", level.time, (char *) name, ent->classname, ent->targetname );
 	}
 
 	return true;

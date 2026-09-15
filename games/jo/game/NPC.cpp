@@ -948,9 +948,6 @@ void NPC_ApplyScriptFlags (void)
 	}
 }
 
-// Q3_DebugPrint is declared in Q3_Interface.h, which this file includes.
-// The local copy stood here unannotated and made this translation unit
-// invisible to -Wformat.
 void NPC_HandleAIFlags (void)
 {
 	//FIXME: make these flags checks a function call like NPC_CheckAIFlagsAndTimers
@@ -962,7 +959,7 @@ void NPC_HandleAIFlags (void)
 		/*
 		if ( showWaypoints )
 		{
-			Q3_DebugPrint(WL_WARNING, "%s can't navigate to target %s (my wp: %d, goal wp: %d)\n", NPC->targetname, NPCInfo->goalEntity->targetname, NPC->waypoint, NPCInfo->goalEntity->waypoint );
+			Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "%s can't navigate to target %s (my wp: %d, goal wp: %d)\n", NPC->targetname, NPCInfo->goalEntity->targetname, NPC->waypoint, NPCInfo->goalEntity->waypoint );
 		}
 		*/
 

@@ -35,9 +35,6 @@ int	teamCounter[TEAM_NUM_TEAMS];
 
 #define	VALID_ATTACK_CONE	2.0f	//Degrees
 void GetAnglesForDirection( const vec3_t p1, const vec3_t p2, vec3_t out );
-// Q3_DebugPrint is declared in Q3_Interface.h, which this file includes.
-// The local copy stood here unannotated and made this translation unit
-// invisible to -Wformat.
 /*
 void CalcEntitySpot ( gentity_t *ent, spot_t spot, vec3_t point )
 
@@ -710,7 +707,7 @@ qboolean G_ActivateBehavior (gentity_t *self, int bset )
 		//FIXME: between here and actually getting into the ICARUS_RunScript function, the stack gets blown!
 		if ( ( ICARUS_entFilter == -1 ) || ( ICARUS_entFilter == self->s.number ) )
 		{
-			Q3_DebugPrint( WL_VERBOSE, "%s attempting to run bSet %s (%s)\n", self->targetname, GetStringForID( BSETTable, bset ), bs_name );
+			Df3Game()->DebugPrint( IGameInterface::WL_VERBOSE, "%s attempting to run bSet %s (%s)\n", self->targetname, GetStringForID( BSETTable, bset ), bs_name );
 		}
 		ICARUS_RunScript( self, va( "%s/%s", Q3_SCRIPT_DIR, bs_name ) );
 	}

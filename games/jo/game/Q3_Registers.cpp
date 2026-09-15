@@ -24,9 +24,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "Q3_Registers.h"
+#include "Q3_Interface.h"
 #include "qcommon/df3_saved_game_helper.h"
 
-extern	void	Q3_DebugPrint( int level, const char *format, ... ) Q_PRINTF_FORMAT( 2, 3 );
 varString_m		varStrings;
 varFloat_m		varFloats;
 varString_m		varVectors;	//Work around for vector types
@@ -76,7 +76,7 @@ void Q3_DeclareVariable( int type, const char *name )
 
 	if ( numVariables > MAX_VARIABLES )
 	{
-		Q3_DebugPrint( WL_ERROR, "too many variables already declared, maximum is %d\n", MAX_VARIABLES );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "too many variables already declared, maximum is %d\n", MAX_VARIABLES );
 		return;
 	}
 
@@ -95,7 +95,7 @@ void Q3_DeclareVariable( int type, const char *name )
 		break;
 
 	default:
-		Q3_DebugPrint( WL_ERROR, "unknown 'type' for declare() function!\n" );
+		Df3Game()->DebugPrint( IGameInterface::WL_ERROR, "unknown 'type' for declare() function!\n" );
 		return;
 		break;
 	}
@@ -217,7 +217,7 @@ void Q3_InitVariables( void )
 	varVectors.clear();
 
 	if ( numVariables > 0 )
-		Q3_DebugPrint( WL_WARNING, "%d residual variables found!\n", numVariables );
+		Df3Game()->DebugPrint( IGameInterface::WL_WARNING, "%d residual variables found!\n", numVariables );
 
 	numVariables = 0;
 }
