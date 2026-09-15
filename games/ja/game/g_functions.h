@@ -103,13 +103,11 @@ typedef enum
 	thinkF_misc_replicator_item_finish_spawn,
 	thinkF_fx_runner_link,
 	thinkF_fx_runner_think,
-	thinkF_fx_rain_think,		// cdr added
 	thinkF_removeBoltSurface,
 	thinkF_set_MiscAnim,
 	thinkF_LimbThink,
 	thinkF_laserTrapThink,
 	thinkF_TieFighterThink,
-	thinkF_TieBomberThink,
 	thinkF_rocketThink,
 	thinkF_prox_mine_think,
 	thinkF_emplaced_blow,
@@ -134,14 +132,26 @@ typedef enum
 	thinkF_gas_random_jet,
 	thinkF_poll_converter,
 	thinkF_spawn_rack_goods,
-	thinkF_misc_weapon_shooter_aim,
-	thinkF_misc_weapon_shooter_fire,
-	thinkF_beacon_think,
-	thinkF_NoghriGasCloudThink,
 
 	//rww - added for sky portals
 	thinkF_G_PortalifyEntities,
 
+	// ACADEMY'S, APPENDED - NEVER INSERTED. These values travel into a saved
+	// gentity_t as numbers, so a name placed anywhere but the end renumbers
+	// every function after it and silently repoints every save that already
+	// exists. Academy had them interleaved; bringing them to the end is what
+	// leaves Outcast's 232 values exactly where they were.
+	//
+	// Every one is content no Outcast map spawns - rancor, wampa, sand
+	// creature, E-Web, TIE bomber, vehicles - so Outcast declares the names and
+	// never assigns them. The switch in g_functions.cpp does NOT gain these
+	// cases here; that waits for the functions themselves (ARC-56 step 3).
+	thinkF_fx_rain_think,
+	thinkF_TieBomberThink,
+	thinkF_misc_weapon_shooter_aim,
+	thinkF_misc_weapon_shooter_fire,
+	thinkF_beacon_think,
+	thinkF_NoghriGasCloudThink,
 } thinkFunc_t;
 
 // THINK functions...
@@ -326,6 +336,17 @@ typedef enum
 	touchF_touchLaserTrap,
 	touchF_prox_mine_stick,
 	touchF_func_rotating_touch,
+
+	// ACADEMY'S, APPENDED - NEVER INSERTED. These values travel into a saved
+	// gentity_t as numbers, so a name placed anywhere but the end renumbers
+	// every function after it and silently repoints every save that already
+	// exists. Academy had them interleaved; bringing them to the end is what
+	// leaves Outcast's 232 values exactly where they were.
+	//
+	// Every one is content no Outcast map spawns - rancor, wampa, sand
+	// creature, E-Web, TIE bomber, vehicles - so Outcast declares the names and
+	// never assigns them. The switch in g_functions.cpp does NOT gain these
+	// cases here; that waits for the functions themselves (ARC-56 step 3).
 	touchF_TouchTieBomb,
 } touchFunc_t;
 
@@ -414,8 +435,6 @@ typedef enum
 	useF_emplaced_gun_use,
 	useF_shield_power_converter_use,
 	useF_ammo_power_converter_use,
-	useF_bomb_planted_use,
-	useF_beacon_use,
 	useF_security_panel_use,
 	useF_ion_cannon_use,
 	useF_camera_use,
@@ -430,6 +449,19 @@ typedef enum
 	useF_misc_use,
 	useF_pas_use,
 	useF_item_spawn_use,
+
+	// ACADEMY'S, APPENDED - NEVER INSERTED. These values travel into a saved
+	// gentity_t as numbers, so a name placed anywhere but the end renumbers
+	// every function after it and silently repoints every save that already
+	// exists. Academy had them interleaved; bringing them to the end is what
+	// leaves Outcast's 232 values exactly where they were.
+	//
+	// Every one is content no Outcast map spawns - rancor, wampa, sand
+	// creature, E-Web, TIE bomber, vehicles - so Outcast declares the names and
+	// never assigns them. The switch in g_functions.cpp does NOT gain these
+	// cases here; that waits for the functions themselves (ARC-56 step 3).
+	useF_bomb_planted_use,
+	useF_beacon_use,
 	useF_NPC_VehicleSpawnUse,
 	useF_misc_weapon_shooter_use,
 	useF_eweb_use,
@@ -534,9 +566,6 @@ typedef enum
 	painF_NPC_Probe_Pain,
 	painF_NPC_MineMonster_Pain,
 	painF_NPC_Howler_Pain,
-	painF_NPC_Rancor_Pain,
-	painF_NPC_Wampa_Pain,
-	painF_NPC_SandCreature_Pain,
 	painF_NPC_Seeker_Pain,
 	painF_NPC_Remote_Pain,
 	painF_emplaced_gun_pain,
@@ -548,6 +577,20 @@ typedef enum
 	painF_GasBurst,
 	painF_CrystalCratePain,
 	painF_TurretPain,
+
+	// ACADEMY'S, APPENDED - NEVER INSERTED. These values travel into a saved
+	// gentity_t as numbers, so a name placed anywhere but the end renumbers
+	// every function after it and silently repoints every save that already
+	// exists. Academy had them interleaved; bringing them to the end is what
+	// leaves Outcast's 232 values exactly where they were.
+	//
+	// Every one is content no Outcast map spawns - rancor, wampa, sand
+	// creature, E-Web, TIE bomber, vehicles - so Outcast declares the names and
+	// never assigns them. The switch in g_functions.cpp does NOT gain these
+	// cases here; that waits for the functions themselves (ARC-56 step 3).
+	painF_NPC_Rancor_Pain,
+	painF_NPC_Wampa_Pain,
+	painF_NPC_SandCreature_Pain,
 	painF_eweb_pain,
 } painFunc_t;
 
@@ -606,6 +649,17 @@ typedef enum
 	dieF_misc_atst_die,
 	dieF_misc_panel_turret_die,
 	dieF_thermal_die,
+
+	// ACADEMY'S, APPENDED - NEVER INSERTED. These values travel into a saved
+	// gentity_t as numbers, so a name placed anywhere but the end renumbers
+	// every function after it and silently repoints every save that already
+	// exists. Academy had them interleaved; bringing them to the end is what
+	// leaves Outcast's 232 values exactly where they were.
+	//
+	// Every one is content no Outcast map spawns - rancor, wampa, sand
+	// creature, E-Web, TIE bomber, vehicles - so Outcast declares the names and
+	// never assigns them. The switch in g_functions.cpp does NOT gain these
+	// cases here; that waits for the functions themselves (ARC-56 step 3).
 	dieF_eweb_die,
 } dieFunc_t;
 

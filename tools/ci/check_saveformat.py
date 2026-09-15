@@ -134,7 +134,27 @@ BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
 # Which recipe computed the digest in the baseline. It is written into the file
 # so that changing the recipe is a visible, deliberate act rather than a silent
 # one - see --algorithm-change in main().
-ALGORITHM = "per-game-v3"
+ALGORITHM = "per-game-v4"
+
+# AN ENUM WHOSE VALUE IS WRITTEN BY AN sg_export. Renumbering one of these
+# changes what every existing save MEANS without touching a single archiver -
+# the line "saved_game.write<int32_t>(e_ThinkFunc)" is identical before and
+# after - so hashing the archivers cannot see it. That hole was found on
+# 15 September, when unioning g_functions.h moved 66 of Academy's enumerators
+# and this check printed "the format has not moved".
+#
+# It is the same shape as CI-25 and CI-32: the check measured the thing it
+# named rather than the thing it promised. Here the promise is "what a save
+# file means", and a number's meaning lives in the enum, not in the write.
+#
+# animNumber_t is on this list because ps.torsoAnim and ps.legsAnim are
+# archived as int32, which is what makes the coming anims.h union a format
+# change and not just a rename.
+ARCHIVED_ENUMS = (
+    "thinkFunc_t", "clThinkFunc_t", "reachedFunc_t", "blockedFunc_t",
+    "touchFunc_t", "useFunc_t", "painFunc_t", "dieFunc_t",
+    "animNumber_t",
+)
 
 VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(
@@ -290,6 +310,36 @@ def bodies_in(text):
     return found
 
 
+ENUM_NAME_RE = re.compile(
+    r"^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*(?:=[^,\n]*)?,", re.M)
+
+
+def archived_enums_in(text):
+    """The enumerator ORDER of every archived enum this file declares.
+
+    Order is the whole point: these are written to disk as their numeric value,
+    so inserting a name anywhere but the end repoints every save after it.
+    """
+    parts = []
+
+    for enum in ARCHIVED_ENUMS:
+        marker = "} %s;" % enum
+        end = text.find(marker)
+
+        if end < 0:
+            continue
+
+        start = text.rfind("typedef enum", 0, end)
+
+        if start < 0:
+            continue
+
+        names = ENUM_NAME_RE.findall(text[start:end])
+        parts.append("enum %s: %s" % (enum, ",".join(names)))
+
+    return parts
+
+
 def collect():
     """Returns (digest, per-file digests) - the second is for naming what moved."""
     per_file = {}
@@ -316,6 +366,11 @@ def collect():
                     text = strip_comments(f.read())
 
                 parts = bodies_in(text)
+
+                # ...and the ORDER of any enum whose values go to disk. See
+                # ARCHIVED_ENUMS: an archiver can stay byte-identical while
+                # what it writes starts meaning something else.
+                parts += archived_enums_in(text)
 
                 # ANY file that reads or writes a chunk is a driver. It used
                 # to be three named by hand, and G_Timer.cpp - which writes a
