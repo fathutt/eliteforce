@@ -1601,7 +1601,12 @@ bool CPrimitiveTemplate::ParseGroup( const CGPGroup& grp, const StringViewIMap< 
 		auto pos = parseMethods.find( cur.GetName() );
 		if( pos == parseMethods.end() )
 		{
-			theFxHelper.Print( "Unknown key parsing %s group!", name );
+			// NAME THE KEY. What stood here said only that something in some
+			// group was not understood, which tells whoever reads the console
+			// nothing they can act on - not the key, not the primitive, and
+			// not even a newline to end the line with.
+			theFxHelper.Print( "FxTemplate: unknown key \"%.*s\" in a %s group of primitive \"%s\"\n",
+				(int)cur.GetName().size(), cur.GetName().data(), name, mName );
 		}
 		else
 		{
@@ -1839,7 +1844,8 @@ bool CPrimitiveTemplate::ParsePrimitive( const CGPGroup& grp )
 		// Error
 		else
 		{
-			theFxHelper.Print( "Unknown key parsing an effect primitive!\n" );
+			theFxHelper.Print( "FxTemplate: unknown key \"%.*s\" in primitive \"%s\"\n",
+				(int)prop.GetName().size(), prop.GetName().data(), mName );
 		}
 	}
 
@@ -1863,7 +1869,8 @@ bool CPrimitiveTemplate::ParsePrimitive( const CGPGroup& grp )
 		auto pos = parseMethods.find( subGrp.GetName() );
 		if( pos == parseMethods.end() )
 		{
-			theFxHelper.Print( "Unknown group key parsing a particle!\n" );
+			theFxHelper.Print( "FxTemplate: unknown group \"%.*s\" in primitive \"%s\"\n",
+				(int)subGrp.GetName().size(), subGrp.GetName().data(), mName );
 		}
 		else
 		{
