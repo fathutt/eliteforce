@@ -94,7 +94,7 @@ set(JAGameGameFiles
 	"${JADir}/game/g_turret.cpp"
 	"${JADir}/game/g_utils.cpp"
 	"${JADir}/game/g_weapon.cpp"
-	"${JADir}/game/g_weaponLoad.cpp"
+	"${JADir}/game/g_weaponLoad_table.h"
 	"${CodeDir}/qcommon/GenericParser2.cpp"
 	"${JADir}/game/NPC.cpp"
 	"${JADir}/game/NPC_behavior.cpp"

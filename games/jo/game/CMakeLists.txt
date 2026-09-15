@@ -91,7 +91,7 @@ set(JOGameGameFiles
 	"${JODir}/game/g_turret.cpp"
 	"${JODir}/game/g_utils.cpp"
 	"${JODir}/game/g_weapon.cpp"
-	"${JODir}/game/g_weaponLoad.cpp"
+	"${JODir}/game/g_weaponLoad_table.h"
 	"${CodeDir}/qcommon/GenericParser2.cpp"
 	"${JODir}/game/wp_bryar_pistol.cpp"
 	"${JODir}/game/wp_saber.cpp"

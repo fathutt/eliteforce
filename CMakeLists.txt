@@ -454,6 +454,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/wp_thermal.cpp"
 	"${GameSharedDir}/game/g_missile.cpp"
 	"${GameSharedDir}/game/wp_melee.cpp"
+	"${GameSharedDir}/game/g_weaponLoad.cpp"
 	)
 
 set(GameSharedGameHeaders

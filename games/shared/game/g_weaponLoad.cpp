@@ -23,7 +23,47 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // g_weaponLoad.cpp
 // fills in memory struct with ext_dat\weapons.dat
 
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-99. 437 disagreeing lines of 1397 against 1453, and about 290 of them are
+// SPACES: Outcast's six default tables are aligned with spaces and Academy's
+// with tabs, and Academy writes 0.0f where Outcast writes 0 in the two float
+// tables. Compared by VALUE rather than by line - all six tables parsed and the
+// numbers held against each other - the six agree entry for entry, 29 of 29,
+// every one. Not one weapon's default damage, splash or radius differs between
+// the games. That is a measurement and not an impression; it is what made this
+// pair safe to take.
+//
+// What is left after the whitespace is data, and it goes to the per-game
+// g_weaponLoad_table.h:
+//
+// THE NAME A GAME'S weapons.dat USES FOR A SLOT. Outcast's file was written for
+// JK2, where the player's starting gun is called the Bryar pistol and sits in
+// the slot the unified weapon_t calls WP_BLASTER_PISTOL. ARC-12 settled this
+// when it made one weapon_t for both games - the commit is called "the pistols
+// that had swapped names" - and the translation is Outcast's, deliberate, and
+// fills BOTH slots. It nearly got "found" again as a bug on 15 September, which
+// is habit eight: ask whether a divergence is ours before deciding it.
+//
+// THREE ENTRIES IN THE EFFECT TABLE. FX_ConcProjectileThink,
+// FX_TuskenShotProjectileThink and FX_NoghriShotProjectileThink are Academy's
+// and the linker wants them, so they sit in Academy's table and Outcast's is
+// empty - the arrangement from g_svcmds at ARC-89 and g_functions at ARC-95.
+//
+// THE RETAIL NAME IN THE "weapons.dat is missing" ERROR. That message is ours,
+// and it names the game whose INSTALLATION the player should check, which is a
+// statement about a folder on their disk and stays the retail name - see
+// code/qcommon/df3_titles.h on why those are not renamed. One macro per game.
+//
+// One thing was decided rather than moved: the bound on a parsed integer is
+// Academy's 200 and not Outcast's 100. It is a sanity check on a field neither
+// game's data comes close to filling, and two different numbers for the same
+// check in the same parser is the kind of difference that has no owner.
+
+// this is excluded from PCH usage 'cos it looks kinda scary to me, being game and ui.... -Ste
+#include "game/g_local.h"
+#include "game/g_weaponLoad_table.h"
 
 typedef struct {
 	const char	*name;
@@ -90,6 +130,7 @@ func_t	funcs[] = {
 	{"atstmain_func",		FX_ATSTMainProjectileThink},
 	{"atst_side_alt_func",	FX_ATSTSideAltProjectileThink},
 	{"atst_side_main_func",	FX_ATSTSideMainProjectileThink},
+	DF3_WEAPON_FX_FUNCS_EXTRA
 	{NULL,					NULL}
 };
 
@@ -160,195 +201,225 @@ typedef struct
 
 // This is used as a fallback for each new field, in case they're using base files --eez
 const int defaultDamage[] = {
-	0,                     // WP_NONE
-	0,                     // WP_SABER		// handled elsewhere
-	BRYAR_PISTOL_DAMAGE,   // WP_BLASTER_PISTOL
-	BLASTER_DAMAGE,        // WP_BLASTER
-	DISRUPTOR_MAIN_DAMAGE, // WP_DISRUPTOR
-	BOWCASTER_DAMAGE,      // WP_BOWCASTER
-	REPEATER_DAMAGE,       // WP_REPEATER
-	DEMP2_DAMAGE,          // WP_DEMP2
-	FLECHETTE_DAMAGE,      // WP_FLECHETTE
-	ROCKET_DAMAGE,         // WP_ROCKET_LAUNCHER
-	TD_DAMAGE,             // WP_THERMAL
-	LT_DAMAGE,             // WP_TRIP_MINE
-	FLECHETTE_MINE_DAMAGE, // WP_DET_PACK		// HACK, this is what the code sez.
-	CONC_DAMAGE,           // WP_CONCUSSION
-	0,                     // WP_MELEE		// handled by the melee attack function
-	ATST_MAIN_DAMAGE,      // WP_ATST_MAIN
-	ATST_SIDE_MAIN_DAMAGE, // WP_ATST_SIDE
-	STUN_BATON_DAMAGE,     // WP_STUN_BATON
-	BRYAR_PISTOL_DAMAGE,   // WP_BRYAR_PISTOL
-	EMPLACED_DAMAGE,       // WP_EMPLACED_GUN
-	BRYAR_PISTOL_DAMAGE,   // WP_BOT_LASER
-	0,                     // WP_TURRET		// handled elsewhere
-	EMPLACED_DAMAGE,       // WP_TIE_FIGHTER
-	EMPLACED_DAMAGE,       // WP_RAPID_FIRE_CONC
-	BRYAR_PISTOL_DAMAGE,   // WP_JAWA
-	0,                     // WP_TUSKEN_RIFLE
-	0,                     // WP_TUSKEN_STAFF
-	0,                     // WP_SCEPTER
-	0                      // WP_NOGHRI_STICK
+	0,							// WP_NONE
+	0,							// WP_SABER				// handled elsewhere
+	BRYAR_PISTOL_DAMAGE,		// WP_BLASTER_PISTOL
+	BLASTER_DAMAGE,				// WP_BLASTER
+	DISRUPTOR_MAIN_DAMAGE,		// WP_DISRUPTOR
+	BOWCASTER_DAMAGE,			// WP_BOWCASTER
+	REPEATER_DAMAGE,			// WP_REPEATER
+	DEMP2_DAMAGE,				// WP_DEMP2
+	FLECHETTE_DAMAGE,			// WP_FLECHETTE
+	ROCKET_DAMAGE,				// WP_ROCKET_LAUNCHER
+	TD_DAMAGE,					// WP_THERMAL
+	LT_DAMAGE,					// WP_TRIP_MINE
+	FLECHETTE_MINE_DAMAGE,		// WP_DET_PACK			// HACK, this is what the code sez.
+	CONC_DAMAGE,				// WP_CONCUSSION
+
+	0,							// WP_MELEE				// handled by the melee attack function
+
+	ATST_MAIN_DAMAGE,			// WP_ATST_MAIN
+	ATST_SIDE_MAIN_DAMAGE,		// WP_ATST_SIDE
+
+	STUN_BATON_DAMAGE,			// WP_STUN_BATON
+
+	BRYAR_PISTOL_DAMAGE,		// WP_BRYAR_PISTOL
+	EMPLACED_DAMAGE,			// WP_EMPLACED_GUN
+	BRYAR_PISTOL_DAMAGE,		// WP_BOT_LASER
+	0,							// WP_TURRET			// handled elsewhere
+	EMPLACED_DAMAGE,			// WP_TIE_FIGHTER
+	EMPLACED_DAMAGE,			// WP_RAPID_FIRE_CONC,
+
+	BRYAR_PISTOL_DAMAGE,		// WP_JAWA
+	0,							// WP_TUSKEN_RIFLE
+	0,							// WP_TUSKEN_STAFF
+	0,							// WP_SCEPTER
+	0,							// WP_NOGHRI_STICK
 };
 
 const int defaultAltDamage[] = {
-	0,                     // WP_NONE
-	0,                     // WP_SABER		// handled elsewhere
-	BRYAR_PISTOL_DAMAGE,   // WP_BLASTER_PISTOL
-	BLASTER_DAMAGE,        // WP_BLASTER
-	DISRUPTOR_ALT_DAMAGE,  // WP_DISRUPTOR
-	BOWCASTER_DAMAGE,      // WP_BOWCASTER
-	REPEATER_ALT_DAMAGE,   // WP_REPEATER
-	DEMP2_ALT_DAMAGE,      // WP_DEMP2
-	FLECHETTE_ALT_DAMAGE,  // WP_FLECHETTE
-	ROCKET_DAMAGE,         // WP_ROCKET_LAUNCHER
-	TD_ALT_DAMAGE,         // WP_THERMAL
-	LT_DAMAGE,             // WP_TRIP_MINE
-	FLECHETTE_MINE_DAMAGE, // WP_DET_PACK		// HACK, this is what the code sez.
-	CONC_ALT_DAMAGE,       // WP_CONCUSSION
-	0,                     // WP_MELEE		// handled by the melee attack function
-	ATST_MAIN_DAMAGE,      // WP_ATST_MAIN
-	ATST_SIDE_ALT_DAMAGE,  // WP_ATST_SIDE
-	STUN_BATON_ALT_DAMAGE, // WP_STUN_BATON
-	BRYAR_PISTOL_DAMAGE,   // WP_BRYAR_PISTOL
-	EMPLACED_DAMAGE,       // WP_EMPLACED_GUN
-	BRYAR_PISTOL_DAMAGE,   // WP_BOT_LASER
-	0,                     // WP_TURRET		// handled elsewhere
-	EMPLACED_DAMAGE,       // WP_TIE_FIGHTER
-	0,                     // WP_RAPID_FIRE_CONC		// repeater alt damage is used instead
-	BRYAR_PISTOL_DAMAGE,   // WP_JAWA
-	0,                     // WP_TUSKEN_RIFLE
-	0,                     // WP_TUSKEN_STAFF
-	0,                     // WP_SCEPTER
-	0                      // WP_NOGHRI_STICK
+	0,						// WP_NONE
+	0,						// WP_SABER					// handled elsewhere
+	BRYAR_PISTOL_DAMAGE,	// WP_BLASTER_PISTOL
+	BLASTER_DAMAGE,			// WP_BLASTER
+	DISRUPTOR_ALT_DAMAGE,	// WP_DISRUPTOR
+	BOWCASTER_DAMAGE,		// WP_BOWCASTER
+	REPEATER_ALT_DAMAGE,	// WP_REPEATER
+	DEMP2_ALT_DAMAGE,		// WP_DEMP2
+	FLECHETTE_ALT_DAMAGE,	// WP_FLECHETTE
+	ROCKET_DAMAGE,			// WP_ROCKET_LAUNCHER
+	TD_ALT_DAMAGE,			// WP_THERMAL
+	LT_DAMAGE,				// WP_TRIP_MINE
+	FLECHETTE_MINE_DAMAGE,	// WP_DET_PACK				// HACK, this is what the code sez.
+	CONC_ALT_DAMAGE,		// WP_CONCUSSION
+
+	0,						// WP_MELEE					// handled by the melee attack function
+
+	ATST_MAIN_DAMAGE,		// WP_ATST_MAIN
+	ATST_SIDE_ALT_DAMAGE,	// WP_ATST_SIDE
+
+	STUN_BATON_ALT_DAMAGE,	// WP_STUN_BATON
+
+	BRYAR_PISTOL_DAMAGE,	// WP_BRYAR_PISTOL
+	EMPLACED_DAMAGE,		// WP_EMPLACED_GUN
+	BRYAR_PISTOL_DAMAGE,	// WP_BOT_LASER
+	0,						// WP_TURRET				// handled elsewhere
+	EMPLACED_DAMAGE,		// WP_TIE_FIGHTER
+	0,						// WP_RAPID_FIRE_CONC		// repeater alt damage is used instead
+
+	BRYAR_PISTOL_DAMAGE,	// WP_JAWA
+	0,						// WP_TUSKEN_RIFLE
+	0,						// WP_TUSKEN_STAFF
+	0,						// WP_SCEPTER
+	0,						// WP_NOGHRI_STICK
 };
 
 const int defaultSplashDamage[] = {
-	0,                            // WP_NONE
-	0,                            // WP_SABER
-	0,                            // WP_BLASTER_PISTOL
-	0,                            // WP_BLASTER
-	0,                            // WP_DISRUPTOR
-	BOWCASTER_SPLASH_DAMAGE,      // WP_BOWCASTER
-	0,                            // WP_REPEATER
-	0,                            // WP_DEMP2
-	0,                            // WP_FLECHETTE
-	ROCKET_SPLASH_DAMAGE,         // WP_ROCKET_LAUNCHER
-	TD_SPLASH_DAM,                // WP_THERMAL
-	LT_SPLASH_DAM,                // WP_TRIP_MINE
-	FLECHETTE_MINE_SPLASH_DAMAGE, // WP_DET_PACK		// HACK, this is what the code sez.
-	CONC_SPLASH_DAMAGE,           // WP_CONCUSSION
-	0,                            // WP_MELEE
-	0,                            // WP_ATST_MAIN
-	ATST_SIDE_MAIN_SPLASH_DAMAGE, // WP_ATST_SIDE
-	0,                            // WP_STUN_BATON
-	0,                            // WP_BRYAR_PISTOL
-	0,                            // WP_EMPLACED_GUN
-	0,                            // WP_BOT_LASER
-	0,                            // WP_TURRET
-	0,                            // WP_TIE_FIGHTER
-	0,                            // WP_RAPID_FIRE_CONC
-	0,                            // WP_JAWA
-	0,                            // WP_TUSKEN_RIFLE
-	0,                            // WP_TUSKEN_STAFF
-	0,                            // WP_SCEPTER
-	0                             // WP_NOGHRI_STICK
+	0,								// WP_NONE
+	0,								// WP_SABER
+	0,								// WP_BLASTER_PISTOL
+	0,								// WP_BLASTER
+	0,								// WP_DISRUPTOR
+	BOWCASTER_SPLASH_DAMAGE,		// WP_BOWCASTER
+	0,								// WP_REPEATER
+	0,								// WP_DEMP2
+	0,								// WP_FLECHETTE
+	ROCKET_SPLASH_DAMAGE,			// WP_ROCKET_LAUNCHER
+	TD_SPLASH_DAM,					// WP_THERMAL
+	LT_SPLASH_DAM,					// WP_TRIP_MINE
+	FLECHETTE_MINE_SPLASH_DAMAGE,	// WP_DET_PACK		// HACK, this is what the code sez.
+	CONC_SPLASH_DAMAGE,				// WP_CONCUSSION
+
+	0,								// WP_MELEE
+
+	0,								// WP_ATST_MAIN
+	ATST_SIDE_MAIN_SPLASH_DAMAGE,	// WP_ATST_SIDE
+
+	0,								// WP_STUN_BATON
+
+	0,								// WP_BRYAR_PISTOL
+	0,								// WP_EMPLACED_GUN
+	0,								// WP_BOT_LASER
+	0,								// WP_TURRET
+	0,								// WP_TIE_FIGHTER
+	0,								// WP_RAPID_FIRE_CONC
+
+	0,								// WP_JAWA
+	0,								// WP_TUSKEN_RIFLE
+	0,								// WP_TUSKEN_STAFF
+	0,								// WP_SCEPTER
+	0,								// WP_NOGHRI_STICK
 };
 
 const float defaultSplashRadius[] = {
-	0,                            // WP_NONE
-	0,                            // WP_SABER
-	0,                            // WP_BLASTER_PISTOL
-	0,                            // WP_BLASTER
-	0,                            // WP_DISRUPTOR
-	BOWCASTER_SPLASH_RADIUS,      // WP_BOWCASTER
-	0,                            // WP_REPEATER
-	0,                            // WP_DEMP2
-	0,                            // WP_FLECHETTE
-	ROCKET_SPLASH_RADIUS,         // WP_ROCKET_LAUNCHER
-	TD_SPLASH_RAD,                // WP_THERMAL
-	LT_SPLASH_RAD,                // WP_TRIP_MINE
-	FLECHETTE_MINE_SPLASH_RADIUS, // WP_DET_PACK		// HACK, this is what the code sez.
-	CONC_SPLASH_RADIUS,           // WP_CONCUSSION
-	0,                            // WP_MELEE
-	0,                            // WP_ATST_MAIN
-	ATST_SIDE_MAIN_SPLASH_RADIUS, // WP_ATST_SIDE
-	0,                            // WP_STUN_BATON
-	0,                            // WP_BRYAR_PISTOL
-	0,                            // WP_EMPLACED_GUN
-	0,                            // WP_BOT_LASER
-	0,                            // WP_TURRET
-	0,                            // WP_TIE_FIGHTER
-	0,                            // WP_RAPID_FIRE_CONC
-	0.0f,                         // WP_JAWA
-	0.0f,                         // WP_TUSKEN_RIFLE
-	0.0f,                         // WP_TUSKEN_STAFF
-	0.0f,                         // WP_SCEPTER
-	0.0f                          // WP_NOGHRI_STICK
+	0.0f,							// WP_NONE
+	0.0f,							// WP_SABER
+	0.0f,							// WP_BLASTER_PISTOL
+	0.0f,							// WP_BLASTER
+	0.0f,							// WP_DISRUPTOR
+	BOWCASTER_SPLASH_RADIUS,		// WP_BOWCASTER
+	0.0f,							// WP_REPEATER
+	0.0f,							// WP_DEMP2
+	0.0f,							// WP_FLECHETTE
+	ROCKET_SPLASH_RADIUS,			// WP_ROCKET_LAUNCHER
+	TD_SPLASH_RAD,					// WP_THERMAL
+	LT_SPLASH_RAD,					// WP_TRIP_MINE
+	FLECHETTE_MINE_SPLASH_RADIUS,	// WP_DET_PACK		// HACK, this is what the code sez.
+	CONC_SPLASH_RADIUS,				// WP_CONCUSSION
+
+	0.0f,							// WP_MELEE
+
+	0.0f,							// WP_ATST_MAIN
+	ATST_SIDE_MAIN_SPLASH_RADIUS,	// WP_ATST_SIDE
+
+	0.0f,							// WP_STUN_BATON
+
+	0.0f,							// WP_BRYAR_PISTOL
+	0.0f,							// WP_EMPLACED_GUN
+	0.0f,							// WP_BOT_LASER
+	0.0f,							// WP_TURRET
+	0.0f,							// WP_TIE_FIGHTER
+	0.0f,							// WP_RAPID_FIRE_CONC
+
+	0.0f,							// WP_JAWA
+	0.0f,							// WP_TUSKEN_RIFLE
+	0.0f,							// WP_TUSKEN_STAFF
+	0.0f,							// WP_SCEPTER
+	0.0f,							// WP_NOGHRI_STICK
 };
 
 const int defaultAltSplashDamage[] = {
-	0,                            // WP_NONE
-	0,                            // WP_SABER		// handled elsewhere
-	0,                            // WP_BLASTER_PISTOL
-	0,                            // WP_BLASTER
-	0,                            // WP_DISRUPTOR
-	BOWCASTER_SPLASH_DAMAGE,      // WP_BOWCASTER
-	REPEATER_ALT_SPLASH_DAMAGE,   // WP_REPEATER
-	DEMP2_ALT_DAMAGE,             // WP_DEMP2
-	FLECHETTE_ALT_SPLASH_DAM,     // WP_FLECHETTE
-	ROCKET_SPLASH_DAMAGE,         // WP_ROCKET_LAUNCHER
-	TD_ALT_SPLASH_DAM,            // WP_THERMAL
-	TD_ALT_SPLASH_DAM,            // WP_TRIP_MINE
-	FLECHETTE_MINE_SPLASH_DAMAGE, // WP_DET_PACK		// HACK, this is what the code sez.
-	0,                            // WP_CONCUSSION
-	0,                            // WP_MELEE		// handled by the melee attack function
-	0,                            // WP_ATST_MAIN
-	ATST_SIDE_ALT_SPLASH_DAMAGE,  // WP_ATST_SIDE
-	0,                            // WP_STUN_BATON
-	0,                            // WP_BRYAR_PISTOL
-	0,                            // WP_EMPLACED_GUN
-	0,                            // WP_BOT_LASER
-	0,                            // WP_TURRET		// handled elsewhere
-	0,                            // WP_TIE_FIGHTER
-	0,                            // WP_RAPID_FIRE_CONC
-	0,                            // WP_JAWA
-	0,                            // WP_TUSKEN_RIFLE
-	0,                            // WP_TUSKEN_STAFF
-	0,                            // WP_SCEPTER
-	0                             // WP_NOGHRI_STICK
+	0,								// WP_NONE
+	0,								// WP_SABER			// handled elsewhere
+	0,								// WP_BLASTER_PISTOL
+	0,								// WP_BLASTER
+	0,								// WP_DISRUPTOR
+	BOWCASTER_SPLASH_DAMAGE,		// WP_BOWCASTER
+	REPEATER_ALT_SPLASH_DAMAGE,		// WP_REPEATER
+	DEMP2_ALT_DAMAGE,				// WP_DEMP2
+	FLECHETTE_ALT_SPLASH_DAM,		// WP_FLECHETTE
+	ROCKET_SPLASH_DAMAGE,			// WP_ROCKET_LAUNCHER
+	TD_ALT_SPLASH_DAM,				// WP_THERMAL
+	TD_ALT_SPLASH_DAM,				// WP_TRIP_MINE
+	FLECHETTE_MINE_SPLASH_DAMAGE,	// WP_DET_PACK		// HACK, this is what the code sez.
+	0,								// WP_CONCUSSION
+
+	0,								// WP_MELEE			// handled by the melee attack function
+
+	0,								// WP_ATST_MAIN
+	ATST_SIDE_ALT_SPLASH_DAMAGE,	// WP_ATST_SIDE
+
+	0,								// WP_STUN_BATON
+
+	0,								// WP_BRYAR_PISTOL
+	0,								// WP_EMPLACED_GUN
+	0,								// WP_BOT_LASER
+	0,								// WP_TURRET		// handled elsewhere
+	0,								// WP_TIE_FIGHTER
+	0,								// WP_RAPID_FIRE_CONC
+
+	0,								// WP_JAWA
+	0,								// WP_TUSKEN_RIFLE
+	0,								// WP_TUSKEN_STAFF
+	0,								// WP_SCEPTER
+	0,								// WP_NOGHRI_STICK
 };
 
 const float defaultAltSplashRadius[] = {
-	0,                           // WP_NONE
-	0,                           // WP_SABER		// handled elsewhere
-	0,                           // WP_BLASTER_PISTOL
-	0,                           // WP_BLASTER
-	0,                           // WP_DISRUPTOR
-	BOWCASTER_SPLASH_RADIUS,     // WP_BOWCASTER
-	REPEATER_ALT_SPLASH_RADIUS,  // WP_REPEATER
-	DEMP2_ALT_SPLASHRADIUS,      // WP_DEMP2
-	FLECHETTE_ALT_SPLASH_RAD,    // WP_FLECHETTE
-	ROCKET_SPLASH_RADIUS,        // WP_ROCKET_LAUNCHER
-	TD_ALT_SPLASH_RAD,           // WP_THERMAL
-	LT_SPLASH_RAD,               // WP_TRIP_MINE
-	FLECHETTE_ALT_SPLASH_RAD,    // WP_DET_PACK		// HACK, this is what the code sez.
-	0.0f,                        // WP_CONCUSSION
-	0,                           // WP_MELEE		// handled by the melee attack function
-	0,                           // WP_ATST_MAIN
-	ATST_SIDE_ALT_SPLASH_RADIUS, // WP_ATST_SIDE
-	0,                           // WP_STUN_BATON
-	0,                           // WP_BRYAR_PISTOL
-	0,                           // WP_EMPLACED_GUN
-	0,                           // WP_BOT_LASER
-	0,                           // WP_TURRET		// handled elsewhere
-	0,                           // WP_TIE_FIGHTER
-	0,                           // WP_RAPID_FIRE_CONC
-	0.0f,                        // WP_JAWA
-	0.0f,                        // WP_TUSKEN_RIFLE
-	0.0f,                        // WP_TUSKEN_STAFF
-	0.0f,                        // WP_SCEPTER
-	0.0f                         // WP_NOGHRI_STICK
+	0.0f,							// WP_NONE
+	0.0f,							// WP_SABER		// handled elsewhere
+	0.0f,							// WP_BLASTER_PISTOL
+	0.0f,							// WP_BLASTER
+	0.0f,							// WP_DISRUPTOR
+	BOWCASTER_SPLASH_RADIUS,		// WP_BOWCASTER
+	REPEATER_ALT_SPLASH_RADIUS,		// WP_REPEATER
+	DEMP2_ALT_SPLASHRADIUS,			// WP_DEMP2
+	FLECHETTE_ALT_SPLASH_RAD,		// WP_FLECHETTE
+	ROCKET_SPLASH_RADIUS,			// WP_ROCKET_LAUNCHER
+	TD_ALT_SPLASH_RAD,				// WP_THERMAL
+	LT_SPLASH_RAD,					// WP_TRIP_MINE
+	FLECHETTE_ALT_SPLASH_RAD,		// WP_DET_PACK		// HACK, this is what the code sez.
+	0.0f,							// WP_CONCUSSION
+
+	0.0f,							// WP_MELEE			// handled by the melee attack function
+
+	0.0f,							// WP_ATST_MAIN
+	ATST_SIDE_ALT_SPLASH_RADIUS,	// WP_ATST_SIDE
+
+	0.0f,							// WP_STUN_BATON
+
+	0.0f,							// WP_BRYAR_PISTOL
+	0.0f,							// WP_EMPLACED_GUN
+	0.0f,							// WP_BOT_LASER
+	0.0f,							// WP_TURRET		// handled elsewhere
+	0.0f,							// WP_TIE_FIGHTER
+	0.0f,							// WP_RAPID_FIRE_CONC
+
+	0.0f,							// WP_JAWA
+	0.0f,							// WP_TUSKEN_RIFLE
+	0.0f,							// WP_TUSKEN_STAFF
+	0.0f,							// WP_SCEPTER
+	0.0f,							// WP_NOGHRI_STICK
 };
 
 // ARC-06: the six tables above are indexed by weapon_t and NOTHING said so.
@@ -394,6 +465,8 @@ wpnParms_t WpnParms[] =
 	{ "fireTime",			WPN_FireTime },
 	{ "firingsound",		WPN_FiringSnd },
 	{ "altfiringsound",	WPN_AltFiringSnd },
+//	{ "flashsound",		WPN_FlashSnd },
+//	{ "altflashsound",	WPN_AltFlashSnd },
 	{ "stopsound",		WPN_StopSnd },
 	{ "chargesound",		WPN_ChargeSnd },
 	{ "altchargesound",	WPN_AltChargeSnd },
@@ -454,12 +527,24 @@ void WPN_WeaponType( const char **holdBuf)
 	}
 
 	// FIXME : put this in an array (maybe a weaponDataInternal array???)
-	if (!Q_stricmp(tokenStr,"WP_NONE"))
+	//
+	// The per-game arm runs FIRST and can claim a name outright - see
+	// g_weaponLoad_table.h. Outcast claims the two pistols, because its
+	// weapons.dat is JK2's file and JK2's "WP_BRYAR_PISTOL" is the slot this
+	// enumeration calls WP_BLASTER_PISTOL (ARC-12). Academy claims nothing and
+	// falls straight through to the list below.
+	if ( G_WeaponNumForPerGameName( tokenStr, &weaponNum ) )
+	{
+		// answered by the game
+	}
+	else if (!Q_stricmp(tokenStr,"WP_NONE"))
 		weaponNum = WP_NONE;
 	else if (!Q_stricmp(tokenStr,"WP_SABER"))
 		weaponNum = WP_SABER;
-	else if (!Q_stricmp(tokenStr,"WP_BRYAR_PISTOL"))
+	else if (!Q_stricmp(tokenStr,"WP_BLASTER_PISTOL"))
 		weaponNum = WP_BLASTER_PISTOL;
+	else if (!Q_stricmp(tokenStr,"WP_BRYAR_PISTOL"))
+		weaponNum = WP_BRYAR_PISTOL;
 	else if (!Q_stricmp(tokenStr,"WP_BLASTER"))
 		weaponNum = WP_BLASTER;
 	else if (!Q_stricmp(tokenStr,"WP_DISRUPTOR"))
@@ -474,6 +559,8 @@ void WPN_WeaponType( const char **holdBuf)
 		weaponNum = WP_FLECHETTE;
 	else if (!Q_stricmp(tokenStr,"WP_ROCKET_LAUNCHER"))
 		weaponNum = WP_ROCKET_LAUNCHER;
+	else if (!Q_stricmp(tokenStr,"WP_CONCUSSION"))
+		weaponNum = WP_CONCUSSION;
 	else if (!Q_stricmp(tokenStr,"WP_THERMAL"))
 		weaponNum = WP_THERMAL;
 	else if (!Q_stricmp(tokenStr,"WP_TRIP_MINE"))
@@ -498,8 +585,16 @@ void WPN_WeaponType( const char **holdBuf)
 		weaponNum = WP_TIE_FIGHTER;
 	else if (!Q_stricmp(tokenStr,"WP_RAPID_FIRE_CONC"))
 		weaponNum = WP_RAPID_FIRE_CONC;
-	else if (!Q_stricmp(tokenStr,"WP_BLASTER_PISTOL"))
-		weaponNum = WP_BRYAR_PISTOL;
+	else if (!Q_stricmp(tokenStr,"WP_JAWA"))
+		weaponNum = WP_JAWA;
+	else if (!Q_stricmp(tokenStr,"WP_TUSKEN_RIFLE"))
+		weaponNum = WP_TUSKEN_RIFLE;
+	else if (!Q_stricmp(tokenStr,"WP_TUSKEN_STAFF"))
+		weaponNum = WP_TUSKEN_STAFF;
+	else if (!Q_stricmp(tokenStr,"WP_SCEPTER"))
+		weaponNum = WP_SCEPTER;
+	else if (!Q_stricmp(tokenStr,"WP_NOGHRI_STICK"))
+		weaponNum = WP_NOGHRI_STICK;
 	else
 	{
 		weaponNum = 0;
@@ -595,7 +690,7 @@ void WPN_AmmoLowCnt(const char **holdBuf)
 		return;
 	}
 
-	if ((tokenInt < 0) || (tokenInt > 100 )) // FIXME :What are the right values?
+	if ((tokenInt < 0) || (tokenInt > 200 )) // FIXME :What are the right values?
 	{
 		gi.Printf(S_COLOR_YELLOW"WARNING: bad Ammolowcount in external weapon data '%d'\n", tokenInt);
 		return;
@@ -951,8 +1046,7 @@ static void WP_ParseWeaponParms(const char **holdBuf)
 		{
 			continue;
 		}
-		Com_Printf("^3WARNING: bad parameter in external weapon data '%s'\n", token); // errors are far too serious for me
-		//Com_Error(ERR_FATAL,"bad parameter in external weapon data '%s'\n", token);
+		Com_Printf("^3WARNING: bad parameter in external weapon data '%s'\n", token);
 	}
 }
 
@@ -1163,7 +1257,6 @@ void WPN_FuncName(const char **holdBuf)
 	{
 		return;
 	}
-
 	for ( func_t* s=funcs ; s->name ; s++ ) {
 		if ( !Q_stricmp(s->name, tokenStr) ) {
 			// found it
@@ -1204,7 +1297,6 @@ void WPN_MuzzleEffect(const char **holdBuf)
 	{
 		return;
 	}
-
 	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].mMuzzleEffect))
 	{
 		gi.Printf(S_COLOR_YELLOW"WARNING: MuzzleEffect '%s' too long in external WEAPONS.DAT\n", tokenStr);
@@ -1223,7 +1315,6 @@ void WPN_AltMuzzleEffect(const char **holdBuf)
 	{
 		return;
 	}
-
 	if (strlen(tokenStr) >= sizeof(weaponData[wpnParms.weaponNum].mAltMuzzleEffect))
 	{
 		gi.Printf(S_COLOR_YELLOW"WARNING: AltMuzzleEffect '%s' too long in external WEAPONS.DAT\n", tokenStr);
@@ -1361,21 +1452,24 @@ ammoData_t ammoData[AMMO_MAX];
 void WP_LoadWeaponParms (void)
 {
 	char *buffer;
+	int len;
 
-	int len = gi.FS_ReadFile("ext_data/weapons.dat",(void **) &buffer);
+	len = gi.FS_ReadFile("ext_data/weapons.dat",(void **) &buffer);
 
-	// There was no check here at all. FS_ReadFile sets the buffer to NULL when
-	// the file is not there, WP_ParseParms hands that NULL straight to COM_Parse,
-	// and the game dereferences it - so the symptom of a misplaced installation
-	// was a crash with no message. Jedi Academy checked and said six words; both
-	// now say the same thing, and say what the file is.
+	// The loop below fills in six damage fields and nothing else, so this is not
+	// a table with defaults - it is a table with six defaults. Rate of fire,
+	// range, ammo index, icons and missile models all come from the file, and a
+	// weapon whose fireTime is zero fires every frame. There is nothing to fall
+	// back on, so say what is missing and where it comes from instead of naming
+	// the path and stopping.
 	if (len == -1)
 	{
 		Com_Error(ERR_FATAL,
 			"ext_data/weapons.dat is missing.\n"
 			"It is the weapon table - rate of fire, range, ammo, icons and models -\n"
 			"and the game has no compiled-in copy of it. It ships inside the retail\n"
-			"assets, so check that fs_basepath points at an installation of Jedi Outcast.");
+			"assets, so check that fs_basepath points at an installation of "
+			DF3_RETAIL_GAME_NAME ".");
 	}
 
 	// initialise the data area
