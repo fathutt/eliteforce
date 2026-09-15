@@ -1386,6 +1386,34 @@ typedef enum //# animNumber_e
 
 #define SABER_ANIM_GROUP_SIZE (BOTH_A2_T__B_ - BOTH_A1_T__B_)
 
+// SEVENTY-SEVEN, AND THE COMPILER CHECKS IT.
+//
+// This is not a tidy constant, it is the STRIDE of a contiguous block: the
+// saber animations lie in runs of 77, and bg_panimate.cpp walks between force
+// levels by adding this number to an animation index. Outcast has five such
+// groups and Academy seven, every gap exactly 77, and the blocks A1..A5 are
+// identical name for name in both games.
+//
+// Which means the order of these enumerators is not a numbering convention, it
+// is a data structure. Anything that moves a name into or out of that region -
+// and unioning the two anims.h is exactly such a thing - silently changes what
+// "anim += SABER_ANIM_GROUP_SIZE" steps over. It would not fail to compile, it
+// would not fail a gate, it would make the saber play the wrong animation at
+// the wrong force level.
+//
+// Academy's A6 block is 77 names Outcast does not have at all, so the obvious
+// merge - Outcast's list first, Academy's extras appended - would have done
+// precisely that. This line is what turns that from a silent break into a
+// build failure. See claude/DF3-Where-We-Are.md.
+//
+// THE RULE, wider than this file: appending protects SAVES, contiguity
+// protects MEANING, and where the two disagree the second wins. The
+// append-only rule for enums whose values reach a save (ARC-56) holds right up
+// until somebody subtracts one enumerator from another.
+static_assert( SABER_ANIM_GROUP_SIZE == 77,
+	"the saber animation groups are no longer 77 apart - see the note above; "
+	"something reordered animNumber_t across the A1..A7 region" );
+
 #define MAX_ANIM_SOUNDS 69
 
 #ifndef CG_PLAYERS_CPP
