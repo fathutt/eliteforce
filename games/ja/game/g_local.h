@@ -41,6 +41,10 @@ struct Vehicle_t;
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 #define DF3_RIDING_VEHICLE( ent )	( G_IsRidingVehicle( ent ) != NULL )
 
+// DF3_BSP_INSTANCE_DEPTH: see the note beside Outcast's copy. This game counts
+// instance depth while spawning; the other has no instances. ARC-91.
+#define DF3_BSP_INSTANCE_DEPTH		( level.mBSPInstanceDepth )
+
 // DF3_STYLES_FROM_SABER_OFFENSE: in this game styles are DATA - a .sab file, the
 // g_fighting_style cvar, addsaberstyle - and the offence level grants none of
 // them on its own. So the ladder adds nothing here. ARC-88.

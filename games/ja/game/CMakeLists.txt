@@ -84,7 +84,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_misc.cpp"
 	"${JADir}/game/g_misc_model.cpp"
 	"${JADir}/game/g_missile.cpp"
-	"${JADir}/game/g_mover.cpp"
 	"${JADir}/game/g_nav.cpp"
 	"${JADir}/game/g_navigator.cpp"
 	"${JADir}/game/g_navnew.cpp"

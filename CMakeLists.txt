@@ -434,6 +434,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/wp_saberLoad.cpp"
 	"${GameSharedDir}/game/nametables.cpp"
 	"${GameSharedDir}/game/g_svcmds.cpp"
+	"${GameSharedDir}/game/g_mover.cpp"
 	"${GameSharedDir}/game/g_svcmds.h"
 	"${GameSharedDir}/game/wp_repeater.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"

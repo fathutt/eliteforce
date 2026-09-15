@@ -45,6 +45,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // the same and this macro goes. ARC-86.
 #define DF3_RIDING_VEHICLE( ent )	( qfalse )
 
+// DF3_BSP_INSTANCE_DEPTH: Academy can paste one .bsp into another (misc_bsp) and
+// counts how deep it is while spawning, so that entities born inside an instance
+// are marked EF_PERMANENT and never updated again. Outcast's maps have no such
+// thing and its level_locals_t has no such field. ARC-91.
+#define DF3_BSP_INSTANCE_DEPTH		( 0 )
+
 // DF3_STYLES_FROM_SABER_OFFENSE: in this game the sabre-offence level IS the
 // permission to use a style - see WP_SaberStylesFromSaberOffense. ARC-88.
 #define DF3_STYLES_FROM_SABER_OFFENSE( ps )	WP_SaberStylesFromSaberOffense( ps )
@@ -517,6 +523,20 @@ gentity_t *fire_rocket (gentity_t *self, vec3_t start, vec3_t dir);
 //
 // g_mover.c
 //
+// g_mover.c
+//
+// ARC-91: these eight moved out of g_mover.cpp when it became shared. Academy
+// has kept them here since 2003; Outcast defined them at the top of its own
+// copy, which is the same eight values in the same order - checked before the
+// move, not after.
+#define MOVER_START_ON		1
+#define MOVER_FORCE_ACTIVATE	2
+#define MOVER_CRUSHER		4
+#define MOVER_TOGGLE		8
+#define MOVER_LOCKED		16
+#define MOVER_GOODIE		32
+#define MOVER_PLAYER_USE	64
+#define MOVER_INACTIVE		128
 void G_RunMover( gentity_t *ent );
 
 

@@ -21,20 +21,53 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
+//g_mover.cpp
 
-#include "g_local.h"
-#include "g_functions.h"
-#include "objectives.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-91, and it is the best price of the day: 97 disagreeing lines decided, and
+// 2649 lines of duplication gone. That ratio is why it was picked. The pairs
+// left in ARC-03 were ranked by how much of the smaller file lies inside the
+// larger, and then - habit ten, learned the same day - actually READ, because
+// three pairs with fewer disagreeing lines than this one turned out to contain a
+// changed function signature, a struct field that is a pointer on one side and a
+// value on the other, and a gameplay decision. Cheap by the line is not cheap.
+//
+// WHAT WAS DECIDED, and there are only five things:
+//
+// ONE. Academy's form throughout, DEC-01, including the guard it added to
+// Think_SetupTrainTargets: 2000 attempts to walk the path_corner ring and then
+// G_Error with the train's position. Outcast loops forever on a map whose last
+// corner does not link back. That is a repair, not a preference.
+//
+// TWO. G2_NOCOLLIDE stays spelled as a name, which is Outcast's, against
+// Academy's (EG2_Collision)0. Same value, three call sites, and the name says
+// what the zero means.
+//
+// THREE. "non-player" rather than Academy's "non->player", which is a typo in a
+// comment that has been in that tree for twenty years.
+//
+// FOUR. const char *text, Academy's, where Outcast had char *.
+//
+// FIVE, and it is ours rather than theirs: the note in G_DoorIsHeld about
+// Academy changing one classname test and not the identical one a dozen lines
+// below. That is the owner's decision of 15 September with the asymmetry written
+// down beside it. A merge that dropped the note would leave the next reader to
+// find the asymmetry again.
+//
+// The eight MOVER_ flags moved to each game's g_local.h, where Academy has kept
+// them since 2003 - same eight values in the same order, checked before the move.
 
-#define MOVER_START_ON		1
-#define MOVER_FORCE_ACTIVATE	2
-#define MOVER_CRUSHER		4
-#define MOVER_TOGGLE		8
-#define MOVER_LOCKED		16
-#define MOVER_GOODIE		32
-#define MOVER_PLAYER_USE	64
-#define MOVER_INACTIVE		128
+// CI-27: the include spelling is the sharing mechanism.
+#include "game/bg_public.h"
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
+#include "game/objectives.h"
+#include "game/g_local.h"
+
+#include "icarus/IcarusInterface.h"
+
 
 int	BMS_START = 0;
 int	BMS_MID = 1;
@@ -42,6 +75,8 @@ int	BMS_END = 2;
 
 extern void G_SetEnemy( gentity_t *self, gentity_t *enemy );
 void CalcTeamDoorCenter ( gentity_t *ent, vec3_t center );
+void InitMover( gentity_t *ent ) ;
+
 /*
 ===============================================================================
 
@@ -252,7 +287,7 @@ qboolean	G_TryPushingEntity( gentity_t *check, gentity_t *pusher, vec3_t move, v
 	if ( pusher->damage )
 	{//Do damage
 		if ( (pusher->spawnflags&MOVER_CRUSHER)//a crusher
-			&& check->s.clientNum >= MAX_CLIENTS//not the player
+ 			&& check->s.clientNum >= MAX_CLIENTS//not the player
 			&& check->client //NPC
 			&& check->health <= 0 //dead
 			&& G_OkayToRemoveCorpse( check ) )//okay to remove him
@@ -346,7 +381,7 @@ qboolean G_MoverPush( gentity_t *pusher, vec3_t move, vec3_t amove, gentity_t **
 	VectorAdd( pusher->currentAngles, amove, pusher->currentAngles );
 	gi.linkentity( pusher );
 
-	notMoving = (qboolean)(VectorCompare( vec3_origin, move ) && VectorCompare( vec3_origin, amove ));
+	notMoving = (qboolean)(VectorCompare( vec3_origin, move )&&VectorCompare( vec3_origin, amove ));
 
 	// see if any solid entities are inside the final position
 	for ( e = 0 ; e < listedEntities ; e++ ) {
@@ -566,7 +601,6 @@ G_RunMover
 
 ================
 */
-//void rebolt_turret( gentity_t *base );
 void G_RunMover( gentity_t *ent ) {
 	// if not a team captain, don't do anything, because
 	// the captain will handle everything
@@ -962,7 +996,7 @@ Use_BinaryMover
 void Use_BinaryMover( gentity_t *ent, gentity_t *other, gentity_t *activator )
 {
 	int	key;
-	char *text;
+	const char *text;
 
 	if ( ent->e_UseFunc == useF_NULL )
 	{//I cannot be used anymore, must be a door with a wait of -1 that's opened.
@@ -1164,7 +1198,7 @@ void Blocked_Door( gentity_t *ent, gentity_t *other ) {
 	// if your not a client, or your a dead client remove yourself...
 	else if ( other->s.number && (!other->client || (other->client && other->health <= 0 && other->contents == CONTENTS_CORPSE && !other->message)) )
 	{
-		if ( !IIcarusInterface::GetIcarus()->IsRunning( other->m_iIcarusID ) )
+		if ( !IIcarusInterface::GetIcarus()->IsRunning( other->m_iIcarusID ) /*!other->taskManager || !other->taskManager->IsRunning()*/ )
 		{
 			// if an item or weapon can we do a little explosion..?
 			G_FreeEntity( other );
@@ -1175,7 +1209,7 @@ void Blocked_Door( gentity_t *ent, gentity_t *other ) {
 	if ( ent->damage )
 	{
 		if ( (ent->spawnflags&MOVER_CRUSHER)//a crusher
-			&& other->s.clientNum >= MAX_CLIENTS//not the player
+ 			&& other->s.clientNum >= MAX_CLIENTS//not the player
 			&& other->client //NPC
 			&& other->health <= 0 //dead
 			&& G_OkayToRemoveCorpse( other ) )//okay to remove him
@@ -1439,6 +1473,7 @@ INACTIVE	must be used by a target_activate before it can be used
 "target2"    Door fires this when it starts moving from it's open position to its closed position.
 "closetarget" Door fires this after reaching its "closed" position
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "angle"		determines the opening direction
 "targetname" if set, no touch field will be spawned and a remote button or trigger field activates the door.
 "speed"		movement speed (100 default)
@@ -1643,6 +1678,7 @@ Plats are always drawn in the extended position so they will light correctly.
 "speed"		overrides default 200.
 "dmg"		overrides default 2
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "color"		constantLight color
 "light"		constantLight radius
 */
@@ -1722,6 +1758,7 @@ INACTIVE	must be used by a target_activate before it can be used
 When a button is touched, it moves some distance in the direction of it's angle, triggers all of it's targets, waits some time, then returns to it's original position where it can be triggered again.
 
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "angle"		determines the opening direction
 "target"	all entities with a matching targetname will be used
 "speed"		override the default 40 speed
@@ -1964,8 +2001,7 @@ void Think_SetupTrainTargets( gentity_t *ent ) {
 
 	ent->nextTrain = G_Find( NULL, FOFS(targetname), ent->target );
 	if ( !ent->nextTrain ) {
-		gi.Printf( "func_train at %s with an unfound target\n",
-			vtos(ent->absmin) );
+		gi.Printf( "func_train at %s with an unfound target\n", vtos(ent->absmin) );
 		//Free me?`
 		return;
 	}
@@ -1976,14 +2012,19 @@ void Think_SetupTrainTargets( gentity_t *ent ) {
 	//         ^      |
 	//          \_____|
 	start = NULL;
+	next = NULL;
+	int iterations = 2000;	//max attempts to find our path start
 	for ( path = ent->nextTrain ; path != start ; path = next ) {
-		if ( !start ) {
+		if (!iterations--)
+		{
+			G_Error( "Think_SetupTrainTargets:  last path_corner doesn't link back to first on func_train(%s)", vtos(ent->absmin) );
+		}
+		if (!start)
+		{
 			start = path;
 		}
-
 		if ( !path->target ) {
-//			gi.Printf( "Train corner at %s without a target\n",
-//				vtos(path->s.origin) );
+//			gi.Printf( "Train corner at %s without a target\n", vtos(path->s.origin) );
 			//end of path
 			break;
 		}
@@ -1995,8 +2036,7 @@ void Think_SetupTrainTargets( gentity_t *ent ) {
 		do {
 			next = G_Find( next, FOFS(targetname), path->target );
 			if ( !next ) {
-//				gi.Printf( "Train corner at %s without a target path_corner\n",
-//					vtos(path->s.origin) );
+//				gi.Printf( "Train corner at %s without a target path_corner\n", vtos(path->s.origin) );
 				//end of path
 				break;
 			}
@@ -2071,6 +2111,7 @@ A train is a mover that moves between path_corner target points.
 Trains MUST HAVE AN ORIGIN BRUSH.
 The train spawns at the first target it is pointing at.
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "speed"		default 100
 "dmg"		default	2
 "health"	default 0
@@ -2166,22 +2207,25 @@ STATIC
 ===============================================================================
 */
 
-/*QUAKED func_static (0 .5 .8) ? F_PUSH F_PULL SWITCH_SHADER CRUSHER IMPACT x PLAYER_USE INACTIVE BROADCAST
+/*QUAKED func_static (0 .5 .8) ? F_PUSH F_PULL SWITCH_SHADER CRUSHER IMPACT SOLITARY PLAYER_USE INACTIVE BROADCAST
 F_PUSH		Will be used when you Force-Push it
 F_PULL		Will be used when you Force-Pull it
 SWITCH_SHADER	Toggle the shader anim frame between 1 and 2 when used
 CRUSHER		Make it do damage when it's blocked
 IMPACT		Make it do damage when it hits any entity
+SOLITARY	Can only be pushed when directly under crosshair, when pushed you shall push nothing else BUT me.
 PLAYER_USE	Player can use it with the use button
 INACTIVE	must be used by a target_activate before it can be used
 BROADCAST   don't ever use this, it's evil
 
 A bmodel that just sits there, doing nothing.  Can be used for conditional walls and models.
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "color"		constantLight color
 "light"		constantLight radius
-"dmg"		how much damage to do when it crushes (use with CRUSHER spawnflag)
+"dmg"		how much damage to do when it crushes (use with CRUSHER spawnflag default is 2)
 "linear" set to 1 and it will move linearly rather than with acceleration (default is 0)
+"NPC_targetname" if set up to be push/pullable, only this NPC can push/pull it (for the player, use "player")
 */
 void SP_func_static( gentity_t *ent )
 {
@@ -2192,11 +2236,12 @@ void SP_func_static( gentity_t *ent )
 
 	InitMover( ent );
 
+	G_SetOrigin( ent, ent->s.origin );
+	G_SetAngles( ent, ent->s.angles );
+
 	ent->e_UseFunc = useF_func_static_use;
 	ent->e_ReachedFunc = reachedF_NULL;
 
-	G_SetOrigin( ent, ent->s.origin );
-	G_SetAngles( ent, ent->s.angles );
 
 	if( ent->spawnflags & 2048 )
 	{								   // yes this is very very evil, but for now (pre-alpha) it's a solution
@@ -2207,8 +2252,23 @@ void SP_func_static( gentity_t *ent )
 	{
 		ent->s.eFlags |= EF_SHADER_ANIM;//use frame-controlled shader anim
 		ent->s.frame = 0;//first stage of anim
+		ent->spawnflags &= ~4;//this is the CRUSHER spawnflag!  remove it!
+	}
+	if ( ent->spawnflags & 8 )
+	{//!!! 8 is NOT the crusher spawnflag, 4 is!!!
+		ent->spawnflags &= ~8;
+		ent->spawnflags |= MOVER_CRUSHER;
+		if ( !ent->damage )
+		{
+			ent->damage = 2;
+		}
 	}
 	gi.linkentity( ent );
+
+	if (DF3_BSP_INSTANCE_DEPTH)
+	{	// this means that this guy will never be updated, moved, changed, etc.
+		ent->s.eFlags = EF_PERMANENT;
+	}
 }
 
 void func_static_use ( gentity_t *self, gentity_t *other, gentity_t *activator )
@@ -2290,6 +2350,7 @@ the point around which it is rotated. It will rotate around the Z axis by defaul
 check either the X_AXIS or Y_AXIS box to change that.
 
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "speed"		determines how fast it moves; default value is 100.
 "dmg"		damage to inflict when blocked (2 default)
 "color"		constantLight color
@@ -2378,6 +2439,7 @@ INACTIVE	must be used by a target_activate before it can be used
 
 Normally bobs on the Z axis
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "height"	amplitude of bob (32 default)
 "speed"		seconds to complete a bob cycle (4 default)
 "phase"		the 0.0 to 1.0 offset in the cycle to start at
@@ -2450,6 +2512,7 @@ You need to have an origin brush as part of this entity.
 Pendulums always swing north / south on unrotated models.  Add an angles field to the model to allow rotation in other directions.
 Pendulum frequency is a physical constant based on the length of the beam and gravity.
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "speed"		the number of degrees each way the pendulum swings, (30 default)
 "phase"		the 0.0 to 1.0 offset in the cycle to start at
 "dmg"		damage to inflict when blocked (2 default)
@@ -2506,11 +2569,15 @@ void use_wall( gentity_t *ent, gentity_t *other, gentity_t *activator )
 	G_ActivateBehavior(ent,BSET_USE);
 
 	// Not there so make it there
-	if (!(ent->contents & CONTENTS_SOLID))
+	//if (!(ent->contents & CONTENTS_SOLID))
+	if (!ent->count) // off
 	{
 		ent->svFlags &= ~SVF_NOCLIENT;
 		ent->s.eFlags &= ~EF_NODRAW;
-		ent->contents = CONTENTS_SOLID;
+		ent->count = 1;
+		//NOTE: reset the brush model because we need to get *all* the contents back
+		//ent->contents |= CONTENTS_SOLID;
+		gi.SetBrushModel( ent, ent->model );
 		if ( !(ent->spawnflags&1) )
 		{//START_OFF doesn't effect area portals
 			gi.AdjustAreaPortalState( ent, qfalse );
@@ -2519,13 +2586,15 @@ void use_wall( gentity_t *ent, gentity_t *other, gentity_t *activator )
 	// Make it go away
 	else
 	{
-		ent->contents = 0;
-		ent->svFlags |= SVF_NOCLIENT;
-		ent->s.eFlags |= EF_NODRAW;
+		//NOTE: MUST do this BEFORE clearing contents, or you may not open the area portal!!!
 		if ( !(ent->spawnflags&1) )
 		{//START_OFF doesn't effect area portals
 			gi.AdjustAreaPortalState( ent, qtrue );
 		}
+		ent->contents = 0;
+		ent->svFlags |= SVF_NOCLIENT;
+		ent->s.eFlags |= EF_NODRAW;
+		ent->count = 0; // off
 	}
 }
 
@@ -2539,6 +2608,7 @@ INACTIVE	must be used by a target_activate before it can be used
 
 A bmodel that just sits there, doing nothing.  Can be used for conditional walls and models.
 "model2"	.md3 model to also draw
+"modelAngles" md3 model's angles <pitch yaw roll> (in addition to any rotation on the part of the brush entity itself)
 "color"		constantLight color
 "light"		constantLight radius
 
@@ -2556,12 +2626,18 @@ void SP_func_wall( gentity_t *ent )
 	VectorCopy( ent->s.origin, ent->s.pos.trBase );
 	VectorCopy( ent->s.origin, ent->currentOrigin );
 
+	// count is used as an on/off switch (start it on)
+	ent->count = 1;
+
 	// it must be START_OFF
 	if (ent->spawnflags & FUNC_WALL_OFF)
 	{
+		ent->spawnContents = ent->contents;
 		ent->contents = 0;
 		ent->svFlags |= SVF_NOCLIENT;
 		ent->s.eFlags |= EF_NODRAW;
+		// turn it off
+		ent->count = 0;
 	}
 
 	if (!(ent->spawnflags & FUNC_WALL_ANIM))
@@ -2617,7 +2693,7 @@ void security_panel_use( gentity_t *self, gentity_t *other, gentity_t *activator
 }
 
 /*QUAKED misc_security_panel (0 .5 .8) (-8 -8 -8) (8 8 8) x x x x x x x INACTIVE
-#MODELNAME="models/map_objects/kejim/sec_panel.md3"
+model="models/map_objects/kejim/sec_panel.md3"
   A model that just sits there and opens when a player uses it and has right key
 
 INACTIVE - Start off, has to be activated to be usable

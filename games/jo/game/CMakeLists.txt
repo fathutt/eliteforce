@@ -82,7 +82,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_misc.cpp"
 	"${JODir}/game/g_misc_model.cpp"
 	"${JODir}/game/g_missile.cpp"
-	"${JODir}/game/g_mover.cpp"
 	"${JODir}/game/g_nav.cpp"
 	"${JODir}/game/g_navnew.cpp"
 	"${JODir}/game/g_navigator.cpp"
