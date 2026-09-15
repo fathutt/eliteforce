@@ -42,6 +42,15 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../game/anims.h"
 #include "api/anim_names.h"
 
+// THE TABLE IS SHORTER THAN THE ARRAY, AND THAT IS THE POINT. Since ARC-03
+// animNumber_t is one enum of 1857 names for both games, so MAX_ANIMATIONS+1
+// sizes this array for the union - but this table lists only the 1210 names
+// Outcast actually has, followed by the {NULL,-1} sentinel. The tail is
+// zero-initialised and never reached: GetIDForString and GetStringForID both
+// stop at the first entry whose name is not VALIDSTRING, and after CI-34
+// nothing subscripts an animation table by value. Do NOT "fix" the count by
+// padding it out; a name in this table is a claim that the game has the
+// animation, and Outcast does not have the other game's.
 stringID_table_t animTableOutcast [MAX_ANIMATIONS+1] =
 {
 	//=================================================
