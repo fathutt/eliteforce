@@ -428,20 +428,24 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 			cgi_S_StartSound( NULL, owner, CHAN_BODY, cgs.sound_precache[customSound] );
 		}
 	}
-	// ACADEMY'S FORM IS KEPT HERE WORD FOR WORD, INCLUDING WHERE IT PUTS bounce.
-	// Outcast never passes customSound - its three calls in g_breakable.cpp stop
-	// at baseScale and take the default zero - so for Outcast every !customSound
-	// below is always true and this whole parameter is transparent. Merging
-	// therefore changes neither game.
+	// FIX-52, ANSWERED BY THE OWNER: bounce SITS OUTSIDE THE GUARD.
 	//
-	// It is kept word for word ON PURPOSE, because in two of these cases the
-	// guard also swallows "bounce = LEBS_ROCK" and "bounce = LEBS_METAL", which
-	// are not sounds at all: they pick how the chunk behaves when it lands.
-	// Academy's g_breakable.cpp:179 really does pass self->noise_index, so a
-	// breakable that brings its own break sound also loses its chunks' bounce
-	// type. That is FIX-52 and it is a row in the registry, not a fix here:
-	// changing what Academy does on screen is the owner's call, and a merge that
-	// quietly repairs behaviour is a merge nobody can check.
+	// customSound is Academy's; Outcast never passes it - its three calls in
+	// g_breakable.cpp stop at baseScale and take the default zero - so for
+	// Outcast every !customSound below is always true and the parameter is
+	// transparent. Nothing about Outcast moves.
+	//
+	// What moves is Academy, and it is a repair. The guard used to swallow
+	// "bounce = LEBS_ROCK" and "bounce = LEBS_METAL" along with the sound, and
+	// those are not sounds: they pick how a chunk behaves when it LANDS.
+	// games/ja/game/g_breakable.cpp:179 really does pass self->noise_index, so
+	// an Academy breakable that brought its own break sound also lost its
+	// chunks' bounce type. Now the sound is still suppressed and the bounce is
+	// not. Three cases: the stone group, MAT_GLASS_METAL and the metal group.
+	//
+	// It was carried as a registry row through the merge rather than fixed
+	// inside it, on purpose - a merge that quietly repairs behaviour is a merge
+	// nobody can check - and it is fixed here, on its own, once asked.
 	//
 	// Set up our chunk sound info...breaking sounds are done here so they are done once on breaking..some return instantly because the chunks are done with effects instead of models
 	switch( chunkType )
@@ -474,16 +478,16 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 		if ( !customSound )
 		{
 			cgi_S_StartSound( NULL, owner, CHAN_BODY, cgs.media.rockBreakSound );
-			bounce = LEBS_ROCK;
 		}
+		bounce = LEBS_ROCK;			// FIX-52: outside the guard - see the note above
 		speedMod = 0.5f; // rock blows up less
 		break;
 	case MAT_GLASS_METAL:
 		if ( !customSound )
 		{
 			cgi_S_StartSound( NULL, owner, CHAN_BODY, cgs.media.glassChunkSound ); // FIXME: should probably have a custom sound
-			bounce = LEBS_METAL;
 		}
+		bounce = LEBS_METAL;		// FIX-52: outside the guard - see the note above
 		break;
 	case MAT_CRATE1:
 	case MAT_CRATE2:
@@ -499,8 +503,8 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 		if ( !customSound )
 		{
 			cgi_S_StartSound( NULL, owner, CHAN_BODY, cgs.media.chunkSound );
-			bounce = LEBS_METAL;
 		}
+		bounce = LEBS_METAL;		// FIX-52: outside the guard - see the note above
 		speedMod = 0.8f; // metal blows up a bit more
 		break;
 	case MAT_ROPE:

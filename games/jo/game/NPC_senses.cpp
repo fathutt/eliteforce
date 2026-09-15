@@ -367,7 +367,14 @@ static int G_CheckSoundEvents( gentity_t *self, float maxHearDist, int ignoreAle
 	for ( int i = 0; i < level.numAlertEvents; i++ )
 	{
 		//are we purposely ignoring this alert?
-		if ( i == ignoreAlert )
+		// FIX-52's neighbour, FIX-55: this compared the SLOT NUMBER with an
+		// alert ID. alertEvent_t has carried an "ID" field all along, and its
+		// own comment in g_local.h says it is "just comparing it to your
+		// lastAlertID" - which is exactly what AI_Stormtrooper.cpp passes here.
+		// So a trooper meaning "skip the alert I already answered" skipped
+		// whatever alert happened to sit in that slot, and answered its own
+		// again. Academy's form, taken on the owner's word.
+		if ( level.alertEvents[i].ID == ignoreAlert )
 			continue;
 		//We're only concerned about sounds
 		if ( level.alertEvents[i].type != AET_SOUND )
@@ -440,7 +447,7 @@ static int G_CheckSightEvents( gentity_t *self, int hFOV, int vFOV, float maxSee
 	for ( int i = 0; i < level.numAlertEvents; i++ )
 	{
 		//are we purposely ignoring this alert?
-		if ( i == ignoreAlert )
+		if ( level.alertEvents[i].ID == ignoreAlert )	// FIX-55, see above
 			continue;
 		//We're only concerned about sounds
 		if ( level.alertEvents[i].type != AET_SIGHT )
