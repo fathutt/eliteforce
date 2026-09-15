@@ -1866,6 +1866,18 @@ static void CG_Draw2D( void )
 	//		}
 		}
 	}
+
+	if ( cg.weaponPickupTextTime > cg.time )
+	{
+		int x_pos = 0;
+		y_pos = 5;
+		gi.Cvar_VariableStringBuffer( "cg_WeaponPickupText", text, sizeof(text) );
+
+		w = cgi_R_Font_StrLenPixels( text, cgs.media.qhFontMedium, 0.8f );
+		x_pos = (int)( CG_ScreenWidth() * 0.5f ) - ( w / 2 );
+
+		cgi_R_Font_DrawString( x_pos, y_pos, text, colorTable[CT_WHITE], cgs.media.qhFontMedium, -1, 0.8f );
+	}
 }
 
 

@@ -469,6 +469,8 @@ typedef struct {
 	qboolean	missionStatusShow;
 	int			missionStatusDeadTime;
 
+	int			weaponPickupTextTime;
+
 	// HUDTickFlashTime, HUDArmorFlag and HUDHealthFlag stood here. They were
 	// the old display's low-value flash - set and read only inside
 	// CG_DrawHealth and CG_DrawArmor, and by nothing else in the tree. The

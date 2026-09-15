@@ -1979,6 +1979,8 @@ void CG_Init( int serverCommandSequence ) {
 
 	CG_InitConsoleCommands();
 
+	cg.weaponPickupTextTime = 0;
+
 	cg.missionInfoFlashTime = 0;
 	cg.missionStatusShow = qfalse;
 

@@ -99,7 +99,11 @@ void CG_ItemPickup( int itemNum, qboolean bHadItem ) {
 		{
 			if ( cgi_SP_GetStringTextString( va("INGAME_%s",bg_itemlist[itemNum].classname ), data, sizeof( data )))
 			{
-				Com_Printf("%s %s\n", text, data );
+				// The pickup line is drawn on the screen for five seconds rather
+				// than printed to the console, which is where Outcast put it and
+				// where nobody reading the console mid-fight ever saw it.
+				cgi_Cvar_Set( "cg_WeaponPickupText", va("%s %s\n", text, data));
+				cg.weaponPickupTextTime	= cg.time + 5000;
 			}
 		}
 	}
