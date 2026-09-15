@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cgame/common_headers.h"
 
-// "cgame/FxScheduler.h", not "FxScheduler.h": this file used to sit beside that
+// "cgame/FxScheduler.h", not "cgame/FxScheduler.h": this file used to sit beside that
 // header in each game's own cgame directory, where the unqualified spelling
 // found the copy next to it. From games/shared it finds nothing at all - see
 // claude/DF3-ARC03-Rule.md and gate CI-33, which exists because CI-27's checker

@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "common_headers.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
-	#include "FxScheduler.h"
+	#include "cgame/FxScheduler.h"
 #endif
 
 vec3_t	WHITE = {1.0f, 1.0f, 1.0f};

@@ -369,6 +369,7 @@ set(GameSharedCGameFiles
 set(GameSharedCGameHeaders
 	"${GameSharedDir}/cgame/FxPrimitives.h"
 	"${GameSharedDir}/cgame/FxUtil.h"
+	"${GameSharedDir}/cgame/FxScheduler.h"
 	"${GameSharedDir}/cgame/FxSystem.h"
 	"${GameSharedDir}/cgame/cg_camera.h"
 	)

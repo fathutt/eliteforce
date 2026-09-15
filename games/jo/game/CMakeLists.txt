@@ -128,7 +128,6 @@ set(JOGameFiles ${JOGameFiles} ${JOGameGameFiles})
 set(JOGameCGameFiles
 	"${JODir}/cgame/FxPrimitives.cpp"
 	"${JODir}/cgame/FxScheduler.cpp"
-	"${JODir}/cgame/FxScheduler.h"
 	"${JODir}/cgame/FxSystem.cpp"
 	"${JODir}/cgame/FxUtil.cpp"
 	"${JODir}/cgame/animtable.cpp"

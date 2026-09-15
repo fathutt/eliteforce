@@ -184,7 +184,6 @@ set(JAGameCGameFiles
 	"${JADir}/cgame/cg_datapad_game.h"
 	"${JADir}/cgame/cg_media.h"
 	"${JADir}/cgame/common_headers.h"
-	"${JADir}/cgame/FxScheduler.h"
 	)
 source_group("cgame" FILES ${JAGameCGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameCGameFiles})

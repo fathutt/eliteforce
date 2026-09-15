@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #if !defined(FX_SCHEDULER_H_INC)
-	#include "FxScheduler.h"
+	#include "cgame/FxScheduler.h"
 #endif
 
 #if !defined(GHOUL2_SHARED_H_INC)
@@ -243,7 +243,7 @@ int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int
 	return i;
 }
 
-void CFxScheduler::StopEffect( const char *file, const int boltInfo )
+void CFxScheduler::StopEffect( const char *file, const int boltInfo, bool isPortal )
 {
 	int i;
 	char	sfile[MAX_QPATH];
@@ -262,7 +262,8 @@ void CFxScheduler::StopEffect( const char *file, const int boltInfo )
 	for (i=0;i<MAX_LOOPED_FX;i++)
 	{
 		if (mLoopedEffectArray[i].mId == id &&
-			mLoopedEffectArray[i].mBoltInfo == boltInfo
+			mLoopedEffectArray[i].mBoltInfo == boltInfo &&
+			mLoopedEffectArray[i].mPortalEffect == isPortal
 			)
 		{
 			memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
@@ -737,7 +738,7 @@ static void ReportPlayEffectError(int id)
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( int id, vec3_t origin )
+void CFxScheduler::PlayEffect( int id, vec3_t origin, bool isPortal )
 {
 	vec3_t	axis[3];
 
@@ -745,7 +746,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin )
 	VectorSet( axis[1], 1, 0, 0 );
 	VectorSet( axis[2], 0, 1, 0 );
 
-	PlayEffect( id, origin, axis );
+	PlayEffect( id, origin, axis, -1, -1, isPortal );
 }
 
 //------------------------------------------------------
@@ -760,7 +761,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward )
+void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward, bool isPortal )
 {
 	vec3_t	axis[3];
 
@@ -768,7 +769,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward )
 	VectorCopy( forward, axis[0] );
 	MakeNormalVectors( forward, axis[1], axis[2] );
 
-	PlayEffect( id, origin, axis );
+	PlayEffect( id, origin, axis, -1, -1, isPortal );
 }
 
 //------------------------------------------------------
@@ -822,7 +823,7 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], 
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, int clientID )
+void CFxScheduler::PlayEffect( const char *file, int clientID, bool isPortal )
 {
 	char	sfile[MAX_QPATH];
 	int		id;
@@ -888,7 +889,12 @@ void CFxScheduler::PlayEffect( const char *file, int clientID )
 			}
 
 			// if the delay is so small, we may as well just create this bit right now
-			if ( delay < 1 )
+			//
+			// ...unless this is the sky's pass. An effect made HERE is made
+			// outside the portal pass, so it would be drawn in the world; the
+			// portal ones have to go on the schedule and be picked up by the
+			// pass that gates on mPortalEffect.
+			if ( delay < 1 && !isPortal )
 			{
 				CreateEffect( prim, clientID, -delay );
 			}
@@ -905,6 +911,7 @@ void CFxScheduler::PlayEffect( const char *file, int clientID )
 				sfx->mStartTime = theFxHelper.mTime + delay;
 				sfx->mpTemplate = prim;
 				sfx->mClientID = clientID;
+				sfx->mPortalEffect = isPortal;
 
 				mFxSchedule.push_front( sfx );
 			}
@@ -1021,8 +1028,19 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 	case Sound:
 	//---------
 
-		// bolted sounds actually play on the client....
-		theFxHelper.PlaySound( NULL, clientID, CHAN_WEAPON, fx->mMediaHandles.GetHandle() );
+		if ( gEffectsInPortal )
+		{
+			// A bolted sound is positional, and a position inside the sky box
+			// is not a position in the world - the sky is drawn at a fixed
+			// place relative to the viewer whatever the viewer does, so the
+			// sound would pan against a scene that never moves. Play it flat.
+			theFxHelper.PlayLocalSound( fx->mMediaHandles.GetHandle(), CHAN_AUTO );
+		}
+		else
+		{
+			// bolted sounds actually play on the client....
+			theFxHelper.PlaySound( NULL, clientID, CHAN_WEAPON, fx->mMediaHandles.GetHandle() );
+		}
 		break;
 
 	//---------
@@ -1268,14 +1286,14 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, vec3_t origin )
+void CFxScheduler::PlayEffect( const char *file, vec3_t origin, bool isPortal )
 {
 	char	sfile[MAX_QPATH];
 
 	// Get an extenstion stripped version of the file
 	COM_StripExtension( file, sfile, sizeof(sfile) );
 
-	PlayEffect( mEffectIDs[sfile], origin );
+	PlayEffect( mEffectIDs[sfile], origin, isPortal );
 
 #ifndef FINAL_BUILD
 	if ( mEffectIDs[sfile] == 0 )
@@ -1297,14 +1315,14 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward )
+void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward, bool isPortal )
 {
 	char	sfile[MAX_QPATH];
 
 	// Get an extenstion stripped version of the file
 	COM_StripExtension( file, sfile, sizeof(sfile) );
 
-	PlayEffect( mEffectIDs[sfile], origin, forward );
+	PlayEffect( mEffectIDs[sfile], origin, forward, isPortal );
 
 #ifndef FINAL_BUILD
 	if ( mEffectIDs[sfile] == 0 )

@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "cg_local.h"
 #include "cg_media.h"
-#include "FxScheduler.h"
+#include "cgame/FxScheduler.h"
 
 #include "client/vmachine.h"
 #include "api/datapad.h"

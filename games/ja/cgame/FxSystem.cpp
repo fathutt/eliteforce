@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "common_headers.h"
 
 #if !defined(FX_SCHEDULER_H_INC)
-	#include "FxScheduler.h"
+	#include "cgame/FxScheduler.h"
 #endif
 
 #include "cg_media.h"	//for cgs.model_draw for G2

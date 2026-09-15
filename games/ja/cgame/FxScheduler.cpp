@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #if !defined(FX_SCHEDULER_H_INC)
-	#include "FxScheduler.h"
+	#include "cgame/FxScheduler.h"
 #endif
 
 #if !defined(GHOUL2_SHARED_H_INC)

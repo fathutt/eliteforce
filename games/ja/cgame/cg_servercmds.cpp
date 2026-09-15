@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_headers.h"
 
 #include "cg_media.h"
-#include "FxScheduler.h"
+#include "cgame/FxScheduler.h"
 
 
 /*

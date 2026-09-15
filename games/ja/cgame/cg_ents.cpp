@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cg_media.h"
 #include "../game/g_functions.h"
 #include "ghoul2/G2.h"
-#include "FxScheduler.h"
+#include "cgame/FxScheduler.h"
 #include "game/wp_saber.h"
 #include "../game/g_vehicles.h"
 

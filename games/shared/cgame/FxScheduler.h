@@ -124,7 +124,8 @@ public:
 	inline float	GetMax() const					{return mMax;}
 	inline float	GetMin() const					{return mMin;}
 
-	inline float	GetVal(float percent) const		{return (mMin + (mMax - mMin) * percent);}
+	inline float	GetVal(float percent) const		{if(mMin == mMax){return mMin;}
+														return (mMin + (mMax - mMin) * percent);}
 	inline float	GetVal() const					{if(mMin == mMax){return mMin;}
 														return flrand(mMin, mMax);}
 	inline int		GetRoundedVal() const			{if(mMin == mMax){return mMin;}
@@ -636,9 +637,15 @@ private:
 		// flash belongs on the muzzle for its whole life, and a spark struck
 		// off a hand belongs where the hand was when it was struck.
 		//
-		// Not saved. Academy's copy of this struct is serialised and writes
-		// the flag as an int8_t; Outcast's schedule is not written to a save
-		// at all, so this costs nothing in the format.
+		// NOT SAVED, IN EITHER GAME - and the note that used to stand here
+		// said the opposite. It said Academy's copy of this struct is
+		// serialised and writes the flag as an int8_t. That is SLoopedEffect,
+		// forty lines above, which does have sg_export/sg_import and is the
+		// only thing CFxScheduler::LoadSave_Write puts in a chunk (FXLE).
+		// SScheduledEffect has no archiver in either tree and no save site
+		// names it. So the widths below are free: making them int does not
+		// touch the save format, and the plan to raise it from 6 to 7 for this
+		// merge was built on the wrong struct.
 		bool	mIsRelative;
 
 		// WHICH SCENE THIS ONE BELONGS TO. Without it the portal pass would
@@ -697,17 +704,22 @@ public:
 
 
 	// Nasty overloaded madness
-	void	PlayEffect( int id, vec3_t org );							// uses a default up axis
-	void	PlayEffect( int id, vec3_t org, vec3_t fwd );				// builds arbitrary perp. right vector, does a cross product to define up
+	// iLoopTime is an int and its default is 0, not false. Academy writes
+	// "int iLoopTime = false" in all three declarations, which compiles to the
+	// same thing and reads as though the parameter were a flag; it is a
+	// duration in milliseconds, and PlayEffect itself tests it against 1.
+	void	PlayEffect( int id, vec3_t org, bool isPortal = false );							// uses a default up axis
+	void	PlayEffect( int id, vec3_t org, vec3_t fwd, bool isPortal = false );				// builds arbitrary perp. right vector, does a cross product to define up
 	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, bool isPortal = false, int iLoopTime = 0, bool isRelative = false );
-	void	PlayEffect( const char *file, vec3_t org );					// uses a default up axis
-	void	PlayEffect( const char *file, vec3_t org, vec3_t fwd );		// builds arbitrary perp. right vector, does a cross product to define up
+	void	PlayEffect( const char *file, vec3_t org, bool isPortal = false );					// uses a default up axis
+	void	PlayEffect( const char *file, vec3_t org, vec3_t fwd, bool isPortal = false );		// builds arbitrary perp. right vector, does a cross product to define up
 	void	PlayEffect( const char *file, vec3_t origin,
 				vec3_t axis[3], const int boltInfo, const int entNum, bool isPortal = false, int iLoopTime = 0, bool isRelative = false );
 
-	void	StopEffect( const char *file, const int boltInfo );	//find a scheduled Looping effect with these parms and kill it
+	//for muzzle
+	void	PlayEffect( const char *file, int clientID, bool isPortal = false );
 
-	void	PlayEffect( const char *file, int clientID );
+	void	StopEffect( const char *file, const int boltInfo, bool isPortal = false );	//find a scheduled Looping effect with these parms and kill it
 
 	void	AddScheduledEffects( bool portal );							// call once per CGame frame [rww ammendment - twice now actually, but first only renders portal effects]
 
