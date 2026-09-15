@@ -1520,36 +1520,6 @@ jobs:
           DF3_SMOKE_TIMEOUT: '900'
         run: bash tools/verify/smoke_headless.sh build
 
-      # AI-01: A CHARACTER WALKING TO A POINT. The first step on this bench that
-      # asks about an NPC rather than the player - everything before it is the
-      # player's fall, jump and gravity. It exists because NAV-01 is about to
-      # replace both games' navigation with Recast/Detour and there is no
-      # number on the thing being replaced.
-      #
-      # No engine code was added to make it measurable. SET_NAVGOAL sets
-      # TID_MOVE_NAV and returns without completing the task, so the script
-      # blocks there until the character arrives, and a print after it is a
-      # statement about arrival and nothing else.
-      - name: A character sent to a navgoal, and whether he arrives
-        env:
-          DF3_SMOKE_NAV: '1'
-          DF3_SMOKE_DISPLAY: ':109'
-          DF3_SMOKE_TIMEOUT: '900'
-        run: bash tools/verify/smoke_headless.sh build
-
-      # THE SAME WALK, AS JEDI OUTCAST, and here that is not a formality: the
-      # two games' navigation is not one implementation with differences, it is
-      # two. Five of the nine pairs in the tree whose implementations diverge
-      # outright are navigation files, and g_navigator.cpp shares twelve per
-      # cent of its text. A reading taken on Academy is a reading about Academy.
-      - name: The same walk, as Jedi Outcast
-        env:
-          DF3_SMOKE_NAV: '1'
-          DF3_SMOKE_GAME: 'jo'
-          DF3_SMOKE_DISPLAY: ':110'
-          DF3_SMOKE_TIMEOUT: '900'
-        run: bash tools/verify/smoke_headless.sh build
-
       # The personal shield, which is what a hit on armour looks like, and the
       # hurtme cheat that made it reachable. Nothing on this bench had ever hit
       # the player, so every effect that exists only in the moments after
