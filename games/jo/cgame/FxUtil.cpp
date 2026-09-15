@@ -384,84 +384,6 @@ void FX_AddPrimitive( CEffect *pEffect, int killTime )
 
 //-------------------------
 //  FX_AddParticle
-//-------------------------
-CParticle *FX_AddParticle( const vec3_t org, const vec3_t vel, const vec3_t accel, float size1, float size2, float sizeParm,
-							float alpha1, float alpha2, float alphaParm,
-							const vec3_t sRGB, const vec3_t eRGB, float rgbParm,
-							float rotation, float rotationDelta,
-							const vec3_t min, const vec3_t max, float elasticity,
-							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags = 0 )
-{
-	if ( theFxHelper.mFrameTime < 1 )
-	{ // disallow adding effects when the system is paused
-		return 0;
-	}
-
-	CParticle *fx = new CParticle;
-
-	if ( fx )
-	{
-		fx->SetOrigin1( org );
-		fx->SetVel( vel );
-		fx->SetAccel( accel );
-
-		// RGB----------------
-		fx->SetRGBStart( sRGB );
-		fx->SetRGBEnd( eRGB );
-
-		if (( flags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
-		{
-			fx->SetRGBParm( rgbParm * PI * 0.001f );
-		}
-		else if ( flags & FX_RGB_PARM_MASK )
-		{
-			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		// Alpha----------------
-		fx->SetAlphaStart( alpha1 );
-		fx->SetAlphaEnd( alpha2 );
-
-		if (( flags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_WAVE )
-		{
-			fx->SetAlphaParm( alphaParm * PI * 0.001f );
-		}
-		else if ( flags & FX_ALPHA_PARM_MASK )
-		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		// Size----------------
-		fx->SetSizeStart( size1 );
-		fx->SetSizeEnd( size2 );
-
-		if (( flags & FX_SIZE_PARM_MASK ) == FX_SIZE_WAVE )
-		{
-			fx->SetSizeParm( sizeParm * PI * 0.001f );
-		}
-		else if ( flags & FX_SIZE_PARM_MASK )
-		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		fx->SetFlags( flags );
-		fx->SetShader( shader );
-		fx->SetRotation( rotation );
-		fx->SetRotationDelta( rotationDelta );
-		fx->SetElasticity( elasticity );
-		fx->SetMin( min );
-		fx->SetMax( max );
-		fx->SetDeathFxID( deathID );
-		fx->SetImpactFxID( impactID );
-
-		FX_AddPrimitive( fx, killTime );
-		// in the editor, fx may now be NULL
-	}
-
-	return fx;
-}
 
 //-------------------------
 //  FX_AddParticle
@@ -471,8 +393,9 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 							float alpha1, float alpha2, float alphaParm,
 							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
-							int killTime, qhandle_t shader, int flags = 0, int modelNum, int boltNum,
-							const vec3_t min, const vec3_t max, float elasticity, int deathID, int impactID )
+							const vec3_t min, const vec3_t max, float elasticity,
+							int deathID, int impactID,
+							int killTime, qhandle_t shader, int flags, int modelNum, int boltNum )
 {
 	if ( theFxHelper.mFrameTime < 1 )
 	{ // disallow adding effects when the system is paused
@@ -736,97 +659,6 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 
 //-------------------------
 //  FX_AddTail
-//-------------------------
-CTail *FX_AddTail( vec3_t org, vec3_t vel, vec3_t accel,
-							float size1, float size2, float sizeParm,
-							float length1, float length2, float lengthParm,
-							float alpha1, float alpha2, float alphaParm,
-							vec3_t sRGB, vec3_t eRGB, float rgbParm,
-							vec3_t min, vec3_t max, float elasticity,
-							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags = 0 )
-{
-	if ( theFxHelper.mFrameTime < 1 )
-	{ // disallow adding effects when the system is paused
-		return 0;
-	}
-
-	CTail *fx = new CTail;
-
-	if ( fx )
-	{
-		fx->SetOrigin1( org );
-		fx->SetVel( vel );
-		fx->SetAccel( accel );
-
-		// RGB----------------
-		fx->SetRGBStart( sRGB );
-		fx->SetRGBEnd( eRGB );
-
-		if (( flags & FX_RGB_PARM_MASK ) == FX_RGB_WAVE )
-		{
-			fx->SetRGBParm( rgbParm * PI * 0.001f );
-		}
-		else if ( flags & FX_RGB_PARM_MASK )
-		{
-			// rgbParm should be a value from 0-100..
-			fx->SetRGBParm( rgbParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		// Alpha----------------
-		fx->SetAlphaStart( alpha1 );
-		fx->SetAlphaEnd( alpha2 );
-
-		if (( flags & FX_ALPHA_PARM_MASK ) == FX_ALPHA_WAVE )
-		{
-			fx->SetAlphaParm( alphaParm * PI * 0.001f );
-		}
-		else if ( flags & FX_ALPHA_PARM_MASK )
-		{
-			fx->SetAlphaParm( alphaParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		// Size----------------
-		fx->SetSizeStart( size1 );
-		fx->SetSizeEnd( size2 );
-
-		if (( flags & FX_SIZE_PARM_MASK ) == FX_SIZE_WAVE )
-		{
-			fx->SetSizeParm( sizeParm * PI * 0.001f );
-		}
-		else if ( flags & FX_SIZE_PARM_MASK )
-		{
-			fx->SetSizeParm( sizeParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		// Length----------------
-		fx->SetLengthStart( length1 );
-		fx->SetLengthEnd( length2 );
-
-		if (( flags & FX_LENGTH_PARM_MASK ) == FX_LENGTH_WAVE )
-		{
-			fx->SetLengthParm( lengthParm * PI * 0.001f );
-		}
-		else if ( flags & FX_LENGTH_PARM_MASK )
-		{
-			fx->SetLengthParm( lengthParm * 0.01f * killTime + theFxHelper.mTime );
-		}
-
-		fx->SetFlags( flags );
-		fx->SetShader( shader );
-		fx->SetElasticity( elasticity );
-		fx->SetMin( min );
-		fx->SetMax( max );
-		fx->SetSTScale( 1.0f, 1.0f );
-		fx->SetDeathFxID( deathID );
-		fx->SetImpactFxID( impactID );
-
-		FX_AddPrimitive( fx, killTime );
-		// in the editor, fx may now be NULL
-	}
-
-	return fx;
-}
 
 //-------------------------
 //  FX_AddTail
@@ -1511,7 +1343,7 @@ void FX_AddSprite( vec3_t origin, vec3_t vel, vec3_t accel,
 							float rotation, float bounce,
 							int life, qhandle_t shader, int flags )
 {
-	FX_AddParticle( origin, vel, accel, scale, scale, 0,
+	FX_AddParticle( -1, origin, vel, accel, 0, scale, scale, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
 							WHITE, WHITE, 0,
 							rotation, 0,
@@ -1528,7 +1360,7 @@ void FX_AddSprite( vec3_t origin, vec3_t vel, vec3_t accel,
 							float rotation, float bounce,
 							int life, qhandle_t shader, int flags )
 {
-	FX_AddParticle( origin, vel, accel, scale, scale, 0,
+	FX_AddParticle( -1, origin, vel, accel, 0, scale, scale, 0,
 							sAlpha, eAlpha, FX_ALPHA_LINEAR,
 							sRGB, eRGB, 0,
 							rotation, 0,

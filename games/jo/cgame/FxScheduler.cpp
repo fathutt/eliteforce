@@ -737,6 +737,8 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 					fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 					sRGB, eRGB, fx->mRGBParm.GetVal(),
 					fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
+					fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
+					fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 					fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags );
 		break;
 
@@ -1438,13 +1440,13 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
 						fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum,
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
-						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle() );
+						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
+						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
 		}
 		else
 		{
-			FX_AddParticle( org, vel, accel,
+			FX_AddParticle( -1, org, vel, accel, fx->mGravity.GetVal(),
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
@@ -1506,7 +1508,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 		}
 		else
 		{
-			FX_AddTail( org, vel, accel,
+			FX_AddTail( -1, org, vel, accel,
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mLengthStart.GetVal(), fx->mLengthEnd.GetVal(), fx->mLengthParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),

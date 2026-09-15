@@ -36,21 +36,14 @@ void	FX_Stop( void );	// ditches all active effects without touching the templat
 bool	FX_ActiveFx(void);	// returns whether there are any active or scheduled effects
 
 
-CParticle *FX_AddParticle( const vec3_t org, const vec3_t vel, const vec3_t accel,
+CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, const vec3_t accel, float gravity,
 							float size1, float size2, float sizeParm,
 							float alpha1, float alpha2, float alphaParm,
 							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
 							float rotation, float rotationDelta,
 							const vec3_t min, const vec3_t max, float elasticity,
 							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags );
-
-CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, const vec3_t accel, float gravity,
-							float size1, float size2, float sizeParm,
-							float alpha1, float alpha2, float alphaParm,
-							const vec3_t rgb1, const vec3_t rgb2, float rgbParm,
-							float rotation, float rotationDelta,
-							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1, const vec3_t min = NULL, const vec3_t max = NULL, float elasticity = 0.0f, int deathID = -1, int impactID = -1 );
+							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
 
 CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end,
 							float size1, float size2, float sizeParm,
@@ -63,20 +56,11 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 							vec3_t sRGB, vec3_t eRGB, float rgbParm,
 							float chaos, int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
 
-CTail *FX_AddTail( vec3_t org, vec3_t vel, vec3_t accel,
-							float size1, float size2, float sizeParm,
-							float length1, float length2, float lengthParm,
-							float alpha1, float alpha2, float alphaParm,
-							vec3_t rgb1, vec3_t rgb2, float rgbParm,
-							vec3_t min, vec3_t max, float elasticity,
-							int deathID, int impactID,
-							int killTime, qhandle_t shader, int flags );
-
 CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 							float size1, float size2, float sizeParm,
 							float length1, float length2, float lengthParm,
 							float alpha1, float alpha2, float alphaParm,
-							vec3_t sRGB, vec3_t eRGB, float rgbParm,
+							vec3_t rgb1, vec3_t rgb2, float rgbParm,
 							vec3_t min, vec3_t max, float elasticity,
 							int deathID, int impactID,
 							int killTime, qhandle_t shader, int flags, int modelNum = -1, int boltNum = -1 );
