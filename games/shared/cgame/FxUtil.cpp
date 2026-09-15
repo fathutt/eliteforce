@@ -463,7 +463,7 @@ CParticle *FX_AddParticle( int clientID, const vec3_t org, const vec3_t vel, con
 		// (no parse key maps to it), but CreateEffect's muzzle path ORs it in
 		// unconditionally, so a muzzle effect played with clientID < 0 would
 		// read three uninitialised ints. One line, and the window closes.
-		// The other five factories still have Academy's shape - see FIX-51.
+		// All six clientID factories now do this - FIX-51 closed the other four.
 		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
@@ -562,13 +562,27 @@ CLine *FX_AddLine( int clientID, vec3_t start, vec3_t end, float size1, float si
 			fx->SetOrigin1( NULL );
 			fx->SetOrgOffset( start ); //offset from bolt pos
 			fx->SetVel( end );	//vel is the vector offset from bolt+orgOffset
-			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
 		{
 			fx->SetOrigin1( start );
 			fx->SetOrigin2( end );
 		}
+		// SetClient OUTSIDE the guard - FIX-51, the same reasoning as in
+		// FX_AddParticle and FX_AddTail (40b4be9). CEffect's constructor memsets
+		// only mRefEnt, so mClientID, mModelNum and mBoltNum are uninitialised
+		// until something writes them, and Update reads mClientID whenever the
+		// FLAGS carry FX_RELATIVE - which is NOT the same condition as
+		// clientID >= 0. CFxScheduler::CreateEffect's muzzle path ORs
+		// FX_RELATIVE in unconditionally, so a clientID below zero arriving
+		// there would leave three uninitialised ints for Update to read.
+		//
+		// NO CALLER HAS BEEN SHOWN TO PASS A NEGATIVE clientID down that path -
+		// every two-argument PlayEffect in either tree hands it an entity or
+		// client number - so this is not a repair for a defect anyone has seen.
+		// It costs one line, it closes the window, and it makes all six
+		// clientID factories say the same thing, which is what ARC-03 is for.
+		fx->SetClient( clientID, modelNum, boltNum );
 
 		// RGB----------------
 		fx->SetRGBStart( sRGB );
@@ -647,13 +661,14 @@ CElectricity *FX_AddElectricity( int clientID, vec3_t start, vec3_t end, float s
 			fx->SetOrigin1( NULL );
 			fx->SetOrgOffset( start );	// offset from the bolt point
 			fx->SetVel( end );			// and end is a vector in the bolt's frame
-			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
 		{
 			fx->SetOrigin1( start );
 			fx->SetOrigin2( end );
 		}
+		// SetClient OUTSIDE the guard - FIX-51, see the note in FX_AddLine.
+		fx->SetClient( clientID, modelNum, boltNum );
 
 		// RGB----------------
 		fx->SetRGBStart( sRGB );
@@ -759,7 +774,7 @@ CTail *FX_AddTail( int clientID, vec3_t org, vec3_t vel, vec3_t accel,
 		// (no parse key maps to it), but CreateEffect's muzzle path ORs it in
 		// unconditionally, so a muzzle effect played with clientID < 0 would
 		// read three uninitialised ints. One line, and the window closes.
-		// The other five factories still have Academy's shape - see FIX-51.
+		// All six clientID factories now do this - FIX-51 closed the other four.
 		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
@@ -860,13 +875,14 @@ CCylinder *FX_AddCylinder( int clientID, vec3_t start, vec3_t normal,
 			// The relative form never uses the normal: the bolt's own forward
 			// is the axis. Academy leaves its SetNormal commented out here and
 			// says so; the comment is kept rather than the dead call.
-			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
 		{
 			fx->SetOrigin1( start );
 			fx->SetNormal( normal );
 		}
+		// SetClient OUTSIDE the guard - FIX-51, see the note in FX_AddLine.
+		fx->SetClient( clientID, modelNum, boltNum );
 
 		// RGB----------------
 		fx->SetRGBStart( rgb1 );
@@ -1115,13 +1131,14 @@ COrientedParticle *FX_AddOrientedParticle( int clientID, vec3_t org, vec3_t norm
 			fx->SetOrigin1( NULL );
 			fx->SetOrgOffset( org );	// offset from the bolt point
 			fx->SetNormalOffset( norm );
-			fx->SetClient( clientID, modelNum, boltNum );
 		}
 		else
 		{
 			fx->SetOrigin1( org );
 			fx->SetNormal( norm );
 		}
+		// SetClient OUTSIDE the guard - FIX-51, see the note in FX_AddLine.
+		fx->SetClient( clientID, modelNum, boltNum );
 		fx->SetVel( vel );
 		fx->SetAccel( accel );
 
