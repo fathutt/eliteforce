@@ -164,8 +164,25 @@ ALGORITHM = "per-game-v5"
 ARCHIVED_ENUMS = (
     "thinkFunc_t", "clThinkFunc_t", "reachedFunc_t", "blockedFunc_t",
     "touchFunc_t", "useFunc_t", "painFunc_t", "dieFunc_t",
-    "animNumber_t", "entityType_t",
+    "animNumber_t", "entityType_t", "entity_event_t",
 )
+
+# THIS LIST IS A LIST, AND THAT IS THE DEFECT. Three names were added to it in
+# two days - animNumber_t, then entityType_t, then entity_event_t - each after a
+# change had already been made and each because somebody noticed, which is the
+# exact failure mode this file names about DRIVERS_EXPECTED: "a list is a thing
+# somebody has to remember; a property is not."
+#
+# THE PROPERTY IS NOT AVAILABLE, and it is worth writing down why rather than
+# leaving the next reader to look for it. The property would be "an enum whose
+# values reach the disk", and it cannot be computed because the fields that carry
+# them are declared int. entityState_t says "int eType;" with the word
+# entityType_t in a COMMENT beside it; the event number is an int too. The link
+# between the field and the enum exists only in English.
+#
+# So the fix is not in this file. It is to give those fields their real types -
+# which is ARC-19, the C++20 pass - and on the day that lands, this list can be
+# computed from archived_fields_in() instead of remembered.
 
 VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(

@@ -338,6 +338,18 @@ typedef enum {
 #define	EV_EVENT_BIT2		0x00000200
 #define	EV_EVENT_BITS		(EV_EVENT_BIT1|EV_EVENT_BIT2)
 
+// ARC-92: THIS LIST IS THE SAME IN BOTH GAMES, AND SEVEN OF ITS ENTRIES ARE
+// HERE ONLY FOR THAT. An event is not stored as itself: it goes into
+// entityState_t as eType = ET_EVENTS + eventNum, on the wire and into the save.
+// So a list with a name missing from the middle does not lose one event - it
+// renumbers every event after it. Academy had seven this game did not, the first
+// at position 22, and that put 114 of Outcast's 136 events on different numbers.
+//
+// The seven are EV_LAVA_TOUCH, EV_LAVA_LEAVE, EV_LAVA_UNDER, EV_STOP_EFFECT,
+// EV_CONC_ALT_SHOT, EV_CONC_ALT_MISS and EV_KOTHOS_BEAM. Nothing in this game
+// fires any of them and nothing is expected to: there is no lava, no concussion
+// rifle and no Kothos beam here. They cost seven names and buy every event after
+// them, which is the same bargain ET_TERRAIN made one enum earlier.
 typedef enum {
 	EV_NONE,
 
@@ -365,6 +377,13 @@ typedef enum {
 	EV_WATER_GURP1,	// need air 1
 	EV_WATER_GURP2,	// need air 2
 	EV_WATER_DROWN,	// drowned
+	// ARC-92, and the three below are the first of seven. They exist in
+	// Outcast so that every event AFTER them carries the same number as in
+	// Academy; nothing in this game fires them, because nothing in this game
+	// has lava. See the note at the head of entity_event_t.
+	EV_LAVA_TOUCH,	// foot touches
+	EV_LAVA_LEAVE,	// foot leaves
+	EV_LAVA_UNDER,	// head touches
 
 	EV_ITEM_PICKUP,
 
@@ -389,6 +408,7 @@ typedef enum {
 
 	EV_PLAY_EFFECT,
 	EV_PLAY_MUZZLE_EFFECT,
+	EV_STOP_EFFECT,		// ARC-92: never fired here, see the head of this enum
 
 	EV_TARGET_BEAM_DRAW,
 
@@ -397,6 +417,11 @@ typedef enum {
 	EV_DISRUPTOR_SNIPER_MISS,
 
 	EV_DEMP2_ALT_IMPACT,
+
+	// ARC-92: the concussion rifle is Academy's weapon; these two are never
+	// fired here and exist for the numbering.
+	EV_CONC_ALT_SHOT,
+	EV_CONC_ALT_MISS,
 
 	EV_PAIN,
 	EV_DEATH1,
@@ -504,6 +529,7 @@ typedef enum {
 	EV_DRUGGED,		// hit by an interrogator
 
 	EV_DEBUG_LINE,
+	EV_KOTHOS_BEAM,		// ARC-92: never fired here, see the head of this enum
 
 	EV_NUM_ENTITY_EVENTS
 } entity_event_t;

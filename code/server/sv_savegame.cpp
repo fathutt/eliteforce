@@ -802,7 +802,13 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // was 13 in Outcast and 14 in Academy. Every event in every Outcast save is one
 // number out under the new build, which is precisely what this version exists
 // to refuse. ARC-90.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 14;
+// Version 15, 15 September: Outcast's entity_event_t gained the seven events
+// Academy had and it did not, so that the two lists number the same. An event is
+// stored as eType = ET_EVENTS + eventNum, so a name missing from the middle
+// renumbers every event after it - the first gap was at position 22, which put
+// 114 of Outcast's 136 events on different numbers. Same bargain as ET_TERRAIN
+// one version earlier, seven times over. ARC-92.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 15;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
