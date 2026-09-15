@@ -325,19 +325,14 @@ static void ProcessMoveCommands( Vehicle_t *pVeh )
 	if ( curTime < pVeh->m_iTurboTime )
 	{
 		speedMax = pVeh->m_pVehicleInfo->turboSpeed;
-		if (parentPS)
-		{
-			parentPS->eFlags |= EF_JETPACK_ACTIVE;
-		}
 	}
 	else
 	{
 		speedMax = pVeh->m_pVehicleInfo->speedMax;
-		if (parentPS)
-		{
-			parentPS->eFlags &= ~EF_JETPACK_ACTIVE;
-		}
 	}
+	// EF_JETPACK_ACTIVE was set and cleared here and tested by nothing. The
+	// name is gone and Outcast spends 0x08000000 on EF_NPC - see bg_public.h
+	// (ARC-09). parentPS is now unread in this branch; it is still used below.
 
 
 	speedIdle = pVeh->m_pVehicleInfo->speedIdle;

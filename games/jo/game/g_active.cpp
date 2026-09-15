@@ -3371,12 +3371,11 @@ void ClientEndFrame( gentity_t *ent )
 	// apply all the damage taken this frame
 	P_DamageFeedback (ent);
 
-	// add the EF_CONNECTION flag if we haven't gotten commands recently
-	if ( level.time - ent->client->lastCmdTime > 1000 ) {
-		ent->s.eFlags |= EF_CONNECTION;
-	} else {
-		ent->s.eFlags &= ~EF_CONNECTION;
-	}
+	// EF_CONNECTION was set here from lastCmdTime and the connection-trouble
+	// sprite it stood for is drawn nowhere: a multiplayer idea in a
+	// single-player game, and Academy has the same block commented out. Deleted
+	// with the name - see bg_public.h (ARC-09). lastCmdTime itself stays, in
+	// the savegame layout, and is a separate question.
 
 	ent->client->ps.stats[STAT_HEALTH] = ent->health;	// FIXME: get rid of ent->health...
 

@@ -689,6 +689,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_bind_defaults.py" &&
     python3 "$ROOT/tools/ci/check_itemlist_scans.py" &&
     python3 "$ROOT/tools/ci/check_tool_paths.py" &&
+    python3 "$ROOT/tools/ci/check_eflags.py" &&
     python3 "$ROOT/tools/ci/check_weapon_tables.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&

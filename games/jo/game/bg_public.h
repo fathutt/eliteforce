@@ -202,8 +202,38 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 
 
 // entityState_t->eFlags
-#define	EF_DEAD					0x00000001	// don't draw a foe marker over players with EF_DEAD
-#define	EF_NPC					0x00000002	// An NPC
+//
+// THE NUMBERING IS ACADEMY'S. Owner's decision of 15 September: a flag that
+// exists in both games takes Academy's bit, so that a file naming it can be
+// shared. Every exception is spelled out below, at the bit it occupies.
+//
+// Three of the five bits the two games disagreed about turned out not to be
+// conflicts at all, but names nothing reads:
+//
+//   EF_DEAD held 0x00000001. PlayerStateToEntityState set and cleared it every
+//   frame from the player's health, and not one line in the tree tested it. The
+//   foe marker its comment named is Elite Force's, like EF_NO_TED's tricorder,
+//   and JKII never drew one. Deleted.
+//
+//   EF_CONNECTION held 0x00002000. Set and cleared in ClientEndFrame from
+//   lastCmdTime, and the connection-trouble sprite it named is drawn nowhere.
+//   It is a multiplayer idea in a single-player game, and Academy has the same
+//   block commented out. Deleted - which is what frees Academy's real number
+//   for EF_USE_ANGLEDELTA and retires the warning that used to stand here.
+//
+//   EF_JETPACK_ACTIVE held 0x08000000 in ACADEMY, set and cleared in
+//   SpeederNPC.cpp and read nowhere. Deleted there, which is what makes room
+//   for EF_NPC here.
+//
+// That left two real conflicts and one free bit, so one of them moved and one
+// did not. EF_NPC moved. EF_NO_TED stayed, and is the single flag in this list
+// that does not carry Academy's number; check_eflags.py refuses its name
+// under games/shared so that no shared file can ever read the wrong bit.
+//
+// Where Academy spends a bit and Outcast does not, the bit is named free rather
+// than left blank, so that nobody spends it again and re-creates the problem.
+// 0x00000001 is EF_HELD_BY_SAND_CREATURE in Academy. Free here.
+// 0x00000002 is EF_HELD_BY_RANCOR in Academy. Free here.
 #define	EF_TELEPORT_BIT			0x00000004	// toggled every time the origin abruptly changes
 #define	EF_SHADER_ANIM			0x00000008	// Animating shader (by s.frame)
 #define	EF_BOUNCE				0x00000010	// for missiles
@@ -212,46 +242,34 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 #define	EF_NODRAW				0x00000080	// may have an event, but no model (unspawned items)
 #define	EF_FIRING				0x00000100	// for lightning gun
 #define EF_ALT_FIRING			0x00000200	// for alt-fires, mostly for lightning guns though
+// EF_NO_TED IS NOT ACADEMY'S NUMBER. Academy spends 0x00000400 on
+// EF_VEH_BOARDING, which is live, and after the clean-up above Academy has
+// exactly one free bit for two claimants - EF_NPC took it. This flag is set
+// from the map key "noTED" and read once, in CG_ScanForCrosshairEntity, both in
+// Outcast files. It may not appear in games/shared.
 #define	EF_NO_TED				0x00000400	// won't show up on TED unless actively scan with tricorder
 #define	EF_AUTO_SIZE			0x00000800	// CG_Ents will create the mins & max itself based on model bounds
 #define	EF_BOUNCE_SHRAPNEL		0x00001000	// special shrapnel flag
-#define	EF_CONNECTION			0x00002000	// draw a connection trouble sprite
+#define EF_USE_ANGLEDELTA		0x00002000	// Academy's number at last. Never set in Outcast; the shared
+											// FX_Blaster.cpp reads it and falls back to the velocity
 #define EF_ANIM_ALLFAST			0x00004000	// automatically cycle through all frames at 10hz
 #define EF_ANIM_ONCE			0x00008000	// cycle through all frames just once then stop
-#define EF_PLANTED_CHARGE		0x00010000	// For detpack charge
+// 0x00010000 is EF_HELD_BY_WAMPA in Academy. Free here.
 #define EF_PROX_TRIP			0x00020000	// Proximity trip mine has been activated
 #define EF_LOCKED_TO_WEAPON		0x00040000	// When we use an emplaced weapon, we turn this on to lock us to that weapon
 // 0x00080000 is EF_PERMANENT in g_public.h. Unused here, and reserved.
-// EF_USE_ANGLEDELTA, and OUTCAST NEVER SETS IT. Owner's decision of
-// 14 September: give the name a free bit here so the shared FX_Blaster.cpp
-// compiles, and settle the five bits the two games really disagree about later.
-//
-// WARNING: THIS IS NOT ACADEMY'S VALUE. Academy spends 0x00002000 on this flag and
-// Outcast spends that same bit on EF_CONNECTION, which is the whole of the
-// problem: giving the name Academy's number here would mean a blaster bolt
-// reads its direction from the entity's angles whenever the connection-trouble
-// sprite is up. A name on a bit nobody sets cannot do that.
-//
-// The five that disagree, measured 4 September and again today (ARC-09):
-//   0x00000001  EF_DEAD            / EF_HELD_BY_SAND_CREATURE
-//   0x00000002  EF_NPC             / EF_HELD_BY_RANCOR
-//   0x00000400  EF_NO_TED          / EF_VEH_BOARDING
-//   0x00002000  EF_CONNECTION      / EF_USE_ANGLEDELTA
-//   0x00010000  EF_PLANTED_CHARGE  / EF_HELD_BY_WAMPA
-// Bringing them into line is ARC-09 and is not one sitting: Academy has two
-// free bits left, so some of Outcast's flags have to be packed rather than
-// moved.
-#define EF_USE_ANGLEDELTA		0x00100000	// never set in Outcast - see above
-//#define EF_use_me				0x00200000	// Not used
-//#define EF_use_me				0x00400000	// Not used
+// 0x00100000 is EF_SPOTLIGHT in Academy. Free here.
+#define EF_PLANTED_CHARGE		0x00200000	// For detpack charge. Academy's number
+// 0x00400000 is EF_POWERING_ROSH in Academy. Free here.
 // 0x00800000 is EF_FORCE_VISIBLE in g_public.h. Unused here, and reserved.
 #define EF_IN_ATST				0x01000000	// Driving an ATST
 #define EF_DISINTEGRATION		0x02000000	// Disruptor effect
-//#define EF_use_me				0x04000000	// Not used
-//#define EF_use_me				0x08000000	// Not used
+// 0x04000000 is EF_LESS_ATTEN in Academy. Free here.
+#define	EF_NPC					0x08000000	// An NPC. OUTCAST ONLY - Academy has no such flag, and the bit
+											// is free there because EF_JETPACK_ACTIVE was deleted
 #define EF_DISABLE_SHADER_ANIM	0x10000000	// Normally shader animation chugs along, but movers can force shader animation to be on frame 1
 #define EF_FORCE_GRIPPED		0x20000000	// Force gripped effect
-//#define EF_use_me				0x40000000	// Not used
+// 0x40000000 is EF_FORCE_DRAINED in Academy. Free here.
 #define EF_BLOCKED_MOVER		0x80000000	// for movers that are blocked - shared with previous
 
 typedef enum {

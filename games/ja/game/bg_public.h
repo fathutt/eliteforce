@@ -236,7 +236,9 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 #define EF_IN_ATST				0x01000000	// Driving an ATST
 #define EF_DISINTEGRATION		0x02000000	// Disruptor effect
 #define EF_LESS_ATTEN			0x04000000	// Use less sound attenuation (louder even when farther).
-#define EF_JETPACK_ACTIVE		0x08000000	// Not used
+// 0x08000000 was EF_JETPACK_ACTIVE, set in SpeederNPC.cpp and read by nothing.
+// Deleted so that Outcast could give the bit to EF_NPC, which is live there and
+// had nowhere else to go (ARC-09).
 #define EF_DISABLE_SHADER_ANIM	0x10000000	// Normally shader animation chugs along, but movers can force shader animation to be on frame 1
 #define EF_FORCE_GRIPPED		0x20000000	// Force gripped effect
 #define EF_FORCE_DRAINED		0x40000000	// Force drained effect

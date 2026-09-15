@@ -627,11 +627,8 @@ void PlayerStateToEntityState( playerState_t *ps, entityState_t *s ) {
 	s->clientNum = ps->clientNum;		// ET_PLAYER looks here instead of at number
 										// so corpses can also reference the proper config
 	s->eFlags = ps->eFlags;
-	if ( ps->stats[STAT_HEALTH] <= 0 ) {
-		s->eFlags |= EF_DEAD;
-	} else {
-		s->eFlags &= ~EF_DEAD;
-	}
+	// EF_DEAD was maintained here from the player's health and tested by
+	// nothing in the tree. Deleted with the name - see bg_public.h (ARC-09).
 
 	// new sabre stuff
 	s->saberActive = ps->saberActive;
