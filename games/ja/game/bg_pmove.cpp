@@ -8807,7 +8807,7 @@ static void PM_WaterEvents( void ) {		// FIXME?
 			}
 			else //must be water
 			{
-				G_PlayEffect( DF3_FX_WATER_IMPACT, tr.endpos, axis );
+				G_PlayEffect( "env/water_impact", tr.endpos, axis );
 			}
 		}
 	}

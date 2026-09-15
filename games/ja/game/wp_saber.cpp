@@ -2399,11 +2399,11 @@ void WP_SaberBlockEffect( gentity_t *attacker, int saberNum, int bladeNum, vec3_
 	{
 		if ( normal )
 		{
-			G_PlayEffect( DF3_FX_SABER_CUT, position, normal );
+			G_PlayEffect( "saber/saber_cut", position, normal );
 		}
 		else
 		{
-			G_PlayEffect( DF3_FX_SABER_CUT, position );
+			G_PlayEffect( "saber/saber_cut", position );
 		}
 	}
 	else
@@ -2411,11 +2411,11 @@ void WP_SaberBlockEffect( gentity_t *attacker, int saberNum, int bladeNum, vec3_
 
 		if ( normal )
 		{
-			G_PlayEffect( DF3_FX_SABER_BLOCK, position, normal );
+			G_PlayEffect( "saber/saber_block", position, normal );
 		}
 		else
 		{
-			G_PlayEffect( DF3_FX_SABER_BLOCK, position );
+			G_PlayEffect( "saber/saber_block", position );
 		}
 	}
 }
@@ -5663,7 +5663,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 						}
 						else
 						{
-							G_PlayEffect( DF3_FX_SABER_CUT, saberHitLocation, saberHitNormal );
+							G_PlayEffect( "saber/saber_cut", saberHitLocation, saberHitNormal );
 						}
 					}
 					if ( hitEnt )
@@ -5750,7 +5750,7 @@ void WP_SaberDamageTrace( gentity_t *ent, int saberNum, int bladeNum )
 				}
 				else
 				{
-					G_PlayEffect( DF3_FX_SABER_CUT, saberHitLocation, saberHitNormal );
+					G_PlayEffect( "saber/saber_cut", saberHitLocation, saberHitNormal );
 				}
 			}
 			//do radius damage/knockback, if any
@@ -5906,7 +5906,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 			}
 			else
 			{
-				G_PlayEffect( DF3_FX_SABER_CUT, trace->endpos, dir );
+				G_PlayEffect( "saber/saber_cut", trace->endpos, dir );
 			}
 			if ( owner->s.number == 0 )
 			{
@@ -10492,7 +10492,7 @@ void ForceTelepathy( gentity_t *self )
 		vec3_t	eyeDir;
 		AngleVectors( traceEnt->client->renderInfo.eyeAngles, eyeDir, NULL, NULL );
 		VectorNormalize( eyeDir );
-		G_PlayEffect( DF3_FX_FORCE_TOUCH, traceEnt->client->renderInfo.eyePoint, eyeDir );
+		G_PlayEffect( "force/force_touch", traceEnt->client->renderInfo.eyePoint, eyeDir );
 
 		//make sure this plays and that you cannot press fire for about 1 second after this
 		//FIXME: BOTH_FORCEMINDTRICK or BOTH_FORCEDISTRACT

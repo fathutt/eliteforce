@@ -1442,7 +1442,7 @@ void WP_SaberKnockaway( gentity_t *attacker, trace_t *tr )
 {
 	WP_SaberDrop( attacker, &g_entities[attacker->client->ps.saberEntityNum] );
 	G_Sound( &g_entities[attacker->client->ps.saberEntityNum], G_SoundIndex( va( "sound/weapons/saber/saberblock%d.wav", Q_irand(1, 9) ) ) );
-	G_PlayEffect( DF3_FX_SABER_BLOCK, tr->endpos );
+	G_PlayEffect( "saber/saber_block", tr->endpos );
 	saberHitFraction = tr->fraction;
 #ifndef FINAL_BUILD
 	if ( d_saberCombat->integer )
@@ -3385,7 +3385,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 						G_Sound( ent, G_SoundIndex( va( "sound/weapons/saber/saberblock%d.wav", Q_irand(1, 9) ) ) );
 					}
 				}
-				G_PlayEffect( DF3_FX_SABER_BLOCK, saberHitLocation, saberHitNormal );
+				G_PlayEffect( "saber/saber_block", saberHitLocation, saberHitNormal );
 			}
 			// Set the little screen flash - only when an attack is blocked
 			g_saberFlashTime = level.time-50;
@@ -3417,7 +3417,7 @@ void WP_SaberDamageTrace( gentity_t *ent )
 						) //or if blocked by a Boss character FIXME: or base on defense level?
 					)//FIXME: player should not auto-block a flying saber, let him override the parry with an attack to knock the saber from the air, rather than this random chance
 				{//knock it aside and turn it off
-					G_PlayEffect( DF3_FX_SABER_CUT, saberHitLocation, saberHitNormal );
+					G_PlayEffect( "saber/saber_cut", saberHitLocation, saberHitNormal );
 					if ( hitEnt )
 					{
 						vec3_t newDir;
@@ -3453,12 +3453,12 @@ void WP_SaberDamageTrace( gentity_t *ent )
 		{
 			if ( Q_irand( 0, 10 ) )
 			{
-				G_PlayEffect( DF3_FX_SABER_BLOCK, g_saberFlashPos, hitNorm );
+				G_PlayEffect( "saber/saber_block", g_saberFlashPos, hitNorm );
 			}
 			else
 			{
 				g_saberFlashTime = level.time-50;
-				G_PlayEffect( DF3_FX_SABER_CUT, g_saberFlashPos, hitNorm );
+				G_PlayEffect( "saber/saber_cut", g_saberFlashPos, hitNorm );
 			}
 			G_Sound( ent, G_SoundIndex( va( "sound/weapons/saber/saberblock%d.wav", Q_irand(1, 9) ) ) );
 		}
@@ -3518,7 +3518,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 			dmg = 20;
 		}
 		G_Damage( other, owner, saber, dir, trace->endpos, dmg, 0, MOD_SABER );
-		G_PlayEffect( DF3_FX_SABER_CUT, trace->endpos, dir );
+		G_PlayEffect( "saber/saber_cut", trace->endpos, dir );
 		if ( owner->s.number == 0 )
 		{
 			AddSoundEvent( owner, trace->endpos, 256, AEL_DISCOVERED );
@@ -3539,7 +3539,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 		//FIXME: bigger effect/sound?
 		//FIXME: STILL DOESNT WORK!!!
 		G_Sound( saber, G_SoundIndex( va( "sound/weapons/saber/saberblock%d.wav", Q_irand(1, 9) ) ) );
-		G_PlayEffect( DF3_FX_SABER_BLOCK, trace->endpos );
+		G_PlayEffect( "saber/saber_block", trace->endpos );
 		g_saberFlashTime = level.time-50;
 		VectorCopy( trace->endpos, g_saberFlashPos );
 	}
@@ -3640,7 +3640,7 @@ void WP_SaberImpact( gentity_t *owner, gentity_t *saber, trace_t *trace )
 	{//Luke, Desann and Tavion slap thrown sabers aside
 		WP_SaberDrop( owner, saber );
 		G_Sound( saber, G_SoundIndex( va( "sound/weapons/saber/saberblock%d.wav", Q_irand(1, 9) ) ) );
-		G_PlayEffect( DF3_FX_SABER_BLOCK, trace->endpos );
+		G_PlayEffect( "saber/saber_block", trace->endpos );
 		g_saberFlashTime = level.time-50;
 		VectorCopy( trace->endpos, g_saberFlashPos );
 		//FIXME: make Luke/Desann/Tavion play an attack anim or some other special anim when this happens
@@ -3771,7 +3771,7 @@ void WP_SaberInFlightReflectCheck( gentity_t *self, usercmd_t *ucmd  )
 						//FIXME: prevent it from damaging me?
 						WP_SaberReturn( missile_list[x]->owner, missile_list[x] );
 						VectorNormalize2( missile_list[x]->s.pos.trDelta, fx_dir );
-						G_PlayEffect( DF3_FX_SABER_BLOCK, missile_list[x]->currentOrigin, fx_dir );
+						G_PlayEffect( "saber/saber_block", missile_list[x]->currentOrigin, fx_dir );
 						if ( missile_list[x]->owner->client->ps.saberInFlight && self->client->ps.saberInFlight )
 						{
 							G_Sound( missile_list[x], G_SoundIndex( va( "sound/weapons/saber/saberblock%d.wav", Q_irand(1, 9) ) ) );
@@ -6842,7 +6842,7 @@ void ForceTelepathy( gentity_t *self )
 		vec3_t	eyeDir;
 		AngleVectors( traceEnt->client->renderInfo.eyeAngles, eyeDir, NULL, NULL );
 		VectorNormalize( eyeDir );
-		G_PlayEffect( DF3_FX_FORCE_TOUCH, traceEnt->client->renderInfo.eyePoint, eyeDir );
+		G_PlayEffect( "force/force_touch", traceEnt->client->renderInfo.eyePoint, eyeDir );
 
 		//make sure this plays and that you cannot press fire for about 1 second after this
 		//FIXME: BOTH_FORCEMINDTRICK or BOTH_FORCEDISTRACT
@@ -6854,7 +6854,7 @@ void ForceTelepathy( gentity_t *self )
 		if ( self->client->ps.forcePowerLevel[FP_TELEPATHY] > FORCE_LEVEL_1 && tr.fraction * 2048 > 64 )
 		{//don't create a diversion less than 64 from you of if at power level 1
 			//use distraction anim instead
-			G_PlayEffect( G_EffectIndex( "force_touch" ), tr.endpos, tr.plane.normal );
+			G_PlayEffect( G_EffectIndex( "force/force_touch" ), tr.endpos, tr.plane.normal );
 			//FIXME: these events don't seem to always be picked up...?
 			AddSoundEvent( self, tr.endpos, 512, AEL_SUSPICIOUS, qtrue );
 			AddSightEvent( self, tr.endpos, 512, AEL_SUSPICIOUS, 50 );

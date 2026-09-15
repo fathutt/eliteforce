@@ -566,7 +566,7 @@ void misc_model_breakable_die( gentity_t *self, gentity_t *inflictor, gentity_t 
 
 			if ( self->model && Q_stricmp( "models/map_objects/ships/tie_fighter.md3", self->model ) == 0 )
 			{//TEMP HACK for Tie Fighters- they're HUGE
-				G_PlayEffect( DF3_FX_FIGHTER_EXPLOSION, self->currentOrigin );
+				G_PlayEffect( "explosions/fighter_explosion2", self->currentOrigin );
 				G_Sound( self, G_SoundIndex( "sound/weapons/tie_fighter/TIEexplode.wav" ) );
 			}
 			else
@@ -991,7 +991,7 @@ void SP_misc_model_breakable( gentity_t *ent )
 	//HACK
 	if ( ent->model && Q_stricmp( "models/map_objects/ships/tie_fighter.md3", ent->model ) == 0 )
 	{//run a think
-		G_EffectIndex( "fighter_explosion2" );
+		G_EffectIndex( "explosions/fighter_explosion2" );
 		G_SoundIndex( "sound/weapons/tie_fighter/tiepass1.wav" );
 		G_SoundIndex( "sound/weapons/tie_fighter/tiepass2.wav" );
 		G_SoundIndex( "sound/weapons/tie_fighter/tiepass3.wav" );
@@ -1130,7 +1130,7 @@ void SP_func_glass( gentity_t *self )
 	VectorCopy( self->pos1, self->s.pos.trBase );
 
 	G_SoundIndex( "sound/effects/glassbreak1.wav" );
-	G_EffectIndex( "glass_impact" );
+	G_EffectIndex( "misc/glass_impact" );
 
 	gi.linkentity( self );
 }

@@ -256,9 +256,9 @@ void CG_RegisterWeapon( int weaponNum ) {
 		//saber/force FX
 		theFxScheduler.RegisterEffect( "sparks/spark_nosnd" );//was "sparks/spark"
 		theFxScheduler.RegisterEffect( "sparks/blood_sparks2" );
-		theFxScheduler.RegisterEffect( DF3_FX_FORCE_TOUCH );
-		theFxScheduler.RegisterEffect( DF3_FX_SABER_BLOCK );
-		theFxScheduler.RegisterEffect( DF3_FX_SABER_CUT );
+		theFxScheduler.RegisterEffect( "force/force_touch" );
+		theFxScheduler.RegisterEffect( "saber/saber_block" );
+		theFxScheduler.RegisterEffect( "saber/saber_cut" );
 		//theFxScheduler.RegisterEffect( "saber/limb_bolton" );
 		theFxScheduler.RegisterEffect( "saber/fizz" );
 		theFxScheduler.RegisterEffect( "saber/boil" );

@@ -2055,7 +2055,7 @@ void func_train_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker,
 	}
 
 	//HACKHACKHACKHACK
-	G_PlayEffect( DF3_FX_FIGHTER_EXPLOSION, self->currentOrigin );
+	G_PlayEffect( "explosions/fighter_explosion2", self->currentOrigin );
 	G_FreeEntity( self );
 	//HACKHACKHACKHACK
 }
@@ -2125,7 +2125,7 @@ void SP_func_train (gentity_t *self) {
 	{
 		//HACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACKHACK
 		self->s.modelindex2 = G_ModelIndex( "models/map_objects/ships/tie_fighter.md3" );
-		G_EffectIndex( "fighter_explosion2" );
+		G_EffectIndex( "explosions/fighter_explosion2" );
 
 		self->contents = CONTENTS_SHOTCLIP;
 		self->takedamage = qtrue;

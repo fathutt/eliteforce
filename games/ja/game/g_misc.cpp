@@ -2620,7 +2620,7 @@ void SP_misc_model_welder( gentity_t *ent )
 
 	ent->takedamage = qfalse;
 	ent->contents = 0;
-	G_EffectIndex( "sparks/blueWeldSparks" );
+	G_EffectIndex( DF3_FX_BLUE_WELD_SPARKS );
 	ent->noise_index = G_SoundIndex( "sound/movers/objects/welding.wav" );
 
 	ent->s.modelindex = G_ModelIndex( "models/map_objects/cairn/welder.glm" );

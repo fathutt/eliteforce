@@ -41,32 +41,37 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // ARC-47's, widened from the datapad to the whole project (ARC-65).
 #define DF3_SP_PREFIX		"SP_INGAME_"
 
-// TEN EFFECTS RAVEN RE-FOLDERED BETWEEN THE TWO GAMES. The same effect, the
-// same basename, a different path: Outcast names it flat, Academy under a
-// folder. This is DATA - which .efx file the shipped package holds - so it
-// belongs in a per-game header and not in an #ifdef, exactly as DF3_SP_PREFIX
-// above (ARC-47, widened in ARC-65). A file that writes DF3_FX_GLASS_IMPACT
-// instead of the literal can be shared between the games at no run-time cost.
+// THREE EFFECT NAMES STILL WAIT ON A DECISION, AND SEVEN NO LONGER DO.
 //
-// TEN IS A MEASURED NUMBER, NOT A SAMPLE. Every literal passed to
-// RegisterEffect or PlayEffect in both trees was collected (comments stripped),
-// and a rename is a pair that is one-sided in BOTH directions and whose
-// basename has exactly one candidate on each side. Matching on the basename
-// alone gives 305 "renames" and they are nonsense: "shot" is the basename of
-// eleven different weapons' effects in each tree, so the basename relation is
-// many-to-many and its product is not a matching. The remaining one-sided
-// names - ten in Outcast, fifty-three in Academy - have no counterpart at all
-// and are genuinely one game's own effects.
+// Raven re-foldered ten effects between the games. Measured in
+// data/base/effects, the ten split three ways:
+//
+//   SEVEN ARE THE SAME EFFECT under both names, so the spelling was never a
+//   decision and they are gone from here - the call sites write Academy's path
+//   directly. Five are byte-identical files; saber_block and saber_cut differ
+//   ONLY by how they spell a sub-effect ("smoke" against "volumetric/smoke"),
+//   and those two are themselves the same file, checked one level down.
+//
+//   TWO ARE GENUINELY DIFFERENT FILES. explosions/droidexplosion1 adds
+//   "repeatDelay 300", swaps sound/chars/probe/misc/death1.mp3 - a PROBE sound
+//   in a droid explosion - for explosion_huge3.mp3, and drops a "height 10".
+//   explosions/probeexplosion1 does the same and drops a second "height 10".
+//   The owner already chose Academy's paths for these two at 147973e, where
+//   they went into games/shared - so Outcast ALREADY plays the Academy version
+//   from AI_Mark1, AI_Mark2, AI_Atst, AI_Interrogator and AI_ImperialProbe,
+//   and only g_combat.cpp and g_misc.cpp still play its own. The two spellings
+//   disagreeing INSIDE one game is the thing to fix; which one wins is his.
+//
+//   ONE HAS NO FOLDERED FILE AT ALL. sparks/blueWeldSparks does not exist;
+//   only blueWeldSparks does. So Academy names an effect that is not there and
+//   its weld sparks cannot be playing. Outcast's spelling is the working one.
+//
+// Until those three are answered the macro keeps each game where it was, which
+// changes nothing while the question is open. The pattern itself is
+// DF3_SP_PREFIX's (ARC-47, widened in ARC-65).
 #define DF3_FX_BLUE_WELD_SPARKS   "sparks/blueWeldSparks"
 #define DF3_FX_DROID_EXPLOSION    "explosions/droidexplosion1"
-#define DF3_FX_FIGHTER_EXPLOSION  "explosions/fighter_explosion2"
-#define DF3_FX_FORCE_TOUCH        "force/force_touch"
-#define DF3_FX_GLASS_IMPACT       "misc/glass_impact"
 #define DF3_FX_PROBE_EXPLOSION    "explosions/probeexplosion1"
-#define DF3_FX_SABER_BLOCK        "saber/saber_block"
-#define DF3_FX_SABER_CUT          "saber/saber_cut"
-#define DF3_FX_SPARK_EXP_NOSND    "sparks/spark_exp_nosnd"
-#define DF3_FX_WATER_IMPACT       "env/water_impact"
 
 #define	DEFAULT_GRAVITY		800
 #define	GIB_HEALTH			-40
