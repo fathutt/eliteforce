@@ -823,16 +823,23 @@ bool CLine::Update()
 
 		// THE WHOLE AXIS, NOT JUST THE FORWARD, and mOrgOffset as a point
 		// rather than a length. What stood here read the line's length out of
-		// mOrgOffset[0] - that is, out of origin1's x - and never looked at
+		// mOrgOffset[0] - that is, out of origin's x - and never looked at
 		// origin2 at all.
 		//
-		// Measured against Outcast's OWN shipped effects, in its own pk3:
-		// of its 22 muzzle flashes, origin1 appears in NOT ONE, and origin2
-		// appears in every one of the fifteen that have a Line at all. So the
-		// length was read from a field nobody wrote, which is zero, and every
-		// muzzle line in the game was drawn from a point to that same point.
-		// effects/blaster/muzzle_flash.efx says "origin2 24 0 0  30 0 0" and
-		// nothing else about where it goes.
+		// Measured against Outcast's OWN shipped effects, in its own pk3, and
+		// attributed to the BLOCK rather than the file: of the 17 Line blocks
+		// in its 23 muzzle effects, origin2 is named by all seventeen and
+		// origin by none. So the length was read from a field nobody wrote,
+		// which is zero, and every muzzle line in the game was drawn from a
+		// point to that same point. effects/blaster/muzzle_flash.efx says
+		// "origin2 24 0 0  30 0 0" and nothing else about where it goes.
+		//
+		// The key is spelled "origin", not "origin1" - FxTemplate.cpp's table
+		// has no such name, in either game. This comment used to say origin1
+		// was absent, which was true of every tree ever written and therefore
+		// said nothing; and "absent from the FILE" was the wrong unit anyway,
+		// since most muzzle files DO name origin, in their Particle and Tail
+		// blocks. Right answer, ruler that measures nothing.
 		//
 		// Academy reads the same files correctly: the offset is added to the
 		// bolt point and origin2 is a vector in the bolt's own frame, so a
