@@ -140,7 +140,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/cg_players.cpp"
 	"${JODir}/cgame/cg_predict.cpp"
 	"${JODir}/cgame/cg_scoreboard.cpp"
-	"${JODir}/cgame/cg_servercmds.cpp"
 	"${JODir}/cgame/cg_snapshot.cpp"
 	"${JODir}/cgame/cg_view.cpp"
 	"${JODir}/cgame/cg_weapons.cpp"

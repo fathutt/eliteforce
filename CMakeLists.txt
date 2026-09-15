@@ -350,6 +350,7 @@ set(GameSharedCGameFiles
 	"${GameSharedDir}/cgame/FX_HeavyRepeater.cpp"
 	"${GameSharedDir}/cgame/FX_RocketLauncher.cpp"
 	"${GameSharedDir}/cgame/cg_effects.cpp"
+	"${GameSharedDir}/cgame/cg_servercmds.cpp"
 	"${GameSharedDir}/cgame/cg_credits.cpp"
 	"${GameSharedDir}/cgame/cg_datapad.cpp"
 	"${GameSharedDir}/cgame/cg_drawtools.cpp"

@@ -1245,6 +1245,11 @@ void	trap_CIN_SetExtents (int handle, int x, int y, int w, int h);
 void	*cgi_Z_Malloc( int size, int tag );
 void	cgi_Z_Free( void *ptr );
 
+// DECLARED HERE FOR THE FIRST TIME. Academy has always LINKED this - the
+// definition is in the shared games/shared/cgame/cg_syscalls.cpp - and never
+// named it, which is why its one strip-file rule registered nothing for
+// twenty years. ARC-81 gives that rule its reader, so the name has to exist.
+int		cgi_SP_Register(const char *text, qboolean persist);
 int		cgi_SP_GetStringTextString(const char *text, char *buf, int bufferlength);
 
 

@@ -23,8 +23,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // cg_servercmds.c -- text commands sent by the server
 
-#include "cg_local.h"
-#include "cg_media.h"
+// ARC-03. One copy for both games; the includes name their directory so either
+// game's build answers them from its own include root (CI-27, CI-33).
+#include "cgame/common_headers.h"
+#include "cgame/cg_media.h"
 #include "cgame/FxScheduler.h"
 
 
@@ -58,97 +60,49 @@ void CG_ParseServerinfo( void ) {
 	//	I know, if I'd known there was going to be this much messing about I'd have subroutinised it all and done it
 	//	neater, but it kinda evolved...   Feel free to bug me if you want to add to it... ?  -Ste.
 	//
-	if (!cgi_SP_Register(cgs.stripLevelName[0], qfalse))
+	// THE MECHANISM IS SHARED, THE LISTS ARE NOT. Both games do the same two
+	// things - register another level's text when this level's own file is
+	// missing, and register a second file for levels that show another level's
+	// text - and they do them for different levels. The lists are DF3_STRIP_
+	// FALLBACKS and DF3_STRIP_EXTRAS in each game's cg_media.h; see the note
+	// there. The owner chose Outcast's mechanism on 15 September, which is the
+	// only one of the two that registers anything at all.
+	if ( !cgi_SP_Register( cgs.stripLevelName[0], qfalse ) )
 	{
-		// failed to load SP file, maybe it's one of the ones they renamed?...
-		//
-		if (!Q_stricmp(cgs.stripLevelName[0],"YAVIN_FINAL") || !Q_stricmp(cgs.stripLevelName[0],"YAVIN_SWAMP"))
+		// failed to load the SP file - maybe it is one of the ones they renamed
+		for ( const stripFallback_t *f = DF3_STRIP_FALLBACKS; f->level; f++ )
 		{
-			Q_strncpyz( cgs.stripLevelName[0], "YAVIN_CANYON", sizeof(cgs.stripLevelName[0]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[0], qfalse))
+			if ( !Q_stricmp( cgs.stripLevelName[0], f->level ) )
 			{
-				// failed again, give up for now...
-				//
-			}
-		}
-		else if (!Q_stricmp(cgs.stripLevelName[0],"YAVIN_TRIAL"))
-		{
-			Q_strncpyz( cgs.stripLevelName[0], "YAVIN_TEMPLE", sizeof(cgs.stripLevelName[0]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[0], qfalse))
-			{
-				// failed again, give up for now...
-				//
-			}
-		}
-		else if (!Q_stricmp(cgs.stripLevelName[0],"VALLEY"))
-		{
-			Q_strncpyz( cgs.stripLevelName[0], "ARTUS_TOPSIDE", sizeof(cgs.stripLevelName[0]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[0], qfalse))
-			{
-				// failed again, give up for now...
-				//
+				Q_strncpyz( cgs.stripLevelName[0], f->use, sizeof(cgs.stripLevelName[0]) );
+				// if this fails too, give up for now - the level simply has no
+				// text, which is what the old code did without saying so
+				cgi_SP_Register( cgs.stripLevelName[0], qfalse );
+				break;
 			}
 		}
 	}
 	else
 	{
-		// additional SP files needed for some levels...
-		//
-		if (!Q_stricmp(cgs.stripLevelName[0],"KEJIM_BASE") ||
-			!Q_stricmp(cgs.stripLevelName[0],"KEJIM_POST")
-			)
+		// additional SP files needed for some levels. NOT stopped at the first
+		// hit: NS_STARPAD wants two of them, in two slots.
+		for ( const stripExtra_t *e = DF3_STRIP_EXTRAS; e->level; e++ )
 		{
-			Q_strncpyz( cgs.stripLevelName[1], "ARTUS_MINE", sizeof(cgs.stripLevelName[1]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[1], qfalse))
+			if ( Q_stricmp( cgs.stripLevelName[0], e->level ) )
 			{
-				// failed again, give up for now...
-				//
-			}
-		}
-		if (!Q_stricmp(cgs.stripLevelName[0],"DOOM_DETENTION") ||
-			!Q_stricmp(cgs.stripLevelName[0],"DOOM_SHIELDS")
-			)
-		{
-			Q_strncpyz( cgs.stripLevelName[1], "DOOM_COMM", sizeof(cgs.stripLevelName[1]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[1], qfalse))
-			{
-				// failed again, give up for now...
-				//
-			}
-		}
-		if (!Q_stricmp(cgs.stripLevelName[0],"DOOM_COMM"))
-		{
-			Q_strncpyz( cgs.stripLevelName[1], "CAIRN_BAY", sizeof(cgs.stripLevelName[1]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[1], qfalse))
-			{
-				// failed again, give up for now...
-				//
-			}
-		}
-		if (!Q_stricmp(cgs.stripLevelName[0],"NS_STARPAD"))
-		{
-			Q_strncpyz( cgs.stripLevelName[1], "ARTUS_TOPSIDE", sizeof(cgs.stripLevelName[1]) );	// for dream sequence...
-			if (!cgi_SP_Register(cgs.stripLevelName[1], qfalse))
-			{
-				// failed again, give up for now...
-				//
+				continue;
 			}
 
-			Q_strncpyz( cgs.stripLevelName[2], "BESPIN_UNDERCITY", sizeof(cgs.stripLevelName[1]) );	// for dream sequence...
-			if (!cgi_SP_Register(cgs.stripLevelName[2], qfalse))
-			{
-				// failed again, give up for now...
-				//
+			if ( e->slot < 1 || e->slot >= STRIPED_LEVELNAME_VARIATIONS )
+			{	// a table entry that cannot be stored is a table entry that is
+				// wrong, and silence here would be a level with missing text
+				// CG_Error is NORETURN in both games, so there is nothing after it
+				CG_Error( "DF3_STRIP_EXTRAS: slot %d for %s is outside 1..%d",
+							e->slot, e->level, STRIPED_LEVELNAME_VARIATIONS - 1 );
 			}
-		}
-		if (!Q_stricmp(cgs.stripLevelName[0],"BESPIN_PLATFORM"))
-		{
-			Q_strncpyz( cgs.stripLevelName[1], "BESPIN_UNDERCITY", sizeof(cgs.stripLevelName[1]) );
-			if (!cgi_SP_Register(cgs.stripLevelName[1], qfalse))
-			{
-				// failed again, give up for now...
-				//
-			}
+
+			Q_strncpyz( cgs.stripLevelName[e->slot], e->extra, sizeof(cgs.stripLevelName[e->slot]) );
+			cgi_SP_Register( cgs.stripLevelName[e->slot], qfalse );
 		}
 	}
 }

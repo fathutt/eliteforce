@@ -343,6 +343,58 @@ typedef struct
 // be cleared when a tournement restart is done, allowing
 // all clients to begin playing instantly
 #define STRIPED_LEVELNAME_VARIATIONS 3	// sigh, to cope with levels that use text from >1 SP file (plus 1 for common)
+
+// WHICH LEVELS BORROW TEXT FROM WHICH OTHER LEVEL - PER-GAME DATA (ARC-03).
+//
+// A level's on-screen text lives in a .str file named after the level. Two
+// things go wrong with that and both games do the same two things about it:
+// sometimes the level was RENAMED after its text file was written, and
+// sometimes a level shows text belonging to another level (a dream sequence,
+// a flashback). The mechanism is identical; only the lists differ, and a list
+// of shipped level names is DATA, so it belongs in a per-game header rather
+// than in an #ifdef. Same pattern as DF3_SP_PREFIX (ARC-47, ARC-65).
+//
+// DF3_STRIP_FALLBACKS is tried when the level's OWN file fails to register:
+// register this other name instead. DF3_STRIP_EXTRAS is tried when it
+// succeeds: also register this file, into the given slot. Both end on a NULL
+// level. One level may appear in EXTRAS more than once - NS_STARPAD fills two
+// slots - so that table is walked to the end rather than stopped at the first
+// hit.
+typedef struct stripFallback_s
+{
+	const char	*level;		// the level whose own .str did not register
+	const char	*use;		// the name to register instead
+} stripFallback_t;
+
+typedef struct stripExtra_s
+{
+	const char	*level;		// the level being played
+	int			slot;		// which stripLevelName slot to fill (1 .. VARIATIONS-1)
+	const char	*extra;		// the additional .str to register there
+} stripExtra_t;
+
+// Academy renames nothing and borrows text for one level.
+//
+// ITS ONE RULE HAS NEVER DONE ANYTHING. Academy set stripLevelName[1] here and
+// registered nothing - a setter with no reader, since only cgi_SP_Register
+// makes a .str file's text reachable - so YAVIN1B has been playing without
+// YAVIN1's text since 2003. Sharing the mechanism with Outcast gives the rule
+// its reader; the owner asked for exactly that on 15 September.
+//
+// The Outcast list that used to sit here commented out, in Raven's own JK2
+// leftovers, is not reproduced: it now lives in Outcast's copy of this header,
+// live rather than commented.
+static const stripFallback_t DF3_STRIP_FALLBACKS[] =
+{
+	{ NULL, NULL }
+};
+
+static const stripExtra_t DF3_STRIP_EXTRAS[] =
+{
+	{ "YAVIN1B",			1,	"YAVIN1" },
+	{ NULL, 0, NULL }
+};
+
 typedef struct {
 	gameState_t		gameState;			// gamestate from server
 	glconfig_t		glconfig;			// rendering configuration
