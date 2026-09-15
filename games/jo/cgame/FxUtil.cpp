@@ -31,6 +31,7 @@ struct SEffectList
 {
 	CEffect *mEffect;
 	int		mKillTime;
+	bool	mPortal;
 };
 
 #define PI		3.14159f
@@ -202,7 +203,7 @@ bool FX_ActiveFx(void)
 //
 // Adds all fx to the view
 //-------------------------
-void FX_Add( void )
+void FX_Add( bool portal )
 {
 	int			i;
 	SEffectList	*ef;
@@ -218,6 +219,10 @@ void FX_Add( void )
 	{
 		if ( ef->mEffect != 0 )
 		{
+			if ( portal != ef->mPortal )
+			{
+				continue;	//this one does not render in this scene
+			}
 			// Effect is active
 			if ( theFxHelper.mTime > ef->mKillTime )
 			{
@@ -374,12 +379,15 @@ void FX_Add( void )
 // Note - in the editor, this function may change *pEffect to NULL, indicating that
 // all effects are being stopped.
 //-------------------------
+extern bool gEffectsInPortal;	//from FxScheduler.cpp so i don't have to pass it in on EVERY FX_ADD*
+
 void FX_AddPrimitive( CEffect *pEffect, int killTime )
 {
 	SEffectList *item = FX_GetValidEffect();
 
 	item->mEffect = pEffect;
 	item->mKillTime = theFxHelper.mTime + killTime;
+	item->mPortal = gEffectsInPortal;	//global set in AddScheduledEffects
 
 	activeFx++;
 

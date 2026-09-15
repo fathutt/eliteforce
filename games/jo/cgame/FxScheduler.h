@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #if !defined(FX_UTIL_H_INC)
-	#include "FxUtil.h"
+	#include "cgame/FxUtil.h"
 #endif
 
 
@@ -702,7 +702,7 @@ public:
 
 	void	PlayEffect( const char *file, int clientID );
 
-	void	AddScheduledEffects( void );								// call once per CGame frame
+	void	AddScheduledEffects( bool portal );							// call once per CGame frame [rww ammendment - twice now actually, but first only renders portal effects]
 
 	int		NumScheduledFx()	{ return (int)mFxSchedule.size();	}
 	void	Clean(bool bRemoveTemplates = true, int idToPreserve = 0);	// clean out the system

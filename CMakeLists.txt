@@ -367,6 +367,7 @@ set(GameSharedCGameFiles
 # nothing else; "cgame/FxSystem.h" misses both game directories and lands here.
 set(GameSharedCGameHeaders
 	"${GameSharedDir}/cgame/FxPrimitives.h"
+	"${GameSharedDir}/cgame/FxUtil.h"
 	"${GameSharedDir}/cgame/FxSystem.h"
 	"${GameSharedDir}/cgame/cg_camera.h"
 	)

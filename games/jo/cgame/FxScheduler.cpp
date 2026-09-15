@@ -44,6 +44,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 CFxScheduler	theFxScheduler;
 
+//this is just because I don't want to have to add an mPortalEffect field to every actual effect.
+bool gEffectsInPortal = false;
+
 // don't even ask,. it's to do with loadsave...
 //
 std::vector < sstring_t > g_vstrEffectsNeededPerSlot;
@@ -1322,9 +1325,16 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::AddScheduledEffects( void )
+void CFxScheduler::AddScheduledEffects( bool portal )
 {
-	AddLoopedEffects();
+	if ( portal )
+	{
+		gEffectsInPortal = true;
+	}
+	else
+	{
+		AddLoopedEffects();
+	}
 
 	TScheduledEffect::iterator	itr, next;
 	vec3_t						origin;
@@ -1422,7 +1432,9 @@ void CFxScheduler::AddScheduledEffects( void )
 	}
 
 	// Add all active effects into the scene
-	FX_Add();
+	FX_Add( portal );
+
+	gEffectsInPortal = false;
 }
 
 //------------------------------------------------------

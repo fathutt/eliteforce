@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #if !defined(FX_UTIL_H_INC)
-	#include "FxUtil.h"
+	#include "cgame/FxUtil.h"
 #endif
 
 

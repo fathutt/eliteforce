@@ -1980,7 +1980,7 @@ wasForceSpeed=isForceSpeed;
 	if ( !cg.hyperspace )
 	{
 		//Add all effects
-		theFxScheduler.AddScheduledEffects( );
+		theFxScheduler.AddScheduledEffects( false );
 	}
 
 	// finish up the rest of the refdef

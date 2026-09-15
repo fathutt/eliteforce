@@ -132,7 +132,6 @@ set(JOGameCGameFiles
 	"${JODir}/cgame/FxSystem.cpp"
 	"${JODir}/cgame/FxTemplate.cpp"
 	"${JODir}/cgame/FxUtil.cpp"
-	"${JODir}/cgame/FxUtil.h"
 	"${JODir}/cgame/animtable.cpp"
 	"${JODir}/cgame/cg_camera.cpp"
 	"${JODir}/cgame/cg_consolecmds.cpp"
