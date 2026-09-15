@@ -115,7 +115,6 @@ set(JAGameGameFiles
 	"${JADir}/game/wp_concussion.cpp"
 	"${JADir}/game/wp_melee.cpp"
 	"${JADir}/game/wp_noghri_stick.cpp"
-	"${JADir}/game/wp_rocket_launcher.cpp"
 	"${JADir}/game/wp_saber.cpp"
 	"${JADir}/game/wp_saberLoad.cpp"
 	"${JADir}/game/wp_thermal.cpp"
