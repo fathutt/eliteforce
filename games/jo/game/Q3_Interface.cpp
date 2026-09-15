@@ -9707,6 +9707,33 @@ float	CDf3GameInterface::MaxFloat( void )
 	return Q3_INFINITE;
 }
 
+/*
+ARC-84. Academy's game interface has RunScript and Outcast's did not, because
+Outcast reaches the same machinery through the free function ICARUS_RunScript.
+Shared g_roff.cpp needs one spelling, so Outcast gains the method and it
+forwards - it is not a stub and not a refusal.
+
+The const_cast is the honest kind: Academy's signature takes a const gentity_t*
+and ICARUS_RunScript, written years earlier, takes a non-const one. It does not
+modify the entity through the pointer any more than Academy's does; the older
+declaration simply predates the const.
+
+NOTE WHAT THIS DOES NOT DO. The caller in g_roff.cpp precaches before it runs,
+through PrecacheScript - and Outcast's PrecacheScript is a deliberate ERR_FATAL
+refusal (see Q3_InterfaceNotReached above), because Outcast's interpreter has no
+precache pass and inheriting one by accident is what that refusal exists to
+prevent. So a USE notetrack in an Outcast ROFF stops there, loudly, before it
+ever reaches this function. That is by design and it is unreachable today: not
+one .rof file in the asset tree carries a notetrack outside three Academy camera
+paths.
+*/
+extern int ICARUS_RunScript( gentity_t *ent, const char *name );
+
+void	CDf3GameInterface::RunScript( const gentity_t *pEntity, const char *strScriptName )
+{
+	ICARUS_RunScript( const_cast<gentity_t *>( pEntity ), strScriptName );
+}
+
 void	CDf3GameInterface::PrecacheRoff( const char *name )
 {
 	Q3_InterfaceNotReached( "PrecacheRoff" );

@@ -86,7 +86,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_nav.cpp"
 	"${JODir}/game/g_navnew.cpp"
 	"${JODir}/game/g_navigator.cpp"
-	"${JODir}/game/g_roff.cpp"
 	"${JODir}/game/g_savegame.cpp"
 	"${JODir}/game/g_spawn.cpp"
 	"${JODir}/game/g_svcmds.cpp"

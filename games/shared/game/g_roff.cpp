@@ -20,20 +20,66 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_local.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ACADEMY'S TEXT, by the owner's decisions of 15 September. This pair held no
+// lock at all - g_roff.h has been shared since ARC-56 and already carries the
+// v2 fields - but it held FOUR questions, and only the first was visible before
+// the whole diff was read. All four are answered "Academy":
+//
+//   THE sound NOTETRACK. Outcast always played it at a POINT; Academy plays it
+//   at a point only for ET_MOVER and hands everything else to G_SoundOnEnt, so
+//   the sound rides the entity.
+//
+//   gi.linkentity EVERY FRAME, at the end of G_Roff. Outcast never relinked a
+//   ROFF-driven entity, so its collision and its PVS position stayed where the
+//   entity was before the path started.
+//
+//   TieFighterThink AND TieBomberThink now get EvaluateTrajectory even though
+//   they have a think function, where Outcast gave it only to entities without
+//   one. Reachable in Outcast: g_breakable.cpp hangs thinkF_TieFighterThink on
+//   any misc_model_breakable whose model is tie_fighter.md3. TieBomberThink is
+//   assigned nowhere in games/jo, so that half is dead there.
+//
+//   ALL NOTES ON A FRAME, not just the first. Outcast fired the note at
+//   mStartNote and stopped. THIS ONE COSTS NOTHING AND IT WAS MEASURED, not
+//   assumed: of the 160 .rof files in the asset tree, not one has a frame
+//   carrying more than one note (scripts/roffnotes.py), and only three carry
+//   note tracks at all - all three Academy camera paths.
+//
+// Two more differences are inert, and each was checked rather than waved past:
+//
+//   G_InitRoff now returns qfalse for a version that is neither 1 nor 2, where
+//   Outcast treated anything not 1 as 2. Unreachable: DF3_RoffParse already
+//   rejects every other version with DF3_ROFF_BAD_VERSION, and G_LoadRoff bails
+//   on a failed parse before G_InitRoff is called.
+//
+//   g_bCollidableRoffs, the cvar this file defines, is READ NOWHERE - not in
+//   Academy either. g_main.cpp writes it to qfalse and nothing ever looks. It
+//   is kept because removing a name is a separate decision, not because it does
+//   anything.
+//
+// cg_media.h, which Academy's copy included, is gone: nothing here touches cg
+// or cgs, and an unused cgame header is exactly what made lane a50 red once.
+//
+// Outcast's precompiled-header include, g_headers.h, is gone; Academy has no
+// equivalent of it.
+#include "game/g_local.h"
 #include "game/g_roff.h"
-#include "Q3_Interface.h"
-#include "../cgame/cg_local.h"
-#include "../cgame/cg_media.h"
-#include "g_functions.h"
+#include "game/Q3_Interface.h"
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
 #include "qcommon/df3_saved_game_helper.h"
-#include "../../../code/qcommon/df3_roff_check.h"
+#include "qcommon/df3_roff_check.h"
 
 
 // The list of precached ROFFs
 roff_list_t	roffs[MAX_ROFFS];
 int			num_roffs = 0;
 
+// Defined because Academy defines it and g_main.cpp assigns it. Nothing reads
+// it in either game - see the head of this file.
 qboolean g_bCollidableRoffs = qfalse;
 
 extern void	Q3_TaskIDComplete( gentity_t *ent, taskID_t taskType );

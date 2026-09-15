@@ -24,7 +24,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define __G_ICARUS_H__
 
 //NOTENOTE: Only change this to re-point ICARUS to a new script directory
+// Also defined, identically, in Q3_Interface.h - see the note there (ARC-84).
+#ifndef Q3_SCRIPT_DIR
 #define Q3_SCRIPT_DIR	"scripts"
+#endif
 
 //ICARUS includes
 

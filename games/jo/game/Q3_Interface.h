@@ -26,6 +26,23 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <array>
 #include "icarus/IcarusInterface.h"
 
+// ARC-84. The same string Academy defines in this same header, and Outcast has
+// always had it too - in g_icarus.h. Shared g_roff.cpp includes Q3_Interface.h
+// and not g_icarus.h, and the first attempt at that merge came back red here.
+//
+// g_icarus.h keeps its own definition: the two are the same token sequence, so
+// a translation unit that sees both is a benign redefinition, not a clash. The
+// #ifndef is here so that stays true if either one ever moves.
+//
+// It is not a per-game difference at all - games/shared/icarus/IcarusInterface.h
+// already USES Q3_SCRIPT_DIR, so both games have always had to define it before
+// including that header. Only the place differed.
+#ifndef Q3_SCRIPT_DIR
+//NOTENOTE: Only change this to re-point ICARUS to a new script directory
+// NOTE! A '/' (forward slash) should be checked for along with the script dir.
+#define Q3_SCRIPT_DIR	"scripts"
+#endif
+
 //NOTENOTE: The enums and tables in this file will obviously bitch if they are included multiple times, don't do that
 
 typedef enum //# setType_e
@@ -410,6 +427,14 @@ public:
 	void	Free( void *data ) OVERRIDE;
 	void	*Malloc( int size ) OVERRIDE;
 	float	MaxFloat( void ) OVERRIDE;
+
+	// Run the script. NOT an OVERRIDE: this is Academy's own addition to the
+	// game interface, brought here at ARC-84 so that shared g_roff.cpp can write
+	// one spelling for both games. Outcast already had the machinery, as the
+	// free function ICARUS_RunScript; this forwards to it. The parameter is
+	// const because Academy's is, and ICARUS_RunScript predates that - see the
+	// definition.
+	void	RunScript( const gentity_t *pEntity, const char *strScriptName );
 
 	// Script precache functions.
 	void	PrecacheRoff( const char *name ) OVERRIDE;

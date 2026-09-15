@@ -429,6 +429,7 @@ set(GameSharedGameFiles
 	"${GameSharedDir}/game/wp_blaster_rifle.cpp"
 	"${GameSharedDir}/game/wp_emplaced_gun.cpp"
 	"${GameSharedDir}/game/wp_rocket_launcher.cpp"
+	"${GameSharedDir}/game/g_roff.cpp"
 	"${GameSharedDir}/game/wp_repeater.cpp"
 	"${GameSharedDir}/game/NPC_sounds.cpp"
 	"${GameSharedDir}/game/g_inventory.cpp"
