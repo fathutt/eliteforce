@@ -1374,7 +1374,14 @@ qboolean G_EntIsUnlockedDoor( int entityNum )
 			//FIXME: if ent->targetname, check what kind of trigger/ent is targetting it?  If a normal trigger (active, etc), then it's okay?
 			while ( (owner = G_Find( owner, FOFS( target ), ent->targetname )) != NULL )
 			{
-				if ( !Q_stricmp( "trigger_multiple", owner->classname ) )//FIXME: other triggers okay too?
+				// A one-shot trigger holds the door too - Academy's, owner's
+				// decision of 15 September. NOTE that Academy changes only THIS
+				// loop and not the target2 loop a dozen lines below, which is
+				// the same test on the same classname; the asymmetry is
+				// Academy's own and is copied rather than tidied, because
+				// tidying it would be a decision about doors that nobody made.
+				if ( !Q_stricmp( "trigger_multiple", owner->classname )
+				  || !Q_stricmp( "trigger_once", owner->classname ) )//FIXME: other triggers okay too?
 				{
 					if ( G_TriggerActive( owner ) )
 					{

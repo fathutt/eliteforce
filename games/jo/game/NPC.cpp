@@ -188,8 +188,17 @@ void NPC_RemoveBody( gentity_t *self )
 	}
 	self->NPC->nextBStateThink = level.time + FRAMETIME;
 
-	if ( self->message )
-	{//I still have a key
+	// ONE TEST, NOT TWO. What stood here checked only the key, while
+	// G_OkayToRemoveCorpse - added beside it for the crusher (ARC-62) - checks
+	// the key AND whether Icarus is still running a script on the body. Two
+	// answers to "may this body go" in one file is how they drift apart.
+	// Academy's NPC_RemoveBody asks the same function; owner's decision of
+	// 15 September.
+	//
+	// It changes when bodies vanish: a corpse with a script still running on it
+	// now stays until the script is done, where before it went.
+	if ( !G_OkayToRemoveCorpse( self ) )
+	{
 		return;
 	}
 
