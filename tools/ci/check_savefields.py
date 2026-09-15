@@ -156,10 +156,22 @@ def collect(root):
     errors = []
     for game in GAMES:
         gameroot = os.path.join(root, "games", game)
-        fields_h = os.path.join(gameroot, "game", "fields.h")
+        # fields.h may live in the game's own tree or, once ARC-96 shared it, in
+        # games/shared. Look in both, in the order the compiler does: the game's
+        # own include root comes first, games/shared second. A check that knows
+        # only one of those paths goes blind the day the file moves, which is
+        # exactly what happened to check_console_vocab and what it was taught out
+        # of - find the file, do not assume where it sleeps.
+        fields_h = None
+        for candidate in (os.path.join(gameroot, "game", "fields.h"),
+                          os.path.join(root, "games", "shared", "game", "fields.h")):
+            if os.path.exists(candidate):
+                fields_h = candidate
+                break
         savegame = os.path.join(gameroot, "game", "g_savegame.cpp")
-        if not (os.path.exists(fields_h) and os.path.exists(savegame)):
-            errors.append("%s: no fields.h or no g_savegame.cpp" % game)
+        if fields_h is None or not os.path.exists(savegame):
+            errors.append("%s: no fields.h on either include root, or no "
+                          "g_savegame.cpp" % game)
             continue
 
         direct, alias = offset_macros(fields_h)
