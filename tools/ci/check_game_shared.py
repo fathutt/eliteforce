@@ -22,6 +22,21 @@ THREE: THE FILE IS ORPHANED. A source that no CMakeLists names is compiled by
 neither game, and a file that nothing compiles is a file nobody notices is
 wrong. Every .cpp under games/shared has to appear in the shared list.
 
+FOUR: THE INCLUDE NAMES NO DIRECTORY. This rule was stated in the paragraph for
+TWO from the day this checker was written - "the legitimate form is a
+directory-qualified include" - and was never checked. It cost a red lane on
+15 September: FxTemplate.cpp moved here still saying #include "FxScheduler.h",
+which had found the copy beside it in each game's own cgame directory and from
+here finds nothing, and the gate passed it.
+
+An unqualified quoted include is always wrong in this directory, in both
+directions. If the target moved here too, the spelling has to be
+"cgame/FxScheduler.h" so that it misses both game trees and lands beside the
+file asking for it. If the target did NOT move, the unqualified spelling is how
+a shared file silently picks up one game's copy - rule TWO with no path to
+notice it by. Angle-bracket includes are somebody else's headers and are left
+alone.
+
 Usage:
     tools/ci/check_game_shared.py [root]
 Exit code 1 on the first rule that fails.
@@ -38,6 +53,8 @@ SUFFIXES = {".cpp", ".c", ".h", ".hpp", ".inl"}
 # An include that names a path with a game in it, or that climbs out of the
 # shared tree. Both mean the file has picked a side.
 SIDEWAYS = re.compile(r'^[ \t]*#[ \t]*include[ \t]*["<]([^">]*)[">]', re.MULTILINE)
+# The same line, but only the quoted form - <array> is not ours to qualify.
+QUOTED = re.compile(r'^[ \t]*#[ \t]*include[ \t]*"([^"]*)"', re.MULTILINE)
 COMMENTS = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
 
 
@@ -72,12 +89,19 @@ def main(argv):
                               elsewhere[p.name].relative_to(root)))
 
     # TWO: the shared file names a game.
+    # FOUR: the shared file names no directory at all.
     for p in files:
         text = COMMENTS.sub("", p.read_text(encoding="utf-8", errors="replace"))
         for inc in SIDEWAYS.findall(text):
             if inc.startswith("..") or "games/" in inc or "/ja/" in inc or "/jo/" in inc:
                 bad.append("%s includes %s, which names one side of the two"
                            % (p.relative_to(root), inc))
+        for inc in QUOTED.findall(text):
+            if "/" not in inc:
+                bad.append('%s includes "%s" with no directory in it - from '
+                           "games/shared that either finds nothing or finds one "
+                           'game\'s copy. Qualify it ("cgame/%s" or "game/%s")'
+                           % (p.relative_to(root), inc, inc, inc))
 
     # THREE: nothing compiles it.
     lists = "\n".join((root / name).read_text(encoding="utf-8", errors="replace")
