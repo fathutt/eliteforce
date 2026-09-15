@@ -108,7 +108,7 @@ NPC_ST_Pain
 -------------------------
 */
 
-void NPC_Grenadier_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod )
+void NPC_Grenadier_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod )
 {
 	self->NPC->localState = LSTATE_UNDERFIRE;
 

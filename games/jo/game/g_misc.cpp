@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_headers.h"
 
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "g_nav.h"
 #include "game/g_items.h"
 
@@ -1066,7 +1066,7 @@ void misc_dlight_think ( gentity_t *ent )
 }
 
 
-void station_pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void station_pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 //	self->s.modelindex = G_ModelIndex("/models/mapobjects/stasis/plugin2_in.md3");
 //	self->s.eFlags &= ~ EF_ANIM_ALLFAST;
@@ -2491,7 +2491,7 @@ void gas_random_jet( gentity_t *self )
 }
 
 //------------------------------------------------------------
-void GasBurst( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec3_t point, int damage, int mod, int hitLoc )
+void GasBurst( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod, int hitLoc )
 {
 	vec3_t pt;
 
@@ -2563,7 +2563,7 @@ NON_SOLID - can only be shot
 */
 
 //------------------------------------------------------------
-void CrystalCratePain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec3_t point, int damage, int mod, int hitLoc )
+void CrystalCratePain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod, int hitLoc )
 {
 	vec3_t pt;
 

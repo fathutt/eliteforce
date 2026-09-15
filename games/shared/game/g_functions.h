@@ -20,6 +20,32 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+//g_functions.h
+
+// Shared gamecode: this header is included by BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-95. The eight enumerations in here were made identical by earlier work -
+// checked name by name, all eight lists agree exactly - so what was left of the
+// 53 disagreeing lines was DECLARATIONS, and a declaration of a function a game
+// does not have costs that game nothing. So this header is the UNION: every
+// name either game dispatches, declared once. NPC_GM_Pain exists only in
+// Outcast and NPC_Rancor_Pain only in Academy, and both are here.
+//
+// WHAT IS NOT SHARED is the switch statement, because a case CALLS the function
+// and the linker then wants it. Those live in the per-game
+// games/{jo,ja}/game/g_functions_table.h, which is the same arrangement as
+// g_svcmds_table.h at ARC-89.
+//
+// Outcast's pain functions were constified to get here. Academy takes
+// "const vec3_t point" and Outcast took a mutable one, and a dispatcher cannot
+// be one function while the two disagree: a const float* does not go into a
+// float* parameter. Thirty-three declarations and definitions across fifteen
+// files gained the const, none of them wrote through the pointer, and the const
+// is the correct one - a pain handler is told where it was hit, not asked to
+// move the point.
+
+
 // Filename:-	g_functions.h
 //
 
@@ -133,7 +159,9 @@ typedef enum
 	thinkF_poll_converter,
 	thinkF_spawn_rack_goods,
 
-	//rww - added for sky portals
+	//rww - added for sky portals. APPENDED, not inserted: e_ThinkFunc travels
+	//into a saved gentity_t as a number, so anything but the end of this list
+	//renumbers every think function after it.
 	thinkF_G_PortalifyEntities,
 
 	// ACADEMY'S, APPENDED - NEVER INSERTED. These values travel into a saved
@@ -615,6 +643,7 @@ extern void NPC_Seeker_Pain				(gentity_t *self, gentity_t *inflictor, gentity_t
 extern void NPC_Remote_Pain				(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);
 extern void emplaced_gun_pain			(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);
 extern void NPC_Mark1_Pain				(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);
+extern void NPC_GM_Pain				(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);
 extern void NPC_Sentry_Pain				(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);
 extern void NPC_Mark2_Pain				(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);
 extern void PlayerPain					(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc=HL_NONE);

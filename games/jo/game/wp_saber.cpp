@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "b_local.h"
 #include "game/bg_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "game/wp_saber.h"
 #include "qcommon/tri_coll_test.h"
 

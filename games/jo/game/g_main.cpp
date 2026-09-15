@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_headers.h"
 
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "Q3_Interface.h"
 #include "g_nav.h"
 #include "game/g_roff.h"

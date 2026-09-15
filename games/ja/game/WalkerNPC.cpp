@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #endif
 
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "g_vehicles.h"
 
 #define bgEntity_t gentity_t

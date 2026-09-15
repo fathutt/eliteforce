@@ -33,7 +33,7 @@ we need it...
 #include "g_navigator.h"
 #include "Q3_Interface.h"
 #include "b_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "g_nav.h"
 
 extern cvar_t	*g_AIsurrender;

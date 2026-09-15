@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "b_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "anims.h"
 #include "objectives.h"
 #include "../cgame/cg_local.h"
@@ -4323,7 +4323,7 @@ qboolean G_CheckForStrongAttackMomentum( gentity_t *self )
 	return qfalse;
 }
 
-void PlayerPain( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod, int hitLoc )
+void PlayerPain( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod, int hitLoc )
 {
 	if ( self->client->NPC_class == CLASS_ATST )
 	{//different kind of pain checking altogether
@@ -4904,7 +4904,7 @@ dflags		these flags are used to control how T_Damage works
 ============
 */
 
-void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, vec3_t point, int damage, int dflags, int mod, int hitLoc )
+void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_t dir, const vec3_t point, int damage, int dflags, int mod, int hitLoc )
 {
 	gclient_t	*client;
 	int			take;

@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_headers.h"
 
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "../cgame/cg_media.h"
 #include "../../../code/qcommon/df3_strip_ext.h"
 
@@ -214,7 +214,7 @@ void funcBBrushUse (gentity_t *self, gentity_t *other, gentity_t *activator)
 	}
 }
 
-void funcBBrushPain(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec3_t point, int damage, int mod,int hitLoc)
+void funcBBrushPain(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc)
 {
 	if ( self->painDebounceTime > level.time )
 	{
@@ -433,7 +433,7 @@ void SP_func_breakable( gentity_t *self )
 }
 
 
-void misc_model_breakable_pain ( gentity_t *self, gentity_t *inflictor, gentity_t *other, vec3_t point, int damage, int mod,int hitLoc )
+void misc_model_breakable_pain ( gentity_t *self, gentity_t *inflictor, gentity_t *other, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	if ( self->health > 0 )
 	{

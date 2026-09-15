@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "objectives.h"
 #include "game/wp_saber.h"
 #include "g_vehicles.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "../cgame/cg_local.h"
 #include "b_local.h"
 

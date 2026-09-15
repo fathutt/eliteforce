@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "g_local.h"
 #include "game/wp_saber.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "anims.h"
 #include "b_local.h"
 #include "game/w_local.h"
@@ -949,7 +949,7 @@ extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 }
 
 //----------------------------------------------------------
-void emplaced_gun_pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec3_t point, int damage, int mod,int hitLoc )
+void emplaced_gun_pain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc )
 {
 	if ( self->health <= 0 )
 	{

@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "g_navigator.h"
 #include "g_vehicles.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #if !defined(RATL_VECTOR_VS_INC)
 	#include "ratl/vector_vs.h"
 #endif

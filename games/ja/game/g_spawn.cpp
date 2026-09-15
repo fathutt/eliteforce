@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_local.h"
 #include "Q3_Interface.h"
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 
 extern cvar_t *g_spskill;
 extern cvar_t *g_delayedShutdown;

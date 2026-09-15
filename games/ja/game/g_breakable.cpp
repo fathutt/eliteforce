@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "../cgame/cg_media.h"
 #include "g_navigator.h"
 #include "../../../code/qcommon/df3_strip_ext.h"

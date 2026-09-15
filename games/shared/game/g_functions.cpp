@@ -20,16 +20,37 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-95. This is the switch that replaces the eight function pointers a
+// gentity_t used to carry, and it is the one place where "which entities does
+// this game have" turns into code the LINKER cares about: a case calls the
+// function, so a case for an entity the game does not have will not link.
+//
+// So the mechanism is here and the cases only one game can link are in that
+// game's g_functions_table.h - the arrangement from g_svcmds at ARC-89. Twelve
+// of Academy's belong to things Outcast never had (the TIE bomber, the e-web,
+// the Rancor, the Wampa, the sand creature, the Noghri gas cloud, the beacon,
+// misc_weapon_shooter) and one of Outcast's belongs to the Galak Mech, which
+// Academy dropped.
+//
+// The commented-out OutputDebugString forms of each CASE macro are Outcast's
+// and they stay: they are how somebody traced dispatch on Windows and they
+// cost a line each.
+
+
+
 // Filename:-	g_functions.cpp
 //
 
-#include "g_headers.h"
 
 // This file contains the 8 (so far) function calls that replace the 8 function ptrs in the gentity_t structure
 
-#include "g_local.h"
-#include "../cgame/cg_local.h"
-#include "g_functions.h"
+#include "game/g_local.h"
+#include "cgame/cg_local.h"
+#include "game/g_functions.h"
+#include "game/g_functions_table.h"
 
 void GEntity_ThinkFunc(gentity_t *self)
 {
@@ -132,6 +153,8 @@ void GEntity_ThinkFunc(gentity_t *self)
 	THINKCASE( spawn_rack_goods ) // delay spawn of goods to help on ents
 	THINKCASE( G_PortalifyEntities ) // delay flagging entities as portal entities (for sky portals)
 
+	DF3_THINK_CASES_EXTRA
+
 	default:
 		Com_Error(ERR_DROP, "GEntity_ThinkFunc: case %d not handled!\n",self->e_ThinkFunc);
 		break;
@@ -231,6 +254,8 @@ void GEntity_TouchFunc(gentity_t *self, gentity_t *other, trace_t *trace)
 	TOUCHCASE( prox_mine_stick )
 	TOUCHCASE( func_rotating_touch )
 
+	DF3_TOUCH_CASES_EXTRA
+
 	default:
 		Com_Error(ERR_DROP, "GEntity_TouchFunc: case %d not handled!\n",self->e_TouchFunc);
 	}
@@ -322,12 +347,14 @@ void GEntity_UseFunc(gentity_t *self, gentity_t *other, gentity_t *activator)
 	USECASE( pas_use )
 	USECASE( item_spawn_use )
 
+	DF3_USE_CASES_EXTRA
+
 	default:
 		Com_Error(ERR_DROP, "GEntity_UseFunc: case %d not handled!\n",self->e_UseFunc);
 	}
 }
 
-void GEntity_PainFunc(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec3_t point, int damage, int mod,int hitLoc)
+void GEntity_PainFunc(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod,int hitLoc)
 {
 //#define PAINCASE(blah) case painF_ ## blah: blah(self,attacker,damage); OutputDebugString(va("%s\n",#blah));break;
 #define PAINCASE(blah) case painF_ ## blah: blah(self,inflictor,attacker,point,damage,mod,hitLoc); break;
@@ -353,13 +380,14 @@ void GEntity_PainFunc(gentity_t *self, gentity_t *inflictor, gentity_t *attacker
 	PAINCASE( NPC_Remote_Pain )
 	PAINCASE( emplaced_gun_pain )
 	PAINCASE( NPC_Mark1_Pain )
-	PAINCASE( NPC_GM_Pain )
 	PAINCASE( NPC_Sentry_Pain )
 	PAINCASE( NPC_Mark2_Pain )
 	PAINCASE( PlayerPain )
 	PAINCASE( GasBurst )
 	PAINCASE( CrystalCratePain )
 	PAINCASE( TurretPain )
+
+	DF3_PAIN_CASES_EXTRA
 
 	default:
 		Com_Error(ERR_DROP, "GEntity_PainFunc: case %d not handled!\n",self->e_PainFunc);
@@ -398,6 +426,8 @@ void GEntity_DieFunc(gentity_t *self, gentity_t *inflictor, gentity_t *attacker,
 	DIECASE( misc_atst_die )
 	DIECASE( misc_panel_turret_die )
 	DIECASE( thermal_die )
+
+	DF3_DIE_CASES_EXTRA
 
 	default:
 		Com_Error(ERR_DROP, "GEntity_DieFunc: case %d not handled!\n",self->e_DieFunc);

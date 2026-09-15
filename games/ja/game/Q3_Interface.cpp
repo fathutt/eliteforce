@@ -27,7 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 //	-- jweier
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "Q3_Interface.h"
 #include "anims.h"
 #include "b_local.h"

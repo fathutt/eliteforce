@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_headers.h"
 
 #include "g_local.h"
-#include "g_functions.h"
+#include "game/g_functions.h"
 #include "b_local.h"
 
 extern	cvar_t	*g_spskill;
@@ -36,7 +36,7 @@ extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *so
 #define	HEAD_ANGLE_RANGE	90
 
 //------------------------------------------------------------------------------------------------------------
-void TurretPain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, vec3_t point, int damage, int mod, int hitLoc )
+void TurretPain( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, const vec3_t point, int damage, int mod, int hitLoc )
 //------------------------------------------------------------------------------------------------------------
 {
 	vec3_t dir;
