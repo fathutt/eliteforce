@@ -21,12 +21,29 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 ===========================================================================
 */
 
-#include "g_headers.h"
+//g_misc_model.cpp
 
-#include "g_local.h"
-#include "g_functions.h"
-#include "bg_public.h"
-#include "../../../code/qcommon/df3_strip_ext.h"
+// Shared gamecode: this file is compiled into BOTH games, and it is one file
+// rather than two copies. See claude/DF3-ARC03-Rule.md.
+//
+// ARC-94, and it is the cheapest pair left on the board: 21 disagreeing lines
+// of 855 against 854. Two of the twenty-one were comments this project wrote
+// itself on 14 September - habit eight, a divergence we made is not a
+// divergence - and they stay. Five were the animation-set call, which is the
+// only thing here that was ever a lock, and G_AnimFileSetIndex gives it one
+// spelling without answering the question behind it. See games/shared/game/
+// g_anims.h, which also records the measurement that took this file off the
+// blocked list: of the sixteen pairs whose diff MENTIONS the animation set,
+// exactly two are held by it.
+//
+// The rest was a copyright line and an include order.
+
+#include "game/g_local.h"
+#include "game/g_functions.h"
+#include "game/bg_public.h"
+#include "cgame/cg_local.h"
+#include "qcommon/df3_strip_ext.h"
+#include "game/g_anims.h"
 
 extern cvar_t *g_spskill;
 
@@ -162,8 +179,7 @@ void CrystalAmmoSettings(gentity_t *ent)
 "health" - how much health the model has - default 60 (zero makes non-breakable)
 */
 //------------------------------------------------------------
-#include "anims.h"
-extern qboolean G_ParseAnimFileSet( const char *filename, const char *animCFG, int *animFileIndex );
+#include "game/anims.h"
 int temp_animFileIndex;
 void set_MiscAnim( gentity_t *ent)
 {
@@ -235,7 +251,8 @@ void SP_misc_model_ghoul( gentity_t *ent )
 	ent->s.radius = 150;
 
 			// we found the model ok - load it's animation config
- 	if ( !G_ParseAnimFileSet( "kyle", "_humanoid", &temp_animFileIndex ) )
+	temp_animFileIndex = G_AnimFileSetIndex( "_humanoid", "kyle" );
+ 	if ( temp_animFileIndex<0 )
  	{
  		Com_Printf( S_COLOR_RED"Failed to load animation file set models/players/jedi/animation.cfg\n");
  	}
@@ -832,6 +849,16 @@ void SP_misc_model_cargo_small( gentity_t *ent )
 
 	if (( ent->spawnflags & DROP_BACTA ))
 	{
+		// UNCOMMENTED 14 September, on the owner's word to fix what looks
+		// wrong. misc_model_cargo_die still calls FindItem( "item_bacta" ) and
+		// launches it when the crate breaks, so the item is spawned either way;
+		// what the commented line cost was its PRECACHE, which is what this
+		// whole function is for. Outcast registers it and always has.
+		// UNCOMMENTED 14 September, on the owner's word to fix what looks
+		// wrong. misc_model_cargo_die still calls FindItem( "item_bacta" ) and
+		// launches it when the crate breaks, so the item is spawned either way;
+		// what the commented line cost was its PRECACHE, which is what this
+		// whole function is for. Outcast registers it and always has.
 		RegisterItem( FindItem( "item_bacta" ));
 	}
 

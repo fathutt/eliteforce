@@ -28,6 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "b_public.h"
 #include "anims.h"
+#include "game/g_anims.h"
 
 extern qboolean NPCsPrecached;
 extern vec3_t playerMins;
@@ -449,6 +450,23 @@ qboolean G_ParseAnimFileSet( const char *filename, const char *animCFG, int *ani
 	CG_ParseAnimationSndFile( strippedName, *animFileIndex );
 
 	return qtrue;
+}
+
+// ARC-94. One spelling of "load the set, give me the index" for both games -
+// see games/shared/game/g_anims.h for why the two G_ParseAnimFileSet cannot be
+// called the same way. Outcast keys the table by the MODEL directory and takes
+// the animation.cfg directory second, which is the reverse of Academy, so the
+// two names change places here and nowhere else.
+int G_AnimFileSetIndex( const char *skeletonName, const char *modelName )
+{
+	int animFileIndex = -1;
+
+	if ( !G_ParseAnimFileSet( modelName, skeletonName, &animFileIndex ) )
+	{
+		return -1;
+	}
+
+	return animFileIndex;
 }
 
 void G_LoadAnimFileSet( gentity_t *ent, const char *modelName )

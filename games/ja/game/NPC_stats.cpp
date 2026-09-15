@@ -25,6 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "b_local.h"
 #include "b_public.h"
 #include "anims.h"
+#include "game/g_anims.h"
 #include "game/wp_saber.h"
 #include "g_vehicles.h"
 #include "../cgame/cg_local.h"
@@ -1101,6 +1102,13 @@ int		G_ParseAnimFileSet(const char *skeletonName, const char *modelName=0)
 	}
 
 	return fileIndex;
+}
+
+// ARC-94. One spelling of "load the set, give me the index" for both games -
+// see games/shared/game/g_anims.h. Academy's own order, so this is a forward.
+int G_AnimFileSetIndex( const char *skeletonName, const char *modelName )
+{
+	return G_ParseAnimFileSet( skeletonName, modelName );
 }
 
 extern cvar_t	*g_char_model;
