@@ -39,9 +39,143 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "qcommon/safe/string.h"
 #include <cmath>
+#include "qcommon/df3_saved_game_helper.h"
 
 
 CFxScheduler	theFxScheduler;
+
+// don't even ask,. it's to do with loadsave...
+//
+std::vector < sstring_t > g_vstrEffectsNeededPerSlot;
+SLoopedEffect	gLoopedEffectArray[MAX_LOOPED_FX];	// must be in sync with CFxScheduler::mLoopedEffectArray
+void CFxScheduler::FX_CopeWithAnyLoadedSaveGames(void)
+{
+	if ( !g_vstrEffectsNeededPerSlot.empty() )
+	{
+		memcpy( mLoopedEffectArray, gLoopedEffectArray, sizeof(mLoopedEffectArray) );
+		assert( g_vstrEffectsNeededPerSlot.size() == MAX_LOOPED_FX );
+
+		for (size_t iFX = 0; iFX < g_vstrEffectsNeededPerSlot.size(); iFX++)
+		{
+			const char *psFX_Filename = g_vstrEffectsNeededPerSlot[iFX].c_str();
+			if ( psFX_Filename[0] )
+			{
+				// register it...
+				//
+				mLoopedEffectArray[ iFX ].mId = RegisterEffect( psFX_Filename );
+				//
+				// cope with any relative stop time...
+				//
+				if ( mLoopedEffectArray[ iFX ].mLoopStopTime )
+				{
+					 mLoopedEffectArray[ iFX ].mLoopStopTime -= mLoopedEffectArray[ iFX ].mNextTime;
+				}
+				//
+				// and finally reset the time to be the newly-zeroed game time...
+				//
+				mLoopedEffectArray[ iFX ].mNextTime = 0;	// otherwise it won't process until game time catches up
+			}
+			else
+			{
+				mLoopedEffectArray[ iFX ].mId = 0;
+			}
+		}
+
+		g_vstrEffectsNeededPerSlot.clear();
+	}
+}
+
+void FX_CopeWithAnyLoadedSaveGames(void)
+{
+	theFxScheduler.FX_CopeWithAnyLoadedSaveGames();
+}
+
+// for loadsave...
+//
+void FX_Read( void )
+{
+	theFxScheduler.LoadSave_Read();
+}
+
+// for loadsave...
+//
+void FX_Write( void )
+{
+	theFxScheduler.LoadSave_Write();
+}
+
+void CFxScheduler::LoadSave_Read()
+{
+	Clean();	// need to get rid of old pre-cache handles, or it thinks it has some older effects when it doesn't
+	g_vstrEffectsNeededPerSlot.clear();	// jic
+
+	df3::SavedGameHelper saved_game(
+		::gi.saved_game);
+
+	saved_game.read_chunk(
+		INT_ID('F', 'X', 'L', 'E'),
+		::gLoopedEffectArray);
+
+	//
+	// now read in and re-register the effects we need for those structs...
+	//
+	for (int iFX = 0; iFX < MAX_LOOPED_FX; iFX++)
+	{
+		char sFX_Filename[MAX_QPATH];
+
+		saved_game.read_chunk(
+			INT_ID('F', 'X', 'F', 'N'),
+			sFX_Filename);
+
+		g_vstrEffectsNeededPerSlot.push_back( sFX_Filename );
+	}
+}
+
+void CFxScheduler::LoadSave_Write()
+{
+	df3::SavedGameHelper saved_game(
+		::gi.saved_game);
+
+	// bsave the data we need...
+	//
+	saved_game.write_chunk(
+		INT_ID('F', 'X', 'L', 'E'),
+		mLoopedEffectArray);
+
+	//
+	// then cope with the fact that the mID field in each struct of the array we've just saved will not
+	//	necessarily point at the same thing when reloading, so save out the actual fx filename strings they
+	//	need for re-registration...
+	//
+	for (int iFX = 0; iFX < MAX_LOOPED_FX; iFX++)
+	{
+		char sFX_Filename[MAX_QPATH];
+		memset(sFX_Filename,0,sizeof(sFX_Filename));	// instead of "sFX_Filename[0]=0;" so RLE will squash whole array to nothing, not just stop at '\0' then have old crap after it to compress
+
+		int &iID = mLoopedEffectArray[ iFX ].mId;
+		if ( iID )
+		{
+			// now we need to look up what string this represents, unfortunately the existing
+			//	lookup table is backwards (keywise) for our needs, so parse the whole thing...
+			//
+			for (TEffectID::iterator it = mEffectIDs.begin(); it != mEffectIDs.end(); ++it)
+			{
+				if ( (*it).second == iID )
+				{
+					Q_strncpyz( sFX_Filename, (*it).first.c_str(), sizeof(sFX_Filename) );
+					break;
+				}
+			}
+		}
+
+		// write out this string...
+		//
+		saved_game.write_chunk(
+			INT_ID('F', 'X', 'F', 'N'),
+			sFX_Filename);
+	}
+}
+
 
 //-----------------------------------------------------------
 void CMediaHandles::operator=(const CMediaHandles &that )
@@ -58,6 +192,109 @@ void CMediaHandles::operator=(const CMediaHandles &that )
 CFxScheduler::CFxScheduler()
 {
 	memset( &mEffectTemplates, 0, sizeof( mEffectTemplates ));
+	memset( &mLoopedEffectArray, 0, sizeof( mLoopedEffectArray ));
+}
+
+int CFxScheduler::ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int iLoopTime, bool isRelative )
+{
+	int i;
+
+	assert(id);
+	assert(boltInfo != -1);
+
+	for (i=0;i<MAX_LOOPED_FX;i++)	//see if it's already playing so we can just update it
+	{
+		if (mLoopedEffectArray[i].mId == id &&
+			mLoopedEffectArray[i].mBoltInfo == boltInfo &&
+			mLoopedEffectArray[i].mPortalEffect == isPortal
+			)
+		{
+//			theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- updating %s\n", mEffectTemplates[id].mEffectName);
+			break;
+		}
+	}
+
+	if(i==MAX_LOOPED_FX)	//didn't find it existing, so find a free spot
+	{
+		for (i=0;i<MAX_LOOPED_FX;i++)
+		{
+			if (!mLoopedEffectArray[i].mId)
+			{
+				break;
+			}
+		}
+	}
+
+	if(i==MAX_LOOPED_FX)
+	{//bad
+		assert(i!=MAX_LOOPED_FX);
+		theFxHelper.Print( "CFxScheduler::ScheduleLoopedEffect- no free slots!\n");
+		return -1;
+	}
+	mLoopedEffectArray[i].mId = id;
+	mLoopedEffectArray[i].mBoltInfo = boltInfo;
+	mLoopedEffectArray[i].mPortalEffect = isPortal;
+	mLoopedEffectArray[i].mIsRelative = isRelative;
+	mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[id].mRepeatDelay ;
+	mLoopedEffectArray[i].mLoopStopTime = (iLoopTime==1) ? 0 : theFxHelper.mTime + iLoopTime;
+	return i;
+}
+
+void CFxScheduler::StopEffect( const char *file, const int boltInfo )
+{
+	int i;
+	char	sfile[MAX_QPATH];
+
+	// Get an extenstion stripped version of the file
+	COM_StripExtension( file, sfile, sizeof(sfile) );
+	const int id = mEffectIDs[sfile];
+#ifndef FINAL_BUILD
+	if ( id == 0 )
+	{
+		theFxHelper.Print( "CFxScheduler::StopEffect- unregistered/non-existent effect: %s\n", sfile );
+		return;
+	}
+#endif
+
+	for (i=0;i<MAX_LOOPED_FX;i++)
+	{
+		if (mLoopedEffectArray[i].mId == id &&
+			mLoopedEffectArray[i].mBoltInfo == boltInfo
+			)
+		{
+			memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
+			return;
+		}
+	}
+}
+
+void CFxScheduler::AddLoopedEffects()
+{
+	int i;
+
+	for (i=0;i<MAX_LOOPED_FX;i++)
+	{
+		if (mLoopedEffectArray[i].mId && mLoopedEffectArray[i].mNextTime < theFxHelper.mTime )
+		{
+			const int entNum = ( mLoopedEffectArray[i].mBoltInfo >> ENTITY_SHIFT )	& ENTITY_AND;
+			if ( cg_entities[entNum].gent && cg_entities[entNum].gent->inuse )
+			{// only play the looped effect when the ent is still inUse....
+				//very important to send a zero looptime so as not to recursively add me
+				PlayEffect( mLoopedEffectArray[i].mId, cg_entities[entNum].lerpOrigin, 0, mLoopedEffectArray[i].mBoltInfo, -1, 0, mLoopedEffectArray[i].mIsRelative );
+				mLoopedEffectArray[i].mNextTime = theFxHelper.mTime + mEffectTemplates[mLoopedEffectArray[i].mId].mRepeatDelay;
+			}
+			else
+			{
+				theFxHelper.Print( "CFxScheduler::AddLoopedEffects- entity was removed without stopping any looping fx it owned." );
+				memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
+				continue;
+			}
+			if ( mLoopedEffectArray[i].mLoopStopTime && mLoopedEffectArray[i].mLoopStopTime < theFxHelper.mTime )	//time's up
+			{//kill this entry
+				memset( &mLoopedEffectArray[i], 0, sizeof(mLoopedEffectArray[i]) );
+			}
+		}
+	}
 }
 
 //-----------------------------------------------------------
@@ -267,6 +504,14 @@ int CFxScheduler::ParseEffect( const char *file, const CGPGroup& base )
 		return 0;
 	}
 
+	for( auto& property : base.GetProperties() )
+	{
+		if( Q::stricmp( property.GetName(), CSTRING_VIEW( "repeatDelay" ) ) == Q::Ordering::EQ )
+		{
+			effect->mRepeatDelay = Q::svtoi( property.GetTopValue() );
+		}
+	}
+
 	for( const auto& primitiveGroup : base.GetSubGroups() )
 	{
 		static std::map< gsl::cstring_span, EPrimType, Q::CStringViewILess > primitiveTypes{
@@ -361,6 +606,7 @@ SEffectTemplate *CFxScheduler::GetNewEffectTemplate( int *id, const char *file )
 			}
 
 			effect->mInUse = true;
+			effect->mRepeatDelay = 300;
 			return effect;
 		}
 	}
@@ -535,7 +781,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t forward )
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isRelative )
+void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, int iLoopTime, bool isRelative )
 {
 	char	sfile[MAX_QPATH];
 
@@ -557,7 +803,7 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t axis[3], 
 	}
 #endif
 
-	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum, isRelative );
+	PlayEffect( mEffectIDs[sfile], origin, axis, boltInfo, entNum, iLoopTime, isRelative );
 }
 
 //------------------------------------------------------
@@ -840,7 +1086,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, int clientID, int delay
 // Return:
 //	none
 //------------------------------------------------------
-void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, bool isRelative )
+void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo, const int entNum, int iLoopTime, bool isRelative )
 {
 	SEffectTemplate			*fx;
 	CPrimitiveTemplate		*prim;
@@ -874,6 +1120,11 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 
 		// We always force ghoul bolted objects to be scheduled so that they don't play right away.
 		forceScheduling = true;
+
+		if (iLoopTime)//0 = not looping, 1 for infinite, else duration
+		{//store off the id to reschedule every frame
+			ScheduleLoopedEffect(id, boltInfo, false, iLoopTime, isRelative);
+		}
 	}
 
 	// Get the effect.
@@ -1073,6 +1324,8 @@ void CFxScheduler::PlayEffect( const char *file, vec3_t origin, vec3_t forward )
 //------------------------------------------------------
 void CFxScheduler::AddScheduledEffects( void )
 {
+	AddLoopedEffects();
+
 	TScheduledEffect::iterator	itr, next;
 	vec3_t						origin;
 	vec3_t						axis[3];

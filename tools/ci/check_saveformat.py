@@ -95,6 +95,26 @@ save contains is decided by bytes, not by which directory they sit in:
 The per-file lines stay as they were, so a failure can still name what moved.
 They are diagnostics; the digest is the judgement.
 
+AND WHY THAT SET IS NOW PER GAME - "per-game-v3", 15 September. A set over the
+WHOLE tree has a hole, and ARC-60 walked into it: Outcast's effect scheduler
+gained Academy's looped effects, so games/jo/cgame/FxScheduler.h and .cpp now
+carry sg_export, sg_import and chunk lines that are IDENTICAL, character for
+character, to Academy's - which is the point of merging them. Outcast's save
+format really did change: it writes two chunk kinds it never wrote before. But
+the set already held those hashes, put there by Academy, so the set did not
+move and the check reported that nothing about the format had changed.
+
+The blind spot is exactly the property the set was chosen for. A duplicate
+across PATHS is nothing - that is games/shared doing its job. A duplicate
+across GAMES is not nothing, because the two games write two different files.
+
+So the digest is over a set per game: each game's effective file list is its
+own directory plus games/shared plus the engine, hashed as a sorted unique set
+the way the whole tree used to be, and the digest is over those per-game
+digests. Every case the whole-tree set got right, this gets right for the same
+reason - a file moving from games/ja to games/shared is in Academy's effective
+list either way - and the case it got wrong now moves the digest.
+
 WHAT IT DOES NOT COVER, said here rather than assumed: the CONTENT of a chunk
 written by hand outside an sg_export (SG_WriteScreenshot, the cvar and
 configstring writers) and the RLE coding itself. Those change the file too. If
@@ -114,7 +134,7 @@ BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
 # Which recipe computed the digest in the baseline. It is written into the file
 # so that changing the recipe is a visible, deliberate act rather than a silent
 # one - see --algorithm-change in main().
-ALGORITHM = "set-v2"
+ALGORITHM = "per-game-v3"
 
 VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(
@@ -324,14 +344,42 @@ def collect():
                   % expected.replace(os.sep, "/"))
             sys.exit(1)
 
-    # Over the sorted UNIQUE SET of the per-file hashes, not over "path hash"
-    # pairs. See ALGORITHM at the top of this file: a file that moves does not
-    # change what a save contains, and two byte-identical copies becoming one
-    # is the whole of what games/shared does.
+    # A SET PER GAME, not one set over the whole tree. See ALGORITHM above: a
+    # set over everything cannot see one game gaining format code the other
+    # already had, and that is what ARC-60 does for a living.
     whole = hashlib.sha256(
-        "\n".join(sorted(set(per_file.values()))).encode("utf-8")).hexdigest()
+        "\n".join(per_game_digests(per_file)).encode("utf-8")).hexdigest()
 
     return whole, per_file
+
+
+# A game's effective file list: its own directory, plus everything both games
+# compile, plus the engine. A file under games/shared counts into BOTH, which
+# is why moving one there does not move the digest.
+GAMES = ("jo", "ja")
+
+
+def per_game_digests(per_file):
+    """One digest per game, sorted, so the whole digest is over all of them."""
+    out = []
+
+    for game in GAMES:
+        mine = "games/%s/" % game
+        theirs = tuple("games/%s/" % other for other in GAMES if other != game)
+        hashes = set()
+
+        for path, digest in per_file.items():
+            if path.startswith(theirs):
+                continue
+            if path.startswith("games/") and not (
+                    path.startswith(mine) or path.startswith("games/shared/")):
+                continue
+            hashes.add(digest)
+
+        out.append("%s %s" % (game, hashlib.sha256(
+            "\n".join(sorted(hashes)).encode("utf-8")).hexdigest()))
+
+    return sorted(out)
 
 
 def read_version():

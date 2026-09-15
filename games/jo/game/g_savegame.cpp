@@ -41,6 +41,8 @@ extern int Q3_VariableSave( void );
 extern int Q3_VariableLoad( void );
 
 extern void G_LoadSave_WriteMiscData(void);
+extern void FX_Read( void );
+extern void FX_Write( void );
 extern void G_LoadSave_ReadMiscData(void);
 
 
@@ -1021,6 +1023,7 @@ void WriteLevel(qboolean qbAutosave)
 	}
 
 	OBJ_SaveObjectiveData();
+	FX_Write();
 
 	/////////////
 	WriteGEntities(qbAutosave);
@@ -1086,6 +1089,8 @@ void ReadLevel(qboolean qbAutosave, qboolean qbLoadTransition)
 
 		OBJ_LoadObjectiveData();//loads mission objectives AND tactical info
 	}
+
+	FX_Read();
 
 	/////////////
 

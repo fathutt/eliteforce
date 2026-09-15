@@ -119,6 +119,13 @@ int	FX_Init( void )
 	nextValidEffect = &effectList[0];
 	theFxHelper.Init();
 
+	// A loaded save left the looped-effect array full of ids that belonged to
+	// the PREVIOUS registration pass; this is where they are re-registered,
+	// because by now the templates exist again.
+	//
+	extern void FX_CopeWithAnyLoadedSaveGames();
+	FX_CopeWithAnyLoadedSaveGames();
+
 	return true;
 }
 

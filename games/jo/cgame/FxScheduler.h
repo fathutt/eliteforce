@@ -30,6 +30,7 @@ typedef sstring_t fxString_t;
 
 #include "../game/genericparser2.h"
 #include "qcommon/safe/string.h"
+#include "qcommon/df3_saved_game_helper.h"
 
 #include <algorithm>
 
@@ -375,6 +376,7 @@ struct SEffectTemplate
 	bool	mCopy;
 	char	mEffectName[MAX_QPATH];					// is this extraneous??
 	int		mPrimitiveCount;
+	int		mRepeatDelay;
 	CPrimitiveTemplate	*mPrimitives[FX_MAX_EFFECT_COMPONENTS];
 
 	bool operator == (const char * name) const
@@ -568,6 +570,50 @@ class PagedPoolAllocator
 //	any of the delayed components as needed.
 //
 //-----------------------------------------------------------------
+// needs to be in global space now (loadsave stuff)
+
+#define MAX_LOOPED_FX 32
+// We hold a looped effect here
+struct SLoopedEffect
+{
+	int		mId;			// effect id
+	int		mBoltInfo;		// used to determine which bolt on the ghoul2 model we should be attaching this effect to
+	int		mNextTime;		//time to render again
+	int		mLoopStopTime;	//time to die
+	// THE PORTAL FLAG IS CARRIED THOUGH OUTCAST CANNOT YET SET IT. This struct
+	// is a SAVE LAYOUT and the file it lives in is going to be one file, so it
+	// has one shape in both games or the two write different saves - which is
+	// the thing ARC-60 exists to stop. Outcast's scheduler passes false until
+	// the portal path arrives; Academy reads it today.
+	bool	mPortalEffect;	// rww - render this before skyportals, and not in the normal world view.
+	bool	mIsRelative;	// bolt this puppy on keep it updated
+
+
+	void sg_export(
+		df3::SavedGameHelper& saved_game) const
+	{
+		saved_game.write<int32_t>(mId);
+		saved_game.write<int32_t>(mBoltInfo);
+		saved_game.write<int32_t>(mNextTime);
+		saved_game.write<int32_t>(mLoopStopTime);
+		saved_game.write<int8_t>(mPortalEffect);
+		saved_game.write<int8_t>(mIsRelative);
+		saved_game.skip(2);
+	}
+
+	void sg_import(
+		df3::SavedGameHelper& saved_game)
+	{
+		saved_game.read<int32_t>(mId);
+		saved_game.read<int32_t>(mBoltInfo);
+		saved_game.read<int32_t>(mNextTime);
+		saved_game.read<int32_t>(mLoopStopTime);
+		saved_game.read<int8_t>(mPortalEffect);
+		saved_game.read<int8_t>(mIsRelative);
+		saved_game.skip(2);
+	}
+};
+
 class CFxScheduler
 {
 private:
@@ -599,6 +645,16 @@ private:
 		vec3_t	mAxis[3];
 	};
 
+/* Looped Effects get stored and reschedule at mRepeatRate */
+
+	// must be in sync with gLoopedEffectArray[MAX_LOOPED_FX]!
+	//
+	SLoopedEffect	mLoopedEffectArray[MAX_LOOPED_FX];
+
+	int		ScheduleLoopedEffect( int id, int boltInfo, bool isPortal, int iLoopTime, bool isRelative );
+	void	AddLoopedEffects( );
+
+
 	// this makes looking up the index based on the string name much easier
 	typedef std::map<fxString_t, int>			TEffectID;
 
@@ -626,17 +682,23 @@ public:
 
 	CFxScheduler();
 
+	void	LoadSave_Read();
+	void	LoadSave_Write();
+	void	FX_CopeWithAnyLoadedSaveGames();
+
 	int		RegisterEffect( const char *file, bool bHasCorrectPath = false );	// handles pre-caching
 
 
 	// Nasty overloaded madness
 	void	PlayEffect( int id, vec3_t org );							// uses a default up axis
 	void	PlayEffect( int id, vec3_t org, vec3_t fwd );				// builds arbitrary perp. right vector, does a cross product to define up
-	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, bool isRelative = false );
+	void	PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int boltInfo=-1, const int entNum=-1, int iLoopTime = 0, bool isRelative = false );
 	void	PlayEffect( const char *file, vec3_t org );					// uses a default up axis
 	void	PlayEffect( const char *file, vec3_t org, vec3_t fwd );		// builds arbitrary perp. right vector, does a cross product to define up
 	void	PlayEffect( const char *file, vec3_t origin,
-				vec3_t axis[3], const int boltInfo, const int entNum, bool isRelative = false );
+				vec3_t axis[3], const int boltInfo, const int entNum, int iLoopTime = 0, bool isRelative = false );
+
+	void	StopEffect( const char *file, const int boltInfo );	//find a scheduled Looping effect with these parms and kill it
 
 	void	PlayEffect( const char *file, int clientID );
 

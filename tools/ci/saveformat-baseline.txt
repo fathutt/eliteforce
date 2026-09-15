@@ -4,9 +4,9 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 5
-digest 16c6cc8d9e478b1512946164013d6215452e69a44f1934c7a57928c26a2af8b8
-algorithm set-v2
+version 6
+digest f171e92c088f6a7e83a9260bebb9d7d66b7020a5dd5ea7d82e683214902e9fd5
+algorithm per-game-v3
 #
 # Per file, so that a failure can say WHAT moved.
 file code/ghoul2/ghoul2_shared.h 4151de35fe682b3ec0ddd5b2dc3bc744e4aad6109a3a0d022c0ea3c4dd4cdcfc
@@ -35,6 +35,8 @@ file games/ja/game/g_savegame.cpp 79145d036488a0809f4541815429bf037179fbbfc59a5a
 file games/ja/game/g_shared.h fbf13e9a6eedffb2e890a239aeb8f2b4d9a5263ba6271574df6e9cb002d9cb15
 file games/ja/game/g_vehicles.h 1e12f5d79f5a7a584e95f7b9413df2037f52a7907dfbbbad92d61436d7e9cd1a
 file games/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
+file games/jo/cgame/FxScheduler.cpp 1a82bc47d1afa2d66ce9283f7fd1ced318cff7c2b2c4fcf1516771722a9133d4
+file games/jo/cgame/FxScheduler.h 2f48571a796519657d078f3611ec4a836bb20fdd26fc7b461181610cf5f8b8d6
 file games/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file games/jo/game/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
 file games/jo/game/anims.h 03c242f2c1df3ece8a675755858e7741e8ace814774e7d9fd1ca77bcbc482472

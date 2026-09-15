@@ -783,12 +783,14 @@ static time_t SG_GetTime ( unsigned int timestamp )
 // reasoning for both halves is at the top of games/shared/game/G_Timer.cpp.
 // ARC-50, and the owner left the choice to this side.
 static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
-// Version 5, still 14 September: gentity_t gained spawnContents in Outcast. It
-// is Academy's field and it arrived with Academy's g_usable.cpp, which the owner
-// chose - a usable that spawns switched off stows its contents there so the
-// navigation system can put them back. Outcast had neither the field nor the
-// behaviour.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 5;
+// Version 6, 15 September: Outcast's effect scheduler gained Academy's looped
+// effects, so both games now write the FXLE and FXFN chunks - the array of
+// SLoopedEffect and, beside it, the effect filename each slot needs in order to
+// be re-registered after a load, because an effect's id is only good for the
+// registration pass that handed it out. Academy wrote them already and Outcast
+// did not, which meant the two games wrote different save layouts; they do not
+// any more. Owner's decision of 15 September (ARC-60).
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 6;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

@@ -30,6 +30,7 @@ typedef sstring_t fxString_t;
 
 #include "qcommon/GenericParser2.h"
 #include "qcommon/safe/string.h"
+#include "qcommon/df3_saved_game_helper.h"
 
 #include <algorithm>
 
@@ -582,6 +583,11 @@ struct SLoopedEffect
 	int		mBoltInfo;		// used to determine which bolt on the ghoul2 model we should be attaching this effect to
 	int		mNextTime;		//time to render again
 	int		mLoopStopTime;	//time to die
+	// THE PORTAL FLAG IS CARRIED THOUGH OUTCAST CANNOT YET SET IT. This struct
+	// is a SAVE LAYOUT and the file it lives in is going to be one file, so it
+	// has one shape in both games or the two write different saves - which is
+	// the thing ARC-60 exists to stop. Outcast's scheduler passes false until
+	// the portal path arrives; Academy reads it today.
 	bool	mPortalEffect;	// rww - render this before skyportals, and not in the normal world view.
 	bool	mIsRelative;	// bolt this puppy on keep it updated
 
