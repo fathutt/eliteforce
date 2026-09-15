@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/FxScheduler.h"
 #include "game/wp_saber.h"
 #include "../game/anims.h"
-#include "../game/g_functions.h"
+#include "game/g_functions.h"
 
 #define MASK_CAMERACLIP (MASK_SOLID)
 #define CAMERA_SIZE	4

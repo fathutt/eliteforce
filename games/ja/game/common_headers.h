@@ -41,6 +41,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_local.h"
 #include "../game/g_navigator.h"
 #include "../game/g_shared.h"
-#include "../game/g_functions.h"
+#include "game/g_functions.h"
 
 #endif // COMMON_HEADERS_H_INC

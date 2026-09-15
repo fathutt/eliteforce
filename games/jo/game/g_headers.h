@@ -41,7 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //#endif
 
 #include "../game/b_local.h"
-#include "../game/g_functions.h"
+#include "game/g_functions.h"
 #include "../game/g_nav.h"
 #include "../game/g_navigator.h"
 #include "cgame/cg_camera.h"	// Just for AI_Rancor
