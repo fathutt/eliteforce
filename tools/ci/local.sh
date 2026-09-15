@@ -252,7 +252,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smokenav smokejonav smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -3131,6 +3131,35 @@ stage_smoketurn() {
 # things: the interpreter ran a statement, the statement reached the screen,
 # and a script that waits on a task group nobody declared says so - which it
 # did not do for twenty years, under a TODO asking for exactly that.
+# AI-01: THE FIRST LANE ON THIS BENCH THAT ASKS ABOUT AN NPC RATHER THAN THE
+# PLAYER.
+#
+# stage_move is the player's fall, his jump and his gravity. Nothing until now
+# has asked whether a CHARACTER can get anywhere, and that question is about to
+# decide NAV-01 - replacing both games' navigation with Recast/Detour - with no
+# number on the thing being replaced. This is that number's instrument.
+#
+# It needs the script trace (its verdict is two print statements) and it needs
+# real time (a character walking 350 units), so it gets the script lane's
+# timeout rather than the default.
+stage_smokenav() {
+    DF3_SMOKE_NAV=1 \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_NAV_DISPLAY:-:91}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# The same walk, as Jedi Outcast. The two games have DIFFERENT navigation code -
+# five of the nine pairs in the tree whose implementations diverge outright are
+# navigation - so a reading taken on one of them is a reading about one of them.
+stage_smokejonav() {
+    DF3_SMOKE_NAV=1 \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JONAV_DISPLAY:-:92}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokescript() {
     DF3_SMOKE_SCRIPT=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCRIPT_DISPLAY:-:89}" \

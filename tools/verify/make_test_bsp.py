@@ -1325,7 +1325,7 @@ def parse_props(specs):
 
 
 def parse_npcs(specs):
-    """NAME[:Y[:Z[:SCRIPT]]] into (name, y, z, script), for the NPC_spawner entities.
+    """NAME[:Y[:Z[:SCRIPT[:FLAGS]]]] into (name, y, z, script, flags).
 
     A map's own NPC, spawned while the level spawns, is a different thing from
     the player - and the difference is the whole reason this exists. The player
@@ -1349,11 +1349,52 @@ def parse_npcs(specs):
         # entity that owns the script, so "this character keeps his limbs" said
         # on worldspawn is said about the world.
         script = parts[3] if len(parts) > 3 and parts[3] else None
-        out.append((name, y, z, script))
+        # SPAWNFLAGS, AND THE DEFAULT IS NOT NEUTRAL. 64 is NOTSOLID, which is
+        # what every lane before the navigation one wanted: a character standing
+        # in frame to be looked at, who cannot shove the player out of the spot
+        # every other measurement is written against.
+        #
+        # It is exactly wrong for navigation, and not for the reason the name
+        # suggests. NPC_spawn.cpp:964 skips gi.linkentity for a NOTSOLID NPC, so
+        # he is never put into the world's entity grid - nothing traces against
+        # him and nothing finds him by area. The navigator traces from the
+        # character to find his nearest node, so a NOTSOLID NPC has no place in
+        # the graph at all and stands still looking like a pathing failure.
+        #
+        # So: still 64 unless the caller says otherwise, and the navigation
+        # fixture says 0.
+        flags = parts[4] if len(parts) > 4 and parts[4] else "64"
+        out.append((name, y, z, script, flags))
     return out
 
 
-def entities(props=(), npcs=(), cloud=False, script=None):
+def parse_navpath(spec):
+    """"Y1,Y2,..[:GOALNAME]" into ([y...], goalname), for the navigation graph.
+
+    WHY THE FIXTURE NEEDS THIS AT ALL, and it is not obvious from the outside:
+    both games build their navigation graph FROM THE MAP'S ENTITIES when the
+    cached file is missing or its checksum does not match the BSP -
+    g_main.cpp:777 in Outcast, NAV::LoadFromEntitiesAndSaveToFile in Academy.
+    A synthetic map has no maps/<name>.nav and never will, so the graph a test
+    NPC walks is built here, out of these waypoints, every run. That is what
+    makes navigation measurable on the bench at all; it was very nearly written
+    the other way round, on the belief that a .nav file had to be generated
+    first, and that belief was wrong.
+
+    The chain runs along +Y at the floor, which is the axis the room is longest
+    in and the direction the player start already faces. A plain "waypoint" is a
+    graph node; the last one is a "waypoint_navgoal" carrying a targetname,
+    because a navgoal is what a script can name - SET_NAVGOAL takes that name
+    and nothing else.
+    """
+    goal = "testgoal"
+    if ":" in spec:
+        spec, goal = spec.split(":", 1)
+    ys = [float(y) for y in spec.split(",") if y.strip()]
+    return ys, goal
+
+
+def entities(props=(), npcs=(), cloud=False, script=None, navpath=None):
     """Worldspawn, one player start, and any props the MAP owns.
 
     Standing, not forty units above it. The player's box reaches 24 below his
@@ -1448,7 +1489,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
     # for the same reason the props are not solid - nothing here may move the
     # player, because every other check in this fixture is written against where
     # he ends up standing.
-    for name, y, z, script in npcs:
+    for name, y, z, script, flags in npcs:
         out += (
             b'{\n'
             b'"classname" "NPC_spawner"\n'
@@ -1456,7 +1497,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
             b'"origin" "0 %d %d"\n' % (int(y), int(z)) +
             b'"angle" "270"\n'
             + (b'"spawnscript" "%s"\n' % script.encode("ascii") if script else b'') +
-            b'"spawnflags" "64"\n'
+            b'"spawnflags" "%s"\n' % str(flags).encode("ascii") +
             b'}\n'
         )
 
@@ -1475,6 +1516,32 @@ def entities(props=(), npcs=(), cloud=False, script=None):
     # radius small and contents zero: the layer must not reach the player or
     # anything else this fixture measures. It is here to be SUBMITTED, not to be
     # looked at.
+    # The navigation graph, as entities, because that is where both games get
+    # theirs from when no cached .nav is beside the map - see parse_navpath.
+    #
+    # Nodes are placed at the floor plus 24, which is where a character's origin
+    # sits when he is standing on it: the navigator drops each waypoint to the
+    # ground itself, but a node that starts inside the floor brush is discarded
+    # before it gets that far.
+    #
+    # Spacing matters and is left to the caller. Two nodes are joined by an edge
+    # only if the navigator can trace between them, so a chain strung too far
+    # apart is a set of islands and an NPC on one of them simply never arrives -
+    # which looks exactly like a pathing failure and is not one.
+    if navpath:
+        ys, goalname = navpath
+        for i, y in enumerate(ys):
+            last = (i == len(ys) - 1)
+            out += (
+                b'{\n'
+                + (b'"classname" "waypoint_navgoal"\n' if last
+                   else b'"classname" "waypoint"\n')
+                + b'"origin" "0 %d %d"\n' % (int(y), int(FLOOR_Z + 24))
+                + (b'"targetname" "%s"\n' % goalname.encode("ascii") if last else b'')
+                + b'"spawnflags" "0"\n'
+                b'}\n'
+            )
+
     if cloud:
         out += (
             b'{\n'
@@ -1492,7 +1559,7 @@ def entities(props=(), npcs=(), cloud=False, script=None):
 def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
           props=(), npcs=(), cloud=False, water_shader=None, grid_split=False,
           water_contents=CONTENTS_WATER, script=None, patch=False,
-          grid_hot=False, bigface=0):
+          grid_hot=False, bigface=0, navpath=None):
     """lightmap is None, "internal" or "hdr".
 
     "internal" puts a page in LUMP_LIGHTMAPS, which is how every retail map is
@@ -1516,7 +1583,7 @@ def build(visible_shader, sky_shader=None, fog_shader=None, lightmap=None,
     # shader entry is not an error, it is a water face that draws as the floor.
     water_shader_num = 3 if sky else 2
     lumps = {
-        LUMP_ENTITIES: entities(props, npcs, cloud, script),
+        LUMP_ENTITIES: entities(props, npcs, cloud, script, navpath),
         LUMP_SHADERS: shaders(visible_shader, sky_shader, water_shader,
                               water_contents),
         LUMP_PLANES: planes(),
@@ -2380,6 +2447,7 @@ def main(argv):
     lightmap = None
     prop_specs = []
     npc_specs = []
+    navpath_spec = None
     cloud = False
     grid_split = False
     grid_hot = False
@@ -2480,8 +2548,14 @@ def main(argv):
             script = args[i + 1]
             i += 2
         elif args[i] == "--npc" and i + 1 < len(args):
-            # Repeatable. NAME[:Y[:Z]] - see parse_npcs.
+            # Repeatable. NAME[:Y[:Z[:SCRIPT[:FLAGS]]]] - see parse_npcs.
             npc_specs.append(args[i + 1])
+            i += 2
+        elif args[i] == "--navpath" and i + 1 < len(args):
+            # "Y1,Y2,..[:GOALNAME]" - see parse_navpath. Not repeatable: one
+            # chain, because the point is a route an NPC can be measured along
+            # and two of them would only make the measurement ambiguous.
+            navpath_spec = args[i + 1]
             i += 2
         elif path is None:
             path = args[i]
@@ -2495,7 +2569,8 @@ def main(argv):
               "[--lightmap] [--lightmap-hdr] [--cloud] [--gridsplit] "
           "[--gridhot] "
               "[--water NAME] [--lightvolume NAME] [--canopy NAME] [--fall NAME] "
-              "[--prop MODEL[:Y[:Z[:NAME[:HEALTH]]]] ...] [--npc NAME[:Y[:Z[:SCRIPT]]] ...] "
+              "[--prop MODEL[:Y[:Z[:NAME[:HEALTH]]]] ...] [--npc NAME[:Y[:Z[:SCRIPT[:FLAGS]]]] ...] "
+              "[--navpath Y1,Y2,..[:GOALNAME]] "
               "[--script NAME] [--patch] [--patch2] "
               "[--corrupt KIND]\n"
               "       %s --corrupt-list"
@@ -2505,6 +2580,7 @@ def main(argv):
 
     props = parse_props(prop_specs)
     npcs = parse_npcs(npc_specs)
+    navpath = parse_navpath(navpath_spec) if navpath_spec else None
     # --bigface writes its surface last and hardcodes firstVert 4 / firstIndex
     # 6, which is only true when nothing else has added vertices ahead of it.
     # Refused rather than silently wrong: a surface whose firstVert is off by
@@ -2518,7 +2594,8 @@ def main(argv):
         return 2
 
     data = build(visible, sky, fog, lightmap, props, npcs, cloud, water,
-                 grid_split, water_contents, script, patch, grid_hot, bigface)
+                 grid_split, water_contents, script, patch, grid_hot, bigface,
+                 navpath)
     if damage:
         data = corrupt(data, damage)
     with open(path, "wb") as f:

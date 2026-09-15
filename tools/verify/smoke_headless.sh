@@ -671,6 +671,64 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         --script df3_lost >/dev/null
 fi
 
+# AI-01: A CHARACTER WALKING TO A POINT, WHICH THIS BENCH HAS NEVER MEASURED.
+#
+# Everything the bench knows about movement is about the PLAYER - stage_move is
+# his fall, his jump and his gravity. Nothing here has ever asked whether an NPC
+# can get anywhere, and that question is about to decide a large piece of work:
+# NAV-01 replaces both games' navigation with Recast/Detour, and there is no
+# number to replace. "The AI is bad at pathing" is an impression. This lane is
+# the first instrument that can turn it into a reading, and it has to exist
+# BEFORE the replacement or the replacement cannot be judged.
+#
+# THE OBSERVABLE IS SET_NAVGOAL ITSELF, and that is why no engine code changes.
+# Q3_Interface.cpp:6628 sets TID_MOVE_NAV and returns WITHOUT completing the
+# task, so the script blocks there until the character arrives. A print after it
+# is therefore a statement about arrival and nothing else: it cannot be reached
+# by a script that merely ran. The print before it separates the two failures
+# that would otherwise look identical - a script that never started from a
+# character that never moved.
+#
+# THE GRAPH IS BUILT FROM THE MAP, which is the fact that made this cheap.
+# Both games rebuild the navigation graph out of the map's entities whenever the
+# cached .nav is missing or its checksum does not match the BSP - g_main.cpp:777
+# in Outcast, NAV::LoadFromEntitiesAndSaveToFile in Academy. A synthetic map has
+# no .nav and never will, so --navpath is the whole of the data this needs.
+#
+# AND THE NPC IS SOLID, spawnflags 0 rather than the fixture's usual 64.
+# NPC_spawn.cpp:964 skips gi.linkentity for a NOTSOLID character: he is never
+# put in the entity grid, the navigator's trace cannot find him, and he has no
+# node. He would stand still and it would look exactly like a pathing failure.
+if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
+    python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_nav.ibi" \
+        --wait 1000 \
+        --print "!DF3 NAV START" \
+        --set SET_NAVGOAL=df3_navgoal \
+        --print "!DF3 NAV ARRIVED" >/dev/null
+
+    # Six nodes over 350 units, 70 apart. The spacing is the one number here
+    # that had to be chosen rather than copied: two nodes are joined by an edge
+    # only when the navigator can trace between them, so a chain strung too wide
+    # is a row of islands and the character never leaves the first one - which
+    # reads as a pathing failure and is a fixture fault. Seventy is well inside
+    # the 512-unit room and well inside any trace.
+    #
+    # He starts at -180, BEHIND the first node rather than on it, so that the
+    # first thing he has to do is the thing being measured: find his nearest
+    # node from somewhere that is not one.
+    #
+    # df3walk AND NOT A RETAIL NAME. There is no stormtrooper on this bench:
+    # the run has no retail assets, and every character it spawns is defined in
+    # the fixture's own ext_data - twice over, because Academy reads
+    # ext_data/npcs/*.npc with class names spelled CLASS_PRISONER and Outcast
+    # reads ext_data/NPCs.cfg with them spelled prisoner. df3walk is also the
+    # only one of them with a walkSpeed: every other fixture character has zero
+    # on purpose, so that he cannot wander into somebody else's measurement.
+    python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_nav.bsp" \
+        --navpath "-150,-80,-10,60,130,200:df3_navgoal" \
+        --npc "df3walk:-180::df3_nav:0" >/dev/null
+fi
+
 # THE SKY WE SHIP FOR KEJIM, on the fixture, under the name the game uses.
 #
 # Every other check of a material we ship is a check of the fixture's own copy
@@ -7779,6 +7837,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "wait 10"
     } > "$RUN/base/df3_script.cfg"
 
+
     # LAST, like the shield lane and for the same reason: this loads a second
     # map and leaves text on the screen, and every check downstream of an
     # in-map step compares frames against each other. Put first, it moved the
@@ -7984,6 +8043,54 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     } > "$RUN/base/df3_scriptrun.cfg"
 
     INMAP_STEP+=( +exec df3_scriptrun.cfg )
+fi
+
+# THE NAVIGATION LANE'S OWN STEP - AI-01.
+#
+# Its own lane and not a map appended to the script one, and the reason is
+# written in that lane's own comments: the order of its maps is load-bearing,
+# every check downstream of it compares frames against each other, and one of
+# them already had to move once when something new appeared in front of it. A
+# character walking for ten seconds of game time in the middle of that is
+# exactly the kind of new thing that moves other people's measurements.
+if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
+    {
+        # ON A FIXED CLOCK, and here it is not about screenshots but about the
+        # BUDGET. What is being measured is whether a character covers 380 units
+        # before the run gives up, and "before the run gives up" has to be a
+        # number of milliseconds of game time rather than a number of frames the
+        # machine happened to fit into the wall clock. Otherwise this lane reads
+        # the load average, exactly as stage_move did until it was fixed.
+        echo "wait 20"
+        echo "map df3_nav"
+
+        echo "fixedtime 25"
+
+        # wait N burns TWO units per frame - Com_Frame calls Cbuf_Execute twice
+        # - so this is N/2 frames at 25 ms, or 12.5*N milliseconds of game time.
+        # 800 is ten seconds.
+        #
+        # TEN SECONDS IS DELIBERATELY GENEROUS AND IS NOT A BOUND ON QUALITY.
+        # A stormtrooper covers 380 units in something under three. The lane is
+        # not asking "was he quick", it is asking "did he arrive at all", and a
+        # tight budget would turn a slow arrival into the same red as no
+        # arrival. Those are different findings. When there is a baseline to
+        # compare against - which is the whole point of building this - the
+        # budget can become a measurement; today it is a ceiling.
+        echo "wait 800"
+        echo "echo DF3_NAV_DEADLINE"
+
+        # And the clock and the room back, for the reason the script lane gives
+        # at the end of its own cfg: everything downstream compares frames of
+        # other things, and neither a slowed clock nor somebody else's map is
+        # what those were measured against.
+        echo "fixedtime 0"
+        echo "wait 20"
+        echo "map df3_room2"
+        echo "wait $SETTLE"
+    } > "$RUN/base/df3_nav.cfg"
+
+    INMAP_STEP+=( +exec df3_nav.cfg )
 fi
 
 
@@ -8467,6 +8574,16 @@ fi
 # on one side means something happened. They are different readings and they
 # should not be reached by the same reasoning.
 if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
+    SET_STEP+=( +set g_ICARUSDebug 4 )
+fi
+
+# AND THE NAVIGATION LANE, for the same reason and with more riding on it.
+#
+# Its whole verdict is two print() statements. print() is traced at WL_DEBUG,
+# g_ICARUSDebug defaults to WL_ERROR, and without this line the lane would find
+# neither of them and report "the character never started" about a character
+# who walked the whole way.
+if [ "${DF3_SMOKE_NAV:-0}" = "1" ]; then
     SET_STEP+=( +set g_ICARUSDebug 4 )
 fi
 
@@ -18292,6 +18409,40 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ] && [ -f "$RUN/run.log" ]; then
         printf '%s\n' "$AFTER" \
             | sed -n 's/^.*[[:space:]]\([A-Za-z_][A-Za-z_0-9]*\)[[:space:]][[:space:]]*[0-9][0-9]*[[:space:]]*([[:space:]]*[0-9][0-9]*\.[0-9][0-9]MB) in .*/    tag present: \1/p' \
             | sort -u
+    fi
+fi
+
+# AI-01: DID THE CHARACTER GET THERE?
+#
+# Three readings and they are three different findings, which is the whole
+# reason the fixture prints twice rather than once:
+#
+#   neither line   the script never ran. Says nothing about navigation - the
+#                  spawnscript did not fire, or the trace is off, or the NPC
+#                  never spawned. A verdict about pathing may NOT rest on it.
+#   START only     the script ran and the character did not arrive. THAT is the
+#                  navigation reading, and it is the one this lane exists for.
+#   both           he arrived, inside the budget.
+#
+# THE FIRST GREEN RUN OF THIS IS NOT EVIDENCE THAT THE LANE WORKS, and it is
+# worth saying here rather than in a commit message nobody re-reads. A lane that
+# cannot fail is not a lane: this one has to be seen printing START-only against
+# a fixture built to deny the character a path - the obvious mutation is to
+# stretch the waypoint chain until the trace between two nodes fails, which
+# breaks the graph without touching a line of engine code.
+if [ "${DF3_SMOKE_NAV:-0}" = "1" ] && [ -f "$RUN/run.log" ]; then
+    NAV_START=$(grep -c 'DF3 NAV START' "$RUN/run.log" || true)
+    NAV_ARRIVED=$(grep -c 'DF3 NAV ARRIVED' "$RUN/run.log" || true)
+    NAV_DEADLINE=$(grep -c 'DF3_NAV_DEADLINE' "$RUN/run.log" || true)
+
+    if [ "$NAV_DEADLINE" -eq 0 ]; then
+        report "the navigation lane never reached its own deadline marker, so the run stopped before the budget was spent and neither reading below means anything"
+    elif [ "$NAV_START" -eq 0 ]; then
+        report "the navigation lane's spawnscript never printed DF3 NAV START, so no character was ever asked to go anywhere - this is a fixture fault, not a pathing one"
+    elif [ "$NAV_ARRIVED" -eq 0 ]; then
+        report "the navigation lane: the character was given a navgoal 350 units away and did not reach it in ten seconds of game time (START printed $NAV_START time(s), ARRIVED 0)"
+    else
+        echo "df3: navigation, $GAME_ID: the character reached his navgoal (START $NAV_START, ARRIVED $NAV_ARRIVED)"
     fi
 fi
 
