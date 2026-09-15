@@ -23,9 +23,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //g_itemLoad.cpp
 //reads in ext_data\items.dat to bg_itemlist[]
 
-#include "g_headers.h"
-
-#include "g_local.h"
+// ARC-03. One copy for both games. Outcast's precompiled-header include,
+// g_headers.h, is gone; Academy has no equivalent of it and nothing in this
+// file needed what it pulled in. The rest name their directory so either game's
+// build can answer them from its own include root (CI-27, CI-33).
+#include "game/g_local.h"
 #include "game/g_items.h"
 
 #define PICKUPSOUND "sound/weapons/w_pkup.wav"
@@ -156,6 +158,27 @@ static void IT_Name( const char **holdBuf ) {
 	else if ( !Q_stricmp( tokenStr, "ITM_RAPID_FIRE_CONC_PICKUP" ) ) {
 		itemNum = ITM_RAPID_FIRE_CONC_PICKUP;
 	}
+	// FIVE NAMES ACADEMY'S PARSER KNEW AND OUTCAST'S DID NOT, in Academy's own
+	// order. Every ITM_ enumerator already lives in the shared
+	// games/shared/game/g_items.h, so both compilers have always seen these
+	// names; only this parser had not. A name the running game's
+	// ext_data/items.dat never uses costs nothing - bg_itemlist is built from
+	// that file, and the assets decide what is in it.
+	else if ( !Q_stricmp( tokenStr, "ITM_JAWA_PICKUP" ) ) {
+		itemNum = ITM_JAWA_PICKUP;
+	}
+	else if ( !Q_stricmp( tokenStr, "ITM_TUSKEN_RIFLE_PICKUP" ) ) {
+		itemNum = ITM_TUSKEN_RIFLE_PICKUP;
+	}
+	else if ( !Q_stricmp( tokenStr, "ITM_TUSKEN_STAFF_PICKUP" ) ) {
+		itemNum = ITM_TUSKEN_STAFF_PICKUP;
+	}
+	else if ( !Q_stricmp( tokenStr, "ITM_SCEPTER_PICKUP" ) ) {
+		itemNum = ITM_SCEPTER_PICKUP;
+	}
+	else if ( !Q_stricmp( tokenStr, "ITM_NOGHRI_STICK_PICKUP" ) ) {
+		itemNum = ITM_NOGHRI_STICK_PICKUP;
+	}
 	else if ( !Q_stricmp( tokenStr, "ITM_AMMO_FORCE_PICKUP" ) ) {
 		itemNum = ITM_AMMO_FORCE_PICKUP;
 	}
@@ -236,6 +259,9 @@ static void IT_Name( const char **holdBuf ) {
 	}
 	else if ( !Q_stricmp( tokenStr, "ITM_BLASTER_PISTOL_PICKUP" ) ) {
 		itemNum = ITM_BLASTER_PISTOL_PICKUP;
+	}
+	else if ( !Q_stricmp( tokenStr, "ITM_CONCUSSION_RIFLE_PICKUP" ) ) {
+		itemNum = ITM_CONCUSSION_RIFLE_PICKUP;
 	}
 	else if ( !Q_stricmp( tokenStr, "ITM_MEDPAK_PICKUP" ) ) {
 		itemNum = ITM_MEDPAK_PICKUP;

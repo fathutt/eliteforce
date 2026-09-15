@@ -77,7 +77,6 @@ set(JOGameGameFiles
 	"${JODir}/game/g_combat.cpp"
 	"${JODir}/game/g_functions.cpp"
 	"${JODir}/game/g_fx.cpp"
-	"${JODir}/game/g_itemLoad.cpp"
 	"${JODir}/game/g_items.cpp"
 	"${JODir}/game/g_main.cpp"
 	"${JODir}/game/g_misc.cpp"

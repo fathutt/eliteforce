@@ -79,7 +79,6 @@ set(JAGameGameFiles
 	"${JADir}/game/g_emplaced.cpp"
 	"${JADir}/game/g_functions.cpp"
 	"${JADir}/game/g_fx.cpp"
-	"${JADir}/game/g_itemLoad.cpp"
 	"${JADir}/game/g_items.cpp"
 	"${JADir}/game/g_main.cpp"
 	"${JADir}/game/g_misc.cpp"
