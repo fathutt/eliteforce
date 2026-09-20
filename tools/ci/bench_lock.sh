@@ -45,7 +45,7 @@
 
 # Where the lock lives. Not /tmp: /tmp is the thing that gets tidied, and that
 # is not a hypothetical here - it is what cost the other project its evening.
-DF3_BENCH_LOCK="${DF3_BENCH_LOCK:-/mnt/d/df_remake/temp/bench.lock}"
+DF3_BENCH_LOCK="${DF3_BENCH_LOCK:-/mnt/f/df_remake/temp/bench.lock}"
 
 df3_bench_lock_release() {
     if [ -n "${DF3_BENCH_LOCK_HELD:-}" ]; then

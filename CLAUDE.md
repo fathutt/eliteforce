@@ -41,11 +41,11 @@ is minutes.
 **A full sweep goes on the user's machine. Always.** One command:
 
 ```
-wsl -d Ubuntu-24.04 bash /mnt/d/df_remake/temp/df3/sweep_wsl.sh
+wsl -d Ubuntu-24.04 bash /mnt/f/df_remake/temp/df3/sweep_wsl.sh
 ```
 
 It picks its own number of shards, and it writes the log back to
-`D:\df_remake\temp\df3\sweep.log`, readable from here without going into WSL.
+`F:\df_remake\temp\df3\sweep.log`, readable from here without going into WSL.
 The sandbox keeps the single lanes.
 
 ## What a session costs, and where it goes
@@ -142,7 +142,7 @@ do not stay still, so the SHAPE of the profile is wrong too, not just the total.
 Every `loadcost*.sh` and `retail*.sh` links the assets in with
 
 ```
-cp -rsf /mnt/d/df_remake/retail/ja/GameData/base/assets0/. "$RUN/base/"
+cp -rsf /mnt/f/df_remake/retail/ja/GameData/base/assets0/. "$RUN/base/"
 ```
 
 and `-s` makes SYMBOLIC links whose targets are on the Windows disk. Every open,
@@ -182,7 +182,7 @@ anywhere. So every load measurement taken until then was against a layout no
 player has, and LOAD-06's 653 ms of failed lookups looked like it might belong
 entirely to that.
 
-The assets were packed into four real `.pk3` files - `D:\df_remake\temp\df3\retailpk3`,
+The assets were packed into four real `.pk3` files - `F:\df_remake\temp\df3\retailpk3`,
 built by `makepk3.sh`, 1.2 GB, and it stays - and the run repeated. The failing
 opens turned out to be the game after all: `FS_AddGameDirectory` adds a pack
 search path BESIDE the directory rather than instead of it, so 41922 failing
@@ -246,7 +246,7 @@ large, not after.
 
 Core dumps are the biggest single source - one is the whole working set of a
 crashed process, and the retail crash hunt produces them by the handful. They
-stay off (`D:\df_remake\temp\df3\nodumps.sh`). If a stack is needed, ask for them to be
+stay off (`F:\df_remake\temp\df3\nodumps.sh`). If a stack is needed, ask for them to be
 turned on for one run and then off again.
 
 Deleting on the user's machine is not possible from here - `device_bash` has no
@@ -503,7 +503,7 @@ fails the build on one.
   change rather than on the evidence of a hundred.
 
 - **A green series goes to main in the SAME session it went green.** Not
-  "commit it" - deliver it: bundle to `D:\df_remake\temp\df3\`, apply it in his
+  "commit it" - deliver it: bundle to `F:\df_remake\temp\df3\`, apply it in his
   working tree, push. Only the SWEEP waits for him to ask, per the rule above.
 
   The old rule said only "commit each piece as soon as its lane is green", and
@@ -527,7 +527,7 @@ fails the build on one.
   - **The PUSH waits for evidence.** A commit reaches main on the strength of
     the lane that covers it. That is right and it stays.
   - **The COPY waits for nothing.** `git bundle create <base>..a1`, deliver it
-    to `D:\df_remake\temp\df3\`, done - about a minute, and it needs no gate, no
+    to `F:\df_remake\temp\df3\`, done - about a minute, and it needs no gate, no
     lane, and no opinion about whether the work is good. A bundle of commits
     that later turn out to be wrong costs nothing; a lost commit costs the
     session that made it.
@@ -651,25 +651,25 @@ fails the build on one.
 
 ## Where the code is
 
-**EVERYTHING MOVED TO `D:\df_remake` ON 13 SEPTEMBER.** Said by the owner, and
+**EVERYTHING MOVED TO `F:\df_remake` ON 13 SEPTEMBER.** Said by the owner, and
 the old names are gone rather than duplicated - `C:\Users\ofits\Downloads\jkx`
 does not exist any more.
 
 | what | where it is now | what it was |
 |---|---|---|
-| his working tree | `D:\df_remake\work\df3engine` | `C:\projects\jkx` |
-| scripts, bundles, gates, logs | `D:\df_remake\temp\df3` | `Downloads\jkx` |
-| retail of all five games | `D:\df_remake\retail\{df,ja,jk,jo,mots}` | `Downloads\jkx\retail` |
-| game assets | `D:\df_remake\work\df3engine\data` | did not exist |
+| his working tree | `F:\df_remake\work\df3engine` | `C:\projects\jkx` |
+| scripts, bundles, gates, logs | `F:\df_remake\temp\df3` | `Downloads\jkx` |
+| retail of all five games | `F:\df_remake\retail\{df,ja,jk,jo,mots}` | `Downloads\jkx\retail` |
+| game assets | `F:\df_remake\work\df3engine\data` | did not exist |
 
-From WSL these are `/mnt/d/df_remake/...`; from the bridge's own Linux they are
+From WSL these are `/mnt/f/df_remake/...`; from the bridge's own Linux they are
 under `~/mnt/df_remake/...`.
 
 **THE WORKING TREE IS NOW WHERE THE PUSH COMES FROM.** The owner's words on 13
 September: push from the working tree so that it is always current. It was a
 consumer before - reflog nothing but `reset: moving to FETCH_HEAD` - and the
 push went through a separate clone, `_push`. That clone still exists at
-`D:\df_remake\temp\df3\_push` and is now BEHIND and pointed at the repository's
+`F:\df_remake\temp\df3\_push` and is now BEHIND and pointed at the repository's
 OLD name, `fathutt/jkx`; the working tree's origin is the right one,
 `https://github.com/fathutt/df3engine.git`. Use the working tree.
 
@@ -728,9 +728,9 @@ The route that works, and it is four commands:
 ```
 # in the sandbox
 git bundle create <name>.bundle origin/main..a1
-# deliver it to D:\df_remake\temp\df3\, then on Windows:
-cd /d D:\df_remake\work\df3engine
-git fetch D:\df_remake\temp\df3\<name>.bundle a1:a1-in
+# deliver it to F:\df_remake\temp\df3\, then on Windows:
+cd /d F:\df_remake\work\df3engine
+git fetch F:\df_remake\temp\df3\<name>.bundle a1:a1-in
 git merge --ff-only a1-in
 git push origin main
 git branch -D a1-in
@@ -742,8 +742,8 @@ silently, WSL git has no credential helper at all and cannot push. Success is
 landed - `git update-ref refs/remotes/origin/main <sha>` - or the next bundle is
 built on a base that is no longer true.
 
-Then refresh `D:\df_remake\temp\df3\df3-full.bundle` with
-`git bundle create D:\df_remake\temp\df3\df3-full.bundle --all` from the working
+Then refresh `F:\df_remake\temp\df3\df3-full.bundle` with
+`git bundle create F:\df_remake\temp\df3\df3-full.bundle --all` from the working
 tree, because the sandbox is reset without warning and that bundle is how it
 comes back. 21.9 MB on 13 September.
 

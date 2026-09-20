@@ -139,7 +139,7 @@ BUILD_ROOT="${DF3_LOCAL_BUILD_ROOT:-/tmp/df3-local}"
 # correct, and what everything expects. What is added is that the one dangerous
 # combination says so: defaulting into /tmp on a machine that has the shared
 # bench directory means this is the shared machine and nobody set the variable.
-if [ -z "${DF3_LOCAL_BUILD_ROOT:-}" ] && [ -d "$( dirname "${DF3_BENCH_LOCK:-/mnt/d/df_remake/temp/bench.lock}" )" ]; then
+if [ -z "${DF3_LOCAL_BUILD_ROOT:-}" ] && [ -d "$( dirname "${DF3_BENCH_LOCK:-/mnt/f/df_remake/temp/bench.lock}" )" ]; then
     echo "WARNING: building into $BUILD_ROOT on a machine that is shared." >&2
     echo "  /tmp is cleared when the distro restarts, and it takes the" >&2
     echo "  dependency clones with it - a cold lane is 1308 s against 97." >&2
