@@ -682,6 +682,11 @@ stage_policy() {
     # unless both judges go red on it.
     python3 "$ROOT/tools/verify/check_toolchain_noise.py" --check &&
     python3 "$ROOT/tools/ci/check_ascii.py" "$ROOT" &&
+    # Line endings before content. When a Windows git rewrote the whole
+    # checkout to CRLF, check_retail went red on thirty "this file grew"
+    # lines and the repair it names - update the baseline - would have
+    # blessed the conversion. This one says what actually happened.
+    python3 "$ROOT/tools/ci/check_eol.py" &&
     python3 "$ROOT/tools/ci/check_retail.py" &&
     python3 "$ROOT/tools/ci/check_layering.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_game_shared.py" "$ROOT" &&
