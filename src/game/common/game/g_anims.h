@@ -53,7 +53,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 // BOTH NAMES ARE REQUIRED. Academy's defaults modelName to zero and Outcast's
 // has no such case; every caller this serves passes both, and inventing an
-// answer for a case nobody has is the kind of crutch CLAUDE.md names.
+// answer for a case nobody has is the kind of crutch DF3-Claude-Rules.md names.
 //
 // Returns the index of the animation set, or -1 if it could not be loaded.
 // Both games already answer -1 on that path - Outcast writes it into its

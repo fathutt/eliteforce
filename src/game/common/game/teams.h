@@ -63,7 +63,7 @@ extern stringID_table_t TeamTable[];
 // what it buys is that CLASS_STORMTROOPER means the same number in both games.
 //
 // Renumbering is allowed because we promise no compatibility with saves made by
-// the retail executables - see CLAUDE.md. gclient_t goes into a save whole, so
+// the retail executables - see DF3-Claude-Rules.md. gclient_t goes into a save whole, so
 // NPC_class sits in one as a number, and without that rule this list could only
 // have grown at the end.
 typedef enum

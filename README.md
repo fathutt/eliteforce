@@ -126,8 +126,11 @@ comments are Latin-only, and Cyrillic belongs in documentation. The reasoning is
 | [`third_party/README.md`](third_party/README.md) | Every vendored dependency, its version, and what was changed |
 
 The working documents - the roadmaps, the phase reports, the coding standards,
-the upstream survey and the measurements - are in `docs/DF3/`, and most of them
-are in Russian. They were out of the tree for a while, on the argument that a
+the upstream survey and the measurements - were in `docs/DF3/` until
+21 September 2026, and most of them are in Russian. Since then they live
+outside the tree, next to the other two projects' documents, and so do the
+session rules that were `CLAUDE.md`; the commit that removed them is the last
+record here of what they said. They were out of the tree for a while, on the argument that a
 copy of a document is a second source of truth that drifts silently, and the
 committed backlog did end up forty kilobytes behind the live one. What settled
 it the other way is that a document outside version control has no history at

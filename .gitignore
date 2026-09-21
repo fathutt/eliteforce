@@ -38,7 +38,7 @@ __pycache__/
 # games are made of, whoever authored it and whenever. The line this project
 # draws is not between "ours" and "retail", which is an abstraction it does not
 # need; it is between ENGINE DATA, which the engine needs to run and which is
-# committed, and GAME ASSETS, which are not. See CLAUDE.md.
+# committed, and GAME ASSETS, which are not. See DF3-Claude-Rules.md (outside the tree).
 #
 # The directory sits inside the checkout rather than beside it so that a path
 # in a script, a bench lane or a CMake rule is written once and means the same

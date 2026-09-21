@@ -36,7 +36,7 @@ AND IT REFUSES TO REPORT SUCCESS ON AN EMPTY MEASUREMENT. "No bad loop found"
 is also what this check would say if bg_itemlist were renamed, or if it were
 pointed at the wrong tree. So it additionally requires that the array is still
 declared, and that at least one real scan bounded by bg_numItems is in front of
-it. Both were red in the mutation run; see CLAUDE.md on checks that pass
+it. Both were red in the mutation run; see DF3-Claude-Rules.md on checks that pass
 because they measured nothing.
 
 The for header is read with balanced parentheses rather than by line, because

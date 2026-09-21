@@ -54,7 +54,7 @@ HERE="${DF3_SMOKE_HERE:-$(cd "$(dirname "$0")" && pwd)}"
 # broken four times.
 #
 # "While a run is going, no file that run executes is touched" is the oldest
-# rule in CLAUDE.md and the most expensive one to break, because bash reads a
+# rule in DF3-Claude-Rules.md and the most expensive one to break, because bash reads a
 # script as it goes: a run that starts against one version and finishes against
 # another executes a file that never existed. It does not fail cleanly - it
 # fails as a syntax error a thousand lines from anything, or worse, as half the
@@ -1774,7 +1774,7 @@ fi
 # This was two lists in two places and they were free to disagree: one here,
 # deciding how coarsely the floor check buckets colours, and one four hundred
 # lines below deciding which lanes get a pool built into their fixture at all.
-# Two copies of one fact is the shape of defect CLAUDE.md names three times, and
+# Two copies of one fact is the shape of defect DF3-Claude-Rules.md names three times, and
 # it went off the way that shape always does - a neighbouring session gave the
 # scene lane a coarse bucket, the two lists disagreed about what that meant, and
 # every water lane went red for a reason none of them mentioned.

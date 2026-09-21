@@ -100,7 +100,7 @@ ROOT="${DF3_LOCAL_ROOT:-$(cd "$(dirname "$0")/../.." && pwd)}"
 # tools/verify/smoke_headless.sh does and with more at stake.
 #
 # "While a run is going, no file that run executes is touched" is the oldest
-# rule in CLAUDE.md, and bash reads a script as it goes - so a run that starts
+# rule in DF3-Claude-Rules.md, and bash reads a script as it goes - so a run that starts
 # against one version and finishes against another executes a file that never
 # existed. This one is the worst case of that: a sweep lives for the better part
 # of an hour and dispatches every lane, so an edit landing in the middle of one
@@ -131,7 +131,7 @@ BUILD_ROOT="${DF3_LOCAL_BUILD_ROOT:-/tmp/df3-local}"
 # tree there survives - convention, not construction. One script written without
 # it puts the whole tree, and the shared dependency clones with it, in a
 # directory whose whole purpose is being cleared. The other project on this
-# machine lost an evening to exactly that on 13 September, and CLAUDE.md has
+# machine lost an evening to exactly that on 13 September, and DF3-Claude-Rules.md has
 # carried the measurement since 3 September: a cold release lane is 1308 s and
 # can fail on the network, against 97 s with a build root that persists.
 #
