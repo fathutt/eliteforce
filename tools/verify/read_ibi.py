@@ -20,7 +20,7 @@ about DATA, and answering it means reading JK2's scripts.
 
 THIS MIRRORS CIcarus::Precache AND NOTHING ELSE. The four cases it looks for
 are the four that call back into the game, taken from
-games/ja/icarus/IcarusImplementation.cpp:
+src/game/ja/icarus/IcarusImplementation.cpp:
 
     ID_CAMERA with TYPE_PATH   -> a ROFF, member 1
     ID_PLAY with "PLAY_ROFF"   -> a ROFF, member 1

@@ -27,7 +27,7 @@ Foundation.
 //
 // No renderer, no window, no model files. A table and two integers.
 
-#include "../code/rd-vulkan/tr_ghoul2_bonemap.h"
+#include "../src/render/vulkan/tr_ghoul2_bonemap.h"
 
 #include <cstdio>
 

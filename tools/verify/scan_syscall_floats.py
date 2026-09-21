@@ -58,7 +58,7 @@ def split_args(rest):
     return [a.strip() for a in out]
 
 
-def engine_kinds(path='code/client/cl_cgame.cpp'):
+def engine_kinds(path='src/client/cl_cgame.cpp'):
     """case CG_X: -> {position: 'F' float bits | 'A' pointer | 'i' plain int}
 
     TWO THINGS THIS HAS TO GET RIGHT, both of which the first version did not,

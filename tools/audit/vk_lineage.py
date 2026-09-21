@@ -44,7 +44,7 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 Q3E = os.environ.get("DF3_QUAKE3E", "/home/claude/quake3e")
 EJK = os.environ.get("DF3_EJK", "/home/claude/eternaljk")
 
-OURS_DIR = os.path.join(ROOT, "code/rd-vulkan")
+OURS_DIR = os.path.join(ROOT, "src/render/vulkan")
 EJK_DIR = os.path.join(EJK, "codemp/rd-vulkan")
 Q3E_DIR = os.path.join(Q3E, "code/renderervk")
 

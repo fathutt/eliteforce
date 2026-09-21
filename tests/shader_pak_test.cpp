@@ -20,7 +20,7 @@ Foundation.
 // Optionally point it at a real pak:
 //     shader_pak_test [path/to/shaders.pak]
 
-#include "../code/rd-vulkan/vk_shader_pak.h"
+#include "../src/render/vulkan/vk_shader_pak.h"
 
 #include <algorithm>
 #include <cstdint>

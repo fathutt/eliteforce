@@ -78,15 +78,15 @@ whatever the tree happens to say today.
 ALGORITHM: WHY THE DIGEST IS OVER A SET AND NOT OVER PATHS. Until 14 September
 the digest was a hash of "path hash" lines, one per file. That made a file that
 MOVED look exactly like a file whose format had changed, and ARC-03 moves files
-for a living: games/shared exists so that two byte-identical copies become one.
+for a living: src/game/common exists so that two byte-identical copies become one.
 The first move of a file this check watches - games/{ja,jo}/game/ai.h into
-games/shared/game - demanded a bump of DF3_SAVE_FORMAT_VERSION for a rename,
+src/game/common/game - demanded a bump of DF3_SAVE_FORMAT_VERSION for a rename,
 which would have told every player their saves were stale over nothing.
 
 So the digest is now over the sorted UNIQUE SET of the per-file hashes. What a
 save contains is decided by bytes, not by which directory they sit in:
 
-  - a file moving from games/ja to games/shared: the same hash, a set of the
+  - a file moving from src/game/ja to src/game/common: the same hash, a set of the
     same size. The digest does not move, and it should not.
   - two byte-identical copies merged into one: both were the same hash, and a
     set already held it once. The digest does not move, and it should not.
@@ -101,7 +101,7 @@ They are diagnostics; the digest is the judgement.
 
 AND WHY THAT SET IS NOW PER GAME - "per-game-v3", 15 September. A set over the
 WHOLE tree has a hole, and ARC-60 walked into it: Outcast's effect scheduler
-gained Academy's looped effects, so games/jo/cgame/FxScheduler.h and .cpp now
+gained Academy's looped effects, so src/game/jo/cgame/FxScheduler.h and .cpp now
 carry sg_export, sg_import and chunk lines that are IDENTICAL, character for
 character, to Academy's - which is the point of merging them. Outcast's save
 format really did change: it writes two chunk kinds it never wrote before. But
@@ -109,14 +109,14 @@ the set already held those hashes, put there by Academy, so the set did not
 move and the check reported that nothing about the format had changed.
 
 The blind spot is exactly the property the set was chosen for. A duplicate
-across PATHS is nothing - that is games/shared doing its job. A duplicate
+across PATHS is nothing - that is src/game/common doing its job. A duplicate
 across GAMES is not nothing, because the two games write two different files.
 
 So the digest is over a set per game: each game's effective file list is its
-own directory plus games/shared plus the engine, hashed as a sorted unique set
+own directory plus src/game/common plus the engine, hashed as a sorted unique set
 the way the whole tree used to be, and the digest is over those per-game
 digests. Every case the whole-tree set got right, this gets right for the same
-reason - a file moving from games/ja to games/shared is in Academy's effective
+reason - a file moving from src/game/ja to src/game/common is in Academy's effective
 list either way - and the case it got wrong now moves the digest.
 
 WHAT IT DOES NOT COVER, said here rather than assumed: the CONTENT of a chunk
@@ -184,7 +184,7 @@ ARCHIVED_ENUMS = (
 # which is ARC-19, the C++20 pass - and on the day that lands, this list can be
 # computed from archived_fields_in() instead of remembered.
 
-VERSION_FILE = os.path.join("code", "server", "sv_savegame.cpp")
+VERSION_FILE = os.path.join("src", "server", "sv_savegame.cpp")
 VERSION_RE = re.compile(
     r"DF3_SAVE_FORMAT_VERSION\s*=\s*(\d+)\s*;")
 
@@ -192,12 +192,12 @@ VERSION_RE = re.compile(
 # tree which somehow has none of them still fails loudly rather than passing on
 # an empty set; the drivers actually hashed are DISCOVERED - see drivers_in().
 DRIVERS_EXPECTED = [
-    os.path.join("code", "server", "sv_savegame.cpp"),
-    os.path.join("games", "ja", "game", "g_savegame.cpp"),
-    os.path.join("games", "jo", "game", "g_savegame.cpp"),
+    os.path.join("src", "server", "sv_savegame.cpp"),
+    os.path.join("src", "game", "ja", "game", "g_savegame.cpp"),
+    os.path.join("src", "game", "jo", "game", "g_savegame.cpp"),
 ]
 
-SEARCH_DIRS = ["code", "games", "shared"]
+SEARCH_DIRS = ["src"]   # REPO-01: was code, games, shared
 SUFFIXES = (".h", ".cpp", ".hpp", ".c")
 
 BODY_RE = re.compile(r"\bsg_(?:export|import)\s*\(")
@@ -413,7 +413,7 @@ def archived_fields_in(text):
     archives itself declares its fields beside the archiver - measured, all
     twenty-one files that hold an sg_export do. Four names remain uncovered
     tree-wide and are named here rather than assumed away: bolt_count,
-    bone_count, model_count and surface_count in code/rd-vulkan/G2_misc.cpp are
+    bone_count, model_count and surface_count in src/render/vulkan/G2_misc.cpp are
     local counters inside a function, not fields, and have no declaration to
     hash.
 
@@ -533,7 +533,7 @@ def collect():
 
 
 # A game's effective file list: its own directory, plus everything both games
-# compile, plus the engine. A file under games/shared counts into BOTH, which
+# compile, plus the engine. A file under src/game/common counts into BOTH, which
 # is why moving one there does not move the digest.
 GAMES = ("jo", "ja")
 
@@ -543,15 +543,15 @@ def per_game_digests(per_file):
     out = []
 
     for game in GAMES:
-        mine = "games/%s/" % game
-        theirs = tuple("games/%s/" % other for other in GAMES if other != game)
+        mine = "src/game/%s/" % game
+        theirs = tuple("src/game/%s/" % other for other in GAMES if other != game)
         hashes = set()
 
         for path, digest in per_file.items():
             if path.startswith(theirs):
                 continue
-            if path.startswith("games/") and not (
-                    path.startswith(mine) or path.startswith("games/shared/")):
+            if path.startswith("src/game/") and not (
+                    path.startswith(mine) or path.startswith("src/game/common/")):
                 continue
             hashes.add(digest)
 

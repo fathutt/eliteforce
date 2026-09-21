@@ -14,12 +14,12 @@ still have in common it counts, of the lines that actually disagree, how many
 match each lock's names - and how many match none of them, which is the number
 that says how much of ARC-03 the locks do not explain.
 
-IT ALSO SEPARATES THE PAIRS THAT ARE THE MECHANISM. games/shared works by
+IT ALSO SEPARATES THE PAIRS THAT ARE THE MECHANISM. src/game/common works by
 spelling an include "game/x.h" and letting each game's own directory answer it.
 Those per-game headers are pairs by any file-name ruler and must never be
 merged: merging them is breaking the method. A pair is counted as mechanism when
-something under games/shared includes it as game/... or cgame/... and there is
-no copy in games/shared. Fifteen of them on the day this was written, carrying
+something under src/game/common includes it as game/... or cgame/... and there is
+no copy in src/game/common. Fifteen of them on the day this was written, carrying
 2436 disagreeing lines that are not work.
 
 WHAT IT DOES NOT ANSWER, said plainly because the ruler above was trusted too
@@ -53,11 +53,11 @@ LOCKS = (
 
 
 def mechanism_pairs():
-    """Per-game headers that games/shared reaches through the include path."""
+    """Per-game headers that src/game/common reaches through the include path."""
     inc = re.compile(r'#include\s+"(game|cgame)/([^"]+)"')
     wanted = set()
 
-    shared = os.path.join(ROOT, "games", "shared")
+    shared = os.path.join(ROOT, "src", "game", "common")
     for dirpath, _dirs, names in os.walk(shared):
         for name in names:
             if not name.endswith((".cpp", ".h", ".c", ".hpp")):
@@ -71,7 +71,7 @@ def mechanism_pairs():
     for sub, name in wanted:
         if os.path.exists(os.path.join(shared, sub, name)):
             continue  # there IS a shared copy; the per-game ones are leftovers
-        if all(os.path.exists(os.path.join(ROOT, "games", g, sub, name))
+        if all(os.path.exists(os.path.join(ROOT, "src", "game", g, sub, name))
                for g in ("jo", "ja")):
             out.add("%s/%s" % (sub, name))
     return out
@@ -89,12 +89,12 @@ def main(argv):
 
     rows = []
     for sub in ("game", "cgame"):
-        jo_dir = os.path.join(ROOT, "games", "jo", sub)
+        jo_dir = os.path.join(ROOT, "src", "game", "jo", sub)
         if not os.path.isdir(jo_dir):
             continue
         for name in sorted(os.listdir(jo_dir)):
             a = os.path.join(jo_dir, name)
-            b = os.path.join(ROOT, "games", "ja", sub, name)
+            b = os.path.join(ROOT, "src", "game", "ja", sub, name)
             if not (os.path.isfile(a) and os.path.isfile(b)):
                 continue
             lines = changed_lines(a, b)

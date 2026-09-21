@@ -32,7 +32,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../code/qcommon/df3_amb_parse.h"
+#include "../src/core/df3_amb_parse.h"
 
 static int checks = 0;
 static int failures = 0;

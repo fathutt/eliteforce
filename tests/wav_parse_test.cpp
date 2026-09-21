@@ -37,7 +37,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string.h>
 #include <vector>
 
-#include "../code/qcommon/df3_wav_parse.h"
+#include "../src/core/df3_wav_parse.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -55,7 +55,7 @@ static int failures = 0;
 
 /*
 ============================================================================
-THE OLD READER, verbatim from code/client/snd_mem.cpp as it shipped, with
+THE OLD READER, verbatim from src/audio/snd_mem.cpp as it shipped, with
 Com_Printf turned into nothing and Com_Error turned into a flag. It is run ONLY
 on files this test knows are well formed - it walks off the end of anything else
 and that is the point of replacing it.

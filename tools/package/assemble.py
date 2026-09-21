@@ -112,7 +112,7 @@ def wanted_at_root(path, name):
 
 
 # The game modules and the renderer do not live at the build root. They are
-# built under the directory their source is in - games/ja/game, code/rd-vulkan -
+# built under the directory their source is in - src/game/ja/game, src/render/vulkan -
 # and the engine looks for them BESIDE ITSELF, so they have to be flattened into
 # the root here. The bench does the same thing with a cp, which is where the
 # list came from: whatever smoke_headless.sh puts beside the engine is what an
@@ -121,12 +121,12 @@ def wanted_at_root(path, name):
 # The renderer is a file here only in a non-monolith build; in a monolith one it
 # is inside the engine and there is nothing to copy. Both are fine.
 # Walked rather than listed, because where inside them the file lands is the
-# generator's business: Ninja puts it in games/ja/game and Visual Studio puts it
-# in games/ja/game/Release, and a path written out here is a path that is right
+# generator's business: Ninja puts it in src/game/ja/game and Visual Studio puts it
+# in src/game/ja/game/Release, and a path written out here is a path that is right
 # on one of the two.
 MODULE_DIRS = (
-    "games",
-    "code/rd-vulkan",
+    "src/game",   # REPO-01: the build tree mirrors the source tree
+    "src/render/vulkan",
 )
 
 MODULE_SUFFIXES = (".so", ".dll", ".dylib", ".pdb")
@@ -222,13 +222,13 @@ def selftest():
         build = os.path.join(tmp, "build")
         out = os.path.join(tmp, "out")
 
-        os.makedirs(os.path.join(build, "code", "rd-vulkan"))
+        os.makedirs(os.path.join(build, "src", "render", "vulkan"))
         os.makedirs(out)
 
         for path in ( os.path.join(build, "df3.exe"),
                       os.path.join(build, "df3.pdb"),
                       os.path.join(build, "SDL3.dll"),
-                      os.path.join(build, "code", "rd-vulkan", "vc143.pdb") ):
+                      os.path.join(build, "src", "render", "vulkan", "vc143.pdb") ):
             open(path, "wb").write(b"x")
 
         copied = [ "df3.exe", "SDL3.dll" ]
@@ -254,9 +254,9 @@ def selftest():
 
         # And beside it, not merely somewhere. A game module goes under base/
         # and dbghelp will not look at the root for it.
-        os.makedirs(os.path.join(build, "games", "ja", "game"))
-        open(os.path.join(build, "games", "ja", "game", "jagamex86.dll"), "wb").write(b"x")
-        open(os.path.join(build, "games", "ja", "game", "jagamex86.pdb"), "wb").write(b"x")
+        os.makedirs(os.path.join(build, "src", "game", "ja", "game"))
+        open(os.path.join(build, "src", "game", "ja", "game", "jagamex86.dll"), "wb").write(b"x")
+        open(os.path.join(build, "src", "game", "ja", "game", "jagamex86.pdb"), "wb").write(b"x")
         open(os.path.join(out, "jagamex86.pdb"), "wb").write(b"x")
 
         missing, made = missing_symbols(build, out, copied + [ "base/jagamex86.dll" ])

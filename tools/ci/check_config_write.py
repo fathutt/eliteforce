@@ -46,11 +46,11 @@ import re
 import sys
 from pathlib import Path
 
-TARGET = "code/qcommon/common.cpp"
+TARGET = "src/core/common.cpp"
 FUNC = "Com_WriteConfigToFile"
 
 # And the other half of the same guarantee, on the platform where it was broken.
-RENAME_TARGET = "code/qcommon/files.cpp"
+RENAME_TARGET = "src/core/files.cpp"
 RENAME_FUNC = "FS_Rename"
 
 # The parameter whose value must NOT be handed straight to the open.

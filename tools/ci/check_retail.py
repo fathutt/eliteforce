@@ -79,7 +79,7 @@ SOURCE_SUFFIXES = {
 
 # Names with no extension that are source anyway.
 SOURCE_NAMES = {
-    "CMakeLists.txt", "LICENSE.txt", "README.md", "CLAUDE.md", ".gitignore",
+    "CMakeLists.txt", "LICENSE", "LICENSE.txt", "README.md", "CLAUDE.md", ".gitignore",
     ".gitattributes",
 }
 

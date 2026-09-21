@@ -1,4 +1,4 @@
-#include "qcommon/safe/limited_vector.h"
+#include "core/safe/limited_vector.h"
 
 #include <memory>
 #include <string>

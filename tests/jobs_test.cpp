@@ -28,7 +28,7 @@ pool that only works when it has threads is a pool that cannot be switched off.
 #include <thread>
 #include <vector>
 
-#include "../code/qcommon/df3_jobs.h"
+#include "../src/core/df3_jobs.h"
 
 static int checks = 0;
 static int failures = 0;

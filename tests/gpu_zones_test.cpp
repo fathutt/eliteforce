@@ -32,7 +32,7 @@ looks reasonable.
    values here rather than dragging df3_profile.h and the engine behind it. */
 enum { JP_GPU_SHADOW, JP_GPU_MAIN, JP_GPU_AO, JP_GPU_BLOOM, JP_GPU_POST };
 
-#include "../code/rd-vulkan/vk_gpu_zones.h"
+#include "../src/render/vulkan/vk_gpu_zones.h"
 
 static int checks = 0;
 static int failures = 0;

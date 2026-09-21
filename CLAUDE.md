@@ -318,7 +318,7 @@ not exist, which is worse than no report.
   namespace and that namespace is being renamed by its own sessions - the link
   dangled once already and would have dangled again:
 
-  `LICENSE.txt` at the root of this tree is GNU GPL version 2, and our own files
+  `LICENSE` at the root of this tree is GNU GPL version 2, and our own files
   carry "version 2 as published by the Free Software Foundation" with no "or
   later"; DF2's decision C settled on exactly that wording, checked against the
   tree on 22 August. Inherited id code (`tr_shadows.cpp` and anything else under

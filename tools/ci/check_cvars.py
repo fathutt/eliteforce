@@ -136,7 +136,7 @@ def sources(root: Path):
 def main() -> int:
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
 
-    if not (root / "code" / "qcommon" / "q_shared.h").is_file():
+    if not (root / "src" / "core" / "q_shared.h").is_file():
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
@@ -156,9 +156,9 @@ def main() -> int:
             continue
 
         game = None
-        if rel.startswith("games/ja"):
+        if rel.startswith("src/game/ja"):
             game = "ja"
-        elif rel.startswith("games/jo"):
+        elif rel.startswith("src/game/jo"):
             game = "jo"
 
         found = list(REGISTER.finditer(text)) + list(REGISTER_TABLE.finditer(text))

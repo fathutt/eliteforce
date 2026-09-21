@@ -34,7 +34,7 @@ from pathlib import Path
 # Lower this when it drops. See the note above before touching it.
 #
 # It has been raised once, from 933 to 983, and the fifty lines are
-# code/api/anim_names.h. The engine's menu code resolves animation names out of
+# src/engine/api/anim_names.h. The engine's menu code resolves animation names out of
 # .menu files and out of animation.cfg, with no game module loaded, so the table
 # of names is a contract between the assets and everyone rather than a detail of
 # a game. The alternative measured at the time was to move the whole vocabulary
@@ -50,7 +50,7 @@ from pathlib import Path
 # The interface got SMALLER by having one shape instead of two, which is the
 # argument for the whole single-binary exercise in miniature.
 #
-# Up to 1115, and the 135 lines are code/api/datapad.h. This is the second raise
+# Up to 1115, and the 135 lines are src/engine/api/datapad.h. This is the second raise
 # and it is the kind the ceiling is for: a contract added on purpose, in the
 # place contracts go, in exchange for something bigger leaving.
 #
@@ -67,7 +67,7 @@ from pathlib import Path
 # the game's to find out what an objective is - would have cost thousands of
 # lines rather than a hundred and thirty-five.
 #
-# Up to 1178, and the 63 lines are code/api/loadout.h. Third raise, same kind,
+# Up to 1178, and the 63 lines are src/engine/api/loadout.h. Third raise, same kind,
 # same test passed: a struct, no functions, nothing reachable through it.
 #
 # What it buys is bigger than the datapad's. Two screens in the old interface -
@@ -90,20 +90,21 @@ from pathlib import Path
 # not a ratchet.
 CEILING = 1020
 
-ENGINE = ("code/qcommon", "code/server", "code/client", "shared")
-# code/api is counted on the game side on purpose. It is the contract - the
+# REPO-01: "shared" became src/core (q_math & co.) and src/platform.
+ENGINE = ("src/core", "src/server", "src/client", "src/audio", "src/ui", "src/platform")
+# src/engine/api is counted on the game side on purpose. It is the contract - the
 # three headers both sides include - and moving it out of the gamecode is what
 # let the layering gate stop calling those three includes violations. If it were
 # also dropped from this count the number would fall to zero and the gate would
 # be measuring nothing, which is bookkeeping rather than progress. The question
 # here has not changed: how much of the game side can the engine see.
-GAME = ("code/api", "games/ja", "games/jo")
+GAME = ("src/engine/api", "src/game/ja", "src/game/jo")
 
-# shared/qcommon/safe/files.cpp includes game/g_shared.h under DF3_GAME_MODULE - that
+# src/core/safe/files.cpp includes game/g_shared.h under DF3_GAME_MODULE - that
 # is, when it is compiled into the game library rather than into the engine. It is
 # one file built twice, not the engine reaching upwards, and counting it would
 # put the whole gamecode in the total and hide every real change underneath it.
-EXEMPT = ("shared/qcommon/safe/files.cpp",)
+EXEMPT = ("src/core/safe/files.cpp",)
 
 INCLUDE = re.compile(r'^\s*#\s*include\s+"([^"]+)"', re.M)
 SOURCE_SUFFIXES = {".cpp", ".c", ".h"}
@@ -111,8 +112,8 @@ SOURCE_SUFFIXES = {".cpp", ".c", ".h"}
 
 def resolve(root: Path, include: str, origin: Path) -> Path | None:
     """Where an #include lands, by the include paths the build actually sets."""
-    for base in (origin.parent, root, root / "code", root / "shared",
-                 root / "games/ja", root / "games/jo"):
+    for base in (origin.parent, root, root / "src",
+                 root / "src/game/ja", root / "src/game/jo"):
         candidate = (base / include)
         if candidate.is_file():
             return candidate.resolve().relative_to(root.resolve())
@@ -128,7 +129,7 @@ def main() -> int:
     show = "--list" in sys.argv
     root = Path(args[0] if args else ".")
 
-    if not (root / "code" / "qcommon" / "q_shared.h").is_file():
+    if not (root / "src" / "core" / "q_shared.h").is_file():
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 

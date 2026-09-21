@@ -51,7 +51,7 @@ jobs:
       - name: Layer dependencies (ratchet, may shrink but never grow)
         run: python3 tools/ci/check_layering.py .
 
-      - name: games/shared is compiled by both games and names neither
+      - name: src/game/common is compiled by both games and names neither
         run: python3 tools/ci/check_game_shared.py .
 
       - name: The weapon tables are in weapon_t order, and both games have one weapon_t
@@ -410,7 +410,7 @@ jobs:
       - name: shader pak reader
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined \
-              -o pak_test tests/shader_pak_test.cpp code/rd-vulkan/vk_shader_pak.cpp
+              -o pak_test tests/shader_pak_test.cpp src/render/vulkan/vk_shader_pak.cpp
           ./pak_test
       # Q_strncpyz copying a buffer onto itself. ADDRESS SANITIZER IS THE
       # CHECK: strncpy is restrict on both pointers, so taking the dest == src
@@ -421,14 +421,14 @@ jobs:
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -DARCH_STRING='"x86_64"' \
               -fsanitize=address,undefined -fno-sanitize-recover=all \
-              -o qstring_test tests/qstring_test.cpp shared/qcommon/q_string.cpp
+              -o qstring_test tests/qstring_test.cpp src/core/q_string.cpp
           ./qstring_test
 
       - name: sound codec
         run: |
           c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \
-              -I code -I code/client -I shared -I third_party \
-              -o snd_codec_test tests/snd_codec_test.cpp code/client/snd_codec.cpp \
+              -I code -I src/client -I shared -I third_party \
+              -o snd_codec_test tests/snd_codec_test.cpp src/audio/snd_codec.cpp \
                  third_party/stb/stb_vorbis.c
           ./snd_codec_test tools/verify/fixtures
 
@@ -436,11 +436,11 @@ jobs:
         run: |
           c++ -O1 -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
               -o install_find_test tests/install_find_test.cpp \
-                 code/launcher/df3_install_find.cpp
+                 src/app/df3_install_find.cpp
           ./install_find_test
           c++ -O1 -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
               -o install_scan_test tests/install_scan_test.cpp \
-                 code/launcher/df3_install_scan.cpp
+                 src/app/df3_install_scan.cpp
           ./install_scan_test
 
       # The sun's shadow volume. Under the sanitizers because it is float
@@ -561,7 +561,7 @@ jobs:
       - name: render graph core
         run: |
           g++ -std=c++20 -Wall -Wextra -fsanitize=address,undefined -I third_party/volk \
-              -o rg_test tests/render_graph_test.cpp code/rd-vulkan/rg_graph.cpp
+              -o rg_test tests/render_graph_test.cpp src/render/vulkan/rg_graph.cpp
           ./rg_test
       # Where the player is in the campaign, decided from two strings. Every
       # wrong answer here looks like a working tier hub.
@@ -569,7 +569,7 @@ jobs:
         run: |
           g++ -std=c++17 -Wall -Wextra -Werror -fsanitize=address,undefined \
               -fno-sanitize-recover=all \
-              -o campaign_test tests/campaign_test.cpp code/qcommon/df3_campaign.cpp
+              -o campaign_test tests/campaign_test.cpp src/core/df3_campaign.cpp
           ./campaign_test
       # The verification tool cannot be tested end to end without a GPU and the
       # retail game, but its Steam detection and console parsing can, and both
@@ -622,13 +622,13 @@ jobs:
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
             -fsanitize=address,undefined -fno-sanitize-recover=all \
             -o launcher_args_test tests/launcher_args_test.cpp \
-            code/launcher/df3_launcher_args.cpp
+            src/app/df3_launcher_args.cpp
           ./launcher_args_test
       - name: model normal welding
         run: |
           c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
             -fsanitize=address,undefined -fno-sanitize-recover=all \
-            -o mdx_weld_test tests/mdx_weld_test.cpp code/rd-common/mdx_weld.cpp
+            -o mdx_weld_test tests/mdx_weld_test.cpp src/render/common/mdx_weld.cpp
           ./mdx_weld_test
       # The font atlas is generated, not authored, and its failure modes are
       # pictures - a flat sheet, a shape half a pixel off - that no build log
@@ -922,7 +922,7 @@ jobs:
         run: bash tools/verify/smoke_headless.sh build
 
       # The other game: the same binary with com_game set, against
-      # games/jo/game. Half the project had nothing looking at it until this
+      # src/game/jo/game. Half the project had nothing looking at it until this
       # step existed, and the first run of it found a new[] paired with delete
       # that corrupted the heap on every JK2 shutdown.
       - name: The same frames, as Jedi Outcast

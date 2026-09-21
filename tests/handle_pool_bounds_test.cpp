@@ -29,10 +29,10 @@ static void Q_strncpyz( char *d, const char *s, int n )
 	d[n - 1] = '\0';
 }
 
-#include "../code/ratl/handle_pool_vs.h"
+#include "../src/core/ratl/handle_pool_vs.h"
 
 // HandleSaltValue is declared extern in ratl_common.h and defined in
-// code/ratl/ratl.cpp, which drags in the whole engine. The test supplies its
+// src/core/ratl/ratl.cpp, which drags in the whole engine. The test supplies its
 // own, the same way it supplies the two string functions above, and starts it
 // where ratl.cpp does.
 namespace ratl { int HandleSaltValue = 1027; }

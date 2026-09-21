@@ -16,7 +16,7 @@ CHOSEN way, and that cannot be done by poking bytes: each chunk carries a
 Com_BlockChecksum over its payload, so a poke reddens the checksum instead and
 the fixture would prove the wrong thing.
 
-MIRRORS code/qcommon/df3_rle.cpp EXACTLY, including the parts that look like
+MIRRORS src/core/df3_rle.cpp EXACTLY, including the parts that look like
 mistakes and are not:
 
   - a run is at most 127, because the count is a signed byte

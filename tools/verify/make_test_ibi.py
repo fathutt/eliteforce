@@ -53,7 +53,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
-HEADER = os.path.join(ROOT, "games", "ja", "icarus", "IcarusImplementation.h")
+HEADER = os.path.join(ROOT, "src", "game", "ja", "icarus", "IcarusImplementation.h")
 
 IBI_VERSION = 1.57
 

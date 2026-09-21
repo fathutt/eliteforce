@@ -30,7 +30,7 @@ from pathlib import Path
 
 # Our code. third_party/ is vendored and is not ours to lint - it is
 # built by MSVC in CI already and neither is where our mistakes land.
-ROOTS = ["code", "games", "shared", "tests"]
+ROOTS = ["src", "tests"]   # REPO-01: was code, games, shared, tests
 SKIP_DIRS = {"third_party", "spirv"}
 
 SUFFIXES = {".c", ".cpp", ".h", ".hpp", ".inl"}
@@ -64,7 +64,7 @@ def main() -> int:
     if len(sys.argv) > 1:
         os.chdir(sys.argv[1])
 
-    if not Path("code").is_dir():
+    if not Path("src").is_dir():
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
@@ -102,6 +102,12 @@ def main() -> int:
         print("cross-build all accept the trailing form.")
         return 1
 
+    if seen == 0:
+        # The comment at ANY_NORETURN promised this and the code never did
+        # it: on the moved tree (REPO-01) this reported "checked 0" and passed.
+        print("check_msvc: not one NORETURN in the tree, so the search found "
+              "nothing rather than nothing being there", file=sys.stderr)
+        return 2
     print(f"checked {seen} NORETURN declaration(s)")
     print("OK: no MSVC-only declaration shapes")
     return 0

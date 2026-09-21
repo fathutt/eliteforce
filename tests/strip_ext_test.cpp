@@ -33,7 +33,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string.h>
 #include <string>
 
-#include "../code/qcommon/df3_strip_ext.h"
+#include "../src/core/df3_strip_ext.h"
 
 #define MAX_QPATH 64
 

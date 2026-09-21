@@ -2,16 +2,16 @@
 # A count may fall and may not rise.
 # Regenerate with: tools/ci/check_strings.py --update
 
-   2 code/client/snd_mem.cpp
-   1 code/qcommon/common.cpp
-  10 code/qcommon/files.cpp
-   2 code/qcommon/stringed_ingame.cpp
-   2 code/qcommon/stringed_interface.cpp
-   1 games/ja/cgame/cg_players.cpp
-   1 games/ja/game/NPC_stats.cpp
-   1 games/jo/cgame/cg_players.cpp
-   3 games/shared/cgame/cg_text.cpp
-   1 shared/sdl/sdl_window.cpp
-   1 shared/sys/con_tty.cpp
-   3 shared/sys/sys_win32.cpp
+   2 src/audio/snd_mem.cpp
+   1 src/core/common.cpp
+  10 src/core/files.cpp
+   2 src/core/stringed_ingame.cpp
+   2 src/core/stringed_interface.cpp
+   1 src/game/ja/cgame/cg_players.cpp
+   1 src/game/ja/game/NPC_stats.cpp
+   1 src/game/jo/cgame/cg_players.cpp
+   3 src/game/common/cgame/cg_text.cpp
+   1 src/platform/sdl/sdl_window.cpp
+   1 src/platform/sys/con_tty.cpp
+   3 src/platform/sys/sys_win32.cpp
    1 tests/strip_ext_test.cpp

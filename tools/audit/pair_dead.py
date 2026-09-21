@@ -8,7 +8,7 @@ Academy has and Outcast does not: can that block run in Outcast at all?
 
 That question was answered BY HAND for the three weapons of ARC-83. Academy's
 additions named CLASS_VEHICLE and CLASS_BOBAFETT, and the token FP_SEE; none of
-the three appears anywhere in games/jo, so the additions were dead there and
+the three appears anywhere in src/game/jo, so the additions were dead there and
 could be taken without asking the owner. This does the same reading for a whole
 pair at once.
 
@@ -42,7 +42,7 @@ against an answer somebody already knows. --selfcheck does that: it runs the
 ARC-83 pair out of git history and requires the three names that decided it.
 
 USAGE
-  tools/audit/pair_dead.py games/jo/game/x.cpp games/ja/game/x.cpp
+  tools/audit/pair_dead.py src/game/jo/game/x.cpp src/game/ja/game/x.cpp
   tools/audit/pair_dead.py --selfcheck
 """
 
@@ -60,24 +60,30 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # OUTCAST'S OWN CODE, AND NOTHING ELSE - and the reason is the most useful thing
 # this tool taught, so it is written where the list is.
 #
-# The obvious widening is to every tree Outcast compiles: games/jo plus
-# games/shared plus the engine. It was tried, and it turned the self-check red,
-# correctly. games/shared is Academy's text by construction - that is what ARC-03
-# does - so asking whether Outcast "has" a name and letting games/shared answer
+# The obvious widening is to every tree Outcast compiles: src/game/jo plus
+# src/game/common plus the engine. It was tried, and it turned the self-check red,
+# correctly. src/game/common is Academy's text by construction - that is what ARC-03
+# does - so asking whether Outcast "has" a name and letting src/game/common answer
 # is asking Academy about Academy. CLASS_BOBAFETT and FP_SEE were already in
 # shared weapon files at the time of ARC-83, put there by earlier merges whose
 # Academy-only branches are dead in Outcast for exactly the reason under
 # examination. The argument closes on itself.
 #
-# So the reference is games/jo: the part of Outcast that no merge has touched.
+# So the reference is src/game/jo: the part of Outcast that no merge has touched.
 # It answers "does OUTCAST'S OWN CODE ever say this", which is the question
 # ARC-83 actually asked and won on.
 #
 # AND THE COST OF THAT CHOICE IS A DEADLINE ON THE TOOL. Every pair merged moves
-# text out of games/jo and into games/shared, so the evidence base shrinks with
+# text out of src/game/jo and into src/game/common, so the evidence base shrinks with
 # every success. This works best now and worse every week. If it is going to be
 # used, it should be used early.
-OUTCAST_TREES = ["games/jo"]
+OUTCAST_TREES = ["src/game/jo"]
+# The self-check reads the tree as it was at SELFCHECK_COMMIT, which predates
+# REPO-01 - so these are THAT commit's spellings, and they stay so. The first
+# pass of the relayout rewrote the shared constant and the self-check could no
+# longer find the history it stands on.
+HISTORY_OUTCAST_TREES = ["games/jo"]
+HISTORY_ACADEMY_TREE = "games/ja"
 
 IDENT = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]{2,})\b")
 STRING = re.compile(r"\"([^\"\n]{3,})\"")
@@ -210,7 +216,7 @@ def report(jo_path, ja_path, other_trees, exclude, quiet=False):
     # ...and a name is only evidence if Academy itself says it in two files -
     # see shared_names(). Strings are kept whatever their spread: a string
     # literal is data, and one file naming it is the normal case.
-    evidence = shared_names("games/ja", skip=ja_path)
+    evidence = shared_names("src/game/ja", skip=ja_path)
 
     dead, live, absent_all = [], [], set()
 
@@ -254,7 +260,7 @@ def selfcheck():
     the pair out of history while asking TODAY's tree whether Outcast uses those
     names gives the wrong answer for a reason that is almost funny: ARC-83
     SUCCEEDED, so Academy's text - CLASS_VEHICLE and all - now sits in
-    games/shared and is compiled into Outcast. Every merge this tool helps with
+    src/game/common and is compiled into Outcast. Every merge this tool helps with
     makes a check written this way more wrong.
 
     So the reference tree is extracted at the same commit as the pair. A check
@@ -270,8 +276,8 @@ def selfcheck():
     os.makedirs(old)
 
     archive = subprocess.run(
-        ["git", "archive", "%s^" % SELFCHECK_COMMIT] + OUTCAST_TREES
-        + ["games/ja"],   # ...and Academy, because the evidence set is read from it
+        ["git", "archive", "%s^" % SELFCHECK_COMMIT] + HISTORY_OUTCAST_TREES
+        + [HISTORY_ACADEMY_TREE],   # ...and Academy, because the evidence set is read from it
         cwd=ROOT, capture_output=True)
 
     if archive.returncode != 0:
@@ -310,8 +316,8 @@ def selfcheck():
 
         here, globals()["ROOT"] = ROOT, old
         try:
-            blob_text = tree_text(OUTCAST_TREES)
-            evidence = shared_names("games/ja", skip=None)
+            blob_text = tree_text(HISTORY_OUTCAST_TREES)
+            evidence = shared_names(HISTORY_ACADEMY_TREE, skip=None)
         finally:
             globals()["ROOT"] = here
 
@@ -335,7 +341,7 @@ def selfcheck():
 
 
 def all_pairs():
-    """Every file games/jo and games/ja both have."""
+    """Every file src/game/jo and src/game/ja both have."""
     def rel(tree):
         out = {}
 
@@ -349,21 +355,21 @@ def all_pairs():
 
         return out
 
-    jo, ja = rel("games/jo"), rel("games/ja")
+    jo, ja = rel("src/game/jo"), rel("src/game/ja")
     return sorted(set(jo) & set(ja)), jo, ja
 
 
 def sweep():
     """Every pair at once. The evidence and the reference tree are read ONCE.
 
-    Reading them per pair would be 84 walks of games/ja for an answer that does
+    Reading them per pair would be 84 walks of src/game/ja for an answer that does
     not change between pairs, and slow enough that nobody would run it twice.
     """
     pairs, jo, ja = all_pairs()
 
     blob = tree_text(OUTCAST_TREES)
     present = set(IDENT.findall(blob)) | set(STRING.findall(blob))
-    evidence = shared_names("games/ja", skip=None)
+    evidence = shared_names("src/game/ja", skip=None)
 
     rows = []
 
@@ -404,7 +410,7 @@ def sweep():
 
     print("%-38s %6d %6d %6d %8d %8d" % ("TOTAL", tb, td, tl, tdl, tll))
     print()
-    print("inert = Academy-only blocks naming something games/jo never says.")
+    print("inert = Academy-only blocks naming something src/game/jo never says.")
     print("owner = blocks this tool cannot speak for. THOSE are the reading.")
 
     # NOT into the tree: this is a reading list, not a source file, and a
@@ -418,7 +424,7 @@ def sweep():
             f.write("=== %s  blocks=%d inert=%d owner=%d\n" % (r, nb, d, l))
 
             for start, end, n, missing in detail:
-                f.write("  ja:%d-%d (%d lines) absent from games/jo: %s\n"
+                f.write("  ja:%d-%d (%d lines) absent from src/game/jo: %s\n"
                         % (start, end, n, ", ".join(missing[:10])))
 
     print("detail written to %s" % out)

@@ -15,7 +15,7 @@ not terminate. Both still appear in quantity and both need a per-site judgement,
 so they are counted per file. A count may fall and may not rise, and a file that
 reaches zero drops out of its baseline entirely.
 
-THE RENDERER, RATCHETED RATHER THAN SKIPPED. code/rd-vulkan/ used to be in SKIP
+THE RENDERER, RATCHETED RATHER THAN SKIPPED. src/render/vulkan/ used to be in SKIP
 in its entirety, on the grounds that we want it diffable against EternalJK - and
 both of the overflows found on 31 August were inside it. A whole directory in
 SKIP is not a decision about diffability, it is a hole: nothing in it is
@@ -53,10 +53,10 @@ BANNED = ("strcpy", "strcat", "vsprintf", "sprintf")
 RATCHETED = ("strncpy", "strncat")
 
 # Not ours to change.
-SKIP = ("third_party/", "code/mp3code/", "build")
+SKIP = ("third_party/", "src/mp3code/", "build")
 
 # Ours, but judged in its own baseline rather than refused outright.
-RENDERER = "code/rd-vulkan/"
+RENDERER = "src/render/vulkan/"
 
 SUFFIXES = {".cpp", ".c", ".h", ".hpp"}
 
@@ -404,7 +404,7 @@ def main() -> int:
               file=sys.stderr)
         return 2
 
-    if not (root / "code" / "qcommon" / "q_shared.h").is_file():
+    if not (root / "src" / "core" / "q_shared.h").is_file():
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
@@ -446,7 +446,7 @@ def main() -> int:
 
     failed |= ratchet(
         "banned string calls in the renderer", renderer, RENDERER_BASELINE,
-        "code/rd-vulkan/ is ratcheted rather than refused, because it carries\n"
+        "src/render/vulkan/ is ratcheted rather than refused, because it carries\n"
         "calls we inherited. A NEW one is not inherited: use Q_strncpyz,\n"
         "Q_strcat or Com_sprintf.")
 

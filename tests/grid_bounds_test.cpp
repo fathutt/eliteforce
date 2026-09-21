@@ -29,7 +29,7 @@ static void Q_strncpyz( char *d, const char *s, int n )
 	d[n - 1] = '\0';
 }
 
-#include "../code/ratl/grid_vs.h"
+#include "../src/core/ratl/grid_vs.h"
 
 static int failures = 0;
 

@@ -70,25 +70,25 @@ PATTERNS = [
 # of /root/c35.log; the second is ordinary build noise that MUST stay green,
 # because a check that reddens on everything is not a check either.
 BAD_LINES = [
-    "bfd plugin: code/rd-vulkan/CMakeFiles/rdsp-vulkan_x86_64.dir/"
+    "bfd plugin: src/render/vulkan/CMakeFiles/rdsp-vulkan_x86_64.dir/"
     "tr_shader.cpp.o: ELF section name out of range",
-    "/usr/bin/ar: warning: code/rd-vulkan/CMakeFiles/rdsp-vulkan_x86_64.dir/"
+    "/usr/bin/ar: warning: src/render/vulkan/CMakeFiles/rdsp-vulkan_x86_64.dir/"
     "tr_shader.cpp.o has a corrupt string table index",
-    "/usr/bin/ranlib: warning: code/rd-vulkan/librdsp-vulkan_x86_64.a"
+    "/usr/bin/ranlib: warning: src/render/vulkan/librdsp-vulkan_x86_64.a"
     "(tr_shader.cpp.o) has a corrupt string table index",
-    "/root/jkx/games/ja/icarus/blockstream.h:1:1: "
+    "/root/jkx/src/game/ja/icarus/blockstream.h:1:1: "
     "warning: null character(s) ignored",
 ]
 
 GOOD_LINES = [
-    "[50/139] Building CXX object games/jo/game/CMakeFiles/"
+    "[50/139] Building CXX object src/game/jo/game/CMakeFiles/"
     "jogamex86_64.dir/g_mover.cpp.o",
-    "/root/jkx/games/jo/game/g_combat.cpp:1712:17: warning: this statement "
+    "/root/jkx/src/game/jo/game/g_combat.cpp:1712:17: warning: this statement "
     "may fall through [-Wimplicit-fallthrough=]",
-    "/usr/bin/ld: code/rd-vulkan/librdsp-vulkan_x86_64.a(tr_cache.cpp.o): "
+    "/usr/bin/ld: src/render/vulkan/librdsp-vulkan_x86_64.a(tr_cache.cpp.o): "
     "warning: relocation against `lightmapsNone' in read-only section `.text'",
     "/usr/bin/ld: warning: creating DT_TEXTREL in a PIE",
-    "/root/jkx/games/jo/game/g_nav.cpp:287:105: warning: the address of "
+    "/root/jkx/src/game/jo/game/g_nav.cpp:287:105: warning: the address of "
     "'g_entities' will never be NULL [-Waddress]",
 ]
 

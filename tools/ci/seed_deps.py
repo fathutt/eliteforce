@@ -68,7 +68,7 @@ DEPS = [
     Dep(
         name="VulkanHeaders",
         glob="vulkanheaders-v*.tar.gz",
-        pin_file="code/rd-vulkan/CMakeLists.txt",
+        pin_file="src/render/vulkan/CMakeLists.txt",
         version_file="include/vulkan/vulkan_core.h",
         version_re=r"^#define\s+VK_HEADER_VERSION\s+(\d+)\s*$",
         tag_part=2,
@@ -294,8 +294,8 @@ def _selftest():
     # And the refusal end to end: a seed one version behind the pin.
     with _tf.TemporaryDirectory() as d:
         root = Path(d) / "root"
-        (root / "code" / "rd-vulkan").mkdir(parents=True)
-        (root / "code" / "rd-vulkan" / "CMakeLists.txt").write_text(decl)
+        (root / "src" / "render" / "vulkan").mkdir(parents=True)
+        (root / "src" / "render" / "vulkan" / "CMakeLists.txt").write_text(decl)
         deps = Path(d) / "deps"
         tree = deps / "seed" / "vulkanheaders"
         (tree / "include" / "vulkan").mkdir(parents=True)

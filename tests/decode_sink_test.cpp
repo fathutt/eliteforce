@@ -31,7 +31,7 @@ header rather than three static functions inside tr_image_decode.cpp.
 #include <stdlib.h>
 #include <string.h>
 
-#include "../code/rd-vulkan/df3_decode_sink.h"
+#include "../src/render/vulkan/df3_decode_sink.h"
 
 // The engine's levels, by value, so that this test is about the same numbers
 // the renderer passes in. PRINT_ALL being nought is the point of the exercise.

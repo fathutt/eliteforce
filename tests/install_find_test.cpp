@@ -24,7 +24,7 @@ Foundation.
 // be generous and the test says so by asserting that it offers MORE than the
 // right answer.
 
-#include "../code/launcher/df3_install_find.h"
+#include "../src/app/df3_install_find.h"
 
 #include <cstdio>
 #include <cstring>

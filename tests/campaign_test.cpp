@@ -24,7 +24,7 @@ Foundation.
 // A hub that gets any of those wrong looks like a working hub. That is why
 // these live in a file with no engine in it and are asked directly.
 
-#include "../code/qcommon/df3_campaign.h"
+#include "../src/core/df3_campaign.h"
 
 #include <cstdio>
 #include <cstring>

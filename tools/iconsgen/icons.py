@@ -988,9 +988,9 @@ def selftest():
     # that way. So the two are read out of the source and compared here, which
     # is the only place all three are in the same room.
     for source, pattern in (
-            (os.path.join("code", "rd-vulkan", "shaders", "glsl", "msdf.frag"),
+            (os.path.join("assets", "shaders", "glsl", "msdf.frag"),
              r"const\s+float\s+msdf_range\s*=\s*([0-9.]+)"),
-            (os.path.join("code", "rd-vulkan", "tr_font_sdf.cpp"),
+            (os.path.join("src", "render", "vulkan", "tr_font_sdf.cpp"),
              r"MSDF_PIXEL_RANGE\s*=\s*([0-9.]+)f")):
         with open(os.path.join(ROOT, source)) as handle:
             found = re.search(pattern, handle.read())
@@ -1047,7 +1047,7 @@ def main(argv):
     p.add_argument("--out-dir", default=os.path.join(ROOT, "assets", "icons"))
     p.add_argument("--out-rcss", default=os.path.join(ROOT, "assets", "rml", "icons.rcss"))
     p.add_argument("--out-header",
-                   default=os.path.join(ROOT, "code", "client", "cl_icons.h"),
+                   default=os.path.join(ROOT, "src", "client", "cl_icons.h"),
                    help="the same rectangles as texture coordinates, for the "
                         "engine's own draws")
     p.add_argument("--check", action="store_true",

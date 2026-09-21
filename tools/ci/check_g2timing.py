@@ -4,10 +4,10 @@
 WHY THIS FILE EXISTS. Two blocks in this tree are guarded by
 #define DEBUG_G2_TIMING (0):
 
-    code/rd-vulkan/tr_ghoul2.cpp
-    code/ghoul2/G2_bones.cpp
+    src/render/vulkan/tr_ghoul2.cpp
+    src/render/ghoul2/G2_bones.cpp
 
-Both call Com_OPrintf, which is DEFINED in code/rd-vulkan/tr_subs.cpp - a file
+Both call Com_OPrintf, which is DEFINED in src/render/vulkan/tr_subs.cpp - a file
 that exists because the renderer used to be a separate binary - and was
 DECLARED nowhere at all. So neither block had compiled since the two binaries
 became one, and nobody could tell "switched off" from "broken" by looking,
@@ -42,8 +42,8 @@ import sys
 from pathlib import Path
 
 WANTED = (
-    "code/rd-vulkan/tr_ghoul2.cpp",
-    "code/ghoul2/G2_bones.cpp",
+    "src/render/vulkan/tr_ghoul2.cpp",
+    "src/render/ghoul2/G2_bones.cpp",
 )
 
 DEFINE = "-DDEBUG_G2_TIMING=1"

@@ -39,8 +39,8 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BINDS = os.path.join(ROOT, "code", "client", "cl_binds.cpp")
-KEYS = os.path.join(ROOT, "code", "client", "cl_keys.cpp")
+BINDS = os.path.join(ROOT, "src", "client", "cl_binds.cpp")
+KEYS = os.path.join(ROOT, "src", "client", "cl_keys.cpp")
 
 # { "command", "label", "group", UI_BIND_x, "key1", "key2" },
 ROW_RE = re.compile(

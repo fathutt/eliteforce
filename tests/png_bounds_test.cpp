@@ -37,7 +37,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <zlib.h>
 #include <vector>
 
-#include "../code/rd-vulkan/tr_image_png_bounds.h"
+#include "../src/render/vulkan/tr_image_png_bounds.h"
 
 static int checks = 0;
 static int failures = 0;

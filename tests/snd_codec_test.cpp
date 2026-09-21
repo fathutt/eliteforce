@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // filesystem, so what is under test is the layer itself: the window
 // arithmetic, the sniffing, the seeking and the channel folding.
 
-#include "../code/client/snd_codec.h"
+#include "../src/audio/snd_codec.h"
 
 #include <cstdio>
 #include <cstdlib>

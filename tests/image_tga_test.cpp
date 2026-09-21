@@ -39,7 +39,7 @@ Foundation.
 //
 // No renderer, no file system, no zone.
 
-#include "../code/rd-vulkan/tr_image_tga_decode.h"
+#include "../src/render/vulkan/tr_image_tga_decode.h"
 
 #include <cstdio>
 #include <cstdlib>

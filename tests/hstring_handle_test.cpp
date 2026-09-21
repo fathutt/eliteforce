@@ -32,7 +32,7 @@ static void Q_strncpyz( char *d, const char *s, int n )
 	d[n - 1] = '\0';
 }
 
-#include "../code/ratl/hash_pool_vs.h"
+#include "../src/core/ratl/hash_pool_vs.h"
 
 // The parameters rufl/hstring.cpp actually instantiates.
 typedef ratl::hash_pool<200000, 16384> TStrPool;

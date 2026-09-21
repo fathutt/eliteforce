@@ -33,7 +33,7 @@ sys.path.insert(0, HERE)
 
 import cvar_reach
 
-TABLE = os.path.join(ROOT, "code", "rd-vulkan", "tr_init.cpp")
+TABLE = os.path.join(ROOT, "src", "render", "vulkan", "tr_init.cpp")
 
 # The renderer's registration table, with its description column. cvar_reach's
 # ENTRY stops at the flags because reachability does not care what a setting is

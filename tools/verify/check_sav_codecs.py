@@ -72,22 +72,21 @@ int main()
 
 def build(tmp):
     cxx = os.environ.get('CXX', 'g++')
-    inc = ['-I', ROOT, '-I', os.path.join(ROOT, 'code'),
-           '-I', os.path.join(ROOT, 'shared'),
-           '-I', os.path.join(ROOT, 'code', 'qcommon')]
+    inc = ['-I', ROOT, '-I', os.path.join(ROOT, 'src'),
+           '-I', os.path.join(ROOT, 'src', 'core')]
 
     rle_src = os.path.join(tmp, 'rle_driver.cpp')
     open(rle_src, 'w').write(RLE_DRIVER)
     rle_bin = os.path.join(tmp, 'rle')
     subprocess.run([cxx, '-O2', '-std=c++17'] + inc + ['-o', rle_bin, rle_src,
-                    os.path.join(ROOT, 'code', 'qcommon', 'df3_rle.cpp')], check=True)
+                    os.path.join(ROOT, 'src', 'core', 'df3_rle.cpp')], check=True)
 
     md4_src = os.path.join(tmp, 'md4_driver.cpp')
     open(md4_src, 'w').write(MD4_DRIVER)
     md4_bin = os.path.join(tmp, 'md4')
     subprocess.run([cxx, '-O2', '-std=c++17', '-DARCH_STRING="x86_64"'] + inc +
                    ['-o', md4_bin, md4_src,
-                    os.path.join(ROOT, 'code', 'qcommon', 'md4.cpp')], check=True)
+                    os.path.join(ROOT, 'src', 'core', 'md4.cpp')], check=True)
     return rle_bin, md4_bin
 
 

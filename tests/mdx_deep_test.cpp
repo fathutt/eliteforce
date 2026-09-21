@@ -50,7 +50,7 @@ Foundation.
 // on purpose: this test has to be able to produce a model that is wrong in one
 // stated way, which a generator built to produce correct output cannot do.
 
-#include "../code/rd-common/mdx_check.h"
+#include "../src/render/common/mdx_check.h"
 
 #include <cstdio>
 #include <cstdlib>

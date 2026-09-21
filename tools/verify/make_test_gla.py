@@ -27,7 +27,7 @@ was true and unprovable at the same time. Two frames make the difference
 between those.
 
 The default bone list is not invented. It is the set of names the game asks for
-by name across code/ and games/jo/, arranged into the hierarchy the real
+by name across code/ and src/game/jo/, arranged into the hierarchy the real
 _humanoid has: every "WARNING: Failed to add bone X" the bench printed is a line
 in this list.
 

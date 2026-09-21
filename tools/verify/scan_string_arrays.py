@@ -12,7 +12,7 @@ declaration was legal.
 WHY A SCANNER AND NOT A GREP. The first of these was found by accident, while
 reading the file for another reason. One find by luck says nothing about how
 many there are; a scan does. On the tree of 13 September 2026 the scan found
-seven that the accident had missed, all of them in games/jo, and Academy had
+seven that the accident had missed, all of them in src/game/jo, and Academy had
 already spelled four of the same arrays const - so the divergence was one game
 lagging the other rather than a decision either had made.
 
@@ -78,7 +78,7 @@ def scan(roots):
 
 
 def main():
-    roots = sys.argv[1:] or ['code', 'games', 'shared']
+    roots = sys.argv[1:] or ['src']   # REPO-01: was code, games, shared
     roots = [r for r in roots if os.path.isdir(r)]
     if not roots:
         print('no roots to scan', file=sys.stderr)

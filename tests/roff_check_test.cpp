@@ -31,7 +31,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <math.h>
 #include <vector>
 
-#include "../code/qcommon/df3_roff_check.h"
+#include "../src/core/df3_roff_check.h"
 
 static int checks = 0;
 static int failures = 0;

@@ -28,7 +28,7 @@ Foundation.
 // still accepted, because a checker that refuses everything passes every safety
 // test and breaks every map.
 
-#include "../code/qcommon/cm_bsp_check.h"
+#include "../src/core/cm_bsp_check.h"
 
 #include <cstdio>
 #include <cstdlib>

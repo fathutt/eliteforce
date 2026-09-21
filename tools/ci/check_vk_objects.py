@@ -37,7 +37,7 @@ import re
 import sys
 from pathlib import Path
 
-RENDERER = "code/rd-vulkan"
+RENDERER = "src/render/vulkan"
 
 # vkCreateSomething( ..., &vk.handle ) - the last argument is the one written.
 CREATE = re.compile(

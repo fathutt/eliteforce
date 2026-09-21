@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """A tool that names a source path must name one that exists.
 
-WHY THIS EXISTS. A file merged into games/shared is invisible to any tool that
+WHY THIS EXISTS. A file merged into src/game/common is invisible to any tool that
 spells the per-game path, and NOTHING CATCHES IT: a tool is not compiled, so the
 build cannot see the breakage, and a tool outside every lane is not run either.
 
 Measured 15 September, after weapons.h moved:
 
-  tools/verify/make_item_tables.py  opened games/jo/game/weapons.h and died -
+  tools/verify/make_item_tables.py  opened src/game/jo/game/weapons.h and died -
     caught only because the smoke lane runs it, which is why smokejo and smoke
     both went red on a change that compiled perfectly.
 
   tools/verify/scan_syscall_arity.py and scan_tramp_const.py  opened
-    games/jo/cgame/cg_syscalls.cpp, which moved into games/shared the day
+    src/game/jo/cgame/cg_syscalls.cpp, which moved into src/game/common the day
     before. They are in no lane, so they had been dying on every run since,
     and nothing said so.
 
@@ -39,7 +39,7 @@ SUFFIXES = (".py", ".sh")
 # like a file rather than a directory. Anything with a format specifier, a shell
 # or python variable, or a glob in it is left alone - it is built at run time
 # and this check cannot say what it becomes.
-PATH_RE = re.compile(r"""['"]((?:games|code|shared)/[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+)['"]""")
+PATH_RE = re.compile(r"""['"]((?:src|assets/shaders|packaging)/[A-Za-z0-9_./-]+\.[A-Za-z0-9_]+)['"]""")
 DYNAMIC = re.compile(r"%s|%d|\$\{|\$\(|\*|\?")
 
 
@@ -76,7 +76,7 @@ def main():
 
     if bad:
         print("check_tool_paths: a tool names a source path that is not there")
-        print("  A file merged into games/shared keeps its name and loses its "
+        print("  A file merged into src/game/common keeps its name and loses its "
               "old path, and nothing compiles a tool.")
         for tool, line, spelled in bad:
             print("    %s:%d  %s" % (tool, line, spelled))

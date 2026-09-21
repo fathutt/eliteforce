@@ -1,4 +1,4 @@
-#include "qcommon/safe/string.h"
+#include "core/safe/string.h"
 
 #include <boost/test/unit_test.hpp>
 

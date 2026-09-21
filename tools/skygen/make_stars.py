@@ -79,7 +79,7 @@ import struct
 import sys
 import zlib
 
-# The box tables, copied from code/rd-vulkan/tr_sky_projection.h. They are the
+# The box tables, copied from src/render/vulkan/tr_sky_projection.h. They are the
 # renderer's answer to "which way does this pixel face", and a generator that
 # invented its own would produce six correct pictures assembled wrongly.
 #

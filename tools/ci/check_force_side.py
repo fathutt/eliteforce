@@ -4,7 +4,7 @@
 WHY THIS FILE EXISTS.
 
 Academy's classification of the Force powers lived in one array,
-games/ja/game/wp_saber.cpp:173, whose entries were labelled by comment:
+src/game/ja/game/wp_saber.cpp:173, whose entries were labelled by comment:
 
     0,//FP_SABERATTACK
     0,//FP_SABERDEFEND
@@ -19,8 +19,8 @@ The array is gone. What replaced it names each power, so being off by one is no
 longer possible IN the list. What is still possible is the three copies of the
 NAMES drifting apart:
 
-    code/qcommon/q_shared.h          forcePowers_t, the enum itself
-    code/qcommon/df3_force_side.h    DF3_FORCE_SIDE_LIST, the classification
+    src/core/q_shared.h          forcePowers_t, the enum itself
+    src/core/df3_force_side.h    DF3_FORCE_SIDE_LIST, the classification
     tests/force_side_test.cpp        the stand-in enum the test compiles against
 
 The middle one is guarded by the compiler in a real build - the switch has no
@@ -120,8 +120,8 @@ _selftest()
 
 def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
-    shared = root / "code" / "qcommon" / "q_shared.h"
-    header = root / "code" / "qcommon" / "df3_force_side.h"
+    shared = root / "src" / "core" / "q_shared.h"
+    header = root / "src" / "core" / "df3_force_side.h"
     test = root / "tests" / "force_side_test.cpp"
 
     for path in (shared, header, test):

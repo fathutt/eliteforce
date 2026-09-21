@@ -33,12 +33,12 @@ UPSTREAM = os.environ.get("DF3_OPENJK", "/home/claude/openjk")
 
 # Where each tree keeps the Ghoul2 implementation.
 OURS = [
-    os.path.join(ROOT, "code/ghoul2/G2_API.cpp"),
-    os.path.join(ROOT, "code/ghoul2/G2_bones.cpp"),
-    os.path.join(ROOT, "code/ghoul2/G2_bolts.cpp"),
-    os.path.join(ROOT, "code/ghoul2/G2_surfaces.cpp"),
-    os.path.join(ROOT, "code/rd-vulkan/G2_misc.cpp"),
-    os.path.join(ROOT, "code/rd-vulkan/tr_ghoul2.cpp"),
+    os.path.join(ROOT, "src/render/ghoul2/G2_API.cpp"),
+    os.path.join(ROOT, "src/render/ghoul2/G2_bones.cpp"),
+    os.path.join(ROOT, "src/render/ghoul2/G2_bolts.cpp"),
+    os.path.join(ROOT, "src/render/ghoul2/G2_surfaces.cpp"),
+    os.path.join(ROOT, "src/render/vulkan/G2_misc.cpp"),
+    os.path.join(ROOT, "src/render/vulkan/tr_ghoul2.cpp"),
 ]
 SP = [os.path.join(UPSTREAM, "code/rd-vanilla", f) for f in
       ("G2_API.cpp", "G2_bones.cpp", "G2_bolts.cpp", "G2_surfaces.cpp",
@@ -48,8 +48,8 @@ MP = [os.path.join(UPSTREAM, "codemp/rd-vanilla", f) for f in
        "G2_misc.cpp", "tr_ghoul2.cpp")]
 
 # Where the single-player gamecode asks for things.
-CALLERS = ["games/ja/game", "games/ja/cgame", "code/ui", "code/server",
-           "games/jo/game", "games/jo/cgame"]
+CALLERS = ["src/game/ja/game", "src/game/ja/cgame", "code/ui", "src/server",
+           "src/game/jo/game", "src/game/jo/cgame"]
 
 CALL = re.compile(r"\b(?:gi|cgi|ui|re)\.(G2API_[A-Za-z_0-9]+)")
 

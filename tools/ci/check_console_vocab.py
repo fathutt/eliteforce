@@ -67,9 +67,9 @@ BENCH = "tools/verify/smoke_headless.sh"
 #
 # The first version of this file read those two and reported three names that do
 # not exist: in_pushkey, in_pushmouse, in_keyboardDebug. All three are real and
-# all three live in shared/sdl/sdl_input.cpp. A negative result from a narrow
+# all three live in src/platform/sdl/sdl_input.cpp. A negative result from a narrow
 # search is not a fact, and here it would have been three facts in a row.
-CODE_DIRS = ("code", "shared", "games")
+CODE_DIRS = ("src",)   # REPO-01: was code, shared, games
 
 SKIP = ("third_party/", "lib/", "build")
 SUFFIXES = {".cpp", ".c", ".h"}

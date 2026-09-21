@@ -25,7 +25,7 @@ one.
 #include <stdlib.h>
 #include <vector>
 
-#include "../code/rd-vulkan/tr_heightfield.h"
+#include "../src/render/vulkan/tr_heightfield.h"
 
 static int checks = 0;
 static int failures = 0;

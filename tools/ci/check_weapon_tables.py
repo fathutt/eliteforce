@@ -56,8 +56,8 @@ def main(argv) -> int:
     lists = {}
 
     for game in GAMES:
-        header = root / "games" / game / "game" / "weapons.h"
-        source = root / "games" / game / "game" / "g_weaponLoad.cpp"
+        header = root / "src" / "game" / game / "game" / "weapons.h"
+        source = root / "src" / "game" / game / "game" / "g_weaponLoad.cpp"
         if not header.is_file() or not source.is_file():
             continue
         order = weapons(header)

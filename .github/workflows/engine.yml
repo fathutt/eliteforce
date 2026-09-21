@@ -35,11 +35,14 @@ on:
   push:
     branches: [main]
     paths:
-      - 'code/**'
       # games/** was missing here while it was called codeJK2, so a change
-      # confined to the Jedi Outcast gamecode built nothing on push.
-      - 'games/**'
-      - 'shared/**'
+      # confined to the Jedi Outcast gamecode built nothing on push. The same
+      # trap again at REPO-01: code/, games/ and shared/ became src/,
+      # assets/shaders and packaging/, and a filter that names no file does not
+      # fail - it simply never fires.
+      - 'src/**'
+      - 'assets/shaders/**'
+      - 'packaging/**'
       - 'cmake/**'
       - 'CMakeLists.txt'
       - 'third_party/**'
@@ -175,7 +178,7 @@ jobs:
           # who can reproduce the vid_restart crash actually installs - he does
           # not build the project, so an input he has to tick is an input nobody
           # ticks. Goes back to the expression, and the option in
-          # code/rd-vulkan/CMakeLists.txt goes back to OFF, the day that log
+          # src/render/vulkan/CMakeLists.txt goes back to OFF, the day that log
           # exists. Both are one line each and they revert together.
           -DDF3_VK_TRACE=ON
           -DCMAKE_C_COMPILER_LAUNCHER=sccache

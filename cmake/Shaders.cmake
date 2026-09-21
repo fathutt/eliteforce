@@ -64,7 +64,7 @@ set(DF3_SHADER_TARGET_ENV "vulkan1.3" CACHE STRING
     "glslc --target-env for the renderer's modules. Must match the API version vk_instance.cpp requires.")
 
 function(df3_add_shaders TARGET_NAME)
-    set(SHADER_DIR   "${CMAKE_SOURCE_DIR}/code/rd-vulkan/shaders")
+    set(SHADER_DIR   "${CMAKE_SOURCE_DIR}/assets/shaders")
     set(MANIFEST     "${SHADER_DIR}/shaders.json")
     set(GLSL_DIR     "${SHADER_DIR}/glsl")
     set(SHADERGEN    "${CMAKE_SOURCE_DIR}/tools/shadergen/shadergen.py")

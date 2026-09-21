@@ -27,7 +27,7 @@ Foundation.
 #include <cstring>
 #include <vector>
 
-#include "../code/qcommon/df3_profile.h"
+#include "../src/core/df3_profile.h"
 
 static int checks = 0;
 static int failures = 0;

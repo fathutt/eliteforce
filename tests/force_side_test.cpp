@@ -48,7 +48,7 @@ typedef enum {
 	NUM_FORCE_POWERS
 } forcePowers_t;
 
-#include "../code/qcommon/df3_force_side.h"
+#include "../src/core/df3_force_side.h"
 
 static int checks = 0;
 static int failures = 0;
@@ -75,7 +75,7 @@ static const char *sideName( int side )
 }
 
 /*
-The answer, transcribed by hand from games/ja/game/wp_saber.cpp:173 as shipped.
+The answer, transcribed by hand from src/game/ja/game/wp_saber.cpp:173 as shipped.
 
 Read the shipped table by its COMMENTS for the first eight and the last five;
 the three saber entries are the ones whose comments are in the wrong order, and

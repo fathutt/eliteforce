@@ -19,7 +19,7 @@ without telling it.
 
 Deletion needs no hook at all - a stale entry is the harmless direction.
 
-WHAT THIS CHECKS. In code/qcommon/files.cpp, every fopen for writing and every
+WHAT THIS CHECKS. In src/core/files.cpp, every fopen for writing and every
 rename must have FS_LooseRemember near it. That is syntactic and it is meant to
 be: the point is that a NEW writer cannot be added without either calling it or
 tripping this.
@@ -30,7 +30,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-TARGET = ROOT / "code" / "qcommon" / "files.cpp"
+TARGET = ROOT / "src" / "core" / "files.cpp"
 
 # fopen with a mode that can create a file. "rb" and "r" cannot.
 WRITE_OPEN = re.compile(r'\bfopen\s*\([^;]*"[waWA][^"]*"\s*\)')

@@ -121,7 +121,7 @@ comments are Latin-only, and Cyrillic belongs in documentation. The reasoning is
 
 | Document | What it is |
 |---|---|
-| [`code/api/README.md`](code/api/README.md) | What the engine and the games promise each other, and what does not belong there |
+| [`src/engine/api/README.md`](src/engine/api/README.md) | What the engine and the games promise each other, and what does not belong there |
 | [`tools/verify/README.md`](tools/verify/README.md) | The headless bench: what it covers and what it has caught |
 | [`third_party/README.md`](third_party/README.md) | Every vendored dependency, its version, and what was changed |
 
@@ -144,24 +144,24 @@ the repository. Everything else is planning, and planning is private.
 ## Layout
 
 ```
-code/qcommon      engine core            code/rd-vulkan   the renderer
-code/client       client                 code/rd-common   renderer code shared with the engine
-code/server       server                 code/ghoul2      skeletal animation
-code/api          what the engine and    code/ui          menus, compiled into the engine
+src/core      engine core            src/render/vulkan   the renderer
+src/client       client                 src/render/common   renderer code shared with the engine
+src/server       server                 src/render/ghoul2      skeletal animation
+src/engine/api          what the engine and    code/ui          menus, compiled into the engine
                   the games promise      shared/          platform, SDL, safe utilities
                   each other
-games/ja/        Jedi Academy: game, cgame, icarus
-games/jo/        Jedi Outcast: game, cgame, icarus
-shared/win32      Windows resources      third_party/     vendored dependencies
+src/game/ja/        Jedi Academy: game, cgame, icarus
+src/game/jo/        Jedi Outcast: game, cgame, icarus
+packaging/windows      Windows resources      third_party/     vendored dependencies
 tools/ci          the gates              tools/verify     the headless bench
 ```
 
-`shared/win32` is one copy of each resource script. `product.h` there holds the
+`packaging/windows` is one copy of each resource script. `product.h` there holds the
 strings; the engine's no longer differ per game, because the engine no longer
 does. There used to be two copies of each script, and because resource scripts
 compile only on Windows, both went stale twice without anything failing.
 
-`code/api` is three headers and it is the whole of what the engine may see of a game. It was 13,139
+`src/engine/api` is three headers and it is the whole of what the engine may see of a game. It was 13,139
 lines through 13 include sites when that was first measured, and `check_interface.py` is what keeps it
 from growing back.
 
@@ -170,7 +170,7 @@ from growing back.
 ## Licence
 
 **GPLv2**, without the "or later" clause — inherited from the Raven/Activision release, Quake III
-Arena, Quake3e and EternalJK. Any derivative must be GPLv2. See [`LICENSE.txt`](LICENSE.txt).
+Arena, Quake3e and EternalJK. Any derivative must be GPLv2. See [`LICENSE`](LICENSE).
 
 Lineage of the renderer sources, in order: id Software -> Raven Software -> OpenJK contributors ->
 ec-/Quake3e -> kennyalive -> JKSunny -> this project.

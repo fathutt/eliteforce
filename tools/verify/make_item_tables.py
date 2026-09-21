@@ -24,7 +24,7 @@ one appears here without anyone remembering to add it.
 
 WHERE THOSE SOURCES LIVE MOVED, AND THIS SCRIPT DOES NOT CARE. The two games
 had different WP_ enumerations when this was written; ARC-12 brought them to
-the same values and ARC-03 made weapons.h one file under games/shared. So the
+the same values and ARC-03 made weapons.h one file under src/game/common. So the
 lookup takes the per-game copy when there is one and the shared copy otherwise.
 g_itemLoad.cpp is still per game, and the ITEM tables it produces still differ
 between the games - which is the half that has not changed: Outcast has no item
@@ -97,18 +97,18 @@ def game_header(repo, game, name):
 
     THE PER-GAME COPY WINS WHEN IT EXISTS. weapons.h was per game until ARC-12
     brought the two WP_ enumerations to the same values and ARC-03 made it one
-    file under games/shared; g_itemLoad.cpp is still per game. Looking for the
+    file under src/game/common; g_itemLoad.cpp is still per game. Looking for the
     per-game copy first and falling back means this script keeps telling the
     truth in both states, and keeps telling it if a header ever forks again -
     which is the case it exists for.
     """
-    per_game = os.path.join(repo, "games", game, "game", name)
+    per_game = os.path.join(repo, "src", "game", game, "game", name)
     if os.path.exists(per_game):
         return per_game
-    shared = os.path.join(repo, "games", "shared", "game", name)
+    shared = os.path.join(repo, "src", "game", "common", "game", name)
     if os.path.exists(shared):
         return shared
-    raise SystemExit("%s is in neither games/%s/game nor games/shared/game"
+    raise SystemExit("%s is in neither games/%s/game nor src/game/common/game"
                      % (name, game))
 
 

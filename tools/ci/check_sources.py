@@ -11,14 +11,14 @@ volk.
 The renderer was checked from the start. The gamecode was not, and it had
 drifted the same way: code/game/g_vehicleLoad.cpp - a 435-line predecessor of
 the 1715-line bg_vehicleLoad.cpp that is actually built - plus three files in
-games/jo/icarus, all four in no source list and included by nothing. Deleting a
+src/game/jo/icarus, all four in no source list and included by nothing. Deleting a
 file that nothing compiles cannot change a binary, which is exactly why nobody
 noticed them for years.
 
-code/qcommon was added last and found the third instance immediately:
+src/core was added last and found the third instance immediately:
 hstring.cpp and hstring.h, 14 KB of a string-interning class that nothing
 compiles and nothing includes. The one every caller actually uses is
-code/rufl/hstring.h, which is what all four source lists name.
+src/core/rufl/hstring.h, which is what all four source lists name.
 
 A fourth instance had a different shape and this gate said "OK" straight past
 it: a whole top-level directory, ui/, holding one 397-line menudef.h that was
@@ -47,7 +47,7 @@ from pathlib import Path, PurePosixPath
 class Watched:
     """One directory, and every CMakeLists that is allowed to build out of it.
 
-    Usually that is one file. code/qcommon is the exception and the reason this
+    Usually that is one file. src/core is the exception and the reason this
     takes a list: its sources are split four ways - the engine builds most of
     them, the renderer builds matcomp.cpp, and both game libraries build
     tri_coll_test.cpp - so asking any single list about that directory would
@@ -62,8 +62,16 @@ class Watched:
         self.skip = set(skip)
 
     def listed(self, text: str) -> set[str]:
-        pattern = r'\$\{%s\}/%s/([^"]+)"' % (
-            re.escape(self.prefix[2:-1]), re.escape(self.root.name))
+        # The directory as the CMakeLists spells it: relative to the variable's
+        # own directory, not just the last component. The last component was
+        # enough while every watched directory sat exactly one level below its
+        # variable (${CodeDir}/rd-vulkan); REPO-01 put the renderer two levels
+        # below one (${SrcDir}/render/vulkan) and the old pattern matched nothing.
+        var = self.prefix[2:-1]
+        base = DIR_VARS.get(var)
+        rel = (self.root.relative_to(base).as_posix()
+               if base not in (None, ".") else self.root.as_posix())
+        pattern = r'\$\{%s\}/%s/([^"]+)"' % (re.escape(var), re.escape(rel))
         return set(re.findall(pattern, text))
 
     def on_disk(self) -> set[str]:
@@ -82,7 +90,7 @@ SOURCE_SUFFIXES = {".cpp", ".c"}
 
 # Project files for a build system this tree does not use.
 #
-# One of these was found by reading, not by any check: games/ja/game/game.vcproj,
+# One of these was found by reading, not by any check: src/game/ja/game/game.vcproj,
 # 3906 lines of a Visual Studio 2008 project, referenced by nothing, still naming
 # an output called jagamex86.dll. It survived every rename in this project
 # because a rename sweeps sources and it is not one, and it survived the source
@@ -98,39 +106,46 @@ SKIP_DIRS = {"third_party", ".git"}
 
 # shaders/ is built by tools/shadergen and checked by its own gate.
 WATCHED = [
-    Watched("code/rd-vulkan/CMakeLists.txt", "code/rd-vulkan", "${CodeDir}",
+    Watched("src/render/vulkan/CMakeLists.txt", "src/render/vulkan", "${SrcDir}",
             skip={"shaders"}),
-    Watched("games/ja/game/CMakeLists.txt", "games/ja/game", "${JADir}"),
-    Watched("games/ja/game/CMakeLists.txt", "games/ja/cgame", "${JADir}"),
-    Watched("games/ja/game/CMakeLists.txt", "games/ja/icarus", "${JADir}"),
-    Watched("games/jo/game/CMakeLists.txt", "games/jo/game", "${JODir}"),
-    Watched("games/jo/game/CMakeLists.txt", "games/jo/cgame", "${JODir}"),
-    Watched("games/jo/game/CMakeLists.txt", "games/jo/icarus", "${JODir}"),
+    Watched("src/game/ja/game/CMakeLists.txt", "src/game/ja/game", "${JADir}"),
+    Watched("src/game/ja/game/CMakeLists.txt", "src/game/ja/cgame", "${JADir}"),
+    Watched("src/game/ja/game/CMakeLists.txt", "src/game/ja/icarus", "${JADir}"),
+    Watched("src/game/jo/game/CMakeLists.txt", "src/game/jo/game", "${JODir}"),
+    Watched("src/game/jo/game/CMakeLists.txt", "src/game/jo/cgame", "${JODir}"),
+    Watched("src/game/jo/game/CMakeLists.txt", "src/game/jo/icarus", "${JODir}"),
     # The shared gamecode is listed in the ROOT CMakeLists, not in either game's,
     # so that neither game owns the list of what both compile.
-    Watched("CMakeLists.txt", "games/shared/cgame", "${GameSharedDir}"),
-    Watched(["code/CMakeLists.txt", "code/rd-vulkan/CMakeLists.txt",
-             "games/ja/game/CMakeLists.txt", "games/jo/game/CMakeLists.txt"],
-            "code/qcommon", "${CodeDir}"),
+    Watched("CMakeLists.txt", "src/game/common/cgame", "${GameCommonDir}"),
+    # REPO-01 merged shared/qcommon into src/core, and those four sources
+    # (q_color, q_math, q_string, safe/string) are listed in the ROOT
+    # CMakeLists, which every target shares - so the root list is one of the
+    # lists allowed to build out of src/core now. shared/qcommon was never
+    # watched at all before the merge, so this is coverage gained, not kept.
+    Watched(["src/CMakeLists.txt", "src/render/vulkan/CMakeLists.txt",
+             "src/game/ja/game/CMakeLists.txt", "src/game/jo/game/CMakeLists.txt",
+             "CMakeLists.txt"],
+            "src/core", "${SrcDir}"),
 ]
 
 
 # Directories that hold sources for reasons other than being compiled into the
 # engine or a game: the gates and the bench, the unit tests, and the shader
 # sources that tools/shadergen owns.
-NOT_BUILT_BY_CMAKE = ("tools/", "tests/", "assets/", "code/rd-vulkan/shaders/")
+NOT_BUILT_BY_CMAKE = ("tools/", "tests/", "assets/", "assets/shaders/")
 
 # The path variables the top-level CMakeLists defines, so a quoted "${CodeDir}/ui"
 # can be turned back into a directory on disk.
 DIR_VARS = {
-    "CodeDir": "code",
-    "JADir": "games/ja",
-    "JODir": "games/jo",
+    "SrcDir": "src",
+    "JADir": "src/game/ja",
+    "JODir": "src/game/jo",
     # ARC-03's destination: the gamecode both games compile. It is named in the
     # root CMakeLists only, which is deliberate - two lists of what is shared is
     # how the two stop being the same list.
-    "GameSharedDir": "games/shared",
-    "SharedDir": "shared",
+    "GameCommonDir": "src/game/common",
+    # packaging/windows is named as ${CMAKE_SOURCE_DIR}/packaging/... (REPO-01)
+    "CMAKE_SOURCE_DIR": ".",
     "ThirdPartyDir": "third_party",
 }
 

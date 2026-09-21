@@ -25,7 +25,7 @@ Foundation.
 // live - half-deleted installs, merged folders, mod directories pointed at by
 // mistake.
 
-#include "../code/launcher/df3_install_scan.h"
+#include "../src/app/df3_install_scan.h"
 
 #include <cstdio>
 #include <cstring>

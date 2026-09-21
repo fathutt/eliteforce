@@ -532,7 +532,7 @@ def cmd_pack(args: argparse.Namespace) -> int:
 
 def main(argv: list[str]) -> int:
     here = Path(__file__).resolve().parents[2]
-    default_manifest = here / "code" / "rd-vulkan" / "shaders" / "shaders.json"
+    default_manifest = here / "assets" / "shaders" / "shaders.json"
 
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--manifest", default=str(default_manifest))
@@ -561,7 +561,7 @@ def main(argv: list[str]) -> int:
     p.set_defaults(func=cmd_selftest)
 
     p = sub.add_parser("verify", help="check manifest against renderer usage")
-    p.add_argument("--source", default="code/rd-vulkan/vk_shaders.cpp")
+    p.add_argument("--source", default="src/render/vulkan/vk_shaders.cpp")
     p.add_argument("--strict", action="store_true", help="also fail on unused variants")
     p.set_defaults(func=cmd_verify)
 

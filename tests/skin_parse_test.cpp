@@ -30,7 +30,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string.h>
 #include <string>
 
-#include "../code/rd-vulkan/tr_skin_parse.h"
+#include "../src/render/vulkan/tr_skin_parse.h"
 
 #define MAX_QPATH 64
 

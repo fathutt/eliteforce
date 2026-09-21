@@ -25,7 +25,7 @@ Foundation.
 // a checker is worth exactly as much as the claim that what it accepted is
 // true, and that claim must not be verified with the thing being tested.
 
-#include "../code/rd-common/mdx_check.h"
+#include "../src/render/common/mdx_check.h"
 
 #include <cstdio>
 #include <cstdlib>

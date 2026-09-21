@@ -16,8 +16,8 @@ are, so that what it contains is readable as code instead of as a hex dump.
 
 The format is Raven's RBSP, version 1 - eighteen lumps rather than Quake 3's
 seventeen, four lightmap styles per surface rather than one. The structures are
-in code/qcommon/qfiles.h and the reader that has to accept this is split between
-code/qcommon/cm_load.cpp (collision) and code/rd-vulkan/tr_bsp.cpp (drawing);
+in src/core/qfiles.h and the reader that has to accept this is split between
+src/core/cm_load.cpp (collision) and src/render/vulkan/tr_bsp.cpp (drawing);
 both were read while writing this, and where a field has a value that is not
 obviously right, the comment says which of the two demanded it.
 

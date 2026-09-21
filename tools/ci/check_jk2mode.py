@@ -18,7 +18,7 @@ the games, and a #ifdef that is defined nowhere fails silently. The #ifdef half
 compiles into nothing and the #ifndef half into everything, in both games, and
 it reads exactly like a working branch. That is the failure this catches.
 
-The renderer had its own reason and it has not gone away: code/rd-vulkan is
+The renderer had its own reason and it has not gone away: src/render/vulkan is
 compiled once and knows nothing about which game it is drawing. It is not
 mentioned separately any more only because the ban is now everywhere.
 
@@ -89,7 +89,7 @@ def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     root = Path(args[0] if args else ".")
 
-    if not (root / "code" / "qcommon" / "q_shared.h").is_file():
+    if not (root / "src" / "core" / "q_shared.h").is_file():
         print("run this from the top of the repository", file=sys.stderr)
         return 2
 
@@ -108,7 +108,7 @@ def main() -> int:
         print()
         print("If the difference is a number or a layout rather than a statement,")
         print("it does not belong behind a runtime test either - see")
-        print("code/qcommon/df3_game_limits.h, where the wider of each pair won.")
+        print("src/core/df3_game_limits.h, where the wider of each pair won.")
         return 1
 
     print("no JK2_MODE directives; one engine, one build")

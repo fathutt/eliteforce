@@ -19,7 +19,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <stdlib.h>
 #include <stdint.h>
 
-#include "../code/qcommon/df3_saved_game_chunk.h"
+#include "../src/core/df3_saved_game_chunk.h"
 
 static int checks = 0;
 static int failures = 0;

@@ -52,8 +52,8 @@
 #               against the picture: at 4:3 the fitted frame is the whole window
 #               and a wrong mapping looks exactly like a right one
 #   smokejo    the same run as Jedi Outcast: the same binary with com_game set
-#               and games/jo/game beside it. Not a duplicate of the run above:
-#               the string packages, the whole of games/jo/cgame and every
+#               and src/game/jo/game beside it. Not a duplicate of the run above:
+#               the string packages, the whole of src/game/jo/cgame and every
 #               Com_IsOutcast() branch in shared code are only reached here, and
 #               the first time it was run it found a new[]/delete mismatch that
 #               corrupted the heap on every JK2 shutdown. It reaches the map,
@@ -1173,7 +1173,7 @@ stage_tests_cxx() {
     # not the value that means nothing.
     #
     # SEEN RED against the header as it was, by compiling this same file
-    # against git show HEAD:code/ratl/hash_pool_vs.h.
+    # against git show HEAD:src/core/ratl/hash_pool_vs.h.
     c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
         -Wno-unused-parameter -Wno-reorder \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
@@ -1440,13 +1440,13 @@ stage_tests_cxx() {
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/jobs_test" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/df3_jobs.cpp" -pthread || return 1
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/df3_jobs.cpp" -pthread || return 1
     "$out/jobs_test" || return 1
 
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
         -fsanitize=thread \
         -o "$out/jobs_test_tsan" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/code/qcommon/df3_jobs.cpp" -pthread || return 1
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/df3_jobs.cpp" -pthread || return 1
     "$out/jobs_test_tsan" || return 1
 
     # THE RULE BEHIND g_forceManual, on every combination of its four inputs.
@@ -1587,7 +1587,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/image_tga_test" \
         "$ROOT/tests/image_tga_test.cpp" \
-        "$ROOT/code/rd-vulkan/tr_image_tga_decode.cpp" || return 1
+        "$ROOT/src/render/vulkan/tr_image_tga_decode.cpp" || return 1
     "$out/image_tga_test" || return 1
 
     # The BSP lump table, against forty thousand malformed headers. A map is
@@ -1597,7 +1597,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/bsp_header_test" \
         "$ROOT/tests/bsp_header_test.cpp" \
-        "$ROOT/code/qcommon/cm_bsp_check.cpp" || return 1
+        "$ROOT/src/core/cm_bsp_check.cpp" || return 1
     "$out/bsp_header_test" || return 1
 
     # The three model headers. A .glm arrives in a pk3 and R_LoadMDXM allocates
@@ -1607,7 +1607,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/mdx_header_test" \
         "$ROOT/tests/mdx_header_test.cpp" \
-        "$ROOT/code/rd-common/mdx_check.cpp" || return 1
+        "$ROOT/src/render/common/mdx_check.cpp" || return 1
     "$out/mdx_header_test" || return 1
 
     # Welding the normals of coincident model vertexes, and - the half that
@@ -1618,7 +1618,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/mdx_weld_test" \
         "$ROOT/tests/mdx_weld_test.cpp" \
-        "$ROOT/code/rd-common/mdx_weld.cpp" || return 1
+        "$ROOT/src/render/common/mdx_weld.cpp" || return 1
     "$out/mdx_weld_test" || return 1
 
     # THE SIZE OF A PICTURE WITHOUT DECODING IT - LOAD-01, and the piece the
@@ -1632,7 +1632,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/image_header_test" \
         "$ROOT/tests/image_header_test.cpp" \
-        "$ROOT/code/rd-common/df3_image_header.cpp" || return 1
+        "$ROOT/src/render/common/df3_image_header.cpp" || return 1
     "$out/image_header_test" || return 1
 
     # Which game is in a directory. The launcher's first question, driven
@@ -1643,7 +1643,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/install_scan_test" \
         "$ROOT/tests/install_scan_test.cpp" \
-        "$ROOT/code/launcher/df3_install_scan.cpp" || return 1
+        "$ROOT/src/app/df3_install_scan.cpp" || return 1
     "$out/install_scan_test" || return 1
 
     # Which half of the launcher's command line is a directory and which half is
@@ -1655,7 +1655,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/launcher_args_test" \
         "$ROOT/tests/launcher_args_test.cpp" \
-        "$ROOT/code/launcher/df3_launcher_args.cpp" || return 1
+        "$ROOT/src/app/df3_launcher_args.cpp" || return 1
     "$out/launcher_args_test" || return 1
 
     # And where a game might be, against a machine that does not exist: a
@@ -1666,7 +1666,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/install_find_test" \
         "$ROOT/tests/install_find_test.cpp" \
-        "$ROOT/code/launcher/df3_install_find.cpp" || return 1
+        "$ROOT/src/app/df3_install_find.cpp" || return 1
     "$out/install_find_test" || return 1
 
     # Q_strncpyz, and the one case the C library will not promise: a buffer
@@ -1679,7 +1679,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/qstring_test" \
         "$ROOT/tests/qstring_test.cpp" \
-        "$ROOT/shared/qcommon/q_string.cpp" || return 1
+        "$ROOT/src/core/q_string.cpp" || return 1
     "$out/qstring_test" || return 1
 
     # The vector type, against the array it replaces. Layout first - it is
@@ -1698,7 +1698,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/mdx_deep_test" \
         "$ROOT/tests/mdx_deep_test.cpp" \
-        "$ROOT/code/rd-common/mdx_check.cpp" || return 1
+        "$ROOT/src/render/common/mdx_check.cpp" || return 1
     "$out/mdx_deep_test" || return 1
 
     # Where the player is in the campaign, decided from two strings. Every
@@ -1710,7 +1710,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/campaign_test" \
         "$ROOT/tests/campaign_test.cpp" \
-        "$ROOT/code/qcommon/df3_campaign.cpp" || return 1
+        "$ROOT/src/core/df3_campaign.cpp" || return 1
     "$out/campaign_test" || return 1
 
     # The savegame's run-length coding, round-tripped and then attacked. A .sav
@@ -1719,7 +1719,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/rle_test" \
         "$ROOT/tests/rle_test.cpp" \
-        "$ROOT/code/qcommon/df3_rle.cpp" || return 1
+        "$ROOT/src/core/df3_rle.cpp" || return 1
     "$out/rle_test" || return 1
 
     # One zip handle, two readers. A pack keeps a single unzFile open and hands
@@ -1745,17 +1745,17 @@ stage_tests_cxx() {
     # The sound codec, against a real compressed file. The headless bench never
     # plays one, so without this the decoder is unverified.
     c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \
-        -I "$ROOT/code" -I "$ROOT/code/client" -I "$ROOT/shared" \
+        -I "$ROOT/src" -I "$ROOT/src/client" \
         -I "$ROOT/third_party" \
         -o "$out/snd_codec_test" \
-        "$ROOT/tests/snd_codec_test.cpp" "$ROOT/code/client/snd_codec.cpp" \
+        "$ROOT/tests/snd_codec_test.cpp" "$ROOT/src/audio/snd_codec.cpp" \
         "$ROOT/third_party/stb/stb_vorbis.c" || return 1
     "$out/snd_codec_test" "$ROOT/tools/verify/fixtures" || return 1
 
     # AND THE TWO DEBUG BLOCKS THAT WERE NOT SWITCHED OFF BUT UNCOMPILABLE.
     #
-    # DEBUG_G2_TIMING guards a block in code/rd-vulkan/tr_ghoul2.cpp and
-    # another in code/ghoul2/G2_bones.cpp. Both call Com_OPrintf, which is
+    # DEBUG_G2_TIMING guards a block in src/render/vulkan/tr_ghoul2.cpp and
+    # another in src/render/ghoul2/G2_bones.cpp. Both call Com_OPrintf, which is
     # defined in tr_subs.cpp and was declared nowhere, so neither had been
     # compiled since the renderer stopped being a separate binary - and nobody
     # could tell "off" from "broken" by looking. Two front-end runs, taking the
@@ -2067,7 +2067,7 @@ stage_smokewide() {
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
-# The other game. Same binary, +set com_game outcast, games/jo/game beside it -
+# The other game. Same binary, +set com_game outcast, src/game/jo/game beside it -
 # so this is a second configuration of one engine rather than a second copy of
 # the test, and it matters more now than when it was two builds: the branches it
 # reaches are runtime branches, and a runtime branch nobody takes is not caught
@@ -2668,7 +2668,7 @@ stage_smokeresize() {
 # path. The lane set the cvar to zero and the run kept reporting "using 4x".
 #
 # r_ext_multisample is registered TWICE: once by the renderer and once by
-# shared/sdl/sdl_window.cpp, which needed it back when the window carried a GL
+# src/platform/sdl/sdl_window.cpp, which needed it back when the window carried a GL
 # context and its sample count. A cvar's flags are the union of every
 # registration, so the CVAR_LATCH in the window's copy latched the renderer's
 # too, and the value the player set sat in latchedString waiting for the

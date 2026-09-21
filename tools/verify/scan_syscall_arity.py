@@ -14,7 +14,7 @@ engine read varargs slots that were never written, and then use whatever was in
 them. That is the check this file performs, and it is the only thing performing
 it.
 
-HOW. For each `case CG_X:` in the DISPATCHER in code/client/cl_cgame.cpp, the
+HOW. For each `case CG_X:` in the DISPATCHER in src/client/cl_cgame.cpp, the
 highest VMA(n) or VMF(n) in that block is what the engine reads. For each
 Q_syscall( CG_X, ... ) in a game's cg_syscalls.cpp, the number of top-level
 commas after the id is what the game passes. Fewer passed than read is a
@@ -52,7 +52,7 @@ import re
 import sys
 
 
-def engine_reads(path='code/client/cl_cgame.cpp'):
+def engine_reads(path='src/client/cl_cgame.cpp'):
     """case CG_X: -> highest VMA(n)/VMF(n) the engine reads for it.
 
     Only the dispatcher counts, and a fall-through group shares one body.
@@ -98,16 +98,16 @@ def passed(rest):
 def game_source(game, name):
     """This game's copy of a source file, or the shared one if it has moved.
 
-    A file merged into games/shared is invisible to a tool that spells the
+    A file merged into src/game/common is invisible to a tool that spells the
     per-game path, and the compiler cannot see the breakage because a tool is
     not compiled. cg_syscalls.cpp moved on 14 September and these two scans
     stopped running at all - they are in no lane, so nothing said so. Checked
     now by tools/ci/check_tool_paths.py.
     """
-    per_game = os.path.join('games', game, name)
+    per_game = os.path.join('src', 'game', game, name)
     if os.path.exists(per_game):
         return per_game
-    return os.path.join('games', 'shared', name)
+    return os.path.join('src', 'game', 'common', name)
 
 
 def main():

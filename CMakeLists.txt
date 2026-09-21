@@ -314,18 +314,18 @@ set(SharedLib "shared")
 # Paths
 #
 #=============================================================================
-set(CodeDir "${CMAKE_SOURCE_DIR}/code")
-set(JADir "${CMAKE_SOURCE_DIR}/games/ja")
-set(JODir "${CMAKE_SOURCE_DIR}/games/jo")
-set(SharedDir ${CMAKE_SOURCE_DIR}/shared)
+set(SrcDir "${CMAKE_SOURCE_DIR}/src")
+set(JADir "${CMAKE_SOURCE_DIR}/src/game/ja")
+set(JODir "${CMAKE_SOURCE_DIR}/src/game/jo")
+# SharedDir is gone: shared/ was split into src/core, src/platform and packaging/windows (REPO-01)
 # Gamecode that BOTH games compile, byte for byte the same file rather than two
 # copies. It is the destination of ARC-03: where Academy and Outcast agree, or
 # where Academy's version wins, the function moves here and the two trees keep
 # only what genuinely differs. A file under it may not name either game.
-set(GameSharedDir "${CMAKE_SOURCE_DIR}/games/shared")
+set(GameCommonDir "${CMAKE_SOURCE_DIR}/src/game/common")
 set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
 
-# ARC-03: the gamecode both games compile, out of games/shared rather than twice.
+# ARC-03: the gamecode both games compile, out of src/game/common rather than twice.
 #
 # The first of these were byte-identical in the two trees apart from one include
 # line, so there was nothing to decide and nothing to lose - which is exactly why
@@ -334,34 +334,34 @@ set(ThirdPartyDir "${CMAKE_SOURCE_DIR}/third_party")
 # CMakeLists so that the two games cannot drift apart in what they think is
 # shared. See claude/DF3-ARC03-Rule.md.
 set(GameSharedCGameFiles
-	"${GameSharedDir}/cgame/FX_ATSTMain.cpp"
-	"${GameSharedDir}/cgame/cg_consolecmds.cpp"
-	"${GameSharedDir}/cgame/FxScheduler.cpp"
-	"${GameSharedDir}/cgame/FxUtil.cpp"
-	"${GameSharedDir}/cgame/FxPrimitives.cpp"
-	"${GameSharedDir}/cgame/animtable.cpp"
-	"${GameSharedDir}/cgame/FxTemplate.cpp"
-	"${GameSharedDir}/cgame/FX_Blaster.cpp"
-	"${GameSharedDir}/cgame/FX_Bowcaster.cpp"
-	"${GameSharedDir}/cgame/FX_BryarPistol.cpp"
-	"${GameSharedDir}/cgame/FX_DEMP2.cpp"
-	"${GameSharedDir}/cgame/FX_Disruptor.cpp"
-	"${GameSharedDir}/cgame/FX_Emplaced.cpp"
-	"${GameSharedDir}/cgame/FX_Flechette.cpp"
-	"${GameSharedDir}/cgame/FX_HeavyRepeater.cpp"
-	"${GameSharedDir}/cgame/FX_RocketLauncher.cpp"
-	"${GameSharedDir}/cgame/cg_effects.cpp"
-	"${GameSharedDir}/cgame/cg_servercmds.cpp"
-	"${GameSharedDir}/cgame/cg_credits.cpp"
-	"${GameSharedDir}/cgame/cg_datapad.cpp"
-	"${GameSharedDir}/cgame/cg_drawtools.cpp"
-	"${GameSharedDir}/cgame/cg_loadout.cpp"
-	"${GameSharedDir}/cgame/cg_marks.cpp"
-	"${GameSharedDir}/cgame/cg_syscalls.cpp"
-	"${GameSharedDir}/cgame/cg_text.cpp"
-	"${GameSharedDir}/cgame/cg_localents.cpp"
-	"${GameSharedDir}/cgame/cg_lights.cpp"
-	"${GameSharedDir}/cgame/cg_playerstate.cpp"
+	"${GameCommonDir}/cgame/FX_ATSTMain.cpp"
+	"${GameCommonDir}/cgame/cg_consolecmds.cpp"
+	"${GameCommonDir}/cgame/FxScheduler.cpp"
+	"${GameCommonDir}/cgame/FxUtil.cpp"
+	"${GameCommonDir}/cgame/FxPrimitives.cpp"
+	"${GameCommonDir}/cgame/animtable.cpp"
+	"${GameCommonDir}/cgame/FxTemplate.cpp"
+	"${GameCommonDir}/cgame/FX_Blaster.cpp"
+	"${GameCommonDir}/cgame/FX_Bowcaster.cpp"
+	"${GameCommonDir}/cgame/FX_BryarPistol.cpp"
+	"${GameCommonDir}/cgame/FX_DEMP2.cpp"
+	"${GameCommonDir}/cgame/FX_Disruptor.cpp"
+	"${GameCommonDir}/cgame/FX_Emplaced.cpp"
+	"${GameCommonDir}/cgame/FX_Flechette.cpp"
+	"${GameCommonDir}/cgame/FX_HeavyRepeater.cpp"
+	"${GameCommonDir}/cgame/FX_RocketLauncher.cpp"
+	"${GameCommonDir}/cgame/cg_effects.cpp"
+	"${GameCommonDir}/cgame/cg_servercmds.cpp"
+	"${GameCommonDir}/cgame/cg_credits.cpp"
+	"${GameCommonDir}/cgame/cg_datapad.cpp"
+	"${GameCommonDir}/cgame/cg_drawtools.cpp"
+	"${GameCommonDir}/cgame/cg_loadout.cpp"
+	"${GameCommonDir}/cgame/cg_marks.cpp"
+	"${GameCommonDir}/cgame/cg_syscalls.cpp"
+	"${GameCommonDir}/cgame/cg_text.cpp"
+	"${GameCommonDir}/cgame/cg_localents.cpp"
+	"${GameCommonDir}/cgame/cg_lights.cpp"
+	"${GameCommonDir}/cgame/cg_playerstate.cpp"
 	)
 
 # And the first HEADER of the client game. The two copies differed by two lines,
@@ -374,11 +374,11 @@ set(GameSharedCGameFiles
 # unqualified "FxSystem.h" from FxPrimitives.h beside it finds its own tree and
 # nothing else; "cgame/FxSystem.h" misses both game directories and lands here.
 set(GameSharedCGameHeaders
-	"${GameSharedDir}/cgame/FxPrimitives.h"
-	"${GameSharedDir}/cgame/FxUtil.h"
-	"${GameSharedDir}/cgame/FxScheduler.h"
-	"${GameSharedDir}/cgame/FxSystem.h"
-	"${GameSharedDir}/cgame/cg_camera.h"
+	"${GameCommonDir}/cgame/FxPrimitives.h"
+	"${GameCommonDir}/cgame/FxUtil.h"
+	"${GameCommonDir}/cgame/FxScheduler.h"
+	"${GameCommonDir}/cgame/FxSystem.h"
+	"${GameCommonDir}/cgame/cg_camera.h"
 	)
 
 # The same destination again, for three headers of the game library. They were
@@ -390,7 +390,7 @@ set(GameSharedCGameHeaders
 # The include spellings had to change, and that is the whole mechanism. Each was
 # reached as an unqualified "bset.h" from a file sitting beside it, which finds
 # the copy in its own tree and can find nothing else. Qualified as "game/bset.h"
-# it misses ${JODir}/game (the copy is gone) and lands on ${GameSharedDir}. Six
+# it misses ${JODir}/game (the copy is gone) and lands on ${GameCommonDir}. Six
 # include lines, three in each game.
 # And the first two SOURCES of the game library to be shared. What kept each of
 # them in two copies was a single include line - Outcast's precompiled-header
@@ -403,74 +403,74 @@ set(GameSharedCGameHeaders
 # FX_Emplaced.cpp applies. A build artefact of the MSVC era was making code look
 # like it had diverged when it had not.
 set(GameSharedGameFiles
-	"${GameSharedDir}/game/AI_Atst.cpp"
-	"${GameSharedDir}/game/AI_Default.cpp"
-	"${GameSharedDir}/game/AI_Droid.cpp"
-	"${GameSharedDir}/game/AI_ImperialProbe.cpp"
-	"${GameSharedDir}/game/AI_Interrogator.cpp"
-	"${GameSharedDir}/game/AI_MineMonster.cpp"
-	"${GameSharedDir}/game/AI_Mark1.cpp"
-	"${GameSharedDir}/game/AI_Mark2.cpp"
-	"${GameSharedDir}/game/AI_Remote.cpp"
-	"${GameSharedDir}/game/AI_Sentry.cpp"
-	"${GameSharedDir}/game/NPC_misc.cpp"
-	"${GameSharedDir}/game/G_Timer.cpp"
-	"${GameSharedDir}/game/g_camera.cpp"
-	"${GameSharedDir}/game/g_object.cpp"
-	"${GameSharedDir}/game/g_ref.cpp"
-	"${GameSharedDir}/game/g_session.cpp"
-	"${GameSharedDir}/game/g_usable.cpp"
-	"${GameSharedDir}/game/wp_flechette.cpp"
-	"${GameSharedDir}/game/wp_demp2.cpp"
-	"${GameSharedDir}/game/wp_disruptor.cpp"
-	"${GameSharedDir}/game/wp_det_pack.cpp"
-	"${GameSharedDir}/game/wp_atst.cpp"
-	"${GameSharedDir}/game/wp_bot_laser.cpp"
-	"${GameSharedDir}/game/wp_bowcaster.cpp"
-	"${GameSharedDir}/game/wp_blaster_rifle.cpp"
-	"${GameSharedDir}/game/wp_emplaced_gun.cpp"
-	"${GameSharedDir}/game/wp_rocket_launcher.cpp"
-	"${GameSharedDir}/game/g_roff.cpp"
-	"${GameSharedDir}/game/wp_saberLoad.cpp"
-	"${GameSharedDir}/game/nametables.cpp"
-	"${GameSharedDir}/game/g_svcmds.cpp"
-	"${GameSharedDir}/game/g_mover.cpp"
-	"${GameSharedDir}/game/g_target.cpp"
-	"${GameSharedDir}/game/g_misc_model.cpp"
-	"${GameSharedDir}/game/g_functions.cpp"
-	"${GameSharedDir}/game/g_svcmds.h"
-	"${GameSharedDir}/game/g_target.h"
-	"${GameSharedDir}/game/g_anims.h"
-	"${GameSharedDir}/game/g_functions.h"
-	"${GameSharedDir}/game/fields.h"
-	"${GameSharedDir}/game/wp_repeater.cpp"
-	"${GameSharedDir}/game/NPC_sounds.cpp"
-	"${GameSharedDir}/game/g_inventory.cpp"
-	"${GameSharedDir}/game/g_itemLoad.cpp"
-	"${GameSharedDir}/game/g_mem.cpp"
-	"${GameSharedDir}/game/g_objectives.cpp"
-	"${GameSharedDir}/game/wp_stun_baton.cpp"
-	"${GameSharedDir}/game/wp_trip_mine.cpp"
-	"${GameSharedDir}/game/wp_thermal.cpp"
-	"${GameSharedDir}/game/g_missile.cpp"
-	"${GameSharedDir}/game/wp_melee.cpp"
-	"${GameSharedDir}/game/g_weaponLoad.cpp"
+	"${GameCommonDir}/game/AI_Atst.cpp"
+	"${GameCommonDir}/game/AI_Default.cpp"
+	"${GameCommonDir}/game/AI_Droid.cpp"
+	"${GameCommonDir}/game/AI_ImperialProbe.cpp"
+	"${GameCommonDir}/game/AI_Interrogator.cpp"
+	"${GameCommonDir}/game/AI_MineMonster.cpp"
+	"${GameCommonDir}/game/AI_Mark1.cpp"
+	"${GameCommonDir}/game/AI_Mark2.cpp"
+	"${GameCommonDir}/game/AI_Remote.cpp"
+	"${GameCommonDir}/game/AI_Sentry.cpp"
+	"${GameCommonDir}/game/NPC_misc.cpp"
+	"${GameCommonDir}/game/G_Timer.cpp"
+	"${GameCommonDir}/game/g_camera.cpp"
+	"${GameCommonDir}/game/g_object.cpp"
+	"${GameCommonDir}/game/g_ref.cpp"
+	"${GameCommonDir}/game/g_session.cpp"
+	"${GameCommonDir}/game/g_usable.cpp"
+	"${GameCommonDir}/game/wp_flechette.cpp"
+	"${GameCommonDir}/game/wp_demp2.cpp"
+	"${GameCommonDir}/game/wp_disruptor.cpp"
+	"${GameCommonDir}/game/wp_det_pack.cpp"
+	"${GameCommonDir}/game/wp_atst.cpp"
+	"${GameCommonDir}/game/wp_bot_laser.cpp"
+	"${GameCommonDir}/game/wp_bowcaster.cpp"
+	"${GameCommonDir}/game/wp_blaster_rifle.cpp"
+	"${GameCommonDir}/game/wp_emplaced_gun.cpp"
+	"${GameCommonDir}/game/wp_rocket_launcher.cpp"
+	"${GameCommonDir}/game/g_roff.cpp"
+	"${GameCommonDir}/game/wp_saberLoad.cpp"
+	"${GameCommonDir}/game/nametables.cpp"
+	"${GameCommonDir}/game/g_svcmds.cpp"
+	"${GameCommonDir}/game/g_mover.cpp"
+	"${GameCommonDir}/game/g_target.cpp"
+	"${GameCommonDir}/game/g_misc_model.cpp"
+	"${GameCommonDir}/game/g_functions.cpp"
+	"${GameCommonDir}/game/g_svcmds.h"
+	"${GameCommonDir}/game/g_target.h"
+	"${GameCommonDir}/game/g_anims.h"
+	"${GameCommonDir}/game/g_functions.h"
+	"${GameCommonDir}/game/fields.h"
+	"${GameCommonDir}/game/wp_repeater.cpp"
+	"${GameCommonDir}/game/NPC_sounds.cpp"
+	"${GameCommonDir}/game/g_inventory.cpp"
+	"${GameCommonDir}/game/g_itemLoad.cpp"
+	"${GameCommonDir}/game/g_mem.cpp"
+	"${GameCommonDir}/game/g_objectives.cpp"
+	"${GameCommonDir}/game/wp_stun_baton.cpp"
+	"${GameCommonDir}/game/wp_trip_mine.cpp"
+	"${GameCommonDir}/game/wp_thermal.cpp"
+	"${GameCommonDir}/game/g_missile.cpp"
+	"${GameCommonDir}/game/wp_melee.cpp"
+	"${GameCommonDir}/game/g_weaponLoad.cpp"
 	)
 
 set(GameSharedGameHeaders
-	"${GameSharedDir}/game/ai.h"
-	"${GameSharedDir}/game/bg_local.h"
-	"${GameSharedDir}/game/bset.h"
-	"${GameSharedDir}/game/bstate.h"
-	"${GameSharedDir}/game/dmstates.h"
-	"${GameSharedDir}/game/events.h"
-	"${GameSharedDir}/game/g_items.h"
-	"${GameSharedDir}/game/g_roff.h"
-	"${GameSharedDir}/game/say.h"
-	"${GameSharedDir}/game/teams.h"
-	"${GameSharedDir}/game/w_local.h"
-	"${GameSharedDir}/game/weapons.h"
-	"${GameSharedDir}/game/wp_saber.h"
+	"${GameCommonDir}/game/ai.h"
+	"${GameCommonDir}/game/bg_local.h"
+	"${GameCommonDir}/game/bset.h"
+	"${GameCommonDir}/game/bstate.h"
+	"${GameCommonDir}/game/dmstates.h"
+	"${GameCommonDir}/game/events.h"
+	"${GameCommonDir}/game/g_items.h"
+	"${GameCommonDir}/game/g_roff.h"
+	"${GameCommonDir}/game/say.h"
+	"${GameCommonDir}/game/teams.h"
+	"${GameCommonDir}/game/w_local.h"
+	"${GameCommonDir}/game/weapons.h"
+	"${GameCommonDir}/game/wp_saber.h"
 	)
 
 # The same destination, for the script interpreter. The header comes first and
@@ -479,15 +479,15 @@ set(GameSharedGameHeaders
 # proves the include paths resolve without changing a single instruction. The
 # four sources follow once Outcast has a class that implements this interface.
 set(GameSharedIcarusFiles
-	"${GameSharedDir}/icarus/IcarusInterface.h"
-	"${GameSharedDir}/icarus/blockstream.h"
-	"${GameSharedDir}/icarus/sequence.h"
-	"${GameSharedDir}/icarus/sequencer.h"
-	"${GameSharedDir}/icarus/taskmanager.h"
-	"${GameSharedDir}/icarus/Sequence.cpp"
-	"${GameSharedDir}/icarus/TaskManager.cpp"
-	"${GameSharedDir}/icarus/Sequencer.cpp"
-	"${GameSharedDir}/icarus/BlockStream.cpp"
+	"${GameCommonDir}/icarus/IcarusInterface.h"
+	"${GameCommonDir}/icarus/blockstream.h"
+	"${GameCommonDir}/icarus/sequence.h"
+	"${GameCommonDir}/icarus/sequencer.h"
+	"${GameCommonDir}/icarus/taskmanager.h"
+	"${GameCommonDir}/icarus/Sequence.cpp"
+	"${GameCommonDir}/icarus/TaskManager.cpp"
+	"${GameCommonDir}/icarus/Sequencer.cpp"
+	"${GameCommonDir}/icarus/BlockStream.cpp"
 	)
 
 set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")
@@ -744,7 +744,7 @@ if(EXISTS "${CMAKE_SOURCE_DIR}/.git/HEAD")
 	endif()
 endif()
 
-configure_file(shared/qcommon/q_version.h.in shared/qcommon/q_version.h @ONLY)
+configure_file(src/core/q_version.h.in src/core/q_version.h @ONLY)
 
 #=============================================================================
 
@@ -752,26 +752,26 @@ configure_file(shared/qcommon/q_version.h.in shared/qcommon/q_version.h @ONLY)
 #
 #=============================================================================
 set(SharedCommonFiles
-	"${SharedDir}/qcommon/q_color.h"
-	"${SharedDir}/qcommon/q_color.cpp"
-	"${SharedDir}/qcommon/q_math.h"
-	"${SharedDir}/qcommon/q_math.cpp"
-	"${SharedDir}/qcommon/q_string.h"
-	"${SharedDir}/qcommon/q_string.cpp"
-	"${SharedDir}/qcommon/q_platform.h"
-	"${SharedDir}/qcommon/channels.h"
-	"${SharedDir}/qcommon/statindex.h"
-	"${SharedDir}/qcommon/surfaceflags.h"
-	"${SharedDir}/qcommon/persindex.h"
-	"${SharedDir}/qcommon/invindex.h"
-	"${CMAKE_BINARY_DIR}/shared/qcommon/q_version.h"
+	"${SrcDir}/core/q_color.h"
+	"${SrcDir}/core/q_color.cpp"
+	"${SrcDir}/core/q_math.h"
+	"${SrcDir}/core/q_math.cpp"
+	"${SrcDir}/core/q_string.h"
+	"${SrcDir}/core/q_string.cpp"
+	"${SrcDir}/core/q_platform.h"
+	"${SrcDir}/core/channels.h"
+	"${SrcDir}/core/statindex.h"
+	"${SrcDir}/core/surfaceflags.h"
+	"${SrcDir}/core/persindex.h"
+	"${SrcDir}/core/invindex.h"
+	"${CMAKE_BINARY_DIR}/src/core/q_version.h"
 	)
 set(SharedCommonSafeFiles
-	"${SharedDir}/qcommon/safe/gsl.h"
-	"${SharedDir}/qcommon/safe/string.cpp"
-	"${SharedDir}/qcommon/safe/string.h"
-	"${SharedDir}/qcommon/safe/sscanf.h"
-	"${SharedDir}/qcommon/safe/limited_vector.h"
+	"${SrcDir}/core/safe/gsl.h"
+	"${SrcDir}/core/safe/string.cpp"
+	"${SrcDir}/core/safe/string.h"
+	"${SrcDir}/core/safe/sscanf.h"
+	"${SrcDir}/core/safe/limited_vector.h"
 	)
 
 #=============================================================================
@@ -985,7 +985,7 @@ endif()
 # 3.4.14, and the 2 in SDL2 was not a version number to bump past. The event
 # names changed wholesale, the window is created without a position, the flags
 # became properties, the ticks became 64 bits, and the audio device became a
-# stream - which is why shared/sdl/sdl_sound.cpp is a rewrite rather than a
+# stream - which is why src/platform/sdl/sdl_sound.cpp is a rewrite rather than a
 # rename. The measurement that made this a plan rather than a hope is in
 # Upgrades.md: 268 SDL_ call sites, 178 distinct symbols, seven files, two of
 # which are 86% of the work.
@@ -1063,7 +1063,7 @@ set(BUILD_SHARED_LIBS ${DF3_SAVED_BUILD_SHARED_LIBS})
 add_subdirectory(third_party/minizip)
 
 # Add projects
-add_subdirectory(${CodeDir})
+add_subdirectory(${SrcDir})
 if(BuildJAGame)
 	add_subdirectory("${JADir}/game")
 endif()

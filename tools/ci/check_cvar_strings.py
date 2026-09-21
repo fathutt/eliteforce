@@ -55,7 +55,7 @@ def in_build_tree(path, root) -> bool:
 
 # A file that is nobody's to fix. Third-party trees have their own rules and
 # their own upstream.
-SKIP = ("third_party/", "shared/sdl/")
+SKIP = ("third_party/", "src/platform/sdl/")
 
 # How far a held pointer is followed. Far enough for the shape to be recognised
 # and near enough that an unrelated Cvar_Set twenty lines down is not called a

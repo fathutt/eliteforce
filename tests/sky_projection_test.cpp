@@ -22,7 +22,7 @@ Foundation.
 //
 // No renderer, no window, no graphics card. Float arithmetic and two tables.
 
-#include "../code/rd-vulkan/tr_sky_projection.h"
+#include "../src/render/vulkan/tr_sky_projection.h"
 
 #include <cstdio>
 #include <cmath>

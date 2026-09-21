@@ -25,17 +25,17 @@ set(TestFiles
 	"main.cpp"
 	"safe/string.cpp"
 	"safe/limited_vector.cpp"
-	"${SharedDir}/qcommon/safe/string.cpp"
+	"${SrcDir}/core/safe/string.cpp"
 	)
 if(MSVC)
 	set(TestFiles
 		${TestFiles}
-		"${SharedDir}/openjk.natvis"
+		"${CMAKE_SOURCE_DIR}/packaging/windows/openjk.natvis"
 		)
 endif()
 source_group( "tests" REGULAR_EXPRESSION ".*")
 source_group( "tests\\safe" REGULAR_EXPRESSION "safe/.*" )
-source_group( "qcommon\\safe" REGULAR_EXPRESSION "${SharedDir}/qcommon/safe/.*" )
+source_group( "qcommon\\safe" REGULAR_EXPRESSION "${SrcDir}/core/safe/.*" )
 
 if(MSVC)
 	set( Boost_USE_STATIC_LIBS ON )
@@ -46,7 +46,7 @@ set(TestTarget "UnitTests")
 set(TestLibraries "${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}")
 set(TestIncludeDirectories
 	"${Boost_INCLUDE_DIRS}"
-	"${SharedDir}"
+	"${SrcDir}"
 	"${GSLIncludeDirectory}"
 	)
 set(TestDefines "${SharedDefines}")

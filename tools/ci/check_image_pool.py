@@ -31,7 +31,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT_DIRS = ("code/rd-vulkan",)
+ROOT_DIRS = ("src/render/vulkan",)
 
 # How far after the assignment the guard may be. Four lines covers a blank line,
 # a comment and the check; more than that and a reader cannot see them together

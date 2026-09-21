@@ -18,7 +18,7 @@ Foundation.
 // three passes away from the mistake. Checking the derivation here is enormously
 // cheaper than finding it in a frame capture.
 
-#include "../code/rd-vulkan/rg_graph.h"
+#include "../src/render/vulkan/rg_graph.h"
 
 #include <cstdio>
 #include <string>

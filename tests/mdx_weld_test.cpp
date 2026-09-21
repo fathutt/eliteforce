@@ -25,7 +25,7 @@ Foundation.
 // The models are built here rather than loaded, because a fixture read off disk
 // can only ask the questions it happens to contain.
 
-#include "../code/rd-common/mdx_weld.h"
+#include "../src/render/common/mdx_weld.h"
 
 #include <math.h>
 #include <stdio.h>

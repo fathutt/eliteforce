@@ -97,8 +97,11 @@ def engine_decls():
     by that risk is two pairings and no findings. Left out on purpose.
     """
     out = {}
-    for p in glob.glob('code/**/*.h', recursive=True) + glob.glob('shared/**/*.h', recursive=True):
-        if 'third_party' in p:
+    # REPO-01: code/ and shared/ are src/ minus src/game. A glob is not a
+    # path literal, so the relayout's literal pass never saw this line, and
+    # the scan paired 65 trampolines of 92 instead of 90 until it was fixed.
+    for p in glob.glob('src/**/*.h', recursive=True):
+        if 'third_party' in p or p.startswith('src/game/'):
             continue
         try:
             s = re.sub(r'//[^\n]*', '', open(p, errors='replace').read())
@@ -107,7 +110,7 @@ def engine_decls():
         for m in RX_DECL.finditer(s):
             out.setdefault(m.group(1), set()).add((p, ' '.join(m.group(2).split())))
 
-    rp = 'code/rd-common/tr_public.h'
+    rp = 'src/render/common/tr_public.h'
     try:
         s = re.sub(r'//[^\n]*', '', open(rp, errors='replace').read())
         end = s.index('} refexport_t;')
@@ -117,7 +120,7 @@ def engine_decls():
     except (OSError, ValueError):
         pass
 
-    dp = 'code/client/cl_cgame.cpp'
+    dp = 'src/client/cl_cgame.cpp'
     try:
         s = re.sub(r'//[^\n]*', '', open(dp, errors='replace').read())
         for m in RX_DECL.finditer(s):
@@ -128,7 +131,7 @@ def engine_decls():
     return out
 
 
-def dispatcher_callees(path='code/client/cl_cgame.cpp'):
+def dispatcher_callees(path='src/client/cl_cgame.cpp'):
     """case CG_X -> the engine functions its body calls, fall-through shared."""
     s = re.sub(r'//[^\n]*', '', open(path, errors='replace').read())
     m = re.search(r'\bCL_CgameSystemCalls\s*\([^)]*\)\s*\{', s)
@@ -155,16 +158,16 @@ def dispatcher_callees(path='code/client/cl_cgame.cpp'):
 def game_source(game, name):
     """This game's copy of a source file, or the shared one if it has moved.
 
-    A file merged into games/shared is invisible to a tool that spells the
+    A file merged into src/game/common is invisible to a tool that spells the
     per-game path, and the compiler cannot see the breakage because a tool is
     not compiled. cg_syscalls.cpp moved on 14 September and these two scans
     stopped running at all - they are in no lane, so nothing said so. Checked
     now by tools/ci/check_tool_paths.py.
     """
-    per_game = os.path.join('games', game, name)
+    per_game = os.path.join('src', 'game', game, name)
     if os.path.exists(per_game):
         return per_game
-    return os.path.join('games', 'shared', name)
+    return os.path.join('src', 'game', 'common', name)
 
 
 def trampolines(game):

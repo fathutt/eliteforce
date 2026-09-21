@@ -34,7 +34,7 @@ Foundation.
 //
 // No renderer, no window, no graphics card, no map. Float arithmetic.
 
-#include "../code/rd-vulkan/tr_sun_shadow.h"
+#include "../src/render/vulkan/tr_sun_shadow.h"
 
 #include <cstdio>
 #include <cmath>

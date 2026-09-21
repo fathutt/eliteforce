@@ -87,17 +87,17 @@ ARCH="$(uname -m)"
 # Which of the two games. One engine binary runs both and com_game says which -
 # so the Outcast run is not a second build any more, it is the same executable
 # with a different argument and a different gamecode module. It is still not a
-# copy of this test: the string packages, the whole of games/jo/cgame and every
+# copy of this test: the string packages, the whole of src/game/jo/cgame and every
 # Com_IsOutcast() branch in shared code are only reached there.
 GAME_ID="${DF3_SMOKE_GAME:-ja}"
 ENGINE="$BUILD/df3.$ARCH"
 case "$GAME_ID" in
-    ja) COM_GAME="academy"; GAME="$BUILD/games/ja/game/jagame$ARCH.so" ;;
-    jo) COM_GAME="outcast"; GAME="$BUILD/games/jo/game/jogame$ARCH.so" ;;
+    ja) COM_GAME="academy"; GAME="$BUILD/src/game/ja/game/jagame$ARCH.so" ;;
+    jo) COM_GAME="outcast"; GAME="$BUILD/src/game/jo/game/jogame$ARCH.so" ;;
     *)  echo "DF3_SMOKE_GAME must be ja or jo, not $GAME_ID" >&2; exit 2 ;;
 esac
 
-RENDERER="$BUILD/code/rd-vulkan/rdsp-vulkan_$ARCH.so"
+RENDERER="$BUILD/src/render/vulkan/rdsp-vulkan_$ARCH.so"
 
 [ -f "$ENGINE" ] || { echo "not built: $ENGINE" >&2; exit 2; }
 
@@ -3316,7 +3316,7 @@ if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
         # THE FORCE SCREEN, SPENDING ITS ONE POINT AND TAKING IT BACK.
         #
         # Here rather than in a lane of its own because the screen needs a
-        # RUNNING GAME: everything it shows comes through code/api/loadout.h,
+        # RUNNING GAME: everything it shows comes through src/engine/api/loadout.h,
         # which answers nothing when there is no player, and this lane is
         # already standing in a map.
         #
@@ -4412,8 +4412,8 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # state to carry - and this fixture exists because until now it had none.
     #
     # WHY THIS IS THE ONE THING MISSING BEFORE THE TWO INTERPRETER TREES ARE
-    # MERGED. Of the 1162 lines that still differ between games/ja/icarus and
-    # games/jo/icarus after the mechanical vocabulary is normalised, 543 are
+    # MERGED. Of the 1162 lines that still differ between src/game/ja/icarus and
+    # src/game/jo/icarus after the mechanical vocabulary is normalised, 543 are
     # Load, Save and SaveCommand in the three classes. This lane is the only
     # place in the bench that saves and loads at all, and it does it on
     # df3_room - a map with no script on it. So those 543 lines are the largest
@@ -5642,7 +5642,7 @@ fi
 # on the disk, opens on the first tier because nothing is recorded, and offers
 # no way onward because there is no campaign file. The marking of finished
 # missions, the story ranges and the file format are decided in
-# code/qcommon/df3_campaign.cpp and asked directly by tests/campaign_test.cpp,
+# src/core/df3_campaign.cpp and asked directly by tests/campaign_test.cpp,
 # which can hand them any two strings it likes.
 # THE SAME SCREEN, CONVERTED.
 #
@@ -6404,7 +6404,7 @@ if [ "${DF3_SMOKE_RMLSETTINGS:-0}" = "1" ]; then
         # THE MOVES PAGE, which is the last screen the old interface still owned.
         #
         # Here rather than in the tier lane because it needs NO GAME: the table
-        # is in code/client/cl_moves.cpp and the preview is the same Ghoul2
+        # is in src/client/cl_moves.cpp and the preview is the same Ghoul2
         # element the character screen above has already proved draws. What is
         # new is the animation, and that is the whole reason for the walk.
         #
@@ -8662,7 +8662,7 @@ fi
 # THE DATAPAD, ASKED FOR BY NAME AND ANSWERED BY A DOCUMENT.
 #
 # The screen the client game used to draw. It is a document now, filled from one
-# call that returns what the player HAS - see code/api/datapad.h - and the whole
+# call that returns what the player HAS - see src/engine/api/datapad.h - and the whole
 # claim of this lane is that the data crossed: a weapon the fixture handed out
 # has to appear as a row, on a page nobody named in the markup.
 #
@@ -9164,7 +9164,7 @@ ENGINE_ARGS=(
 # The answer is never a bigger array. A cfg is one +command whatever is in it,
 # and there are four worked examples of that in this file.
 CONSOLE_LINE_CAP=$( sed -n 's/^#define[[:space:]]*MAX_CONSOLE_LINES[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
-    "$HERE/../../code/qcommon/common.cpp" )
+    "$HERE/../../src/core/common.cpp" )
 : "${CONSOLE_LINE_CAP:=96}"
 
 # "|| true" because grep -c exits 1 when it counts none, this file runs under
@@ -10415,7 +10415,7 @@ truncated by the loader, none means neither probe ran"
     #
     # The document exists and got its numbers from the game rather than showing
     # a table of noughts - which is what a screen with no loadout behind it
-    # looks like, and is exactly what it looked like before code/api/loadout.h.
+    # looks like, and is exactly what it looked like before src/engine/api/loadout.h.
     require 'RmlUi: showing rml/force.rml'
     forbid 'there is no game running'
 

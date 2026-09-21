@@ -80,8 +80,8 @@ if [ "${1:-}" = "--write-baseline" ]; then
 fi
 
 ENGINE="$BUILD/df3.$ARCH"
-GAME="$BUILD/games/ja/game/jagame$ARCH.so"
-RENDERER="$BUILD/code/rd-vulkan/rdsp-vulkan_$ARCH.so"
+GAME="$BUILD/src/game/ja/game/jagame$ARCH.so"
+RENDERER="$BUILD/src/render/vulkan/rdsp-vulkan_$ARCH.so"
 
 [ -f "$ENGINE" ] || { echo "not built: $ENGINE" >&2; exit 2; }
 [ -f "$RENDERER" ] || RENDERER=""

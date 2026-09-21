@@ -70,8 +70,8 @@ cpack_add_component_group(JK2SP
 if(WIN32)
 	set(CPACK_NSIS_DISPLAY_NAME "DF3")
 	set(CPACK_NSIS_PACKAGE_NAME "DF3")
-	set(CPACK_NSIS_MUI_ICON "${SharedDir}/icons/icon.ico")
-	set(CPACK_NSIS_MUI_UNIICON "${SharedDir}/icons/icon.ico")
+	set(CPACK_NSIS_MUI_ICON "${CMAKE_SOURCE_DIR}/packaging/windows/icons/icon.ico")
+	set(CPACK_NSIS_MUI_UNIICON "${CMAKE_SOURCE_DIR}/packaging/windows/icons/icon.ico")
 
 	set(CMAKE_INSTALL_SYSTEM_RUNTIME_LIBS_SKIP TRUE)
 	include(InstallRequiredSystemLibraries)
@@ -80,7 +80,7 @@ if(WIN32)
 	# so its block went with it.
 
 	if(BuildEngine)
-		string(REPLACE "/" "\\\\" ICON "${CodeDir}/win32/starwars.ico")
+		string(REPLACE "/" "\\\\" ICON "${SrcDir}/win32/starwars.ico")
 		set(CPACK_NSIS_CREATE_ICONS_EXTRA
 			"${CPACK_NSIS_CREATE_ICONS_EXTRA}
 			CreateShortCut '$SMPROGRAMS\\\\$STARTMENU_FOLDER\\\\Jedi Academy SP.lnk' \\\\
@@ -118,7 +118,7 @@ set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Jedi Knight II and Jedi Academy, modernis
 set(CPACK_PACKAGE_VENDOR "DF3 contributors")
 set(CPACK_PACKAGE_INSTALL_DIRECTORY "DF3")
 set(CPACK_RESOURCE_FILE_README "${CMAKE_SOURCE_DIR}/README.md")
-set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE.txt")
+set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/LICENSE")
 set(CPACK_PACKAGE_DIRECTORY ${PACKAGE_DIR})
 set(CPACK_BINARY_ZIP ON) # always create at least a zip file
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY 0) # prevent additional directory in zip

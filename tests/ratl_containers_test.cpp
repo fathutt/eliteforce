@@ -1,6 +1,6 @@
 // RATL's never-instantiated members, and the ones that did not compile.
 //
-// Every container in code/ratl is a template, and a member of a class template
+// Every container in src/core/ratl is a template, and a member of a class template
 // is not compiled until somebody instantiates it. Members of map_vs had never
 // been instantiated in twenty years, so they had never been compiled:
 //
@@ -35,7 +35,7 @@ static void Q_strncpyz( char *dest, const char *src, int destsize )
 	dest[destsize - 1] = '\0';
 }
 
-#include "../code/ratl/map_vs.h"
+#include "../src/core/ratl/map_vs.h"
 
 static int failures = 0;
 

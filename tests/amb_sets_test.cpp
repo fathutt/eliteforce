@@ -38,7 +38,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../code/client/snd_ambient_parse.h"
+#include "../src/audio/snd_ambient_parse.h"
 
 static int checks = 0;
 static int failures = 0;

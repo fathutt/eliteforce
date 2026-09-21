@@ -6,7 +6,7 @@
 
     api/ sits across the engine/game line rather than on either side of it, and
     everyone may include it. It is three headers - g_public.h, cg_public.h,
-    ui_public.h - and the rule for what may go there is in code/api/README.md.
+    ui_public.h - and the rule for what may go there is in src/engine/api/README.md.
     Because it is a layer of its own, an engine file that includes the gamecode
     is now a violation with nowhere to hide: the baseline no longer has an entry
     for the three that used to be legitimate.
@@ -44,7 +44,7 @@ def in_build_tree(path, root) -> bool:
 
 
 
-# code/ghoul2 is deliberately not in this table, and it is the one module the
+# src/render/ghoul2 is deliberately not in this table, and it is the one module the
 # four-layer model has no honest name for. It is included by the engine
 # (q_shared.h, sv_world.cpp) and it includes the renderer (tr_types.h,
 # mdx_format.h), so calling it "engine" makes five violations appear and calling
@@ -54,11 +54,15 @@ def in_build_tree(path, root) -> bool:
 
 # Layer name -> path prefixes that belong to it. Order matters only for output.
 LAYERS: dict[str, tuple[str, ...]] = {
-    "platform": ("shared/sys", "shared/sdl"),
-    "engine": ("code/qcommon", "code/server", "code/client", "shared/qcommon"),
-    "api": ("code/api",),
-    "render": ("code/rd-vulkan", "code/rd-common"),
-    "game": ("games/ja", "games/jo", "games/shared"),
+    "platform": ("src/platform/sys", "src/platform/sdl"),
+    # REPO-01: code/client split into src/client, src/audio (snd_*) and
+    # src/ui (cl_rml*). All three were "engine" as one directory and are
+    # "engine" still - leaving the two new ones out would have made their
+    # violations disappear by making them invisible, not by fixing them.
+    "engine": ("src/core", "src/server", "src/client", "src/audio", "src/ui"),
+    "api": ("src/engine/api",),
+    "render": ("src/render/vulkan", "src/render/common"),
+    "game": ("src/game/ja", "src/game/jo", "src/game/common"),
 }
 
 # What each layer is allowed to include from (itself always allowed).
@@ -102,14 +106,15 @@ def resolve(include: str, source: Path, root: Path) -> Path | None:
     candidate = (source.parent / include).resolve()
     if candidate.is_file():
         return candidate
-    # games/ja and games/jo are on this list because a file compiled into both
+    # src/game/ja and src/game/jo are on this list because a file compiled into both
     # game libraries writes "game/g_shared.h" and means a different file each
     # time. Without them that include resolves to nothing and the edge stops
     # being counted - which is not the same as it going away, and pocketing it
     # silently when the gamecode moved out of code/ would have been exactly the
     # sort of quiet gate this check exists to prevent.
-    for base in (root, root / "code", root / "shared",
-                 root / "games/ja", root / "games/jo"):
+    # REPO-01: code/ and shared/ were two include roots and are one now, src/.
+    for base in (root, root / "src",
+                 root / "src/game/ja", root / "src/game/jo"):
         candidate = (base / include).resolve()
         if candidate.is_file():
             return candidate

@@ -4,7 +4,7 @@
 eFlags is a bitfield in entityState_t and playerState_t, and each game declares
 its own list in games/<game>/game/bg_public.h. The lists were never the same.
 That is survivable while every file that reads a flag belongs to one game, and
-it stops being survivable the moment a file moves into games/shared: the shared
+it stops being survivable the moment a file moves into src/game/common: the shared
 file is compiled once per game, each time against that game's header, so one
 name silently becomes two different bits and the code reads whichever flag the
 other game happened to put there.
@@ -20,7 +20,7 @@ Two rules, and the first is the one that matters:
   A. A name declared in BOTH games must have the SAME value. This is the
      failure that compiles. Nothing catches it but this.
 
-  B. A name declared in only ONE game may not appear under games/shared. That
+  B. A name declared in only ONE game may not appear under src/game/common. That
      one would fail to compile in the other game anyway, but it fails there
      with an undeclared-identifier error a long way from the cause, and only if
      somebody builds the other game.
@@ -34,19 +34,19 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 GAMES = ("jo", "ja")
-SHARED = ROOT / "games" / "shared"
+SHARED = ROOT / "src" / "game" / "common"
 
 # #define EF_NAME    0x00000001    // comment
 DEFINE = re.compile(r"^#define\s+(EF_[A-Za-z0-9_]+)\s+(0x[0-9A-Fa-f]+|\d+)\b", re.M)
 USE = re.compile(r"\b(EF_[A-Za-z0-9_]+)\b")
 
-# Declared by the engine in code/api/g_public.h, which both games include. A
+# Declared by the engine in src/engine/api/g_public.h, which both games include. A
 # game header that redeclares one of these shadows the engine's number.
 ENGINE = {"EF_PERMANENT": 0x00080000, "EF_FORCE_VISIBLE": 0x00800000}
 
 
 def flags(game: str) -> dict[str, int]:
-    path = ROOT / "games" / game / "game" / "bg_public.h"
+    path = ROOT / "src" / "game" / game / "game" / "bg_public.h"
     text = path.read_text(encoding="utf-8", errors="replace")
     found = {}
     for name, value in DEFINE.findall(text):
@@ -74,7 +74,7 @@ def main() -> int:
         for name, value in ENGINE.items():
             if name in tables[game]:
                 bad.append("%s is declared in games/%s/game/bg_public.h; it belongs to "
-                           "code/api/g_public.h (0x%08X)" % (name, game, value))
+                           "src/engine/api/g_public.h (0x%08X)" % (name, game, value))
 
     # B. a per-game name in shared code
     per_game = (set(tables["jo"]) ^ set(tables["ja"]))

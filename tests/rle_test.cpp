@@ -28,7 +28,7 @@ Foundation.
 //      outside the output buffer. Under asan, with buffers sized exactly, that
 //      is the whole claim.
 
-#include "../code/qcommon/df3_rle.h"
+#include "../src/core/df3_rle.h"
 
 #include <cstdio>
 #include <cstdlib>

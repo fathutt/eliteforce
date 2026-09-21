@@ -27,7 +27,7 @@ Foundation.
 //
 // No renderer, no window, no graphics card, no map. Float arithmetic.
 
-#include "../code/rd-vulkan/tr_cluster.h"
+#include "../src/render/vulkan/tr_cluster.h"
 
 #include <cstdio>
 #include <cmath>
@@ -122,7 +122,7 @@ inline int clamp( int v, int lo, int hi )
 struct LightBlock { uvec4 clusterMask[CLUSTER_COUNT / 4]; };
 static LightBlock u_lights;
 
-#include "../code/rd-vulkan/shaders/glsl/common/cluster.glsl"
+#include "../assets/shaders/glsl/common/cluster.glsl"
 
 } // namespace glsl
 

@@ -4,10 +4,10 @@ quite MD4, and the difference is the reason this file exists rather than a
 call to hashlib.
 
 The savegame puts one of these over every chunk's payload
-(code/qcommon/df3_saved_game.cpp, SavedGame::write_chunk), which is why a
+(src/core/df3_saved_game.cpp, SavedGame::write_chunk), which is why a
 savegame cannot be corrupted in a chosen way by poking bytes: the engine would
 complain about the checksum instead of about the thing a fixture wanted to
-prove. See code/qcommon/md4.cpp.
+prove. See src/core/md4.cpp.
 
 TWO DEPARTURES FROM MD4, BOTH INHERITED FROM id AND BOTH MEASURED HERE RATHER
 THAN READ OFF THE PAGE. They were found by differential testing against the

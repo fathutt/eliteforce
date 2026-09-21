@@ -155,16 +155,16 @@ def collect(root):
     found = []
     errors = []
     for game in GAMES:
-        gameroot = os.path.join(root, "games", game)
+        gameroot = os.path.join(root, "src", "game", game)
         # fields.h may live in the game's own tree or, once ARC-96 shared it, in
-        # games/shared. Look in both, in the order the compiler does: the game's
-        # own include root comes first, games/shared second. A check that knows
+        # src/game/common. Look in both, in the order the compiler does: the game's
+        # own include root comes first, src/game/common second. A check that knows
         # only one of those paths goes blind the day the file moves, which is
         # exactly what happened to check_console_vocab and what it was taught out
         # of - find the file, do not assume where it sleeps.
         fields_h = None
         for candidate in (os.path.join(gameroot, "game", "fields.h"),
-                          os.path.join(root, "games", "shared", "game", "fields.h")):
+                          os.path.join(root, "src", "game", "common", "game", "fields.h")):
             if os.path.exists(candidate):
                 fields_h = candidate
                 break

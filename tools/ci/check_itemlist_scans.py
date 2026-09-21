@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A scan over bg_itemlist must run to bg_numItems, not to a sentinel.
 
-WHY THIS EXISTS. games/shared/game/g_items.h holds the ITM_ enumeration, it is
+WHY THIS EXISTS. src/game/common/game/g_items.h holds the ITM_ enumeration, it is
 shared by the two games, and it is the UNION of both. bg_itemlist is INDEXED BY
 THAT ENUMERATION - g_itemLoad.cpp puts each itemname into its own fixed slot -
 and items.dat names only the items its own game has. So the array is SPARSE:
@@ -49,7 +49,7 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TREES = ("games", "code")
+TREES = ("src",)   # REPO-01: was games, code
 SUFFIXES = (".h", ".cpp", ".hpp", ".c")
 
 ARRAY = "bg_itemlist"

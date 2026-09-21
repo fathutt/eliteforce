@@ -37,14 +37,12 @@ import re
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-TABLE = os.path.join(ROOT, "code", "rd-vulkan", "tr_init.cpp")
+TABLE = os.path.join(ROOT, "src", "render", "vulkan", "tr_init.cpp")
 
 # Where a use could be. The renderer owns these cvars, but the client reads a
 # few of them through its own copies, so both trees are searched.
 TREES = (
-    os.path.join(ROOT, "code"),
-    os.path.join(ROOT, "games"),
-    os.path.join(ROOT, "shared"),
+    os.path.join(ROOT, "src"),   # REPO-01: was code, games, shared
 )
 
 SOURCE = (".c", ".cpp", ".h", ".hpp")
@@ -137,7 +135,7 @@ def strip_strings(text):
 def sources():
     for tree in TREES:
         for dirpath, dirnames, filenames in os.walk(tree):
-            dirnames[:] = [d for d in dirnames if d != "third_party"]
+            dirnames[:] = sorted(d for d in dirnames if d != "third_party")
             for name in sorted(filenames):
                 if name.endswith(SOURCE):
                     yield os.path.join(dirpath, name)

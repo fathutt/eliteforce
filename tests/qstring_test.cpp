@@ -25,7 +25,7 @@ Foundation.
 // padding included - strncpy zero-fills the rest of the buffer and callers have
 // been getting that for twenty years.
 
-#include "../shared/qcommon/q_string.h"
+#include "../src/core/q_string.h"
 
 #include <cstdio>
 #include <cstring>

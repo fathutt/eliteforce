@@ -68,19 +68,19 @@ DIRECT_READS = ("FS_ReadFile",)
 # holds the JPEG *encoder*, which runs on the main thread for screenshots and is
 # entitled to the zone.
 DECODERS = {
-    "code/rd-vulkan/tr_image_tga.cpp": ("LoadTGAFromBuffer", "LoadTGA"),
-    "code/rd-vulkan/tr_image_png.cpp": ("Read", "ReadBytes", "LoadPNGFromBuffer",
+    "src/render/vulkan/tr_image_tga.cpp": ("LoadTGAFromBuffer", "LoadTGA"),
+    "src/render/vulkan/tr_image_png.cpp": ("Read", "ReadBytes", "LoadPNGFromBuffer",
                                         "LoadPNG", "png_print_error",
                                         "png_print_warning"),
-    "code/rd-vulkan/tr_image_jpg.cpp": ("LoadJPGFromBuffer", "LoadJPG",
+    "src/render/vulkan/tr_image_jpg.cpp": ("LoadJPGFromBuffer", "LoadJPG",
                                         "R_JPGOutputMessage"),
 }
 
 # Where a caller may live. The whole engine, because the savegame code calls a
 # decoder through the renderer interface and it is nowhere near the renderer -
-# the first version of this check looked only at code/rd-vulkan and passed a
+# the first version of this check looked only at src/render/vulkan and passed a
 # tree with `Z_Free(image)` on a decoded thumbnail in it.
-CALLER_DIRS = ("code", "games")
+CALLER_DIRS = ("src",)   # REPO-01: was code, games
 
 
 def strip_comments(text):
@@ -263,7 +263,7 @@ def main():
             checked_files += 1
             checked_names += len(names)
             for line, src, free, var in bad_frees(text, names):
-                how = ("R_ImageFreePixels" if "rd-vulkan" in str(path)
+                how = ("R_ImageFreePixels" if "/render/vulkan/" in path.as_posix()
                        else "re.FreeImagePixels")
                 problems.append(
                     f"{path.relative_to(root)}:{line}: {free}( {var} ) frees a picture "
@@ -274,6 +274,12 @@ def main():
         print("\n".join(problems), file=sys.stderr)
         return 1
 
+    if checked_names == 0:
+        # The loaders have callers; none found is a search in the wrong place.
+        # REPO-01: on the moved tree this found 0 buffers and passed.
+        print("check_image_pixels: no decoded-picture buffer found anywhere, so "
+              "this check is looking at the wrong tree")
+        return 2
     print(f"checked {checked_files} file(s) and {checked_names} decoded-picture "
           f"buffer(s)")
     print("OK: no decode path allocates from the zone or reads a file itself, "

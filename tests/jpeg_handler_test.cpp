@@ -33,7 +33,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 static int said = 0;
 #define DF3_JpegSay( text )		do { (void)(text); said++; } while ( 0 )
 
-#include "../code/rd-vulkan/tr_image_jpg_error.h"
+#include "../src/render/vulkan/tr_image_jpg_error.h"
 
 static int checks = 0;
 static int failures = 0;

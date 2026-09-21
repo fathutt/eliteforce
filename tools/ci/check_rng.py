@@ -20,7 +20,7 @@ reseeded them from the wall clock. Nothing crashed and nothing looked wrong;
 what was lost is the ability to say "run that again" about anything at all.
 
 The engine has its own generator - Q_flrand, Q_irand, and Q_random for a caller
-that wants a stream of its own - and shared/qcommon/q_math.cpp is compiled
+that wants a stream of its own - and src/core/q_math.cpp is compiled
 separately into the engine and into each game module, so those are separate
 streams by construction.
 
@@ -36,8 +36,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The engine. games/ is deliberately absent - see the note above.
-TREES = ("code", "shared")
+# The engine. src/game is deliberately absent - see the note above.
+# REPO-01: code/ and shared/ became src/ minus src/game.
+TREES = ("src",)
+EXCLUDE = ("src/game",)
 
 SUFFIXES = {".c", ".cpp", ".h", ".hpp"}
 
@@ -103,6 +105,8 @@ def main():
 		for path in sorted(base.rglob("*")):
 			if path.suffix.lower() not in SUFFIXES or not path.is_file():
 				continue
+			if path.relative_to(ROOT).as_posix().startswith(EXCLUDE):
+				continue
 			files += 1
 			text = strip_comments(path.read_text(encoding="utf-8", errors="replace"))
 			for number, line in enumerate(text.split("\n"), 1):
@@ -118,6 +122,11 @@ def main():
 		print(REMEDY, file=sys.stderr)
 		return 1
 
+	if files == 0:
+		# REPO-01: on the moved tree this read no file and passed.
+		print("check_rng: no engine source found, so this check is looking at "
+		      "the wrong tree", file=sys.stderr)
+		return 2
 	print("checked %d engine file(s) for rand(), srand() and RAND_MAX" % files)
 	print("OK: the engine's random numbers are its own")
 	return 0
