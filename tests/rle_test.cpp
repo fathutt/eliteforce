@@ -14,7 +14,7 @@ Foundation.
 //
 // A .sav is a file players send each other, and every chunk of one is stored
 // through this. What the decoder used to do with a malformed chunk is in the
-// comment at the top of df3_rle.h: three overflows and a hang, none of which
+// comment at the top of rle.h: three overflows and a hang, none of which
 // needed anything cleverer than a wrong byte.
 //
 // Two halves here, and the first is what makes the second safe to believe:
@@ -28,7 +28,7 @@ Foundation.
 //      outside the output buffer. Under asan, with buffers sized exactly, that
 //      is the whole claim.
 
-#include "../src/core/df3_rle.h"
+#include "../src/core/rle.h"
 
 #include <cstdio>
 #include <cstdlib>

@@ -12,7 +12,7 @@ Foundation.
 
 #include "client.h"
 #include "cl_saber.h"
-#include "../core/df3_ext_data.h"
+#include "../core/ext_data.h"
 
 #define CL_MAX_SABERS		256
 #define MAX_SABER_DATA		0x40000
@@ -91,7 +91,7 @@ closing brace butted straight against the next file's first name would make one
 token out of two, so a space goes between. Kept because the files on disk are
 the ones the game shipped and one of them does end that way.
 
-IT IS src/core/df3_ext_data.h's NOW, and this file is the reason that header
+IT IS src/core/ext_data.h's NOW, and this file is the reason that header
 can be trusted at all. The same twenty lines existed in SIX places - here, both
 vehicle loaders, wp_saberLoad.cpp and NPC_stats.cpp in both games - and this is
 the only one of the six with a lane behind it: smokermlsettings reads

@@ -4375,7 +4375,7 @@ void FS_InitFilesystem( void ) {
 	// removing rather than a check we wanted.
 	//
 	// df3_manifest.txt is written by every build into base/ and is described by
-	// cmake/Manifest.cmake as part of the payload, for exactly this reason: if
+	// cmake/manifest.cmake as part of the payload, for exactly this reason: if
 	// the manifest did not arrive then none of our data did. That makes it the
 	// honest probe. Com_ReportShippedData reads the same file a moment later
 	// and says which of the seven things under base/ are missing; this only

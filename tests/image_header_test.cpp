@@ -22,7 +22,7 @@ Built without the renderer, which is the point of the reader living in its own
 unit: every file here is written by the test.
 */
 
-#include "../src/render/common/df3_image_header.h"
+#include "../src/render/common/image_header.h"
 
 #include <stdio.h>
 #include <string.h>

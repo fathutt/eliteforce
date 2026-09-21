@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_functions.h"
 #include "../cgame/cg_media.h"
 #include "g_navigator.h"
-#include "../../../core/df3_strip_ext.h"
+#include "../../../core/strip_ext.h"
 
 //client side shortcut hacks from cg_local.h
 extern void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunkType );

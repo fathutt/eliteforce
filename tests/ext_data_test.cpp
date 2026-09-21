@@ -38,7 +38,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../src/core/df3_ext_data.h"
+#include "../src/core/ext_data.h"
 
 static int checks = 0;
 static int failures = 0;

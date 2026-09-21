@@ -29,11 +29,11 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // A user mod should never modify this file
 
 #include "core/q_math.h"
-#include "core/df3_titles.h"
+#include "core/titles.h"
 #include "core/q_color.h"
 #include "core/q_string.h"
 // The numbers that differ between Jedi Outcast and Jedi Academy, in one table.
-#include "core/df3_game_limits.h"
+#include "core/game_limits.h"
 
 #ifdef _MSC_VER
 
@@ -189,7 +189,7 @@ const char *Com_LegacyConfigName( void );	// PRODUCT_NAME ".cfg", migrated from 
 #endif
 
 #include "core/q_platform.h"
-#include "df3_saved_game_helper_fwd.h"
+#include "saved_game_helper_fwd.h"
 
 // Which game this is. Declared here rather than in qcommon.h because the
 // structures that ask are shared with the gamecode - see the note at the
@@ -764,7 +764,7 @@ Ghoul2 Insert End
 #define	CS_MODELS			10
 
 // CS_SKYBOXORG, CS_SOUNDS, CS_BSP_MODELS and CS_EFFECTS are per game and live
-// together in df3_game_limits.h: the two layouts are worth reading side by
+// together in game_limits.h: the two layouts are worth reading side by
 // side, and four conditionals interleaved with the shared slots are not a
 // layout anyone can read.
 #define	CS_PLAYERS			(CS_SOUNDS+MAX_SOUNDS)

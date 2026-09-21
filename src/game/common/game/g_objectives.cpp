@@ -44,7 +44,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "game/objectives.h"
 #include "game/g_functions.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 qboolean	missionInfo_Updated;
 

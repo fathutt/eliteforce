@@ -20,7 +20,7 @@ longer possible IN the list. What is still possible is the three copies of the
 NAMES drifting apart:
 
     src/core/q_shared.h          forcePowers_t, the enum itself
-    src/core/df3_force_side.h    DF3_FORCE_SIDE_LIST, the classification
+    src/core/force_side.h    DF3_FORCE_SIDE_LIST, the classification
     tests/force_side_test.cpp        the stand-in enum the test compiles against
 
 The middle one is guarded by the compiler in a real build - the switch has no
@@ -121,7 +121,7 @@ _selftest()
 def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else ".")
     shared = root / "src" / "core" / "q_shared.h"
-    header = root / "src" / "core" / "df3_force_side.h"
+    header = root / "src" / "core" / "force_side.h"
     test = root / "tests" / "force_side_test.cpp"
 
     for path in (shared, header, test):

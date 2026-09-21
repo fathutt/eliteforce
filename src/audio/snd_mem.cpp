@@ -26,7 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "snd_local.h"
 #include "snd_codec.h"
-#include "../core/df3_wav_parse.h"
+#include "../core/wav_parse.h"
 
 #include <string>
 
@@ -50,7 +50,7 @@ extern cvar_t		*s_lip_threshold_4;
 ============
 GetWavinfo
 
-The walk is in src/core/df3_wav_parse.h now: a pointer, a length, no file
+The walk is in src/core/wav_parse.h now: a pointer, a length, no file
 globals, and chunk arithmetic in 64 bits. See the long note at the top of that
 header for the four things measured on what used to be here - a read past the
 end of a four-byte file, a division by a bit depth of nought, a signed overflow

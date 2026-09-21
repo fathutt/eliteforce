@@ -5642,7 +5642,7 @@ fi
 # on the disk, opens on the first tier because nothing is recorded, and offers
 # no way onward because there is no campaign file. The marking of finished
 # missions, the story ranges and the file format are decided in
-# src/core/df3_campaign.cpp and asked directly by tests/campaign_test.cpp,
+# src/core/campaign.cpp and asked directly by tests/campaign_test.cpp,
 # which can hand them any two strings it likes.
 # THE SAME SCREEN, CONVERTED.
 #

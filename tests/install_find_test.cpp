@@ -20,11 +20,11 @@ Foundation.
 // registry at all.
 //
 // What is NOT checked here is whether a candidate really is a game: that is
-// df3_install_scan.cpp and tests/install_scan_test.cpp. This half is allowed to
+// install_scan.cpp and tests/install_scan_test.cpp. This half is allowed to
 // be generous and the test says so by asserting that it offers MORE than the
 // right answer.
 
-#include "../src/app/df3_install_find.h"
+#include "../src/app/install_find.h"
 
 #include <cstdio>
 #include <cstring>

@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 #include "tr_ghoul2_bonemap.h"
 #include "render/common/mdx_weld.h"
 #include "client/client.h"	//FIXME!! EVIL - just include the definitions needed

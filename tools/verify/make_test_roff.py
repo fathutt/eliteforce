@@ -32,7 +32,7 @@ THE FORMAT, version 1, and it is twelve bytes and then a table:
 
 THE COUNT IS A FLOAT and that is not a transcription error. g_roff.h says so in
 its own comment - "There isn't any reason for this to be anything other than an
-int, sigh..." - and src/core/df3_roff_check.h exists because the shipped
+int, sigh..." - and src/core/roff_check.h exists because the shipped
 reader cast it with (int) and nothing else, which is undefined for a NaN. We
 write 20.0f where a reader expecting an int would read 0x41A00000. Getting this
 wrong produces a file that parses to a nonsense frame count rather than a file

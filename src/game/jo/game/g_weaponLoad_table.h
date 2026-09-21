@@ -56,5 +56,5 @@ static qboolean G_WeaponNumForPerGameName( const char *tokenStr, int *weaponNum 
 
 // The retail installation the player should check for a missing weapons.dat.
 // This is the RETAIL name on purpose, not DF3_TITLE_OUTCAST - it names a folder
-// on their disk. See src/core/df3_titles.h.
+// on their disk. See src/core/titles.h.
 #define DF3_RETAIL_GAME_NAME	"Jedi Outcast"

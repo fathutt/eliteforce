@@ -21,7 +21,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 //NPC_stats.cpp
-#include "core/df3_ext_data.h"
+#include "core/ext_data.h"
 #include "b_local.h"
 #include "b_public.h"
 #include "anims.h"
@@ -4052,7 +4052,7 @@ void NPC_LoadParms( void )
 
 	//gi.Printf( "Parsing ext_data/npcs/*.npc definitions\n" );
 
-	// The bound comes off the declaration. See src/core/df3_ext_data.h -
+	// The bound comes off the declaration. See src/core/ext_data.h -
 	// this was one of six copies of the same twenty lines.
 	DF3_ExtDataInit( &parms, NPCParms, sizeof( NPCParms ) );
 

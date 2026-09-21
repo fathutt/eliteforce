@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 
 #include "render/ghoul2/G2.h"
 #include "render/ghoul2/g2_local.h"
@@ -739,7 +739,7 @@ void RE_RenderScene( const refdef_t *fd ) {
 		}
 	}
 	// The whole front end for one view: what is in the scene, where it is, and
-	// which of it is worth drawing. See ../qcommon/df3_profile.h.
+	// which of it is worth drawing. See ../qcommon/profile.h.
 	DF3_PROFILE_SCOPE( JP_SCENE );
 
 	renderCommand_t	lastRenderCommand;

@@ -48,7 +48,7 @@ typedef enum {
 	NUM_FORCE_POWERS
 } forcePowers_t;
 
-#include "../src/core/df3_force_side.h"
+#include "../src/core/force_side.h"
 
 static int checks = 0;
 static int failures = 0;

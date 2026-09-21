@@ -133,7 +133,7 @@ import sys
 
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat-baseline.txt")
+BASELINE = os.path.join(ROOT, "tools", "ci", "saveformat_baseline.txt")
 
 # Which recipe computed the digest in the baseline. It is written into the file
 # so that changing the recipe is a visible, deliberate act rather than a silent

@@ -492,7 +492,7 @@ set(GameSharedIcarusFiles
 
 set(GSLIncludeDirectory "${ThirdPartyDir}/gsl-lite/include")
 
-include(InstallConfig)
+include(install_config)
 
 #=============================================================================
 #
@@ -825,7 +825,7 @@ endif()
 
 option(DF3_BUILD_SHADERS "Compile GLSL to shaders.pak" ${DF3_SHADERS_DEFAULT})
 if(DF3_BUILD_SHADERS)
-    include(Shaders)
+    include(shaders)
     df3_add_shaders(shaders)
 else()
     message(STATUS
@@ -835,42 +835,42 @@ endif()
 
 # Deleting what the build no longer produces, and noticing that it no longer
 # produces it. Included before the six data targets because each of them calls
-# into it. See cmake/Prune.cmake.
-include(Prune)
+# into it. See cmake/prune.cmake.
+include(prune)
 
-# The generated font atlases, copied into base/fonts. See cmake/Fonts.cmake for
+# The generated font atlases, copied into base/fonts. See cmake/fonts.cmake for
 # why they are checked in rather than built here.
-include(Fonts)
+include(fonts)
 df3_add_fonts(fonts)
 
 # The interface documents, beside the fonts and for the same reasons.
-include(Rml)
+include(rml)
 df3_add_rml(rml)
 
 # The generated icon sheets, into base/icons. Checked in rather than built here
-# for the same reason the fonts are. See cmake/Icons.cmake.
-include(Icons)
+# for the same reason the fonts are. See cmake/icons.cmake.
+include(icons)
 df3_add_icons(icons)
 
-# Our own materials, into base/shaders. See cmake/Materials.cmake for why the
+# Our own materials, into base/shaders. See cmake/materials.cmake for why the
 # directory is not called shaders on our side.
-include(Materials)
+include(materials)
 df3_add_materials(materials)
 
 # Our own pictures, into base/textures. A material we ship may name one of
-# these; it may not contain one of theirs. See cmake/Textures.cmake.
-include(Textures)
+# these; it may not contain one of theirs. See cmake/textures.cmake.
+include(textures)
 df3_add_textures(textures)
 
 # The campaign the tier hub reads, into base/ext_data. It names retail maps and
-# retail string keys and contains none of either. See cmake/ExtData.cmake.
-include(ExtData)
+# retail string keys and contains none of either. See cmake/ext_data.cmake.
+include(ext_data)
 df3_add_ext_data(ext_data)
 
 # And a list of everything the blocks above just produced, so that an install
 # missing some of them says so instead of quietly drawing nothing.
-# See cmake/Manifest.cmake.
-include(Manifest)
+# See cmake/manifest.cmake.
+include(manifest)
 df3_add_manifest(manifest)
 
 # RmlUi, the interface library the menus are moving to.

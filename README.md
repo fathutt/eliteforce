@@ -106,7 +106,7 @@ got through once:
 | `actionlint` | broken workflows. **Install `shellcheck` too** - without it actionlint reads the YAML and skips every `run:` block, silently |
 
 Two of those are ratchets rather than gates: `check_layering.py` carries 25 inherited violations in
-`tools/ci/layering-baseline.txt` and `check_interface.py` carries a line count. Both files may shrink
+`tools/ci/layering_baseline.txt` and `check_interface.py` carries a line count. Both files may shrink
 and never grow.
 
 The rest of `local.sh` is builds - Release, Debug, Windows cross, sanitizers - the unit tests, and six

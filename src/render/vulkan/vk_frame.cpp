@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 
 void vk_create_sync_primitives( void )
 {

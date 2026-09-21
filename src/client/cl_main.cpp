@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../render/ghoul2/G2.h"
 #include "core/stringed_ingame.h"
 #include "platform/sys/sys_loadlib.h"
-#include "core/df3_saved_game.h"
+#include "core/saved_game.h"
 
 #define	RETRANSMIT_TIMEOUT	3000	// time between connection packet retransmits
 

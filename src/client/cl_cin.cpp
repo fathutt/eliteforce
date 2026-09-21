@@ -43,7 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "client_ui.h"	// CHC
 #include "audio/snd_local.h"
 #include "core/stringed_ingame.h"
-#include "../core/df3_roq_check.h"
+#include "../core/roq_check.h"
 
 #define MAXSIZE				8
 #define MINSIZE				4
@@ -1022,7 +1022,7 @@ static qboolean readQuadInfo( byte *qData )
 	// qStatus at 1024x1024.
 	//
 	// The limits come from the declarations themselves, so shrinking either
-	// array moves the check with it. See src/core/df3_roq_check.h.
+	// array moves the check with it. See src/core/roq_check.h.
 	if ( !DF3_RoqQuadFits( xsize, ysize,
 			(unsigned long long)cinTable[currentHandle].samplesPerPixel,
 			(unsigned long long)sizeof( cin.linbuf ),

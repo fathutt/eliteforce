@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/df3_jobs.h"
+#include "../../core/jobs.h"
 
 #ifdef _G2_GORE
 #include "G2_gore_r2.h"

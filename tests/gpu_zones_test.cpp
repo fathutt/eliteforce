@@ -29,7 +29,7 @@ looks reasonable.
 
 /* The header names profile rows that live in the engine's enum. This test does
    not need them - it is about the pool and the state - so they are given
-   values here rather than dragging df3_profile.h and the engine behind it. */
+   values here rather than dragging profile.h and the engine behind it. */
 enum { JP_GPU_SHADOW, JP_GPU_MAIN, JP_GPU_AO, JP_GPU_BLOOM, JP_GPU_POST };
 
 #include "../src/render/vulkan/vk_gpu_zones.h"

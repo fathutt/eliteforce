@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // FRC-06: the classification this file used to carry as an array with no
 // readers. See the long note in the header for what was wrong with the array.
-#include "../../../core/df3_force_side.h"
+#include "../../../core/force_side.h"
 
 // The header names its own three sides so that nothing in src/core has to
 // include a game header. These are what makes them the SAME three: ps.forceSide
@@ -188,7 +188,7 @@ vec3_t	g_saberFlashPos = {0,0,0};
 
 /*
 forcePowerDarkLight used to be here: NUM_FORCE_POWERS entries, correct, and read
-by nothing in either game. It is now src/core/df3_force_side.h, as a list of
+by nothing in either game. It is now src/core/force_side.h, as a list of
 NAMES rather than of positions - its three saber entries were labelled one place
 out of step with the enum, which cost nothing only because all three were nought.
 */

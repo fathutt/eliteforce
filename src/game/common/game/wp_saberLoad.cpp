@@ -66,7 +66,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // methods could see the blade at all. WP_SaberSetDefaults below does that and
 // the rest properly, for both games, so the stopgap is gone.
 #include "core/q_shared.h"
-#include "core/df3_ext_data.h"
+#include "core/ext_data.h"
 #include "game/g_local.h"
 #include "game/wp_saber.h"
 #include "cgame/cg_local.h"
@@ -2610,7 +2610,7 @@ void WP_SaberLoadParms( void )
 
 	//gi.Printf( "Parsing *.sab saber definitions\n" );
 
-	// The bound comes off the declaration. See src/core/df3_ext_data.h -
+	// The bound comes off the declaration. See src/core/ext_data.h -
 	// this loop was one of six copies of the same twenty lines, and they did
 	// not agree with each other.
 	DF3_ExtDataInit( &parms, SaberParms, sizeof( SaberParms ) );

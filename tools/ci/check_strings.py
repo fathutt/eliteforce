@@ -61,10 +61,10 @@ RENDERER = "src/render/vulkan/"
 SUFFIXES = {".cpp", ".c", ".h", ".hpp"}
 
 HERE = Path(__file__).parent
-BASELINE = HERE / "strings-baseline.txt"
-RENDERER_BASELINE = HERE / "strings-renderer-baseline.txt"
-STRLEN_BASELINE = HERE / "strlen-math-baseline.txt"
-SCANF_BASELINE = HERE / "scanf-width-baseline.txt"
+BASELINE = HERE / "strings_baseline.txt"
+RENDERER_BASELINE = HERE / "strings_renderer_baseline.txt"
+STRLEN_BASELINE = HERE / "strlen_math_baseline.txt"
+SCANF_BASELINE = HERE / "scanf_width_baseline.txt"
 
 # A call, not a mention: the name followed by an open bracket, with nothing in
 # front of it that would make it part of a longer identifier or a member access.

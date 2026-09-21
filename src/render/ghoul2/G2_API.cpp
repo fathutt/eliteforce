@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // longer know what a model_t, a shader_t or a tess looks like. What they need
 // from the renderer they ask for - see ghoul2/g2_local.h.
 #include "core/qcommon.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 #include "render/common/tr_types.h"
 #include "ghoul2_shared.h"
 #include "render/ghoul2/G2.h"

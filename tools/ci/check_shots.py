@@ -38,7 +38,7 @@ import sys
 from pathlib import Path
 
 BENCH = "tools/verify/smoke_headless.sh"
-BASELINE = "tools/ci/shots-baseline.txt"
+BASELINE = "tools/ci/shots_baseline.txt"
 
 # The name has to END at whitespace or the end of the line: `df3_x_$lit` is not
 # a frame called df3_x_, and reading it as one produces a finding for a name

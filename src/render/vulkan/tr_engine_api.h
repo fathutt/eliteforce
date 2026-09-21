@@ -98,7 +98,7 @@ int			FS_Read( void *buffer, int len, fileHandle_t f );
 long		FS_ReadFile( const char *qpath, void **buffer );
 
 // LOAD-15: the same read, split so that the inflate can leave this thread. See
-// src/engine/api/df3_file_loc.h - the struct is there because both sides of this
+// src/engine/api/file_loc.h - the struct is there because both sides of this
 // interface have to agree on it.
 qboolean	FS_LocateSupported( void );
 qboolean	FS_LocateFile( const char *qpath, df3FileLoc_t *loc );

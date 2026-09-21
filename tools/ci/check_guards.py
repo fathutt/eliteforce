@@ -29,9 +29,9 @@ WHY A BASELINE. There were eighteen of these in the tree the day this was
 written and several are the same real trap: vk_update_pbr_descriptor sits under
 USE_VK_PBR and is called without it, so USE_VK_PBR cannot be turned off either.
 Fixing eighteen sites is not this commit's business, and a check nobody can turn
-on is worth nothing. So the known ones are written down in guards-baseline.txt
+on is worth nothing. So the known ones are written down in guards_baseline.txt
 with what they are, and the file MAY SHRINK AND MAY NEVER GROW - the same shape
-as badbsp-baseline.txt and for the same reason.
+as badbsp_baseline.txt and for the same reason.
 
 The parser is deliberately dull: comments and string literals are removed first
 (a commented-out call read as a real one was this check's first false positive),
@@ -49,7 +49,7 @@ import re
 import sys
 
 BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "guards-baseline.txt")
+                        "guards_baseline.txt")
 
 # Directories that hold somebody else's code. Their conditionals are their own
 # business and we do not get to have an opinion about them.
@@ -208,7 +208,7 @@ def main(argv):
         print("The symbol in the third column cannot be turned off: the build "
               "loses the definition and keeps the call. Move the definition "
               "out of the conditional, or put the caller inside it. If this is "
-              "deliberate, say so in guards-baseline.txt with "
+              "deliberate, say so in guards_baseline.txt with "
               "check_guards.py --update.", file=sys.stderr)
         return 1
 

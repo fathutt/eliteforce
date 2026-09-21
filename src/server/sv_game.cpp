@@ -30,8 +30,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "server.h"
 #include "../client/vmachine.h"
 #include "../client/client.h"
-#include "core/df3_saved_game.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game.h"
+#include "core/saved_game_helper.h"
 /*#include "..\renderer\tr_local.h"
 #include "..\renderer\tr_WorldEffects.h"*/
 /*

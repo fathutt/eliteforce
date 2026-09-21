@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../../server/exe_headers.h"
 
 #include "tr_common.h"
-#include "../common/df3_image_header.h"
+#include "../common/image_header.h"
 
 const int MAX_IMAGE_LOADERS = 10;
 struct ImageLoaderMap
@@ -327,7 +327,7 @@ static void R_ImageHeaderAgrees( const char *name, int headerFormat,
 	CL_RefPrintf( PRINT_WARNING,
 		"image header disagrees with the decoder for \"%s\": header says %ix%i, "
 		"decoder says %ix%i. LOAD-01 rests on these being the same - see "
-		"src/render/common/df3_image_header.h\n",
+		"src/render/common/image_header.h\n",
 		name, headerWidth, headerHeight, width, height );
 }
 

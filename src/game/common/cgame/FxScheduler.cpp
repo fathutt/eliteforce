@@ -42,7 +42,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/safe/string.h"
 #include <cmath>
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 CFxScheduler	theFxScheduler;
 

@@ -62,7 +62,7 @@ Foundation.
 #include "../server/exe_headers.h"
 
 #include "stringed_ingame.h"
-#include "df3_sp_parse.h"
+#include "sp_parse.h"
 #include "q_shared.h"
 #include "qcommon.h"
 

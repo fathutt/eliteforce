@@ -36,7 +36,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "render/ghoul2/ghoul2_gore.h"
 //rww - RAGDOLL_END
 
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 #include "core/game_version.h"
 
 extern void WP_SaberLoadParms( void );

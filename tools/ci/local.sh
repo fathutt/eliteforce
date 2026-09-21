@@ -700,6 +700,7 @@ stage_policy() {
     python3 "$ROOT/tools/ci/check_interface.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_sources.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_case_collisions.py" "$ROOT" &&
+    python3 "$ROOT/tools/ci/check_names.py" "$ROOT" &&
     python3 "$ROOT/tools/ci/check_strings.py" "$ROOT" &&
 
     # The four .dat loaders, where a bound written as a number guarded nothing
@@ -1440,13 +1441,13 @@ stage_tests_cxx() {
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/jobs_test" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/df3_jobs.cpp" -pthread || return 1
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/jobs.cpp" -pthread || return 1
     "$out/jobs_test" || return 1
 
     c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
         -fsanitize=thread \
         -o "$out/jobs_test_tsan" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/df3_jobs.cpp" -pthread || return 1
+        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/jobs.cpp" -pthread || return 1
     "$out/jobs_test_tsan" || return 1
 
     # THE RULE BEHIND g_forceManual, on every combination of its four inputs.
@@ -1632,7 +1633,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/image_header_test" \
         "$ROOT/tests/image_header_test.cpp" \
-        "$ROOT/src/render/common/df3_image_header.cpp" || return 1
+        "$ROOT/src/render/common/image_header.cpp" || return 1
     "$out/image_header_test" || return 1
 
     # Which game is in a directory. The launcher's first question, driven
@@ -1643,7 +1644,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/install_scan_test" \
         "$ROOT/tests/install_scan_test.cpp" \
-        "$ROOT/src/app/df3_install_scan.cpp" || return 1
+        "$ROOT/src/app/install_scan.cpp" || return 1
     "$out/install_scan_test" || return 1
 
     # Which half of the launcher's command line is a directory and which half is
@@ -1655,7 +1656,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/launcher_args_test" \
         "$ROOT/tests/launcher_args_test.cpp" \
-        "$ROOT/src/app/df3_launcher_args.cpp" || return 1
+        "$ROOT/src/app/launcher_args.cpp" || return 1
     "$out/launcher_args_test" || return 1
 
     # And where a game might be, against a machine that does not exist: a
@@ -1666,7 +1667,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/install_find_test" \
         "$ROOT/tests/install_find_test.cpp" \
-        "$ROOT/src/app/df3_install_find.cpp" || return 1
+        "$ROOT/src/app/install_find.cpp" || return 1
     "$out/install_find_test" || return 1
 
     # Q_strncpyz, and the one case the C library will not promise: a buffer
@@ -1710,7 +1711,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/campaign_test" \
         "$ROOT/tests/campaign_test.cpp" \
-        "$ROOT/src/core/df3_campaign.cpp" || return 1
+        "$ROOT/src/core/campaign.cpp" || return 1
     "$out/campaign_test" || return 1
 
     # The savegame's run-length coding, round-tripped and then attacked. A .sav
@@ -1719,7 +1720,7 @@ stage_tests_cxx() {
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -o "$out/rle_test" \
         "$ROOT/tests/rle_test.cpp" \
-        "$ROOT/src/core/df3_rle.cpp" || return 1
+        "$ROOT/src/core/rle.cpp" || return 1
     "$out/rle_test" || return 1
 
     # One zip handle, two readers. A pack keeps a single unzFile open and hands
@@ -2005,7 +2006,7 @@ stage_noassets() {
 #
 # The stage passes when a kind is refused with a message and the process
 # survives to +quit. The kinds that do something else today are in
-# tools/ci/badbsp-baseline.txt with what they do, and that file is the point of
+# tools/ci/badbsp_baseline.txt with what they do, and that file is the point of
 # the lane rather than an apology for it - a strip that comes up green the day
 # it is written is a strip nobody has shown to catch anything. On the commit it
 # was written against, eight of twenty-two were refused, nine were loaded and

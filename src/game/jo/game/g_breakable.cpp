@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "game/g_functions.h"
 #include "../cgame/cg_media.h"
-#include "../../../core/df3_strip_ext.h"
+#include "../../../core/strip_ext.h"
 
 
 //client side shortcut hacks from cg_local.h

@@ -24,7 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // tr_main.c -- main control flow for each frame
 
 #include "tr_local.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 #include "render/ghoul2/g2_local.h"
 
 trGlobals_t		tr;

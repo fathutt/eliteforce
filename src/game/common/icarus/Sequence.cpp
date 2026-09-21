@@ -35,7 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define STL_INSERT( a, b )		a.insert( a.end(), b );
 
 #include <assert.h>
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 #include "icarus/IcarusInterface.h"
 
 CSequence::CSequence( void )

@@ -34,7 +34,7 @@ void CG_GetLoadout( loadout_t *out );
 void CG_SetLoadout( const loadout_t *in );
 
 #include "core/sstring.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 //NOTENOTE: Be sure to change the mirrored code in g_shared.h
 typedef std::map< sstring_t, unsigned char, std::less<sstring_t> >	namePrecache_m;

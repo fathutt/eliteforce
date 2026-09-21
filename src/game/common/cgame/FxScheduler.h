@@ -30,7 +30,7 @@ typedef sstring_t fxString_t;
 
 #include "core/GenericParser2.h"
 #include "core/safe/string.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 #include <algorithm>
 

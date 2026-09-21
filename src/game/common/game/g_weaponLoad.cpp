@@ -54,7 +54,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // THE RETAIL NAME IN THE "weapons.dat is missing" ERROR. That message is ours,
 // and it names the game whose INSTALLATION the player should check, which is a
 // statement about a folder on their disk and stays the retail name - see
-// src/core/df3_titles.h on why those are not renamed. One macro per game.
+// src/core/titles.h on why those are not renamed. One macro per game.
 //
 // One thing was decided rather than moved: the bound on a parsed integer is
 // Academy's 200 and not Outcast's 100. It is a sanity check on a field neither

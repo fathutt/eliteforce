@@ -94,7 +94,7 @@ if(BuildEngine)
 	# empty.
 	set(EngineLibraries ${EngineLibraries} SDL3::SDL3)
 
-# THREADS, because src/core/df3_jobs.cpp is the first thing here that has
+# THREADS, because src/core/jobs.cpp is the first thing here that has
 # one. std::thread on glibc needs the pthread symbols linked in and the failure
 # is not a missing symbol at link time - it is a std::system_error thrown at the
 # first thread creation, at run time, in a build that compiled cleanly.
@@ -184,8 +184,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/net_chan.cpp"
 
 		"${SrcDir}/core/q_shared.cpp"
-		"${SrcDir}/core/df3_game_limits.h"
-		"${SrcDir}/core/df3_vec3.h"
+		"${SrcDir}/core/game_limits.h"
+		"${SrcDir}/core/vec3.h"
 		"${SrcDir}/core/q_shared.h"
 
 		"${SrcDir}/core/sstring.h"
@@ -204,22 +204,22 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/core/timing.h"
 		"${SrcDir}/core/MiniHeap.h"
 
-		"${SrcDir}/core/df3_i_saved_game.h"
-		"${SrcDir}/core/df3_saved_game.h"
-		"${SrcDir}/core/df3_saved_game.cpp"
-		"${SrcDir}/core/df3_jobs.cpp"
-		"${SrcDir}/core/df3_jobs.h"
-		"${SrcDir}/core/df3_force_floor.h"
-		"${SrcDir}/core/df3_force_side.h"
-		"${SrcDir}/core/df3_profile.cpp"
-		"${SrcDir}/core/df3_profile.h"
-		"${SrcDir}/core/df3_rle.h"
-		"${SrcDir}/core/df3_rle.cpp"
-		"${SrcDir}/core/df3_campaign.h"
-		"${SrcDir}/core/df3_campaign.cpp"
-		"${SrcDir}/core/df3_saved_game_helper.h"
-		"${SrcDir}/core/df3_saved_game_helper_fwd.h"
-		"${SrcDir}/core/df3_scope_guard.h"
+		"${SrcDir}/core/i_saved_game.h"
+		"${SrcDir}/core/saved_game.h"
+		"${SrcDir}/core/saved_game.cpp"
+		"${SrcDir}/core/jobs.cpp"
+		"${SrcDir}/core/jobs.h"
+		"${SrcDir}/core/force_floor.h"
+		"${SrcDir}/core/force_side.h"
+		"${SrcDir}/core/profile.cpp"
+		"${SrcDir}/core/profile.h"
+		"${SrcDir}/core/rle.h"
+		"${SrcDir}/core/rle.cpp"
+		"${SrcDir}/core/campaign.h"
+		"${SrcDir}/core/campaign.cpp"
+		"${SrcDir}/core/saved_game_helper.h"
+		"${SrcDir}/core/saved_game_helper_fwd.h"
+		"${SrcDir}/core/scope_guard.h"
 
 		${SharedCommonFiles}
 		)
@@ -501,15 +501,15 @@ endif(BuildEngine)
 if(BuildEngine)
 	set(LauncherName "df3_launcher")
 	set(LauncherFiles
-		"${SrcDir}/app/df3_launcher.h"
-		"${SrcDir}/app/df3_install_scan.h"
-		"${SrcDir}/app/df3_install_scan.cpp"
-		"${SrcDir}/app/df3_install_find.h"
-		"${SrcDir}/app/df3_install_find.cpp"
-		"${SrcDir}/app/df3_launcher_args.h"
-		"${SrcDir}/app/df3_launcher_args.cpp"
-		"${SrcDir}/app/df3_launcher.cpp"
-		"${SrcDir}/app/df3_launcher_win32.cpp"
+		"${SrcDir}/app/launcher.h"
+		"${SrcDir}/app/install_scan.h"
+		"${SrcDir}/app/install_scan.cpp"
+		"${SrcDir}/app/install_find.h"
+		"${SrcDir}/app/install_find.cpp"
+		"${SrcDir}/app/launcher_args.h"
+		"${SrcDir}/app/launcher_args.cpp"
+		"${SrcDir}/app/launcher.cpp"
+		"${SrcDir}/app/launcher_win32.cpp"
 		)
 
 	add_executable(${LauncherName} ${LauncherFiles})

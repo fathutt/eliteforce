@@ -20,7 +20,7 @@ single .skin file, a shader fragment, an ext_data table. Those are text, they
 are small, and they are indistinguishable from ours by any rule about shape.
 
 So the rule is inverted. Every file in this tree that is DATA rather than
-source has to be named in tools/ci/retail-baseline.txt, with its size. Adding
+source has to be named in tools/ci/retail_baseline.txt, with its size. Adding
 one is a deliberate act with a diff somebody reads. Anything that turns up
 unlisted fails, whatever it is called and whatever is in it.
 
@@ -59,7 +59,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-BASELINE = HERE / "retail-baseline.txt"
+BASELINE = HERE / "retail_baseline.txt"
 
 
 # WHAT COUNTS AS SOURCE, which is the half of the tree this says nothing about.
@@ -96,7 +96,7 @@ SKIP_PREFIXES = ("third_party/",)
 # same shape - generated inputs to the checks beside them - and they are not
 # somewhere retail could hide, because they are line-oriented text that a check
 # parses and would refuse.
-SKIP_SUFFIXES = ("-baseline.txt",)
+SKIP_SUFFIXES = ("_baseline.txt",)
 
 # Extensions that are never legitimate in this tree under any name.
 #

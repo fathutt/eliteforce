@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "core/ratl/string_vs.h"
-#include "core/df3_ext_data.h"
+#include "core/ext_data.h"
 
 #ifdef QAGAME
 extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
@@ -1300,7 +1300,7 @@ void BG_VehWeaponLoadParms( void )
 	df3ExtData_t	parms;
 
 	// THE BOUND COMES OFF THE DECLARATION, not off a literal written somewhere
-	// else. See src/core/df3_ext_data.h for what the arithmetic below used
+	// else. See src/core/ext_data.h for what the arithmetic below used
 	// to be and what it measured at.
 	DF3_ExtDataInit( &parms, VehWeaponParms, sizeof( VehWeaponParms ) );
 

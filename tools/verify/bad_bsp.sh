@@ -42,7 +42,7 @@
 #             because a refusal with no message is a bug report nobody can act
 #             on and should not be allowed to hide among the passes.)
 #
-# The kinds that are NOT refused today are listed in tools/ci/badbsp-baseline.txt
+# The kinds that are NOT refused today are listed in tools/ci/badbsp_baseline.txt
 # with what they do instead. That file is the point of this script rather than
 # an apology for it: a strip that comes up green on the day it is written is a
 # strip nobody has shown to work. It shrinks, it does not grow - a kind that
@@ -70,8 +70,8 @@ shift
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 ARCH="$(uname -m)"
-BASELINE="$ROOT/tools/ci/badbsp-baseline.txt"
-REFUSALS="$ROOT/tools/ci/badbsp-refusals.txt"
+BASELINE="$ROOT/tools/ci/badbsp_baseline.txt"
+REFUSALS="$ROOT/tools/ci/badbsp_refusals.txt"
 
 WRITE_BASELINE=0
 if [ "${1:-}" = "--write-baseline" ]; then

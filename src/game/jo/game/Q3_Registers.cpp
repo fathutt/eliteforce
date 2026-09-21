@@ -25,7 +25,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "g_local.h"
 #include "Q3_Registers.h"
 #include "Q3_Interface.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 varString_m		varStrings;
 varFloat_m		varFloats;

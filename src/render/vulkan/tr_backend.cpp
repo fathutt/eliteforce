@@ -22,7 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 #include "tr_allocator.h"
 #include "tr_WorldEffects.h"
 #include "tr_cluster.h"

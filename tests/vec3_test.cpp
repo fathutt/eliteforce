@@ -25,7 +25,7 @@ Foundation.
 //      way, on the same numbers, so that "it does what VectorSubtract did" is a
 //      statement someone measured rather than assumed.
 
-#include "../src/core/df3_vec3.h"
+#include "../src/core/vec3.h"
 
 #include <cstdio>
 #include <cstring>

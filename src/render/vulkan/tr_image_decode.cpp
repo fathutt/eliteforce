@@ -47,7 +47,7 @@ Foundation.
 
 #include "tr_common.h"
 
-#include "df3_decode_sink.h"
+#include "decode_sink.h"
 
 #include <stdlib.h>
 #include <stdarg.h>

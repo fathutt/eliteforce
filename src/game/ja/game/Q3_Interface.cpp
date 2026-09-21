@@ -41,7 +41,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/wp_saber.h"
 #include "g_vehicles.h"
 #include "g_navigator.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 extern	cvar_t	*com_buildScript;
 

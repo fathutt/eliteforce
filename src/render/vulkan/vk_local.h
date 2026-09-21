@@ -280,7 +280,7 @@ typedef unsigned int uvec4_t[4];
 
 // The query-pool layout and the zone state machine, kept where a test can reach
 // them without a device: tests/gpu_zones_test.cpp.
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 #include "vk_gpu_zones.h"
 
 // THE CEILING ON A UNIFORM BLOCK, and the reason the cluster grid is the size

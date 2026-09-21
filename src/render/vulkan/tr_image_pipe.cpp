@@ -54,8 +54,8 @@ Foundation.
 #include "../../server/exe_headers.h"
 
 #include "tr_local.h"
-#include "../common/df3_image_header.h"
-#include "../../core/df3_jobs.h"
+#include "../common/image_header.h"
+#include "../../core/jobs.h"
 
 // How much room a decoder gets to complain in while it is on a worker. Long
 // enough for a handful of libjpeg's lines; a decoder that says more than this
@@ -205,7 +205,7 @@ static void R_ImagePipeApply( image_t *image, byte *pic, int width, int height )
 
 		CL_RefPrintf( PRINT_WARNING,
 			"\"%s\" was handed out as %ix%i and decoded as %ix%i. The image is "
-			"being built again - see src/render/common/df3_image_header.h\n",
+			"being built again - see src/render/common/image_header.h\n",
 			image->imgName, image->width, image->height, width, height );
 
 		image->width = width;

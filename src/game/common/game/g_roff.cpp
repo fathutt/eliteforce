@@ -70,8 +70,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/Q3_Interface.h"
 #include "cgame/cg_local.h"
 #include "game/g_functions.h"
-#include "core/df3_saved_game_helper.h"
-#include "core/df3_roff_check.h"
+#include "core/saved_game_helper.h"
+#include "core/roff_check.h"
 
 
 // The list of precached ROFFs
@@ -709,7 +709,7 @@ int G_LoadRoff( const char *fileName )
 	// of a file whose only check was `len <= 0`. A four-byte "ROFF" read past
 	// the end INSIDE the function whose job was to say whether the file was
 	// valid. The three questions are in DF3_RoffParse with the four that were
-	// missing. See src/core/df3_roff_check.h.
+	// missing. See src/core/roff_check.h.
 	df3RoffInfo_t	roffInfo;
 	df3RoffResult_t	roffResult = DF3_RoffParse( (const unsigned char *)data, len, &roffInfo );
 

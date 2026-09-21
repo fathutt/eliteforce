@@ -21,7 +21,7 @@ that looks reasonable:
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../src/core/df3_force_floor.h"
+#include "../src/core/force_floor.h"
 
 static int checks = 0;
 static int failures = 0;

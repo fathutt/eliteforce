@@ -33,7 +33,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "cgame/cg_camera.h"
 #include "g_icarus.h"
 #include "core/sstring.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game_helper.h"
 
 extern void OBJ_LoadTacticalInfo(void);
 

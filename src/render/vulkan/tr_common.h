@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // by name like everything else in the renderer does.
 // LOAD-15: df3FileLoc_t, which both sides of the engine interface name.
 // tr_engine_api.h deliberately includes nothing, so it comes in ahead of it.
-#include "../../core/df3_file_loc.h"
+#include "../../core/file_loc.h"
 #include "tr_engine_api.h"
 
 #include "../common/tr_public.h"

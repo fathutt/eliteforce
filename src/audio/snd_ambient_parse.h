@@ -17,7 +17,7 @@ Foundation.
 THE GRAMMAR ABOVE THE TOKENISER, BEHIND A SINK OF FIVE POINTERS.
 
 WHY IT MOVED, and the reason is a defect rather than tidiness. The tokeniser
-went into src/core/df3_amb_parse.h and got 1358266 checks. The layer above
+went into src/core/amb_parse.h and got 1358266 checks. The layer above
 it - which keyword belongs to which kind of set, when a set ends, and WHERE THE
 CURSOR IS LEFT when it ends - stayed in snd_ambient.cpp, where a test cannot
 reach it without an engine, a sound system and an allocator.
@@ -65,7 +65,7 @@ the project's mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <stdarg.h>
 #include <stdio.h>
 
-#include "../core/df3_amb_parse.h"
+#include "../core/amb_parse.h"
 
 /* These mirror MAX_WAVES_PER_GROUP and MAX_SET_NAME_LENGTH in snd_ambient.h,
    which cannot be included here: it pulls in sstring, vector, map and the

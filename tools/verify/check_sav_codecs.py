@@ -3,7 +3,7 @@
 
 Both halves of this are transcriptions of C++ that nothing outside the engine
 could previously read, and a transcription checked by re-reading it is not
-checked at all. So this builds the engine's df3_rle.cpp and md4.cpp into two
+checked at all. So this builds the engine's rle.cpp and md4.cpp into two
 tiny drivers and compares, byte for byte, on hundreds of shaped and random
 inputs.
 
@@ -31,15 +31,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-import df3_rle
-import df3_md4
+import rle
+import md4
 
 RLE_DRIVER = r'''
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <vector>
-#include "df3_rle.h"
+#include "rle.h"
 int main(int argc, char **argv)
 {
     std::vector<unsigned char> in; unsigned char b[65536]; size_t n;
@@ -79,7 +79,7 @@ def build(tmp):
     open(rle_src, 'w').write(RLE_DRIVER)
     rle_bin = os.path.join(tmp, 'rle')
     subprocess.run([cxx, '-O2', '-std=c++17'] + inc + ['-o', rle_bin, rle_src,
-                    os.path.join(ROOT, 'src', 'core', 'df3_rle.cpp')], check=True)
+                    os.path.join(ROOT, 'src', 'core', 'rle.cpp')], check=True)
 
     md4_src = os.path.join(tmp, 'md4_driver.cpp')
     open(md4_src, 'w').write(MD4_DRIVER)
@@ -128,7 +128,7 @@ def main():
         cases = corpus(quick)
 
         for c in cases:
-            mine = df3_rle.rle_encode(c)
+            mine = rle.rle_encode(c)
             theirs = subprocess.run([rle_bin], input=c,
                                     capture_output=True, check=True).stdout
             if mine != theirs:
@@ -138,7 +138,7 @@ def main():
                     print('  python: %s' % mine[:64].hex())
                     print('  engine: %s' % theirs[:64].hex())
 
-            if df3_rle.rle_decode(theirs, len(c)) != c:
+            if rle.rle_decode(theirs, len(c)) != c:
                 failures += 1
                 print('the python decoder could not read the engine\'s own '
                       'encoding of %d byte(s)' % len(c))
@@ -153,14 +153,14 @@ def main():
 
             k = int(subprocess.run([md4_bin], input=c,
                                    capture_output=True, check=True).stdout.strip())
-            if df3_md4.block_checksum(c) != k:
+            if md4.block_checksum(c) != k:
                 failures += 1
                 if failures == 1:
                     print('CHECKSUM DIFFERS on %d byte(s): python %#x, engine %#x'
-                          % (len(c), df3_md4.block_checksum(c), k))
+                          % (len(c), md4.block_checksum(c), k))
 
         # The malformed inputs the decoder is required to refuse. Each one is a
-        # shape df3_rle.cpp names in a comment as having been read out of
+        # shape rle.cpp names in a comment as having been read out of
         # bounds by the version this replaced.
         refusals = [
             (b'\x00\x41', 4, 'a zero count'),
@@ -170,7 +170,7 @@ def main():
             (b'', 1, 'an empty stream that has not filled the output'),
         ]
         for src, want, what in refusals:
-            if df3_rle.rle_decode(src, want) is not None:
+            if rle.rle_decode(src, want) is not None:
                 failures += 1
                 print('the python decoder accepted %s' % what)
 
@@ -180,7 +180,7 @@ def main():
                 (b'abc', 'a448017aaf21d8525fc10ae87aa6729d'),
                 (b'message digest', 'd9130a8164549fe818874806e1c7014b'),
                 (b'abcdefghijklmnopqrstuvwxyz', 'd79e1c308aa5bbcdeea8ed63df412da9')):
-            if df3_md4.mdfour(text).hex() != digest:
+            if md4.mdfour(text).hex() != digest:
                 failures += 1
                 print('RFC 1320 vector failed for %r' % text)
 

@@ -29,7 +29,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <string>
 #include <vector>
 
-#include "../src/core/df3_sp_parse.h"
+#include "../src/core/sp_parse.h"
 
 static int checks = 0;
 static int failures = 0;

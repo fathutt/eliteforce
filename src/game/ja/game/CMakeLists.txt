@@ -182,11 +182,11 @@ set(JAGameCommonFiles
 	"${SrcDir}/core/timing.h"
 	"${SrcDir}/core/q_shared.cpp"
 	"${SrcDir}/core/q_shared.h"
-	"${SrcDir}/core/df3_i_saved_game.h"
-	"${SrcDir}/core/df3_saved_game_class_archivers.h"
-	"${SrcDir}/core/df3_saved_game_helper.h"
-	"${SrcDir}/core/df3_saved_game_helper_fwd.h"
-	"${SrcDir}/core/df3_scope_guard.h"
+	"${SrcDir}/core/i_saved_game.h"
+	"${SrcDir}/core/saved_game_class_archivers.h"
+	"${SrcDir}/core/saved_game_helper.h"
+	"${SrcDir}/core/saved_game_helper_fwd.h"
+	"${SrcDir}/core/scope_guard.h"
 	${SharedCommonFiles}
 	)
 source_group("common" FILES ${JAGameCommonFiles})

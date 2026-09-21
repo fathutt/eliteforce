@@ -21,14 +21,14 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
-#include "../../core/df3_profile.h"
+#include "../../core/profile.h"
 #include "core/matcomp.h"
 #include "render/ghoul2/G2.h"
 #include "core/MiniHeap.h"
 #include "server/server.h"
 #include "render/ghoul2/g2_local.h"
-#include "core/df3_saved_game.h"
-#include "core/df3_saved_game_helper.h"
+#include "core/saved_game.h"
+#include "core/saved_game_helper.h"
 
 #ifdef _G2_GORE
 #include "render/ghoul2/ghoul2_gore.h"

@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //NPC_stats.cpp
 
 #include "g_headers.h"
-#include "core/df3_ext_data.h"
+#include "core/ext_data.h"
 
 #include "b_local.h"
 #include "b_public.h"
@@ -2183,7 +2183,7 @@ void NPC_LoadParms( void )
 	char		npcExtensionListBuf[2048];			//	The list of file names read in
 	df3ExtData_t	parms;
 
-	// The bound comes off the declaration. See src/core/df3_ext_data.h:
+	// The bound comes off the declaration. See src/core/ext_data.h:
 	// this was one of six copies of the same twenty lines, and the copies did
 	// not agree - this one differed from the JKA copy in two ways, both of
 	// them defects, both of them silent.

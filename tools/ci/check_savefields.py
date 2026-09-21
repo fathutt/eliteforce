@@ -34,9 +34,9 @@ passes over what it fails to parse is a checker that a rename switches off.
 
 WHY A BASELINE. Not every pointer belongs in a save: gentity_t::fxFile is set
 from the entity string at spawn and turned into an index there. Those are
-deliberate and are written down in savefields-baseline.txt with the reason. The
-file MAY SHRINK AND MAY NEVER GROW, like badbsp-baseline.txt and
-guards-baseline.txt.
+deliberate and are written down in savefields_baseline.txt with the reason. The
+file MAY SHRINK AND MAY NEVER GROW, like badbsp_baseline.txt and
+guards_baseline.txt.
 
 AND IT DID SHRINK. level_locals_t::clients was in it, with "restored by hand
 after the read" as its reason. That was true and it was not enough: the
@@ -55,7 +55,7 @@ import re
 import sys
 
 BASELINE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "savefields-baseline.txt")
+                        "savefields_baseline.txt")
 
 GAMES = ("jo", "ja")
 
@@ -274,7 +274,7 @@ def main(argv):
         print("On a 64-bit build the field is written through a 32-bit slot, so "
               "it is truncated on save and garbage on load. Add it to the table, "
               "or - if the pointer is rebuilt rather than restored - say so in "
-              "savefields-baseline.txt with check_savefields.py --update.",
+              "savefields_baseline.txt with check_savefields.py --update.",
               file=sys.stderr)
         return 1
 

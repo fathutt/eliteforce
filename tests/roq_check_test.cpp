@@ -29,7 +29,7 @@ mbox. See claude-docs/LOST-PATCHES-31-08.md.
 #include <stdio.h>
 #include <stdlib.h>
 
-#include "../src/core/df3_roq_check.h"
+#include "../src/core/roq_check.h"
 
 static int checks = 0;
 static int failures = 0;

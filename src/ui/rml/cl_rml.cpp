@@ -49,7 +49,7 @@ Foundation.
 // because the server writes the same array (sv_savegame.cpp includes it for
 // the same reason). Without it the display was reading numbered slots.
 #include "core/statindex.h"
-#include "core/df3_campaign.h"
+#include "core/campaign.h"
 #include "client/cl_moves.h"
 
 // The camera question, from the save system: is the player watching rather than
@@ -3136,7 +3136,7 @@ that added missions and did not describe them.
 Read once and kept. It is four lines of a file; re-reading it per screen would
 be a disk touch per keypress on a screen that has a list in it.
 
-The parsing itself is in src/core/df3_campaign.cpp, with no engine in it, so
+The parsing itself is in src/core/campaign.cpp, with no engine in it, so
 that tests/campaign_test.cpp can hand it a file that stops in the middle of a
 block. Everything this screen asks of the campaign is a decision about strings,
 and every one of them has a way of being wrong that looks like a working screen.
