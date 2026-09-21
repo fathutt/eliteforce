@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Build every font the game asks for, from the faces in assets/fonts/src.
 
-The engine registers fonts by the names the retail game used - franklin-medium, franklin-bold,
-franklin-semibold, franklin-regular - and those names now resolve to weights of Libre Franklin
+The engine registers fonts by the names the retail game used - franklin_medium, franklin_bold,
+franklin_semibold, franklin_regular - and those names now resolve to weights of Libre Franklin
 rather than to Raven's bitmaps. What is in the manifest below is that mapping.
 
 Two numbers per font and they do different jobs:
@@ -24,7 +24,7 @@ installed you can have them read out of the real files instead of trusted:
 
 Advances are NOT matched - that was the decision, taken deliberately: the text
 is set in Libre Franklin's own metrics, so it has Libre Franklin's spacing and
-every line breaks where that spacing puts it rather than where franklin-medium's did.
+every line breaks where that spacing puts it rather than where franklin_medium's did.
 See the project's phase 2 font notes.
 
 aurabesh is not here. It is not a typeface but an invented alphabet, and no
@@ -35,7 +35,7 @@ English. Build it from the game's own files, which needs the game installed:
                                  --fontdat-image <base>/fonts/aurabesh.tga \\
                                  --out-image assets/fonts/aurabesh.png \\
                                  --out-meta  /tmp/aurabesh.json \\
-                                 --out-font  assets/fonts/aurabesh.df3font
+                                 --out-font  assets/fonts/aurabesh.dffont
 """
 
 from __future__ import annotations
@@ -61,10 +61,10 @@ CHARSET = "0x20-0x7e,0xa0-0xff,0x400-0x45f"
 
 FONTS = [
     # name        face                          size  pointSize  atlas
-    ("franklin-medium",   "LibreFranklin-Medium.ttf",     48,     16,      1024),
-    ("franklin-bold",  "LibreFranklin-Bold.ttf",       48,     20,      1024),
-    ("franklin-semibold", "LibreFranklin-SemiBold.ttf",   48,     24,      1024),
-    ("franklin-regular",    "LibreFranklin-Regular.ttf",    48,     12,      1024),
+    ("franklin_medium",   "libre_franklin_medium.ttf",     48,     16,      1024),
+    ("franklin_bold",  "libre_franklin_bold.ttf",       48,     20,      1024),
+    ("franklin_semibold", "libre_franklin_semi_bold.ttf",   48,     24,      1024),
+    ("franklin_regular",    "libre_franklin_regular.ttf",    48,     12,      1024),
 ]
 
 # Where the .fontdat header keeps mPointSize: 256 glyphs of 28 bytes, then it.
@@ -87,7 +87,7 @@ def build_one(name, face, size, point_size, atlas, out_dir, quiet=False):
     if not face_path.is_file():
         raise SystemExit("missing face: %s" % face_path)
 
-    # The JSON is the readable form of what went into the .df3font, and
+    # The JSON is the readable form of what went into the .dffont, and
     # preview.py reads it. It is derivable from the two files beside it, so it
     # goes somewhere temporary rather than into the repository.
     scratch = tempfile.mkdtemp(prefix="fontgen-")
@@ -100,7 +100,7 @@ def build_one(name, face, size, point_size, atlas, out_dir, quiet=False):
         "--charset", CHARSET,
         "--out-image", str(out_dir / (name + ".png")),
         "--out-meta", os.path.join(scratch, name + ".json"),
-        "--out-font", str(out_dir / (name + ".df3font")),
+        "--out-font", str(out_dir / (name + ".dffont")),
     ]
     result = subprocess.run(cmd, capture_output=True, text=True)
     if result.returncode != 0:
@@ -142,7 +142,7 @@ def main(argv):
 
             stale = []
             for name, _, _, _, _ in plan:
-                for ext in (".df3font", ".png"):
+                for ext in (".dffont", ".png"):
                     have = OUT / (name + ext)
                     want = tmp_dir / (name + ext)
                     if not have.is_file() or not filecmp.cmp(have, want, shallow=False):

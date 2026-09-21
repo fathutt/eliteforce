@@ -45,7 +45,7 @@
 			 * because it looks for the highlight behind the cursor, which is
 			 * a background colour and needs no font. hud.rml names the same
 			 * face. */
-			font-family: franklin-medium;
+			font-family: franklin_medium;
 			font-size: 18dp;
 		}
 

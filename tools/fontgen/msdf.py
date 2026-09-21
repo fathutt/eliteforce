@@ -632,10 +632,10 @@ def build(args):
 # Glyphs are sorted by code point so a lookup is a binary search, which matters:
 # every character of every string drawn does one.
 
-DF3FONT_MAGIC = b'DF3F'
-DF3FONT_VERSION = 1
-DF3FONT_HEADER = '<4sIHHhhhhfI'      # magic, version, atlas w/h, metrics, range, count
-DF3FONT_GLYPH = '<I4H5f'             # cp, x,y,w,h, xoff,baseline,gw,gh,advance
+DFFONT_MAGIC = b'DFXF'
+DFFONT_VERSION = 1
+DFFONT_HEADER = '<4sIHHhhhhfI'      # magic, version, atlas w/h, metrics, range, count
+DFFONT_GLYPH = '<I4H5f'             # cp, x,y,w,h, xoff,baseline,gw,gh,advance
 
 # The placement is float and not integer pixels. With the field generated at one
 # resolution and the metrics reported at another - which is the whole point of
@@ -645,12 +645,12 @@ DF3FONT_GLYPH = '<I4H5f'             # cp, x,y,w,h, xoff,baseline,gw,gh,advance
 # was the reason for separating them.
 
 
-def write_df3font(path, meta):
+def write_dffont(path, meta):
     glyphs = sorted(meta['glyphs'], key=lambda g: g['cp'])
 
     out = bytearray()
-    out += struct.pack(DF3FONT_HEADER,
-                       DF3FONT_MAGIC, DF3FONT_VERSION,
+    out += struct.pack(DFFONT_HEADER,
+                       DFFONT_MAGIC, DFFONT_VERSION,
                        meta['atlasWidth'], meta['atlasHeight'],
                        int(meta['pointSize']), int(round(meta['lineHeight'])),
                        int(round(meta['ascender'])), int(round(meta['descender'])),
@@ -658,7 +658,7 @@ def write_df3font(path, meta):
                        len(glyphs))
 
     for g in glyphs:
-        out += struct.pack(DF3FONT_GLYPH,
+        out += struct.pack(DFFONT_GLYPH,
                            g['cp'],
                            g['x'], g['y'], g['w'], g['h'],
                            float(g['xoff']), float(g['baseline']),
@@ -738,7 +738,7 @@ def pack_and_write(glyphs, meta, args):
         f.write('\n')
 
     if args.out_font:
-        write_df3font(args.out_font, meta)
+        write_dffont(args.out_font, meta)
 
     drawn = sum(1 for g in glyphs if g['field'] is not None)
     print("%s: %d glyphs (%d drawn), atlas %dx%d, %s + %s"
@@ -766,7 +766,7 @@ def main(argv):
                    help='comma separated code points and ranges')
     p.add_argument('--out-image', required=True)
     p.add_argument('--out-meta', required=True, help='JSON, for reading and for preview.py')
-    p.add_argument('--out-font', help='.df3font, which is what the engine loads')
+    p.add_argument('--out-font', help='.dffont, which is what the engine loads')
     args = p.parse_args(argv[1:])
 
     if not args.font and not args.fontdat:

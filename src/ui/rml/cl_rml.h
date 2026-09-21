@@ -27,7 +27,7 @@ Foundation.
 // with this prefix and comes back through LoadTexture like everything else, so
 // there is one place where a texture handle is made and one place where the
 // mapping can be wrong.
-#define DF3_RML_FONT_PREFIX "df3font:"
+#define DF3_RML_FONT_PREFIX "dffont:"
 
 void CL_RmlInit( void );
 void CL_RmlShutdown( void );

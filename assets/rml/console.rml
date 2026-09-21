@@ -15,7 +15,7 @@
 			animation: none;
 			transition: none;
 
-			font-family: franklin-medium;
+			font-family: franklin_medium;
 
 			/* The size is set from the client, in real pixels, because the
 			   same number here is a different number of pixels on every

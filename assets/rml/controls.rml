@@ -5,7 +5,7 @@
 	<style>
 		body
 		{
-			font-family: franklin-medium;
+			font-family: franklin_medium;
 			font-size: 14dp;
 			color: #d8d8d8;
 			background-color: #060a10;

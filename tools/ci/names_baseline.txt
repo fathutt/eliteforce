@@ -132,23 +132,6 @@ src/render/vulkan/G2_misc.cpp
 src/render/vulkan/tr_WorldEffects.cpp
 src/render/vulkan/tr_WorldEffects.h
 
-# The fonts: renamed in REPO-01 half C together with their format (.dffont).
-assets/fonts/franklin-bold.df3font
-assets/fonts/franklin-bold.png
-assets/fonts/franklin-medium.df3font
-assets/fonts/franklin-medium.png
-assets/fonts/franklin-regular.df3font
-assets/fonts/franklin-regular.png
-assets/fonts/franklin-semibold.df3font
-assets/fonts/franklin-semibold.png
-assets/fonts/src/LibreFranklin-Bold.ttf
-assets/fonts/src/LibreFranklin-Medium.ttf
-assets/fonts/src/LibreFranklin-Regular.ttf
-assets/fonts/src/LibreFranklin-SemiBold.ttf
-assets/fonts/src/OFL.txt
-tools/verify/fixtures/base/fonts/franklin-regular.df3font
-tools/verify/fixtures/base/fonts/franklin-regular.png
-
 # Fixtures that carry the name of the retail file they stand in for.
 tools/verify/fixtures/base/ext_data/NPCs.cfg
 tools/verify/fixtures/base/strip/CON_TEXT.sp

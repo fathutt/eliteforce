@@ -43,15 +43,15 @@ Foundation.
 // number in a header.
 static const float MSDF_PIXEL_RANGE = 4.0f;
 
-// The four bytes a .df3font begins with, little end first, so on disk they
-// read "DF3F". Spelled as characters rather than as a string because the
+// The four bytes a .dffont begins with, little end first, so on disk they
+// read "DFXF". Spelled as characters rather than as a string because the
 // header field is an int - and that is why the rename did NOT reach this line
 // on its own: there is no "JKX" here to find, only 'J', 'K' and 'X' one at a
 // time. The generator's own copy in tools/fontgen/msdf.py IS a string literal
 // and did change, so for one commit the two disagreed and every font would
-// have failed to load with the engine saying only "not a version 1 .df3font".
-#define DF3FONT_MAGIC		(('F'<<24)+('3'<<16)+('F'<<8)+'D')
-#define DF3FONT_VERSION		1
+// have failed to load with the engine saying only "not a version 1 .dffont".
+#define DFFONT_MAGIC		(('F'<<24)+('X'<<16)+('F'<<8)+'D')
+#define DFFONT_VERSION		1
 
 #define MAX_SDF_FONTS		16
 
@@ -300,7 +300,7 @@ SDF_Load
 static qboolean SDF_Load( sdfFont_t *font, const char *name )
 {
 	void *buffer = NULL;
-	const long length = FS_ReadFile( va( "fonts/%s.df3font", name ), &buffer );
+	const long length = FS_ReadFile( va( "fonts/%s.dffont", name ), &buffer );
 
 	if ( length < (long)sizeof( df3FontHeader_t ) || !buffer ) {
 		if ( buffer ) {
@@ -311,8 +311,8 @@ static qboolean SDF_Load( sdfFont_t *font, const char *name )
 
 	const df3FontHeader_t *header = (const df3FontHeader_t *)buffer;
 
-	if ( header->magic != DF3FONT_MAGIC || header->version != DF3FONT_VERSION ) {
-		CL_RefPrintf( PRINT_WARNING, "font %s: not a version %d .df3font\n", name, DF3FONT_VERSION );
+	if ( header->magic != DFFONT_MAGIC || header->version != DFFONT_VERSION ) {
+		CL_RefPrintf( PRINT_WARNING, "font %s: not a version %d .dffont\n", name, DFFONT_VERSION );
 		FS_FreeFile( buffer );
 		return qfalse;
 	}
@@ -382,14 +382,14 @@ every string drawn with that handle drew nothing at all. A menu with no text in
 it looks like a broken menu, not like a missing file, and there is nothing in
 the frame to say which.
 
-franklin-medium is the body face and the one the interface falls back to
+franklin_medium is the body face and the one the interface falls back to
 elsewhere, so it is the fallback here too; failing that, whatever loaded first.
 =================
 */
 static int SDF_Fallback( void )
 {
 	for ( int i = 0 ; i < numSdfFonts ; i++ ) {
-		if ( !Q_stricmp( sdfFonts[i].name, "franklin-medium" ) ) {
+		if ( !Q_stricmp( sdfFonts[i].name, "franklin_medium" ) ) {
 			return i + 1;
 		}
 	}
@@ -401,8 +401,8 @@ static int SDF_Fallback( void )
 RE_RegisterFont
 
 A font is asked for by the name of what it IS. The four faces the interface
-uses are weights of Libre Franklin and are called so: franklin-medium,
-franklin-bold, franklin-semibold, franklin-regular. See tools/fontgen.
+uses are weights of Libre Franklin and are called so: franklin_medium,
+franklin_bold, franklin_semibold, franklin_regular. See tools/fontgen.
 
 They used to carry Raven's names - ergoec, arialnb, anewhope, ocr_a - with the
 reason written here that "the .menu files ask for fonts by name and those files
@@ -455,14 +455,14 @@ int RE_RegisterFont( const char *psName )
 				"Generate it from the game's own files: tools/fontgen/msdf.py "
 				"--fontdat <base>/fonts/aurabesh.fontdat --fontdat-image "
 				"<base>/fonts/aurabesh.tga --out-image assets/fonts/aurabesh.png "
-				"--out-meta /tmp/a.json --out-font assets/fonts/aurabesh.df3font\n" );
+				"--out-meta /tmp/a.json --out-font assets/fonts/aurabesh.dffont\n" );
 		} else if ( fallback ) {
 			CL_RefPrintf( PRINT_WARNING, "font %s is missing, drawing it in %s instead\n",
 				name, sdfFonts[fallback - 1].name );
 		} else {
 			CL_RefPrintf( PRINT_ERROR,
 				"font %s is missing and there is no other font loaded, so nothing "
-				"will have any text in it. base/fonts should hold a .df3font and a "
+				"will have any text in it. base/fonts should hold a .dffont and a "
 				".png per font; the build copies them out of assets/fonts, and "
 				"tools/fontgen/build_fonts.py makes them.\n", name );
 		}

@@ -11,7 +11,7 @@
 // them passed on it, because two painters that draw nothing draw the same.
 assetGlobalDef
 {
-	mediumFont				"franklin-regular"		16
+	mediumFont				"franklin_regular"		16
 }
 
 menuDef

@@ -2302,8 +2302,8 @@ void CG_Init( int serverCommandSequence ) {
 	//
 	cgs.media.charsetShader = cgi_R_RegisterShaderNoMip("gfx/2d/charsgrid_med");
 
-	cgs.media.qhFontSmall = cgi_R_RegisterFont("franklin-regular");
-	cgs.media.qhFontMedium= cgi_R_RegisterFont("franklin-medium");
+	cgs.media.qhFontSmall = cgi_R_RegisterFont("franklin_regular");
+	cgs.media.qhFontMedium= cgi_R_RegisterFont("franklin_medium");
 
 	cgs.media.whiteShader   = cgi_R_RegisterShader( "white" );
 	cgs.media.loadTick		= cgi_R_RegisterShaderNoMip( "gfx/hud/load_tick" );
@@ -3939,9 +3939,9 @@ int CG_MagicFontToReal( int menuFontIndex )
 	if ( !fontsRegistered )
 	{ // Only try registering the fonts once
 		fonthandle_aurabesh = cgi_R_RegisterFont( "aurabesh" );
-		fonthandle_medium   = cgi_R_RegisterFont( "franklin-medium" );
-		fonthandle_semibold = cgi_R_RegisterFont( "franklin-semibold" );
-		fonthandle_bold  = cgi_R_RegisterFont( "franklin-bold" );
+		fonthandle_medium   = cgi_R_RegisterFont( "franklin_medium" );
+		fonthandle_semibold = cgi_R_RegisterFont( "franklin_semibold" );
+		fonthandle_bold  = cgi_R_RegisterFont( "franklin_bold" );
 
 		fontsRegistered = qtrue;
 	}

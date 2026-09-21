@@ -49,7 +49,7 @@
 
 			background-color: transparent;
 
-			font-family: franklin-medium;
+			font-family: franklin_medium;
 			font-size: 16dp;
 			color: #d8d8d8;
 		}

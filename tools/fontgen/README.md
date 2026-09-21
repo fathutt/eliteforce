@@ -6,8 +6,8 @@
 ## Откуда берутся глифы
 
 **Гарнитура — Libre Franklin, и она называется своим именем.** Четыре
-начертания в `assets/fonts/src/` пекутся в `franklin-medium`, `franklin-bold`,
-`franklin-semibold` и `franklin-regular`; лицензия — OFL, рядом.
+начертания в `assets/fonts/src/` пекутся в `franklin_medium`, `franklin_bold`,
+`franklin_semibold` и `franklin_regular`; лицензия — OFL, рядом.
 
 Раньше эти же атласы назывались `ergoec`, `arialnb`, `anewhope` и `ocr_a` —
 именами ретейловых шрифтов, которых мы не поставляем, — и обоснование в коде
@@ -22,7 +22,7 @@
         --fontdat  base/fonts/aurabesh.fontdat \
         --fontdat-image base/fonts/aurabesh.tga \
         --out-image assets/fonts/aurabesh.png --out-meta /tmp/a.json \
-        --out-font assets/fonts/aurabesh.df3font
+        --out-font assets/fonts/aurabesh.dffont
 
 **TrueType — только для того, чего в игре нет.** Шипнутые шрифты — это 256
 глифов, кириллицы в них нет ни одной. Для таких кодовых точек можно собрать

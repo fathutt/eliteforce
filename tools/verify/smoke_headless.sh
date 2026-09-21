@@ -6770,7 +6770,7 @@ SABEOF
 		{
 			width: 100%;
 			height: 100%;
-			font-family: franklin-medium;
+			font-family: franklin_medium;
 			font-size: 14dp;
 			color: #d8d8d8;
 			background-color: #060a10;
@@ -6820,7 +6820,7 @@ RMLEOF
 		{
 			width: 100%;
 			height: 100%;
-			font-family: franklin-medium;
+			font-family: franklin_medium;
 			font-size: 14dp;
 			color: #d8d8d8;
 			background-color: #060a10;
@@ -6883,7 +6883,7 @@ RMLEOF
 	<link type="text/rcss" href="df3.rcss"/>
 	<title>DF3 doors</title>
 	<style>
-		body { width: 100%; height: 100%; font-family: franklin-medium; font-size: 14dp;
+		body { width: 100%; height: 100%; font-family: franklin_medium; font-size: 14dp;
 		       color: #d8d8d8; background-color: #060a10; }
 		div.opt { padding: 1dp 4dp 1dp 4dp; tab-index: auto; }
 	</style>
@@ -13033,12 +13033,12 @@ if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     if grep -q "missing  shaders.pak" "$RUN/run.log"; then
         report "shaders.pak is in this run and the report says it is missing"
     fi
-    # franklin-regular and not "fonts/", deliberately. The fixture carries one font and the
+    # franklin_regular and not "fonts/", deliberately. The fixture carries one font and the
     # build ships four, so six font files ARE legitimately missing from this run
     # and a check demanding silence about fonts would be demanding a wrong
     # answer. The one that is here is the one that must not be named.
-    if grep -q "missing  fonts/franklin-regular" "$RUN/run.log"; then
-        report "franklin-regular is in this run and the report says it is missing"
+    if grep -q "missing  fonts/franklin_regular" "$RUN/run.log"; then
+        report "franklin_regular is in this run and the report says it is missing"
     fi
 fi
 
