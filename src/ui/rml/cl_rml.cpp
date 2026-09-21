@@ -432,6 +432,9 @@ static void CL_RmlPoint_f( void );
 static void CL_RmlText_f( void );
 static void CL_RmlStyle_f( void );
 
+// Defined next to the last of the documents it forgets; see there.
+static void CL_RmlForgetLaterDocuments( void );
+
 void CL_RmlInit( void )
 {
 	if ( rml_active )
@@ -522,6 +525,10 @@ void CL_RmlShutdown( void )
 	rml_connect_tried = qfalse;
 	rml_connect_shot = 0;
 	rml_connect_looked = qfalse;
+	rml_menu = NULL;
+	rml_menu_closing = NULL;
+	rml_menu_name[0] = '\0';
+	CL_RmlForgetLaterDocuments();
 	Rml::Shutdown();
 
 	// The interface outlives Shutdown deliberately: it is a file static, and
@@ -4762,6 +4769,11 @@ void CL_RmlRendererLost( void )
 	rml_menu_row = -1;
 	rml_menu_depth = 0;
 	rml_test_shown = qfalse;
+	rml_connect = NULL;
+	rml_connect_tried = qfalse;
+	rml_connect_shot = 0;
+	rml_connect_looked = qfalse;
+	CL_RmlForgetLaterDocuments();
 
 	// The pause is not ours any more either. Left set, a renderer restart with a
 	// screen up would leave the game paused and nothing on screen to unpause it.
@@ -5511,6 +5523,24 @@ static Rml::ElementDocument	*rml_hud;
 static qboolean				rml_hud_tried;
 static Rml::ElementDocument	*rml_select;
 static qboolean				rml_select_tried;
+
+// EVERY DOCUMENT POINTER GOES WHEN ITS CONTEXT DOES, and these were the ones
+// that did not. The display and the selector arrived after the list in
+// CL_RmlRendererLost was written (0693d1d, 6 September), and the context they
+// hang off is removed on every vid_restart: the next frame found rml_hud still
+// set, called Close() on a document RmlUi had already freed, and the engine died
+// in Context::UnloadDocument - under CG_Init, on the loading screen, where the
+// display is not wanted and so is closed. smokevidrestart's segfault, on about
+// half its runs. The save thumbnail is a renderer handle and goes the same way.
+static void CL_RmlForgetLaterDocuments( void )
+{
+	rml_hud = NULL;
+	rml_hud_tried = qfalse;
+	rml_select = NULL;
+	rml_select_tried = qfalse;
+	rml_save_thumb = 0;
+	rml_save_thumb_state = -1;
+}
 
 typedef struct hudTrace_s
 {
