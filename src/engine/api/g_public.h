@@ -272,8 +272,8 @@ typedef struct {
 	// perform an exact check against inline brush models of non-square shape
 	qboolean	(*EntityContact)( const vec3_t mins, const vec3_t maxs, const gentity_t *ent );
 
-	// sound volume values
-	int		*VoiceVolume;
+	int		*VoiceVolume;	// the mixer's level: faces and lips only (cgame)
+	int		*VoiceStarted;	// a voice line's length in ms, latched at its start: the game's answer (snd_dma.cpp)
 
 	// dynamic memory allocator for things that need to be freed
 	void		*(*Malloc)( int iSize, memtag_t eTag, qboolean bZeroIt);	// see qcommon/tags.h for choices

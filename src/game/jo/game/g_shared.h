@@ -1211,6 +1211,7 @@ Ghoul2 Insert End
 	// and answers by number. See claude/DF3-Icarus-Merge-Measured.md, 12.
 	int				m_iIcarusID;
 	int				taskID[NUM_TIDS];
+	int				voiceEndTime;	// level.time a voice line of this entity ends; see G_IsTalking
 	parms_t			*parms;
 	char		*behaviorSet[NUM_BSETS];
 	char		*script_targetname;
@@ -1439,6 +1440,7 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(endFrame);
 		saved_game.write<int32_t>(m_iIcarusID);
 		saved_game.write<int32_t>(taskID);
+		saved_game.write<int32_t>(voiceEndTime);
 		saved_game.write<int32_t>(parms);
 		saved_game.write<int32_t>(behaviorSet);
 		saved_game.write<int32_t>(script_targetname);
@@ -1620,6 +1622,7 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(endFrame);
 		saved_game.read<int32_t>(m_iIcarusID);
 		saved_game.read<int32_t>(taskID);
+		saved_game.read<int32_t>(voiceEndTime);
 		saved_game.read<int32_t>(parms);
 		saved_game.read<int32_t>(behaviorSet);
 		saved_game.read<int32_t>(script_targetname);

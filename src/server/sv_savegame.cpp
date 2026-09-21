@@ -808,7 +808,11 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // renumbers every event after it - the first gap was at position 22, which put
 // 114 of Outcast's 136 events on different numbers. Same bargain as ET_TERRAIN
 // one version earlier, seven times over. ARC-92.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 15;
+// Version 16, 21 September: every entity carries voiceEndTime, the level.time
+// its current voice line ends - the game's own answer to "is it talking", which
+// used to be read off the mixer. A save now holds it so that a loaded scene is
+// mid-sentence where the saved one was. DET-03.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 16;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

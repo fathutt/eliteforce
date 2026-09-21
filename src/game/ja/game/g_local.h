@@ -731,6 +731,8 @@ void Svcmd_Form_f (void);
 //
 void Svcmd_Use_f (void);
 extern void G_SoundOnEnt( gentity_t *ent, soundChannel_t channel, const char *soundPath );
+extern void G_VoiceTaken( gentity_t *ent );
+extern qboolean G_IsTalking( const gentity_t *ent );
 extern void G_SoundIndexOnEnt( gentity_t *ent, soundChannel_t channel, int index );
 
 //

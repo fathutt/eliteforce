@@ -52,6 +52,7 @@ extern void Com_WriteCam ( const char *text );
 extern void Com_FlushCamFile();
 
 extern int	s_entityWavVol[MAX_GENTITIES];
+extern int	s_entityVoiceStartMs[MAX_GENTITIES];
 
 // these functions must be used instead of pointer arithmetic, because
 // the game allocates gentities with private information after the server shared part
@@ -999,6 +1000,7 @@ void SV_InitGameProgs (void) {
 	import.AreasConnected = CM_AreasConnected;
 
 	import.VoiceVolume = s_entityWavVol;
+	import.VoiceStarted = s_entityVoiceStartMs;
 
 	import.Malloc = G_ZMalloc_Helper;
 	import.Free = Z_Free;

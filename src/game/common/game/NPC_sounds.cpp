@@ -73,6 +73,43 @@ void NPC_AngerSound (void)
 }
 */
 
+/*
+=================
+G_VoiceTaken / G_IsTalking
+
+WHETHER AN ENTITY IS TALKING, IN THE GAME'S OWN TIME.
+
+This used to be gi.VoiceVolume - the mixer's per-entity level, which is right
+for a mouth and wrong for a script: an ICARUS voice task finished when the sound
+card had played the line out, so a scene went on at a moment that depended on
+the audio device, and with sound off (s_initsound 0, the whole bench) on the next
+frame. Now the sound system only says a line STARTED and how long it is
+(gi.VoiceStarted, see s_entityVoiceStartMs in snd_dma.cpp); the game takes that
+once, at its own level.time, and the entity is talking until that time plus the
+length. A save carries it (voiceEndTime), so a loaded game is mid-sentence where
+the saved one was. DET-03.
+
+What still reads gi.VoiceVolume is cgame's face and head animation, which is
+what the mixer's number is for.
+=================
+*/
+void G_VoiceTaken( gentity_t *ent )
+{
+	const int n = ent->s.number;
+
+	if ( n < 0 || n >= MAX_GENTITIES || !gi.VoiceStarted || !gi.VoiceStarted[n] )
+	{
+		return;
+	}
+	ent->voiceEndTime = level.time + gi.VoiceStarted[n];
+	gi.VoiceStarted[n] = 0;
+}
+
+qboolean G_IsTalking( const gentity_t *ent )
+{
+	return ( ent && ent->voiceEndTime > level.time ) ? qtrue : qfalse;
+}
+
 extern void G_SpeechEvent( gentity_t *self, int event );
 void G_AddVoiceEvent( gentity_t *self, int event, int speakDebounceTime )
 {

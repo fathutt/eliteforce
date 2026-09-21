@@ -976,7 +976,7 @@ static void G_CheckTasksCompleted (gentity_t *ent)
 {
 	if ( Q3_TaskIDPending( ent, TID_CHAN_VOICE ) )
 	{
-		if ( !gi.VoiceVolume[ent->s.number] )
+		if ( !G_IsTalking( ent ) )
 		{//not playing a voice sound
 			//return task_complete
 			Q3_TaskIDComplete( ent, TID_CHAN_VOICE );
@@ -1458,6 +1458,7 @@ void G_RunFrame( int levelTime ) {
 		if ( ent->freeAfterEvent )
 			continue;
 
+		G_VoiceTaken(ent);
 		G_CheckTasksCompleted(ent);
 
 		G_Roff( ent );

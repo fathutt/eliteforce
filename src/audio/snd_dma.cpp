@@ -252,6 +252,25 @@ vec3_t		s_entityPosition[MAX_GENTITIES];
 int			s_entityWavVol[MAX_GENTITIES];
 int			s_entityWavVol_back[MAX_GENTITIES];
 
+// WHEN A VOICE STARTS, AND HOW LONG IT IS - for the game, not for the mouth.
+//
+// s_entityWavVol above is the mixer's answer to "is this entity making a sound
+// right now", and it is the right answer for lips: it follows what the speaker
+// is actually playing. It was also the game's answer to "has this line
+// finished", and that made the game wait on the sound card. An ICARUS voice
+// task completed when the mixer said the channel had run out, the mixer runs on
+// the audio device's clock, and so a scripted scene went on at a moment no
+// replay could reproduce - and, with s_initsound 0, on the very next frame,
+// which is how the bench has been playing every scene with speech in it.
+//
+// So the game gets its own answer, in its own time: the length of the line in
+// milliseconds, latched here when the voice starts and taken by the game on its
+// next frame, which then says the entity is talking until level.time passes the
+// start plus that length (G_VoiceTaken, G_IsTalking). What the mixer does after
+// that - a channel stolen, a window that lost focus and muted - no longer
+// reaches the game. DET-03, see docs/DF3/DF3-DET-03-Clock-Census.md.
+int			s_entityVoiceStartMs[MAX_GENTITIES];
+
 int			s_numChannels;			// Number of AL Sources == Num of Channels
 
 
@@ -993,7 +1012,7 @@ void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel,
 	channel_t	*ch;
 	/*const*/ sfx_t *sfx;
 
-	if ( !s_soundStarted || s_soundMuted ) {
+	if ( !s_soundStarted ) {
 		return;
 	}
 
@@ -1013,6 +1032,20 @@ void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel,
 
 	if ( s_show->integer == 1 ) {
 		Com_Printf( "%i : %s for ent %d, chan=%d\n", s_paintedtime, sfx->sSoundName, entityNum, entchannel );
+	}
+
+	// Before a channel is picked, and before the mute below: whether the line
+	// was SAID is the game's business, whether a channel was free for it or the
+	// window had focus is the mixer's. See s_entityVoiceStartMs.
+	if ( ( entchannel == CHAN_VOICE || entchannel == CHAN_VOICE_ATTEN || entchannel == CHAN_VOICE_GLOBAL )
+		&& entityNum >= 0 && entityNum < MAX_GENTITIES )
+	{
+		const int ms = (int)S_GetSampleLengthInMilliSeconds( sfxHandle );
+		s_entityVoiceStartMs[ entityNum ] = ms > 0 ? ms : 1;
+	}
+
+	if ( s_soundMuted ) {
+		return;
 	}
 
 	// pick a channel to play on
@@ -1191,6 +1224,7 @@ void S_StopSounds(void)
 
 	// clear out the lip synching override array
 	memset(s_entityWavVol, 0,sizeof(s_entityWavVol));
+	memset(s_entityVoiceStartMs, 0, sizeof(s_entityVoiceStartMs));
 
 	S_ClearSoundBuffer ();
 }
