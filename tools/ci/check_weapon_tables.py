@@ -50,15 +50,30 @@ def weapons(header: Path) -> list[str]:
     return names
 
 
+def find(root: Path, game: str, name: str) -> Path | None:
+    for d in (root / "src" / "game" / game / "game",
+              root / "src" / "game" / "common" / "game"):
+        if (d / name).is_file():
+            return d / name
+    return None
+
+
 def main(argv) -> int:
     root = Path(argv[1] if len(argv) > 1 else ".").resolve()
     bad = []
     lists = {}
 
     for game in GAMES:
-        header = root / "src" / "game" / game / "game" / "weapons.h"
-        source = root / "src" / "game" / game / "game" / "g_weaponLoad.cpp"
-        if not header.is_file() or not source.is_file():
+        # Per-game first, then src/game/common - the same order the include
+        # roots give the compiler. Since ARC-03 both files live only in common,
+        # and this loop used to "continue" past a game whose per-game copy was
+        # missing: from 15.09 it checked 12 tables against 0 weapons and passed.
+        # A file that is in neither place is now a failure, not a skip.
+        header = find(root, game, "weapons.h")
+        source = find(root, game, "g_weaponLoad.cpp")
+        if header is None or source is None:
+            bad.append("%s: %s not found per-game or in src/game/common" % (
+                game, "weapons.h" if header is None else "g_weaponLoad.cpp"))
             continue
         order = weapons(header)
         lists[game] = order
@@ -107,8 +122,12 @@ def main(argv) -> int:
             print("  " + line, file=sys.stderr)
         return 1
 
+    if len(lists) != len(GAMES) or not all(lists.values()):
+        print("check_weapon_tables: read weapon_t for %d of %d game(s)"
+              % (len(lists), len(GAMES)), file=sys.stderr)
+        return 1
     print("checked %d weapon table(s) against %d weapon(s), both games agree"
-          % (len(GAMES) * len(TABLES), len(lists.get("ja", []))))
+          % (len(GAMES) * len(TABLES), len(lists["ja"])))
     return 0
 
 
