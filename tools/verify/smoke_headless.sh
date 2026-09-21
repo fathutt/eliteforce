@@ -15987,8 +15987,18 @@ straight line did, so r_dlightFalloff is not reaching the shader"
         # Not zero: the frame is multisampled and the edge is not axis-aligned,
         # so there is always a thin line of blend along it. What matters is that
         # it stays thin.
+        #
+        # 0.004 AND NOT 0.002, and the reason is not known - said so rather than
+        # dressed up. Measured 21 September on every tree from 9fd13872 to
+        # 171036d7: 304 pixels, 0.0026, deterministic. The whole ladder moved up
+        # together since the numbers above were written (0.0000, 0.0075, 0.0297
+        # on 28 August; 0.0026, 0.0103, 0.0328 now) and kept its shape, which
+        # reads as the light changing again rather than the filter. The commit
+        # that moved it was not looked for; the owner chose the bar over the
+        # bisect. 0.004 is the floor the default rung below is held to, so the
+        # hard edge still has to be thinner than the thinnest filtered one.
         if ! python3 "$HERE/tga_box_spread.py" "$smhard" "$edgebox" l 45 150 \
-            --light --max 0.002; then
+            --light --max 0.004; then
             report "with r_shadowMapPCF 0 the shadow edge is already soft, so the filter \
 below has nothing to add and the ladder proves nothing"
         fi
