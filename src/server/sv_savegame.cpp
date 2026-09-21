@@ -1119,13 +1119,20 @@ qboolean SG_GetSaveImage(
 		return qfalse;
 	}
 
-	bool is_succeed = true;
-
 	df3::SavedGameHelper sgh(
 		&saved_game);
 
-	is_succeed = sgh.try_read_chunk(
-		INT_ID('C', 'O', 'M', 'M'));
+	// The format marker first, as SG_GetSaveGameComment reads it: the chunks
+	// are a sequence, and since the marker went in front of COMM (d90718e) this
+	// reader asked for COMM first, found the marker, and every Outcast save
+	// showed "this save has none" - smokejosave's red, which nothing else saw.
+	bool is_succeed = SG_ReadFormatVersion(sgh, base_name, false);
+
+	if (is_succeed)
+	{
+		is_succeed = sgh.try_read_chunk(
+			INT_ID('C', 'O', 'M', 'M'));
+	}
 
 	if (is_succeed)
 	{
