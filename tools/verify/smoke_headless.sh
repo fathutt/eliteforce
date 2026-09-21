@@ -14357,6 +14357,19 @@ forbid 'disagrees for'
 # -1 for a player who knows no powers, and both are true of some lane somewhere;
 # pinning them here would be a check that reports the fixture's loadout. The
 # two that are always drawn are the two asserted.
+# NOT ON AN INSTALL THAT WAS NEVER GIVEN THE DISPLAY. smokemanifest hands the
+# run nine of the twenty files the build ships and keeps back, on purpose, the
+# interface documents - rml/hud.rml among them. The checks below arrived with
+# the display's move to the client (0693d1d, 6 September) and asked every lane
+# for a display, that one included, so it went red on its own fixture: no
+# trace, no "showing rml/hud.rml", a world frame with seven colours. There the
+# right answer is the other one - the file is reported missing - and that is
+# what is asked instead.
+HUD_EXPECTED=1
+if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
+    HUD_EXPECTED=0
+fi
+
 HUD_TRACE_ANY=$( grep -c -E 'DF3HUD ' "$RUN/run.log" || true )
 HUD_TRACE_DREW=$( grep -c -E 'DF3HUD mode=[a-z]+ health=[0-9]+ armor=[0-9]+' "$RUN/run.log" || true )
 
@@ -14424,7 +14437,9 @@ HUD_TRACE_VALUE_BAD=$( grep -c -E 'DF3HUD .*value=(-[0-9]*[02-9]|-[0-9]{2,}|[0-9
 # here is better than a check that looks like it covers the vehicle display.
 HUD_TRACE_VEH_BAD=$( grep -c -E 'DF3HUD .*(veh|guns)=(-[0-9]*[02-9]|-[0-9]{2,}|[0-9])' "$RUN/run.log" || true )
 
-if [ "$HUD_TRACE_ANY" -lt 1 ]; then
+if [ "$HUD_EXPECTED" = "0" ]; then
+    :
+elif [ "$HUD_TRACE_ANY" -lt 1 ]; then
     report "the head-up display printed no trace at all with cl_hudTrace 1, so \
 either it never drew or the trace is no longer wired to whoever draws"
 elif [ "$HUD_TRACE_DREW" -lt 1 ]; then
@@ -14457,7 +14472,11 @@ fi
 # AND THE DOCUMENT ITSELF ARRIVED. The trace above says numbers were drawn; this
 # says WHERE - one line, printed once, when the client loads the display. An
 # install whose base/rml has no hud.rml would otherwise be a silent absence.
-require 'RmlUi: showing rml/hud.rml'
+if [ "$HUD_EXPECTED" = "1" ]; then
+    require 'RmlUi: showing rml/hud.rml'
+else
+    require 'missing  rml/hud.rml'
+fi
 
 # WHERE EVERY MAP LOAD SPENT ITS TIME, and it costs this run nothing: the loads
 # are already happening, and the report is a line the engine prints when one
@@ -18340,7 +18359,11 @@ if [ -f "$RUN/run.log" ]; then
 
     if [ -n "$ZONE_INMAP" ]; then
         echo "df3: zone in the map, $GAME_ID: $ZONE_INMAP bytes total, ICARUS $ZONE_ICARUS_TEXT, $ZONE_TAG_LINES tag line(s)"
-    else
+    elif [[ " ${INMAP_STEP[*]} " == *" +zone_details "* ]]; then
+        # ONLY WHERE IT WAS ASKED. Lanes that bring their own INMAP_STEP -
+        # smokemapent, smoketcmod, the deform ladder - never ask, and this used
+        # to call their silence a missing command: smokemapent went red on it
+        # from 7 September (65f93fd) on a run that reached its map.
         report "nothing answered zone_details, so either the command is gone or the run never reached a map"
     fi
 fi
@@ -18607,7 +18630,12 @@ fi
 # On a retail map the shot is df3_wiped, which is the same statement about the
 # same thing: that run never loads the fixture's second room, so there is no
 # df3_inmap to count colours in.
-if [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
+# Without the display (smokemanifest, see HUD_EXPECTED) the world alone is
+# what is left, and two colours is the same "something was drawn" every other
+# frame without a display is held to.
+if [ -z "${DF3_SMOKE_CDPATH:-}" ] && [ "$HUD_EXPECTED" = "0" ]; then
+    SHOTS+=( "df3_inmap 2" )
+elif [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
     SHOTS+=( "df3_inmap 20" )
 else
     SHOTS+=( "df3_wiped 20" )
