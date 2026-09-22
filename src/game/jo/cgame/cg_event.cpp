@@ -297,7 +297,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 			if ( cent->gent && cent->gent->s.number == 0 && !cg.renderingThirdPerson )//!cg_thirdPerson.integer )
 			{//Everyone else has keyframed footsteps in animsounds.cfg
 				cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-					cgs.media.footsteps[ FOOTSTEP_NORMAL ][rand()&3] );
+					cgs.media.footsteps[ FOOTSTEP_NORMAL ][Q_irand( 0, 32767 )&3] );
 			}
 		}
 		break;
@@ -307,7 +307,7 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		{
 			if ( cent->gent && cent->gent->s.number == 0 && !cg.renderingThirdPerson )//!cg_thirdPerson.integer )
 			{//Everyone else has keyframed footsteps in animsounds.cfg
-				cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_METAL ][rand()&3] );
+				cgi_S_StartSound (NULL, es->number, CHAN_BODY, cgs.media.footsteps[ FOOTSTEP_METAL ][Q_irand( 0, 32767 )&3] );
 			}
 		}
 		break;
@@ -315,21 +315,21 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		DEBUGNAME("EV_FOOTSPLASH");
 		if (cg_footsteps.integer) {
 			cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-				cgs.media.footsteps[ FOOTSTEP_SPLASH ][rand()&3] );
+				cgs.media.footsteps[ FOOTSTEP_SPLASH ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 	case EV_FOOTWADE:
 		DEBUGNAME("EV_FOOTWADE");
 		if (cg_footsteps.integer) {
 			cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-				cgs.media.footsteps[ FOOTSTEP_WADE ][rand()&3] );
+				cgs.media.footsteps[ FOOTSTEP_WADE ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 	case EV_SWIM:
 		DEBUGNAME("EV_SWIM");
 		if (cg_footsteps.integer) {
 			cgi_S_StartSound (NULL, es->number, CHAN_BODY,
-				cgs.media.footsteps[ FOOTSTEP_SWIM ][rand()&3] );
+				cgs.media.footsteps[ FOOTSTEP_SWIM ][Q_irand( 0, 32767 )&3] );
 		}
 		break;
 

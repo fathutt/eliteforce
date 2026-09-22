@@ -270,6 +270,9 @@ int			s_entityWavVol_back[MAX_GENTITIES];
 // that - a channel stolen, a window that lost focus and muted - no longer
 // reaches the game. DET-03, see docs/DF3/DF3-DET-03-Clock-Census.md.
 int			s_entityVoiceStartMs[MAX_GENTITIES];
+// And which line it was, for the mouth (S_VoiceRung). Not saved: a game loaded
+// mid-sentence talks the rest of it with a half-open mouth. DET-04.
+static sfxHandle_t	s_entityVoiceSfx[MAX_GENTITIES];
 
 int			s_numChannels;			// Number of AL Sources == Num of Channels
 
@@ -1026,7 +1029,61 @@ static void S_LatchVoice( int entityNum, soundChannel_t entchannel, sfxHandle_t 
 		const int ms = ( sfxHandle > 0 && sfxHandle < s_numSfx )
 			? S_VoiceLengthMs( &s_knownSfx[ sfxHandle ] ) : 0;
 		s_entityVoiceStartMs[ entityNum ] = ms > 0 ? ms : 1;
+		s_entityVoiceSfx[ entityNum ] = sfxHandle;
 	}
+}
+
+/*
+=================
+S_VoiceRung
+
+How open a talking mouth is: 0 not talking, -1 talking through a quiet
+stretch, 1..4 the talk poses. msLeft is the game's own count of what is left
+of the line (gentity_t::voiceEndTime - level.time), so the answer follows the
+game's clock and the line's file, never the mixer. DET-04, S_VoiceEnvelope.
+=================
+*/
+int S_VoiceRung( int entityNum, int msLeft )
+{
+	if ( msLeft <= 0 || entityNum < 0 || entityNum >= MAX_GENTITIES ) {
+		return 0;
+	}
+	const sfxHandle_t h = s_entityVoiceSfx[ entityNum ];
+	if ( h <= 0 || h >= s_numSfx ) {
+		return 1;	// talking, but the line is not known here (a game loaded mid-sentence)
+	}
+	sfx_t *sfx = &s_knownSfx[ h ];
+	const int len = S_VoiceLengthMs( sfx );
+	if ( len <= 0 || !S_VoiceEnvelope( sfx ) ) {
+		return 1;
+	}
+	const int elapsed = len - msLeft;
+	if ( elapsed < 0 ) {
+		return 1;	// the frame between a new line starting and the game taking it
+	}
+	const int bin = elapsed / VOICE_ENVELOPE_MS;
+	if ( bin >= sfx->iVoiceEnvelopeBins ) {
+		return -1;
+	}
+	const float total = (float)sfx->pVoiceEnvelope[ bin ];
+	const float range = sfx->fVoiceVolRange;
+	const float t1 = s_lip_threshold_1 ? s_lip_threshold_1->value : 0.3f;
+	const float t2 = s_lip_threshold_2 ? s_lip_threshold_2->value : 4.0f;
+	const float t3 = s_lip_threshold_3 ? s_lip_threshold_3->value : 6.0f;
+	const float t4 = s_lip_threshold_4 ? s_lip_threshold_4->value : 8.0f;
+	if ( total < range * t1 ) {
+		return -1;
+	}
+	if ( total < range * t2 ) {
+		return 1;
+	}
+	if ( total < range * t3 ) {
+		return 2;
+	}
+	if ( total < range * t4 ) {
+		return 3;
+	}
+	return 4;
 }
 
 void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
@@ -1244,6 +1301,7 @@ void S_StopSounds(void)
 	// clear out the lip synching override array
 	memset(s_entityWavVol, 0,sizeof(s_entityWavVol));
 	memset(s_entityVoiceStartMs, 0, sizeof(s_entityVoiceStartMs));
+	memset(s_entityVoiceSfx, 0, sizeof(s_entityVoiceSfx));
 
 	S_ClearSoundBuffer ();
 }

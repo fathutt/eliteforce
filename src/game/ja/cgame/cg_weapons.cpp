@@ -2581,7 +2581,7 @@ void CG_BounceEffect( centity_t *cent, int weapon, vec3_t origin, vec3_t normal 
 	switch( weapon )
 	{
 	case WP_THERMAL:
-		if ( rand() & 1 ) {
+		if ( Q_irand( 0, 32767 ) & 1 ) {
 			cgi_S_StartSound( origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.grenadeBounce1 );
 		} else {
 			cgi_S_StartSound( origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.grenadeBounce2 );
@@ -2597,7 +2597,7 @@ void CG_BounceEffect( centity_t *cent, int weapon, vec3_t origin, vec3_t normal 
 		break;
 
 	default:
-		if ( rand() & 1 ) {
+		if ( Q_irand( 0, 32767 ) & 1 ) {
 			cgi_S_StartSound( origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.grenadeBounce1 );
 		} else {
 			cgi_S_StartSound( origin, ENTITYNUM_WORLD, CHAN_AUTO, cgs.media.grenadeBounce2 );

@@ -36,6 +36,31 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // included - see src/engine/api/anim_names.h.
 #include "engine/api/anim_names.h"
 
+// DET-04. A talking mouth, from the game's clock and the line's file - see
+// S_VoiceRung. This used to be gi.VoiceVolume, the mixer's level, and what the
+// client game made of it (pose, blink, nod) is saved with the game.
+static int CG_VoiceRung( int entityNum )
+{
+	if ( entityNum < 0 || entityNum >= MAX_GENTITIES ) {
+		return 0;
+	}
+	return gi.VoiceRung( entityNum, g_entities[entityNum].voiceEndTime - level.time );
+}
+
+// Which way a head nods on a louder syllable: from the entity and the moment,
+// not from any generator, so no amount of drawing elsewhere moves it. -1..1.
+static float CG_HeadBobJitter( int entityNum, int axis )
+{
+	uint32_t h = (uint32_t)entityNum * 2654435761u;
+	h ^= (uint32_t)level.time * 2246822519u;
+	h ^= (uint32_t)( axis + 1 ) * 3266489917u;
+	h ^= h >> 15; h *= 2246822519u;
+	h ^= h >> 13; h *= 3266489917u;
+	h ^= h >> 16;
+	return (float)( h & 0xffff ) / 32767.5f - 1.0f;
+}
+
+
 
 /*
 
@@ -1712,7 +1737,7 @@ CG_AddHeadBob
 static qboolean CG_AddHeadBob( centity_t *cent, vec3_t addTo )
 {
 	renderInfo_t	*renderInfo	= &cent->gent->client->renderInfo;
-	const int		volume		= gi.VoiceVolume[cent->gent->s.clientNum];
+	const int		volume		= CG_VoiceRung( cent->gent->s.clientNum );
 	const int		volChange	= volume - renderInfo->lastVoiceVolume;//was *3 because voice fromLA was too low
 	int				i;
 
@@ -1735,7 +1760,7 @@ static qboolean CG_AddHeadBob( centity_t *cent, vec3_t addTo )
 		for ( i = 0; i < 3; i++ )
 		{
 			// Move our head angle target a bit
-			renderInfo->targetHeadBobAngles[i] += Q_flrand( -1.0 * volChange, 1.0 * volChange );
+			renderInfo->targetHeadBobAngles[i] += CG_HeadBobJitter( cent->currentState.number, i ) * volChange;
 
 			// Clamp so we don't get too out of hand
 			if ( renderInfo->targetHeadBobAngles[i] > 7.0f )
@@ -2881,19 +2906,19 @@ void CG_PlayerPowerups( centity_t *cent )
 
 	// quad gives a dlight
 	if ( cent->currentState.powerups & ( 1 << PW_QUAD ) ) {
-		cgi_R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 0.2, 0.2, 1 );
+		cgi_R_AddLightToScene( cent->lerpOrigin, 200 + (Q_irand( 0, 32767 )&31), 0.2, 0.2, 1 );
 	}
 
 	// redflag
 	if ( cent->currentState.powerups & ( 1 << PW_REDFLAG ) ) {
 		CG_TrailItem( cent, cgs.media.redFlagModel );
-		cgi_R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 1, 0.2, 0.2 );
+		cgi_R_AddLightToScene( cent->lerpOrigin, 200 + (Q_irand( 0, 32767 )&31), 1, 0.2, 0.2 );
 	}
 
 	// blueflag
 	if ( cent->currentState.powerups & ( 1 << PW_BLUEFLAG ) ) {
 		CG_TrailItem( cent, cgs.media.blueFlagModel );
-		cgi_R_AddLightToScene( cent->lerpOrigin, 200 + (rand()&31), 0.2, 0.2, 1 );
+		cgi_R_AddLightToScene( cent->lerpOrigin, 200 + (Q_irand( 0, 32767 )&31), 0.2, 0.2, 1 );
 	}
 */
 	// invul gives a dlight
@@ -3579,7 +3604,7 @@ void CG_AddRefEntityWithPowerups( refEntity_t *ent, int powerups, centity_t *cen
 			ent->shaderRGBA[0] = ent->shaderRGBA[1] = ent->shaderRGBA[2] = brightness;
 			ent->shaderRGBA[3] = 255;
 
-			if ( rand() & 1 )
+			if ( Q_irand( 0, 32767 ) & 1 )
 			{
 				ent->customShader = cgs.media.electricBodyShader;
 			}
@@ -3879,11 +3904,11 @@ qboolean CG_G2PlayerHeadAnims( centity_t *cent )
 		}
 
 
-		if (gi.VoiceVolume[cent->gent->s.clientNum] > 0)	// if we aren't talking, then it will be 0, -1 for talking but paused
+		if (CG_VoiceRung( cent->gent->s.clientNum ) > 0)	// if we aren't talking, then it will be 0, -1 for talking but paused
 		{
-			anim = FACE_TALK1 + gi.VoiceVolume[cent->gent->s.clientNum] -1;
+			anim = FACE_TALK1 + CG_VoiceRung( cent->gent->s.clientNum ) -1;
 		}
-		else if (gi.VoiceVolume[cent->gent->s.clientNum] == 0)	//don't do aux if in a slient part of speech
+		else if (CG_VoiceRung( cent->gent->s.clientNum ) == 0)	//don't do aux if in a slient part of speech
 		{//not talking
 			if (cent->gent->client->facial_aux < 0)	// are we auxing ?
 			{	//yes
@@ -3951,7 +3976,7 @@ int CG_PlayerHeadExtension( centity_t *cent, refEntity_t *head )
 
 	// if we have facial texture extensions, go get the sound override and add it to the face skin
 	// if we aren't talking, then it will be 0
-	if (ci->extensions && (gi.VoiceVolume[cent->gent->s.clientNum] > 0))
+	if (ci->extensions && (CG_VoiceRung( cent->gent->s.clientNum ) > 0))
 	{//FIXME: When talking, look at talkTarget, if any
 		//ALSO: When talking, add a head bob/movement on syllables - when gi.VoiceVolume[] changes drastically
 
@@ -3962,7 +3987,7 @@ int CG_PlayerHeadExtension( centity_t *cent, refEntity_t *head )
 			return qtrue;
 		}
 
-		head->customSkin = ci->headSkin + 4+gi.VoiceVolume[cent->gent->s.clientNum];
+		head->customSkin = ci->headSkin + 4+CG_VoiceRung( cent->gent->s.clientNum );
 		//reset the frown and blink timers
 	}
 	else
@@ -4020,7 +4045,7 @@ int CG_PlayerHeadExtension( centity_t *cent, refEntity_t *head )
 		// now, if we aren't auxing - lets see if we should be blinking or frowning
 		if (!add_in)
 		{
-			if( gi.VoiceVolume[cent->gent->s.clientNum] == -1 )
+			if( CG_VoiceRung( cent->gent->s.clientNum ) == -1 )
 			{//then we're talking and don't want to use blinking normal frames, force open eyes.
 				add_in = 0;
 				// reset blink timer
@@ -4252,7 +4277,7 @@ void CG_StopWeaponSounds( centity_t *cent )
 		if ( weapon->firingSound )
 		{
 			// Weak phaser sound should stutter
-			if ( weak && (rand() & 1) )
+			if ( weak && (Q_irand( 0, 32767 ) & 1) )
 				return;
 
 			cgi_S_AddLoopingSound( cent->currentState.number, cent->lerpOrigin, vec3_origin, weapon->firingSound );

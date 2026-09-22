@@ -362,6 +362,7 @@ set(GameSharedCGameFiles
 	"${GameCommonDir}/cgame/cg_localents.cpp"
 	"${GameCommonDir}/cgame/cg_lights.cpp"
 	"${GameCommonDir}/cgame/cg_playerstate.cpp"
+	"${GameCommonDir}/cgame/cg_random.cpp"
 	)
 
 # And the first HEADER of the client game. The two copies differed by two lines,

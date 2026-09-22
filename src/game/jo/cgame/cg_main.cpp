@@ -1945,7 +1945,9 @@ CG_Init
 Called after every level change or subsystem restart
 =================
 */
+extern void CG_SeedRandom( int seed );
 void CG_Init( int serverCommandSequence ) {
+	CG_SeedRandom( 0x0df30df3 );	// DET-04: the same dice every level, see cg_random.cpp
 	cgs.serverCommandSequence = serverCommandSequence;
 
 	cgi_Cvar_Set( "cg_drawHUD", "1" );

@@ -89,8 +89,8 @@ once, at its own level.time, and the entity is talking until that time plus the
 length. A save carries it (voiceEndTime), so a loaded game is mid-sentence where
 the saved one was. DET-03.
 
-What still reads gi.VoiceVolume is cgame's face and head animation, which is
-what the mixer's number is for.
+Faces and heads do not read the mixer either any more: gi.VoiceRung answers
+from the line's own file by this same clock (DET-04, S_VoiceEnvelope).
 =================
 */
 void G_VoiceTaken( gentity_t *ent )

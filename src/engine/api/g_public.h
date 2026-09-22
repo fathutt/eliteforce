@@ -272,7 +272,7 @@ typedef struct {
 	// perform an exact check against inline brush models of non-square shape
 	qboolean	(*EntityContact)( const vec3_t mins, const vec3_t maxs, const gentity_t *ent );
 
-	int		*VoiceVolume;	// the mixer's level: faces and lips only (cgame)
+	int		(*VoiceRung)( int entityNum, int msLeft );	// a talking mouth, -1 or 1..4, from the line's file (snd_dma.cpp)
 	int		*VoiceStarted;	// a voice line's length in ms, latched at its start: the game's answer (snd_dma.cpp)
 
 	// dynamic memory allocator for things that need to be freed

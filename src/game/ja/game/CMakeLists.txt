@@ -283,6 +283,11 @@ if(WIN32)
 endif(WIN32)
 
 add_library(${JAGame} SHARED ${JAGameFiles})
+# THE CLIENT GAME DRAWS FROM ITS OWN DICE - DET-04, and cg_random.cpp says why.
+# Every client game source has Q_irand and Q_flrand renamed to CG_irand and
+# CG_flrand, so nothing it draws for a picture moves what the game draws next.
+set_property(SOURCE ${JAGameCGameFiles} ${GameSharedCGameFiles}
+	APPEND PROPERTY COMPILE_DEFINITIONS "Q_irand=CG_irand" "Q_flrand=CG_flrand")
 # cgame and icarus are compiled into this library, so the whole of the legacy
 # gamecode is covered here. See df3_legacy_string_literals in the root
 # CMakeLists for why, and for what it would take to drop this line.

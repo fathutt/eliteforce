@@ -447,6 +447,113 @@ int S_VoiceLengthMs( sfx_t *sfx )
 	return sfx->iVoiceLengthMs;
 }
 
+// THE MOUTH, FROM THE FILE - DET-04.
+//
+// A face used to open as wide as the mixer said the line was loud at that
+// instant. The mixer runs on the sound card, and the client game writes what it
+// makes of the answer into the entity - the talk pose, the blink, the nod -
+// which is saved with the game; so a save depended on the sound device, and a
+// game with the sound off had faces that never moved.
+//
+// This is the same measurement S_CheckAmplitude makes - ten samples a hundred
+// apart at 44.1 kHz, shifted down to eight bits, squared and averaged - taken
+// from the decoded file once per line, every VOICE_ENVELOPE_MS of it, and kept.
+// S_VoiceRung reads it by how far into the line the game's clock is, and
+// compares it with the loudest sample of the file times s_threshold1..4, as
+// the mixer does. The sound on or off, any device: the same mouth.
+qboolean S_VoiceEnvelope( sfx_t *sfx )
+{
+	if ( sfx->iVoiceEnvelopeBins ) {
+		return sfx->iVoiceEnvelopeBins > 0 ? qtrue : qfalse;
+	}
+	sfx->iVoiceEnvelopeBins = -1;
+
+	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {
+		return qfalse;
+	}
+	char sLoadName[MAX_QPATH];
+	Q_strncpyz( sLoadName, sfx->sSoundName, sizeof( sLoadName ) );
+	Q_strlwr( sLoadName );
+	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
+
+	byte *data = NULL;
+	int size = 0;
+	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ) ) ) {
+		return qfalse;
+	}
+
+	short *pcm = NULL;
+	int frames = 0, rate = 0;
+	if ( S_CodecSniff( data, size ) != CODEC_NONE ) {
+		int channels = 0;
+		if ( !S_CodecDecodeAll( data, size, qfalse, &pcm, &frames, &rate, &channels ) ) {
+			FS_FreeFile( data );
+			return qfalse;
+		}
+	} else {
+		const wavinfo_t info = GetWavinfo( sLoadName, data, size );
+		if ( info.channels != 1 || info.samples <= 0 || info.rate <= 0
+			|| ( info.width != 1 && info.width != 2 )
+			|| info.dataofs < 0 || (long long)info.dataofs + (long long)info.samples * info.width > size ) {
+			FS_FreeFile( data );
+			return qfalse;
+		}
+		frames = info.samples;
+		rate = info.rate;
+		pcm = (short *)Z_Malloc( frames * (int)sizeof( short ), TAG_TEMP_WORKSPACE, qfalse );
+		const byte *src = data + info.dataofs;
+		for ( int i = 0; i < frames; i++ ) {
+			if ( info.width == 2 ) {
+				short s;
+				memcpy( &s, src + i * 2, sizeof( s ) );
+				pcm[i] = LittleShort( s );
+			} else {
+				pcm[i] = (short)( ( src[i] - 128 ) << 8 );
+			}
+		}
+	}
+	FS_FreeFile( data );
+
+	if ( frames <= 0 || rate <= 0 ) {
+		if ( pcm ) {
+			Z_Free( pcm );
+		}
+		return qfalse;
+	}
+
+	int volRange = 0;
+	for ( int i = 0; i < frames; i++ ) {
+		const int v = abs( (int)pcm[i] ) >> 8;
+		if ( v > volRange ) {
+			volRange = v;
+		}
+	}
+
+	const int step = rate / 441 > 0 ? rate / 441 : 1;	// a hundred samples at 44.1 kHz
+	const int bins = (int)( (long long)frames * 1000 / rate / VOICE_ENVELOPE_MS ) + 1;
+	unsigned short *env = (unsigned short *)Z_Malloc( bins * (int)sizeof( unsigned short ), TAG_SND_RAWDATA, qfalse );
+	for ( int b = 0; b < bins; b++ ) {
+		const long long offset = (long long)b * VOICE_ENVELOPE_MS * rate / 1000;
+		int total = 0, count = 0;
+		for ( int i = 0; i < 10; i++ ) {
+			const long long p = offset + (long long)i * step;
+			if ( p >= frames ) {
+				break;
+			}
+			const int s = pcm[p] >> 8;
+			total += s * s;
+			count++;
+		}
+		env[b] = (unsigned short)( count ? total / count : 0 );
+	}
+	Z_Free( pcm );
+
+	sfx->pVoiceEnvelope = env;
+	sfx->fVoiceVolRange = (float)volRange;
+	sfx->iVoiceEnvelopeBins = bins;
+	return qtrue;
+}
+
 // returns qtrue if this dir is allowed to keep loaded MP3s, else qfalse if they should be WAV'd instead...
 //
 // note that this is passed the original, un-language'd name

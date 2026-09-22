@@ -56,12 +56,12 @@ localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir,
 	}
 
 	// skew the time a bit so they aren't all in sync
-	offset = rand() & 63;
+	offset = Q_irand( 0, 32767 ) & 63;
 
 	ex = CG_AllocLocalEntity();
 	if ( isSprite ) {
 		ex->leType = LE_SPRITE_EXPLOSION;
-		ex->refEntity.rotation = rand() % 360;
+		ex->refEntity.rotation = Q_irand( 0, 32767 ) % 360;
 		ex->radius = scale;
 		VectorScale( dir, 16, tmpVec );
 		VectorAdd( tmpVec, origin, newOrigin );
@@ -77,7 +77,7 @@ localEntity_t *CG_MakeExplosion( vec3_t origin, vec3_t dir,
 		else
 		{
 			if ( !(flags & LEF_NO_RANDOM_ROTATE) )
-				ang = rand() % 360;
+				ang = Q_irand( 0, 32767 ) % 360;
 			VectorCopy( dir, ex->refEntity.axis[0] );
 			RotateAroundDirection( ex->refEntity.axis, ang );
 		}
@@ -223,11 +223,11 @@ void CG_SurfaceExplosion( vec3_t origin, vec3_t normal, float radius, float shak
 								0.25f,
 								4000.0f,
 								cgs.media.sparkShader,
-								rand() & FXF_BOUNCE);
+								Q_irand( 0, 32767 ) & FXF_BOUNCE);
 		if ( particle == NULL )
 			return;
 
-		FXE_Spray( normal, 500, 150, 1.0f, 768 + (rand() & 255), (FXPrimitive *) particle );
+		FXE_Spray( normal, 500, 150, 1.0f, 768 + (Q_irand( 0, 32767 ) & 255), (FXPrimitive *) particle );
 	}
 
 	//Smoke
@@ -267,7 +267,7 @@ void CG_SurfaceExplosion( vec3_t origin, vec3_t normal, float radius, float shak
 	for ( i = 0; i < NUM_EXPLOSIONS-1; i ++)
 	{
 		VectorSet( new_org, (origin[0] + (16 + (Q_flrand(-1.0f, 1.0f) * 8))*Q_flrand(-1.0f, 1.0f)), (origin[1] + (16 + (Q_flrand(-1.0f, 1.0f) * 8))*Q_flrand(-1.0f, 1.0f)), (origin[2] + (16 + (Q_flrand(-1.0f, 1.0f) * 8))*Q_flrand(-1.0f, 1.0f)) );
-		le = CG_MakeExplosion( new_org, direction, cgs.media.explosionModel, 6, cgs.media.surfaceExplosionShader, 300 + (rand() & 99), qfalse, radius * 0.05f + (Q_flrand(-1.0f, 1.0f) *0.3f) );
+		le = CG_MakeExplosion( new_org, direction, cgs.media.explosionModel, 6, cgs.media.surfaceExplosionShader, 300 + (Q_irand( 0, 32767 ) & 99), qfalse, radius * 0.05f + (Q_flrand(-1.0f, 1.0f) *0.3f) );
 	}
 
 	//Shake the camera
@@ -384,7 +384,7 @@ void CG_MiscModelExplosion( vec3_t mins, vec3_t maxs, int size, material_t chunk
 		VectorSubtract( org, mid, dir );
 		VectorNormalize( dir );
 
-		if ( effect2 && ( rand() & 1 ))
+		if ( effect2 && ( Q_irand( 0, 32767 ) & 1 ))
 		{
 			theFxScheduler.PlayEffect( effect2, org, dir );
 		}
@@ -569,7 +569,7 @@ void CG_Chunks( int owner, vec3_t origin, const vec3_t normal, const vec3_t mins
 				chunkModel = cgs.media.chunkModels[CHUNK_METAL1][Q_irand(0, 3)];
 				break;
 			case MAT_METAL3:
-				if ( rand() & 1 )
+				if ( Q_irand( 0, 32767 ) & 1 )
 				{
 					chunkModel = cgs.media.chunkModels[CHUNK_METAL1][Q_irand(0, 3)];
 				}
