@@ -425,6 +425,12 @@ void S_Init( void ) {
 		s_soundStarted = 0;	// needed in case you set s_initsound to 0 midgame then snd_restart (div0 err otherwise later)
 		Com_Printf ("not initializing.\n");
 		Com_Printf("------------------------------------\n");
+		// The ambient sets all the same: a door's loop sound is looked up in
+		// them (CAS_GetBModelSound, G_PlayDoorLoopSound) and kept in its
+		// entity state, so with no sets a door had loopSound 0 where the same
+		// door with the sound on had a handle - one more difference in a save
+		// between a tape recorded with sound and played back without. DET-04.
+		AS_Init();
 		return;
 	}
 
@@ -705,7 +711,16 @@ sfxHandle_t	S_RegisterSound( const char *name)
 		if ( !name || !name[0] || strlen( name ) >= MAX_QPATH ) {
 			return 0;
 		}
-		return S_FindName( name ) - s_knownSfx;
+		// And it is 0 for a file that is not there, as with the sound on - the
+		// client game tries other names when it is (S_SoundFileFound).
+		sfx = S_FindName( name );
+		if ( !sfx->bProbed ) {
+			sfx->bProbed = true;
+			if ( !S_SoundFileFound( sfx ) ) {
+				sfx->bDefaultSound = true;
+			}
+		}
+		return sfx->bDefaultSound ? 0 : sfx - s_knownSfx;
 	}
 
 	if ( strlen( name ) >= MAX_QPATH ) {

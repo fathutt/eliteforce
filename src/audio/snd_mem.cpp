@@ -268,8 +268,21 @@ static void S_TryExtension( char *psFilename, int iNameStrlen, const char *psExt
 	psFilename[iNameStrlen-1] = psExt3[2];
 }
 
-static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pData, int *piSize, int iNameStrlen)
+static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pData, int *piSize, int iNameStrlen, qboolean bProbe = qfalse)
 {
+	// bProbe: find the file the same way and say whether it is there, reading
+	// nothing - S_SoundFileFound, for a game with the sound off. DET-04.
+	*pData = NULL;
+	bool found = false;
+	auto tryRead = [&]() -> bool {
+		if ( bProbe ) {
+			*piSize = FS_ReadFile( psFilename, NULL );
+			return *piSize > 0;
+		}
+		*piSize = FS_ReadFile( psFilename, (void **)pData );
+		return *pData != NULL;
+	};
+
 	char *psVoice = strstr(psFilename,"chars");
 	if (psVoice)
 	{
@@ -344,17 +357,17 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 		}
 	}
 
-	*piSize = FS_ReadFile( psFilename, (void **)pData );	// try WAV
-	if ( !*pData ) {
+	found = tryRead();	// try WAV
+	if ( !found ) {
 		S_TryExtension( psFilename, iNameStrlen, "mp3" );
-		*piSize = FS_ReadFile( psFilename, (void **)pData );	// try MP3
+		found = tryRead();	// try MP3
 
-		if ( !*pData ) {
+		if ( !found ) {
 			S_TryExtension( psFilename, iNameStrlen, "ogg" );
-			*piSize = FS_ReadFile( psFilename, (void **)pData );	// try Ogg
+			found = tryRead();	// try Ogg
 		}
 
-		if ( !*pData )
+		if ( !found )
 		{
 			//hmmm, not found, ok, maybe we were trying a foreign noise ("arghhhhh.mp3" that doesn't matter?) but it
 			// was missing?   Can't tell really, since both types are now in sound/chars. Oh well, fall back to English for now...
@@ -370,20 +383,20 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 				strncpy(psVoice,"chars",5);
 
 				S_TryExtension( psFilename, iNameStrlen, "wav" );
-				*piSize = FS_ReadFile( psFilename, (void **)pData );	// try English WAV
-				if ( !*pData )
+				found = tryRead();	// try English WAV
+				if ( !found )
 				{
 					S_TryExtension( psFilename, iNameStrlen, "mp3" );
-					*piSize = FS_ReadFile( psFilename, (void **)pData );	// try English MP3
+					found = tryRead();	// try English MP3
 				}
-				if ( !*pData )
+				if ( !found )
 				{
 					S_TryExtension( psFilename, iNameStrlen, "ogg" );
-					*piSize = FS_ReadFile( psFilename, (void **)pData );	// try English Ogg
+					found = tryRead();	// try English Ogg
 				}
 			}
 
-			if (!*pData)
+			if (!found)
 			{
 				return qfalse;	// sod it, give up...
 			}
@@ -552,6 +565,33 @@ qboolean S_VoiceEnvelope( sfx_t *sfx )
 	sfx->fVoiceVolRange = (float)volRange;
 	sfx->iVoiceEnvelopeBins = bins;
 	return qtrue;
+}
+
+// WHETHER A SOUND IS THERE, WITHOUT LOADING IT - DET-04.
+//
+// S_RegisterSound answers 0 for a sound it could not load, and the client game
+// branches on that answer: CG_RegisterCustomSounds tries a second and a third
+// name when the first is missing, so with the sound on it registers more names
+// than with the sound off, the handles it keeps (clientInfo_t::sounds, saved
+// with the game) come out numbered differently, and one tape played back
+// without sound arrived at different numbers in 3 of a save's chunks. With the
+// sound off the answer now comes from here: the same lookup S_LoadSound_Actual
+// makes - language, then wav/mp3/ogg - asking only whether the file exists. A
+// file that exists and does not decode still differs, and that is a broken
+// install, not a replay.
+qboolean S_SoundFileFound( sfx_t *sfx )
+{
+	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {
+		return qfalse;
+	}
+	char sLoadName[MAX_QPATH];
+	Q_strncpyz( sLoadName, sfx->sSoundName, sizeof( sLoadName ) );
+	Q_strlwr( sLoadName );
+	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
+
+	byte *data = NULL;
+	int size = 0;
+	return S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ), qtrue );
 }
 
 // returns qtrue if this dir is allowed to keep loaded MP3s, else qfalse if they should be WAV'd instead...

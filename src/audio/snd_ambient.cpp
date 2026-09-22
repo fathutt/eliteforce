@@ -367,10 +367,8 @@ Called on the client side to load and precache all the ambient sound sets
 
 void AS_ParseSets( void )
 {
-	if ( !s_initsound->integer ) {
-		return;
-	}
-
+	// With the sound off too: what the sets name is registered and looked up
+	// by the game (S_Init says why), even if nothing will ever play. DET-04.
 	AS_Init();
 
 	// The file named here is not sound. It is a small language describing which

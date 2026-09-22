@@ -78,6 +78,8 @@ typedef struct sfx_s {
 	// in earshot, and a console full of the same line hides everything else.
 	// See S_LoopSoundIsSilent in snd_dma.cpp.
 	bool			bReported;
+	// With the sound off: whether S_SoundFileFound has been asked. DET-04.
+	bool			bProbed;
 	short			iLastLevelUsedOn;		// used for cacheing purposes
 	SoundCompressionMethod_t eSoundCompressionMethod;
 	// Non-zero only when eSoundCompressionMethod is ct_MP3, in which case
@@ -236,6 +238,7 @@ qboolean S_LoadSound( sfx_t *sfx );
 int		 S_VoiceLengthMs( sfx_t *sfx );
 #define VOICE_ENVELOPE_MS	50	// the rate the talk poses were authored at (s_lipSyncRate's default)
 qboolean S_VoiceEnvelope( sfx_t *sfx );
+qboolean S_SoundFileFound( sfx_t *sfx );
 
 
 void S_PaintChannels(int endtime);
