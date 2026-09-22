@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+# One tape, recorded and played back - DET-03.
+#
+# The smokesave run is recorded with journal 1: every event the engine was
+# given, the configs it read and its random seed go to journal.dat and
+# journaldata.dat. Then the same command line runs again in the same folder
+# with journal 2, which takes all of that from the tape instead of from the
+# machine, and the saved games the two runs wrote are compared chunk by chunk
+# (sav_compare.py, which leaves out only CMTM, the wall-clock time of the save).
+#
+# What passing says: the world the game arrived at depends on the tape and on
+# nothing else the machine did - not the frame times the scheduler handed out,
+# not the clock, not where the loader put the module. What it does not say:
+# anything about Outcast, retail maps or a tape recorded by a person.
+#
+# THE CONTROL. DF3_REPLAY_CONTROL=1 plays the second run back with journal 0,
+# i.e. lives it again instead of replaying it, and the lane must then FAIL: if
+# a live rerun also matches, the fixture is too quiet for the comparison to
+# mean anything. Measured when the lane was written (22 September): the tape
+# matched and the live rerun did not.
+#
+#   usage: smoke_replay.sh <build dir>      (DF3_SMOKE_* as for smoke_headless.sh)
+set -euo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BUILD="${1:?usage: smoke_replay.sh <build dir>}"
+REPLAY_DISPLAY="${DF3_REPLAY_DISPLAY:-:115}"
+MODE=2
+[ "${DF3_REPLAY_CONTROL:-0}" = "1" ] && MODE=0
+
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/df3-replay-XXXXXX")"
+cleanup() { [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" 2>/dev/null || true; rm -rf "$WORK"; }
+trap cleanup EXIT
+
+# The wrapper writes the engine's argv and the environment it ran in next to
+# it, so the playback can be the same command line and not a reconstruction.
+cat > "$WORK/capture.sh" <<'CAP'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$PWD/replay_argv.txt"
+env | grep -E '^(XDG_RUNTIME_DIR|LP_NUM_THREADS|VK_ICD_FILENAMES)=' > "$PWD/replay_env.txt" || true
+exec "$@"
+CAP
+
+echo "=== the recording: the smokesave run with journal 1"
+DF3_SMOKE_SAVELOAD=1 DF3_SMOKE_KEEP_RUN=1 \
+DF3_SMOKE_SET="journal=1 sv_compress_saved_games=0 ${DF3_SMOKE_SET:-}" \
+DF3_SMOKE_WRAP="bash $WORK/capture.sh" \
+    bash "$HERE/smoke_headless.sh" "$BUILD" | tee "$WORK/record.log"
+
+RUN="$(sed -n 's/.*run directory kept: //p' "$WORK/record.log" | head -1)"
+[ -d "$RUN" ] || { echo "FAIL: the recording kept no run folder"; exit 1; }
+trap 'cleanup; [ "${DF3_SMOKE_KEEP_RUN:-0}" = "1" ] || rm -rf "$RUN"' EXIT
+SAVES="$(dirname "$(find "$RUN/home" -name journal.dat | head -1)")/saves"
+[ -f "$RUN/replay_argv.txt" ] || { echo "FAIL: the recording's command line was not captured"; exit 1; }
+[ -d "$SAVES" ] || { echo "FAIL: the recording wrote no journal or no saves"; exit 1; }
+mkdir -p "$WORK/recorded"; cp "$SAVES"/*.sav "$WORK/recorded/"
+rm -f "$SAVES"/*.sav
+echo "recorded: $(stat -c %s "$(dirname "$SAVES")/journal.dat") bytes of events, $(ls "$WORK/recorded" | wc -l) save(s)"
+
+echo "=== the playback: the same command line with journal $MODE"
+mapfile -t ARGS < "$RUN/replay_argv.txt"
+for i in "${!ARGS[@]}"; do
+    [ "${ARGS[$i]}" = "journal" ] && ARGS[$((i + 1))]="$MODE"
+done
+Xvfb "$REPLAY_DISPLAY" -screen 0 1280x720x24 >/dev/null 2>&1 & XVFB_PID=$!
+sleep 2
+set +e
+( cd "$RUN" && set -a && . "$RUN/replay_env.txt" && set +a && export DISPLAY="$REPLAY_DISPLAY" \
+    && timeout -k 10 "${DF3_SMOKE_TIMEOUT:-1800}" "${ARGS[@]}" ) > "$RUN/replay.log" 2>&1
+status=$?
+set -e
+echo "playback exit $status"
+[ "$status" = 0 ] || { tail -n 20 "$RUN/replay.log"; echo "FAIL: the playback did not finish"; exit 1; }
+
+fail=0
+for f in "$WORK/recorded"/*.sav; do
+    name="$(basename "$f")"
+    if [ ! -f "$SAVES/$name" ]; then
+        echo "FAIL: the playback wrote no $name"; fail=1; continue
+    fi
+    echo "--- $name"
+    python3 "$HERE/sav_compare.py" "$f" "$SAVES/$name" || fail=1
+done
+if [ "$MODE" = 0 ]; then
+    [ "$fail" = 1 ] && { echo "OK: the control lived the run again and the saves differ, as they must"; exit 0; }
+    echo "FAIL: a live rerun wrote the same saves as the recording, so matching says nothing"; exit 1
+fi
+[ "$fail" = 0 ] || { echo "FAIL: the playback arrived at a different world from the same tape"; exit 1; }
+echo "OK: one tape, the same world: every save the playback wrote matches the recording's"

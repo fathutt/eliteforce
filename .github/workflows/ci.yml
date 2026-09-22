@@ -1813,6 +1813,14 @@ jobs:
           DF3_SMOKE_DISPLAY: ':65'
         run: bash tools/verify/smoke_headless.sh build
 
+      # DET-03: the smokesave run recorded to a journal and played back from
+      # it, and the saves of both compared chunk by chunk.
+      - name: One tape, recorded and played back
+        env:
+          DF3_SMOKE_DISPLAY: ':114'
+          DF3_REPLAY_DISPLAY: ':115'
+        run: bash tools/verify/smoke_replay.sh build
+
       - name: Skin handles that do not shift
         env:
           DF3_SMOKE_SKINSHIFT: '1'
