@@ -3670,9 +3670,18 @@ void S_DisplayFreeMemory()
 	}
 }
 
+// THE SOUND CACHE'S CLOCK IS THE WALL CLOCK - DET-03. This was
+// Com_Milliseconds, which is not a clock read: it pumps the event queue, and
+// under the journal every event it pumps is one taken off the tape. A game with
+// the sound on touches a sample for every sound it registers and starts, one
+// with the sound off touches none, so the two took different numbers of events
+// off the same tape and a recording made with sound played back without it
+// fell out of step during the first map load (retail t1_sour, 22 September:
+// ICARUS stuck at 1900 ms where the recording was at 22300). Which sample is
+// oldest is the mixer's business and never the game's, so it needs no journal.
 void SND_TouchSFX(sfx_t *sfx)
 {
-	sfx->iLastTimeUsed		= Com_Milliseconds()+1;
+	sfx->iLastTimeUsed		= Sys_Milliseconds()+1;
 	sfx->iLastLevelUsedOn	= re.RegisterMedia_GetLevel();
 }
 
@@ -3696,7 +3705,7 @@ int SND_FreeOldestSound(sfx_t *pButNotThisOne /* = NULL */)
 	int iBytesFreed = 0;
 	sfx_t *sfx;
 
-	int	iOldest = Com_Milliseconds();
+	int	iOldest = Sys_Milliseconds();	// the clock SND_TouchSFX stamps with
 	int	iUsed	= 0;
 
 	// start on 1 so we never dump the default sound...
