@@ -19,6 +19,17 @@
 # mean anything. Measured when the lane was written (22 September): the tape
 # matched and the live rerun did not.
 #
+# PLAYED BACK ON A DIFFERENT MACHINE. DF3_REPLAY_SET="name=value ..." changes
+# those +set values on the playback's command line - s_initsound=0 plays a
+# tape recorded with the sound on back with no sound system at all, which is
+# what the bench does with a tape a player sends. The recording is not touched.
+#
+# ON A MAP THE BENCH DID NOT WRITE. The recording is the smokesave run unless
+# DF3_REPLAY_SAVELOAD=0, and then the saves are whatever DF3_SMOKE_MAPSTEPS
+# took. DF3_REPLAY_ANY_RECORDING=1 goes on when the recording's own checks
+# fail - they are written for the fixture, and on a retail map some of them
+# will; what this lane needs from the recording is a tape and saves, not a pass.
+#
 #   usage: smoke_replay.sh <build dir>      (DF3_SMOKE_* as for smoke_headless.sh)
 set -euo pipefail
 
@@ -28,7 +39,7 @@ REPLAY_DISPLAY="${DF3_REPLAY_DISPLAY:-:115}"
 MODE=2
 [ "${DF3_REPLAY_CONTROL:-0}" = "1" ] && MODE=0
 
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/df3-replay-XXXXXX")"
+WORK="$(mktemp -d "${DF3_SMOKE_RUN_ROOT:-${TMPDIR:-/tmp}}/df3-replay-XXXXXX")"
 cleanup() { [ -n "${XVFB_PID:-}" ] && kill "$XVFB_PID" 2>/dev/null || true; rm -rf "$WORK"; }
 trap cleanup EXIT
 
@@ -37,15 +48,18 @@ trap cleanup EXIT
 cat > "$WORK/capture.sh" <<'CAP'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$PWD/replay_argv.txt"
-env | grep -E '^(XDG_RUNTIME_DIR|LP_NUM_THREADS|VK_ICD_FILENAMES)=' > "$PWD/replay_env.txt" || true
+env | grep -E '^(XDG_RUNTIME_DIR|LP_NUM_THREADS|VK_ICD_FILENAMES|SDL_AUDIODRIVER)=' > "$PWD/replay_env.txt" || true
 exec "$@"
 CAP
 
-echo "=== the recording: the smokesave run with journal 1"
-DF3_SMOKE_SAVELOAD=1 DF3_SMOKE_KEEP_RUN=1 \
+echo "=== the recording, with journal 1"
+DF3_SMOKE_SAVELOAD="${DF3_REPLAY_SAVELOAD:-1}" DF3_SMOKE_KEEP_RUN=1 \
 DF3_SMOKE_SET="journal=1 sv_compress_saved_games=0 ${DF3_SMOKE_SET:-}" \
 DF3_SMOKE_WRAP="bash $WORK/capture.sh" \
-    bash "$HERE/smoke_headless.sh" "$BUILD" | tee "$WORK/record.log"
+    bash "$HERE/smoke_headless.sh" "$BUILD" | tee "$WORK/record.log" || {
+        [ "${DF3_REPLAY_ANY_RECORDING:-0}" = "1" ] || { echo "FAIL: the recording itself failed"; exit 1; }
+        echo "(the recording's own checks failed; DF3_REPLAY_ANY_RECORDING=1, going on)"
+    }
 
 RUN="$(sed -n 's/.*run directory kept: //p' "$WORK/record.log" | head -1)"
 [ -d "$RUN" ] || { echo "FAIL: the recording kept no run folder"; exit 1; }
@@ -53,14 +67,26 @@ trap 'cleanup; [ "${DF3_SMOKE_KEEP_RUN:-0}" = "1" ] || rm -rf "$RUN"' EXIT
 SAVES="$(dirname "$(find "$RUN/home" -name journal.dat | head -1)")/saves"
 [ -f "$RUN/replay_argv.txt" ] || { echo "FAIL: the recording's command line was not captured"; exit 1; }
 [ -d "$SAVES" ] || { echo "FAIL: the recording wrote no journal or no saves"; exit 1; }
-mkdir -p "$WORK/recorded"; cp "$SAVES"/*.sav "$WORK/recorded/"
+# Beside the run, not in $WORK: a kept run has to keep both sides of the
+# comparison, or a failure leaves only the half that did not explain itself.
+mkdir -p "$RUN/recorded"; cp "$SAVES"/*.sav "$RUN/recorded/"
 rm -f "$SAVES"/*.sav
-echo "recorded: $(stat -c %s "$(dirname "$SAVES")/journal.dat") bytes of events, $(ls "$WORK/recorded" | wc -l) save(s)"
+echo "recorded: $(stat -c %s "$(dirname "$SAVES")/journal.dat") bytes of events, $(ls "$RUN/recorded" | wc -l) save(s)"
 
 echo "=== the playback: the same command line with journal $MODE"
 mapfile -t ARGS < "$RUN/replay_argv.txt"
 for i in "${!ARGS[@]}"; do
     [ "${ARGS[$i]}" = "journal" ] && ARGS[$((i + 1))]="$MODE"
+done
+for pair in ${DF3_REPLAY_SET:-}; do
+    name="${pair%%=*}" value="${pair#*=}" found=0
+    for i in "${!ARGS[@]}"; do
+        if [ "${ARGS[$i]}" = "+set" ] && [ "${ARGS[$((i + 1))]:-}" = "$name" ]; then
+            ARGS[$((i + 2))]="$value"; found=1
+        fi
+    done
+    [ "$found" = 1 ] || ARGS+=( +set "$name" "$value" )
+    echo "playback: $name $value"
 done
 Xvfb "$REPLAY_DISPLAY" -screen 0 1280x720x24 >/dev/null 2>&1 & XVFB_PID=$!
 sleep 2
@@ -73,7 +99,7 @@ echo "playback exit $status"
 [ "$status" = 0 ] || { tail -n 20 "$RUN/replay.log"; echo "FAIL: the playback did not finish"; exit 1; }
 
 fail=0
-for f in "$WORK/recorded"/*.sav; do
+for f in "$RUN/recorded"/*.sav; do
     name="$(basename "$f")"
     if [ ! -f "$SAVES/$name" ]; then
         echo "FAIL: the playback wrote no $name"; fail=1; continue

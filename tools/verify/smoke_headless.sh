@@ -8295,6 +8295,18 @@ for pair in ${DF3_SMOKE_SET:-}; do
     SET_STEP+=( +set "${pair%%=*}" "${pair#*=}" )
 done
 
+# DF3_SMOKE_MAPSTEPS: console lines, separated by ';', run in the map
+# DF3_SMOKE_MAP names, right after it has settled and before anything else is
+# done there - "wait 3000;save df3_retail;wait 60" is how a replay probe gets a
+# save of a retail map past its opening cutscene, which the save command
+# refuses. Through a cfg, because the command line has a ceiling (see below);
+# the waits in it hold the rest of the command line back, as a cfg's waits do.
+MAP_STEP=()
+if [ -n "${DF3_SMOKE_MAPSTEPS:-}" ]; then
+    printf '%s\n' "$DF3_SMOKE_MAPSTEPS" | tr ';' '\n' > "$RUN/base/df3_mapsteps.cfg"
+    MAP_STEP=( +exec df3_mapsteps.cfg )
+fi
+
 # On a real map, turn the script interpreter's own trace on.
 #
 # g_ICARUSDebug is WL_ERROR by default, which says only that something failed.
@@ -9127,6 +9139,7 @@ ENGINE_ARGS=(
       "${CONSOLE_STEP[@]}"
       +wait 20 +map "${DF3_SMOKE_MAP:-df3_smoke}" +wait 12 +screenshot_tga df3_wiping
       +wait $SETTLE +screenshot_tga df3_wiped
+      "${MAP_STEP[@]}"
       "${INMAP_STEP[@]}"
       +which ext_data/DF3_Tiers.txt +path
       +imagelist +wait 20 +quit )
