@@ -46,6 +46,7 @@ static fileHandle_t	speedslog;
 static fileHandle_t	camerafile;
 fileHandle_t	com_journalFile;
 fileHandle_t	com_journalDataFile;		// config files are written here
+cvar_t		*com_journal;
 
 cvar_t	*com_speeds;
 cvar_t	*com_developer;
@@ -899,13 +900,163 @@ sysEvent_t	com_pushedEvents[MAX_PUSHED_EVENTS];
 Com_GetRealEvent
 =================
 */
+// THE TAPE - DET-03.
+//
+// Everything the engine is told from outside arrives here: keys, mouse,
+// console lines, and - in the empty event that ends every batch - the time.
+// Frame length, sv.time, cls.realtime and the game's seed all grow from those
+// times (docs/DF3/DF3-DET-03-Clock-Census.md), so writing down every event this
+// returns, empty ones included, and handing the same ones back later replays
+// the run. That was Quake III's journal; the file handles and the shutdown
+// survived and the reading and writing did not. This is the reading and writing
+// again, and two things it never had: the engine's random seed, which is taken
+// before the first event (Com_JournalSeed), and a header that says what the
+// tape is, so a tape from another build is refused instead of replayed wrong.
+//
+// A record is five little-endian 32-bit numbers - time, type, value, value2,
+// length - and then length bytes. Written field by field, not as the struct,
+// because the struct has a pointer in it and padding that differs by compiler.
+static const char	JOURNAL_MAGIC[4] = { 'D', 'F', '3', 'J' };
+static const int	JOURNAL_VERSION = 1;
+
+static qboolean Com_JournalWriteInts( fileHandle_t f, const int *v, int n ) {
+	for ( int i = 0; i < n; i++ ) {
+		const int le = LittleLong( v[i] );
+		if ( FS_Write( &le, 4, f ) != 4 ) {
+			return qfalse;
+		}
+	}
+	return qtrue;
+}
+
+static qboolean Com_JournalReadInts( fileHandle_t f, int *v, int n ) {
+	for ( int i = 0; i < n; i++ ) {
+		int le;
+		if ( FS_Read( &le, 4, f ) != 4 ) {
+			return qfalse;
+		}
+		v[i] = LittleLong( le );
+	}
+	return qtrue;
+}
+
+// The end of a tape is the end of the run: there is nothing left that happened.
+static void NORETURN Com_JournalEnded( const char *what ) {
+	Com_Printf( "journal: %s, the replay is over\n", what );
+	Com_Quit_f();
+}
+
 sysEvent_t	Com_GetRealEvent( void ) {
 	sysEvent_t	ev;
 
+	if ( com_journal && com_journal->integer == 2 && com_journalFile ) {
+		int v[5];
+		if ( !Com_JournalReadInts( com_journalFile, v, 5 ) ) {
+			Com_JournalEnded( "the tape ended" );
+		}
+		Com_Memset( &ev, 0, sizeof( ev ) );
+		ev.evTime		= v[0];
+		ev.evType		= (sysEventType_t)v[1];
+		ev.evValue		= v[2];
+		ev.evValue2		= v[3];
+		ev.evPtrLength	= v[4];
+		if ( ev.evType < SE_NONE || ev.evType >= SE_MAX || ev.evPtrLength < 0 || ev.evPtrLength > 0x10000 ) {
+			Com_JournalEnded( "a record that is not one" );
+		}
+		if ( ev.evPtrLength ) {
+			ev.evPtr = Z_Malloc( ev.evPtrLength, TAG_EVENT, qtrue );
+			if ( FS_Read( ev.evPtr, ev.evPtrLength, com_journalFile ) != ev.evPtrLength ) {
+				Com_JournalEnded( "the tape ended inside a record" );
+			}
+		}
+		return ev;
+	}
+
 	// get an event from the system
-		ev = Sys_GetEvent();
+	ev = Sys_GetEvent();
+
+	if ( com_journal && com_journal->integer == 1 && com_journalFile ) {
+		const int v[5] = { ev.evTime, (int)ev.evType, ev.evValue, ev.evValue2,
+			ev.evPtr ? ev.evPtrLength : 0 };
+		if ( !Com_JournalWriteInts( com_journalFile, v, 5 )
+			|| ( v[4] && FS_Write( ev.evPtr, v[4], com_journalFile ) != v[4] ) ) {
+			Com_Printf( S_COLOR_YELLOW "journal: could not write, recording stops here\n" );
+			FS_FCloseFile( com_journalFile );
+			com_journalFile = 0;
+		}
+	}
 
 	return ev;
+}
+
+/*
+=================
+Com_JournalSeed
+
+The engine's seed is taken before there is an event to take it from, so it
+goes on the tape by itself, first thing after the header.
+=================
+*/
+int Com_JournalSeed( int seed ) {
+	if ( !com_journal || !com_journalFile ) {
+		return seed;
+	}
+	if ( com_journal->integer == 2 ) {
+		int taped;
+		if ( !Com_JournalReadInts( com_journalFile, &taped, 1 ) ) {
+			Com_Error( ERR_FATAL, "journal: the tape has no seed" );
+		}
+		return taped;
+	}
+	if ( com_journal->integer == 1 ) {
+		Com_JournalWriteInts( com_journalFile, &seed, 1 );
+	}
+	return seed;
+}
+
+/*
+=================
+Com_InitJournaling
+
+journal 1 writes journal.dat (events) and journaldata.dat (every .cfg read,
+see FS_ReadFile) in the home folder; journal 2 reads them back instead of the
+system and the disk. Before Com_ExecuteCfg, so the configs are on the tape.
+=================
+*/
+static void Com_InitJournaling( void ) {
+	com_journal = Cvar_Get( "journal", "0", CVAR_INIT,
+		"1 records every input event and config read to journal.dat, 2 plays them back instead; command line only" );
+	if ( !com_journal->integer ) {
+		return;
+	}
+
+	if ( com_journal->integer == 1 ) {
+		com_journalFile = FS_FOpenFileWrite( "journal.dat", qtrue );
+		com_journalDataFile = FS_FOpenFileWrite( "journaldata.dat", qtrue );
+		if ( !com_journalFile || !com_journalDataFile ) {
+			Com_Error( ERR_FATAL, "journal: could not create journal.dat or journaldata.dat" );
+		}
+		FS_ForceFlush( com_journalFile );
+		FS_ForceFlush( com_journalDataFile );
+		FS_Write( JOURNAL_MAGIC, 4, com_journalFile );
+		Com_JournalWriteInts( com_journalFile, &JOURNAL_VERSION, 1 );
+		Com_Printf( "journal: recording to journal.dat\n" );
+	} else if ( com_journal->integer == 2 ) {
+		FS_FOpenFileRead( "journal.dat", &com_journalFile, qtrue );
+		FS_FOpenFileRead( "journaldata.dat", &com_journalDataFile, qtrue );
+		if ( !com_journalFile || !com_journalDataFile ) {
+			Com_Error( ERR_FATAL, "journal: journal.dat or journaldata.dat is missing" );
+		}
+		char magic[4];
+		int version = 0;
+		if ( FS_Read( magic, 4, com_journalFile ) != 4 || memcmp( magic, JOURNAL_MAGIC, 4 )
+			|| !Com_JournalReadInts( com_journalFile, &version, 1 ) || version != JOURNAL_VERSION ) {
+			Com_Error( ERR_FATAL, "journal: journal.dat is not a version %i tape", JOURNAL_VERSION );
+		}
+		Com_Printf( "journal: playing back journal.dat\n" );
+	} else {
+		Com_Printf( S_COLOR_YELLOW "journal: %i means nothing, left off\n", com_journal->integer );
+	}
 }
 
 /*
@@ -1279,6 +1430,8 @@ void Com_Init( char *commandLine ) {
 
 		Com_CheckGameAssets();
 
+		Com_InitJournaling();
+
 		Com_ExecuteCfg();
 
 		// override anything from the config files with command line args
@@ -1362,6 +1515,7 @@ void Com_Init( char *commandLine ) {
 			if ( !seed ) {
 				seed = Sys_Milliseconds();
 			}
+			seed = Com_JournalSeed( seed );	// a replay starts where the recording did
 			Rand_Init( seed );
 			Com_Printf( "random seed %i\n", seed );
 		}
@@ -2144,6 +2298,10 @@ void Com_Shutdown (void) {
 	if ( com_journalFile ) {
 		FS_FCloseFile( com_journalFile );
 		com_journalFile = 0;
+	}
+	if ( com_journalDataFile ) {
+		FS_FCloseFile( com_journalDataFile );
+		com_journalDataFile = 0;
 	}
 
 	SE_ShutDown();		// close the string packages

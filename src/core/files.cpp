@@ -2938,6 +2938,32 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 
 	buf = NULL;	// quiet compiler warning
 
+	// A config is what the player's machine says about keys, sensitivity and
+	// every archived cvar, and a replay has to get the recording machine's
+	// answer, not its own - so with journal 2 a .cfg comes off the tape, and
+	// with journal 1 it goes on it. Length -1 is a config that was not there.
+	// Asking for the length alone is a look at the disk and stays one.
+	const qboolean isConfig = ( buffer && com_journalDataFile && com_journal
+		&& !Q_stricmp( COM_GetExtension( qpath ), "cfg" ) ) ? qtrue : qfalse;
+	if ( isConfig && com_journal->integer == 2 ) {
+		int le = 0;
+		if ( FS_Read( &le, 4, com_journalDataFile ) != 4 ) {
+			Com_Error( ERR_FATAL, "journal: journaldata.dat ended before %s", qpath );
+		}
+		len = LittleLong( le );
+		if ( len < 0 ) {
+			*buffer = NULL;
+			return -1;
+		}
+		buf = (byte*)Z_Malloc( len+1, TAG_FILESYS, qfalse );
+		buf[len] = '\0';
+		if ( FS_Read( buf, len, com_journalDataFile ) != len ) {
+			Com_Error( ERR_FATAL, "journal: journaldata.dat ended inside %s", qpath );
+		}
+		*buffer = buf;
+		return len;
+	}
+
 	profStart = Sys_Nanoseconds();
 	profMark = profStart;
 
@@ -2955,6 +2981,10 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 			FS_ProfileMiss( qpath, missNs );
 		}
 
+		if ( isConfig && com_journal->integer == 1 ) {
+			const int le = LittleLong( -1 );
+			FS_Write( &le, 4, com_journalDataFile );
+		}
 		if ( buffer ) {
 			*buffer = NULL;
 		}
@@ -3000,6 +3030,12 @@ long FS_ReadFile( const char *qpath, void **buffer ) {
 	// guarantee that it will have a trailing 0 for string operations
 	buf[len] = 0;
 	FS_FCloseFile( h );
+
+	if ( isConfig && com_journal->integer == 1 ) {
+		const int le = LittleLong( (int)len );
+		FS_Write( &le, 4, com_journalDataFile );
+		FS_Write( buf, (int)len, com_journalDataFile );
+	}
 
 	fs_profCloseNs += Sys_Nanoseconds() - profMark;
 	fs_profTotalNs += Sys_Nanoseconds() - profStart;
