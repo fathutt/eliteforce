@@ -1152,6 +1152,23 @@ static void RoQReset( void ) {
 	cinTable[currentHandle].status = FMV_LOOPED;
 }
 
+// THE CLOCK A CINEMATIC PLAYS BY - DET-03.
+//
+// It was Sys_Milliseconds() times com_timescale: the wall clock, which no
+// journal or replay can give back. A cinematic's end is not cosmetic - it runs
+// the nextmap, or lets a waiting script go on - so how many frames of the game
+// it took depended on how fast the machine happened to be. cls.realtime is the
+// client's clock: the sum of the frame times Com_Frame was given, which is what
+// a journal records, already scaled by com_timescale (Com_ModifyMsec) - so the
+// same unit, and a replay gets it back. Two things differ from the wall clock,
+// both on purpose: a frame is clamped at 200 ms, so after a hitch the film
+// slows instead of dropping frames, and cl_avidemo's fixed frame time now
+// holds for the film too.
+static int CIN_Now( void )
+{
+	return cls.realtime;
+}
+
 /******************************************************************************
 *
 * Function:
@@ -1249,7 +1266,7 @@ redump:
 					return;
 				}
 				setupQuad( 0, 0 );
-				cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = Sys_Milliseconds()*com_timescale->value;
+				cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = CIN_Now();
 			}
 			if (cinTable[currentHandle].numQuads != 1) cinTable[currentHandle].numQuads = 0;
 			break;
@@ -1323,7 +1340,7 @@ redump:
 static qboolean RoQ_init( void )
 {
 
-	cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = Sys_Milliseconds()*com_timescale->value;
+	cinTable[currentHandle].startTime = cinTable[currentHandle].lastTime = CIN_Now();
 
 	cinTable[currentHandle].RoQPlayed = 24;
 
@@ -1498,11 +1515,11 @@ e_status CIN_RunCinematic (int handle)
 		return cinTable[currentHandle].status;
 	}
 
-	thisTime = Sys_Milliseconds()*com_timescale->value;
+	thisTime = CIN_Now();
 	if (cinTable[currentHandle].shader && (abs(thisTime - (double)cinTable[currentHandle].lastTime))>100) {
 		cinTable[currentHandle].startTime += thisTime - cinTable[currentHandle].lastTime;
 	}
-	cinTable[currentHandle].tfps = ((((Sys_Milliseconds()*com_timescale->value) - cinTable[currentHandle].startTime)*cinTable[currentHandle].roqFPS)/1000);
+	cinTable[currentHandle].tfps = ((((CIN_Now()) - cinTable[currentHandle].startTime)*cinTable[currentHandle].roqFPS)/1000);
 
 	start = cinTable[currentHandle].startTime;
 	while(  (cinTable[currentHandle].tfps != cinTable[currentHandle].numQuads)
@@ -1510,7 +1527,7 @@ e_status CIN_RunCinematic (int handle)
 	{
 		RoQInterrupt();
 		if ((unsigned)start != cinTable[currentHandle].startTime) {
-		  cinTable[currentHandle].tfps = ((((Sys_Milliseconds()*com_timescale->value)
+		  cinTable[currentHandle].tfps = ((((CIN_Now())
 							  - cinTable[currentHandle].startTime)*cinTable[currentHandle].roqFPS)/1000);
 			start = cinTable[currentHandle].startTime;
 		}
