@@ -90,6 +90,9 @@ typedef struct sfx_s {
 	char 			sSoundName[MAX_QPATH];
 	int				iLastTimeUsed;
 	float			fVolRange;				// used to set the highest volume this sample has at load time - used for lipsynching
+	// How long the file lasts, in ms, as the game counts a voice line: 0 until
+	// asked, -1 when there is no file to ask. See S_VoiceLengthMs (snd_mem.cpp).
+	int				iVoiceLengthMs;
 
 	struct sfx_s	*next;					// only used because of hash table when registering
 } sfx_t;
@@ -225,6 +228,7 @@ extern cvar_t *s_volumeVoice;
 wavinfo_t GetWavinfo (const char *name, byte *wav, int wavlength);
 
 qboolean S_LoadSound( sfx_t *sfx );
+int		 S_VoiceLengthMs( sfx_t *sfx );
 
 
 void S_PaintChannels(int endtime);

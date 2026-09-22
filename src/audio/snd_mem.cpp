@@ -393,6 +393,60 @@ static qboolean S_LoadSound_FileLoadAndNameAdjuster(char *psFilename, byte **pDa
 	return qtrue;
 }
 
+// HOW LONG A VOICE LINE IS, FROM THE FILE AND NOTHING ELSE - DET-03.
+//
+// The game waits for a voice line as long as the line lasts (S_StartSound
+// latches this, G_VoiceTaken takes it). It used to take the length of the
+// loaded sample, which is the file resampled to dma.speed - so a game with no
+// sound had no length at all and did not wait, and two sound devices could
+// disagree by a millisecond, which is a frame when it falls on the boundary.
+// This asks the file: its frames over its own rate, found the way
+// S_LoadSound_Actual finds it (language, then wav/mp3/ogg), and decoded not at
+// all - a compressed file is walked frame header by frame header. With the
+// sound on or off, on any device, the answer is the same.
+int S_VoiceLengthMs( sfx_t *sfx )
+{
+	if ( sfx->iVoiceLengthMs ) {
+		return sfx->iVoiceLengthMs > 0 ? sfx->iVoiceLengthMs : 0;
+	}
+	sfx->iVoiceLengthMs = -1;
+
+	// the same name S_LoadSound_Actual makes up
+	if ( strlen( sfx->sSoundName ) < 5 || sfx->sSoundName[0] == '*' ) {
+		return 0;
+	}
+	char sLoadName[MAX_QPATH];
+	Q_strncpyz( sLoadName, sfx->sSoundName, sizeof( sLoadName ) );
+	Q_strlwr( sLoadName );
+	COM_DefaultExtension( sLoadName, sizeof( sLoadName ), ".wav" );	// only when it has none
+
+	byte *data = NULL;
+	int size = 0;
+	if ( !S_LoadSound_FileLoadAndNameAdjuster( sLoadName, &data, &size, strlen( sLoadName ) ) ) {
+		return 0;
+	}
+
+	long long iFrames = 0;
+	int iRate = 0;
+	if ( S_CodecSniff( data, size ) != CODEC_NONE ) {
+		iFrames = S_CodecFrameCount( data, size, &iRate );
+	} else {
+		const wavinfo_t info = GetWavinfo( sLoadName, data, size );
+		iFrames = info.samples;
+		iRate = info.rate;
+	}
+	FS_FreeFile( data );
+
+	if ( iFrames <= 0 || iRate <= 0 ) {
+		return 0;
+	}
+	sfx->iVoiceLengthMs = (int)( iFrames * 1000 / iRate );
+	if ( sfx->iVoiceLengthMs <= 0 ) {
+		sfx->iVoiceLengthMs = 1;
+	}
+	return sfx->iVoiceLengthMs;
+}
+
 // returns qtrue if this dir is allowed to keep loaded MP3s, else qfalse if they should be WAV'd instead...
 //
 // note that this is passed the original, un-language'd name

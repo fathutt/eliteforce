@@ -694,7 +694,15 @@ sfxHandle_t	S_RegisterSound( const char *name)
 	sfx_t	*sfx;
 
 	if (!s_soundStarted) {
-		return 0;
+		// With the sound off a name still gets a handle, and nothing is loaded:
+		// a voice line is waited for as long as its file lasts whether or not
+		// anyone hears it, and the handle is all S_StartSound is given. Handle 0
+		// stays what it is with the sound on, the first name registered
+		// (S_BeginRegistration). See s_entityVoiceStartMs.
+		if ( !name || !name[0] || strlen( name ) >= MAX_QPATH ) {
+			return 0;
+		}
+		return S_FindName( name ) - s_knownSfx;
 	}
 
 	if ( strlen( name ) >= MAX_QPATH ) {
@@ -1007,12 +1015,28 @@ if pos is NULL, the sound will be dynamically sourced from the entity
 Entchannel 0 will never override a playing sound
 ====================
 */
+// The length of a voice line, for the game (s_entityVoiceStartMs). Handle 0 is
+// a sound that did not load or was never named, and waits one millisecond
+// whether the sound is on or off; everything else waits as long as its file.
+static void S_LatchVoice( int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
+{
+	if ( ( entchannel == CHAN_VOICE || entchannel == CHAN_VOICE_ATTEN || entchannel == CHAN_VOICE_GLOBAL )
+		&& entityNum >= 0 && entityNum < MAX_GENTITIES )
+	{
+		const int ms = ( sfxHandle > 0 && sfxHandle < s_numSfx )
+			? S_VoiceLengthMs( &s_knownSfx[ sfxHandle ] ) : 0;
+		s_entityVoiceStartMs[ entityNum ] = ms > 0 ? ms : 1;
+	}
+}
+
 void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel, sfxHandle_t sfxHandle )
 {
 	channel_t	*ch;
 	/*const*/ sfx_t *sfx;
 
 	if ( !s_soundStarted ) {
+		// No mixer, and the line was said all the same.
+		S_LatchVoice( entityNum, entchannel, sfxHandle );
 		return;
 	}
 
@@ -1037,12 +1061,7 @@ void S_StartSound(const vec3_t origin, int entityNum, soundChannel_t entchannel,
 	// Before a channel is picked, and before the mute below: whether the line
 	// was SAID is the game's business, whether a channel was free for it or the
 	// window had focus is the mixer's. See s_entityVoiceStartMs.
-	if ( ( entchannel == CHAN_VOICE || entchannel == CHAN_VOICE_ATTEN || entchannel == CHAN_VOICE_GLOBAL )
-		&& entityNum >= 0 && entityNum < MAX_GENTITIES )
-	{
-		const int ms = (int)S_GetSampleLengthInMilliSeconds( sfxHandle );
-		s_entityVoiceStartMs[ entityNum ] = ms > 0 ? ms : 1;
-	}
+	S_LatchVoice( entityNum, entchannel, sfxHandle );
 
 	if ( s_soundMuted ) {
 		return;

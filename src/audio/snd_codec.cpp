@@ -247,7 +247,7 @@ qboolean S_CodecDecodeAll( const void *pvData, int iDataLen, qboolean bWantStere
 	return qtrue;
 }
 
-int S_CodecFrameCount( const void *pvData, int iDataLen )
+int S_CodecFrameCount( const void *pvData, int iDataLen, int *piRate )
 {
 	const soundCodec_t codec = S_CodecSniff( pvData, iDataLen );
 
@@ -259,6 +259,9 @@ int S_CodecFrameCount( const void *pvData, int iDataLen )
 			return 0;
 		}
 		const int iFrames = (int)stb_vorbis_stream_length_in_samples( pv );
+		if ( piRate ) {
+			*piRate = (int)stb_vorbis_get_info( pv ).sample_rate;
+		}
 		stb_vorbis_close( pv );
 		return iFrames;
 	}
@@ -310,6 +313,9 @@ int S_CodecFrameCount( const void *pvData, int iDataLen )
 		iFrames = drmp3_get_pcm_frame_count( &dec );
 	}
 
+	if ( piRate ) {
+		*piRate = (int)dec.sampleRate;
+	}
 	drmp3_uninit( &dec );
 
 	return (int)iFrames;
