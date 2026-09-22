@@ -948,6 +948,26 @@ static void ReadLevelLocals ()
 	gi.Free(temp);
 }
 
+// THE SABER STRINGS savefields_gClient LEAVES ALONE. It converts name and the
+// sound dirs to string numbers; fullName, model, skin and the two broken-saber
+// names it does not (they are commented out there, "stomped over by specific
+// code elsewhere" on load), so they went into the file as what they are - the
+// low half of a pointer, which is where this run's module and heap happened to
+// be loaded. Nothing reads them back as anything but garbage, and two saves of
+// the same world differed by them (DET-03, the replay measurement). The copy
+// being saved gets NULL instead; the live client keeps its strings.
+static void SG_ForgetSaberPointers( gclient_t &client )
+{
+	for ( saberInfo_t &saber : client.ps.saber )
+	{
+		saber.fullName = NULL;
+		saber.model = NULL;
+		saber.skin = NULL;
+		saber.brokenSaber1 = NULL;
+		saber.brokenSaber2 = NULL;
+	}
+}
+
 static void WriteGEntities(qboolean qbAutosave)
 {
 	int iCount = 0;
@@ -1004,6 +1024,7 @@ static void WriteGEntities(qboolean qbAutosave)
 			if (tempEnt.client == (gclient_t *)-2)	// I know, I know...
 			{
 				gclient_t client = *ent->client;	// NOT *tempEnt.client!!
+				SG_ForgetSaberPointers( client );
 				EnumerateFields(savefields_gClient, &client, INT_ID('G','C','L','I'));
 			}
 
@@ -1322,6 +1343,7 @@ void WriteLevel(qboolean qbAutosave)
 		//
 		assert(level.maxclients == 1);	// I'll need to know if this changes, otherwise I'll need to change the way ReadGame works
 		gclient_t client = level.clients[0];
+		SG_ForgetSaberPointers( client );
 		EnumerateFields(savefields_gClient, &client, INT_ID('G','C','L','I'));
 		WriteLevelLocals();	// level_locals_t level
 	}

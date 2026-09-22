@@ -703,7 +703,9 @@ static void SG_WriteComment(qboolean qbAutosave, const char *psMapName)
 	df3::SavedGameHelper saved_game(
 		&df3::SavedGame::get_instance());
 
-	char	sComment[iSG_COMMENT_SIZE];
+	// Zeroed: the whole buffer goes into the file, not only the string, and
+	// what was after the string was this stack frame - addresses included.
+	char	sComment[iSG_COMMENT_SIZE] = {};
 
 	if ( qbAutosave || !*saveGameComment)
 	{
