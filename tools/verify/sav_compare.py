@@ -7,9 +7,10 @@ already writes and already reads back. So the digest is not a new serialiser:
 it is the .sav, walked chunk by chunk, with CMTM left out - CMTM is the wall
 clock at the moment of saving, the one chunk whose job is to differ.
 
-Written for Jedi Academy files with sv_compress_saved_games 0, where a chunk
-is [id 4][size 4][data][checksum 4]; a file that does not walk that way is an
-error rather than a pass. Before 7078bbaf two more chunks differed on every
+Both games write one framing since save format 17: with sv_compress_saved_games
+0 a chunk is [id 4][size 4][data][checksum 4] (Outcast used to write
+[id][size][checksum][data][0x1234ABCD]). A file that does not walk that way
+is an error rather than a pass. Before 7078bbaf two more chunks differed on every
 run - COMM carried stack bytes and GCLI the low half of a pointer - and this
 is what found them.
 

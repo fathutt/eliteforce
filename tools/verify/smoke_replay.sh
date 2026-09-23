@@ -11,7 +11,9 @@
 # What passing says: the world the game arrived at depends on the tape and on
 # nothing else the machine did - not the frame times the scheduler handed out,
 # not the clock, not where the loader put the module. What it does not say:
-# anything about Outcast, retail maps or a tape recorded by a person.
+# retail maps or a tape recorded by a person. Outcast is the same lane with
+# DF3_SMOKE_GAME=jo (smokejoreplay), since save format 17 frames its chunks
+# the way sav_compare.py walks them.
 #
 # THE CONTROL. DF3_REPLAY_CONTROL=1 plays the second run back with journal 0,
 # i.e. lives it again instead of replaying it, and the lane must then FAIL: if

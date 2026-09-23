@@ -294,17 +294,7 @@ bool SavedGame::read_chunk(
 
 	uint32_t loaded_checksum = 0;
 
-	if ( ::Com_IsOutcast() )
-	{
-		// Get checksum...
-		//
-		loaded_chunk_size += ::FS_Read(
-			&loaded_checksum,
-			static_cast<int>(sizeof(loaded_checksum)),
-			file_handle_);
-	}
-
-	// Load in data and magic number...
+	// Load in data...
 	//
 	uint32_t compressed_size = 0;
 
@@ -320,7 +310,6 @@ bool SavedGame::read_chunk(
 		// bytes cannot decode to four thousand however much room the file has,
 		// which is what DF3_SgChunkFits asks with DF3_RleMaxDecodedSize.
 		if (!DF3_SgChunkFits(
-			::Com_IsOutcast() ? 1 : 0,
 			1,
 			loaded_data_size,
 			compressed_size,
@@ -364,7 +353,6 @@ bool SavedGame::read_chunk(
 	else
 	{
 		if (!DF3_SgChunkFits(
-			::Com_IsOutcast() ? 1 : 0,
 			0,
 			loaded_data_size,
 			0,
@@ -389,34 +377,12 @@ bool SavedGame::read_chunk(
 			file_handle_);
 	}
 
-	uint32_t loaded_magic_value = 0;
-
-	if ( ::Com_IsOutcast() )
-	{
-		loaded_chunk_size += ::FS_Read(
-			&loaded_magic_value,
-			static_cast<int>(sizeof(loaded_magic_value)),
-			file_handle_);
-
-		if (loaded_magic_value != get_outcast_magic_value())
-		{
-			is_failed_ = true;
-
-			error_message_ =
-				"Bad saved game magic for chunk " + chunk_id_string + ".";
-
-			return false;
-		}
-	}
-	else
-	{
-		// Get checksum...
-		//
-		loaded_chunk_size += ::FS_Read(
-			&loaded_checksum,
-			static_cast<int>(sizeof(loaded_checksum)),
-			file_handle_);
-	}
+	// Get checksum...
+	//
+	loaded_chunk_size += ::FS_Read(
+		&loaded_checksum,
+		static_cast<int>(sizeof(loaded_checksum)),
+		file_handle_);
 
 	// Make sure the checksums match...
 	//
@@ -441,11 +407,6 @@ bool SavedGame::read_chunk(
 		sizeof(loaded_checksum) +
 		(is_compressed ? sizeof(compressed_size) : 0) +
 		(is_compressed ? compressed_size : io_buffer_.size());
-
-	if ( ::Com_IsOutcast() )
-	{
-		ref_chunk_size += sizeof(loaded_magic_value);
-	}
 
 	if (loaded_chunk_size != static_cast<int>(ref_chunk_size))
 	{
@@ -538,8 +499,6 @@ bool SavedGame::write_chunk(
 		}
 	}
 
-	const uint32_t magic_value = get_outcast_magic_value();
-
 	if (compressed_size > 0)
 	{
 		const int size = -static_cast<int>(io_buffer_.size());
@@ -548,14 +507,6 @@ bool SavedGame::write_chunk(
 			&size,
 			static_cast<int>(sizeof(size)),
 			file_handle_);
-
-		if ( ::Com_IsOutcast() )
-		{
-			saved_chunk_size += ::FS_Write(
-				&checksum,
-				static_cast<int>(sizeof(checksum)),
-				file_handle_);
-		}
 
 		saved_chunk_size += ::FS_Write(
 			&compressed_size,
@@ -567,20 +518,10 @@ bool SavedGame::write_chunk(
 			compressed_size,
 			file_handle_);
 
-		if ( ::Com_IsOutcast() )
-		{
-			saved_chunk_size += ::FS_Write(
-				&magic_value,
-				static_cast<int>(sizeof(magic_value)),
-				file_handle_);
-		}
-		else
-		{
-			saved_chunk_size += ::FS_Write(
-				&checksum,
-				static_cast<int>(sizeof(checksum)),
-				file_handle_);
-		}
+		saved_chunk_size += ::FS_Write(
+			&checksum,
+			static_cast<int>(sizeof(checksum)),
+			file_handle_);
 
 		std::size_t ref_chunk_size =
 			sizeof(chunk_id) +
@@ -588,11 +529,6 @@ bool SavedGame::write_chunk(
 			sizeof(checksum) +
 			sizeof(compressed_size) +
 			compressed_size;
-
-		if ( ::Com_IsOutcast() )
-		{
-			ref_chunk_size += sizeof(magic_value);
-		}
 
 		if (saved_chunk_size != ref_chunk_size)
 		{
@@ -617,44 +553,21 @@ bool SavedGame::write_chunk(
 			static_cast<int>(sizeof(size)),
 			file_handle_);
 
-		if ( ::Com_IsOutcast() )
-		{
-			saved_chunk_size += ::FS_Write(
-				&checksum,
-				static_cast<int>(sizeof(checksum)),
-				file_handle_);
-		}
-
 		saved_chunk_size += ::FS_Write(
 			io_buffer_.data(),
 			size,
 			file_handle_);
 
-		if ( ::Com_IsOutcast() )
-		{
-			saved_chunk_size += ::FS_Write(
-				&magic_value,
-				static_cast<int>(sizeof(magic_value)),
-				file_handle_);
-		}
-		else
-		{
-			saved_chunk_size += ::FS_Write(
-				&checksum,
-				static_cast<int>(sizeof(checksum)),
-				file_handle_);
-		}
+		saved_chunk_size += ::FS_Write(
+			&checksum,
+			static_cast<int>(sizeof(checksum)),
+			file_handle_);
 
 		std::size_t ref_chunk_size =
 			sizeof(chunk_id) +
 			sizeof(size) +
 			sizeof(checksum) +
 			size;
-
-		if ( ::Com_IsOutcast() )
-		{
-			ref_chunk_size += sizeof(magic_value);
-		}
 
 		if (saved_chunk_size != ref_chunk_size)
 		{
@@ -1003,11 +916,6 @@ void SavedGame::reset_buffer()
 void SavedGame::reset_buffer_offset()
 {
 	io_buffer_offset_ = 0;
-}
-
-const uint32_t SavedGame::get_outcast_magic_value()
-{
-	return 0x1234ABCD;
 }
 
 

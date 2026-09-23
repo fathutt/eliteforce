@@ -53,6 +53,7 @@ PAIRS = {
     "smokesave":            "A game saved and loaded",
     "smokejosave":         "A game saved and loaded, as Jedi Outcast",
     "smokereplay":         "One tape, recorded and played back",
+    "smokejoreplay":       "One tape, recorded and played back, as Jedi Outcast",
     "smokeskin":            "A skin that will not register",
     "smokeskinshift":       "Skin handles that do not shift",
     "smokelightmap":        "A map lit by its lightmap",

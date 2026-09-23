@@ -1821,6 +1821,15 @@ jobs:
           DF3_REPLAY_DISPLAY: ':115'
         run: bash tools/verify/smoke_replay.sh build
 
+      # The same tape as Jedi Outcast - possible since save format 17 gave both
+      # games one chunk framing.
+      - name: One tape, recorded and played back, as Jedi Outcast
+        env:
+          DF3_SMOKE_GAME: jo
+          DF3_SMOKE_DISPLAY: ':116'
+          DF3_REPLAY_DISPLAY: ':117'
+        run: bash tools/verify/smoke_replay.sh build
+
       - name: Skin handles that do not shift
         env:
           DF3_SMOKE_SKINSHIFT: '1'

@@ -27,8 +27,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include <vector>
 #include <map>
 
-// For Com_IsOutcast: the serialisation below writes a different file in each
-// game, and this header is included by the renderer and by the gamecode alike.
+// q_shared.h for what the serialisation below uses. It was also here for
+// Com_IsOutcast until save format 17, when both games started writing the
+// same fields (the ragdoll state and animModelIndexOffset were Academy-only).
 #include "../../core/q_shared.h"
 
 #define G2T_SV_TIME (0)
@@ -236,61 +237,59 @@ boneInfo_t():
 		saved_game.write<int32_t>(boneBlendStart);
 		saved_game.write(newMatrix);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(lastTimeUpdated);
-			saved_game.write<int32_t>(lastContents);
-			saved_game.write<float>(lastPosition);
-			saved_game.write<float>(velocityEffector);
-			saved_game.write<float>(lastAngles);
-			saved_game.write<float>(minAngles);
-			saved_game.write<float>(maxAngles);
-			saved_game.write<float>(currentAngles);
-			saved_game.write<float>(anglesOffset);
-			saved_game.write<float>(positionOffset);
-			saved_game.write<float>(radius);
-			saved_game.write<float>(weight);
-			saved_game.write<int32_t>(ragIndex);
-			saved_game.write<float>(velocityRoot);
-			saved_game.write<int32_t>(ragStartTime);
-			saved_game.write<int32_t>(firstTime);
-			saved_game.write<int32_t>(firstCollisionTime);
-			saved_game.write<int32_t>(restTime);
-			saved_game.write<int32_t>(RagFlags);
-			saved_game.write<int32_t>(DependentRagIndexMask);
-			saved_game.write<>(originalTrueBoneMatrix);
-			saved_game.write<>(parentTrueBoneMatrix);
-			saved_game.write<>(parentOriginalTrueBoneMatrix);
-			saved_game.write<float>(originalOrigin);
-			saved_game.write<float>(originalAngles);
-			saved_game.write<float>(lastShotDir);
-			saved_game.write<int32_t>(basepose);
-			saved_game.write<int32_t>(baseposeInv);
-			saved_game.write<int32_t>(baseposeParent);
-			saved_game.write<int32_t>(baseposeInvParent);
-			saved_game.write<int32_t>(parentRawBoneIndex);
-			saved_game.write<>(ragOverrideMatrix);
-			saved_game.write<>(extraMatrix);
-			saved_game.write<float>(extraVec1);
-			saved_game.write<float>(extraFloat1);
-			saved_game.write<int32_t>(extraInt1);
-			saved_game.write<float>(ikPosition);
-			saved_game.write<float>(ikSpeed);
-			saved_game.write<float>(epVelocity);
-			saved_game.write<float>(epGravFactor);
-			saved_game.write<int32_t>(solidCount);
-			saved_game.write<int8_t>(physicsSettled);
-			saved_game.write<int8_t>(snapped);
-			saved_game.skip(2);
-			saved_game.write<int32_t>(parentBoneIndex);
-			saved_game.write<float>(offsetRotation);
-			saved_game.write<float>(overGradSpeed);
-			saved_game.write<float>(overGoalSpot);
-			saved_game.write<int8_t>(hasOverGoal);
-			saved_game.skip(3);
-			saved_game.write<>(animFrameMatrix);
-			saved_game.write<int32_t>(hasAnimFrameMatrix);
-			saved_game.write<int32_t>(airTime);
-}
+		saved_game.write<int32_t>(lastTimeUpdated);
+		saved_game.write<int32_t>(lastContents);
+		saved_game.write<float>(lastPosition);
+		saved_game.write<float>(velocityEffector);
+		saved_game.write<float>(lastAngles);
+		saved_game.write<float>(minAngles);
+		saved_game.write<float>(maxAngles);
+		saved_game.write<float>(currentAngles);
+		saved_game.write<float>(anglesOffset);
+		saved_game.write<float>(positionOffset);
+		saved_game.write<float>(radius);
+		saved_game.write<float>(weight);
+		saved_game.write<int32_t>(ragIndex);
+		saved_game.write<float>(velocityRoot);
+		saved_game.write<int32_t>(ragStartTime);
+		saved_game.write<int32_t>(firstTime);
+		saved_game.write<int32_t>(firstCollisionTime);
+		saved_game.write<int32_t>(restTime);
+		saved_game.write<int32_t>(RagFlags);
+		saved_game.write<int32_t>(DependentRagIndexMask);
+		saved_game.write<>(originalTrueBoneMatrix);
+		saved_game.write<>(parentTrueBoneMatrix);
+		saved_game.write<>(parentOriginalTrueBoneMatrix);
+		saved_game.write<float>(originalOrigin);
+		saved_game.write<float>(originalAngles);
+		saved_game.write<float>(lastShotDir);
+		saved_game.write<int32_t>(basepose);
+		saved_game.write<int32_t>(baseposeInv);
+		saved_game.write<int32_t>(baseposeParent);
+		saved_game.write<int32_t>(baseposeInvParent);
+		saved_game.write<int32_t>(parentRawBoneIndex);
+		saved_game.write<>(ragOverrideMatrix);
+		saved_game.write<>(extraMatrix);
+		saved_game.write<float>(extraVec1);
+		saved_game.write<float>(extraFloat1);
+		saved_game.write<int32_t>(extraInt1);
+		saved_game.write<float>(ikPosition);
+		saved_game.write<float>(ikSpeed);
+		saved_game.write<float>(epVelocity);
+		saved_game.write<float>(epGravFactor);
+		saved_game.write<int32_t>(solidCount);
+		saved_game.write<int8_t>(physicsSettled);
+		saved_game.write<int8_t>(snapped);
+		saved_game.skip(2);
+		saved_game.write<int32_t>(parentBoneIndex);
+		saved_game.write<float>(offsetRotation);
+		saved_game.write<float>(overGradSpeed);
+		saved_game.write<float>(overGoalSpot);
+		saved_game.write<int8_t>(hasOverGoal);
+		saved_game.skip(3);
+		saved_game.write<>(animFrameMatrix);
+		saved_game.write<int32_t>(hasAnimFrameMatrix);
+		saved_game.write<int32_t>(airTime);
 	}
 
 	void sg_import(
@@ -312,61 +311,59 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int32_t>(boneBlendStart);
 		saved_game.read(newMatrix);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(lastTimeUpdated);
-			saved_game.read<int32_t>(lastContents);
-			saved_game.read<float>(lastPosition);
-			saved_game.read<float>(velocityEffector);
-			saved_game.read<float>(lastAngles);
-			saved_game.read<float>(minAngles);
-			saved_game.read<float>(maxAngles);
-			saved_game.read<float>(currentAngles);
-			saved_game.read<float>(anglesOffset);
-			saved_game.read<float>(positionOffset);
-			saved_game.read<float>(radius);
-			saved_game.read<float>(weight);
-			saved_game.read<int32_t>(ragIndex);
-			saved_game.read<float>(velocityRoot);
-			saved_game.read<int32_t>(ragStartTime);
-			saved_game.read<int32_t>(firstTime);
-			saved_game.read<int32_t>(firstCollisionTime);
-			saved_game.read<int32_t>(restTime);
-			saved_game.read<int32_t>(RagFlags);
-			saved_game.read<int32_t>(DependentRagIndexMask);
-			saved_game.read<>(originalTrueBoneMatrix);
-			saved_game.read<>(parentTrueBoneMatrix);
-			saved_game.read<>(parentOriginalTrueBoneMatrix);
-			saved_game.read<float>(originalOrigin);
-			saved_game.read<float>(originalAngles);
-			saved_game.read<float>(lastShotDir);
-			saved_game.read<int32_t>(basepose);
-			saved_game.read<int32_t>(baseposeInv);
-			saved_game.read<int32_t>(baseposeParent);
-			saved_game.read<int32_t>(baseposeInvParent);
-			saved_game.read<int32_t>(parentRawBoneIndex);
-			saved_game.read<>(ragOverrideMatrix);
-			saved_game.read<>(extraMatrix);
-			saved_game.read<float>(extraVec1);
-			saved_game.read<float>(extraFloat1);
-			saved_game.read<int32_t>(extraInt1);
-			saved_game.read<float>(ikPosition);
-			saved_game.read<float>(ikSpeed);
-			saved_game.read<float>(epVelocity);
-			saved_game.read<float>(epGravFactor);
-			saved_game.read<int32_t>(solidCount);
-			saved_game.read<int8_t>(physicsSettled);
-			saved_game.read<int8_t>(snapped);
-			saved_game.skip(2);
-			saved_game.read<int32_t>(parentBoneIndex);
-			saved_game.read<float>(offsetRotation);
-			saved_game.read<float>(overGradSpeed);
-			saved_game.read<float>(overGoalSpot);
-			saved_game.read<int8_t>(hasOverGoal);
-			saved_game.skip(3);
-			saved_game.read<>(animFrameMatrix);
-			saved_game.read<int32_t>(hasAnimFrameMatrix);
-			saved_game.read<int32_t>(airTime);
-}
+		saved_game.read<int32_t>(lastTimeUpdated);
+		saved_game.read<int32_t>(lastContents);
+		saved_game.read<float>(lastPosition);
+		saved_game.read<float>(velocityEffector);
+		saved_game.read<float>(lastAngles);
+		saved_game.read<float>(minAngles);
+		saved_game.read<float>(maxAngles);
+		saved_game.read<float>(currentAngles);
+		saved_game.read<float>(anglesOffset);
+		saved_game.read<float>(positionOffset);
+		saved_game.read<float>(radius);
+		saved_game.read<float>(weight);
+		saved_game.read<int32_t>(ragIndex);
+		saved_game.read<float>(velocityRoot);
+		saved_game.read<int32_t>(ragStartTime);
+		saved_game.read<int32_t>(firstTime);
+		saved_game.read<int32_t>(firstCollisionTime);
+		saved_game.read<int32_t>(restTime);
+		saved_game.read<int32_t>(RagFlags);
+		saved_game.read<int32_t>(DependentRagIndexMask);
+		saved_game.read<>(originalTrueBoneMatrix);
+		saved_game.read<>(parentTrueBoneMatrix);
+		saved_game.read<>(parentOriginalTrueBoneMatrix);
+		saved_game.read<float>(originalOrigin);
+		saved_game.read<float>(originalAngles);
+		saved_game.read<float>(lastShotDir);
+		saved_game.read<int32_t>(basepose);
+		saved_game.read<int32_t>(baseposeInv);
+		saved_game.read<int32_t>(baseposeParent);
+		saved_game.read<int32_t>(baseposeInvParent);
+		saved_game.read<int32_t>(parentRawBoneIndex);
+		saved_game.read<>(ragOverrideMatrix);
+		saved_game.read<>(extraMatrix);
+		saved_game.read<float>(extraVec1);
+		saved_game.read<float>(extraFloat1);
+		saved_game.read<int32_t>(extraInt1);
+		saved_game.read<float>(ikPosition);
+		saved_game.read<float>(ikSpeed);
+		saved_game.read<float>(epVelocity);
+		saved_game.read<float>(epGravFactor);
+		saved_game.read<int32_t>(solidCount);
+		saved_game.read<int8_t>(physicsSettled);
+		saved_game.read<int8_t>(snapped);
+		saved_game.skip(2);
+		saved_game.read<int32_t>(parentBoneIndex);
+		saved_game.read<float>(offsetRotation);
+		saved_game.read<float>(overGradSpeed);
+		saved_game.read<float>(overGoalSpot);
+		saved_game.read<int8_t>(hasOverGoal);
+		saved_game.skip(3);
+		saved_game.read<>(animFrameMatrix);
+		saved_game.read<int32_t>(hasAnimFrameMatrix);
+		saved_game.read<int32_t>(airTime);
 	}
 };
 //we save from top to boltUsed here. Don't bother saving the position, it gets rebuilt every frame anyway
@@ -529,9 +526,7 @@ public:
 	{
 		saved_game.write<int32_t>(mModelindex);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(animModelIndexOffset);
-}
+		saved_game.write<int32_t>(animModelIndexOffset);
 
 		saved_game.write<int32_t>(mCustomShader);
 		saved_game.write<int32_t>(mCustomSkin);
@@ -557,9 +552,7 @@ if ( !Com_IsOutcast() ) {
 	{
 		saved_game.read<int32_t>(mModelindex);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(animModelIndexOffset);
-}
+		saved_game.read<int32_t>(animModelIndexOffset);
 
 		saved_game.read<int32_t>(mCustomShader);
 		saved_game.read<int32_t>(mCustomSkin);

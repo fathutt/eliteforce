@@ -363,7 +363,6 @@ void SV_SaveGame_f(void)
 	{
 		if ( !Q_stricmp (filename, "quik*") || !Q_stricmp (filename, "auto*") )
 		{
-			SCR_PrecacheScreenshot();
 			if ( filename[4]=='*' )
 				filename[4]=0;	//remove the *
 			SG_StoreSaveGameComment("");	// clear previous comment/description, which will force time/date comment.
@@ -526,9 +525,9 @@ void SG_WriteCvars(void)
 	//
 	for (var = cvar_vars; var; var = var->next)
 	{
-		// Outcast saves the userinfo cvars as well; Academy does not, and its
-		// files would gain entries the reader is not looking for.
-		if (!(var->flags & ( Com_IsOutcast() ? (CVAR_SAVEGAME|CVAR_USERINFO) : CVAR_SAVEGAME )))
+		// The userinfo cvars as well, in both games since format 17: Outcast
+		// always kept them, and one format keeps what either game needs.
+		if (!(var->flags & ( CVAR_SAVEGAME | CVAR_USERINFO )))
 		{
 			continue;
 		}
@@ -545,9 +544,8 @@ void SG_WriteCvars(void)
 	//
 	for (var = cvar_vars; var; var = var->next)
 	{
-		// Outcast saves the userinfo cvars as well; Academy does not, and its
-		// files would gain entries the reader is not looking for.
-		if (!(var->flags & ( Com_IsOutcast() ? (CVAR_SAVEGAME|CVAR_USERINFO) : CVAR_SAVEGAME )))
+		// The same rule as the count above.
+		if (!(var->flags & ( CVAR_SAVEGAME | CVAR_USERINFO )))
 		{
 			continue;
 		}
@@ -742,7 +740,7 @@ static time_t SG_GetTime ( unsigned int timestamp )
 //
 // Until this chunk existed there was nothing in a save that said either.  A
 // retail Jedi Outcast save passed the only guard there was, because that guard
-// is get_outcast_magic_value() and it still answers with RETAIL's own number;
+// was the Outcast chunk trailer, RETAIL's own 0x1234ABCD (gone in version 17);
 // an Academy chunk has no magic at all, only a checksum of its own data, which
 // a well-formed retail file satisfies.  So both engines would open somebody
 // else's file and read it into structures that have moved - and upstream issue
@@ -814,7 +812,14 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // its current voice line ends - the game's own answer to "is it talking", which
 // used to be read off the mixer. A save now holds it so that a loaded scene is
 // mid-sentence where the saved one was. DET-03.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 16;
+// Version 17, 23 September: one format for both games, owner's decision.
+// The chunk framing is Academy's in both - [id][size][data][checksum] - where
+// Outcast wrote [id][size][checksum][data][0x1234ABCD]; the fields the shared
+// structures wrote in one game only (playerState_t, entityState_t, boneInfo_t,
+// CGhoul2Info) are written in both; the userinfo cvars are kept in both; the
+// GL2S size chunk ahead of GHL2 is gone; and no save carries a screenshot any
+// more (SHLN/SHOT), in either game - the menus have no picture of a save.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 17;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without
@@ -926,26 +931,6 @@ int SG_GetSaveGameComment(
 		}
 	}
 
-	if ( Com_IsOutcast() ) {
-		// Read screenshot
-		//
-
-		if (is_succeed)
-		{
-			size_t iScreenShotLength;
-
-			is_succeed = sgh.try_read_chunk<uint32_t>(
-				INT_ID('S', 'H', 'L', 'N'),
-				iScreenShotLength);
-		}
-
-		if (is_succeed)
-		{
-			is_succeed = sgh.try_read_chunk(
-				INT_ID('S', 'H', 'O', 'T'));
-		}
-	}
-
 	// Read mapname
 	//
 	if (is_succeed)
@@ -995,258 +980,6 @@ static char *SG_GetSaveGameMapName(const char *psPathlessBaseName)
 
 	return psReturn;
 }
-
-
-// pass in qtrue to set as loading screen, else pass in pvDest to read it into there...
-//
-// Compiled in both games, and not because Jedi Academy uses it.
-//
-// The savegame screenshot is an Outcast feature: its menu shows a picture of
-// the save you are about to load, Academy's does not. But SG_GetSaveImage is
-// named by the UI import table, and a table whose shape depends on a define is
-// what a single binary cannot have - so the entry exists in both and the
-// function behind it exists in both. In Academy nothing calls it.
-static bool SG_ReadScreenshot(
-	bool set_as_loading_screen,
-	void* screenshot_ptr)
-{
-	bool is_succeed = true;
-
-	df3::SavedGameHelper saved_game(
-		&df3::SavedGame::get_instance());
-
-	// get JPG screenshot data length...
-	//
-	size_t screenshot_length = 0;
-
-	is_succeed = saved_game.try_read_chunk<uint32_t>(
-		INT_ID('S', 'H', 'L', 'N'),
-		screenshot_length);
-
-	//
-	// alloc enough space plus extra 4K for sloppy JPG-decode reader to not do memory access violation...
-	//
-	byte* jpeg_data = nullptr;
-
-	if (is_succeed)
-	{
-		jpeg_data = static_cast<byte*>(::Z_Malloc(
-			static_cast<int>(screenshot_length + 4096),
-			TAG_TEMP_WORKSPACE,
-			qfalse));
-	}
-
-	//
-	// now read the JPG data...
-	//
-	if (is_succeed)
-	{
-		is_succeed = saved_game.try_read_chunk(
-			INT_ID('S', 'H', 'O', 'T'),
-			jpeg_data,
-			static_cast<int>(screenshot_length));
-	}
-
-	//
-	// decompress JPG data...
-	//
-	byte* image = NULL;
-	int width;
-	int height;
-
-	if (is_succeed)
-	{
-		::re.LoadJPGFromBuffer(
-			jpeg_data,
-			screenshot_length,
-			&image,
-			&width,
-			&height);
-
-		//
-		// if the loaded image is the same size as the game is expecting, then copy it to supplied arg (if present)...
-		//
-		if (width == SG_SCR_WIDTH && height == SG_SCR_HEIGHT)
-		{
-			if (screenshot_ptr)
-			{
-				::memcpy(
-					screenshot_ptr,
-					image,
-					SG_SCR_WIDTH * SG_SCR_HEIGHT * 4);
-			}
-
-			if (set_as_loading_screen)
-			{
-				::SCR_SetScreenshot(
-					image,
-					SG_SCR_WIDTH,
-					SG_SCR_HEIGHT);
-			}
-		}
-		else
-		{
-			is_succeed = false;
-		}
-	}
-
-	if (jpeg_data)
-	{
-		::Z_Free(jpeg_data);
-	}
-
-	if (image)
-	{
-		// NOT Z_Free - LOAD-01. The decoder's output stopped being a zone block
-		// when the decoders stopped touching the zone, which is what let them
-		// move onto worker threads. Z_Free here reads a zone header off a
-		// malloc block: the pointer is valid, the four bytes in front of it are
-		// somebody else's, and the corruption surfaces in the next allocation.
-		::re.FreeImagePixels(image);
-	}
-
-	return is_succeed;
-}
-// Gets the savegame screenshot
-//
-qboolean SG_GetSaveImage(
-	const char* base_name,
-	void* image_ptr)
-{
-	if (!base_name)
-	{
-		return qfalse;
-	}
-
-	df3::SavedGame& saved_game = df3::SavedGame::get_instance();
-
-	if (!saved_game.open(base_name))
-	{
-		return qfalse;
-	}
-
-	df3::SavedGameHelper sgh(
-		&saved_game);
-
-	// The format marker first, as SG_GetSaveGameComment reads it: the chunks
-	// are a sequence, and since the marker went in front of COMM (d90718e) this
-	// reader asked for COMM first, found the marker, and every Outcast save
-	// showed "this save has none" - smokejosave's red, which nothing else saw.
-	bool is_succeed = SG_ReadFormatVersion(sgh, base_name, false);
-
-	if (is_succeed)
-	{
-		is_succeed = sgh.try_read_chunk(
-			INT_ID('C', 'O', 'M', 'M'));
-	}
-
-	if (is_succeed)
-	{
-		is_succeed = sgh.try_read_chunk(
-			INT_ID('C', 'M', 'T', 'M'));
-	}
-
-	if (is_succeed)
-	{
-		is_succeed = SG_ReadScreenshot(
-			false,
-			image_ptr);
-	}
-
-	saved_game.close();
-
-	return is_succeed ? qtrue : qfalse;
-}
-
-
-static void SG_WriteScreenshot(qboolean qbAutosave, const char *psMapName)
-{
-	df3::SavedGameHelper saved_game(
-		&df3::SavedGame::get_instance());
-
-	byte *pbRawScreenShot = NULL;
-	byte *byBlank = NULL;
-	byte *src, *dst;
-
-	if( qbAutosave )
-	{
-		// try to read a levelshot (any valid TGA/JPG etc named the same as the map)...
-		//
-		int iWidth = SG_SCR_WIDTH;
-		int iHeight= SG_SCR_HEIGHT;
-		const size_t bySize = SG_SCR_WIDTH * SG_SCR_HEIGHT * 4;
-		
-		byBlank = new byte[bySize];
-		pbRawScreenShot = SCR_TempRawImage_ReadFromFile(va("levelshots/%s.tga",psMapName), &iWidth, &iHeight, byBlank, qfalse);	// qfalse = vert flip
-
-		// SaveJPGToBuffer expects a 3 component RGB image, so resample
-		if (pbRawScreenShot)
-		{
-			for (int y = 0; y < iHeight; y++)
-			{
-				for (int x = 0; x < iWidth; x++)
-				{
-					src = pbRawScreenShot + 4 * (y * iWidth + x);
-					dst = pbRawScreenShot + 3 * (y * iWidth + x);
-					dst[0] = src[0];
-					dst[1] = src[1];
-					dst[2] = src[2];
-				}
-			}
-		}
-	}
-
-	if (!pbRawScreenShot)
-	{
-		if (byBlank != NULL)
-		{
-			delete[] byBlank;
-		}
-
-		const size_t bySize = SG_SCR_WIDTH * SG_SCR_HEIGHT * 3;
-
-		byBlank = new byte[bySize];
-		pbRawScreenShot = SCR_GetScreenshot(0);
-		
-		// We can't just do the same resampling as with qbAutosave as we would alter the cached buffer
-		// That might be used elsewhere and is expected to have RGBA data, like for drawing the level transition screenshot
-		if (pbRawScreenShot)
-		{
-			for (int y = 0; y < SG_SCR_HEIGHT; y++)
-			{
-				for (int x = 0; x < SG_SCR_WIDTH; x++)
-				{
-					src = pbRawScreenShot + 4 * (y * SG_SCR_WIDTH + x);
-					dst = byBlank + 3 * (y * SG_SCR_WIDTH + x);
-					dst[0] = src[0];
-					dst[1] = src[1];
-					dst[2] = src[2];
-				}
-			}
-			pbRawScreenShot = byBlank;
-		}
-	}
-
-	size_t iJPGDataSize = 0;
-	size_t bufSize = SG_SCR_WIDTH * SG_SCR_HEIGHT * 3;
-	byte *pJPGData = (byte *)Z_Malloc( static_cast<int>(bufSize), TAG_TEMP_WORKSPACE, qfalse, 4 );
-
-	iJPGDataSize = re.SaveJPGToBuffer(pJPGData, bufSize, JPEG_IMAGE_QUALITY, SG_SCR_WIDTH, SG_SCR_HEIGHT, pbRawScreenShot, 0, false );
-	delete[] byBlank;
-
-	saved_game.write_chunk<uint32_t>(
-		INT_ID('S', 'H', 'L', 'N'),
-		iJPGDataSize);
-
-	saved_game.write_chunk(
-		INT_ID('S', 'H', 'O', 'T'),
-		pJPGData,
-		static_cast<int>(iJPGDataSize));
-
-	Z_Free(pJPGData);
-	SCR_TempRawImage_CleanUp();
-}
-
 
 
 qboolean SG_GameAllowedToSaveHere(qboolean inCamera)
@@ -1334,9 +1067,6 @@ qboolean SG_WriteSavegame(const char *psPathlessBaseName, qboolean qbAutosave)
 		DF3_SAVE_FORMAT_VERSION);
 
 	SG_WriteComment(qbAutosave, sMapCmd);
-	if ( Com_IsOutcast() ) {
-		SG_WriteScreenshot(qbAutosave, sMapCmd);
-	}
 
 	sgh.write_chunk(
 		INT_ID('M', 'P', 'C', 'M'),
@@ -1457,12 +1187,6 @@ qboolean SG_ReadSavegame(
 
 	sgh.read_chunk(
 		INT_ID('C', 'M', 'T', 'M'));
-
-	if ( Com_IsOutcast() ) {
-		::SG_ReadScreenshot(
-			true,
-			nullptr);
-	}
 
 	sgh.read_chunk(
 		INT_ID('M', 'P', 'C', 'M'),

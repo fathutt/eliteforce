@@ -97,19 +97,18 @@ How many bytes of file read_chunk consumes for a chunk of this shape. In 64
 bits: every term is a number out of the file, and the shipped total was an int.
 
     id + declared size                                  8
-    Outcast only: the checksum before the payload       4
     compressed only: the stream length                  4
     the payload                             stream or data
-    Outcast: the magic value, otherwise the checksum    4
+    the checksum of the payload                         4
+
+One framing for both games since format 17. Before it an Outcast chunk
+carried its checksum ahead of the payload and Raven's 0x1234ABCD after it.
 */
-static long long DF3_SgChunkBytes( int isOutcast, int isCompressed,
+static long long DF3_SgChunkBytes( int isCompressed,
 	uint32_t dataSize, uint32_t compressedSize )
 {
 	long long	total = 8;
 
-	if ( isOutcast ) {
-		total += 4;
-	}
 	if ( isCompressed ) {
 		total += 4;
 		total += (long long)compressedSize;
@@ -126,13 +125,13 @@ Can a chunk of this shape be in a file with this many bytes left?
 bytesLeft counts from the START of the chunk header, which is where read_chunk
 is when it asks.
 */
-static int DF3_SgChunkFits( int isOutcast, int isCompressed,
+static int DF3_SgChunkFits( int isCompressed,
 	uint32_t dataSize, uint32_t compressedSize, long long bytesLeft )
 {
 	if ( bytesLeft < 0 ) {
 		return 0;
 	}
-	if ( DF3_SgChunkBytes( isOutcast, isCompressed, dataSize, compressedSize ) > bytesLeft ) {
+	if ( DF3_SgChunkBytes( isCompressed, dataSize, compressedSize ) > bytesLeft ) {
 		return 0;
 	}
 	/* AND THE DECODED SIZE AGAINST WHAT THE STREAM CAN POSSIBLY YIELD. */

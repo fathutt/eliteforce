@@ -94,48 +94,42 @@ int main( void )
 
 	/* ---- the byte total, against a chunk counted field by field ---- */
 	{
-		for ( int outcast = 0; outcast <= 1; outcast++ ) {
-			/* uncompressed: id + size [+ checksum] + data + (magic|checksum) */
-			long long want = 4 + 4 + ( outcast ? 4 : 0 ) + 1000 + 4;
-			CHECK( DF3_SgChunkBytes( outcast, 0, 1000, 0 ) == want,
-				"outcast %i uncompressed: %lld, wanted %lld",
-				outcast, DF3_SgChunkBytes( outcast, 0, 1000, 0 ), want );
+		/* uncompressed: id + size + data + checksum - one framing for both games */
+		long long want = 4 + 4 + 1000 + 4;
+		CHECK( DF3_SgChunkBytes( 0, 1000, 0 ) == want,
+			"uncompressed: %lld, wanted %lld", DF3_SgChunkBytes( 0, 1000, 0 ), want );
 
-			/* compressed: and the stream length as well */
-			want = 4 + 4 + ( outcast ? 4 : 0 ) + 4 + 500 + 4;
-			CHECK( DF3_SgChunkBytes( outcast, 1, 1000, 500 ) == want,
-				"outcast %i compressed: %lld, wanted %lld",
-				outcast, DF3_SgChunkBytes( outcast, 1, 1000, 500 ), want );
-		}
+		/* compressed: and the stream length as well */
+		want = 4 + 4 + 4 + 500 + 4;
+		CHECK( DF3_SgChunkBytes( 1, 1000, 500 ) == want,
+			"compressed: %lld, wanted %lld", DF3_SgChunkBytes( 1, 1000, 500 ), want );
 
 		/* THE TOTAL IS 64-BIT. The shipped count was an int. */
-		CHECK( DF3_SgChunkBytes( 1, 0, 0xffffffffu, 0 ) == 4294967311LL,
-			"a four-gigabyte chunk totals %lld", DF3_SgChunkBytes( 1, 0, 0xffffffffu, 0 ) );
+		CHECK( DF3_SgChunkBytes( 0, 0xffffffffu, 0 ) == 4294967307LL,
+			"a four-gigabyte chunk totals %lld", DF3_SgChunkBytes( 0, 0xffffffffu, 0 ) );
 	}
 
 	/* ---- the boundary, one byte either side, in every shape ---- */
 	{
-		for ( int outcast = 0; outcast <= 1; outcast++ ) {
-			for ( int compressed = 0; compressed <= 1; compressed++ ) {
-				uint32_t	data = compressed ? 100u : 1000u;
-				uint32_t	stream = compressed ? 200u : 0u;
-				long long	need = DF3_SgChunkBytes( outcast, compressed, data, stream );
+		for ( int compressed = 0; compressed <= 1; compressed++ ) {
+			uint32_t	data = compressed ? 100u : 1000u;
+			uint32_t	stream = compressed ? 200u : 0u;
+			long long	need = DF3_SgChunkBytes( compressed, data, stream );
 
-				CHECK( DF3_SgChunkFits( outcast, compressed, data, stream, need ),
-					"a chunk needing %lld did not fit exactly %lld", need, need );
-				CHECK( !DF3_SgChunkFits( outcast, compressed, data, stream, need - 1 ),
-					"a chunk needing %lld fitted %lld", need, need - 1 );
-				CHECK( DF3_SgChunkFits( outcast, compressed, data, stream, need + 1 ),
-					"a chunk needing %lld did not fit %lld", need, need + 1 );
-				CHECK( !DF3_SgChunkFits( outcast, compressed, data, stream, -1 ),
-					"a chunk fitted a negative remainder" );
-			}
+			CHECK( DF3_SgChunkFits( compressed, data, stream, need ),
+				"a chunk needing %lld did not fit exactly %lld", need, need );
+			CHECK( !DF3_SgChunkFits( compressed, data, stream, need - 1 ),
+				"a chunk needing %lld fitted %lld", need, need - 1 );
+			CHECK( DF3_SgChunkFits( compressed, data, stream, need + 1 ),
+				"a chunk needing %lld did not fit %lld", need, need + 1 );
+			CHECK( !DF3_SgChunkFits( compressed, data, stream, -1 ),
+				"a chunk fitted a negative remainder" );
 		}
 
 		/* THE TWENTY-FOUR BYTE FILE THAT ASKS FOR FOUR GIGABYTES */
-		CHECK( !DF3_SgChunkFits( 1, 0, 0xffffffffu, 0, 24 ),
+		CHECK( !DF3_SgChunkFits( 0, 0xffffffffu, 0, 24 ),
 			"a four-gigabyte chunk fitted a 24-byte file" );
-		CHECK( !DF3_SgChunkFits( 1, 1, 0xffffffffu, 0xffffffffu, 24 ),
+		CHECK( !DF3_SgChunkFits( 1, 0xffffffffu, 0xffffffffu, 24 ),
 			"a four-gigabyte compressed chunk fitted a 24-byte file" );
 	}
 
@@ -153,21 +147,21 @@ int main( void )
 
 		/* EIGHT BYTES OF STREAM CANNOT BECOME FOUR THOUSAND, however much room
 		   the file has. This is the check the file length alone does not give. */
-		CHECK( !DF3_SgChunkFits( 0, 1, 4000, 8, 1000000 ),
+		CHECK( !DF3_SgChunkFits( 1, 4000, 8, 1000000 ),
 			"eight bytes of stream were allowed to become four thousand" );
-		CHECK( DF3_SgChunkFits( 0, 1, 508, 8, 1000000 ),
+		CHECK( DF3_SgChunkFits( 1, 508, 8, 1000000 ),
 			"eight bytes of stream were not allowed their own ceiling of 508" );
-		CHECK( !DF3_SgChunkFits( 0, 1, 509, 8, 1000000 ),
+		CHECK( !DF3_SgChunkFits( 1, 509, 8, 1000000 ),
 			"eight bytes of stream were allowed one more than their ceiling" );
 
 		/* the ceiling on every stream length, one either side */
 		for ( long long n = 0; n <= 400; n++ ) {
 			long long ceiling = DF3_RleMaxDecodedSize( n );
 
-			CHECK( DF3_SgChunkFits( 0, 1, (uint32_t)ceiling, (uint32_t)n, 1000000 )
+			CHECK( DF3_SgChunkFits( 1, (uint32_t)ceiling, (uint32_t)n, 1000000 )
 				|| ceiling == 0,
 				"a stream of %lld was refused its own ceiling of %lld", n, ceiling );
-			CHECK( !DF3_SgChunkFits( 0, 1, (uint32_t)( ceiling + 1 ), (uint32_t)n, 1000000 ),
+			CHECK( !DF3_SgChunkFits( 1, (uint32_t)( ceiling + 1 ), (uint32_t)n, 1000000 ),
 				"a stream of %lld was allowed %lld", n, ceiling + 1 );
 		}
 	}

@@ -120,8 +120,7 @@ reason - a file moving from src/game/ja to src/game/common is in Academy's effec
 list either way - and the case it got wrong now moves the digest.
 
 WHAT IT DOES NOT COVER, said here rather than assumed: the CONTENT of a chunk
-written by hand outside an sg_export (SG_WriteScreenshot, the cvar and
-configstring writers) and the RLE coding itself. Those change the file too. If
+written by hand outside an sg_export (the cvar and configstring writers) and the RLE coding itself. Those change the file too. If
 one of them moves, this check will not notice, and the version still has to be
 bumped by hand.
 """

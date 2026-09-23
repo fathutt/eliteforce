@@ -18157,29 +18157,10 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # The save has to have been written, and written with something in it. An
     # empty or missing file would still let the load print nothing and carry on,
     # which is exactly what happened while the serialiser was multiplayer's.
-    # THE THUMBNAIL, both ways round.
     #
-    # Outcast puts a 512x512 shot in every save; Academy puts none, because
-    # SG_WriteScreenshot asks Com_IsOutcast() before writing one. So the screen
-    # is expected to show a picture in one game and to hide the box in the
-    # other, and the check reads the game out of the same variable the run was
-    # started with rather than being written twice.
-    if [ "$GAME_ID" = "jo" ]; then
-        require 'RmlUi: save thumbnail: shown'
-
-        # AND HIDDEN AGAIN off the save row. The walk goes down onto Back and
-        # back up, so both states have to appear - which is the half that would
-        # fail on a client that shows the first picture it finds and never takes
-        # it away.
-        require 'RmlUi: save thumbnail: this save has none'
-        forbid 'save thumbnail: the texture could not be made'
-    else
-        # No picture, and the box gone rather than left holding nothing. An
-        # empty bordered square on every Academy save would be a screen
-        # promising something that is never coming.
-        require 'RmlUi: save thumbnail: this save has none'
-        forbid 'RmlUi: save thumbnail: shown'
-    fi
+    # No picture of a save, in either game: owner's decision of 23 September,
+    # save format 17. The menus have no box for one and the save no chunk.
+    forbid 'save thumbnail'
 
     # WHAT SURVIVED THE ROUND TRIP, IN TWO COUNTS AND NEITHER ASSERTED YET.
     #

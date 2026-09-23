@@ -2084,9 +2084,7 @@ public:
 		saved_game.write<float>(serverViewOrg);
 		saved_game.write<int32_t>(saberInFlight);
 
-if ( Com_IsOutcast() ) {
-			saved_game.write<int32_t>(vehicleModel);
-}
+		saved_game.write<int32_t>(vehicleModel);
 		saved_game.write<int32_t>(viewEntity);
 		saved_game.write<int32_t>(forcePowersActive);
 
@@ -2103,9 +2101,7 @@ if ( Com_IsOutcast() ) {
 
 		saved_game.write<int16_t>(saberMove);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int16_t>(saberMoveNext);
-}
+		saved_game.write<int16_t>(saberMoveNext);
 
 		saved_game.write<int16_t>(saberBounceMove);
 		saved_game.write<int16_t>(saberBlocking);
@@ -2125,9 +2121,7 @@ if ( !Com_IsOutcast() ) {
 		saved_game.write<int32_t>(saberLockTime);
 		saved_game.write<int32_t>(saberLockEnemy);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(saberStylesKnown);
-}
+		saved_game.write<int32_t>(saberStylesKnown);
 
 		saved_game.write<int32_t>(forcePowersKnown);
 		saved_game.write<int32_t>(forcePowerDuration);
@@ -2136,10 +2130,8 @@ if ( !Com_IsOutcast() ) {
 		saved_game.write<int32_t>(forcePowerMax);
 		saved_game.write<int32_t>(forcePowerRegenDebounceTime);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(forcePowerRegenRate);
-			saved_game.write<int32_t>(forcePowerRegenAmount);
-}
+		saved_game.write<int32_t>(forcePowerRegenRate);
+		saved_game.write<int32_t>(forcePowerRegenAmount);
 
 		saved_game.write<int32_t>(forcePowerLevel);
 		saved_game.write<float>(forceJumpZStart);
@@ -2147,24 +2139,20 @@ if ( !Com_IsOutcast() ) {
 		saved_game.write<int32_t>(forceGripEntityNum);
 		saved_game.write<float>(forceGripOrg);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(forceDrainEntityNum);
-			saved_game.write<float>(forceDrainOrg);
-}
+		saved_game.write<int32_t>(forceDrainEntityNum);
+		saved_game.write<float>(forceDrainOrg);
 
 		saved_game.write<int32_t>(forceHealCount);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(forceAllowDeactivateTime);
-			saved_game.write<int32_t>(forceRageDrainTime);
-			saved_game.write<int32_t>(forceRageRecoveryTime);
-			saved_game.write<int32_t>(forceDrainEntNum);
-			saved_game.write<float>(forceDrainTime);
-			saved_game.write<int32_t>(forcePowersForced);
-			saved_game.write<int32_t>(pullAttackEntNum);
-			saved_game.write<int32_t>(pullAttackTime);
-			saved_game.write<int32_t>(lastKickedEntNum);
-}
+		saved_game.write<int32_t>(forceAllowDeactivateTime);
+		saved_game.write<int32_t>(forceRageDrainTime);
+		saved_game.write<int32_t>(forceRageRecoveryTime);
+		saved_game.write<int32_t>(forceDrainEntNum);
+		saved_game.write<float>(forceDrainTime);
+		saved_game.write<int32_t>(forcePowersForced);
+		saved_game.write<int32_t>(pullAttackEntNum);
+		saved_game.write<int32_t>(pullAttackTime);
+		saved_game.write<int32_t>(lastKickedEntNum);
 
 		saved_game.write<int32_t>(taunting);
 		saved_game.write<float>(jumpZStart);
@@ -2172,17 +2160,15 @@ if ( !Com_IsOutcast() ) {
 		saved_game.write<float>(waterheight);
 		saved_game.write<int32_t>(waterHeightLevel);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(ikStatus);
-			saved_game.write<int32_t>(heldClient);
-			saved_game.write<int32_t>(heldByClient);
-			saved_game.write<int32_t>(heldByBolt);
-			saved_game.write<int32_t>(heldByBone);
-			saved_game.write<int32_t>(vehTurnaroundIndex);
-			saved_game.write<int32_t>(vehTurnaroundTime);
-			saved_game.write<int32_t>(brokenLimbs);
-			saved_game.write<int32_t>(electrifyTime);
-}
+		saved_game.write<int32_t>(ikStatus);
+		saved_game.write<int32_t>(heldClient);
+		saved_game.write<int32_t>(heldByClient);
+		saved_game.write<int32_t>(heldByBolt);
+		saved_game.write<int32_t>(heldByBone);
+		saved_game.write<int32_t>(vehTurnaroundIndex);
+		saved_game.write<int32_t>(vehTurnaroundTime);
+		saved_game.write<int32_t>(brokenLimbs);
+		saved_game.write<int32_t>(electrifyTime);
 	}
 
 	void sg_import(
@@ -2236,9 +2222,7 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<float>(serverViewOrg);
 		saved_game.read<int32_t>(saberInFlight);
 
-if ( Com_IsOutcast() ) {
-			saved_game.read<int32_t>(vehicleModel);
-}
+		saved_game.read<int32_t>(vehicleModel);
 		saved_game.read<int32_t>(viewEntity);
 		saved_game.read<int32_t>(forcePowersActive);
 
@@ -2255,9 +2239,7 @@ if ( Com_IsOutcast() ) {
 
 		saved_game.read<int16_t>(saberMove);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int16_t>(saberMoveNext);
-}
+		saved_game.read<int16_t>(saberMoveNext);
 
 		saved_game.read<int16_t>(saberBounceMove);
 		saved_game.read<int16_t>(saberBlocking);
@@ -2277,9 +2259,7 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int32_t>(saberLockTime);
 		saved_game.read<int32_t>(saberLockEnemy);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(saberStylesKnown);
-}
+		saved_game.read<int32_t>(saberStylesKnown);
 
 		saved_game.read<int32_t>(forcePowersKnown);
 		saved_game.read<int32_t>(forcePowerDuration);
@@ -2288,10 +2268,8 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int32_t>(forcePowerMax);
 		saved_game.read<int32_t>(forcePowerRegenDebounceTime);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(forcePowerRegenRate);
-			saved_game.read<int32_t>(forcePowerRegenAmount);
-}
+		saved_game.read<int32_t>(forcePowerRegenRate);
+		saved_game.read<int32_t>(forcePowerRegenAmount);
 
 		saved_game.read<int32_t>(forcePowerLevel);
 		saved_game.read<float>(forceJumpZStart);
@@ -2299,24 +2277,20 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int32_t>(forceGripEntityNum);
 		saved_game.read<float>(forceGripOrg);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(forceDrainEntityNum);
-			saved_game.read<float>(forceDrainOrg);
-}
+		saved_game.read<int32_t>(forceDrainEntityNum);
+		saved_game.read<float>(forceDrainOrg);
 
 		saved_game.read<int32_t>(forceHealCount);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(forceAllowDeactivateTime);
-			saved_game.read<int32_t>(forceRageDrainTime);
-			saved_game.read<int32_t>(forceRageRecoveryTime);
-			saved_game.read<int32_t>(forceDrainEntNum);
-			saved_game.read<float>(forceDrainTime);
-			saved_game.read<int32_t>(forcePowersForced);
-			saved_game.read<int32_t>(pullAttackEntNum);
-			saved_game.read<int32_t>(pullAttackTime);
-			saved_game.read<int32_t>(lastKickedEntNum);
-}
+		saved_game.read<int32_t>(forceAllowDeactivateTime);
+		saved_game.read<int32_t>(forceRageDrainTime);
+		saved_game.read<int32_t>(forceRageRecoveryTime);
+		saved_game.read<int32_t>(forceDrainEntNum);
+		saved_game.read<float>(forceDrainTime);
+		saved_game.read<int32_t>(forcePowersForced);
+		saved_game.read<int32_t>(pullAttackEntNum);
+		saved_game.read<int32_t>(pullAttackTime);
+		saved_game.read<int32_t>(lastKickedEntNum);
 
 		saved_game.read<int32_t>(taunting);
 		saved_game.read<float>(jumpZStart);
@@ -2324,17 +2298,15 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<float>(waterheight);
 		saved_game.read<int32_t>(waterHeightLevel);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(ikStatus);
-			saved_game.read<int32_t>(heldClient);
-			saved_game.read<int32_t>(heldByClient);
-			saved_game.read<int32_t>(heldByBolt);
-			saved_game.read<int32_t>(heldByBone);
-			saved_game.read<int32_t>(vehTurnaroundIndex);
-			saved_game.read<int32_t>(vehTurnaroundTime);
-			saved_game.read<int32_t>(brokenLimbs);
-			saved_game.read<int32_t>(electrifyTime);
-}
+		saved_game.read<int32_t>(ikStatus);
+		saved_game.read<int32_t>(heldClient);
+		saved_game.read<int32_t>(heldByClient);
+		saved_game.read<int32_t>(heldByBolt);
+		saved_game.read<int32_t>(heldByBone);
+		saved_game.read<int32_t>(vehTurnaroundIndex);
+		saved_game.read<int32_t>(vehTurnaroundTime);
+		saved_game.read<int32_t>(brokenLimbs);
+		saved_game.read<int32_t>(electrifyTime);
 	}
 }; // PlayerStateBase
 
@@ -2594,23 +2566,17 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(saberInFlight);
 		saved_game.write<int32_t>(saberActive);
 
-if ( Com_IsOutcast() ) {
-			saved_game.write<int32_t>(vehicleModel);
-}
+		saved_game.write<int32_t>(vehicleModel);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<float>(vehicleAngles);
-			saved_game.write<int32_t>(vehicleArmor);
-			saved_game.write<int32_t>(m_iVehicleNum);
-}
+		saved_game.write<float>(vehicleAngles);
+		saved_game.write<int32_t>(vehicleArmor);
+		saved_game.write<int32_t>(m_iVehicleNum);
 
 		saved_game.write<float>(modelScale);
 		saved_game.write<int32_t>(radius);
 		saved_game.write<int32_t>(boltInfo);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.write<int32_t>(isPortalEnt);
-}
+		saved_game.write<int32_t>(isPortalEnt);
 	}
 
 	void sg_import(
@@ -2650,23 +2616,17 @@ if ( !Com_IsOutcast() ) {
 		saved_game.read<int32_t>(saberInFlight);
 		saved_game.read<int32_t>(saberActive);
 
-if ( Com_IsOutcast() ) {
-			saved_game.read<int32_t>(vehicleModel);
-}
+		saved_game.read<int32_t>(vehicleModel);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<float>(vehicleAngles);
-			saved_game.read<int32_t>(vehicleArmor);
-			saved_game.read<int32_t>(m_iVehicleNum);
-}
+		saved_game.read<float>(vehicleAngles);
+		saved_game.read<int32_t>(vehicleArmor);
+		saved_game.read<int32_t>(m_iVehicleNum);
 
 		saved_game.read<float>(modelScale);
 		saved_game.read<int32_t>(radius);
 		saved_game.read<int32_t>(boltInfo);
 
-if ( !Com_IsOutcast() ) {
-			saved_game.read<int32_t>(isPortalEnt);
-}
+		saved_game.read<int32_t>(isPortalEnt);
 	}
 } entityState_t;
 

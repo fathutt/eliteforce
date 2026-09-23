@@ -4,14 +4,14 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 16
-digest 7547d90ef045617c1d5fd8afa5acc25699e852a4cbcbeb35ef6706831a969dd2
+version 17
+digest e7cdfefd88e53aa9895a6705bf5bbfe16c07bf7397b0a6bf7060b85d4c6c3b2a
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
 file src/core/cm_load.cpp 9a3d0f66e5fc8662501babb0848b56028bcb80c80eff45e7720ebed802fb6a2a
 file src/core/i_saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
-file src/core/q_shared.h a946368e10237fe1164044ebe6bb4e330820c4fd530a3746d403f91d37dfbb07
+file src/core/q_shared.h e5ee3e4b71a2b3db05dee9a5fc21a3d9db79ce8807353b051b2606bf0f22f1a4
 file src/core/saved_game.cpp ceb169585a2a981eb45aa40d0e190c5de21e05408ab460a92d4b5d4115e4b036
 file src/core/saved_game.h 087057c8848919937a9666b0316497f697c01f030c8abccf1236056eb77fe0f2
 file src/core/saved_game_class_archivers.h 16a4ccaa9d350316768b531c82a261245b10622debefe50ac536bb6ff52d281c
@@ -42,11 +42,11 @@ file src/game/jo/game/b_public.h 589ffefe9cd335f8310e73714dc5dbae59aaabb36b0f7e0
 file src/game/jo/game/bg_public.h 5babc30fa105f0017e7e8e002d55d68c65d5063bd3bafb802a7dc6fa6fd3aeab
 file src/game/jo/game/g_local.h 2ff13c05a5d8ce6845ab867f062ab534bb2da8715b7097a387318446e559ee07
 file src/game/jo/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
-file src/game/jo/game/g_savegame.cpp 47f6c300f117883a2c3e724476eedb483d40872abf2c002f3925729b9298c39a
+file src/game/jo/game/g_savegame.cpp 1cc0ada3c23e636a5081f947538ec4915d0b948d11875d0547bc4d4242793e47
 file src/game/jo/game/g_shared.h bf6fbaf0d400252ae3604431f9bc7fd9b471090a3ce3d99295f14a032d3e073e
 file src/game/jo/icarus/IcarusImplementation.cpp 89bc3c575d8aa93ed0cbe2aa39019591a953ce186d7f1c30d9ebb3a746cc8c79
 file src/render/common/mdx_format.h 99ea2b69b9e3f9b264a496a19ca4631853debea7bdb0645dcaef165976085068
-file src/render/ghoul2/ghoul2_shared.h 513f77e4b3bf3e49c458ddca60140d8e1438c18ed45b9cf659ce8e574412ea24
+file src/render/ghoul2/ghoul2_shared.h 3ed2184e08bc222f31f92c374cea0d6c4707999d7e66abb45262b26d2a93774f
 file src/render/vulkan/G2_misc.cpp 3e6de0c3292674b1dfd933edf283a86a438f7e558581d4fd2c79dd9bac749345
 file src/server/sv_game.cpp d78f11ba00641ac1a65220f51b66079d7db3f58e6c7162094817ef21a24380eb
-file src/server/sv_savegame.cpp adb1e100ba45381037fe8f08f0b1231296a2da40bde5a16b32c3ce005197f254
+file src/server/sv_savegame.cpp 8296f93a1136639ffd4a44b6ec3ed057d9bebbb68665fe94413e74d3c863f4e4

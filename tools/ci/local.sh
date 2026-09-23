@@ -67,6 +67,9 @@
 #               with journal 2 in the same folder, and every save the two wrote
 #               compared chunk by chunk (tools/verify/smoke_replay.sh). The
 #               first run found stack bytes and a pointer half in every save
+#   smokejoreplay  the same tape as Jedi Outcast. Waited for save format 17:
+#               until then an Outcast chunk was framed differently and the
+#               comparison could not walk the file
 #   smokesan    the same run against the sanitizer build. Building sanitizers
 #               and never running them checks nothing: the first time this was
 #               run it reported two misaligned accesses in the zone allocator,
@@ -256,7 +259,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -2131,6 +2134,13 @@ stage_smokejo() {
 stage_smokereplay() {
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_REPLAY_REC_DISPLAY:-:114}" \
     DF3_REPLAY_DISPLAY="${DF3_SMOKE_REPLAY_DISPLAY:-:115}" \
+        bash "$ROOT/tools/verify/smoke_replay.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokejoreplay() {
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOREPLAY_REC_DISPLAY:-:116}" \
+    DF3_REPLAY_DISPLAY="${DF3_SMOKE_JOREPLAY_DISPLAY:-:117}" \
         bash "$ROOT/tools/verify/smoke_replay.sh" "$BUILD_ROOT/release"
 }
 
