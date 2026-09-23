@@ -9096,7 +9096,16 @@ esac
 # them onto twenty-four cores and each one is a single-threaded rasteriser with
 # an X server beside it. See sweep.sh: the shard count is what to change if
 # these keep firing, not this number.
+# How many threads decode pictures. The engine's default is one per core, which
+# is right for a player and wrong for a bench running sixteen engines at once;
+# the queue (tools/ci/lane_queue.py) asks for two through this, and a lane run
+# on its own keeps the default.
+IMAGE_THREADS_STEP=()
+if [ -n "${DF3_SMOKE_IMAGE_THREADS:-}" ]; then
+    IMAGE_THREADS_STEP=( +set r_imageThreads "$DF3_SMOKE_IMAGE_THREADS" )
+fi
 ENGINE_ARGS=(
+      "${IMAGE_THREADS_STEP[@]}"
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
       "${RETAIL_STEP[@]}"
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0

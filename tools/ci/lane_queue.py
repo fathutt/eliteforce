@@ -1,0 +1,266 @@
+#!/usr/bin/env python3
+"""The lanes as one queue on one machine, the longest first (BENCH-TIME, rule 2).
+
+local.sh --jobs N used to deal the lanes out to N shards in advance, round
+robin, and each shard walked its list alone. The first sweep with it on the
+24-core machine (23.09) took 59 minutes; the shards finished between 40 and 58
+minutes, because whichever one was dealt the long lanes held the wall. A queue
+has no such shard: a free worker takes the next lane, and the lanes are ordered
+by what they cost last time, so the long ones start first and the short ones
+fill the gaps at the end.
+
+WHAT A LANE IS HERE. One call of local.sh with that stage, exactly as a person
+would run it, under the parent's bench lock (DF3_BENCH_LOCK_PARENT) and without
+the build (the parent has built). A lane is judged by local.sh as it always
+was; this only decides when it starts and writes down what it cost.
+
+STAGES THAT DEPEND ON EACH OTHER ARE ONE JOB. internallibs builds the engine
+that internalpak and internalimages run, so the three go to one worker in that
+order - the same card --shard deals them as.
+
+THE PRICE LIST. lane_times.tsv beside the build: seconds and stage, rewritten
+after every run with what each lane took. The order comes from it; a lane that
+is not in it yet is treated as the longest, because guessing short is the
+guess that costs the wall.
+
+THE BUDGET IS A GATE (rule 1). A run whose wall is over DF3_LANE_BUDGET seconds
+(default 900, the "theme" level of BENCH-TIME) fails with the reason "budget",
+even with every lane green. Otherwise the budget spreads one lane at a time,
+the way the sweep did.
+
+WHAT THE LANES MEASURED, for comparing runs. Every "margin:" line a lane prints
+goes to margins.tsv (lane, label, measured). compare mode sets two runs side by
+side and names every measurement that moved: a lane that measures something
+different with fifteen neighbours than with none depends on time rather than on
+frames, and that is a defect of the lane (rule 2 of BENCH-TIME).
+
+    lane_queue.py run --jobs N --local <local.sh> --log-dir <dir> --times <tsv> stage...
+    lane_queue.py compare <run dir A> <run dir B>
+"""
+import argparse
+import collections
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+
+GROUPS = {"internallibs": ["internallibs", "internalpak", "internalimages"]}
+VERDICT = re.compile(r"^=== ([a-z0-9]+) ===$")
+RESULT = re.compile(r"^  (ok|FAILED) \((\d+)s\)$")
+NOT_RUN = re.compile(r"^  NOT RUN")
+MARGIN = re.compile(r"^margin: label=(\S+) measured=(\S+)")
+
+
+def read_times(path):
+    times = {}
+    try:
+        with open(path) as handle:
+            for line in handle:
+                parts = line.split()
+                if len(parts) == 2 and parts[0].isdigit():
+                    times[parts[1]] = int(parts[0])
+    except OSError:
+        pass
+    return times
+
+
+def write_times(path, times):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as handle:
+        for name, secs in sorted(times.items(), key=lambda kv: (-kv[1], kv[0])):
+            handle.write("%d\t%s\n" % (secs, name))
+    os.replace(tmp, path)
+
+
+def jobs_of(stages):
+    """The stages as jobs: dependent stages ride together, in list order."""
+    wanted = list(stages)
+    taken = set()
+    jobs = []
+    for stage in wanted:
+        if stage in taken:
+            continue
+        members = [stage]
+        if stage in GROUPS:
+            members = [s for s in GROUPS[stage] if s in wanted]
+        else:
+            # a follower whose producer is in the list waits for it
+            if any(stage in group and producer in wanted and producer != stage
+                   for producer, group in GROUPS.items()):
+                continue
+        taken.update(members)
+        jobs.append(members)
+    return jobs
+
+
+def parse_log(path):
+    """Per stage: verdict and seconds, from local.sh's own lines."""
+    results = collections.OrderedDict()
+    margins = []
+    current = None
+    with open(path, errors="replace") as handle:
+        for line in handle:
+            line = line.rstrip("\n")
+            match = VERDICT.match(line)
+            if match:
+                current = match.group(1)
+                continue
+            if current is None:
+                continue
+            match = RESULT.match(line)
+            if match:
+                results[current] = (match.group(1), int(match.group(2)))
+                continue
+            if NOT_RUN.match(line):
+                results[current] = ("NOT RUN", 0)
+                continue
+            match = MARGIN.match(line)
+            if match:
+                margins.append((current, match.group(1), match.group(2)))
+    return results, margins
+
+
+def run(args):
+    os.makedirs(args.log_dir, exist_ok=True)
+    for name in os.listdir(args.log_dir):
+        if name.startswith("lane-") and name.endswith(".log"):
+            os.remove(os.path.join(args.log_dir, name))
+
+    times = read_times(args.times)
+    jobs = jobs_of(args.stages)
+
+    def cost(job):
+        # unknown is the longest: guessing short is the guess that costs the wall
+        return sum(times.get(s, 10 ** 6) for s in job)
+
+    pending = sorted(jobs, key=lambda job: -cost(job))
+    lock = threading.Lock()
+    results = collections.OrderedDict()
+    margins = []
+    done = [0]
+    started = time.time()
+
+    env = dict(os.environ)
+    env["DF3_LOCAL_NO_BUILD"] = "1"
+    if args.image_threads is not None:
+        env["DF3_SMOKE_IMAGE_THREADS"] = str(args.image_threads)
+
+    def worker():
+        while True:
+            with lock:
+                if not pending:
+                    return
+                job = pending.pop(0)
+            log = os.path.join(args.log_dir, "lane-%s.log" % job[0])
+            t0 = time.time()
+            with open(log, "w") as handle:
+                proc = subprocess.run(["bash", args.local] + job, env=env,
+                                      stdout=handle, stderr=subprocess.STDOUT)
+            secs = int(round(time.time() - t0))
+            found, found_margins = parse_log(log)
+            with lock:
+                for stage in job:
+                    if stage in found:
+                        results[stage] = found[stage]
+                    else:
+                        # local.sh stopped before the stage said anything:
+                        # a failure, and the log says why
+                        results[stage] = ("FAILED", secs if len(job) == 1 else 0)
+                    if proc.returncode != 0 and results[stage][0] == "ok" and len(job) == 1:
+                        results[stage] = ("FAILED", results[stage][1])
+                margins.extend(found_margins)
+                done[0] += len(job)
+                for stage in job:
+                    verdict, s = results[stage]
+                    print("[%3d/%d] %4ds  %-7s %s" % (done[0], len(args.stages), s, verdict, stage),
+                          flush=True)
+
+    threads = [threading.Thread(target=worker) for _ in range(max(1, args.jobs))]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    wall = int(round(time.time() - started))
+
+    for stage, (verdict, secs) in results.items():
+        if verdict in ("ok", "FAILED") and secs > 0:
+            times[stage] = secs
+    write_times(args.times, times)
+
+    with open(os.path.join(args.log_dir, "margins.tsv"), "w") as handle:
+        for lane, label, measured in sorted(margins):
+            handle.write("%s\t%s\t%s\n" % (lane, label, measured))
+    with open(os.path.join(args.log_dir, "lanes.tsv"), "w") as handle:
+        for stage, (verdict, secs) in sorted(results.items(), key=lambda kv: -kv[1][1]):
+            handle.write("%d\t%s\t%s\n" % (secs, verdict, stage))
+
+    total = sum(secs for _, secs in results.values())
+    print()
+    print("=== the queue: where the time went ===")
+    for stage, (verdict, secs) in sorted(results.items(), key=lambda kv: -kv[1][1])[:15]:
+        print("  %5ds  %s%s" % (secs, stage, "" if verdict == "ok" else "  (" + verdict + ")"))
+    if len(results) > 15:
+        print("  ... %d more in %s" % (len(results) - 15, os.path.join(args.log_dir, "lanes.tsv")))
+    print("  %5ds  sum of the lanes" % total)
+    print("  %5ds  WALL, %d workers, %.1f lanes at a time on average"
+          % (wall, args.jobs, total / wall if wall else 0))
+
+    failed = [s for s, (v, _) in results.items() if v != "ok"]
+    status = 0
+    if failed:
+        print("FAILED: %s" % " ".join(failed))
+        print("  logs: %s/lane-<stage>.log" % args.log_dir)
+        status = 1
+    if args.budget > 0 and wall > args.budget:
+        print("FAILED: budget - the wall was %ds and the budget is %ds (DF3_LANE_BUDGET)"
+              % (wall, args.budget))
+        status = 1
+    if status == 0:
+        print("all %d lanes passed, in %ds of a %ds budget" % (len(results), wall, args.budget))
+    return status
+
+
+def compare(args):
+    def load(path):
+        values = {}
+        with open(os.path.join(path, "margins.tsv")) as handle:
+            for line in handle:
+                lane, label, measured = line.rstrip("\n").split("\t")
+                values.setdefault((lane, label), []).append(measured)
+        return values
+
+    a, b = load(args.a), load(args.b)
+    moved = [(k, a[k], b[k]) for k in sorted(set(a) & set(b)) if a[k] != b[k]]
+    only = sorted(set(a) ^ set(b))
+    for (lane, label), va, vb in moved:
+        print("moved  %-22s %-50s %s -> %s" % (lane, label, ",".join(va), ",".join(vb)))
+    for lane, label in only:
+        print("one side only  %-22s %s" % (lane, label))
+    print("%d measurement(s) in both, %d moved, %d on one side only"
+          % (len(set(a) & set(b)), len(moved), len(only)))
+    return 1 if moved else 0
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = parser.add_subparsers(dest="mode", required=True)
+    r = sub.add_parser("run")
+    r.add_argument("--jobs", type=int, required=True)
+    r.add_argument("--local", required=True)
+    r.add_argument("--log-dir", required=True)
+    r.add_argument("--times", required=True)
+    r.add_argument("--budget", type=int, default=int(os.environ.get("DF3_LANE_BUDGET", "900")))
+    r.add_argument("--image-threads", type=int, default=None)
+    r.add_argument("stages", nargs="+")
+    c = sub.add_parser("compare")
+    c.add_argument("a")
+    c.add_argument("b")
+    args = parser.parse_args()
+    return run(args) if args.mode == "run" else compare(args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

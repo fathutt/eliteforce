@@ -305,6 +305,12 @@ LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokeli
 #
 # Each lane already has its own display number and its own temporary directory,
 # so there is nothing to keep apart beyond the build.
+#
+# SINCE 23.09 THE N IS A QUEUE, NOT N SHARDS. The shards were dealt in advance
+# and the one that drew the long lanes held the wall; now N workers take lanes
+# one at a time, the longest first by the last run's prices. See
+# tools/ci/lane_queue.py. --shard stays as it was: it is for CI, where each
+# shard is a machine.
 LOCAL_JOBS=""
 if [ "${1:-}" = "--jobs" ] && [ -n "${2:-}" ]; then
     LOCAL_JOBS="$2"
@@ -459,69 +465,44 @@ if [ -n "$LOCAL_JOBS" ]; then
         exit 1
     fi
 
-    JOB_LOGS=()
-    JOB_PIDS=()
-
-    # WHERE THE SHARD LOGS GO, AND WHY IT CAN BE SAID FROM OUTSIDE.
+    # THE LANES AS ONE QUEUE, the longest first - tools/ci/lane_queue.py, and
+    # its header says why. Until 23.09 this dealt the lanes out to N shards in
+    # advance and the shard that drew the long ones held the wall: 59 minutes,
+    # with shards finishing anywhere from 40 to 58.
     #
-    # A twelve-way sweep is a black box for its whole run: nothing reaches the
-    # main log until every shard has finished, because that is when they are
-    # printed in order. For fifty minutes the only observable is a process list.
+    # Each lane is one call of this script, under this run's bench lock
+    # (DF3_BENCH_LOCK_PARENT - a lane that asked for the lock itself would
+    # wait for the run that started it) and without the build, which is done.
+    # Two image decoding threads per engine rather than one per core: sixteen
+    # engines with twenty-three decoders each is 368 threads on 24, and the
+    # sweep measured every lane at 2.6 to 2.9 times its own time alone. Two and
+    # not none, so that the decode workers - and the races they have had - are
+    # still what every lane runs through.
     #
-    # That is merely annoying until the run DIES. Sweep 126 did: the WSL distro
-    # it was in went away mid-run, and /tmp went with it - which is where these
-    # logs were, so the run left no evidence at all beyond "it is not running
-    # any more". An hour of a machine, and nothing to read.
-    #
-    # DF3_LOCAL_LOG_DIR puts them somewhere that outlives the run. It also makes
-    # a sweep watchable: tail one and see where that shard is.
-    if [ -n "${DF3_LOCAL_LOG_DIR:-}" ]; then
-        mkdir -p "$DF3_LOCAL_LOG_DIR" || {
-            echo "cannot make $DF3_LOCAL_LOG_DIR" >&2
-            exit 1
-        }
-        rm -f "$DF3_LOCAL_LOG_DIR"/shard-*.log
+    # The logs go to DF3_LOCAL_LOG_DIR, else beside the build, and outlive the
+    # run; the price list the order comes from is beside the build too.
+    QUEUE_LOGS="${DF3_LOCAL_LOG_DIR:-$BUILD_ROOT/queue}"
+    QUEUE_STAGES=()
+    for stage in "${STAGES[@]}"; do
+        case "$stage" in
+            policy|release|tests) ;;
+            *) QUEUE_STAGES+=( "$stage" ) ;;
+        esac
+    done
+    if [ "${#QUEUE_STAGES[@]}" -eq 0 ]; then
+        echo "all stages passed (MSVC itself is not among them - see the note at the top)"
+        exit 0
     fi
 
-    for job in $( seq 1 "$LOCAL_JOBS" ); do
-        if [ -n "${DF3_LOCAL_LOG_DIR:-}" ]; then
-            log="$DF3_LOCAL_LOG_DIR/shard-$( printf '%02d' "$job" ).log"
-            : > "$log"
-        else
-            log="$( mktemp )"
-        fi
-        JOB_LOGS+=( "$log" )
-
-        # DF3_LOCAL_NO_BUILD keeps the shard from building again: it is the
-        # same tree and the same build directory, and a second ninja in it
-        # while the first is running is how a build directory is destroyed.
-        DF3_LOCAL_NO_BUILD=1 DF3_BENCH_LOCK_PARENT=$$ \
-            bash "$0" --shard "$job/$LOCAL_JOBS" "$@" > "$log" 2>&1 &
-        JOB_PIDS+=( "$!" )
-    done
-
-    job_failed=0
-    for pid in "${JOB_PIDS[@]}"; do
-        wait "$pid" || job_failed=1
-    done
-
-    for i in "${!JOB_LOGS[@]}"; do
-        echo
-        echo "########## job $(( i + 1 )) of $LOCAL_JOBS ##########"
-        cat "${JOB_LOGS[$i]}"
-        # Kept when they were asked for by name: the point of naming them is
-        # that they are still there afterwards, including after a crash.
-        [ -n "${DF3_LOCAL_LOG_DIR:-}" ] || rm -f "${JOB_LOGS[$i]}"
-    done
-
-    echo
-    if [ "$job_failed" -ne 0 ]; then
-        echo "FAILED: see the jobs above"
-        exit 1
-    fi
-
-    echo "all stages passed (MSVC itself is not among them - see the note at the top)"
-    exit 0
+    export DF3_BENCH_LOCK_PARENT=$$
+    python3 "$ROOT/tools/ci/lane_queue.py" run \
+        --jobs "$LOCAL_JOBS" \
+        --local "$0" \
+        --log-dir "$QUEUE_LOGS" \
+        --times "$BUILD_ROOT/lane_times.tsv" \
+        --image-threads "${DF3_QUEUE_IMAGE_THREADS:-2}" \
+        "${QUEUE_STAGES[@]}"
+    exit $?
 fi
 
 failed=()
