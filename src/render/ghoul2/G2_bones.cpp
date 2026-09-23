@@ -989,9 +989,32 @@ qboolean G2_Get_Bone_Anim_Index( boneInfo_v &blist, const int index, const int c
 		// are we an animating bone?
 		if (blist[index].flags & (BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE))
 		{
-			int lcurrentFrame,newFrame;
-			float lerp;
+			int lcurrentFrame = 0, newFrame = 0;
+			float lerp = 0.0f;
 			G2_TimingModel(blist[index],currentTime,numFrames,lcurrentFrame,newFrame,lerp);
+
+			// An animation that neither loops nor freezes and has run off its
+			// end is ended BY G2_TimingModel: it clears the bone's animation
+			// flags and returns without writing a frame, because the renderer,
+			// its other caller, has already filled the frame in from the model's
+			// own animation and wants it left alone. Here nothing was filled in,
+			// and the frame went back to the caller as whatever the stack held -
+			// which G2_Set_Bone_Anim_Index then blends from and the saved game
+			// keeps. Mostly the stack held something past the end and the blend
+			// clamped it to the last frame; once in a while it held something
+			// else (DET-04: the same world saved blendFrame 7.0 with the mixer
+			// running and -1.0 without - a frame that does not exist).
+			//
+			// So the answer is the one the clamp was giving by luck: where the
+			// animation ended, its last frame, as the freeze branch of
+			// G2_TimingModel computes it. The expression that just finished is
+			// what a new one blends out of.
+			if (!(blist[index].flags & (BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE)))
+			{
+				lcurrentFrame = (blist[index].animSpeed > 0.0f)
+					? blist[index].endFrame - 1 : blist[index].endFrame + 1;
+				lerp = 0.0f;
+			}
 
 			*currentFrame =float(lcurrentFrame)+lerp;
 			*startFrame = blist[index].startFrame;

@@ -38,6 +38,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "icarus/sequencer.h"
 
 #include <algorithm>	// std::find, used in AddAffect; Academy got it from StdAfx.h
+#include <utility>
+#include <vector>
 
 // TWENTY-NINE "block->Free();" LINES ARE GONE FROM THIS FILE, AND NOTHING LEAKS.
 //
@@ -2495,17 +2497,32 @@ int	CSequencer::Save()
 	m_taskManager->Save();
 
 	//Save out the task sequences mapping the name to the GUIDs
+	//
+	// In task-group GUID order. m_taskSequences is keyed by the group's
+	// address, so walking it gives the order the allocator happened to hand
+	// the groups out in, and the same world saved twice came out in two
+	// orders (DET-04: a run with the mixer and a run without allocate
+	// differently). Load reads the pairs back into the map by GUID, so the
+	// order is free to choose, and this one is a property of the world.
 	numTasks = m_taskSequences.size();
 	pIcarus->BufferWrite( &numTasks, sizeof( numTasks ) );
 
+	std::vector< std::pair< int, int > > taskPairs;
+	taskPairs.reserve( m_taskSequences.size() );
 	STL_ITERATE( ti, m_taskSequences )
 	{
+		taskPairs.emplace_back( ((*ti).first)->GetGUID(), ((*ti).second)->GetID() );
+	}
+	std::sort( taskPairs.begin(), taskPairs.end() );
+
+	for ( const std::pair< int, int > &tp : taskPairs )
+	{
 		//Save the task group's ID
-		id = ((*ti).first)->GetGUID();
+		id = tp.first;
 		pIcarus->BufferWrite( &id, sizeof( id ) );
 
 		//Save the sequence's ID
-		id = ((*ti).second)->GetID();
+		id = tp.second;
 		pIcarus->BufferWrite( &id, sizeof( id ) );
 	}
 
