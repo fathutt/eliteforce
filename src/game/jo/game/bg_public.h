@@ -575,34 +575,7 @@ public:
 	}
 }; // animation_t
 
-#define	MAX_RANDOM_ANIMSOUNDS	8
-
-typedef struct animsounds_s
-{
-	int		keyFrame;			//Frame to play sound on
-	int		soundIndex[MAX_RANDOM_ANIMSOUNDS];			//sound file to play - FIXME: should be an index, handle random some other way?
-	int		numRandomAnimSounds;		//string variable min for va("...%d.wav", Q_irand(lowestVa, highestVa))
-	int		probability;		//chance sound will play, zero value will not run this test (0 = 100% basically)
-
-
-	void sg_export(
-		df3::SavedGameHelper& saved_game) const
-	{
-		saved_game.write<int32_t>(keyFrame);
-		saved_game.write<int32_t>(soundIndex);
-		saved_game.write<int32_t>(numRandomAnimSounds);
-		saved_game.write<int32_t>(probability);
-	}
-
-	void sg_import(
-		df3::SavedGameHelper& saved_game)
-	{
-		saved_game.read<int32_t>(keyFrame);
-		saved_game.read<int32_t>(soundIndex);
-		saved_game.read<int32_t>(numRandomAnimSounds);
-		saved_game.read<int32_t>(probability);
-	}
-} animsounds_t;
+#include "../../common/game/anim_events.h"
 
 // means of death
 typedef enum {

@@ -442,6 +442,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/g_svcmds.h"
 	"${GameCommonDir}/game/g_target.h"
 	"${GameCommonDir}/game/g_anims.h"
+	"${GameCommonDir}/game/anim_events.h"
 	"${GameCommonDir}/game/g_functions.h"
 	"${GameCommonDir}/game/fields.h"
 	"${GameCommonDir}/game/wp_repeater.cpp"

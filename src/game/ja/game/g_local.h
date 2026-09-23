@@ -177,11 +177,10 @@ public:
 		// as though the .cfg had just been read; without this the tail would be
 		// whatever the previous level left in the slot.
 		//
-		// Academy's animation_t is NOT Outcast's - eight bytes against twenty,
-		// no initialLerp at all (its comment says the initial lerp is
-		// abs(frameLerp)), and a glaIndex Outcast has no concept of. So this
-		// cannot be the same block as the one in Outcast's anims.h, and the
-		// three fields below are exactly what NPC_InitAnimTable writes.
+		// One animation_t in both games since save format 18 - eight bytes,
+		// glaIndex, and the initial lerp is abs(frameLerp) - so this block
+		// is the same in both, and the fields below are exactly what the
+		// table initialisers write.
 		//
 		// loopFrames and glaIndex are NOT written by NPC_InitAnimTable, which
 		// means a freshly initialised table leaves them at whatever was in the

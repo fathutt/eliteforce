@@ -605,7 +605,12 @@ qboolean ValidAnimFileIndex ( int index )
 
 
 
-void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, animation_t *animations, int *i,const char **text_p)
+// One line of animsounds.cfg - "animName frame soundString low high probability" -
+// becomes one AEV_SOUND event, the record Academy keyframes its sounds in
+// (save format 21). Same fields, same meaning: the variants go into the sound
+// slots of eventData, their count less one into AED_SOUND_NUMRANDOMSNDS, the
+// chance into AED_SOUND_PROBABILITY.
+static void ParseAnimationSndBlock( const char *asb_filename, animevent_t *animEvents, animation_t *animations, unsigned char &lastAnimEvent, const char **text_p )
 {
 	const char	*token;
 	char		soundString[MAX_QPATH];
@@ -622,14 +627,12 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 		}
 	}
 
-	animSounds +=  *i;
-
 	// read information for each frame
 	while ( 1 )
 	{
-		if (*i >= MAX_ANIM_SOUNDS)
+		if ( lastAnimEvent >= MAX_ANIM_EVENTS )
 		{
-			CG_Error( "ParseAnimationSndBlock:  animation number >= MAX_ANIM_SOUNDS(%i)", MAX_ANIM_SOUNDS );
+			CG_Error( "ParseAnimationSndBlock: more than MAX_ANIM_EVENTS (%i) in %s", MAX_ANIM_EVENTS, asb_filename );
 		}
 		// Get base frame of sequence
 		token = COM_Parse( text_p );
@@ -657,8 +660,6 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 
 		if ( animations[animNum].numFrames == 0 )
 		{//we don't use this anim
-			//Com_Printf(S_COLOR_YELLOW"WARNING: %s animsounds.cfg: anim %s not used by this model\n", filename, token);
-
 			// Get offset to frame within sequence
 			token = COM_Parse( text_p );
 			//get soundstring
@@ -673,7 +674,13 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 			continue;
 		}
 
-		animSounds->keyFrame = animations[animNum].firstFrame;
+		animevent_t	&ev = animEvents[lastAnimEvent];
+
+		ev.eventType = AEV_SOUND;
+		ev.modelOnly = 0;
+		ev.glaIndex = 0;
+		ev.stringData = NULL;
+		ev.keyFrame = animations[animNum].firstFrame;
 
 		// Get offset to frame within sequence
 		token = COM_Parse( text_p );
@@ -681,7 +688,7 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 		{
 			break;
 		}
-		animSounds->keyFrame += atoi( token );
+		ev.keyFrame += atoi( token );
 
 		//get soundstring
 		token = COM_Parse( text_p );
@@ -713,11 +720,11 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 		//		registered, we cannot be guaranteed sequential indices.  Thus an array
 		if(lowestVal && highestVal)
 		{
-			for ( n = lowestVal, num = 0; n <= highestVal && num < MAX_RANDOM_ANIMSOUNDS; n++, num++ )
+			for ( n = lowestVal, num = AED_SOUNDINDEX_START; n <= highestVal && num <= AED_SOUNDINDEX_END; n++, num++ )
 			{
-				animSounds->soundIndex[num] = G_SoundIndex( va( soundString, n ) );//cgi_S_RegisterSound
+				ev.eventData[num] = G_SoundIndex( va( soundString, n ) );//cgi_S_RegisterSound
 			}
-			animSounds->numRandomAnimSounds = num - 1;
+			ev.eventData[AED_SOUND_NUMRANDOMSNDS] = num - 1;
 		}
 		else
 		{
@@ -725,17 +732,15 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 			// A percent sign anywhere in that file - a legal character in a path -
 			// made va() read arguments that were never passed. va() itself adds
 			// nothing here, so it goes rather than gaining a "%s".
-			// Academy has no counterpart: this parser exists only in Outcast.
-			animSounds->soundIndex[0] = G_SoundIndex( soundString );//cgi_S_RegisterSound
+			ev.eventData[AED_SOUNDINDEX_START] = G_SoundIndex( soundString );//cgi_S_RegisterSound
 #ifndef FINAL_BUILD
-			if ( !animSounds->soundIndex[0] )
+			if ( !ev.eventData[AED_SOUNDINDEX_START] )
 			{//couldn't register it - file not found
 				Com_Printf( S_COLOR_RED "ParseAnimationSndBlock: sound %s does not exist (animsound.cfg %s)!\n", soundString, asb_filename );
 			}
 #endif
-			animSounds->numRandomAnimSounds = 0;
+			ev.eventData[AED_SOUND_NUMRANDOMSNDS] = 0;
 		}
-
 
 		//get probability
 		token = COM_Parse( text_p );
@@ -744,11 +749,17 @@ void ParseAnimationSndBlock(const char *asb_filename, animsounds_t *animSounds, 
 			break;
 		}
 
-		animSounds->probability = atoi( token );
-		++animSounds;
-		++*i;
+		ev.eventData[AED_SOUND_PROBABILITY] = atoi( token );
+		lastAnimEvent++;
 	}
 }
+
+// Which animation sets have had their animsounds.cfg read this session. Here and
+// not in animFileSet_t, which is saved: the sound handles in the events belong
+// to the session that registered them, so a loaded game and a vid_restart read
+// the file again - which is what the soundsCached flag in the set used to be
+// cleared for.
+static qboolean cg_animSoundsRead[MAX_ANIM_FILES];
 
 /*
 ======================
@@ -759,10 +770,7 @@ resets all the soundcache so that a vid restart will recache them
 */
 void CG_ClearAnimSndCache( void )
 {
-	int i;
-	for (i=0; i < level.numKnownAnimFileSets; i++) {
-		level.knownAnimFileSets[i].soundsCached = qfalse;
-	}
+	memset( cg_animSoundsRead, 0, sizeof( cg_animSoundsRead ) );
 }
 
 /*
@@ -770,7 +778,7 @@ void CG_ClearAnimSndCache( void )
 CG_ParseAnimationSndFile
 
 Read a configuration file containing animation sounds
-models/players/kyle/animsounds.cfg, etc
+models/players/kyle/animsounds.cfg, etc, into the set's animation events
 
 This file's presence is not required
 
@@ -784,7 +792,7 @@ void CG_ParseAnimationSndFile( const char *as_filename, int animFileIndex )
 	char		text[20000];
 	char		sfilename[MAX_QPATH];
 	fileHandle_t	f;
-	int			i, j, upper_i, lower_i;
+	int			i, j;
 
 	if ( animFileIndex < 0 || animFileIndex >= MAX_ANIM_FILES )
 	{
@@ -795,32 +803,37 @@ void CG_ParseAnimationSndFile( const char *as_filename, int animFileIndex )
 		CG_Error( "CG_ParseAnimationSndFile: %s asks for animation set %d, and MAX_ANIM_FILES is %d",
 			as_filename, animFileIndex, MAX_ANIM_FILES );
 	}
-	animsounds_t	*legsAnimSnds = level.knownAnimFileSets[animFileIndex].legsAnimSnds;
-	animsounds_t	*torsoAnimSnds = level.knownAnimFileSets[animFileIndex].torsoAnimSnds;
-	animation_t		*animations = level.knownAnimFileSets[animFileIndex].animations;
+	animFileSet_t	&set = level.knownAnimFileSets[animFileIndex];
+	animation_t		*animations = set.animations;
 
-	if ( level.knownAnimFileSets[animFileIndex].soundsCached )
+	if ( cg_animSoundsRead[animFileIndex] )
 	{//already cached this one
 		return;
 	}
 
 	//Mark this anim set so that we know we tried to load he sounds, don't care if the load failed
-	level.knownAnimFileSets[animFileIndex].soundsCached = qtrue;
+	cg_animSoundsRead[animFileIndex] = qtrue;
 
 	// Load and parse animSounds.cfg file
 	Com_sprintf( sfilename, sizeof( sfilename ), "models/players/%s/animsounds.cfg", as_filename );
 
-	//initialize anim sound array
-	for(i = 0; i < MAX_ANIM_SOUNDS; i++)
+	// the events to what Academy's initialiser leaves (NPC_InitAnimTable)
+	for ( i = 0; i < 2 * MAX_ANIM_EVENTS; i++ )
 	{
-		torsoAnimSnds[i].numRandomAnimSounds = 0;
-		legsAnimSnds[i].numRandomAnimSounds = 0;
-		for(j = 0; j < MAX_RANDOM_ANIMSOUNDS; j++)
+		animevent_t *ev = ( i < MAX_ANIM_EVENTS ) ? &set.torsoAnimEvents[i] : &set.legsAnimEvents[i - MAX_ANIM_EVENTS];
+
+		ev->eventType = AEV_NONE;
+		ev->keyFrame = (unsigned short)-1;
+		ev->stringData = NULL;
+		ev->modelOnly = 0;
+		ev->glaIndex = 0;
+		for ( j = 0; j < AED_ARRAY_SIZE; j++ )
 		{
-			torsoAnimSnds[i].soundIndex[j] = -1;
-			legsAnimSnds[i].soundIndex[j] = -1;
+			ev->eventData[j] = -1;
 		}
 	}
+	set.torsoAnimEventCount = 0;
+	set.legsAnimEventCount = 0;
 
 	// load the file
 	len = cgi_FS_FOpenFile( sfilename, &f, FS_READ );
@@ -841,8 +854,6 @@ void CG_ParseAnimationSndFile( const char *as_filename, int animFileIndex )
 
 	// parse the text
 	text_p = text;
-	upper_i =0;
-	lower_i =0;
 
 	// read information for batches of sounds (UPPER or LOWER)
 	COM_BeginParseSession();
@@ -857,12 +868,12 @@ void CG_ParseAnimationSndFile( const char *as_filename, int animFileIndex )
 
 		if ( !Q_stricmp(token,"UPPERSOUNDS") )	// A batch of upper sounds
 		{
-			ParseAnimationSndBlock( as_filename, torsoAnimSnds, animations, &upper_i, &text_p );
+			ParseAnimationSndBlock( as_filename, set.torsoAnimEvents, animations, set.torsoAnimEventCount, &text_p );
 		}
 
 		else if ( !Q_stricmp(token,"LOWERSOUNDS") )	// A batch of lower sounds
 		{
-			ParseAnimationSndBlock( as_filename, legsAnimSnds, animations, &lower_i, &text_p );
+			ParseAnimationSndBlock( as_filename, set.legsAnimEvents, animations, set.legsAnimEventCount, &text_p );
 		}
 	}
 	COM_EndParseSession(  );
@@ -1142,15 +1153,18 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 	int		holdSnd = -1;
 	int		firstFrame = 0, lastFrame = 0;
 	qboolean	playSound = qfalse, inSameAnim = qfalse, loopAnim = qfalse, match = qfalse, animBackward = qfalse;
-	animsounds_t *animSounds = NULL;
+	const animevent_t *animEvents = NULL;
+	int		numEvents = 0;
 
 	if ( torso )
 	{
-		animSounds = level.knownAnimFileSets[animFileIndex].torsoAnimSnds;
+		animEvents = level.knownAnimFileSets[animFileIndex].torsoAnimEvents;
+		numEvents = level.knownAnimFileSets[animFileIndex].torsoAnimEventCount;
 	}
 	else
 	{
-		animSounds = level.knownAnimFileSets[animFileIndex].legsAnimSnds;
+		animEvents = level.knownAnimFileSets[animFileIndex].legsAnimEvents;
+		numEvents = level.knownAnimFileSets[animFileIndex].legsAnimEventCount;
 	}
 	if ( fabs((double)oldFrame-frame) > 1 && cg_reliableAnimSounds.integer )
 	{//given a range, see if keyFrame falls in that range
@@ -1206,15 +1220,15 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 	}
 
 	// Check for anim sound
-	for (i=0;i<MAX_ANIM_SOUNDS;++i)
+	for (i=0;i<numEvents;++i)
 	{
-		if (animSounds[i].soundIndex[0] == -1)	// No sounds in array
+		if ( animEvents[i].eventType != AEV_SOUND )	// Outcast keyframes only sounds
 		{
-			break;
+			continue;
 		}
 
 		match = qfalse;
-		if ( animSounds[i].keyFrame == frame )
+		if ( animEvents[i].keyFrame == frame )
 		{//exact match
 			match = qtrue;
 		}
@@ -1222,20 +1236,20 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 		{//given a range, see if keyFrame falls in that range
 			if ( inSameAnim )
 			{//if changed anims altogether, sorry, the sound is lost
-				if ( fabs((double)oldFrame-animSounds[i].keyFrame) <= 3
-					 || fabs((double)frame-animSounds[i].keyFrame) <= 3 )
+				if ( fabs((double)oldFrame-animEvents[i].keyFrame) <= 3
+					 || fabs((double)frame-animEvents[i].keyFrame) <= 3 )
 				{//must be at least close to the keyframe
 					if ( animBackward )
 					{//animation plays backwards
-						if ( oldFrame > animSounds[i].keyFrame && frame < animSounds[i].keyFrame )
+						if ( oldFrame > animEvents[i].keyFrame && frame < animEvents[i].keyFrame )
 						{//old to new passed through keyframe
 							match = qtrue;
 						}
 						else if ( loopAnim )
 						{//hmm, didn't pass through it linearally, see if we looped
-							if ( animSounds[i].keyFrame >= firstFrame && animSounds[i].keyFrame < lastFrame )
+							if ( animEvents[i].keyFrame >= firstFrame && animEvents[i].keyFrame < lastFrame )
 							{//keyframe is in this anim
-								if ( oldFrame > animSounds[i].keyFrame
+								if ( oldFrame > animEvents[i].keyFrame
 									&& frame > oldFrame )
 								{//old to new passed through keyframe
 									match = qtrue;
@@ -1245,15 +1259,15 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 					}
 					else
 					{//anim plays forwards
-						if ( oldFrame < animSounds[i].keyFrame && frame > animSounds[i].keyFrame )
+						if ( oldFrame < animEvents[i].keyFrame && frame > animEvents[i].keyFrame )
 						{//old to new passed through keyframe
 							match = qtrue;
 						}
 						else if ( loopAnim )
 						{//hmm, didn't pass through it linearally, see if we looped
-							if ( animSounds[i].keyFrame >= firstFrame && animSounds[i].keyFrame < lastFrame )
+							if ( animEvents[i].keyFrame >= firstFrame && animEvents[i].keyFrame < lastFrame )
 							{//keyframe is in this anim
-								if ( oldFrame < animSounds[i].keyFrame
+								if ( oldFrame < animEvents[i].keyFrame
 									&& frame < oldFrame )
 								{//old to new passed through keyframe
 									match = qtrue;
@@ -1267,14 +1281,14 @@ void CG_PlayerAnimSounds( int animFileIndex, qboolean torso, int oldFrame, int f
 		if ( match )
 		{
 			// are there variations on the sound?
-			holdSnd = animSounds[i].soundIndex[ Q_irand( 0, animSounds[i].numRandomAnimSounds ) ];
+			holdSnd = animEvents[i].eventData[ AED_SOUNDINDEX_START + Q_irand( 0, animEvents[i].eventData[AED_SOUND_NUMRANDOMSNDS] ) ];
 
 			// Determine probability of playing sound
-			if (!animSounds[i].probability)	// 100%
+			if (!animEvents[i].eventData[AED_SOUND_PROBABILITY])	// 100%
 			{
 				playSound = qtrue;
 			}
-			else if (animSounds[i].probability > Q_irand(0, 99) )
+			else if (animEvents[i].eventData[AED_SOUND_PROBABILITY] > Q_irand(0, 99) )
 			{
 				playSound = qtrue;
 			}
