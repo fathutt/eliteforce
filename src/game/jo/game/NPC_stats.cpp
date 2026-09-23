@@ -1819,6 +1819,30 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				continue;
 			}
 
+			// starting weapon - Academy's keyword. No retail Outcast NPC file uses it;
+			// the drivable walker's does, because a vehicle fires only while it
+			// holds a weapon.
+			if ( !Q_stricmp( token, "weapon" ) )
+			{
+				extern stringID_table_t WPTable[];
+				if ( COM_ParseString( &p, &value ) )
+				{
+					continue;
+				}
+				int weap = GetIDForString( WPTable, value );
+				if ( weap >= WP_NONE && weap < WP_NUM_WEAPONS )
+				{
+					NPC->client->ps.weapon = weap;
+					NPC->client->ps.stats[STAT_WEAPONS] |= ( 1 << weap );
+					if ( weap > WP_NONE )
+					{
+						RegisterItem( FindItemForWeapon( (weapon_t)(weap) ) );	//precache the weapon
+						NPC->client->ps.ammo[weaponData[weap].ammoIndex] = ammoData[weaponData[weap].ammoIndex].max;
+					}
+				}
+				continue;
+			}
+
 			// class
 			if ( !Q_stricmp( token, "class" ) )
 			{
@@ -1827,6 +1851,18 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 					continue;
 				}
 				NPC->client->NPC_class = (class_t)GetIDForString( ClassTable, value );
+
+				// No md3's for vehicles.
+				if ( NPC->client->NPC_class == CLASS_VEHICLE )
+				{
+					if ( !NPC->m_pVehicle )
+					{//you didn't spawn this guy right!
+						Com_Printf ( S_COLOR_RED "ERROR: Tried to spawn a vehicle NPC (%s) without using NPC_Vehicle!\n", NPCName );
+						COM_EndParseSession();
+						return qfalse;
+					}
+					md3Model = qfalse;
+				}
 				continue;
 			}
 
@@ -2159,6 +2195,53 @@ Ghoul2 Insert Start
 	if ( !md3Model )
 	{
 		NPC->weaponModel[0] = -1;
+
+		// A vehicle takes its model from its vehicle description, not from the
+		// .npc file, and its skin either from the spawner's "skin" key (kept in
+		// soundSet by SP_NPC_Vehicle) when the description lists it, or at
+		// random from the description's '|'-separated list.
+		if ( NPC->client->NPC_class == CLASS_VEHICLE )
+		{
+			const int iVehIndex = BG_VehicleGetIndex( NPCName );	// NPC_type is not set yet in this game
+			Q_strncpyz( customSkin, "default", sizeof( customSkin ) );
+			if ( iVehIndex >= 0 )
+			{
+				Q_strncpyz( playerModel, g_vehicleInfo[iVehIndex].model, sizeof( playerModel ) );
+				if ( g_vehicleInfo[iVehIndex].skin && g_vehicleInfo[iVehIndex].skin[0] )
+				{
+					char	skins[MAX_QPATH*4];
+					char	*choice[16];
+					int		numChoices = 0;
+					int		wanted = -1;
+
+					Q_strncpyz( skins, g_vehicleInfo[iVehIndex].skin, sizeof( skins ) );
+					for ( char *tok = skins; tok && *tok && numChoices < 16; )
+					{
+						char *bar = strchr( tok, '|' );
+						if ( bar )
+						{
+							*bar = 0;
+						}
+						if ( NPC->soundSet && NPC->soundSet[0] && !Q_stricmp( tok, NPC->soundSet ) )
+						{
+							wanted = numChoices;
+						}
+						choice[numChoices++] = tok;
+						tok = bar ? bar + 1 : NULL;
+					}
+					if ( wanted < 0 && NPC->soundSet && NPC->soundSet[0] )
+					{
+						gi.Printf( S_COLOR_RED"WARNING: Unable to use skin (%s)\n", NPC->soundSet );
+					}
+					if ( numChoices )
+					{
+						Q_strncpyz( customSkin, choice[wanted >= 0 ? wanted : Q_irand( 0, numChoices - 1 )], sizeof( customSkin ) );
+					}
+					NPC->soundSet = NULL;
+				}
+			}
+		}
+
 		G_SetG2PlayerModel( NPC, playerModel, customSkin, surfOff, surfOn );
 	}
 /*
@@ -2174,12 +2257,51 @@ Ghoul2 Insert End
 	return qtrue;
 }
 
-void NPC_LoadParms( void )
+// Every .npc file in one directory, appended after what is already there.
+static void NPC_LoadParmsDir( df3ExtData_t *parms_, const char *dir )
 {
 	int			len, npcExtFNLen, fileCnt, i;
-	const char	filename[] = "ext_data/NPCs.cfg";
 	char		*buffer, *holdChar;
 	char		npcExtensionListBuf[2048];			//	The list of file names read in
+	df3ExtData_t	&parms = *parms_;
+
+	fileCnt = gi.FS_GetFileList( dir, ".npc", npcExtensionListBuf, sizeof(npcExtensionListBuf) );
+
+	holdChar = npcExtensionListBuf;
+	npcExtFNLen = 0;
+	for ( i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
+	{
+		npcExtFNLen = strlen( holdChar );
+
+		len = gi.FS_ReadFile( va( "%s/%s", dir, holdChar), (void **) &buffer );
+
+		if ( len < 0 )
+		{
+			gi.Printf( "error reading file\n" );
+			continue;
+		}
+
+		// AND THE SEPARATOR, which this copy did not have and the JKA copy
+		// did, with the reason written beside it: "don't let previous file
+		// end on a } because that must be a stand-alone token". NPCs.cfg ends
+		// on one, so the first .npc extension in the search path had its
+		// first token glued to that brace and read as one word.
+		if ( len > DF3_ExtDataRoom( &parms ) )
+		{
+			gi.FS_FreeFile( buffer );
+			G_Error( "NPC extensions (*.npc) are too large" );
+		}
+
+		DF3_ExtDataAppend( &parms, buffer, len );
+		gi.FS_FreeFile( buffer );
+	}
+}
+
+void NPC_LoadParms( void )
+{
+	int			len;
+	const char	filename[] = "ext_data/NPCs.cfg";
+	char		*buffer;
 	df3ExtData_t	parms;
 
 	// The bound comes off the declaration. See src/core/ext_data.h:
@@ -2212,35 +2334,10 @@ void NPC_LoadParms( void )
 	DF3_ExtDataAppend( &parms, buffer, len );
 	gi.FS_FreeFile( buffer );
 
-	//now load in the extra .npc extensions
-	fileCnt = gi.FS_GetFileList("ext_data", ".npc", npcExtensionListBuf, sizeof(npcExtensionListBuf) );
+	//now load in the extra .npc extensions: Outcast's own place, then
+	//Academy's ext_data/npcs, which both games read since ARC-10 (the
+	//drivable walker's .npc lives there)
+	NPC_LoadParmsDir( &parms, "ext_data" );
+	NPC_LoadParmsDir( &parms, "ext_data/npcs" );
 
-	holdChar = npcExtensionListBuf;
-	npcExtFNLen = 0;
-	for ( i = 0; i < fileCnt; i++, holdChar += npcExtFNLen + 1 )
-	{
-		npcExtFNLen = strlen( holdChar );
-
-		len = gi.FS_ReadFile( va( "ext_data/%s", holdChar), (void **) &buffer );
-
-		if ( len < 0 )
-		{
-			gi.Printf( "error reading file\n" );
-			continue;
-		}
-
-		// AND THE SEPARATOR, which this copy did not have and the JKA copy
-		// did, with the reason written beside it: "don't let previous file
-		// end on a } because that must be a stand-alone token". NPCs.cfg ends
-		// on one, so the first .npc extension in the search path had its
-		// first token glued to that brace and read as one word.
-		if ( len > DF3_ExtDataRoom( &parms ) )
-		{
-			gi.FS_FreeFile( buffer );
-			G_Error( "NPC extensions (*.npc) are too large" );
-		}
-
-		DF3_ExtDataAppend( &parms, buffer, len );
-		gi.FS_FreeFile( buffer );
-	}
 }

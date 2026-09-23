@@ -30,6 +30,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/wp_saber.h"
 #include "../game/anims.h"
 #include "game/g_functions.h"
+#include "game/g_vehicles.h"
+
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *ent );
 
 #define MASK_CAMERACLIP (MASK_SOLID)
 #define CAMERA_SIZE	4
@@ -1598,7 +1601,16 @@ static qboolean CG_CalcViewValues( void ) {
 		ps->velocity[1] * ps->velocity[1] );
 
 
-	if ( cg.snap->ps.viewEntity > 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD )
+	if ( G_IsRidingVehicle( &g_entities[0] ) )
+	{//a rider looks the way his vehicle faces
+		VectorCopy( ps->origin, cg.refdef.vieworg );
+		VectorCopy( cg_entities[g_entities[0].owner->s.number].lerpAngles, cg.refdefViewAngles );
+		if ( !(ps->eFlags&EF_NODRAW) )
+		{//riding it, not *inside* it: let us look up & down
+			cg.refdefViewAngles[PITCH] = cg_entities[ps->clientNum].lerpAngles[PITCH] * 0.2f;
+		}
+	}
+	else if ( cg.snap->ps.viewEntity > 0 && cg.snap->ps.viewEntity < ENTITYNUM_WORLD )
 	{//in an entity camera view
 		/*
 		if ( g_entities[cg.snap->ps.viewEntity].client && cg.renderingThirdPerson )

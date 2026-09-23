@@ -159,6 +159,19 @@ checks only the key - and bringing the two together is a separate question.
 */
 qboolean G_OkayToRemoveCorpse( gentity_t *self )
 {
+	//if we're still on a vehicle, we won't remove ourselves until we get ejected
+	if ( self->client && self->client->NPC_class != CLASS_VEHICLE && self->s.m_iVehicleNum != 0 )
+	{
+		Vehicle_t *pVeh = g_entities[self->s.m_iVehicleNum].m_pVehicle;
+		if ( pVeh )
+		{
+			if ( !pVeh->m_pVehicleInfo->Eject( pVeh, self, qtrue ) )
+			{//still can't get off the vehicle...
+				return qfalse;
+			}
+		}
+	}
+
 	if ( self->message )
 	{//I still have a key
 		return qfalse;
@@ -1765,6 +1778,12 @@ void NPC_RunBehavior( int team, int bState )
 			{
 				NPC_BehaviorSet_Default(bState);
 			}
+			else if ( NPC->client->NPC_class == CLASS_VEHICLE )
+			{
+				// A vehicle nobody rides does nothing. Academy runs its animal
+				// behaviour here for a riderless VH_ANIMAL; Outcast has no animal
+				// AI, so a riderless mount stands where it was left.
+			}
 			else
 			{
 				// Just one of the average droids
@@ -2065,6 +2084,32 @@ void NPC_Think ( gentity_t *self)//, int msec )
 	}
 
 	self->nextthink = level.time + FRAMETIME/2;
+
+	if ( self->client
+		&& self->client->NPC_class == CLASS_VEHICLE
+		&& self->NPC_type
+		&& ( !self->m_pVehicle->m_pVehicleInfo->Inhabited( self->m_pVehicle ) ) )
+	{//empty vehicle: still have attached owner, check and see if can forget him (so he can use me later)
+		if ( self->owner )
+		{
+			vec3_t dir2owner;
+			VectorSubtract( self->owner->currentOrigin, self->currentOrigin, dir2owner );
+
+			gentity_t *oldOwner = self->owner;
+			self->owner = NULL;//clear here for that SpotWouldTelefrag check...?
+
+			if ( VectorLengthSquared( dir2owner ) > 128*128
+				|| !(self->clipmask&oldOwner->clipmask)
+				|| (DotProduct( self->client->ps.velocity, oldOwner->client->ps.velocity ) < -200.0f &&!G_BoundsOverlap( self->absmin, self->absmin, oldOwner->absmin, oldOwner->absmax )) )
+			{//all clear, become solid to our owner now
+				gi.linkentity( self );
+			}
+			else
+			{//blocked, retain owner
+				self->owner = oldOwner;
+			}
+		}
+	}
 
 	if ( player->client->ps.viewEntity == self->s.number )
 	{//being controlled by player

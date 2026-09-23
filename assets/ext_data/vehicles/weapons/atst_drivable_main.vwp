@@ -1,0 +1,15 @@
+// atst_drivable's chin guns: ATST_MAIN_* in weapons.h, and the effects
+// FX_ATSTMain.cpp plays for the same shot
+atst_drivable_main
+{
+name		atst_drivable_main
+projectile	1
+shotFX		"atst/shot"
+impactFX	"atst/wall_impact"
+speed		4000	// ATST_MAIN_VEL
+damage		25	// ATST_MAIN_DAMAGE
+ammoPerShot	1
+width		6	// twice ATST_MAIN_SIZE
+height		6
+lifetime	10000
+}

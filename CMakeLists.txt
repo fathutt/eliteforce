@@ -408,6 +408,7 @@ set(GameSharedGameFiles
 	"${GameCommonDir}/game/bg_vehicleLoad.cpp"
 	"${GameCommonDir}/game/FighterNPC.cpp"
 	"${GameCommonDir}/game/g_vehicles.cpp"
+	"${GameCommonDir}/game/g_vehicle_weapons.cpp"
 	"${GameCommonDir}/game/SpeederNPC.cpp"
 	"${GameCommonDir}/game/WalkerNPC.cpp"
 	"${GameCommonDir}/game/AI_Atst.cpp"

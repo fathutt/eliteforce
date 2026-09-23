@@ -35,11 +35,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //==================================================================
 
-// DF3_RIDING_VEHICLE: see the note beside Outcast's copy. Academy has vehicles,
-// so it asks. ARC-86.
+// Both games have vehicles (ARC-10), so the rider question is asked the same
+// way in both; the shared vehicle code in src/game/common answers it.
 struct Vehicle_t;
 extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
-#define DF3_RIDING_VEHICLE( ent )	( G_IsRidingVehicle( ent ) != NULL )
 
 // DF3_BSP_INSTANCE_DEPTH: see the note beside Outcast's copy. This game counts
 // instance depth while spawning; the other has no instances. ARC-91.

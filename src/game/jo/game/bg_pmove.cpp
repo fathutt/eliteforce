@@ -102,6 +102,12 @@ static void PM_SetWaterLevelAtPoint( vec3_t org, int *waterlevel, int *watertype
 int			Flying = FLY_NONE;
 
 pmove_t		*pm;
+
+// Whether the entity being moved is riding a vehicle (the shared vehicle code).
+static Vehicle_t *PM_RidingVehicle( void )
+{
+	return G_IsRidingVehicle( pm->gent );
+}
 pml_t		pml;
 
 // movement parameters
@@ -294,7 +300,26 @@ static void PM_Friction( void ) {
 	drop = 0;
 
 	// apply ground friction, even if on ladder
-	if ( Flying != FLY_NORMAL )
+	if ( pm->gent
+		&& pm->gent->client
+		&& pm->gent->client->NPC_class == CLASS_VEHICLE && pm->gent->m_pVehicle
+		&& pm->gent->m_pVehicle->m_pVehicleInfo->type != VH_ANIMAL )
+	{
+		friction = pm->gent->m_pVehicle->m_pVehicleInfo->friction;
+
+		if ( pm->gent->m_pVehicle->m_pVehicleInfo->hoverHeight > 0
+			&& (pm->gent->m_pVehicle->m_ulFlags & VEH_FLYING) )
+		{//in a hovering vehicle, have air control
+			friction = 0.10f;
+		}
+
+		if ( !(pm->ps->pm_flags & PMF_TIME_KNOCKBACK) && !(pm->ps->pm_flags & PMF_TIME_NOFRICTION) )
+		{
+			control = speed < pm_stopspeed ? pm_stopspeed : speed;
+			drop += control*friction*pml.frametime;
+		}
+	}
+	else if ( Flying != FLY_NORMAL )
 	{
 		if ( (pm->watertype & CONTENTS_LADDER) || pm->waterlevel <= 1 )
 		{
@@ -2522,6 +2547,27 @@ static void PM_CrashLand( void )
 	float		delta = 0;
 	qboolean	forceLanding = qfalse;
 
+	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE && pm->gent->m_pVehicle )
+	{
+		if ( pm->gent->m_pVehicle->m_pVehicleInfo->type != VH_ANIMAL )
+		{
+			float dot = DotProduct( pm->ps->velocity, pml.groundTrace.plane.normal );
+			if ( dot < -100.0f )
+			{
+				if ( pm->gent->m_pVehicle->m_pVehicleInfo->iImpactFX && !Q_irand( 0, 3 ) )
+				{//make sparks
+					G_PlayEffect( pm->gent->m_pVehicle->m_pVehicleInfo->iImpactFX, pm->ps->origin, pml.groundTrace.plane.normal );
+				}
+				int damage = floor(fabs(dot+100)/10.0f);
+				if ( damage >= 0 )
+				{
+					G_Damage( pm->gent, NULL, NULL, NULL, NULL, damage, 0, MOD_FALLING );
+				}
+			}
+		}
+		return;
+	}
+
 	if ( pm->ps->pm_flags&PMF_TRIGGER_PUSHED )
 	{
 		delta = 21;//?
@@ -3170,6 +3216,12 @@ static void PM_GroundTrace( void ) {
 	}
 
 
+	float minNormal = (float)MIN_WALK_NORMAL;
+	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE && pm->gent->m_pVehicle )
+	{
+		minNormal = pm->gent->m_pVehicle->m_pVehicleInfo->maxSlope;
+	}
+
 	point[0] = pm->ps->origin[0];
 	point[1] = pm->ps->origin[1];
 	point[2] = pm->ps->origin[2] - 0.25;
@@ -3192,38 +3244,43 @@ static void PM_GroundTrace( void ) {
 		return;
 	}
 
-	// check if getting thrown off the ground
-	if ( ((pm->ps->velocity[2]>0&&(pm->ps->pm_flags&PMF_TIME_KNOCKBACK))||pm->ps->velocity[2]>100) && DotProduct( pm->ps->velocity, trace.plane.normal ) > 10 )
-	{//either thrown off ground (PMF_TIME_KNOCKBACK) or going off the ground at a large velocity
-		if ( pm->debugLevel ) {
-			Com_Printf("%i:kickoff\n", c_pmove);
-		}
-		// go into jump animation
-		if ( PM_FlippingAnim( pm->ps->legsAnim) )
-		{//we're flipping
-		}
-		else if ( PM_InSpecialJump( pm->ps->legsAnim ) )
-		{//special jumps
-		}
-		else if ( PM_InKnockDown( pm->ps ) )
-		{//in knockdown
-		}
-		else if ( PM_InRoll( pm->ps ) )
-		{//in knockdown
-		}
-		else
-		{
-			PM_JumpForDir();
-		}
+	// Not a vehicle and not riding one.
+	if ( !pm->gent || !pm->gent->client
+		|| (pm->gent->client->NPC_class != CLASS_VEHICLE && !PM_RidingVehicle()) )
+	{
+		// check if getting thrown off the ground
+		if ( ((pm->ps->velocity[2]>0&&(pm->ps->pm_flags&PMF_TIME_KNOCKBACK))||pm->ps->velocity[2]>100) && DotProduct( pm->ps->velocity, trace.plane.normal ) > 10 )
+		{//either thrown off ground (PMF_TIME_KNOCKBACK) or going off the ground at a large velocity
+			if ( pm->debugLevel ) {
+				Com_Printf("%i:kickoff\n", c_pmove);
+			}
+			// go into jump animation
+			if ( PM_FlippingAnim( pm->ps->legsAnim) )
+			{//we're flipping
+			}
+			else if ( PM_InSpecialJump( pm->ps->legsAnim ) )
+			{//special jumps
+			}
+			else if ( PM_InKnockDown( pm->ps ) )
+			{//in knockdown
+			}
+			else if ( PM_InRoll( pm->ps ) )
+			{//in knockdown
+			}
+			else
+			{
+				PM_JumpForDir();
+			}
 
-		pm->ps->groundEntityNum = ENTITYNUM_NONE;
-		pml.groundPlane = qfalse;
-		pml.walking = qfalse;
-		return;
+			pm->ps->groundEntityNum = ENTITYNUM_NONE;
+			pml.groundPlane = qfalse;
+			pml.walking = qfalse;
+			return;
+		}
 	}
 
 	// slopes that are too steep will not be considered onground
-	if ( trace.plane.normal[2] < MIN_WALK_NORMAL ) {
+	if ( trace.plane.normal[2] < minNormal ) {
 		if ( pm->debugLevel ) {
 			Com_Printf("%i:steep\n", c_pmove);
 		}
@@ -3479,6 +3536,14 @@ static void PM_CheckDuck (void)
 
 		standheight = DEFAULT_MAXS_2;
 		crouchheight = CROUCH_MAXS_2;
+	}
+
+	if ( PM_RidingVehicle() || (pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE) )
+	{//riding a vehicle or are a vehicle: no ducking or rolling
+		pm->ps->pm_flags &= ~PMF_DUCKED;
+		pm->maxs[2] = standheight;
+		pm->ps->viewheight = standheight + STANDARD_VIEWHEIGHT_OFFSET;
+		return;
 	}
 
 	if ( PM_InGetUp( pm->ps ) )
@@ -8718,8 +8783,178 @@ Pmove
 Can be called by either the server or the client
 ================
 */
+/*
+==============
+PM_VehicleWeapon
+
+Generates weapon events and modifes the weapon counter
+==============
+*/
+static void PM_VehicleWeapon( void )
+{
+	int			addTime = 0;
+	qboolean	delayed_fire = qfalse;
+
+	if ( pm->ps->weapon == WP_NONE )
+	{
+		return;
+	}
+
+	if(pm->gent && pm->gent->client && pm->gent->client->fireDelay > 0)
+	{//FIXME: this is going to fire off one frame before you expect, actually
+		pm->gent->client->fireDelay -= pml.msec;
+		if(pm->gent->client->fireDelay <= 0)
+		{//just finished delay timer
+			if ( pm->ps->clientNum && pm->ps->weapon == WP_ROCKET_LAUNCHER )
+			{
+				G_SoundOnEnt( pm->gent, CHAN_WEAPON, "sound/weapons/rocket/lock.wav" );
+				pm->cmd.buttons |= BUTTON_ALT_ATTACK;
+			}
+			pm->gent->client->fireDelay = 0;
+			delayed_fire = qtrue;
+		}
+		else
+		{
+			if ( pm->ps->clientNum && pm->ps->weapon == WP_ROCKET_LAUNCHER && Q_irand( 0, 1 ) )
+			{
+				G_SoundOnEnt( pm->gent, CHAN_WEAPON, "sound/weapons/rocket/tick.wav" );
+			}
+		}
+	}
+
+   // don't allow attack until all buttons are up
+	if ( pm->ps->pm_flags & PMF_RESPAWNED ) {
+		return;
+	}
+
+	// check for dead player
+	if ( pm->ps->stats[STAT_HEALTH] <= 0 )
+	{
+		if ( pm->gent )
+		{
+			pm->gent->s.loopSound = 0;
+		}
+		return;
+	}
+
+	// make weapon function
+	if ( pm->ps->weaponTime > 0 ) {
+		pm->ps->weaponTime -= pml.msec;
+		if ( pm->ps->weaponTime <= 0 )
+		{
+			pm->ps->weaponTime = 0;
+		}
+	}
+
+	if ( pm->ps->weaponTime > 0 )
+	{
+		return;
+	}
+
+	// change weapon if time
+	if ( pm->ps->weaponstate == WEAPON_DROPPING ) {
+		PM_FinishWeaponChange();
+		return;
+	}
+
+	if ( PM_DoChargedWeapons())
+	{
+		// In some cases the charged weapon code may want us to short circuit the rest of the firing code
+		return;
+	}
+
+	if(!delayed_fire)
+	{
+		// check for fire
+		if ( !(pm->cmd.buttons & (BUTTON_ATTACK|BUTTON_ALT_ATTACK)) )
+		{
+			pm->ps->weaponTime = 0;
+
+			if ( pm->gent && pm->gent->client && pm->gent->client->fireDelay > 0 )
+			{//Still firing
+				pm->ps->weaponstate = WEAPON_FIRING;
+			}
+			else if ( pm->ps->weaponstate != WEAPON_READY )
+			{
+				if ( !pm->gent || !pm->gent->NPC || pm->gent->attackDebounceTime < level.time )
+				{
+					pm->ps->weaponstate = WEAPON_IDLE;
+				}
+			}
+
+			return;
+		}
+	}
+
+	pm->ps->weaponstate = WEAPON_FIRING;
+
+	if ( pm->gent && pm->gent->client && pm->gent->client->fireDelay > 0 )
+	{//FIXME: this is going to fire off one frame before you expect, actually
+		// Clear these out since we're not actually firing yet
+		pm->ps->eFlags &= ~EF_FIRING;
+		pm->ps->eFlags &= ~EF_ALT_FIRING;
+		return;
+	}
+
+	if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
+	{
+		PM_AddEvent( EV_ALT_FIRE );
+		//addTime = weaponData[pm->ps->weapon].altFireTime;
+	}
+	else
+	{
+		PM_AddEvent( EV_FIRE_WEAPON );
+		// TODO: Use the real weapon fire time from the vehicle cfg file.
+		//addTime = weaponData[pm->ps->weapon].fireTime;
+	}
+
+/*	if(pm->gent && pm->gent->NPC != NULL )
+	{//NPCs have their own refire logic
+		return;
+	}*/
+
+	if ( g_timescale != NULL )
+	{
+		if ( g_timescale->value < 1.0f )
+		{
+			if ( !MatrixMode )
+			{//Special test for Matrix Mode (tm)
+				if ( pm->ps->clientNum == 0 && !player_locked && (pm->ps->forcePowersActive&(1<<FP_SPEED)||pm->ps->forcePowersActive&(1<<FP_RAGE)) )
+				{//player always fires at normal speed
+					addTime *= g_timescale->value;
+				}
+				else if ( g_entities[pm->ps->clientNum].client
+					&& (pm->ps->forcePowersActive&(1<<FP_SPEED)||pm->ps->forcePowersActive&(1<<FP_RAGE)) )
+				{
+					addTime *= g_timescale->value;
+				}
+			}
+		}
+	}
+
+	pm->ps->weaponTime += addTime;
+	pm->ps->lastShotTime = level.time;//so we know when the last time we fired our gun is
+}
+
+static qboolean PM_WeaponOkOnVehicle( int weapon )
+{
+	//FIXME: check g_vehicleInfo for our vehicle?
+	switch ( weapon )
+	{
+	case WP_NONE:
+	case WP_SABER:
+	case WP_BLASTER:
+	case WP_THERMAL:
+		return qtrue;
+		break;
+	}
+	return qfalse;
+}
+
 void Pmove( pmove_t *pmove )
 {
+	Vehicle_t *pVeh = NULL;
+
 	pm = pmove;
 
 	// this counter lets us debug movement problems with a journal by setting a conditional breakpoint fot the previous frame
@@ -8765,6 +9000,15 @@ void Pmove( pmove_t *pmove )
 	VectorCopy (pm->ps->velocity, pml.previous_velocity);
 
 	pml.frametime = pml.msec * 0.001;
+
+	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE )
+	{ //we are a vehicle
+		pVeh = pm->gent->m_pVehicle;
+		if ( pVeh )
+		{
+			pVeh->m_fTimeModifier = (pml.frametime*60.0f);//at 16.67ms (60fps), should be 1.0f
+		}
+	}
 
 	PM_SetSpecialMoveValues();
 
@@ -8940,8 +9184,35 @@ void Pmove( pmove_t *pmove )
 
 	PM_ForcePower();
 
-	// weapons
-	PM_Weapon();
+	// If we're a vehicle, do our special weapon function.
+	if ( pm->gent && pm->gent->client && pm->gent->client->NPC_class == CLASS_VEHICLE )
+	{
+		pVeh = pm->gent->m_pVehicle;
+		PM_VehicleWeapon();
+	}
+	// If we are riding a vehicle...
+	else if ( PM_RidingVehicle() )
+	{
+		if ( pm->cmd.buttons & BUTTON_ALT_ATTACK )
+		{// alt attack always does other stuff when riding a vehicle (turbo)
+		}
+		else if ( (pm->ps->eFlags&EF_NODRAW) )
+		{//inside a vehicle?  don't do any weapon stuff
+		}
+		else if ( pm->ps->weapon == WP_BLASTER//using blaster
+		 || pm->ps->weapon == WP_THERMAL//using thermal
+		 || pm->ps->weaponstate == WEAPON_DROPPING//changing weapon - dropping
+		 || pm->ps->weaponstate == WEAPON_RAISING//changing weapon - raising
+		 || (pm->cmd.weapon != pm->ps->weapon && PM_WeaponOkOnVehicle( pm->cmd.weapon )) )
+		{//either weilding a weapon we can fire with normal weapon logic, or trying to change to a valid weapon
+			PM_Weapon();
+		}
+	}
+	else
+	{
+		// weapons
+		PM_Weapon();
+	}
 	if ( pm->cmd.buttons & BUTTON_ATTACK )
 	{
 		pm->ps->pm_flags |= PMF_ATTACK_HELD;
@@ -8970,13 +9241,25 @@ void Pmove( pmove_t *pmove )
 	{
 		PM_SetAnim(pm,SETANIM_BOTH,BOTH_GUNSIT1,SETANIM_FLAG_OVERRIDE|SETANIM_FLAG_HOLD);//SETANIM_FLAG_NORMAL
 	}
+	// If we are a vehicle, animate...
+	else if ( pVeh )
+	{
+		pVeh->m_pVehicleInfo->Animate( pVeh );
+	}
+	// If we're riding a vehicle, don't do anything!
+	else if ( ( pVeh = PM_RidingVehicle() ) != 0 )
+	{
+	}
 	else // TEMPTEMPTEMPTEMPTEMPTEMPTEMPTEMPTEMPTEMPTEMPTEMPTEMP
 	{
 		// footstep events / legs animations
 		PM_Footsteps();
 	}
 	// torso animation
-	PM_TorsoAnimation();
+	if ( !pVeh )
+	{//not a vehicle and not riding one
+		PM_TorsoAnimation();
+	}
 
 	// entering / leaving water splashes
 	PM_WaterEvents();

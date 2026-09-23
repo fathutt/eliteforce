@@ -883,6 +883,11 @@ void G_FreeEntity( gentity_t *ed ) {
 	// remove any ghoul2 models here
 	gi.G2API_CleanGhoul2Models(ed->ghoul2);
 
+	if ( ed->client && ed->client->NPC_class == CLASS_VEHICLE && ed->m_pVehicle )
+	{
+		gi.Free( ed->m_pVehicle );
+	}
+
 	memset (ed, 0, sizeof(*ed));
 	//FIXME: This sets the entity number to zero, which is the player.
 	//			This is really fucking stupid and has caused us no end of
@@ -1331,6 +1336,13 @@ void TryUse( gentity_t *ent )
 	}
 
 	target = &g_entities[trace.entityNum];
+
+	if ( target && target->client && target->client->NPC_class == CLASS_VEHICLE && target->m_pVehicle )
+	{
+		// Attempt to board this vehicle.
+		target->m_pVehicle->m_pVehicleInfo->Board( target->m_pVehicle, ent );
+		return;
+	}
 
 	//Check for a use command
 	if ( ValidUseTarget( target ) )

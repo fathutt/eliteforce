@@ -636,6 +636,14 @@ void PlayerStateToEntityState( playerState_t *ps, entityState_t *s ) {
 
 	s->vehicleModel = ps->vehicleModel;
 
+	// A vehicle NPC keeps these in its Vehicle_t; the entity state carries them out.
+	if ( g_entities[ps->clientNum].client && g_entities[ps->clientNum].client->NPC_class == CLASS_VEHICLE && g_entities[ps->clientNum].NPC )
+	{
+		Vehicle_t *pVeh = g_entities[ps->clientNum].m_pVehicle;
+		s->vehicleArmor = pVeh->m_iArmor;
+		VectorCopy( pVeh->m_vOrientation, s->vehicleAngles );
+	}
+
 	s->weapon = ps->weapon;
 	s->groundEntityNum = ps->groundEntityNum;
 

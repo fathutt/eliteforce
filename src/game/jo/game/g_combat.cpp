@@ -118,7 +118,8 @@ gentity_t *TossClientItems( gentity_t *self )
 	gitem_t		*item = NULL;
 	int			weapon;
 
-	if ( self->client->NPC_class == CLASS_SEEKER || self->client->NPC_class == CLASS_REMOTE )
+	if ( self->client->NPC_class == CLASS_SEEKER || self->client->NPC_class == CLASS_REMOTE
+		|| self->client->NPC_class == CLASS_VEHICLE )
 	{
 		// these things are so small that they shouldn't bother throwing anything
 		return NULL;
@@ -3454,7 +3455,6 @@ void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int 
 extern void AI_DeleteSelfFromGroup( gentity_t *self );
 extern void AI_GroupMemberKilled( gentity_t *self );
 extern qboolean FlyingCreature( gentity_t *ent );
-extern void G_DrivableATSTDie( gentity_t *self );
 void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int meansOfDeath, int dflags, int hitLoc )
 {
 	int			anim;
@@ -3491,6 +3491,93 @@ void player_die( gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int
 			}
 		}
 		return;
+	}
+
+	// If the entity is in a vehicle.
+	if ( self->client && self->client->NPC_class != CLASS_VEHICLE && self->s.m_iVehicleNum != 0 )
+	{
+		Vehicle_t *pVeh = g_entities[self->s.m_iVehicleNum].m_pVehicle;
+		if (pVeh)
+		{
+			if ( pVeh->m_pOldPilot != self
+				&& pVeh->m_pPilot != self )
+			{//whaaa?  I'm not on this bike?  er....
+				assert(!!"How did we get to this point?");
+			}
+			else
+			{	// Get thrown out.
+				pVeh->m_pVehicleInfo->Eject( pVeh, self, qtrue );
+
+				// Now Send The Vehicle Flying To It's Death
+				if (pVeh->m_pVehicleInfo->type==VH_SPEEDER && pVeh->m_pParentEntity && pVeh->m_pParentEntity->client)
+				{
+					gentity_t*	parent = pVeh->m_pParentEntity;
+					float		CurSpeed = VectorLength(parent->client->ps.velocity);
+
+					// If Moving
+					//-----------
+					if (CurSpeed>(pVeh->m_pVehicleInfo->speedMax*0.5f))
+					{
+						// Send The Bike Out Of Control
+						//------------------------------
+						pVeh->m_pVehicleInfo->StartDeathDelay(pVeh, 10000);
+						pVeh->m_ulFlags		|= (VEH_OUTOFCONTROL);
+						VectorScale(parent->client->ps.velocity, 1.25f, parent->pos3);
+
+
+						// Try To Accelerate A Slowing Moving Vehicle To Full Speed
+						//----------------------------------------------------------
+						if (CurSpeed<(pVeh->m_pVehicleInfo->speedMax*0.9f))
+						{
+							VectorNormalize(parent->pos3);
+							if (fabsf(parent->pos3[2])<0.3f)
+							{
+								VectorScale(parent->pos3, (pVeh->m_pVehicleInfo->speedMax * 1.25f), parent->pos3);
+							}
+							else
+							{
+								VectorClear(parent->pos3);
+							}
+						}
+
+						// Throw The Pilot
+						//----------------
+						if (parent->pos3[0] || parent->pos3[1])
+						{
+							vec3_t	throwDir;
+
+							VectorCopy(parent->client->ps.velocity, throwDir);
+							VectorNormalize(throwDir);
+							throwDir[2] += 0.3f;	// up a little
+
+							self->client->noRagTime = -1;	// no ragdoll for you
+							CurSpeed /= 10.0f;
+							if (CurSpeed<50.0)
+							{
+								CurSpeed = 50.0f;
+							}
+							if (throwDir[2]<0.0f)
+							{
+								throwDir[2] = fabsf(throwDir[2]);
+							}
+							if (fabsf(throwDir[0])<0.2f)
+							{
+								throwDir[0] = Q_flrand(-0.5f, 0.5f);
+							}
+							if (fabsf(throwDir[1])<0.2f)
+							{
+								throwDir[1] = Q_flrand(-0.5f, 0.5f);
+							}
+							G_Throw(self, throwDir, CurSpeed);
+						}
+					}
+				}
+			}
+		}
+		else
+		{
+			assert(!!"How did we get to this point?");
+		}
 	}
 
 #ifndef FINAL_BUILD
@@ -3837,10 +3924,6 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	}
 	else if ( self->client->NPC_class == CLASS_ATST )
 	{//FIXME: need keyframed explosions
-		if ( !self->s.number )
-		{
-			G_DrivableATSTDie( self );
-		}
 		anim = PM_PickAnim( self, BOTH_DEATH1, BOTH_DEATH25 );	//initialize to good data
 		if ( anim != -1 )
 		{
@@ -4433,7 +4516,13 @@ int CheckArmor (gentity_t *ent, int damage, int dflags)
 		return 0;
 
 	if ( (dflags&DAMAGE_NO_ARMOR) )
-		return 0;
+	{
+		// A vehicle's armour is its hull, and nothing gets past it.
+		if ( client->NPC_class != CLASS_VEHICLE )
+		{
+			return 0;
+		}
+	}
 
 	if ( client->NPC_class == CLASS_GALAKMECH )
 	{//special case
@@ -5199,11 +5288,47 @@ void G_Damage( gentity_t *targ, gentity_t *inflictor, gentity_t *attacker, vec3_
 		{//all out of armor
 			targ->client->ps.powerups[PW_BATTLESUIT] = 0;
 		}
-		else
-		{
+		else if ( targ->client->NPC_class != CLASS_VEHICLE )
+		{//vehicles don't have personal shields
 			targ->client->ps.powerups[PW_BATTLESUIT] = level.time + ARMOR_EFFECT_TIME;
 		}
 		take -= asave;
+
+		// A VEHICLE'S HULL TAKES THE HIT, Academy's rule: its armour goes down
+		// first and its health is left alone until the armour is gone, and an
+		// empty hull starts the burning-then-explode countdown. Academy's two
+		// speeder-only reactions (ramming damage and the sabre-cut spin-out) are
+		// in its copy and nowhere here: Outcast has no speeder to ride.
+		if ( targ->client->NPC_class == CLASS_VEHICLE && targ->m_pVehicle )
+		{
+			targ->m_pVehicle->m_iShields = targ->client->ps.stats[STAT_ARMOR];
+			targ->m_pVehicle->m_iArmor -= take;
+			if ( targ->m_pVehicle->m_iArmor < 0 )
+			{
+				targ->m_pVehicle->m_iArmor = 0;
+			}
+			if ( ( targ->m_pVehicle->m_iArmor <= 0 )
+				&& targ->m_pVehicle->m_pVehicleInfo->type != VH_ANIMAL )
+			{//vehicle all out of armor
+				Vehicle_t *pVeh = targ->m_pVehicle;
+				if (dflags&DAMAGE_IMPACT_DIE)
+				{
+					// kill it now
+					pVeh->m_pVehicleInfo->StartDeathDelay( pVeh, -1/* -1 causes instant death */ );
+				}
+				else
+				{
+					if ( pVeh->m_iDieTime == 0 )
+					{//just start the flaming effect and explosion delay, if it's not going already...
+						pVeh->m_pVehicleInfo->StartDeathDelay( pVeh, Q_irand( 4000, 5500 ) );
+					}
+				}
+			}
+			else if (targ->m_pVehicle->m_pVehicleInfo->type != VH_ANIMAL)
+			{
+				take = 0;
+			}
+		}
 	}
 	if ( !(dflags&DAMAGE_NO_HIT_LOC) || !(dflags&DAMAGE_RADIUS))
 	{

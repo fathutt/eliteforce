@@ -10,6 +10,10 @@
 1766 .clang-tidy
 278 .editorconfig
 2778 assets/ext_data/df3_tiers.txt
+301 assets/ext_data/npcs/atst_drivable.npc
+2019 assets/ext_data/vehicles/atst_drivable.veh
+356 assets/ext_data/vehicles/weapons/atst_drivable_main.vwp
+480 assets/ext_data/vehicles/weapons/atst_drivable_side.vwp
 9180 assets/fonts/franklin_bold.dffont
 322145 assets/fonts/franklin_bold.png
 9180 assets/fonts/franklin_medium.dffont

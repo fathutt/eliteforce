@@ -252,7 +252,9 @@ void NPC_SetMiscDefaultData( gentity_t *ent )
 				break;
 			}
 		}
-		if ( ent->client->NPC_class == CLASS_KYLE || (ent->spawnflags & SFB_CINEMATIC) )
+		if ( ent->client->NPC_class == CLASS_KYLE
+			|| ent->client->NPC_class == CLASS_VEHICLE
+			|| (ent->spawnflags & SFB_CINEMATIC) )
 		{
 			ent->NPC->defaultBehavior = BS_CINEMATIC;
 		}
@@ -943,7 +945,11 @@ void NPC_Begin (gentity_t *ent)
 
 	client->ps.friction = 6;
 
-	NPC_SetWeapons(ent);
+	if ( ent->client->ps.weapon == WP_NONE )
+	{//not set by the NPC file - Academy's rule; the "weapon" keyword is the only
+	 //thing that sets it, and no retail Outcast NPC uses it
+		NPC_SetWeapons(ent);
+	}
 
 	VectorCopy( spawn_origin, client->ps.origin );
 
@@ -975,8 +981,11 @@ void NPC_Begin (gentity_t *ent)
 	client->inactivityTime = level.time + g_inactivity->value * 1000;
 	client->latched_buttons = 0;
 
-	// set default animations
-	NPC_SetAnim( ent, SETANIM_BOTH, BOTH_STAND1, SETANIM_FLAG_NORMAL );
+	if ( ent->client->NPC_class != CLASS_VEHICLE )
+	{
+		// set default animations
+		NPC_SetAnim( ent, SETANIM_BOTH, BOTH_STAND1, SETANIM_FLAG_NORMAL );
+	}
 
 	if( spawnPoint )
 	{

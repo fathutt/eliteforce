@@ -41,6 +41,7 @@ extern qboolean Q3_TaskIDPending( gentity_t *ent, taskID_t taskType );
 extern void G_MaintainFormations(gentity_t *self);
 extern void BG_CalculateOffsetAngles( gentity_t *ent, usercmd_t *ucmd );//in bg_pangles.cpp
 extern void TryUse( gentity_t *ent );
+extern qboolean	MatrixMode;
 extern void ChangeWeapon( gentity_t *ent, int newWeapon );
 extern void ScoreBoardReset(void);
 extern void WP_SaberReflectCheck( gentity_t *self, usercmd_t *ucmd  );
@@ -279,6 +280,12 @@ qboolean G_ValidateLookEnemy( gentity_t *self, gentity_t *enemy )
 	{
 		if ( enemy->client->playerTeam == self->client->playerTeam )
 		{//on same team
+			return qfalse;
+		}
+
+		Vehicle_t *pVeh = G_IsRidingVehicle( self );
+		if ( pVeh && pVeh == enemy->m_pVehicle )
+		{
 			return qfalse;
 		}
 
@@ -1536,8 +1543,8 @@ qboolean G_CheckClampUcmd( gentity_t *ent, usercmd_t *ucmd )
 	}
 	else if ( !ent->s.number )
 	{
-		if ( ent->client->NPC_class != CLASS_ATST )
-		{
+		if ( ent->client->NPC_class != CLASS_ATST && ent->s.m_iVehicleNum == 0 )
+		{// not in the old AT-ST and not riding a vehicle, which set their own camera
 			cg.overrides.active &= ~CG_OVERRIDE_3RD_PERSON_RNG;
 			cg.overrides.thirdPersonRange = 0;
 		}
@@ -2081,6 +2088,13 @@ void ClientThink_real( gentity_t *ent, usercmd_t *ucmd )
 	qboolean	inSpinFlipAttack = PM_AdjustAnglesForSpinningFlip( ent, ucmd, qfalse );
 	qboolean	controlledByPlayer = qfalse;
 
+	Vehicle_t *pVeh = NULL;
+
+	if ( ent->client && ent->client->NPC_class == CLASS_VEHICLE )
+	{
+		pVeh = ent->m_pVehicle;
+	}
+
 	//Don't let the player do anything if in a camera
 	if ( ent->s.number == 0 )
 	{
@@ -2185,6 +2199,10 @@ extern cvar_t	*g_skippingcin;
 				ucmd->angles[YAW] = ANGLE2SHORT( ent->client->ps.viewangles[YAW] ) - ent->client->ps.delta_angles[YAW];
 			}
 		}
+		// If he's riding the vehicle...
+		else if ( ent->s.m_iVehicleNum != 0 && ent->health > 0 )
+		{
+		}
 		else
 		{
 			if ( g_skippingcin->integer )
@@ -2258,10 +2276,28 @@ extern cvar_t	*g_skippingcin;
 			ucmd->weapon = sav_weapon;
 			ent->client->usercmd = *ucmd;
 		}
+
+		// Transfer over our driver's commands to us (the vehicle).
+		if ( ent->owner && ent->client && ent->client->NPC_class == CLASS_VEHICLE )
+		{
+			memcpy( ucmd, &ent->owner->client->usercmd, sizeof( usercmd_t ) );
+			ucmd->buttons &= ~BUTTON_USE;//Vehicles NEVER try to use ANYTHING!!!
+			ent->client->usercmd = *ucmd;
+		}
+
 		G_NPCMunroMatchPlayerWeapon( ent );
 	}
-	if ( ent->client )
+
+	// If we are a vehicle, update ourself.
+	if ( pVeh
+		&& (pVeh->m_pVehicleInfo->Inhabited(pVeh)
+			|| pVeh->m_iBoarding!=0
+			|| pVeh->m_pVehicleInfo->type!=VH_ANIMAL) )
 	{
+		pVeh->m_pVehicleInfo->Update( pVeh, ucmd );
+	}
+	else if ( ent->client )
+	{//this is any client that is not a vehicle (OR: is a vehicle and it not being ridden, is not being boarded, or is a TaunTaun...!
 		if ( ent->client->NPC_class == CLASS_GONK ||
 			ent->client->NPC_class == CLASS_MOUSE ||
 			ent->client->NPC_class == CLASS_R2D2 ||
@@ -2296,7 +2332,19 @@ extern cvar_t	*g_skippingcin;
 		else if ( ent->client->ps.groundEntityNum < ENTITYNUM_WORLD && !ent->client->ps.forceJumpCharge )
 		{//standing on an entity and not currently force jumping
 			gentity_t *groundEnt = &g_entities[ent->client->ps.groundEntityNum];
-			if ( groundEnt &&
+			// If you landed on a speeder or animal vehicle...
+			if ( groundEnt && groundEnt->client && groundEnt->client->NPC_class == CLASS_VEHICLE )
+			{
+				if ( ent->client->NPC_class != CLASS_VEHICLE )
+				{//um... vehicles shouldn't ride other vehicles, mmkay?
+					if ( (groundEnt->m_pVehicle->m_pVehicleInfo->type == VH_ANIMAL && PM_HasAnimation( ent, BOTH_VT_IDLE ))
+						|| (groundEnt->m_pVehicle->m_pVehicleInfo->type == VH_SPEEDER && PM_HasAnimation( ent, BOTH_VS_IDLE )) )
+					{
+						groundEnt->m_pVehicle->m_pVehicleInfo->Board( groundEnt->m_pVehicle, ent );
+					}
+				}
+			}
+			else if ( groundEnt &&
 				groundEnt->client &&
 				groundEnt->client->ps.groundEntityNum != ENTITYNUM_NONE &&
 				groundEnt->health > 0 &&
@@ -2735,8 +2783,8 @@ extern cvar_t	*g_skippingcin;
 		}
 	}
 
-	if ( ucmd->forwardmove < 0 && !(ucmd->buttons&BUTTON_WALKING) && client->ps.groundEntityNum != ENTITYNUM_NONE )
-	{//running backwards is slower than running forwards
+	if ( !pVeh && ucmd->forwardmove < 0 && !(ucmd->buttons&BUTTON_WALKING) && client->ps.groundEntityNum != ENTITYNUM_NONE )
+	{//running backwards is slower than running forwards (a vehicle has its own reverse speed)
 		client->ps.speed *= 0.75;
 	}
 
@@ -2773,6 +2821,63 @@ extern cvar_t	*g_skippingcin;
 		cg.overrides.active |= (CG_OVERRIDE_3RD_PERSON_RNG|CG_OVERRIDE_FOV);
 		cg.overrides.thirdPersonRange = 240;
 		cg.overrides.fov = 100;
+	}
+	else if ( ent->client && ent->s.m_iVehicleNum != 0 && !ent->s.number && !MatrixMode)
+	{//FIXME: extern and read from g_vehicleInfo?
+		Vehicle_t *pPlayerVeh = ent->owner->m_pVehicle;
+		if ( pPlayerVeh && pPlayerVeh->m_pVehicleInfo->cameraOverride )
+		{
+			// Vehicle Camera Overrides
+			//--------------------------
+ 			cg.overrides.active					|= ( CG_OVERRIDE_3RD_PERSON_RNG | CG_OVERRIDE_FOV | CG_OVERRIDE_3RD_PERSON_VOF | CG_OVERRIDE_3RD_PERSON_POF );
+ 			cg.overrides.thirdPersonRange		 = pPlayerVeh->m_pVehicleInfo->cameraRange;
+			cg.overrides.fov					 = pPlayerVeh->m_pVehicleInfo->cameraFOV;
+			cg.overrides.thirdPersonVertOffset	 = pPlayerVeh->m_pVehicleInfo->cameraVertOffset;
+			cg.overrides.thirdPersonPitchOffset  = pPlayerVeh->m_pVehicleInfo->cameraPitchOffset;
+
+			if ( pPlayerVeh->m_pVehicleInfo->cameraAlpha )
+			{
+				cg.overrides.active				|= CG_OVERRIDE_3RD_PERSON_APH;
+			}
+
+			// If In A Speeder (NOT DURING TURBO)
+			//------------------------------------
+			if ((level.time>pPlayerVeh->m_iTurboTime) && pPlayerVeh->m_pVehicleInfo->type==VH_SPEEDER)
+			{
+				// If Using Strafe And Use Keys
+				//------------------------------
+				if ((pPlayerVeh->m_ucmd.rightmove!=0) &&
+//					(pPlayerVeh->m_pParentEntity->client->ps.speed>=0) &&
+					(pPlayerVeh->m_ucmd.buttons&BUTTON_USE)
+					)
+				{
+					cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_ANG;		// Turn On Angle Offset
+					cg.overrides.thirdPersonRange *= -2;					// Camera In Front Of Player
+					cg.overrides.thirdPersonAngle  = (pPlayerVeh->m_ucmd.rightmove>0)?(20):(-20);
+				}
+
+				// Auto Pullback Of Camera To Show Enemy
+				//---------------------------------------
+				else
+				{
+					cg.overrides.active &= ~CG_OVERRIDE_3RD_PERSON_ANG;		// Turn Off Angle Offset
+					if (ent->enemy)
+					{
+						vec3_t	actorDirection;
+						vec3_t	enemyDirection;
+
+						AngleVectors(ent->currentAngles, actorDirection, 0, 0);
+						VectorSubtract(ent->enemy->currentOrigin, ent->currentOrigin, enemyDirection);
+						float	enemyDistance = VectorNormalize(enemyDirection);
+
+						if (enemyDistance>cg.overrides.thirdPersonRange && enemyDistance<400 && DotProduct(actorDirection, enemyDirection)<-0.5f)
+						{
+							cg.overrides.thirdPersonRange = enemyDistance;
+						}
+					}
+				}
+			}
+		}
 	}
 	else if ( client->ps.eFlags&EF_IN_ATST )
 	{
@@ -3087,11 +3192,39 @@ void ClientThink( int clientNum, usercmd_t *ucmd ) {
 		PM_CheckForceUseButton( ent, ucmd );
 	}
 
+	Vehicle_t *pVeh = NULL;
+
+	// Rider logic - Academy's, from the vehicle code both games share now. A rider
+	// keeps his view angles, his weapon change and his own fire buttons; the
+	// vehicle takes the rest of the command in UpdateRider and drives with it.
+	if ( ( pVeh = G_IsRidingVehicle( ent ) ) != 0  )
+	{
+		// If we're still in the vehicle...
+		if ( pVeh->m_pVehicleInfo->UpdateRider( pVeh, ent, ucmd ) )
+		{
+			restore_ucmd = qtrue;
+			memcpy( &sav_ucmd, ucmd, sizeof( usercmd_t ) );
+			memset( ucmd, 0, sizeof( usercmd_t ) );
+			ucmd->angles[PITCH] = sav_ucmd.angles[PITCH];
+			ucmd->angles[YAW] = sav_ucmd.angles[YAW];
+			ucmd->angles[ROLL] = sav_ucmd.angles[ROLL];
+			ucmd->weapon = sav_ucmd.weapon;
+			ucmd->buttons = (sav_ucmd.buttons&(BUTTON_ATTACK|BUTTON_ALT_ATTACK));
+		}
+	}
+
 	ent->client->usercmd = *ucmd;
 
 //	if ( !g_syncronousClients->integer )
 	{
 		ClientThink_real( ent, ucmd );
+	}
+
+	// If a vehicle, make sure to attach our driver and passengers here (after we pmove, which is done in Think_Real))
+	if ( ent->client && ent->client->NPC_class == CLASS_VEHICLE )
+	{
+		pVeh = ent->m_pVehicle;
+		pVeh->m_pVehicleInfo->AttachRiders( pVeh );
 	}
 	// ClientThink_real can end up freeing this ent, need to check
 	if ( restore_ucmd && ent->client )
@@ -3196,10 +3329,6 @@ static void G_SetHudMode( gentity_t *ent )
 	// frame's mode, which is the one wrong answer that looks right.
 	ps->stats[STAT_HUD_VALUE] = -1;
 
-	// Outcast has no ridden vehicles, so these two are cleared and never set.
-	// Cleared rather than ignored: the client is one binary for both games and
-	// reads the same slots either way, so a slot Outcast never writes has to
-	// still say "nothing" rather than whatever was in it.
 	ps->stats[STAT_HUD_VEHICLE] = -1;
 	ps->stats[STAT_HUD_VEHICLE_AMMO] = -1;
 
@@ -3258,6 +3387,103 @@ static void G_SetHudMode( gentity_t *ent )
 		}
 
 		return;
+	}
+
+	// The one that ADDS rather than replaces: a rider is still mortal, so the
+	// display shows the vehicle's row and his own. Both games since ARC-10.
+	{
+		Vehicle_t *pVeh = G_IsRidingVehicle( ent );
+
+		if ( pVeh )
+		{
+			ps->stats[STAT_HUD_MODE] = HUDMODE_VEHICLE;
+
+			// A LIVING MOUNT IS NOT A MACHINE, and CG_DrawVehicleSheild says
+			// so: an animal or a flier shows its own health out of a flat
+			// hundred, everything else shows its shield out of the armour its
+			// description declares.
+			if ( pVeh->m_pVehicleInfo )
+			{
+				const vehicleInfo_t	*info = pVeh->m_pVehicleInfo;
+				int					speed = -1, turbo = -1;
+				int					ammo0 = -1, ammo1 = -1;
+
+				if ( info->type == VH_ANIMAL || info->type == VH_FLIER )
+				{
+					if ( pVeh->m_pParentEntity )
+					{
+						ps->stats[STAT_HUD_VALUE] = G_HudPercent(
+							pVeh->m_pParentEntity->health, 100 );
+					}
+				}
+				else
+				{
+					ps->stats[STAT_HUD_VALUE] = G_HudPercent(
+						pVeh->m_iArmor, info->armor );
+				}
+
+				// AND NOT A SECOND READING BESIDE IT. The retail display
+				// drew a "shield" bar and an "armour" bar from the SAME PAIR of
+				// numbers, and the second one had them the wrong way round:
+				// CG_DrawVehicleArmor divided the description's maximum by the
+				// LIVE hull, so its bar stayed full until the vehicle was
+				// destroyed and divided by zero when it was. One number, once,
+				// the way the working one did it.
+				//
+				// HOW FAST HE IS GOING, out of what this vehicle can do. The
+				// speed is the RIDER'S - the vehicle moves him - so it comes
+				// off the parent entity's player state, which is where the
+				// retail display read it too.
+				if ( pVeh->m_pParentEntity && pVeh->m_pParentEntity->client )
+				{
+					speed = G_HudPercent(
+						(int)pVeh->m_pParentEntity->client->ps.speed,
+						(int)info->speedMax );
+				}
+
+				// WHETHER THE BOOST IS BACK. m_iTurboTime is when it was last
+				// used, so the recharge is how far the clock has travelled
+				// since - and it is capped at whole rather than allowed to run
+				// past, because "more than ready" is not a state.
+				if ( info->turboRecharge > 0 )
+				{
+					turbo = G_HudPercent( level.time - pVeh->m_iTurboTime,
+						info->turboRecharge );
+				}
+
+				// THE VEHICLE'S OWN GUNS, both of them, and they are not the
+				// rider's ammunition - STAT_HUD_AMMO stays his, because a
+				// vehicle ADDS to his display rather than replacing it.
+				if ( info->weapon[0].ammoMax > 0 )
+				{
+					ammo0 = G_HudPercent( pVeh->weaponStatus[0].ammo,
+						info->weapon[0].ammoMax );
+				}
+
+				if ( info->weapon[1].ammoMax > 0 )
+				{
+					ammo1 = G_HudPercent( pVeh->weaponStatus[1].ammo,
+						info->weapon[1].ammoMax );
+				}
+
+				// A WHOLE WORD OF -1 WHEN NEITHER HALF IS KNOWN, rather than a
+				// pack of two minus-ones - the reader tests the word, and two
+				// bytes of 0xff are not the same thing as -1.
+				if ( speed >= 0 || turbo >= 0 )
+				{
+					ps->stats[STAT_HUD_VEHICLE] = HUD_PACK2(
+						speed < 0 ? 0 : speed, turbo < 0 ? 0 : turbo );
+				}
+
+				if ( ammo0 >= 0 || ammo1 >= 0 )
+				{
+					ps->stats[STAT_HUD_VEHICLE_AMMO] = HUD_PACK2(
+						ammo0 < 0 ? 0 : ammo0, ammo1 < 0 ? 0 : ammo1 );
+				}
+			}
+
+			return;
+		}
 	}
 
 	if ( ps->viewEntity > 0 && ps->viewEntity < ENTITYNUM_WORLD )

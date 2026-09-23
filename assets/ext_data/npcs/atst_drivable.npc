@@ -1,0 +1,13 @@
+// The NPC half of the atst_drivable vehicle: its class, its box (ATST_MINS and
+// ATST_MAXS) and the health it has once its armour is gone.
+atst_drivable
+{
+	playerModel	atst
+	class		CLASS_VEHICLE
+	weapon		WP_ATST_MAIN
+	playerTeam	TEAM_FREE
+	enemyTeam	TEAM_FREE
+	health		800
+	width		40
+	height		272
+}

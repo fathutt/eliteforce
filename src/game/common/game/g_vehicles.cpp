@@ -1741,3 +1741,120 @@ void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo )
 	pVehInfo->Inhabited						=		Inhabited;
 }
 
+//=============================================================================================
+//VEHICLE SPAWNER - here rather than in either game's NPC_spawn.cpp since both have vehicles
+//=============================================================================================
+/*QUAKED NPC_Vehicle (1 0 0) (-16 -16 -24) (16 16 32) NO_VIS_DIE x x x DROPTOFLOOR CINEMATIC NOTSOLID STARTINSOLID SHY SAFE
+set NPC_type to vehicle name in vehicles.dat
+
+NO_VIS_DIE - die after certain amount of time of not having a LOS to the Player (default time is 10 seconds, change by setting "noVisTime")
+CINEMATIC - Will spawn with no default AI (BS_CINEMATIC)
+NOTSOLID - Starts not solid
+STARTINSOLID - Don't try to fix if spawn in solid
+SHY - Spawner is shy
+SAFE - Won't spawn if an entity is within 64 units
+
+"noVisTime" - how long to wait after spawning/last being seen by the player beforw blowing ourselves up (default is 10 seconds)
+"skin" - which skin to set "red" for example - If no skin it is random
+*/
+void NPC_VehicleSpawnUse( gentity_t *self, gentity_t *other, gentity_t *activator )
+{
+	G_VehicleSpawn( self );
+}
+
+void SP_NPC_Vehicle( gentity_t *self)
+{
+	if ( !self->NPC_type )
+	{
+		self->NPC_type = "swoop";
+	}
+
+	if ( !self->classname )
+	{
+		self->classname = "NPC_Vehicle";
+	}
+
+	G_SetOrigin( self, self->s.origin );
+	G_SetAngles( self, self->s.angles );
+	G_SpawnString("skin", "", &self->soundSet);
+
+	//grab this from the spawner
+	if ( (self->spawnflags&1) )
+	{//wants to explode when not in vis of player
+		if ( !self->endFrame )
+		{
+			self->endFrame = NO_PILOT_DIE_TIME;
+		}
+	}
+
+	if ( self->targetname )
+	{
+		self->svFlags |= SVF_NPC_PRECACHE;				// Precache The Bike when all other npcs are precached
+		self->e_UseFunc = useF_NPC_VehicleSpawnUse;
+		//we're not spawning until later, so precache us now
+		BG_VehicleGetIndex( self->NPC_type );
+	}
+	else
+	{
+		G_VehicleSpawn( self );
+	}
+}
+
+/*QUAKED misc_atst_drivable (1 0 0.25) (-40 -40 -24) (40 40 248)
+model="models/players/atst/model.glm"
+
+A walker the player climbs into and drives. Both games' retail maps place it;
+since ARC-10 it is an NPC_Vehicle of type "atst_drivable" on the vehicle code
+the two games share (ext_data/vehicles/atst_drivable.veh and its .npc and .vwp
+files), where it used to turn the player himself into an AT-ST.
+
+"health" - the walker's health once its armour (from the .veh) is gone; 0 takes
+           the one in atst_drivable.npc
+"target" - what to use when it dies
+"targetname" - the walker's own name, for scripts
+*/
+void SP_misc_atst_drivable( gentity_t *ent )
+{
+	ent->NPC_type = "atst_drivable";
+
+	// The spawner hands its names to the walker it makes: the target fires when
+	// the walker dies, and scripts find the walker by the targetname. Left on the
+	// spawner, the target would fire at once and the targetname would make it
+	// wait to be triggered before it spawned anything.
+	ent->NPC_target = ent->target;
+	ent->target = NULL;
+	ent->NPC_targetname = ent->targetname;
+	ent->targetname = NULL;
+
+	ent->classname = "NPC_Vehicle";
+	SP_NPC_Vehicle( ent );
+}
+
+// drive_atst and friends: spawn a vehicle where the player stands, facing where
+// he looks, and put him in it.
+void G_DriveVehicle_f( gentity_t *ent, const char *vehicleType )
+{
+	if ( !ent || !ent->client || ent->health <= 0 || G_IsRidingVehicle( ent ) )
+	{
+		return;
+	}
+
+	gentity_t *spawner = G_Spawn();
+	if ( !spawner )
+	{
+		return;
+	}
+	spawner->classname = "NPC_Vehicle";
+	spawner->NPC_type = (char *)vehicleType;
+	spawner->count = 1;
+	VectorCopy( ent->currentOrigin, spawner->s.origin );
+	VectorSet( spawner->s.angles, 0, ent->client->ps.viewangles[YAW], 0 );
+	G_SetOrigin( spawner, spawner->s.origin );
+	G_SetAngles( spawner, spawner->s.angles );
+
+	gentity_t *vehEnt = NPC_Spawn_Do( spawner, qtrue );
+	if ( vehEnt && vehEnt->m_pVehicle && vehEnt->m_pVehicle->m_pVehicleInfo )
+	{
+		vehEnt->m_pVehicle->m_pVehicleInfo->Board( vehEnt->m_pVehicle, ent );
+	}
+}

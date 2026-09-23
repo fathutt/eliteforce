@@ -7778,6 +7778,14 @@ static void Q3_RemoveEnt( gentity_t *victim )
 {
 	if( victim->client )
 	{
+		if ( victim->client->NPC_class == CLASS_VEHICLE )
+		{//eject everyone out of a vehicle that's about to remove itself
+			Vehicle_t *pVeh = victim->m_pVehicle;
+			if ( pVeh && pVeh->m_pVehicleInfo )
+			{
+				pVeh->m_pVehicleInfo->EjectAll( pVeh );
+			}
+		}
 		//ClientDisconnect(ent);
 		victim->s.eFlags |= EF_NODRAW;
 		victim->s.eFlags &= ~EF_NPC;

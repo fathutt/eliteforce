@@ -1755,6 +1755,14 @@ void ClientCommand( int clientNum ) {
 			//G_DriveVehicle( found, NULL, gi.argv(2) );
 		}
 	}
+	else if (Q_stricmp (cmd, "drive_atst") == 0)
+	{
+		if ( CheatsOk( ent ) )
+		{
+			extern void G_DriveVehicle_f( gentity_t *ent, const char *vehicleType );
+			G_DriveVehicle_f( ent, "atst_drivable" );
+		}
+	}
 	else if (Q_stricmp (cmd, "thereisnospoon") == 0)
 		G_StartMatrixEffect( ent );
 	else if (Q_stricmp (cmd, "use_electrobinoculars") == 0)

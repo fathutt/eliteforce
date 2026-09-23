@@ -55,7 +55,7 @@ void BG_G2SetBoneAngles( centity_t *cent, gentity_t *gent, int boneIndex, const 
 #define	MAX_PITCHSPEED_X_WING	1
 void PM_ScaleUcmd( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 {
-	if ( ps->vehicleModel != 0 )
+	if ( ps->vehicleModel != 0 || G_IsRidingVehicle( gent ) )
 	{//driving a vehicle
 		//clamp the turn rate
 		int maxPitchSpeed = MAX_PITCHSPEED_X_WING;//switch, eventually?  Or read from file?
@@ -495,6 +495,25 @@ void PM_UpdateViewAngles( playerState_t *ps, usercmd_t *cmd, gentity_t *gent )
 			{
 				ps->viewangles[i] = yawMin;
 			}
+		}
+	}
+
+	// A VEHICLE LOOKS WHERE IT POINTS. Academy locks the view of a vehicle that
+	// is ridden, being boarded, or is not an animal to its m_vOrientation, which
+	// ProcessOrientCommands has just set from the rider - so the move it makes
+	// this frame goes the way it faces, not the way the rider's command says.
+	if ( gent && gent->client && gent->client->NPC_class == CLASS_VEHICLE && gent->m_pVehicle )
+	{
+		Vehicle_t *pVeh = gent->m_pVehicle;
+		if ( pVeh->m_pVehicleInfo->Inhabited( pVeh ) || pVeh->m_iBoarding != 0 || pVeh->m_pVehicleInfo->type != VH_ANIMAL )
+		{
+			for ( i = PITCH; i <= YAW; i++ )
+			{
+				const short locked = ANGLE2SHORT( pVeh->m_vOrientation[i] );
+				ps->delta_angles[i] = (locked - cmd->angles[i]) & 0xffff;
+				ps->viewangles[i] = SHORT2ANGLE( locked );
+			}
+			return;
 		}
 	}
 

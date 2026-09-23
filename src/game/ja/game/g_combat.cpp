@@ -3705,7 +3705,6 @@ void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int 
 extern void AI_DeleteSelfFromGroup( gentity_t *self );
 extern void AI_GroupMemberKilled( gentity_t *self );
 extern qboolean FlyingCreature( gentity_t *ent );
-extern void G_DrivableATSTDie( gentity_t *self );
 extern void JET_FlyStop( gentity_t *self );
 extern void VehicleExplosionDelay( gentity_t *self );
 extern void NPC_LeaveTroop(gentity_t* actor);
@@ -4299,10 +4298,6 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 	}
 	else if ( self->client->NPC_class == CLASS_ATST )
 	{//FIXME: need keyframed explosions
-		if ( !self->s.number )
-		{
-			G_DrivableATSTDie( self );
-		}
 		anim = PM_PickAnim( self, BOTH_DEATH1, BOTH_DEATH25 );	//initialize to good data
 		if ( anim != -1 )
 		{

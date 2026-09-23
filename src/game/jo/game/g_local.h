@@ -36,14 +36,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 //==================================================================
 
-// DF3_RIDING_VEHICLE: the one question about a sabre's owner that the two games
-// answer differently, and it is a DATA difference rather than a behaviour one.
-// src/game/common/game/wp_saberLoad.cpp asks it when deciding whether to put a
-// second sabre in the off hand. Academy answers with G_IsRidingVehicle; Outcast
-// has no vehicles and no Vehicle_t to return, so the answer is no, and saying
-// so here keeps the shared body free of an #ifdef. ARC-10 makes both answers
-// the same and this macro goes. ARC-86.
-#define DF3_RIDING_VEHICLE( ent )	( qfalse )
+// Both games have vehicles (ARC-10), so the rider question is asked the same
+// way in both; the shared vehicle code in src/game/common answers it.
+struct Vehicle_t;
+extern Vehicle_t *G_IsRidingVehicle( gentity_t *pEnt );
 
 // DF3_BSP_INSTANCE_DEPTH: Academy can paste one .bsp into another (misc_bsp) and
 // counts how deep it is while spawning, so that entities born inside an instance
@@ -511,6 +507,7 @@ void G_Throw( gentity_t *targ, vec3_t newDir, float push );
 #define DAMAGE_NO_KILL			0x00000800	// do damage, but don't kill them
 #define DAMAGE_HEAVY_WEAP_CLASS	0x00001000	// doing heavy weapon type damage, certain objects may only take damage by missiles containing this flag
 #define DAMAGE_CUSTOM_HUD		0x00002000	// really dumb, but....
+#define	DAMAGE_IMPACT_DIE		0x00004000	// if a vehicle hits a wall it should instantly die (Academy's number)
 
 //
 // g_missile.c

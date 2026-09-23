@@ -239,6 +239,7 @@ void G_ClassSetDontFlee( gentity_t *self )
 }
 
 extern void	Vehicle_Register(gentity_t *ent);
+extern void	SP_NPC_Vehicle( gentity_t *self );	// g_vehicles.cpp
 extern void RT_FlyStart( gentity_t *self );
 extern void SandCreature_ClearTimers( gentity_t *ent );
 void NPC_SetMiscDefaultData( gentity_t *ent )
@@ -2081,62 +2082,6 @@ void SP_NPC_spawner( gentity_t *self)
 //=============================================================================================
 //VEHICLES
 //=============================================================================================
-/*QUAKED NPC_Vehicle (1 0 0) (-16 -16 -24) (16 16 32) NO_VIS_DIE x x x DROPTOFLOOR CINEMATIC NOTSOLID STARTINSOLID SHY SAFE
-set NPC_type to vehicle name in vehicles.dat
-
-NO_VIS_DIE - die after certain amount of time of not having a LOS to the Player (default time is 10 seconds, change by setting "noVisTime")
-CINEMATIC - Will spawn with no default AI (BS_CINEMATIC)
-NOTSOLID - Starts not solid
-STARTINSOLID - Don't try to fix if spawn in solid
-SHY - Spawner is shy
-SAFE - Won't spawn if an entity is within 64 units
-
-"noVisTime" - how long to wait after spawning/last being seen by the player beforw blowing ourselves up (default is 10 seconds)
-"skin" - which skin to set "red" for example - If no skin it is random
-*/
-void NPC_VehicleSpawnUse( gentity_t *self, gentity_t *other, gentity_t *activator )
-{
-	G_VehicleSpawn( self );
-}
-
-void SP_NPC_Vehicle( gentity_t *self)
-{
-	if ( !self->NPC_type )
-	{
-		self->NPC_type = "swoop";
-	}
-
-	if ( !self->classname )
-	{
-		self->classname = "NPC_Vehicle";
-	}
-
-	G_SetOrigin( self, self->s.origin );
-	G_SetAngles( self, self->s.angles );
-	G_SpawnString("skin", "", &self->soundSet);
-
-	//grab this from the spawner
-	if ( (self->spawnflags&1) )
-	{//wants to explode when not in vis of player
-		if ( !self->endFrame )
-		{
-			self->endFrame = NO_PILOT_DIE_TIME;
-		}
-	}
-
-	if ( self->targetname )
-	{
-		self->svFlags |= SVF_NPC_PRECACHE;				// Precache The Bike when all other npcs are precached
-		self->e_UseFunc = useF_NPC_VehicleSpawnUse;
-		//we're not spawning until later, so precache us now
-		BG_VehicleGetIndex( self->NPC_type );
-	}
-	else
-	{
-		G_VehicleSpawn( self );
-	}
-}
-
 //=============================================================================================
 //CHARACTERS
 //=============================================================================================

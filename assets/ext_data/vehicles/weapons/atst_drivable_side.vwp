@@ -1,0 +1,17 @@
+// atst_drivable's side gun: ATST_SIDE_MAIN_* in weapons.h, and the effects
+// the side gun's own shot uses
+atst_drivable_side
+{
+name		atst_drivable_side
+projectile	1
+shotFX		"atst/side_main_shot"
+impactFX	"atst/side_main_impact"
+speed		1300	// ATST_SIDE_MAIN_VELOCITY
+damage		75	// ATST_SIDE_MAIN_DAMAGE
+splashDamage	10	// ATST_SIDE_MAIN_SPLASH_DAMAGE
+splashRadius	16	// ATST_SIDE_MAIN_SPLASH_RADIUS
+ammoPerShot	1
+width		8	// twice ATST_SIDE_MAIN_SIZE
+height		8
+lifetime	10000
+}

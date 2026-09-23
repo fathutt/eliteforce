@@ -977,7 +977,37 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 		}
 		else
 		{
-			if ( !Q_stricmp( "gonk", modelName ) || !Q_stricmp( "seeker", modelName ) || !Q_stricmp( "remote", modelName )
+			if ( ent->client->NPC_class == CLASS_VEHICLE )
+			{//do vehicles tags
+
+				// Setup the driver tag (where the driver is mounted to).
+				ent->crotchBolt = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*driver");
+
+				// Setup the droid unit (or other misc tag we're using this for).
+				ent->m_pVehicle->m_iDroidUnitTag = gi.G2API_AddBolt(&ent->ghoul2[ent->playerModel], "*droidunit");
+
+				char strTemp[128];
+
+				// Setup the Exhausts.
+				for ( int i = 0; i < MAX_VEHICLE_EXHAUSTS; i++ )
+				{
+					Com_sprintf( strTemp, 128, "*exhaust%d", i + 1 );
+					ent->m_pVehicle->m_iExhaustTag[i] = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], strTemp );
+				}
+
+				// Setup the Muzzles.
+				for ( int i = 0; i < MAX_VEHICLE_MUZZLES; i++ )
+				{
+					Com_sprintf( strTemp, 128, "*muzzle%d", i + 1 );
+					ent->m_pVehicle->m_iMuzzleTag[i] = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], strTemp );
+					if ( ent->m_pVehicle->m_iMuzzleTag[i] == -1 )
+					{//ergh, try *flash?
+						Com_sprintf( strTemp, 128, "*flash%d", i + 1 );
+						ent->m_pVehicle->m_iMuzzleTag[i] = gi.G2API_AddBolt( &ent->ghoul2[ent->playerModel], strTemp );
+					}
+				}
+			}
+			else if ( !Q_stricmp( "gonk", modelName ) || !Q_stricmp( "seeker", modelName ) || !Q_stricmp( "remote", modelName )
 						|| !Q_strncmp( "r2d2", modelName, 4 ) || !Q_strncmp( "r5d2", modelName, 4 ) )
 			{//TEMP HACK: not a non-humanoid droid
 				ent->headBolt = -1;
@@ -1083,7 +1113,10 @@ qboolean G_SetG2PlayerModelInfo( gentity_t *ent, const char *modelName, const ch
 		ent->footLBone = BONE_INDEX_INVALID;
 		ent->footRBone = BONE_INDEX_INVALID;
 		// now add overrides on specific joints so the client can set angle overrides on the legs, torso and head
-		if ( !Q_stricmp( "gonk", modelName ) || !Q_stricmp( "seeker", modelName ) || !Q_stricmp( "remote", modelName ) )
+		if ( ent->client->NPC_class == CLASS_VEHICLE )
+		{//a vehicle's bones are its own business
+		}
+		else if ( !Q_stricmp( "gonk", modelName ) || !Q_stricmp( "seeker", modelName ) || !Q_stricmp( "remote", modelName ) )
 		{//
 		}
 		else if (!Q_stricmp( "sentry",modelName))
@@ -1363,8 +1396,19 @@ void G_SetG2PlayerModel( gentity_t * const ent, const char *modelName, const cha
 	// Not because they are referenced in the .glm - they are not. Every
 	// surface in a retail .glm has an empty shader name, so the skin above is
 	// where all of this model's textures come from.
-	ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName),
-		G_ModelIndex( va("models/players/%s/model.glm", modelName) ), G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
+	if ( ent->client->NPC_class == CLASS_VEHICLE && ent->m_pVehicle )
+	{//vehicles actually grab their model from the appropriate vehicle data entry
+		// This will register the model and other assets.
+		Vehicle_t *pVeh = ent->m_pVehicle;
+		pVeh->m_pVehicleInfo->RegisterAssets( pVeh );
+		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName),
+			pVeh->m_pVehicleInfo->modelIndex, G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
+	}
+	else
+	{
+		ent->playerModel = gi.G2API_InitGhoul2Model( ent->ghoul2, va("models/players/%s/model.glm", modelName),
+			G_ModelIndex( va("models/players/%s/model.glm", modelName) ), G_SkinNumberFor( skinName, skin ), NULL_HANDLE, 0, 0 );
+	}
 	if (ent->playerModel == -1)
 	{//try the stormtrooper as a default
 		modelName = "stormtrooper";
@@ -1456,121 +1500,6 @@ void G_PilotXWing( gentity_t *ent )
 //HACK FOR FLYING
 
 //HACK FOR ATST
-void G_DrivableATSTDie( gentity_t *self )
-{
-}
-
-void G_DriveATST( gentity_t *ent, gentity_t *atst )
-{
-	if ( ent->NPC_type && ent->client && (ent->client->NPC_class == CLASS_ATST) )
-	{//already an atst, switch back
-		//open hatch
-		if ( ent->playerModel >= 0 )
-		{
-			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->playerModel );
-		}
-		ent->NPC_type = "kyle";
-		ent->client->NPC_class = CLASS_KYLE;
-		ent->flags &= ~FL_SHIELDED;
-		ent->client->ps.eFlags &= ~EF_IN_ATST;
-		//size
-		VectorCopy( playerMins, ent->mins );
-		VectorCopy( playerMaxs, ent->maxs );
-		ent->client->crouchheight = CROUCH_MAXS_2;
-		ent->client->standheight = DEFAULT_MAXS_2;
-		G_SetG2PlayerModel( ent, "kyle", NULL, NULL, NULL );
-		//FIXME: reset/initialize their weapon
-		ent->client->ps.stats[STAT_WEAPONS] &= ~(( 1 << WP_ATST_MAIN )|( 1 << WP_ATST_SIDE ));
-		ent->client->ps.ammo[weaponData[WP_ATST_MAIN].ammoIndex] = 0;
-		ent->client->ps.ammo[weaponData[WP_ATST_SIDE].ammoIndex] = 0;
-		CG_ChangeWeapon( WP_BLASTER_PISTOL );
-		//camera
-		//if ( ent->client->ps.weapon != WP_SABER )
-		{
-			gi.cvar_set( "cg_thirdperson", "0" );
-		}
-		cg.overrides.active &= ~(CG_OVERRIDE_3RD_PERSON_RNG|CG_OVERRIDE_3RD_PERSON_VOF|CG_OVERRIDE_3RD_PERSON_POF|CG_OVERRIDE_3RD_PERSON_APH);
-		cg.overrides.thirdPersonRange = cg.overrides.thirdPersonVertOffset = cg.overrides.thirdPersonPitchOffset = 0;
-		cg.overrides.thirdPersonAlpha = cg_thirdPersonAlpha.value;
-		ent->client->ps.viewheight = ent->maxs[2] + STANDARD_VIEWHEIGHT_OFFSET;
-		//ent->mass = 10;
-	}
-	else
-	{//become an atst
-		ent->NPC_type = "atst";
-		ent->client->NPC_class = CLASS_ATST;
-		ent->client->ps.eFlags |= EF_IN_ATST;
-		ent->flags |= FL_SHIELDED;
-		//size
-		VectorSet( ent->mins, ATST_MINS0, ATST_MINS1, ATST_MINS2 );
-		VectorSet( ent->maxs, ATST_MAXS0, ATST_MAXS1, ATST_MAXS2 );
-		ent->client->crouchheight = ATST_MAXS2;
-		ent->client->standheight = ATST_MAXS2;
-		if ( ent->playerModel >= 0 )
-		{
-			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->playerModel );
-			ent->playerModel = -1;
-		}
-		if ( ent->weaponModel[0] >= 0 )
-		{
-			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[0] );
-			ent->weaponModel[0] = -1;
-		}
-		if ( !atst )
-		{//no ent to copy from
-			G_SetG2PlayerModel( ent, "atst", NULL, NULL, NULL );
-			NPC_SetAnim( ent, SETANIM_BOTH, BOTH_STAND1, SETANIM_FLAG_OVERRIDE );
-		}
-		else
-		{
-			gi.G2API_CopyGhoul2Instance( atst->ghoul2, ent->ghoul2, -1 );
-			ent->playerModel = 0;
-			G_SetG2PlayerModelInfo( ent, "atst", NULL, NULL, NULL );
-			//turn off hatch underside
-			gi.G2API_SetSurfaceOnOff( &ent->ghoul2[ent->playerModel], "head_hatchcover_off", 0x00000002/*G2SURFACEFLAG_OFF*/ );
-			G_Sound( ent, G_SoundIndex( "sound/chars/atst/atst_hatch_close" ));
-		}
-		ent->s.radius = 320;
-		//weapon
-		gitem_t	*item = FindItemForWeapon( WP_ATST_MAIN );	//precache the weapon
-		CG_RegisterItemSounds( (item-bg_itemlist) );
-		CG_RegisterItemVisuals( (item-bg_itemlist) );
-		item = FindItemForWeapon( WP_ATST_SIDE );	//precache the weapon
-		CG_RegisterItemSounds( (item-bg_itemlist) );
-		CG_RegisterItemVisuals( (item-bg_itemlist) );
-		ent->client->ps.stats[STAT_WEAPONS] |= ( 1 << WP_ATST_MAIN )|( 1 << WP_ATST_SIDE );
-		ent->client->ps.ammo[weaponData[WP_ATST_MAIN].ammoIndex] = ammoData[weaponData[WP_ATST_MAIN].ammoIndex].max;
-		ent->client->ps.ammo[weaponData[WP_ATST_SIDE].ammoIndex] = ammoData[weaponData[WP_ATST_SIDE].ammoIndex].max;
-		CG_ChangeWeapon( WP_ATST_MAIN );
-		//HACKHACKHACKTEMP
-		item = FindItemForWeapon( WP_EMPLACED_GUN );
-		CG_RegisterItemSounds( (item-bg_itemlist) );
-		CG_RegisterItemVisuals( (item-bg_itemlist) );
-		item = FindItemForWeapon( WP_ROCKET_LAUNCHER );
-		CG_RegisterItemSounds( (item-bg_itemlist) );
-		CG_RegisterItemVisuals( (item-bg_itemlist) );
-		item = FindItemForWeapon( WP_BOWCASTER );
-		CG_RegisterItemSounds( (item-bg_itemlist) );
-		CG_RegisterItemVisuals( (item-bg_itemlist) );
-		//HACKHACKHACKTEMP
-		//FIXME: these get lost in load/save!  Must use variables that are set every frame or saved/loaded
-		//camera
-		gi.cvar_set( "cg_thirdperson", "1" );
-		cg.overrides.active |= CG_OVERRIDE_3RD_PERSON_RNG;
-		cg.overrides.thirdPersonRange = 240;
-		//cg.overrides.thirdPersonVertOffset = 100;
-		//cg.overrides.thirdPersonPitchOffset = -30;
-		//FIXME: this gets stomped in pmove?
-		ent->client->ps.viewheight = 120;
-		//FIXME: setting these broke things very badly...?
-		//ent->client->standheight = 200;
-		//ent->client->crouchheight = 200;
-		//ent->mass = 300;
-		//movement
-		//ent->client->ps.speed = 0;//FIXME: override speed?
-		//FIXME: slow turn turning/can't turn if not moving?
-	}
-}
 //HACK FOR ATST
 
 /*

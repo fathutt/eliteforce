@@ -497,6 +497,14 @@ void FireWeapon( gentity_t *ent, qboolean alt_fire )
 	// track shots taken for accuracy tracking.
 	ent->client->ps.persistant[PERS_ACCURACY_SHOTS]++;
 
+	// If this is a vehicle, fire its weapon and we're done.
+	if ( ent && ent->client && ent->client->NPC_class == CLASS_VEHICLE )
+	{
+		extern void FireVehicleWeapon( gentity_t *ent, qboolean alt_fire );
+		FireVehicleWeapon( ent, alt_fire );
+		return;
+	}
+
 	// set aiming directions
 	if ( ent->s.weapon == WP_DISRUPTOR && alt_fire )
 	{

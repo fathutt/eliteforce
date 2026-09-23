@@ -2332,15 +2332,9 @@ void WP_SetSaberEntModelSkin( gentity_t *ent, gentity_t *saberent )
 	}
 }
 
-// THE ONE QUESTION OUTCAST CANNOT YET ASK is whether the owner is riding a
-// vehicle - Academy answers it with G_IsRidingVehicle, which returns a
-// Vehicle_t, and Outcast has no such type until ARC-10. So the question is put
-// through DF3_RIDING_VEHICLE, defined in each game's g_local.h: Academy asks,
-// Outcast answers qfalse because a game with no vehicles has nobody riding
-// one. When ARC-10 lands, both definitions say the same thing and the macro
-// goes. This is the DF3_ANIM_TABLE pattern: the body is shared, and the one
-// fact that genuinely differs between the games sits in a per-game header
-// instead of an #ifdef in the middle of the code.
+// Whether the owner is riding a vehicle decides whether a second sabre goes
+// in the off hand. Until ARC-10 Outcast had no vehicles and answered through
+// a per-game macro; both games ask G_IsRidingVehicle now.
 void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum )
 {
 	int saberNum = 0, maxSaber = 1;
@@ -2360,7 +2354,7 @@ void WP_SaberAddG2SaberModels( gentity_t *ent, int specificSaberNum )
 		if ( saberNum > 0 )
 		{//second saber
 			if ( !ent->client->ps.dualSabers
-				|| DF3_RIDING_VEHICLE( ent ) )
+				|| G_IsRidingVehicle( ent ) )
 			{//only have one saber or riding a vehicle and can only use one saber
 				return;
 			}

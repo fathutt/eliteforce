@@ -470,7 +470,6 @@ typedef enum
 	useF_fx_target_beam_use,
 	useF_sentry_use,
 	useF_spotlight_use,
-	useF_misc_atst_use,
 	useF_panel_turret_use,
 	useF_welder_use,
 	useF_jabba_cam_use,
@@ -566,7 +565,6 @@ extern void fx_explosion_trail_use	( gentity_t *self, gentity_t *other, gentity_
 extern void fx_target_beam_use		( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void sentry_use				( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void spotlight_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
-extern void misc_atst_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void panel_turret_use		( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void welder_use				( gentity_t *self, gentity_t *other, gentity_t *activator );
 extern void jabba_cam_use			( gentity_t *self, gentity_t *other, gentity_t *activator );
@@ -675,7 +673,6 @@ typedef enum
 	dieF_camera_die,
 	dieF_Mark1_die,
 	dieF_Interrogator_die,
-	dieF_misc_atst_die,
 	dieF_misc_panel_turret_die,
 	dieF_thermal_die,
 
@@ -712,7 +709,6 @@ extern void maglock_die					(gentity_t *self, gentity_t *inflictor, gentity_t *a
 extern void camera_die					(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);
 extern void Mark1_die					(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);
 extern void Interrogator_die			(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);
-extern void misc_atst_die				(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);
 extern void misc_panel_turret_die		(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);
 extern void thermal_die					(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);
 extern void eweb_die					(gentity_t *self, gentity_t *inflictor, gentity_t *attacker, int damage, int mod,int dFlags=0,int hitLoc=HL_NONE);

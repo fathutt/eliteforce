@@ -48,7 +48,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #define DF3_USE_CASES_EXTRA \
 	USECASE( bomb_planted_use ) \
 	USECASE( beacon_use ) \
-	USECASE( NPC_VehicleSpawnUse ) \
 	USECASE( misc_weapon_shooter_use ) \
 	USECASE( eweb_use ) \
 	USECASE( TieFighterUse )

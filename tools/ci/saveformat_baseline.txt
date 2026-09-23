@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 22
-digest 6986c9499bcfc1eeedcc7cc28cce82dc4b875baf7d0e3d9e5356115d68455749
+version 23
+digest 328aca4dcc391dfb6196b4cc213520e95960ef1af398a74be35e60ce4b0c7092
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -23,7 +23,7 @@ file src/game/common/game/G_Timer.cpp b15092a9e59831d3c0285b0384f03b86b882c0205c
 file src/game/common/game/ai.h 0f6893b886580e2fc7932d25934f7756e712cc4060fe722ae64a798226910baf
 file src/game/common/game/anim_events.h 2230eac9a7f3cad86dd1123eca2ef022dc8a8bf1011558af094eab5fa1a5f6b1
 file src/game/common/game/anim_numbers.h 83e0fd6b93006fc133b89a81af446d3916bfc23401a57103657d2ea8c5b2f68b
-file src/game/common/game/g_functions.h 3494aacd7de3e68b7c8fe5b1da0460997a963c026e46422969797e4fa3f1b8d1
+file src/game/common/game/g_functions.h 68f720608c9aa49baddc6a2bb7597a5c71a49ff23a53d848292c859870dafe0a
 file src/game/common/game/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eabfa025e5c8d3a042d242b470f74
 file src/game/common/game/g_roff.cpp 7306150770df3bb51f33efe1d7b0190b60bb24a4994383ac380a81a786e88087
 file src/game/common/game/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63

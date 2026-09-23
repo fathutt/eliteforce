@@ -1681,13 +1681,6 @@ qboolean CanUseInfrontOf(gentity_t *ent)
 				return qfalse;
 			}
 		}
-		else if ( target->e_UseFunc == useF_misc_atst_use )
-		{//drivable AT-ST from JK2
-			if ( ent->client->ps.groundEntityNum != target->s.number )
-			{//must be standing on it to use it
-				return qfalse;
-			}
-		}
 		else if ( target->NPC!=NULL && target->health<=0 )
 		{
 			return qfalse;

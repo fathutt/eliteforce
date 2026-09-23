@@ -2303,6 +2303,30 @@ void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 			AnglesToAxis( trailingLegsAngles, legs );
 			angles[YAW] = trailingLegsAngles[YAW];
 		}
+		// either riding a vehicle or we are a vehicle (Academy's)
+		else if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_VEHICLE )
+		{//you are a vehicle, just use your lerpAngles which comes from m_vOrientation
+			cent->pe.legs.yawing = qfalse;
+			cent->pe.legs.yawAngle = cent->lerpAngles[YAW];
+			cent->gent->client->renderInfo.legsYaw = cent->lerpAngles[YAW];
+			AnglesToAxis( cent->lerpAngles, legs );
+			if ( cent->gent->m_pVehicle && cent->gent->m_pVehicle->m_pVehicleInfo
+				&& ( cent->gent->m_pVehicle->m_pVehicleInfo->type == VH_FIGHTER
+					|| cent->gent->m_pVehicle->m_pVehicleInfo->type == VH_SPEEDER ) )
+			{
+				VectorCopy( cent->lerpAngles, angles );
+			}
+		}
+		else if ( G_IsRidingVehicle( cent->gent ) )
+		{//riding a vehicle, get the vehicle's lerpAngles (which comes from m_vOrientation)
+			cent->pe.legs.yawing = qfalse;
+			cent->pe.legs.yawAngle = cg_entities[cent->gent->owner->s.number].lerpAngles[YAW];
+			if ( cent->gent->client )
+			{
+				cent->gent->client->renderInfo.legsYaw = cg_entities[cent->gent->owner->s.number].lerpAngles[YAW];
+			}
+			AnglesToAxis( cg_entities[cent->gent->owner->s.number].lerpAngles, legs );
+		}
 		else
 		{
 
@@ -2454,6 +2478,30 @@ void CG_G2PlayerAngles( centity_t *cent, vec3_t legs[3], vec3_t angles )
 			{
 				CG_ATSTLegsYaw( cent, trailingLegsAngles );
 				AnglesToAxis( trailingLegsAngles, legs );
+			}
+			// either riding a vehicle or we are a vehicle (Academy's)
+			else if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_VEHICLE )
+			{//you are a vehicle, just use your lerpAngles which comes from m_vOrientation
+				cent->pe.legs.yawing = qfalse;
+				cent->pe.legs.yawAngle = cent->lerpAngles[YAW];
+				cent->gent->client->renderInfo.legsYaw = cent->lerpAngles[YAW];
+				AnglesToAxis( cent->lerpAngles, legs );
+				if ( cent->gent->m_pVehicle && cent->gent->m_pVehicle->m_pVehicleInfo
+					&& ( cent->gent->m_pVehicle->m_pVehicleInfo->type == VH_FIGHTER
+						|| cent->gent->m_pVehicle->m_pVehicleInfo->type == VH_SPEEDER ) )
+				{
+					VectorCopy( cent->lerpAngles, angles );
+				}
+			}
+			else if ( G_IsRidingVehicle( cent->gent ) )
+			{//riding a vehicle, get the vehicle's lerpAngles (which comes from m_vOrientation)
+				cent->pe.legs.yawing = qfalse;
+				cent->pe.legs.yawAngle = cg_entities[cent->gent->owner->s.number].lerpAngles[YAW];
+				if ( cent->gent->client )
+				{
+					cent->gent->client->renderInfo.legsYaw = cg_entities[cent->gent->owner->s.number].lerpAngles[YAW];
+				}
+				AnglesToAxis( cg_entities[cent->gent->owner->s.number].lerpAngles, legs );
 			}
 			else
 			{
@@ -5637,11 +5685,52 @@ extern vmCvar_t	cg_thirdPersonAlpha;
 					VectorCopy( cent->gent->client->renderInfo.eyePoint, cent->gent->client->renderInfo.muzzlePoint );
 					AngleVectors( cent->gent->client->renderInfo.eyeAngles, cent->gent->client->renderInfo.muzzleDir, NULL, NULL );
 				}
+
+				// Set the Vehicle Muzzle Points and Directions: FireVehicleWeapon in
+				// the game shoots from these, so they are refreshed every frame the
+				// vehicle is drawn, from its *muzzle tags.
+				if ( cent->gent->client->NPC_class == CLASS_VEHICLE && cent->gent->m_pVehicle )
+				{
+					mdxaBone_t	boltMatrix;
+					vec3_t		velocity;
+					VectorCopy(cent->gent->client->ps.velocity, velocity);
+					velocity[2] = 0;
+					for ( int i = 0; i < MAX_VEHICLE_MUZZLES; i++ )
+					{
+						if ( cent->gent->m_pVehicle->m_iMuzzleTag[i] != -1 )
+						{
+							gi.G2API_GetBoltMatrix( cent->gent->ghoul2, cent->gent->playerModel, cent->gent->m_pVehicle->m_iMuzzleTag[i], &boltMatrix, cent->lerpAngles, ent.origin, cg.time, cgs.model_draw, cent->currentState.modelScale );
+							gi.G2API_GiveMeVectorFromMatrix( boltMatrix, ORIGIN, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzlePos );
+							gi.G2API_GiveMeVectorFromMatrix( boltMatrix, NEGATIVE_Y, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzleDir );
+							VectorMA(cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzlePos, 0.075f, velocity, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzlePos);
+						}
+						else
+						{
+							break;
+						}
+					}
+				}
 				cent->gent->client->renderInfo.mPCalcTime = cg.time;
 			}
 
+			// Draw Vehicle Muzzle Flashs.
+			if ( cent->gent && cent->gent->client && cent->gent->client->NPC_class == CLASS_VEHICLE && cent->gent->m_pVehicle )
+			{
+				for ( int i = 0; i < MAX_VEHICLE_MUZZLES; i++ )
+				{
+					if ( cent->gent->m_pVehicle->m_Muzzles[i].m_bFired )
+					{
+						const char *effect = &weaponData[ cent->gent->m_pVehicle->m_pVehicleInfo->weapMuzzle[i] ].mMuzzleEffect[0];
+						if ( effect[0] )
+						{
+							theFxScheduler.PlayEffect( effect, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzlePos, cent->gent->m_pVehicle->m_Muzzles[i].m_vMuzzleDir );
+						}
+						cent->gent->m_pVehicle->m_Muzzles[i].m_bFired = false;
+					}
+				}
+			}
 			// Pick the right effect for the type of weapon we are, defaults to no effect unless explicitly specified
-			if ( cent->muzzleFlashTime > 0 && wData && !(cent->currentState.eFlags & EF_LOCKED_TO_WEAPON ))
+			else if ( cent->muzzleFlashTime > 0 && wData && !(cent->currentState.eFlags & EF_LOCKED_TO_WEAPON ))
 			{
 				const char *effect = NULL;
 

@@ -836,7 +836,14 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // animation events in both games: Outcast's animsounds.cfg is read into
 // Academy's animevent_t records (all AEV_SOUND), animsounds_t and soundsCached
 // are gone, and animFileSet_t is one text.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 22;
+// Version 22, 23 September: ARC-10, first step. Outcast's entities carry the
+// vehicle pointer too, and a vehicle writes its Vehicle_t in a VHIC chunk
+// as in Academy.
+// Version 23, 23 September: ARC-10, second step. The drivable AT-ST is an
+// NPC_Vehicle in both games: misc_atst_use and misc_atst_die are gone from the
+// use and die function lists and NPC_VehicleSpawnUse moved into the shared
+// one, which renumbers the function indices a save stores.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 23;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

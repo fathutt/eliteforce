@@ -985,7 +985,31 @@ void NPC_Use( gentity_t *self, gentity_t *other, gentity_t *activator )
 
 	if(self->client && self->NPC)
 	{
-		if ( Jedi_WaitingAmbush( NPC ) )
+		// If this is a vehicle, let the other guy board it.
+		if ( self->client->NPC_class == CLASS_VEHICLE )
+		{
+			Vehicle_t *pVeh = self->m_pVehicle;
+
+			if ( pVeh && pVeh->m_pVehicleInfo && other && other->client )
+			{//safety
+				//if I used myself, eject everyone on me
+				if ( other == self )
+				{
+					pVeh->m_pVehicleInfo->EjectAll( pVeh );
+				}
+				// If other is already riding this vehicle (self), eject him.
+				else if ( other->owner == self )
+				{
+					pVeh->m_pVehicleInfo->Eject( pVeh, other, qfalse );
+				}
+				// Otherwise board this vehicle.
+				else
+				{
+					pVeh->m_pVehicleInfo->Board( pVeh, other );
+				}
+			}
+		}
+		else if ( Jedi_WaitingAmbush( NPC ) )
 		{
 			Jedi_Ambush( NPC );
 		}

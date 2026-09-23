@@ -37,7 +37,7 @@ extern void ForceTelepathy( gentity_t *self );
 extern void G_ActivatePersonalShield( gentity_t *ent );
 extern void G_ActivateSeeker( gentity_t *ent );
 extern void G_PilotXWing( gentity_t *ent );
-extern void G_DriveATST( gentity_t *ent, gentity_t *atst );
+extern void G_DriveVehicle_f( gentity_t *ent, const char *vehicleType );
 extern void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 );
 extern void ItemUse_Bacta(gentity_t *ent);
 extern gentity_t *G_GetSelfForPlayerCmd( void );
@@ -1285,7 +1285,7 @@ void ClientCommand( int clientNum ) {
 	{
 		if ( CheatsOk( ent ) )
 		{
-			G_DriveATST( ent, NULL );
+			G_DriveVehicle_f( ent, "atst_drivable" );
 		}
 	}
 	else if (Q_stricmp (cmd, "thereisnospoon") == 0)

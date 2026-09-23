@@ -5944,9 +5944,7 @@ static void G_SetHudMode( gentity_t *ent )
 	}
 
 	// The one that ADDS rather than replaces: a rider is still mortal, so the
-	// display shows the vehicle's row and his own. Academy only - Outcast has
-	// no such branch, and giving it one here would be inventing a state the
-	// game cannot enter.
+	// display shows the vehicle's row and his own. Both games since ARC-10.
 	{
 		Vehicle_t *pVeh = G_IsRidingVehicle( ent );
 

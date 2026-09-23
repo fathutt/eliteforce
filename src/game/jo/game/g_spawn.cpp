@@ -295,6 +295,7 @@ field_t fields[] = {
 	{"NPC_target2", FOFS(target2), F_LSTRING},//NPC_spawner only
 	{"NPC_target4", FOFS(target4), F_LSTRING},//NPC_spawner only
 	{"NPC_type", FOFS(NPC_type), F_LSTRING},
+	{"noVisTime", FOFS(endFrame), F_INT},//for NPC_Vehicle
 	{"ownername", FOFS(ownername), F_LSTRING},
 	//freaky camera shit
 	{"startRGBA", FOFS(startRGBA), F_VECTOR4},
@@ -411,6 +412,7 @@ void SP_misc_exploding_crate( gentity_t *ent );
 void SP_misc_gas_tank( gentity_t *ent );
 void SP_misc_crystal_crate( gentity_t *ent );
 void SP_misc_atst_drivable( gentity_t *ent );
+void SP_NPC_Vehicle( gentity_t *self );
 
 void SP_misc_model_breakable(gentity_t *ent);//stays as an ent
 void SP_misc_model_ghoul(gentity_t *ent);//stays as an ent
@@ -610,6 +612,7 @@ spawn_t	spawns[] = {
 	{"misc_gas_tank", SP_misc_gas_tank},
 	{"misc_crystal_crate", SP_misc_crystal_crate},
 	{"misc_atst_drivable", SP_misc_atst_drivable},
+	{"NPC_Vehicle", SP_NPC_Vehicle },
 
 	{"misc_cubemap", SP_misc_cubemap},
 
