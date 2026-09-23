@@ -120,6 +120,14 @@ typedef enum //# movetype_e
 	NUM_MOVETYPES
 } movetype_t;
 
+typedef enum
+{
+	SEX_NEUTRAL = 0,
+	SEX_MALE,
+	SEX_FEMALE,
+	SEX_SHEMALE//what the Hell, ya never know...
+} sexType_t;
+
 class gNPCstats_t
 {//Stats, loaded in, and can be set by scripts
 public:
@@ -142,6 +150,8 @@ public:
 	float	yawSpeed;			// 1 - whatever, default is 50
 	int		health;
 	int		acceleration;
+	//sex
+	sexType_t	sex;			//male, female, etc.
 
 
 	void sg_export(
@@ -164,6 +174,7 @@ public:
 		saved_game.write<float>(yawSpeed);
 		saved_game.write<int32_t>(health);
 		saved_game.write<int32_t>(acceleration);
+		saved_game.write<int32_t>(sex);
 	}
 
 	void sg_import(
@@ -186,6 +197,7 @@ public:
 		saved_game.read<float>(yawSpeed);
 		saved_game.read<int32_t>(health);
 		saved_game.read<int32_t>(acceleration);
+		saved_game.read<int32_t>(sex);
 	}
 }; // gNPCstats_t
 

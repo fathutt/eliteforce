@@ -819,7 +819,12 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // CGhoul2Info) are written in both; the userinfo cvars are kept in both; the
 // GL2S size chunk ahead of GHL2 is gone; and no save carries a screenshot any
 // more (SHLN/SHOT), in either game - the menus have no picture of a save.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 17;
+// Version 18, 23 September: level 4 of one format, first batch. animation_t is
+// Academy's in both games - eight bytes, glaIndex, and no initialLerp, which in
+// Outcast always held |frameLerp|; clientInfo_t carries Outcast's extensions and
+// clientPersistant_t its localClient in Academy too; gNPCstats_t carries
+// Academy's sex in Outcast too.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 18;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

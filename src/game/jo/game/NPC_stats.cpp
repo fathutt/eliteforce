@@ -314,7 +314,7 @@ qboolean G_ParseAnimationFile( const char *af_filename )
 		animations[i].numFrames = 0;
 		animations[i].loopFrames = -1;
 		animations[i].frameLerp = 100;
-		animations[i].initialLerp = 100;
+		animations[i].glaIndex = 0;
 	}
 
 	// read information for each frame
@@ -382,8 +382,6 @@ qboolean G_ParseAnimationFile( const char *af_filename )
 		{
 			animations[animNum].frameLerp = ceil(1000.0f / fps);
 		}
-
-		animations[animNum].initialLerp = ceil(1000.0f / fabs(fps));
 	}
 	COM_EndParseSession();
 
@@ -1069,6 +1067,7 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 		stats->yawSpeed		= 90;
 		stats->walkSpeed	= 90;
 		stats->runSpeed		= 300;
+		stats->sex			= SEX_MALE;
 		stats->acceleration	= 15;//Increase/descrease speed this much per frame (20fps)
 	}
 	else

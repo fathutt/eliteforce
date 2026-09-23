@@ -111,6 +111,7 @@ public:
 
 	qhandle_t		headModel;
 	qhandle_t		headSkin;
+	qboolean		extensions;		// do we have extra face skins ?
 
 	int				animFileIndex;
 
@@ -136,6 +137,7 @@ public:
 		saved_game.write<int32_t>(torsoSkin);
 		saved_game.write<int32_t>(headModel);
 		saved_game.write<int32_t>(headSkin);
+		saved_game.write<int32_t>(extensions);
 		saved_game.write<int32_t>(animFileIndex);
 		saved_game.write<int32_t>(sounds);
 		saved_game.write<int32_t>(customBasicSoundDir);
@@ -158,6 +160,7 @@ public:
 		saved_game.read<int32_t>(torsoSkin);
 		saved_game.read<int32_t>(headModel);
 		saved_game.read<int32_t>(headSkin);
+		saved_game.read<int32_t>(extensions);
 		saved_game.read<int32_t>(animFileIndex);
 		saved_game.read<int32_t>(sounds);
 		saved_game.read<int32_t>(customBasicSoundDir);
@@ -613,6 +616,7 @@ class clientPersistant_t
 public:
 	clientConnected_t	connected;
 	usercmd_t	lastCommand;
+	qboolean	localClient;		// true if "ip" info key is "localhost"
 	char		netname[34];
 	int			maxHealth;			// for handicapping
 	int			enterTime;			// level.time the client entered the game
@@ -626,6 +630,7 @@ public:
 	{
 		saved_game.write<int32_t>(connected);
 		saved_game.write<>(lastCommand);
+		saved_game.write<int32_t>(localClient);
 		saved_game.write<int8_t>(netname);
 		saved_game.skip(2);
 		saved_game.write<int32_t>(maxHealth);
@@ -640,6 +645,7 @@ public:
 	{
 		saved_game.read<int32_t>(connected);
 		saved_game.read<>(lastCommand);
+		saved_game.read<int32_t>(localClient);
 		saved_game.read<int8_t>(netname);
 		saved_game.skip(2);
 		saved_game.read<int32_t>(maxHealth);

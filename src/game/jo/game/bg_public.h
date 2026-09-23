@@ -546,31 +546,32 @@ typedef enum {
 class animation_t
 {
 public:
-	int		firstFrame;
-	int		numFrames;
-	int		loopFrames;			// 0 to numFrames, -1 = no loop
-	int		frameLerp;			// msec between frames
-	int		initialLerp;		// msec to get to first frame
+	unsigned short		firstFrame;
+	unsigned short		numFrames;
+	short			frameLerp;			// msec between frames
+	//initial lerp is abs(frameLerp)
+	signed char		loopFrames;			// 0 to numFrames, -1 = no loop
+	unsigned char	glaIndex;
 
 
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<int32_t>(firstFrame);
-		saved_game.write<int32_t>(numFrames);
-		saved_game.write<int32_t>(loopFrames);
-		saved_game.write<int32_t>(frameLerp);
-		saved_game.write<int32_t>(initialLerp);
+		saved_game.write<uint16_t>(firstFrame);
+		saved_game.write<uint16_t>(numFrames);
+		saved_game.write<int16_t>(frameLerp);
+		saved_game.write<int8_t>(loopFrames);
+		saved_game.write<uint8_t>(glaIndex);
 	}
 
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<int32_t>(firstFrame);
-		saved_game.read<int32_t>(numFrames);
-		saved_game.read<int32_t>(loopFrames);
-		saved_game.read<int32_t>(frameLerp);
-		saved_game.read<int32_t>(initialLerp);
+		saved_game.read<uint16_t>(firstFrame);
+		saved_game.read<uint16_t>(numFrames);
+		saved_game.read<int16_t>(frameLerp);
+		saved_game.read<int8_t>(loopFrames);
+		saved_game.read<uint8_t>(glaIndex);
 	}
 }; // animation_t
 

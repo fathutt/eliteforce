@@ -899,7 +899,9 @@ void CG_SetLerpFrameAnimation( clientInfo_t *ci, lerpFrame_t *lf, int newAnimati
 	anim = &level.knownAnimFileSets[ci->animFileIndex].animations[ newAnimation ];
 
 	lf->animation = anim;
-	lf->animationTime = lf->frameTime + anim->initialLerp;
+	// The initial lerp is |frameLerp|, as Academy has it - Outcast used to keep
+	// it as a field of its own that always held the same number (save format 18).
+	lf->animationTime = lf->frameTime + abs( anim->frameLerp );
 }
 
 /*

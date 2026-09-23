@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 17
-digest e7cdfefd88e53aa9895a6705bf5bbfe16c07bf7397b0a6bf7060b85d4c6c3b2a
+version 18
+digest 0cf0b8a056b9d39bdfccb3d6881b569e0da7c2b228bdbe27c47aad8b7b984e3d
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -32,14 +32,14 @@ file src/game/ja/game/bg_public.h 25e2cb885bf16e9426ccd8480997e0c8afeae46a04ba16
 file src/game/ja/game/g_local.h 21c60995f8d40cefd9baf28f0537781630799132ba8ac06a6430fc60f99b5a33
 file src/game/ja/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/ja/game/g_savegame.cpp 79145d036488a0809f4541815429bf037179fbbfc59a5aa0ec2bb5a26fb95935
-file src/game/ja/game/g_shared.h c922aea9286814284d18e62a3c5d285744b1bf0a33af1eea154071c5ad01ae6d
+file src/game/ja/game/g_shared.h 58d96870069f70fcdfc2b3db9ceb463f5d662a7e5b1881e01b0b7d54d81c09fe
 file src/game/ja/game/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63
 file src/game/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
 file src/game/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file src/game/jo/game/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
-file src/game/jo/game/anims.h 24f20b0e32ef8c92e594a830c16f6238cae783041ff5c979e6687d8ee1ee40eb
-file src/game/jo/game/b_public.h 589ffefe9cd335f8310e73714dc5dbae59aaabb36b0f7e00c0ac914996a860c0
-file src/game/jo/game/bg_public.h 5babc30fa105f0017e7e8e002d55d68c65d5063bd3bafb802a7dc6fa6fd3aeab
+file src/game/jo/game/anims.h f3370f773b90dc2806dd05fbe74c6dbb8f3c1a54e0a84f4234ea09b6bccd1c07
+file src/game/jo/game/b_public.h 5fad8ee550c9fa41b8043a4cb8b1d2fefdad65d3a5751e2ffb94c5ea7e6156fc
+file src/game/jo/game/bg_public.h afa1f977cbfa8583e78513ac4f0fbe1e463c37fc981dfbc4e3bd408742708267
 file src/game/jo/game/g_local.h 2ff13c05a5d8ce6845ab867f062ab534bb2da8715b7097a387318446e559ee07
 file src/game/jo/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/jo/game/g_savegame.cpp 1cc0ada3c23e636a5081f947538ec4915d0b948d11875d0547bc4d4242793e47

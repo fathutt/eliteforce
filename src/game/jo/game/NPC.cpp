@@ -2220,7 +2220,6 @@ void NPC_InitAnimTable( void )
 		{
 			level.knownAnimFileSets[i].animations[j].firstFrame = 0;
 			level.knownAnimFileSets[i].animations[j].frameLerp = 100;
-			level.knownAnimFileSets[i].animations[j].initialLerp = 100;
 			level.knownAnimFileSets[i].animations[j].numFrames = 0;
 		}
 	}

@@ -117,7 +117,7 @@ public:
 			animations[i].numFrames = 0;
 			animations[i].loopFrames = -1;
 			animations[i].frameLerp = 100;
-			animations[i].initialLerp = 100;
+			animations[i].glaIndex = 0;
 		}
 
 		saved_game.read<>(torsoAnimSnds);
