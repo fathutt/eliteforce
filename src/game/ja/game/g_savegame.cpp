@@ -57,6 +57,7 @@ static const save_field_t savefields_gEntity[] =
 	{strFOFS(target3),			F_STRING},
 	{strFOFS(target4),			F_STRING},
 	{strFOFS(targetJump),		F_STRING},
+	{strFOFS(fullName),			F_STRING},
 	{strFOFS(targetname),		F_STRING},
 	{strFOFS(team),				F_STRING},
 	{strFOFS(roff),				F_STRING},

@@ -1050,6 +1050,7 @@ Ghoul2 Insert End
 
 	int			eventTime;			// events will be cleared EVENT_VALID_MSEC after set
 	qboolean	freeAfterEvent;
+	qboolean	unlinkAfterEvent;
 //	qboolean	unlinkAfterEvent;
 
 //Physics and movement fields
@@ -1157,11 +1158,14 @@ Ghoul2 Insert End
 	int			wayedge;			//Used by doors and breakable things to know what edge goes through them
 	int			lastWaypoint;		//To make sure you don't double-back
 	int			lastInAirTime;
+	int			lastValidWaypoint;	//ALWAYS valid -used for tracking someone you lost
 	int			noWaypointTime;		//Debouncer - so don't keep checking every waypoint in existance every frame that you can't find one
 	int			combatPoint;
 	vec3_t		followPos;
 	int			followPosRecalcTime;
 	int			followPosWaypoint;
+	int			failedWaypoints[MAX_FAILED_NODES];
+	int			failedWaypointCheckTime;
 
 //Animation
 	qboolean	loopAnim;
@@ -1176,6 +1180,7 @@ Ghoul2 Insert End
 	char		*behaviorSet[NUM_BSETS];
 	char		*script_targetname;
 	int			delayScriptTime;
+	char		*fullName;
 
 // Ambient sound info
 	char			*soundSet;	//Only used for local sets
@@ -1331,6 +1336,7 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(freetime);
 		saved_game.write<int32_t>(eventTime);
 		saved_game.write<int32_t>(freeAfterEvent);
+		saved_game.write<int32_t>(unlinkAfterEvent);
 		saved_game.write<float>(physicsBounce);
 		saved_game.write<int32_t>(clipmask);
 		saved_game.write<float>(speed);
@@ -1402,11 +1408,14 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(wayedge);
 		saved_game.write<int32_t>(lastWaypoint);
 		saved_game.write<int32_t>(lastInAirTime);
+		saved_game.write<int32_t>(lastValidWaypoint);
 		saved_game.write<int32_t>(noWaypointTime);
 		saved_game.write<int32_t>(combatPoint);
 		saved_game.write<float>(followPos);
 		saved_game.write<int32_t>(followPosRecalcTime);
 		saved_game.write<int32_t>(followPosWaypoint);
+		saved_game.write<int32_t>(failedWaypoints);
+		saved_game.write<int32_t>(failedWaypointCheckTime);
 		saved_game.write<int32_t>(loopAnim);
 		saved_game.write<int32_t>(startFrame);
 		saved_game.write<int32_t>(endFrame);
@@ -1417,6 +1426,7 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(behaviorSet);
 		saved_game.write<int32_t>(script_targetname);
 		saved_game.write<int32_t>(delayScriptTime);
+		saved_game.write<int32_t>(fullName);
 		saved_game.write<int32_t>(soundSet);
 		saved_game.write<int32_t>(setTime);
 		saved_game.write<int32_t>(cameraGroup);
@@ -1521,6 +1531,7 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(freetime);
 		saved_game.read<int32_t>(eventTime);
 		saved_game.read<int32_t>(freeAfterEvent);
+		saved_game.read<int32_t>(unlinkAfterEvent);
 		saved_game.read<float>(physicsBounce);
 		saved_game.read<int32_t>(clipmask);
 		saved_game.read<float>(speed);
@@ -1592,11 +1603,14 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(wayedge);
 		saved_game.read<int32_t>(lastWaypoint);
 		saved_game.read<int32_t>(lastInAirTime);
+		saved_game.read<int32_t>(lastValidWaypoint);
 		saved_game.read<int32_t>(noWaypointTime);
 		saved_game.read<int32_t>(combatPoint);
 		saved_game.read<float>(followPos);
 		saved_game.read<int32_t>(followPosRecalcTime);
 		saved_game.read<int32_t>(followPosWaypoint);
+		saved_game.read<int32_t>(failedWaypoints);
+		saved_game.read<int32_t>(failedWaypointCheckTime);
 		saved_game.read<int32_t>(loopAnim);
 		saved_game.read<int32_t>(startFrame);
 		saved_game.read<int32_t>(endFrame);
@@ -1607,6 +1621,7 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(behaviorSet);
 		saved_game.read<int32_t>(script_targetname);
 		saved_game.read<int32_t>(delayScriptTime);
+		saved_game.read<int32_t>(fullName);
 		saved_game.read<int32_t>(soundSet);
 		saved_game.read<int32_t>(setTime);
 		saved_game.read<int32_t>(cameraGroup);

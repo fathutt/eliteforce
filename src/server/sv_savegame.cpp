@@ -824,7 +824,11 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // Outcast always held |frameLerp|; clientInfo_t carries Outcast's extensions and
 // clientPersistant_t its localClient in Academy too; gNPCstats_t carries
 // Academy's sex in Outcast too.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 18;
+// Version 19, 23 September: level 4, second batch. gNPC_t and gentity_t are
+// written as the union of both games' fields, in one order, and the pointer
+// tables name the same pointers; renderInfo_t is Academy's in both. Left: the
+// vehicle pointer, which comes with the vehicles.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 19;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

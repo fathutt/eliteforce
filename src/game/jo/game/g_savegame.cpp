@@ -91,6 +91,7 @@ static const save_field_t savefields_gEntity[] =
 	{strFOFS(cameraGroup),		F_STRING},
 	{strFOFS(parms),			F_BOOLPTR},
 	{strFOFS(fullName),			F_STRING},
+	{strFOFS(targetJump),		F_STRING},
 //	{strFOFS(timers),			F_BOOLPTR},	// handled directly
 
 	{NULL, 0, F_IGNORE}
@@ -110,6 +111,9 @@ static const save_field_t savefields_gNPC[] =
 	{strNPCOFS(captureGoal),		F_GENTITY},
 	{strNPCOFS(defendEnt),			F_GENTITY},
 	{strNPCOFS(greetEnt),			F_GENTITY},
+	{strNPCOFS(blockedEntity),		F_GENTITY},
+	{strNPCOFS(blockedTargetEntity),F_GENTITY},
+	{strNPCOFS(jumpTarget),			F_GENTITY},
 	// watchTarget was missing, and the note above gNPC_t is why: it asks
 	// whoever adds a pointer to tell the save code, and whoever added this one
 	// did not. It is written through a 32-bit slot (b_public.h), so on a 64-bit

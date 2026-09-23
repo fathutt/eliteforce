@@ -294,20 +294,12 @@ class renderInfo_t
 {
 public:
 	// Legs model, or full model on one piece entities
-	union
-	{
-		modelInfo_t	legsModel;
-		modelInfo_t	model;
-	};
 
 	union
 	{
 		char	legsModelName[32];		// -slc[]
 		char	modelName[32];			// -slc[]
 	};
-	// Models for the other pieces (not used by one piece models)
-	modelInfo_t	torsoModel;
-	modelInfo_t	headModel;
 
 	char	torsoModelName[32];			// -slc[]
 	char	headModelName[32];			// -slc[]
@@ -330,8 +322,27 @@ public:
 	float	torsoFpsMod;
 
 	//Fields to apply to entire model set, individual model's equivalents will modify this value
-	vec3_t	customRGB;//Red Green Blue, 0 = don't apply
-	int		customAlpha;//Alpha to apply, 0 = none?
+	byte	customRGBA[4];//Red Green Blue, 0 = don't apply
+
+	//Allow up to 4 PCJ lookup values to be stored here.
+	//The resolve to configstrings which contain the name of the
+	//desired bone.
+	int		boneIndex1;
+	int		boneIndex2;
+	int		boneIndex3;
+	int		boneIndex4;
+
+	//packed with x, y, z orientations for bone angles
+	int		boneOrient;
+
+	//I.. feel bad for doing this, but NPCs really just need to
+	//be able to control this sort of thing from the server sometimes.
+	//At least it's at the end so this stuff is never going to get sent
+	//over for anything that isn't an NPC.
+	vec3_t	boneAngles1; //angles of boneIndex1
+	vec3_t	boneAngles2; //angles of boneIndex2
+	vec3_t	boneAngles3; //angles of boneIndex3
+	vec3_t	boneAngles4; //angles of boneIndex4
 
 	//RF?
 	int			renderFlags;
@@ -374,10 +385,7 @@ public:
 	void sg_export(
 		df3::SavedGameHelper& saved_game) const
 	{
-		saved_game.write<>(legsModel);
 		saved_game.write<int8_t>(legsModelName);
-		saved_game.write<>(torsoModel);
-		saved_game.write<>(headModel);
 		saved_game.write<int8_t>(torsoModelName);
 		saved_game.write<int8_t>(headModelName);
 		saved_game.write<int32_t>(headYawRangeLeft);
@@ -392,8 +400,16 @@ public:
 		saved_game.write<int32_t>(torsoFrame);
 		saved_game.write<float>(legsFpsMod);
 		saved_game.write<float>(torsoFpsMod);
-		saved_game.write<float>(customRGB);
-		saved_game.write<int32_t>(customAlpha);
+		saved_game.write<uint8_t>(customRGBA);
+		saved_game.write<int32_t>(boneIndex1);
+		saved_game.write<int32_t>(boneIndex2);
+		saved_game.write<int32_t>(boneIndex3);
+		saved_game.write<int32_t>(boneIndex4);
+		saved_game.write<int32_t>(boneOrient);
+		saved_game.write<float>(boneAngles1);
+		saved_game.write<float>(boneAngles2);
+		saved_game.write<float>(boneAngles3);
+		saved_game.write<float>(boneAngles4);
 		saved_game.write<int32_t>(renderFlags);
 		saved_game.write<float>(muzzlePoint);
 		saved_game.write<float>(muzzleDir);
@@ -426,10 +442,7 @@ public:
 	void sg_import(
 		df3::SavedGameHelper& saved_game)
 	{
-		saved_game.read<>(legsModel);
 		saved_game.read<int8_t>(legsModelName);
-		saved_game.read<>(torsoModel);
-		saved_game.read<>(headModel);
 		saved_game.read<int8_t>(torsoModelName);
 		saved_game.read<int8_t>(headModelName);
 		saved_game.read<int32_t>(headYawRangeLeft);
@@ -444,8 +457,16 @@ public:
 		saved_game.read<int32_t>(torsoFrame);
 		saved_game.read<float>(legsFpsMod);
 		saved_game.read<float>(torsoFpsMod);
-		saved_game.read<float>(customRGB);
-		saved_game.read<int32_t>(customAlpha);
+		saved_game.read<uint8_t>(customRGBA);
+		saved_game.read<int32_t>(boneIndex1);
+		saved_game.read<int32_t>(boneIndex2);
+		saved_game.read<int32_t>(boneIndex3);
+		saved_game.read<int32_t>(boneIndex4);
+		saved_game.read<int32_t>(boneOrient);
+		saved_game.read<float>(boneAngles1);
+		saved_game.read<float>(boneAngles2);
+		saved_game.read<float>(boneAngles3);
+		saved_game.read<float>(boneAngles4);
 		saved_game.read<int32_t>(renderFlags);
 		saved_game.read<float>(muzzlePoint);
 		saved_game.read<float>(muzzleDir);
@@ -1065,6 +1086,7 @@ Ghoul2 Insert Start
 	//	below this point or they won't work, and will mess up all sorts of stuff.
 	//
 	CGhoul2Info_v	ghoul2;
+	vec3_t			modelScale; //needed for g2 collision
 /*
 Ghoul2 Insert End
 */
@@ -1099,6 +1121,8 @@ Ghoul2 Insert End
 									// players, for instance
 //	moveInfo_t	moveInfo;		//FIXME: use this more?
 	float		speed;
+	float		resultspeed;
+	int			lastMoveTime;
 	vec3_t		movedir;
 	vec3_t		lastOrigin;			//Where you were last frame
 	vec3_t		lastAngles;			//Where you were looking last frame
@@ -1108,6 +1132,8 @@ Ghoul2 Insert End
 //Variables reflecting environment
 	int			watertype;
 	int			waterlevel;
+	short		wupdate;
+	short		prev_waterlevel;
 
 //Targeting/linking fields
 	float		angle;			// set in editor, -1 = up, -2 = down
@@ -1115,6 +1141,7 @@ Ghoul2 Insert End
 	char		*target2;		//For multiple targets, not used for firing/triggering/using, though, only for path branches
 	char		*target3;		//For multiple targets, not used for firing/triggering/using, though, only for path branches
 	char		*target4;		//For multiple targets, not used for firing/triggering/using, though, only for path branches
+	char		*targetJump;
 	char		*targetname;
 	char		*team;
 
@@ -1193,10 +1220,15 @@ Ghoul2 Insert End
 	// neither file and so had nowhere to stow it. SAVED-GAME FORMAT 4 -> 5.
 	int			spawnContents;		// store contents of ents on spawn so nav system can restore them
 	int			waypoint;			//Set once per frame, if you've moved, and if someone asks
+	int			wayedge;			//Used by doors and breakable things to know what edge goes through them
 	int			lastWaypoint;		//To make sure you don't double-back
+	int			lastInAirTime;
 	int			lastValidWaypoint;	//ALWAYS valid -used for tracking someone you lost
 	int			noWaypointTime;		//Debouncer - so don't keep checking every waypoint in existance every frame that you can't find one
 	int			combatPoint;
+	vec3_t		followPos;
+	int			followPosRecalcTime;
+	int			followPosWaypoint;
 	int			failedWaypoints[MAX_FAILED_NODES];
 	int			failedWaypointCheckTime;
 
@@ -1257,6 +1289,7 @@ Ghoul2 Insert End
 	int			rootBone;
 	int			footLBone;
 	int			footRBone;
+	short			humerusRBone;
 
 	int			genericBone1;		// For bones special to an entity
 	int			genericBone2;
@@ -1357,6 +1390,7 @@ Ghoul2 Insert End
 		saved_game.write<float>(currentAngles);
 		saved_game.write<int32_t>(owner);
 		saved_game.write<>(ghoul2);
+		saved_game.write<float>(modelScale);
 		saved_game.write<int32_t>(classname);
 		saved_game.write<int32_t>(spawnflags);
 		saved_game.write<int32_t>(flags);
@@ -1369,6 +1403,8 @@ Ghoul2 Insert End
 		saved_game.write<float>(physicsBounce);
 		saved_game.write<int32_t>(clipmask);
 		saved_game.write<float>(speed);
+		saved_game.write<float>(resultspeed);
+		saved_game.write<int32_t>(lastMoveTime);
 		saved_game.write<float>(movedir);
 		saved_game.write<float>(lastOrigin);
 		saved_game.write<float>(lastAngles);
@@ -1376,11 +1412,14 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(lastImpact);
 		saved_game.write<int32_t>(watertype);
 		saved_game.write<int32_t>(waterlevel);
+		saved_game.write<int16_t>(wupdate);
+		saved_game.write<int16_t>(prev_waterlevel);
 		saved_game.write<float>(angle);
 		saved_game.write<int32_t>(target);
 		saved_game.write<int32_t>(target2);
 		saved_game.write<int32_t>(target3);
 		saved_game.write<int32_t>(target4);
+		saved_game.write<int32_t>(targetJump);
 		saved_game.write<int32_t>(targetname);
 		saved_game.write<int32_t>(team);
 		saved_game.write<int32_t>(roff);
@@ -1429,10 +1468,15 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(trigger_formation);
 		saved_game.write<int32_t>(spawnContents);
 		saved_game.write<int32_t>(waypoint);
+		saved_game.write<int32_t>(wayedge);
 		saved_game.write<int32_t>(lastWaypoint);
+		saved_game.write<int32_t>(lastInAirTime);
 		saved_game.write<int32_t>(lastValidWaypoint);
 		saved_game.write<int32_t>(noWaypointTime);
 		saved_game.write<int32_t>(combatPoint);
+		saved_game.write<float>(followPos);
+		saved_game.write<int32_t>(followPosRecalcTime);
+		saved_game.write<int32_t>(followPosWaypoint);
 		saved_game.write<int32_t>(failedWaypoints);
 		saved_game.write<int32_t>(failedWaypointCheckTime);
 		saved_game.write<int32_t>(loopAnim);
@@ -1450,42 +1494,43 @@ Ghoul2 Insert End
 		saved_game.write<int32_t>(setTime);
 		saved_game.write<int32_t>(cameraGroup);
 		saved_game.write<int32_t>(noDamageTeam);
-		saved_game.write<int32_t>(playerModel);
-		saved_game.write<int32_t>(weaponModel);
-		saved_game.write<int32_t>(handRBolt);
-		saved_game.write<int32_t>(handLBolt);
-		saved_game.write<int32_t>(headBolt);
-		saved_game.write<int32_t>(cervicalBolt);
-		saved_game.write<int32_t>(chestBolt);
-		saved_game.write<int32_t>(gutBolt);
-		saved_game.write<int32_t>(torsoBolt);
-		saved_game.write<int32_t>(crotchBolt);
-		saved_game.write<int32_t>(motionBolt);
-		saved_game.write<int32_t>(kneeLBolt);
-		saved_game.write<int32_t>(kneeRBolt);
-		saved_game.write<int32_t>(elbowLBolt);
-		saved_game.write<int32_t>(elbowRBolt);
-		saved_game.write<int32_t>(footLBolt);
-		saved_game.write<int32_t>(footRBolt);
-		saved_game.write<int32_t>(faceBone);
-		saved_game.write<int32_t>(craniumBone);
-		saved_game.write<int32_t>(cervicalBone);
-		saved_game.write<int32_t>(thoracicBone);
-		saved_game.write<int32_t>(upperLumbarBone);
-		saved_game.write<int32_t>(lowerLumbarBone);
-		saved_game.write<int32_t>(hipsBone);
-		saved_game.write<int32_t>(motionBone);
-		saved_game.write<int32_t>(rootBone);
-		saved_game.write<int32_t>(footLBone);
-		saved_game.write<int32_t>(footRBone);
-		saved_game.write<int32_t>(genericBone1);
-		saved_game.write<int32_t>(genericBone2);
-		saved_game.write<int32_t>(genericBone3);
-		saved_game.write<int32_t>(genericBolt1);
-		saved_game.write<int32_t>(genericBolt2);
-		saved_game.write<int32_t>(genericBolt3);
-		saved_game.write<int32_t>(genericBolt4);
-		saved_game.write<int32_t>(genericBolt5);
+		saved_game.write<int16_t>(playerModel);
+		saved_game.write<int16_t>(weaponModel);
+		saved_game.write<int16_t>(handRBolt);
+		saved_game.write<int16_t>(handLBolt);
+		saved_game.write<int16_t>(headBolt);
+		saved_game.write<int16_t>(cervicalBolt);
+		saved_game.write<int16_t>(chestBolt);
+		saved_game.write<int16_t>(gutBolt);
+		saved_game.write<int16_t>(torsoBolt);
+		saved_game.write<int16_t>(crotchBolt);
+		saved_game.write<int16_t>(motionBolt);
+		saved_game.write<int16_t>(kneeLBolt);
+		saved_game.write<int16_t>(kneeRBolt);
+		saved_game.write<int16_t>(elbowLBolt);
+		saved_game.write<int16_t>(elbowRBolt);
+		saved_game.write<int16_t>(footLBolt);
+		saved_game.write<int16_t>(footRBolt);
+		saved_game.write<int16_t>(faceBone);
+		saved_game.write<int16_t>(craniumBone);
+		saved_game.write<int16_t>(cervicalBone);
+		saved_game.write<int16_t>(thoracicBone);
+		saved_game.write<int16_t>(upperLumbarBone);
+		saved_game.write<int16_t>(lowerLumbarBone);
+		saved_game.write<int16_t>(hipsBone);
+		saved_game.write<int16_t>(motionBone);
+		saved_game.write<int16_t>(rootBone);
+		saved_game.write<int16_t>(footLBone);
+		saved_game.write<int16_t>(footRBone);
+		saved_game.write<int16_t>(humerusRBone);
+		saved_game.write<int16_t>(genericBone1);
+		saved_game.write<int16_t>(genericBone2);
+		saved_game.write<int16_t>(genericBone3);
+		saved_game.write<int16_t>(genericBolt1);
+		saved_game.write<int16_t>(genericBolt2);
+		saved_game.write<int16_t>(genericBolt3);
+		saved_game.write<int16_t>(genericBolt4);
+		saved_game.write<int16_t>(genericBolt5);
 		saved_game.write<int32_t>(cinematicModel);
 		saved_game.write<int32_t>(NPC);
 		saved_game.write<int32_t>(ownername);
@@ -1539,6 +1584,7 @@ Ghoul2 Insert End
 		saved_game.read<float>(currentAngles);
 		saved_game.read<int32_t>(owner);
 		saved_game.read<>(ghoul2);
+		saved_game.read<float>(modelScale);
 		saved_game.read<int32_t>(classname);
 		saved_game.read<int32_t>(spawnflags);
 		saved_game.read<int32_t>(flags);
@@ -1551,6 +1597,8 @@ Ghoul2 Insert End
 		saved_game.read<float>(physicsBounce);
 		saved_game.read<int32_t>(clipmask);
 		saved_game.read<float>(speed);
+		saved_game.read<float>(resultspeed);
+		saved_game.read<int32_t>(lastMoveTime);
 		saved_game.read<float>(movedir);
 		saved_game.read<float>(lastOrigin);
 		saved_game.read<float>(lastAngles);
@@ -1558,11 +1606,14 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(lastImpact);
 		saved_game.read<int32_t>(watertype);
 		saved_game.read<int32_t>(waterlevel);
+		saved_game.read<int16_t>(wupdate);
+		saved_game.read<int16_t>(prev_waterlevel);
 		saved_game.read<float>(angle);
 		saved_game.read<int32_t>(target);
 		saved_game.read<int32_t>(target2);
 		saved_game.read<int32_t>(target3);
 		saved_game.read<int32_t>(target4);
+		saved_game.read<int32_t>(targetJump);
 		saved_game.read<int32_t>(targetname);
 		saved_game.read<int32_t>(team);
 		saved_game.read<int32_t>(roff);
@@ -1611,10 +1662,15 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(trigger_formation);
 		saved_game.read<int32_t>(spawnContents);
 		saved_game.read<int32_t>(waypoint);
+		saved_game.read<int32_t>(wayedge);
 		saved_game.read<int32_t>(lastWaypoint);
+		saved_game.read<int32_t>(lastInAirTime);
 		saved_game.read<int32_t>(lastValidWaypoint);
 		saved_game.read<int32_t>(noWaypointTime);
 		saved_game.read<int32_t>(combatPoint);
+		saved_game.read<float>(followPos);
+		saved_game.read<int32_t>(followPosRecalcTime);
+		saved_game.read<int32_t>(followPosWaypoint);
 		saved_game.read<int32_t>(failedWaypoints);
 		saved_game.read<int32_t>(failedWaypointCheckTime);
 		saved_game.read<int32_t>(loopAnim);
@@ -1632,42 +1688,43 @@ Ghoul2 Insert End
 		saved_game.read<int32_t>(setTime);
 		saved_game.read<int32_t>(cameraGroup);
 		saved_game.read<int32_t>(noDamageTeam);
-		saved_game.read<int32_t>(playerModel);
-		saved_game.read<int32_t>(weaponModel);
-		saved_game.read<int32_t>(handRBolt);
-		saved_game.read<int32_t>(handLBolt);
-		saved_game.read<int32_t>(headBolt);
-		saved_game.read<int32_t>(cervicalBolt);
-		saved_game.read<int32_t>(chestBolt);
-		saved_game.read<int32_t>(gutBolt);
-		saved_game.read<int32_t>(torsoBolt);
-		saved_game.read<int32_t>(crotchBolt);
-		saved_game.read<int32_t>(motionBolt);
-		saved_game.read<int32_t>(kneeLBolt);
-		saved_game.read<int32_t>(kneeRBolt);
-		saved_game.read<int32_t>(elbowLBolt);
-		saved_game.read<int32_t>(elbowRBolt);
-		saved_game.read<int32_t>(footLBolt);
-		saved_game.read<int32_t>(footRBolt);
-		saved_game.read<int32_t>(faceBone);
-		saved_game.read<int32_t>(craniumBone);
-		saved_game.read<int32_t>(cervicalBone);
-		saved_game.read<int32_t>(thoracicBone);
-		saved_game.read<int32_t>(upperLumbarBone);
-		saved_game.read<int32_t>(lowerLumbarBone);
-		saved_game.read<int32_t>(hipsBone);
-		saved_game.read<int32_t>(motionBone);
-		saved_game.read<int32_t>(rootBone);
-		saved_game.read<int32_t>(footLBone);
-		saved_game.read<int32_t>(footRBone);
-		saved_game.read<int32_t>(genericBone1);
-		saved_game.read<int32_t>(genericBone2);
-		saved_game.read<int32_t>(genericBone3);
-		saved_game.read<int32_t>(genericBolt1);
-		saved_game.read<int32_t>(genericBolt2);
-		saved_game.read<int32_t>(genericBolt3);
-		saved_game.read<int32_t>(genericBolt4);
-		saved_game.read<int32_t>(genericBolt5);
+		saved_game.read<int16_t>(playerModel);
+		saved_game.read<int16_t>(weaponModel);
+		saved_game.read<int16_t>(handRBolt);
+		saved_game.read<int16_t>(handLBolt);
+		saved_game.read<int16_t>(headBolt);
+		saved_game.read<int16_t>(cervicalBolt);
+		saved_game.read<int16_t>(chestBolt);
+		saved_game.read<int16_t>(gutBolt);
+		saved_game.read<int16_t>(torsoBolt);
+		saved_game.read<int16_t>(crotchBolt);
+		saved_game.read<int16_t>(motionBolt);
+		saved_game.read<int16_t>(kneeLBolt);
+		saved_game.read<int16_t>(kneeRBolt);
+		saved_game.read<int16_t>(elbowLBolt);
+		saved_game.read<int16_t>(elbowRBolt);
+		saved_game.read<int16_t>(footLBolt);
+		saved_game.read<int16_t>(footRBolt);
+		saved_game.read<int16_t>(faceBone);
+		saved_game.read<int16_t>(craniumBone);
+		saved_game.read<int16_t>(cervicalBone);
+		saved_game.read<int16_t>(thoracicBone);
+		saved_game.read<int16_t>(upperLumbarBone);
+		saved_game.read<int16_t>(lowerLumbarBone);
+		saved_game.read<int16_t>(hipsBone);
+		saved_game.read<int16_t>(motionBone);
+		saved_game.read<int16_t>(rootBone);
+		saved_game.read<int16_t>(footLBone);
+		saved_game.read<int16_t>(footRBone);
+		saved_game.read<int16_t>(humerusRBone);
+		saved_game.read<int16_t>(genericBone1);
+		saved_game.read<int16_t>(genericBone2);
+		saved_game.read<int16_t>(genericBone3);
+		saved_game.read<int16_t>(genericBolt1);
+		saved_game.read<int16_t>(genericBolt2);
+		saved_game.read<int16_t>(genericBolt3);
+		saved_game.read<int16_t>(genericBolt4);
+		saved_game.read<int16_t>(genericBolt5);
 		saved_game.read<int32_t>(cinematicModel);
 		saved_game.read<int32_t>(NPC);
 		saved_game.read<int32_t>(ownername);

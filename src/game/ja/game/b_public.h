@@ -240,6 +240,7 @@ public:
 	int			shotTime;
 	int			burstCount;
 	int			burstMin;
+	int			burstMean;
 	int			burstMax;
 	int			burstSpacing;
 	int			attackHold;
@@ -285,6 +286,8 @@ public:
 	int			navTime;
 	int			blockingEntNum;
 	int			blockedSpeechDebounceTime;
+	int			lastSideStepSide;
+	int			sideStepHoldTime;
 
 	int			homeWp;
 	int			avoidSide;
@@ -314,6 +317,7 @@ public:
 	char		last_forwardmove;
 	char		last_rightmove;
 	vec3_t		lastClearOrigin;
+	int			consecutiveBlockedMoves;
 	int			shoveCount;
 
 	int			blockedDebounceTime;
@@ -332,6 +336,7 @@ public:
 	int			jumpTime;					// When The Last Jump Started
 	int			jumpBackupTime;				// If Active, Then The Guy Should Backup Before Jumping
 	int			jumpNextCheckTime;			// The Minimal Next Time To Check For A Jump
+	vec3_t		blockedDest;
 
 	//
 	int			combatPoint;//NPCs in bState BS_COMBAT_POINT will find their closest empty combat_point
@@ -403,6 +408,7 @@ public:
 		saved_game.write<int32_t>(shotTime);
 		saved_game.write<int32_t>(burstCount);
 		saved_game.write<int32_t>(burstMin);
+		saved_game.write<int32_t>(burstMean);
 		saved_game.write<int32_t>(burstMax);
 		saved_game.write<int32_t>(burstSpacing);
 		saved_game.write<int32_t>(attackHold);
@@ -438,6 +444,8 @@ public:
 		saved_game.write<int32_t>(navTime);
 		saved_game.write<int32_t>(blockingEntNum);
 		saved_game.write<int32_t>(blockedSpeechDebounceTime);
+		saved_game.write<int32_t>(lastSideStepSide);
+		saved_game.write<int32_t>(sideStepHoldTime);
 		saved_game.write<int32_t>(homeWp);
 		saved_game.write<int32_t>(avoidSide);
 		saved_game.write<int32_t>(leaderAvoidSide);
@@ -460,8 +468,9 @@ public:
 		saved_game.write<int8_t>(last_rightmove);
 		saved_game.skip(2);
 		saved_game.write<float>(lastClearOrigin);
-		saved_game.write<int32_t>(shoveCount);
+		saved_game.write<int32_t>(consecutiveBlockedMoves);
 		saved_game.write<int32_t>(blockedDebounceTime);
+		saved_game.write<int32_t>(shoveCount);
 		saved_game.write<int32_t>(blockedEntity);
 		saved_game.write<float>(blockedTargetPosition);
 		saved_game.write<int32_t>(blockedTargetEntity);
@@ -473,6 +482,7 @@ public:
 		saved_game.write<int32_t>(jumpTime);
 		saved_game.write<int32_t>(jumpBackupTime);
 		saved_game.write<int32_t>(jumpNextCheckTime);
+		saved_game.write<float>(blockedDest);
 		saved_game.write<int32_t>(combatPoint);
 		saved_game.write<int32_t>(lastFailedCombatPoint);
 		saved_game.write<int32_t>(movementSpeech);
@@ -520,6 +530,7 @@ public:
 		saved_game.read<int32_t>(shotTime);
 		saved_game.read<int32_t>(burstCount);
 		saved_game.read<int32_t>(burstMin);
+		saved_game.read<int32_t>(burstMean);
 		saved_game.read<int32_t>(burstMax);
 		saved_game.read<int32_t>(burstSpacing);
 		saved_game.read<int32_t>(attackHold);
@@ -555,6 +566,8 @@ public:
 		saved_game.read<int32_t>(navTime);
 		saved_game.read<int32_t>(blockingEntNum);
 		saved_game.read<int32_t>(blockedSpeechDebounceTime);
+		saved_game.read<int32_t>(lastSideStepSide);
+		saved_game.read<int32_t>(sideStepHoldTime);
 		saved_game.read<int32_t>(homeWp);
 		saved_game.read<int32_t>(avoidSide);
 		saved_game.read<int32_t>(leaderAvoidSide);
@@ -577,8 +590,9 @@ public:
 		saved_game.read<int8_t>(last_rightmove);
 		saved_game.skip(2);
 		saved_game.read<float>(lastClearOrigin);
-		saved_game.read<int32_t>(shoveCount);
+		saved_game.read<int32_t>(consecutiveBlockedMoves);
 		saved_game.read<int32_t>(blockedDebounceTime);
+		saved_game.read<int32_t>(shoveCount);
 		saved_game.read<int32_t>(blockedEntity);
 		saved_game.read<float>(blockedTargetPosition);
 		saved_game.read<int32_t>(blockedTargetEntity);
@@ -590,6 +604,7 @@ public:
 		saved_game.read<int32_t>(jumpTime);
 		saved_game.read<int32_t>(jumpBackupTime);
 		saved_game.read<int32_t>(jumpNextCheckTime);
+		saved_game.read<float>(blockedDest);
 		saved_game.read<int32_t>(combatPoint);
 		saved_game.read<int32_t>(lastFailedCombatPoint);
 		saved_game.read<int32_t>(movementSpeech);

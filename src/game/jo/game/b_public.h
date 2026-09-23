@@ -287,7 +287,12 @@ public:
 	int			lastSideStepSide;
 	int			sideStepHoldTime;
 	int			homeWp;
+	int			avoidSide;
+	int			leaderAvoidSide;
+	int			lastAvoidSteerSide;
+	int			lastAvoidSteerSideDebouncer;
 	AIGroupInfo_t	*group;
+	int			troop;
 
 	vec3_t		lastPathAngles;		//So we know which way to face generally when we stop
 
@@ -312,6 +317,17 @@ public:
 	int			consecutiveBlockedMoves;
 	int			blockedDebounceTime;
 	int			shoveCount;
+	gentity_t*	blockedEntity;				// The entity That Causes The Current Blockage
+	vec3_t		blockedTargetPosition;		// Where the actor was trying to get TO before blocked
+	gentity_t*	blockedTargetEntity;		// Where the actor was trying to get TO before blocked
+	vec3_t		jumpDest;					// Where The Actor Is Trying To Jump TO
+	gentity_t*	jumpTarget;					// What Entity The Actor Is Trying To Jump TO
+	float		jumpMaxXYDist;				// The Minimal Delta On The XY Plane Allowed To Jump To The Dest
+	float		jumpMazZDist;
+	int			jumpSide;					// Which Side The Last Jump Occured On
+	int			jumpTime;					// When The Last Jump Started
+	int			jumpBackupTime;				// If Active, Then The Guy Should Backup Before Jumping
+	int			jumpNextCheckTime;			// The Minimal Next Time To Check For A Jump
 	vec3_t		blockedDest;
 
 	//
@@ -349,6 +365,7 @@ public:
 	int			charmedTime;	//charmed to enemy team
 	int			controlledTime;	//controlled by player
 	int			surrenderTime;	//Hands up
+	int			kneelTime;		//kneeling (for troopers)
 
 	//Lagging enemy position - FIXME: seems awful wasteful...
 	vec3_t		enemyLaggedPos[ENEMY_POS_LAG_STEPS];
@@ -422,7 +439,12 @@ public:
 		saved_game.write<int32_t>(lastSideStepSide);
 		saved_game.write<int32_t>(sideStepHoldTime);
 		saved_game.write<int32_t>(homeWp);
+		saved_game.write<int32_t>(avoidSide);
+		saved_game.write<int32_t>(leaderAvoidSide);
+		saved_game.write<int32_t>(lastAvoidSteerSide);
+		saved_game.write<int32_t>(lastAvoidSteerSideDebouncer);
 		saved_game.write<int32_t>(group);
+		saved_game.write<int32_t>(troop);
 		saved_game.write<float>(lastPathAngles);
 		saved_game.write<>(stats);
 		saved_game.write<int32_t>(aimErrorDebounceTime);
@@ -441,6 +463,17 @@ public:
 		saved_game.write<int32_t>(consecutiveBlockedMoves);
 		saved_game.write<int32_t>(blockedDebounceTime);
 		saved_game.write<int32_t>(shoveCount);
+		saved_game.write<int32_t>(blockedEntity);
+		saved_game.write<float>(blockedTargetPosition);
+		saved_game.write<int32_t>(blockedTargetEntity);
+		saved_game.write<float>(jumpDest);
+		saved_game.write<int32_t>(jumpTarget);
+		saved_game.write<float>(jumpMaxXYDist);
+		saved_game.write<float>(jumpMazZDist);
+		saved_game.write<int32_t>(jumpSide);
+		saved_game.write<int32_t>(jumpTime);
+		saved_game.write<int32_t>(jumpBackupTime);
+		saved_game.write<int32_t>(jumpNextCheckTime);
 		saved_game.write<float>(blockedDest);
 		saved_game.write<int32_t>(combatPoint);
 		saved_game.write<int32_t>(lastFailedCombatPoint);
@@ -458,6 +491,7 @@ public:
 		saved_game.write<int32_t>(charmedTime);
 		saved_game.write<int32_t>(controlledTime);
 		saved_game.write<int32_t>(surrenderTime);
+		saved_game.write<int32_t>(kneelTime);
 		saved_game.write<float>(enemyLaggedPos);
 		saved_game.write<int32_t>(watchTarget);
 		saved_game.write<int32_t>(ffireCount);
@@ -527,7 +561,12 @@ public:
 		saved_game.read<int32_t>(lastSideStepSide);
 		saved_game.read<int32_t>(sideStepHoldTime);
 		saved_game.read<int32_t>(homeWp);
+		saved_game.read<int32_t>(avoidSide);
+		saved_game.read<int32_t>(leaderAvoidSide);
+		saved_game.read<int32_t>(lastAvoidSteerSide);
+		saved_game.read<int32_t>(lastAvoidSteerSideDebouncer);
 		saved_game.read<int32_t>(group);
+		saved_game.read<int32_t>(troop);
 		saved_game.read<float>(lastPathAngles);
 		saved_game.read<>(stats);
 		saved_game.read<int32_t>(aimErrorDebounceTime);
@@ -546,6 +585,17 @@ public:
 		saved_game.read<int32_t>(consecutiveBlockedMoves);
 		saved_game.read<int32_t>(blockedDebounceTime);
 		saved_game.read<int32_t>(shoveCount);
+		saved_game.read<int32_t>(blockedEntity);
+		saved_game.read<float>(blockedTargetPosition);
+		saved_game.read<int32_t>(blockedTargetEntity);
+		saved_game.read<float>(jumpDest);
+		saved_game.read<int32_t>(jumpTarget);
+		saved_game.read<float>(jumpMaxXYDist);
+		saved_game.read<float>(jumpMazZDist);
+		saved_game.read<int32_t>(jumpSide);
+		saved_game.read<int32_t>(jumpTime);
+		saved_game.read<int32_t>(jumpBackupTime);
+		saved_game.read<int32_t>(jumpNextCheckTime);
 		saved_game.read<float>(blockedDest);
 		saved_game.read<int32_t>(combatPoint);
 		saved_game.read<int32_t>(lastFailedCombatPoint);
@@ -563,6 +613,7 @@ public:
 		saved_game.read<int32_t>(charmedTime);
 		saved_game.read<int32_t>(controlledTime);
 		saved_game.read<int32_t>(surrenderTime);
+		saved_game.read<int32_t>(kneelTime);
 		saved_game.read<float>(enemyLaggedPos);
 		saved_game.read<int32_t>(watchTarget);
 		saved_game.read<int32_t>(ffireCount);
