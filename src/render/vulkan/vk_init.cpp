@@ -1436,17 +1436,22 @@ void vk_initialize( void )
 	// saving nobody measured.
 	//
 	// Deleting them also removes the only reason the MATERIALS rung was urgent.
-	// What they decided is vk.useFastLight, which tr_shader.cpp reads while a
-	// shader is being PARSED - so a rung for them would have meant re-parsing
+	// What they decided was the fast lighting path (gone since BND-02), which
+	// tr_shader.cpp read while a shader was being PARSED - so a rung for them would have meant re-parsing
 	// every material without reloading the map, and that runs into shader_t and
 	// its stages living in the hunk. See Vid-Restart-Ladder.md.
 	vk.normalMappingActive = qtrue;
 	vk.specularMappingActive = qtrue;
 
-	// So the fast path is now a statement about the DEVICE and nothing else,
-	// which is what it should always have been: it is not a lesser setting, it
-	// is what this renderer falls back to when the hardware cannot carry the
-	// material textures.
+	// There is one lighting path, and a device that cannot carry it is refused.
+	//
+	// This used to fall back to "fastlight", a second, non-PBR lighting path
+	// with its own half of every generated shader. The owner decided on 24.09
+	// that it is not needed (BND-02): the game is built for one look, and a
+	// fallback that draws a different game is not a fallback. So a device
+	// without push descriptors, or with fewer bound descriptor sets than the
+	// layout uses, gets a refusal that names what is missing, and bindless
+	// (BND-04) is what would lift the set limit.
 	//
 	// VK_DESC_COUNT, not a number typed next to it. The layout uses sets 0
 	// through 9 and VK_DESC_COUNT says 10; this asked for 11, which is the count
@@ -1454,8 +1459,14 @@ void vk_initialize( void )
 	// exactly 10 - enough for every set this renderer actually binds - had the
 	// whole PBR path switched off for a set nothing creates. The constant is the
 	// only thing that can be right by construction.
-	if ( vk.maxBoundDescriptorSets < VK_DESC_COUNT || !vk.pushDescriptorAvailable ) {
-		vk.useFastLight = qtrue;
+	if ( !vk.pushDescriptorAvailable ) {
+		Com_Error( ERR_FATAL, "DF3 cannot run on this device: it has no %s, which is what "
+			"lets the five material textures share one descriptor set",
+			VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME );
+	}
+	if ( vk.maxBoundDescriptorSets < VK_DESC_COUNT ) {
+		Com_Error( ERR_FATAL, "DF3 cannot run on this device: it reports maxBoundDescriptorSets %i, "
+			"and the renderer needs %i", (int)vk.maxBoundDescriptorSets, VK_DESC_COUNT );
 	}
 
 #if defined(DF3_VK_TRACE)
@@ -1471,32 +1482,14 @@ void vk_initialize( void )
 	CL_RefPrintf( PRINT_ALL, "DF3: trace build, writing vk_log.log into the working directory\n" );
 #endif
 
-	// Say which lighting path is actually running. This used to be silent: on a
-	// device reporting maxBoundDescriptorSets < 11 the whole PBR path switched
-	// itself off without a word, so the renderer looked like it was doing PBR
-	// while it was not. A feature that turns itself off has to say so - a
-	// renderer that quietly does less looks like a renderer that is slow for no
-	// reason - and this line is also what tools/verify/verify.py keys on to tell
-	// you which path was measured.
-	if ( vk.useFastLight ) {
-		if ( !vk.pushDescriptorAvailable ) {
-			CL_RefPrintf( PRINT_WARNING,
-				"DF3: lighting path = fastlight (PBR OFF): this device has no "
-				"%s, which is what lets the five material textures share one "
-				"descriptor set.\n", VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME );
-		} else if ( vk.maxBoundDescriptorSets < VK_DESC_COUNT ) {
-			CL_RefPrintf( PRINT_WARNING,
-				"DF3: lighting path = fastlight (PBR OFF): this device reports maxBoundDescriptorSets %i, "
-				"and the PBR path needs %i. Push descriptors remove this limit.\n",
-				vk.maxBoundDescriptorSets, VK_DESC_COUNT );
-		}
-	} else {
-		CL_RefPrintf( PRINT_ALL, "DF3: lighting path = PBR (maxBoundDescriptorSets %i)\n",
-			vk.maxBoundDescriptorSets );
-	}
+	// Still said out loud, although there is only one path now: this line is
+	// what tools/verify/verify.py keys on, and a package built before BND-02
+	// can still report the other one.
+	CL_RefPrintf( PRINT_ALL, "DF3: lighting path = PBR (maxBoundDescriptorSets %i)\n",
+		vk.maxBoundDescriptorSets );
 
 #ifdef VK_DLIGHT_GPU
-	if ( !vk.useFastLight && r_dlightMethod->integer )
+	if ( r_dlightMethod->integer )
 		vk.useGPUDLight = qtrue;
 #endif
 

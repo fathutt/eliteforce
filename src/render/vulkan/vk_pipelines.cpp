@@ -126,8 +126,7 @@ void vk_create_descriptor_layout( void )
         pool_size[0].descriptorCount +=
             NUM_COMMAND_BUFFERS * ( VK_DESC_UNIFORM_BINDING_COUNT - VK_DESC_UNIFORM_COUNT );
 
-        if ( !vk.useFastLight || vk.cubemapActive )
-            pool_size[0].descriptorCount += 1 + ( MAX_DRAWIMAGES * 2 ); // + 1:  brdf-lut | MAX_DRAWIMAGES * (physical + normal)
+        pool_size[0].descriptorCount += 1 + ( MAX_DRAWIMAGES * 2 ); // + 1:  brdf-lut | MAX_DRAWIMAGES * (physical + normal)
 
         pool_size[1].type = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
         pool_size[1].descriptorCount = VK_DESC_UNIFORM_COUNT * NUM_COMMAND_BUFFERS;
@@ -613,7 +612,7 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
     }
 
  #ifdef USE_VK_PBR 
-    if ( def->vk_light_flags && !vk.useFastLight )
+    if ( def->vk_light_flags )
     {
         vk_push_bind( 8, sizeof(vec4_t) );                          // qtangent
         vk_push_attr( 8, 8, VK_FORMAT_R32G32B32A32_SFLOAT );
@@ -658,16 +657,11 @@ static void vk_push_vertex_input_binding_attribute( const Vk_Pipeline_Def *def )
             case TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV:  
                 break;
             default:
-                if ( (def->vk_light_flags && !vk.useFastLight) || def->vbo_ghoul2 || def->vbo_mdv ) 
+                if ( def->vk_light_flags || def->vbo_ghoul2 || def->vbo_mdv ) 
                 {
                     vk_push_bind( 5, sizeof( vec4_t ) );    // normals
                     vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
                 } 
-                else if ((def->vk_light_flags & LIGHTDEF_USE_LIGHT_VECTOR) && vk.useFastLight ) 
-                {
-                    vk_push_bind( 5, sizeof( vec4_t ) );    // normals
-                    vk_push_attr( 5, 5, VK_FORMAT_R32G32B32A32_SFLOAT );
-                }
                 break;
         }
 
@@ -1109,8 +1103,6 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     else if ( def->vk_light_flags & LIGHTDEF_USE_LIGHT_DYNAMIC )
         light = 4;
 
-    const int fastlight = vk.useFastLight ? 1 : 0;
-
     const int pbr = def->vk_pbr_flags ? 1 : 0;      // 0: off, 1: on
 
     int vbo = 0;
@@ -1126,11 +1118,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         break;
         case TYPE_REFRACTION:
             vs_module = &vk.shaders.refraction_vs[vbo];
-            // The fastlight half has no physical-map sampler at all, because on
-            // a device that reports the Vulkan minimum of eight bound descriptor
-            // sets the pipeline layout only has four and a referenced set has to
-            // be in it.
-            fs_module = &vk.shaders.refraction_fs[fastlight];
+            fs_module = &vk.shaders.refraction_fs;
         break;
         case TYPE_SINGLE_TEXTURE_LIGHTING:
             vs_module = &vk.shaders.vert.light[0];
@@ -1144,7 +1132,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
         case TYPE_SINGLE_TEXTURE_DF:
             state_bits |= GLS_DEPTHMASK_TRUE;
-            vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0][0];    // need compatible fragment shader
+            vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0];    // need compatible fragment shader
             fs_module = &vk.shaders.frag.gen0_df;
             break;
 
@@ -1158,7 +1146,7 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         // shader wants exactly those. What is different is entirely on the
         // fragment side.
         case TYPE_SINGLE_TEXTURE_MSDF:
-            vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0][0];
+            vs_module = &vk.shaders.vert.gen[0][0][0][0][0][0];
             fs_module = &vk.shaders.msdf_fs;
             break;
 
@@ -1168,41 +1156,41 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
             break;
 
         case TYPE_SINGLE_TEXTURE:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][0][0][0][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][0][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][0][0][0][0];
+            fs_module = &vk.shaders.frag.gen[light][0][0][0];
             break;
 
         case TYPE_SINGLE_TEXTURE_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][0][0][1][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][0][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][0][0][1][0];
+            fs_module = &vk.shaders.frag.gen[light][0][0][0];
             break;
 
         case TYPE_MULTI_TEXTURE_MUL2:
         case TYPE_MULTI_TEXTURE_ADD2_IDENTITY:
         case TYPE_MULTI_TEXTURE_ADD2:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][1][0][0][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][1][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][1][0][0][0];
+            fs_module = &vk.shaders.frag.gen[light][1][0][0];
             break;
 
         case TYPE_MULTI_TEXTURE_MUL2_ENV:
         case TYPE_MULTI_TEXTURE_ADD2_IDENTITY_ENV:
         case TYPE_MULTI_TEXTURE_ADD2_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][1][0][1][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][1][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][1][0][1][0];
+            fs_module = &vk.shaders.frag.gen[light][1][0][0];
             break;
 
         case TYPE_MULTI_TEXTURE_MUL3:
         case TYPE_MULTI_TEXTURE_ADD3_IDENTITY:
         case TYPE_MULTI_TEXTURE_ADD3:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][2][0][0][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][2][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][2][0][0][0];
+            fs_module = &vk.shaders.frag.gen[light][2][0][0];
             break;
 
         case TYPE_MULTI_TEXTURE_MUL3_ENV:
         case TYPE_MULTI_TEXTURE_ADD3_IDENTITY_ENV:
         case TYPE_MULTI_TEXTURE_ADD3_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][2][0][1][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][2][0][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][2][0][1][0];
+            fs_module = &vk.shaders.frag.gen[light][2][0][0];
             break;
 
         case TYPE_BLEND2_ADD:
@@ -1212,8 +1200,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         case TYPE_BLEND2_MIX_ALPHA:
         case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA:
         case TYPE_BLEND2_DST_COLOR_SRC_ALPHA:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][1][1][0][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][1][1][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][1][1][0][0];
+            fs_module = &vk.shaders.frag.gen[light][1][1][0];
             break;
 
         case TYPE_BLEND2_ADD_ENV:
@@ -1223,8 +1211,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         case TYPE_BLEND2_MIX_ALPHA_ENV:
         case TYPE_BLEND2_MIX_ONE_MINUS_ALPHA_ENV:
         case TYPE_BLEND2_DST_COLOR_SRC_ALPHA_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][1][1][1][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][1][1][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][1][1][1][0];
+            fs_module = &vk.shaders.frag.gen[light][1][1][0];
             break;
 
         case TYPE_BLEND3_ADD:
@@ -1234,8 +1222,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         case TYPE_BLEND3_MIX_ALPHA:
         case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA:
         case TYPE_BLEND3_DST_COLOR_SRC_ALPHA:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][2][1][0][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][2][1][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][2][1][0][0];
+            fs_module = &vk.shaders.frag.gen[light][2][1][0];
             break;
 
         case TYPE_BLEND3_ADD_ENV:
@@ -1245,8 +1233,8 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         case TYPE_BLEND3_MIX_ALPHA_ENV:
         case TYPE_BLEND3_MIX_ONE_MINUS_ALPHA_ENV:
         case TYPE_BLEND3_DST_COLOR_SRC_ALPHA_ENV:
-            vs_module = &vk.shaders.vert.gen[vbo][fastlight][light][2][1][1][0];
-            fs_module = &vk.shaders.frag.gen[fastlight][light][2][1][0];
+            vs_module = &vk.shaders.vert.gen[vbo][light][2][1][1][0];
+            fs_module = &vk.shaders.frag.gen[light][2][1][0];
             break;
 
         case TYPE_COLOR_WHITE:

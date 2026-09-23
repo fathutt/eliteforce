@@ -21,10 +21,6 @@
       { "id": "ghoul2_", "defines": ["USE_VBO_GHOUL2"] },
       { "id": "mdv_",    "defines": ["USE_VBO_MDV"] }
     ],
-    "fastlight": [
-      { "id": "",           "defines": [] },
-      { "id": "fastlight_", "defines": ["USE_FAST_LIGHT"] }
-    ],
     "light": [
       { "id": "",         "defines": [] },
       { "id": "lightmap_", "defines": ["USE_LIGHTMAP"] },
@@ -95,10 +91,7 @@
       "name": "refraction_{vbo}",
       "slot": "refraction_vs[{vbo.index}]" },
 
-    { "source": "refraction_frag.tmpl", "stage": "frag",
-      "product": ["fastlight"],
-      "name": "refraction_frag_{fastlight}",
-      "slot": "refraction_fs[{fastlight.index}]" },
+    { "name": "refraction_frag", "source": "refraction_frag.tmpl", "stage": "frag", "defines": [], "slot": "refraction_fs" },
 
     { "source": "depth_resolve.tmpl", "stage": "frag",
       "product": ["depthms"],
@@ -109,15 +102,15 @@
     { "name": "liquid_frag", "source": "liquid_frag.tmpl", "stage": "frag", "defines": [], "slot": "liquid_fs" },
 
     { "source": "gen_vert.tmpl", "stage": "vert",
-      "product": ["vbo", "fastlight", "light", "tx", "cl", "env", "fog"],
-      "name": "vert_{vbo}{fastlight}{light}{tx}{cl}{env}{fog}",
-      "slot": "vert.gen[{vbo.index}][{fastlight.index}][{light.index}][{tx.index}][{cl.index}][{env.index}][{fog.index}]" },
+      "product": ["vbo", "light", "tx", "cl", "env", "fog"],
+      "name": "vert_{vbo}{light}{tx}{cl}{env}{fog}",
+      "slot": "vert.gen[{vbo.index}][{light.index}][{tx.index}][{cl.index}][{env.index}][{fog.index}]" },
 
     { "source": "gen_frag.tmpl", "stage": "frag",
-      "product": ["fastlight", "light", "tx", "cl", "fog"],
-      "name": "frag_{fastlight}{light}{tx}{cl}{fog}",
+      "product": ["light", "tx", "cl", "fog"],
+      "name": "frag_{light}{tx}{cl}{fog}",
       "extra_defines_when": [{ "condition": "tx.index == 0", "defines": ["USE_ATEST"] }],
-      "slot": "frag.gen[{fastlight.index}][{light.index}][{tx.index}][{cl.index}][{fog.index}]" }
+      "slot": "frag.gen[{light.index}][{tx.index}][{cl.index}][{fog.index}]" }
   ],
 
   "standalone": {

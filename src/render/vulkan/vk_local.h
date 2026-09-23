@@ -1509,7 +1509,7 @@ typedef struct {
 			// FIVE and not four in the light dimension: none, lightmap, light
 			// vector, vertex colour, and dynamic-only. See
 			// LIGHTDEF_USE_LIGHT_DYNAMIC.
-			VkShaderModule gen[3][2][5][3][2][2][2]; // vbo[0,1], pbr[0,1], tx[0,1,2], cl[0,1] env0[0,1] fog[0,1]
+			VkShaderModule gen[3][5][3][2][2][2]; // vbo[0,1,2], light[0..4], tx[0,1,2], cl[0,1] env0[0,1] fog[0,1]
 			VkShaderModule light[2]; // fog[0,1]
 			VkShaderModule gen0_ident;
 			VkShaderModule fog[3][3];	// vbo[0,1,2], fog mode[linear, exp, volumetric]
@@ -1518,7 +1518,7 @@ typedef struct {
 		struct {
 			VkShaderModule gen0_ident;
 			VkShaderModule gen0_df;
-			VkShaderModule gen[2][5][3][2][2]; // pbr[0,1], tx[0,1,2] cl[0,1] fog[0,1]
+			VkShaderModule gen[5][3][2][2]; // light[0..4], tx[0,1,2] cl[0,1] fog[0,1]
 			VkShaderModule light[2][2]; // linear[0,1] fog[0,1]
 			VkShaderModule fog[3];	// fog mode[linear, exp, volumetric]
 		}	frag;
@@ -1556,7 +1556,7 @@ typedef struct {
 		VkShaderModule irradiancecube_fs;
 		VkShaderModule prefilterenvmap_fs;
 		VkShaderModule refraction_vs[3];
-		VkShaderModule refraction_fs[2];	// [0] pbr, [1] fastlight - see refraction_frag.tmpl
+		VkShaderModule refraction_fs;
 		VkShaderModule depth_resolve_fs[2];	// [0] single-sample, [1] multisampled
 		VkShaderModule liquid_vs;
 		VkShaderModule liquid_fs;
@@ -1572,7 +1572,6 @@ typedef struct {
 	qboolean normalMappingActive;
 	qboolean specularMappingActive;
 
-	qboolean useFastLight;
 #ifdef VK_DLIGHT_GPU
 	qboolean useGPUDLight;
 #endif

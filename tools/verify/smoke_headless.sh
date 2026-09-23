@@ -8883,6 +8883,10 @@ fi
 # So the default lane asks for fastlight, and PBR gets a lane of its own.
 # DF3_SMOKE_PBR=1 turns it on; it is not in the stage list yet, for the same
 # reason the vid_restart lane is not: it still has something to say.
+#
+# 24.09 (BND-02): there is no fastlight any more - the renderer has one
+# lighting path and refuses a device that cannot carry it - so every lane here
+# measures PBR, and the expected colours are PBR ones.
 # The character's skin is not checked here yet, and what is missing is written
 # down because it was nearly claimed twice.
 #

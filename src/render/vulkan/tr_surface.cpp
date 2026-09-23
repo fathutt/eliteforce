@@ -1952,19 +1952,17 @@ void RB_SurfaceGrid( srfGridMesh_t *cv ) {
 				normal[2] = dv->normal[2];
 				normal += 4;
 
-				if ( !vk.useFastLight ) {
-					qtangent[0] = dv->qtangent[0];
-					qtangent[1] = dv->qtangent[1];
-					qtangent[2] = dv->qtangent[2];
-					qtangent[3] = dv->qtangent[3];
-					qtangent += 4;
+				qtangent[0] = dv->qtangent[0];
+				qtangent[1] = dv->qtangent[1];
+				qtangent[2] = dv->qtangent[2];
+				qtangent[3] = dv->qtangent[3];
+				qtangent += 4;
 
-					lightdir[0] = dv->lightdir[0];
-					lightdir[1] = dv->lightdir[1];
-					lightdir[2] = dv->lightdir[2];
-					lightdir[3] = 0.0;
-					lightdir += 4;
-				}
+				lightdir[0] = dv->lightdir[0];
+				lightdir[1] = dv->lightdir[1];
+				lightdir[2] = dv->lightdir[2];
+				lightdir[3] = 0.0;
+				lightdir += 4;
 
 				*(unsigned *)color = ComputeFinalVertexColor((byte *)dv->color);
 				color += 4;

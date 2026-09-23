@@ -2111,7 +2111,7 @@ static qboolean ParseStage(shaderStage_t *stage, const char **text)
 	}
 
 #ifdef USE_VK_PBR
-	if ( !vk.useFastLight && ( physicalAlbedoName || stage->physicalMapType != PHYS_NONE ) ) 
+	if ( physicalAlbedoName || stage->physicalMapType != PHYS_NONE ) 
 	{
 		imgFlags_t flags = IMGFLAG_NOLIGHTSCALE;
 
@@ -5795,7 +5795,7 @@ static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 		def->vk_light_flags |= LIGHTDEF_USE_LIGHT_VERTEX;
 #ifdef USE_VK_PBR
 	if ( !pStage->bundle[0].isLightmap && pStage->bundle[0].image[0] != NULL &&
-		def->vk_light_flags && !vk.useFastLight )
+		def->vk_light_flags )
 	{
 		FindStagePhysicalMaps( pStage );
 	}
@@ -5818,16 +5818,13 @@ static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 	// built - so the same wall stopped being lit the day the lights moved. This
 	// is that rule, restored: one answer to "what can be lit", used by both
 	// paths.
-	//
-	// Only when the fast path is off, because the fast path still draws its
-	// lights the old way and would then draw them twice.
-	if ( !vk.useFastLight && def->vk_light_flags == 0
+	if ( def->vk_light_flags == 0
 		&& shader.lightingStage >= 0 && pStage == &stages[shader.lightingStage] )
 	{
 		def->vk_light_flags |= LIGHTDEF_USE_LIGHT_DYNAMIC;
 	}
 
-	if ( def->vk_light_flags && !vk.useFastLight ) 
+	if ( def->vk_light_flags ) 
 	{
 		pStage->tessFlags |= TESS_TANGENT | TESS_NNN;
 

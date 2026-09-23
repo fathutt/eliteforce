@@ -1288,7 +1288,7 @@ void vk_update_descriptor( int tmu, VkDescriptorSet curDesSet )
 // surface.
 void vk_update_pbr_descriptor( int binding, const image_t *image )
 {
-	if ( !vk.pushDescriptorAvailable || vk.useFastLight ) {
+	if ( !vk.pushDescriptorAvailable ) {
 		return;
 	}
 	if ( binding < 0 || binding >= VK_DESC_PBR_BINDING_COUNT || image == NULL ) {
@@ -1312,7 +1312,7 @@ void vk_update_pbr_descriptor( int binding, const image_t *image )
 // reloaded, which is the property the image case does not have.
 void vk_update_pbr_descriptor_raw( int binding, const VkDescriptorImageInfo *info )
 {
-	if ( !vk.pushDescriptorAvailable || vk.useFastLight ) {
+	if ( !vk.pushDescriptorAvailable ) {
 		return;
 	}
 	if ( binding < 0 || binding >= VK_DESC_PBR_BINDING_COUNT ) {
@@ -1454,7 +1454,7 @@ void vk_push_pbr_descriptor( VkPipelineLayout layout,
 	VkDescriptorImageInfo	images[VK_DESC_PBR_BINDING_COUNT];
 	uint32_t				i;
 
-	if ( !vk.pushDescriptorAvailable || vk.useFastLight ) {
+	if ( !vk.pushDescriptorAvailable ) {
 		return;
 	}
 
@@ -3940,7 +3940,7 @@ void RB_StageIteratorGeneric( void )
 		// removed glow handling statement, this results in unnecessary glow pass binds?
 #ifdef USE_VK_PBR
 		{
-			qboolean has_cubemap = ( !vk.useFastLight && tr.numCubemaps && tess.cubemapIndex > 0) ? qtrue : qfalse;
+			qboolean has_cubemap = ( tr.numCubemaps && tess.cubemapIndex > 0) ? qtrue : qfalse;
 
 			if ( def.vk_light_flags )
 				vk_update_pbr_descriptor_raw( VK_DESC_PBR_BRDFLUT_BINDING, &vk.brdflut_descriptor_info );

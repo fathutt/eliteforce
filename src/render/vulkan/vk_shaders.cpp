@@ -245,17 +245,18 @@ void vk_destroy_shader_modules( void )
 {
     int i, j, k, l, m, n, o;
 
+    // The light level runs to five, not four: none, lightmap, light vector,
+    // vertex colour and dynamic-only. The loop said four, and so never
+    // destroyed a dynamic-only module; counted from the array now.
     for ( i = 0; i < 3; i++ ) {
-        for ( j = 0; j < 2; j++ ) {
-            for ( k = 0; k < 4; k++ ) {
-                for ( l = 0; l < 3; l++ ) {
-                    for ( m = 0; m < 2; m++ ) {
-                        for ( n = 0; n < 2; n++ ) {
-                            for ( o = 0; o < 2; o++ ) {
-                                if ( vk.shaders.vert.gen[i][j][k][l][m][n][o] != VK_NULL_HANDLE ) {
-                                    vkDestroyShaderModule( vk.device, vk.shaders.vert.gen[i][j][k][l][m][n][o], NULL );
-                                    vk.shaders.vert.gen[i][j][k][l][m][n][o] = VK_NULL_HANDLE;
-                                }
+        for ( k = 0; k < (int)ARRAY_LEN( vk.shaders.frag.gen ); k++ ) {
+            for ( l = 0; l < 3; l++ ) {
+                for ( m = 0; m < 2; m++ ) {
+                    for ( n = 0; n < 2; n++ ) {
+                        for ( o = 0; o < 2; o++ ) {
+                            if ( vk.shaders.vert.gen[i][k][l][m][n][o] != VK_NULL_HANDLE ) {
+                                vkDestroyShaderModule( vk.device, vk.shaders.vert.gen[i][k][l][m][n][o], NULL );
+                                vk.shaders.vert.gen[i][k][l][m][n][o] = VK_NULL_HANDLE;
                             }
                         }
                     }
@@ -264,15 +265,13 @@ void vk_destroy_shader_modules( void )
         }
     }
 
-    for ( j = 0; j < 2; j++ ) {
-        for ( k = 0; k < 4; k++ ) {
-            for ( l = 0; l < 3; l++ ) {
-                for ( m = 0; m < 2; m++ ) {
-                    for ( n = 0; n < 2; n++ ) {
-                        if ( vk.shaders.frag.gen[j][k][l][m][n] != VK_NULL_HANDLE ) {
-                            vkDestroyShaderModule( vk.device, vk.shaders.frag.gen[j][k][l][m][n], NULL );
-                            vk.shaders.frag.gen[j][k][l][m][n] = VK_NULL_HANDLE;
-                        }
+    for ( k = 0; k < (int)ARRAY_LEN( vk.shaders.frag.gen ); k++ ) {
+        for ( l = 0; l < 3; l++ ) {
+            for ( m = 0; m < 2; m++ ) {
+                for ( n = 0; n < 2; n++ ) {
+                    if ( vk.shaders.frag.gen[k][l][m][n] != VK_NULL_HANDLE ) {
+                        vkDestroyShaderModule( vk.device, vk.shaders.frag.gen[k][l][m][n], NULL );
+                        vk.shaders.frag.gen[k][l][m][n] = VK_NULL_HANDLE;
                     }
                 }
             }
@@ -321,8 +320,7 @@ void vk_destroy_shader_modules( void )
     for ( i = 0; i < 3; i++ )
         vkDestroyShaderModule(vk.device, vk.shaders.refraction_vs[i], NULL);
 
-    for ( i = 0; i < 2; i++ )
-        vkDestroyShaderModule(vk.device, vk.shaders.refraction_fs[i], NULL);
+    vkDestroyShaderModule(vk.device, vk.shaders.refraction_fs, NULL);
 
     for ( i = 0; i < 2; i++ )
         vkDestroyShaderModule(vk.device, vk.shaders.depth_resolve_fs[i], NULL);

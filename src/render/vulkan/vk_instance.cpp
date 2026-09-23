@@ -722,8 +722,8 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		// set instead of five, and so what decides whether the PBR path can run
 		// on a device that reports the common limit of eight bound sets. Every
 		// desktop driver has had it for years and it is core in Vulkan 1.4;
-		// where it is missing, vk_initialize says so and falls back to
-		// fastlight rather than binding sets that are not in the layout.
+		// where it is missing, vk_initialize refuses the device: there is no
+		// second lighting path to fall back to (BND-02).
 		if ( pushDescriptor ) {
 			device_extension_list[device_extension_count++] = VK_KHR_PUSH_DESCRIPTOR_EXTENSION_NAME;
 			vk.pushDescriptorAvailable = qtrue;

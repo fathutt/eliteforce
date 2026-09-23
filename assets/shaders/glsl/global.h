@@ -29,7 +29,7 @@
 	    #define USE_LIGHT
     #endif
 
-    #if defined(USE_LIGHT) && !defined(USE_FAST_LIGHT)
+    #if defined(USE_LIGHT)
 	    #define PER_PIXEL_LIGHTING 
     #endif
 #endif
@@ -171,9 +171,9 @@
 // white sheet. That is what this replaces.
 //
 // Here rather than on VK_DESC_PBR for the reason the two above are here, plus
-// one more: the PBR set is a push descriptor gated on
-// vk.pushDescriptorAvailable && !vk.useFastLight, so anything parked there is
-// missing on exactly the software rasteriser the bench runs on.
+// one more: the PBR set is a push descriptor, and until BND-02 it was also
+// gated on the fast lighting path, so anything parked there was missing on
+// exactly the software rasteriser the bench ran on.
 //
 // Always written, and written with tr.emptyCubemap when the map has no sky
 // faces to gather - a descriptor that points at nothing is not a descriptor.

@@ -117,7 +117,8 @@ def main(argv: list[str]) -> int:
         print(
             f"\nnote: maxBoundDescriptorSets = {sets} (< 11). Upstream rd-vulkan would "
             "silently fall back to useFastLight here and disable PBR without a message. "
-            "Until bindless lands, the renderer must fail loudly instead."
+            "DF3 has no such fallback since BND-02: it refuses the device by name, "
+            "until bindless (BND-04) lifts the limit."
         )
 
     if missing:

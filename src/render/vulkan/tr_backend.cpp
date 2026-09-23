@@ -2394,7 +2394,7 @@ const void	*RB_DrawSurfs( const void *data ) {
 
 #ifdef USE_PMLIGHT
 	// revisit this when implementing gpu dlights
-	if ( /*vk.useFastLight &&*/ backEnd.refdef.numLitSurfs ) {
+	if ( backEnd.refdef.numLitSurfs ) {
 		RB_BeginDrawingLitSurfs();
 		RB_LightingPass();
 	}
