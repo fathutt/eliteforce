@@ -515,6 +515,13 @@ failed=()
 unchecked=()
 stage_seconds=()
 RUN_STARTED=$( date +%s )
+
+# THE BASE RUNS IN ITS OWN LANES, NOT IN EVERY LANE. See DF3_SMOKE_LEAN in
+# tools/verify/smoke_headless.sh: every lane from here is lean unless it says
+# otherwise, and the lanes that are the base - on this build, on the debug
+# build, through a pk3, without the upload queue, on the bundled libraries -
+# say otherwise. A caller can set DF3_SMOKE_LEAN=0 to run every lane whole.
+export DF3_SMOKE_LEAN="${DF3_SMOKE_LEAN:-1}"
 # Every stage says how long it took, and there is a table at the end.
 #
 # The list has grown from twenty-six stages to thirty-one in two days and a
@@ -967,6 +974,7 @@ stage_internallibs() {
 # minizip, which is the bundled copy on EVERY platform including this one, and
 # the one piece of this whole family with a security case attached to it.
 stage_internalpak() {
+    DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_PK3=1 \
     DF3_SMOKE_SOUND=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_INTERNALPAK_DISPLAY:-:98}" \
@@ -980,6 +988,7 @@ stage_internalpak() {
 # exists because libjpeg came up for replacement with no check over it at all.
 # See write_block_jpeg in tools/verify/make_test_material.py.
 stage_internalimages() {
+    DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_WATERMIRROR=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_INTERNALIMAGES_DISPLAY:-:97}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/internal"
@@ -1795,7 +1804,8 @@ stage_tests_cxx() {
 # lane takes between forty-four and ninety seconds, which is inside every
 # timeout as they stand. No lane needed its timeout raised.
 stage_smoke() {
-    bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+    DF3_SMOKE_LEAN=0 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
 # THE DEBUG BUILD WAS COMPILED AND NEVER RUN, for as long as there has been a
@@ -1837,7 +1847,7 @@ stage_smokedebug() {
     stage_debug &&
     mkdir -p "$BUILD_ROOT/debug/base" &&
     cp "$BUILD_ROOT/release/base/shaders.pak" "$BUILD_ROOT/debug/base/shaders.pak" &&
-    bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/debug"
+    DF3_SMOKE_LEAN=0 bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/debug"
 }
 
 # The depth pre-pass, checked the only way it can honestly be checked: it is a
@@ -2029,6 +2039,7 @@ stage_badbsp() {
 # it; the answer now is better, because it is a cvar and the bench can take the
 # branch instead of only compiling it.
 stage_smokenoqueue() {
+    DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_NO_UPLOAD_QUEUE=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_NOQUEUE_DISPLAY:-:94}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -2110,6 +2121,7 @@ stage_smokesun() {
 }
 
 stage_smokejo() {
+    DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_GAME=jo \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JO_DISPLAY:-:96}" \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
@@ -2189,6 +2201,7 @@ stage_move() {
 # backwards in an archived file, and the archive path under the sanitizers - the
 # san lane above reads loose files.
 stage_smokepak() {
+    DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_PK3=1 \
     DF3_SMOKE_SOUND=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_PAK_DISPLAY:-:89}" \
@@ -3776,6 +3789,7 @@ stage_smokecubemap() {
 # his weapon away. The fixture now writes one statement whose data is three
 # bytes, and this is the lane where that costs nothing and asks the question.
 stage_smokesan() {
+    DF3_SMOKE_LEAN=0 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_DISPLAY:-:98}" \
     DF3_SMOKE_NO_VALIDATION=1 \
     DF3_SMOKE_SOUND=1 \

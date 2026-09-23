@@ -1450,6 +1450,40 @@ df3_xvfb_own "$DISPLAY_NUM" "${DF3_SMOKE_SCREEN:-1280x720}" || exit 2
 # with numbers behind it instead of a number that happened to work.
 SETTLE=200
 
+# THE BASE, ONCE - DF3_SMOKE_LEAN (BENCH-TIME, step 2).
+#
+# Every lane is this script, and until 23.09 every lane ran all of it: the
+# console and its drawer, the animated model, the seam, the dissolve frozen
+# halfway, the sky from four headings - about seventy seconds of a lane that
+# alone takes a hundred and thirty, and then its own one or two checks on top.
+# The sweep of 23.09 measured it: smokedglow 358 s, smoke itself 367. Ninety
+# lanes ran the base ninety times, which was three of the four and a half hours
+# the lanes cost laid end to end.
+#
+# The base is smoke's job and smokejo's (and the lanes that ARE the base on
+# another build or another path: smokedebug, smokenoqueue, smokepak,
+# internalpak, internalimages, smokesan). local.sh sets DF3_SMOKE_LEAN=1 for
+# every other lane, and a lean lane skips these blocks, steps and checks
+# together:
+#
+#   console   the console, its drawer and the pointer on it
+#   md3       the animated model's three frames
+#   seam      the seam across the model's normals
+#   wipe      the dissolve frozen at 45 per cent - the map change stays, since
+#             the lanes after it are on that map
+#   sky       the sky from three more headings (the one straight shot stays)
+#
+# Nothing else moves: the maps are the same maps in the same order and every
+# lane's own steps land where they did. What a lean lane no longer does is
+# answer for the base. Run by hand, this script is the full run, as before.
+#
+# DF3_SMOKE_PLAIN already dropped the same blocks for its own reason (a plain
+# run draws no sky and no interface), so base_block answers both.
+LEAN="${DF3_SMOKE_LEAN:-0}"
+base_block() {
+    [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "$LEAN" != "1" ]
+}
+
 INMAP_STEP=( +wait 20 +map df3_room +wait $SETTLE
              +screenshot_tga df3_inmap +zone_details +wait 5 )
 
@@ -3775,7 +3809,7 @@ fi
 #
 # Eleven +commands become two. That is the same fix the seam steps already use,
 # and it is why they use it.
-if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ]; then
+if base_block; then
     {
         echo "testmodel models/df3/anim.md3 1"
         echo "wait 30"
@@ -4567,10 +4601,15 @@ else
     #
     # It only started failing when the map's floor became visible, because until
     # then there was nothing behind the boundary for it to differ against.
-    INMAP_STEP+=( +set r_dissolveType 1 +set r_dissolveFreeze 45
-                  +wait 20 +map df3_room2 +wait $SETTLE
-                  +screenshot_tga df3_wipe +wait 20
-                  +set r_dissolveFreeze -1 +wait $SETTLE )
+    if base_block; then
+        INMAP_STEP+=( +set r_dissolveType 1 +set r_dissolveFreeze 45
+                      +wait 20 +map df3_room2 +wait $SETTLE
+                      +screenshot_tga df3_wipe +wait 20
+                      +set r_dissolveFreeze -1 +wait $SETTLE )
+    else
+        # lean: the same map, reached without photographing the way there
+        INMAP_STEP+=( +wait 20 +map df3_room2 +wait $SETTLE )
+    fi
 
     # A plain run pins the camera before this shot, and the reason is worth
     # writing down because it was read as a renderer defect twice.
@@ -4688,11 +4727,17 @@ else
     # That is not a dodge around frames that would not compare: a plain run draws
     # no sky, so three more headings are three more chances for the camera to be
     # a pixel from where it was last time and nothing else at all.
-    if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ]; then
+    if base_block; then
         INMAP_STEP+=( +setviewpos 0 0 -15 0   +wait 90 +screenshot_tga df3_sky_rt +wait 10
                       +setviewpos 0 0 -15 180 +wait 90 +screenshot_tga df3_sky_lf +wait 10
                       +setviewpos 0 0 -15 270 +wait 90 +screenshot_tga df3_sky_ft +wait 10 )
+    fi
 
+    # The fog and the picmip lanes live here, on the second map, and a lean run
+    # keeps them: they sat inside the guard the headings above had, and the
+    # first lean sweep (24.09) lost all six of their measurements to it -
+    # lane_queue.py covers named both.
+    if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ]; then
     if [ "${DF3_SMOKE_FOG:-0}" = "1" ]; then
         # The fog, measured against itself.
         #
@@ -8557,7 +8602,7 @@ fi
 } > "$RUN/base/df3_console.cfg"
 
 CONSOLE_STEP=( +exec df3_console.cfg +wait 90 )
-if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
+if ! base_block; then
     CONSOLE_STEP=()
 fi
 
@@ -10857,7 +10902,7 @@ if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
     require 'no ambient sound sets in sound/sound.txt'
 fi
 require 'Wrote screenshots/df3_smoke.tga'
-[ "${DF3_SMOKE_PLAIN:-0}" = "1" ] || require 'Wrote screenshots/df3_console.tga'
+base_block && require 'Wrote screenshots/df3_console.tga'
 
 # The console as a document. See the note beside CONSOLE_STEP.
 #
@@ -10867,7 +10912,7 @@ require 'Wrote screenshots/df3_smoke.tga'
 # back to drawing itself the old way, which is the designed behaviour and the
 # reason the old console is still in the tree. Demanding a document there would
 # be demanding that the fallback not work.
-if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
+if base_block && [ "$SHIP_BUILD_DATA" = "1" ]; then
     # It IS a document. Without this every check below is vacuously true on a
     # run where rml/console.rml did not load, because the commands would answer
     # "no document is up" and nothing would demand otherwise.
@@ -11026,7 +11071,7 @@ require 'Wrote screenshots/df3_wiped.tga'
 # line is the menu. Eight of the defects found so far were only reachable from
 # here, six of them reads or writes out of bounds.
 SHOTS=( "df3_smoke 2" "df3_console 200" "df3_wiped 2" )
-if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
+if ! base_block; then
     SHOTS=( "df3_smoke 2" "df3_wiped 2" )
 fi
 # EXCEPT ON A MAP SOMEBODY ELSE MADE. These two are about the fixture's second
@@ -17586,7 +17631,7 @@ sky_view() {
     fi
 }
 
-if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
+if base_block && [ -f "$RUN/home/$HOME_DATA_NAME/screenshots/df3_sky.tga" ]; then
     sky_view df3_sky_rt "+X (rt)"
     sky_view df3_sky_lf "-X (lf)"
     sky_view df3_sky_ft "-Y (ft)"

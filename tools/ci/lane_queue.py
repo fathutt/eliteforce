@@ -34,8 +34,16 @@ side and names every measurement that moved: a lane that measures something
 different with fifteen neighbours than with none depends on time rather than on
 frames, and that is a defect of the lane (rule 2 of BENCH-TIME).
 
+WHAT A LEAN LANE STILL MEASURES. Since BENCH-TIME step 2 a lane skips the
+base (DF3_SMOKE_LEAN in smoke_headless.sh); covers mode proves that it lost
+only the base. For every lane in both runs, each measurement the full run
+took that the base lanes do not also take must be in the lean run too. A
+lane whose own check vanished with the base - because it was reading one of
+the base's frames without saying so - is named, and the mode fails.
+
     lane_queue.py run --jobs N --local <local.sh> --log-dir <dir> --times <tsv> stage...
     lane_queue.py compare <run dir A> <run dir B>
+    lane_queue.py covers <full run dir> <lean run dir> [--base smoke,smokejo]
 """
 import argparse
 import collections
@@ -243,6 +251,40 @@ def compare(args):
     return 1 if moved else 0
 
 
+def load_labels(path):
+    labels = collections.defaultdict(set)
+    with open(os.path.join(path, "margins.tsv")) as handle:
+        for line in handle:
+            lane, label, _ = line.rstrip("\n").split("\t")
+            labels[lane].add(label)
+    return labels
+
+
+def covers(args):
+    full, lean = load_labels(args.full), load_labels(args.lean)
+    base = set()
+    for lane in args.base.split(","):
+        base |= full.get(lane, set())
+    lost_any = 0
+    checked = 0
+    for lane in sorted(set(full) & set(lean)):
+        if lane in args.base.split(","):
+            continue
+        own = full[lane] - base
+        lost = sorted(own - lean[lane])
+        checked += 1
+        if lost:
+            lost_any += 1
+            print("LOST  %-22s %d of its own %d: %s" % (lane, len(lost), len(own), ", ".join(lost[:4])
+                  + (" ..." if len(lost) > 4 else "")))
+    missing = sorted(set(full) - set(lean) - set(args.base.split(",")))
+    for lane in missing:
+        print("NOT IN THE LEAN RUN  %s" % lane)
+    print("%d lane(s) compared, %d lost a measurement of their own, %d not in the lean run"
+          % (checked, lost_any, len(missing)))
+    return 1 if lost_any else 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -258,8 +300,16 @@ def main():
     c = sub.add_parser("compare")
     c.add_argument("a")
     c.add_argument("b")
+    v = sub.add_parser("covers")
+    v.add_argument("full")
+    v.add_argument("lean")
+    v.add_argument("--base", default="smoke,smokejo")
     args = parser.parse_args()
-    return run(args) if args.mode == "run" else compare(args)
+    if args.mode == "run":
+        return run(args)
+    if args.mode == "covers":
+        return covers(args)
+    return compare(args)
 
 
 if __name__ == "__main__":
