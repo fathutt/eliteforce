@@ -147,6 +147,15 @@ else
     }
 fi
 
+# The manifest, as every build writes it: since AST-27 (21.09) the engine will
+# not start without one, and this base/ is assembled here rather than copied
+# from a build. The control map "crashed" in no seconds from that day on - the
+# engine had refused before it reached a map.
+python3 "$HERE/../package/manifest.py" "$RUN/base" >/dev/null || {
+    echo "could not write the manifest" >&2
+    exit 2
+}
+
 # The validation layer is deliberately NOT enabled here, which is the opposite
 # of every other lane. This one runs the engine over twenty-two maps that are
 # expected to go wrong inside the loader, and a layer that reports on every draw

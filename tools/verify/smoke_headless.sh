@@ -5495,7 +5495,18 @@ fi
 # it fails, which is the only arrangement worth having: a fixture that keeps
 # both copies proves nothing, because the directory branch comes first in the
 # search path and would serve every read.
+#
+# The manifest is written first and packed with the rest. Since AST-27 (21.09)
+# it is the engine's probe for "is any of our data here", and a manifest
+# written at the end, from a base/ whose payload is already inside the
+# archive, lists nothing: an empty file, which reads as a missing one, and the
+# engine refused to start. smokepak and internalpak were red from that day
+# until the sweep of 23.09 found them. Written here, it describes the payload
+# and is itself read through the archive, which is what a packed install is.
 if [ "${DF3_SMOKE_PK3:-0}" = "1" ]; then
+    if [ "${DF3_SMOKE_MANIFEST:-0}" = "0" ]; then
+        python3 "$HERE/../package/manifest.py" "$RUN/base"
+    fi
     python3 "$HERE/make_pk3.py" "$RUN/base" "$RUN/base/df3_fixture.pk3" >/dev/null
 fi
 
@@ -9031,7 +9042,10 @@ case "${DF3_SMOKE_MANIFEST:-0}" in
         rm -f "$RUN/base/df3_manifest.txt"
         ;;
     *)
-        python3 "$HERE/../package/manifest.py" "$RUN/base"
+        # A packed run wrote its manifest before packing (see DF3_SMOKE_PK3).
+        if [ "${DF3_SMOKE_PK3:-0}" != "1" ]; then
+            python3 "$HERE/../package/manifest.py" "$RUN/base"
+        fi
         ;;
 esac
 
@@ -9229,6 +9243,36 @@ report() {
     echo "$1"
     fail=1
 }
+
+# THE INSTALL THAT RECEIVED NONE OF OUR DATA - DF3_SMOKE_MANIFEST=none.
+#
+# Since AST-27 (21.09) the manifest is the engine's probe for whether any of
+# our data is here at all, so without it the engine refuses to start, by name,
+# before it opens a window. This lane was written when the answer was a warm
+# start and a report of what was missing; it went red the day the answer
+# changed and nobody ran it until the sweep of 23.09. What it asserts now is
+# the refusal: the message that says what was looked for and where, an error
+# exit - not a clean quit, not a timeout, not a signal - and nothing else,
+# because everything below this block is about an engine that is running.
+if [ "${DF3_SMOKE_MANIFEST:-0}" = "none" ]; then
+    grep -q "No game data found" "$RUN/run.log" \
+        || report "the engine did not refuse to start without base/df3_manifest.txt"
+    grep -q "Looked for base/df3_manifest.txt under:" "$RUN/run.log" \
+        || report "the refusal does not say which file it looked for or where"
+    if [ "$status" -eq 0 ] || [ "$status" -ge 124 ]; then
+        report "the engine exited with $status: wanted the error exit of a refusal, not a clean quit, a timeout or a signal"
+    fi
+    if grep -q "VK_RENDERER:" "$RUN/run.log"; then
+        report "the renderer came up, so the refusal came too late to be one"
+    fi
+    if [ "$fail" -ne 0 ]; then
+        echo "--- last 20 lines ---"
+        tail -20 "$RUN/run.log"
+        exit 1
+    fi
+    echo "OK: with no manifest the engine refused to start and said what it looked for"
+    exit 0
+fi
 
 # WHAT A MATERIAL'S COLOUR LOOKS LIKE BY THE TIME IT REACHES A SCREENSHOT.
 #
@@ -11113,7 +11157,14 @@ so the render interface drew nothing or drew it at the wrong scale"
         # exact pixels became 177. Four levels of slack puts the edge back
         # without letting anything else in - nothing near this colour is drawn
         # anywhere else in the frame.
-        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "$( tone_ui 51,204,255 ):200" --tol 4; then
+        #
+        # A HUNDRED AND TWENTY, not two hundred, since the sweep of 23.09. The
+        # two hundred was measured on the string as it read then, "JKX"; the
+        # rename of 04.09 made it "DF3", three thinner letters, and the same
+        # font draws 189 of those pixels (352 at a tolerance of thirty). The
+        # lane was red from the rename on and nobody ran it. A document with no
+        # text gives none, so the bar still separates the two answers it is for.
+        if ! python3 "$HERE/tga_has_colour.py" "$RMLSHOT" "$( tone_ui 51,204,255 ):120" --tol 4; then
             report "the document's text is not in the frame, so the font engine produced \
 no glyphs or the render interface dropped their mesh"
         fi
@@ -13055,15 +13106,6 @@ if [ "${DF3_SMOKE_MANIFEST:-0}" = "1" ]; then
     fi
 fi
 
-if [ "${DF3_SMOKE_MANIFEST:-0}" = "none" ]; then
-    require "df3_manifest.txt is missing"
-
-    # It must not then go on to list files, because it has no list. A report
-    # that invents entries from a built-in table is a report that goes stale.
-    if grep -q "missing  " "$RUN/run.log"; then
-        report "there is no manifest and the report named files out of one anyway"
-    fi
-fi
 
 # THE CURVED SURFACE, and whether r_subdivisions reaches it.
 #
