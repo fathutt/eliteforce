@@ -697,15 +697,27 @@ qboolean G2API_GetBoneAnimIndex( CGhoul2Info *ghlInfo, const int iBoneIndex, con
 		iBoneIndex >= 0 && iBoneIndex < (int)ghlInfo->mBlist.size() &&
 		( ghlInfo->mBlist[iBoneIndex].flags & ( BONE_ANIM_OVERRIDE_LOOP | BONE_ANIM_OVERRIDE ) ) )
 	{
-		int sf, ef;
+		// Every answer goes through a local: G2_Get_Bone_Anim_Index writes all
+		// five unconditionally, and callers pass NULL for the ones they do not
+		// want. Academy's speeder AnimateRiders asks for the current and end
+		// frames only (flags and speed NULL), so a rider attacking from a swoop
+		// on t2_trip faulted here writing the flags.
+		int		sf, ef, fl;
+		float	cf, as;
 
 		ret = G2_Get_Bone_Anim_Index( ghlInfo->mBlist, iBoneIndex, G2API_GetTime( AcurrentTime ),
-			currentFrame, &sf, &ef, flags, animSpeed, NULL, ghlInfo->aHeader->numFrames );
+			&cf, &sf, &ef, &fl, &as, NULL, ghlInfo->aHeader->numFrames );
 
+		if ( currentFrame )
+			*currentFrame = cf;
 		if ( startFrame )
 			*startFrame = sf;
 		if ( endFrame )
 			*endFrame = ef;
+		if ( flags )
+			*flags = fl;
+		if ( animSpeed )
+			*animSpeed = as;
 	}
 
 	// The caller reads these whether or not it succeeded, so a failure has to
