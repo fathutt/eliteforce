@@ -714,15 +714,19 @@ public:
 	// shotgun blasts give a single big kick
 	int			damage_armor;		// damage absorbed by armor
 	int			damage_blood;		// damage taken out of health
+	int			damage_knockback;	// impact damage
 	vec3_t		damage_from;		// origin for vector calculation
 	bool		damage_fromWorld;	// if true, don't use the damage_from vector
 	bool		noclip;
 //icarus forced moving.  is this still used?
 	signed char		forced_forwardmove;
 	signed char		forced_rightmove;
+	int			accurateCount;		// for "impressive" reward sound
 
 	// timers
 	int			respawnTime;		// can respawn when time > this, force after g_forcerespwan
+	int			inactivityTime;		// kick players when time > this
+	qboolean	inactivityWarning;	// qtrue if the five seoond warning has been given
 	int			idleTime;			// for playing idleAnims
 
 	int			airOutTime;
@@ -736,6 +740,8 @@ public:
 	float		facial_blink;		// time before next blink. If a minus value, we are in blink mode
 	float		facial_timer;		// time before next alert, frown or smile. If a minus value, we are in anim mode
 	int			facial_anim;		// anim to show in anim mode
+	float		facial_frown;		// time before next frown. If a minus value, we are in frown mode
+	float		facial_aux;			// time before next aux. If a minus value, we are in aux mode
 
 	//Client info - updated when ClientInfoChanged is called, instead of using configstrings
 	clientInfo_t	clientInfo;
@@ -758,7 +764,13 @@ public:
 	//Used to be in gentity_t, now here.. mostly formation stuff
 	team_t		playerTeam;
 	team_t		enemyTeam;
+	char		*squadname;
+	gentity_t	*team_leader;
 	gentity_t	*leader;
+	gentity_t	*follower;
+	int			numFollowers;
+	gentity_t	*formationGoal;
+	int			nextFormGoal;
 	class_t		NPC_class;
 
 	//FIXME: could combine these
@@ -769,6 +781,7 @@ public:
 
 	//dismember tracker
 	bool		dismembered;
+	saberTrail_t	saberTrail;
 	char		dismemberProbLegs;	// probability of the legs being dismembered (located in NPC.cfg, 0 = never, 100 = always)
 	char		dismemberProbHead;  // probability of the head being dismembered (located in NPC.cfg, 0 = never, 100 = always)
 	char		dismemberProbArms;  // probability of the arms being dismembered (located in NPC.cfg, 0 = never, 100 = always)
@@ -817,6 +830,7 @@ public:
 		saved_game.write<>(ps);
 		saved_game.write<>(pers);
 		saved_game.write<>(sess);
+		saved_game.write<int32_t>(noclip);
 		saved_game.write<int32_t>(lastCmdTime);
 		saved_game.write<>(usercmd);
 		saved_game.write<int32_t>(buttons);
@@ -824,18 +838,23 @@ public:
 		saved_game.write<int32_t>(latched_buttons);
 		saved_game.write<int32_t>(damage_armor);
 		saved_game.write<int32_t>(damage_blood);
+		saved_game.write<int32_t>(damage_knockback);
 		saved_game.write<float>(damage_from);
 		saved_game.write<int8_t>(damage_fromWorld);
-		saved_game.write<int8_t>(noclip);
 		saved_game.write<int8_t>(forced_forwardmove);
 		saved_game.write<int8_t>(forced_rightmove);
+		saved_game.write<int32_t>(accurateCount);
 		saved_game.write<int32_t>(respawnTime);
+		saved_game.write<int32_t>(inactivityTime);
+		saved_game.write<int32_t>(inactivityWarning);
 		saved_game.write<int32_t>(idleTime);
 		saved_game.write<int32_t>(airOutTime);
 		saved_game.write<int32_t>(timeResidual);
 		saved_game.write<float>(facial_blink);
 		saved_game.write<float>(facial_timer);
 		saved_game.write<int32_t>(facial_anim);
+		saved_game.write<float>(facial_frown);
+		saved_game.write<float>(facial_aux);
 		saved_game.write<>(clientInfo);
 		saved_game.write<int32_t>(moveType);
 		saved_game.write<int32_t>(jetPackTime);
@@ -843,19 +862,25 @@ public:
 		saved_game.write<int32_t>(breathPuffTime);
 		saved_game.write<int32_t>(playerTeam);
 		saved_game.write<int32_t>(enemyTeam);
+		saved_game.write<int32_t>(squadname);
+		saved_game.write<int32_t>(team_leader);
 		saved_game.write<int32_t>(leader);
+		saved_game.write<int32_t>(follower);
+		saved_game.write<int32_t>(numFollowers);
+		saved_game.write<int32_t>(formationGoal);
+		saved_game.write<int32_t>(nextFormGoal);
 		saved_game.write<int32_t>(NPC_class);
 		saved_game.write<float>(hiddenDist);
 		saved_game.write<float>(hiddenDir);
 		saved_game.write<>(renderInfo);
 		saved_game.write<int8_t>(dismembered);
+		saved_game.write<>(saberTrail);
 		saved_game.write<int8_t>(dismemberProbLegs);
 		saved_game.write<int8_t>(dismemberProbHead);
 		saved_game.write<int8_t>(dismemberProbArms);
 		saved_game.write<int8_t>(dismemberProbHands);
 		saved_game.write<int8_t>(dismemberProbWaist);
 		saved_game.write<int8_t>(noDismember);
-		saved_game.skip(1);
 		saved_game.write<int32_t>(standheight);
 		saved_game.write<int32_t>(crouchheight);
 		saved_game.write<int32_t>(poisonDamage);
@@ -884,6 +909,7 @@ public:
 		saved_game.read<>(ps);
 		saved_game.read<>(pers);
 		saved_game.read<>(sess);
+		saved_game.read<int32_t>(noclip);
 		saved_game.read<int32_t>(lastCmdTime);
 		saved_game.read<>(usercmd);
 		saved_game.read<int32_t>(buttons);
@@ -891,18 +917,23 @@ public:
 		saved_game.read<int32_t>(latched_buttons);
 		saved_game.read<int32_t>(damage_armor);
 		saved_game.read<int32_t>(damage_blood);
+		saved_game.read<int32_t>(damage_knockback);
 		saved_game.read<float>(damage_from);
 		saved_game.read<int8_t>(damage_fromWorld);
-		saved_game.read<int8_t>(noclip);
 		saved_game.read<int8_t>(forced_forwardmove);
 		saved_game.read<int8_t>(forced_rightmove);
+		saved_game.read<int32_t>(accurateCount);
 		saved_game.read<int32_t>(respawnTime);
+		saved_game.read<int32_t>(inactivityTime);
+		saved_game.read<int32_t>(inactivityWarning);
 		saved_game.read<int32_t>(idleTime);
 		saved_game.read<int32_t>(airOutTime);
 		saved_game.read<int32_t>(timeResidual);
 		saved_game.read<float>(facial_blink);
 		saved_game.read<float>(facial_timer);
 		saved_game.read<int32_t>(facial_anim);
+		saved_game.read<float>(facial_frown);
+		saved_game.read<float>(facial_aux);
 		saved_game.read<>(clientInfo);
 		saved_game.read<int32_t>(moveType);
 		saved_game.read<int32_t>(jetPackTime);
@@ -910,19 +941,25 @@ public:
 		saved_game.read<int32_t>(breathPuffTime);
 		saved_game.read<int32_t>(playerTeam);
 		saved_game.read<int32_t>(enemyTeam);
+		saved_game.read<int32_t>(squadname);
+		saved_game.read<int32_t>(team_leader);
 		saved_game.read<int32_t>(leader);
+		saved_game.read<int32_t>(follower);
+		saved_game.read<int32_t>(numFollowers);
+		saved_game.read<int32_t>(formationGoal);
+		saved_game.read<int32_t>(nextFormGoal);
 		saved_game.read<int32_t>(NPC_class);
 		saved_game.read<float>(hiddenDist);
 		saved_game.read<float>(hiddenDir);
 		saved_game.read<>(renderInfo);
 		saved_game.read<int8_t>(dismembered);
+		saved_game.read<>(saberTrail);
 		saved_game.read<int8_t>(dismemberProbLegs);
 		saved_game.read<int8_t>(dismemberProbHead);
 		saved_game.read<int8_t>(dismemberProbArms);
 		saved_game.read<int8_t>(dismemberProbHands);
 		saved_game.read<int8_t>(dismemberProbWaist);
 		saved_game.read<int8_t>(noDismember);
-		saved_game.skip(1);
 		saved_game.read<int32_t>(standheight);
 		saved_game.read<int32_t>(crouchheight);
 		saved_game.read<int32_t>(poisonDamage);

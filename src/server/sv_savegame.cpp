@@ -828,7 +828,11 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // written as the union of both games' fields, in one order, and the pointer
 // tables name the same pointers; renderInfo_t is Academy's in both. Left: the
 // vehicle pointer, which comes with the vehicles.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 19;
+// Version 20, 23 September: level 4, third batch. The client - Academy's
+// GClientBase, Outcast's gclient_t - is written as the union of both games'
+// fields in one order and without the retail padding (skip) either game kept,
+// and the client pointer table is one list.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 20;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

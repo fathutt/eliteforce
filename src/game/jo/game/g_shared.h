@@ -814,6 +814,8 @@ public:
 	// Facial Expression Timers
 
 	float		facial_blink;		// time before next blink. If a minus value, we are in blink mode
+	float		facial_timer;		// time before next alert, frown or smile. If a minus value, we are in anim mode
+	int			facial_anim;		// anim to show in anim mode
 	float		facial_frown;		// time before next frown. If a minus value, we are in frown mode
 	float		facial_aux;			// time before next aux. If a minus value, we are in aux mode
 
@@ -825,9 +827,11 @@ public:
 	// one each. Moved 14 September by the owner's decision, and the saved-game
 	// format went to 3 with it.
 	movetype_t		moveType;
+	int				jetPackTime;
 	signed char		forced_forwardmove;
 	signed char		forced_rightmove;
 	int				fireDelay;		//msec to delay calling G_FireWeapon after EV_FIREWEAPON event is called
+	int				breathPuffTime;
 
 	// WHEN THE SELECTION OVERLAY WAS LAST MOVED, so that the game can take it
 	// down again. The cgame sends "selcursor" when the player scrolls, and the
@@ -878,6 +882,19 @@ public:
 
 	vec3_t		pushVec;
 	int			pushVecTime;
+	int			noRagTime; //don't do ragdoll stuff if > level.time
+	qboolean	isRagging;
+	int			overridingBones; //dragging body or doing something else to override one or more ragdoll effector's/pcj's
+	vec3_t		ragLastOrigin; //keeping track of positions between rags while dragging corpses
+	int			ragLastOriginTime;
+	int			pushEffectFadeTime;
+	vec3_t		pushEffectOrigin;
+	int			rocketLockIndex;
+	float		rocketLastValidTime;
+	float		rocketLockTime;
+	float		rocketTargetTime;
+	int			inSpaceSuffocation;
+	int			inSpaceIndex;
 
 
 	void sg_export(
@@ -896,7 +913,9 @@ public:
 		saved_game.write<int32_t>(damage_blood);
 		saved_game.write<int32_t>(damage_knockback);
 		saved_game.write<float>(damage_from);
-		saved_game.write<int32_t>(damage_fromWorld);
+		saved_game.write<int8_t>(damage_fromWorld);
+		saved_game.write<int8_t>(forced_forwardmove);
+		saved_game.write<int8_t>(forced_rightmove);
 		saved_game.write<int32_t>(accurateCount);
 		saved_game.write<int32_t>(respawnTime);
 		saved_game.write<int32_t>(inactivityTime);
@@ -905,14 +924,15 @@ public:
 		saved_game.write<int32_t>(airOutTime);
 		saved_game.write<int32_t>(timeResidual);
 		saved_game.write<float>(facial_blink);
+		saved_game.write<float>(facial_timer);
+		saved_game.write<int32_t>(facial_anim);
 		saved_game.write<float>(facial_frown);
 		saved_game.write<float>(facial_aux);
 		saved_game.write<>(clientInfo);
 		saved_game.write<int32_t>(moveType);
-		saved_game.write<int8_t>(forced_forwardmove);
-		saved_game.write<int8_t>(forced_rightmove);
-		saved_game.skip(2);
+		saved_game.write<int32_t>(jetPackTime);
 		saved_game.write<int32_t>(fireDelay);
+		saved_game.write<int32_t>(breathPuffTime);
 		saved_game.write<int32_t>(playerTeam);
 		saved_game.write<int32_t>(enemyTeam);
 		saved_game.write<int32_t>(squadname);
@@ -926,15 +946,14 @@ public:
 		saved_game.write<float>(hiddenDist);
 		saved_game.write<float>(hiddenDir);
 		saved_game.write<>(renderInfo);
+		saved_game.write<int8_t>(dismembered);
 		saved_game.write<>(saberTrail);
-		saved_game.write<int32_t>(dismembered);
 		saved_game.write<int8_t>(dismemberProbLegs);
 		saved_game.write<int8_t>(dismemberProbHead);
 		saved_game.write<int8_t>(dismemberProbArms);
 		saved_game.write<int8_t>(dismemberProbHands);
 		saved_game.write<int8_t>(dismemberProbWaist);
 		saved_game.write<int8_t>(noDismember);
-		saved_game.skip(2);
 		saved_game.write<int32_t>(standheight);
 		saved_game.write<int32_t>(crouchheight);
 		saved_game.write<int32_t>(poisonDamage);
@@ -942,6 +961,19 @@ public:
 		saved_game.write<int32_t>(slopeRecalcTime);
 		saved_game.write<float>(pushVec);
 		saved_game.write<int32_t>(pushVecTime);
+		saved_game.write<int32_t>(noRagTime);
+		saved_game.write<int32_t>(isRagging);
+		saved_game.write<int32_t>(overridingBones);
+		saved_game.write<float>(ragLastOrigin);
+		saved_game.write<int32_t>(ragLastOriginTime);
+		saved_game.write<int32_t>(pushEffectFadeTime);
+		saved_game.write<float>(pushEffectOrigin);
+		saved_game.write<int32_t>(rocketLockIndex);
+		saved_game.write<float>(rocketLastValidTime);
+		saved_game.write<float>(rocketLockTime);
+		saved_game.write<float>(rocketTargetTime);
+		saved_game.write<int32_t>(inSpaceSuffocation);
+		saved_game.write<int32_t>(inSpaceIndex);
 	}
 
 	void sg_import(
@@ -960,7 +992,9 @@ public:
 		saved_game.read<int32_t>(damage_blood);
 		saved_game.read<int32_t>(damage_knockback);
 		saved_game.read<float>(damage_from);
-		saved_game.read<int32_t>(damage_fromWorld);
+		saved_game.read<int8_t>(damage_fromWorld);
+		saved_game.read<int8_t>(forced_forwardmove);
+		saved_game.read<int8_t>(forced_rightmove);
 		saved_game.read<int32_t>(accurateCount);
 		saved_game.read<int32_t>(respawnTime);
 		saved_game.read<int32_t>(inactivityTime);
@@ -969,14 +1003,15 @@ public:
 		saved_game.read<int32_t>(airOutTime);
 		saved_game.read<int32_t>(timeResidual);
 		saved_game.read<float>(facial_blink);
+		saved_game.read<float>(facial_timer);
+		saved_game.read<int32_t>(facial_anim);
 		saved_game.read<float>(facial_frown);
 		saved_game.read<float>(facial_aux);
 		saved_game.read<>(clientInfo);
 		saved_game.read<int32_t>(moveType);
-		saved_game.read<int8_t>(forced_forwardmove);
-		saved_game.read<int8_t>(forced_rightmove);
-		saved_game.skip(2);
+		saved_game.read<int32_t>(jetPackTime);
 		saved_game.read<int32_t>(fireDelay);
+		saved_game.read<int32_t>(breathPuffTime);
 		saved_game.read<int32_t>(playerTeam);
 		saved_game.read<int32_t>(enemyTeam);
 		saved_game.read<int32_t>(squadname);
@@ -990,15 +1025,14 @@ public:
 		saved_game.read<float>(hiddenDist);
 		saved_game.read<float>(hiddenDir);
 		saved_game.read<>(renderInfo);
+		saved_game.read<int8_t>(dismembered);
 		saved_game.read<>(saberTrail);
-		saved_game.read<int32_t>(dismembered);
 		saved_game.read<int8_t>(dismemberProbLegs);
 		saved_game.read<int8_t>(dismemberProbHead);
 		saved_game.read<int8_t>(dismemberProbArms);
 		saved_game.read<int8_t>(dismemberProbHands);
 		saved_game.read<int8_t>(dismemberProbWaist);
 		saved_game.read<int8_t>(noDismember);
-		saved_game.skip(2);
 		saved_game.read<int32_t>(standheight);
 		saved_game.read<int32_t>(crouchheight);
 		saved_game.read<int32_t>(poisonDamage);
@@ -1006,6 +1040,19 @@ public:
 		saved_game.read<int32_t>(slopeRecalcTime);
 		saved_game.read<float>(pushVec);
 		saved_game.read<int32_t>(pushVecTime);
+		saved_game.read<int32_t>(noRagTime);
+		saved_game.read<int32_t>(isRagging);
+		saved_game.read<int32_t>(overridingBones);
+		saved_game.read<float>(ragLastOrigin);
+		saved_game.read<int32_t>(ragLastOriginTime);
+		saved_game.read<int32_t>(pushEffectFadeTime);
+		saved_game.read<float>(pushEffectOrigin);
+		saved_game.read<int32_t>(rocketLockIndex);
+		saved_game.read<float>(rocketLastValidTime);
+		saved_game.read<float>(rocketLockTime);
+		saved_game.read<float>(rocketTargetTime);
+		saved_game.read<int32_t>(inSpaceSuffocation);
+		saved_game.read<int32_t>(inSpaceIndex);
 	}
 }; // gclient_t
 

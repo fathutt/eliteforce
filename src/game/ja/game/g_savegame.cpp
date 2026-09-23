@@ -153,21 +153,19 @@ static const save_field_t savefields_gVHIC[] =
 
 static const save_field_t savefields_gClient[] =
 {
-	// sabers are stomped over by specific code elsewhere, it seems, but the first two fields MUST be saved
-	//	or it crashes on reload
+	// The same pointers in both games, in the same order (save format 20).
+	// Academy saved only the saber names - the model, skin and broken-saber
+	// strings are "stomped over by specific code elsewhere" on load and go into
+	// the file as NULL (SG_ForgetSaberPointers) - and Outcast saved the first
+	// saber's model; both are here, and a NULL string costs nothing.
 	{strCLOFS(ps.saber[0].name),F_STRING},
-/*	{strCLOFS(ps.saber[0].model),F_STRING},
-	{strCLOFS(ps.saber[0].skin),F_STRING},
-	{strCLOFS(ps.saber[0].brokenSaber1),F_STRING},
-	{strCLOFS(ps.saber[0].brokenSaber2),F_STRING},
-*/
+	{strCLOFS(ps.saber[0].model),F_STRING},
 	{strCLOFS(ps.saber[1].name),F_STRING},
-/*	{strCLOFS(ps.saber[1].model),F_STRING},
-	{strCLOFS(ps.saber[1].skin),F_STRING},
-	{strCLOFS(ps.saber[1].brokenSaber1),F_STRING},
-	{strCLOFS(ps.saber[1].brokenSaber2),F_STRING},
-*/
+	{strCLOFS(squadname),		F_STRING},
+	{strCLOFS(team_leader),		F_GENTITY},
 	{strCLOFS(leader),			F_GENTITY},
+	{strCLOFS(follower),		F_GENTITY},
+	{strCLOFS(formationGoal),	F_GENTITY},
 	{strCLOFS(clientInfo.customBasicSoundDir),F_STRING},
 	{strCLOFS(clientInfo.customCombatSoundDir),F_STRING},
 	{strCLOFS(clientInfo.customExtraSoundDir),F_STRING},

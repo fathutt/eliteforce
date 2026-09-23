@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 19
-digest a39d09587a191a89834df9b8d7082ef0bc0f7f8d6b87178385e3923ec2645b6b
+version 20
+digest cd68447b8d3558489d8242e8250be0b1e5207ca37ce4e4e92c6b6f0f3b7d0432
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -32,7 +32,7 @@ file src/game/ja/game/bg_public.h 25e2cb885bf16e9426ccd8480997e0c8afeae46a04ba16
 file src/game/ja/game/g_local.h 21c60995f8d40cefd9baf28f0537781630799132ba8ac06a6430fc60f99b5a33
 file src/game/ja/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/ja/game/g_savegame.cpp 79145d036488a0809f4541815429bf037179fbbfc59a5aa0ec2bb5a26fb95935
-file src/game/ja/game/g_shared.h a06b5fc98a09a408935fa206eef105eadd0b7737f306df45e17411a3369a73ea
+file src/game/ja/game/g_shared.h b154cba99485e1f40775e88a28f8c2c55bd703eb2d70f6ea072e0e273b3031b7
 file src/game/ja/game/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63
 file src/game/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
 file src/game/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
@@ -43,7 +43,7 @@ file src/game/jo/game/bg_public.h afa1f977cbfa8583e78513ac4f0fbe1e463c37fc981dfb
 file src/game/jo/game/g_local.h 2ff13c05a5d8ce6845ab867f062ab534bb2da8715b7097a387318446e559ee07
 file src/game/jo/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/jo/game/g_savegame.cpp 1cc0ada3c23e636a5081f947538ec4915d0b948d11875d0547bc4d4242793e47
-file src/game/jo/game/g_shared.h a032d1e062426d6667e4f1d75607fb9bfd320b83452ee707b05362a03d6c4a59
+file src/game/jo/game/g_shared.h 26e25bee8b543ba67f606fed0008e6c6064135d0912ae34530da64ec84163295
 file src/game/jo/icarus/IcarusImplementation.cpp 89bc3c575d8aa93ed0cbe2aa39019591a953ce186d7f1c30d9ebb3a746cc8c79
 file src/render/common/mdx_format.h 99ea2b69b9e3f9b264a496a19ca4631853debea7bdb0645dcaef165976085068
 file src/render/ghoul2/ghoul2_shared.h 3ed2184e08bc222f31f92c374cea0d6c4707999d7e66abb45262b26d2a93774f
