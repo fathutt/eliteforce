@@ -4466,7 +4466,7 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     # for exactly that reason: which of the two happens is not known, and
     # guessing it into a check is how the last three fixtures went wrong.
     python3 "$HERE/make_test_ibi.py" "$RUN/base/scripts/df3_saved.ibi" \
-        --print "!DF3 SAVE BEFORE" --wait 30000 --print "!DF3 SAVE AFTER" >/dev/null
+        --print "!DF3 SAVE BEFORE" --wait 10000 --print "!DF3 SAVE AFTER" >/dev/null
     python3 "$HERE/make_test_bsp.py" "$RUN/base/maps/df3_saved.bsp" \
         --script df3_saved >/dev/null
 
@@ -4541,11 +4541,25 @@ if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
     #
     # The same instrument the move and script lanes already use (BEN-52); it
     # simply never reached this one.
+    #
+    # 24.09, BENCH-TIME STEP 3: TEN SECONDS, NOT THIRTY, AND 800 UNITS, NOT
+    # 2400. The figures above are the history; these are the numbers now. The
+    # post-load wait was 70 per cent of this lane's run - 181 of 260 seconds on
+    # a loaded machine - and the replay lane pays it twice, once recording and
+    # once playing back, which made both replays the longest lanes on the bench.
+    # Nothing in it is about the length: everything here runs on fixedtime, so
+    # the margins are game time and do not shrink with the load. Scaled by a
+    # third and the shape is the same one:
+    #
+    #   the save lands at 170 frames, 5.6 s - inside a ten-second wait;
+    #   the load comes 60 frames later, 7.6 s - still inside it, 2.4 s to spare;
+    #   the restored task owes 4.4 s; the window after the load is 400 frames,
+    #   13.2 s, which is 1.32 of the script's wait exactly as 39.6 was of 30.
     INMAP_STEP+=( +fixedtime 33
                   +map df3_saved +wait $SETTLE
                   +give health +wait 20
                   +save df3_sav2 +wait 120
-                  +load df3_sav2 +wait 2400
+                  +load df3_sav2 +wait 800
                   +fixedtime 0 )
 else
     # Then turn around. This is not padding: for as long as this step existed it
