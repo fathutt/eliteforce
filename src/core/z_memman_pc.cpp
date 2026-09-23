@@ -435,20 +435,30 @@ void *Z_Malloc(int iSize, memtag_t eTag, qboolean bZeroit, int /*unusedAlign*/)
 	return pvReturnMem;
 }
 
-// Special wrapper around Z_Malloc for better separation between the main engine
-// code and the bundled minizip library.
+// The bundled minizip's allocator. It used to be the zone (TAG_MINIZIP), and
+// the zone has no lock. The image pipe's decode workers read pk3s through
+// FS_FetchLocated, each on its own zip handle, and every unzOpen and
+// unzOpenCurrentFile there allocates - so a worker and the main thread were
+// linking and unlinking zone blocks at the same time. ASAN caught it as a
+// use-after-free in Zone_FreeBlock under unzCloseCurrentFile; without ASAN it
+// was a corrupted zone list that faulted later, somewhere unrelated, e.g. in
+// Z_IsFromZone from G_ChangePlayerModel when Academy's t2_dpred spawned its
+// AT-STs. The C library's allocator is thread-safe, and nothing counts or
+// frees minizip's blocks by tag, so the zone gave this nothing but the race.
+// The launcher already does the same (src/app/launcher.cpp).
 
 extern "C" Q_EXPORT void* openjk_minizip_malloc(int size);
 extern "C" Q_EXPORT int openjk_minizip_free(void* to_free);
 
 void* openjk_minizip_malloc(int size)
 {
-    return Z_Malloc(size, TAG_MINIZIP, qfalse);
+    return malloc( (size_t)size );
 }
 
 int openjk_minizip_free(void *to_free)
 {
-    return Z_Free(to_free);
+    free( to_free );
+    return 0;
 }
 
 // used during model cacheing to save an extra malloc, lets us morph the disk-load buffer then
