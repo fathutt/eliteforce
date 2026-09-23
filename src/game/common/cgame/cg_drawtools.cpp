@@ -586,24 +586,6 @@ void CG_FrameSpace( void )
 
 /*
 ================
-CG_HudAnchorRight
-
-Shift everything drawn until the next call to the right-hand edge.
-
-This is what anchors a block whose insides cannot be told about anchors - the
-right half of the head-up display is a menu, laid out in absolute coordinates
-in a .menu file and painted by code that takes no offset. Moving the space it
-is drawn in costs two numbers in a matrix; teaching the menu system about
-anchors would cost the menu system.
-================
-*/
-void CG_HudAnchorRight( void )
-{
-	cgi_R_Set2DSpace( 1, CG_ScreenWidth() - (float)SCREEN_WIDTH );
-}
-
-/*
-================
 CG_DrawCrosshairDot
 
 A round dot, from an image the renderer generates - a filled disc with one texel

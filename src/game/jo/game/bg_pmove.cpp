@@ -1988,6 +1988,16 @@ static void PM_WalkMove( void ) {
 		wishspeed *= scale;
 	}
 
+	// Handle negative speed: a vehicle backing up has a signed ps->speed along
+	// its moveDir, and PM_Accelerate only ever adds speed along wishdir (the
+	// Academy branch, ARC-82)
+	if ( wishspeed < 0 )
+	{
+		wishspeed = wishspeed * -1.0f;
+		VectorScale( wishvel, -1.0f, wishvel );
+		VectorScale( wishdir, -1.0f, wishdir );
+	}
+
 	// clamp the speed lower if ducking
 	if ( pm->ps->pm_flags & PMF_DUCKED && !PM_InKnockDown( pm->ps ) )
 	{

@@ -747,7 +747,6 @@ float	CG_ScreenWidth( void );
 float	CG_ScreenHeight( void );
 float	CG_AnchorX( float x, hudAnchor_t anchor );
 void	CG_HudSpace( void );
-void	CG_HudAnchorRight( void );
 void	CG_FrameSpace( void );
 void CG_Scissor( float x, float y, float width, float height);
 void CG_DrawPic( float x, float y, float width, float height, qhandle_t hShader );

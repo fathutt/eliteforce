@@ -2289,12 +2289,14 @@ extern cvar_t	*g_skippingcin;
 	}
 
 	// If we are a vehicle, update ourself.
+	qboolean vehicleSetSpeed = qfalse;
 	if ( pVeh
 		&& (pVeh->m_pVehicleInfo->Inhabited(pVeh)
 			|| pVeh->m_iBoarding!=0
 			|| pVeh->m_pVehicleInfo->type!=VH_ANIMAL) )
 	{
 		pVeh->m_pVehicleInfo->Update( pVeh, ucmd );
+		vehicleSetSpeed = qtrue;
 	}
 	else if ( ent->client )
 	{//this is any client that is not a vehicle (OR: is a vehicle and it not being ridden, is not being boarded, or is a TaunTaun...!
@@ -2498,7 +2500,12 @@ extern cvar_t	*g_skippingcin;
 	}
 
 	// set speed
-	if ( ent->NPC != NULL )
+	if ( vehicleSetSpeed )
+	{//the vehicle's ProcessMoveCommands already set ps.speed, signed, in Update
+		//above; the NPC speed below would overwrite it with a positive run speed,
+		//and the walker then walked forward on "back" (ARC-82)
+	}
+	else if ( ent->NPC != NULL )
 	{//we don't actually scale the ucmd, we use actual speeds
 		if ( ent->NPC->combatMove == qfalse )
 		{

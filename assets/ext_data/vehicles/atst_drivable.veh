@@ -17,7 +17,9 @@ width			80
 height			272
 // design choice: a heavy walker, slower than a running man (g_speed 250)
 speedMax		200
-speedMin		-60
+// backing up is a crawl, not a stop: the owner asked for it "slightly" faster
+// on 24.09 (ARC-82), and -90 is half again what -60 was
+speedMin		-90
 acceleration		10	// VEH_DEFAULT_ACCEL
 decelIdle		10	// VEH_DEFAULT_DECEL
 braking			10	// VEH_DEFAULT_BRAKING

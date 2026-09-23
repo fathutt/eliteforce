@@ -1099,7 +1099,6 @@ float	CG_ScreenWidth( void );
 float	CG_ScreenHeight( void );
 float	CG_AnchorX( float x, hudAnchor_t anchor );
 void	CG_HudSpace( void );
-void	CG_HudAnchorRight( void );
 void	CG_FrameSpace( void );
 
 // The glconfig_t will not change during the life of a cgame.
