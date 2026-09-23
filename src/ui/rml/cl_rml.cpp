@@ -5530,8 +5530,10 @@ static void CL_RmlSelect( void )
 	// document's text is rasterised around them. It was measured and it is
 	// wrong: with this early return in place, and the document therefore never
 	// loaded in that lane, the count is 189 to the pixel with the same centre
-	// and the same spans. The cause of that number is elsewhere and is still
-	// being looked for. This return earns its place on its own.
+	// and the same spans. The cause was the string: the bar of two hundred was
+	// measured on "JKX", and since 04.09 the page says "DF3", three thinner
+	// letters (found 23.09; the bar is 120 now, see smoke_headless.sh). This
+	// return earns its place on its own.
 	if ( !rml_select && !packed ) {
 		return;
 	}

@@ -1958,8 +1958,17 @@ static void CG_ReportSelectCursor( void )
 	//
 	// What this reports is the cursor MOVING. The first observation seeds the
 	// state and says nothing; the player has not scrolled anywhere yet.
+	//
+	// AND THE FIRST OBSERVATION ON EVERY MAP, not only the first of the
+	// session. These statics outlive a map - the module is not reloaded - and
+	// the clock starts again, so on the second map the spawn's weapon arrived
+	// as a move and the overlay came up over the view for its whole lifetime.
+	// smokescript went red on it: the prop it photographs two seconds into its
+	// fifth map was under the panel. A timestamp older than the last one sent
+	// cannot be the cursor moving; it is a new map, or a loaded game, and it
+	// seeds again.
 	{
-		const qboolean first = ( sentTime < 0 ) ? qtrue : qfalse;
+		const qboolean first = ( sentTime < 0 || when < sentTime ) ? qtrue : qfalse;
 
 		sentKind = kind;
 		sentItem = item;
