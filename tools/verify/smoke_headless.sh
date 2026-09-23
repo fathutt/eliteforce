@@ -16218,17 +16218,10 @@ fi
 if [ "${DF3_SMOKE_PLAIN:-0}" != "1" ] && [ "$SHIP_BUILD_DATA" = "1" ]; then
     require 'RmlUi: showing rml/connect.rml'
 
-    # AND WHETHER THERE WAS A PICTURE BEHIND IT, which is the half that says the
-    # branch is still there.
-    #
-    # ALWAYS "none" HERE, and that is not a weak check - it is the only answer
-    # this fixture can produce, and it is worth writing down why. The buffer is
-    # filled by a map TRANSITION and by the end-of-level save, both of which ask
-    # Com_IsOutcast() first; the bench loads maps with +map, which is neither.
-    # So a run that started reporting a picture would mean either that the
-    # capture had moved or that something is handing out a buffer nobody filled,
-    # and both are worth a failure.
-    require 'RmlUi: connection screen level shot: none'
+    # AND NO PICTURE BEHIND IT, in either game: owner's decision of 23 September.
+    # The frame an Outcast map transition used to grab is not grabbed any more,
+    # and the screen has no element to put one in.
+    forbid 'connection screen level shot'
 fi
 
 if [ "${DF3_SMOKE_DATAPAD:-0}" = "1" ]; then

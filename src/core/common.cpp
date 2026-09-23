@@ -385,7 +385,6 @@ do the apropriate things.
 =============
 */
 void SG_Shutdown();
-extern void SCR_UnprecacheScreenshot();
 void NORETURN QDECL Com_Error( int code, const char *fmt, ... ) {
 	va_list		argptr;
 	static int	lastErrorTime;
@@ -413,10 +412,6 @@ void NORETURN QDECL Com_Error( int code, const char *fmt, ... ) {
 		errorCount = 0;
 	}
 	lastErrorTime = currentTime;
-
-	if ( Com_IsOutcast() ) {
-		SCR_UnprecacheScreenshot();
-	}
 
 	va_start (argptr,fmt);
 	Q_vsnprintf (com_errorMessage, sizeof(com_errorMessage), fmt, argptr);

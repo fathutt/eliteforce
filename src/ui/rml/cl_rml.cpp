@@ -195,8 +195,6 @@ static qboolean					rml_console_tried;
 // than that line sixty times a second.
 static Rml::ElementDocument		*rml_connect;
 static qboolean					rml_connect_tried;
-static qhandle_t				rml_connect_shot;
-static qboolean					rml_connect_looked;
 
 // How many rows of scrollback the panel shows.
 //
@@ -519,8 +517,6 @@ void CL_RmlShutdown( void )
 	rml_console_tried = qfalse;
 	rml_connect = NULL;
 	rml_connect_tried = qfalse;
-	rml_connect_shot = 0;
-	rml_connect_looked = qfalse;
 	rml_menu = NULL;
 	rml_menu_closing = NULL;
 	rml_menu_name[0] = '\0';
@@ -2640,16 +2636,6 @@ UI_DrawConnect painted a background and stopped. So the game has always known
 which retry it is on, and always known what a server said when it refused, and
 neither has ever reached a person.
 
-WHAT IT KEEPS: the last frame of the level being left behind. That is a 512x512
-buffer the save system already keeps - the same one a saved game carries as its
-thumbnail - and it becomes a texture the document names like any other image.
-
-NO PER-GAME BRANCH, and none is needed: the buffer is filled by
-SV_MapTransition_f and by the end-of-level save, and both of those ask
-Com_IsOutcast() before doing it. Academy therefore never has one. So this asks
-whether there IS a picture rather than which game is running, and the day
-Academy starts keeping one the screen shows it without being told.
-
 Returns whether it drew. False means the caller does what it did before, which
 is what makes this removable one screen at a time.
 =================
@@ -2683,39 +2669,6 @@ qboolean CL_RmlConnect( void )
 		Com_Printf( "RmlUi: showing rml/connect.rml\n" );
 	}
 
-	// THE LAST FRAME OF THE LEVEL BEING LEFT, where a document asks for one.
-	//
-	// Uploaded once per connection rather than once per frame: the buffer does
-	// not change while this screen is up, and CreateRawImage under a name the
-	// renderer already has is a second image with the same name.
-	Rml::Element *shot = rml_connect->GetElementById( "levelshot" );
-
-	// LOOKED FOR ONCE per connection, whatever the answer.
-	//
-	// Gating on the handle instead meant asking again every frame for as long
-	// as there was no picture - which is the normal case, and which printed the
-	// same line a hundred times into a log somebody has to read.
-	if ( shot && !rml_connect_looked ) {
-		rml_connect_looked = qtrue;
-		qboolean	valid = qfalse;
-		const byte	*pic = SCR_GetScreenshot( &valid );
-
-		if ( valid && pic ) {
-			rml_connect_shot = re.CreateRawImage( "*connectshot", pic,
-				SG_SCR_WIDTH, SG_SCR_HEIGHT );
-		}
-
-		// Said either way. A screen that silently falls back to a plain
-		// background looks exactly like one whose picture is a plain
-		// background, and the two are a bug and a design.
-		Com_Printf( "RmlUi: connection screen level shot: %s\n",
-			( valid && rml_connect_shot ) ? "the frame just left" : "none" );
-
-		if ( rml_connect_shot ) {
-			shot->SetProperty( "decorator", "image(*connectshot)" );
-		}
-	}
-
 	CL_RmlSetText( rml_connect, "connect_progress", CL_ConnectProgress() );
 	CL_RmlSetText( rml_connect, "connect_message", CL_ConnectMessage() );
 
@@ -2731,11 +2684,7 @@ qboolean CL_RmlConnect( void )
 =================
 CL_RmlConnectDone
 
-The screen goes when the connection does, and the picture with it.
-
-Called rather than left to time out, because the buffer behind *connectshot is
-the frame of a level that is being torn down - and the next connection wants the
-next frame, not this one.
+The screen goes when the connection does.
 =================
 */
 void CL_RmlConnectDone( void )
@@ -2746,8 +2695,6 @@ void CL_RmlConnectDone( void )
 	}
 
 	rml_connect_tried = qfalse;
-	rml_connect_shot = 0;
-	rml_connect_looked = qfalse;
 }
 
 /*
@@ -4767,8 +4714,6 @@ void CL_RmlRendererLost( void )
 	rml_test_shown = qfalse;
 	rml_connect = NULL;
 	rml_connect_tried = qfalse;
-	rml_connect_shot = 0;
-	rml_connect_looked = qfalse;
 	CL_RmlForgetLaterDocuments();
 
 	// The pause is not ours any more either. Left set, a renderer restart with a

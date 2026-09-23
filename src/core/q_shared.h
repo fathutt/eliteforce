@@ -2749,10 +2749,6 @@ const char *GetStringForID( const stringID_table_t *table, int id );
 // in a debug line is not worth a crash.
 const char *Anim_NameForID( const stringID_table_t *table, int id );
 
-// savegame screenshot size stuff...
-//
-#define SG_SCR_WIDTH			512	//256
-#define SG_SCR_HEIGHT			512	//256
 #define iSG_COMMENT_SIZE		64
 
 // How much SG_GetSaveGameComment writes into its map-name argument, and it

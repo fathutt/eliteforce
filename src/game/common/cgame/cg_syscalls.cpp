@@ -362,10 +362,6 @@ void	cgi_R_DrawStretchPic( float x, float y, float w, float h,
 	Q_syscall( CG_R_DRAWSTRETCHPIC, PASSFLOAT(x), PASSFLOAT(y), PASSFLOAT(w), PASSFLOAT(h), PASSFLOAT(s1), PASSFLOAT(t1), PASSFLOAT(s2), PASSFLOAT(t2), hShader );
 }
 
-void	cgi_R_DrawScreenShot( float x, float y, float w, float h){
-	Q_syscall( CG_R_DRAWSCREENSHOT, PASSFLOAT(x), PASSFLOAT(y), PASSFLOAT(w), PASSFLOAT(h) );
-}
-
 void	cgi_R_ModelBounds( qhandle_t model, vec3_t mins, vec3_t maxs ) {
 	Q_syscall( CG_R_MODELBOUNDS, model, mins, maxs );
 }

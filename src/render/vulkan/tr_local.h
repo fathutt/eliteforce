@@ -2664,12 +2664,6 @@ qboolean	R_GetModeInfo( int *width, int *height, int mode );
 void		R_SetColorMappings( void );
 void		R_Set2DRatio( void );
 
-// Raw pixels for code outside the renderer: single-player's save-game thumbnail
-// is written before the level is drawn, so it comes from a file, not the screen.
-// The reader holds one picture; the clean-up releases it.
-byte *		RE_TempRawImage_ReadFromFile( const char *psLocalFilename, int *piWidth, int *piHeight, byte *pbReSampleBuffer, qboolean qbVertFlip );
-void		RE_TempRawImage_CleanUp( void );
-
 void		R_ImageList_f( void );
 void		R_SkinList_f( void );
 void		R_FontList_f( void );
@@ -3479,8 +3473,6 @@ void		R_IssueRenderCommands( qboolean runPerformanceCounters );
 void		WIN_Shutdown( void );
 
 // screenshot
-// The frame on screen as a small RGBA picture, for the save game to embed.
-void		RE_GetScreenShot( byte *buffer, int w, int h );
 void		R_TakeScreenshot( int x, int y, int width, int height, char *fileName );
 void		R_TakeScreenshotJPEG( int x, int y, int width, int height, char *fileName );
 void		R_TakeScreenshotPNG( int x, int y, int width, int height, char *fileName );

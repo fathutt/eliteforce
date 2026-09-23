@@ -11,38 +11,6 @@
 			background-color: #05070b;
 		}
 
-		/* THE FRAME JUST LEFT, where the client can supply one.
-		 *
-		 * An element rather than a background on the body: the client sets the
-		 * decorator when it has a picture and leaves it alone when it does not,
-		 * so a screen with no picture is a plain backdrop rather than a broken
-		 * one. Academy never has one, because the two places that fill the
-		 * buffer ask Com_IsOutcast() first - so this needs no per-game document
-		 * and would show one the day Academy started keeping it.
-		 *
-		 * Dimmed by the panel over it rather than by a filter, because a filter
-		 * here would be a silent nothing: RmlUi parses one and our render
-		 * interface implements no layers (UI-26). */
-		div#levelshot
-		{
-			position: absolute;
-			left: 0;
-			top: 0;
-			width: 100%;
-			height: 100%;
-			decorator: none;
-		}
-
-		div#veil
-		{
-			position: absolute;
-			left: 0;
-			top: 0;
-			width: 100%;
-			height: 100%;
-			background-color: #05070bc0;
-		}
-
 		div#frame
 		{
 			position: absolute;
@@ -72,8 +40,6 @@
 	</style>
 </head>
 <body>
-	<div id="levelshot"></div>
-	<div id="veil"></div>
 <div id="stage">
 <div id="page">
 		<div id="frame">

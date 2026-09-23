@@ -891,13 +891,6 @@ qboolean UI_GameCommand( void );
 qboolean Com_IsOutcast( void );
 
 
-byte*	SCR_GetScreenshot(qboolean *qValid);
-// Declared in both games: cl_scrn.cpp defines them in both, and the savegame
-// screenshot they serve is named by the UI import table in both.
-void	SCR_SetScreenshot(const byte *pbData, int w, int h);
-byte*	SCR_TempRawImage_ReadFromFile(const char *psLocalFilename, int *piWidth, int *piHeight, byte *pbReSampleBuffer, qboolean qbVertFlip);
-void	SCR_TempRawImage_CleanUp();
-
 inline int Round(float value)
 {
 	return((int)floorf(value + 0.5f));

@@ -404,18 +404,17 @@ void CG_DrawInformation( void ) {
 	}
 
 	extern SavedGameJustLoaded_e g_eSavedGameJustLoaded;	// hack! (hey, it's the last week of coding, ok?
-	if ( Com_IsOutcast() && ( !levelshot || g_eSavedGameJustLoaded == eFULL ) )
-	{
-		// keep whatever's in the screen buffer so far (either the last ingame rendered-image (eg for maptransition)
-		//	or the screenshot built-in to a loaded save game...
-		//
-		cgi_R_DrawScreenShot( 0, 0, 640, 480 );
-	} else
-	{
-		// put up the pre-defined levelshot for this map...
-		//
+	// The map's own levelshot, and black where there is none. Black rather than
+	// nothing: this screen used to fall back to the last frame of the level being
+	// left (a grab taken at the map transition), and that grab is gone - owner's
+	// decision of 23 September, no screenshots of levels. Drawing no picture at
+	// all leaves whatever the back buffer held, which is not a screen anybody
+	// designed; the wipe that follows a load starts from this one.
+	if ( levelshot ) {
 		cgi_R_SetColor( NULL );
 		CG_DrawPic( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, levelshot );
+	} else {
+		CG_FillRect( 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, colorTable[CT_BLACK] );
 	}
 
 	if ( g_eSavedGameJustLoaded != eFULL && !strcmp(s,"kejim_post") )//special case for first map!
