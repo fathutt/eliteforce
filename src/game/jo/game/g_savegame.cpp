@@ -90,9 +90,23 @@ static const save_field_t savefields_gEntity[] =
 	{strFOFS(soundSet),			F_STRING},
 	{strFOFS(cameraGroup),		F_STRING},
 	{strFOFS(parms),			F_BOOLPTR},
+	{strFOFS(m_pVehicle),		F_BOOLPTR},
 	{strFOFS(fullName),			F_STRING},
 	{strFOFS(targetJump),		F_STRING},
 //	{strFOFS(timers),			F_BOOLPTR},	// handled directly
+
+	{NULL, 0, F_IGNORE}
+};
+
+static const save_field_t savefields_gVHIC[] =
+{
+	{strVHICOFS(m_pPilot),			F_GENTITY},
+	{strVHICOFS(m_pOldPilot),		F_GENTITY},
+	{strVHICOFS(m_pDroidUnit),		F_GENTITY},
+	{strVHICOFS(m_pParentEntity),	F_GENTITY},
+
+	//m_ppPassengers	//!ptr array?!
+	{strVHICOFS(m_pVehicleInfo),	F_VEHINFO}, //!another ptr! store name field instead and re-hook on load?
 
 	{NULL, 0, F_IGNORE}
 };
@@ -370,6 +384,30 @@ gitem_t *GetGItemPtr(int iItem)
 ////////////////////////////////
 
 
+static int GetVehicleInfoNum(vehicleInfo_t *pVehicleInfo)
+{
+	assert(pVehicleInfo != (vehicleInfo_t*) 0xcdcdcdcd);
+
+	if (pVehicleInfo == NULL)
+	{
+		return -1;
+	}
+
+	return pVehicleInfo - g_vehicleInfo;
+}
+
+static vehicleInfo_t *GetVehicleInfoPtr(int iVehicleIndex)
+{
+	if (iVehicleIndex == -1)
+	{
+		return NULL;
+	}
+
+	assert(iVehicleIndex > 0);
+	assert(iVehicleIndex < numVehicles);
+	return &g_vehicleInfo[iVehicleIndex];
+}
+
 void EnumerateField(const save_field_t *pField, byte *pbBase)
 {
 	void *pv = (void *)(pbBase + pField->iOffset);
@@ -460,6 +498,10 @@ void EnumerateField(const save_field_t *pField, byte *pbBase)
 				p[i].commander	= (gentity_t *) GetGEntityNum(p[i].commander);
 			}
 		}
+		break;
+
+	case F_VEHINFO:
+		*(intptr_t *)pv = GetVehicleInfoNum(*(vehicleInfo_t **)pv);
 		break;
 
 	case F_BOOLPTR:
@@ -600,6 +642,10 @@ static void EvaluateField(const save_field_t *pField, byte *pbBase, byte *pbOrig
 		break;
 
 //	// These fields are patched in when their relevant owners are loaded
+	case F_VEHINFO:
+		*(vehicleInfo_t **)pv = GetVehicleInfoPtr(*(intptr_t *)pv);
+		break;
+
 	case F_BOOLPTR:
 	case F_NULL:
 		break;
@@ -759,6 +805,12 @@ static void WriteGEntities(qboolean qbAutosave)
 				saved_game.write_chunk(
 					INT_ID('P', 'A', 'R', 'M'),
 					*ent->parms);
+			}
+
+			if (tempEnt.m_pVehicle)
+			{
+				Vehicle_t vehicle = *ent->m_pVehicle;	// NOT *tempEnt.m_pVehicle!!
+				EnumerateFields(savefields_gVHIC, &vehicle, INT_ID('V','H','I','C'));
 			}
 
 			// the scary ghoul2 saver stuff...  (fingers crossed)
@@ -933,6 +985,32 @@ static void ReadGEntities(qboolean qbAutosave)
 			// copy over the one we've just loaded...
 			//
 			*pEnt->parms = tempParms;	// struct copy
+		}
+
+		if (pEnt->m_pVehicle)	// will be qtrue/qfalse
+		{
+			Vehicle_t tempVehicle;
+
+			EvaluateFields(savefields_gVHIC, &tempVehicle, pEntOriginal->m_pVehicle, INT_ID('V','H','I','C'));
+
+			// so can we pinch the original's one or do we have to alloc a new one?...
+			//
+			if (pEntOriginal->m_pVehicle)
+			{
+				// pinch this G_Alloc handle...
+				//
+				pEnt->m_pVehicle = pEntOriginal->m_pVehicle;
+			}
+			else
+			{
+				// original didn't have one, so make a new one...
+				//
+				pEnt->m_pVehicle = (Vehicle_t *) gi.Malloc( sizeof(Vehicle_t), TAG_G_ALLOC, qfalse );
+			}
+
+			// copy over the one we've just loaded...
+			//
+			*pEnt->m_pVehicle = tempVehicle;	// struct copy
 		}
 
 		// the scary ghoul2 stuff...  (fingers crossed)

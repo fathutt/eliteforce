@@ -1146,7 +1146,7 @@ NPC_Spawn_Go
 -------------------------
 */
 
-void NPC_Spawn_Go( gentity_t *ent )
+gentity_t *NPC_Spawn_Do( gentity_t *ent, qboolean fullSpawnNow )
 {
 	gentity_t	*newent;
 	int			index;
@@ -1193,8 +1193,8 @@ void NPC_Spawn_Go( gentity_t *ent )
 	{
 		gi.Printf ( S_COLOR_RED"ERROR: NPC G_Spawn failed\n" );
 
+		newent = NULL;
 		goto finish;
-		return;
 	}
 
 	newent->svFlags |= SVF_NPC;
@@ -1204,8 +1204,8 @@ void NPC_Spawn_Go( gentity_t *ent )
 	if ( newent->NPC == NULL )
 	{
 		gi.Printf ( S_COLOR_RED"ERROR: NPC G_Alloc NPC failed\n" );
+		newent = NULL;
 		goto finish;
-		return;
 	}
 
 	newent->NPC->tempGoal = G_Spawn();
@@ -1213,8 +1213,8 @@ void NPC_Spawn_Go( gentity_t *ent )
 	if ( newent->NPC->tempGoal == NULL )
 	{
 		newent->NPC = NULL;
+		newent = NULL;
 		goto finish;
-		return;
 	}
 
 	newent->NPC->tempGoal->classname = "NPC_goal";
@@ -1226,8 +1226,8 @@ void NPC_Spawn_Go( gentity_t *ent )
 	if ( newent->client == NULL )
 	{
 		gi.Printf ( S_COLOR_RED"ERROR: NPC G_Alloc client failed\n" );
+		newent = NULL;
 		goto finish;
-		return;
 	}
 
 	memset ( newent->client, 0, sizeof(*newent->client) );
@@ -1262,12 +1262,80 @@ void NPC_Spawn_Go( gentity_t *ent )
 		newent->flags |= FL_NO_KNOCKBACK;//don't fall off ledges
 	}
 
+	// If this is a vehicle we need to see what kind it is so we properlly allocate it.
+	// Academy's block, with the spawner's own NPC_type string, which in this game is
+	// the copy the NPC keeps.
+	if ( Q_stricmp( ent->classname, "NPC_Vehicle" ) == 0 )
+	{
+		// Get the vehicle entry index.
+		int iVehIndex = BG_VehicleGetIndex( ent->NPC_type );
+
+		if ( iVehIndex == -1 )
+		{
+			Com_Printf( S_COLOR_RED"ERROR: Attempting to Spawn an unrecognized Vehicle! - %s\n", ent->NPC_type );
+			G_FreeEntity( newent );
+			newent = NULL;
+			goto finish;
+		}
+		newent->soundSet = G_NewString(ent->soundSet);
+
+		// See what kind of vehicle this is and allocate it properly.
+		switch( g_vehicleInfo[iVehIndex].type )
+		{
+			case VH_ANIMAL:
+				G_CreateAnimalNPC( &newent->m_pVehicle, ent->NPC_type );
+				break;
+			case VH_SPEEDER:
+				G_CreateSpeederNPC( &newent->m_pVehicle, ent->NPC_type );
+				break;
+			case VH_FIGHTER:
+				G_CreateFighterNPC( &newent->m_pVehicle, ent->NPC_type );
+				break;
+			case VH_WALKER:
+				G_CreateWalkerNPC( &newent->m_pVehicle, ent->NPC_type );
+				break;
+			default:
+				Com_Printf( S_COLOR_RED"ERROR: Attempting to Spawn an unrecognized Vehicle Type! - %s\n", ent->NPC_type );
+				G_FreeEntity( newent );
+				newent = NULL;
+				goto finish;
+		}
+
+		//grab this from the spawner
+		if ( (ent->spawnflags&1) )
+		{//wants to explode when not in vis of player
+			newent->endFrame = ent->endFrame;
+		}
+
+		// Setup the vehicle.
+		newent->m_pVehicle->m_pParentEntity = newent;
+		newent->m_pVehicle->m_pVehicleInfo->Initialize( newent->m_pVehicle );
+		newent->client->NPC_class = CLASS_VEHICLE;
+		if ( g_vehicleInfo[iVehIndex].type == VH_FIGHTER )
+		{
+			newent->flags |= (FL_NO_KNOCKBACK|FL_SHIELDED);//don't get pushed around, blasters bounce off
+		}
+		//set them up to start landed
+		newent->m_pVehicle->m_vOrientation[YAW] = ent->s.angles[YAW];
+		newent->m_pVehicle->m_vOrientation[PITCH] = newent->m_pVehicle->m_vOrientation[ROLL] = 0.0f;
+		G_SetAngles( newent, newent->m_pVehicle->m_vOrientation );
+		SetClientViewAngle( newent, newent->m_pVehicle->m_vOrientation );
+
+		//For SUSPEND spawnflag, the amount of time to drop like a rock after SUSPEND turns off
+		newent->fly_sound_debounce_time = ent->fly_sound_debounce_time;
+		//for no-pilot-death delay
+		newent->damage = ent->damage;
+		//no-pilot-death distance
+		newent->speed = ent->speed;
+		newent->model2 = ent->model2;//for droidNPC
+	}
+
 	if ( !NPC_ParseParms( ent->NPC_type, newent ) )
 	{
 		gi.Printf ( S_COLOR_RED "ERROR: Couldn't spawn NPC %s\n", ent->NPC_type );
 		G_FreeEntity( newent );
+		newent = NULL;
 		goto finish;
-		return;
 	}
 
 	if ( ent->NPC_type )
@@ -1372,8 +1440,15 @@ void NPC_Spawn_Go( gentity_t *ent )
 	newent->flags |= FL_NOTARGET;//So he's ignored until he's fully spawned
 	newent->s.eFlags |= EF_NODRAW;//So he's ignored until he's fully spawned
 
-	newent->e_ThinkFunc = thinkF_NPC_Begin;
-	newent->nextthink = level.time + FRAMETIME;
+	if ( fullSpawnNow )
+	{
+		newent->owner = ent->owner;
+	}
+	else
+	{
+		newent->e_ThinkFunc = thinkF_NPC_Begin;
+		newent->nextthink = level.time + FRAMETIME;
+	}
 	NPC_DefaultScriptFlags( newent );
 
 	gi.linkentity (newent);
@@ -1398,6 +1473,16 @@ finish:
 	{
 		G_SetOrigin( ent, saveOrg );
 	}
+	if ( newent && fullSpawnNow )
+	{
+		NPC_Begin( newent );
+	}
+	return newent;
+}
+
+void NPC_Spawn_Go( gentity_t *ent )
+{
+	NPC_Spawn_Do( ent, qfalse );
 }
 
 /*

@@ -73,8 +73,8 @@ src/game/ja/game/AI_Stormtrooper.cpp
 src/game/ja/game/AI_Tusken.cpp
 src/game/ja/game/AI_Utils.cpp
 src/game/ja/game/AI_Wampa.cpp
-src/game/ja/game/AnimalNPC.cpp
-src/game/ja/game/FighterNPC.cpp
+src/game/common/game/AnimalNPC.cpp
+src/game/common/game/FighterNPC.cpp
 src/game/ja/game/NPC.cpp
 src/game/ja/game/NPC_behavior.cpp
 src/game/ja/game/NPC_combat.cpp
@@ -87,9 +87,9 @@ src/game/ja/game/NPC_stats.cpp
 src/game/ja/game/NPC_utils.cpp
 src/game/ja/game/Q3_Interface.cpp
 src/game/ja/game/Q3_Interface.h
-src/game/ja/game/SpeederNPC.cpp
-src/game/ja/game/WalkerNPC.cpp
-src/game/ja/game/bg_vehicleLoad.cpp
+src/game/common/game/SpeederNPC.cpp
+src/game/common/game/WalkerNPC.cpp
+src/game/common/game/bg_vehicleLoad.cpp
 src/game/ja/game/g_weaponLoad_table.h
 src/game/ja/icarus/IcarusImplementation.cpp
 src/game/ja/icarus/IcarusImplementation.h

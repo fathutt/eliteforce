@@ -211,8 +211,10 @@ void Pmove( pmove_t *pmove );
 #define SETANIM_FLAG_RESTART	4//Allow restarting the anim if playing the same one (weapon fires)
 #define SETANIM_FLAG_HOLDLESS	8//Set the new timer
 
-void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime=100);
-void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority,int *torsoAnimTimer,int *legsAnimTimer,gentity_t *gent,int blendTime=100);
+#define SETANIM_BLEND_DEFAULT	100
+
+void PM_SetAnim(pmove_t	*pm,int setAnimParts,int anim,int setAnimFlags, int blendTime=SETANIM_BLEND_DEFAULT);
+void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority,int *torsoAnimTimer,int *legsAnimTimer,gentity_t *gent,int blendTime=SETANIM_BLEND_DEFAULT);
 // PM_SetSaberMove IS NOT DECLARED HERE ANY MORE. It took a short in this header
 // and a saberMoveName_t in the shared wp_saber.h, which is two functions rather
 // than two spellings - and giving this one the right type instead does not work,
@@ -259,13 +261,21 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 //   for EF_NPC here.
 //
 // That left two real conflicts and one free bit, so one of them moved and one
-// did not. EF_NPC moved. EF_NO_TED stayed, and is the single flag in this list
+// did not. EF_NPC moved. EF_NO_TED stayed - until the vehicles came, see its
+// line - and is the single flag in this list
 // that does not carry Academy's number; check_eflags.py refuses its name
 // under src/game/common so that no shared file can ever read the wrong bit.
 //
 // Where Academy spends a bit and Outcast does not, the bit is named free rather
 // than left blank, so that nobody spends it again and re-creates the problem.
-// 0x00000002 is EF_HELD_BY_RANCOR in Academy. Free here.
+// EF_NO_TED IS NOT ACADEMY'S NUMBER. It held 0x00000400 until the vehicle
+// port: Academy spends that bit on EF_VEH_BOARDING, the shared vehicle code
+// (src/game/common/game/g_vehicles.cpp) sets it, and a flag that exists in both
+// games takes Academy's bit. So EF_NO_TED moved here, onto the bit Academy spends
+// on EF_HELD_BY_RANCOR - Outcast has no rancor to hold anybody. The flag is set
+// from the map key "noTED" and read once, in CG_ScanForCrosshairEntity, both in
+// Outcast files. It may not appear in src/game/common.
+#define	EF_NO_TED				0x00000002	// won't show up on TED unless actively scan with tricorder
 //
 // EF_HELD_BY_SAND_CREATURE IS NO LONGER ONE OF THOSE. ARC-97 shares
 // wp_thermal.cpp, and the thermal detonator asks this flag whether it is in a
@@ -284,12 +294,7 @@ void PM_SetAnimFinal(int *torsoAnim,int *legsAnim,int type,int anim,int priority
 #define	EF_NODRAW				0x00000080	// may have an event, but no model (unspawned items)
 #define	EF_FIRING				0x00000100	// for lightning gun
 #define EF_ALT_FIRING			0x00000200	// for alt-fires, mostly for lightning guns though
-// EF_NO_TED IS NOT ACADEMY'S NUMBER. Academy spends 0x00000400 on
-// EF_VEH_BOARDING, which is live, and after the clean-up above Academy has
-// exactly one free bit for two claimants - EF_NPC took it. This flag is set
-// from the map key "noTED" and read once, in CG_ScanForCrosshairEntity, both in
-// Outcast files. It may not appear in src/game/common.
-#define	EF_NO_TED				0x00000400	// won't show up on TED unless actively scan with tricorder
+#define	EF_VEH_BOARDING			0x00000400	// Whether a vehicle is being boarded or not.
 #define	EF_AUTO_SIZE			0x00000800	// CG_Ents will create the mins & max itself based on model bounds
 #define	EF_BOUNCE_SHRAPNEL		0x00001000	// special shrapnel flag
 #define EF_USE_ANGLEDELTA		0x00002000	// Academy's number at last. Never set in Outcast; the shared
@@ -359,6 +364,10 @@ typedef enum {
 // fires any of them and nothing is expected to: there is no lava, no concussion
 // rifle and no Kothos beam here. They cost seven names and buy every event after
 // them, which is the same bargain ET_TERRAIN made one enum earlier.
+//
+// EV_STOP_EFFECT has since found work here: the vehicle code shared with
+// Academy fires it through G_StopEffect to kill the looping effects it bolted
+// onto a vehicle, and cg_event.cpp handles it.
 typedef enum {
 	EV_NONE,
 
@@ -417,7 +426,7 @@ typedef enum {
 
 	EV_PLAY_EFFECT,
 	EV_PLAY_MUZZLE_EFFECT,
-	EV_STOP_EFFECT,		// ARC-92: never fired here, see the head of this enum
+	EV_STOP_EFFECT,		// fired by the shared vehicle code, see the head of this enum
 
 	EV_TARGET_BEAM_DRAW,
 

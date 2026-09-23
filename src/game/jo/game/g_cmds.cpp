@@ -38,7 +38,7 @@ extern void G_ActivatePersonalShield( gentity_t *ent );
 extern void G_ActivateSeeker( gentity_t *ent );
 extern void G_PilotXWing( gentity_t *ent );
 extern void G_DriveATST( gentity_t *ent, gentity_t *atst );
-extern void G_StartMatrixEffect( gentity_t *ent, qboolean falling = qfalse, int length = 1000 );
+extern void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 );
 extern void ItemUse_Bacta(gentity_t *ent);
 extern gentity_t *G_GetSelfForPlayerCmd( void );
 

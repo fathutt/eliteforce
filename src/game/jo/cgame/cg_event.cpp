@@ -828,6 +828,17 @@ void CG_EntityEvent( centity_t *cent, vec3_t position ) {
 		theFxScheduler.PlayEffect( s, es->otherEntityNum );
 		break;
 
+	case EV_STOP_EFFECT:
+		DEBUGNAME("EV_STOP_EFFECT");
+		// Fired by G_StopEffect, from the vehicle code shared with Academy, to kill
+		// a looping effect it bolted onto a vehicle (exhaust, damage smoke).
+		s = CG_ConfigString( CS_EFFECTS + es->eventParm );
+		if ( es->boltInfo != 0 )
+		{
+			theFxScheduler.StopEffect( s, es->boltInfo, !!es->isPortalEnt );
+		}
+		break;
+
 	case EV_TARGET_BEAM_DRAW:
 		DEBUGNAME("EV_TARGET_BEAM_DRAW");
 		if ( cent->gent )

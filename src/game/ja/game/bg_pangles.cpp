@@ -32,7 +32,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/bg_local.h"
 #include "anims.h"
 #include "game/wp_saber.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 #include "render/ghoul2/ghoul2_gore.h"
 
 extern void CG_SetClientViewAngles( vec3_t angles, qboolean overrideViewEnt );

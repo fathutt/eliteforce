@@ -118,12 +118,6 @@ set(JAGameGameFiles
 	"${JADir}/game/bg_panimate.cpp"
 	"${JADir}/game/bg_pmove.cpp"
 	"${JADir}/game/bg_slidemove.cpp"
-	"${JADir}/game/AnimalNPC.cpp"
-	"${JADir}/game/bg_vehicleLoad.cpp"
-	"${JADir}/game/FighterNPC.cpp"
-	"${JADir}/game/g_vehicles.cpp"
-	"${JADir}/game/SpeederNPC.cpp"
-	"${JADir}/game/WalkerNPC.cpp"
 	"${JADir}/game/anims.h"
 	"${JADir}/game/b_local.h"
 	"${JADir}/game/b_public.h"
@@ -137,7 +131,6 @@ set(JAGameGameFiles
 	"${SrcDir}/core/GenericParser2.h"
 	"${JADir}/game/hitlocs.h"
 	"${JADir}/game/objectives.h"
-	"${JADir}/game/g_vehicles.h"
 	)
 source_group("game" FILES ${JAGameGameFiles})
 set(JAGameFiles ${JAGameFiles} ${JAGameGameFiles})

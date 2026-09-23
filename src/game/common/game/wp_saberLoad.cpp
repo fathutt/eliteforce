@@ -2245,6 +2245,25 @@ void G_CreateG2AttachedWeaponModel( gentity_t *ent, const char *psWeaponModel, i
 
 }
 
+// The other half of the pair above: both games take the hand-held models off
+// an entity through this, the vehicle code among them.
+void G_RemoveWeaponModels( gentity_t *ent )
+{
+	if ( ent->ghoul2.size() )
+	{
+		if ( ent->weaponModel[0] > 0 )
+		{
+			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[0] );
+			ent->weaponModel[0] = -1;
+		}
+		if ( ent->weaponModel[1] > 0 )
+		{
+			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[1] );
+			ent->weaponModel[1] = -1;
+		}
+	}
+}
+
 // ARC-86, and it is a PROMOTION like the file around it. Only Academy had this
 // function; Outcast does the same work inline in WP_SaberInitBladeData and only
 // ONCE, when the sabre entity is first spawned. Academy's is the same code able

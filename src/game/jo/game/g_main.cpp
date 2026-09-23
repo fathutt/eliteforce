@@ -179,6 +179,8 @@ cvar_t	*g_saberMoveSpeed;
 cvar_t	*g_saberAnimSpeed;
 cvar_t	*g_saberAutoAim;
 
+cvar_t	*g_speederControlScheme;
+
 qboolean	stop_icarus = qfalse;
 
 extern char *G_GetLocationForEnt( gentity_t *ent );
@@ -670,6 +672,9 @@ void G_InitCvars( void ) {
 		"how fast saber animations play, as a multiplier" );//how fast saber animations run
 	g_saberAutoAim = gi.cvar( "g_saberAutoAim", "1", CVAR_ARCHIVE|CVAR_CHEAT , 
 		"aim the saber at an enemy for you while standing still or running straight at them" );//auto-aims at enemies when not moving or when just running forward
+
+	g_speederControlScheme = gi.cvar( "g_speederControlScheme", "2", CVAR_ARCHIVE ,
+		"0 stops the player strafing in a fighter that could; anything else allows it" );//2 is default, 1 is alternate
 
 	g_AIsurrender = gi.cvar( "g_AIsurrender", "0", CVAR_CHEAT , 
 		"let NPCs give up and surrender instead of fighting to the end" );
@@ -1275,7 +1280,7 @@ void G_PlayerGuiltDeath( void )
 		player->client->ps.stats[STAT_DEAD_YAW] = player->client->ps.viewangles[YAW]+180;
 	}
 }
-extern void NPC_SetAnim(gentity_t	*ent,int type,int anim,int priority);
+extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
 extern void G_MakeTeamVulnerable( void );
 int killPlayerTimer = 0;
 void G_CheckEndLevelTimers( gentity_t *ent )

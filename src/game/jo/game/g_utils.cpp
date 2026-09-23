@@ -247,6 +247,21 @@ void G_PlayEffect( const char *name,  const int modelIndex, const int boltIndex,
 	G_PlayEffect( G_EffectIndex( name ), modelIndex, boltIndex, entNum, vec3_origin );
 }
 
+void G_StopEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum )
+{
+	gentity_t	*tent;
+
+	tent = G_TempEntity( g_entities[entNum].currentOrigin, EV_STOP_EFFECT );
+	tent->s.eventParm = fxID;
+	tent->svFlags |= SVF_BROADCAST;
+	gi.G2API_AttachEnt( &tent->s.boltInfo, &g_entities[entNum].ghoul2[modelIndex], boltIndex, entNum, modelIndex );
+}
+
+void G_StopEffect(const char *name, const int modelIndex, const int boltIndex, const int entNum )
+{
+	G_StopEffect( G_EffectIndex( name ), modelIndex, boltIndex, entNum );
+}
+
 //===Bypass network for sounds on specific channels====================
 
 extern void cgi_S_StartSound( const vec3_t origin, int entityNum, int entchannel, sfxHandle_t sfx );

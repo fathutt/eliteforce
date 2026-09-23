@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "anims.h"
 #include "game/g_functions.h"
 #include "game/wp_saber.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 
 extern qboolean G_CheckInSolid (gentity_t *self, qboolean fix);
 extern void ClientUserinfoChanged( int clientNum );

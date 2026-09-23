@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_functions.h"
 #include "game/say.h"
 #include "Q3_Interface.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 
 extern vec3_t playerMins;
 extern vec3_t playerMaxs;

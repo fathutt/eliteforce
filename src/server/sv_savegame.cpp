@@ -836,7 +836,7 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // animation events in both games: Outcast's animsounds.cfg is read into
 // Academy's animevent_t records (all AEV_SOUND), animsounds_t and soundsCached
 // are gone, and animFileSet_t is one text.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 21;
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 22;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

@@ -30,13 +30,13 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #endif
 
 #ifdef QAGAME //including game headers on cgame is FORBIDDEN ^_^
-#include "g_local.h"
+#include "game/g_local.h"
 #endif
 
 #include "game/g_functions.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 #include "game/wp_saber.h"
-#include "../cgame/cg_local.h"
+#include "cgame/cg_local.h"
 
 #define bgEntity_t gentity_t
 extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);

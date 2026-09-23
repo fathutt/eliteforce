@@ -175,7 +175,10 @@ def collect(root):
             continue
 
         direct, alias = offset_macros(fields_h)
-        paths = headers(gameroot)
+        # The game's own headers first, then src/game/common's, which is the order
+        # the compiler searches. Vehicle_t lives in the shared tree since the
+        # vehicle code became both games'.
+        paths = headers(gameroot) + headers(os.path.join(root, "src", "game", "common"))
         src = open(savegame, encoding="utf-8", errors="replace").read()
 
         tables = list(re.finditer(r"savefields_(\w+)\s*\[\s*\]\s*=\s*\{"

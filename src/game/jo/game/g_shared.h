@@ -65,6 +65,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //
 // Also, that file had no include guard.
 #include "engine/api/cg_public.h"
+#include "game/g_vehicles.h"
 #include "game/bset.h"
 
 #define	FOFS(x) offsetof(gentity_t, x)
@@ -1353,6 +1354,10 @@ Ghoul2 Insert End
 //==========================================================================================
 
 //FIELDS USED EXCLUSIVELY BY SPECIFIC CLASSES OF ENTITIES
+	// Vehicle information.
+	// The vehicle object.
+	Vehicle_t *m_pVehicle;
+
 	//NPC/Player entity fields
 	//FIXME: Make these client only?
 	gNPC_t		*NPC;//Only allocated if the entity becomes an NPC
@@ -1579,6 +1584,7 @@ Ghoul2 Insert End
 		saved_game.write<int16_t>(genericBolt4);
 		saved_game.write<int16_t>(genericBolt5);
 		saved_game.write<int32_t>(cinematicModel);
+		saved_game.write<int32_t>(m_pVehicle);
 		saved_game.write<int32_t>(NPC);
 		saved_game.write<int32_t>(ownername);
 		saved_game.write<int32_t>(cantHitEnemyCounter);
@@ -1773,6 +1779,7 @@ Ghoul2 Insert End
 		saved_game.read<int16_t>(genericBolt4);
 		saved_game.read<int16_t>(genericBolt5);
 		saved_game.read<int32_t>(cinematicModel);
+		saved_game.read<int32_t>(m_pVehicle);
 		saved_game.read<int32_t>(NPC);
 		saved_game.read<int32_t>(ownername);
 		saved_game.read<int32_t>(cantHitEnemyCounter);

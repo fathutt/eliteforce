@@ -738,7 +738,12 @@ void G_MakeTeamVulnerable( void )
 	}
 }
 
-void G_StartMatrixEffect( gentity_t *ent, qboolean falling = qfalse, int length = 1000 )
+// Academy's signature, so that shared code (the vehicles) can call it. The
+// effect is still Outcast's: its cgame knows one variant, the falling spin, and
+// reads it from s.weapon. MEF_HIT_GROUND_STOP asks for that variant - Academy's
+// fall-to-death call passes it, and so does the one below - and the other
+// flags, timeScale and spinTime have no Outcast meaning and are not sent.
+void G_StartMatrixEffect( gentity_t *ent, int meFlags = 0, int length = 1000, float timeScale = 0.0f, int spinTime = 0 )
 {//FIXME: only do this if no other enemies around?
 	if ( g_timescale->value != 1.0 )
 	{//already in some slow-mo mode
@@ -758,7 +763,7 @@ void G_StartMatrixEffect( gentity_t *ent, qboolean falling = qfalse, int length 
 		matrix->s.eventParm = length;
 		matrix->e_ThinkFunc = thinkF_G_FreeEntity;
 		matrix->nextthink = level.time + length + 500;
-		if ( falling )
+		if ( meFlags & MEF_HIT_GROUND_STOP )
 		{//no timescale or vert bob
 			matrix->s.weapon = 1;
 		}
@@ -3361,7 +3366,7 @@ static int G_PickDeathAnim( gentity_t *self, vec3_t point, int damage, int mod, 
 	return deathAnim;
 }
 
-int G_CheckLedgeDive( gentity_t *self, float checkDist, vec3_t checkVel, qboolean tryOpposite, qboolean tryPerp )
+int G_CheckLedgeDive( gentity_t *self, float checkDist, const vec3_t checkVel, qboolean tryOpposite, qboolean tryPerp )
 {
 	//		Intelligent Ledge-Diving Deaths:
 	//		If I'm an NPC, check for nearby ledges and fall off it if possible
@@ -3445,7 +3450,7 @@ int G_CheckLedgeDive( gentity_t *self, float checkDist, vec3_t checkVel, qboolea
 player_die
 ==================
 */
-void NPC_SetAnim(gentity_t	*ent,int type,int anim,int priority);
+void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend);
 extern void AI_DeleteSelfFromGroup( gentity_t *self );
 extern void AI_GroupMemberKilled( gentity_t *self );
 extern qboolean FlyingCreature( gentity_t *ent );
@@ -3625,7 +3630,7 @@ extern void RunEmplacedWeapon( gentity_t *ent, usercmd_t **ucmd );
 				//FIXME: don't do this when crushed to death?
 				if ( meansOfDeath == MOD_FALLING && self->client->ps.groundEntityNum == ENTITYNUM_NONE )
 				{//falling to death, have not hit yet
-					G_StartMatrixEffect( self, qtrue, 10000 );
+					G_StartMatrixEffect( self, (MEF_NO_VERTBOB|MEF_HIT_GROUND_STOP|MEF_MULTI_SPIN), 10000, 0.25f );
 				}
 				else if ( meansOfDeath != MOD_CRUSH )
 				{//for all deaths except being crushed
@@ -4492,7 +4497,7 @@ int CheckArmor (gentity_t *ent, int damage, int dflags)
 }
 
 extern void NPC_SetPainEvent( gentity_t *self );
-void G_Knockdown( gentity_t *self, gentity_t *attacker, vec3_t pushDir, float strength, qboolean breakSaberLock )
+void G_Knockdown( gentity_t *self, gentity_t *attacker, const vec3_t pushDir, float strength, qboolean breakSaberLock )
 {
 	if ( !self || !self->client || !attacker || !attacker->client )
 	{

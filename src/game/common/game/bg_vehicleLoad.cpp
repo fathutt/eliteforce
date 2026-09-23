@@ -23,7 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //bg_vehicleLoad.c
 
 
-	#include "g_local.h"
+	#include "game/g_local.h"
 	#define QAGAME
 
 
@@ -36,22 +36,21 @@ extern void G_SetSharedVehicleFunctions( vehicleInfo_t *pVehInfo );
 extern int G_ModelIndex( const char *name );
 extern int G_SoundIndex( const char *name );
 #elif defined CGAME
-#include "../namespace_begin.h"
+// Multiplayer's cgame and ui wrapped these in namespace_begin.h and
+// namespace_end.h, which no tree here has. Single player always takes the
+// QAGAME branch above.
 extern qhandle_t	trap_R_RegisterModel( const char *name );			// returns rgb axis if not found
 extern qhandle_t	trap_R_RegisterSkin( const char *name );			// returns all white if not found
 extern qhandle_t	trap_R_RegisterShader( const char *name );
 extern qhandle_t	trap_R_RegisterShaderNoMip( const char *name );
 extern int			trap_FX_RegisterEffect(const char *file);
 extern sfxHandle_t	trap_S_RegisterSound( const char *sample);		// returns buzz if not found
-#include "../namespace_end.h"
 #else//UI
-#include "../namespace_begin.h"
 extern qhandle_t	trap_R_RegisterModel( const char *name );			// returns rgb axis if not found
 extern qhandle_t	trap_R_RegisterSkin( const char *name );			// returns all white if not found
 extern qhandle_t	trap_R_RegisterShader( const char *name );			// returns all white if not found
 extern qhandle_t	trap_R_RegisterShaderNoMip( const char *name );			// returns all white if not found
 extern sfxHandle_t	trap_S_RegisterSound( const char *sample);		// returns buzz if not found
-#include "../namespace_end.h"
 #endif
 
 extern stringID_table_t animTableAcademy [MAX_ANIMATIONS+1];
@@ -1428,4 +1427,52 @@ int BG_VehicleGetIndex( const char *vehicleName )
 // unbounded string into a caller's buffer, neither was declared in any header,
 // and nothing in either game called them.
 
+// These two lived in Academy's bg_pmove.cpp. The vehicle code is shared now and
+// both games link it, so they live with the rest of it.
+qboolean BG_UnrestrainedPitchRoll( playerState_t *ps, Vehicle_t *pVeh )
+{
+/*
+	if ( 0 && ps->clientNum < MAX_CLIENTS //real client
+		&& ps->m_iVehicleNum//in a vehicle
+		&& pVeh //valid vehicle data pointer
+		&& pVeh->m_pVehicleInfo//valid vehicle info
+		&& pVeh->m_pVehicleInfo->type == VH_FIGHTER )//fighter
+		//FIXME: specify per vehicle instead of assuming true for all fighters
+		//FIXME: map/server setting?
+	{//can roll and pitch without limitation!
+		return qtrue;
+	}*/
+	return qfalse;
+}
 
+void BG_VehicleTurnRateForSpeed( Vehicle_t *pVeh, float speed, float *mPitchOverride, float *mYawOverride )
+{
+	if ( pVeh && pVeh->m_pVehicleInfo )
+	{
+		float speedFrac = 1.0f;
+		if ( pVeh->m_pVehicleInfo->speedDependantTurning )
+		{
+			if ( pVeh->m_LandTrace.fraction >= 1.0f
+				|| pVeh->m_LandTrace.plane.normal[2] < MIN_LANDING_SLOPE  )
+			{
+				speedFrac = (speed/(pVeh->m_pVehicleInfo->speedMax*0.75f));
+				if ( speedFrac < 0.25f )
+				{
+					speedFrac = 0.25f;
+				}
+				else if ( speedFrac > 1.0f )
+				{
+					speedFrac = 1.0f;
+				}
+			}
+		}
+		if ( pVeh->m_pVehicleInfo->mousePitch )
+		{
+			*mPitchOverride = pVeh->m_pVehicleInfo->mousePitch*speedFrac;
+		}
+		if ( pVeh->m_pVehicleInfo->mouseYaw )
+		{
+			*mYawOverride = pVeh->m_pVehicleInfo->mouseYaw*speedFrac;
+		}
+	}
+}

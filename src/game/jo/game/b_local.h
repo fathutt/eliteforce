@@ -240,7 +240,7 @@ extern qboolean infront(gentity_t *from, gentity_t *to);
 //MCG - End============================================================
 
 // NPC.cpp
-extern void NPC_SetAnim(gentity_t	*ent,int type,int anim,int priority);
+extern void NPC_SetAnim(gentity_t	*ent,int setAnimParts,int anim,int setAnimFlags, int iBlend = SETANIM_BLEND_DEFAULT);
 extern qboolean NPC_EnemyTooFar(gentity_t *enemy, float dist, qboolean toShoot);
 
 // ==================================================================

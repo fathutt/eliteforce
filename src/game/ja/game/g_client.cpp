@@ -28,7 +28,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "game/g_functions.h"
 #include "anims.h"
 #include "game/wp_saber.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 #include "objectives.h"
 #include "b_local.h"
 
@@ -1964,23 +1964,6 @@ void G_RemovePlayerModel( gentity_t *ent )
 	{
 		gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->playerModel );
 		ent->playerModel = -1;
-	}
-}
-
-void G_RemoveWeaponModels( gentity_t *ent )
-{
-	if ( ent->ghoul2.size() )
-	{
-		if ( ent->weaponModel[0] > 0 )
-		{
-			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[0] );
-			ent->weaponModel[0] = -1;
-		}
-		if ( ent->weaponModel[1] > 0 )
-		{
-			gi.G2API_RemoveGhoul2Model( ent->ghoul2, ent->weaponModel[1] );
-			ent->weaponModel[1] = -1;
-		}
 	}
 }
 

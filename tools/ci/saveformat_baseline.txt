@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 21
-digest a5eb39ffa579c6c67f4f9c76b397404f448150fa852de5943d98b6190bcf8008
+version 22
+digest 6986c9499bcfc1eeedcc7cc28cce82dc4b875baf7d0e3d9e5356115d68455749
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -26,6 +26,7 @@ file src/game/common/game/anim_numbers.h 83e0fd6b93006fc133b89a81af446d3916bfc23
 file src/game/common/game/g_functions.h 3494aacd7de3e68b7c8fe5b1da0460997a963c026e46422969797e4fa3f1b8d1
 file src/game/common/game/g_objectives.cpp 555123114ab222ffd5ea940dd0416d1b149eabfa025e5c8d3a042d242b470f74
 file src/game/common/game/g_roff.cpp 7306150770df3bb51f33efe1d7b0190b60bb24a4994383ac380a81a786e88087
+file src/game/common/game/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63
 file src/game/ja/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file src/game/ja/game/Q3_Interface.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
 file src/game/ja/game/b_public.h 4dd8a7fc8c7413885a5a50f78b0f010560152f5473fc24f8d585eeb32275ab31
@@ -34,7 +35,6 @@ file src/game/ja/game/g_local.h 21c60995f8d40cefd9baf28f0537781630799132ba8ac06a
 file src/game/ja/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/ja/game/g_savegame.cpp 79145d036488a0809f4541815429bf037179fbbfc59a5aa0ec2bb5a26fb95935
 file src/game/ja/game/g_shared.h b154cba99485e1f40775e88a28f8c2c55bd703eb2d70f6ea072e0e273b3031b7
-file src/game/ja/game/g_vehicles.h 44235fed8dc9682bef06b2352756725c44c1c935ae884e24cdd1e8b9dda22c63
 file src/game/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
 file src/game/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5
 file src/game/jo/game/Q3_Registers.cpp 6719f4d7635fbc7e9308c60c0e4ae871c0c777683b2fc5526fd9b50dfa9eec51
@@ -44,7 +44,7 @@ file src/game/jo/game/bg_public.h 801b9eff30f907ba90680a3e59182bc3f15e56e2091bf3
 file src/game/jo/game/g_local.h 2ff13c05a5d8ce6845ab867f062ab534bb2da8715b7097a387318446e559ee07
 file src/game/jo/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
 file src/game/jo/game/g_savegame.cpp 1cc0ada3c23e636a5081f947538ec4915d0b948d11875d0547bc4d4242793e47
-file src/game/jo/game/g_shared.h 26e25bee8b543ba67f606fed0008e6c6064135d0912ae34530da64ec84163295
+file src/game/jo/game/g_shared.h 3ccac1524ead580c85388fe7ed83cf9086548afcc12b44ba7a16240f1ab37aad
 file src/game/jo/icarus/IcarusImplementation.cpp 89bc3c575d8aa93ed0cbe2aa39019591a953ce186d7f1c30d9ebb3a746cc8c79
 file src/render/common/mdx_format.h 99ea2b69b9e3f9b264a496a19ca4631853debea7bdb0645dcaef165976085068
 file src/render/ghoul2/ghoul2_shared.h 3ed2184e08bc222f31f92c374cea0d6c4707999d7e66abb45262b26d2a93774f

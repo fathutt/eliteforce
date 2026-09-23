@@ -43,7 +43,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "../cgame/cg_local.h"	// yeah I know this is naughty, but we're shipping soon...
 
 #include "game/wp_saber.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 #include <float.h>
 
 extern qboolean G_DoDismemberment( gentity_t *self, vec3_t point, int mod, int damage, int hitLoc, qboolean force = qfalse );
@@ -206,23 +206,6 @@ qboolean PM_ControlledByPlayer( void )
 {
 	return G_ControlledByPlayer( pm->gent );
 }
-
-qboolean BG_UnrestrainedPitchRoll( playerState_t *ps, Vehicle_t *pVeh )
-{
-/*
-	if ( 0 && ps->clientNum < MAX_CLIENTS //real client
-		&& ps->m_iVehicleNum//in a vehicle
-		&& pVeh //valid vehicle data pointer
-		&& pVeh->m_pVehicleInfo//valid vehicle info
-		&& pVeh->m_pVehicleInfo->type == VH_FIGHTER )//fighter
-		//FIXME: specify per vehicle instead of assuming true for all fighters
-		//FIXME: map/server setting?
-	{//can roll and pitch without limitation!
-		return qtrue;
-	}*/
-	return qfalse;
-}
-
 
 /*
 ===============
@@ -4724,37 +4707,6 @@ void BG_ExternThisSoICanRecompileInDebug( Vehicle_t *pVeh, playerState_t *riderP
 	VectorCopy( riderPS->viewangles, pVeh->m_vPrevRiderViewAngles );*/
 }
 
-void BG_VehicleTurnRateForSpeed( Vehicle_t *pVeh, float speed, float *mPitchOverride, float *mYawOverride )
-{
-	if ( pVeh && pVeh->m_pVehicleInfo )
-	{
-		float speedFrac = 1.0f;
-		if ( pVeh->m_pVehicleInfo->speedDependantTurning )
-		{
-			if ( pVeh->m_LandTrace.fraction >= 1.0f
-				|| pVeh->m_LandTrace.plane.normal[2] < MIN_LANDING_SLOPE  )
-			{
-				speedFrac = (speed/(pVeh->m_pVehicleInfo->speedMax*0.75f));
-				if ( speedFrac < 0.25f )
-				{
-					speedFrac = 0.25f;
-				}
-				else if ( speedFrac > 1.0f )
-				{
-					speedFrac = 1.0f;
-				}
-			}
-		}
-		if ( pVeh->m_pVehicleInfo->mousePitch )
-		{
-			*mPitchOverride = pVeh->m_pVehicleInfo->mousePitch*speedFrac;
-		}
-		if ( pVeh->m_pVehicleInfo->mouseYaw )
-		{
-			*mYawOverride = pVeh->m_pVehicleInfo->mouseYaw*speedFrac;
-		}
-	}
-}
 /*
 =============
 PM_GroundTraceMissed

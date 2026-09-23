@@ -451,6 +451,9 @@ void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t fwd );
 void G_PlayEffect( int fxID, const vec3_t origin, const vec3_t axis[3] );
 void G_PlayEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum, const vec3_t origin, int iLoopTime = 0, qboolean isRelative = qfalse );//iLoopTime 0 = not looping, 1 for infinite, else duration
 void G_PlayEffect( int fxID, int entNum, const vec3_t fwd );
+void G_StopEffect( int fxID, const int modelIndex, const int boltIndex, const int entNum );
+void G_StopEffect(const char *name, const int modelIndex, const int boltIndex, const int entNum );
+void G_RemoveWeaponModels( gentity_t *ent );	// wp_saberLoad.cpp
 
 void	G_KillBox (gentity_t *ent);
 gentity_t *G_Find (gentity_t *from, int fieldofs, const char *match);

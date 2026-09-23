@@ -29,7 +29,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "icarus/StdAfx.h"	//need stl
 #include "render/common/tr_types.h"
 #include "engine/api/cg_public.h"
-#include "g_vehicles.h"
+#include "game/g_vehicles.h"
 #include "hitlocs.h"
 #include "game/bset.h"
 
