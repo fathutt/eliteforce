@@ -356,6 +356,9 @@ static void IT_Tag( const char **holdBuf ) {
 	else if ( !Q_stricmp( tokenStr,"WP_DET_PACK" ) ) {
 		tag = WP_DET_PACK;
 	}
+	else if ( !Q_stricmp( tokenStr,"WP_CONCUSSION" ) ) {
+		tag = WP_CONCUSSION;
+	}
 	else if ( !Q_stricmp( tokenStr,"WP_BOT_LASER" ) ) {
 		tag = WP_BOT_LASER;
 	}
@@ -379,6 +382,25 @@ static void IT_Tag( const char **holdBuf ) {
 	}
 	else if ( !Q_stricmp( tokenStr,"WP_RAPID_FIRE_CONC" ) ) {
 		tag = WP_RAPID_FIRE_CONC;
+	}
+	// Academy's six. The shared weapon list has had them since the two games'
+	// lists became one, and this reader never learned them, so Academy's own
+	// items.dat named six weapons it could not find and every map stopped at
+	// "Couldn't find item for weapon 13". Outcast's items.dat names none of them.
+	else if ( !Q_stricmp( tokenStr,"WP_JAWA" ) ) {
+		tag = WP_JAWA;
+	}
+	else if ( !Q_stricmp( tokenStr,"WP_TUSKEN_RIFLE" ) ) {
+		tag = WP_TUSKEN_RIFLE;
+	}
+	else if ( !Q_stricmp( tokenStr,"WP_TUSKEN_STAFF" ) ) {
+		tag = WP_TUSKEN_STAFF;
+	}
+	else if ( !Q_stricmp( tokenStr,"WP_SCEPTER" ) ) {
+		tag = WP_SCEPTER;
+	}
+	else if ( !Q_stricmp( tokenStr,"WP_NOGHRI_STICK" ) ) {
+		tag = WP_NOGHRI_STICK;
 	}
 	else if ( !Q_stricmp( tokenStr,"WP_BLASTER_PISTOL" ) ) {
 		tag = WP_BRYAR_PISTOL;
