@@ -363,9 +363,22 @@ for stage in "${STAGES[@]}"; do
             ;;
     esac
 done
+# A SHARD OF --jobs RUNS UNDER ITS PARENT'S LOCK, and must not ask for it.
+#
+# The parent takes the bench before it fans out, and every shard is this same
+# script with lanes in its list - so each shard asked for the lock too, found
+# its own parent holding it, and waited for a process that was waiting for it.
+# Sixteen shards sat at no processor for ten minutes and then gave up. It went
+# unseen because the lock (13.09) came after the last --jobs sweep (01.09). The
+# parent exports its pid; a shard skips the lock when the lock names that pid.
 if [ -n "$_bench_note" ]; then
     . "$ROOT/tools/ci/bench_lock.sh"
-    df3_bench_lock "$_bench_note" || exit 2
+    if [ -n "${DF3_BENCH_LOCK_PARENT:-}" ] \
+       && head -n 1 "$DF3_BENCH_LOCK" 2>/dev/null | grep -q "pid=$DF3_BENCH_LOCK_PARENT "; then
+        :
+    else
+        df3_bench_lock "$_bench_note" || exit 2
+    fi
 fi
 
 if [ -n "$SHARD_COUNT" ]; then
@@ -482,8 +495,8 @@ if [ -n "$LOCAL_JOBS" ]; then
         # DF3_LOCAL_NO_BUILD keeps the shard from building again: it is the
         # same tree and the same build directory, and a second ninja in it
         # while the first is running is how a build directory is destroyed.
-        DF3_LOCAL_NO_BUILD=1 bash "$0" --shard "$job/$LOCAL_JOBS" "$@" \
-            > "$log" 2>&1 &
+        DF3_LOCAL_NO_BUILD=1 DF3_BENCH_LOCK_PARENT=$$ \
+            bash "$0" --shard "$job/$LOCAL_JOBS" "$@" > "$log" 2>&1 &
         JOB_PIDS+=( "$!" )
     done
 

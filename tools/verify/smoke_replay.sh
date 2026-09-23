@@ -90,8 +90,13 @@ for pair in ${DF3_REPLAY_SET:-}; do
     [ "$found" = 1 ] || ARGS+=( +set "$name" "$value" )
     echo "playback: $name $value"
 done
-Xvfb "$REPLAY_DISPLAY" -screen 0 1280x720x24 >/dev/null 2>&1 & XVFB_PID=$!
-sleep 2
+# Through xvfb_own.sh like every other lane, not a bare Xvfb on a fixed number:
+# with --jobs the Academy and Outcast replays run at the same time, both asked
+# for :115, and the second one's playback drew on the first one's server until
+# that one's cleanup killed it.
+. "$HERE/xvfb_own.sh"
+df3_xvfb_own "$REPLAY_DISPLAY" 1280x720 || { echo "FAIL: no display for the playback"; exit 1; }
+REPLAY_DISPLAY="$DISPLAY_NUM"
 set +e
 ( cd "$RUN" && set -a && . "$RUN/replay_env.txt" && set +a && export DISPLAY="$REPLAY_DISPLAY" \
     && timeout -k 10 "${DF3_SMOKE_TIMEOUT:-1800}" "${ARGS[@]}" ) > "$RUN/replay.log" 2>&1
