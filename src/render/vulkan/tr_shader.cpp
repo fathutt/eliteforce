@@ -5708,13 +5708,54 @@ static void ApplyEnvironmentMapping( shaderStage_t *pStage, Vk_Pipeline_Def *def
 // before it is "which".
 static int	suffixNormalMaps = 0;
 static int	suffixPhysicalMaps = 0;
+static int	halfMaterials = 0;
 
 void R_ReportSuffixedMaps( void )
 {
 	CL_RefPrintf( PRINT_ALL, "material maps found beside an albedo: %d normal, "
 		"%d physical\n", suffixNormalMaps, suffixPhysicalMaps );
+	// A line of its own rather than a third number in the one above, which
+	// the bench reads as it is.
+	if ( halfMaterials ) {
+		CL_RefPrintf( PRINT_WARNING, "%d stage(s) had only one of the two material "
+			"maps and use neither: both are required (AST-18)\n", halfMaterials );
+	}
 	suffixNormalMaps = 0;
 	suffixPhysicalMaps = 0;
+	halfMaterials = 0;
+}
+
+// BOTH MAPS OR NEITHER - the owner's decision of 24.09 on AST-18.
+//
+// A normal map says how the surface is shaped and the physical map says what
+// it is made of; the lighting needs both, and with only one of them something
+// has to be made up for the other. This used to be done for a normal map
+// without a physical one: a white map and a specularScale out of nowhere. That
+// is inventing the missing data, which is the crutch PBR-52 already took out
+// once (r_genNormalMaps). Absence is handled honestly instead: the stage is
+// lit as a stage without material maps, and the count above says it happened.
+//
+// "$whiteimage" written into a shader by its author is data, not absence, and
+// counts as a map.
+static void RequireBothMaterialMaps( shaderStage_t *pStage )
+{
+	const qboolean hasNormal = pStage->normalMap ? qtrue : qfalse;
+	const qboolean hasPhysical = pStage->physicalMap ? qtrue : qfalse;
+
+	if ( hasNormal == hasPhysical ) {
+		return;
+	}
+
+	CL_RefPrintf( PRINT_DEVELOPER, "shader '%s': a %s map and no %s map - both are "
+		"required, the stage uses neither\n", shader.name,
+		hasNormal ? "normal" : "physical", hasNormal ? "physical" : "normal" );
+
+	pStage->normalMap = NULL;
+	pStage->normalMapType = PHYS_NONE;
+	pStage->physicalMap = NULL;
+	pStage->physicalMapType = PHYS_NONE;
+	pStage->vk_pbr_flags &= ~( PBR_HAS_NORMALMAP | PBR_HAS_PHYSICALMAP | PBR_HAS_SPECULARMAP );
+	halfMaterials++;
 }
 
 static void FindStagePhysicalMaps( shaderStage_t *pStage )
@@ -5765,16 +5806,6 @@ static void FindStagePhysicalMaps( shaderStage_t *pStage )
 		}
 	}
 
-	if ( pStage->normalMap && !pStage->physicalMap ) 
-	{
-		pStage->specularScale[0] = 0.0f;
-		pStage->specularScale[2] =
-		pStage->specularScale[3] = 1.0f;
-		pStage->specularScale[1] = 0.5f;
-		pStage->physicalMap = tr.whiteImage;
-		pStage->physicalMapType = PHYS_RMO;
-		pStage->vk_pbr_flags |= PBR_HAS_PHYSICALMAP;
-	}
 }
 #endif
 
@@ -5800,6 +5831,7 @@ static void SelectStageLighting( shaderStage_t *pStage, Vk_Pipeline_Def *def )
 		FindStagePhysicalMaps( pStage );
 	}
 
+	RequireBothMaterialMaps( pStage );
 	def->vk_pbr_flags = pStage->vk_pbr_flags;
 #endif
 

@@ -791,16 +791,23 @@ def write_bumpy_tga(path):
 
 
 def build_suffix(directory, with_normal=True):
-    """df3_sfx.tga, and df3_sfx_n.tga beside it unless told otherwise.
+    """df3_sfx.tga, df3_sfx_rmo.tga, and df3_sfx_n.tga beside them unless told
+    otherwise.
 
-    The switch exists so the lane can be mutated by leaving the second file out,
+    The switch exists so the lane can be mutated by leaving the normal map out,
     which is the only mutation that separates "the search found it" from "the
     search ran".
+
+    The physical map is here because since 24.09 (AST-18) a stage takes the
+    two material maps together or not at all: a normal map found alone is
+    counted as found and then not used, and this lane is about one that is.
     """
     os.makedirs(directory, exist_ok=True)
     albedo = os.path.join(directory, "df3_sfx.tga")
     write_bumpy_tga(albedo)
-    written = [albedo]
+    rmo = os.path.join(directory, "df3_sfx_rmo.tga")
+    write_tga(rmo, FLAT_RMO)
+    written = [albedo, rmo]
     if with_normal:
         normal = os.path.join(directory, "df3_sfx_n.tga")
         write_rows_tga(normal, suffix_normal_pixels())
