@@ -199,7 +199,7 @@ void vkOpenPass::begin( const vkOpenPassDesc_t &desc, VkCommandBuffer cmd )
 	info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
 	info.renderArea.extent.width = desc.width;
 	info.renderArea.extent.height = desc.height;
-	info.layerCount = 1;
+	info.layerCount = desc.layers ? desc.layers : 1;
 	info.colorAttachmentCount = colorCount;
 	info.pColorAttachments = colorCount ? color : NULL;
 

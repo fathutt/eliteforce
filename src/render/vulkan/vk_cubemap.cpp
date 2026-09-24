@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_open_pass.h"
 
 enum Target { IRRADIANCE = 0, PREFILTEREDENV = 1 };
 
@@ -32,7 +33,6 @@ typedef struct {
 	uint32_t size;
 	uint32_t mipLevels;
 	
-	VkRenderPass		renderpass;
 	VkPipeline			pipeline;
 	VkPipelineLayout	pipeline_layout;
 
@@ -46,8 +46,12 @@ typedef struct {
 		VkImage			image;
 		VkImageView		view;
 		VmaAllocation	allocation;
-		VkFramebuffer	framebuffer;
 	} offscreen;
+
+	// The pass that draws all six faces at once, a mip level at a time, with
+	// dynamic rendering on the render graph (RG-12): layered, the geometry
+	// shader picking the face.
+	vkOpenPass			pass;
 } filterDef;
 
 static filterDef prefilters[2];
@@ -60,64 +64,6 @@ static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShad
     desc->module = shader_module;
     desc->pName = entry;
     desc->pSpecializationInfo = NULL;
-}
-
-static void vk_create_prefilter_renderpass( filterDef *def ) 
-{
-	VkAttachmentReference	color_attachment_ref;
-	VkSubpassDependency		deps[2];
-	VkAttachmentDescription	attachment;
-	VkRenderPassCreateInfo	desc;
-	VkSubpassDescription	subpass;
-
-	// Color attachment
-	Com_Memset( &attachment, 0, sizeof( attachment ) );
-	attachment.format = def->format;
-	attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-	attachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-	attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-	attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-	attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-	attachment.initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	attachment.finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-    color_attachment_ref.attachment = 0;
-    color_attachment_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-	Com_Memset( &subpass, 0, sizeof( subpass ) );
-	subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-	subpass.colorAttachmentCount = 1;
-	subpass.pColorAttachments = &color_attachment_ref;
-
-	// subpass dependencies
-	Com_Memset( &deps, 0, sizeof( deps ) );
-
-	deps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-	deps[0].dstSubpass = 0;
-	deps[0].srcStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-	deps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-	deps[0].srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-	deps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-	deps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-	
-	deps[1].srcSubpass = 0;
-	deps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-	deps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-	deps[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-	deps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-	deps[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-	deps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-	Com_Memset( &desc, 0, sizeof( desc ) );
-	desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-	desc.attachmentCount = 1;
-	desc.pAttachments = &attachment;
-	desc.subpassCount = 1;
-	desc.pSubpasses = &subpass;
-	desc.dependencyCount = 2;
-	desc.pDependencies = deps;
-
-	VK_CHECK( vkCreateRenderPass( vk.device, &desc, nullptr, &def->renderpass ) );
 }
 
 static void vk_create_prefilter_framebuffer( filterDef *def ) {
@@ -167,19 +113,6 @@ static void vk_create_prefilter_framebuffer( filterDef *def ) {
 		desc.subresourceRange.layerCount = 6;
 		desc.image = def->offscreen.image;
 		VK_CHECK( vkCreateImageView( vk.device, &desc, nullptr, &def->offscreen.view ) );
-	}
-
-	// create framebuffer
-	{
-		VkFramebufferCreateInfo desc{};
-		desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-		desc.renderPass = def->renderpass;
-		desc.attachmentCount = 1;
-		desc.pAttachments = &def->offscreen.view;
-		desc.width = def->size;
-		desc.height = def->size;
-		desc.layers = 6;
-		VK_CHECK( vkCreateFramebuffer( vk.device, &desc, nullptr, &def->offscreen.framebuffer));
 	}
 
 	command_buffer = vk_begin_command_buffer();
@@ -278,7 +211,13 @@ static void vk_create_prefilter_pipeline( filterDef *def )
 
 	create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
 	create_info.layout = def->pipeline_layout;
-	create_info.renderPass = def->renderpass;
+	// No render pass: the attachment format instead (RG-12).
+	VkPipelineRenderingCreateInfo rendering_info{};
+	rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+	rendering_info.colorAttachmentCount = 1;
+	rendering_info.pColorAttachmentFormats = &def->format;
+	create_info.pNext = &rendering_info;
+	create_info.renderPass = VK_NULL_HANDLE;
 	create_info.pInputAssemblyState = &input_assembly_state;
 	create_info.pVertexInputState = &vertex_input_state;
 	create_info.pRasterizationState = &rasterization_state;
@@ -300,8 +239,6 @@ void vk_create_cubemap_prefilter( void )
 
 	uint32_t	i;
 	filterDef	*def;
-
-	Com_Memset( &prefilters, 0, sizeof( prefilters ) );
 
 	for ( i = 0; i < PREFILTEREDENV + 1; i++ ) 
 	{
@@ -326,7 +263,6 @@ void vk_create_cubemap_prefilter( void )
 				break;
 		};
 
-		vk_create_prefilter_renderpass( def );
 		vk_create_prefilter_framebuffer( def );
 		vk_create_prefilter_pipeline( def );
 	}
@@ -341,16 +277,19 @@ void vk_destroy_cubemap_prefilter( void ){
 	{
 		def = &prefilters[i];
 
-		vkDestroyRenderPass( vk.device, def->renderpass, NULL );
-		vkDestroyFramebuffer( vk.device, def->offscreen.framebuffer, NULL );
 		vk_free_image_memory( &def->offscreen.allocation );
 		vkDestroyImageView( vk.device, def->offscreen.view, NULL );
 		vkDestroyImage( vk.device, def->offscreen.image, NULL );
 		vkDestroyPipeline( vk.device, def->pipeline, NULL );
 		vkDestroyPipelineLayout( vk.device, def->pipeline_layout, NULL );
-	}
 
-	Com_Memset( &prefilters, 0, sizeof( prefilters ) );
+		// The handles only; the pass keeps its graph, and a new image recompiles it.
+		def->offscreen.image = VK_NULL_HANDLE;
+		def->offscreen.view = VK_NULL_HANDLE;
+		def->offscreen.allocation = VK_NULL_HANDLE;
+		def->pipeline = VK_NULL_HANDLE;
+		def->pipeline_layout = VK_NULL_HANDLE;
+	}
 }
 
 static void vk_copy_to_cubemap( filterDef *def, VkImage *image, uint32_t mipLevel, uint32_t size ) 
@@ -389,10 +328,8 @@ static void vk_copy_to_cubemap( filterDef *def, VkImage *image, uint32_t mipLeve
 
 void vk_generate_cubemaps( cubemap_t *cube ) 
 {
-	VkRenderPassBeginInfo	begin_info{};
 	VkViewport				viewport;
 	VkRect2D				scissor_rect;
-	VkClearValue			clear_values[1];
 	VkCommandBuffer			command_buffer;
 
 	image_t		*cubemap = NULL;
@@ -420,16 +357,33 @@ void vk_generate_cubemaps( cubemap_t *cube )
 		if ( !cubemap )
 			continue;
 
-		Com_Memset( clear_values, 0, sizeof( clear_values ) );
-		clear_values[0].color = { { 0.75f, 0.75f, 0.75f, 0.0f } };
+		// All six faces of the offscreen target, cleared on the way in and handed
+		// on sampled - which is where vk_copy_to_cubemap expects to find it.
+		vkPassAttachment_t target;
+		Com_Memset( &target, 0, sizeof( target ) );
+		target.name = def->target == IRRADIANCE ? "irradiance" : "prefiltered environment";
+		target.image = def->offscreen.image;
+		target.view = def->offscreen.view;
+		target.format = def->format;
+		target.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+		target.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		target.lastStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		target.lastAccess = VK_ACCESS_2_NONE;
+		target.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
+		target.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+		target.clear.color = { { 0.75f, 0.75f, 0.75f, 0.0f } };
+		target.outLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		target.outStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		target.outAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
 
-		begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-		begin_info.renderPass = def->renderpass;
-		begin_info.framebuffer = def->offscreen.framebuffer;
-		begin_info.renderArea.extent.width = def->size;
-		begin_info.renderArea.extent.height = def->size;
-		begin_info.clearValueCount = 1;
-		begin_info.pClearValues = clear_values;
+		vkOpenPassDesc_t pass;
+		Com_Memset( &pass, 0, sizeof( pass ) );
+		pass.name = target.name;
+		pass.width = def->size;
+		pass.height = def->size;
+		pass.color = &target;
+		pass.colorCount = 1;
+		pass.layers = 6;
 
 		Com_Memset( &viewport, 0, sizeof( viewport ) );
 		viewport.width = viewport.height = (float)def->size;
@@ -450,7 +404,7 @@ void vk_generate_cubemaps( cubemap_t *cube )
 			vkCmdSetScissor( vk.cmd->command_buffer, 0, 1, &scissor_rect );
 
 			// render scene from cube face's point of view
-			vkCmdBeginRenderPass(vk.cmd->command_buffer, &begin_info, VK_SUBPASS_CONTENTS_INLINE);
+			def->pass.begin( pass, vk.cmd->command_buffer );
 
 			if ( def->target == PREFILTEREDENV ) {
 				float roughness = (float)j / (float)(def->mipLevels - 1);
@@ -460,7 +414,7 @@ void vk_generate_cubemaps( cubemap_t *cube )
 			vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline );
 			vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, def->pipeline_layout, 0, 1, &vk.cubeMap.color_descriptor, 0, NULL );
 			vkCmdDraw( vk.cmd->command_buffer, 3, 1, 0, 0 );
-			vkCmdEndRenderPass( vk.cmd->command_buffer );
+			def->pass.end( vk.cmd->command_buffer );
 
 			vk_copy_to_cubemap( def, &cubemap->handle, j, static_cast<uint32_t>(viewport.width) );
 		

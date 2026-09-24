@@ -78,6 +78,10 @@ struct vkOpenPassDesc_t
 	// [colorCount]: what each colour attachment resolves into, an entry with
 	// no image for none; or NULL when nothing resolves.
 	const vkPassAttachment_t	*resolve;
+
+	// Layers rendered at once, for a geometry shader that picks gl_Layer - the
+	// cube map's prefilter; 0 means one.
+	uint32_t					layers;
 };
 
 class vkOpenPass
