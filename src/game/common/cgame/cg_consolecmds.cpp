@@ -42,6 +42,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 // where dualSabers is always false.
 #include "cgame/cg_local.h"
 #include "cgame/cg_media.h"	//just for cgs....
+#include "cgame/FxScheduler.h"
+#include "cgame/FxUtil.h"
 #include "cgame/cg_commands.h"
 
 void CG_TargetCommand_f( void );
@@ -224,6 +226,43 @@ command to reload, and the reader it lived in has gone. "vid_restart" reloads
 the documents.
 =================
 */
+
+/*
+=================
+fx_census [name]
+
+How many effect primitives are alive right now, by the effect they came from -
+a statement about the world rather than about a frame (RG-26). With a name,
+every registered effect whose name contains it, nought included; without, every
+effect that has any. The lane that fires one repeater bolt at two frame rates
+reads this.
+=================
+*/
+void FX_Census_f( void )
+{
+	static int	counts[FX_MAX_EFFECTS];
+	const int	total = FX_Census( counts, FX_MAX_EFFECTS );
+	const char	*only = ( cgi_Argc() > 1 ) ? CG_Argv( 1 ) : NULL;
+	int			matched = 0;
+
+	for ( int id = 1; id < FX_MAX_EFFECTS; id++ )
+	{
+		const char *name = theFxScheduler.EffectName( id );
+
+		if ( !name[0] || ( only ? !Q_stristr( name, only ) : counts[id] == 0 ) )
+		{
+			continue;
+		}
+		CG_Printf( "fx_census: %s %d\n", name, counts[id] );
+		matched++;
+	}
+
+	if ( only && !matched )
+	{
+		CG_Printf( "fx_census: %s is not a registered effect\n", only );
+	}
+	CG_Printf( "fx_census: total %d, %d of no known effect\n", total, counts[0] );
+}
 
 int cmdcmp( const void *a, const void *b ) {
 	return Q_stricmp( (const char *)a, ((consoleCommand_t*)b)->cmd );

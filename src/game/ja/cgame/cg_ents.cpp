@@ -1184,7 +1184,10 @@ static void CG_Missile( centity_t *cent ) {
 			VectorScale( forward, scale, forward );
 		}
 
-		CG_PlayEffectID(g_vehWeaponInfo[s1->otherEntityNum2].iShotFX, cent->lerpOrigin, forward);
+		{
+			const CFxOneFrame oneFrame;	// played every frame, so it lives one (RG-26)
+			CG_PlayEffectID(g_vehWeaponInfo[s1->otherEntityNum2].iShotFX, cent->lerpOrigin, forward);
+		}
 		if ( g_vehWeaponInfo[s1->otherEntityNum2].iLoopSound )
 		{
 			vec3_t	velocity;
@@ -1204,7 +1207,10 @@ static void CG_Missile( centity_t *cent ) {
 	{
 		// add trails
 		if ( weapon->alt_missileTrailFunc )
+		{
+			const CFxOneFrame oneFrame;	// played every frame, so it lives one (RG-26)
 			weapon->alt_missileTrailFunc( cent, weapon );
+		}
 
 		// add dynamic light
 		if ( wData->alt_missileDlight )
@@ -1223,7 +1229,10 @@ static void CG_Missile( centity_t *cent ) {
 	{
 		// add trails
 		if ( weapon->missileTrailFunc )
+		{
+			const CFxOneFrame oneFrame;	// played every frame, so it lives one (RG-26)
 			weapon->missileTrailFunc( cent, weapon );
+		}
 
 		// add dynamic light
 		if ( wData->missileDlight )

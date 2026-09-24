@@ -35,6 +35,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 extern vmCvar_t	fx_debug;
 extern vmCvar_t	fx_freeze;
+extern vmCvar_t	fx_oneFrameTrails;	// RG-26, CFxScheduler::mOneFrame
 
 extern void	CG_CalcEntityLerpPositions( centity_t * );
 

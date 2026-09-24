@@ -49,6 +49,28 @@ CFxScheduler	theFxScheduler;
 //this is just because I don't want to have to add an mPortalEffect field to every actual effect.
 bool gEffectsInPortal = false;
 
+// Which effect the primitives being created belong to - read by FX_AddPrimitive
+// and counted by fx_census (RG-26). Nought while nothing is being played.
+int gFxCurrentId = 0;
+
+extern vmCvar_t	fx_oneFrameTrails;
+
+struct CFxCurrentId
+{
+	explicit CFxCurrentId( int id ) : mWas( gFxCurrentId ) { gFxCurrentId = id; }
+	~CFxCurrentId() { gFxCurrentId = mWas; }
+	int mWas;
+};
+
+// A scheduled effect is created later than it was played, and as what it was
+// when it was played: one frame or not.
+struct CFxOneFrameAs
+{
+	explicit CFxOneFrameAs( bool on ) : mWas( theFxScheduler.mOneFrame ) { theFxScheduler.mOneFrame = on; }
+	~CFxOneFrameAs() { theFxScheduler.mOneFrame = mWas; }
+	bool mWas;
+};
+
 // don't even ask,. it's to do with loadsave...
 //
 std::vector < sstring_t > g_vstrEffectsNeededPerSlot;
@@ -1167,6 +1189,7 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 
 	// Get the effect.
 	fx = &mEffectTemplates[id];
+	const CFxCurrentId currentId( id );
 
 	// Loop through the primitives and schedule each bit
 	for ( i = 0; i < fx->mPrimitiveCount; i++ )
@@ -1235,6 +1258,8 @@ void CFxScheduler::PlayEffect( int id, vec3_t origin, vec3_t axis[3], const int 
 				sfx->mpTemplate = prim;
 				sfx->mClientID = -1;
 				sfx->mIsRelative = isRelative;
+				sfx->mOneFrame = mOneFrame;
+				sfx->mFxId = id;
 				sfx->mEntNum = entityNum;	//ent if bolted, else -1 for none, or -2 for _Immersion client 0
 
 				sfx->mPortalEffect = isPortal;
@@ -1380,6 +1405,8 @@ void CFxScheduler::AddScheduledEffects( bool portal )
 	for ( itr = mFxSchedule.begin(); itr != mFxSchedule.end(); /* do nothing */ )
 	{
 		SScheduledEffect *effect = *itr;
+		const CFxCurrentId	currentId( effect->mFxId );
+		const CFxOneFrameAs	oneFrame( effect->mOneFrame );
 
 		if ( portal == effect->mPortalEffect && effect->mStartTime <= theFxHelper.mTime )
 		{
@@ -1520,6 +1547,10 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 	// acceleration, and the flag itself.
 	const bool	bolted = ( clientID >= 0 && modelNum >= 0 && boltNum >= 0 );
 	int			flags = fx->mFlags;
+	// One millisecond for a primitive whose .efx names no life, when this was
+	// played for one frame (CFxScheduler::mOneFrame, RG-26).
+	const float	life = ( mOneFrame && !fx->mLifeNamed && fx_oneFrameTrails.integer )
+		? 1.0f : fx->mLife.GetVal();
 
 	if ( bolted )
 	{
@@ -1746,7 +1777,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+						life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//---------
@@ -1757,7 +1788,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(), flags, modelNum, boltNum );
+						life, fx->mMediaHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//---------
@@ -1771,7 +1802,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
 						fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+						life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//----------------
@@ -1782,7 +1813,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mElasticity.GetVal(), fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+						fx->mElasticity.GetVal(), life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//---------
@@ -1795,7 +1826,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mLengthStart.GetVal(), fx->mLengthEnd.GetVal(), fx->mLengthParm.GetVal(),
 						fx->mAlphaStart.GetVal(), fx->mAlphaEnd.GetVal(), fx->mAlphaParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+						life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//---------
@@ -1827,7 +1858,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 						fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
 						fx->mEmitterFxHandles.GetHandle(),
 						fx->mDensity.GetVal(), fx->mVariance.GetVal(),
-						fx->mLife.GetVal(), emitterModel, flags );
+						life, emitterModel, flags );
 		break;
 
 	//---------
@@ -1909,7 +1940,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 					fx->mRotation.GetVal(), fx->mRotationDelta.GetVal(),
 					fx->mMin, fx->mMax, fx->mElasticity.GetVal(),
 					fx->mDeathFxHandles.GetHandle(), fx->mImpactFxHandles.GetHandle(),
-					fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
+					life, fx->mMediaHandles.GetHandle(), flags, modelNum, boltNum );
 		break;
 
 	//---------
@@ -1941,7 +1972,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 		FX_AddLight( org, fx->mSizeStart.GetVal(), fx->mSizeEnd.GetVal(), fx->mSizeParm.GetVal(),
 						sRGB, eRGB, fx->mRGBParm.GetVal(),
-						fx->mLife.GetVal(), fx->mFlags );
+						life, fx->mFlags );
 		break;
 
 	//---------
@@ -1950,7 +1981,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 		// It calculates how intense the shake should be based on how close you are to the origin you pass in here
 		//	elasticity is actually the intensity...radius is the distance in which the shake will have some effect
 		//	life is how long the effect lasts.
-		theFxHelper.CameraShake( org, fx->mElasticity.GetVal(), fx->mRadius.GetVal(), fx->mLife.GetVal() );
+		theFxHelper.CameraShake( org, fx->mElasticity.GetVal(), fx->mRadius.GetVal(), life );
 		break;
 
 	//--------------
@@ -1959,7 +1990,7 @@ void CFxScheduler::CreateEffect( CPrimitiveTemplate *fx, const vec3_t origin, ve
 
 		FX_AddFlash( org,
 					sRGB, eRGB, fx->mRGBParm.GetVal(),
-					fx->mLife.GetVal(), fx->mMediaHandles.GetHandle(), fx->mFlags );
+					life, fx->mMediaHandles.GetHandle(), fx->mFlags );
 		break;
 
 	default:

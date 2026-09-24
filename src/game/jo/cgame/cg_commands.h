@@ -81,6 +81,7 @@ void	CG_Weapon_f( void );
 void	CG_PrevWeapon_f( void );
 void	CG_WriteCam_f( void );
 void	CG_ToggleBinoculars( void );
+void	FX_Census_f( void );	// cg_consolecmds.cpp, RG-26
 
 // Outcast. "testgun" is its own: CG_TestGun_f exists in no Academy build.
 /* This array MUST be sorted correctly by alphabetical name field */
@@ -95,6 +96,7 @@ static const consoleCommand_t DF3_CG_COMMANDS[] = {
 	{ "dpweapprev", CG_DPPrevWeapon_f },
 	{ "forcenext", CG_NextForcePower_f },
 	{ "forceprev", CG_PrevForcePower_f },
+	{ "fx_census", FX_Census_f },
 	{ "invnext", CG_NextInventory_f },
 	{ "invprev", CG_PrevInventory_f },
 	{ "la_zoom", CG_ToggleLAGoggles },

@@ -392,6 +392,7 @@ vmCvar_t	cg_panoNumShots;
 
 vmCvar_t	fx_freeze;
 vmCvar_t	fx_debug;
+vmCvar_t	fx_oneFrameTrails;
 
 vmCvar_t	cg_missionInfoFlashTime;
 vmCvar_t	cl_hud;
@@ -535,6 +536,7 @@ static cvarTable_t cvarTable[] = {
 
 	{ &fx_freeze, "fx_freeze", "0", 0 },
 	{ &fx_debug, "fx_debug", "0", 0 },
+	{ &fx_oneFrameTrails, "fx_oneFrameTrails", "1", 0 },
 	// the following variables are created in other parts of the system,
 	// but we also reference them here
 

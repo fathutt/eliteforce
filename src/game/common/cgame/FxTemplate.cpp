@@ -75,6 +75,7 @@ CPrimitiveTemplate::CPrimitiveTemplate()
 	// sphere of radius 1 in Outcast and 10 in Academy - tenfold - at the same
 	// three line numbers in both trees.
 	mLife.SetRange( 50.0f, 50.0f );
+	mLifeNamed = false;
 	mSpawnCount.SetRange( 1.0f, 1.0f );
 	mRadius.SetRange( 10.0f, 10.0f );
 	mHeight.SetRange( 10.0f, 10.0f );
@@ -121,6 +122,7 @@ void CPrimitiveTemplate::operator=(const CPrimitiveTemplate &that)
 	mSpawnDelay			= that.mSpawnDelay;
 	mSpawnCount			= that.mSpawnCount;
 	mLife				= that.mLife;
+	mLifeNamed			= that.mLifeNamed;
 	mCullRange			= that.mCullRange;
 
 	mMediaHandles		= that.mMediaHandles;
@@ -419,6 +421,7 @@ bool CPrimitiveTemplate::ParseLife( const gsl::cstring_span& val )
 	if ( ParseFloat( val, min, max ) == true )
 	{
 		mLife.SetRange( min, max );
+		mLifeNamed = true;
 		return true;
 	}
 

@@ -2443,6 +2443,85 @@ stage_smokeretailitems() {
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }
 
+# RG-26 (OpenJK#908): A PROJECTILE'S TRAIL IS THE SAME NUMBER OF PRIMITIVES
+# HOWEVER SHORT THE FRAME. The trail is played again each cgame frame, and a
+# primitive whose .efx names no life used to live the 50 ms default, so the
+# copies on screen at once were ceil( 50 / frame time ): seven stacked at 144
+# fps, one at 20. CFxOneFrame makes such a primitive live one frame.
+#
+# One repeater bolt, fired in df3_room with the retail Academy effects behind
+# the run's own (fs_cdpath), counted by fx_census every two frames while it
+# flies, the largest count kept - live primitives, a statement about the world
+# rather than a picture. When the bolt leaves the muzzle is the weapon's
+# business, so the lane samples rather than guessing a frame.
+#
+# THE FRAME IS SHORTENED WITH timescale, NOT com_maxfps. A software rasteriser
+# draws twenty-odd frames a second whatever the cap says - asked for 125 it
+# counted what it counted at 30 - and the effects run on game time, so a tenth
+# of the timescale is a tenth of the frame as the trail sees it. "Long" is
+# com_maxfps 20 at timescale 1, a 50 ms frame; "short" is timescale 0.1, a
+# frame of a few milliseconds. Both are set only once the repeater is in hand:
+# "wait" counts frames, and the weapon takes time to come up. The steps start
+# with a wait of their own: run first, "give all" was lost often enough to
+# leave the repeater unregistered and nothing to count.
+#
+# Four runs, long and short, with fx_oneFrameTrails on and off. On, both
+# counts are what repeater/projectile.efx spawns - three Particles, the third
+# "count 1 2", so three or four. Off is the control and has to show the defect:
+# more in the short frame than in the long one. A run that counted nothing
+# fired nothing and measured nothing.
+#
+# Not in LANE_STAGES, for the reason smokeretailitems is not: it needs a
+# retail install. Runs by name, says SKIPPED without one.
+stage_smokeretailfx() {
+    local retail="${DF3_RETAIL_JA_ROOT:-/opt/retail/ja/GameData}"
+    if [ ! -d "$retail/base" ]; then
+        echo "  SKIPPED: no retail Academy under $retail (set DF3_RETAIL_JA_ROOT)"
+        return 0
+    fi
+    local trails frame pace out kept n bad=0 samples="" i
+    declare -A count
+    for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16; do
+        samples="$samples;wait 2;fx_census repeater/projectile"
+    done
+    for trails in 1 0; do
+        for frame in long short; do
+            if [ "$frame" = long ]; then pace="set com_maxfps 20;set timescale 1"
+            else pace="set com_maxfps 30;set timescale 0.1"; fi
+            out=$(mktemp)
+            DF3_SMOKE_KEEP_RUN=1 DF3_SMOKE_CDPATH="$retail" DF3_SMOKE_MAP=df3_room \
+            DF3_SMOKE_MAPSTEPS="wait 1;give all;wait 5;weapon 6;wait 150;set fx_oneFrameTrails $trails;$pace;wait 10;+attack;wait 1;-attack$samples;set timescale 1;wait 10" \
+            DF3_SMOKE_DISPLAY="${DF3_SMOKE_RETAILFX_DISPLAY:-:124}" \
+                bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release" > "$out" 2>&1 || bad=1
+            kept=$(grep -o 'run directory kept: .*' "$out" | sed 's/run directory kept: //' | tail -1)
+            n=""
+            if [ -n "$kept" ] && [ -f "$kept/run.log" ]; then
+                n=$(grep -o 'fx_census: repeater/projectile [0-9]*' "$kept/run.log" | awk '{print $3}' | sort -n | tail -1)
+                rm -rf "$kept"
+            else
+                echo "  no run directory from the run:"; tail -5 "$out"
+            fi
+            rm -f "$out"
+            count[$trails,$frame]="${n:-none}"
+            echo "  fx_oneFrameTrails $trails, $frame frame: at most ${n:-no census} live primitive(s) of repeater/projectile"
+        done
+    done
+    local onl="${count[1,long]}" ons="${count[1,short]}" offl="${count[0,long]}" offs="${count[0,short]}"
+    for n in "$onl" "$ons" "$offl" "$offs"; do
+        case "$n" in ''|none|0) echo "  FAIL: a run counted nothing - no bolt was in flight"; return 1;; esac
+    done
+    if [ "$onl" -lt 3 ] || [ "$onl" -gt 4 ] || [ "$ons" -lt 3 ] || [ "$ons" -gt 4 ]; then
+        echo "  FAIL: one-frame trails should be what the .efx spawns, three or four, in either frame"
+        bad=1
+    fi
+    if [ "$offs" -le "$offl" ] || [ "$offs" -le 4 ]; then
+        echo "  FAIL: the control shows no dependence on the frame ($offl long, $offs short) - the lane cannot tell the fix from its absence"
+        bad=1
+    fi
+    [ $bad -eq 0 ] && echo "  ok: $onl and $ons with the fix; $offl and $offs without"
+    return $bad
+}
+
 stage_smokegamecmd() {
     DF3_SMOKE_GAMECMD=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_GAMECMD_DISPLAY:-:73}" \

@@ -33,6 +33,7 @@ struct SEffectList
 	CEffect *mEffect;
 	int		mKillTime;
 	bool	mPortal;
+	int		mFxId;		// which effect, for fx_census (0: not known)
 };
 
 #define PI		3.14159f
@@ -399,6 +400,7 @@ void FX_Add( bool portal )
 // all effects are being stopped.
 //-------------------------
 extern bool gEffectsInPortal;	//from FxScheduler.cpp so i don't have to pass it in on EVERY FX_ADD*
+extern int gFxCurrentId;	// FxScheduler.cpp
 
 void FX_AddPrimitive( CEffect *pEffect, int killTime )
 {
@@ -407,6 +409,7 @@ void FX_AddPrimitive( CEffect *pEffect, int killTime )
 	item->mEffect = pEffect;
 	item->mKillTime = theFxHelper.mTime + killTime;
 	item->mPortal = gEffectsInPortal;	//global set in AddScheduledEffects
+	item->mFxId = gFxCurrentId;
 
 	activeFx++;
 
@@ -1503,4 +1506,29 @@ void FX_AddQuad( vec3_t origin, vec3_t normal,
 							rotation, 0.0f,
 							NULL, NULL, 0.0f, 0, 0, life,
 							shader, 0 );
+}
+
+// fx_census: how many primitives are alive now, by the effect they came from
+// (RG-26). counts[id] for each effect id below maxId; counts[0] for those whose
+// effect is not known. Returns the total.
+int FX_Census( int *counts, int maxId )
+{
+	int total = 0;
+
+	for ( int i = 0; i < maxId; i++ )
+	{
+		counts[i] = 0;
+	}
+	for ( int i = 0; i < MAX_EFFECTS; i++ )
+	{
+		const SEffectList &ef = effectList[i];
+
+		if ( ef.mEffect == 0 )
+		{
+			continue;
+		}
+		counts[( ef.mFxId > 0 && ef.mFxId < maxId ) ? ef.mFxId : 0]++;
+		total++;
+	}
+	return total;
 }

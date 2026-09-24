@@ -31,6 +31,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 bool	FX_Free( void );	// ditches all active effects;
 int		FX_Init( void );	// called in CG_Init to purge the fx system.
 void	FX_Add( bool portal );		// called every cgame frame to add all fx into the scene.
+int	FX_Census( int *counts, int maxId );	// live primitives by effect id; see fx_census
 void	FX_Stop( void );	// ditches all active effects without touching the templates.
 
 bool	FX_ActiveFx(void);	// returns whether there are any active or scheduled effects

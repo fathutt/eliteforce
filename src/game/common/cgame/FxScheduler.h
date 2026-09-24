@@ -195,6 +195,7 @@ public:
 	CFxRange		mSpawnDelay;
 	CFxRange		mSpawnCount;
 	CFxRange		mLife;
+	bool			mLifeNamed;		// the .efx said "life"; false means the 50 ms default (RG-26)
 	int				mCullRange;
 
 	CMediaHandles	mMediaHandles;
@@ -647,6 +648,8 @@ private:
 		// touch the save format, and the plan to raise it from 6 to 7 for this
 		// merge was built on the wrong struct.
 		bool	mIsRelative;
+		bool	mOneFrame = false;	// played inside a CFxOneFrame (RG-26)
+		int		mFxId = 0;			// the effect it belongs to, for fx_census
 
 		// WHICH SCENE THIS ONE BELONGS TO. Without it the portal pass would
 		// walk the whole schedule and draw the world's effects inside the sky,
@@ -724,6 +727,22 @@ public:
 	void	AddScheduledEffects( bool portal );							// call once per CGame frame [rww ammendment - twice now actually, but first only renders portal effects]
 
 	int		NumScheduledFx()	{ return (int)mFxSchedule.size();	}
+
+	// ONE FRAME (RG-26, OpenJK#908). A projectile's trail is played again every
+	// cgame frame, and a primitive whose .efx names no life lived the 50 ms
+	// default - so ceil( 50 / frame time ) copies of it were on screen at once:
+	// three at 60 fps, seven at 144, a trail that looked different at every
+	// frame rate. Inside a CFxOneFrame such a primitive lives one millisecond,
+	// which FX_Add draws in the frame it was born in and frees in the next. A
+	// life the .efx does name is kept: that is a trail meant to linger.
+	// fx_oneFrameTrails 0 turns it off, for the lane that proves it.
+	bool	mOneFrame = false;
+
+	const char *EffectName( int id ) const
+	{
+		return ( id > 0 && id < FX_MAX_EFFECTS && mEffectTemplates[id].mInUse ) ? mEffectTemplates[id].mEffectName : "";
+	}
+
 	void	Clean(bool bRemoveTemplates = true, int idToPreserve = 0);	// clean out the system
 
 	// FX Override functions
@@ -737,6 +756,18 @@ public:
 // The one and only
 //-------------------
 extern CFxScheduler theFxScheduler;
+
+// Everything played while one of these is alive is played for one frame -
+// see CFxScheduler::mOneFrame. For the callers that play an effect again
+// every frame: a missile's trail, a vehicle weapon's shot.
+struct CFxOneFrame
+{
+	CFxOneFrame() : mWas( theFxScheduler.mOneFrame ) { theFxScheduler.mOneFrame = true; }
+	~CFxOneFrame() { theFxScheduler.mOneFrame = mWas; }
+	CFxOneFrame( const CFxOneFrame & ) = delete;
+	CFxOneFrame &operator=( const CFxOneFrame & ) = delete;
+	bool mWas;
+};
 
 
 #endif // FX_SCHEDULER_H_INC
