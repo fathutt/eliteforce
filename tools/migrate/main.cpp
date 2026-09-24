@@ -346,8 +346,9 @@ int Plan(const Args& a)
 // row) does not hold up the others.
 //
 // What each kind becomes. Slice 1: a TGA becomes a PNG of the same picture
-// (alpha dropped only where it is 255 everywhere), and a PNG is copied as it
-// is, after a check that it is one. A kind with no conversion yet is refused.
+// (alpha dropped only where it is 255 everywhere); a PNG and a JPEG are copied
+// as they are, after a check that each is one (JPEG stays JPEG: owner, 24.09).
+// A kind with no conversion yet is refused.
 //
 // A FILE ALREADY IN data/ IS SOMEBODY'S WORK. The same bytes again are left
 // alone; different bytes are refused unless --force, because the tree is the
@@ -378,7 +379,7 @@ bool DestFor(const std::string& placed, std::string& dest, std::string& err)
         dest = placed.substr(0, placed.size() - ext.size()) + ".png";
         return true;
     }
-    if (ext == ".png")
+    if (ext == ".png" || ext == ".jpg")
     {
         dest = placed;
         return true;
@@ -407,6 +408,16 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
         if (!LooksLikePng(in.data(), in.size(), nullptr, nullptr))
         {
             err = path + ": not a PNG";
+            return false;
+        }
+        out = in;
+        return true;
+    }
+    if (ext == ".jpg")
+    {
+        if (!LooksLikeJpeg(in.data(), in.size()))
+        {
+            err = path + ": not a JPEG";
             return false;
         }
         out = in;

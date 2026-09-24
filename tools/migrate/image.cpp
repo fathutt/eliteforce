@@ -223,4 +223,9 @@ bool LooksLikePng(const uint8_t* p, size_t size, uint32_t* pWidth, uint32_t* pHe
     return true;
 }
 
+bool LooksLikeJpeg(const uint8_t* p, size_t size)
+{
+    return size >= 4 && p[0] == 0xff && p[1] == 0xd8 && p[2] == 0xff;
+}
+
 } // namespace df3migrate

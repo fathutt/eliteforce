@@ -430,6 +430,9 @@ void TestImages()
     CHECK(png[8 + 4 + 4 + 9] == 6); // colour type RGBA
     CHECK(PngPixels(png, 2, 2, 4, back) && back == rgba.pixels);
     CHECK(!LooksLikePng(t.data(), t.size(), nullptr, nullptr));
+    const uint8_t jpg[] = {0xff, 0xd8, 0xff, 0xe0, 0, 16};
+    CHECK(LooksLikeJpeg(jpg, sizeof(jpg)));
+    CHECK(!LooksLikeJpeg(png.data(), png.size()));
 }
 
 // ---------------------------------------------------------------------------
