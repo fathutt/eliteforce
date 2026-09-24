@@ -101,7 +101,6 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/tr_sp_exports.h"
 	"${SrcDir}/render/vulkan/tr_subs.cpp"
 	"${SrcDir}/render/vulkan/tr_surface.cpp"
-	"${SrcDir}/render/vulkan/tr_surfacesprites.cpp"
 	"${SrcDir}/render/vulkan/tr_terrain.cpp"
 	"${SrcDir}/render/vulkan/tr_world.cpp"
 	"${SrcDir}/render/vulkan/tr_WorldEffects.cpp"

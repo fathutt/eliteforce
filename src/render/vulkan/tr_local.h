@@ -3431,18 +3431,7 @@ void RE_AddDecalToScene( qhandle_t shader, const vec3_t origin, const vec3_t dir
 	float r, float g, float b, float a, qboolean alphaFade, float radius, qboolean temporary );
 void R_AddDecals( void );
 
-// tr_surfacesprites
-typedef struct {
-	int			numIndexes;
-	int			numVertexes;
-	glIndex_t	indexes[SHADER_MAX_INDEXES]			QALIGN(16);
-	vec4_t		xyz[SHADER_MAX_VERTEXES * 2]		QALIGN(16);
-	vec4_t		normal[SHADER_MAX_VERTEXES]			QALIGN(16);
-	color4ub_t	vertexColors[SHADER_MAX_VERTEXES]	QALIGN(16);
-} ss_input;
-
 void R_BindAnimatedImage(const textureBundle_t *bundle);
-void RB_DrawSurfaceSprites(const shaderStage_t *stage, const ss_input *input);
 
 qboolean ShaderHashTableExists(void);
 

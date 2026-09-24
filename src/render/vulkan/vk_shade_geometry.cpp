@@ -3354,7 +3354,6 @@ void RB_AddDrawItemIndexBinding( DrawItem &item )
 	}
 }
 
-static ss_input ssInput;
 void RB_StageIteratorGeneric( void )
 {
 	const shaderStage_t		*pStage;
@@ -4054,43 +4053,9 @@ void RB_StageIteratorGeneric( void )
 		RB_FogPass();
 	}
 
-	// skip surfacesprites, not rendered anyway
-	return;
-
-	// Now check for surfacesprites.
-	if ( r_surfaceSprites->integer && !vk.vboWorldActive )
-	{
-		qboolean ssFound = qfalse;
-
-		for (stage = 1; stage < tess.shader->numUnfoggedPasses; stage++)
-		{
-			pStage = tess.xstages[stage];
-
-			if ( !pStage || !pStage->ss || !pStage->ss->type )
-				continue;
-
-			if (!ssFound) {
-				// don't cringe, this is a temporary solution. but slow..
-				// we are still reading from tess.xyz while also writing a group of surfacesprites to it.
-				// which means the next group will read from garbaged surface data.
-				// we duplicate the necessary tess data to ssInput and use that to read from.
-				// yeah ..
-				// surfacesprites currently don't work with vbo enabled.
-				// need to look at the the methods from OpenJK repo
-
-				ssInput.numIndexes = tess.numIndexes;
-				ssInput.numVertexes = tess.numVertexes;
-
-				memcpy(ssInput.indexes, tess.indexes, sizeof(tess.indexes));
-				memcpy(ssInput.xyz, tess.xyz, sizeof(tess.xyz));
-				memcpy(ssInput.normal, tess.normal, sizeof(tess.normal));
-				memcpy(ssInput.vertexColors, tess.vertexColors, sizeof(tess.vertexColors));
-
-				ssFound = qtrue;
-			}
-
-			// Draw the surfacesprite
-			RB_DrawSurfaceSprites( pStage, &ssInput );
-		}
-	}
+	// Surface sprites are not drawn here: the VBO path draws them
+	// (RB_SurfaceSpritesVBO, one instanced draw per group). The CPU path that
+	// used to follow this point - copying the whole tess into a second buffer
+	// and generating the sprites vertex by vertex - had been unreachable behind
+	// a bare return for a long time and is gone with tr_surfacesprites.cpp (RG-23).
 }
