@@ -1550,6 +1550,25 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
     // The clips: another skeleton's, carried over, or this one's own.
     if (pForeign && !ForeignClipsToAnimations(g, gla, *pForeign, nodes, rep, err))
         return false;
+    // The bones parents first (a file may name a parent after its child; the
+    // hierarchy has no loop, checked above).
+    std::vector<int> order;
+    if (!clips.empty())
+    {
+        std::vector<bool> done(nb, false);
+        while (order.size() < nb)
+            for (size_t b = 0; b < nb; b++)
+            {
+                const int p = gla.bones[b].parent;
+                if (!done[b] && (p < 0 || done[(size_t)p]))
+                {
+                    done[b] = true;
+                    order.push_back((int)b);
+                }
+            }
+    }
+    std::vector<M34> fin(nb);
+    std::vector<Aff> got(nb);
     for (const GlaClip& c : clips)
     {
         if (c.count <= 0 || c.first < 0 || c.first + c.count > gla.numFrames || c.fps == 0)
@@ -1572,32 +1591,59 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
                         ",\"target\":{\"node\":" + std::to_string(node) + ",\"path\":\"" + pPath + "\"}}";
             numSamplers++;
         };
+        // Frame by frame, parents first: a bone's world pose is Final *
+        // BasePose, and its key is taken against its parent as the file will
+        // rebuild it (TRS, rounded to float), not against the exact retail
+        // parent - a retail Final is not quite a rotation (16-bit
+        // quaternions), TRS cannot hold the rest, and keyed against the exact
+        // parent a child would carry every parent's miss on down the chain
+        // (as ForeignClipsToAnimations).
+        std::vector<std::vector<float>> tr(nb), rot(nb), sc(nb);
+        std::vector<bool> bScale(nb, false);
+        for (int k = 0; k < c.count; k++)
+        {
+            const int frame = c.fps < 0 ? c.first + c.count - 1 - k : c.first + k;
+            for (int b : order)
+            {
+                Mat34 a;
+                GlaAnim(gla, frame, b, a);
+                const int p = gla.bones[(size_t)b].parent;
+                if (p < 0)
+                    memcpy(fin[(size_t)b].data(), a, sizeof(Mat34));
+                else
+                    Mul34(AsMat(fin[(size_t)p]), a, AsMat(fin[(size_t)b]));
+                M34 w;
+                Mul34(AsMat(fin[(size_t)b]), gla.bones[(size_t)b].basePose, AsMat(w));
+                Aff want;
+                MatToGltf(AsMat(w), want.r, want.t);
+                const Aff parent = p < 0 ? Aff() : got[(size_t)p];
+                const Aff local = AffMul(AffInverse(parent), want);
+                double q[4], s;
+                rep.worstDecompose = std::max(rep.worstDecompose, Decompose(local.r, q, s));
+                const double qn = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+                for (double& x : q)
+                    x /= qn;
+                std::vector<float>& R = rot[(size_t)b];
+                std::vector<float>& T = tr[(size_t)b];
+                Continue(R, q);
+                PushN(T, local.t, 3);
+                PushN(R, q, 4);
+                const double s3[3] = {s, s, s};
+                PushN(sc[(size_t)b], s3, 3);
+                bScale[(size_t)b] = bScale[(size_t)b] || fabs(s - 1) > 1e-5;
+                rep.keys++;
+                const double sk = sc[(size_t)b].back();
+                got[(size_t)b] = AffMul(parent, AffTrs(&T[T.size() - 3], &R[R.size() - 4], sk));
+            }
+        }
         for (size_t b = 0; b < nb; b++)
         {
-            std::vector<float> tr, rot, sc;
-            bool bScale = false;
-            for (int k = 0; k < c.count; k++)
-            {
-                const int frame = c.fps < 0 ? c.first + c.count - 1 - k : c.first + k;
-                Mat34 local;
-                GlaLocal(gla, frame, (int)b, local);
-                double r[3][3], t[3], q[4], s;
-                MatToGltf(local, r, t);
-                rep.worstDecompose = std::max(rep.worstDecompose, Decompose(r, q, s));
-                Continue(rot, q);
-                PushN(tr, t, 3);
-                PushN(rot, q, 4);
-                const double s3[3] = {s, s, s};
-                PushN(sc, s3, 3);
-                bScale |= fabs(s - 1) > 1e-5;
-                rep.keys++;
-            }
-            channel((int)(1 + b), "translation", tr, 3, "VEC3");
-            channel((int)(1 + b), "rotation", rot, 4, "VEC4");
+            channel((int)(1 + b), "translation", tr[b], 3, "VEC3");
+            channel((int)(1 + b), "rotation", rot[b], 4, "VEC4");
             // A scale key where the clip scales, or where the rest pose does
             // (a clip without the channel would keep the rest's scale).
-            if (bScale || nodes[1 + b].bS)
-                channel((int)(1 + b), "scale", sc, 3, "VEC3");
+            if (bScale[b] || nodes[1 + b].bS)
+                channel((int)(1 + b), "scale", sc[b], 3, "VEC3");
         }
         g.animations.push_back("{\"name\":" + Str(c.name) + ",\"channels\":[" + channels + "],\"samplers\":[" +
                                samplers + "],\"extras\":{\"df3_first\":" + std::to_string(c.first) +

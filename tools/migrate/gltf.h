@@ -148,7 +148,10 @@ bool IsDefaultSkeleton(const Glm& glm);
 //     reference, which is the bone's index, which is the joint's index.
 //   * a CLIP is a range of the .gla's frames (animation.cfg names them): a key
 //     a frame at 1/|fps| s, each joint's GlaLocal of that frame as
-//     translation, rotation and -- only where it is not 1 -- scale. A negative
+//     translation, rotation and -- only where it is not 1 -- scale; taken
+//     against the parent as the file rebuilds it (TRS, float), so that the
+//     part of a Final TRS cannot hold (16-bit quaternions) is not carried on
+//     down the chain - each joint misses by its own only. A negative
 //     rate plays the range backwards, as the game does, and is written so. A
 //     skeleton without animation.cfg has one clip, all its frames, at
 //     kG2DefaultFps, and says the rate is assumed.

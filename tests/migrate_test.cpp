@@ -1151,6 +1151,48 @@ void TestForeignClips()
           Has(err, "no rest"));
 }
 
+void TestOwnClipsOrder()
+{
+    // A skeleton's own clips, keyed frame by frame parents first: a file that
+    // names the child before its parent is keyed all the same, a key a bone a
+    // frame, every bone with its channels.
+    Gla gla;
+    gla.name = "y";
+    gla.scale = 1;
+    gla.numFrames = 2;
+    GlaBone arm, root;
+    arm.name = "arm";
+    arm.parent = 1;
+    Translate34(arm.basePose, 5, 0, 10);
+    Translate34(arm.basePoseInv, -5, 0, -10);
+    root.name = "root";
+    Translate34(root.basePose, 0, 0, 10);
+    Translate34(root.basePoseInv, 0, 0, -10);
+    gla.bones = {arm, root};
+    const float qi[4] = {1, 0, 0, 0}, t0[3] = {0, 0, 0}, t1[3] = {0, 0, 1};
+    PutCompBone(gla.pool, qi, t0);
+    PutCompBone(gla.pool, qi, t1);
+    gla.index = {0, 0, 0, 1}; // frame 1: the root one unit up
+    std::vector<GlaClip> clips;
+    std::string err;
+    CHECK(ClipsOf(gla, {}, "y", clips, err) && clips.size() == 1);
+    const ResolveMaterial resolve = [](const std::string& shader) {
+        ModelMaterial m;
+        m.name = MaterialName(shader);
+        return m;
+    };
+    std::vector<uint8_t> glb;
+    ModelReport rep;
+    CHECK(GlmSkinnedToGlb(nullptr, 0, gla, "y", resolve, clips, "", "models/y/y.gla", glb, rep, err));
+    CHECK(rep.keys == 4 && rep.worstDecompose < 1e-5);
+    const std::string json = GlbJson(glb);
+    size_t n = 0;
+    for (size_t at = json.find("\"path\":\"rotation\""); at != std::string::npos;
+         at = json.find("\"path\":\"rotation\"", at + 1))
+        n++;
+    CHECK(n == 2);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1174,6 +1216,7 @@ int main(int argc, char** argv)
     TestHumanoid();
     TestTPose();
     TestForeignClips();
+    TestOwnClipsOrder();
 
     fs::remove_all(root, ec);
     if (g_failures)
