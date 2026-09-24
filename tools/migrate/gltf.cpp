@@ -1363,4 +1363,186 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// The humanoid (see gltf.h).
+
+namespace
+{
+
+struct HumanoidBone
+{
+    std::string name, retail, parent; // parent: a unified name, "" for the root
+};
+
+// The 75, parents before children.
+const std::vector<HumanoidBone>& HumanoidTable()
+{
+    static const std::vector<HumanoidBone> table = [] {
+        std::vector<HumanoidBone> t = {
+            {"model_root", "model_root", ""},
+            {"Hips", "pelvis", "model_root"},
+            {"Motion", "Motion", "Hips"},
+            {"Spine", "lower_lumbar", "Hips"},
+            {"Spine1", "upper_lumbar", "Spine"},
+            {"Spine2", "thoracic", "Spine1"},
+            {"Neck", "cervical", "Spine2"},
+            {"Head", "cranium", "Neck"},
+            {"face", "face", "Head"},
+            {"Jaw", "jaw", "face"},
+            {"LeftEye", "leye", "face"},
+            {"RightEye", "reye", "face"},
+            {"ceyebrow", "ceyebrow", "face"},
+            {"lblip2", "lblip2", "face"},
+            {"rblip2", "rblip2", "face"},
+            {"ltlip2", "ltlip2", "face"},
+            {"rtlip2", "rtlip2", "face"},
+        };
+        static const char* const kFinger[5] = {"Thumb", "Index", "Middle", "Ring", "Pinky"};
+        for (int side = 0; side < 2; side++)
+        {
+            const std::string S = side ? "Right" : "Left";
+            const std::string s = side ? "r" : "l";
+            t.push_back({S + "Shoulder", s + "clavical", "Spine2"});
+            t.push_back({S + "Arm", s + "humerus", S + "Shoulder"});
+            t.push_back({s + "humerusX", s + "humerusX", S + "Arm"});
+            t.push_back({S + "ForeArm", s + "radius", S + "Arm"});
+            t.push_back({s + "radiusX", s + "radiusX", S + "ForeArm"});
+            t.push_back({S + "Hand", s + "hand", S + "ForeArm"});
+            for (int d = 0; d < 5; d++)
+                for (int j = 1; j <= 3; j++)
+                {
+                    const std::string me = S + "Hand" + kFinger[d] + std::to_string(j);
+                    const std::string up = j == 1 ? S + "Hand" : S + "Hand" + kFinger[d] + std::to_string(j - 1);
+                    t.push_back({me, s + "_d" + std::to_string(d + 1) + "_j" + std::to_string(j), up});
+                }
+            t.push_back({side ? "mc7" : "mc5", side ? "mc7" : "mc5", S + "Hand"});
+            t.push_back({s + "hang_tag_bone", s + "hang_tag_bone", S + "Hand"});
+            t.push_back({S + "UpLeg", s + "femurYZ", "Hips"});
+            t.push_back({s + "femurX", s + "femurX", S + "UpLeg"});
+            t.push_back({S + "Leg", s + "tibia", S + "UpLeg"});
+            t.push_back({S + "Foot", s + "talus", S + "Leg"});
+            t.push_back({S + "ToeBase", s + "tarsal", S + "Foot"});
+            t.push_back({s + "tail", s + "tail", S + "UpLeg"});
+        }
+        return t;
+    }();
+    return table;
+}
+
+std::string Lower(std::string s)
+{
+    for (char& c : s)
+        c = (char)tolower((unsigned char)c);
+    return s;
+}
+
+} // namespace
+
+std::string HumanoidName(const std::string& retail)
+{
+    const std::string r = Lower(retail);
+    for (const HumanoidBone& b : HumanoidTable())
+        if (Lower(b.retail) == r)
+            return b.name;
+    return "";
+}
+
+bool BuildHumanoid(const std::vector<const Gla*>& sources, Gla& out, std::string& err)
+{
+    const std::vector<HumanoidBone>& table = HumanoidTable();
+    if ((int)table.size() != kHumanoidBones)
+    {
+        err = "the humanoid table has " + std::to_string(table.size()) + " bones";
+        return false;
+    }
+    out = Gla();
+    out.name = "humanoid";
+    out.scale = 1;
+    out.numFrames = 0;
+    std::map<std::string, int> index;
+    for (const HumanoidBone& hb : table)
+    {
+        GlaBone bone;
+        bone.name = hb.name;
+        bone.parent = -1;
+        if (!hb.parent.empty())
+        {
+            const auto p = index.find(hb.parent);
+            if (p == index.end())
+            {
+                err = "humanoid table: " + hb.name + " before its parent " + hb.parent;
+                return false;
+            }
+            bone.parent = p->second;
+        }
+        bool bFound = false;
+        for (const Gla* pGla : sources)
+        {
+            for (const GlaBone& b : pGla->bones)
+            {
+                if (Lower(b.name) != Lower(hb.retail))
+                    continue;
+                if (!bFound)
+                {
+                    memcpy(bone.basePose, b.basePose, sizeof(Mat34));
+                    memcpy(bone.basePoseInv, b.basePoseInv, sizeof(Mat34));
+                    bone.flags = b.flags;
+                    bFound = true;
+                    break;
+                }
+                for (int r = 0; r < 3; r++)
+                    for (int c = 0; c < 4; c++)
+                        if (fabs(bone.basePose[r][c] - b.basePose[r][c]) > 1e-3f)
+                        {
+                            err = "the retail skeletons place " + hb.retail + " differently (" + pGla->name + ")";
+                            return false;
+                        }
+                break;
+            }
+        }
+        if (!bFound)
+        {
+            err = "no retail skeleton has " + hb.retail;
+            return false;
+        }
+        index[hb.name] = (int)out.bones.size();
+        out.bones.push_back(bone);
+    }
+    return true;
+}
+
+bool RemapToHumanoid(const Glm& glm, const Gla& own, const Gla& humanoid, Glm& out, std::string& err)
+{
+    if ((size_t)glm.numBones != own.bones.size())
+    {
+        err = "the model says " + std::to_string(glm.numBones) + " bones, its skeleton has " +
+              std::to_string(own.bones.size());
+        return false;
+    }
+    std::vector<int> to(own.bones.size(), -1);
+    for (size_t i = 0; i < own.bones.size(); i++)
+    {
+        const std::string name = HumanoidName(own.bones[i].name);
+        for (size_t k = 0; k < humanoid.bones.size() && !name.empty(); k++)
+            if (humanoid.bones[k].name == name)
+                to[i] = (int)k;
+    }
+    out = glm;
+    out.numBones = (int)humanoid.bones.size();
+    for (auto& lod : out.lods)
+        for (GlmSurface& s : lod)
+            for (int& ref : s.boneRefs)
+            {
+                if (ref < 0 || (size_t)ref >= to.size() || to[(size_t)ref] < 0)
+                {
+                    err = "bone " + (ref >= 0 && (size_t)ref < own.bones.size() ? own.bones[(size_t)ref].name
+                                                                                 : std::to_string(ref)) +
+                          " is not one of the humanoid's";
+                    return false;
+                }
+                ref = to[(size_t)ref];
+            }
+    return true;
+}
+
 } // namespace df3migrate

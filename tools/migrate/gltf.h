@@ -181,6 +181,44 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
                      const ResolveMaterial& resolve, const std::vector<GlaClip>& clips, const std::string& glmPath,
                      const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err);
 
+// ---------------------------------------------------------------------------
+// The humanoid (AMG-01, slice 4; plan section 8, mig/skel4.txt).
+//
+// ONE SKELETON OF 75 BONES FOR BOTH GAMES: the union of Academy's _humanoid
+// (53 bones) and Outcast's (72) - the 50 they share sit in the same base
+// pose in both, to 0.00 units. Names are Mixamo's where Mixamo has the bone
+// (Hips, Spine..Spine2, Neck, Head, Left/RightShoulder, ..Arm, ..ForeArm,
+// ..Hand, ..HandThumb/Index/Middle/Ring/Pinky1..3, ..UpLeg, ..Leg, ..Foot,
+// ..ToeBase, ..Eye), Jaw as DF2 has it, and the retail name for the rest
+// (the twist bones, the lips and brow, the metacarpals, the coat tails, the
+// hang tags, model_root, Motion, face). The retail fingers by place: d1 the
+// thumb, d2 index, d3 middle, d4 ring, d5 little.
+//
+// THE HIERARCHY IS MIXAMO'S, not either game's: Outcast hangs every limb
+// bone flat off pelvis or thoracic, Academy chains them but hangs the
+// fingers off the forearm. Here fingers hang off the hand, phalanges chain,
+// a twist bone is its bone's child, the tails hang off the thigh and the
+// hang tags off the hand, the face bones off `face` under Head. A clip of
+// either game is carried into it through the frame's world poses, so the
+// retail hierarchy does not matter.
+//
+// This step writes the models in the retail rest pose (arms down about 40
+// degrees); the T-pose is the next step.
+
+constexpr int kHumanoidBones = 75;
+
+// The unified name of a retail humanoid bone, or "" when it is none of the 75.
+std::string HumanoidName(const std::string& retail);
+
+// The 75 bones as one Gla (no frames): names and parents as above, base poses
+// taken from whichever of `sources` has the bone. A bone none of them has, or
+// two of them placing a bone differently, is refused.
+bool BuildHumanoid(const std::vector<const Gla*>& sources, Gla& out, std::string& err);
+
+// A .glm on a retail humanoid skeleton `own`, its bone references renamed to
+// the humanoid's indices, so that GlmSkinnedToGlb can write it on `humanoid`.
+bool RemapToHumanoid(const Glm& glm, const Gla& own, const Gla& humanoid, Glm& out, std::string& err);
+
 } // namespace df3migrate
 
 #endif // DF3_TOOLS_MIGRATE_GLTF_H

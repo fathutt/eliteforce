@@ -776,6 +776,32 @@ int Run(const Args& a)
             return nullptr;
         return &(glas[side][path] = std::move(gla));
     };
+    // The one humanoid of both games, from both games' _humanoid.gla, once.
+    Gla humanoid;
+    bool bHumanoidBuilt = false;
+    std::string humanoidErr;
+    auto humanoidOf = [&](std::string& e) -> const Gla* {
+        if (!bHumanoidBuilt)
+        {
+            bHumanoidBuilt = true;
+            std::vector<const Gla*> sources;
+            for (int side = 0; side < 2; side++)
+            {
+                const Gla* p = glaOf(side, "models/players/_humanoid/_humanoid.gla", humanoidErr);
+                if (!p)
+                    return (e = humanoidErr), nullptr;
+                sources.push_back(p);
+            }
+            if (!BuildHumanoid(sources, humanoid, humanoidErr))
+                humanoid.bones.clear();
+        }
+        if (humanoid.bones.empty())
+        {
+            e = humanoidErr;
+            return nullptr;
+        }
+        return &humanoid;
+    };
     auto firstModelOf = [&](int side, const std::string& stem) -> std::string {
         if (!bIndexed[side])
         {
@@ -912,19 +938,31 @@ int Run(const Args& a)
             std::string anim = glm.animName;
             for (char& ch : anim)
                 ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
+            bool bHumanoid = false;
             if (!IsDefaultSkeleton(glm))
             {
-                if (anim.find("_humanoid") != std::string::npos)
-                {
-                    waiting[game + "glm on the humanoid (next: the 75-bone humanoid)"]++;
-                    return;
-                }
                 pGla = glaOf(side, anim + ".gla", err);
                 if (!pGla)
                 {
                     fprintf(stderr, "df3migrate run: %s: its skeleton: %s\n", j.path.c_str(), err.c_str());
                     failed++;
                     return;
+                }
+                // On the humanoid: the one 75-bone skeleton of both games
+                // (gltf.h), its bone references renamed to it.
+                if (anim.find("_humanoid") != std::string::npos)
+                {
+                    const Gla* pHumanoid = humanoidOf(err);
+                    Glm remapped;
+                    if (!pHumanoid || !RemapToHumanoid(glm, *pGla, *pHumanoid, remapped, err))
+                    {
+                        fprintf(stderr, "df3migrate run: %s: the humanoid: %s\n", j.path.c_str(), err.c_str());
+                        failed++;
+                        return;
+                    }
+                    glm = std::move(remapped);
+                    pGla = pHumanoid;
+                    bHumanoid = true;
                 }
             }
             for (size_t lod = 0; lod < glm.lods.size(); lod++)
@@ -959,6 +997,8 @@ int Run(const Args& a)
                 }
                 outs.push_back({dest, std::move(glb)});
             }
+            if (bHumanoid)
+                rep.kind = "glm humanoid";
         }
         modelKinds[game + rep.kind]++;
         triangles += rep.triangles;

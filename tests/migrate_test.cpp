@@ -955,6 +955,65 @@ void TestGltfSkinned()
     CHECK(!GlmSkinnedToGlb(&glm, 0, gla, "x", resolve, {}, "", "", glb, rep, err) && Has(err, "loop"));
 }
 
+void TestHumanoid()
+{
+    // Mixamo's names where Mixamo has the bone; the retail name otherwise.
+    CHECK(HumanoidName("pelvis") == "Hips" && HumanoidName("thoracic") == "Spine2");
+    CHECK(HumanoidName("cranium") == "Head" && HumanoidName("jaw") == "Jaw");
+    CHECK(HumanoidName("l_d3_j2") == "LeftHandMiddle2" && HumanoidName("r_d5_j3") == "RightHandPinky3");
+    CHECK(HumanoidName("l_d1_j1") == "LeftHandThumb1" && HumanoidName("rtarsal") == "RightToeBase");
+    CHECK(HumanoidName("lfemurYZ") == "LeftUpLeg" && HumanoidName("RFEMURYZ") == "RightUpLeg");
+    CHECK(HumanoidName("lhumerusX") == "lhumerusX" && HumanoidName("mc7") == "mc7");
+    CHECK(HumanoidName("nosuch").empty());
+
+    // Every bone of the 75 must come from a retail skeleton.
+    Gla part;
+    GlaBone pelvis;
+    pelvis.name = "pelvis";
+    Translate34(pelvis.basePose, 0, 0, 36);
+    Translate34(pelvis.basePoseInv, 0, 0, -36);
+    part.bones = {pelvis};
+    Gla out;
+    std::string err;
+    CHECK(!BuildHumanoid({&part}, out, err) && Has(err, "model_root"));
+
+    // Two skeletons placing a shared bone differently are refused.
+    Gla root1, root2;
+    GlaBone r;
+    r.name = "model_root";
+    Translate34(r.basePose, 0, 0, 0);
+    Translate34(r.basePoseInv, 0, 0, 0);
+    root1.bones = {r};
+    r.basePose[2][3] = 1;
+    root2.bones = {r};
+    CHECK(!BuildHumanoid({&root1, &root2}, out, err) && Has(err, "differently"));
+
+    // A model's bone references are renamed to the humanoid's indices; a bone
+    // that is none of the 75 is refused.
+    Gla own;
+    GlaBone b0, b1;
+    b0.name = "pelvis";
+    b1.name = "l_d3_j2";
+    own.bones = {b0, b1};
+    Gla hum;
+    GlaBone h;
+    for (const char* n : {"model_root", "Hips", "LeftHandMiddle2"})
+    {
+        h.name = n;
+        hum.bones.push_back(h);
+    }
+    Glm glm;
+    glm.numBones = 2;
+    GlmSurface s;
+    s.boneRefs = {1, 0};
+    glm.lods = {{s}};
+    Glm mapped;
+    CHECK(RemapToHumanoid(glm, own, hum, mapped, err) && mapped.numBones == 3 &&
+          mapped.lods[0][0].boneRefs == std::vector<int>({2, 1}));
+    own.bones[1].name = "tail_of_something";
+    CHECK(!RemapToHumanoid(glm, own, hum, mapped, err) && Has(err, "tail_of_something"));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -975,6 +1034,7 @@ int main(int argc, char** argv)
     TestModels();
     TestGltf();
     TestGltfSkinned();
+    TestHumanoid();
 
     fs::remove_all(root, ec);
     if (g_failures)
