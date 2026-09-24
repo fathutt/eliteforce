@@ -408,6 +408,18 @@ static vehicleInfo_t *GetVehicleInfoPtr(int iVehicleIndex)
 	return &g_vehicleInfo[iVehicleIndex];
 }
 
+// The same two helpers the other game's g_savegame.cpp carries, for the same
+// reason: every field here is reached through a byte offset into a structure,
+// so its alignment is whatever the offset gives. UndefinedBehaviorSanitizer
+// stopped the first Outcast autosave under it (kejim_post, FIX-64) on the F_NULL
+// case below - m_iIcarusID is an int at an offset 4 past an 8-byte boundary,
+// and the case stores a pointer's NULL through a void ** cast. A memcpy of the
+// same size is the same store without the alignment promise.
+template<typename T> static inline void sg_store( void *pv, T v )
+{
+	memcpy( pv, &v, sizeof( v ) );
+}
+
 void EnumerateField(const save_field_t *pField, byte *pbBase)
 {
 	void *pv = (void *)(pbBase + pField->iOffset);
@@ -510,7 +522,7 @@ void EnumerateField(const save_field_t *pField, byte *pbBase)
 
 	// These are pointers that are always recreated
 	case F_NULL:
-		*(void **)pv = NULL;
+		sg_store<void *>( pv, NULL );
 		break;
 
 	case F_IGNORE:
