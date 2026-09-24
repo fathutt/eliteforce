@@ -342,6 +342,18 @@ static void RB_EndOpaqueSurfaces( void )
 	backEnd.softParticlesReady = qtrue;
 }
 
+// Whether a surface belongs to the refraction sweep rather than the main one:
+// its material says so, or its entity does (RF_DISTORTION - the force push and
+// pull dome, the personal shield). Nothing does with refraction off. Asked of
+// the entity the surface belongs to, which RB_PrepareForEntity has made
+// current by the time either path below asks.
+static qboolean RB_IsDistortion( const shader_t *shader )
+{
+	return (qboolean)( vk.refractionActive
+		&& ( shader->useDistortion == qtrue
+			|| ( backEnd.currentEntity && ( backEnd.currentEntity->e.renderfx & RF_DISTORTION ) ) ) );
+}
+
 static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float originalTime ) 
 {
 	uint32_t		i; 
@@ -391,9 +403,18 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 			fogNum == oldFogNum &&
 			cubemapIndex == oldCubemapIndex &&
 			entityNum == oldEntityNum && 
-			backEnd.refractionFill == shader->useDistortion )
+			backEnd.refractionFill == RB_IsDistortion( shader ) )
 		{
 			// fast path, same as previous sort
+			//
+			// Asked the same question as the slow path below, entity included.
+			// It used to look at the shader alone, so the second and later
+			// surfaces of an RF_DISTORTION entity with an ordinary material -
+			// the personal shield - took this path in the MAIN sweep, which the
+			// first of them had been turned away from. They drew there with the
+			// refraction pipeline, sampling vk.refraction_extract_image before
+			// this frame had extracted anything: last frame's picture, and
+			// since RG-04 wanted to share that memory, another island's.
 			rb_surfaceTable[*drawSurf->surface](drawSurf->surface);
 			continue;
 		}
@@ -519,8 +540,7 @@ static void RB_SubmitDrawSurfs( drawSurf_t *drawSurfs, int numDrawSurfs, float o
 		// With refraction off they are ordinary surfaces and draw with whatever
 		// material they carry, which is what the flag meant before there was a
 		// screen-space pass to send it to.
-		qboolean isDistortionShader = (qboolean)( vk.refractionActive &&
-			((shader->useDistortion == qtrue) || (backEnd.currentEntity && backEnd.currentEntity->e.renderfx & RF_DISTORTION)) );
+		const qboolean isDistortionShader = RB_IsDistortion( shader );
 
 		if ( backEnd.refractionFill != isDistortionShader ) {
 			if ( vk.refractionActive && vk.renderPassIndex != RENDER_PASS_REFRACTION && !backEnd.hasRefractionSurfaces )
