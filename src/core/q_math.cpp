@@ -217,7 +217,10 @@ void NormalToLatLong( const vec3_t normal, byte bytes[2] )
 ///////////////////////////////////////////////////////////////////////////
 int Q_rand( int *seed )
 {
-	*seed = (69069 * *seed + 1);
+	// In unsigned arithmetic and cast back: 69069 * seed overflows int on the
+	// third step of any sequence, and signed overflow is undefined. The bits
+	// are the ones the wrap always produced, so no sequence moves.
+	*seed = (int)( 69069u * (unsigned int)*seed + 1u );
 	return *seed;
 }
 
