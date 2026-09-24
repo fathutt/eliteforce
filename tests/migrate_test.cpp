@@ -13,6 +13,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // builds, loose files beside them and the things that are not assets. No
 // retail data is read here. AMG-01.
 
+#include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
@@ -667,6 +668,167 @@ void TestModels()
     CHECK(!ReadMd3(md3.data(), 20, out, err));
 }
 
+// The JSON chunk of a .glb, when the frame around it is what glTF 2.0 says:
+// the magic, version 2, the whole length, a JSON chunk padded to four.
+std::string GlbJson(const std::vector<uint8_t>& glb)
+{
+    if (glb.size() < 20 || memcmp(glb.data(), "glTF", 4))
+        return "";
+    uint32_t ver, total, jl, jt;
+    memcpy(&ver, &glb[4], 4);
+    memcpy(&total, &glb[8], 4);
+    memcpy(&jl, &glb[12], 4);
+    memcpy(&jt, &glb[16], 4);
+    if (ver != 2 || total != glb.size() || jt != 0x4E4F534A || jl % 4 || 20 + (size_t)jl > glb.size())
+        return "";
+    return std::string((const char*)&glb[20], jl);
+}
+
+bool Has(const std::string& s, const char* p)
+{
+    return s.find(p) != std::string::npos;
+}
+
+// One triangle, clockwise about its normal as the retail meshes are, and a tag.
+Md3 TriangleMd3(int frames)
+{
+    Md3 m;
+    m.name = "tri";
+    m.numFrames = frames;
+    Md3Surface s;
+    s.name = "body";
+    s.shaders = {"Models/Test/Body.TGA"};
+    s.numVerts = 3;
+    s.tris = {0, 1, 2};
+    s.st = {0, 0, 1, 0, 0, 1};
+    for (int f = 0; f < frames; f++)
+    {
+        const float xyz[9] = {0, 0, 0, 10, 0, 0, 0, 10, 0};
+        s.xyz.insert(s.xyz.end(), xyz, xyz + 9);
+        for (int v = 0; v < 3; v++)
+            s.normal.insert(s.normal.end(), {0.0f, 0.0f, -1.0f});
+        Md3Tag t;
+        t.name = "tag_barrel";
+        t.origin[0] = 4;
+        t.origin[1] = t.origin[2] = 0;
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k < 3; k++)
+                t.axis[i][k] = i == k ? 1.0f : 0.0f;
+        m.tags.push_back({t});
+    }
+    m.surfaces.push_back(s);
+    return m;
+}
+
+void TestGltf()
+{
+    // Axes and units: the game's (x forward, y left, z up) is glTF's (Z, X, Y).
+    const double p[3] = {1, 2, 3};
+    double g[3];
+    PointToGltf(p, g);
+    CHECK(fabs(g[0] - 2 * kMetresPerUnit) < 1e-12 && fabs(g[1] - 3 * kMetresPerUnit) < 1e-12 &&
+          fabs(g[2] - 1 * kMetresPerUnit) < 1e-12);
+    DirToGltf(p, g);
+    CHECK(g[0] == 2 && g[1] == 3 && g[2] == 1);
+    CHECK(MaterialName("Models\\Weapons2\\Blaster.TGA") == "models/weapons2/blaster");
+    CHECK(MaterialName("textures/a.b/c") == "textures/a.b/c");
+
+    // The fit finds a known move: 30 degrees about z, scale 1.5, (1, 2, 3).
+    const float a[15] = {0, 0, 0, 4, 0, 0, 0, 3, 0, 0, 0, 2, 1, 1, 1};
+    float b[15];
+    const double c = sqrt(3.0) / 2, s = 0.5;
+    for (int i = 0; i < 5; i++)
+    {
+        const float* q = &a[i * 3];
+        b[i * 3 + 0] = (float)(1.5 * (c * q[0] - s * q[1]) + 1);
+        b[i * 3 + 1] = (float)(1.5 * (s * q[0] + c * q[1]) + 2);
+        b[i * 3 + 2] = (float)(1.5 * q[2] + 3);
+    }
+    double R[3][3], scale, t[3];
+    CHECK(FitSimilarity(a, b, 5, R, scale, t) < 1e-5);
+    CHECK(fabs(scale - 1.5) < 1e-6 && fabs(R[0][0] - c) < 1e-6 && fabs(R[1][0] - s) < 1e-6 && fabs(R[2][2] - 1) < 1e-6);
+    CHECK(fabs(t[0] - 1) < 1e-5 && fabs(t[1] - 2) < 1e-5 && fabs(t[2] - 3) < 1e-5);
+    // A bent copy does not fit.
+    b[3] += 2;
+    CHECK(FitSimilarity(a, b, 5, R, scale, t) > 0.5);
+
+    const ResolveMaterial resolve = [](const std::string& shader) {
+        ModelMaterial m;
+        m.name = MaterialName(shader);
+        m.uri = "body.png";
+        return m;
+    };
+    std::vector<uint8_t> glb;
+    ModelReport rep;
+    std::string err;
+
+    // One frame: a still model, the triangle reversed to counter-clockwise.
+    CHECK(Md3ToGlb(TriangleMd3(1), "tri", resolve, glb, rep, err));
+    CHECK(rep.kind == "md3 still" && rep.triangles == 1 && rep.againstNormals == 0);
+    std::string json = GlbJson(glb);
+    CHECK(Has(json, "\"name\":\"tag_barrel\"") && Has(json, "\"df3_material\":\"models/test/body\"") &&
+          Has(json, "\"uri\":\"body.png\"") && Has(json, "\"version\":\"2.0\""));
+    CHECK(!Has(json, "\"animations\"") && !Has(json, "\"skins\""));
+
+    // The surface moves as a whole: a joint and a clip.
+    Md3 moved = TriangleMd3(2);
+    for (int v = 0; v < 3; v++)
+        moved.surfaces[0].xyz[9 + v * 3 + 2] += 8;
+    CHECK(Md3ToGlb(moved, "tri", resolve, glb, rep, err));
+    CHECK(rep.kind == "md3 rigid parts" && rep.worstFit < 1e-4);
+    json = GlbJson(glb);
+    CHECK(Has(json, "\"skins\"") && Has(json, "\"animations\"") && Has(json, "\"JOINTS_0\"") &&
+          Has(json, "\"df3_seconds_per_frame\":0.1"));
+
+    // Only the tag moves: a clip, no skeleton.
+    Md3 tagged = TriangleMd3(2);
+    tagged.tags[1][0].origin[2] = 5;
+    CHECK(Md3ToGlb(tagged, "tri", resolve, glb, rep, err));
+    CHECK(rep.kind == "md3 tags only");
+    json = GlbJson(glb);
+    CHECK(Has(json, "\"animations\"") && !Has(json, "\"skins\""));
+
+    // One vertex moves alone: the surface deforms, and waits.
+    Md3 bent = TriangleMd3(2);
+    bent.surfaces[0].xyz[9 + 2] += 3;
+    CHECK(!Md3ToGlb(bent, "tri", resolve, glb, rep, err) && rep.kind == "md3 deforming" && Has(err, "body"));
+
+    // .glm: only *default, a file an LOD, the hierarchy kept, a loop refused.
+    Glm glm;
+    glm.animName = "models/players/_humanoid/_humanoid";
+    CHECK(!IsDefaultSkeleton(glm) && !GlmDefaultToGlb(glm, 0, "hilt", resolve, glb, rep, err));
+    glm.animName = "*default";
+    glm.numBones = 1;
+    GlmSurfaceInfo top, blade;
+    top.name = "hilt";
+    top.shader = "models/weapons2/saber/saber_w";
+    top.children = {1};
+    blade.name = "*blade1";
+    blade.flags = 1;
+    blade.parent = 0;
+    glm.surfaces = {top, blade};
+    GlmSurface mesh;
+    for (int v = 0; v < 3; v++)
+    {
+        GlmVertex gv = {};
+        gv.pos[0] = (float)(v == 1) * 10;
+        gv.pos[1] = (float)(v == 2) * 10;
+        gv.normal[2] = -1;
+        gv.numWeights = 1;
+        gv.weight[0] = 1;
+        mesh.verts.push_back(gv);
+    }
+    mesh.tris = {0, 1, 2};
+    glm.lods = {{mesh, mesh}};
+    CHECK(GlmDefaultToGlb(glm, 0, "hilt", resolve, glb, rep, err));
+    CHECK(rep.kind == "glm *default" && rep.triangles == 2 && rep.againstNormals == 0);
+    json = GlbJson(glb);
+    CHECK(Has(json, "\"df3_lod\":0") && Has(json, "\"df3_bolt\":true") && Has(json, "\"children\":[2]"));
+    CHECK(!GlmDefaultToGlb(glm, 1, "hilt", resolve, glb, rep, err));
+    glm.surfaces[1].children = {0};
+    CHECK(!GlmDefaultToGlb(glm, 0, "hilt", resolve, glb, rep, err));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -685,6 +847,7 @@ int main(int argc, char** argv)
     TestSounds();
     TestMaterials();
     TestModels();
+    TestGltf();
 
     fs::remove_all(root, ec);
     if (g_failures)

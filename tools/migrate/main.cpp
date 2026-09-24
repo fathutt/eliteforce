@@ -16,10 +16,11 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 //   df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]
 //   df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]
 //   df3migrate models    --jo DIR --ja DIR          (reads every model file, writes nothing)
-//   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png,.jpg,.shader [--force]
+//   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png,.jpg,.shader,.md3,.glm [--force]
 //
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
 
+#include "tools/migrate/gltf.h"
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
@@ -378,10 +379,34 @@ std::set<std::string> SplitList(const std::string& s)
     return out;
 }
 
-// Where a file of this kind lands, and whether this slice converts it.
-bool DestFor(const std::string& placed, std::string& dest, std::string& err)
+// Where a file of this kind lands, and whether this slice converts it. `all`
+// is every path of both games, to tell an .md3 LOD (name_1.md3 beside
+// name.md3, as tr_model.cpp looks for them) from a model that only ends so.
+bool DestFor(const std::string& placed, const std::set<std::string>& all, std::string& dest, std::string& err)
 {
     const std::string ext = Ext(placed);
+    if (ext == ".md3" || ext == ".glm")
+    {
+        const std::string stem = placed.substr(0, placed.size() - ext.size());
+        const std::string game = placed.substr(placed.find('/') + 1);
+        if (ext == ".md3" && stem.size() > 2 && stem[stem.size() - 2] == '_' &&
+            (stem.back() == '1' || stem.back() == '2') &&
+            all.count(game.substr(0, game.size() - 6) + ".md3"))
+        {
+            dest = stem.substr(0, stem.size() - 2) + ".lod" + stem.back() + ".glb";
+            return true;
+        }
+        // A .glm with an .md3 of the same name (datapad, welder, noweap,
+        // saber_w: the game asks for either, by extension) cannot share its
+        // .glb; the .md3 keeps the plain name, the .glm says what it was.
+        if (ext == ".glm" && all.count(game.substr(0, game.size() - 4) + ".md3"))
+        {
+            dest = stem + "_glm.glb";
+            return true;
+        }
+        dest = stem + ".glb";
+        return true;
+    }
     if (ext == ".tga")
     {
         dest = placed.substr(0, placed.size() - ext.size()) + ".png";
@@ -588,7 +613,8 @@ int Run(const Args& a)
     std::vector<Job> jobs;
     std::map<std::string, std::string> claimed;
     std::vector<std::string> errors;
-    for (const std::string& path : Union(jo, ja))
+    const std::set<std::string> all = Union(jo, ja);
+    for (const std::string& path : all)
     {
         if (!only.count(Ext(path)) || Ext(path) == ".shader")
             continue;
@@ -618,7 +644,7 @@ int Run(const Args& a)
         for (const Placement& p : placed)
         {
             std::string dest;
-            if (!DestFor(p.dest, dest, err))
+            if (!DestFor(p.dest, all, dest, err))
             {
                 errors.push_back(err);
                 continue;
@@ -679,11 +705,141 @@ int Run(const Args& a)
         }
         written[top]++;
     };
+    // Models: a material's picture is looked for as the game would find it
+    // from where the model lands -- its own layer, then shared (a shared
+    // model: shared, then ja, then jo) -- and named relative to the .glb, so
+    // that the file opens with its pictures in Blender.
+    std::map<std::string, int> modelKinds, waiting;
+    std::vector<std::string> waitingWhy;
+    std::set<std::string> noPicture;
+    int triangles = 0, againstNormals = 0;
+    double worstFit = 0;
+    auto resolverFor = [&](const std::string& dest) -> ResolveMaterial {
+        const std::string layer = dest.substr(0, dest.find('/'));
+        const fs::path dir = fs::path(dest).parent_path();
+        std::vector<std::string> order = {layer};
+        if (layer == "shared")
+            order.insert(order.end(), {"ja", "jo"});
+        else
+            order.push_back("shared");
+        return [&a, &noPicture, dir, order](const std::string& shader) {
+            ModelMaterial m;
+            m.name = MaterialName(shader);
+            for (const std::string& l : order)
+                for (const char* pExt : {".png", ".jpg"})
+                {
+                    const fs::path rel = fs::path(l) / (m.name + pExt);
+                    std::error_code ec;
+                    if (fs::is_regular_file(fs::path(a.to) / rel, ec))
+                    {
+                        m.uri = rel.lexically_relative(dir).generic_string();
+                        return m;
+                    }
+                }
+            noPicture.insert(m.name);
+            return m;
+        };
+    };
+    auto model = [&](const Job& j, const std::vector<uint8_t>& in) {
+        const std::string ext = Ext(j.path);
+        const size_t slash = j.path.rfind('/');
+        const std::string name = j.path.substr(slash == std::string::npos ? 0 : slash + 1,
+                                               j.path.size() - ext.size() - (slash == std::string::npos ? 0 : slash + 1));
+        const ResolveMaterial resolve = resolverFor(j.dest);
+        const std::string game = (j.from == Side::Jo) ? "jo " : "ja ";
+        ModelReport rep;
+        std::vector<std::pair<std::string, std::vector<uint8_t>>> outs;
+        if (ext == ".md3")
+        {
+            Md3 md3;
+            std::vector<uint8_t> glb;
+            if (!ReadMd3(in.data(), in.size(), md3, err))
+            {
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            if (!Md3ToGlb(md3, name, resolve, glb, rep, err))
+            {
+                if (rep.kind == "md3 deforming")
+                {
+                    waiting[game + "md3 deforming (vertex animation; cloth is PHY-10)"]++;
+                    waitingWhy.push_back(game + j.path + ": " + err);
+                    return;
+                }
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            outs.push_back({j.dest, std::move(glb)});
+        }
+        else
+        {
+            Glm glm;
+            if (!ReadGlm(in.data(), in.size(), glm, err))
+            {
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            if (!IsDefaultSkeleton(glm))
+            {
+                waiting[game + "glm on a skeleton (next: the skeletons)"]++;
+                return;
+            }
+            for (size_t lod = 0; lod < glm.lods.size(); lod++)
+            {
+                std::vector<uint8_t> glb;
+                ModelReport r;
+                if (!GlmDefaultToGlb(glm, lod, name, resolve, glb, r, err))
+                {
+                    fprintf(stderr, "df3migrate run: %s LOD %zu: %s\n", j.path.c_str(), lod, err.c_str());
+                    failed++;
+                    return;
+                }
+                rep.kind = r.kind;
+                rep.triangles += r.triangles;
+                rep.againstNormals += r.againstNormals;
+                std::string dest = j.dest;
+                if (lod)
+                {
+                    dest = dest.substr(0, dest.size() - 4) + ".lod" + std::to_string(lod) + ".glb";
+                    auto c = claimed.emplace(dest, j.path);
+                    if (!c.second && c.first->second != j.path)
+                    {
+                        fprintf(stderr, "df3migrate run: %s: both %s and %s land here\n", dest.c_str(),
+                                c.first->second.c_str(), j.path.c_str());
+                        failed++;
+                        return;
+                    }
+                }
+                outs.push_back({dest, std::move(glb)});
+            }
+        }
+        modelKinds[game + rep.kind]++;
+        triangles += rep.triangles;
+        againstNormals += rep.againstNormals;
+        worstFit = std::max(worstFit, rep.worstFit);
+        for (const auto& o : outs)
+            put(o.first, o.second);
+    };
+
     for (const Job& j : jobs)
     {
         const Game& g = (j.from == Side::Jo) ? jo : ja;
         const Entry& e = g.entries.at(j.path);
         std::vector<uint8_t> in, out;
+        if (Ext(j.path) == ".md3" || Ext(j.path) == ".glm")
+        {
+            if (!ReadEntry(g, e, in, err))
+            {
+                fprintf(stderr, "df3migrate run: %s\n", err.c_str());
+                failed++;
+                continue;
+            }
+            model(j, in);
+            continue;
+        }
         if (!ReadEntry(g, e, in, err) || !Convert(j.path, in, out, err))
         {
             fprintf(stderr, "df3migrate run: %s\n", err.c_str());
@@ -704,6 +860,16 @@ int Run(const Args& a)
         PrintCounts("shader files left out, waiting on the owner (OPEN):", skippedOpen);
         PrintCounts("editor words dropped:", stats.dropped);
         PrintCounts("words the profile has no name for, kept as written:", stats.kept);
+    }
+    if (only.count(".md3") || only.count(".glm"))
+    {
+        PrintCounts("models written as glTF, by kind:", modelKinds);
+        PrintCounts("models waiting for a later slice:", waiting);
+        for (size_t i = 0; i < waitingWhy.size() && i < 30; i++)
+            printf("  %s\n", waitingWhy[i].c_str());
+        printf("triangles: %d, clockwise about their normals after reversing: %d\n", triangles, againstNormals);
+        printf("rigid fit of the animated surfaces: worst %.3g units (tolerance %.3g)\n", worstFit, kRigidTolerance);
+        printf("materials with no picture of their name (the .glb names them without one): %zu\n", noPicture.size());
     }
     printf("failed: %d\n", failed);
     CloseGame(jo);
@@ -898,6 +1064,7 @@ int Usage()
                     "       df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]\n"
                     "       df3migrate models    --jo DIR --ja DIR\n"
                     "       df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only EXT[,EXT] [--force]\n"
+                    "EXT: .tga .png .jpg (pictures), .shader (materials), .md3 .glm (models, to glTF).\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
     return 2;
 }
