@@ -1479,7 +1479,6 @@ typedef struct {
 		VkShaderModule brdflut_fs;
 #endif
 		VkShaderModule filtercube_vs;
-		VkShaderModule filtercube_gm;
 		VkShaderModule irradiancecube_fs;
 		VkShaderModule prefilterenvmap_fs;
 		VkShaderModule refraction_vs[3];

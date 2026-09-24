@@ -79,9 +79,11 @@ struct vkOpenPassDesc_t
 	// no image for none; or NULL when nothing resolves.
 	const vkPassAttachment_t	*resolve;
 
-	// Layers rendered at once, for a geometry shader that picks gl_Layer - the
-	// cube map's prefilter; 0 means one.
-	uint32_t					layers;
+	// Multiview: bit i draws into array layer i of every attachment, the
+	// pipelines built with the same mask and gl_ViewIndex telling the shaders
+	// which - the cube map's prefilter, all six faces in one draw. 0 for an
+	// ordinary pass of one layer.
+	uint32_t					viewMask;
 };
 
 class vkOpenPass

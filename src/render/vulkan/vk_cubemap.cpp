@@ -38,7 +38,6 @@ typedef struct {
 
 	struct {
 		VkShaderModule	*vs_module;
-		VkShaderModule	*gm_module;
 		VkShaderModule	*fs_module;	
 	} shaders;
 
@@ -49,12 +48,15 @@ typedef struct {
 	} offscreen;
 
 	// The pass that draws all six faces at once, a mip level at a time, with
-	// dynamic rendering on the render graph (RG-12): layered, the geometry
-	// shader picking the face.
+	// dynamic rendering on the render graph (RG-12): multiview, one view per
+	// face, gl_ViewIndex picking it in the vertex shader (RG-09).
 	vkOpenPass			pass;
 } filterDef;
 
 static filterDef prefilters[2];
+
+// Every face of a cube map a view of its own: bits 0 to 5.
+static const uint32_t VK_CUBE_FACES_VIEW_MASK = 0x3Fu;
 
 static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShaderStageFlagBits stage, VkShaderModule shader_module, const char *entry ) {
     desc->sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
@@ -123,7 +125,7 @@ static void vk_create_prefilter_framebuffer( filterDef *def ) {
 
 static void vk_create_prefilter_pipeline( filterDef *def ) 
 {
-	VkPipelineShaderStageCreateInfo			shader_stages[3];
+	VkPipelineShaderStageCreateInfo			shader_stages[2];
 	VkPipelineVertexInputStateCreateInfo	vertex_input_state{};
 	VkPipelineInputAssemblyStateCreateInfo	input_assembly_state;
 	VkPipelineViewportStateCreateInfo		viewport_state{};
@@ -205,7 +207,6 @@ static void vk_create_prefilter_pipeline( filterDef *def )
 
 	set_shader_stage_desc( shader_stages + 0, VK_SHADER_STAGE_VERTEX_BIT, *def->shaders.vs_module, "main" );
 	set_shader_stage_desc( shader_stages + 1, VK_SHADER_STAGE_FRAGMENT_BIT, *def->shaders.fs_module, "main" );
-	set_shader_stage_desc( shader_stages + 2, VK_SHADER_STAGE_GEOMETRY_BIT, *def->shaders.gm_module, "main" );
 
 	create_info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
 	create_info.layout = def->pipeline_layout;
@@ -214,6 +215,8 @@ static void vk_create_prefilter_pipeline( filterDef *def )
 	rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 	rendering_info.colorAttachmentCount = 1;
 	rendering_info.pColorAttachmentFormats = &def->format;
+	// All six faces in one draw, one view each (RG-09).
+	rendering_info.viewMask = VK_CUBE_FACES_VIEW_MASK;
 	create_info.pNext = &rendering_info;
 	create_info.renderPass = VK_NULL_HANDLE;
 	create_info.pInputAssemblyState = &input_assembly_state;
@@ -244,7 +247,6 @@ void vk_create_cubemap_prefilter( void )
 
 		def->target = i;
 		def->shaders.vs_module = &vk.shaders.filtercube_vs;
-		def->shaders.gm_module = &vk.shaders.filtercube_gm;
 
 		switch ( def->target ) {
 			case IRRADIANCE:
@@ -381,7 +383,7 @@ void vk_generate_cubemaps( cubemap_t *cube )
 		pass.height = def->size;
 		pass.color = &target;
 		pass.colorCount = 1;
-		pass.layers = 6;
+		pass.viewMask = VK_CUBE_FACES_VIEW_MASK;
 
 		Com_Memset( &viewport, 0, sizeof( viewport ) );
 		viewport.width = viewport.height = (float)def->size;

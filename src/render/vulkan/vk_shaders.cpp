@@ -235,9 +235,6 @@ void vk_create_shader_modules( void )
     vk.shaders.irradiancecube_fs = SHADER_MODULE(irradiancecube_frag_spv);
     VK_SET_OBJECT_NAME(vk.shaders.irradiancecube_fs, "irradiance cube fragment module", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
 
-    vk.shaders.filtercube_gm = SHADER_MODULE(filtercube_geom_spv);
-    VK_SET_OBJECT_NAME(vk.shaders.filtercube_gm, "filter cube geometry shader", VK_DEBUG_REPORT_OBJECT_TYPE_SHADER_MODULE_EXT);
-
     vk_close_shader_pak();
 }
 
@@ -349,7 +346,6 @@ void vk_destroy_shader_modules( void )
 #endif
 
     vkDestroyShaderModule(vk.device, vk.shaders.filtercube_vs, NULL);
-    vkDestroyShaderModule(vk.device, vk.shaders.filtercube_gm, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.prefilterenvmap_fs, NULL);
     vkDestroyShaderModule(vk.device, vk.shaders.irradiancecube_fs, NULL);
 

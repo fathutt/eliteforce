@@ -788,10 +788,6 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 			features.multiDrawIndirect = VK_TRUE;
 		}
 
-#ifdef USE_VK_PBR
-		if ( device_features.geometryShader )
-			features.geometryShader = VK_TRUE;
-#endif
 		if (r_ext_texture_filter_anisotropic->integer && device_features.samplerAnisotropy) {
 			features.samplerAnisotropy = VK_TRUE;
 			vk.samplerAnisotropy = qtrue;
@@ -840,6 +836,17 @@ static qboolean vk_create_device( VkPhysicalDevice physical_device, int device_i
 		features13.shaderDemoteToHelperInvocation = VK_TRUE;
 		features13.pNext = (void *)device_desc.pNext;
 		device_desc.pNext = &features13;
+
+		// Multiview, for the cube map's prefilter: six faces in one draw, one
+		// view each (RG-09). Every Vulkan 1.1 device has it. In front of
+		// features13 rather than behind it, because the debug chain below is
+		// grown from features13's own pNext.
+		static VkPhysicalDeviceMultiviewFeatures features_multiview;
+		Com_Memset( &features_multiview, 0, sizeof( features_multiview ) );
+		features_multiview.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_MULTIVIEW_FEATURES;
+		features_multiview.multiview = VK_TRUE;
+		features_multiview.pNext = (void *)device_desc.pNext;
+		device_desc.pNext = &features_multiview;
 
 #ifdef _DEBUG
 		// From features13's own pNext, not from the head of the chain: seeding
