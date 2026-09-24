@@ -1243,7 +1243,6 @@ typedef struct {
 	// render passes
 	struct {
 		VkRenderPass main;
-		VkRenderPass gamma;
 		VkRenderPass screenmap;
 #ifdef VK_PBR_BRDFLUT
 		VkRenderPass brdflut;
@@ -1292,7 +1291,6 @@ typedef struct {
 	// framebuffers
 	struct {
 		VkFramebuffer main[MAX_SWAPCHAIN_IMAGES];
-		VkFramebuffer gamma[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer screenmap;
 #ifdef VK_PBR_BRDFLUT
 		VkFramebuffer brdflut;

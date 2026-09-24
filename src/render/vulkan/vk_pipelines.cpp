@@ -1855,7 +1855,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         default: // gamma correction
             pipeline = &vk.gamma_pipeline;
             fs_module = vk.shaders.gamma_fs;
-            renderpass = vk.render_pass.gamma;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_end_frame
+            dynamic_format = vk.present_format.format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "gamma-correction pipeline";

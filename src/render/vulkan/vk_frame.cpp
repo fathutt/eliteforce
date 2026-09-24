@@ -409,12 +409,8 @@ void vk_create_render_passes( void )
     // the writing has to be finished before anything samples it. By region,
     // because a tiler only needs the tile it is on.
     VkSubpassDependency sceneDeps[2];
-    // The one the gamma pass wants instead. Its target is a swapchain image, so
-    // there is nothing to wait for on the way in beyond the acquire.
-    VkSubpassDependency presentDep;
 
     Com_Memset( sceneDeps, 0, sizeof( sceneDeps ) );
-    Com_Memset( &presentDep, 0, sizeof( presentDep ) );
 
     sceneDeps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
     sceneDeps[0].dstSubpass = 0;
@@ -432,13 +428,6 @@ void vk_create_render_passes( void )
     sceneDeps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     sceneDeps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
 
-    presentDep.srcSubpass = VK_SUBPASS_EXTERNAL;
-    presentDep.dstSubpass = 0;
-    presentDep.srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    presentDep.dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    presentDep.srcAccessMask = 0;
-    presentDep.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    presentDep.dependencyFlags = 0;
 
     // Whether the depth buffer outlives the main pass.
     //
@@ -516,19 +505,6 @@ void vk_create_render_passes( void )
             vk_create_scene_pass( &scenePasses[i], sceneDeps );
     }
 
-    const vkColorPass_t colorPasses[] = {
-        // The last pass of the frame, and the only one that writes a swapchain
-        // image - hence the layouts, and hence the single dependency.
-        {   &vk.render_pass.gamma, "gamma", qtrue,
-            vk.present_format.format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            VK_IMAGE_LAYOUT_PRESENT_SRC_KHR, vk.initSwapchainLayout,
-            &presentDep, 1 },
-    };
-
-    for ( i = 0; i < ARRAY_LEN( colorPasses ); i++ ) {
-        if ( colorPasses[i].enabled )
-            vk_create_color_pass( &colorPasses[i] );
-    }
 
     // The blur chains have no render passes any more - neither the bloom's
     // extract and blurs nor the glow's blurs: they draw with dynamic rendering
@@ -784,14 +760,6 @@ void vk_create_framebuffers()
             vk.framebuffers.main[i] = vk.framebuffers.main[0];
         }
 
-        // gamma correction
-        desc.renderPass = vk.render_pass.gamma;
-        desc.attachmentCount = 1;
-        desc.width = gls.windowWidth;
-        desc.height = gls.windowHeight;
-        attachments[0] = vk.swapchain_image_views[i];
-        VK_CHECK(vkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.gamma[i]));
-        VK_SET_OBJECT_NAME(vk.framebuffers.gamma[i], "framebuffer - gamma-correction", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
     }
 
     vk_debug("Created vk.framebuffers with fbo off\n");
@@ -927,11 +895,6 @@ void vk_destroy_render_passes( void )
         vk.render_pass.screenmap = VK_NULL_HANDLE;
     }
 
-    if ( vk.render_pass.gamma != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.gamma, NULL );
-        vk.render_pass.gamma = VK_NULL_HANDLE;
-    }
-
     if ( vk.render_pass.refraction.extract != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.refraction.extract, NULL );
         vk.render_pass.refraction.extract = VK_NULL_HANDLE;
@@ -985,10 +948,6 @@ void vk_destroy_framebuffers( void )
                 vkDestroyFramebuffer( vk.device, vk.framebuffers.main[i], NULL );
             }
             vk.framebuffers.main[i] = VK_NULL_HANDLE;
-        }
-        if ( vk.framebuffers.gamma[i] != VK_NULL_HANDLE ) {
-            vkDestroyFramebuffer( vk.device, vk.framebuffers.gamma[i], NULL );
-            vk.framebuffers.gamma[i] = VK_NULL_HANDLE;
         }
     }
 
@@ -2192,6 +2151,32 @@ static void vk_capture_draw( VkCommandBuffer cmd )
 
 static vkScreenGraph s_captureGraph;
 
+// The last pass of the frame: the colour buffer through gamma.frag onto the
+// swapchain image. The push is the capture's, and for the same reason.
+static void vk_gamma_draw( VkCommandBuffer cmd )
+{
+    vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+
+    // ONE MULTIPLY, AND ONLY IF THE CURVE DID NOT DO IT.
+    //
+    // The overbright belongs before a tone curve, so vk_tonemap folds it into
+    // the exposure and says so. With no curve there is nothing to be before,
+    // and this pass does it exactly as it always did. Both would be the
+    // multiply twice; neither would be a picture darker by that factor.
+    const float obScale = backEnd.doneOverbright
+        ? 1.0f : (float)( 1 << tr.overbrightBits );
+
+    vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+        VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &obScale );
+
+    vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+// One per swapchain image. A single graph would see a different image every
+// frame and compile every frame; one each compiles once per swapchain.
+static vkScreenGraph s_gammaGraph[MAX_SWAPCHAIN_IMAGES];
+
 void vk_end_frame( void )
 {
 	// Handing the command buffer to the queue. Its own zone and not part of the
@@ -2225,9 +2210,9 @@ void vk_end_frame( void )
     }
 
 
-    // Whether a render pass is open. The capture draws on the render graph,
-    // which begins and ends its own rendering, so after it there is nothing
-    // for the gamma pass - or the end below - to end.
+    // Whether a render pass is open. The capture and the gamma pass draw on the
+    // render graph, which begins and ends its own rendering, so after either
+    // there is nothing for the next one - or the end below - to end.
     qboolean passOpen = qtrue;
 
     {
@@ -2276,33 +2261,36 @@ void vk_end_frame( void )
             if ( passOpen ) {
                 vk_end_render_pass();
             }
-            passOpen = qtrue;	// the gamma pass, begun below
+            passOpen = qfalse;
 
-            vk.renderWidth = gls.windowWidth;
-            vk.renderHeight = gls.windowHeight;
-            vk.renderScaleX = vk.renderScaleY = 1.0;
+            // ONTO THE SWAPCHAIN IMAGE, on the render graph with dynamic
+            // rendering (RG-12). It comes in undefined - every pixel the
+            // viewport covers is drawn and the letterbox beside it never was
+            // kept - and after the acquire, whose semaphore the submit waits
+            // on at the colour output stage: the first barrier starts at that
+            // stage, which is what chains it to the wait. It leaves ready to
+            // present.
+            const uint32_t index = vk.cmd->swapchain_image_index;
 
-            vk_begin_render_pass( vk.render_pass.gamma, vk.framebuffers.gamma[vk.cmd->swapchain_image_index], qfalse, vk.renderWidth, vk.renderHeight );
-            vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.gamma_pipeline );
-            vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+            vkScreenImage_t target = vk_screen_target( "swapchain image", vk.swapchain_images[index],
+                vk.swapchain_image_views[index], vk.present_format.format, gls.windowWidth, gls.windowHeight );
+            target.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            target.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+            target.lastAccess = VK_ACCESS_2_NONE;
+            target.outLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+            target.outStage = VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT;
+            target.outAccess = VK_ACCESS_2_NONE;
 
-            {
-                // ONE MULTIPLY, AND ONLY IF THE CURVE DID NOT DO IT.
-                //
-                // The overbright belongs before a tone curve, so vk_tonemap
-                // folds it into the exposure and says so. With no curve there
-                // is nothing to be before, and this pass does it exactly as it
-                // always did. Both would be the multiply twice; neither would
-                // be a picture darker by that factor.
-                const float obScale = backEnd.doneOverbright
-                    ? 1.0f : (float)( 1 << tr.overbrightBits );
+            const vkScreenImage_t images[] = {
+                vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+                target,
+            };
+            const vkScreenStep_t steps[] = {
+                { "gamma", -1, 1, { 0, 0 }, 1, vk_gamma_draw },
+            };
+            const vkScreenDesc_t desc = { "gamma", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
 
-                vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-                    VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &obScale );
-            }
-
-            vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-            
+            s_gammaGraph[index].run( desc, vk.cmd->command_buffer );
         }
     }
 
