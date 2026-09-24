@@ -163,6 +163,18 @@ int G_FindLookItem( gentity_t *self )
 		{
 			continue;
 		}
+		// Not an item in the world YET (FIX-63). G_SpawnItem sets ->item and
+		// leaves the rest to FinishSpawningItem a few frames later, which is what
+		// makes it ET_ITEM and puts its number in s.modelindex. A map's items are
+		// not linked until then, so this box never used to see one half made;
+		// the console's "spawn" links the entity before calling the spawn
+		// function, and BG_CanItemBeGrabbed below took the empty modelindex as
+		// corruption and dropped the level - "spawn ammo_thermal" in front of
+		// the player ended the game.
+		if ( ent->s.eType != ET_ITEM )
+		{
+			continue;
+		}
 		if ( ent->s.eFlags&EF_NODRAW )
 		{
 			continue;
