@@ -2292,8 +2292,9 @@ void vk_end_frame( void )
         }
 
         if ( !WIN_VK_IsMinimized() && backEnd.viewParms.targetCube == NULL ) {
-            if ( passOpen )
+            if ( passOpen ) {
                 vk_end_render_pass();
+            }
             passOpen = qtrue;	// the gamma pass, begun below
 
             vk.renderWidth = gls.windowWidth;
@@ -2324,8 +2325,9 @@ void vk_end_frame( void )
         }
     }
 
-    if ( passOpen )
+    if ( passOpen ) {
         vk_end_render_pass();
+    }
 
 	// The bottom of the pipe, so it is written after everything this submission
 	// asked the card to do has actually finished - not after the last command
