@@ -83,41 +83,7 @@ qboolean vk_bloom( void )
 		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 	}
 
-	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
-	{
-		// restore last pipeline
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
-
-		vk_update_mvp( NULL );
-
-		// force depth range and viewport/scissor updates
-		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-
-		uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count;
-
-		// restore clobbered descriptor sets
-		for ( i = 0; i < VK_NUM_BLUR_PASSES; i++ ) {
-			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
-				if ( /*i == VK_DESC_STORAGE ||*/ i == VK_DESC_UNIFORM ) {
-					offset_count = 0;
-
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-
-					// not required for dot storage flare test, chances are slim thats the previous pipeline.
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
-
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
-				}
-				else
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
-			}
-		}
-	}
+	vk_restore_state_after_post_process();
 
 	backEnd.doneBloom = qtrue;
 
@@ -374,7 +340,7 @@ Written out three times in this file before it was a function, once per pass,
 and the third copy was written by reading the second.
 =================
 */
-static void vk_restore_state_after_post_process( void )
+void vk_restore_state_after_post_process( void )
 {
 	uint32_t i;
 
@@ -388,7 +354,9 @@ static void vk_restore_state_after_post_process( void )
 
 	vk.cmd->depth_range = DEPTH_RANGE_COUNT;
 
-	for ( i = 0; i < VK_DESC_COUNT; i++ ) {
+	// As many sets as the main layout has - VK_DESC_COUNT, or four on a
+	// device that binds no more (vk_init.cpp). Binding past the layout is invalid.
+	for ( i = 0; i < vk.descriptorSetCount; i++ ) {
 		if ( vk.cmd->descriptor_set.current[i] == VK_NULL_HANDLE ) {
 			continue;
 		}
@@ -736,36 +704,10 @@ void vk_shadowmap_debug( void )
 		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
 
-	// Everything clobbered, put back. Same list and same reason as vk_bloom and
-	// vk_tonemap. The viewport is NOT on the list: this pipeline carries its own
-	// and never touched the dynamic state the rest of the renderer uses.
-	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
-	{
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
-
-		vk_update_mvp( NULL );
-
-		for ( i = 0; i < VK_DESC_COUNT; i++ ) {
-			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
-				if ( i == VK_DESC_UNIFORM ) {
-					uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
-
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
-
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
-				}
-				else {
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
-				}
-			}
-		}
-	}
+	// Everything clobbered, put back - the same helper as vk_bloom and
+	// vk_tonemap. It also forces the viewport and depth range to be set again,
+	// which this pass did not need but costs one state set.
+	vk_restore_state_after_post_process();
 }
 
 // The curve's pass, on the render graph (RG-12). The exposure is worked out in
@@ -810,8 +752,6 @@ round would blur the picture instead of the light.
 */
 qboolean vk_tonemap( void )
 {
-	uint32_t i;
-
 	// The target exists because r_toneMap was set at launch; whether the curve
 	// runs right now is r_toneMap right now. At zero the two passes below would
 	// be a copy of the frame onto itself, and paying for that so the cvar can
@@ -876,35 +816,7 @@ qboolean vk_tonemap( void )
 	// Everything the two passes above clobbered, put back. Same list and same
 	// reason as vk_bloom - the drawing that follows is the interface, and it
 	// expects to find the state it left.
-	if ( vk.cmd->last_pipeline != VK_NULL_HANDLE )
-	{
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.cmd->last_pipeline );
-
-		vk_update_mvp( NULL );
-
-		vk.cmd->depth_range = DEPTH_RANGE_COUNT;
-
-		for ( i = 0; i < VK_DESC_COUNT; i++ ) {
-			if ( vk.cmd->descriptor_set.current[i] != VK_NULL_HANDLE ) {
-				if ( i == VK_DESC_UNIFORM ) {
-					uint32_t offsets[VK_DESC_UNIFORM_COUNT], offset_count = 0;
-
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_MAIN_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_CAMERA_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_LIGHT_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_ENTITY_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_BONES_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_FOGS_BINDING];
-					offsets[offset_count++] = vk.cmd->descriptor_set.offset[VK_DESC_UNIFORM_GLOBAL_BINDING];
-
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], offset_count, offsets );
-				}
-				else {
-					vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout, i, 1, &vk.cmd->descriptor_set.current[i], 0, NULL );
-				}
-			}
-		}
-	}
+	vk_restore_state_after_post_process();
 
 	backEnd.doneTonemap = qtrue;
 

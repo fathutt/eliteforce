@@ -2017,6 +2017,9 @@ void		vk_begin_post_refraction_extract_render_pass( void );
 
 // soft particles
 void		vk_depth_resolve( void );
+// After a pass that bound its own pipeline and sets: the surface drawing's
+// pipeline, sets and dynamic state put back as vk.cmd records them.
+void		vk_restore_state_after_post_process( void );
 void		vk_begin_post_depth_extract_render_pass( void );
 
 // dynamic glow
