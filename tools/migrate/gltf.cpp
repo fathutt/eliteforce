@@ -1096,6 +1096,253 @@ bool SurfaceParents(const Glm& glm, std::vector<int>& parentOf, std::string& err
     return true;
 }
 
+typedef std::array<float, 12> M34;
+
+inline Mat34& AsMat(M34& m)
+{
+    return *reinterpret_cast<Mat34*>(m.data());
+}
+
+inline const Mat34& AsMat(const M34& m)
+{
+    return *reinterpret_cast<const Mat34*>(m.data());
+}
+
+// An affine transform of glTF's space (metres), in double.
+struct Aff
+{
+    double r[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+    double t[3] = {0, 0, 0};
+};
+
+Aff AffMul(const Aff& a, const Aff& b)
+{
+    Aff o;
+    for (int i = 0; i < 3; i++)
+    {
+        for (int j = 0; j < 3; j++)
+            o.r[i][j] = a.r[i][0] * b.r[0][j] + a.r[i][1] * b.r[1][j] + a.r[i][2] * b.r[2][j];
+        o.t[i] = a.r[i][0] * b.t[0] + a.r[i][1] * b.t[1] + a.r[i][2] * b.t[2] + a.t[i];
+    }
+    return o;
+}
+
+Aff AffInverse(const Aff& a)
+{
+    const double(&m)[3][3] = a.r;
+    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+                       m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                       m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    const double k = fabs(det) < 1e-30 ? 0 : 1 / det;
+    Aff o;
+    o.r[0][0] = (m[1][1] * m[2][2] - m[1][2] * m[2][1]) * k;
+    o.r[0][1] = (m[0][2] * m[2][1] - m[0][1] * m[2][2]) * k;
+    o.r[0][2] = (m[0][1] * m[1][2] - m[0][2] * m[1][1]) * k;
+    o.r[1][0] = (m[1][2] * m[2][0] - m[1][0] * m[2][2]) * k;
+    o.r[1][1] = (m[0][0] * m[2][2] - m[0][2] * m[2][0]) * k;
+    o.r[1][2] = (m[0][2] * m[1][0] - m[0][0] * m[1][2]) * k;
+    o.r[2][0] = (m[1][0] * m[2][1] - m[1][1] * m[2][0]) * k;
+    o.r[2][1] = (m[0][1] * m[2][0] - m[0][0] * m[2][1]) * k;
+    o.r[2][2] = (m[0][0] * m[1][1] - m[0][1] * m[1][0]) * k;
+    for (int i = 0; i < 3; i++)
+        o.t[i] = -(o.r[i][0] * a.t[0] + o.r[i][1] * a.t[1] + o.r[i][2] * a.t[2]);
+    return o;
+}
+
+// t, rotation (x, y, z, w), one scale - as a glTF reader builds a node.
+template <typename T> Aff AffTrs(const T* t, const T* q, double s)
+{
+    Aff o;
+    FromQuaternion(q[3], q[0], q[1], q[2], o.r);
+    for (int i = 0; i < 3; i++)
+    {
+        for (int j = 0; j < 3; j++)
+            o.r[i][j] *= s;
+        o.t[i] = t[i];
+    }
+    return o;
+}
+
+// Retail clips carried onto `to` through world poses (gltf.h, the humanoid's
+// clips). Nodes 1..nb of the file are `to`'s joints.
+bool ForeignClipsToAnimations(Gltf& g, const Gla& to, const std::vector<ForeignClips>& sources,
+                              const std::vector<NodeSpec>& nodes, ModelReport& rep, std::string& err)
+{
+    const size_t nb = to.bones.size();
+    std::vector<M34> restLocal(nb);
+    for (size_t b = 0; b < nb; b++)
+    {
+        const int p = to.bones[b].parent;
+        if (p >= (int)b)
+        {
+            err = "the skeleton names a parent after its child";
+            return false;
+        }
+        if (p < 0)
+            memcpy(restLocal[b].data(), to.bones[b].basePose, sizeof(Mat34));
+        else
+            Mul34(to.bones[(size_t)p].basePoseInv, to.bones[b].basePose, AsMat(restLocal[b]));
+    }
+    if (nodes.size() < 1 + nb)
+    {
+        err = "the joints' nodes are missing";
+        return false;
+    }
+    std::vector<Aff> restNode(nb), got(nb);
+    for (size_t b = 0; b < nb; b++)
+        restNode[b] = AffTrs(nodes[1 + b].t, nodes[1 + b].r, nodes[1 + b].s);
+    for (const ForeignClips& s : sources)
+    {
+        const Gla& from = *s.gla;
+        const size_t nr = from.bones.size();
+        if (!s.bind || s.bind->bones.size() != nb)
+        {
+            err = s.glaPath + ": no rest of the target's joints to move the clips from";
+            return false;
+        }
+        const Gla& bind = *s.bind;
+        for (size_t b = 0; b < nb; b++)
+            if (bind.bones[b].name != to.bones[b].name)
+            {
+                err = s.glaPath + ": the rest's joint " + bind.bones[b].name + " is not the target's " +
+                      to.bones[b].name;
+                return false;
+            }
+        std::vector<int> drv(nb, -1);
+        for (size_t i = 0; i < nr; i++)
+        {
+            const std::string n = HumanoidName(from.bones[i].name);
+            for (size_t k = 0; k < nb && !n.empty(); k++)
+                if (to.bones[k].name == n)
+                    drv[k] = (int)i;
+        }
+        // The retail bones parents first (a retail file may name a parent
+        // after its child: Academy's face).
+        std::vector<int> order;
+        std::vector<bool> done(nr, false);
+        while (order.size() < nr)
+        {
+            const size_t before = order.size();
+            for (size_t i = 0; i < nr; i++)
+            {
+                const int p = from.bones[i].parent;
+                if (!done[i] && (p < 0 || done[(size_t)p]))
+                {
+                    done[i] = true;
+                    order.push_back((int)i);
+                }
+            }
+            if (order.size() == before)
+            {
+                err = s.glaPath + ": the skeleton's hierarchy has a loop";
+                return false;
+            }
+        }
+        std::vector<M34> fin(nr), W(nb);
+        for (const GlaClip& c : s.clips)
+        {
+            if (c.count <= 0 || c.first < 0 || c.first + c.count > from.numFrames || c.fps == 0)
+            {
+                err = s.glaPath + ": clip " + c.name + " is empty, has no rate, or lies outside the frames";
+                return false;
+            }
+            const double fps = fabs((double)c.fps);
+            std::vector<float> times;
+            for (int k = 0; k < c.count; k++)
+                times.push_back((float)(k / fps));
+            const int input = g.Floats(times, 1, "SCALAR", true, 0);
+            std::vector<std::vector<float>> tr(nb), rot(nb), sc(nb);
+            std::vector<bool> bScale(nb, false);
+            for (int k = 0; k < c.count; k++)
+            {
+                const int frame = c.fps < 0 ? c.first + c.count - 1 - k : c.first + k;
+                for (int i : order)
+                {
+                    Mat34 a;
+                    GlaAnim(from, frame, i, a);
+                    const int p = from.bones[(size_t)i].parent;
+                    if (p < 0)
+                        memcpy(fin[(size_t)i].data(), a, sizeof(Mat34));
+                    else
+                        Mul34(AsMat(fin[(size_t)p]), a, AsMat(fin[(size_t)i]));
+                }
+                for (size_t b = 0; b < nb; b++)
+                {
+                    const int p = to.bones[b].parent;
+                    if (drv[b] >= 0) // moved from the meshes' rest by the retail Final
+                        Mul34(AsMat(fin[(size_t)drv[b]]), bind.bones[b].basePose, AsMat(W[b]));
+                    else if (p < 0)
+                        memcpy(W[b].data(), to.bones[b].basePose, sizeof(Mat34));
+                    else
+                        Mul34(AsMat(W[(size_t)p]), AsMat(restLocal[b]), AsMat(W[b])); // led by its neighbours
+                }
+                // Each key is taken against its parent as the file will
+                // rebuild it (TRS, rounded to float), not as the retail frame
+                // has it: a retail Final is not quite a rotation (its
+                // quaternion is 16-bit), a joint's TRS cannot hold the rest,
+                // and keyed against the exact parent a child would carry
+                // every parent's miss on down the chain (up to a third of a
+                // unit at a vertex; this way each joint misses by its own
+                // only).
+                for (size_t b = 0; b < nb; b++)
+                {
+                    const int p = to.bones[b].parent;
+                    const Aff parent = p < 0 ? Aff() : got[(size_t)p];
+                    if (drv[b] < 0)
+                    {
+                        got[b] = AffMul(parent, restNode[b]);
+                        continue;
+                    }
+                    Aff want;
+                    MatToGltf(AsMat(W[b]), want.r, want.t);
+                    const Aff local = AffMul(AffInverse(parent), want);
+                    double q[4], s3;
+                    rep.worstDecompose = std::max(rep.worstDecompose, Decompose(local.r, q, s3));
+                    const double qn = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+                    for (double& x : q)
+                        x /= qn;
+                    Continue(rot[b], q);
+                    PushN(tr[b], local.t, 3);
+                    PushN(rot[b], q, 4);
+                    const double ss[3] = {s3, s3, s3};
+                    PushN(sc[b], ss, 3);
+                    bScale[b] = bScale[b] || fabs(s3 - 1) > 1e-5;
+                    rep.keys++;
+                    got[b] = AffMul(parent, AffTrs(&tr[b][tr[b].size() - 3], &rot[b][rot[b].size() - 4],
+                                                   (double)sc[b].back()));
+                }
+            }
+            std::string channels, samplers;
+            int numSamplers = 0;
+            auto channel = [&](int node, const char* pPath, const std::vector<float>& out, int comps, const char* pType) {
+                const int acc = g.Floats(out, comps, pType, false, 0);
+                samplers += std::string(numSamplers ? "," : "") + "{\"input\":" + std::to_string(input) +
+                            ",\"interpolation\":\"LINEAR\",\"output\":" + std::to_string(acc) + "}";
+                channels += std::string(numSamplers ? "," : "") + "{\"sampler\":" + std::to_string(numSamplers) +
+                            ",\"target\":{\"node\":" + std::to_string(node) + ",\"path\":\"" + pPath + "\"}}";
+                numSamplers++;
+            };
+            for (size_t b = 0; b < nb; b++)
+            {
+                if (drv[b] < 0)
+                    continue;
+                channel((int)(1 + b), "translation", tr[b], 3, "VEC3");
+                channel((int)(1 + b), "rotation", rot[b], 4, "VEC4");
+                if (bScale[b] || nodes[1 + b].bS)
+                    channel((int)(1 + b), "scale", sc[b], 3, "VEC3");
+            }
+            g.animations.push_back("{\"name\":" + Str(s.prefix + c.name) + ",\"channels\":[" + channels +
+                                   "],\"samplers\":[" + samplers + "],\"extras\":{\"df3_first\":" +
+                                   std::to_string(c.first) + ",\"df3_count\":" + std::to_string(c.count) +
+                                   ",\"df3_fps\":" + Num(c.fps) + ",\"df3_loop\":" + std::to_string(c.loop) +
+                                   (c.bAssumedFps ? ",\"df3_fps_assumed\":true" : "") +
+                                   ",\"df3_gla\":" + Str(s.glaPath) +
+                                   (s.game.empty() ? std::string() : ",\"df3_game\":" + Str(s.game)) + "}}");
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 bool ClipsOf(const Gla& gla, const std::vector<AnimCfgEntry>& cfg, const std::string& name, std::vector<GlaClip>& out,
@@ -1138,9 +1385,12 @@ bool ClipsOf(const Gla& gla, const std::vector<AnimCfgEntry>& cfg, const std::st
 }
 
 bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::string& name,
-                     const ResolveMaterial& resolve, const std::vector<GlaClip>& clips, const std::string& glmPath,
-                     const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err)
+                     const ResolveMaterial& resolve, const std::vector<GlaClip>& ownClips, const std::string& glmPath,
+                     const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err,
+                     const std::vector<ForeignClips>* pForeign)
 {
+    static const std::vector<GlaClip> kNoClips;
+    const std::vector<GlaClip>& clips = pForeign ? kNoClips : ownClips;
     rep = ModelReport();
     rep.kind = pGlm ? "glm own skeleton" : "gla, no model";
     const size_t nb = gla.bones.size();
@@ -1297,7 +1547,9 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
         g.skins.push_back(s + "],\"skeleton\":0}");
     }
 
-    // The clips.
+    // The clips: another skeleton's, carried over, or this one's own.
+    if (pForeign && !ForeignClipsToAnimations(g, gla, *pForeign, nodes, rep, err))
+        return false;
     for (const GlaClip& c : clips)
     {
         if (c.count <= 0 || c.first < 0 || c.first + c.count > gla.numFrames || c.fps == 0)

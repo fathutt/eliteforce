@@ -1072,6 +1072,85 @@ void TestTPose()
     CHECK(fabs(a.normal[0] * a.normal[0] + a.normal[1] * a.normal[1] + a.normal[2] * a.normal[2] - 1) < 1e-5);
 }
 
+void TestForeignClips()
+{
+    // A retail skeleton of two bones (model_root, pelvis) with two frames, its
+    // clip carried onto a three-joint humanoid-like skeleton: model_root and
+    // Hips are driven, LeftHand is led by its neighbours (no channel).
+    Gla from;
+    from.numFrames = 2;
+    GlaBone r, p;
+    r.name = "model_root";
+    Translate34(r.basePose, 0, 0, 0);
+    Translate34(r.basePoseInv, 0, 0, 0);
+    p.name = "pelvis";
+    p.parent = 0;
+    Translate34(p.basePose, 0, 0, 40); // a level's skeleton: placed apart, not used
+    Translate34(p.basePoseInv, 0, 0, -40);
+    from.bones = {r, p};
+    const float qi[4] = {1, 0, 0, 0}, t0[3] = {0, 0, 0}, t1[3] = {0, 0, 2};
+    PutCompBone(from.pool, qi, t0);
+    PutCompBone(from.pool, qi, t1);
+    from.index = {0, 0, 0, 1};
+
+    Gla to;
+    GlaBone a, b, c;
+    a.name = "model_root";
+    Translate34(a.basePose, 0, 0, 0);
+    Translate34(a.basePoseInv, 0, 0, 0);
+    b.name = "Hips";
+    b.parent = 0;
+    Translate34(b.basePose, 0, 0, 36);
+    Translate34(b.basePoseInv, 0, 0, -36);
+    c.name = "LeftHand";
+    c.parent = 1;
+    Translate34(c.basePose, 20, 0, 54);
+    Translate34(c.basePoseInv, -20, 0, -54);
+    to.bones = {a, b, c};
+
+    ForeignClips fc;
+    fc.gla = &from;
+    fc.prefix = "lvl/";
+    fc.glaPath = "models/players/_humanoid_lvl/_humanoid_lvl.gla";
+    fc.game = "ja";
+    fc.bind = &to;
+    GlaClip clip;
+    clip.name = "WALK";
+    clip.count = 2;
+    clip.fps = 20;
+    fc.clips = {clip};
+    const std::vector<ForeignClips> sources = {fc};
+    const ResolveMaterial resolve = [](const std::string& shader) {
+        ModelMaterial m;
+        m.name = MaterialName(shader);
+        return m;
+    };
+    std::vector<uint8_t> glb;
+    ModelReport rep;
+    std::string err;
+    CHECK(GlmSkinnedToGlb(nullptr, 0, to, "h", resolve, {}, "", fc.glaPath, glb, rep, err, &sources));
+    CHECK(rep.keys == 4 && rep.worstDecompose < 1e-5);
+    const std::string json = GlbJson(glb);
+    CHECK(Has(json, "\"name\":\"lvl/WALK\"") && Has(json, "\"df3_game\":\"ja\""));
+    size_t n = 0;
+    for (size_t at = json.find("\"path\":\"translation\""); at != std::string::npos;
+         at = json.find("\"path\":\"translation\"", at + 1))
+        n++;
+    CHECK(n == 2); // model_root and Hips; LeftHand is led by its neighbours
+
+    // A clip past the frames is refused, with the skeleton's name.
+    std::vector<ForeignClips> bad = sources;
+    bad[0].clips[0].count = 5;
+    CHECK(!GlmSkinnedToGlb(nullptr, 0, to, "h", resolve, {}, "", fc.glaPath, glb, rep, err, &bad) &&
+          Has(err, "_humanoid_lvl"));
+
+    // No rest to move from is refused too.
+    bad = sources;
+    bad[0].bind = nullptr;
+    CHECK(!GlmSkinnedToGlb(nullptr, 0, to, "h", resolve, {}, "", fc.glaPath, glb, rep, err, &bad) &&
+          Has(err, "no rest"));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1094,6 +1173,7 @@ int main(int argc, char** argv)
     TestGltfSkinned();
     TestHumanoid();
     TestTPose();
+    TestForeignClips();
 
     fs::remove_all(root, ec);
     if (g_failures)

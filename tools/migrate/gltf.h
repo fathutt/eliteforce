@@ -174,12 +174,35 @@ struct GlaClip
 bool ClipsOf(const Gla& gla, const std::vector<AnimCfgEntry>& cfg, const std::string& name, std::vector<GlaClip>& out,
              std::string& err);
 
+// Clips of a retail skeleton to be played on another skeleton - the humanoid
+// (see below): `gla` the retail skeleton and its frames, `clips` its ranges,
+// `prefix` put before each clip's name, `glaPath` said in the clip's extras.
+struct ForeignClips
+{
+    const Gla* gla = nullptr;
+    std::vector<GlaClip> clips;
+    std::string prefix;
+    std::string glaPath;
+    std::string game; // "jo" or "ja", said in the clip's extras (df3_game) when set
+    // The rest the clips move from, joint for joint the target's (the humanoid
+    // before its T-pose). Ghoul2 moves a vertex by its bone's Final alone, so a
+    // clip is a move from the rest the meshes were made in: the joint goes to
+    // Final * (its base pose here), not Final * (the retail skeleton's own) -
+    // a level's skeleton places some bones a little apart from the main one
+    // and its clips still play on the main models. Required.
+    const Gla* bind = nullptr;
+};
+
 // pGlm may be null: a skeleton no model of its game uses is written bare.
 // glmPath and glaPath, the game paths, go into the root's extras (df3_glm,
-// df3_gla), so that a reader can find the sources again.
+// df3_gla), so that a reader can find the sources again. With pForeign, the
+// clips are not `gla`'s own but retail skeletons' carried onto `gla` - each
+// joint a retail bone drives moved from its rest in `bind` by that bone's
+// Final (the humanoid's clips, below) - and `clips` is ignored.
 bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::string& name,
                      const ResolveMaterial& resolve, const std::vector<GlaClip>& clips, const std::string& glmPath,
-                     const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err);
+                     const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err,
+                     const std::vector<ForeignClips>* pForeign = nullptr);
 
 // ---------------------------------------------------------------------------
 // The humanoid (AMG-01, slice 4; plan section 8, mig/skel4.txt).
@@ -229,6 +252,19 @@ bool RemapToHumanoid(const Glm& glm, const Gla& own, const Gla& humanoid, Glm& o
 // spine, the head and the legs do not move. The base poses of `humanoid` in
 // that pose, BasePoseInv their inverses; `worst` the angle turned, degrees.
 bool TPoseHumanoid(const Gla& humanoid, Gla& out, double& worstDegrees, std::string& err);
+
+// THE HUMANOID'S CLIPS (plan section 8, point 4). A retail clip is carried
+// onto the humanoid through world poses: for a frame, a humanoid joint driven
+// by a retail bone is posed at Final * BasePose - Final that bone's, composed
+// down the retail hierarchy as G2_TransformBone does, BasePose the joint's in
+// the retail rest (ForeignClips::bind; not the clip's own skeleton's: a
+// level's places some bones apart, and Ghoul2 moves the mesh by Final alone)
+// - and its node's key is its parent's world pose inverted times its own -
+// so the retail hierarchy, flat or chained, does not matter. A joint this
+// skeleton has no bone for (Outcast's fingers and feet in an Academy clip,
+// Academy's tails in an Outcast one) is LED BY ITS NEIGHBOURS: it keeps its
+// rest pose relative to its parent, and gets no channel. Keys come only for
+// joints some retail bone drives.
 
 // Moves a model's vertices from the pose of `from` to the pose of `to` (the
 // same bones): v' = sum w * To(k) * FromInv(k) * v, the normals by the same

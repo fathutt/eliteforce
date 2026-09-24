@@ -867,7 +867,114 @@ int Run(const Args& a)
         {
             if (j.path.find("_humanoid") != std::string::npos)
             {
-                waiting[game + "gla of the humanoid (next: the 75-bone humanoid)"]++;
+                // The humanoid's clips (gltf.h): one library shared by both
+                // games - Academy's main clips, and Outcast's where Academy
+                // has no clip of that name (the owner, 24.09) - and a file of
+                // clips a level, named "<level>/<clip>".
+                const std::string mainPath = "models/players/_humanoid/_humanoid.gla";
+                const bool bMain = j.path == mainPath;
+                if (bMain && side == 0)
+                {
+                    modelKinds[game + "gla humanoid: its clips go into the shared library"]++;
+                    return;
+                }
+                const Gla* pHum = humanoidOf(err);
+                std::vector<ForeignClips> sources;
+                auto addSource = [&](int s, const std::string& path, const std::string& prefix,
+                                     const std::set<std::string>* pSkip) -> bool {
+                    const Gla* pSrc = glaOf(s, path, err);
+                    if (!pSrc)
+                        return false;
+                    const Game& sg = s ? ja : jo;
+                    std::vector<AnimCfgEntry> cfg;
+                    const auto ce = sg.entries.find(path.substr(0, path.rfind('/') + 1) + "animation.cfg");
+                    if (ce != sg.entries.end())
+                    {
+                        std::vector<uint8_t> text;
+                        if (!ReadEntry(sg, ce->second, text, err) ||
+                            !ParseAnimationCfg(std::string(text.begin(), text.end()), cfg, err))
+                            return false;
+                    }
+                    std::vector<GlaClip> all;
+                    if (!ClipsOf(*pSrc, cfg, name, all, err))
+                        return false;
+                    ForeignClips fc;
+                    fc.gla = pSrc;
+                    fc.prefix = prefix;
+                    fc.glaPath = path;
+                    fc.game = s ? "ja" : "jo";
+                    fc.bind = &humanoid; // the retail rest, joint for joint the T-posed one
+                    for (const GlaClip& c : all)
+                        if (!pSkip || !pSkip->count(c.name))
+                            fc.clips.push_back(c);
+                    sources.push_back(fc);
+                    return true;
+                };
+                std::string dest = j.dest;
+                bool ok = pHum != nullptr;
+                if (ok && bMain)
+                {
+                    ok = addSource(1, mainPath, "", nullptr);
+                    std::set<std::string> academy;
+                    if (ok)
+                        for (const GlaClip& c : sources[0].clips)
+                            academy.insert(c.name);
+                    ok = ok && addSource(0, mainPath, "", &academy);
+                    dest = "shared/models/players/_humanoid/_humanoid.anim.glb";
+                    auto c = claimed.emplace(dest, j.path);
+                    if (!c.second && c.first->second != j.path)
+                    {
+                        err = dest + ": both " + c.first->second + " and " + j.path + " land here";
+                        ok = false;
+                    }
+                }
+                else if (ok)
+                {
+                    const std::string dir = j.path.substr(0, j.path.rfind('/'));
+                    std::string level = dir.substr(dir.rfind('/') + 1);
+                    if (level.compare(0, 10, "_humanoid_") == 0)
+                        level = level.substr(10);
+                    ok = addSource(side, j.path, level + "/", nullptr);
+                }
+                // The mesh to show: the first Academy model on the humanoid,
+                // in the T-pose like every humanoid model.
+                const std::string glmPath = firstModelOf(1, "models/players/_humanoid/_humanoid");
+                Glm shown, remapped;
+                const Glm* pGlm = nullptr;
+                if (ok && !glmPath.empty())
+                {
+                    std::vector<uint8_t> bytes;
+                    const Gla* pOwn = glaOf(1, mainPath, err);
+                    ok = pOwn && ReadEntry(ja, ja.entries.at(glmPath), bytes, err) &&
+                         ReadGlm(bytes.data(), bytes.size(), shown, err) &&
+                         RemapToHumanoid(shown, *pOwn, *pHum, remapped, err);
+                    if (ok)
+                    {
+                        ReposeGlm(remapped, humanoid, *pHum);
+                        pGlm = &remapped;
+                    }
+                }
+                std::vector<uint8_t> glb;
+                if (!ok || !GlmSkinnedToGlb(pGlm, 0, *pHum, name, resolverFor(dest), {}, glmPath, j.path, glb, rep,
+                                            err, &sources))
+                {
+                    fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                    failed++;
+                    return;
+                }
+                rep.kind = bMain ? "gla humanoid: the shared library" : "gla humanoid: a level's clips";
+                for (const ForeignClips& s : sources)
+                {
+                    numClips += (int)s.clips.size();
+                    for (const GlaClip& cl : s.clips)
+                        assumedFps += cl.bAssumedFps ? 1 : 0;
+                }
+                outs.push_back({dest, std::move(glb)});
+                modelKinds[game + rep.kind]++;
+                worstDecompose = std::max(worstDecompose, rep.worstDecompose);
+                keys += rep.keys;
+                for (const auto& o : outs)
+                    put(o.first, o.second);
                 return;
             }
             const Gla* pGla = glaOf(side, j.path, err);
