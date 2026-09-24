@@ -14,6 +14,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // retail data is read here. AMG-01.
 
 #include "tools/migrate/image.h"
+#include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
 
 #include <stdio.h>
@@ -484,6 +485,86 @@ void TestSounds()
     CHECK(NotAnAsset("sound/chars/kyle/a.mp3") == nullptr);
 }
 
+// ---------------------------------------------------------------------------
+// Materials (slice 1): .shader -> .dfm.
+
+void TestMaterials()
+{
+    const char* pShader =
+        "// a comment\n"
+        "textures/Kejim/Floor1\n"
+        "{\n"
+        "\tqer_editorimage textures/kejim/floor1.tga\n"
+        "\tsurfaceparm metalsteps\n"
+        "\tq3map_surfacelight 2000 /* inline */\n"
+        "\tcull twosided\n"
+        "\tnomipmaps\n"
+        "\t{\n"
+        "\t\tmap $lightmap\n"
+        "\t}\n"
+        "\t{ map \"textures/kejim/Floor1.TGA\"\n"
+        "\t\tblendFunc GL_DST_COLOR GL_ZERO\n"
+        "\t\trgbGen wave sin 0.5 0.5 0 1\n"
+        "\t\ttcMod scroll 0 1\n"
+        "\t}\n"
+        "\t{\n"
+        "\t\tanimMap 8 textures/a/f1.jpg textures/a/f2.jpg\n"
+        "\t\tblendFunc add\n"
+        "\t\tfrobnicate 3\n"
+        "\t}\n"
+        "\tsort additive\n"
+        "}\n"
+        "gfx/sky\n"
+        "{\n"
+        "\tskyparms textures/skies/bespin 512 -\n"
+        "}\n";
+    std::vector<ShaderDef> defs;
+    std::string err;
+    CHECK(ParseShaderFile(pShader, defs, err));
+    CHECK(defs.size() == 2 && defs[0].name == "textures/kejim/floor1" && defs[1].name == "gfx/sky");
+    CHECK(defs.size() == 2 && defs[0].stageStarts.size() == 3);
+
+    DfmStats stats;
+    const std::string dfm = defs.empty() ? std::string() : ToDfm(defs[0], stats);
+    CHECK(dfm == "dfm 1\n"
+                 "surface metalsteps\n"
+                 "bake surfacelight 2000\n"
+                 "cull none\n"
+                 "nomip\n"
+                 "stage\n"
+                 "  map $lightmap\n"
+                 "end\n"
+                 "stage\n"
+                 "  map textures/kejim/floor1\n"
+                 "  blend dst_color zero\n"
+                 "  rgb wave sin 0.5 0.5 0 1\n"
+                 "  tcmod scroll 0 1\n"
+                 "end\n"
+                 "stage\n"
+                 "  animmap 8 textures/a/f1 textures/a/f2\n"
+                 "  blend one one\n"
+                 "  frobnicate 3\n"
+                 "end\n"
+                 "sort additive\n");
+    CHECK(stats.dropped["qer_editorimage"] == 1 && stats.kept["stage frobnicate"] == 1);
+    CHECK(defs.size() == 2 && ToDfm(defs[1], stats) == "dfm 1\nsky textures/skies/bespin 512 -\n");
+
+    // Refused: a brace with no name, a stage in a stage, a file that ends
+    // inside a material, a closing brace with nothing open.
+    CHECK(!ParseShaderFile("{ }", defs, err));
+    CHECK(!ParseShaderFile("a { { { } } }", defs, err) && err.find("stage inside") != std::string::npos);
+    CHECK(!ParseShaderFile("a {\n map x\n", defs, err));
+    CHECK(!ParseShaderFile("a { } }", defs, err));
+    // An empty stage is a stage, and a # line at the top is skipped.
+    CHECK(ParseShaderFile("#define x\na\n{\n{\n}\n}\n", defs, err) && defs.size() == 1);
+    CHECK(defs.size() == 1 && ToDfm(defs[0], stats) == "dfm 1\nstage\nend\n");
+
+    CHECK(DfmPath("Textures/Kejim/Floor1") == "textures/kejim/floor1.dfm");
+    CHECK(DfmPath("models/x/skin.tga") == "models/x/skin.dfm");
+    CHECK(DfmPath("../evil").empty());
+    CHECK(DfmPath("a b").empty());
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -500,6 +581,7 @@ int main(int argc, char** argv)
     TestContainers(root);
     TestImages();
     TestSounds();
+    TestMaterials();
 
     fs::remove_all(root, ec);
     if (g_failures)

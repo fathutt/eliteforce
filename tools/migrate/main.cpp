@@ -15,11 +15,12 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 //
 //   df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]
 //   df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]
-//   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png [--force]
+//   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png,.jpg,.shader [--force]
 //
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
 
 #include "tools/migrate/image.h"
+#include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
 
 #include <stdio.h>
@@ -347,7 +348,8 @@ int Plan(const Args& a)
 //
 // What each kind becomes. Slice 1: a TGA becomes a PNG of the same picture
 // (alpha dropped only where it is 255 everywhere); a PNG and a JPEG are copied
-// as they are, after a check that each is one (JPEG stays JPEG: owner, 24.09).
+// as they are, after a check that each is one (JPEG stays JPEG: owner, 24.09);
+// a .shader file becomes one .dfm per material it defines (CollectMaterials).
 // A kind with no conversion yet is refused.
 //
 // A FILE ALREADY IN data/ IS SOMEBODY'S WORK. The same bytes again are left
@@ -427,6 +429,94 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
     return false;
 }
 
+// Materials: every .shader file of a game, in the engine's order, the later
+// definition of a name winning (see tools/migrate/material.h); each winner
+// becomes <layer>/<name>.dfm in the layer its FILE lands in. A shader file the
+// owner has not decided (OPEN) is left out whole, and said so.
+struct Out
+{
+    std::string dest;
+    std::vector<uint8_t> bytes;
+};
+
+void CollectMaterials(const Game& jo, const Game& ja, const std::map<std::string, ManifestRow>& rows,
+                      std::vector<Out>& outs, std::map<std::string, std::string>& claimed,
+                      std::vector<std::string>& errors, std::map<std::string, int>& skippedOpen, DfmStats& stats)
+{
+    std::map<std::string, std::string> text; // dest -> the .dfm, to tell a true duplicate from a clash
+    for (int side = 0; side < 2; side++)
+    {
+        const Game& g = side ? ja : jo;
+        const Side me = side ? Side::Ja : Side::Jo;
+        std::map<std::string, std::pair<std::string, std::string>> winners; // name -> (dest, dfm)
+        for (const auto& kv : g.entries) // std::map: sorted, as FS_ListFiles sorts
+        {
+            const std::string& path = kv.first;
+            if (Ext(path) != ".shader")
+                continue;
+            const bool bJo = jo.entries.count(path) != 0;
+            const bool bJa = ja.entries.count(path) != 0;
+            const auto r = rows.find(path);
+            const ManifestRow* pRow = r == rows.end() ? nullptr : &r->second;
+            if (pRow && pRow->action == "OPEN")
+            {
+                skippedOpen[path]++;
+                continue;
+            }
+            std::vector<Placement> placed;
+            std::string err;
+            if (!Place(path, bJo, bJa, pRow, placed, err))
+            {
+                errors.push_back(err);
+                continue;
+            }
+            std::string layer;
+            for (const Placement& p : placed)
+            {
+                const std::string top = p.dest.substr(0, p.dest.find('/'));
+                if (top == "shared" || p.from == me)
+                    layer = top;
+            }
+            std::vector<uint8_t> bytes;
+            std::vector<ShaderDef> defs;
+            if (!ReadEntry(g, kv.second, bytes, err) ||
+                !ParseShaderFile(std::string(bytes.begin(), bytes.end()), defs, err))
+            {
+                errors.push_back(path + ": " + err);
+                continue;
+            }
+            for (const ShaderDef& d : defs)
+            {
+                const std::string file = DfmPath(d.name);
+                if (file.empty())
+                {
+                    errors.push_back(path + ": material \"" + d.name + "\" is not a name a file can have");
+                    continue;
+                }
+                winners[d.name] = {layer + "/" + file, ToDfm(d, stats)};
+            }
+        }
+        for (const auto& w : winners)
+        {
+            const std::string& dest = w.second.first;
+            const auto t = text.find(dest);
+            if (t != text.end())
+            {
+                if (t->second != w.second.second)
+                    errors.push_back(dest + ": the two games define material \"" + w.first + "\" differently");
+                continue;
+            }
+            if (!claimed.emplace(dest, w.first).second)
+            {
+                errors.push_back(dest + ": a picture or another material lands here too");
+                continue;
+            }
+            text[dest] = w.second.second;
+            outs.push_back({dest, std::vector<uint8_t>(w.second.second.begin(), w.second.second.end())});
+        }
+    }
+}
+
 int Run(const Args& a)
 {
     namespace fs = std::filesystem;
@@ -459,7 +549,7 @@ int Run(const Args& a)
     std::vector<std::string> errors;
     for (const std::string& path : Union(jo, ja))
     {
-        if (!only.count(Ext(path)))
+        if (!only.count(Ext(path)) || Ext(path) == ".shader")
             continue;
         const auto io = jo.entries.find(path);
         const auto ia = ja.entries.find(path);
@@ -501,10 +591,17 @@ int Run(const Args& a)
             jobs.push_back({path, dest, p.from});
         }
     }
+
+    std::vector<Out> materials;
+    std::map<std::string, int> skippedOpen;
+    DfmStats stats;
+    if (only.count(".shader"))
+        CollectMaterials(jo, ja, rows, materials, claimed, errors, skippedOpen, stats);
+
     if (!errors.empty())
     {
         printf("refused before writing anything: %zu\n", errors.size());
-        for (size_t i = 0; i < errors.size() && i < 20; i++)
+        for (size_t i = 0; i < errors.size() && i < 30; i++)
             printf("  %s\n", errors[i].c_str());
         CloseGame(jo);
         CloseGame(ja);
@@ -514,6 +611,33 @@ int Run(const Args& a)
     // Pass 2: convert and write.
     std::map<std::string, int> written, same, kept;
     int failed = 0;
+    auto put = [&](const std::string& dest, const std::vector<uint8_t>& out) {
+        const fs::path full = fs::path(a.to) / dest;
+        const std::string top = dest.substr(0, dest.find('/'));
+        std::string have;
+        if (ReadFile(full.string(), have))
+        {
+            if (have.size() == out.size() && !memcmp(have.data(), out.data(), out.size()))
+            {
+                same[top]++;
+                return;
+            }
+            if (!a.bForce)
+            {
+                kept[top]++;
+                return;
+            }
+        }
+        std::error_code ec;
+        fs::create_directories(full.parent_path(), ec);
+        if (ec || !WriteFile(full.string(), std::string(out.begin(), out.end())))
+        {
+            fprintf(stderr, "df3migrate run: cannot write %s\n", full.string().c_str());
+            failed++;
+            return;
+        }
+        written[top]++;
+    };
     for (const Job& j : jobs)
     {
         const Game& g = (j.from == Side::Jo) ? jo : ja;
@@ -525,35 +649,21 @@ int Run(const Args& a)
             failed++;
             continue;
         }
-        const fs::path full = fs::path(a.to) / j.dest;
-        const std::string top = j.dest.substr(0, j.dest.find('/'));
-        std::string have;
-        if (ReadFile(full.string(), have))
-        {
-            if (have.size() == out.size() && !memcmp(have.data(), out.data(), out.size()))
-            {
-                same[top]++;
-                continue;
-            }
-            if (!a.bForce)
-            {
-                kept[top]++;
-                continue;
-            }
-        }
-        std::error_code ec;
-        fs::create_directories(full.parent_path(), ec);
-        if (ec || !WriteFile(full.string(), std::string(out.begin(), out.end())))
-        {
-            fprintf(stderr, "df3migrate run: cannot write %s\n", full.string().c_str());
-            failed++;
-            continue;
-        }
-        written[top]++;
+        put(j.dest, out);
     }
+    for (const Out& m : materials)
+        put(m.dest, m.bytes);
+
     PrintCounts("written:", written);
     PrintCounts("already there, the same bytes:", same);
     PrintCounts("already there, DIFFERENT -- kept, not overwritten (--force to overwrite):", kept);
+    if (only.count(".shader"))
+    {
+        printf("materials: %zu\n", materials.size());
+        PrintCounts("shader files left out, waiting on the owner (OPEN):", skippedOpen);
+        PrintCounts("editor words dropped:", stats.dropped);
+        PrintCounts("words the profile has no name for, kept as written:", stats.kept);
+    }
     printf("failed: %d\n", failed);
     CloseGame(jo);
     CloseGame(ja);
