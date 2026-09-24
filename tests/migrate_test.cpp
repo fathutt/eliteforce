@@ -735,6 +735,9 @@ void TestGltf()
           fabs(g[2] - 1 * kMetresPerUnit) < 1e-12);
     DirToGltf(p, g);
     CHECK(g[0] == 2 && g[1] == 3 && g[2] == 1);
+    // Ghoul2 faces -y with x on its left: glTF (x, z, -y).
+    DirToGltf(p, g, ModelSpace::G2);
+    CHECK(g[0] == 1 && g[1] == 3 && g[2] == -2);
     CHECK(MaterialName("Models\\Weapons2\\Blaster.TGA") == "models/weapons2/blaster");
     CHECK(MaterialName("textures/a.b/c") == "textures/a.b/c");
 

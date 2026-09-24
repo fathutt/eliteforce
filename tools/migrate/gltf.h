@@ -19,7 +19,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 //   * glTF 2.0, one .glb a file, pictures referenced, never embedded;
 //   * METRES AND Y UP, as glTF says. One game unit is kMetresPerUnit metres
 //     (an inch: the median humanoid, 64.5 units, is 1.64 m -- mig/height.txt).
-//     The owner may still change the number; it is this one constant;
+//     The owner accepted the number on 24 September; it is this one constant;
 //   * the game's x forward / y left / z up becomes glTF's (y, z, x): +Y up,
 //     the model facing +Z, glTF's +X on its left. A cyclic permutation -- a
 //     rotation, no mirror;
@@ -75,8 +75,23 @@ constexpr double kSecondsPerFrame = 0.1;
 constexpr double kRigidTolerance = 0.05; // units; a vertex is stored in 1/64
 
 // The game's point (units) in glTF (metres), and a direction (no scale).
-void PointToGltf(const double q[3], double out[3]);
-void DirToGltf(const double q[3], double out[3]);
+//
+// THE TWO RETAIL MODEL SPACES. An .md3 is in Quake 3's: x forward, y left,
+// z up. A .glm and its .gla are in Ghoul2's: the model faces -y, x is its
+// left, z up -- the humanoid's face and toes point -y, its left arm is at
+// +x, and cg_players.cpp (CG_G2PlayerEyes) reads the head's axes the same
+// way; no frame of any skeleton turns the root off it (mig/facing.py).
+// Both go to glTF's +Y up, front +Z, left +X:
+//   Q3: glTF (X, Y, Z) = (y, z, x)      G2: glTF (X, Y, Z) = (x, z, -y)
+// (Slices 2 and 3 wrote the .glm through the Q3 basis, facing glTF -X; the
+// G2 basis came in with slice 4 and those files were written again.)
+enum class ModelSpace
+{
+    Q3,
+    G2,
+};
+void PointToGltf(const double q[3], double out[3], ModelSpace s = ModelSpace::Q3);
+void DirToGltf(const double q[3], double out[3], ModelSpace s = ModelSpace::Q3);
 
 // The material a surface's shader name resolves to. `uri` is relative to the
 // .glb, empty when there is no picture.

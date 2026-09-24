@@ -29,22 +29,33 @@ namespace df3migrate
 namespace
 {
 
-// The game's (x, y, z) is glTF's (z, x, y): glTF X = game y, Y = game z,
-// Z = game x. kPerm[i] is the game axis glTF axis i reads.
-const int kPerm[3] = {1, 2, 0};
+// B, the change of basis to glTF's (see gltf.h). Quake 3's space (x forward,
+// y left, z up): glTF (X, Y, Z) = (y, z, x). Ghoul2's (the model faces -y, x
+// is its left, z up): glTF (X, Y, Z) = (x, z, -y). Both are rotations.
+// Each is a signed permutation: glTF axis i reads game axis kAxis[i] times
+// kSign[i]. Applied as such -- no products with zeros -- so that a value
+// is copied bit for bit (the Q3 files stay byte for byte what they were).
+const int kAxisQ3[3] = {1, 2, 0};
+const double kSignQ3[3] = {1, 1, 1};
+const int kAxisG2[3] = {0, 2, 1};
+const double kSignG2[3] = {1, 1, -1};
 
-void Basis(const double q[3], double out[3])
+void Basis(const double q[3], double out[3], ModelSpace s)
 {
+    const int* a = s == ModelSpace::G2 ? kAxisG2 : kAxisQ3;
+    const double* g = s == ModelSpace::G2 ? kSignG2 : kSignQ3;
     for (int i = 0; i < 3; i++)
-        out[i] = q[kPerm[i]];
+        out[i] = g[i] < 0 ? -q[a[i]] : q[a[i]];
 }
 
 // B R B^T: a rotation of the game's space as the same rotation of glTF's.
-void RotationToGltf(const double r[3][3], double out[3][3])
+void RotationToGltf(const double r[3][3], double out[3][3], ModelSpace s = ModelSpace::Q3)
 {
+    const int* a = s == ModelSpace::G2 ? kAxisG2 : kAxisQ3;
+    const double* g = s == ModelSpace::G2 ? kSignG2 : kSignQ3;
     for (int i = 0; i < 3; i++)
         for (int j = 0; j < 3; j++)
-            out[i][j] = r[kPerm[i]][kPerm[j]];
+            out[i][j] = (g[i] * g[j] < 0) ? -r[a[i]][a[j]] : r[a[i]][a[j]];
 }
 
 // A rotation matrix as a unit quaternion (x, y, z, w).
@@ -418,12 +429,12 @@ struct Prim
 };
 
 // Adds a vertex from the game's point, normal and texture coordinate.
-void AddVertex(Prim& p, const float* xyz, const float* n, const float* st, int joint)
+void AddVertex(Prim& p, const float* xyz, const float* n, const float* st, int joint, ModelSpace space)
 {
     double q[3] = {xyz[0], xyz[1], xyz[2]}, gp[3];
-    PointToGltf(q, gp);
+    PointToGltf(q, gp, space);
     double qn[3] = {n[0], n[1], n[2]}, gn[3];
-    DirToGltf(qn, gn);
+    DirToGltf(qn, gn, space);
     const double len = sqrt(gn[0] * gn[0] + gn[1] * gn[1] + gn[2] * gn[2]);
     if (len < 1e-6)
     {
@@ -565,16 +576,16 @@ void PushN(std::vector<float>& v, const double* p, int n)
 
 } // namespace
 
-void PointToGltf(const double q[3], double out[3])
+void PointToGltf(const double q[3], double out[3], ModelSpace s)
 {
-    Basis(q, out);
+    Basis(q, out, s);
     for (int i = 0; i < 3; i++)
         out[i] *= kMetresPerUnit;
 }
 
-void DirToGltf(const double q[3], double out[3])
+void DirToGltf(const double q[3], double out[3], ModelSpace s)
 {
-    Basis(q, out);
+    Basis(q, out, s);
 }
 
 std::string MaterialName(const std::string& shader)
@@ -779,7 +790,7 @@ bool Md3ToGlb(const Md3& md3, const std::string& name, const ResolveMaterial& re
         p.material = MaterialOf(g, resolve, sf.shaders.empty() ? std::string() : sf.shaders[0]);
         for (int v = 0; v < sf.numVerts; v++)
             AddVertex(p, &sf.xyz[(size_t)v * 3], &sf.normal[(size_t)v * 3], &sf.st[(size_t)v * 2],
-                      bAnyMoves ? jointOf[si] : -1);
+                      bAnyMoves ? jointOf[si] : -1, ModelSpace::Q3);
         if (!AddTriangles(p, sf.tris, (uint32_t)sf.numVerts, rep, err))
         {
             err = "surface " + sf.name + ": " + err;
@@ -983,7 +994,7 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
         Prim p;
         p.material = MaterialOf(g, resolve, info.shader);
         for (const GlmVertex& v : sf.verts)
-            AddVertex(p, v.pos, v.normal, v.uv, -1);
+            AddVertex(p, v.pos, v.normal, v.uv, -1, ModelSpace::G2);
         if (!AddTriangles(p, sf.tris, (uint32_t)sf.verts.size(), rep, err))
         {
             err = "surface " + info.name + ": " + err;
@@ -1013,7 +1024,7 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
 namespace
 {
 
-// A game matrix in glTF: B M B^T for the 3x3, B t in metres.
+// A Ghoul2 matrix in glTF: B M B^T for the 3x3, B t in metres.
 void MatToGltf(const Mat34 m, double r[3][3], double t[3])
 {
     double gr[3][3], q[3];
@@ -1023,8 +1034,8 @@ void MatToGltf(const Mat34 m, double r[3][3], double t[3])
             gr[i][j] = m[i][j];
         q[i] = m[i][3];
     }
-    RotationToGltf(gr, r);
-    PointToGltf(q, t);
+    RotationToGltf(gr, r, ModelSpace::G2);
+    PointToGltf(q, t, ModelSpace::G2);
 }
 
 // A 3x3 as rotation and one scale; returns the worst entry of |M - s R|.
@@ -1227,7 +1238,7 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
             p.material = MaterialOf(g, resolve, info.shader);
             for (const GlmVertex& v : sf.verts)
             {
-                AddVertex(p, v.pos, v.normal, v.uv, -1);
+                AddVertex(p, v.pos, v.normal, v.uv, -1, ModelSpace::G2);
                 float w[4] = {0, 0, 0, 0}, sum = 0;
                 uint16_t j[4] = {0, 0, 0, 0};
                 for (int k = 0; k < v.numWeights && k < 4; k++)
