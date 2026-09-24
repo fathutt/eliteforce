@@ -481,6 +481,10 @@ if [ -n "$LOCAL_JOBS" ]; then
     #
     # The logs go to DF3_LOCAL_LOG_DIR, else beside the build, and outlive the
     # run; the price list the order comes from is beside the build too.
+    #
+    # DF3_LANE_MAP=DIR makes the lane map on the way (BENCH-TIME rule 3): each
+    # lane gets its own coverage directory and open log, and DIR/lane_map.json
+    # is written at the end. Only on a coverage build - see tools/ci/lane_map.py.
     QUEUE_LOGS="${DF3_LOCAL_LOG_DIR:-$BUILD_ROOT/queue}"
     QUEUE_STAGES=()
     for stage in "${STAGES[@]}"; do
@@ -501,6 +505,7 @@ if [ -n "$LOCAL_JOBS" ]; then
         --log-dir "$QUEUE_LOGS" \
         --times "$BUILD_ROOT/lane_times.tsv" \
         --image-threads "${DF3_QUEUE_IMAGE_THREADS:-2}" \
+        ${DF3_LANE_MAP:+--map "$DF3_LANE_MAP"} \
         "${QUEUE_STAGES[@]}"
     exit $?
 fi

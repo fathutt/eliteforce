@@ -41,9 +41,17 @@ took that the base lanes do not also take must be in the lean run too. A
 lane whose own check vanished with the base - because it was reading one of
 the base's frames without saying so - is named, and the mode fails.
 
-    lane_queue.py run --jobs N --local <local.sh> --log-dir <dir> --times <tsv> stage...
+WHICH LANES A CHANGE REACHES (BENCH-TIME rule 3, tools/ci/lane_map.py). With
+--map DIR, run gives every lane its own GCOV_PREFIX under DIR/cov/<lane> and
+preloads tools/verify/openlog.c into its engine, and when the queue is done
+writes DIR/lane_map.json. It means something only on a coverage build - the
+recipe is in lane_map.py. affected mode reads a map against the working tree
+and says which lanes the change can reach, and why.
+
+    lane_queue.py run --jobs N --local <local.sh> --log-dir <dir> --times <tsv> [--map DIR] stage...
     lane_queue.py compare <run dir A> <run dir B>
     lane_queue.py covers <full run dir> <lean run dir> [--base smoke,smokejo]
+    lane_queue.py affected --map <lane_map.json> [--base REV]
 """
 import argparse
 import collections
@@ -55,6 +63,8 @@ import threading
 import time
 
 GROUPS = {"internallibs": ["internallibs", "internalpak", "internalimages"]}
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 VERDICT = re.compile(r"^=== ([a-z0-9]+) ===$")
 RESULT = re.compile(r"^  (ok|FAILED) \((\d+)s\)$")
 NOT_RUN = re.compile(r"^  NOT RUN")
@@ -155,6 +165,31 @@ def run(args):
     if args.image_threads is not None:
         env["DF3_SMOKE_IMAGE_THREADS"] = str(args.image_threads)
 
+    preload = None
+    if args.map:
+        os.makedirs(os.path.join(args.map, "cov"), exist_ok=True)
+        preload = os.path.join(args.map, "openlog.so")
+        subprocess.run(["cc", "-shared", "-fPIC", "-O2", "-o", preload,
+                        os.path.join(REPO, "tools", "verify", "openlog.c"), "-ldl"], check=True)
+
+    def env_of(job):
+        """The lane's environment: its own coverage directory and open log when mapping."""
+        if not args.map:
+            return env
+        top = os.path.join(args.map, "cov", job[0])
+        if os.path.isdir(top):
+            subprocess.run(["rm", "-rf", top], check=False)
+        os.makedirs(top, exist_ok=True)
+        mine = dict(env)
+        mine["GCOV_PREFIX"] = top
+        mine["GCOV_PREFIX_STRIP"] = "0"
+        # On the engine alone, through the wrapper smoke_headless.sh already
+        # has. A lane that sets DF3_SMOKE_WRAP itself (the replays) keeps its
+        # own and is mapped by its functions only.
+        mine["DF3_SMOKE_WRAP"] = "env LD_PRELOAD=%s DF3_OPENLOG=%s" % (
+            preload, os.path.join(top, "opened.txt"))
+        return mine
+
     def worker():
         while True:
             with lock:
@@ -164,7 +199,7 @@ def run(args):
             log = os.path.join(args.log_dir, "lane-%s.log" % job[0])
             t0 = time.time()
             with open(log, "w") as handle:
-                proc = subprocess.run(["bash", args.local] + job, env=env,
+                proc = subprocess.run(["bash", args.local] + job, env=env_of(job),
                                       stdout=handle, stderr=subprocess.STDOUT)
             secs = int(round(time.time() - t0))
             found, found_margins = parse_log(log)
@@ -214,6 +249,15 @@ def run(args):
     print("  %5ds  sum of the lanes" % total)
     print("  %5ds  WALL, %d workers, %.1f lanes at a time on average"
           % (wall, args.jobs, total / wall if wall else 0))
+
+    if args.map:
+        import lane_map
+        lanes = [job[0] for job in jobs]
+        build = os.path.join(os.environ.get("DF3_LOCAL_BUILD_ROOT", ""), "release")
+        doc = lane_map.build_map(lanes, os.path.join(args.map, "cov"), REPO, build,
+                                 os.path.join(args.map, "lane_map.json"))
+        print("lane map: %d functions, %d lanes -> %s" % (
+            len(doc["functions"]), len(doc["lanes"]), os.path.join(args.map, "lane_map.json")))
 
     failed = [s for s, (v, _) in results.items() if v != "ok"]
     status = 0
@@ -285,6 +329,18 @@ def covers(args):
     return 1 if lost_any else 0
 
 
+def affected(args):
+    import json
+    import lane_map
+    with open(args.map) as handle:
+        doc = json.load(handle)
+    lanes, reasons = lane_map.affected(doc, REPO, list(doc["lanes"]), args.base)
+    for why, named in reasons:
+        print("%-70s %s" % (why, " ".join(named) if named else "-"))
+    print("AFFECTED %d of %d: %s" % (len(lanes), len(doc["lanes"]), " ".join(lanes)))
+    return 0
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -296,6 +352,7 @@ def main():
     r.add_argument("--times", required=True)
     r.add_argument("--budget", type=int, default=int(os.environ.get("DF3_LANE_BUDGET", "900")))
     r.add_argument("--image-threads", type=int, default=None)
+    r.add_argument("--map", default=None)
     r.add_argument("stages", nargs="+")
     c = sub.add_parser("compare")
     c.add_argument("a")
@@ -304,7 +361,12 @@ def main():
     v.add_argument("full")
     v.add_argument("lean")
     v.add_argument("--base", default="smoke,smokejo")
+    a = sub.add_parser("affected")
+    a.add_argument("--map", required=True)
+    a.add_argument("--base", default=None)
     args = parser.parse_args()
+    if args.mode == "affected":
+        return affected(args)
     if args.mode == "run":
         return run(args)
     if args.mode == "covers":
