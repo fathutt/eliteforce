@@ -1436,6 +1436,22 @@ This function may execute for a couple of minutes with a slow disk.
 */
 void CG_CreateMiscEnts(void);
 
+// The map's inline models and those of every misc_bsp pasted into it share one
+// numbering and these two tables (cgs.inlineDrawModel, cgs.inlineModelMidpoints).
+// The collision loader refuses more than fit (CM_LoadMap_Actual), but the slots
+// here are counted from what the renderer hands back, so the write is checked on
+// its own. An assert was the only word on it before, gone from a release build,
+// and the misc_bsp loop had nothing at all.
+static void CG_CheckInlineModelSlot( int slot, const char *what )
+{
+	const int room = (int)ARRAY_LEN( cgs.inlineDrawModel );
+
+	if ( slot < 0 || slot >= room ) {
+		CG_Error( "cgame: no room for inline model %d (%s): the map and its misc_bsp instances share %d slots",
+			slot, what, room );
+	}
+}
+
 static void CG_RegisterGraphics( void ) {
 	int			i;
 	char		items[MAX_ITEMS+1];
@@ -1645,7 +1661,7 @@ static void CG_RegisterGraphics( void ) {
 	CG_LoadingString("map brushes");
 	// register the inline models
 	breakPoint = cgs.numInlineModels = cgi_CM_NumInlineModels();
-	assert ((size_t)cgs.numInlineModels < sizeof(cgs.inlineDrawModel)/sizeof(cgs.inlineDrawModel[0]) );
+	CG_CheckInlineModelSlot( cgs.numInlineModels - 1, "the map" );
 	for ( i = 1 ; i < cgs.numInlineModels ; i++ ) {
 		char	name[10];
 		vec3_t			mins, maxs;
@@ -1878,6 +1894,7 @@ Ghoul2 Insert End
 		CG_LoadingString( "BSP instances" );
 
 		cgi_CM_LoadMap( bspName, qtrue );
+		CG_CheckInlineModelSlot( breakPoint, bspName );
 		cgs.inlineDrawModel[breakPoint] = cgi_R_RegisterModel( bspName );
 		cgi_R_ModelBounds( cgs.inlineDrawModel[breakPoint], mins, maxs );
 		for ( j = 0 ; j < 3 ; j++ )
@@ -1888,11 +1905,15 @@ Ghoul2 Insert End
 		for(sub=1;sub<MAX_MODELS;sub++)
 		{
 			Com_sprintf(temp, MAX_QPATH, "*%d-%d", i, sub);
-			cgs.inlineDrawModel[breakPoint] = cgi_R_RegisterModel( temp );
-			if (!cgs.inlineDrawModel[breakPoint])
+			// Asked for first and stored second: the probe past a sub-BSP's last model
+			// is not a model, and must not be refused for a slot it would not use.
+			const qhandle_t subModel = cgi_R_RegisterModel( temp );
+			if (!subModel)
 			{
 				break;
 			}
+			CG_CheckInlineModelSlot( breakPoint, temp );
+			cgs.inlineDrawModel[breakPoint] = subModel;
 			cgi_R_ModelBounds( cgs.inlineDrawModel[breakPoint], mins, maxs );
 			for ( j = 0 ; j < 3 ; j++ )
 			{

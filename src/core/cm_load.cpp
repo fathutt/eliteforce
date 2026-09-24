@@ -187,7 +187,8 @@ void CMod_LoadSubmodels( lump_t *l, clipMap_t	&cm ) {
 		Com_Error (ERR_DROP, "Map with no models");
 	}
 
-	//FIXME: note that MAX_SUBMODELS - 1 is used for BOX_MODEL_HANDLE, if that slot gets used, that would be bad, no?
+	// Only the lump's own sanity here. How many of these fit beside the models
+	// numbered already - BOX_MODEL_HANDLE included - is CM_LoadMap_Actual's check.
 	if ( count > MAX_SUBMODELS ) {
 		Com_Error( ERR_DROP, "MAX_SUBMODELS (%d) exceeded by %d", MAX_SUBMODELS, count-MAX_SUBMODELS );
 	}
@@ -891,6 +892,24 @@ qboolean CM_DeleteCachedMap(qboolean bGuaranteedOkToDelete)
 	return bActuallyFreedSomething;
 }
 
+// How many inline models are numbered ahead of cm: none for the map itself, and
+// for a sub-BSP the map's and then every sub-BSP loaded before it - the same walk
+// CM_ClipHandleToModel makes. Counted rather than read from TotalSubModels, which
+// only CM_ClearMap resets and a reload from scratch does not.
+static int CM_InlineModelsBefore( const clipMap_t &cm )
+{
+	if ( &cm == &cmg ) {
+		return 0;
+	}
+
+	int count = cmg.numSubModels;
+
+	for ( int i = 0; i < NumSubBSP && &SubBSP[i] != &cm; i++ ) {
+		count += SubBSP[i].numSubModels;
+	}
+	return count;
+}
+
 static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *checksum, clipMap_t &cm ) {
 	const int		*buf;
 	size_t			i;
@@ -1087,6 +1106,21 @@ static void CM_LoadMap_Actual( const char *name, qboolean clientload, int *check
 		CMod_LoadVisibility( &header.lumps[LUMP_VISIBILITY], cm );
 		CMod_LoadPatches( &header.lumps[LUMP_SURFACES], &header.lumps[LUMP_DRAWVERTS], cm );
 		CMod_ValidateReferences( cm );
+
+		// The map and every misc_bsp pasted into it share one numbering of inline
+		// models - a sub-BSP's follow the map's and each other's in load order - and
+		// CM_ClipHandleToModel answers BOX_MODEL_HANDLE before it looks at any sub-BSP,
+		// so a model numbered there would collide as the temporary box without a word.
+		// cgame keeps the same numbering in tables MAX_SUBMODELS wide. Nothing counted
+		// the total before this; the Academy cgame wrote past its table instead.
+		{
+			const int before = CM_InlineModelsBefore( cm );
+
+			if ( before + cm.numSubModels > BOX_MODEL_HANDLE ) {
+				Com_Error( ERR_DROP, "CM_LoadMap: %s brings %d inline models and %d are numbered already; "
+					"a map and its misc_bsp instances share %d", name, cm.numSubModels, before, BOX_MODEL_HANDLE );
+			}
+		}
 
 		TotalSubModels += cm.numSubModels;
 

@@ -1482,7 +1482,14 @@ static void CG_RegisterGraphics( void ) {
 	CG_LoadingString("map brushes");
 	// register the inline models
 	cgs.numInlineModels = cgi_CM_NumInlineModels();
-	assert( cgs.numInlineModels < (int)ARRAY_LEN( cgs.inlineDrawModel ) );
+	// Outcast has no misc_bsp, so the map is all that fills this table, and the
+	// collision loader refuses a map with more than fit (CM_LoadMap_Actual). The
+	// assert that stood here was the only other word on it and a release build
+	// drops it.
+	if ( cgs.numInlineModels > (int)ARRAY_LEN( cgs.inlineDrawModel ) ) {
+		CG_Error( "cgame: the map has %d inline models and the table holds %d",
+			cgs.numInlineModels, (int)ARRAY_LEN( cgs.inlineDrawModel ) );
+	}
 	for ( i = 1 ; i < cgs.numInlineModels ; i++ ) {
 		char	name[10];
 		vec3_t			mins, maxs;

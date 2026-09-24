@@ -304,14 +304,20 @@ static qhandle_t RE_RegisterBSP(const char *name)
 	char bspFilePath[MAX_QPATH];
 	Com_sprintf(bspFilePath, sizeof(bspFilePath), "maps/%s.bsp", name + 1);
 
-	tr.numBSPModels++;
-	world_t *world = &tr.bspModels[tr.numBSPModels - 1];
-
-	RE_LoadWorldMap_Actual(bspFilePath, tr.bspModels[tr.numBSPModels - 1], tr.numBSPModels);
-	if (world == nullptr)
+	// tr.bspModels holds MAX_SUB_BSP worlds. Nothing gets here with more today:
+	// the collision side refuses a sub-BSP past that first (CM_LoadSubBSP) and
+	// cgame registers each name once. That is two other files agreeing, so it is
+	// said here too rather than written past the array if they ever stop. (The
+	// "world == nullptr" test that stood below could never be true: it was the
+	// address of an array element.)
+	if (tr.numBSPModels >= MAX_SUB_BSP)
 	{
-		return 0;
+		Com_Error(ERR_DROP, "RE_RegisterBSP: %s would be sub-BSP %d, and there is room for %d",
+			name, tr.numBSPModels + 1, MAX_SUB_BSP);
 	}
+
+	tr.numBSPModels++;
+	RE_LoadWorldMap_Actual(bspFilePath, tr.bspModels[tr.numBSPModels - 1], tr.numBSPModels);
 
 	char bspModelIdent[MAX_QPATH];
 	Com_sprintf(bspModelIdent, sizeof(bspModelIdent), "*%d-0", tr.numBSPModels);
