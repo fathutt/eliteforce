@@ -81,8 +81,12 @@ PAIRS = {
     "smokermlmenu":         "A menu converted to a document",
     "smokermlsettings":     "The settings screen, shown and clicked",
     "smokeshield":          "The personal shield on a hit the armour absorbed",
-    "smokescript":          "A compiled script, run and photographed",
-    "smokejoscript":        "The same scripts, as Jedi Outcast",
+    # The script lanes run locally in two halves (BENCH-TIME step 3); CI runs
+    # each whole, which is both halves in one step.
+    "smokescripta":         "A compiled script, run and photographed",
+    "smokescriptb":         "A compiled script, run and photographed",
+    "smokejoscripta":       "The same scripts, as Jedi Outcast",
+    "smokejoscriptb":       "The same scripts, as Jedi Outcast",
     "smoketurn":            "Turning on the spot, with and without turn animations",
     "smokelimbs":           "Who the story wants back in one piece",
     "smokejolimbs":         "Who the story wants back in one piece, in Outcast",

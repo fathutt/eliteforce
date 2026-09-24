@@ -259,7 +259,7 @@ fi
 # smokesan needs the sanitized build to exist first.
 BUILD_STAGES=( sanitizers debug smokesan )
 
-LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescript smokejoscript smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
+LANE_STAGES=( policy release windows tests smoke smokedebug smokenoqueue smokelightvolume smoketonemap smokeshadowmap smokewide smokejo smokesave smokejosave smokereplay smokejoreplay smokeskin smokeskinshift smokelightmap smokehdrlightmap smokegamecmd smokeshadow smokecloud smokemapent smokemenumodel smokemenulight smokepbrchar smokevidrestart smokebloom smokescene smokeao smokevsync smokeresize smokemsaa smokedglow smokepicmip smokecubemap smokealltargets smokedebugviews smokerml smokermlmenu smokermlsettings smokejormlsettings smokefrontmenu smokedatapad smokeicons smokegoggles smokeshield smokescripta smokescriptb smokejoscripta smokejoscriptb smoketurn smokeminlight smokegridhot smokesun smokelimbs smokejolimbs smokecutscene smokejocutscene smokeskyclouds smokeshipsky smokebackdrop smokepatch smokepatchstitch smokesaveleak smokeselect smokebigface smokevertcolor smokemanifest smokenomanifest smokesdlkey smokeconfig smokeoverride smokeoverrideloose smokeoverrideearly smokeoverrideswapped smokesuffixmap smokesuffixnone smoketransparency smokecluster smokeprofile smokesoftparticles smokewater smokewatersoftoff smokewatersky smokewatermirror smokewaterstages smokewaterfall smokewatersteep smokestrings smokeuiloc smokeweather smoketcmod smokedeform smokephys smokephysshaded smokepak cmake4 internallibs internalpak internalimages move prepass fog noassets badbsp )
 
 # A SLICE OF THE LANES, for a machine that has more than one of itself.
 #
@@ -3253,6 +3253,47 @@ stage_smokejoscript() {
     DF3_SMOKE_SCRIPT=1 \
     DF3_SMOKE_GAME=jo \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPT_DISPLAY:-:108}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+# THE TWO SCRIPT LANES IN HALVES, which is what the sweep runs - BENCH-TIME
+# step 3, 24.09. Each whole lane was seventeen short checks in a row and one of
+# the four longest lanes of the sweep; the halves are about 200 s each on a
+# loaded machine against 478, and the queue runs them side by side. The whole
+# lanes above stay for a person to run by hand, and CI runs the whole ones.
+# Which check belongs to which half is written beside the checks, in
+# smoke_headless.sh.
+stage_smokescripta() {
+    DF3_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_SCRIPT_PART=a \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCRIPTA_DISPLAY:-:118}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokescriptb() {
+    DF3_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_SCRIPT_PART=b \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_SCRIPTB_DISPLAY:-:119}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokejoscripta() {
+    DF3_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_SCRIPT_PART=a \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPTA_DISPLAY:-:120}" \
+    DF3_SMOKE_TIMEOUT=1800 \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
+stage_smokejoscriptb() {
+    DF3_SMOKE_SCRIPT=1 \
+    DF3_SMOKE_SCRIPT_PART=b \
+    DF3_SMOKE_GAME=jo \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_JOSCRIPTB_DISPLAY:-:121}" \
     DF3_SMOKE_TIMEOUT=1800 \
         bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
 }

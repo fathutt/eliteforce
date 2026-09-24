@@ -205,6 +205,31 @@ python3 "$HERE/make_item_tables.py" --game "$GAME_ID" --out "$RUN/base/ext_data"
 # CenterPrint, so a script that ran leaves a line in the log AND text on the
 # screen. A log line alone would only say that the interpreter reached the
 # statement.
+# THE SCRIPT LANE IN TWO HALVES - BENCH-TIME step 3, 24.09.
+#
+# The lane is seventeen small ICARUS checks, one map each, and no one of them
+# is long: measured on a kept run, the dearest were play 66 s, rotate 60, move
+# 43, script 42 and flush 38, out of 478. Nothing in it is a wait to cut. What
+# made it one of the four longest lanes of the sweep is that the seventeen ran
+# one after another, so it is cut into two halves of about the same length
+# that the queue runs side by side:
+#
+#   a   script, lost, camera, affect, task, use, remove, kill, move
+#   b   play, rotate, wrand, flush, run
+#
+# Each check below is under the half that runs its map, so a half asserts
+# exactly what it drew. wrand and flush stay together on purpose: the random
+# wait is counted over the whole run log, and flush's one-second wait is the
+# only other wait in 500..1500 - apart, the two halves would count differently
+# from the whole. DF3_SMOKE_SCRIPT_PART unset or "all" is the whole lane, as
+# before, and is what CI runs.
+SCRIPT_PART="${DF3_SMOKE_SCRIPT_PART:-all}"
+case "$SCRIPT_PART" in
+    all|a|b) ;;
+    *) echo "DF3_SMOKE_SCRIPT_PART is all, a or b, not '$SCRIPT_PART'" >&2; exit 2 ;;
+esac
+script_part() { [ "$SCRIPT_PART" = all ] || [ "$SCRIPT_PART" = "$1" ]; }
+
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     mkdir -p "$RUN/base/scripts"
 
@@ -7934,6 +7959,7 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # guard is the second line of defence. This is the first: a cfg is one
     # +command whatever is in it.
     {
+        if script_part a; then
         echo "wait 20"
         echo "map df3_script"
         echo "exec df3_script.cfg"
@@ -8044,6 +8070,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "screenshot_tga df3_mv_after"
         echo "fixedtime 0"
         echo "wait 20"
+        fi
+
+        if script_part b; then
+        if [ "$SCRIPT_PART" = b ]; then
+            echo "wait 20"
+        fi
         # play( "PLAY_ROFF", "df3_up" ), and this is the fixture that found the
         # halved clock, by being the first one here whose picture resolves TIME
         # rather than a settled state.
@@ -8108,6 +8140,8 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_run"
         echo "wait 200"
         echo "wait 20"
+        fi
+
         echo "map df3_room2"
         echo "wait $SETTLE"
     } > "$RUN/base/df3_scriptrun.cfg"
@@ -13472,6 +13506,12 @@ if [ "${DF3_SMOKE_LIMBS:-0}" = "1" ]; then
 fi
 
 if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
+    SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
+    USE_BEFORE="$SHOT_DIR/df3_use_before.tga"
+    USE_AFTER="$SHOT_DIR/df3_use_after.tga"
+
+    # Half a: script, lost, camera, affect, task, use, remove, kill, move.
+    if script_part a; then
     require 'print("!DF3 SCRIPT RAN")'
 
     SHOT_DIR="$RUN/home/$HOME_DATA_NAME/screenshots"
@@ -13936,6 +13976,10 @@ which is what a move() outside its affect() does and what it looks like"
         echo "move: where the prop rests, in $GAME_ID"
         python3 "$HERE/tga_colour_where.py" "$MV_AFTER" "$( tone 0,1,1 )" || true
     fi
+    fi
+
+    # Half b: play, rotate, wrand, flush, run.
+    if script_part b; then
 
     # AND play() NAMED A MOTION FILE AND THE LOADER FOUND IT - ARC-13, 109 uses.
     #
@@ -14203,6 +14247,10 @@ everything means g_ICARUSDebug is off and this is measuring nothing"
     # produces no print.
     require 'print("!DF3 RUN RAN")'
     forbid "could not open file"
+    fi
+
+    # Half a again: the second half of the use check.
+    if script_part a; then
 
     # AND THE PROP IS GONE, on the numbers the last round printed.
     #
@@ -14251,6 +14299,7 @@ afterwards. If the log line above is present too, the command reached the game \
 and the game found nothing under that name; if it is missing, the script never \
 ran the command at all"
         fi
+    fi
     fi
 fi
 
@@ -18492,7 +18541,7 @@ fi
 # missing tag came out as the digit 0 - the same digit a measured zero prints.
 # A published finding was built on that and was wrong. Telling them apart is
 # only half of it; the other half is asking somewhere the answer can differ.
-if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ] && [ -f "$RUN/run.log" ]; then
+if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ] && script_part a && [ -f "$RUN/run.log" ]; then
     AFTER=$(sed -n '/DF3_ZONE_AFTER_SCRIPT/,$p' "$RUN/run.log")
     SCRIPT_ICARUS=$(printf '%s\n' "$AFTER" \
         | sed -n 's/^.*[[:space:]]ICARUS[[:space:]][[:space:]]*\([0-9][0-9]*\)[[:space:]]*([[:space:]]*[0-9][0-9]*\.[0-9][0-9]MB) in .*/\1/p' | head -1)
