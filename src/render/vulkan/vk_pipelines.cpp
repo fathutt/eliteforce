@@ -1629,16 +1629,24 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
     Com_Memset( &rendering_info, 0, sizeof( rendering_info ) );
     rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
 
-    if ( renderPassIndex == RENDER_PASS_SCREENMAP )
-        create_info.renderPass = vk.render_pass.screenmap;
+    if ( renderPassIndex == RENDER_PASS_SCREENMAP ) {
+        // The scene's formats - see vk_begin_open_scene.
+        create_info.renderPass = VK_NULL_HANDLE;
+        vk_scene_rendering_formats( &rendering_info );
+        create_info.pNext = &rendering_info;
+    }
     else if ( renderPassIndex == RENDER_PASS_REFRACTION ) {
         // The scene's attachments - see vk_begin_scene_pass.
         create_info.renderPass = VK_NULL_HANDLE;
         vk_scene_rendering_formats( &rendering_info );
         create_info.pNext = &rendering_info;
     }
-    else if ( renderPassIndex == RENDER_PASS_CUBEMAP )
-        create_info.renderPass = vk.render_pass.cubemap;
+    else if ( renderPassIndex == RENDER_PASS_CUBEMAP ) {
+        // The scene's formats - see vk_begin_open_scene.
+        create_info.renderPass = VK_NULL_HANDLE;
+        vk_scene_rendering_formats( &rendering_info );
+        create_info.pNext = &rendering_info;
+    }
     else if ( renderPassIndex == RENDER_PASS_SHADOW ) {
         // Depth only - see vk_begin_shadow_render_pass.
         create_info.renderPass = VK_NULL_HANDLE;

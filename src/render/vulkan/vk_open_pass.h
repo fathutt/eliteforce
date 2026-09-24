@@ -43,6 +43,11 @@ struct vkPassAttachment_t
 	VkFormat				format;
 	VkImageAspectFlags		aspect;			// colour, or depth with or without stencil
 
+	// The array layers it covers - one face of a cube map; 0 and 0 for all of
+	// them. Always the first mip level: an attachment is drawn at one.
+	uint32_t				baseLayer;
+	uint32_t				layerCount;
+
 	// How it arrives: its layout, and what last touched it outside the graph.
 	VkImageLayout			layout;
 	VkPipelineStageFlags2	lastStage;

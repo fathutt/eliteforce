@@ -340,14 +340,29 @@ static vkScenePass_t vk_scene_pass_ops( vkScenePassId_t id )
     }
 }
 
-static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint32_t width, uint32_t height )
-{
-    const vkScenePass_t ops = vk_scene_pass_ops( id );
-    const qboolean glow = ( id == SCENE_PASS_DGLOW_EXTRACT ) ? qtrue : qfalse;
+// The images a scene-shaped pass draws into: the single-sample colour it draws
+// or resolves into, the multisampled colour when there is one, the depth. The
+// scene's own, the screen map's and a cube map face's.
+typedef struct {
+    const char  *colorName;
+    VkImage      color;
+    VkImageView  colorView;
+    uint32_t     colorLayer;    // with layered: the one layer the view shows
+    qboolean     layered;
 
-    // The clear colour goes to whichever colour attachment is drawn into - the
-    // multisampled one when there is one - and only matters where the op is a
-    // clear.
+    const char  *msaaName;
+    VkImage      msaa;          // VK_NULL_HANDLE when not multisampled
+    VkImageView  msaaView;
+
+    const char  *depthName;
+    VkImage      depth;
+    VkImageView  depthView;
+} vkSceneImages_t;
+
+// The clear colour, by the pass being begun - the table the render passes'
+// clear values used to be.
+static VkClearValue vk_scene_clear_color( void )
+{
     VkClearValue colorClear;
     Com_Memset( &colorClear, 0, sizeof( colorClear ) );
 #ifdef USE_BUFFER_CLEAR
@@ -359,20 +374,34 @@ static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint3
         case RENDER_PASS_REFRACTION:
             colorClear.color.float32[3] = 1.0f;
             break;
+        case RENDER_PASS_CUBEMAP:
+            colorClear.color.float32[0] = 1.0f;
+            colorClear.color.float32[3] = 1.0f;
+            break;
         default:
             break;
     }
 #endif
+    return colorClear;
+}
+
+static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, const vkSceneImages_t &img,
+    qboolean clearValues, uint32_t width, uint32_t height )
+{
+    const VkClearValue colorClear = vk_scene_clear_color();
+    const qboolean multisampled = ( img.msaa != VK_NULL_HANDLE ) ? qtrue : qfalse;
 
     // The single-sample colour: drawn into, or resolved into. Sampled between
     // passes - by the post-processing, by the refraction - and handed on so.
     vkPassAttachment_t scene;
     Com_Memset( &scene, 0, sizeof( scene ) );
-    scene.name = glow ? "glow" : "scene colour";
-    scene.image = glow ? vk.dglow_image[0] : vk.color_image;
-    scene.view = glow ? vk.dglow_image_view[0] : vk.color_image_view;
+    scene.name = img.colorName;
+    scene.image = img.color;
+    scene.view = img.colorView;
     scene.format = vk.color_format;
     scene.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+    scene.baseLayer = img.layered ? img.colorLayer : 0;
+    scene.layerCount = img.layered ? 1 : 0;
     scene.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     scene.lastStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
     scene.lastAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
@@ -386,10 +415,10 @@ static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint3
     // The multisampled colour, drawn into and resolved down at the end.
     vkPassAttachment_t msaa;
     Com_Memset( &msaa, 0, sizeof( msaa ) );
-    if ( vk.msaaActive ) {
-        msaa.name = glow ? "glow multisampled" : "scene multisampled";
-        msaa.image = glow ? vk.dglow_msaa_image : vk.msaa_image;
-        msaa.view = glow ? vk.dglow_msaa_image_view : vk.msaa_image_view;
+    if ( multisampled ) {
+        msaa.name = img.msaaName;
+        msaa.image = img.msaa;
+        msaa.view = img.msaaView;
         msaa.format = vk.color_format;
         msaa.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         msaa.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
@@ -406,9 +435,9 @@ static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint3
     // The depth, an attachment before and after.
     vkPassAttachment_t depth;
     Com_Memset( &depth, 0, sizeof( depth ) );
-    depth.name = "depth";
-    depth.image = vk.depth_image;
-    depth.view = vk.depth_image_view;
+    depth.name = img.depthName;
+    depth.image = img.depth;
+    depth.view = img.depthView;
     depth.format = vk.depth_format;
     depth.aspect = VK_IMAGE_ASPECT_DEPTH_BIT
         | ( vk_format_has_stencil( vk.depth_format ) ? VK_IMAGE_ASPECT_STENCIL_BIT : 0 );
@@ -428,260 +457,42 @@ static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint3
 
     const vkOpenPassDesc_t desc = {
         ops.name, width, height,
-        vk.msaaActive ? &msaa : &scene, 1,
+        multisampled ? &msaa : &scene, 1,
         &depth,
-        vk.msaaActive ? &scene : NULL };
+        multisampled ? &scene : NULL };
 
-    s_scenePass[id].begin( desc, vk.cmd->command_buffer );
-    s_openPass = &s_scenePass[id];
+    pass.begin( desc, vk.cmd->command_buffer );
+    s_openPass = &pass;
 
     if ( clearValues )
         vk_world.dirty_depth_attachment = 0;
 }
 
-void vk_create_render_passes( void )
+static void vk_begin_scene_pass( vkScenePassId_t id, qboolean clearValues, uint32_t width, uint32_t height )
 {
-    // What every pass here waits on and what waits on it: the previous frame's
-    // sampling of this image has to be finished before it is written again, and
-    // the writing has to be finished before anything samples it. By region,
-    // because a tiler only needs the tile it is on.
-    VkSubpassDependency sceneDeps[2];
+    const vkScenePass_t ops = vk_scene_pass_ops( id );
+    const qboolean glow = ( id == SCENE_PASS_DGLOW_EXTRACT ) ? qtrue : qfalse;
 
-    Com_Memset( sceneDeps, 0, sizeof( sceneDeps ) );
-
-    sceneDeps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-    sceneDeps[0].dstSubpass = 0;
-    sceneDeps[0].srcStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    sceneDeps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    sceneDeps[0].srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    sceneDeps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    sceneDeps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-    sceneDeps[1].srcSubpass = 0;
-    sceneDeps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-    sceneDeps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-    sceneDeps[1].dstStageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
-    sceneDeps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-    sceneDeps[1].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-    sceneDeps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-
-    // The scene's six passes have no render passes: they are open passes on
-    // the render graph (vk_begin_scene_pass, RG-12). sceneDeps above is the
-    // screen map's and the cube map faces'.
-
-
-    // The blur chains have no render passes any more - neither the bloom's
-    // extract and blurs nor the glow's blurs: they draw with dynamic rendering
-    // on the render graph (vk_blur_graph.cpp, RG-12).
-
-    // The shadow map has no render pass: it draws with dynamic rendering, as an
-    // open pass on the render graph (vk_begin_shadow_render_pass, RG-12).
-
-    // The screen map: the scene again, smaller, into its own images.
-    //
-    // Not a row of the table above because its multisampling is its own setting
-    // - r_ext_multisample is the main pass's, this one has vk.screenMapSamples -
-    // and because its depth is never wanted afterwards.
-    {
-        VkAttachmentDescription attachments[3];
-        VkAttachmentReference   color_ref, depth_ref, resolve_ref;
-        VkSubpassDescription    subpass;
-        VkRenderPassCreateInfo  desc;
-        const qboolean          msaa = ( (VkSampleCountFlagBits)vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
-
-        attachments[0].flags = 0;
-        attachments[0].format = vk.color_format;
-        attachments[0].samples = VK_SAMPLE_COUNT_1_BIT;
-#ifdef USE_BUFFER_CLEAR
-        attachments[0].loadOp = msaa ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
-#else
-        attachments[0].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-#endif
-        attachments[0].storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        attachments[0].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[0].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[0].initialLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        attachments[0].finalLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-
-        attachments[1].flags = 0;
-        attachments[1].format = vk.depth_format;
-        attachments[1].samples = (VkSampleCountFlagBits)vk.screenMapSamples;
-        attachments[1].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[1].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        attachments[1].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[1].initialLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-        attachments[1].finalLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-        attachments[2].flags = 0;
-        attachments[2].format = vk.color_format;
-        attachments[2].samples = (VkSampleCountFlagBits)vk.screenMapSamples;
-#ifdef USE_BUFFER_CLEAR
-        attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
-#else
-        attachments[2].loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-#endif
-        attachments[2].storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[2].stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-        attachments[2].stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        attachments[2].initialLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        attachments[2].finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        color_ref.attachment = msaa ? 2 : 0;
-        color_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        resolve_ref.attachment = 0;
-        resolve_ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-        depth_ref.attachment = 1;
-        depth_ref.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-
-        Com_Memset( &subpass, 0, sizeof( subpass ) );
-        subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-        subpass.colorAttachmentCount = 1;
-        subpass.pColorAttachments = &color_ref;
-        subpass.pDepthStencilAttachment = &depth_ref;
-        if ( msaa )
-            subpass.pResolveAttachments = &resolve_ref;
-
-        Com_Memset( &desc, 0, sizeof( desc ) );
-        desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-        desc.pAttachments = attachments;
-        desc.attachmentCount = msaa ? 3 : 2;
-        desc.pSubpasses = &subpass;
-        desc.subpassCount = 1;
-        desc.pDependencies = sceneDeps;
-        desc.dependencyCount = 2;
-
-        VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass.screenmap ) );
-        VK_SET_OBJECT_NAME( vk.render_pass.screenmap, "render pass - screenmap", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-
-#ifdef VK_PBR_BRDFLUT
-#ifdef VK_CUBEMAP
-        // The cubemap faces are drawn with the screen map's description, minus
-        // the multisampling: same colour format and load op, a single-sample
-        // depth buffer, no resolve.
-        if ( vk.cubemapActive )
-        {
-            attachments[1].samples = VK_SAMPLE_COUNT_1_BIT;
-
-            color_ref.attachment = 0;
-
-            Com_Memset( &subpass, 0, sizeof( subpass ) );
-            subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-            subpass.colorAttachmentCount = 1;
-            subpass.pColorAttachments = &color_ref;
-            subpass.pDepthStencilAttachment = &depth_ref;
-
-            desc.attachmentCount = 2;
-
-            VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, &vk.render_pass.cubemap ) );
-            VK_SET_OBJECT_NAME( vk.render_pass.cubemap, "render pass - cubemap", VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-        }
-#endif
-#endif
+    vkSceneImages_t img;
+    Com_Memset( &img, 0, sizeof( img ) );
+    img.colorName = glow ? "glow" : "scene colour";
+    img.color = glow ? vk.dglow_image[0] : vk.color_image;
+    img.colorView = glow ? vk.dglow_image_view[0] : vk.color_image_view;
+    if ( vk.msaaActive ) {
+        img.msaaName = glow ? "glow multisampled" : "scene multisampled";
+        img.msaa = glow ? vk.dglow_msaa_image : vk.msaa_image;
+        img.msaaView = glow ? vk.dglow_msaa_image_view : vk.msaa_image_view;
     }
+    img.depthName = "depth";
+    img.depth = vk.depth_image;
+    img.depthView = vk.depth_image_view;
 
+    vk_begin_open_scene( s_scenePass[id], ops, img, clearValues, width, height );
 }
 
-void vk_create_framebuffers()
-{
-    vk_debug("Create vk.framebuffers \n");
-
-    VkImageView attachments[3];
-    VkFramebufferCreateInfo desc;
-    
-    desc.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
-    desc.pNext = NULL;
-    desc.flags = 0;
-    desc.pAttachments = attachments;
-    desc.layers = 1;
-    
-    // screenmap
-    desc.renderPass = vk.render_pass.screenmap;
-    desc.attachmentCount = 2;
-    desc.width = vk.screenMapWidth;
-    desc.height = vk.screenMapHeight;
-
-    // set color and depth attachment
-    attachments[0] = vk.screenMap.color_image_view;
-    attachments[1] = vk.screenMap.depth_image_view;
-
-    if ((VkSampleCountFlagBits)vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT)
-    {
-        desc.attachmentCount = 3;
-        attachments[2] = vk.screenMap.color_image_view_msaa;
-    }
-
-    VK_CHECK(vkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.screenmap));
-    VK_SET_OBJECT_NAME(vk.framebuffers.screenmap, "framebuffer - screenmap", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
-
-#ifdef VK_CUBEMAP
-    if ( vk.cubemapActive )
-    {
-        // cubemap
-        desc.renderPass = vk.render_pass.cubemap;
-        desc.attachmentCount = 2;
-        desc.width = REF_CUBEMAP_SIZE;
-        desc.height = REF_CUBEMAP_SIZE;
-        
-        attachments[1] = vk.cubeMap.depth_image_view;
-
-        for ( int j = 0; j < 6; j++  ) 
-        {
-            attachments[0] = vk.cubeMap.color_image_view[j+1];
-
-            VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.cubemap[j] ) );
-            VK_SET_OBJECT_NAME( vk.framebuffers.cubemap[j], va( "framebuffer - cubemap face %d", j ), VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-        } 
-    }
-#endif
-
-
-
-}
-
-void vk_destroy_render_passes( void )
-{
-    vk_debug("Destroy vk.render_pass\n");
-
-    if ( vk.render_pass.screenmap != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.screenmap, NULL );
-        vk.render_pass.screenmap = VK_NULL_HANDLE;
-    }
-
-
-#ifdef VK_CUBEMAP
-    if ( vk.render_pass.cubemap != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.cubemap, NULL );
-        vk.render_pass.cubemap = VK_NULL_HANDLE;
-    }
-#endif
-}
-
-void vk_destroy_framebuffers( void )
-{
-    uint32_t i;
-
-    vk_debug("Destroy vk.framebuffers\n");
-
-    if ( vk.framebuffers.screenmap != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer(vk.device, vk.framebuffers.screenmap, NULL);
-        vk.framebuffers.screenmap = VK_NULL_HANDLE;
-    }
-
-
-
-#ifdef VK_CUBEMAP
-    for ( i = 0; i < ARRAY_LEN( vk.framebuffers.cubemap ); i++ ) {
-        if ( vk.framebuffers.cubemap[i] != VK_NULL_HANDLE ) {
-            vkDestroyFramebuffer( vk.device, vk.framebuffers.cubemap[i], NULL );
-            vk.framebuffers.cubemap[i] = VK_NULL_HANDLE;
-        }
-    }
-#endif
-}
+// No render passes and no framebuffers are made here any more: every pass draws
+// with dynamic rendering on the render graph (RG-12). The prefilter passes of
+// the cube map's image-based lighting keep theirs, in vk_cubemap.cpp.
 
 static qboolean vk_find_screenmap_drawsurfs( void )
 {
@@ -767,73 +578,12 @@ void vk_gpu_zone_end( void )
 		VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vk.timestampPool, (uint32_t)q );
 }
 
-static void vk_begin_render_pass( VkRenderPass renderPass, VkFramebuffer frameBuffer, 
-    qboolean clearValues, uint32_t width, uint32_t height )
-{
-    VkRenderPassBeginInfo render_pass_begin_info;
-    VkClearValue clear_values[3];
-
-    // Begin render pass.
-    render_pass_begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    render_pass_begin_info.pNext = NULL;
-    render_pass_begin_info.renderPass = renderPass;
-    render_pass_begin_info.framebuffer = frameBuffer;
-    render_pass_begin_info.renderArea.offset.x = 0;
-    render_pass_begin_info.renderArea.offset.y = 0;
-    render_pass_begin_info.renderArea.extent.width = width;
-    render_pass_begin_info.renderArea.extent.height = height;
-
-    if ( clearValues ) {
-        /// attachments layout:
-        // [0] - resolve/color/presentation
-        // [1] - depth/stencil
-        // [2] - multisampled color, optional
-
-        Com_Memset( clear_values, 0, sizeof(clear_values) );
-
-#ifdef USE_BUFFER_CLEAR
-        switch( vk.renderPassIndex ){
-            case RENDER_PASS_MAIN:
-                    Com_Memcpy( clear_values[(int)(vk.msaaActive ? 2 : 0)].color.float32, tr.clearColor, sizeof(vec4_t) );
-                break;
-            case RENDER_PASS_DGLOW:
-            case RENDER_PASS_REFRACTION:
-                    clear_values[ (int)( vk.msaaActive ? 2 : 0 )  ].color = { { 0.0f, 0.0f, 0.0f, 1.0f } };
-                break;
-            case RENDER_PASS_CUBEMAP:
-                    clear_values[ (int)( vk.msaaActive ? 2 : 0 )  ].color = { { 1.0f, 0.0f, 0.0f, 1.0f } };
-                break;
-            default:
-                break;
-        }
-#endif
-#ifndef USE_REVERSED_DEPTH
-        clear_values[1].depthStencil.depth = 1.0;
-#endif
-
-        //render_pass_begin_info.clearValueCount = ARRAY_LEN(clear_values);
-        render_pass_begin_info.clearValueCount = vk.msaaActive ? 3 : 2;
-        render_pass_begin_info.pClearValues = clear_values;
-
-        vk_world.dirty_depth_attachment = 0;  
-    }
-    else {
-        render_pass_begin_info.clearValueCount = 0;
-        render_pass_begin_info.pClearValues = NULL;
-    }
-
-    vkCmdBeginRenderPass( vk.cmd->command_buffer, &render_pass_begin_info, VK_SUBPASS_CONTENTS_INLINE );
-
-    // break mirrors combined with saber dglow. descriptors are not restored?
-    // investigation required. (anyway, id like to implement depth-prepass, which would streamline dglow pass with main pass)
-	//vk.cmd->last_pipeline = VK_NULL_HANDLE;
-	//vk.cmd->depth_range = DEPTH_RANGE_COUNT; // breaks dglow viewport size
-}
+// The screen map's pass: the scene again, smaller, into its own images, with
+// its own sample count. Everything cleared on the way in; only the colour kept.
+static vkOpenPass s_screenMapPass;
 
 static void vk_begin_screenmap_render_pass( void )
 {
-    VkFramebuffer frameBuffer = vk.framebuffers.screenmap;
-
     vk.renderPassIndex = RENDER_PASS_SCREENMAP;
 
     vk.renderWidth = vk.screenMapWidth;
@@ -841,13 +591,49 @@ static void vk_begin_screenmap_render_pass( void )
     vk.renderScaleX = (float)vk.renderWidth / (float)glConfig.vidWidth;
     vk.renderScaleY = (float)vk.renderHeight / (float)glConfig.vidHeight;
 
-    vk_begin_render_pass(vk.render_pass.screenmap, frameBuffer, qtrue, vk.renderWidth, vk.renderHeight);
+    const qboolean msaa = ( (VkSampleCountFlagBits)vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT ) ? qtrue : qfalse;
+#ifdef USE_BUFFER_CLEAR
+    const VkAttachmentLoadOp colorLoad = msaa ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+    const VkAttachmentLoadOp msaaLoad = VK_ATTACHMENT_LOAD_OP_CLEAR;
+#else
+    const VkAttachmentLoadOp colorLoad = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+    const VkAttachmentLoadOp msaaLoad = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+#endif
+    const vkScenePass_t ops = { "screen map", colorLoad,
+        VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        msaaLoad, VK_ATTACHMENT_STORE_OP_DONT_CARE };
+
+    vkSceneImages_t img;
+    Com_Memset( &img, 0, sizeof( img ) );
+    img.colorName = "screen map";
+    img.color = vk.screenMap.color_image;
+    img.colorView = vk.screenMap.color_image_view;
+    if ( msaa ) {
+        img.msaaName = "screen map multisampled";
+        img.msaa = vk.screenMap.color_image_msaa;
+        img.msaaView = vk.screenMap.color_image_view_msaa;
+    }
+    img.depthName = "screen map depth";
+    img.depth = vk.screenMap.depth_image;
+    img.depthView = vk.screenMap.depth_image_view;
+
+    vk_begin_open_scene( s_screenMapPass, ops, img, qtrue, vk.renderWidth, vk.renderHeight );
 }
 
 #ifdef VK_CUBEMAP
+// A cube map face: one layer of the cube's colour image and a single-sample
+// depth of its own. One graph per face, because each names its own layer and
+// barriers on it leave the other five faces alone.
+//
+// The load ops are the ones the face's render pass had, which it took from the
+// screen map's description - including the colour's: a face is cleared only
+// when the screen map is not multisampled. Kept as it was; the sky covers a face.
+static vkOpenPass s_cubeFacePass[6];
+
 void vk_begin_cubemap_render_pass( void )
 {
-    VkFramebuffer frameBuffer = vk.framebuffers.cubemap[backEnd.viewParms.targetCubeLayer];
+    const uint32_t face = (uint32_t)backEnd.viewParms.targetCubeLayer;
 
     vk.renderPassIndex = RENDER_PASS_CUBEMAP;
 
@@ -855,9 +641,31 @@ void vk_begin_cubemap_render_pass( void )
     vk.renderHeight = REF_CUBEMAP_SIZE;
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
-    vk_begin_render_pass(vk.render_pass.cubemap, frameBuffer, qtrue, vk.renderWidth, vk.renderHeight);
+#ifdef USE_BUFFER_CLEAR
+    const VkAttachmentLoadOp colorLoad = ( (VkSampleCountFlagBits)vk.screenMapSamples > VK_SAMPLE_COUNT_1_BIT )
+        ? VK_ATTACHMENT_LOAD_OP_DONT_CARE : VK_ATTACHMENT_LOAD_OP_CLEAR;
+#else
+    const VkAttachmentLoadOp colorLoad = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+#endif
+    const vkScenePass_t ops = { "cube map face", colorLoad,
+        VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        VK_ATTACHMENT_LOAD_OP_CLEAR, VK_ATTACHMENT_STORE_OP_DONT_CARE,
+        VK_ATTACHMENT_LOAD_OP_DONT_CARE, VK_ATTACHMENT_STORE_OP_DONT_CARE };
 
-    Com_Printf("render cube face %d\n", backEnd.viewParms.targetCubeLayer );
+    vkSceneImages_t img;
+    Com_Memset( &img, 0, sizeof( img ) );
+    img.colorName = "cube map face";
+    img.color = vk.cubeMap.color_image;
+    img.colorView = vk.cubeMap.color_image_view[face + 1];
+    img.colorLayer = face;
+    img.layered = qtrue;
+    img.depthName = "cube map depth";
+    img.depth = vk.cubeMap.depth_image;
+    img.depthView = vk.cubeMap.depth_image_view;
+
+    vk_begin_open_scene( s_cubeFacePass[face % 6], ops, img, qtrue, REF_CUBEMAP_SIZE, REF_CUBEMAP_SIZE );
+
+    Com_Printf( "render cube face %d\n", backEnd.viewParms.targetCubeLayer );
 }
 #endif
 
@@ -1643,14 +1451,12 @@ _retry:
 
 void vk_end_render_pass( void )
 {
-    // An open pass on the render graph ends through its graph, which records
-    // the barriers out; anything else is still a VkRenderPass.
+    // Every pass in the frame is an open pass on the render graph (RG-12), and
+    // ends through its graph, which records the barriers out.
     if ( s_openPass ) {
         vkOpenPass *pass = s_openPass;
         s_openPass = NULL;
         pass->end( vk.cmd->command_buffer );
-    } else {
-        vkCmdEndRenderPass( vk.cmd->command_buffer );
     }
 
 	// AND THE CARD'S CLOCK FOR THE PASS, closed here because this is the one
@@ -1735,11 +1541,9 @@ not, and it is worth saying why rather than trusting it:
   the whole reason vk_find_pipeline_ext can compare two of them with memcmp. A
   definition that matched last map matches this one.
 
-  THE RENDER PASSES SURVIVE. vk_destroy_render_passes is reached only from
-  vk_shutdown and from the swapchain rebuild, and a map change is neither: the
-  destroyWindow branch in RE_Shutdown is what calls vk_shutdown, and it is false
-  here. A pipeline outliving its render pass would be the one way this could go
-  wrong quietly.
+  NO PIPELINE IS BUILT AGAINST A RENDER PASS (RG-12). Each names the formats
+  of the attachments it draws into, and those change only in the swapchain
+  rebuild, which rebuilds the pipelines as well; a map change is not that.
 
   THE INDEX IS THE HANDLE. A shader holds a uint32_t into vk.pipelines[], and
   shaders are rebuilt every map anyway, so they look their pipelines up again -

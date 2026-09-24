@@ -52,8 +52,11 @@ public:
 
     // The image behind a texture resource. Required for every texture that has
     // a barrier; an import that never changes layout needs none.
+    // baseLayer and layers pick the array layers its barriers name - one face
+    // of a cube map, say - and mipLevels the levels from the first.
     void bindImage(ResourceHandle resource, VkImage image, VkImageAspectFlags aspect,
-                   uint32_t mipLevels = VK_REMAINING_MIP_LEVELS, uint32_t layers = VK_REMAINING_ARRAY_LAYERS);
+                   uint32_t mipLevels = VK_REMAINING_MIP_LEVELS, uint32_t layers = VK_REMAINING_ARRAY_LAYERS,
+                   uint32_t baseLayer = 0);
 
     // What records the pass. A surviving pass without one is an error: the
     // graph was told a pass exists and nobody said how to draw it.
@@ -93,6 +96,7 @@ private:
         VkImageAspectFlags aspect = 0;
         uint32_t mips = VK_REMAINING_MIP_LEVELS;
         uint32_t layers = VK_REMAINING_ARRAY_LAYERS;
+        uint32_t baseLayer = 0;
     };
     struct PassBinding
     {

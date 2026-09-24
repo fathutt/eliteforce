@@ -26,12 +26,12 @@ void Executor::reset(const Graph& graph)
 }
 
 void Executor::bindImage(ResourceHandle resource, VkImage image, VkImageAspectFlags aspect, uint32_t mipLevels,
-                         uint32_t layers)
+                         uint32_t layers, uint32_t baseLayer)
 {
     if (resource >= m_images.size()) {
         return;  // execute() names the resource that was left unbound
     }
-    m_images[resource] = ImageBinding{image, aspect, mipLevels, layers};
+    m_images[resource] = ImageBinding{image, aspect, mipLevels, layers, baseLayer};
 }
 
 void Executor::setPass(PassHandle pass, PassFn fn, void* user)
@@ -165,7 +165,7 @@ bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& 
         ib.subresourceRange.aspectMask = img.aspect;
         ib.subresourceRange.baseMipLevel = 0;
         ib.subresourceRange.levelCount = img.mips;
-        ib.subresourceRange.baseArrayLayer = 0;
+        ib.subresourceRange.baseArrayLayer = img.baseLayer;
         ib.subresourceRange.layerCount = img.layers;
         m_imageScratch.push_back(ib);
     }

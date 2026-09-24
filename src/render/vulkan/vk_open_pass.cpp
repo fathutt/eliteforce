@@ -33,6 +33,7 @@ static bool vk_same_attachment( const vkPassAttachment_t &a, const vkPassAttachm
 	// value are read at begin() every time, so they may change freely - as long
 	// as whether the contents are kept does not.
 	return a.image == b.image && a.view == b.view && a.format == b.format && a.aspect == b.aspect
+		&& a.baseLayer == b.baseLayer && a.layerCount == b.layerCount
 		&& a.layout == b.layout && a.lastStage == b.lastStage && a.lastAccess == b.lastAccess
 		&& vk_keeps_contents( a ) == vk_keeps_contents( b )
 		&& a.outLayout == b.outLayout && a.outStage == b.outStage && a.outAccess == b.outAccess;
@@ -152,7 +153,8 @@ bool vkOpenPass::build( const vkOpenPassDesc_t &desc )
 
 	m_exec.reset( g );
 	for ( uint32_t k = 0; k < count; k++ )
-		m_exec.bindImage( handles[k], all[k]->image, all[k]->aspect );
+		m_exec.bindImage( handles[k], all[k]->image, all[k]->aspect, 1,
+			all[k]->layerCount ? all[k]->layerCount : VK_REMAINING_ARRAY_LAYERS, all[k]->baseLayer );
 
 	CL_RefPrintf( PRINT_DEVELOPER, "%s: open pass of %u attachment(s) compiled\n", desc.name, count );
 	return true;

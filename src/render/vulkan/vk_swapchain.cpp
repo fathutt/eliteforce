@@ -41,8 +41,6 @@ void vk_restart_swapchain( const char *funcname )
 
 
     vk_destroy_pipelines(qfalse);
-    vk_destroy_framebuffers();
-    vk_destroy_render_passes();
     vk_destroy_attachments();
     vk_destroy_swapchain();
     vk_destroy_sync_primitives();
@@ -56,8 +54,6 @@ void vk_restart_swapchain( const char *funcname )
     vk_create_sync_primitives();
     vk_create_swapchain( vk.physical_device, vk.device, vk.surface, vk.present_format, &vk.swapchain );
     vk_create_attachments();
-    vk_create_render_passes();
-    vk_create_framebuffers();
 #ifdef VK_CUBEMAP
     vk_create_cubemap_prefilter();
 #endif
@@ -80,9 +76,9 @@ the answer to a surface that went out of date, where the format or the extent
 may have changed under everything.
 
 A present-mode change is not that. The format is the same and the extent is the
-same, so the render passes, the attachments and every pipeline built against
-them are still valid. What has to go is the swapchain itself and the
-framebuffers that name its image views. Measured on a software rasteriser, two
+same, so the attachments and every pipeline built for their formats are still
+valid. What has to go is the swapchain itself; the gamma pass's graphs see the
+new images and rebuild. Measured on a software rasteriser, two
 changes in one run: both inside the same second.
 
 Kept separate from the general restart rather than added to it as a flag,
@@ -111,14 +107,12 @@ void vk_restart_presentation( const char *funcname )
     // per-slot fence that nothing will ever signal is waited on for ten seconds
     // a frame. vk_restart_swapchain destroys and recreates them for the same
     // reason. They are cheap; it is the pipelines that are not.
-    vk_destroy_framebuffers();
     vk_destroy_swapchain();
     vk_destroy_sync_primitives();
 
     vk_create_sync_primitives();
     vk_create_swapchain( vk.physical_device, vk.device, vk.surface,
         vk.present_format, &vk.swapchain );
-    vk_create_framebuffers();
 }
 
 static const char *vk_pmode_to_str( VkPresentModeKHR mode )

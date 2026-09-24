@@ -1572,8 +1572,6 @@ void vk_initialize( void )
 	//vk_texture_mode( r_textureMode->string, qtrue );
 	vk_render_splash();
 	vk_create_attachments();
-	vk_create_render_passes();
-	vk_create_framebuffers();
 
 #ifdef VK_CUBEMAP
 	vk_create_cubemap_prefilter();
@@ -1665,9 +1663,7 @@ void vk_shutdown( vk_shutdown_t how )
 	// wherever the last person happened to need it.
 	vk_wait_idle();
 
-	vk_destroy_framebuffers();
 	vk_destroy_pipelines( qtrue ); // reset counter
-	vk_destroy_render_passes();
 	vk_destroy_attachments();
 	vk_shutdown_step( "destroying the swapchain" );
 	vk_destroy_swapchain();

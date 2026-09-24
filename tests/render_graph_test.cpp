@@ -688,6 +688,30 @@ void testExecutorOpenPass()
     check(rec.events.size() == 2, "having recorded nothing");
 }
 
+void testExecutorNamesOneLayer()
+{
+    std::printf("executor: one layer of an array image\n");
+    rg::Graph g;
+    const auto cube = g.importTexture("cube face", colorTarget(256, 256), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                                      kFragment, kShaderRead);
+    const auto face = g.addPass("face");
+    g.write(face, cube, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.exportTexture(cube, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(cube, fakeImage(0xC0), VK_IMAGE_ASPECT_COLOR_BIT, 1, 1, 3);
+    check(ex.recordBefore(g, face, VK_NULL_HANDLE, recordBarrier, &rec), "records");
+    check(rec.images.size() == 1, "one barrier");
+    if (rec.images.size() == 1) {
+        const VkImageSubresourceRange& r = rec.images[0].subresourceRange;
+        check(r.baseArrayLayer == 3 && r.layerCount == 1, "only the bound layer - the other faces keep their layout");
+        check(r.baseMipLevel == 0 && r.levelCount == 1, "and only the bound level");
+    }
+}
+
 }  // namespace
 
 int main()
@@ -712,6 +736,7 @@ int main()
     testExportKeepsItsProducerAlive();
     testExportAlreadySatisfiedNeedsNothing();
     testExecutorOpenPass();
+    testExecutorNamesOneLayer();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

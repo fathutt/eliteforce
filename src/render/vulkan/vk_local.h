@@ -1240,16 +1240,10 @@ typedef struct {
 	} cubeMap;
 
 
-	// render passes
-	struct {
-		VkRenderPass screenmap;
-		
-		VkRenderPass cubemap;
-
-		// Nothing else is a VkRenderPass: the full-screen passes draw with
-		// dynamic rendering on vkScreenGraph and vkBlurGraph, the scene's passes
-		// and the shadow map are open passes on the render graph (RG-12).
-	} render_pass;
+	// No render passes and no framebuffers: every pass draws with dynamic
+	// rendering on the render graph (RG-12) - full-screen ones on vkScreenGraph
+	// and vkBlurGraph, the scene's, the screen map's, the cube faces' and the
+	// shadow map's as open passes (vk_open_pass.cpp).
 
 	struct {
 		VkImage		image;
@@ -1257,13 +1251,6 @@ typedef struct {
 	} capture;
 
 
-	// framebuffers
-	struct {
-		VkFramebuffer screenmap;
-
-		VkFramebuffer cubemap[6];
-
-	} framebuffers;
 
 	// ONE TIMELINE FOR THE QUEUE - RG-07, see vk_queue_submit in vk_frame.cpp.
 	// Every submission signals ++timelineValue. frameValue is what the last frame
@@ -1796,8 +1783,6 @@ void		vk_create_swapchain( VkPhysicalDevice physical_device, VkDevice device,
 void		vk_begin_frame( void );
 void		vk_end_frame( void );
 void		vk_present_frame( void );
-void		vk_create_framebuffers( void );
-void		vk_destroy_framebuffers( void );
 void		vk_create_sync_primitives( void );
 void		vk_destroy_sync_primitives( void );
 void		vk_release_geometry_buffers( void );
@@ -1893,8 +1878,6 @@ pushConst	*vk_get_push_constant();
 
 void		vk_update_mvp( const float *m );
 
-void		vk_create_render_passes( void );
-void		vk_destroy_render_passes( void );
 void		vk_select_texture( const int index );
 uint32_t	vk_tess_index( uint32_t numIndexes, const void *src );
 #ifdef USE_VBO
