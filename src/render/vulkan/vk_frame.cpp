@@ -274,24 +274,6 @@ typedef struct {
     VkAttachmentStoreOp  msaaStore;
 } vkScenePass_t;
 
-// One row of the colour-pass table: a single colour attachment, no depth, one
-// full-screen draw that covers it. Everything post-processing does.
-//
-// Always one sample, always STORE-d, never any stencil. What differs is the
-// format, whether the previous contents are worth loading, and the layouts the
-// image is handed over in.
-typedef struct {
-    VkRenderPass        *dst;
-    const char          *name;
-    qboolean             enabled;
-    VkFormat             format;
-    VkAttachmentLoadOp   loadOp;
-    VkImageLayout        initialLayout;
-    VkImageLayout        finalLayout;
-    const VkSubpassDependency *deps;
-    uint32_t             depCount;
-} vkColorPass_t;
-
 static void vk_create_scene_pass( const vkScenePass_t *p, const VkSubpassDependency *deps )
 {
     VkAttachmentDescription attachments[3];
@@ -357,44 +339,6 @@ static void vk_create_scene_pass( const vkScenePass_t *p, const VkSubpassDepende
     desc.subpassCount = 1;
     desc.pDependencies = deps;
     desc.dependencyCount = 2;
-
-    VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, p->dst ) );
-    VK_SET_OBJECT_NAME( *p->dst, va( "render pass - %s", p->name ), VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
-}
-
-static void vk_create_color_pass( const vkColorPass_t *p )
-{
-    VkAttachmentDescription attachment;
-    VkAttachmentReference   ref;
-    VkSubpassDescription    subpass;
-    VkRenderPassCreateInfo  desc;
-
-    attachment.flags = 0;
-    attachment.format = p->format;
-    attachment.samples = VK_SAMPLE_COUNT_1_BIT;
-    attachment.loadOp = p->loadOp;
-    attachment.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-    attachment.stencilLoadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
-    attachment.stencilStoreOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-    attachment.initialLayout = p->initialLayout;
-    attachment.finalLayout = p->finalLayout;
-
-    ref.attachment = 0;
-    ref.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-
-    Com_Memset( &subpass, 0, sizeof( subpass ) );
-    subpass.pipelineBindPoint = VK_PIPELINE_BIND_POINT_GRAPHICS;
-    subpass.colorAttachmentCount = 1;
-    subpass.pColorAttachments = &ref;
-
-    Com_Memset( &desc, 0, sizeof( desc ) );
-    desc.sType = VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO;
-    desc.pAttachments = &attachment;
-    desc.attachmentCount = 1;
-    desc.pSubpasses = &subpass;
-    desc.subpassCount = 1;
-    desc.pDependencies = p->deps;
-    desc.dependencyCount = p->depCount;
 
     VK_CHECK( vkCreateRenderPass( vk.device, &desc, NULL, p->dst ) );
     VK_SET_OBJECT_NAME( *p->dst, va( "render pass - %s", p->name ), VK_DEBUG_REPORT_OBJECT_TYPE_RENDER_PASS_EXT );
@@ -686,41 +630,6 @@ void vk_create_render_passes( void )
 #endif
     }
 
-#ifdef VK_PBR_BRDFLUT
-    // The BRDF lookup table: computed once into a two-channel image and then
-    // sampled for the rest of the run, so it waits on memory reads rather than
-    // on another pass's colour writes.
-    if ( vk.cubemapActive )
-    {
-        VkSubpassDependency brdfDeps[2];
-
-        Com_Memset( brdfDeps, 0, sizeof( brdfDeps ) );
-
-        brdfDeps[0].srcSubpass = VK_SUBPASS_EXTERNAL;
-        brdfDeps[0].dstSubpass = 0;
-        brdfDeps[0].srcStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        brdfDeps[0].dstStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        brdfDeps[0].srcAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-        brdfDeps[0].dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        brdfDeps[0].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-        brdfDeps[1].srcSubpass = 0;
-        brdfDeps[1].dstSubpass = VK_SUBPASS_EXTERNAL;
-        brdfDeps[1].srcStageMask = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
-        brdfDeps[1].dstStageMask = VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT;
-        brdfDeps[1].srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        brdfDeps[1].dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
-        brdfDeps[1].dependencyFlags = VK_DEPENDENCY_BY_REGION_BIT;
-
-        const vkColorPass_t brdflut = {
-            &vk.render_pass.brdflut, "brdf lut", qtrue,
-            VK_FORMAT_R16G16_SFLOAT, VK_ATTACHMENT_LOAD_OP_CLEAR,
-            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            brdfDeps, 2 };
-
-        vk_create_color_pass( &brdflut );
-    }
-#endif
 }
 
 void vk_create_framebuffers()
@@ -861,19 +770,6 @@ void vk_create_framebuffers()
 
     }
 
-#ifdef VK_PBR_BRDFLUT
-    if ( vk.cubemapActive )
-    {
-        desc.renderPass = vk.render_pass.brdflut;
-        desc.width = desc.height = 512;  
-        desc.attachmentCount = 1;
-
-        attachments[0] = vk.brdflut_image_view;
-
-        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.brdflut ) );
-        VK_SET_OBJECT_NAME( vk.framebuffers.brdflut, va( "framebuffer - brdf LUT" ), VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-    }
-#endif
 }
 
 void vk_destroy_render_passes( void )
@@ -920,12 +816,6 @@ void vk_destroy_render_passes( void )
         vk.render_pass.dglow.blend = VK_NULL_HANDLE;
     }
 
-#ifdef VK_PBR_BRDFLUT
-    if ( vk.render_pass.brdflut != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.brdflut, NULL );
-        vk.render_pass.brdflut = VK_NULL_HANDLE;
-    }
-#endif
 
 #ifdef VK_CUBEMAP
     if ( vk.render_pass.cubemap != VK_NULL_HANDLE ) {
@@ -975,12 +865,6 @@ void vk_destroy_framebuffers( void )
     }
 
 
-#ifdef VK_PBR_BRDFLUT
-    if ( vk.framebuffers.brdflut != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer( vk.device, vk.framebuffers.brdflut, NULL );
-        vk.framebuffers.brdflut = VK_NULL_HANDLE;
-    }
-#endif
 
 #ifdef VK_CUBEMAP
     for ( i = 0; i < ARRAY_LEN( vk.framebuffers.cubemap ); i++ ) {
@@ -1271,6 +1155,13 @@ void vk_begin_dglow_extract_render_pass( void )
 }
 
 #ifdef VK_PBR_BRDFLUT
+static void vk_brdflut_draw( VkCommandBuffer cmd )
+{
+    vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.brdflut_pipeline );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_brdflut, 0, 1, &vk.brdflut_image_descriptor, 0, NULL );
+    vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
 void vk_create_brfdlut( void )
 {
     if ( !vk.cubemapActive ) 
@@ -1279,46 +1170,27 @@ void vk_create_brfdlut( void )
         return;
     }
 
-    VkRenderPassBeginInfo   begin_info;
-    VkClearValue            clear_values[1];
-    VkCommandBuffer         command_buffer;
-    VkViewport              viewport{};
-    VkRect2D                scissor_rect{};
-    uint32_t                size;
+    // Once, into a two-channel image sampled for the rest of the run - on the
+    // render graph with dynamic rendering (RG-12). Nothing is kept from before,
+    // so it comes in undefined; it leaves sampled.
+    VkCommandBuffer command_buffer = vk_begin_command_buffer();
 
-    command_buffer = vk_begin_command_buffer();
-    size = 512;
-    
-    begin_info.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
-    begin_info.pNext = NULL;
-    begin_info.renderPass = vk.render_pass.brdflut;
-    begin_info.framebuffer = vk.framebuffers.brdflut;
-    begin_info.renderArea.offset.x = 0;
-    begin_info.renderArea.offset.y = 0;
-    begin_info.renderArea.extent.width = size;
-    begin_info.renderArea.extent.height = size;
+    vkScreenImage_t lut = vk_screen_target( "brdf lut", vk.brdflut_image, vk.brdflut_image_view,
+        VK_FORMAT_R16G16_SFLOAT, 512, 512 );
+    lut.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+    lut.lastStage = VK_PIPELINE_STAGE_2_NONE;
+    lut.lastAccess = VK_ACCESS_2_NONE;
 
-    Com_Memset( clear_values, 0, sizeof( clear_values ) );
-    clear_values[0].color.float32[3] = 1.0f;
+    const vkScreenImage_t images[] = { lut };
+    const vkScreenStep_t steps[] = {
+        { "brdf lut", -1, 0, { 0, 0 }, 0, vk_brdflut_draw },
+    };
+    const vkScreenDesc_t desc = { "brdf lut", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
 
-    begin_info.clearValueCount = 1;
-    begin_info.pClearValues = clear_values;
-	
-    Com_Memset( &viewport, 0, sizeof( viewport ) );
-    viewport.width = viewport.height = (float)size;
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
-
-    Com_Memset( &scissor_rect, 0, sizeof( scissor_rect ) );
-    scissor_rect.extent.width = scissor_rect.extent.height = size;
-
-    vkCmdBeginRenderPass( command_buffer, &begin_info, VK_SUBPASS_CONTENTS_INLINE );
-    vkCmdSetScissor( command_buffer, 0, 1, &scissor_rect );
-    vkCmdSetViewport( command_buffer, 0, 1, &viewport ); 
-    vkCmdBindPipeline( command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.brdflut_pipeline );
-    vkCmdBindDescriptorSets( command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_brdflut, 0, 1, &vk.brdflut_image_descriptor, 0, NULL );
-    vkCmdDraw( command_buffer, 4, 1, 0, 0 );	
-    vkCmdEndRenderPass( command_buffer );
+    // A graph of its own each time: this runs once per renderer start, and a
+    // vid_restart makes the image anew.
+    vkScreenGraph graph;
+    graph.run( desc, command_buffer );
 
     vk_end_command_buffer( command_buffer, __func__ );
 }

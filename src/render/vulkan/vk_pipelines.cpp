@@ -1845,7 +1845,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 5: // generate brdf LUT
             pipeline = &vk.brdflut_pipeline;
             fs_module = vk.shaders.brdflut_fs;
-            renderpass = vk.render_pass.brdflut;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_create_brfdlut
+            dynamic_format = VK_FORMAT_R16G16_SFLOAT;
             layout = vk.pipeline_layout_brdflut;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "brdf LUT pipeline";
