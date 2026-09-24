@@ -299,6 +299,48 @@ bool TPoseHumanoid(const Gla& humanoid, Gla& out, double& worstDegrees, std::str
 // the model posed so.
 void ReposeGlm(Glm& glm, const Gla& from, const Gla& to);
 
+// ---------------------------------------------------------------------------
+// A .rof (AMG-01, slice 6; plan section 10): the ROFF a script plays on an
+// entity or on the camera. Per frame a move and a turn that the engine ADDS
+// to what the thing already has (g_roff.cpp: origin += move, angles += turn,
+// the turn as Euler degrees - pitch, yaw, roll), one frame every frame_ms
+// (version 1: 100; version 2: the header's "frame rate", which the engine
+// takes as milliseconds), and on version 2 notes fired as a frame is played.
+
+struct RofFrame
+{
+    float move[3] = {0, 0, 0};
+    float turn[3] = {0, 0, 0};
+    int startNote = -1, numNotes = 0;
+};
+
+struct Rof
+{
+    int version = 0;
+    int frameMs = 0;
+    std::vector<RofFrame> frames;
+    std::vector<std::string> notes;
+};
+
+// Every number of the header against the file's length; a frame naming notes
+// past the file's is refused, as is a frame time of 0 or less.
+bool ReadRof(const uint8_t* pData, size_t size, Rof& out, std::string& err);
+
+// The .rof as a clip of one node, "roff", from zero: N frames, N + 1 keys,
+// key k at k * frame_ms - the pose once the first k frames are played. The
+// translation is the sum of their moves (Quake's axes to glTF's, metres);
+// the rotation the sum of their turns as Quake's AnglesToAxis builds it
+// (yaw about z, then pitch about y, then roll about x), in glTF's basis.
+// The engine adds the turns as Euler degrees to the thing's own angles,
+// which one rotation cannot carry for a thing already turned, and the
+// camera plays roll negated, so the summed angles in the game's degrees go
+// into the animation's extras as well - df3_euler_deg, an accessor of N + 1
+// VEC3 - with df3_frame_ms, df3_frames, df3_version, df3_rof (the game path)
+// and df3_notes, [{"frame":k,"text":..}], k the frame whose playing fires it
+// (at k * frame_ms).
+bool RofToGlb(const Rof& rof, const std::string& name, const std::string& rofPath, std::vector<uint8_t>& glb,
+              ModelReport& rep, std::string& err);
+
 } // namespace df3migrate
 
 #endif // DF3_TOOLS_MIGRATE_GLTF_H

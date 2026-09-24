@@ -2085,4 +2085,197 @@ void ReposeGlm(Glm& glm, const Gla& from, const Gla& to)
             }
 }
 
+// ---------------------------------------------------------------------------
+// A .rof (see gltf.h).
+
+namespace
+{
+
+int32_t LittleInt(const uint8_t* p)
+{
+    return (int32_t)((uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24);
+}
+
+float LittleFloat(const uint8_t* p)
+{
+    const int32_t i = LittleInt(p);
+    float f;
+    memcpy(&f, &i, 4);
+    return f;
+}
+
+} // namespace
+
+bool ReadRof(const uint8_t* pData, size_t size, Rof& out, std::string& err)
+{
+    out = Rof();
+    if (size < 12 || memcmp(pData, "ROFF", 4) != 0)
+    {
+        err = "not a ROFF";
+        return false;
+    }
+    out.version = LittleInt(pData + 4);
+    size_t header, record;
+    long long count;
+    int numNotes = 0;
+    if (out.version == 1)
+    {
+        const float c = LittleFloat(pData + 8);
+        if (!(c >= 0 && c < 1e7f))
+        {
+            err = "the frame count is out of range";
+            return false;
+        }
+        count = (long long)c;
+        out.frameMs = 100;
+        header = 12;
+        record = 24;
+    }
+    else if (out.version == 2)
+    {
+        if (size < 20)
+        {
+            err = "the version 2 header is cut short";
+            return false;
+        }
+        count = LittleInt(pData + 8);
+        out.frameMs = LittleInt(pData + 12);
+        numNotes = LittleInt(pData + 16);
+        header = 20;
+        record = 32;
+        if (count < 0 || numNotes < 0 || out.frameMs <= 0)
+        {
+            err = "a negative count, or a frame time of 0 or less";
+            return false;
+        }
+    }
+    else
+    {
+        err = "version " + std::to_string(out.version);
+        return false;
+    }
+    if ((unsigned long long)count > (size - header) / record)
+    {
+        err = std::to_string(count) + " frames do not fit in " + std::to_string(size) + " bytes";
+        return false;
+    }
+    const uint8_t* p = pData + header;
+    for (long long i = 0; i < count; i++, p += record)
+    {
+        RofFrame f;
+        for (int k = 0; k < 3; k++)
+        {
+            f.move[k] = LittleFloat(p + 4 * k);
+            f.turn[k] = LittleFloat(p + 12 + 4 * k);
+        }
+        if (out.version == 2)
+        {
+            f.startNote = LittleInt(p + 24);
+            f.numNotes = LittleInt(p + 28);
+            if (f.startNote != -1 && f.numNotes &&
+                (f.startNote < 0 || f.numNotes < 0 || (long long)f.startNote + f.numNotes > numNotes))
+            {
+                err = "frame " + std::to_string(i) + " names notes past the file's " + std::to_string(numNotes);
+                return false;
+            }
+        }
+        for (int k = 0; k < 3; k++)
+            if (!isfinite(f.move[k]) || !isfinite(f.turn[k]))
+            {
+                err = "frame " + std::to_string(i) + " is not a finite number";
+                return false;
+            }
+        out.frames.push_back(f);
+    }
+    const uint8_t* end = pData + size;
+    for (int n = 0; n < numNotes; n++)
+    {
+        const uint8_t* z = (const uint8_t*)memchr(p, 0, (size_t)(end - p));
+        if (!z)
+        {
+            err = "note " + std::to_string(n) + " of " + std::to_string(numNotes) + " runs past the file";
+            return false;
+        }
+        out.notes.emplace_back((const char*)p, (size_t)(z - p));
+        p = z + 1;
+    }
+    return true;
+}
+
+bool RofToGlb(const Rof& rof, const std::string& name, const std::string& rofPath, std::vector<uint8_t>& glb,
+              ModelReport& rep, std::string& err)
+{
+    rep = ModelReport();
+    rep.kind = "rof clip";
+    if (rof.frameMs <= 0)
+    {
+        err = "no frame time";
+        return false;
+    }
+    const size_t n = rof.frames.size();
+    std::vector<float> times, tr, rot, euler;
+    double move[3] = {0, 0, 0}, turn[3] = {0, 0, 0};
+    for (size_t k = 0; k <= n; k++)
+    {
+        if (k)
+            for (int i = 0; i < 3; i++)
+            {
+                move[i] += rof.frames[k - 1].move[i];
+                turn[i] += rof.frames[k - 1].turn[i];
+            }
+        times.push_back((float)(k * (double)rof.frameMs / 1000.0));
+        double t[3];
+        PointToGltf(move, t, ModelSpace::Q3);
+        PushN(tr, t, 3);
+        // AnglesToAxis: Rz(yaw) Ry(pitch) Rx(roll), columns forward, left, up.
+        const double d = 3.14159265358979323846 / 180.0;
+        const double sp = sin(turn[0] * d), cp = cos(turn[0] * d), sy = sin(turn[1] * d), cy = cos(turn[1] * d),
+                     sr = sin(turn[2] * d), cr = cos(turn[2] * d);
+        const double r[3][3] = {{cy * cp, cy * sp * sr - sy * cr, cy * sp * cr + sy * sr},
+                                {sy * cp, sy * sp * sr + cy * cr, sy * sp * cr - cy * sr},
+                                {-sp, cp * sr, cp * cr}};
+        double g[3][3], q[4];
+        RotationToGltf(r, g, ModelSpace::Q3);
+        Quaternion(g, q);
+        const double qn = sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+        for (double& x : q)
+            x /= qn;
+        Continue(rot, q);
+        PushN(rot, q, 4);
+        PushN(euler, turn, 3);
+        rep.keys++;
+    }
+    Gltf g;
+    const int input = g.Floats(times, 1, "SCALAR", true, 0);
+    const int accT = g.Floats(tr, 3, "VEC3", false, 0);
+    const int accR = g.Floats(rot, 4, "VEC4", false, 0);
+    const int accE = g.Floats(euler, 3, "VEC3", false, 0);
+    std::string notes;
+    for (size_t k = 0; k < n; k++)
+    {
+        const RofFrame& f = rof.frames[k];
+        if (f.startNote == -1)
+            continue;
+        for (int i = 0; i < f.numNotes; i++)
+            notes += std::string(notes.empty() ? "" : ",") + "{\"frame\":" + std::to_string(k) +
+                     ",\"text\":" + Str(rof.notes[(size_t)(f.startNote + i)]) + "}";
+    }
+    g.animations.push_back(
+        "{\"name\":" + Str(name) +
+        ",\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}},"
+        "{\"sampler\":1,\"target\":{\"node\":0,\"path\":\"rotation\"}}],\"samplers\":[{\"input\":" +
+        std::to_string(input) + ",\"interpolation\":\"LINEAR\",\"output\":" + std::to_string(accT) +
+        "},{\"input\":" + std::to_string(input) + ",\"interpolation\":\"LINEAR\",\"output\":" +
+        std::to_string(accR) + "}],\"extras\":{\"df3_frame_ms\":" + std::to_string(rof.frameMs) +
+        ",\"df3_frames\":" + std::to_string(n) + ",\"df3_version\":" + std::to_string(rof.version) +
+        ",\"df3_rof\":" + Str(rofPath) + ",\"df3_euler_deg\":" + std::to_string(accE) + ",\"df3_notes\":[" + notes +
+        "]}}");
+    NodeSpec node;
+    node.name = "roff";
+    node.extras = "\"df3_from\":\"rof\",\"df3_rof\":" + Str(rofPath);
+    g.Node(NodeJson(node));
+    g.Glb("{\"name\":" + Str(name) + ",\"nodes\":[0]}", glb);
+    return true;
+}
+
 } // namespace df3migrate

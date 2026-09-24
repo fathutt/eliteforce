@@ -385,10 +385,11 @@ std::set<std::string> SplitList(const std::string& s)
 bool DestFor(const std::string& placed, const std::set<std::string>& all, std::string& dest, std::string& err)
 {
     const std::string ext = Ext(placed);
-    if (ext == ".gla")
+    if (ext == ".gla" || ext == ".rof")
     {
         // A skeleton's clips, beside the models (gltf.h); ".anim" keeps it off
-        // a model of the same name (models/items/psgun.glm and psgun.gla).
+        // a model of the same name (models/items/psgun.glm and psgun.gla). A
+        // .rof is a clip too, of one node (gltf.h), beside its scripts.
         dest = placed.substr(0, placed.size() - ext.size()) + ".anim.glb";
         return true;
     }
@@ -759,6 +760,8 @@ int Run(const Args& a)
     int numClips = 0, assumedFps = 0;
     long keys = 0;
     int skinnedModels = 0, numVariants = 0, variantMisses = 0; // .skin as material variants (LOD 0 counted)
+    long rofFrames = 0;
+    int rofNotes = 0;
     double worstDecompose = 0;
     auto glaOf = [&](int side, const std::string& path, std::string& e) -> const Gla* {
         auto it = glas[side].find(path);
@@ -862,6 +865,22 @@ int Run(const Args& a)
                 failed++;
                 return;
             }
+            outs.push_back({j.dest, std::move(glb)});
+        }
+        else if (ext == ".rof")
+        {
+            // A script's move of one thing (gltf.h): a clip of one node.
+            Rof rof;
+            std::vector<uint8_t> glb;
+            if (!ReadRof(in.data(), in.size(), rof, err) || !RofToGlb(rof, name, j.path, glb, rep, err))
+            {
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            rofFrames += (long)rof.frames.size();
+            rofNotes += (int)rof.notes.size();
+            rep.keys = 0; // node keys, not joint keys: reported on their own line
             outs.push_back({j.dest, std::move(glb)});
         }
         else if (ext == ".gla")
@@ -1167,7 +1186,7 @@ int Run(const Args& a)
         const Game& g = (j.from == Side::Jo) ? jo : ja;
         const Entry& e = g.entries.at(j.path);
         std::vector<uint8_t> in, out;
-        if (Ext(j.path) == ".md3" || Ext(j.path) == ".glm" || Ext(j.path) == ".gla")
+        if (Ext(j.path) == ".md3" || Ext(j.path) == ".glm" || Ext(j.path) == ".gla" || Ext(j.path) == ".rof")
         {
             if (!ReadEntry(g, e, in, err))
             {
@@ -1199,7 +1218,9 @@ int Run(const Args& a)
         PrintCounts("editor words dropped:", stats.dropped);
         PrintCounts("words the profile has no name for, kept as written:", stats.kept);
     }
-    if (only.count(".md3") || only.count(".glm") || only.count(".gla"))
+    if (only.count(".rof"))
+        printf("rof clips: %ld frames, %d notes\n", rofFrames, rofNotes);
+    if (only.count(".md3") || only.count(".glm") || only.count(".gla") || only.count(".rof"))
     {
         printf("clips: %d (%d at an assumed rate), %ld joint keys; worst joint matrix written as TRS: %.3g\n",
                numClips, assumedFps, keys, worstDecompose);

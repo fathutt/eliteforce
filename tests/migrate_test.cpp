@@ -1255,6 +1255,81 @@ void TestSkins()
     CHECK(!Has(GlbJson(glb), "KHR_materials_variants") && rep.variants == 0);
 }
 
+void PutI32(std::vector<uint8_t>& b, int32_t v)
+{
+    for (int i = 0; i < 4; i++)
+        b.push_back((uint8_t)((uint32_t)v >> (8 * i)));
+}
+
+void PutF32(std::vector<uint8_t>& b, float f)
+{
+    int32_t v;
+    memcpy(&v, &f, 4);
+    PutI32(b, v);
+}
+
+void TestRof()
+{
+    // Version 2: two frames at 50 ms - ten units forward while turning 90
+    // degrees of yaw (with a note), then five up - and the note's text.
+    std::vector<uint8_t> b = {'R', 'O', 'F', 'F'};
+    PutI32(b, 2);
+    PutI32(b, 2);  // frames
+    PutI32(b, 50); // milliseconds a frame
+    PutI32(b, 1);  // notes
+    const float f0[6] = {10, 0, 0, 0, 90, 0}, f1[6] = {0, 0, 5, 0, 0, 0};
+    for (float x : f0)
+        PutF32(b, x);
+    PutI32(b, 0);
+    PutI32(b, 1);
+    for (float x : f1)
+        PutF32(b, x);
+    PutI32(b, -1);
+    PutI32(b, 0);
+    for (char c : std::string("sound sound/x.wav"))
+        b.push_back((uint8_t)c);
+    b.push_back(0);
+
+    Rof rof;
+    std::string err;
+    CHECK(ReadRof(b.data(), b.size(), rof, err));
+    CHECK(rof.version == 2 && rof.frameMs == 50 && rof.frames.size() == 2 && rof.notes.size() == 1 &&
+          rof.notes[0] == "sound sound/x.wav" && rof.frames[0].turn[1] == 90 && rof.frames[1].startNote == -1);
+
+    std::vector<uint8_t> glb;
+    ModelReport rep;
+    CHECK(RofToGlb(rof, "lift", "scripts/x/lift.rof", glb, rep, err));
+    CHECK(rep.kind == "rof clip" && rep.keys == 3); // N frames, N + 1 keys
+    const std::string json = GlbJson(glb);
+    CHECK(Has(json, "\"name\":\"roff\"") && Has(json, "\"name\":\"lift\"") && Has(json, "\"df3_frame_ms\":50") &&
+          Has(json, "\"df3_frames\":2") && Has(json, "\"df3_euler_deg\":"));
+    CHECK(Has(json, "\"df3_notes\":[{\"frame\":0,\"text\":\"sound sound/x.wav\"}]"));
+    CHECK(Has(json, "\"max\":[0.100000001]")); // the last key at two frames of 50 ms
+
+    // Refused: another magic, a frame count past the file, a note past it,
+    // a frame naming a note the file has not.
+    std::vector<uint8_t> bad = b;
+    bad[0] = 'X';
+    CHECK(!ReadRof(bad.data(), bad.size(), rof, err) && Has(err, "ROFF"));
+    bad = b;
+    bad[8] = 9;
+    CHECK(!ReadRof(bad.data(), bad.size(), rof, err) && Has(err, "do not fit"));
+    bad = b;
+    bad.pop_back();
+    CHECK(!ReadRof(bad.data(), bad.size(), rof, err) && Has(err, "runs past"));
+    bad = b;
+    bad[20 + 28] = 2; // frame 0: two notes of one
+    CHECK(!ReadRof(bad.data(), bad.size(), rof, err) && Has(err, "names notes"));
+
+    // Version 1: a float count and 100 ms a frame, no notes.
+    std::vector<uint8_t> v1 = {'R', 'O', 'F', 'F'};
+    PutI32(v1, 1);
+    PutF32(v1, 1.0f);
+    for (float x : f1)
+        PutF32(v1, x);
+    CHECK(ReadRof(v1.data(), v1.size(), rof, err) && rof.frameMs == 100 && rof.frames.size() == 1);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1280,6 +1355,7 @@ int main(int argc, char** argv)
     TestForeignClips();
     TestOwnClipsOrder();
     TestSkins();
+    TestRof();
 
     fs::remove_all(root, ec);
     if (g_failures)
