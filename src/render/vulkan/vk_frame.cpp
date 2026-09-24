@@ -27,7 +27,6 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 void vk_create_sync_primitives( void )
 {
     uint32_t i;
-    VkFenceCreateInfo fence_desc;
     VkSemaphoreCreateInfo desc;
 
     desc.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
