@@ -4,6 +4,7 @@
 # and it is deleted, with every retail reader in it, once the migration has run.
 
 add_executable(df3migrate
+	"${CMAKE_CURRENT_SOURCE_DIR}/image.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
 	)

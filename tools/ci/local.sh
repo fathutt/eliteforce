@@ -1764,13 +1764,15 @@ stage_tests_cxx() {
     "$out/rle_test" || return 1
 
     # df3migrate's deciding half - text normalising, the consolidation rules,
-    # the manifest, placing, the pk3 reader and the engine's search order - on
+    # the manifest, placing, the pk3 reader and the engine's search order, the
+    # TGA reader and the PNG writer - on
     # two small games the test builds itself (AMG-01). No retail data.
     c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
         -fsanitize=address,undefined -fno-sanitize-recover=all \
         -I "$ROOT" \
         -o "$out/migrate_test" \
-        "$ROOT/tests/migrate_test.cpp" "$ROOT/tools/migrate/migrate.cpp" -lz || return 1
+        "$ROOT/tests/migrate_test.cpp" "$ROOT/tools/migrate/migrate.cpp" \
+        "$ROOT/tools/migrate/image.cpp" -lz || return 1
     "$out/migrate_test" "$out/migrate_test_tmp" || return 1
 
     # One zip handle, two readers. A pack keeps a single unzFile open and hands

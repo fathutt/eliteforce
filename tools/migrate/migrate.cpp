@@ -414,10 +414,168 @@ std::string Printable(const std::string& s)
 
 } // namespace
 
+// ---------------------------------------------------------------------------
+// Sounds. The owner's rule of 24.09, after the measurement in
+// temp/df3/red/mig/snd.txt: of the shared .mp3 that differ in bytes, 60 differ
+// only in their ID3 tags, 124 are the same length in another encoding, and
+// the rest -- nearly all of them NPC lines -- are a different recording.
+//   tags only                 MERGE: the sound is the same;
+//   same length (+-30 ms)     MERGE-PICK(ja), to be checked by ear;
+//   another length            KEEP-BOTH: each game keeps its own line.
+// There is no decoder here, and none is needed for the rule: it reads MPEG
+// frame headers (and a WAV's chunks) for length, and compares the audio with
+// the tags taken off.
+
+namespace
+{
+
+uint32_t Le32(const uint8_t* p)
+{
+    return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
+}
+
+// The MPEG audio of an .mp3: ID3v2 at the front (and its footer) and ID3v1 at
+// the end cut away.
+void Mp3Audio(const std::vector<uint8_t>& b, size_t& start, size_t& end)
+{
+    start = 0;
+    end = b.size();
+    if (b.size() > 10 && b[0] == 'I' && b[1] == 'D' && b[2] == '3')
+    {
+        const size_t tag = ((size_t)(b[6] & 0x7f) << 21) | ((size_t)(b[7] & 0x7f) << 14) |
+                           ((size_t)(b[8] & 0x7f) << 7) | (size_t)(b[9] & 0x7f);
+        start = std::min(b.size(), 10 + tag + ((b[5] & 0x10) ? 10 : 0));
+    }
+    if (end - start >= 128 && b[end - 128] == 'T' && b[end - 127] == 'A' && b[end - 126] == 'G')
+        end -= 128;
+}
+
+// Seconds of MPEG layer III audio, by walking the frame headers; -1 when no
+// frame is found.
+double Mp3Seconds(const std::vector<uint8_t>& b, size_t start, size_t end)
+{
+    static const int kRate1[15] = {0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320};
+    static const int kRate2[15] = {0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160};
+    static const int kHz[4][3] = {{11025, 12000, 8000}, {0, 0, 0}, {22050, 24000, 16000}, {44100, 48000, 32000}};
+    double seconds = 0;
+    int frames = 0;
+    size_t i = start;
+    while (i + 4 <= end)
+    {
+        const uint32_t h = (uint32_t)b[i] << 24 | (uint32_t)b[i + 1] << 16 | (uint32_t)b[i + 2] << 8 | b[i + 3];
+        const uint32_t ver = (h >> 19) & 3, layer = (h >> 17) & 3, bri = (h >> 12) & 15, sri = (h >> 10) & 3;
+        if (((h >> 21) & 0x7ff) != 0x7ff || ver == 1 || layer != 1 || bri == 0 || bri == 15 || sri == 3)
+        {
+            i++;
+            continue;
+        }
+        const int hz = kHz[ver][sri];
+        const int kbps = (ver == 3) ? kRate1[bri] : kRate2[bri];
+        const int samples = (ver == 3) ? 1152 : 576;
+        const size_t len = (size_t)(samples / 8) * (size_t)kbps * 1000 / (size_t)hz + ((h >> 9) & 1);
+        if (len <= 4)
+        {
+            i++;
+            continue;
+        }
+        seconds += (double)samples / hz;
+        frames++;
+        i += len;
+    }
+    return frames ? seconds : -1.0;
+}
+
+// A WAV's data chunk and its length in seconds; false when it is not one.
+bool WavData(const std::vector<uint8_t>& b, size_t& at, size_t& len, double& seconds)
+{
+    if (b.size() < 12 || memcmp(b.data(), "RIFF", 4) || memcmp(b.data() + 8, "WAVE", 4))
+        return false;
+    uint32_t bytesPerSecond = 0;
+    bool bData = false;
+    size_t i = 12;
+    while (i + 8 <= b.size())
+    {
+        const size_t n = Le32(&b[i + 4]);
+        if (!memcmp(&b[i], "fmt ", 4) && n >= 16 && i + 8 + 16 <= b.size())
+            bytesPerSecond = Le32(&b[i + 16]);
+        else if (!memcmp(&b[i], "data", 4))
+        {
+            at = i + 8;
+            len = std::min(n, b.size() - at);
+            bData = true;
+        }
+        i += 8 + n + (n & 1);
+    }
+    if (!bData || !bytesPerSecond)
+        return false;
+    seconds = (double)len / bytesPerSecond;
+    return true;
+}
+
+} // namespace
+
+SoundMatch CompareSound(const std::string& path, const std::vector<uint8_t>& jo, const std::vector<uint8_t>& ja,
+                        std::string* pDetail)
+{
+    const std::string ext = Ext(path);
+    size_t sa = 0, ea = 0, sb = 0, eb = 0;
+    double ta = -1, tb = -1;
+    if (ext == ".mp3")
+    {
+        Mp3Audio(jo, sa, ea);
+        Mp3Audio(ja, sb, eb);
+        if (ea - sa == eb - sb && !memcmp(jo.data() + sa, ja.data() + sb, ea - sa))
+            return SoundMatch::TagsOnly;
+        ta = Mp3Seconds(jo, sa, ea);
+        tb = Mp3Seconds(ja, sb, eb);
+    }
+    else if (ext == ".wav")
+    {
+        size_t la = 0, lb = 0;
+        if (!WavData(jo, sa, la, ta) || !WavData(ja, sb, lb, tb))
+            return SoundMatch::Unread;
+        if (la == lb && !memcmp(jo.data() + sa, ja.data() + sb, la))
+            return SoundMatch::TagsOnly;
+    }
+    else
+    {
+        return SoundMatch::Unread;
+    }
+    if (ta < 0 || tb < 0)
+        return SoundMatch::Unread;
+    if (pDetail)
+    {
+        char aBuf[96];
+        snprintf(aBuf, sizeof(aBuf), "JO %.3f s, JA %.3f s", ta, tb);
+        *pDetail = aBuf;
+    }
+    return (ta - tb <= 0.03 && tb - ta <= 0.03) ? SoundMatch::SameLength : SoundMatch::OtherLength;
+}
+
 Diff Describe(const std::string& path, const std::vector<uint8_t>& jo, const std::vector<uint8_t>& ja)
 {
     Diff d;
     char aBuf[256];
+
+    if (Ext(path) == ".mp3" || Ext(path) == ".wav")
+    {
+        switch (CompareSound(path, jo, ja, &d.detail))
+        {
+            case SoundMatch::TagsOnly:
+                d.category = "sound: tags only";
+                break;
+            case SoundMatch::SameLength:
+                d.category = "sound: same length";
+                break;
+            case SoundMatch::OtherLength:
+                d.category = "sound: other length";
+                break;
+            case SoundMatch::Unread:
+                d.category = "sound: unread";
+                break;
+        }
+        return d;
+    }
 
     if (!IsTextExt(Ext(path)))
     {
@@ -485,12 +643,21 @@ Diff Describe(const std::string& path, const std::vector<uint8_t>& jo, const std
 // merge, they drop nothing, and a changed answer is a changed line here and a
 // fresh manifest. Everything no rule covers is OPEN.
 
-Action Rule(const std::string& path, Verdict v)
+Action Rule(const std::string& path, Verdict v, const std::string& category)
 {
     if (v == Verdict::Same)
         return {"MERGE", "identical bytes"};
     if (v == Verdict::Spelling)
         return {"MERGE", "same content, written differently; Academy's bytes (plan 5.2, default)"};
+
+    // Sounds: the owner's rule of 24.09, see CompareSound. An unread one
+    // stays OPEN.
+    if (category == "sound: tags only")
+        return {"MERGE", "owner 2026-09-24: only the tags differ, the sound is the same"};
+    if (category == "sound: same length")
+        return {"MERGE-PICK(ja)", "owner 2026-09-24: the same length in another encoding; Academy's, checked by ear"};
+    if (category == "sound: other length")
+        return {"KEEP-BOTH", "owner 2026-09-24: a different recording; each game keeps its own"};
 
     const std::string ext = Ext(path);
     // Pictures, models, animation and video that differ: a person looks at
@@ -509,6 +676,10 @@ const char* NotAnAsset(const std::string& path)
 {
     if (path.compare(0, 6, "saves/") == 0)
         return "a player's saved games";
+    // sound/chars/ is the English speech; chr_d, chr_e and chr_f are German,
+    // Spanish and French.
+    if (path.compare(0, 10, "sound/chr_") == 0)
+        return "speech in another language; only English is taken (DF-Shared-Formats section 2, owner 05.09)";
     if (path.find('/') == std::string::npos)
     {
         const std::string ext = Ext(path);

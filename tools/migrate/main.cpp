@@ -15,17 +15,21 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 //
 //   df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]
 //   df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]
+//   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png [--force]
 //
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
 
+#include "tools/migrate/image.h"
 #include "tools/migrate/migrate.h"
 
 #include <stdio.h>
 #include <string.h>
 
+#include <filesystem>
 #include <map>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 using namespace df3migrate;
@@ -35,7 +39,8 @@ namespace
 
 struct Args
 {
-    std::string jo, ja, report, manifest, out;
+    std::string jo, ja, report, manifest, out, to, only;
+    bool bForce = false;
 };
 
 bool ParseArgs(int argc, char** argv, Args& a)
@@ -44,6 +49,11 @@ bool ParseArgs(int argc, char** argv, Args& a)
     {
         const char* p = argv[i];
         std::string* pDst = nullptr;
+        if (!strcmp(p, "--force"))
+        {
+            a.bForce = true;
+            continue;
+        }
         if (!strcmp(p, "--jo"))
             pDst = &a.jo;
         else if (!strcmp(p, "--ja"))
@@ -54,6 +64,10 @@ bool ParseArgs(int argc, char** argv, Args& a)
             pDst = &a.manifest;
         else if (!strcmp(p, "--out"))
             pDst = &a.out;
+        else if (!strcmp(p, "--to"))
+            pDst = &a.to;
+        else if (!strcmp(p, "--only"))
+            pDst = &a.only;
         if (!pDst || i + 1 >= argc)
         {
             fprintf(stderr, "df3migrate: unknown or incomplete argument '%s'\n", p);
@@ -191,13 +205,13 @@ int Inventory(const Args& a)
             continue;
         }
         const Verdict v = Compare(path, bytesJo, bytesJa);
-        const Action act = Rule(path, v);
         Diff d;
         if (v == Verdict::Different)
         {
             d = Describe(path, bytesJo, bytesJa);
             Count(categories, d.category);
         }
+        const Action act = Rule(path, v, d.category);
         Count(verdicts, VerdictName(v));
         Count(actions, act.pAction);
         if (!strcmp(act.pAction, "OPEN"))
@@ -326,10 +340,220 @@ int Plan(const Args& a)
     return rc;
 }
 
+// ---------------------------------------------------------------------------
+// run: the plan, written out -- for the kinds of file --only names, so that the
+// migration goes kind by kind and a kind still waiting on the owner (an OPEN
+// row) does not hold up the others.
+//
+// What each kind becomes. Slice 1: a TGA becomes a PNG of the same picture
+// (alpha dropped only where it is 255 everywhere), and a PNG is copied as it
+// is, after a check that it is one. A kind with no conversion yet is refused.
+//
+// A FILE ALREADY IN data/ IS SOMEBODY'S WORK. The same bytes again are left
+// alone; different bytes are refused unless --force, because the tree is the
+// source now and an edit in it outranks the retail file it came from.
+
+std::set<std::string> SplitList(const std::string& s)
+{
+    std::set<std::string> out;
+    size_t start = 0;
+    while (start <= s.size())
+    {
+        size_t end = s.find(',', start);
+        if (end == std::string::npos)
+            end = s.size();
+        if (end > start)
+            out.insert(s.substr(start, end - start));
+        start = end + 1;
+    }
+    return out;
+}
+
+// Where a file of this kind lands, and whether this slice converts it.
+bool DestFor(const std::string& placed, std::string& dest, std::string& err)
+{
+    const std::string ext = Ext(placed);
+    if (ext == ".tga")
+    {
+        dest = placed.substr(0, placed.size() - ext.size()) + ".png";
+        return true;
+    }
+    if (ext == ".png")
+    {
+        dest = placed;
+        return true;
+    }
+    err = placed + ": no conversion for " + (ext.empty() ? std::string("(no extension)") : ext) + " yet";
+    return false;
+}
+
+bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vector<uint8_t>& out, std::string& err)
+{
+    const std::string ext = Ext(path);
+    if (ext == ".tga")
+    {
+        Image img;
+        if (!DecodeTga(in.data(), in.size(), img, err))
+        {
+            err = path + ": " + err;
+            return false;
+        }
+        DropOpaqueAlpha(img);
+        out = EncodePng(img);
+        return true;
+    }
+    if (ext == ".png")
+    {
+        if (!LooksLikePng(in.data(), in.size(), nullptr, nullptr))
+        {
+            err = path + ": not a PNG";
+            return false;
+        }
+        out = in;
+        return true;
+    }
+    err = path + ": no conversion for this kind";
+    return false;
+}
+
+int Run(const Args& a)
+{
+    namespace fs = std::filesystem;
+    if (a.manifest.empty() || a.to.empty() || a.only.empty())
+    {
+        fprintf(stderr, "df3migrate run: --manifest, --to and --only are required\n");
+        return 1;
+    }
+    const std::set<std::string> only = SplitList(a.only);
+    std::string text, err;
+    std::map<std::string, ManifestRow> rows;
+    if (!ReadFile(a.manifest, text) || !ParseManifest(text, rows, err))
+    {
+        fprintf(stderr, "df3migrate run: %s: %s\n", a.manifest.c_str(), err.empty() ? "cannot read" : err.c_str());
+        return 1;
+    }
+    Game jo, ja;
+    if (!OpenBoth(a, jo, ja))
+        return 1;
+
+    // Pass 1: every destination, before a byte is written, so that a
+    // collision or a refused row stops the run with the tree untouched.
+    struct Job
+    {
+        std::string path, dest;
+        Side from;
+    };
+    std::vector<Job> jobs;
+    std::map<std::string, std::string> claimed;
+    std::vector<std::string> errors;
+    for (const std::string& path : Union(jo, ja))
+    {
+        if (!only.count(Ext(path)))
+            continue;
+        const auto io = jo.entries.find(path);
+        const auto ia = ja.entries.find(path);
+        const bool bJo = io != jo.entries.end();
+        const bool bJa = ia != ja.entries.end();
+        const auto r = rows.find(path);
+        const ManifestRow* pRow = r == rows.end() ? nullptr : &r->second;
+        if (bJo && bJa && pRow)
+        {
+            std::vector<uint8_t> bytesJo, bytesJa;
+            if (!ReadEntry(jo, io->second, bytesJo, err) || !ReadEntry(ja, ia->second, bytesJa, err) ||
+                !RowMatches(*pRow, Sha1Hex(bytesJo.data(), bytesJo.size()), Sha1Hex(bytesJa.data(), bytesJa.size()),
+                            err))
+            {
+                errors.push_back(err);
+                continue;
+            }
+        }
+        std::vector<Placement> placed;
+        if (!Place(path, bJo, bJa, pRow, placed, err))
+        {
+            errors.push_back(err);
+            continue;
+        }
+        for (const Placement& p : placed)
+        {
+            std::string dest;
+            if (!DestFor(p.dest, dest, err))
+            {
+                errors.push_back(err);
+                continue;
+            }
+            auto c = claimed.emplace(dest, path);
+            if (!c.second)
+            {
+                errors.push_back(dest + ": both " + c.first->second + " and " + path + " land here");
+                continue;
+            }
+            jobs.push_back({path, dest, p.from});
+        }
+    }
+    if (!errors.empty())
+    {
+        printf("refused before writing anything: %zu\n", errors.size());
+        for (size_t i = 0; i < errors.size() && i < 20; i++)
+            printf("  %s\n", errors[i].c_str());
+        CloseGame(jo);
+        CloseGame(ja);
+        return 1;
+    }
+
+    // Pass 2: convert and write.
+    std::map<std::string, int> written, same, kept;
+    int failed = 0;
+    for (const Job& j : jobs)
+    {
+        const Game& g = (j.from == Side::Jo) ? jo : ja;
+        const Entry& e = g.entries.at(j.path);
+        std::vector<uint8_t> in, out;
+        if (!ReadEntry(g, e, in, err) || !Convert(j.path, in, out, err))
+        {
+            fprintf(stderr, "df3migrate run: %s\n", err.c_str());
+            failed++;
+            continue;
+        }
+        const fs::path full = fs::path(a.to) / j.dest;
+        const std::string top = j.dest.substr(0, j.dest.find('/'));
+        std::string have;
+        if (ReadFile(full.string(), have))
+        {
+            if (have.size() == out.size() && !memcmp(have.data(), out.data(), out.size()))
+            {
+                same[top]++;
+                continue;
+            }
+            if (!a.bForce)
+            {
+                kept[top]++;
+                continue;
+            }
+        }
+        std::error_code ec;
+        fs::create_directories(full.parent_path(), ec);
+        if (ec || !WriteFile(full.string(), std::string(out.begin(), out.end())))
+        {
+            fprintf(stderr, "df3migrate run: cannot write %s\n", full.string().c_str());
+            failed++;
+            continue;
+        }
+        written[top]++;
+    }
+    PrintCounts("written:", written);
+    PrintCounts("already there, the same bytes:", same);
+    PrintCounts("already there, DIFFERENT -- kept, not overwritten (--force to overwrite):", kept);
+    printf("failed: %d\n", failed);
+    CloseGame(jo);
+    CloseGame(ja);
+    return failed ? 1 : 0;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
                     "       df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]\n"
+                    "       df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only EXT[,EXT] [--force]\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
     return 2;
 }
@@ -347,5 +571,7 @@ int main(int argc, char** argv)
         return Inventory(a);
     if (!strcmp(argv[1], "plan"))
         return Plan(a);
+    if (!strcmp(argv[1], "run"))
+        return Run(a);
     return Usage();
 }

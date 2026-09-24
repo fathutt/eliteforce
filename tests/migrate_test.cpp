@@ -13,6 +13,7 @@ Free Software Foundation -- version 2 only, not "or any later version".
 // builds, loose files beside them and the things that are not assets. No
 // retail data is read here. AMG-01.
 
+#include "tools/migrate/image.h"
 #include "tools/migrate/migrate.h"
 
 #include <stdio.h>
@@ -321,6 +322,165 @@ void TestContainers(const std::filesystem::path& root)
     CHECK(!OpenGame((root / "jo").string(), g, err));
 }
 
+// ---------------------------------------------------------------------------
+// Pictures (slice 1).
+
+std::vector<uint8_t> TgaHeader(int type, int bpp, int w, int h, bool bTop, int idLen)
+{
+    std::vector<uint8_t> b(18, 0);
+    b[0] = (uint8_t)idLen;
+    b[2] = (uint8_t)type;
+    b[12] = (uint8_t)w;
+    b[14] = (uint8_t)h;
+    b[16] = (uint8_t)bpp;
+    b[17] = (uint8_t)((bpp == 32 ? 8 : 0) | (bTop ? 0x20 : 0));
+    for (int i = 0; i < idLen; i++)
+        b.push_back('i');
+    return b;
+}
+
+// The pixels of an encoded PNG, read back through zlib: filter byte 0 on
+// every row, which is what EncodePng writes.
+bool PngPixels(const std::vector<uint8_t>& png, uint32_t w, uint32_t h, int channels, std::vector<uint8_t>& out)
+{
+    size_t at = 8;
+    std::vector<uint8_t> idat;
+    while (at + 12 <= png.size())
+    {
+        const uint32_t len = (uint32_t)png[at] << 24 | (uint32_t)png[at + 1] << 16 | (uint32_t)png[at + 2] << 8 |
+                             (uint32_t)png[at + 3];
+        if (!memcmp(&png[at + 4], "IDAT", 4))
+            idat.insert(idat.end(), png.begin() + (ptrdiff_t)(at + 8), png.begin() + (ptrdiff_t)(at + 8 + len));
+        at += 12 + len;
+    }
+    const size_t stride = (size_t)w * (size_t)channels;
+    std::vector<uint8_t> raw((stride + 1) * h);
+    uLongf rawLen = (uLongf)raw.size();
+    if (uncompress(raw.data(), &rawLen, idat.data(), (uLong)idat.size()) != Z_OK || rawLen != raw.size())
+        return false;
+    out.clear();
+    for (uint32_t y = 0; y < h; y++)
+    {
+        if (raw[y * (stride + 1)] != 0)
+            return false;
+        out.insert(out.end(), raw.begin() + (ptrdiff_t)(y * (stride + 1) + 1),
+                   raw.begin() + (ptrdiff_t)((y + 1) * (stride + 1)));
+    }
+    return true;
+}
+
+void TestImages()
+{
+    std::string err;
+    Image img;
+
+    // 24 bit, uncompressed, bottom-up: the first row in the file is the
+    // bottom row of the picture, and BGR becomes RGB.
+    std::vector<uint8_t> t = TgaHeader(2, 24, 2, 2, false, 3);
+    const uint8_t rows24[] = {1, 2, 3, 4, 5, 6, /* bottom */ 7, 8, 9, 10, 11, 12 /* top */};
+    t.insert(t.end(), rows24, rows24 + sizeof(rows24));
+    CHECK(DecodeTga(t.data(), t.size(), img, err));
+    CHECK(img.width == 2 && img.height == 2 && img.channels == 3);
+    const uint8_t want24[] = {9, 8, 7, 12, 11, 10, 3, 2, 1, 6, 5, 4};
+    CHECK(img.pixels == std::vector<uint8_t>(want24, want24 + sizeof(want24)));
+
+    // 32 bit, run-length, top-down: a run of three and a raw packet of one.
+    t = TgaHeader(10, 32, 2, 2, true, 0);
+    const uint8_t rle[] = {0x82, 10, 20, 30, 40, 0x00, 50, 60, 70, 80};
+    t.insert(t.end(), rle, rle + sizeof(rle));
+    CHECK(DecodeTga(t.data(), t.size(), img, err));
+    const uint8_t want32[] = {30, 20, 10, 40, 30, 20, 10, 40, 30, 20, 10, 40, 70, 60, 50, 80};
+    CHECK(img.channels == 4 && img.pixels == std::vector<uint8_t>(want32, want32 + sizeof(want32)));
+    CHECK(!DropOpaqueAlpha(img) && img.channels == 4);
+    const Image rgba = img; // the refusals below reset img
+
+    // Refused: a run past the picture, a file that ends early, the kinds no
+    // retail TGA is.
+    t = TgaHeader(10, 32, 2, 2, true, 0);
+    const uint8_t over[] = {0x84, 1, 2, 3, 4};
+    t.insert(t.end(), over, over + sizeof(over));
+    CHECK(!DecodeTga(t.data(), t.size(), img, err) && err.find("past") != std::string::npos);
+    t = TgaHeader(2, 24, 4, 4, false, 0);
+    CHECK(!DecodeTga(t.data(), t.size(), img, err));
+    t = TgaHeader(1, 8, 2, 2, false, 0);
+    t[1] = 1;
+    CHECK(!DecodeTga(t.data(), t.size(), img, err));
+    t = TgaHeader(2, 16, 2, 2, false, 0);
+    t.resize(t.size() + 8);
+    CHECK(!DecodeTga(t.data(), t.size(), img, err));
+    t = TgaHeader(3, 8, 2, 2, false, 0);
+    t.resize(t.size() + 4);
+    CHECK(!DecodeTga(t.data(), t.size(), img, err));
+    CHECK(!DecodeTga(t.data(), 10, img, err));
+
+    // Opaque alpha goes, and the colour stays.
+    Image op;
+    op.width = 2;
+    op.height = 1;
+    op.channels = 4;
+    op.pixels = {1, 2, 3, 255, 4, 5, 6, 255};
+    CHECK(DropOpaqueAlpha(op) && op.channels == 3 && op.pixels == std::vector<uint8_t>({1, 2, 3, 4, 5, 6}));
+
+    // A PNG that reads back to the same pixels, RGB and RGBA.
+    uint32_t w = 0, h = 0;
+    std::vector<uint8_t> png = EncodePng(op), back;
+    CHECK(LooksLikePng(png.data(), png.size(), &w, &h) && w == 2 && h == 1);
+    CHECK(PngPixels(png, 2, 1, 3, back) && back == op.pixels);
+    png = EncodePng(rgba);
+    CHECK(png[8 + 4 + 4 + 9] == 6); // colour type RGBA
+    CHECK(PngPixels(png, 2, 2, 4, back) && back == rgba.pixels);
+    CHECK(!LooksLikePng(t.data(), t.size(), nullptr, nullptr));
+}
+
+// ---------------------------------------------------------------------------
+// Sounds (owner's rule, 24.09).
+
+// An .mp3 of `frames` MPEG-1 layer III frames at 44.1 kHz and 128 kbps, the
+// frame bodies filled with `fill`, with an ID3v2 tag in front when `tag` is
+// not empty.
+std::vector<uint8_t> Mp3(int frames, uint8_t fill, const std::string& tag)
+{
+    std::vector<uint8_t> b;
+    if (!tag.empty())
+    {
+        const uint8_t head[10] = {'I', 'D', '3', 3, 0, 0, 0, 0, 0, (uint8_t)tag.size()};
+        b.insert(b.end(), head, head + 10);
+        b.insert(b.end(), tag.begin(), tag.end());
+    }
+    const size_t len = 144 * 128000 / 44100; // 417
+    for (int f = 0; f < frames; f++)
+    {
+        const uint8_t hdr[4] = {0xff, 0xfb, 0x90, 0x00};
+        b.insert(b.end(), hdr, hdr + 4);
+        b.insert(b.end(), len - 4, fill);
+    }
+    return b;
+}
+
+void TestSounds()
+{
+    std::string detail;
+    // The tags differ, the audio is the same.
+    CHECK(CompareSound("a.mp3", Mp3(10, 1, "old"), Mp3(10, 1, "a newer tag"), &detail) == SoundMatch::TagsOnly);
+    // Same length, other bytes; and another length.
+    CHECK(CompareSound("a.mp3", Mp3(10, 1, ""), Mp3(10, 2, ""), &detail) == SoundMatch::SameLength);
+    CHECK(CompareSound("a.mp3", Mp3(10, 1, ""), Mp3(30, 1, ""), &detail) == SoundMatch::OtherLength);
+    CHECK(detail.find("JO 0.261") != std::string::npos);
+    CHECK(CompareSound("a.mp3", Bytes("not audio"), Mp3(3, 1, ""), &detail) == SoundMatch::Unread);
+
+    Diff d = Describe("sound/a.mp3", Mp3(10, 1, "x"), Mp3(10, 1, "yy"));
+    CHECK(d.category == "sound: tags only");
+    CHECK(!strcmp(Rule("sound/a.mp3", Verdict::Different, d.category).pAction, "MERGE"));
+    CHECK(!strcmp(Rule("sound/a.mp3", Verdict::Different, "sound: same length").pAction, "MERGE-PICK(ja)"));
+    CHECK(!strcmp(Rule("sound/a.mp3", Verdict::Different, "sound: other length").pAction, "KEEP-BOTH"));
+    CHECK(!strcmp(Rule("sound/a.mp3", Verdict::Different, "sound: unread").pAction, "OPEN"));
+
+    // Only English speech is taken (DF-Shared-Formats section 2).
+    CHECK(NotAnAsset("sound/chr_d/kyle/a.mp3") != nullptr);
+    CHECK(NotAnAsset("sound/chr_f/kyle/a.mp3") != nullptr);
+    CHECK(NotAnAsset("sound/chars/kyle/a.mp3") == nullptr);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -335,6 +495,8 @@ int main(int argc, char** argv)
     TestCompareAndRules();
     TestManifestAndPlace();
     TestContainers(root);
+    TestImages();
+    TestSounds();
 
     fs::remove_all(root, ec);
     if (g_failures)

@@ -104,7 +104,20 @@ struct Action
     const char* pAction;
     const char* pReason;
 };
-Action Rule(const std::string& path, Verdict v);
+// `category` is Describe's, for a Different pair; the sound rule reads it.
+Action Rule(const std::string& path, Verdict v, const std::string& category = std::string());
+
+// What two differing sounds are to each other (the owner's rule of 24.09 is
+// in migrate.cpp, above CompareSound).
+enum class SoundMatch
+{
+    Unread,     // not a sound this reads
+    TagsOnly,   // the audio is the same; tags or other chunks differ
+    SameLength, // the same length within 30 ms, other audio bytes
+    OtherLength
+};
+SoundMatch CompareSound(const std::string& path, const std::vector<uint8_t>& jo, const std::vector<uint8_t>& ja,
+                        std::string* pDetail);
 
 // Retail files that are not assets of either game, each with its reason:
 // saves, configuration a player's install writes, the executables' modules,
