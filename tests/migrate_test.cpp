@@ -217,6 +217,9 @@ void TestCompareAndRules()
     CHECK(NotAnAsset("maps/ffa_bespin.bsp") != nullptr);
     CHECK(NotAnAsset("models/flags/r_flag.md3") != nullptr);
     CHECK(NotAnAsset("models/players/flag/x.md3") == nullptr);
+    CHECK(NotAnAsset("gfx/hud/mpi_rflag_x.tga") != nullptr);
+    CHECK(NotAnAsset("ui/assets/statusbar/flag_capture.jpg") != nullptr);
+    CHECK(NotAnAsset("gfx/hud/mpi_jlight.jpg") == nullptr);
     CHECK(NotAnAsset("maps/kejim_post.bsp") == nullptr);
     CHECK(NotAnAsset("levelshots/ffa_bespin.jpg") == nullptr);
 }

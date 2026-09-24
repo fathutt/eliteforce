@@ -715,6 +715,11 @@ const char* NotAnAsset(const std::string& path)
     // them out on 24.09.
     if (path.compare(0, 13, "models/flags/") == 0)
         return "a multiplayer flag; thrown out by the owner (24.09)";
+    // Their icons: the HUD's flag states and the status bar's (no code of ours
+    // names them, grep 24.09); thrown out with the flags.
+    if (path.compare(0, 17, "gfx/hud/mpi_bflag") == 0 || path.compare(0, 17, "gfx/hud/mpi_rflag") == 0 ||
+        path.compare(0, 25, "ui/assets/statusbar/flag_") == 0)
+        return "a multiplayer flag's icon; thrown out by the owner (24.09)";
     return nullptr;
 }
 
