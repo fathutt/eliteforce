@@ -2146,18 +2146,60 @@ void RB_SurfaceEntity( const surfaceType_t *surfType ) {
 	//
 	// Said once per type rather than per frame, because this is called from the
 	// back end and CG_Clouds submits its entity every frame of every scene.
+	//
+	// AND IT SAYS WHAT (FIX-15). A warning that names a type and not the object
+	// cannot be checked: yavin1 printed "type 0 (RT_MODEL)" and nothing in the
+	// line said which of its hundreds of models it was. RT_MODEL arrives here
+	// when R_AddEntitySurfaces had no model to hand the entity - a handle that
+	// names nothing, or a model that registered and did not load (MOD_BAD, no
+	// Ghoul2 instance either) - so for that type the line names the handle and
+	// the file, once per handle rather than once per type: two different
+	// missing models are two different faults. The other types carry no model,
+	// and what identifies them is the shader they were given.
 	default:
 		{
 			static qboolean saidType[RT_MAX_REF_ENTITY_TYPE + 1];
-			const int type = backEnd.currentEntity->e.reType;
+			static qboolean saidModel[MAX_MOD_KNOWN];
+			const refEntity_t *re = &backEnd.currentEntity->e;
+			const int type = re->reType;
 
 			allow_merge = qfalse;
 
-			if ( type >= 0 && type <= RT_MAX_REF_ENTITY_TYPE && !saidType[type] ) {
+			if ( type == RT_MODEL ) {
+				const int h = re->hModel;
+				const qboolean known = ( h >= 1 && h < tr.numModels ) ? qtrue : qfalse;
+				const int slot = known ? h : 0;
+
+				if ( !saidModel[slot] ) {
+					saidModel[slot] = qtrue;
+					if ( known ) {
+						CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "WARNING: refEntity type %i "
+							"(%s) has no surface in this renderer and will not be drawn: "
+							"model %i \"%s\" did not load%s\n",
+							type, RE_EntityTypeName( type ), h, R_GetModelByHandle( h )->name,
+							re->ghoul2 ? " (and its Ghoul2 instance holds no model)" : "" );
+					} else {
+						// No file to name, so everything else the entity carries
+						// that says where it came from: yavin1's one is handle 0,
+						// and "handle 0" alone points at every entity in cgame
+						// that forgot to set a model.
+						CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "WARNING: refEntity type %i "
+							"(%s) has no surface in this renderer and will not be drawn: "
+							"model handle %i names no model (%i registered); at %.0f %.0f %.0f, "
+							"renderfx 0x%x, shader \"%s\"%s\n",
+							type, RE_EntityTypeName( type ), h, tr.numModels,
+							re->origin[0], re->origin[1], re->origin[2], re->renderfx,
+							re->customShader ? R_GetShaderByHandle( re->customShader )->name : "(none)",
+							re->ghoul2 ? ", a Ghoul2 instance with no model in it" : "" );
+					}
+				}
+			} else if ( type >= 0 && type <= RT_MAX_REF_ENTITY_TYPE && !saidType[type] ) {
 				saidType[type] = qtrue;
 				CL_RefPrintf( PRINT_ALL, S_COLOR_YELLOW "WARNING: refEntity type %i "
-					"(%s) has no surface in this renderer and will not be drawn\n",
-					type, RE_EntityTypeName( type ) );
+					"(%s) has no surface in this renderer and will not be drawn: "
+					"shader \"%s\"\n",
+					type, RE_EntityTypeName( type ),
+					re->customShader ? R_GetShaderByHandle( re->customShader )->name : "(none)" );
 			}
 
 			// The aid is kept, behind the cheat cvar it belongs behind. Drawing
