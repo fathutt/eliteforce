@@ -61,6 +61,8 @@ set(RDVulkanFiles
 	"${SrcDir}/render/vulkan/rg_graph.h"
 	"${SrcDir}/render/vulkan/rg_execute.cpp"
 	"${SrcDir}/render/vulkan/rg_execute.h"
+	"${SrcDir}/render/vulkan/vk_blur_graph.cpp"
+	"${SrcDir}/render/vulkan/vk_blur_graph.h"
 	"${SrcDir}/render/vulkan/tr_allocator.h"
 	"${SrcDir}/render/vulkan/tr_allocator.cpp"
 	"${SrcDir}/render/vulkan/tr_backend.cpp"

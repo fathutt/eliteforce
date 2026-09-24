@@ -563,21 +563,9 @@ void vk_create_render_passes( void )
             vk_create_color_pass( &colorPasses[i] );
     }
 
-    // The blur chains: the same description over and over, one handle per step,
-    // differing only in which image they will be pointed at.
-    // The bloom chain's extract and blurs have no render passes any more: they
-    // draw with dynamic rendering on the render graph (vk_bloom.cpp, RG-12).
-
-    if ( vk.dglowActive ) {
-        for ( i = 0; i < ARRAY_LEN( vk.render_pass.dglow.blur ); i++ ) {
-            const vkColorPass_t blur = {
-                &vk.render_pass.dglow.blur[i], va( "dglow blur %i", i ), qtrue,
-                vk.color_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-                VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-                sceneDeps, 2 };
-            vk_create_color_pass( &blur );
-        }
-    }
+    // The blur chains have no render passes any more - neither the bloom's
+    // extract and blurs nor the glow's blurs: they draw with dynamic rendering
+    // on the render graph (vk_blur_graph.cpp, RG-12).
 
     // The shadow map pass: one depth attachment and no colour at all.
     //
@@ -962,25 +950,6 @@ void vk_create_framebuffers()
         VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.dglow.extract ) );
         VK_SET_OBJECT_NAME( vk.framebuffers.dglow.extract, "framebuffer - dglow extract", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
 
-        for ( i = 0; i < ARRAY_LEN( vk.framebuffers.dglow.blur ); i += 2 )
-        {
-            width /= 2;
-            height /= 2;
-
-            desc.renderPass = vk.render_pass.dglow.blur[i];
-            desc.width = width;
-            desc.height = height;    
-            desc.attachmentCount = 1;
-
-            attachments[0] = vk.dglow_image_view[i + 0 + 1];
-            VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.dglow.blur[i + 0] ) );
-
-            attachments[0] = vk.dglow_image_view[i + 1 + 1];
-            VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.dglow.blur[i + 1] ) );
-
-            VK_SET_OBJECT_NAME( vk.framebuffers.dglow.blur[i + 0], va( "framebuffer - dglow blur %i", i + 0 ), VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-            VK_SET_OBJECT_NAME( vk.framebuffers.dglow.blur[i + 1], va( "framebuffer - dglow blur %i", i + 1 ), VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-        }
     }
 
     if ( vk.aoActive )
@@ -1103,13 +1072,6 @@ void vk_destroy_render_passes( void )
         vk.render_pass.dglow.extract = VK_NULL_HANDLE;
     }
 
-    for ( i = 0; i < ARRAY_LEN( vk.render_pass.dglow.blur ); i++ ) {
-        if ( vk.render_pass.dglow.blur[i] != VK_NULL_HANDLE ) {
-            vkDestroyRenderPass( vk.device, vk.render_pass.dglow.blur[i], NULL );
-            vk.render_pass.dglow.blur[i] = VK_NULL_HANDLE;
-        }
-    }
-
     if ( vk.render_pass.dglow.blend != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.dglow.blend, NULL );
         vk.render_pass.dglow.blend = VK_NULL_HANDLE;
@@ -1198,12 +1160,6 @@ void vk_destroy_framebuffers( void )
         vk.framebuffers.dglow.extract = VK_NULL_HANDLE;
     }
 
-    for ( i = 0; i < ARRAY_LEN( vk.framebuffers.dglow.blur ); i++ ) {
-        if ( vk.framebuffers.dglow.blur[i] != VK_NULL_HANDLE ) {
-            vkDestroyFramebuffer( vk.device, vk.framebuffers.dglow.blur[i], NULL );
-            vk.framebuffers.dglow.blur[i] = VK_NULL_HANDLE;
-        }
-    }
 
 #ifdef VK_PBR_BRDFLUT
     if ( vk.framebuffers.brdflut != VK_NULL_HANDLE ) {
@@ -1522,17 +1478,6 @@ void vk_begin_shadow_render_pass( void )
     // 1024x1024 viewport it found.
     vk.cmd->depth_range = DEPTH_RANGE_COUNT;
     Com_Memset( &vk.cmd->scissor_rect, 0, sizeof( vk.cmd->scissor_rect ) );
-}
-
-void vk_begin_dglow_blur_render_pass( uint32_t index )
-{
-    VkFramebuffer frameBuffer = vk.framebuffers.dglow.blur[index];
-
-    vk.renderWidth = gls.captureWidth / (2 << (index / 2));
-    vk.renderHeight = gls.captureHeight / (2 << (index / 2));
-    vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-    vk_begin_render_pass( vk.render_pass.dglow.blur[index], frameBuffer, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
 void vk_begin_dglow_extract_render_pass( void )

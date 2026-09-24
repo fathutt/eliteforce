@@ -22,6 +22,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_blur_graph.h"
+
+// The glow's blur chain is the bloom's (vkBlurGraph), without the extract:
+// image 0 is written by the glow's scene pass, which is still a render pass
+// outside the graph, and comes into the graph as that pass left it.
+static vkBlurGraph s_dglowGraph;
 
 qboolean vk_begin_dglow_blur( void )
 {
@@ -33,39 +39,22 @@ qboolean vk_begin_dglow_blur( void )
 	vk_clear_depthstencil_attachments( qtrue );
 	vk_end_render_pass(); // end dglow extract
 
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.dglow_image[0],
-		VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		0, 0 );
+	{
+		vkBlurChain_t chain;
+		Com_Memset( &chain, 0, sizeof( chain ) );
+		chain.name = "dglow";
+		chain.zone = -1;
+		chain.images = ARRAY_LEN( vk.dglow_image );
+		chain.image = vk.dglow_image;
+		chain.view = vk.dglow_image_view;
+		chain.descriptor = vk.dglow_image_descriptor;
+		chain.blur = vk.dglow_blur_pipeline;
+		chain.format = vk.color_format;
+		chain.width = gls.captureWidth;
+		chain.height = gls.captureHeight;
+		chain.extract = NULL;
 
-	for ( i = 0; i < VK_NUM_BLUR_PASSES * 2; i += 2 ) {
-
-		// horizontal blur
-		vk_begin_dglow_blur_render_pass( i + 0 );
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dglow_blur_pipeline[i + 0] );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.dglow_image_descriptor[i + 0], 0, NULL );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-		vk_end_render_pass();
-
-		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.dglow_image[i],
-			VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			0, 0 );
-
-		// vectical blur
-		vk_begin_dglow_blur_render_pass( i + 1 );
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.dglow_blur_pipeline[i + 1] );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.dglow_image_descriptor[i + 1], 0, NULL );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-		vk_end_render_pass();
-
-		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.dglow_image[i + 1],
-			VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			0, 0 );
+		s_dglowGraph.run( chain, vk.cmd->command_buffer );
 	}
 
 	vk_begin_post_blend_render_pass( vk.render_pass.dglow.blend, qtrue );

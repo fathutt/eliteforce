@@ -1281,8 +1281,8 @@ typedef struct {
 			VkRenderPass blend;
 		} bloom;
 
+		// The glow's blurs draw with dynamic rendering (vk_blur_graph.cpp).
 		struct {
-			VkRenderPass blur[VK_NUM_BLUR_PASSES * 2];
 			VkRenderPass extract;
 			VkRenderPass blend;
 		} dglow;
@@ -1318,7 +1318,6 @@ typedef struct {
 		VkFramebuffer ao_blur;
 
 		struct {
-			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
 			VkFramebuffer extract;
 		} dglow;
 	} framebuffers;
@@ -2072,7 +2071,6 @@ void		vk_begin_post_depth_extract_render_pass( void );
 
 // dynamic glow
 void		vk_begin_dglow_extract_render_pass( void );
-void		vk_begin_dglow_blur_render_pass( uint32_t index );
 qboolean	vk_begin_dglow_blur( void );
 
 // cubemap

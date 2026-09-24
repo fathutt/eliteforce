@@ -2122,7 +2122,8 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
             break;
         case 2:
             pipeline = &vk.dglow_blur_pipeline[index];
-            renderpass = vk.render_pass.dglow.blur[index];
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_blur_graph.cpp
+            dynamic_format = vk.color_format;
             frag_spec_data.correction = 0.15; // intensity?
             break;
         default:
