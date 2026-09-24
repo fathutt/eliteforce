@@ -635,7 +635,6 @@ void get_viewport( VkViewport *viewport, Vk_Depth_Range depth_range ) {
 
 	switch (depth_range) {
 		default:
-#ifdef USE_REVERSED_DEPTH
 		//case DEPTH_RANGE_NORMAL:
 			viewport->minDepth = 0.0f;
 			viewport->maxDepth = 1.0f;
@@ -649,27 +648,9 @@ void get_viewport( VkViewport *viewport, Vk_Depth_Range depth_range ) {
 			viewport->maxDepth = 0.0f;
 			break;
 		case DEPTH_RANGE_WEAPON:
-			viewport->minDepth = 0.6f;
+			viewport->minDepth = 0.7f;	// the mirror of 0 .. 0.3; it was 0.6, a slice a third wider
 			viewport->maxDepth = 1.0f;
 			break;
-#else
-		//case DEPTH_RANGE_NORMAL:
-			viewport->minDepth = 0.0f;
-			viewport->maxDepth = 1.0f;
-			break;
-		case DEPTH_RANGE_ZERO:
-			viewport->minDepth = 0.0f;
-			viewport->maxDepth = 0.0f;
-			break;
-		case DEPTH_RANGE_ONE:
-			viewport->minDepth = 1.0f;
-			viewport->maxDepth = 1.0f;
-			break;
-		case DEPTH_RANGE_WEAPON:
-			viewport->minDepth = 0.0f;
-			viewport->maxDepth = 0.3f;
-			break;
-#endif
 	}
 }
 

@@ -210,11 +210,7 @@ void RB_AddFlare( void *surface, int fogNum, vec3_t point, vec3_t color, vec3_t 
 
 	f->eyeZ = eye[2];
 
-#ifdef USE_REVERSED_DEPTH
 	f->drawZ = (clip[2] + 0.10) / clip[3];
-#else
-	f->drawZ = (clip[2] - 0.10) / clip[3];
-#endif
 
 }
 

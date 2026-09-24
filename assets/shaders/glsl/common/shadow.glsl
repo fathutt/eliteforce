@@ -20,18 +20,19 @@
 
 // A perspective depth buffer back into world units.
 //
-// Vulkan's clip space puts z in 0..1 and this renderer's projection matrix is
-// already written for it - R_SetupProjectionZ gives zero at the near plane and
-// one at the far one - so this is the Vulkan form and not the OpenGL one with
-// the 2d-1 remap in it. The two agree at both ends and disagree everywhere
-// between, which is the sort of wrong that looks like a bias problem.
+// Vulkan's clip space puts z in 0..1, and depth in this renderer runs backwards
+// (vk_local.h): R_SetupShadowMatrices gives ONE at the near plane and nought at
+// the far one. So this is the reversed Vulkan form - not the forward one, and
+// not the OpenGL one with the 2d-1 remap in it. All three agree somewhere and
+// disagree everywhere else, which is the sort of wrong that looks like a bias
+// problem.
 //
 // What comes out is the distance ALONG THE FACE'S AXIS, not the distance to the
 // light, because that is what a ninety-degree perspective projection measures.
 // The comparison below uses the same quantity on both sides, so the two agree
 // without anyone taking a square root.
 float shadowLinear( float d, float zNear, float zFar ) {
-	return ( zNear * zFar ) / ( zFar - d * ( zFar - zNear ) );
+	return ( zNear * zFar ) / ( zNear + d * ( zFar - zNear ) );
 }
 
 // A direction from the light into one of six tiles, and where in that tile.
@@ -228,11 +229,15 @@ float sunShadowFactorAt( sampler2D atlas, vec3 world,
 	float inset = ( pcf + 1.0 ) * invAtlas.x * float(SHADOW_TILE_COLS);
 	uv = clamp( uv, vec2(inset), vec2(1.0 - inset) );
 
+	// Depth runs backwards (vk_local.h) and the cascades are built that way
+	// (SunShadowFit, reversed): NEARER THE SUN IS LARGER. So the bias moves the
+	// point towards the sun by adding, and a point is in shadow when something
+	// in the map is nearer the sun than it is - when the map holds MORE.
 	vec2  at = ( tile + uv ) * scale;
-	float here = ndc.z - bias;
+	float here = ndc.z + bias;
 
 	if ( pcf <= 0.0 ) {
-		return ( here > texture( atlas, at ).r ) ? 0.0 : 1.0;
+		return ( here < texture( atlas, at ).r ) ? 0.0 : 1.0;
 	}
 
 	vec2  step_ = pcf * invAtlas;
@@ -242,7 +247,7 @@ float sunShadowFactorAt( sampler2D atlas, vec3 world,
 		for ( int x = -1; x <= 1; x++ ) {
 			vec2 tap = at + vec2( float(x), float(y) ) * step_;
 
-			sum += ( here > texture( atlas, tap ).r ) ? 0.0 : 1.0;
+			sum += ( here < texture( atlas, tap ).r ) ? 0.0 : 1.0;
 		}
 	}
 

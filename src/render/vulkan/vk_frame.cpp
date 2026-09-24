@@ -450,9 +450,9 @@ static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, con
     depth.storeOp = ops.depthStore;
     depth.stencilLoadOp = ops.stencilLoad;
     depth.stencilStoreOp = ops.stencilStore;
-#ifndef USE_REVERSED_DEPTH
-    depth.clear.depthStencil.depth = 1.0f;
-#endif
+    // Reversed depth: nought is the far plane, so a cleared buffer is "nothing
+    // drawn yet". Written out rather than left to the zeroed descriptor.
+    depth.clear.depthStencil.depth = 0.0f;
     depth.outLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
     depth.outStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
     depth.outAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
@@ -740,11 +740,7 @@ void vk_begin_shadow_render_pass( void )
 
     map.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     map.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-#ifdef USE_REVERSED_DEPTH
     map.clear.depthStencil.depth = 0.0f;
-#else
-    map.clear.depthStencil.depth = 1.0f;
-#endif
 
     map.outLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
     map.outStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;

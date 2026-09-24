@@ -832,11 +832,7 @@ void vk_clear_depthstencil_attachments( qboolean clear_stencil ) {
         return;
 
     attachment.colorAttachment = 0;
-#ifdef USE_REVERSED_DEPTH
     attachment.clearValue.depthStencil.depth = 0.0f;
-#else
-    attachment.clearValue.depthStencil.depth = 1.0f;
-#endif
     attachment.clearValue.depthStencil.stencil = 0;
 
     if ( clear_stencil && glConfig.stencilBits > 0 ) {

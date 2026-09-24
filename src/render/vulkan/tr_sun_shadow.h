@@ -397,7 +397,8 @@ static inline void SunShadowSplits( float zNear, float zFar, int count,
 // Built from the camera's own origin, axes and field of view rather than by
 // inverting a view-projection matrix. The inversion is the usual way and it is
 // worse here for two reasons: it goes through the projection's depth
-// convention, which this renderer has two of - reversed and not - so the same
+// convention, which can go either way - SunShadowOrtho builds both and tests/
+// checks both, though the renderer now uses only the reversed one - so the same
 // code would produce different corners on the two paths; and it cannot be
 // checked against anything, because the thing it is checked against is the
 // matrix it came from.

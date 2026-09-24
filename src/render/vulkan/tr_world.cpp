@@ -649,8 +649,10 @@ static void R_SetupSunCascades( void )
 			tr.viewParms.fovX, tr.viewParms.fovY,
 			splits[i], splits[i + 1], corners );
 
+		// 1: depth runs backwards (vk_local.h), and the cascades are drawn with
+		// the same pipelines as everything else, so the same compare.
 		SunShadowFit( corners, tr.sunDirection, (int)vk.shadowMap.tile, pad,
-			0, tr.viewParms.sunCascadeView[i], tr.viewParms.sunCascadeProj[i],
+			1, tr.viewParms.sunCascadeView[i], tr.viewParms.sunCascadeProj[i],
 			centre, &radius );
 
 		depth = 2.0f * radius + pad;

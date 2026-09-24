@@ -347,13 +347,17 @@ static VkFormat get_depth_format( VkPhysicalDevice physical_device ) {
     VkFormat formats[2];
     uint32_t i;
 
+    // Float first. Depth runs backwards (vk_local.h), and that only pays in a
+    // floating-point buffer: its precision gathers near nought, which is where
+    // reversed depth puts the distance. In 24-bit fixed point the two cancel
+    // out to roughly what forward depth had. Fixed point stays as the fallback.
     if ( glConfig.stencilBits > 0 ) {
-        formats[0] = glConfig.depthBits == 16 ? VK_FORMAT_D16_UNORM_S8_UINT : VK_FORMAT_D24_UNORM_S8_UINT;
-        formats[1] = VK_FORMAT_D32_SFLOAT_S8_UINT;
+        formats[0] = VK_FORMAT_D32_SFLOAT_S8_UINT;
+        formats[1] = glConfig.depthBits == 16 ? VK_FORMAT_D16_UNORM_S8_UINT : VK_FORMAT_D24_UNORM_S8_UINT;
     }
     else {
-        formats[0] = glConfig.depthBits == 16 ? VK_FORMAT_D16_UNORM : VK_FORMAT_X8_D24_UNORM_PACK32;
-        formats[1] = VK_FORMAT_D32_SFLOAT;
+        formats[0] = VK_FORMAT_D32_SFLOAT;
+        formats[1] = glConfig.depthBits == 16 ? VK_FORMAT_D16_UNORM : VK_FORMAT_X8_D24_UNORM_PACK32;
     }
 
     for (i = 0; i < ARRAY_LEN(formats); i++) {

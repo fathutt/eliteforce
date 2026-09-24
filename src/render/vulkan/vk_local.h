@@ -162,7 +162,24 @@ typedef unsigned int uvec4_t[4];
 #define MIN(x,y) ((x)<(y)?(x):(y))
 #endif
 
-//#define USE_REVERSED_DEPTH
+// DEPTH RUNS BACKWARDS IN THIS RENDERER: one at the near plane, nought at the far
+// one, compared GREATER_OR_EQUAL, cleared to nought (RG-15). A float depth buffer
+// keeps most of its precision near nought, the perspective divide spends most of
+// the range near the eye, and running one against the other is what spreads
+// precision evenly enough that a coastline a few kilometres out stops z-fighting.
+//
+// It used to be a define, USE_REVERSED_DEPTH, commented out because decals
+// disappeared with it on. They disappeared because depth bias is DYNAMIC state
+// here, so the sign flipped in the pipeline never reached the GPU, and the two
+// vkCmdSetDepthBias calls pushed every decal behind its wall. A second branch
+// nobody builds is how that goes unseen, so there is one path now.
+//
+// For the same near and far planes the two conventions are exactly
+// d_reversed = 1 - d_forward, which is the whole of what a reader needs.
+// Depth read back through the projection (c / ( d + b ), b and c taken from
+// projectionMatrix) turns itself round and needs nothing; a shader that tests
+// the depth against a constant - "1.0 is the sky" - does not, and each of those
+// says so where it stands.
 
 // Texture and geometry uploads go through a second command buffer and a pair of
 // semaphores rather than blocking the frame. Quake3e turned this off by default

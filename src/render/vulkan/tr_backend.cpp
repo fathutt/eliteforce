@@ -1211,8 +1211,10 @@ static void RB_DrawItems( int numDrawItems, const DrawItem *drawItems )
 			vkCmdSetViewport(vk.cmd->command_buffer, 0, 1, &viewport);
 		}
 
+		// Negated: depth runs backwards (vk_local.h), so "towards the eye" is a
+		// larger value. The pipeline's own bias factors are overridden by this.
 		if ( drawItem.polygonOffset )
-			vkCmdSetDepthBias( vk.cmd->command_buffer, r_offsetUnits->value, 0.0f, r_offsetFactor->value );
+			vkCmdSetDepthBias( vk.cmd->command_buffer, -r_offsetUnits->value, 0.0f, -r_offsetFactor->value );
 
 		// push constants
 		// use push constants for materials as well?

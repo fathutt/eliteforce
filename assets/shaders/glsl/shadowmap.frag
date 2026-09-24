@@ -52,15 +52,20 @@ void main() {
 	// Nothing was drawn here: the clear value, straight through. Shown as pure
 	// blue rather than as white, so "the map is empty" and "the map is full of
 	// distant geometry" are not the same picture.
-	if ( d >= 1.0 ) {
+	// Nought, not one: depth runs backwards (vk_local.h) and the map is cleared
+	// to the far plane.
+	if ( d <= 0.0 ) {
 		out_color = vec4(0.0, 0.0, 1.0, 1.0);
 		return;
 	}
 
+	// Reversed: an orthographic cascade runs from one at the sun to nought at
+	// the far end, and a lamp's face is the reversed perspective form - the same
+	// one shadowLinear uses. (The lamp's used to be the OpenGL form with 2d-1 in
+	// it, which Vulkan's 0..1 depth never needed.)
 	float linear = ( push.zNear <= 0.0 )
-		? d * push.zFar
-		: (2.0 * push.zNear * push.zFar)
-			/ (push.zFar + push.zNear - (2.0 * d - 1.0) * (push.zFar - push.zNear));
+		? ( 1.0 - d ) * push.zFar
+		: ( push.zNear * push.zFar ) / ( push.zNear + d * ( push.zFar - push.zNear ) );
 
 	out_color = vec4(vec3(1.0 - clamp(linear / push.zFar, 0.0, 1.0)), 1.0);
 }

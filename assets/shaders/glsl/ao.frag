@@ -168,7 +168,8 @@ void main()
     // reconstruction gives a distance at the far plane, and a horizon search
     // against the sky finds nothing anyway - but it finds it slowly. Answering
     // one here is both correct and most of the cost of a frame of sky.
-    if ( depth >= 1.0 ) {
+    // Nought, because depth runs backwards (vk_local.h): the far plane is 0.
+    if ( depth <= 0.0 ) {
         out_ao = vec2( 1.0, 0.0 );
         return;
     }

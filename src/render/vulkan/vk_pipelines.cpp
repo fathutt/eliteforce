@@ -835,13 +835,8 @@ static void fill_rasterization_state( const Vk_Pipeline_Def *def, renderPass_t r
     if ( def->polygon_offset ) {
         rasterization_state.depthBiasEnable = VK_TRUE;
         rasterization_state.depthBiasClamp = 0.0f; // dynamic depth bias state
-#ifdef USE_REVERSED_DEPTH
         rasterization_state.depthBiasConstantFactor = -r_offsetUnits->value;
         rasterization_state.depthBiasSlopeFactor = -r_offsetFactor->value;
-#else
-        rasterization_state.depthBiasConstantFactor = r_offsetUnits->value;
-        rasterization_state.depthBiasSlopeFactor = r_offsetFactor->value;
-#endif
     }
     else {
         rasterization_state.depthBiasEnable = VK_FALSE;
@@ -906,11 +901,7 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
     depth_stencil_state.depthTestEnable = (def->state_bits & GLS_DEPTHTEST_DISABLE) ? VK_FALSE : VK_TRUE;
     depth_stencil_state.depthWriteEnable = (def->state_bits & GLS_DEPTHMASK_TRUE) ? VK_TRUE : VK_FALSE;
 
-#ifdef USE_REVERSED_DEPTH
     depth_stencil_state.depthCompareOp = (def->state_bits & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_GREATER_OR_EQUAL;
-#else
-    depth_stencil_state.depthCompareOp = (def->state_bits & GLS_DEPTHFUNC_EQUAL) ? VK_COMPARE_OP_EQUAL : VK_COMPARE_OP_LESS_OR_EQUAL;
-#endif
 
     // The pre-pass writes depth and nothing else, and it has to write it
     // whatever the stage's own state bits say: a stage that does not write
@@ -923,11 +914,7 @@ static void fill_depth_stencil_state( const Vk_Pipeline_Def *def,
     if ( def->depth_only ) {
         depth_stencil_state.depthTestEnable = VK_TRUE;
         depth_stencil_state.depthWriteEnable = VK_TRUE;
-#ifdef USE_REVERSED_DEPTH
         depth_stencil_state.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
-#else
-        depth_stencil_state.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-#endif
     }
     depth_stencil_state.depthBoundsTestEnable = VK_FALSE;
 

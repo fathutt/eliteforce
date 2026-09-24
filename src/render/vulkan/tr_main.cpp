@@ -559,13 +559,8 @@ void R_SetupShadowMatrices( const vec3_t origin, int face, float radius,
 	projectionMatrix[0] = 1.0f;		// 1 / tan( fovX / 2 ), fovX = 90
 	projectionMatrix[5] = 1.0f;		// 1 / tan( fovY / 2 ), fovY = 90
 	projectionMatrix[11] = -1.0f;
-#ifdef USE_REVERSED_DEPTH
 	projectionMatrix[10] = zNear / depth;
 	projectionMatrix[14] = zFar * zNear / depth;
-#else
-	projectionMatrix[10] = -zFar / depth;
-	projectionMatrix[14] = -zFar * zNear / depth;
-#endif
 }
 
 static void R_RotateForViewer( orientationr_t *ori, viewParms_t *viewParms )
@@ -786,23 +781,16 @@ static void R_SetupProjectionZ( viewParms_t *dest ) {
 
 	dest->projectionMatrix[2] = 0;
 	dest->projectionMatrix[6] = 0;
-#ifdef USE_REVERSED_DEPTH
 	dest->projectionMatrix[10] = zNear / depth;
 	dest->projectionMatrix[14] = zFar * zNear / depth;
-#else
-	dest->projectionMatrix[10] = -zFar / depth;
-	dest->projectionMatrix[14] = -zFar * zNear / depth;
-#endif
 
 	if (dest->portalView != PV_NONE)
 	{
 		float plane[4], plane2[4];
 		vec4_t q, c;
 
-#ifdef USE_REVERSED_DEPTH
 		dest->projectionMatrix[10] = -zFar / depth;
 		dest->projectionMatrix[14] = -zFar * zNear / depth;
-#endif
 		// transform portal plane into camera space
 		plane[0] = dest->portalPlane.normal[0];
 		plane[1] = dest->portalPlane.normal[1];
@@ -827,12 +815,10 @@ static void R_SetupProjectionZ( viewParms_t *dest ) {
 		dest->projectionMatrix[10] = c[2];
 		dest->projectionMatrix[14] = c[3];
 
-#ifdef USE_REVERSED_DEPTH
 		dest->projectionMatrix[2] = -dest->projectionMatrix[2];
 		dest->projectionMatrix[6] = -dest->projectionMatrix[6];
 		dest->projectionMatrix[10] = -(dest->projectionMatrix[10] + 1.0);
 		dest->projectionMatrix[14] = -dest->projectionMatrix[14];
-#endif
 	}
 }
 

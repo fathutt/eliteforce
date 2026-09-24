@@ -160,13 +160,8 @@ static void get_mvp_transform( float *mvp )
 
 		mvp[0] = mvp0; mvp[1] = 0.0f; mvp[2] = 0.0f; mvp[3] = 0.0f;
 		mvp[4] = 0.0f; mvp[5] = mvp5; mvp[6] = 0.0f; mvp[7] = 0.0f;
-#ifdef USE_REVERSED_DEPTH
 		mvp[8] = 0.0f; mvp[9] = 0.0f; mvp[10] = 0.0f; mvp[11] = 0.0f;
 		mvp[12] = ox; mvp[13] = oy; mvp[14] = 1.0f; mvp[15] = 1.0f;
-#else
-		mvp[8] = 0.0f; mvp[9] = 0.0f; mvp[10] = 1.0f; mvp[11] = 0.0f;
-		mvp[12] = ox; mvp[13] = oy; mvp[14] = 0.0f; mvp[15] = 1.0f;
-#endif
 	}
 	else
 	{
@@ -1654,7 +1649,9 @@ void vk_draw_geometry( Vk_Depth_Range depth_range, qboolean indexed )
 	vk_update_scissor();
 
 	if ( tess.shader->polygonOffset ) {
-		vkCmdSetDepthBias( vk.cmd->command_buffer, r_offsetUnits->value, 0.0f, r_offsetFactor->value );
+		// Negated: depth runs backwards (vk_local.h), so "towards the eye" is a
+		// larger value. The pipeline's own bias factors are overridden by this.
+		vkCmdSetDepthBias( vk.cmd->command_buffer, -r_offsetUnits->value, 0.0f, -r_offsetFactor->value );
 	}
 
 	// issue draw call(s)
