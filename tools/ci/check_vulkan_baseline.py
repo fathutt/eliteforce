@@ -19,9 +19,30 @@ Usage:
 
 from __future__ import annotations
 
+import os
+import re
 import shutil
 import subprocess
 import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def desc_count() -> int:
+    """VK_DESC_COUNT as the renderer builds it: the USE_VK_PBR branch of
+    global.h, which the C++ and the shaders both include.
+
+    Read rather than written down (FIX-04). This check said 11 for weeks after
+    the layout had come down to six sets, so a device reporting eight - Intel's
+    integrated parts, MoltenVK - was noted as unable to run a path it runs.
+    """
+    path = os.path.join(ROOT, "assets", "shaders", "glsl", "global.h")
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    match = re.search(r"#ifdef USE_VK_PBR.*?#define VK_DESC_COUNT\s+(\d+)", text, re.S)
+    if not match:
+        raise SystemExit("%s: no VK_DESC_COUNT under USE_VK_PBR" % path)
+    return int(match.group(1))
 
 # Core Vulkan 1.3 features the engine relies on unconditionally.
 REQUIRED_FEATURES = [
@@ -113,9 +134,10 @@ def main(argv: list[str]) -> int:
         print(f"  {name} = {find(text, name)}")
 
     sets = find(text, "maxBoundDescriptorSets")
-    if sets is not None and sets.isdigit() and int(sets) < 11:
+    need = desc_count()
+    if sets is not None and sets.isdigit() and int(sets) < need:
         print(
-            f"\nnote: maxBoundDescriptorSets = {sets} (< 11). Upstream rd-vulkan would "
+            f"\nnote: maxBoundDescriptorSets = {sets} (< {need}, VK_DESC_COUNT). Upstream rd-vulkan would "
             "silently fall back to useFastLight here and disable PBR without a message. "
             "DF3 has no such fallback since BND-02: it refuses the device by name, "
             "until bindless (BND-04) lifts the limit."

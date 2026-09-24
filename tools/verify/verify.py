@@ -1079,9 +1079,9 @@ def write_report(path: Path, results: dict, info: dict, args, stages: dict | Non
     else:
         lines.append(f"**PBR is OFF, fastlight is running** (maxBoundDescriptorSets {sets}).")
         lines.append("")
-        lines.append("Everything below therefore measures the non-PBR path. If this device reports")
-        lines.append("fewer than 11 descriptor sets, that is the limit bindless removes; it is why")
-        lines.append("bindless is on the critical path rather than an optimisation.")
+        lines.append("Everything below therefore measures the non-PBR path. Only a package built")
+        lines.append("before BND-02 (24.09) can say this: since then the renderer has one lighting")
+        lines.append("path and refuses a device that cannot carry it, naming what is missing.")
 
     map_stage = stages.get("map") or {}
     if map_stage.get("cgame_init"):
