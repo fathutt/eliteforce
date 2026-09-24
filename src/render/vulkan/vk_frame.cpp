@@ -517,18 +517,6 @@ void vk_create_render_passes( void )
     }
 
     const vkColorPass_t colorPasses[] = {
-        // The depth resolve turns the depth attachment into a sampled
-        // single-sample image. Created unconditionally: the target is one pixel
-        // across when soft particles are off, so this costs a handle, and making
-        // it conditional would mean a framebuffer referring to a null render
-        // pass on every machine with the cvar at zero - which is exactly the way
-        // this was first written and exactly what the validation layer said
-        // about it.
-        {   &vk.render_pass.depth_resolve, "depth resolve", qtrue,
-            VK_FORMAT_R32_SFLOAT, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            sceneDeps, 2 },
-
         // The last pass of the frame, and the only one that writes a swapchain
         // image - hence the layouts, and hence the single dependency.
         {   &vk.render_pass.gamma, "gamma", qtrue,
@@ -829,18 +817,6 @@ void vk_create_framebuffers()
         VK_SET_OBJECT_NAME(vk.framebuffers.refraction.extract, "framebuffer - refraction extract", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
     }
 
-    // depth resolve
-    {
-        desc.renderPass = vk.render_pass.depth_resolve;
-        desc.attachmentCount = 1;
-        desc.width = vk.sceneDepthActive ? glConfig.vidWidth : 1;
-        desc.height = vk.sceneDepthActive ? glConfig.vidHeight : 1;
-        attachments[0] = vk.scene_depth_image_view;
-
-        VK_CHECK(vkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.depth_resolve));
-        VK_SET_OBJECT_NAME(vk.framebuffers.depth_resolve, "framebuffer - depth resolve", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
-    }
-
     // shadow map
     if ( vk.shadowMapActive ) {
         desc.renderPass = vk.render_pass.shadow;
@@ -971,11 +947,6 @@ void vk_destroy_render_passes( void )
         vk.render_pass.shadow = VK_NULL_HANDLE;
     }
 
-    if ( vk.render_pass.depth_resolve != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.depth_resolve, NULL );
-        vk.render_pass.depth_resolve = VK_NULL_HANDLE;
-    }
-
     if ( vk.render_pass.dglow.extract != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.dglow.extract, NULL );
         vk.render_pass.dglow.extract = VK_NULL_HANDLE;
@@ -1032,11 +1003,6 @@ void vk_destroy_framebuffers( void )
     if ( vk.framebuffers.shadow != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer( vk.device, vk.framebuffers.shadow, NULL );
         vk.framebuffers.shadow = VK_NULL_HANDLE;
-    }
-
-    if ( vk.framebuffers.depth_resolve != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer( vk.device, vk.framebuffers.depth_resolve, NULL );
-        vk.framebuffers.depth_resolve = VK_NULL_HANDLE;
     }
 
     if ( vk.framebuffers.screenmap != VK_NULL_HANDLE ) {
@@ -1530,6 +1496,17 @@ void vk_begin_post_refraction_extract_render_pass( void )
     vk_begin_render_pass( vk.render_pass.refraction.extract, frameBuffer, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
+// The resolve's draw, on the render graph (RG-12).
+static vkScreenGraph s_depthResolveGraph;
+
+static void vk_depth_resolve_draw( VkCommandBuffer cmd )
+{
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.depth_resolve_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.depth_sample_descriptor, 0, NULL );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
 // Make the scene depth readable by the transparent surfaces that come after it.
 //
 // The copy exists because a fragment may not read the attachment it is being
@@ -1553,14 +1530,6 @@ void vk_depth_resolve( void )
 
 	vk_end_render_pass();
 
-	// The depth attachment becomes a texture for the length of one draw. The
-	// layout it goes to is the depth-specific read-only one rather than the
-	// general shader-read one: the image is still a depth image, and drivers
-	// are entitled to keep it in a depth-specific arrangement.
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.depth_image, aspect,
-		VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-		VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
-		0, 0 );
 
 	// The colour of the scene, for whatever is about to refract it. A straight
 	// copy and not a resolve: vk.color_image is the single-sample attachment the
@@ -1605,17 +1574,42 @@ void vk_depth_resolve( void )
 			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
 	}
 
-	vk_begin_depth_resolve_render_pass();
-	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.depth_resolve_pipeline );
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.depth_sample_descriptor, 0, NULL );
-	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-	vk_end_render_pass();
+	// THE RESOLVE, on the render graph with dynamic rendering (RG-12). The
+	// depth attachment becomes a texture for the length of one draw and goes
+	// back to being an attachment after it; both barriers are the graph's.
+	//
+	// The layout it is read in is the depth-specific read-only one rather than
+	// the general shader-read one: the image is still a depth image, and
+	// drivers are entitled to keep it in a depth-specific arrangement.
+	vk.renderPassIndex = RENDER_PASS_POST_BLEND;
+	{
+		const uint32_t width = vk.sceneDepthActive ? glConfig.vidWidth : 1;
+		const uint32_t height = vk.sceneDepthActive ? glConfig.vidHeight : 1;
 
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.depth_image, aspect,
-		VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
-		VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
-		0, 0 );
+		vkScreenImage_t depth = vk_screen_written( "depth", vk.depth_image, vk.depth_format, glConfig.vidWidth, glConfig.vidHeight );
+		depth.aspect = aspect;
+		depth.layout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		depth.lastStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		depth.lastAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+		depth.readLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
+		depth.outLayout = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+		depth.outStage = VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+		depth.outAccess = VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+		const vkScreenImage_t images[] = {
+			depth,
+			vk_screen_target( "scene depth", vk.scene_depth_image, vk.scene_depth_image_view, VK_FORMAT_R32_SFLOAT, width, height ),
+		};
+		const vkScreenStep_t steps[] = {
+			{ "depth resolve", -1, 1, { 0, 0 }, 1, vk_depth_resolve_draw },
+		};
+		const vkScreenDesc_t desc = { "depth resolve", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+
+		// A graph that cannot run leaves the resolved depth as it was: last
+		// frame's distances, a smaller fault than a frame with an unended
+		// render pass.
+		s_depthResolveGraph.run( desc, vk.cmd->command_buffer );
+	}
 
 	// Whatever pipeline state the full-screen draw left behind is not the state
 	// the surface path expects to find. Same note as vk_bloom.
@@ -1642,19 +1636,6 @@ void vk_depth_resolve( void )
 	Com_Memset( &vk.cmd->descriptor_set, 0, sizeof( vk.cmd->descriptor_set ) );
 
 	vk_begin_post_depth_extract_render_pass();
-}
-
-void vk_begin_depth_resolve_render_pass( void )
-{
-	VkFramebuffer frameBuffer = vk.framebuffers.depth_resolve;
-
-	vk.renderPassIndex = RENDER_PASS_POST_BLEND;
-
-	vk.renderWidth = glConfig.vidWidth;
-	vk.renderHeight = glConfig.vidHeight;
-	vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-	vk_begin_render_pass( vk.render_pass.depth_resolve, frameBuffer, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
 void vk_begin_post_depth_extract_render_pass( void )

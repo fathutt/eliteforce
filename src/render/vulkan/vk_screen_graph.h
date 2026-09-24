@@ -49,6 +49,12 @@ struct vkScreenImage_t
 	VkImageLayout			outLayout;
 	VkPipelineStageFlags2	outStage;
 	VkAccessFlags2			outAccess;
+
+	// What its barriers name, and the layout a step samples it in. Colour and
+	// SHADER_READ_ONLY from both helpers below; a depth buffer read as a
+	// texture sets both (vk_depth_resolve).
+	VkImageAspectFlags		aspect;
+	VkImageLayout			readLayout;
 };
 
 struct vkScreenStep_t

@@ -1834,7 +1834,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // The one shader in the renderer that knows whether multisampling
             // is on, so that nothing else has to.
             fs_module = vk.shaders.depth_resolve_fs[ vk.msaaActive ? 1 : 0 ];
-            renderpass = vk.render_pass.depth_resolve;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_depth_resolve
+            dynamic_format = VK_FORMAT_R32_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "depth resolve pipeline";

@@ -1255,9 +1255,6 @@ typedef struct {
 			VkRenderPass extract;
 		} refraction;
 
-		// Turns the depth attachment into a sampled single-sample image, so a
-		// transparent surface can ask how far away what is behind it is.
-		VkRenderPass depth_resolve;
 		VkRenderPass shadow;
 
 		// The tone map, the occlusion term and its blur, and the screenshot
@@ -1307,7 +1304,6 @@ typedef struct {
 			VkFramebuffer extract;
 		} refraction;
 
-		VkFramebuffer depth_resolve;
 		VkFramebuffer shadow;
 
 		struct {
@@ -2056,7 +2052,6 @@ void		vk_begin_post_refraction_extract_render_pass( void );
 
 // soft particles
 void		vk_depth_resolve( void );
-void		vk_begin_depth_resolve_render_pass( void );
 void		vk_begin_post_depth_extract_render_pass( void );
 
 // dynamic glow

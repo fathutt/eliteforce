@@ -38,6 +38,9 @@ vkScreenImage_t vk_screen_written( const char *name, VkImage image, VkFormat for
 	img.outLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	img.outStage = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
 	img.outAccess = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+
+	img.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
+	img.readLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 	return img;
 }
 
@@ -103,7 +106,8 @@ bool vkScreenGraph::stale( const vkScreenDesc_t &desc ) const
 		if ( a.image != b.image || a.view != b.view || a.format != b.format
 			|| a.width != b.width || a.height != b.height
 			|| a.layout != b.layout || a.lastStage != b.lastStage || a.lastAccess != b.lastAccess
-			|| a.outLayout != b.outLayout || a.outStage != b.outStage || a.outAccess != b.outAccess )
+			|| a.outLayout != b.outLayout || a.outStage != b.outStage || a.outAccess != b.outAccess
+			|| a.aspect != b.aspect || a.readLayout != b.readLayout )
 			return true;
 	}
 
@@ -136,7 +140,8 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 	for ( uint32_t i = 0; i < desc.stepCount; i++ ) {
 		const vkScreenStep_t &s = desc.steps[i];
 		bool bad = s.target >= desc.imageCount || s.readCount > ARRAY_LEN( s.reads ) || s.draw == NULL
-			|| desc.images[s.target].view == VK_NULL_HANDLE;
+			|| desc.images[s.target].view == VK_NULL_HANDLE
+			|| desc.images[s.target].aspect != VK_IMAGE_ASPECT_COLOR_BIT;
 		for ( uint32_t r = 0; !bad && r < s.readCount; r++ )
 			bad = s.reads[r] >= desc.imageCount || s.reads[r] == s.target;
 		if ( bad ) {
@@ -162,7 +167,8 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 		td.width = img.width;
 		td.height = img.height;
 		td.format = img.format;	// imports are never aliased; the description is for the reader
-		td.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		td.usage = ( img.aspect & VK_IMAGE_ASPECT_COLOR_BIT ) ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+		td.usage |= VK_IMAGE_USAGE_SAMPLED_BIT;
 		images[k] = g.importTexture( img.name, td, img.layout, img.lastStage, img.lastAccess );
 	}
 
@@ -172,7 +178,7 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 		passes[i] = g.addPass( s.name );
 		for ( uint32_t r = 0; r < s.readCount; r++ )
 			g.read( passes[i], images[s.reads[r]], VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-				VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL );
+				VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, m_images[s.reads[r]].readLayout );
 		g.write( passes[i], images[s.target], VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
 			VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 	}
@@ -189,7 +195,7 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 	ex.reset( g );
 	for ( uint32_t k = 0; k < m_imageCount; k++ ) {
 		if ( m_images[k].image != VK_NULL_HANDLE )
-			ex.bindImage( images[k], m_images[k].image, VK_IMAGE_ASPECT_COLOR_BIT );
+			ex.bindImage( images[k], m_images[k].image, m_images[k].aspect );
 	}
 	for ( uint32_t i = 0; i < m_stepCount; i++ ) {
 		m_contexts[i] = PassContext{ this, i };
