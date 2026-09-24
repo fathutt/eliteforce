@@ -10615,6 +10615,48 @@ if [ "${DF3_SMOKE_SHADOW:-0}" = "1" ]; then
     forbid 'RE_AddPolyToScene: no shader'
 fi
 
+# RETAIL ITEMS, DRAWN AND SURVIVED (FIX-62, FIX-63) - DF3_SMOKE_RETAILITEMS=1.
+#
+# Two defects found on 24.09 that nothing on this bench could have seen,
+# because the fixture has no item whose world model is an MD3 and retail has
+# nothing else: every Academy pickup but the weapons is one.
+#
+#   FIX-62  CG_Item took "the Ghoul2 list is not empty" for "there is a Ghoul2
+#           model", and ours grows the list for an MD3 too - so ammo, medpacs,
+#           shields and batteries were drawn as model 0, which is nothing.
+#   FIX-63  "spawn <item>" linked the entity before FinishSpawningItem gave it
+#           a number, and the look-at scan handed that empty number to
+#           BG_CanItemBeGrabbed, which ended the level.
+#
+# The stage (tools/ci/local.sh stage_smokeretailitems) stands in the fixture
+# room with retail Academy data beside it, photographs the floor, spawns a
+# thermal detonator pack and a medpac in front of the player and photographs
+# it again. Both defects answer here: with the first, the second frame is the
+# first; with the second, there is no second frame.
+if [ "${DF3_SMOKE_RETAILITEMS:-0}" = "1" ]; then
+    if [ -z "${DF3_SMOKE_EXTRA_BASE:-}" ]; then
+        report "the retail-items lane needs retail Academy data in DF3_SMOKE_EXTRA_BASE"
+    fi
+    require "Spawning 'ammo_thermal'"
+    require "Spawning 'item_medpak_instant'"
+    forbid 'BG_CanItemBeGrabbed'
+    require 'Wrote screenshots/df3_items_none.tga'
+    require 'Wrote screenshots/df3_items.tga'
+    ITEM_SHOTS="$RUN/home/$HOME_DATA_NAME/screenshots"
+    if [ -f "$ITEM_SHOTS/df3_items_none.tga" ] && [ -f "$ITEM_SHOTS/df3_items.tga" ]; then
+        # 24.09, cheap drawing: 1615 pixels changed, centred at 0.50,0.83 of
+        # the frame - the two pickups on the floor 96 units ahead. Without
+        # FIX-62 the count is 0. The floor is the fixture's own, flat and
+        # unlit-white, so nothing else moves between the two frames.
+        if ! python3 "$HERE/tga_diff_where.py" \
+            "$ITEM_SHOTS/df3_items_none.tga" "$ITEM_SHOTS/df3_items.tga" \
+            "0.42,0.74,0.58,0.92" 400; then
+            report "the retail pickups spawned in front of the player were not drawn \
+- an MD3 item given to Ghoul2 and drawn as model 0 looks exactly like this (FIX-62)"
+        fi
+    fi
+fi
+
 if [ "${DF3_SMOKE_GAMECMD:-0}" = "1" ]; then
     # The wire, in one string. ET_PLAYER is printed by the game's own
     # entitylist and by nothing else in this engine.

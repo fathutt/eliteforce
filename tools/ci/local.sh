@@ -2404,6 +2404,29 @@ stage_smokehdrlightmap() {
 # sv.state is not SS_GAME yet. Run it after and they work. The wire was never
 # the problem; the ordering was, and now something asserts the wire so the next
 # report about a game command can be about the command.
+# Retail Academy items in the fixture room: are the MD3 pickups drawn, and does
+# spawning one from the console leave the level standing (FIX-62, FIX-63; the
+# checks are in smoke_headless.sh under DF3_SMOKE_RETAILITEMS).
+#
+# NOT IN LANE_STAGES, and that is the point rather than an omission: it needs a
+# retail install on a Linux disk, which CI does not have and must not be given,
+# and tools/ci/check_lanes.py holds every stage in the default run to having a
+# CI step. So it runs by name - "local.sh smokeretailitems" - on a machine with
+# the data, and says SKIPPED on one without rather than going green.
+stage_smokeretailitems() {
+    local retail="${DF3_RETAIL_JA:-/opt/retail/ja/GameData/base}"
+    if [ ! -d "$retail" ]; then
+        echo "  SKIPPED: no retail Academy at $retail (set DF3_RETAIL_JA)"
+        return 0
+    fi
+    DF3_SMOKE_RETAILITEMS=1 \
+    DF3_SMOKE_EXTRA_BASE="$retail" \
+    DF3_SMOKE_MAP=df3_room \
+    DF3_SMOKE_MAPSTEPS="wait 60;screenshot_tga df3_items_none;wait 10;spawn ammo_thermal;wait 60;spawn item_medpak_instant;wait 120;screenshot_tga df3_items;wait 10" \
+    DF3_SMOKE_DISPLAY="${DF3_SMOKE_RETAILITEMS_DISPLAY:-:122}" \
+        bash "$ROOT/tools/verify/smoke_headless.sh" "$BUILD_ROOT/release"
+}
+
 stage_smokegamecmd() {
     DF3_SMOKE_GAMECMD=1 \
     DF3_SMOKE_DISPLAY="${DF3_SMOKE_GAMECMD_DISPLAY:-:73}" \
