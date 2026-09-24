@@ -551,6 +551,10 @@ void CollectMaterials(const Game& jo, const Game& ja, const std::map<std::string
             }
             for (const ShaderDef& d : defs)
             {
+                // A material named like something that is not an asset (a
+                // multiplayer HUD icon) goes with it.
+                if (NotAnAsset(MaterialName(d.name)))
+                    continue;
                 const std::string file = DfmPath(d.name);
                 if (file.empty())
                 {
