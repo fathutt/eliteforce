@@ -636,7 +636,6 @@ uint32_t vk_shadow_debug_width( void )
 
 void vk_shadowmap_debug( void )
 {
-	uint32_t	i;
 	float		push[4];
 	int			slot;
 
