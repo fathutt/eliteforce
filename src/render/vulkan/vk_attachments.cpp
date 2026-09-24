@@ -56,19 +56,21 @@ typedef struct vk_attach_desc_s {
 //              refraction or glow sweeps (see liquidPass in
 //              vk_shade_geometry.cpp, which also refuses a view that made no
 //              copy of its own).
+//   refraction vk_refraction_extract, its mip chain and the refraction sweep
+//              that reads them, per view.
 //
 // None of them is ever begun inside another, so no two are alive at once, and
 // their images can share memory whatever their sizes and formats. What makes it
 // safe is the other half: every pass that begins one of these images' use
 // takes it in from UNDEFINED, after whatever sampled that memory last - the
 // blur graph's images, the glow's extract targets, the tone map's target, the
-// scene copy's transfer destination.
+// two copies' transfer destinations.
 //
-// NOT the refraction extract, though it looks like one: with it on the list
-// the personal shield came out twice as strong (smokeshield, 24.09), so
-// something reads that image before the frame has written it - last
-// frame's extract, which shared memory turns into another island's
-// picture. Until that reader is found it keeps memory of its own.
+// The refraction extract was first left off this list: with it on, the
+// personal shield came out twice as strong (smokeshield, 24.09). That was
+// the fast path of RB_SubmitDrawSurfs drawing an RF_DISTORTION entity's
+// later surfaces in the main sweep, before the extract - last frame's
+// picture, and with shared memory another island's. Fixed there first.
 // An image added to an island has to keep that promise, or it reads what
 // another island left.
 enum {
@@ -76,7 +78,8 @@ enum {
     VK_ISLAND_BLOOM,
     VK_ISLAND_GLOW,
     VK_ISLAND_TONEMAP,
-    VK_ISLAND_SCENE_COPY
+    VK_ISLAND_SCENE_COPY,
+    VK_ISLAND_REFRACTION
 };
 
 // The island the attachments made next belong to; see vk_create_attachments.
@@ -636,9 +639,11 @@ void vk_create_attachments( void )
             usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
                 VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
 
+            s_island = VK_ISLAND_REFRACTION;
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.capture_format,
                 usage, &vk.refraction_extract_image, &vk.refraction_extract_image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0,
                 vk.refraction_extract_mips );
+            s_island = VK_ISLAND_NONE;
         }
 
         // MSAA

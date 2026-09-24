@@ -837,9 +837,9 @@ void vk_refraction_extract( void ) {
 		0, 0 );
 	
 	vk_record_image_layout_transition( vk.cmd->command_buffer, dstImage, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+		VK_IMAGE_LAYOUT_UNDEFINED,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		0, 0 );
+		VK_ISLAND_SRC_STAGES, 0 );
 
 	if ( REFRACTION_EXTRACT_SCALE > 1 ) {
 		VkImageBlit region;
