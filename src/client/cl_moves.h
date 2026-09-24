@@ -54,3 +54,4 @@ int			CL_MoveCount( int group );
 const char	*CL_MoveTitle( int group, int move );	// a string-table key
 const char	*CL_MoveDesc( int group, int move );	// a string-table key
 const char	*CL_MoveAnim( int group, int move );
+const char	*CL_MoveSound( int group, int move );	// a sound path, "" for none; a sabre move picks one of six

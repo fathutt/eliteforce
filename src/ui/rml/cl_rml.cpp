@@ -2088,6 +2088,17 @@ static qboolean CL_RmlActivate( const char *id )
 
 			CL_RmlBuildMoves( rml_menu );
 			CL_RmlCollectRows( rml_menu );
+
+			// AND ITS SOUND (UI-52): the jump, the roll or one of the sabre's
+			// six, as the old screen played them - on the click, not on the
+			// rebuild, so a group change is silent the way it always was.
+			// Said in the log, because the bench runs with no sound device and
+			// the line is what it can check.
+			const char *sound = CL_MoveSound( rml_moveGroup, move );
+			if ( sound[0] ) {
+				Com_Printf( "moves: sound %s\n", sound );
+				S_StartLocalSound( S_RegisterSound( sound ), CHAN_LOCAL );
+			}
 		}
 		return qtrue;
 	}

@@ -12496,6 +12496,12 @@ man - the preview is drawn from something other than what the list writes"
     require 'inspector_text: movegroup_0 says "@MENUS_ACROBATICS"'
     require 'inspector_text: move_0 says "@MENUS_FORCE_JUMP1"'
 
+    # AND THE SOUND EACH MOVE WAS SHOWN WITH (UI-52). Move 1 is the flip and
+    # move 2 the roll - a jump and a roll in the old table - and the fixture
+    # plays no sound at all, so the line the click prints is the evidence.
+    require 'moves: sound sound/weapons/force/jump'
+    require 'moves: sound sound/player/roll1'
+
     # AND THE ANIMATION, THREE WAYS, WITH ONE MODEL AND THREE CLICKS.
     #
     # A hit says which frames, a miss says which name. Neither line is worth
