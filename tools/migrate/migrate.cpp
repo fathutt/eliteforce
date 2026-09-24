@@ -710,6 +710,11 @@ const char* NotAnAsset(const std::string& path)
                 return "a multiplayer map; no multiplayer in DF3 (plan 2)";
         }
     }
+    // The capture-the-flag flags (b_flag, r_flag and their _ysal): no code of
+    // either campaign names models/flags/ (grep 24.09), and the owner threw
+    // them out on 24.09.
+    if (path.compare(0, 13, "models/flags/") == 0)
+        return "a multiplayer flag; thrown out by the owner (24.09)";
     return nullptr;
 }
 

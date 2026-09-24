@@ -215,6 +215,8 @@ void TestCompareAndRules()
     CHECK(NotAnAsset("jagamex86.dll") != nullptr);
     CHECK(NotAnAsset("maps/mp/ffa1.bsp") != nullptr);
     CHECK(NotAnAsset("maps/ffa_bespin.bsp") != nullptr);
+    CHECK(NotAnAsset("models/flags/r_flag.md3") != nullptr);
+    CHECK(NotAnAsset("models/players/flag/x.md3") == nullptr);
     CHECK(NotAnAsset("maps/kejim_post.bsp") == nullptr);
     CHECK(NotAnAsset("levelshots/ffa_bespin.jpg") == nullptr);
 }
