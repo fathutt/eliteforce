@@ -42,7 +42,6 @@ extern namePrecache_m	*as_preCacheMap;
 extern void CG_RegisterNPCCustomSounds( clientInfo_t *ci );
 extern qboolean G_AddSexToMunroString ( char *string, qboolean qDoBoth );
 extern int G_ParseAnimFileSet( const char *skeletonName, const char *modelName=0);
-extern void CG_DrawDataPadInventorySelect( void );
 
 void CG_Init( int serverCommandSequence );
 qboolean CG_ConsoleCommand( void );
@@ -158,10 +157,6 @@ const char *CG_InventoryIcon( int slot )
 
 
 
-void CG_DrawDataPadObjectives(const centity_t *cent );
-void CG_DrawDataPadIconBackground(const int backgroundType);
-void CG_DrawDataPadWeaponSelect( void );
-void CG_DrawDataPadForceSelect( void );
 
 /*
 ================
@@ -172,8 +167,6 @@ This must be the very first function compiled into the .q3vm file
 ================
 */
 extern "C" Q_EXPORT intptr_t QDECL vmMain( int command, intptr_t arg0, intptr_t arg1, intptr_t arg2, intptr_t arg3, intptr_t arg4, intptr_t arg5, intptr_t arg6, intptr_t arg7  ) {
-	centity_t		*cent;
-
 	switch ( command ) {
 	case CG_INIT:
 		CG_Init( arg0 );
@@ -214,46 +207,17 @@ Ghoul2 Insert Start
 /*
 Ghoul2 Insert End
 */
-	// CG_DRAW_DATAPAD_HUD is retired, for the same reason and with the same
-	// evidence as Outcast's: it drew the foot display a second time inside the
-	// datapad's frame, and nothing in the client has sent it since the datapad
-	// became a document. The ordinal stays in vmachine.h - the interface is
-	// positional - and the other four datapad draws stay too, in exactly this
-	// condition, as their own piece of work.
+	// THE FIVE DATAPAD DRAWS ARE RETIRED (UI-80). CG_DRAW_DATAPAD_HUD went
+	// first, with the old head-up display; the other four - objectives,
+	// weapons, inventory, Force powers - went on 24.09, in both games, with
+	// the functions only they called. Nothing in the client had sent any of
+	// them since the datapad became a document that pulls CG_GET_DATAPAD_STATE
+	// below. The ordinals stay in vmachine.h because the interface is
+	// positional; the traps do not, because a trap that answers is a trap
+	// somebody can call.
 
-	case CG_DRAW_DATAPAD_OBJECTIVES:
-		if (cg.snap)
-		{
-			cent = &cg_entities[cg.snap->ps.clientNum];
-			CG_DrawDataPadObjectives(cent);
-		}
-		return 0;
-
-	case CG_DRAW_DATAPAD_WEAPONS:
-		if (cg.snap)
-		{
-			CG_DrawDataPadIconBackground(ICON_WEAPONS);
-			CG_DrawDataPadWeaponSelect();
-		}
-		return 0;
-	case CG_DRAW_DATAPAD_INVENTORY:
-		if (cg.snap)
-		{
-			CG_DrawDataPadIconBackground(ICON_INVENTORY);
-			CG_DrawDataPadInventorySelect();
-		}
-		return 0;
-	case CG_DRAW_DATAPAD_FORCEPOWERS:
-		if (cg.snap)
-		{
-			CG_DrawDataPadIconBackground(ICON_FORCE);
-			CG_DrawDataPadForceSelect();
-		}
-		return 0;
-
-	// The five above draw the datapad. This one ANSWERS it, and what it answers
-	// with is a struct the engine lays out itself - see src/engine/api/datapad.h.
-	// They coexist while the old interface does and no longer.
+	// The datapad, answered: a struct the engine lays out itself - see
+	// src/engine/api/datapad.h.
 	case CG_GET_DATAPAD_STATE:
 		CG_GetDatapadState( (datapadState_t *)arg0 );
 		return 0;
@@ -3182,180 +3146,6 @@ const char *inventoryDesc[15] =
 
 
 /*
-===================
-CG_DrawDataPadInventorySelect
-===================
-*/
-void CG_DrawDataPadInventorySelect( void )
-{
-	int				i;
-	int				holdCount,iconCnt;
-	int				sideLeftIconCnt,sideRightIconCnt;
-	int				count;
-	int				holdX;
-	//int				height;
-	float			addX;
-	char			text[1024]={0};
-	vec4_t			textColor = { .312f, .75f, .621f, 1.0f };
-
-
-	// count the number of items owned
-	count = 0;
-	for ( i = 0 ; i < INV_MAX ; i++ )
-	{
-		if (CG_InventorySelectable(i) && inv_icons[i])
-		{
-			count++;
-		}
-	}
-
-
-	if (!count)
-	{
-		cgi_SP_GetStringTextString(DF3_SP_PREFIX "EMPTY_INV",text, sizeof(text) );
-		int w = cgi_R_Font_StrLenPixels( text, cgs.media.qhFontSmall, 1.0f );
-		int x = ( SCREEN_WIDTH - w ) / 2;
-		CG_DrawProportionalString(x, 300 + 22, text, CG_CENTER | CG_SMALLFONT, colorTable[CT_ICON_BLUE]);
-		return;
-	}
-
-	const int sideMax = 3;	// Max number of icons on the side
-
-	// Calculate how many icons will appear to either side of the center one
-	holdCount = count - 1;	// -1 for the center icon
-	if (holdCount == 0)			// No icons to either side
-	{
-		sideLeftIconCnt = 0;
-		sideRightIconCnt = 0;
-	}
-	else if (count > (2*sideMax))	// Go to the max on each side
-	{
-		sideLeftIconCnt = sideMax;
-		sideRightIconCnt = sideMax;
-	}
-	else							// Less than max, so do the calc
-	{
-		sideLeftIconCnt = holdCount/2;
-		sideRightIconCnt = holdCount - sideLeftIconCnt;
-	}
-
-	i = cg.DataPadInventorySelect - 1;
-	if (i<0)
-	{
-		i = INV_MAX-1;
-	}
-
-
-	const int smallIconSize = 40;
-	const int bigIconSize = 80;
-	const int bigPad = 64;
-	const int pad = 32;
-
-	const int centerXPos = 320;
-	const int graphicYPos = 340;
-
-
-	// Left side ICONS
-	// Work backwards from current icon
-	holdX = centerXPos - ((bigIconSize/2) + bigPad + smallIconSize);
-	//height = smallIconSize * cg.iconHUDPercent;
-	addX = (float) smallIconSize * .75;
-
-	for (iconCnt=0;iconCnt<sideLeftIconCnt;i--)
-	{
-		if (i<0)
-		{
-			i = INV_MAX-1;
-		}
-
-		if ((!CG_InventorySelectable(i)) || (!inv_icons[i]))
-		{
-			continue;
-		}
-
-		++iconCnt;					// Good icon
-
-		if (inv_icons[i])
-		{
-			cgi_R_SetColor(colorTable[CT_WHITE]);
-			CG_DrawPic( holdX, graphicYPos+10, smallIconSize, smallIconSize, inv_icons[i] );
-
-			cgi_R_SetColor(colorTable[CT_ICON_BLUE]);
-			CG_DrawNumField (holdX + addX, graphicYPos + smallIconSize, 2, cg.snap->ps.inventory[i], 6, 12,
-				NUM_FONT_SMALL,qfalse);
-
-			holdX -= (smallIconSize+pad);
-		}
-	}
-
-	// Current Center Icon
-	//height = bigIconSize * cg.iconHUDPercent;
-	if (inv_icons[cg.DataPadInventorySelect])
-	{
-		cgi_R_SetColor(colorTable[CT_WHITE]);
-		CG_DrawPic( centerXPos-(bigIconSize/2), (graphicYPos-((bigIconSize-smallIconSize)/2))+10, bigIconSize, bigIconSize, inv_icons[cg.DataPadInventorySelect] );
-		addX = (float) bigIconSize * .75;
-		cgi_R_SetColor(colorTable[CT_ICON_BLUE]);
-		CG_DrawNumField ((centerXPos-(bigIconSize/2)) + addX, graphicYPos, 2, cg.snap->ps.inventory[cg.DataPadInventorySelect], 6, 12,
-			NUM_FONT_SMALL,qfalse);
-
-	}
-
-	i = cg.DataPadInventorySelect + 1;
-	if (i> INV_MAX-1)
-	{
-		i = 0;
-	}
-
-	// Right side ICONS
-	// Work forwards from current icon
-	holdX = centerXPos + (bigIconSize/2) + bigPad;
-	//height = smallIconSize * cg.iconHUDPercent;
-	addX = (float) smallIconSize * .75;
-	for (iconCnt=0;iconCnt<sideRightIconCnt;i++)
-	{
-		if (i> INV_MAX-1)
-		{
-			i = 0;
-		}
-
-		if ((!CG_InventorySelectable(i)) || (!inv_icons[i]))
-		{
-			continue;
-		}
-
-		++iconCnt;					// Good icon
-
-		if (inv_icons[i])
-		{
-			cgi_R_SetColor(colorTable[CT_WHITE]);
-			CG_DrawPic( holdX, graphicYPos+10, smallIconSize, smallIconSize, inv_icons[i] );
-
-			cgi_R_SetColor(colorTable[CT_ICON_BLUE]);
-			CG_DrawNumField (holdX + addX, graphicYPos + smallIconSize, 2, cg.snap->ps.inventory[i], 6, 12,
-				NUM_FONT_SMALL,qfalse);
-
-			holdX += (smallIconSize+pad);
-		}
-	}
-
-	// draw the weapon description
-	if ((cg.DataPadInventorySelect>=0) && (cg.DataPadInventorySelect<13))
-	{
-		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",inventoryDesc[cg.DataPadInventorySelect]), text, sizeof(text) );
-
-		if (text[0])
-		{
-			CG_DisplayBoxedText(70,50,500,300,text,
-											cgs.media.qhFontSmall,
-											0.7f,
-											textColor
-											);
-		}
-	}
-}
-
-/*
 ===============
 SetForcePowerTime
 ===============
@@ -3721,207 +3511,6 @@ const char *forcepowerLvl3Desc[NUM_FORCE_POWERS] =
 "FORCE_RAGE_LVL3_DESC",
 "FORCE_GRIP_LVL3_DESC",
 };
-
-/*
-===================
-CG_DrawDataPadForceSelect
-===================
-*/
-void CG_DrawDataPadForceSelect( void )
-{
-	int		i;
-	int		count;
-	int		holdX;
-	int		sideLeftIconCnt,sideRightIconCnt;
-	int		holdCount,iconCnt;
-	char	text[1024]={0};
-	char	text2[1024]={0};
-
-	// count the number of powers known
-	count = 0;
-	for (i=0;i<MAX_DPSHOWPOWERS;i++)
-	{
-		if (ForcePowerDataPad_Valid(i))
-		{
-			count++;
-		}
-	}
-
-	if (count < 1)	// If no force powers, don't display
-	{
-		return;
-	}
-
-
-	// Time to switch new icon colors
-	// Faded side icon color
-//	memcpy(fadeColor, colorTable[CT_WHITE], sizeof(vec4_t));
-
-	cg.iconSelectTime = cg.forcepowerSelectTime;
-
-	const int sideMax = 3;	// Max number of icons on the side
-
-	// Calculate how many icons will appear to either side of the center one
-	holdCount = count - 1;	// -1 for the center icon
-	if (holdCount == 0)			// No icons to either side
-	{
-		sideLeftIconCnt = 0;
-		sideRightIconCnt = 0;
-	}
-	else if (count > (2*sideMax))	// Go to the max on each side
-	{
-		sideLeftIconCnt = sideMax;
-		sideRightIconCnt = sideMax;
-	}
-	else							// Less than max, so do the calc
-	{
-		sideLeftIconCnt = holdCount/2;
-		sideRightIconCnt = holdCount - sideLeftIconCnt;
-	}
-
-
-	const int smallIconSize = 40;
-	const int bigIconSize = 70;
-	const int bigPad = 64;
-	const int pad = 32;
-
-	const int centerXPos = 320;
-	const int graphicYPos = 340;
-
-	i = cg.DataPadforcepowerSelect - 1;
-	if (i < 0)
-	{
-		i = MAX_DPSHOWPOWERS-1;
-	}
-
-	// Print icons to the left of the center
-
-	cgi_R_SetColor(colorTable[CT_WHITE]);
-	// Work backwards from current icon
-	holdX = centerXPos - ((bigIconSize/2) + bigPad + smallIconSize);
-	for (iconCnt=1;iconCnt<(sideLeftIconCnt+1);i--)
-	{
-		if (i < 0)
-		{
-			i = MAX_DPSHOWPOWERS-1;
-		}
-
-		if (!ForcePowerDataPad_Valid(i))	// Does he have this power?
-		{
-			continue;
-		}
-
-		++iconCnt;					// Good icon
-
-		if (force_icons[showDataPadPowers[i]])
-		{
-			CG_DrawPic( holdX, graphicYPos, smallIconSize, smallIconSize, force_icons[showDataPadPowers[i]] );
-		}
-
-		// A new force power
-		if (((cg_updatedDataPadForcePower1.integer - 1) == showDataPadPowers[i]) ||
-			((cg_updatedDataPadForcePower2.integer - 1) == showDataPadPowers[i]) ||
-			((cg_updatedDataPadForcePower3.integer - 1) == showDataPadPowers[i]))
-		{
-			CG_DrawPic( holdX, graphicYPos, smallIconSize, smallIconSize, cgs.media.DPForcePowerOverlay );
-		}
-
-		if (force_icons[showDataPadPowers[i]])
-		{
-			holdX -= (smallIconSize+pad);
-		}
-	}
-
-	// Current Center Icon
-	if (force_icons[showDataPadPowers[cg.DataPadforcepowerSelect]])
-	{
-
-		cgi_R_SetColor(colorTable[CT_WHITE]);
-		CG_DrawPic( centerXPos-(bigIconSize/2), (graphicYPos-((bigIconSize-smallIconSize)/2)), bigIconSize, bigIconSize, force_icons[showDataPadPowers[cg.DataPadforcepowerSelect]] );
-
-		// New force power
-		if (((cg_updatedDataPadForcePower1.integer - 1) == showDataPadPowers[cg.DataPadforcepowerSelect]) ||
-			((cg_updatedDataPadForcePower2.integer - 1) == showDataPadPowers[cg.DataPadforcepowerSelect]) ||
-			((cg_updatedDataPadForcePower3.integer - 1) == showDataPadPowers[cg.DataPadforcepowerSelect]))
-		{
-			CG_DrawPic( centerXPos-(bigIconSize/2), (graphicYPos-((bigIconSize-smallIconSize)/2)), bigIconSize, bigIconSize, cgs.media.DPForcePowerOverlay );
-		}
-	}
-
-
-	i = cg.DataPadforcepowerSelect + 1;
-	if (i>=MAX_DPSHOWPOWERS)
-	{
-		i = 0;
-	}
-
-	cgi_R_SetColor(colorTable[CT_WHITE]);
-
-	// Work forwards from current icon
-	holdX = centerXPos + (bigIconSize/2) + bigPad;
-	for (iconCnt=1;iconCnt<(sideRightIconCnt+1);i++)
-	{
-		if (i>=MAX_DPSHOWPOWERS)
-		{
-			i = 0;
-		}
-
-		if (!ForcePowerDataPad_Valid(i))	// Does he have this power?
-		{
-			continue;
-		}
-
-		++iconCnt;					// Good icon
-
-		if (force_icons[showDataPadPowers[i]])
-		{
-			CG_DrawPic( holdX, graphicYPos, smallIconSize, smallIconSize, force_icons[showDataPadPowers[i]] );
-		}
-
-		// A new force power
-		if (((cg_updatedDataPadForcePower1.integer - 1) == showDataPadPowers[i]) ||
-			((cg_updatedDataPadForcePower2.integer - 1) == showDataPadPowers[i]) ||
-			((cg_updatedDataPadForcePower3.integer - 1) == showDataPadPowers[i]))
-		{
-			CG_DrawPic( holdX, graphicYPos, smallIconSize, smallIconSize, cgs.media.DPForcePowerOverlay );
-		}
-
-		if (force_icons[showDataPadPowers[i]])
-		{
-			holdX += (smallIconSize+pad);
-		}
-	}
-
-	cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerDesc[cg.DataPadforcepowerSelect]), text, sizeof(text) );
-
-	if (player->client->ps.forcePowerLevel[showDataPadPowers[cg.DataPadforcepowerSelect]]==1)
-	{
-		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl1Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
-	}
-	else if (player->client->ps.forcePowerLevel[showDataPadPowers[cg.DataPadforcepowerSelect]]==2)
-	{
-		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl2Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
-	}
-	else
-	{
-		cgi_SP_GetStringTextString( va(DF3_SP_PREFIX "%s",forcepowerLvl3Desc[cg.DataPadforcepowerSelect]), text2, sizeof(text2) );
-	}
-
-	if (text[0])
-	{
-		const short textboxXPos = 40;
-		const short textboxYPos = 60;
-		const int	textboxWidth = 560;
-		const int	textboxHeight = 300;
-		const float	textScale = 1.0f;
-
-		CG_DisplayBoxedText(textboxXPos,textboxYPos,textboxWidth,textboxHeight,va("%s%s",text,text2),
-													CG_MagicFontToReal(4),
-													textScale,
-													colorTable[CT_WHITE]
-													);
-	}
-}
 
 int CG_MagicFontToReal( int menuFontIndex )
 {

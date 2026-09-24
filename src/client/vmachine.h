@@ -65,7 +65,9 @@ Ghoul2 Insert End
 	//
 	// arg0 is a datapadState_t to fill in; see src/engine/api/datapad.h for why it is
 	// a pull and why the text comes across the way it does. The five above are
-	// what this replaces, and they go when the old interface does.
+	// what this replaced. Both games have retired all five traps (the last four
+	// in UI-80, 24.09) and no cgame answers them; the ordinals stay because the
+	// interface is positional.
 	CG_GET_DATAPAD_STATE,
 
 	// What the player knows and carries, read and written. See
