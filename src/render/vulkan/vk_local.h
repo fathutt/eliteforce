@@ -1275,9 +1275,9 @@ typedef struct {
 		// the refracting ones. Soft particles want the ordinary ones.
 		VkRenderPass post_depth;
 
+		// Only the blend: the extract and the blurs draw with dynamic
+		// rendering on the render graph (vk_bloom.cpp, RG-12).
 		struct {
-			VkRenderPass blur[VK_NUM_BLUR_PASSES * 2];
-			VkRenderPass extract;
 			VkRenderPass blend;
 		} bloom;
 
@@ -1316,11 +1316,6 @@ typedef struct {
 
 		VkFramebuffer ao;
 		VkFramebuffer ao_blur;
-
-		struct {
-			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
-			VkFramebuffer extract;
-		} bloom;
 
 		struct {
 			VkFramebuffer blur[VK_NUM_BLUR_PASSES * 2];
@@ -2059,8 +2054,6 @@ void		vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVa
 // bloom
 void		vk_begin_tonemap_render_pass( void );
 void		vk_begin_shadow_render_pass( void );
-void		vk_begin_bloom_extract_render_pass( void );
-void		vk_begin_bloom_blur_render_pass( uint32_t index );
 qboolean	vk_bloom( void );
 qboolean	vk_tonemap( void );
 void		vk_shadowmap_debug( void );

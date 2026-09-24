@@ -22,6 +22,184 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "rg_execute.h"
+
+/*
+THE BLOOM CHAIN RUNS ON THE RENDER GRAPH - RG-01's first consumer, RG-12's first
+passes on dynamic rendering.
+
+The extract and every blur step are graph passes now. Each one begins rendering
+straight on the bloom image's view - no VkRenderPass, no VkFramebuffer, and none
+of the 1 + 2 * VK_NUM_BLUR_PASSES of each this chain used to create and rebuild
+on every swapchain restart - and what happens BETWEEN them is compile()'s: which
+image moves from sampled to attachment and back, and which write has to be
+visible to which read. Nobody writes an old layout from memory here.
+
+What the graph does not own yet, it imports and exports:
+
+  the scene colour  comes in as the main pass left it - sampled layout, its
+                    colour write the last thing that touched it;
+  the bloom images  come in sampled, as the last frame left them, and every one
+                    of them goes back out sampled: the blend pass samples the
+                    vertical results this frame, and next frame imports them all
+                    again assuming exactly that.
+
+The blend itself stays in its render pass for now: it draws into the main
+framebuffer, and that one moves with the rest of the frame.
+
+Built once, not per frame. The chain's shape only changes when the attachments
+do, so the graph is compiled when the bloom images are (re)created and each
+frame only executes it - which allocates nothing.
+*/
+namespace
+{
+	constexpr uint32_t kBloomImages = 1 + VK_NUM_BLUR_PASSES * 2;
+
+	struct BloomGraph
+	{
+		rg::Graph		graph;
+		rg::Executor	exec;
+		VkImage			builtFor = VK_NULL_HANDLE;	// bloom_image[0] it was compiled for
+		VkImage			sceneFor = VK_NULL_HANDLE;	// and color_image
+		bool			ok = false;
+	};
+	BloomGraph s_bloom;
+
+	void BloomBarrier( VkCommandBuffer cmd, const VkDependencyInfo *dependency, void * )
+	{
+		vkCmdPipelineBarrier2( cmd, dependency );
+	}
+
+	void BloomSize( uint32_t image, uint32_t *width, uint32_t *height )
+	{
+		// Image 0 is the extract, at the capture size; each blur pair after it
+		// halves - the sizes vk_create_attachments made them.
+		*width = gls.captureWidth;
+		*height = gls.captureHeight;
+		if ( image > 0 ) {
+			const uint32_t level = ( image - 1 ) / 2;
+			*width = gls.captureWidth / ( 2u << level );
+			*height = gls.captureHeight / ( 2u << level );
+		}
+	}
+
+	// One colour attachment, whole image, nothing loaded: every pixel of a
+	// bloom image is written by the full-screen quad that follows.
+	void BloomBeginRendering( VkCommandBuffer cmd, uint32_t image )
+	{
+		uint32_t width, height;
+		BloomSize( image, &width, &height );
+
+		vk.renderWidth = width;
+		vk.renderHeight = height;
+		vk.renderScaleX = vk.renderScaleY = 1.0f;
+
+		VkRenderingAttachmentInfo color;
+		Com_Memset( &color, 0, sizeof( color ) );
+		color.sType = VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO;
+		color.imageView = vk.bloom_image_view[image];
+		color.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		color.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
+		color.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+
+		VkRenderingInfo info;
+		Com_Memset( &info, 0, sizeof( info ) );
+		info.sType = VK_STRUCTURE_TYPE_RENDERING_INFO;
+		info.renderArea.extent.width = width;
+		info.renderArea.extent.height = height;
+		info.layerCount = 1;
+		info.colorAttachmentCount = 1;
+		info.pColorAttachments = &color;
+
+		vkCmdBeginRendering( cmd, &info );
+	}
+
+	void BloomExtractPass( VkCommandBuffer cmd, void * )
+	{
+		vk_gpu_zone_begin( VKZ_BLOOM );
+		BloomBeginRendering( cmd, 0 );
+		vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_extract_pipeline );
+		vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+		vkCmdDraw( cmd, 4, 1, 0, 0 );
+		vkCmdEndRendering( cmd );
+		vk_gpu_zone_end();
+	}
+
+	// Blur step i reads bloom image i and writes image i + 1: horizontal on the
+	// even steps, vertical on the odd ones, halving at every horizontal.
+	void BloomBlurPass( VkCommandBuffer cmd, void *user )
+	{
+		const uint32_t i = (uint32_t)(uintptr_t)user;
+
+		vk_gpu_zone_begin( VKZ_BLOOM );
+		BloomBeginRendering( cmd, i + 1 );
+		vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[i] );
+		vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[i], 0, NULL );
+		vkCmdDraw( cmd, 4, 1, 0, 0 );
+		vkCmdEndRendering( cmd );
+		vk_gpu_zone_end();
+	}
+
+	bool BloomBuild( void )
+	{
+		rg::Graph &g = s_bloom.graph;
+		g.reset();
+
+		const VkPipelineStageFlags2 fragment = VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+		const VkPipelineStageFlags2 colorOut = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+		const VkAccessFlags2 sampled = VK_ACCESS_2_SHADER_SAMPLED_READ_BIT;
+		const VkAccessFlags2 colorWrite = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
+		const VkImageLayout read = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		const VkImageLayout attachment = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+
+		rg::TextureDesc desc;
+		desc.width = gls.captureWidth;
+		desc.height = gls.captureHeight;
+		desc.format = vk.bloom_format;	// an import is never aliased; the description is for the reader
+		desc.usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+		const rg::ResourceHandle scene = g.importTexture( "scene colour", desc, read, colorOut, colorWrite );
+
+		rg::ResourceHandle bloom[kBloomImages];
+		for ( uint32_t k = 0; k < kBloomImages; k++ ) {
+			BloomSize( k, &desc.width, &desc.height );
+			desc.format = vk.bloom_format;
+			bloom[k] = g.importTexture( va( "bloom %u", k ), desc, read, fragment, sampled );
+		}
+
+		rg::PassHandle passes[kBloomImages];
+		passes[0] = g.addPass( "bloom extract" );
+		g.read( passes[0], scene, fragment, sampled, read );
+		g.write( passes[0], bloom[0], colorOut, colorWrite, attachment );
+		for ( uint32_t i = 0; i < VK_NUM_BLUR_PASSES * 2; i++ ) {
+			passes[i + 1] = g.addPass( va( "bloom blur %u", i ) );
+			g.read( passes[i + 1], bloom[i], fragment, sampled, read );
+			g.write( passes[i + 1], bloom[i + 1], colorOut, colorWrite, attachment );
+		}
+
+		for ( uint32_t k = 0; k < kBloomImages; k++ ) {
+			g.exportTexture( bloom[k], fragment, sampled, read );
+		}
+
+		if ( !g.compile() ) {
+			CL_RefPrintf( PRINT_WARNING, "bloom: the render graph did not compile: %s\n", g.lastError().c_str() );
+			return false;
+		}
+
+		rg::Executor &ex = s_bloom.exec;
+		ex.reset( g );
+		ex.bindImage( scene, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT );
+		for ( uint32_t k = 0; k < kBloomImages; k++ ) {
+			ex.bindImage( bloom[k], vk.bloom_image[k], VK_IMAGE_ASPECT_COLOR_BIT );
+		}
+		ex.setPass( passes[0], BloomExtractPass, NULL );
+		for ( uint32_t i = 0; i < VK_NUM_BLUR_PASSES * 2; i++ ) {
+			ex.setPass( passes[i + 1], BloomBlurPass, (void *)(uintptr_t)i );
+		}
+
+		CL_RefPrintf( PRINT_DEVELOPER, "bloom: render graph of %u pass(es) compiled\n", g.passCount() );
+		return true;
+	}
+}
 
 qboolean vk_bloom( void )
 {
@@ -33,29 +211,27 @@ qboolean vk_bloom( void )
 	if ( backEnd.doneBloom || !backEnd.doneSurfaces )
 		return qfalse;
 
+	// Compiled when the images it names are new - the first frame, and after
+	// every vid_restart or resize that recreated the attachments.
+	if ( s_bloom.builtFor != vk.bloom_image[0] || s_bloom.sceneFor != vk.color_image ) {
+		s_bloom.ok = BloomBuild();
+		s_bloom.builtFor = vk.bloom_image[0];
+		s_bloom.sceneFor = vk.color_image;
+	}
+	if ( !s_bloom.ok )
+		return qfalse;
+
 	vk_end_render_pass(); // end main
 
-	// bloom extraction
-	vk_begin_bloom_extract_render_pass();
-	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_extract_pipeline );
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
-	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-	vk_end_render_pass();
-
-	for ( i = 0; i < VK_NUM_BLUR_PASSES * 2; i += 2 ) {
-		// horizontal blur
-		vk_begin_bloom_blur_render_pass( i + 0 );
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[i + 0] );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[i + 0], 0, NULL );
-		vkCmdDraw (vk.cmd->command_buffer, 4, 1, 0, 0);
-		vk_end_render_pass();
-
-		// vectical blur
-		vk_begin_bloom_blur_render_pass( i + 1 );
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.bloom_blur_pipeline[i + 1] );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.bloom_image_descriptor[i + 1], 0, NULL );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-		vk_end_render_pass();
+	if ( !s_bloom.exec.execute( s_bloom.graph, vk.cmd->command_buffer, BloomBarrier, NULL ) ) {
+		// A graph that compiled and then cannot run is a binding left out -
+		// the frame has lost its bloom, and the command buffer is still in a
+		// state the blend below can begin a render pass in.
+		static qboolean saidOnce = qfalse;
+		if ( !saidOnce ) {
+			saidOnce = qtrue;
+			CL_RefPrintf( PRINT_WARNING, "bloom: %s\n", s_bloom.exec.lastError().c_str() );
+		}
 	}
 
 	vk_begin_post_blend_render_pass( vk.render_pass.bloom.blend, qfalse ); // begin post-bloom

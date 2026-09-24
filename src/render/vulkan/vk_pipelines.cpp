@@ -1698,11 +1698,17 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // a case that forgot to say this one would take whatever the stack held.
     multiply = qfalse;
 
+    // A pass that draws with dynamic rendering has no render pass for the
+    // pipeline to be compatible with; it names its attachment format instead
+    // (RG-12). Undefined for every pass that still has one.
+    VkFormat dynamic_format = VK_FORMAT_UNDEFINED;
+
     switch ( program_index ) {
         case 1: // bloom extraction
             pipeline = &vk.bloom_extract_pipeline;
             fs_module = vk.shaders.bloom_fs;
-            renderpass = vk.render_pass.bloom.extract;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_bloom.cpp
+            dynamic_format = vk.bloom_format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "bloom extraction pipeline";
@@ -2063,6 +2069,18 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     create_info.pDynamicState = NULL;
     create_info.layout = layout;
     create_info.renderPass = renderpass;
+
+    // NO RENDER PASS: the attachment format instead, for the passes that draw
+    // with vkCmdBeginRendering (RG-12).
+    VkPipelineRenderingCreateInfo rendering_info;
+    if ( dynamic_format != VK_FORMAT_UNDEFINED ) {
+        Com_Memset( &rendering_info, 0, sizeof( rendering_info ) );
+        rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+        rendering_info.colorAttachmentCount = 1;
+        rendering_info.pColorAttachmentFormats = &dynamic_format;
+        rendering_info.pNext = create_info.pNext;
+        create_info.pNext = &rendering_info;
+    }
     create_info.subpass = 0;
     create_info.basePipelineHandle = VK_NULL_HANDLE;
     create_info.basePipelineIndex = -1;
@@ -2093,11 +2111,13 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     VkSpecializationInfo frag_spec_info;
     VkRenderPass renderpass;
     VkPipeline *pipeline;
+    VkFormat dynamic_format = VK_FORMAT_UNDEFINED;	// see the post-process pipelines
 
     switch( program_index ){
         case 1:
             pipeline = &vk.bloom_blur_pipeline[index];
-            renderpass = vk.render_pass.bloom.blur[index];
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_bloom.cpp
+            dynamic_format = vk.bloom_format;
             frag_spec_data.correction = 0.0; // intensity?
             break;
         case 2:
@@ -2255,6 +2275,18 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     create_info.pDynamicState = NULL;
     create_info.layout = vk.pipeline_layout_post_process; // one input attachment
     create_info.renderPass = renderpass;
+
+    // NO RENDER PASS: the attachment format instead, for the passes that draw
+    // with vkCmdBeginRendering (RG-12).
+    VkPipelineRenderingCreateInfo rendering_info;
+    if ( dynamic_format != VK_FORMAT_UNDEFINED ) {
+        Com_Memset( &rendering_info, 0, sizeof( rendering_info ) );
+        rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+        rendering_info.colorAttachmentCount = 1;
+        rendering_info.pColorAttachmentFormats = &dynamic_format;
+        rendering_info.pNext = create_info.pNext;
+        create_info.pNext = &rendering_info;
+    }
     create_info.subpass = 0;
     create_info.basePipelineHandle = VK_NULL_HANDLE;
     create_info.basePipelineIndex = -1;
