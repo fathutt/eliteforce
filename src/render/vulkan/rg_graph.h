@@ -113,6 +113,25 @@ struct Resource
     ResourceHandle aliasOf = kInvalidHandle;
     VkImageLayout initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
     VkImageLayout finalLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+
+    // How an import was last touched before the graph got it. Without these the
+    // first barrier on an import had TOP_OF_PIPE and no access as its source -
+    // a layout change with no memory dependency on the write that made the
+    // contents, which is a race on every vendor that does not happen to
+    // serialise it anyway.
+    VkPipelineStageFlags2 initialStage = VK_PIPELINE_STAGE_2_NONE;
+    VkAccessFlags2 initialAccess = VK_ACCESS_2_NONE;
+};
+
+// What the frame after the graph needs a resource to look like - a pass that is
+// not in the graph yet, or the next frame. compile() derives the barriers that
+// get it there and the executor records them after the last pass.
+struct Export
+{
+    ResourceHandle resource = kInvalidHandle;
+    VkPipelineStageFlags2 stage = VK_PIPELINE_STAGE_2_NONE;
+    VkAccessFlags2 access = VK_ACCESS_2_NONE;
+    VkImageLayout layout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
 struct Pass
@@ -134,7 +153,11 @@ public:
     // Declaration -----------------------------------------------------------
 
     ResourceHandle createTexture(std::string_view name, const TextureDesc& desc, bool transient = true);
-    ResourceHandle importTexture(std::string_view name, const TextureDesc& desc, VkImageLayout currentLayout);
+    // lastStage/lastAccess: what last touched it outside the graph, so the first
+    // barrier waits for that and not for nothing.
+    ResourceHandle importTexture(std::string_view name, const TextureDesc& desc, VkImageLayout currentLayout,
+                                 VkPipelineStageFlags2 lastStage = VK_PIPELINE_STAGE_2_NONE,
+                                 VkAccessFlags2 lastAccess = VK_ACCESS_2_NONE);
     ResourceHandle createBuffer(std::string_view name);
 
     PassHandle addPass(std::string_view name, PassKind kind = PassKind::Graphics);
@@ -147,6 +170,11 @@ public:
     // A resource the frame must actually produce; keeps its producers alive
     // when unused passes are culled.
     void markOutput(ResourceHandle resource);
+
+    // Hands a resource on in a stated state; also an output, so its producers
+    // survive culling.
+    void exportTexture(ResourceHandle resource, VkPipelineStageFlags2 stage, VkAccessFlags2 access,
+                       VkImageLayout layout);
 
     // Compilation -----------------------------------------------------------
 
@@ -163,6 +191,9 @@ public:
     [[nodiscard]] uint32_t passCount() const { return static_cast<uint32_t>(m_passes.size()); }
     [[nodiscard]] uint32_t resourceCount() const { return static_cast<uint32_t>(m_resources.size()); }
 
+    // Recorded after the last pass: what the exports need.
+    [[nodiscard]] const std::vector<Barrier>& exitBarriers() const { return m_exitBarriers; }
+
     // Number of distinct memory backings after aliasing, for tests and /vkinfo.
     [[nodiscard]] uint32_t distinctAllocations() const;
 
@@ -176,6 +207,8 @@ private:
     std::vector<Resource> m_resources;
     std::vector<Pass> m_passes;
     std::vector<ResourceHandle> m_outputs;
+    std::vector<Export> m_exports;
+    std::vector<Barrier> m_exitBarriers;
     std::vector<PassHandle> m_order;
     std::string m_error;
 };

@@ -22,6 +22,8 @@ void Graph::reset()
     m_resources.clear();
     m_passes.clear();
     m_outputs.clear();
+    m_exports.clear();
+    m_exitBarriers.clear();
     m_order.clear();
     m_error.clear();
 }
@@ -37,7 +39,8 @@ ResourceHandle Graph::createTexture(std::string_view name, const TextureDesc& de
     return static_cast<ResourceHandle>(m_resources.size() - 1);
 }
 
-ResourceHandle Graph::importTexture(std::string_view name, const TextureDesc& desc, VkImageLayout currentLayout)
+ResourceHandle Graph::importTexture(std::string_view name, const TextureDesc& desc, VkImageLayout currentLayout,
+                                   VkPipelineStageFlags2 lastStage, VkAccessFlags2 lastAccess)
 {
     Resource r;
     r.name = name;
@@ -46,6 +49,8 @@ ResourceHandle Graph::importTexture(std::string_view name, const TextureDesc& de
     r.imported = true;
     r.transient = false;  // we do not own it, so its memory cannot be reused
     r.initialLayout = currentLayout;
+    r.initialStage = lastStage;
+    r.initialAccess = lastAccess;
     m_resources.push_back(std::move(r));
     return static_cast<ResourceHandle>(m_resources.size() - 1);
 }
@@ -98,10 +103,25 @@ void Graph::markOutput(ResourceHandle resource)
     m_outputs.push_back(resource);
 }
 
+void Graph::exportTexture(ResourceHandle resource, VkPipelineStageFlags2 stage, VkAccessFlags2 access,
+                          VkImageLayout layout)
+{
+    m_exports.push_back(Export{resource, stage, access, layout});
+    m_outputs.push_back(resource);
+}
+
 bool Graph::compile()
 {
     m_error.clear();
     m_order.clear();
+    m_exitBarriers.clear();
+
+    for (const Export& e : m_exports) {
+        if (e.resource >= m_resources.size()) {
+            m_error = "an export names an unknown resource";
+            return false;
+        }
+    }
 
     for (Pass& p : m_passes) {
         p.culled = false;
@@ -277,51 +297,71 @@ void Graph::deriveBarriers()
         bool written = false;
     };
 
+    // Whatever an import was last touched with is where its first barrier
+    // starts from, and a write there is a hazard for the first read.
+    constexpr VkAccessFlags2 kWrites = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT
+                                       | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_SHADER_WRITE_BIT
+                                       | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT
+                                       | VK_ACCESS_2_HOST_WRITE_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+
     std::vector<State> state(m_resources.size());
     for (uint32_t i = 0; i < m_resources.size(); ++i) {
         state[i].layout = m_resources[i].initialLayout;
+        state[i].stage = m_resources[i].initialStage;
+        state[i].access = m_resources[i].initialAccess;
+        state[i].written = (m_resources[i].initialAccess & kWrites) != 0;
     }
+
+    // One rule for a pass's access and for an export: a barrier when the
+    // layout changes or either side writes, nothing for read after read.
+    auto need = [this](State& s, ResourceHandle resource, VkPipelineStageFlags2 stage, VkAccessFlags2 access,
+                       VkImageLayout layout, bool write, std::vector<Barrier>& out) {
+        const bool isTexture = m_resources[resource].kind == ResourceKind::Texture;
+        const VkImageLayout wanted = isTexture ? layout : VK_IMAGE_LAYOUT_UNDEFINED;
+        const bool layoutChanges = isTexture && wanted != s.layout;
+        const bool hazard = s.written || write;
+
+        if (!layoutChanges && !hazard) {
+            s.stage |= stage;
+            s.access |= access;
+            return;
+        }
+
+        Barrier b;
+        b.resource = resource;
+        b.srcStage = s.stage != VK_PIPELINE_STAGE_2_NONE ? s.stage : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
+        b.dstStage = stage;
+        b.srcAccess = s.access;
+        b.dstAccess = access;
+        b.oldLayout = s.layout;
+        b.newLayout = wanted;
+
+        // A write to a resource nobody has read yet can discard the old
+        // contents, which lets the driver skip a decompress on tilers.
+        if (write && !s.written && s.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
+            b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        }
+
+        out.push_back(b);
+
+        s.stage = stage;
+        s.access = access;
+        s.layout = wanted;
+        s.written = write;
+    };
 
     for (PassHandle handle : m_order) {
         Pass& p = m_passes[handle];
 
         for (const Access& a : p.accesses) {
-            State& s = state[a.resource];
-            const bool isTexture = m_resources[a.resource].kind == ResourceKind::Texture;
-            const VkImageLayout wanted = isTexture ? a.layout : VK_IMAGE_LAYOUT_UNDEFINED;
-
-            const bool layoutChanges = isTexture && wanted != s.layout;
-            const bool hazard = s.written || a.write;
-
-            // Read after read in the same layout needs nothing.
-            if (!layoutChanges && !hazard) {
-                s.stage |= a.stage;
-                s.access |= a.access;
-                continue;
-            }
-
-            Barrier b;
-            b.resource = a.resource;
-            b.srcStage = s.stage != VK_PIPELINE_STAGE_2_NONE ? s.stage : VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT;
-            b.dstStage = a.stage;
-            b.srcAccess = s.access;
-            b.dstAccess = a.access;
-            b.oldLayout = s.layout;
-            b.newLayout = wanted;
-
-            // A write to a resource nobody has read yet can discard the old
-            // contents, which lets the driver skip a decompress on tilers.
-            if (a.write && !s.written && s.layout == VK_IMAGE_LAYOUT_UNDEFINED) {
-                b.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
-            }
-
-            p.barriers.push_back(b);
-
-            s.stage = a.stage;
-            s.access = a.access;
-            s.layout = wanted;
-            s.written = a.write;
+            need(state[a.resource], a.resource, a.stage, a.access, a.layout, a.write, p.barriers);
         }
+    }
+
+    // THE EXPORTS, after every pass: what the frame after the graph was
+    // promised. Reads, so they discard nothing.
+    for (const Export& e : m_exports) {
+        need(state[e.resource], e.resource, e.stage, e.access, e.layout, false, m_exitBarriers);
     }
 
     for (uint32_t i = 0; i < m_resources.size(); ++i) {

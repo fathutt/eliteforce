@@ -547,6 +547,95 @@ void testExecutorUsesTheBackingImageOfAnAlias()
     check(onShared >= 2, "both names are barriered on the one shared image");
 }
 
+// ---------------------------------------------------------------- imports and exports
+
+void testImportWaitsForItsLastWrite()
+{
+    std::printf("an import waits for the write that made it\n");
+    rg::Graph g;
+    // The scene colour, drawn by a render pass the graph does not own yet.
+    const auto scene = g.importTexture("scene", colorTarget(), VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, kColorOut,
+                                       kColorWrite);
+    const auto bloom = g.createTexture("bloom", colorTarget(960, 540));
+    const auto extract = g.addPass("extract");
+    g.read(extract, scene, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g.write(extract, bloom, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(bloom);
+    check(g.compile(), "compiles");
+
+    bool waited = false;
+    for (const rg::Barrier& b : g.pass(extract).barriers) {
+        if (b.resource == scene) {
+            waited = b.srcStage == kColorOut && b.srcAccess == kColorWrite
+                     && b.oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+                     && b.newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        }
+    }
+    check(waited, "the first barrier starts from the colour write, not from nothing");
+}
+
+void testExportHandsOnInTheStatedLayout()
+{
+    std::printf("an export is barriered after the last pass\n");
+    rg::Graph g;
+    const auto bloom = g.importTexture("bloom", colorTarget(960, 540), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    const auto blur = g.addPass("blur");
+    g.write(blur, bloom, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.exportTexture(bloom, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    check(g.compile(), "compiles");
+
+    check(g.exitBarriers().size() == 1, "one exit barrier");
+    if (g.exitBarriers().size() == 1) {
+        const rg::Barrier& b = g.exitBarriers()[0];
+        check(b.oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+                  && b.newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+              "from the attachment the pass left it in to what was promised");
+        check(b.srcAccess == kColorWrite && b.dstAccess == kShaderRead, "the write made visible to the read");
+    }
+    check(g.resource(bloom).finalLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+          "and the final layout is the exported one");
+
+    Recorded rec;
+    PassTag t{&rec, "blur"};
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(bloom, fakeImage(0xB00), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.setPass(blur, recordPass, &t);
+    check(ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "executes");
+    check(!rec.events.empty() && rec.events.back().rfind("barrier:", 0) == 0,
+          "the exit dependency is recorded after the last pass");
+}
+
+void testExportKeepsItsProducerAlive()
+{
+    std::printf("an export keeps its producer\n");
+    rg::Graph g;
+    const auto bloom = g.createTexture("bloom", colorTarget(960, 540));
+    const auto extract = g.addPass("extract");
+    g.write(extract, bloom, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const auto other = g.createTexture("other", colorTarget());
+    const auto orphan = g.addPass("orphan");
+    g.write(orphan, other, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.exportTexture(bloom, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    check(g.compile(), "compiles");
+    check(g.order().size() == 1 && g.order()[0] == extract, "the producer stays, the orphan goes");
+}
+
+void testExportAlreadySatisfiedNeedsNothing()
+{
+    std::printf("an export already in its state needs nothing\n");
+    rg::Graph g;
+    const auto scene = g.importTexture("scene", colorTarget(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    const auto out = g.createTexture("out", colorTarget());
+    const auto post = g.addPass("post");
+    g.read(post, scene, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g.write(post, out, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(out);
+    g.exportTexture(scene, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    check(g.compile(), "compiles");
+    check(g.exitBarriers().empty(), "read after read in one layout: no exit barrier");
+}
+
 }  // namespace
 
 int main()
@@ -566,6 +655,10 @@ int main()
     testExecutorRefusesAPassNobodyRecords();
     testExecutorSkipsCulledPasses();
     testExecutorUsesTheBackingImageOfAnAlias();
+    testImportWaitsForItsLastWrite();
+    testExportHandsOnInTheStatedLayout();
+    testExportKeepsItsProducerAlive();
+    testExportAlreadySatisfiedNeedsNothing();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

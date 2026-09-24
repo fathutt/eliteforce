@@ -72,6 +72,11 @@ public:
     [[nodiscard]] uint32_t imageBarriersRecorded() const { return m_imageBarriers; }
 
 private:
+    // One dependency from a list of barriers; false with lastError() set when
+    // a texture has no image. `who` names the pass, or the exports.
+    bool recordDependency(const Graph& graph, const std::vector<Barrier>& barriers, const std::string& who,
+                          VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser);
+
     struct ImageBinding
     {
         VkImage image = VK_NULL_HANDLE;

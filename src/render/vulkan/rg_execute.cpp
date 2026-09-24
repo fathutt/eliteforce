@@ -57,69 +57,8 @@ bool Executor::execute(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrie
     for (const PassHandle handle : graph.order()) {
         const Pass& pass = graph.pass(handle);
 
-        // BUFFERS BECOME ONE GLOBAL BARRIER per pass: nothing binds a VkBuffer
-        // here yet, and a global memory dependency is exactly as strong as the
-        // union of the per-buffer ones it replaces.
-        VkMemoryBarrier2 global{};
-        global.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
-        bool haveGlobal = false;
-
-        m_imageScratch.clear();
-        for (const Barrier& b : pass.barriers) {
-            const Resource& res = graph.resource(b.resource);
-
-            if (res.kind == ResourceKind::Buffer) {
-                global.srcStageMask |= b.srcStage;
-                global.srcAccessMask |= b.srcAccess;
-                global.dstStageMask |= b.dstStage;
-                global.dstAccessMask |= b.dstAccess;
-                haveGlobal = true;
-                continue;
-            }
-
-            // AN ALIAS IS THE SAME MEMORY UNDER ANOTHER NAME, so the image that
-            // backs it is the one bound to the resource it aliases.
-            // Followed to the end, in case an alias was ever made of an alias.
-            ResourceHandle backing = b.resource;
-            for (uint32_t hops = 0; graph.resource(backing).aliasOf != kInvalidHandle && hops < graph.resourceCount();
-                 ++hops) {
-                backing = graph.resource(backing).aliasOf;
-            }
-            const ImageBinding& img = m_images[backing];
-            if (img.image == VK_NULL_HANDLE) {
-                m_error = "pass '" + pass.name + "' needs a barrier on '" + res.name + "', which has no image bound";
-                return false;
-            }
-
-            VkImageMemoryBarrier2 ib{};
-            ib.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
-            ib.srcStageMask = b.srcStage;
-            ib.srcAccessMask = b.srcAccess;
-            ib.dstStageMask = b.dstStage;
-            ib.dstAccessMask = b.dstAccess;
-            ib.oldLayout = b.oldLayout;
-            ib.newLayout = b.newLayout;
-            ib.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            ib.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-            ib.image = img.image;
-            ib.subresourceRange.aspectMask = img.aspect;
-            ib.subresourceRange.baseMipLevel = 0;
-            ib.subresourceRange.levelCount = img.mips;
-            ib.subresourceRange.baseArrayLayer = 0;
-            ib.subresourceRange.layerCount = img.layers;
-            m_imageScratch.push_back(ib);
-        }
-
-        if (haveGlobal || !m_imageScratch.empty()) {
-            VkDependencyInfo dep{};
-            dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
-            dep.memoryBarrierCount = haveGlobal ? 1u : 0u;
-            dep.pMemoryBarriers = haveGlobal ? &global : nullptr;
-            dep.imageMemoryBarrierCount = static_cast<uint32_t>(m_imageScratch.size());
-            dep.pImageMemoryBarriers = m_imageScratch.empty() ? nullptr : m_imageScratch.data();
-            barrier(cmd, &dep, barrierUser);
-            ++m_dependencies;
-            m_imageBarriers += dep.imageMemoryBarrierCount;
+        if (!recordDependency(graph, pass.barriers, "pass '" + pass.name + "'", cmd, barrier, barrierUser)) {
+            return false;
         }
 
         const PassBinding& pb = m_passes[handle];
@@ -131,6 +70,83 @@ bool Executor::execute(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrie
         ++m_passesRecorded;
     }
 
+    // What the frame after the graph was promised, as one more dependency.
+    if (!recordDependency(graph, graph.exitBarriers(), "the exports", cmd, barrier, barrierUser)) {
+        return false;
+    }
+
+    return true;
+}
+
+bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& barriers, const std::string& who,
+                                VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser)
+{
+    // BUFFERS BECOME ONE GLOBAL BARRIER: nothing binds a VkBuffer here yet, and
+    // a global memory dependency is exactly as strong as the union of the
+    // per-buffer ones it replaces.
+    VkMemoryBarrier2 global{};
+    global.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+    bool haveGlobal = false;
+
+    m_imageScratch.clear();
+    for (const Barrier& b : barriers) {
+        const Resource& res = graph.resource(b.resource);
+
+        if (res.kind == ResourceKind::Buffer) {
+            global.srcStageMask |= b.srcStage;
+            global.srcAccessMask |= b.srcAccess;
+            global.dstStageMask |= b.dstStage;
+            global.dstAccessMask |= b.dstAccess;
+            haveGlobal = true;
+            continue;
+        }
+
+        // AN ALIAS IS THE SAME MEMORY UNDER ANOTHER NAME, so the image that
+        // backs it is the one bound to the resource it shares memory with,
+        // followed to the end in case an alias was ever made of an alias.
+        ResourceHandle backing = b.resource;
+        for (uint32_t hops = 0; graph.resource(backing).aliasOf != kInvalidHandle && hops < graph.resourceCount();
+             ++hops) {
+            backing = graph.resource(backing).aliasOf;
+        }
+        const ImageBinding& img = m_images[backing];
+        if (img.image == VK_NULL_HANDLE) {
+            m_error = who + " needs a barrier on '" + res.name + "', which has no image bound";
+            return false;
+        }
+
+        VkImageMemoryBarrier2 ib{};
+        ib.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+        ib.srcStageMask = b.srcStage;
+        ib.srcAccessMask = b.srcAccess;
+        ib.dstStageMask = b.dstStage;
+        ib.dstAccessMask = b.dstAccess;
+        ib.oldLayout = b.oldLayout;
+        ib.newLayout = b.newLayout;
+        ib.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        ib.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        ib.image = img.image;
+        ib.subresourceRange.aspectMask = img.aspect;
+        ib.subresourceRange.baseMipLevel = 0;
+        ib.subresourceRange.levelCount = img.mips;
+        ib.subresourceRange.baseArrayLayer = 0;
+        ib.subresourceRange.layerCount = img.layers;
+        m_imageScratch.push_back(ib);
+    }
+
+    if (!haveGlobal && m_imageScratch.empty()) {
+        return true;
+    }
+
+    VkDependencyInfo dep{};
+    dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    dep.memoryBarrierCount = haveGlobal ? 1u : 0u;
+    dep.pMemoryBarriers = haveGlobal ? &global : nullptr;
+    dep.imageMemoryBarrierCount = static_cast<uint32_t>(m_imageScratch.size());
+    dep.pImageMemoryBarriers = m_imageScratch.empty() ? nullptr : m_imageScratch.data();
+    barrier(cmd, &dep, barrierUser);
+    ++m_dependencies;
+    m_imageBarriers += dep.imageMemoryBarrierCount;
     return true;
 }
 
