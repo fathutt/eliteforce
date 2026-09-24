@@ -1,0 +1,137 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 contributors
+
+This file is part of DF3.
+
+DF3 is free software; you can redistribute it and/or modify it under the terms
+of the GNU General Public License version 2 as published by the Free Software
+Foundation.
+===========================================================================
+*/
+
+#include "rg_execute.h"
+
+namespace rg
+{
+
+void Executor::reset(const Graph& graph)
+{
+    m_images.assign(graph.resourceCount(), ImageBinding{});
+    m_passes.assign(graph.passCount(), PassBinding{});
+    m_error.clear();
+    m_passesRecorded = 0;
+    m_dependencies = 0;
+    m_imageBarriers = 0;
+}
+
+void Executor::bindImage(ResourceHandle resource, VkImage image, VkImageAspectFlags aspect, uint32_t mipLevels,
+                         uint32_t layers)
+{
+    if (resource >= m_images.size()) {
+        return;  // execute() names the resource that was left unbound
+    }
+    m_images[resource] = ImageBinding{image, aspect, mipLevels, layers};
+}
+
+void Executor::setPass(PassHandle pass, PassFn fn, void* user)
+{
+    if (pass >= m_passes.size()) {
+        return;
+    }
+    m_passes[pass] = PassBinding{fn, user};
+}
+
+bool Executor::execute(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser)
+{
+    m_error.clear();
+    m_passesRecorded = 0;
+    m_dependencies = 0;
+    m_imageBarriers = 0;
+
+    if (m_images.size() != graph.resourceCount() || m_passes.size() != graph.passCount()) {
+        m_error = "the executor was reset for a different graph";
+        return false;
+    }
+
+    for (const PassHandle handle : graph.order()) {
+        const Pass& pass = graph.pass(handle);
+
+        // BUFFERS BECOME ONE GLOBAL BARRIER per pass: nothing binds a VkBuffer
+        // here yet, and a global memory dependency is exactly as strong as the
+        // union of the per-buffer ones it replaces.
+        VkMemoryBarrier2 global{};
+        global.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+        bool haveGlobal = false;
+
+        m_imageScratch.clear();
+        for (const Barrier& b : pass.barriers) {
+            const Resource& res = graph.resource(b.resource);
+
+            if (res.kind == ResourceKind::Buffer) {
+                global.srcStageMask |= b.srcStage;
+                global.srcAccessMask |= b.srcAccess;
+                global.dstStageMask |= b.dstStage;
+                global.dstAccessMask |= b.dstAccess;
+                haveGlobal = true;
+                continue;
+            }
+
+            // AN ALIAS IS THE SAME MEMORY UNDER ANOTHER NAME, so the image that
+            // backs it is the one bound to the resource it aliases.
+            // Followed to the end, in case an alias was ever made of an alias.
+            ResourceHandle backing = b.resource;
+            for (uint32_t hops = 0; graph.resource(backing).aliasOf != kInvalidHandle && hops < graph.resourceCount();
+                 ++hops) {
+                backing = graph.resource(backing).aliasOf;
+            }
+            const ImageBinding& img = m_images[backing];
+            if (img.image == VK_NULL_HANDLE) {
+                m_error = "pass '" + pass.name + "' needs a barrier on '" + res.name + "', which has no image bound";
+                return false;
+            }
+
+            VkImageMemoryBarrier2 ib{};
+            ib.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER_2;
+            ib.srcStageMask = b.srcStage;
+            ib.srcAccessMask = b.srcAccess;
+            ib.dstStageMask = b.dstStage;
+            ib.dstAccessMask = b.dstAccess;
+            ib.oldLayout = b.oldLayout;
+            ib.newLayout = b.newLayout;
+            ib.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            ib.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            ib.image = img.image;
+            ib.subresourceRange.aspectMask = img.aspect;
+            ib.subresourceRange.baseMipLevel = 0;
+            ib.subresourceRange.levelCount = img.mips;
+            ib.subresourceRange.baseArrayLayer = 0;
+            ib.subresourceRange.layerCount = img.layers;
+            m_imageScratch.push_back(ib);
+        }
+
+        if (haveGlobal || !m_imageScratch.empty()) {
+            VkDependencyInfo dep{};
+            dep.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+            dep.memoryBarrierCount = haveGlobal ? 1u : 0u;
+            dep.pMemoryBarriers = haveGlobal ? &global : nullptr;
+            dep.imageMemoryBarrierCount = static_cast<uint32_t>(m_imageScratch.size());
+            dep.pImageMemoryBarriers = m_imageScratch.empty() ? nullptr : m_imageScratch.data();
+            barrier(cmd, &dep, barrierUser);
+            ++m_dependencies;
+            m_imageBarriers += dep.imageMemoryBarrierCount;
+        }
+
+        const PassBinding& pb = m_passes[handle];
+        if (pb.fn == nullptr) {
+            m_error = "pass '" + pass.name + "' survived culling and nothing records it";
+            return false;
+        }
+        pb.fn(cmd, pb.user);
+        ++m_passesRecorded;
+    }
+
+    return true;
+}
+
+}  // namespace rg

@@ -19,9 +19,12 @@ Foundation.
 // cheaper than finding it in a frame capture.
 
 #include "../src/render/vulkan/rg_graph.h"
+#include "../src/render/vulkan/rg_execute.h"
 
 #include <cstdio>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -344,6 +347,206 @@ void testFrameShapedGraph()
           "tracks the final layout for the present transition");
 }
 
+// ---------------------------------------------------------------- execution
+//
+// The executor is the first thing in the graph that would reach the device, so
+// its one device call comes in as a function pointer and these tests record it.
+// What they check is what a frame capture would show: which image, which
+// layouts, in which order relative to the passes.
+
+struct Recorded
+{
+    std::vector<std::string> events;
+    std::vector<VkImageMemoryBarrier2> images;
+};
+
+void recordBarrier(VkCommandBuffer, const VkDependencyInfo* dep, void* user)
+{
+    Recorded* r = static_cast<Recorded*>(user);
+    r->events.push_back("barrier:" + std::to_string(dep->imageMemoryBarrierCount) + "+"
+                        + std::to_string(dep->memoryBarrierCount));
+    for (uint32_t i = 0; i < dep->imageMemoryBarrierCount; ++i) {
+        r->images.push_back(dep->pImageMemoryBarriers[i]);
+    }
+}
+
+struct PassTag
+{
+    Recorded* rec;
+    const char* name;
+};
+
+void recordPass(VkCommandBuffer, void* user)
+{
+    const PassTag* t = static_cast<const PassTag*>(user);
+    t->rec->events.push_back(std::string("pass:") + t->name);
+}
+
+VkImage fakeImage(uintptr_t n)
+{
+    return reinterpret_cast<VkImage>(n);
+}
+
+void testExecutorRecordsBarriersBeforeEachPass()
+{
+    std::printf("executor: barriers, then the pass\n");
+    rg::Graph g;
+    const auto scene = g.createTexture("scene", colorTarget());
+    const auto out = g.importTexture("swapchain", colorTarget(), VK_IMAGE_LAYOUT_UNDEFINED);
+    const auto opaque = g.addPass("opaque");
+    g.write(opaque, scene, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const auto tonemap = g.addPass("tonemap");
+    g.read(tonemap, scene, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g.write(tonemap, out, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(out);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    PassTag a{&rec, "opaque"}, b{&rec, "tonemap"};
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(scene, fakeImage(0x100), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.bindImage(out, fakeImage(0x200), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.setPass(opaque, recordPass, &a);
+    ex.setPass(tonemap, recordPass, &b);
+    check(ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "executes");
+    check(ex.passesRecorded() == 2, "records both passes");
+
+    // Every pass that has barriers gets exactly ONE dependency, and it comes
+    // before the pass, never after.
+    check(rec.events.size() == 4, "one dependency per pass, four events");
+    if (rec.events.size() == 4) {
+        check(rec.events[0].rfind("barrier:", 0) == 0, "a dependency first");
+        check(rec.events[1] == "pass:opaque", "then the opaque pass");
+        check(rec.events[2].rfind("barrier:", 0) == 0, "a dependency before tonemap");
+        check(rec.events[3] == "pass:tonemap", "then tonemap");
+    }
+
+    bool sceneToRead = false;
+    for (const VkImageMemoryBarrier2& ib : rec.images) {
+        if (ib.image == fakeImage(0x100) && ib.oldLayout == VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL
+            && ib.newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            sceneToRead = true;
+            check(ib.subresourceRange.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT, "the bound aspect");
+            check(ib.srcQueueFamilyIndex == VK_QUEUE_FAMILY_IGNORED, "no ownership transfer");
+        }
+    }
+    check(sceneToRead, "the scene image goes from attachment to sampled on the bound VkImage");
+}
+
+void testExecutorRefusesAnUnboundImage()
+{
+    std::printf("executor: an image nobody bound\n");
+    rg::Graph g;
+    const auto scene = g.createTexture("scene", colorTarget());
+    const auto opaque = g.addPass("opaque");
+    g.write(opaque, scene, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(scene);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    PassTag a{&rec, "opaque"};
+    rg::Executor ex;
+    ex.reset(g);
+    ex.setPass(opaque, recordPass, &a);
+    check(!ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "refuses");
+    check(ex.lastError().find("scene") != std::string::npos, "and names the resource");
+    check(rec.events.empty(), "having recorded nothing");
+}
+
+void testExecutorRefusesAPassNobodyRecords()
+{
+    std::printf("executor: a pass with no callback\n");
+    rg::Graph g;
+    const auto scene = g.createTexture("scene", colorTarget());
+    const auto opaque = g.addPass("opaque");
+    g.write(opaque, scene, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(scene);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(scene, fakeImage(0x100), VK_IMAGE_ASPECT_COLOR_BIT);
+    check(!ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "refuses");
+    check(ex.lastError().find("opaque") != std::string::npos, "and names the pass");
+}
+
+void testExecutorSkipsCulledPasses()
+{
+    std::printf("executor: a culled pass is not called\n");
+    rg::Graph g;
+    const auto scene = g.createTexture("scene", colorTarget());
+    const auto unused = g.createTexture("unused", colorTarget());
+    const auto opaque = g.addPass("opaque");
+    g.write(opaque, scene, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const auto orphan = g.addPass("orphan");
+    g.write(orphan, unused, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(scene);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    PassTag a{&rec, "opaque"}, b{&rec, "orphan"};
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(scene, fakeImage(0x100), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.setPass(opaque, recordPass, &a);
+    ex.setPass(orphan, recordPass, &b);
+    check(ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "executes without the orphan's image");
+    bool orphanRan = false;
+    for (const std::string& e : rec.events) {
+        orphanRan |= (e == "pass:orphan");
+    }
+    check(!orphanRan, "the culled pass is never called");
+}
+
+void testExecutorUsesTheBackingImageOfAnAlias()
+{
+    std::printf("executor: an alias is barriered on the memory it shares\n");
+    rg::Graph g;
+    const auto a = g.createTexture("a", colorTarget());
+    const auto b = g.createTexture("b", colorTarget(960, 540));
+    const auto c = g.createTexture("c", colorTarget());
+    const auto out = g.importTexture("swapchain", colorTarget(), VK_IMAGE_LAYOUT_UNDEFINED);
+    const auto p1 = g.addPass("p1");
+    g.write(p1, a, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const auto p2 = g.addPass("p2");
+    g.read(p2, a, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g.write(p2, b, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const auto p3 = g.addPass("p3");
+    g.read(p3, b, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g.write(p3, c, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    const auto p4 = g.addPass("p4");
+    g.read(p4, c, kFragment, kShaderRead, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+    g.write(p4, out, kColorOut, kColorWrite, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+    g.markOutput(out);
+    check(g.compile(), "compiles");
+
+    const bool cOnA = g.resource(c).aliasOf == a;
+    const bool aOnC = g.resource(a).aliasOf == c;
+    check(cOnA || aOnC, "a and c share memory: same description, lifetimes apart");
+    const rg::ResourceHandle root = aOnC ? c : a;
+
+    Recorded rec;
+    PassTag t1{&rec, "p1"}, t2{&rec, "p2"}, t3{&rec, "p3"}, t4{&rec, "p4"};
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(root, fakeImage(0xA00), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.bindImage(b, fakeImage(0xB00), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.bindImage(out, fakeImage(0x200), VK_IMAGE_ASPECT_COLOR_BIT);
+    ex.setPass(p1, recordPass, &t1);
+    ex.setPass(p2, recordPass, &t2);
+    ex.setPass(p3, recordPass, &t3);
+    ex.setPass(p4, recordPass, &t4);
+    check(ex.execute(g, VK_NULL_HANDLE, recordBarrier, &rec), "executes with only the root image bound");
+
+    size_t onShared = 0;
+    for (const VkImageMemoryBarrier2& ib : rec.images) {
+        onShared += (ib.image == fakeImage(0xA00)) ? 1 : 0;
+    }
+    check(onShared >= 2, "both names are barriered on the one shared image");
+}
+
 }  // namespace
 
 int main()
@@ -358,6 +561,11 @@ int main()
     testRejectsReadBeforeWrite();
     testRejectsUnknownResource();
     testFrameShapedGraph();
+    testExecutorRecordsBarriersBeforeEachPass();
+    testExecutorRefusesAnUnboundImage();
+    testExecutorRefusesAPassNobodyRecords();
+    testExecutorSkipsCulledPasses();
+    testExecutorUsesTheBackingImageOfAnAlias();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

@@ -1282,6 +1282,19 @@ stage_tests_cxx() {
         "$ROOT/tests/cluster_test.cpp" || return 1
     "$out/cluster_test" || return 1
 
+    # THE RENDER GRAPH, which only the workflow ran until RG-01 gave it an
+    # executor: the layer that turns compile()'s barriers into the one device
+    # call and calls the passes. Its tests record that call instead of making
+    # it. Sanitised, like the workflow's, and against the headers the build
+    # already fetched rather than whatever the machine has installed.
+    local vkh="${DF3_DEPS_DIR:-$BUILD_ROOT/release/_deps}/vulkanheaders-src/include"
+    [ -d "$vkh" ] || vkh="$BUILD_ROOT/release/_deps/vulkanheaders-src/include"
+    c++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -I "$ROOT/third_party/volk" -I "$vkh" -o "$out/rg_test" \
+        "$ROOT/tests/render_graph_test.cpp" "$ROOT/src/render/vulkan/rg_graph.cpp" \
+        "$ROOT/src/render/vulkan/rg_execute.cpp" || return 1
+    "$out/rg_test" || return 1
+
     # The frame profile's arithmetic. Not the clock - a clock cannot be tested
     # against itself - but the percentile: given a set of frame timings, is the
     # number reported as the 95th the one a person would find by sorting them
