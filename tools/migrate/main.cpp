@@ -431,8 +431,11 @@ bool Convert(const std::string& path, const std::vector<uint8_t>& in, std::vecto
 
 // Materials: every .shader file of a game, in the engine's order, the later
 // definition of a name winning (see tools/migrate/material.h); each winner
-// becomes <layer>/<name>.dfm in the layer its FILE lands in. A shader file the
-// owner has not decided (OPEN) is left out whole, and said so.
+// becomes <layer>/<name>.dfm in the layer its FILE lands in. A file both games
+// ship with different content (PER-MATERIAL, owner 24.09) is decided per
+// material: the same .dfm in both goes to shared, one game's only to its
+// layer, a different one to each game's own. A shader file the owner has not
+// decided (OPEN) is left out whole, and said so.
 struct Out
 {
     std::string dest;
@@ -444,6 +447,28 @@ void CollectMaterials(const Game& jo, const Game& ja, const std::map<std::string
                       std::vector<std::string>& errors, std::map<std::string, int>& skippedOpen, DfmStats& stats)
 {
     std::map<std::string, std::string> text; // dest -> the .dfm, to tell a true duplicate from a clash
+    // For PER-MATERIAL files: each game's .dfm of every material, by path and
+    // name, so that one game can ask what the other says.
+    std::map<std::string, std::map<std::string, std::string>> perGame[2];
+    for (const auto& kv : rows)
+    {
+        if (kv.second.action != "PER-MATERIAL")
+            continue;
+        for (int side = 0; side < 2; side++)
+        {
+            const Game& g = side ? ja : jo;
+            const auto e = g.entries.find(kv.first);
+            std::vector<uint8_t> bytes;
+            std::vector<ShaderDef> defs;
+            std::string err;
+            DfmStats scratch;
+            if (e == g.entries.end() || !ReadEntry(g, e->second, bytes, err) ||
+                !ParseShaderFile(std::string(bytes.begin(), bytes.end()), defs, err))
+                continue; // the main loop reports it
+            for (const ShaderDef& d : defs)
+                perGame[side][kv.first][d.name] = ToDfm(d, scratch);
+        }
+    }
     for (int side = 0; side < 2; side++)
     {
         const Game& g = side ? ja : jo;
@@ -477,6 +502,7 @@ void CollectMaterials(const Game& jo, const Game& ja, const std::map<std::string
                 if (top == "shared" || p.from == me)
                     layer = top;
             }
+            const bool bPerMaterial = pRow && pRow->action == "PER-MATERIAL";
             std::vector<uint8_t> bytes;
             std::vector<ShaderDef> defs;
             if (!ReadEntry(g, kv.second, bytes, err) ||
@@ -493,7 +519,16 @@ void CollectMaterials(const Game& jo, const Game& ja, const std::map<std::string
                     errors.push_back(path + ": material \"" + d.name + "\" is not a name a file can have");
                     continue;
                 }
-                winners[d.name] = {layer + "/" + file, ToDfm(d, stats)};
+                const std::string dfm = ToDfm(d, stats);
+                std::string where = layer;
+                if (bPerMaterial)
+                {
+                    const auto& other = perGame[side ? 0 : 1][path];
+                    const auto o = other.find(d.name);
+                    if (o != other.end() && o->second == dfm)
+                        where = "shared";
+                }
+                winners[d.name] = {where + "/" + file, dfm};
             }
         }
         for (const auto& w : winners)

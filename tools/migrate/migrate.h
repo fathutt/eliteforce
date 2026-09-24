@@ -98,6 +98,8 @@ Diff Describe(const std::string& path, const std::vector<uint8_t>& jo, const std
 //   MERGE-PICK(ja)    one file serves both, from Academy's;
 //   KEEP-BOTH         each game keeps its own;
 //   ART-PASS          each keeps its own until the art pass decides by eye;
+//   PER-MATERIAL      a .shader file: decided material by material when it is
+//                     written (owner, 24.09) -- see CollectMaterials;
 //   OPEN              no rule covers it -- the owner decides, the tool does not.
 struct Action
 {

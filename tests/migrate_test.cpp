@@ -201,7 +201,8 @@ void TestCompareAndRules()
     CHECK(!strcmp(Rule("a.shader", Verdict::Spelling).pAction, "MERGE"));
     CHECK(!strcmp(Rule("textures/a.jpg", Verdict::Different).pAction, "ART-PASS"));
     CHECK(!strcmp(Rule("models/a.glm", Verdict::Different).pAction, "ART-PASS"));
-    CHECK(!strcmp(Rule("shaders/a.shader", Verdict::Different).pAction, "OPEN"));
+    CHECK(!strcmp(Rule("shaders/a.shader", Verdict::Different).pAction, "PER-MATERIAL"));
+    CHECK(!strcmp(Rule("ext_data/a.dat", Verdict::Different).pAction, "OPEN"));
 
     CHECK(NotAnAsset("saves/auto.sav") != nullptr);
     CHECK(NotAnAsset("jk2config.cfg") != nullptr);
@@ -245,6 +246,8 @@ void TestManifestAndPlace()
     CHECK(Place("a", true, true, &r, out, err) && out[0].from == Side::Jo);
     r.action = "ART-PASS";
     CHECK(Place("a", true, true, &r, out, err) && out.size() == 2 && out[0].dest == "jo/a" && out[1].dest == "ja/a");
+    r.action = "PER-MATERIAL";
+    CHECK(Place("a", true, true, &r, out, err) && out.size() == 2);
     r.action = "OPEN";
     CHECK(!Place("a", true, true, &r, out, err));
     r.action = "";

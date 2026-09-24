@@ -660,6 +660,12 @@ Action Rule(const std::string& path, Verdict v, const std::string& category)
         return {"KEEP-BOTH", "owner 2026-09-24: a different recording; each game keeps its own"};
 
     const std::string ext = Ext(path);
+    // A .shader file is a collection of materials, and two games' copies of
+    // one differ in some materials and not others. Owner, 24.09 ("take the
+    // rule"): decided per material -- the same in both goes to shared, one
+    // game's only to its layer, different to each game's own.
+    if (ext == ".shader")
+        return {"PER-MATERIAL", "owner 2026-09-24: decided material by material"};
     // Pictures, models, animation and video that differ: a person looks at
     // both, as DF2's owner decided for DF2's binary art. Until then each game
     // keeps its own, so nothing is lost.
@@ -828,7 +834,7 @@ bool Place(const std::string& path, bool bJo, bool bJa, const ManifestRow* pRow,
         out.push_back({"shared/" + path, Side::Ja});
     else if (a == "MERGE-PICK(jo)")
         out.push_back({"shared/" + path, Side::Jo});
-    else if (a == "KEEP-BOTH" || a == "ART-PASS")
+    else if (a == "KEEP-BOTH" || a == "ART-PASS" || a == "PER-MATERIAL")
     {
         out.push_back({"jo/" + path, Side::Jo});
         out.push_back({"ja/" + path, Side::Ja});
