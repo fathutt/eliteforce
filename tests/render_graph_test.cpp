@@ -636,6 +636,58 @@ void testExportAlreadySatisfiedNeedsNothing()
     check(g.exitBarriers().empty(), "read after read in one layout: no exit barrier");
 }
 
+void testExecutorOpenPass()
+{
+    std::printf("executor: a pass left open between two calls\n");
+    rg::Graph g;
+    rg::TextureDesc d = colorTarget(1024, 1024);
+    d.format = VK_FORMAT_D32_SFLOAT;
+    d.usage = VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    const VkPipelineStageFlags2 tests =
+        VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT;
+    const VkAccessFlags2 depthRW =
+        VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+
+    // The shadow map's shape: sampled last frame, filled by a pass whose draws
+    // the caller records, sampled again after it.
+    const auto map = g.importTexture("shadow map", d, VK_IMAGE_LAYOUT_UNDEFINED, kFragment, kShaderRead);
+    const auto fill = g.addPass("fill");
+    g.write(fill, map, tests, depthRW, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL);
+    g.exportTexture(map, kFragment, kShaderRead, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL);
+    check(g.compile(), "compiles");
+
+    Recorded rec;
+    rg::Executor ex;
+    ex.reset(g);
+    ex.bindImage(map, fakeImage(0x5A), VK_IMAGE_ASPECT_DEPTH_BIT);
+
+    check(ex.recordBefore(g, fill, VK_NULL_HANDLE, recordBarrier, &rec), "the way in records");
+    check(rec.events.size() == 1 && rec.images.size() == 1, "one dependency before the draws");
+    if (rec.images.size() == 1) {
+        const VkImageMemoryBarrier2& in = rec.images[0];
+        check(in.oldLayout == VK_IMAGE_LAYOUT_UNDEFINED
+                  && in.newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+              "into the attachment layout, discarding what a clear would throw away");
+        check(in.srcStageMask == kFragment && in.dstStageMask == tests,
+              "after last frame's sampling, before the depth tests");
+        check(in.subresourceRange.aspectMask == VK_IMAGE_ASPECT_DEPTH_BIT, "the bound depth aspect");
+    }
+
+    check(ex.recordExports(g, VK_NULL_HANDLE, recordBarrier, &rec), "the way out records");
+    check(rec.events.size() == 2 && rec.images.size() == 2, "one dependency after them");
+    if (rec.images.size() == 2) {
+        const VkImageMemoryBarrier2& out = rec.images[1];
+        check(out.oldLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL
+                  && out.newLayout == VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+              "handed on read-only");
+        check((out.srcAccessMask & VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT) != 0 && out.dstAccessMask == kShaderRead,
+              "the depth writes made visible to the sampling");
+    }
+
+    check(!ex.recordBefore(g, 7, VK_NULL_HANDLE, recordBarrier, &rec), "a pass the graph does not have is refused");
+    check(rec.events.size() == 2, "having recorded nothing");
+}
+
 }  // namespace
 
 int main()
@@ -659,6 +711,7 @@ int main()
     testExportHandsOnInTheStatedLayout();
     testExportKeepsItsProducerAlive();
     testExportAlreadySatisfiedNeedsNothing();
+    testExecutorOpenPass();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

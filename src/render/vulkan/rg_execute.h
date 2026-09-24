@@ -64,6 +64,14 @@ public:
     // problem, having recorded nothing past it.
     bool execute(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser);
 
+    // A PASS LEFT OPEN between two calls, for one whose drawing the caller
+    // records itself - a surface pass, whose draws come from the backend's
+    // loop and not from a callback. recordBefore() records the barriers that
+    // go before that pass; recordExports() the exit barriers, once the caller
+    // has ended it. Nothing is called in between: setPass is not needed.
+    bool recordBefore(const Graph& graph, PassHandle pass, VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser);
+    bool recordExports(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser);
+
     [[nodiscard]] const std::string& lastError() const { return m_error; }
 
     // What the last execute() did, for tests and /vkinfo.
@@ -73,8 +81,10 @@ public:
 
 private:
     // One dependency from a list of barriers; false with lastError() set when
-    // a texture has no image. `who` names the pass, or the exports.
-    bool recordDependency(const Graph& graph, const std::vector<Barrier>& barriers, const std::string& who,
+    // a texture has no image. passName names the pass, null for the exports; the
+    // message is only put together on an error, so a steady frame builds no
+    // strings.
+    bool recordDependency(const Graph& graph, const std::vector<Barrier>& barriers, const std::string* passName,
                           VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser);
 
     struct ImageBinding

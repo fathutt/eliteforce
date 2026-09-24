@@ -57,7 +57,7 @@ bool Executor::execute(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrie
     for (const PassHandle handle : graph.order()) {
         const Pass& pass = graph.pass(handle);
 
-        if (!recordDependency(graph, pass.barriers, "pass '" + pass.name + "'", cmd, barrier, barrierUser)) {
+        if (!recordDependency(graph, pass.barriers, &pass.name, cmd, barrier, barrierUser)) {
             return false;
         }
 
@@ -71,14 +71,49 @@ bool Executor::execute(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrie
     }
 
     // What the frame after the graph was promised, as one more dependency.
-    if (!recordDependency(graph, graph.exitBarriers(), "the exports", cmd, barrier, barrierUser)) {
+    if (!recordDependency(graph, graph.exitBarriers(), nullptr, cmd, barrier, barrierUser)) {
         return false;
     }
 
     return true;
 }
 
-bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& barriers, const std::string& who,
+bool Executor::recordBefore(const Graph& graph, PassHandle handle, VkCommandBuffer cmd, BarrierFn barrier,
+                            void* barrierUser)
+{
+    m_error.clear();
+    m_passesRecorded = 0;
+    m_dependencies = 0;
+    m_imageBarriers = 0;
+
+    if (m_images.size() != graph.resourceCount() || m_passes.size() != graph.passCount()) {
+        m_error = "the executor was reset for a different graph";
+        return false;
+    }
+    if (handle >= graph.passCount() || graph.pass(handle).culled) {
+        m_error = "no such pass survived compile()";
+        return false;
+    }
+
+    const Pass& pass = graph.pass(handle);
+    if (!recordDependency(graph, pass.barriers, &pass.name, cmd, barrier, barrierUser)) {
+        return false;
+    }
+    ++m_passesRecorded;
+    return true;
+}
+
+bool Executor::recordExports(const Graph& graph, VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser)
+{
+    m_error.clear();
+    if (m_images.size() != graph.resourceCount()) {
+        m_error = "the executor was reset for a different graph";
+        return false;
+    }
+    return recordDependency(graph, graph.exitBarriers(), nullptr, cmd, barrier, barrierUser);
+}
+
+bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& barriers, const std::string* passName,
                                 VkCommandBuffer cmd, BarrierFn barrier, void* barrierUser)
 {
     // BUFFERS BECOME ONE GLOBAL BARRIER: nothing binds a VkBuffer here yet, and
@@ -111,7 +146,8 @@ bool Executor::recordDependency(const Graph& graph, const std::vector<Barrier>& 
         }
         const ImageBinding& img = m_images[backing];
         if (img.image == VK_NULL_HANDLE) {
-            m_error = who + " needs a barrier on '" + res.name + "', which has no image bound";
+            m_error = (passName ? "pass '" + *passName + "'" : std::string("the exports")) + " needs a barrier on '"
+                      + res.name + "', which has no image bound";
             return false;
         }
 

@@ -1623,14 +1623,24 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
 	create_info.layout = vk_pipeline_layout_for_def( def );
 
+    // The passes on dynamic rendering name their attachment formats instead of
+    // a render pass to be compatible with (RG-12).
+    VkPipelineRenderingCreateInfo rendering_info;
+    Com_Memset( &rendering_info, 0, sizeof( rendering_info ) );
+    rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
+
     if ( renderPassIndex == RENDER_PASS_SCREENMAP )
         create_info.renderPass = vk.render_pass.screenmap;
     else if ( renderPassIndex == RENDER_PASS_REFRACTION )
         create_info.renderPass = vk.render_pass.refraction.extract;
     else if ( renderPassIndex == RENDER_PASS_CUBEMAP )
         create_info.renderPass = vk.render_pass.cubemap;
-    else if ( renderPassIndex == RENDER_PASS_SHADOW )
-        create_info.renderPass = vk.render_pass.shadow;
+    else if ( renderPassIndex == RENDER_PASS_SHADOW ) {
+        // Depth only - see vk_begin_shadow_render_pass.
+        create_info.renderPass = VK_NULL_HANDLE;
+        rendering_info.depthAttachmentFormat = vk.shadow_format;
+        create_info.pNext = &rendering_info;
+    }
     else
         create_info.renderPass = vk.render_pass.main;
 

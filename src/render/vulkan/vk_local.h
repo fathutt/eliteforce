@@ -1251,7 +1251,6 @@ typedef struct {
 			VkRenderPass extract;
 		} refraction;
 
-		VkRenderPass shadow;
 
 		// The tone map, the occlusion term and its blur, and the screenshot
 		// capture draw with dynamic rendering (vk_screen_graph.cpp, RG-12).
@@ -1296,7 +1295,6 @@ typedef struct {
 			VkFramebuffer extract;
 		} refraction;
 
-		VkFramebuffer shadow;
 
 		struct {
 			VkFramebuffer extract;
