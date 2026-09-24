@@ -758,6 +758,7 @@ int Run(const Args& a)
     bool bIndexed[2] = {false, false};
     int numClips = 0, assumedFps = 0;
     long keys = 0;
+    int skinnedModels = 0, numVariants = 0, variantMisses = 0; // .skin as material variants (LOD 0 counted)
     double worstDecompose = 0;
     auto glaOf = [&](int side, const std::string& path, std::string& e) -> const Gla* {
         auto it = glas[side].find(path);
@@ -1078,13 +1079,51 @@ int Run(const Args& a)
                     bHumanoid = true;
                 }
             }
+            // The skins beside a model.glm (gltf.h, SkinVariant), its own
+            // game's, each a material variant named for its file
+            // (model_blue.skin -> "blue", head_a1.skin -> "head_a1").
+            std::vector<SkinVariant> skins;
+            const size_t slashAt = j.path.rfind('/');
+            const std::string dir = j.path.substr(0, slashAt + 1);
+            if (j.path.compare(dir.size(), std::string::npos, "model.glm") == 0)
+            {
+                std::set<std::string> taken;
+                for (auto it = gm.entries.lower_bound(dir);
+                     it != gm.entries.end() && it->first.compare(0, dir.size(), dir) == 0; ++it)
+                {
+                    const std::string& sp = it->first;
+                    if (Ext(sp) != ".skin" || sp.find('/', dir.size()) != std::string::npos)
+                        continue;
+                    const std::string stem = sp.substr(dir.size(), sp.size() - dir.size() - 5);
+                    std::string vname = stem.compare(0, 6, "model_") == 0 ? stem.substr(6) : stem;
+                    if (!taken.insert(vname).second)
+                        vname = stem;
+                    std::vector<uint8_t> text;
+                    SkinVariant v;
+                    if (!ReadEntry(gm, it->second, text, err) ||
+                        !ParseSkin(std::string(text.begin(), text.end()), vname, v, err))
+                    {
+                        fprintf(stderr, "df3migrate run: %s: %s\n", sp.c_str(), err.c_str());
+                        failed++;
+                        return;
+                    }
+                    skins.push_back(std::move(v));
+                }
+            }
+            const std::vector<SkinVariant>* pSkins = skins.empty() ? nullptr : &skins;
             for (size_t lod = 0; lod < glm.lods.size(); lod++)
             {
                 std::vector<uint8_t> glb;
                 ModelReport r;
                 const bool ok = pGla ? GlmSkinnedToGlb(&glm, lod, *pGla, name, resolve, {}, j.path, anim + ".gla",
-                                                       glb, r, err)
-                                     : GlmDefaultToGlb(glm, lod, name, resolve, glb, r, err);
+                                                       glb, r, err, nullptr, pSkins)
+                                     : GlmDefaultToGlb(glm, lod, name, resolve, glb, r, err, pSkins);
+                if (ok && lod == 0 && pSkins)
+                {
+                    skinnedModels++;
+                    numVariants += r.variants;
+                    variantMisses += r.variantMisses;
+                }
                 rep.worstDecompose = std::max(rep.worstDecompose, r.worstDecompose);
                 if (!ok)
                 {
@@ -1173,6 +1212,8 @@ int Run(const Args& a)
         printf("triangles: %d, clockwise about their normals after reversing: %d\n", triangles, againstNormals);
         printf("rigid fit of the animated surfaces: worst %.3g units (tolerance %.3g)\n", worstFit, kRigidTolerance);
         printf("materials with no picture of their name (the .glb names them without one): %zu\n", noPicture.size());
+        printf("skins as material variants: %d on %d models; lines naming a surface the model lacks: %d\n",
+               numVariants, skinnedModels, variantMisses);
     }
     printf("failed: %d\n", failed);
     CloseGame(jo);

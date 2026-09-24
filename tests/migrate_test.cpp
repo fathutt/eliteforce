@@ -1193,6 +1193,68 @@ void TestOwnClipsOrder()
     CHECK(n == 2);
 }
 
+void TestSkins()
+{
+    // A .skin: "surface,shader" lines, comments, quotes and CR dropped, the
+    // surface lower-cased; a line without a comma is refused by line.
+    SkinVariant v;
+    std::string err;
+    CHECK(ParseSkin("// blue\r\nTorso,\"models/players/x/torso_blue\"\r\n\r\nhead_b1,*off\n", "blue", v, err));
+    CHECK(v.name == "blue" && v.surfaces.size() == 2 && v.surfaces[0].first == "torso" &&
+          v.surfaces[0].second == "models/players/x/torso_blue" && v.surfaces[1].second == "*off");
+    CHECK(!ParseSkin("torso models/x\n", "bad", v, err) && Has(err, "line 1"));
+
+    // Two surfaces on *default, two skins: "blue" draws the torso another way
+    // and hides the head; "red" names the torso's own shader (no mapping)
+    // and a surface the model has not.
+    Glm glm;
+    glm.animName = "*default";
+    glm.numBones = 1;
+    GlmSurfaceInfo torso, head;
+    torso.name = "torso";
+    torso.shader = "models/players/x/torso";
+    head.name = "head_b1";
+    head.shader = "models/players/x/head";
+    glm.surfaces = {torso, head};
+    GlmSurface s;
+    s.boneRefs = {0};
+    for (int k = 0; k < 3; k++)
+    {
+        GlmVertex gv = {};
+        gv.pos[0] = (float)(k == 1) * 10;
+        gv.pos[1] = (float)(k == 2) * 10;
+        gv.normal[2] = -1;
+        gv.numWeights = 1;
+        gv.weight[0] = 1;
+        s.verts.push_back(gv);
+    }
+    s.tris = {0, 1, 2};
+    glm.lods = {{s, s}};
+    std::vector<SkinVariant> skins(2);
+    CHECK(ParseSkin("torso,models/players/x/torso_blue\nhead_b1,*off\n", "blue", skins[0], err));
+    CHECK(ParseSkin("torso,models/players/x/torso\nnosuch,models/players/x/torso_red\n", "red", skins[1], err));
+    const ResolveMaterial resolve = [](const std::string& shader) {
+        ModelMaterial m;
+        m.name = MaterialName(shader);
+        return m;
+    };
+    std::vector<uint8_t> glb;
+    ModelReport rep;
+    CHECK(GlmDefaultToGlb(glm, 0, "x", resolve, glb, rep, err, &skins));
+    CHECK(rep.variants == 2 && rep.variantMisses == 1);
+    const std::string json = GlbJson(glb);
+    CHECK(Has(json, "\"extensionsUsed\":[\"KHR_materials_variants\"]") &&
+          Has(json, "\"variants\":[{\"name\":\"blue\"},{\"name\":\"red\"}]"));
+    // Materials in the order met: torso 0, torso_blue 1 (for "blue"), head 2.
+    CHECK(Has(json, "\"mappings\":[{\"material\":1,\"variants\":[0]}]"));
+    CHECK(Has(json, "\"df3_off_variants\":[\"blue\"]"));
+    CHECK(Has(json, "\"df3_material\":\"models/players/x/torso_blue\""));
+
+    // Without skins, nothing of the extension.
+    CHECK(GlmDefaultToGlb(glm, 0, "x", resolve, glb, rep, err));
+    CHECK(!Has(GlbJson(glb), "KHR_materials_variants") && rep.variants == 0);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1217,6 +1279,7 @@ int main(int argc, char** argv)
     TestTPose();
     TestForeignClips();
     TestOwnClipsOrder();
+    TestSkins();
 
     fs::remove_all(root, ec);
     if (g_failures)

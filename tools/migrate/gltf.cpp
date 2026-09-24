@@ -22,6 +22,7 @@ tools/migrate/model.cpp (MIG-04), adapted by the owner's decision of
 #include <algorithm>
 #include <array>
 #include <map>
+#include <set>
 
 namespace df3migrate
 {
@@ -218,6 +219,7 @@ struct Gltf
 {
     std::vector<uint8_t> bin;
     std::vector<std::string> bufferViews, accessors, meshes, materials, nodes, textures, images, skins, animations;
+    std::vector<std::string> variants; // KHR_materials_variants: {"name":..} each
     std::map<std::string, int> materialIndex, imageTexture;
 
     void Align()
@@ -349,6 +351,11 @@ struct Gltf
     {
         Align();
         std::string json = "{\"asset\":{\"version\":\"2.0\",\"generator\":\"df3migrate (AMG-01)\"}";
+        if (!variants.empty())
+        {
+            json += ",\"extensionsUsed\":[\"KHR_materials_variants\"],\"extensions\":{\"KHR_materials_variants\":{";
+            json += List("variants", variants).substr(1) + "}}";
+        }
         json += ",\"scene\":0,\"scenes\":[" + scene + "]";
         json += List("nodes", nodes) + List("meshes", meshes) + List("materials", materials);
         json += List("textures", textures) + List("images", images) + List("skins", skins);
@@ -426,6 +433,7 @@ struct Prim
     std::vector<uint16_t> joints;
     std::vector<uint32_t> idx;
     int material = -1;
+    std::string variants; // KHR_materials_variants mappings, {"material":..,"variants":[..]} each, comma-joined
 };
 
 // Adds a vertex from the game's point, normal and texture coordinate.
@@ -505,6 +513,8 @@ int AddMesh(Gltf& g, const std::string& name, const Prim& p)
                        std::to_string(g.Indices(p.idx, (uint32_t)(p.pos.size() / 3)));
     if (p.material >= 0)
         prim += ",\"material\":" + std::to_string(p.material);
+    if (!p.variants.empty())
+        prim += ",\"extensions\":{\"KHR_materials_variants\":{\"mappings\":[" + p.variants + "]}}";
     g.meshes.push_back("{\"name\":" + Str(name) + ",\"primitives\":[" + prim + "}]}");
     return (int)g.meshes.size() - 1;
 }
@@ -517,6 +527,64 @@ int MaterialOf(Gltf& g, const ResolveMaterial& resolve, const std::string& shade
     if (m.name.empty())
         m.name = MaterialName(shader);
     return g.Material(m);
+}
+
+std::string LowerCase(std::string s)
+{
+    for (char& c : s)
+        c = (char)tolower((unsigned char)c);
+    return s;
+}
+
+// The skins' say on one surface (gltf.h, SkinVariant): the primitive's
+// variant mappings - each material other than its own, with the variants
+// that draw it - and, in `off`, the variants that hide it (quoted names,
+// comma-joined). Called once per model with the variants' names first.
+void ApplySkins(Gltf& g, const ResolveMaterial& resolve, const std::vector<SkinVariant>& skins,
+                const std::string& surface, Prim& p, std::string& off)
+{
+    const std::string s = LowerCase(surface);
+    std::map<int, std::string> byMaterial; // material -> the variants' indices, comma-joined
+    for (size_t v = 0; v < skins.size(); v++)
+    {
+        for (const auto& line : skins[v].surfaces)
+        {
+            if (line.first != s)
+                continue;
+            if (LowerCase(line.second) == "*off")
+                off += std::string(off.empty() ? "" : ",") + Str(skins[v].name);
+            else
+            {
+                const int m = MaterialOf(g, resolve, line.second);
+                if (m >= 0 && m != p.material)
+                {
+                    std::string& list = byMaterial[m];
+                    list += (list.empty() ? "" : ",") + std::to_string(v);
+                }
+            }
+            break; // the first line naming the surface counts
+        }
+    }
+    for (const auto& kv : byMaterial)
+        p.variants += std::string(p.variants.empty() ? "" : ",") + "{\"material\":" + std::to_string(kv.first) +
+                      ",\"variants\":[" + kv.second + "]}";
+}
+
+// The variants' names into the file, and the skin lines naming a surface
+// the model does not have, counted.
+void BeginSkins(Gltf& g, const std::vector<SkinVariant>& skins, const std::vector<GlmSurfaceInfo>& surfaces,
+                ModelReport& rep)
+{
+    std::set<std::string> names;
+    for (const GlmSurfaceInfo& s : surfaces)
+        names.insert(LowerCase(s.name));
+    for (const SkinVariant& v : skins)
+    {
+        g.variants.push_back("{\"name\":" + Str(v.name) + "}");
+        for (const auto& line : v.surfaces)
+            rep.variantMisses += names.count(line.first) ? 0 : 1;
+    }
+    rep.variants = (int)skins.size();
 }
 
 // Columns of the rotation from rows the way a tag stores its axes, made
@@ -919,7 +987,8 @@ bool Md3ToGlb(const Md3& md3, const std::string& name, const ResolveMaterial& re
 }
 
 bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const ResolveMaterial& resolve,
-                     std::vector<uint8_t>& glb, ModelReport& rep, std::string& err)
+                     std::vector<uint8_t>& glb, ModelReport& rep, std::string& err,
+                     const std::vector<SkinVariant>* pSkins)
 {
     rep = ModelReport();
     rep.kind = "glm *default";
@@ -942,6 +1011,8 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
         return false;
     }
     Gltf g;
+    if (pSkins)
+        BeginSkins(g, *pSkins, glm.surfaces, rep);
     std::vector<NodeSpec> nodes(1 + ns);
     nodes[0].name = name;
     nodes[0].extras = "\"df3_from\":\"glm\",\"df3_lod\":" + std::to_string(lod) +
@@ -1000,6 +1071,9 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
             err = "surface " + info.name + ": " + err;
             return false;
         }
+        std::string off;
+        if (pSkins)
+            ApplySkins(g, resolve, *pSkins, info.name, p, off);
         NodeSpec& n = nodes[1 + si];
         n.name = info.name;
         n.mesh = AddMesh(g, info.name, p);
@@ -1010,11 +1084,58 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
             ex += std::string(ex.empty() ? "" : ",") + "\"df3_bolt\":true";
         if (!info.shader.empty())
             ex += std::string(ex.empty() ? "" : ",") + "\"df3_shader\":" + Str(MaterialName(info.shader));
+        if (!off.empty())
+            ex += std::string(ex.empty() ? "" : ",") + "\"df3_off_variants\":[" + off + "]";
         n.extras = ex;
     }
     for (const NodeSpec& n : nodes)
         g.Node(NodeJson(n));
     g.Glb("{\"name\":" + Str(name) + ",\"nodes\":[0]}", glb);
+    return true;
+}
+
+bool ParseSkin(const std::string& text, const std::string& name, SkinVariant& out, std::string& err)
+{
+    out = SkinVariant();
+    out.name = name;
+    auto trim = [](std::string s) {
+        const char* ws = " \t\r\n\"";
+        const size_t a = s.find_first_not_of(ws);
+        if (a == std::string::npos)
+            return std::string();
+        return s.substr(a, s.find_last_not_of(ws) - a + 1);
+    };
+    size_t at = 0;
+    int lineNo = 0;
+    while (at <= text.size())
+    {
+        size_t end = text.find('\n', at);
+        if (end == std::string::npos)
+            end = text.size();
+        std::string line = text.substr(at, end - at);
+        at = end + 1;
+        lineNo++;
+        const size_t comment = line.find("//");
+        if (comment != std::string::npos)
+            line.resize(comment);
+        line = trim(line);
+        if (line.empty())
+            continue;
+        const size_t comma = line.find(',');
+        if (comma == std::string::npos)
+        {
+            err = name + ": line " + std::to_string(lineNo) + " has no comma";
+            return false;
+        }
+        const std::string surface = LowerCase(trim(line.substr(0, comma)));
+        const std::string shader = trim(line.substr(comma + 1));
+        if (surface.empty())
+        {
+            err = name + ": line " + std::to_string(lineNo) + " names no surface";
+            return false;
+        }
+        out.surfaces.push_back({surface, shader});
+    }
     return true;
 }
 
@@ -1387,7 +1508,7 @@ bool ClipsOf(const Gla& gla, const std::vector<AnimCfgEntry>& cfg, const std::st
 bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::string& name,
                      const ResolveMaterial& resolve, const std::vector<GlaClip>& ownClips, const std::string& glmPath,
                      const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err,
-                     const std::vector<ForeignClips>* pForeign)
+                     const std::vector<ForeignClips>* pForeign, const std::vector<SkinVariant>* pSkins)
 {
     static const std::vector<GlaClip> kNoClips;
     const std::vector<GlaClip>& clips = pForeign ? kNoClips : ownClips;
@@ -1473,6 +1594,8 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
         if (!SurfaceParents(*pGlm, parentOf, err))
             return false;
         const size_t first = nodes.size();
+        if (pSkins)
+            BeginSkins(g, *pSkins, pGlm->surfaces, rep);
         const std::vector<GlmSurface>& surfs = pGlm->lods[lod];
         if (surfs.size() != pGlm->surfaces.size())
         {
@@ -1513,6 +1636,9 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
                 err = "surface " + info.name + ": " + err;
                 return false;
             }
+            std::string off;
+            if (pSkins)
+                ApplySkins(g, resolve, *pSkins, info.name, p, off);
             NodeSpec n;
             n.name = info.name;
             n.mesh = AddMesh(g, info.name, p);
@@ -1525,6 +1651,8 @@ bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::str
                 ex += std::string(ex.empty() ? "" : ",") + "\"df3_bolt\":true";
             if (!info.shader.empty())
                 ex += std::string(ex.empty() ? "" : ",") + "\"df3_shader\":" + Str(MaterialName(info.shader));
+            if (!off.empty())
+                ex += std::string(ex.empty() ? "" : ",") + "\"df3_off_variants\":[" + off + "]";
             n.extras = ex;
             nodes.push_back(n);
         }

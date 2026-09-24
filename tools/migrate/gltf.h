@@ -115,7 +115,27 @@ struct ModelReport
     double worstFit = 0;    // units, the worst rigid fit of an animated surface
     double worstDecompose = 0; // the worst |M - T R S| of a joint matrix written as TRS
     int keys = 0;              // animation keys written (a joint a frame)
+    int variants = 0;          // skins written as material variants
+    int variantMisses = 0;     // skin lines naming a surface the model does not have
 };
+
+// A .skin (AMG-01, slice 5): for surfaces of a .glm, the shader to draw each
+// with, or "*off" to hide it. Written as a KHR_materials_variants variant
+// named `name`: a surface's primitive maps the variant to that material (a
+// surface a skin does not name keeps its own). glTF cannot hide a primitive
+// by variant, so a surface a skin switches off keeps its material and its
+// node says so in extras, df3_off_variants - the plan keeps a submesh's
+// switching in extras until the format is decided (plan section 5). The
+// first line naming a surface counts, as Ghoul2 finds it.
+struct SkinVariant
+{
+    std::string name;
+    std::vector<std::pair<std::string, std::string>> surfaces; // surface (lower case), shader or "*off"
+};
+
+// "surface,shader" lines, "//" comments, blank lines; quotes around either
+// are dropped, the surface lower-cased. A line without a comma is refused.
+bool ParseSkin(const std::string& text, const std::string& name, SkinVariant& out, std::string& err);
 
 // The move of frame 0 onto another frame: b = s * R * a + t, least squares
 // (Horn's quaternion for R, then the best s for it). Returns the largest
@@ -129,9 +149,11 @@ double FitSimilarity(const float* a, const float* b, size_t n, double R[3][3], d
 bool Md3ToGlb(const Md3& md3, const std::string& name, const ResolveMaterial& resolve, std::vector<uint8_t>& glb,
               ModelReport& rep, std::string& err);
 
-// One LOD of a .glm whose skeleton is *default; fails on any other.
+// One LOD of a .glm whose skeleton is *default; fails on any other. With
+// pSkins, the skins beside the model as material variants (above).
 bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const ResolveMaterial& resolve,
-                     std::vector<uint8_t>& glb, ModelReport& rep, std::string& err);
+                     std::vector<uint8_t>& glb, ModelReport& rep, std::string& err,
+                     const std::vector<SkinVariant>* pSkins = nullptr);
 
 // Whether a .glm is one this slice writes (its skeleton is *default).
 bool IsDefaultSkeleton(const Glm& glm);
@@ -201,11 +223,13 @@ struct ForeignClips
 // df3_gla), so that a reader can find the sources again. With pForeign, the
 // clips are not `gla`'s own but retail skeletons' carried onto `gla` - each
 // joint a retail bone drives moved from its rest in `bind` by that bone's
-// Final (the humanoid's clips, below) - and `clips` is ignored.
+// Final (the humanoid's clips, below) - and `clips` is ignored. With pSkins
+// (and a model), the skins beside it as material variants (above).
 bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::string& name,
                      const ResolveMaterial& resolve, const std::vector<GlaClip>& clips, const std::string& glmPath,
                      const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err,
-                     const std::vector<ForeignClips>* pForeign = nullptr);
+                     const std::vector<ForeignClips>* pForeign = nullptr,
+                     const std::vector<SkinVariant>* pSkins = nullptr);
 
 // ---------------------------------------------------------------------------
 // The humanoid (AMG-01, slice 4; plan section 8, mig/skel4.txt).
