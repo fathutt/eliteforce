@@ -51,19 +51,32 @@ typedef struct vk_attach_desc_s {
 //   glow       the glow's extract pass, its blurs and the blend - per view,
 //              one after the other, inside RB_DrawSurfs.
 //   tone map   vk_tonemap: the pass with the curve and the copy back.
+//   scene copy vk_depth_resolve's copy of the colour, read by the liquids of
+//              the same view's main sweep and by nothing after it - not the
+//              refraction or glow sweeps (see liquidPass in
+//              vk_shade_geometry.cpp, which also refuses a view that made no
+//              copy of its own).
 //
 // None of them is ever begun inside another, so no two are alive at once, and
 // their images can share memory whatever their sizes and formats. What makes it
 // safe is the other half: every pass that begins one of these images' use
 // takes it in from UNDEFINED, after whatever sampled that memory last - the
-// blur graph's images, the glow's extract targets, the tone map's target.
+// blur graph's images, the glow's extract targets, the tone map's target, the
+// scene copy's transfer destination.
+//
+// NOT the refraction extract, though it looks like one: with it on the list
+// the personal shield came out twice as strong (smokeshield, 24.09), so
+// something reads that image before the frame has written it - last
+// frame's extract, which shared memory turns into another island's
+// picture. Until that reader is found it keeps memory of its own.
 // An image added to an island has to keep that promise, or it reads what
 // another island left.
 enum {
     VK_ISLAND_NONE = -1,
     VK_ISLAND_BLOOM,
     VK_ISLAND_GLOW,
-    VK_ISLAND_TONEMAP
+    VK_ISLAND_TONEMAP,
+    VK_ISLAND_SCENE_COPY
 };
 
 // The island the attachments made next belong to; see vk_create_attachments.
@@ -705,6 +718,7 @@ void vk_create_attachments( void )
         // it: the descriptor is written either way, so an image has to exist,
         // and one pixel is enough when nothing will read it. This one asks the
         // narrower question - the occlusion pass has no use for the colour.
+        s_island = VK_ISLAND_SCENE_COPY;
         create_color_attachment(
             vk.sceneCopyActive ? glConfig.vidWidth : 1,
             vk.sceneCopyActive ? glConfig.vidHeight : 1,
@@ -712,6 +726,7 @@ void vk_create_attachments( void )
             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
             &vk.scene_color_image, &vk.scene_color_image_view,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+        s_island = VK_ISLAND_NONE;
     }
 
     // Say how many, not just that it worked. A ceiling nobody can see is a

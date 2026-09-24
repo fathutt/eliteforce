@@ -3430,10 +3430,17 @@ void RB_StageIteratorGeneric( void )
 	//
 	// Not in the glow or refraction sweeps or the depth pre-pass: those walk the
 	// same list again for their own reasons and none of them wants the water.
+	//
+	// And only in a view that made its own copy of the colour. One that did
+	// not - a cube map face, the screen map, a view without the depth break -
+	// would read what that memory holds now, and since RG-04 it shares it
+	// with the bloom and the tone map: not an older picture but none at all.
+	// Such a view draws the material the surface carries, as r_liquids 0 does.
 	const qboolean liquidPass =
 		( tess.shader->liquidType != LIQUID_NONE && r_liquids->integer
 			&& !backEnd.isGlowPass && !backEnd.refractionFill
-			&& !backEnd.depthPrepass ) ? qtrue : qfalse;
+			&& !backEnd.depthPrepass
+			&& backEnd.sceneColorReady ) ? qtrue : qfalse;
 
 	for ( stage = 0; stage < MAX_SHADER_STAGES; stage++ )
 	{

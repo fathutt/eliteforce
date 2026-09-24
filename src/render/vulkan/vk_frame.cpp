@@ -815,6 +815,13 @@ void vk_create_brfdlut( void )
 }
 #endif
 
+// What the first use of an island image waits for (RG-04): the memory it
+// shares was last read by a fragment shader, written as a colour attachment
+// or blitted, and whichever it was has to be finished. Its contents are not
+// wanted - the barrier comes from UNDEFINED.
+static const uint32_t VK_ISLAND_SRC_STAGES = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
+	| VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+
 void vk_refraction_extract( void ) {
     VkImage srcImage;
 	VkImage dstImage;
@@ -992,8 +999,8 @@ void vk_depth_resolve( void )
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 0 );
 
 		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.scene_color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 0 );
+			VK_IMAGE_LAYOUT_UNDEFINED,
+			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ISLAND_SRC_STAGES, 0 );
 
 		region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 		region.srcSubresource.mipLevel = 0;
@@ -1016,6 +1023,9 @@ void vk_depth_resolve( void )
 		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.scene_color_image, VK_IMAGE_ASPECT_COLOR_BIT,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+
+		// This view has its copy; see liquidPass.
+		backEnd.sceneColorReady = qtrue;
 
 		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,

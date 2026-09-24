@@ -206,6 +206,7 @@ static void RB_BeginDrawingView( void ) {
 	// holds the previous one.
 	backEnd.softParticlesReady = qfalse;
 	backEnd.needSceneColor = qfalse;
+	backEnd.sceneColorReady = qfalse;
 }
 
 static void RB_PrepareForEntity( int entityNum, float originalTime )

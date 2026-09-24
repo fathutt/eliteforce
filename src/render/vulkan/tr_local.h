@@ -2009,6 +2009,7 @@ typedef struct backEndState_s {
 	// at that moment because the list is sorted and the rest of it can be
 	// looked at.
 	qboolean needSceneColor;
+	qboolean sceneColorReady;	// vk_depth_resolve copied the colour in THIS view
 
 	// Set while the shadow map is being filled. The same sweep as the depth
 	// pre-pass, from somewhere else; both flags are on together, and the one
