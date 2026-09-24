@@ -853,7 +853,8 @@ static consoleCommand_t	commands[] = {
 	{ "remapSky",			R_RemapSkyShader_f },
 	{ "clearRemaps",		R_ClearRemaps_f },
 	{ "vkinfo",				vk_info_f },
-	{ "debugview",			R_DebugView_f }
+	{ "debugview",			R_DebugView_f },
+	{ "tris_count",			R_TrisCount_f }
 };
 
 static const size_t numCommands = ARRAY_LEN( commands );

@@ -2580,6 +2580,10 @@ const void	*RB_SwapBuffers( const void *data ) {
 
 	tr.needScreenMap = 0;
 
+	// The last surface of the frame has been ended above, so the wireframe
+	// count is complete. See R_TrisCount_f.
+	R_TrisCountEndFrame();
+
 	vk_end_frame();
 
 	if ( backEnd.doneSurfaces && !glState.finishCalled ) {

@@ -208,6 +208,35 @@ void R_ShaderList_f( void ) {
 
 /*
 ================
+The wireframe's own count - RG-27, after OpenJK#685, where r_showtris broke the
+picture until the game was restarted, on the way OFF.
+
+This renderer's claim is that switching it off leaves nothing behind: DrawTris
+adds one draw item per surface to the frame's pass, with pipelines built at
+start, touching no cvar and no command buffer, and a draw item lives one frame.
+What says so is a number rather than a picture (BENCH-PIC-01): the items
+DrawTris added in the last finished frame, which has to go back to 0 when the
+switch does, with no vid_restart in between.
+
+"tris_count [label]" prints it, the label echoed so a lane can tell its
+readings apart. -1 until a frame has finished.
+================
+*/
+static int s_trisItemsThisFrame;
+static int s_trisItemsLastFrame = -1;
+
+void R_TrisCountEndFrame( void ) {
+	s_trisItemsLastFrame = s_trisItemsThisFrame;
+	s_trisItemsThisFrame = 0;
+}
+
+void R_TrisCount_f( void ) {
+	const char *label = Cmd_Argc() > 1 ? Cmd_Argv( 1 ) : "";
+	CL_RefPrintf( PRINT_ALL, "tris_count%s%s: %i items\n", label[0] ? " " : "", label, s_trisItemsLastFrame );
+}
+
+/*
+================
 Draws triangle outlines for debugging
 ================
 */
@@ -259,6 +288,7 @@ void DrawTris( const shaderCommands_t *pInput){
 		RB_AddDrawItemUniformBinding( item, backEnd.currentEntity );
 
 		RB_AddDrawItem( backEndData->currentPass, item );
+		s_trisItemsThisFrame++;
 	}
 
 }

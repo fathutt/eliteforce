@@ -3455,6 +3455,8 @@ shader_t	*R_CreateShaderFromTextureBundle( const char *name, const textureBundle
 
 // debug
 void		DrawTris( const shaderCommands_t *pInput );
+void		R_TrisCountEndFrame( void );
+void		R_TrisCount_f( void );
 void		DrawNormals( const shaderCommands_t *pInput );
 void		RB_ShowImages( image_t** const pImg, uint32_t numImages );
 

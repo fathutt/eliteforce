@@ -8366,6 +8366,12 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
         # wireframe switch is the one row in it that is neither a cheat cvar nor
         # a range - so it is the one a click can move without sv_cheats.
         echo "set r_showtris 0"
+        # RG-27: the wireframe's draw items in the last frame, read before, while
+        # it is on, after it is switched off WITHOUT a restart, and once more
+        # after the restart half below. OpenJK#685 broke on the way off, so that
+        # is the reading that matters; a count and not a picture (BENCH-PIC-01).
+        echo "wait 5"
+        echo "tris_count before"
         # Two, only for the length of the click. At two the panel takes the
         # mouse AND draws its own pointer, and the pointer starts in the middle
         # of the screen - which is where the crosshair check looks. Measured:
@@ -8378,6 +8384,13 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
         echo "wait 5"
         echo "set cl_inspector 1"
         echo "wait 10"
+        echo "tris_count during"
+        echo "inspector_click opt_r_showtris"
+        echo "wait 10"
+        echo "tris_count after"
+        # And on again, so the restart half below still switches it off.
+        echo "inspector_click opt_r_showtris"
+        echo "wait 10"
         # And through a renderer restart, because every texture handle the
         # panel holds is a shader index into a table that vid_restart rebuilds.
         # A document that survived one would draw with whatever shader ended up
@@ -8387,6 +8400,7 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
         echo "wait 240"
         echo "inspector_click opt_r_showtris"
         echo "wait 10"
+        echo "tris_count restarted"
         # AND A CHEAT ROW, which is the half r_showtris cannot see.
         #
         # Most of the debug list is CVAR_CHEAT and UI_OptionLocked draws those
@@ -11506,6 +11520,19 @@ if [ "${DF3_SMOKE_RML:-0}" = "1" ]; then
     # And again after the renderer was rebuilt, which is the same click on a
     # document that had to be built a second time.
     require 'inspector: r_showtris 1 -> 0'
+
+    # RG-27: THE WIREFRAME LEAVES NOTHING BEHIND WHEN IT IS SWITCHED OFF. Draw
+    # items DrawTris added in the last frame: none before, some while it is on,
+    # none again once it is off - first with no vid_restart in between, which
+    # is where OpenJK#685 broke, then after the restart. Two "1 -> 0" clicks,
+    # because the one-click require above is met by either.
+    require 'tris_count before: 0 items'
+    require 'tris_count during: [1-9][0-9]* items'
+    require 'tris_count after: 0 items'
+    require 'tris_count restarted: 0 items'
+    if [ "$(grep -c 'inspector: r_showtris 1 -> 0' "$RUN/run.log")" -lt 2 ]; then
+        report "r_showtris was switched off fewer than twice: the no-restart half did not run"
+    fi
 
     # AND THE CHEAT ROW MOVED. r_nocull is CVAR_CHEAT and this bench runs with
     # devMode 1, so a locked row here means the lock is reading the wrong
