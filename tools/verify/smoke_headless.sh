@@ -9228,8 +9228,8 @@ fi
 # is what takes a name off. r_autoExposure is not in the set because the bench
 # already pins it off for everyone, above.
 #
-# Off unless asked for. The queue turns it on with DF3_QUEUE_CHEAP=1 once a
-# full pair of sweeps says so; a lane run by hand draws as a player would.
+# Off unless asked for. The queue asks for it by default (tools/ci/local.sh,
+# DF3_QUEUE_CHEAP, on since 24.09); a lane run by hand draws as a player would.
 CHEAP_REFUSED_BY=""
 for cheap_var in AO MSAA SHADOW SHADOWMAP SUN SOFTPARTICLES SCENE SHIELD UILOC \
         RMLSETTINGS TONEMAP HDRLIGHTMAP PBRCHAR LIGHTVOLUME CLUSTER MENULIGHT \
