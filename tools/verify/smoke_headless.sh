@@ -9239,8 +9239,9 @@ fi
 #
 # PROFILE was missing from the list for the first day and is the proof of the
 # rule: smokeprofile asserts gpu/ao entered twice a frame and a gpu frame
-# zone every frame, and with AO off it read 0 and 0.49 and failed in every
-# queue run since 00781629 - found by the first full run after it.
+# zone every frame; with AO off gpu/ao read 0 and it failed in every queue
+# run since 00781629 - found by the first full run after it. (The frame zone
+# at 0.49 a frame was a separate, older defect: 289dc351.)
 #
 # Off unless asked for. The queue asks for it by default (tools/ci/local.sh,
 # DF3_QUEUE_CHEAP, on since 24.09); a lane run by hand draws as a player would.
