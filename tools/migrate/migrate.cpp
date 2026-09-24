@@ -721,6 +721,56 @@ const char* NotAnAsset(const std::string& path)
     // 24.09); the owner threw them out on 24.09.
     if (path.compare(0, 12, "gfx/hud/mpi_") == 0 || path.compare(0, 25, "ui/assets/statusbar/flag_") == 0)
         return "a multiplayer HUD icon; thrown out by the owner (24.09)";
+    // Multiplayer's own models and skins, thrown out by the owner on 25.09
+    // (plan section 11, mig/mponly.txt): nothing single player reads - its
+    // maps, scripts, NPCs, vehicles, weapons, sabers, effects, menus or our
+    // code - names any of them.
+    //   The models of models/map_objects/mp/: the force holocrons, the
+    //   power-ups and items of multiplayer, the flag base, siege's crystals
+    //   and sceptre. The models only: single player's own models draw
+    //   pictures from there (Outcast's force_holocrons, Academy's
+    //   desert/emitter, items/sphere). With them mp.gla, the multiplayer
+    //   turret chair's skeleton.
+    if (path.compare(0, 22, "models/map_objects/mp/") == 0 && (ext == ".md3" || ext == ".glm" || ext == ".gla"))
+        return "a multiplayer model; thrown out by the owner (25.09, plan 11)";
+    //   The models only siege maps place (maps/mp/siege_*.bsp), with their
+    //   LODs; their pictures stay, single player's models may share them.
+    static const char* const kSiege[] = {"models/map_objects/desert/dome",
+                                         "models/map_objects/hoth/med_console",
+                                         "models/map_objects/korriban/pillar_base",
+                                         "models/map_objects/korriban/statue_guard",
+                                         "models/map_objects/korriban/statue_guard_broken",
+                                         "models/map_objects/korriban/statue_sith_dog",
+                                         "models/map_objects/korriban/statue_sith_dog_broken",
+                                         "models/map_objects/korriban/statue_sith_lord",
+                                         "models/map_objects/vjun/control_station"};
+    if (ext == ".md3")
+    {
+        const std::string stem = path.substr(0, path.size() - 4);
+        for (const char* p : kSiege)
+        {
+            const size_t n = strlen(p);
+            if (stem.compare(0, n, p) != 0)
+                continue;
+            const bool bLod = stem.size() == n + 2 && stem[n] == '_' && (stem[n + 1] == '1' || stem[n + 1] == '2');
+            if (stem.size() == n || bLod)
+                return "a model only siege maps place; thrown out by the owner (25.09, plan 11)";
+        }
+    }
+    //   The team skins (red and blue) no single player NPC or vehicle names
+    //   - Academy's cultist and reborn_new NPCs and its swoop's colours do,
+    //   and keep theirs - siege's skins, and Outcast's Morgan "default_mp".
+    if (ext == ".skin" && path.compare(0, 15, "models/players/") == 0)
+    {
+        const size_t slash = path.rfind('/');
+        const std::string dir = path.substr(15, slash - 15);
+        const std::string base = path.substr(slash + 1);
+        if ((base == "model_red.skin" || base == "model_blue.skin") && dir != "cultist" && dir != "reborn_new" &&
+            dir != "swoop")
+            return "a multiplayer team skin; thrown out by the owner (25.09, plan 11)";
+        if (base == "model_siege.skin" || path == "models/players/morgan/model_default_mp.skin")
+            return "a multiplayer skin; thrown out by the owner (25.09, plan 11)";
+    }
     return nullptr;
 }
 

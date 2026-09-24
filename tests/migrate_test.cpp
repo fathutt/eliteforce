@@ -223,6 +223,21 @@ void TestCompareAndRules()
     CHECK(NotAnAsset("gfx/hud/health.tga") == nullptr);
     CHECK(NotAnAsset("maps/kejim_post.bsp") == nullptr);
     CHECK(NotAnAsset("levelshots/ffa_bespin.jpg") == nullptr);
+    // Multiplayer's models and skins, thrown out by the owner on 25.09.
+    CHECK(NotAnAsset("models/map_objects/mp/force_boon.md3") != nullptr);
+    CHECK(NotAnAsset("models/map_objects/mp/force_boon.jpg") == nullptr); // SP models draw these
+    CHECK(NotAnAsset("models/map_objects/mp/mp.gla") != nullptr);
+    CHECK(NotAnAsset("models/map_objects/korriban/statue_guard.md3") != nullptr);
+    CHECK(NotAnAsset("models/map_objects/korriban/statue_guard_1.md3") != nullptr);
+    CHECK(NotAnAsset("models/map_objects/korriban/statue_guard_broken.md3") != nullptr);
+    CHECK(NotAnAsset("models/map_objects/korriban/statue_guard.jpg") == nullptr);
+    CHECK(NotAnAsset("models/map_objects/korriban/statue_guard_head.md3") == nullptr);
+    CHECK(NotAnAsset("models/players/kyle/model_red.skin") != nullptr);
+    CHECK(NotAnAsset("models/players/jan/model_siege.skin") != nullptr);
+    CHECK(NotAnAsset("models/players/morgan/model_default_mp.skin") != nullptr);
+    CHECK(NotAnAsset("models/players/cultist/model_red.skin") == nullptr);
+    CHECK(NotAnAsset("models/players/swoop/model_blue.skin") == nullptr);
+    CHECK(NotAnAsset("models/players/kyle/model_default.skin") == nullptr);
 }
 
 void TestManifestAndPlace()

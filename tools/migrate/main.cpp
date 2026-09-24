@@ -689,6 +689,7 @@ int Run(const Args& a)
 
     // Pass 2: convert and write.
     std::map<std::string, int> written, same, kept;
+    std::vector<std::string> keptPaths;
     int failed = 0;
     auto put = [&](const std::string& dest, const std::vector<uint8_t>& out) {
         const fs::path full = fs::path(a.to) / dest;
@@ -704,6 +705,7 @@ int Run(const Args& a)
             if (!a.bForce)
             {
                 kept[top]++;
+                keptPaths.push_back(dest);
                 return;
             }
         }
@@ -1211,6 +1213,8 @@ int Run(const Args& a)
     PrintCounts("written:", written);
     PrintCounts("already there, the same bytes:", same);
     PrintCounts("already there, DIFFERENT -- kept, not overwritten (--force to overwrite):", kept);
+    for (size_t i = 0; i < keptPaths.size() && i < 30; i++)
+        printf("  %s\n", keptPaths[i].c_str());
     if (only.count(".shader"))
     {
         printf("materials: %zu\n", materials.size());
