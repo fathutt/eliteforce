@@ -7,6 +7,7 @@ add_executable(df3migrate
 	"${CMAKE_CURRENT_SOURCE_DIR}/image.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/material.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/model.cpp"
 	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
 	)
 set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)

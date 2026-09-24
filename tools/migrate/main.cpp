@@ -15,6 +15,7 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 //
 //   df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]
 //   df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]
+//   df3migrate models    --jo DIR --ja DIR          (reads every model file, writes nothing)
 //   df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only .tga,.png,.jpg,.shader [--force]
 //
 // DIR is a game's base/ directory: the one holding its assets*.pk3.
@@ -22,9 +23,14 @@ by the owner's decision of 24 September 2026 (AMG-01). Same licence.
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
+#include "tools/migrate/model.h"
 
+#include <ctype.h>
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <array>
 
 #include <filesystem>
 #include <map>
@@ -705,10 +711,192 @@ int Run(const Args& a)
     return failed ? 1 : 0;
 }
 
+// ---------------------------------------------------------------------------
+// models: every .glm, .gla, .md3 and animation.cfg of both games through the
+// readers, the way check_retail reads the retail data -- a count of what was
+// read and every refusal by name. It writes nothing. Three things are checked
+// beyond "it parsed":
+//   a .glm's skeleton exists in its game and has the bones the .glm says;
+//   GlaLocal agrees with the engine: composing the locals from the root gives
+//     Final(c) * BasePose(c) as G2_TransformBone builds Final, on a sample of
+//     frames of every .gla;
+//   an animation.cfg's clips lie inside the frames of the .gla beside it.
+
+int Models(const Args& a)
+{
+    Game jo, ja;
+    if (!OpenBoth(a, jo, ja))
+        return 1;
+    std::map<std::string, int> read, refused;
+    std::vector<std::string> why;
+    double worstLocal = 0;
+    std::string worstLocalWhere;
+
+    for (int side = 0; side < 2; side++)
+    {
+        const Game& g = side ? ja : jo;
+        const char* pGame = side ? "ja" : "jo";
+        std::map<std::string, Gla> glas;
+        std::string err;
+        auto refuse = [&](const std::string& kind, const std::string& path, const std::string& e) {
+            refused[std::string(pGame) + " " + kind]++;
+            why.push_back(std::string(pGame) + " " + path + ": " + e);
+        };
+        for (const auto& kv : g.entries)
+        {
+            if (Ext(kv.first) != ".gla")
+                continue;
+            std::vector<uint8_t> bytes;
+            Gla gla;
+            if (!ReadEntry(g, kv.second, bytes, err) || !ReadGla(bytes.data(), bytes.size(), gla, err))
+            {
+                refuse(".gla", kv.first, err);
+                continue;
+            }
+            // Locals against the engine's composition, on up to 64 frames.
+            const size_t nb = gla.bones.size();
+            const int step = gla.numFrames > 64 ? gla.numFrames / 64 : 1;
+            for (int f = 0; f < gla.numFrames; f += step)
+            {
+                std::vector<std::array<float, 12>> fin(nb), viaLocal(nb);
+                std::vector<int> order;
+                std::vector<bool> done(nb, false);
+                while (order.size() < nb)
+                {
+                    size_t before = order.size();
+                    for (size_t i = 0; i < nb; i++)
+                    {
+                        const int p = gla.bones[i].parent;
+                        if (!done[i] && (p < 0 || done[(size_t)p]))
+                        {
+                            done[i] = true;
+                            order.push_back((int)i);
+                        }
+                    }
+                    if (order.size() == before)
+                        break; // a cycle; the reader would have caught a bad index, not a loop
+                }
+                for (int i : order)
+                {
+                    Mat34 anim, finalM, model, local, composed;
+                    GlaAnim(gla, f, i, anim);
+                    const int p = gla.bones[(size_t)i].parent;
+                    if (p < 0)
+                        memcpy(finalM, anim, sizeof(Mat34));
+                    else
+                        Mul34(*(const Mat34*)fin[(size_t)p].data(), anim, finalM);
+                    memcpy(fin[(size_t)i].data(), finalM, sizeof(Mat34));
+                    Mul34(finalM, gla.bones[(size_t)i].basePose, model);
+                    GlaLocal(gla, f, i, local);
+                    if (p < 0)
+                        memcpy(composed, local, sizeof(Mat34));
+                    else
+                        Mul34(*(const Mat34*)viaLocal[(size_t)p].data(), local, composed);
+                    memcpy(viaLocal[(size_t)i].data(), composed, sizeof(Mat34));
+                    for (int r = 0; r < 3; r++)
+                        for (int c = 0; c < 4; c++)
+                        {
+                            const double d = fabs((double)composed[r][c] - model[r][c]);
+                            if (d > worstLocal)
+                            {
+                                worstLocal = d;
+                                worstLocalWhere = std::string(pGame) + " " + kv.first + " frame " +
+                                                  std::to_string(f) + " bone " + gla.bones[(size_t)i].name;
+                            }
+                        }
+                }
+            }
+            read[std::string(pGame) + " .gla"]++;
+            glas[kv.first.substr(0, kv.first.size() - 4)] = std::move(gla);
+        }
+        for (const auto& kv : g.entries)
+        {
+            const std::string ext = Ext(kv.first);
+            std::vector<uint8_t> bytes;
+            if (ext == ".glm")
+            {
+                Glm glm;
+                if (!ReadEntry(g, kv.second, bytes, err) || !ReadGlm(bytes.data(), bytes.size(), glm, err))
+                {
+                    refuse(".glm", kv.first, err);
+                    continue;
+                }
+                std::string anim = glm.animName;
+                for (char& c : anim)
+                    c = (char)tolower((unsigned char)c);
+                if (anim != "*default")
+                {
+                    const auto s = glas.find(anim);
+                    if (s == glas.end())
+                    {
+                        refuse(".glm", kv.first, "its skeleton " + anim + " is not in this game");
+                        continue;
+                    }
+                    if ((int)s->second.bones.size() != glm.numBones)
+                    {
+                        refuse(".glm", kv.first, "says " + std::to_string(glm.numBones) + " bones, " + anim +
+                                                     " has " + std::to_string(s->second.bones.size()));
+                        continue;
+                    }
+                }
+                read[std::string(pGame) + " .glm"]++;
+            }
+            else if (ext == ".md3")
+            {
+                Md3 md3;
+                if (!ReadEntry(g, kv.second, bytes, err) || !ReadMd3(bytes.data(), bytes.size(), md3, err))
+                {
+                    refuse(".md3", kv.first, err);
+                    continue;
+                }
+                read[std::string(pGame) + " .md3"]++;
+            }
+            else if (kv.first.size() >= 13 && kv.first.compare(kv.first.size() - 13, 13, "animation.cfg") == 0)
+            {
+                std::vector<AnimCfgEntry> clips;
+                if (!ReadEntry(g, kv.second, bytes, err) ||
+                    !ParseAnimationCfg(std::string(bytes.begin(), bytes.end()), clips, err))
+                {
+                    refuse("animation.cfg", kv.first, err);
+                    continue;
+                }
+                const std::string dir = kv.first.substr(0, kv.first.rfind('/'));
+                const std::string gla = dir + dir.substr(dir.rfind('/'));
+                const auto s = glas.find(gla);
+                int outside = 0;
+                if (s != glas.end())
+                {
+                    for (const AnimCfgEntry& c : clips)
+                    {
+                        if (c.first < 0 || c.count < 0 || c.first + c.count > s->second.numFrames)
+                            outside++;
+                    }
+                }
+                if (outside)
+                {
+                    refuse("animation.cfg", kv.first, std::to_string(outside) + " clip(s) outside the frames of " + gla);
+                    continue;
+                }
+                read[std::string(pGame) + " animation.cfg" + (s == glas.end() ? " (no .gla beside it)" : "")]++;
+            }
+        }
+    }
+    PrintCounts("read:", read);
+    PrintCounts("refused:", refused);
+    for (size_t i = 0; i < why.size() && i < 60; i++)
+        printf("  %s\n", why[i].c_str());
+    printf("GlaLocal against the engine's composition: worst difference %.3g (%s)\n", worstLocal,
+           worstLocalWhere.c_str());
+    CloseGame(jo);
+    CloseGame(ja);
+    return why.empty() ? 0 : 1;
+}
+
 int Usage()
 {
     fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
                     "       df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]\n"
+                    "       df3migrate models    --jo DIR --ja DIR\n"
                     "       df3migrate run       --jo DIR --ja DIR --manifest FILE --to DATA --only EXT[,EXT] [--force]\n"
                     "DIR is a game's base/ directory, the one holding its pk3 files.\n");
     return 2;
@@ -729,5 +917,7 @@ int main(int argc, char** argv)
         return Plan(a);
     if (!strcmp(argv[1], "run"))
         return Run(a);
+    if (!strcmp(argv[1], "models"))
+        return Models(a);
     return Usage();
 }

@@ -16,9 +16,13 @@ Free Software Foundation -- version 2 only, not "or any later version".
 #include "tools/migrate/image.h"
 #include "tools/migrate/material.h"
 #include "tools/migrate/migrate.h"
+#include "tools/migrate/model.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <string.h>
+
+#include <algorithm>
 
 #include <filesystem>
 #include <string>
@@ -568,6 +572,101 @@ void TestMaterials()
     CHECK(DfmPath("a b").empty());
 }
 
+// ---------------------------------------------------------------------------
+// Models (slice 2): the readers. The census over both games' retail files is
+// `df3migrate models`; here, the arithmetic and the refusals.
+
+void Put32(std::vector<uint8_t>& b, size_t at, uint32_t v)
+{
+    if (b.size() < at + 4)
+        b.resize(at + 4);
+    memcpy(&b[at], &v, 4);
+}
+
+void PutF(std::vector<uint8_t>& b, size_t at, float v)
+{
+    uint32_t u;
+    memcpy(&u, &v, 4);
+    Put32(b, at, u);
+}
+
+void TestModels()
+{
+    std::string err;
+
+    // The identity quaternion with no translation, as MC_UnCompressQuat reads
+    // it: w = 1 is (1 + 2) * 16383, a zero component 2 * 16383, a zero
+    // translation 512 * 64.
+    const uint16_t ident[7] = {49149, 32766, 32766, 32766, 32768, 32768, 32768};
+    Mat34 m;
+    UnCompressQuat((const uint8_t*)ident, m);
+    CHECK(fabs(m[0][0] - 1) < 1e-4 && fabs(m[1][1] - 1) < 1e-4 && fabs(m[2][2] - 1) < 1e-4);
+    CHECK(fabs(m[0][1]) < 1e-4 && fabs(m[0][3]) < 1e-6 && fabs(m[2][3]) < 1e-6);
+    const uint16_t moved[7] = {49149, 32766, 32766, 32766, 32768 + 64, 32768 - 128, 32768 + 32};
+    UnCompressQuat((const uint8_t*)moved, m);
+    CHECK(fabs(m[0][3] - 1) < 1e-6 && fabs(m[1][3] + 2) < 1e-6 && fabs(m[2][3] - 0.5) < 1e-6);
+
+    // A scaled rotation and its inverse compose to the identity.
+    const Mat34 a = {{0, -2, 0, 5}, {2, 0, 0, -3}, {0, 0, 2, 7}};
+    Mat34 ia, id;
+    Inverse34(a, ia);
+    Mul34(a, ia, id);
+    double worst = 0;
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++)
+            worst = std::max(worst, fabs((double)id[r][c] - (r == c ? 1.0 : 0.0)));
+    CHECK(worst < 1e-5);
+
+    // animation.cfg: comments, blank lines, a negative rate; and a bad line.
+    std::vector<AnimCfgEntry> clips;
+    CHECK(ParseAnimationCfg("// header\nBOTH_DEATH1 0 38 -1 20\n\nboth_walk1 38 16 0 -15 // back\n", clips, err));
+    CHECK(clips.size() == 2 && clips[1].name == "BOTH_WALK1" && clips[1].first == 38 && clips[1].fps == -15.0f);
+    CHECK(!ParseAnimationCfg("BOTH_DEATH1 0 38 -1\n", clips, err) && err.find("line 1") != std::string::npos);
+    CHECK(!ParseAnimationCfg("BOTH_DEATH1 0 x -1 20\n", clips, err));
+
+    // A one-frame .md3 with one tag and one triangle, built here.
+    std::vector<uint8_t> md3(108 + 112 + 168, 0);
+    Put32(md3, 0, ('3' << 24) + ('P' << 16) + ('D' << 8) + 'I');
+    Put32(md3, 4, 15);
+    Put32(md3, 76, 1); // frames
+    Put32(md3, 80, 1); // tags
+    Put32(md3, 84, 1); // surfaces
+    Put32(md3, 96, 108);
+    Put32(md3, 100, 108 + 112);
+    memcpy(&md3[108], "tag_weapon", 10);
+    PutF(md3, 108 + 64, 4.0f);
+    const size_t s = 108 + 112;
+    Put32(md3, s + 72, 1);   // frames
+    Put32(md3, s + 76, 0);   // shaders
+    Put32(md3, s + 80, 3);   // verts
+    Put32(md3, s + 84, 1);   // triangles
+    Put32(md3, s + 88, 108); // triangles at
+    Put32(md3, s + 92, 108); // shaders at
+    Put32(md3, s + 96, 120); // st at
+    Put32(md3, s + 100, 144); // xyz at
+    Put32(md3, s + 104, 168); // end
+    Put32(md3, s + 108, 0);
+    Put32(md3, s + 112, 1);
+    Put32(md3, s + 116, 2);
+    const int16_t xyz[12] = {64, 0, 0, 0, 0, 128, 0, 0, 0, 0, -64, 0};
+    memcpy(&md3[s + 144], xyz, sizeof(xyz));
+    Md3 out;
+    CHECK(ReadMd3(md3.data(), md3.size(), out, err));
+    CHECK(out.tags.size() == 1 && out.tags[0][0].name == "tag_weapon" && out.tags[0][0].origin[0] == 4.0f);
+    CHECK(out.surfaces.size() == 1 && out.surfaces[0].tris.size() == 3 && out.surfaces[0].xyz[0] == 1.0f &&
+          out.surfaces[0].xyz[4] == 2.0f && out.surfaces[0].xyz[8] == -1.0f);
+    // The same with a triangle index past the vertices.
+    Put32(md3, s + 116, 3);
+    CHECK(!ReadMd3(md3.data(), md3.size(), out, err) && err.find("triangle") != std::string::npos);
+
+    // Not the file each reader reads.
+    Glm glm;
+    Gla gla;
+    CHECK(!ReadGlm(md3.data(), md3.size(), glm, err));
+    CHECK(!ReadGla(md3.data(), md3.size(), gla, err));
+    CHECK(!ReadMd3(md3.data(), 20, out, err));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -585,6 +684,7 @@ int main(int argc, char** argv)
     TestImages();
     TestSounds();
     TestMaterials();
+    TestModels();
 
     fs::remove_all(root, ec);
     if (g_failures)
