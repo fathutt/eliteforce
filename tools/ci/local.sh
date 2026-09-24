@@ -485,6 +485,15 @@ if [ -n "$LOCAL_JOBS" ]; then
     # DF3_LANE_MAP=DIR makes the lane map on the way (BENCH-TIME rule 3): each
     # lane gets its own coverage directory and open log, and DIR/lane_map.json
     # is written at the end. Only on a coverage build - see tools/ci/lane_map.py.
+    #
+    # DF3_QUEUE_CHEAP=1 draws cheaply in every lane that does not refuse it
+    # (BENCH-TIME rule 4; the set, the refusals and the measurement are in
+    # smoke_headless.sh under DF3_SMOKE_CHEAP). Off until a full pair of sweeps,
+    # cheap against full, has said which lanes may; a map made with it on is a
+    # map of the cheap run, and one made with it off is not.
+    if [ "${DF3_QUEUE_CHEAP:-0}" = "1" ]; then
+        export DF3_SMOKE_CHEAP=1
+    fi
     QUEUE_LOGS="${DF3_LOCAL_LOG_DIR:-$BUILD_ROOT/queue}"
     QUEUE_STAGES=()
     for stage in "${STAGES[@]}"; do

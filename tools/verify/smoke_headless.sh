@@ -9201,6 +9201,58 @@ IMAGE_THREADS_STEP=()
 if [ -n "${DF3_SMOKE_IMAGE_THREADS:-}" ]; then
     IMAGE_THREADS_STEP=( +set r_imageThreads "$DF3_SMOKE_IMAGE_THREADS" )
 fi
+# CHEAP DRAWING - DF3_SMOKE_CHEAP=1 (BENCH-TIME rule 4, BEN-100).
+#
+# The engine's defaults are a player's, and on lavapipe they are most of what a
+# lane pays for: four samples a pixel, ambient occlusion, two shadow maps, soft
+# particles and refraction, every frame, in lanes that ask about a save, a
+# script or a menu. Measured on 24.09 with the machine at load ~177, one lane at
+# a time: smokesave 131 s -> 40 s, smokescripta ~260 -> 79, smoke ~135 -> 48,
+# every check still green and still there. What moved were pixel counts on the
+# edges the samples used to smooth - the model difference 33306 -> 33672, the
+# sky share 0.7985 -> 0.8009 - with every slack 0.30 or more.
+#
+# THROUGH autoexec_sp.cfg AND NOT THE COMMAND LINE, for two reasons. The
+# sample count is read once, when the renderer starts, and the engine runs the
+# autoexec before that; and the command line has a ceiling this bench has hit
+# four times (see below), which five more +set would walk towards. The
+# autoexec also runs BEFORE the command line's +set is applied, so anything a
+# lane sets itself - on the line or in its own cfg later - still wins, which is
+# the order DF2 chose for the same switch (BENCH-147).
+#
+# A LANE ABOUT WHAT THIS TURNS OFF REFUSES IT, and the list is of the variables
+# that make those lanes rather than of lane names, so a new lane on the same
+# variable refuses without anyone remembering to add it. It errs towards
+# refusing: some of these (fog, weather, the menu light) may well be fine, and
+# a pair of sweeps - cheap against full, lane_queue.py compare and covers -
+# is what takes a name off. r_autoExposure is not in the set because the bench
+# already pins it off for everyone, above.
+#
+# Off unless asked for. The queue turns it on with DF3_QUEUE_CHEAP=1 once a
+# full pair of sweeps says so; a lane run by hand draws as a player would.
+CHEAP_REFUSED_BY=""
+for cheap_var in AO MSAA SHADOW SHADOWMAP SUN SOFTPARTICLES SCENE SHIELD UILOC \
+        RMLSETTINGS TONEMAP HDRLIGHTMAP PBRCHAR LIGHTVOLUME CLUSTER MENULIGHT \
+        WATER WATERFALL WATERMIRROR WATERSKY WATERSTAGES WATER_SHADER WEATHER FOG; do
+    cheap_var="DF3_SMOKE_$cheap_var"
+    if [ -n "${!cheap_var:-}" ] && [ "${!cheap_var}" != "0" ]; then
+        CHEAP_REFUSED_BY="$cheap_var"
+        break
+    fi
+done
+CHEAP_ON=0
+if [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
+    if [ -n "$CHEAP_REFUSED_BY" ]; then
+        echo "  cheap drawing: refused - $CHEAP_REFUSED_BY is about what it turns off"
+    else
+        CHEAP_ON=1
+        printf '%s\n' "set r_ext_multisample 0" "set r_ambientOcclusion 0" \
+            "set r_shadowMap 0" "set r_softParticles 0" "set r_refraction 0" \
+            > "$RUN/base/autoexec_sp.cfg"
+        echo "  cheap drawing: on (no MSAA, AO, shadow maps, soft particles, refraction)"
+    fi
+fi
+
 ENGINE_ARGS=(
       "${IMAGE_THREADS_STEP[@]}"
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
@@ -9449,6 +9501,17 @@ require() {
         report "missing from the log: $1"
     fi
 }
+
+# AND IT REACHED THE RENDERER. The autoexec is a file the engine may decline to
+# read - from a pk3 it will not, and a "safe" start skips it - and a cheap run
+# that quietly drew at full price would only be slow, which nobody reads as a
+# failure. The sample count is printed once per renderer start, so one "using
+# 1x" is the positive to point at. A lane that asks for samples back itself
+# prints the other one after it, which is its business.
+if [ "$CHEAP_ON" = "1" ] && ! grep -q 'MSAA: .*; using 1x' "$RUN/run.log"; then
+    report "cheap drawing was asked for and the renderer never said \"using 1x\": \
+autoexec_sp.cfg did not reach it"
+fi
 
 # The vertical-sync lane. See the INMAP_STEP block above.
 #
