@@ -256,19 +256,18 @@ scene with a small very bright thing in it - which this engine does not have
 until emissive materials do. Written down rather than done.
 =================
 */
-static void vk_tonemap_measure( void )
+static vkScreenGraph s_measureGraph;
+
+// The blits, the chain and the read-back, as a transfer step on the render
+// graph (RG-10). The level-by-level layouts are the step's own; it leaves every
+// level a transfer destination, which is where the graph expects it.
+static void vk_tonemap_measure_blits( VkCommandBuffer cmd )
 {
 	uint32_t	level;
 	int32_t		w = TONEMAP_LUM_SIZE;
 	int32_t		h = TONEMAP_LUM_SIZE;
 	VkImageBlit	blit;
 	VkBufferImageCopy	copy;
-
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 0 );
-
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 0 );
 
 	blit.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
 	blit.srcSubresource.mipLevel = 0;
@@ -280,7 +279,7 @@ static void vk_tonemap_measure( void )
 	blit.dstOffsets[0] = { 0, 0, 0 };
 	blit.dstOffsets[1] = { w, h, 1 };
 
-	vkCmdBlitImage( vk.cmd->command_buffer,
+	vkCmdBlitImage( cmd,
 		vk.color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 		vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 		1, &blit, VK_FILTER_LINEAR );
@@ -291,7 +290,7 @@ static void vk_tonemap_measure( void )
 		const int32_t	nh = MAX( h >> 1, 1 );
 		VkImageBlit		mip;
 
-		vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, level - 1,
+		vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, level - 1,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 
 		mip.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -305,12 +304,12 @@ static void vk_tonemap_measure( void )
 		mip.dstOffsets[0] = { 0, 0, 0 };
 		mip.dstOffsets[1] = { nw, nh, 1 };
 
-		vkCmdBlitImage( vk.cmd->command_buffer,
+		vkCmdBlitImage( cmd,
 			vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 			vk.tonemap.lum_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 			1, &mip, VK_FILTER_LINEAR );
 
-		vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, level - 1,
+		vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, level - 1,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 
 		w = nw;
@@ -318,7 +317,7 @@ static void vk_tonemap_measure( void )
 	}
 
 	// The last level, out to the CPU.
-	vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
+	vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
 		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 
 	Com_Memset( &copy, 0, sizeof( copy ) );
@@ -331,17 +330,32 @@ static void vk_tonemap_measure( void )
 	copy.imageExtent.height = 1;
 	copy.imageExtent.depth = 1;
 
-	vkCmdCopyImageToBuffer( vk.cmd->command_buffer, vk.tonemap.lum_image,
+	vkCmdCopyImageToBuffer( cmd, vk.tonemap.lum_image,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, vk.tonemap.readback, 1, &copy );
 
-	vk_record_mip_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
+	vk_record_mip_layout_transition( cmd, vk.tonemap.lum_image, vk.tonemap.lum_mips - 1,
 		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+}
 
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.tonemap.lum_image, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+static void vk_tonemap_measure( void )
+{
+	// Rewritten whole every time, every level; nothing in it is wanted.
+	vkScreenImage_t lum = vk_screen_written( "luminance", vk.tonemap.lum_image, vk.color_format,
+		TONEMAP_LUM_SIZE, TONEMAP_LUM_SIZE );
+	lum.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	lum.lastStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+	lum.lastAccess = VK_ACCESS_2_NONE;
 
-	vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+	const vkScreenImage_t images[] = {
+		vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+		lum,
+	};
+	const vkScreenStep_t steps[] = {
+		{ "exposure measure", -1, 1, { 0, 0 }, 1, NULL, vk_tonemap_measure_blits },
+	};
+	const vkScreenDesc_t desc = { "exposure measure", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+
+	s_measureGraph.run( desc, vk.cmd->command_buffer );
 }
 
 /*

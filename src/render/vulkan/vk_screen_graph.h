@@ -65,6 +65,14 @@ struct vkScreenStep_t
 	uint32_t	reads[2];				// indices into the images, sampled
 	uint32_t	readCount;
 	void		( *draw )( VkCommandBuffer cmd );
+
+	// Or, instead of draw, a transfer (RG-10): the step records its copies and
+	// blits itself. Its reads are the sources, in TRANSFER_SRC_OPTIMAL, and
+	// its target the destination, in TRANSFER_DST_OPTIMAL - where it has to
+	// leave every mip level it touched, since the graph names whole images and
+	// a mip chain's level-by-level layouts are the step's own business. No
+	// rendering is begun and the target needs no view. Exactly one of the two.
+	void		( *transfer )( VkCommandBuffer cmd );
 };
 
 struct vkScreenDesc_t
@@ -85,6 +93,11 @@ vkScreenImage_t vk_screen_written( const char *name, VkImage image, VkFormat for
 // that follows this frame and the graph itself the next. Arrives and leaves
 // sampled, which is also how vk_create_attachments makes it.
 vkScreenImage_t vk_screen_target( const char *name, VkImage image, VkImageView view, VkFormat format, uint32_t width, uint32_t height );
+
+// The scene's colour as a transfer step's source: written by the scene's pass
+// and already handed on sampled by that pass's own barrier, so the wait covers
+// both the colour output that wrote it and the fragment stage it was handed to.
+vkScreenImage_t vk_screen_source( const char *name, VkImage image, VkFormat format, uint32_t width, uint32_t height );
 
 class vkScreenGraph
 {

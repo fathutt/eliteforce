@@ -55,6 +55,13 @@ vkScreenImage_t vk_screen_target( const char *name, VkImage image, VkImageView v
 	return img;
 }
 
+vkScreenImage_t vk_screen_source( const char *name, VkImage image, VkFormat format, uint32_t width, uint32_t height )
+{
+	vkScreenImage_t img = vk_screen_written( name, image, format, width, height );
+	img.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
+	return img;
+}
+
 // One colour attachment, the whole target, nothing loaded: every pixel is
 // written by the full-screen quad the step draws.
 void vkScreenGraph::record( VkCommandBuffer cmd, void *user )
@@ -62,6 +69,15 @@ void vkScreenGraph::record( VkCommandBuffer cmd, void *user )
 	const PassContext *ctx = (const PassContext *)user;
 	const vkScreenStep_t &step = ctx->self->m_steps[ctx->step];
 	const vkScreenImage_t &target = ctx->self->m_images[step.target];
+
+	if ( step.transfer ) {
+		if ( step.zone >= 0 )
+			vk_gpu_zone_begin( step.zone );
+		step.transfer( cmd );
+		if ( step.zone >= 0 )
+			vk_gpu_zone_end();
+		return;
+	}
 
 	if ( step.zone >= 0 )
 		vk_gpu_zone_begin( step.zone );
@@ -114,7 +130,7 @@ bool vkScreenGraph::stale( const vkScreenDesc_t &desc ) const
 	for ( uint32_t i = 0; i < desc.stepCount; i++ ) {
 		const vkScreenStep_t &a = desc.steps[i];
 		const vkScreenStep_t &b = m_steps[i];
-		if ( a.target != b.target || a.readCount != b.readCount || a.draw != b.draw || a.zone != b.zone )
+		if ( a.target != b.target || a.readCount != b.readCount || a.draw != b.draw || a.transfer != b.transfer || a.zone != b.zone )
 			return true;
 		for ( uint32_t r = 0; r < a.readCount && r < ARRAY_LEN( a.reads ); r++ ) {
 			if ( a.reads[r] != b.reads[r] )
@@ -139,8 +155,9 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 
 	for ( uint32_t i = 0; i < desc.stepCount; i++ ) {
 		const vkScreenStep_t &s = desc.steps[i];
-		bool bad = s.target >= desc.imageCount || s.readCount > ARRAY_LEN( s.reads ) || s.draw == NULL
-			|| desc.images[s.target].view == VK_NULL_HANDLE
+		bool bad = s.target >= desc.imageCount || s.readCount > ARRAY_LEN( s.reads )
+			|| ( s.draw == NULL ) == ( s.transfer == NULL )
+			|| ( s.draw != NULL && desc.images[s.target].view == VK_NULL_HANDLE )
 			|| desc.images[s.target].aspect != VK_IMAGE_ASPECT_COLOR_BIT;
 		for ( uint32_t r = 0; !bad && r < s.readCount; r++ )
 			bad = s.reads[r] >= desc.imageCount || s.reads[r] == s.target;
@@ -176,6 +193,14 @@ bool vkScreenGraph::build( const vkScreenDesc_t &desc )
 	for ( uint32_t i = 0; i < m_stepCount; i++ ) {
 		const vkScreenStep_t &s = m_steps[i];
 		passes[i] = g.addPass( s.name );
+		if ( s.transfer ) {
+			for ( uint32_t r = 0; r < s.readCount; r++ )
+				g.read( passes[i], images[s.reads[r]], VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+					VK_ACCESS_2_TRANSFER_READ_BIT, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
+			g.write( passes[i], images[s.target], VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+				VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
+			continue;
+		}
 		for ( uint32_t r = 0; r < s.readCount; r++ )
 			g.read( passes[i], images[s.reads[r]], VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
 				VK_ACCESS_2_SHADER_SAMPLED_READ_BIT, m_images[s.reads[r]].readLayout );

@@ -822,24 +822,15 @@ void vk_create_brfdlut( void )
 static const uint32_t VK_ISLAND_SRC_STAGES = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT
 	| VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
 
-void vk_refraction_extract( void ) {
-    VkImage srcImage;
-	VkImage dstImage;
-	VkImageLayout srcImageLayout;
+// THE EXTRACT, on the render graph (RG-10): one transfer step - the copy or
+// blit of the scene into level 0 and the mip chain after it. The barriers in
+// and out are the graph's; the ones between the levels stay the step's own.
+static vkScreenGraph s_refractionGraph;
 
-	srcImageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-	srcImage = vk.color_image;
-	dstImage = vk.refraction_extract_image;
-
-    vk_record_image_layout_transition( vk.cmd->command_buffer, srcImage, VK_IMAGE_ASPECT_COLOR_BIT,
-		srcImageLayout,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		0, 0 );
-	
-	vk_record_image_layout_transition( vk.cmd->command_buffer, dstImage, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_UNDEFINED,
-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		VK_ISLAND_SRC_STAGES, 0 );
+static void vk_refraction_extract_copy( VkCommandBuffer cmd )
+{
+	const VkImage srcImage = vk.color_image;
+	const VkImage dstImage = vk.refraction_extract_image;
 
 	if ( REFRACTION_EXTRACT_SCALE > 1 ) {
 		VkImageBlit region;
@@ -858,7 +849,7 @@ void vk_refraction_extract( void ) {
 		region.dstOffsets[0] = { 0, 0, 0 };
 		region.dstOffsets[1] = { gls.captureWidth / REFRACTION_EXTRACT_SCALE, gls.captureHeight / REFRACTION_EXTRACT_SCALE, 1 };
 
-		vkCmdBlitImage( vk.cmd->command_buffer, srcImage,
+		vkCmdBlitImage( cmd, srcImage,
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, dstImage,
 			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1,
 			&region, VK_FILTER_LINEAR );
@@ -879,7 +870,7 @@ void vk_refraction_extract( void ) {
 		region.extent.height = glConfig.vidHeight;
 		region.extent.depth = 1;
 
-		vkCmdCopyImage(vk.cmd->command_buffer, srcImage, 
+		vkCmdCopyImage(cmd, srcImage, 
 			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 
 			dstImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, 
 			&region);
@@ -899,7 +890,7 @@ void vk_refraction_extract( void ) {
 			const int32_t	nh = MAX( h >> 1, 1 );
 			VkImageBlit		mip;
 
-			vk_record_mip_layout_transition( vk.cmd->command_buffer, dstImage, level - 1,
+			vk_record_mip_layout_transition( cmd, dstImage, level - 1,
 				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL );
 
 			mip.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
@@ -913,31 +904,42 @@ void vk_refraction_extract( void ) {
 			mip.dstOffsets[0] = { 0, 0, 0 };
 			mip.dstOffsets[1] = { nw, nh, 1 };
 
-			vkCmdBlitImage( vk.cmd->command_buffer,
+			vkCmdBlitImage( cmd,
 				dstImage, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
 				dstImage, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
 				1, &mip, VK_FILTER_LINEAR );
 
-			// Done with it as a source; put it back so the whole-image
-			// transition below finds every level in the same layout.
-			vk_record_mip_layout_transition( vk.cmd->command_buffer, dstImage, level - 1,
+			// Done with it as a source; put it back - the graph\'s barrier
+			// after the step expects every level a transfer destination.
+			vk_record_mip_layout_transition( cmd, dstImage, level - 1,
 				VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL );
 
 			w = nw;
 			h = nh;
 		}
 	}
+}
 
-	// restore previous layouts
-	vk_record_image_layout_transition( vk.cmd->command_buffer, dstImage, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-		VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-		0, 0 );
-	
-	vk_record_image_layout_transition( vk.cmd->command_buffer, srcImage, VK_IMAGE_ASPECT_COLOR_BIT,
-		VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-		srcImageLayout,
-		0, 0 );
+void vk_refraction_extract( void )
+{
+	// An island's image (RG-04): nothing in it is wanted, and the memory was
+	// last used by some other island's image.
+	vkScreenImage_t extract = vk_screen_written( "refraction extract", vk.refraction_extract_image, vk.capture_format,
+		gls.captureWidth / REFRACTION_EXTRACT_SCALE, gls.captureHeight / REFRACTION_EXTRACT_SCALE );
+	extract.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+	extract.lastStage = (VkPipelineStageFlags2)VK_ISLAND_SRC_STAGES;
+	extract.lastAccess = VK_ACCESS_2_NONE;
+
+	const vkScreenImage_t images[] = {
+		vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+		extract,
+	};
+	const vkScreenStep_t steps[] = {
+		{ "refraction extract", -1, 1, { 0, 0 }, 1, NULL, vk_refraction_extract_copy },
+	};
+	const vkScreenDesc_t desc = { "refraction extract", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+
+	s_refractionGraph.run( desc, vk.cmd->command_buffer );
 }
 
 void vk_begin_post_refraction_extract_render_pass( void )
@@ -949,6 +951,33 @@ void vk_begin_post_refraction_extract_render_pass( void )
     vk.renderScaleX = vk.renderScaleY = 1.0;
 
     vk_begin_scene_pass( SCENE_PASS_REFRACTION, qfalse, vk.renderWidth, vk.renderHeight );
+}
+
+// The copy of the scene's colour for the liquids, a transfer step on the
+// render graph (RG-10); the barriers around it are the graph's.
+static vkScreenGraph s_sceneCopyGraph;
+
+static void vk_scene_colour_copy( VkCommandBuffer cmd )
+{
+	VkImageCopy region;
+
+	region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+	region.srcSubresource.mipLevel = 0;
+	region.srcSubresource.baseArrayLayer = 0;
+	region.srcSubresource.layerCount = 1;
+	region.srcOffset.x = 0;
+	region.srcOffset.y = 0;
+	region.srcOffset.z = 0;
+	region.dstSubresource = region.srcSubresource;
+	region.dstOffset = region.srcOffset;
+	region.extent.width = glConfig.vidWidth;
+	region.extent.height = glConfig.vidHeight;
+	region.extent.depth = 1;
+
+	vkCmdCopyImage( cmd,
+		vk.color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+		vk.scene_color_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+		1, &region );
 }
 
 // The resolve's draw, on the render graph (RG-12).
@@ -992,44 +1021,25 @@ void vk_depth_resolve( void )
 	// resolve and nothing to hide behind a shader.
 	if ( backEnd.needSceneColor && vk.scene_color_image != VK_NULL_HANDLE )
 	{
-		VkImageCopy region;
+		// An island's image (RG-04), written whole.
+		vkScreenImage_t copy = vk_screen_written( "scene colour copy", vk.scene_color_image, vk.color_format,
+			glConfig.vidWidth, glConfig.vidHeight );
+		copy.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+		copy.lastStage = (VkPipelineStageFlags2)VK_ISLAND_SRC_STAGES;
+		copy.lastAccess = VK_ACCESS_2_NONE;
 
-		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, 0, 0 );
+		const vkScreenImage_t images[] = {
+			vk_screen_source( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+			copy,
+		};
+		const vkScreenStep_t steps[] = {
+			{ "scene colour copy", -1, 1, { 0, 0 }, 1, NULL, vk_scene_colour_copy },
+		};
+		const vkScreenDesc_t desc = { "scene colour copy", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
 
-		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.scene_color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_UNDEFINED,
-			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_ISLAND_SRC_STAGES, 0 );
-
-		region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-		region.srcSubresource.mipLevel = 0;
-		region.srcSubresource.baseArrayLayer = 0;
-		region.srcSubresource.layerCount = 1;
-		region.srcOffset.x = 0;
-		region.srcOffset.y = 0;
-		region.srcOffset.z = 0;
-		region.dstSubresource = region.srcSubresource;
-		region.dstOffset = region.srcOffset;
-		region.extent.width = glConfig.vidWidth;
-		region.extent.height = glConfig.vidHeight;
-		region.extent.depth = 1;
-
-		vkCmdCopyImage( vk.cmd->command_buffer,
-			vk.color_image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			vk.scene_color_image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-			1, &region );
-
-		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.scene_color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
-
-		// This view has its copy; see liquidPass.
-		backEnd.sceneColorReady = qtrue;
-
-		vk_record_image_layout_transition( vk.cmd->command_buffer, vk.color_image, VK_IMAGE_ASPECT_COLOR_BIT,
-			VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, 0, 0 );
+		// This view has its copy - see liquidPass - only if the graph ran.
+		if ( s_sceneCopyGraph.run( desc, vk.cmd->command_buffer ) )
+			backEnd.sceneColorReady = qtrue;
 	}
 
 	// THE RESOLVE, on the render graph with dynamic rendering (RG-12). The
