@@ -1545,4 +1545,118 @@ bool RemapToHumanoid(const Glm& glm, const Gla& own, const Gla& humanoid, Glm& o
     return true;
 }
 
+bool TPoseHumanoid(const Gla& humanoid, Gla& out, double& worstDegrees, std::string& err)
+{
+    out = humanoid;
+    worstDegrees = 0;
+    auto find = [&](const char* name) -> int {
+        for (size_t i = 0; i < humanoid.bones.size(); i++)
+            if (humanoid.bones[i].name == name)
+                return (int)i;
+        return -1;
+    };
+    for (int side = 0; side < 2; side++)
+    {
+        const int arm = find(side ? "RightArm" : "LeftArm");
+        const int hand = find(side ? "RightHand" : "LeftHand");
+        if (arm < 0 || hand < 0)
+        {
+            err = "the humanoid has no arm or hand";
+            return false;
+        }
+        const GlaBone& a = humanoid.bones[(size_t)arm];
+        const GlaBone& h = humanoid.bones[(size_t)hand];
+        const double p[3] = {a.basePose[0][3], a.basePose[1][3], a.basePose[2][3]};
+        double d[3] = {h.basePose[0][3] - p[0], h.basePose[1][3] - p[1], h.basePose[2][3] - p[2]};
+        const double len = sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (len < 1e-6)
+        {
+            err = "the hand sits on the shoulder";
+            return false;
+        }
+        for (double& x : d)
+            x /= len;
+        const double t[3] = {side ? -1.0 : 1.0, 0, 0}; // Ghoul2: +x is the model's left
+        // The smallest rotation taking d onto t (Rodrigues).
+        double k[3] = {d[1] * t[2] - d[2] * t[1], d[2] * t[0] - d[0] * t[2], d[0] * t[1] - d[1] * t[0]};
+        const double s = sqrt(k[0] * k[0] + k[1] * k[1] + k[2] * k[2]);
+        const double c = d[0] * t[0] + d[1] * t[1] + d[2] * t[2];
+        double R[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+        if (s > 1e-9)
+        {
+            for (double& x : k)
+                x /= s;
+            const double K[3][3] = {{0, -k[2], k[1]}, {k[2], 0, -k[0]}, {-k[1], k[0], 0}};
+            double K2[3][3];
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    K2[i][j] = K[i][0] * K[0][j] + K[i][1] * K[1][j] + K[i][2] * K[2][j];
+            for (int i = 0; i < 3; i++)
+                for (int j = 0; j < 3; j++)
+                    R[i][j] += s * K[i][j] + (1 - c) * K2[i][j];
+        }
+        worstDegrees = std::max(worstDegrees, atan2(s, c) * 180.0 / 3.14159265358979323846);
+        // Every bone under the arm, the arm included: W' = T(p) R T(-p) W.
+        for (size_t b = 0; b < out.bones.size(); b++)
+        {
+            bool under = false;
+            for (int q = (int)b; q >= 0; q = humanoid.bones[(size_t)q].parent)
+                if (q == arm)
+                {
+                    under = true;
+                    break;
+                }
+            if (!under)
+                continue;
+            Mat34& w = out.bones[b].basePose;
+            Mat34 nw;
+            for (int i = 0; i < 3; i++)
+            {
+                for (int j = 0; j < 3; j++)
+                    nw[i][j] = (float)(R[i][0] * w[0][j] + R[i][1] * w[1][j] + R[i][2] * w[2][j]);
+                double v = p[i];
+                for (int m = 0; m < 3; m++)
+                    v += R[i][m] * (w[m][3] - p[m]);
+                nw[i][3] = (float)v;
+            }
+            memcpy(w, nw, sizeof(Mat34));
+            Inverse34(out.bones[b].basePose, out.bones[b].basePoseInv);
+        }
+    }
+    return true;
+}
+
+void ReposeGlm(Glm& glm, const Gla& from, const Gla& to)
+{
+    const size_t nb = std::min(from.bones.size(), to.bones.size());
+    std::vector<std::array<float, 12>> m(nb);
+    for (size_t b = 0; b < nb; b++)
+        Mul34(to.bones[b].basePose, from.bones[b].basePoseInv, *(Mat34*)m[b].data());
+    for (auto& lod : glm.lods)
+        for (GlmSurface& s : lod)
+            for (GlmVertex& v : s.verts)
+            {
+                double p[3] = {0, 0, 0}, n[3] = {0, 0, 0};
+                for (int k = 0; k < v.numWeights && k < 4; k++)
+                {
+                    const size_t ref = (size_t)s.boneRefs[v.bone[k]];
+                    if (ref >= nb)
+                        continue;
+                    const float(*M)[4] = (const float(*)[4])m[ref].data();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        p[i] += v.weight[k] * (M[i][0] * v.pos[0] + M[i][1] * v.pos[1] + M[i][2] * v.pos[2] + M[i][3]);
+                        n[i] += v.weight[k] * (M[i][0] * v.normal[0] + M[i][1] * v.normal[1] + M[i][2] * v.normal[2]);
+                    }
+                }
+                const double len = sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+                for (int i = 0; i < 3; i++)
+                {
+                    v.pos[i] = (float)p[i];
+                    if (len > 1e-12)
+                        v.normal[i] = (float)(n[i] / len);
+                }
+            }
+}
+
 } // namespace df3migrate

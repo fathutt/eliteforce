@@ -1014,6 +1014,64 @@ void TestHumanoid()
     CHECK(!RemapToHumanoid(glm, own, hum, mapped, err) && Has(err, "tail_of_something"));
 }
 
+void TestTPose()
+{
+    // Arms hanging 45 degrees down from shoulders at z 54; the spine stays.
+    Gla h;
+    auto bone = [&](const char* name, int parent, float x, float y, float z) {
+        GlaBone b;
+        b.name = name;
+        b.parent = parent;
+        Translate34(b.basePose, x, y, z);
+        Translate34(b.basePoseInv, -x, -y, -z);
+        h.bones.push_back(b);
+    };
+    bone("model_root", -1, 0, 0, 0);
+    bone("Spine2", 0, 0, 0, 50);
+    bone("LeftArm", 1, 5, 0, 54);
+    bone("LeftHand", 2, 15, 0, 44);
+    bone("RightArm", 1, -5, 0, 54);
+    bone("RightHand", 4, -15, 0, 44);
+    Gla t;
+    double degrees = 0;
+    std::string err;
+    CHECK(TPoseHumanoid(h, t, degrees, err) && fabs(degrees - 45) < 1e-4);
+    const float d = 10 * sqrtf(2);
+    CHECK(fabs(t.bones[3].basePose[0][3] - (5 + d)) < 1e-4 && fabs(t.bones[3].basePose[2][3] - 54) < 1e-4);
+    CHECK(fabs(t.bones[5].basePose[0][3] + (5 + d)) < 1e-4 && fabs(t.bones[5].basePose[2][3] - 54) < 1e-4);
+    CHECK(t.bones[1].basePose[2][3] == 50 && t.bones[2].basePose[0][3] == 5); // spine and shoulder joint stay
+    // The inverse follows the pose.
+    Mat34 id;
+    Mul34(t.bones[3].basePose, t.bones[3].basePoseInv, id);
+    CHECK(fabs(id[0][0] - 1) < 1e-5 && fabs(id[0][3]) < 1e-4 && fabs(id[2][3]) < 1e-4);
+
+    // A vertex on the hand goes with it; one half on the hand, half on the
+    // spine, halfway.
+    Glm glm;
+    glm.numBones = 6;
+    GlmSurface s;
+    s.boneRefs = {3, 1};
+    GlmVertex v = {};
+    v.pos[0] = 15;
+    v.pos[2] = 44;
+    v.normal[2] = 1;
+    v.numWeights = 1;
+    v.bone[0] = 0;
+    v.weight[0] = 1;
+    s.verts.push_back(v);
+    v.numWeights = 2;
+    v.bone[1] = 1;
+    v.weight[0] = v.weight[1] = 0.5f;
+    s.verts.push_back(v);
+    glm.lods = {{s}};
+    ReposeGlm(glm, h, t);
+    const GlmVertex& a = glm.lods[0][0].verts[0];
+    const GlmVertex& b = glm.lods[0][0].verts[1];
+    CHECK(fabs(a.pos[0] - (5 + d)) < 1e-4 && fabs(a.pos[2] - 54) < 1e-4);
+    CHECK(fabs(b.pos[0] - (15 + 5 + d) / 2) < 1e-4 && fabs(b.pos[2] - (44 + 54) / 2.0f) < 1e-4);
+    CHECK(fabs(a.normal[0] * a.normal[0] + a.normal[1] * a.normal[1] + a.normal[2] * a.normal[2] - 1) < 1e-5);
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -1035,6 +1093,7 @@ int main(int argc, char** argv)
     TestGltf();
     TestGltfSkinned();
     TestHumanoid();
+    TestTPose();
 
     fs::remove_all(root, ec);
     if (g_failures)

@@ -776,8 +776,10 @@ int Run(const Args& a)
             return nullptr;
         return &(glas[side][path] = std::move(gla));
     };
-    // The one humanoid of both games, from both games' _humanoid.gla, once.
-    Gla humanoid;
+    // The one humanoid of both games, from both games' _humanoid.gla, once:
+    // in the retail rest pose, and in the T-pose the models are written in.
+    Gla humanoid, humanoidT;
+    double tposeDegrees = 0;
     bool bHumanoidBuilt = false;
     std::string humanoidErr;
     auto humanoidOf = [&](std::string& e) -> const Gla* {
@@ -792,15 +794,16 @@ int Run(const Args& a)
                     return (e = humanoidErr), nullptr;
                 sources.push_back(p);
             }
-            if (!BuildHumanoid(sources, humanoid, humanoidErr))
-                humanoid.bones.clear();
+            if (!BuildHumanoid(sources, humanoid, humanoidErr) ||
+                !TPoseHumanoid(humanoid, humanoidT, tposeDegrees, humanoidErr))
+                humanoidT.bones.clear();
         }
-        if (humanoid.bones.empty())
+        if (humanoidT.bones.empty())
         {
             e = humanoidErr;
             return nullptr;
         }
-        return &humanoid;
+        return &humanoidT;
     };
     auto firstModelOf = [&](int side, const std::string& stem) -> std::string {
         if (!bIndexed[side])
@@ -960,6 +963,9 @@ int Run(const Args& a)
                         failed++;
                         return;
                     }
+                    // Into the T-pose (gltf.h): the arms raised, the mesh
+                    // skinned along.
+                    ReposeGlm(remapped, humanoid, *pHumanoid);
                     glm = std::move(remapped);
                     pGla = pHumanoid;
                     bHumanoid = true;
@@ -1051,6 +1057,8 @@ int Run(const Args& a)
     {
         printf("clips: %d (%d at an assumed rate), %ld joint keys; worst joint matrix written as TRS: %.3g\n",
                numClips, assumedFps, keys, worstDecompose);
+        if (!humanoidT.bones.empty())
+            printf("humanoid T-pose: the arms turned by up to %.2f degrees\n", tposeDegrees);
         PrintCounts("models written as glTF, by kind:", modelKinds);
         PrintCounts("models waiting for a later slice:", waiting);
         for (size_t i = 0; i < waitingWhy.size() && i < 30; i++)

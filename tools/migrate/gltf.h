@@ -219,6 +219,23 @@ bool BuildHumanoid(const std::vector<const Gla*>& sources, Gla& out, std::string
 // the humanoid's indices, so that GlmSkinnedToGlb can write it on `humanoid`.
 bool RemapToHumanoid(const Glm& glm, const Gla& own, const Gla& humanoid, Glm& out, std::string& err);
 
+// THE T-POSE (plan section 8, point 3; DF2's rule). The retail rest pose
+// hangs the arms about 48 degrees below the horizontal (mig/tpose.txt). The
+// T-pose turns each arm - LeftArm or RightArm and everything under it - about
+// the shoulder joint (the Arm's origin) by the smallest rotation that lays the
+// line from that joint to the hand's origin along the model's left (+x) or
+// right (-x): arms level, elbows as they were (the retail elbow is within a
+// degree of straight), palms, which hang facing the body, face down. The
+// spine, the head and the legs do not move. The base poses of `humanoid` in
+// that pose, BasePoseInv their inverses; `worst` the angle turned, degrees.
+bool TPoseHumanoid(const Gla& humanoid, Gla& out, double& worstDegrees, std::string& err);
+
+// Moves a model's vertices from the pose of `from` to the pose of `to` (the
+// same bones): v' = sum w * To(k) * FromInv(k) * v, the normals by the same
+// blend, made unit again - linear blend skinning, as the engine would draw
+// the model posed so.
+void ReposeGlm(Glm& glm, const Gla& from, const Gla& to);
+
 } // namespace df3migrate
 
 #endif // DF3_TOOLS_MIGRATE_GLTF_H
