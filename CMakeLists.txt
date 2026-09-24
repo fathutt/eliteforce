@@ -920,6 +920,24 @@ if(BuildRmlUi)
         message(STATUS "Fetched dependencies: $ENV{DF3_DEPS_DIR}")
     endif()
 
+    # THE SOURCES ARE SHARED, THE BUILD IS NOT - BEN-104, 24.09.
+    #
+    # FETCHCONTENT_BASE_DIR moves all three of a dependency's directories: the
+    # source, the populate sub-build and the BUILD. Sharing the first two is the
+    # point of the note above. Sharing the third meant every tree compiled RmlUi
+    # and SDL into the same object directory - the Linux release and the MinGW
+    # cross-build included, both Release, so both wrote the same
+    # include-config-release/SDL_build_config.h at configure time. Ninja noticed
+    # the objects change under it and rebuilt about 500 targets in whichever
+    # tree came next; what it could not notice was a configuration header
+    # written by the other compiler.
+    #
+    # So the build directory is the tree's own. The populate sub-build stays
+    # shared with its stamps, which is what keeps a new tree from cloning again:
+    # measured, three configures of two fresh trees against one copy of the
+    # shared directory cloned nothing.
+    set(DF3_FETCH_BUILD_DIR "${CMAKE_BINARY_DIR}/_deps")
+
     set(RMLUI_SAMPLES OFF CACHE BOOL "" FORCE)
     set(RMLUI_LUA_BINDINGS OFF CACHE BOOL "" FORCE)
     set(RMLUI_FONT_ENGINE "none" CACHE STRING "" FORCE)
@@ -975,7 +993,8 @@ if(BuildRmlUi)
         # RMLUI_FONT_ENGINE none stays: that is what keeps FreeType out of the
         # dependency list, because the font engine here is our own.
         GIT_TAG 6.3
-        GIT_SHALLOW TRUE)
+        GIT_SHALLOW TRUE
+        BINARY_DIR "${DF3_FETCH_BUILD_DIR}/rmlui-build")
     FetchContent_MakeAvailable(RmlUi)
 
     set(BUILD_SHARED_LIBS ${DF3_SAVED_BUILD_SHARED_LIBS})
@@ -1064,7 +1083,10 @@ set(SDL_X11_XTEST OFF CACHE BOOL "" FORCE)
 FetchContent_Declare(SDL3
     GIT_REPOSITORY https://github.com/libsdl-org/SDL.git
     GIT_TAG release-3.4.14
-    GIT_SHALLOW TRUE)
+    GIT_SHALLOW TRUE
+    # The tree's own build directory, not the shared one - see the note beside
+    # the RmlUi fetch (BEN-104).
+    BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/sdl3-build")
 FetchContent_MakeAvailable(SDL3)
 
 set(BUILD_SHARED_LIBS ${DF3_SAVED_BUILD_SHARED_LIBS})
