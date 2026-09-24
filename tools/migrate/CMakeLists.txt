@@ -1,0 +1,12 @@
+# df3migrate -- the one-time migration of both games' retail data into the
+# asset sources under data/ (AMG-01, docs/DF3/Asset-Migration-Plan.md). A tool,
+# not part of the game: it reads pk3s with zlib and links nothing of the engine,
+# and it is deleted, with every retail reader in it, once the migration has run.
+
+add_executable(df3migrate
+	"${CMAKE_CURRENT_SOURCE_DIR}/main.cpp"
+	"${CMAKE_CURRENT_SOURCE_DIR}/migrate.cpp"
+	)
+set_target_properties(df3migrate PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+target_include_directories(df3migrate PRIVATE "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR})
+target_link_libraries(df3migrate PRIVATE ${ZLIB_LIBRARIES})

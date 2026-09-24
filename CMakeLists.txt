@@ -1158,6 +1158,13 @@ if(BuildSymbolServer)
 	add_subdirectory("tools/winsymbol")
 endif()
 
+# df3migrate, the one-time retail migration (AMG-01). Linux only: it runs once,
+# on the machine that holds both installs, and never ships.
+option(BuildMigrate "Build df3migrate, the one-time migration of retail data into data/" ON)
+if(BuildMigrate AND NOT WIN32)
+	add_subdirectory("tools/migrate")
+endif()
+
 if(BuildTests)
 	enable_testing()
 	add_subdirectory("tests")

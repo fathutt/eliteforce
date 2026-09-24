@@ -1,0 +1,351 @@
+/*
+===========================================================================
+Copyright (C) 2026 DF3 Engine contributors
+
+DF3 Engine is free software; you can redistribute it and/or modify it under
+the terms of the GNU General Public License version 2 as published by the
+Free Software Foundation -- version 2 only, not "or any later version".
+
+The inventory and plan commands follow DF2 Engine's tools/migrate/main.cpp,
+by the owner's decision of 24 September 2026 (AMG-01). Same licence.
+===========================================================================
+*/
+
+// df3migrate: see tools/migrate/migrate.h.
+//
+//   df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]
+//   df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]
+//
+// DIR is a game's base/ directory: the one holding its assets*.pk3.
+
+#include "tools/migrate/migrate.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+using namespace df3migrate;
+
+namespace
+{
+
+struct Args
+{
+    std::string jo, ja, report, manifest, out;
+};
+
+bool ParseArgs(int argc, char** argv, Args& a)
+{
+    for (int i = 2; i < argc; i++)
+    {
+        const char* p = argv[i];
+        std::string* pDst = nullptr;
+        if (!strcmp(p, "--jo"))
+            pDst = &a.jo;
+        else if (!strcmp(p, "--ja"))
+            pDst = &a.ja;
+        else if (!strcmp(p, "--report"))
+            pDst = &a.report;
+        else if (!strcmp(p, "--manifest"))
+            pDst = &a.manifest;
+        else if (!strcmp(p, "--out"))
+            pDst = &a.out;
+        if (!pDst || i + 1 >= argc)
+        {
+            fprintf(stderr, "df3migrate: unknown or incomplete argument '%s'\n", p);
+            return false;
+        }
+        *pDst = argv[++i];
+    }
+    if (a.jo.empty() || a.ja.empty())
+    {
+        fprintf(stderr, "df3migrate: both games are needed, --jo and --ja\n");
+        return false;
+    }
+    return true;
+}
+
+bool OpenBoth(const Args& a, Game& jo, Game& ja)
+{
+    std::string err;
+    if (!OpenGame(a.jo, jo, err))
+    {
+        fprintf(stderr, "df3migrate: Outcast: %s\n", err.c_str());
+        return false;
+    }
+    if (!OpenGame(a.ja, ja, err))
+    {
+        fprintf(stderr, "df3migrate: Academy: %s\n", err.c_str());
+        CloseGame(jo);
+        return false;
+    }
+    return true;
+}
+
+void Count(std::map<std::string, int>& m, const std::string& k)
+{
+    m[k]++;
+}
+
+void PrintCounts(const char* pTitle, const std::map<std::string, int>& m)
+{
+    printf("%s\n", pTitle);
+    for (const auto& kv : m)
+        printf("  %6d  %s\n", kv.second, kv.first.c_str());
+}
+
+std::string ContainerOf(const Game& g, const Entry& e)
+{
+    std::string s = e.container < 0 ? std::string("(loose)") : g.containers[(size_t)e.container];
+    if (!e.shadowed.empty())
+        s += " over " + e.shadowed;
+    return s;
+}
+
+std::string Clean(const std::string& s)
+{
+    std::string r;
+    for (char c : s)
+        r += (c == '\t' || c == '\n' || c == '\r') ? ' ' : c;
+    return r;
+}
+
+bool WriteFile(const std::string& path, const std::string& text)
+{
+    FILE* f = fopen(path.c_str(), "wb");
+    if (!f)
+        return false;
+    const bool bOk = fwrite(text.data(), 1, text.size(), f) == text.size();
+    return fclose(f) == 0 && bOk;
+}
+
+bool ReadFile(const std::string& path, std::string& out)
+{
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f)
+        return false;
+    char aBuf[65536];
+    size_t n;
+    out.clear();
+    while ((n = fread(aBuf, 1, sizeof(aBuf), f)) > 0)
+        out.append(aBuf, n);
+    fclose(f);
+    return true;
+}
+
+std::set<std::string> Union(const Game& jo, const Game& ja)
+{
+    std::set<std::string> all;
+    for (const auto& kv : jo.entries)
+        all.insert(kv.first);
+    for (const auto& kv : ja.entries)
+        all.insert(kv.first);
+    return all;
+}
+
+// ---------------------------------------------------------------------------
+
+int Inventory(const Args& a)
+{
+    Game jo, ja;
+    if (!OpenBoth(a, jo, ja))
+        return 1;
+
+    std::map<std::string, int> skipped, verdicts, actions, categories, openByExt, onlyJo, onlyJa;
+    std::string report = "path\tjo\tja\tverdict\taction\n";
+    std::string manifest = std::string("# df3migrate inventory: the consolidation manifest (AMG-01)\n") +
+                           "# one row per path both games ship; `plan` and `run` act on the action column\n" +
+                           kManifestHeader + "\n";
+    int errors = 0;
+
+    for (const auto& kv : jo.skipped)
+        Count(skipped, std::string("jo: ") + kv.second);
+    for (const auto& kv : ja.skipped)
+        Count(skipped, std::string("ja: ") + kv.second);
+
+    for (const std::string& path : Union(jo, ja))
+    {
+        const auto io = jo.entries.find(path);
+        const auto ia = ja.entries.find(path);
+        const bool bJo = io != jo.entries.end();
+        const bool bJa = ia != ja.entries.end();
+        const std::string cJo = bJo ? ContainerOf(jo, io->second) : "";
+        const std::string cJa = bJa ? ContainerOf(ja, ia->second) : "";
+        if (!(bJo && bJa))
+        {
+            Count(bJo ? onlyJo : onlyJa, Ext(path).empty() ? "(none)" : Ext(path));
+            report += path + "\t" + cJo + "\t" + cJa + "\t\t\n";
+            continue;
+        }
+
+        std::vector<uint8_t> bytesJo, bytesJa;
+        std::string err;
+        if (!ReadEntry(jo, io->second, bytesJo, err) || !ReadEntry(ja, ia->second, bytesJa, err))
+        {
+            fprintf(stderr, "df3migrate: %s\n", err.c_str());
+            errors++;
+            continue;
+        }
+        const Verdict v = Compare(path, bytesJo, bytesJa);
+        const Action act = Rule(path, v);
+        Diff d;
+        if (v == Verdict::Different)
+        {
+            d = Describe(path, bytesJo, bytesJa);
+            Count(categories, d.category);
+        }
+        Count(verdicts, VerdictName(v));
+        Count(actions, act.pAction);
+        if (!strcmp(act.pAction, "OPEN"))
+            Count(openByExt, Ext(path).empty() ? "(none)" : Ext(path));
+
+        report += path + "\t" + cJo + "\t" + cJa + "\t" + VerdictName(v) + "\t" + act.pAction + "\n";
+        manifest += path + "\t" + act.pAction + "\t" + VerdictName(v) + "\t" + d.category + "\t" + act.pReason + "\t" +
+                    Clean(d.detail) + "\t" + cJo + "\t" + cJa + "\t" + Sha1Hex(bytesJo.data(), bytesJo.size()) +
+                    "\t" + Sha1Hex(bytesJa.data(), bytesJa.size()) + "\n";
+    }
+
+    printf("Outcast: %zu files in %zu pk3 and the loose directory, %zu not assets\n", jo.entries.size(),
+           jo.containers.size(), jo.skipped.size());
+    printf("Academy: %zu files in %zu pk3 and the loose directory, %zu not assets\n", ja.entries.size(),
+           ja.containers.size(), ja.skipped.size());
+    int shared = 0;
+    for (const auto& kv : verdicts)
+        shared += kv.second;
+    printf("shared paths: %d\n", shared);
+    PrintCounts("not assets:", skipped);
+    PrintCounts("verdicts:", verdicts);
+    PrintCounts("actions:", actions);
+    PrintCounts("differences:", categories);
+    PrintCounts("OPEN by extension:", openByExt);
+    PrintCounts("only Outcast, by extension:", onlyJo);
+    PrintCounts("only Academy, by extension:", onlyJa);
+
+    if (!a.report.empty() && !WriteFile(a.report, report))
+    {
+        fprintf(stderr, "df3migrate: cannot write %s\n", a.report.c_str());
+        errors++;
+    }
+    if (!a.manifest.empty() && !WriteFile(a.manifest, manifest))
+    {
+        fprintf(stderr, "df3migrate: cannot write %s\n", a.manifest.c_str());
+        errors++;
+    }
+    CloseGame(jo);
+    CloseGame(ja);
+    return errors ? 1 : 0;
+}
+
+int Plan(const Args& a)
+{
+    if (a.manifest.empty())
+    {
+        fprintf(stderr, "df3migrate plan: --manifest is required\n");
+        return 1;
+    }
+    std::string text, err;
+    std::map<std::string, ManifestRow> rows;
+    if (!ReadFile(a.manifest, text) || !ParseManifest(text, rows, err))
+    {
+        fprintf(stderr, "df3migrate plan: %s: %s\n", a.manifest.c_str(), err.empty() ? "cannot read" : err.c_str());
+        return 1;
+    }
+
+    Game jo, ja;
+    if (!OpenBoth(a, jo, ja))
+        return 1;
+
+    std::map<std::string, int> tops;
+    std::vector<std::string> errors;
+    std::string out = "dest\tfrom\tpath\n";
+    const std::set<std::string> all = Union(jo, ja);
+
+    for (const auto& kv : rows)
+    {
+        if (!all.count(kv.first))
+            errors.push_back(kv.first + ": in the manifest, shipped by neither game");
+    }
+
+    for (const std::string& path : all)
+    {
+        const auto io = jo.entries.find(path);
+        const auto ia = ja.entries.find(path);
+        const bool bJo = io != jo.entries.end();
+        const bool bJa = ia != ja.entries.end();
+        const auto r = rows.find(path);
+        const ManifestRow* pRow = r == rows.end() ? nullptr : &r->second;
+
+        if (bJo && bJa && pRow)
+        {
+            std::vector<uint8_t> bytesJo, bytesJa;
+            if (!ReadEntry(jo, io->second, bytesJo, err) || !ReadEntry(ja, ia->second, bytesJa, err))
+            {
+                errors.push_back(err);
+                continue;
+            }
+            if (!RowMatches(*pRow, Sha1Hex(bytesJo.data(), bytesJo.size()), Sha1Hex(bytesJa.data(), bytesJa.size()),
+                            err))
+            {
+                errors.push_back(err);
+                continue;
+            }
+        }
+
+        std::vector<Placement> placed;
+        if (!Place(path, bJo, bJa, pRow, placed, err))
+        {
+            errors.push_back(err);
+            continue;
+        }
+        for (const Placement& p : placed)
+        {
+            Count(tops, p.dest.substr(0, p.dest.find('/')));
+            out += p.dest + "\t" + (p.from == Side::Jo ? "jo" : "ja") + "\t" + path + "\n";
+        }
+    }
+
+    PrintCounts("files by destination:", tops);
+    printf("refused: %zu\n", errors.size());
+    for (size_t i = 0; i < errors.size() && i < 20; i++)
+        printf("  %s\n", errors[i].c_str());
+    if (errors.size() > 20)
+        printf("  ... and %zu more\n", errors.size() - 20);
+
+    int rc = errors.empty() ? 0 : 1;
+    if (!a.out.empty() && !WriteFile(a.out, out))
+    {
+        fprintf(stderr, "df3migrate: cannot write %s\n", a.out.c_str());
+        rc = 1;
+    }
+    CloseGame(jo);
+    CloseGame(ja);
+    return rc;
+}
+
+int Usage()
+{
+    fprintf(stderr, "usage: df3migrate inventory --jo DIR --ja DIR [--report FILE] [--manifest FILE]\n"
+                    "       df3migrate plan      --jo DIR --ja DIR --manifest FILE [--out FILE]\n"
+                    "DIR is a game's base/ directory, the one holding its pk3 files.\n");
+    return 2;
+}
+
+} // namespace
+
+int main(int argc, char** argv)
+{
+    if (argc < 2)
+        return Usage();
+    Args a;
+    if (!ParseArgs(argc, argv, a))
+        return Usage();
+    if (!strcmp(argv[1], "inventory"))
+        return Inventory(a);
+    if (!strcmp(argv[1], "plan"))
+        return Plan(a);
+    return Usage();
+}
