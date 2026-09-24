@@ -556,6 +556,20 @@ void CNavigator::Free( void )
 	{
 		delete (*ni);
 	}
+
+	// FIX-64: and forget them. Free deleted every node and left the vector
+	// holding the pointers, which was harmless only while the game module was
+	// thrown away with the map. It is not - the navigator is a global, and on
+	// the next map it was still there with the last map's nodes in it. Under
+	// AddressSanitizer, kejim_post and then a map with no waypoints: the new
+	// map's CalculatePaths walked the old nodes (heap-use-after-free in
+	// CNode::InitRanks, freed by NAV_Shutdown), and the next ShutdownGame
+	// deleted them a second time - the "double free detected in tcache 2"
+	// the row was opened for. A map with waypoints of its own only appended to
+	// the stale list. The other game's navigator clears its graph; this one now
+	// does too. The failed-edge index points into this map's edges as well.
+	m_nodes.clear();
+	m_edgeLookupMap.clear();
 }
 
 /*
