@@ -98,6 +98,8 @@ struct ModelReport
     int triangles = 0;
     int againstNormals = 0; // triangles whose written order is clockwise about their normals
     double worstFit = 0;    // units, the worst rigid fit of an animated surface
+    double worstDecompose = 0; // the worst |M - T R S| of a joint matrix written as TRS
+    int keys = 0;              // animation keys written (a joint a frame)
 };
 
 // The move of frame 0 onto another frame: b = s * R * a + t, least squares
@@ -118,6 +120,51 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
 
 // Whether a .glm is one this slice writes (its skeleton is *default).
 bool IsDefaultSkeleton(const Glm& glm);
+
+// ---------------------------------------------------------------------------
+// A model on its own skeleton (AMG-01, slice 3): a .glm and its .gla.
+//
+//   * THE BONES ARE JOINTS, named as the .gla names them, in the pose the
+//     vertices are stored in: every frame matrix the identity, so a joint's
+//     place in the model is its BasePose and its node holds
+//     BasePose(parent)^-1 * BasePose(bone) (GlaLocal with Anim = I). The
+//     inverse bind matrix is BasePoseInv, as the .gla stores it.
+//   * a vertex keeps its one to four weights; the joint is the surface's bone
+//     reference, which is the bone's index, which is the joint's index.
+//   * a CLIP is a range of the .gla's frames (animation.cfg names them): a key
+//     a frame at 1/|fps| s, each joint's GlaLocal of that frame as
+//     translation, rotation and -- only where it is not 1 -- scale. A negative
+//     rate plays the range backwards, as the game does, and is written so. A
+//     skeleton without animation.cfg has one clip, all its frames, at
+//     kG2DefaultFps, and says the rate is assumed.
+//   * the model's .glb holds the rest pose and no clip; the skeleton's clips go
+//     in one .glb of their own, `<gla>.anim.glb`, which carries the mesh of one
+//     model on that skeleton so that it opens in Blender as an armature with
+//     actions (DF2 did the same, a clip a file).
+
+constexpr double kG2DefaultFps = 20.0;
+
+struct GlaClip
+{
+    std::string name;
+    int first = 0;
+    int count = 0;
+    float fps = 0; // negative: backwards
+    int loop = -1; // animation.cfg's loop frames, kept in extras
+    bool bAssumedFps = false;
+};
+
+// Clips from animation.cfg's entries, or one clip of all frames when there are
+// none. A clip past the frames, empty, or with rate 0 is refused by name.
+bool ClipsOf(const Gla& gla, const std::vector<AnimCfgEntry>& cfg, const std::string& name, std::vector<GlaClip>& out,
+             std::string& err);
+
+// pGlm may be null: a skeleton no model of its game uses is written bare.
+// glmPath and glaPath, the game paths, go into the root's extras (df3_glm,
+// df3_gla), so that a reader can find the sources again.
+bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::string& name,
+                     const ResolveMaterial& resolve, const std::vector<GlaClip>& clips, const std::string& glmPath,
+                     const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err);
 
 } // namespace df3migrate
 

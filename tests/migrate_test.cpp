@@ -831,6 +831,123 @@ void TestGltf()
     CHECK(!GlmDefaultToGlb(glm, 0, "hilt", resolve, glb, rep, err));
 }
 
+// A 14-byte compressed bone as MC_UnCompressQuat reads it: w x y z, then the
+// translation.
+void PutCompBone(std::vector<uint8_t>& pool, const float q[4], const float t[3])
+{
+    uint16_t v[7];
+    for (int i = 0; i < 4; i++)
+        v[i] = (uint16_t)lrintf((q[i] + 2.0f) * 16383.0f);
+    for (int i = 0; i < 3; i++)
+        v[4 + i] = (uint16_t)lrintf((t[i] + 512.0f) * 64.0f);
+    const uint8_t* p = (const uint8_t*)v;
+    pool.insert(pool.end(), p, p + 14);
+}
+
+void Translate34(Mat34 m, float x, float y, float z)
+{
+    for (int r = 0; r < 3; r++)
+        for (int c = 0; c < 4; c++)
+            m[r][c] = r == c ? 1.0f : 0.0f;
+    m[0][3] = x;
+    m[1][3] = y;
+    m[2][3] = z;
+}
+
+void TestGltfSkinned()
+{
+    // Two bones, the second the first's child; two frames: the rest, then
+    // the root one unit up.
+    Gla gla;
+    gla.name = "x";
+    gla.scale = 1;
+    gla.numFrames = 2;
+    GlaBone root, arm;
+    root.name = "root";
+    Translate34(root.basePose, 0, 0, 10);
+    Translate34(root.basePoseInv, 0, 0, -10);
+    arm.name = "arm";
+    arm.parent = 0;
+    Translate34(arm.basePose, 5, 0, 10);
+    Translate34(arm.basePoseInv, -5, 0, -10);
+    gla.bones = {root, arm};
+    const float qi[4] = {1, 0, 0, 0}, t0[3] = {0, 0, 0}, t1[3] = {0, 0, 1};
+    PutCompBone(gla.pool, qi, t0);
+    PutCompBone(gla.pool, qi, t1);
+    gla.index = {0, 0, 1, 0};
+
+    std::vector<GlaClip> clips;
+    std::string err;
+    CHECK(ClipsOf(gla, {}, "x", clips, err) && clips.size() == 1 && clips[0].count == 2 && clips[0].bAssumedFps);
+    std::vector<AnimCfgEntry> cfg(2);
+    cfg[0].name = "BACKWARDS";
+    cfg[0].count = 2;
+    cfg[0].fps = -10;
+    cfg[1].name = "NOTHING"; // no frames: left out
+    CHECK(ClipsOf(gla, cfg, "x", clips, err) && clips.size() == 1 && clips[0].fps == -10);
+    cfg[1].first = 1;
+    cfg[1].count = 5;
+    CHECK(!ClipsOf(gla, cfg, "x", clips, err) && Has(err, "NOTHING"));
+    cfg.pop_back();
+    CHECK(ClipsOf(gla, cfg, "x", clips, err));
+
+    Glm glm;
+    glm.animName = "models/x/x";
+    glm.numBones = 2;
+    GlmSurfaceInfo body;
+    body.name = "body";
+    body.shader = "models/x/body";
+    glm.surfaces = {body};
+    GlmSurface mesh;
+    mesh.boneRefs = {0, 1};
+    for (int v = 0; v < 3; v++)
+    {
+        GlmVertex gv = {};
+        gv.pos[0] = (float)(v == 1) * 10;
+        gv.pos[1] = (float)(v == 2) * 10;
+        gv.normal[2] = -1;
+        gv.numWeights = v == 2 ? 2 : 1;
+        gv.bone[0] = (uint8_t)(v == 1);
+        gv.bone[1] = 1;
+        gv.weight[0] = v == 2 ? 0.5f : 1.0f;
+        gv.weight[1] = v == 2 ? 0.5f : 0.0f;
+        mesh.verts.push_back(gv);
+    }
+    mesh.tris = {0, 1, 2};
+    glm.lods = {{mesh}};
+    const ResolveMaterial resolve = [](const std::string& shader) {
+        ModelMaterial m;
+        m.name = MaterialName(shader);
+        return m;
+    };
+    std::vector<uint8_t> glb;
+    ModelReport rep;
+
+    // The model: rest pose, weights, no clip.
+    CHECK(GlmSkinnedToGlb(&glm, 0, gla, "x", resolve, {}, "models/x/x.glm", "models/x/x.gla", glb, rep, err));
+    CHECK(rep.kind == "glm own skeleton" && rep.worstDecompose < 1e-6 && rep.keys == 0 && rep.againstNormals == 0);
+    std::string json = GlbJson(glb);
+    CHECK(Has(json, "\"inverseBindMatrices\"") && Has(json, "\"WEIGHTS_0\"") && Has(json, "\"name\":\"arm\"") &&
+          Has(json, "\"df3_gla\":\"models/x/x.gla\"") && !Has(json, "\"animations\""));
+
+    // The clips' file: the same, and a key a bone a frame.
+    CHECK(GlmSkinnedToGlb(&glm, 0, gla, "x", resolve, clips, "models/x/x.glm", "models/x/x.gla", glb, rep, err));
+    CHECK(rep.keys == 4);
+    json = GlbJson(glb);
+    CHECK(Has(json, "\"name\":\"BACKWARDS\"") && Has(json, "\"df3_fps\":-10") && Has(json, "\"animations\""));
+
+    // No model on it: the skeleton alone.
+    CHECK(GlmSkinnedToGlb(nullptr, 0, gla, "x", resolve, clips, "", "models/x/x.gla", glb, rep, err));
+    CHECK(rep.kind == "gla, no model" && !Has(GlbJson(glb), "\"meshes\""));
+
+    // Refused: a model that counts other bones, a skeleton with a loop.
+    glm.numBones = 3;
+    CHECK(!GlmSkinnedToGlb(&glm, 0, gla, "x", resolve, {}, "", "", glb, rep, err));
+    glm.numBones = 2;
+    gla.bones[0].parent = 1;
+    CHECK(!GlmSkinnedToGlb(&glm, 0, gla, "x", resolve, {}, "", "", glb, rep, err) && Has(err, "loop"));
+}
+
 } // namespace
 
 int main(int argc, char** argv)
@@ -850,6 +967,7 @@ int main(int argc, char** argv)
     TestMaterials();
     TestModels();
     TestGltf();
+    TestGltfSkinned();
 
     fs::remove_all(root, ec);
     if (g_failures)

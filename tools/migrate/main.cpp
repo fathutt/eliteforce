@@ -385,6 +385,13 @@ std::set<std::string> SplitList(const std::string& s)
 bool DestFor(const std::string& placed, const std::set<std::string>& all, std::string& dest, std::string& err)
 {
     const std::string ext = Ext(placed);
+    if (ext == ".gla")
+    {
+        // A skeleton's clips, beside the models (gltf.h); ".anim" keeps it off
+        // a model of the same name (models/items/psgun.glm and psgun.gla).
+        dest = placed.substr(0, placed.size() - ext.size()) + ".anim.glb";
+        return true;
+    }
     if (ext == ".md3" || ext == ".glm")
     {
         const std::string stem = placed.substr(0, placed.size() - ext.size());
@@ -740,7 +747,57 @@ int Run(const Args& a)
             return m;
         };
     };
+    // Skeletons, read once a game, and the first model of each (for the clips'
+    // file to show a mesh on).
+    std::map<std::string, Gla> glas[2];
+    std::map<std::string, std::string> firstModel[2];
+    bool bIndexed[2] = {false, false};
+    int numClips = 0, assumedFps = 0;
+    long keys = 0;
+    double worstDecompose = 0;
+    auto glaOf = [&](int side, const std::string& path, std::string& e) -> const Gla* {
+        auto it = glas[side].find(path);
+        if (it != glas[side].end())
+            return &it->second;
+        const Game& g = side ? ja : jo;
+        const auto en = g.entries.find(path);
+        if (en == g.entries.end())
+        {
+            e = path + " is not in this game";
+            return nullptr;
+        }
+        std::vector<uint8_t> bytes;
+        Gla gla;
+        if (!ReadEntry(g, en->second, bytes, e) || !ReadGla(bytes.data(), bytes.size(), gla, e))
+            return nullptr;
+        return &(glas[side][path] = std::move(gla));
+    };
+    auto firstModelOf = [&](int side, const std::string& stem) -> std::string {
+        if (!bIndexed[side])
+        {
+            bIndexed[side] = true;
+            const Game& g = side ? ja : jo;
+            for (const auto& kv : g.entries) // sorted: the first by path
+            {
+                if (Ext(kv.first) != ".glm")
+                    continue;
+                std::vector<uint8_t> bytes;
+                Glm glm;
+                std::string e;
+                if (!ReadEntry(g, kv.second, bytes, e) || !ReadGlm(bytes.data(), bytes.size(), glm, e))
+                    continue; // its own job reports it
+                std::string anim = glm.animName;
+                for (char& ch : anim)
+                    ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
+                firstModel[side].emplace(anim, kv.first);
+            }
+        }
+        const auto it = firstModel[side].find(stem);
+        return it == firstModel[side].end() ? std::string() : it->second;
+    };
     auto model = [&](const Job& j, const std::vector<uint8_t>& in) {
+        const int side = j.from == Side::Jo ? 0 : 1;
+        const Game& gm = side ? ja : jo;
         const std::string ext = Ext(j.path);
         const size_t slash = j.path.rfind('/');
         const std::string name = j.path.substr(slash == std::string::npos ? 0 : slash + 1,
@@ -773,6 +830,71 @@ int Run(const Args& a)
             }
             outs.push_back({j.dest, std::move(glb)});
         }
+        else if (ext == ".gla")
+        {
+            if (j.path.find("_humanoid") != std::string::npos)
+            {
+                waiting[game + "gla of the humanoid (next: the 75-bone humanoid)"]++;
+                return;
+            }
+            const Gla* pGla = glaOf(side, j.path, err);
+            if (!pGla)
+            {
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            // Its clips: animation.cfg beside it, or all its frames as one.
+            std::vector<AnimCfgEntry> cfg;
+            const auto c = gm.entries.find(j.path.substr(0, j.path.rfind('/') + 1) + "animation.cfg");
+            if (c != gm.entries.end())
+            {
+                std::vector<uint8_t> text;
+                if (!ReadEntry(gm, c->second, text, err) ||
+                    !ParseAnimationCfg(std::string(text.begin(), text.end()), cfg, err))
+                {
+                    fprintf(stderr, "df3migrate run: %s: animation.cfg: %s\n", j.path.c_str(), err.c_str());
+                    failed++;
+                    return;
+                }
+            }
+            std::vector<GlaClip> clips;
+            if (!ClipsOf(*pGla, cfg, name, clips, err))
+            {
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            // The mesh to show: the first model of this game on this skeleton.
+            const std::string stem = j.path.substr(0, j.path.size() - 4);
+            const std::string glmPath = firstModelOf(side, stem);
+            Glm glm;
+            const Glm* pGlm = nullptr;
+            if (!glmPath.empty())
+            {
+                std::vector<uint8_t> bytes;
+                if (!ReadEntry(gm, gm.entries.at(glmPath), bytes, err) || !ReadGlm(bytes.data(), bytes.size(), glm, err))
+                {
+                    fprintf(stderr, "df3migrate run: %s: its model %s: %s\n", j.path.c_str(), glmPath.c_str(),
+                            err.c_str());
+                    failed++;
+                    return;
+                }
+                pGlm = &glm;
+            }
+            std::vector<uint8_t> glb;
+            if (!GlmSkinnedToGlb(pGlm, 0, *pGla, name, resolve, clips, glmPath, j.path, glb, rep, err))
+            {
+                fprintf(stderr, "df3migrate run: %s: %s\n", j.path.c_str(), err.c_str());
+                failed++;
+                return;
+            }
+            rep.kind = pGlm ? "gla clips" : "gla clips, no model to show";
+            numClips += (int)clips.size();
+            for (const GlaClip& cl : clips)
+                assumedFps += cl.bAssumedFps ? 1 : 0;
+            outs.push_back({j.dest, std::move(glb)});
+        }
         else
         {
             Glm glm;
@@ -782,16 +904,34 @@ int Run(const Args& a)
                 failed++;
                 return;
             }
+            const Gla* pGla = nullptr;
+            std::string anim = glm.animName;
+            for (char& ch : anim)
+                ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
             if (!IsDefaultSkeleton(glm))
             {
-                waiting[game + "glm on a skeleton (next: the skeletons)"]++;
-                return;
+                if (anim.find("_humanoid") != std::string::npos)
+                {
+                    waiting[game + "glm on the humanoid (next: the 75-bone humanoid)"]++;
+                    return;
+                }
+                pGla = glaOf(side, anim + ".gla", err);
+                if (!pGla)
+                {
+                    fprintf(stderr, "df3migrate run: %s: its skeleton: %s\n", j.path.c_str(), err.c_str());
+                    failed++;
+                    return;
+                }
             }
             for (size_t lod = 0; lod < glm.lods.size(); lod++)
             {
                 std::vector<uint8_t> glb;
                 ModelReport r;
-                if (!GlmDefaultToGlb(glm, lod, name, resolve, glb, r, err))
+                const bool ok = pGla ? GlmSkinnedToGlb(&glm, lod, *pGla, name, resolve, {}, j.path, anim + ".gla",
+                                                       glb, r, err)
+                                     : GlmDefaultToGlb(glm, lod, name, resolve, glb, r, err);
+                rep.worstDecompose = std::max(rep.worstDecompose, r.worstDecompose);
+                if (!ok)
                 {
                     fprintf(stderr, "df3migrate run: %s LOD %zu: %s\n", j.path.c_str(), lod, err.c_str());
                     failed++;
@@ -820,6 +960,8 @@ int Run(const Args& a)
         triangles += rep.triangles;
         againstNormals += rep.againstNormals;
         worstFit = std::max(worstFit, rep.worstFit);
+        worstDecompose = std::max(worstDecompose, rep.worstDecompose);
+        keys += rep.keys;
         for (const auto& o : outs)
             put(o.first, o.second);
     };
@@ -829,7 +971,7 @@ int Run(const Args& a)
         const Game& g = (j.from == Side::Jo) ? jo : ja;
         const Entry& e = g.entries.at(j.path);
         std::vector<uint8_t> in, out;
-        if (Ext(j.path) == ".md3" || Ext(j.path) == ".glm")
+        if (Ext(j.path) == ".md3" || Ext(j.path) == ".glm" || Ext(j.path) == ".gla")
         {
             if (!ReadEntry(g, e, in, err))
             {
@@ -861,8 +1003,10 @@ int Run(const Args& a)
         PrintCounts("editor words dropped:", stats.dropped);
         PrintCounts("words the profile has no name for, kept as written:", stats.kept);
     }
-    if (only.count(".md3") || only.count(".glm"))
+    if (only.count(".md3") || only.count(".glm") || only.count(".gla"))
     {
+        printf("clips: %d (%d at an assumed rate), %ld joint keys; worst joint matrix written as TRS: %.3g\n",
+               numClips, assumedFps, keys, worstDecompose);
         PrintCounts("models written as glTF, by kind:", modelKinds);
         PrintCounts("models waiting for a later slice:", waiting);
         for (size_t i = 0; i < waitingWhy.size() && i < 30; i++)

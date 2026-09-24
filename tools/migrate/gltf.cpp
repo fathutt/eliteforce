@@ -1007,4 +1007,349 @@ bool GlmDefaultToGlb(const Glm& glm, size_t lod, const std::string& name, const 
     return true;
 }
 
+// ---------------------------------------------------------------------------
+// A model on its own skeleton (see gltf.h).
+
+namespace
+{
+
+// A game matrix in glTF: B M B^T for the 3x3, B t in metres.
+void MatToGltf(const Mat34 m, double r[3][3], double t[3])
+{
+    double gr[3][3], q[3];
+    for (int i = 0; i < 3; i++)
+    {
+        for (int j = 0; j < 3; j++)
+            gr[i][j] = m[i][j];
+        q[i] = m[i][3];
+    }
+    RotationToGltf(gr, r);
+    PointToGltf(q, t);
+}
+
+// A 3x3 as rotation and one scale; returns the worst entry of |M - s R|.
+double Decompose(const double m[3][3], double q[4], double& s)
+{
+    const double det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) -
+                       m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) +
+                       m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    s = cbrt(det);
+    if (fabs(s) < 1e-12)
+        s = 1;
+    double r[3][3], back[3][3];
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+            r[i][j] = m[i][j] / s;
+    Quaternion(r, q);
+    FromQuaternion(q[3], q[0], q[1], q[2], back);
+    double worst = 0;
+    for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 3; j++)
+            worst = std::max(worst, fabs(back[i][j] * s - m[i][j]));
+    return worst;
+}
+
+// Each surface's parent in the file's hierarchy (-1 for a top one); fails on
+// a child named twice, out of range, or a loop.
+bool SurfaceParents(const Glm& glm, std::vector<int>& parentOf, std::string& err)
+{
+    const size_t ns = glm.surfaces.size();
+    parentOf.assign(ns, -1);
+    std::vector<bool> named(ns, false);
+    for (size_t si = 0; si < ns; si++)
+    {
+        for (int c : glm.surfaces[si].children)
+        {
+            if (c < 0 || (size_t)c >= ns || c == (int)si || named[(size_t)c])
+            {
+                err = "surface " + glm.surfaces[si].name + ": child " + std::to_string(c) +
+                      " is out of range or has a parent";
+                return false;
+            }
+            named[(size_t)c] = true;
+            parentOf[(size_t)c] = (int)si;
+        }
+    }
+    for (size_t si = 0; si < ns; si++)
+    {
+        size_t steps = 0;
+        for (int p = parentOf[si]; p >= 0; p = parentOf[(size_t)p])
+        {
+            if (++steps > ns)
+            {
+                err = "the surface hierarchy has a loop";
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+bool ClipsOf(const Gla& gla, const std::vector<AnimCfgEntry>& cfg, const std::string& name, std::vector<GlaClip>& out,
+             std::string& err)
+{
+    out.clear();
+    if (cfg.empty())
+    {
+        GlaClip c;
+        c.name = name;
+        c.count = gla.numFrames;
+        c.fps = (float)kG2DefaultFps;
+        c.bAssumedFps = true;
+        out.push_back(c);
+        return true;
+    }
+    for (const AnimCfgEntry& e : cfg)
+    {
+        if (e.count == 0)
+            continue; // a name the tables keep with no frames: nothing to write
+        if (e.first < 0 || e.count < 0 || e.first + e.count > gla.numFrames)
+        {
+            err = "clip " + e.name + " lies outside the " + std::to_string(gla.numFrames) + " frames";
+            return false;
+        }
+        GlaClip c;
+        c.name = e.name;
+        c.first = e.first;
+        c.count = e.count;
+        c.fps = e.fps;
+        c.loop = e.loop;
+        if (e.fps == 0)
+        {
+            c.fps = (float)kG2DefaultFps;
+            c.bAssumedFps = true;
+        }
+        out.push_back(c);
+    }
+    return true;
+}
+
+bool GlmSkinnedToGlb(const Glm* pGlm, size_t lod, const Gla& gla, const std::string& name,
+                     const ResolveMaterial& resolve, const std::vector<GlaClip>& clips, const std::string& glmPath,
+                     const std::string& glaPath, std::vector<uint8_t>& glb, ModelReport& rep, std::string& err)
+{
+    rep = ModelReport();
+    rep.kind = pGlm ? "glm own skeleton" : "gla, no model";
+    const size_t nb = gla.bones.size();
+    if (pGlm && (size_t)pGlm->numBones != nb)
+    {
+        err = "the model says " + std::to_string(pGlm->numBones) + " bones, the skeleton has " + std::to_string(nb);
+        return false;
+    }
+    if (pGlm && lod >= pGlm->lods.size())
+    {
+        err = "no LOD " + std::to_string(lod);
+        return false;
+    }
+    // The bones' hierarchy has no loop (the reader checks only the range).
+    for (size_t b = 0; b < nb; b++)
+    {
+        size_t steps = 0;
+        for (int p = gla.bones[b].parent; p >= 0; p = gla.bones[(size_t)p].parent)
+        {
+            if (++steps > nb)
+            {
+                err = "the skeleton's hierarchy has a loop";
+                return false;
+            }
+        }
+    }
+
+    Gltf g;
+    std::vector<NodeSpec> nodes(1 + nb);
+    nodes[0].name = name;
+    nodes[0].extras = std::string("\"df3_from\":") + (pGlm ? "\"glm\"" : "\"gla\"") + ",\"df3_gla\":" + Str(glaPath) +
+                      ",\"df3_gla_scale\":" + Num(gla.scale);
+    if (pGlm)
+        nodes[0].extras += ",\"df3_glm\":" + Str(glmPath) + ",\"df3_lod\":" + std::to_string(lod) +
+                           ",\"df3_lods\":" + std::to_string(pGlm->lods.size());
+
+    // The joints in the rest pose, and their inverse bind matrices.
+    std::vector<float> ibm;
+    for (size_t b = 0; b < nb; b++)
+    {
+        const GlaBone& bone = gla.bones[b];
+        NodeSpec& n = nodes[1 + b];
+        n.name = bone.name;
+        n.extras = "\"df3_bone_flags\":" + std::to_string(bone.flags);
+        Mat34 local;
+        if (bone.parent < 0)
+            memcpy(local, bone.basePose, sizeof(Mat34));
+        else
+            Mul34(gla.bones[(size_t)bone.parent].basePoseInv, bone.basePose, local);
+        double r[3][3], s;
+        MatToGltf(local, r, n.t);
+        rep.worstDecompose = std::max(rep.worstDecompose, Decompose(r, n.r, s));
+        n.bT = n.bR = true;
+        if (fabs(s - 1) > 1e-6)
+        {
+            n.bS = true;
+            n.s = s;
+        }
+        if (bone.parent < 0)
+            nodes[0].children.push_back((int)(1 + b));
+        else
+            nodes[1 + (size_t)bone.parent].children.push_back((int)(1 + b));
+        double ir[3][3], it[3], m[16] = {0};
+        MatToGltf(bone.basePoseInv, ir, it);
+        for (int row = 0; row < 3; row++)
+        {
+            for (int col = 0; col < 3; col++)
+                m[col * 4 + row] = ir[row][col];
+            m[12 + row] = it[row];
+        }
+        m[15] = 1;
+        PushN(ibm, m, 16);
+    }
+    std::vector<int> sceneRoots = {0};
+
+    // The meshes, each vertex with its weights.
+    if (pGlm)
+    {
+        std::vector<int> parentOf;
+        if (!SurfaceParents(*pGlm, parentOf, err))
+            return false;
+        const size_t first = nodes.size();
+        const std::vector<GlmSurface>& surfs = pGlm->lods[lod];
+        if (surfs.size() != pGlm->surfaces.size())
+        {
+            err = "LOD " + std::to_string(lod) + " has " + std::to_string(surfs.size()) + " surfaces, the hierarchy " +
+                  std::to_string(pGlm->surfaces.size());
+            return false;
+        }
+        for (size_t si = 0; si < surfs.size(); si++)
+        {
+            const GlmSurfaceInfo& info = pGlm->surfaces[si];
+            const GlmSurface& sf = surfs[si];
+            Prim p;
+            p.material = MaterialOf(g, resolve, info.shader);
+            for (const GlmVertex& v : sf.verts)
+            {
+                AddVertex(p, v.pos, v.normal, v.uv, -1);
+                float w[4] = {0, 0, 0, 0}, sum = 0;
+                uint16_t j[4] = {0, 0, 0, 0};
+                for (int k = 0; k < v.numWeights && k < 4; k++)
+                {
+                    j[k] = (uint16_t)sf.boneRefs[v.bone[k]];
+                    w[k] = std::max(0.0f, v.weight[k]);
+                    sum += w[k];
+                }
+                if (sum <= 0)
+                {
+                    w[0] = 1;
+                    sum = 1;
+                }
+                for (int k = 0; k < 4; k++)
+                {
+                    p.joints.push_back(j[k]);
+                    p.weights.push_back(w[k] / sum);
+                }
+            }
+            if (!AddTriangles(p, sf.tris, (uint32_t)sf.verts.size(), rep, err))
+            {
+                err = "surface " + info.name + ": " + err;
+                return false;
+            }
+            NodeSpec n;
+            n.name = info.name;
+            n.mesh = AddMesh(g, info.name, p);
+            if (n.mesh >= 0)
+                n.skin = 0;
+            std::string ex;
+            if (info.flags & 2)
+                ex += "\"df3_off\":true";
+            if (info.flags & 1)
+                ex += std::string(ex.empty() ? "" : ",") + "\"df3_bolt\":true";
+            if (!info.shader.empty())
+                ex += std::string(ex.empty() ? "" : ",") + "\"df3_shader\":" + Str(MaterialName(info.shader));
+            n.extras = ex;
+            nodes.push_back(n);
+        }
+        // The surface hierarchy among the mesh nodes; a skinned node's own
+        // place is ignored (glTF), so nesting them changes nothing drawn.
+        for (size_t si = 0; si < surfs.size(); si++)
+        {
+            if (parentOf[si] < 0)
+                sceneRoots.push_back((int)(first + si));
+            else
+                nodes[first + (size_t)parentOf[si]].children.push_back((int)(first + si));
+        }
+    }
+
+    {
+        std::string s = "{\"name\":" + Str(name) + ",\"inverseBindMatrices\":" +
+                        std::to_string(g.Floats(ibm, 16, "MAT4", false, 0)) + ",\"joints\":[";
+        for (size_t b = 0; b < nb; b++)
+            s += (b ? "," : "") + std::to_string(1 + b);
+        g.skins.push_back(s + "],\"skeleton\":0}");
+    }
+
+    // The clips.
+    for (const GlaClip& c : clips)
+    {
+        if (c.count <= 0 || c.first < 0 || c.first + c.count > gla.numFrames || c.fps == 0)
+        {
+            err = "clip " + c.name + " is empty, has no rate, or lies outside the frames";
+            return false;
+        }
+        const double fps = fabs((double)c.fps);
+        std::vector<float> times;
+        for (int k = 0; k < c.count; k++)
+            times.push_back((float)(k / fps));
+        const int input = g.Floats(times, 1, "SCALAR", true, 0);
+        std::string channels, samplers;
+        int numSamplers = 0;
+        auto channel = [&](int node, const char* pPath, const std::vector<float>& out, int comps, const char* pType) {
+            const int acc = g.Floats(out, comps, pType, false, 0);
+            samplers += std::string(numSamplers ? "," : "") + "{\"input\":" + std::to_string(input) +
+                        ",\"interpolation\":\"LINEAR\",\"output\":" + std::to_string(acc) + "}";
+            channels += std::string(numSamplers ? "," : "") + "{\"sampler\":" + std::to_string(numSamplers) +
+                        ",\"target\":{\"node\":" + std::to_string(node) + ",\"path\":\"" + pPath + "\"}}";
+            numSamplers++;
+        };
+        for (size_t b = 0; b < nb; b++)
+        {
+            std::vector<float> tr, rot, sc;
+            bool bScale = false;
+            for (int k = 0; k < c.count; k++)
+            {
+                const int frame = c.fps < 0 ? c.first + c.count - 1 - k : c.first + k;
+                Mat34 local;
+                GlaLocal(gla, frame, (int)b, local);
+                double r[3][3], t[3], q[4], s;
+                MatToGltf(local, r, t);
+                rep.worstDecompose = std::max(rep.worstDecompose, Decompose(r, q, s));
+                Continue(rot, q);
+                PushN(tr, t, 3);
+                PushN(rot, q, 4);
+                const double s3[3] = {s, s, s};
+                PushN(sc, s3, 3);
+                bScale |= fabs(s - 1) > 1e-5;
+                rep.keys++;
+            }
+            channel((int)(1 + b), "translation", tr, 3, "VEC3");
+            channel((int)(1 + b), "rotation", rot, 4, "VEC4");
+            // A scale key where the clip scales, or where the rest pose does
+            // (a clip without the channel would keep the rest's scale).
+            if (bScale || nodes[1 + b].bS)
+                channel((int)(1 + b), "scale", sc, 3, "VEC3");
+        }
+        g.animations.push_back("{\"name\":" + Str(c.name) + ",\"channels\":[" + channels + "],\"samplers\":[" +
+                               samplers + "],\"extras\":{\"df3_first\":" + std::to_string(c.first) +
+                               ",\"df3_count\":" + std::to_string(c.count) + ",\"df3_fps\":" + Num(c.fps) +
+                               ",\"df3_loop\":" + std::to_string(c.loop) +
+                               (c.bAssumedFps ? ",\"df3_fps_assumed\":true" : "") + "}}");
+    }
+
+    for (const NodeSpec& n : nodes)
+        g.Node(NodeJson(n));
+    std::string scene = "{\"name\":" + Str(name) + ",\"nodes\":[";
+    for (size_t i = 0; i < sceneRoots.size(); i++)
+        scene += (i ? "," : "") + std::to_string(sceneRoots[i]);
+    g.Glb(scene + "]}", glb);
+    return true;
+}
+
 } // namespace df3migrate
