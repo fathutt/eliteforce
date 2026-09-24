@@ -712,6 +712,48 @@ void testExecutorNamesOneLayer()
     }
 }
 
+rg::AliasRequest aliasRequest(uint64_t size, uint32_t first, uint32_t last, uint32_t types = ~0u)
+{
+    rg::AliasRequest r;
+    r.size = size;
+    r.alignment = 256;
+    r.memoryTypeBits = types;
+    r.first = first;
+    r.last = last;
+    return r;
+}
+
+void testMemoryAliasesByLifetime()
+{
+    std::printf("memory aliasing by lifetime\n");
+
+    // Three stretches of the frame, one image each: one block, as large as the
+    // largest of them.
+    const auto apart = rg::planMemoryAliases({aliasRequest(8, 0, 0), aliasRequest(32, 1, 1), aliasRequest(16, 2, 2)});
+    check(apart.size() == 1, "disjoint lifetimes share one block");
+    if (apart.size() == 1) {
+        check(apart[0].size == 32 && apart[0].members.size() == 3, "sized by the largest member");
+        check(apart[0].members[0] == 1, "largest first");
+    }
+
+    // The same stretch: nothing is shared.
+    const auto together = rg::planMemoryAliases({aliasRequest(8, 0, 0), aliasRequest(8, 0, 0)});
+    check(together.size() == 2, "one stretch, two blocks");
+
+    // Overlapping ranges, touching at one end, do not share; disjoint ones do.
+    const auto ranges = rg::planMemoryAliases({aliasRequest(64, 0, 1), aliasRequest(32, 1, 2), aliasRequest(16, 2, 2)});
+    check(ranges.size() == 2, "[0,1] and [1,2] overlap, [0,1] and [2,2] do not");
+    if (ranges.size() == 2) {
+        check(ranges[0].members.size() == 2 && ranges[0].members[1] == 2, "the smallest goes in beside the largest");
+    }
+
+    // No memory type in common: apart whatever the lifetimes.
+    const auto types = rg::planMemoryAliases({aliasRequest(8, 0, 0, 0x1u), aliasRequest(8, 1, 1, 0x2u)});
+    check(types.size() == 2, "no common memory type, no sharing");
+    const auto someTypes = rg::planMemoryAliases({aliasRequest(8, 0, 0, 0x3u), aliasRequest(8, 1, 1, 0x6u)});
+    check(someTypes.size() == 1 && someTypes[0].memoryTypeBits == 0x2u, "a common type is enough, and the block keeps only it");
+}
+
 }  // namespace
 
 int main()
@@ -737,6 +779,7 @@ int main()
     testExportAlreadySatisfiedNeedsNothing();
     testExecutorOpenPass();
     testExecutorNamesOneLayer();
+    testMemoryAliasesByLifetime();
 
     std::printf("\n%d check(s), %d failure(s)\n", g_checks, g_failures);
     return g_failures == 0 ? 0 : 1;

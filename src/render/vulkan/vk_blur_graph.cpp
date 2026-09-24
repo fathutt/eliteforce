@@ -133,10 +133,16 @@ bool vkBlurGraph::build( const vkBlurChain_t &chain )
 	rg::ResourceHandle images[kMaxImages];
 	for ( uint32_t k = 0; k < chain.images; k++ ) {
 		imageSize( k, &desc.width, &desc.height );
-		if ( k == 0 && !extracts )
+		if ( k == 0 && !extracts ) {
 			images[k] = g.importTexture( va( "%s %u", chain.name, k ), desc, read, colorOut, colorWrite );
-		else
-			images[k] = g.importTexture( va( "%s %u", chain.name, k ), desc, read, fragment, sampled );
+		} else {
+			// Written whole before anything reads it, so nothing in it is
+			// wanted: in from UNDEFINED, after whatever sampled this memory
+			// last - which, with the images sharing memory with other islands
+			// (vk_attachments.cpp, RG-04), need not have been this image.
+			images[k] = g.importTexture( va( "%s %u", chain.name, k ), desc, VK_IMAGE_LAYOUT_UNDEFINED,
+				fragment, VK_ACCESS_2_NONE );
+		}
 	}
 
 	rg::PassHandle passes[kMaxImages];

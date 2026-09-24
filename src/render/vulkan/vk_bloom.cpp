@@ -829,9 +829,15 @@ qboolean vk_tonemap( void )
 	{
 		s_tonemapExposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
 
+		// The curve's target is written whole, so it comes in from UNDEFINED:
+		// it shares memory with the other islands (vk_attachments.cpp, RG-04).
+		vkScreenImage_t curve = vk_screen_target( "tone map", vk.tonemap.image, vk.tonemap.image_view, vk.color_format, glConfig.vidWidth, glConfig.vidHeight );
+		curve.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+		curve.lastAccess = VK_ACCESS_2_NONE;
+
 		const vkScreenImage_t images[] = {
 			vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
-			vk_screen_target( "tone map", vk.tonemap.image, vk.tonemap.image_view, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+			curve,
 		};
 		const vkScreenStep_t steps[] = {
 			{ "tone map", VKZ_POST, 1, { 0, 0 }, 1, vk_tonemap_draw },

@@ -386,4 +386,50 @@ uint32_t Graph::distinctAllocations() const
     return count;
 }
 
+std::vector<AliasBlock> planMemoryAliases(const std::vector<AliasRequest>& requests)
+{
+    std::vector<uint32_t> order(requests.size());
+    for (uint32_t i = 0; i < requests.size(); ++i) {
+        order[i] = i;
+    }
+    // Largest first; the index breaks ties so the plan never depends on the sort.
+    std::sort(order.begin(), order.end(), [&requests](uint32_t a, uint32_t b) {
+        if (requests[a].size != requests[b].size) {
+            return requests[a].size > requests[b].size;
+        }
+        return a < b;
+    });
+
+    std::vector<AliasBlock> blocks;
+    for (const uint32_t r : order) {
+        const AliasRequest& req = requests[r];
+        AliasBlock* home = nullptr;
+        for (AliasBlock& block : blocks) {
+            if ((block.memoryTypeBits & req.memoryTypeBits) == 0) {
+                continue;
+            }
+            bool overlaps = false;
+            for (const uint32_t m : block.members) {
+                if (requests[m].first <= req.last && req.first <= requests[m].last) {
+                    overlaps = true;
+                    break;
+                }
+            }
+            if (!overlaps) {
+                home = &block;
+                break;
+            }
+        }
+        if (home == nullptr) {
+            blocks.emplace_back();
+            home = &blocks.back();
+        }
+        home->size = std::max(home->size, req.size);
+        home->alignment = std::max(home->alignment, req.alignment);
+        home->memoryTypeBits &= req.memoryTypeBits;
+        home->members.push_back(r);
+    }
+    return blocks;
+}
+
 }  // namespace rg

@@ -213,6 +213,40 @@ private:
     std::string m_error;
 };
 
+// MEMORY ALIASING BY LIFETIME, for images the graph does not own (RG-04).
+//
+// assignAliases() above pairs transient textures of one graph whose
+// descriptions match exactly. The attachments the renderer keeps are made once,
+// outside any graph, and differ in size and format - but some of them are only
+// ever used inside one self-contained stretch of the frame, and two such
+// stretches never overlap. Those can share memory whatever their shapes: what
+// matters is the memory, not the description.
+//
+// A request is one image's memory requirements and its lifetime, as a range of
+// such stretches. Each request goes into exactly one block; two requests share a
+// block only if their lifetimes are disjoint and they have a memory type in
+// common. A block is as large and as aligned as its largest and most aligned
+// member, and every member is bound at its start. Largest first, first fit:
+// deterministic, and good enough for a dozen images.
+struct AliasRequest
+{
+    uint64_t size = 0;
+    uint64_t alignment = 1;
+    uint32_t memoryTypeBits = ~0u;
+    uint32_t first = 0;
+    uint32_t last = 0;
+};
+
+struct AliasBlock
+{
+    uint64_t size = 0;
+    uint64_t alignment = 1;
+    uint32_t memoryTypeBits = ~0u;
+    std::vector<uint32_t> members;  // indices into the requests
+};
+
+std::vector<AliasBlock> planMemoryAliases(const std::vector<AliasRequest>& requests);
+
 }  // namespace rg
 
 #endif  // RG_GRAPH_H

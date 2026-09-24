@@ -23,6 +23,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 
 #include "tr_local.h"
+#include "rg_graph.h"
+
+#include <vector>
 
 typedef struct vk_attach_desc_s {
     VkImage                 descriptor;
@@ -37,7 +40,34 @@ typedef struct vk_attach_desc_s {
     VkImageLayout           image_layout;
     VkFormat                image_format;
     uint32_t                mip_levels;
+    int                     island;         // VK_ISLAND_*, or VK_ISLAND_NONE for memory of its own
 } vk_attach_desc_t;
+
+// THE ISLANDS (RG-04). Some attachments are only ever used inside one
+// self-contained stretch of the frame: written first, read to the last, and
+// finished before anything else of the kind begins.
+//
+//   bloom      vk_bloom: the extract, the blurs and the blend that reads them.
+//   glow       the glow's extract pass, its blurs and the blend - per view,
+//              one after the other, inside RB_DrawSurfs.
+//   tone map   vk_tonemap: the pass with the curve and the copy back.
+//
+// None of them is ever begun inside another, so no two are alive at once, and
+// their images can share memory whatever their sizes and formats. What makes it
+// safe is the other half: every pass that begins one of these images' use
+// takes it in from UNDEFINED, after whatever sampled that memory last - the
+// blur graph's images, the glow's extract targets, the tone map's target.
+// An image added to an island has to keep that promise, or it reads what
+// another island left.
+enum {
+    VK_ISLAND_NONE = -1,
+    VK_ISLAND_BLOOM,
+    VK_ISLAND_GLOW,
+    VK_ISLAND_TONEMAP
+};
+
+// The island the attachments made next belong to; see vk_create_attachments.
+static int s_island = VK_ISLAND_NONE;
 
 // One entry per attachment, and the same length as vk.image_memory, which holds
 // one allocation per entry. Two arrays that must agree were sized by two
@@ -70,7 +100,12 @@ static void vk_alloc_attachment_memory( void )
     // packed them all into one VkDeviceMemory with offsets computed by hand,
     // intersecting memoryTypeBits across every attachment so that one
     // incompatible entry constrained the rest.
+    //
+    // Except the islands' (RG-04): those are planned together below.
     for (i = 0; i < num_attachments; i++) {
+        if (attachments[i].island != VK_ISLAND_NONE) {
+            continue;
+        }
         if (vk.image_memory_count >= ARRAY_LEN(vk.image_memory)) {
             Com_Error(ERR_DROP, "Vulkan: no allocation slot for attachment %i, vk.image_memory holds %i",
                 i, (int)ARRAY_LEN(vk.image_memory));
@@ -91,6 +126,64 @@ static void vk_alloc_attachment_memory( void )
         }
 
         vk.image_memory[vk.image_memory_count++] = allocation;
+    }
+
+    // THE ISLANDS' IMAGES, in as few blocks as their lifetimes allow: each
+    // island is a lifetime of its own, and the images of one island are all
+    // alive together.
+    {
+        std::vector<rg::AliasRequest> requests;
+        std::vector<uint32_t> which;
+        uint64_t separate = 0;
+
+        for (i = 0; i < num_attachments; i++) {
+            if (attachments[i].island == VK_ISLAND_NONE) {
+                continue;
+            }
+            rg::AliasRequest r;
+            r.size = attachments[i].reqs.size;
+            r.alignment = attachments[i].reqs.alignment;
+            r.memoryTypeBits = attachments[i].reqs.memoryTypeBits;
+            r.first = r.last = (uint32_t)attachments[i].island;
+            requests.push_back(r);
+            which.push_back(i);
+            separate += r.size;
+        }
+
+        if (!requests.empty()) {
+            const std::vector<rg::AliasBlock> blocks = rg::planMemoryAliases(requests);
+            uint64_t shared = 0;
+
+            for (uint32_t b = 0; b < blocks.size(); b++) {
+                VkImage images[MAX_ATTACHMENTS_IN_POOL];
+                VkMemoryRequirements reqs;
+                uint32_t count = 0;
+
+                for (const uint32_t m : blocks[b].members) {
+                    images[count++] = attachments[which[m]].descriptor;
+                }
+                reqs.size = blocks[b].size;
+                reqs.alignment = blocks[b].alignment;
+                reqs.memoryTypeBits = blocks[b].memoryTypeBits;
+                shared += reqs.size;
+
+                if (vk.image_memory_count >= ARRAY_LEN(vk.image_memory)) {
+                    Com_Error(ERR_DROP, "Vulkan: no allocation slot for aliased block %u", b);
+                    return;
+                }
+
+                VmaAllocation allocation = VK_NULL_HANDLE;
+                if (!vk_alloc_aliased_image_memory(images, count, &reqs, &allocation, va("aliased attachments %u", b))) {
+                    Com_Error(ERR_DROP, "Vulkan: could not allocate aliased block %u, see the message above", b);
+                    return;
+                }
+                vk.image_memory[vk.image_memory_count++] = allocation;
+            }
+
+            CL_RefPrintf(PRINT_ALL, "Vulkan: %u attachment(s) share %u block(s), %u KiB rather than %u KiB\n",
+                (unsigned)requests.size(), (unsigned)blocks.size(),
+                (unsigned)(shared / 1024), (unsigned)(separate / 1024));
+        }
     }
 
     for ( i = 0; i < num_attachments; i++ ) {
@@ -190,6 +283,7 @@ static void vk_add_attachment_desc( VkImage desc, VkImageView *image_view, VkIma
         attachments[num_attachments].image_format = image_format;
         attachments[num_attachments].mip_levels = mip_levels;
         attachments[num_attachments].memory_offset = 0;
+        attachments[num_attachments].island = s_island;
         num_attachments++;
     }
 }
@@ -370,6 +464,8 @@ void vk_create_attachments( void )
         uint32_t width = gls.captureWidth;
         uint32_t height = gls.captureHeight;
 
+        s_island = VK_ISLAND_BLOOM;
+
         create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
             usage, &vk.bloom_image[0], &vk.bloom_image_view[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
@@ -382,6 +478,8 @@ void vk_create_attachments( void )
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.bloom_format,
                 usage, &vk.bloom_image[i + 1], &vk.bloom_image_view[i + 1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
+
+        s_island = VK_ISLAND_NONE;
     }
 
     // cubemap
@@ -401,6 +499,8 @@ void vk_create_attachments( void )
         uint32_t width = gls.captureWidth;
         uint32_t height = gls.captureHeight;
 
+        s_island = VK_ISLAND_GLOW;
+
         create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
             usage, &vk.dglow_image[0], &vk.dglow_image_view[0], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
@@ -418,6 +518,8 @@ void vk_create_attachments( void )
             create_color_attachment( width, height, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 usage, &vk.dglow_image[i + 1], &vk.dglow_image_view[i + 1], VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
         }
+
+        s_island = VK_ISLAND_NONE;
     }
 
         // post-processing / msaa-resolve
@@ -429,9 +531,11 @@ void vk_create_attachments( void )
         // be a resample as well as a curve, and then the lane measuring one
         // would be measuring both.
         if ( vk.tonemapActive ) {
+            s_island = VK_ISLAND_TONEMAP;
             create_color_attachment( glConfig.vidWidth, glConfig.vidHeight, VK_SAMPLE_COUNT_1_BIT, vk.color_format,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.tonemap.image, &vk.tonemap.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
+            s_island = VK_ISLAND_NONE;
         }
 
         // THE OCCLUSION TERM, at two channels and not always at the size of

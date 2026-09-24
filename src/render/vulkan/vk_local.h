@@ -2046,6 +2046,7 @@ qboolean	vk_create_image_memory( const VkImageCreateInfo *desc, VkImage *image, 
 void		vk_destroy_image_memory( VkImage *image, VmaAllocation *allocation );
 void		vk_release_retired_images( vk_tess_t *cmd );
 qboolean	vk_alloc_image_memory( VkImage image, qboolean transient, VmaAllocation *allocation, const char *name );
+qboolean	vk_alloc_aliased_image_memory( const VkImage *images, uint32_t count, const VkMemoryRequirements *reqs, VmaAllocation *allocation, const char *name );
 qboolean	vk_create_buffer_memory( const VkBufferCreateInfo *desc, vk_buffer_memory_t kind, VkBuffer *buffer,
 				VmaAllocation *allocation, void **mapped, const char *name );
 void		vk_destroy_buffer_memory( VkBuffer *buffer, VmaAllocation *allocation );

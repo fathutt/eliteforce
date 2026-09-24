@@ -422,7 +422,9 @@ static void vk_begin_open_scene( vkOpenPass &pass, const vkScenePass_t &ops, con
         msaa.format = vk.color_format;
         msaa.aspect = VK_IMAGE_ASPECT_COLOR_BIT;
         msaa.layout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
-        msaa.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT;
+        // And the fragment stage: the glow's shares memory with the other
+        // islands (vk_attachments.cpp, RG-04), whose last touch was sampling.
+        msaa.lastStage = VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT;
         msaa.lastAccess = VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT;
         msaa.loadOp = ops.msaaLoad;
         msaa.storeOp = ops.msaaStore;

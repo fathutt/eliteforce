@@ -255,6 +255,46 @@ qboolean vk_alloc_image_memory(VkImage image, qboolean transient, VmaAllocation*
     return qtrue;
 }
 
+// ONE ALLOCATION FOR SEVERAL IMAGES that are never alive at once (RG-04). The
+// requirements are the block's - the largest size, the strictest alignment, the
+// memory types every member accepts - and every image is bound at its start.
+// An image written into this memory after another one was is in an undefined
+// state until it is transitioned from UNDEFINED, and every pass that begins
+// one of these images' use does exactly that.
+qboolean vk_alloc_aliased_image_memory(const VkImage* images, uint32_t count, const VkMemoryRequirements* reqs,
+                                       VmaAllocation* allocation, const char* name)
+{
+    if (vk.allocator == VK_NULL_HANDLE) {
+        Com_Error(ERR_FATAL, "Vulkan: %s called before vk_create_allocator()", __func__);
+        return qfalse;
+    }
+
+    VmaAllocationCreateInfo alloc = {};
+    alloc.usage = VMA_MEMORY_USAGE_UNKNOWN;
+    alloc.requiredFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    alloc.priority = 1.0f;
+
+    const VkResult result = vmaAllocateMemory(vk.allocator, reqs, &alloc, allocation, NULL);
+    if (result != VK_SUCCESS) {
+        CL_RefPrintf(PRINT_WARNING, "Vulkan: aliased attachment allocation failed (%s) for '%s'\n",
+                     vk_result_string(result), name != NULL ? name : "?");
+        return qfalse;
+    }
+
+    for (uint32_t i = 0; i < count; i++) {
+        if (vmaBindImageMemory(vk.allocator, *allocation, images[i]) != VK_SUCCESS) {
+            vmaFreeMemory(vk.allocator, *allocation);
+            *allocation = VK_NULL_HANDLE;
+            return qfalse;
+        }
+    }
+
+    if (name != NULL) {
+        vmaSetAllocationName(vk.allocator, *allocation, name);
+    }
+    return qtrue;
+}
+
 void vk_free_image_memory(VmaAllocation* allocation)
 {
     if (allocation == NULL || *allocation == VK_NULL_HANDLE) {
