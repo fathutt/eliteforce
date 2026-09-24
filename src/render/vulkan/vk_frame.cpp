@@ -1810,9 +1810,15 @@ void vk_end_frame( void )
 	// was recorded, which is what TOP_OF_PIPE would mean here and would measure
 	// the recording rather than the work.
 	if ( vk.timestampPool != VK_NULL_HANDLE ) {
+		// The frame pair's second half, in THIS buffer's block. It was written
+		// at cmd_index * 2 + 1 - the layout from before the zones - which is the
+		// right query for buffer 0 and, for buffer 1, a query inside buffer 0's
+		// zone slots; buffer 1's own end stayed reset, its read came back not
+		// ready, and every second frame had no gpu time at all (smokeprofile:
+		// "gpu" entered 0.49 times a frame).
 		vkCmdWriteTimestamp( vk.cmd->command_buffer,
 			VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, vk.timestampPool,
-			(uint32_t)( vk.cmd_index * 2 + 1 ) );
+			(uint32_t)VkGpu_FrameQuery( vk.cmd_index, 1, VK_GPU_ZONE_COUNT, VK_GPU_ZONE_SLOTS ) );
 
 		vk.cmd->timestampsWritten = qtrue;
 	}
