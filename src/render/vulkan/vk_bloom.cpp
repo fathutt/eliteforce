@@ -23,6 +23,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "tr_local.h"
 #include "vk_blur_graph.h"
+#include "vk_screen_graph.h"
 
 /*
 THE BLOOM CHAIN RUNS ON THE RENDER GRAPH - RG-01's first consumer, RG-12's first
@@ -399,6 +400,29 @@ static void vk_restore_state_after_post_process( void )
 	}
 }
 
+// The occlusion term and its blur, on the render graph (RG-12). The numbers the
+// first step pushes are worked out in vk_ao, every frame, and read here.
+static vkScreenGraph s_aoGraph;
+static float s_aoPush[9];
+
+static void vk_ao_draw( VkCommandBuffer cmd )
+{
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.scene_depth_descriptor, 0, NULL );
+	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( s_aoPush ), s_aoPush );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+static void vk_ao_blur_draw( VkCommandBuffer cmd )
+{
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_blur_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS,
+		vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
 /*
 =================
 vk_ao
@@ -422,7 +446,7 @@ that the blur can tell one surface from another.
 */
 void vk_ao( void )
 {
-	float push[9];
+	float *push = s_aoPush;
 
 	if ( !vk.aoActive || !r_ambientOcclusion->integer ) {
 		return;
@@ -434,7 +458,7 @@ void vk_ao( void )
 		return;
 	}
 
-	if ( vk.ao_pipeline == VK_NULL_HANDLE || vk.framebuffers.ao == VK_NULL_HANDLE ) {
+	if ( vk.ao_pipeline == VK_NULL_HANDLE || vk.ao.image == VK_NULL_HANDLE ) {
 		return;
 	}
 
@@ -466,30 +490,37 @@ void vk_ao( void )
 
 	vk_end_render_pass();
 
-	vk_begin_ao_render_pass();
-	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_pipeline );
-	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-		vk.pipeline_layout_post_process, 0, 1, &vk.scene_depth_descriptor, 0, NULL );
-	vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( push ), push );
-	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-	vk_end_render_pass();
-
-	// AND THE SAME TERM AVERAGED WITH ITS NEIGHBOURS, in the gap the pass above
-	// is already standing in.
+	// THE TERM, AND THE SAME TERM AVERAGED WITH ITS NEIGHBOURS, on the render
+	// graph with dynamic rendering (RG-12): the first step samples the resolved
+	// depth into vk.ao, the second samples that into vk.aoBlur.
 	//
 	// Twenty-five neighbours, each of which marched its own set of slice
 	// directions, are twenty-five independent estimates of one integral - so
-	// this is not a smoothing filter, it is the measurement taken twenty-five
+	// the blur is not a smoothing filter, it is the measurement taken twenty-five
 	// times. See the note at the top of aoblur.frag for what it must NOT
 	// average and why the distance rides in the second channel.
-	if ( vk.ao_blur_pipeline != VK_NULL_HANDLE && vk.framebuffers.ao_blur != VK_NULL_HANDLE ) {
-		vk_begin_ao_blur_render_pass();
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_blur_pipeline );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
-			vk.pipeline_layout_post_process, 0, 1, &vk.ao.descriptor, 0, NULL );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-		vk_end_render_pass();
+	//
+	// Both steps at the occlusion target's own size and not the frame's - see
+	// vk_ao_size. A graph that cannot run leaves both images as they were, and
+	// the multiply below applies last frame's term: a smaller fault than a
+	// frame with an unended render pass.
+	{
+		const vkScreenImage_t images[] = {
+			vk_screen_written( "scene depth", vk.scene_depth_image, VK_FORMAT_R32_SFLOAT, glConfig.vidWidth, glConfig.vidHeight ),
+			vk_screen_target( "ambient occlusion", vk.ao.image, vk.ao.image_view, VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight ),
+			vk_screen_target( "ambient occlusion blur", vk.aoBlur.image, vk.aoBlur.image_view, VK_FORMAT_R16G16_SFLOAT, vk.aoWidth, vk.aoHeight ),
+		};
+		const vkScreenStep_t steps[] = {
+			{ "ambient occlusion", VKZ_AO, 1, { 0, 0 }, 1, vk_ao_draw },
+			{ "ambient occlusion blur", VKZ_AO, 2, { 1, 0 }, 1, vk_ao_blur_draw },
+		};
+
+		// Without its pipeline the blur is left out and vk.aoBlur keeps what it
+		// had, as it did before the graph.
+		const vkScreenDesc_t desc = { "ambient occlusion", images, ARRAY_LEN( images ),
+			steps, vk.ao_blur_pipeline != VK_NULL_HANDLE ? 2u : 1u };
+
+		s_aoGraph.run( desc, vk.cmd->command_buffer );
 	}
 
 	// And back to the scene, through the pass that loads what is already there
@@ -723,6 +754,20 @@ void vk_shadowmap_debug( void )
 	}
 }
 
+// The curve's pass, on the render graph (RG-12). The exposure is worked out in
+// vk_tonemap, every frame, and read here.
+static vkScreenGraph s_tonemapGraph;
+static float s_tonemapExposure;
+
+static void vk_tonemap_draw( VkCommandBuffer cmd )
+{
+	vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
+	vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+	vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+		VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &s_tonemapExposure );
+	vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
 /*
 =================
 vk_tonemap
@@ -731,10 +776,11 @@ The curve, applied between the world and the interface.
 
 Two passes and one shader module. The first carries the scene out to
 vk.tonemap.image with the curve on it; the second brings it back with the curve
-off, which makes it a copy. That shape is not a preference: a render pass may
-not read the image it is writing, and this is the same two-step vk_bloom above
-already uses - which is also why neither of them needs a barrier written by
-hand. The render passes' initial and final layouts are the barriers.
+off, which makes it a copy. That shape is not a preference: a pass may not
+read the image it is writing, and this is the same two-step vk_bloom above
+already uses. Neither step has a barrier written by hand: the first is on the
+render graph, which derives them (RG-12), and the second goes through the main
+framebuffer's render pass, whose layouts are its own.
 
 WHERE it runs is the whole point, and there are two reasons for it rather than
 one. The interface is drawn into the same buffer as the world, so a curve at the
@@ -781,15 +827,21 @@ qboolean vk_tonemap( void )
 	// curve had just fitted - see the note in tonemap.frag for the numbers.
 	// One multiply, on the side of the curve a brightness control belongs on.
 	{
-		const float exposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
+		s_tonemapExposure = vk.tonemap.exposure * (float)( 1 << tr.overbrightBits );
 
-		vk_begin_tonemap_render_pass();
-		vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_pipeline );
-		vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
-		vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-			VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &exposure );
-		vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
-		vk_end_render_pass();
+		const vkScreenImage_t images[] = {
+			vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+			vk_screen_target( "tone map", vk.tonemap.image, vk.tonemap.image_view, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+		};
+		const vkScreenStep_t steps[] = {
+			{ "tone map", VKZ_POST, 1, { 0, 0 }, 1, vk_tonemap_draw },
+		};
+		const vkScreenDesc_t desc = { "tone map", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
+
+		// A graph that cannot run leaves the tone map's image as it was, and
+		// the pass below copies last frame's picture back: a smaller fault than
+		// a frame with an unended render pass.
+		s_tonemapGraph.run( desc, vk.cmd->command_buffer );
 	}
 
 	// And said out loud, so the frame after this one knows not to do it again.

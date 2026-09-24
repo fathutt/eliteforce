@@ -458,10 +458,8 @@ void vk_create_attachments( void )
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
                 &vk.ao.image, &vk.ao.image_view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, qfalse, 0 );
 
-            // And the one the blur writes into. Same format and same size: the
-            // two are read by the same render pass and a render pass is
-            // compatible with a framebuffer by the FORMATS of its attachments,
-            // so one description serves both.
+            // And the one the blur writes into. Same format and same size, so
+            // the two pipelines that write them share one attachment format.
             create_color_attachment( vk.aoWidth, vk.aoHeight, VK_SAMPLE_COUNT_1_BIT,
                 VK_FORMAT_R16G16_SFLOAT,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,

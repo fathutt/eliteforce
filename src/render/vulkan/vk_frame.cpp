@@ -22,6 +22,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
 #include "tr_local.h"
+#include "vk_screen_graph.h"
 #include "../../core/profile.h"
 
 void vk_create_sync_primitives( void )
@@ -528,28 +529,6 @@ void vk_create_render_passes( void )
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             sceneDeps, 2 },
 
-        // The tone map's own target, at full resolution and in vk.color_format,
-        // because the scene is on its way to a curve rather than to a blur:
-        // eight bits here would throw away the range the curve exists to
-        // compress, one pass before the compression.
-        {   &vk.render_pass.tonemap, "tone map", vk.tonemapActive,
-            vk.color_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            sceneDeps, 2 },
-
-        // The occlusion term, between the opaque surfaces and the transparent
-        // ones. Two channels of half floats; see the note beside vk.ao.
-        {   &vk.render_pass.ao, "ambient occlusion", vk.aoActive,
-            VK_FORMAT_R16G16_SFLOAT, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            sceneDeps, 2 },
-
-        // Straight to a transfer, this one: it is read back rather than sampled.
-        {   &vk.render_pass.capture, "capture", vk.capture.image ? qtrue : qfalse,
-            vk.capture_format, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
-            VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
-            sceneDeps, 2 },
-
         // The last pass of the frame, and the only one that writes a swapchain
         // image - hence the layouts, and hence the single dependency.
         {   &vk.render_pass.gamma, "gamma", qtrue,
@@ -915,20 +894,6 @@ void vk_create_framebuffers()
 #endif
 
 
-    if ( vk.capture.image != VK_NULL_HANDLE )
-    {
-        attachments[0] = vk.capture.image_view;
-
-        desc.renderPass = vk.render_pass.capture;
-        desc.pAttachments = attachments;
-        desc.attachmentCount = 1;
-        desc.width = gls.captureWidth;
-        desc.height = gls.captureHeight;
-
-        VK_CHECK(vkCreateFramebuffer(vk.device, &desc, NULL, &vk.framebuffers.capture));
-        VK_SET_OBJECT_NAME(vk.framebuffers.capture, "framebuffer - capture", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT);
-    }
-
     if( vk.dglowActive )
     {
         uint32_t width = gls.captureWidth;
@@ -952,45 +917,6 @@ void vk_create_framebuffers()
 
     }
 
-    if ( vk.aoActive )
-    {
-        // glConfig and not vk.renderWidth: this runs while nothing is being
-        // rendered, so the render size is whatever the last pass left behind -
-        // which on the first call is zero, and a framebuffer of zero is three
-        // validation errors and no attachment. The tone map beside it takes the
-        // same two numbers for the same reason.
-        desc.renderPass = vk.render_pass.ao;
-        desc.attachmentCount = 1;
-        desc.width = vk.aoWidth;
-        desc.height = vk.aoHeight;
-        attachments[0] = vk.ao.image_view;
-
-        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.ao ) );
-        VK_SET_OBJECT_NAME( vk.framebuffers.ao, "framebuffer - ambient occlusion", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-
-        // The blur's target, through the SAME render pass. A render pass and a
-        // framebuffer are compatible by the formats of their attachments, not
-        // by identity, and these two attachments are the same format at the
-        // same size - so one description and two framebuffers is the whole of
-        // the second pass.
-        attachments[0] = vk.aoBlur.image_view;
-
-        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.ao_blur ) );
-        VK_SET_OBJECT_NAME( vk.framebuffers.ao_blur, "framebuffer - ambient occlusion blur", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-    }
-
-    if ( vk.tonemapActive )
-    {
-        desc.renderPass = vk.render_pass.tonemap;
-        desc.width = glConfig.vidWidth;
-        desc.height = glConfig.vidHeight;
-        desc.attachmentCount = 1;
-        attachments[0] = vk.tonemap.image_view;
-
-        VK_CHECK( vkCreateFramebuffer( vk.device, &desc, NULL, &vk.framebuffers.tonemap ) );
-        VK_SET_OBJECT_NAME( vk.framebuffers.tonemap, "framebuffer - tone map", VK_DEBUG_REPORT_OBJECT_TYPE_FRAMEBUFFER_EXT );
-    }
-
 #ifdef VK_PBR_BRDFLUT
     if ( vk.cubemapActive )
     {
@@ -1008,8 +934,6 @@ void vk_create_framebuffers()
 
 void vk_destroy_render_passes( void )
 {
-    uint32_t i;
-
     vk_debug("Destroy vk.render_pass\n");
 
     if ( vk.render_pass.main != VK_NULL_HANDLE ) {
@@ -1042,16 +966,6 @@ void vk_destroy_render_passes( void )
         vk.render_pass.post_depth = VK_NULL_HANDLE;
     }
 
-    if ( vk.render_pass.ao != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.ao, NULL );
-        vk.render_pass.ao = VK_NULL_HANDLE;
-    }
-
-    if ( vk.render_pass.tonemap != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.tonemap, NULL );
-        vk.render_pass.tonemap = VK_NULL_HANDLE;
-    }
-
     if ( vk.render_pass.shadow != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.shadow, NULL );
         vk.render_pass.shadow = VK_NULL_HANDLE;
@@ -1060,11 +974,6 @@ void vk_destroy_render_passes( void )
     if ( vk.render_pass.depth_resolve != VK_NULL_HANDLE ) {
         vkDestroyRenderPass( vk.device, vk.render_pass.depth_resolve, NULL );
         vk.render_pass.depth_resolve = VK_NULL_HANDLE;
-    }
-
-    if ( vk.render_pass.capture != VK_NULL_HANDLE ) {
-        vkDestroyRenderPass( vk.device, vk.render_pass.capture, NULL );
-        vk.render_pass.capture = VK_NULL_HANDLE;
     }
 
     if ( vk.render_pass.dglow.extract != VK_NULL_HANDLE ) {
@@ -1120,21 +1029,6 @@ void vk_destroy_framebuffers( void )
         vk.framebuffers.refraction.extract = VK_NULL_HANDLE;
     }
 
-    if ( vk.framebuffers.ao_blur != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer( vk.device, vk.framebuffers.ao_blur, NULL );
-        vk.framebuffers.ao_blur = VK_NULL_HANDLE;
-    }
-
-    if ( vk.framebuffers.ao != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer( vk.device, vk.framebuffers.ao, NULL );
-        vk.framebuffers.ao = VK_NULL_HANDLE;
-    }
-
-    if ( vk.framebuffers.tonemap != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer( vk.device, vk.framebuffers.tonemap, NULL );
-        vk.framebuffers.tonemap = VK_NULL_HANDLE;
-    }
-
     if ( vk.framebuffers.shadow != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer( vk.device, vk.framebuffers.shadow, NULL );
         vk.framebuffers.shadow = VK_NULL_HANDLE;
@@ -1148,11 +1042,6 @@ void vk_destroy_framebuffers( void )
     if ( vk.framebuffers.screenmap != VK_NULL_HANDLE ) {
         vkDestroyFramebuffer(vk.device, vk.framebuffers.screenmap, NULL);
         vk.framebuffers.screenmap = VK_NULL_HANDLE;
-    }
-
-    if ( vk.framebuffers.capture != VK_NULL_HANDLE ) {
-        vkDestroyFramebuffer( vk.device, vk.framebuffers.capture, NULL );
-        vk.framebuffers.capture = VK_NULL_HANDLE;
     }
 
     if ( vk.framebuffers.dglow.extract != VK_NULL_HANDLE ) {
@@ -1384,43 +1273,6 @@ void vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearVal
     vk.renderScaleX = vk.renderScaleY = 1.0f;
 
     vk_begin_render_pass( renderpass, frameBuffer, clearValues, vk.renderWidth, vk.renderHeight);
-}
-
-// The occlusion target's own size and not the frame's - see vk_ao_size. The
-// viewport comes from these two numbers, so a pass begun with the frame's size
-// against a half-sized framebuffer would draw the quad four times too big and
-// keep only the corner of it.
-void vk_begin_ao_render_pass( void )
-{
-	vk_gpu_zone_begin( VKZ_AO );
-
-    vk.renderWidth = vk.aoWidth;
-    vk.renderHeight = vk.aoHeight;
-    vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-    vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao, qfalse, vk.renderWidth, vk.renderHeight );
-}
-
-void vk_begin_ao_blur_render_pass( void )
-{
-	vk_gpu_zone_begin( VKZ_AO );
-
-    vk.renderWidth = vk.aoWidth;
-    vk.renderHeight = vk.aoHeight;
-    vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-    vk_begin_render_pass( vk.render_pass.ao, vk.framebuffers.ao_blur, qfalse, vk.renderWidth, vk.renderHeight );
-}
-
-void vk_begin_tonemap_render_pass( void )
-{
-	vk_gpu_zone_begin( VKZ_POST );
-
-    vk.renderWidth = glConfig.vidWidth;
-    vk.renderHeight = glConfig.vidHeight;
-    vk.renderScaleX = vk.renderScaleY = 1.0f;
-
-    vk_begin_render_pass( vk.render_pass.tonemap, vk.framebuffers.tonemap, qfalse, vk.renderWidth, vk.renderHeight );
 }
 
 /*
@@ -2331,6 +2183,34 @@ void vk_release_resources( void ) {
     vk_release_resources_ex( qfalse );
 }
 
+// The capture's draw: the gamma pass's module, and the gamma pass's push.
+static void vk_capture_draw( VkCommandBuffer cmd )
+{
+    vkCmdBindPipeline( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.capture_pipeline );
+    vkCmdBindDescriptorSets( cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL );
+
+    // THE SAME PUSH AS THE GAMMA PASS, and forgetting it made every
+    // screenshot a different picture from the one on the screen.
+    //
+    // This pass runs the same shader module and shares the same push range
+    // as the occlusion pass, which writes nine floats into it. Without a push
+    // of its own the shader read whatever was left there - a radius, a step
+    // count, anything - as its overbright multiply. Measured before the fix:
+    // a retail frame came back at a mean of 28 where the screen showed 91.
+    //
+    // Every screenshot in this project comes through here, which means every
+    // bench frame does.
+    const float obScale = backEnd.doneOverbright
+        ? 1.0f : (float)( 1 << tr.overbrightBits );
+
+    vkCmdPushConstants( cmd, vk.pipeline_layout_post_process,
+        VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &obScale );
+
+    vkCmdDraw( cmd, 4, 1, 0, 0 );
+}
+
+static vkScreenGraph s_captureGraph;
+
 void vk_end_frame( void )
 {
 	// Handing the command buffer to the queue. Its own zone and not part of the
@@ -2364,6 +2244,11 @@ void vk_end_frame( void )
     }
 
 
+    // Whether a render pass is open. The capture draws on the render graph,
+    // which begins and ends its own rendering, so after it there is nothing
+    // for the gamma pass - or the end below - to end.
+    qboolean passOpen = qtrue;
+
     {
         vk.cmd->last_pipeline = VK_NULL_HANDLE; // do not restore clobbered descriptors in vk_bloom()
 
@@ -2377,37 +2262,39 @@ void vk_end_frame( void )
         if ( backEnd.screenshotMask && vk.capture.image )
         {
             vk_end_render_pass();
+            passOpen = qfalse;
 
-            // render to capture FBO
-            vk_begin_render_pass(vk.render_pass.capture, vk.framebuffers.capture, qfalse, gls.captureWidth, gls.captureHeight);
-            vkCmdBindPipeline(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.capture_pipeline);
-            vkCmdBindDescriptorSets(vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.color_descriptor, 0, NULL);
+            // The frame at the capture's size and in its format, for the
+            // read-back in vk_read_pixels - on the render graph, with dynamic
+            // rendering (RG-12). Nothing in the capture image is kept from the
+            // last screenshot, so it comes in undefined; it leaves ready to be
+            // copied out, which happens after the host has waited for this
+            // frame.
+            vkScreenImage_t capture = vk_screen_target( "capture", vk.capture.image, vk.capture.image_view,
+                vk.capture_format, gls.captureWidth, gls.captureHeight );
+            capture.layout = VK_IMAGE_LAYOUT_UNDEFINED;
+            capture.lastStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+            capture.lastAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
+            capture.outLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            capture.outStage = VK_PIPELINE_STAGE_2_TRANSFER_BIT;
+            capture.outAccess = VK_ACCESS_2_TRANSFER_READ_BIT;
 
-            {
-                // THE SAME PUSH AS THE GAMMA PASS, and forgetting it made every
-                // screenshot a different picture from the one on the screen.
-                //
-                // This pass runs the same shader module and shares the same
-                // push range as the occlusion pass, which writes nine floats
-                // into it. Without a push of its own the shader read whatever
-                // was left there - a radius, a step count, anything - as its
-                // overbright multiply. Measured before the fix: a retail frame
-                // came back at a mean of 28 where the screen showed 91.
-                //
-                // Every screenshot in this project comes through here, which
-                // means every bench frame does.
-                const float obScale = backEnd.doneOverbright
-                    ? 1.0f : (float)( 1 << tr.overbrightBits );
+            const vkScreenImage_t images[] = {
+                vk_screen_written( "scene colour", vk.color_image, vk.color_format, glConfig.vidWidth, glConfig.vidHeight ),
+                capture,
+            };
+            const vkScreenStep_t steps[] = {
+                { "capture", -1, 1, { 0, 0 }, 1, vk_capture_draw },
+            };
+            const vkScreenDesc_t desc = { "capture", images, ARRAY_LEN( images ), steps, ARRAY_LEN( steps ) };
 
-                vkCmdPushConstants( vk.cmd->command_buffer, vk.pipeline_layout_post_process,
-                    VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof( float ), &obScale );
-            }
-
-            vkCmdDraw(vk.cmd->command_buffer, 4, 1, 0, 0);
+            s_captureGraph.run( desc, vk.cmd->command_buffer );
         }
 
         if ( !WIN_VK_IsMinimized() && backEnd.viewParms.targetCube == NULL ) {
-            vk_end_render_pass();
+            if ( passOpen )
+                vk_end_render_pass();
+            passOpen = qtrue;	// the gamma pass, begun below
 
             vk.renderWidth = gls.windowWidth;
             vk.renderHeight = gls.windowHeight;
@@ -2437,7 +2324,8 @@ void vk_end_frame( void )
         }
     }
 
-    vk_end_render_pass();
+    if ( passOpen )
+        vk_end_render_pass();
 
 	// The bottom of the pipe, so it is written after everything this submission
 	// asked the card to do has actually finished - not after the last command

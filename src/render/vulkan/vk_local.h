@@ -1245,7 +1245,6 @@ typedef struct {
 		VkRenderPass main;
 		VkRenderPass gamma;
 		VkRenderPass screenmap;
-		VkRenderPass capture;
 #ifdef VK_PBR_BRDFLUT
 		VkRenderPass brdflut;
 #endif
@@ -1260,10 +1259,9 @@ typedef struct {
 		// transparent surface can ask how far away what is behind it is.
 		VkRenderPass depth_resolve;
 		VkRenderPass shadow;
-		VkRenderPass tonemap;
 
-		// The occlusion term's own target. See the note beside vk.ao.
-		VkRenderPass ao;
+		// The tone map, the occlusion term and its blur, and the screenshot
+		// capture draw with dynamic rendering (vk_screen_graph.cpp, RG-12).
 
 		// Same attachments as main and the same load ops as the refraction
 		// extract - colour and depth both loaded, depth stored. What resumes
@@ -1299,7 +1297,6 @@ typedef struct {
 		VkFramebuffer main[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer gamma[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer screenmap;
-		VkFramebuffer capture;
 #ifdef VK_PBR_BRDFLUT
 		VkFramebuffer brdflut;
 #endif
@@ -1312,10 +1309,6 @@ typedef struct {
 
 		VkFramebuffer depth_resolve;
 		VkFramebuffer shadow;
-		VkFramebuffer tonemap;
-
-		VkFramebuffer ao;
-		VkFramebuffer ao_blur;
 
 		struct {
 			VkFramebuffer extract;
@@ -1837,8 +1830,6 @@ void		vk_set_shadowmap( void );
 void		vk_set_anisotropy( void );
 void		vk_set_ao( void );
 void		vk_ao_size( void );
-void		vk_begin_ao_render_pass( void );
-void		vk_begin_ao_blur_render_pass( void );
 void		vk_ao( void );
 void		vk_ao_debug( void );
 void		vk_destroy_pipelines( qboolean reset );
@@ -2051,7 +2042,6 @@ void		vk_record_buffer_memory_barrier( VkCommandBuffer cb, VkBuffer buffer,
 void		vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearValues );
 
 // bloom
-void		vk_begin_tonemap_render_pass( void );
 void		vk_begin_shadow_render_pass( void );
 qboolean	vk_bloom( void );
 qboolean	vk_tonemap( void );

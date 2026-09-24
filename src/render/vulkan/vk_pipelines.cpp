@@ -1726,7 +1726,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 3: // capture buffer extraction
             pipeline = &vk.capture_pipeline;
             fs_module = vk.shaders.gamma_fs;
-            renderpass = vk.render_pass.capture;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_end_frame
+            dynamic_format = vk.capture_format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "capture buffer pipeline";
@@ -1744,7 +1745,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 7: // tone map: the scene, with the curve, out to its own image
             pipeline = &vk.tonemap_pipeline;
             fs_module = vk.shaders.tonemap_fs;
-            renderpass = vk.render_pass.tonemap;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_tonemap
+            dynamic_format = vk.color_format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "tone map pipeline";
@@ -1780,7 +1782,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 10: // ambient occlusion, from the resolved depth
             pipeline = &vk.ao_pipeline;
             fs_module = vk.shaders.ao_fs;
-            renderpass = vk.render_pass.ao;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_ao
+            dynamic_format = VK_FORMAT_R16G16_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "ambient occlusion pipeline";
@@ -1802,12 +1805,12 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             break;
         case 12: // the occlusion term, averaged with its neighbours
             //
-            // The SAME render pass as the pass above it and a different
-            // framebuffer, which is all a second target of the same format
-            // needs to be.
+            // The same attachment format as the pass above it, which is all
+            // a second target needs to share the description.
             pipeline = &vk.ao_blur_pipeline;
             fs_module = vk.shaders.ao_blur_fs;
-            renderpass = vk.render_pass.ao;
+            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_ao
+            dynamic_format = VK_FORMAT_R16G16_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
             pipeline_name = "ambient occlusion blur pipeline";
