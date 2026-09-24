@@ -9237,12 +9237,18 @@ fi
 # is what takes a name off. r_autoExposure is not in the set because the bench
 # already pins it off for everyone, above.
 #
+# PROFILE was missing from the list for the first day and is the proof of the
+# rule: smokeprofile asserts gpu/ao entered twice a frame and a gpu frame
+# zone every frame, and with AO off it read 0 and 0.49 and failed in every
+# queue run since 00781629 - found by the first full run after it.
+#
 # Off unless asked for. The queue asks for it by default (tools/ci/local.sh,
 # DF3_QUEUE_CHEAP, on since 24.09); a lane run by hand draws as a player would.
 CHEAP_REFUSED_BY=""
 for cheap_var in AO MSAA SHADOW SHADOWMAP SUN SOFTPARTICLES SCENE SHIELD UILOC \
         RMLSETTINGS TONEMAP HDRLIGHTMAP PBRCHAR LIGHTVOLUME CLUSTER MENULIGHT \
-        WATER WATERFALL WATERMIRROR WATERSKY WATERSTAGES WATER_SHADER WEATHER FOG; do
+        WATER WATERFALL WATERMIRROR WATERSKY WATERSTAGES WATER_SHADER WEATHER FOG \
+        PROFILE; do
     cheap_var="DF3_SMOKE_$cheap_var"
     if [ -n "${!cheap_var:-}" ] && [ "${!cheap_var}" != "0" ]; then
         CHEAP_REFUSED_BY="$cheap_var"
