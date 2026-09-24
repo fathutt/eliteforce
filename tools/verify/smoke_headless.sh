@@ -1288,14 +1288,23 @@ fi
 
 # The sound subsystem has never been started by this bench: every run so far has
 # passed s_initsound 0, so a whole client subsystem - mixer, codecs, ambient sets,
-# dynamic music - was outside everything it checks. SDL's dummy audio driver gives
-# us a device that consumes samples and produces nothing, which is enough to run
-# the code. The fixture deliberately has no sound/sound.txt, so this also exercises
-# the missing-ambient-sets path.
+# dynamic music - was outside everything it checks. The fixture deliberately has
+# no sound/sound.txt, so this also exercises the missing-ambient-sets path.
+#
+# THE DEVICE IS OPENAL SOFT'S WAVE WRITER (SND-01, 24.09). SDL's dummy driver,
+# which this used before, consumed samples and kept none; the wave writer is a
+# real OpenAL device that plays in real time into a file, so the run leaves
+# behind what the speakers would have been given - and "the sound path ran" can
+# be checked by the length of that file rather than taken on trust. The
+# configuration is the run's own (ALSOFT_CONF), so nothing on the machine that
+# runs the bench is read or changed.
 SOUND_STEP=( +set s_initsound 0 )
+SOUND_WAV=""
 if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
     SOUND_STEP=( +set s_initsound 1 )
-    export SDL_AUDIODRIVER=dummy
+    SOUND_WAV="$RUN/sound.wav"
+    printf '[general]\ndrivers = wave\n[wave]\nfile = %s\n' "$SOUND_WAV" > "$RUN/alsoft.conf"
+    export ALSOFT_CONF="$RUN/alsoft.conf" ALSOFT_DRIVERS=wave
 fi
 
 cp "$ENGINE" "$RUN/"
@@ -11051,9 +11060,33 @@ if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
     require 'no .shader files found'
 fi
 if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
-    # The device opened. SNDDMA_Init prints this only after SDL_OpenAudioDevice
-    # returned a handle, so a driver that failed to come up would not reach it.
-    require 'SDL audio driver is "dummy"'
+    # The device opened. SNDDMA_Init prints this only after the source was told
+    # to play, so a device that failed anywhere on the way would not reach it.
+    # The NAME is not asserted: OpenAL Soft calls the wave writer's one device
+    # "OpenAL Soft", like any other, so the name says nothing about which
+    # backend opened. The file below is what says it was the wave writer.
+    require 'OpenAL device is "'
+    # AND IT WAS FED, which is a different claim and the one that matters. The
+    # writer renders in real time whether or not a source plays - it writes
+    # silence for a device nobody feeds - so the file's length says the DEVICE
+    # ran, and only the engine's own count says the ring reached it. That count
+    # is printed at shutdown: buffers of 1024 frames the thread refilled and
+    # queued. 22 of them is half a second at 44.1 kHz, and every run with sound
+    # on lasts many seconds past the device opening; a thread that never
+    # started, or a source that stopped on its first underrun and stayed
+    # stopped, stays near the four it was primed with.
+    wav_bytes=$(stat -c %s "$SOUND_WAV" 2>/dev/null || echo 0)
+    if [ "$wav_bytes" -le 44 ]; then
+        report "the OpenAL wave writer left $wav_bytes byte(s) in $SOUND_WAV - the device that opened was not the wave writer, or it did not run"
+    fi
+    fed=$(sed -n 's/.*OpenAL: fed \([0-9][0-9]*\) buffer(s).*/\1/p' "$RUN/run.log" | tail -1)
+    if [ -z "$fed" ]; then
+        report "missing from the log: OpenAL: fed ... buffer(s) - the device was not shut down, or not by us"
+    elif [ "$fed" -lt 22 ]; then
+        report "OpenAL was fed $fed buffer(s), under half a second - the device opened and the ring did not reach it"
+    else
+        echo "  sound: $(grep -o 'OpenAL: fed .*' "$RUN/run.log" | tail -1); the device wrote $wav_bytes bytes"
+    fi
     # And the ambient set language, absent from the fixture, is a warning rather
     # than the ERR_FATAL it was: the run has to get past it to reach the map.
     require 'no ambient sound sets in sound/sound.txt'

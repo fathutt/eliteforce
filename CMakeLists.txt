@@ -1091,6 +1091,56 @@ FetchContent_MakeAvailable(SDL3)
 
 set(BUILD_SHARED_LIBS ${DF3_SAVED_BUILD_SHARED_LIBS})
 
+#=============================================================================
+# OpenAL Soft, the sound device - SND-01, first step, 24.09.
+#
+# The mixer is still ours; what OpenAL takes over is the last hop, from the
+# ring the mixer paints to the speakers (src/platform/openal/al_sound.cpp).
+# The same library and the same tag DF1 has had since 23.09.
+#
+# THE LICENCE IS LGPL-2.0-OR-LATER, and that is why this one is SHARED where
+# SDL and RmlUi beside it are static: the LGPL lets a GPL program link it, and
+# a separate library the user can replace is the form it asks for. OpenAL32.dll
+# on Windows, libopenal.so.1 elsewhere, installed beside the executable.
+#
+# ITS DEFAULT HRTF DATASET IS APACHE-2.0 (DF-Shared-Licensing.md), which does
+# not sit under GPLv2: it is neither embedded in the library nor installed, and
+# the device is opened with HRTF off. The utilities, examples and tests are not
+# built; nothing here runs them.
+#
+# THE ENGINE'S WARNING FLAGS ARE NOT ITS WARNING FLAGS. add_compile_options above
+# is a directory property, and a fetched project added from this directory
+# inherits it - -Wall -Wextra and, where it is asked for, -Werror or /WX, on
+# forty thousand lines of somebody else's C++ that are not ours to keep clean.
+# The property is emptied around the fetch and put back after it.
+set(DF3_OPENAL_TAG "1.24.3" CACHE STRING "OpenAL Soft release tag to build against")
+set(ALSOFT_UTILS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_NO_CONFIG_UTIL ON CACHE BOOL "" FORCE)
+set(ALSOFT_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ALSOFT_TESTS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL_CONFIG OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL_HRTF_DATA OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL_AMBDEC_PRESETS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(ALSOFT_INSTALL_UTILS OFF CACHE BOOL "" FORCE)
+set(ALSOFT_EMBED_HRTF_DATA OFF CACHE BOOL "" FORCE)
+set(LIBTYPE SHARED)
+
+get_directory_property(DF3_SAVED_COMPILE_OPTIONS COMPILE_OPTIONS)
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "")
+
+FetchContent_Declare(OpenAL
+    GIT_REPOSITORY https://github.com/kcat/openal-soft.git
+    GIT_TAG ${DF3_OPENAL_TAG}
+    GIT_SHALLOW TRUE
+    # The tree's own build directory, not the shared one - see the note beside
+    # the RmlUi fetch (BEN-104).
+    BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/openal-build")
+FetchContent_MakeAvailable(OpenAL)
+
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "${DF3_SAVED_COMPILE_OPTIONS}")
+
 # Always use bundled minizip (sets MINIZIP_{LIBRARIES,INCLUDE_DIR})
 add_subdirectory(third_party/minizip)
 

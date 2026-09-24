@@ -24,6 +24,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/q_shared.h"
 #include "client/client.h"
 #include "platform/sys/sys_local.h"
+#include "platform/openal/al_sound.h"
 
 static cvar_t *in_keyboardDebug     = NULL;
 
@@ -913,7 +914,6 @@ void IN_Init( void *windowData )
 IN_ProcessEvents
 ===============
 */
-void SNDDMA_Activate( qboolean activate );
 static void IN_ProcessEvents( void )
 {
 	SDL_Event e;

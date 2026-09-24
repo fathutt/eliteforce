@@ -93,6 +93,8 @@ if(BuildEngine)
 	# to EngineIncludeDirectories - which is why that line is gone rather than
 	# empty.
 	set(EngineLibraries ${EngineLibraries} SDL3::SDL3)
+	# The sound device, a shared library - see the OpenAL note in the top CMakeLists.
+	set(EngineLibraries ${EngineLibraries} OpenAL::OpenAL)
 
 # THREADS, because src/core/jobs.cpp is the first thing here that has
 # one. std::thread on glibc needs the pthread symbols linked in and the failure
@@ -327,7 +329,8 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 		"${SrcDir}/platform/sys/con_local.h"
 		"${SrcDir}/platform/sys/con_log.cpp"
 		"${SrcDir}/platform/sdl/sdl_qgl.h"
-		"${SrcDir}/platform/sdl/sdl_sound.cpp"
+		"${SrcDir}/platform/openal/al_sound.cpp"
+		"${SrcDir}/platform/openal/al_sound.h"
 		"${SrcDir}/platform/sdl/sdl_input.cpp"
 		"${SrcDir}/platform/sdl/sdl_window.cpp"
 		"${SrcDir}/platform/sdl/sdl_icon.h"
@@ -392,6 +395,14 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 			# linked statically now and there is nothing to copy.
 			add_executable(${ProjectName} WIN32 ${EngineFiles})
 
+			# OPENAL32.DLL BESIDE THE EXECUTABLE, in the build tree as well as in
+			# the install: it is the one shared library this engine links
+			# (SND-01), and Windows finds a DLL beside the program first.
+			add_custom_command(TARGET ${ProjectName} POST_BUILD
+				COMMAND ${CMAKE_COMMAND} -E copy_if_different
+					"$<TARGET_FILE:OpenAL>" "$<TARGET_FILE_DIR:${ProjectName}>"
+				COMMENT "OpenAL32.dll -> $<TARGET_FILE_DIR:${ProjectName}>")
+
 			# AND THE ENTRY POINT NAMED, which SDL2 used to name for us.
 			#
 			# WIN32 above asks for /SUBSYSTEM:WINDOWS, so that starting the game
@@ -445,6 +456,16 @@ set(EngineLibraries ${EngineLibraries} Threads::Threads)
 				RUNTIME
 				DESTINATION ${InstallDir}
 				COMPONENT ${Component})
+			# OpenAL Soft goes beside the executable (SND-01): OpenAL32.dll where
+			# Windows looks first, libopenal.so.1 where $ORIGIN points. Installed
+			# as the target it is, so the soname link comes with it.
+			install(TARGETS OpenAL
+				RUNTIME DESTINATION ${InstallDir}
+				LIBRARY DESTINATION ${InstallDir}
+				COMPONENT ${Component})
+			if(NOT WIN32)
+				set_target_properties(${ProjectName} PROPERTIES INSTALL_RPATH "$ORIGIN")
+			endif()
 			if(EngineExtraInstallFiles)
 				install(FILES ${EngineExtraInstallFiles}
 					DESTINATION ${InstallDir}

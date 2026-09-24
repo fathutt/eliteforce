@@ -21,6 +21,10 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "core/q_shared.h"
 
+// The sound device: the ring the mixer paints, and the last hop from it to the
+// speakers - OpenAL Soft since SND-01's first step (al_sound.cpp). This was
+// src/platform/sdl/sdl_sound.h while SDL3 carried the sound.
+
 // initializes cycling through a DMA buffer and returns information on it
 qboolean SNDDMA_Init(int sampleFrequencyInKHz);
 
@@ -33,3 +37,6 @@ void	SNDDMA_Shutdown(void);
 void	SNDDMA_BeginPainting (void);
 
 void	SNDDMA_Submit(void);
+
+// pauses the device while the window has no focus, and resumes it
+void	SNDDMA_Activate( qboolean activate );

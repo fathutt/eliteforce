@@ -30,7 +30,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
  *****************************************************************************/
 #include "../server/exe_headers.h"
 
-#include "platform/sdl/sdl_sound.h"
+#include "platform/openal/al_sound.h"
 #include "snd_local.h"
 #include "snd_codec.h"
 #include "snd_music.h"
