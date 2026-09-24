@@ -273,8 +273,8 @@ typedef struct {
     VkAttachmentStoreOp  msaaStore;
 } vkScenePass_t;
 
-// The open pass on the render graph, when the pass open now is one; NULL when
-// it is a VkRenderPass. vk_end_render_pass ends whichever it is.
+// The pass open now on the render graph, NULL when none is. vk_end_render_pass
+// ends it.
 static vkOpenPass *s_openPass;
 static vkOpenPass s_shadowPass;
 

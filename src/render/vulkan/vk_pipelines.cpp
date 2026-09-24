@@ -1687,7 +1687,6 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     VkRect2D scissor;
     VkPipeline *pipeline;
     VkShaderModule fs_module;
-    VkRenderPass renderpass;
     VkPipelineLayout layout;
     VkSampleCountFlagBits samples;
     const char *pipeline_name;
@@ -1736,7 +1735,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 1: // bloom extraction
             pipeline = &vk.bloom_extract_pipeline;
             fs_module = vk.shaders.bloom_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_bloom.cpp
+            // dynamic rendering, see vk_bloom.cpp
             dynamic_format = vk.bloom_format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1746,7 +1745,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 2: // final bloom blend
             pipeline = &vk.bloom_blend_pipeline;
             fs_module = vk.shaders.blend_fs;
-            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_blend;
             samples = (VkSampleCountFlagBits)vkSamples;
@@ -1756,7 +1755,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 3: // capture buffer extraction
             pipeline = &vk.capture_pipeline;
             fs_module = vk.shaders.gamma_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_end_frame
+            // dynamic rendering, see vk_end_frame
             dynamic_format = vk.capture_format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1766,7 +1765,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 4: // final dglow blend
             pipeline = &vk.dglow_blend_pipeline;
             fs_module = vk.shaders.blend_fs;
-            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_blend;
             samples = (VkSampleCountFlagBits)vkSamples;
@@ -1776,7 +1775,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 7: // tone map: the scene, with the curve, out to its own image
             pipeline = &vk.tonemap_pipeline;
             fs_module = vk.shaders.tonemap_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_tonemap
+            // dynamic rendering, see vk_tonemap
             dynamic_format = vk.color_format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1791,7 +1790,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // which is also what the bloom blend uses and for the same reason.
             pipeline = &vk.tonemap_blend_pipeline;
             fs_module = vk.shaders.tonemap_fs;
-            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
@@ -1805,7 +1804,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // through the pass that loads the frame and stores depth.
             pipeline = &vk.shadowmap_debug_pipeline;
             fs_module = vk.shaders.shadowmap_fs;
-            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
@@ -1815,7 +1814,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 10: // ambient occlusion, from the resolved depth
             pipeline = &vk.ao_pipeline;
             fs_module = vk.shaders.ao_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_ao
+            // dynamic rendering, see vk_ao
             dynamic_format = VK_FORMAT_R16G16_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1829,7 +1828,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // and the shadow map's corner are.
             pipeline = &vk.ao_apply_pipeline;
             fs_module = vk.shaders.ao_apply_fs;
-            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
@@ -1843,7 +1842,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // a second target needs to share the description.
             pipeline = &vk.ao_blur_pipeline;
             fs_module = vk.shaders.ao_blur_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_ao
+            // dynamic rendering, see vk_ao
             dynamic_format = VK_FORMAT_R16G16_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1857,7 +1856,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // goes through the pass that loads the frame and stores depth.
             pipeline = &vk.ao_debug_pipeline;
             fs_module = vk.shaders.ao_debug_fs;
-            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            // the scene's attachments, see vk_begin_scene_pass
             dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
@@ -1869,7 +1868,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // The one shader in the renderer that knows whether multisampling
             // is on, so that nothing else has to.
             fs_module = vk.shaders.depth_resolve_fs[ vk.msaaActive ? 1 : 0 ];
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_depth_resolve
+            // dynamic rendering, see vk_depth_resolve
             dynamic_format = VK_FORMAT_R32_SFLOAT;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1880,7 +1879,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 5: // generate brdf LUT
             pipeline = &vk.brdflut_pipeline;
             fs_module = vk.shaders.brdflut_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_create_brfdlut
+            // dynamic rendering, see vk_create_brfdlut
             dynamic_format = VK_FORMAT_R16G16_SFLOAT;
             layout = vk.pipeline_layout_brdflut;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -1891,7 +1890,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         default: // gamma correction
             pipeline = &vk.gamma_pipeline;
             fs_module = vk.shaders.gamma_fs;
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_end_frame
+            // dynamic rendering, see vk_end_frame
             dynamic_format = vk.present_format.format;
             layout = vk.pipeline_layout_post_process;
             samples = VK_SAMPLE_COUNT_1_BIT;
@@ -2109,7 +2108,7 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     create_info.pColorBlendState = &blend_state;
     create_info.pDynamicState = NULL;
     create_info.layout = layout;
-    create_info.renderPass = renderpass;
+    create_info.renderPass = VK_NULL_HANDLE;
 
     // NO RENDER PASS: the attachment format instead, for the passes that draw
     // with vkCmdBeginRendering (RG-12).
@@ -2154,27 +2153,24 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     } frag_spec_data; 
     VkSpecializationMapEntry frag_spec_entries[3];
     VkSpecializationInfo frag_spec_info;
-    VkRenderPass renderpass;
     VkPipeline *pipeline;
     VkFormat dynamic_format = VK_FORMAT_UNDEFINED;	// see the post-process pipelines
 
     switch( program_index ){
         case 1:
             pipeline = &vk.bloom_blur_pipeline[index];
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_bloom.cpp
+            // dynamic rendering, see vk_bloom.cpp
             dynamic_format = vk.bloom_format;
             frag_spec_data.correction = 0.0; // intensity?
             break;
         case 2:
             pipeline = &vk.dglow_blur_pipeline[index];
-            renderpass = VK_NULL_HANDLE;	// dynamic rendering, see vk_blur_graph.cpp
+            // dynamic rendering, see vk_blur_graph.cpp
             dynamic_format = vk.color_format;
             frag_spec_data.correction = 0.15; // intensity?
             break;
         default:
-            pipeline = VK_NULL_HANDLE;
-            renderpass = VK_NULL_HANDLE;
-            break;
+            return;	// only the bloom (1) and the glow (2) blur
     }
 
     if ( *pipeline != VK_NULL_HANDLE ) {
@@ -2320,7 +2316,7 @@ static void vk_create_blur_pipeline( const char *name, int program_index, uint32
     create_info.pColorBlendState = &blend_state;
     create_info.pDynamicState = NULL;
     create_info.layout = vk.pipeline_layout_post_process; // one input attachment
-    create_info.renderPass = renderpass;
+    create_info.renderPass = VK_NULL_HANDLE;
 
     // NO RENDER PASS: the attachment format instead, for the passes that draw
     // with vkCmdBeginRendering (RG-12).

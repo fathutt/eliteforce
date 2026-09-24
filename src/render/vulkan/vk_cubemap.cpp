@@ -68,8 +68,6 @@ static void set_shader_stage_desc( VkPipelineShaderStageCreateInfo *desc, VkShad
 
 static void vk_create_prefilter_framebuffer( filterDef *def ) {
 	VkCommandBuffer			command_buffer;
-	VkMemoryRequirements	memory_requirements;
-	VkMemoryAllocateInfo	alloc_info;
 
 	// create offscreen image to copy from
 	{
