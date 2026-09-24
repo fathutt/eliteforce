@@ -57,7 +57,7 @@ qboolean vk_begin_dglow_blur( void )
 		s_dglowGraph.run( chain, vk.cmd->command_buffer );
 	}
 
-	vk_begin_post_blend_render_pass( vk.render_pass.dglow.blend, qtrue );
+	vk_begin_post_blend_render_pass( SCENE_PASS_DGLOW_BLEND, qtrue );
 	{
 		VkDescriptorSet dset[VK_NUM_BLUR_PASSES];
 

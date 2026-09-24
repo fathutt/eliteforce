@@ -37,8 +37,8 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 //   turned on together.
 //
 //   glow and distortion - both are here: r_DynamicGlow has its own blur chain
-//   in the attachment pool, and refraction has its own render pass and shader
-//   pair (vk.render_pass.refraction, vk.shaders.refraction_vs/fs).
+//   in the attachment pool, and refraction has its own pass and shader pair
+//   (SCENE_PASS_REFRACTION, vk.shaders.refraction_vs/fs).
 //
 //   USE_REVERSED_DEPTH losing decals - RG-15, with the decals named as the
 //   blocker rather than as a note.
@@ -1242,40 +1242,13 @@ typedef struct {
 
 	// render passes
 	struct {
-		VkRenderPass main;
 		VkRenderPass screenmap;
 		
 		VkRenderPass cubemap;
 
-		struct {
-			VkRenderPass extract;
-		} refraction;
-
-
-		// The tone map, the occlusion term and its blur, and the screenshot
-		// capture draw with dynamic rendering (vk_screen_graph.cpp, RG-12).
-
-		// Same attachments as main and the same load ops as the refraction
-		// extract - colour and depth both loaded, depth stored. What resumes
-		// the frame after the depth copy for soft particles.
-		//
-		// It is a second handle to an identical description rather than a
-		// reuse of the refraction one because the two mean different things:
-		// vk.renderPassIndex picks pipelines, and RENDER_PASS_REFRACTION picks
-		// the refracting ones. Soft particles want the ordinary ones.
-		VkRenderPass post_depth;
-
-		// Only the blend: the extract and the blurs draw with dynamic
-		// rendering on the render graph (vk_bloom.cpp, RG-12).
-		struct {
-			VkRenderPass blend;
-		} bloom;
-
-		// The glow's blurs draw with dynamic rendering (vk_blur_graph.cpp).
-		struct {
-			VkRenderPass extract;
-			VkRenderPass blend;
-		} dglow;
+		// Nothing else is a VkRenderPass: the full-screen passes draw with
+		// dynamic rendering on vkScreenGraph and vkBlurGraph, the scene's passes
+		// and the shadow map are open passes on the render graph (RG-12).
 	} render_pass;
 
 	struct {
@@ -1286,19 +1259,10 @@ typedef struct {
 
 	// framebuffers
 	struct {
-		VkFramebuffer main[MAX_SWAPCHAIN_IMAGES];
 		VkFramebuffer screenmap;
 
 		VkFramebuffer cubemap[6];
 
-		struct {
-			VkFramebuffer extract;
-		} refraction;
-
-
-		struct {
-			VkFramebuffer extract;
-		} dglow;
 	} framebuffers;
 
 	// ONE TIMELINE FOR THE QUEUE - RG-07, see vk_queue_submit in vk_frame.cpp.
@@ -1986,6 +1950,35 @@ void		vk_end_render_pass( void );
 // one it was. See vk_gpu_zones.h.
 void		vk_gpu_zone_begin( int zone );
 void		vk_gpu_zone_end( void );
+// The passes that draw into the scene's attachments - the colour buffer, the
+// depth, the multisampled colour - as open passes on the render graph, each with
+// its own load and store ops (vk_begin_scene_pass, RG-12).
+typedef enum {
+	SCENE_PASS_MAIN,
+	SCENE_PASS_REFRACTION,
+	SCENE_PASS_POST_DEPTH,
+	SCENE_PASS_BLOOM_BLEND,
+	SCENE_PASS_DGLOW_EXTRACT,
+	SCENE_PASS_DGLOW_BLEND,
+	SCENE_PASS_COUNT
+} vkScenePassId_t;
+
+static inline qboolean vk_format_has_stencil( VkFormat format )
+{
+	return ( format == VK_FORMAT_D16_UNORM_S8_UINT || format == VK_FORMAT_D24_UNORM_S8_UINT
+		|| format == VK_FORMAT_D32_SFLOAT_S8_UINT || format == VK_FORMAT_S8_UINT ) ? qtrue : qfalse;
+}
+
+// The scene's attachments as a pipeline names them, for everything drawn into
+// them with dynamic rendering.
+static inline void vk_scene_rendering_formats( VkPipelineRenderingCreateInfo *info )
+{
+	info->colorAttachmentCount = 1;
+	info->pColorAttachmentFormats = &vk.color_format;
+	info->depthAttachmentFormat = vk.depth_format;
+	info->stencilAttachmentFormat = vk_format_has_stencil( vk.depth_format ) ? vk.depth_format : VK_FORMAT_UNDEFINED;
+}
+
 void		vk_begin_main_render_pass( void );
 void		vk_get_pipeline_def( uint32_t pipeline, Vk_Pipeline_Def *def );
 void		*vk_reserve_uniform( size_t size, uint32_t *offset );
@@ -2025,7 +2018,7 @@ void		vk_record_buffer_memory_barrier( VkCommandBuffer cb, VkBuffer buffer,
 				VkAccessFlags2 src_access, VkAccessFlags2 dst_access );
 #endif
 // post-processing
-void		vk_begin_post_blend_render_pass( VkRenderPass renderpass, qboolean clearValues );
+void		vk_begin_post_blend_render_pass( vkScenePassId_t pass, qboolean clearValues );
 
 // bloom
 void		vk_begin_shadow_render_pass( void );

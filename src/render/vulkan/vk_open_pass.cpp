@@ -18,14 +18,29 @@ static void vk_open_pass_barrier( VkCommandBuffer cmd, const VkDependencyInfo *d
 	vkCmdPipelineBarrier2( cmd, dependency );
 }
 
+// Whether the pass needs what is already in the attachment. One that does not
+// comes in undefined, and the driver may skip keeping it. A depth-stencil image
+// has one layout for both aspects, so either one being loaded keeps both.
+static bool vk_keeps_contents( const vkPassAttachment_t &a )
+{
+	return a.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD
+		|| ( ( a.aspect & VK_IMAGE_ASPECT_STENCIL_BIT ) && a.stencilLoadOp == VK_ATTACHMENT_LOAD_OP_LOAD );
+}
+
 static bool vk_same_attachment( const vkPassAttachment_t &a, const vkPassAttachment_t &b )
 {
 	// What the graph was compiled from. The load and store ops and the clear
-	// value are read at begin() every time, so they may change freely.
+	// value are read at begin() every time, so they may change freely - as long
+	// as whether the contents are kept does not.
 	return a.image == b.image && a.view == b.view && a.format == b.format && a.aspect == b.aspect
 		&& a.layout == b.layout && a.lastStage == b.lastStage && a.lastAccess == b.lastAccess
-		&& ( a.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD ) == ( b.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD )
+		&& vk_keeps_contents( a ) == vk_keeps_contents( b )
 		&& a.outLayout == b.outLayout && a.outStage == b.outStage && a.outAccess == b.outAccess;
+}
+
+static bool vk_has_resolve( const vkOpenPassDesc_t &desc, uint32_t i )
+{
+	return desc.resolve != NULL && desc.resolve[i].image != VK_NULL_HANDLE;
 }
 
 bool vkOpenPass::stale( const vkOpenPassDesc_t &desc ) const
@@ -35,6 +50,9 @@ bool vkOpenPass::stale( const vkOpenPassDesc_t &desc ) const
 		return true;
 	for ( uint32_t i = 0; i < desc.colorCount && i < kMaxColor; i++ ) {
 		if ( !vk_same_attachment( desc.color[i], m_color[i] ) )
+			return true;
+		const bool r = vk_has_resolve( desc, i );
+		if ( r != m_hasResolve[i] || ( r && !vk_same_attachment( desc.resolve[i], m_resolve[i] ) ) )
 			return true;
 	}
 	if ( desc.depth && !vk_same_attachment( *desc.depth, m_depth ) )
@@ -59,8 +77,12 @@ bool vkOpenPass::build( const vkOpenPassDesc_t &desc )
 	m_height = desc.height;
 	m_colorCount = desc.colorCount;
 	m_hasDepth = desc.depth != NULL;
-	for ( uint32_t i = 0; i < desc.colorCount && i < kMaxColor; i++ )
+	for ( uint32_t i = 0; i < desc.colorCount && i < kMaxColor; i++ ) {
 		m_color[i] = desc.color[i];
+		m_hasResolve[i] = vk_has_resolve( desc, i );
+		if ( m_hasResolve[i] )
+			m_resolve[i] = desc.resolve[i];
+	}
 	if ( desc.depth )
 		m_depth = *desc.depth;
 
@@ -73,42 +95,51 @@ bool vkOpenPass::build( const vkOpenPassDesc_t &desc )
 	rg::Graph &g = m_graph;
 	g.reset();
 
-	rg::ResourceHandle handles[kMaxColor + 1];
-	const vkPassAttachment_t *all[kMaxColor + 1];
+	enum { kColor, kResolve, kDepth };
+	rg::ResourceHandle handles[2 * kMaxColor + 1];
+	const vkPassAttachment_t *all[2 * kMaxColor + 1];
+	int role[2 * kMaxColor + 1];
 	uint32_t count = 0;
-	for ( uint32_t i = 0; i < m_colorCount; i++ )
-		all[count++] = &m_color[i];
-	if ( m_hasDepth )
-		all[count++] = &m_depth;
+	for ( uint32_t i = 0; i < m_colorCount; i++ ) {
+		all[count] = &m_color[i];
+		role[count++] = kColor;
+		if ( m_hasResolve[i] ) {
+			all[count] = &m_resolve[i];
+			role[count++] = kResolve;
+		}
+	}
+	if ( m_hasDepth ) {
+		all[count] = &m_depth;
+		role[count++] = kDepth;
+	}
 
 	for ( uint32_t k = 0; k < count; k++ ) {
 		const vkPassAttachment_t &a = *all[k];
-		const bool isColor = ( a.aspect & VK_IMAGE_ASPECT_COLOR_BIT ) != 0;
 
 		rg::TextureDesc td;
 		td.width = desc.width;
 		td.height = desc.height;
 		td.format = a.format;	// imports are never aliased; the description is for the reader
-		td.usage = isColor ? VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT : VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+		td.usage = ( role[k] == kDepth ) ? VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT : VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
 
-		// A pass that does not load an attachment does not need what is in it,
-		// so it comes in undefined and the driver may skip keeping it.
-		const VkImageLayout in = ( a.loadOp == VK_ATTACHMENT_LOAD_OP_LOAD ) ? a.layout : VK_IMAGE_LAYOUT_UNDEFINED;
+		// A resolve target is written whole; anything else keeps its contents
+		// only if the pass loads them.
+		const VkImageLayout in = ( role[k] != kResolve && vk_keeps_contents( a ) ) ? a.layout : VK_IMAGE_LAYOUT_UNDEFINED;
 		handles[k] = g.importTexture( a.name, td, in, a.lastStage, a.lastAccess );
 	}
 
 	m_pass = g.addPass( desc.name );
 	for ( uint32_t k = 0; k < count; k++ ) {
-		const vkPassAttachment_t &a = *all[k];
-		if ( a.aspect & VK_IMAGE_ASPECT_COLOR_BIT ) {
-			g.write( m_pass, handles[k], VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
-				VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
-				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
-		} else {
+		if ( role[k] == kDepth ) {
 			g.write( m_pass, handles[k],
 				VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT,
 				VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
 				VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
+		} else {
+			// The resolve is a colour-output write too, in synchronization2.
+			g.write( m_pass, handles[k], VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT,
+				VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT,
+				VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
 		}
 	}
 	for ( uint32_t k = 0; k < count; k++ )
@@ -152,8 +183,14 @@ void vkOpenPass::begin( const vkOpenPassDesc_t &desc, VkCommandBuffer cmd )
 	VkRenderingAttachmentInfo depth, stencil;
 	const uint32_t colorCount = desc.colorCount < kMaxColor ? desc.colorCount : kMaxColor;
 
-	for ( uint32_t i = 0; i < colorCount; i++ )
+	for ( uint32_t i = 0; i < colorCount; i++ ) {
 		vk_fill_attachment( &color[i], desc.color[i], VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL );
+		if ( vk_has_resolve( desc, i ) ) {
+			color[i].resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT;
+			color[i].resolveImageView = desc.resolve[i].view;
+			color[i].resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+		}
+	}
 
 	VkRenderingInfo info;
 	Com_Memset( &info, 0, sizeof( info ) );
@@ -168,10 +205,13 @@ void vkOpenPass::begin( const vkOpenPassDesc_t &desc, VkCommandBuffer cmd )
 		vk_fill_attachment( &depth, *desc.depth, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL );
 		info.pDepthAttachment = &depth;
 
-		// The same view for the stencil when the format has one; a depth-only
-		// format must not name a stencil attachment at all.
+		// The same view for the stencil when the format has one, with the
+		// stencil's own ops; a depth-only format must not name a stencil
+		// attachment at all.
 		if ( desc.depth->aspect & VK_IMAGE_ASPECT_STENCIL_BIT ) {
 			stencil = depth;
+			stencil.loadOp = desc.depth->stencilLoadOp;
+			stencil.storeOp = desc.depth->stencilStoreOp;
 			info.pStencilAttachment = &stencil;
 		}
 	}

@@ -11,9 +11,9 @@ Foundation.
 */
 
 // A pass on the render graph whose drawing the backend records itself (RG-01,
-// RG-12): the shadow map now, the cube map faces, the screen map and the scene
-// after it. Their draws are the surface loop, which runs between two calls
-// rather than inside a callback, so the pass is left OPEN between them:
+// RG-12): the shadow map, the scene's passes, the screen map, the cube map
+// faces. Their draws are the surface loop, which runs between two calls rather
+// than inside a callback, so the pass is left OPEN between them:
 //
 //   begin()  the barriers that get every attachment into its attachment
 //            layout, then vkCmdBeginRendering;
@@ -24,6 +24,11 @@ Foundation.
 // change; a frame records the two dependencies it derived and allocates
 // nothing. vk_end_render_pass ends whichever kind of pass is open, so the
 // surface code that calls it does not need to know.
+//
+// A colour attachment may resolve into a single-sample image at the end of the
+// pass - the multisampled scene into the colour buffer everything after it
+// samples. The resolve target is written whole, so it always comes in
+// undefined.
 
 #ifndef VK_OPEN_PASS_H
 #define VK_OPEN_PASS_H
@@ -43,9 +48,12 @@ struct vkPassAttachment_t
 	VkPipelineStageFlags2	lastStage;
 	VkAccessFlags2			lastAccess;
 
-	// What the pass does with it.
+	// What the pass does with it. The stencil ops count only when the aspect
+	// has a stencil; a resolve target's ops count not at all.
 	VkAttachmentLoadOp		loadOp;
 	VkAttachmentStoreOp		storeOp;
+	VkAttachmentLoadOp		stencilLoadOp;
+	VkAttachmentStoreOp		stencilStoreOp;
 	VkClearValue			clear;
 
 	// And what the frame after the pass wants of it.
@@ -61,6 +69,10 @@ struct vkOpenPassDesc_t
 	const vkPassAttachment_t	*color;
 	uint32_t					colorCount;
 	const vkPassAttachment_t	*depth;			// NULL for none
+
+	// [colorCount]: what each colour attachment resolves into, an entry with
+	// no image for none; or NULL when nothing resolves.
+	const vkPassAttachment_t	*resolve;
 };
 
 class vkOpenPass
@@ -89,6 +101,8 @@ private:
 	const char			*m_name = "";
 	uint32_t			m_width = 0, m_height = 0;
 	vkPassAttachment_t	m_color[kMaxColor] {};
+	vkPassAttachment_t	m_resolve[kMaxColor] {};
+	bool				m_hasResolve[kMaxColor] {};
 	uint32_t			m_colorCount = 0;
 	vkPassAttachment_t	m_depth {};
 	bool				m_hasDepth = false;

@@ -1631,8 +1631,12 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
 
     if ( renderPassIndex == RENDER_PASS_SCREENMAP )
         create_info.renderPass = vk.render_pass.screenmap;
-    else if ( renderPassIndex == RENDER_PASS_REFRACTION )
-        create_info.renderPass = vk.render_pass.refraction.extract;
+    else if ( renderPassIndex == RENDER_PASS_REFRACTION ) {
+        // The scene's attachments - see vk_begin_scene_pass.
+        create_info.renderPass = VK_NULL_HANDLE;
+        vk_scene_rendering_formats( &rendering_info );
+        create_info.pNext = &rendering_info;
+    }
     else if ( renderPassIndex == RENDER_PASS_CUBEMAP )
         create_info.renderPass = vk.render_pass.cubemap;
     else if ( renderPassIndex == RENDER_PASS_SHADOW ) {
@@ -1641,8 +1645,12 @@ VkPipeline vk_create_pipeline( const Vk_Pipeline_Def *def, renderPass_t renderPa
         rendering_info.depthAttachmentFormat = vk.shadow_format;
         create_info.pNext = &rendering_info;
     }
-    else
-        create_info.renderPass = vk.render_pass.main;
+    else {
+        // The scene's attachments - see vk_begin_scene_pass.
+        create_info.renderPass = VK_NULL_HANDLE;
+        vk_scene_rendering_formats( &rendering_info );
+        create_info.pNext = &rendering_info;
+    }
 
     create_info.subpass = 0;
     create_info.basePipelineHandle = VK_NULL_HANDLE;
@@ -1713,6 +1721,9 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // (RG-12). Undefined for every pass that still has one.
     VkFormat dynamic_format = VK_FORMAT_UNDEFINED;
 
+    // And a pass that draws into the scene's attachments names all of them.
+    qboolean dynamic_scene = qfalse;
+
     switch ( program_index ) {
         case 1: // bloom extraction
             pipeline = &vk.bloom_extract_pipeline;
@@ -1727,7 +1738,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 2: // final bloom blend
             pipeline = &vk.bloom_blend_pipeline;
             fs_module = vk.shaders.blend_fs;
-            renderpass = vk.render_pass.bloom.blend;
+            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            dynamic_scene = qtrue;
             layout = vk.pipeline_layout_blend;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "bloom blend pipeline";
@@ -1746,7 +1758,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
         case 4: // final dglow blend
             pipeline = &vk.dglow_blend_pipeline;
             fs_module = vk.shaders.blend_fs;
-            renderpass = vk.render_pass.dglow.blend;
+            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            dynamic_scene = qtrue;
             layout = vk.pipeline_layout_blend;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "dglow blend pipeline";
@@ -1770,7 +1783,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // which is also what the bloom blend uses and for the same reason.
             pipeline = &vk.tonemap_blend_pipeline;
             fs_module = vk.shaders.tonemap_fs;
-            renderpass = vk.render_pass.post_depth;
+            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "tone map blend pipeline";
@@ -1783,7 +1797,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // through the pass that loads the frame and stores depth.
             pipeline = &vk.shadowmap_debug_pipeline;
             fs_module = vk.shaders.shadowmap_fs;
-            renderpass = vk.render_pass.post_depth;
+            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "shadow map debug pipeline";
@@ -1806,7 +1821,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // and the shadow map's corner are.
             pipeline = &vk.ao_apply_pipeline;
             fs_module = vk.shaders.ao_apply_fs;
-            renderpass = vk.render_pass.post_depth;
+            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "ambient occlusion apply pipeline";
@@ -1833,7 +1849,8 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
             // goes through the pass that loads the frame and stores depth.
             pipeline = &vk.ao_debug_pipeline;
             fs_module = vk.shaders.ao_debug_fs;
-            renderpass = vk.render_pass.post_depth;
+            renderpass = VK_NULL_HANDLE;	// the scene's attachments, see vk_begin_scene_pass
+            dynamic_scene = qtrue;
             layout = vk.pipeline_layout_post_process;
             samples = (VkSampleCountFlagBits)vkSamples;
             pipeline_name = "ambient occlusion debug pipeline";
@@ -2089,11 +2106,15 @@ static void vk_create_post_process_pipeline( int program_index, uint32_t width, 
     // NO RENDER PASS: the attachment format instead, for the passes that draw
     // with vkCmdBeginRendering (RG-12).
     VkPipelineRenderingCreateInfo rendering_info;
-    if ( dynamic_format != VK_FORMAT_UNDEFINED ) {
+    if ( dynamic_format != VK_FORMAT_UNDEFINED || dynamic_scene ) {
         Com_Memset( &rendering_info, 0, sizeof( rendering_info ) );
         rendering_info.sType = VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO;
-        rendering_info.colorAttachmentCount = 1;
-        rendering_info.pColorAttachmentFormats = &dynamic_format;
+        if ( dynamic_scene ) {
+            vk_scene_rendering_formats( &rendering_info );
+        } else {
+            rendering_info.colorAttachmentCount = 1;
+            rendering_info.pColorAttachmentFormats = &dynamic_format;
+        }
         rendering_info.pNext = create_info.pNext;
         create_info.pNext = &rendering_info;
     }

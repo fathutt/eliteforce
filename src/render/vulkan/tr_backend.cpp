@@ -2226,7 +2226,7 @@ void RB_ShadowMapFill( void )
 	tess.dlightPass = savedDlightPass;
 
 	vk_end_render_pass();
-	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 	vk.renderPassIndex = RENDER_PASS_MAIN;
 
 	backEnd.depthPrepass = qfalse;

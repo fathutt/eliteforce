@@ -70,7 +70,7 @@ qboolean vk_bloom( void )
 	// with an unended render pass.
 	s_bloomGraph.run( chain, vk.cmd->command_buffer );
 
-	vk_begin_post_blend_render_pass( vk.render_pass.bloom.blend, qfalse ); // begin post-bloom
+	vk_begin_post_blend_render_pass( SCENE_PASS_BLOOM_BLEND, qfalse ); // begin post-bloom
 	{
 		VkDescriptorSet dset[VK_NUM_BLUR_PASSES];
 
@@ -527,7 +527,7 @@ void vk_ao( void )
 	// and keeps the depth - the same one the tone map and the bloom come back
 	// through, and for the same reason: the transparent surfaces have not been
 	// drawn yet and they need the depth this frame wrote.
-	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 
 	// AND MULTIPLIED INTO THE FRAME, here, before anything transparent is drawn
 	// over it.
@@ -583,7 +583,7 @@ void vk_ao_debug( void )
 
 	vk_end_render_pass();
 
-	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.ao_debug_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS,
 		vk.pipeline_layout_post_process, 0, 1, &vk.aoBlur.descriptor, 0, NULL );
@@ -707,7 +707,7 @@ void vk_shadowmap_debug( void )
 	}
 
 	vk_end_render_pass();
-	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 
 	// Where this slot's rows are in the whole image, as an offset and a scale
 	// down it. The quad covers the atlas; these two cut it down to the six
@@ -848,7 +848,7 @@ qboolean vk_tonemap( void )
 	backEnd.doneOverbright = qtrue;
 
 	// and back
-	vk_begin_post_blend_render_pass( vk.render_pass.post_depth, qfalse );
+	vk_begin_post_blend_render_pass( SCENE_PASS_POST_DEPTH, qfalse );
 	vkCmdBindPipeline( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.tonemap_blend_pipeline );
 	vkCmdBindDescriptorSets( vk.cmd->command_buffer, VK_PIPELINE_BIND_POINT_GRAPHICS, vk.pipeline_layout_post_process, 0, 1, &vk.tonemap.descriptor, 0, NULL );
 	vkCmdDraw( vk.cmd->command_buffer, 4, 1, 0, 0 );
