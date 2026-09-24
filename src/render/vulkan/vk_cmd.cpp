@@ -120,39 +120,19 @@ void vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location
 {
 	int wait_started, waited;
 
-	const VkPipelineStageFlags wait_dst_stage_mask = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-	VkSemaphore waits;
-    VkSubmitInfo submit_info;
-    VkCommandBuffer cmdbuf[1];
-    VkResult res;
-
-    cmdbuf[0] = command_buffer;
-
     VK_CHECK(vkEndCommandBuffer(command_buffer));
 
-    submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.pNext = NULL;
-	if ( vk.rendering_finished != VK_NULL_HANDLE ) {
-		waits = vk.rendering_finished;
-		vk.rendering_finished = VK_NULL_HANDLE;
-		submit_info.waitSemaphoreCount = 1;
-		submit_info.pWaitSemaphores = &waits;
-		submit_info.pWaitDstStageMask = &wait_dst_stage_mask;
-	} else 
-	{
-		submit_info.waitSemaphoreCount = 0;
-		submit_info.pWaitSemaphores = NULL;
-		submit_info.pWaitDstStageMask = NULL;
-	}
-    submit_info.commandBufferCount = 1;
-    submit_info.pCommandBuffers = cmdbuf;
-    submit_info.signalSemaphoreCount = 0;
-    submit_info.pSignalSemaphores = NULL;
-
-    VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, VK_NULL_HANDLE ) );
+	// After everything already submitted, as a staging batch is, and then
+	// waited for - its own value on the timeline rather than vkQueueWaitIdle,
+	// which also waited for whatever else the queue held (RG-07). Still a CPU
+	// wait: not waiting at all is RG-08, and it needs the callers to stop
+	// assuming the work is done when this returns.
+	const uint64_t value = vk_queue_submit( command_buffer, NULL, NULL, 0, NULL, 0,
+		vk.timelineValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
+	vk.uploadValue = value;
 
 	wait_started = Sys_Milliseconds();
-	VK_CHECK( vkQueueWaitIdle( vk.queue ) );
+	vk_timeline_wait( value, location );
 	waited = Sys_Milliseconds() - wait_started;
 
 	vk_one_shot_count++;
@@ -162,5 +142,5 @@ void vk_end_command_buffer( VkCommandBuffer command_buffer, const char *location
 		vk_one_shot_worst_where = location;
 	}
 
-    vkFreeCommandBuffers(vk.device, vk.command_pool, 1, cmdbuf);
+    vkFreeCommandBuffers(vk.device, vk.command_pool, 1, &command_buffer);
 }

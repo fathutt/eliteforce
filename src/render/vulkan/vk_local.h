@@ -825,8 +825,9 @@ typedef struct vk_tess_s {
 	VkSemaphore			image_acquired;
 	uint32_t			swapchain_image_index;
 	qboolean			swapchain_image_acquired;
-	VkSemaphore			rendering_finished2;
-	VkFence				rendering_finished_fence;
+	// The timeline value this slot's last submission signals; vk_begin_frame
+	// waits for it before the buffer is recorded again (RG-07 - this was a fence).
+	uint64_t			submitted;
 	qboolean			waitForFence;
 
 	// Images that were replaced while this command buffer was being recorded,
@@ -1327,12 +1328,14 @@ typedef struct {
 		} dglow;
 	} framebuffers;
 
-	// Set only while the upload queue is on; VK_NULL_HANDLE is what every site
-	// that reads them treats as "nothing outstanding", so the queue being off
-	// needs no test of its own at submission time.
-	VkSemaphore rendering_finished;	// reference to vk.cmd->rendering_finished2
-	VkSemaphore image_uploaded2;
-	VkSemaphore image_uploaded;		// reference to vk.image_uploaded2
+	// ONE TIMELINE FOR THE QUEUE - RG-07, see vk_queue_submit in vk_frame.cpp.
+	// Every submission signals ++timelineValue. frameValue is what the last frame
+	// signalled and uploadValue what the last staging batch or one-shot did;
+	// a frame waits for uploadValue on the GPU, a batch for timelineValue.
+	VkSemaphore timeline;
+	uint64_t timelineValue;
+	uint64_t frameValue;
+	uint64_t uploadValue;
 
 	vk_tess_t tess[NUM_COMMAND_BUFFERS], *cmd;
 	int cmd_index;
@@ -1720,8 +1723,9 @@ typedef struct {
 	// named rather than counted. See the fill loop in vk_bind_descriptor_sets.
 	qboolean descriptorGapReported[VK_DESC_COUNT];
 	
-	VkFence aux_fence;
-	qboolean aux_fence_wait;
+	// The staging batch submitted and not yet waited for, 0 when there is none -
+	// what aux_fence and aux_fence_wait said together before RG-07.
+	uint64_t stagingValue;
 
 	struct staging_buffer_s {
 		VkBuffer handle;
@@ -1885,6 +1889,11 @@ static inline qboolean vk_format_is_block( int format )
 		|| format == (int)VK_FORMAT_BC3_SRGB_BLOCK ) ? qtrue : qfalse;
 }
 void		vk_queue_wait_idle( void );
+uint64_t	vk_queue_submit( VkCommandBuffer commandBuffer,
+			const VkSemaphore *binaryWaits, const VkPipelineStageFlags *binaryStages, uint32_t binaryWaitCount,
+			const VkSemaphore *binarySignals, uint32_t binarySignalCount,
+			uint64_t timelineWait, VkPipelineStageFlags timelineStage );
+qboolean	vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( void ) = NULL );
 void		vk_release_resources( void );
 void		vk_release_resources_ex( qboolean keepPipelines );
 void		vk_read_pixels( byte *buffer, uint32_t width, uint32_t height );

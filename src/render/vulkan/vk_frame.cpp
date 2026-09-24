@@ -34,9 +34,24 @@ void vk_create_sync_primitives( void )
     desc.pNext = NULL;
     desc.flags = 0;
 
-	if ( vk.useUploadQueue ) {
-		VK_CHECK( vkCreateSemaphore( vk.device, &desc, NULL, &vk.image_uploaded2 ) );
+	// THE TIMELINE, whether the upload queue is on or not: every submission
+	// signals it (RG-07). Starts at nought, so nothing is outstanding.
+	{
+		VkSemaphoreTypeCreateInfo	type;
+
+		Com_Memset( &type, 0, sizeof( type ) );
+		type.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
+		type.semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE;
+		type.initialValue = 0;
+		desc.pNext = &type;
+		VK_CHECK( vkCreateSemaphore( vk.device, &desc, NULL, &vk.timeline ) );
+		desc.pNext = NULL;
+		VK_SET_OBJECT_NAME( vk.timeline, "queue timeline semaphore", VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );
 	}
+	vk.timelineValue = 0;
+	vk.frameValue = 0;
+	vk.uploadValue = 0;
+	vk.stagingValue = 0;
 
 	// all commands submitted
     for ( i = 0; i < NUM_COMMAND_BUFFERS; i++ )
@@ -47,42 +62,15 @@ void vk_create_sync_primitives( void )
 
         // swapchain image acquired
         VK_CHECK( vkCreateSemaphore( vk.device, &desc, NULL, &vk.tess[i].image_acquired ) );
-		if ( vk.useUploadQueue ) {
-			// second semaphore to synchronize additional tasks (e.g. image upload)
-			VK_CHECK( vkCreateSemaphore( vk.device, &desc, NULL, &vk.tess[i].rendering_finished2 ) );
-		}
-        fence_desc.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-        fence_desc.pNext = NULL;
-		//fence_desc.flags = VK_FENCE_CREATE_SIGNALED_BIT; // so it can be used to start rendering
-		fence_desc.flags = 0; // non-signalled state
-        VK_CHECK( vkCreateFence( vk.device, &fence_desc, NULL, &vk.tess[i].rendering_finished_fence ) );
+		vk.tess[i].submitted = 0;
 
         vk_debug("Created sync primitives \n");
 		//vk.tess[i].waitForFence = qtrue;
         vk.tess[i].waitForFence = qfalse;
 
         VK_SET_OBJECT_NAME( vk.tess[i].image_acquired, va("image_acquired semaphore %i", i), VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );  
-		if ( vk.useUploadQueue ) {
-			VK_SET_OBJECT_NAME( vk.tess[i].rendering_finished2, va( "rendering_finished2 semaphore %i", i ), VK_DEBUG_REPORT_OBJECT_TYPE_SEMAPHORE_EXT );
-		}
-        VK_SET_OBJECT_NAME( vk.tess[i].rendering_finished_fence, "rendering_finished fence", VK_DEBUG_REPORT_OBJECT_TYPE_FENCE_EXT );
     }
 
-	fence_desc.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-	fence_desc.pNext = NULL;
-	fence_desc.flags = 0;
-
-	if ( vk.useUploadQueue ) {
-		VK_CHECK( vkCreateFence( vk.device, &fence_desc, NULL, &vk.aux_fence ) );
-		VK_SET_OBJECT_NAME( vk.aux_fence, "aux fence", VK_DEBUG_REPORT_OBJECT_TYPE_FENCE_EXT );
-	}
-
-	// Cleared either way. These three are what every submission site tests, and
-	// "the queue is off" and "nothing is outstanding" have to look the same to
-	// them or the test would have to be written twice.
-	vk.rendering_finished = VK_NULL_HANDLE;
-	vk.image_uploaded = VK_NULL_HANDLE;
-	vk.aux_fence_wait = qfalse;
 }
 
 void vk_destroy_sync_primitives( void )
@@ -91,10 +79,11 @@ void vk_destroy_sync_primitives( void )
 
     vk_debug("Destroy Sempahore and Fence\n");
 
-	if ( vk.useUploadQueue ) {
-		vkDestroySemaphore( vk.device, vk.image_uploaded2, NULL );
-		vk.image_uploaded2 = VK_NULL_HANDLE;
+	if ( vk.timeline != VK_NULL_HANDLE ) {
+		vkDestroySemaphore( vk.device, vk.timeline, NULL );
+		vk.timeline = VK_NULL_HANDLE;
 	}
+	vk.timelineValue = vk.frameValue = vk.uploadValue = vk.stagingValue = 0;
 
     for (i = 0; i < NUM_COMMAND_BUFFERS; i++) {
         // Whatever each slot was still holding on to. vk_delete_textures walks
@@ -106,22 +95,155 @@ void vk_destroy_sync_primitives( void )
         vk_release_retired_images( &vk.tess[i] );
 
         vkDestroySemaphore(vk.device, vk.tess[i].image_acquired, NULL);
-		if ( vk.useUploadQueue ) {
-			vkDestroySemaphore( vk.device, vk.tess[i].rendering_finished2, NULL );
-			vk.tess[i].rendering_finished2 = VK_NULL_HANDLE;
-		}
-        vkDestroyFence(vk.device, vk.tess[i].rendering_finished_fence, NULL);
+		vk.tess[i].submitted = 0;
         vk.tess[i].waitForFence = qfalse;
         vk.tess[i].swapchain_image_acquired = qfalse;
     } 
 
-	if ( vk.useUploadQueue ) {
-		vkDestroyFence( vk.device, vk.aux_fence, NULL );
-		vk.aux_fence = VK_NULL_HANDLE;
+}
+
+/*
+ONE TIMELINE FOR THE QUEUE - RG-07.
+
+Every submission to vk.queue signals the next value of one timeline semaphore,
+vk.timeline, and everything that used to be a fence or a chaining semaphore is
+now a number on it:
+
+  was                                   is
+  tess[i].rendering_finished_fence      tess[i].submitted - wait until reached
+  aux_fence + aux_fence_wait            stagingValue - the staging batch not
+                                        yet waited for, 0 when none is
+  rendering_finished / rendering_       frameValue and uploadValue - what a
+  finished2, image_uploaded /           staging batch and a frame wait for on
+  image_uploaded2                       the GPU, as one wait each
+
+What stays binary is what has to: image_acquired, which vkAcquireNextImageKHR
+signals, and swapchain_rendering_finished, which vkQueuePresentKHR waits on -
+the presentation engine takes no timeline semaphores.
+
+The chaining the binary semaphores did is kept, and made total rather than
+conditional. A staging batch or a one-shot waits for the LAST value - so it
+follows both the frame that may still read what it overwrites and the earlier
+batch it must not overtake, which were two semaphores with two sets of rules
+about when each was set and consumed. A frame waits for the last UPLOAD value
+only, not for the frame before it, so the GPU is still free to overlap two
+frames. Waiting on a value that has already been reached costs nothing, which
+is what lets every submission wait unconditionally.
+*/
+uint64_t vk_queue_submit( VkCommandBuffer commandBuffer,
+	const VkSemaphore *binaryWaits, const VkPipelineStageFlags *binaryStages, uint32_t binaryWaitCount,
+	const VkSemaphore *binarySignals, uint32_t binarySignalCount,
+	uint64_t timelineWait, VkPipelineStageFlags timelineStage )
+{
+	VkSemaphore				waits[4], signals[4];
+	VkPipelineStageFlags	stages[4];
+	uint64_t				waitValues[4], signalValues[4];
+	uint32_t				waitCount = 0, signalCount = 0, i;
+	VkTimelineSemaphoreSubmitInfo	timelineInfo;
+	VkSubmitInfo			submitInfo;
+
+	if ( binaryWaitCount > 3 || binarySignalCount > 3 ) {
+		Com_Error( ERR_FATAL, "vk_queue_submit: %u binary waits and %u signals, room for three of each",
+			binaryWaitCount, binarySignalCount );
 	}
 
-	vk.rendering_finished = VK_NULL_HANDLE;
-	vk.image_uploaded = VK_NULL_HANDLE;
+	// Binary semaphores take a value slot too, and the value there is ignored.
+	for ( i = 0; i < binaryWaitCount; i++ ) {
+		waits[waitCount] = binaryWaits[i];
+		stages[waitCount] = binaryStages[i];
+		waitValues[waitCount++] = 0;
+	}
+	if ( timelineWait > 0 ) {
+		waits[waitCount] = vk.timeline;
+		stages[waitCount] = timelineStage;
+		waitValues[waitCount++] = timelineWait;
+	}
+	for ( i = 0; i < binarySignalCount; i++ ) {
+		signals[signalCount] = binarySignals[i];
+		signalValues[signalCount++] = 0;
+	}
+	const uint64_t value = ++vk.timelineValue;
+	signals[signalCount] = vk.timeline;
+	signalValues[signalCount++] = value;
+
+	Com_Memset( &timelineInfo, 0, sizeof( timelineInfo ) );
+	timelineInfo.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO;
+	timelineInfo.waitSemaphoreValueCount = waitCount;
+	timelineInfo.pWaitSemaphoreValues = waitCount ? waitValues : NULL;
+	timelineInfo.signalSemaphoreValueCount = signalCount;
+	timelineInfo.pSignalSemaphoreValues = signalValues;
+
+	Com_Memset( &submitInfo, 0, sizeof( submitInfo ) );
+	submitInfo.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	submitInfo.pNext = &timelineInfo;
+	submitInfo.waitSemaphoreCount = waitCount;
+	submitInfo.pWaitSemaphores = waitCount ? waits : NULL;
+	submitInfo.pWaitDstStageMask = waitCount ? stages : NULL;
+	submitInfo.commandBufferCount = 1;
+	submitInfo.pCommandBuffers = &commandBuffer;
+	submitInfo.signalSemaphoreCount = signalCount;
+	submitInfo.pSignalSemaphores = signals;
+
+	VK_CHECK( vkQueueSubmit( vk.queue, 1, &submitInfo, VK_NULL_HANDLE ) );
+
+	return value;
+}
+
+/*
+Waits on the CPU until the timeline has reached value.
+
+VK_TIMEOUT IS NOT AN ERROR, which is the rule the fence wait in vk_begin_frame
+learnt the hard way and every wait here now shares: ten seconds is a long frame
+on a graphics card and an ordinary one on a software rasteriser with every
+render target on at once. So it waits again, up to a minute, and says so once.
+A lost device is reported and not waited on; anything else is fatal, and
+onFail - the staging report, where the caller has one - is said first.
+*/
+qboolean vk_timeline_wait( uint64_t value, const char *where, void ( *onFail )( void ) )
+{
+	VkSemaphoreWaitInfo	info;
+	VkResult			res;
+	int					waited = 0;
+
+	if ( value == 0 || vk.timeline == VK_NULL_HANDLE ) {
+		return qtrue;
+	}
+
+	Com_Memset( &info, 0, sizeof( info ) );
+	info.sType = VK_STRUCTURE_TYPE_SEMAPHORE_WAIT_INFO;
+	info.semaphoreCount = 1;
+	info.pSemaphores = &vk.timeline;
+	info.pValues = &value;
+
+	do {
+		res = vkWaitSemaphores( vk.device, &info, 10000000000ULL );
+		if ( res != VK_TIMEOUT ) {
+			break;
+		}
+		if ( ++waited == 1 ) {
+			static qboolean saidOnce = qfalse;
+			if ( !saidOnce ) {
+				saidOnce = qtrue;
+				CL_RefPrintf( PRINT_WARNING, "Vulkan: a submission has taken more "
+					"than ten seconds (%s); still waiting\n", where );
+			}
+		}
+	} while ( waited < 6 );
+
+	if ( res == VK_SUCCESS ) {
+		return qtrue;
+	}
+	if ( res == VK_ERROR_DEVICE_LOST ) {
+		CL_RefPrintf( PRINT_WARNING, "Vulkan: vkWaitSemaphores returned %s at %s\n",
+			vk_result_string( res ), where );
+		return qfalse;
+	}
+	if ( onFail ) {
+		onFail();
+	}
+	Com_Error( ERR_FATAL, "Vulkan: vkWaitSemaphores returned %s after %i second(s) at %s",
+		vk_result_string( res ), waited * 10, where );
+	return qfalse;
 }
 
 
@@ -1971,37 +2093,12 @@ void vk_begin_frame( void )
 		//
 		// It says so the first time, once per renderer, because a frame that
 		// takes over ten seconds is worth knowing about even when it finishes.
-		int				waited = 0;
 		const int64_t	fenceBegan = Sys_Nanoseconds();
 
+		// A timeline value now and not a fence (RG-07): nothing to reset, and
+		// the waiting-again rule above lives in vk_timeline_wait for every wait.
 		vk.cmd->waitForFence = qfalse;
-		do {
-			res = vkWaitForFences( vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e10 );
-			if ( res != VK_TIMEOUT ) {
-				break;
-			}
-			waited++;
-			if ( waited == 1 ) {
-				static qboolean saidOnce = qfalse;
-				if ( !saidOnce ) {
-					saidOnce = qtrue;
-					CL_RefPrintf( PRINT_WARNING, "Vulkan: a frame has taken more "
-						"than ten seconds; still waiting\n" );
-				}
-			}
-		} while ( waited < 6 );
-
-		if ( res != VK_SUCCESS ) {
-			if ( res == VK_ERROR_DEVICE_LOST ) {
-				// silently discard previous command buffer
-				CL_RefPrintf( PRINT_WARNING, "Vulkan: %s returned %s", "vkWaitForFences", vk_result_string( res ) );
-			}
-			else {
-				Com_Error( ERR_FATAL, "Vulkan: %s returned %s after %i second(s)",
-					"vkWaitForFences", vk_result_string( res ), waited * 10 );
-			}
-		}
-		VK_CHECK( vkResetFences( vk.device, 1, &vk.cmd->rendering_finished_fence ) );
+		vk_timeline_wait( vk.cmd->submitted, "vk_begin_frame" );
 
 		vk_frameFenceNs += Sys_Nanoseconds() - fenceBegan;
     }
@@ -2409,7 +2506,6 @@ void vk_end_frame( void )
 	VkSemaphore waits[2], signals[2];
 	uint32_t wait_count, signal_count;
 	const VkPipelineStageFlags wait_dst_stage_mask[2] = { VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT };
-    VkSubmitInfo submit_info;
 
 
     if ( vk.frame_count == 0 )
@@ -2516,62 +2612,33 @@ void vk_end_frame( void )
 
     VK_CHECK( vkEndCommandBuffer( vk.cmd->command_buffer ) );
 
-    // Queue submission and synchronization
-    submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-    submit_info.pNext = NULL;
-    submit_info.commandBufferCount = 1;
-    submit_info.pCommandBuffers = &vk.cmd->command_buffer;
-
+    // The binary pair only where there is a swapchain image to hand over: the
+    // acquire signalled image_acquired, and present waits for
+    // swapchain_rendering_finished. Everything else is the timeline (RG-07):
+    // this frame waits for the last upload, and signals the value its slot is
+    // waited on by. A cubemap face and a minimised window draw with neither.
     wait_count = 0;
     signal_count = 0;
-    Com_Memset( signals, NULL, sizeof(signals) );
-    Com_Memset( waits, NULL, sizeof(waits) );
-
-#ifdef VK_CUBEMAP
-    if ( backEnd.viewParms.targetCube != NULL )
     {
-        if ( vk.image_uploaded != VK_NULL_HANDLE )
-        {
-            waits[wait_count++] = vk.image_uploaded;
-            vk.image_uploaded = VK_NULL_HANDLE;
-        }
-    } else 
-#endif
-    if ( !WIN_VK_IsMinimized() ) 
-    {
+        qboolean toSwapchain = (qboolean)( !WIN_VK_IsMinimized() && vk.cmd->swapchain_image_acquired );
 #ifdef VK_CUBEMAP
-        if ( vk.cmd->swapchain_image_acquired )
+        if ( backEnd.viewParms.targetCube != NULL )
+            toSwapchain = qfalse;
 #endif
+        if ( toSwapchain )
         {
+            waits[wait_count++] = vk.cmd->image_acquired;
             signals[signal_count++] = vk.swapchain_rendering_finished[ vk.cmd->swapchain_image_index ];
         }
-        waits[wait_count++] = vk.cmd->image_acquired;
-
-		if ( vk.image_uploaded != VK_NULL_HANDLE ) 
-        {
-			waits[wait_count++] = vk.image_uploaded;
-			signals[signal_count++] = vk.cmd->rendering_finished2;
-			vk.rendering_finished = vk.cmd->rendering_finished2;
-			vk.image_uploaded = VK_NULL_HANDLE;
-		} 
-        else if ( vk.rendering_finished != VK_NULL_HANDLE ) 
-        {
-			waits[wait_count++] = vk.rendering_finished;
-            signals[signal_count++] = vk.cmd->rendering_finished2;
-			vk.rendering_finished = vk.cmd->rendering_finished2;
-		}
     }
-
-	submit_info.waitSemaphoreCount      = wait_count;
-	submit_info.pWaitSemaphores         = &waits[0];
-	submit_info.pWaitDstStageMask       = &wait_dst_stage_mask[0];
-	submit_info.signalSemaphoreCount    = signal_count;
-    submit_info.pSignalSemaphores       = &signals[0];
 
     {
         const int64_t   submitBegan = Sys_Nanoseconds();
 
-        VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, vk.cmd->rendering_finished_fence ) );
+        vk.cmd->submitted = vk_queue_submit( vk.cmd->command_buffer,
+            waits, wait_dst_stage_mask, wait_count, signals, signal_count,
+            vk.uploadValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
+        vk.frameValue = vk.cmd->submitted;
 
         vk_frameSubmitNs += Sys_Nanoseconds() - submitBegan;
     }
@@ -2680,7 +2747,7 @@ void vk_read_pixels( byte *buffer, uint32_t width, uint32_t height )
     uint32_t i, n;
     qboolean invalidate_ptr;
 
-    VK_CHECK(vkWaitForFences(vk.device, 1, &vk.cmd->rendering_finished_fence, VK_FALSE, 1e12));
+    vk_timeline_wait( vk.cmd->submitted, "vk_read_pixels" );
 
     {
         if (vk.capture.image) {

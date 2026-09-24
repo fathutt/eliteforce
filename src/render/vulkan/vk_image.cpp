@@ -1735,40 +1735,25 @@ void vk_staging_report( void )
 // FIX-25.
 static void vk_wait_aux_fence( void )
 {
-	VkResult res;
-
-	if ( !vk.aux_fence_wait ) {
+	if ( !vk.stagingValue ) {
 		return;
 	}
 
-	res = vkWaitForFences( vk.device, 1, &vk.aux_fence, VK_TRUE, 5 * 1000000000ULL );
-
-	if ( res != VK_SUCCESS ) {
-		vk_staging_report();
-		Com_Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
-	}
-
-	vkResetFences( vk.device, 1, &vk.aux_fence );
-	vk.aux_fence_wait = qfalse;
+	vk_timeline_wait( vk.stagingValue, __func__, vk_staging_report );
+	vk.stagingValue = 0;
 }
 
 static qboolean vk_wait_staging_buffer( void )
 {
-	if ( vk.aux_fence_wait ) {
-		VkResult res = vkWaitForFences( vk.device, 1, &vk.aux_fence, VK_TRUE, 5 * 1000000000ULL );
-
-		if ( res != VK_SUCCESS ) {
-			vk_staging_report();
-			Com_Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
-		}
-		vkResetFences( vk.device, 1, &vk.aux_fence );
-		VK_CHECK( vkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
-		vk.staging_buffer.offset = 0; // FIXME: is this correct?
-		vk.aux_fence_wait = qfalse;
-		return qtrue;
-	} else {
+	if ( !vk.stagingValue ) {
 		return qfalse;
 	}
+
+	vk_timeline_wait( vk.stagingValue, __func__, vk_staging_report );
+	VK_CHECK( vkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
+	vk.staging_buffer.offset = 0; // FIXME: is this correct?
+	vk.stagingValue = 0;
+	return qtrue;
 }
 
 
@@ -1822,14 +1807,6 @@ void vk_staging_cost_report( void )
 void vk_flush_staging_buffer( qboolean final )
 {
 	const int64_t	flushStarted = Sys_Nanoseconds();
-	const VkPipelineStageFlags wait_dst_stage_mask[2] = {
-		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-		VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT
-	};
-	VkSemaphore waits[2];
-	uint32_t wait_count;
-	VkSubmitInfo submit_info;
-	VkResult res;
 
 	if ( vk.staging_buffer.offset == 0 ) {
 		return;
@@ -1847,84 +1824,40 @@ void vk_flush_staging_buffer( qboolean final )
 
 	VK_CHECK( vkEndCommandBuffer( vk.staging_command_buffer ) );
 
-	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit_info.pNext = NULL;
-
-	wait_count = 0;
-
-	if ( vk.rendering_finished != VK_NULL_HANDLE ) {
-		// first call after previous queue submission?
-		waits[wait_count++] = vk.rendering_finished;
-		vk.rendering_finished = VK_NULL_HANDLE;
-	}
-
-	// AN UPLOAD NOBODY HAS WAITED FOR YET IS WAITED FOR HERE, and until now it
-	// was a fatal error instead.
+	// THE BATCH GOES AFTER EVERYTHING ALREADY SUBMITTED - RG-07.
 	//
-	// vk.image_uploaded is a reference to the one binary semaphore the upload
-	// queue signals. vk_begin_frame's flush sets it; vk_end_frame's submission
-	// is what consumes it. Between those two the frame is open, and an image
-	// REPLACED while a frame is open submits its upload straight away rather
-	// than queuing it (see the vk_image_replaced block below) - so the second
-	// flush lands with the first one's signal still outstanding.
+	// It waits on the GPU for the timeline's last value. That covers the two
+	// things two binary semaphores used to say separately, each with its own
+	// rule about when it was set and consumed: the frame that may still be
+	// reading an image this batch overwrites (rendering_finished), and an
+	// earlier batch this one must not overtake (image_uploaded - the one that
+	// was an ERR_FATAL on every retail start-up, because the intro cinematic
+	// replaces *scratch0 while a frame is open and a second flush landed with
+	// the first one's signal still outstanding). A wait on a value is not
+	// consumed, so there is no longer an order in which they can be misused.
 	//
-	// That is not a broken state, it is an ordering requirement: this submission
-	// must not overtake the one that has not been waited for. So wait for it.
-	// Signalling the same binary semaphore twice without a wait in between is
-	// what would actually be wrong, and waiting here is precisely what stops it.
-	//
-	// It fired as "Vulkan: incorrect state during image upload" - ERR_FATAL,
-	// which on Windows is a message box and an exit - on the retail intro
-	// cinematic of both games, every single start-up: the cinematic replaces
-	// *scratch0 once a frame, which is the one thing in either game that
-	// replaces an image mid-frame. NOTHING ON THIS BENCH DOES: the fixture has
-	// no cinematic, no video, and no texture that changes size while a frame is
-	// recording, so every lane was green while the shipped build could not reach
-	// the main menu on real data.
-	if ( vk.image_uploaded != VK_NULL_HANDLE ) {
-		waits[wait_count++] = vk.image_uploaded;
-		vk.image_uploaded = VK_NULL_HANDLE;
-	}
-
-	submit_info.waitSemaphoreCount = wait_count;
-	submit_info.pWaitSemaphores = wait_count ? &waits[0] : NULL;
-	submit_info.pWaitDstStageMask = wait_count ? &wait_dst_stage_mask[0] : NULL;
-
-	submit_info.commandBufferCount = 1;
-	submit_info.pCommandBuffers = &vk.staging_command_buffer;
-
-	// Both branches below submit with vk.aux_fence, so both need it free first.
-	// On the ordinary path this is a no-op - vk_upload_image has already waited
-	// through vk_wait_staging_buffer - and on the paths that had no such
-	// guarantee it is the fix. FIX-25.
+	// And first the CPU waits for the previous batch, if nobody has: it ran from
+	// this same command buffer (FIX-25 - R_ReloadImages and the VBO path reach
+	// here without vk_wait_staging_buffer).
 	vk_wait_aux_fence();
 
-	if ( final ) {
-		// final submission before recording
-		submit_info.signalSemaphoreCount = 1;
-		submit_info.pSignalSemaphores = &vk.image_uploaded2;
-		vk.image_uploaded = vk.image_uploaded2;
-		VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, vk.aux_fence ) );
-		vk.aux_fence_wait = qtrue;
-	} else {
-		// if submission before another upload then do explicit wait
-		submit_info.signalSemaphoreCount = 0;
-		submit_info.pSignalSemaphores = NULL;
-		VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, vk.aux_fence ) );
-		res = vkWaitForFences( vk.device, 1, &vk.aux_fence, VK_TRUE, 5 * 1000000000ULL );
-		if ( res != VK_SUCCESS ) {
-			vk_staging_report();
-			Com_Error( ERR_FATAL, "vkWaitForFences() failed with %s at %s", vk_result_string( res ), __func__ );
+	{
+		const uint64_t	value = vk_queue_submit( vk.staging_command_buffer, NULL, NULL, 0, NULL, 0,
+			vk.timelineValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
+
+		vk.uploadValue = value;
+
+		if ( final ) {
+			// Handed to the frame: vk_end_frame waits for uploadValue on the GPU,
+			// and the next batch waits for it on the CPU through stagingValue.
+			vk.stagingValue = value;
+		} else {
+			// Another upload is about to be recorded into this command buffer,
+			// so this one has to be finished first.
+			vk_timeline_wait( value, __func__, vk_staging_report );
+			vk.stagingValue = 0;
+			VK_CHECK( vkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
 		}
-		vkResetFences( vk.device, 1, &vk.aux_fence );
-		// AND SAY SO. This branch has waited for its own submission and reset
-		// the fence, so nothing is outstanding - but the flag was left as it
-		// was found, so a true carried in from an earlier final submission
-		// survived a reset it had already been paid for. The next
-		// vk_wait_staging_buffer then waited five seconds on a fence nobody was
-		// going to signal and called it fatal. FIX-25.
-		vk.aux_fence_wait = qfalse;
-		VK_CHECK( vkResetCommandBuffer( vk.staging_command_buffer, 0 ) );
 	}
 	vk_stagingFlushNs += Sys_Nanoseconds() - flushStarted;
 }

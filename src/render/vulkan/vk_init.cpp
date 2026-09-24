@@ -765,7 +765,6 @@ void get_scissor_rect( VkRect2D *r ) {
 static void vk_render_splash( void )
 {
 	VkCommandBufferBeginInfo	begin_info;
-	VkSubmitInfo				submit_info;
 	VkPresentInfoKHR			present_info;
 	VkPipelineStageFlags		wait_dst_stage_mask;
 	VkImage						imageBuffer;
@@ -895,16 +894,15 @@ static void vk_render_splash( void )
 
 	wait_dst_stage_mask = VK_PIPELINE_STAGE_TRANSFER_BIT;
 
-	submit_info.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
-	submit_info.pNext = NULL;
-	submit_info.commandBufferCount = 1;
-	submit_info.pCommandBuffers = &vk.cmd->command_buffer;
-	submit_info.waitSemaphoreCount = 1;
-	submit_info.pWaitSemaphores = &vk.cmd->image_acquired;
-	submit_info.pWaitDstStageMask = &wait_dst_stage_mask;
-	submit_info.signalSemaphoreCount = 1;
-	submit_info.pSignalSemaphores = &vk.swapchain_rendering_finished[ vk.cmd->swapchain_image_index ];
-	VK_CHECK( vkQueueSubmit( vk.queue, 1, &submit_info, VK_NULL_HANDLE ) );
+	// On the timeline like every submission (RG-07), and the slot remembers the
+	// value: this used to be the one submission with neither a fence nor a
+	// semaphore anyone waited on, so the next vk_begin_frame on the same slot
+	// re-recorded a command buffer the queue might still have been executing.
+	vk.cmd->submitted = vk_queue_submit( vk.cmd->command_buffer,
+		&vk.cmd->image_acquired, &wait_dst_stage_mask, 1,
+		&vk.swapchain_rendering_finished[ vk.cmd->swapchain_image_index ], 1,
+		vk.uploadValue, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT );
+	vk.cmd->waitForFence = qtrue;
 
 	present_info.sType = VK_STRUCTURE_TYPE_PRESENT_INFO_KHR;
 	present_info.pNext = NULL;
