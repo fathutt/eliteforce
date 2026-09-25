@@ -20,12 +20,18 @@ the owner's decision of 24 September 2026 (AMG-01). Same licence.
 
 #include <algorithm>
 #include <filesystem>
+#include <iterator>
 #include <system_error>
 
 #include <zlib.h>
 
 namespace df3migrate
 {
+
+namespace
+{
+#include "tools/migrate/mp_only.inc"
+} // namespace
 
 // ---------------------------------------------------------------------------
 // SHA-1, from FIPS 180-4 section 6.1.
@@ -770,6 +776,26 @@ const char* NotAnAsset(const std::string& path)
             return "a multiplayer team skin; thrown out by the owner (25.09, plan 11)";
         if (base == "model_siege.skin" || path == "models/players/morgan/model_default_mp.skin")
             return "a multiplayer skin; thrown out by the owner (25.09, plan 11)";
+    }
+    // The retail fonts: DF3 has a font of its own ("why keep the old retail
+    // ones?" - the owner, 25.09, plan 12).
+    if (path.compare(0, 6, "fonts/") == 0)
+        return "a retail font; DF3 has its own (the owner, 25.09, plan 12)";
+    // The pictures and materials only multiplayer names (the owner, 25.09,
+    // plan 12; the lists and how they were made: mp_only.inc). A picture
+    // by its name without the extension; a material by its name, which has
+    // none.
+    {
+        const bool bPicture = ext == ".tga" || ext == ".jpg" || ext == ".jpeg" || ext == ".png";
+        const std::string stem = bPicture ? path.substr(0, path.size() - ext.size()) : path;
+        auto listed = [&stem](const char* const* first, const char* const* last) {
+            return std::binary_search(first, last, stem.c_str(),
+                                      [](const char* a, const char* b) { return strcmp(a, b) < 0; });
+        };
+        if (bPicture && listed(std::begin(kMpOnlyPictures), std::end(kMpOnlyPictures)))
+            return "a picture only multiplayer names; thrown out by the owner (25.09, plan 12)";
+        if (ext.empty() && listed(std::begin(kMpOnlyMaterials), std::end(kMpOnlyMaterials)))
+            return "a material only multiplayer names; thrown out by the owner (25.09, plan 12)";
     }
     return nullptr;
 }

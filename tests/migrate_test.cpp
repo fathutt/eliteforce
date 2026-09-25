@@ -225,7 +225,8 @@ void TestCompareAndRules()
     CHECK(NotAnAsset("levelshots/ffa_bespin.jpg") == nullptr);
     // Multiplayer's models and skins, thrown out by the owner on 25.09.
     CHECK(NotAnAsset("models/map_objects/mp/force_boon.md3") != nullptr);
-    CHECK(NotAnAsset("models/map_objects/mp/force_boon.jpg") == nullptr); // SP models draw these
+    CHECK(NotAnAsset("models/map_objects/mp/force_push.jpg") == nullptr); // Outcast's holocron draws it
+    CHECK(NotAnAsset("models/map_objects/mp/force_boon.jpg") != nullptr); // only the thrown-out model
     CHECK(NotAnAsset("models/map_objects/mp/mp.gla") != nullptr);
     CHECK(NotAnAsset("models/map_objects/korriban/statue_guard.md3") != nullptr);
     CHECK(NotAnAsset("models/map_objects/korriban/statue_guard_1.md3") != nullptr);
@@ -238,6 +239,16 @@ void TestCompareAndRules()
     CHECK(NotAnAsset("models/players/cultist/model_red.skin") == nullptr);
     CHECK(NotAnAsset("models/players/swoop/model_blue.skin") == nullptr);
     CHECK(NotAnAsset("models/players/kyle/model_default.skin") == nullptr);
+    // The retail fonts, and what only multiplayer names (the owner, 25.09).
+    CHECK(NotAnAsset("fonts/ergoec.png") != nullptr);
+    CHECK(NotAnAsset("levelshots/mp/ffa1.jpg") != nullptr);
+    CHECK(NotAnAsset("levelshots/kejim_post.jpg") == nullptr);
+    CHECK(NotAnAsset("textures/bounty/wall1.jpg") != nullptr);
+    CHECK(NotAnAsset("textures/bounty/wall1.tga") != nullptr);
+    CHECK(NotAnAsset("gfx/menus/menu_blendbox_extended") != nullptr);
+    CHECK(NotAnAsset("textures/bounty/wall1") == nullptr); // the name alone is a material's
+    CHECK(NotAnAsset("models/players/kyle/icon_default.jpg") != nullptr);
+    CHECK(NotAnAsset("models/players/jedi_hm/icon_head_a1.jpg") == nullptr);
 }
 
 void TestManifestAndPlace()
