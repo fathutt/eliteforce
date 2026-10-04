@@ -1272,7 +1272,11 @@ static void CG_PlayerAnimEvents( int animFileIndex, qboolean torso, int oldFrame
 			anim = PM_LegsAnimForFrame( &g_entities[entNum], frame );
 		}
 
-		if ( anim != oldAnim )
+		// -1 is "this frame is in no animation of the set" - both ends of the
+		// range can say it, and two -1s compared equal and indexed the
+		// table at -1 (FND-06, AUD-06: t1_danger, t2_trip, and every map
+		// with a cinematic once FND-01 let cinematic skeletons animate).
+		if ( anim < 0 || anim != oldAnim )
 		{//not in same anim
 			inSameAnim = qfalse;
 			//FIXME: we *could* see if the oldFrame was *just about* to play the keyframed sound...
