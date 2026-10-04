@@ -217,7 +217,17 @@ extern	int		s_rawend;
 extern	vec3_t	listener_origin;
 extern	dma_t	dma;
 
-#define	MAX_RAW_SAMPLES	16384
+// THE RAW RING HOLDS A WHOLE FIRST PACKET OF A VIDEO'S SOUND (SND-09).
+// A RoQ's first audio chunk is about half a second - 23520 samples once
+// resampled to 44.1 kHz - and the ring was 16384: the start of every video
+// wrapped onto itself, which is the crackle heard under the opening logos.
+// Found and fixed upstream in OpenJK PR #1355 (Rugaliz, October 2026); the
+// other half of that PR, music and video taking turns in the ring, has been
+// here since bd330998 (S_MusicWouldFightACinematic). Must be a power of two.
+#define	MAX_RAW_SAMPLES	65536
+// How far ahead streamed music is buffered: the old ring size, so the music
+// still answers volume and dynamic-music changes as quickly as it did.
+#define	MUSIC_RAW_LOOKAHEAD	16384
 extern	portable_samplepair_t	s_rawsamples[MAX_RAW_SAMPLES];
 portable_samplepair_t *S_GetRawSamplePointer();	// TA added this, but it just returns the s_rawsamples[] array above. Oh well...
 

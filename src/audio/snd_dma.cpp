@@ -1583,6 +1583,18 @@ portable_samplepair_t *S_GetRawSamplePointer() {
 	return s_rawsamples;
 }
 
+// One 16-bit sample of a raw stream at a fractional position, linearly
+// interpolated. A video's 22050 Hz soundtrack played at 44.1 kHz used to repeat
+// every sample, which folds its top octave back down as a metallic haze
+// (SND-09, from OpenJK PR #1355).
+static inline int S_RawLerp16( const short *data, int src, float frac, int samples, int channels, int ch )
+{
+	const int next = ( src + 1 < samples ) ? src + 1 : src;
+	const int a = data[src * channels + ch];
+	const int b = data[next * channels + ch];
+	return a + (int)( ( b - a ) * frac );
+}
+
 /*
 ============
 S_RawSamples
@@ -1653,8 +1665,8 @@ void S_RawSamples( int samples, int rate, int width, int channels, const byte *d
 					//Don't overflow if resampling.
 					if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
 						break;
-					s_rawsamples[dst].left = ((short *)data)[src*2] * intVolume;
-					s_rawsamples[dst].right = ((short *)data)[src*2+1] * intVolume;
+					s_rawsamples[dst].left = S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 0 ) * intVolume;
+					s_rawsamples[dst].right = S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 1 ) * intVolume;
 				}
 			}
 			else
@@ -1669,8 +1681,8 @@ void S_RawSamples( int samples, int rate, int width, int channels, const byte *d
 					//Don't overflow if resampling.
 					if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
 						break;
-					s_rawsamples[dst].left  += ((short *)data)[src*2] * intVolume;
-					s_rawsamples[dst].right += ((short *)data)[src*2+1] * intVolume;
+					s_rawsamples[dst].left  += S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 0 ) * intVolume;
+					s_rawsamples[dst].right += S_RawLerp16( (short *)data, src, i*scale - src, samples, 2, 1 ) * intVolume;
 				}
 			}
 		}
@@ -1689,8 +1701,8 @@ void S_RawSamples( int samples, int rate, int width, int channels, const byte *d
 				//Don't overflow if resampling.
 				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
 					break;
-				s_rawsamples[dst].left = ((short *)data)[src] * intVolume;
-				s_rawsamples[dst].right = ((short *)data)[src] * intVolume;
+				s_rawsamples[dst].left = S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
+				s_rawsamples[dst].right = S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
 			}
 		}
 		else
@@ -1705,8 +1717,8 @@ void S_RawSamples( int samples, int rate, int width, int channels, const byte *d
 				//Don't overflow if resampling.
 				if (s_rawend > rawEndStart + MAX_RAW_SAMPLES)
 					break;
-				s_rawsamples[dst].left  += ((short *)data)[src] * intVolume;
-				s_rawsamples[dst].right += ((short *)data)[src] * intVolume;
+				s_rawsamples[dst].left  += S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
+				s_rawsamples[dst].right += S_RawLerp16( (short *)data, src, i*scale - src, samples, 1, 0 ) * intVolume;
 			}
 		}
 	}
@@ -1782,6 +1794,24 @@ void S_RawSamples( int samples, int rate, int width, int channels, const byte *d
 				s_rawsamples[dst].left  += (((byte *)data)[src]-128) * intVolume;
 				s_rawsamples[dst].right += (((byte *)data)[src]-128) * intVolume;
 			}
+		}
+	}
+
+	// The resampling loops stop at a full ring and drop the rest of the
+	// packet: that is how the opening logos lost a sixth of a second of sound
+	// at every video start, and nothing said so (SND-09). Said now, in yellow,
+	// the first few times.
+	if ( scale != 1.0f ) {
+		int wanted = (int)( samples / scale );
+		while ( (int)( wanted * scale ) < samples ) {
+			wanted++;
+		}
+		const int got = s_rawend - rawEndStart;
+		static int said;
+		if ( got < wanted && said < 8 ) {
+			said++;
+			Com_Printf( S_COLOR_YELLOW "S_RawSamples: %d of %d sample(s) of a %d Hz stream did not fit the raw ring of %d and were dropped\n",
+				wanted - got, wanted, rate, MAX_RAW_SAMPLES );
 		}
 	}
 
@@ -3263,9 +3293,9 @@ static qboolean S_UpdateBackgroundTrack_Actual( MusicInfo_t *pMusicInfo, qboolea
 		s_rawend = s_soundtime;
 	}
 
-	while ( s_rawend < s_soundtime + MAX_RAW_SAMPLES )
+	while ( s_rawend < s_soundtime + MUSIC_RAW_LOOKAHEAD )
 	{
-		bufferSamples = MAX_RAW_SAMPLES - (s_rawend - s_soundtime);
+		bufferSamples = MUSIC_RAW_LOOKAHEAD - (s_rawend - s_soundtime);
 
 		// decide how much data needs to be read from the file
 		fileSamples = bufferSamples * pMusicInfo->s_backgroundInfo.rate / dma.speed;
