@@ -2842,9 +2842,24 @@ void FS_FetchThreadRelease( void )
 	fs_fetchGeneration = 0;
 }
 
+// CLOSED WHEN THE THREAD ENDS. Nothing called FS_FetchThreadRelease from a
+// thread that was about to exit, so every decode worker took its open handles
+// to the grave: LeakSanitizer reported unzOpenInternal <- FS_FetchZipFor on 35
+// of 59 retail maps (FND-65, AUD-06). A thread_local with a destructor is the
+// one place that runs on every thread's way out, whoever created the thread,
+// so the release does not depend on each pool remembering to ask for it. It is
+// touched in FS_FetchZipFor because a thread_local is only constructed - and
+// its destructor only registered - in a thread that uses it.
+struct fetchZipRelease_t {
+	~fetchZipRelease_t() { FS_FetchThreadRelease(); }
+};
+static thread_local fetchZipRelease_t	fs_fetchZipRelease;
+
 static unzFile FS_FetchZipFor( const pack_t *pack, int generation )
 {
 	int i, spare = -1;
+
+	(void)&fs_fetchZipRelease;
 
 	if ( fs_fetchGeneration != generation ) {
 		FS_FetchThreadRelease();
