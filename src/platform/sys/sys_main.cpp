@@ -840,13 +840,21 @@ void Sys_SigHandler( int signal )
 	else
 	{
 		signalcaught = qtrue;
-		//VM_Forced_Unload_Start();
+		// Said first, while stderr is the only thing certain to still work:
+		// whatever the shutdown below runs into, this line is in the log
+		// ahead of it and names what actually happened.
+		fprintf( stderr, "Received signal %d, shutting down\n", signal );
+		// THE SERVER GOES FIRST, in the order Com_Quit_f uses. The game
+		// module reaches the renderer through the server's import table
+		// (SV_G2API_* call re.*), and CL_Shutdown clears re - so with the
+		// client first, ShutdownGame called a null pointer and the crash
+		// in the handler replaced the original fault in every report: an
+		// assertion on seventeen retail maps read as "segfault on exit"
+		// (FND-02, AUD-06).
+		SV_Shutdown(va("Received signal %d", signal) );
 #ifndef DEDICATED
 		CL_Shutdown();
-		//CL_Shutdown(va("Received signal %d", signal), qtrue, qtrue);
 #endif
-		SV_Shutdown(va("Received signal %d", signal) );
-		//VM_Forced_Unload_Done();
 	}
 
 	if( signal == SIGTERM || signal == SIGINT )
