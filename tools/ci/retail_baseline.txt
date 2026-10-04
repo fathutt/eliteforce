@@ -44,6 +44,9 @@
 275895 assets/textures/df3/water_ripple.png
 281835 assets/textures/df3/water_swell.png
 1450 cmake/modules/LICENSE_1_0.txt
+124511 packaging/windows/icons/df3.ico
+134428 packaging/windows/icons/df3_jo.ico
+1708 packaging/windows/icons/license.txt
 66367 packaging/windows/icons/png/jo128.png
 1637 packaging/windows/icons/png/jo16.png
 263421 packaging/windows/icons/png/jo256.png
@@ -60,13 +63,11 @@
 17069 packaging/windows/icons/png/sp64.png
 348591 packaging/windows/icons/source/jo_bg.jpg
 332819 packaging/windows/icons/source/mp_bg.jpg
-370681 packaging/windows/icons/source/sp_bg.jpg
 198299 packaging/windows/icons/source/openjk.blend
-124511 packaging/windows/icons/df3.ico
-134428 packaging/windows/icons/df3_jo.ico
-1708 packaging/windows/icons/license.txt
+370681 packaging/windows/icons/source/sp_bg.jpg
 1716 packaging/windows/openjk.natvis
 1013 tools/ci/badbsp_refusals.txt
+39880 tools/migrate/mp_only.inc
 25 tools/verify/fixtures/base/default.cfg
 5381 tools/verify/fixtures/base/ext_data/NPCs.cfg
 5395 tools/verify/fixtures/base/ext_data/npcs/df3.npc
