@@ -193,7 +193,9 @@ void G_ReadSessionData( gclient_t *client ) {
 
 	i=0;
 	var = strtok( s, " " );
-	while( var != NULL )
+	// Bounded by the array, not by the string (FND-21, AUD-06): the cvar is
+	// text anybody can set, and more numbers than NUM_FORCE_POWERS wrote past the end.
+	while( var != NULL && i < NUM_FORCE_POWERS )
 	{
       /* While there are tokens in "s" */
 	  client->sess.missionStats.forceUsed[i++] = atoi(var);
@@ -207,7 +209,9 @@ void G_ReadSessionData( gclient_t *client ) {
 
 	i=0;
 	var = strtok( s, " " );
-	while( var != NULL )
+	// Bounded by the array, not by the string (FND-21, AUD-06): the cvar is
+	// text anybody can set, and more numbers than WP_NUM_WEAPONS wrote past the end.
+	while( var != NULL && i < WP_NUM_WEAPONS )
 	{
       /* While there are tokens in "s" */
 	  client->sess.missionStats.weaponUsed[i++] = atoi(var);
