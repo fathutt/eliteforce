@@ -3037,8 +3037,10 @@ NPC_ReserveCombatPoint
 
 qboolean NPC_ReserveCombatPoint( int combatPointID )
 {
-	//Make sure it's valid
-	if ( combatPointID > level.numCombatPoints )
+	//Make sure it's valid. -1 is "none", which callers pass straight in, and
+	//numCombatPoints itself is one past the end (FND-04, AUD-06: four retail
+	//Outcast maps read combatPoints[-1]). Same check in Reserve and Free.
+	if ( combatPointID < 0 || combatPointID >= level.numCombatPoints )
 		return qfalse;
 
 	//Make sure it's not already occupied
@@ -3063,8 +3065,10 @@ qboolean NPC_FreeCombatPoint( int combatPointID, qboolean failed )
 	{//remember that this one failed for us
 		NPCInfo->lastFailedCombatPoint = combatPointID;
 	}
-	//Make sure it's valid
-	if ( combatPointID > level.numCombatPoints )
+	//Make sure it's valid. -1 is "none", which callers pass straight in, and
+	//numCombatPoints itself is one past the end (FND-04, AUD-06: four retail
+	//Outcast maps read combatPoints[-1]). Same check in Reserve and Free.
+	if ( combatPointID < 0 || combatPointID >= level.numCombatPoints )
 		return qfalse;
 
 	//Make sure it's currently occupied

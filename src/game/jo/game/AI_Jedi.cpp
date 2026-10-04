@@ -4601,7 +4601,8 @@ void NPC_Jedi_Pain( gentity_t *self, gentity_t *inflictor, gentity_t *other, con
 qboolean Jedi_CheckDanger( void )
 {
 	int alertEvent = NPC_CheckAlertEvents( qtrue, qtrue );
-	if ( level.alertEvents[alertEvent].level >= AEL_DANGER )
+	// -1 is "no event" (FND-05, AUD-06)
+	if ( alertEvent >= 0 && level.alertEvents[alertEvent].level >= AEL_DANGER )
 	{//run away!
 		if ( !level.alertEvents[alertEvent].owner
 			|| !level.alertEvents[alertEvent].owner->client
