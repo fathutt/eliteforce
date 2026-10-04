@@ -2426,6 +2426,57 @@ void G2API_AddSkinGore(CGhoul2Info_v &ghoul2,SSkinGoreData &gore)
 }
 #endif
 
+// THE CINEMATIC SKELETON, FOUND BY NAME (FND-01, AUD-06).
+//
+// Single-player switches a character onto the level's cinematic skeleton with
+// an offset: the game precaches _humanoid.gla and then
+// _humanoid_<map>/_humanoid_<map>.gla, asserts the second got the next model
+// handle, and from then on asks for "animIndex + 1". That contract held in the
+// retail renderer, which registered models once. This one registers them
+// twice - the server spawns the map's entities inside the window where the
+// model table is wiped, and the client registers again in its own order - so
+// by the time anything animates, animIndex + 1 is whatever model happened to
+// come next. On seventeen of thirty-four Academy maps it was not a skeleton at
+// all: setup failed, every cinematic character lost its model pointers, and
+// G_StandardHumanoid's assert was the first thing to notice.
+//
+// So an offset is resolved by name. The only skeleton the game gives a
+// cinematic companion is "<dir>/<name>" -> "models/players/<name>_<map>/
+// <name>_<map>", with the map from the server's own cvar. The handle is cached
+// and re-checked against the header's name, because a wipe of the model table
+// renumbers everything.
+static model_s *G2_AnimModelFor( const mdxmHeader_t *mdxm, int offset )
+{
+	if ( offset == 0 ) {
+		return R_GetModelByHandle( mdxm->animIndex );
+	}
+
+	const char *base = strrchr( mdxm->animName, '/' );
+	base = base ? base + 1 : mdxm->animName;
+	const char *map = Cvar_VariableString( "mapname" );
+	if ( !base[0] || !map[0] ) {
+		return NULL;
+	}
+
+	static qhandle_t	cached;
+	char				stem[MAX_QPATH];
+	Com_sprintf( stem, sizeof( stem ), "models/players/%s_%s/%s_%s", base, map, base, map );
+
+	if ( cached ) {
+		model_s				*mod = R_GetModelByHandle( cached );
+		const mdxaHeader_t	*anim = mod ? R_GetGhoul2AnimHeader( mod ) : NULL;
+		if ( anim && !Q_stricmp( anim->name, stem ) ) {
+			return mod;
+		}
+	}
+
+	cached = RE_RegisterModel( va( "%s.gla", stem ) );
+	if ( !cached ) {
+		return NULL;
+	}
+	return R_GetModelByHandle( cached );
+}
+
 qboolean G2_TestModelPointers(CGhoul2Info *ghlInfo) // returns true if the model is properly set up
 {
 	G2ERROR(ghlInfo,"NULL ghlInfo");
@@ -2467,7 +2518,7 @@ qboolean G2_TestModelPointers(CGhoul2Info *ghlInfo) // returns true if the model
 				// version of this line has no offset in it, so with the
 				// multiplayer body transplanted here the offset was stored,
 				// read, and never applied to anything.
-				ghlInfo->animModel = R_GetModelByHandle(mdxm->animIndex + ghlInfo->animModelIndexOffset);
+				ghlInfo->animModel = G2_AnimModelFor( mdxm, ghlInfo->animModelIndexOffset );
 				if (ghlInfo->animModel)
 				{
 					ghlInfo->aHeader = R_GetGhoul2AnimHeader( ghlInfo->animModel );
@@ -2573,7 +2624,7 @@ bool G2_SetupModelPointers(CGhoul2Info *ghlInfo) // returns true if the model is
 				// version of this line has no offset in it, so with the
 				// multiplayer body transplanted here the offset was stored,
 				// read, and never applied to anything.
-				ghlInfo->animModel = R_GetModelByHandle(mdxm->animIndex + ghlInfo->animModelIndexOffset);
+				ghlInfo->animModel = G2_AnimModelFor( mdxm, ghlInfo->animModelIndexOffset );
 				G2ERROR(ghlInfo->animModel,va("NULL Model (gla) %s",ghlInfo->mFileName));
 				if (ghlInfo->animModel)
 				{
