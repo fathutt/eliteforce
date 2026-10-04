@@ -2949,6 +2949,12 @@ static	void R_LoadSurfaces( const lump_t *surfs, const lump_t *verts, const lump
 		case MST_PATCH:
 			DF3_BSP_TIME( "of which patches",
 				ParseMesh ( in, dv + firstVert, totalVerts - firstVert, out, worldData, index ) );
+			// ONLY A GRID HAS GRID BOUNDS (FND-03, AUD-06). ParseMesh points a
+			// nodraw patch at a static SF_SKIP marker - one int - and this read
+			// meshBounds out of it as if it were a whole srfGridMesh_t: off the
+			// end of a global on six retail maps (t1_fatal, vjun1-3, yavin2,
+			// ns_hideout). A skipped surface keeps the cullinfo it was born with.
+			if ( *out->data == SF_GRID )
 			{
 				srfGridMesh_t *surface = (srfGridMesh_t *)out->data;
 
