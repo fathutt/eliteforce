@@ -32,6 +32,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/sstring.h"
 #include "core/saved_game_helper.h"
 
+#include <string>
+#include <vector>
+
 extern void OBJ_LoadTacticalInfo(void);
 
 extern void G_LoadSave_WriteMiscData(void);
@@ -175,7 +178,11 @@ static const save_field_t savefields_gClient[] =
 };
 
 // TODO FIXME mrwonko: this has no business being a global variable. WTF Raven?
-static std::list<sstring_t> strList;
+// THE STRING LIST KEEPS THE WHOLE STRING (FND-12, AUD-06). It was a list of
+// sstring_t, which holds 63 characters: GetStringNum recorded strlen + 1 in the
+// field and the writer then wrote the truncated copy, so any string field
+// longer than that made a save that could not be loaded back.
+static std::list<std::string> strList;
 
 
 /////////// char * /////////////
@@ -200,11 +207,18 @@ static char *GetStringPtr(int iStrlen, char *psOriginal/*may be NULL*/)
 {
 	if (iStrlen != -1)
 	{
-		char sString[768];	// arb, inc if nec.
-
-		sString[0]=0;
-
-		assert(iStrlen+1<=(int)sizeof(sString));
+		// A LENGTH FROM THE FILE IS CHECKED BEFORE IT IS USED (FND-11, AUD-06).
+		// It came out of the field itself and went into a 768-byte stack
+		// buffer guarded by an assert, which is nothing in a release build: a
+		// save could write as far past the stack as it liked. And the bytes
+		// need not end in a zero, which strcmp and G_NewString then assumed.
+		// Sized to the string now, refused loudly when it is not a string.
+		if ( iStrlen < 1 || iStrlen > 65536 )
+		{
+			G_Error( "save game: a string field claims %d byte(s)\n", iStrlen );
+		}
+		std::vector<char> buffer( iStrlen );
+		char *sString = buffer.data();
 
 		df3::SavedGameHelper saved_game(
 			::gi.saved_game);
@@ -213,6 +227,11 @@ static char *GetStringPtr(int iStrlen, char *psOriginal/*may be NULL*/)
 			INT_ID('S', 'T', 'R', 'G'),
 			sString,
 			iStrlen);
+
+		if ( sString[iStrlen - 1] != '\0' )
+		{
+			G_Error( "save game: a string of %d byte(s) does not end in a zero\n", iStrlen );
+		}
 
 		// TAG_G_ALLOC is always blown away, we can never recycle
 		if (psOriginal && gi.bIsFromZone(psOriginal, TAG_G_ALLOC)) {
@@ -827,32 +846,6 @@ void saberInfoRetail_t::sg_export(
 	dst.type = type;
 }
 
-static void copy_retail_gclient_to_current(
-	const RetailGClient& src,
-	gclient_t& dst)
-{
-	const size_t src_pre_size = offsetof(RetailGClient, ps.saber[0]);
-	const size_t src_post_offset = offsetof(RetailGClient, ps.dualSabers);
-	const size_t src_post_size = sizeof(RetailGClient) - src_post_offset;
-	const size_t dst_post_offset = offsetof(gclient_t, ps.dualSabers);
-
-	::memcpy(
-		reinterpret_cast<char*>(&dst),
-		reinterpret_cast<const char*>(&src),
-		src_pre_size);
-
-	for (int i = 0; i < MAX_SABERS; ++i)
-	{
-		src.ps.saber[i].sg_export(
-			dst.ps.saber[i]);
-	}
-
-	::memcpy(
-		reinterpret_cast<char*>(&dst) + src_post_offset,
-		reinterpret_cast<const char*>(&src) + dst_post_offset,
-		src_post_size);
-}
-
 template<typename T>
 static void EvaluateFields(
 	const save_field_t* pFields,
@@ -873,27 +866,20 @@ static void EvaluateFields(
 	}
 	else
 	{
+		// A RETAIL SAVE IS REFUSED, LOUDLY (FND-15, AUD-06). A client chunk
+		// of the wrong size used to be tried as the retail game's client and
+		// copied across field by field - the one place where a retail save
+		// was still quietly accepted, against the rule that it is not ours
+		// to open, and the copy took its tail from the destination's offset
+		// in the source, reading past the stack object.
 		if (!saved_game.try_read_chunk(
 			ulChid,
 			instance))
 		{
-			RetailGClient retail_client;
-
-			saved_game.reset_buffer_offset();
-
-			if (saved_game.try_read(
-				retail_client))
-			{
-				copy_retail_gclient_to_current(
-					retail_client,
-					*reinterpret_cast<gclient_t*>(pbData));
-			}
-			else
-			{
-				::G_Error(
-					::va("EvaluateFields(): variable-sized chunk '%s' without handler!",
-						::SG_GetChidText(ulChid)));
-			}
+			::G_Error(
+				::va("save game: client chunk '%s' is not this engine's client - "
+					"saves from the retail game are not read\n",
+					::SG_GetChidText(ulChid)));
 		}
 	}
 
@@ -1091,6 +1077,16 @@ static void ReadGEntities(qboolean qbAutosave)
 		saved_game.read_chunk<int32_t>(
 			INT_ID('E', 'D', 'N', 'M'),
 			iEntIndex);
+
+		// AN ENTITY NUMBER FROM THE FILE IS CHECKED (FND-13, AUD-06). The
+		// writer walks the entities in order, so each number is greater than
+		// the last and below MAX_GENTITIES. Nothing checked either: a number
+		// out of range indexed g_entities past its end, and one that went
+		// backwards sent the j != iEntIndex loop below off through memory.
+		if ( iEntIndex <= iPreviousEntRead || iEntIndex >= MAX_GENTITIES )
+		{
+			G_Error( "save game: entity %d after entity %d (limit %d)\n", iEntIndex, iPreviousEntRead, MAX_GENTITIES );
+		}
 
 		if (iEntIndex >= globals.num_entities)
 		{

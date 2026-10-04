@@ -4,8 +4,8 @@
 # the recipe that computes the digest changed and --algorithm-change
 # says so. See ALGORITHM in that file.
 #
-version 23
-digest 328aca4dcc391dfb6196b4cc213520e95960ef1af398a74be35e60ce4b0c7092
+version 24
+digest 431d6051e597a9050041d4411b7806454e32669b347e1f803517e887484b143a
 algorithm per-game-v5
 #
 # Per file, so that a failure can say WHAT moved.
@@ -33,7 +33,7 @@ file src/game/ja/game/b_public.h 4dd8a7fc8c7413885a5a50f78b0f010560152f5473fc24f
 file src/game/ja/game/bg_public.h 801b9eff30f907ba90680a3e59182bc3f15e56e2091bf339a15a392a2ec0f177
 file src/game/ja/game/g_local.h 21c60995f8d40cefd9baf28f0537781630799132ba8ac06a6430fc60f99b5a33
 file src/game/ja/game/g_main.cpp 504711098431f885d8f40cc85fb565658765395fbf3d80ab9fce18fae72de90b
-file src/game/ja/game/g_savegame.cpp 79145d036488a0809f4541815429bf037179fbbfc59a5aa0ec2bb5a26fb95935
+file src/game/ja/game/g_savegame.cpp ae700ef0d3c224d26a6056490dada833db7e3809aebe6ebb0fd901e76b66f736
 file src/game/ja/game/g_shared.h b154cba99485e1f40775e88a28f8c2c55bd703eb2d70f6ea072e0e273b3031b7
 file src/game/ja/icarus/IcarusImplementation.cpp 931079e35bd646a2f2ecdc7e593b1ac15505b351b51f5c1490720d20647cbf92
 file src/game/jo/cgame/cg_main.cpp 45d26ed13c1b49b46c5e99fc6da0b57c676c5bbcd850cd73d082c0b36882a5e5

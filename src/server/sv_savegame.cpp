@@ -843,7 +843,10 @@ static const uint32_t DF3_SAVE_MAGIC = INT_ID('D', 'F', '3', 'S');
 // NPC_Vehicle in both games: misc_atst_use and misc_atst_die are gone from the
 // use and die function lists and NPC_VehicleSpawnUse moved into the shared
 // one, which renumbers the function indices a save stores.
-static const uint32_t DF3_SAVE_FORMAT_VERSION = 23;
+// Version 24, 5 October: AUD-06. String fields are written whole (the list
+// held 63 characters and wrote the truncated copy under the full length), and
+// a client chunk of the wrong size is refused instead of read as retail's.
+static const uint32_t DF3_SAVE_FORMAT_VERSION = 24;
 
 // Returns true when the file in hand is one of ours and one we can read.  Says
 // why when it is not, ONCE, naming both numbers - a loader that refuses without

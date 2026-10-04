@@ -35,6 +35,9 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 #include "core/sstring.h"
 #include "core/saved_game_helper.h"
 
+#include <string>
+#include <vector>
+
 extern void OBJ_LoadTacticalInfo(void);
 
 extern int Q3_VariableSave( void );
@@ -199,7 +202,11 @@ static const save_field_t savefields_gClient[] =
 };
 
 
-static std::list<sstring_t> strList;
+// THE STRING LIST KEEPS THE WHOLE STRING (FND-12, AUD-06). It was a list of
+// sstring_t, which holds 63 characters: GetStringNum recorded strlen + 1 in the
+// field and the writer then wrote the truncated copy, so any string field
+// longer than that made a save that could not be loaded back.
+static std::list<std::string> strList;
 
 
 /////////// char * /////////////
@@ -224,11 +231,14 @@ char *GetStringPtr(int iStrlen, char *psOriginal/*may be NULL*/)
 {
 	if (iStrlen != -1)
 	{
-		static char sString[768];	// arb, inc if nec.
-
-		memset(sString,0, sizeof(sString));
-
-		assert(iStrlen+1<=(int)sizeof(sString));
+		// Checked before use, as in Academy (FND-11, AUD-06): a 768-byte
+		// static buffer behind an assert, and a length from the file.
+		if ( iStrlen < 1 || iStrlen > 65536 )
+		{
+			G_Error( "save game: a string field claims %d byte(s)\n", iStrlen );
+		}
+		std::vector<char> buffer( iStrlen );
+		char *sString = buffer.data();
 
 		df3::SavedGameHelper saved_game(
 			::gi.saved_game);
@@ -237,6 +247,11 @@ char *GetStringPtr(int iStrlen, char *psOriginal/*may be NULL*/)
 			INT_ID('S', 'T', 'R', 'G'),
 			sString,
 			iStrlen);
+
+		if ( sString[iStrlen - 1] != '\0' )
+		{
+			G_Error( "save game: a string of %d byte(s) does not end in a zero\n", iStrlen );
+		}
 
 		// we can't do string recycling with the new g_alloc pool dumping, so just always alloc here...
 		//
@@ -876,6 +891,16 @@ static void ReadGEntities(qboolean qbAutosave)
 		saved_game.read_chunk<int32_t>(
 			INT_ID('E', 'D', 'N', 'M'),
 			iEntIndex);
+
+		// AN ENTITY NUMBER FROM THE FILE IS CHECKED (FND-13, AUD-06). The
+		// writer walks the entities in order, so each number is greater than
+		// the last and below MAX_GENTITIES. Nothing checked either: a number
+		// out of range indexed g_entities past its end, and one that went
+		// backwards sent the j != iEntIndex loop below off through memory.
+		if ( iEntIndex <= iPreviousEntRead || iEntIndex >= MAX_GENTITIES )
+		{
+			G_Error( "save game: entity %d after entity %d (limit %d)\n", iEntIndex, iPreviousEntRead, MAX_GENTITIES );
+		}
 
 		if (iEntIndex >= globals.num_entities)
 		{
