@@ -67,7 +67,7 @@ public:
 	void Free( void );
 
 	int WriteMember ( FILE * );				//Writes the member's data, in block format, to FILE *
-	int	ReadMember( char **, int * );		//Reads the member's data, in block format, from FILE *
+	int	ReadMember( char **, int *, long );	//Reads the member's data from a buffer of the given size; false if it does not fit (FND-29)
 
 	void SetID( int id )		{	m_id = id;		}	//Set the ID member variable
 	void SetSize( int size )	{	m_size = size;	}	//Set the size member variable

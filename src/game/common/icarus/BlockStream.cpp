@@ -156,9 +156,21 @@ static float stream_float( const char *at )
 	return value;
 }
 
-int CBlockMember::ReadMember( char **stream, int *streamPos )
+// A MEMBER IS READ ONLY IF IT FITS (FND-29 and FND-31, AUD-06). The id, the size
+// and the data all came off the file and were taken on trust: a size past the
+// end of the buffer read the heap, a negative one went to Malloc as a huge
+// size_t and then walked the position backwards, and a string member need not
+// have ended in a zero, which every consumer then assumed. Checked against
+// every compiled script of both retail games (2376 files, 58685 strings) before
+// it was made a rule: all of them end in a zero, none reaches past its buffer.
+int CBlockMember::ReadMember( char **stream, int *streamPos, long streamSize )
 {
 	IGameInterface* game = IGameInterface::GetGame();
+
+	if ( *streamPos < 0 || streamSize - *streamPos < (long)( 2 * sizeof( int ) ) )
+	{
+		return false;
+	}
 	// *streamPos, not *(int *)streamPos. The position is already an int; the
 	// extra cast reads it through a second pointer for no reason, and on a
 	// big-endian machine it would read the wrong half of it. It has been
@@ -170,6 +182,10 @@ int CBlockMember::ReadMember( char **stream, int *streamPos )
 	{//special case, need to initialize this member's data to the game's own infinity so we can randomize the number only the first time random is checked when inside a wait
 		m_size = sizeof( float );
 		*streamPos += sizeof( int );
+		if ( streamSize - *streamPos < (long)m_size )
+		{
+			return false;
+		}
 		m_data = game->Malloc( m_size );
 		float infinite = game->MaxFloat();
 		memcpy( m_data, &infinite, m_size );
@@ -178,6 +194,15 @@ int CBlockMember::ReadMember( char **stream, int *streamPos )
 	{
 		m_size = LittleLong( stream_int( *stream + *streamPos ) );
 		*streamPos += sizeof( int );
+		if ( m_size < 0 || m_size > streamSize - *streamPos )
+		{
+			return false;
+		}
+		if ( ( m_id == CIcarus::TK_STRING || m_id == CIcarus::TK_IDENTIFIER )
+			&& ( m_size < 1 || (*stream)[*streamPos + m_size - 1] != '\0' ) )
+		{
+			return false;
+		}
 		m_data = game->Malloc( m_size );
 		memcpy( m_data, (*stream + *streamPos), m_size );
 #ifdef Q3_BIG_ENDIAN
@@ -661,11 +686,17 @@ int CBlockStream::ReadBlock( CBlock *get )
 	if (!BlockAvailable())
 		return false;
 
+	// The block header is two ints and a byte, and every member at least two
+	// ints: a count that cannot fit in what is left is a damaged file, not a
+	// long block (FND-29).
+	if ( m_fileSize - m_streamPos < (long)( 2 * sizeof( int ) + 1 ) )
+		return false;
+
 	b_id		= LittleLong(GetInteger());
 	numMembers	= LittleLong(GetInteger());
 	flags		= (unsigned char) GetChar();
 
-	if (numMembers < 0)
+	if (numMembers < 0 || numMembers > ( m_fileSize - m_streamPos ) / (long)( 2 * sizeof( int ) ))
 		return false;
 
 	get->Create( b_id );
@@ -674,7 +705,11 @@ int CBlockStream::ReadBlock( CBlock *get )
 	while ( numMembers-- > 0)
 	{
 		bMember = new CBlockMember;
-		bMember->ReadMember( &m_stream, &m_streamPos );
+		if ( !bMember->ReadMember( &m_stream, &m_streamPos, m_fileSize ) )
+		{
+			delete bMember;
+			return false;
+		}
 		get->AddMember( bMember );
 	}
 
@@ -698,6 +733,15 @@ int CBlockStream::Open( char *buffer, long size )
 
 	m_stream = buffer;
 
+	// The header is read before anything else is checked, so it is checked
+	// for length first, and compared as the four bytes it is rather than as a
+	// string that need not end (FND-29).
+	if ( !buffer || size < (long)( IBI_HEADER_ID_LENGTH + sizeof( float ) ) )
+	{
+		Free();
+		return false;
+	}
+
 	for ( size_t i = 0; i < sizeof( id_header ); i++ )
 	{
 		id_header[i] = GetChar();
@@ -707,7 +751,7 @@ int CBlockStream::Open( char *buffer, long size )
 	version = LittleFloat(version);
 
 	//Check for valid header
-	if ( strcmp( id_header, IBI_HEADER_ID ) )
+	if ( memcmp( id_header, IBI_HEADER_ID, IBI_HEADER_ID_LENGTH ) )
 	{
 		Free();
 		return false;

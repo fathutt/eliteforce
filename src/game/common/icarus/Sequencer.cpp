@@ -927,7 +927,14 @@ int CSequencer::Route( CSequence *sequence, bstream_t *bstream )
 	while ( stream->BlockAvailable() )
 	{
 		block = new CBlock;		//deleted in Free()
-		stream->ReadBlock( block );
+		if ( !stream->ReadBlock( block ) )
+		{
+			// A damaged block stops the script here, loudly: the result used
+			// to be ignored and whatever half a block held was run (FND-29).
+			game->DebugPrint( IGameInterface::WL_ERROR, "script: a damaged block - the rest of the script is not run\n" );
+			delete block;
+			return SEQ_FAILED;
+		}
 
 		//TEMP: HACK!
 		if ( m_elseValid )
