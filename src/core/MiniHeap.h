@@ -70,13 +70,16 @@ CMiniHeap(int size)
 }
 
 // give me some space from the heap please
+// Every block starts on a 16-byte boundary. The renderer puts an intptr_t
+// array right after a float array of numVerts * 5 floats, and an odd numVerts
+// left that array 4 bytes off its alignment (FND-07).
 char *MiniHeapAlloc(int size)
 {
-	if (size < (mSize - ((intptr_t)mCurrentHeap - (intptr_t)mHeap)))
+	char *start = (char *)( ( (uintptr_t)mCurrentHeap + 15 ) & ~(uintptr_t)15 );
+	if ( size >= 0 && (intptr_t)size < (intptr_t)mSize - ( start - mHeap ) )
 	{
-		char *tempAddress =  mCurrentHeap;
-		mCurrentHeap += size;
-		return tempAddress;
+		mCurrentHeap = start + size;
+		return start;
 	}
 	return NULL;
 }
