@@ -591,14 +591,11 @@ int CSequence::Load( void )
 {
 	CIcarus *pIcarus = (CIcarus *)IIcarusInterface::GetIcarus();
 
-	unsigned char	flags = 0;
 	CSequence		*sequence;
 	CBlock			*block;
-	int				id = 0, numMembers = 0;
+	int				id = 0;
 	int				i;
 
-	int				bID, bSize;
-	void			*bData;
 
 	//Get the parent sequence
 	pIcarus->BufferRead( &id, sizeof( id ) );
