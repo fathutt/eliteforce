@@ -212,7 +212,7 @@ int	CTaskManager::Init( CSequencer *owner )
 	m_ownerID	= owner->GetOwnerID();
 	m_curGroup	= NULL;
 	m_GUID		= 0;
-	m_resident	= false;
+	m_resident	= 0;
 
 	return TASK_OK;
 }
@@ -355,12 +355,19 @@ int CTaskManager::Update()
 	{
 		return TASK_FAILED;
 	}
-	m_count = 0;	//Needed for runaway init
-	m_resident = true;
+	// THE RUNAWAY COUNT BELONGS TO THE OUTERMOST CALL. A nested Update - an
+	// affect on this same entity, or two scripts affecting each other - used
+	// to zero it, so RUNAWAY_LIMIT never tripped and the recursion went on
+	// until the stack did not (FND-34).
+	if ( m_resident == 0 )
+	{
+		m_count = 0;	//Needed for runaway init
+	}
+	m_resident++;
 
 	int returnVal = Go();
 
-	m_resident = false;
+	m_resident--;
 
 	return returnVal;
 }

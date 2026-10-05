@@ -193,7 +193,7 @@ public:
 
 	int Update();
 	int IsRunning( void ) const { return(!m_tasks.empty()); };
-	bool IsResident( void ) const { return m_resident;};
+	bool IsResident( void ) const { return m_resident > 0; }
 
 	CTaskGroup *AddTaskGroup( const char *name );
 	CTaskGroup *GetTaskGroup( const char *name);
@@ -267,7 +267,11 @@ protected:
 	taskGroupName_m			m_taskGroupNameMap;
 	taskGroupID_m			m_taskGroupIDMap;
 
-	bool					m_resident;
+	// HOW DEEP, NOT WHETHER. CSequencer::CheckAffect runs the affected
+	// entity's Update from inside another Go, and that entity can be this one;
+	// a bool was cleared by the inner call while the outer was still on the
+	// stack, so IsResident() said "not running" to DeleteIcarusID (FND-34).
+	int						m_resident;
 
 	int						m_id;
 

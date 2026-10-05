@@ -1976,7 +1976,8 @@ void CSequencer::CheckAffect( CBlock **command )
 		{	// ents need to update upon being affected
 			int sequencerID = game->CreateIcarus(ent);
 			CSequencer* entsequencer = icarus->FindSequencer(sequencerID);
-			CTaskManager* taskmanager = entsequencer->GetTaskManager();
+			// CreateIcarus can hand back an ID with no sequencer behind it (FND-34).
+			CTaskManager* taskmanager = entsequencer ? entsequencer->GetTaskManager() : NULL;
 			if(taskmanager)
 			{
 				taskmanager->Update();
@@ -2013,7 +2014,8 @@ void CSequencer::CheckAffect( CBlock **command )
 		{	// ents need to update upon being affected
 			int sequencerID = game->CreateIcarus(ent);
 			CSequencer* entsequencer = icarus->FindSequencer(sequencerID);
-			CTaskManager* taskmanager = entsequencer->GetTaskManager();
+			// CreateIcarus can hand back an ID with no sequencer behind it (FND-34).
+			CTaskManager* taskmanager = entsequencer ? entsequencer->GetTaskManager() : NULL;
 			if(taskmanager)
 			{
 				taskmanager->Update();
