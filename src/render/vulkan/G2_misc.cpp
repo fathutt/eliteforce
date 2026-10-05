@@ -41,7 +41,12 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 static int CurrentTag=GORE_TAG_UPPER+1;
 static int CurrentTagUpper=GORE_TAG_UPPER;
 
-static std::map<int,R2GoreTextureCoordinates> GoreRecords;
+// NEVER DESTROYED. Every record holds zone memory (TAG_GHOUL2), and the zone
+// is emptied by Com_ShutdownZoneMemory in Sys_Exit - before the static
+// destructors run. A map destroyed after that freed each gore record a second
+// time, on every exit that came after a dismemberment (FND-115). Left to the
+// process, the way the zone itself is.
+static std::map<int,R2GoreTextureCoordinates> &GoreRecords = *new std::map<int,R2GoreTextureCoordinates>;
 static std::map<std::pair<int,int>,int> GoreTagsTemp; // this is a surface index to gore tag map used only
 								  // temporarily during the generation phase so we reuse gore tags per LOD
 int goreModelIndex;
