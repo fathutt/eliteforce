@@ -2591,7 +2591,13 @@ int	CSequencer::Load( void )
 
 		seq = (CSequence*)pIcarus->GetSequence( seqID );
 
-		assert( seq );
+		// A NULL went into m_sequences here, and assert(0) was all that
+		// noticed (FND-41).
+		if ( seq == NULL )
+		{
+			pIcarus->BufferBreak( "a sequencer names a sequence that is not there" );
+			return false;
+		}
 
 		STL_INSERT( m_sequences, seq );
 		//m_sequenceMap[ seqID ] = seq;
@@ -2617,11 +2623,13 @@ int	CSequencer::Load( void )
 
 		taskGroup = m_taskManager->GetTaskGroup( taskID );
 
-		assert( taskGroup );
-
 		seq = pIcarus->GetSequence( seqID );
 
-		assert( seq );
+		if ( taskGroup == NULL || seq == NULL )
+		{
+			pIcarus->BufferBreak( "a task sequence names a group or a sequence that is not there" );
+			return false;
+		}
 
 		//Associate the values
 		m_taskSequences[ taskGroup ] = seq;

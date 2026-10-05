@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // this include must remain at the top of every Icarus CPP file
 #include "icarus.h"
+#include <vector>
 #include "IcarusImplementation.h"
 
 #include <assert.h>
@@ -588,6 +589,28 @@ void CIcarus::BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead )
 	m_ulBytesRead += ulNumBytesToRead;
 }
 
+void CIcarus::BufferBreak( const char *why )
+{
+	IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "ICARUS save: %s; this save is broken\n", why );
+	m_bBufferBroken = true;
+}
+
+bool CIcarus::SavedMemberFits( int id, int size )
+{
+	switch ( id )
+	{
+	case TK_INT:
+	case TK_FLOAT:
+	case ID_RANDOM:
+		return size >= 4;
+	case TK_VECTOR:
+	case TK_VECTOR_START:
+		return size >= (int)sizeof( vec3_t );
+	default:
+		return size >= 0;
+	}
+}
+
 bool CIcarus::BufferReadString( char *dst, int dstSize )
 {
 	int length = 0;
@@ -745,32 +768,46 @@ int CIcarus::LoadSequences( void )
 	//Get the number of sequences to read in
 	BufferRead( &numSequences, sizeof( numSequences ) );
 
-	int	*idTable = new int[ numSequences ];
-
-	if ( idTable == NULL )
+	// THE COUNT COMES FROM THE SAVE. A negative one made new[] throw, and every
+	// early return below leaked the table (FND-41).
+	if ( m_bBufferBroken || numSequences < 0 || numSequences > (int)( MAX_BUFFER_SIZE / sizeof( int ) ) )
+	{
+		BufferBreak( "the sequence count is out of range" );
 		return false;
+	}
+
+	std::vector<int> idTable( numSequences > 0 ? numSequences : 1 );
 
 	//Load the sequencer ID table
-	BufferRead( idTable, sizeof( int32_t ) * numSequences );
+	if ( numSequences > 0 )
+	{
+		BufferRead( idTable.data(), sizeof( int ) * numSequences );
+	}
 
 	//First pass, allocate all container sequences and give them their proper IDs
-	if ( AllocateSequences( numSequences, idTable ) == false )
+	if ( AllocateSequences( numSequences, idTable.data() ) == false )
+	{
+		BufferBreak( "the sequences could not be allocated" );
 		return false;
+	}
 
 	//Second pass, load all sequences
 	for ( int i = 0; i < numSequences; i++ )
 	{
 		//Get the proper sequence for this load
 		if ( ( sequence = GetSequence( idTable[i] ) ) == NULL )
+		{
+			BufferBreak( "a sequence ID that is not in the table" );
 			return false;
+		}
 
 		//Load the sequence
 		if ( ( sequence->Load() ) == false )
+		{
+			BufferBreak( "a sequence that did not load" );
 			return false;
+		}
 	}
-
-	//Free the idTable
-	delete[] idTable;
 
 	return true;
 }
@@ -788,6 +825,12 @@ int CIcarus::LoadSequencers( void )
 
 	//Get the number of sequencers to load
 	BufferRead( &numSequencers, sizeof( numSequencers ) );
+
+	if ( numSequencers < 0 )
+	{
+		BufferBreak( "the sequencer count is negative" );
+		return false;
+	}
 
 	//Load all sequencers
 	for ( int i = 0; i < numSequencers; i++ )

@@ -267,6 +267,12 @@ public:
 	// A length-prefixed string from the buffer into dst: the length must be
 	// 1..dstSize and the string must end in its zero, or the load is broken (FND-40).
 	bool BufferReadString( char *dst, int dstSize );
+	// Marks the load broken and says why. Every Load* that finds the save
+	// does not add up calls it; CIcarus::Load then returns false (FND-41).
+	void BufferBreak( const char *why );
+	// Whether a saved block member of this type holds enough bytes to be read
+	// as that type - what the loaders dereference must be there (FND-41).
+	static bool SavedMemberFits( int id, int size );
 };
 
 #endif

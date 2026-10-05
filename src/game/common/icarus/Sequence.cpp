@@ -484,6 +484,12 @@ int CSequence::LoadCommand( CBlock *block )
 	//Get the number of block members
 	pIcarus->BufferRead( &numMembers, sizeof( numMembers ) );
 
+	if ( numMembers < 0 || numMembers > 4096 )
+	{
+		pIcarus->BufferBreak( "a command with a member count out of range" );
+		return false;
+	}
+
 	for ( int j = 0; j < numMembers; j++ )
 	{
 		bID = 0;
@@ -496,12 +502,22 @@ int CSequence::LoadCommand( CBlock *block )
 		//Get the member size
 		pIcarus->BufferRead( &bSize, sizeof( bSize ) );
 
+		// THE SIZE COMES FROM THE SAVE: it has to be one the type below can
+		// be read from, and a string member gets a zero after it whether the
+		// save wrote one or not (FND-41).
+		if ( bSize > 65536 || !CIcarus::SavedMemberFits( bID, bSize ) )
+		{
+			pIcarus->BufferBreak( "a command member smaller than its type" );
+			return false;
+		}
+
 		//Get the member's data
-		if ( ( bData = game->Malloc( bSize ) ) == NULL )
+		if ( ( bData = game->Malloc( bSize + 1 ) ) == NULL )
 			return false;
 
 		//Get the actual raw data
 		pIcarus->BufferRead( (void *) static_cast<uint8_t*>(bData), bSize );
+		static_cast<char *>( bData )[bSize] = '\0';
 
 		//Write out the correct type
 		switch ( bID )
@@ -549,9 +565,12 @@ int CSequence::LoadCommand( CBlock *block )
 			break;
 
 		default:
-			assert(0);
+			// An unknown member used to return here with bData still
+			// allocated and the rest of the block unread - so everything
+			// after it was read from the wrong place (FND-41).
+			game->Free( bData );
+			pIcarus->BufferBreak( "a command member of unknown type" );
 			return false;
-			break;
 		}
 
 		//Get rid of the temp memory
@@ -625,7 +644,11 @@ int CSequence::Load( void )
 	for ( i = 0; i < numCommands; i++ )
 	{
 		block = new CBlock;
-		LoadCommand( block );
+		if ( LoadCommand( block ) == false )
+		{
+			delete block;
+			return false;
+		}
 
 		//Save the block
 		//STL_INSERT( m_commands, block );

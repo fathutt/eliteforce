@@ -27,6 +27,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 // this include must remain at the top of every Icarus CPP file
 #include "icarus/IcarusImplementation.h"
+#include <vector>
 
 #include "icarus/blockstream.h"
 #include "icarus/sequence.h"
@@ -1895,6 +1896,12 @@ void CTaskManager::Load()
 	//Get the number of tasks to follow
 	pIcarus->BufferRead( &numTasks, sizeof( numTasks ) );
 
+	if ( numTasks < 0 )
+	{
+		pIcarus->BufferBreak( "the task count is negative" );
+		return;
+	}
+
 	//Reload all the tasks
 	for ( int i = 0; i < numTasks; i++ )
 	{
@@ -1927,6 +1934,14 @@ void CTaskManager::Load()
 		//Get the number of block members
 		pIcarus->BufferRead( &numMembers, sizeof( numMembers ) );
 
+		if ( numMembers < 0 || numMembers > 4096 )
+		{
+			pIcarus->BufferBreak( "a task with a member count out of range" );
+			delete block;
+			delete task;
+			return;
+		}
+
 		for ( int j = 0; j < numMembers; j++ )
 		{
 			//Get the member ID
@@ -1935,8 +1950,17 @@ void CTaskManager::Load()
 			//Get the member size
 			pIcarus->BufferRead( &bSize, sizeof( bSize ) );
 
+			// Same rule as CSequence::LoadCommand (FND-41).
+			if ( bSize > 65536 || !CIcarus::SavedMemberFits( bID, bSize ) )
+			{
+				pIcarus->BufferBreak( "a task member smaller than its type" );
+				delete block;
+				delete task;
+				return;
+			}
+
 			//Get the member's data
-			if ( ( bData = IGameInterface::GetGame()->Malloc( bSize ) ) == NULL )
+			if ( ( bData = IGameInterface::GetGame()->Malloc( bSize + 1 ) ) == NULL )
 			{
 				assert( 0 );
 				return;
@@ -1944,6 +1968,7 @@ void CTaskManager::Load()
 
 			//Get the actual raw data
 			pIcarus->BufferRead( bData, bSize );
+			static_cast<char *>( bData )[bSize] = '\0';
 
 			//Write out the correct type
 			switch ( bID )
@@ -1976,10 +2001,35 @@ void CTaskManager::Load()
 				block->Write( CIcarus::ID_GET, (float) CIcarus::ID_GET );
 				break;
 
-			default:
-				IGameInterface::GetGame()->DebugPrint(IGameInterface::WL_ERROR, "Invalid Block id %d\n", bID);
-				assert( 0 );
+			// THE TYPES A TASK CAN HOLD AND THIS USED TO DROP. A block in a task
+			// comes from the .ibi as it is, so it can carry what CSequence's
+			// loader reads; a dropped member shifted every argument after it
+			// (FND-41). Each is written back as it was saved.
+			case CIcarus::TK_INT:
+				block->Write( CIcarus::TK_INT, *(int *) bData );
 				break;
+
+			case CIcarus::TK_CHAR:
+				block->Write( CIcarus::TK_CHAR, (char *) bData );
+				break;
+
+			case CIcarus::TK_VECTOR_START:
+				block->Write( CIcarus::TK_VECTOR_START, *(vec3_t *) bData );
+				break;
+
+			case CIcarus::TK_EQUALS:
+			case CIcarus::TK_GREATER_THAN:
+			case CIcarus::TK_LESS_THAN:
+			case CIcarus::TK_NOT:
+				block->Write( bID, 0 );
+				break;
+
+			default:
+				IGameInterface::GetGame()->Free( bData );
+				pIcarus->BufferBreak( "a task member of unknown type" );
+				delete block;
+				delete task;
+				return;
 			}
 
 			//Get rid of the temp memory
@@ -2000,7 +2050,13 @@ void CTaskManager::Load()
 	if ( numTaskGroups == 0 )
 		return;
 
-	int *taskIDs = new int[ numTaskGroups ];
+	if ( numTaskGroups < 0 )
+	{
+		pIcarus->BufferBreak( "the task group count is negative" );
+		return;
+	}
+
+	std::vector<int> taskIDs( numTaskGroups );
 
 	//Get the task group IDs
 	for ( int i = 0; i < numTaskGroups; i++ )
@@ -2070,13 +2126,20 @@ void CTaskManager::Load()
 		pIcarus->BufferRead( &id, sizeof( id ) );
 
 		taskGroup = GetTaskGroup( id);
-		assert( taskGroup );
+		if ( taskGroup == NULL )
+		{
+			pIcarus->BufferBreak( "a task group name for a group that is not there" );
+			break;
+		}
 
 		m_taskGroupNameMap[ name ] = taskGroup;
 		m_taskGroupIDMap[ taskGroup->GetGUID() ] = taskGroup;
 	}
 
-	m_curGroup = ( curGroupID == -1 ) ? NULL : m_taskGroupIDMap[curGroupID];
-
-	delete[] taskIDs;
+	// operator[] inserted a NULL group under an unknown ID (FND-41).
+	m_curGroup = ( curGroupID == -1 ) ? NULL : GetTaskGroup( curGroupID );
+	if ( curGroupID != -1 && m_curGroup == NULL )
+	{
+		pIcarus->BufferBreak( "the current task group is not there" );
+	}
 }
