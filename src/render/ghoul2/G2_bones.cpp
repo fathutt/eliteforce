@@ -1101,7 +1101,10 @@ qboolean G2_Pause_Bone_Anim(CGhoul2Info *ghlInfo, boneInfo_v &blist, const char 
 
 		return qtrue;
 	}
-	assert(0);
+	// NOTHING IS PLAYING ON THAT BONE, so there is nothing to pause - not an
+	// error. The Outcast cgame pauses "model_root" of an emplaced gun every
+	// frame it is not firing, before any animation was ever set on it
+	// (cairn_bay, FND-09). Same rule as stopping (FND-117).
 
 	return qfalse;
 }
