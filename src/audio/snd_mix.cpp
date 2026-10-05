@@ -27,33 +27,39 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "snd_local.h"
 #include "snd_codec.h"
+#include "snd_dsp.h"
 
 portable_samplepair_t paintbuffer[PAINTBUFFER_SIZE];
 int 	*snd_p, snd_linear_count, snd_vol;
 short	*snd_out;
 
+// How often the mix went past full scale, for the developer line S_Update_
+// prints every five seconds when it did (SND-10).
+int		s_clippedSamples;	// samples past full scale since the last line
+int		s_clipPeak;			// the largest, before the limiter
+
+// The mix to sixteen bits through snd_dsp's limiter rather than a hard clip.
+static inline short S_LimitSample( int val )
+{
+	const int abs_val = ( val < 0 ) ? -val : val;
+	if ( abs_val > snd_dsp::LIMITER_THRESHOLD )
+	{
+		if ( abs_val > 0x7fff )
+			s_clippedSamples++;
+		if ( abs_val > s_clipPeak )
+			s_clipPeak = abs_val;
+	}
+	return snd_dsp::LimitSample( val );
+}
+
 void S_WriteLinearBlastStereo16 (void)
 {
 	int		i;
-	int		val;
 
 	for (i=0 ; i<snd_linear_count ; i+=2)
 	{
-		val = snd_p[i]>>8;
-		if (val > 0x7fff)
-			snd_out[i] = 0x7fff;
-		else if (val < (short)0x8000)
-			snd_out[i] = (short)0x8000;
-		else
-			snd_out[i] = val;
-
-		val = snd_p[i+1]>>8;
-		if (val > 0x7fff)
-			snd_out[i+1] = 0x7fff;
-		else if (val < (short)0x8000)
-			snd_out[i+1] = (short)0x8000;
-		else
-			snd_out[i+1] = val;
+		snd_out[i]   = S_LimitSample( snd_p[i]>>8 );
+		snd_out[i+1] = S_LimitSample( snd_p[i+1]>>8 );
 	}
 }
 
@@ -135,11 +141,7 @@ void S_TransferPaintBuffer(int endtime)
 			{
 				val = *p >> 8;
 				p+= step;
-				if (val > 0x7fff)
-					val = 0x7fff;
-				else if (val < (short)0x8000)
-					val = (short)0x8000;
-				out[out_idx] = (short)val;
+				out[out_idx] = S_LimitSample( val );
 				out_idx = (out_idx + 1) & out_mask;
 			}
 		}
@@ -148,12 +150,8 @@ void S_TransferPaintBuffer(int endtime)
 			unsigned char *out = (unsigned char *) pbuf;
 			while (count--)
 			{
-				val = *p >> 8;
+				val = S_LimitSample( *p >> 8 );
 				p+= step;
-				if (val > 0x7fff)
-					val = 0x7fff;
-				else if (val < (short)0x8000)
-					val = (short)0x8000;
 				out[out_idx] = (short)((val>>8) + 128);
 				out_idx = (out_idx + 1) & out_mask;
 			}

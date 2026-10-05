@@ -1341,6 +1341,17 @@ stage_tests_cxx() {
         "$ROOT/tests/wav_parse_test.cpp" || return 1
     "$out/wav_parse_test" || return 1
 
+    # THE MIXER'S SAMPLE ARITHMETIC (SND-10): rate conversion as a sound loads
+    # and the limiter on the mix. A constant stays put at every quality and
+    # ratio, a tone under both Nyquists comes through, a tone the lower rate
+    # cannot hold is removed rather than folded down, and the limiter is
+    # untouched below its knee and rising, symmetric and in range above it.
+    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -fno-sanitize-recover=all \
+        -o "$out/snd_dsp_test" \
+        "$ROOT/tests/snd_dsp_test.cpp" || return 1
+    "$out/snd_dsp_test" || return 1
+
     # THE .roq PLAYER'S THREE FIXED BUFFERS, sized by the file.
     #
     # A frame size of 65536 passes a guard that says `> 65536` and then asks

@@ -212,6 +212,7 @@ cvar_t *s_debugdynamic;
 cvar_t *s_dynamix;
 cvar_t *s_initsound;
 cvar_t *s_khz;
+cvar_t *s_quality;
 cvar_t *s_language;	// note that this is distinct from "g_language"
 cvar_t *s_lip_threshold_1;
 cvar_t *s_lip_threshold_2;
@@ -391,6 +392,8 @@ void S_Init( void ) {
 		"0 skips all sound init: no mixer, no sound commands, no ambient sets" );
 	s_khz               = Cvar_Get( "s_khz",               "44",      CVAR_ARCHIVE | CVAR_LATCH ,
 		"requested output rate in kHz: 11, 22 or 44, any other value falls back to 44" );
+	s_quality           = Cvar_Get( "s_quality",           "2",       CVAR_ARCHIVE ,
+		"rate conversion of sounds as they load: 0 linear, 1 cubic, 2 windowed sinc; sounds already loaded keep theirs" );
 	s_language          = Cvar_Get( "s_language",          "english", CVAR_ARCHIVE | CVAR_NORESTART );
 	s_lip_threshold_1   = Cvar_Get( "s_threshold1",        "0.3",     0 ,
 		"lip sync silence cut, times the sound peak: below it the mouth counts as shut" );
@@ -2221,6 +2224,24 @@ void S_Update_(void) {
 		return;
 	}
 
+	// how loud the mix got, for a developer, and only when it went past full
+	// scale - the limiter in snd_mix.cpp softened it (SND-10)
+	{
+		extern int s_clippedSamples, s_clipPeak;
+		static int iNextClipReport = 0;
+		const int iNow = Sys_Milliseconds();
+		if ( iNow >= iNextClipReport )
+		{
+			if ( s_clippedSamples )
+			{
+				Com_DPrintf( "Sound: mix past full scale on %d samples (peak %d of 32767) in the last 5 seconds; softened by the limiter\n", s_clippedSamples, s_clipPeak );
+			}
+			s_clippedSamples = 0;
+			s_clipPeak = 0;
+			iNextClipReport = iNow + 5000;
+		}
+	}
+
 		// Updates s_soundtime
 		S_GetSoundtime();
 
@@ -3870,6 +3891,14 @@ qboolean SND_RegisterAudio_LevelLoadEnd(qboolean bDeleteEverythingNotUsedThisLev
 	qboolean bAtLeastOneSoundDropped = qfalse;
 
 	Com_DPrintf( "SND_RegisterAudio_LevelLoadEnd():\n");
+	{
+		extern int s_resampleMsTotal, s_resampleCount;
+		if ( s_resampleCount )
+		{
+			Com_DPrintf( "Sound: converted %d sounds to the mixer's rate in %d ms (s_quality %d)\n", s_resampleCount, s_resampleMsTotal, s_quality->integer );
+			s_resampleMsTotal = s_resampleCount = 0;
+		}
+	}
 
 	if (gbInsideLoadSound)
 	{

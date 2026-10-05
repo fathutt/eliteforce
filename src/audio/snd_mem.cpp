@@ -26,6 +26,7 @@ along with this program; if not, see <http://www.gnu.org/licenses/>.
 
 #include "snd_local.h"
 #include "snd_codec.h"
+#include "snd_dsp.h"
 #include "../core/wav_parse.h"
 
 #include <string>
@@ -93,45 +94,32 @@ wavinfo_t GetWavinfo( const char *name, byte *wav, int wavlength )
 ================
 ResampleSfx
 
-resample / decimate to the current source rate
+Converts a sound to the mixer's rate as it loads - how well is s_quality's
+(snd_dsp.h has the three). Repeating samples, which is what this did, mirrors a
+22 kHz sound's top octave back down into what is heard (SND-10).
 ================
 */
+int s_resampleMsTotal;	// for the developer line at the end of a level load
+int s_resampleCount;
+
 void ResampleSfx (sfx_t *sfx, int iInRate, int iInWidth, byte *pData)
 {
-	int		iOutCount;
-	int		iSrcSample;
-	float	fStepScale;
-	int		i;
-	int		iSample;
-	unsigned int uiSampleFrac, uiFracStep;	// uiSampleFrac MUST be unsigned, or large samples (eg music tracks) crash
+	const int	iInCount	= sfx->iSoundLengthInSamples;
+	const int	iQuality	= s_quality ? s_quality->integer : 2;
+	const int	iStartMs	= Sys_Milliseconds();
+	const double dStepScale	= (double)iInRate / dma.speed;	// this is usually 0.5, 1, or 2
 
-	fStepScale = (float)iInRate / dma.speed;	// this is usually 0.5, 1, or 2
-
-	// When stepscale is > 1 (we're downsampling), we really ought to run a low pass filter on the samples
-
-	iOutCount = (int)(sfx->iSoundLengthInSamples / fStepScale);
-	sfx->iSoundLengthInSamples = iOutCount;
-
+	sfx->iSoundLengthInSamples = snd_dsp::ResampledLength( iInCount, dStepScale );
 	sfx->pSoundData = (short *) SND_malloc( sfx->iSoundLengthInSamples*2 ,sfx );
 
+	snd_dsp::Resample( pData, iInWidth, iInCount, dStepScale, iQuality,
+		sfx->pSoundData, sfx->iSoundLengthInSamples );
+
+	// work out max vol for this sample...
 	sfx->fVolRange	= 0;
-	uiSampleFrac	= 0;
-	uiFracStep		= (int)(fStepScale*256);
-
-	for (i=0 ; i<sfx->iSoundLengthInSamples ; i++)
+	for ( int i = 0; i < sfx->iSoundLengthInSamples; i++ )
 	{
-		iSrcSample = uiSampleFrac >> 8;
-		uiSampleFrac += uiFracStep;
-		if (iInWidth == 2) {
-			iSample = LittleShort ( ((short *)pData)[iSrcSample] );
-		} else {
-			iSample = (unsigned int)( (unsigned char)(pData[iSrcSample]) - 128) << 8;
-		}
-
-		sfx->pSoundData[i] = (short)iSample;
-
-		// work out max vol for this sample...
-		//
+		int iSample = sfx->pSoundData[i];
 		if (iSample < 0)
 			iSample = -iSample;
 		if (sfx->fVolRange < (iSample >> 8) )
@@ -139,6 +127,9 @@ void ResampleSfx (sfx_t *sfx, int iInRate, int iInWidth, byte *pData)
 			sfx->fVolRange =  iSample >> 8;
 		}
 	}
+
+	s_resampleMsTotal += Sys_Milliseconds() - iStartMs;
+	s_resampleCount++;
 }
 
 

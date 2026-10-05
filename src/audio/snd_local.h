@@ -234,6 +234,7 @@ portable_samplepair_t *S_GetRawSamplePointer();	// TA added this, but it just re
 extern cvar_t *s_allowDynamicMusic;
 extern cvar_t *s_initsound;
 extern cvar_t *s_khz;
+extern cvar_t *s_quality;	// 0 linear, 1 cubic, 2 sinc: rate conversion of sounds as they load
 extern cvar_t *s_mixahead;
 extern cvar_t *s_nosound;
 extern cvar_t *s_separation;
