@@ -705,7 +705,10 @@ void G_MissileImpact( gentity_t *ent, trace_t *trace, int hitLoc=HL_NONE )
 		trace->plane.normal[0] = -ent->s.pos.trDelta[0];
 		trace->plane.normal[1] = -ent->s.pos.trDelta[1];
 		trace->plane.normal[2] = -ent->s.pos.trDelta[2];
-		VectorNormalize(trace->plane.normal);
+		if ( VectorNormalize(trace->plane.normal) == 0.0f )
+		{//...and it was not moving either: point straight up, as G_ExplodeMissile does (FND-113)
+			VectorSet( trace->plane.normal, 0, 0, 1 );
+		}
 	}
 
 	if ( ent->owner && (other->takedamage||other->client) )
