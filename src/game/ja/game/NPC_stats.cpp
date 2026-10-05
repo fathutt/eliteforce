@@ -3081,7 +3081,24 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				{
 					continue;
 				}
-				NPC->client->NPC_class = (class_t)GetIDForString( ClassTable, value );
+				// A NAME THE TABLE DOES NOT KNOW IS "NO CLASS", SAID ALOUD. GetIDForString
+				// returns -1, and -1 stored in a class_t is not a class_t (UBSan on
+				// valley, FND-08). CLASS_NONE matches nothing an NPC is compared with
+				// - the only test for it is the player's spawn - so for an NPC this is
+				// what -1 did, minus the undefined behaviour. Academy's own data has
+				// three such names (CLASS_GALAK_MECH, CLASS_MORGAN, CLASS_MONMOTHMA).
+				{
+					const int classID = GetIDForString( ClassTable, value );
+					if ( classID < 0 )
+					{
+						Com_Printf( S_COLOR_YELLOW "WARNING: NPC %s: unknown class \"%s\", taken as no class\n", NPCName, value );
+						NPC->client->NPC_class = CLASS_NONE;
+					}
+					else
+					{
+						NPC->client->NPC_class = (class_t)classID;
+					}
+				}
 
 				// No md3's for vehicles.
 				if ( NPC->client->NPC_class == CLASS_VEHICLE )
