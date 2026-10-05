@@ -167,6 +167,9 @@ void CIcarus::Free( void )
 {
 	sequencer_l::iterator	sri;
 
+	// nothing runs at a level's end, so whatever is still doomed goes now
+	ReapDoomed( true );
+
 	//Delete any residual sequencers
 	STL_ITERATE( sri, m_sequencers )
 	{
@@ -235,27 +238,43 @@ void CIcarus::DeleteIcarusID( int& icarusID )
 		return;
 	}
 
+	m_sequencerMap.erase(icarusID);
+	m_sequencers.remove( sequencer );
+
 	CTaskManager	*taskManager = sequencer->GetTaskManager();
-	if (taskManager->IsResident())
+	if ( taskManager && taskManager->IsResident() )
 	{
-		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "Refusing DeleteIcarusID(%d) because it is running!\n", icarusID);
-		assert(0);
-		return;
+		// ITS SCRIPT IS STILL RUNNING. A task freed its own entity (or an
+		// affect it ran did), and the task manager's Go is below us on the
+		// stack. Outcast freed it anyway - a use-after-free under the running
+		// task; Academy refused, the entity was freed regardless, and the
+		// orphan stayed in m_sequencers with the old slot as its owner: never
+		// updated, saved, and on load linked to whatever entity had the slot
+		// by then. Now it leaves the lists at once - nothing finds, runs or
+		// saves it - its manager stops, and ReapDoomed frees it once that
+		// Update has returned (FND-35).
+		taskManager->Orphan();
+		m_doomed.push_back( sequencer );
+	}
+	else
+	{
+		DestroySequencer( sequencer );
 	}
 
-	m_sequencerMap.erase(icarusID);
+	icarusID = -1;
+}
 
+void CIcarus::DestroySequencer( CSequencer *sequencer )
+{
 	// added 2/12/2 to properly delete blocks that were passed to the task manager
 	sequencer->Recall();
 
-
+	CTaskManager	*taskManager = sequencer->GetTaskManager();
 	if ( taskManager )
 	{
 		taskManager->Free();
 		delete taskManager;
 	}
-
-	m_sequencers.remove( sequencer );
 
 	sequencer->Free();
 
@@ -264,7 +283,22 @@ void CIcarus::DeleteIcarusID( int& icarusID )
 	m_DEBUG_NumSequencerFreed++;
 
 #endif
-	icarusID = -1;
+}
+
+void CIcarus::ReapDoomed( bool force )
+{
+	for ( sequencer_l::iterator it = m_doomed.begin(); it != m_doomed.end(); )
+	{
+		CTaskManager *taskManager = (*it)->GetTaskManager();
+		if ( !force && taskManager && taskManager->IsResident() )
+		{
+			++it;
+			continue;
+		}
+		CSequencer *sequencer = *it;
+		it = m_doomed.erase( it );
+		DestroySequencer( sequencer );
+	}
 }
 
 CSequence *CIcarus::GetSequence( void )
@@ -806,7 +840,14 @@ int CIcarus::Update(int icarusID)
 	CSequencer* sequencer = FindSequencer(icarusID);
 	if(sequencer)
 	{
-		return sequencer->GetTaskManager()->Update();
+		const int ret = sequencer->GetTaskManager()->Update();
+
+		if ( !m_doomed.empty() )
+		{
+			ReapDoomed( false );
+		}
+
+		return ret;
 	}
 	return -1;
 }

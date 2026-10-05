@@ -271,6 +271,14 @@ protected:
 	sequencer_l			m_sequencers;
 	sequencer_m			m_sequencerMap;		//The same sequencers, by ID, so a number can find one
 
+	// SEQUENCERS WHOSE ENTITY WAS FREED WHILE THEIR SCRIPT WAS RUNNING. Out of
+	// m_sequencers and the map already - nothing finds, updates or saves them -
+	// and freed by ReapDoomed once their task manager is no longer on the
+	// stack (FND-35).
+	sequencer_l				m_doomed;
+	void ReapDoomed( bool force );
+	void DestroySequencer( CSequencer *sequencer );
+
 	signal_m			m_signals;
 
 #ifdef _DEBUG

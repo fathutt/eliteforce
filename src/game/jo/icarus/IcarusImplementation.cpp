@@ -122,6 +122,9 @@ int CIcarus::Free( void )
 {
 	sequencer_l::iterator	sri;
 
+	// nothing runs at a level's end, so whatever is still doomed goes now
+	ReapDoomed( true );
+
 	//Delete any residual sequencers
 	STL_ITERATE( sri, m_sequencers )
 	{
@@ -1018,12 +1021,55 @@ void CIcarus::DeleteIcarusID( int &icarusID )
 
 	if ( sequencer != NULL )
 	{
-		DeleteSequencer( sequencer );
+		CTaskManager *taskManager = sequencer->GetTaskManager();
+		if ( taskManager && taskManager->IsResident() )
+		{
+			// ITS SCRIPT IS STILL RUNNING. A task freed its own entity (or an
+			// affect it ran did), and the task manager's Go is below us on the
+			// stack. Outcast freed it anyway - a use-after-free under the running
+			// task; Academy refused, the entity was freed regardless, and the
+			// orphan stayed in m_sequencers with the old slot as its owner: never
+			// updated, saved, and on load linked to whatever entity had the slot
+			// by then. Now it leaves the lists at once - nothing finds, runs or
+			// saves it - its manager stops, and ReapDoomed frees it once that
+			// Update has returned (FND-35).
+			m_sequencers.remove( sequencer );
+			m_sequencerMap.erase( sequencer->GetID() );
+			taskManager->Orphan();
+			m_doomed.push_back( sequencer );
+		}
+		else
+		{
+			DeleteSequencer( sequencer );
+		}
 	}
 
 	// By reference, and that is the whole point of the signature: the caller's
 	// copy of the number stops being a way back to anything.
 	icarusID = ICARUS_INVALID;
+}
+
+// A doomed sequencer is out of both lists already; DeleteSequencer's removals
+// find nothing and the freeing is the same.
+void CIcarus::DestroySequencer( CSequencer *sequencer )
+{
+	DeleteSequencer( sequencer );
+}
+
+void CIcarus::ReapDoomed( bool force )
+{
+	for ( sequencer_l::iterator it = m_doomed.begin(); it != m_doomed.end(); )
+	{
+		CTaskManager *taskManager = (*it)->GetTaskManager();
+		if ( !force && taskManager && taskManager->IsResident() )
+		{
+			++it;
+			continue;
+		}
+		CSequencer *sequencer = *it;
+		it = m_doomed.erase( it );
+		DestroySequencer( sequencer );
+	}
 }
 
 int CIcarus::Run( int icarusID, char *buffer, long length )
@@ -1059,7 +1105,14 @@ int CIcarus::Update( int icarusID )
 	if ( sequencer == NULL )
 		return -1;
 
-	return sequencer->GetTaskManager()->Update();
+	const int ret = sequencer->GetTaskManager()->Update();
+
+	if ( !m_doomed.empty() )
+	{
+		ReapDoomed( false );
+	}
+
+	return ret;
 }
 
 int CIcarus::IsRunning( int icarusID )

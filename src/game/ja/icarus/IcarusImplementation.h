@@ -68,6 +68,14 @@ protected:
 	sequencer_l				m_sequencers;
 	sequencer_m				m_sequencerMap;
 
+	// SEQUENCERS WHOSE ENTITY WAS FREED WHILE THEIR SCRIPT WAS RUNNING. Out of
+	// m_sequencers and the map already - nothing finds, updates or saves them -
+	// and freed by ReapDoomed once their task manager is no longer on the
+	// stack (FND-35).
+	sequencer_l				m_doomed;
+	void ReapDoomed( bool force );
+	void DestroySequencer( CSequencer *sequencer );
+
 	typedef std::map < std::string, unsigned char >	signal_m;
 	signal_m				m_signals;
 

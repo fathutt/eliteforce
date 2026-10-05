@@ -213,6 +213,7 @@ int	CTaskManager::Init( CSequencer *owner )
 	m_curGroup	= NULL;
 	m_GUID		= 0;
 	m_resident	= 0;
+	m_orphaned	= false;
 
 	return TASK_OK;
 }
@@ -728,6 +729,13 @@ int	CTaskManager::Go()
 {
 	CTask	*task = NULL;
 	bool	completed = false;
+
+	// The entity this script belonged to was freed by one of its own tasks
+	// (or by an affect it ran); nothing more of it may run (FND-35).
+	if ( m_orphaned )
+	{
+		return TASK_OK;
+	}
 
 	//Check for run away scripts
 	if ( m_count++ > RUNAWAY_LIMIT )

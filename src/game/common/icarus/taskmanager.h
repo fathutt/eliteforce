@@ -195,6 +195,12 @@ public:
 	int IsRunning( void ) const { return(!m_tasks.empty()); };
 	bool IsResident( void ) const { return m_resident > 0; }
 
+	// ITS ENTITY IS GONE. Set by DeleteIcarusID when the entity was freed while
+	// this manager's Go was on the stack; from then on Go runs nothing more, and
+	// CIcarus frees the manager once the last Update has returned (FND-35).
+	void Orphan( void ) { m_orphaned = true; }
+	bool IsOrphaned( void ) const { return m_orphaned; }
+
 	CTaskGroup *AddTaskGroup( const char *name );
 	CTaskGroup *GetTaskGroup( const char *name);
 	CTaskGroup *GetTaskGroup( int id);
@@ -272,6 +278,7 @@ protected:
 	// a bool was cleared by the inner call while the outer was still on the
 	// stack, so IsResident() said "not running" to DeleteIcarusID (FND-34).
 	int						m_resident;
+	bool					m_orphaned;
 
 	int						m_id;
 
