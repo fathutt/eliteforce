@@ -747,7 +747,12 @@ static const netField_t	playerStateFields[] =
 { PSF(viewheight), -8 },
 { PSF(damageEvent), 8 },
 { PSF(damageYaw), 8 },
-{ PSF(damagePitch), -8 },
+// UNSIGNED, LIKE ITS NEIGHBOUR. The game writes a byte, 0..255, and 255 for
+// "from no direction" (damage from the world); CG_DamageFeedback tests both
+// bytes against 255. Sent signed, 255 arrived as -1 and every pitch past 180
+// degrees came back negative, so world damage kicked the view sideways instead
+// of centring it (MSG_WriteBits overflow on vjun1, FND-119).
+{ PSF(damagePitch), 8 },
 { PSF(damageCount), 8 },
 // Academy's recovery timer is in the table now. A field the running game never
 // changes costs one bit in the delta and says nothing, which is cheaper than a
