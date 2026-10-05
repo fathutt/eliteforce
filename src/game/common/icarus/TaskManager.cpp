@@ -2059,13 +2059,12 @@ void CTaskManager::Load()
 	for ( int i = 0; i < numTaskGroups; i++ )
 	{
 		char	name[1024];
-		int		length = 0;
 
-		//Get the size of the string
-		pIcarus->BufferRead( &length, sizeof( length ) );
-
-		//Get the string
-		pIcarus->BufferRead( &name, length );
+		//Get the string: its length checked against the array, its end against a zero (FND-40)
+		if ( !pIcarus->BufferReadString( name, sizeof( name ) ) )
+		{
+			break;
+		}
 
 		//Get the id
 		pIcarus->BufferRead( &id, sizeof( id ) );

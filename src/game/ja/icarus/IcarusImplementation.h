@@ -249,6 +249,11 @@ public:
 	unsigned long m_ulBufferCurPos;
 	unsigned long m_ulBytesRead;
 	unsigned char *m_byBuffer;
+	// How much of m_byBuffer holds data while loading - the size of the ISEQ
+	// chunk that was read, not MAX_BUFFER_SIZE - and whether a read or a write
+	// has fallen off the buffer. Load and Save return false once it is set (FND-42).
+	unsigned long m_ulBufferSize;
+	bool m_bBufferBroken;
 	// Destroy the File Buffer.
 	void DestroyBuffer();
 	// Create the File Buffer.
@@ -259,6 +264,9 @@ public:
 	void BufferWrite( void *pSrcData, unsigned long ulNumBytesToWrite );
 	// Read from a buffer.
 	void BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead );
+	// A length-prefixed string from the buffer into dst: the length must be
+	// 1..dstSize and the string must end in its zero, or the load is broken (FND-40).
+	bool BufferReadString( char *dst, int dstSize );
 };
 
 #endif

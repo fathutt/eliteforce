@@ -571,6 +571,12 @@ int CIcarus::Save()
 		return false;
 	}
 
+	if ( m_bBufferBroken )
+	{
+		DestroyBuffer();
+		return false;
+	}
+
 	// Write out the buffer with all our collected data.
 	saved_game.write_chunk(
 		INT_ID('I', 'S', 'E', 'Q'),
@@ -585,23 +591,29 @@ int CIcarus::Save()
 
 int CIcarus::LoadSignals()
 {
-	int numSignals;
+	int numSignals = 0;
 
 	BufferRead( &numSignals, sizeof( numSignals ) );
 
+	if ( numSignals < 0 )
+	{
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "LoadSignals: %d signals\n", numSignals );
+		return false;
+	}
+
 	for ( int i = 0; i < numSignals; i++ )
 	{
+		// The length came from the save and went straight into a 1024-byte
+		// array on the stack; the string was not required to end (FND-40).
 		char	buffer[1024];
-		int		length = 0;
 
-		//Get the size of the string
-		BufferRead( &length, sizeof( length ) );
-
-		//Get the string
-		BufferRead( &buffer, length );
+		if ( !BufferReadString( buffer, sizeof( buffer ) ) )
+		{
+			return false;
+		}
 
 		//Turn it on and add it to the system
-		Signal( (const char *) &buffer );
+		Signal( buffer );
 	}
 
 	return true;
@@ -730,6 +742,8 @@ int CIcarus::Load()
 		sg_buffer_size,
 		m_byBuffer);
 
+	m_ulBufferSize = static_cast<unsigned long>(sg_buffer_size);
+
 	//Load all signals
 	if ( LoadSignals() == false )
 	{
@@ -751,6 +765,13 @@ int CIcarus::Load()
 	{
 		DestroyBuffer();
 		game->DebugPrint( IGameInterface::WL_ERROR, "failed to load sequencers from save game!\n");
+		return false;
+	}
+
+	if ( m_bBufferBroken )
+	{
+		DestroyBuffer();
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "the ICARUS part of this save is broken\n" );
 		return false;
 	}
 
@@ -809,6 +830,8 @@ void CIcarus::CreateBuffer()
 	// A second load in one session therefore started reading at wherever the
 	// first one stopped.
 	m_ulBytesRead = 0;
+	m_ulBufferSize = 0;
+	m_bBufferBroken = false;
 }
 
 // Write to a buffer.
@@ -816,6 +839,16 @@ void CIcarus::BufferWrite( void *pSrcData, unsigned long ulNumBytesToWrite )
 {
 	if ( !pSrcData )
 		return;
+
+	// ONE WRITE BIGGER THAN THE WHOLE BUFFER was copied past its end: the flush
+	// below empties the buffer, and an assert that release builds do not have
+	// was all that stood between the copy and the heap (FND-42).
+	if ( ulNumBytesToWrite > MAX_BUFFER_SIZE )
+	{
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferWrite: %lu bytes do not fit in a %d-byte save buffer; this save is broken\n", ulNumBytesToWrite, (int)MAX_BUFFER_SIZE );
+		m_bBufferBroken = true;
+		return;
+	}
 
 	// Make sure we have enough space in the buffer to write to.
 	if ( MAX_BUFFER_SIZE - m_ulBufferCurPos < ulNumBytesToWrite )
@@ -833,11 +866,8 @@ void CIcarus::BufferWrite( void *pSrcData, unsigned long ulNumBytesToWrite )
 		m_ulBufferCurPos = 0;	//reset buffer
 	}
 
-	assert( MAX_BUFFER_SIZE - m_ulBufferCurPos >= ulNumBytesToWrite );
-	{
-		memcpy( m_byBuffer + m_ulBufferCurPos, pSrcData, ulNumBytesToWrite );
-		m_ulBufferCurPos += ulNumBytesToWrite;
-	}
+	memcpy( m_byBuffer + m_ulBufferCurPos, pSrcData, ulNumBytesToWrite );
+	m_ulBufferCurPos += ulNumBytesToWrite;
 }
 
 // Read from a buffer.
@@ -846,12 +876,19 @@ void CIcarus::BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead )
 	if ( !pDstBuff )
 		return;
 
-	// If we can read this data...
-	if ( m_ulBytesRead + ulNumBytesToRead > MAX_BUFFER_SIZE )
-	{// We've tried to read past the buffer...
-		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferRead: Buffer underflow, Looking for new block." );
-		// Read in the next block.
+	// AGAINST THE DATA, NOT AGAINST THE BUFFER. The test was against
+	// MAX_BUFFER_SIZE, so a read past the end of a short ISEQ chunk returned
+	// whatever Malloc left in the rest of the buffer, and a chunk that failed
+	// to come in was reported and then read anyway. A broken load now reads
+	// zeros and Load returns false (FND-42).
+	if ( m_bBufferBroken )
+	{
+		memset( pDstBuff, 0, ulNumBytesToRead );
+		return;
+	}
 
+	if ( ulNumBytesToRead > m_ulBufferSize - m_ulBytesRead )
+	{// The writer flushed here because this item did not fit: read in the next block.
 		df3::SavedGameHelper saved_game(
 			IGameInterface::GetGame()->get_saved_game_file());
 
@@ -863,9 +900,11 @@ void CIcarus::BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead )
 
 		int sg_buffer_size = saved_game.get_buffer_size();
 
-		if (sg_buffer_size < 0 || static_cast<size_t>(sg_buffer_size) > MAX_BUFFER_SIZE)
+		if (sg_buffer_size < 0 || static_cast<size_t>(sg_buffer_size) > MAX_BUFFER_SIZE || ulNumBytesToRead > static_cast<unsigned long>(sg_buffer_size))
 		{
-			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "invalid ISEQ length: %d bytes\n", sg_buffer_size);
+			IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferRead: the next ISEQ block is %d bytes and %lu are wanted; this save is broken\n", sg_buffer_size, ulNumBytesToRead );
+			m_bBufferBroken = true;
+			memset( pDstBuff, 0, ulNumBytesToRead );
 			return;
 		}
 
@@ -874,12 +913,37 @@ void CIcarus::BufferRead( void *pDstBuff, unsigned long ulNumBytesToRead )
 			sg_buffer_size,
 			m_byBuffer);
 
+		m_ulBufferSize = static_cast<unsigned long>(sg_buffer_size);
 		m_ulBytesRead = 0;	//reset buffer
 	}
 
-	assert(m_ulBytesRead + ulNumBytesToRead <= MAX_BUFFER_SIZE);
+	memcpy( pDstBuff, m_byBuffer + m_ulBytesRead, ulNumBytesToRead );
+	m_ulBytesRead += ulNumBytesToRead;
+}
+
+bool CIcarus::BufferReadString( char *dst, int dstSize )
+{
+	int length = 0;
+
+	BufferRead( &length, sizeof( length ) );
+
+	if ( m_bBufferBroken || length <= 0 || length > dstSize )
 	{
-		memcpy( pDstBuff, m_byBuffer + m_ulBytesRead, ulNumBytesToRead );
-		m_ulBytesRead += ulNumBytesToRead;
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferReadString: a %d-byte string for a %d-byte buffer; this save is broken\n", length, dstSize );
+		m_bBufferBroken = true;
+		dst[0] = '\0';
+		return false;
 	}
+
+	BufferRead( dst, (unsigned long)length );
+
+	if ( m_bBufferBroken || dst[length - 1] != '\0' )
+	{
+		IGameInterface::GetGame()->DebugPrint( IGameInterface::WL_ERROR, "BufferReadString: a string that does not end in a zero; this save is broken\n" );
+		m_bBufferBroken = true;
+		dst[0] = '\0';
+		return false;
+	}
+
+	return true;
 }
