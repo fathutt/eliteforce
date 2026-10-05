@@ -713,7 +713,13 @@ qboolean G2_Set_Bone_Anim_Index(
 
 	if (setFrame != -1)
 	{
-		assert((setFrame >= startFrame) && (setFrame <= endFrame));
+		// EITHER DIRECTION. A reversed animation (negative speed) is given with
+		// startFrame above endFrame and runs down; the assert only knew the
+		// forward case and fired on every Academy saber move played backwards
+		// (kor2: start 20751, end 20739, set 20751, speed -1) (FND-116).
+		assert( ( startFrame <= endFrame )
+			? ( setFrame >= startFrame && setFrame <= endFrame )
+			: ( setFrame <= startFrame && setFrame >= endFrame ) );
 	}
 	if (flags & BONE_ANIM_BLEND)
 	{
@@ -1127,10 +1133,20 @@ qboolean G2_Stop_Bone_Anim_Index(boneInfo_v &blist, const int index)
 
 	// index < 0 first: the -1 that G2_Find_Bone returns for "no such bone" is
 	// not caught by the size test, and the next term reads blist[-1].
-	if ((index < 0) || (index >= (int)blist.size()) || (blist[index].boneNumber == -1))
+	if (index < 0)
 	{
-		// we are attempting to set a bone override that doesn't exist
 		assert(0);
+		return qfalse;
+	}
+
+	// STOPPING WHAT IS NOT PLAYING IS NOT AN ERROR. An override that was
+	// stopped is removed (G2_Remove_Bone_Index frees the slot and may shrink
+	// the list), so the next stop finds an empty slot or an index past the
+	// end. The cgame stops the hips override every frame the legs are not
+	// turning, which made this assert fire on the first NPC that stood still
+	// (yavin1b, FND-117). Nothing to do, and nothing went wrong.
+	if ((index >= (int)blist.size()) || (blist[index].boneNumber == -1))
+	{
 		return qfalse;
 	}
 
@@ -1164,10 +1180,20 @@ qboolean G2_Stop_Bone_Angles_Index(boneInfo_v &blist, const int index)
 
 	// index < 0 first: the -1 that G2_Find_Bone returns for "no such bone" is
 	// not caught by the size test, and the next term reads blist[-1].
-	if ((index < 0) || (index >= (int)blist.size()) || (blist[index].boneNumber == -1))
+	if (index < 0)
 	{
-		// we are attempting to set a bone override that doesn't exist
 		assert(0);
+		return qfalse;
+	}
+
+	// STOPPING WHAT IS NOT PLAYING IS NOT AN ERROR. An override that was
+	// stopped is removed (G2_Remove_Bone_Index frees the slot and may shrink
+	// the list), so the next stop finds an empty slot or an index past the
+	// end. The cgame stops the hips override every frame the legs are not
+	// turning, which made this assert fire on the first NPC that stood still
+	// (yavin1b, FND-117). Nothing to do, and nothing went wrong.
+	if ((index >= (int)blist.size()) || (blist[index].boneNumber == -1))
+	{
 		return qfalse;
 	}
 
