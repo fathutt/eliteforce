@@ -3085,8 +3085,8 @@ qboolean NPC_ParseParms( const char *NPCName, gentity_t *NPC )
 				// returns -1, and -1 stored in a class_t is not a class_t (UBSan on
 				// valley, FND-08). CLASS_NONE matches nothing an NPC is compared with
 				// - the only test for it is the player's spawn - so for an NPC this is
-				// what -1 did, minus the undefined behaviour. Academy's own data has
-				// three such names (CLASS_GALAK_MECH, CLASS_MORGAN, CLASS_MONMOTHMA).
+				// what -1 did, minus the undefined behaviour. Academy's own data had
+				// three such names; the table knows them now (FND-120).
 				{
 					const int classID = GetIDForString( ClassTable, value );
 					if ( classID < 0 )

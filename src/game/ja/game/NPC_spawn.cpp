@@ -197,7 +197,7 @@ void G_ClassSetDontFlee( gentity_t *self )
 	case CLASS_MARK1:			// droid
 	case CLASS_MARK2:			// droid
 	case CLASS_GALAKMECH:		// droid
-	case CLASS_MONMOTHA:
+	case CLASS_MONMOTHMA:
 	case CLASS_MORGANKATARN:
 	case CLASS_MURJJ:
 	case CLASS_PROBE:			// droid

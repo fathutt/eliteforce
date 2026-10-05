@@ -2392,7 +2392,7 @@ qboolean G_KeepsHisLimbs( gentity_t *self )
 	case CLASS_JAN:
 	case CLASS_LANDO:
 	case CLASS_LUKE:
-	case CLASS_MONMOTHA:
+	case CLASS_MONMOTHMA:
 	case CLASS_MORGANKATARN:
 	case CLASS_REELO:
 	case CLASS_GALAKMECH:

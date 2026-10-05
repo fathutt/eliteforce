@@ -160,8 +160,8 @@ stringID_table_t ClassTable[] =
 	{ "galak_mech", CLASS_GALAKMECH },
 	ENUM2STRING(CLASS_MINEMONSTER),
 	{ "minemonster", CLASS_MINEMONSTER },
-	ENUM2STRING(CLASS_MONMOTHA),
-	{ "monmotha", CLASS_MONMOTHA },
+	ENUM2STRING(CLASS_MONMOTHMA),
+	{ "monmotha", CLASS_MONMOTHMA },	// Outcast's NPCs.cfg spells it so; kept for it
 	ENUM2STRING(CLASS_MORGANKATARN),
 	{ "morgankatarn", CLASS_MORGANKATARN },
 	ENUM2STRING(CLASS_MOUSE),			// droid
@@ -232,8 +232,22 @@ stringID_table_t ClassTable[] =
 	{ "hazard_trooper", CLASS_HAZARD_TROOPER },
 	ENUM2STRING(CLASS_VEHICLE),
 	{ "vehicle", CLASS_VEHICLE },
+	// TWO SPELLINGS ACADEMY'S OWN DATA USES AND THE ENUM DOES NOT. Academy
+	// ships galak_mech.npc and morgankatarn.npc with these; they matched
+	// nothing, so both NPCs spawned with no class (FND-08 made that a
+	// warning). Its third, CLASS_MONMOTHMA, was right and the enum wrong, so
+	// the enum was renamed instead. No retail map or script of either game
+	// spawns the three; a console spawn or a mod does, and now gets the class
+	// the file meant - the mech's armour and AI, and the neutral handling of
+	// the other two (FND-120).
+	{ "CLASS_GALAK_MECH", CLASS_GALAKMECH },
+	{ "CLASS_MORGAN", CLASS_MORGANKATARN },
 	{ "",	-1 }
 };
+
+// The data spellings above, counted so the size check below still means
+// "every class has both of its own spellings".
+static const int CLASS_DATA_ALIASES = 2;
 
 // WHAT THE TWO ASSERTIONS BELOW ACTUALLY CHECK, and what they do not.
 //
@@ -249,7 +263,7 @@ stringID_table_t ClassTable[] =
 // this drifts in practice. It does NOT catch an entry pointed at the wrong
 // enumerator - a size is not an order. That is what the enum's own comment
 // asks for and no compiler can check.
-static_assert( sizeof( ClassTable ) / sizeof( ClassTable[0] ) == CLASS_NUM_CLASSES * 2,
+static_assert( sizeof( ClassTable ) / sizeof( ClassTable[0] ) == CLASS_NUM_CLASSES * 2 + CLASS_DATA_ALIASES,
 	"ClassTable and class_t have drifted apart: every class needs both spellings, "
 	"CLASS_NONE has one, and the terminator makes up the difference" );
 

@@ -1439,7 +1439,7 @@ qboolean NPC_CanSurrender( void )
 		case CLASS_MARK2:			// droid
 		case CLASS_GALAKMECH:		// droid
 		case CLASS_MINEMONSTER:
-		case CLASS_MONMOTHA:
+		case CLASS_MONMOTHMA:
 		case CLASS_MORGANKATARN:
 		case CLASS_MOUSE:			// droid
 		case CLASS_MURJJ:
