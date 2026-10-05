@@ -818,14 +818,22 @@ qboolean G2_Set_Bone_Anim_Index(
 	blist[index].animSpeed = animSpeed;
 	blist[index].pauseTime = 0;
 	// start up the animation:)
-	if (setFrame != -1)
+	// A START FRAME OTHER THAN THE FIRST IS SET BY MOVING THE START TIME BACK -
+	// which divides by the speed. A speed of zero made that infinity, the
+	// conversion to int made it INT_MIN, and G2_TimingModel's currentTime -
+	// startTime overflowed (UBSan on vjun1, FND-118). At speed zero the frame
+	// is startFrame whatever the start time is, so the division is skipped; an
+	// offset outside int is treated the same way rather than wrapped.
+	double setOffset = 0.0;
+	if (setFrame != -1 && animSpeed != 0.0f)
 	{
-		blist[index].startTime = (currentTime - (((setFrame - (float)startFrame) * 50.0)/ animSpeed));
+		setOffset = ((setFrame - (double)startFrame) * 50.0) / animSpeed;
+		if (setOffset > 1.0e9 || setOffset < -1.0e9)
+		{
+			setOffset = 0.0;
+		}
 	}
-	else
-	{
-		blist[index].startTime = currentTime;
-	}
+	blist[index].startTime = (int)(currentTime - setOffset);
 	blist[index].flags &= ~(BONE_ANIM_TOTAL);
 	if (blist[index].flags < 0)
 	{
