@@ -169,14 +169,13 @@ struct PNGFileReader
 	*/
 	~PNGFileReader()
 	{
-		if ( info_ptr != NULL )
+		// ONE CALL FOR BOTH. png_destroy_info_struct, which used to be called
+		// here when an info struct existed, frees the info struct and nothing
+		// else - the read struct, and the row buffers png_read_update_info and
+		// png_read_row hang on it, leaked once per PNG decoded (FND-111).
+		if ( png_ptr != NULL )
 		{
-			// Destroys both structs
-			png_destroy_info_struct (png_ptr, &info_ptr);
-		}
-		else if ( png_ptr != NULL )
-		{
-			png_destroy_read_struct (&png_ptr, NULL, NULL);
+			png_destroy_read_struct (&png_ptr, info_ptr != NULL ? &info_ptr : NULL, NULL);
 		}
 	}
 
