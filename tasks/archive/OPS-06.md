@@ -1,10 +1,11 @@
 ---
 id: "OPS-06"
 title: "Перевести реестр задач DF3 из DF3-Backlog.xlsx на taskmd в tasks/ внутри"
-status: in-progress
+status: completed
 effort: m
 tags: ["ops", "процесс"]
 phase: "8 Процесс"
+completed_at: 2026-11-29
 ---
 
 ## Задача
@@ -15,3 +16,4 @@ phase: "8 Процесс"
 
 ## Заметки
 - 29.11: переезд из DF3-Backlog.xlsx (1025 задач: 409 открытых по 9 папкам эпиков + 616 архив, 19 карточек влито); инструменты tools/registry/{taskfmt,taskops,xlsx_to_taskmd,test_taskops}.py + card_template.md + .taskmd.yaml
+- 29.11: переезд реестра на taskmd завершён, commit cb0db392 (1026 задач: 409 открытых по 9 эпикам + 617 архив, 19 карточек влито, taskops --check + test_taskops + taskmd.exe validate + local.sh policy зелёные)
