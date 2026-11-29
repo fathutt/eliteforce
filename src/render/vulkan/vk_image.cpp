@@ -311,6 +311,10 @@ textureMode_t *GetTextureMode( const char *name )
 }
 
 void vk_texture_mode( const char *string, const qboolean init ) {
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
 	const textureMode_t *mode;
 	image_t		*img;
 	uint32_t	i;
@@ -916,6 +920,10 @@ static void vk_upload_cube( image_t *image ) {
 	image->uploadWidth = image->uploadHeight = image->width;
 	image->layers = 6;
 
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
 	const uint32_t numMips = static_cast<uint32_t>(floor(log2(image->width))) + 1;
 
 	vk_create_image( image, image->width, image->height, numMips );
@@ -923,6 +931,14 @@ static void vk_upload_cube( image_t *image ) {
 }
 
 void vk_upload_image( image_t *image, byte *pic ) {
+
+	if ( vk.device == VK_NULL_HANDLE ) {
+		image->uploadWidth = image->width;
+		image->uploadHeight = image->height;
+		image->layers = 1;
+		image->mipLevels = 1;
+		return;
+	}
 
 	Image_Upload_Data upload_data;
 	int w, h;
@@ -2052,6 +2068,10 @@ static qboolean vk_bulk_reload = qfalse;
 void vk_upload_image_data( image_t *image, int x, int y, int width, 
 	int height, int mipmaps, byte *pixels, int size, qboolean update, int layer ) 
 {
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
 	vk_staging_note( image->imgName, size );
 
 	VkCommandBuffer command_buffer;
@@ -2386,6 +2406,10 @@ void vk_release_retired_images( vk_tess_t *cmd )
 }
 
 void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
 	VkFormat			format = (VkFormat)image->internalFormat;
 	VkImageCreateFlags	image_flags = 0;
 	VkImageViewType		view_type = (VkImageViewType)VK_IMAGE_VIEW_TYPE_2D;
@@ -2490,6 +2514,9 @@ void vk_create_image( image_t *image, int width, int height, int mip_levels ) {
 
 static void vk_destroy_image_resources( VkImage *image, VkImageView *imageView, VmaAllocation *allocation )
 {
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
 	if ( image != NULL ) {
 		vk_destroy_image_memory( image, allocation );
 	}

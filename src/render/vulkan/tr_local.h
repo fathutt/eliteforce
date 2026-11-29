@@ -2471,6 +2471,7 @@ extern	cvar_t	*r_simpleMipMaps;
 extern	cvar_t	*r_showImages;
 extern	cvar_t	*r_keepImages;
 extern	cvar_t	*r_keepImagesMB;
+extern	cvar_t	*r_nullGpu;
 extern	cvar_t	*r_debugSort;
 
 extern	cvar_t	*r_marksOnTriangleMeshes;

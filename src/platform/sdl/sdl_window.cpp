@@ -978,6 +978,40 @@ window_t WIN_Init( const windowDesc_t *windowDesc, glconfig_t *glConfig )
 	Cvar_Get( "r_availableModes", "", CVAR_ROM ,
 		"written by the engine with the fullscreen modes it found; read by nothing here" );
 
+	// Null-GPU headless mode (--null-gpu / r_nullGpu 1): use SDL's built-in
+	// dummy video driver so no X11/Xvfb display and no Vulkan surface are
+	// required, while input and event subsystems still initialise normally.
+	if ( Cvar_VariableIntegerValue( "r_nullGpu" ) ) {
+		if ( !SDL_WasInit( SDL_INIT_VIDEO ) ) {
+			SDL_SetHint( SDL_HINT_VIDEO_DRIVER, "dummy" );
+			if ( !SDL_Init( SDL_INIT_VIDEO ) ) {
+				Com_Error( ERR_FATAL, "SDL_Init( SDL_INIT_VIDEO ) with dummy driver FAILED (%s)", SDL_GetError() );
+			}
+			const char *driverName = SDL_GetCurrentVideoDriver();
+			Com_Printf( "SDL using driver \"%s\" (null-gpu)\n", driverName ? driverName : "dummy" );
+			Cvar_Set( "r_sdlDriver", driverName ? driverName : "dummy" );
+		}
+
+		if ( !screen ) {
+			screen = SDL_CreateWindow( Com_WindowTitle(), 1280, 720, 0 );
+		}
+
+		glConfig->vidWidth = 1280;
+		glConfig->vidHeight = 720;
+		glConfig->colorBits = 24;
+		glConfig->depthBits = 24;
+		glConfig->stencilBits = 0;
+		glConfig->maxTextureSize = 2048;
+		glConfig->deviceSupportsGamma = qfalse;
+		glConfig->renderer_string = "DF3 NullRenderer (--null-gpu)";
+
+		IN_Init( screen );
+
+		window_t window = {};
+		window.api = windowDesc->api;
+		return window;
+	}
+
 	// Create the window and set up the context
 	if(!GLimp_StartDriverAndSetMode( glConfig, windowDesc, r_mode->integer,
 										(qboolean)r_fullscreen->integer, (qboolean)r_noborder->integer ))
@@ -1218,5 +1252,7 @@ void WIN_VK_DestroyWindow( void )
 {
 	WIN_Shutdown();
 
-	SDL_Vulkan_UnloadLibrary();
+	if ( !Cvar_VariableIntegerValue( "r_nullGpu" ) ) {
+		SDL_Vulkan_UnloadLibrary();
+	}
 }

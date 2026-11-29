@@ -136,6 +136,13 @@ void	Svcmd_EntityList_f (void) {
 		if ( check->classname ) {
 			gi.Printf("%s", check->classname);
 		}
+		if ( check->targetname && check->targetname[0] ) {
+			gi.Printf(" name=%s org=(%.1f %.1f %.1f) ang=(%.1f %.1f %.1f) hp=%d mdl=%d ef=0x%x",
+				check->targetname,
+				check->currentOrigin[0], check->currentOrigin[1], check->currentOrigin[2],
+				check->currentAngles[0], check->currentAngles[1], check->currentAngles[2],
+				check->health, check->s.modelindex, check->s.eFlags);
+		}
 		gi.Printf("\n");
 	}
 }

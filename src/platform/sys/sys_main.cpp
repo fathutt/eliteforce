@@ -952,6 +952,10 @@ int main ( int argc, char* argv[] )
 	// Concatenate the command line for passing to Com_Init
 	for( i = 1; i < argc; i++ )
 	{
+		if ( !strcmp( argv[i], "--null-gpu" ) ) {
+			Q_strcat( commandLine, sizeof( commandLine ), "+set r_nullGpu 1 " );
+			continue;
+		}
 		const bool containsSpaces = (strchr(argv[i], ' ') != NULL);
 		if (containsSpaces)
 			Q_strcat( commandLine, sizeof( commandLine ), "\"" );

@@ -521,6 +521,10 @@ void RE_BeginFrame( stereoFrame_t stereoFrame ) {
 	tr.frameCount++;
 	tr.frameSceneNum = 0;
 
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
 	// SETTINGS THAT USED TO NEED vid_restart, AND THE LADDER OF WHAT THEY COST.
 	//
 	// vid_restart tears down and rebuilds everything - the Vulkan device, the
@@ -1007,6 +1011,18 @@ void RE_EndFrame( int *frontEndMsec, int *backEndMsec ) {
 	swapBuffersCommand_t	*cmd;
 
 	if ( !tr.registered ) {
+		return;
+	}
+	if ( vk.device == VK_NULL_HANDLE ) {
+		R_InitNextFrame();
+		if ( frontEndMsec ) {
+			*frontEndMsec = tr.frontEndMsec;
+		}
+		tr.frontEndMsec = 0;
+		if ( backEndMsec ) {
+			*backEndMsec = 0;
+		}
+		backEnd.pc.msec = 0;
 		return;
 	}
 	cmd = (swapBuffersCommand_t *) R_GetCommandBuffer( sizeof( *cmd ) );

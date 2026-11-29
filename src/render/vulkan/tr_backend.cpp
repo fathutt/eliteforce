@@ -2718,6 +2718,13 @@ RB_ExecuteRenderCommands
 */
 extern const void *R_DrawWireframeAutomap( const void *data ); //tr_world.cpp
 void RB_ExecuteRenderCommands( const void *data ) {
+	if ( vk.device == VK_NULL_HANDLE ) {
+		ResetGhoul2RenderableSurfaceHeap();
+		backEnd.doneSurfaces = qfalse;
+		backEnd.pc.msec = 0;
+		return;
+	}
+
 	// The back end: turning the sorted list into recorded commands.
 	DF3_PROFILE_SCOPE( JP_RECORD );
 

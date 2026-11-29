@@ -21,6 +21,14 @@
 # closed. Named stages still work - "local.sh smokelimbs smokejo" runs those two
 # and nothing else, which is the right thing after a small change.
 #
+# TEST PYRAMID (BEN-111 / BEN-112):
+#   1. Pure logic tests live in tests/CMakeLists.txt (ctest -jN, ~3s).
+#   2. Behavioural lanes (saves, replays, ICARUS, gamecmd, physics, limbs,
+#      strings, config, input, manifest) run under --null-gpu (no Xvfb, no
+#      Vulkan/lavapipe, ~0.5-1.5s each; override with DF3_SMOKE_NULL_GPU=0).
+#   3. Render and UI lanes run under lavapipe + Vulkan validation (base smoke /
+#      smokejo + targeted visual lanes; use --jobs 12 and lane_queue.py affected).
+#
 # What it covers:
 #   policy      the ascii, layering, interface, source-list, string, cvar and
 #               per-game-branch gates, the MSVC dialect traps, and actionlint

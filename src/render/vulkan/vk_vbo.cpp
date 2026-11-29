@@ -612,6 +612,12 @@ IBO_t *R_CreateIBO( const char *name, const byte *vbo_data, int vbo_size )
 
 	ibo = tr.ibos[tr.numIBOs] = (IBO_t *)R_Hunk_Alloc(sizeof(*ibo), h_low);
 
+	if ( vk.device == VK_NULL_HANDLE ) {
+		tr.numIBOs++;
+		ibo->size = vbo_size;
+		return ibo;
+	}
+
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.pNext = NULL;
 	desc.flags = 0;
@@ -687,6 +693,12 @@ VBO_t *R_CreateVBO( const char *name, const byte *vbo_data, int vbo_size )
 	vk_release_model_vbo( tr.numVBOs );
 
 	vbo = tr.vbos[tr.numVBOs] = (VBO_t *)R_Hunk_Alloc(sizeof(*vbo), h_low);
+
+	if ( vk.device == VK_NULL_HANDLE ) {
+		tr.numVBOs++;
+		vbo->size = vbo_size;
+		return vbo;
+	}
 
 	desc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
 	desc.pNext = NULL;
@@ -1485,6 +1497,10 @@ void R_BuildMD3( model_t *mod, mdvModel_t *mdvModel )
 #define MAX_GORE_INDIDCES	GORE_INDEX_SIZE / sizeof(glIndex_t)
 void R_CreateGoreVBO( void )
 {
+	if ( vk.device == VK_NULL_HANDLE ) {
+		return;
+	}
+
 	tr.goreVBO = R_CreateDynamicVBO( "Gore VBO", GORE_VERTEX_SIZE );
 
 #if 0

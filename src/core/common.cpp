@@ -1734,6 +1734,13 @@ int Com_ModifyMsec( int msec, float &fraction )
 	{
 		msec = com_fixedtime->integer;
 	}
+	else if ( com_maxfps && com_maxfps->integer < 0 )
+	{
+		// Bench no-sleep mode (com_maxfps < 0) runs frames back-to-back in
+		// sub-millisecond wall time; advance a standard 30 Hz game tick when
+		// fixedtime is not explicitly pinning the step.
+		msec = 33;
+	}
 	else if ( com_timescale->value )
 	{
 		fraction=(float)msec;

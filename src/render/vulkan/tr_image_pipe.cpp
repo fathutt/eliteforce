@@ -494,6 +494,15 @@ image_t *R_ImagePipeLoad( const char *name, imgFlags_t flags, uint32_t type )
 
 	image = R_AllocImage( name, f.headerWidth, f.headerHeight, flags, 0, type );
 
+	if ( vk.device == VK_NULL_HANDLE ) {
+		image->uploadWidth = f.headerWidth;
+		image->uploadHeight = f.headerHeight;
+		image->mipLevels = 1;
+		image->layers = 1;
+		R_ImageAbandonLoad( &f );
+		return image;
+	}
+
 	// PLANNED FROM THE REAL image_t, NOT FROM A COPY OF ITS ARGUMENTS.
 	// R_AllocImage adds flags of its own - an external lightmap atlas gets
 	// NO_COMPRESSION and NOSCALE from its name - and a plan made before that

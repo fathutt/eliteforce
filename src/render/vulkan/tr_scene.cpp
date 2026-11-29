@@ -762,6 +762,11 @@ void RE_RenderScene( const refdef_t *fd ) {
 
 	RE_BeginScene( fd );
 
+	if ( vk.device == VK_NULL_HANDLE ) {
+		RE_EndScene();
+		return;
+	}
+
 	// setup view parms for the initial view
 	//
 	// set up viewport

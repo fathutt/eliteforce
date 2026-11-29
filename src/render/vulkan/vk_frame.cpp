@@ -779,6 +779,10 @@ static void vk_brdflut_draw( VkCommandBuffer cmd )
 
 void vk_create_brfdlut( void )
 {
+    if ( vk.device == VK_NULL_HANDLE ) {
+        return;
+    }
+
     if ( !vk.cubemapActive ) 
     {
         vk.brdflut_image_descriptor = tr.whiteImage->descriptor_set;
@@ -1538,6 +1542,9 @@ void vk_wait_idle( void )
 
 void vk_queue_wait_idle( void )
 {
+	if ( vk.device == VK_NULL_HANDLE )
+		return;
+
 	const int64_t	began = Sys_Nanoseconds();
 
 	VK_CHECK( vkQueueWaitIdle( vk.queue ) );

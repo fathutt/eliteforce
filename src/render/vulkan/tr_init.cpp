@@ -193,6 +193,7 @@ cvar_t	*r_simpleMipMaps;
 cvar_t	*r_showImages;
 cvar_t	*r_keepImages;
 cvar_t	*r_keepImagesMB;
+cvar_t	*r_nullGpu;
 
 cvar_t	*r_ambientScale;
 cvar_t	*r_directedScale;
@@ -1536,6 +1537,7 @@ void R_Register( void )
 		// engine ships with and one or two of a high-resolution override pack,
 		// which is the case it exists for - a cache with no bound is a leak.
 		{ &r_keepImagesMB, "r_keepImagesMB", "512", CVAR_ARCHIVE_ND, "how much video memory kept pictures may use, in megabytes" },
+		{ &r_nullGpu, "r_nullGpu", "0", CVAR_INIT, "run without a window or Vulkan device (null renderer for headless tests)" },
 		{ &r_debugLight, "r_debuglight", "0", CVAR_TEMP, "prints the ambient and directed light worked out for each lit entity" },
 		{ &r_debugView, "r_debugView", "0", CVAR_TEMP,
 			"show one term of the lighting instead of the frame; \"debugview\" lists them" },
@@ -2433,6 +2435,19 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		for ( size_t i = 0; i < numCommands; i++ )
 			Cmd_RemoveCommand( commands[i].cmd );
 
+		if ( tr.inited ) {
+			R_ShutdownWorldEffects();
+			R_ShutdownFonts();
+			if ( destroyWindow && restarting ) {
+				SaveGhoul2InfoArray();
+			}
+			vk_delete_textures();
+			if ( destroyWindow && !restarting ) {
+				WIN_VK_DestroyWindow();
+				Com_Memset( &glConfig, 0, sizeof( glConfig ) );
+			}
+		}
+
 		// The crash handler stays installed here too - see vk_crash.cpp. This is
 		// the path taken when there is no Vulkan driver at all, and a machine
 		// that cannot start the renderer is exactly the machine whose next fault
@@ -2441,6 +2456,7 @@ void RE_Shutdown( qboolean destroyWindow, qboolean restarting ) {
 		Com_Memset( &backEnd, 0, sizeof( backEnd ) );
 		Com_Memset( &tess, 0, sizeof( tess ) );
 		tr.registered = qfalse;
+		tr.inited = qfalse;
 		return;
 	}
 

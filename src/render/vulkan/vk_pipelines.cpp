@@ -2508,6 +2508,10 @@ void vk_pipeline_cost_report( void ) {
 }
 
 uint32_t vk_find_pipeline_ext( uint32_t base, const Vk_Pipeline_Def *def, qboolean use ) {
+    if ( vk.device == VK_NULL_HANDLE ) {
+        return 0;
+    }
+
     const Vk_Pipeline_Def *cur_def;
     uint32_t index;
     const int64_t searchStart = Sys_Nanoseconds();
@@ -2878,6 +2882,10 @@ void vk_alloc_persistent_pipelines( void )
 
 void vk_create_pipelines( void )
 {
+    if ( vk.device == VK_NULL_HANDLE ) {
+        return;
+    }
+
     vk_alloc_persistent_pipelines();
 
     vk.pipelines_world_base = vk.pipelines_count;
@@ -2937,6 +2945,10 @@ static void vk_create_dglow_pipelines( void )
 
 void vk_update_post_process_pipelines( void )
 {
+    if ( vk.device == VK_NULL_HANDLE ) {
+        return;
+    }
+
     // update gamma shader
     vk_create_post_process_pipeline(0, 0, 0);
 

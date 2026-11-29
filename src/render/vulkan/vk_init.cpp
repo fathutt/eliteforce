@@ -993,6 +993,25 @@ void vk_set_clearcolor( void ) {
 void vk_create_window( void ) {
 	//R_Set2DRatio();
 
+	if ( r_nullGpu && r_nullGpu->integer ) {
+		if ( glConfig.vidWidth == 0 ) {
+			windowDesc_t windowDesc = { GRAPHICS_API_VULKAN };
+
+			glConfig.deviceSupportsGamma = qfalse;
+			vidWindow = WIN_Init( &windowDesc, &glConfig );
+
+			gls.windowWidth = glConfig.vidWidth;
+			gls.windowHeight = glConfig.vidHeight;
+			vk_set_render_size();
+			gls.initTime = Sys_Milliseconds2();
+			CL_RefPrintf( PRINT_ALL, "renderer: null-gpu (no window, no Vulkan device)\n" );
+		}
+
+		glState.glStateBits = GLS_DEPTHTEST_DISABLE | GLS_DEPTHMASK_TRUE;
+		tr.inited = qtrue;
+		return;
+	}
+
 	if (glConfig.vidWidth == 0)
 	{
 		windowDesc_t windowDesc = { GRAPHICS_API_VULKAN };

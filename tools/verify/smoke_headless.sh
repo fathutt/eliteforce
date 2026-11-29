@@ -1393,15 +1393,38 @@ fi
 # exactly what a clean run looks like. That is the shape of defect this bench
 # keeps finding in itself, so it is worth the second line: a check that cannot
 # fail loudly should at least not fail quietly.
+# Null-GPU mode (--null-gpu / r_nullGpu 1, BEN-112): behavioral lanes (saves,
+# replays, ICARUS, gamecmd, physics, limbs, strings, config, input, manifest)
+# run with SDL's built-in dummy driver and no Xvfb / Vulkan / LLVM JIT.
+# Explicit DF3_SMOKE_NULL_GPU=0 forces lavapipe for A/B comparison; explicit
+# DF3_SMOKE_NULL_GPU=1 forces null-gpu.
+NULL_GPU=0
+NULL_GPU_REASON=""
+if [ "${DF3_SMOKE_NULL_GPU:-}" = "1" ]; then
+    NULL_GPU=1
+    NULL_GPU_REASON="DF3_SMOKE_NULL_GPU=1"
+elif [ "${DF3_SMOKE_NULL_GPU:-}" != "0" ] && [ "${DF3_SMOKE_LEAN:-0}" = "1" ]; then
+    for _ng_var in SAVELOAD SAVELEAK SCRIPT GAMECMD MOVE LIMBS \
+            STRINGS CONFIG SDLKEY MANIFEST; do
+        _ng_name="DF3_SMOKE_$_ng_var"
+        if [ -n "${!_ng_name:-}" ] && [ "${!_ng_name}" != "0" ]; then
+            NULL_GPU=1
+            NULL_GPU_REASON="behavioral lane ($_ng_name)"
+            break
+        fi
+    done
+fi
+
 VALIDATION=0
 VALIDATION_SKIP_REASON=""
-if [ "${DF3_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
+if [ "$NULL_GPU" = "1" ]; then
+    VALIDATION_SKIP_REASON="null-gpu ($NULL_GPU_REASON)"
+elif [ "${DF3_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
     VALIDATION_SKIP_REASON="DF3_SMOKE_NO_VALIDATION"
 elif [ "${DF3_SMOKE_VALIDATION:-0}" != "1" ] && [ "${DF3_SMOKE_LEAN:-0}" = "1" ]; then
-    # Non-render behavioral lanes (saves, replays, ICARUS, gamecmd, input,
-    # strings, config, manifest) do not test Vulkan API usage; keep the
+    # Non-render behavioral lanes do not test Vulkan API usage; keep the
     # Khronos validation layer on base lanes (LEAN=0) and visual/render lanes.
-    for _nv_var in SAVELOAD SAVELEAK SCRIPT GAMECMD MOVE TURN LIMBS \
+    for _nv_var in SAVELOAD SAVELEAK SCRIPT GAMECMD MOVE LIMBS \
             STRINGS CONFIG SDLKEY MANIFEST; do
         _nv_name="DF3_SMOKE_$_nv_var"
         if [ -n "${!_nv_name:-}" ] && [ "${!_nv_name}" != "0" ]; then
@@ -1417,16 +1440,21 @@ if [ -z "$VALIDATION_SKIP_REASON" ] &&
     export VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'
 fi
 
-# THE DISPLAY IS OWNED, AND THE OWNING LIVES IN ONE FILE.
-#
-# Everything about how a number is claimed - the lock, clearing a server whose
-# owner is gone, the search downwards, checking that the server that answers is
-# ours and is the size we asked for - is in xvfb_own.sh, because it used to be
-# in two files and the copy that had not learned the lock got its server killed
-# by the copy that had. See the note at the top of that file; it cost a sweep.
-. "$HERE/xvfb_own.sh"
+if [ "$NULL_GPU" = "1" ]; then
+    DISPLAY_NUM=""
+    echo "  null-gpu: on ($NULL_GPU_REASON; no Xvfb, no Vulkan)"
+else
+    # THE DISPLAY IS OWNED, AND THE OWNING LIVES IN ONE FILE.
+    #
+    # Everything about how a number is claimed - the lock, clearing a server whose
+    # owner is gone, the search downwards, checking that the server that answers is
+    # ours and is the size we asked for - is in xvfb_own.sh, because it used to be
+    # in two files and the copy that had not learned the lock got its server killed
+    # by the copy that had. See the note at the top of that file; it cost a sweep.
+    . "$HERE/xvfb_own.sh"
 
-df3_xvfb_own "$DISPLAY_NUM" "${DF3_SMOKE_SCREEN:-1280x720}" || exit 2
+    df3_xvfb_own "$DISPLAY_NUM" "${DF3_SMOKE_SCREEN:-1280x720}" || exit 2
+fi
 
 # Sixty frames is enough to be past everything that only happens once, and few
 # enough that a software rasteriser running under the validation layer still
@@ -8024,11 +8052,13 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         # before picture, empty of the camera's change, has been saying all
         # along.
         echo "map df3_camera"
+        echo "set r_debugEntities 1"
         echo "fixedtime 25"
         echo "wait 40"
         echo "screenshot_tga df3_cam_before"
         echo "wait 200"
         echo "screenshot_tga df3_cam_after"
+        echo "set r_debugEntities 0"
         echo "fixedtime 0"
         echo "wait 20"
         # affect( "df3_target" ) { print(...) }. No pictures: what is asserted is
@@ -8046,8 +8076,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_use"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_STATE use_before"
+        echo "entitylist"
         echo "screenshot_tga df3_use_before"
         echo "wait 200"
+        echo "echo DF3_STATE use_after"
+        echo "entitylist"
         echo "screenshot_tga df3_use_after"
         echo "fixedtime 0"
         echo "wait 20"
@@ -8057,8 +8091,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_remove"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_STATE rm_before"
+        echo "entitylist"
         echo "screenshot_tga df3_rm_before"
         echo "wait 200"
+        echo "echo DF3_STATE rm_after"
+        echo "entitylist"
         echo "screenshot_tga df3_rm_after"
         echo "fixedtime 0"
         echo "wait 20"
@@ -8068,8 +8106,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_kill"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_STATE kl_before"
+        echo "entitylist"
         echo "screenshot_tga df3_kl_before"
         echo "wait 200"
+        echo "echo DF3_STATE kl_after"
+        echo "entitylist"
         echo "screenshot_tga df3_kl_after"
         echo "fixedtime 0"
         echo "wait 20"
@@ -8090,8 +8132,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_move"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_STATE mv_before"
+        echo "entitylist"
         echo "screenshot_tga df3_mv_before"
         echo "wait 600"
+        echo "echo DF3_STATE mv_after"
+        echo "entitylist"
         echo "screenshot_tga df3_mv_after"
         echo "fixedtime 0"
         echo "wait 20"
@@ -8118,8 +8164,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_play"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_STATE pl_before"
+        echo "entitylist"
         echo "screenshot_tga df3_pl_before"
         echo "wait 900"
+        echo "echo DF3_STATE pl_after"
+        echo "entitylist"
         echo "screenshot_tga df3_pl_after"
         echo "fixedtime 0"
         echo "wait 20"
@@ -8129,8 +8179,12 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
         echo "map df3_rotate"
         echo "fixedtime 25"
         echo "wait 40"
+        echo "echo DF3_STATE rt_before"
+        echo "entitylist"
         echo "screenshot_tga df3_rt_before"
         echo "wait 600"
+        echo "echo DF3_STATE rt_after"
+        echo "entitylist"
         echo "screenshot_tga df3_rt_after"
         echo "fixedtime 0"
         echo "wait 20"
@@ -9287,7 +9341,9 @@ for cheap_var in AO MSAA SHADOW SHADOWMAP SUN SOFTPARTICLES SCENE SHIELD UILOC \
     fi
 done
 CHEAP_ON=0
-if [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
+if [ "$NULL_GPU" = "1" ]; then
+    : # null-gpu skips Vulkan completely; no autoexec MSAA override needed
+elif [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
     if [ -n "$CHEAP_REFUSED_BY" ]; then
         echo "  cheap drawing: refused - $CHEAP_REFUSED_BY is about what it turns off"
     else
@@ -9302,13 +9358,21 @@ fi
 # Uncap com_maxfps by default so fixedtime/bench frames do not burn wall-clock
 # time in Sys_Sleep; keep 30 fps on lanes whose checks measure real seconds.
 _DEFAULT_MAXFPS=0
-if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ] ||
-   [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ] ||
-   [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
+if [ "$NULL_GPU" = "1" ]; then
+    _DEFAULT_MAXFPS=-1
+elif [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ] ||
+     [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ] ||
+     [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
     _DEFAULT_MAXFPS=30
 fi
 
+NULL_GPU_ARGS=()
+if [ "$NULL_GPU" = "1" ]; then
+    NULL_GPU_ARGS=( --null-gpu )
+fi
+
 ENGINE_ARGS=(
+      "${NULL_GPU_ARGS[@]}"
       "${IMAGE_THREADS_STEP[@]}"
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
       "${RETAIL_STEP[@]}"
@@ -9441,14 +9505,24 @@ one +exec; a cfg is read a line at a time and has no such limit."
 fi
 
 set +e
-( cd "$RUN" && \
-  DISPLAY="$DISPLAY_NUM" \
-  XDG_RUNTIME_DIR="$RUN/xdg" \
-  LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
-  VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
-  timeout -k 10 "${DF3_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
-      "${ENGINE_ARGS[@]}" ) > "$RUN/run.log" 2>&1
-status=$?
+if [ "$NULL_GPU" = "1" ]; then
+    ( cd "$RUN" && \
+      env -u DISPLAY \
+      XDG_RUNTIME_DIR="$RUN/xdg" \
+      VK_ICD_FILENAMES=/nonexistent/null-gpu-forbids-vulkan \
+      timeout -k 10 "${DF3_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
+          "${ENGINE_ARGS[@]}" ) > "$RUN/run.log" 2>&1
+    status=$?
+else
+    ( cd "$RUN" && \
+      DISPLAY="$DISPLAY_NUM" \
+      XDG_RUNTIME_DIR="$RUN/xdg" \
+      LP_NUM_THREADS="${LP_NUM_THREADS:-0}" \
+      VK_ICD_FILENAMES="${VK_ICD_FILENAMES:-/usr/share/vulkan/icd.d/lvp_icd.json}" \
+      timeout -k 10 "${DF3_SMOKE_TIMEOUT:-1800}" "${WRAP[@]}" "./$(basename "$ENGINE")" \
+          "${ENGINE_ARGS[@]}" ) > "$RUN/run.log" 2>&1
+    status=$?
+fi
 set -e
 
 fail=0
@@ -9563,6 +9637,15 @@ require() {
 # failure. The sample count is printed once per renderer start, so one "using
 # 1x" is the positive to point at. A lane that asks for samples back itself
 # prints the other one after it, which is its business.
+if [ "$NULL_GPU" = "1" ]; then
+    require 'renderer: null-gpu (no window, no Vulkan device)'
+    for _ng_forbid in 'Vulkan:' 'lavapipe' 'llvmpipe'; do
+        if grep -q -- "$_ng_forbid" "$RUN/run.log"; then
+            report "null-gpu run unexpectedly touched Vulkan: matched '$_ng_forbid'"
+        fi
+    done
+fi
+
 if [ "$CHEAP_ON" = "1" ] && ! grep -q 'MSAA: .*; using 1x' "$RUN/run.log"; then
     report "cheap drawing was asked for and the renderer never said \"using 1x\": \
 autoexec_sp.cfg did not reach it"
@@ -9939,7 +10022,9 @@ fi
 # from being silently swapped, which is exactly the kind of change that gets
 # made while tidying. So the line each path prints is required: every run quits,
 # so every run must say it left the device alone.
-require 'vk_shutdown: leaving the device to the operating system'
+if [ "$NULL_GPU" != "1" ]; then
+    require 'vk_shutdown: leaving the device to the operating system'
+fi
 
 # A NAME WITH A CAPITAL IN IT, asked for after the last screenshot.
 #
@@ -11068,6 +11153,7 @@ if ! grep -q -- 'renderer: rd-vulkan, built in' "$RUN/run.log"; then
     report "the log does not say the Vulkan renderer came up"
 fi
 
+if [ "$NULL_GPU" != "1" ]; then
 require 'selected physical device'
 require 'VK_RENDERER:'
 # The shadow atlas exists, at the tile size it was asked for and with twelve
@@ -11101,6 +11187,7 @@ else
     require 'Vulkan: texture upload queue is on'
 fi
 require 'selected presentation mode'
+fi
 require 'Common Initialization Complete'
 if [ "${DF3_SMOKE_NO_SHADERS:-0}" = "1" ]; then
     require 'no .shader files found'
@@ -11137,8 +11224,10 @@ if [ "${DF3_SMOKE_SOUND:-0}" = "1" ]; then
     # than the ERR_FATAL it was: the run has to get past it to reach the map.
     require 'no ambient sound sets in sound/sound.txt'
 fi
-require 'Wrote screenshots/df3_smoke.tga'
-base_block && require 'Wrote screenshots/df3_console.tga'
+if [ "$NULL_GPU" != "1" ]; then
+    require 'Wrote screenshots/df3_smoke.tga'
+    base_block && require 'Wrote screenshots/df3_console.tga'
+fi
 
 # The console as a document. See the note beside CONSOLE_STEP.
 #
@@ -11297,8 +11386,10 @@ fi
 #
 # One line, and the same claim its twin has carried since the beginning: the
 # file was written.
-require 'Wrote screenshots/df3_wiping.tga'
-require 'Wrote screenshots/df3_wiped.tga'
+if [ "$NULL_GPU" != "1" ]; then
+    require 'Wrote screenshots/df3_wiping.tga'
+    require 'Wrote screenshots/df3_wiped.tga'
+fi
 
 # The second map is a real one, and this is the half of the run that goes
 # through the server: CM_LoadMap on a BSP that parses, SV_InitGameProgs, entity
@@ -11315,7 +11406,7 @@ fi
 # on the named map, which is the point of that run. See the note over
 # INMAP_STEP.
 if [ -z "${DF3_SMOKE_CDPATH:-}" ]; then
-    require 'Wrote screenshots/df3_inmap.tga'
+    [ "$NULL_GPU" != "1" ] && require 'Wrote screenshots/df3_inmap.tga'
     require 'Server: df3_room'
 fi
 
@@ -13735,7 +13826,9 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     # --light-ui: the text is drawn over the world, so only the encode is
     # between it and the file. 0.16 against 0.00 is the number in the units the
     # text is written in.
-    if ! python3 "$HERE/tga_fade_sequence.py" \
+    if [ "$NULL_GPU" = "1" ]; then
+        echo "  script text: checked by log (null-gpu)"
+    elif ! python3 "$HERE/tga_fade_sequence.py" \
             "$SHOT_DIR/df3_script_9.tga" 0.2,0.1,0.8,0.5 \
             --light-ui "${SCRIPT_SHOTS[@]}" --floor 0.05 --drew-only; then
         report "the script said something and it never reached the screen"
@@ -13811,7 +13904,20 @@ if [ "${DF3_SMOKE_SCRIPT:-0}" = "1" ]; then
     CAM_BEFORE="$SHOT_DIR/df3_cam_before.tga"
     CAM_AFTER="$SHOT_DIR/df3_cam_after.tga"
 
-    if [ ! -f "$CAM_BEFORE" ] || [ ! -f "$CAM_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+text = open(sys.argv[1], errors='replace').read()
+m = re.search(r'Server:\s*df3_camera\b(.*?)(?:Server:\s*df3_affect\b|\Z)', text, re.S)
+views = re.findall(r'view:\s+org\s+([0-9eE.+-]+\s+[0-9eE.+-]+\s+[0-9eE.+-]+)', m.group(1) if m else '')
+uniq = list(dict.fromkeys(views))
+print(f"camera (null-gpu): {len(uniq)} distinct view org(s): {uniq[:4]}")
+sys.exit(0 if len(uniq) >= 2 else 1)
+PY
+        then
+            report "the camera view org did not change across camera( ENABLE ) (null-gpu)"
+        fi
+    elif [ ! -f "$CAM_BEFORE" ] || [ ! -f "$CAM_AFTER" ]; then
         report "the camera lane took no pictures either side of camera( ENABLE )"
     elif ! python3 "$HERE/tga_diff_where.py" \
             "$CAM_BEFORE" "$CAM_AFTER" 0.0,0.0,1.0,1.0 50000; then
@@ -14006,7 +14112,37 @@ any other number means the iteration count came out of the wrong member"
     RM_BEFORE="$SHOT_DIR/df3_rm_before.tga"
     RM_AFTER="$SHOT_DIR/df3_rm_after.tga"
 
-    if [ ! -f "$RM_BEFORE" ] || [ ! -f "$RM_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+def parse_states(path):
+    states = {}
+    cur = None
+    for line in open(path, errors='replace'):
+        m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+        if m:
+            cur = m.group(1)
+            states[cur] = {}
+            continue
+        if cur is not None:
+            em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)\s+ang=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)\s+hp=(-?\d+)', line)
+            if em:
+                states[cur][em.group(1)] = (
+                    (float(em.group(2)), float(em.group(3)), float(em.group(4))),
+                    (float(em.group(5)), float(em.group(6)), float(em.group(7))),
+                    int(em.group(8)),
+                )
+    return states
+st = parse_states(sys.argv[1])
+b = st.get('rm_before', {}).get('df3_gone')
+a = st.get('rm_after', {}).get('df3_gone')
+print(f"remove (null-gpu): df3_gone before={b} after={a}")
+sys.exit(0 if (b is not None and a is None) else 1)
+PY
+        then
+            report "remove(\"df3_gone\") world-state check failed (null-gpu)"
+        fi
+    elif [ ! -f "$RM_BEFORE" ] || [ ! -f "$RM_AFTER" ]; then
         report "the remove lane took no pictures either side of remove()"
     else
         RM_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$RM_BEFORE" "$( tone 0,1,1 )" )
@@ -14052,7 +14188,26 @@ and the game did nothing with it; if it is missing, the script never ran it"
     KL_BEFORE="$SHOT_DIR/df3_kl_before.tga"
     KL_AFTER="$SHOT_DIR/df3_kl_after.tga"
 
-    if [ ! -f "$KL_BEFORE" ] || [ ! -f "$KL_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+states = {}
+cur = None
+for line in open(sys.argv[1], errors='replace'):
+    m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+    if m: cur = m.group(1); states[cur] = {}; continue
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)\s+ang=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)\s+hp=(-?\d+)', line)
+        if em: states[cur][em.group(1)] = int(em.group(8))
+b = states.get('kl_before', {}).get('df3_dead')
+a = states.get('kl_after', {}).get('df3_dead')
+print(f"kill (null-gpu): df3_dead hp before={b} after={a}")
+sys.exit(0 if (b is not None and b > 0 and (a is None or a <= 0)) else 1)
+PY
+        then
+            report "kill(\"df3_dead\") world-state check failed (null-gpu)"
+        fi
+    elif [ ! -f "$KL_BEFORE" ] || [ ! -f "$KL_AFTER" ]; then
         report "the kill lane took no pictures either side of kill()"
     else
         KL_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$KL_BEFORE" "$( tone 0,1,1 )" )
@@ -14150,7 +14305,26 @@ call. Check that this prop still has its health before reading this as a defect"
 
     MV_BEFORE="$SHOT_DIR/df3_mv_before.tga"
     MV_AFTER="$SHOT_DIR/df3_mv_after.tga"
-    if [ ! -f "$MV_BEFORE" ] || [ ! -f "$MV_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+states = {}
+cur = None
+for line in open(sys.argv[1], errors='replace'):
+    m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+    if m: cur = m.group(1); states[cur] = {}; continue
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)', line)
+        if em: states[cur][em.group(1)] = (float(em.group(2)), float(em.group(3)), float(em.group(4)))
+b = states.get('mv_before', {}).get('df3_target')
+a = states.get('mv_after', {}).get('df3_target')
+print(f"move (null-gpu): df3_target org before={b} after={a}")
+sys.exit(0 if (b is not None and a is not None and b[2] < 0.0 and a[2] >= 28.0) else 1)
+PY
+        then
+            report "move(<0 160 32>, 1000) world-state check failed (null-gpu)"
+        fi
+    elif [ ! -f "$MV_BEFORE" ] || [ ! -f "$MV_AFTER" ]; then
         report "the move lane took no pictures either side of move()"
     else
         if ! python3 "$HERE/tga_colour_where.py" "$MV_BEFORE" \
@@ -14241,7 +14415,26 @@ which is what a move() outside its affect() does and what it looks like"
     # rather than averaged into something plausible.
     PL_BEFORE="$SHOT_DIR/df3_pl_before.tga"
     PL_AFTER="$SHOT_DIR/df3_pl_after.tga"
-    if [ ! -f "$PL_BEFORE" ] || [ ! -f "$PL_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+states = {}
+cur = None
+for line in open(sys.argv[1], errors='replace'):
+    m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+    if m: cur = m.group(1); states[cur] = {}; continue
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)', line)
+        if em: states[cur][em.group(1)] = (float(em.group(2)), float(em.group(3)), float(em.group(4)))
+b = states.get('pl_before', {}).get('df3_target')
+a = states.get('pl_after', {}).get('df3_target')
+print(f"play (null-gpu): df3_target org before={b} after={a}")
+sys.exit(0 if (b is not None and a is not None and (a[2] - b[2]) >= 20.0) else 1)
+PY
+        then
+            report "play(PLAY_ROFF, df3_up) world-state check failed (null-gpu)"
+        fi
+    elif [ ! -f "$PL_BEFORE" ] || [ ! -f "$PL_AFTER" ]; then
         report "the play lane took no pictures either side of play()"
     else
         if ! python3 "$HERE/tga_colour_where.py" "$PL_BEFORE" \
@@ -14356,7 +14549,26 @@ everything means g_ICARUSDebug is off and this is measuring nothing"
     # that settled it came from a picture of something at rest on BOTH games.
     RT_BEFORE="$SHOT_DIR/df3_rt_before.tga"
     RT_AFTER="$SHOT_DIR/df3_rt_after.tga"
-    if [ ! -f "$RT_BEFORE" ] || [ ! -f "$RT_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+states = {}
+cur = None
+for line in open(sys.argv[1], errors='replace'):
+    m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+    if m: cur = m.group(1); states[cur] = {}; continue
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\([^)]+\)\s+ang=\(([0-9eE.+-]+)\s+([0-9eE.+-]+)\s+([0-9eE.+-]+)\)', line)
+        if em: states[cur][em.group(1)] = (float(em.group(2)), float(em.group(3)), float(em.group(4)))
+b = states.get('rt_before', {}).get('df3_target')
+a = states.get('rt_after', {}).get('df3_target')
+print(f"rotate (null-gpu): df3_target ang before={b} after={a}")
+sys.exit(0 if (b is not None and a is not None and abs(a[1] - b[1]) >= 30.0) else 1)
+PY
+        then
+            report "rotate(<0,45,0>, 1000) world-state check failed (null-gpu)"
+        fi
+    elif [ ! -f "$RT_BEFORE" ] || [ ! -f "$RT_AFTER" ]; then
         report "the rotate lane took no pictures either side of rotate()"
     else
         echo "rotate: the prop before, in $GAME_ID"
@@ -14469,7 +14681,29 @@ everything means g_ICARUSDebug is off and this is measuring nothing"
     # So: the prop is there before, and gone after. Five thousand and a hundred
     # rather than 5700 and 0, because a check should have room between what it
     # expects and what it forbids - and the two cases are 5776 apart.
-    if [ ! -f "$USE_BEFORE" ] || [ ! -f "$USE_AFTER" ]; then
+    if [ "$NULL_GPU" = "1" ]; then
+        if ! python3 - "$RUN/run.log" <<'PY'
+import re, sys
+states = {}
+cur = None
+for line in open(sys.argv[1], errors='replace'):
+    m = re.search(r'\bDF3_STATE\s+(\w+)', line)
+    if m: cur = m.group(1); states[cur] = {}; continue
+    if cur is not None:
+        em = re.search(r'name=(\S+)\s+org=\([^)]+\)\s+ang=\([^)]+\)\s+hp=(-?\d+)\s+mdl=(-?\d+)\s+ef=0x([0-9a-fA-F]+)', line)
+        if em: states[cur][em.group(1)] = (int(em.group(3)), int(em.group(4), 16))
+b = states.get('use_before', {}).get('df3_target')
+a = states.get('use_after', {}).get('df3_target')
+print(f"use (null-gpu): df3_target (mdl,ef) before={b} after={a}")
+# Visible before (mdl>0 and not EF_NODRAW=0x80), gone/hidden after (absent or mdl==0 or EF_NODRAW)
+ok_before = b is not None and b[0] > 0 and not (b[1] & 0x80)
+ok_after = a is None or a[0] == 0 or bool(a[1] & 0x80)
+sys.exit(0 if (ok_before and ok_after) else 1)
+PY
+        then
+            report "use(\"df3_target\") world-state check failed (null-gpu)"
+        fi
+    elif [ ! -f "$USE_BEFORE" ] || [ ! -f "$USE_AFTER" ]; then
         report "the use lane took no pictures either side of use( \"df3_target\" )"
     else
         USE_CYAN_BEFORE=$( python3 "$HERE/tga_count_colour.py" "$USE_BEFORE" "$( tone 0,1,1 )" )
@@ -18511,7 +18745,7 @@ name neither"
 fi
 
 if [ "${DF3_SMOKE_SAVELOAD:-0}" = "1" ]; then
-    require 'Wrote screenshots/df3_loaded.tga'
+    [ "$NULL_GPU" != "1" ] && require 'Wrote screenshots/df3_loaded.tga'
 
     # The save has to have been written, and written with something in it. An
     # empty or missing file would still let the load print nothing and carry on,
@@ -19112,6 +19346,7 @@ fi
 # several frames after anything to do with fonts.
 for pair in "${SHOTS[@]}"; do
     [ "${DF3_SMOKE_PLAIN:-0}" = "1" ] && break
+    [ "$NULL_GPU" = "1" ] && break
     set -- $pair
     name="$1"
     want="$2"
@@ -19144,7 +19379,7 @@ done
 # need tuning: a scene frame that drew has a floor and a wall in it, and one
 # that did not is a single flat colour. Two is enough to tell them apart, and
 # two is all this claims to check.
-if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ]; then
+if [ "${DF3_SMOKE_PLAIN:-0}" = "1" ] && [ "$NULL_GPU" != "1" ]; then
     for name in df3_smoke df3_wiped df3_inmap; do
         SHOT="$RUN/home/$HOME_DATA_NAME/screenshots/$name.tga"
         [ -f "$SHOT" ] || continue
