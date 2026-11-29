@@ -182,7 +182,7 @@ option(BuildRdVulkan "Build the Vulkan renderer" ON)
 
 option(BuildJOGame "Build the Jedi Outcast gamecode" ON)
 
-option(BuildTests "Whether to build automatic unit tests (requires Boost)" OFF)
+option(BuildTests "Build C++ unit tests (CTest)" OFF)
 option(UseAddressSanitizer "Whether to enable runtime address sanitizer" OFF)
 option(UseUndefinedSanitizer "Whether to enable runtime Undefined Behavior sanitizer" OFF)
 

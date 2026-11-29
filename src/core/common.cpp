@@ -2033,34 +2033,44 @@ void Com_Frame( void ) {
 			timeBeforeFirstEvents = Sys_Milliseconds ();
 		}
 
-		// Figure out how much time we have
-		if(com_minimized->integer && com_maxfpsMinimized->integer > 0)
-			minMsec = 1000 / com_maxfpsMinimized->integer;
-		else if(com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
-			minMsec = 1000 / com_maxfpsUnfocused->integer;
-		else if(com_maxfps->integer > 0)
-			minMsec = 1000 / com_maxfps->integer;
-		else
-			minMsec = 1;
+		// In fixedtime / bench no-sleep mode (com_maxfps < 0, or fixedtime > 0
+		// with com_maxfps <= 0), skip the frame-rate limiter sleep so headless
+		// runs do not burn wall-clock time waiting between ticks.
+		const bool benchNoSleep = ( com_maxfps->integer < 0 )
+			|| ( com_fixedtime->integer > 0 && com_maxfps->integer <= 0 );
 
-		timeVal = com_frameTime - lastTime;
-		bias += timeVal - minMsec;
-
-		if (bias > minMsec)
-			bias = minMsec;
-
-		// Adjust minMsec if previous frame took too long to render so
-		// that framerate is stable at the requested value.
-		minMsec -= bias;
-
-		timeVal = Com_TimeVal(minMsec);
-		do {
-			// Busy sleep the last millisecond for better timeout precision
-			if(com_busyWait->integer || timeVal < 1)
-				Sys_Sleep(0);
+		if ( benchNoSleep ) {
+			bias = 0;
+		} else {
+			// Figure out how much time we have
+			if(com_minimized->integer && com_maxfpsMinimized->integer > 0)
+				minMsec = 1000 / com_maxfpsMinimized->integer;
+			else if(com_unfocused->integer && com_maxfpsUnfocused->integer > 0)
+				minMsec = 1000 / com_maxfpsUnfocused->integer;
+			else if(com_maxfps->integer > 0)
+				minMsec = 1000 / com_maxfps->integer;
 			else
-				Sys_Sleep(timeVal - 1);
-		} while( (timeVal = Com_TimeVal(minMsec)) != 0 );
+				minMsec = 1;
+
+			timeVal = com_frameTime - lastTime;
+			bias += timeVal - minMsec;
+
+			if (bias > minMsec)
+				bias = minMsec;
+
+			// Adjust minMsec if previous frame took too long to render so
+			// that framerate is stable at the requested value.
+			minMsec -= bias;
+
+			timeVal = Com_TimeVal(minMsec);
+			do {
+				// Busy sleep the last millisecond for better timeout precision
+				if(com_busyWait->integer || timeVal < 1)
+					Sys_Sleep(0);
+				else
+					Sys_Sleep(timeVal - 1);
+			} while( (timeVal = Com_TimeVal(minMsec)) != 0 );
+		}
 
 		// THE FRAME STARTS HERE AND NOT AT THE TOP OF THIS FUNCTION.
 		//

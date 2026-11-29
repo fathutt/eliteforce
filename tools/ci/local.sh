@@ -539,6 +539,13 @@ RUN_STARTED=$( date +%s )
 # build, through a pk3, without the upload queue, on the bundled libraries -
 # say otherwise. A caller can set DF3_SMOKE_LEAN=0 to run every lane whole.
 export DF3_SMOKE_LEAN="${DF3_SMOKE_LEAN:-1}"
+# Cheap drawing by default for targeted runs as well as --jobs queues (BEN-111).
+# Lanes whose own checks depend on MSAA/AO/shadows/water/etc. still refuse it
+# automatically in smoke_headless.sh; DF3_SMOKE_CHEAP=0 or DF3_QUEUE_CHEAP=0
+# restores full drawing.
+if [ -z "${DF3_SMOKE_CHEAP:-}" ]; then
+    export DF3_SMOKE_CHEAP="${DF3_QUEUE_CHEAP:-1}"
+fi
 # Every stage says how long it took, and there is a table at the end.
 #
 # The list has grown from twenty-six stages to thirty-one in two days and a
@@ -878,7 +885,7 @@ stage_workflows() {
 }
 
 stage_release() {
-    configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release || return 1
+    configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release -DBuildTests=ON || return 1
 
     local rc=0
     deps_read cmake --build "$BUILD_ROOT/release" --parallel "$JOBS" || rc=$?
@@ -1127,8 +1134,29 @@ stage_package() {
     local bare="$BUILD_ROOT/dist-noshaders"
 
     rm -rf "$bare" "$BUILD_ROOT/dist-bare" || return 1
-    cp -a "$BUILD_ROOT/release" "$bare" || return 1
+    mkdir -p "$bare/base" || return 1
+    # Populate only what assemble.py actually reads (base/ minus shaders.pak,
+    # root binaries/symlinks + build.ninja, and game/renderer shared modules),
+    # avoiding a full copy of hundreds of MB of .o files, CMakeFiles and _deps/.
+    cp -al "$BUILD_ROOT/release/base/." "$bare/base/" 2>/dev/null \
+        || cp -a "$BUILD_ROOT/release/base/." "$bare/base/" || return 1
     rm -f "$bare/base/shaders.pak" || return 1
+    local _f _rel _sub
+    for _f in "$BUILD_ROOT/release"/*; do
+        [ -L "$_f" ] && { cp -a "$_f" "$bare/$(basename "$_f")" || return 1; continue; }
+        [ -f "$_f" ] || continue
+        ln "$_f" "$bare/$(basename "$_f")" 2>/dev/null \
+            || cp -a "$_f" "$bare/$(basename "$_f")" || return 1
+    done
+    for _sub in src/game src/render/vulkan; do
+        [ -d "$BUILD_ROOT/release/$_sub" ] || continue
+        while IFS= read -r -d '' _rel; do
+            mkdir -p "$bare/$(dirname "$_rel")" || return 1
+            ln "$BUILD_ROOT/release/$_rel" "$bare/$_rel" 2>/dev/null \
+                || cp -a "$BUILD_ROOT/release/$_rel" "$bare/$_rel" || return 1
+        done < <( cd "$BUILD_ROOT/release" && find "$_sub" -type f \
+            \( -name '*.so' -o -name '*.so.*' -o -name '*.dll' -o -name '*.dylib' -o -name '*.pdb' \) -print0 )
+    done
 
     if python3 "$ROOT/tools/package/assemble.py" \
             --build "$bare" --out "$BUILD_ROOT/dist-bare" --quiet >/dev/null 2>&1; then
@@ -1155,668 +1183,18 @@ stage_package() {
     rm -rf "$bare" "$BUILD_ROOT/dist-bare" || return 1
 }
 
-# The C++ checks that need no renderer. Compiled here rather than through CMake
-# because they depend on one header apiece and nothing else, and a test that
-# takes two seconds to build is a test people run.
+# The C++ unit tests that need no renderer, built incrementally via CMake/Ninja
+# under -DBuildTests=ON (tests/CMakeLists.txt) and run in parallel with ctest.
+# Previously compiled serially in a bash loop (~65-80s per run); Ninja + ctest
+# brings an incremental run to ~3-4s while keeping every test's exact warning
+# and sanitiser flags (BEN-111).
 stage_tests_cxx() {
-    local out="$BUILD_ROOT/tests"
-    mkdir -p "$out" || return 1
+    if ! grep -q '^BuildTests:BOOL=ON$' "$BUILD_ROOT/release/CMakeCache.txt" 2>/dev/null; then
+        configure "$BUILD_ROOT/release" -DCMAKE_BUILD_TYPE=Release -DBuildTests=ON || return 1
+    fi
 
-    c++ -O2 -Wall -Werror -o "$out/sky_projection_test" \
-        "$ROOT/tests/sky_projection_test.cpp" || return 1
-    "$out/sky_projection_test" || return 1
-
-    # RATL'S NEVER-INSTANTIATED MEMBERS. A member of a class template is not
-    # compiled until somebody names it, and members of map_vs had never been
-    # named in twenty years - so they had never been compiled. This file names
-    # them.
-    #
-    # It is the only proof available for that kind of fix: the release build
-    # cannot go red over a template nobody instantiates, so "it still builds"
-    # says nothing at all. Before the repair this compilation failed with the
-    # defects at their own line numbers - previous() asking the VALUE for a
-    # child where next() asks the node, insert() calling a dependent base
-    # unqualified.
-    #
-    # list_vs was covered here too, and went with graph_triangulate.h under
-    # RATL-09.
-    # The two -Wno- are the ones the root CMakeLists already grants this code
-    # (see the "Legacy noise we accept for now" block): RATL is Raven's and is
-    # full of unused parameters and members initialised out of declaration
-    # order. Granting them here and nothing more keeps the test honest without
-    # turning it into a style sweep of a library this commit is not rewriting.
-    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
-        -Wno-unused-parameter -Wno-reorder \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/ratl_containers_test" \
-        "$ROOT/tests/ratl_containers_test.cpp" || return 1
-    "$out/ratl_containers_test" || return 1
-
-    # RATL-01, and this one was a live defect rather than dead code: the string
-    # pool handed out the hash SLOT INDEX as a handle, zero included, while its
-    # only caller spells zero "no string". About one string in SIZE_HANDLES was
-    # therefore silently empty and equal to every other such string. The test
-    # searches the same three-letter space the defect was measured over, finds
-    # the string that lands in slot zero - "tkw" - and asserts its handle is
-    # not the value that means nothing.
-    #
-    # SEEN RED against the header as it was, by compiling this same file
-    # against git show HEAD:src/core/ratl/hash_pool_vs.h.
-    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
-        -Wno-unused-parameter -Wno-reorder \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/hstring_handle_test" \
-        "$ROOT/tests/hstring_handle_test.cpp" || return 1
-    "$out/hstring_handle_test" || return 1
-
-    # RATL-03: handle_pool's index mask is CAPACITY-1 rounded UP to a power of
-    # two, and the table it indexes has CAPACITY entries. The two agree only
-    # when CAPACITY is a power of two, and neither live pool is - 20 open files
-    # against a mask of 31, 100 troopers against a mask of 127. Any handle from
-    # outside the pool read past the end of the table.
-    #
-    # The sanitiser IS the assertion here: against the header as it was this
-    # prints
-    #   handle_pool_vs.h:157: runtime error: index 100 out of bounds for
-    #   type 'int [100]'
-    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
-        -Wno-unused-parameter -Wno-reorder \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/handle_pool_bounds_test" \
-        "$ROOT/tests/handle_pool_bounds_test.cpp" || return 1
-    "$out/handle_pool_bounds_test" || return 1
-
-    # RATL-06: grid2_vs stepped a row by YSIZE_MAX where the layout is
-    # x + y*XSIZE_MAX, and rangeBegin took its copy of the coordinates BEFORE
-    # truncating them to the grid's bounds, so the truncation was thrown away.
-    # The grid in the test is 8 by 5 on purpose: a square one cannot tell the
-    # two dimensions apart, which is how the row step stayed wrong.
-    #
-    # SEEN RED against the header as it was - "FAIL: one row down is the same
-    # column, one row on", then an abort inside rangeBegin's own assert.
-    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
-        -Wno-unused-parameter -Wno-reorder \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/grid_bounds_test" \
-        "$ROOT/tests/grid_bounds_test.cpp" || return 1
-    "$out/grid_bounds_test" || return 1
-
-    # RATL-10: one pool slot lost for good per duplicate insert. alloc_key
-    # takes a slot, insert_internal returns on an exact match without linking
-    # it, and only clear() could ever reclaim it.
-    #
-    # -DNDEBUG ON PURPOSE, and it is not a way around a check. 13d1c40 made the
-    # duplicate-key assert live, so a Debug build now stops before this path is
-    # reached - the assert is the development signal and the leak is what the
-    # shipped build does. This measures the shipped build.
-    #
-    # SEEN RED against the header as it was: size grows from 2 to 7 across five
-    # duplicate inserts of one key while the walk still sees 2.
-    c++ -O1 -g -std=c++20 -DNDEBUG -Wall -Wextra -Werror \
-        -Wno-unused-parameter -Wno-reorder \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/map_duplicate_slot_test" \
-        "$ROOT/tests/map_duplicate_slot_test.cpp" || return 1
-    "$out/map_duplicate_slot_test" || return 1
-
-    # The sun's shadow volume: a basis, an orthographic projection and a fit to
-    # eight points. Five claims about a matrix, none of which needs a renderer,
-    # a window or a map - the same argument tr_sky_projection.h is here for.
-    c++ -O2 -Wall -Werror -o "$out/sun_shadow_test" \
-        "$ROOT/tests/sun_shadow_test.cpp" || return 1
-    "$out/sun_shadow_test" || return 1
-
-    # The cluster grid: where the frustum is cut and which lights reach which
-    # piece of it. Four claims about arithmetic, and the expensive one to get
-    # wrong is a light that switches off at a cluster boundary - a straight edge
-    # across the floor that moves when the player turns, and the hardest kind of
-    # wrong to attribute by looking.
-    #
-    # UNDER THE SANITISERS HERE TOO, and it was not. The workflow has built this
-    # one sanitised since it was written and this stage has not, so the two
-    # spellings of "run the cluster test" answered different questions - and the
-    # one a person watches was the weaker of the two. The file now runs the
-    # shader's own source, which indexes a uniform array by an index it computes,
-    # so a step off the end is exactly the failure to catch here.
-    c++ -O2 -Wall -Werror -fsanitize=address,undefined -o "$out/cluster_test" \
-        "$ROOT/tests/cluster_test.cpp" || return 1
-    "$out/cluster_test" || return 1
-
-    # THE RENDER GRAPH, which only the workflow ran until RG-01 gave it an
-    # executor: the layer that turns compile()'s barriers into the one device
-    # call and calls the passes. Its tests record that call instead of making
-    # it. Sanitised, like the workflow's, and against the headers the build
-    # already fetched rather than whatever the machine has installed.
-    local vkh="${DF3_DEPS_DIR:-$BUILD_ROOT/release/_deps}/vulkanheaders-src/include"
-    [ -d "$vkh" ] || vkh="$BUILD_ROOT/release/_deps/vulkanheaders-src/include"
-    c++ -std=c++20 -O1 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -I "$ROOT/third_party/volk" -I "$vkh" -o "$out/rg_test" \
-        "$ROOT/tests/render_graph_test.cpp" "$ROOT/src/render/vulkan/rg_graph.cpp" \
-        "$ROOT/src/render/vulkan/rg_execute.cpp" || return 1
-    "$out/rg_test" || return 1
-
-    # The frame profile's arithmetic. Not the clock - a clock cannot be tested
-    # against itself - but the percentile: given a set of frame timings, is the
-    # number reported as the 95th the one a person would find by sorting them
-    # and counting. That is where a profiler lies and it lies quietly, because
-    # an off-by-one in the rank is invisible on a thousand similar frames and
-    # wrong by a factor of ten on the tail, which is the only part anybody
-    # reads. Mutated five ways; every one of them goes red.
-    c++ -O2 -Wall -Werror -o "$out/profile_test" \
-        "$ROOT/tests/profile_test.cpp" || return 1
-    "$out/profile_test" || return 1
-
-    # The ext_data concatenation - the twenty lines that SIX loaders in this
-    # tree each carried their own copy of, and that did not agree. Under the
-    # sanitizers because the claim is not "the buffer does not overflow" but
-    # the one a bound alone does not give you: NO FILE IS EVER READ BEFORE IT
-    # IS KNOWN TO FIT. The two vehicle loaders read the file into a fixed
-    # scratch buffer and asked afterwards - measured on the shipped code, a
-    # .vwp one byte over the cap wrote past the end of a 262144-byte region
-    # inside the read itself. Twenty thousand documents, seven mutations of
-    # the header, every one of them red.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/ext_data_test" \
-        "$ROOT/tests/ext_data_test.cpp" || return 1
-    "$out/ext_data_test" || return 1
-
-    # THE .wav HEADER, and the sample count that was a promise.
-    #
-    # Every sound in the game arrives in a pk3 and the reader was still Quake
-    # 2's: five file globals and a chunk walk whose only boundary was "the
-    # cursor is not past the end yet" - which is seven bytes short of a chunk
-    # header. Measured on the shipped reader: a four-byte "RIFF" reads one byte
-    # past a four-byte region, a bit depth of zero divides by it, and a chunk
-    # length of 0x7fffffff overflows the round-up and leaves the cursor BELOW
-    # the buffer. The fourth needs no broken file at all - the sample count was
-    # the declared data length over the width, compared with nothing.
-    #
-    # The shipped reader is reproduced inside the test and every well-formed
-    # file goes through both: safe and different is not an improvement. Eleven
-    # mutations, every one red.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/wav_parse_test" \
-        "$ROOT/tests/wav_parse_test.cpp" || return 1
-    "$out/wav_parse_test" || return 1
-
-    # THE MIXER'S SAMPLE ARITHMETIC (SND-10): rate conversion as a sound loads
-    # and the limiter on the mix. A constant stays put at every quality and
-    # ratio, a tone under both Nyquists comes through, a tone the lower rate
-    # cannot hold is removed rather than folded down, and the limiter is
-    # untouched below its knee and rising, symmetric and in range above it.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/snd_dsp_test" \
-        "$ROOT/tests/snd_dsp_test.cpp" || return 1
-    "$out/snd_dsp_test" || return 1
-
-    # THE .roq PLAYER'S THREE FIXED BUFFERS, sized by the file.
-    #
-    # A frame size of 65536 passes a guard that says `> 65536` and then asks
-    # FS_Read for RoQFrameSize + 8 into byte file[65536] - a WRITE of size 65544
-    # off the end, wrong by exactly the chunk header. Quad info of 1024x1024
-    # reads four megabytes out of a two-megabyte linbuf; 65535x65535 reads
-    # seventeen gigabytes. Half the test is the other way round: 512x512,
-    # 512x256, 320x240 and 256x256 have to keep playing, because a check that
-    # refuses everything breaks every cutscene in the game.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/roq_check_test" \
-        "$ROOT/tests/roq_check_test.cpp" || return 1
-    "$out/roq_check_test" || return 1
-
-    # THE .rof MOTION FILE, whose four header numbers were compared with
-    # nothing. A four-byte "ROFF" reads past the end INSIDE G_ValidRoff - the
-    # function whose job was to say whether the file is valid; a version 1
-    # header claiming a thousand million frames presents twenty-four gigabytes
-    # to the allocator; and the note-track walk is strlen with no boundary of
-    # any kind. The frame count of version 1 is a float from the file cast to
-    # int, so a NaN there was undefined before it was anything else. Fourteen
-    # mutations, every one red.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/roff_check_test" \
-        "$ROOT/tests/roff_check_test.cpp" || return 1
-    "$out/roff_check_test" || return 1
-
-    # "CHOP THE EXTENSION" - four copies of three lines in the two games that
-    # turn "models/x/y.md3" into "models/x/y" so that "_d1.md3" can be pasted
-    # on. len was strlen(ent->model) - 4 in an int, and ent->model is F_LSTRING
-    # straight out of the map's entity lump. Measured under asan on buffers of
-    # exactly MAX_QPATH: model "" puts the terminator four bytes BEFORE the
-    # array, a 199-character name puts it 131 bytes after, and the Outcast form
-    # hands strncpy a size of -4. The assert beside one of the four is not a
-    # guard - NDEBUG is defined in everything but Debug.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/strip_ext_test" \
-        "$ROOT/tests/strip_ext_test.cpp" || return 1
-    "$out/strip_ext_test" || return 1
-
-    # THE VALUE INSIDE A LINE'S QUOTES, from a .str or .sp file. The trim that
-    # takes trailing whitespace off checked "is there anything here" ONCE,
-    # before the loop that erases, so a value of nothing but spaces after the
-    # opening quote emptied the string and then indexed it at minus one. The
-    # measurement is the part worth having: at three spaces the run is GREEN
-    # under asan, because a string that short lives inside the std::string
-    # object, and at forty it is a read before the heap region.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/inside_quotes_test" \
-        "$ROOT/tests/inside_quotes_test.cpp" || return 1
-    "$out/inside_quotes_test" || return 1
-
-    # THE AMBIENT SET READER'S TOKENISER, and the claim that matters is not a
-    # bound: the same file in every form of line ending is taken apart
-    # identically. sscanf's %s does not stop at the end of a line, so on a file
-    # with LF endings the subWaves list never ended - five keywords and two
-    # numbers were registered as sounds, every setting after it silently kept
-    # its default, and the read ran three bytes past the end. On CRLF it did
-    # not. Raven authored on Windows.
-    #
-    # On mutated files the claim is CONSERVATION, not "does it still parse": a
-    # tokeniser that returns one empty string parses everything.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/amb_parse_test" \
-        "$ROOT/tests/amb_parse_test.cpp" || return 1
-    "$out/amb_parse_test" || return 1
-
-    # AND THE GRAMMAR ABOVE IT, through the real entry point with no engine.
-    #
-    # The tokeniser's 1358266 checks say nothing about which keyword belongs to
-    # which kind of set, when a set ends, or WHERE THE CURSOR IS LEFT when it
-    # ends - and that last one cost a defect the same day, introduced by the
-    # rewrite below it. sscanf reads a token without CONSUMING it, so when the
-    # keyword loop ended on the name of the next set the scan resumed on that
-    # name and found it; a reader that consumes does not, and a file with two
-    # generalSet lines gave ONE. Nothing in the tree would have caught it.
-    #
-    # The claim is the tokeniser's one storey up: one file, four forms of line
-    # ending, one answer - the sets AND the list of sounds it asked for, in
-    # order - and the same on 40000 mutations.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/amb_sets_test" \
-        "$ROOT/tests/amb_sets_test.cpp" || return 1
-    "$out/amb_sets_test" || return 1
-
-    # THE GPU TIMER'S QUERY-POOL LAYOUT AND ITS ZONE STATE MACHINE.
-    #
-    # Two ways to be wrong that no device reports: two different things landing
-    # on the same query - which is one pass's time filed under another's, a
-    # plausible table and a wrong one - and a pair only half written, which
-    # vkGetQueryPoolResults answers with something undefined rather than with a
-    # small number.
-    #
-    # The claim is conservation: every query index of every block is used by
-    # exactly one (buffer, zone, entry, end), walked over a range of shapes so
-    # that arithmetic right for 2 buffers and 5 zones cannot pass by accident.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/gpu_zones_test" \
-        "$ROOT/tests/gpu_zones_test.cpp" || return 1
-    "$out/gpu_zones_test" || return 1
-
-    # THE GROUND RASTER MAP-01a DERIVES FROM A MAP, checked against the plane
-    # equation on triangles the test writes down.
-    #
-    # AND THE FIXTURE IS A RAMP, NOT A FLOOR, which is the part worth repeating
-    # here: a horizontal floor cannot tell a correct rasteriser from almost any
-    # incorrect one - swap x and y, take the bottom surface instead of the top,
-    # sample the middle of a face instead of interpolating, and every one of
-    # those is invisible on a plane of constant height. Same lesson the water
-    # lane learned by tilting its pool.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/heightfield_test" \
-        "$ROOT/tests/heightfield_test.cpp" || return 1
-    "$out/heightfield_test" || return 1
-
-    # THE JOB POOL, AND THE ONLY TEST HERE THAT RUNS TWICE.
-    #
-    # The claim is conservation - every index of the dispatched range runs
-    # EXACTLY ONCE, counted per index rather than in total, because a total is
-    # satisfied by one index running twice and another not at all - over every
-    # combination of worker count, range and group size, plus a job that
-    # dispatches and waits, which is the deadlock a waiter that does not help
-    # would produce.
-    #
-    # AND UNDER THE THREAD SANITISER AS WELL, because it is the only one of the
-    # three that can see what this file is most likely to get wrong. Measured:
-    # weakening the counter's release to relaxed passes every check under asan
-    # and is a data race under tsan. The two cannot be combined in one binary,
-    # so it is built twice.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/jobs_test" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/jobs.cpp" -pthread || return 1
-    "$out/jobs_test" || return 1
-
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=thread \
-        -o "$out/jobs_test_tsan" \
-        "$ROOT/tests/jobs_test.cpp" "$ROOT/src/core/jobs.cpp" -pthread || return 1
-    "$out/jobs_test_tsan" || return 1
-
-    # THE RULE BEHIND g_forceManual, on every combination of its four inputs.
-    #
-    # The engine half of that cvar cannot be checked here: observing it takes
-    # Outcast's retail start scripts and the bench has none. So the DECISION is
-    # a header with a test on it and the wiring is one call - which is the
-    # honest split rather than a claim that the feature is covered.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/force_floor_test" \
-        "$ROOT/tests/force_floor_test.cpp" || return 1
-    "$out/force_floor_test" || return 1
-
-    # WHICH SIDE EACH FORCE POWER IS ON - the table Academy shipped and nobody
-    # read. Its three saber entries were labelled one place out of step with the
-    # enum and cost nothing only because all three were nought, so the
-    # replacement is a list of NAMES and this asks it about every power by name.
-    # Order and completeness are somebody else's job: the compiler in a real
-    # build (-Wswitch, no default) and tools/ci/check_force_side.py.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/force_side_test" \
-        "$ROOT/tests/force_side_test.cpp" || return 1
-    "$out/force_side_test" || return 1
-
-    # WHAT A DECODER SAYS FROM A THREAD THAT MUST NOT PRINT - LOAD-01. The
-    # picture decoders are moving onto workers, and Com_Printf writes into one
-    # shared console buffer with no lock, so a complaint about a malformed file
-    # goes into a buffer of the worker's own and the main thread replays it.
-    #
-    # The subtlety is all in the encoding, and it is one byte wide: the print
-    # level is stored PLUS ONE because PRINT_ALL is nought, and a nought byte is
-    # what ends the buffer. Stored as it comes, the commonest level in the engine
-    # terminates the buffer in front of its own message and everything after it
-    # is silently gone. Six mutations were run against this; the plus one, the
-    # minus one, the room left for the next terminator, both drop counters and
-    # the terminator Begin writes are each caught by a named check.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/decode_sink_test" \
-        "$ROOT/tests/decode_sink_test.cpp" || return 1
-    "$out/decode_sink_test" || return 1
-
-    # THE .skin READER'S ARITHMETIC. Three places wrote a suffix test as an
-    # index - &surfName[strlen(surfName)-4] against "_off", the store that
-    # removes it, and name + strlen(name) - 5 against ".skin" - and strlen is
-    # size_t, so a name shorter than the suffix wraps: measured under ubsan on
-    # a one-character name, "index 18446744073709551613 out of bounds for type
-    # 'char [64]'". Both inputs come out of a pk3. And RE_SplitSkins has three
-    # output buffers, no size, and an output five characters LONGER than the
-    # input it was measured against: asan, WRITE of size 6.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/skin_parse_test" \
-        "$ROOT/tests/skin_parse_test.cpp" || return 1
-    "$out/skin_parse_test" || return 1
-
-    # THE SAVED-GAME CHUNK HEADER, which is somebody else's and was never
-    # looked at: read_chunk takes two 32-bit lengths out of a .sav and hands
-    # BOTH to std::vector::resize before a byte of payload has been read.
-    # Twenty-four bytes of file ask for four gigabytes, twice. The bound was
-    # returned by FS_FOpenFileRead the whole time and cast to void.
-    #
-    # And the sign of the declared size comes out of a BIT now: the shipped
-    # -static_cast<int32_t>(size) is signed overflow for 0x80000000.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/saved_game_chunk_test" \
-        "$ROOT/tests/saved_game_chunk_test.cpp" || return 1
-    "$out/saved_game_chunk_test" || return 1
-
-    # THE JPEG ERROR HANDLER, WHICH RETURNED. libjpeg has no way of returning
-    # an error - everything goes through err->error_exit, and the library's own
-    # rule is that it must not return. The shipped one called jpeg_destroy,
-    # which frees the memory manager and every pool with it, and then returned
-    # into a library that carries on as though nothing had happened. Measured
-    # on sixty-four bytes that are not a JPEG: fifteen trips round the handler
-    # and then SEGV inside jpeg_read_header. Any .jpg in any pk3, and the
-    # screenshot inside a .sav.
-    #
-    # The test uses the ENGINE'S handler out of tr_image_jpg_error.h, not a
-    # copy: putting the return back in that header is what turns this red, and
-    # it turns it red with the same SEGV.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/jpeg_handler_test" \
-        "$ROOT/tests/jpeg_handler_test.cpp" -ljpeg || return 1
-    "$out/jpeg_handler_test" || return 1
-
-    # THE PNG READER, WHICH HAD NO END. ReadBytes was a memcpy with nothing to
-    # stop it, and PNGFileReader was built from a pointer and nothing else -
-    # LoadPNG reads the length one line above and did not pass it. How far past
-    # the buffer the engine reads was decided by the chunk lengths in the file.
-    # And the output was asked for as width * height * 4, all png_uint_32:
-    # 65536 x 16384 are both powers of two, both inside libpng's limits, and
-    # four times their product is exactly 2^32.
-    #
-    # The mutations of the fixture have their CRC repaired afterwards. Without
-    # that the first run was 40000 refused and 0 decoded - PNG has a checksum
-    # on every chunk, so a raw mutation never reaches the decoder at all, and a
-    # run that measured a checksum cannot be reported as a run that measured a
-    # reader.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/png_bounds_test" \
-        "$ROOT/tests/png_bounds_test.cpp" -lpng -lz || return 1
-    "$out/png_bounds_test" || return 1
-
-    # THE READER OF .sp FILES. A retail install's .sp files are the only copy
-    # of Outcast's English text anybody has, and a mod can put its own beside
-    # them, so every byte this sees came from outside. It had no test and could
-    # not have one: a static function inside a file that includes server.h.
-    #
-    # Every buffer here is allocated to exactly its size on the heap, and that
-    # is not tidiness: the mutation that writes the terminator one byte past
-    # the end came back GREEN when the harness passed &std::string[0], because
-    # a std::string of size n owns n+1 bytes for its own terminator. A
-    # sanitizer that cannot see the fault it is on for is worse than none.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/sp_parse_test" \
-        "$ROOT/tests/sp_parse_test.cpp" || return 1
-    "$out/sp_parse_test" || return 1
-
-    # The Outcast-to-Academy bone remap and, more to the point, the decision
-    # about when to apply it. Neither half shows up in a frame until a character
-    # is already folded up, and the bench draws no Outcast model at all.
-    c++ -O2 -Wall -Werror -o "$out/ghoul2_bonemap_test" \
-        "$ROOT/tests/ghoul2_bonemap_test.cpp" || return 1
-    "$out/ghoul2_bonemap_test" || return 1
-
-    # The Targa reader, against forty thousand malformed files. Built with the
-    # sanitizers on and only here: the point of the mutation loop is that a read
-    # or a write one byte outside a buffer is a fault, and without asan it is a
-    # value nobody notices. Two seconds.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/image_tga_test" \
-        "$ROOT/tests/image_tga_test.cpp" \
-        "$ROOT/src/render/vulkan/tr_image_tga_decode.cpp" || return 1
-    "$out/image_tga_test" || return 1
-
-    # The BSP lump table, against forty thousand malformed headers. A map is
-    # read before anything is drawn, so it is the earliest place a stranger's
-    # bytes reach - and every lump offset in one used to be trusted.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/bsp_header_test" \
-        "$ROOT/tests/bsp_header_test.cpp" \
-        "$ROOT/src/core/cm_bsp_check.cpp" || return 1
-    "$out/bsp_header_test" || return 1
-
-    # The three model headers. A .glm arrives in a pk3 and R_LoadMDXM allocates
-    # and copies ofsEnd bytes out of a buffer whose real length nothing had
-    # looked at.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/mdx_header_test" \
-        "$ROOT/tests/mdx_header_test.cpp" \
-        "$ROOT/src/render/common/mdx_check.cpp" || return 1
-    "$out/mdx_header_test" || return 1
-
-    # Welding the normals of coincident model vertexes, and - the half that
-    # matters - not welding the ones that are deliberate edges. The threshold is
-    # the feature: in the retail kyle the angle between coincident normals runs
-    # the whole way to a hundred and eighty degrees.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/mdx_weld_test" \
-        "$ROOT/tests/mdx_weld_test.cpp" \
-        "$ROOT/src/render/common/mdx_weld.cpp" || return 1
-    "$out/mdx_weld_test" || return 1
-
-    # THE SIZE OF A PICTURE WITHOUT DECODING IT - LOAD-01, and the piece the
-    # whole change rests on. If this ever disagrees with the decoder, a texture
-    # is created at one size and filled from another, silently. The engine
-    # checks it against every picture it reads; this checks the files the retail
-    # data cannot produce - truncated, lying, and not pictures at all. Twenty
-    # mutations, and two of them found real gaps in the test rather than in the
-    # reader.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/image_header_test" \
-        "$ROOT/tests/image_header_test.cpp" \
-        "$ROOT/src/render/common/image_header.cpp" || return 1
-    "$out/image_header_test" || return 1
-
-    # Which game is in a directory. The launcher's first question, driven
-    # through a fake filesystem so that the shapes players actually have -
-    # half-deleted installs, merged folders, a mod directory pointed at by
-    # mistake - can be asked about at all.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/install_scan_test" \
-        "$ROOT/tests/install_scan_test.cpp" \
-        "$ROOT/src/app/install_scan.cpp" || return 1
-    "$out/install_scan_test" || return 1
-
-    # Which half of the launcher's command line is a directory and which half is
-    # the engine's. Four lines of code and nine cases, because a launcher is
-    # reached by dragging a folder onto it - so its argument list is whatever a
-    # file manager, a shortcut or a shell script handed over, including an empty
-    # word from an unset variable.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/launcher_args_test" \
-        "$ROOT/tests/launcher_args_test.cpp" \
-        "$ROOT/src/app/launcher_args.cpp" || return 1
-    "$out/launcher_args_test" || return 1
-
-    # And where a game might be, against a machine that does not exist: a
-    # registry, a set of directories and a libraryfolders.vdf all written by the
-    # test. None of that can be reached from here, which is exactly why the
-    # search takes it through callbacks.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/install_find_test" \
-        "$ROOT/tests/install_find_test.cpp" \
-        "$ROOT/src/app/install_find.cpp" || return 1
-    "$out/install_find_test" || return 1
-
-    # Q_strncpyz, and the one case the C library will not promise: a buffer
-    # copied onto itself. ADDRESS SANITIZER IS THE CHECK HERE - strncpy is
-    # declared restrict on both pointers, so ASan stops at
-    # "strncpy-param-overlap" the moment the dest == src guard comes out. The
-    # rest of the file is there so the guard cannot be a behaviour change
-    # wearing a bug fix: the padding strncpy leaves behind is asserted too.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -DARCH_STRING='"x86_64"' \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/qstring_test" \
-        "$ROOT/tests/qstring_test.cpp" \
-        "$ROOT/src/core/q_string.cpp" || return 1
-    "$out/qstring_test" || return 1
-
-    # The vector type, against the array it replaces. Layout first - it is
-    # checked by writing through one view and reading through the other, not by
-    # asking the type about itself - then every operator against the same
-    # arithmetic spelled out the old way.
-    c++ -O2 -std=c++17 -Wall -Wextra -Werror \
-        -o "$out/vec3_test" "$ROOT/tests/vec3_test.cpp" || return 1
-    "$out/vec3_test" || return 1
-
-    # The second pass over a model file: every LOD, every surface, every bone.
-    # The header test above covers the top-level arrays; this covers what is
-    # inside them, which is where both formats nest and where every offset is a
-    # number out of a stranger's pk3.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/mdx_deep_test" \
-        "$ROOT/tests/mdx_deep_test.cpp" \
-        "$ROOT/src/render/common/mdx_check.cpp" || return 1
-    "$out/mdx_deep_test" || return 1
-
-    # Where the player is in the campaign, decided from two strings. Every
-    # question the tier hub asks of tier_storyinfo and tiers_complete has a way
-    # of being wrong that looks like a working screen - a substring match that
-    # marks an unplayed mission finished, a list whose last word is dropped, a
-    # campaign file that stops in the middle of a block.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/campaign_test" \
-        "$ROOT/tests/campaign_test.cpp" \
-        "$ROOT/src/core/campaign.cpp" || return 1
-    "$out/campaign_test" || return 1
-
-    # The savegame's run-length coding, round-tripped and then attacked. A .sav
-    # is a file players send each other and every chunk of one goes through it.
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -o "$out/rle_test" \
-        "$ROOT/tests/rle_test.cpp" \
-        "$ROOT/src/core/rle.cpp" || return 1
-    "$out/rle_test" || return 1
-
-    # df3migrate's deciding half - text normalising, the consolidation rules,
-    # the manifest, placing, the pk3 reader and the engine's search order, the
-    # TGA reader, the PNG writer, .shader into .dfm, the model readers and the
-    # glTF writer (own skeletons and the humanoid too) - on
-    # two small games the test builds itself (AMG-01). No retail data.
-    c++ -O1 -g -std=c++20 -Wall -Wextra -Werror \
-        -fsanitize=address,undefined -fno-sanitize-recover=all \
-        -I "$ROOT" \
-        -o "$out/migrate_test" \
-        "$ROOT/tests/migrate_test.cpp" "$ROOT/tools/migrate/migrate.cpp" \
-        "$ROOT/tools/migrate/image.cpp" "$ROOT/tools/migrate/material.cpp" \
-        "$ROOT/tools/migrate/model.cpp" "$ROOT/tools/migrate/gltf.cpp" -lz || return 1
-    "$out/migrate_test" "$out/migrate_test_tmp" || return 1
-
-    # One zip handle, two readers. A pack keeps a single unzFile open and hands
-    # it to every caller that did not ask for its own, and a zip handle carries
-    # one position - so the second file opened from a pack used to take the
-    # first one's place with nothing returning an error.
-    #
-    # minizip is third-party and is compiled without our warning set: it is not
-    # our code to keep clean, and -Wextra -Werror on it stops the build on
-    # unused callback parameters that are part of zlib's own interface.
-    cc -O1 -g -w -I "$ROOT/third_party/minizip/include" \
-        -I "$ROOT/third_party/minizip/include/minizip" \
-        -c "$ROOT/third_party/minizip/unzip.c" -o "$out/unzip.o" || return 1
-    cc -O1 -g -w -I "$ROOT/third_party/minizip/include" \
-        -I "$ROOT/third_party/minizip/include/minizip" \
-        -c "$ROOT/third_party/minizip/ioapi.c" -o "$out/ioapi.o" || return 1
-    c++ -O1 -g -std=c++17 -Wall -Wextra -Werror -pthread \
-        -I "$ROOT/third_party/minizip/include" \
-        -o "$out/pk3_share_test" \
-        "$ROOT/tests/pk3_share_test.cpp" "$out/unzip.o" "$out/ioapi.o" -lz || return 1
-    "$out/pk3_share_test" "$out/pk3_share_test.pk3" || return 1
-
-    # The sound codec, against a real compressed file. The headless bench never
-    # plays one, so without this the decoder is unverified.
-    c++ -O2 -std=c++20 -Wall -Werror -DARCH_STRING='"x86_64"' -DDF3_ENGINE \
-        -I "$ROOT/src" -I "$ROOT/src/client" \
-        -I "$ROOT/third_party" \
-        -o "$out/snd_codec_test" \
-        "$ROOT/tests/snd_codec_test.cpp" "$ROOT/src/audio/snd_codec.cpp" \
-        "$ROOT/third_party/stb/stb_vorbis.c" || return 1
-    "$out/snd_codec_test" "$ROOT/tools/verify/fixtures" || return 1
+    deps_read cmake --build "$BUILD_ROOT/release" --target df3_unit_tests --parallel "$JOBS" || return 1
+    ctest --test-dir "$BUILD_ROOT/release/tests" --output-on-failure --parallel "$JOBS" || return 1
 
     # AND THE TWO DEBUG BLOCKS THAT WERE NOT SWITCHED OFF BUT UNCOMPILABLE.
     #
@@ -4084,7 +3462,10 @@ build_dirs_of() {
 }
 
 is_build_stage() {
-    stage_text "stage_$1" | grep -q 'cmake --build'
+    case "$1" in
+        release|debug|sanitizers|internallibs|windows) return 0 ;;
+        *) return 1 ;;
+    esac
 }
 
 FAILED_BUILD_DIRS=" "

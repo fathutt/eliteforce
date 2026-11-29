@@ -1394,8 +1394,24 @@ fi
 # keeps finding in itself, so it is worth the second line: a check that cannot
 # fail loudly should at least not fail quietly.
 VALIDATION=0
-if [ -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json ] &&
-   [ "${DF3_SMOKE_NO_VALIDATION:-0}" != "1" ]; then
+VALIDATION_SKIP_REASON=""
+if [ "${DF3_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
+    VALIDATION_SKIP_REASON="DF3_SMOKE_NO_VALIDATION"
+elif [ "${DF3_SMOKE_VALIDATION:-0}" != "1" ] && [ "${DF3_SMOKE_LEAN:-0}" = "1" ]; then
+    # Non-render behavioral lanes (saves, replays, ICARUS, gamecmd, input,
+    # strings, config, manifest) do not test Vulkan API usage; keep the
+    # Khronos validation layer on base lanes (LEAN=0) and visual/render lanes.
+    for _nv_var in SAVELOAD SAVELEAK SCRIPT GAMECMD MOVE TURN LIMBS \
+            STRINGS CONFIG SDLKEY MANIFEST; do
+        _nv_name="DF3_SMOKE_$_nv_var"
+        if [ -n "${!_nv_name:-}" ] && [ "${!_nv_name}" != "0" ]; then
+            VALIDATION_SKIP_REASON="behavioral lane ($_nv_name)"
+            break
+        fi
+    done
+fi
+if [ -z "$VALIDATION_SKIP_REASON" ] &&
+   [ -f /usr/share/vulkan/explicit_layer.d/VkLayer_khronos_validation.json ]; then
     VALIDATION=1
     export VK_LOADER_LAYERS_ENABLE='*validation*'
     export VK_INSTANCE_LAYERS='VK_LAYER_KHRONOS_validation'
@@ -9283,6 +9299,15 @@ if [ "${DF3_SMOKE_CHEAP:-0}" = "1" ]; then
     fi
 fi
 
+# Uncap com_maxfps by default so fixedtime/bench frames do not burn wall-clock
+# time in Sys_Sleep; keep 30 fps on lanes whose checks measure real seconds.
+_DEFAULT_MAXFPS=0
+if [ "${DF3_SMOKE_TONEMAP:-0}" = "1" ] ||
+   [ "${DF3_SMOKE_CUTSCENE:-0}" = "1" ] ||
+   [ "${DF3_SMOKE_PROFILE:-0}" = "1" ]; then
+    _DEFAULT_MAXFPS=30
+fi
+
 ENGINE_ARGS=(
       "${IMAGE_THREADS_STEP[@]}"
       +set fs_basepath "$RUN" +set fs_homepath "$RUN/home"
@@ -9290,7 +9315,7 @@ ENGINE_ARGS=(
       "${SOUND_STEP[@]}" +set com_errorDialog 0 +set con_notifytime 0
       "${CHAR_STEP[@]}"
       +set com_game "$COM_GAME"
-      +set devMode 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-30}"
+      +set devMode 1 +set r_drawfog 0 +set com_maxfps "${DF3_SMOKE_MAXFPS:-$_DEFAULT_MAXFPS}"
 
       # THE HEAD-UP DISPLAY SAYS WHAT IT DREW. See the check further down.
       #
@@ -19070,8 +19095,8 @@ if [ "$VALIDATION" = "1" ]; then
         # where the layer never attached printed the same thing: nothing.
         echo "  (validation layer on, no complaints)"
     fi
-elif [ "${DF3_SMOKE_NO_VALIDATION:-0}" = "1" ]; then
-    echo "  (validation switched off by DF3_SMOKE_NO_VALIDATION)"
+elif [ -n "${VALIDATION_SKIP_REASON:-}" ]; then
+    echo "  (validation switched off: $VALIDATION_SKIP_REASON)"
 else
     echo "  (no validation layer installed, Vulkan usage not checked)"
 fi

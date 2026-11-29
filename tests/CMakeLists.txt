@@ -1,7 +1,8 @@
 #============================================================================
 # Copyright (C) 2013 - 2018, OpenJK contributors
+# Copyright (C) 2026, DF3 contributors
 #
-# This file is part of the OpenJK source code.
+# This file is part of the DF3 / OpenJK source code.
 #
 # OpenJK is free software; you can redistribute it and/or modify it
 # under the terms of the GNU General Public License version 2 as
@@ -21,46 +22,298 @@ if(NOT InOpenJK)
 	message(FATAL_ERROR "Use the top-level cmake script!")
 endif(NOT InOpenJK)
 
-set(TestFiles
-	"main.cpp"
-	"safe/string.cpp"
-	"safe/limited_vector.cpp"
-	"${SrcDir}/core/safe/string.cpp"
-	)
-if(MSVC)
-	set(TestFiles
-		${TestFiles}
-		"${CMAKE_SOURCE_DIR}/packaging/windows/openjk.natvis"
-		)
+# Keep test executables out of the build root so tools/package/assemble.py
+# never mistakes them for shipped binaries.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+# Reset directory-level warning flags inherited from the root CMakeLists so
+# each unit test compiles with its exact warning and sanitiser contract.
+set_directory_properties(PROPERTIES COMPILE_OPTIONS "")
+
+find_package(Threads REQUIRED)
+
+set(_df3_can_asan OFF)
+set(_df3_can_tsan OFF)
+if(NOT MSVC AND NOT WIN32)
+	if(NOT DF3_ENABLE_TSAN AND NOT UseThreadSanitizer)
+		set(_df3_can_asan ON)
+	endif()
+	if(NOT DF3_ENABLE_ASAN AND NOT DF3_ENABLE_UBSAN
+	   AND NOT UseAddressSanitizer AND NOT UseUndefinedSanitizer)
+		set(_df3_can_tsan ON)
+	endif()
 endif()
-source_group( "tests" REGULAR_EXPRESSION ".*")
-source_group( "tests\\safe" REGULAR_EXPRESSION "safe/.*" )
-source_group( "qcommon\\safe" REGULAR_EXPRESSION "${SrcDir}/core/safe/.*" )
 
-if(MSVC)
-	set( Boost_USE_STATIC_LIBS ON )
-endif()
-find_package( Boost COMPONENTS unit_test_framework REQUIRED )
+set(DF3_UNIT_TEST_TARGETS "")
 
-set(TestTarget "UnitTests")
-set(TestLibraries "${Boost_UNIT_TEST_FRAMEWORK_LIBRARY}")
-set(TestIncludeDirectories
-	"${Boost_INCLUDE_DIRS}"
-	"${SrcDir}"
-	"${GSLIncludeDirectory}"
-	)
-set(TestDefines "${SharedDefines}")
+# Helper: register a standalone C++ unit test target and its CTest entry.
+# Modes:
+#   ASAN       -O1 -g -UNDEBUG -Wall -Wextra -Werror + ASan/UBSan
+#   ASAN_RATL  ASAN + -Wno-unused-parameter -Wno-reorder (for Raven RATL headers)
+#   ASAN_NDEBUG -O1 -g -DNDEBUG -Wall -Wextra -Werror -Wno-unused-parameter -Wno-reorder + ASan/UBSan
+#   ASAN_NOWERROR -O1 -g -UNDEBUG -Wall -Wextra + ASan/UBSan
+#   ASAN_O2    -O2 -UNDEBUG -Wall -Werror + ASan/UBSan
+#   TSAN       -O1 -g -UNDEBUG -Wall -Wextra -Werror + TSan
+#   OPT        -O2 -UNDEBUG -Wall -Werror (no sanitiser)
+#   OPT_EXTRA  -O2 -UNDEBUG -Wall -Wextra -Werror (no sanitiser)
+#   PLAIN      -O1 -g -UNDEBUG -Wall -Wextra -Werror (no sanitiser)
+function(df3_add_cxx_test name mode)
+	cmake_parse_arguments(ARG "" "CXX_STD" "SOURCES;INCLUDES;DEFINES;LIBS;ARGS" ${ARGN})
 
-add_executable(${TestTarget} ${TestFiles})
-set_target_properties(${TestTarget} PROPERTIES COMPILE_DEFINITIONS "${TestDefines}")
-set_target_properties(${TestTarget} PROPERTIES INCLUDE_DIRECTORIES "${TestIncludeDirectories}")
-set_target_properties(${TestTarget} PROPERTIES PROJECT_LABEL "Unit Tests")
-target_link_libraries(${TestTarget} ${TestLibraries})
-install(TARGETS ${TestTarget} DESTINATION ".")
+	add_executable(${name} ${ARG_SOURCES})
 
+	if(ARG_CXX_STD)
+		set_target_properties(${name} PROPERTIES
+			CXX_STANDARD ${ARG_CXX_STD}
+			CXX_STANDARD_REQUIRED ON
+			CXX_EXTENSIONS OFF)
+	endif()
+
+	if(NOT MSVC)
+		if(mode STREQUAL "ASAN")
+			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra -Werror)
+		elseif(mode STREQUAL "ASAN_RATL")
+			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra -Werror -Wno-unused-parameter -Wno-reorder)
+		elseif(mode STREQUAL "ASAN_NDEBUG")
+			target_compile_options(${name} PRIVATE -O1 -g -DNDEBUG -Wall -Wextra -Werror -Wno-unused-parameter -Wno-reorder)
+		elseif(mode STREQUAL "ASAN_NOWERROR")
+			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra)
+		elseif(mode STREQUAL "ASAN_O2")
+			target_compile_options(${name} PRIVATE -O2 -UNDEBUG -Wall -Werror)
+		elseif(mode STREQUAL "TSAN")
+			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra -Werror)
+		elseif(mode STREQUAL "OPT")
+			target_compile_options(${name} PRIVATE -O2 -UNDEBUG -Wall -Werror)
+		elseif(mode STREQUAL "OPT_EXTRA")
+			target_compile_options(${name} PRIVATE -O2 -UNDEBUG -Wall -Wextra -Werror)
+		elseif(mode STREQUAL "PLAIN")
+			target_compile_options(${name} PRIVATE -O1 -g -UNDEBUG -Wall -Wextra -Werror)
+		else()
+			message(FATAL_ERROR "df3_add_cxx_test: unknown mode '${mode}'")
+		endif()
+
+		if(_df3_can_asan AND (mode STREQUAL "ASAN" OR mode STREQUAL "ASAN_RATL"
+		   OR mode STREQUAL "ASAN_NDEBUG" OR mode STREQUAL "ASAN_NOWERROR"
+		   OR mode STREQUAL "ASAN_O2"))
+			target_compile_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+			target_link_options(${name} PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=all)
+		elseif(_df3_can_tsan AND mode STREQUAL "TSAN")
+			target_compile_options(${name} PRIVATE -fsanitize=thread)
+			target_link_options(${name} PRIVATE -fsanitize=thread)
+		endif()
+	endif()
+
+	if(ARG_INCLUDES)
+		target_include_directories(${name} PRIVATE ${ARG_INCLUDES})
+	endif()
+	if(ARG_DEFINES)
+		target_compile_definitions(${name} PRIVATE ${ARG_DEFINES})
+	endif()
+	if(ARG_LIBS)
+		target_link_libraries(${name} PRIVATE ${ARG_LIBS})
+	endif()
+
+	add_test(NAME ${name} COMMAND $<TARGET_FILE:${name}> ${ARG_ARGS})
+	list(APPEND DF3_UNIT_TEST_TARGETS ${name})
+	set(DF3_UNIT_TEST_TARGETS "${DF3_UNIT_TEST_TARGETS}" PARENT_SCOPE)
+endfunction()
+
+# Third-party minizip objects compiled without our warning flags (for pk3_share_test).
+add_library(df3_test_minizip OBJECT
+	"${CMAKE_SOURCE_DIR}/third_party/minizip/unzip.c"
+	"${CMAKE_SOURCE_DIR}/third_party/minizip/ioapi.c"
+)
+target_include_directories(df3_test_minizip PRIVATE
+	"${CMAKE_SOURCE_DIR}/third_party/minizip/include"
+	"${CMAKE_SOURCE_DIR}/third_party/minizip/include/minizip"
+	${ZLIB_INCLUDE_DIR}
+)
 if(NOT MSVC)
-	#Generate a main function
-	target_compile_definitions(${TestTarget} PRIVATE BOOST_TEST_DYN_LINK)
+	target_compile_options(df3_test_minizip PRIVATE -O1 -g -w)
 endif()
 
-add_test(NAME unittests COMMAND ${TestTarget})
+# Third-party stb_vorbis compiled as C without -Werror (for snd_codec_test).
+add_library(df3_test_stb_vorbis OBJECT
+	"${CMAKE_SOURCE_DIR}/third_party/stb/stb_vorbis.c"
+)
+target_include_directories(df3_test_stb_vorbis PRIVATE "${CMAKE_SOURCE_DIR}/third_party")
+if(NOT MSVC)
+	target_compile_options(df3_test_stb_vorbis PRIVATE -O2 -w)
+endif()
+
+# ---------------------------------------------------------------------------
+# All standalone C++ unit tests (previously compiled serially in local.sh)
+# ---------------------------------------------------------------------------
+df3_add_cxx_test(sky_projection_test     OPT          SOURCES sky_projection_test.cpp)
+df3_add_cxx_test(ratl_containers_test    ASAN_RATL    CXX_STD 20 SOURCES ratl_containers_test.cpp)
+df3_add_cxx_test(hstring_handle_test     ASAN_RATL    CXX_STD 20 SOURCES hstring_handle_test.cpp)
+df3_add_cxx_test(handle_pool_bounds_test ASAN_RATL    CXX_STD 20 SOURCES handle_pool_bounds_test.cpp)
+df3_add_cxx_test(grid_bounds_test        ASAN_RATL    CXX_STD 20 SOURCES grid_bounds_test.cpp)
+df3_add_cxx_test(map_duplicate_slot_test ASAN_NDEBUG  CXX_STD 20 SOURCES map_duplicate_slot_test.cpp)
+df3_add_cxx_test(sun_shadow_test         OPT          SOURCES sun_shadow_test.cpp)
+df3_add_cxx_test(cluster_test            ASAN_O2      SOURCES cluster_test.cpp)
+
+if(TARGET Vulkan::Headers)
+	df3_add_cxx_test(rg_test ASAN_NOWERROR CXX_STD 20
+		SOURCES
+			render_graph_test.cpp
+			"${CMAKE_SOURCE_DIR}/src/render/vulkan/rg_graph.cpp"
+			"${CMAKE_SOURCE_DIR}/src/render/vulkan/rg_execute.cpp"
+		INCLUDES
+			"${CMAKE_SOURCE_DIR}/third_party/volk"
+		LIBS Vulkan::Headers
+	)
+endif()
+
+df3_add_cxx_test(shader_pak_test ASAN_NOWERROR CXX_STD 20
+	SOURCES
+		shader_pak_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/render/vulkan/vk_shader_pak.cpp"
+)
+
+df3_add_cxx_test(profile_test          OPT  SOURCES profile_test.cpp)
+df3_add_cxx_test(ext_data_test         ASAN CXX_STD 17 SOURCES ext_data_test.cpp)
+df3_add_cxx_test(wav_parse_test        ASAN CXX_STD 17 SOURCES wav_parse_test.cpp)
+df3_add_cxx_test(snd_dsp_test          ASAN CXX_STD 17 SOURCES snd_dsp_test.cpp)
+df3_add_cxx_test(roq_check_test        ASAN CXX_STD 17 SOURCES roq_check_test.cpp)
+df3_add_cxx_test(roff_check_test       ASAN CXX_STD 17 SOURCES roff_check_test.cpp)
+df3_add_cxx_test(strip_ext_test        ASAN CXX_STD 17 SOURCES strip_ext_test.cpp)
+df3_add_cxx_test(inside_quotes_test    ASAN CXX_STD 17 SOURCES inside_quotes_test.cpp)
+df3_add_cxx_test(amb_parse_test        ASAN CXX_STD 17 SOURCES amb_parse_test.cpp)
+df3_add_cxx_test(amb_sets_test         ASAN CXX_STD 17 SOURCES amb_sets_test.cpp)
+df3_add_cxx_test(gpu_zones_test        ASAN CXX_STD 17 SOURCES gpu_zones_test.cpp)
+df3_add_cxx_test(heightfield_test      ASAN CXX_STD 17 SOURCES heightfield_test.cpp)
+
+df3_add_cxx_test(jobs_test ASAN CXX_STD 17
+	SOURCES jobs_test.cpp "${CMAKE_SOURCE_DIR}/src/core/jobs.cpp"
+	LIBS Threads::Threads
+)
+if(_df3_can_tsan)
+	df3_add_cxx_test(jobs_test_tsan TSAN CXX_STD 17
+		SOURCES jobs_test.cpp "${CMAKE_SOURCE_DIR}/src/core/jobs.cpp"
+		LIBS Threads::Threads
+	)
+endif()
+
+df3_add_cxx_test(force_floor_test      ASAN CXX_STD 17 SOURCES force_floor_test.cpp)
+df3_add_cxx_test(force_side_test       ASAN CXX_STD 17 SOURCES force_side_test.cpp)
+df3_add_cxx_test(decode_sink_test      ASAN CXX_STD 17 SOURCES decode_sink_test.cpp)
+df3_add_cxx_test(skin_parse_test       ASAN CXX_STD 17 SOURCES skin_parse_test.cpp)
+df3_add_cxx_test(saved_game_chunk_test ASAN CXX_STD 17 SOURCES saved_game_chunk_test.cpp)
+
+df3_add_cxx_test(jpeg_handler_test ASAN CXX_STD 17
+	SOURCES jpeg_handler_test.cpp
+	INCLUDES ${JPEG_INCLUDE_DIR}
+	LIBS ${JPEG_LIBRARIES}
+)
+df3_add_cxx_test(png_bounds_test ASAN CXX_STD 17
+	SOURCES png_bounds_test.cpp
+	INCLUDES ${PNG_INCLUDE_DIRS} ${ZLIB_INCLUDE_DIR}
+	LIBS ${PNG_LIBRARIES} ${ZLIB_LIBRARIES}
+)
+
+df3_add_cxx_test(sp_parse_test         ASAN CXX_STD 17 SOURCES sp_parse_test.cpp)
+df3_add_cxx_test(ghoul2_bonemap_test   OPT  SOURCES ghoul2_bonemap_test.cpp)
+df3_add_cxx_test(image_tga_test        ASAN CXX_STD 17
+	SOURCES image_tga_test.cpp "${CMAKE_SOURCE_DIR}/src/render/vulkan/tr_image_tga_decode.cpp"
+)
+df3_add_cxx_test(bsp_header_test       ASAN CXX_STD 17
+	SOURCES bsp_header_test.cpp "${CMAKE_SOURCE_DIR}/src/core/cm_bsp_check.cpp"
+)
+df3_add_cxx_test(mdx_header_test       ASAN CXX_STD 17
+	SOURCES mdx_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_check.cpp"
+)
+df3_add_cxx_test(mdx_weld_test         ASAN CXX_STD 17
+	SOURCES mdx_weld_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_weld.cpp"
+)
+df3_add_cxx_test(image_header_test     ASAN CXX_STD 17
+	SOURCES image_header_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/image_header.cpp"
+)
+df3_add_cxx_test(install_scan_test     ASAN CXX_STD 17
+	SOURCES install_scan_test.cpp "${CMAKE_SOURCE_DIR}/src/app/install_scan.cpp"
+)
+df3_add_cxx_test(launcher_args_test    ASAN CXX_STD 17
+	SOURCES launcher_args_test.cpp "${CMAKE_SOURCE_DIR}/src/app/launcher_args.cpp"
+)
+df3_add_cxx_test(install_find_test     ASAN CXX_STD 17
+	SOURCES install_find_test.cpp "${CMAKE_SOURCE_DIR}/src/app/install_find.cpp"
+)
+df3_add_cxx_test(qstring_test          ASAN CXX_STD 17
+	SOURCES qstring_test.cpp "${CMAKE_SOURCE_DIR}/src/core/q_string.cpp"
+	DEFINES "ARCH_STRING=\"${Architecture}\""
+)
+df3_add_cxx_test(vec3_test             OPT_EXTRA CXX_STD 17 SOURCES vec3_test.cpp)
+df3_add_cxx_test(mdx_deep_test         ASAN CXX_STD 17
+	SOURCES mdx_deep_test.cpp "${CMAKE_SOURCE_DIR}/src/render/common/mdx_check.cpp"
+)
+df3_add_cxx_test(campaign_test         ASAN CXX_STD 17
+	SOURCES campaign_test.cpp "${CMAKE_SOURCE_DIR}/src/core/campaign.cpp"
+)
+df3_add_cxx_test(rle_test              ASAN CXX_STD 17
+	SOURCES rle_test.cpp "${CMAKE_SOURCE_DIR}/src/core/rle.cpp"
+)
+df3_add_cxx_test(migrate_test          ASAN CXX_STD 20
+	SOURCES
+		migrate_test.cpp
+		"${CMAKE_SOURCE_DIR}/tools/migrate/migrate.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/image.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/material.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/model.cpp"
+		"${CMAKE_SOURCE_DIR}/tools/migrate/gltf.cpp"
+	INCLUDES "${CMAKE_SOURCE_DIR}" ${ZLIB_INCLUDE_DIR}
+	LIBS ${ZLIB_LIBRARIES}
+	ARGS "${CMAKE_CURRENT_BINARY_DIR}/migrate_test_tmp"
+)
+df3_add_cxx_test(pk3_share_test        PLAIN CXX_STD 17
+	SOURCES pk3_share_test.cpp $<TARGET_OBJECTS:df3_test_minizip>
+	INCLUDES "${CMAKE_SOURCE_DIR}/third_party/minizip/include"
+	LIBS Threads::Threads ${ZLIB_LIBRARIES}
+	ARGS "${CMAKE_CURRENT_BINARY_DIR}/pk3_share_test.pk3"
+)
+df3_add_cxx_test(snd_codec_test        OPT CXX_STD 20
+	SOURCES
+		snd_codec_test.cpp
+		"${CMAKE_SOURCE_DIR}/src/audio/snd_codec.cpp"
+		$<TARGET_OBJECTS:df3_test_stb_vorbis>
+	INCLUDES
+		"${CMAKE_SOURCE_DIR}/src"
+		"${CMAKE_SOURCE_DIR}/src/client"
+		"${CMAKE_SOURCE_DIR}/third_party"
+	DEFINES "ARCH_STRING=\"${Architecture}\"" DF3_ENGINE
+	ARGS "${CMAKE_SOURCE_DIR}/tools/verify/fixtures"
+)
+
+add_custom_target(df3_unit_tests DEPENDS ${DF3_UNIT_TEST_TARGETS})
+
+# Optional legacy Boost.Test suite (kept if Boost is installed).
+if(MSVC)
+	set(Boost_USE_STATIC_LIBS ON)
+endif()
+find_package(Boost COMPONENTS unit_test_framework QUIET)
+if(Boost_FOUND)
+	set(TestFiles
+		"main.cpp"
+		"safe/string.cpp"
+		"safe/limited_vector.cpp"
+		"${SrcDir}/core/safe/string.cpp"
+	)
+	if(MSVC)
+		list(APPEND TestFiles "${CMAKE_SOURCE_DIR}/packaging/windows/openjk.natvis")
+	endif()
+	source_group("tests" REGULAR_EXPRESSION ".*")
+	source_group("tests\\safe" REGULAR_EXPRESSION "safe/.*")
+	source_group("qcommon\\safe" REGULAR_EXPRESSION "${SrcDir}/core/safe/.*")
+
+	set(TestTarget "UnitTests")
+	add_executable(${TestTarget} ${TestFiles})
+	set_target_properties(${TestTarget} PROPERTIES
+		COMPILE_DEFINITIONS "${SharedDefines}"
+		INCLUDE_DIRECTORIES "${Boost_INCLUDE_DIRS};${SrcDir};${GSLIncludeDirectory}"
+		PROJECT_LABEL "Unit Tests"
+	)
+	target_link_libraries(${TestTarget} ${Boost_UNIT_TEST_FRAMEWORK_LIBRARY})
+	if(NOT MSVC)
+		target_compile_definitions(${TestTarget} PRIVATE BOOST_TEST_DYN_LINK)
+	endif()
+	add_test(NAME unittests COMMAND ${TestTarget})
+endif()
